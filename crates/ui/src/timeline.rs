@@ -2940,6 +2940,8 @@ impl TimelineView {
 			.is_some_and(|channel| state.selected == Some(channel));
 		let channel_changed = self.channel != state.selected;
 		if channel_changed {
+			// A keyboard switch leaves the pointer resting where the old timeline was.
+			crate::scroll::drop_queued_swipe(ui.ctx());
 			if let Some(previous) = self.channel {
 				let cursor = if self.following {
 					client_core::ReadingCursor {
