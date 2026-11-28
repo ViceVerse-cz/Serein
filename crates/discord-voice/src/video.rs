@@ -429,6 +429,17 @@ fn obus_av1(data: &[u8]) -> Option<Vec<(usize, usize)>> {
 	(!spans.is_empty()).then_some(spans)
 }
 
+/// Whether a sender-framed access unit opens with a sequence header. libwebrtc's depacketizer reads
+/// that as "this packet starts a coded video sequence", and the packetizer that writes the `N` bit
+/// requires exactly this.
+pub(crate) fn starts_coded_sequence(data: &[u8]) -> bool {
+	obus_av1(data).is_some_and(|spans| {
+		spans
+			.first()
+			.is_some_and(|(start, _)| (data[*start] >> 3) & 15 == 1)
+	})
+}
+
 /// The framing the AV1 receiver rebuilds before decoding: every OBU keeps its size field except
 /// the last one, whose size the frame boundary implies. DAVE encrypts exactly these bytes, so the
 /// sender has to produce what the receiver reconstructs.
@@ -500,9 +511,7 @@ pub(crate) fn packetize_av1(
 	let spans = obus_av1(frame).ok_or("Invalid AV1 frame")?;
 	// `N` marks the packet carrying the start of a coded video sequence, which is the packet that
 	// carries the sequence header first; the receiver resets its dependency state on it.
-	let starts_sequence = spans
-		.first()
-		.is_some_and(|(start, _)| (frame[*start] >> 3) & 15 == 1);
+	let starts_sequence = starts_coded_sequence(frame);
 	// The receiver refuses a payload with more than 64 elements, so the sender flushes before
 	// packing the 65th even when the bytes still fit.
 	const MAX_ELEMENTS: u8 = 64;

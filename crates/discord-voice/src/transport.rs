@@ -1465,6 +1465,9 @@ async fn run_stream_inner(
 		);
 	}
 	let mut first_video_frame = video.is_some();
+	// Diagnostics state: one session description, and the first few keyframes.
+	let mut logged_description = false;
+	let mut logged_keyframes = 0u8;
 	let mut receivers = Receivers::default();
 	let mut metrics = crate::diagnostics::Metrics::new(if video.is_some() {
 		crate::diagnostics::Scope::StreamSend
@@ -1847,6 +1850,21 @@ async fn run_stream_inner(
 						eprintln!("[Serein voice Stream] first frame bytes={} keyframe={} packets={}", frame.data.len(), frame.keyframe, packets.len());
 					}
 				}
+				// A viewer starts only on a frame its depacketizer labels as a keyframe, which for
+				// AV1 means the `N` bit on the first packet. Every keyframe is worth recording while
+				// that path is in doubt.
+				if frame.keyframe && logged_keyframes < 8 {
+					logged_keyframes += 1;
+					if crate::diagnostics::enabled() {
+						eprintln!(
+							"[Serein voice Stream] keyframe bytes={} sequence={} n_bit={} packets={}",
+							normalized.len(),
+							crate::video::starts_coded_sequence(&normalized),
+							packets[0].payload[0] & 0x08 != 0,
+							packets.len()
+						);
+					}
+				}
 				outgoing.queue(packets,Instant::now());
 				outgoing_keyframe=frame.keyframe;
 				metrics.finish(crate::diagnostics::Stage::VideoSend,start);
@@ -1946,6 +1964,17 @@ async fn run_stream_inner(
 							},
 							4=>{
 								if encryption.is_some()||udp.is_none()||discovering{return Err("Unexpected stream session description");}
+								if !logged_description {
+									logged_description=true;
+									if crate::diagnostics::enabled() {
+										// The transport key is a secret; everything else in this answer is
+										// what the server expects from this stream.
+										let mut shown=data.clone();
+										if let Some(map)=shown.as_object_mut(){map.insert("secret_key".into(),json!("<redacted>"));}
+										let text=shown.to_string();
+										eprintln!("[Serein voice Stream] description={}",text.chars().take(1600).collect::<String>());
+									}
+								}
 								let codec=stream_codec(data,hevc,av1,send_codec).ok_or("Discord selected an unavailable stream codec")?;
 								if video.is_some() && codec != send_codec { return Err("Discord selected a different stream codec"); }
 								if data["mode"].as_str()!=Some(MODE)||data["dave_protocol_version"].as_u64()!=Some(1){return Err("Discord did not negotiate encrypted stream media");}
