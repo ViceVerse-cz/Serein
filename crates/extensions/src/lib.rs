@@ -186,6 +186,8 @@ pub enum InterfaceTweak {
 	/// Double-clicking a message's blank space edits your own message or replies to someone
 	/// else's, in place of the double-click reaction.
 	DoubleClickReplyEdit,
+	/// Close the other expanded server folders when a folder is toggled and several remain open.
+	SingleOpenFolder,
 }
 
 impl InterfaceTweak {
@@ -200,6 +202,7 @@ impl InterfaceTweak {
 		Self::HiddenProfileNotes,
 		Self::LargeStreamPreview,
 		Self::DoubleClickReplyEdit,
+		Self::SingleOpenFolder,
 	];
 }
 
