@@ -4404,11 +4404,20 @@ impl MessagingUi {
                     if let Some(attach) = attach {
                         let direct = can_attach
                             && self.interface_tweak_on(extensions::InterfaceTweak::DirectUploadButton);
-                        if direct && attach.clicked() {
+                        let pointer_upload = direct && attach.clicked_by(egui::PointerButton::Primary);
+                        if pointer_upload {
                             self.attach_requested = true;
                         }
                         let menu = if direct {
-                            egui::Popup::context_menu(&attach)
+                            egui::Popup::menu(&attach).open_memory(
+                                if pointer_upload {
+                                    Some(egui::SetOpenCommand::Bool(false))
+                                } else if attach.secondary_clicked() || attach.clicked() {
+                                    Some(egui::SetOpenCommand::Bool(true))
+                                } else {
+                                    None
+                                },
+                            )
                         } else {
                             egui::Popup::menu(&attach)
                         };
