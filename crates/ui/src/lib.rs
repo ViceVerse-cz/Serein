@@ -11454,10 +11454,12 @@ mod composer_tests {
 	#[test]
 	fn direct_upload_button_chooses_files_and_preserves_the_add_menu() {
 		use egui::PointerButton::{Primary, Secondary};
-		for (direct, button, expected) in [
-			(false, Primary, (false, true)),
-			(true, Primary, (true, false)),
-			(true, Secondary, (false, true)),
+		for (direct, button, key, expected) in [
+			(false, Some(Primary), None, (false, true)),
+			(true, Some(Primary), None, (true, false)),
+			(true, Some(Secondary), None, (false, true)),
+			(true, None, Some(egui::Key::Enter), (false, true)),
+			(true, None, Some(egui::Key::Space), (false, true)),
 		] {
 			let ctx = egui::Context::default();
 			ctx.enable_accesskit();
@@ -11482,7 +11484,7 @@ mod composer_tests {
 			};
 			let mut output = frame(vec![]);
 			let label = crate::i18n::translate("lib-ime-updates-text-attach-files");
-			let bounds = output
+			let (node, bounds) = output
 				.platform_output
 				.accesskit_update
 				.take()
@@ -11490,29 +11492,58 @@ mod composer_tests {
 				.nodes
 				.into_iter()
 				.filter(|(_, node)| node.label() == Some(label.as_str()))
-				.find_map(|(_, node)| node.bounds())
+				.find_map(|(id, node)| node.bounds().map(|bounds| (id, bounds)))
 				.expect("composer attachment button");
 			output.drop_without_applying_deltas();
 			let pos = egui::pos2(
 				((bounds.x0 + bounds.x1) / 2.0) as f32,
 				((bounds.y0 + bounds.y1) / 2.0) as f32,
 			);
-			for pressed in [true, false] {
-				frame(vec![
-					egui::Event::PointerMoved(pos),
-					egui::Event::PointerButton {
-						pos,
-						button,
-						pressed,
-						modifiers: egui::Modifiers::NONE,
-					},
-				])
+			if let Some(button) = button {
+				for pressed in [true, false] {
+					frame(vec![
+						egui::Event::PointerMoved(pos),
+						egui::Event::PointerButton {
+							pos,
+							button,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					])
+					.drop_without_applying_deltas();
+				}
+			} else {
+				use egui::accesskit::{Action, ActionRequest, TreeId};
+				let focused = frame(vec![egui::Event::AccessKitActionRequest(ActionRequest {
+					action: Action::Focus,
+					target_node: node,
+					target_tree: TreeId::ROOT,
+					data: None,
+				})]);
+				assert_eq!(
+					focused
+						.platform_output
+						.accesskit_update
+						.as_ref()
+						.unwrap()
+						.focus,
+					node
+				);
+				focused.drop_without_applying_deltas();
+				let key = key.unwrap();
+				frame(vec![egui::Event::Key {
+					key,
+					physical_key: Some(key),
+					pressed: true,
+					repeat: false,
+					modifiers: egui::Modifiers::NONE,
+				}])
 				.drop_without_applying_deltas();
 			}
 			assert_eq!(
 				(view.attach_requested, egui::Popup::is_any_open(&ctx)),
 				expected,
-				"tweak enabled: {direct}, button: {button:?}",
+				"tweak enabled: {direct}, button: {button:?}, key: {key:?}",
 			);
 		}
 	}
