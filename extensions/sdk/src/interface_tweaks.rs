@@ -43,6 +43,8 @@ pub enum InterfaceTweak {
 	TypingRoleColors,
 	/// User mentions take the mentioned member's highest colored role when known.
 	UserMentionRoleColors,
+	/// The composer GIF button starts a fresh browse on saved GIFs.
+	GifFavoritesFirst,
 }
 
 /// Activation or panel output that sets the plugin's interface tweaks, preserving `Output`

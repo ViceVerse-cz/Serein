@@ -206,6 +206,8 @@ pub enum InterfaceTweak {
 	TypingRoleColors,
 	/// User mentions take the mentioned member's highest colored role when known.
 	UserMentionRoleColors,
+	/// The composer GIF button starts a fresh browse on saved GIFs.
+	GifFavoritesFirst,
 }
 
 impl InterfaceTweak {
@@ -228,6 +230,7 @@ impl InterfaceTweak {
 		Self::SilentTyping,
 		Self::TypingRoleColors,
 		Self::UserMentionRoleColors,
+		Self::GifFavoritesFirst,
 	];
 }
 

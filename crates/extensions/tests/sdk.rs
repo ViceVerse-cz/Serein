@@ -320,6 +320,7 @@ fn interface_tweaks_are_granted_activation_or_panel_output_and_unique() {
 			sdk::InterfaceTweak::SilentTyping,
 			sdk::InterfaceTweak::TypingRoleColors,
 			sdk::InterfaceTweak::UserMentionRoleColors,
+			sdk::InterfaceTweak::GifFavoritesFirst,
 		]),
 		..Default::default()
 	};
