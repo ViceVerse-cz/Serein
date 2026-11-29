@@ -616,7 +616,8 @@ impl Bridge {
 					.as_ref()
 					.is_some_and(|(_, input, context)| {
 						!available
-							|| !context.is_current(state)
+							|| input.hook != Some(extensions::Hook::Draft)
+								&& !context.is_current(state)
 							|| input.message_event.is_some()
 								&& !crate::extension_events::available(state)
 							|| input.app_event.is_some() && !crate::extension_app::available(state)
@@ -830,7 +831,7 @@ impl Bridge {
 						.and_then(|pending| pending.invocation.as_ref())
 						&& invocation.hook == Some(extensions::Hook::Draft)
 					{
-						if context.is_current(state) {
+						if context.is_current(state) && ReactiveEvent::Draft.available(state) {
 							self.draft_status_completed.insert(id.clone());
 							messaging.extensions.set_composer_status(id, None);
 							messaging.extensions.status = error;
@@ -2052,7 +2053,7 @@ impl Bridge {
 	) {
 		let (invocation, context) = invocation;
 		if invocation.hook == Some(extensions::Hook::Draft) {
-			if context.is_current(state) {
+			if context.is_current(state) && ReactiveEvent::Draft.available(state) {
 				self.draft_status_completed.insert(id.to_owned());
 				messaging
 					.extensions
@@ -2598,6 +2599,51 @@ mod tests {
 		state.drafts.insert(channel, "newer draft".into());
 		bridge.queue_draft_status(&ctx, &state, &mut messaging, changed + DRAFT_STATUS_DELAY);
 		assert!(bridge.message_events.is_empty());
+	}
+
+	#[test]
+	fn stale_draft_completion_does_not_consume_the_replacement_draft() {
+		let (mut bridge, mut state, _) = message_events_fixture();
+		let channel = state.selected.unwrap();
+		state.drafts.insert(channel, "old draft".into());
+		let old = ExtensionContext::capture(&state, true);
+		state.drafts.insert(channel, "new draft".into());
+		let new = ExtensionContext::capture(&state, true);
+		let id = bridge.installed[0].manifest.id.clone();
+		let ctx = egui::Context::default();
+		let mut messaging = ui::MessagingUi::default();
+		let input = || Invocation {
+			hook: Some(extensions::Hook::Draft),
+			..Default::default()
+		};
+		let mut stale = extensions::Output {
+			composer_status: Some("stale".into()),
+			..Default::default()
+		};
+		bridge.apply_invoked(
+			&ctx,
+			&state,
+			&mut messaging,
+			&id,
+			&mut stale,
+			(input(), old),
+		);
+		assert!(!bridge.draft_status_completed.contains(&id));
+		assert_eq!(stale.composer_status.as_deref(), Some("stale"));
+		let mut current = extensions::Output {
+			composer_status: Some("current".into()),
+			..Default::default()
+		};
+		bridge.apply_invoked(
+			&ctx,
+			&state,
+			&mut messaging,
+			&id,
+			&mut current,
+			(input(), new),
+		);
+		assert!(bridge.draft_status_completed.contains(&id));
+		assert!(current.composer_status.is_none());
 	}
 
 	#[test]
