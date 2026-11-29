@@ -7659,6 +7659,7 @@ dependencies = [
  "test-support",
  "time",
  "unicode-bidi",
+ "unicode-general-category",
  "unicode-segmentation",
  "url",
  "whatlang",

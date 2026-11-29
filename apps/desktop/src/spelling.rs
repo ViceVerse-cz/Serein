@@ -132,12 +132,13 @@ fn worker(
 		wake.request_repaint();
 	};
 	let root = local_store::data_dir().ok();
+	let installed = system_dictionaries();
 	let current = root.as_deref().and_then(read).unwrap_or_else(|| Settings {
-		languages: default_languages(&system_dictionaries()),
+		languages: default_languages(&installed, sys_locale::get_locale().as_deref()),
 		..Settings::default()
 	});
 	send(Update::Loaded(current.clone()));
-	send(Update::Available(available(&system_dictionaries())));
+	send(Update::Available(available(&installed)));
 	run_worker(current, root.as_deref(), requests, send, load);
 }
 
@@ -345,34 +346,20 @@ fn dictionary_for(language: &str, installed: &BTreeSet<String>) -> Option<String
 }
 
 /// The system language first, as Discord checks it without being asked, then English.
-fn default_languages(installed: &BTreeSet<String>) -> Vec<String> {
-	let mut out = Vec::new();
-	let locale = sys_locale::get_locale()
-		.unwrap_or_default()
-		.replace('-', "_");
-	let language = locale.split(['_', '.', '@']).next().unwrap_or_default();
-	let known = installed
+fn default_languages(installed: &BTreeSet<String>, locale: Option<&str>) -> Vec<String> {
+	let locale = locale.unwrap_or_default().replace('-', "_");
+	let locale = locale.split(['.', '@']).next().unwrap_or_default();
+	let language = locale.split('_').next().unwrap_or_default();
+	let mut known = installed
 		.iter()
 		.map(String::as_str)
 		.chain(DOWNLOADS.iter().map(|(code, ..)| *code));
-	let pick = |known: &mut dyn Iterator<Item = &str>| {
-		let candidates: Vec<&str> = known.collect();
-		candidates
-			.iter()
-			.find(|code| locale.starts_with(**code))
-			.or_else(|| {
-				candidates
-					.iter()
-					.find(|code| code.split('_').next() == Some(language))
-			})
-			.map(|code| (*code).to_owned())
-	};
-	if !language.is_empty()
-		&& let Some(code) = pick(&mut known.clone())
-	{
-		out.push(code);
-	}
-	if !out.iter().any(|code| code.starts_with("en")) {
+	let selected = known
+		.clone()
+		.find(|&code| code == locale)
+		.or_else(|| known.find(|code| code.split('_').next() == Some(language)));
+	let mut out: Vec<String> = selected.into_iter().map(str::to_owned).collect();
+	if language != "en" || out.is_empty() {
 		out.push("en_US".to_owned());
 	}
 	out
@@ -588,10 +575,16 @@ mod tests {
 	#[test]
 	fn the_system_language_is_checked_first_then_english() {
 		let installed: BTreeSet<String> = ["en_US".to_owned()].into();
-		let languages = default_languages(&installed);
-		assert!(languages.iter().any(|code| code == "en_US"));
-		assert!(languages.len() <= 2);
-		assert!(languages.iter().all(|code| valid_code(code)));
+		assert_eq!(
+			default_languages(&installed, Some("ro-RO")),
+			["ro_RO", "en_US"]
+		);
+		assert_eq!(
+			default_languages(&installed, Some("en_GB.UTF-8")),
+			["en_GB"]
+		);
+		assert_eq!(default_languages(&installed, Some("zz-ZZ")), ["en_US"]);
+		assert_eq!(default_languages(&installed, None), ["en_US"]);
 	}
 
 	#[test]

@@ -7,6 +7,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 pub use spellbook::Dictionary;
+use unicode_general_category::{GeneralCategory, get_general_category};
 
 /// Corrections listed in the menu, as many as Chromium offers.
 const MAX_SUGGESTIONS: usize = 5;
@@ -495,18 +496,24 @@ impl Spelling {
 	}
 }
 
-/// Byte ranges of the words worth checking: runs of letters with inner apostrophes, outside
-/// code, links, mentions, custom emoji and other Discord markup.
+/// Byte ranges of the words worth checking: letters with attached marks and inner
+/// apostrophes, outside code, links, mentions, custom emoji and other Discord markup.
 pub fn words(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 	let skipped = skipped(text);
 	let mut out = Vec::new();
 	let mut start = None;
 	let mut iter = text.char_indices().peekable();
 	while let Some((index, ch)) = iter.next() {
-		let letter = ch.is_alphabetic()
-			|| ((ch == '\'' || ch == '’')
-				&& start.is_some()
-				&& iter.peek().is_some_and(|(_, next)| next.is_alphabetic()));
+		let mark = word_mark(ch);
+		let letter = (if mark {
+			start.is_some()
+		} else {
+			ch.is_alphabetic()
+		}) || ((ch == '\'' || ch == '’')
+			&& start.is_some()
+			&& iter
+				.peek()
+				.is_some_and(|(_, next)| next.is_alphabetic() && !word_mark(*next)));
 		if letter {
 			start.get_or_insert(index);
 		} else if let Some(begin) = start.take() {
@@ -521,7 +528,7 @@ pub fn words(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 			}
 			start = None;
 			while let Some((_, next)) = iter.peek() {
-				if next.is_alphanumeric() || *next == '_' {
+				if next.is_alphanumeric() || *next == '_' || word_mark(*next) {
 					iter.next();
 				} else {
 					break;
@@ -538,6 +545,16 @@ pub fn words(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 				.iter()
 				.any(|skip| skip.start < range.end && range.start < skip.end)
 	})
+}
+
+fn word_mark(ch: char) -> bool {
+	!ch.is_ascii()
+		&& matches!(
+			get_general_category(ch),
+			GeneralCategory::NonspacingMark
+				| GeneralCategory::SpacingMark
+				| GeneralCategory::EnclosingMark
+		)
 }
 
 /// Byte ranges never checked: code, links, `<…>` mentions and timestamps, `:emoji:`, and
@@ -656,6 +673,14 @@ mod tests {
 		);
 		assert_eq!(found("```\nfn mian()\n``` aici"), ["aici"]);
 		assert_eq!(found("ăștia sunt bine"), ["ăștia", "sunt", "bine"]);
+	}
+
+	#[test]
+	fn combining_marks_remain_with_their_letters() {
+		assert_eq!(
+			found("cafe\u{301} e\u{301}lan l’e\u{301}te\u{301} x2e\u{301}lan \u{301}voilà"),
+			["cafe\u{301}", "e\u{301}lan", "l’e\u{301}te\u{301}", "voilà"]
+		);
 	}
 
 	fn spelling(words: &[&str]) -> Spelling {
