@@ -89,6 +89,8 @@ pub enum Capability {
 	InterfaceTweaks,
 	InterfaceUi,
 	StartScreen,
+	/// Display a labeled, reversible alternative to the loaded message's original text.
+	MessageAlternatives,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

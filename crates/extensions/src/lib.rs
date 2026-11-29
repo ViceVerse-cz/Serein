@@ -157,6 +157,8 @@ pub enum Capability {
 	InterfaceUi,
 	/// Customize the start (connecting) screen shown before any account loads.
 	StartScreen,
+	/// Display a labeled, reversible alternative to the loaded message's original text.
+	MessageAlternatives,
 }
 
 /// Host-defined interface behavior that a plugin may switch on for the whole client from
@@ -487,6 +489,8 @@ pub enum MessageEventKind {
 	Create,
 	Update,
 	Delete,
+	/// A loaded text message entered the visible conversation; only alternative providers receive this.
+	Shown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -500,6 +504,22 @@ pub struct MessageEvent {
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub content: Option<String>,
 }
+
+/// A plugin's labeled alternative for the original content of a loaded message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MessageAlternative {
+	pub channel_id: String,
+	pub message_id: String,
+	pub text: String,
+	/// Short tooltip identifying the alternative.
+	pub note: String,
+	#[serde(default)]
+	pub show: bool,
+}
+
+pub const MAX_ALTERNATIVES: usize = 1;
+pub const MAX_ALTERNATIVE_TEXT_BYTES: usize = 8 * 1024;
 
 /// The message a `message` action was invoked on. These are the IDs the user just clicked,
 /// so they are granted with `selected_message`, like the text itself.
@@ -642,7 +662,9 @@ impl MessageEvent {
 			return Err(Error::Limit);
 		}
 		match self.kind {
-			MessageEventKind::Create if self.author_id.is_none() || self.content.is_none() => {
+			MessageEventKind::Create | MessageEventKind::Shown
+				if self.author_id.is_none() || self.content.is_none() =>
+			{
 				Err(Error::Invalid)
 			}
 			MessageEventKind::Delete if self.author_id.is_some() || self.content.is_some() => {
@@ -756,6 +778,9 @@ pub struct Output {
 		deserialize_with = "start_screen::present"
 	)]
 	pub start_screen: Option<Option<StartScreen>>,
+	/// Reversible message text overrides, requiring `message_alternatives`.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub alternatives: Vec<MessageAlternative>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1262,10 +1287,15 @@ impl Invocation {
 			{
 				return Err(Error::Capability);
 			}
-			self.message_event
-				.as_ref()
-				.ok_or(Error::Invalid)?
-				.validate()?;
+			let event = self.message_event.as_ref().ok_or(Error::Invalid)?;
+			if event.kind == MessageEventKind::Shown
+				&& !manifest
+					.capabilities
+					.contains(&Capability::MessageAlternatives)
+			{
+				return Err(Error::Capability);
+			}
+			event.validate()?;
 		} else if self.message_event.is_some() {
 			return Err(Error::Capability);
 		}
@@ -1337,6 +1367,46 @@ impl Output {
 			.find(|action| action.id == input.action)
 			.ok_or(Error::Invalid)?
 			.surface;
+		if !self.alternatives.is_empty() {
+			if !manifest
+				.capabilities
+				.contains(&Capability::MessageAlternatives)
+				|| !matches!(surface, Surface::Message | Surface::MessageEvent)
+			{
+				return Err(Error::Capability);
+			}
+			if self.alternatives.len() > MAX_ALTERNATIVES {
+				return Err(Error::Limit);
+			}
+			// The host has a snapshot only for the triggering message. Do not attach a
+			// result to a different message whose content may have changed meanwhile.
+			let origin = match surface {
+				Surface::Message => input
+					.selected_message_ref
+					.as_ref()
+					.map(|r| (&r.channel_id, &r.message_id)),
+				Surface::MessageEvent => input
+					.message_event
+					.as_ref()
+					.map(|event| (&event.channel_id, &event.message_id)),
+				_ => None,
+			};
+			for alternative in &self.alternatives {
+				app::entity_id(&alternative.channel_id)?;
+				app::entity_id(&alternative.message_id)?;
+				if origin != Some((&alternative.channel_id, &alternative.message_id)) {
+					return Err(Error::Invalid);
+				}
+				if alternative.text.trim().is_empty()
+					|| alternative.text.len() > MAX_ALTERNATIVE_TEXT_BYTES
+					|| alternative.note.trim().is_empty()
+					|| alternative.note.len() > 128
+					|| alternative.note.chars().any(char::is_control)
+				{
+					return Err(Error::Limit);
+				}
+			}
+		}
 		if let Some(tweaks) = &self.interface_tweaks {
 			if !manifest.capabilities.contains(&Capability::InterfaceTweaks)
 				|| !matches!(surface, Surface::Activation | Surface::Panel)

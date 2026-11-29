@@ -5352,6 +5352,11 @@ impl MessagingUi {
 	pub fn interface_tweak_on(&self, tweak: extensions::InterfaceTweak) -> bool {
 		self.interface_tweaks.contains(&tweak)
 	}
+
+	/// Loaded message rows that intersected the viewport in the last render.
+	pub fn take_shown_messages(&mut self) -> Vec<Id> {
+		std::mem::take(&mut self.timeline.shown)
+	}
 	/// Replaces the interface tweaks that enabled plugins switched on.
 	pub fn set_interface_tweaks(
 		&mut self,
@@ -6327,6 +6332,8 @@ impl MessagingUi {
 					.then_some(self.reading_preferences.double_click_emoji());
 				self.timeline.instant_scrolling = !self.reading_preferences.smooth_scrolling;
 				self.timeline.extension_actions = self.extensions.message_actions();
+				self.timeline.alternatives = self.extensions.alternatives();
+				self.timeline.observe_shown = self.extensions.observes_shown_messages();
 				self.timeline.quick_reactions = Some(self.reaction_picker.quick_reactions(state));
 				let mut seen = std::collections::BTreeSet::new();
 				let author_lookup: Vec<_> = state
@@ -6369,6 +6376,10 @@ impl MessagingUi {
 				if let Some(command) = state.request_author_members(&self.timeline.visible_authors)
 				{
 					commands.push(command);
+				}
+				if let Some(id) = self.timeline.alternative_toggle.take() {
+					self.extensions.toggle_message_alternative(id);
+					ui.ctx().request_repaint();
 				}
 				if let Some((action, text, target)) = self.timeline.extension_request.take() {
 					self.extensions

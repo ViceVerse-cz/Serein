@@ -56,6 +56,7 @@ fn sdk_manifests_round_trip_all_capabilities_and_surfaces_through_host_validatio
 		Capability::MessageDetails,
 		Capability::Relationships,
 		Capability::ExternalNavigation,
+		Capability::MessageAlternatives,
 	]);
 	manifest.actions = [
 		Surface::Message,
@@ -121,6 +122,55 @@ fn test_manifest(capabilities: Vec<Capability>) -> Manifest {
 			surface: Surface::Panel,
 		}],
 	}
+}
+
+#[test]
+fn message_alternatives_and_shown_require_the_same_grant() {
+	let mut manifest = test_manifest(vec![
+		Capability::MessageEvents,
+		Capability::MessageAlternatives,
+	]);
+	manifest.actions[0].surface = Surface::MessageEvent;
+	let input = Invocation {
+		action: "run".into(),
+		message_event: Some(Box::new(MessageEvent {
+			kind: MessageEventKind::Shown,
+			channel_id: "10".into(),
+			message_id: "20".into(),
+			author_id: Some("30".into()),
+			content: Some("Original".into()),
+		})),
+		..Default::default()
+	};
+	let item = sdk::MessageAlternative {
+		channel_id: "10".into(),
+		message_id: "20".into(),
+		text: "Alternative".into(),
+		note: "Synthetic translation".into(),
+		show: true,
+	};
+	let wire = sdk::MessageAlternativesOutput {
+		output: sdk::Output::default(),
+		alternatives: vec![item],
+	};
+	let mut output: Output = serde_json::from_value(serde_json::to_value(wire).unwrap()).unwrap();
+	input.validate(&manifest).unwrap();
+	output.validate(&manifest, &input).unwrap();
+	let original = output.alternatives[0].clone();
+	output.alternatives.resize(MAX_ALTERNATIVES + 1, original);
+	assert!(output.validate(&manifest, &input).is_err());
+	output.alternatives.truncate(1);
+	output.alternatives[0].message_id = "21".into();
+	assert!(matches!(
+		output.validate(&manifest, &input),
+		Err(Error::Invalid)
+	));
+	output.alternatives[0].message_id = "20".into();
+	manifest
+		.capabilities
+		.retain(|cap| *cap != Capability::MessageAlternatives);
+	assert!(input.validate(&manifest).is_err());
+	assert!(output.validate(&manifest, &input).is_err());
 }
 
 fn snapshot() -> AppSnapshot {
@@ -921,9 +971,12 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 	supported.validate().unwrap();
 	assert!(host.supports("rich_presence"));
 	assert!(host.supports("api_proxy"));
-	assert_eq!(caps.len(), 58);
+	assert!(host.supports("message_alternatives"));
 	assert_eq!(HostInfo::current().app_events.len(), 21);
-	assert_eq!(std::collections::BTreeSet::from_iter(caps).len(), 58);
+	assert_eq!(
+		caps.iter().collect::<std::collections::BTreeSet<_>>().len(),
+		caps.len()
+	);
 }
 
 #[test]

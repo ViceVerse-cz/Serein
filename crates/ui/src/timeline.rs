@@ -45,6 +45,11 @@ pub struct TimelineView {
 		String,
 		crate::extensions_ui::MessageTarget,
 	)>,
+	pub(super) alternatives: std::sync::Arc<BTreeMap<Id, crate::extensions_ui::AlternativeView>>,
+	alternatives_measured: std::sync::Arc<BTreeMap<Id, crate::extensions_ui::AlternativeView>>,
+	pub(super) alternative_toggle: Option<Id>,
+	pub(super) observe_shown: bool,
+	pub(super) shown: Vec<Id>,
 	pub(super) user_action: Option<crate::user_menu::Action>,
 	pub(super) restore_pending: Option<String>,
 	/// A failed own row the reader dismissed this frame.
@@ -3187,6 +3192,25 @@ impl TimelineView {
 			scroll = scroll.vertical_scroll_offset(offset);
 		}
 		self.visible_authors.clear();
+		self.shown.clear();
+		if !std::sync::Arc::ptr_eq(&self.alternatives, &self.alternatives_measured) {
+			let changed = self
+				.alternatives
+				.iter()
+				.filter_map(|(id, view)| {
+					(self.alternatives_measured.get(id) != Some(view)).then_some(id)
+				})
+				.chain(
+					self.alternatives_measured
+						.keys()
+						.filter(|id| !self.alternatives.contains_key(id)),
+				);
+			for id in changed {
+				self.heights.remove(id);
+				self.measured_rows.remove(id);
+			}
+			self.alternatives_measured = self.alternatives.clone();
+		}
 		#[cfg(test)]
 		{
 			self.leading_rendered = 0;
@@ -3347,6 +3371,15 @@ impl TimelineView {
 					.checked_sub(1)
 					.and_then(|i| display_message(state, self.rows[i].0));
 				let deleted = state.timeline.is_deleted(id);
+				let alternative = self
+					.alternatives
+					.get(&id)
+					.filter(|view| {
+						!deleted
+							&& view.channel == message.channel
+							&& view.revision == message.revision
+					})
+					.cloned();
 				// ponytail: reuse only settled ordinary text; dynamic media, references,
 				// spoilers and reactions need explicit layout invalidation before caching.
 				if index < anchor
@@ -3366,6 +3399,7 @@ impl TimelineView {
 						.display(message)
 						.is_some_and(<[_]>::is_empty)
 					&& state.interactions.pending.is_none()
+					&& alternative.is_none()
 					&& let Some(&(key, height)) = self.heights.get(&id)
 					&& key
 						== row_height_key(message, previous, self.unread_boundary, state, deleted)
@@ -3996,6 +4030,13 @@ impl TimelineView {
 													);
 													surface.keep(&tag);
 												}
+												if let Some(view) = &alternative {
+													let switch = view.switch(ui);
+													surface.keep(&switch);
+													if switch.clicked() {
+														self.alternative_toggle = Some(id);
+													}
+												}
 												let time = timestamp(id);
 												let time = ui
 													.label(
@@ -4046,6 +4087,13 @@ impl TimelineView {
 											..Default::default()
 										})
 										.show(ui, |ui| {
+											if compact && let Some(view) = &alternative {
+												let switch = view.switch(ui);
+												surface.keep(&switch);
+												if switch.clicked() {
+													self.alternative_toggle = Some(id);
+												}
+											}
 											if message.forwarded {
 												ui.label(
 													RichText::new(crate::i18n::translate(
@@ -4084,7 +4132,16 @@ impl TimelineView {
 											let mut media = before.1;
 											let content_shown =
 												system.as_ref().is_some_and(|s| s.content_shown);
-											if !content_shown
+											if let Some(view) =
+												alternative.as_ref().filter(|view| view.show)
+											{
+												text_line = ui
+													.label(
+														RichText::new(view.text.as_ref())
+															.size(16.0),
+													)
+													.rect;
+											} else if !content_shown
 												&& !(self.hide_media_links
 													&& crate::embeds::standalone_media_links(
 														message,
@@ -4142,7 +4199,11 @@ impl TimelineView {
 													.response
 													.rect;
 											}
-											if formatted.limited {
+											if formatted.limited
+												&& !alternative
+													.as_ref()
+													.is_some_and(|view| view.show)
+											{
 												ui.label(
 													RichText::new(crate::i18n::translate(
 														"timeline-show-with-scroll-display-limited-copy-message-for-the-full-text",
@@ -5187,6 +5248,14 @@ impl TimelineView {
 						);
 					}
 				});
+				if self.observe_shown
+					&& self.shown.len() < 64
+					&& !deleted && !message.ephemeral
+					&& !message.content.is_empty()
+					&& ui.is_rect_visible(response.response.rect)
+				{
+					self.shown.push(id);
+				}
 				measurements.push((
 					id,
 					row_height_key(message, previous, self.unread_boundary, state, deleted),

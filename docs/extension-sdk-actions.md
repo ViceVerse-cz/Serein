@@ -1071,6 +1071,22 @@ is `0x96 0x28`, the cells `2 1 1 2` over `0 2 2 0`:
 }
 ```
 
+### Message alternatives (Preview)
+
+Grant `message_alternatives` to let a message action or message-event handler
+return `MessageAlternativesOutput`. Its `alternatives` carry the loaded
+conversation and message IDs, plain alternative `text`, a short identifying
+`note`, and whether to `show` the alternative initially. The message control
+identifies the extension and switches back to the original. The host accepts
+one alternative of up to 8 KiB, and only for the message selected by the user
+or delivered in the event. It rechecks that message and its text before applying
+the result. This does not edit the message or affect other readers.
+
+A provider with `message_events` also receives `shown` for non-ephemeral text
+entering the viewport, once per text change in the current conversation
+while its bounded history retains the message. Ordinary event subscribers
+do not receive the new kind.
+
 ## Panels and storage
 
 A panel is a list of native controls returned by your handler. Serein renders
