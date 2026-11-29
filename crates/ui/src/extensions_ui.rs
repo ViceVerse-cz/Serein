@@ -5,6 +5,32 @@ use extensions::{Capability, Element, ExtensionKind, Invocation, Manifest, Outpu
 use model::Id;
 use std::{collections::BTreeMap, sync::Arc};
 
+/// A reversible text replacement tied to a single loaded message revision.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct AlternativeView {
+	plugin: Arc<str>,
+	plugin_name: Arc<str>,
+	note: Arc<str>,
+	pub(crate) text: Arc<str>,
+	pub(crate) show: bool,
+	pub(crate) channel: Id,
+	pub(crate) revision: u64,
+}
+
+impl AlternativeView {
+	/// A native switch identifies the extension and the text version currently displayed.
+	pub(crate) fn switch(&self, ui: &mut egui::Ui) -> egui::Response {
+		let label = if self.show {
+			format!("{} · {} — show original text", self.plugin_name, self.note)
+		} else {
+			format!("{} · Original text — show {}", self.plugin_name, self.note)
+		};
+		icons::button_immediate(ui, icons::Icon::SortArrows, 18.0, &label)
+	}
+}
+
+const MAX_ALTERNATIVES_KEPT: usize = 500;
+
 #[derive(Clone)]
 pub struct ExtensionEntry {
 	pub description: String,
@@ -282,6 +308,9 @@ pub struct ExtensionUi {
 	details: Option<String>,
 	error: Option<String>,
 	message_actions: Arc<Vec<MenuAction>>,
+	alternatives: Arc<BTreeMap<Id, AlternativeView>>,
+	alternative_order: std::collections::VecDeque<Id>,
+	observe_shown_messages: bool,
 	/// User, channel, server and role menu entries, published to menus each frame.
 	context_actions: Arc<Vec<(Surface, MenuAction)>>,
 	themes: bool,
@@ -619,6 +648,32 @@ impl ExtensionUi {
 						== new.cover_image.as_ref().map(Arc::as_ptr))
 		});
 		self.entries = entries;
+		self.observe_shown_messages = self.entries.iter().any(|entry| {
+			entry.enabled
+				&& entry
+					.manifest
+					.capabilities
+					.contains(&Capability::MessageAlternatives)
+				&& entry
+					.manifest
+					.actions
+					.iter()
+					.any(|action| action.surface == Surface::MessageEvent)
+		});
+		if self.alternatives.values().any(|view| {
+			!self
+				.entries
+				.iter()
+				.any(|entry| entry.enabled && entry.manifest.id == view.plugin.as_ref())
+		}) {
+			Arc::make_mut(&mut self.alternatives).retain(|_, view| {
+				self.entries
+					.iter()
+					.any(|entry| entry.enabled && entry.manifest.id == view.plugin.as_ref())
+			});
+			self.alternative_order
+				.retain(|id| self.alternatives.contains_key(id));
+		}
 		self.message_actions = Arc::new(
 			self.entries
 				.iter()
@@ -1069,8 +1124,19 @@ impl ExtensionUi {
 		self.requests.clear();
 		self.previews.clear();
 		self.enlarged = None;
+		self.alternatives = Arc::default();
+		self.alternative_order.clear();
 	}
 	pub fn remove_runtime(&mut self, id: &str) {
+		if self
+			.alternatives
+			.values()
+			.any(|view| view.plugin.as_ref() == id)
+		{
+			Arc::make_mut(&mut self.alternatives).retain(|_, view| view.plugin.as_ref() != id);
+			self.alternative_order
+				.retain(|id| self.alternatives.contains_key(id));
+		}
 		if self.result.as_ref().is_some_and(|result| result.id == id) {
 			self.result = None;
 		}
@@ -1080,6 +1146,74 @@ impl ExtensionUi {
 		self.requests.retain(
 			|request| !matches!(request, ExtensionRequest::Invoke { id: plugin, .. } if plugin == id),
 		);
+	}
+
+	pub(crate) fn alternatives(&self) -> Arc<BTreeMap<Id, AlternativeView>> {
+		self.alternatives.clone()
+	}
+
+	pub(crate) fn observes_shown_messages(&self) -> bool {
+		self.observe_shown_messages
+	}
+
+	/// Installs validated alternatives for loaded revisions, preserving the reader's choice.
+	pub fn set_message_alternatives(
+		&mut self,
+		plugin: &str,
+		items: impl IntoIterator<Item = (Id, Id, u64, extensions::MessageAlternative)>,
+	) {
+		let Some(entry) = self
+			.entries
+			.iter()
+			.find(|entry| entry.enabled && entry.manifest.id == plugin)
+		else {
+			return;
+		};
+		let plugin: Arc<str> = Arc::from(plugin);
+		let plugin_name: Arc<str> = Arc::from(entry.manifest.name.as_str());
+		let mut items = items.into_iter().peekable();
+		if items.peek().is_none() {
+			return;
+		}
+		let views = Arc::make_mut(&mut self.alternatives);
+		for (id, channel, revision, item) in items {
+			let show = views
+				.get(&id)
+				.filter(|old| {
+					old.plugin == plugin
+						&& old.channel == channel
+						&& old.revision == revision
+						&& old.text.as_ref() == item.text
+				})
+				.map_or(item.show, |old| old.show);
+			let old = views.insert(
+				id,
+				AlternativeView {
+					plugin: plugin.clone(),
+					plugin_name: plugin_name.clone(),
+					text: Arc::from(item.text),
+					note: Arc::from(item.note),
+					channel,
+					revision,
+					show,
+				},
+			);
+			if old.is_none() {
+				self.alternative_order.push_back(id);
+			}
+		}
+		while self.alternative_order.len() > MAX_ALTERNATIVES_KEPT {
+			if let Some(id) = self.alternative_order.pop_front() {
+				views.remove(&id);
+			}
+		}
+	}
+
+	/// Switches the displayed text without changing the stored message.
+	pub(crate) fn toggle_message_alternative(&mut self, id: Id) {
+		if let Some(view) = Arc::make_mut(&mut self.alternatives).get_mut(&id) {
+			view.show = !view.show;
+		}
 	}
 	fn invoke_panel(&mut self, ctx: &egui::Context, state: &State, id: String, action: String) {
 		if !self.panel_action_declared(&id, &action) {
@@ -3327,6 +3461,9 @@ fn capability_label(capability: Capability) -> &'static str {
 			"Replace the start screen's logo and text with the plugin's images and text, on this device before sign-in"
 		}
 		Capability::LocalMessages => "Show a private message preview in the current conversation",
+		Capability::MessageAlternatives => {
+			"Show alternative text with a switch back; with message events, read text coming into view in the open conversation"
+		}
 		Capability::Composer => "Read my draft and propose text changes",
 		Capability::Storage => "Store up to 1 MiB of local data for this account",
 		Capability::AppContext => "Read my account and current conversation details",
@@ -3669,6 +3806,36 @@ mod tests {
 			update_available: false,
 			update_manifest: None,
 		}
+	}
+
+	#[test]
+	fn reissued_message_alternative_preserves_reader_choice_and_disable_clears_it() {
+		let mut shop = ExtensionUi::default();
+		let mut plugin = entry();
+		plugin.enabled = true;
+		plugin
+			.manifest
+			.capabilities
+			.push(Capability::MessageAlternatives);
+		let id = plugin.manifest.id.clone();
+		shop.set_entries(vec![plugin.clone()]);
+		let item = extensions::MessageAlternative {
+			channel_id: "10".into(),
+			message_id: "20".into(),
+			text: "Alternative".into(),
+			note: "Synthetic translation".into(),
+			show: true,
+		};
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), 1, item.clone())]);
+		assert!(shop.alternatives[&Id(20)].show);
+		shop.toggle_message_alternative(Id(20));
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), 1, item.clone())]);
+		assert!(!shop.alternatives[&Id(20)].show);
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), 2, item)]);
+		assert!(shop.alternatives[&Id(20)].show);
+		plugin.enabled = false;
+		shop.set_entries(vec![plugin]);
+		assert!(shop.alternatives.is_empty());
 	}
 
 	#[test]

@@ -91,6 +91,8 @@ pub enum Capability {
 	StartScreen,
 	/// Add a dismissible, client-only preview to the selected conversation.
 	LocalMessages,
+	/// Display a labeled, reversible alternative to the loaded message's original text.
+	MessageAlternatives,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

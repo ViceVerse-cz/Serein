@@ -116,7 +116,7 @@ can be inspected without decoding a newer capability/event enum.
 | --- | --- | --- | --- |
 | `api_version` | `u32` / integer | Current buffer/JSON ABI version, `1`. | `host.api_version` |
 | `sdk_revision` | `u32` / integer | Current discovery schema revision, `1`; not a release or protocol compatibility claim. | `host.sdk_revision` |
-| `capabilities` | `Vec<String>` / array of strings | Host-supported capability names (59 currently), not this plugin's granted capabilities. | `host.supports("local_messages")` |
+| `capabilities` | `Vec<String>` / array of strings | Host-supported capability names (60 currently), not this plugin's granted capabilities. | `host.supports("message_alternatives")` |
 | `app_events` | `Vec<String>` / array of strings | Host-supported app-event names (21 currently), not an event subscription or delivery guarantee. | `host.supports_event("typing")` |
 | `interface_tweaks` | `Vec<String>` / array of strings, empty on older hosts | Interface tweak names this host honors: `static_typing_indicator`, `plain_profiles`, `expanded_roles`, `hidden_request_counts`, `one_ping_per_direct_message`, `hidden_blocked_messages`, `hidden_profile_notes`, `large_stream_preview`, `double_click_reply_edit`, `single_open_folder`. | `host.supports_tweak("single_open_folder")` |
 
@@ -194,7 +194,8 @@ account snapshot or grant-dependent data:
       "interface_tweaks",
       "interface_ui",
       "start_screen",
-      "local_messages"
+      "local_messages",
+      "message_alternatives"
     ],
     "app_events": [
       "ready",
@@ -229,18 +230,19 @@ Declare at most one action with `surface: "message_event"` and request
 `message_events`. Eligible changes come from the active, accessible conversation
 after the host accepts them into its timeline. Updates and deletes require an
 already-loaded message. History loads, search results and other conversations
-do not generate this event. Ephemeral messages are excluded. An active DM or
-private channel can supply ordinary message text after this grant.
+do not generate live changes. A Preview `message_alternatives` provider may
+also receive `shown` when a loaded text message enters the viewport. Ephemeral
+messages are excluded. An active DM or private channel can supply ordinary text.
 
 In the following table, `event` is a borrowed `MessageEvent`.
 
 | Wire field | SDK Rust / JSON type | Meaning and when supplied | Reading it |
 | --- | --- | --- | --- |
-| `kind` | `MessageEventKind` / string | Required: `create`, `update` or `delete`. Rust variants are `Create`, `Update`, `Delete`. | `event.kind == MessageEventKind::Create` |
+| `kind` | `MessageEventKind` / string | Required: `create`, `update`, `delete` or `shown` (Preview alternative providers only). | `event.kind == MessageEventKind::Create` |
 | `channel_id` | `String` / string | Required ID of the active conversation. | `event.channel_id.as_str()` |
 | `message_id` | `String` / string | Required ID of the affected message. | `event.message_id.as_str()` |
-| `author_id` | `Option<String>` / string or absent | Required for create; may be absent on update; always absent on delete. Missing author means unknown, not the current user. | `event.author_id.as_deref()` |
-| `content` | `Option<String>` / string or absent | Required for create; supplied on update when a text patch is included; always absent on delete. At most 16 KiB of UTF-8. | `event.content.as_deref()` |
+| `author_id` | `Option<String>` / string or absent | Required for create and shown; may be absent on update; always absent on delete. Missing author means unknown, not the current user. | `event.author_id.as_deref()` |
+| `content` | `Option<String>` / string or absent | Required for create and shown; supplied on update when a text patch is included; always absent on delete. At most 16 KiB of UTF-8. | `event.content.as_deref()` |
 
 An update without `content` says nothing about text. `"content": ""` explicitly
 reports empty text. A delete never contains the deleted text. Message events

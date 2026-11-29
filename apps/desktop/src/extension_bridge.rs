@@ -193,6 +193,8 @@ pub struct Bridge {
 	message_events: VecDeque<QueuedEvent>,
 	message_event_at: Option<Instant>,
 	message_events_dropped: bool,
+	shown_channel: Option<model::Id>,
+	shown_seen: BTreeMap<String, BTreeMap<model::Id, u64>>,
 	app_key: Option<crate::extension_app::ChangeKey>,
 	extended_key: Option<u64>,
 	app_context_changed: bool,
@@ -504,8 +506,30 @@ impl Bridge {
 		if !self.has_message_events(state) || event.validate().is_err() {
 			return;
 		}
+		let shown = (event.kind == extensions::MessageEventKind::Shown).then(|| {
+			use std::hash::{DefaultHasher, Hash, Hasher};
+			let mut signature = DefaultHasher::new();
+			event.content.hash(&mut signature);
+			(
+				model::Id(event.message_id.parse().expect("validated message ID")),
+				signature.finish(),
+			)
+		});
 		for entry in &self.installed {
 			if !self.subscribes(entry) {
+				continue;
+			}
+			if let Some((message, signature)) = shown
+				&& (!entry
+					.manifest
+					.capabilities
+					.contains(&Capability::MessageAlternatives)
+					|| self
+						.shown_seen
+						.get(&entry.manifest.id)
+						.and_then(|seen| seen.get(&message))
+						== Some(&signature))
+			{
 				continue;
 			}
 			let action = entry
@@ -528,10 +552,37 @@ impl Bridge {
 					.sum::<usize>() + queued.bytes()
 					> MAX_MESSAGE_EVENT_BYTES
 			{
-				self.message_events_dropped = true;
+				self.message_events_dropped |= shown.is_none();
 				continue;
 			}
 			self.message_events.push_back(queued);
+			if let Some((message, signature)) = shown {
+				let seen = self
+					.shown_seen
+					.entry(entry.manifest.id.clone())
+					.or_default();
+				if seen.len() >= 4096 {
+					seen.pop_first();
+				}
+				seen.insert(message, signature);
+			}
+		}
+	}
+
+	/// Queues viewport events only for explicitly granted alternatives providers.
+	fn shown_events(&mut self, state: &State, messaging: &mut ui::MessagingUi) {
+		let shown = messaging.take_shown_messages();
+		if self.shown_channel != state.selected {
+			self.shown_seen.clear();
+			self.shown_channel = state.selected;
+		}
+		if shown.is_empty() || !self.has_message_events(state) {
+			return;
+		}
+		for id in shown {
+			if let Some(event) = crate::extension_events::shown(state, id) {
+				self.message_event(state, event);
+			}
 		}
 	}
 	pub fn cancel_stale_message_events(&mut self, state: &State) {
@@ -655,6 +706,8 @@ impl Bridge {
 			self.connection_observed = false;
 			self.connection_interrupted = false;
 			self.message_events_dropped = false;
+			self.shown_seen.clear();
+			self.shown_channel = None;
 			state.set_preserve_deleted_messages(false);
 			self.cancel_previews(messaging);
 			self.host.as_mut().unwrap().cancel();
@@ -885,6 +938,7 @@ impl Bridge {
 					self.app_key = None;
 					self.ticks.remove(&installed.manifest.id);
 					self.transitions.remove(&installed.manifest.id);
+					self.shown_seen.remove(&installed.manifest.id);
 					self.message_events
 						.retain(|event| event.id != installed.manifest.id);
 					if pending.as_ref().is_some_and(|p| p.theme_save) {
@@ -1402,6 +1456,7 @@ impl Bridge {
 			self.pending.retain(|_, pending| pending.cleanup);
 		}
 		self.app_events(state, messaging);
+		self.shown_events(state, messaging);
 		let available = self.scope_current(state);
 		let installed = &self.installed;
 		let disabled = &self.disabled;
@@ -1878,10 +1933,29 @@ impl Bridge {
 			installed.api_proxy = Some(config.clone());
 			self.refresh_api_proxy();
 		}
-		// A row click that only restated the interface has nothing to review; it re-renders
-		// through the stored tree instead of opening the result window.
+		let has_alternatives = !output.alternatives.is_empty();
+		if has_alternatives
+			&& context.is_current(state)
+			&& crate::extension_events::available(state)
+			&& alternative_origin_current(state, &invocation)
+		{
+			let alternatives = std::mem::take(&mut output.alternatives)
+				.into_iter()
+				.filter_map(|item| {
+					let channel = model::Id(item.channel_id.parse().ok()?);
+					let id = model::Id(item.message_id.parse().ok()?);
+					let message = crate::extension_events::loaded_text(state, id)?;
+					(message.channel == channel).then_some((id, channel, message.revision, item))
+				});
+			messaging
+				.extensions
+				.set_message_alternatives(id, alternatives);
+		}
+		// A row click that only restated the interface, a local preview or a message
+		// alternative has nothing to review; none of them opens the result window.
 		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
-			|| output.local_message.is_some())
+			|| output.local_message.is_some()
+			|| has_alternatives)
 			&& output.panel.is_empty()
 			&& output.effects.is_empty()
 			&& output.replacement.is_none();
@@ -1973,6 +2047,22 @@ fn apply_local_message_preview(
 	{
 		state.push_local_message(channel, preview.content);
 	}
+}
+
+/// Discards late results if their triggering message changed, was deleted or left scope.
+fn alternative_origin_current(state: &State, input: &Invocation) -> bool {
+	let matches = || {
+		if let Some(event) = &input.message_event {
+			let id = model::Id(event.message_id.parse().ok()?);
+			let message = crate::extension_events::loaded_text(state, id)?;
+			return Some(event.content.as_deref()? == message.content);
+		}
+		let reference = input.selected_message_ref.as_ref()?;
+		let id = model::Id(reference.message_id.parse().ok()?);
+		let message = crate::extension_events::loaded_text(state, id)?;
+		Some(input.selected_message.as_deref()? == message.display_text())
+	};
+	matches().unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -2072,6 +2162,24 @@ mod tests {
 		state.selected = None;
 		apply_local_message_preview(&mut state, &context, preview(String::new()));
 		assert!(state.interactions.ephemeral.is_empty());
+	}
+
+	#[test]
+	fn shown_events_only_go_to_granted_providers_once_per_text() {
+		let (mut bridge, state, mut event) = message_events_fixture();
+		event.kind = extensions::MessageEventKind::Shown;
+		bridge.message_event(&state, event.clone());
+		assert!(bridge.message_events.is_empty());
+		bridge.installed[0]
+			.manifest
+			.capabilities
+			.push(Capability::MessageAlternatives);
+		bridge.message_event(&state, event.clone());
+		bridge.message_event(&state, event.clone());
+		assert_eq!(bridge.message_events.len(), 1);
+		event.content = Some("Edited synthetic message".into());
+		bridge.message_event(&state, event);
+		assert_eq!(bridge.message_events.len(), 2);
 	}
 
 	#[test]
