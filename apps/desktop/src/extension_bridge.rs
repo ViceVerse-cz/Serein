@@ -201,7 +201,7 @@ pub struct Bridge {
 	message_events_dropped: bool,
 	draft_status_input: Option<ExtensionContext>,
 	draft_status_due: Option<Instant>,
-	draft_status_submitted: BTreeSet<String>,
+	draft_status_completed: BTreeSet<String>,
 	app_key: Option<crate::extension_app::ChangeKey>,
 	extended_key: Option<u64>,
 	app_context_changed: bool,
@@ -659,7 +659,7 @@ impl Bridge {
 			self.message_events.clear();
 			self.draft_status_input = None;
 			self.draft_status_due = None;
-			self.draft_status_submitted.clear();
+			self.draft_status_completed.clear();
 			self.app_key = None;
 			self.app_context_changed = false;
 			self.data_changes = Default::default();
@@ -759,12 +759,15 @@ impl Bridge {
 			}
 			match outcome {
 				Err(error) => {
-					if let Some((id, invocation, context)) =
-						pending.as_ref().and_then(|pending| pending.invocation.as_ref())
+					if let Some((id, invocation, context)) = pending
+						.as_ref()
+						.and_then(|pending| pending.invocation.as_ref())
 						&& invocation.hook == Some(extensions::Hook::Draft)
 					{
 						if context.is_current(state) {
+							self.draft_status_completed.insert(id.clone());
 							messaging.extensions.set_composer_status(id, None);
+							messaging.extensions.report_error(error);
 						}
 						continue;
 					}
@@ -906,7 +909,7 @@ impl Bridge {
 					self.app_key = None;
 					self.ticks.remove(&installed.manifest.id);
 					self.transitions.remove(&installed.manifest.id);
-					self.draft_status_submitted.remove(&installed.manifest.id);
+					self.draft_status_completed.remove(&installed.manifest.id);
 					self.message_events
 						.retain(|event| event.id != installed.manifest.id);
 					if pending.as_ref().is_some_and(|p| p.theme_save) {
@@ -935,7 +938,7 @@ impl Bridge {
 				Ok(Event::Disabled(id)) => {
 					self.ticks.remove(&id);
 					self.transitions.remove(&id);
-					self.draft_status_submitted.remove(&id);
+					self.draft_status_completed.remove(&id);
 					let theme = self.installed.iter().any(|entry| {
 						entry.manifest.id == id && entry.manifest.kind == ExtensionKind::Theme
 					});
@@ -1546,7 +1549,7 @@ impl Bridge {
 			}) {
 			self.draft_status_input = None;
 			self.draft_status_due = None;
-			self.draft_status_submitted.clear();
+			self.draft_status_completed.clear();
 			messaging.extensions.clear_composer_status();
 			return;
 		}
@@ -1557,7 +1560,7 @@ impl Bridge {
 		{
 			self.draft_status_input = Some(ExtensionContext::capture(state, true));
 			self.draft_status_due = Some(now + DRAFT_STATUS_DELAY);
-			self.draft_status_submitted.clear();
+			self.draft_status_completed.clear();
 			messaging.extensions.clear_composer_status();
 			self.message_events
 				.retain(|queued| !matches!(queued.event, ReactiveEvent::Draft));
@@ -1585,7 +1588,21 @@ impl Bridge {
 				continue;
 			};
 			let id = &entry.manifest.id;
-			if self.draft_status_submitted.contains(id) {
+			if self.draft_status_completed.contains(id)
+				|| self.message_events.iter().any(|queued| {
+					queued.id == *id
+						&& matches!(queued.event, ReactiveEvent::Draft)
+						&& queued.context.is_current(state)
+				}) || self.pending.values().any(|pending| {
+				pending
+					.invocation
+					.as_ref()
+					.is_some_and(|(running, input, context)| {
+						running == id
+							&& input.hook == Some(extensions::Hook::Draft)
+							&& context.is_current(state)
+					})
+			}) {
 				continue;
 			}
 			let event = QueuedEvent {
@@ -1596,7 +1613,10 @@ impl Bridge {
 			};
 			let size = event.bytes();
 			if size > MAX_MESSAGE_EVENT_BYTES {
-				self.draft_status_submitted.insert(id.clone());
+				self.draft_status_completed.insert(id.clone());
+				messaging
+					.extensions
+					.report_error("The composer draft is too large for a plugin status.".into());
 				continue;
 			}
 			if self.message_events.len() >= MAX_MESSAGE_EVENTS
@@ -1605,7 +1625,6 @@ impl Bridge {
 				ctx.request_repaint_after(MESSAGE_EVENT_INTERVAL);
 				return;
 			}
-			self.draft_status_submitted.insert(id.clone());
 			self.message_events.push_back(event);
 			bytes += size;
 		}
@@ -1934,6 +1953,7 @@ impl Bridge {
 		let (invocation, context) = invocation;
 		if invocation.hook == Some(extensions::Hook::Draft) {
 			if context.is_current(state) {
+				self.draft_status_completed.insert(id.to_owned());
 				messaging
 					.extensions
 					.set_composer_status(id, output.composer_status.take());
@@ -2187,6 +2207,10 @@ mod tests {
 			bridge.message_events[0].context.draft.as_deref(),
 			Some("new draft")
 		);
+		// Foreground work can clear the queued hook. An unchanged draft must still be retried.
+		bridge.message_events.clear();
+		bridge.queue_draft_status(&ctx, &state, &mut messaging, changed + DRAFT_STATUS_DELAY);
+		assert_eq!(bridge.message_events.len(), 1);
 		state.drafts.insert(channel, "newer draft".into());
 		bridge.queue_draft_status(&ctx, &state, &mut messaging, changed + DRAFT_STATUS_DELAY);
 		assert!(bridge.message_events.is_empty());
