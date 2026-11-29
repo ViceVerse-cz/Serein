@@ -84,6 +84,10 @@ Closing a result discards its pending app/draft proposal. It does not undo
 storage or appearance updates already accepted from that invocation. A panel's
 own button runs another handler; it is different from the host's Apply button.
 
+`direct_upload_button` opens the file chooser from the composer's attachment
+button when files can be attached. Right-click still opens the add menu.
+If only polls are available, a normal click continues to open the menu.
+
 ### Missing, null and empty values
 
 | Field | Omitted or `null` | Explicit empty value |
