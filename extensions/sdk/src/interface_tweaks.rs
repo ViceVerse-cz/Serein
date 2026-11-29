@@ -27,6 +27,8 @@ pub enum InterfaceTweak {
 	/// Double-clicking a message's blank space edits your own message or replies to someone
 	/// else's, in place of the double-click reaction.
 	DoubleClickReplyEdit,
+	/// The composer GIF button starts a fresh browse on saved GIFs.
+	GifFavoritesFirst,
 }
 
 /// Activation or panel output that sets the plugin's interface tweaks, preserving `Output`

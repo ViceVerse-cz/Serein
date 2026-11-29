@@ -84,6 +84,10 @@ Closing a result discards its pending app/draft proposal. It does not undo
 storage or appearance updates already accepted from that invocation. A panel's
 own button runs another handler; it is different from the host's Apply button.
 
+`gif_favorites_first` makes a fresh click on the composer's GIF button open
+saved GIFs instead of the categories. It does not replace an in-progress search
+or change how explicit searches open.
+
 ### Missing, null and empty values
 
 | Field | Omitted or `null` | Explicit empty value |
