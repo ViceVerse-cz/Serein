@@ -2278,6 +2278,30 @@ mod tests {
 		assert_eq!(forum.layout, Layout::List);
 	}
 
+	#[test]
+	fn home_ends_the_forum_view_session() {
+		let ctx = egui::Context::default();
+		let mut state = test_support::demo_state();
+		state.selected = None;
+		let mut view = crate::MessagingUi::default();
+		view.forum.forum = Some(Id(20));
+		view.forum.view_open = true;
+		view.forum.layout = Layout::Gallery;
+		ctx.run_ui(Default::default(), |ui| {
+			let _ = view.show(ui, &mut state);
+		})
+		.drop_without_applying_deltas();
+		assert!(
+			!view.forum.view_open,
+			"Home ends the previous forum session"
+		);
+		assert_eq!(
+			view.forum.forum,
+			Some(Id(20)),
+			"keep the forum's draft scope"
+		);
+	}
+
 	/// Nothing is staged in these fixtures; the tray lives in the messaging view.
 	#[derive(Default)]
 	struct Scratch {
