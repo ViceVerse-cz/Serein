@@ -995,16 +995,14 @@ impl Manifest {
 				|| action.label.chars().any(char::is_control)
 				|| action.icon.as_deref().is_some_and(|svg| {
 					svg.len() > MAX_ACTION_ICON_BYTES || !svg.trim_start().starts_with("<svg")
-				}) || action.placement.is_some_and(|placement| {
-				!placement.fits(action.surface)
-					|| (matches!(placement, Placement::Toolbar | Placement::Bar)
-						&& action.icon.is_none())
-			}) || action.menu.as_deref().is_some_and(|menu| {
-				menu.is_empty()
-					|| menu.len() > 64
-					|| menu.chars().any(char::is_control)
-					|| !(action.surface == Surface::Message || action.surface.is_context_menu())
-			}) || (action.toggle && action.surface != Surface::Composer)
+				}) || action
+				.placement
+				.is_some_and(|placement| !placement.fits(action.surface))
+				|| action.menu.as_deref().is_some_and(|menu| {
+					menu.is_empty()
+						|| menu.len() > 64 || menu.chars().any(char::is_control)
+						|| !(action.surface == Surface::Message || action.surface.is_context_menu())
+				}) || (action.toggle && action.surface != Surface::Composer)
 				|| action.icon_on.as_deref().is_some_and(|svg| {
 					!action.toggle
 						|| svg.len() > MAX_ACTION_ICON_BYTES

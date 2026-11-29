@@ -822,6 +822,7 @@ impl Bridge {
 						messaging.extensions.status = error.clone();
 					}
 					self.installed = installed;
+					messaging.extensions.reset_composer_toggles();
 					self.start_screen_loaded = true;
 					self.refresh_api_proxy();
 					self.refresh_start_screen();
