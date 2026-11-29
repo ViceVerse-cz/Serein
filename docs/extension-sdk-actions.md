@@ -80,6 +80,12 @@ The Rust paths below are relative to `AppOutput`. When using the original
 | `image_sharing` / `output.image_sharing` | Boolean, default `false`; `image_sharing` is required for `true`. | Legacy compatibility field, validated only for an `activation` action with the grant. It no longer changes host behavior: emoji/sticker image fallback is built in. |
 | `effects` / `effects` | Array containing at most one `HostEffect`; its capability is checked separately. | The native result describes the action. It runs only after its **Apply** button is clicked and current access is rechecked. |
 
+Forum defaults (Preview) let an enabled plugin choose the initial layout
+(`forum_list_view` or `forum_gallery_view`) and ordering (`forum_sort_by_activity`
+or `forum_sort_by_creation`) independently. List and activity win when both
+options on their axis are requested. Readers can still use **Sort & View** after
+opening a forum. These tweaks do not change the server's settings.
+
 Closing a result discards its pending app/draft proposal. It does not undo
 storage or appearance updates already accepted from that invocation. A panel's
 own button runs another handler; it is different from the host's Apply button.

@@ -27,6 +27,14 @@ pub enum InterfaceTweak {
 	/// Double-clicking a message's blank space edits your own message or replies to someone
 	/// else's, in place of the double-click reaction.
 	DoubleClickReplyEdit,
+	/// Opens forums in list view; takes precedence over `ForumGalleryView`.
+	ForumListView,
+	/// Opens forums in gallery view.
+	ForumGalleryView,
+	/// Opens forums ordered by recent activity; takes precedence over `ForumSortByCreation`.
+	ForumSortByActivity,
+	/// Opens forums ordered by newest post.
+	ForumSortByCreation,
 }
 
 /// Activation or panel output that sets the plugin's interface tweaks, preserving `Output`
