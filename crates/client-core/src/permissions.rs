@@ -452,6 +452,14 @@ impl State {
 	) -> (Option<&p::Role>, Option<&p::Role>) {
 		self.display_roles(guild, &member.roles)
 	}
+	/// Primary color of the highest colored role on the member's current assignment.
+	pub fn live_member_name_color(&self, channel: Id, user: Id) -> Option<u32> {
+		let guild = self.channel(channel)?.guild?;
+		let roles = self.live_member_roles(guild, channel, user)?;
+		self.display_roles(guild, roles)
+			.1
+			.map(|role| role.colors().primary)
+	}
 	/// Known roles for a server, in the order the gateway delivered them.
 	pub fn guild_roles(&self, guild: Id) -> Option<&[p::Role]> {
 		self.permissions
