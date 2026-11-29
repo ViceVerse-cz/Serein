@@ -3,7 +3,7 @@
 language-system = Система
 language-group = Язык
 language-label = Отображаемый язык
-language-description = Выберите язык Серейн. Контент Discord никогда не переводится.
+language-description = Выберите язык Serein. Контент Discord никогда не переводится.
 section-user = Пользовательские настройки
 section-app = Приложение
 section-customization = Кастомизация
@@ -30,9 +30,9 @@ description-messaging-permissions = Контролируйте, кто може�
 description-notifications = Выберите, какие уведомления вы будете получать и как они будут отображаться.
 description-registered-games = Делитесь тем, во что играете, и исправляйте или добавляйте игры, найденные Serein.
 description-voice = Микрофон, динамики, камера и обработка голоса.
-description-keybinds = Сочетания клавиш для Серейн.
-description-storage = Что Серейн хранит на этом устройстве.
-description-updates = Держите Серейн в курсе событий на этом устройстве.
+description-keybinds = Сочетания клавиш для Serein.
+description-storage = Что Serein хранит на этом устройстве.
+description-updates = Держите Serein в курсе событий на этом устройстве.
 description-extensions = Управляйте плагинами сообщества.
 description-themes = Выберите тему сообщества.
 theme-maker = Создатель тем
@@ -46,7 +46,7 @@ unofficial = Неофициально · не одобрено Discord
 offline-preview = Офлайн-просмотр · изменения остаются в этом сеансе и никогда не отправляются.
 general-startup = Запускать
 general-open-at-startup = Откройте Sein при запуске компьютера
-general-open-at-startup-description = Серейн входит в систему и подключается в фоновом режиме.
+general-open-at-startup-description = Serein входит в систему и подключается в фоновом режиме.
 general-start-minimized = Начать сворачивать
 general-start-minimized-description = Начните в фоновом режиме, подальше от вас.
 general-startup-unavailable = Автоматический запуск доступен в Windows и macOS.
@@ -55,13 +55,13 @@ general-hide-decorations = Без заголовка окна
 general-hide-decorations-description = Для тайловых оконных менеджеров: убирает все заголовки и рамки, включая собственный заголовок Serein. Перемещайте, изменяйте размер и закрывайте Serein средствами оконного менеджера.
 general-custom-title-bar = Собственный заголовок окна
 general-custom-title-bar-description = Заменяет системную строку заголовка собственной панелью заголовка Serein в стиле GTK 4.
-general-hide-title-bar = Скрыть строку заголовка Серейн
+general-hide-title-bar = Скрыть строку заголовка Serein
 general-hide-title-bar-description = Вместо этого используйте системную строку заголовка и кнопки окна.
-general-keep-menu-bar = Держите Серейн в строке меню
-general-keep-system-tray = Держите Серейн в системном трее
-general-menu-bar-description = При закрытии окна Серейн остается в строке меню. Выйдите из меню, чтобы выйти.
-general-linux-tray-description = Закрытие позволяет Серейн работать. Используйте лоток, чтобы показать, свернуть или выйти.
-general-windows-tray-description = Если закрыть окно, Серейн останется в области уведомлений. Выйдите из меню, чтобы выйти.
+general-keep-menu-bar = Держите Serein в строке меню
+general-keep-system-tray = Держите Serein в системном трее
+general-menu-bar-description = При закрытии окна Serein остается в строке меню. Выйдите из меню, чтобы выйти.
+general-linux-tray-description = Закрытие позволяет Serein работать. Используйте лоток, чтобы показать, свернуть или выйти.
+general-windows-tray-description = Если закрыть окно, Serein останется в области уведомлений. Выйдите из меню, чтобы выйти.
 general-tray-unavailable = Лоток недоступен на этой платформе.
 general-graphics = Графика
 general-render-with = Рендеринг с помощью
@@ -77,7 +77,7 @@ steady-refresh-prompt-settings = Это можно изменить позже �
 gpu-automatic = Автоматический
 gpu-high-performance = Высокая производительность
 gpu-power-saving = Экономия энергии
-gpu-automatic-description = Пусть Серейн выберет графический процессор, который сможет отрисовать это окно.
+gpu-automatic-description = Пусть Serein выберет графический процессор, который сможет отрисовать это окно.
 gpu-high-performance-description = Используйте дискретную видеокарту, если она доступна.
 gpu-power-saving-description = Используйте встроенную графику для экономии заряда батареи.
 direct-messages = Личные сообщения
@@ -222,7 +222,7 @@ account-menu-custom-status-editor-clear-after = Очистить после
 # Context: custom_status_editor
 account-menu-custom-status-editor-no-custom-status = Нет индивидуального статуса
 # Context: custom_status_editor
-account-menu-custom-status-editor-serein-clears-it = Серейн очищает это
+account-menu-custom-status-editor-serein-clears-it = Serein очищает это
 # Context: custom_status_editor
 account-menu-custom-status-editor-status-text = Текст статуса
 # Context: custom_status_editor
@@ -1578,7 +1578,7 @@ keybinds-show-voice-enable-global-keybinds = Включить глобальны
 # Context: show_voice
 keybinds-show-voice-global-availability = Глобальная доступность
 # Context: show_voice
-keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Используйте голосовые команды, пока другое приложение находится в фокусе. Если этот параметр отключен, сочетания клавиш работают только тогда, когда Серейн сфокусирована.
+keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Используйте голосовые команды, пока другое приложение находится в фокусе. Если этот параметр отключен, сочетания клавиш работают только тогда, когда Serein сфокусирована.
 
 ## crates/ui/src/lib.rs
 # Context: account_card
@@ -1656,7 +1656,7 @@ main-restoring-checking-your-saved-login = Проверка сохраненно
 # Context: restoring
 main-restoring-connecting-to-discord = Подключение к Дискорду
 # Context: restoring_screen
-main-restoring-screen-serein = Серейн
+main-restoring-screen-serein = Serein
 # Context: restoring_screen
 main-restoring-screen-use-a-different-account = Использовать другую учетную запись
 # Context: restoring_screen
@@ -1664,7 +1664,7 @@ main-restoring-screen-welcome-back = Добро пожаловать
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = Сохраненные аккаунты
 # Context: sign_in_disclosures
-main-sign-in-disclosures-about-serein = О Серейн
+main-sign-in-disclosures-about-serein = О Serein
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = Подключиться с помощью этого токена
 # Context: sign_in_disclosures
@@ -1678,7 +1678,7 @@ main-sign-in-header-sign-in-with-your-discord-account-to-get-started = Войд�
 # Context: sign_in_header
 main-sign-in-header-welcome-back = Добро пожаловать
 # Context: sign_in_header
-main-sign-in-header-welcome-to-serein = Добро пожаловать в Серейн
+main-sign-in-header-welcome-to-serein = Добро пожаловать в Serein
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Копировать сведения об ошибке
 main-sign-in-preview-explore-the-offline-preview = Ознакомьтесь с предварительной версией в автономном режиме
@@ -1687,7 +1687,7 @@ main-sign-in-preview-sample-conversations-no-discord-connection = Примеры
 # Context: sign_in_screen
 main-sign-in-screen-independent-and-open-source-not-affiliated-with-discord = Независимый и открытый исходный код. Не связан с Discord.
 # Context: sign_in_screen
-main-sign-in-screen-serein = Серейн
+main-sign-in-screen-serein = Serein
 # Context: ui
 main-ui-cancel = Отмена
 # Context: ui
@@ -2287,9 +2287,9 @@ screen-body-refresh = Обновить
 # Context: body
 screen-body-screen-or-window = Экран или окно
 # Context: body
-screen-body-send-what-your-mac-plays-along-with-the-screen-serein = Отправьте то, что ваш Mac воспроизводит вместе с экраном. Звук звонка Серейн не учитывается.
+screen-body-send-what-your-mac-plays-along-with-the-screen-serein = Отправьте то, что ваш Mac воспроизводит вместе с экраном. Звук звонка Serein не учитывается.
 # Context: body
-screen-body-share-sound-from-other-apps-even-when-sharing-one-window = Делитесь звуком из других приложений, даже если вы делитесь одним окном. Собственный звук Серейн не учитывается.
+screen-body-share-sound-from-other-apps-even-when-sharing-one-window = Делитесь звуком из других приложений, даже если вы делитесь одним окном. Собственный звук Serein не учитывается.
 # Context: body
 screen-body-share-system-audio = Поделиться системным звуком
 # Context: body
@@ -3997,7 +3997,7 @@ updates-update-settings-could-not-load-or-save-update-preferences-changes-may-no
 # Context: update_settings
 updates-update-settings-download-update = Скачать обновление
 # Context: update_settings
-updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Загрузка обновлений в фоновом режиме. Перезапустите, когда будете готовы. Серейн по-прежнему проверяет при запуске и периодически, когда это выключено.
+updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Загрузка обновлений в фоновом режиме. Перезапустите, когда будете готовы. Serein по-прежнему проверяет при запуске и периодически, когда это выключено.
 # Context: update_settings
 updates-update-settings-early-builds-with-the-newest-changes-nightly-releases-can-be = Ранние сборки с новейшими изменениями. Ночные выпуски могут быть менее надежными.
 # Context: update_settings
