@@ -6150,6 +6150,9 @@ impl MessagingUi {
 					);
 				}
 				self.startup_warnings_toasted = (state.generation, warnings);
+				if !selected_forum {
+					self.forum.leave();
+				}
 				if state.selected.is_none() && self.guild.is_none() {
 					self.call_bar(ui, state, &mut commands, None);
 					self.timeline.download.show_status(ui);
@@ -6191,9 +6194,6 @@ impl MessagingUi {
 					)),
 				);
 				self.timeline.download.show_status(ui);
-				if !selected_forum {
-					self.forum.leave();
-				}
 				let Some(channel) = state.selected else {
 					ui.add_space((ui.available_height() * 0.32).max(24.0));
 					ui.vertical_centered(|ui| {
