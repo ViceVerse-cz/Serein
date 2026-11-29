@@ -7,6 +7,7 @@ fn manifest(action: &str, surface: Surface) -> Manifest {
 	match surface {
 		Surface::Message => capabilities.push(Capability::SelectedMessage),
 		Surface::Composer => capabilities.push(Capability::Composer),
+		Surface::Draft => capabilities.extend([Capability::Composer, Capability::ComposerStatus]),
 		Surface::Panel => capabilities.push(Capability::Appearance),
 		Surface::Activation => {
 			capabilities.extend([Capability::DeletedMessages, Capability::ImageSharing])

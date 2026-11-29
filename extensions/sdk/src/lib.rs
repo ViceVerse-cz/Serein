@@ -46,6 +46,8 @@ mod local_message;
 pub use local_message::*;
 mod message_alternatives;
 pub use message_alternatives::*;
+mod composer_status;
+pub use composer_status::*;
 
 /// Maximum serialized size of either ABI buffer, in UTF-8 bytes.
 pub const MAX_IO_BYTES: usize = 256 * 1024;

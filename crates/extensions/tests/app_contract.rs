@@ -58,6 +58,7 @@ fn sdk_manifests_round_trip_all_capabilities_and_surfaces_through_host_validatio
 		Capability::ExternalNavigation,
 		Capability::LocalMessages,
 		Capability::MessageAlternatives,
+		Capability::ComposerStatus,
 	]);
 	manifest.actions = [
 		Surface::Message,
@@ -66,6 +67,7 @@ fn sdk_manifests_round_trip_all_capabilities_and_surfaces_through_host_validatio
 		Surface::Activation,
 		Surface::MessageEvent,
 		Surface::AppEvent,
+		Surface::Draft,
 	]
 	.into_iter()
 	.enumerate()
@@ -220,6 +222,39 @@ fn message_alternatives_and_shown_require_the_same_grant() {
 		.retain(|cap| *cap != Capability::MessageAlternatives);
 	assert!(input.validate(&manifest).is_err());
 	assert!(output.validate(&manifest, &input).is_err());
+}
+
+/// The draft surface requires both grants and cannot turn passive status into a host action.
+#[test]
+fn composer_status_uses_a_read_only_granted_draft_hook() {
+	let mut manifest = test_manifest(vec![Capability::Composer, Capability::ComposerStatus]);
+	manifest.actions[0].surface = Surface::Draft;
+	manifest.validate().unwrap();
+	let input = Invocation {
+		action: "run".into(),
+		composer: Some("synthetic draft".into()),
+		hook: Some(Hook::Draft),
+		..Default::default()
+	};
+	input.validate(&manifest).unwrap();
+	let sdk_input: sdk::HookInvocation =
+		serde_json::from_value(serde_json::to_value(&input).unwrap()).unwrap();
+	assert_eq!(sdk_input.hook, Some(sdk::Hook::Draft));
+	assert_eq!(
+		sdk_input.invocation.composer.as_deref(),
+		Some("synthetic draft")
+	);
+	let wire = sdk::ComposerStatusOutput {
+		composer_status: Some("15 characters".into()),
+	};
+	let mut output: Output = serde_json::from_value(serde_json::to_value(wire).unwrap()).unwrap();
+	output.validate(&manifest, &input).unwrap();
+	output.replacement = Some("must not replace".into());
+	assert!(output.validate(&manifest, &input).is_err());
+	manifest
+		.capabilities
+		.retain(|cap| *cap != Capability::ComposerStatus);
+	assert!(manifest.validate().is_err());
 }
 
 fn snapshot() -> AppSnapshot {
@@ -1035,6 +1070,7 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 	assert!(host.supports("local_messages"));
 	assert!(host.supports("background_effects"));
 	assert!(host.supports("message_alternatives"));
+	assert!(host.supports("composer_status"));
 	assert_eq!(HostInfo::current().app_events.len(), 21);
 	assert_eq!(
 		caps.iter().collect::<std::collections::BTreeSet<_>>().len(),

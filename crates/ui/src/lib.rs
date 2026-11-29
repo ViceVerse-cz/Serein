@@ -4873,6 +4873,15 @@ impl MessagingUi {
                             self.menu_paste = Some(composer_id);
                         }
                         let edit = output.response;
+                        if !editing_here && !edit.changed() && !mention_changed
+                            && let Some(status) = self.extensions.composer_status()
+                        {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.add(egui::Label::new(
+                                    egui::RichText::new(status).size(11.0).color(colors.muted),
+                                ).truncate());
+                            });
+                        }
                         let cleared = draft.is_empty();
                         if edit.changed() || mention_changed {
                             // Record actual draft changes immediately. An idle timeout would

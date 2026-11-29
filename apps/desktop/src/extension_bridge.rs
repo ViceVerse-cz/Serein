@@ -26,9 +26,9 @@ struct Pending {
 }
 impl Pending {
 	fn reactive(&self) -> bool {
-		self.invocation
-			.as_ref()
-			.is_some_and(|(_, input, _)| input.message_event.is_some() || input.app_event.is_some())
+		self.invocation.as_ref().is_some_and(|(_, input, _)| {
+			input.message_event.is_some() || input.app_event.is_some() || input.hook.is_some()
+		})
 	}
 }
 
@@ -110,6 +110,7 @@ fn parse_rgb_hex(text: &str) -> Option<[u8; 3]> {
 const MAX_MESSAGE_EVENTS: usize = 32;
 const MAX_MESSAGE_EVENT_BYTES: usize = 64 * 1024;
 const MESSAGE_EVENT_INTERVAL: Duration = Duration::from_millis(100);
+const DRAFT_STATUS_DELAY: Duration = Duration::from_millis(250);
 
 /// `interface` is the plugin's last restated interface; with the invocation it picks the
 /// channel directory's focus server.
@@ -133,12 +134,16 @@ enum ReactiveEvent {
 	Message(MessageEvent),
 	App(AppEventKind),
 	ActionResult(ActionResult),
+	Draft,
 }
 impl ReactiveEvent {
 	fn available(&self, state: &State) -> bool {
 		match self {
 			Self::Message(_) => crate::extension_events::available(state),
 			Self::App(_) | Self::ActionResult(_) => crate::extension_app::available(state),
+			Self::Draft => state
+				.selected
+				.is_some_and(|channel| state.can_send(channel)),
 		}
 	}
 }
@@ -159,8 +164,9 @@ impl QueuedEvent {
 		std::mem::size_of::<Self>()
 			+ self.id.len()
 			+ self.action.len()
+			+ self.context.draft.as_ref().map_or(0, String::len)
 			+ match &self.event {
-				ReactiveEvent::App(_) => 0,
+				ReactiveEvent::App(_) | ReactiveEvent::Draft => 0,
 				ReactiveEvent::ActionResult(result) => result.request_id.len(),
 				ReactiveEvent::Message(event) => {
 					event.channel_id.len()
@@ -201,6 +207,9 @@ pub struct Bridge {
 	message_events_dropped: bool,
 	shown_channel: Option<model::Id>,
 	shown_seen: BTreeMap<String, BTreeMap<model::Id, u64>>,
+	draft_status_input: Option<ExtensionContext>,
+	draft_status_due: Option<Instant>,
+	draft_status_submitted: BTreeSet<String>,
 	app_key: Option<crate::extension_app::ChangeKey>,
 	extended_key: Option<u64>,
 	app_context_changed: bool,
@@ -709,6 +718,9 @@ impl Bridge {
 		let scope = (state.generation, account.clone());
 		if self.scope.as_ref() != Some(&scope) {
 			self.message_events.clear();
+			self.draft_status_input = None;
+			self.draft_status_due = None;
+			self.draft_status_submitted.clear();
 			self.app_key = None;
 			self.app_context_changed = false;
 			self.data_changes = Default::default();
@@ -810,6 +822,15 @@ impl Bridge {
 			}
 			match outcome {
 				Err(error) => {
+					if let Some((id, invocation, context)) =
+						pending.as_ref().and_then(|pending| pending.invocation.as_ref())
+						&& invocation.hook == Some(extensions::Hook::Draft)
+					{
+						if context.is_current(state) {
+							messaging.extensions.set_composer_status(id, None);
+						}
+						continue;
+					}
 					if let Some(id) = pending.as_ref().and_then(|pending| pending.tick.as_ref()) {
 						if let Some(schedule) = self.ticks.get_mut(id) {
 							schedule.paused = true;
@@ -950,6 +971,7 @@ impl Bridge {
 					self.ticks.remove(&installed.manifest.id);
 					self.transitions.remove(&installed.manifest.id);
 					self.shown_seen.remove(&installed.manifest.id);
+					self.draft_status_submitted.remove(&installed.manifest.id);
 					self.message_events
 						.retain(|event| event.id != installed.manifest.id);
 					if pending.as_ref().is_some_and(|p| p.theme_save) {
@@ -978,6 +1000,7 @@ impl Bridge {
 				Ok(Event::Disabled(id)) => {
 					self.ticks.remove(&id);
 					self.transitions.remove(&id);
+					self.draft_status_submitted.remove(&id);
 					let theme = self.installed.iter().any(|entry| {
 						entry.manifest.id == id && entry.manifest.kind == ExtensionKind::Theme
 					});
@@ -1475,6 +1498,7 @@ impl Bridge {
 		}
 		self.app_events(state, messaging);
 		self.shown_events(state, messaging);
+		self.queue_draft_status(ctx, state, messaging, Instant::now());
 		let available = self.scope_current(state);
 		let installed = &self.installed;
 		let disabled = &self.disabled;
@@ -1506,6 +1530,10 @@ impl Bridge {
 					match queued.event {
 						ReactiveEvent::Message(event) => {
 							invocation.message_event = Some(Box::new(event))
+						}
+						ReactiveEvent::Draft => {
+							invocation.hook = Some(extensions::Hook::Draft);
+							invocation.composer.clone_from(&queued.context.draft);
 						}
 						ReactiveEvent::App(kind) => {
 							invocation.app_event = Some(kind);
@@ -1566,6 +1594,100 @@ impl Bridge {
 			}
 		}
 		self.schedule_ticks(&account, state.generation, ctx, messaging);
+	}
+
+	/// Debounces draft work, shares the reactive queue and gives foreground work priority.
+	fn queue_draft_status(
+		&mut self,
+		ctx: &egui::Context,
+		state: &State,
+		messaging: &mut ui::MessagingUi,
+		now: Instant,
+	) {
+		let enabled = |entry: &InstalledExtension| {
+			entry.error.is_none()
+				&& !self.disabled.contains(&entry.manifest.id)
+				&& entry
+					.manifest
+					.capabilities
+					.contains(&Capability::ComposerStatus)
+		};
+		if !self.scope_current(state)
+			|| !ReactiveEvent::Draft.available(state)
+			|| !self.installed.iter().any(|entry| {
+				enabled(entry)
+					&& entry
+						.manifest
+						.actions
+						.iter()
+						.any(|action| action.surface == Surface::Draft)
+			}) {
+			self.draft_status_input = None;
+			self.draft_status_due = None;
+			self.draft_status_submitted.clear();
+			messaging.extensions.clear_composer_status();
+			return;
+		}
+		if self
+			.draft_status_input
+			.as_ref()
+			.is_none_or(|input| !input.is_current(state))
+		{
+			self.draft_status_input = Some(ExtensionContext::capture(state, true));
+			self.draft_status_due = Some(now + DRAFT_STATUS_DELAY);
+			self.draft_status_submitted.clear();
+			messaging.extensions.clear_composer_status();
+			self.message_events
+				.retain(|queued| !matches!(queued.event, ReactiveEvent::Draft));
+		}
+		let due = self.draft_status_due.unwrap_or(now);
+		if now < due {
+			ctx.request_repaint_after(due - now);
+			return;
+		}
+		let Some(context) = self.draft_status_input.as_ref() else {
+			return;
+		};
+		let mut bytes = self
+			.message_events
+			.iter()
+			.map(QueuedEvent::bytes)
+			.sum::<usize>();
+		for entry in self.installed.iter().filter(|entry| enabled(entry)) {
+			let Some(action) = entry
+				.manifest
+				.actions
+				.iter()
+				.find(|action| action.surface == Surface::Draft)
+			else {
+				continue;
+			};
+			let id = &entry.manifest.id;
+			if self.draft_status_submitted.contains(id) {
+				continue;
+			}
+			let event = QueuedEvent {
+				id: id.clone(),
+				action: action.id.clone(),
+				context: context.clone(),
+				event: ReactiveEvent::Draft,
+			};
+			let size = event.bytes();
+			if size > MAX_MESSAGE_EVENT_BYTES {
+				self.draft_status_submitted.insert(id.clone());
+				continue;
+			}
+			if self.message_events.len() >= MAX_MESSAGE_EVENTS
+				|| bytes + size > MAX_MESSAGE_EVENT_BYTES
+			{
+				ctx.request_repaint_after(MESSAGE_EVENT_INTERVAL);
+				return;
+			}
+			self.draft_status_submitted.insert(id.clone());
+			self.message_events.push_back(event);
+			bytes += size;
+		}
+		self.draft_status_due = None;
 	}
 	fn schedule_ticks(
 		&mut self,
@@ -1908,6 +2030,14 @@ impl Bridge {
 		invocation: (Invocation, ExtensionContext),
 	) {
 		let (invocation, context) = invocation;
+		if invocation.hook == Some(extensions::Hook::Draft) {
+			if context.is_current(state) {
+				messaging
+					.extensions
+					.set_composer_status(id, output.composer_status.take());
+			}
+			return;
+		}
 		if context.is_current(state)
 			&& let Some(appearance) = &output.appearance
 		{
@@ -2400,6 +2530,48 @@ mod tests {
 			&bridge.message_events.front().unwrap().event,
 			ReactiveEvent::Message(event) if event == &interrupted
 		));
+	}
+
+	/// Typing coalesces until the pause and changing drafts invalidates queued work.
+	#[test]
+	fn draft_status_debounces_and_drops_old_edits() {
+		let (mut bridge, mut state, _) = message_events_fixture();
+		let manifest = &mut bridge.installed[0].manifest;
+		manifest
+			.capabilities
+			.extend([Capability::Composer, Capability::ComposerStatus]);
+		manifest.actions.push(extensions::Action {
+			id: "draft".into(),
+			label: "Draft status".into(),
+			surface: Surface::Draft,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
+		});
+		let channel = state.selected.unwrap();
+		assert!(state.can_send(channel));
+		let ctx = egui::Context::default();
+		let mut messaging = ui::MessagingUi::default();
+		let now = Instant::now();
+		bridge.queue_draft_status(&ctx, &state, &mut messaging, now);
+		assert!(bridge.message_events.is_empty());
+		state.drafts.insert(channel, "new draft".into());
+		let changed = now + Duration::from_millis(100);
+		bridge.queue_draft_status(&ctx, &state, &mut messaging, changed);
+		bridge.queue_draft_status(&ctx, &state, &mut messaging, now + DRAFT_STATUS_DELAY);
+		assert!(bridge.message_events.is_empty());
+		bridge.queue_draft_status(&ctx, &state, &mut messaging, changed + DRAFT_STATUS_DELAY);
+		assert_eq!(bridge.message_events.len(), 1);
+		assert_eq!(
+			bridge.message_events[0].context.draft.as_deref(),
+			Some("new draft")
+		);
+		state.drafts.insert(channel, "newer draft".into());
+		bridge.queue_draft_status(&ctx, &state, &mut messaging, changed + DRAFT_STATUS_DELAY);
+		assert!(bridge.message_events.is_empty());
 	}
 
 	#[test]
