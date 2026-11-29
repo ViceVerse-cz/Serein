@@ -148,6 +148,7 @@ pub(super) fn overlay(
 	state: &State,
 	channel: Id,
 	now: Instant,
+	background: egui::Color32,
 ) {
 	let colors = crate::design::palette(ui);
 	let Some(segments) = segments(state, channel, now) else {
@@ -201,8 +202,7 @@ pub(super) fn overlay(
 				.then(|| state.live_member_name_color(channel, *user))
 				.flatten()
 				.map_or(colors.text_strong, |rgb| {
-					let [_, red, green, blue] = rgb.to_be_bytes();
-					egui::Color32::from_rgb(red, green, blue)
+					crate::design::role_name_color(rgb, background, colors.text_strong)
 				}),
 			None => colors.muted,
 		};
@@ -354,6 +354,15 @@ mod tests {
 		let channel = Id(10);
 		let guild = Id(20);
 		state.channels[0].guild = Some(guild);
+		state.guilds.push(model::Guild {
+			id: guild,
+			name: "Synthetic guild".into(),
+			banner: None,
+			default_message_notifications: None,
+			stickers: None,
+			emojis: None,
+			icon: None,
+		});
 		let user = state.channels[0].recipients[0].clone();
 		let id = user.id;
 		let role = |id, position, color| p::Role {
@@ -371,11 +380,11 @@ mod tests {
 			guild,
 			p::Guild {
 				id: guild,
-				owner: None,
+				owner: Some(Id(99)),
 				member: None,
 				roles: Some(vec![
 					role(21, 1, 0x334455),
-					role(22, 2, 0x667788),
+					role(22, 2, 0xffffff),
 					role(23, 3, 0),
 				]),
 			},
@@ -401,7 +410,66 @@ mod tests {
 			groups: Vec::new(),
 			ranges: Vec::new(),
 		});
-		assert_eq!(state.live_member_name_color(channel, id), Some(0x667788));
+		assert_eq!(state.live_member_name_color(channel, id), Some(0xffffff));
+		let now = Instant::now();
+		state.observe_typing_at(
+			Signal {
+				channel,
+				user: id,
+				timestamp: 1_000,
+			},
+			SystemTime::UNIX_EPOCH + Duration::from_secs(1_000),
+			now,
+		);
+		let ctx = egui::Context::default();
+		let background = egui::Color32::WHITE;
+		for enabled in [false, true] {
+			let tweaks = enabled.then_some(extensions::InterfaceTweak::TypingRoleColors);
+			crate::interface_tweaks::publish(
+				&ctx,
+				&std::sync::Arc::new(tweaks.into_iter().collect()),
+			);
+			let mut expected = None;
+			let output = ctx.run_ui(Default::default(), |ui| {
+				let colors = crate::design::palette(ui);
+				let name_color = if enabled {
+					crate::design::role_name_color(0xffffff, background, colors.text_strong)
+				} else {
+					colors.text_strong
+				};
+				expected = Some((name_color, colors.muted));
+				let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(350.0, 30.0));
+				overlay(ui, rect, &state, channel, now, background);
+			});
+			let (name_color, muted) = expected.unwrap();
+			let job = output
+				.shapes
+				.iter()
+				.find_map(|shape| match &shape.shape {
+					egui::Shape::Text(text) if text.galley.job.text == "Alex is typing…" => {
+						Some(&text.galley.job)
+					}
+					_ => None,
+				})
+				.expect("typing indicator is painted");
+			assert!(
+				job.sections
+					.iter()
+					.any(|part| &job.text[part.byte_range.clone()] == "Alex")
+			);
+			for part in &job.sections {
+				let actual = part.format.color;
+				if &job.text[part.byte_range.clone()] == "Alex" {
+					assert_eq!(actual, name_color);
+					if enabled {
+						assert_ne!(actual, background, "white roles remain visible");
+					}
+				} else {
+					assert_eq!(actual, muted);
+				}
+			}
+			output.drop_without_applying_deltas();
+		}
 		let Some(MemberSlot::Person(member)) = &mut state.members.as_mut().unwrap().slots[0] else {
 			unreachable!();
 		};
