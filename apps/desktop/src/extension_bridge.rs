@@ -767,7 +767,7 @@ impl Bridge {
 						if context.is_current(state) {
 							self.draft_status_completed.insert(id.clone());
 							messaging.extensions.set_composer_status(id, None);
-							messaging.extensions.report_error(error);
+							messaging.extensions.status = error;
 						}
 						continue;
 					}
@@ -1614,9 +1614,8 @@ impl Bridge {
 			let size = event.bytes();
 			if size > MAX_MESSAGE_EVENT_BYTES {
 				self.draft_status_completed.insert(id.clone());
-				messaging
-					.extensions
-					.report_error("The composer draft is too large for a plugin status.".into());
+				messaging.extensions.status =
+					"The composer draft is too large for a plugin status.".into();
 				continue;
 			}
 			if self.message_events.len() >= MAX_MESSAGE_EVENTS
