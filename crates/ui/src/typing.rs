@@ -453,13 +453,13 @@ mod tests {
 				})
 				.expect("typing indicator is painted");
 			assert!(
-				job.sections
-					.iter()
-					.any(|part| &job.text[part.byte_range.clone()] == "Alex")
+				job.sections.iter().any(|part| &job.text
+					[part.byte_range.start.0..part.byte_range.end.0]
+					== "Alex")
 			);
 			for part in &job.sections {
 				let actual = part.format.color;
-				if &job.text[part.byte_range.clone()] == "Alex" {
+				if &job.text[part.byte_range.start.0..part.byte_range.end.0] == "Alex" {
 					assert_eq!(actual, name_color);
 					if enabled {
 						assert_ne!(actual, background, "white roles remain visible");
@@ -525,7 +525,14 @@ mod tests {
 								egui::pos2(0.0, 100.0 - OVERLAY_HEIGHT),
 								egui::vec2(width, OVERLAY_HEIGHT),
 							);
-							overlay(ui, rect, &state, Id(10), instant);
+							overlay(
+								ui,
+								rect,
+								&state,
+								Id(10),
+								instant,
+								crate::design::palette(ui).chat,
+							);
 							assert!(rect.width() <= width);
 							assert_eq!(*row_height.get_or_insert(rect.height()), rect.height());
 						},
@@ -604,7 +611,14 @@ mod tests {
 						egui::pos2(0.0, 100.0 - OVERLAY_HEIGHT),
 						egui::vec2(400.0, OVERLAY_HEIGHT),
 					);
-					overlay(ui, rect, &state, Id(10), now);
+					overlay(
+						ui,
+						rect,
+						&state,
+						Id(10),
+						now,
+						crate::design::palette(ui).chat,
+					);
 					crate::profiles::typing_badge(
 						ui,
 						egui::Rect::from_min_size(egui::pos2(300.0, 0.0), egui::vec2(40.0, 40.0)),
