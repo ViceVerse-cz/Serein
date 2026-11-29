@@ -204,6 +204,8 @@ pub enum InterfaceTweak {
 	SilentTyping,
 	/// Color names in the typing indicator by their current highest colored role.
 	TypingRoleColors,
+	/// User mentions take the mentioned member's highest colored role when known.
+	UserMentionRoleColors,
 }
 
 impl InterfaceTweak {
@@ -225,6 +227,7 @@ impl InterfaceTweak {
 		Self::ForumSortByCreation,
 		Self::SilentTyping,
 		Self::TypingRoleColors,
+		Self::UserMentionRoleColors,
 	];
 }
 
