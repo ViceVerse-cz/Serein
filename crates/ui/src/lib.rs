@@ -4400,6 +4400,7 @@ impl MessagingUi {
                     };
                     if !editing_here {
                         self.extensions.composer_menu(ui, state);
+                        self.extensions.composer_bar(ui, state, true);
                     }
                     if let Some(attach) = attach {
                         egui::Popup::menu(&attach)
@@ -4461,6 +4462,10 @@ impl MessagingUi {
                         // A chosen GIF is its own message; the typed draft stays untouched.
                         if self.emoji_picker.is_open() {
                             self.reaction_picker.dismiss(state, commands);
+                        }
+                        // Plugin buttons sit left of GIF and emoji, as in Discord.
+                        if !editing_here {
+                            self.extensions.composer_bar(ui, state, false);
                         }
                         let pick = match pick {
                             Some(emoji_picker::Pick::Insert(text)) => Some(text),

@@ -1071,6 +1071,35 @@ is `0x96 0x28`, the cells `2 1 1 2` over `0 2 2 0`:
 }
 ```
 
+### Where menu, toolbar and composer actions appear
+
+Each action sits where the plugin placed it, beside Serein's own entries. In the
+plugin's **Details**, the user can switch off **Show entries ungrouped**; that
+plugin's actions then sit under its name instead: menu actions (`message`, `user`,
+`channel`, `server`, `role`) inside the menu's **Extensions** submenu, `composer`
+actions inside the composer's **Tools** menu. These optional action fields describe
+the place:
+
+| Field | Values | Effect |
+| --- | --- | --- |
+| `icon` | An SVG document, at most 8 KiB | Drawn beside the label, and as the button in the message toolbar or composer bar. Only its shape is used; Serein tints it like its own icons. |
+| `placement` | `top`, `after_copy`, `bottom`, `toolbar`, `bar`, `tools` | `top` / `bottom`: first or last entries of the menu (bottom entries sit above Copy ID). `after_copy` (message actions' default): right after the copy entries. `toolbar`: a button in the bar shown while hovering a message. `bar` (composer actions' default): a composer bar button, next to GIF and emoji or, by the user's choice, next to the attach button. `tools`: an entry directly in Tools. `toolbar` and `bar` need an icon; without one the action falls back to the menu. |
+| `menu` | Nonempty text, at most 64 bytes | Gathers the action under the plugin's own submenu with this name, like "Privacy Pruning ›". Menu actions only. |
+| `toggle` | `true` | A composer button that stays on or off. Serein keeps its state and passes the new one to the action as the `on` value, `"true"` or `"false"`. Composer actions only. |
+
+```json
+{"id":"translate","label":"Translate","surface":"message",
+ "icon":"<svg …>…</svg>","placement":"after_copy"}
+```
+
+For typed authoring, use `PlacementManifest` and `PlacedAction`. Existing SDK
+`Manifest` and `Action` literals continue to work without placement fields.
+Composer actions with `toggle: true` may also return `interface_tweaks`, and
+may set `icon_on` for their switched-on state. A right or Shift click on a
+composer bar button that is not a toggle arrives with the `click` value
+`secondary`. `needs_draft: true` shows a composer bar button only while the
+draft has text.
+
 ## Panels and storage
 
 A panel is a list of native controls returned by your handler. Serein renders
