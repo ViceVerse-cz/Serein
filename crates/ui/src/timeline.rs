@@ -3486,11 +3486,7 @@ impl TimelineView {
 				let alternative = self
 					.alternatives
 					.get(&id)
-					.filter(|view| {
-						!deleted
-							&& view.channel == message.channel
-							&& view.revision == message.revision
-					})
+					.filter(|view| !deleted && view.matches(message))
 					.cloned();
 				// ponytail: reuse only settled ordinary text; dynamic media, references,
 				// spoilers and reactions need explicit layout invalidation before caching.

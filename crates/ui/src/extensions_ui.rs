@@ -5,7 +5,7 @@ use extensions::{Capability, Element, ExtensionKind, Invocation, Manifest, Outpu
 use model::Id;
 use std::{collections::BTreeMap, sync::Arc};
 
-/// A reversible text replacement tied to a single loaded message revision.
+/// A reversible text replacement tied to the exact original message text.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct AlternativeView {
 	plugin: Arc<str>,
@@ -14,10 +14,14 @@ pub(crate) struct AlternativeView {
 	pub(crate) text: Arc<str>,
 	pub(crate) show: bool,
 	pub(crate) channel: Id,
-	pub(crate) revision: u64,
+	original: Arc<str>,
 }
 
 impl AlternativeView {
+	pub(crate) fn matches(&self, message: &model::Message) -> bool {
+		self.channel == message.channel && self.original.as_ref() == message.content.as_str()
+	}
+
 	/// A native switch identifies the extension and the text version currently displayed.
 	pub(crate) fn switch(&self, ui: &mut egui::Ui) -> egui::Response {
 		let label = if self.show {
@@ -1156,11 +1160,11 @@ impl ExtensionUi {
 		self.observe_shown_messages
 	}
 
-	/// Installs validated alternatives for loaded revisions, preserving the reader's choice.
+	/// Installs validated alternatives for loaded text, preserving the reader's choice.
 	pub fn set_message_alternatives(
 		&mut self,
 		plugin: &str,
-		items: impl IntoIterator<Item = (Id, Id, u64, extensions::MessageAlternative)>,
+		items: impl IntoIterator<Item = (Id, Id, Arc<str>, extensions::MessageAlternative)>,
 	) {
 		let Some(entry) = self
 			.entries
@@ -1176,13 +1180,13 @@ impl ExtensionUi {
 			return;
 		}
 		let views = Arc::make_mut(&mut self.alternatives);
-		for (id, channel, revision, item) in items {
+		for (id, channel, original, item) in items {
 			let show = views
 				.get(&id)
 				.filter(|old| {
 					old.plugin == plugin
 						&& old.channel == channel
-						&& old.revision == revision
+						&& old.original == original
 						&& old.text.as_ref() == item.text
 				})
 				.map_or(item.show, |old| old.show);
@@ -1194,7 +1198,7 @@ impl ExtensionUi {
 					text: Arc::from(item.text),
 					note: Arc::from(item.note),
 					channel,
-					revision,
+					original,
 					show,
 				},
 			);
@@ -3826,12 +3830,20 @@ mod tests {
 			note: "Synthetic translation".into(),
 			show: true,
 		};
-		shop.set_message_alternatives(&id, [(Id(20), Id(10), 1, item.clone())]);
+		let mut message = test_support::message(20, Id(10));
+		message.content = "Original".into();
+		let original: Arc<str> = Arc::from(message.content.as_str());
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), original.clone(), item.clone())]);
 		assert!(shop.alternatives[&Id(20)].show);
 		shop.toggle_message_alternative(Id(20));
-		shop.set_message_alternatives(&id, [(Id(20), Id(10), 1, item.clone())]);
+		message.revision += 1; // e.g. a reaction
+		assert!(shop.alternatives[&Id(20)].matches(&message));
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), original, item.clone())]);
 		assert!(!shop.alternatives[&Id(20)].show);
-		shop.set_message_alternatives(&id, [(Id(20), Id(10), 2, item)]);
+		message.content = "Edited".into();
+		assert!(!shop.alternatives[&Id(20)].matches(&message));
+		let edited = Arc::from(message.content.as_str());
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), edited, item)]);
 		assert!(shop.alternatives[&Id(20)].show);
 		plugin.enabled = false;
 		shop.set_entries(vec![plugin]);
