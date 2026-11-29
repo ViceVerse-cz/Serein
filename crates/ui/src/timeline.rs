@@ -513,9 +513,13 @@ pub(crate) fn fill_header_line(ui: &mut egui::Ui, compact: bool, text_line: egui
 	}
 }
 // Discord snowflakes carry milliseconds since 2015-01-01. All u64 IDs fit time's range.
+fn snowflake_seconds(id: Id) -> i64 {
+	((id.0 >> 22) / 1000) as i64
+}
+
 fn timestamp(id: Id) -> time::OffsetDateTime {
 	crate::local_time::local(
-		time::OffsetDateTime::from_unix_timestamp(((id.0 >> 22) / 1000) as i64 + 1_420_070_400)
+		time::OffsetDateTime::from_unix_timestamp(snowflake_seconds(id) + 1_420_070_400)
 			.expect("snowflake timestamp is in range"),
 	)
 }
@@ -1420,24 +1424,45 @@ fn reference_spine(ui: &mut egui::Ui, colors: &crate::design::Palette) {
 		stroke,
 	);
 }
-fn grouped(previous: Option<&Message>, message: &Message, boundary: Option<Id>) -> bool {
-	previous.is_some_and(|previous| {
-		previous.author.id == message.author.id
-			&& previous.author.account_label() == message.author.account_label()
-			&& (previous.author.kind == model::AccountKind::VerifiedBot)
-				== (message.author.kind == model::AccountKind::VerifiedBot)
-			&& message.reply_to.is_none()
-			&& message.interaction.is_none()
-			&& !message.ephemeral
-			&& !previous.ephemeral
-			&& !message.unsupported
-			&& !previous.unsupported
-			&& !message.extra_content.any()
-			&& !previous.extra_content.any()
-			&& boundary != Some(message.id)
-			&& timestamp(previous.id).date() == timestamp(message.id).date()
-			&& (timestamp(message.id) - timestamp(previous.id)).whole_seconds() < 300
-	})
+#[derive(Clone, Copy)]
+struct RowGrouping {
+	starts_day: bool,
+	grouped: bool,
+}
+impl RowGrouping {
+	const FIRST: Self = Self {
+		starts_day: true,
+		grouped: false,
+	};
+
+	fn new(
+		previous: Option<&Message>,
+		message: &Message,
+		boundary: Option<Id>,
+		starts_day: bool,
+	) -> Self {
+		let grouped = !starts_day
+			&& previous.is_some_and(|previous| {
+				previous.author.id == message.author.id
+					&& previous.author.account_label() == message.author.account_label()
+					&& (previous.author.kind == model::AccountKind::VerifiedBot)
+						== (message.author.kind == model::AccountKind::VerifiedBot)
+					&& message.reply_to.is_none()
+					&& message.interaction.is_none()
+					&& !message.ephemeral
+					&& !previous.ephemeral
+					&& !message.unsupported
+					&& !previous.unsupported
+					&& !message.extra_content.any()
+					&& !previous.extra_content.any()
+					&& boundary != Some(message.id)
+					&& snowflake_seconds(message.id) - snowflake_seconds(previous.id) < 300
+			});
+		Self {
+			starts_day,
+			grouped,
+		}
+	}
 }
 
 pub(crate) fn mentions_viewer(message: &Message, state: &State) -> bool {
@@ -1468,30 +1493,49 @@ fn pending_order(nonce: &str) -> u64 {
 		.map_or(u64::MAX, |nonce| nonce | 1 << 63)
 }
 
-fn row_key(
-	message: &Message,
-	previous: Option<&Message>,
-	boundary: Option<Id>,
-	state: &State,
-) -> u64 {
+fn row_key(message: &Message, grouping: RowGrouping, boundary: Option<Id>, state: &State) -> u64 {
 	let mut key = DefaultHasher::new();
 	layout_key(message).hash(&mut key);
-	grouped(previous, message, boundary).hash(&mut key);
-	previous
-		.is_none_or(|previous| timestamp(previous.id).date() != timestamp(message.id).date())
-		.hash(&mut key);
+	grouping.grouped.hash(&mut key);
+	grouping.starts_day.hash(&mut key);
 	(boundary == Some(message.id)).hash(&mut key);
 	crate::mentions::presentation_fingerprint(state, message).hash(&mut key);
 	key.finish()
 }
-fn row_height_key(
-	message: &Message,
-	previous: Option<&Message>,
-	boundary: Option<Id>,
-	state: &State,
+struct RowLayout<'a> {
+	message: &'a Message,
+	key: u64,
 	deleted: bool,
-) -> u64 {
-	row_key(message, previous, boundary, state) ^ u64::from(deleted)
+	grouped: bool,
+}
+fn inspect_layout<'a>(
+	state: &'a State,
+	starter: Option<&'a Message>,
+	(hide_blocked, hide_ignored): (bool, bool),
+	boundary: Option<Id>,
+) -> Vec<RowLayout<'a>> {
+	let mut rows = Vec::with_capacity(
+		state.timeline.row_count()
+			+ state.interactions.ephemeral.len()
+			+ usize::from(starter.is_some()),
+	);
+	let mut previous = None;
+	let mut previous_day = None;
+	for message in starter
+		.into_iter()
+		.chain(display_rows(state, hide_blocked, hide_ignored))
+	{
+		let day = timestamp(message.id).date();
+		let starts_day = previous_day.replace(day) != Some(day);
+		let grouping = RowGrouping::new(previous.replace(message), message, boundary, starts_day);
+		rows.push(RowLayout {
+			message,
+			key: row_key(message, grouping, boundary, state),
+			deleted: state.timeline.is_deleted(message.id),
+			grouped: grouping.grouped,
+		});
+	}
+	rows
 }
 fn divider(
 	ui: &mut egui::Ui,
@@ -2744,27 +2788,24 @@ impl TimelineView {
 			&& state.history_pending
 			&& state.history_before.is_some()
 			&& state.timeline.display_iter().next().is_some();
+		let boundary = self.unread_boundary;
+		let inspect = || inspect_layout(state, starter, (hide_blocked, hide_ignored), boundary);
 		let mut layout_changed = false;
-		if self.revision != state.revision {
+		let inspected = (self.revision != state.revision).then(|| {
 			// Member/presence and other unrelated updates must not restore the scroll
 			// anchor or reintroduce estimates for already settled message geometry.
+			let rows = inspect();
 			let mut fingerprint = DefaultHasher::new();
-			let mut previous = None;
-			for message in
-				starter
-					.into_iter()
-					.chain(display_rows(state, hide_blocked, hide_ignored))
-			{
-				let deleted = state.timeline.is_deleted(message.id);
-				message.id.hash(&mut fingerprint);
-				row_key(message, previous, self.unread_boundary, state).hash(&mut fingerprint);
-				deleted.hash(&mut fingerprint);
-				previous = Some(message);
+			for row in &rows {
+				row.message.id.hash(&mut fingerprint);
+				row.key.hash(&mut fingerprint);
+				row.deleted.hash(&mut fingerprint);
 			}
 			let fingerprint = fingerprint.finish();
 			layout_changed = self.layout_fingerprint != fingerprint;
 			self.layout_fingerprint = fingerprint;
-		}
+			rows
+		});
 		let changed = self.revision == u64::MAX
 			|| layout_changed
 			|| self.hidden_blocked != hide_blocked
@@ -2796,17 +2837,13 @@ impl TimelineView {
 			self.text_size = text_size;
 			self.font_revision = font_revision;
 			self.scale = scale;
-			let row_ids: Vec<_> = intro
-				.as_ref()
-				.map(|_| INTRO)
-				.into_iter()
-				.chain(starter_id)
-				.chain(display_rows(state, hide_blocked, hide_ignored).map(|message| message.id))
-				.collect();
-			self.heights
-				.retain(|id, _| row_ids.binary_search(id).is_ok());
-			self.suppressed_deleted_highlight
-				.retain(|id| row_ids.binary_search(id).is_ok());
+			let rows = inspected.unwrap_or_else(inspect);
+			let contains_row = |id: &Id| {
+				(*id == INTRO && intro.is_some())
+					|| rows.binary_search_by_key(id, |row| row.message.id).is_ok()
+			};
+			self.heights.retain(|id, _| contains_row(id));
+			self.suppressed_deleted_highlight.retain(contains_row);
 			self.formatted
 				.retain(|id| display_message(state, id).is_some());
 			self.toolbar = self
@@ -2815,19 +2852,15 @@ impl TimelineView {
 			self.revealed.retain(|id, content| {
 				display_message(state, *id).is_some_and(|m| content.matches(m))
 			});
-			let mut previous = None;
 			let mut lead_basis = 0.0;
 			let mut stale_heights = Vec::new();
 			let mut row_keys = HashMap::with_capacity(self.row_keys.len());
-			self.rows = starter
+			self.rows = rows
 				.into_iter()
-				.chain(display_rows(state, hide_blocked, hide_ignored))
-				.map(|m| {
-					let prior = previous;
-					let deleted = state.timeline.is_deleted(m.id);
-					let key = row_height_key(m, prior, self.unread_boundary, state, deleted);
+				.map(|row| {
+					let m = row.message;
+					let key = row.key ^ u64::from(row.deleted);
 					row_keys.insert(m.id, key);
-					previous = Some(m);
 					let lines = m
 						.content
 						.lines()
@@ -2846,7 +2879,7 @@ impl TimelineView {
 						&m.attachments,
 						(width - 88.0).max(1.0),
 					) + 58.0 + 18.0 * lines.min(128.0);
-					if self.compact_messages || grouped(prior, m, self.unread_boundary) {
+					if self.compact_messages || row.grouped {
 						estimate = (estimate - GROUPED_ROW_SAVINGS).max(24.0);
 					}
 					estimate += reserved_chrome(ui, m, width);
@@ -3321,13 +3354,8 @@ impl TimelineView {
 						.response;
 					measurements.push((
 						id,
-						row_height_key(
-							starter,
-							None,
-							self.unread_boundary,
-							state,
-							state.timeline.is_deleted(id),
-						),
+						row_key(starter, RowGrouping::FIRST, self.unread_boundary, state)
+							^ u64::from(state.timeline.is_deleted(id)),
 						response.rect.height(),
 					));
 					continue;
@@ -3347,6 +3375,14 @@ impl TimelineView {
 					.checked_sub(1)
 					.and_then(|i| display_message(state, self.rows[i].0));
 				let deleted = state.timeline.is_deleted(id);
+				let time = timestamp(id);
+				let day = time.date();
+				let starts_day =
+					previous.is_none_or(|previous| timestamp(previous.id).date() != day);
+				let grouping =
+					RowGrouping::new(previous, message, self.unread_boundary, starts_day);
+				let key =
+					row_key(message, grouping, self.unread_boundary, state) ^ u64::from(deleted);
 				// ponytail: reuse only settled ordinary text; dynamic media, references,
 				// spoilers and reactions need explicit layout invalidation before caching.
 				if index < anchor
@@ -3366,9 +3402,8 @@ impl TimelineView {
 						.display(message)
 						.is_some_and(<[_]>::is_empty)
 					&& state.interactions.pending.is_none()
-					&& let Some(&(key, height)) = self.heights.get(&id)
-					&& key
-						== row_height_key(message, previous, self.unread_boundary, state, deleted)
+					&& let Some(&(measured_key, height)) = self.heights.get(&id)
+					&& measured_key == key
 				{
 					ui.add_space(height);
 					// Keep one result per row: visible height updates below zip by index.
@@ -3380,18 +3415,14 @@ impl TimelineView {
 					self.leading_rendered += 1;
 				}
 
-				let compact =
-					self.compact_messages || grouped(previous, message, self.unread_boundary);
-				let new_day = previous
-					.is_none_or(|previous| timestamp(previous.id).date() != timestamp(id).date());
+				let compact = self.compact_messages || grouping.grouped;
 				// Snowflakes rank rows as shown, so a selection outlives its rows' layout.
 				let order = |index| egui::text_selection::SelectionOrder { item: id.0, index };
 				let response = ui.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
-					if new_day {
-						let date = timestamp(id);
+					if starts_day {
 						divider(
 							ui,
-							format!("{} {}, {}", date.month(), date.day(), date.year()),
+							format!("{} {}, {}", day.month(), day.day(), day.year()),
 							false,
 							self.compact_messages,
 							Some(order(0)),
@@ -3409,7 +3440,7 @@ impl TimelineView {
 					}
 					// Like Discord, the gap above a group sits outside the row highlight;
 					// a divider already separates the group.
-					let group_lift = if compact || new_day || unread_boundary {
+					let group_lift = if compact || starts_day || unread_boundary {
 						0
 					} else {
 						group_gap(false) - 2
@@ -3775,7 +3806,6 @@ impl TimelineView {
 									// the body in its own column so wrapped lines never run under the name.
 									let body_spacing = ui.spacing().item_spacing.x;
 									ui.spacing_mut().item_spacing.x = 8.0;
-									let time = timestamp(id);
 									// The time column is as wide as the widest clock, so authors
 									// line up whatever the minutes are.
 									let column = crate::local_time::widest_clocks()
@@ -3932,7 +3962,7 @@ impl TimelineView {
 												let time_width = ui
 													.painter()
 													.layout_no_wrap(
-														crate::local_time::header(timestamp(id)),
+														crate::local_time::header(time),
 														egui::FontId::proportional(12.0),
 														colors.muted,
 													)
@@ -3996,7 +4026,6 @@ impl TimelineView {
 													);
 													surface.keep(&tag);
 												}
-												let time = timestamp(id);
 												let time = ui
 													.label(
 														RichText::new(crate::local_time::header(
@@ -4024,7 +4053,7 @@ impl TimelineView {
 										show_system(
 											ui,
 											system,
-											timestamp(id),
+											time,
 											state,
 											profile,
 											&mut self.user_action,
@@ -4770,7 +4799,6 @@ impl TimelineView {
 							),
 						);
 						if let Some(rect) = time_rect {
-							let time = timestamp(id);
 							ui.painter().text(
 								rect.center(),
 								egui::Align2::CENTER_CENTER,
@@ -5187,11 +5215,7 @@ impl TimelineView {
 						);
 					}
 				});
-				measurements.push((
-					id,
-					row_height_key(message, previous, self.unread_boundary, state, deleted),
-					response.response.rect.height(),
-				));
+				measurements.push((id, key, response.response.rect.height()));
 			}
 			// Names follow the hovered row a pass late; draw that pass even if the pointer stops.
 			if self.name_hover != name_hover {
@@ -7840,18 +7864,32 @@ mod tests {
 		assert!(!grouped(Some(&first), &next, Some(next.id)));
 		let idle = State::default();
 		assert_ne!(
-			row_key(&next, Some(&first), None, &idle),
-			row_key(&next, None, None, &idle)
+			row_key(
+				&next,
+				RowGrouping::new(Some(&first), &next, None, false),
+				None,
+				&idle
+			),
+			row_key(&next, RowGrouping::FIRST, None, &idle)
 		);
 		next.reply_to = Some(first.id);
 		assert!(!grouped(Some(&first), &next, None));
 		next.reply_to = None;
-		next.id = Id(300_000 << 22);
+		first.id = Id(995 << 22);
+		next.id = Id(299_999 << 22);
+		assert!(grouped(Some(&first), &next, None));
+		next.id = Id(300_001 << 22);
 		assert!(!grouped(Some(&first), &next, None));
 		first.id = Id(86_340_000 << 22);
 		next.id = Id(86_400_000 << 22);
 		assert!(!grouped(Some(&first), &next, None));
 		assert_eq!(timestamp(Id(u64::MAX)).year(), 2154);
+	}
+
+	fn grouped(previous: Option<&Message>, message: &Message, boundary: Option<Id>) -> bool {
+		let starts_day = previous
+			.is_none_or(|previous| timestamp(previous.id).date() != timestamp(message.id).date());
+		RowGrouping::new(previous, message, boundary, starts_day).grouped
 	}
 	#[test]
 	fn unsupported_message_fallback_only_requests_confirmation() {
@@ -9403,7 +9441,7 @@ mod tests {
 		// happen when content geometry changes independently of its message data.
 		let key = row_key(
 			state.timeline.get(Id(1)).unwrap(),
-			None,
+			RowGrouping::FIRST,
 			view.unread_boundary,
 			&state,
 		);
@@ -10706,7 +10744,12 @@ mod tests {
 		assert!(view.revealed.is_empty());
 		assert_eq!(
 			view.heights[&Id(1)].0,
-			row_key(state.timeline.get(Id(1)).unwrap(), None, None, &state)
+			row_key(
+				state.timeline.get(Id(1)).unwrap(),
+				RowGrouping::FIRST,
+				None,
+				&state
+			)
 		);
 		assert!(
 			view.heights[&Id(1)].1 < 210.0,

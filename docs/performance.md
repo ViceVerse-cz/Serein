@@ -1,5 +1,75 @@
 # Performance findings
 
+## Conversation navigation, timeline layout, and screen conversion — November 27, 2026
+
+Compared with `e5fe9f0b` on macOS 15.8.3 (24H241), Apple M2, 16 GiB RAM, using the
+pinned Rust 1.99.1 and `Cargo.lock`. All workloads use synthetic inputs.
+
+The release replay binary ran directly with one warmup and five measured runs per
+revision, alternating run order. The same fixture was applied to the baseline.
+`cargo replay --wide-navigation` measures 10,000 warm switches across nine 50-message
+conversations in a 20,009-channel account. `cargo replay --navigation` keeps three
+50-message conversations. Values are medians across the five runs.
+
+| Reducer workload | Baseline | Optimized | Delta |
+| --- | ---: | ---: | ---: |
+| 20,009 channels, median warm selection | 298.083 µs | 0.417 µs | −99.86% |
+| 20,009 channels, p95 warm selection | 351.750 µs | 0.459 µs | −99.87% |
+| Three channels, median warm selection | 0.208 µs | 0.208 µs | 0 µs |
+| Default replay, elapsed for 100,000 events | 81.950 ms | 82.071 ms | +0.15% |
+
+The wide case retained eight dormant windows, 450 active and dormant rows, and
+1,075,558 estimated bytes on both revisions. All 10,000 switches reopened without a
+history request. The default replay retained 500 rows and 431,992–432,477 estimated
+bytes on both revisions, with overlapping timing ranges. These figures measure core
+work and retained model data. Native display timing and process memory were unmeasured.
+
+The timeline benchmark ran both revisions' production row enumeration, grouping,
+and fingerprint functions on 500 retained messages in one optimized harness with
+fat LTO. Results are medians of five counterbalanced process pairs, with 600 measured
+iterations per workload and 12 warmups in each process. The separate
+`TZ=America/New_York` parity run matched grouping, row keys, and aggregate
+fingerprints across local midnight and the daylight-saving transition.
+
+| Timeline workload | Baseline | Optimized | Delta |
+| --- | ---: | ---: | ---: |
+| Fingerprint after a presence update | 0.855 ms | 0.345 ms | −59.6% |
+| Fingerprint and derive row keys for a rebuild | 2.163 ms | 0.327 ms | −84.9% |
+
+The measured work includes the optimized path's temporary row metadata. Layout
+estimates, egui rendering, and whole-frame latency were outside the comparison.
+
+The screen converter benchmark linked the production converter from each revision in
+one `rustc -O -C lto=fat -C codegen-units=1` harness. Frames contain pseudorandom BGRA
+bytes, and the 1080p identity fixture has 16 bytes of row padding. Conversion used four
+row bands and reused the destination buffer. Each revision ran eight warmup frames,
+then five alternating 50-frame batches. Values are the median batch time per frame.
+
+| Conversion workload | Baseline | Optimized | Delta |
+| --- | ---: | ---: | ---: |
+| 1080p to 1080p I420 | 2.359 ms | 0.638 ms | −72.9% |
+| 1080p to 1080p NV12 | 2.340 ms | 0.597 ms | −74.5% |
+| 1440p to 1440p I420 | 3.634 ms | 0.928 ms | −74.5% |
+| 1440p to 1440p NV12 | 3.881 ms | 1.040 ms | −73.2% |
+| 1440p to 1080p I420 | 4.176 ms | 3.519 ms | −15.7% |
+| 1440p to 1080p NV12 | 4.213 ms | 3.956 ms | −6.1% |
+
+The NV12 downscale sample ranges overlap. An independent differential probe matched
+every output byte for both chroma layouts across 512 generated frames, including odd
+source dimensions, scaling, and padded rows. Capture, encoding, live calls, and
+whole-process CPU and memory were outside these measurements.
+
+Both standard voice-enabled macOS packages were built with `cargo xtask package`
+and passed `codesign --verify --strict`. Package sizes sum regular files. The ZIP
+uses `ditto -c -k --sequesterRsrc` on `dist`.
+
+| Package metric | Baseline | Optimized | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 88,091,552 B | 88,091,552 B | 0 B |
+| Installed application bundle | 94,193,250 B | 94,193,250 B | 0 B |
+| Full package payload | 94,265,648 B | 94,265,648 B | 0 B |
+| ZIP archive | 61,768,939 B | 61,776,003 B | +7,064 B (+0.011%) |
+
 ## Voice connection ping
 
 Compared `5a11f95b` with the voice ping change using locked Rust 1.99.1 release builds

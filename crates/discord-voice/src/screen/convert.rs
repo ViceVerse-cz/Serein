@@ -78,11 +78,16 @@ pub(crate) fn bgra_to_yuv420(
 		return Err("Invalid screen encoder picture size");
 	}
 	let (source_width, source_height) = (frame.width as usize, frame.height as usize);
-	let scale = (width as f64 / source_width as f64).min(height as f64 / source_height as f64);
-	let scaled_width = ((source_width as f64 * scale).round() as usize).clamp(1, width);
-	let scaled_height = ((source_height as f64 * scale).round() as usize).clamp(1, height);
-	let columns = Axis::new(source_width, scaled_width, width, 4);
-	let rows = Axis::new(source_height, scaled_height, height, frame.stride);
+	let scaling = ((source_width, source_height) != (width, height)).then(|| {
+		let scale = (width as f64 / source_width as f64).min(height as f64 / source_height as f64);
+		let scaled_width = ((source_width as f64 * scale).round() as usize).clamp(1, width);
+		let scaled_height = ((source_height as f64 * scale).round() as usize).clamp(1, height);
+		(
+			Axis::new(source_width, scaled_width, width, 4),
+			Axis::new(source_height, scaled_height, height, frame.stride),
+		)
+	});
+	let scaling = scaling.as_ref();
 
 	let (luma, chroma_planes) = output.split_at_mut(width * height);
 	let bands = std::thread::available_parallelism()
@@ -117,19 +122,20 @@ pub(crate) fn bgra_to_yuv420(
 					Out::Planar(band_u, band_v)
 				}
 			};
-			let job = Band {
-				source: &frame.data,
-				columns: &columns,
-				rows: &rows,
+			let band = Band {
 				width,
 				first,
 				luma: band_luma,
 				chroma: band_chroma,
 			};
+			let job = move || match scaling {
+				Some((columns, rows)) => band.run_scaled(&frame.data, columns, rows),
+				None => band.run_unscaled(frame),
+			};
 			if first + count >= height {
-				job.run();
+				job();
 			} else {
-				scope.spawn(move || job.run());
+				scope.spawn(job);
 			}
 			first += count;
 		}
@@ -142,10 +148,57 @@ enum Out<'a> {
 	Planar(&'a mut [u8], &'a mut [u8]),
 }
 
+impl Out<'_> {
+	fn write_pair<T: Copy>(
+		&mut self,
+		pair: usize,
+		output: &mut [u8],
+		top: &[T],
+		bottom: &[T],
+		to_rgb: impl Fn(T) -> Rgb,
+	) {
+		let width = top.len();
+		let (top_luma, bottom_luma) = output.split_at_mut(width);
+		for (output, &pixel) in top_luma.iter_mut().zip(top) {
+			*output = luma(to_rgb(pixel));
+		}
+		for (output, &pixel) in bottom_luma.iter_mut().zip(bottom) {
+			*output = luma(to_rgb(pixel));
+		}
+		let values = top
+			.as_chunks::<2>()
+			.0
+			.iter()
+			.zip(bottom.as_chunks::<2>().0)
+			.map(|(top, bottom)| block_chroma(top.map(&to_rgb), bottom.map(&to_rgb)));
+		self.write_row(pair, width / 2, values);
+	}
+
+	fn write_row(&mut self, row: usize, width: usize, values: impl Iterator<Item = (u8, u8)>) {
+		let start = row * width;
+		let end = start + width;
+		match self {
+			Self::Interleaved(uv) => {
+				let pixels = uv[2 * start..2 * end].as_chunks_mut::<2>().0;
+				for (pixel, (u, v)) in pixels.iter_mut().zip(values) {
+					*pixel = [u, v];
+				}
+			}
+			Self::Planar(u, v) => {
+				for ((u, v), (next_u, next_v)) in
+					u[start..end].iter_mut().zip(&mut v[start..end]).zip(values)
+				{
+					*u = next_u;
+					*v = next_v;
+				}
+			}
+		}
+	}
+}
+
+type Rgb = [u32; 3];
+
 struct Band<'a> {
-	source: &'a [u8],
-	columns: &'a Axis,
-	rows: &'a Axis,
 	width: usize,
 	first: usize,
 	luma: &'a mut [u8],
@@ -153,82 +206,81 @@ struct Band<'a> {
 }
 
 impl Band<'_> {
-	fn run(mut self) {
+	/// Same-size captures need neither bilinear taps nor intermediate RGB rows.
+	fn run_unscaled(mut self, frame: &RawFrame) {
+		let width = self.width;
+		let sources = frame.data[self.first * frame.stride..].chunks_exact(2 * frame.stride);
+		for (pair, (source, output)) in sources
+			.zip(self.luma.chunks_exact_mut(2 * width))
+			.enumerate()
+		{
+			let (top, bottom) = source.split_at(frame.stride);
+			let top = top[..4 * width].as_chunks::<4>().0;
+			let bottom = bottom[..4 * width].as_chunks::<4>().0;
+			self.chroma.write_pair(pair, output, top, bottom, rgb);
+		}
+	}
+
+	fn run_scaled(mut self, source: &[u8], columns: &Axis, rows: &Axis) {
 		let width = self.width;
 		let mut top = vec![[0u32; 3]; width];
 		let mut bottom = vec![[0u32; 3]; width];
-		for pair in 0..self.luma.len() / width / 2 {
+		for (pair, output) in self.luma.chunks_exact_mut(2 * width).enumerate() {
 			let row = self.first + pair * 2;
-			self.sample(row, &mut top);
-			self.sample(row + 1, &mut bottom);
-			let offset = pair * 2 * width;
-			for (x, rgb) in top.iter().enumerate() {
-				self.luma[offset + x] = luma(*rgb);
-			}
-			for (x, rgb) in bottom.iter().enumerate() {
-				self.luma[offset + width + x] = luma(*rgb);
-			}
-			let chroma_row = pair * width / 2;
-			for x in 0..width / 2 {
-				let mut sum = [0u32; 3];
-				for rgb in [top[2 * x], top[2 * x + 1], bottom[2 * x], bottom[2 * x + 1]] {
-					for (total, channel) in sum.iter_mut().zip(rgb) {
-						*total += channel;
-					}
-				}
-				let (u, v) = chroma(sum.map(|total| (total + 2) / 4));
-				match &mut self.chroma {
-					Out::Interleaved(uv) => {
-						uv[2 * (chroma_row + x)] = u;
-						uv[2 * (chroma_row + x) + 1] = v;
-					}
-					Out::Planar(plane_u, plane_v) => {
-						plane_u[chroma_row + x] = u;
-						plane_v[chroma_row + x] = v;
-					}
-				}
-			}
-		}
-	}
-
-	/// One destination row as RGB, black outside the letterboxed picture.
-	fn sample(&self, row: usize, out: &mut [[u32; 3]]) {
-		let Some(y) = self.rows.tap(row) else {
-			out.fill([0; 3]);
-			return;
-		};
-		let (near, far) = (&self.source[y.near..], &self.source[y.far..]);
-		for (column, rgb) in out.iter_mut().enumerate() {
-			let Some(x) = self.columns.tap(column) else {
-				*rgb = [0; 3];
-				continue;
-			};
-			for (channel, value) in rgb.iter_mut().enumerate() {
-				// BGRA: red is byte 2, green 1, blue 0.
-				let byte = 2 - channel;
-				let lerp = |line: &[u8]| {
-					let a = u32::from(line[x.near + byte]);
-					if x.weight == 0 {
-						return a << 8;
-					}
-					a * (256 - x.weight) + u32::from(line[x.far + byte]) * x.weight
-				};
-				let upper = lerp(near);
-				*value = if y.weight == 0 {
-					(upper + 128) >> 8
-				} else {
-					(upper * (256 - y.weight) + lerp(far) * y.weight + 32_768) >> 16
-				};
-			}
+			sample(source, columns, rows, row, &mut top);
+			sample(source, columns, rows, row + 1, &mut bottom);
+			self.chroma
+				.write_pair(pair, output, &top, &bottom, |rgb| rgb);
 		}
 	}
 }
 
-fn luma([r, g, b]: [u32; 3]) -> u8 {
+/// One destination row as RGB, black outside the letterboxed picture.
+fn sample(source: &[u8], columns: &Axis, rows: &Axis, row: usize, out: &mut [Rgb]) {
+	let Some(y) = rows.tap(row) else {
+		out.fill([0; 3]);
+		return;
+	};
+	out[..columns.start].fill([0; 3]);
+	out[columns.end..].fill([0; 3]);
+	let (near, far) = (&source[y.near..], &source[y.far..]);
+	for (rgb, x) in out[columns.start..columns.end]
+		.iter_mut()
+		.zip(&columns.taps)
+	{
+		for (channel, value) in rgb.iter_mut().enumerate() {
+			// BGRA: red is byte 2, green 1, blue 0.
+			let byte = 2 - channel;
+			let lerp = |line: &[u8]| {
+				let a = u32::from(line[x.near + byte]);
+				if x.weight == 0 {
+					return a << 8;
+				}
+				a * (256 - x.weight) + u32::from(line[x.far + byte]) * x.weight
+			};
+			let upper = lerp(near);
+			*value = if y.weight == 0 {
+				(upper + 128) >> 8
+			} else {
+				(upper * (256 - y.weight) + lerp(far) * y.weight + 32_768) >> 16
+			};
+		}
+	}
+}
+
+fn rgb([b, g, r, _]: [u8; 4]) -> Rgb {
+	[u32::from(r), u32::from(g), u32::from(b)]
+}
+
+fn block_chroma([a, b]: [Rgb; 2], [c, d]: [Rgb; 2]) -> (u8, u8) {
+	chroma(std::array::from_fn(|i| (a[i] + b[i] + c[i] + d[i] + 2) / 4))
+}
+
+fn luma([r, g, b]: Rgb) -> u8 {
 	(((66 * r + 129 * g + 25 * b + 128) >> 8) + 16) as u8
 }
 
-fn chroma([r, g, b]: [u32; 3]) -> (u8, u8) {
+fn chroma([r, g, b]: Rgb) -> (u8, u8) {
 	let (r, g, b) = (r as i32, g as i32, b as i32);
 	let u = ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128;
 	let v = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
@@ -284,29 +336,45 @@ mod tests {
 		assert_eq!(&out[..4], &[16, 235, 16, 16]);
 		assert!(bgra_to_yuv420(&frame, 3, 2, Chroma::Planar, &mut out).is_err());
 		assert!(bgra_to_yuv420(&frame, 4, 2, Chroma::Planar, &mut out[..11]).is_err());
+	}
 
-		{
-			let (width, height) = (320, 180);
-			let mut frame = solid(333, 250, 333 * 4, [0; 4]);
+	#[test]
+	fn banded_conversion_matches_scalar_sampling_with_padded_rows() {
+		let (width, height) = (320, 180);
+		for (source_width, source_height, scaled_width, layout) in [
+			(320, 180, 320, Chroma::Planar),
+			(320, 180, 320, Chroma::Interleaved),
+			(333, 250, 240, Chroma::Interleaved),
+		] {
+			let mut frame = solid(
+				source_width,
+				source_height,
+				source_width as usize * 4 + 20,
+				[0; 4],
+			);
 			for (index, byte) in frame.data.iter_mut().enumerate() {
 				*byte = (index * 31 % 251) as u8;
 			}
 			let mut banded = vec![0; width * height * 3 / 2];
-			bgra_to_yuv420(&frame, width, height, Chroma::Interleaved, &mut banded).unwrap();
-			let columns = Axis::new(333, 240, width, 4);
-			let rows = Axis::new(250, 180, height, frame.stride);
+			bgra_to_yuv420(&frame, width, height, layout, &mut banded).unwrap();
+			let columns = Axis::new(source_width as usize, scaled_width, width, 4);
+			let rows = Axis::new(source_height as usize, height, height, frame.stride);
 			let mut single = vec![0; width * height * 3 / 2];
 			let (luma, uv) = single.split_at_mut(width * height);
+			let chroma = match layout {
+				Chroma::Interleaved => Out::Interleaved(uv),
+				Chroma::Planar => {
+					let (u, v) = uv.split_at_mut(width * height / 4);
+					Out::Planar(u, v)
+				}
+			};
 			Band {
-				source: &frame.data,
-				columns: &columns,
-				rows: &rows,
 				width,
 				first: 0,
 				luma,
-				chroma: Out::Interleaved(uv),
+				chroma,
 			}
-			.run();
+			.run_scaled(&frame.data, &columns, &rows);
 			assert!(banded == single);
 		}
 	}
