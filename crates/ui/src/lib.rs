@@ -7983,6 +7983,7 @@ mod composer_tests {
 
 		let mut fresh = edit_state();
 		fresh.gateway_connected = true;
+		fresh.drafts.remove(&channel);
 		view.set_interface_tweaks([extensions::InterfaceTweak::SilentTyping].into());
 		assert_eq!(typed("a", &mut fresh, &mut view), 0);
 		assert_eq!(
