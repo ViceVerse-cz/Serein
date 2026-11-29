@@ -101,7 +101,7 @@ impl Spelling {
 					}
 					Update::Available(languages) => spelling.set_available(languages),
 					Update::Installed(code, dictionary) => spelling.install(code, dictionary),
-					Update::Failed(code) => spelling.set_pending(&code, false),
+					Update::Failed(code) => spelling.mark_unavailable(&code),
 					Update::Detected(language, loaded) => {
 						spelling.install_detected(&language, loaded)
 					}
@@ -150,7 +150,7 @@ fn run_worker(
 	load_dictionary: impl Fn(&str, Option<&Path>) -> Option<Dictionary>,
 ) {
 	let dictionaries = root.map(|root| root.join("dictionaries"));
-	let mut loaded = BTreeSet::new();
+	let mut loaded: BTreeMap<String, Arc<Dictionary>> = BTreeMap::new();
 	// Languages that failed to load are not tried again on every request; unchecking and
 	// checking one again retries it.
 	let mut failed = BTreeSet::new();
@@ -160,13 +160,17 @@ fn run_worker(
 	let mut detect_failed: BTreeMap<String, Instant> = BTreeMap::new();
 	loop {
 		for code in &current.languages {
-			if loaded.contains(code) || failed.contains(code) {
+			if loaded.contains_key(code) || failed.contains(code) {
 				continue;
 			}
-			match load_dictionary(code, dictionaries.as_deref()) {
+			let dictionary = automatic
+				.get(code)
+				.cloned()
+				.or_else(|| load_dictionary(code, dictionaries.as_deref()).map(Arc::new));
+			match dictionary {
 				Some(dictionary) => {
-					loaded.insert(code.clone());
-					send(Update::Installed(code.clone(), Arc::new(dictionary)));
+					loaded.insert(code.clone(), dictionary.clone());
+					send(Update::Installed(code.clone(), dictionary));
 				}
 				None => {
 					diagnostics::record(
@@ -188,7 +192,7 @@ fn run_worker(
 				Request::Settings(settings) => {
 					// Each snapshot clears what it unchecked, so uncheck-then-recheck within
 					// one batch still reloads a dictionary the first snapshot dropped.
-					loaded.retain(|code| settings.languages.contains(code));
+					loaded.retain(|code, _| settings.languages.contains(code));
 					failed.retain(|code| settings.languages.contains(code));
 					automatic.retain(|code, _| !settings.excluded.contains(code));
 					next = Some(settings);
@@ -198,25 +202,26 @@ fn run_worker(
 					let found = match dictionary_for(&language, &system_dictionaries()) {
 						None => Detection::Unsupported,
 						Some(code) if excluded.contains(&code) => Detection::Unsupported,
-						Some(code)
-							if detect_failed
+						Some(code) => match loaded.get(&code).or_else(|| automatic.get(&code)) {
+							Some(dictionary) => Detection::Loaded(code, dictionary.clone()),
+							None if detect_failed
 								.get(&code)
 								.is_some_and(|until| Instant::now() < *until) =>
-						{
-							Detection::Failed
-						}
-						Some(code) => match automatic.get(&code).cloned().or_else(|| {
-							load_dictionary(&code, dictionaries.as_deref()).map(Arc::new)
-						}) {
-							Some(dictionary) => {
-								detect_failed.remove(&code);
-								automatic.insert(code.clone(), dictionary.clone());
-								Detection::Loaded(code, dictionary)
-							}
-							None => {
-								detect_failed.insert(code, Instant::now() + DETECTION_BACKOFF);
+							{
 								Detection::Failed
 							}
+							None => match load_dictionary(&code, dictionaries.as_deref()) {
+								Some(dictionary) => {
+									let dictionary = Arc::new(dictionary);
+									detect_failed.remove(&code);
+									automatic.insert(code.clone(), dictionary.clone());
+									Detection::Loaded(code, dictionary)
+								}
+								None => {
+									detect_failed.insert(code, Instant::now() + DETECTION_BACKOFF);
+									Detection::Failed
+								}
+							},
 						},
 					};
 					send(Update::Detected(language, found));
@@ -526,6 +531,37 @@ mod tests {
 			},
 		);
 		assert_eq!(installed, ["ro_RO", "ro_RO"]);
+	}
+
+	#[test]
+	fn detection_reuses_the_selected_dictionary() {
+		let (send, requests) = mpsc::channel();
+		send.send(Request::Detect("ron".into())).ok().unwrap();
+		drop(send);
+		let mut selected = None;
+		let mut detected = None;
+		let loads = std::cell::Cell::new(0);
+		run_worker(
+			Settings {
+				languages: vec!["ro_RO".into()],
+				..Settings::default()
+			},
+			None,
+			&requests,
+			|update| match update {
+				Update::Installed(_, dictionary) => selected = Some(dictionary),
+				Update::Detected(_, Detection::Loaded(_, dictionary)) => {
+					detected = Some(dictionary)
+				}
+				_ => {}
+			},
+			|_, _| {
+				loads.set(loads.get() + 1);
+				parse(b"SET UTF-8\n", "1\nromână\n".as_bytes())
+			},
+		);
+		assert_eq!(loads.get(), 1);
+		assert!(Arc::ptr_eq(&selected.unwrap(), &detected.unwrap()));
 	}
 
 	#[test]

@@ -4960,6 +4960,11 @@ text-menu-cut = 잘라내기
 text-menu-copy = 복사
 text-menu-paste = 붙여넣기
 text-menu-select-all = 모두 선택
+spelling-no-suggestions = 맞춤법 제안 없음
+spelling-add-to-dictionary = 사전에 추가
+spelling-check-spelling = 맞춤법 검사
+spelling-languages = 언어
+spelling-unavailable = 사용할 수 없음 (선택을 해제한 후 다시 선택하여 재시도)
 # Context: media_box
 forum-composer-attached-files = 첨부 파일 { $count }개
 forum-composer-remove-file = { $file } 제거

@@ -4862,7 +4862,14 @@ impl MessagingUi {
                                 tab: true, horizontal_arrows: true, vertical_arrows: true, escape: editing_here,
                             }));
                         }
-                        if text_menu::show(&mut output.response, composer_id, draft, paste_allowed, selection, Some(&mut self.spelling)) {
+                        if text_menu::show(
+                            &mut output.response, composer_id, draft, paste_allowed, selection,
+                            Some(text_menu::ComposerSpelling {
+                                spelling: &mut self.spelling,
+                                content_limit: max_content,
+                                allow_silent: !editing_here,
+                            }),
+                        ) {
                             self.menu_paste = Some(composer_id);
                         }
                         let edit = output.response;

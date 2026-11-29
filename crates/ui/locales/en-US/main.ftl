@@ -5053,6 +5053,7 @@ spelling-add-to-dictionary = Add to Dictionary
 spelling-check-spelling = Spellcheck
 # Context: text_menu
 spelling-languages = Languages
+spelling-unavailable = Unavailable (uncheck and recheck to retry)
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } attached file

@@ -5033,6 +5033,11 @@ text-menu-cut = Cắt
 text-menu-copy = Sao chép
 text-menu-paste = Dán
 text-menu-select-all = Chọn tất cả
+spelling-no-suggestions = Không có gợi ý chính tả
+spelling-add-to-dictionary = Thêm vào từ điển
+spelling-check-spelling = Kiểm tra chính tả
+spelling-languages = Ngôn ngữ
+spelling-unavailable = Không khả dụng (bỏ chọn rồi chọn lại để thử lại)
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } tệp đính kèm
