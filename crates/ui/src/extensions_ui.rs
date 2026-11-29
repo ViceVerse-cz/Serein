@@ -1155,24 +1155,24 @@ impl ExtensionUi {
 		self.observe_shown_messages
 	}
 
-	/// Installs validated alternatives for loaded text, preserving the reader's choice.
+	/// Installs validated alternatives, returning evicted message IDs for delivery bookkeeping.
 	pub fn set_message_alternatives(
 		&mut self,
 		plugin: &str,
 		items: impl IntoIterator<Item = (Id, Id, Arc<str>, extensions::MessageAlternative)>,
-	) {
+	) -> Vec<Id> {
 		let Some(entry) = self
 			.entries
 			.iter()
 			.find(|entry| entry.enabled && entry.manifest.id == plugin)
 		else {
-			return;
+			return Vec::new();
 		};
 		let plugin: Arc<str> = Arc::from(plugin);
 		let plugin_name: Arc<str> = Arc::from(entry.manifest.name.as_str());
 		let mut items = items.into_iter().peekable();
 		if items.peek().is_none() {
-			return;
+			return Vec::new();
 		}
 		let views = Arc::make_mut(&mut self.alternatives);
 		for (id, channel, original, item) in items {
@@ -1201,11 +1201,14 @@ impl ExtensionUi {
 				self.alternative_order.push_back(id);
 			}
 		}
+		let mut evicted = Vec::new();
 		while self.alternative_order.len() > MAX_ALTERNATIVES_KEPT {
 			if let Some(id) = self.alternative_order.pop_front() {
 				views.remove(&id);
+				evicted.push(id);
 			}
 		}
+		evicted
 	}
 
 	/// Switches the displayed text without changing the stored message.
@@ -3842,6 +3845,50 @@ mod tests {
 		plugin.enabled = false;
 		shop.set_entries(vec![plugin]);
 		assert!(shop.alternatives.is_empty());
+	}
+
+	#[test]
+	fn alternative_cache_reports_only_evicted_messages() {
+		let mut shop = ExtensionUi::default();
+		let mut plugin = entry();
+		plugin.enabled = true;
+		plugin
+			.manifest
+			.capabilities
+			.push(Capability::MessageAlternatives);
+		let plugin_id = plugin.manifest.id.clone();
+		shop.set_entries(vec![plugin]);
+		let item = |number: u64| {
+			(
+				Id(number),
+				Id(10),
+				Arc::from("Original"),
+				extensions::MessageAlternative {
+					channel_id: "10".into(),
+					message_id: number.to_string(),
+					text: "Alternative".into(),
+					note: "Synthetic translation".into(),
+					show: true,
+				},
+			)
+		};
+		let first = 20;
+		let next = first + MAX_ALTERNATIVES_KEPT as u64;
+		assert!(
+			shop.set_message_alternatives(&plugin_id, (first..next).map(item))
+				.is_empty()
+		);
+		assert!(
+			shop.set_message_alternatives(&plugin_id, [item(first)])
+				.is_empty()
+		);
+		assert_eq!(
+			shop.set_message_alternatives(&plugin_id, [item(next)]),
+			[Id(first)]
+		);
+		assert!(!shop.alternatives.contains_key(&Id(first)));
+		assert!(shop.alternatives.contains_key(&Id(first + 1)));
+		assert!(shop.alternatives.contains_key(&Id(next)));
 	}
 
 	#[test]

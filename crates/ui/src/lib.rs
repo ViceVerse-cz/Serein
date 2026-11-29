@@ -6332,7 +6332,22 @@ impl MessagingUi {
 					.then_some(self.reading_preferences.double_click_emoji());
 				self.timeline.instant_scrolling = !self.reading_preferences.smooth_scrolling;
 				self.timeline.extension_actions = self.extensions.message_actions();
-				self.timeline.alternatives = self.extensions.alternatives();
+				let alternatives = self.extensions.alternatives();
+				if !std::sync::Arc::ptr_eq(&self.timeline.alternatives, &alternatives)
+					&& crate::select::has_selection(ui.ctx())
+				{
+					let changed: Vec<_> = self
+						.timeline
+						.alternatives
+						.keys()
+						.chain(alternatives.keys())
+						.copied()
+						.filter(|id| self.timeline.alternatives.get(id) != alternatives.get(id))
+						.map(|id| id.0)
+						.collect();
+					crate::select::forget_items(ui.ctx(), &changed, false);
+				}
+				self.timeline.alternatives = alternatives;
 				self.timeline.observe_shown = self.extensions.observes_shown_messages();
 				self.timeline.quick_reactions = Some(self.reaction_picker.quick_reactions(state));
 				let mut seen = std::collections::BTreeSet::new();
