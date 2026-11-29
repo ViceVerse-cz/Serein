@@ -75,6 +75,7 @@ pub struct Spelling {
 	dictionaries: BTreeMap<String, Arc<Dictionary>>,
 	/// Languages being loaded or downloaded, shown as pending in the menu.
 	pending: BTreeSet<String>,
+	unavailable: BTreeSet<String>,
 	/// Misspelled byte ranges of the last checked text, keyed by its hash and the
 	/// dictionaries' generation.
 	cache: Option<(u64, u64, Vec<Range<usize>>)>,
@@ -117,14 +118,29 @@ impl Spelling {
 	/// Marks a language as loading, or done, for the "…" shown beside it in the menu.
 	pub fn set_pending(&mut self, code: &str, pending: bool) {
 		if pending {
+			self.unavailable.remove(code);
 			self.pending.insert(code.to_owned());
 		} else {
 			self.pending.remove(code);
 		}
 	}
+	/// Displays a failed selected dictionary until it is retried or installed.
+	pub fn mark_unavailable(&mut self, code: &str) {
+		self.pending.remove(code);
+		if self
+			.settings
+			.languages
+			.iter()
+			.any(|selected| selected == code)
+			&& !self.dictionaries.contains_key(code)
+		{
+			self.unavailable.insert(code.to_owned());
+		}
+	}
 	/// Installs a loaded dictionary; one the user no longer checks is dropped.
 	pub fn install(&mut self, code: String, dictionary: Arc<Dictionary>) {
 		self.pending.remove(&code);
+		self.unavailable.remove(&code);
 		if self.settings.languages.contains(&code) {
 			self.dictionaries.insert(code, dictionary);
 			self.generation += 1;
@@ -141,6 +157,7 @@ impl Spelling {
 		match detection {
 			Detection::Loaded(code, dictionary) if !self.settings.excluded.contains(&code) => {
 				self.pending.remove(&code);
+				self.unavailable.remove(&code);
 				self.automatic.insert(language.to_owned(), code.clone());
 				self.dictionaries.entry(code).or_insert(dictionary);
 			}
@@ -176,6 +193,7 @@ impl Spelling {
 			self.dictionaries.remove(code);
 			self.automatic.retain(|_, auto| auto != code);
 			self.pending.remove(code);
+			self.unavailable.remove(code);
 		} else {
 			self.settings.excluded.remove(code);
 			self.settings.languages.push(code.to_owned());
@@ -400,6 +418,7 @@ impl Spelling {
 		ui: &mut egui::Ui,
 		id: egui::Id,
 		text: &str,
+		correction_fits: impl Fn(&Range<usize>, &str) -> bool,
 	) -> Option<(Range<usize>, String)> {
 		if !self.loaded {
 			return None;
@@ -416,7 +435,13 @@ impl Spelling {
 				);
 			}
 			for suggestion in &target.suggestions {
-				if ui.button(suggestion).clicked() {
+				if ui
+					.add_enabled(
+						correction_fits(&target.range, suggestion),
+						egui::Button::new(suggestion),
+					)
+					.clicked()
+				{
 					replace = Some((target.range.clone(), suggestion.clone()));
 					ui.close();
 				}
@@ -447,6 +472,12 @@ impl Spelling {
 					let mut checked = self.checked(&language.code);
 					let label = if self.pending.contains(&language.code) {
 						format!("{} …", language.name)
+					} else if self.unavailable.contains(&language.code) {
+						format!(
+							"{} — {}",
+							language.name,
+							crate::i18n::translate("spelling-unavailable")
+						)
 					} else {
 						language.name.clone()
 					};
@@ -639,6 +670,24 @@ mod tests {
 		});
 		spelling.install("xx".into(), Arc::new(Dictionary::new(aff, &dic).unwrap()));
 		spelling
+	}
+
+	#[test]
+	fn failed_selected_dictionary_stays_unavailable_until_retried() {
+		let mut spelling = Spelling::default();
+		spelling.load(Settings {
+			languages: vec!["xx".into()],
+			..Settings::default()
+		});
+		spelling.set_pending("xx", true);
+		spelling.mark_unavailable("xx");
+		assert!(spelling.checked("xx"));
+		assert!(!spelling.pending.contains("xx"));
+		assert!(spelling.unavailable.contains("xx"));
+		spelling.toggle_language("xx");
+		spelling.toggle_language("xx");
+		assert!(spelling.pending.contains("xx"));
+		assert!(!spelling.unavailable.contains("xx"));
 	}
 
 	#[test]
