@@ -349,7 +349,17 @@ impl Bridge {
 	/// Permission changes retire copied app data and proposals before any further delivery.
 	pub fn access_changed(&mut self, messaging: &mut ui::MessagingUi) {
 		self.app_context_changed = true;
-		self.message_events.clear();
+		// Queued viewport events were never delivered. Release their deduplication entries so
+		// the same visible text can be queued after a resumed connection.
+		for queued in self.message_events.drain(..) {
+			if let ReactiveEvent::Message(event) = queued.event
+				&& event.kind == extensions::MessageEventKind::Shown
+				&& let Ok(id) = event.message_id.parse::<u64>()
+				&& let Some(seen) = self.shown_seen.get_mut(&queued.id)
+			{
+				seen.remove(&model::Id(id));
+			}
+		}
 		let cancelling = self.pending.values().any(|pending| {
 			pending
 				.invocation
@@ -1940,7 +1950,14 @@ impl Bridge {
 					let channel = model::Id(item.channel_id.parse().ok()?);
 					let id = model::Id(item.message_id.parse().ok()?);
 					let message = crate::extension_events::loaded_text(state, id)?;
-					(message.channel == channel).then_some((id, channel, message.revision, item))
+					(message.channel == channel).then(|| {
+						(
+							id,
+							channel,
+							std::sync::Arc::from(message.content.as_str()),
+							item,
+						)
+					})
 				});
 			messaging
 				.extensions
@@ -2131,6 +2148,22 @@ mod tests {
 		event.content = Some("Edited synthetic message".into());
 		bridge.message_event(&state, event);
 		assert_eq!(bridge.message_events.len(), 2);
+	}
+
+	#[test]
+	fn discarded_shown_events_can_be_delivered_after_access_recovers() {
+		let (mut bridge, state, mut event) = message_events_fixture();
+		bridge.installed[0]
+			.manifest
+			.capabilities
+			.push(Capability::MessageAlternatives);
+		event.kind = extensions::MessageEventKind::Shown;
+		bridge.message_event(&state, event.clone());
+		assert_eq!(bridge.message_events.len(), 1);
+		bridge.access_changed(&mut ui::MessagingUi::default());
+		assert!(bridge.message_events.is_empty());
+		bridge.message_event(&state, event);
+		assert_eq!(bridge.message_events.len(), 1);
 	}
 
 	#[test]
