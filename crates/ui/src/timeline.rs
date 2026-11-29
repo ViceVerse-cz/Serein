@@ -5509,7 +5509,7 @@ impl TimelineView {
 			strip.max.x = (strip.max.x - taken - 12.0).max(strip.min.x);
 		}
 		if let Some(channel) = typing {
-			crate::typing::overlay(ui, strip, state, channel, now);
+			crate::typing::overlay(ui, strip, state, channel, now, dense.to_opaque());
 		}
 		let browsing_history = state.history_targeted
 			|| state.history_before.is_some()
