@@ -19,6 +19,9 @@ exactly Cargo.lock's registry/Git dependencies with
 `cargo vendor --locked`. `--prepare-only` stops after this network-enabled step.
 The actual application build is offline inside Flatpak's build sandbox, using
 the standard release configuration including voice and bundled notices/source.
+The manifest also builds GStreamer Good's `ximagesrc` element (only that element,
+from a checksum-pinned release tarball), which the GNOME runtime omits; native X11
+screen sharing needs it.
 The build produces:
 - `target/flatpak-build/Serein-linux.flatpak`: single-file standalone bundle
 - `target/flatpak-build/repo/`: exported static OSTree repository with static deltas
