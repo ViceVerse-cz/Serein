@@ -5758,6 +5758,24 @@ mod tests {
 			});
 			output.drop_without_applying_deltas();
 		}
+		// The signed-in person's current assignment wins over their older member-list row.
+		state.user.as_mut().unwrap().id = id;
+		state.permissions.guilds.get_mut(&guild).unwrap().member = Some(p::Member {
+			roles: Vec::new(),
+			timeout_until: None,
+		});
+		let source = crate::mentions::MentionSource {
+			state: &state,
+			channel,
+		};
+		ctx.run_ui(Default::default(), |ui| {
+			assert_eq!(
+				user_mention_colors(ui, Some(&source), id),
+				mention_colors(ui, None),
+				"a removed own role must not color mentions using the stale list"
+			);
+		})
+		.drop_without_applying_deltas();
 	}
 
 	#[test]
