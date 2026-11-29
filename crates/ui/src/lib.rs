@@ -6129,6 +6129,9 @@ impl MessagingUi {
 					)),
 				);
 				self.timeline.download.show_status(ui);
+				if !selected_forum {
+					self.forum.leave();
+				}
 				let Some(channel) = state.selected else {
 					ui.add_space((ui.available_height() * 0.32).max(24.0));
 					ui.vertical_centered(|ui| {

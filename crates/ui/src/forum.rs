@@ -46,6 +46,7 @@ struct Draft {
 #[derive(Default)]
 pub struct ForumUi {
 	forum: Option<Id>,
+	view_open: bool,
 	query: String,
 	sort: Sort,
 	layout: Layout,
@@ -115,6 +116,18 @@ fn opening_view(ctx: &egui::Context, defaults: &model::forum::Tags) -> (Sort, La
 }
 
 impl ForumUi {
+	/// Closing the forum pane ends the current choice of sort and layout.
+	pub(super) fn leave(&mut self) {
+		self.view_open = false;
+	}
+
+	fn open_view(&mut self, ctx: &egui::Context, defaults: &model::forum::Tags, switched: bool) {
+		if switched || !self.view_open {
+			(self.sort, self.layout) = opening_view(ctx, defaults);
+			self.view_open = true;
+		}
+	}
+
 	pub fn show(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -131,15 +144,17 @@ impl ForumUi {
 			crate::shortcuts::ShortcutView<'_>,
 		),
 	) {
-		if self.forum != Some(forum) {
-			self.forum = Some(forum);
-			self.query.clear();
-			self.tags.clear();
-			// Each forum opens the way its moderators set it up; members may change it.
+		let switched = self.forum != Some(forum);
+		if switched || !self.view_open {
 			let defaults = state.forum_defaults(forum).cloned().unwrap_or_default();
-			(self.sort, self.layout) = opening_view(ui.ctx(), &defaults);
-			self.match_all = defaults.match_all;
-			self.discard_draft(staged);
+			self.open_view(ui.ctx(), &defaults, switched);
+			if switched {
+				self.forum = Some(forum);
+				self.query.clear();
+				self.tags.clear();
+				self.match_all = defaults.match_all;
+				self.discard_draft(staged);
+			}
 		}
 		if let Some(draft) = &self.draft
 			&& draft.submitted
@@ -418,6 +433,7 @@ impl ForumUi {
 	#[cfg(feature = "demo")]
 	pub(crate) fn preview(&mut self, forum: Id, tags: &[Id], draft: Option<&str>) {
 		self.forum = Some(forum);
+		self.view_open = true;
 		self.tags = tags.to_vec();
 		if let Some(title) = draft {
 			self.start_draft(title.to_owned());
@@ -2240,6 +2256,26 @@ mod tests {
 			open(&[T::ForumGalleryView, T::ForumSortByCreation], &list),
 			(Sort::Created, Layout::Gallery)
 		);
+	}
+
+	#[test]
+	fn reopening_the_same_forum_reapplies_defaults_without_resetting_while_open() {
+		use extensions::InterfaceTweak as T;
+		let ctx = egui::Context::default();
+		crate::interface_tweaks::publish(&ctx, &std::sync::Arc::new([T::ForumListView].into()));
+		let defaults = model::forum::Tags {
+			layout: Layout::Gallery,
+			..Default::default()
+		};
+		let mut forum = ForumUi::default();
+		forum.open_view(&ctx, &defaults, true);
+		assert_eq!(forum.layout, Layout::List);
+		forum.layout = Layout::Gallery;
+		forum.open_view(&ctx, &defaults, false);
+		assert_eq!(forum.layout, Layout::Gallery);
+		forum.leave();
+		forum.open_view(&ctx, &defaults, false);
+		assert_eq!(forum.layout, Layout::List);
 	}
 
 	/// Nothing is staged in these fixtures; the tray lives in the messaging view.
