@@ -22,6 +22,19 @@ impl AlternativeView {
 		self.channel == message.channel && self.original.as_ref() == message.content.as_str()
 	}
 
+	pub(crate) fn paint(
+		&self,
+		ui: &mut egui::Ui,
+		surface: &mut crate::select::Surface,
+	) -> egui::Rect {
+		let (pos, galley, response) =
+			egui::Label::new(egui::RichText::new(self.text.as_ref()).size(16.0))
+				.selectable(false)
+				.layout_in_ui(ui);
+		surface.run(ui, &response, pos, galley, Vec::new());
+		response.rect
+	}
+
 	/// A native switch identifies the extension and the text version currently displayed.
 	pub(crate) fn switch(&self, ui: &mut egui::Ui) -> egui::Response {
 		let label = if self.show {
@@ -3889,6 +3902,85 @@ mod tests {
 		assert!(!shop.alternatives.contains_key(&Id(first)));
 		assert!(shop.alternatives.contains_key(&Id(first + 1)));
 		assert!(shop.alternatives.contains_key(&Id(next)));
+	}
+
+	#[test]
+	fn alternative_rendered_between_messages_is_included_in_cross_row_copy() {
+		let ctx = egui::Context::default();
+		crate::select::install(&ctx);
+		let alternative = AlternativeView {
+			plugin: Arc::from("translation"),
+			plugin_name: Arc::from("Translation"),
+			note: Arc::from("Translated"),
+			text: Arc::from("Visible alternative"),
+			show: true,
+			channel: Id(1),
+			original: Arc::from("Hidden original"),
+		};
+		let ends = std::cell::Cell::new([egui::Pos2::ZERO; 2]);
+		let frame = |events: Vec<egui::Event>| {
+			let input = egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(220.0, 400.0),
+				)),
+				events,
+				..Default::default()
+			};
+			let output = ctx.run_ui(input, |ui| {
+				let mut positions = ends.get();
+				for (item, text) in [(1, "Before"), (2, ""), (3, "After")] {
+					let mut surface =
+						crate::select::Surface::new(ui, ("row", item)).ordered(item, 2);
+					if item == 2 {
+						alternative.paint(ui, &mut surface);
+					} else {
+						let (pos, galley, response) =
+							egui::Label::new(text).selectable(false).layout_in_ui(ui);
+						let right = if item == 1 {
+							0.1
+						} else {
+							galley.size().x + 1.0
+						};
+						positions[usize::from(item == 3)] =
+							pos + egui::vec2(right, galley.size().y / 2.0);
+						surface.run(ui, &response, pos, galley, Vec::new());
+					}
+					surface.finish(ui);
+				}
+				ends.set(positions);
+			});
+			let text = output
+				.platform_output
+				.commands
+				.iter()
+				.find_map(|command| match command {
+					egui::OutputCommand::CopyText(text) => Some(text.clone()),
+					_ => None,
+				});
+			output.drop_without_applying_deltas();
+			text
+		};
+		frame(vec![]);
+		let [from, to] = ends.get();
+		let pointer = |pos, pressed| {
+			vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]
+		};
+		frame(pointer(from, true));
+		frame(vec![egui::Event::PointerMoved(to)]);
+		frame(pointer(to, false));
+		assert_eq!(
+			frame(vec![egui::Event::Copy]).as_deref(),
+			Some("Before\nVisible alternative\nAfter"),
+		);
 	}
 
 	#[test]
