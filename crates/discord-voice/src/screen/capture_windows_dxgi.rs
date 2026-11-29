@@ -56,14 +56,13 @@ impl Rotation {
 	}
 }
 
-/// Copies a mapped BGRA8 desktop surface into `dst`, un-rotating it into upright desktop
-/// orientation when the monitor is rotated.
-fn copy_bgra_rotated(
-	src: &[u8],
+/// Copies initialized BGRA8 pixel rows (exactly `src_width * 4` bytes each, excluding any
+/// `RowPitch` padding) into `dst`, rotating into upright desktop orientation when needed.
+fn copy_bgra_rows<'a>(
 	src_width: u32,
 	src_height: u32,
-	src_stride: usize,
 	rotation: Rotation,
+	mut row_at: impl FnMut(usize) -> &'a [u8],
 	dst: &mut Vec<u8>,
 ) -> Result<(u32, u32), &'static str> {
 	let src_w = src_width as usize;
@@ -71,10 +70,7 @@ fn copy_bgra_rotated(
 	let src_row_bytes = src_w
 		.checked_mul(4)
 		.ok_or("Captured frame dimensions are invalid")?;
-	let src_required = src_stride
-		.checked_mul(src_h)
-		.ok_or("Captured frame stride is invalid")?;
-	if src_width == 0 || src_height == 0 || src_stride < src_row_bytes || src.len() < src_required {
+	if src_width == 0 || src_height == 0 {
 		return Err("Captured frame buffer is incomplete");
 	}
 	let (out_width, out_height) = rotation.output_dimensions(src_width, src_height);
@@ -96,10 +92,11 @@ fn copy_bgra_rotated(
 	dst.resize(dst_len, 0);
 	match rotation {
 		Rotation::Identity => {
-			for (dst_row, src_row) in dst
-				.chunks_exact_mut(dst_row_bytes)
-				.zip(src[..src_required].chunks_exact(src_stride))
-			{
+			for (y, dst_row) in dst.chunks_exact_mut(dst_row_bytes).enumerate() {
+				let src_row = row_at(y);
+				if src_row.len() < src_row_bytes {
+					return Err("Captured frame buffer is incomplete");
+				}
 				dst_row.copy_from_slice(&src_row[..src_row_bytes]);
 			}
 		}
@@ -107,7 +104,10 @@ fn copy_bgra_rotated(
 			// Matches Microsoft's DisplayManager.cpp SetDirtyVert: DXGI_MODE_ROTATION_ROTATE90
 			// maps the raw unrotated surface 90 degrees clockwise into upright desktop pixels.
 			for y in 0..src_h {
-				let src_row = &src[y * src_stride..y * src_stride + src_row_bytes];
+				let src_row = row_at(y);
+				if src_row.len() < src_row_bytes {
+					return Err("Captured frame buffer is incomplete");
+				}
 				let dst_x = src_h - 1 - y;
 				for x in 0..src_w {
 					let dst_y = x;
@@ -119,7 +119,10 @@ fn copy_bgra_rotated(
 		}
 		Rotation::Rotate180 => {
 			for y in 0..src_h {
-				let src_row = &src[y * src_stride..y * src_stride + src_row_bytes];
+				let src_row = row_at(y);
+				if src_row.len() < src_row_bytes {
+					return Err("Captured frame buffer is incomplete");
+				}
 				let dst_y = src_h - 1 - y;
 				let dst_row = &mut dst[dst_y * dst_row_bytes..(dst_y + 1) * dst_row_bytes];
 				for x in 0..src_w {
@@ -133,7 +136,10 @@ fn copy_bgra_rotated(
 			// Matches Microsoft's DisplayManager.cpp SetDirtyVert: DXGI_MODE_ROTATION_ROTATE270
 			// maps the raw unrotated surface 90 degrees counter-clockwise into upright desktop pixels.
 			for y in 0..src_h {
-				let src_row = &src[y * src_stride..y * src_stride + src_row_bytes];
+				let src_row = row_at(y);
+				if src_row.len() < src_row_bytes {
+					return Err("Captured frame buffer is incomplete");
+				}
 				for x in 0..src_w {
 					let dst_x = y;
 					let dst_y = src_w - 1 - x;
@@ -145,6 +151,33 @@ fn copy_bgra_rotated(
 		}
 	}
 	Ok((out_width, out_height))
+}
+
+#[cfg(test)]
+fn copy_bgra_rotated(
+	src: &[u8],
+	src_width: u32,
+	src_height: u32,
+	src_stride: usize,
+	rotation: Rotation,
+	dst: &mut Vec<u8>,
+) -> Result<(u32, u32), &'static str> {
+	let src_row_bytes = (src_width as usize)
+		.checked_mul(4)
+		.ok_or("Captured frame dimensions are invalid")?;
+	let src_required = src_stride
+		.checked_mul(src_height as usize)
+		.ok_or("Captured frame stride is invalid")?;
+	if src_width == 0 || src_height == 0 || src_stride < src_row_bytes || src.len() < src_required {
+		return Err("Captured frame buffer is incomplete");
+	}
+	copy_bgra_rows(
+		src_width,
+		src_height,
+		rotation,
+		|y| &src[y * src_stride..y * src_stride + src_row_bytes],
+		dst,
+	)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -552,18 +585,17 @@ mod native {
 				})
 				.map_err(|_| StartError::Fallback("DXGI worker thread could not start", None))?;
 
-			match init_rx.recv() {
-				Ok(Ok(())) => {
-					if cancel.load(Ordering::Acquire) {
-						local_stop.store(true, Ordering::Release);
-						let _ = thread.join();
-						return Err(StartError::Cancelled);
-					}
-					Ok(Self {
-						local_stop,
-						thread: Some(thread),
-					})
-				}
+			let outcome = init_rx.recv();
+			if cancel.load(Ordering::Acquire) {
+				local_stop.store(true, Ordering::Release);
+				let _ = thread.join();
+				return Err(StartError::Cancelled);
+			}
+			match outcome {
+				Ok(Ok(())) => Ok(Self {
+					local_stop,
+					thread: Some(thread),
+				}),
 				Ok(Err((reason, code))) => {
 					local_stop.store(true, Ordering::Release);
 					let _ = thread.join();
@@ -848,21 +880,32 @@ mod native {
 			if mapped.pData.is_null() {
 				return Err("Mapped DXGI staging texture was empty");
 			}
+			let row_bytes = (tex_desc.Width as usize)
+				.checked_mul(4)
+				.ok_or("Captured frame dimensions are invalid")?;
 			let stride = mapped.RowPitch as usize;
-			let src_len = stride
-				.checked_mul(tex_desc.Height as usize)
+			let last_row_end = (tex_desc.Height as usize)
+				.checked_sub(1)
+				.and_then(|last| last.checked_mul(stride))
+				.and_then(|offset| offset.checked_add(row_bytes))
 				.filter(|len| *len <= MAX_RAW_BYTES * 2)
 				.ok_or("Captured frame stride is invalid")?;
-			// SAFETY: D3D11 guarantees `mapped.pData` points to at least `RowPitch * Height`
-			// readable bytes until `Unmap` runs when `_unmap` drops.
-			let mapped_bytes =
-				unsafe { std::slice::from_raw_parts(mapped.pData.cast::<u8>(), src_len) };
-			copy_bgra_rotated(
-				mapped_bytes,
+			if stride < row_bytes || last_row_end == 0 {
+				return Err("Captured frame stride is invalid");
+			}
+			let base = mapped.pData.cast::<u8>();
+			copy_bgra_rows(
 				tex_desc.Width,
 				tex_desc.Height,
-				stride,
 				rotation,
+				|row| {
+					// SAFETY: `row < tex_desc.Height`, `stride >= row_bytes`, and `last_row_end`
+					// fits within the mapped staging subresource. `CopyResource` initialized the
+					// `row_bytes` (`width * 4`) pixel bytes at `base + row * stride` while `_unmap`
+					// keeps subresource 0 mapped; inter-row and trailing `RowPitch` padding bytes
+					// are never sliced or read.
+					unsafe { std::slice::from_raw_parts(base.add(row * stride), row_bytes) }
+				},
 				dst,
 			)
 		}
