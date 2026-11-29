@@ -2140,6 +2140,7 @@ profiles-more-menu-unblock = Odblokować
 profiles-more-menu-unmute = Wyłącz wyciszenie
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Pokaż pozostałe role
+profiles-role-chips-add-role = Dodaj rolę
 # Context: server_tag
 profiles-server-tag-server = serwer
 # Context: server_tag
@@ -4318,6 +4319,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = Otwórz mikrofon. Wyciszenie i funkcja „Naciśnij i mów” nadal obowiązują.
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Naciśnij, aby porozmawiać
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Potwierdzaj przed przełączeniem rozmów
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Pytaj przed opuszczeniem bieżącej rozmowy w celu dołączenia do innej.
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Zmniejsz dźwięk głośnika odbierany przez mikrofon.
 # Context: voice_processing_controls

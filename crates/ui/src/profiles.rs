@@ -1092,6 +1092,7 @@ fn friend_button(ui: &mut egui::Ui, state: &State, user: &User, compact: bool) -
 				icons::atom(icon, 18.0, text),
 				RichText::new(crate::i18n::translate(label))
 					.strong()
+					.family(design::ink_family(ui, design::Weight::Medium, text, fill))
 					.color(text),
 			))
 			.fill(fill)
@@ -2364,18 +2365,22 @@ fn role_target_name(name: &str) -> String {
 }
 
 /// Draws a member's role chips, collapsing overflow into a `+N` chip, with a plugin role
-/// menu on each chip when an enabled plugin offers role actions.
+/// menu on each chip when an enabled plugin offers role actions, and a trailing `+` chip
+/// that opens the assignable-role checklist when the viewer may edit the member's roles.
 pub(crate) fn role_chips(
 	ui: &mut egui::Ui,
 	theme: &Theme,
 	state: &State,
 	user: Id,
 	guild: &model::GuildProfile,
-) {
+) -> Option<crate::user_menu::Action> {
 	let roles = state.profile_roles(user, guild);
-	if roles.is_empty() {
-		return;
+	let can_assign = !state.member_menu_roles(guild.guild, user).is_empty();
+	if roles.is_empty() && !can_assign {
+		return None;
 	}
+	let mut picked = None;
+	let add_width = 25.0;
 	let max_width = ui.available_width();
 	let widths: Vec<_> = roles
 		.iter()
@@ -2416,6 +2421,9 @@ pub(crate) fn role_chips(
 				let mut row = widths[..count].to_vec();
 				if hidden > 0 {
 					row.push(25.0 + hidden.to_string().len() as f32 * 7.0);
+				}
+				if can_assign {
+					row.push(add_width);
 				}
 				fits(&row)
 			})
@@ -2530,7 +2538,40 @@ pub(crate) fn role_chips(
 				ui.data_mut(|data| data.insert_temp(expanded_id, true));
 			}
 		}
+		if can_assign {
+			let label = crate::i18n::translate("profiles-role-chips-add-role");
+			let height = ui
+				.painter()
+				.layout_no_wrap("+".into(), egui::FontId::proportional(12.0), theme.text)
+				.size()
+				.y + 6.0;
+			let (rect, response) =
+				ui.allocate_exact_size(vec2(add_width, height), egui::Sense::click());
+			let fill = if response.hovered() || response.has_focus() {
+				theme.chip_hover
+			} else {
+				theme.chip
+			};
+			ui.painter().rect_filled(rect, 6, fill);
+			icons::paint(
+				ui.painter(),
+				Icon::Plus,
+				egui::Rect::from_center_size(rect.center(), vec2(12.0, 12.0)),
+				theme.text,
+			);
+			response
+				.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
+			let response = response.on_hover_text(&label);
+			// Stays open while roles are toggled so several can be assigned in one go.
+			egui::Popup::menu(&response)
+				.id(ui.make_persistent_id(("profile-role-add", guild.guild, user)))
+				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+				.show(|ui| {
+					picked = crate::user_menu::role_checkboxes(ui, state, guild.guild, user);
+				});
+		}
 	});
+	picked
 }
 
 /// Board game cover art size.
@@ -2943,6 +2984,10 @@ pub struct ProfileSession {
 	pub(crate) own_status: String,
 	/// Why no call can start this frame, whichever channel; set by the view before drawing.
 	pub(crate) calls_blocked: Option<&'static str>,
+	/// An image viewer is drawn over the card this frame. The view sets it before drawing: the
+	/// card runs before the viewer, so without it the viewer's click-away press and Escape would
+	/// also dismiss the card beneath.
+	pub(crate) viewer_open: bool,
 	open: Option<User>,
 	anchor: Option<(Id, Pos2)>,
 	trigger: Option<Rect>,
@@ -3134,6 +3179,7 @@ impl ProfileSession {
 		self.badges.close();
 		self.reset_card_input();
 		self.full = false;
+		self.viewer_open = false;
 		self.note_requested = None;
 		self.open = None;
 		self.anchor = None;
@@ -4461,7 +4507,11 @@ fn card_view(
 									}
 									if let Some(guild) = data.guild.as_ref() {
 										let roles = state.profile_roles(data.user.id, guild);
-										if !roles.is_empty() {
+										if !roles.is_empty()
+											|| !state
+												.member_menu_roles(guild.guild, data.user.id)
+												.is_empty()
+										{
 											section(
 												ui,
 												&theme,
@@ -4469,7 +4519,11 @@ fn card_view(
 												"profiles-show-roles",
 												full,
 											);
-											role_chips(ui, &theme, state, data.user.id, guild);
+											if let Some(picked) =
+												role_chips(ui, &theme, state, data.user.id, guild)
+											{
+												action = Some(Action::Menu(picked));
+											}
 										}
 									}
 									if !data.private {
@@ -4630,6 +4684,12 @@ fn card_view(
 							[ui.available_width(), 32.0],
 							egui::Button::new(
 								RichText::new(crate::i18n::translate("profiles-show-edit-profile"))
+									.family(design::ink_family(
+										ui,
+										design::Weight::Medium,
+										colors.accent_text,
+										colors.accent,
+									))
 									.color(colors.accent_text),
 							)
 							.fill(colors.accent)
@@ -4909,6 +4969,8 @@ fn card_view(
 			.then(|| i.pointer.interact_pos())
 			.flatten()
 	});
+	let viewer_open = session.viewer_open;
+	let pressed = pressed.filter(|_| !viewer_open);
 	let in_panel = |pos: Pos2| panel.is_some_and(|panel| panel.contains(pos));
 	let in_badges = |pos: Pos2| badge_rects.iter().any(|r: &Rect| r.contains(pos));
 	// Clicking outside a badge menu closes the menu, not the card beneath it.
@@ -4925,6 +4987,7 @@ fn card_view(
 	}
 	// Escape closes the side panel before the card.
 	let panel_escape = mutuals.is_some()
+		&& !viewer_open
 		&& ui
 			.ctx()
 			.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
@@ -4939,6 +5002,7 @@ fn card_view(
 	});
 	// Escape closes an open badge menu before the card.
 	let badge_escape = badge_panels
+		&& !viewer_open
 		&& !panel_escape
 		&& ui
 			.ctx()
@@ -4947,6 +5011,7 @@ fn card_view(
 		session.badges.close_top();
 	}
 	let escape = !docked
+		&& !viewer_open
 		&& opening.is_none()
 		&& !menu_open
 		&& !panel_escape
@@ -5101,6 +5166,7 @@ pub fn synthetic(user: &User, guild: Option<Id>) -> model::UserProfile {
 					webhook: false,
 					kind: Default::default(),
 					discriminator: 0,
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 				}]

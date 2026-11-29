@@ -2170,6 +2170,7 @@ profiles-more-menu-unblock = 解除屏蔽
 profiles-more-menu-unmute = 取消静音
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = 显示其他身份组
+profiles-role-chips-add-role = 添加身份组
 # Context: server_tag
 profiles-server-tag-server = 服务器
 # Context: server_tag
@@ -4347,6 +4348,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = 麦克风开启中。静音与按住说话仍然生效。
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = 按住说话
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = 切换通话前确认
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = 离开当前通话并加入另一个通话前先询问。
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = 减少麦克风收到的扬声器声音。
 # Context: voice_processing_controls

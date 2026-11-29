@@ -57,6 +57,7 @@ general-custom-title-bar = Custom title bar
 general-custom-title-bar-description = Replace the system title bar with Serein's own GTK 4 style header bar.
 general-hide-title-bar = Hide Serein title bar
 general-hide-title-bar-description = Use the system title bar and window buttons instead.
+general-hide-title-bar-driver-required = Required on Windows with Intel OpenGL so the window contents align with its frame.
 general-keep-menu-bar = Keep Serein in the menu bar
 general-keep-system-tray = Keep Serein in the system tray
 general-menu-bar-description = Closing the window keeps Serein in the menu bar. Quit from its menu to exit.
@@ -926,6 +927,8 @@ emoji-picker-search-emoji = Find the perfect emoji
 # Context: popup
 emoji-picker-search-emoji-label = Search emoji by name
 # Context: popup
+emoji-picker-search-favorites = Search Favorites
+emoji-picker-search-favorites-label = Search favorite GIFs
 emoji-picker-search-gifs-label = Search GIFs on KLIPY
 # Context: popup
 emoji-picker-search-klipy = Search KLIPY
@@ -1634,6 +1637,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Custom bindings
 # Context: row
 keybinds-row-global = GLOBAL
+keybinds-side-modifier-needs-global = Turn on Enable global keybinds to use this key.
 # Context: row
 keybinds-row-reset = Reset
 # Context: show_voice
@@ -2206,6 +2210,7 @@ profiles-more-menu-unblock = Unblock
 profiles-more-menu-unmute = Unmute
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Show remaining roles
+profiles-role-chips-add-role = Add role
 # Context: server_tag
 profiles-server-tag-server = server
 # Context: server_tag
@@ -4444,6 +4449,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = Open microphone. Mute and push to talk still apply.
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Push to talk
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Confirm before switching calls
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Ask before leaving your current call to join another.
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Reduce speaker audio picked up by your microphone.
 # Context: voice_processing_controls

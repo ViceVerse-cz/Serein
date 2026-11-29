@@ -2140,6 +2140,7 @@ profiles-more-menu-unblock = Desatascar
 profiles-more-menu-unmute = Dejar de silenciar
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Mostrar roles restantes
+profiles-role-chips-add-role = Añadir rol
 # Context: server_tag
 profiles-server-tag-server = servidor
 # Context: server_tag
@@ -4315,6 +4316,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = Micrófono abierto. Silenciar y presionar para hablar aún se aplican.
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Empuja para hablar
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Confirmar antes de cambiar de llamada
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Preguntar antes de salir de tu llamada actual para unirte a otra.
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Reduzca el audio del altavoz captado por su micrófono.
 # Context: voice_processing_controls

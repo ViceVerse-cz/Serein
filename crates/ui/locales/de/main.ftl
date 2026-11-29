@@ -2140,6 +2140,7 @@ profiles-more-menu-unblock = Entsperren
 profiles-more-menu-unmute = Stummschaltung aufheben
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Verbleibende Rollen anzeigen
+profiles-role-chips-add-role = Rolle hinzufügen
 # Context: server_tag
 profiles-server-tag-server = Server
 # Context: server_tag
@@ -4315,6 +4316,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = Mikrofon öffnen. Stummschaltung und Push-to-Talk gelten weiterhin.
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Push-to-talk
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Vor dem Wechseln von Anrufen bestätigen
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Vor dem Verlassen des aktuellen Anrufs nachfragen, um einem anderen beizutreten.
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Reduzieren Sie den von Ihrem Mikrofon aufgenommenen Lautsprecherton.
 # Context: voice_processing_controls

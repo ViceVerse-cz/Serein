@@ -2141,6 +2141,7 @@ profiles-more-menu-unblock = ブロックを解除する
 profiles-more-menu-unmute = ミュートを解除する
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = 残りの役割を表示
+profiles-role-chips-add-role = ロールを追加
 # Context: server_tag
 profiles-server-tag-server = サーバ
 # Context: server_tag
@@ -4309,6 +4310,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = マイクを開きます。ミュートとプッシュトゥトークは引き続き適用されます。
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = プッシュして話す
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = 通話を切り替える前に確認する
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = 現在の通話を退出して別の通話に参加する前に確認します。
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = マイクが拾うスピーカーの音声を減らします。
 # Context: voice_processing_controls

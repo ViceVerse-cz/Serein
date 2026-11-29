@@ -2141,6 +2141,7 @@ profiles-more-menu-unblock = Разблокировать
 profiles-more-menu-unmute = Включить звук
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Показать оставшиеся роли
+profiles-role-chips-add-role = Добавить роль
 # Context: server_tag
 profiles-server-tag-server = сервер
 # Context: server_tag
@@ -4326,6 +4327,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = Открытый микрофон. Отключение звука и режим разговора по-прежнему действуют.
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Нажмите, чтобы поговорить
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Подтверждать переключение между звонками
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Спрашивать перед выходом из текущего звонка для подключения к другому.
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Уменьшите звук динамика, улавливаемый микрофоном.
 # Context: voice_processing_controls
