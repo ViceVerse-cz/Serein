@@ -49,6 +49,7 @@ requests are squashed from the PR head that was reviewed; all of them are unmerg
 | 0029 | Serein | `eframe`, `egui-wgpu` | Paint-only frames: the root viewport's last pass is presented again without running the ui, described below. |
 | 0030 | Serein | `egui-winit` | A pasted lone file path also sends the image copied beside it, described under image paste below. |
 | 0031 | Serein | `epaint`, `egui` | `FontTweak::color_transfer_function` gives one face its own coverage ramp, described below. |
+| 0032 | Serein | `eframe`, `egui-wgpu`, `egui-winit` | Bounds deferred native input and applies managed texture updates and frees while hidden. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -142,6 +143,19 @@ Serein uses it for inline attachment video (`apps/desktop/src/video.rs`), watche
 backend paints this way; `glow` treats the request as a normal repaint, and the web backend
 has no requester. Limits: one frame of meshes stays in memory while a video session exists;
 immediate child viewports are not repainted by a paint-only frame (Serein opens none).
+
+## Serein patch: hidden window memory
+
+Native logic-only passes discard stale input for hidden, unfocused windows, while retaining
+focus loss and releases needed when rendering resumes. Other deferred batches retain at most
+256 items per list and 64 MiB of input payload. Hovered files describe the latest drag state.
+The winit input adapter combines consecutive raw mouse deltas, including when the app skips
+motion-only repaints.
+
+The wgpu backend applies texture updates and frees during logic-only passes without presenting
+a frame. If a paint attempt cannot acquire a surface texture, it still submits queued writes and
+releases retired textures. Texture changes made without a painted pass invalidate the root's kept
+shapes so that the next frame derives its meshes from current state.
 
 ## Serein patch: Windows window-drag repaints
 

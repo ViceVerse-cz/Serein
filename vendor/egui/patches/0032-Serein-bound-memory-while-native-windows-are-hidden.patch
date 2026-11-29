@@ -1,0 +1,360 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: x <x@x>
+Date: Fri, 27 Nov 2026 19:00:00 +0700
+Subject: [PATCH] Serein: bound memory while native windows are hidden
+
+Bound deferred input and retire stale hidden actions. Apply managed texture
+changes while wgpu runs logic without a paint or cannot acquire its surface.
+---
+ eframe/src/native/epi_integration.rs  | 151 +++++++++++++++++++++++++++++++++-
+ eframe/src/native/wgpu_integration.rs |  10 ++-
+ egui-wgpu/src/winit.rs                |  53 ++++++++++--
+ egui-winit/src/lib.rs                 |  11 ++-
+ 4 files changed, 213 insertions(+), 12 deletions(-)
+
+diff --git a/crates/eframe/src/native/epi_integration.rs b/crates/eframe/src/native/epi_integration.rs
+index 6843d55b..0a2d448a 100644
+--- a/crates/eframe/src/native/epi_integration.rs
++++ b/crates/eframe/src/native/epi_integration.rs
+@@ -11,8 +11,94 @@ use egui::{DeferredViewportUiCallback, ViewportBuilder, ViewportId};
+ use egui_winit::{EventResponse, WindowSettings};
+
+ use crate::epi;
+
++const MAX_DEFERRED_INPUT_ITEMS: usize = 256;
++// Preserve one paste at Serein's 16-megapixel clipboard limit during a brief redraw delay.
++const MAX_DEFERRED_INPUT_PAYLOAD: usize = 64 * 1024 * 1024;
++
++fn bound_deferred_input(input: &mut egui::RawInput, mut remaining_payload: usize) {
++    use egui::{Event, ImeEvent, TouchPhase, accesskit::ActionData};
++
++    if !input.focused && input.viewport().visible() == Some(false) {
++        // A parked window can be absent for hours. Retire stale input while still delivering
++        // releases to the first painted pass, so held keys, buttons and touches can settle.
++        input.events.retain(|event| {
++            matches!(
++                event,
++                Event::WindowFocused(false)
++                    | Event::PointerGone
++                    | Event::Key { pressed: false, .. }
++                    | Event::PointerButton { pressed: false, .. }
++                    | Event::Touch {
++                        phase: TouchPhase::End | TouchPhase::Cancel,
++                        ..
++                    }
++            )
++        });
++        input.events.dedup();
++        input.hovered_files = Vec::new();
++        input.dropped_files = Vec::new();
++    }
++
++    fn keep_recent<T>(items: &mut Vec<T>) {
++        if items.len() > MAX_DEFERRED_INPUT_ITEMS {
++            items.drain(..items.len() - MAX_DEFERRED_INPUT_ITEMS);
++        }
++        if items.capacity() > MAX_DEFERRED_INPUT_ITEMS {
++            items.shrink_to(MAX_DEFERRED_INPUT_ITEMS);
++        }
++    }
++
++    let first_recent = input.events.len().saturating_sub(MAX_DEFERRED_INPUT_ITEMS);
++    let lost_focus = Event::WindowFocused(false);
++    if input.events[..first_recent].contains(&lost_focus)
++        && !input.events[first_recent..].contains(&lost_focus)
++    {
++        // Do not lose the reset that clears keys held before this batch.
++        input.events[first_recent] = lost_focus;
++    }
++    keep_recent(&mut input.events);
++    keep_recent(&mut input.hovered_files);
++    keep_recent(&mut input.dropped_files);
++
++    let mut fits = |bytes| {
++        if let Some(remaining) = remaining_payload.checked_sub(bytes) {
++            remaining_payload = remaining;
++            true
++        } else {
++            false
++        }
++    };
++    input.events.retain(|event| {
++        fits(match event {
++            Event::Paste(text)
++            | Event::Text(text)
++            | Event::MiddleClickPaste { text, .. }
++            | Event::Ime(ImeEvent::Preedit { text, .. } | ImeEvent::Commit(text)) => {
++                text.capacity()
++            }
++            Event::PasteImage(image) => core::mem::size_of_val(image.pixels()),
++            Event::AccessKitActionRequest(request) => match &request.data {
++                Some(ActionData::Value(value)) => value.len(),
++                _ => 0,
++            },
++            _ => 0,
++        })
++    });
++    input.hovered_files.retain(|file| {
++        fits(
++            file.path
++                .as_ref()
++                .map_or(0, PathBuf::capacity)
++                .saturating_add(file.mime.capacity()),
++        )
++    });
++    input
++        .dropped_files
++        .retain(|file| fits(file.path().as_os_str().len()));
++}
++
+ #[cfg_attr(target_os = "ios", allow(dead_code, unused_variables, unused_mut))]
+ pub fn viewport_builder(
+     egui_zoom_factor: f32,
+     event_loop: &ActiveEventLoop,
+@@ -396,18 +482,19 @@ impl EpiIntegration {
+         &mut self,
+         app: &mut dyn epi::App,
+         raw_input: egui::RawInput,
+     ) -> egui::LogicOutput {
+-        let raw_input = self.prepare_raw_input(app, raw_input);
++        let mut raw_input = self.prepare_raw_input(app, raw_input);
+
+         let close_requested = raw_input.viewport().close_requested();
+
+         let logic_output = self.egui_ctx.run_logic(&raw_input, |ctx| {
+             profiling::scope!("App::logic");
+             app.logic(ctx, &mut self.frame);
+         });
+
+-        // No pass consumed the input, so save it for the next one:
++        // No pass consumed the input. Keep a bounded batch for the next painted pass.
++        bound_deferred_input(&mut raw_input, MAX_DEFERRED_INPUT_PAYLOAD);
+         self.pending_raw_input = raw_input;
+
+         if close_requested {
+             let canceled = logic_output
+@@ -426,8 +513,10 @@ impl EpiIntegration {
+         app: &mut dyn epi::App,
+         new_input: egui::RawInput,
+     ) -> egui::RawInput {
+         let mut raw_input = core::mem::take(&mut self.pending_raw_input);
++        // Native hover input is a snapshot, including an empty list when a drag has left.
++        raw_input.hovered_files.clear();
+         raw_input.append(new_input); // The new input wins where they overlap
+
+         raw_input.time = Some(self.beginning.elapsed().as_secs_f64());
+
+@@ -544,4 +633,62 @@ pub fn load_egui_memory(_storage: Option<&dyn epi::Storage>) -> Option<egui::Mem
+     }
+     #[cfg(not(feature = "persistence"))]
+     None
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::{MAX_DEFERRED_INPUT_ITEMS, bound_deferred_input};
++    use egui::{Event, RawInput, ViewportEvent, ViewportId};
++
++    #[test]
++    fn hidden_ticks_keep_focus_loss_and_close_but_discard_stale_input() {
++        let mut input = RawInput {
++            focused: false,
++            events: vec![Event::WindowFocused(false), Event::PointerGone],
++            ..Default::default()
++        };
++        let viewport = input.viewports.entry(ViewportId::ROOT).or_default();
++        viewport.occluded = Some(true);
++        viewport.events.push(ViewportEvent::Close);
++
++        for _ in 0..100 {
++            input.events.extend(std::iter::repeat_n(
++                Event::MouseMoved(egui::vec2(1.0, 2.0)),
++                MAX_DEFERRED_INPUT_ITEMS,
++            ));
++            input.events.push(Event::Paste("old paste".into()));
++            input.hovered_files.push(egui::HoveredFile::default());
++            bound_deferred_input(&mut input, 64);
++        }
++
++        assert_eq!(
++            input.events,
++            [Event::WindowFocused(false), Event::PointerGone]
++        );
++        assert!(input.hovered_files.is_empty());
++        assert!(input.viewport().close_requested());
++    }
++
++    #[test]
++    fn late_redraw_keeps_bounded_recent_input_including_focus_loss() {
++        let mut input = RawInput::default();
++        input.events.push(Event::WindowFocused(false));
++        input.events.extend(std::iter::repeat_n(
++            Event::MouseMoved(egui::vec2(1.0, 2.0)),
++            MAX_DEFERRED_INPUT_ITEMS,
++        ));
++        input.events.push(Event::Paste("keep".into()));
++        input.events.push(Event::Paste("too much".into()));
++        input.events.push(Event::PointerGone);
++
++        bound_deferred_input(&mut input, 4);
++
++        assert_eq!(input.events.len(), MAX_DEFERRED_INPUT_ITEMS - 1);
++        assert_eq!(input.events.first(), Some(&Event::WindowFocused(false)));
++        assert_eq!(
++            input.events[input.events.len() - 2],
++            Event::Paste("keep".into())
++        );
++        assert_eq!(input.events.last(), Some(&Event::PointerGone));
++    }
++}
+diff --git a/crates/eframe/src/native/wgpu_integration.rs b/crates/eframe/src/native/wgpu_integration.rs
+index ae90699c..21b55e19 100644
+--- a/crates/eframe/src/native/wgpu_integration.rs
++++ b/crates/eframe/src/native/wgpu_integration.rs
+@@ -793,9 +793,16 @@ impl WgpuWinitRunning<'_> {
+                     viewport_commands,
+                 } = integration.update_logic_only(app.as_mut(), raw_input);
+
+                 let mut shared_mut = shared.borrow_mut();
+-                let SharedState { viewports, .. } = &mut *shared_mut;
++                let SharedState { viewports, painter, .. } = &mut *shared_mut;
++
++                // Logic can replace or release textures even while no surface is being drawn.
++                pending_deltas.append(integration.egui_ctx.tex_manager().write().take_delta());
++                if !pending_deltas.is_empty() {
++                    *kept_paint = None;
++                    painter.update_textures_without_painting(pending_deltas);
++                }
+
+                 if let Some(viewport) = viewports.get_mut(&viewport_id) {
+                     viewport.info.events.clear(); // they should have been processed
+                     if let Viewport {
+@@ -964,8 +971,9 @@ impl WgpuWinitRunning<'_> {
+             }
+
+             vsync_secs
+         } else {
++            painter.update_textures_without_painting(pending_deltas);
+             0.0
+         };
+
+         let active_viewports_ids: ViewportIdSet = viewport_output.keys().copied().collect();
+diff --git a/crates/egui-wgpu/src/winit.rs b/crates/egui-wgpu/src/winit.rs
+index 218987e9..2a3d7923 100644
+--- a/crates/egui-wgpu/src/winit.rs
++++ b/crates/egui-wgpu/src/winit.rs
+@@ -491,8 +491,39 @@ impl Painter {
+             );
+         }
+     }
+
++    /// Apply texture changes while the window has no frame to paint.
++    pub fn update_textures_without_painting(&self, delta: &mut epaint::textures::TexturesDelta) {
++        let Some(render_state) = &self.render_state else {
++            return;
++        };
++        if delta.is_empty() {
++            return;
++        }
++
++        let mut renderer = render_state.renderer.write();
++        #[expect(clippy::iter_over_hash_type)]
++        for id in delta.free.drain() {
++            // Without a frame to draw, a texture retired in this batch needs no upload.
++            delta.set.remove(&id);
++            renderer.free_texture(&id);
++        }
++        #[expect(clippy::iter_over_hash_type)]
++        for (id, image_deltas) in delta.set.drain() {
++            for image_delta in image_deltas {
++                renderer.update_texture(
++                    &render_state.device,
++                    &render_state.queue,
++                    id,
++                    &image_delta,
++                );
++            }
++        }
++        drop(renderer);
++        render_state.queue.submit([]);
++    }
++
+     /// Returns two things:
+     ///
+     /// The approximate number of seconds spent on vsync-waiting (if any),
+     /// and the captures captured screenshot if it was requested.
+@@ -706,8 +737,11 @@ impl Painter {
+                 if !capture {
+                     // The encoder and the callbacks' command buffers are dropped unsubmitted,
+                     // so the next repeat paint must upload and prepare again.
+                     self.buffers_of = None;
++                    render_state.queue.submit([]);
++                    render_queue_guard.commands_submitted = true;
++                    Self::free_textures(render_state, textures_delta);
+                     return vsync_sec;
+                 }
+                 None
+             }
+@@ -848,15 +882,9 @@ impl Painter {
+
+         // Free textures marked for destruction **after** queue submit since they might still be used in the current frame.
+         // Calling `wgpu::Texture::destroy` on a texture that is still in use would invalidate the command buffer(s) it is used in.
+         // However, once we called `wgpu::Queue::submit`, it is up for wgpu to determine how long the underlying gpu resource has to live.
+-        {
+-            let mut renderer = render_state.renderer.write();
+-            #[expect(clippy::iter_over_hash_type)] // Order doesn't matter here
+-            for id in textures_delta.free.drain() {
+-                renderer.free_texture(&id);
+-            }
+-        }
++        Self::free_textures(render_state, textures_delta);
+
+         if let Some(capture_buffer) = capture_buffer
+             && let Some(screen_capture_state) = &mut self.screen_capture_state
+         {
+@@ -877,8 +905,19 @@ impl Painter {
+
+         vsync_sec
+     }
+
++    fn free_textures(render_state: &RenderState, delta: &mut epaint::textures::TexturesDelta) {
++        if delta.free.is_empty() {
++            return;
++        }
++        let mut renderer = render_state.renderer.write();
++        #[expect(clippy::iter_over_hash_type)]
++        for id in delta.free.drain() {
++            renderer.free_texture(&id);
++        }
++    }
++
+     pub fn gc_viewports(&mut self, active_viewports: &ViewportIdSet) {
+         self.surfaces.retain(|id, _| active_viewports.contains(id));
+         self.depth_texture_view
+             .retain(|id, _| active_viewports.contains(id));
+diff --git a/crates/egui-winit/src/lib.rs b/crates/egui-winit/src/lib.rs
+index c00b5906..c5eed827 100644
+--- a/crates/egui-winit/src/lib.rs
++++ b/crates/egui-winit/src/lib.rs
+@@ -879,12 +879,19 @@ impl State {
+         if !self.is_pointer_in_window() && !self.any_pointer_button_down {
+             return false;
+         }
+
+-        self.egui_input.events.push(egui::Event::MouseMoved(Vec2 {
++        let motion = Vec2 {
+             x: delta.0 as f32,
+             y: delta.1 as f32,
+-        }));
++        };
++        // A client can suppress motion-only repaints. Keep the total delta without buffering
++        // every packet while the window is hidden or waiting for its next painted pass.
++        if let Some(egui::Event::MouseMoved(previous)) = self.egui_input.events.last_mut() {
++            *previous += motion;
++        } else {
++            self.egui_input.events.push(egui::Event::MouseMoved(motion));
++        }
+         true
+     }
+
+     /// Returns `true` when the pointer is currently inside the window.

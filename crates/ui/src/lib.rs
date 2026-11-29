@@ -1474,6 +1474,18 @@ impl MessagingUi {
 	pub fn avatar_release_at(&self) -> Option<std::time::Instant> {
 		self.avatars.next_release()
 	}
+	/// Retire idle artwork when the window runs logic without a rendered pass.
+	pub fn release_hidden_artwork(
+		&mut self,
+		now: std::time::Instant,
+	) -> Option<std::time::Instant> {
+		let at = self.avatars.next_idle_release()?;
+		if at > now {
+			return Some(at);
+		}
+		self.avatars.release_idle(now);
+		self.avatars.next_idle_release()
+	}
 	pub fn accept_gif_animation(&mut self, key: String, frames: GifFrames) {
 		self.avatars.accept_animation(key, frames);
 	}

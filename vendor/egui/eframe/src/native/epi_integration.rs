@@ -12,6 +12,92 @@ use egui_winit::{EventResponse, WindowSettings};
 
 use crate::epi;
 
+const MAX_DEFERRED_INPUT_ITEMS: usize = 256;
+// Preserve one paste at Serein's 16-megapixel clipboard limit during a brief redraw delay.
+const MAX_DEFERRED_INPUT_PAYLOAD: usize = 64 * 1024 * 1024;
+
+fn bound_deferred_input(input: &mut egui::RawInput, mut remaining_payload: usize) {
+    use egui::{Event, ImeEvent, TouchPhase, accesskit::ActionData};
+
+    if !input.focused && input.viewport().visible() == Some(false) {
+        // A parked window can be absent for hours. Retire stale input while still delivering
+        // releases to the first painted pass, so held keys, buttons and touches can settle.
+        input.events.retain(|event| {
+            matches!(
+                event,
+                Event::WindowFocused(false)
+                    | Event::PointerGone
+                    | Event::Key { pressed: false, .. }
+                    | Event::PointerButton { pressed: false, .. }
+                    | Event::Touch {
+                        phase: TouchPhase::End | TouchPhase::Cancel,
+                        ..
+                    }
+            )
+        });
+        input.events.dedup();
+        input.hovered_files = Vec::new();
+        input.dropped_files = Vec::new();
+    }
+
+    fn keep_recent<T>(items: &mut Vec<T>) {
+        if items.len() > MAX_DEFERRED_INPUT_ITEMS {
+            items.drain(..items.len() - MAX_DEFERRED_INPUT_ITEMS);
+        }
+        if items.capacity() > MAX_DEFERRED_INPUT_ITEMS {
+            items.shrink_to(MAX_DEFERRED_INPUT_ITEMS);
+        }
+    }
+
+    let first_recent = input.events.len().saturating_sub(MAX_DEFERRED_INPUT_ITEMS);
+    let lost_focus = Event::WindowFocused(false);
+    if input.events[..first_recent].contains(&lost_focus)
+        && !input.events[first_recent..].contains(&lost_focus)
+    {
+        // Do not lose the reset that clears keys held before this batch.
+        input.events[first_recent] = lost_focus;
+    }
+    keep_recent(&mut input.events);
+    keep_recent(&mut input.hovered_files);
+    keep_recent(&mut input.dropped_files);
+
+    let mut fits = |bytes| {
+        if let Some(remaining) = remaining_payload.checked_sub(bytes) {
+            remaining_payload = remaining;
+            true
+        } else {
+            false
+        }
+    };
+    input.events.retain(|event| {
+        fits(match event {
+            Event::Paste(text)
+            | Event::Text(text)
+            | Event::MiddleClickPaste { text, .. }
+            | Event::Ime(ImeEvent::Preedit { text, .. } | ImeEvent::Commit(text)) => {
+                text.capacity()
+            }
+            Event::PasteImage(image) => core::mem::size_of_val(image.pixels()),
+            Event::AccessKitActionRequest(request) => match &request.data {
+                Some(ActionData::Value(value)) => value.len(),
+                _ => 0,
+            },
+            _ => 0,
+        })
+    });
+    input.hovered_files.retain(|file| {
+        fits(
+            file.path
+                .as_ref()
+                .map_or(0, PathBuf::capacity)
+                .saturating_add(file.mime.capacity()),
+        )
+    });
+    input
+        .dropped_files
+        .retain(|file| fits(file.path().as_os_str().len()));
+}
+
 #[cfg_attr(target_os = "ios", allow(dead_code, unused_variables, unused_mut))]
 pub fn viewport_builder(
     egui_zoom_factor: f32,
@@ -397,7 +483,7 @@ impl EpiIntegration {
         app: &mut dyn epi::App,
         raw_input: egui::RawInput,
     ) -> egui::LogicOutput {
-        let raw_input = self.prepare_raw_input(app, raw_input);
+        let mut raw_input = self.prepare_raw_input(app, raw_input);
 
         let close_requested = raw_input.viewport().close_requested();
 
@@ -406,7 +492,8 @@ impl EpiIntegration {
             app.logic(ctx, &mut self.frame);
         });
 
-        // No pass consumed the input, so save it for the next one:
+        // No pass consumed the input. Keep a bounded batch for the next painted pass.
+        bound_deferred_input(&mut raw_input, MAX_DEFERRED_INPUT_PAYLOAD);
         self.pending_raw_input = raw_input;
 
         if close_requested {
@@ -427,6 +514,8 @@ impl EpiIntegration {
         new_input: egui::RawInput,
     ) -> egui::RawInput {
         let mut raw_input = core::mem::take(&mut self.pending_raw_input);
+        // Native hover input is a snapshot, including an empty list when a drag has left.
+        raw_input.hovered_files.clear();
         raw_input.append(new_input); // The new input wins where they overlap
 
         raw_input.time = Some(self.beginning.elapsed().as_secs_f64());
@@ -544,4 +633,62 @@ pub fn load_egui_memory(_storage: Option<&dyn epi::Storage>) -> Option<egui::Mem
     }
     #[cfg(not(feature = "persistence"))]
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_DEFERRED_INPUT_ITEMS, bound_deferred_input};
+    use egui::{Event, RawInput, ViewportEvent, ViewportId};
+
+    #[test]
+    fn hidden_ticks_keep_focus_loss_and_close_but_discard_stale_input() {
+        let mut input = RawInput {
+            focused: false,
+            events: vec![Event::WindowFocused(false), Event::PointerGone],
+            ..Default::default()
+        };
+        let viewport = input.viewports.entry(ViewportId::ROOT).or_default();
+        viewport.occluded = Some(true);
+        viewport.events.push(ViewportEvent::Close);
+
+        for _ in 0..100 {
+            input.events.extend(std::iter::repeat_n(
+                Event::MouseMoved(egui::vec2(1.0, 2.0)),
+                MAX_DEFERRED_INPUT_ITEMS,
+            ));
+            input.events.push(Event::Paste("old paste".into()));
+            input.hovered_files.push(egui::HoveredFile::default());
+            bound_deferred_input(&mut input, 64);
+        }
+
+        assert_eq!(
+            input.events,
+            [Event::WindowFocused(false), Event::PointerGone]
+        );
+        assert!(input.hovered_files.is_empty());
+        assert!(input.viewport().close_requested());
+    }
+
+    #[test]
+    fn late_redraw_keeps_bounded_recent_input_including_focus_loss() {
+        let mut input = RawInput::default();
+        input.events.push(Event::WindowFocused(false));
+        input.events.extend(std::iter::repeat_n(
+            Event::MouseMoved(egui::vec2(1.0, 2.0)),
+            MAX_DEFERRED_INPUT_ITEMS,
+        ));
+        input.events.push(Event::Paste("keep".into()));
+        input.events.push(Event::Paste("too much".into()));
+        input.events.push(Event::PointerGone);
+
+        bound_deferred_input(&mut input, 4);
+
+        assert_eq!(input.events.len(), MAX_DEFERRED_INPUT_ITEMS - 1);
+        assert_eq!(input.events.first(), Some(&Event::WindowFocused(false)));
+        assert_eq!(
+            input.events[input.events.len() - 2],
+            Event::Paste("keep".into())
+        );
+        assert_eq!(input.events.last(), Some(&Event::PointerGone));
+    }
 }

@@ -492,6 +492,37 @@ impl Painter {
         }
     }
 
+    /// Apply texture changes while the window has no frame to paint.
+    pub fn update_textures_without_painting(&self, delta: &mut epaint::textures::TexturesDelta) {
+        let Some(render_state) = &self.render_state else {
+            return;
+        };
+        if delta.is_empty() {
+            return;
+        }
+
+        let mut renderer = render_state.renderer.write();
+        #[expect(clippy::iter_over_hash_type)]
+        for id in delta.free.drain() {
+            // Without a frame to draw, a texture retired in this batch needs no upload.
+            delta.set.remove(&id);
+            renderer.free_texture(&id);
+        }
+        #[expect(clippy::iter_over_hash_type)]
+        for (id, image_deltas) in delta.set.drain() {
+            for image_delta in image_deltas {
+                renderer.update_texture(
+                    &render_state.device,
+                    &render_state.queue,
+                    id,
+                    &image_delta,
+                );
+            }
+        }
+        drop(renderer);
+        render_state.queue.submit([]);
+    }
+
     /// Returns two things:
     ///
     /// The approximate number of seconds spent on vsync-waiting (if any),
@@ -707,6 +738,9 @@ impl Painter {
                     // The encoder and the callbacks' command buffers are dropped unsubmitted,
                     // so the next repeat paint must upload and prepare again.
                     self.buffers_of = None;
+                    render_state.queue.submit([]);
+                    render_queue_guard.commands_submitted = true;
+                    Self::free_textures(render_state, textures_delta);
                     return vsync_sec;
                 }
                 None
@@ -849,13 +883,7 @@ impl Painter {
         // Free textures marked for destruction **after** queue submit since they might still be used in the current frame.
         // Calling `wgpu::Texture::destroy` on a texture that is still in use would invalidate the command buffer(s) it is used in.
         // However, once we called `wgpu::Queue::submit`, it is up for wgpu to determine how long the underlying gpu resource has to live.
-        {
-            let mut renderer = render_state.renderer.write();
-            #[expect(clippy::iter_over_hash_type)] // Order doesn't matter here
-            for id in textures_delta.free.drain() {
-                renderer.free_texture(&id);
-            }
-        }
+        Self::free_textures(render_state, textures_delta);
 
         if let Some(capture_buffer) = capture_buffer
             && let Some(screen_capture_state) = &mut self.screen_capture_state
@@ -876,6 +904,17 @@ impl Painter {
         }
 
         vsync_sec
+    }
+
+    fn free_textures(render_state: &RenderState, delta: &mut epaint::textures::TexturesDelta) {
+        if delta.free.is_empty() {
+            return;
+        }
+        let mut renderer = render_state.renderer.write();
+        #[expect(clippy::iter_over_hash_type)]
+        for id in delta.free.drain() {
+            renderer.free_texture(&id);
+        }
     }
 
     pub fn gc_viewports(&mut self, active_viewports: &ViewportIdSet) {

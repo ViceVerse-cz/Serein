@@ -1291,6 +1291,72 @@ converted in hardware; Windows live NV12 previously converted per pixel on the C
 Windows CPU, GPU memory and frame latency were not measured. Software numbers come from the
 ignored `compare_alternating_software_decode` workload. Live calls and streams were not used.
 
+## Close-to-tray memory — November 27, 2026
+
+Compared the local `2d10d7ad` build with the same tree plus the idle-memory fix on
+macOS 15.8.3 (24H241), Apple M2, 16 GiB RAM, and Metal at 2× display scale. Both
+fixtures used debug `--features demo` builds with pinned Rust 1.99.1 and locked
+dependencies. The process samples use macOS `proc_pid_rusage` physical footprint
+and RSS. All input and artwork were synthetic.
+
+A temporary 640 × 400 logical-pixel eframe probe hid after four seconds, replaced
+one generated 1024 × 1024 texture every 250 ms for 20 ticks while hidden, and
+reopened after 16 seconds. A single `TextureHandle` stayed live. The sampler ran
+every 250 ms in baseline/optimized/optimized/baseline order. After the fix,
+logic-only passes released retired texture data and applied live texture changes
+without painting. The one or two UI passes logged while hiding belonged to the
+transition before any synthetic texture replacements.
+
+| Renderer probe metric, two runs per build | Baseline | Optimized |
+| --- | ---: | ---: |
+| Physical footprint before hide, settled | 46.16–46.27 MiB | 46.85–46.91 MiB |
+| Hidden peak physical footprint | 120.16–122.63 MiB | 47.42–47.57 MiB |
+| Hidden settled physical footprint | 120.16–122.63 MiB | 47.02–47.29 MiB |
+| Hidden peak RSS | 171.56–174.97 MiB | 110.34–111.28 MiB |
+| Hidden mean CPU, percent of one core | 2.41–6.97% | 2.78–2.83% |
+| Physical footprint after reopen, settled | 42.71–46.42 MiB | 43.17–47.16 MiB |
+
+Peak physical footprint while hidden fell by 72.59–75.21 MiB across the paired
+runs. CPU was noisy and its ranges overlapped. These figures apply to the texture
+stress fixture.
+
+The native `--demo --demo-chat` fixture used the default 1120 × 760 logical-pixel
+window, requested a normal tray close after five seconds, stayed hidden for 110
+seconds, and reopened. The fixture verified native visibility and tray state.
+The sampler collected one run per build at one-second intervals. Hidden peaks use
+process seconds 10–114, and settled medians use seconds 96–114. No child processes
+were observed.
+
+| Ordinary offline chat metric | Baseline | Optimized |
+| --- | ---: | ---: |
+| Hidden peak physical footprint | 94.92 MiB | 96.58 MiB |
+| Hidden settled physical footprint | 94.92 MiB | 96.28 MiB |
+| Hidden peak / settled RSS | 155.67 / 104.31 MiB | 147.17 / 77.73 MiB |
+| Hidden mean CPU, percent of one core | 0.009% | 0.043% |
+| Artwork textures / decoded sources near 90 s | 6 / 6 | 0 / 0 |
+
+Both ordinary demo runs had flat physical footprint while hidden. RSS varied
+with residency and the artwork was small, so these runs do not establish a
+whole-app RAM saving. The cache counters confirm that artwork expiry no longer
+waits for a visible pass.
+
+An isolated deferred-input replay injected 256 raw motion events per hidden
+tick for 2,000 ticks, plus an initial focus-loss event. The old deferred queue
+retained 512,001 events with 37,896,192 bytes of vector capacity. The new queue
+retained the focus-loss event and 18,432 bytes of vector capacity. This is a
+container capacity, independent of renderer memory and process RSS.
+
+The standard voice-enabled `cargo xtask package` build passed strict ad-hoc
+signature verification. The baseline is the previous verified `2d10d7ad` package.
+Installed sizes sum regular files. The ZIP uses `ditto -c -k --sequesterRsrc`.
+
+| Package metric | Baseline | Optimized | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 88,091,552 B | 88,108,080 B | +16,528 B |
+| Installed application bundle | 94,193,250 B | 94,209,778 B | +16,528 B |
+| Full package payload | 94,265,648 B | 94,282,176 B | +16,528 B |
+| ZIP archive | 61,776,003 B | 61,783,188 B | +7,185 B |
+
 ## Long-session live memory inspection — October 9, 2026
 
 Read-only `vmmap -summary`, `footprint` and `heap -s` inspected the owner's already-running
