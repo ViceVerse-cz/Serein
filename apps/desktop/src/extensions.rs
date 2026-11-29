@@ -31,6 +31,8 @@ const MAX_STORAGE: usize = 1024 * 1024;
 const MAX_SCOPE_BYTES: u64 = 128 * 1024 * 1024;
 /// Bounds directory enumeration independently of the byte budget.
 const MAX_SCOPE_ENTRIES: usize = 1024;
+/// Includes one interrupted removal per installed package and theme marker scratch space.
+const MAX_SCOPE_RECOVERY_ENTRIES: usize = 2 * MAX_SCOPE_ENTRIES + 2;
 const MAX_ACCOUNTS: usize = 8;
 const MAX_QUEUE: usize = 4;
 
@@ -1067,7 +1069,12 @@ fn install_stored(
 	if record.len() > MAX_RECORD {
 		return Err("Extension package exceeds storage budget".into());
 	}
-	check_scope_budget(&parent, &stored.package.manifest.id, record.len() as u64)?;
+	check_scope_budget(
+		&parent,
+		&stored.package.manifest.id,
+		record.len() as u64,
+		summary.active_theme,
+	)?;
 	gate.check()?;
 	fs::create_dir_all(&directory).map_err(|_| "Cannot create extension directory")?;
 	atomic_write(&directory.join("package.json"), &record, gate)?;
@@ -1156,7 +1163,7 @@ fn load(
 	}
 	let mut installed = Vec::new();
 	for (parent, kind) in scopes {
-		let cleanup_error = cleanup(&parent, MAX_SCOPE_ENTRIES, gate).err();
+		let cleanup_error = cleanup(&parent, MAX_SCOPE_RECOVERY_ENTRIES, gate).err();
 		let mut active_theme = None;
 		if kind == ExtensionKind::Theme && parent.join("active.json").exists() {
 			let active = String::from_utf8(read_bounded(&parent.join("active.json"), 64)?)
@@ -1167,11 +1174,12 @@ fn load(
 		if !parent.exists() {
 			continue;
 		}
+		let scope_start = installed.len();
 		for (index, entry) in fs::read_dir(&parent)
 			.map_err(|_| "Cannot read extensions")?
 			.enumerate()
 		{
-			if index >= MAX_SCOPE_ENTRIES {
+			if index >= MAX_SCOPE_RECOVERY_ENTRIES {
 				return Err("Too many entries in extension storage".into());
 			}
 			let entry = entry.map_err(|_| "Cannot read extension entry")?;
@@ -1186,6 +1194,9 @@ fn load(
 				if !package_path.exists() {
 					remove_owned_directory(&entry.path())?;
 					continue;
+				}
+				if installed.len() - scope_start >= MAX_SCOPE_ENTRIES {
+					return Err("Too many installed extension packages".into());
 				}
 				let stored = read_stored(&package_path).and_then(|stored| {
 					if entry.path().with_extension("disabled").exists() {
@@ -1351,7 +1362,12 @@ fn cleanup(parent: &Path, entries: usize, gate: &Gate) -> Result<(), String> {
 }
 
 /// Checks the projected scope size. An over-budget legacy scope may still shrink in place.
-fn check_scope_budget(parent: &Path, id: &str, bytes: u64) -> Result<(), String> {
+fn check_scope_budget(
+	parent: &Path,
+	id: &str,
+	bytes: u64,
+	activates_theme: bool,
+) -> Result<(), String> {
 	let mut others = 0u64;
 	let mut replaced = None;
 	let mut entries = 0;
@@ -1386,8 +1402,12 @@ fn check_scope_budget(parent: &Path, id: &str, bytes: u64) -> Result<(), String>
 		Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
 		Err(_) => return Err("Cannot inspect extension budget".into()),
 	}
-	// Allow room for a new package directory and the theme scope's active marker.
-	if replaced.is_none() && entries > MAX_SCOPE_ENTRIES - 2 {
+	// Charge persistent entries that this write adds, including activation on replacement.
+	// Keep a spare slot for a pending removal; the recovery scan also handles legacy scopes
+	// and multiple interrupted removals.
+	let added = usize::from(replaced.is_none())
+		+ usize::from(activates_theme && !parent.join("active.json").exists());
+	if added != 0 && entries + added >= MAX_SCOPE_ENTRIES {
 		return Err("Too many entries in extension storage".into());
 	}
 	if others.saturating_add(bytes) > MAX_SCOPE_BYTES && replaced.is_none_or(|size| size < bytes) {
@@ -1921,6 +1941,54 @@ mod tests {
 			"Extension storage is full; remove an extension first"
 		);
 		assert!(!themes.join("extra").exists());
+	}
+
+	/// Legacy over-budget scopes may shrink but a rejected growth must not replace the record.
+	#[test]
+	fn an_over_budget_scope_accepts_equal_or_smaller_replacements() {
+		let profile = Profile::new();
+		let root = profile.0.join("extensions");
+		let mut package = theme("first");
+		let install =
+			|package: &Package| enable(&root, source(&profile, package), Vec::new(), None, &gate());
+		install(&package).unwrap();
+		let themes = root.join("themes");
+		let path = themes.join("first/package.json");
+		let before = fs::read(&path).unwrap();
+		let padding = themes.join("synthetic-padding");
+		fs::create_dir(&padding).unwrap();
+		File::create(padding.join("package.json"))
+			.unwrap()
+			.set_len(MAX_SCOPE_BYTES)
+			.unwrap();
+		install(&package).unwrap();
+		package.manifest.name.push_str(" grows");
+		assert!(install(&package).is_err());
+		assert_eq!(fs::read(&path).unwrap(), before);
+		package.manifest.name = "A".into();
+		install(&package).unwrap();
+		assert_eq!(read_stored(&path).unwrap().package.manifest.name, "A");
+	}
+
+	/// Activation cannot add a marker to a saturated scope, and legacy overflow recovers.
+	#[test]
+	fn scope_reopens_after_an_interrupted_disable_at_the_entry_limit() {
+		let profile = Profile::new();
+		let root = profile.0.join("extensions");
+		let package = theme("first");
+		let install = || enable(&root, source(&profile, &package), Vec::new(), None, &gate());
+		install().unwrap();
+		let themes = root.join("themes");
+		fs::remove_file(themes.join("active.json")).unwrap();
+		for index in 0..MAX_SCOPE_ENTRIES - 1 {
+			File::create(themes.join(format!("padding-{index}"))).unwrap();
+		}
+		assert!(install().is_err());
+		assert!(!themes.join("active.json").exists());
+		fs::write(themes.join("first.disabled"), b"").unwrap();
+		assert!(load(&root, None, &gate()).unwrap().is_empty());
+		assert!(!themes.join("first.disabled").exists());
+		assert!(!themes.join("first").exists());
 	}
 
 	fn message_event_job() -> Job {
