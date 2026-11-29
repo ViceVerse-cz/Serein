@@ -4236,13 +4236,7 @@ impl TimelineView {
 											if let Some(view) =
 												alternative.as_ref().filter(|view| view.show)
 											{
-												let (pos, galley, response) = egui::Label::new(
-													RichText::new(view.text.as_ref()).size(16.0),
-												)
-												.selectable(false)
-												.layout_in_ui(ui);
-												text_line = response.rect;
-												surface.run(ui, &response, pos, galley, Vec::new());
+												text_line = view.paint(ui, &mut surface);
 											} else if !content_shown
 												&& !(self.hide_media_links
 													&& crate::embeds::standalone_media_links(
