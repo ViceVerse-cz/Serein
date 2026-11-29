@@ -32,6 +32,12 @@ fn manifest(action: &str, surface: Surface) -> Manifest {
 			id: action.into(),
 			label: action.into(),
 			surface,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		}],
 	};
 	manifest.validate().unwrap();
@@ -615,6 +621,12 @@ fn interface_ui_is_granted_activation_panel_or_event_output_and_validated() {
 		id: sdk::INTERFACE_CLICK_ACTION.into(),
 		label: "Interface row".into(),
 		surface: Surface::Panel,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	});
 	assert_eq!(
 		sdk::INTERFACE_CLICK_ACTION,

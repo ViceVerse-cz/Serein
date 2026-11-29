@@ -2002,11 +2002,20 @@ impl Bridge {
 				}
 			}
 		}
-		// A row click that only restated the interface, a local preview or a message
-		// alternative has nothing to review; none of them opens the result window.
+		// A row click, local preview, message alternative or composer toggle with nothing to review updates in
+		// place instead of opening the result window.
+		let is_toggle = self.installed.iter().any(|entry| {
+			entry.manifest.id == id
+				&& entry
+					.manifest
+					.actions
+					.iter()
+					.any(|action| action.id == invocation.action && action.toggle)
+		});
 		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
 			|| output.local_message.is_some()
-			|| has_alternatives)
+			|| has_alternatives
+			|| is_toggle)
 			&& output.panel.is_empty()
 			&& output.effects.is_empty()
 			&& output.replacement.is_none();
@@ -2604,16 +2613,34 @@ mod tests {
 					id: "activate".into(),
 					label: "Activate".into(),
 					surface: Surface::Activation,
+					icon: None,
+					placement: None,
+					menu: None,
+					toggle: false,
+					icon_on: None,
+					needs_draft: false,
 				},
 				extensions::Action {
 					id: extensions::INTERFACE_CLICK_ACTION.into(),
 					label: "Interface row".into(),
 					surface: Surface::Panel,
+					icon: None,
+					placement: None,
+					menu: None,
+					toggle: false,
+					icon_on: None,
+					needs_draft: false,
 				},
 				extensions::Action {
 					id: "app-event".into(),
 					label: "Observe".into(),
 					surface: Surface::AppEvent,
+					icon: None,
+					placement: None,
+					menu: None,
+					toggle: false,
+					icon_on: None,
+					needs_draft: false,
 				},
 			],
 		};
@@ -2710,11 +2737,23 @@ mod tests {
 					id: "activate".into(),
 					label: "Activate".into(),
 					surface: Surface::Activation,
+					icon: None,
+					placement: None,
+					menu: None,
+					toggle: false,
+					icon_on: None,
+					needs_draft: false,
 				},
 				extensions::Action {
 					id: extensions::INTERFACE_CLICK_ACTION.into(),
 					label: "Interface row".into(),
 					surface: Surface::Panel,
+					icon: None,
+					placement: None,
+					menu: None,
+					toggle: false,
+					icon_on: None,
+					needs_draft: false,
 				},
 			],
 		};
@@ -2819,6 +2858,8 @@ mod tests {
 		let _ = std::fs::remove_dir_all(&root);
 	}
 
+	/// Verifies app events replace one another in a single queued slot, count toward the shared
+	/// message-event cap, and are cleared once the extension is disabled.
 	#[test]
 	fn extension_app_events_coalesce_and_share_message_queue_limits() {
 		let (mut bridge, mut state, event) = message_events_fixture();
@@ -2834,6 +2875,12 @@ mod tests {
 				id: "app-event".into(),
 				label: "Observe".into(),
 				surface: Surface::AppEvent,
+				icon: None,
+				placement: None,
+				menu: None,
+				toggle: false,
+				icon_on: None,
+				needs_draft: false,
 			});
 		bridge.app_events(&state, &messaging);
 		assert_eq!(bridge.message_events.len(), 1);
@@ -2873,6 +2920,8 @@ mod tests {
 		assert!(bridge.message_events.is_empty());
 	}
 
+	/// Data change events reach an extension only after it declares DataEvents, are dropped for kinds it
+	/// lacks capabilities for, and repeated changes coalesce into one event per kind.
 	#[test]
 	fn data_events_are_opt_in_granted_and_coalesce_per_kind() {
 		let (mut bridge, state, _) = message_events_fixture();
@@ -2887,6 +2936,12 @@ mod tests {
 			id: "data-event".into(),
 			label: "Observe".into(),
 			surface: Surface::AppEvent,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		});
 		bridge.app_events(&state, &messaging);
 		bridge.message_events.clear();
@@ -2959,6 +3014,12 @@ mod tests {
 			id: "data-event".into(),
 			label: "Observe".into(),
 			surface: Surface::AppEvent,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		});
 		let channel = state.selected.unwrap();
 		state

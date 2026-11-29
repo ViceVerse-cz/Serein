@@ -1,6 +1,8 @@
 use extensions::*;
 use serein_extension_sdk as sdk;
 
+/// Verifies that a manifest declaring every capability and an action on every surface survives an
+/// SDK serialization round trip and passes host validation unchanged.
 #[test]
 fn sdk_manifests_round_trip_all_capabilities_and_surfaces_through_host_validation() {
 	let mut manifest = test_manifest(vec![
@@ -73,6 +75,12 @@ fn sdk_manifests_round_trip_all_capabilities_and_surfaces_through_host_validatio
 		id: format!("action-{index}"),
 		label: "Example".into(),
 		surface,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	})
 	.collect();
 	manifest.validate().unwrap();
@@ -121,6 +129,12 @@ fn test_manifest(capabilities: Vec<Capability>) -> Manifest {
 			id: "run".into(),
 			label: "Run".into(),
 			surface: Surface::Panel,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		}],
 	}
 }
@@ -646,6 +660,8 @@ fn local_effects_require_matching_grants_and_cannot_run_in_background() {
 	}
 }
 
+/// App-event actions must be unique and capability-granted, may update storage and appearance but
+/// not panels, and reject invocations with draft, message, or value context.
 #[test]
 fn app_events_are_unique_granted_and_have_no_direct_conversation_context() {
 	let mut manifest = test_manifest(vec![
@@ -692,6 +708,12 @@ fn app_events_are_unique_granted_and_have_no_direct_conversation_context() {
 		id: "second".into(),
 		label: "Second".into(),
 		surface: Surface::AppEvent,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	});
 	assert!(manifest.validate().is_err());
 	manifest.actions.pop();
@@ -1004,6 +1026,12 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 		id: "events".into(),
 		label: "Events".into(),
 		surface: Surface::AppEvent,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	});
 	supported.validate().unwrap();
 	assert!(host.supports("rich_presence"));
@@ -1270,6 +1298,12 @@ fn tracked_actions_and_extended_inputs_preserve_v1_wire_compatibility() {
 		id: "events".into(),
 		label: "Events".into(),
 		surface: Surface::AppEvent,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	});
 	manifest.validate().unwrap();
 	let effect = HostEffect::TrackedAppAction {

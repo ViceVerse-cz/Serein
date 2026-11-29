@@ -2027,6 +2027,8 @@ mod tests {
 		}
 	}
 
+	/// Verifies API proxy plugins install globally before login, load for every account, reject
+	/// account-scoped invocation, and keep their directory when an account logs out.
 	#[test]
 	fn proxy_plugins_are_prelogin_global_and_survive_account_logout() {
 		let profile = Profile::new();
@@ -2042,6 +2044,12 @@ mod tests {
 			id: "settings".into(),
 			label: "Settings".into(),
 			surface: Surface::Panel,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		}];
 		let installed = enable(
 			&root,

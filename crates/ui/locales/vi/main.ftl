@@ -971,6 +971,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Hoà
 # Context: card_body
 extensions-ui-card-body-open-tool = Mở công cụ
 # Context: card_body
+extensions-ui-card-body-ungrouped = Hiện các mục không theo nhóm
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Đặt các mục của trình cắm trực tiếp trong menu, thanh công cụ tin nhắn và thanh soạn thảo, thay vì nhóm theo tên trong Tiện ích mở rộng hoặc Công cụ.
+# Context: settings
+extensions-ui-plugin-bar-left = Đặt nút soạn thảo của trình cắm bên trái
+# Context: card_body
 extensions-ui-card-body-plugin = Trình cắm
 # Context: card_body
 extensions-ui-card-body-remove = Xóa

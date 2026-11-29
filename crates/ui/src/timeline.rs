@@ -1923,28 +1923,17 @@ fn message_actions(
 	let (can_thread, thread_request) = thread;
 	popup.show(|ui| {
 		ui.set_min_width(160.0);
-		if !extension_actions.is_empty() {
-			ui.menu_button(
-				crate::i18n::translate("timeline-message-actions-extensions"),
-				|ui| {
-					for action in extension_actions {
-						if ui.button(&action.label).clicked() {
-							*extension_request = Some((
-								action.clone(),
-								message.display_text().into_owned(),
-								crate::extensions_ui::MessageTarget {
-									channel: message.channel,
-									message: message.id,
-									author: message.author.id,
-								},
-							));
-							ui.close();
-						}
-					}
-				},
-			);
-			ui.separator();
-		}
+		let target = crate::extensions_ui::MessageTarget {
+			channel: message.channel,
+			message: message.id,
+			author: message.author.id,
+		};
+		let mut chosen = crate::extensions_ui::message_menu_group(ui, extension_actions);
+		chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+			ui,
+			extension_actions,
+			extensions::Placement::Top,
+		));
 		if crate::select::has_selection(ui.ctx())
 			&& ui
 				.button(crate::i18n::translate("timeline-message-actions-copy"))
@@ -1961,6 +1950,12 @@ fn message_actions(
 				.copy_text(crate::i18n::message_text(message).into_owned());
 			ui.close();
 		}
+		// Plugin entries placed after the copy entries, where Discord places Translate.
+		chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+			ui,
+			extension_actions,
+			extensions::Placement::AfterCopy,
+		));
 		if let Some(link) = link
 			&& ui
 				.button(crate::i18n::translate(
@@ -2091,6 +2086,20 @@ fn message_actions(
 		{
 			*deleting = Some((message.channel, message.id));
 			ui.close();
+		}
+		if extension_actions
+			.iter()
+			.any(|action| action.slot == Some(extensions::Placement::Bottom))
+		{
+			ui.separator();
+			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+				ui,
+				extension_actions,
+				extensions::Placement::Bottom,
+			));
+		}
+		if let Some(action) = chosen {
+			*extension_request = Some((action, message.display_text().into_owned(), target));
 		}
 	});
 }
@@ -5042,6 +5051,11 @@ impl TimelineView {
 							let link = state
 								.channel(message.channel)
 								.and_then(|channel| discord_url(channel, Some(id)));
+							let plugin_buttons = self
+								.extension_actions
+								.iter()
+								.filter(|a| a.slot == Some(extensions::Placement::Toolbar))
+								.count();
 							let translate = translatable(message);
 							let buttons = if shift {
 								4 + usize::from(link.is_some())
@@ -5052,7 +5066,7 @@ impl TimelineView {
 								(if react { 4 } else { 1 })
 									+ 2 + usize::from(translate)
 									+ usize::from(own)
-							};
+							} + plugin_buttons;
 							let width = buttons as f32 * 30.0;
 							let toolbar_rect = egui::Rect::from_min_size(
 								egui::pos2(
@@ -5247,6 +5261,32 @@ impl TimelineView {
 									.clicked()
 							{
 								selected_reply = Some(id);
+							}
+							// Plugin buttons placed in the toolbar, after Reply as in Discord.
+							for action in self
+								.extension_actions
+								.iter()
+								.filter(|a| a.slot == Some(extensions::Placement::Toolbar))
+							{
+								if toolbar
+									.push_id(("plugin", &action.plugin, &action.action), |ui| {
+										crate::extensions_ui::action_icon_button(
+											ui, action, 28.0, false,
+										)
+									})
+									.inner
+									.clicked()
+								{
+									self.extension_request = Some((
+										action.clone(),
+										message.display_text().into_owned(),
+										crate::extensions_ui::MessageTarget {
+											channel: message.channel,
+											message: id,
+											author: message.author.id,
+										},
+									));
+								}
 							}
 							if can_delete
 								&& shift && toolbar

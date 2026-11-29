@@ -270,12 +270,70 @@ impl Surface {
 	}
 }
 
+/// Where an action sits. A plugin the user keeps grouped shows its actions under its name
+/// in "Extensions" (menus) or "Tools" (composer) instead.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Placement {
+	/// Menus: first entries, above Serein's own.
+	Top,
+	/// Message menu: right after the copy entries, where Discord places Translate. The
+	/// default for message actions; other menus treat it as `top`.
+	#[default]
+	AfterCopy,
+	/// Menus: last entries, below Serein's own.
+	Bottom,
+	/// Message actions: a button in the toolbar shown while hovering a message. Needs an icon.
+	Toolbar,
+	/// Composer actions: a button in the composer bar. Needs an icon.
+	Bar,
+	/// Composer actions: an entry in the composer's "Tools" menu.
+	Tools,
+}
+
+impl Placement {
+	/// Whether `surface` can show an action placed here.
+	pub fn fits(self, surface: Surface) -> bool {
+		match self {
+			Self::Top | Self::AfterCopy | Self::Bottom => {
+				surface == Surface::Message || surface.is_context_menu()
+			}
+			Self::Toolbar => surface == Surface::Message,
+			Self::Bar | Self::Tools => surface == Surface::Composer,
+		}
+	}
+}
+
+/// Largest SVG accepted as an action icon.
+pub const MAX_ACTION_ICON_BYTES: usize = 8 * 1024;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Action {
 	pub id: String,
 	pub label: String,
 	pub surface: Surface,
+	/// The plugin's own SVG glyph, drawn beside the label and as toolbar and composer buttons;
+	/// Serein uses only its shape and tints it like its own icons.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub icon: Option<String>,
+	/// Where the action sits, unless the user keeps its plugin grouped under its name.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub placement: Option<Placement>,
+	/// Groups the action under the plugin's own submenu with this name, as
+	/// "Privacy Pruning ›" does in Discord.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub menu: Option<String>,
+	/// A composer button that stays on or off; Serein keeps the state and passes it to the
+	/// action as the `on` value ("true" or "false").
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub toggle: bool,
+	/// A toggle's icon while it is on, such as a crossed-out keyboard.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub icon_on: Option<String>,
+	/// A composer bar button shown only while the draft has text, like Preview.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub needs_draft: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1018,6 +1076,23 @@ impl Manifest {
 				|| action.label.is_empty()
 				|| action.label.len() > 128
 				|| action.label.chars().any(char::is_control)
+				|| action.icon.as_deref().is_some_and(|svg| {
+					svg.len() > MAX_ACTION_ICON_BYTES || !svg.trim_start().starts_with("<svg")
+				}) || action.placement.is_some_and(|placement| {
+				!placement.fits(action.surface)
+					|| (matches!(placement, Placement::Toolbar | Placement::Bar)
+						&& action.icon.is_none())
+			}) || action.menu.as_deref().is_some_and(|menu| {
+				menu.is_empty()
+					|| menu.len() > 64
+					|| menu.chars().any(char::is_control)
+					|| !(action.surface == Surface::Message || action.surface.is_context_menu())
+			}) || (action.toggle && action.surface != Surface::Composer)
+				|| action.icon_on.as_deref().is_some_and(|svg| {
+					!action.toggle
+						|| svg.len() > MAX_ACTION_ICON_BYTES
+						|| !svg.trim_start().starts_with("<svg")
+				}) || (action.needs_draft && action.surface != Surface::Composer)
 			{
 				return Err(Error::Invalid);
 			}
@@ -1485,7 +1560,8 @@ impl Output {
 		}
 		if let Some(tweaks) = &self.interface_tweaks {
 			if !manifest.capabilities.contains(&Capability::InterfaceTweaks)
-				|| !matches!(surface, Surface::Activation | Surface::Panel)
+				|| !(matches!(surface, Surface::Activation | Surface::Panel)
+					|| surface == Surface::Composer && action_toggle(manifest, input))
 			{
 				return Err(Error::Capability);
 			}
@@ -1620,6 +1696,14 @@ impl Output {
 		let mut ids = BTreeSet::new();
 		validate_elements(&self.panel, 0, &mut count, &mut ids, manifest)
 	}
+}
+
+/// Whether the invoked action is a composer toggle, which may switch interface tweaks.
+fn action_toggle(manifest: &Manifest, input: &Invocation) -> bool {
+	manifest
+		.actions
+		.iter()
+		.any(|action| action.id == input.action && action.toggle)
 }
 
 fn validate_elements(

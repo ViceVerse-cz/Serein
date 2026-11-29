@@ -969,6 +969,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = 이 
 # Context: card_body
 extensions-ui-card-body-open-tool = 도구 열기
 # Context: card_body
+extensions-ui-card-body-ungrouped = 항목을 그룹화하지 않고 표시
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = 이 플러그인의 항목을 확장 기능이나 도구 아래에 묶지 않고 메뉴, 메시지 도구 모음, 작성 도구 모음에 직접 표시합니다.
+# Context: settings
+extensions-ui-plugin-bar-left = 플러그인 작성 버튼을 왼쪽에 표시
+# Context: card_body
 extensions-ui-card-body-plugin = 플러그인
 # Context: card_body
 extensions-ui-card-body-remove = 제거
