@@ -762,9 +762,12 @@ impl Bridge {
 				.invocation
 				.as_ref()
 				.is_some_and(|(_, input, context)| {
-					!context.is_current(state)
-						|| input.message_event.is_some()
-							&& !crate::extension_events::available(state)
+					// Draft results are checked again on delivery. Let the bounded call
+					// finish rather than canceling and reloading the whole plugin host.
+					input.hook != Some(extensions::Hook::Draft)
+						&& (!context.is_current(state)
+							|| input.message_event.is_some()
+								&& !crate::extension_events::available(state))
 				})
 		}) {
 			self.cancel_previews(messaging);
