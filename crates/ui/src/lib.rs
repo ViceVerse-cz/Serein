@@ -4443,7 +4443,17 @@ impl MessagingUi {
                         self.extensions.composer_menu(ui, state);
                     }
                     if let Some(attach) = attach {
-                        egui::Popup::menu(&attach)
+                        let direct = can_attach
+                            && self.interface_tweak_on(extensions::InterfaceTweak::DirectUploadButton);
+                        if direct && attach.clicked() {
+                            self.attach_requested = true;
+                        }
+                        let menu = if direct {
+                            egui::Popup::context_menu(&attach)
+                        } else {
+                            egui::Popup::menu(&attach)
+                        };
+                        menu
                             .id(attach.id.with(("composer-add", state.generation, channel)))
                             .show(|ui| {
                                 ui.set_min_width(200.0);
@@ -11430,6 +11440,72 @@ mod composer_tests {
 			view.attachment_spoiler_requests,
 			std::collections::BTreeMap::from([(10, false), (11, true)])
 		);
+	}
+
+	#[test]
+	fn direct_upload_button_chooses_files_and_preserves_the_add_menu() {
+		use egui::PointerButton::{Primary, Secondary};
+		for (direct, button, expected) in [
+			(false, Primary, (false, true)),
+			(true, Primary, (true, false)),
+			(true, Secondary, (false, true)),
+		] {
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			let mut state = edit_state();
+			let channel = state.selected.unwrap();
+			let mut view = MessagingUi::default();
+			if direct {
+				view.set_interface_tweaks([extensions::InterfaceTweak::DirectUploadButton].into());
+			}
+			let mut frame = |events| {
+				ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(800.0, 600.0),
+						)),
+						events,
+						..Default::default()
+					},
+					|ui| view.composer(ui, &mut state, channel, &ctx, &mut Vec::new()),
+				)
+			};
+			let mut output = frame(vec![]);
+			let label = crate::i18n::translate("lib-ime-updates-text-attach-files");
+			let bounds = output
+				.platform_output
+				.accesskit_update
+				.take()
+				.unwrap()
+				.nodes
+				.into_iter()
+				.filter(|(_, node)| node.label() == Some(label.as_str()))
+				.find_map(|(_, node)| node.bounds())
+				.expect("composer attachment button");
+			output.drop_without_applying_deltas();
+			let pos = egui::pos2(
+				((bounds.x0 + bounds.x1) / 2.0) as f32,
+				((bounds.y0 + bounds.y1) / 2.0) as f32,
+			);
+			for pressed in [true, false] {
+				frame(vec![
+					egui::Event::PointerMoved(pos),
+					egui::Event::PointerButton {
+						pos,
+						button,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				])
+				.drop_without_applying_deltas();
+			}
+			assert_eq!(
+				(view.attach_requested, egui::Popup::is_any_open(&ctx)),
+				expected,
+				"tweak enabled: {direct}, button: {button:?}",
+			);
+		}
 	}
 
 	#[test]

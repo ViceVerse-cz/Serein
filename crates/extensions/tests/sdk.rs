@@ -321,6 +321,7 @@ fn interface_tweaks_are_granted_activation_or_panel_output_and_unique() {
 			sdk::InterfaceTweak::TypingRoleColors,
 			sdk::InterfaceTweak::UserMentionRoleColors,
 			sdk::InterfaceTweak::GifFavoritesFirst,
+			sdk::InterfaceTweak::DirectUploadButton,
 		]),
 		..Default::default()
 	};
