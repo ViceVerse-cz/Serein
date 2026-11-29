@@ -200,6 +200,8 @@ pub enum InterfaceTweak {
 	ForumSortByActivity,
 	/// Opens forums ordered by newest post.
 	ForumSortByCreation,
+	/// Draft edits do not broadcast an outbound typing indicator.
+	SilentTyping,
 }
 
 impl InterfaceTweak {
@@ -219,6 +221,7 @@ impl InterfaceTweak {
 		Self::ForumGalleryView,
 		Self::ForumSortByActivity,
 		Self::ForumSortByCreation,
+		Self::SilentTyping,
 	];
 }
 

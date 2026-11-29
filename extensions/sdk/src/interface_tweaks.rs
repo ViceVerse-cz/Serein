@@ -37,6 +37,8 @@ pub enum InterfaceTweak {
 	ForumSortByActivity,
 	/// Opens forums ordered by newest post.
 	ForumSortByCreation,
+	/// Draft edits do not broadcast an outbound typing indicator.
+	SilentTyping,
 }
 
 /// Activation or panel output that sets the plugin's interface tweaks, preserving `Output`
