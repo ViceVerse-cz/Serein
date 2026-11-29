@@ -407,9 +407,15 @@ struct RecoveryBudget {
 }
 
 impl RecoveryBudget {
-	/// Records a recovery failure at `now`. Returns `true` while recovery may continue and `false`
-	/// once bounded failures have exceeded `RECOVERY_LIMIT`.
-	fn note_failure(&mut self, now: Instant, disposition: RecoveryDisposition) -> bool {
+	/// Starts the bounded recovery clock if no episode is currently active, without aborting
+	/// before the next reopen attempt is classified.
+	fn begin(&mut self, now: Instant) {
+		self.started.get_or_insert(now);
+	}
+
+	/// Records a failed reopen attempt at `now`. Secure-desktop denials reset the hard-error
+	/// clock and keep waiting; ordinary failures expire once the episode reaches `RECOVERY_LIMIT`.
+	fn note_open_failure(&mut self, now: Instant, disposition: RecoveryDisposition) -> bool {
 		match disposition {
 			RecoveryDisposition::KeepWaiting => {
 				self.started = None;
@@ -420,6 +426,13 @@ impl RecoveryBudget {
 				now.saturating_duration_since(started) < RECOVERY_LIMIT
 			}
 		}
+	}
+
+	/// Records a successful reopen at `now`. Returns `false` if this recovery episode has already
+	/// exceeded `RECOVERY_LIMIT` without copying a frame, preventing infinite open-then-fail loops.
+	fn note_reopen_success(&self, now: Instant) -> bool {
+		self.started
+			.is_none_or(|started| now.saturating_duration_since(started) < RECOVERY_LIMIT)
 	}
 
 	fn clear(&mut self) {
@@ -1033,9 +1046,19 @@ mod native {
 				return None;
 			}
 			match DuplicationSession::open(target_hmonitor) {
-				Ok(session) => return Some(session),
+				Ok(session) => {
+					if budget.note_reopen_success(Instant::now()) {
+						return Some(session);
+					}
+					if diagnostics_enabled() {
+						eprintln!(
+							"[Serein voice Screen] dxgi_recovery_failed=repeated DXGI frame capture failures"
+						);
+					}
+					return None;
+				}
 				Err(error) => {
-					if !budget.note_failure(Instant::now(), error.disposition()) {
+					if !budget.note_open_failure(Instant::now(), error.disposition()) {
 						if diagnostics_enabled() {
 							eprintln!(
 								"[Serein voice Screen] dxgi_recovery_failed={}",
@@ -1243,20 +1266,14 @@ mod native {
 
 			if needs_recreate {
 				// Release the old duplication and D3D11 device before requesting a replacement.
+				// Start the recovery clock if idle, but defer the terminal deadline decision to
+				// `recover_session` so a secure-desktop denial is classified as `KeepWaiting`.
 				drop(session);
 				cursor.clear_shape();
 				have_desktop = false;
 				initial_fallback = None;
 				dirty = false;
-				if !recovery_budget.note_failure(Instant::now(), RecoveryDisposition::RetryBounded)
-				{
-					if diagnostics_enabled() {
-						eprintln!(
-							"[Serein voice Screen] dxgi_recovery_failed=repeated DXGI frame capture failures"
-						);
-					}
-					return;
-				}
+				recovery_budget.begin(Instant::now());
 				let Some(recovered) = recover_session(
 					target_hmonitor,
 					&capture_stop,
@@ -1521,24 +1538,26 @@ mod tests {
 
 		let start = Instant::now();
 		let mut budget = RecoveryBudget::default();
-		assert!(budget.note_failure(start, RecoveryDisposition::RetryBounded));
-		// Repeated failures without a delivered frame share the same 3-second deadline.
-		assert!(budget.note_failure(
-			start + RECOVERY_LIMIT - Duration::from_millis(1),
-			RecoveryDisposition::RetryBounded,
-		));
-		assert!(!budget.note_failure(start + RECOVERY_LIMIT, RecoveryDisposition::RetryBounded));
+		budget.begin(start);
+		// Reopens within the 3-second episode succeed without clearing the clock; once the
+		// episode exceeds the bound without a copied frame, another reopen or hard error expires.
+		assert!(budget.note_reopen_success(start + RECOVERY_LIMIT - Duration::from_millis(10)));
+		assert!(!budget.note_reopen_success(start + RECOVERY_LIMIT));
+		assert!(
+			!budget.note_open_failure(start + RECOVERY_LIMIT, RecoveryDisposition::RetryBounded)
+		);
 
-		// Secure-desktop waits pause the hard-error clock; a successful copy clears it.
-		assert!(budget.note_failure(start + RECOVERY_LIMIT, RecoveryDisposition::KeepWaiting));
-		assert!(budget.note_failure(
-			start + RECOVERY_LIMIT + Duration::from_secs(1),
-			RecoveryDisposition::RetryBounded,
+		// Even past the deadline, classifying the reopen as a secure-desktop denial resets the
+		// hard-error clock so capture keeps waiting and accepts the post-UAC reopen.
+		assert!(budget.note_open_failure(
+			start + RECOVERY_LIMIT + Duration::from_millis(10),
+			RecoveryDisposition::KeepWaiting,
 		));
+		assert!(budget.note_reopen_success(start + RECOVERY_LIMIT + Duration::from_secs(1)));
+
+		// A successful copy clears the episode for future recoveries.
+		budget.begin(start + RECOVERY_LIMIT + Duration::from_secs(2));
 		budget.clear();
-		assert!(budget.note_failure(
-			start + RECOVERY_LIMIT + Duration::from_secs(10),
-			RecoveryDisposition::RetryBounded,
-		));
+		assert!(budget.note_reopen_success(start + RECOVERY_LIMIT + Duration::from_secs(10)));
 	}
 }
