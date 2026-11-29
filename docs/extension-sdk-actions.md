@@ -84,6 +84,9 @@ Closing a result discards its pending app/draft proposal. It does not undo
 storage or appearance updates already accepted from that invocation. A panel's
 own button runs another handler; it is different from the host's Apply button.
 
+The `silent_typing` interface tweak suppresses outbound draft typing indicators
+without changing the draft, incoming indicators, or message sending.
+
 ### Missing, null and empty values
 
 | Field | Omitted or `null` | Explicit empty value |
