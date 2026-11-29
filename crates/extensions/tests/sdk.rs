@@ -318,6 +318,7 @@ fn interface_tweaks_are_granted_activation_or_panel_output_and_unique() {
 			sdk::InterfaceTweak::ForumSortByActivity,
 			sdk::InterfaceTweak::ForumSortByCreation,
 			sdk::InterfaceTweak::SilentTyping,
+			sdk::InterfaceTweak::TypingRoleColors,
 		]),
 		..Default::default()
 	};

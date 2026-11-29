@@ -202,6 +202,8 @@ pub enum InterfaceTweak {
 	ForumSortByCreation,
 	/// Draft edits do not broadcast an outbound typing indicator.
 	SilentTyping,
+	/// Color names in the typing indicator by their current highest colored role.
+	TypingRoleColors,
 }
 
 impl InterfaceTweak {
@@ -222,6 +224,7 @@ impl InterfaceTweak {
 		Self::ForumSortByActivity,
 		Self::ForumSortByCreation,
 		Self::SilentTyping,
+		Self::TypingRoleColors,
 	];
 }
 

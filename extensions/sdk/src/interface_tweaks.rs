@@ -39,6 +39,8 @@ pub enum InterfaceTweak {
 	ForumSortByCreation,
 	/// Draft edits do not broadcast an outbound typing indicator.
 	SilentTyping,
+	/// Color names in the typing indicator by their current highest colored role.
+	TypingRoleColors,
 }
 
 /// Activation or panel output that sets the plugin's interface tweaks, preserving `Output`
