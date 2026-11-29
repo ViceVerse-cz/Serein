@@ -56,6 +56,23 @@ fn toggle_icons_and_draft_only_buttons_belong_to_composer_actions() {
 	);
 }
 
+#[test]
+fn iconless_toolbar_and_bar_actions_can_fall_back_to_menus() {
+	use extensions::Placement;
+	let mut toolbar = action("toolbar-action", Surface::Message);
+	toolbar.placement = Some(Placement::Toolbar);
+	let mut bar = action("bar-action", Surface::Composer);
+	bar.placement = Some(Placement::Bar);
+	assert!(
+		manifest(
+			vec![Capability::SelectedMessage, Capability::Composer],
+			vec![toolbar, bar]
+		)
+		.validate()
+		.is_ok()
+	);
+}
+
 /// Existing SDK literals keep their shape; the opt-in manifest carries placement to the host.
 #[test]
 fn placed_sdk_actions_keep_existing_manifest_literals_compatible() {

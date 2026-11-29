@@ -93,7 +93,6 @@ impl Settings {
 			diagnostics_log: ui.diagnostics_log,
 			setup_done: !ui.setup_pending,
 			grouped_plugins: ui.extensions.grouped().iter().cloned().collect(),
-			plugin_toggles: ui.extensions.toggles().iter().cloned().collect(),
 			plugin_bar_left: ui.extensions.bar_left,
 		};
 		if value != self.current {
@@ -157,8 +156,6 @@ impl Settings {
 		ui.diagnostics_log = value.diagnostics_log;
 		ui.extensions
 			.set_grouped(value.grouped_plugins.iter().cloned().collect());
-		ui.extensions
-			.set_toggles(value.plugin_toggles.iter().cloned().collect());
 		ui.extensions.bar_left = value.plugin_bar_left;
 		// Unreadable preferences fall back to defaults; never nag with setup on every launch.
 		ui.setup_pending = self.loaded && !value.setup_done;

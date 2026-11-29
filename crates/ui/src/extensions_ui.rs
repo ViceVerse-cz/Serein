@@ -304,18 +304,11 @@ fn choose_context(ui: &mut egui::Ui, action: &MenuAction, target: &extensions::M
 	ui.close();
 }
 
-/// Every enabled plugin action for `target` as plain entries, for menus that hold nothing
-/// else (a role chip's menu).
+/// All plugin placements for a menu with no built-in commands, such as a role chip.
 pub(crate) fn context_menu_entries(ui: &mut egui::Ui, target: &extensions::MenuTarget) {
-	let surface = target.surface();
-	for (_, action) in context_actions(ui.ctx())
-		.iter()
-		.filter(|(s, _)| *s == surface)
-	{
-		if action_button(ui, action).clicked() {
-			choose_context(ui, action, target);
-		}
-	}
+	let targets = std::slice::from_ref(target);
+	context_menu_targets(ui, targets);
+	context_menu_bottom(ui, targets);
 }
 
 /// Grouped actions: one submenu per plugin, named after it, holding its actions in order.
@@ -331,14 +324,10 @@ pub(crate) fn plugin_groups(
 		}
 	}
 	for plugin in plugins {
-		// One entry per label: the same command placed in a menu and in the toolbar is one
-		// command once grouped.
-		let mut own: Vec<&MenuAction> = Vec::new();
-		for action in actions.iter().filter(|a| a.plugin == plugin) {
-			if !own.iter().any(|known| known.label == action.label) {
-				own.push(action);
-			}
-		}
+		let own: Vec<_> = actions
+			.iter()
+			.filter(|action| action.plugin == plugin)
+			.collect();
 		ui.menu_button(own[0].plugin_name.clone(), |ui| {
 			for action in own {
 				if action_button(ui, action).clicked() {
@@ -361,7 +350,7 @@ pub(crate) fn slot_entries(
 		.iter()
 		.filter(|action| action.slot.is_some_and(|slot| slots.contains(&slot)))
 		.collect();
-	let mut menus: Vec<&str> = Vec::new();
+	let mut menus = Vec::new();
 	for action in &placed {
 		match action.menu.as_deref() {
 			None => {
@@ -369,10 +358,20 @@ pub(crate) fn slot_entries(
 					chosen(ui, action);
 				}
 			}
-			Some(menu) if !menus.contains(&menu) => {
-				menus.push(menu);
-				ui.menu_button(menu, |ui| {
-					for inner in placed.iter().filter(|a| a.menu.as_deref() == Some(menu)) {
+			Some(menu) if !menus.contains(&(action.plugin.as_str(), menu)) => {
+				menus.push((action.plugin.as_str(), menu));
+				let shared = placed.iter().any(|other| {
+					other.plugin != action.plugin && other.menu.as_deref() == Some(menu)
+				});
+				let caption = if shared {
+					format!("{menu} · {}", action.plugin_name)
+				} else {
+					menu.to_owned()
+				};
+				ui.menu_button(caption, |ui| {
+					for inner in placed.iter().filter(|inner| {
+						inner.plugin == action.plugin && inner.menu.as_deref() == Some(menu)
+					}) {
 						if action_button(ui, inner).clicked() {
 							chosen(ui, inner);
 						}
@@ -1063,13 +1062,9 @@ impl ExtensionUi {
 			self.rebuild_actions();
 		}
 	}
-	/// Composer toggle buttons that are on, by plugin and action; saved with the device
-	/// preferences.
-	pub fn toggles(&self) -> &std::collections::BTreeSet<(String, String)> {
-		&self.toggles
-	}
-	pub fn set_toggles(&mut self, toggles: std::collections::BTreeSet<(String, String)>) {
-		self.toggles = toggles;
+	/// Starting a new plugin runtime resets its buttons rather than replaying user actions.
+	pub fn reset_composer_toggles(&mut self) {
+		self.toggles.clear();
 	}
 	/// Recomputes the menu, toolbar and composer entries of enabled plugins.
 	fn rebuild_actions(&mut self) {
@@ -1507,6 +1502,7 @@ impl ExtensionUi {
 		self.enlarged = None;
 		self.alternatives = Arc::default();
 		self.alternative_order.clear();
+		self.reset_composer_toggles();
 	}
 	/// Forgets a removed plugin's open result, pending invocations and queued background changes.
 	pub fn remove_runtime(&mut self, id: &str) {
@@ -1519,6 +1515,7 @@ impl ExtensionUi {
 			self.alternative_order
 				.retain(|id| self.alternatives.contains_key(id));
 		}
+		self.toggles.retain(|(plugin, _)| plugin != id);
 		if self.result.as_ref().is_some_and(|result| result.id == id) {
 			self.result = None;
 		}
@@ -4680,11 +4677,18 @@ mod tests {
 			};
 			assert_eq!(invocation.values["on"], expected.to_string());
 			assert_eq!(
-				shop.toggles()
+				shop.toggles
 					.contains(&(toggle.plugin.clone(), toggle.action.clone())),
 				expected
 			);
 		}
+		shop.invoke_composer(&ctx, &state, &toggle, false);
+		assert!(!shop.toggles.is_empty());
+		shop.reset_composer_toggles();
+		assert!(
+			shop.toggles.is_empty(),
+			"new runtime does not replay toggle actions"
+		);
 		assert!(rasterize_icon(icon).is_some(), "the plugin's SVG renders");
 		assert!(
 			rasterize_icon("<svg").is_none(),
