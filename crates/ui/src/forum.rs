@@ -93,6 +93,27 @@ enum Open {
 	Archived(Id),
 }
 
+/// Selects the initial client-side forum view without changing the server defaults.
+fn opening_view(ctx: &egui::Context, defaults: &model::forum::Tags) -> (Sort, Layout) {
+	use extensions::InterfaceTweak as T;
+	let on = |tweak| crate::interface_tweaks::on(ctx, tweak);
+	let sort = if on(T::ForumSortByActivity) {
+		Sort::Activity
+	} else if on(T::ForumSortByCreation) {
+		Sort::Created
+	} else {
+		defaults.sort
+	};
+	let layout = if on(T::ForumListView) {
+		Layout::List
+	} else if on(T::ForumGalleryView) {
+		Layout::Gallery
+	} else {
+		defaults.layout
+	};
+	(sort, layout)
+}
+
 impl ForumUi {
 	pub fn show(
 		&mut self,
@@ -116,8 +137,7 @@ impl ForumUi {
 			self.tags.clear();
 			// Each forum opens the way its moderators set it up; members may change it.
 			let defaults = state.forum_defaults(forum).cloned().unwrap_or_default();
-			self.sort = defaults.sort;
-			self.layout = defaults.layout;
+			(self.sort, self.layout) = opening_view(ui.ctx(), &defaults);
 			self.match_all = defaults.match_all;
 			self.discard_draft(staged);
 		}
@@ -2192,6 +2212,43 @@ fn ago(id: Id, now: time::OffsetDateTime) -> String {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn plugin_forum_defaults_override_each_server_axis_independently() {
+		use extensions::InterfaceTweak as T;
+		let ctx = egui::Context::default();
+		let server = model::forum::Tags {
+			sort: Sort::Created,
+			layout: Layout::Gallery,
+			..Default::default()
+		};
+		let open = |tweaks: &[T], defaults: &model::forum::Tags| {
+			crate::interface_tweaks::publish(
+				&ctx,
+				&std::sync::Arc::new(tweaks.iter().copied().collect()),
+			);
+			opening_view(&ctx, defaults)
+		};
+		assert_eq!(open(&[], &server), (Sort::Created, Layout::Gallery));
+		assert_eq!(
+			open(&[T::ForumListView], &server),
+			(Sort::Created, Layout::List)
+		);
+		assert_eq!(
+			open(&[T::ForumSortByActivity], &server),
+			(Sort::Activity, Layout::Gallery)
+		);
+		assert_eq!(open(T::ALL, &server), (Sort::Activity, Layout::List));
+		let list = model::forum::Tags {
+			sort: Sort::Activity,
+			layout: Layout::List,
+			..Default::default()
+		};
+		assert_eq!(
+			open(&[T::ForumGalleryView, T::ForumSortByCreation], &list),
+			(Sort::Created, Layout::Gallery)
+		);
+	}
 
 	/// Nothing is staged in these fixtures; the tray lives in the messaging view.
 	#[derive(Default)]

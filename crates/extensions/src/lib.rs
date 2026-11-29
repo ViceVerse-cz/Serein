@@ -190,6 +190,14 @@ pub enum InterfaceTweak {
 	DoubleClickReplyEdit,
 	/// Close the other expanded server folders when a folder is toggled and several remain open.
 	SingleOpenFolder,
+	/// Opens forums in list view; takes precedence over `ForumGalleryView`.
+	ForumListView,
+	/// Opens forums in gallery view.
+	ForumGalleryView,
+	/// Opens forums ordered by recent activity; takes precedence over `ForumSortByCreation`.
+	ForumSortByActivity,
+	/// Opens forums ordered by newest post.
+	ForumSortByCreation,
 }
 
 impl InterfaceTweak {
@@ -205,6 +213,10 @@ impl InterfaceTweak {
 		Self::LargeStreamPreview,
 		Self::DoubleClickReplyEdit,
 		Self::SingleOpenFolder,
+		Self::ForumListView,
+		Self::ForumGalleryView,
+		Self::ForumSortByActivity,
+		Self::ForumSortByCreation,
 	];
 }
 
