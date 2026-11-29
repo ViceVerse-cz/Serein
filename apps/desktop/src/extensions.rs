@@ -878,6 +878,9 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			if invocation.selected_message.is_some()
 				&& !stored.grants.contains(&Capability::SelectedMessage)
 				|| invocation.composer.is_some() && !stored.grants.contains(&Capability::Composer)
+				|| invocation.hook == Some(extensions::Hook::Draft)
+					&& !(stored.grants.contains(&Capability::Composer)
+						&& stored.grants.contains(&Capability::ComposerStatus))
 				|| invocation.message_event.is_some()
 					&& !stored.grants.contains(&Capability::MessageEvents)
 				|| invocation.app_event.is_some() && !stored.grants.contains(&Capability::AppEvents)
@@ -925,6 +928,11 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			}
 			if output.start_screen.is_some() && !stored.grants.contains(&Capability::StartScreen) {
 				return Err("Start screen customization was not granted".into());
+			}
+			if output.composer_status.is_some()
+				&& !stored.grants.contains(&Capability::ComposerStatus)
+			{
+				return Err("Composer status was not granted".into());
 			}
 			if let Some(data) = output.storage.take() {
 				if !stored.grants.contains(&Capability::Storage) || data.len() > MAX_STORAGE {

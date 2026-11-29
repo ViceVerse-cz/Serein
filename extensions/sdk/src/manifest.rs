@@ -89,6 +89,8 @@ pub enum Capability {
 	InterfaceTweaks,
 	InterfaceUi,
 	StartScreen,
+	/// Show short status text beside the composer in response to draft changes.
+	ComposerStatus,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +107,8 @@ pub enum Surface {
 	Channel,
 	Server,
 	Role,
+	/// Read the draft after typing pauses and return status text.
+	Draft,
 }
 
 /// Declared entry point; its ID arrives in `Invocation::action`.

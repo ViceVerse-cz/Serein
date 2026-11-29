@@ -276,6 +276,7 @@ pub struct ExtensionUi {
 	result: Option<ResultPanel>,
 	details: Option<String>,
 	error: Option<String>,
+	composer_status: BTreeMap<String, String>,
 	message_actions: Arc<Vec<MenuAction>>,
 	/// User, channel, server and role menu entries, published to menus each frame.
 	context_actions: Arc<Vec<(Surface, MenuAction)>>,
@@ -614,6 +615,11 @@ impl ExtensionUi {
 						== new.cover_image.as_ref().map(Arc::as_ptr))
 		});
 		self.entries = entries;
+		self.composer_status.retain(|id, _| {
+			self.entries
+				.iter()
+				.any(|entry| entry.enabled && entry.manifest.id == *id)
+		});
 		self.message_actions = Arc::new(
 			self.entries
 				.iter()
@@ -1064,8 +1070,10 @@ impl ExtensionUi {
 		self.requests.clear();
 		self.previews.clear();
 		self.enlarged = None;
+		self.clear_composer_status();
 	}
 	pub fn remove_runtime(&mut self, id: &str) {
+		self.composer_status.remove(id);
 		if self.result.as_ref().is_some_and(|result| result.id == id) {
 			self.result = None;
 		}
@@ -1075,6 +1083,31 @@ impl ExtensionUi {
 		self.requests.retain(
 			|request| !matches!(request, ExtensionRequest::Invoke { id: plugin, .. } if plugin == id),
 		);
+	}
+
+	/// Clears status when its draft, account or channel changes.
+	pub fn clear_composer_status(&mut self) {
+		self.composer_status.clear();
+	}
+
+	/// Updates or clears one plugin's current composer status.
+	pub fn set_composer_status(&mut self, id: &str, status: Option<String>) {
+		if let Some(status) = status.filter(|status| !status.is_empty()) {
+			self.composer_status.insert(id.into(), status);
+		} else {
+			self.composer_status.remove(id);
+		}
+	}
+
+	/// Status in stable plugin order, when any current hook has one.
+	pub(crate) fn composer_status(&self) -> Option<String> {
+		(!self.composer_status.is_empty()).then(|| {
+			self.composer_status
+				.values()
+				.map(String::as_str)
+				.collect::<Vec<_>>()
+				.join(" · ")
+		})
 	}
 	fn invoke_panel(&mut self, ctx: &egui::Context, state: &State, id: String, action: String) {
 		if !self.panel_action_declared(&id, &action) {
@@ -3322,6 +3355,9 @@ fn capability_label(capability: Capability) -> &'static str {
 			"Replace the start screen's logo and text with the plugin's images and text, on this device before sign-in"
 		}
 		Capability::Composer => "Read my draft and propose text changes",
+		Capability::ComposerStatus => {
+			"Read draft changes and display short status text beside the composer"
+		}
 		Capability::Storage => "Store up to 1 MiB of local data for this account",
 		Capability::AppContext => "Read my account and current conversation details",
 		Capability::AccountProfile => "Read my loaded profile, including biography and pronouns",

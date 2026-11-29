@@ -1071,6 +1071,16 @@ is `0x96 0x28`, the cells `2 1 1 2` over `0 2 2 0`:
 }
 ```
 
+### Composer status (Preview)
+
+Grant `composer` and `composer_status` and declare one action with
+`surface: "draft"`. After a 250 ms pause, the host sends the current `composer`
+text to that action as `HookInvocation` with `hook: "draft"`. Return
+`ComposerStatusOutput` with up to 64 UTF-8 bytes of single-line status text.
+Empty text clears the status. The hook cannot modify the draft, open a result
+dialog or trigger other host actions. Results for an old draft, channel or
+account are discarded.
+
 ## Panels and storage
 
 A panel is a list of native controls returned by your handler. Serein renders
