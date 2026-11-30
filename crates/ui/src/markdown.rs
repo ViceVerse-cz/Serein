@@ -911,16 +911,29 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 	let Some(first) = delimiters.next() else {
 		return input.into();
 	};
-	let mut code = Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
+	let Some(protected) = protect_url_markup(input) else {
+		return input.into();
+	};
+	// Link labels emit text events, while URLs, reference definitions and code do not.
+	let mut text: Vec<std::ops::Range<usize>> = Vec::new();
+	for (count, (event, range)) in Parser::new_ext(&protected, Options::ENABLE_STRIKETHROUGH)
 		.into_offset_iter()
-		.filter_map(|(event, range)| {
-			matches!(
-				event,
-				Event::Start(Tag::CodeBlock(_) | Tag::Link { .. }) | Event::Code(_)
-			)
-			.then_some(range)
-		})
-		.peekable();
+		.enumerate()
+	{
+		if count >= MAX_EVENTS {
+			return input.into();
+		}
+		if matches!(event, Event::Text(_)) {
+			if let Some(previous) = text.last_mut()
+				&& previous.end == range.start
+			{
+				previous.end = range.end;
+			} else {
+				text.push(range);
+			}
+		}
+	}
+	let mut text = text.into_iter().peekable();
 	let mut opener = None;
 	let mut copied = 0;
 	let mut output = String::new();
@@ -937,10 +950,14 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 		{
 			continue;
 		}
-		while code.peek().is_some_and(|range| range.end <= at) {
-			code.next();
+		while text.peek().is_some_and(|range| range.end <= at) {
+			text.next();
 		}
-		if code.peek().is_some_and(|range| range.contains(&at)) {
+		if !text
+			.peek()
+			.is_some_and(|range| range.contains(&at) && at + 2 <= range.end)
+			|| &protected[at..at + 2] != "**"
+		{
 			continue;
 		}
 		if let Some(start) = opener.take() {
@@ -6445,6 +6462,11 @@ mod tests {
 		let spaced = Formatted::parse("**100% ** and `**code **`");
 		assert!(spaced.spans.iter().any(|(s, f)| s == "100%" && f.strong));
 		assert!(spaced.spans.iter().any(|(s, f)| s == "**code **" && f.code));
+		let label = Formatted::parse("[**100% **](https://example.com)");
+		assert!(label.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		assert_eq!(label.links, ["https://example.com/"]);
+		let url = Formatted::parse("https://example.com/**path **");
+		assert_eq!(url.links, ["https://example.com/**path"]);
 		let parsed = Formatted::parse(
 			"**strong** *em* ~~gone~~ `code`\n> quote\n\n[site](https://example.com/a) ![alt](https://example.com/image) <script>inert</script>",
 		);
