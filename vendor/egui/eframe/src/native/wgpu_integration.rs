@@ -794,7 +794,14 @@ impl WgpuWinitRunning<'_> {
                 } = integration.update_logic_only(app.as_mut(), raw_input);
 
                 let mut shared_mut = shared.borrow_mut();
-                let SharedState { viewports, .. } = &mut *shared_mut;
+                let SharedState { viewports, painter, .. } = &mut *shared_mut;
+
+                // Logic can replace or release textures even while no surface is being drawn.
+                pending_deltas.append(integration.egui_ctx.tex_manager().write().take_delta());
+                if !pending_deltas.is_empty() {
+                    *kept_paint = None;
+                    painter.update_textures_without_painting(pending_deltas);
+                }
 
                 if let Some(viewport) = viewports.get_mut(&viewport_id) {
                     viewport.info.events.clear(); // they should have been processed
@@ -978,6 +985,7 @@ impl WgpuWinitRunning<'_> {
 
             vsync_secs
         } else {
+            painter.update_textures_without_painting(pending_deltas);
             0.0
         };
 

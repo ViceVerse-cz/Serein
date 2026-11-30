@@ -94,6 +94,10 @@ hide-chat = Ukryj czat
 show-chat = Pokaż czat
 guild-folders-mentions-above = Przejdź do nieprzeczytanych wzmianek powyżej
 guild-folders-mentions-below = Przejdź do nieprzeczytanych wzmianek poniżej
+settings-text-sizes = Rozmiar tekstu
+settings-text-size-chat = Wiadomości na czacie
+settings-text-size-channels = Lista kanałów
+settings-text-size-members = Lista członków
 search-conversation = Przeszukaj tę rozmowę
 show-member-list = Pokaż listę członków
 pinned-messages = Przypięte wiadomości
@@ -902,6 +906,10 @@ emoji-picker-search-emoji = Znajdź idealne emoji
 # Context: popup
 emoji-picker-search-emoji-label = Wyszukaj emoji według nazwy
 # Context: popup
+emoji-picker-search-favorites = Szukaj w ulubionych
+
+emoji-picker-search-favorites-label = Szukaj w ulubionych GIF-ach
+
 emoji-picker-search-gifs-label = Szukaj GIF-ów na KLIPY
 # Context: popup
 emoji-picker-search-klipy = Szukaj w KLIPY
@@ -2085,8 +2093,6 @@ profile-edit-show-you-have-unsaved-changes = Masz niezapisane zmiany.
 profiles-activity-card-activity-options = Opcje aktywności
 # Context: activity_card
 profiles-activity-card-copy-activity = Kopiuj aktywność
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Słuchanie Spotify
 # Context: activity_row
 profiles-activity-row-show = Pokaż
 # Context: activity_verb

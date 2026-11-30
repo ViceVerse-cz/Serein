@@ -98,6 +98,10 @@ hide-chat = Hide chat
 show-chat = Show chat
 guild-folders-mentions-above = Jump to unread mentions above
 guild-folders-mentions-below = Jump to unread mentions below
+settings-text-sizes = Text size
+settings-text-size-chat = Chat messages
+settings-text-size-channels = Channel list
+settings-text-size-members = Member list
 search-conversation = Search this conversation
 show-member-list = Show member list
 pinned-messages = Pinned messages
@@ -2156,8 +2160,6 @@ profile-edit-show-you-have-unsaved-changes = You have unsaved changes.
 profiles-activity-card-activity-options = Activity options
 # Context: activity_card
 profiles-activity-card-copy-activity = Copy activity
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Listening to Spotify
 # Context: activity_row
 profiles-activity-row-show = Show
 # Context: activity_verb

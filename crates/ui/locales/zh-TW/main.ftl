@@ -94,6 +94,10 @@ hide-chat = 隱藏聊天
 show-chat = 顯示聊天
 guild-folders-mentions-above = 跳至上方的未讀提及
 guild-folders-mentions-below = 跳至下方的未讀提及
+settings-text-sizes = 文字大小
+settings-text-size-chat = 聊天訊息
+settings-text-size-channels = 頻道清單
+settings-text-size-members = 成員清單
 search-conversation = 搜尋這個對話
 show-member-list = 顯示成員清單
 pinned-messages = 釘選的訊息
@@ -2102,8 +2106,6 @@ profile-edit-show-you-have-unsaved-changes = 你有尚未儲存的變更。
 profiles-activity-card-activity-options = 活動選項
 # Context: activity_card
 profiles-activity-card-copy-activity = 複製活動
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = 正在聆聽 Spotify
 # Context: activity_row
 profiles-activity-row-show = 顯示
 # Context: activity_verb

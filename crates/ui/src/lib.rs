@@ -378,6 +378,7 @@ pub struct MessagingUi {
 	/// Server tags stay in profiles and lists; this only leaves them out of message headers.
 	pub hide_chat_server_tags: bool,
 	pub show_hidden_channels: bool,
+	pub text_sizes: model::TextSizes,
 	/// Folds the home list's message requests away; the device preference restores it.
 	pub message_requests_collapsed: bool,
 	/// Custom emoji that need Nitro stay out of `:` suggestions and are locked in pickers.
@@ -1491,6 +1492,18 @@ impl MessagingUi {
 	pub fn avatar_release_at(&self) -> Option<std::time::Instant> {
 		self.avatars.next_release()
 	}
+	/// Retire idle artwork when the window runs logic without a rendered pass.
+	pub fn release_hidden_artwork(
+		&mut self,
+		now: std::time::Instant,
+	) -> Option<std::time::Instant> {
+		let at = self.avatars.next_idle_release()?;
+		if at > now {
+			return Some(at);
+		}
+		self.avatars.release_idle(now);
+		self.avatars.next_idle_release()
+	}
 	pub fn accept_gif_animation(&mut self, key: String, frames: GifFrames) {
 		self.avatars.accept_animation(key, frames);
 	}
@@ -2062,6 +2075,7 @@ impl MessagingUi {
 	}
 	fn member_rows(&mut self, ui: &mut egui::Ui, state: &mut State, commands: &mut Vec<Command>) {
 		let colors = design::palette(ui);
+		let name_size = 15.0 * f32::from(self.text_sizes.members) / 100.0;
 		let language = self.language;
 		let cached = state.members_cached();
 		let Some(list) = state
@@ -2357,7 +2371,10 @@ impl MessagingUi {
 								let text_color = if online { colors.text } else { colors.muted };
 								let mut show_name = |ui: &mut egui::Ui| {
 									ui.allocate_ui_with_layout(
-										egui::vec2(ui.available_width(), 18.0),
+										egui::vec2(
+											ui.available_width(),
+											18.0_f32.max(name_size + 2.0),
+										),
 										egui::Layout::left_to_right(egui::Align::Center),
 										|ui| {
 											ui.spacing_mut().item_spacing.x = 5.0;
@@ -2376,7 +2393,7 @@ impl MessagingUi {
 														ui,
 														&member.user,
 														name,
-														15.0,
+														name_size,
 														(
 															text_color,
 															role_colors,
@@ -4662,6 +4679,10 @@ impl MessagingUi {
                             rich_layout.select_deleted_inline(ctx, composer_id);
                         }
                         let selection = text_menu::selection_for_menu(ctx, composer_id);
+                        let char_limit = max_content + if editing_here { 0 } else { model::message_options::PREFIX_ALLOWANCE };
+                        if keyboard_enabled && !self.ime_active && !ime_this_frame {
+                            composer_text::paste_link_on_selection(ctx, composer_id, draft, char_limit);
+                        }
                         // Right-to-left drafts are drawn in visual order, so arrows follow the
                         // reading direction of the paragraph holding the caret.
                         let bidi_draft = rich_layout.bidi_active(draft);
@@ -4732,7 +4753,7 @@ impl MessagingUi {
                                         horizontal_arrows: true, vertical_arrows: true, escape: editing_here,
                                         ..Default::default()
                                     })
-                                    .char_limit(max_content + if editing_here { 0 } else { model::message_options::PREFIX_ALLOWANCE })
+                                    .char_limit(char_limit)
                                     .desired_rows(1)
                                     .desired_width(f32::INFINITY)
                                     // Horizontal layouts reserve the interaction height, including around icons.
@@ -6431,6 +6452,14 @@ impl MessagingUi {
 					commands.push(command);
 				}
 				self.conversation_shown = state.selected;
+				let normal_style = (self.text_sizes.chat != 100).then(|| ui.style().clone());
+				if normal_style.is_some() {
+					let mut body = egui::TextStyle::Body.resolve(ui.style());
+					body.size *= f32::from(self.text_sizes.chat) / 100.0;
+					ui.style_mut()
+						.text_styles
+						.insert(egui::TextStyle::Body, body);
+				}
 				self.timeline.show_with_scroll(
 					ui,
 					state,
@@ -6440,6 +6469,9 @@ impl MessagingUi {
 					self.pending_upload.as_ref(),
 					&mut self.scroll,
 				);
+				if let Some(style) = normal_style {
+					ui.set_style(style);
+				}
 				if let Some((id, action)) = self.timeline.poll_action.take()
 					&& let Some(command) = state.prepare_poll(Some(id), action)
 				{
@@ -7381,9 +7413,12 @@ mod composer_tests {
 		);
 		assert!(view.attachment_paste_requested.is_none());
 		view.upload_busy = false;
-		view.pasted_text = Some((channel, composer, "pasted".into()));
+		view.pasted_text = Some((channel, composer, "https://example.com/link".into()));
 		frame(&mut view, &mut state, vec![]);
-		assert_eq!(state.drafts.get(&channel).unwrap(), "pasted");
+		assert_eq!(
+			state.drafts.get(&channel).unwrap(),
+			"[draft](https://example.com/link)"
+		);
 	}
 
 	#[test]

@@ -98,6 +98,10 @@ hide-chat = Скрыть чат
 show-chat = Показать чат
 guild-folders-mentions-above = Перейти к непрочитанным упоминаниям выше
 guild-folders-mentions-below = Перейти к непрочитанным упоминаниям ниже
+settings-text-sizes = Размер текста
+settings-text-size-chat = Сообщения чата
+settings-text-size-channels = Список каналов
+settings-text-size-members = Список участников
 search-conversation = Искать в этом разговоре
 show-member-list = Показать список участников
 pinned-messages = Закреплённые сообщения
@@ -2128,8 +2132,6 @@ profile-edit-show-you-have-unsaved-changes = У вас есть несохран
 profiles-activity-card-activity-options = Параметры активности
 # Context: activity_card
 profiles-activity-card-copy-activity = Копировать активность
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Слушает Spotify
 # Context: activity_row
 profiles-activity-row-show = Показать
 # Context: activity_verb

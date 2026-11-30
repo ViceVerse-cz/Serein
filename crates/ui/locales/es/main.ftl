@@ -94,6 +94,10 @@ hide-chat = Ocultar chat
 show-chat = Mostrar chat
 guild-folders-mentions-above = Ir a las menciones sin leer de arriba
 guild-folders-mentions-below = Ir a las menciones sin leer de abajo
+settings-text-sizes = Tamaño del texto
+settings-text-size-chat = Mensajes del chat
+settings-text-size-channels = Lista de canales
+settings-text-size-members = Lista de miembros
 search-conversation = Buscar esta conversación
 show-member-list = Mostrar lista de miembros
 pinned-messages = Mensajes fijados
@@ -2086,8 +2090,6 @@ profile-edit-show-you-have-unsaved-changes = Tienes cambios sin guardar.
 profiles-activity-card-activity-options = Opciones de actividad
 # Context: activity_card
 profiles-activity-card-copy-activity = Copiar actividad
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Escuchando Spotify
 # Context: activity_row
 profiles-activity-row-show = Espectáculo
 # Context: activity_verb

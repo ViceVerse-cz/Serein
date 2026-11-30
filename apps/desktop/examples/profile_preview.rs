@@ -402,6 +402,7 @@ fn prime_activities(state: &mut client_core::State, proxy_artwork: bool) {
 			name: name.into(),
 			details: details.map(Into::into),
 			state: state.map(Into::into),
+			large_text: None,
 			image: None,
 			small_image: None,
 			ends_at: None,

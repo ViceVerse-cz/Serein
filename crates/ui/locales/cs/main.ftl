@@ -98,6 +98,10 @@ hide-chat = Skrýt chat
 show-chat = Zobrazit chat
 guild-folders-mentions-above = Přejít na nepřečtené zmínky nahoře
 guild-folders-mentions-below = Přejít na nepřečtené zmínky dole
+settings-text-sizes = Velikost textu
+settings-text-size-chat = Zprávy v chatu
+settings-text-size-channels = Seznam kanálů
+settings-text-size-members = Seznam členů
 search-conversation = Hledat v této konverzaci
 show-member-list = Zobrazit seznam členů
 pinned-messages = Připnuté zprávy
@@ -2115,8 +2119,6 @@ profile-edit-show-you-have-unsaved-changes = Máte neuložené změny.
 profiles-activity-card-activity-options = Možnosti aktivity
 # Context: activity_card
 profiles-activity-card-copy-activity = Kopírovat aktivitu
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Poslouchá Spotify
 # Context: activity_row
 profiles-activity-row-show = Zobrazit
 # Context: activity_verb

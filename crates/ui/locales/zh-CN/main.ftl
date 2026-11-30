@@ -94,6 +94,10 @@ hide-chat = 隐藏聊天
 show-chat = 显示聊天
 guild-folders-mentions-above = 跳转到上方的未读提及
 guild-folders-mentions-below = 跳转到下方的未读提及
+settings-text-sizes = 文字大小
+settings-text-size-chat = 聊天消息
+settings-text-size-channels = 频道列表
+settings-text-size-members = 成员列表
 search-conversation = 搜索这个对话
 show-member-list = 显示成员清单
 pinned-messages = 置顶的消息
@@ -2102,8 +2106,6 @@ profile-edit-show-you-have-unsaved-changes = 你有尚未保存的变更。
 profiles-activity-card-activity-options = 活动选项
 # Context: activity_card
 profiles-activity-card-copy-activity = 复制活动
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = 正在聆听 Spotify
 # Context: activity_row
 profiles-activity-row-show = 显示
 # Context: activity_verb

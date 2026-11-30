@@ -526,6 +526,10 @@ as their timescale. Missing FFmpeg or conversion failures appear in the video ca
 continue to use their installed native codecs. This optional fallback is not bundled
 in release packages; actual codec coverage depends on the local FFmpeg build.
 Windows passes MPEG-4/MOV and WebM/Matroska attachments to Media Foundation, and Linux passes them to GStreamer's `decodebin`; a recognized container can still fail when its video or audio codec is not installed.
+Linux attachment playback skips NVIDIA's `nvcodec` decoders, which outrank `avdec_h264`; several
+inline videos starting together hung the NVIDIA driver and froze the X11 desktop on a GTX 750 Ti
+(driver 580). Attachments use the next ranked decoder, such as libav or VA-API. Live streams and
+camera video keep their existing hardware decoding.
 
 ## HEIC still images
 

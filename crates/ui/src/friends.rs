@@ -1190,6 +1190,7 @@ mod tests {
 							name: "Synthetic game".into(),
 							details: None,
 							state: None,
+							large_text: None,
 							image: None,
 							small_image: None,
 							ends_at: None,

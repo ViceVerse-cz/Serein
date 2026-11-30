@@ -94,6 +94,10 @@ hide-chat = チャットを非表示にする
 show-chat = チャットを表示する
 guild-folders-mentions-above = 上の未読メンションに移動
 guild-folders-mentions-below = 下の未読メンションに移動
+settings-text-sizes = 文字サイズ
+settings-text-size-chat = チャットメッセージ
+settings-text-size-channels = チャンネル一覧
+settings-text-size-members = メンバー一覧
 search-conversation = この会話を検索
 show-member-list = メンバーリストを表示
 pinned-messages = 固定メッセージ
@@ -2087,8 +2091,6 @@ profile-edit-show-you-have-unsaved-changes = 未保存の変更があります�
 profiles-activity-card-activity-options = アクティビティのオプション
 # Context: activity_card
 profiles-activity-card-copy-activity = コピーアクティビティ
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify を聴く
 # Context: activity_row
 profiles-activity-row-show = 見せる
 # Context: activity_verb

@@ -98,6 +98,10 @@ hide-chat = 채팅 숨기기
 show-chat = 채팅 표시
 guild-folders-mentions-above = 위쪽의 읽지 않은 멘션으로 이동
 guild-folders-mentions-below = 아래쪽의 읽지 않은 멘션으로 이동
+settings-text-sizes = 글자 크기
+settings-text-size-chat = 채팅 메시지
+settings-text-size-channels = 채널 목록
+settings-text-size-members = 멤버 목록
 search-conversation = 이 대화 검색
 show-member-list = 멤버 목록 표시
 pinned-messages = 고정된 메시지
@@ -2126,8 +2130,6 @@ profile-edit-show-you-have-unsaved-changes = 저장하지 않은 변경 사항�
 profiles-activity-card-activity-options = 활동 옵션
 # Context: activity_card
 profiles-activity-card-copy-activity = 활동 복사
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify 듣는 중
 # Context: activity_row
 profiles-activity-row-show = 표시
 # Context: activity_verb

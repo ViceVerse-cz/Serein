@@ -94,6 +94,10 @@ hide-chat = Sohbeti gizle
 show-chat = Sohbeti göster
 guild-folders-mentions-above = Yukarıdaki okunmamış bahsetmelere git
 guild-folders-mentions-below = Aşağıdaki okunmamış bahsetmelere git
+settings-text-sizes = Metin boyutu
+settings-text-size-chat = Sohbet mesajları
+settings-text-size-channels = Kanal listesi
+settings-text-size-members = Üye listesi
 search-conversation = Bu görüşmeyi arayın
 show-member-list = Üye listesini göster
 pinned-messages = Sabitlenmiş mesajlar
@@ -2089,8 +2093,6 @@ profile-edit-show-you-have-unsaved-changes = Kaydedilmemiş değişiklikleriniz 
 profiles-activity-card-activity-options = Etkinlik seçenekleri
 # Context: activity_card
 profiles-activity-card-copy-activity = Etkinliği kopyala
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify'ı dinlemek
 # Context: activity_row
 profiles-activity-row-show = Göstermek
 # Context: activity_verb

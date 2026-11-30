@@ -407,7 +407,7 @@ fn category_header(
 	// `None` leaves the count out of the tooltip and accessible label.
 	count: Option<usize>,
 	collapsed: bool,
-	row_height: f32,
+	(row_height, text_size): (f32, f32),
 	draggable: bool,
 ) -> egui::Response {
 	let colors = design::palette(ui);
@@ -443,7 +443,7 @@ fn category_header(
 	);
 	let mut job = egui::text::LayoutJob::simple_singleline(
 		crate::emoji::presentation(name).to_uppercase(),
-		egui::FontId::new(12.0, crate::design::semibold_family(ui.ctx())),
+		egui::FontId::new(text_size, crate::design::semibold_family(ui.ctx())),
 		color,
 	);
 	job.wrap.max_width = (rect.width() - 24.0).max(10.0);
@@ -777,6 +777,8 @@ impl MessagingUi {
 		}
 		let dm_list = self.guild.is_none();
 		let row_height = if dm_list { 44.0 } else { CHANNEL_ROW };
+		let text_scale = f32::from(self.text_sizes.channels) / 100.0;
+		let name_size = 15.0 * text_scale;
 		// An empty DM remainder still gets its "no conversations" line under the heading.
 		let empty_dms = dm_list
 			&& matches!(
@@ -911,7 +913,7 @@ impl MessagingUi {
 								&crate::i18n::translate(Heading::MessageRequests.key()),
 								(!hidden).then_some(count),
 								collapsed,
-								row_height,
+								(row_height, 12.0 * text_scale),
 								false,
 							);
 							// The count stays visible while folded, so a hidden list still reports,
@@ -958,7 +960,7 @@ impl MessagingUi {
 								&category.name,
 								Some(count),
 								collapsed,
-								row_height,
+								(row_height, 12.0 * text_scale),
 								draggable,
 							);
 							if draggable && response.drag_started_by(egui::PointerButton::Primary) {
@@ -1364,7 +1366,7 @@ impl MessagingUi {
 								direct_user.is_some_and(|user| voice_users.contains(&user.id));
 							let mut show_name = |ui: &mut egui::Ui| {
 								ui.allocate_ui_with_layout(
-									egui::vec2(ui.available_width(), 18.0),
+									egui::vec2(ui.available_width(), 18.0_f32.max(name_size + 2.0)),
 									egui::Layout::left_to_right(egui::Align::Center),
 									|ui| {
 										ui.spacing_mut().item_spacing.x = 5.0;
@@ -1381,7 +1383,7 @@ impl MessagingUi {
 													ui,
 													user,
 													&label,
-													15.0,
+													name_size,
 													(name_color, None, colors.sidebar),
 													egui::Sense::hover(),
 													trailing,
@@ -1398,7 +1400,7 @@ impl MessagingUi {
 										} else {
 											ui.add(
 												egui::Label::new(
-													design::medium(ui, &label, 15.0)
+													design::medium(ui, &label, name_size)
 														.color(name_color),
 												)
 												.truncate()
