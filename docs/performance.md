@@ -1300,7 +1300,8 @@ dependencies. The process samples use macOS `proc_pid_rusage` physical footprint
 and RSS. All input and artwork were synthetic. The hidden-window results below
 are for macOS only. eframe takes the logic-only path when a window reports itself
 minimized or occluded, and winit reports no occlusion on Windows, so a tray-hidden
-Windows window is not confirmed to take that path.
+Windows window that is not minimized can still take full passes; these savings were
+not measured there.
 
 A temporary 640 × 400 logical-pixel eframe probe hid after four seconds, replaced
 one generated 1024 × 1024 texture every 250 ms for 20 ticks while hidden, and
