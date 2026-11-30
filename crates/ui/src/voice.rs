@@ -3579,10 +3579,11 @@ impl MessagingUi {
 		};
 		let bar = ui.max_rect();
 		// A narrow stage sheds secondary controls (view toggles, device chevrons, then
-		// share/more) before anything overlaps; mute, camera and hang-up always stay.
+		// share/more) before shrinking the primary call controls.
 		let actions = 2.0 * 48.0;
-		let show_deafen = bar.width() - 2.0 * STAGE_MARGIN >= 3.0 * 48.0 + BAR_GAP + HANG_UP;
-		let media_buttons = if show_deafen { 3.0 * 48.0 } else { 2.0 * 48.0 };
+		let media_button =
+			((bar.width() - 2.0 * STAGE_MARGIN - BAR_GAP - HANG_UP) / 3.0).clamp(32.0, 48.0);
+		let media_buttons = 3.0 * media_button;
 		let essential = media_buttons + BAR_GAP + HANG_UP;
 		let side = [watched.is_some(), focused, screen_focused]
 			.iter()
@@ -3626,7 +3627,7 @@ impl MessagingUi {
 				} else {
 					crate::icons::Icon::Microphone
 				},
-				48.0,
+				media_button,
 				voice_toggles && (can_speak || state.demo),
 				if muted { colors.danger } else { STAGE_TEXT },
 				if muted { "Unmute" } else { "Mute" },
@@ -3651,23 +3652,21 @@ impl MessagingUi {
 				);
 				self.voice_settings_popup(&settings, state.demo, true, true);
 			}
-			if show_deafen {
-				let label = if deafened { "Undeafen" } else { "Deafen" };
-				deafen_clicked = control(
-					ui,
-					if deafened {
-						crate::icons::Icon::HeadphonesSlash
-					} else {
-						crate::icons::Icon::Headphones
-					},
-					48.0,
-					voice_toggles,
-					if deafened { colors.danger } else { STAGE_TEXT },
-					label,
-					label,
-				)
-				.clicked();
-			}
+			let label = if deafened { "Undeafen" } else { "Deafen" };
+			deafen_clicked = control(
+				ui,
+				if deafened {
+					crate::icons::Icon::HeadphonesSlash
+				} else {
+					crate::icons::Icon::Headphones
+				},
+				media_button,
+				voice_toggles,
+				if deafened { colors.danger } else { STAGE_TEXT },
+				label,
+				label,
+			)
+			.clicked();
 			camera_clicked = control(
 				ui,
 				if camera {
@@ -3675,7 +3674,7 @@ impl MessagingUi {
 				} else {
 					crate::icons::Icon::VideoSlash
 				},
-				48.0,
+				media_button,
 				controls && (camera || can_camera),
 				if camera { colors.positive } else { STAGE_TEXT },
 				if camera {
