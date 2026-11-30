@@ -8,12 +8,13 @@ the focused accessibility element. A label selection has no keyboard focus, so
 the tree reported the window and the selection was unreachable. When no widget
 has keyboard focus, the label holding the selection's primary end is now
 reported as the AccessKit focus, unless its node has no role. Keyboard focus
-is unchanged.
+is unchanged. `Context::register_accesskit_parent` is public, so an app can
+create a label's node where it is laid out, before the widget is shown.
 ---
- crates/egui/src/context.rs                           | 23 +++++++++++++++++++++++
+ crates/egui/src/context.rs                           | 30 +++++++++++++++++++++++++++++-
  crates/egui/src/pass_state.rs                        |  3 +++
  crates/egui/src/text_selection/label_text_selection.rs | 10 ++++++++++
- 3 files changed, 36 insertions(+)
+ 3 files changed, 42 insertions(+), 1 deletion(-)
 
 diff --git a/crates/egui/src/context.rs b/crates/egui/src/context.rs
 index 5b73ec6b..7f760b5d 100644
@@ -46,7 +47,7 @@ index 5b73ec6b..7f760b5d 100644
                      .filter(|id| state.nodes.contains_key(id))
                      .map_or(root_id, |id| id.accesskit_id());
                  // The `(id, node)` pairs of the coming `accesskit::TreeUpdate`:
-@@ -4277,6 +4287,19 @@ impl Context {
+@@ -4277,6 +4287,24 @@ impl Context {
          })
      }
  
@@ -63,7 +64,13 @@ index 5b73ec6b..7f760b5d 100644
 +        });
 +    }
 +
-     pub(crate) fn register_accesskit_parent(&self, id: Id, parent_id: Id) {
+-    pub(crate) fn register_accesskit_parent(&self, id: Id, parent_id: Id) {
++    /// Make `parent_id` the AccessKit parent of the node with this id.
++    ///
++    /// A widget's own [`Ui::interact`](crate::Ui::interact) does this; call it to create the
++    /// node with [`Self::accesskit_node_builder`] before the widget is shown, so the node takes
++    /// its place among its siblings in reading order.
++    pub fn register_accesskit_parent(&self, id: Id, parent_id: Id) {
          self.write(|ctx| {
              if let Some(state) = ctx.viewport().this_pass.accesskit_state.as_mut() {
 diff --git a/crates/egui/src/pass_state.rs b/crates/egui/src/pass_state.rs

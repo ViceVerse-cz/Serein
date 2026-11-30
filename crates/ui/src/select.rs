@@ -162,6 +162,8 @@ impl Surface {
 		for art in &artwork {
 			paint_artwork(ui, art);
 		}
+		// Label the band now, so it reads in layout order among the inline widgets around it.
+		describe(ui, band, response.rect, name, &galley.job.text);
 		self.runs.push(Run {
 			band,
 			galley_pos,
@@ -325,7 +327,7 @@ impl Surface {
 						run.rect,
 						mapped::Source::Native(run.galley.clone()),
 					);
-					describe(ui, run.band, run.rect, run.name, &run.galley.job.text);
+					bound(ui, run.band, run.rect, run.name);
 					let color = if run.painted {
 						Color32::TRANSPARENT
 					} else {
@@ -400,7 +402,7 @@ impl Surface {
 			} else {
 				ui.visuals().text_color()
 			};
-			describe(ui, run.band, run.rect, run.name, &run.galley.job.text);
+			bound(ui, run.band, run.rect, run.name);
 			mapped::native(ui, &response, run.galley_pos, run.galley, color, order);
 		}
 		for embed in &embeds[embedded..] {
@@ -740,24 +742,38 @@ pub fn request_copy(ctx: &egui::Context) {
 	}
 }
 
-/// Make a band an accessible label. macOS answers `AXSelectedText` only for a label (or
+/// Make a band an accessible label where its text is laid out, so the label reads in order
+/// with the inline widgets around it. macOS answers `AXSelectedText` only for a label (or
 /// document) node with text-run children, which `mapped::native` adds to this same node.
 fn describe(ui: &egui::Ui, band: Id, rect: Rect, name: Name, text: &str) {
+	if name == Name::Unnamed || text.is_empty() {
+		return;
+	}
+	// `finish` registers the band's widget later; its node belongs to this `Ui` already.
+	ui.ctx().register_accesskit_parent(band, ui.unique_id());
+	ui.ctx().accesskit_node_builder(band, |node| {
+		node.set_role(egui::accesskit::Role::Label);
+		node.set_value(text);
+		if !ui.is_enabled() {
+			node.set_disabled();
+		}
+	});
+	bound(ui, band, rect, name);
+}
+
+/// Bound a labelled band by its whole run: `finish` shows the band's widget, which reports only
+/// its first piece.
+fn bound(ui: &egui::Ui, band: Id, rect: Rect, name: Name) {
 	if name == Name::Unnamed {
 		return;
 	}
 	ui.ctx().accesskit_node_builder(band, |node| {
-		node.set_role(egui::accesskit::Role::Label);
-		node.set_value(text);
 		node.set_bounds(egui::accesskit::Rect {
 			x0: rect.min.x.into(),
 			y0: rect.min.y.into(),
 			x1: rect.max.x.into(),
 			y1: rect.max.y.into(),
 		});
-		if !ui.is_enabled() {
-			node.set_disabled();
-		}
 	});
 }
 
@@ -1121,10 +1137,13 @@ mod tests {
 			ctx.enable_accesskit();
 			let ends = std::cell::Cell::new((Pos2::ZERO, Pos2::ZERO));
 			let band = std::cell::Cell::new(Id::NULL);
+			let mention = std::cell::Cell::new(Id::NULL);
+			let next = std::cell::Cell::new(Id::NULL);
 			let text = "accessible selection";
 			let mut render = |ui: &mut egui::Ui| {
 				let mut surface = Surface::new(ui, "accessible");
 				band.set(surface.base.with(0));
+				next.set(surface.base.with(1));
 				let (pos, galley, response) =
 					egui::Label::new(text).selectable(false).layout_in_ui(ui);
 				let middle = galley.size().y / 2.0;
@@ -1132,6 +1151,12 @@ mod tests {
 					pos + egui::vec2(0.1, middle),
 					pos + egui::vec2(galley.size().x + 1.0, middle),
 				));
+				surface.named_run(ui, &response, pos, galley, Vec::new(), name);
+				// An inline mention laid out after the text, before the next run.
+				mention.set(ui.button("@mention").id);
+				let (pos, galley, response) = egui::Label::new("after the mention")
+					.selectable(false)
+					.layout_in_ui(ui);
 				surface.named_run(ui, &response, pos, galley, Vec::new(), name);
 				surface.finish(ui);
 			};
@@ -1173,6 +1198,23 @@ mod tests {
 				.expect("the band has a node");
 			assert_eq!(node.role(), egui::accesskit::Role::Label);
 			assert_eq!(node.value(), Some(text));
+			// Screen readers read children in order: each run's label sits where it was laid
+			// out, around the inline mention, not after it.
+			let order = [id, mention.get().accesskit_id(), next.get().accesskit_id()];
+			let siblings = update
+				.nodes
+				.iter()
+				.map(|(_, node)| node.children())
+				.find(|children| children.contains(&id))
+				.expect("the band has a parent");
+			let positions: Vec<_> = order
+				.iter()
+				.map(|id| siblings.iter().position(|child| child == id))
+				.collect();
+			assert!(
+				positions.is_sorted() && positions.iter().all(Option::is_some),
+				"reading order {positions:?}"
+			);
 			assert!(node.text_selection().is_some() && !node.children().is_empty());
 			assert_eq!(
 				update.focus, id,

@@ -4300,7 +4300,12 @@ impl Context {
         });
     }
 
-    pub(crate) fn register_accesskit_parent(&self, id: Id, parent_id: Id) {
+    /// Make `parent_id` the AccessKit parent of the node with this id.
+    ///
+    /// A widget's own [`Ui::interact`](crate::Ui::interact) does this; call it to create the
+    /// node with [`Self::accesskit_node_builder`] before the widget is shown, so the node takes
+    /// its place among its siblings in reading order.
+    pub fn register_accesskit_parent(&self, id: Id, parent_id: Id) {
         self.write(|ctx| {
             if let Some(state) = ctx.viewport().this_pass.accesskit_state.as_mut() {
                 state.parent_map.insert(id, parent_id);

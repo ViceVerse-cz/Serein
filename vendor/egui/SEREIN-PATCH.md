@@ -48,7 +48,7 @@ with #8885, so those three patches were dropped when moving to this revision.
 | 0027 | Serein | `egui-winit` | A pasted lone file path also sends the image copied beside it, described under image paste below. |
 | 0028 | Serein | `epaint`, `egui` | `FontTweak::color_transfer_function` gives one face its own coverage ramp, described below. The font tweak UI hunk moved to `style/text_style.rs` (#8977). |
 | 0029 | Serein | `eframe`, `egui-wgpu`, `egui-winit` | Bounds deferred native input and applies managed texture updates and frees while hidden. |
-| 0030 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, described below. |
+| 0030 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, and `Context::register_accesskit_parent` is public; described below. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -125,6 +125,9 @@ edit (Serein's composer) stays both the keyboard and accessibility focus while a
 selected. Limits: a selection across several labels reports only the primary end's label, whose own
 `AXSelectedText` holds that label's part; Serein's bidi selection engine does not use label
 selection and is not reported.
+`Context::register_accesskit_parent` is public so Serein creates a selection band's label node where
+the text is laid out, keeping it in reading order before the inline mentions and code blocks that
+follow it.
 
 ## Serein patch: paint-only frames
 
