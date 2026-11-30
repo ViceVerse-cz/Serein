@@ -1180,6 +1180,7 @@ struct Desktop {
 	system_theme: platform::system_theme::SystemTheme,
 	tray_error: Option<&'static str>,
 	tray_window: tray_window::State,
+	restart_on_exit: bool,
 	/// Native menu bar, retitled whenever the interface language changes.
 	#[cfg(target_os = "macos")]
 	app_menu: Option<(platform::app_menu::AppMenu, ui::i18n::Language)>,
@@ -2793,6 +2794,7 @@ impl Desktop {
 			gsync,
 			tray: None,
 			tray_window,
+			restart_on_exit: false,
 			#[cfg(target_os = "macos")]
 			app_menu,
 			instance: Default::default(),
@@ -3221,6 +3223,12 @@ impl Desktop {
 			ctx.request_repaint_after(delay);
 		}
 		self.messaging.reading_status = self.reading.status();
+	}
+	fn request_app_restart(&mut self, ctx: &egui::Context) {
+		if !self.fixture_only && !self.state.demo {
+			self.restart_on_exit = true;
+			self.tray_window.quit(ctx);
+		}
 	}
 	/// Applies mute (bit 1) and deafen (bit 2) toggles from a hotkey or the tray.
 	fn toggle_voice(&mut self, toggles: u8) {
@@ -6139,6 +6147,27 @@ impl eframe::App for Desktop {
 		matches!(event, winit::event::DeviceEvent::MouseMotion { .. }).then_some(false)
 	}
 	fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+		let mut restart = false;
+		if raw_input.focused && !self.fixture_only && !self.state.demo {
+			raw_input.events.retain(|event| {
+				if let egui::Event::Key {
+					key: egui::Key::R,
+					pressed: true,
+					repeat,
+					modifiers,
+					..
+				} = event && modifiers.matches_exact(egui::Modifiers::COMMAND)
+				{
+					restart |= !*repeat;
+					false
+				} else {
+					true
+				}
+			});
+		}
+		if restart {
+			self.request_app_restart(ctx);
+		}
 		// Before the pass begins, so the whole frame resolves System to the same theme.
 		self.sync_system_theme(ctx);
 		if self.maximize_after_show
@@ -6254,10 +6283,26 @@ impl eframe::App for Desktop {
 		diagnostics::flush(std::time::Duration::from_millis(500));
 		// Later launches start a new client instead of waking this one while it shuts down.
 		self.instance.release();
-		if self.updater.finish_restart().is_err() {
-			eprintln!(
+		match self.updater.finish_restart() {
+			Ok(false) if self.restart_on_exit => {
+				let launched = std::env::current_exe().and_then(|executable| {
+					#[cfg(target_os = "linux")]
+					let executable = std::env::var_os("APPIMAGE")
+						.map(std::path::PathBuf::from)
+						.filter(|path| path.is_absolute())
+						.unwrap_or(executable);
+					std::process::Command::new(executable)
+						.args(std::env::args_os().skip(1))
+						.spawn()
+				});
+				if launched.is_err() {
+					eprintln!("Could not relaunch Serein.");
+				}
+			}
+			Err(_) => eprintln!(
 				"Could not hand off the prepared update. The installed app was not replaced."
-			);
+			),
+			Ok(_) => {}
 		}
 	}
 	/// One UI frame: pumps workers, expires challenges, renders and drains commands.
@@ -6465,12 +6510,18 @@ impl eframe::App for Desktop {
 			}
 		}
 		#[cfg(target_os = "linux")]
-		let quitting = tray_events.contains(&platform::tray::Event::Quit);
+		let quitting = tray_events.iter().any(|event| {
+			matches!(
+				event,
+				platform::tray::Event::Quit | platform::tray::Event::Restart
+			)
+		});
 		for event in tray_events {
 			match event {
 				platform::tray::Event::Quit => {
 					self.tray_window.quit(ctx);
 				}
+				platform::tray::Event::Restart => self.request_app_restart(ctx),
 				platform::tray::Event::Show => self.tray_window.show(ctx),
 				platform::tray::Event::ToggleMute => self.toggle_voice(1),
 				platform::tray::Event::ToggleDeafen => self.toggle_voice(2),
@@ -7856,6 +7907,7 @@ impl eframe::App for Desktop {
 				}
 				Some(ui::dialog::Choice::Cancelled) => {
 					self.updater.cancel_restart();
+					self.restart_on_exit = false;
 					self.confirming_close = false;
 					self.tray_window.cancel_quit();
 					self.extension_close_pending = false;
