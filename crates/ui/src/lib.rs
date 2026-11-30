@@ -2983,6 +2983,7 @@ impl MessagingUi {
 														colors.text_strong,
 														egui::Sense::hover(),
 														true,
+														false,
 													);
 													ui.add(
 														egui::Label::new(

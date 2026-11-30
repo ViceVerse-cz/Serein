@@ -4272,10 +4272,10 @@ fn card_view(
 											egui::Sense::click()
 										},
 										true,
+										true,
 									);
 									if !full
 										&& !user.webhook && name
-										.on_hover_cursor(egui::CursorIcon::PointingHand)
 										.on_hover_text(crate::i18n::translate(
 											"profiles-view-full-profile",
 										))
@@ -4314,7 +4314,12 @@ fn card_view(
 							// Username, pronouns, server tag and badges share one wrapping row.
 							ui.horizontal_wrapped(|ui| {
 								ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-								ui.label(RichText::new(identity.join(" • ")).size(15.0));
+								ui.add(
+									egui::Label::new(
+										RichText::new(identity.join(" • ")).size(15.0),
+									)
+									.selectable(true),
+								);
 								if let Some(clan) = clan {
 									clan_chip(ui, &theme, avatars, clan, state.demo);
 								}
@@ -4346,7 +4351,8 @@ fn card_view(
 										.size(14.0)
 										.color(theme.muted),
 								)
-								.truncate(),
+								.truncate()
+								.selectable(true),
 							);
 							if thought.is_some() && (!icon_badges.is_empty() || manage_badges) {
 								ui.horizontal_wrapped(|ui| {

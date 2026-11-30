@@ -1156,8 +1156,9 @@ impl MessagingUi {
 									crate::design::row_highlight(ui, colors.hover, 1.0),
 								);
 							}
-							if dm_list
-								&& channel.kind == 1 && let Some(user) = channel.recipients.first()
+							if active
+								&& dm_list && channel.kind == 1
+								&& let Some(user) = channel.recipients.first()
 							{
 								self.avatars.paint_nameplate(
 									ui,
