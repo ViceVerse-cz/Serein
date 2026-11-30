@@ -7543,26 +7543,20 @@ mod tests {
 			output.drop_without_applying_deltas();
 		}
 		// The thread's introduction leads, then its starter, then the replies.
+		let reply = Id(thread.0 + 10);
 		assert_eq!(
-			view.rows
-				.iter()
-				.take(2)
-				.map(|(id, _)| *id)
-				.collect::<Vec<_>>(),
-			vec![INTRO, thread]
+			view.rows.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+			vec![INTRO, thread, reply, Id(thread.0 + 20)]
 		);
-		for label in [
-			"The message that started it all",
-			"Thread started from this message",
-		] {
-			assert!(
-				painted.iter().any(|t| t == label),
-				"missing {label}: {painted:?}"
-			);
-		}
+		// The fixture's own content, not interface copy, shows that the starter row is painted.
+		assert!(
+			painted
+				.iter()
+				.any(|t| t == "The message that started it all"),
+			"the starter is painted: {painted:?}"
+		);
 		// The starter is the first reply's previous row when painting too: a same-day reply by
 		// its author is grouped under it, and is measured under the key the layout pass gave it.
-		let reply = Id(thread.0 + 10);
 		let grouping = RowGrouping {
 			starts_day: false,
 			grouped: true,

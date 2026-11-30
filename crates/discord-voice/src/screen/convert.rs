@@ -73,11 +73,16 @@ pub(crate) fn bgra_to_yuv420(
 	output: &mut [u8],
 ) -> Result<(), &'static str> {
 	validate_frame(frame)?;
+	// Both sides are even, so the 4:2:0 size is exact. A size that overflows matches no buffer.
+	let picture_len = width
+		.checked_mul(height)
+		.and_then(|pixels| pixels.checked_mul(3))
+		.map(|bytes| bytes / 2);
 	if width == 0
 		|| height == 0
 		|| !width.is_multiple_of(2)
 		|| !height.is_multiple_of(2)
-		|| output.len() != width * height * 3 / 2
+		|| picture_len != Some(output.len())
 	{
 		return Err("Invalid screen encoder picture size");
 	}
@@ -451,6 +456,9 @@ mod tests {
 		assert_eq!(&out[..4], &[16, 235, 16, 16]);
 		assert!(bgra_to_yuv420(&frame, 3, 2, Chroma::Planar, &mut out).is_err());
 		assert!(bgra_to_yuv420(&frame, 4, 2, Chroma::Planar, &mut out[..11]).is_err());
+		// A size whose byte count overflows is rejected instead of wrapping to the buffer's.
+		let huge = 1 << (usize::BITS - 1);
+		assert!(bgra_to_yuv420(&frame, huge, 2, Chroma::Planar, &mut []).is_err());
 	}
 
 	#[test]

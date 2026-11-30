@@ -1633,7 +1633,10 @@ fn is_paste_command(modifiers: egui::Modifiers, keycode: egui::Key) -> bool {
 }
 
 /// Serein: whether pasted text is one absolute path or `file://` URI for this OS.
-fn is_file_reference(text: &str) -> bool {
+///
+/// A paste of such text is followed by [`egui::Event::PasteImage`] when the clipboard also
+/// holds an image.
+pub fn is_file_reference(text: &str) -> bool {
     let text = text.trim_end();
     !text.is_empty()
         && !text.contains(['\n', '\t'])

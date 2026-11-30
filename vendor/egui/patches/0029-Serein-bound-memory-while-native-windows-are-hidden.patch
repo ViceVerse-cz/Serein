@@ -6,17 +6,17 @@ Subject: [PATCH] Serein: bound memory while native windows are hidden
 Bound deferred input and retire stale hidden actions. Apply managed texture
 changes while wgpu runs logic without a paint or cannot acquire its surface.
 ---
- eframe/src/native/epi_integration.rs  | 219 +++++++++++++++++++++++++++++++++-
- eframe/src/native/wgpu_integration.rs |  10 ++-
- egui-wgpu/src/winit.rs                |  53 ++++++++++--
- egui-winit/src/lib.rs                 |  11 ++-
- 4 files changed, 281 insertions(+), 12 deletions(-)
+ eframe/src/native/epi_integration.rs  | 319 +++++++++++++++++++++++++++++++++-
+ eframe/src/native/wgpu_integration.rs |  10 +-
+ egui-wgpu/src/winit.rs                |  53 +++++-
+ egui-winit/src/lib.rs                 |  16 +-
+ 4 files changed, 385 insertions(+), 13 deletions(-)
 
 diff --git a/crates/eframe/src/native/epi_integration.rs b/crates/eframe/src/native/epi_integration.rs
-index 6843d55b..0d85b367 100644
+index 6843d55b..7de1a366 100644
 --- a/crates/eframe/src/native/epi_integration.rs
 +++ b/crates/eframe/src/native/epi_integration.rs
-@@ -11,8 +11,128 @@ use egui::{DeferredViewportUiCallback, ViewportBuilder, ViewportId};
+@@ -11,8 +11,160 @@ use egui::{DeferredViewportUiCallback, ViewportBuilder, ViewportId};
  use egui_winit::{EventResponse, WindowSettings};
 
  use crate::epi;
@@ -25,25 +25,62 @@ index 6843d55b..0d85b367 100644
 +// Preserve one paste at Serein's 16-megapixel clipboard limit during a brief redraw delay.
 +const MAX_DEFERRED_INPUT_PAYLOAD: usize = 64 * 1024 * 1024;
 +
++/// The state a deferred event leaves in egui, which a later event of the same kind replaces.
++#[derive(PartialEq, Eq, Hash)]
++enum Settled {
++    Key(egui::Key),
++    Button(usize),
++    Touch(u64, u64),
++    FocusLost,
++    Modifiers,
++    PointerGone,
++    Wheel,
++    Ime,
++}
++
++/// The state `event` settles, and whether it ends it (a release) instead of starting it.
++///
++/// Dropping the last such event would leave egui latched: a held key, modifier, button or
++/// touch, a scroll gesture that never ends, or a composition that is never cleared.
++fn settles(event: &egui::Event) -> Option<(Settled, bool)> {
++    use egui::{Event, ImeEvent, TouchPhase};
++
++    let ended = |phase: &TouchPhase| matches!(phase, TouchPhase::End | TouchPhase::Cancel);
++    Some(match event {
++        Event::Key { key, pressed, .. } => (Settled::Key(*key), !pressed),
++        Event::PointerButton {
++            button, pressed, ..
++        } => (Settled::Button(*button as usize), !pressed),
++        Event::Touch {
++            device_id,
++            id,
++            phase,
++            ..
++        } => (Settled::Touch(device_id.0, id.0), ended(phase)),
++        // Regained focus is in `RawInput::focused`; only the loss resets keys and modifiers.
++        Event::WindowFocused(false) => (Settled::FocusLost, true),
++        Event::ModifiersChanged(modifiers) => (Settled::Modifiers, modifiers.is_none()),
++        Event::PointerGone => (Settled::PointerGone, true),
++        // Moves only carry scroll distance. The other phases set whether a gesture is active.
++        Event::MouseWheel { phase, .. } if *phase != TouchPhase::Move => {
++            (Settled::Wheel, ended(phase))
++        }
++        Event::Ime(ImeEvent::Preedit { text, .. }) => (Settled::Ime, text.is_empty()),
++        Event::Ime(ImeEvent::Commit(_)) => (Settled::Ime, true),
++        _ => return None,
++    })
++}
++
 +fn bound_deferred_input(input: &mut egui::RawInput, mut remaining_payload: usize) {
-+    use egui::{Event, ImeEvent, TouchPhase, accesskit::ActionData};
++    use egui::{Event, ImeEvent, accesskit::ActionData};
 +
 +    if !input.focused && input.viewport().visible() == Some(false) {
 +        // A parked window can be absent for hours. Retire stale input while still delivering
-+        // releases to the first painted pass, so held keys, buttons and touches can settle.
-+        input.events.retain(|event| {
-+            matches!(
-+                event,
-+                Event::WindowFocused(false)
-+                    | Event::PointerGone
-+                    | Event::Key { pressed: false, .. }
-+                    | Event::PointerButton { pressed: false, .. }
-+                    | Event::Touch {
-+                        phase: TouchPhase::End | TouchPhase::Cancel,
-+                        ..
-+                    }
-+            )
-+        });
++        // what ends a state to the first painted pass, so held keys, modifiers, buttons, touches,
++        // scroll gestures and compositions can settle.
++        input
++            .events
++            .retain(|event| settles(event).is_some_and(|(_, ends)| ends));
 +        input.events.dedup();
 +        input.hovered_files = Vec::new();
 +        input.dropped_files = Vec::new();
@@ -60,24 +97,17 @@ index 6843d55b..0d85b367 100644
 +
 +    let mut excess = input.events.len().saturating_sub(MAX_DEFERRED_INPUT_ITEMS);
 +    if excess > 0 {
-+        // Trim the oldest events, but keep the last state of each key and button and the focus
-+        // loss that resets them. A dropped release would otherwise leave its key held.
-+        let mut keys = std::collections::HashSet::new();
-+        let mut buttons = [false; egui::NUM_POINTER_BUTTONS];
-+        let mut lost_focus = false;
++        // Trim the oldest events, but keep the last event of each state: a dropped release
++        // would otherwise leave its key, modifier, button, touch, scroll or composition latched.
++        // Few states exist (keys, buttons, active touches), so the kept events fit the item
++        // cap. `keep_recent` below still enforces it should a device report hundreds of touches.
++        let mut seen = std::collections::HashSet::new();
 +        // Newest first, so `pop` below walks the events oldest first.
 +        let mut settles_state: Vec<bool> = input
 +            .events
 +            .iter()
 +            .rev()
-+            .map(|event| match event {
-+                Event::Key { key, .. } => keys.insert(*key),
-+                Event::PointerButton { button, .. } => {
-+                    !core::mem::replace(&mut buttons[*button as usize], true)
-+                }
-+                Event::WindowFocused(false) => !core::mem::replace(&mut lost_focus, true),
-+                _ => false,
-+            })
++            .map(|event| settles(event).is_some_and(|(state, _)| seen.insert(state)))
 +            .collect();
 +        input.events.retain(|_| {
 +            let keep = settles_state.pop().unwrap_or(false) || excess == 0;
@@ -111,13 +141,15 @@ index 6843d55b..0d85b367 100644
 +    };
 +    // A pasted file path arrives just before the image copied beside it, and the app attaches
 +    // the image. Charge the image first, so a full budget drops the path instead of the image.
++    // Any other text followed by an image is a paste of its own and is charged in order.
 +    let mut image_fits = None;
 +    let mut fitting = Vec::with_capacity(input.events.len());
 +    for (index, event) in input.events.iter().enumerate() {
 +        fitting.push(match image_fits.take() {
 +            Some(fit) => fit,
 +            None => {
-+                if matches!(event, Event::Paste(_))
++                if let Event::Paste(text) = event
++                    && egui_winit::is_file_reference(text)
 +                    && let Some(image @ Event::PasteImage(_)) = input.events.get(index + 1)
 +                {
 +                    image_fits = Some(fits(payload(image)));
@@ -145,7 +177,7 @@ index 6843d55b..0d85b367 100644
  pub fn viewport_builder(
      egui_zoom_factor: f32,
      event_loop: &ActiveEventLoop,
-@@ -396,18 +516,19 @@ impl EpiIntegration {
+@@ -396,18 +548,19 @@ impl EpiIntegration {
          &mut self,
          app: &mut dyn epi::App,
          raw_input: egui::RawInput,
@@ -167,7 +199,7 @@ index 6843d55b..0d85b367 100644
 
          if close_requested {
              let canceled = logic_output
-@@ -426,8 +547,10 @@ impl EpiIntegration {
+@@ -426,8 +579,10 @@ impl EpiIntegration {
          app: &mut dyn epi::App,
          new_input: egui::RawInput,
      ) -> egui::RawInput {
@@ -178,7 +210,7 @@ index 6843d55b..0d85b367 100644
 
          raw_input.time = Some(self.beginning.elapsed().as_secs_f64());
 
-@@ -544,4 +667,96 @@ pub fn load_egui_memory(_storage: Option<&dyn epi::Storage>) -> Option<egui::Mem
+@@ -544,4 +699,164 @@ pub fn load_egui_memory(_storage: Option<&dyn epi::Storage>) -> Option<egui::Mem
      }
      #[cfg(not(feature = "persistence"))]
      None
@@ -242,37 +274,105 @@ index 6843d55b..0d85b367 100644
 +    }
 +
 +    #[test]
-+    fn trimmed_input_keeps_a_release_and_prefers_a_pasted_image_over_its_path() {
++    fn trimmed_input_settles_held_state_and_pairs_only_a_path_with_its_image() {
++        use egui::{Modifiers, PointerButton, TouchDeviceId, TouchId, TouchPhase};
++
 +        let key = |pressed| Event::Key {
 +            key: egui::Key::A,
 +            physical_key: None,
 +            pressed,
 +            repeat: false,
-+            modifiers: egui::Modifiers::NONE,
++            modifiers: Modifiers::CTRL,
++        };
++        let button = |pressed| Event::PointerButton {
++            pos: egui::Pos2::ZERO,
++            button: PointerButton::Primary,
++            pressed,
++            modifiers: Modifiers::CTRL,
++        };
++        let touch = |phase| Event::Touch {
++            device_id: TouchDeviceId(1),
++            id: TouchId(7),
++            phase,
++            pos: egui::Pos2::ZERO,
++            force: None,
++        };
++        let wheel = |phase| Event::MouseWheel {
++            unit: egui::MouseWheelUnit::Point,
++            delta: egui::Vec2::ZERO,
++            phase,
++            source: egui::MouseWheelSource::Trackpad,
++            modifiers: Modifiers::NONE,
++        };
++        let preedit = |text: &str| {
++            Event::Ime(egui::ImeEvent::Preedit {
++                text: text.into(),
++                active_range_chars: None,
++            })
 +        };
 +        let image = Event::PasteImage(std::sync::Arc::new(egui::ColorImage::filled(
 +            [2, 1],
 +            egui::Color32::WHITE,
 +        )));
++
++        // Everything is held when the window stops painting...
++        let ctx = egui::Context::default();
++        let held = vec![
++            Event::ModifiersChanged(Modifiers::CTRL),
++            key(true),
++            button(true),
++            touch(TouchPhase::Start),
++            wheel(TouchPhase::Start),
++            preedit("ni"),
++        ];
++        ctx.run_ui(
++            RawInput {
++                events: held,
++                ..Default::default()
++            },
++            |_| {},
++        )
++        .drop_without_applying_deltas();
++        assert!(ctx.input(|input| input.modifiers.ctrl && input.any_touches()));
++
++        // ...and released before a burst of motion pushes the releases past the item cap.
++        let released = [
++            Event::ModifiersChanged(Modifiers::NONE),
++            key(false),
++            button(false),
++            touch(TouchPhase::End),
++            wheel(TouchPhase::End),
++            preedit(""),
++        ];
 +        let mut input = RawInput::default();
-+        input.events.extend([key(true), key(false)]);
-+        input.events.extend(std::iter::repeat_n(
-+            Event::MouseMoved(egui::vec2(1.0, 2.0)),
-+            MAX_DEFERRED_INPUT_ITEMS,
-+        ));
++        input.events.extend(released.clone());
++        input.events.extend(
++            (0..MAX_DEFERRED_INPUT_ITEMS + 44)
++                .map(|x| Event::PointerMoved(egui::pos2(x as f32, 0.0))),
++        );
++        // An unrelated text beside an image is its own paste. A path gives way to its image.
++        input.events.push(Event::Paste("text".into()));
++        input.events.push(image.clone());
 +        input.events.push(Event::Paste("/shot.png".into()));
 +        input.events.push(image.clone());
-+        input.events.push(Event::Paste("text".into()));
 +
-+        // Twelve bytes hold the image and the later text, but not the image's path too.
-+        bound_deferred_input(&mut input, 12);
++        // Twenty bytes hold the text and both images, but not the second image's path too.
++        bound_deferred_input(&mut input, 20);
 +
 +        assert_eq!(input.events.len(), MAX_DEFERRED_INPUT_ITEMS - 1);
-+        assert_eq!(input.events.first(), Some(&key(false)));
++        assert_eq!(input.events[..released.len()], released);
 +        assert_eq!(
-+            input.events[input.events.len() - 2..],
-+            [image, Event::Paste("text".into())]
++            input.events[input.events.len() - 3..],
++            [Event::Paste("text".into()), image.clone(), image]
 +        );
++
++        ctx.run_ui(input, |_| {}).drop_without_applying_deltas();
++        ctx.input(|input| {
++            assert!(input.modifiers.is_none());
++            assert!(input.keys_down.is_empty());
++            assert!(!input.pointer.any_down());
++            assert!(!input.any_touches());
++        });
 +    }
 +}
 diff --git a/crates/eframe/src/native/wgpu_integration.rs b/crates/eframe/src/native/wgpu_integration.rs
@@ -401,10 +501,10 @@ index 218987e9..2a3d7923 100644
          self.depth_texture_view
              .retain(|id, _| active_viewports.contains(id));
 diff --git a/crates/egui-winit/src/lib.rs b/crates/egui-winit/src/lib.rs
-index c00b5906..c5eed827 100644
+index 51b7a0fb..329228bd 100644
 --- a/crates/egui-winit/src/lib.rs
 +++ b/crates/egui-winit/src/lib.rs
-@@ -879,12 +879,19 @@ impl State {
+@@ -891,12 +891,19 @@ impl State {
          if !self.is_pointer_in_window() && !self.any_pointer_button_down {
              return false;
          }
@@ -426,3 +526,17 @@ index c00b5906..c5eed827 100644
      }
 
      /// Returns `true` when the pointer is currently inside the window.
+@@ -1625,9 +1632,12 @@ fn is_paste_command(modifiers: egui::Modifiers, keycode: egui::Key) -> bool {
+         || (cfg!(target_os = "windows") && modifiers.shift && keycode == egui::Key::Insert)
+ }
+
+ /// Serein: whether pasted text is one absolute path or `file://` URI for this OS.
+-fn is_file_reference(text: &str) -> bool {
++///
++/// A paste of such text is followed by [`egui::Event::PasteImage`] when the clipboard also
++/// holds an image.
++pub fn is_file_reference(text: &str) -> bool {
+     let text = text.trim_end();
+     !text.is_empty()
+         && !text.contains(['\n', '\t'])
+         && (text.starts_with("file://") || std::path::Path::new(text).is_absolute())

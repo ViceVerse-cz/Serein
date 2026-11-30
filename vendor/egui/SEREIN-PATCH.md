@@ -145,12 +145,20 @@ immediate child viewports are not repainted by a paint-only frame (Serein opens 
 ## Serein patch: hidden window memory
 
 Native logic-only passes discard stale input for hidden, unfocused windows, while retaining
-focus loss and releases needed when rendering resumes. Other deferred batches retain at most
-256 items per list and 64 MiB of input payload. Trimming drops the oldest events first but keeps
-the last event of each key and pointer button and the latest focus loss, and a pasted image is
-charged before the file path sent beside it. Hovered files describe the latest drag state.
-The winit input adapter combines consecutive raw mouse deltas, including when the app skips
+what ends a held state when rendering resumes: focus loss, key, button and touch releases,
+empty modifiers, a pointer that left, the end of a scroll gesture and an IME commit or empty
+preedit. Other deferred batches retain at most 256 items per list and 64 MiB of input payload.
+Trimming drops the oldest events first but keeps the last event of each of those states (per
+key, button and touch), so egui is not left with one latched; the 256-item cap still applies
+should more than 256 states be live. A pasted image is charged before the text sent beside it
+only when that text is a lone file path (`egui_winit::is_file_reference`, made public for
+this); other text is a paste of its own. Hovered files describe the latest drag state. The
+winit input adapter combines consecutive raw mouse deltas, including when the app skips
 motion-only repaints.
+
+A window counts as hidden when it reports itself minimized or occluded. The hidden path was
+designed and measured on macOS. winit reports no occlusion on Windows, so a Windows window
+hidden to the tray with `ViewportCommand::Visible(false)` is not confirmed to take it.
 
 The wgpu backend applies texture updates and frees during logic-only passes without presenting
 a frame. If a paint attempt cannot acquire a surface texture, it still submits queued writes and

@@ -1297,7 +1297,10 @@ Compared the local `2d10d7ad` build with the same tree plus the idle-memory fix 
 macOS 15.8.3 (24H241), Apple M2, 16 GiB RAM, and Metal at 2× display scale. Both
 fixtures used debug `--features demo` builds with pinned Rust 1.99.1 and locked
 dependencies. The process samples use macOS `proc_pid_rusage` physical footprint
-and RSS. All input and artwork were synthetic.
+and RSS. All input and artwork were synthetic. The hidden-window results below
+are for macOS only. eframe takes the logic-only path when a window reports itself
+minimized or occluded, and winit reports no occlusion on Windows, so a tray-hidden
+Windows window is not confirmed to take that path.
 
 A temporary 640 × 400 logical-pixel eframe probe hid after four seconds, replaced
 one generated 1024 × 1024 texture every 250 ms for 20 ticks while hidden, and
