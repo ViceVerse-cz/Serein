@@ -565,7 +565,10 @@ impl MessagingUi {
 			(row.width() - 40.0 - limit_width - elapsed_width - badge_width - marks).max(10.0);
 		let mut name_job = egui::text::LayoutJob::simple_singleline(
 			channel.name.clone(),
-			egui::FontId::new(15.0, design::medium_family(ui.ctx())),
+			egui::FontId::new(
+				15.0 * f32::from(self.text_sizes.channels) / 100.0,
+				design::medium_family(ui.ctx()),
+			),
 			text_color,
 		);
 		name_job.wrap.max_width = name_width;

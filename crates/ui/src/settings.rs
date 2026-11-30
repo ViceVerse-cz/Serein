@@ -1106,6 +1106,21 @@ impl MessagingUi {
 		theme_preference_cards(ui);
 		self.colour_preset_settings(ui);
 		self.custom_font.show(ui);
+		design::group(ui, "settings-text-sizes", |ui| {
+			for (index, (label, size)) in [
+				("settings-text-size-chat", &mut self.text_sizes.chat),
+				("settings-text-size-channels", &mut self.text_sizes.channels),
+				("settings-text-size-members", &mut self.text_sizes.members),
+			]
+			.into_iter()
+			.enumerate()
+			{
+				if index > 0 {
+					design::card_divider(ui);
+				}
+				design::slider_row(ui, label, None, size, model::TextSizes::RANGE, "%");
+			}
+		});
 		design::group(
 			ui,
 			&crate::i18n::translate("settings-appearance-settings-accent"),
