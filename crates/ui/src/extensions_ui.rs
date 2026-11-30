@@ -3321,6 +3321,7 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::StartScreen => {
 			"Replace the start screen's logo and text with the plugin's images and text, on this device before sign-in"
 		}
+		Capability::LocalMessages => "Show a private message preview in the current conversation",
 		Capability::Composer => "Read my draft and propose text changes",
 		Capability::Storage => "Store up to 1 MiB of local data for this account",
 		Capability::AppContext => "Read my account and current conversation details",

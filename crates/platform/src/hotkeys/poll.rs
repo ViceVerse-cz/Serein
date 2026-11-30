@@ -463,17 +463,25 @@ mod os {
 mod os {
 	use super::Modifiers;
 
-	/// A `CGKeyCode`, or a `CGMouseButton` tagged with [`MOUSE`].
+	/// A `CGKeyCode`, a `CGMouseButton` tagged with [`MOUSE`], or a side modifier's device flag
+	/// tagged with [`FLAG`].
 	pub(super) type Code = u32;
 	const MOUSE: Code = 1 << 16;
+	const FLAG: Code = 1 << 17;
 	/// `kCGEventSourceStateHIDSystemState`: the hardware state, whichever app is focused.
 	const HID_SYSTEM: i32 = 1;
+	/// Device-independent `CGEventFlags` for the held modifiers.
+	const SHIFT: u64 = 0x2_0000;
+	const CONTROL: u64 = 0x4_0000;
+	const ALTERNATE: u64 = 0x8_0000;
+	const COMMAND: u64 = 0x10_0000;
 
 	#[link(name = "CoreGraphics", kind = "framework")]
 	#[allow(unsafe_code)]
 	unsafe extern "C" {
 		fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
 		fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
+		fn CGEventSourceFlagsState(state: i32) -> u64;
 		fn CGPreflightListenEventAccess() -> bool;
 		fn CGRequestListenEventAccess() -> bool;
 	}
@@ -490,7 +498,11 @@ mod os {
 		}
 	}
 
-	pub(super) struct Keys;
+	/// `CGEventSourceKeyState` reports a right-side modifier under its left key code, so sides
+	/// are told apart by the `NX_DEVICE*KEYMASK` bits of the flags read each poll.
+	pub(super) struct Keys {
+		flags: u64,
+	}
 
 	pub(super) fn supported(name: &str) -> bool {
 		!codes(name).is_empty()
@@ -498,17 +510,24 @@ mod os {
 
 	impl Keys {
 		pub(super) fn open() -> Option<Self> {
-			Some(Self)
+			Some(Self { flags: 0 })
 		}
 
 		pub(super) fn codes(&self, name: &str) -> Vec<Code> {
 			codes(name)
 		}
 
-		pub(super) fn refresh(&mut self) {}
+		#[allow(unsafe_code)]
+		pub(super) fn refresh(&mut self) {
+			// SAFETY: a pure query of the HID system state taking a plain integer.
+			self.flags = unsafe { CGEventSourceFlagsState(HID_SYSTEM) };
+		}
 
 		#[allow(unsafe_code)]
 		pub(super) fn down(&self, code: Code) -> bool {
+			if code & FLAG != 0 {
+				return self.flags & u64::from(code & !FLAG) != 0;
+			}
 			// SAFETY: both are pure queries of the HID system state taking plain integers.
 			unsafe {
 				if code & MOUSE != 0 {
@@ -520,12 +539,11 @@ mod os {
 		}
 
 		pub(super) fn modifiers(&self) -> Modifiers {
-			let either = |left, right| self.down(left) || self.down(right);
 			Modifiers {
-				ctrl: either(0x3B, 0x3E),
-				shift: either(0x38, 0x3C),
-				alt: either(0x3A, 0x3D),
-				meta: either(0x37, 0x36),
+				ctrl: self.flags & CONTROL != 0,
+				shift: self.flags & SHIFT != 0,
+				alt: self.flags & ALTERNATE != 0,
+				meta: self.flags & COMMAND != 0,
 			}
 		}
 	}
@@ -565,12 +583,13 @@ mod os {
 			"MouseMiddle" => &[MOUSE | 2],
 			"MouseExtra1" => &[MOUSE | 3],
 			"MouseExtra2" => &[MOUSE | 4],
-			"ControlLeft" => &[0x3B],
-			"ControlRight" => &[0x3E],
-			"ShiftLeft" => &[0x38],
-			"ShiftRight" => &[0x3C],
-			"AltLeft" => &[0x3A],
-			"AltRight" => &[0x3D],
+			// `NX_DEVICE*KEYMASK` from IOKit's `IOLLEvent.h`.
+			"ControlLeft" => &[FLAG | 0x0001],
+			"ControlRight" => &[FLAG | 0x2000],
+			"ShiftLeft" => &[FLAG | 0x0002],
+			"ShiftRight" => &[FLAG | 0x0004],
+			"AltLeft" => &[FLAG | 0x0020],
+			"AltRight" => &[FLAG | 0x0040],
 			"ArrowLeft" => &[0x7B],
 			"ArrowRight" => &[0x7C],
 			"ArrowDown" => &[0x7D],
@@ -609,6 +628,26 @@ mod os {
 			_ => &[],
 		};
 		codes.to_vec()
+	}
+
+	#[cfg(test)]
+	mod tests {
+		use super::*;
+
+		/// Flags observed on a built-in keyboard, where the key state reports Right Shift as
+		/// 0x38 and Right Option as 0x3A: only the device bits name the side.
+		#[test]
+		fn side_modifiers_follow_device_flags() {
+			let down = |flags, name| Keys { flags }.down(codes(name)[0]);
+			let right_shift = 0x2_0104;
+			assert!(down(right_shift, "ShiftRight") && !down(right_shift, "ShiftLeft"));
+			let left_shift = 0x2_0102;
+			assert!(down(left_shift, "ShiftLeft") && !down(left_shift, "ShiftRight"));
+			let flags = 0x8_0140;
+			assert!(down(flags, "AltRight") && !down(flags, "AltLeft"));
+			let modifiers = Keys { flags }.modifiers();
+			assert!(modifiers.alt && !modifiers.shift && !modifiers.ctrl && !modifiers.meta);
+		}
 	}
 }
 

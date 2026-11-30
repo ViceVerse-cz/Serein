@@ -556,7 +556,11 @@ fn notification(alert: &Alert) -> notify_rust::Notification {
 	}
 	// Sound is played independently by the bounded local audio worker.
 	#[cfg(target_os = "linux")]
-	notification.hint(notify_rust::Hint::SuppressSound(true));
+	notification
+		.hint(notify_rust::Hint::DesktopEntry(
+			"cz.viceverse.serein".into(),
+		))
+		.hint(notify_rust::Hint::SuppressSound(true));
 	notification
 }
 
@@ -603,6 +607,30 @@ pub fn debug_activation_check(channel: model::Id) -> model::Id {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn linux_alert_identity_matches_packaged_launcher() {
+		let desktop = include_str!("../../../packaging/linux/serein.desktop");
+		let app_id = desktop
+			.lines()
+			.find_map(|line| line.strip_prefix("StartupWMClass="))
+			.expect("packaged launcher has an application ID");
+		let alert = notification(&Alert {
+			title: "Notification test".into(),
+			body: GENERIC_BODY.into(),
+			image_path: None,
+		});
+		assert!(
+			alert
+				.hints
+				.contains(&notify_rust::Hint::DesktopEntry(app_id.into()))
+		);
+		assert!(
+			desktop
+				.lines()
+				.any(|line| line == "X-GNOME-UsesNotifications=true")
+		);
+	}
 	#[cfg(target_os = "windows")]
 	#[test]
 	fn missing_windows_settings_entry_allows_delivery_but_denials_do_not() {

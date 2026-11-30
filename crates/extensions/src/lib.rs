@@ -157,6 +157,8 @@ pub enum Capability {
 	InterfaceUi,
 	/// Customize the start (connecting) screen shown before any account loads.
 	StartScreen,
+	/// Add a dismissible, client-only preview to the selected conversation.
+	LocalMessages,
 }
 
 /// Host-defined interface behavior that a plugin may switch on for the whole client from
@@ -186,6 +188,8 @@ pub enum InterfaceTweak {
 	/// Double-clicking a message's blank space edits your own message or replies to someone
 	/// else's, in place of the double-click reaction.
 	DoubleClickReplyEdit,
+	/// Close the other expanded server folders when a folder is toggled and several remain open.
+	SingleOpenFolder,
 }
 
 impl InterfaceTweak {
@@ -200,6 +204,7 @@ impl InterfaceTweak {
 		Self::HiddenProfileNotes,
 		Self::LargeStreamPreview,
 		Self::DoubleClickReplyEdit,
+		Self::SingleOpenFolder,
 	];
 }
 
@@ -719,6 +724,20 @@ impl ApiProxyConfig {
 	}
 }
 
+/// Maximum text in one private, client-only message preview.
+pub const MAX_LOCAL_MESSAGE_BYTES: usize = 8 * 1024;
+
+/// Text added to the current conversation without sending it to Discord.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalMessage {
+	/// Empty or omitted means the conversation in which the action ran.
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub channel_id: String,
+	/// Nonempty preview text, bounded by [`MAX_LOCAL_MESSAGE_BYTES`].
+	pub content: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Output {
@@ -756,6 +775,9 @@ pub struct Output {
 		deserialize_with = "start_screen::present"
 	)]
 	pub start_screen: Option<Option<StartScreen>>,
+	/// A private preview; requires `local_messages` and a foreground action.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub local_message: Option<LocalMessage>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1337,6 +1359,24 @@ impl Output {
 			.find(|action| action.id == input.action)
 			.ok_or(Error::Invalid)?
 			.surface;
+		if let Some(local) = &self.local_message {
+			if !manifest.capabilities.contains(&Capability::LocalMessages)
+				|| !matches!(
+					surface,
+					Surface::Composer | Surface::Message | Surface::Panel
+				) {
+				return Err(Error::Capability);
+			}
+			if !local.channel_id.is_empty() {
+				app::entity_id(&local.channel_id)?;
+			}
+			if local.content.trim().is_empty() {
+				return Err(Error::Invalid);
+			}
+			if local.content.len() > MAX_LOCAL_MESSAGE_BYTES {
+				return Err(Error::Limit);
+			}
+		}
 		if let Some(tweaks) = &self.interface_tweaks {
 			if !manifest.capabilities.contains(&Capability::InterfaceTweaks)
 				|| !matches!(surface, Surface::Activation | Surface::Panel)
