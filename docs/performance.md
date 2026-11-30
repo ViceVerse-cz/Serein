@@ -2092,7 +2092,7 @@ Before this change every decoded picture of a playing attachment asked egui for 
 the whole ui was laid out, tessellated and uploaded again 30–60 times a second to change
 one texture, and VideoToolbox's GPU surfaces were copied to memory and uploaded back. Now:
 
-- A new picture asks for a paint-only frame (egui fork patch 0029): the picture goes into
+- A new picture asks for a paint-only frame (egui fork patch 0026): the picture goes into
   the texture the last pass drew, and that pass's meshes are presented again without logic,
   ui, layout, tessellation or a vertex upload. Input, state changes and a visible seek bar
   still get ordinary passes.

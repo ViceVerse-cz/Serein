@@ -703,11 +703,9 @@ fn shape_line(
 			.first()
 			.map(|section| section.format.clone())
 			.unwrap_or_default();
-		shaped.sections.push(LayoutSection {
-			leading_space: 0.0,
-			byte_range: ByteIndex(0)..ByteIndex(0),
-			format,
-		});
+		shaped
+			.sections
+			.push(LayoutSection::new(ByteIndex(0)..ByteIndex(0), format));
 		directions.push(paragraph.level.is_rtl());
 	} else {
 		let (levels, runs) = bidi.visual_runs(paragraph, line);
@@ -734,11 +732,10 @@ fn shape_line(
 				let from = shaped.text.len();
 				shaped.text.push_str(&text[range.clone()]);
 				// append() merges equal formats and would erase a bidi boundary.
-				shaped.sections.push(LayoutSection {
-					leading_space: 0.0,
-					byte_range: ByteIndex(from)..ByteIndex(shaped.text.len()),
-					format: format.clone(),
-				});
+				shaped.sections.push(LayoutSection::new(
+					ByteIndex(from)..ByteIndex(shaped.text.len()),
+					format.clone(),
+				));
 				directions.push(rtl);
 				pieces.push((range, from, rtl));
 			}

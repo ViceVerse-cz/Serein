@@ -339,6 +339,8 @@ struct Style {
 	spoiler: Option<u8>,
 	/// Fenced code block index; the block widget replaces these spans when shown.
 	block: Option<u8>,
+	/// A list item's indent and bullet or number; the item's wrapped rows line up after it.
+	list_marker: bool,
 }
 
 /// Split styled text into Unicode BiDi runs in visual order. The text inside each run stays in
@@ -1174,14 +1176,20 @@ impl Formatted {
 						}
 						Tag::List(start) => lists.push(start),
 						Tag::Item => {
-							output.push(&"  ".repeat(lists.len().saturating_sub(1)), style);
-							match lists.last_mut() {
+							let indent = "  ".repeat(lists.len().saturating_sub(1));
+							let marker = match lists.last_mut() {
 								Some(Some(number)) => {
-									output.push(&format!("{number}. "), style);
+									let marker = format!("{indent}{number}. ");
 									*number = number.saturating_add(1);
+									marker
 								}
-								_ => output.push("• ", style),
-							}
+								_ => format!("{indent}• "),
+							};
+							let list_marker = Style {
+								list_marker: true,
+								..style
+							};
+							output.push(&marker, list_marker);
 						}
 						Tag::Link {
 							dest_url,
@@ -2805,6 +2813,24 @@ impl Formatted {
 			cell: Option<usize>,
 			image: Option<egui::Image<'static>>,
 		}
+		/// Like `LayoutJob::append`, but never merges into a list marker: the merged section
+		/// would carry the marker's wrap indent on to the paragraphs after the item.
+		fn append_text(job: &mut LayoutJob, text: &str, format: egui::TextFormat) {
+			if job
+				.sections
+				.last()
+				.is_some_and(|section| section.wrap_indent > 0.0)
+			{
+				let from = job.text.len();
+				job.text.push_str(text);
+				job.sections.push(egui::text::LayoutSection::new(
+					egui::text::ByteIndex(from)..egui::text::ByteIndex(job.text.len()),
+					format,
+				));
+			} else {
+				job.append(text, 0.0, format);
+			}
+		}
 		let size = crate::emoji::inline_size(ui);
 		let link = url.is_some();
 		let mut atlas = None;
@@ -2854,6 +2880,26 @@ impl Formatted {
 			let available = kept.saturating_sub(written).min(text.len());
 			written += available;
 			let text = &text[..available];
+			if style.list_marker && bidi.is_none() && !text.is_empty() {
+				// The item's wrapped rows start where its text does, as in Discord. The
+				// section that starts a paragraph sets that paragraph's wrap indent.
+				let width = ui
+					.fonts_mut(|fonts| {
+						fonts.layout_no_wrap(text.to_owned(), format.font_id.clone(), format.color)
+					})
+					.size()
+					.x;
+				let from = job.text.len();
+				job.text.push_str(text);
+				job.sections.push(egui::text::LayoutSection {
+					wrap_indent: width,
+					..egui::text::LayoutSection::new(
+						egui::text::ByteIndex(from)..egui::text::ByteIndex(job.text.len()),
+						format,
+					)
+				});
+				continue;
+			}
 			let mut start = 0;
 			let mut offset = 0;
 			while offset < text.len() {
@@ -2886,7 +2932,7 @@ impl Formatted {
 					continue;
 				}
 				if offset > start {
-					job.append(&text[start..offset], 0.0, format.clone());
+					append_text(&mut job, &text[start..offset], format.clone());
 				}
 				// One blank glyph forms an unbroken inline slot; its
 				// character is expanded to the wire text below so selection copies the original.
@@ -2901,7 +2947,7 @@ impl Formatted {
 				start = offset;
 			}
 			if start < text.len() {
-				job.append(&text[start..], 0.0, format);
+				append_text(&mut job, &text[start..], format);
 			}
 		}
 		if !query.is_empty() {
