@@ -86,12 +86,22 @@ impl FolderUi {
 		self.key = Some(key);
 		true
 	}
-	fn toggle(&mut self, id: u64) {
+	/// Toggles the folder and, with the tweak on, closes the other folders if several remain open.
+	fn toggle(&mut self, id: u64, only_one: bool) {
 		if self.expanded.remove(&id) {
 			self.closing.insert(id);
 		} else {
 			self.expanded.insert(id);
 			self.closing.remove(&id);
+		}
+		if only_one && self.expanded.len() > 1 {
+			self.expanded.retain(|&other| {
+				if other == id {
+					return true;
+				}
+				self.closing.insert(other);
+				false
+			});
 		}
 		self.key = None;
 	}
@@ -607,7 +617,13 @@ impl MessagingUi {
 								)
 							});
 							if response.clicked() {
-								self.folder_ui.toggle(id);
+								self.folder_ui.toggle(
+									id,
+									crate::interface_tweaks::on(
+										ui.ctx(),
+										extensions::InterfaceTweak::SingleOpenFolder,
+									),
+								);
 								self.expanded_folders =
 									self.folder_ui.expanded.iter().copied().take(256).collect();
 							}
@@ -730,6 +746,10 @@ impl MessagingUi {
 								);
 							}
 						});
+						if let Item::Server(id) = item {
+							ui.separator();
+							self.server_menu.copy_id_item(ui, id);
+						}
 					});
 					if enabled && response.drag_started_by(egui::PointerButton::Primary) {
 						response.dnd_set_drag_payload(item);
@@ -983,6 +1003,30 @@ mod tests {
 	use super::*;
 	use client_core::read_state::Event as ReadEvent;
 	use model::{Channel, permissions as perms};
+
+	/// Checks that folders open independently by default, and that with one open folder at a
+	/// time opening a folder closes the others, which keep animating closed.
+	#[test]
+	fn opening_a_folder_closes_the_others_only_when_asked() {
+		let mut folders = FolderUi::default();
+		folders.toggle(1, false);
+		folders.toggle(2, false);
+		assert_eq!(folders.expanded, [1, 2].into());
+		folders.toggle(3, true);
+		assert_eq!(folders.expanded, [3].into());
+		assert_eq!(folders.closing, [1, 2].into());
+		folders.toggle(3, true);
+		assert!(folders.expanded.is_empty());
+		assert_eq!(folders.closing, [1, 2, 3].into());
+		// If the tweak is switched on with three folders already open, toggling one shut
+		// leaves two expanded. As in BetterFolders, both of those close too.
+		for id in 1..=3 {
+			folders.toggle(id, false);
+		}
+		folders.toggle(3, true);
+		assert!(folders.expanded.is_empty());
+		assert_eq!(folders.closing, [1, 2, 3].into());
+	}
 
 	fn readable_guild_state() -> State {
 		let mut state = test_support::demo_state();
@@ -1299,7 +1343,7 @@ mod tests {
 			for _ in 0..10 {
 				assert!(!folders.sync_rows(&state));
 			}
-			folders.toggle(7);
+			folders.toggle(7, false);
 			assert!(folders.sync_rows(&state));
 			assert_eq!(
 				&*folders.rows,

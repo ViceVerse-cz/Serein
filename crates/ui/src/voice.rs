@@ -34,6 +34,8 @@ pub struct VoiceRosterRow<'a> {
 	pub entry: &'a RosterEntry,
 	/// Display name when the member is loaded.
 	pub name: Option<&'a str>,
+	/// Avatar hash of the resolved user, when the member is loaded and has one.
+	pub avatar: Option<&'a str>,
 	/// Mute and deafen flags as shown, including the own call's live state.
 	pub shown: Participant,
 	pub speaking: bool,
@@ -455,6 +457,7 @@ impl MessagingUi {
 			Some(VoiceRosterRow {
 				entry,
 				name: user.map(|_| name),
+				avatar: user.and_then(|user| user.avatar.as_deref()),
 				speaking: self.is_speaking(state, entry.channel, &shown),
 				shown,
 			})
@@ -1337,7 +1340,11 @@ impl MessagingUi {
 				.iter()
 				.any(|tile| tile.focus() == *focus && self.tile_has_video(state, channel, tile))
 		});
+		let had_focus = focus.is_some();
 		let focus = focus.filter(|_| !ui.input(|input| input.key_pressed(egui::Key::Escape)));
+		if had_focus && focus.is_none() {
+			self.tile_focus_escape_frame = true;
+		}
 		self.voice_focus = focus;
 		// A live share turns the avatar-only DM stage into boxed tiles, as in Discord.
 		let video = tiles.iter().any(|tile| {

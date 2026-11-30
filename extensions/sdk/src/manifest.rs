@@ -89,6 +89,8 @@ pub enum Capability {
 	InterfaceTweaks,
 	InterfaceUi,
 	StartScreen,
+	/// Add a dismissible, client-only preview to the selected conversation.
+	LocalMessages,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

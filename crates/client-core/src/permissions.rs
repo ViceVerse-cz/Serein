@@ -776,7 +776,13 @@ impl State {
 			&& self.permission(channel, p::ATTACH_FILES) == Some(true)
 	}
 	pub fn can_speak(&self, channel: Id) -> bool {
-		self.permission(channel, p::VIEW_CHANNEL | p::CONNECT | p::SPEAK) == Some(true)
+		// A call Discord moved here needs neither VIEW_CHANNEL nor CONNECT to keep talking.
+		let bits = if self.placed_in(channel) {
+			p::SPEAK
+		} else {
+			p::VIEW_CHANNEL | p::CONNECT | p::SPEAK
+		};
+		self.permission(channel, bits) == Some(true)
 	}
 	pub fn can_stream(&self, channel: Id) -> bool {
 		self.gateway_connected && self.has_stream_access(channel)

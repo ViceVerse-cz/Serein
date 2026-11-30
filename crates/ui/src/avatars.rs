@@ -479,7 +479,7 @@ impl Avatars {
 		]
 	}
 	/// Releases idle decoded frames and artwork textures; visible artwork refreshes its deadline.
-	fn release_idle(&mut self, now: Instant) {
+	pub(super) fn release_idle(&mut self, now: Instant) {
 		let mut freed = 0usize;
 		let idle: Vec<String> = self
 			.animations
@@ -622,10 +622,7 @@ impl Avatars {
 		}
 		(true, next)
 	}
-	/// Next idle frame/artwork release or request stall; the host wakes then to trim an idle
-	/// window, or to swap a stalled image's loading placeholder for its fallback art.
-	pub fn next_release(&self) -> Option<Instant> {
-		let now = Instant::now();
+	pub(super) fn next_idle_release(&self) -> Option<Instant> {
 		self.animations
 			.values()
 			.map(|animation| animation.played + IDLE_FRAMES)
@@ -636,6 +633,14 @@ impl Avatars {
 					.chain(self.emoji_textures.values())
 					.map(|(used, _)| *used + IDLE_TEXTURES),
 			)
+			.min()
+	}
+	/// Next idle frame/artwork release or request stall; the host wakes then to trim an idle
+	/// window, or to swap a stalled image's loading placeholder for its fallback art.
+	pub fn next_release(&self) -> Option<Instant> {
+		let now = Instant::now();
+		self.next_idle_release()
+			.into_iter()
 			.chain(
 				self.attempts
 					.values()
@@ -2250,7 +2255,8 @@ mod tests {
 	#[test]
 	fn idle_artwork_expires_without_evicting_visible_images_and_reloads() {
 		let ctx = egui::Context::default();
-		let mut avatars = Avatars::default();
+		let mut messaging = crate::MessagingUi::default();
+		let avatars = &mut messaging.avatars;
 		for key in ["visible", "hidden", "emoji-1", "emoji-2"] {
 			avatars.request(key.into());
 			avatars.take_requests();
@@ -2269,7 +2275,11 @@ mod tests {
 			*used = now - IDLE_TEXTURES;
 		}
 		assert_eq!(avatars.next_release(), Some(now));
-		avatars.release_idle(now - Duration::from_millis(1));
+		assert_eq!(
+			messaging.release_hidden_artwork(now - Duration::from_millis(1)),
+			Some(now)
+		);
+		let avatars = &mut messaging.avatars;
 		assert_eq!(avatars.textures.len() + avatars.emoji_textures.len(), 4);
 		ctx.run_ui(Default::default(), |ui| {
 			let visible = egui::Rect::from_min_size(ui.min_rect().min, egui::vec2(64.0, 64.0));
@@ -2283,14 +2293,18 @@ mod tests {
 				.custom_image(&ctx, model::Id(1), 20.0, false)
 				.is_some()
 		);
-		avatars.release_idle(now);
+		// The window stops rendering here. A logic-only wake must still retire the
+		// unpainted textures and leave a deadline for the ones painted just before it hid.
+		let next = messaging.release_hidden_artwork(now);
+		let avatars = &mut messaging.avatars;
 		assert!(avatars.texture_id("visible").is_some());
 		assert!(avatars.texture_id("emoji-1").is_some());
 		assert!(avatars.texture_id("hidden").is_none());
 		assert!(avatars.texture_id("emoji-2").is_none());
 		assert_eq!(avatars.bytes, 64 * 64 * 4);
 		assert_eq!(avatars.emoji_bytes, 64 * 64 * 4);
-		assert!(avatars.next_release().unwrap() > now);
+		assert!(avatars.take_freed_bytes() >= 2 * 64 * 64 * 4);
+		assert!(next.is_some_and(|at| at > now));
 		avatars.request("hidden".into());
 		assert_eq!(avatars.take_requests(), vec!["hidden"]);
 		avatars.accept(
