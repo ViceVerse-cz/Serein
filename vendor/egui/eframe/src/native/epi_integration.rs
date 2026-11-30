@@ -49,13 +49,32 @@ fn bound_deferred_input(input: &mut egui::RawInput, mut remaining_payload: usize
         }
     }
 
-    let first_recent = input.events.len().saturating_sub(MAX_DEFERRED_INPUT_ITEMS);
-    let lost_focus = Event::WindowFocused(false);
-    if input.events[..first_recent].contains(&lost_focus)
-        && !input.events[first_recent..].contains(&lost_focus)
-    {
-        // Do not lose the reset that clears keys held before this batch.
-        input.events[first_recent] = lost_focus;
+    let mut excess = input.events.len().saturating_sub(MAX_DEFERRED_INPUT_ITEMS);
+    if excess > 0 {
+        // Trim the oldest events, but keep the last state of each key and button and the focus
+        // loss that resets them. A dropped release would otherwise leave its key held.
+        let mut keys = std::collections::HashSet::new();
+        let mut buttons = [false; egui::NUM_POINTER_BUTTONS];
+        let mut lost_focus = false;
+        // Newest first, so `pop` below walks the events oldest first.
+        let mut settles_state: Vec<bool> = input
+            .events
+            .iter()
+            .rev()
+            .map(|event| match event {
+                Event::Key { key, .. } => keys.insert(*key),
+                Event::PointerButton { button, .. } => {
+                    !core::mem::replace(&mut buttons[*button as usize], true)
+                }
+                Event::WindowFocused(false) => !core::mem::replace(&mut lost_focus, true),
+                _ => false,
+            })
+            .collect();
+        input.events.retain(|_| {
+            let keep = settles_state.pop().unwrap_or(false) || excess == 0;
+            excess -= usize::from(!keep);
+            keep
+        });
     }
     keep_recent(&mut input.events);
     keep_recent(&mut input.hovered_files);
@@ -69,22 +88,37 @@ fn bound_deferred_input(input: &mut egui::RawInput, mut remaining_payload: usize
             false
         }
     };
-    input.events.retain(|event| {
-        fits(match event {
-            Event::Paste(text)
-            | Event::Text(text)
-            | Event::MiddleClickPaste { text, .. }
-            | Event::Ime(ImeEvent::Preedit { text, .. } | ImeEvent::Commit(text)) => {
-                text.capacity()
-            }
-            Event::PasteImage(image) => core::mem::size_of_val(image.pixels()),
-            Event::AccessKitActionRequest(request) => match &request.data {
-                Some(ActionData::Value(value)) => value.len(),
-                _ => 0,
-            },
+    let payload = |event: &Event| match event {
+        Event::Paste(text)
+        | Event::Text(text)
+        | Event::MiddleClickPaste { text, .. }
+        | Event::Ime(ImeEvent::Preedit { text, .. } | ImeEvent::Commit(text)) => text.capacity(),
+        Event::PasteImage(image) => core::mem::size_of_val(image.pixels()),
+        Event::AccessKitActionRequest(request) => match &request.data {
+            Some(ActionData::Value(value)) => value.len(),
             _ => 0,
-        })
-    });
+        },
+        _ => 0,
+    };
+    // A pasted file path arrives just before the image copied beside it, and the app attaches
+    // the image. Charge the image first, so a full budget drops the path instead of the image.
+    let mut image_fits = None;
+    let mut fitting = Vec::with_capacity(input.events.len());
+    for (index, event) in input.events.iter().enumerate() {
+        fitting.push(match image_fits.take() {
+            Some(fit) => fit,
+            None => {
+                if matches!(event, Event::Paste(_))
+                    && let Some(image @ Event::PasteImage(_)) = input.events.get(index + 1)
+                {
+                    image_fits = Some(fits(payload(image)));
+                }
+                fits(payload(event))
+            }
+        });
+    }
+    let mut fitting = fitting.into_iter();
+    input.events.retain(|_| fitting.next().unwrap_or(false));
     input.hovered_files.retain(|file| {
         fits(
             file.path
@@ -690,5 +724,39 @@ mod tests {
             Event::Paste("keep".into())
         );
         assert_eq!(input.events.last(), Some(&Event::PointerGone));
+    }
+
+    #[test]
+    fn trimmed_input_keeps_a_release_and_prefers_a_pasted_image_over_its_path() {
+        let key = |pressed| Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let image = Event::PasteImage(std::sync::Arc::new(egui::ColorImage::filled(
+            [2, 1],
+            egui::Color32::WHITE,
+        )));
+        let mut input = RawInput::default();
+        input.events.extend([key(true), key(false)]);
+        input.events.extend(std::iter::repeat_n(
+            Event::MouseMoved(egui::vec2(1.0, 2.0)),
+            MAX_DEFERRED_INPUT_ITEMS,
+        ));
+        input.events.push(Event::Paste("/shot.png".into()));
+        input.events.push(image.clone());
+        input.events.push(Event::Paste("text".into()));
+
+        // Twelve bytes hold the image and the later text, but not the image's path too.
+        bound_deferred_input(&mut input, 12);
+
+        assert_eq!(input.events.len(), MAX_DEFERRED_INPUT_ITEMS - 1);
+        assert_eq!(input.events.first(), Some(&key(false)));
+        assert_eq!(
+            input.events[input.events.len() - 2..],
+            [image, Event::Paste("text".into())]
+        );
     }
 }

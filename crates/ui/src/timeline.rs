@@ -3438,9 +3438,16 @@ impl TimelineView {
 				{
 					self.visible_authors.push(message.author.id);
 				}
-				let previous = index
-					.checked_sub(1)
-					.and_then(|i| display_message(state, self.rows[i].0));
+				// The starter is stored apart from the timeline but is the first reply's previous
+				// row, as in `inspect_layout`.
+				let previous = index.checked_sub(1).and_then(|i| {
+					let previous = self.rows[i].0;
+					if Some(previous) == self.starter_row {
+						state.thread_starter()
+					} else {
+						display_message(state, previous)
+					}
+				});
 				let deleted = state.timeline.is_deleted(id);
 				let time = timestamp(id);
 				let day = time.date();
@@ -7501,6 +7508,8 @@ mod tests {
 				result: Ok(starter),
 			},
 		});
+		// Without read state no unread divider separates the starter from the first reply.
+		state.gateway_connected = false;
 		let mut view = TimelineView::default();
 		let mut avatars = crate::avatars::Avatars::default();
 		let mut painted = vec![];
@@ -7551,6 +7560,21 @@ mod tests {
 				"missing {label}: {painted:?}"
 			);
 		}
+		// The starter is the first reply's previous row when painting too: a same-day reply by
+		// its author is grouped under it, and is measured under the key the layout pass gave it.
+		let reply = Id(thread.0 + 10);
+		let grouping = RowGrouping {
+			starts_day: false,
+			grouped: true,
+		};
+		let key = row_key(
+			state.timeline.get(reply).unwrap(),
+			grouping,
+			view.unread_boundary,
+			&state,
+		);
+		assert_eq!(view.heights[&reply].0, key);
+		assert_eq!(view.row_keys[&reply], key);
 	}
 	/// Checks that the hidden-blocked-messages tweak leaves a blocked author's thread starter out
 	/// of the rows, as it does their ordinary messages, and that it returns without the tweak.

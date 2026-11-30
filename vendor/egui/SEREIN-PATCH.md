@@ -146,7 +146,9 @@ immediate child viewports are not repainted by a paint-only frame (Serein opens 
 
 Native logic-only passes discard stale input for hidden, unfocused windows, while retaining
 focus loss and releases needed when rendering resumes. Other deferred batches retain at most
-256 items per list and 64 MiB of input payload. Hovered files describe the latest drag state.
+256 items per list and 64 MiB of input payload. Trimming drops the oldest events first but keeps
+the last event of each key and pointer button and the latest focus loss, and a pasted image is
+charged before the file path sent beside it. Hovered files describe the latest drag state.
 The winit input adapter combines consecutive raw mouse deltas, including when the app skips
 motion-only repaints.
 
