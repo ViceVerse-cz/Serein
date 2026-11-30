@@ -270,6 +270,8 @@ pub struct ThemePalette {
 	pub colors: BTreeMap<String, String>,
 	#[serde(default)]
 	pub backdrop: Option<[String; 2]>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub gradients: Option<SectionGradients>,
 }
 
 /// Image settings for the package's single embedded static background.
@@ -337,6 +339,9 @@ pub enum BackgroundTarget {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Theme {
+	/// Caption shown in Serein's own title bar instead of the window title.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub title: Option<String>,
 	#[serde(default)]
 	pub light: ThemePalette,
 	#[serde(default)]
@@ -384,7 +389,61 @@ pub struct ThemeStyle {
 	pub window_radius: Option<u8>,
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub menu_radius: Option<u8>,
+	/// Corner radius of user avatars as a percentage of their size: 0 is square, 50 a circle.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub avatar_radius: Option<u8>,
+	/// How presence is drawn on user avatars.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub status_style: Option<StatusStyle>,
 }
+
+/// Presence on user avatars: Discord's corner glyph, or a ring around the whole avatar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StatusStyle {
+	#[default]
+	Dot,
+	Ring,
+}
+
+/// Top-to-bottom gradients that replace a section's flat surface. Each is two colors.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SectionGradients {
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub top_bar: Option<[String; 2]>,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub server_list: Option<[String; 2]>,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub channel_list: Option<[String; 2]>,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub message_list: Option<[String; 2]>,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub member_list: Option<[String; 2]>,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub composer: Option<[String; 2]>,
+}
+
+impl SectionGradients {
+	/// Every configured gradient, in section order.
+	pub fn stops(&self) -> impl Iterator<Item = &[String; 2]> {
+		[
+			&self.top_bar,
+			&self.server_list,
+			&self.channel_list,
+			&self.message_list,
+			&self.member_list,
+			&self.composer,
+		]
+		.into_iter()
+		.flatten()
+	}
+}
+
+/// Largest embedded theme font, per face.
+pub const MAX_THEME_FONT_BYTES: usize = 4 * 1024 * 1024;
+/// Largest base64 text of an embedded emoji atlas.
+pub const MAX_EMOJI_ATLAS_CHARS: usize = 8 * 1024 * 1024;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -393,6 +452,15 @@ pub struct Package {
 	pub background_image: Vec<u8>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub cover_image: Vec<u8>,
+	/// TTF or OTF bytes for the interface text. The host validates the face before use.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub font: Vec<u8>,
+	/// TTF or OTF bytes for code and monospace text.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub monospace_font: Vec<u8>,
+	/// Base64 PNG laid out exactly like the bundled Twemoji atlas (2048×2016, 32 px cells).
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub emoji_atlas: String,
 	pub manifest: Manifest,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub theme: Option<Theme>,
@@ -1022,6 +1090,12 @@ impl Theme {
 			if overlay.backdrop.is_some() {
 				base.backdrop.clone_from(&overlay.backdrop);
 			}
+			if overlay.gradients.is_some() {
+				base.gradients.clone_from(&overlay.gradients);
+			}
+		}
+		if other.title.is_some() {
+			self.title.clone_from(&other.title);
 		}
 		self.style.body_size = other.style.body_size.or(self.style.body_size);
 		self.style.transparency_blur = other
@@ -1041,6 +1115,8 @@ impl Theme {
 		self.style.widget_radius = other.style.widget_radius.or(self.style.widget_radius);
 		self.style.window_radius = other.style.window_radius.or(self.style.window_radius);
 		self.style.menu_radius = other.style.menu_radius.or(self.style.menu_radius);
+		self.style.avatar_radius = other.style.avatar_radius.or(self.style.avatar_radius);
+		self.style.status_style = other.style.status_style.or(self.style.status_style);
 	}
 
 	pub fn validate(&self) -> Result<(), Error> {
@@ -1077,6 +1153,7 @@ impl Theme {
 				.into_iter()
 				.flatten()
 				.any(|size| size > 24)
+			|| style.avatar_radius.is_some_and(|percent| percent > 50)
 		{
 			return Err(Error::Invalid);
 		}
@@ -1099,7 +1176,17 @@ impl Theme {
 			"danger",
 			"mention_bg",
 			"mention_text",
+			"status_online",
+			"status_idle",
+			"status_dnd",
+			"status_offline",
+			"title_bar_text",
 		];
+		if self.title.as_ref().is_some_and(|title| {
+			title.trim().is_empty() || title.len() > 64 || title.chars().any(char::is_control)
+		}) {
+			return Err(Error::Invalid);
+		}
 		for palette in [&self.light, &self.dark] {
 			if palette.background.is_some_and(|background| {
 				background.opacity > 100
@@ -1132,6 +1219,11 @@ impl Theme {
 					parse_color(color)?;
 				}
 			}
+			if let Some(gradients) = &palette.gradients {
+				for color in gradients.stops().flatten() {
+					parse_color(color)?;
+				}
+			}
 		}
 		Ok(())
 	}
@@ -1142,8 +1234,20 @@ impl Package {
 		self.manifest.validate()?;
 		if self.background_image.len() > MAX_BACKGROUND_BYTES
 			|| self.cover_image.len() > MAX_BACKGROUND_BYTES
+			|| self.font.len() > MAX_THEME_FONT_BYTES
+			|| self.monospace_font.len() > MAX_THEME_FONT_BYTES
+			|| self.emoji_atlas.len() > MAX_EMOJI_ATLAS_CHARS
 		{
 			return Err(Error::Limit);
+		}
+		// Only the character set is checked here; the host decodes and verifies the PNG.
+		if !self
+			.emoji_atlas
+			.bytes()
+			.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+			|| !self.emoji_atlas.len().is_multiple_of(4)
+		{
+			return Err(Error::Invalid);
 		}
 		match self.manifest.kind {
 			ExtensionKind::Theme if self.wasm.is_empty() => {
@@ -1152,7 +1256,10 @@ impl Package {
 			ExtensionKind::Plugin
 				if self.theme.is_none()
 					&& self.background_image.is_empty()
-					&& self.cover_image.is_empty() =>
+					&& self.cover_image.is_empty()
+					&& self.font.is_empty()
+					&& self.monospace_font.is_empty()
+					&& self.emoji_atlas.is_empty() =>
 			{
 				if self.wasm.len() > MAX_MODULE_BYTES {
 					return Err(Error::Limit);

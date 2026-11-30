@@ -828,8 +828,7 @@ impl MessagingUi {
 					banner.left_bottom() + egui::vec2(16.0, -40.0),
 					egui::Vec2::splat(80.0),
 				);
-				ui.painter()
-					.circle_filled(avatar.center(), 44.0, colors.raised);
+				crate::design::avatar_cutout(ui.painter(), avatar, 4.0, colors.raised);
 				ui.scope_builder(egui::UiBuilder::new().max_rect(avatar), |ui| {
 					if let Some(user) = &state.user {
 						self.avatars.with_avatar_animation(true, |avatars| {

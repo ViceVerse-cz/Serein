@@ -326,6 +326,12 @@ impl MessagingUi {
 					}),
 			)
 			.show(ui, |ui| {
+				design::paint_section_gradient(
+					ui,
+					ui.clip_rect(),
+					design::ImageSection::ServerList,
+					egui::CornerRadius::ZERO,
+				);
 				// Discord stacks rail tiles 8 points apart.
 				ui.spacing_mut().item_spacing.y = 8.0;
 				let home = self.guild.is_none();

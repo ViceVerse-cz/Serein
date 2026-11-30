@@ -21,6 +21,9 @@ fn plugin(wasm: &str) -> Package {
 		theme: None,
 		background_image: Vec::new(),
 		cover_image: Vec::new(),
+		font: Vec::new(),
+		monospace_font: Vec::new(),
+		emoji_atlas: String::new(),
 		wasm: wat::parse_str(wasm).unwrap(),
 	}
 }
@@ -356,6 +359,72 @@ fn validates_themes_catalog_and_path_safe_identifiers() {
 		package.cover_image.resize(MAX_BACKGROUND_BYTES + 1, 0);
 		assert!(package.validate().is_err());
 	}
+}
+
+#[test]
+fn theme_shape_status_gradient_font_and_emoji_fields_are_bounded() {
+	let mut theme: Theme = serde_json::from_str(
+		r##"{
+			"title": "ROBCO Industries (tm)",
+			"dark": {
+				"colors": {"status_online": "#39FF14", "status_offline": "#636B75", "title_bar_text": "#4AEF98"},
+				"gradients": {"top_bar": ["#3A3A3A", "#000000"], "composer": ["#00000080", "#000000"]}
+			},
+			"style": {"avatar_radius": 10, "status_style": "ring"}
+		}"##,
+	)
+	.unwrap();
+	assert!(theme.validate().is_ok());
+	assert_eq!(theme.style.status_style, Some(StatusStyle::Ring));
+	let decoded: Theme = serde_json::from_slice(&serde_json::to_vec(&theme).unwrap()).unwrap();
+	assert_eq!(decoded, theme);
+
+	let mut base = Theme::default();
+	base.overlay(&theme);
+	assert_eq!(base.style.avatar_radius, Some(10));
+	assert_eq!(base.dark.gradients, theme.dark.gradients);
+	assert_eq!(base.title.as_deref(), Some("ROBCO Industries (tm)"));
+	for title in ["", "  ", "line\nbreak"] {
+		let mut invalid = theme.clone();
+		invalid.title = Some(title.into());
+		assert!(invalid.validate().is_err());
+	}
+	let mut long = theme.clone();
+	long.title = Some("x".repeat(65));
+	assert!(long.validate().is_err());
+
+	theme.style.avatar_radius = Some(51);
+	assert!(theme.validate().is_err());
+	theme.style.avatar_radius = Some(50);
+	theme.dark.gradients.as_mut().unwrap().member_list = Some(["red".into(), "#000000".into()]);
+	assert!(theme.validate().is_err());
+	assert!(serde_json::from_str::<Theme>(r#"{"style":{"status_style":"halo"}}"#).is_err());
+	assert!(
+		serde_json::from_str::<Theme>(r##"{"dark":{"gradients":{"rail":["#000000","#000000"]}}}"##)
+			.is_err()
+	);
+
+	let mut package = returning("{}");
+	package.manifest.kind = ExtensionKind::Theme;
+	package.manifest.capabilities.clear();
+	package.manifest.actions.clear();
+	package.theme = Some(Theme::default());
+	package.wasm.clear();
+	package.font = vec![0; 16];
+	package.emoji_atlas = "iVBORw0KGgo=".into();
+	assert!(package.validate().is_ok());
+	package.emoji_atlas = "not base64!".into();
+	assert!(package.validate().is_err());
+	package.emoji_atlas = "abc".into();
+	assert!(package.validate().is_err());
+	package.emoji_atlas.clear();
+	package.monospace_font.resize(MAX_THEME_FONT_BYTES + 1, 0);
+	assert!(matches!(package.validate(), Err(Error::Limit)));
+
+	// Plugins cannot carry theme assets.
+	let mut plugin = returning("{}");
+	plugin.font = vec![0; 16];
+	assert!(plugin.validate().is_err());
 }
 
 #[test]

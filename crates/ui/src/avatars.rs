@@ -963,7 +963,7 @@ impl Avatars {
 		size: f32,
 	) -> Option<egui::Image<'static>> {
 		let physical = size * ctx.pixels_per_point();
-		if !physical.is_finite() || physical <= 30.0 {
+		if !physical.is_finite() || physical <= 30.0 || crate::emoji::theme_atlas_active(ctx) {
 			return None;
 		}
 		let edge = if physical <= 64.0 {
@@ -1563,8 +1563,8 @@ impl Avatars {
 			let rect = ui
 				.layout()
 				.align_size_within_rect(egui::Vec2::splat(size), response.rect);
-			if !self.paint(ui, &key, rect, (size * 0.5) as u8) {
-				if !self.paint_loading(ui, &key, demo, rect, size * 0.5) {
+			if !self.paint(ui, &key, rect, crate::design::avatar_corner(size) as u8) {
+				if !self.paint_loading(ui, &key, demo, rect, crate::design::avatar_corner(size)) {
 					crate::design::paint_avatar(ui, &profile.user.name, size, response.rect);
 				}
 				if !demo {
@@ -2122,9 +2122,9 @@ impl Avatars {
 					.insert(key.to_string(), (Instant::now(), false));
 				self.accept(ui.ctx(), key.to_string(), Some(image));
 			}
-			if !self.paint(ui, &key, rect, (size * 0.5) as u8) {
+			if !self.paint(ui, &key, rect, crate::design::avatar_corner(size) as u8) {
 				// Initials stand in only once the picture (custom or default) failed or stalled.
-				if !self.paint_loading(ui, &key, demo, rect, size * 0.5) {
+				if !self.paint_loading(ui, &key, demo, rect, crate::design::avatar_corner(size)) {
 					crate::design::paint_avatar(ui, &user.name, size, rect);
 				}
 				if !demo {

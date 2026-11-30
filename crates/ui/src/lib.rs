@@ -1702,6 +1702,9 @@ impl MessagingUi {
 		commands: &mut Vec<Command>,
 		title: &str,
 	) {
+		design::set_title_bar_scope(true);
+		let theme_title = design::theme_title();
+		let title = theme_title.as_deref().unwrap_or(title);
 		let colors = design::palette(ui);
 		egui::Panel::top("title-bar")
 			.exact_size(design::TITLE_BAR_HEIGHT)
@@ -1712,6 +1715,12 @@ impl MessagingUi {
 				design::ImageSection::TopBar,
 			)))
 			.show(ui, |ui| {
+				design::paint_section_gradient(
+					ui,
+					ui.clip_rect(),
+					design::ImageSection::TopBar,
+					egui::CornerRadius::ZERO,
+				);
 				// Caption text belongs to the window drag region, not text selection.
 				ui.style_mut().interaction.selectable_labels = false;
 				let rect = ui.max_rect();
@@ -1933,6 +1942,7 @@ impl MessagingUi {
 					);
 				}
 			});
+		design::set_title_bar_scope(false);
 	}
 	/// Discord's focused navigation and picker shortcuts. They run before the composer, so a
 	/// chord such as Alt+Up moves between channels instead of the text cursor.
@@ -3151,6 +3161,12 @@ impl MessagingUi {
 					.inner_margin(egui::Margin::symmetric(16, 0)),
 			)
 			.show(ui, |ui| {
+				design::paint_section_gradient(
+					ui,
+					ui.clip_rect(),
+					design::ImageSection::TopBar,
+					egui::CornerRadius::ZERO,
+				);
 				let rect = ui.max_rect();
 				ui.painter().hline(
 					rect.x_range().expand(16.0),
@@ -5846,7 +5862,23 @@ impl MessagingUi {
 					background.sidebar,
 					design::ImageSection::ChannelList,
 				);
-				if rounded && layered {
+				let radius = if rounded {
+					egui::CornerRadius {
+						nw: 8,
+						sw: 8,
+						..Default::default()
+					}
+				} else {
+					egui::CornerRadius::ZERO
+				};
+				if design::paint_section_gradient(
+					ui,
+					lists,
+					design::ImageSection::ChannelList,
+					radius,
+				) {
+					// The theme's gradient replaces the flat list surface.
+				} else if rounded && layered {
 					// No column coat sits under the corners, so the rail's material fills the
 					// notches and the curve still reads from the title bar into the account strip.
 					let notch = design::section_surface(
@@ -5856,15 +5888,6 @@ impl MessagingUi {
 					);
 					design::paint_left_rounded_surface(ui.painter(), lists, 8.0, fill, notch);
 				} else {
-					let radius = if rounded {
-						egui::CornerRadius {
-							nw: 8,
-							sw: 8,
-							..Default::default()
-						}
-					} else {
-						egui::CornerRadius::ZERO
-					};
 					ui.painter().rect_filled(lists, radius, fill);
 				}
 				self.sidebar(ui, state, &title, &mut commands);
@@ -6062,6 +6085,12 @@ impl MessagingUi {
 							}),
 					)
 					.show(ui, |ui| {
+						design::paint_section_gradient(
+							ui,
+							ui.clip_rect(),
+							design::ImageSection::MemberList,
+							egui::CornerRadius::ZERO,
+						);
 						self.member_rows(ui, state, &mut commands);
 					});
 			} else {
@@ -6101,6 +6130,12 @@ impl MessagingUi {
 				{
 					ui.painter().rect_filled(ui.max_rect(), 0, message_surface);
 				}
+				design::paint_section_gradient(
+					ui,
+					ui.max_rect(),
+					design::ImageSection::MessageList,
+					egui::CornerRadius::ZERO,
+				);
 				let warnings = state.startup_warnings;
 				if !warnings.presence {
 					self.friends.presence_warning_dismissed = None;
@@ -6162,7 +6197,9 @@ impl MessagingUi {
 						&mut commands,
 					);
 				}
+				// A gradient already painted the conversation's surface, so it reserves no flat one.
 				let message_fill = (design::has_section_background(ui)
+					&& !design::has_section_gradient(ui, design::ImageSection::MessageList)
 					&& state.selected.is_some()
 					&& !selected_voice
 					&& !selected_forum)
@@ -6372,6 +6409,12 @@ impl MessagingUi {
 					}),
 			)
 			.show(ui, |ui| {
+				design::paint_section_gradient(
+					ui,
+					ui.clip_rect(),
+					design::ImageSection::Composer,
+					egui::CornerRadius::ZERO,
+				);
 				if state.message_request(channel) {
 					self.message_request_bar(ui, state, channel);
 				}

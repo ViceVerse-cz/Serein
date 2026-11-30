@@ -309,9 +309,19 @@ pub fn demo_check_examples() -> Result<bool, String> {
 	result
 }
 
+/// The active theme's decoded fonts and emoji atlas, built off the UI thread.
+#[derive(Default)]
+pub struct ThemeAssets {
+	pub font: Option<ui::fonts::CustomFont>,
+	pub monospace_font: Option<ui::fonts::CustomFont>,
+	pub emoji_atlas: Option<Arc<eframe::egui::ColorImage>>,
+}
+
 #[derive(Clone)]
 pub struct InstalledExtension {
 	pub background_image: Option<Arc<eframe::egui::ColorImage>>,
+	/// Fonts and emoji of the active theme; `None` for inactive themes and plugins.
+	pub theme_assets: Option<Arc<ThemeAssets>>,
 	pub cover_image: Option<Arc<eframe::egui::ColorImage>>,
 	pub local_theme: bool,
 	pub active_theme: bool,
@@ -338,6 +348,7 @@ pub enum Event {
 	ThemeSelected {
 		id: Option<String>,
 		background_image: Option<Arc<eframe::egui::ColorImage>>,
+		theme_assets: Option<Arc<ThemeAssets>>,
 	},
 	EditTheme {
 		package: Box<Package>,
@@ -577,6 +588,17 @@ impl Stored {
 		} else {
 			None
 		};
+		let theme_assets = if active {
+			match package_assets(&self.package) {
+				Ok(assets) => assets,
+				Err(error) => {
+					result = Err(error);
+					None
+				}
+			}
+		} else {
+			None
+		};
 		let cover_image = match package_cover(&self.package) {
 			Ok(image) => image,
 			Err(error) => {
@@ -586,6 +608,7 @@ impl Stored {
 		};
 		InstalledExtension {
 			background_image,
+			theme_assets,
 			cover_image,
 			local_theme: self.local_theme,
 			active_theme: self.package.manifest.kind == ExtensionKind::Theme,
@@ -793,12 +816,14 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			// Reject invalid images before creating or replacing the user's export.
 			let _ = package_background(&package)?;
 			let _ = package_cover(&package)?;
+			let _ = package_assets(&package)?;
 			export_theme(&path, &bytes, gate)?;
 			Ok(Event::ThemeExported)
 		}
 		Job::SelectTheme { id } => {
 			let parent = root.join("themes");
 			let mut background_image = None;
+			let mut theme_assets = None;
 			if let Some(id) = &id {
 				valid_id(id)?;
 				let stored = read_stored(&parent.join(id).join("package.json"))?;
@@ -809,6 +834,7 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 					return Err("Theme is not installed".into());
 				}
 				background_image = package_background(&stored.package)?;
+				theme_assets = package_assets(&stored.package)?;
 				atomic_write(&parent.join("active.json"), id.as_bytes(), gate)?;
 			} else {
 				remove_file(&parent.join("active.json"))?;
@@ -816,6 +842,7 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			Ok(Event::ThemeSelected {
 				id,
 				background_image,
+				theme_assets,
 			})
 		}
 		Job::Load { account } => Ok(Event::Loaded {
@@ -1247,6 +1274,7 @@ fn load(
 					},
 					Err(error) => InstalledExtension {
 						background_image: None,
+						theme_assets: None,
 						cover_image: None,
 						local_theme: false,
 						active_theme: false,
@@ -1635,6 +1663,91 @@ fn package_cover(package: &Package) -> Result<Option<Arc<eframe::egui::ColorImag
 	}
 }
 
+/// Decode and verify a theme's fonts and emoji atlas. `None` when it brings neither.
+fn package_assets(package: &Package) -> Result<Option<Arc<ThemeAssets>>, String> {
+	if package.font.is_empty()
+		&& package.monospace_font.is_empty()
+		&& package.emoji_atlas.is_empty()
+	{
+		return Ok(None);
+	}
+	let face = |bytes: &[u8], role: &str| -> Result<Option<ui::fonts::CustomFont>, String> {
+		if bytes.is_empty() {
+			return Ok(None);
+		}
+		if bytes.len() > extensions::MAX_THEME_FONT_BYTES {
+			return Err(format!("The theme's {role} font exceeds 4 MiB"));
+		}
+		ui::fonts::CustomFont::new(format!("{} {role}", package.manifest.name), bytes.to_vec())
+			.map(Some)
+			.map_err(|error| format!("The theme's {role} font: {error}"))
+	};
+	Ok(Some(Arc::new(ThemeAssets {
+		font: face(&package.font, "interface")?,
+		monospace_font: face(&package.monospace_font, "monospace")?,
+		emoji_atlas: if package.emoji_atlas.is_empty() {
+			None
+		} else {
+			Some(Arc::new(decode_emoji_atlas(&package.emoji_atlas)?))
+		},
+	})))
+}
+
+/// A theme emoji set: base64 PNG with exactly the bundled atlas's 2048×2016 layout.
+fn decode_emoji_atlas(text: &str) -> Result<eframe::egui::ColorImage, String> {
+	const INVALID: &str = "The theme's emoji atlas must be a 2048×2016 PNG in base64";
+	if text.len() > extensions::MAX_EMOJI_ATLAS_CHARS {
+		return Err("The theme's emoji atlas exceeds its size limit".into());
+	}
+	let bytes = decode_base64(text).ok_or(INVALID)?;
+	if image::guess_format(&bytes).ok() != Some(image::ImageFormat::Png) {
+		return Err(INVALID.into());
+	}
+	let [width, height] = ui::emoji::ATLAS_SIZE;
+	let image = decode_static_image(&bytes, (width * height) as u64)
+		.ok_or(INVALID)?
+		.into_rgba8();
+	if image.width() as usize != width || image.height() as usize != height {
+		return Err(INVALID.into());
+	}
+	Ok(eframe::egui::ColorImage::from_rgba_unmultiplied(
+		[width, height],
+		image.as_raw(),
+	))
+}
+
+/// Standard padded base64, as `Package` validation already checked its alphabet.
+fn decode_base64(text: &str) -> Option<Vec<u8>> {
+	let value = |b: u8| match b {
+		b'A'..=b'Z' => Some(b - b'A'),
+		b'a'..=b'z' => Some(b - b'a' + 26),
+		b'0'..=b'9' => Some(b - b'0' + 52),
+		b'+' => Some(62),
+		b'/' => Some(63),
+		_ => None,
+	};
+	let bytes = text.as_bytes();
+	if !bytes.len().is_multiple_of(4) {
+		return None;
+	}
+	let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+	for (index, chunk) in bytes.as_chunks::<4>().0.iter().enumerate() {
+		let last = index + 1 == bytes.len() / 4;
+		let padding = chunk.iter().rev().take_while(|b| **b == b'=').count();
+		if padding > 2 || (padding > 0 && !last) {
+			return None;
+		}
+		let mut group = 0u32;
+		for &b in &chunk[..4 - padding] {
+			group = group << 6 | u32::from(value(b)?);
+		}
+		group <<= 6 * padding as u32;
+		let decoded = group.to_be_bytes();
+		out.extend_from_slice(&decoded[1..4 - padding]);
+	}
+	Some(out)
+}
+
 pub fn decode_background(bytes: &[u8]) -> Result<eframe::egui::ColorImage, String> {
 	if bytes.len() > extensions::MAX_BACKGROUND_BYTES {
 		return Err("Background image exceeds 2 MiB".into());
@@ -1827,6 +1940,39 @@ mod tests {
 	use super::*;
 
 	#[test]
+	fn theme_emoji_atlas_base64_and_size_are_checked() {
+		assert_eq!(decode_base64("").unwrap(), b"");
+		assert_eq!(decode_base64("TWFu").unwrap(), b"Man");
+		assert_eq!(decode_base64("TWE=").unwrap(), b"Ma");
+		assert_eq!(decode_base64("TQ==").unwrap(), b"M");
+		assert!(decode_base64("TQ==TWFu").is_none());
+		assert!(decode_base64("T===").is_none());
+		assert!(decode_base64("TWF").is_none());
+		// A valid PNG of the wrong size is rejected.
+		let mut png = Vec::new();
+		image::RgbaImage::new(32, 32)
+			.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+			.unwrap();
+		let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		let mut text = String::new();
+		for chunk in png.chunks(3) {
+			let group = chunk
+				.iter()
+				.enumerate()
+				.fold(0u32, |group, (i, b)| group | u32::from(*b) << (16 - 8 * i));
+			for i in 0..4 {
+				text.push(if i <= chunk.len() {
+					alphabet[(group >> (18 - 6 * i) & 63) as usize] as char
+				} else {
+					'='
+				});
+			}
+		}
+		assert_eq!(decode_base64(&text).unwrap(), png);
+		assert!(decode_emoji_atlas(&text).is_err());
+	}
+
+	#[test]
 	fn extended_input_is_trimmed_after_storage_is_loaded() {
 		let mut invocation = Invocation {
 			action: "run".into(),
@@ -1879,6 +2025,9 @@ mod tests {
 			theme: Some(Theme::default()),
 			background_image: Vec::new(),
 			cover_image: Vec::new(),
+			font: Vec::new(),
+			monospace_font: Vec::new(),
+			emoji_atlas: String::new(),
 			wasm: Vec::new(),
 		}
 	}

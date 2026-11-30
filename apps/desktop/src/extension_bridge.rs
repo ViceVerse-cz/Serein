@@ -49,6 +49,7 @@ const TRANSITION_REPAINT_MS: u64 = 33;
 
 fn blend_theme(from: &extensions::Theme, to: &extensions::Theme, t: f64) -> extensions::Theme {
 	extensions::Theme {
+		title: to.title.clone(),
 		light: blend_palette(&from.light, &to.light, t),
 		dark: blend_palette(&from.dark, &to.dark, t),
 		style: to.style,
@@ -79,6 +80,7 @@ fn blend_palette(
 		background: to.background,
 		colors,
 		backdrop,
+		gradients: to.gradients.clone(),
 	}
 }
 
@@ -172,6 +174,12 @@ enum ThemePickerResult {
 	Cover(Result<Option<PickedBackground>, String>),
 	Export(Option<PathBuf>, Box<extensions::Package>),
 }
+thread_local! {
+	/// The theme assets last handed to the UI, compared by identity.
+	static APPLIED_THEME_ASSETS: std::cell::RefCell<Option<Arc<crate::extensions::ThemeAssets>>> =
+		const { std::cell::RefCell::new(None) };
+}
+
 #[derive(Default)]
 pub struct Bridge {
 	rich_presence_changed: bool,
@@ -868,12 +876,18 @@ impl Bridge {
 				Ok(Event::ThemeSelected {
 					id,
 					background_image,
+					theme_assets,
 				}) => {
 					self.theme_preview = None;
 					for entry in &mut self.installed {
 						entry.active_theme = id.as_deref() == Some(entry.manifest.id.as_str());
 						entry.background_image = if entry.active_theme {
 							background_image.clone()
+						} else {
+							None
+						};
+						entry.theme_assets = if entry.active_theme {
+							theme_assets.clone()
 						} else {
 							None
 						};
@@ -897,6 +911,7 @@ impl Bridge {
 						for old in &mut self.installed {
 							old.active_theme = false;
 							old.background_image = None;
+							old.theme_assets = None;
 						}
 					}
 					self.installed
@@ -1941,6 +1956,37 @@ impl Bridge {
 				|(_, image)| image.clone(),
 			),
 		);
+		// Fonts and the emoji atlas rebuild glyph and texture atlases, so they change only when
+		// a different theme's assets become active, never on every appearance refresh.
+		let assets = if self.theme_preview.is_some() {
+			None
+		} else {
+			entries
+				.iter()
+				.find(|entry| entry.active_theme)
+				.and_then(|entry| entry.theme_assets.clone())
+		};
+		APPLIED_THEME_ASSETS.with(|applied| {
+			let mut applied = applied.borrow_mut();
+			let unchanged = match (&*applied, &assets) {
+				(Some(old), Some(new)) => Arc::ptr_eq(old, new),
+				(None, None) => true,
+				_ => false,
+			};
+			if !unchanged {
+				let current = assets.as_deref();
+				ui::fonts::apply_theme_fonts(
+					ctx,
+					current.and_then(|current| current.font.as_ref()),
+					current.and_then(|current| current.monospace_font.as_ref()),
+				);
+				ui::emoji::set_theme_atlas(
+					ctx,
+					current.and_then(|current| current.emoji_atlas.clone()),
+				);
+				*applied = assets;
+			}
+		});
 		ui::design::apply(ctx);
 	}
 }
@@ -2011,6 +2057,7 @@ mod tests {
 		.unwrap();
 		let installed = InstalledExtension {
 			background_image: None,
+			theme_assets: None,
 			cover_image: None,
 			local_theme: false,
 			active_theme: false,

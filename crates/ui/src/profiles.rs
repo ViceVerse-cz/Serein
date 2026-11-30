@@ -1353,7 +1353,10 @@ pub fn presence_label(status: &str) -> String {
 		_ => "friends-presence-unavailable",
 	})
 }
-pub(crate) fn presence_color(status: &str) -> Color32 {
+pub(crate) fn presence_color(dark: bool, status: &str) -> Color32 {
+	if let Some(color) = crate::design::theme_status_color(dark, status) {
+		return color;
+	}
 	match status {
 		"online" => Color32::from_rgb(35, 165, 89),
 		"idle" => Color32::from_rgb(240, 178, 50),
@@ -1420,6 +1423,11 @@ pub(crate) fn presence_badge(
 	clients: model::ClientPlatforms,
 	ring: Color32,
 ) {
+	if crate::design::status_ring() {
+		// The ring has no hit area of its own: the avatar underneath keeps its clicks and tooltip.
+		paint_status_ring(ui.painter(), rect, status, ring);
+		return;
+	}
 	let (radius, ring_width, center) = presence_badge_metrics(rect);
 	let mobile = shows_phone(status, clients);
 	paint_status(
@@ -1454,7 +1462,11 @@ pub(crate) fn typing_badge(ui: &mut egui::Ui, rect: Rect, status: Option<&str>, 
 	);
 	let painter = ui.painter();
 	painter.rect_filled(pill.expand(ring_width), radius + ring_width, ring);
-	painter.rect_filled(pill, radius, presence_color(status.unwrap_or("offline")));
+	painter.rect_filled(
+		pill,
+		radius,
+		presence_color(ui.visuals().dark_mode, status.unwrap_or("offline")),
+	);
 	let time = ui.input(|input| input.time);
 	let animate =
 		!crate::interface_tweaks::on(ui.ctx(), extensions::InterfaceTweak::StaticTypingIndicator);
@@ -1487,6 +1499,29 @@ pub(crate) fn typing_badge(ui: &mut egui::Ui, rect: Rect, status: Option<&str>, 
 		.on_hover_text(crate::i18n::translate("typing-badge-typing"));
 }
 
+/// RadialStatus-style presence: a status-coloured ring traced just inside the avatar's edge,
+/// separated from the picture by a gap in the surface colour `gap`. The ring follows the
+/// theme's avatar shape, so square avatars get a square frame.
+pub(crate) fn paint_status_ring(painter: &egui::Painter, avatar: Rect, status: &str, gap: Color32) {
+	let size = avatar.width();
+	let width = (size * 0.07).clamp(2.0, 4.0);
+	let spacing = (size * 0.05).clamp(1.5, 3.0);
+	let dark = painter.ctx().global_style().visuals.dark_mode;
+	let corner = crate::design::avatar_corner(size);
+	painter.rect_stroke(
+		avatar,
+		corner,
+		egui::Stroke::new(width, presence_color(dark, status)),
+		egui::StrokeKind::Inside,
+	);
+	painter.rect_stroke(
+		avatar.shrink(width),
+		(corner - width).max(0.0),
+		egui::Stroke::new(spacing, gap),
+		egui::StrokeKind::Inside,
+	);
+}
+
 /// Discord's status glyphs, each set in a surface-coloured `ring` around a `radius` disc: a
 /// green disc online, a yellow crescent idle, a red disc with a bar for Do Not Disturb, a
 /// grey ring offline or invisible, and a green phone for someone online from a phone.
@@ -1498,7 +1533,7 @@ pub(crate) fn paint_status(
 	mobile: bool,
 	(ring, ring_width): (Color32, f32),
 ) {
-	let color = presence_color(status);
+	let color = presence_color(painter.ctx().global_style().visuals.dark_mode, status);
 	if mobile {
 		// Discord's phone: a 3:5 rounded body, a large screen and a round home button.
 		let body = phone_body(center, radius);
@@ -4018,11 +4053,7 @@ fn card_view(
 				}));
 			}
 		}
-		ui.painter().circle_filled(
-			avatar_rect.center(),
-			avatar_size * 0.5 + AVATAR_RING,
-			theme.card,
-		);
+		crate::design::avatar_cutout(ui.painter(), avatar_rect, AVATAR_RING, theme.card);
 		let pointer_on_presence = pointer_on_presence(
 			status,
 			clients,

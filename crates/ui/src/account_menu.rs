@@ -253,23 +253,35 @@ impl MessagingUi {
 				vec2(72.0, 72.0),
 			);
 			// Thick popover-coloured ring, as Discord punches the avatar out of the banner.
-			ui.painter()
-				.circle_filled(avatar.center(), 42.0, colors.raised);
+			ui.painter().rect_filled(
+				avatar.expand(6.0),
+				crate::design::avatar_corner(84.0),
+				colors.raised,
+			);
 			ui.scope_builder(egui::UiBuilder::new().max_rect(avatar), |ui| {
 				self.avatars.with_avatar_animation(true, |avatars| {
 					avatars.show(ui, user, 72.0, state.demo)
 				});
 			});
-			// Same 6 px ring as the avatar, so the dot is cut out of the banner alike.
-			let dot = avatar.right_bottom() - egui::Vec2::splat(12.0);
-			ui.painter().circle_filled(dot, 17.5, colors.raised);
-			presence_dot(
-				ui.painter(),
-				dot,
-				11.5,
-				self.shown_presence_status(),
-				colors.raised,
-			);
+			if crate::design::status_ring() {
+				profiles::paint_status_ring(
+					ui.painter(),
+					avatar,
+					self.shown_presence_status().wire(),
+					colors.raised,
+				);
+			} else {
+				// Same 6 px ring as the avatar, so the dot is cut out of the banner alike.
+				let dot = avatar.right_bottom() - egui::Vec2::splat(12.0);
+				ui.painter().circle_filled(dot, 17.5, colors.raised);
+				presence_dot(
+					ui.painter(),
+					dot,
+					11.5,
+					self.shown_presence_status(),
+					colors.raised,
+				);
+			}
 			ui.add_space((avatar.bottom() + 12.0 - ui.cursor().top()).max(0.0));
 		} else {
 			ui.add_space(12.0);
