@@ -916,6 +916,7 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 	};
 	// Link labels emit text events, while URLs, reference definitions and code do not.
 	let mut text: Vec<std::ops::Range<usize>> = Vec::new();
+	let mut implicit_reference_end = 0;
 	for (count, (event, range)) in Parser::new_ext(&protected, Options::ENABLE_STRIKETHROUGH)
 		.into_offset_iter()
 		.enumerate()
@@ -923,7 +924,22 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 		if count >= MAX_EVENTS {
 			return input.into();
 		}
-		if matches!(event, Event::Text(_)) {
+		if matches!(
+			event,
+			Event::Start(
+				Tag::Link {
+					link_type: LinkType::Shortcut | LinkType::Collapsed,
+					..
+				} | Tag::Image {
+					link_type: LinkType::Shortcut | LinkType::Collapsed,
+					..
+				}
+			)
+		) {
+			// In shorthand references the label doubles as the lookup key.
+			implicit_reference_end = implicit_reference_end.max(range.end);
+		}
+		if matches!(event, Event::Text(_)) && range.start >= implicit_reference_end {
 			if let Some(previous) = text.last_mut()
 				&& previous.end == range.start
 			{
@@ -940,14 +956,7 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 	for (at, _) in std::iter::once(first).chain(delimiters) {
 		let before = input[..at].chars().next_back();
 		let after = input[at + 2..].chars().next();
-		if before == Some('*')
-			|| after == Some('*')
-			|| input[..at]
-				.bytes()
-				.rev()
-				.take_while(|byte| *byte == b'\\')
-				.count() % 2 != 0
-		{
+		if before == Some('*') || after == Some('*') || escaped(input, at) {
 			continue;
 		}
 		while text.peek().is_some_and(|range| range.end <= at) {
@@ -969,6 +978,9 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 				let trimmed = content.trim_end_matches([' ', '\t']);
 				if !trimmed.is_empty() && trimmed.len() < content.len() {
 					output.push_str(&input[copied..start + trimmed.len()]);
+					if escaped(input, start + trimmed.len()) {
+						output.push('\\');
+					}
 					output.push_str("**");
 					output.push_str(&content[trimmed.len()..]);
 					copied = at + 2;
@@ -6467,6 +6479,19 @@ mod tests {
 		assert_eq!(label.links, ["https://example.com/"]);
 		let url = Formatted::parse("https://example.com/**path **");
 		assert_eq!(url.links, ["https://example.com/**path"]);
+		let escaped_close = Formatted::parse(r"**a\ **");
+		let strong: String = escaped_close
+			.spans
+			.iter()
+			.filter(|(_, style)| style.strong)
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert_eq!(strong, "a\\");
+		for reference in ["[**100% **]", "[**100% **][]"] {
+			let parsed =
+				Formatted::parse(&format!("{reference}\n\n[**100% **]: https://example.com"));
+			assert_eq!(parsed.links, ["https://example.com/"]);
+		}
 		let parsed = Formatted::parse(
 			"**strong** *em* ~~gone~~ `code`\n> quote\n\n[site](https://example.com/a) ![alt](https://example.com/image) <script>inert</script>",
 		);
