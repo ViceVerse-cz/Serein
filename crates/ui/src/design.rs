@@ -1643,6 +1643,8 @@ fn gtk_window_controls(ui: &mut egui::Ui) {
 	ui.spacing_mut().item_spacing.x = 6.0;
 	ui.add_space(8.0);
 	let button = |ui: &mut egui::Ui, label: &str| -> (egui::Response, egui::Rect, Color32) {
+		let label = crate::i18n::translate_if_key(label);
+		let label = label.as_str();
 		let (rect, response) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::click());
 		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
 		let active = response.is_pointer_button_down_on();
@@ -1662,7 +1664,7 @@ fn gtk_window_controls(ui: &mut egui::Ui) {
 		};
 		(response, rect, color)
 	};
-	let (close, rect, color) = button(ui, "Close");
+	let (close, rect, color) = button(ui, "window-close");
 	let (c, stroke) = (rect.center(), Stroke::new(1.6, color));
 	ui.painter().line_segment(
 		[c + egui::vec2(-3.5, -3.5), c + egui::vec2(3.5, 3.5)],
@@ -1675,7 +1677,14 @@ fn gtk_window_controls(ui: &mut egui::Ui) {
 	if close.clicked() {
 		ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
 	}
-	let (toggle, rect, color) = button(ui, if maximized { "Restore" } else { "Maximize" });
+	let (toggle, rect, color) = button(
+		ui,
+		if maximized {
+			"window-restore"
+		} else {
+			"window-maximize"
+		},
+	);
 	let (c, stroke) = (rect.center(), Stroke::new(1.6, color));
 	if maximized {
 		// The back window shows only where the front one does not cover it; the button fill
@@ -1702,7 +1711,7 @@ fn gtk_window_controls(ui: &mut egui::Ui) {
 			.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
 	}
 	if MINIMIZE_AVAILABLE.load(Ordering::Relaxed) {
-		let (minimize, rect, color) = button(ui, "Minimize");
+		let (minimize, rect, color) = button(ui, "app-menu-minimize");
 		let c = rect.center();
 		ui.painter().line_segment(
 			[c + egui::vec2(-4.0, 3.0), c + egui::vec2(4.0, 3.0)],
