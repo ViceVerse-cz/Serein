@@ -4814,15 +4814,25 @@ fn stream_zoom(
 			}
 		});
 	}
-	let panning = owner.is_pointer_button_down_on()
-		&& ui.input(|input| {
-			input.pointer.primary_down()
-				&& input.pointer.is_decidedly_dragging()
-				&& input
-					.pointer
-					.press_origin()
-					.is_some_and(|origin| content.contains(origin))
-		});
+	let pan_id = id.with("pan");
+	let (down, from_picture, dragging) = ui.input(|input| {
+		(
+			input.pointer.primary_down(),
+			input
+				.pointer
+				.press_origin()
+				.is_some_and(|origin| content.contains(origin)),
+			input.pointer.is_decidedly_dragging(),
+		)
+	});
+	let owned = ui
+		.data(|data| data.get_temp::<bool>(pan_id))
+		.unwrap_or(false);
+	let owns_press = down && (owned || (owner.is_pointer_button_down_on() && from_picture));
+	if owns_press != owned {
+		ui.data_mut(|data| data.insert_temp(pan_id, owns_press));
+	}
+	let panning = owns_press && dragging;
 	if panning {
 		let delta = ui.input(|input| input.pointer.delta());
 		uv = clamp_uv(uv.translate(-delta / content.size() * uv.size()));
@@ -4864,6 +4874,61 @@ fn clamp_uv(uv: egui::Rect) -> egui::Rect {
 #[cfg(test)]
 mod stream_zoom_tests {
 	use super::*;
+
+	#[test]
+	fn panning_follows_a_press_on_the_stream_but_not_one_on_a_control() {
+		let content = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(400.0, 300.0));
+		let control = egui::Rect::from_min_size(egui::pos2(400.0, 340.0), egui::vec2(80.0, 40.0));
+		let zoomed = egui::Rect::from_min_size(egui::pos2(0.25, 0.25), egui::Vec2::splat(0.5));
+		let drag = |from: egui::Pos2| {
+			let ctx = egui::Context::default();
+			ctx.data_mut(|data| data.insert_temp(stream_zoom_id(Id(1), Id(2)), zoomed));
+			let button = |pos, pressed| egui::Event::PointerButton {
+				pos,
+				button: egui::PointerButton::Primary,
+				pressed,
+				modifiers: egui::Modifiers::NONE,
+			};
+			let mut frames = vec![
+				vec![],
+				vec![egui::Event::PointerMoved(from), button(from, true)],
+			];
+			for step in [10.0, 30.0, 50.0, 70.0] {
+				frames.push(vec![egui::Event::PointerMoved(
+					from - egui::vec2(step, 0.0),
+				)]);
+			}
+			let outside = egui::pos2(content.min.x - 10.0, from.y);
+			frames.push(vec![egui::Event::PointerMoved(outside)]);
+			frames.push(vec![button(outside, false)]);
+			let mut seen = Vec::new();
+			for events in frames {
+				let output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(800.0, 600.0),
+						)),
+						events,
+						..Default::default()
+					},
+					|ui| {
+						let owner =
+							ui.interact(content, egui::Id::unique("stream"), egui::Sense::click());
+						seen.push(stream_zoom(ui, content, &owner, Id(1), Id(2), false).min.x);
+						ui.interact(control, egui::Id::unique("control"), egui::Sense::click());
+					},
+				);
+				output.drop_without_applying_deltas();
+			}
+			seen
+		};
+		let from_stream = drag(egui::pos2(200.0, 250.0));
+		let before_leaving = from_stream[from_stream.len() - 3];
+		assert!(before_leaving > zoomed.min.x);
+		assert!(from_stream[from_stream.len() - 2] > before_leaving);
+		assert!(drag(control.center()).iter().all(|x| *x == zoomed.min.x));
+	}
 
 	#[test]
 	fn zoom_keeps_the_pointer_anchored_and_stays_inside_the_picture() {
