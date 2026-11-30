@@ -482,6 +482,7 @@ impl MessagingUi {
 		let elapsed = call.and_then(elapsed_label);
 		let access = state.channel_access(channel.id);
 		let viewable = !access.hidden();
+		let focus_before_row = ui.memory(|memory| memory.focused());
 		let (rect, response) = ui
 			.push_id(channel.id, |ui| {
 				ui.allocate_exact_size(
@@ -552,6 +553,7 @@ impl MessagingUi {
 		let chat_id = response.id.with("chat");
 		let show_chat = viewable
 			&& (response.container_hovered()
+				|| focus_before_row == Some(response.id)
 				|| response.has_focus()
 				|| ui.memory(|memory| memory.has_focus(chat_id)));
 		let chat_width = if show_chat { 26.0 } else { 0.0 };
@@ -5459,6 +5461,46 @@ fn user_limit_pill(ui: &egui::Ui, right: egui::Pos2, people: usize, limit: u16) 
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn voice_chat_shortcut_accepts_tab_and_enter_without_a_pointer() {
+		let state = test_support::voice_demo_state();
+		let channel = state.channel(Id(37)).unwrap();
+		let ctx = egui::Context::default();
+		let mut view = MessagingUi::default();
+		let mut frame = |events| {
+			let mut result = None;
+			ctx.run_ui(
+				egui::RawInput {
+					events,
+					..Default::default()
+				},
+				|ui| {
+					let (row, open_chat) =
+						view.voice_channel_button(ui, &state, channel, false, false);
+					result = Some((row.id, open_chat));
+					let _ = ui.button("Next control");
+				},
+			)
+			.drop_without_applying_deltas();
+			result.unwrap()
+		};
+		let (row, _) = frame(vec![]);
+		ctx.memory_mut(|memory| memory.request_focus(row));
+		let key = |key| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::NONE,
+		};
+		frame(vec![key(egui::Key::Tab)]);
+		assert_eq!(
+			ctx.memory(|memory| memory.focused()),
+			Some(row.with("chat"))
+		);
+		assert!(frame(vec![key(egui::Key::Enter)]).1);
+	}
 
 	#[test]
 	fn profile_join_opens_its_channel_only_once_a_switch_starts_the_join() {
