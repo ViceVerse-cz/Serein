@@ -144,6 +144,17 @@ Windows/Linux local staging artifacts remain unsigned. These are not certified i
 
 The webview lives only during login: WKWebView on macOS, WebView2 on Windows, GTK/WebKitGTK on Linux. Linux uses a separate GTK authentication window and pumps it only while login is active. Voice is built in. Audio devices open only for explicit playback, device testing, or a call reaching required encrypted readiness. Popup-dependent authentication and third-party embedded challenges may not work; do not claim all Discord login methods without live tests.
 
+## Linux notifications
+
+Linux alerts send `desktop-entry=cz.viceverse.serein` to the notification service.
+The packaged launcher declares `X-GNOME-UsesNotifications=true`, which lets KDE
+list Serein in System Settings > Notifications before its first alert. The same
+launcher is used by native packages, AppImage, Flatpak and Nix.
+
+Message delivery still depends on Serein's notification preferences, Discord
+status and channel settings. A local test notification accepted by Plasma does
+not verify delivery of incoming Discord messages.
+
 ## Linux system appearance
 
 Appearance set to System reads the freedesktop Settings portal's color-scheme on
