@@ -4778,12 +4778,10 @@ fn fit_camera(
 	if mirror {
 		std::mem::swap(&mut uv.min.x, &mut uv.max.x);
 	}
-	ui.put(
-		rect,
-		egui::Image::from_texture((id, rect.size()))
-			.uv(uv)
-			.corner_radius(8),
-	);
+	egui::Image::from_texture((id, rect.size()))
+		.uv(uv)
+		.corner_radius(8)
+		.paint_at(ui, rect);
 }
 
 /// Bottom-left translucent name plate, optionally with the mute glyph.
@@ -5510,20 +5508,24 @@ mod tests {
 		let output = ctx.run_ui(input(), |_| {
 			assert!(view.show_fullscreen_voice(&ctx, &mut state));
 		});
-		assert!(output.shapes.iter().any(|shape| {
+		let covers_viewport = output.shapes.iter().any(|shape| {
 			shape.clip_rect.contains_rect(viewport) &&
 				matches!(&shape.shape, egui::Shape::Rect(rect) if rect.rect == viewport && rect.fill == STAGE_FILL)
-		}));
-		let primitives = ctx.tessellate(output.shapes.clone(), output.pixels_per_point);
-		assert!(primitives.iter().any(|shape| {
-			matches!(&shape.primitive, egui::epaint::Primitive::Mesh(mesh)
-				if mesh.texture_id == texture_id
-					&& mesh.calc_bounds().height() < viewport.height()
-					&& (mesh.calc_bounds().aspect_ratio() - 16.0 / 9.0).abs() < 0.01
-					&& mesh.vertices.iter().any(|vertex| vertex.uv.x == 0.0)
-					&& mesh.vertices.iter().any(|vertex| vertex.uv.y == 0.0))
-		}));
+		});
+		let camera = output.shapes.iter().find_map(|shape| {
+			let egui::Shape::Rect(rect) = &shape.shape else {
+				return None;
+			};
+			let brush = rect.brush.as_ref()?;
+			(brush.fill_texture_id == texture_id).then_some((rect.rect, brush.uv))
+		});
 		output.drop_without_applying_deltas();
+		assert!(covers_viewport);
+		let (image, uv) = camera.expect("fullscreen camera texture");
+		assert!(image.height() < viewport.height());
+		assert!((image.aspect_ratio() - 16.0 / 9.0).abs() < 0.01);
+		assert_eq!(uv.min, egui::pos2(1.0, 0.0));
+		assert_eq!(uv.max, egui::pos2(0.0, 1.0));
 		state.voice.active.as_mut().unwrap().camera = false;
 		ctx.run_ui(input(), |_| {
 			assert!(!view.show_fullscreen_voice(&ctx, &mut state));
