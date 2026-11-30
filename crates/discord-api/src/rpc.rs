@@ -34,11 +34,10 @@ impl Metadata {
 	}
 }
 
-/// One client per sharing session; no credentials, proxy, redirects, persistence or retries.
+/// One client per sharing session; no credentials, redirects, persistence or retries.
 pub fn client() -> Result<Client, &'static str> {
 	crate::browser_transport(Client::builder())
 		.https_only(true)
-		.no_proxy()
 		.redirect(wreq::redirect::Policy::none())
 		.timeout(Duration::from_secs(10))
 		.connect_timeout(Duration::from_secs(5))

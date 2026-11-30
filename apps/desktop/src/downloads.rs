@@ -199,7 +199,6 @@ impl Downloads {
 						return Err("Cancelled");
 					};
 					let client = wreq::Client::builder()
-						.no_proxy()
 						.redirect(wreq::redirect::Policy::none())
 						.connect_timeout(Duration::from_secs(15))
 						.read_timeout(Duration::from_secs(30))

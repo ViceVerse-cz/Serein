@@ -33,7 +33,6 @@ impl Playback {
 		Ok(Self {
 			client: Client::builder()
 				.https_only(true)
-				.no_proxy()
 				.redirect(wreq::redirect::Policy::none())
 				.retry(wreq::retry::Policy::never())
 				.timeout(Duration::from_secs(10))

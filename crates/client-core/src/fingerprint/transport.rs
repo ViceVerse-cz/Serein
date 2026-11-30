@@ -85,7 +85,7 @@ const WEBSOCKET_HEADER_ORDER: [&str; 12] = [
 ];
 
 /// Opens a WebSocket from discord.com's page origin with the browser TLS handshake.
-/// Proxies are not used, matching the previous direct Gateway and voice dialing.
+/// The wreq client honors the process proxy environment, including `NO_PROXY`.
 pub async fn websocket(
 	url: &str,
 	config: tokio_tungstenite::tungstenite::protocol::WebSocketConfig,
@@ -96,7 +96,6 @@ pub async fn websocket(
 	}
 	let socket = wreq::Client::builder()
 		.emulation(emulation())
-		.no_proxy()
 		.redirect(wreq::redirect::Policy::none())
 		.retry(wreq::retry::Policy::never())
 		.build()

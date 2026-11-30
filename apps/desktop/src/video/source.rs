@@ -31,7 +31,6 @@ pub(super) fn source(
 			return Err(INVALID);
 		}
 		let client = wreq::Client::builder()
-			.no_proxy()
 			.no_gzip()
 			.no_brotli()
 			.no_deflate()
