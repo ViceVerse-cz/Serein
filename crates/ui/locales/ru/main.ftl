@@ -96,6 +96,10 @@ your-account = Ваш аккаунт
 reconnecting = Повторное подключение…
 hide-chat = Скрыть чат
 show-chat = Показать чат
+settings-text-sizes = Размер текста
+settings-text-size-chat = Сообщения чата
+settings-text-size-channels = Список каналов
+settings-text-size-members = Список участников
 search-conversation = Искать в этом разговоре
 show-member-list = Показать список участников
 pinned-messages = Закреплённые сообщения
@@ -2126,8 +2130,6 @@ profile-edit-show-you-have-unsaved-changes = У вас есть несохран
 profiles-activity-card-activity-options = Параметры активности
 # Context: activity_card
 profiles-activity-card-copy-activity = Копировать активность
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Слушает Spotify
 # Context: activity_row
 profiles-activity-row-show = Показать
 # Context: activity_verb
@@ -3113,6 +3115,7 @@ server-menu-header-reconnect-to-manage-this-server = Подключитесь п
 server-menu-header-server-menu = Меню сервера
 # Context: leave_item
 server-menu-leave-item-leave-server = Покинуть сервер
+server-menu-copy-id-item-copy-server-id = Копировать ID сервера
 # Context: read_item
 server-menu-read-item-mark-as-read = Отметить как прочитанное
 # Context: all_read_item
@@ -3192,6 +3195,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
     @everyone · применяется ко всем участникам сервера
 # Context: list
 server-roles-list-delete-role = Удалить роль
+server-roles-list-copy-role-id = Копировать ID роли
 # Context: list
 server-roles-list-edit-role = Изменить роль
 # Context: list

@@ -96,6 +96,10 @@ your-account = Tài khoản của bạn
 reconnecting = Đang kết nối lại…
 hide-chat = Ẩn trò chuyện
 show-chat = Hiển thị cuộc trò chuyện
+settings-text-sizes = Cỡ chữ
+settings-text-size-chat = Tin nhắn trò chuyện
+settings-text-size-channels = Danh sách kênh
+settings-text-size-members = Danh sách thành viên
 search-conversation = Tìm kiếm cuộc trò chuyện này
 show-member-list = Hiển thị danh sách thành viên
 pinned-messages = Tin nhắn được ghim
@@ -2160,8 +2164,6 @@ profile-edit-show-you-have-unsaved-changes = Bạn có những thay đổi chưa
 profiles-activity-card-activity-options = Tùy chọn hoạt động
 # Context: activity_card
 profiles-activity-card-copy-activity = Sao chép hoạt động
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Nghe Spotify
 # Context: activity_row
 profiles-activity-row-show = Hiển thị
 # Context: activity_verb
@@ -3140,6 +3142,7 @@ server-menu-header-reconnect-to-manage-this-server = Kết nối lại để qu�
 server-menu-header-server-menu = Trình đơn máy chủ
 # Context: leave_item
 server-menu-leave-item-leave-server = Rời khỏi máy chủ
+server-menu-copy-id-item-copy-server-id = Sao chép ID máy chủ
 # Context: read_item
 server-menu-read-item-mark-as-read = Đánh dấu là đã đọc
 # Context: all_read_item
@@ -3219,6 +3222,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = Q
     @everyone · áp dụng cho tất cả thành viên máy chủ
 # Context: list
 server-roles-list-delete-role = Xóa vai trò
+server-roles-list-copy-role-id = Sao chép ID vai trò
 # Context: list
 server-roles-list-edit-role = Chỉnh sửa vai trò
 # Context: list

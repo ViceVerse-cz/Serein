@@ -877,11 +877,15 @@ impl<'t> TextEdit<'t> {
             );
 
             if did_interact || response.clicked() {
-                // The caret moves, so a composition in progress must end even
-                // when this field already has focus.
+                // A new press moves the caret, so it ends any composition even when this
+                // widget already has focus. The frames of a drag that follows must not:
+                // on Android an interrupt hides and re-shows the soft keyboard (#8884).
+                let new_press = ui.input(|i| i.pointer.any_pressed());
                 ui.memory_mut(|mem| {
                     mem.request_focus(response.id);
-                    mem.interrupt_ime();
+                    if new_press {
+                        mem.interrupt_ime();
+                    }
                 });
                 state.cursor_purpose = TextEditCursorPurpose::Selection;
 
@@ -924,7 +928,7 @@ impl<'t> TextEdit<'t> {
             state.last_interaction_time = ui.input(|i| i.time);
             ui.memory_mut(|mem| {
                 mem.request_focus(id);
-                mem.interrupt_ime();
+                mem.interrupt_ime(); // the text was inserted at the click position
             });
 
             text_changed = true;

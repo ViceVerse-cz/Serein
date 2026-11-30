@@ -92,6 +92,10 @@ your-account = Ihr Konto
 reconnecting = Wieder verbinden…
 hide-chat = Chat ausblenden
 show-chat = Chat anzeigen
+settings-text-sizes = Textgröße
+settings-text-size-chat = Chatnachrichten
+settings-text-size-channels = Kanalliste
+settings-text-size-members = Mitgliederliste
 search-conversation = Durchsuchen Sie dieses Gespräch
 show-member-list = Mitgliederliste anzeigen
 pinned-messages = Angepinnte Nachrichten
@@ -2084,8 +2088,6 @@ profile-edit-show-you-have-unsaved-changes = Sie haben nicht gespeicherte Änder
 profiles-activity-card-activity-options = Aktivitätsoptionen
 # Context: activity_card
 profiles-activity-card-copy-activity = Aktivität kopieren
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify hören
 # Context: activity_row
 profiles-activity-row-show = Zeigen
 # Context: activity_verb
@@ -3029,6 +3031,7 @@ server-menu-header-reconnect-to-manage-this-server = Stellen Sie die Verbindung 
 server-menu-header-server-menu = Servermenü
 # Context: leave_item
 server-menu-leave-item-leave-server = Verlassen Sie den Server
+server-menu-copy-id-item-copy-server-id = Server-ID kopieren
 # Context: read_item
 server-menu-read-item-mark-as-read = Als gelesen markieren
 # Context: all_read_item
@@ -3108,6 +3111,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = S
     @everyone · gilt für alle Servermitglieder
 # Context: list
 server-roles-list-delete-role = Rolle löschen
+server-roles-list-copy-role-id = Rollen-ID kopieren
 # Context: list
 server-roles-list-edit-role = Rolle bearbeiten
 # Context: list

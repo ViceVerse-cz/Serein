@@ -149,7 +149,7 @@ fn resolve(
 }
 
 /// The key delivers an image beside text only when the text is a lone file path (a
-/// screenshot tool's saved path, vendored egui patch 0030), so the image is the paste.
+/// screenshot tool's saved path, vendored egui patch 0027), so the image is the paste.
 fn supplied_content(
 	text: Option<String>,
 	image: Option<std::sync::Arc<egui::ColorImage>>,

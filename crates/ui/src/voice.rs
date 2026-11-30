@@ -34,6 +34,8 @@ pub struct VoiceRosterRow<'a> {
 	pub entry: &'a RosterEntry,
 	/// Display name when the member is loaded.
 	pub name: Option<&'a str>,
+	/// Avatar hash of the resolved user, when the member is loaded and has one.
+	pub avatar: Option<&'a str>,
 	/// Mute and deafen flags as shown, including the own call's live state.
 	pub shown: Participant,
 	pub speaking: bool,
@@ -461,6 +463,7 @@ impl MessagingUi {
 			Some(VoiceRosterRow {
 				entry,
 				name: user.map(|_| name),
+				avatar: user.and_then(|user| user.avatar.as_deref()),
 				speaking: self.is_speaking(state, entry.channel, &shown),
 				shown,
 			})
@@ -568,7 +571,10 @@ impl MessagingUi {
 			(row.width() - 40.0 - limit_width - elapsed_width - badge_width - marks).max(10.0);
 		let mut name_job = egui::text::LayoutJob::simple_singleline(
 			channel.name.clone(),
-			egui::FontId::new(15.0, design::medium_family(ui.ctx())),
+			egui::FontId::new(
+				15.0 * f32::from(self.text_sizes.channels) / 100.0,
+				design::medium_family(ui.ctx()),
+			),
 			text_color,
 		);
 		name_job.wrap.max_width = name_width;
@@ -792,10 +798,12 @@ impl MessagingUi {
 						egui::vec2(ui.available_width(), 28.0),
 						egui::Layout::left_to_right(egui::Align::Center),
 						|ui| {
+							let mut font = egui::TextStyle::Body.resolve(ui.style());
+							font.size *= f32::from(self.text_sizes.members) / 100.0;
 							let text = crate::role_names::galley(
 								ui,
 								name,
-								egui::TextStyle::Body.resolve(ui.style()),
+								font,
 								role_colors,
 								if hovered {
 									colors.hover
@@ -1352,7 +1360,11 @@ impl MessagingUi {
 				.iter()
 				.any(|tile| tile.focus() == *focus && self.tile_has_video(state, channel, tile))
 		});
+		let had_focus = focus.is_some();
 		let focus = focus.filter(|_| !ui.input(|input| input.key_pressed(egui::Key::Escape)));
+		if had_focus && focus.is_none() {
+			self.tile_focus_escape_frame = true;
+		}
 		self.voice_focus = focus;
 		// A live share turns the avatar-only DM stage into boxed tiles, as in Discord.
 		let video = tiles.iter().any(|tile| {
