@@ -1736,6 +1736,11 @@ impl MessagingUi {
 				rect
 			}
 		};
+		let content = if overlay {
+			content.intersect(ui.ctx().content_rect())
+		} else {
+			content
+		};
 		// Even a small strip-sized share names whose screen it is.
 		if content.height() >= 72.0 {
 			name_badge(
@@ -5497,6 +5502,8 @@ mod tests {
 			screen_rect: Some(viewport),
 			safe_area_insets: Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
 				bottom: 24.0,
+				top: 26.0,
+				right: 36.0,
 				..Default::default()
 			})),
 			..Default::default()
@@ -5519,6 +5526,12 @@ mod tests {
 			let brush = rect.brush.as_ref()?;
 			(brush.fill_texture_id == texture_id).then_some((rect.rect, brush.uv))
 		});
+		let close = output.shapes.iter().find_map(|shape| match &shape.shape {
+			egui::Shape::Rect(rect) if rect.fill == egui::Color32::from_black_alpha(180) => {
+				Some(rect.rect)
+			}
+			_ => None,
+		});
 		output.drop_without_applying_deltas();
 		assert!(covers_viewport);
 		let (image, uv) = camera.expect("fullscreen camera texture");
@@ -5526,6 +5539,28 @@ mod tests {
 		assert!((image.aspect_ratio() - 16.0 / 9.0).abs() < 0.01);
 		assert_eq!(uv.min, egui::pos2(1.0, 0.0));
 		assert_eq!(uv.max, egui::pos2(0.0, 1.0));
+		let close = close.expect("fullscreen close button");
+		assert!(ctx.content_rect().contains_rect(close));
+		let fullscreen = view.voice_fullscreen.clone();
+		let pos = close.center();
+		for pressed in [true, false] {
+			let mut raw = input();
+			raw.events = vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			];
+			ctx.run_ui(raw, |_| {
+				view.show_fullscreen_voice(&ctx, &mut state);
+			})
+			.drop_without_applying_deltas();
+		}
+		assert_eq!(view.take_voice_fullscreen_request(), Some(false));
+		view.voice_fullscreen = fullscreen;
 		state.voice.active.as_mut().unwrap().camera = false;
 		ctx.run_ui(input(), |_| {
 			assert!(!view.show_fullscreen_voice(&ctx, &mut state));
