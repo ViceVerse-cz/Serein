@@ -337,9 +337,9 @@ impl MessagingUi {
 				self.screen.request = Some(crate::screen::Request::Stop);
 			}
 			AppAction::WatchStream { user_id } => {
-				state
-					.watch_stream(id(&user_id)?)
-					.ok_or("This stream is no longer available")?;
+				if !self.start_watching(state, id(&user_id)?) {
+					return Err("This stream is no longer available".into());
+				}
 			}
 			AppAction::StopWatching => {
 				let Some(streamer) = state

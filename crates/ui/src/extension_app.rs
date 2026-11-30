@@ -761,16 +761,24 @@ impl MessagingUi {
 				unreachable!("tracked effects are normalized before dispatch")
 			}
 			HostEffect::AppAction { action } => {
-				if matches!(
-					action,
-					AppAction::SetStreamAudio { .. } | AppAction::StopWatching
-				) && state
-					.voice
-					.active
-					.as_ref()
-					.and_then(client_core::voice::Call::primary_watched_stream)
-					!= confirmed.context.watched_stream
-				{
+				let call = state.voice.active.as_ref();
+				let watch_changed = match action {
+					AppAction::SetStreamAudio { .. } => {
+						call.map(|call| call.watching).unwrap_or_default()
+							!= confirmed.context.watched_streams
+					}
+					AppAction::StopWatching => {
+						call.and_then(client_core::voice::Call::primary_watched_stream)
+							!= confirmed
+								.context
+								.watched_streams
+								.into_iter()
+								.flatten()
+								.next()
+					}
+					_ => false,
+				};
+				if watch_changed {
 					return Err("The watched stream changed; run the extension again.".into());
 				}
 				if matches!(
@@ -1541,7 +1549,7 @@ mod tests {
 		let ctx = egui::Context::default();
 		let mut state = test_support::call_demo_state();
 		let mut view = view(Capability::AudioSettings);
-		state.voice.active.as_mut().unwrap().watching[0] = Some(Id(301));
+		state.voice.active.as_mut().unwrap().watching = [Some(Id(301)), Some(Id(302))];
 		let effect = proposal(
 			&state,
 			HostEffect::AppAction {
@@ -1551,7 +1559,7 @@ mod tests {
 				},
 			},
 		);
-		state.voice.active.as_mut().unwrap().watching[0] = Some(Id(302));
+		state.voice.active.as_mut().unwrap().watching[1] = Some(Id(303));
 		assert!(
 			view.apply_extension_effect(&ctx, &mut state, effect, &mut Vec::new())
 				.is_err()

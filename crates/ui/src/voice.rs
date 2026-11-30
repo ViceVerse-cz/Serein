@@ -1148,7 +1148,10 @@ impl MessagingUi {
 			}
 			Some((_, Phase::Connected | Phase::Waiting)) => {
 				self.stream_preview_watch = None;
-				if self.start_watching(state, user) {
+				if self.watching(state, channel, user) {
+					self.focus_watched_stream(state, user);
+					open_stage = true;
+				} else if self.start_watching(state, user) {
 					open_stage = true;
 				} else if Self::watch_limit_reached(state, channel) {
 					state.status = "Stop watching a stream before opening another";
@@ -1939,22 +1942,21 @@ impl MessagingUi {
 		}
 	}
 
-	fn start_watching(&mut self, state: &mut State, user: Id) -> bool {
-		let already_watching = state
-			.voice
-			.active
-			.as_ref()
-			.is_some_and(|call| call.watches(user));
-		if !already_watching && state.watch_stream(user).is_none() {
+	pub(super) fn start_watching(&mut self, state: &mut State, user: Id) -> bool {
+		if state.watch_stream(user).is_none() {
 			return false;
 		}
+		self.focus_watched_stream(state, user);
+		true
+	}
+
+	fn focus_watched_stream(&mut self, state: &State, user: Id) {
 		let has_room = state
 			.voice
 			.active
 			.as_ref()
 			.is_some_and(|call| call.has_watch_slot());
 		self.voice_focus = has_room.then_some(StageFocus::Stream(user));
-		true
 	}
 	pub(super) fn apply_ring_request(&mut self, state: &mut State, commands: &mut Vec<Command>) {
 		if let Some((channel, request, recipient, stop)) = self.ring_request.take()
@@ -6816,7 +6818,15 @@ mod tests {
 		let mut messaging = MessagingUi::default();
 		assert!(messaging.start_watching(&mut state, Id(2)));
 		assert_eq!(messaging.voice_focus, Some(StageFocus::Stream(Id(2))));
-		assert!(messaging.start_watching(&mut state, Id(3)));
+		messaging
+			.apply_extension_account_action(
+				&mut state,
+				extensions::AppAction::WatchStream {
+					user_id: "3".into(),
+				},
+				&mut Vec::new(),
+			)
+			.unwrap();
 		assert_eq!(messaging.voice_focus, None);
 
 		let ctx = egui::Context::default();
