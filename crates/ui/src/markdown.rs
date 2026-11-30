@@ -3001,8 +3001,6 @@ impl Formatted {
 			.selectable(false);
 		let (pos, mut galley, mut response) = label.layout_in_ui(ui);
 		let first_row_leading = galley.job.sections.first().map_or(0.0, |s| s.leading_space);
-		response
-			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), &source));
 		let mut slots: Vec<(usize, egui::Rect)> = Vec::new();
 		if !inlines.is_empty() {
 			let wrap = galley.job.wrap.max_width;
@@ -3141,6 +3139,7 @@ impl Formatted {
 				response = hit;
 			}
 		}
+		// The selection band, not this layout response, is the run's accessible label.
 		surface.run(ui, &response, pos, galley, artwork);
 		// The first break ends the run's row; every further one is a blank row of its own.
 		if trailing > 0 {
