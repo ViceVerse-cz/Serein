@@ -11,10 +11,10 @@ after solving a captcha in Serein; the cause is unverified. Yapfast and SakuraCo
   external services, the webviews) keep none; `cargo xtask check` rejects any other cookie store.
 - Bounds: at most 16 cookies of 4 KiB (name plus value) each, lifetimes capped at 400 days. A full
   store evicts its oldest session cookie, otherwise its oldest cookie.
-- Persistence: session cookies stay in memory. Persistent cookies and the installation ID that
-  Discord issues (`GET /apex/experiments?surface=2`, unauthenticated, once per process) are saved
-  in `discord-device.json` in the data directory: mode 0600 on Unix, at most 128 KiB, written
+- Persistence: session cookies stay in memory. Persistent cookies are saved in
+  `discord-device.json` in the data directory: mode 0600 on Unix, at most 128 KiB, written
   through a newly created temporary file, synced and renamed. Larger or unreadable files are ignored.
+  No installation ID is requested or stored; one left by an older build is dropped on the next save.
 - Lifetime: the file is device state, not a credential, and survives logout like a browser's
   device cookies. Deleting it makes the next launch a new device. The account token is never written to it.
 
