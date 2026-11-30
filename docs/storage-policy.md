@@ -641,10 +641,12 @@ failed restore. Queue, payload and database bounds are unchanged.
 
 Community extensions (September 12): packages and grants are stored under the
 application data directory's `extensions` subtree. Plugin data/grants are
-account-isolated; declarative themes are device preferences. Up to eight installed
-themes remain available in Colour preset; switching only changes the bounded
-64-byte active theme identifier and retains the packages. Installation,
-validation, invocation storage and removal run on a bounded background worker.
+account-isolated; declarative themes are device preferences. Each installation scope budgets
+128 MiB for serialized package records. An existing over-budget scope can still receive
+non-growing replacements. Directory enumeration is bounded to 1,024 entries per scope.
+Installed themes remain available in Colour preset; switching changes only the bounded
+64-byte active theme identifier and retains the packages. Installation, validation,
+invocation storage and removal run on a bounded background worker.
 Disabling removes Serein's package and extension data, and failed cleanup is
 reported and retried. Logout removes the account's plugin data. Imported
 original files and source repositories are never deleted. No credentials belong
