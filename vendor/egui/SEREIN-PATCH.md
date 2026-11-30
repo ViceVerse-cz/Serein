@@ -49,6 +49,7 @@ requests are squashed from the PR head that was reviewed; all of them are unmerg
 | 0029 | Serein | `eframe`, `egui-wgpu` | Paint-only frames: the root viewport's last pass is presented again without running the ui, described below. |
 | 0030 | Serein | `egui-winit` | A pasted lone file path also sends the image copied beside it, described under image paste below. |
 | 0031 | Serein | `epaint`, `egui` | `FontTweak::color_transfer_function` gives one face its own coverage ramp, described below. |
+| 0032 | Serein | `egui-wgpu` | macOS live resize anchors the Metal layer top left instead of stretching an old-size frame, described below. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -191,6 +192,18 @@ family whose faces share their source's bytes and differ only in that ramp, and 
 text on accent fills in the twin (`design::ink_family`), so labels do not move. Color glyphs
 still skip the transfer, and `egui`'s debug font tweak UI leaves the new field at its default.
 Layout, shaping and atlas budgeting are unchanged.
+
+## Serein patch: macOS live-resize gravity
+
+Patch 0032: while a window edge is dragged on macOS, Core Animation can show a frame drawn for
+the previous size before the next one is ready. With `CAMetalLayer`'s default `contentsGravity`
+(`resize`), that frame is stretched to the new bounds, so the whole window content wobbles. The
+`macos-window-resize-jitter-fix` block, which already turns on `presentsWithTransaction` during
+the resize, now also anchors the contents to the visual top left: `kCAGravityBottomLeft` when the
+layer's contents are flipped (as in an AppKit view), `kCAGravityTopLeft` otherwise. It adds an
+optional macOS-only `objc2-quartz-core` dependency to that feature. It works together with the
+vendored winit's display-pass redraw (`vendor/winit/SEREIN-PATCH.md`); either alone still
+wobbles. Remove it once an upstream egui release sets the gravity.
 
 ## Updating
 
