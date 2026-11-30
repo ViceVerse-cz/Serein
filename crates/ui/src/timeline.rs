@@ -2325,6 +2325,7 @@ fn show_system(
 	let (open_thread, open_all) = targets;
 	{
 		let colors = crate::design::palette(ui);
+		let body_size = egui::TextStyle::Body.resolve(ui.style()).size;
 		ui.horizontal_wrapped(|ui| {
 			ui.spacing_mut().item_spacing = egui::vec2(0.0, 2.0);
 			for segment in &crate::i18n::system_segments(system) {
@@ -2337,7 +2338,8 @@ fn show_system(
 					surface.run(ui, &response, pos, galley, Vec::new());
 					continue;
 				}
-				let text = crate::design::medium(ui, &segment.text, 15.0).color(colors.text_strong);
+				let text =
+					crate::design::medium(ui, &segment.text, body_size).color(colors.text_strong);
 				let Some(user) = &segment.user else {
 					// The thread name in a "started a thread" row opens the thread itself.
 					if let Some((Some(id), _)) = thread {
@@ -2391,7 +2393,7 @@ fn show_system(
 							crate::design::medium(
 								ui,
 								crate::i18n::translate("timeline-threads"),
-								15.0,
+								body_size,
 							)
 							.color(colors.text_strong),
 						)
