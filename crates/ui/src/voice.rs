@@ -104,7 +104,7 @@ impl MessagingUi {
 				match focus {
 					StageFocus::LocalScreen => self.screen_tile(ui, rect, false),
 					StageFocus::Stream(user) => {
-						self.stream_tile(ui, state, rect, channel, user, true)
+						self.stream_tile(ui, state, rect, channel, user, None)
 					}
 					StageFocus::Participant(_) => unreachable!("validated screen share"),
 				}
@@ -1510,7 +1510,7 @@ impl MessagingUi {
 					.unwrap_or("Your screen · local preview")
 			}
 			Tile::Stream(streamer) if has_video => {
-				self.stream_tile(ui, state, rect, channel, *streamer, false);
+				self.stream_tile(ui, state, rect, channel, *streamer, Some(&response));
 				egui::Popup::context_menu(&response)
 					.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 					.show(|ui| {
@@ -1649,14 +1649,22 @@ impl MessagingUi {
 		rect: egui::Rect,
 		channel: Id,
 		streamer: Id,
-		overlay: bool,
+		tile: Option<&egui::Response>,
 	) {
+		let overlay = tile.is_none();
 		let name = participant_user(state, channel, streamer)
 			.map_or_else(|| "Participant".to_owned(), |user| user.name.clone());
 		let content = match &self.voice_stream_view {
 			Some(texture) => {
 				let content = fit_rect(rect, texture.size);
-				let uv = stream_zoom(ui, content, channel, streamer, overlay);
+				let owner = tile.cloned().unwrap_or_else(|| {
+					ui.interact(
+						content,
+						stream_zoom_id(channel, streamer).with("fullscreen"),
+						egui::Sense::click(),
+					)
+				});
+				let uv = stream_zoom(ui, content, &owner, channel, streamer, overlay);
 				ui.put(
 					content,
 					egui::Image::from_texture((texture.id, content.size()))
@@ -4783,6 +4791,7 @@ fn stream_zoom_badge(ui: &mut egui::Ui, content: egui::Rect, channel: Id, stream
 fn stream_zoom(
 	ui: &egui::Ui,
 	content: egui::Rect,
+	owner: &egui::Response,
 	channel: Id,
 	streamer: Id,
 	reset_on_double_click: bool,
@@ -4803,26 +4812,30 @@ fn stream_zoom(
 			if let Some(pointer) = input.pointer.hover_pos() {
 				uv = zoom_uv(uv, (pointer - content.min) / content.size(), factor);
 			}
-			if input.pointer.primary_down()
+		});
+	}
+	let panning = owner.is_pointer_button_down_on()
+		&& ui.input(|input| {
+			input.pointer.primary_down()
 				&& input.pointer.is_decidedly_dragging()
 				&& input
 					.pointer
 					.press_origin()
 					.is_some_and(|origin| content.contains(origin))
-			{
-				uv = clamp_uv(uv.translate(-input.pointer.delta() / content.size() * uv.size()));
-			}
-			if reset_on_double_click
-				&& input
-					.pointer
-					.button_double_clicked(egui::PointerButton::Primary)
-			{
-				uv = full;
-			}
 		});
-		if uv.width() < 1.0 {
-			ui.set_cursor_icon(egui::CursorIcon::Grab);
-		}
+	if panning {
+		let delta = ui.input(|input| input.pointer.delta());
+		uv = clamp_uv(uv.translate(-delta / content.size() * uv.size()));
+	}
+	if reset_on_double_click && owner.double_clicked() {
+		uv = full;
+	}
+	if uv.width() < 1.0 && (panning || ui.rect_contains_pointer(content)) {
+		ui.set_cursor_icon(if panning {
+			egui::CursorIcon::Grabbing
+		} else {
+			egui::CursorIcon::Grab
+		});
 	}
 	if uv != previous {
 		ui.data_mut(|data| data.insert_temp(id, uv));
