@@ -199,10 +199,16 @@ pub(super) fn x11_monitors() -> Vec<X11Monitor> {
 		}
 		(xlib.XCloseDisplay)(display);
 	}
+	order_monitors(&mut monitors);
 	monitors
-		.sort_by(|a, b| (a.region.x, a.region.y, &a.name).cmp(&(b.region.x, b.region.y, &b.name)));
+}
+
+fn order_monitors(monitors: &mut Vec<X11Monitor>) {
+	monitors.sort_by(|a, b| {
+		let key = |m: &X11Monitor| (m.region.x, m.region.y, m.region.width, m.region.height);
+		(key(a), &a.name).cmp(&(key(b), &b.name))
+	});
 	monitors.dedup_by_key(|monitor| monitor.region);
-	monitors
 }
 
 pub(super) fn x11_sources(monitors: Vec<X11Monitor>) -> Vec<Source> {
@@ -712,6 +718,28 @@ fn negotiated_size(source: &gst::Element) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn mirrored_monitors_are_listed_once() {
+		let monitor = |name: &str, width, height| X11Monitor {
+			name: name.into(),
+			primary: false,
+			region: X11Region {
+				x: 0,
+				y: 0,
+				width,
+				height,
+			},
+		};
+		let mut monitors = vec![
+			monitor("DP-1", 1920, 1080),
+			monitor("DP-2", 1280, 720),
+			monitor("HDMI-1", 1920, 1080),
+		];
+		order_monitors(&mut monitors);
+		let names: Vec<_> = monitors.iter().map(|m| m.name.as_str()).collect();
+		assert_eq!(names, ["DP-2", "DP-1"]);
+	}
 
 	#[test]
 	fn x11_offers_each_monitor_and_both_together_at_their_real_size() {
