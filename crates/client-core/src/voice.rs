@@ -565,6 +565,8 @@ impl ClientState {
 		self.voice.active.as_ref().is_some_and(|call| {
 			call.guild.is_some()
 				&& call.channel == channel
+				// Retrying a failed call is an explicit join and takes the ordinary checks.
+				&& call.phase != Phase::Failed
 				&& self.voice.placed == Some((channel, call.request))
 		})
 	}
@@ -2129,7 +2131,17 @@ mod tests {
 				);
 				assert!(state.can_call(Id(channel)));
 			}
-			// A later call of this device's own choosing gets no such exemption.
+			// Neither a failed moved call nor a later call of this device's own choosing keeps
+			// the exemption: retrying is an explicit join.
+			state.apply_voice(Event::Failed {
+				channel: Id(20),
+				request,
+				message: "Synthetic media failure",
+			});
+			assert!(!state.can_call(Id(20)));
+			let call = state.voice.active.as_mut().unwrap();
+			call.phase = Phase::Connected;
+			assert!(state.can_call(Id(20)));
 			state.voice.active.as_mut().unwrap().request += 1;
 			assert!(!state.can_call(Id(20)));
 		}
