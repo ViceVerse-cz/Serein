@@ -272,7 +272,7 @@ impl MessagingUi {
 					.voice
 					.active
 					.as_ref()
-					.is_none_or(|call| call.watching.is_none())
+					.is_none_or(|call| call.primary_watched_stream().is_none())
 				{
 					return Err("There is no watched stream".into());
 				}
@@ -342,15 +342,15 @@ impl MessagingUi {
 					.ok_or("This stream is no longer available")?;
 			}
 			AppAction::StopWatching => {
-				if state
+				let Some(streamer) = state
 					.voice
 					.active
 					.as_ref()
-					.is_none_or(|call| call.watching.is_none())
-				{
+					.and_then(client_core::voice::Call::primary_watched_stream)
+				else {
 					return Err("There is no watched stream".into());
-				}
-				state.stop_watching();
+				};
+				state.stop_watching(streamer);
 			}
 			AppAction::DeclineCall { channel_id } => {
 				if state.voice.incoming != Some(id(&channel_id)?) {

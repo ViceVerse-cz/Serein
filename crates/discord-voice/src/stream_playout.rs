@@ -1,6 +1,45 @@
 //! Bridge stream/call ticks without cutting PCM during ordinary scheduling bursts.
 use crate::PlaybackFrame;
+use client_core::voice::MAX_WATCHED_STREAMS;
 use std::{collections::VecDeque, sync::mpsc::Receiver};
+
+pub(crate) type Sources = [Option<Receiver<PlaybackFrame>>; MAX_WATCHED_STREAMS];
+
+#[derive(Default)]
+pub(crate) struct Bridges([Playout; MAX_WATCHED_STREAMS]);
+
+impl Bridges {
+	pub fn frames<'a>(
+		&'a mut self,
+		sources: &'a Sources,
+		volume: u16,
+		stalled: bool,
+	) -> impl Iterator<Item = PlaybackFrame> + 'a {
+		self.0
+			.iter_mut()
+			.zip(sources)
+			.filter_map(move |(playout, source)| {
+				playout.next(source.as_ref()?, volume, true, stalled)
+			})
+	}
+
+	pub fn clear(&mut self, sources: &Sources) {
+		for (playout, source) in self.0.iter_mut().zip(sources) {
+			if let Some(source) = source {
+				let _ = playout.next(source, 0, false, false);
+			}
+		}
+	}
+
+	pub fn take_stats(&mut self) -> [u64; 2] {
+		self.0
+			.iter_mut()
+			.map(Playout::take_stats)
+			.fold([0, 0], |[drops, underruns], [d, u]| {
+				[drops + d, underruns + u]
+			})
+	}
+}
 
 #[derive(Default)]
 pub(crate) struct Playout {
@@ -77,6 +116,7 @@ mod tests {
 				samples: [0.8; 960],
 				presentation: Some(clock.stamp(std::time::Instant::now())),
 				mixed: false,
+				second_presentation: None,
 			})
 			.unwrap();
 		}

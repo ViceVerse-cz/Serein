@@ -1070,9 +1070,13 @@ already requests periodic PipeWire keepalive frames. Subsequent sender RTX/rate 
 and incoming packet repair are described above; those changes do not establish universal
 native/live video quality.
 
-Watched streams have a session-only 0–200% audio volume and mute control, independent
-of participant voice levels. The stream/call audio bridge retains at most eight 20 ms
-frames and starts with 40 ms of scheduling headroom; stalls still clear delayed output.
+Up to two shares from the connected call can be watched together. Each watch negotiates a
+separate receive-only connection. Ending one releases only its own connection and tile.
+The session-only 0–200% volume and mute apply to both watched streams independently of
+participant voice levels. Each stream/call audio bridge retains at most eight 20 ms frames
+and starts with 40 ms of scheduling headroom. Each stream gets its own playback-clock
+feedback from the shared device output. Simultaneous watching is verified with synthetic
+events and media fixtures.
 Decoder input is bounded to 16 pictures and 16 MiB, with a 150 ms age limit and keyframe
 recovery. The October 22 receiver also uses authenticated sender reports and an OS device-time
 estimate for A/V scheduling, with bounds described in `voice.md`. This does not establish
