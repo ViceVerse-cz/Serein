@@ -4815,9 +4815,13 @@ fn stream_zoom(
 		});
 	}
 	let pan_id = id.with("pan");
-	let (down, from_picture, dragging) = ui.input(|input| {
+	let (press, from_picture, dragging) = ui.input(|input| {
 		(
-			input.pointer.primary_down(),
+			input
+				.pointer
+				.press_start_time()
+				.filter(|_| input.pointer.primary_down())
+				.map(f64::to_bits),
 			input
 				.pointer
 				.press_origin()
@@ -4825,12 +4829,19 @@ fn stream_zoom(
 			input.pointer.is_decidedly_dragging(),
 		)
 	});
-	let owned = ui
-		.data(|data| data.get_temp::<bool>(pan_id))
-		.unwrap_or(false);
-	let owns_press = down && (owned || (owner.is_pointer_button_down_on() && from_picture));
-	if owns_press != owned {
-		ui.data_mut(|data| data.insert_temp(pan_id, owns_press));
+	let owned = ui.data(|data| data.get_temp::<u64>(pan_id));
+	let owns_press = press.is_some_and(|press| {
+		owned == Some(press) || (owner.is_pointer_button_down_on() && from_picture)
+	});
+	let latch = press.filter(|_| owns_press);
+	if latch != owned {
+		ui.data_mut(|data| {
+			if let Some(press) = latch {
+				data.insert_temp(pan_id, press);
+			} else {
+				data.remove::<u64>(pan_id);
+			}
+		});
 	}
 	let panning = owns_press && dragging;
 	if panning {
@@ -4880,9 +4891,13 @@ mod stream_zoom_tests {
 		let content = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(400.0, 300.0));
 		let control = egui::Rect::from_min_size(egui::pos2(400.0, 340.0), egui::vec2(80.0, 40.0));
 		let zoomed = egui::Rect::from_min_size(egui::pos2(0.25, 0.25), egui::Vec2::splat(0.5));
-		let drag = |from: egui::Pos2| {
+		let drag = |from: egui::Pos2, stale_press: bool| {
 			let ctx = egui::Context::default();
-			ctx.data_mut(|data| data.insert_temp(stream_zoom_id(Id(1), Id(2)), zoomed));
+			let id = stream_zoom_id(Id(1), Id(2));
+			ctx.data_mut(|data| data.insert_temp(id, zoomed));
+			if stale_press {
+				ctx.data_mut(|data| data.insert_temp(id.with("pan"), (-1.0f64).to_bits()));
+			}
 			let button = |pos, pressed| egui::Event::PointerButton {
 				pos,
 				button: egui::PointerButton::Primary,
@@ -4923,11 +4938,14 @@ mod stream_zoom_tests {
 			}
 			seen
 		};
-		let from_stream = drag(egui::pos2(200.0, 250.0));
+		let from_stream = drag(egui::pos2(200.0, 250.0), false);
 		let before_leaving = from_stream[from_stream.len() - 3];
 		assert!(before_leaving > zoomed.min.x);
 		assert!(from_stream[from_stream.len() - 2] > before_leaving);
-		assert!(drag(control.center()).iter().all(|x| *x == zoomed.min.x));
+		for stale_press in [false, true] {
+			let from_control = drag(control.center(), stale_press);
+			assert!(from_control.iter().all(|x| *x == zoomed.min.x));
+		}
 	}
 
 	#[test]
