@@ -471,7 +471,7 @@ impl MessagingUi {
 		channel: &model::Channel,
 		selected: bool,
 		draggable: bool,
-	) -> egui::Response {
+	) -> (egui::Response, bool) {
 		let colors = design::palette(ui);
 		let call = state
 			.voice
@@ -549,6 +549,32 @@ impl MessagingUi {
 		}
 		channel_marks::paint(ui.painter(), access, row, glyph, text_color, !locked);
 		let marks = channel_marks::trailing(access);
+		let chat_id = response.id.with("chat");
+		let show_chat = viewable
+			&& (response.container_hovered()
+				|| response.has_focus()
+				|| ui.memory(|memory| memory.has_focus(chat_id)));
+		let chat_width = if show_chat { 26.0 } else { 0.0 };
+		let mut open_chat = false;
+		if show_chat {
+			let button = egui::Rect::from_center_size(
+				row.right_center() - egui::vec2(16.0 + marks, 0.0),
+				egui::Vec2::splat(24.0),
+			);
+			let chat = ui.interact(button, chat_id, egui::Sense::click());
+			let label = self.language.text("show-chat");
+			chat.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+			if chat.hovered() || chat.has_focus() {
+				ui.painter().rect_filled(button, 5, colors.hover);
+			}
+			crate::icons::paint(
+				ui.painter(),
+				crate::icons::Icon::Forum,
+				button.shrink(4.0),
+				text_color,
+			);
+			open_chat = chat.on_hover_text(label).clicked();
+		}
 		let occupancy = channel.user_limit.map(|limit| {
 			let people = state
 				.voice
@@ -562,7 +588,8 @@ impl MessagingUi {
 		let elapsed_width = if elapsed.is_some() { 64.0 } else { 0.0 };
 		let badge_width = if count > 0 { 34.0 } else { 0.0 };
 		let name_width =
-			(row.width() - 40.0 - limit_width - elapsed_width - badge_width - marks).max(10.0);
+			(row.width() - 40.0 - limit_width - elapsed_width - badge_width - marks - chat_width)
+				.max(10.0);
 		let mut name_job = egui::text::LayoutJob::simple_singleline(
 			channel.name.clone(),
 			egui::FontId::new(15.0, design::medium_family(ui.ctx())),
@@ -582,14 +609,14 @@ impl MessagingUi {
 		if let Some((people, limit)) = occupancy {
 			user_limit_pill(
 				ui,
-				row.right_center() - egui::vec2(8.0 + marks, 0.0),
+				row.right_center() - egui::vec2(8.0 + marks + chat_width, 0.0),
 				people,
 				limit,
 			);
 		}
 		if let Some(elapsed) = &elapsed {
 			ui.painter().text(
-				row.right_center() - egui::vec2(8.0 + marks + limit_width, 0.0),
+				row.right_center() - egui::vec2(8.0 + marks + chat_width + limit_width, 0.0),
 				egui::Align2::RIGHT_CENTER,
 				elapsed,
 				egui::FontId::monospace(11.0),
@@ -599,7 +626,8 @@ impl MessagingUi {
 		if count > 0 {
 			crate::notifications::badge(
 				ui,
-				row.right_center() - egui::vec2(20.0 + marks + limit_width + elapsed_width, 0.0),
+				row.right_center()
+					- egui::vec2(20.0 + marks + chat_width + limit_width + elapsed_width, 0.0),
 				count,
 				if selected {
 					colors.selected
@@ -650,7 +678,7 @@ impl MessagingUi {
 				),
 			)
 		});
-		response.on_hover_text_with(|| {
+		let response = response.on_hover_text_with(|| {
 			format!(
 				"{} · View voice channel{}{}{}{}",
 				channel.name,
@@ -668,7 +696,8 @@ impl MessagingUi {
 				channel_marks::label(access),
 				if connected { " · Connected" } else { "" }
 			)
-		})
+		});
+		(response, open_chat)
 	}
 
 	pub(super) fn voice_participant(
