@@ -125,8 +125,10 @@ impl Editor {
 							.clicked();
 					});
 				});
-		if retry {
-			self.requested = false;
+		// Retry reloads the server's state rather than repeating a write that may have landed.
+		if retry && let Some(command) = state.request_messaging_permissions() {
+			commands.push(command);
+			self.requested = true;
 		}
 		if let Some(change) = change
 			&& let Some(command) = state.update_messaging_permissions(change)
