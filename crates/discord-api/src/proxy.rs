@@ -68,6 +68,14 @@ fn validate_url(value: &str) -> Result<(), &'static str> {
 	Ok(())
 }
 
+fn validate_environment_proxy(value: &str) -> Result<(), &'static str> {
+	if value.contains("://") {
+		validate_url(value)
+	} else {
+		validate_url(&format!("http://{value}"))
+	}
+}
+
 impl ApiProxy {
 	pub fn validate(&self) -> Result<(), &'static str> {
 		match self {
@@ -103,7 +111,7 @@ impl ApiProxy {
 					"all_proxy",
 				] {
 					match std::env::var(name) {
-						Ok(value) if !value.is_empty() => validate_url(&value)?,
+						Ok(value) if !value.is_empty() => validate_environment_proxy(&value)?,
 						Err(std::env::VarError::NotUnicode(_)) => {
 							return Err("API proxy environment setting rejected");
 						}
@@ -163,6 +171,22 @@ mod tests {
 			"http://proxy.example\n",
 		] {
 			assert!(ApiProxy::Url { url: url.into() }.validate().is_err());
+		}
+		for url in [
+			"192.168.1.1:3128",
+			"http://192.168.1.1:3128",
+			"https://proxy.example",
+		] {
+			assert!(validate_environment_proxy(url).is_ok());
+		}
+		for url in [
+			"",
+			"user:secret@192.168.1.1:3128",
+			"192.168.1.1:3128/path",
+			"192.168.1.1:3128?token=secret",
+			"socks5://proxy.example:1080",
+		] {
+			assert!(validate_environment_proxy(url).is_err());
 		}
 		assert!(
 			ApiProxy::Url {
