@@ -902,6 +902,77 @@ fn escape_bare_quotes(input: &str) -> std::borrow::Cow<'_, str> {
 	}
 }
 
+/// Move trailing horizontal whitespace outside a Discord bold span before CommonMark parses it.
+fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
+	if !input.contains(" **") && !input.contains("\t**") {
+		return input.into();
+	}
+	let mut delimiters = input.match_indices("**");
+	let Some(first) = delimiters.next() else {
+		return input.into();
+	};
+	let mut code = Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
+		.into_offset_iter()
+		.filter_map(|(event, range)| {
+			matches!(
+				event,
+				Event::Start(Tag::CodeBlock(_) | Tag::Link { .. }) | Event::Code(_)
+			)
+			.then_some(range)
+		})
+		.peekable();
+	let mut opener = None;
+	let mut copied = 0;
+	let mut output = String::new();
+	for (at, _) in std::iter::once(first).chain(delimiters) {
+		let before = input[..at].chars().next_back();
+		let after = input[at + 2..].chars().next();
+		if before == Some('*')
+			|| after == Some('*')
+			|| input[..at]
+				.bytes()
+				.rev()
+				.take_while(|byte| *byte == b'\\')
+				.count() % 2 != 0
+		{
+			continue;
+		}
+		while code.peek().is_some_and(|range| range.end <= at) {
+			code.next();
+		}
+		if code.peek().is_some_and(|range| range.contains(&at)) {
+			continue;
+		}
+		if let Some(start) = opener.take() {
+			let content: &str = &input[start..at];
+			if !content.contains('\n')
+				&& (before.is_some_and(|c| !c.is_whitespace())
+					|| after.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation()))
+			{
+				let trimmed = content.trim_end_matches([' ', '\t']);
+				if !trimmed.is_empty() && trimmed.len() < content.len() {
+					output.push_str(&input[copied..start + trimmed.len()]);
+					output.push_str("**");
+					output.push_str(&content[trimmed.len()..]);
+					copied = at + 2;
+				}
+				continue;
+			}
+		}
+		if before.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation())
+			&& after.is_some_and(|c| !c.is_whitespace())
+		{
+			opener = Some(at + 2);
+		}
+	}
+	if copied == 0 {
+		input.into()
+	} else {
+		output.push_str(&input[copied..]);
+		output.into()
+	}
+}
+
 /// Everything one message body needs while its spans are laid out, so a quote can lay out its
 /// own nested run without repeating the argument list.
 struct Render<'a> {
@@ -1023,6 +1094,7 @@ impl Formatted {
 		// the closing fence on its own line. Only inserted newlines differ from the source.
 		let normalized = normalize_fences(&source[..end]);
 		let normalized = escape_bare_quotes(&normalized);
+		let normalized = normalize_bold_whitespace(&normalized);
 		let input: &str = &normalized;
 		let mut output = Self {
 			spans: Vec::new(),
@@ -6370,6 +6442,9 @@ mod tests {
 	}
 	#[test]
 	fn bounded_formatting_and_inert_external_content() {
+		let spaced = Formatted::parse("**100% ** and `**code **`");
+		assert!(spaced.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		assert!(spaced.spans.iter().any(|(s, f)| s == "**code **" && f.code));
 		let parsed = Formatted::parse(
 			"**strong** *em* ~~gone~~ `code`\n> quote\n\n[site](https://example.com/a) ![alt](https://example.com/image) <script>inert</script>",
 		);
