@@ -900,6 +900,10 @@ emoji-picker-search-emoji = Znajdź idealne emoji
 # Context: popup
 emoji-picker-search-emoji-label = Wyszukaj emoji według nazwy
 # Context: popup
+emoji-picker-search-favorites = Szukaj w ulubionych
+
+emoji-picker-search-favorites-label = Szukaj w ulubionych GIF-ach
+
 emoji-picker-search-gifs-label = Szukaj GIF-ów na KLIPY
 # Context: popup
 emoji-picker-search-klipy = Szukaj w KLIPY
