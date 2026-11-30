@@ -690,15 +690,25 @@ impl MessagingUi {
 		ui.push_id(
 			("voice-participant", entry.channel, entry.participant.user),
 			|ui| {
-				let draggable = !state.server_admin.pending
-					&& (state.demo
-						|| (state.gateway_connected && state.auth == AuthState::Authenticated))
-					&& state.can_moderate_voice(
-						entry.guild,
-						entry.channel,
-						entry.participant.user,
-						VoiceChange::Move(None),
-					);
+				let own = state
+					.user
+					.as_ref()
+					.is_some_and(|user| user.id == entry.participant.user);
+				let draggable = (state.demo
+					|| (state.gateway_connected && state.auth == AuthState::Authenticated))
+					&& if own {
+						state.voice.active.as_ref().is_some_and(|call| {
+							call.guild == Some(entry.guild) && call.channel == entry.channel
+						})
+					} else {
+						!state.server_admin.pending
+							&& state.can_moderate_voice(
+								entry.guild,
+								entry.channel,
+								entry.participant.user,
+								VoiceChange::Move(None),
+							)
+					};
 				let (rect, row) = ui.allocate_exact_size(
 					egui::vec2(ui.available_width(), 34.0),
 					if draggable {
@@ -3571,7 +3581,9 @@ impl MessagingUi {
 		// A narrow stage sheds secondary controls (view toggles, device chevrons, then
 		// share/more) before anything overlaps; mute, camera and hang-up always stay.
 		let actions = 2.0 * 48.0;
-		let essential = 2.0 * 48.0 + BAR_GAP + HANG_UP;
+		let show_deafen = bar.width() - 2.0 * STAGE_MARGIN >= 3.0 * 48.0 + BAR_GAP + HANG_UP;
+		let media_buttons = if show_deafen { 3.0 * 48.0 } else { 2.0 * 48.0 };
+		let essential = media_buttons + BAR_GAP + HANG_UP;
 		let side = [watched.is_some(), focused, screen_focused]
 			.iter()
 			.filter(|shown| **shown)
@@ -3581,11 +3593,7 @@ impl MessagingUi {
 		let side = if side_shown { side } else { 0.0 };
 		let room = bar.width() - 2.0 * STAGE_MARGIN - if side > 0.0 { side + BAR_GAP } else { 0.0 };
 		let chevrons = room >= 2.0 * 28.0 + actions + BAR_GAP + essential;
-		let media = if chevrons {
-			2.0 * (48.0 + 28.0)
-		} else {
-			2.0 * 48.0
-		};
+		let media = media_buttons + if chevrons { 2.0 * 28.0 } else { 0.0 };
 		let actions_shown = room >= media + BAR_GAP + actions + BAR_GAP + HANG_UP;
 		let width = media
 			+ BAR_GAP + if actions_shown {
@@ -3642,6 +3650,23 @@ impl MessagingUi {
 					"Microphone and speaker settings",
 				);
 				self.voice_settings_popup(&settings, state.demo, true, true);
+			}
+			if show_deafen {
+				let label = if deafened { "Undeafen" } else { "Deafen" };
+				deafen_clicked = control(
+					ui,
+					if deafened {
+						crate::icons::Icon::HeadphonesSlash
+					} else {
+						crate::icons::Icon::Headphones
+					},
+					48.0,
+					voice_toggles,
+					if deafened { colors.danger } else { STAGE_TEXT },
+					label,
+					label,
+				)
+				.clicked();
 			}
 			camera_clicked = control(
 				ui,
