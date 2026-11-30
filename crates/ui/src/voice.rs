@@ -792,10 +792,12 @@ impl MessagingUi {
 						egui::vec2(ui.available_width(), 28.0),
 						egui::Layout::left_to_right(egui::Align::Center),
 						|ui| {
+							let mut font = egui::TextStyle::Body.resolve(ui.style());
+							font.size *= f32::from(self.text_sizes.members) / 100.0;
 							let text = crate::role_names::galley(
 								ui,
 								name,
-								egui::TextStyle::Body.resolve(ui.style()),
+								font,
 								role_colors,
 								if hovered {
 									colors.hover
