@@ -151,6 +151,18 @@ impl Interactions {
 		self.ephemeral.clear();
 		self.error = None;
 	}
+
+	/// Retains both service replies and local previews within the shared private-row budget.
+	fn push_ephemeral(&mut self, message: Message) {
+		self.ephemeral.retain(|m| m.id != message.id);
+		let bytes = message.bytes();
+		while self.ephemeral.len() >= 16
+			|| self.ephemeral.iter().map(Message::bytes).sum::<usize>() + bytes > 512 * 1024
+		{
+			self.ephemeral.remove(0);
+		}
+		self.ephemeral.push(message);
+	}
 }
 fn valid_values(c: &Component, values: &[String], required: bool) -> bool {
 	let min = c.min_values.unwrap_or(if required { 1 } else { 0 }) as usize;
@@ -221,6 +233,14 @@ pub fn valid_modal_values(source: &[Component], values: &[Component]) -> bool {
 			}
 		})
 }
+/// Marks a [`State::push_local_message`] message, which only this device shows.
+pub const LOCAL_MESSAGE_NONCE: &str = "serein-local";
+
+/// Whether `message` is a local message, which no service reply replaces.
+pub fn is_local_message(message: &Message) -> bool {
+	message.ephemeral && message.nonce.as_deref() == Some(LOCAL_MESSAGE_NONCE)
+}
+
 impl State {
 	pub(crate) fn interactions_allowed(&self) -> bool {
 		self.auth == AuthState::Authenticated
@@ -346,13 +366,92 @@ impl State {
 	pub fn dismiss_ephemeral(&mut self, id: Id) {
 		self.interactions.ephemeral.retain(|m| m.id != id);
 	}
+	/// Adds a message only this device shows to the selected conversation, authored by the
+	/// signed-in user and dismissible like a private command reply (a plugin's message
+	/// preview). Nothing is sent. Returns whether it was added.
+	pub fn push_local_message(&mut self, channel: Id, content: String) -> bool {
+		let Some(author) = self.user.as_ref() else {
+			return false;
+		};
+		if Some(channel) != self.selected
+			|| !self.can_view(channel)
+			|| content.trim().is_empty()
+			|| content.len() > 8 * 1024
+		{
+			return false;
+		}
+		const DISCORD_EPOCH_MS: u64 = 1_420_070_400_000;
+		let now = SystemTime::now()
+			.duration_since(UNIX_EPOCH)
+			.map_or(0, |elapsed| elapsed.as_millis() as u64)
+			.saturating_sub(DISCORD_EPOCH_MS);
+		// Probe the reserved range rather than reusing the vector length after a dismissal.
+		let base = (now << 22) | (0x3ff << 12);
+		let Some(id) = (0..4096).map(|offset| Id(base | offset)).find(|id| {
+			!self.interactions.ephemeral.iter().any(|m| m.id == *id)
+				&& self.timeline.get(*id).is_none()
+		}) else {
+			return false;
+		};
+		let message = Message {
+			poll: None,
+			sticker_items: vec![],
+			flags: 64,
+			ephemeral: true,
+			components: vec![],
+			application_id: None,
+			reactions: Some(vec![]),
+			id,
+			channel,
+			author: author.clone(),
+			author_roles: vec![],
+			author_nick: None,
+			content,
+			mentions: vec![],
+			mention_roles: vec![],
+			mention_everyone: false,
+			suppress_notifications: false,
+			edited: false,
+			edited_at: None,
+			revision: 0,
+			nonce: Some(LOCAL_MESSAGE_NONCE.into()),
+			reply_to: None,
+			kind: 0,
+			reply_deleted: false,
+			forwarded: false,
+			forward_origin: None,
+			interaction: None,
+			unsupported: false,
+			extra_content: Default::default(),
+			embeds: vec![],
+			embeds_suppressed: false,
+			attachments: vec![],
+		};
+		self.interactions.push_ephemeral(message);
+		self.revision = self.revision.wrapping_add(1);
+		true
+	}
+	/// Clears interaction state once interactions are disallowed, keeping only local ephemeral previews,
+	/// and drops pending or completed interactions past their deadline, reporting a timeout error.
 	pub fn expire_interaction(&mut self, now: Instant) {
 		if !self.interactions_allowed()
 			&& (self.interactions.busy()
 				|| self.interactions.modal.is_some()
-				|| !self.interactions.ephemeral.is_empty())
+				|| self
+					.interactions
+					.ephemeral
+					.iter()
+					.any(|message| !is_local_message(message)))
 		{
+			// Local previews are this device's own; they stay until dismissed.
+			let local: Vec<_> = self
+				.interactions
+				.ephemeral
+				.drain(..)
+				.filter(is_local_message)
+				.collect();
 			self.interactions.reset();
+			self.interactions.ephemeral = local;
 		}
 		if self
 			.interactions
@@ -387,19 +486,7 @@ impl State {
 				{
 					return Ok(());
 				}
-				self.interactions.ephemeral.retain(|m| m.id != message.id);
-				while self.interactions.ephemeral.len() >= 16
-					|| self
-						.interactions
-						.ephemeral
-						.iter()
-						.map(Message::bytes)
-						.sum::<usize>() + message.bytes()
-						> 512 * 1024
-				{
-					self.interactions.ephemeral.remove(0);
-				}
-				self.interactions.ephemeral.push(*message);
+				self.interactions.push_ephemeral(*message);
 			}
 			Event::Modal { nonce, modal } => {
 				let pending = self

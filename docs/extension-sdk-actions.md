@@ -1071,6 +1071,17 @@ is `0x96 0x28`, the cells `2 1 1 2` over `0 2 2 0`:
 }
 ```
 
+### Local message previews (Preview)
+
+Declare `local_messages` and return `LocalMessageOutput` from a `composer`,
+`message`, or `panel` action. `local_message: {content, channel_id}` adds a
+dismissible private copy to the conversation with **Only you can see this**.
+`content` must contain non-whitespace text and be at most 8 KiB (UTF-8). Omit
+`channel_id` to use the conversation where the action ran; an explicit ID must
+match it. Results are discarded if the account or active conversation has
+changed. A preview-only result opens no result dialog and is never sent or
+persisted.
+
 ## Panels and storage
 
 A panel is a list of native controls returned by your handler. Serein renders
