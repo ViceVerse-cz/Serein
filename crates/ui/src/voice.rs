@@ -5857,10 +5857,21 @@ mod tests {
 	#[test]
 	fn voice_move_controls_dispatch_and_reject_denied_destinations() {
 		use model::{permissions as p, server_admin::Action};
-		for dragging in [false, true] {
+		for (dragging, own) in [(false, false), (true, false), (true, true)] {
 			for denied in [false, true] {
 				let mut state = test_support::voice_demo_state();
 				let guild = Id(10);
+				if own {
+					state.demo = false;
+					state.auth = AuthState::Authenticated;
+					state.gateway_connected = true;
+					state
+						.channels
+						.iter_mut()
+						.find(|c| c.id == Id(37))
+						.unwrap()
+						.user_limit = None;
+				}
 				let metadata = state.permissions.guilds.get_mut(&guild).unwrap();
 				metadata.owner = Some(Id(99));
 				metadata
@@ -5870,7 +5881,7 @@ mod tests {
 					.iter_mut()
 					.find(|role| role.id == guild)
 					.unwrap()
-					.bits = p::VIEW_CHANNEL | p::CONNECT | p::MOVE_MEMBERS;
+					.bits = p::VIEW_CHANNEL | p::CONNECT | if own { 0 } else { p::MOVE_MEMBERS };
 				for id in [Id(25), Id(37)] {
 					state.permissions.channels.insert(
 						id,
@@ -5895,17 +5906,23 @@ mod tests {
 					}]);
 				}
 				state.permissions.clear_cache();
+				let participant = if own {
+					state.user.as_ref().unwrap().id
+				} else {
+					Id(2)
+				};
 				let entry = state
 					.voice
 					.roster
 					.iter()
-					.find(|e| e.participant.user == Id(2))
+					.find(|e| e.participant.user == participant)
 					.unwrap()
 					.clone();
 				let ctx = egui::Context::default();
 				crate::design::apply(&ctx);
 				let mut view = MessagingUi {
 					guild: Some(guild),
+					voice_available: own,
 					..Default::default()
 				};
 				let frame = |view: &mut MessagingUi, state: &mut State, events| {
@@ -5953,9 +5970,12 @@ mod tests {
 				};
 				let text = frame(&mut view, &mut state, vec![]);
 				if dragging {
+					let (_, name) =
+						resolve_member_with(&state, roster_member(&state, &entry), &entry);
+					let name = name.split_whitespace().next().unwrap();
 					let source = text
 						.iter()
-						.find(|(text, _)| text.starts_with("Robin"))
+						.find(|(text, _)| text.starts_with(name))
 						.expect("participant row")
 						.1;
 					let target = text
@@ -6029,6 +6049,11 @@ mod tests {
 							);
 						}
 					}
+				}
+				if own {
+					assert_eq!(view.voice_join, (!denied).then_some(Id(37)));
+					assert_eq!(view.voice_moderation, None);
+					continue;
 				}
 				let expected =
 					(!denied).then_some((guild, Id(25), Id(2), VoiceChange::Move(Some(Id(37)))));
