@@ -632,10 +632,15 @@ impl MessagingUi {
 							});
 							if !open && count > 0 {
 								collapsed_folder = Some(id);
-								mentioned_server = folder.guild_ids.iter().copied().find(|id| {
+								let mut eligible = folder.guild_ids.iter().copied().filter(|id| {
 									state.guild(*id).is_some()
 										&& self.rail_cache.guild_badge(*id).1 > 0
 								});
+								mentioned_server = if rect.bottom() <= viewport.top() {
+									eligible.next_back()
+								} else {
+									eligible.next()
+								};
 							}
 							// Always tracked so the pill shrinks away when the folder opens.
 							rail_indicator(
@@ -1190,73 +1195,117 @@ mod tests {
 
 	#[test]
 	fn offscreen_mention_shortcut_reveals_the_mentioned_server_in_a_folder() {
-		let mut state = readable_guild_state();
-		state.guild_folders = Some(Settings {
-			folders: vec![Folder {
-				id: Some(7),
-				..standalone(Id(11))
-			}],
-			..Default::default()
-		});
-		state
-			.apply_read_state(ReadEvent::Snapshot {
-				entries: Some(vec![(Id(111), Some(Id(1)), 2)]),
-				version: None,
-				partial: false,
-			})
-			.unwrap();
-		let mut view = MessagingUi::default();
-		view.rail_cache.sync(&state);
-		let ctx = egui::Context::default();
-		ctx.enable_accesskit();
-		let label = crate::i18n::translate("guild-folders-mentions-below");
-		let mut frame = |events| {
-			let output = ctx.run_ui(
-				egui::RawInput {
-					events,
-					screen_rect: Some(egui::Rect::from_min_size(
-						egui::Pos2::ZERO,
-						egui::vec2(64.0, 110.0),
-					)),
-					..Default::default()
-				},
-				|ui| {
-					ui.add_space(160.0);
-					view.server_folders(ui, &mut state, &mut Vec::new());
-				},
+		for (above, destination) in [(false, Id(10)), (true, Id(11))] {
+			let mut state = readable_guild_state();
+			state.guild_folders = Some(Settings {
+				folders: vec![Folder {
+					id: Some(7),
+					guild_ids: vec![Id(10), Id(11)],
+					..standalone(Id(11))
+				}],
+				..Default::default()
+			});
+			state
+				.apply_read_state(ReadEvent::Snapshot {
+					entries: Some(vec![(Id(20), Some(Id(1)), 2), (Id(111), Some(Id(1)), 2)]),
+					version: None,
+					partial: false,
+				})
+				.unwrap();
+			let mut view = MessagingUi::default();
+			view.rail_cache.sync(&state);
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			let label = crate::i18n::translate(if above {
+				"guild-folders-mentions-above"
+			} else {
+				"guild-folders-mentions-below"
+			});
+			let server_name = format!("Server {}", state.guild(destination).unwrap().name);
+			let mut time = 0.0;
+			let mut frame = |events, initialize| {
+				let mut viewport = egui::Rect::NOTHING;
+				let output = ctx.run_ui(
+					egui::RawInput {
+						events,
+						time: Some(time),
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(80.0, 85.0),
+						)),
+						..Default::default()
+					},
+					|ui| {
+						let mut scroll = egui::ScrollArea::vertical().animated(false);
+						if initialize && above {
+							scroll = scroll.vertical_scroll_offset(350.0);
+						}
+						viewport = scroll
+							.show(ui, |ui| {
+								ui.add_space(160.0);
+								view.server_folders(ui, &mut state, &mut Vec::new());
+								ui.add_space(350.0);
+							})
+							.inner_rect;
+					},
+				);
+				time += 0.1;
+				let mut destination_visible = false;
+				let button = output
+					.platform_output
+					.accesskit_update
+					.as_ref()
+					.and_then(|update| {
+						let mut button = None;
+						for (_, node) in &update.nodes {
+							if let Some(bounds) = node.bounds() {
+								let rect = egui::Rect::from_min_max(
+									egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+									egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+								);
+								if node.label() == Some(label.as_str()) {
+									button = Some(rect.center());
+								} else if node.label() == Some(server_name.as_str()) {
+									destination_visible = viewport.contains_rect(rect);
+								}
+							}
+						}
+						button
+					});
+				output.drop_without_applying_deltas();
+				(
+					button,
+					destination_visible,
+					view.folder_ui.mention_destination,
+				)
+			};
+			let button = frame(vec![], true)
+				.0
+				.expect("the off-screen folder offers a jump");
+			let mut pending = None;
+			for pressed in [true, false] {
+				pending = frame(
+					vec![
+						egui::Event::PointerMoved(button),
+						egui::Event::PointerButton {
+							pos: button,
+							button: egui::PointerButton::Primary,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					],
+					false,
+				)
+				.2;
+			}
+			assert_eq!(pending, Some(destination));
+			assert!(
+				(0..10).any(|_| frame(vec![], false).1),
+				"jump must scroll the destination into view"
 			);
-			let button = output
-				.platform_output
-				.accesskit_update
-				.as_ref()
-				.and_then(|update| {
-					update.nodes.iter().find_map(|(_, node)| {
-						let bounds = node.bounds()?;
-						(node.label() == Some(label.as_str())).then(|| {
-							egui::pos2(
-								((bounds.x0 + bounds.x1) / 2.0) as f32,
-								((bounds.y0 + bounds.y1) / 2.0) as f32,
-							)
-						})
-					})
-				});
-			output.drop_without_applying_deltas();
-			button
-		};
-		let button = frame(vec![]).expect("the off-screen folder offers a jump");
-		for pressed in [true, false] {
-			frame(vec![
-				egui::Event::PointerMoved(button),
-				egui::Event::PointerButton {
-					pos: button,
-					button: egui::PointerButton::Primary,
-					pressed,
-					modifiers: egui::Modifiers::NONE,
-				},
-			]);
+			assert!(view.folder_ui.expanded.contains(&7));
+			assert!(view.folder_ui.mention_destination.is_none());
 		}
-		assert!(view.folder_ui.expanded.contains(&7));
-		assert_eq!(view.folder_ui.mention_destination, Some(Id(11)));
 	}
 
 	#[test]
