@@ -5253,3 +5253,13 @@ keybinds-side-modifier-needs-global = Włącz globalne skróty klawiszowe, aby u
 voice-voice-processing-controls-confirm-before-switching-calls = Potwierdzaj przed przełączeniem rozmów
 
 voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Pytaj przed opuszczeniem bieżącej rozmowy w celu dołączenia do innej.
+server-privacy-title = Ustawienia prywatności
+server-privacy-dms = Wiadomości prywatne
+server-privacy-dms-detail = Zezwalaj na wiadomości prywatne od innych członków tego serwera
+server-privacy-requests = Prośby o wiadomość
+server-privacy-requests-detail = Filtruj wiadomości od członków serwera, których możesz nie znać.
+server-privacy-activity = Udostępniaj moją aktywność
+server-privacy-activity-detail = Udostępniaj informacje o aktywności z gier i połączonych aplikacji, w tym kiedy i jak z nich korzystam.
+server-privacy-joining = Dołączanie do aktywności
+server-privacy-joining-detail = Zezwalaj użytkownikom na dołączanie do Twojej aktywności na tym serwerze.
+server-privacy-done = Gotowe

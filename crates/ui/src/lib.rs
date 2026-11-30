@@ -124,6 +124,7 @@ mod server_menu;
 #[cfg(test)]
 mod server_notification_tests;
 mod server_notifications;
+mod server_privacy;
 mod server_roles;
 mod server_settings;
 mod server_stickers;
@@ -1298,6 +1299,12 @@ impl MessagingUi {
 		self.guild = Some(guild);
 		self.navigation_channel = state.selected;
 		self.server_menu.open_notifications(state, guild);
+	}
+	#[cfg(any(test, feature = "demo"))]
+	pub fn preview_server_privacy(&mut self, state: &mut State, guild: Id) {
+		self.guild = Some(guild);
+		self.navigation_channel = state.selected;
+		self.server_menu.open_privacy(state, guild);
 	}
 	#[cfg(any(test, feature = "demo"))]
 	pub fn preview_custom_status(&mut self, generation: u64) {
