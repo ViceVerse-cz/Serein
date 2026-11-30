@@ -73,6 +73,7 @@ impl HostInfo {
 				Capability::InterfaceTweaks,
 				Capability::InterfaceUi,
 				Capability::StartScreen,
+				Capability::LocalMessages,
 			],
 			app_events: &[
 				AppEventKind::Ready,

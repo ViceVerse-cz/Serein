@@ -111,6 +111,9 @@ pub struct User {
 	pub webhook: bool,
 	pub id: Id,
 	pub name: String,
+	/// Account username from the service, kept only in session memory.
+	#[serde(skip)]
+	pub username: Option<Box<str>>,
 	pub avatar: Option<String>,
 	pub discriminator: u16,
 	/// Service-supplied server identity displayed beside this user's name.
@@ -132,6 +135,7 @@ impl User {
 	}
 	pub fn heap_bytes(&self) -> usize {
 		self.name.capacity()
+			+ self.username.as_deref().map_or(0, str::len)
 			+ self.avatar.as_ref().map_or(0, String::capacity)
 			+ self.primary_guild.as_ref().map_or(0, |guild| {
 				std::mem::size_of::<ClanTag>()
@@ -267,6 +271,7 @@ impl SavedAccount {
 			name: self.label().to_owned(),
 			avatar: self.avatar.clone(),
 			discriminator: self.discriminator,
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 		}
@@ -770,6 +775,8 @@ pub struct RichActivity {
 	pub name: String,
 	pub details: Option<String>,
 	pub state: Option<String>,
+	/// `assets.large_text`: the artwork caption. Music players put the album here.
+	pub large_text: Option<String>,
 	pub image: Option<ActivityImage>,
 	pub small_image: Option<ActivityImage>,
 	/// Unix milliseconds, as supplied by the activity producer.
@@ -784,6 +791,7 @@ impl RichActivity {
 			&& valid_presence_text(&self.name)
 			&& self.details.as_deref().is_none_or(valid_presence_text)
 			&& self.state.as_deref().is_none_or(valid_presence_text)
+			&& self.large_text.as_deref().is_none_or(valid_presence_text)
 			&& self.image.as_ref().is_none_or(ActivityImage::valid)
 			&& self.small_image.as_ref().is_none_or(ActivityImage::valid)
 			&& self
@@ -797,6 +805,7 @@ impl RichActivity {
 		self.name.capacity()
 			+ self.details.as_ref().map_or(0, String::capacity)
 			+ self.state.as_ref().map_or(0, String::capacity)
+			+ self.large_text.as_ref().map_or(0, String::capacity)
 			+ self.image.as_ref().map_or(0, ActivityImage::heap_bytes)
 			+ self
 				.small_image
@@ -1013,6 +1022,7 @@ mod presence_tests {
 			name: "Synthetic".into(),
 			details: Some("Level 2".into()),
 			state: Some("In a party".into()),
+			large_text: None,
 			image: None,
 			small_image: None,
 			ends_at: None,
@@ -1151,6 +1161,7 @@ mod roster_identity_tests {
 			webhook: false,
 			kind: AccountKind::Human,
 			discriminator: 0,
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 		}

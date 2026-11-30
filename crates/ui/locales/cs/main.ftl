@@ -57,6 +57,7 @@ general-custom-title-bar = Vlastní záhlaví okna
 general-custom-title-bar-description = Nahradí systémový titulní pruh záhlavím Serein ve stylu GTK 4.
 general-hide-title-bar = Skrýt titulní pruh Sereinu
 general-hide-title-bar-description = Místo něj použije systémový titulní pruh a tlačítka okna.
+general-hide-title-bar-driver-required = Vyžadováno ve Windows s Intel OpenGL, aby obsah okna správně lícoval s jeho rámem.
 general-keep-menu-bar = Ponechat Serein v řádku nabídek
 general-keep-system-tray = Ponechat Serein v oznamovací oblasti
 general-menu-bar-description = Zavřením okna zůstane Serein v řádku nabídek. Ukončíte ho z jeho nabídky.
@@ -2112,8 +2113,6 @@ profile-edit-show-you-have-unsaved-changes = Máte neuložené změny.
 profiles-activity-card-activity-options = Možnosti aktivity
 # Context: activity_card
 profiles-activity-card-copy-activity = Kopírovat aktivitu
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Poslouchá Spotify
 # Context: activity_row
 profiles-activity-row-show = Zobrazit
 # Context: activity_verb
@@ -2168,6 +2167,7 @@ profiles-more-menu-unblock = Odblokovat
 profiles-more-menu-unmute = Zrušit ztlumení
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Zobrazit zbývající role
+profiles-role-chips-add-role = Přidat roli
 # Context: server_tag
 profiles-server-tag-server = server
 # Context: server_tag
@@ -3058,6 +3058,7 @@ server-menu-header-reconnect-to-manage-this-server = Chcete-li tento server spra
 server-menu-header-server-menu = Nabídka serveru
 # Context: leave_item
 server-menu-leave-item-leave-server = Opustit server
+server-menu-copy-id-item-copy-server-id = Kopírovat ID serveru
 # Context: read_item
 server-menu-read-item-mark-as-read = Označit jako přečtené
 # Context: all_read_item
@@ -3137,6 +3138,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = V
     @všichni · platí pro všechny členy serveru
 # Context: list
 server-roles-list-delete-role = Smazat roli
+server-roles-list-copy-role-id = Kopírovat ID role
 # Context: list
 server-roles-list-edit-role = Upravit roli
 # Context: list
@@ -4351,6 +4353,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = Otevřete mikrofon. Stále platí ztlumení a Push to talk.
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Push to talk
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Potvrdit před přepnutím hovorů
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Zeptat se před opuštěním aktuálního hovoru kvůli připojení k jinému.
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Snižte zvuk reproduktoru zachycovaný vaším mikrofonem.
 # Context: voice_processing_controls

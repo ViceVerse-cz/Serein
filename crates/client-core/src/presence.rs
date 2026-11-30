@@ -513,6 +513,7 @@ mod tests {
 
 	fn state() -> State {
 		let user = User {
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 			id: Id(2),
@@ -633,6 +634,7 @@ mod tests {
 			name: "osu!".into(),
 			details: Some("Playing a map".into()),
 			state: None,
+			large_text: None,
 			image: None,
 			small_image: None,
 			ends_at: None,
@@ -685,6 +687,7 @@ mod tests {
 			Event::Ready {
 				permissions: model::permissions::Snapshot::default(),
 				user: User {
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					id: Id(999),
@@ -1274,6 +1277,7 @@ mod tests {
 					discriminator: 0,
 					kind: Default::default(),
 					webhook: false,
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 				},
@@ -1378,6 +1382,7 @@ mod tests {
 			name: "Synthetic game".into(),
 			details: Some("In a match".into()),
 			state: None,
+			large_text: None,
 			image: None,
 			small_image: None,
 			ends_at: None,
@@ -1501,6 +1506,7 @@ mod tests {
 			name: "\u{1f642}".repeat(128),
 			details: Some("\u{1f642}".repeat(128)),
 			state: Some("\u{1f642}".repeat(128)),
+			large_text: None,
 			..activity()
 		};
 		let large = direct_update(

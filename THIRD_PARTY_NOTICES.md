@@ -81,9 +81,9 @@ The native attachment video adapter also uses **symphonia-codec-aac 0.6.1**
 the other Symphonia codecs, and ship through the same package copy step.
 
 The egui main experiment pins the egui/eframe ecosystem to upstream commit
-`c61b45f6570465f6445d6fc4251d1395db440223` (version 0.37.0, MIT OR Apache-2.0).
+`41a2b3f6910861d61018ca7b57090827191f124a` (version 0.37.0, MIT OR Apache-2.0).
 It adds unicode-properties 0.1.5 ((MIT OR Apache-2.0) AND Unicode-3.0) and updates glifo to
-0.5.0, vello_common/vello_cpu to 0.4.0 and fearless_simd to 1.2.0 with fearless_simd_macros
+0.5.0, vello_common/vello_cpu to 0.4.0 and fearless_simd to 1.3.0 with fearless_simd_macros
 0.1.0 (Apache-2.0 OR MIT). Text shaping uses harfrust 0.15.0 (MIT) and skrifa 0.49.0 with
 read-fonts 0.46.0 (MIT OR Apache-2.0). Epaint
 bundled fonts and their separate license obligations are unchanged. Clipboard support is
@@ -96,8 +96,8 @@ redistributed.
 
 The locally patched **eframe, egui, egui-wgpu, egui-winit, egui_system_font_provider and
 epaint 0.37.0** (MIT OR Apache-2.0, upstream commit
-`c61b45f6570465f6445d6fc4251d1395db440223`, source
-<https://github.com/emilk/egui/tree/c61b45f6570465f6445d6fc4251d1395db440223/crates>)
+`41a2b3f6910861d61018ca7b57090827191f124a`, source
+<https://github.com/emilk/egui/tree/41a2b3f6910861d61018ca7b57090827191f124a/crates>)
 retain their licenses under `vendor/egui`. Unmerged upstream pull requests, Serein's
 Windows-only repaint changes (window moves and raw mouse motion), clipboard fallback/logging
 fixes, Wayland image paste, an opt-in epaint direction/cluster-map and layout-generation API
@@ -271,9 +271,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 # Community extension runtime (September 12, 2026)
 
-Wasmi 2.0.0 and its core, collections and IR crates are MIT OR Apache-2.0.
+Wasmi 2.0.4 and its core, collections and IR crates are MIT OR Apache-2.0.
 The upstream license texts at commit `2970aa871cc1001b57b267ccecdcd1e42306199e`
-are bundled under `assets/licenses/files/wasmi-2.0.0-LICENSE-*`.
+are bundled under `assets/licenses/files/wasmi-2.0.0-LICENSE-*`; they are unchanged at the
+2.0.4 tag (`54af418101da4183aef27a1c6b5b12d8a92338be`, rechecked November 30, 2026).
 Wasmparser 0.228.0 is used under its MIT option; its upstream license at
 `e66235859a6ec0502bf6f9dcc358953eda4cafcc` is bundled alongside it.
 New transitive foldhash 0.1.5, hashbrown 0.15.5, spin 0.9.9 and

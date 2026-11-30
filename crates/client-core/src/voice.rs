@@ -177,6 +177,9 @@ pub struct State {
 	pub ring_error: Option<(Id, u64, &'static str)>,
 	pub roster: Vec<RosterEntry>,
 	pub preview: Option<StreamPreview>,
+	/// The call Discord moved into its channel. Being connected is the access there (documented
+	/// for obfuscated channels), so the usual view and connect checks do not end that call.
+	placed: Option<(Id, u64)>,
 	sequence: u64,
 }
 impl State {
@@ -556,7 +559,21 @@ impl ClientState {
 			&& self.permission(channel, model::permissions::MOVE_MEMBERS) != Some(true))
 		.then_some(CHANNEL_FULL)
 	}
+	/// Whether Discord itself moved the active server call into `channel`, which may be one this
+	/// account cannot view or join by itself, and whose navigation entry may not have arrived.
+	pub(crate) fn placed_in(&self, channel: Id) -> bool {
+		self.voice.active.as_ref().is_some_and(|call| {
+			call.guild.is_some()
+				&& call.channel == channel
+				// Retrying a failed call is an explicit join and takes the ordinary checks.
+				&& call.phase != Phase::Failed
+				&& self.voice.placed == Some((channel, call.request))
+		})
+	}
 	pub(crate) fn has_voice_access(&self, channel: Id) -> bool {
+		if self.placed_in(channel) {
+			return true;
+		}
 		self.permission(
 			channel,
 			model::permissions::VIEW_CHANNEL | model::permissions::CONNECT,
@@ -583,6 +600,12 @@ impl ClientState {
 	/// Whether an already-established local camera remains permitted to capture media.
 	/// New camera activation must still use `can_camera`, which also requires a live Gateway.
 	pub fn has_camera_access(&self, channel: Id) -> bool {
+		self.has_stream_access(channel)
+	}
+	/// Whether an already-started screen share may keep going. A Gateway outage is not a
+	/// revocation: RESUME replays permission changes, and a fresh READY ends the call itself.
+	/// New shares must still use `can_stream`, which also requires a live Gateway.
+	pub fn has_stream_access(&self, channel: Id) -> bool {
 		!self.demo
 			&& self.auth == AuthState::Authenticated
 			&& self.has_voice_access(channel)
@@ -876,6 +899,7 @@ impl ClientState {
 					&& call.phase != Phase::Failed
 				{
 					call.channel = channel;
+					self.voice.placed = Some((channel, request));
 					call.channel_started_at = None;
 					// Video belongs to the channel left behind; the microphone choice stays.
 					call.camera = false;
@@ -1429,6 +1453,7 @@ mod tests {
 				webhook: false,
 				kind: Default::default(),
 				discriminator: 0,
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 			}),
@@ -1661,6 +1686,7 @@ mod tests {
 				auth: AuthState::Authenticated,
 				gateway_connected: true,
 				user: Some(User {
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					id: Id(1),
@@ -1825,6 +1851,7 @@ mod tests {
 			oversized.member = Some(Member {
 				roles: vec![],
 				user: User {
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					id: Id(2),
@@ -1943,6 +1970,7 @@ mod tests {
 				auth: AuthState::Authenticated,
 				gateway_connected: true,
 				user: Some(User {
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					id: Id(1),
@@ -2083,6 +2111,39 @@ mod tests {
 					.any(|entry| entry.channel == Id(20) && entry.participant.muted),
 				"Hidden channels still receive participant updates"
 			);
+			// Discord moves the call into a channel that has not reached navigation yet, then into
+			// one this account cannot view: being connected is the access, so the call stays.
+			state.start_call(Id(21), false).unwrap();
+			let request = state.voice.active.as_ref().unwrap().request;
+			for (from, channel) in [(21, 22), (22, 20)] {
+				state.apply_voice(Event::Moved {
+					from: Id(from),
+					channel: Id(channel),
+					request,
+				});
+				state.apply(Envelope {
+					generation: state.generation,
+					event: access(p::VIEW_CHANNEL | p::CONNECT),
+				});
+				assert_eq!(
+					state.voice.active.as_ref().map(|call| call.channel),
+					Some(Id(channel))
+				);
+				assert!(state.can_call(Id(channel)));
+			}
+			// Neither a failed moved call nor a later call of this device's own choosing keeps
+			// the exemption: retrying is an explicit join.
+			state.apply_voice(Event::Failed {
+				channel: Id(20),
+				request,
+				message: "Synthetic media failure",
+			});
+			assert!(!state.can_call(Id(20)));
+			let call = state.voice.active.as_mut().unwrap();
+			call.phase = Phase::Connected;
+			assert!(state.can_call(Id(20)));
+			state.voice.active.as_mut().unwrap().request += 1;
+			assert!(!state.can_call(Id(20)));
 		}
 	}
 
@@ -2091,6 +2152,7 @@ mod tests {
 			auth: AuthState::Authenticated,
 			gateway_connected: true,
 			user: Some(User {
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 				id: Id(1),
@@ -2111,6 +2173,7 @@ mod tests {
 				position: 0,
 				kind: 1,
 				recipients: vec![User {
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					id: Id(3),
@@ -2384,6 +2447,7 @@ mod tests {
 				auth: AuthState::Authenticated,
 				gateway_connected: true,
 				user: Some(User {
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					id: Id(1),
@@ -2404,6 +2468,7 @@ mod tests {
 					position: 0,
 					kind: 1,
 					recipients: vec![User {
+						username: None,
 						primary_guild: None,
 						cosmetics: None,
 						id: Id(3),

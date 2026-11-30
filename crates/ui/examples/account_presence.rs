@@ -28,6 +28,7 @@ fn main() {
 			name: "Synthetic game".into(),
 			details: Some(details.into()),
 			state: Some("Solo".into()),
+			large_text: None,
 			image: Some(model::ActivityImage::Asset {
 				application: model::Id(1),
 				asset: model::Id(2),

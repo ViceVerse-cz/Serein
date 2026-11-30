@@ -609,7 +609,15 @@ fn paint_text(
 /// A row's badge chip, ending at `right`; returns where it starts.
 fn paint_badge(ui: &egui::Ui, row: egui::Rect, right: f32, badge: &str) -> f32 {
 	let colors = design::palette(ui);
-	let font = egui::FontId::new(10.0, design::semibold_family(ui.ctx()));
+	let font = egui::FontId::new(
+		10.0,
+		design::ink_family(
+			ui,
+			design::Weight::Semibold,
+			colors.accent_text,
+			colors.accent,
+		),
+	);
 	let galley = ui
 		.painter()
 		.layout_no_wrap(badge.to_owned(), font, colors.accent_text);
@@ -639,6 +647,7 @@ mod tests {
 			name: name.into(),
 			avatar: None,
 			discriminator: 0,
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 		}
@@ -1463,6 +1472,18 @@ mod tests {
 			"the stage gives way to the chat: {texts:?}"
 		);
 		assert!(shown(&texts, "Room"), "tree still listed: {texts:?}");
+		// Escape works in the plugin's chat window as in the usual layout.
+		client.frame(
+			&mut state,
+			vec![egui::Event::Key {
+				key: egui::Key::Escape,
+				physical_key: None,
+				pressed: true,
+				repeat: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		);
+		assert_eq!(client.view.timeline.present_requested, Some(Id(20)));
 		// An unknown channel shows nothing in the window and raises no error.
 		client
 			.view

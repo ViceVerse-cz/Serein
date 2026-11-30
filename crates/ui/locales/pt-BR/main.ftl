@@ -2084,8 +2084,6 @@ profile-edit-show-you-have-unsaved-changes = Você tem alterações não salvas.
 profiles-activity-card-activity-options = Opções de atividade
 # Context: activity_card
 profiles-activity-card-copy-activity = Atividade de cópia
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Ouvindo Spotify
 # Context: activity_row
 profiles-activity-row-show = Mostrar
 # Context: activity_verb
@@ -2140,6 +2138,7 @@ profiles-more-menu-unblock = Desbloquear
 profiles-more-menu-unmute = Ativar som
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Mostrar funções restantes
+profiles-role-chips-add-role = Adicionar função
 # Context: server_tag
 profiles-server-tag-server = servidor
 # Context: server_tag
@@ -3028,6 +3027,7 @@ server-menu-header-reconnect-to-manage-this-server = Reconecte-se para gerenciar
 server-menu-header-server-menu = Menu do servidor
 # Context: leave_item
 server-menu-leave-item-leave-server = Sair do servidor
+server-menu-copy-id-item-copy-server-id = Copiar ID do servidor
 # Context: read_item
 server-menu-read-item-mark-as-read = Marcar como lido
 # Context: all_read_item
@@ -3107,6 +3107,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = P
     @todos · aplica-se a todos os membros do servidor
 # Context: list
 server-roles-list-delete-role = Excluir função
+server-roles-list-copy-role-id = Copiar ID do cargo
 # Context: list
 server-roles-list-edit-role = Editar função
 # Context: list
@@ -4315,6 +4316,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = Microfone aberto. Silenciar e apertar para falar ainda se aplicam.
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Empurre para falar
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Confirmar antes de trocar de chamada
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Perguntar antes de sair da chamada atual para entrar em outra.
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Reduza o áudio do alto-falante captado pelo seu microfone.
 # Context: voice_processing_controls

@@ -1157,7 +1157,7 @@ permission, virtual device, output rerouting or recording file is added.
 
 Gateway opcodes 18/19 and STREAM_CREATE/STREAM_SERVER_UPDATE/STREAM_DELETE are unofficial normal-user behavior, checked against [discord.py-self](https://github.com/dolfies/discord.py-self/blob/master/discord/gateway.py). STREAM_UPDATE `viewer_ids` for the own stream is likewise unofficial (seen in Discord's web client bundle) and unverified against live service; only its length is kept, to play the viewer-join cue when the count rises from 25 or fewer, as Discord's client does. A separate RTC connection uses the stream RTC server/channel IDs and the parent call session, sharing one ephemeral DAVE signing identity. The `rtc_server_id - 1` MLS group mapping comes from [discord-native-voice](https://github.com/dolfies/discord-native-voice/blob/master/discord/ext/native_voice/stream_client.py); it is not an official protocol guarantee. H264 negotiation and UDP transport are required; mismatches fail visibly. Video is DAVE-encrypted before RFC 6184 packetization and per-packet transport AEAD. There is no plaintext fallback. [DAVE protocol](https://github.com/discord/dave-protocol/blob/main/protocol.md) supplies the encryption requirement.
 
-Screen source discovery and capture occur off the UI/audio threads. Application-owned source lists are capped at 64 labels of 256 bytes. Raw BGRA frames are capped at 3840×2160/33,177,600 bytes; macOS requests the selected output dimensions. Windows prechecks source size and stops on oversized callback frames, but its upstream driver adapter can resize its native GPU pool before that callback. One raw frame and three encoded frames can be queued; H264 frames are capped at 2 MiB, encrypted packetization at 2,048 fragments of at most 1,200 transport bytes. Quality presets target 4–16 Mbps, with frame dropping under load. They are limits/targets, not measured delivery guarantees.
+Screen source discovery and capture occur off the UI/audio threads. Application-owned source lists are capped at 64 labels of 256 bytes. Raw BGRA frames are capped at 3840×2160/33,177,600 bytes; macOS requests the selected output dimensions. Windows accepts a source picture up to 7680×4320 and scales an oversized one into the selected quality while it copies the frame out, so only its staging copy spans the source; it stops on callback frames beyond that source bound, and its upstream driver adapter can resize its native GPU pool before that callback. One raw frame and three encoded frames can be queued; H264 frames are capped at 2 MiB, encrypted packetization at 2,048 fragments of at most 1,200 transport bytes. Quality presets target 4–16 Mbps, with frame dropping under load. They are limits/targets, not measured delivery guarantees.
 
 Call and stream transports send an eight-byte native UDP ping after discovery and every
 five seconds, including receive-only streams and muted calls. The packet uses the
@@ -1590,6 +1590,17 @@ Accepted READY replaces the readable navigation set and cancels prior history re
 requires a currently loaded text channel, as do HTTP results and disk-cache hydration. Revocation
 clears the active view and ends affected voice state; restoration requires deliberate selection or
 join. Voice allowances and guild roster snapshots exclude obfuscated channels.
+
+A server-side move of this device's confirmed voice session is the exception (November 30, 2026).
+Discord documents, for bots, that joining a voice channel makes it viewable and dispatches an
+unobfuscated CHANNEL_UPDATE; whether user sessions get the same event, and in which order
+relative to VOICE_STATE_UPDATE, is unverified. An own voice state with the same session ID in the
+same guild therefore admits a destination missing from the voice allowances, and the moved call
+is exempt from the local VIEW_CHANNEL and CONNECT checks until it ends; speaking still needs
+SPEAK. Before this, such a move was reported as another client taking the call over, or ended at
+the next permission update, while the account stayed connected on Discord. Other users' states,
+other sessions and explicit joins keep the allowance and permission checks. The destination stays
+out of the channel list unless it is viewable by permission. Synthetic tests only.
 This closes explicit visibility and stale-response paths, not the full role/overwrite permission
 mirror. Service permission failures remain authoritative; normal-user live behavior is unverified.
 
@@ -3114,6 +3125,59 @@ The clip's own host is normally not a source this client fetches. When the paylo
 media proxy beside the clip, that proxied URL is the one requested, and the still is decoded from the
 clip instead of asking the image proxy for a webp of a video. Issue #820 supplied screenshots and the
 offline embeds preview, not a live payload, so that link's exact wire shape stays unverified.
+
+## SoundCloud link embeds — November 27, 2026
+
+Checked against one live message: the owner posted a SoundCloud track link in a channel they
+control, and a throwaway local build recorded the embed's field shapes (not committed). One track
+link and one profile link were observed; other SoundCloud pages may differ.
+
+The track arrives as `type: "video"` with `provider` SoundCloud, an `author` (the uploader), a title,
+a description the service cuts near 200 characters, a 500×500 `thumbnail` (the artwork, with its
+Discord media-proxy URL and ThumbHash), and a `video` whose `url` is SoundCloud's hosted player page
+(`https://w.soundcloud.com/player/?…`, `content_type: text/html`, 435×400) with no `proxy_url`. The
+profile link arrived as a plain `link` card. No field carries an audio file: Discord's client plays
+the track by embedding that player page, which this client does not do for third-party sites.
+
+The track card shows the provider, uploader, title and description with the artwork as the card's
+image, as it already did for landscape link previews; before, the square artwork was an 84 px side
+thumbnail. A click on the artwork plays the track inline under the card, whose controls seek and
+set the volume as an attachment's do; a second control on the artwork opens the track page through
+the link confirmation, as the card's own links do. The "Video preview" line is not shown for a
+track. `--demo-soundcloud` shows a synthetic card of this shape; the demo plays a bundled clip.
+
+Inline playback is unofficial and restricted: it uses SoundCloud's public web API as the service's
+own web player does, which SoundCloud neither documents nor promises, so it can stop at any time.
+The embed is admitted only when its video is exactly SoundCloud's hosted player over HTTPS naming
+one track, `https://api.soundcloud.com/tracks/<digits>` (with or without a `soundcloud:tracks:`
+prefix); every other address gets no player. Streaming one track then makes these requests, each
+identified by an honest `Serein/<version>` user agent with no cookie, account, proxy or redirect,
+with every response bounded and dropped after decoding: the home page and up to eight of its script
+bundles, for the public client ID the web player sends (kept in memory for the session and read
+again once if a track request is refused); `api-v2.soundcloud.com/tracks/<id>` for the track's best
+HLS AAC stream and its `track_authorization`; that stream's playlist; then the playlist's init
+segment and segments. Only `soundcloud.com`, `sndcdn.com` and `soundcloud.cloud` hosts are
+contacted, whatever a response says. The player accepts a finished, unencrypted playlist of whole
+segments up to two hours, 20,000 segments and 8 MiB per segment; encrypted streams, master
+playlists, byte ranges and live windows are refused with "This SoundCloud track cannot be played
+here". A seek restarts in the segment holding the target. Nothing is kept between sessions or
+written to disk. The embed's shape was checked live; the stream pipeline was checked against one
+real track's requests and segments, and playback of a track from a live conversation in Serein was
+not exercised.
+
+## Audio file link embeds — November 27, 2026
+
+Documented: Discord generates embeds for direct links to audio files, of type `audio`, whose
+`audio` field is an Embed Audio Structure (`url`, `proxy_url`, `content_type`, `description`); its
+media proxy passes audio files through unmodified. Unverified: no live message with an audio
+link was recorded, so the actual payload is untested here. Serein reads an `audio` embed whose
+`audio.proxy_url` names a file with an audio extension and plays that proxied file itself; the
+card then draws the thumbnail as its image with the same player a SoundCloud track gets, and the
+"Video preview" line is not shown. The file is read over HTTPS from Discord's media proxy like an
+attachment, except that an embed carries no size: the first range request reports the length,
+and a file past the link limit is refused. No third-party host is contacted. `--demo-soundcloud` also
+shows a synthetic card of this shape; the demo plays a bundled clip.
+
 ## Opening an unloaded thread — October 26, 2026
 
 The owner reported a private thread that opens in the official desktop and mobile clients but
