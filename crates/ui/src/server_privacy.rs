@@ -6,6 +6,8 @@ use model::{Id, messaging_permissions::Change};
 #[derive(Default)]
 pub(super) struct Editor {
 	requested: bool,
+	/// A reload (on open or retry) is in flight, so the spinner reads as loading, not saving.
+	loading: bool,
 }
 impl Editor {
 	pub fn show(
@@ -20,13 +22,17 @@ impl Editor {
 		if settings.snapshot.is_none() && !settings.pending && settings.error.is_none() {
 			self.requested = false;
 		}
-		if !self.requested && settings.snapshot.is_none() && !settings.pending {
+		// Refresh on open even with a cached snapshot, so settings changed elsewhere show up.
+		if !self.requested && !settings.pending {
 			if let Some(command) = state.request_messaging_permissions() {
 				commands.push(command);
+				self.loading = true;
 			}
 			self.requested = true;
 		}
 		let pending = state.messaging_permissions.pending;
+		self.loading &= pending;
+		let loading = self.loading;
 		let mut change = None;
 		let mut retry = false;
 		let mut close = false;
@@ -97,7 +103,7 @@ impl Editor {
 								ui.add(egui::Spinner::new().size(14.0));
 								dialog::hint(
 									ui,
-									if snapshot.is_some() {
+									if snapshot.is_some() && !loading {
 										"messaging-permissions-messaging-permissions-settings-saving"
 									} else {
 										"messaging-permissions-messaging-permissions-settings-loading-your-preferences"
@@ -129,6 +135,7 @@ impl Editor {
 		if retry && let Some(command) = state.request_messaging_permissions() {
 			commands.push(command);
 			self.requested = true;
+			self.loading = true;
 		}
 		if let Some(change) = change
 			&& let Some(command) = state.update_messaging_permissions(change)
