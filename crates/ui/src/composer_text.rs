@@ -65,9 +65,15 @@ pub(super) fn paste_link_on_selection(
 		egui::TextEdit::load_state(ctx, id).and_then(|state| state.cursor.char_range())
 	{
 		ctx.input_mut(|input| {
-			if let Some(text) = input.events.iter_mut().find_map(|event| match event {
-				egui::Event::Paste(text) => Some(text),
-				_ => None,
+			// An earlier edit or selection change would invalidate the stored cursor range.
+			if let Some(egui::Event::Paste(text)) = input.events.iter_mut().find(|event| {
+				!matches!(
+					event,
+					egui::Event::Copy
+						| egui::Event::PointerMoved(_)
+						| egui::Event::PointerGone
+						| egui::Event::Key { pressed: false, .. }
+				)
 			}) && let Some(link) = link_paste(draft, range, text, char_limit)
 			{
 				*text = link;
@@ -1032,6 +1038,76 @@ impl Layout {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn link_paste_escapes_reversed_unicode_selection_and_honors_limits() {
+		let draft = "xé[好]\\y";
+		let range = egui::text::CCursorRange::two(CCursor::new(6), CCursor::new(1));
+		let url = "https://example.com/(a)?q=&amp;";
+		let link = r"[é\[好\]\\](https://example.com/\(a\)?q=\&amp;)";
+		let limit = link.chars().count() + 2;
+		assert_eq!(link_paste(draft, range, url, limit).as_deref(), Some(link));
+		assert_eq!(link_paste(draft, range, url, limit - 1), None);
+		for invalid in [
+			"https://",
+			"javascript:alert(1)",
+			"https://example.com/ two",
+		] {
+			assert_eq!(link_paste(draft, range, invalid, limit), None);
+		}
+	}
+
+	#[test]
+	fn link_paste_respects_earlier_selection_events_and_undo() {
+		let ctx = egui::Context::default();
+		let id = egui::Id::unique("paste-link-test");
+		let mut draft = "first second".to_owned();
+		let mut frame = |time, events, select| {
+			if select {
+				ctx.memory_mut(|memory| memory.request_focus(id));
+				let mut state = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
+				state
+					.cursor
+					.set_char_range(Some(egui::text::CCursorRange::two(
+						CCursor::new(0),
+						CCursor::new(5),
+					)));
+				state.store(&ctx, id);
+			}
+			ctx.run_ui(
+				egui::RawInput {
+					time: Some(time),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					paste_link_on_selection(&ctx, id, &draft, 100);
+					egui::TextEdit::multiline(&mut draft).id(id).show(ui);
+				},
+			)
+			.drop_without_applying_deltas();
+			draft.clone()
+		};
+		let shortcut = |key| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::COMMAND,
+		};
+		let url = "https://example.com/";
+		let paste = || egui::Event::Paste(url.to_owned());
+		frame(0.0, vec![], true);
+		assert_eq!(
+			frame(1.0, vec![paste()], false),
+			"[first](https://example.com/) second"
+		);
+		assert_eq!(
+			frame(2.0, vec![shortcut(egui::Key::Z)], false),
+			"first second"
+		);
+		assert_eq!(frame(3.0, vec![shortcut(egui::Key::A), paste()], true), url);
+	}
 
 	fn users() -> Vec<User> {
 		vec![User {
