@@ -4253,7 +4253,7 @@ fn card_view(
 								|ui| {
 									// Like Discord, the profile name stays neutral (roles show as
 									// chips) unless the account wears a Nitro name style.
-									let name = crate::name_styles::label(
+									crate::name_styles::label(
 										ui,
 										crate::name_styles::style(
 											data.map_or(user, |data| &data.user),
@@ -4266,23 +4266,10 @@ fn card_view(
 										None,
 										if full { theme.card } else { theme.panel },
 										theme.text,
-										if full || user.webhook {
-											egui::Sense::hover()
-										} else {
-											egui::Sense::click()
-										},
+										egui::Sense::hover(),
 										true,
 										true,
 									);
-									if !full
-										&& !user.webhook && name
-										.on_hover_text(crate::i18n::translate(
-											"profiles-view-full-profile",
-										))
-										.clicked()
-									{
-										expand = true;
-									}
 								},
 							);
 							if let Some(clan) = clan.filter(|_| !full) {

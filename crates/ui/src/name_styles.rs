@@ -56,7 +56,8 @@ pub(crate) fn label(
 ) -> egui::Response {
 	let width = ui.available_width();
 	// Twemoji art replaces the font's monochrome emoji (flags show as boxed letters), as in chat.
-	let atlas = if text.is_ascii() {
+	// A selectable galley must retain the original characters for clipboard ranges.
+	let atlas = if selectable || text.is_ascii() {
 		None
 	} else {
 		crate::emoji::atlas(ui.ctx())
