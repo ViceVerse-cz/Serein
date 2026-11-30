@@ -192,6 +192,29 @@ jobs:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: bun .github/release/release.mjs publish
 
+  news:
+    needs: [prepare, publish]
+    if: needs.prepare.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --cwd .github/release --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          name: release-manifests
+          path: .
+      - name: Post generated release news
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          RELEASE_NEWS_WEBHOOK_URL: ${{ secrets.RELEASE_NEWS_WEBHOOK_URL }}
+        run: bun .github/release/news.mjs
+
   repositories:
     needs: [prepare, build, linux, publish]
     if: needs.prepare.outputs.release == 'true'

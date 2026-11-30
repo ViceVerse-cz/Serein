@@ -7,6 +7,7 @@ import { analyzeCommits } from '@semantic-release/commit-analyzer';
 import { generateNotes } from '@semantic-release/release-notes-generator';
 import getLastRelease from './node_modules/semantic-release/lib/get-last-release.js';
 import { generateReleaseNotes } from './notes.mjs';
+import { MAX_MESSAGE, newsTitle, nightlyNumber, renderNews } from './news.mjs';
 
 const logger = { log() {} };
 for (const [message, expected] of [
@@ -52,6 +53,16 @@ const nightlyNotes = await generateReleaseNotes('nightly', { preset: 'convention
 assert(nightlyNotes.includes('category and channel permission settings'));
 assert(!nightlyNotes.includes('notification sounds'));
 
+assert.equal(nightlyNumber([
+  'v1.0.0', 'v1.0.0-nightly.20261129.108', 'v1.0.0-nightly.20260901.9', 'v1.0.0-nightly.20261001.10',
+], 'v1.0.0-nightly.20261001.10'), 2, 'nightlies are ordered by run number, not by string');
+const longSection = { emoji: '🎙️', title: 'Voice\nImprovements', summary: 'x'.repeat(1200) };
+const news = renderNews(newsTitle({ channel: 'nightly', version: '1.0.0-nightly.1.55' }, 55),
+  [longSection, { emoji: '💬', title: 'Chat', summary: 'Short.' }, longSection, { emoji: '', title: ' ', summary: '' }]);
+assert(news.startsWith('✨ New features in Nightly 55\n\n🎙️ Voice Improvements: x'));
+assert(news.length <= MAX_MESSAGE && news.includes('💬 Chat: Short.') && news.split('\n\n').length === 3);
+assert.equal(renderNews('title', []), null);
+
 const workflow = load(readFileSync('.github/workflows/release.yml', 'utf8'));
 assert.deepEqual(Object.keys(workflow.on), ['schedule', 'workflow_dispatch']);
 assert(workflow.jobs.build.strategy.matrix.os.includes('windows-11-arm'));
@@ -86,4 +97,4 @@ with tempfile.TemporaryDirectory() as directory:
     import plistlib
     assert plistlib.loads(pathlib.Path('packaging/macos/Info.plist').read_bytes())['CFBundleShortVersionString'] == '1.2.3'
 `], { stdio: 'inherit' });
-console.log('Release smoke passed: semantic bumps/notes, nightly isolation, manifest/lock versions, YAML and shell syntax.');
+console.log('Release smoke passed: semantic bumps/notes, nightly isolation, release news, manifest/lock versions, YAML and shell syntax.');
