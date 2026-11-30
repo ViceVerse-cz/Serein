@@ -2100,8 +2100,6 @@ profile-edit-show-you-have-unsaved-changes = 你有尚未儲存的變更。
 profiles-activity-card-activity-options = 活動選項
 # Context: activity_card
 profiles-activity-card-copy-activity = 複製活動
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = 正在聆聽 Spotify
 # Context: activity_row
 profiles-activity-row-show = 顯示
 # Context: activity_verb

@@ -1656,6 +1656,7 @@ fn demo_members(
 				name: "Stardew Valley".into(),
 				details: Some("Tending the synthetic farm".into()),
 				state: Some("Spring - Day 12".into()),
+				large_text: None,
 				image: Some(model::ActivityImage::Asset {
 					application: model::Id(9001),
 					asset: model::Id(9002),

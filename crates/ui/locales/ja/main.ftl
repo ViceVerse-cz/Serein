@@ -2085,8 +2085,6 @@ profile-edit-show-you-have-unsaved-changes = 未保存の変更があります�
 profiles-activity-card-activity-options = アクティビティのオプション
 # Context: activity_card
 profiles-activity-card-copy-activity = コピーアクティビティ
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify を聴く
 # Context: activity_row
 profiles-activity-row-show = 見せる
 # Context: activity_verb

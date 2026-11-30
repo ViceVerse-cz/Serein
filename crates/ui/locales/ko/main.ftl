@@ -2124,8 +2124,6 @@ profile-edit-show-you-have-unsaved-changes = 저장하지 않은 변경 사항�
 profiles-activity-card-activity-options = 활동 옵션
 # Context: activity_card
 profiles-activity-card-copy-activity = 활동 복사
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify 듣는 중
 # Context: activity_row
 profiles-activity-row-show = 표시
 # Context: activity_verb

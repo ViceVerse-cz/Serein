@@ -325,23 +325,38 @@ pub(crate) fn activity_card(
 	(fill, muted): (Color32, Color32),
 ) {
 	let spotify = is_spotify(activity);
+	// Discord lays listening and watching out as media: "Listening to {app}", then the track
+	// (details), artist (state), album (large_text) and a seek bar instead of a game timer.
+	let media = matches!(activity.kind, 2 | 3);
 	egui::Frame::new()
 		.fill(fill)
 		.corner_radius(RADIUS)
 		.inner_margin(10)
 		.show(ui, |ui| {
 			ui.set_width(ui.available_width());
+			// Like Discord, the overflow menu only appears while the card is hovered.
+			let card_hovered = ui.response().contains_pointer();
 			ui.horizontal(|ui| {
-				let heading = if spotify {
-					crate::i18n::translate("profiles-activity-card-listening-to-spotify")
+				let heading = if media {
+					activity_summary(activity)
 				} else {
 					activity_verb(activity)
 				};
-				ui.label(design::semibold(ui, &heading, 12.0).color(muted));
+				ui.add(
+					egui::Label::new(design::semibold(ui, &heading, 12.0).color(muted)).truncate(),
+				);
 				if spotify {
 					icons::inline(ui, Icon::Spotify, 14.0, muted);
 				}
 				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+					// Keyboard focus and an open menu keep the button visible off-hover.
+					let more_id = ui.next_auto_id();
+					if !card_hovered
+						&& !ui.memory(|memory| memory.has_focus(more_id))
+						&& !egui::Popup::is_id_open(ui.ctx(), more_id.with("popup"))
+					{
+						ui.set_opacity(0.0);
+					}
 					let more = icons::button(
 						ui,
 						Icon::More,
@@ -370,13 +385,16 @@ pub(crate) fn activity_card(
 			ui.horizontal_top(|ui| {
 				ui.spacing_mut().item_spacing.x = 10.0;
 				if let Some(image) = &activity.image {
-					let artwork = avatars.show_icon(
+					let mut artwork = avatars.show_icon(
 						ui,
 						Some(image.key()),
 						64.0,
 						demo,
 						&format!("{} activity artwork", activity.name),
 					);
+					if let Some(caption) = &activity.large_text {
+						artwork = artwork.on_hover_text(caption);
+					}
 					if let Some(badge) = &activity.small_image {
 						let rect = Rect::from_center_size(
 							artwork.rect.right_bottom() - Vec2::splat(6.0),
@@ -393,7 +411,7 @@ pub(crate) fn activity_card(
 				ui.vertical(|ui| {
 					ui.set_width(ui.available_width());
 					ui.spacing_mut().item_spacing.y = 2.0;
-					let title = if spotify {
+					let title = if media {
 						activity.details.as_deref().unwrap_or(&activity.name)
 					} else {
 						&activity.name
@@ -401,8 +419,9 @@ pub(crate) fn activity_card(
 					ui.add(egui::Label::new(design::semibold(ui, title, 14.0)).truncate())
 						.on_hover_text(title);
 					for text in [
-						activity.details.as_deref().filter(|_| !spotify),
+						activity.details.as_deref().filter(|_| !media),
 						activity.state.as_deref(),
+						activity.large_text.as_deref().filter(|_| media),
 					]
 					.into_iter()
 					.flatten()
@@ -420,18 +439,18 @@ pub(crate) fn activity_card(
 					let playback = activity
 						.started_at
 						.zip(activity.ends_at)
-						.filter(|(start, end)| spotify && end > start);
+						.filter(|(start, end)| media && end > start);
 					if let Some((start, end)) = playback {
 						let elapsed = now.saturating_sub(start).min(end - start);
 						ui.horizontal(|ui| {
 							ui.spacing_mut().item_spacing.x = 4.0;
 							ui.label(
-								RichText::new(activity_elapsed(0, elapsed).unwrap())
+								RichText::new(playback_time(elapsed))
 									.monospace()
 									.size(12.0)
 									.color(muted),
 							);
-							let total = RichText::new(activity_elapsed(start, end).unwrap())
+							let total = RichText::new(playback_time(end - start))
 								.monospace()
 								.size(12.0)
 								.color(muted);
@@ -807,6 +826,21 @@ fn activity_timer(start: Option<u64>, end: Option<u64>, now: u64) -> Option<Stri
 			activity_elapsed(0, end.saturating_sub(now)).map(|time| format!("{time} remaining"))
 		}
 		None => start.and_then(|start| activity_elapsed(start, now)),
+	}
+}
+
+/// Seek bar position: Discord pads minutes ("01:30"), hours only when needed.
+fn playback_time(ms: u64) -> String {
+	let seconds = ms / 1000;
+	if seconds >= 3600 {
+		format!(
+			"{}:{:02}:{:02}",
+			seconds / 3600,
+			seconds / 60 % 60,
+			seconds % 60
+		)
+	} else {
+		format!("{:02}:{:02}", seconds / 60, seconds % 60)
 	}
 }
 
@@ -2739,6 +2773,7 @@ pub(crate) fn debug_activity_panel(state: &State) {
 		name: "Synthetic current activity".into(),
 		details: None,
 		state: None,
+		large_text: None,
 		image: None,
 		small_image: None,
 		started_at: None,

@@ -2083,8 +2083,6 @@ profile-edit-show-you-have-unsaved-changes = Masz niezapisane zmiany.
 profiles-activity-card-activity-options = Opcje aktywności
 # Context: activity_card
 profiles-activity-card-copy-activity = Kopiuj aktywność
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Słuchanie Spotify
 # Context: activity_row
 profiles-activity-row-show = Pokaż
 # Context: activity_verb

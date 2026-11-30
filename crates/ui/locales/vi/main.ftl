@@ -2160,8 +2160,6 @@ profile-edit-show-you-have-unsaved-changes = Bạn có những thay đổi chưa
 profiles-activity-card-activity-options = Tùy chọn hoạt động
 # Context: activity_card
 profiles-activity-card-copy-activity = Sao chép hoạt động
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Nghe Spotify
 # Context: activity_row
 profiles-activity-row-show = Hiển thị
 # Context: activity_verb

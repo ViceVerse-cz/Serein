@@ -2084,8 +2084,6 @@ profile-edit-show-you-have-unsaved-changes = Você tem alterações não salvas.
 profiles-activity-card-activity-options = Opções de atividade
 # Context: activity_card
 profiles-activity-card-copy-activity = Atividade de cópia
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Ouvindo Spotify
 # Context: activity_row
 profiles-activity-row-show = Mostrar
 # Context: activity_verb

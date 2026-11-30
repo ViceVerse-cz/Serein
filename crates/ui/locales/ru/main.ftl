@@ -2126,8 +2126,6 @@ profile-edit-show-you-have-unsaved-changes = У вас есть несохран
 profiles-activity-card-activity-options = Параметры активности
 # Context: activity_card
 profiles-activity-card-copy-activity = Копировать активность
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Слушает Spotify
 # Context: activity_row
 profiles-activity-row-show = Показать
 # Context: activity_verb
