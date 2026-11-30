@@ -1148,7 +1148,7 @@ impl MessagingUi {
 			}
 			Some((_, Phase::Connected | Phase::Waiting)) => {
 				self.stream_preview_watch = None;
-				if self.watching(state, channel, user) || self.start_watching(state, user) {
+				if self.start_watching(state, user) {
 					open_stage = true;
 				} else if Self::watch_limit_reached(state, channel) {
 					state.status = "Stop watching a stream before opening another";
@@ -1940,7 +1940,12 @@ impl MessagingUi {
 	}
 
 	fn start_watching(&mut self, state: &mut State, user: Id) -> bool {
-		if state.watch_stream(user).is_none() {
+		let already_watching = state
+			.voice
+			.active
+			.as_ref()
+			.is_some_and(|call| call.watches(user));
+		if !already_watching && state.watch_stream(user).is_none() {
 			return false;
 		}
 		let has_room = state
