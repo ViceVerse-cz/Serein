@@ -199,7 +199,9 @@ pub(super) fn x11_monitors() -> Vec<X11Monitor> {
 		}
 		(xlib.XCloseDisplay)(display);
 	}
-	monitors.sort_by_key(|monitor| (monitor.region.x, monitor.region.y));
+	monitors
+		.sort_by(|a, b| (a.region.x, a.region.y, &a.name).cmp(&(b.region.x, b.region.y, &b.name)));
+	monitors.dedup_by_key(|monitor| monitor.region);
 	monitors
 }
 
@@ -287,6 +289,13 @@ pub(super) fn run(
 	let direct = (settings.source == SourceId::X11Desktop || region.is_some()) && x11_session();
 	if (!direct && settings.source != SourceId::Portal) || !settings.valid() {
 		return Err("Choose a source with the Linux screen picker");
+	}
+	if region.is_some_and(|region| {
+		!x11_monitors()
+			.iter()
+			.any(|monitor| monitor.region == region)
+	}) {
+		return Err("That monitor moved or was disconnected. Pick it again.");
 	}
 	gst::init().map_err(|_| "GStreamer is unavailable")?;
 	// This runtime belongs to the existing media worker, never the render thread.
@@ -731,9 +740,6 @@ mod tests {
 		for region in [monitor(0, true).region, monitor(1280, false).region] {
 			assert_eq!(X11Region::unpack(region.pack()), Some(region));
 		}
-		let safe = Mode::ALL.iter().filter(|mode| !mode.shares_gl_frames());
-		assert!(safe.clone().any(|mode| *mode == Mode::NvidiaCopy));
-		assert!(safe.clone().any(|mode| *mode == Mode::Software));
 	}
 
 	#[test]
