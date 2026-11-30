@@ -9,6 +9,73 @@ use std::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
+fn link_paste(
+	draft: &str,
+	range: egui::text::CCursorRange,
+	pasted: &str,
+	char_limit: usize,
+) -> Option<String> {
+	if range.is_empty()
+		|| pasted.len() > char_limit.saturating_mul(4)
+		|| pasted.contains(char::is_whitespace)
+	{
+		return None;
+	}
+	let url = url::Url::parse(pasted).ok()?;
+	if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+		return None;
+	}
+	let [start, end] = range.sorted_cursors().map(|cursor| cursor.index.0);
+	let label: String = draft.chars().skip(start).take(end - start).collect();
+	if label.trim().is_empty() || label.contains(['\n', '\r']) {
+		return None;
+	}
+	let label = label
+		.replace('\\', "\\\\")
+		.replace('[', "\\[")
+		.replace(']', "\\]");
+	let destination = url
+		.as_str()
+		.replace('\\', "\\\\")
+		.replace('&', "\\&")
+		.replace('(', "\\(")
+		.replace(')', "\\)");
+	let link = format!("[{label}]({destination})");
+	(draft.chars().count().saturating_sub(end - start) + link.chars().count() <= char_limit)
+		.then_some(link)
+}
+
+/// Preserve undo and selection behavior by letting egui apply the rewritten paste as one edit.
+pub(super) fn paste_link_on_selection(
+	ctx: &egui::Context,
+	id: egui::Id,
+	draft: &str,
+	char_limit: usize,
+) {
+	if !ctx.memory(|memory| memory.has_focus(id))
+		|| !ctx.input(|input| {
+			input
+				.events
+				.iter()
+				.any(|event| matches!(event, egui::Event::Paste(_)))
+		}) {
+		return;
+	}
+	if let Some(range) =
+		egui::TextEdit::load_state(ctx, id).and_then(|state| state.cursor.char_range())
+	{
+		ctx.input_mut(|input| {
+			if let Some(text) = input.events.iter_mut().find_map(|event| match event {
+				egui::Event::Paste(text) => Some(text),
+				_ => None,
+			}) && let Some(link) = link_paste(draft, range, text, char_limit)
+			{
+				*text = link;
+			}
+		});
+	}
+}
+
 struct Inline {
 	source: Range<usize>,
 	projected: usize,
