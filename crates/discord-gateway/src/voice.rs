@@ -908,6 +908,24 @@ impl Calls {
 				return Ok(());
 			}
 		}
+		// Discord can move this device's confirmed session into a voice channel the account
+		// cannot view. Such a channel is absent until the unobfuscated CHANNEL_UPDATE that being
+		// connected triggers (documented for bots; the order is unverified), so the same session
+		// in the same server admits it here instead of reading the move as another client.
+		if own
+			&& self.session_confirmed
+			&& self.active_guild.is_some()
+			&& self.active_guild == state.guild_id
+			&& let Some(channel) = state.channel_id
+			&& !self.allowed.contains_key(&channel)
+			&& self.allowed.len() < client_core::MAX_NAV
+			&& session.as_ref().is_some_and(|session| {
+				self.active_session
+					.as_ref()
+					.is_some_and(|active| active.expose() == session.as_str())
+			}) {
+			self.allowed.insert(channel, state.guild_id);
+		}
 		let allowed = state
 			.channel_id
 			.is_none_or(|channel| self.allowed.get(&channel) == Some(&state.guild_id));
@@ -2250,6 +2268,86 @@ mod tests {
 			);
 			assert_eq!(calls.active, Some((Id(21), 6)));
 		}
+	}
+
+	#[test]
+	fn a_move_into_a_channel_absent_from_navigation_keeps_the_call() {
+		let mut calls = Calls::default();
+		calls.allowed.insert(Id(20), Some(Id(10)));
+		let events = Mutex::new(Vec::new());
+		let emit = |event| {
+			events.lock().unwrap().push(event);
+			Ok(())
+		};
+		let update = |user: u64, channel: u64, session: &str| {
+			serde_json::to_vec(
+				&json!({"guild_id":Id(10),"channel_id":Id(channel),"user_id":Id(user),"session_id":session}),
+			)
+			.unwrap()
+		};
+		calls
+			.packet(Command::Join {
+				channel: Id(20),
+				request: 5,
+				ring: false,
+				mute: false,
+				deaf: false,
+			})
+			.unwrap();
+		calls
+			.dispatch(
+				"VOICE_STATE_UPDATE",
+				&update(1, 20, "local"),
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		confirm_transport(&mut calls, &emit);
+		events.lock().unwrap().clear();
+		// Someone else in an unknown channel never admits it.
+		calls
+			.dispatch(
+				"VOICE_STATE_UPDATE",
+				&update(2, 21, "other"),
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert!(events.lock().unwrap().is_empty() && !calls.allowed.contains_key(&Id(21)));
+		calls
+			.dispatch(
+				"VOICE_STATE_UPDATE",
+				&update(1, 21, "local"),
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert_eq!(calls.active, Some((Id(21), 5)));
+		assert!(matches!(
+			events.lock().unwrap()[..],
+			[
+				Event::Voice(voice::Event::Moved {
+					from: Id(20),
+					channel: Id(21),
+					request: 5
+				}),
+				Event::Voice(voice::Event::State {
+					channel: Some(Id(21)),
+					request: Some(5),
+					..
+				})
+			]
+		));
+		// Another client's session in an unknown channel is still a takeover.
+		calls
+			.dispatch(
+				"VOICE_STATE_UPDATE",
+				&update(1, 22, "other-client"),
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert!(!calls.has_call() && !calls.allowed.contains_key(&Id(22)));
 	}
 
 	#[test]
