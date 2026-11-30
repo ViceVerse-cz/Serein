@@ -17,7 +17,7 @@ create a label's node where it is laid out, before the widget is shown.
  3 files changed, 42 insertions(+), 1 deletion(-)
 
 diff --git a/crates/egui/src/context.rs b/crates/egui/src/context.rs
-index 5b73ec6b..7f760b5d 100644
+index 5b73ec6b..765690e7 100644
 --- a/crates/egui/src/context.rs
 +++ b/crates/egui/src/context.rs
 @@ -594,6 +594,7 @@ impl ContextImpl {

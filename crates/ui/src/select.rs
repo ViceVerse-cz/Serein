@@ -761,8 +761,10 @@ fn describe(ui: &egui::Ui, band: Id, rect: Rect, name: Name, text: &str) {
 	bound(ui, band, rect, name);
 }
 
-/// Bound a labelled band by its whole run: `finish` shows the band's widget, which reports only
-/// its first piece.
+/// Set a labelled band's node bounds to `rect`. `describe` bounds it by the galley rect at
+/// layout time; `finish` calls this again with `run.rect`, which `tile` has since stretched over
+/// the band's rows. egui leaves these bounds alone: `band_sense` is not focusable, so showing
+/// the band's widget never fills its node.
 fn bound(ui: &egui::Ui, band: Id, rect: Rect, name: Name) {
 	if name == Name::Unnamed {
 		return;
