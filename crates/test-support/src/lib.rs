@@ -1167,6 +1167,18 @@ pub fn seed_demo_folder_mosaic(state: &mut State) {
 	});
 }
 
+/// Normal message with a heading, strong text, and a list item long enough to wrap.
+pub fn message_markdown_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(605, Id(20));
+	post.content = "## Welcome to the offline preview 💖\n\n- A native chat preview with **bold text**, emoji, and links.\n- This longer bullet wraps onto a second line at the default demo width so the alignment of its continuation can be compared with the first line."
+		.into();
+	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
 /// Additional native chat scenario: fixed dates, grouped authors and unread events.
 pub fn chat_demo_state() -> State {
 	let mut state = demo_state();
