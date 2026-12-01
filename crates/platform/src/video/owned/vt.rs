@@ -8,9 +8,11 @@ use std::collections::VecDeque;
 
 /// Tick rate of the times handed to VideoToolbox.
 const TIMESCALE: f64 = 1_000_000.0;
-/// Pictures held until display order is certain when the container records decode times,
-/// and when it does not (Matroska H.264 and HEVC), where depth is the only signal.
-const REORDER: usize = 8;
+/// Pictures held until display order is certain. With decode times the buffer only fills
+/// when the stream really reorders that deep, and 16 is the deepest H.264 and HEVC allow,
+/// so a conforming stream is never released early. Without them (Matroska H.264 and HEVC)
+/// depth is the only signal and the usual B-pyramid depth is assumed.
+const REORDER: usize = 16;
 const REORDER_UNTIMED: usize = 4;
 
 pub(super) struct Decoder {

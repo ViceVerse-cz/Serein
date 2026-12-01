@@ -497,6 +497,7 @@ fn track(entry: &[u8]) -> Result<Option<Track>, &'static str> {
 	let (mut default_duration, mut codec_delay) = (0, 0);
 	let (mut video, mut audio) = (None, None);
 	let mut dolby_vision = None;
+	let mut encoded = false;
 	for (id, body) in Elements::new(entry) {
 		match id {
 			BLOCK_ADDITION_MAPPING => {
@@ -528,8 +529,7 @@ fn track(entry: &[u8]) -> Result<Option<Track>, &'static str> {
 			}
 			DEFAULT_DURATION => default_duration = unsigned(body)?,
 			CODEC_DELAY => codec_delay = unsigned(body)?,
-			// Compressed or encrypted payloads are never decoded.
-			CONTENT_ENCODINGS => return Err(UNSUPPORTED),
+			CONTENT_ENCODINGS => encoded = true,
 			VIDEO => video = Some(body),
 			AUDIO => audio = Some(body),
 			_ => {}
@@ -544,8 +544,13 @@ fn track(entry: &[u8]) -> Result<Option<Track>, &'static str> {
 		}
 	};
 	let frame_seconds = seconds(default_duration).unwrap_or(0.0);
-	if number == 0 {
+	// Tracks that are not played (subtitles, for one) may be stored any way they like.
+	if number == 0 || !matches!(kind, 1 | 2) {
 		return Ok(None);
+	}
+	// Compressed or encrypted audio and video payloads are never decoded.
+	if encoded {
+		return Err(UNSUPPORTED);
 	}
 	match (kind, video, audio) {
 		(1, Some(video), _) => {
@@ -907,6 +912,30 @@ impl Demuxer {
 	/// track starts `pre_roll` seconds earlier by the same rule, so a decoder that needs
 	/// warm-up has audio to discard before the target.
 	pub(super) fn seek(&mut self, seconds: f64, pre_roll: f64) -> Result<(), &'static str> {
+		let starts = self.locate(seconds, pre_roll)?;
+		for (kind, at) in [Kind::Video, Kind::Audio].into_iter().zip(starts) {
+			self.start(kind, at);
+		}
+		Ok(())
+	}
+
+	/// [`Self::seek`] for the video track alone; audio keeps its place.
+	#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+	pub(super) fn seek_video(&mut self, seconds: f64) -> Result<(), &'static str> {
+		let [at, _] = self.locate(seconds, 0.0)?;
+		self.start(Kind::Video, at);
+		Ok(())
+	}
+
+	fn start(&mut self, kind: Kind, at: u64) {
+		let cursor = &mut self.cursors[kind as usize];
+		cursor.walk = Walk::at(at);
+		cursor.laced.clear();
+		cursor.need_key = kind == Kind::Video;
+	}
+
+	/// The Clusters the video and the audio track start from for a seek.
+	fn locate(&mut self, seconds: f64, pre_roll: f64) -> Result<[u64; 2], &'static str> {
 		if !seconds.is_finite() || seconds < 0.0 || !pre_roll.is_finite() {
 			return Err(INVALID);
 		}
@@ -925,13 +954,7 @@ impl Demuxer {
 		// An index entry that does not lead to a Cluster would end the video at once.
 		let usable =
 			!cues.is_empty() && self.starts_cluster(indexed[0]) && self.starts_cluster(indexed[1]);
-		let starts = if usable { indexed } else { self.scan(targets) };
-		for (cursor, at) in self.cursors.iter_mut().zip(starts) {
-			cursor.walk = Walk::at(at);
-			cursor.laced.clear();
-		}
-		self.cursors[Kind::Video as usize].need_key = true;
-		Ok(())
+		Ok(if usable { indexed } else { self.scan(targets) })
 	}
 
 	fn starts_cluster(&mut self, at: u64) -> bool {
@@ -1661,6 +1684,33 @@ mod tests {
 			&[el(TIMESTAMP, &[0]), el(BLOCK_GROUP, &body)].concat(),
 		);
 		assert_eq!(frames(file(&[cluster])), Err(INVALID));
+	}
+
+	/// Regression: a compressed subtitle track made the whole file unplayable. Content
+	/// encodings only matter on a track that would be decoded.
+	#[test]
+	fn encoded_tracks_are_refused_only_when_they_would_be_played() {
+		let encodings = el(CONTENT_ENCODINGS, &[0xec, 0x80]);
+		let subtitles = [
+			el(TRACK_NUMBER, &[3]),
+			el(TRACK_TYPE, &[17]),
+			el(CODEC_ID, b"S_TEXT/UTF8"),
+			encodings.clone(),
+		]
+		.concat();
+		assert!(matches!(track(&subtitles), Ok(None)));
+		let video = [
+			el(TRACK_NUMBER, &[1]),
+			el(TRACK_TYPE, &[1]),
+			el(CODEC_ID, b"V_VP9"),
+			el(
+				VIDEO,
+				&[el(PIXEL_WIDTH, &[64]), el(PIXEL_HEIGHT, &[32])].concat(),
+			),
+			encodings,
+		]
+		.concat();
+		assert_eq!(track(&video).err(), Some(UNSUPPORTED));
 	}
 
 	/// A Dolby Vision configuration in a block-addition mapping reaches the track.

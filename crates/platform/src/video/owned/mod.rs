@@ -134,13 +134,7 @@ impl Mp4 {
 	/// Decoding restarts at the last keyframe at or before the target; the caller drops or
 	/// previews what precedes it.
 	fn seek(&mut self, seconds: f64, pre_roll: f64) {
-		let video = &self.movie.video.track;
-		let ticks = video.ticks(seconds);
-		self.video_cursor = video
-			.samples
-			.iter()
-			.rposition(|sample| sample.sync && sample.pts <= ticks)
-			.unwrap_or(0);
+		self.seek_video(seconds);
 		if let Some(track) = &self.movie.audio {
 			let ticks = track.track.ticks((seconds - pre_roll).max(0.0));
 			self.audio_cursor = track
@@ -150,6 +144,16 @@ impl Mp4 {
 				.rposition(|sample| sample.pts <= ticks)
 				.unwrap_or(0);
 		}
+	}
+
+	fn seek_video(&mut self, seconds: f64) {
+		let video = &self.movie.video.track;
+		let ticks = video.ticks(seconds);
+		self.video_cursor = video
+			.samples
+			.iter()
+			.rposition(|sample| sample.sync && sample.pts <= ticks)
+			.unwrap_or(0);
 	}
 
 	fn tracks(&self) -> Result<Tracks, &'static str> {
@@ -386,13 +390,14 @@ impl Demux {
 		}
 	}
 
-	/// Returns the video track to its first sample; audio keeps its place.
+	/// Returns the video track to the keyframe for `seconds`; audio keeps its place.
 	#[cfg(target_os = "macos")]
-	fn restart_video(&mut self) {
+	fn restart_video(&mut self, seconds: f64) -> Result<(), &'static str> {
 		match self {
-			Self::Mp4(mp4) => mp4.video_cursor = 0,
-			Self::Webm(webm) => webm.rewind(webm::Kind::Video),
+			Self::Mp4(mp4) => mp4.seek_video(seconds),
+			Self::Webm(webm) => webm.seek_video(seconds)?,
 		}
+		Ok(())
 	}
 }
 
@@ -426,6 +431,9 @@ pub struct Decoder {
 	scratch: Vec<(f64, Picture)>,
 	video_done: bool,
 	audio_done: bool,
+	/// Where the video track last started from: zero, or the last seek target.
+	#[cfg(target_os = "macos")]
+	position: f64,
 	/// What a software decoder needs to take over from VideoToolbox, until a first picture
 	/// shows that VideoToolbox decodes the stream.
 	#[cfg(target_os = "macos")]
@@ -503,6 +511,8 @@ impl Decoder {
 			scratch: Vec::new(),
 			video_done: false,
 			#[cfg(target_os = "macos")]
+			position: 0.0,
+			#[cfg(target_os = "macos")]
 			software,
 			#[cfg(all(test, target_os = "macos"))]
 			fail_toolbox: None,
@@ -530,6 +540,10 @@ impl Decoder {
 		match &mut self.demux {
 			Demux::Mp4(mp4) => mp4.seek(seconds, pre_roll),
 			Demux::Webm(webm) => webm.seek(seconds, pre_roll)?,
+		}
+		#[cfg(target_os = "macos")]
+		{
+			self.position = seconds;
 		}
 		match &mut self.video {
 			Video::Av1(decoder) => decoder.reset(),
@@ -591,14 +605,15 @@ impl Decoder {
 			};
 			// A VideoToolbox session can open and still refuse the stream's first packets
 			// (a profile the hardware lacks). Before any picture has been shown, the bundled
-			// decoder for the codec starts the track over; the first error stands otherwise.
+			// decoder for the codec starts the track over from the keyframe for the current
+			// position; the first error stands otherwise.
 			#[cfg(target_os = "macos")]
 			if let Err(error) = decoded
 				&& let Some((config, width, height)) = self.software.take()
 			{
 				let (video, _) = open_software(&config, width, height).map_err(|_| error)?;
 				self.video = video;
-				self.demux.restart_video();
+				self.demux.restart_video(self.position)?;
 				self.ready.clear();
 				self.video_done = false;
 				continue;

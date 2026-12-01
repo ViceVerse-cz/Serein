@@ -2266,8 +2266,8 @@ frames and playback-state changes request immediate repaint.
   GPU frames use their actual row layout, and track rotation is applied once; an unavailable
   native rotation control falls back to the software reader.
 * macOS: plain MP4 and QuickTime attachments (8-bit SDR H.264 or HEVC with mono or stereo
-  sound the owned lane decodes), all WebM/Matroska, AV1 in MP4 on a Mac without hardware
-  AV1, and posters use the owned lane. Other MP4 and QuickTime attachments (HDR, 10-bit,
+  sound the owned lane decodes), WebM/Matroska, AV1 in MP4 on a Mac without hardware AV1,
+  and posters use the owned lane; VP8, which no bundled decoder plays, is refused by name. Other MP4 and QuickTime attachments (HDR, 10-bit,
   ProRes, AC-3, multichannel, edit lists, fragmented files) play in the system player
   (`AVPlayer`), which reads only byte ranges Serein answers from that reader through a
   resource loader on a private URL scheme (documented AVFoundation API; verified offline
