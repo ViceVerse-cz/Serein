@@ -8,12 +8,16 @@ enum Dialog {
 	Invite { guild: Id, channel: Option<Id> },
 	Leave(Id),
 	Notifications(Id),
+	Privacy(Id),
 }
 
 impl Dialog {
 	fn guild(self) -> Id {
 		match self {
-			Self::Invite { guild, .. } | Self::Leave(guild) | Self::Notifications(guild) => guild,
+			Self::Invite { guild, .. }
+			| Self::Leave(guild)
+			| Self::Notifications(guild)
+			| Self::Privacy(guild) => guild,
 		}
 	}
 }
@@ -36,6 +40,7 @@ pub(super) struct ServerMenu {
 	invite_target: Option<InviteTarget>,
 	invite: InviteDialog,
 	notifications: crate::server_notifications::Editor,
+	privacy: crate::server_privacy::Editor,
 }
 
 impl ServerMenu {
@@ -59,6 +64,28 @@ impl ServerMenu {
 			return true;
 		}
 		false
+	}
+	/// The account's DM, request and activity choices for this one server.
+	pub fn privacy_item(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) -> bool {
+		if menu_row(
+			ui,
+			icons::Icon::Lock,
+			"server-privacy-title",
+			design::palette(ui).text,
+		)
+		.clicked()
+		{
+			self.open_privacy(state, guild);
+			ui.close();
+			return true;
+		}
+		false
+	}
+	pub fn open_privacy(&mut self, state: &mut State, guild: Id) {
+		state.clear_server_action_result(guild);
+		self.dialog = Some(Dialog::Privacy(guild));
+		self.generation = state.generation;
+		self.privacy = crate::server_privacy::Editor::default();
 	}
 	/// "Show All Channels" and "Browse Channels", once the opt-in settings are known.
 	pub fn channel_list_items(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) {
@@ -363,6 +390,7 @@ impl ServerMenu {
 					ui.separator();
 					self.settings_item(ui, state, guild);
 					self.notifications_item(ui, state, guild);
+					self.privacy_item(ui, state, guild);
 					self.channel_list_items(ui, state, guild);
 					if ui
 						.add_enabled_ui(available, |ui| {
@@ -385,6 +413,12 @@ impl ServerMenu {
 						self.invite.open();
 						ui.close();
 					}
+					crate::extensions_ui::context_menu_bottom(
+						ui,
+						&[extensions::MenuTarget::Server {
+							guild_id: guild.to_string(),
+						}],
+					);
 					ui.separator();
 					self.leave_item(ui, state, guild);
 					// Leave draws nothing for the owner, whose menu already ends in a separator.
@@ -453,6 +487,7 @@ impl ServerMenu {
 			self.dialog = None;
 			self.invite = InviteDialog::default();
 			self.notifications = crate::server_notifications::Editor::default();
+			self.privacy = crate::server_privacy::Editor::default();
 			return;
 		}
 		let Some(name) = state
@@ -464,6 +499,7 @@ impl ServerMenu {
 			self.dialog = None;
 			self.invite = InviteDialog::default();
 			self.notifications = crate::server_notifications::Editor::default();
+			self.privacy = crate::server_privacy::Editor::default();
 			return;
 		};
 		if let Dialog::Invite { channel, .. } = &mut dialog {
@@ -473,6 +509,13 @@ impl ServerMenu {
 			self.dialog = if close { None } else { Some(dialog) };
 			if close {
 				self.invite = InviteDialog::default();
+			}
+			return;
+		}
+		if let Dialog::Privacy(_) = dialog {
+			if self.privacy.show(ctx, state, guild, &name, commands) {
+				self.dialog = None;
+				self.privacy = crate::server_privacy::Editor::default();
 			}
 			return;
 		}
