@@ -1,6 +1,8 @@
 //! One explicit inline player; native decoding and network reads stay on one lazy worker.
 mod output;
 mod source;
+#[cfg(target_os = "macos")]
+mod system;
 use crate::gpu_video::Wake;
 use std::sync::{
 	Arc, Mutex,
@@ -505,6 +507,22 @@ fn play(
 		session.cancelled.clone(),
 		runtime.clone(),
 	)?;
+	// The system player first; a file it cannot play goes to the decoder below, which
+	// reads a stream of its own.
+	#[cfg(target_os = "macos")]
+	let source = match system::play_system(source, session, wake) {
+		Ok(system::Outcome::Unplayable) if !session.cancelled.load(Ordering::Acquire) => {
+			source::source(
+				request.url.clone(),
+				request.size,
+				session.cancelled.clone(),
+				runtime.clone(),
+			)?
+		}
+		Ok(_) => return Ok(()),
+		Err(_) if session.cancelled.load(Ordering::Acquire) => return Ok(()),
+		Err(error) => return Err(error),
+	};
 	// The probe picks the system or the owned lane, and an attachment the system lane
 	// refuses at open has already been handed to the owned lane by the time this returns.
 	let mut lane = Lane::Owned;

@@ -1,0 +1,226 @@
+//! The macOS system lane: `AVPlayer` owns the clock, the decoders and the audio output;
+//! this loop carries commands to it and its pictures and state to the ui.
+use super::Session;
+use crate::gpu_video::{Frame, Wake};
+use platform::video::avplayer::{Player, Status};
+use std::{
+	io::SeekFrom,
+	sync::atomic::Ordering,
+	time::{Duration, Instant},
+};
+use ui::VideoState;
+
+/// How the system lane left an attachment.
+pub(super) enum Outcome {
+	/// Played to the end, or cancelled.
+	Done,
+	/// AVFoundation cannot play this file and showed nothing of it; another decoder may.
+	Unplayable,
+}
+
+/// Pictures are asked for this long before they are due: the renderer shows them at its
+/// next refresh.
+const PICTURE_LEAD: f64 = 0.01;
+/// A scrub seek is followed by an exact one once no newer seek arrived for this long.
+const SEEK_SETTLE: Duration = Duration::from_millis(150);
+/// Longest sleep while playing; commands unpark the worker sooner.
+const IDLE_WAIT: f64 = 0.05;
+/// How soon to look again for a picture that was due and has not arrived.
+const RETRY_WAIT: f64 = 0.002;
+/// Playing this long without a single picture means the video track does not decode.
+const PICTURE_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Failures of the file itself, which another decoder may not share.
+fn unplayable(error: &str) -> bool {
+	matches!(
+		error,
+		platform::video::UNSUPPORTED | platform::video::INVALID | platform::video::TOO_LARGE
+	)
+}
+
+pub(super) fn play_system(
+	mut source: Box<dyn platform::video::ReadSeek>,
+	session: &Session,
+	wake: &Wake,
+) -> Result<Outcome, &'static str> {
+	let len = source
+		.seek(SeekFrom::End(0))
+		.map_err(|_| platform::video::avplayer::SOURCE_FAILED)?;
+	let player = match Player::open(source, len, None, &session.cancelled) {
+		Ok(player) => player,
+		Err(error) if unplayable(error) => return Ok(Outcome::Unplayable),
+		Err(error) => return Err(error),
+	};
+	let duration = player.duration();
+	// The GPU samples the player's own surfaces; without it each picture is copied out.
+	let surfaces = crate::gpu_video::installed();
+	let interval = match f64::from(player.frame_rate()) {
+		rate if rate >= 1.0 => (1.0 / rate).min(IDLE_WAIT),
+		_ => 1.0 / 60.0,
+	};
+	let mut volume = f32::from_bits(session.volume.load(Ordering::Acquire));
+	player.set_volume(volume);
+	let mut paused = session.paused.load(Ordering::Acquire);
+	if !paused {
+		player.play();
+	}
+	// Nothing of this file was shown yet; a failure now can still go to another decoder.
+	let mut blank = true;
+	// The picture for the current position (the first one, or a seek's) has not arrived.
+	let mut awaiting = true;
+	// A scrub seek's target, refined once seeking settles.
+	let mut settle: Option<(f64, Instant)> = None;
+	let mut target = 0.0;
+	let mut last_progress = Instant::now();
+	let mut last_kick = Instant::now();
+	// Since when the player has been playing without having shown a picture.
+	let mut unseen: Option<Instant> = None;
+	loop {
+		if session.cancelled.load(Ordering::Acquire) {
+			return Ok(Outcome::Done);
+		}
+		let now = Instant::now();
+		let seek = session.seek.swap(u64::MAX, Ordering::AcqRel);
+		if seek != u64::MAX {
+			target = (seek as f64 / 1000.).min((duration - 0.001).max(0.));
+			player.seek(target, false);
+			settle = Some((target, now));
+			awaiting = true;
+			last_progress = now;
+			unseen = None;
+			if let Ok(mut update) = session.update.lock() {
+				update.frame = None;
+				update.state = VideoState::Loading;
+				update.position = target;
+			}
+			wake.ui();
+		} else if let Some((exact, since)) = settle
+			&& now.duration_since(since) >= SEEK_SETTLE
+		{
+			settle = None;
+			// A scrub seek that found no keyframe nearby is already exact.
+			if (player.position() - exact).abs() > interval / 2.0 {
+				player.seek(exact, true);
+			}
+		}
+		let wanted = session.paused.load(Ordering::Acquire);
+		if wanted != paused {
+			paused = wanted;
+			if paused {
+				player.pause();
+			} else {
+				player.play();
+			}
+			last_kick = now;
+		}
+		let wanted = f32::from_bits(session.volume.load(Ordering::Acquire));
+		if wanted != volume {
+			volume = wanted;
+			player.set_volume(volume);
+		}
+		let status = player.status();
+		let picture = match (player.frame(PICTURE_LEAD), status) {
+			(Ok(picture), Status::Failed(error)) if picture.is_none() || blank => {
+				return if blank && unplayable(error) {
+					Ok(Outcome::Unplayable)
+				} else {
+					Err(error)
+				};
+			}
+			(Ok(picture), _) => picture,
+			(Err(error), _) if blank && unplayable(error) => return Ok(Outcome::Unplayable),
+			(Err(error), _) => return Err(error),
+		};
+		// While a seek settles the bar stays where it was put.
+		let position = if settle.is_some() || (awaiting && picture.is_none()) {
+			target
+		} else {
+			player.position()
+		};
+		let mut due = None;
+		let frame = match picture {
+			Some((pts, surface)) => {
+				due = Some(pts + interval - (player.position() + PICTURE_LEAD));
+				blank = false;
+				awaiting = false;
+				Some(if surfaces {
+					Frame::Surface(surface)
+				} else {
+					Frame::Packed(surface.to_picture()?)
+				})
+			}
+			None => None,
+		};
+		// A seek to the very end may have no picture of its own to wait for.
+		let ended = status == Status::Ended
+			&& (!awaiting || now.duration_since(last_progress) > Duration::from_millis(500));
+		let state = if ended {
+			VideoState::Ended
+		} else if paused {
+			VideoState::Paused
+		} else if awaiting || status != Status::Playing {
+			VideoState::Loading
+		} else {
+			VideoState::Playing
+		};
+		let (mut changed, mut moved) = (false, false);
+		let pictured = frame.is_some();
+		let mut spent = None;
+		if let Ok(mut update) = session.update.lock() {
+			spent = update.spent.take();
+			changed = update.state != state;
+			moved = (update.position * 10.) as u64 != (position * 10.) as u64;
+			update.state = state;
+			update.position = position;
+			update.duration = duration;
+			if frame.is_some() {
+				update.frame = frame;
+			}
+		}
+		if changed || (moved && session.position_shown.load(Ordering::Acquire)) {
+			wake.ui();
+		} else if pictured {
+			wake.picture();
+		}
+		// The surface goes back to AVFoundation's pool here, off the ui thread.
+		drop(spent);
+		if ended {
+			return Ok(Outcome::Done);
+		}
+		if blank && status == Status::Playing {
+			// Sound without pictures: the video track is one AVFoundation does not decode.
+			if now.duration_since(*unseen.get_or_insert(now)) > PICTURE_TIMEOUT {
+				return Ok(Outcome::Unplayable);
+			}
+		} else {
+			unseen = None;
+		}
+		if state != VideoState::Loading {
+			last_progress = now;
+		} else if now.duration_since(last_progress) > Duration::from_secs(15) {
+			return Err(platform::video::avplayer::TIMED_OUT);
+		}
+		if paused && !awaiting && settle.is_none() {
+			// Resume, seek and stop unpark the worker.
+			std::thread::park_timeout(Duration::from_millis(250));
+			continue;
+		}
+		if !paused
+			&& status == Status::Paused
+			&& now.duration_since(last_kick) > Duration::from_millis(500)
+		{
+			// Something outside this session paused the player (a media key, an audio
+			// route change); the session still says play.
+			player.play();
+			last_kick = now;
+		}
+		// Sleep until the next picture is due; one that is late is looked for again
+		// shortly. Nothing here spins: commands unpark the worker.
+		let wait = match due {
+			Some(due) => due.clamp(RETRY_WAIT, IDLE_WAIT),
+			None if status == Status::Playing || awaiting => RETRY_WAIT,
+			None => IDLE_WAIT / 2.0,
+		};
+		std::thread::park_timeout(Duration::from_secs_f64(wait));
+	}
+}
