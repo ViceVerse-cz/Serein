@@ -953,6 +953,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = 完�
 # Context: card_body
 extensions-ui-card-body-open-tool = 開啟工具
 # Context: card_body
+extensions-ui-card-body-ungrouped = 不分組顯示項目
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = 將此擴充功能的項目直接放在選單、訊息工具列和輸入列中，而不是放在 Extensions 或 Tools 中它的名稱下。
+# Context: settings
+extensions-ui-plugin-bar-left = 擴充功能按鈕放在輸入列左側
+# Context: card_body
 extensions-ui-card-body-plugin = 擴充功能
 # Context: card_body
 extensions-ui-card-body-remove = 移除
@@ -4921,6 +4927,14 @@ text-menu-cut = 剪下
 text-menu-copy = 複製
 text-menu-paste = 貼上
 text-menu-select-all = 全選
+# Context: text_menu
+spelling-no-suggestions = 沒有拼字建議
+# Context: text_menu
+spelling-add-to-dictionary = 新增至字典
+# Context: text_menu
+spelling-check-spelling = 拼字檢查
+# Context: text_menu
+spelling-languages = 語言
 # Context: media_box
 forum-composer-attached-files = 已附加 { $count } 個檔案
 forum-composer-remove-file = 移除 { $file }
@@ -5064,3 +5078,12 @@ server-privacy-activity-detail = 分享我使用的遊戲和已連結應用程�
 server-privacy-joining = 加入活動
 server-privacy-joining-detail = 允許使用者在此伺服器中加入你的活動。
 server-privacy-done = 完成
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } 則已封鎖的訊息
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } 則已忽略的訊息
+# Context: folded_messages
+timeline-folded-messages-show = 顯示訊息
+# Context: folded_messages
+timeline-folded-messages-hide = 隱藏訊息

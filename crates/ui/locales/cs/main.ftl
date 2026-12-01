@@ -966,6 +966,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Doko
 # Context: card_body
 extensions-ui-card-body-open-tool = Otevřete nástroj
 # Context: card_body
+extensions-ui-card-body-ungrouped = Zobrazit položky bez seskupení
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Umístit položky tohoto pluginu přímo do nabídek, panelu zprávy a lišty psaní místo pod jeho názvem v Extensions nebo Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Tlačítka pluginů v psaní vlevo
+# Context: card_body
 extensions-ui-card-body-plugin = Plugin
 # Context: card_body
 extensions-ui-card-body-remove = Odstranit
@@ -4927,6 +4933,14 @@ text-menu-cut = Vyjmout
 text-menu-copy = Kopírovat
 text-menu-paste = Vložit
 text-menu-select-all = Vybrat vše
+# Context: text_menu
+spelling-no-suggestions = Žádné návrhy
+# Context: text_menu
+spelling-add-to-dictionary = Přidat do slovníku
+# Context: text_menu
+spelling-check-spelling = Kontrola pravopisu
+# Context: text_menu
+spelling-languages = Jazyky
 # Context: media_box
 forum-composer-attached-files = Přiložené soubory: { $count }
 forum-composer-remove-file = Odebrat { $file }
@@ -5096,3 +5110,32 @@ server-privacy-activity-detail = Sdílet informace o aktivitě z her a propojen�
 server-privacy-joining = Připojování k aktivitě
 server-privacy-joining-detail = Povolit uživatelům připojit se k vaší aktivitě na tomto serveru.
 server-privacy-done = Hotovo
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } blokovaná zpráva
+        [few] { $count } blokované zprávy
+        [many] { $count } blokované zprávy
+       *[other] { $count } blokovaných zpráv
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } ignorovaná zpráva
+        [few] { $count } ignorované zprávy
+        [many] { $count } ignorované zprávy
+       *[other] { $count } ignorovaných zpráv
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Zobrazit zprávu
+       *[other] Zobrazit zprávy
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Skrýt zprávu
+       *[other] Skrýt zprávy
+    }
