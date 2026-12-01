@@ -14,6 +14,9 @@ const MAX_SUGGESTIONS: usize = 5;
 /// Words a personal dictionary keeps; beyond this, adding asks nothing and does nothing.
 pub const MAX_WORDS: usize = 10_000;
 pub const MAX_WORD_BYTES: usize = 64;
+/// Dictionaries kept for languages detected in written text but not chosen by the user; the
+/// least recently written one is released beyond this.
+pub const MAX_AUTOMATIC: usize = 2;
 
 /// What the user chose; the desktop app stores it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,6 +96,10 @@ pub struct Spelling {
 	/// Language of the last checked text, and the dictionaries detection added, by code.
 	text_language: Option<String>,
 	automatic: BTreeMap<String, String>,
+	/// Detected languages in `automatic`, least recently written first.
+	recent: Vec<String>,
+	/// Automatic dictionary codes released here, for the desktop app to release too.
+	released: Vec<String>,
 	/// Detected languages whose dictionary failed to load, and when to ask again.
 	retry: BTreeMap<String, std::time::Instant>,
 }
@@ -142,7 +149,7 @@ impl Spelling {
 	pub fn install(&mut self, code: String, dictionary: Arc<Dictionary>) {
 		self.pending.remove(&code);
 		self.unavailable.remove(&code);
-		if self.settings.languages.contains(&code) {
+		if self.settings.enabled && self.settings.languages.contains(&code) {
 			self.dictionaries.insert(code, dictionary);
 			self.generation += 1;
 		}
@@ -151,16 +158,24 @@ impl Spelling {
 	pub fn take_detected(&mut self) -> Vec<String> {
 		std::mem::take(&mut self.detect_requests)
 	}
+	/// Automatic dictionaries released to stay within `MAX_AUTOMATIC`, once each.
+	pub fn take_released(&mut self) -> Vec<String> {
+		std::mem::take(&mut self.released)
+	}
 	/// Installs the dictionary for a detected language. A failed load is asked for again
 	/// after `DETECTION_RETRY`; a language the user unchecked is never installed.
 	pub fn install_detected(&mut self, language: &str, detection: Detection) {
 		self.detecting.remove(language);
 		match detection {
-			Detection::Loaded(code, dictionary) if !self.settings.excluded.contains(&code) => {
+			Detection::Loaded(code, dictionary)
+				if self.settings.enabled && !self.settings.excluded.contains(&code) =>
+			{
 				self.pending.remove(&code);
 				self.unavailable.remove(&code);
 				self.automatic.insert(language.to_owned(), code.clone());
+				self.touch(language);
 				self.dictionaries.entry(code).or_insert(dictionary);
+				self.bound_automatic();
 			}
 			Detection::Loaded(..) | Detection::Unsupported => {}
 			Detection::Failed => {
@@ -173,6 +188,41 @@ impl Spelling {
 		}
 		self.generation += 1;
 	}
+	/// Marks a detected language as the most recently written.
+	fn touch(&mut self, language: &str) {
+		self.recent.retain(|recent| recent != language);
+		self.recent.push(language.to_owned());
+	}
+	/// Releases the least recently written detected dictionaries the user did not choose,
+	/// beyond `MAX_AUTOMATIC`. Their language is detected and loaded again when written again.
+	fn bound_automatic(&mut self) {
+		let selected = |spelling: &Self, language: &String| {
+			spelling
+				.automatic
+				.get(language)
+				.is_some_and(|code| spelling.settings.languages.contains(code))
+		};
+		while self
+			.recent
+			.iter()
+			.filter(|language| !selected(self, language))
+			.count() > MAX_AUTOMATIC
+		{
+			let Some(index) = self
+				.recent
+				.iter()
+				.position(|language| !selected(self, language))
+			else {
+				break;
+			};
+			let language = self.recent.remove(index);
+			self.detected.remove(&language);
+			if let Some(code) = self.automatic.remove(&language) {
+				self.dictionaries.remove(&code);
+				self.released.push(code);
+			}
+		}
+	}
 	pub fn loaded_languages(&self) -> impl Iterator<Item = &str> {
 		self.dictionaries.keys().map(String::as_str)
 	}
@@ -181,8 +231,25 @@ impl Spelling {
 		self.loaded && self.settings.enabled && !self.dictionaries.is_empty()
 	}
 
+	/// Turning checking off releases every dictionary and forgets detected languages; turning
+	/// it on loads the chosen ones again.
 	fn set_enabled(&mut self, enabled: bool) {
 		self.settings.enabled = enabled;
+		self.dictionaries.clear();
+		self.automatic.clear();
+		self.recent.clear();
+		self.detected.clear();
+		self.detecting.clear();
+		self.detect_requests.clear();
+		self.retry.clear();
+		self.unavailable.clear();
+		self.target = None;
+		self.text_language = None;
+		self.pending = if enabled {
+			self.settings.languages.iter().cloned().collect()
+		} else {
+			BTreeSet::new()
+		};
 		self.changed();
 	}
 	/// Checks or unchecks a language. Unchecking also stops detection from using it, so a
@@ -193,12 +260,14 @@ impl Spelling {
 			self.settings.excluded.insert(code.to_owned());
 			self.dictionaries.remove(code);
 			self.automatic.retain(|_, auto| auto != code);
+			self.recent
+				.retain(|language| self.automatic.contains_key(language));
 			self.pending.remove(code);
 			self.unavailable.remove(code);
 		} else {
 			self.settings.excluded.remove(code);
 			self.settings.languages.push(code.to_owned());
-			if !self.dictionaries.contains_key(code) {
+			if self.settings.enabled && !self.dictionaries.contains_key(code) {
 				self.pending.insert(code.to_owned());
 			}
 		}
@@ -256,6 +325,11 @@ impl Spelling {
 		self.text_language = whatlang::detect(text)
 			.filter(|info| info.is_reliable() && words(text).nth(2).is_some())
 			.map(|info| info.lang().code().to_owned());
+		if let Some(language) = self.text_language.clone()
+			&& self.automatic.contains_key(&language)
+		{
+			self.touch(&language);
+		}
 		let now = std::time::Instant::now();
 		self.retry.retain(|_, at| *at > now);
 		if let Some(language) = &self.text_language
@@ -741,6 +815,16 @@ mod tests {
 		);
 		spelling.set_enabled(false);
 		assert!(spelling.misspelled(text, None).is_empty());
+		// Turning checking off releases the dictionaries; a late load is not kept either.
+		assert!(spelling.dictionaries.is_empty());
+		let late = Arc::new(Dictionary::new("SET UTF-8\n", "1\nhello\n").unwrap());
+		spelling.install("xx".into(), late);
+		assert!(spelling.dictionaries.is_empty());
+		spelling.set_enabled(true);
+		assert!(
+			spelling.pending.contains("xx"),
+			"turning it on loads it again"
+		);
 	}
 
 	/// The same misspelling gets Romanian corrections in Romanian text and English ones in English.
@@ -819,6 +903,35 @@ mod tests {
 		let settings = spelling.take_changed().unwrap();
 		assert!(settings.languages.contains(&"ro_RO".to_owned()));
 		assert!(!settings.excluded.contains("ro_RO"));
+	}
+
+	/// Detected dictionaries beyond `MAX_AUTOMATIC` release the least recently written one,
+	/// here and in the desktop app, and that language is detected again when written again.
+	#[test]
+	fn detected_dictionaries_are_bounded_by_least_recent_use() {
+		let mut spelling = spelling(&["the"]);
+		let detect = |spelling: &mut Spelling, language: &str, code: &str, word: &str| {
+			let dic = format!("1\n{word}\n");
+			let dictionary = Arc::new(Dictionary::new("SET UTF-8\n", &dic).unwrap());
+			spelling.detected.insert(language.into());
+			spelling.install_detected(language, Detection::Loaded(code.into(), dictionary));
+		};
+		let romanian = "Astăzi este o zi frumoasă și mergem la munte cu prietenii noștri";
+		detect(&mut spelling, "ron", "ro_RO", "este");
+		detect(&mut spelling, "deu", "de_DE", "Haus");
+		// Writing Romanian again makes German the least recently used.
+		spelling.misspelled(romanian, None);
+		detect(&mut spelling, "fra", "fr_FR", "maison");
+		assert_eq!(spelling.take_released(), ["de_DE"]);
+		assert!(!spelling.check("Haus") && spelling.check("este") && spelling.check("maison"));
+		assert!(
+			spelling.check("the"),
+			"the chosen dictionary is never released"
+		);
+		assert!(
+			!spelling.detected.contains("deu"),
+			"German is asked for again"
+		);
 	}
 
 	#[test]

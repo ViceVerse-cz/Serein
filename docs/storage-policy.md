@@ -26,11 +26,18 @@ codes, the codes the user unchecked and the personal dictionary: at most 10,000 
 dropped on read. Writes go through a `.partial` file and a rename.
 
 Downloaded dictionaries are cached as `dictionaries/<code>.aff` and `.dic` in the same
-directory, at most 16 MiB per file. Only codes from the fixed table are downloaded, from
-LibreOffice/dictionaries at a pinned commit, without redirects. System Hunspell
-dictionaries are read in place and never copied. Loaded dictionaries stay in memory while
-their language is checked: the chosen languages plus the ones detected in written text.
-Unchecking a language releases it in the UI and in the background worker.
+directory, at most 16 MiB per file and 64 MiB for the whole directory (at most 256 entries
+are examined). After each download the least recently used pairs (by the `.dic` file's
+modification time, refreshed when a cached pair is loaded) and leftover `.partial` files are
+deleted until the cache fits; the pair just downloaded is kept. Only codes from the fixed
+table are downloaded, from LibreOffice/dictionaries at a pinned commit, without redirects.
+System Hunspell dictionaries are read in place and never copied. Loaded dictionaries stay in
+memory while their language is checked: the chosen languages plus at most 2 detected in
+written text that the user did not choose; beyond that the least recently written detected
+dictionary is released in the UI and in the background worker and loaded again when its
+language is written again. Unchecking a language releases it in both places. While spell
+checking is turned off no dictionary is loaded, downloaded or kept; turning it on loads the
+chosen ones again.
 The UI caches one list of misspelled ranges for the current draft. Draft text is never
 written to the spelling files or sent anywhere.
 

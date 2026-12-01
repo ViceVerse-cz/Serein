@@ -15,6 +15,11 @@ const MAX_FILE: u64 = 1024 * 1024;
 const DETECTION_BACKOFF: Duration = Duration::from_secs(10 * 60);
 /// The largest offered dictionary is about 10 MiB.
 const MAX_DICTIONARY: usize = 16 * 1024 * 1024;
+/// Total size of the `dictionaries/` download cache; the least recently used pairs are
+/// deleted beyond it. Holds a few of the largest offered dictionaries.
+const MAX_CACHE: u64 = 64 * 1024 * 1024;
+/// Files of the download cache looked at, so a cluttered directory cannot stall the worker.
+const MAX_CACHE_ENTRIES: usize = 256;
 /// LibreOffice's dictionaries, pinned so a download is the file this table describes.
 const SOURCE: &str = "https://raw.githubusercontent.com/LibreOffice/dictionaries/c0865a85eb67dc377f2cf8e8fe2c4fa9e53f0dcb";
 /// Code, path in the repository without the extension, the language's own name, and its
@@ -67,6 +72,8 @@ enum Update {
 enum Request {
 	Settings(Settings),
 	Detect(String),
+	/// An automatic dictionary the UI released to stay within `MAX_AUTOMATIC`.
+	Release(String),
 }
 
 #[derive(Default)]
@@ -94,7 +101,7 @@ impl Spelling {
 				let spelling = &mut messaging.spelling;
 				match update {
 					Update::Loaded(settings) => {
-						for code in &settings.languages {
+						for code in settings.languages.iter().filter(|_| settings.enabled) {
 							spelling.set_pending(code, true);
 						}
 						spelling.load(settings);
@@ -116,6 +123,9 @@ impl Spelling {
 		}
 		for language in messaging.spelling.take_detected() {
 			let _ = requests.send(Request::Detect(language));
+		}
+		for code in messaging.spelling.take_released() {
+			let _ = requests.send(Request::Release(code));
 		}
 	}
 }
@@ -143,6 +153,7 @@ fn worker(
 }
 
 /// Processes settings in receive order and publishes dictionary changes after each batch.
+/// While checking is off nothing is loaded or downloaded and no dictionary is kept.
 fn run_worker(
 	mut current: Settings,
 	root: Option<&Path>,
@@ -156,17 +167,19 @@ fn run_worker(
 	// checking one again retries it.
 	let mut failed = BTreeSet::new();
 	let mut automatic: BTreeMap<String, Arc<Dictionary>> = BTreeMap::new();
+	// Codes in `automatic`, least recently detected first.
+	let mut recent: Vec<String> = Vec::new();
 	// Detected languages whose dictionary failed to load, and until when they are not tried
 	// again, so a language that cannot load does not hold the worker in repeated downloads.
 	let mut detect_failed: BTreeMap<String, Instant> = BTreeMap::new();
 	loop {
-		for code in &current.languages {
+		for code in current.languages.iter().filter(|_| current.enabled) {
 			if loaded.contains_key(code) || failed.contains(code) {
 				continue;
 			}
+			recent.retain(|recent| recent != code);
 			let dictionary = automatic
-				.get(code)
-				.cloned()
+				.remove(code)
 				.or_else(|| load_dictionary(code, dictionaries.as_deref()).map(Arc::new));
 			match dictionary {
 				Some(dictionary) => {
@@ -193,18 +206,37 @@ fn run_worker(
 				Request::Settings(settings) => {
 					// Each snapshot clears what it unchecked, so uncheck-then-recheck within
 					// one batch still reloads a dictionary the first snapshot dropped.
-					loaded.retain(|code, _| settings.languages.contains(code));
-					failed.retain(|code| settings.languages.contains(code));
-					automatic.retain(|code, _| !settings.excluded.contains(code));
+					let enabled = settings.enabled;
+					loaded.retain(|code, _| enabled && settings.languages.contains(code));
+					failed.retain(|code| enabled && settings.languages.contains(code));
+					automatic.retain(|code, _| enabled && !settings.excluded.contains(code));
+					recent.retain(|code| automatic.contains_key(code));
+					if !enabled {
+						detect_failed.clear();
+					}
 					next = Some(settings);
 				}
+				Request::Release(code) => {
+					automatic.remove(&code);
+					recent.retain(|recent| *recent != code);
+				}
 				Request::Detect(language) => {
-					let excluded = &next.as_ref().unwrap_or(&current).excluded;
-					let found = match dictionary_for(&language, &system_dictionaries()) {
+					let settings = next.as_ref().unwrap_or(&current);
+					let code = settings
+						.enabled
+						.then(|| dictionary_for(&language, &system_dictionaries()))
+						.flatten();
+					let found = match code {
 						None => Detection::Unsupported,
-						Some(code) if excluded.contains(&code) => Detection::Unsupported,
+						Some(code) if settings.excluded.contains(&code) => Detection::Unsupported,
 						Some(code) => match loaded.get(&code).or_else(|| automatic.get(&code)) {
-							Some(dictionary) => Detection::Loaded(code, dictionary.clone()),
+							Some(dictionary) => {
+								if automatic.contains_key(&code) {
+									recent.retain(|recent| *recent != code);
+									recent.push(code.clone());
+								}
+								Detection::Loaded(code, dictionary.clone())
+							}
 							None if detect_failed
 								.get(&code)
 								.is_some_and(|until| Instant::now() < *until) =>
@@ -216,6 +248,12 @@ fn run_worker(
 									let dictionary = Arc::new(dictionary);
 									detect_failed.remove(&code);
 									automatic.insert(code.clone(), dictionary.clone());
+									recent.push(code.clone());
+									// The UI releases its least recent one too and says so;
+									// this keeps the worker bounded on its own.
+									while recent.len() > ui::spelling::MAX_AUTOMATIC {
+										automatic.remove(&recent.remove(0));
+									}
 									Detection::Loaded(code, dictionary)
 								}
 								None => {
@@ -397,6 +435,13 @@ fn load(code: &str, downloads: Option<&Path>) -> Option<Dictionary> {
 		if let (Some(aff), Some(dic)) = (read_bounded(&aff), read_bounded(&dic))
 			&& let Some(dictionary) = parse(&aff, &dic)
 		{
+			if Some(dir.as_path()) == downloads {
+				// The cache evicts by the `.dic` file's modification time.
+				let _ = std::fs::File::options()
+					.append(true)
+					.open(dir.join(format!("{code}.dic")))
+					.and_then(|file| file.set_modified(std::time::SystemTime::now()));
+			}
 			return Some(dictionary);
 		}
 	}
@@ -413,7 +458,59 @@ fn load(code: &str, downloads: Option<&Path>) -> Option<Dictionary> {
 			.and_then(|()| std::fs::rename(partial, target))
 			.ok()?;
 	}
+	prune_cache(downloads, code, MAX_CACHE);
 	Some(dictionary)
+}
+
+/// Deletes leftover `.partial` files and the least recently used dictionary pairs of the
+/// download cache until it holds at most `max` bytes, keeping `keep`.
+fn prune_cache(dir: &Path, keep: &str, max: u64) {
+	let Ok(entries) = std::fs::read_dir(dir) else {
+		return;
+	};
+	// Per code: bytes of its files and when its `.dic` was last used.
+	let mut pairs: BTreeMap<String, (u64, std::time::SystemTime)> = BTreeMap::new();
+	for entry in entries.flatten().take(MAX_CACHE_ENTRIES) {
+		let path = entry.path();
+		let Ok(metadata) = entry.metadata() else {
+			continue;
+		};
+		if !metadata.is_file() {
+			continue;
+		}
+		let extension = path.extension().and_then(|ext| ext.to_str());
+		if extension == Some("partial") {
+			let _ = std::fs::remove_file(&path);
+			continue;
+		}
+		let Some(code) = path.file_stem().and_then(|stem| stem.to_str()) else {
+			continue;
+		};
+		if !matches!(extension, Some("aff" | "dic")) || !valid_code(code) {
+			continue;
+		}
+		let pair = pairs
+			.entry(code.to_owned())
+			.or_insert((0, std::time::SystemTime::UNIX_EPOCH));
+		pair.0 += metadata.len();
+		if extension == Some("dic") {
+			pair.1 = metadata
+				.modified()
+				.unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+		}
+	}
+	let mut total: u64 = pairs.values().map(|(bytes, _)| bytes).sum();
+	let mut oldest: Vec<_> = pairs.into_iter().filter(|(code, _)| code != keep).collect();
+	oldest.sort_by_key(|(_, (_, used))| *used);
+	for (code, (bytes, _)) in oldest {
+		if total <= max {
+			break;
+		}
+		for ext in ["aff", "dic"] {
+			let _ = std::fs::remove_file(dir.join(format!("{code}.{ext}")));
+		}
+		total = total.saturating_sub(bytes);
+	}
 }
 
 /// Reads a dictionary file no larger than `MAX_DICTIONARY`.
@@ -551,6 +648,52 @@ mod tests {
 		assert!(Arc::ptr_eq(&selected.unwrap(), &detected.unwrap()));
 	}
 
+	/// With checking off nothing is loaded or downloaded, even for a detected language; turning
+	/// it on loads the chosen dictionary and turning it off again releases it.
+	#[test]
+	fn disabled_spelling_loads_and_keeps_no_dictionary() {
+		let disabled = Settings {
+			enabled: false,
+			languages: vec!["ro_RO".into()],
+			..Settings::default()
+		};
+		let (send, requests) = mpsc::channel();
+		send.send(Request::Detect("ron".into())).ok().unwrap();
+		send.send(Request::Settings(Settings {
+			enabled: true,
+			..disabled.clone()
+		}))
+		.ok()
+		.unwrap();
+		let mut send = Some(send);
+		let mut detected = Vec::new();
+		let loads = std::cell::Cell::new(0);
+		run_worker(
+			disabled.clone(),
+			None,
+			&requests,
+			|update| match update {
+				// Once loaded, turn checking off and detect again: the dictionary must not be
+				// handed out from memory, nor loaded anew.
+				Update::Installed(..) => {
+					let send = send.take().unwrap();
+					send.send(Request::Settings(disabled.clone())).ok().unwrap();
+					send.send(Request::Detect("ron".into())).ok().unwrap();
+				}
+				Update::Detected(_, found) => {
+					detected.push(matches!(found, Detection::Unsupported));
+				}
+				_ => {}
+			},
+			|_, _| {
+				loads.set(loads.get() + 1);
+				parse(b"SET UTF-8\n", "1\nromână\n".as_bytes())
+			},
+		);
+		assert_eq!(loads.get(), 1);
+		assert_eq!(detected, [true, true]);
+	}
+
 	#[test]
 	fn latin1_and_utf8_dictionaries_parse_and_others_are_refused() {
 		let latin1 = parse(b"SET ISO8859-1\n", b"1\nStra\xdfe\n").unwrap();
@@ -585,6 +728,42 @@ mod tests {
 		);
 		assert_eq!(default_languages(&installed, Some("zz-ZZ")), ["en_US"]);
 		assert_eq!(default_languages(&installed, None), ["en_US"]);
+	}
+
+	/// The download cache deletes the least recently used pairs and leftovers beyond its byte
+	/// bound, never the dictionary just stored.
+	#[test]
+	fn the_download_cache_keeps_the_most_recent_dictionaries_within_its_bound() {
+		let dir =
+			std::env::temp_dir().join(format!("serein-spelling-cache-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		let day = Duration::from_secs(24 * 60 * 60);
+		let now = std::time::SystemTime::now();
+		for (index, code) in ["aa_AA", "bb_BB", "cc_CC", "dd_DD"].iter().enumerate() {
+			std::fs::write(dir.join(format!("{code}.aff")), [0; 10]).unwrap();
+			let dic = dir.join(format!("{code}.dic"));
+			std::fs::write(&dic, [0; 90]).unwrap();
+			// aa_AA is the newest download yet used longest ago; dd_DD was used last.
+			let used = if index == 0 {
+				now - 9 * day
+			} else {
+				now - (4 - index as u32) * day
+			};
+			std::fs::File::options()
+				.append(true)
+				.open(&dic)
+				.and_then(|file| file.set_modified(used))
+				.unwrap();
+		}
+		std::fs::write(dir.join("ee_EE.dic.partial"), [0; 50]).unwrap();
+		prune_cache(&dir, "aa_AA", 250);
+		let mut left: Vec<_> = std::fs::read_dir(&dir)
+			.unwrap()
+			.map(|entry| entry.unwrap().file_name().into_string().unwrap())
+			.collect();
+		left.sort();
+		std::fs::remove_dir_all(&dir).unwrap();
+		assert_eq!(left, ["aa_AA.aff", "aa_AA.dic", "dd_DD.aff", "dd_DD.dic"]);
 	}
 
 	#[test]
