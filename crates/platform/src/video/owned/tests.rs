@@ -191,30 +191,42 @@ fn hardware_and_software_av1_show_the_same_pictures() {
 #[cfg(target_os = "macos")]
 #[test]
 fn software_takes_over_when_videotoolbox_refuses_the_first_packet() {
+	// A Mac without hardware AV1, or a virtual machine without VideoToolbox's VP9 decoder
+	// (CI runners), opens these on the bundled decoders or not at all; only tracks that
+	// VideoToolbox really took can be handed over.
+	let toolbox = |bytes: &'static [u8]| {
+		Decoder::open_with(Box::new(Cursor::new(bytes)), true)
+			.ok()
+			.filter(|decoder| matches!(decoder.video, Video::Toolbox(_)))
+	};
 	for bytes in [AV1_WEBM, AV1_MP4, H264_MOV] {
+		let Some(mut decoder) = toolbox(bytes) else {
+			continue;
+		};
 		let expected = pictures(&mut open(bytes, false));
-		let mut decoder = open(bytes, true);
 		decoder.fail_toolbox = Some(0);
 		let taken_over = pictures(&mut decoder);
 		assert_eq!(taken_over.len(), expected.len());
 		assert!(taken_over[0].1 == expected[0].1 && taken_over[0].0 == expected[0].0);
-		let mut decoder = open(bytes, true);
+		let mut decoder = toolbox(bytes).unwrap();
 		assert!(decoder.read_video().unwrap().is_some());
 		decoder.fail_toolbox = Some(0);
 		assert_eq!(decoder.read_video().err(), Some(UNSUPPORTED));
 	}
 	// Regression: a packet VideoToolbox accepted without releasing a picture (the first of
 	// a B-frame stream) used up the fallback, so a refusal of the next one ended playback.
-	let expected = pictures(&mut open(H264_MOV, false));
-	let mut decoder = open(H264_MOV, true);
-	decoder.fail_toolbox = Some(1);
-	let taken_over = pictures(&mut decoder);
-	assert_eq!(taken_over.len(), expected.len());
-	assert!(taken_over[0].1 == expected[0].1);
-	// Nothing bundled decodes VP9: the refusal is reported as it is.
-	let mut decoder = open(VP9_WEBM, true);
-	decoder.fail_toolbox = Some(0);
-	assert_eq!(decoder.read_video().err(), Some(UNSUPPORTED));
+	if let Some(mut decoder) = toolbox(H264_MOV) {
+		let expected = pictures(&mut open(H264_MOV, false));
+		decoder.fail_toolbox = Some(1);
+		let taken_over = pictures(&mut decoder);
+		assert_eq!(taken_over.len(), expected.len());
+		assert!(taken_over[0].1 == expected[0].1);
+	}
+	// Nothing bundled decodes VP9: a refusal of the first packet is reported as it is.
+	if let Some(mut decoder) = toolbox(VP9_WEBM) {
+		decoder.fail_toolbox = Some(0);
+		assert_eq!(decoder.read_video().err(), Some(UNSUPPORTED));
+	}
 }
 
 /// The decoder's own frames are bounded by bytes, not only by area: deep or unsubsampled
