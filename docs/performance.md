@@ -2333,8 +2333,9 @@ this branch was playing it. Software AV1 (rav1d) speed, Linux and Windows were n
 
 ## macOS AVPlayer system lane — December 1, 2026
 
-`AVPlayer` plays MP4/MOV attachments the owned lane does not take (10-bit and HDR, ProRes,
-AC-3/E-AC-3, multichannel sound, edit lists, fragmented files); plain 8-bit SDR H.264/HEVC
+`AVPlayer` plays MP4/MOV attachments the owned lane does not take (10-bit HEVC, HDR, ProRes,
+AC-3/E-AC-3, multichannel sound, edit lists, fragmented files; 10-bit H.264 is refused by
+name before either lane); plain 8-bit SDR H.264/HEVC
 with mono or stereo sound stays on the owned lane, which starts sooner and costs less.
 
 `cargo xtask package` on macOS (M5 Pro, macOS 27.2): package executable 89,442,304 bytes
