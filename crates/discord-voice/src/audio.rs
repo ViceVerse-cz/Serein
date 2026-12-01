@@ -1234,8 +1234,13 @@ impl Playback {
 					self.gaps[1] += 1;
 					continue;
 				}
-				if let (Some(tag), Some(at)) = (frame.presentation, at) {
-					tag.played(at);
+				if let Some(at) = at {
+					for tag in [frame.presentation, frame.second_presentation]
+						.into_iter()
+						.flatten()
+					{
+						tag.played(at);
+					}
 				}
 				self.frame = frame.samples;
 				break;
@@ -1849,6 +1854,32 @@ mod tests {
 		}
 	}
 	#[test]
+	fn mixed_streams_report_device_time_to_both_playback_clocks() {
+		let first = Arc::new(crate::presentation::Clock::default());
+		let second = Arc::new(crate::presentation::Clock::default());
+		let now = Instant::now();
+		let stream = |clock: &Arc<crate::presentation::Clock>, sample| crate::PlaybackFrame {
+			samples: [sample; 960],
+			presentation: Some(clock.stamp(now)),
+			second_presentation: None,
+			mixed: false,
+		};
+		let frame = crate::PlaybackFrame::mix(
+			Some([0.125; 960]),
+			[stream(&first, 0.25), stream(&second, 0.5)],
+		)
+		.unwrap();
+		let (mut send, receive) = rtrb::RingBuffer::new(8);
+		send.push(frame).unwrap();
+		let mut playback = Playback::new(48_000, receive, rtrb::RingBuffer::new(8).0);
+		let played_at = now + Duration::from_millis(70);
+		assert_eq!(playback.pull(Some(played_at)), 0.875);
+		for clock in [first, second] {
+			assert_eq!(clock.stamp(now).deadline(played_at), played_at);
+		}
+	}
+
+	#[test]
 	fn stream_retirement_preserves_queued_call_speech_and_rejects_unmixed_pcm() {
 		let clock = Arc::new(crate::presentation::Clock::default());
 		let now = Instant::now();
@@ -1856,6 +1887,7 @@ mod tests {
 			samples: [0.3; 960],
 			presentation: Some(clock.stamp(now)),
 			mixed: false,
+			second_presentation: None,
 		};
 		let (mut send, receive) = rtrb::RingBuffer::new(8);
 		let mixed = crate::PlaybackFrame::mix(Some([0.2; 960]), Some(stream())).unwrap();
@@ -1893,6 +1925,7 @@ mod tests {
 		let (mut send, receive) = rtrb::RingBuffer::new(8);
 		send.push(crate::PlaybackFrame {
 			mixed: false,
+			second_presentation: None,
 			samples: [0.2; 960],
 			presentation: Some(clock.stamp(now)),
 		})
@@ -1910,6 +1943,7 @@ mod tests {
 		clock.reset();
 		send.push(crate::PlaybackFrame {
 			mixed: false,
+			second_presentation: None,
 			samples: [0.8; 960],
 			presentation: Some(clock.stamp(now)),
 		})
