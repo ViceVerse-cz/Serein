@@ -873,20 +873,19 @@ impl ChannelMenu {
 		}
 		let mut message = String::new();
 		if self.preference_error {
-			message.push_str(
-				"Saved channel preferences are full. Remove a favorite or pin, or expand a category.",
-			);
+			message.push_str(&crate::i18n::translate("channel-menu-preferences-full"));
 		}
 		if let Some(id) = self.feedback {
 			if !message.is_empty() {
 				message.push_str("\n\n");
 			}
-			message.push_str(if state.channel_action_pending() {
-				"Updating channel settings…"
+			message.push_str(&if state.channel_action_pending() {
+				crate::i18n::translate("channel-menu-updating-settings")
 			} else {
-				state
-					.channel_action_status(id)
-					.unwrap_or("The channel action could not be started.")
+				state.channel_action_status(id).map_or_else(
+					|| crate::i18n::translate("channel-menu-action-not-started"),
+					crate::i18n::translate_if_key,
+				)
 			});
 		}
 		let dismissed = dialog::Dialog::new(
@@ -2165,13 +2164,11 @@ mod tests {
 			assert!(Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 760.0)).contains_rect(rect));
 			h.click(&ctx, rect.center(), PointerButton::Primary);
 			let (_, text) = h.frame(&ctx, vec![]);
+			let member =
+				crate::i18n::translate_args("channel-permissions-member-fallback", &[("id", "88")]);
 			h.click(
 				&ctx,
-				text.iter()
-					.find(|(s, _)| s == "Member 88")
-					.unwrap()
-					.1
-					.center(),
+				text.iter().find(|(s, _)| *s == member).unwrap().1.center(),
 				PointerButton::Primary,
 			);
 			let (_, text) = h.frame(&ctx, vec![]);

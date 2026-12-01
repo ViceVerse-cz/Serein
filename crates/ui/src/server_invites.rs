@@ -642,7 +642,7 @@ fn uses(invite: &Invite) -> String {
 	match (invite.uses, invite.max_uses) {
 		(Some(used), Some(max)) if max > 0 => format!("{used}/{max}"),
 		(Some(used), _) => used.to_string(),
-		(None, _) => "Unknown".into(),
+		(None, _) => crate::i18n::translate("server-invites-uses-unknown"),
 	}
 }
 fn expiry(invite: &Invite, now: i128) -> (String, bool) {

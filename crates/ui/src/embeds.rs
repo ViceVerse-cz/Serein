@@ -253,7 +253,7 @@ pub fn soundcloud_track(embed: &Embed) -> Option<model::Attachment> {
 		filename: embed
 			.title
 			.clone()
-			.unwrap_or_else(|| "SoundCloud track".into()),
+			.unwrap_or_else(|| crate::i18n::translate("embeds-soundcloud-track")),
 		description: None,
 		content_type: None,
 		size: 0,

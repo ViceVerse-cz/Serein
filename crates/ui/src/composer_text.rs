@@ -493,7 +493,13 @@ impl Layout {
 						);
 						let mut child = ui.new_child(egui::UiBuilder::new().max_rect(icon_rect));
 						child.set_clip_rect(clip);
-						avatars.show_icon(&mut child, Some(key.clone()), size, self.demo, "Game");
+						avatars.show_icon(
+							&mut child,
+							Some(key.clone()),
+							size,
+							self.demo,
+							&crate::i18n::translate("composer-game-icon"),
+						);
 					} else {
 						crate::icons::paint(
 							&painter,

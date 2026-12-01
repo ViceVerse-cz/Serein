@@ -623,8 +623,7 @@ impl RolesUi {
 		if let Some(action) = action
 			&& !Self::dispatch(state, guild, action, commands)
 		{
-			self.error =
-				Some("This role cannot be moved. Reload the roles and check your permissions.");
+			self.error = Some("server-roles-error-move");
 		}
 	}
 	fn editor(
@@ -729,11 +728,14 @@ impl RolesUi {
 					ui,
 					&mut self.tab,
 					Tab::Members,
-					&format!(
-						"Manage Members ({})",
-						draft
-							.member_count
-							.map_or_else(|| "?".into(), |count| count.to_string())
+					&crate::i18n::translate_args(
+						"server-roles-manage-members-count",
+						&[(
+							"count",
+							&draft
+								.member_count
+								.map_or_else(|| "?".into(), |count| count.to_string()),
+						)],
 					),
 				);
 			}
@@ -1116,7 +1118,7 @@ impl RolesUi {
 										Some(format!("role-icon-{}-{hash}", draft.id)),
 										18.0,
 										state.demo,
-										"Role icon",
+										&crate::i18n::translate("server-roles-role-icon"),
 									);
 								}
 							});
@@ -1173,9 +1175,7 @@ impl RolesUi {
 			self.submitted =
 				Self::dispatch(state, guild, Action::Edit { id: draft.id, edit }, commands);
 			if !self.submitted {
-				self.error = Some(
-					"Could not save this role. Check the name, permissions, and your role hierarchy.",
-				);
+				self.error = Some("server-roles-error-save");
 			}
 		}
 	}
@@ -1251,9 +1251,7 @@ impl RolesUi {
 			) {
 				self.error = None;
 			} else {
-				self.error = Some(
-					"Role members could not be loaded. Reload or change the search to try again.",
-				);
+				self.error = Some("server-roles-error-members");
 			}
 		}
 		let mut action = None;

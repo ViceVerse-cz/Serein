@@ -1559,9 +1559,16 @@ impl MessagingUi {
 						STAGE_TEXT,
 					);
 					stop.widget_info(|| {
-						egui::WidgetInfo::labeled(egui::Role::Button, true, "Stop watching")
+						egui::WidgetInfo::labeled(
+							egui::Role::Button,
+							true,
+							crate::i18n::translate("voice-stop-watching"),
+						)
 					});
-					if stop.on_hover_text("Stop watching this stream").clicked() {
+					if stop
+						.on_hover_text(crate::i18n::translate("voice-stop-watching-this-stream"))
+						.clicked()
+					{
 						self.watch_request = Some(WatchRequest::Stop(*streamer));
 					}
 				}
@@ -1740,7 +1747,10 @@ impl MessagingUi {
 					let status = stream
 						.map(|stream| stream.status)
 						.filter(|status| !status.is_empty())
-						.unwrap_or("Connecting to the stream…");
+						.map_or_else(
+							|| crate::i18n::translate("voice-connecting-to-stream"),
+							crate::i18n::translate_if_key,
+						);
 					let spinner = egui::Rect::from_center_size(
 						rect.center() - egui::vec2(0.0, 18.0),
 						egui::Vec2::splat(24.0),
@@ -1762,7 +1772,7 @@ impl MessagingUi {
 			name_badge(
 				ui,
 				content,
-				&format!("{name}'s screen"),
+				&crate::i18n::translate_args("voice-user-screen", &[("name", &name)]),
 				None,
 				self.badge_opacity(),
 			);
@@ -1776,11 +1786,11 @@ impl MessagingUi {
 	/// Bottom-right actions over a fullscreen share: stream audio and Stop watching.
 	fn stream_overlay_controls(&mut self, ui: &mut egui::Ui, content: egui::Rect, streamer: Id) {
 		let height = 40.0;
-		let stop_label = "Stop watching";
+		let stop_label = crate::i18n::translate("voice-stop-watching");
 		let font = egui::FontId::new(13.0, design::medium_family(ui.ctx()));
 		let galley = ui
 			.painter()
-			.layout_no_wrap(stop_label.to_owned(), font, egui::Color32::WHITE);
+			.layout_no_wrap(stop_label.clone(), font, egui::Color32::WHITE);
 		let stop = egui::Rect::from_min_size(
 			content.right_bottom() - egui::vec2(16.0 + galley.size().x + 24.0, 16.0 + height),
 			egui::vec2(galley.size().x + 24.0, height),
@@ -1831,7 +1841,7 @@ impl MessagingUi {
 			galley,
 			egui::Color32::WHITE,
 		);
-		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, stop_label));
+		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &stop_label));
 		if response
 			.on_hover_text(crate::i18n::translate("voice-stop-receiving-screen-share"))
 			.clicked()
@@ -3313,7 +3323,7 @@ impl MessagingUi {
 				self.voice_processing.profile = profile;
 			}
 		}
-		let fell_back = "RNNoise is active: this device is too busy for DeepFilterNet.";
+		let fell_back = "voice-suppression-fell-back";
 		if self.voice_processing.profile == InputProfile::VoiceIsolation
 			&& self.voice_suppression_fell_back
 		{
@@ -3404,7 +3414,7 @@ impl MessagingUi {
 					if self.voice_suppression_fell_back {
 						fell_back
 					} else {
-						"Uses DeepFilterNet, and RNNoise when this device is too busy for it."
+						"voice-suppression-auto-hint"
 					},
 				);
 			}
@@ -3869,7 +3879,7 @@ impl MessagingUi {
 				egui::Color32::WHITE,
 			);
 			let label = if watched.is_some() {
-				"Stop watching".to_owned()
+				crate::i18n::translate("voice-stop-watching")
 			} else {
 				crate::i18n::translate_if_key(if phase == Phase::Failed {
 					"voice-call-controls-dismiss-call"
@@ -4015,7 +4025,7 @@ impl MessagingUi {
 						&*self.screen.status
 					})
 			} else {
-				"Screen sharing requires a connected call and video permission on a supported desktop."
+				"voice-screen-share-requirements"
 			},
 		);
 		if self.screen.busy {
@@ -4203,12 +4213,10 @@ impl MessagingUi {
 		if let Some(channel) = state.voice.incoming.or(existing) {
 			let incoming = state.voice.incoming == Some(channel);
 			let conversation = state.channel(channel).cloned();
-			let name = state
-				.channels
-				.iter()
-				.find(|c| c.id == channel)
-				.map_or("Direct message", |c| c.name.as_str())
-				.to_owned();
+			let name = state.channels.iter().find(|c| c.id == channel).map_or_else(
+				|| crate::i18n::translate("voice-direct-message"),
+				|c| c.name.clone(),
+			);
 			let unavailable = self.call_unavailable(state, channel);
 			egui::Panel::top("dm-incoming")
 				.show_separator_line(false)
@@ -4331,7 +4339,10 @@ impl MessagingUi {
 			return false;
 		};
 		let colors = design::palette(ui);
-		let title = share.title.as_deref().unwrap_or("Your screen");
+		let title = share
+			.title
+			.clone()
+			.unwrap_or_else(|| crate::i18n::translate("voice-your-screen"));
 		let quality = format!("{}p {}FPS", share.height, share.fps);
 		let mut stop = false;
 		egui::Frame::new()
@@ -4406,10 +4417,10 @@ impl MessagingUi {
 		let reconnecting = call.reconnecting;
 		let reconnecting_title =
 			reconnecting.map(|_| crate::i18n::translate("voice-voice-card-section-reconnecting"));
-		let channel = state
-			.channel(call.channel)
-			.map_or("Direct message", |c| c.name.as_str())
-			.to_owned();
+		let channel = state.channel(call.channel).map_or_else(
+			|| crate::i18n::translate("voice-direct-message"),
+			|c| c.name.clone(),
+		);
 		let guild = call
 			.guild
 			.and_then(|id| state.guild(id))
@@ -4579,20 +4590,20 @@ impl MessagingUi {
 						controls && (camera || can_camera),
 						camera,
 						if camera {
-							"Turn off camera"
+							"voice-turn-off-camera"
 						} else {
-							"Turn on camera"
+							"voice-turn-on-camera"
 						},
 						if camera {
-							"Stop sharing your camera"
+							"voice-stop-sharing-camera"
 						} else if state.demo {
-							"Camera is off in the offline preview"
+							"voice-camera-off-in-preview"
 						} else if !self.voice_camera_available {
-							"Camera requires H264 support from the voice server"
+							"voice-camera-requires-h264"
 						} else if !state.can_camera(channel_id) {
-							"Camera is unavailable with current channel permissions"
+							"voice-camera-unavailable-permissions"
 						} else {
-							"Share your selected camera with this call"
+							"voice-share-selected-camera"
 						},
 					)
 					.clicked();
@@ -4614,9 +4625,9 @@ impl MessagingUi {
 						can_share,
 						self.screen.busy,
 						if self.screen.busy {
-							"Stop sharing"
+							"voice-stop-sharing"
 						} else {
-							"Share your screen"
+							"screen-show-share-your-screen"
 						},
 						if can_share {
 							if let Some(status) = self.screen.capture_status {
@@ -4627,7 +4638,7 @@ impl MessagingUi {
 								"voice-share-a-screen-or-window"
 							}
 						} else {
-							"Screen sharing requires a connected call and video permission on a supported desktop."
+							"voice-screen-share-requirements"
 						},
 					)
 					.clicked();

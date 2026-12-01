@@ -10,7 +10,7 @@ fn id(value: &str) -> Result<Id, String> {
 		.ok()
 		.filter(|value| *value != 0)
 		.map(Id)
-		.ok_or_else(|| "Invalid identifier".into())
+		.ok_or_else(|| "extension-error-invalid-identifier".into())
 }
 
 fn optional_id(value: Option<String>, clear: bool) -> Result<Patch<Id>, String> {
@@ -26,7 +26,11 @@ fn optional_id(value: Option<String>, clear: bool) -> Result<Patch<Id>, String> 
 
 fn mask(value: Option<String>) -> Result<Option<u128>, String> {
 	value
-		.map(|value| value.parse().map_err(|_| "Invalid permission mask".into()))
+		.map(|value| {
+			value
+				.parse()
+				.map_err(|_| "extension-error-invalid-permission-mask".into())
+		})
 		.transpose()
 }
 
@@ -61,7 +65,7 @@ fn role_edit(value: RolePatch) -> Result<server_roles::Edit, String> {
 		&& (value.secondary_color.is_some() || value.tertiary_color.is_some())
 		|| value.permissions.is_none() && value.permission_mask.is_some()
 	{
-		return Err("Incomplete role patch".into());
+		return Err("extension-error-incomplete-role-patch".into());
 	}
 	let permissions = mask(value.permissions)?;
 	let permission_mask = mask(value.permission_mask)?.unwrap_or(u128::MAX);
@@ -87,7 +91,7 @@ fn role_edit(value: RolePatch) -> Result<server_roles::Edit, String> {
 
 fn queue(command: Option<Command>, commands: &mut Vec<Command>) -> Result<(), String> {
 	commands.push(command.ok_or(
-		"This action is unavailable with the current permissions, loaded data or pending operation",
+		"extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation",
 	)?);
 	Ok(())
 }
@@ -104,7 +108,9 @@ impl MessagingUi {
 			AppAction::UpdateServerSettings { guild_id, settings } => {
 				let guild = id(&guild_id)?;
 				if state.server_settings.guild != Some(guild) {
-					return Err("Load this server's settings before changing them".into());
+					return Err(
+						"extension-error-load-this-server-s-settings-before-changing-them".into(),
+					);
 				}
 				state.save_server_settings(settings_edit(settings)?)
 			}
@@ -195,7 +201,7 @@ impl MessagingUi {
 				id(&guild_id)?,
 				server_admin::Action::DeleteEmoji { id: id(&emoji_id)? },
 			),
-			_ => return Err("Unsupported app action".into()),
+			_ => return Err("extension-error-unsupported-app-action".into()),
 		};
 		queue(command, commands)
 	}

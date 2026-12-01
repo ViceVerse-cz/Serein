@@ -597,7 +597,9 @@ impl MessagingUi {
 								if open { 0 } else { count },
 								colors.base,
 							);
-							let name = folder.name.as_deref().unwrap_or("Server folder");
+							let name = folder.name.clone().unwrap_or_else(|| {
+								crate::i18n::translate("guild-folders-server-folder")
+							});
 							response.widget_info(|| {
 								egui::WidgetInfo::labeled(
 									egui::Role::Button,

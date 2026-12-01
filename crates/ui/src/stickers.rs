@@ -18,7 +18,7 @@ pub(crate) struct Browser {
 
 struct Section<'a> {
 	id: Group,
-	name: &'a str,
+	name: std::borrow::Cow<'a, str>,
 	stickers: &'a [Sticker],
 }
 
@@ -27,7 +27,7 @@ fn sections(state: &State) -> Vec<Section<'_>> {
 	if !state.stickers.recent.is_empty() {
 		sections.push(Section {
 			id: Group::Recent,
-			name: "Recently Used",
+			name: crate::i18n::translate("stickers-recently-used").into(),
 			stickers: &state.stickers.recent,
 		});
 	}
@@ -38,13 +38,13 @@ fn sections(state: &State) -> Vec<Section<'_>> {
 			.filter(|items| !items.is_empty())?;
 		Some(Section {
 			id: Group::Guild(guild.id),
-			name: &guild.name,
+			name: guild.name.as_str().into(),
 			stickers,
 		})
 	}));
 	sections.extend(state.stickers.packs.iter().map(|pack| Section {
 		id: Group::Pack(pack.id),
-		name: &pack.name,
+		name: pack.name.as_str().into(),
 		stickers: &pack.stickers,
 	}));
 	sections
@@ -101,10 +101,10 @@ impl Browser {
 											egui::Vec2::splat(32.0),
 											state.demo,
 										)
-										.on_hover_text(section.name),
+										.on_hover_text(section.name.as_ref()),
 									_ => ui
 										.add_sized([32.0, 32.0], egui::Button::new("◷"))
-										.on_hover_text(section.name),
+										.on_hover_text(section.name.as_ref()),
 								})
 								.inner;
 							if response.clicked() {
@@ -132,7 +132,7 @@ impl Browser {
 							let matching: Vec<_> = section
 								.stickers
 								.iter()
-								.filter(|s| matches(s, section.name, &query))
+								.filter(|s| matches(s, &section.name, &query))
 								.take(if query.is_empty() {
 									500
 								} else {
@@ -167,7 +167,7 @@ impl Browser {
 								}
 								toggle |= ui
 									.add(
-										egui::Label::new(design::semibold(ui, section.name, 14.0))
+										egui::Label::new(design::semibold(ui, section.name.as_ref(), 14.0))
 											.sense(egui::Sense::click()),
 									)
 									.clicked();
@@ -216,7 +216,7 @@ impl Browser {
 												{
 													*hovered = Some((
 														(*sticker).clone(),
-														section.name.to_owned(),
+														section.name.to_string(),
 													));
 												}
 												if response.clicked() {
@@ -415,14 +415,19 @@ pub(crate) fn message(
 					})
 				});
 			// A joined server names the source even when its catalog no longer lists the sticker.
-			let source = section.map(|section| section.name).or_else(|| {
+			let source = section.map(|section| section.name.clone()).or_else(|| {
 				detail
 					.guild_id
 					.and_then(|id| state.guild(id))
-					.map(|guild| guild.name.as_str())
+					.map(|guild| guild.name.as_str().into())
 			});
 			let loading = state.stickers.detail_loading == Some(sticker.id);
-			let provenance = provenance(source, detail, loading, state.stickers.detail_error);
+			let provenance = provenance(
+				source.as_deref(),
+				detail,
+				loading,
+				state.stickers.detail_error,
+			);
 			// A failed reload keeps the known source but still offers the retry.
 			let failed = !loading && state.stickers.detail_error.is_some();
 			ui.horizontal_top(|ui| {

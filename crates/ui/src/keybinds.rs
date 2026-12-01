@@ -874,7 +874,7 @@ fn shortcut_button(
 
 fn display_key(name: &str) -> String {
 	match name {
-		"" => "Unassigned".into(),
+		"" => crate::i18n::translate("keybinds-unassigned"),
 		"ArrowUp" => "↑".into(),
 		"ArrowDown" => "↓".into(),
 		"ArrowLeft" => "←".into(),

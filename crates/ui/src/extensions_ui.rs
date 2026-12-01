@@ -1185,7 +1185,7 @@ impl ExtensionUi {
 		});
 		if let Some((action, target, context)) = chosen {
 			if !context.is_current(state) {
-				self.status = "Menu action discarded because the account changed.".into();
+				self.status = crate::i18n::translate("extensions-ui-menu-action-discarded");
 				return;
 			}
 			self.queue(
@@ -1556,7 +1556,11 @@ impl ExtensionUi {
 		self.result.is_some() || self.error.is_some()
 	}
 	pub fn report_error(&mut self, message: String) {
-		let message: String = message.chars().take(512).collect();
+		// Native refusals arrive as catalog keys; plugin and runtime text passes through as-is.
+		let message: String = crate::i18n::translate_if_key(&message)
+			.chars()
+			.take(512)
+			.collect();
 		self.status = message.clone();
 		self.error = if self.theme_editor_visible && self.theme_editor.is_some() {
 			None
@@ -1615,8 +1619,10 @@ impl ExtensionUi {
 	) {
 		let room = MAX_BACKGROUND_EFFECTS.saturating_sub(self.background.len());
 		if effects.len() > room {
-			self.status =
-				format!("Background changes from {id} were dropped: too many are waiting");
+			self.status = crate::i18n::translate_args(
+				"extensions-ui-background-changes-dropped",
+				&[("id", id)],
+			);
 		}
 		self.background
 			.extend(effects.iter().take(room).map(|effect| {
@@ -1823,7 +1829,7 @@ impl ExtensionUi {
 		state: &State,
 	) {
 		if !context.is_current(state) {
-			self.status = "Result discarded because the conversation or draft changed.".into();
+			self.status = crate::i18n::translate("extensions-ui-result-discarded");
 			return;
 		}
 		invocation.storage = None;
@@ -1862,8 +1868,7 @@ impl ExtensionUi {
 			self.requests.push(request);
 			ctx.request_repaint();
 		} else {
-			self.status =
-				"Extensions are busy. Try again after the current action finishes.".into();
+			self.status = crate::i18n::translate("extensions-ui-busy");
 		}
 	}
 	pub(crate) fn message_actions(&self) -> Arc<Vec<MenuAction>> {
@@ -3087,7 +3092,7 @@ impl ExtensionUi {
 			}
 			if card_button(
 				ui,
-				"Disable",
+				"extensions-ui-disable",
 				egui::vec2(ui.available_width().max(1.0), FOOTER_HEIGHT),
 				neutral,
 				outline,
@@ -3307,7 +3312,7 @@ impl ExtensionUi {
 					for capability in &consent.entry.manifest.capabilities {
 						let mut granted = consent.grants.contains(capability);
 						let changed =
-							design::switch(ui, capability_label(*capability), None, &mut granted)
+							design::switch(ui, &capability_label(*capability), None, &mut granted)
 								.changed();
 						if changed {
 							if granted {
@@ -3448,7 +3453,7 @@ impl ExtensionUi {
 		};
 		if !result.context.is_current(state) {
 			self.proxy_auth.clear_draft();
-			self.status = "Result discarded because the conversation or draft changed.".into();
+			self.status = crate::i18n::translate("extensions-ui-result-discarded");
 			return None;
 		}
 		let mut applied = false;
@@ -3458,8 +3463,10 @@ impl ExtensionUi {
 			.entries
 			.iter()
 			.find(|entry| entry.manifest.id == result.id)
-			.map_or("Extension tool", |entry| entry.manifest.name.as_str())
-			.to_owned();
+			.map_or_else(
+				|| crate::i18n::translate("extensions-ui-extension-tool"),
+				|entry| entry.manifest.name.clone(),
+			);
 		let rich = self.entries.iter().any(|entry| {
 			entry.manifest.id == result.id
 				&& entry
@@ -3477,7 +3484,7 @@ impl ExtensionUi {
 		let mut close = false;
 		let response = crate::dialog::Dialog::new("extension-result", title)
 			.subtitle(if rich {
-				"Create your activity, preview it, then apply when ready.".into()
+				crate::i18n::translate("extensions-ui-rich-presence-subtitle")
 			} else {
 				crate::i18n::translate(
 					"extensions-ui-show-result-review-the-result-app-actions-and-draft-changes-need-your",
@@ -3575,8 +3582,7 @@ impl ExtensionUi {
 									applied = true;
 								} else {
 									self.status =
-										"The draft changed or the proposal exceeds the draft limit."
-											.into();
+										crate::i18n::translate("extensions-ui-draft-changed");
 								}
 							}
 						});
@@ -4073,122 +4079,73 @@ fn badge(ui: &mut egui::Ui, text: &str, foreground: egui::Color32, background: e
 }
 
 /// User-facing description of what granting a capability allows.
-fn capability_label(capability: Capability) -> &'static str {
+fn capability_label(capability: Capability) -> String {
+	crate::i18n::translate(capability_key(capability))
+}
+fn capability_key(capability: Capability) -> &'static str {
 	match capability {
-		Capability::ApiProxy => {
-			"Route the Discord REST API through a proxy across accounts (not calls or media)"
-		}
-		Capability::RichPresence => "Publish custom activity while activity sharing is enabled",
-		Capability::ImageSharing => "Enable explicit emoji and sticker image attachment selection",
-		Capability::Appearance => "Customize app colors, typography and control styling",
-		Capability::MessageEvents => "Read live message events and text in the active conversation",
-		Capability::SelectedMessage => "Read the message I choose for an action",
-		Capability::ContextMenus => "Add actions to user, channel, server and role menus",
-		Capability::InterfaceTweaks => "Change how parts of the interface look or behave",
-		Capability::InterfaceUi => "Replace the main panes with the plugin's own list of rows",
-		Capability::StartScreen => {
-			"Replace the start screen's logo and text with the plugin's images and text, on this device before sign-in"
-		}
-		Capability::LocalMessages => "Show a private message preview in the current conversation",
-		Capability::BackgroundEffects => {
-			"Change my notification and mute settings without asking each time"
-		}
-		Capability::MessageAlternatives => {
-			"Show alternative text with a switch back; with message events, read text coming into view in the open conversation"
-		}
-		Capability::Composer => "Read my draft and propose text changes",
-		Capability::ComposerStatus => {
-			"Read draft changes and display short status text beside the composer"
-		}
-		Capability::Storage => "Store up to 1 MiB of local data for this account",
-		Capability::AppContext => "Read my account and current conversation details",
-		Capability::AccountProfile => "Read my loaded profile, including biography and pronouns",
-		Capability::GuildDirectory => "Read my loaded server names and identifiers",
-		Capability::ChannelDetails => "Read current channel metadata, recipients and permissions",
-		Capability::DataEvents => {
-			"Receive changes to separately granted account and conversation data"
-		}
-		Capability::MessageContent => {
-			"Read loaded embed text, stickers and message reference metadata"
-		}
-		Capability::ForumData => "Read loaded forum and thread summaries",
-		Capability::ConversationActivity => {
-			"Read current typing users and loaded pins; observe reactions"
-		}
-		Capability::ChannelMetadata => {
-			"Read loaded channel topics, categories, thread details and permissions"
-		}
-		Capability::MemberDetails => "Read loaded server members, roles and server profiles",
-		Capability::ChannelDirectory => "Read the list of loaded, readable conversations",
-		Capability::MessageDetails => {
-			"Read loaded message replies, mentions, attachment metadata and reactions"
-		}
-		Capability::Relationships => "Read my loaded friends, requests, blocked and ignored users",
-		Capability::Timeline => "Read loaded messages in the active conversation",
-		Capability::Members => "Read loaded members of the active conversation",
-		Capability::Presence => "Read loaded user presence status",
-		Capability::VoiceState => {
-			"Read call state and the people in voice channels I can see, with names, mute, deafen and speaking"
-		}
-		Capability::ReadState => "Read unread and mention counts in the active conversation",
-		Capability::LocalSettings => "Read local reading settings and propose changes for approval",
-		Capability::NotificationSettings => {
-			"Read local sound and notification settings and propose changes for approval"
-		}
-		Capability::MessageSend => "Propose sending messages for approval",
-		Capability::MessageManage => "Propose editing, deleting or pinning messages for approval",
-		Capability::ReactionsControl => "Propose adding or removing my reactions for approval",
-		Capability::ReadStateControl => "Propose marking conversations read or unread for approval",
-		Capability::ThreadsControl => {
-			"Propose creating and managing threads or forum posts for approval"
-		}
-		Capability::ChannelControl => {
-			"Propose channel, category, group conversation and mute changes for approval"
-		}
-		Capability::ServerControl => {
-			"Propose server settings, invites, emoji and membership changes for approval"
-		}
-		Capability::RoleControl => "Propose server role changes for approval",
-		Capability::ModerationControl => {
-			"Propose member role, nickname, kick and prune actions for approval"
-		}
-		Capability::MediaControl => {
-			"Propose camera, screen-share and local media-device changes for approval"
-		}
-		Capability::ActionFeedback => {
-			"Receive whether a confirmed app action was accepted by Serein"
-		}
-		Capability::DataQueries => {
-			"Request and read bounded search, pin, thread, member, profile and GIF results"
-		}
-		Capability::MessagingSettings => {
-			"Read and propose account messaging privacy changes for approval"
-		}
-		Capability::GuildFolders => "Read and propose server-folder changes for approval",
-		Capability::RelationshipControl => {
-			"Propose friend, block, nickname and note changes for approval"
-		}
-		Capability::AccountControl => {
-			"Read own presence and activity-sharing preferences; propose account changes for approval"
-		}
-		Capability::AudioSettings => {
-			"Read audio preferences; propose audio settings, participant and stream volume changes for approval"
-		}
-		Capability::VoiceConnect => "Propose joining, ringing or declining calls for approval",
-		Capability::CameraControl => "Propose enabling or disabling my camera for approval",
-		Capability::Navigation => "Propose opening conversations, profiles, search and app views",
-		Capability::LocalNotices => "Propose local notices for approval",
-		Capability::ClipboardWrite => "Propose clipboard text for approval",
-		Capability::VoiceControl => {
-			"Propose call mute/deafen, leaving or watching a stream for approval"
-		}
-		Capability::AppEvents => "Receive app lifecycle and navigation events while enabled",
-		Capability::DeletedMessages => {
-			"Keep loaded deleted messages in session memory while enabled"
-		}
-		Capability::ExternalNavigation => {
-			"Propose opening an external HTTPS link in the browser for approval"
-		}
+		Capability::ApiProxy => "extensions-capability-api-proxy",
+		Capability::RichPresence => "extensions-capability-rich-presence",
+		Capability::ImageSharing => "extensions-capability-image-sharing",
+		Capability::Appearance => "extensions-capability-appearance",
+		Capability::MessageEvents => "extensions-capability-message-events",
+		Capability::SelectedMessage => "extensions-capability-selected-message",
+		Capability::ContextMenus => "extensions-capability-context-menus",
+		Capability::InterfaceTweaks => "extensions-capability-interface-tweaks",
+		Capability::InterfaceUi => "extensions-capability-interface-ui",
+		Capability::StartScreen => "extensions-capability-start-screen",
+		Capability::LocalMessages => "extensions-capability-local-messages",
+		Capability::BackgroundEffects => "extensions-capability-background-effects",
+		Capability::MessageAlternatives => "extensions-capability-message-alternatives",
+		Capability::Composer => "extensions-capability-composer",
+		Capability::ComposerStatus => "extensions-capability-composer-status",
+		Capability::Storage => "extensions-capability-storage",
+		Capability::AppContext => "extensions-capability-app-context",
+		Capability::AccountProfile => "extensions-capability-account-profile",
+		Capability::GuildDirectory => "extensions-capability-guild-directory",
+		Capability::ChannelDetails => "extensions-capability-channel-details",
+		Capability::DataEvents => "extensions-capability-data-events",
+		Capability::MessageContent => "extensions-capability-message-content",
+		Capability::ForumData => "extensions-capability-forum-data",
+		Capability::ConversationActivity => "extensions-capability-conversation-activity",
+		Capability::ChannelMetadata => "extensions-capability-channel-metadata",
+		Capability::MemberDetails => "extensions-capability-member-details",
+		Capability::ChannelDirectory => "extensions-capability-channel-directory",
+		Capability::MessageDetails => "extensions-capability-message-details",
+		Capability::Relationships => "extensions-capability-relationships",
+		Capability::Timeline => "extensions-capability-timeline",
+		Capability::Members => "extensions-capability-members",
+		Capability::Presence => "extensions-capability-presence",
+		Capability::VoiceState => "extensions-capability-voice-state",
+		Capability::ReadState => "extensions-capability-read-state",
+		Capability::LocalSettings => "extensions-capability-local-settings",
+		Capability::NotificationSettings => "extensions-capability-notification-settings",
+		Capability::MessageSend => "extensions-capability-message-send",
+		Capability::MessageManage => "extensions-capability-message-manage",
+		Capability::ReactionsControl => "extensions-capability-reactions-control",
+		Capability::ReadStateControl => "extensions-capability-read-state-control",
+		Capability::ThreadsControl => "extensions-capability-threads-control",
+		Capability::ChannelControl => "extensions-capability-channel-control",
+		Capability::ServerControl => "extensions-capability-server-control",
+		Capability::RoleControl => "extensions-capability-role-control",
+		Capability::ModerationControl => "extensions-capability-moderation-control",
+		Capability::MediaControl => "extensions-capability-media-control",
+		Capability::ActionFeedback => "extensions-capability-action-feedback",
+		Capability::DataQueries => "extensions-capability-data-queries",
+		Capability::MessagingSettings => "extensions-capability-messaging-settings",
+		Capability::GuildFolders => "extensions-capability-guild-folders",
+		Capability::RelationshipControl => "extensions-capability-relationship-control",
+		Capability::AccountControl => "extensions-capability-account-control",
+		Capability::AudioSettings => "extensions-capability-audio-settings",
+		Capability::VoiceConnect => "extensions-capability-voice-connect",
+		Capability::CameraControl => "extensions-capability-camera-control",
+		Capability::Navigation => "extensions-capability-navigation",
+		Capability::LocalNotices => "extensions-capability-local-notices",
+		Capability::ClipboardWrite => "extensions-capability-clipboard-write",
+		Capability::VoiceControl => "extensions-capability-voice-control",
+		Capability::AppEvents => "extensions-capability-app-events",
+		Capability::DeletedMessages => "extensions-capability-deleted-messages",
+		Capability::ExternalNavigation => "extensions-capability-external-navigation",
 	}
 }
 pub(crate) fn render_elements(
@@ -5683,7 +5640,7 @@ mod tests {
 					&mut extensions,
 					width,
 					&labels,
-					capability_label(Capability::Composer),
+					&capability_label(Capability::Composer),
 				);
 				let labels = frame(&ctx, &mut extensions, width, vec![]);
 				click(&ctx, &mut extensions, width, &labels, "Enable");
@@ -5707,7 +5664,7 @@ mod tests {
 					&mut extensions,
 					width,
 					&labels,
-					capability_label(Capability::Composer),
+					&capability_label(Capability::Composer),
 				);
 				let labels = frame(&ctx, &mut extensions, width, vec![]);
 				click(&ctx, &mut extensions, width, &labels, "Enable");

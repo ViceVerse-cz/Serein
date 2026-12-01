@@ -181,7 +181,7 @@ impl JoinDialog {
 				));
 				self.icon_error = None;
 			}
-			Ok(Some(_)) => self.icon_error = Some("Prepared icon is too large"),
+			Ok(Some(_)) => self.icon_error = Some("join-server-error-icon-too-large"),
 			Ok(None) => {}
 			Err(error) => self.icon_error = Some(error),
 		}

@@ -325,9 +325,7 @@ impl IntegrationsUi {
 				self.submitted = saving;
 				self.error = None;
 			} else {
-				self.error = Some(
-					"Could not update integrations. Check your permissions and connection, then reload.",
-				);
+				self.error = Some("server-integrations-error-update");
 			}
 		}
 	}
@@ -463,9 +461,10 @@ impl IntegrationsUi {
 													if count > 0 {
 														chip(
 															ui,
-															&format!(
-																"{count} webhook{}",
-																if count == 1 { "" } else { "s" }
+															&crate::i18n::translate_count(
+																"server-integrations-webhook-count",
+																count,
+																&[],
 															),
 														);
 													}
@@ -990,13 +989,16 @@ fn writable(state: &State) -> bool {
 		&& !state.server_settings.saving
 		&& (state.demo || state.gateway_connected)
 }
-fn webhook_name(webhook: &Webhook) -> &str {
+fn webhook_name(webhook: &Webhook) -> String {
 	webhook
 		.source_channel
 		.as_ref()
 		.and_then(|s| s.name.as_deref())
 		.or(webhook.name.as_deref())
-		.unwrap_or("Webhook")
+		.map_or_else(
+			|| crate::i18n::translate("server-integrations-webhook"),
+			str::to_owned,
+		)
 }
 fn webhook_identity(ui: &mut egui::Ui, state: &State, webhook: &Webhook, avatars: &mut Avatars) {
 	ui.horizontal(|ui| {
@@ -1018,7 +1020,10 @@ fn webhook_identity(ui: &mut egui::Ui, state: &State, webhook: &Webhook, avatars
 			let destination = webhook
 				.channel
 				.and_then(|id| state.channel(id))
-				.map_or("Unknown channel", |c| c.name.as_str());
+				.map_or_else(
+					|| crate::i18n::translate("server-integrations-unknown-channel"),
+					|c| c.name.clone(),
+				);
 			ui.add(
 				egui::Label::new(
 					RichText::new(format!("#{destination}"))

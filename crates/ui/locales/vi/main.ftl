@@ -5620,3 +5620,577 @@ timeline-folded-ignored-messages = { $count } tin nhắn bị bỏ qua
 timeline-folded-messages-show = Hiện tin nhắn
 # Context: folded_messages
 timeline-folded-messages-hide = Ẩn tin nhắn
+avatars-group-label = Nhóm { $name }
+avatars-server-label = Máy chủ { $name }
+avatars-view-profile = Xem hồ sơ của { $name }
+channel-permissions-role-fallback = Vai trò { $id }
+channel-permissions-member-fallback = Thành viên { $id }
+markdown-code-block-label = Khối mã: { $code }
+markdown-code-block-label-language = Khối mã ({ $language }): { $code }
+markdown-emoji-details = Xem chi tiết biểu tượng cảm xúc: { $name }
+mentions-role-label = @{ $name }, vai trò
+mentions-emoji-from-server = { $name } từ { $server }
+timeline-earlier-message-view-original = Tin nhắn trước đó · Xem bản gốc
+timeline-unsupported-message-type = Loại tin nhắn không được hỗ trợ { $kind } · Không có bản xem trước
+timeline-poll-preview-unavailable = Cuộc thăm dò · Không có bản xem trước
+timeline-sticker-preview-unavailable = Nhãn dán · Không có bản xem trước
+timeline-components-preview-unavailable = Thành phần · Không có bản xem trước
+forum-settings-change-emoji = Đổi biểu tượng cảm xúc
+keybinds-unassigned = Chưa gán
+local-time-a-few-seconds = vài giây
+local-time-a-minute = một phút
+local-time-minutes = { $count } phút
+local-time-an-hour = một giờ
+local-time-hours = { $count } giờ
+local-time-a-day = một ngày
+local-time-days = { $count } ngày
+local-time-a-month = một tháng
+local-time-months = { $count } tháng
+local-time-a-year = một năm
+local-time-years = { $count } năm
+local-time-in = { $amount } nữa
+local-time-ago = { $amount } trước
+server-admin-error-emoji-preparing = Hãy đợi các hình biểu tượng cảm xúc hiện tại chuẩn bị hoặc tải lên xong.
+server-admin-error-finish-uploads = Hãy hoàn tất các lượt tải lên hiện tại trước. Mỗi lần chọn tối đa 10 hình ảnh.
+server-admin-error-unsaved-navigation = Hãy lưu hoặc hủy thay đổi cài đặt máy chủ trước khi mở cuộc trò chuyện.
+server-admin-error-emoji-limits = Các hình ảnh đã chọn vượt quá giới hạn tải lên biểu tượng cảm xúc.
+server-admin-error-emoji-upload = Không thể tải lên biểu tượng cảm xúc này. Hãy kiểm tra tên, số chỗ còn trống và quyền của bạn.
+server-admin-prune-members-removed = { $count } thành viên sẽ bị xóa.
+server-roles-error-move = Không thể di chuyển vai trò này. Hãy tải lại vai trò và kiểm tra quyền của bạn.
+server-roles-error-save = Không thể lưu vai trò này. Hãy kiểm tra tên, quyền và thứ bậc vai trò của bạn.
+server-roles-error-members = Không thể tải thành viên của vai trò. Hãy tải lại hoặc đổi từ khóa tìm kiếm rồi thử lại.
+server-roles-manage-members-count = Quản lý thành viên ({ $count })
+server-settings-error-icon-too-large = Biểu tượng đã chuẩn bị quá lớn.
+server-settings-error-invalid-profile = Dùng tên máy chủ từ 2–100 ký tự, mô tả tối đa 300 ký tự và các đặc điểm hợp lệ không chứa ký tự điều khiển.
+server-settings-error-save = Không thể lưu các thay đổi này. Hãy kiểm tra các kênh đã chọn, kết nối lại hoặc tải lại cài đặt máy chủ rồi thử lại.
+slash-commands-error-free-draft-space = Hãy giải phóng bớt dung lượng bản nháp trước khi chọn lệnh.
+slash-commands-matching = Lệnh khớp với /{ $query }
+channel-menu-preferences-full = Tùy chọn kênh đã lưu đã đầy. Hãy bỏ một mục yêu thích hoặc ghim, hoặc mở rộng một danh mục.
+channel-menu-updating-settings = Đang cập nhật cài đặt kênh…
+channel-menu-action-not-started = Không thể bắt đầu thao tác với kênh.
+server-integrations-error-update = Không thể cập nhật tích hợp. Hãy kiểm tra quyền và kết nối rồi tải lại.
+server-integrations-webhook-count = { $count } webhook
+server-integrations-webhook = Webhook
+server-integrations-unknown-channel = Kênh không xác định
+group-menu-error-icon-too-large = Biểu tượng nhóm vượt quá giới hạn kích thước
+join-server-error-icon-too-large = Biểu tượng đã chuẩn bị quá lớn
+server-stickers-error-too-large = Nhãn dán đã chuẩn bị vượt quá 512 KB
+components-button-fallback = Nút
+embeds-soundcloud-track = Bản nhạc SoundCloud
+guild-folders-server-folder = Thư mục máy chủ
+profiles-activity-artwork = Ảnh hoạt động { $name }
+profiles-activity-remaining = Còn lại { $time }
+profiles-game-fallback = Trò chơi { $id }
+profiles-webhook = Webhook
+profiles-close = Đóng
+profiles-activity-badge = Huy hiệu hoạt động
+profiles-server-tag-badge = Huy hiệu thẻ máy chủ
+composer-game-icon = Trò chơi
+screen-source-kind-screen = Màn hình
+screen-source-kind-window = Cửa sổ
+screen-source-kind-system-dialog = Hộp thoại cấp quyền của hệ thống
+search-filters-error-choose-user = Hãy chọn một người dùng trong các gợi ý.
+search-filters-error-choose-channel = Hãy chọn một kênh trong các gợi ý.
+search-filters-error-date = Nhập ngày theo định dạng YYYY-MM-DD, sau ngày 1 tháng 1 năm 2015.
+stickers-recently-used = Dùng gần đây
+switcher-friend = Bạn bè
+server-invites-uses-unknown = Không rõ
+server-audit-log-unknown-time = Không rõ thời gian
+server-audit-log-today = Hôm nay
+server-audit-log-yesterday = Hôm qua
+server-audit-log-date-at-time = { $date } lúc { $time }
+server-audit-log-reason = Lý do: { $reason }
+server-audit-log-with-code = Với mã { $code }
+server-audit-log-for-channel = Cho kênh #{ $channel }
+server-audit-log-unlimited-uses = Không giới hạn lượt dùng
+server-audit-log-limited-uses = Giới hạn { $count } lượt dùng
+server-audit-log-never-expires = Không bao giờ hết hạn
+server-audit-log-expires-days = Hết hạn sau { $count } ngày
+server-audit-log-expires-hours = Hết hạn sau { $count } giờ
+server-audit-log-expires-seconds = Hết hạn sau { $count } giây
+server-audit-log-temporary-membership-on = Bật tư cách thành viên tạm thời
+server-audit-log-temporary-membership-off = Tắt tư cách thành viên tạm thời
+server-audit-log-removed = Đã xóa { $field }: { $value }
+server-audit-log-not-provided = Không được cung cấp
+server-audit-log-none = Không có
+theme-editor-error-name-and-creator = Thêm tên chủ đề và tên người tạo trước khi lưu.
+theme-editor-error-license-and-version = Thêm giấy phép và phiên bản trước khi lưu.
+theme-editor-error-check-license = Kiểm tra giấy phép, phiên bản và URL nguồn (không bắt buộc).
+theme-editor-error-color-value = Sửa giá trị màu được đánh dấu.
+theme-editor-error-opacity = Giữ độ mờ của hình ảnh và các phần trong khoảng 0% đến 100%.
+theme-editor-error-gradient-value = Sửa giá trị dải màu được đánh dấu.
+theme-editor-error-remaining = Kiểm tra các cài đặt chủ đề còn lại trước khi lưu.
+theme-editor-color-window-background = Nền cửa sổ
+theme-editor-color-sidebar = Thanh bên
+theme-editor-color-message-area = Khu vực tin nhắn
+theme-editor-color-cards = Thẻ và ô nhập tin nhắn
+theme-editor-color-hover = Khi di chuột
+theme-editor-color-selection = Lựa chọn
+theme-editor-color-borders = Viền
+theme-editor-color-headings = Tiêu đề
+theme-editor-color-body-text = Văn bản chính
+theme-editor-color-secondary-text = Văn bản phụ
+theme-editor-color-links = Liên kết
+theme-editor-color-accent = Màu nhấn
+theme-editor-color-text-on-accent = Văn bản trên màu nhấn
+theme-editor-color-success = Thành công
+theme-editor-color-warning = Cảnh báo
+theme-editor-color-danger = Lỗi và nguy hiểm
+theme-editor-color-mention-background = Nền lượt nhắc
+theme-editor-color-mention-text = Văn bản lượt nhắc
+voice-stop-watching-this-stream = Dừng xem luồng này
+voice-connecting-to-stream = Đang kết nối với luồng…
+voice-suppression-auto-hint = Dùng DeepFilterNet, và RNNoise khi thiết bị này quá bận.
+voice-suppression-fell-back = RNNoise đang hoạt động: thiết bị này quá bận để chạy DeepFilterNet.
+voice-screen-share-requirements = Chia sẻ màn hình cần một cuộc gọi đang kết nối và quyền video trên máy tính được hỗ trợ.
+voice-direct-message = Tin nhắn trực tiếp
+markdown-unknown-game = Trò chơi không xác định ({ $id })
+markdown-user-fallback = Người dùng { $id }
+markdown-copy-code = Sao chép mã
+markdown-code-copied = Đã sao chép
+mentions-unknown-channel = Kênh không xác định ({ $id })
+pending-uploading-file = Đang tải lên { $name }
+pending-uploading-files = Đang tải lên { $count } tệp
+pending-preparing-upload-size = Đang chuẩn bị tải lên · { $size }
+pending-preparing-upload = Đang chuẩn bị tải lên…
+timeline-new-messages-divider = Tin nhắn mới
+timeline-message-label = Tin nhắn của { $name }. Nhấn Tab để xem thao tác.
+timeline-message-label-mentioned = Tin nhắn của { $name }. Có nhắc đến bạn. Nhấn Tab để xem thao tác.
+extensions-capability-api-proxy = Định tuyến REST API của Discord qua proxy cho mọi tài khoản (không gồm cuộc gọi hay nội dung đa phương tiện)
+extensions-capability-rich-presence = Đăng hoạt động tùy chỉnh khi bật chia sẻ hoạt động
+extensions-capability-image-sharing = Cho phép chọn rõ ràng hình biểu tượng cảm xúc và nhãn dán để đính kèm
+extensions-capability-appearance = Tùy chỉnh màu sắc, kiểu chữ và kiểu điều khiển của ứng dụng
+extensions-capability-message-events = Đọc sự kiện tin nhắn trực tiếp và văn bản trong cuộc trò chuyện đang mở
+extensions-capability-selected-message = Đọc tin nhắn tôi chọn cho một thao tác
+extensions-capability-context-menus = Thêm thao tác vào menu người dùng, kênh, máy chủ và vai trò
+extensions-capability-interface-tweaks = Thay đổi giao diện hoặc cách hoạt động của một số phần giao diện
+extensions-capability-interface-ui = Thay các khung chính bằng danh sách hàng riêng của plugin
+extensions-capability-start-screen = Thay logo và văn bản của màn hình bắt đầu bằng hình ảnh và văn bản của plugin trên thiết bị này trước khi đăng nhập
+extensions-capability-local-messages = Hiển thị bản xem trước tin nhắn riêng tư trong cuộc trò chuyện hiện tại
+extensions-capability-background-effects = Thay đổi cài đặt thông báo và tắt tiếng của tôi mà không hỏi mỗi lần
+extensions-capability-message-alternatives = Hiển thị văn bản thay thế kèm nút chuyển lại; khi có sự kiện tin nhắn, đọc văn bản hiện ra trong cuộc trò chuyện đang mở
+extensions-capability-composer = Đọc bản nháp của tôi và đề xuất thay đổi văn bản
+extensions-capability-composer-status = Đọc thay đổi bản nháp và hiển thị văn bản trạng thái ngắn cạnh ô soạn tin
+extensions-capability-storage = Lưu tối đa 1 MiB dữ liệu cục bộ cho tài khoản này
+extensions-capability-app-context = Đọc thông tin tài khoản của tôi và cuộc trò chuyện hiện tại
+extensions-capability-account-profile = Đọc hồ sơ đã tải của tôi, gồm tiểu sử và đại từ nhân xưng
+extensions-capability-guild-directory = Đọc tên và mã định danh các máy chủ đã tải của tôi
+extensions-capability-channel-details = Đọc siêu dữ liệu, người nhận và quyền của kênh hiện tại
+extensions-capability-data-events = Nhận thay đổi của dữ liệu tài khoản và cuộc trò chuyện được cấp quyền riêng
+extensions-capability-message-content = Đọc văn bản nhúng, nhãn dán và siêu dữ liệu tham chiếu tin nhắn đã tải
+extensions-capability-forum-data = Đọc tóm tắt diễn đàn và chủ đề đã tải
+extensions-capability-conversation-activity = Đọc người đang nhập và tin đã ghim đã tải; theo dõi biểu cảm
+extensions-capability-channel-metadata = Đọc chủ đề kênh, danh mục, chi tiết chủ đề thảo luận và quyền đã tải
+extensions-capability-member-details = Đọc thành viên, vai trò và hồ sơ máy chủ đã tải
+extensions-capability-channel-directory = Đọc danh sách các cuộc trò chuyện đã tải và có thể đọc
+extensions-capability-message-details = Đọc phản hồi, lượt nhắc, siêu dữ liệu tệp đính kèm và biểu cảm của tin nhắn đã tải
+extensions-capability-relationships = Đọc danh sách bạn bè, lời mời, người bị chặn và bị bỏ qua đã tải của tôi
+extensions-capability-timeline = Đọc tin nhắn đã tải trong cuộc trò chuyện đang mở
+extensions-capability-members = Đọc thành viên đã tải của cuộc trò chuyện đang mở
+extensions-capability-presence = Đọc trạng thái hiện diện đã tải của người dùng
+extensions-capability-voice-state = Đọc trạng thái cuộc gọi và những người trong các kênh thoại tôi thấy được, gồm tên, tắt mic, tắt âm và đang nói
+extensions-capability-read-state = Đọc số tin chưa đọc và lượt nhắc trong cuộc trò chuyện đang mở
+extensions-capability-local-settings = Đọc cài đặt đọc cục bộ và đề xuất thay đổi để phê duyệt
+extensions-capability-notification-settings = Đọc cài đặt âm thanh và thông báo cục bộ và đề xuất thay đổi để phê duyệt
+extensions-capability-message-send = Đề xuất gửi tin nhắn để phê duyệt
+extensions-capability-message-manage = Đề xuất sửa, xóa hoặc ghim tin nhắn để phê duyệt
+extensions-capability-reactions-control = Đề xuất thêm hoặc gỡ biểu cảm của tôi để phê duyệt
+extensions-capability-read-state-control = Đề xuất đánh dấu cuộc trò chuyện đã đọc hoặc chưa đọc để phê duyệt
+extensions-capability-threads-control = Đề xuất tạo và quản lý chủ đề hoặc bài đăng diễn đàn để phê duyệt
+extensions-capability-channel-control = Đề xuất thay đổi kênh, danh mục, nhóm trò chuyện và tắt tiếng để phê duyệt
+extensions-capability-server-control = Đề xuất thay đổi cài đặt máy chủ, lời mời, biểu tượng cảm xúc và tư cách thành viên để phê duyệt
+extensions-capability-role-control = Đề xuất thay đổi vai trò máy chủ để phê duyệt
+extensions-capability-moderation-control = Đề xuất thay đổi vai trò, biệt danh, đuổi và dọn dẹp thành viên để phê duyệt
+extensions-capability-media-control = Đề xuất thay đổi camera, chia sẻ màn hình và thiết bị đa phương tiện cục bộ để phê duyệt
+extensions-capability-action-feedback = Nhận thông tin Serein có chấp nhận thao tác đã xác nhận hay không
+extensions-capability-data-queries = Yêu cầu và đọc kết quả có giới hạn về tìm kiếm, ghim, chủ đề, thành viên, hồ sơ và GIF
+extensions-capability-messaging-settings = Đọc và đề xuất thay đổi quyền riêng tư nhắn tin của tài khoản để phê duyệt
+extensions-capability-guild-folders = Đọc và đề xuất thay đổi thư mục máy chủ để phê duyệt
+extensions-capability-relationship-control = Đề xuất thay đổi bạn bè, chặn, biệt danh và ghi chú để phê duyệt
+extensions-capability-account-control = Đọc trạng thái và tùy chọn chia sẻ hoạt động của bản thân; đề xuất thay đổi tài khoản để phê duyệt
+extensions-capability-audio-settings = Đọc tùy chọn âm thanh; đề xuất thay đổi cài đặt âm thanh, âm lượng người tham gia và luồng để phê duyệt
+extensions-capability-voice-connect = Đề xuất tham gia, đổ chuông hoặc từ chối cuộc gọi để phê duyệt
+extensions-capability-camera-control = Đề xuất bật hoặc tắt camera của tôi để phê duyệt
+extensions-capability-navigation = Đề xuất mở cuộc trò chuyện, hồ sơ, tìm kiếm và các màn hình ứng dụng
+extensions-capability-local-notices = Đề xuất thông báo cục bộ để phê duyệt
+extensions-capability-clipboard-write = Đề xuất văn bản bảng tạm để phê duyệt
+extensions-capability-voice-control = Đề xuất tắt mic/tắt âm trong cuộc gọi, rời cuộc gọi hoặc xem luồng để phê duyệt
+extensions-capability-app-events = Nhận sự kiện vòng đời ứng dụng và điều hướng khi được bật
+extensions-capability-deleted-messages = Giữ tin nhắn đã xóa đã tải trong bộ nhớ phiên khi được bật
+extensions-capability-external-navigation = Đề xuất mở liên kết HTTPS bên ngoài trong trình duyệt để phê duyệt
+extension-app-true = có
+extension-app-false = không
+extension-app-on = bật
+extension-app-off = tắt
+extension-app-none = không có
+extension-app-request-message-search =
+    Tìm trong cuộc trò chuyện hiện tại:
+    { $query }
+extension-app-request-pins = Tải tin nhắn đã ghim trong cuộc trò chuyện hiện tại
+extension-app-request-archives = Tải chủ đề đã lưu trữ ({ $kind }) của kênh { $channel }
+extension-app-request-member-search =
+    Tìm thành viên trong kênh { $channel }:
+    { $query }
+extension-app-request-profile = Tải hồ sơ của người dùng { $user }
+extension-app-request-gif-results = Tải kết quả GIF cho { $query }
+extension-app-request-gif-categories = Tải danh mục GIF
+extension-app-set-messaging-settings = Thay đổi cài đặt quyền riêng tư nhắn tin của tài khoản
+extension-app-set-guild-folders = Thay bố cục thư mục máy chủ của tài khoản
+extension-app-open-join-server = Mở quy trình tham gia máy chủ cho lời mời { $invite }
+extension-app-send-server-invite = Gửi lời mời vào máy chủ { $server } cho bạn { $user }
+extension-app-open-server-admin = Mở trang cài đặt { $page } của máy chủ { $server }
+extension-app-open-group-editor = Mở cài đặt nhóm trò chuyện cho kênh { $channel }
+extension-app-open-external-link =
+    Mở URL bên ngoài này trong trình duyệt:
+    { $url }
+extension-app-send-message =
+    Gửi tin nhắn đến kênh { $channel }:
+    { $content }
+extension-app-send-reply =
+    Trả lời tin nhắn { $message } trong kênh { $channel } (nhắc tác giả: { $mention }):
+    { $content }
+extension-app-send-sticker = Gửi nhãn dán { $sticker } đến kênh { $channel }
+extension-app-forward-message =
+    Chuyển tiếp tin nhắn { $message } từ kênh { $channel } đến: { $targets }
+    Ghi chú: { $note }
+extension-app-edit-message =
+    Thay tin nhắn { $message } trong kênh { $channel } bằng:
+    { $content }
+extension-app-delete-message = Xóa vĩnh viễn tin nhắn { $message } trong kênh { $channel }. Không thể hoàn tác.
+extension-app-add-reaction = Thêm biểu cảm { $emoji } của bạn vào tin nhắn { $message } trong kênh { $channel }
+extension-app-remove-reaction = Gỡ biểu cảm { $emoji } của bạn khỏi tin nhắn { $message } trong kênh { $channel }
+extension-app-pin-message = Ghim tin nhắn { $message } trong kênh { $channel }
+extension-app-unpin-message = Bỏ ghim tin nhắn { $message } trong kênh { $channel }
+extension-app-mark-read = Đánh dấu kênh { $channel } đã đọc đến tin nhắn { $message }
+extension-app-mark-unread = Đánh dấu kênh { $channel } chưa đọc từ tin nhắn { $message }
+extension-app-mark-channel-read = Đánh dấu kênh { $channel } đã đọc
+extension-app-mark-server-read = Đánh dấu máy chủ { $server } đã đọc
+extension-app-jump-to-unread = Mở tin nhắn chưa đọc của cuộc trò chuyện hiện tại
+extension-app-create-thread =
+    Tạo chủ đề trong kênh { $channel }:
+    { $name }
+    Tin nhắn bắt đầu: { $starter }
+extension-app-create-forum-post =
+    Đăng bài trong kênh { $channel }:
+    { $title }
+    { "" }
+    { $content }
+extension-app-archive-thread = Lưu trữ chủ đề { $thread }
+extension-app-unarchive-thread = Bỏ lưu trữ chủ đề { $thread }
+extension-app-lock-thread = Khóa chủ đề { $thread }
+extension-app-unlock-thread = Mở khóa chủ đề { $thread }
+extension-app-follow-thread = Theo dõi chủ đề { $thread }
+extension-app-unfollow-thread = Bỏ theo dõi chủ đề { $thread }
+extension-app-pin-forum-post = Ghim bài đăng diễn đàn { $thread }
+extension-app-unpin-forum-post = Bỏ ghim bài đăng diễn đàn { $thread }
+extension-app-rename-thread =
+    Đổi tên chủ đề { $thread }:
+    { $name }
+extension-app-open-friend-dm = Mở tin nhắn trực tiếp với bạn { $user }
+extension-app-set-friend-nickname =
+    Đặt biệt danh cho bạn { $user } (để trống để xóa):
+    { $text }
+extension-app-set-user-note =
+    Thay ghi chú của bạn về người dùng { $user } (để trống để xóa):
+    { $text }
+extension-app-add-friend =
+    Gửi lời mời kết bạn đến:
+    { $username }
+extension-app-remove-friend = Xóa người dùng { $user } khỏi danh sách bạn bè
+extension-app-accept-friend-request = Chấp nhận lời mời kết bạn từ người dùng { $user }
+extension-app-reject-friend-request = Từ chối lời mời kết bạn từ người dùng { $user }
+extension-app-block-user = Chặn người dùng { $user }
+extension-app-unblock-user = Bỏ chặn người dùng { $user }
+extension-app-enable-activity-sharing = Bật chia sẻ hoạt động trò chơi được phát hiện
+extension-app-disable-activity-sharing = Tắt chia sẻ hoạt động trò chơi được phát hiện
+extension-app-change-profile = Thay đổi hồ sơ Discord của bạn:
+extension-app-display-name = Tên hiển thị
+extension-app-bio = Tiểu sử (để trống để xóa)
+extension-app-pronouns = Đại từ nhân xưng (để trống để xóa)
+extension-app-accent-color = Màu nhấn
+extension-app-clear-display-name = Xóa tên hiển thị
+extension-app-clear-accent-color = Xóa màu nhấn
+extension-app-change-status = Thay đổi trạng thái của bạn:
+extension-app-status = Trạng thái
+extension-app-custom-status = Trạng thái tùy chỉnh (để trống để xóa)
+extension-app-clear-after = Xóa sau số giây (0 là không bao giờ)
+extension-app-change-audio-settings = Thay đổi cài đặt âm thanh của thiết bị:
+extension-app-input-gain = Độ khuếch đại đầu vào (%)
+extension-app-output-gain = Độ khuếch đại đầu ra (%)
+extension-app-push-to-talk = Nhấn để nói
+extension-app-input-profile = Hồ sơ đầu vào
+extension-app-noise-suppression = Khử tiếng ồn
+extension-app-suppression-strength = Mức khử
+extension-app-echo-cancellation = Khử tiếng vọng
+extension-app-automatic-gain = Tự động điều chỉnh độ khuếch đại
+extension-app-microphone-sensitivity = Độ nhạy micrô (dBFS)
+extension-app-microphone-always-open = Độ nhạy micrô: luôn mở
+extension-app-change-participant-audio = Thay đổi âm thanh cục bộ của người tham gia { $user }:
+extension-app-volume = Âm lượng (%)
+extension-app-locally-muted = Tắt tiếng cục bộ
+extension-app-change-stream-audio = Thay đổi âm thanh chia sẻ màn hình cục bộ:
+extension-app-muted = Đã tắt tiếng
+extension-app-watch-stream = Xem luồng hiện tại của người tham gia { $user }
+extension-app-stop-watching = Dừng xem luồng hiện tại
+extension-app-decline-call = Từ chối cuộc gọi đến trong kênh { $channel }
+extension-app-join-voice =
+    Tham gia thoại trong kênh { $channel }
+    Đổ chuông người nhận: { $ring }
+    Tắt micrô: { $muted }
+    Tắt âm thanh: { $deafened }
+    Tham gia khi micrô đang bật có thể truyền âm thanh của bạn. Việc chuyển cuộc gọi cũng cần xác nhận chuyển trong ứng dụng.
+extension-app-enable-camera = Bật camera trong cuộc gọi hiện tại. Video của bạn sẽ được chia sẻ với người tham gia cuộc gọi.
+extension-app-disable-camera = Tắt camera trong cuộc gọi hiện tại
+extension-app-open-attachment-picker = Mở trình chọn tệp của hệ thống để đính kèm tệp trong kênh { $channel }
+extension-app-unchanged = không đổi
+extension-app-select-audio-devices =
+    Chọn thiết bị âm thanh cục bộ
+    Micrô: { $input }
+    Loa: { $output }
+extension-app-refresh-media-devices = Làm mới micrô, loa và camera cục bộ
+extension-app-select-camera = Chọn camera cục bộ: { $device }
+extension-app-system-default = mặc định của hệ thống
+extension-app-open-screen-share-picker = Mở trình chọn chia sẻ màn hình cho cuộc gọi hiện tại
+extension-app-stop-screen-share = Dừng chia sẻ màn hình trong cuộc gọi hiện tại
+extension-app-channel-mute-off = Tắt chế độ tắt tiếng cho kênh { $channel }
+extension-app-channel-mute-forever = Tắt tiếng kênh { $channel } vĩnh viễn
+extension-app-channel-mute-seconds = Tắt tiếng kênh { $channel } trong { $seconds } giây
+extension-app-channel-notifications = Đặt mức thông báo { $level } cho kênh { $channel }
+extension-app-hide-muted-channels = Ẩn các kênh đã tắt tiếng trong máy chủ { $server }
+extension-app-show-muted-channels = Hiện các kênh đã tắt tiếng trong máy chủ { $server }
+extension-app-notify-all = thông báo cho mọi tin nhắn
+extension-app-notify-mentions = chỉ thông báo khi được nhắc đến
+extension-app-notify-nothing = không thông báo
+extension-app-notify-default = dùng thông báo mặc định của máy chủ
+extension-app-mute = tắt tiếng
+extension-app-unmute = bật tiếng
+extension-app-suppress-everyone = chặn @everyone và @here
+extension-app-allow-everyone = cho phép @everyone và @here
+extension-app-suppress-roles = chặn lượt nhắc vai trò
+extension-app-allow-roles = cho phép lượt nhắc vai trò
+extension-app-server-notifications = Trong máy chủ { $server }: { $changes }
+extension-app-create-channel =
+    Tạo kênh loại { $kind } trong máy chủ { $server }:
+    { $name }
+extension-app-create-category =
+    Tạo danh mục trong máy chủ { $server }:
+    { $name }
+extension-app-duplicate-channel =
+    Nhân bản kênh { $channel } thành:
+    { $name }
+extension-app-edit-channel =
+    Sửa kênh { $channel }:
+    Tên: { $name }
+    Chủ đề: { $topic }
+extension-app-delete-channel = Xóa vĩnh viễn kênh { $channel }. Không thể hoàn tác.
+extension-app-move-channel = Di chuyển kênh { $channel } vào mục cha { $parent } ở vị trí { $position }
+extension-app-automatic = tự động
+extension-app-create-server-invite =
+    Tạo lời mời vào máy chủ { $server }
+    Kênh: { $channel }
+    Hết hạn sau: { $seconds } giây
+    Số lượt dùng tối đa: { $uses }
+    Thành viên tạm thời: { $temporary }
+extension-app-leave-server = Rời máy chủ { $server }. Máy chủ sẽ bị xóa khỏi tài khoản của bạn.
+extension-app-update-server-settings = Thay đổi cài đặt của máy chủ { $server }
+extension-app-create-role = Tạo vai trò trong máy chủ { $server }: { $name }
+extension-app-new-role = vai trò mới
+extension-app-edit-role = Sửa vai trò { $role } trong máy chủ { $server }
+extension-app-delete-role = Xóa vĩnh viễn vai trò { $role } khỏi máy chủ { $server }. Không thể hoàn tác.
+extension-app-move-role = Di chuyển vai trò { $role } trong máy chủ { $server } đến vị trí { $position }
+extension-app-assign-member-role = Gán vai trò { $role } cho thành viên { $user } trong máy chủ { $server }
+extension-app-remove-member-role = Gỡ vai trò { $role } khỏi thành viên { $user } trong máy chủ { $server }
+extension-app-set-member-nickname =
+    Đặt biệt danh của thành viên { $user } trong máy chủ { $server }:
+    { $nickname }
+extension-app-kick-member = Đuổi thành viên { $user } khỏi máy chủ { $server }. Họ sẽ mất quyền truy cập ngay lập tức.
+extension-app-prune-members = Dọn dẹp thành viên không hoạt động trong { $days } ngày ở máy chủ { $server }
+extension-app-preview-prune-members = Xem trước việc dọn dẹp thành viên không hoạt động trong { $days } ngày ở máy chủ { $server }
+extension-app-show-member-list = Hiện danh sách thành viên trong máy chủ { $server }
+extension-app-hide-member-list = Ẩn danh sách thành viên trong máy chủ { $server }
+extension-app-rename-emoji = Đổi tên biểu tượng cảm xúc { $emoji } trong máy chủ { $server } thành { $name }
+extension-app-delete-emoji = Xóa vĩnh viễn biểu tượng cảm xúc { $emoji } khỏi máy chủ { $server }. Không thể hoàn tác.
+extension-app-leave-group = Rời nhóm trò chuyện { $channel }
+extension-app-rename-group =
+    Đổi tên nhóm trò chuyện { $channel }:
+    { $name }
+extension-app-close-dm = Đóng cuộc trò chuyện trực tiếp { $channel }
+extension-app-mute-conversation = Tắt tiếng cuộc trò chuyện { $channel }
+extension-app-unmute-conversation = Bật tiếng cuộc trò chuyện { $channel }
+extension-app-navigate = Mở kênh { $channel }
+extension-app-home = Mở Bạn bè / Trang chủ
+extension-app-open-profile = Mở hồ sơ của người dùng { $user }
+extension-app-jump-to-message = Mở tin nhắn { $message } trong kênh { $channel }
+extension-app-search =
+    Tìm trong cuộc trò chuyện này:
+    { $query }
+extension-app-notice =
+    Hiển thị thông báo cục bộ này:
+    { $text }
+extension-app-copy-text =
+    Thay văn bản trong bảng tạm bằng:
+    { $text }
+extension-app-set-voice = Đặt cuộc gọi hiện tại thành { $muted } và { $deafened }
+extension-app-muted-state = tắt micrô
+extension-app-unmuted-state = bật micrô
+extension-app-deafened-state = tắt âm thanh
+extension-app-undeafened-state = bật âm thanh
+extension-app-leave-voice = Rời cuộc gọi thoại hiện tại
+extension-app-change-local-settings = Thay đổi cài đặt đọc cục bộ:
+extension-app-zoom = Thu phóng
+extension-app-sidebar-width = Độ rộng thanh bên
+extension-app-show-members = Hiện thành viên
+extension-app-animate-gifs = Hoạt ảnh GIF
+extension-app-smooth-scrolling = Cuộn mượt
+extension-app-hide-media-links = Ẩn liên kết phương tiện
+extension-app-scroll-speed = Tốc độ cuộn
+extension-app-change-notification-settings = Thay đổi cài đặt thông báo cục bộ:
+extension-app-sound-volume = Âm lượng âm thanh
+extension-app-sound-new-message = Âm thanh tin nhắn mới
+extension-app-sound-current-channel = Âm thanh kênh hiện tại
+extension-app-sound-incoming-ring = Chuông cuộc gọi đến
+extension-app-sound-outgoing-ring = Chuông cuộc gọi đi
+extension-app-sound-disable = Tắt âm thanh
+extension-app-sound-unread-badge = Huy hiệu chưa đọc
+extension-app-sound-mute = Âm thanh tắt micrô
+extension-app-sound-unmute = Âm thanh bật micrô
+extension-app-sound-deafen = Âm thanh tắt âm
+extension-app-sound-undeafen = Âm thanh bật âm
+extension-app-sound-camera-on = Âm thanh bật camera
+extension-app-sound-screen-share = Âm thanh chia sẻ màn hình
+extension-app-sound-user-join = Âm thanh người dùng tham gia
+extension-app-sound-user-leave = Âm thanh người dùng rời đi
+extension-app-apply-delete-message = Áp dụng: Xóa tin nhắn
+extension-app-apply-send-message = Áp dụng: Gửi tin nhắn
+extension-app-apply-join-call = Áp dụng: Tham gia cuộc gọi
+extension-app-apply-enable-camera = Áp dụng: Bật camera
+extension-app-apply-open-external-link = Áp dụng: Mở liên kết bên ngoài
+extension-app-apply-confirm-action = Áp dụng: Xác nhận thao tác
+extension-app-apply-copy-text = Áp dụng: Sao chép văn bản
+extension-app-apply-show-notice = Áp dụng: Hiển thị thông báo
+extension-app-apply-change-call-audio = Áp dụng: Thay đổi âm thanh cuộc gọi
+extension-app-apply-leave-call = Áp dụng: Rời cuộc gọi
+extension-app-apply-change-settings = Áp dụng: Thay đổi cài đặt
+extension-app-apply-change-notifications = Áp dụng: Thay đổi thông báo
+extension-app-apply-search = Áp dụng: Tìm kiếm
+extension-app-apply-open-view = Áp dụng: Mở màn hình
+extension-app-open-view-friends = Mở Bạn bè / Trang chủ
+extension-app-open-view-search = Mở tìm kiếm trong cuộc trò chuyện
+extension-app-open-view-pins = Mở tin nhắn đã ghim
+extension-app-open-view-members = Mở thành viên cuộc trò chuyện
+extension-app-open-view-threads = Mở chủ đề
+extension-app-open-view-settings = Mở cài đặt chung
+extension-app-open-view-account = Mở cài đặt tài khoản
+extension-app-open-view-profile-settings = Mở cài đặt hồ sơ
+extension-app-open-view-appearance = Mở cài đặt giao diện
+extension-app-open-view-messaging-permissions = Mở cài đặt quyền nhắn tin
+extension-app-open-view-notifications = Mở cài đặt thông báo
+extension-app-open-view-activity = Mở cài đặt hoạt động
+extension-app-open-view-extensions = Mở cài đặt tiện ích mở rộng
+extension-app-open-view-themes = Mở cài đặt chủ đề
+extension-app-open-view-voice-settings = Mở cài đặt thoại
+extension-app-open-view-keybinds = Mở cài đặt phím tắt
+extension-app-open-view-storage = Mở cài đặt dữ liệu và quyền riêng tư
+extension-app-open-view-updates = Mở cài đặt cập nhật
+extension-app-background-change-failed = Thay đổi nền từ { $plugin } chưa được áp dụng: { $error }
+extensions-ui-menu-action-discarded = Đã hủy thao tác menu vì tài khoản đã thay đổi.
+extensions-ui-background-changes-dropped = Đã bỏ các thay đổi nền từ { $id }: có quá nhiều thay đổi đang chờ
+extensions-ui-result-discarded = Đã bỏ kết quả vì cuộc trò chuyện hoặc bản nháp đã thay đổi.
+extensions-ui-busy = Tiện ích mở rộng đang bận. Hãy thử lại sau khi thao tác hiện tại hoàn tất.
+extensions-ui-disable = Tắt
+extensions-ui-extension-tool = Công cụ tiện ích mở rộng
+extensions-ui-rich-presence-subtitle = Tạo hoạt động của bạn, xem trước rồi áp dụng khi đã sẵn sàng.
+extensions-ui-draft-changed = Bản nháp đã thay đổi hoặc đề xuất vượt quá giới hạn bản nháp.
+extension-error-invalid-identifier = Mã định danh không hợp lệ
+extension-error-this-action-is-no-longer-available-refresh-the = Thao tác này không còn khả dụng; hãy làm mới dữ liệu ứng dụng
+extension-error-the-friend-is-unavailable-or-server-settings-need = Người bạn không khả dụng hoặc cần kiểm tra cài đặt máy chủ
+extension-error-opening-this-direct-conversation-is-no-longer-available = Không còn mở được cuộc trò chuyện trực tiếp này
+extension-error-this-user-is-not-available-in-the-current = Người dùng này không khả dụng trong phiên hiện tại
+extension-error-invalid-presence-status = Trạng thái hiện diện không hợp lệ
+extension-error-system-clock-is-unavailable = Không truy cập được đồng hồ hệ thống
+extension-error-system-clock-is-out-of-range = Đồng hồ hệ thống nằm ngoài phạm vi
+extension-error-expiry-is-out-of-range = Thời hạn nằm ngoài phạm vi
+extension-error-invalid-presence-preferences = Tùy chọn hiện diện không hợp lệ
+extension-error-invalid-microphone-profile = Hồ sơ micrô không hợp lệ
+extension-error-invalid-suppression-mode = Chế độ khử ồn không hợp lệ
+extension-error-invalid-microphone-processing-settings = Cài đặt xử lý micrô không hợp lệ
+extension-error-there-is-no-active-voice-call = Không có cuộc gọi thoại nào đang diễn ra
+extension-error-this-remote-participant-is-no-longer-in-the = Người tham gia này không còn trong cuộc gọi
+extension-error-the-local-participant-mute-limit-has-been-reached = Đã đạt giới hạn tắt tiếng người tham gia cục bộ
+extension-error-there-is-no-watched-stream = Không có luồng nào đang xem
+extension-error-the-selected-conversation-is-no-longer-available = Cuộc trò chuyện đã chọn không còn khả dụng
+extension-error-the-microphone-is-no-longer-available = Micrô không còn khả dụng
+extension-error-the-speaker-device-is-no-longer-available = Thiết bị loa không còn khả dụng
+extension-error-the-camera-is-no-longer-available = Camera không còn khả dụng
+extension-error-screen-sharing-is-unavailable-in-the-current-call = Không thể chia sẻ màn hình trong cuộc gọi hiện tại
+extension-error-there-is-no-active-screen-share = Không có phiên chia sẻ màn hình nào đang diễn ra
+extension-error-this-stream-is-no-longer-available = Luồng này không còn khả dụng
+extension-error-this-incoming-call-is-no-longer-available = Cuộc gọi đến này không còn khả dụng
+extension-error-the-selected-conversation-changed-or-is-no-longer = Cuộc trò chuyện đã chọn đã thay đổi hoặc không còn truy cập được
+extension-error-invalid-custom-emoji-name = Tên biểu tượng cảm xúc tùy chỉnh không hợp lệ
+extension-error-invalid-reaction-emoji = Biểu tượng cảm xúc phản ứng không hợp lệ
+extension-error-invalid-pin-cursor = Con trỏ ghim không hợp lệ
+extension-error-the-pin-cursor-changed-request-the-current-page = Con trỏ ghim đã thay đổi; hãy yêu cầu lại trang hiện tại
+extension-error-invalid-archive-cursor = Con trỏ lưu trữ không hợp lệ
+extension-error-this-user-is-not-known-in-the-current = Người dùng này không có trong phiên hiện tại
+extension-error-profile-is-unavailable = Hồ sơ không khả dụng
+extension-error-gif-search-is-unavailable = Không thể tìm GIF
+extension-error-messaging-settings-are-unavailable = Cài đặt nhắn tin không khả dụng
+extension-error-server-folders-are-unavailable = Thư mục máy chủ không khả dụng
+extension-error-the-server-folder-layout-changed-run-the-extension = Bố cục thư mục máy chủ đã thay đổi; hãy chạy lại tiện ích mở rộng
+extension-error-server-administration-is-unavailable-with-the-current-permissions = Không thể quản trị máy chủ với quyền hiện tại
+extension-error-sending-is-unavailable-or-exceeds-the-input-budget = Không thể gửi hoặc vượt quá giới hạn nhập
+extension-error-replying-is-unavailable-or-exceeds-the-input-budget = Không thể trả lời hoặc vượt quá giới hạn nhập
+extension-error-this-sticker-is-unavailable-in-the-current-conversation = Nhãn dán này không khả dụng trong cuộc trò chuyện hiện tại
+extension-error-this-conversation-is-no-longer-accessible = Cuộc trò chuyện này không còn truy cập được
+extension-error-marking-this-message-unread-is-unavailable = Không thể đánh dấu tin nhắn này là chưa đọc
+extension-error-unread-navigation-is-unavailable = Không thể chuyển đến tin chưa đọc
+extension-error-this-action-is-unavailable-with-the-current-permissions = Thao tác này không khả dụng do quyền, dữ liệu hoặc thao tác đang chờ hiện tại
+extension-error-invalid-permission-allow-mask = Mặt nạ quyền cho phép không hợp lệ
+extension-error-invalid-permission-deny-mask = Mặt nạ quyền từ chối không hợp lệ
+extension-error-the-server-has-no-accessible-channel = Máy chủ không có kênh nào truy cập được
+extension-error-the-server-has-no-manageable-channel = Máy chủ không có kênh nào quản lý được
+extension-error-invalid-channel-kind = Loại kênh không hợp lệ
+extension-error-the-server-has-no-channel-where-invites-can = Máy chủ không có kênh nào tạo được lời mời
+extension-error-invalid-permission-mask = Mặt nạ quyền không hợp lệ
+extension-error-incomplete-role-patch = Bản vá vai trò chưa đầy đủ
+extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation = Thao tác này không khả dụng do quyền, dữ liệu đã tải hoặc thao tác đang chờ hiện tại
+extension-error-load-this-server-s-settings-before-changing-them = Hãy tải cài đặt của máy chủ này trước khi thay đổi
+extension-error-unsupported-app-action = Thao tác ứng dụng không được hỗ trợ
+extension-error-background-changes-are-not-granted-for-this-action = Thao tác này chưa được cấp quyền thay đổi nền
+extension-error-the-extension-is-no-longer-enabled = Tiện ích mở rộng không còn được bật
+extension-error-the-account-or-conversation-changed-run-the-extension = Tài khoản hoặc cuộc trò chuyện đã thay đổi; hãy chạy lại tiện ích mở rộng.
+extension-error-the-watched-stream-changed-run-the-extension-again = Luồng đang xem đã thay đổi; hãy chạy lại tiện ích mở rộng.
+extension-error-the-call-changed-run-the-extension-again = Cuộc gọi đã thay đổi; hãy chạy lại tiện ích mở rộng.
+extension-error-invalid-channel-identifier = Mã định danh kênh không hợp lệ
+extension-error-camera-capture-is-unavailable = Không thể ghi hình từ camera
+extension-error-no-active-call = Không có cuộc gọi nào đang diễn ra
+extension-error-camera-controls-are-unavailable = Không thể điều khiển camera
+extension-error-the-external-url-is-invalid = URL bên ngoài không hợp lệ
+extension-error-finish-editing-server-settings-first = Hãy hoàn tất chỉnh sửa cài đặt máy chủ trước
+extension-error-search-is-unavailable-while-disconnected = Không thể tìm kiếm khi mất kết nối
+extension-error-pinned-messages-are-unavailable = Tin nhắn đã ghim không khả dụng
+extension-error-choose-a-conversation-first = Hãy chọn một cuộc trò chuyện trước
+extension-error-threads-are-unavailable-in-this-conversation = Chủ đề không khả dụng trong cuộc trò chuyện này
+extension-error-invalid-user-identifier = Mã định danh người dùng không hợp lệ
+extension-error-this-search-is-unavailable-or-invalid = Tìm kiếm này không khả dụng hoặc không hợp lệ
+extension-error-speaking-is-unavailable-in-this-call = Không thể nói trong cuộc gọi này
+extension-error-call-controls-are-unavailable = Không thể điều khiển cuộc gọi
+extension-error-this-channel-is-not-readable-in-the-current = Không đọc được kênh này trong phiên hiện tại
+extension-error-invalid-message-identifier = Mã định danh tin nhắn không hợp lệ
+extension-error-the-voice-call-changed-or-its-controls-are = Cuộc gọi thoại đã thay đổi hoặc không điều khiển được; hãy chạy lại tiện ích mở rộng.
+app-leave-account-title = Rời tài khoản này?
+app-leave-session-title = Rời phiên này?
+app-leave-account-message = Bản nháp văn bản đã lưu vẫn còn sau khi chuyển; các tệp đã chọn phải chọn lại. Tài khoản này vẫn ở trong danh sách chuyển đổi.
+app-leave-session-message = Bản nháp văn bản đã lưu vẫn còn sau khi thoát; các tệp đã chọn phải chọn lại. Đăng xuất sẽ xóa dữ liệu tài khoản cục bộ.
+app-leave-confirm = Hủy bỏ và tiếp tục
+app-leave-cancel = Tiếp tục làm việc
+app-leave-note-theme-changes = Các thay đổi chủ đề chưa lưu sẽ bị hủy.
+app-leave-note-forgetting = Hãy đợi việc xóa thông tin đăng nhập đã lưu hoàn tất.
+app-leave-note-extension-cleanup = Đang xóa dữ liệu tiện ích mở rộng trước khi đóng.
+app-leave-note-cache-cleanup = Việc dọn lịch sử trong bộ nhớ đệm đang chờ; đóng bây giờ có thể để lại tin nhắn đã xóa trên ổ đĩa.
+sign-in-forget-title = Quên { $name }?
+sign-in-forget-signed-in-message = Đây là tài khoản bạn đang đăng nhập: bạn sẽ bị đăng xuất, và thông tin đăng nhập đã lưu, lịch sử trong bộ nhớ đệm cùng bản nháp trên thiết bị này sẽ bị xóa.
+sign-in-forget-message = Thông tin đăng nhập đã lưu, lịch sử trong bộ nhớ đệm và bản nháp trên thiết bị này sẽ bị xóa. Bản thân tài khoản Discord không bị ảnh hưởng; bạn có thể đăng nhập lại bất cứ lúc nào.
+sign-in-forget-confirm = Quên tài khoản
+sign-in-forget-cancel = Giữ lại

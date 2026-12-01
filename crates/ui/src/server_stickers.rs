@@ -95,7 +95,7 @@ impl StickersUi {
 					),
 				});
 			}
-			Ok(Some(_)) => self.error = Some("Prepared sticker exceeds 512 KB"),
+			Ok(Some(_)) => self.error = Some("server-stickers-error-too-large"),
 			Ok(None) => {}
 			Err(error) => self.error = Some(error),
 		}

@@ -328,7 +328,7 @@ impl MessagingUi {
 				));
 				editor.icon_error = None;
 			}
-			Ok(Some(_)) => editor.icon_error = Some("The prepared icon is too large."),
+			Ok(Some(_)) => editor.icon_error = Some("server-settings-error-icon-too-large"),
 			Ok(None) => {}
 			Err(error) => editor.icon_error = Some(error),
 		}
@@ -939,9 +939,7 @@ impl Editor {
 			}
 			edit.icon = self.icon.clone();
 			if !edit.valid() {
-				self.form_error = Some(
-					"Use a server name of 2–100 characters, a description of up to 300 characters, and valid traits without control characters.",
-				);
+				self.form_error = Some("server-settings-error-invalid-profile");
 				return;
 			}
 			if let Some(command) = state.save_server_settings(edit) {
@@ -949,9 +947,7 @@ impl Editor {
 				self.submitted = true;
 				self.form_error = None;
 			} else {
-				self.form_error = Some(
-					"Could not save these changes. Check the selected channels, reconnect, or reload the server settings and try again.",
-				);
+				self.form_error = Some("server-settings-error-save");
 			}
 		}
 		if state.server_settings.needs_refresh {

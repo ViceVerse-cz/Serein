@@ -325,32 +325,32 @@ fn relative(delta: time::Duration) -> String {
 	let months = (days + 15) / 30;
 	let years = (days + 182) / 365;
 	let amount = if seconds < 45 {
-		"a few seconds".to_owned()
+		crate::i18n::translate("local-time-a-few-seconds")
 	} else if seconds < 90 {
-		"a minute".to_owned()
+		crate::i18n::translate("local-time-a-minute")
 	} else if minutes < 45 {
-		format!("{minutes} minutes")
+		crate::i18n::translate_count("local-time-minutes", minutes as usize, &[])
 	} else if minutes < 90 {
-		"an hour".to_owned()
+		crate::i18n::translate("local-time-an-hour")
 	} else if hours < 22 {
-		format!("{hours} hours")
+		crate::i18n::translate_count("local-time-hours", hours as usize, &[])
 	} else if hours < 36 {
-		"a day".to_owned()
+		crate::i18n::translate("local-time-a-day")
 	} else if days < 26 {
-		format!("{days} days")
+		crate::i18n::translate_count("local-time-days", days as usize, &[])
 	} else if days < 46 {
-		"a month".to_owned()
+		crate::i18n::translate("local-time-a-month")
 	} else if days < 320 {
-		format!("{months} months")
+		crate::i18n::translate_count("local-time-months", months as usize, &[])
 	} else if days < 548 {
-		"a year".to_owned()
+		crate::i18n::translate("local-time-a-year")
 	} else {
-		format!("{years} years")
+		crate::i18n::translate_count("local-time-years", years as usize, &[])
 	};
 	if ahead {
-		format!("in {amount}")
+		crate::i18n::translate_args("local-time-in", &[("amount", &amount)])
 	} else {
-		format!("{amount} ago")
+		crate::i18n::translate_args("local-time-ago", &[("amount", &amount)])
 	}
 }
 

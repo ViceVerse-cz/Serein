@@ -373,9 +373,12 @@ fn upload_strip(ui: &mut egui::Ui, pending: &Pending, upload: Option<&Upload>, c
 	let colors = design::palette(ui);
 	let count = pending.attachments.len();
 	let title = if count == 1 {
-		format!("Uploading {}", pending.attachments[0])
+		crate::i18n::translate_args(
+			"pending-uploading-file",
+			&[("name", &pending.attachments[0])],
+		)
 	} else {
-		format!("Uploading {count} files")
+		crate::i18n::translate_count("pending-uploading-files", count, &[])
 	};
 	let (fraction, detail) = match upload.and_then(|u| u.progress) {
 		Some((sent, total)) if total > 0 && sent < total => (
@@ -391,11 +394,11 @@ fn upload_strip(ui: &mut egui::Ui, pending: &Pending, upload: Option<&Upload>, c
 		_ => (
 			0.0,
 			match upload {
-				Some(upload) => format!(
-					"Preparing upload · {}",
-					attachments::format_size(upload.bytes())
+				Some(upload) => crate::i18n::translate_args(
+					"pending-preparing-upload-size",
+					&[("size", &attachments::format_size(upload.bytes()))],
 				),
-				None => "Preparing upload…".into(),
+				None => crate::i18n::translate("pending-preparing-upload"),
 			},
 		),
 	};

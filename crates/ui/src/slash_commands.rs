@@ -378,7 +378,7 @@ impl Menu {
 	pub fn accept(&mut self, pick: Pick, draft: &mut String, remaining: usize) -> Option<usize> {
 		let completion = format!("/{} ", pick.name);
 		if completion.capacity() > remaining.saturating_add(draft.capacity()) {
-			self.error = Some("Free some draft space before choosing a command.");
+			self.error = Some("slash-commands-error-free-draft-space");
 			return None;
 		}
 		*draft = completion;
@@ -492,9 +492,9 @@ impl Menu {
 						egui::vec2(body.available_width(), HEADING),
 						egui::Sense::hover(),
 					);
-					let title = format!(
-						"Commands matching /{}",
-						self.query.as_deref().unwrap_or_default()
+					let title = crate::i18n::translate_args(
+						"slash-commands-matching",
+						&[("query", self.query.as_deref().unwrap_or_default())],
 					)
 					.to_uppercase();
 					let mut label = body.new_child(egui::UiBuilder::new().max_rect(
@@ -737,7 +737,12 @@ impl Menu {
 			self.retry = true;
 		}
 		body.add(
-			egui::Label::new(egui::RichText::new(hint).size(12.0).color(colors.danger)).truncate(),
+			egui::Label::new(
+				egui::RichText::new(crate::i18n::translate_if_key(hint))
+					.size(12.0)
+					.color(colors.danger),
+			)
+			.truncate(),
 		)
 		.on_hover_text(hint);
 	}
@@ -935,7 +940,9 @@ impl Menu {
 								.map_or_else(
 									|| {
 										if value.is_empty() {
-											"Choose…".chars().count()
+											crate::i18n::translate("slash-commands-argument-choose")
+												.chars()
+												.count()
 										} else {
 											value.chars().count()
 										}
@@ -943,7 +950,11 @@ impl Menu {
 									|choice| choice.name.chars().count(),
 								) + 3
 						} else if matches!(option.kind, 6..=9) {
-							value.chars().count().max("ID or choose…".chars().count()) + 3
+							value.chars().count().max(
+								crate::i18n::translate("slash-commands-argument-id-or-choose")
+									.chars()
+									.count(),
+							) + 3
 						} else {
 							value.chars().count()
 						};
@@ -1119,9 +1130,10 @@ impl Menu {
 			"slash-commands-argument-attachment-arguments-are-not-supported-yet",
 		);
 		let unavailable = crate::i18n::translate("slash-commands-unavailable-arguments-kept");
+		let error_text = error.map(crate::i18n::translate_if_key);
 		let (detail, color) = if let Some(problem) = problem.as_deref() {
 			(problem, colors.danger)
-		} else if let Some(error) = error {
+		} else if let Some(error) = error_text.as_deref() {
 			(error, colors.danger)
 		} else if state.interactions.busy() {
 			(waiting.as_str(), colors.muted)

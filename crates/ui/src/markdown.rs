@@ -1984,7 +1984,12 @@ impl Formatted {
 						reserve(ui);
 						let catalog = render.source.map(|s| &s.state.game_mentions);
 						let label = catalog.map_or_else(
-							|| format!("Unknown game ({id})"),
+							|| {
+								crate::i18n::translate_args(
+									"markdown-unknown-game",
+									&[("id", &id.to_string())],
+								)
+							},
 							|games| games.label(id),
 						);
 						let key = catalog
@@ -2036,7 +2041,10 @@ impl Formatted {
 						if response.clicked() || response.contains_pointer() {
 							let opened = user.cloned().unwrap_or(model::User {
 								id,
-								name: format!("User {id}"),
+								name: crate::i18n::translate_args(
+									"markdown-user-fallback",
+									&[("id", &id.to_string())],
+								),
 								avatar: None,
 								webhook: false,
 								kind: Default::default(),
@@ -2339,15 +2347,17 @@ impl Formatted {
 						egui::WidgetInfo::labeled(
 							egui::Role::Label,
 							ui.is_enabled(),
-							format!(
-								"Code block{}: {}",
-								if label.is_empty() {
-									String::new()
-								} else {
-									format!(" ({label})")
-								},
-								block.code
-							),
+							if label.is_empty() {
+								crate::i18n::translate_args(
+									"markdown-code-block-label",
+									&[("code", &block.code)],
+								)
+							} else {
+								crate::i18n::translate_args(
+									"markdown-code-block-label-language",
+									&[("language", &label), ("code", &block.code)],
+								)
+							},
 						)
 					});
 				});
@@ -2390,9 +2400,9 @@ impl Formatted {
 	fn copy_button(ui: &mut egui::Ui, id: egui::Id, code: &str) -> egui::Response {
 		let copied = Self::copied_recently(ui, id);
 		let (icon, label) = if copied {
-			(crate::icons::Icon::Check, "Copied")
+			(crate::icons::Icon::Check, "markdown-code-copied")
 		} else {
-			(crate::icons::Icon::Copy, "Copy code")
+			(crate::icons::Icon::Copy, "markdown-copy-code")
 		};
 		let response = crate::icons::button(ui, icon, 24.0, label);
 		if response.clicked() {
@@ -2697,7 +2707,10 @@ impl Formatted {
 							egui::WidgetInfo::labeled(
 								egui::Role::Button,
 								ui.is_enabled(),
-								format!("Show emoji details: {}", object.text),
+								crate::i18n::translate_args(
+									"markdown-emoji-details",
+									&[("name", &object.text)],
+								),
 							)
 						});
 						crate::emoji_details::show(ui, &hit, &object.text, image, render.guilds);
@@ -2765,7 +2778,10 @@ impl Formatted {
 						.cloned()
 						.unwrap_or(model::User {
 							id: *id,
-							name: format!("User {id}"),
+							name: crate::i18n::translate_args(
+								"markdown-user-fallback",
+								&[("id", &id.to_string())],
+							),
 							avatar: None,
 							cosmetics: Default::default(),
 							webhook: false,
@@ -3203,7 +3219,10 @@ impl Formatted {
 						egui::WidgetInfo::labeled(
 							egui::Role::Button,
 							ui.is_enabled(),
-							format!("Show emoji details: {}", inline.text),
+							crate::i18n::translate_args(
+								"markdown-emoji-details",
+								&[("name", &inline.text)],
+							),
 						)
 					});
 					crate::emoji_details::show(ui, &hit, &inline.text, image, guilds);
@@ -3395,7 +3414,12 @@ impl Formatted {
 			} else if let Some(id) = style.game {
 				(
 					source.map_or_else(
-						|| format!("Unknown game ({id})"),
+						|| {
+							crate::i18n::translate_args(
+								"markdown-unknown-game",
+								&[("id", &id.to_string())],
+							)
+						},
 						|s| s.state.game_mentions.label(id),
 					),
 					pill.clone(),

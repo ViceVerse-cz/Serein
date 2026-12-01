@@ -406,9 +406,9 @@ impl ForumSettingsUi {
 					images,
 					"tag-emoji",
 					if draft.tag.emoji_id.is_some() || draft.tag.emoji_name.is_some() {
-						"Change emoji"
+						"forum-settings-change-emoji"
 					} else {
-						"Select emoji"
+						"forum-settings-select-emoji"
 					},
 				) {
 					draft.tag.emoji_id = choice.0;

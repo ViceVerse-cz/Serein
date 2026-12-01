@@ -260,7 +260,7 @@ impl ThemeEditor {
 		if manifest.name.trim().is_empty() || manifest.author.trim().is_empty() {
 			return (
 				EditorTab::Basics,
-				"Add a theme name and creator name before saving.",
+				"theme-editor-error-name-and-creator",
 				None,
 				false,
 			);
@@ -268,7 +268,7 @@ impl ThemeEditor {
 		if manifest.license.trim().is_empty() || manifest.version.trim().is_empty() {
 			return (
 				EditorTab::Advanced,
-				"Add a license and version before saving.",
+				"theme-editor-error-license-and-version",
 				None,
 				false,
 			);
@@ -276,7 +276,7 @@ impl ThemeEditor {
 		if manifest.validate().is_err() {
 			return (
 				EditorTab::Advanced,
-				"Check the license, version, and optional source URL.",
+				"theme-editor-error-check-license",
 				None,
 				false,
 			);
@@ -296,7 +296,7 @@ impl ThemeEditor {
 						} else {
 							EditorTab::Advanced
 						},
-						"Correct the highlighted color value.",
+						"theme-editor-error-color-value",
 						Some(dark),
 						!basic,
 					);
@@ -318,7 +318,7 @@ impl ThemeEditor {
 				}) {
 					return (
 						EditorTab::Background,
-						"Keep image and section opacity between 0% and 100%.",
+						"theme-editor-error-opacity",
 						Some(dark),
 						false,
 					);
@@ -330,7 +330,7 @@ impl ThemeEditor {
 				}) {
 					return (
 						EditorTab::Advanced,
-						"Correct the highlighted gradient value.",
+						"theme-editor-error-gradient-value",
 						Some(dark),
 						false,
 					);
@@ -339,7 +339,7 @@ impl ThemeEditor {
 		}
 		(
 			EditorTab::Advanced,
-			"Check the remaining theme settings before saving.",
+			"theme-editor-error-remaining",
 			None,
 			false,
 		)
@@ -1635,24 +1635,24 @@ fn color_input(ui: &mut egui::Ui, value: &mut String) -> bool {
 }
 fn color_label(key: &str) -> &str {
 	match key {
-		"base" => "Window background",
-		"sidebar" => "Sidebar",
-		"chat" => "Message area",
-		"raised" => "Cards & message input",
-		"hover" => "Hover",
-		"selected" => "Selection",
-		"border" => "Borders",
-		"text_strong" => "Headings",
-		"text" => "Body text",
-		"muted" => "Secondary text",
-		"link" => "Links",
-		"accent" => "Accent",
-		"accent_text" => "Text on accent",
-		"positive" => "Success",
-		"warning" => "Warning",
-		"danger" => "Error & danger",
-		"mention_bg" => "Mention background",
-		"mention_text" => "Mention text",
+		"base" => "theme-editor-color-window-background",
+		"sidebar" => "theme-editor-color-sidebar",
+		"chat" => "theme-editor-color-message-area",
+		"raised" => "theme-editor-color-cards",
+		"hover" => "theme-editor-color-hover",
+		"selected" => "theme-editor-color-selection",
+		"border" => "theme-editor-color-borders",
+		"text_strong" => "theme-editor-color-headings",
+		"text" => "theme-editor-color-body-text",
+		"muted" => "theme-editor-color-secondary-text",
+		"link" => "theme-editor-color-links",
+		"accent" => "theme-editor-color-accent",
+		"accent_text" => "theme-editor-color-text-on-accent",
+		"positive" => "theme-editor-color-success",
+		"warning" => "theme-editor-color-warning",
+		"danger" => "theme-editor-color-danger",
+		"mention_bg" => "theme-editor-color-mention-background",
+		"mention_text" => "theme-editor-color-mention-text",
 		_ => key,
 	}
 }

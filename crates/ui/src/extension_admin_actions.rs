@@ -14,13 +14,13 @@ fn id(value: &str) -> Result<Id, String> {
 		.ok()
 		.filter(|value| *value != 0)
 		.map(Id)
-		.ok_or_else(|| "Invalid identifier".into())
+		.ok_or_else(|| "extension-error-invalid-identifier".into())
 }
 
 fn queue(command: Option<Command>, commands: &mut Vec<Command>) -> Result<(), String> {
-	commands.push(command.ok_or(
-		"This action is unavailable with the current permissions, data or pending operation",
-	)?);
+	commands.push(
+		command.ok_or("extension-error-this-action-is-unavailable-with-the-current-permissions")?,
+	);
 	Ok(())
 }
 
@@ -31,11 +31,11 @@ fn overwrite(value: PermissionOverwriteInput) -> Result<model::permissions::Over
 		allow: value
 			.allow
 			.parse()
-			.map_err(|_| "Invalid permission allow mask")?,
+			.map_err(|_| "extension-error-invalid-permission-allow-mask")?,
 		deny: value
 			.deny
 			.parse()
-			.map_err(|_| "Invalid permission deny mask")?,
+			.map_err(|_| "extension-error-invalid-permission-deny-mask")?,
 	})
 }
 
@@ -175,7 +175,7 @@ impl MessagingUi {
 			AppAction::SetGuildHideMuted { guild_id, hide } => {
 				let guild = id(&guild_id)?;
 				let channel = guild_anchor(state, guild, false)
-					.ok_or("The server has no accessible channel")?;
+					.ok_or("extension-error-the-server-has-no-accessible-channel")?;
 				state.request_channel_action(channel, Action::HideMuted(hide))
 			}
 			AppAction::SetServerNotifications {
@@ -200,19 +200,19 @@ impl MessagingUi {
 			} => {
 				let guild = id(&guild_id)?;
 				let channel = guild_anchor(state, guild, true)
-					.ok_or("The server has no manageable channel")?;
+					.ok_or("extension-error-the-server-has-no-manageable-channel")?;
 				let kind = match kind.as_str() {
 					"text" => CreateKind::Text,
 					"voice" => CreateKind::Voice,
 					"forum" => CreateKind::Forum,
-					_ => return Err("Invalid channel kind".into()),
+					_ => return Err("extension-error-invalid-channel-kind".into()),
 				};
 				state.request_channel_action(channel, Action::Create { name, kind })
 			}
 			AppAction::CreateCategory { guild_id, name } => {
 				let guild = id(&guild_id)?;
 				let channel = guild_anchor(state, guild, true)
-					.ok_or("The server has no manageable channel")?;
+					.ok_or("extension-error-the-server-has-no-manageable-channel")?;
 				state.request_channel_action(channel, Action::CreateCategory { name })
 			}
 			AppAction::DuplicateChannel { channel_id, name } => {
@@ -263,7 +263,7 @@ impl MessagingUi {
 					.map(id)
 					.transpose()?
 					.or_else(|| state.invite_channel(guild))
-					.ok_or("The server has no channel where invites can be created")?;
+					.ok_or("extension-error-the-server-has-no-channel-where-invites-can")?;
 				state.create_server_invite_with_options(
 					guild,
 					channel,
