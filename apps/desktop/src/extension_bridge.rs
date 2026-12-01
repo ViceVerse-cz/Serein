@@ -149,6 +149,12 @@ struct QueuedEvent {
 	event: ReactiveEvent,
 }
 impl QueuedEvent {
+	fn is_shown(&self) -> bool {
+		let ReactiveEvent::Message(event) = &self.event else {
+			return false;
+		};
+		event.kind == extensions::MessageEventKind::Shown
+	}
 	fn bytes(&self) -> usize {
 		std::mem::size_of::<Self>()
 			+ self.id.len()
@@ -549,13 +555,22 @@ impl Bridge {
 				context: ExtensionContext::capture(state, false),
 				event: ReactiveEvent::Message(event.clone()),
 			};
+			// Viewport events retry when seen again, so they may fill only half the queue and
+			// leave room for live changes that cannot be replayed.
+			let mut bytes = queued.bytes();
+			let (mut shown_count, mut shown_bytes) = (0, queued.bytes());
+			for event in &self.message_events {
+				bytes += event.bytes();
+				if event.is_shown() {
+					shown_count += 1;
+					shown_bytes += event.bytes();
+				}
+			}
 			if self.message_events.len() >= MAX_MESSAGE_EVENTS
-				|| self
-					.message_events
-					.iter()
-					.map(QueuedEvent::bytes)
-					.sum::<usize>() + queued.bytes()
-					> MAX_MESSAGE_EVENT_BYTES
+				|| bytes > MAX_MESSAGE_EVENT_BYTES
+				|| shown.is_some()
+					&& (shown_count >= MAX_MESSAGE_EVENTS / 2
+						|| shown_bytes > MAX_MESSAGE_EVENT_BYTES / 2)
 			{
 				self.message_events_dropped |= shown.is_none();
 				continue;
@@ -2222,8 +2237,19 @@ mod tests {
 		bridge.message_event(&state, event.clone());
 		assert_eq!(bridge.message_events.len(), 1);
 		event.content = Some("Edited synthetic message".into());
-		bridge.message_event(&state, event);
+		bridge.message_event(&state, event.clone());
 		assert_eq!(bridge.message_events.len(), 2);
+		// Viewport events stop at half the queue, silently, so live changes still fit.
+		for id in 10..10 + MAX_MESSAGE_EVENTS as u64 {
+			event.message_id = id.to_string();
+			bridge.message_event(&state, event.clone());
+		}
+		assert_eq!(bridge.message_events.len(), MAX_MESSAGE_EVENTS / 2);
+		assert!(!bridge.message_events_dropped);
+		event.kind = extensions::MessageEventKind::Create;
+		bridge.message_event(&state, event);
+		assert_eq!(bridge.message_events.len(), MAX_MESSAGE_EVENTS / 2 + 1);
+		assert!(!bridge.message_events_dropped);
 	}
 
 	#[test]

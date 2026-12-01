@@ -50,6 +50,10 @@ pub struct TimelineView {
 	pub(super) alternative_toggle: Option<Id>,
 	pub(super) observe_shown: bool,
 	pub(super) shown: Vec<Id>,
+	/// Eligible visible rows skipped before `shown` starts filling, so a viewport with more
+	/// rows than one frame reports is covered over successive frames.
+	shown_offset: usize,
+	shown_visible: usize,
 	pub(super) user_action: Option<crate::user_menu::Action>,
 	pub(super) restore_pending: Option<String>,
 	/// A failed own row the reader dismissed this frame.
@@ -296,6 +300,8 @@ fn channel_welcome(ui: &mut egui::Ui, channel: &model::Channel, height: f32) {
 
 /// Placeholder rows standing in for a pending older page.
 const OLDER_ROWS: usize = 2;
+/// Most visible rows reported to message-alternative providers per frame.
+const MAX_SHOWN_ROWS: usize = 64;
 fn loading_messages(ui: &mut egui::Ui, compact: bool) {
 	let height = ui.available_height().max(0.0);
 	let pitch = placeholder_pitch(compact);
@@ -3299,6 +3305,12 @@ impl TimelineView {
 		}
 		self.visible_authors.clear();
 		self.shown.clear();
+		self.shown_offset = if self.shown_visible > self.shown_offset + MAX_SHOWN_ROWS {
+			self.shown_offset + MAX_SHOWN_ROWS
+		} else {
+			0
+		};
+		self.shown_visible = 0;
 		if !std::sync::Arc::ptr_eq(&self.alternatives, &self.alternatives_measured) {
 			let changed = self
 				.alternatives
@@ -5349,12 +5361,15 @@ impl TimelineView {
 					}
 				});
 				if self.observe_shown
-					&& self.shown.len() < 64
 					&& !deleted && !message.ephemeral
 					&& !message.content.is_empty()
 					&& ui.is_rect_visible(response.response.rect)
 				{
-					self.shown.push(id);
+					if self.shown_visible >= self.shown_offset && self.shown.len() < MAX_SHOWN_ROWS
+					{
+						self.shown.push(id);
+					}
+					self.shown_visible += 1;
 				}
 				measurements.push((id, key, response.response.rect.height()));
 			}
@@ -9771,6 +9786,63 @@ mod tests {
 		assert!(
 			worst_error < 1.0,
 			"wheel movement must not bounce during reflow"
+		);
+	}
+	/// A viewport with more rows than one frame reports still reaches every row.
+	#[test]
+	fn shown_rows_beyond_the_frame_limit_are_reported_on_later_frames() {
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		for id in 1..=500 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = TimelineView {
+			compact_messages: true,
+			observe_shown: true,
+			..Default::default()
+		};
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut reported = BTreeSet::new();
+		for _ in 0..12 {
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(2400.0, 4000.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					);
+				},
+			)
+			.drop_without_applying_deltas();
+			assert!(view.shown.len() <= MAX_SHOWN_ROWS);
+			reported.extend(std::mem::take(&mut view.shown));
+		}
+		assert!(
+			reported.len() > MAX_SHOWN_ROWS,
+			"only {} rows were reported",
+			reported.len()
 		);
 	}
 	#[test]
