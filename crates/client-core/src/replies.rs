@@ -1771,4 +1771,67 @@ mod tests {
 		assert!(state.search.is_none());
 		assert!(state.search_stale.is_empty());
 	}
+
+	#[test]
+	fn opening_another_channel_from_a_hit_keeps_the_pages_stale_markers() {
+		let mut state = chat_link_state();
+		let guild = state.permissions.guilds.get_mut(&Id(10)).unwrap();
+		guild.roles = Some(vec![model::permissions::Role {
+			id: Id(10),
+			name: String::new(),
+			color: 0,
+			secondary_color: None,
+			tertiary_color: None,
+			position: 0,
+			hoist: false,
+			managed: false,
+			bits: model::permissions::VIEW_CHANNEL | model::permissions::READ_MESSAGE_HISTORY,
+		}]);
+		guild.member = Some(model::permissions::Member {
+			roles: vec![],
+			timeout_until: None,
+		});
+		state.permissions.clear_cache();
+		state.search = Some(crate::search::SearchView {
+			pins: false,
+			channel: Id(1),
+			guild: Some(Id(10)),
+			query: "Synthetic".into(),
+			before: None,
+			oldest: false,
+			offset: 0,
+			total: Some(1),
+			pin_before: None,
+			request: 1,
+			loading: false,
+			error: None,
+			page: Some(model::SearchPage {
+				hits: vec![model::SearchHit {
+					id: Id(50),
+					channel: Id(2),
+					author: message(50).author,
+					mentions: vec![],
+					excerpt: "Synthetic".into(),
+					attachments: vec![],
+					embeds: vec![],
+					forwarded: false,
+					forward_origin: None,
+				}],
+				total: 1,
+				partial: false,
+				pin_cursor: None,
+			}),
+		});
+		state.search_stale = vec![Id(50)];
+		state.open_search_hit(Id(50));
+		// The page stays beside the opened channel, its stale marker with it.
+		assert_eq!(state.selected, Some(Id(2)));
+		assert!(
+			state
+				.search
+				.as_ref()
+				.is_some_and(|view| view.page.is_some())
+		);
+		assert_eq!(state.search_stale, [Id(50)]);
+	}
 }

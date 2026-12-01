@@ -257,10 +257,13 @@ impl State {
 			return self.open_target_window(message);
 		}
 		let guild = view.guild?;
-		// Opening another channel clears search; keep the results beside it like Discord does.
+		// Opening another channel clears search; keep the results beside it like Discord does,
+		// stale markers included, so the page keeps refusing the media of changed hits.
 		let view = self.search.take();
+		let stale = std::mem::take(&mut self.search_stale);
 		let result = self.open_chat_link(Some(guild), channel, Some(message));
 		self.search = view;
+		self.search_stale = stale;
 		result.unwrap_or_else(|status| {
 			self.status = status;
 			None

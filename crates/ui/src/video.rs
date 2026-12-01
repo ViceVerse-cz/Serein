@@ -1484,8 +1484,9 @@ mod tests {
 		let ctx = egui::Context::default();
 		crate::design::apply(&ctx);
 		let mut view = crate::timeline::TimelineView::default();
-		let mut pass = |view: &mut crate::timeline::TimelineView,
-		                previews: &std::collections::HashMap<Id, Message>| {
+		let pass = |view: &mut crate::timeline::TimelineView,
+		            state: &mut client_core::State,
+		            previews: &std::collections::HashMap<Id, Message>| {
 			ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
@@ -1497,7 +1498,7 @@ mod tests {
 				|ui| {
 					view.show_with_scroll(
 						ui,
-						&mut state,
+						state,
 						&mut None,
 						&mut None,
 						(
@@ -1512,17 +1513,26 @@ mod tests {
 			)
 			.drop_without_applying_deltas();
 		};
+		let (channel, id, attachment) =
+			(message.channel, message.id, message.attachments[0].clone());
+		let previews = std::collections::HashMap::from([(id, message)]);
 		// The channel is already open; the pass that adopts a channel resets the view.
-		pass(&mut view, &Default::default());
-		view.video.active = Some((message.channel, message.id, message.attachments[0].clone()));
+		pass(&mut view, &mut state, &Default::default());
+		view.video.active = Some((channel, id, attachment.clone()));
 		view.video.fullscreen = Some((ctx.clone(), false, egui::Id::unique("synthetic")));
-		let previews = std::collections::HashMap::from([(message.id, message)]);
-		pass(&mut view, &previews);
+		pass(&mut view, &mut state, &previews);
 		assert!(view.video.is_fullscreen());
 		// Without the page's previews the hit is nowhere, and the stage closes.
-		pass(&mut view, &Default::default());
+		pass(&mut view, &mut state, &Default::default());
 		assert!(!view.video.is_fullscreen());
 		assert!(view.video.active.is_none());
+		// A hit whose message changed outside the open channel is stale: while fullscreen no
+		// pass drops its shell, so the check must refuse the page's own copy.
+		view.video.active = Some((channel, id, attachment));
+		view.video.fullscreen = Some((ctx.clone(), false, egui::Id::unique("synthetic")));
+		state.search_stale.push(id);
+		pass(&mut view, &mut state, &previews);
+		assert!(!view.video.is_fullscreen());
 	}
 
 	/// The attachment file-name consent belongs to attachments. An embed's name comes from its
