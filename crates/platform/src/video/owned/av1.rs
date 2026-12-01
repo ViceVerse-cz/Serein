@@ -4,20 +4,23 @@
 #![allow(unsafe_code)]
 
 use super::{Planes, Source};
-use crate::video::{Color, INVALID, MAX_BYTES, Matrix, Picture, UNSUPPORTED};
+use crate::video::{
+	Color, INVALID, MAX_BYTES, MAX_LIVE_PIXELS, Matrix, Picture, TOO_LARGE, UNSUPPORTED,
+};
 use rav1d::{
 	include::dav1d::{
 		data::Dav1dData,
 		dav1d::{Dav1dContext, Dav1dLogger, Dav1dSettings},
 		headers::{
 			DAV1D_PIXEL_LAYOUT_I400, DAV1D_PIXEL_LAYOUT_I420, DAV1D_PIXEL_LAYOUT_I422,
-			DAV1D_PIXEL_LAYOUT_I444,
+			DAV1D_PIXEL_LAYOUT_I444, Dav1dPixelLayout, Dav1dSequenceHeader,
 		},
 		picture::Dav1dPicture,
 	},
 	src::lib::{
 		dav1d_close, dav1d_data_create, dav1d_data_unref, dav1d_default_settings, dav1d_flush,
-		dav1d_get_picture, dav1d_open, dav1d_picture_unref, dav1d_send_data,
+		dav1d_get_picture, dav1d_open, dav1d_parse_sequence_header, dav1d_picture_unref,
+		dav1d_send_data,
 	},
 };
 use std::{mem::MaybeUninit, ptr::NonNull};
@@ -25,6 +28,13 @@ use std::{mem::MaybeUninit, ptr::NonNull};
 /// Frames decoded in parallel, and so the pictures the decoder holds back.
 const FRAME_DELAY: i32 = 2;
 const MAX_THREADS: usize = 4;
+/// Bytes one frame may take inside the decoder: a playback-surface (4K) frame as 10-bit
+/// 4:2:0 or 8-bit 4:4:4, or a frame of twice that area as 8-bit 4:2:0, about 24 MiB. The
+/// decoder keeps up to eight reference frames, the frames in flight and a film-grain copy
+/// of its output, so its pictures stay near 300 MiB in the worst case. Deeper or less
+/// subsampled streams at these sizes are refused before any frame is allocated; the
+/// frame-size limit alone would admit 12-bit 4:4:4 at about 100 MiB a frame.
+const MAX_FRAME_BYTES: u64 = 3 * MAX_LIVE_PIXELS;
 /// Tries at handing one temporal unit to a decoder that is still busy with the last one.
 const SEND_ATTEMPTS: usize = 8;
 /// `-EAGAIN`: the decoder wants its pictures collected, or more data, before continuing.
@@ -97,6 +107,11 @@ impl Decoder {
 		if unit.is_empty() || len > MAX_BYTES {
 			return Err(INVALID);
 		}
+		// Every sequence header the decoder is about to see is held to the memory bound.
+		if headers > 0 {
+			check_sequences(&self.headers)?;
+		}
+		check_sequences(unit)?;
 		let mut data = Dav1dData::default();
 		// SAFETY: `dav1d_data_create` returns a buffer of `len` bytes owned by `data`, which
 		// is filled completely below. `data` is unreferenced on every path out of the loop:
@@ -166,6 +181,82 @@ impl Decoder {
 		}
 		Ok(())
 	}
+}
+
+/// Bytes of one decoded frame as the decoder stores it; `deep` is more than eight bits.
+pub(super) fn frame_bytes(width: u64, height: u64, layout: Dav1dPixelLayout, deep: bool) -> u64 {
+	// Chroma samples per luma sample, in halves.
+	let chroma = match layout {
+		DAV1D_PIXEL_LAYOUT_I400 => 0,
+		DAV1D_PIXEL_LAYOUT_I420 => 1,
+		DAV1D_PIXEL_LAYOUT_I422 => 2,
+		_ => 4,
+	};
+	width
+		.saturating_mul(height)
+		.saturating_mul(2 + chroma)
+		.saturating_mul(if deep { 2 } else { 1 })
+		/ 2
+}
+
+/// Walks the OBUs of `data` and refuses a sequence header whose frames would exceed
+/// [`MAX_FRAME_BYTES`]. Each header is checked on its own: the decoder applies them in
+/// order, so one acceptable header must not vouch for another in the same unit.
+fn check_sequences(data: &[u8]) -> Result<(), &'static str> {
+	let mut rest = data;
+	while let Some(&first) = rest.first() {
+		// Header byte: forbidden bit, type (4), extension flag, has-size flag, reserved.
+		let mut header = 1 + usize::from(first & 4 != 0);
+		let size = if first & 2 != 0 {
+			// LEB128 size of the payload.
+			let mut size = 0_u64;
+			let mut shift = 0;
+			loop {
+				let byte = *rest.get(header).ok_or(INVALID)?;
+				header += 1;
+				size |= u64::from(byte & 0x7f) << shift;
+				shift += 7;
+				if byte & 0x80 == 0 {
+					break;
+				}
+				if shift > 28 {
+					return Err(INVALID);
+				}
+			}
+			usize::try_from(size).map_err(|_| INVALID)?
+		} else {
+			rest.len().saturating_sub(header)
+		};
+		let end = header.checked_add(size).ok_or(INVALID)?;
+		let obu = rest.get(..end).ok_or(INVALID)?;
+		if (first >> 3) & 0xf == 1 {
+			let mut sequence = std::mem::MaybeUninit::<Dav1dSequenceHeader>::uninit();
+			// SAFETY: `obu` is a live slice; the header is written only on success and is
+			// plain data read back after that success.
+			let parsed = unsafe {
+				let status = dav1d_parse_sequence_header(
+					NonNull::new(sequence.as_mut_ptr()),
+					NonNull::new(obu.as_ptr().cast_mut()),
+					obu.len(),
+				);
+				(status.0 == 0).then(|| sequence.assume_init())
+			};
+			// A header the parser refuses is refused by the decoder as well.
+			if let Some(sequence) = parsed {
+				let bytes = frame_bytes(
+					u64::try_from(sequence.max_width).map_err(|_| INVALID)?,
+					u64::try_from(sequence.max_height).map_err(|_| INVALID)?,
+					sequence.layout,
+					sequence.hbd != 0,
+				);
+				if bytes > MAX_FRAME_BYTES {
+					return Err(TOO_LARGE);
+				}
+			}
+		}
+		rest = &rest[end..];
+	}
+	Ok(())
 }
 
 /// Copies a decoded picture into packed 8-bit I420.

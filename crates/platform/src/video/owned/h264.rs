@@ -7,8 +7,10 @@ use openh264::{
 	formats::YUVSource,
 };
 
-/// Presentation times waiting for their picture; deeper reordering is a damaged stream.
-const MAX_PENDING: usize = 32;
+/// Presentation times that may wait for their picture: H.264's deepest reorder buffer plus
+/// the frame being decoded. A time beyond that belongs to an access unit that produced no
+/// picture (damaged, or not a picture at all) and is dropped.
+const MAX_PENDING: usize = 17;
 const START_CODE: [u8; 4] = [0, 0, 0, 1];
 
 pub(in crate::video) struct Decoder {
@@ -67,6 +69,7 @@ impl Decoder {
 		if key {
 			self.scratch.extend_from_slice(&self.headers);
 		}
+		let limit = MAX_BYTES + self.headers.len();
 		let mut rest = unit;
 		while !rest.is_empty() {
 			let (length, body) = rest.split_at_checked(self.nal_length).ok_or(INVALID)?;
@@ -74,19 +77,23 @@ impl Decoder {
 				.iter()
 				.fold(0_usize, |length, byte| (length << 8) | usize::from(*byte));
 			let (nal, next) = body.split_at_checked(length).ok_or(INVALID)?;
+			// Start codes are longer than short length prefixes: bound the growth as it
+			// happens, not after a sample of empty units has been expanded.
+			if self.scratch.len() + START_CODE.len() + nal.len() > limit {
+				return Err(INVALID);
+			}
 			self.scratch.extend_from_slice(&START_CODE);
 			self.scratch.extend_from_slice(nal);
 			rest = next;
-		}
-		if self.scratch.len() > MAX_BYTES + self.headers.len() || self.pending.len() == MAX_PENDING
-		{
-			return Err(INVALID);
 		}
 		let at = self.pending.partition_point(|queued| *queued <= pts);
 		self.pending.insert(at, pts);
 		let decoded = self.inner.decode(&self.scratch).map_err(|_| INVALID)?;
 		if let Some(decoded) = decoded {
 			out.push((self.pending.remove(0), picture(&decoded)?));
+		}
+		if self.pending.len() > MAX_PENDING {
+			self.pending.remove(0);
 		}
 		Ok(())
 	}
@@ -132,4 +139,42 @@ fn picture(decoded: &DecodedYUV<'_>) -> Result<Picture, &'static str> {
 		// OpenH264 does not report the stream's colour description.
 		Color::untagged(u32::try_from(height).map_err(|_| INVALID)?, false),
 	)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// Regression: with one-byte length prefixes a sample of empty units grew fourfold in
+	/// start codes before its size was checked.
+	#[test]
+	fn empty_units_cannot_expand_a_sample_past_the_limit() {
+		let mut decoder = Decoder::new(1, &[]).unwrap();
+		let mut out = Vec::new();
+		let unit = vec![0; MAX_BYTES];
+		assert_eq!(decoder.decode(0.0, false, &unit, &mut out), Err(INVALID));
+		assert!(decoder.scratch.len() <= MAX_BYTES);
+		// A length that runs past the sample is refused as well.
+		assert_eq!(
+			decoder.decode(0.0, false, &[5, 1, 2], &mut out),
+			Err(INVALID)
+		);
+	}
+
+	/// Regression: an access unit without a picture left its time queued for good, so later
+	/// pictures took earlier times and decoding failed once the queue filled.
+	#[test]
+	fn access_units_without_pictures_do_not_fill_the_time_queue() {
+		let mut decoder = Decoder::new(4, &[]).unwrap();
+		let mut out = Vec::new();
+		// An access unit delimiter alone.
+		let delimiter = [0, 0, 0, 2, 0x09, 0xf0];
+		for index in 0..100 {
+			let _ = decoder.decode(f64::from(index), false, &delimiter, &mut out);
+			assert!(decoder.pending.len() <= MAX_PENDING);
+		}
+		assert!(out.is_empty());
+		// The oldest times went first: what is left is the newest.
+		assert_eq!(decoder.pending.first(), Some(&83.0));
+	}
 }

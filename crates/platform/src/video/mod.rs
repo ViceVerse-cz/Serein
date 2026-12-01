@@ -242,28 +242,36 @@ impl Decoder {
 }
 
 /// The caller's stream, shared so the owned lane can take it over when the system lane
-/// turns the attachment down after reading from it.
+/// turns the attachment down after reading from it. Every handle keeps its own position
+/// and each read seeks and reads under one lock, so a refused decoder's thread that is
+/// still reading cannot move the stream under the lane that took over.
 #[derive(Clone)]
-struct Shared(Arc<Mutex<Box<dyn ReadSeek>>>);
-impl Shared {
-	fn with<T>(
-		&self,
-		run: impl FnOnce(&mut dyn ReadSeek) -> std::io::Result<T>,
-	) -> std::io::Result<T> {
-		match self.0.lock() {
-			Ok(mut source) => run(source.as_mut()),
-			Err(_) => Err(std::io::ErrorKind::BrokenPipe.into()),
-		}
-	}
+struct Shared {
+	source: Arc<Mutex<Box<dyn ReadSeek>>>,
+	length: u64,
+	position: u64,
 }
 impl Read for Shared {
 	fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-		self.with(|source| source.read(buffer))
+		let mut source = self
+			.source
+			.lock()
+			.map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+		source.seek(SeekFrom::Start(self.position))?;
+		let count = source.read(buffer)?;
+		self.position += count as u64;
+		Ok(count)
 	}
 }
 impl Seek for Shared {
 	fn seek(&mut self, position: SeekFrom) -> std::io::Result<u64> {
-		self.with(|source| source.seek(position))
+		let target = match position {
+			SeekFrom::Start(offset) => Some(offset),
+			SeekFrom::End(offset) => self.length.checked_add_signed(offset),
+			SeekFrom::Current(offset) => self.position.checked_add_signed(offset),
+		};
+		self.position = target.ok_or(std::io::ErrorKind::InvalidInput)?;
+		Ok(self.position)
 	}
 }
 
@@ -308,7 +316,11 @@ fn open_with(
 			owned::Decoder::open(source).map(|decoder| Decoder::Owned(Box::new(decoder)))
 		}
 		Route::System => {
-			let shared = Shared(Arc::new(Mutex::new(source)));
+			let shared = Shared {
+				source: Arc::new(Mutex::new(source)),
+				length,
+				position: 0,
+			};
 			match system(Box::new(shared.clone())) {
 				Ok(decoder) => Ok(Decoder::System(Box::new(decoder))),
 				Err(error)
@@ -424,6 +436,30 @@ mod tests {
 		};
 		assert_eq!((picture.width, picture.height), (3840, 60));
 		assert!(picture.is_valid());
+	}
+
+	/// Each handle on a shared stream reads from its own position, whatever another handle
+	/// (a refused decoder's reader thread) does in between.
+	#[test]
+	fn shared_stream_handles_keep_their_own_positions() {
+		let bytes: Vec<u8> = (0..=255).collect();
+		let mut first = Shared {
+			source: Arc::new(Mutex::new(Box::new(std::io::Cursor::new(bytes)))),
+			length: 256,
+			position: 0,
+		};
+		let mut second = first.clone();
+		let mut byte = [0_u8; 2];
+		first.seek(SeekFrom::Start(10)).unwrap();
+		second.seek(SeekFrom::End(-2)).unwrap();
+		first.read_exact(&mut byte).unwrap();
+		assert_eq!(byte, [10, 11]);
+		second.read_exact(&mut byte).unwrap();
+		assert_eq!(byte, [254, 255]);
+		first.read_exact(&mut byte).unwrap();
+		assert_eq!(byte, [12, 13]);
+		assert_eq!(second.read(&mut byte).unwrap(), 0);
+		assert!(first.seek(SeekFrom::Current(-100)).is_err());
 	}
 
 	#[test]

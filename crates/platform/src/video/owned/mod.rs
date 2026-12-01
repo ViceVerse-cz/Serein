@@ -21,7 +21,7 @@ const MAX_SOURCE_PIXELS: u64 = 2 * MAX_LIVE_PIXELS;
 /// Decoded pictures waiting to be handed out; decoders release a few at once when they
 /// reorder or reach the end of the stream.
 const MAX_READY: usize = 32;
-const MAX_AUDIO_PACKET: usize = 1024 * 1024;
+const MAX_AUDIO_PACKET: usize = webm::MAX_AUDIO_BLOCK;
 /// Opus needs 80 ms of decoded audio before a seek target to converge.
 const OPUS_PRE_ROLL: f64 = 0.08;
 
@@ -225,7 +225,7 @@ fn webm_tracks(demuxer: &mut webm::Demuxer) -> Result<Tracks, &'static str> {
 		webm::Codec::Vp9 => {
 			// WebM rarely stores the configuration; the first frame's header has it.
 			let first = demuxer.next(webm::Kind::Video)?.ok_or(INVALID)?;
-			demuxer.rewind();
+			demuxer.rewind(webm::Kind::Video);
 			VideoConfig::Vp9 {
 				record: vp9_record(&first.data, track).ok_or(UNSUPPORTED)?,
 			}
@@ -372,16 +372,17 @@ impl Demux {
 	fn audio(&mut self) -> Result<Option<Packet>, &'static str> {
 		match self {
 			Self::Mp4(mp4) => mp4.audio(),
-			Self::Webm(webm) => {
-				let packet = webm.next(webm::Kind::Audio)?.map(Packet::from);
-				if packet
-					.as_ref()
-					.is_some_and(|packet| packet.data.len() > MAX_AUDIO_PACKET)
-				{
-					return Err(INVALID);
-				}
-				Ok(packet)
-			}
+			// The demuxer caps audio blocks before it reads them.
+			Self::Webm(webm) => Ok(webm.next(webm::Kind::Audio)?.map(Packet::from)),
+		}
+	}
+
+	/// Returns the video track to its first sample; audio keeps its place.
+	#[cfg(target_os = "macos")]
+	fn restart_video(&mut self) {
+		match self {
+			Self::Mp4(mp4) => mp4.video_cursor = 0,
+			Self::Webm(webm) => webm.rewind(webm::Kind::Video),
 		}
 	}
 }
@@ -416,6 +417,13 @@ pub struct Decoder {
 	scratch: Vec<(f64, Picture)>,
 	video_done: bool,
 	audio_done: bool,
+	/// What a software decoder needs to take over from VideoToolbox, until a first picture
+	/// shows that VideoToolbox decodes the stream.
+	#[cfg(target_os = "macos")]
+	software: Option<(VideoConfig, u32, u32)>,
+	/// Makes the next VideoToolbox decode fail, as an unsupported profile would.
+	#[cfg(all(test, target_os = "macos"))]
+	pub(super) fail_toolbox: bool,
 }
 
 impl Decoder {
@@ -452,6 +460,12 @@ impl Decoder {
 			return Err(INVALID);
 		}
 		let (video, fitted) = open_video(&tracks, hardware)?;
+		#[cfg(target_os = "macos")]
+		let software = matches!(video, Video::Toolbox(_)).then_some((
+			tracks.video,
+			tracks.width,
+			tracks.height,
+		));
 		let audio = match &tracks.audio {
 			Some(track) => Some(audio::Decoder::new(track)?),
 			None => None,
@@ -478,6 +492,10 @@ impl Decoder {
 			ready: VecDeque::new(),
 			scratch: Vec::new(),
 			video_done: false,
+			#[cfg(target_os = "macos")]
+			software,
+			#[cfg(all(test, target_os = "macos"))]
+			fail_toolbox: false,
 		})
 	}
 
@@ -521,6 +539,10 @@ impl Decoder {
 	pub fn read_video(&mut self) -> Result<Option<Sample>, &'static str> {
 		loop {
 			if let Some((pts, picture)) = self.ready.pop_front() {
+				#[cfg(target_os = "macos")]
+				{
+					self.software = None;
+				}
 				return Ok(Some(match picture {
 					Held::Packed(picture) => Sample::Video { pts, picture },
 					#[cfg(target_os = "macos")]
@@ -545,6 +567,24 @@ impl Decoder {
 				#[cfg(target_os = "macos")]
 				(Video::Toolbox(decoder), packet) => decoder.decode(packet.as_ref(), &mut self.ready),
 			};
+			#[cfg(all(test, target_os = "macos"))]
+			let decoded = if std::mem::take(&mut self.fail_toolbox) {
+				Err(UNSUPPORTED)
+			} else {
+				decoded
+			};
+			// A VideoToolbox session can open and still refuse the stream's first packets
+			// (a profile the hardware lacks). Before any picture has been shown, the bundled
+			// decoder for the codec starts the track over; the first error stands otherwise.
+			#[cfg(target_os = "macos")]
+			if let (Err(error), Some((config, width, height))) = (&decoded, self.software.take()) {
+				let (video, _) = open_software(&config, width, height).map_err(|_| *error)?;
+				self.video = video;
+				self.demux.restart_video();
+				self.ready.clear();
+				self.video_done = false;
+				continue;
+			}
 			decoded?;
 			self.ready
 				.extend(self.scratch.drain(..).map(|(pts, mut picture)| {
@@ -604,16 +644,22 @@ fn open_video(tracks: &Tracks, hardware: bool) -> Result<(Video, (u32, u32)), &'
 		}
 	}
 	let _ = hardware;
-	let pixels = u64::from(tracks.width) * u64::from(tracks.height);
+	open_software(&tracks.video, tracks.width, tracks.height)
+}
+
+/// The bundled decoder for a codec, and the size of its pictures.
+fn open_software(
+	config: &VideoConfig,
+	width: u32,
+	height: u32,
+) -> Result<(Video, (u32, u32)), &'static str> {
+	let pixels = u64::from(width) * u64::from(height);
 	if pixels > MAX_SOURCE_PIXELS {
 		return Err(TOO_LARGE);
 	}
-	let factor = reduction(tracks.width, tracks.height)?;
-	let fitted = (
-		tracks.width.div_ceil(factor),
-		tracks.height.div_ceil(factor),
-	);
-	let video = match &tracks.video {
+	let factor = reduction(width, height)?;
+	let fitted = (width.div_ceil(factor), height.div_ceil(factor));
+	let video = match config {
 		// The record's first four bytes describe the stream; sequence header OBUs follow.
 		VideoConfig::Av1 { record } => {
 			Video::Av1(av1::Decoder::new(record.get(4..).unwrap_or(&[]))?)

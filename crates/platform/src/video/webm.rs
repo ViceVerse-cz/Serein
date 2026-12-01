@@ -21,6 +21,10 @@ const MAX_STEPS: usize = 1 << 20;
 /// Tail window searched for the last Cluster of a file that records no duration.
 const TAIL_WINDOW: u64 = 512 * 1024;
 const MAX_LACES: usize = 256;
+/// Largest audio block, laced frames included; video blocks share the sample cap.
+pub(super) const MAX_AUDIO_BLOCK: usize = 1024 * 1024;
+/// Elements walked to find the duration of a file that records none, at open.
+const DURATION_STEPS: usize = 1 << 16;
 const MAX_GROUP_CHILDREN: usize = 16;
 
 const EBML: u32 = 0x1a45_dfa3;
@@ -312,8 +316,13 @@ pub(super) fn read_header(source: &mut dyn ReadSeek, length: u64) -> Result<Head
 		_ => return Err(UNSUPPORTED),
 	};
 	at += size;
-	// Only Void elements may sit between the EBML header and the Segment.
+	// Only Void elements may sit between the EBML header and the Segment, and only a few.
+	let mut voids = 0;
 	let (segment, end) = loop {
+		voids += 1;
+		if voids > MAX_TOP_LEVEL {
+			return Err(INVALID);
+		}
 		let (bytes, len) = peek(source, at, length)?;
 		let (id, size, header) = element(&bytes[..len]).ok_or(INVALID)?;
 		let body = at + header as u64;
@@ -784,11 +793,15 @@ impl Demuxer {
 				continue;
 			}
 			self.cursors[index].need_key = false;
+			let limit = match kind {
+				Kind::Video => MAX_BYTES,
+				Kind::Audio => MAX_AUDIO_BLOCK,
+			};
 			let bytes = read_body(
 				self.source.as_mut(),
 				block.data_at,
 				block.data_len,
-				MAX_BYTES as u64,
+				limit as u64,
 			)?;
 			let step = match kind {
 				Kind::Video => self.header.video.as_ref().map(|track| track.frame_seconds),
@@ -811,17 +824,16 @@ impl Demuxer {
 		Err(INVALID)
 	}
 
-	/// Returns both tracks to the first Cluster.
-	pub(super) fn rewind(&mut self) {
-		for cursor in &mut self.cursors {
-			cursor.walk = Walk::at(self.first_cluster);
-			cursor.laced.clear();
-			cursor.need_key = false;
-		}
+	/// Returns one track to the first Cluster.
+	pub(super) fn rewind(&mut self, kind: Kind) {
+		let cursor = &mut self.cursors[kind as usize];
+		cursor.walk = Walk::at(self.first_cluster);
+		cursor.laced.clear();
+		cursor.need_key = false;
 	}
 
 	/// Moves both tracks to the Cluster holding the last indexed video keyframe at or
-	/// before `seconds`; without an index, to the last Cluster starting at or before it.
+	/// before `seconds`; without an index, to the one a bounded scan finds.
 	pub(super) fn seek(&mut self, seconds: f64) -> Result<(), &'static str> {
 		if !seconds.is_finite() || seconds < 0.0 {
 			return Err(INVALID);
@@ -901,23 +913,27 @@ impl Demuxer {
 		Ok(cues)
 	}
 
-	/// Bounded walk over Cluster headers for files without a usable index.
+	/// Bounded walk for files without a usable index: the last Cluster holding a video
+	/// keyframe at or before `target`. A Cluster is left as soon as its keyframe is found;
+	/// one without a keyframe is walked to its end and passed over, because decoding
+	/// cannot start inside it.
 	fn scan(&mut self, target: u64) -> u64 {
+		let video = self.number(Kind::Video);
 		let mut walk = Walk::at(self.first_cluster);
 		let (mut best, mut current) = (self.first_cluster, None);
 		for _ in 0..MAX_STEPS {
 			match self.step(&mut walk) {
 				Ok(Step::Cluster(at)) => current = Some(at),
-				Ok(Step::Time) => {
-					if walk.cluster_time > target {
+				Ok(Step::Time) if walk.cluster_time > target => break,
+				Ok(Step::Block(block)) if Some(block.track) == video => {
+					if block.time > target {
 						break;
 					}
-					if let Some(at) = current.take() {
+					if let (true, Some(at)) = (block.key, current.take()) {
 						best = at;
-					}
-					// A sized Cluster is hopped whole; an unsized one is walked block by block.
-					if walk.sized {
-						walk.at = walk.cluster_end;
+						if walk.sized {
+							walk.at = walk.cluster_end;
+						}
 					}
 				}
 				Ok(Step::End) | Err(_) => break,
@@ -928,48 +944,106 @@ impl Demuxer {
 	}
 
 	/// Streamed files record no duration: take the last video timestamp from the final
-	/// Cluster found in a bounded window at the end of the file.
+	/// Cluster found in a bounded window at the end of the file, or failing that from a
+	/// bounded walk over the whole file.
 	fn tail_duration(&mut self) -> Result<f64, &'static str> {
 		let video = self.number(Kind::Video).ok_or(UNSUPPORTED)?;
 		let end = self.header.end;
 		let start = end.saturating_sub(TAIL_WINDOW).max(self.first_cluster);
 		let window = read_body(self.source.as_mut(), start, end - start, TAIL_WINDOW)?;
 		let marker = CLUSTER.to_be_bytes();
-		let candidates = window
+		let candidates: Vec<u64> = window
 			.windows(4)
 			.enumerate()
 			.rev()
 			.filter(|(_, bytes)| *bytes == marker)
 			.map(|(offset, _)| start + offset as u64)
-			.take(64);
-		for candidate in candidates.collect::<Vec<_>>() {
+			.take(64)
+			.collect();
+		drop(window);
+		let mut steps = 0;
+		'candidates: for candidate in candidates {
 			let mut walk = Walk::at(candidate);
 			let mut last = None;
-			let complete = loop {
+			loop {
+				steps += 1;
+				if steps > DURATION_STEPS {
+					break 'candidates;
+				}
 				match self.step(&mut walk) {
-					Ok(Step::End) => break true,
+					Ok(Step::End) => break,
 					Ok(Step::Block(block)) if block.track == video => {
 						last = last.max(Some(block.time));
 					}
 					Ok(_) => {}
 					// The marker bytes were payload, not an element.
-					Err(_) => break false,
+					Err(_) => continue 'candidates,
 				}
-			};
-			if let (true, Some(last)) = (complete, last) {
-				let frame = self
-					.header
-					.video
-					.as_ref()
-					.map_or(0.0, |track| track.frame_seconds);
-				let duration = self.seconds(last) + if frame > 0.0 { frame } else { 1.0 / 30.0 };
-				if duration > MAX_SECONDS {
-					return Err(TOO_LONG);
-				}
-				return Ok(duration);
+			}
+			if let Some(last) = last {
+				return self.duration_after(last);
 			}
 		}
-		Err(UNSUPPORTED)
+		self.walked_duration(video)
+	}
+
+	/// The duration of a file whose last Cluster starts before the tail window, or whose
+	/// tail holds no video. Sized Clusters are hopped and only the last one is read block
+	/// by block; unsized ones have to be walked. When the step budget runs out first, or
+	/// the file is damaged part-way, the duration is extrapolated from the bytes covered:
+	/// an estimate keeps the attachment playable, and playback still ends with its frames.
+	fn walked_duration(&mut self, video: u64) -> Result<f64, &'static str> {
+		let end = self.header.end;
+		let mut walk = Walk::at(self.first_cluster);
+		let (mut last, mut cluster, mut hopped) = (None::<u64>, self.first_cluster, None);
+		let mut hop = true;
+		for _ in 0..DURATION_STEPS {
+			match self.step(&mut walk) {
+				Ok(Step::Cluster(at)) => cluster = at,
+				Ok(Step::Time) => {
+					last = last.max(Some(walk.cluster_time));
+					if hop && walk.sized {
+						hopped = Some(cluster);
+						walk.at = walk.cluster_end;
+					}
+				}
+				Ok(Step::Block(block)) if block.track == video => {
+					hopped = None;
+					last = last.max(Some(block.time));
+				}
+				Ok(Step::End) => match hopped.take() {
+					// The last Cluster was hopped: go back and read its blocks.
+					Some(at) => {
+						walk = Walk::at(at);
+						hop = false;
+					}
+					None => return self.duration_after(last.ok_or(UNSUPPORTED)?),
+				},
+				Ok(_) => {}
+				Err(_) => break,
+			}
+		}
+		let covered = walk.at.saturating_sub(self.first_cluster).max(1) as f64;
+		let share = (end - self.first_cluster) as f64 / covered;
+		let seconds = self.seconds(last.ok_or(UNSUPPORTED)?) * share.max(1.0);
+		if seconds > MAX_SECONDS {
+			return Err(TOO_LONG);
+		}
+		Ok(seconds.max(1.0 / 30.0))
+	}
+
+	/// The duration of a file whose last video frame starts at `last` ticks.
+	fn duration_after(&self, last: u64) -> Result<f64, &'static str> {
+		let frame = self
+			.header
+			.video
+			.as_ref()
+			.map_or(0.0, |track| track.frame_seconds);
+		let duration = self.seconds(last) + if frame > 0.0 { frame } else { 1.0 / 30.0 };
+		if duration > MAX_SECONDS {
+			return Err(TOO_LONG);
+		}
+		Ok(duration)
 	}
 }
 
@@ -1234,27 +1308,28 @@ mod tests {
 		);
 	}
 
-	#[test]
-	fn unsized_clusters_block_groups_and_missing_duration() {
-		// A streamed file: no duration, no index, Clusters without sizes.
-		let unsized_cluster = |time: u8, children: Vec<u8>| {
-			[
-				&CLUSTER.to_be_bytes()[..],
-				&[0xff],
-				&el(TIMESTAMP, &[time]),
-				&children,
-			]
-			.concat()
-		};
-		let group = |reference: bool, payload: &[u8]| {
-			let mut body = el(BLOCK, &[&[0x81, 0, 5, 0][..], payload].concat());
-			if reference {
-				body.extend_from_slice(&el(REFERENCE_BLOCK, &[0xff]));
-			}
-			el(BLOCK_GROUP, &body)
-		};
+	fn unsized_cluster(time: u8, children: Vec<u8>) -> Vec<u8> {
+		[
+			&CLUSTER.to_be_bytes()[..],
+			&[0xff],
+			&el(TIMESTAMP, &[time]),
+			&children,
+		]
+		.concat()
+	}
+
+	/// A BlockGroup at five ticks into its Cluster; a reference makes it a delta frame.
+	fn group(reference: bool, payload: &[u8]) -> Vec<u8> {
+		let mut body = el(BLOCK, &[&[0x81, 0, 5, 0][..], payload].concat());
+		if reference {
+			body.extend_from_slice(&el(REFERENCE_BLOCK, &[0xff]));
+		}
+		el(BLOCK_GROUP, &body)
+	}
+
+	/// A streamed file: no duration, no index, a Segment without a size.
+	fn streamed(clusters: &[Vec<u8>]) -> Vec<u8> {
 		let mut bytes = file(&[]);
-		// Streamed Segments have no size either; the first one here had a duration.
 		let info = bytes
 			.windows(4)
 			.position(|w| w == INFO.to_be_bytes())
@@ -1265,11 +1340,18 @@ mod tests {
 			.position(|w| w == SEGMENT.to_be_bytes())
 			.unwrap();
 		bytes[segment + 4] = 0xff;
-		bytes.extend_from_slice(&unsized_cluster(0, group(false, &[1])));
-		bytes.extend_from_slice(&unsized_cluster(
-			100,
-			[group(false, &[2]), group(true, &[3])].concat(),
-		));
+		for cluster in clusters {
+			bytes.extend_from_slice(cluster);
+		}
+		bytes
+	}
+
+	#[test]
+	fn unsized_clusters_block_groups_and_missing_duration() {
+		let bytes = streamed(&[
+			unsized_cluster(0, group(false, &[1])),
+			unsized_cluster(100, [group(false, &[2]), group(true, &[3])].concat()),
+		]);
 		let mut demuxer = Demuxer::open(Box::new(Cursor::new(bytes))).unwrap();
 		// Last block at 105 ms plus one assumed frame.
 		assert!((0.13..0.14).contains(&demuxer.header().duration));
@@ -1285,5 +1367,84 @@ mod tests {
 		// Without an index the scan lands on the second Cluster's keyframe.
 		demuxer.seek(0.12).unwrap();
 		assert_eq!(demuxer.next(Kind::Video).unwrap().unwrap().data, [2]);
+	}
+
+	/// Regression: a streamed file whose last Cluster starts before the 512 KiB tail
+	/// window was refused, which left WebM without a lane on macOS.
+	#[test]
+	fn duration_is_found_when_the_last_cluster_starts_before_the_tail_window() {
+		let big = vec![7; 300 * 1024];
+		let frames = [group(false, &big), group(true, &big), group(true, &big)].concat();
+		for cluster in [
+			unsized_cluster(100, frames.clone()),
+			el(CLUSTER, &[el(TIMESTAMP, &[100]), frames].concat()),
+		] {
+			let bytes = streamed(&[unsized_cluster(0, group(false, &[1])), cluster]);
+			let demuxer = Demuxer::open(Box::new(Cursor::new(bytes))).unwrap();
+			assert!((0.13..0.14).contains(&demuxer.header().duration));
+		}
+	}
+
+	/// Regression: a seek into a Cluster of delta frames found no keyframe and ended the
+	/// video; decoding has to restart from the earlier Cluster that holds one.
+	#[test]
+	fn seek_without_an_index_restarts_at_the_last_keyframe_cluster() {
+		let bytes = streamed(&[
+			unsized_cluster(0, group(false, &[1])),
+			unsized_cluster(100, group(true, &[2])),
+			el(
+				CLUSTER,
+				&[el(TIMESTAMP, &[200]), group(true, &[3])].concat(),
+			),
+		]);
+		let mut demuxer = Demuxer::open(Box::new(Cursor::new(bytes))).unwrap();
+		demuxer.seek(0.35).unwrap();
+		let mut seen = Vec::new();
+		while let Some(frame) = demuxer.next(Kind::Video).unwrap() {
+			seen.push(frame.data[0]);
+		}
+		assert_eq!(seen, [1, 2, 3]);
+	}
+
+	/// Regression: a header the owned lane refuses for its own reason (here a duration over
+	/// two hours) was reported on macOS as an unsupported codec.
+	#[cfg(target_os = "macos")]
+	#[test]
+	fn a_refused_header_reaches_the_user_with_its_own_reason() {
+		let mut bytes = file(&[el(
+			CLUSTER,
+			&[el(TIMESTAMP, &[0]), simple_block(0x80, &[1])].concat(),
+		)]);
+		let duration = bytes
+			.windows(3)
+			.position(|w| w == [0x44, 0x89, 0x84])
+			.unwrap();
+		bytes[duration + 3..duration + 7].copy_from_slice(&1e10_f32.to_be_bytes());
+		assert_eq!(
+			crate::video::open(Box::new(Cursor::new(bytes))).err(),
+			Some(TOO_LONG)
+		);
+	}
+
+	/// Regression: Void elements before the Segment were walked without a limit, one seek
+	/// each, so a small file of padding cost millions of reads.
+	#[test]
+	fn padding_before_the_segment_is_bounded() {
+		let padded = |voids: usize| {
+			let good = file(&[el(
+				CLUSTER,
+				&[el(TIMESTAMP, &[0]), simple_block(0x80, &[1])].concat(),
+			)]);
+			let segment = good
+				.windows(4)
+				.position(|w| w == SEGMENT.to_be_bytes())
+				.unwrap();
+			let mut bytes = good[..segment].to_vec();
+			bytes.extend([0xec, 0x80].repeat(voids));
+			bytes.extend_from_slice(&good[segment..]);
+			Demuxer::open(Box::new(Cursor::new(bytes))).map(|_| ())
+		};
+		assert_eq!(padded(3), Ok(()));
+		assert_eq!(padded(MAX_TOP_LEVEL + 1), Err(INVALID));
 	}
 }

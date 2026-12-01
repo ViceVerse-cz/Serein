@@ -186,6 +186,43 @@ fn hardware_and_software_av1_show_the_same_pictures() {
 	}
 }
 
+/// A VideoToolbox session that opens but refuses the first packet hands the track to the
+/// bundled decoder, which starts it over; a refusal after pictures were shown is an error.
+#[cfg(target_os = "macos")]
+#[test]
+fn software_takes_over_when_videotoolbox_refuses_the_first_packet() {
+	for bytes in [AV1_WEBM, AV1_MP4, H264_MOV] {
+		let expected = pictures(&mut open(bytes, false));
+		let mut decoder = open(bytes, true);
+		decoder.fail_toolbox = true;
+		let taken_over = pictures(&mut decoder);
+		assert_eq!(taken_over.len(), expected.len());
+		assert!(taken_over[0].1 == expected[0].1 && taken_over[0].0 == expected[0].0);
+		let mut decoder = open(bytes, true);
+		assert!(decoder.read_video().unwrap().is_some());
+		decoder.fail_toolbox = true;
+		assert_eq!(decoder.read_video().err(), Some(UNSUPPORTED));
+	}
+	// Nothing bundled decodes VP9: the refusal is reported as it is.
+	let mut decoder = open(VP9_WEBM, true);
+	decoder.fail_toolbox = true;
+	assert_eq!(decoder.read_video().err(), Some(UNSUPPORTED));
+}
+
+/// The decoder's own frames are bounded by bytes, not only by area: deep or unsubsampled
+/// streams are refused at sizes where 8-bit 4:2:0 is still decoded and halved.
+#[test]
+fn av1_frame_memory_is_bounded_by_depth_and_subsampling() {
+	use rav1d::include::dav1d::headers::{DAV1D_PIXEL_LAYOUT_I420, DAV1D_PIXEL_LAYOUT_I444};
+	let limit = 3 * MAX_LIVE_PIXELS;
+	let bytes = av1::frame_bytes;
+	assert!(bytes(3840, 2160, DAV1D_PIXEL_LAYOUT_I420, true) <= limit);
+	assert!(bytes(3840, 2160, DAV1D_PIXEL_LAYOUT_I444, false) <= limit);
+	assert!(bytes(5120, 2880, DAV1D_PIXEL_LAYOUT_I420, false) <= limit);
+	assert!(bytes(3840, 2160, DAV1D_PIXEL_LAYOUT_I444, true) > limit);
+	assert!(bytes(5120, 2880, DAV1D_PIXEL_LAYOUT_I420, true) > limit);
+}
+
 #[test]
 fn open_routes_each_fixture_to_a_lane_that_plays_it() {
 	let lane = |bytes: &'static [u8]| {

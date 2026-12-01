@@ -84,6 +84,9 @@ pub(super) fn route(
 	match os {
 		Os::Mac if ebml => match codec {
 			_ if owned => Route::Owned,
+			// A header the probe could not read: the owned lane reports why (too long,
+			// damaged, encrypted) instead of a codec the probe never saw.
+			VideoCodec::Other => Route::Owned,
 			VideoCodec::Vp8 => Route::Unsupported(VP8),
 			VideoCodec::H264 => Route::Unsupported(H264_HIGH_10),
 			_ => Route::Unsupported(CODEC),
@@ -154,6 +157,10 @@ mod tests {
 		assert_eq!(decide(Os::Mac, WebM, Vp9, false), Route::Owned);
 		assert_eq!(decide(Os::Mac, Matroska, Hevc, false), Route::Owned);
 		assert_eq!(decide(Os::Mac, WebM, Vp8, true), Route::Unsupported(VP8));
+		assert_eq!(
+			decide(Os::Mac, Matroska, VideoCodec::Other, true),
+			Route::Owned
+		);
 		// Windows and Linux: a missing decoder sends AV1 and H.264 to the bundled decoders
 		// and names what to install for the codecs Serein does not bundle.
 		for os in [Os::Windows, Os::Linux] {
