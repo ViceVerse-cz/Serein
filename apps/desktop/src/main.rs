@@ -58,6 +58,7 @@ mod server_settings_demo;
 mod sign_in;
 #[cfg(feature = "demo")]
 mod slash_demo;
+mod spelling;
 mod spotify;
 mod startup;
 mod sticker_upload;
@@ -1166,6 +1167,7 @@ struct Desktop {
 	game_activity: toggle_setting::Settings,
 	game_mentions: game_mentions::Loader,
 	registered_games: registered_games::Registered,
+	spelling: spelling::Spelling,
 	tray_setting: toggle_setting::Settings,
 	startup: startup::Startup,
 	/// Set by the startup G-SYNC check; taken once to offer the steady refresh rate.
@@ -1745,6 +1747,8 @@ fn align_undecorated_surface(window: &winit::window::Window) {
 }
 
 impl Desktop {
+	/// Installs fonts, emoji, icons, and the design theme, then starts the runtime and background stores.
+	/// In demo mode it loads fixture state instead; fails if emoji assets or the runtime cannot load.
 	fn new(
 		cc: &eframe::CreationContext<'_>,
 		demo: bool,
@@ -1852,6 +1856,8 @@ impl Desktop {
 					test_support::empty_channel_demo_state(
 						std::env::args().any(|arg| arg == "--demo-empty-channel-long"),
 					)
+				} else if std::env::args().any(|arg| arg == "--demo-embed-spacing") {
+					test_support::embed_spacing_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-chat") {
 					test_support::chat_demo_state()
 				} else {
@@ -2817,6 +2823,11 @@ impl Desktop {
 			} else {
 				registered_games::Registered::load()
 			},
+			spelling: if demo {
+				spelling::Spelling::default()
+			} else {
+				spelling::Spelling::start(&cc.egui_ctx)
+			},
 			tray_setting,
 			startup,
 			gsync,
@@ -3605,6 +3616,8 @@ impl Desktop {
 			.toasts
 			.push(ui::design::Level::Info, "Custom status cleared");
 	}
+	/// Refreshes the local game activity and sharing state, queuing a cache save when the preference
+	/// changes. Demo mode substitutes a fixed preview activity; repaints only when visible state changes.
 	fn sync_game_activity(&mut self, ctx: &egui::Context) {
 		let previous_sharing = (
 			self.messaging.discord_activity_sharing,
@@ -6352,6 +6365,9 @@ impl eframe::App for Desktop {
 		);
 		self.messaging.sync_reading_zoom(ctx);
 		self.poll(ctx);
+		if !self.fixture_only {
+			self.spelling.sync(&mut self.messaging);
+		}
 		#[cfg(feature = "demo")]
 		if self.demo_loading {
 			self.hold_demo_loading();

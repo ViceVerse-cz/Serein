@@ -948,6 +948,20 @@ fn mention_colors(ui: &egui::Ui, role_color: Option<u32>) -> (egui::Color32, egu
 	}
 }
 
+/// Colors a user reference from the mentioned member's live role data in this conversation.
+fn user_mention_colors(
+	ui: &egui::Ui,
+	source: Option<&crate::mentions::MentionSource<'_>>,
+	id: Id,
+) -> (egui::Color32, egui::Color32) {
+	let role_color = source
+		.filter(|_| {
+			crate::interface_tweaks::on(ui.ctx(), extensions::InterfaceTweak::UserMentionRoleColors)
+		})
+		.and_then(|source| source.state.live_member_name_color(source.channel, id));
+	mention_colors(ui, role_color)
+}
+
 fn channel_reference_name<'a>(
 	id: Id,
 	channels: &'a [model::Channel],
@@ -1997,14 +2011,14 @@ impl Formatted {
 					}
 					if let Some(id) = spans[start].1.mention {
 						reserve(ui);
-						let colors = crate::design::palette(ui);
+						let (color, background) = user_mention_colors(ui, render.source, id);
 						let user = crate::mentions::find_user(id, render.users, render.source);
 						let label = crate::mentions::mention_label(id, render.users, render.source);
 						let response = crate::channel_pill::mention(
 							ui,
 							&label,
-							colors.mention_text,
-							colors.mention_bg,
+							color,
+							background,
 							egui::Sense::click(),
 							render.line,
 							Some(&mut *render.surface),
@@ -3369,9 +3383,14 @@ impl Formatted {
 						})
 				});
 			let (display, format) = if let Some(id) = style.mention {
+				let (color, background) = user_mention_colors(ui, source, id);
 				(
 					crate::mentions::mention_label(id, users, source),
-					pill.clone(),
+					TextFormat {
+						color,
+						background,
+						..pill.clone()
+					},
 				)
 			} else if let Some(id) = style.game {
 				(
@@ -5902,6 +5921,102 @@ mod tests {
 			.count();
 		assert_eq!((pills, backgrounds), (2, 2));
 		output.drop_without_applying_deltas();
+	}
+
+	#[test]
+	fn user_mention_color_needs_an_enabled_tweak_and_same_scope_membership() {
+		use model::{Freshness, Member, MemberList, MemberSlot, permissions as p};
+
+		let mut state = test_support::demo_state();
+		let channel = Id(20);
+		let guild = Id(10);
+		let person = test_support::message(600, channel).author;
+		let id = person.id;
+		let color = 0x44_aa_88;
+		state.permissions.guilds.insert(
+			guild,
+			p::Guild {
+				id: guild,
+				owner: None,
+				member: None,
+				roles: Some(vec![p::Role {
+					id: Id(1000),
+					bits: 0,
+					name: "Fixture role".into(),
+					color,
+					secondary_color: None,
+					tertiary_color: None,
+					position: 1,
+					hoist: false,
+					managed: false,
+				}]),
+			},
+		);
+		state.members = Some(MemberList {
+			guild: Some(guild),
+			channel,
+			request: 1,
+			start: 0,
+			slots: vec![Some(MemberSlot::Person(Member {
+				user: person,
+				roles: vec![Id(1000)],
+				nick: None,
+				status: None,
+				custom_status: None,
+				activities: Vec::new(),
+				clients: Default::default(),
+			}))],
+			total: 1,
+			lazy: false,
+			freshness: Freshness::Fresh,
+			groups: Vec::new(),
+			ranges: Vec::new(),
+		});
+		let ctx = egui::Context::default();
+		let source = crate::mentions::MentionSource {
+			state: &state,
+			channel,
+		};
+		for enabled in [false, true] {
+			let tweaks = enabled.then_some(extensions::InterfaceTweak::UserMentionRoleColors);
+			crate::interface_tweaks::publish(
+				&ctx,
+				&std::sync::Arc::new(tweaks.into_iter().collect()),
+			);
+			let output = ctx.run_ui(Default::default(), |ui| {
+				let fallback = mention_colors(ui, None);
+				let colored = mention_colors(ui, Some(color));
+				assert_ne!(colored, fallback);
+				assert_eq!(
+					user_mention_colors(ui, Some(&source), id),
+					if enabled { colored } else { fallback }
+				);
+				assert_eq!(user_mention_colors(ui, None, id), fallback);
+				assert_eq!(
+					user_mention_colors(ui, Some(&source), Id(u64::MAX)),
+					fallback
+				);
+			});
+			output.drop_without_applying_deltas();
+		}
+		// The signed-in person's current assignment wins over their older member-list row.
+		state.user.as_mut().unwrap().id = id;
+		state.permissions.guilds.get_mut(&guild).unwrap().member = Some(p::Member {
+			roles: Vec::new(),
+			timeout_until: None,
+		});
+		let source = crate::mentions::MentionSource {
+			state: &state,
+			channel,
+		};
+		ctx.run_ui(Default::default(), |ui| {
+			assert_eq!(
+				user_mention_colors(ui, Some(&source), id),
+				mention_colors(ui, None),
+				"a removed own role must not color mentions using the stale list"
+			);
+		})
+		.drop_without_applying_deltas();
 	}
 
 	#[test]

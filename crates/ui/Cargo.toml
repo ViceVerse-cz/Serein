@@ -21,11 +21,15 @@ zeroize.workspace = true
 time = { workspace = true, features = ["local-offset"] }
 unicode-segmentation = "=1.13.3"
 unicode-bidi = "=0.3.18"
+unicode-general-category = "=1.1.0"
 fluent-templates = { version = "=0.15.1", default-features = false, features = ["macros", "walkdir"] }
 sys-locale = "=0.3.2"
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
 skrifa = { version = "=0.49.0", default-features = false, features = ["std"] }
+resvg = { version = "=0.48.1", default-features = false }
+spellbook = "=0.4.2"
+whatlang = { version = "=0.18.0", default-features = false }
 
 [dev-dependencies]
 test-support.workspace = true
