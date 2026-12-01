@@ -194,18 +194,26 @@ fn software_takes_over_when_videotoolbox_refuses_the_first_packet() {
 	for bytes in [AV1_WEBM, AV1_MP4, H264_MOV] {
 		let expected = pictures(&mut open(bytes, false));
 		let mut decoder = open(bytes, true);
-		decoder.fail_toolbox = true;
+		decoder.fail_toolbox = Some(0);
 		let taken_over = pictures(&mut decoder);
 		assert_eq!(taken_over.len(), expected.len());
 		assert!(taken_over[0].1 == expected[0].1 && taken_over[0].0 == expected[0].0);
 		let mut decoder = open(bytes, true);
 		assert!(decoder.read_video().unwrap().is_some());
-		decoder.fail_toolbox = true;
+		decoder.fail_toolbox = Some(0);
 		assert_eq!(decoder.read_video().err(), Some(UNSUPPORTED));
 	}
+	// Regression: a packet VideoToolbox accepted without releasing a picture (the first of
+	// a B-frame stream) used up the fallback, so a refusal of the next one ended playback.
+	let expected = pictures(&mut open(H264_MOV, false));
+	let mut decoder = open(H264_MOV, true);
+	decoder.fail_toolbox = Some(1);
+	let taken_over = pictures(&mut decoder);
+	assert_eq!(taken_over.len(), expected.len());
+	assert!(taken_over[0].1 == expected[0].1);
 	// Nothing bundled decodes VP9: the refusal is reported as it is.
 	let mut decoder = open(VP9_WEBM, true);
-	decoder.fail_toolbox = true;
+	decoder.fail_toolbox = Some(0);
 	assert_eq!(decoder.read_video().err(), Some(UNSUPPORTED));
 }
 
@@ -335,4 +343,59 @@ fn aac_media_clock_may_differ_from_the_sample_rate() {
 	assert_eq!(decoder.info().sample_rate, 48_000);
 	let (first, pcm) = audio(&mut decoder);
 	assert!(first.abs() < 0.001 && pcm.len() >= 140_000, "{}", pcm.len());
+}
+
+/// Regression: with negative composition offsets a picture can present before the decode
+/// time of a later packet, and the reorder buffers released pictures too early. Shifting
+/// every offset of the B-frame fixture down by the largest one keeps its order and makes
+/// most offsets negative.
+#[cfg(target_os = "macos")]
+#[test]
+fn negative_composition_offsets_keep_display_order() {
+	let mut bytes = H264_MOV.to_vec();
+	let ctts = bytes.windows(4).position(|tag| tag == b"ctts").unwrap();
+	let count = u32::from_be_bytes(bytes[ctts + 8..ctts + 12].try_into().unwrap()) as usize;
+	let offset = |bytes: &[u8], index: usize| {
+		let at = ctts + 16 + index * 8;
+		i32::from_be_bytes(bytes[at..at + 4].try_into().unwrap())
+	};
+	let largest = (0..count).map(|index| offset(&bytes, index)).max().unwrap();
+	assert!(largest > 0 && (0..count).any(|index| offset(&bytes, index) < largest));
+	bytes[ctts + 4] = 1;
+	for index in 0..count {
+		let at = ctts + 16 + index * 8;
+		let shifted = offset(&bytes, index) - largest;
+		bytes[at..at + 4].copy_from_slice(&shifted.to_be_bytes());
+	}
+	// The owned lane's VideoToolbox path; `pictures` checks the order.
+	let mut owned = Decoder::open_with(Box::new(Cursor::new(bytes.clone())), true).unwrap();
+	assert_eq!(pictures(&mut owned).len(), 72);
+	// The system decoder shares the rule.
+	let mut system = crate::video::apple::Decoder::open(Box::new(Cursor::new(bytes))).unwrap();
+	let (mut count, mut last) = (0, f64::NEG_INFINITY);
+	while let Some(Sample::Video { pts, .. }) = system.read_video().unwrap() {
+		assert!(pts > last, "{pts} after {last}");
+		last = pts;
+		count += 1;
+	}
+	assert_eq!(count, 72);
+}
+
+/// An OBU size may be padded to eight LEB128 bytes however small the value is.
+#[test]
+fn av1_obu_sizes_may_use_up_to_eight_bytes() {
+	// A temporal delimiter with an empty payload: size 0 in one, six and eight bytes.
+	assert_eq!(av1::check_sequences(&[0x12, 0x00]), Ok(()));
+	assert_eq!(
+		av1::check_sequences(&[0x12, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00]),
+		Ok(())
+	);
+	let eight = [0x12, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00];
+	assert_eq!(av1::check_sequences(&eight), Ok(()));
+	let nine = [0x12, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00];
+	assert_eq!(av1::check_sequences(&nine), Err(INVALID));
+	// A size past the end of the unit is refused, as is one beyond 32 bits.
+	assert_eq!(av1::check_sequences(&[0x12, 0x05, 0x00]), Err(INVALID));
+	let wide = [0x12, 0x80, 0x80, 0x80, 0x80, 0x10];
+	assert_eq!(av1::check_sequences(&wide), Err(INVALID));
 }

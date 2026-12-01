@@ -19,6 +19,8 @@ pub(super) struct Decoder {
 	ordered: bool,
 	reorder: Vec<apple::Decoded>,
 	last_dts: Option<i64>,
+	/// How far a picture may present before it decodes, in ticks; zero or negative.
+	lead: i64,
 }
 
 impl Decoder {
@@ -53,6 +55,7 @@ impl Decoder {
 			ordered,
 			reorder: Vec::new(),
 			last_dts: None,
+			lead: (tracks.lead * TIMESCALE).floor() as i64,
 		})
 	}
 
@@ -86,7 +89,8 @@ impl Decoder {
 			REORDER_UNTIMED
 		};
 		// The earliest held picture is final once decode time has passed its presentation
-		// time, once enough later pictures are held, or once the stream has ended.
+		// time (less the track's lead: later packets cannot present before that), once
+		// enough later pictures are held, or once the stream has ended.
 		while let Some((index, earliest)) = self
 			.reorder
 			.iter()
@@ -96,7 +100,9 @@ impl Decoder {
 			let settled = self.ordered
 				|| packet.is_none()
 				|| self.reorder.len() > depth
-				|| self.last_dts.is_some_and(|dts| earliest.pts <= dts);
+				|| self
+					.last_dts
+					.is_some_and(|dts| earliest.pts <= dts.saturating_add(self.lead));
 			if !settled {
 				break;
 			}

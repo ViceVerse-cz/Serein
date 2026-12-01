@@ -12,8 +12,9 @@ use rav1d::{
 		data::Dav1dData,
 		dav1d::{Dav1dContext, Dav1dLogger, Dav1dSettings},
 		headers::{
-			DAV1D_PIXEL_LAYOUT_I400, DAV1D_PIXEL_LAYOUT_I420, DAV1D_PIXEL_LAYOUT_I422,
-			DAV1D_PIXEL_LAYOUT_I444, Dav1dPixelLayout, Dav1dSequenceHeader,
+			DAV1D_MC_IDENTITY, DAV1D_PIXEL_LAYOUT_I400, DAV1D_PIXEL_LAYOUT_I420,
+			DAV1D_PIXEL_LAYOUT_I422, DAV1D_PIXEL_LAYOUT_I444, Dav1dPixelLayout,
+			Dav1dSequenceHeader,
 		},
 		picture::Dav1dPicture,
 	},
@@ -202,13 +203,14 @@ pub(super) fn frame_bytes(width: u64, height: u64, layout: Dav1dPixelLayout, dee
 /// Walks the OBUs of `data` and refuses a sequence header whose frames would exceed
 /// [`MAX_FRAME_BYTES`]. Each header is checked on its own: the decoder applies them in
 /// order, so one acceptable header must not vouch for another in the same unit.
-fn check_sequences(data: &[u8]) -> Result<(), &'static str> {
+pub(super) fn check_sequences(data: &[u8]) -> Result<(), &'static str> {
 	let mut rest = data;
 	while let Some(&first) = rest.first() {
 		// Header byte: forbidden bit, type (4), extension flag, has-size flag, reserved.
 		let mut header = 1 + usize::from(first & 4 != 0);
 		let size = if first & 2 != 0 {
-			// LEB128 size of the payload.
+			// LEB128 size of the payload: at most eight bytes, however small the value,
+			// and a value that fits 32 bits.
 			let mut size = 0_u64;
 			let mut shift = 0;
 			loop {
@@ -219,11 +221,11 @@ fn check_sequences(data: &[u8]) -> Result<(), &'static str> {
 				if byte & 0x80 == 0 {
 					break;
 				}
-				if shift > 28 {
+				if shift == 56 {
 					return Err(INVALID);
 				}
 			}
-			usize::try_from(size).map_err(|_| INVALID)?
+			u32::try_from(size).map_err(|_| INVALID)? as usize
 		} else {
 			rest.len().saturating_sub(header)
 		};
@@ -243,6 +245,11 @@ fn check_sequences(data: &[u8]) -> Result<(), &'static str> {
 			};
 			// A header the parser refuses is refused by the decoder as well.
 			if let Some(sequence) = parsed {
+				// Identity coefficients mean the planes are G, B and R; this lane only
+				// outputs YCbCr and would show them with the wrong colours.
+				if sequence.mtrx == DAV1D_MC_IDENTITY {
+					return Err(UNSUPPORTED);
+				}
 				let bytes = frame_bytes(
 					u64::try_from(sequence.max_width).map_err(|_| INVALID)?,
 					u64::try_from(sequence.max_height).map_err(|_| INVALID)?,

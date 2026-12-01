@@ -167,10 +167,13 @@ fn probe_moov(moov: &[u8], probe: &mut Probe) {
 					continue;
 				};
 				let handler = mp4::find_box(mdia, b"hdlr").and_then(|hdlr| hdlr.get(8..12));
+				// The description the track's chunks name, as the demuxer resolves it.
 				let entry = mp4::find_box(mdia, b"minf")
 					.and_then(|minf| mp4::find_box(minf, b"stbl"))
-					.and_then(|stbl| mp4::find_box(stbl, b"stsd"))
-					.and_then(|stsd| mp4::Boxes::new(stsd.get(8..)?).next());
+					.and_then(|stbl| {
+						let index = mp4::find_box(stbl, b"stsc").map_or(1, mp4::first_description);
+						mp4::sample_description(mp4::find_box(stbl, b"stsd")?, index)
+					});
 				match (handler, entry) {
 					(Some(b"vide"), Some((kind, entry))) if !video => {
 						video = true;
@@ -341,6 +344,7 @@ fn probe_webm(source: &mut dyn ReadSeek, length: u64) -> Probe {
 		probe.width = video.width;
 		probe.height = video.height;
 		probe.alpha = video.alpha;
+		probe.dolby_vision = video.dolby_vision;
 		probe.transfer = transfer(u32::from(video.colour.transfer));
 		if video.colour.bits > 0 {
 			probe.bit_depth = video.colour.bits;
@@ -441,11 +445,19 @@ mod tests {
 	#[test]
 	fn configuration_records_report_depth_hdr_and_dolby_vision() {
 		let mut probe = Probe::new(Container::Mp4);
-		// High 10 with one empty SPS/PPS list each, then 4:2:0 and 10-bit luma.
+		// High with empty SPS/PPS lists, then an extension naming 4:2:2 and 10-bit luma:
+		// neither is what the profile alone implies.
 		avcc(
-			&[1, 110, 0, 40, 0xff, 0xe0, 0, 0xfd, 0xfa, 0xf8],
+			&[1, 100, 0, 40, 0xff, 0xe0, 0, 0xfe, 0xfa, 0xf8],
 			&mut probe,
 		);
+		assert_eq!(
+			(probe.profile, probe.bit_depth, probe.subsampled),
+			(100, 10, false)
+		);
+		// High 10 without the extension falls back to the profile's depth.
+		let mut probe = Probe::new(Container::Mp4);
+		avcc(&[1, 110, 0, 40, 0xff, 0xe0, 0], &mut probe);
 		assert_eq!(
 			(probe.profile, probe.bit_depth, probe.subsampled),
 			(110, 10, true)

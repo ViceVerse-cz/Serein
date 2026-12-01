@@ -64,6 +64,17 @@ impl<C> Track<C> {
 	pub fn ticks(&self, seconds: f64) -> i64 {
 		(seconds * f64::from(self.timescale)).round() as i64
 	}
+	/// How far, in ticks, a sample may present before it decodes: zero unless the track
+	/// uses negative composition offsets. No sample decoded after time `t` presents before
+	/// `t` plus this, which is what lets a reorder buffer release a picture.
+	pub fn lead(&self) -> i64 {
+		self.samples
+			.iter()
+			.map(|sample| sample.pts.saturating_sub_unsigned(sample.dts))
+			.min()
+			.unwrap_or(0)
+			.min(0)
+	}
 }
 
 pub(super) struct VideoTrack {
@@ -244,8 +255,15 @@ fn parse_trak(trak: &[u8], length: u64) -> Result<Option<Parsed>, &'static str> 
 		return Err(INVALID);
 	}
 	let stsd = tables.stsd.ok_or(INVALID)?;
+	// One sample description for the whole track: the one its chunks name. A track that
+	// switches descriptions part-way would need a decoder per description.
+	let description = tables.stsc.first().map_or(1, |entry| entry.2);
+	if tables.stsc.iter().any(|entry| entry.2 != description) {
+		return Err(UNSUPPORTED);
+	}
+	let entry = sample_description(stsd, description).ok_or(UNSUPPORTED)?;
 	if is_video {
-		let (codec, width, height) = parse_visual_entry(stsd)?;
+		let (codec, width, height) = parse_visual_entry(entry)?;
 		return Ok(Some(Parsed::Video(VideoTrack {
 			track: Track {
 				codec,
@@ -257,9 +275,7 @@ fn parse_trak(trak: &[u8], length: u64) -> Result<Option<Parsed>, &'static str> 
 			rotation,
 		})));
 	}
-	let Some((codec, sample_rate, channels)) = parse_audio_entry(stsd)? else {
-		return Err(UNSUPPORTED);
-	};
+	let (codec, sample_rate, channels) = parse_audio_entry(entry)?;
 	Ok(Some(Parsed::Audio(AudioTrack {
 		track: Track {
 			codec,
@@ -323,7 +339,8 @@ struct Tables<'a> {
 	stsd: Option<&'a [u8]>,
 	stts: Vec<(u32, u32)>,
 	ctts: Vec<(u32, i32)>,
-	stsc: Vec<(u32, u32)>,
+	/// (first chunk, samples per chunk, sample description index).
+	stsc: Vec<(u32, u32, u32)>,
 	sizes: Sizes,
 	chunks: Vec<u64>,
 	sync: Option<Vec<u32>>,
@@ -353,7 +370,7 @@ fn parse_stbl(stbl: &[u8]) -> Result<Tables<'_>, &'static str> {
 			}
 			b"stsc" => {
 				tables.stsc = read_entries(body, 12, |b, at| {
-					Ok((read_u32(b, at)?, read_u32(b, at + 4)?))
+					Ok((read_u32(b, at)?, read_u32(b, at + 4)?, read_u32(b, at + 8)?))
 				})?;
 			}
 			b"stsz" => {
@@ -413,7 +430,7 @@ fn build_samples(tables: &Tables<'_>, length: u64) -> Result<Vec<SampleEntry>, &
 	let mut samples = Vec::with_capacity(count);
 	// Chunk runs: entry i applies from first_chunk(i) until first_chunk(i + 1).
 	let mut index = 0;
-	'chunks: for (run, &(first_chunk, per_chunk)) in tables.stsc.iter().enumerate() {
+	'chunks: for (run, &(first_chunk, per_chunk, _)) in tables.stsc.iter().enumerate() {
 		let next_first = tables
 			.stsc
 			.get(run + 1)
@@ -498,37 +515,44 @@ fn build_samples(tables: &Tables<'_>, length: u64) -> Result<Vec<SampleEntry>, &
 	Ok(samples)
 }
 
-fn parse_visual_entry(stsd: &[u8]) -> Result<(VideoCodec, u32, u32), &'static str> {
-	let entries = Boxes::new(stsd.get(8..).ok_or(INVALID)?);
-	for (kind, body) in entries {
-		// Visual sample entry: 6 reserved, data-reference index, 16 predefined/reserved bytes,
-		// width, height, then resolution/frame count/name/depth fields before child boxes.
-		let width = u32::from(read_u16(body, 24)?);
-		let height = u32::from(read_u16(body, 26)?);
-		let children = body.get(78..).ok_or(INVALID)?;
-		let codec = match &kind {
-			b"avc1" | b"avc3" => {
-				let avcc = find_box(children, b"avcC").ok_or(UNSUPPORTED)?;
-				parse_avcc(avcc)?
-			}
-			b"hvc1" | b"hev1" => {
-				let hvcc = find_box(children, b"hvcC").ok_or(UNSUPPORTED)?;
-				parse_hvcc(hvcc)?
-			}
-			b"av01" => VideoCodec::Av1 {
-				config: codec_record(children, b"av1C", 4)?,
-			},
-			b"vp09" => VideoCodec::Vp9 {
-				config: codec_record(children, b"vpcC", 8)?,
-			},
-			b"encv" => return Err(UNSUPPORTED),
-			_ => continue,
-		};
-		// Source metadata is not a playback surface; the decoder requests bounded output.
-		super::playback_dimensions(width, height)?;
-		return Ok((codec, width, height));
-	}
-	Err(UNSUPPORTED)
+/// The entry of a sample description table that chunks refer to by its one-based `index`.
+pub(super) fn sample_description(stsd: &[u8], index: u32) -> Option<([u8; 4], &[u8])> {
+	Boxes::new(stsd.get(8..)?).nth(usize::try_from(index.checked_sub(1)?).ok()?)
+}
+
+/// The sample description index the first chunk of a `stsc` table names.
+pub(super) fn first_description(stsc: &[u8]) -> u32 {
+	read_u32(stsc, 16).unwrap_or(1)
+}
+
+fn parse_visual_entry(
+	(kind, body): ([u8; 4], &[u8]),
+) -> Result<(VideoCodec, u32, u32), &'static str> {
+	// Visual sample entry: 6 reserved, data-reference index, 16 predefined/reserved bytes,
+	// width, height, then resolution/frame count/name/depth fields before child boxes.
+	let width = u32::from(read_u16(body, 24)?);
+	let height = u32::from(read_u16(body, 26)?);
+	let children = body.get(78..).ok_or(INVALID)?;
+	let codec = match &kind {
+		b"avc1" | b"avc3" => {
+			let avcc = find_box(children, b"avcC").ok_or(UNSUPPORTED)?;
+			parse_avcc(avcc)?
+		}
+		b"hvc1" | b"hev1" => {
+			let hvcc = find_box(children, b"hvcC").ok_or(UNSUPPORTED)?;
+			parse_hvcc(hvcc)?
+		}
+		b"av01" => VideoCodec::Av1 {
+			config: codec_record(children, b"av1C", 4)?,
+		},
+		b"vp09" => VideoCodec::Vp9 {
+			config: codec_record(children, b"vpcC", 8)?,
+		},
+		_ => return Err(UNSUPPORTED),
+	};
+	// Source metadata is not a playback surface; the decoder requests bounded output.
+	super::playback_dimensions(width, height)?;
+	Ok((codec, width, height))
 }
 
 /// A bounded copy of one codec configuration box.
@@ -600,12 +624,11 @@ fn read_parameter_sets(
 	Ok(at)
 }
 
-/// Only the first sample description counts; unknown audio codecs (including encrypted
-/// `enca` entries) are reported as unsupported rather than played silently.
-fn parse_audio_entry(stsd: &[u8]) -> Result<Option<(AudioCodec, u32, u16)>, &'static str> {
-	let Some((kind, body)) = Boxes::new(stsd.get(8..).ok_or(INVALID)?).next() else {
-		return Ok(None);
-	};
+/// Unknown audio codecs (including encrypted `enca` entries) are reported as unsupported
+/// rather than played silently.
+fn parse_audio_entry(
+	(kind, body): ([u8; 4], &[u8]),
+) -> Result<(AudioCodec, u32, u16), &'static str> {
 	let version = read_u16(body, 8)?;
 	let mut channels = read_u16(body, 16)?;
 	let mut sample_rate = read_u32(body, 24)? >> 16;
@@ -674,7 +697,7 @@ fn parse_audio_entry(stsd: &[u8]) -> Result<Option<(AudioCodec, u32, u16)>, &'st
 	if !(8000..=96_000).contains(&sample_rate) || !(1..=2).contains(&channels) {
 		return Err(UNSUPPORTED);
 	}
-	Ok(Some((codec, sample_rate, channels)))
+	Ok((codec, sample_rate, channels))
 }
 
 /// MPEG-4 elementary stream descriptor: the ES_Descriptor wraps a DecoderConfigDescriptor
@@ -730,6 +753,8 @@ pub(super) fn decoder_config(esds: &[u8]) -> Result<&[u8], &'static str> {
 	if flags & 0x20 != 0 {
 		at += 2;
 	}
+	// Children are read from the parent descriptor only, never from what follows it.
+	let esds = &esds[..end];
 	while at < end {
 		let (tag, size, header) = descriptor(esds, at)?;
 		at += header;
@@ -885,8 +910,9 @@ impl<'a> Iterator for Boxes<'a> {
 		if size < header_len {
 			return None;
 		}
-		let body = self.bytes.get(self.at + header_len..self.at + size)?;
-		self.at += size;
+		let end = self.at.checked_add(size)?;
+		let body = self.bytes.get(self.at + header_len..end)?;
+		self.at = end;
 		Some((kind, body))
 	}
 }
@@ -994,5 +1020,49 @@ mod tests {
 		assert!(parse(&mut truncated, 64).is_err());
 		let mut junk = std::io::Cursor::new(vec![0_u8; 64]);
 		assert!(parse(&mut junk, 64).is_err());
+	}
+
+	#[test]
+	fn nested_sizes_cannot_escape_their_parent_or_overflow() {
+		// A box after a valid sibling claiming nearly the whole address space ends the walk.
+		let mut bytes = [
+			&8_u32.to_be_bytes()[..],
+			b"free",
+			&1_u32.to_be_bytes(),
+			b"huge",
+		]
+		.concat();
+		bytes.extend_from_slice(&u64::MAX.to_be_bytes());
+		assert_eq!(Boxes::new(&bytes).count(), 1);
+		// An ES descriptor of five bytes whose decoder configuration claims six more: the
+		// bytes exist in the box but not in the descriptor.
+		let escaping = [
+			0, 0, 0, 0, 0x03, 0x05, 0, 0, 0, 0x04, 0x06, 1, 2, 3, 4, 5, 6,
+		];
+		assert_eq!(decoder_config(&escaping), Err(INVALID));
+		let contained = [
+			0, 0, 0, 0, 0x03, 0x0b, 0, 0, 0, 0x04, 0x06, 1, 2, 3, 4, 5, 6,
+		];
+		assert_eq!(decoder_config(&contained), Ok(&[1, 2, 3, 4, 5, 6][..]));
+	}
+
+	/// The description that counts is the one the chunks name, not the first in the table.
+	#[test]
+	fn the_sample_description_is_the_one_chunks_refer_to() {
+		let entry = |kind: &[u8; 4]| [&16_u32.to_be_bytes()[..], kind, &[0; 8]].concat();
+		let stsd = [
+			&[0, 0, 0, 0, 0, 0, 0, 2][..],
+			&entry(b"xxxx"),
+			&entry(b"av01"),
+		]
+		.concat();
+		let kind = |index| sample_description(&stsd, index).map(|(kind, _)| kind);
+		assert_eq!(kind(1), Some(*b"xxxx"));
+		assert_eq!(kind(2), Some(*b"av01"));
+		assert_eq!((kind(0), kind(3)), (None, None));
+		// Version and flags, one entry: first chunk 1, three samples, description 2.
+		let stsc = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 2];
+		assert_eq!(first_description(&stsc), 2);
+		assert_eq!(first_description(&stsc[..8]), 1);
 	}
 }

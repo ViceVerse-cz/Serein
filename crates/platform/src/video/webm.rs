@@ -46,6 +46,9 @@ const CODEC_PRIVATE: u32 = 0x63a2;
 const DEFAULT_DURATION: u32 = 0x23_e383;
 const CODEC_DELAY: u32 = 0x56aa;
 const CONTENT_ENCODINGS: u32 = 0x6d80;
+const BLOCK_ADDITION_MAPPING: u32 = 0x41e4;
+const BLOCK_ADD_ID_TYPE: u32 = 0x41e7;
+const BLOCK_ADD_ID_EXTRA_DATA: u32 = 0x41ed;
 const VIDEO: u32 = 0xe0;
 const PIXEL_WIDTH: u32 = 0xb0;
 const PIXEL_HEIGHT: u32 = 0xba;
@@ -145,6 +148,8 @@ pub(super) struct VideoTrack {
 	pub height: u32,
 	pub colour: Colour,
 	pub alpha: bool,
+	/// Dolby Vision profile from a `dvcC`/`dvvC` block-addition mapping.
+	pub dolby_vision: Option<u8>,
 	/// Seconds per frame, zero when the muxer did not say.
 	pub frame_seconds: f64,
 }
@@ -356,6 +361,8 @@ pub(super) fn read_header(source: &mut dyn ReadSeek, length: u64) -> Result<Head
 		cues: None,
 	};
 	let mut ticks = 0.0;
+	// Where the SeekHead says Info and Tracks are, until the walk has met them.
+	let mut referenced = [None, None];
 	let mut at = segment;
 	for _ in 0..MAX_TOP_LEVEL {
 		if at >= end {
@@ -388,44 +395,56 @@ pub(super) fn read_header(source: &mut dyn ReadSeek, length: u64) -> Result<Head
 							_ => {}
 						}
 					}
-					if target == Some(&CUES.to_be_bytes()[..])
-						&& let Some(position) = position
-					{
-						out.cues = segment.checked_add(position).filter(|at| *at < end);
+					let at = position
+						.and_then(|position| segment.checked_add(position))
+						.filter(|at| *at < end);
+					if target == Some(&CUES.to_be_bytes()[..]) {
+						out.cues = at;
+					} else if target == Some(&INFO.to_be_bytes()[..]) {
+						referenced[0] = at;
+					} else if target == Some(&TRACKS.to_be_bytes()[..]) {
+						referenced[1] = at;
 					}
 				}
 			}
 			INFO => {
-				let bytes = read_body(source, body, size, MAX_HEADER_ELEMENT)?;
-				for (id, body) in Elements::new(&bytes) {
-					match id {
-						TIMESTAMP_SCALE => out.scale = unsigned(body)?,
-						DURATION => ticks = float(body)?,
-						_ => {}
-					}
-				}
+				referenced[0] = None;
+				info(
+					&read_body(source, body, size, MAX_HEADER_ELEMENT)?,
+					&mut out,
+					&mut ticks,
+				)?;
 			}
 			TRACKS => {
-				let bytes = read_body(source, body, size, MAX_HEADER_ELEMENT)?;
-				for (_, entry) in Elements::new(&bytes)
-					.filter(|(id, _)| *id == TRACK_ENTRY)
-					.take(MAX_TRACKS)
-				{
-					match track(entry)? {
-						Some(Track::Video(track)) if out.video.is_none() => {
-							out.video = Some(track);
-						}
-						Some(Track::Audio(track)) if out.audio.is_none() => {
-							out.audio = Some(track);
-						}
-						_ => {}
-					}
-				}
+				referenced[1] = None;
+				tracks(
+					&read_body(source, body, size, MAX_HEADER_ELEMENT)?,
+					&mut out,
+				)?;
 			}
 			CUES => out.cues = Some(at),
 			_ => {}
 		}
 		at = next;
+	}
+	// Info and Tracks may follow the first Cluster when the SeekHead points at them.
+	for (wanted, at) in [INFO, TRACKS].into_iter().zip(referenced) {
+		let Some(at) = at else {
+			continue;
+		};
+		let (bytes, len) = peek(source, at, end)?;
+		let (id, size, header) = element(&bytes[..len]).ok_or(INVALID)?;
+		let body = at + header as u64;
+		let size = size.ok_or(INVALID)?;
+		if id != wanted || body.checked_add(size).is_none_or(|next| next > end) {
+			return Err(INVALID);
+		}
+		let bytes = read_body(source, body, size, MAX_HEADER_ELEMENT)?;
+		if wanted == INFO {
+			info(&bytes, &mut out, &mut ticks)?;
+		} else {
+			tracks(&bytes, &mut out)?;
+		}
 	}
 	// A tick longer than a second or a zero scale cannot describe video timing.
 	if out.scale == 0 || out.scale > 1_000_000_000 {
@@ -442,6 +461,31 @@ pub(super) fn read_header(source: &mut dyn ReadSeek, length: u64) -> Result<Head
 	Ok(out)
 }
 
+fn info(bytes: &[u8], out: &mut Header, ticks: &mut f64) -> Result<(), &'static str> {
+	for (id, body) in Elements::new(bytes) {
+		match id {
+			TIMESTAMP_SCALE => out.scale = unsigned(body)?,
+			DURATION => *ticks = float(body)?,
+			_ => {}
+		}
+	}
+	Ok(())
+}
+
+fn tracks(bytes: &[u8], out: &mut Header) -> Result<(), &'static str> {
+	for (_, entry) in Elements::new(bytes)
+		.filter(|(id, _)| *id == TRACK_ENTRY)
+		.take(MAX_TRACKS)
+	{
+		match track(entry)? {
+			Some(Track::Video(track)) if out.video.is_none() => out.video = Some(track),
+			Some(Track::Audio(track)) if out.audio.is_none() => out.audio = Some(track),
+			_ => {}
+		}
+	}
+	Ok(())
+}
+
 enum Track {
 	Video(VideoTrack),
 	Audio(AudioTrack),
@@ -452,8 +496,25 @@ fn track(entry: &[u8]) -> Result<Option<Track>, &'static str> {
 	let mut private = Vec::new();
 	let (mut default_duration, mut codec_delay) = (0, 0);
 	let (mut video, mut audio) = (None, None);
+	let mut dolby_vision = None;
 	for (id, body) in Elements::new(entry) {
 		match id {
+			BLOCK_ADDITION_MAPPING => {
+				let (mut kind, mut extra) = (0, None);
+				for (id, body) in Elements::new(body) {
+					match id {
+						BLOCK_ADD_ID_TYPE => kind = unsigned(body)?,
+						BLOCK_ADD_ID_EXTRA_DATA => extra = Some(body),
+						_ => {}
+					}
+				}
+				// The record's third byte holds the profile in its top seven bits.
+				if [*b"dvcC", *b"dvvC"].contains(&(kind as u32).to_be_bytes())
+					&& let Some(byte) = extra.and_then(|extra| extra.get(2))
+				{
+					dolby_vision = Some(byte >> 1);
+				}
+			}
 			TRACK_NUMBER => number = unsigned(body)?,
 			TRACK_TYPE => kind = unsigned(body)?,
 			CODEC_ID => {
@@ -519,6 +580,7 @@ fn track(entry: &[u8]) -> Result<Option<Track>, &'static str> {
 				height: u32::try_from(height).map_err(|_| INVALID)?,
 				colour,
 				alpha,
+				dolby_vision,
 				frame_seconds,
 			})))
 		}
@@ -686,6 +748,10 @@ impl Demuxer {
 		let start = walk.at;
 		let body = start + header as u64;
 		if id == CLUSTER {
+			// A sized Cluster cannot hold another one.
+			if walk.in_cluster && walk.sized {
+				return Err(INVALID);
+			}
 			walk.cluster_end = match size {
 				Some(size) => body
 					.checked_add(size)
@@ -758,6 +824,10 @@ impl Demuxer {
 						_ => {}
 					}
 					at = child_end;
+				}
+				// A group with children left unread might still hold a reference.
+				if at < next {
+					return Err(INVALID);
 				}
 				match found {
 					Some(mut block) => {
@@ -832,31 +902,43 @@ impl Demuxer {
 		cursor.need_key = false;
 	}
 
-	/// Moves both tracks to the Cluster holding the last indexed video keyframe at or
-	/// before `seconds`; without an index, to the one a bounded scan finds.
-	pub(super) fn seek(&mut self, seconds: f64) -> Result<(), &'static str> {
-		if !seconds.is_finite() || seconds < 0.0 {
+	/// Moves the video track to the Cluster holding the last indexed video keyframe at or
+	/// before `seconds`; without a usable index, to the one a bounded scan finds. The audio
+	/// track starts `pre_roll` seconds earlier by the same rule, so a decoder that needs
+	/// warm-up has audio to discard before the target.
+	pub(super) fn seek(&mut self, seconds: f64, pre_roll: f64) -> Result<(), &'static str> {
+		if !seconds.is_finite() || seconds < 0.0 || !pre_roll.is_finite() {
 			return Err(INVALID);
 		}
-		let target = (seconds * 1e9 / self.header.scale as f64) as u64;
+		let ticks = |seconds: f64| (seconds.max(0.0) * 1e9 / self.header.scale as f64) as u64;
+		let targets = [ticks(seconds), ticks(seconds - pre_roll.max(0.0))];
 		if self.cues.is_none() {
 			self.cues = Some(self.read_cues().unwrap_or_default());
 		}
 		let cues = self.cues.as_deref().unwrap_or_default();
-		let at = if cues.is_empty() {
-			self.scan(target)
-		} else {
+		let indexed = targets.map(|target| {
 			cues.iter()
 				.rev()
 				.find(|(time, _)| *time <= target)
 				.map_or(self.first_cluster, |(_, at)| *at)
-		};
-		for cursor in &mut self.cursors {
+		});
+		// An index entry that does not lead to a Cluster would end the video at once.
+		let usable =
+			!cues.is_empty() && self.starts_cluster(indexed[0]) && self.starts_cluster(indexed[1]);
+		let starts = if usable { indexed } else { self.scan(targets) };
+		for (cursor, at) in self.cursors.iter_mut().zip(starts) {
 			cursor.walk = Walk::at(at);
 			cursor.laced.clear();
 		}
 		self.cursors[Kind::Video as usize].need_key = true;
 		Ok(())
+	}
+
+	fn starts_cluster(&mut self, at: u64) -> bool {
+		peek(self.source.as_mut(), at, self.header.end)
+			.ok()
+			.and_then(|(bytes, len)| element(&bytes[..len]))
+			.is_some_and(|(id, _, _)| id == CLUSTER)
 	}
 
 	fn read_cues(&mut self) -> Result<Vec<(u64, u64)>, &'static str> {
@@ -913,24 +995,31 @@ impl Demuxer {
 		Ok(cues)
 	}
 
-	/// Bounded walk for files without a usable index: the last Cluster holding a video
-	/// keyframe at or before `target`. A Cluster is left as soon as its keyframe is found;
-	/// one without a keyframe is walked to its end and passed over, because decoding
-	/// cannot start inside it.
-	fn scan(&mut self, target: u64) -> u64 {
+	/// Bounded walk for files without a usable index: for each target, the last Cluster
+	/// holding a video keyframe at or before it; `targets[1]` is the earlier one. A Cluster
+	/// is left as soon as its keyframe is found; one without a keyframe is walked to its
+	/// end and passed over, because decoding cannot start inside it.
+	fn scan(&mut self, targets: [u64; 2]) -> [u64; 2] {
 		let video = self.number(Kind::Video);
 		let mut walk = Walk::at(self.first_cluster);
-		let (mut best, mut current) = (self.first_cluster, None);
+		let (mut best, mut current) = ([self.first_cluster; 2], None);
 		for _ in 0..MAX_STEPS {
 			match self.step(&mut walk) {
 				Ok(Step::Cluster(at)) => current = Some(at),
-				Ok(Step::Time) if walk.cluster_time > target => break,
+				// A block may sit up to 32,768 ticks before its Cluster's timestamp.
+				Ok(Step::Time) if walk.cluster_time > targets[0].saturating_add(32_768) => break,
 				Ok(Step::Block(block)) if Some(block.track) == video => {
-					if block.time > target {
+					if block.time > targets[0] {
 						break;
 					}
-					if let (true, Some(at)) = (block.key, current.take()) {
-						best = at;
+					// The Cluster stays a candidate until one of its blocks is a keyframe.
+					if block.key
+						&& let Some(at) = current.take()
+					{
+						best[0] = at;
+						if block.time <= targets[1] {
+							best[1] = at;
+						}
 						if walk.sized {
 							walk.at = walk.cluster_end;
 						}
@@ -1216,7 +1305,7 @@ mod tests {
 		}
 		assert!(audios > 90, "{audios}");
 		// The index leads to the keyframe at one second; the scan finds the same Cluster.
-		demuxer.seek(1.5).unwrap();
+		demuxer.seek(1.5, 0.0).unwrap();
 		let frame = demuxer.next(Kind::Video).unwrap().unwrap();
 		assert!(
 			frame.key && (0.9..=1.5).contains(&frame.pts),
@@ -1233,8 +1322,18 @@ mod tests {
 			.find(|(time, _)| *time <= target)
 			.unwrap()
 			.1;
-		assert_eq!(demuxer.scan(target), indexed);
-		assert!(demuxer.seek(f64::NAN).is_err());
+		assert_eq!(demuxer.scan([target; 2]), [indexed; 2]);
+		assert!(demuxer.seek(f64::NAN, 0.0).is_err());
+		// Audio that needs warm-up starts a keyframe Cluster earlier when the target sits
+		// at the start of one; video still starts at its keyframe.
+		demuxer.seek(1.0, 0.0).unwrap();
+		let unwarmed = demuxer.next(Kind::Audio).unwrap().unwrap().pts;
+		assert!((0.95..=1.01).contains(&unwarmed), "{unwarmed}");
+		demuxer.seek(1.0, 0.08).unwrap();
+		let warmed = demuxer.next(Kind::Audio).unwrap().unwrap().pts;
+		assert!(warmed <= 0.92, "{warmed}");
+		let frame = demuxer.next(Kind::Video).unwrap().unwrap();
+		assert!(frame.key && (frame.pts - 1.0).abs() < 0.001);
 	}
 
 	#[test]
@@ -1320,7 +1419,12 @@ mod tests {
 
 	/// A BlockGroup at five ticks into its Cluster; a reference makes it a delta frame.
 	fn group(reference: bool, payload: &[u8]) -> Vec<u8> {
-		let mut body = el(BLOCK, &[&[0x81, 0, 5, 0][..], payload].concat());
+		group_at(5, reference, payload)
+	}
+
+	fn group_at(relative: i16, reference: bool, payload: &[u8]) -> Vec<u8> {
+		let [high, low] = relative.to_be_bytes();
+		let mut body = el(BLOCK, &[&[0x81, high, low, 0][..], payload].concat());
 		if reference {
 			body.extend_from_slice(&el(REFERENCE_BLOCK, &[0xff]));
 		}
@@ -1365,7 +1469,7 @@ mod tests {
 		}
 		assert_eq!(seen, [(1, true, 5), (2, true, 105), (3, false, 105)]);
 		// Without an index the scan lands on the second Cluster's keyframe.
-		demuxer.seek(0.12).unwrap();
+		demuxer.seek(0.12, 0.0).unwrap();
 		assert_eq!(demuxer.next(Kind::Video).unwrap().unwrap().data, [2]);
 	}
 
@@ -1398,7 +1502,7 @@ mod tests {
 			),
 		]);
 		let mut demuxer = Demuxer::open(Box::new(Cursor::new(bytes))).unwrap();
-		demuxer.seek(0.35).unwrap();
+		demuxer.seek(0.35, 0.0).unwrap();
 		let mut seen = Vec::new();
 		while let Some(frame) = demuxer.next(Kind::Video).unwrap() {
 			seen.push(frame.data[0]);
@@ -1446,5 +1550,141 @@ mod tests {
 		};
 		assert_eq!(padded(3), Ok(()));
 		assert_eq!(padded(MAX_TOP_LEVEL + 1), Err(INVALID));
+	}
+
+	/// Review regressions in the keyframe scan: a Cluster whose first video block is a
+	/// delta frame lost its place as a candidate, and a Cluster timestamp past the target
+	/// stopped the scan although its blocks sit before it.
+	#[test]
+	fn scan_finds_a_late_keyframe_in_a_cluster_stamped_after_the_target() {
+		let bytes = streamed(&[
+			unsized_cluster(0, group(false, &[1])),
+			unsized_cluster(
+				120,
+				[group_at(-40, true, &[2]), group_at(-30, false, &[3])].concat(),
+			),
+		]);
+		let mut demuxer = Demuxer::open(Box::new(Cursor::new(bytes))).unwrap();
+		demuxer.seek(0.1, 0.0).unwrap();
+		let frame = demuxer.next(Kind::Video).unwrap().unwrap();
+		assert_eq!((frame.data, frame.key), (vec![3], true));
+	}
+
+	/// Tracks may follow the first Cluster when the SeekHead points at them, and an index
+	/// entry that leads somewhere other than a Cluster must not end the video.
+	#[test]
+	fn seek_head_references_are_followed_and_bad_cues_fall_back_to_the_scan() {
+		let entry = [
+			el(TRACK_NUMBER, &[1]),
+			el(TRACK_TYPE, &[1]),
+			el(CODEC_ID, b"V_VP9"),
+			el(
+				VIDEO,
+				&[el(PIXEL_WIDTH, &[64]), el(PIXEL_HEIGHT, &[32])].concat(),
+			),
+		]
+		.concat();
+		let tracks = el(TRACKS, &el(TRACK_ENTRY, &entry));
+		let info = el(INFO, &el(DURATION, &1000_f32.to_be_bytes()));
+		let clusters = [
+			el(CLUSTER, &[el(TIMESTAMP, &[0]), group(false, &[1])].concat()),
+			el(
+				CLUSTER,
+				&[el(TIMESTAMP, &[100]), group(false, &[2])].concat(),
+			),
+		]
+		.concat();
+		let seek = |id: u32, position: u16| {
+			el(
+				SEEK,
+				&[
+					el(SEEK_ID, &id.to_be_bytes()),
+					el(SEEK_POSITION, &position.to_be_bytes()),
+				]
+				.concat(),
+			)
+		};
+		// Positions count from the start of the Segment body; the SeekHead's own size does
+		// not depend on the values in it.
+		let head = |tracks_at: u16, cues_at: u16| {
+			el(
+				SEEK_HEAD,
+				&[seek(TRACKS, tracks_at), seek(CUES, cues_at)].concat(),
+			)
+		};
+		let tracks_at = (head(0, 0).len() + info.len() + clusters.len()) as u16;
+		let cues_at = tracks_at + tracks.len() as u16;
+		// The only cue claims the keyframe at 100 ticks is in the Tracks element.
+		let cues = el(
+			CUES,
+			&el(
+				CUE_POINT,
+				&[
+					el(CUE_TIME, &[100]),
+					el(
+						CUE_TRACK_POSITIONS,
+						&[
+							el(CUE_TRACK, &[1]),
+							el(CUE_CLUSTER_POSITION, &tracks_at.to_be_bytes()),
+						]
+						.concat(),
+					),
+				]
+				.concat(),
+			),
+		);
+		let segment = [head(tracks_at, cues_at), info, clusters, tracks, cues].concat();
+		let bytes = [el(EBML, &el(DOC_TYPE, b"webm")), el(SEGMENT, &segment)].concat();
+		let mut demuxer = Demuxer::open(Box::new(Cursor::new(bytes))).unwrap();
+		assert_eq!(demuxer.header().video.as_ref().unwrap().codec, Codec::Vp9);
+		demuxer.seek(0.11, 0.0).unwrap();
+		assert_eq!(demuxer.cues.as_ref().unwrap().len(), 1);
+		assert_eq!(demuxer.next(Kind::Video).unwrap().unwrap().data, [2]);
+	}
+
+	#[test]
+	fn nested_clusters_and_half_read_block_groups_are_refused() {
+		// A sized Cluster cannot contain another Cluster.
+		let inner = el(
+			CLUSTER,
+			&[el(TIMESTAMP, &[0]), simple_block(0x80, &[1])].concat(),
+		);
+		let outer = el(CLUSTER, &[el(TIMESTAMP, &[0]), inner].concat());
+		assert_eq!(frames(file(&[outer])), Err(INVALID));
+		// A reference hidden behind more children than are inspected must not leave the
+		// block marked as a keyframe.
+		let mut body = el(BLOCK, &[0x81, 0, 0, 0, 1]);
+		body.extend([0xec, 0x80].repeat(MAX_GROUP_CHILDREN));
+		body.extend_from_slice(&el(REFERENCE_BLOCK, &[0xff]));
+		let cluster = el(
+			CLUSTER,
+			&[el(TIMESTAMP, &[0]), el(BLOCK_GROUP, &body)].concat(),
+		);
+		assert_eq!(frames(file(&[cluster])), Err(INVALID));
+	}
+
+	/// A Dolby Vision configuration in a block-addition mapping reaches the track.
+	#[test]
+	fn dolby_vision_mapping_gives_the_profile() {
+		let mapping = [
+			el(BLOCK_ADD_ID_TYPE, b"dvcC"),
+			el(BLOCK_ADD_ID_EXTRA_DATA, &[1, 0, 5 << 1, 0]),
+		]
+		.concat();
+		let entry = [
+			el(TRACK_NUMBER, &[1]),
+			el(TRACK_TYPE, &[1]),
+			el(CODEC_ID, b"V_MPEGH/ISO/HEVC"),
+			el(
+				VIDEO,
+				&[el(PIXEL_WIDTH, &[64]), el(PIXEL_HEIGHT, &[32])].concat(),
+			),
+			el(BLOCK_ADDITION_MAPPING, &mapping),
+		]
+		.concat();
+		let Ok(Some(Track::Video(track))) = track(&entry) else {
+			panic!("no video track");
+		};
+		assert_eq!((track.codec, track.dolby_vision), (Codec::Hevc, Some(5)));
 	}
 }

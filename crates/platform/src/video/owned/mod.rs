@@ -61,6 +61,9 @@ struct Tracks {
 	rotation: u16,
 	audio: Option<audio::Track>,
 	duration: f64,
+	/// Seconds a picture may present before it decodes; zero or negative.
+	#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+	lead: f64,
 }
 
 /// A decoded picture on its way out.
@@ -214,6 +217,11 @@ impl Mp4 {
 			rotation: self.movie.video.rotation as u16,
 			audio,
 			duration: self.movie.duration,
+			lead: self
+				.movie
+				.video
+				.track
+				.seconds(self.movie.video.track.lead()),
 		})
 	}
 }
@@ -266,6 +274,7 @@ fn webm_tracks(demuxer: &mut webm::Demuxer) -> Result<Tracks, &'static str> {
 		rotation: 0,
 		audio,
 		duration: header.duration,
+		lead: 0.0,
 	})
 }
 
@@ -421,9 +430,10 @@ pub struct Decoder {
 	/// shows that VideoToolbox decodes the stream.
 	#[cfg(target_os = "macos")]
 	software: Option<(VideoConfig, u32, u32)>,
-	/// Makes the next VideoToolbox decode fail, as an unsupported profile would.
+	/// Makes a VideoToolbox decode fail, as an unsupported profile would, after this many
+	/// have succeeded.
 	#[cfg(all(test, target_os = "macos"))]
-	pub(super) fail_toolbox: bool,
+	pub(super) fail_toolbox: Option<u32>,
 }
 
 impl Decoder {
@@ -495,7 +505,7 @@ impl Decoder {
 			#[cfg(target_os = "macos")]
 			software,
 			#[cfg(all(test, target_os = "macos"))]
-			fail_toolbox: false,
+			fail_toolbox: None,
 		})
 	}
 
@@ -519,7 +529,7 @@ impl Decoder {
 		let pre_roll = self.audio.as_ref().map_or(0.0, audio::Decoder::pre_roll);
 		match &mut self.demux {
 			Demux::Mp4(mp4) => mp4.seek(seconds, pre_roll),
-			Demux::Webm(webm) => webm.seek(seconds)?,
+			Demux::Webm(webm) => webm.seek(seconds, pre_roll)?,
 		}
 		match &mut self.video {
 			Video::Av1(decoder) => decoder.reset(),
@@ -568,17 +578,25 @@ impl Decoder {
 				(Video::Toolbox(decoder), packet) => decoder.decode(packet.as_ref(), &mut self.ready),
 			};
 			#[cfg(all(test, target_os = "macos"))]
-			let decoded = if std::mem::take(&mut self.fail_toolbox) {
-				Err(UNSUPPORTED)
-			} else {
-				decoded
+			let decoded = match self.fail_toolbox {
+				Some(0) => {
+					self.fail_toolbox = None;
+					Err(UNSUPPORTED)
+				}
+				Some(left) => {
+					self.fail_toolbox = Some(left - 1);
+					decoded
+				}
+				None => decoded,
 			};
 			// A VideoToolbox session can open and still refuse the stream's first packets
 			// (a profile the hardware lacks). Before any picture has been shown, the bundled
 			// decoder for the codec starts the track over; the first error stands otherwise.
 			#[cfg(target_os = "macos")]
-			if let (Err(error), Some((config, width, height))) = (&decoded, self.software.take()) {
-				let (video, _) = open_software(&config, width, height).map_err(|_| *error)?;
+			if let Err(error) = decoded
+				&& let Some((config, width, height)) = self.software.take()
+			{
+				let (video, _) = open_software(&config, width, height).map_err(|_| error)?;
 				self.video = video;
 				self.demux.restart_video();
 				self.ready.clear();

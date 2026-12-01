@@ -18,6 +18,8 @@ pub const CONTAINER: &str = "This video's container format is not supported for 
 pub const CODEC: &str = "This video's codec is not supported for inline playback.";
 pub const VP8: &str = "This video uses VP8, which this system can't decode.";
 pub const H264_HIGH_10: &str = "This video uses 10-bit H.264, which this system can't decode.";
+pub const H264_CHROMA: &str =
+	"This video uses H.264 with 4:2:2 or 4:4:4 colour, which this system can't decode.";
 pub const DOLBY_VISION_5: &str =
 	"This video uses Dolby Vision profile 5, which can't be played inline.";
 pub const WINDOWS_HEVC: &str =
@@ -88,7 +90,7 @@ pub(super) fn route(
 			// damaged, encrypted) instead of a codec the probe never saw.
 			VideoCodec::Other => Route::Owned,
 			VideoCodec::Vp8 => Route::Unsupported(VP8),
-			VideoCodec::H264 => Route::Unsupported(H264_HIGH_10),
+			VideoCodec::H264 => Route::Unsupported(h264_reason(probe)),
 			_ => Route::Unsupported(CODEC),
 		},
 		Os::Mac => match codec {
@@ -112,13 +114,22 @@ pub(super) fn route(
 				(Os::Windows, VideoCodec::Hevc) => WINDOWS_HEVC,
 				(Os::Windows, VideoCodec::Vp9) => WINDOWS_VP9,
 				(Os::Windows, VideoCodec::Vp8) => WINDOWS_VP8,
-				(_, VideoCodec::H264) => H264_HIGH_10,
+				(_, VideoCodec::H264) => h264_reason(probe),
 				(_, VideoCodec::Hevc) => super::MISSING_HEVC,
 				(_, VideoCodec::Vp9) => LINUX_VP9,
 				(_, VideoCodec::Vp8) => LINUX_VP8,
 				_ => super::MISSING_DECODER,
 			})
 		}
+	}
+}
+
+/// Why the bundled H.264 decoder cannot take a stream: its depth, or else its chroma format.
+fn h264_reason(probe: &Probe) -> &'static str {
+	if probe.bit_depth > 8 {
+		H264_HIGH_10
+	} else {
+		H264_CHROMA
 	}
 }
 
@@ -199,6 +210,12 @@ mod tests {
 		assert_eq!(
 			route(Os::Mac, &high10, |_| true),
 			Route::Unsupported(H264_HIGH_10)
+		);
+		let mut wide = probe(Mp4, H264);
+		wide.subsampled = false;
+		assert_eq!(
+			route(Os::Linux, &wide, |_| false),
+			Route::Unsupported(H264_CHROMA)
 		);
 		let mut vision = probe(Mp4, Hevc);
 		vision.dolby_vision = Some(5);

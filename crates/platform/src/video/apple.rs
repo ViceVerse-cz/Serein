@@ -464,6 +464,8 @@ pub struct Decoder {
 	video_cursor: usize,
 	video_done: bool,
 	last_dts: i64,
+	/// See [`mp4::Track::lead`].
+	lead: i64,
 	audio: Option<Audio>,
 }
 
@@ -494,6 +496,7 @@ impl Decoder {
 			sample_rate: movie.audio.as_ref().map_or(0, |a| a.sample_rate),
 			channels: movie.audio.as_ref().map_or(0, |a| a.channels),
 		};
+		let lead = movie.video.track.lead();
 		Ok(Self {
 			video,
 			source,
@@ -503,6 +506,7 @@ impl Decoder {
 			video_cursor: 0,
 			video_done: false,
 			last_dts: i64::MIN,
+			lead,
 			audio,
 		})
 	}
@@ -586,16 +590,18 @@ impl Decoder {
 	}
 
 	/// The earliest pending picture is final once decode time has passed its presentation
-	/// time (later pictures cannot present earlier than they decode), once the buffer is full,
-	/// or once the stream has ended.
+	/// time (later pictures cannot present earlier than they decode, less the track's
+	/// lead), once the buffer is full, or once the stream has ended.
 	fn ready_frame(&self) -> Option<usize> {
 		let (index, frame) = self
 			.reorder
 			.iter()
 			.enumerate()
 			.min_by_key(|(_, frame)| frame.pts)?;
-		(self.video_done || self.reorder.len() >= MAX_REORDER || frame.pts <= self.last_dts)
-			.then_some(index)
+		(self.video_done
+			|| self.reorder.len() >= MAX_REORDER
+			|| frame.pts <= self.last_dts.saturating_add(self.lead))
+		.then_some(index)
 	}
 
 	pub fn read_audio(&mut self) -> Result<Option<Sample>, &'static str> {
