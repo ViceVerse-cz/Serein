@@ -149,6 +149,12 @@ struct QueuedEvent {
 	event: ReactiveEvent,
 }
 impl QueuedEvent {
+	fn is_shown(&self) -> bool {
+		let ReactiveEvent::Message(event) = &self.event else {
+			return false;
+		};
+		event.kind == extensions::MessageEventKind::Shown
+	}
 	fn bytes(&self) -> usize {
 		std::mem::size_of::<Self>()
 			+ self.id.len()
@@ -193,6 +199,8 @@ pub struct Bridge {
 	message_events: VecDeque<QueuedEvent>,
 	message_event_at: Option<Instant>,
 	message_events_dropped: bool,
+	shown_channel: Option<model::Id>,
+	shown_seen: BTreeMap<String, BTreeMap<model::Id, u64>>,
 	app_key: Option<crate::extension_app::ChangeKey>,
 	extended_key: Option<u64>,
 	app_context_changed: bool,
@@ -362,6 +370,7 @@ impl Bridge {
 		}
 		for entry in &self.installed {
 			if crate::extension_app::uses_app(&entry.manifest.capabilities) {
+				self.shown_seen.remove(&entry.manifest.id);
 				messaging.extensions.remove_runtime(&entry.manifest.id);
 			}
 		}
@@ -504,8 +513,34 @@ impl Bridge {
 		if !self.has_message_events(state) || event.validate().is_err() {
 			return;
 		}
+		let shown = shown_signature(&event);
 		for entry in &self.installed {
 			if !self.subscribes(entry) {
+				continue;
+			}
+			if let Some((message, signature)) = shown
+				&& (!entry
+					.manifest
+					.capabilities
+					.contains(&Capability::MessageAlternatives)
+					|| self
+						.shown_seen
+						.get(&entry.manifest.id)
+						.and_then(|seen| seen.get(&message))
+						== Some(&signature)
+					|| self.message_events.iter().any(|queued| {
+						queued.id == entry.manifest.id
+							&& matches!(&queued.event, ReactiveEvent::Message(other) if other == &event)
+					}) || self.pending.values().any(|pending| {
+					pending
+						.invocation
+						.as_ref()
+						.is_some_and(|(id, input, context)| {
+							id == &entry.manifest.id
+								&& context.is_current(state)
+								&& input.message_event.as_deref() == Some(&event)
+						})
+				})) {
 				continue;
 			}
 			let action = entry
@@ -520,18 +555,44 @@ impl Bridge {
 				context: ExtensionContext::capture(state, false),
 				event: ReactiveEvent::Message(event.clone()),
 			};
+			// Viewport events retry when seen again, so they may fill only half the queue and
+			// leave room for live changes that cannot be replayed.
+			let mut bytes = queued.bytes();
+			let (mut shown_count, mut shown_bytes) = (0, queued.bytes());
+			for event in &self.message_events {
+				bytes += event.bytes();
+				if event.is_shown() {
+					shown_count += 1;
+					shown_bytes += event.bytes();
+				}
+			}
 			if self.message_events.len() >= MAX_MESSAGE_EVENTS
-				|| self
-					.message_events
-					.iter()
-					.map(QueuedEvent::bytes)
-					.sum::<usize>() + queued.bytes()
-					> MAX_MESSAGE_EVENT_BYTES
+				|| bytes > MAX_MESSAGE_EVENT_BYTES
+				|| shown.is_some()
+					&& (shown_count >= MAX_MESSAGE_EVENTS / 2
+						|| shown_bytes > MAX_MESSAGE_EVENT_BYTES / 2)
 			{
-				self.message_events_dropped = true;
+				self.message_events_dropped |= shown.is_none();
 				continue;
 			}
 			self.message_events.push_back(queued);
+		}
+	}
+
+	/// Queues viewport events only for explicitly granted alternatives providers.
+	fn shown_events(&mut self, state: &State, messaging: &mut ui::MessagingUi) {
+		let shown = messaging.take_shown_messages();
+		if self.shown_channel != state.selected {
+			self.shown_seen.clear();
+			self.shown_channel = state.selected;
+		}
+		if shown.is_empty() || !self.has_message_events(state) {
+			return;
+		}
+		for id in shown {
+			if let Some(event) = crate::extension_events::shown(state, id) {
+				self.message_event(state, event);
+			}
 		}
 	}
 	pub fn cancel_stale_message_events(&mut self, state: &State) {
@@ -655,6 +716,8 @@ impl Bridge {
 			self.connection_observed = false;
 			self.connection_interrupted = false;
 			self.message_events_dropped = false;
+			self.shown_seen.clear();
+			self.shown_channel = None;
 			state.set_preserve_deleted_messages(false);
 			self.cancel_previews(messaging);
 			self.host.as_mut().unwrap().cancel();
@@ -885,6 +948,7 @@ impl Bridge {
 					self.app_key = None;
 					self.ticks.remove(&installed.manifest.id);
 					self.transitions.remove(&installed.manifest.id);
+					self.shown_seen.remove(&installed.manifest.id);
 					self.message_events
 						.retain(|event| event.id != installed.manifest.id);
 					if pending.as_ref().is_some_and(|p| p.theme_save) {
@@ -976,6 +1040,20 @@ impl Bridge {
 						&& requested == id && !self.disabled.contains(&id)
 						&& self.installed.iter().any(|e| e.manifest.id == id)
 					{
+						if context.is_current(state)
+							&& crate::extension_events::available(state)
+							&& alternative_origin_current(state, &invocation)
+							&& let Some((message, signature)) = invocation
+								.message_event
+								.as_deref()
+								.and_then(shown_signature)
+						{
+							let seen = self.shown_seen.entry(id.clone()).or_default();
+							if seen.len() >= 4096 {
+								seen.pop_first();
+							}
+							seen.insert(message, signature);
+						}
 						self.apply_invoked(
 							ctx,
 							state,
@@ -1067,17 +1145,7 @@ impl Bridge {
 			}
 		}
 		for request in std::mem::take(&mut messaging.extensions.requests) {
-			if !matches!(
-				request,
-				ExtensionRequest::Preview { .. } | ExtensionRequest::ActionResult { .. }
-			) && !self.pending.is_empty()
-				&& self.pending.values().all(|pending| {
-					pending.preview.is_some() || pending.catalog || pending.reactive()
-				}) {
-				self.cancel_previews(messaging);
-				self.host.as_mut().unwrap().cancel();
-				self.pending.clear();
-			}
+			self.cancel_background_for_request(&request, messaging);
 			match request {
 				ExtensionRequest::PreviewTheme { theme, image } => {
 					self.theme_preview = theme.map(|theme| (theme, image));
@@ -1402,6 +1470,7 @@ impl Bridge {
 			self.pending.retain(|_, pending| pending.cleanup);
 		}
 		self.app_events(state, messaging);
+		self.shown_events(state, messaging);
 		let available = self.scope_current(state);
 		let installed = &self.installed;
 		let disabled = &self.disabled;
@@ -1619,6 +1688,26 @@ impl Bridge {
 			return true;
 		}
 		false
+	}
+
+	fn cancel_background_for_request(
+		&mut self,
+		request: &ExtensionRequest,
+		messaging: &mut ui::MessagingUi,
+	) {
+		if !matches!(
+			request,
+			ExtensionRequest::Preview { .. } | ExtensionRequest::ActionResult { .. }
+		) && !self.pending.is_empty()
+			&& self
+				.pending
+				.values()
+				.all(|pending| pending.preview.is_some() || pending.catalog || pending.reactive())
+		{
+			self.cancel_previews(messaging);
+			self.host.as_mut().unwrap().cancel();
+			self.pending.clear();
+		}
 	}
 
 	fn cancel_previews(&self, messaging: &mut ui::MessagingUi) {
@@ -1878,10 +1967,41 @@ impl Bridge {
 			installed.api_proxy = Some(config.clone());
 			self.refresh_api_proxy();
 		}
-		// A row click that only restated the interface has nothing to review; it re-renders
-		// through the stored tree instead of opening the result window.
+		let has_alternatives = !output.alternatives.is_empty();
+		if has_alternatives
+			&& context.is_current(state)
+			&& crate::extension_events::available(state)
+			&& alternative_origin_current(state, &invocation)
+		{
+			let alternatives = std::mem::take(&mut output.alternatives)
+				.into_iter()
+				.filter_map(|item| {
+					let channel = model::Id(item.channel_id.parse().ok()?);
+					let id = model::Id(item.message_id.parse().ok()?);
+					let message = crate::extension_events::loaded_text(state, id)?;
+					(message.channel == channel).then(|| {
+						(
+							id,
+							channel,
+							std::sync::Arc::from(message.content.as_str()),
+							item,
+						)
+					})
+				});
+			for message in messaging
+				.extensions
+				.set_message_alternatives(id, alternatives)
+			{
+				for seen in self.shown_seen.values_mut() {
+					seen.remove(&message);
+				}
+			}
+		}
+		// A row click that only restated the interface, a local preview or a message
+		// alternative has nothing to review; none of them opens the result window.
 		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
-			|| output.local_message.is_some())
+			|| output.local_message.is_some()
+			|| has_alternatives)
 			&& output.panel.is_empty()
 			&& output.effects.is_empty()
 			&& output.replacement.is_none();
@@ -1973,6 +2093,35 @@ fn apply_local_message_preview(
 	{
 		state.push_local_message(channel, preview.content);
 	}
+}
+
+fn shown_signature(event: &MessageEvent) -> Option<(model::Id, u64)> {
+	use std::hash::{DefaultHasher, Hash, Hasher};
+	if event.kind != extensions::MessageEventKind::Shown {
+		return None;
+	}
+	let mut signature = DefaultHasher::new();
+	event.content.hash(&mut signature);
+	Some((
+		model::Id(event.message_id.parse().ok()?),
+		signature.finish(),
+	))
+}
+
+/// Discards late results if their triggering message changed, was deleted or left scope.
+fn alternative_origin_current(state: &State, input: &Invocation) -> bool {
+	let matches = || {
+		if let Some(event) = &input.message_event {
+			let id = model::Id(event.message_id.parse().ok()?);
+			let message = crate::extension_events::loaded_text(state, id)?;
+			return Some(event.content.as_deref()? == message.content);
+		}
+		let reference = input.selected_message_ref.as_ref()?;
+		let id = model::Id(reference.message_id.parse().ok()?);
+		let message = crate::extension_events::loaded_text(state, id)?;
+		Some(input.selected_message.as_deref()? == message.display_text())
+	};
+	matches().unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -2072,6 +2221,102 @@ mod tests {
 		state.selected = None;
 		apply_local_message_preview(&mut state, &context, preview(String::new()));
 		assert!(state.interactions.ephemeral.is_empty());
+	}
+
+	#[test]
+	fn shown_events_only_go_to_granted_providers_once_per_text() {
+		let (mut bridge, state, mut event) = message_events_fixture();
+		event.kind = extensions::MessageEventKind::Shown;
+		bridge.message_event(&state, event.clone());
+		assert!(bridge.message_events.is_empty());
+		bridge.installed[0]
+			.manifest
+			.capabilities
+			.push(Capability::MessageAlternatives);
+		bridge.message_event(&state, event.clone());
+		bridge.message_event(&state, event.clone());
+		assert_eq!(bridge.message_events.len(), 1);
+		event.content = Some("Edited synthetic message".into());
+		bridge.message_event(&state, event.clone());
+		assert_eq!(bridge.message_events.len(), 2);
+		// Viewport events stop at half the queue, silently, so live changes still fit.
+		for id in 10..10 + MAX_MESSAGE_EVENTS as u64 {
+			event.message_id = id.to_string();
+			bridge.message_event(&state, event.clone());
+		}
+		assert_eq!(bridge.message_events.len(), MAX_MESSAGE_EVENTS / 2);
+		assert!(!bridge.message_events_dropped);
+		event.kind = extensions::MessageEventKind::Create;
+		bridge.message_event(&state, event);
+		assert_eq!(bridge.message_events.len(), MAX_MESSAGE_EVENTS / 2 + 1);
+		assert!(!bridge.message_events_dropped);
+	}
+
+	#[test]
+	fn discarded_shown_events_can_be_delivered_after_access_recovers() {
+		let (mut bridge, state, mut event) = message_events_fixture();
+		bridge.installed[0]
+			.manifest
+			.capabilities
+			.push(Capability::MessageAlternatives);
+		event.kind = extensions::MessageEventKind::Shown;
+		bridge.message_event(&state, event.clone());
+		assert_eq!(bridge.message_events.len(), 1);
+		bridge.access_changed(&mut ui::MessagingUi::default());
+		assert!(bridge.message_events.is_empty());
+		bridge.message_event(&state, event);
+		assert_eq!(bridge.message_events.len(), 1);
+	}
+
+	#[test]
+	fn refresh_allows_cancelled_shown_text_to_retry_but_keeps_delivered_text() {
+		let (mut bridge, state, mut interrupted) = message_events_fixture();
+		let plugin = &mut bridge.installed[0].manifest;
+		plugin.capabilities.push(Capability::MessageAlternatives);
+		let plugin_id = plugin.id.clone();
+		bridge.host = Some(ExtensionHost::new(Default::default()));
+		interrupted.kind = extensions::MessageEventKind::Shown;
+		let delivered = MessageEvent {
+			message_id: "4".into(),
+			..interrupted.clone()
+		};
+		bridge.shown_seen.insert(
+			plugin_id.clone(),
+			BTreeMap::from([shown_signature(&delivered).unwrap()]),
+		);
+		bridge.pending.insert(
+			1,
+			Pending {
+				catalog: false,
+				theme_save: false,
+				generation: state.generation,
+				cleanup: false,
+				reconcile: false,
+				preview: None,
+				tick: None,
+				invocation: Some((
+					plugin_id,
+					Invocation {
+						message_event: Some(Box::new(interrupted.clone())),
+						..Default::default()
+					},
+					ExtensionContext::capture(&state, false),
+				)),
+			},
+		);
+		bridge.message_event(&state, interrupted.clone());
+		assert!(bridge.message_events.is_empty());
+		bridge.cancel_background_for_request(
+			&ExtensionRequest::RefreshCatalog,
+			&mut ui::MessagingUi::default(),
+		);
+		bridge.message_event(&state, delivered);
+		assert!(bridge.message_events.is_empty());
+		bridge.message_event(&state, interrupted.clone());
+		assert!(matches!(
+			&bridge.message_events.front().unwrap().event,
+			ReactiveEvent::Message(event) if event == &interrupted
+		));
 	}
 
 	#[test]

@@ -45,6 +45,15 @@ pub struct TimelineView {
 		String,
 		crate::extensions_ui::MessageTarget,
 	)>,
+	pub(super) alternatives: std::sync::Arc<BTreeMap<Id, crate::extensions_ui::AlternativeView>>,
+	alternatives_measured: std::sync::Arc<BTreeMap<Id, crate::extensions_ui::AlternativeView>>,
+	pub(super) alternative_toggle: Option<Id>,
+	pub(super) observe_shown: bool,
+	pub(super) shown: Vec<Id>,
+	/// Eligible visible rows skipped before `shown` starts filling, so a viewport with more
+	/// rows than one frame reports is covered over successive frames.
+	shown_offset: usize,
+	shown_visible: usize,
 	pub(super) user_action: Option<crate::user_menu::Action>,
 	pub(super) restore_pending: Option<String>,
 	/// A failed own row the reader dismissed this frame.
@@ -291,6 +300,8 @@ fn channel_welcome(ui: &mut egui::Ui, channel: &model::Channel, height: f32) {
 
 /// Placeholder rows standing in for a pending older page.
 const OLDER_ROWS: usize = 2;
+/// Most visible rows reported to message-alternative providers per frame.
+const MAX_SHOWN_ROWS: usize = 64;
 fn loading_messages(ui: &mut egui::Ui, compact: bool) {
 	let height = ui.available_height().max(0.0);
 	let pitch = placeholder_pitch(compact);
@@ -2701,6 +2712,10 @@ impl TimelineView {
 				.zip(self.seen_latest);
 			*self = Self {
 				extension_actions: self.extension_actions.clone(),
+				// Set by the caller before this pass; the first frame of the new
+				// conversation must already show alternatives and report shown rows.
+				alternatives: self.alternatives.clone(),
+				observe_shown: self.observe_shown,
 				quick_reactions: self.quick_reactions,
 				double_click_reaction: self.double_click_reaction,
 				compact_messages: self.compact_messages,
@@ -3289,6 +3304,31 @@ impl TimelineView {
 			scroll = scroll.vertical_scroll_offset(offset);
 		}
 		self.visible_authors.clear();
+		self.shown.clear();
+		self.shown_offset = if self.shown_visible > self.shown_offset + MAX_SHOWN_ROWS {
+			self.shown_offset + MAX_SHOWN_ROWS
+		} else {
+			0
+		};
+		self.shown_visible = 0;
+		if !std::sync::Arc::ptr_eq(&self.alternatives, &self.alternatives_measured) {
+			let changed = self
+				.alternatives
+				.iter()
+				.filter_map(|(id, view)| {
+					(self.alternatives_measured.get(id) != Some(view)).then_some(id)
+				})
+				.chain(
+					self.alternatives_measured
+						.keys()
+						.filter(|id| !self.alternatives.contains_key(id)),
+				);
+			for id in changed {
+				self.heights.remove(id);
+				self.measured_rows.remove(id);
+			}
+			self.alternatives_measured = self.alternatives.clone();
+		}
 		#[cfg(test)]
 		{
 			self.leading_rendered = 0;
@@ -3459,6 +3499,11 @@ impl TimelineView {
 					RowGrouping::new(previous, message, self.unread_boundary, starts_day);
 				let key =
 					row_key(message, grouping, self.unread_boundary, state) ^ u64::from(deleted);
+				let alternative = self
+					.alternatives
+					.get(&id)
+					.filter(|view| !deleted && view.matches(message))
+					.cloned();
 				// ponytail: reuse only settled ordinary text; dynamic media, references,
 				// spoilers and reactions need explicit layout invalidation before caching.
 				if index < anchor
@@ -3478,6 +3523,7 @@ impl TimelineView {
 						.display(message)
 						.is_some_and(<[_]>::is_empty)
 					&& state.interactions.pending.is_none()
+					&& alternative.is_none()
 					&& let Some(&(measured_key, height)) = self.heights.get(&id)
 					&& measured_key == key
 				{
@@ -4102,6 +4148,13 @@ impl TimelineView {
 													);
 													surface.keep(&tag);
 												}
+												if let Some(view) = &alternative {
+													let switch = view.switch(ui);
+													surface.keep(&switch);
+													if switch.clicked() {
+														self.alternative_toggle = Some(id);
+													}
+												}
 												let time = ui
 													.label(
 														RichText::new(crate::local_time::header(
@@ -4151,6 +4204,13 @@ impl TimelineView {
 											..Default::default()
 										})
 										.show(ui, |ui| {
+											if compact && let Some(view) = &alternative {
+												let switch = view.switch(ui);
+												surface.keep(&switch);
+												if switch.clicked() {
+													self.alternative_toggle = Some(id);
+												}
+											}
 											if message.forwarded {
 												ui.label(
 													RichText::new(crate::i18n::translate(
@@ -4189,7 +4249,11 @@ impl TimelineView {
 											let mut media = before.1;
 											let content_shown =
 												system.as_ref().is_some_and(|s| s.content_shown);
-											if !content_shown
+											if let Some(view) =
+												alternative.as_ref().filter(|view| view.show)
+											{
+												text_line = view.paint(ui, &mut surface);
+											} else if !content_shown
 												&& !(self.hide_media_links
 													&& crate::embeds::standalone_media_links(
 														message,
@@ -4247,7 +4311,11 @@ impl TimelineView {
 													.response
 													.rect;
 											}
-											if formatted.limited {
+											if formatted.limited
+												&& !alternative
+													.as_ref()
+													.is_some_and(|view| view.show)
+											{
 												ui.label(
 													RichText::new(crate::i18n::translate(
 														"timeline-show-with-scroll-display-limited-copy-message-for-the-full-text",
@@ -5292,6 +5360,17 @@ impl TimelineView {
 						);
 					}
 				});
+				if self.observe_shown
+					&& !deleted && !message.ephemeral
+					&& !message.content.is_empty()
+					&& ui.is_rect_visible(response.response.rect)
+				{
+					if self.shown_visible >= self.shown_offset && self.shown.len() < MAX_SHOWN_ROWS
+					{
+						self.shown.push(id);
+					}
+					self.shown_visible += 1;
+				}
 				measurements.push((id, key, response.response.rect.height()));
 			}
 			// Names follow the hovered row a pass late; draw that pass even if the pointer stops.
@@ -9707,6 +9786,63 @@ mod tests {
 		assert!(
 			worst_error < 1.0,
 			"wheel movement must not bounce during reflow"
+		);
+	}
+	/// A viewport with more rows than one frame reports still reaches every row.
+	#[test]
+	fn shown_rows_beyond_the_frame_limit_are_reported_on_later_frames() {
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		for id in 1..=500 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = TimelineView {
+			compact_messages: true,
+			observe_shown: true,
+			..Default::default()
+		};
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut reported = BTreeSet::new();
+		for _ in 0..12 {
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(2400.0, 4000.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					);
+				},
+			)
+			.drop_without_applying_deltas();
+			assert!(view.shown.len() <= MAX_SHOWN_ROWS);
+			reported.extend(std::mem::take(&mut view.shown));
+		}
+		assert!(
+			reported.len() > MAX_SHOWN_ROWS,
+			"only {} rows were reported",
+			reported.len()
 		);
 	}
 	#[test]

@@ -5,6 +5,49 @@ use extensions::{Capability, Element, ExtensionKind, Invocation, Manifest, Outpu
 use model::Id;
 use std::{collections::BTreeMap, sync::Arc};
 
+/// A reversible text replacement tied to the exact original message text.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct AlternativeView {
+	plugin: Arc<str>,
+	plugin_name: Arc<str>,
+	note: Arc<str>,
+	pub(crate) text: Arc<str>,
+	pub(crate) show: bool,
+	pub(crate) channel: Id,
+	original: Arc<str>,
+}
+
+impl AlternativeView {
+	pub(crate) fn matches(&self, message: &model::Message) -> bool {
+		self.channel == message.channel && self.original.as_ref() == message.content.as_str()
+	}
+
+	pub(crate) fn paint(
+		&self,
+		ui: &mut egui::Ui,
+		surface: &mut crate::select::Surface,
+	) -> egui::Rect {
+		let (pos, galley, response) =
+			egui::Label::new(egui::RichText::new(self.text.as_ref()).size(16.0))
+				.selectable(false)
+				.layout_in_ui(ui);
+		surface.run(ui, &response, pos, galley, Vec::new());
+		response.rect
+	}
+
+	/// A native switch identifies the extension and the text version currently displayed.
+	pub(crate) fn switch(&self, ui: &mut egui::Ui) -> egui::Response {
+		let label = if self.show {
+			format!("{} · {} — show original text", self.plugin_name, self.note)
+		} else {
+			format!("{} · Original text — show {}", self.plugin_name, self.note)
+		};
+		icons::button_immediate(ui, icons::Icon::SortArrows, 18.0, &label)
+	}
+}
+
+const MAX_ALTERNATIVES_KEPT: usize = 500;
+
 #[derive(Clone)]
 pub struct ExtensionEntry {
 	pub description: String,
@@ -282,6 +325,9 @@ pub struct ExtensionUi {
 	details: Option<String>,
 	error: Option<String>,
 	message_actions: Arc<Vec<MenuAction>>,
+	alternatives: Arc<BTreeMap<Id, AlternativeView>>,
+	alternative_order: std::collections::VecDeque<Id>,
+	observe_shown_messages: bool,
 	/// User, channel, server and role menu entries, published to menus each frame.
 	context_actions: Arc<Vec<(Surface, MenuAction)>>,
 	themes: bool,
@@ -619,6 +665,32 @@ impl ExtensionUi {
 						== new.cover_image.as_ref().map(Arc::as_ptr))
 		});
 		self.entries = entries;
+		self.observe_shown_messages = self.entries.iter().any(|entry| {
+			entry.enabled
+				&& entry
+					.manifest
+					.capabilities
+					.contains(&Capability::MessageAlternatives)
+				&& entry
+					.manifest
+					.actions
+					.iter()
+					.any(|action| action.surface == Surface::MessageEvent)
+		});
+		if self.alternatives.values().any(|view| {
+			!self
+				.entries
+				.iter()
+				.any(|entry| entry.enabled && entry.manifest.id == view.plugin.as_ref())
+		}) {
+			Arc::make_mut(&mut self.alternatives).retain(|_, view| {
+				self.entries
+					.iter()
+					.any(|entry| entry.enabled && entry.manifest.id == view.plugin.as_ref())
+			});
+			self.alternative_order
+				.retain(|id| self.alternatives.contains_key(id));
+		}
 		self.message_actions = Arc::new(
 			self.entries
 				.iter()
@@ -1069,8 +1141,19 @@ impl ExtensionUi {
 		self.requests.clear();
 		self.previews.clear();
 		self.enlarged = None;
+		self.alternatives = Arc::default();
+		self.alternative_order.clear();
 	}
 	pub fn remove_runtime(&mut self, id: &str) {
+		if self
+			.alternatives
+			.values()
+			.any(|view| view.plugin.as_ref() == id)
+		{
+			Arc::make_mut(&mut self.alternatives).retain(|_, view| view.plugin.as_ref() != id);
+			self.alternative_order
+				.retain(|id| self.alternatives.contains_key(id));
+		}
 		if self.result.as_ref().is_some_and(|result| result.id == id) {
 			self.result = None;
 		}
@@ -1080,6 +1163,77 @@ impl ExtensionUi {
 		self.requests.retain(
 			|request| !matches!(request, ExtensionRequest::Invoke { id: plugin, .. } if plugin == id),
 		);
+	}
+
+	pub(crate) fn alternatives(&self) -> Arc<BTreeMap<Id, AlternativeView>> {
+		self.alternatives.clone()
+	}
+
+	pub(crate) fn observes_shown_messages(&self) -> bool {
+		self.observe_shown_messages
+	}
+
+	/// Installs validated alternatives, returning evicted message IDs for delivery bookkeeping.
+	pub fn set_message_alternatives(
+		&mut self,
+		plugin: &str,
+		items: impl IntoIterator<Item = (Id, Id, Arc<str>, extensions::MessageAlternative)>,
+	) -> Vec<Id> {
+		let Some(entry) = self
+			.entries
+			.iter()
+			.find(|entry| entry.enabled && entry.manifest.id == plugin)
+		else {
+			return Vec::new();
+		};
+		let plugin: Arc<str> = Arc::from(plugin);
+		let plugin_name: Arc<str> = Arc::from(entry.manifest.name.as_str());
+		let mut items = items.into_iter().peekable();
+		if items.peek().is_none() {
+			return Vec::new();
+		}
+		let views = Arc::make_mut(&mut self.alternatives);
+		for (id, channel, original, item) in items {
+			let show = views
+				.get(&id)
+				.filter(|old| {
+					old.plugin == plugin
+						&& old.channel == channel
+						&& old.original == original
+						&& old.text.as_ref() == item.text
+				})
+				.map_or(item.show, |old| old.show);
+			let old = views.insert(
+				id,
+				AlternativeView {
+					plugin: plugin.clone(),
+					plugin_name: plugin_name.clone(),
+					text: Arc::from(item.text),
+					note: Arc::from(item.note),
+					channel,
+					original,
+					show,
+				},
+			);
+			if old.is_none() {
+				self.alternative_order.push_back(id);
+			}
+		}
+		let mut evicted = Vec::new();
+		while self.alternative_order.len() > MAX_ALTERNATIVES_KEPT {
+			if let Some(id) = self.alternative_order.pop_front() {
+				views.remove(&id);
+				evicted.push(id);
+			}
+		}
+		evicted
+	}
+
+	/// Switches the displayed text without changing the stored message.
+	pub(crate) fn toggle_message_alternative(&mut self, id: Id) {
+		if let Some(view) = Arc::make_mut(&mut self.alternatives).get_mut(&id) {
+			view.show = !view.show;
+		}
 	}
 	fn invoke_panel(&mut self, ctx: &egui::Context, state: &State, id: String, action: String) {
 		if !self.panel_action_declared(&id, &action) {
@@ -3327,6 +3481,9 @@ fn capability_label(capability: Capability) -> &'static str {
 			"Replace the start screen's logo and text with the plugin's images and text, on this device before sign-in"
 		}
 		Capability::LocalMessages => "Show a private message preview in the current conversation",
+		Capability::MessageAlternatives => {
+			"Show alternative text with a switch back; with message events, read text coming into view in the open conversation"
+		}
 		Capability::Composer => "Read my draft and propose text changes",
 		Capability::Storage => "Store up to 1 MiB of local data for this account",
 		Capability::AppContext => "Read my account and current conversation details",
@@ -3669,6 +3826,167 @@ mod tests {
 			update_available: false,
 			update_manifest: None,
 		}
+	}
+
+	#[test]
+	fn reissued_message_alternative_preserves_reader_choice_and_disable_clears_it() {
+		let mut shop = ExtensionUi::default();
+		let mut plugin = entry();
+		plugin.enabled = true;
+		plugin
+			.manifest
+			.capabilities
+			.push(Capability::MessageAlternatives);
+		let id = plugin.manifest.id.clone();
+		shop.set_entries(vec![plugin.clone()]);
+		let item = extensions::MessageAlternative {
+			channel_id: "10".into(),
+			message_id: "20".into(),
+			text: "Alternative".into(),
+			note: "Synthetic translation".into(),
+			show: true,
+		};
+		let mut message = test_support::message(20, Id(10));
+		message.content = "Original".into();
+		let original: Arc<str> = Arc::from(message.content.as_str());
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), original.clone(), item.clone())]);
+		assert!(shop.alternatives[&Id(20)].show);
+		shop.toggle_message_alternative(Id(20));
+		message.revision += 1; // e.g. a reaction
+		assert!(shop.alternatives[&Id(20)].matches(&message));
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), original, item.clone())]);
+		assert!(!shop.alternatives[&Id(20)].show);
+		message.content = "Edited".into();
+		assert!(!shop.alternatives[&Id(20)].matches(&message));
+		let edited = Arc::from(message.content.as_str());
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), edited, item)]);
+		assert!(shop.alternatives[&Id(20)].show);
+		plugin.enabled = false;
+		shop.set_entries(vec![plugin]);
+		assert!(shop.alternatives.is_empty());
+	}
+
+	#[test]
+	fn alternative_cache_reports_only_evicted_messages() {
+		let mut shop = ExtensionUi::default();
+		let mut plugin = entry();
+		plugin.enabled = true;
+		plugin
+			.manifest
+			.capabilities
+			.push(Capability::MessageAlternatives);
+		let plugin_id = plugin.manifest.id.clone();
+		shop.set_entries(vec![plugin]);
+		let item = |number: u64| {
+			(
+				Id(number),
+				Id(10),
+				Arc::from("Original"),
+				extensions::MessageAlternative {
+					channel_id: "10".into(),
+					message_id: number.to_string(),
+					text: "Alternative".into(),
+					note: "Synthetic translation".into(),
+					show: true,
+				},
+			)
+		};
+		let first = 20;
+		let next = first + MAX_ALTERNATIVES_KEPT as u64;
+		assert!(
+			shop.set_message_alternatives(&plugin_id, (first..next).map(item))
+				.is_empty()
+		);
+		assert!(
+			shop.set_message_alternatives(&plugin_id, [item(first)])
+				.is_empty()
+		);
+		assert_eq!(
+			shop.set_message_alternatives(&plugin_id, [item(next)]),
+			[Id(first)]
+		);
+		assert!(!shop.alternatives.contains_key(&Id(first)));
+		assert!(shop.alternatives.contains_key(&Id(first + 1)));
+		assert!(shop.alternatives.contains_key(&Id(next)));
+	}
+
+	#[test]
+	fn alternative_rendered_between_messages_is_included_in_cross_row_copy() {
+		let ctx = egui::Context::default();
+		crate::select::install(&ctx);
+		let alternative = AlternativeView {
+			plugin: Arc::from("translation"),
+			plugin_name: Arc::from("Translation"),
+			note: Arc::from("Translated"),
+			text: Arc::from("Visible alternative"),
+			show: true,
+			channel: Id(1),
+			original: Arc::from("Hidden original"),
+		};
+		let ends = std::cell::Cell::new([egui::Pos2::ZERO; 2]);
+		let frame = |events: Vec<egui::Event>| {
+			let input = egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(220.0, 400.0),
+				)),
+				events,
+				..Default::default()
+			};
+			let output = ctx.run_ui(input, |ui| {
+				let mut positions = ends.get();
+				for (item, text) in [(1, "Before"), (2, ""), (3, "After")] {
+					let mut surface =
+						crate::select::Surface::new(ui, ("row", item)).ordered(item, 2);
+					if item == 2 {
+						alternative.paint(ui, &mut surface);
+					} else {
+						let (pos, galley, response) =
+							egui::Label::new(text).selectable(false).layout_in_ui(ui);
+						let right = if item == 1 {
+							0.1
+						} else {
+							galley.size().x + 1.0
+						};
+						positions[usize::from(item == 3)] =
+							pos + egui::vec2(right, galley.size().y / 2.0);
+						surface.run(ui, &response, pos, galley, Vec::new());
+					}
+					surface.finish(ui);
+				}
+				ends.set(positions);
+			});
+			let text = output
+				.platform_output
+				.commands
+				.iter()
+				.find_map(|command| match command {
+					egui::OutputCommand::CopyText(text) => Some(text.clone()),
+					_ => None,
+				});
+			output.drop_without_applying_deltas();
+			text
+		};
+		frame(vec![]);
+		let [from, to] = ends.get();
+		let pointer = |pos, pressed| {
+			vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]
+		};
+		frame(pointer(from, true));
+		frame(vec![egui::Event::PointerMoved(to)]);
+		frame(pointer(to, false));
+		assert_eq!(
+			frame(vec![egui::Event::Copy]).as_deref(),
+			Some("Before\nVisible alternative\nAfter"),
+		);
 	}
 
 	#[test]
