@@ -2775,7 +2775,7 @@ mod tests {
 		let (speaking_tx, speakers) = watch::channel([0; 64]);
 		let (_latency, latency) = watch::channel(ui::VoiceLatency::default());
 		let (camera_frames, _camera_frames) = mpsc::sync_channel(1);
-		let (stream_audio, _stream_audio) = mpsc::sync_channel(8);
+		let stream_audio = std::array::from_fn(|_| mpsc::sync_channel(8).0);
 		let mut manager = Voice::default();
 		manager.live = Some(Live {
 			generation,
