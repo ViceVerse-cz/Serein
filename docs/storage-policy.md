@@ -1798,7 +1798,7 @@ before they are read. A file without a recorded duration costs one read of at mo
 from its end and, when that holds no video, a walk of at most 65,536 element headers,
 after which the duration is extrapolated from the bytes covered. The MP4 demuxer keeps its
 existing 32 MiB `moov` and 1,500,000-sample bounds. Decoded pictures wait in a queue of at
-most 32 (normally one to three; VideoToolbox holds up to eight for B-frame reordering and
+most 32 (normally one to three; VideoToolbox holds up to sixteen for B-frame reordering and
 OpenH264 releases its reorder buffer at the end of a stream). rav1d runs at most four
 threads with two frames in flight and refuses pictures above twice the playback surface
 (16,588,800 pixels). Every AV1 sequence header is also held to about 24 MiB per decoder

@@ -2268,7 +2268,8 @@ frames and playback-state changes request immediate repaint.
 * macOS: a bounded Rust MPEG-4 demuxer feeds VideoToolbox (H.264 and HEVC, including
   B-frame reordering) and Symphonia's pure-Rust AAC-LC decoder. Fragmented files, external
   data references and encrypted tracks are rejected; other codecs in MP4 (AV1, VP9, Opus,
-  MP3, FLAC, ALAC) and all WebM/Matroska go to the owned lane.
+  MP3, FLAC, ALAC) and WebM/Matroska go to the owned lane, except VP8, which no bundled
+  decoder plays and is refused by name.
 * Owned lane, every platform: bounded Rust MP4 and WebM/Matroska demuxers feed rav1d (AV1),
   OpenH264 (8-bit H.264) and, on macOS, VideoToolbox (H.264, HEVC, VP9, hardware AV1), with
   Symphonia and libopus audio. Encrypted or compressed Matroska tracks are rejected.
