@@ -1858,6 +1858,10 @@ impl Desktop {
 					)
 				} else if std::env::args().any(|arg| arg == "--demo-embed-spacing") {
 					test_support::embed_spacing_demo_state()
+				} else if std::env::args().any(|arg| arg == "--demo-forum-overview") {
+					test_support::forum_overview_demo_state()
+				} else if std::env::args().any(|arg| arg == "--demo-edited-messages") {
+					test_support::edited_messages_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-chat") {
 					test_support::chat_demo_state()
 				} else {

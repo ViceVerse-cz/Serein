@@ -4495,6 +4495,9 @@ impl TimelineView {
 											let mut media = before.1;
 											let content_shown =
 												system.as_ref().is_some_and(|s| s.content_shown);
+											let mut edit_marker = message.edited.then_some(
+												crate::markdown::EditMarker(message.edited_at),
+											);
 											if let Some(view) =
 												alternative.as_ref().filter(|view| view.show)
 											{
@@ -4533,7 +4536,7 @@ impl TimelineView {
 																	state,
 																	channel: message.channel,
 																};
-															formatted.show_references(
+															formatted.show_body(
 																ui,
 																&mut self.opening,
 																&message.mentions,
@@ -4550,12 +4553,17 @@ impl TimelineView {
 																),
 																(avatars, state.demo, &mut text),
 																&mut surface,
+																"",
 																crate::design::MessageCardSurface::Conversation,
+																edit_marker.take(),
 															);
 														}
 													})
 													.response
 													.rect;
+											}
+											if let Some(marker) = edit_marker {
+												marker.show(ui);
 											}
 											if formatted.limited
 												&& !alternative
@@ -4679,15 +4687,6 @@ impl TimelineView {
 												}
 												self.heights.remove(&id);
 												ui.ctx().request_repaint();
-											}
-											if message.edited {
-												ui.label(
-													RichText::new(crate::i18n::translate(
-														"timeline-show-with-scroll-edited",
-													))
-													.small()
-													.color(colors.muted),
-												);
 											}
 											if !message.components.is_empty() {
 												let shown = ui.scope(|ui| {

@@ -7,6 +7,7 @@ use model::{
 	archives::Kind,
 	forum::{Layout, Sort, Tag},
 };
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Filter chips beside Sort & View, and the smaller ones on a post card.
 const TAG_HEIGHT: f32 = 30.0;
@@ -20,7 +21,7 @@ const GALLERY_TILE: f32 = 300.0;
 /// Space between post cards and between gallery tiles.
 const POST_GAP: f32 = 12.0;
 /// A list [`card`] without tags: title, latest message and stats in its frame.
-const POST_CARD_HEIGHT: f32 = 123.0;
+const POST_CARD_HEIGHT: f32 = 103.0;
 /// A gallery [`tile`] below its art: the reserved tag row, title, latest message and stats.
 const POST_TILE_TEXT_HEIGHT: f32 = 149.0;
 
@@ -1661,8 +1662,90 @@ fn reaction_chip(ui: &mut egui::Ui, images: (&mut Avatars, bool), reaction: &mod
 	);
 }
 
-/// A post's title; read posts stay quiet and unread ones bright, like Discord.
-fn title_row(ui: &mut egui::Ui, post: &Channel, unread: bool, size: f32) {
+/// Lay out emoji as indivisible slots so truncation removes the whole image.
+fn preview_label(
+	ui: &mut egui::Ui,
+	(images, demo): (&mut Avatars, bool),
+	text: &str,
+	font: egui::FontId,
+	color: egui::Color32,
+) {
+	let size = font.size;
+	let format = egui::TextFormat::simple(font, color);
+	let mut job = egui::text::LayoutJob::default();
+	let mut slots = Vec::new();
+	let mut offset = 0;
+	let mut plain = 0;
+	while offset < text.len() {
+		let remaining = &text[offset..];
+		let custom = crate::emoji::custom_prefix(remaining);
+		let len = custom.map_or_else(
+			|| {
+				remaining
+					.graphemes(true)
+					.next()
+					.expect("remaining text")
+					.len()
+			},
+			|(_, len)| len,
+		);
+		let token = &remaining[..len];
+		let cell = crate::emoji::lookup(token);
+		if custom.is_some() || cell.is_some() {
+			job.append(&text[plain..offset], 0.0, format.clone());
+			job.append(" ", 0.0, crate::emoji::inline_format(ui, size, size));
+			slots.push((token, custom.map(|(id, _)| id), cell));
+			plain = offset + len;
+		}
+		offset += len;
+	}
+	job.append(&text[plain..], 0.0, format);
+	let (pos, galley, response) = egui::Label::new(job)
+		.truncate()
+		.selectable(false)
+		.layout_in_ui(ui);
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+	if !ui.is_rect_visible(response.rect) {
+		return;
+	}
+	ui.painter().galley(pos, galley.clone(), color);
+	let mut slots = slots.into_iter();
+	for row in &galley.rows {
+		for glyph in row
+			.glyphs
+			.iter()
+			.filter(|glyph| glyph.chr == ' ' && glyph.line_height < glyph.font_height)
+		{
+			let Some((token, custom, cell)) = slots.next() else {
+				return;
+			};
+			let center = pos
+				+ row.pos.to_vec2()
+				+ egui::vec2(glyph.pos.x + glyph.advance_width / 2.0, row.size.y / 2.0);
+			let rect = egui::Rect::from_center_size(center, egui::Vec2::splat(size));
+			let image = if let Some(id) = custom {
+				images.custom_emoji(ui.ctx(), id, token.starts_with("<a:"), size, demo)
+			} else {
+				cell.zip(crate::emoji::atlas(ui.ctx()))
+					.map(|(cell, atlas)| crate::emoji::image_cell(atlas, token, cell, size))
+			};
+			if let Some(image) = image {
+				image.paint_at(ui, rect);
+			} else {
+				icons::paint(ui.painter(), icons::Icon::Smile, rect, color);
+			}
+		}
+	}
+}
+
+/// A post's title; read posts stay quiet and unread ones bright.
+fn title_row(
+	ui: &mut egui::Ui,
+	media: (&mut Avatars, bool),
+	post: &Channel,
+	unread: bool,
+	size: f32,
+) {
 	let colors = design::palette(ui);
 	ui.horizontal(|ui| {
 		ui.spacing_mut().item_spacing.x = 8.0;
@@ -1671,20 +1754,23 @@ fn title_row(ui: &mut egui::Ui, post: &Channel, unread: bool, size: f32) {
 			ui.painter()
 				.circle_filled(rect.center(), 4.0, colors.text_strong);
 		}
-		ui.add(
-			egui::Label::new(if unread {
-				design::semibold(ui, &post.name, size).color(colors.text_strong)
-			} else {
-				design::medium(ui, &post.name, size).color(colors.muted)
-			})
-			.truncate()
-			.selectable(false),
+		let (family, color) = if unread {
+			(design::semibold_family(ui.ctx()), colors.text_strong)
+		} else {
+			(design::medium_family(ui.ctx()), colors.muted)
+		};
+		preview_label(
+			ui,
+			media,
+			&post.name,
+			egui::FontId::new(size, family),
+			color,
 		);
 	});
 }
 
 /// "Author: latest message" under the title.
-fn latest_row(ui: &mut egui::Ui, state: &State, post: &Channel) {
+fn latest_row(ui: &mut egui::Ui, state: &State, images: &mut Avatars, post: &Channel) {
 	let colors = design::palette(ui);
 	let latest = state
 		.post_summary(post.id)
@@ -1708,22 +1794,19 @@ fn latest_row(ui: &mut egui::Ui, state: &State, post: &Channel) {
 			state.forum_author_colors(post.id, latest.author_id, latest.webhook, &latest.roles),
 			colors.raised,
 			colors.text_strong,
-			ui.available_width(),
+			ui.available_width() * 0.4,
 		));
-		ui.add(
-			egui::Label::new(
-				RichText::new(crate::i18n::translate_if_key(
-					if latest.excerpt.trim().is_empty() {
-						"forum-latest-row-attachment-or-non-text-message"
-					} else {
-						&latest.excerpt
-					},
-				))
-				.size(14.0)
-				.color(colors.text),
-			)
-			.truncate()
-			.selectable(false),
+		let text = crate::i18n::translate_if_key(if latest.excerpt.trim().is_empty() {
+			"forum-latest-row-attachment-or-non-text-message"
+		} else {
+			&latest.excerpt
+		});
+		preview_label(
+			ui,
+			(images, state.demo),
+			&text,
+			egui::FontId::proportional(14.0),
+			colors.text,
 		);
 	});
 }
@@ -1823,26 +1906,29 @@ fn card(
 			|ui| {
 				let response = ui.response();
 				design::interactive_card_frame(ui, &response)
-					.inner_margin(egui::Margin::symmetric(16, 14))
+					.inner_margin(egui::Margin::symmetric(10, 9))
 					.show(ui, |ui| {
 						ui.set_width(ui.available_width());
-						let preview = state.post_preview(post.id);
+						let preview = state
+							.post_preview(post.id)
+							.filter(|_| ui.available_width() >= 180.0);
 						let tags = state.post_tags(post);
-						ui.horizontal_top(|ui| {
+						ui.horizontal(|ui| {
 							ui.spacing_mut().item_spacing.x = 12.0;
 							let width =
 								ui.available_width() - preview.map_or(0.0, |_| PREVIEW + 12.0);
 							ui.vertical(|ui| {
-								ui.set_width(width.max(120.0));
-								ui.spacing_mut().item_spacing.y = 6.0;
+								ui.set_width(width.max(0.0));
+								ui.spacing_mut().item_spacing.y = 3.0;
+								ui.spacing_mut().interact_size.y = 18.0;
 								if !tags.is_empty() {
 									card_tags(ui, (images, state.demo), &tags, CARD_TAGS);
 								}
-								title_row(ui, post, flags.1, 16.0);
-								latest_row(ui, state, post);
+								title_row(ui, (images, state.demo), post, flags.1, 18.0);
+								latest_row(ui, state, images, post);
 								stats_row(ui, state, images, post, flags, now);
 							});
-							// Discord shows the starter's first image at the card's right edge.
+							// Center the thumbnail in the row after laying out the text column.
 							if let Some(media) = preview {
 								images.show_media(
 									ui,
@@ -1926,8 +2012,8 @@ fn tile(
 								} else {
 									card_tags(ui, (images, state.demo), &tags, 2);
 								}
-								title_row(ui, post, flags.1, 15.0);
-								latest_row(ui, state, post);
+								title_row(ui, (images, state.demo), post, flags.1, 15.0);
+								latest_row(ui, state, images, post);
 								stats_row(ui, state, images, post, flags, now);
 							});
 					});
@@ -2229,7 +2315,77 @@ fn ago(id: Id, now: time::OffsetDateTime) -> String {
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn forum_preview_loads_only_custom_emoji_that_fit() {
+		for (width, visible) in [(340.0, true), (30.0, false)] {
+			let ctx = egui::Context::default();
+			let mut avatars = super::Avatars::default();
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(width, 100.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					super::preview_label(
+						ui,
+						(&mut avatars, true),
+						"A preview <:synthetic:9002>",
+						egui::FontId::proportional(14.0),
+						egui::Color32::WHITE,
+					);
+				},
+			);
+			assert_eq!(avatars.texture_id("emoji-9002").is_some(), visible);
+			output.drop_without_applying_deltas();
+		}
+	}
+
 	use super::*;
+
+	#[test]
+	fn forum_list_thumbnail_centers_within_the_post_card() {
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let state = test_support::forum_overview_demo_state();
+		let post = state.channel(Id(42)).expect("tagged post with a thumbnail");
+		let mut card_rect = egui::Rect::NOTHING;
+		let output = ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(640.0, 320.0),
+				)),
+				..Default::default()
+			},
+			|ui| {
+				card_rect = card(
+					ui,
+					&state,
+					&mut Avatars::default(),
+					post,
+					(false, false),
+					time::OffsetDateTime::UNIX_EPOCH,
+				)
+				.rect;
+			},
+		);
+		let bounds = output
+			.platform_output
+			.accesskit_update
+			.iter()
+			.flat_map(|update| &update.nodes)
+			.find_map(|(_, node)| {
+				(node.role() == egui::Role::Image)
+					.then(|| node.bounds())
+					.flatten()
+			})
+			.expect("thumbnail bounds");
+		assert!((card_rect.center().y as f64 - (bounds.y0 + bounds.y1) / 2.0).abs() <= 1.0);
+		output.drop_without_applying_deltas();
+	}
 
 	#[test]
 	fn plugin_forum_defaults_override_each_server_axis_independently() {
