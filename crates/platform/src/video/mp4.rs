@@ -1,7 +1,8 @@
-//! Bounded MPEG-4 / QuickTime demuxer for the macOS decoder. Only the `moov` sample tables
-//! are read into memory; media bytes stay in the caller's seekable stream. Every table length
-//! is capped, every offset is range-checked and nothing here can allocate from a size field
-//! alone. Fragmented files, external data references and unknown codecs are rejected.
+//! Bounded MPEG-4 / QuickTime demuxer for the macOS system decoder and the owned lane. Only
+//! the `moov` sample tables are read into memory; media bytes stay in the caller's seekable
+//! stream. Every table length is capped, every offset is range-checked and nothing here can
+//! allocate from a size field alone. Fragmented files, external data references and unknown
+//! codecs are rejected.
 use super::{INVALID, MAX_BYTES, MAX_SECONDS, ReadSeek, TOO_LONG, UNSUPPORTED};
 use std::io::SeekFrom;
 
@@ -21,11 +22,23 @@ pub(super) enum VideoCodec {
 		nal_length: u8,
 		parameter_sets: Vec<Vec<u8>>,
 	},
+	/// AV1 with its `av1C` record.
+	Av1 { config: Vec<u8> },
+	/// VP9 with its `vpcC` record, version and flags included.
+	Vp9 { config: Vec<u8> },
 }
 
 pub(super) enum AudioCodec {
 	/// MPEG-4 AAC with its AudioSpecificConfig.
 	Aac { config: Vec<u8> },
+	/// Opus, mono or stereo (mapping family 0): 48 kHz frames to drop first, Q8 dB gain.
+	Opus { pre_skip: u16, gain: i16 },
+	/// MPEG-1/2 Layer III.
+	Mp3,
+	/// FLAC with its 34-byte STREAMINFO block.
+	Flac { stream_info: Vec<u8> },
+	/// Apple Lossless with its magic cookie.
+	Alac { cookie: Vec<u8> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,8 +87,12 @@ pub(super) struct Movie {
 
 /// Locate and parse the movie header. `length` is the total stream length in bytes.
 pub(super) fn parse(source: &mut dyn ReadSeek, length: u64) -> Result<Movie, &'static str> {
+	parse_moov(&read_moov(source, length)?, length)
+}
+
+/// Reads the bounded `moov` body of an unfragmented file; no media byte is touched.
+pub(super) fn read_moov(source: &mut dyn ReadSeek, length: u64) -> Result<Vec<u8>, &'static str> {
 	let mut offset = 0_u64;
-	let mut moov = None;
 	for _ in 0..MAX_TOP_LEVEL_BOXES {
 		if offset + 8 > length {
 			break;
@@ -95,7 +112,7 @@ pub(super) fn parse(source: &mut dyn ReadSeek, length: u64) -> Result<Movie, &'s
 		} else if size == 0 {
 			size = length - offset;
 		}
-		if size < header_len || offset + size > length {
+		if size < header_len || offset.checked_add(size).is_none_or(|end| end > length) {
 			return Err(INVALID);
 		}
 		match &kind {
@@ -106,8 +123,7 @@ pub(super) fn parse(source: &mut dyn ReadSeek, length: u64) -> Result<Movie, &'s
 				}
 				let mut bytes = vec![0; body as usize];
 				source.read_exact(&mut bytes).map_err(|_| INVALID)?;
-				moov = Some(bytes);
-				break;
+				return Ok(bytes);
 			}
 			b"moof" | b"sidx" | b"mvex" => return Err(UNSUPPORTED),
 			b"ftyp" | b"mdat" | b"free" | b"skip" | b"wide" | b"uuid" | b"meta" | b"pdin"
@@ -117,8 +133,7 @@ pub(super) fn parse(source: &mut dyn ReadSeek, length: u64) -> Result<Movie, &'s
 		}
 		offset += size;
 	}
-	let moov = moov.ok_or(UNSUPPORTED)?;
-	parse_moov(&moov, length)
+	Err(UNSUPPORTED)
 }
 
 fn parse_moov(moov: &[u8], length: u64) -> Result<Movie, &'static str> {
@@ -274,7 +289,7 @@ fn check_self_contained(dinf: &[u8]) -> Result<(), &'static str> {
 }
 
 /// Shared mvhd/mdhd layout: returns (timescale, duration).
-fn parse_header_times(body: &[u8]) -> Result<(u32, u64), &'static str> {
+pub(super) fn parse_header_times(body: &[u8]) -> Result<(u32, u64), &'static str> {
 	let version = *body.first().ok_or(INVALID)?;
 	match version {
 		0 => Ok((read_u32(body, 12)?, u64::from(read_u32(body, 16)?))),
@@ -500,6 +515,12 @@ fn parse_visual_entry(stsd: &[u8]) -> Result<(VideoCodec, u32, u32), &'static st
 				let hvcc = find_box(children, b"hvcC").ok_or(UNSUPPORTED)?;
 				parse_hvcc(hvcc)?
 			}
+			b"av01" => VideoCodec::Av1 {
+				config: codec_record(children, b"av1C", 4)?,
+			},
+			b"vp09" => VideoCodec::Vp9 {
+				config: codec_record(children, b"vpcC", 8)?,
+			},
 			b"encv" => return Err(UNSUPPORTED),
 			_ => continue,
 		};
@@ -510,14 +531,23 @@ fn parse_visual_entry(stsd: &[u8]) -> Result<(VideoCodec, u32, u32), &'static st
 	Err(UNSUPPORTED)
 }
 
-fn parse_avcc(avcc: &[u8]) -> Result<VideoCodec, &'static str> {
+/// A bounded copy of one codec configuration box.
+fn codec_record(children: &[u8], kind: &[u8; 4], shortest: usize) -> Result<Vec<u8>, &'static str> {
+	let record = find_box(children, kind).ok_or(UNSUPPORTED)?;
+	if record.len() < shortest || record.len() > MAX_PARAMETER_SET_BYTES {
+		return Err(INVALID);
+	}
+	Ok(record.to_vec())
+}
+
+pub(super) fn parse_avcc(avcc: &[u8]) -> Result<VideoCodec, &'static str> {
 	if *avcc.first().ok_or(INVALID)? != 1 {
 		return Err(UNSUPPORTED);
 	}
 	let nal_length = (avcc.get(4).ok_or(INVALID)? & 3) + 1;
 	let mut parameter_sets = Vec::new();
 	let mut at = 6;
-	let sps_count = usize::from(avcc[5] & 0x1f);
+	let sps_count = usize::from(avcc.get(5).ok_or(INVALID)? & 0x1f);
 	at = read_parameter_sets(avcc, at, sps_count, &mut parameter_sets)?;
 	let pps_count = usize::from(*avcc.get(at).ok_or(INVALID)?);
 	read_parameter_sets(avcc, at + 1, pps_count, &mut parameter_sets)?;
@@ -530,7 +560,7 @@ fn parse_avcc(avcc: &[u8]) -> Result<VideoCodec, &'static str> {
 	})
 }
 
-fn parse_hvcc(hvcc: &[u8]) -> Result<VideoCodec, &'static str> {
+pub(super) fn parse_hvcc(hvcc: &[u8]) -> Result<VideoCodec, &'static str> {
 	if *hvcc.first().ok_or(INVALID)? != 1 {
 		return Err(UNSUPPORTED);
 	}
@@ -570,15 +600,12 @@ fn read_parameter_sets(
 	Ok(at)
 }
 
-/// Only the first sample description counts; other audio codecs (including encrypted
+/// Only the first sample description counts; unknown audio codecs (including encrypted
 /// `enca` entries) are reported as unsupported rather than played silently.
 fn parse_audio_entry(stsd: &[u8]) -> Result<Option<(AudioCodec, u32, u16)>, &'static str> {
 	let Some((kind, body)) = Boxes::new(stsd.get(8..).ok_or(INVALID)?).next() else {
 		return Ok(None);
 	};
-	if &kind != b"mp4a" {
-		return Err(UNSUPPORTED);
-	}
 	let version = read_u16(body, 8)?;
 	let mut channels = read_u16(body, 16)?;
 	let mut sample_rate = read_u32(body, 24)? >> 16;
@@ -589,24 +616,99 @@ fn parse_audio_entry(stsd: &[u8]) -> Result<Option<(AudioCodec, u32, u16)>, &'st
 		_ => return Err(UNSUPPORTED),
 	};
 	let children = body.get(children_at..).ok_or(INVALID)?;
-	let esds = find_box(children, b"esds")
-		.or_else(|| find_box(children, b"wave").and_then(|wave| find_box(wave, b"esds")))
-		.ok_or(UNSUPPORTED)?;
-	let config = parse_esds(esds)?;
-	let config = aac_core(&config).unwrap_or(config);
-	if let Some((rate, count)) = audio_specific_config(&config) {
-		sample_rate = rate;
-		channels = count;
-	}
+	let codec = match &kind {
+		b"mp4a" => {
+			let esds = find_box(children, b"esds")
+				.or_else(|| find_box(children, b"wave").and_then(|wave| find_box(wave, b"esds")))
+				.ok_or(UNSUPPORTED)?;
+			match parse_esds(esds)? {
+				Some(config) => {
+					let config = aac_core(&config).unwrap_or(config);
+					if let Some((rate, count)) = audio_specific_config(&config) {
+						sample_rate = rate;
+						channels = count;
+					}
+					AudioCodec::Aac { config }
+				}
+				None => AudioCodec::Mp3,
+			}
+		}
+		b".mp3" => AudioCodec::Mp3,
+		b"Opus" => {
+			let dops = find_box(children, b"dOps").ok_or(UNSUPPORTED)?;
+			// Version, channel count, pre-skip, input rate, gain, mapping family.
+			if dops.len() < 11 || dops[0] != 0 || dops[10] != 0 {
+				return Err(UNSUPPORTED);
+			}
+			channels = u16::from(dops[1]);
+			sample_rate = 48_000;
+			AudioCodec::Opus {
+				pre_skip: read_u16(dops, 2)?,
+				gain: read_u16(dops, 8)? as i16,
+			}
+		}
+		b"fLaC" => {
+			// Full-box header, one metadata block header, then STREAMINFO.
+			let info = find_box(children, b"dfLa")
+				.and_then(|dfla| dfla.get(8..42))
+				.ok_or(UNSUPPORTED)?;
+			sample_rate = (read_u32(info, 10)? >> 12) & 0xf_ffff;
+			channels = u16::from((info[12] >> 1) & 7) + 1;
+			AudioCodec::Flac {
+				stream_info: info.to_vec(),
+			}
+		}
+		b"alac" => {
+			// Full-box header, then the 24-byte ALACSpecificConfig.
+			let cookie = find_box(children, b"alac")
+				.and_then(|alac| alac.get(4..28))
+				.ok_or(UNSUPPORTED)?;
+			channels = u16::from(cookie[9]);
+			sample_rate = read_u32(cookie, 20)?;
+			AudioCodec::Alac {
+				cookie: cookie.to_vec(),
+			}
+		}
+		_ => return Err(UNSUPPORTED),
+	};
 	if !(8000..=96_000).contains(&sample_rate) || !(1..=2).contains(&channels) {
 		return Err(UNSUPPORTED);
 	}
-	Ok(Some((AudioCodec::Aac { config }, sample_rate, channels)))
+	Ok(Some((codec, sample_rate, channels)))
 }
 
 /// MPEG-4 elementary stream descriptor: the ES_Descriptor wraps a DecoderConfigDescriptor
-/// whose DecoderSpecificInfo carries the AudioSpecificConfig for MPEG-4 AAC.
-fn parse_esds(esds: &[u8]) -> Result<Vec<u8>, &'static str> {
+/// whose DecoderSpecificInfo carries the AudioSpecificConfig for MPEG-4 AAC. `None` is
+/// MPEG-1/2 audio (MP3), which has no configuration.
+fn parse_esds(esds: &[u8]) -> Result<Option<Vec<u8>>, &'static str> {
+	let body = decoder_config(esds)?;
+	let object_type = *body.first().ok_or(INVALID)?;
+	// 0x69 MPEG-2 audio, 0x6b MPEG-1 audio.
+	if matches!(object_type, 0x69 | 0x6b) {
+		return Ok(None);
+	}
+	// 0x40 MPEG-4 Audio, 0x66-0x68 MPEG-2 AAC profiles.
+	if !matches!(object_type, 0x40 | 0x66 | 0x67 | 0x68) {
+		return Err(UNSUPPORTED);
+	}
+	let mut inner = 13;
+	while inner < body.len() {
+		let (tag, size, header) = descriptor(body, inner)?;
+		inner += header;
+		let info = body.get(inner..inner + size).ok_or(INVALID)?;
+		if tag == 0x05 {
+			if info.len() < 2 || info.len() > 64 {
+				return Err(UNSUPPORTED);
+			}
+			return Ok(Some(info.to_vec()));
+		}
+		inner += size;
+	}
+	Err(UNSUPPORTED)
+}
+
+/// The DecoderConfigDescriptor body of an `esds` box; its first byte is the object type.
+pub(super) fn decoder_config(esds: &[u8]) -> Result<&[u8], &'static str> {
 	let mut at = 4;
 	let (tag, size, header) = descriptor(esds, at)?;
 	if tag != 0x03 {
@@ -631,27 +733,11 @@ fn parse_esds(esds: &[u8]) -> Result<Vec<u8>, &'static str> {
 	while at < end {
 		let (tag, size, header) = descriptor(esds, at)?;
 		at += header;
-		let body = esds.get(at..at + size).ok_or(INVALID)?;
+		let body = esds
+			.get(at..at.checked_add(size).ok_or(INVALID)?)
+			.ok_or(INVALID)?;
 		if tag == 0x04 {
-			let object_type = *body.first().ok_or(INVALID)?;
-			// 0x40 MPEG-4 Audio, 0x66-0x68 MPEG-2 AAC profiles.
-			if !matches!(object_type, 0x40 | 0x66 | 0x67 | 0x68) {
-				return Err(UNSUPPORTED);
-			}
-			let mut inner = 13;
-			while inner < body.len() {
-				let (tag, size, header) = descriptor(body, inner)?;
-				inner += header;
-				let info = body.get(inner..inner + size).ok_or(INVALID)?;
-				if tag == 0x05 {
-					if info.len() < 2 || info.len() > 64 {
-						return Err(UNSUPPORTED);
-					}
-					return Ok(info.to_vec());
-				}
-				inner += size;
-			}
-			return Err(UNSUPPORTED);
+			return Ok(body);
 		}
 		at += size;
 	}
@@ -677,7 +763,7 @@ fn descriptor(bytes: &[u8], at: usize) -> Result<(u8, usize, usize), &'static st
 /// Explicit HE-AAC signalling (object type 5 SBR or 29 PS) wraps an AAC-LC core that the
 /// decoder cannot extend. Rewrite it as that core's config so the track plays at the core
 /// rate, losing only the replicated high band and parametric stereo, like implicit HE-AAC.
-fn aac_core(config: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn aac_core(config: &[u8]) -> Option<Vec<u8>> {
 	let mut bits = Bits::new(config);
 	if !matches!(bits.read(5)?, 5 | 29) {
 		return None;
@@ -729,7 +815,7 @@ impl BitWriter {
 
 /// Decode the leading AudioSpecificConfig fields: (sample rate, channel count). AAC-LC only;
 /// explicit SBR/PS configs are first reduced to their core by [`aac_core`].
-fn audio_specific_config(config: &[u8]) -> Option<(u32, u16)> {
+pub(super) fn audio_specific_config(config: &[u8]) -> Option<(u32, u16)> {
 	const RATES: [u32; 13] = [
 		96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025,
 		8_000, 7_350,
@@ -752,15 +838,15 @@ fn audio_specific_config(config: &[u8]) -> Option<(u32, u16)> {
 	Some((rate, channels))
 }
 
-struct Bits<'a> {
+pub(super) struct Bits<'a> {
 	bytes: &'a [u8],
 	position: usize,
 }
 impl<'a> Bits<'a> {
-	fn new(bytes: &'a [u8]) -> Self {
+	pub(super) fn new(bytes: &'a [u8]) -> Self {
 		Self { bytes, position: 0 }
 	}
-	fn read(&mut self, count: usize) -> Option<u32> {
+	pub(super) fn read(&mut self, count: usize) -> Option<u32> {
 		let mut value = 0_u32;
 		for _ in 0..count {
 			let byte = *self.bytes.get(self.position / 8)?;
@@ -773,12 +859,12 @@ impl<'a> Bits<'a> {
 }
 
 /// Iterates sibling boxes inside a parent body. Malformed sizes end iteration.
-struct Boxes<'a> {
+pub(super) struct Boxes<'a> {
 	bytes: &'a [u8],
 	at: usize,
 }
 impl<'a> Boxes<'a> {
-	fn new(bytes: &'a [u8]) -> Self {
+	pub(super) fn new(bytes: &'a [u8]) -> Self {
 		Self { bytes, at: 0 }
 	}
 }
@@ -805,18 +891,18 @@ impl<'a> Iterator for Boxes<'a> {
 	}
 }
 
-fn find_box<'a>(bytes: &'a [u8], wanted: &[u8; 4]) -> Option<&'a [u8]> {
+pub(super) fn find_box<'a>(bytes: &'a [u8], wanted: &[u8; 4]) -> Option<&'a [u8]> {
 	Boxes::new(bytes).find_map(|(kind, body)| (&kind == wanted).then_some(body))
 }
 
-fn read_u16(bytes: &[u8], at: usize) -> Result<u16, &'static str> {
+pub(super) fn read_u16(bytes: &[u8], at: usize) -> Result<u16, &'static str> {
 	bytes
 		.get(at..at + 2)
 		.and_then(|b| b.try_into().ok())
 		.map(u16::from_be_bytes)
 		.ok_or(INVALID)
 }
-fn read_u32(bytes: &[u8], at: usize) -> Result<u32, &'static str> {
+pub(super) fn read_u32(bytes: &[u8], at: usize) -> Result<u32, &'static str> {
 	bytes
 		.get(at..at + 4)
 		.and_then(|b| b.try_into().ok())

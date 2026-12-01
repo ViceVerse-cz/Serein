@@ -1,0 +1,301 @@
+use super::*;
+use crate::video::Decoder as Lanes;
+#[cfg(target_os = "macos")]
+use crate::video::Lane;
+use std::io::Cursor;
+
+#[cfg(target_os = "macos")]
+const VP9_WEBM: &[u8] =
+	include_bytes!("../../../../../apps/desktop/tests/fixtures/video-vp9-opus.webm");
+const AV1_WEBM: &[u8] =
+	include_bytes!("../../../../../apps/desktop/tests/fixtures/video-av1-opus.webm");
+const AV1_MP4: &[u8] =
+	include_bytes!("../../../../../apps/desktop/tests/fixtures/video-av1-aac.mp4");
+const H264_MOV: &[u8] = include_bytes!("../../../../../apps/desktop/tests/fixtures/video.mov");
+
+fn open(bytes: &'static [u8], hardware: bool) -> Decoder {
+	Decoder::open_with(Box::new(Cursor::new(bytes)), hardware).unwrap()
+}
+
+/// Every picture of a 320x180 clip as (time, packed picture), checked for order and shape.
+fn pictures(decoder: &mut Decoder) -> Vec<(f64, Picture)> {
+	let mut out: Vec<(f64, Picture)> = Vec::new();
+	while let Some(sample) = decoder.read_video().unwrap() {
+		let (pts, picture) = match sample {
+			Sample::Video { pts, picture } => (pts, picture),
+			#[cfg(target_os = "macos")]
+			Sample::Surface { pts, surface } => (pts, surface.to_picture().unwrap()),
+			Sample::Audio { .. } => panic!("audio from the video track"),
+		};
+		assert!(picture.is_valid());
+		assert_eq!((picture.width, picture.height), (320, 180));
+		assert!(out.last().is_none_or(|(last, _)| pts > *last), "{pts}");
+		out.push((pts, picture));
+	}
+	out
+}
+
+/// All decoded audio, with the time of its first frame.
+fn audio(decoder: &mut Decoder) -> (f64, Vec<[f32; 2]>) {
+	let (mut first, mut all) = (None, Vec::new());
+	while let Some(Sample::Audio { pts, frames }) = decoder.read_audio().unwrap() {
+		let expected = *first.get_or_insert(pts) + all.len() as f64 / 48_000.0;
+		assert!((pts - expected).abs() < 0.002, "{pts} after {expected}");
+		all.extend(frames);
+	}
+	(first.unwrap(), all)
+}
+
+/// Mean absolute luma difference between two pictures of the same size.
+#[cfg(target_os = "macos")]
+fn luma_difference(a: &Picture, b: &Picture) -> f64 {
+	let pixels = (a.width * a.height) as usize;
+	assert_eq!((a.width, a.height), (b.width, b.height));
+	let sum: u64 = a.data[..pixels]
+		.iter()
+		.zip(&b.data[..pixels])
+		.map(|(a, b)| u64::from(a.abs_diff(*b)))
+		.sum();
+	sum as f64 / pixels as f64
+}
+
+/// The fixtures carry a 440 Hz tone: a decoder running at the wrong rate, or dropping the
+/// wrong number of start-up samples, shows up in the length and in the pitch.
+fn assert_tone(first: f64, frames: &[[f32; 2]]) {
+	assert!(first.abs() < 0.001, "{first}");
+	assert!(
+		(94_000..=98_000).contains(&frames.len()),
+		"{}",
+		frames.len()
+	);
+	let second = &frames[24_000..72_000];
+	let crossings = second
+		.windows(2)
+		.filter(|pair| pair[0][0] < 0.0 && pair[1][0] >= 0.0)
+		.count();
+	assert!((438..=442).contains(&crossings), "{crossings}");
+	assert!(second.iter().any(|frame| frame[0].abs() > 0.05));
+}
+
+#[test]
+fn av1_decodes_and_seeks_in_software_from_webm_and_mp4() {
+	for bytes in [AV1_WEBM, AV1_MP4] {
+		let mut decoder = open(bytes, false);
+		let info = decoder.info();
+		assert_eq!(
+			(info.width, info.height, info.sample_rate),
+			(320, 180, 48_000)
+		);
+		assert!((1.9..2.1).contains(&info.duration));
+		let frames = pictures(&mut decoder);
+		assert_eq!(frames.len(), 48);
+		assert_eq!(frames[0].1.layout, Layout::I420);
+		// A test pattern, not a flat or zeroed picture.
+		let (_, _, rgba) = frames[0].1.to_rgba().unwrap();
+		assert!(
+			rgba.as_chunks::<4>()
+				.0
+				.iter()
+				.any(|pixel| pixel[0] != pixel[1])
+		);
+		let (first, pcm) = audio(&mut decoder);
+		assert_tone(first, &pcm);
+		// Decoding restarts at the keyframe before the target and runs to the end again.
+		decoder.seek(1.5).unwrap();
+		let after = pictures(&mut decoder);
+		assert!((0.9..=1.01).contains(&after[0].0), "{}", after[0].0);
+		assert_eq!(after.len(), 24);
+		assert!(after.last().unwrap().1 == frames.last().unwrap().1);
+		let Some(Sample::Audio { pts, .. }) = decoder.read_audio().unwrap() else {
+			panic!("no audio after seek");
+		};
+		assert!(pts <= 1.5, "{pts}");
+		assert!(decoder.seek(f64::NAN).is_err() && decoder.seek(3.0).is_err());
+	}
+}
+
+#[test]
+fn h264_decodes_in_display_order_in_software() {
+	let mut software = open(H264_MOV, false);
+	let frames = pictures(&mut software);
+	// libx264 defaults use B-frames: 72 pictures have to come out reordered, each with the
+	// presentation time of the frame it shows.
+	assert_eq!(frames.len(), 72);
+	let (_, pcm) = audio(&mut software);
+	assert!(pcm.len() >= 140_000, "{}", pcm.len());
+	software.seek(1.0).unwrap();
+	assert!(pictures(&mut software).len() >= 48);
+	#[cfg(target_os = "macos")]
+	{
+		// VideoToolbox reports real timestamps; the same pictures must sit at the same times.
+		let toolbox = pictures(&mut open(H264_MOV, true));
+		assert_eq!(toolbox.len(), frames.len());
+		for ((pts, picture), (toolbox_pts, toolbox_picture)) in frames.iter().zip(&toolbox) {
+			assert!((pts - toolbox_pts).abs() < 1e-5, "{pts} and {toolbox_pts}");
+			let difference = luma_difference(picture, toolbox_picture);
+			assert!(difference < 2.0, "{difference} at {pts}");
+		}
+	}
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn vp9_webm_decodes_and_seeks_through_videotoolbox() {
+	let mut decoder = open(VP9_WEBM, true);
+	decoder.surfaces(true);
+	let info = decoder.info();
+	assert_eq!(
+		(info.width, info.height, info.sample_rate),
+		(320, 180, 48_000)
+	);
+	// Hidden reference frames inside VP9 superframes produce no picture of their own.
+	let frames = pictures(&mut decoder);
+	assert_eq!(frames.len(), 48);
+	assert!((frames[1].0 - 1.0 / 24.0).abs() < 0.002);
+	let (_, _, rgba) = frames[0].1.to_rgba().unwrap();
+	assert!(
+		rgba.as_chunks::<4>()
+			.0
+			.iter()
+			.any(|pixel| pixel[0] != pixel[1])
+	);
+	let (first, pcm) = audio(&mut decoder);
+	assert_tone(first, &pcm);
+	decoder.seek(1.5).unwrap();
+	let after = pictures(&mut decoder);
+	assert!((0.9..=1.01).contains(&after[0].0), "{}", after[0].0);
+	assert!(after.last().unwrap().1 == frames.last().unwrap().1);
+}
+
+/// Where VideoToolbox decodes AV1 in hardware, it and rav1d must agree picture by picture.
+#[cfg(target_os = "macos")]
+#[test]
+fn hardware_and_software_av1_show_the_same_pictures() {
+	if !crate::video::apple::hardware_av1() {
+		return;
+	}
+	for bytes in [AV1_WEBM, AV1_MP4] {
+		let software = pictures(&mut open(bytes, false));
+		let hardware = pictures(&mut open(bytes, true));
+		assert_eq!(software.len(), hardware.len());
+		for ((pts, picture), (hardware_pts, hardware_picture)) in software.iter().zip(&hardware) {
+			assert!((pts - hardware_pts).abs() < 1e-5);
+			let difference = luma_difference(picture, hardware_picture);
+			assert!(difference < 1.0, "{difference} at {pts}");
+		}
+	}
+}
+
+#[test]
+fn open_routes_each_fixture_to_a_lane_that_plays_it() {
+	let lane = |bytes: &'static [u8]| {
+		let mut decoder = Lanes::open(Box::new(Cursor::new(bytes))).unwrap();
+		let started = std::time::Instant::now();
+		// The Linux system lane decodes on its own threads and reports `Pending` meanwhile.
+		loop {
+			match decoder.poll_video().unwrap() {
+				std::task::Poll::Ready(sample) => {
+					assert!(sample.is_some());
+					break;
+				}
+				std::task::Poll::Pending => {
+					assert!(started.elapsed().as_secs() < 20, "no picture");
+					let _ = decoder.poll_audio();
+					std::thread::sleep(std::time::Duration::from_millis(1));
+				}
+			}
+		}
+		decoder.lane()
+	};
+	// macOS: WebM is owned outright, and MP4 AV1 reaches the owned lane either by route (no
+	// hardware decoder) or because the system decoder turns it down at open.
+	#[cfg(target_os = "macos")]
+	{
+		assert_eq!(lane(VP9_WEBM), Lane::Owned);
+		assert_eq!(lane(AV1_WEBM), Lane::Owned);
+		assert_eq!(lane(AV1_MP4), Lane::Owned);
+		assert_eq!(lane(H264_MOV), Lane::System);
+	}
+	// Elsewhere the lane depends on the installed decoders; AV1 and H.264 play either way.
+	#[cfg(not(target_os = "macos"))]
+	{
+		lane(AV1_WEBM);
+		lane(AV1_MP4);
+		lane(H264_MOV);
+	}
+	assert_eq!(
+		Lanes::open(Box::new(Cursor::new(b"OggS\0\x02\0\0\0\0\0\0".as_slice()))).err(),
+		Some(crate::video::route::CONTAINER)
+	);
+}
+
+#[test]
+fn deep_and_oversized_planes_are_reduced_to_bounded_eight_bit_pictures() {
+	// 10-bit samples round to 8 bits: 1023 -> 255, 514 -> 129 (128.5 rounds up), 2 -> 1.
+	let deep: Vec<u8> = [1023_u16, 514, 2, 0]
+		.iter()
+		.flat_map(|sample| sample.to_ne_bytes())
+		.collect();
+	let plane = |data, stride, width, height| Source {
+		data,
+		stride,
+		width,
+		height,
+	};
+	let mut out = Vec::new();
+	append(&mut out, &plane(&deep, 4, 2, 2), 2, (1, 1), (2, 2)).unwrap();
+	assert_eq!(out, [255, 129, 1, 0]);
+	// A 4x2 plane with row padding averaged 2:1 on both axes; the odd edge is clamped.
+	let wide = [10, 20, 30, 50, 99, 30, 40, 50, 70, 99];
+	out.clear();
+	append(&mut out, &plane(&wide, 5, 4, 2), 0, (2, 2), (2, 1)).unwrap();
+	assert_eq!(out, [25, 50]);
+	out.clear();
+	append(&mut out, &plane(&wide, 5, 3, 2), 0, (2, 2), (2, 1)).unwrap();
+	assert_eq!(out, [25, 40]);
+	// A plane shorter than its stride and rows claim is refused, not read past.
+	assert!(append(&mut out, &plane(&wide[..8], 5, 4, 2), 0, (1, 1), (4, 2)).is_none());
+	// Sources up to twice the playback surface are halved; larger ones are refused.
+	assert_eq!(reduction(3840, 2160), Ok(1));
+	assert_eq!(reduction(5120, 2880), Ok(2));
+	assert_eq!(reduction(64_000, 16), Err(TOO_LARGE));
+	let luma = vec![16; 5120 * 2880];
+	let chroma = vec![128; 2560 * 1440];
+	let picture = pack(
+		Planes {
+			luma: plane(&luma, 5120, 5120, 2880),
+			chroma: Some((
+				plane(&chroma, 2560, 2560, 1440),
+				plane(&chroma, 2560, 2560, 1440),
+				(2, 2),
+			)),
+			depth: 8,
+		},
+		Color::WEBRTC,
+	)
+	.unwrap();
+	assert_eq!((picture.width, picture.height), (2560, 1440));
+	assert!(picture.is_valid() && picture.data[0] == 16);
+}
+
+/// AAC may use a media clock different from the PCM sample rate: halving the track's clock
+/// and every sample delta leaves presentation times, and so the decoded audio, unchanged.
+#[test]
+fn aac_media_clock_may_differ_from_the_sample_rate() {
+	let mut bytes = H264_MOV.to_vec();
+	let mdhd = bytes.windows(4).rposition(|tag| tag == b"mdhd").unwrap();
+	let clock = mdhd + 16;
+	assert_eq!(&bytes[clock..clock + 4], &48_000_u32.to_be_bytes());
+	bytes[clock..clock + 4].copy_from_slice(&24_000_u32.to_be_bytes());
+	let stts = bytes.windows(4).rposition(|tag| tag == b"stts").unwrap();
+	let count = u32::from_be_bytes(bytes[stts + 8..stts + 12].try_into().unwrap());
+	for index in 0..count as usize {
+		let at = stts + 16 + index * 8;
+		let delta = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+		bytes[at..at + 4].copy_from_slice(&(delta / 2).to_be_bytes());
+	}
+	let mut decoder = Decoder::open_with(Box::new(Cursor::new(bytes)), false).unwrap();
+	assert_eq!(decoder.info().sample_rate, 48_000);
+	let (first, pcm) = audio(&mut decoder);
+	assert!(first.abs() < 0.001 && pcm.len() >= 140_000, "{}", pcm.len());
+}

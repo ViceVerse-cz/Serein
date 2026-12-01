@@ -392,6 +392,29 @@ fn skips_decoder(factory: &gst::ElementFactory) -> bool {
 			.is_some_and(|plugin| plugin == "nvcodec")
 }
 
+/// Whether the registry holds a decoder `decodebin` would pick for `codec`. This is the one
+/// place that decides which installed decoders count, so an allowlist can tighten it.
+/// Codecs the probe cannot name are left for the pipeline to accept or refuse.
+pub(super) fn has_decoder(codec: super::probe::VideoCodec) -> bool {
+	use super::probe::VideoCodec;
+	let media = match codec {
+		VideoCodec::H264 => "video/x-h264",
+		VideoCodec::Hevc => "video/x-h265",
+		VideoCodec::Vp9 => "video/x-vp9",
+		VideoCodec::Vp8 => "video/x-vp8",
+		VideoCodec::Av1 => "video/x-av1",
+		_ => return true,
+	};
+	if gst::init().is_err() {
+		return false;
+	}
+	let caps = gst::Caps::builder(media).build();
+	// decodebin considers decoders of marginal rank and above.
+	gst::ElementFactory::factories_with_type(gst::ElementFactoryType::DECODER, gst::Rank::MARGINAL)
+		.iter()
+		.any(|factory| !skips_decoder(factory) && factory.can_sink_any_caps(&caps))
+}
+
 fn skip_nvidia_decoders(decodebin: &gst::Element) {
 	let Some(results) = gst::glib::Type::from_name("GstAutoplugSelectResult")
 		.and_then(gst::glib::EnumClass::with_type)
