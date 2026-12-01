@@ -88,12 +88,8 @@ pub fn decode_response(bytes: &[u8]) -> Result<Settings, DecodeError> {
 			unique(&mut seen, field.number)?;
 		}
 		match field.number {
-			3 | 16 => {
-				let ids = if field.number == 3 {
-					&mut snapshot.restricted_guilds
-				} else {
-					&mut snapshot.unfiltered_guilds
-				};
+			3 | 13 | 15 | 16 => {
+				let ids = guild_ids(&mut snapshot, field.number)?;
 				// Accept both packed and unpacked repeated fixed64 fields.
 				let value = if field.raw[0] & 7 == 1 {
 					&field.raw[field.raw.len() - 8..]
@@ -129,6 +125,8 @@ pub fn decode_response(bytes: &[u8]) -> Result<Settings, DecodeError> {
 	for ids in [
 		&mut snapshot.restricted_guilds,
 		&mut snapshot.unfiltered_guilds,
+		&mut snapshot.activity_restricted_guilds,
+		&mut snapshot.activity_joining_restricted_guilds,
 	] {
 		ids.sort_unstable();
 		ids.dedup();
@@ -142,6 +140,16 @@ pub fn decode_response(bytes: &[u8]) -> Result<Settings, DecodeError> {
 		snapshot,
 		text: text.to_vec(),
 		privacy: privacy.to_vec(),
+	})
+}
+/// The repeated fixed64 server list a privacy field number holds.
+fn guild_ids(snapshot: &mut Snapshot, number: u64) -> Result<&mut Vec<Id>, DecodeError> {
+	Ok(match number {
+		3 => &mut snapshot.restricted_guilds,
+		13 => &mut snapshot.activity_restricted_guilds,
+		15 => &mut snapshot.activity_joining_restricted_guilds,
+		16 => &mut snapshot.unfiltered_guilds,
+		_ => return Err(DecodeError),
 	})
 }
 fn unique(seen: &mut u64, number: u64) -> Result<(), DecodeError> {
@@ -197,6 +205,8 @@ pub fn encode_patch(current: &Settings, change: &Change) -> Result<String, Decod
 		Change::DefaultFilterRequests(_) => &[17],
 		Change::FilterGuildRequests(..) => &[16],
 		Change::FilterAllRequests { .. } => &[16, 17],
+		Change::ShareGuildActivity(..) => &[13],
+		Change::GuildActivityJoining(..) => &[15],
 		Change::Everyone(_) | Change::FriendsOfFriends(_) | Change::ServerMembers(_) => &[11],
 		Change::PersonalizedRequests(_) => &[33],
 		Change::GameFriendDms(_) => &[26],
@@ -215,12 +225,8 @@ pub fn encode_patch(current: &Settings, change: &Change) -> Result<String, Decod
 	}
 	for &number in numbers {
 		match number {
-			3 | 16 => {
-				let ids = if number == 3 {
-					&wanted.restricted_guilds
-				} else {
-					&wanted.unfiltered_guilds
-				};
+			3 | 13 | 15 | 16 => {
+				let ids = &*guild_ids(&mut wanted, number)?;
 				let packed: Vec<_> = ids.iter().flat_map(|id| id.0.to_le_bytes()).collect();
 				message(number, &packed, &mut subtree);
 			}
@@ -246,4 +252,51 @@ pub fn encode_patch(current: &Settings, change: &Change) -> Result<String, Decod
 	let mut patch = Vec::new();
 	message(if text { 6 } else { 8 }, &subtree, &mut patch);
 	Ok(STANDARD.encode(patch))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn response(privacy: &[u8]) -> Vec<u8> {
+		let mut wire = Vec::new();
+		message(1, &[0x18, 7], &mut wire);
+		message(8, privacy, &mut wire);
+		serde_json::to_vec(&serde_json::json!({"settings": STANDARD.encode(wire)})).unwrap()
+	}
+
+	#[test]
+	fn activity_lists_round_trip_without_touching_other_privacy_fields() {
+		let mut privacy = Vec::new();
+		message(13, &9u64.to_le_bytes(), &mut privacy);
+		message(15, &[5u64, 3].map(u64::to_le_bytes).concat(), &mut privacy);
+		message(3, &3u64.to_le_bytes(), &mut privacy);
+		let current = decode_response(&response(&privacy)).unwrap();
+		assert_eq!(current.version, 7);
+		assert!(!current.snapshot.share_activity(Id(9)));
+		assert!(current.snapshot.share_activity(Id(3)));
+		assert_eq!(
+			current.snapshot.activity_joining_restricted_guilds,
+			[Id(3), Id(5)]
+		);
+		assert!(!current.snapshot.allow_dms(Some(Id(3))));
+
+		let patch = encode_patch(&current, &Change::ShareGuildActivity(Id(3), false)).unwrap();
+		let patch = STANDARD.decode(patch).unwrap();
+		let mut wire = Vec::new();
+		message(1, &[0x18, 7], &mut wire);
+		wire.extend_from_slice(&patch);
+		let wire = serde_json::to_vec(&serde_json::json!({"settings": STANDARD.encode(wire)}));
+		let saved = decode_response(&wire.unwrap()).unwrap();
+		assert_eq!(saved.snapshot.activity_restricted_guilds, [Id(3), Id(9)]);
+		assert_eq!(
+			saved.snapshot.activity_joining_restricted_guilds,
+			[Id(3), Id(5)]
+		);
+		assert_eq!(saved.snapshot.restricted_guilds, [Id(3)]);
+
+		let mut malformed = privacy.clone();
+		message(13, &[1, 2, 3], &mut malformed);
+		assert!(decode_response(&response(&malformed)).is_err());
+	}
 }
