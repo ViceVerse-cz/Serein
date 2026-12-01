@@ -540,7 +540,8 @@ to a specific message in the video card:
 Routing: macOS sends WebM/Matroska to the owned lane; VP8 is refused (no VP8 decoder is
 bundled). Plain MP4/MOV also goes to the owned lane first: 8-bit 4:2:0 SDR H.264 or HEVC,
 with no sound or mono/stereo AAC, MP3, ALAC, FLAC or Opus, and no edit list beyond one edit
-that starts within half a second of the media's beginning. It starts sooner there and
+at normal speed that starts within half a second of the media's beginning and shows it to
+within half a second of its end. It starts sooner there and
 needs no AVFoundation byte cache. Every other MP4/MOV goes to the system player: 10-bit
 HEVC (which covers HDR10 files whose container carries no colour box), PQ, HLG or BT.2020
 tagging, Dolby Vision other than profile 5, 4:2:2 and 4:4:4, ProRes, MPEG-4 Part 2, VP9,
