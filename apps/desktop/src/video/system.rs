@@ -25,8 +25,12 @@ const PICTURE_LEAD: f64 = 0.01;
 const SEEK_SETTLE: Duration = Duration::from_millis(150);
 /// Longest sleep while playing; commands unpark the worker sooner.
 const IDLE_WAIT: f64 = 0.05;
-/// How soon to look again for a picture that was due and has not arrived.
+/// How soon to look again for a picture that was due and has not arrived, for the first
+/// [`RETRIES`] looks; after those the wait is half a picture interval.
 const RETRY_WAIT: f64 = 0.002;
+const RETRIES: u32 = 4;
+/// The player's state is read on the main thread this often, and right after a command.
+const STATUS_INTERVAL: Duration = Duration::from_millis(100);
 /// Playing this long without a single picture means the video track does not decode.
 const PICTURE_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -75,6 +79,10 @@ pub(super) fn play_system(
 	let mut last_kick = Instant::now();
 	// Since when the player has been playing without having shown a picture.
 	let mut unseen: Option<Instant> = None;
+	let mut status = Status::Loading;
+	let mut status_due = Instant::now();
+	// Looks for a picture since the last one arrived.
+	let mut misses = 0_u32;
 	loop {
 		if session.cancelled.load(Ordering::Acquire) {
 			return Ok(Outcome::Done);
@@ -88,6 +96,7 @@ pub(super) fn play_system(
 			awaiting = true;
 			last_progress = now;
 			unseen = None;
+			status_due = now;
 			if let Ok(mut update) = session.update.lock() {
 				update.frame = None;
 				update.state = VideoState::Loading;
@@ -99,8 +108,12 @@ pub(super) fn play_system(
 		{
 			settle = None;
 			// A scrub seek that found no keyframe nearby is already exact.
-			if (player.position() - exact).abs() > interval / 2.0 {
+			if player
+				.position()
+				.is_none_or(|position| (position - exact).abs() > interval / 2.0)
+			{
 				player.seek(exact, true);
+				status_due = now;
 			}
 		}
 		let wanted = session.paused.load(Ordering::Acquire);
@@ -112,13 +125,18 @@ pub(super) fn play_system(
 				player.play();
 			}
 			last_kick = now;
+			status_due = now;
 		}
 		let wanted = f32::from_bits(session.volume.load(Ordering::Acquire));
 		if wanted != volume {
 			volume = wanted;
 			player.set_volume(volume);
 		}
-		let status = player.status();
+		// Everything else in a pass stays on this thread; only this waits for the main one.
+		if now >= status_due {
+			status = player.status();
+			status_due = now + STATUS_INTERVAL;
+		}
 		let picture = match (player.frame(PICTURE_LEAD), status) {
 			(Ok(picture), Status::Failed(error)) if picture.is_none() || blank => {
 				return if blank && unplayable(error) {
@@ -132,15 +150,17 @@ pub(super) fn play_system(
 			(Err(error), _) => return Err(error),
 		};
 		// While a seek settles the bar stays where it was put.
-		let position = if settle.is_some() || (awaiting && picture.is_none()) {
-			target
-		} else {
-			player.position()
+		let position = match player.position() {
+			Some(position) if settle.is_none() && (!awaiting || picture.is_some()) => position,
+			_ => target,
 		};
 		let mut due = None;
 		let frame = match picture {
-			Some((pts, surface)) => {
-				due = Some(pts + interval - (player.position() + PICTURE_LEAD));
+			Some((pts, asked, surface)) => {
+				// The next picture is one interval after this one; `asked` is already
+				// `PICTURE_LEAD` ahead of now.
+				due = Some(pts + interval - asked);
+				misses = 0;
 				blank = false;
 				awaiting = false;
 				Some(if surfaces {
@@ -213,12 +233,21 @@ pub(super) fn play_system(
 			// route change); the session still says play.
 			player.play();
 			last_kick = now;
+			status_due = now;
 		}
-		// Sleep until the next picture is due; one that is late is looked for again
-		// shortly. Nothing here spins: commands unpark the worker.
+		// Sleep until the next picture is due. One that is late is looked for again shortly
+		// a few times, then at half the picture interval; a player that is not playing has
+		// none coming. Nothing here spins: commands unpark the worker.
 		let wait = match due {
 			Some(due) => due.clamp(RETRY_WAIT, IDLE_WAIT),
-			None if status == Status::Playing || awaiting => RETRY_WAIT,
+			None if status == Status::Playing || awaiting => {
+				misses += 1;
+				if misses <= RETRIES {
+					RETRY_WAIT
+				} else {
+					(interval / 2.0).clamp(RETRY_WAIT, IDLE_WAIT)
+				}
+			}
 			None => IDLE_WAIT / 2.0,
 		};
 		std::thread::park_timeout(Duration::from_secs_f64(wait));
