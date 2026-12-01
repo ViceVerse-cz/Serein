@@ -2706,6 +2706,10 @@ impl TimelineView {
 				.zip(self.seen_latest);
 			*self = Self {
 				extension_actions: self.extension_actions.clone(),
+				// Set by the caller before this pass; the first frame of the new
+				// conversation must already show alternatives and report shown rows.
+				alternatives: self.alternatives.clone(),
+				observe_shown: self.observe_shown,
 				quick_reactions: self.quick_reactions,
 				double_click_reaction: self.double_click_reaction,
 				compact_messages: self.compact_messages,
