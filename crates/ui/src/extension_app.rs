@@ -44,6 +44,34 @@ fn on_off(value: bool) -> String {
 	})
 }
 
+/// Display names for the wire values the native handlers accept; anything else is shown as sent.
+fn status_name(value: &str) -> String {
+	model::PresenceStatus::parse(value).map_or_else(
+		|| value.to_owned(),
+		|status| tr(crate::account_menu::presence_status_key(status)),
+	)
+}
+
+fn profile_name(value: &str) -> String {
+	match value {
+		"voice_isolation" => tr("voice-profile-voice-isolation"),
+		"studio" => tr("voice-profile-studio"),
+		"custom" => tr("voice-profile-custom"),
+		_ => value.to_owned(),
+	}
+}
+
+fn suppression_name(value: &str) -> String {
+	match value {
+		"off" => tr("voice-voice-processing-controls-off"),
+		"auto" => tr("gpu-automatic"),
+		"rnnoise" => "RNNoise".into(),
+		"webrtc" => "WebRTC".into(),
+		"deepfilternet" => "DeepFilterNet".into(),
+		_ => value.to_owned(),
+	}
+}
+
 fn setting(lines: &mut Vec<String>, label: &str, value: Option<impl std::fmt::Display>) {
 	if let Some(value) = value {
 		lines.push(format!("{}: {value}", tr(label)));
@@ -350,7 +378,7 @@ fn app_action_description(action: &AppAction) -> String {
 			setting(
 				&mut lines,
 				"extension-app-status",
-				presence.status.as_deref(),
+				presence.status.as_deref().map(status_name),
 			);
 			setting(
 				&mut lines,
@@ -384,12 +412,12 @@ fn app_action_description(action: &AppAction) -> String {
 			setting(
 				&mut lines,
 				"extension-app-input-profile",
-				settings.input_profile.as_deref(),
+				settings.input_profile.as_deref().map(profile_name),
 			);
 			setting(
 				&mut lines,
 				"extension-app-noise-suppression",
-				settings.suppression.as_deref(),
+				settings.suppression.as_deref().map(suppression_name),
 			);
 			setting(
 				&mut lines,
@@ -1408,6 +1436,23 @@ mod tests {
 	use super::*;
 	use crate::ExtensionEntry;
 	use extensions::{Capability, ExtensionKind, Invocation, LocalSettingsPatch, Manifest, Output};
+
+	#[test]
+	fn proposals_name_native_setting_values_instead_of_wire_values() {
+		crate::i18n::set_current(crate::i18n::Language::Russian);
+		let text = app_action_description(&AppAction::SetAudioSettings {
+			settings: extensions::AudioSettingsPatch {
+				input_profile: Some("voice_isolation".into()),
+				suppression: Some("off".into()),
+				..Default::default()
+			},
+		});
+		crate::i18n::set_current(crate::i18n::Language::English);
+		assert!(
+			!text.contains("voice_isolation") && !text.contains(": off"),
+			"{text}"
+		);
+	}
 
 	fn view(capability: Capability) -> MessagingUi {
 		let mut view = MessagingUi::default();

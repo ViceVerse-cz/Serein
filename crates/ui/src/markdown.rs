@@ -1983,15 +1983,7 @@ impl Formatted {
 					if let Some(id) = spans[start].1.game {
 						reserve(ui);
 						let catalog = render.source.map(|s| &s.state.game_mentions);
-						let label = catalog.map_or_else(
-							|| {
-								crate::i18n::translate_args(
-									"markdown-unknown-game",
-									&[("id", &id.to_string())],
-								)
-							},
-							|games| games.label(id),
-						);
+						let label = game_label(catalog, id);
 						let key = catalog
 							.and_then(|games| games.find(id))
 							.map_or_else(|| format!("app-icon-{id}"), model::GameMention::icon_key);
@@ -3413,15 +3405,7 @@ impl Formatted {
 				)
 			} else if let Some(id) = style.game {
 				(
-					source.map_or_else(
-						|| {
-							crate::i18n::translate_args(
-								"markdown-unknown-game",
-								&[("id", &id.to_string())],
-							)
-						},
-						|s| s.state.game_mentions.label(id),
-					),
+					game_label(source.map(|s| &s.state.game_mentions), id),
 					pill.clone(),
 				)
 			} else if let Some(id) = style.role {
@@ -3727,8 +3711,29 @@ impl Formatted {
 	}
 }
 
+/// A game mention's catalog name, or the localized fallback while the catalog lacks it.
+pub(crate) fn game_label(catalog: Option<&client_core::game_mentions::Catalog>, id: Id) -> String {
+	catalog.and_then(|games| games.find(id)).map_or_else(
+		|| crate::i18n::translate_args("markdown-unknown-game", &[("id", &id.to_string())]),
+		|game| game.name.clone(),
+	)
+}
+
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn unknown_game_mentions_use_the_translated_fallback() {
+		// The core catalog's own fallback is English, so the UI must not call it for absent games.
+		crate::i18n::set_current(crate::i18n::Language::Russian);
+		let label = super::game_label(
+			Some(&client_core::game_mentions::Catalog::default()),
+			model::Id(7),
+		);
+		crate::i18n::set_current(crate::i18n::Language::English);
+		assert!(!label.contains("Unknown game"), "{label}");
+		assert!(label.contains('7'), "{label}");
+	}
+
 	#[test]
 	fn standard_shortcodes_expand_only_in_prose() {
 		let text = |raw: &str| {

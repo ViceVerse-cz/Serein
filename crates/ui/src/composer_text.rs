@@ -296,7 +296,10 @@ impl Layout {
 			let mut game_icon = None;
 			let mut artwork = false;
 			let length = if let Some((id, len)) = model::game_mention_prefix(tail) {
-				label = Some((games.label(id), colors.mention_text));
+				label = Some((
+					crate::markdown::game_label(Some(games), id),
+					colors.mention_text,
+				));
 				background = colors.mention_bg;
 				icon = Some(crate::icons::Icon::GameController);
 				game_icon = games.find(id).map(model::GameMention::icon_key);

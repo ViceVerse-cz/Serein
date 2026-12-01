@@ -736,13 +736,9 @@ impl Menu {
 		{
 			self.retry = true;
 		}
+		let hint = crate::i18n::translate_if_key(hint);
 		body.add(
-			egui::Label::new(
-				egui::RichText::new(crate::i18n::translate_if_key(hint))
-					.size(12.0)
-					.color(colors.danger),
-			)
-			.truncate(),
+			egui::Label::new(egui::RichText::new(&hint).size(12.0).color(colors.danger)).truncate(),
 		)
 		.on_hover_text(hint);
 	}
