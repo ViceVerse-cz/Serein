@@ -362,7 +362,7 @@ pub async fn run(
 		controls,
 		camera,
 		remote_video,
-		stream_audio,
+		[stream_audio, None],
 		emit,
 		Identity::generate(),
 	)
@@ -377,7 +377,7 @@ pub async fn run_with_identity(
 	controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
 	remote_video: Option<VideoSink>,
-	stream_audio: Option<Receiver<crate::PlaybackFrame>>,
+	stream_audio: crate::stream_playout::Sources,
 	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
 	identity: Arc<Identity>,
 ) -> Result<(), &'static str> {
@@ -407,7 +407,7 @@ async fn run_inner(
 	mut controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
 	remote_video: Option<VideoSink>,
-	stream_audio: Option<Receiver<crate::PlaybackFrame>>,
+	stream_audio: crate::stream_playout::Sources,
 	emit: impl Fn(Status) -> Result<(), ()>,
 	identity: Arc<Identity>,
 	url: String,
@@ -468,7 +468,7 @@ async fn run_inner(
 	let mut video_tick = tokio::time::interval(Duration::from_millis(2));
 	video_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 	let mut mixer = crate::mixer::Mixer::default();
-	let mut stream_playout = crate::stream_playout::Playout::default();
+	let mut stream_playout = crate::stream_playout::Bridges::default();
 	let mut seq_ack: i64 = -1;
 	let mut heartbeat_ms: Option<u64> = None;
 	let mut heartbeat_at = Instant::now();
@@ -755,12 +755,12 @@ async fn run_inner(
 						   if stalled {mixer.clear();}
 						   let start = metrics.start();
 						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes);
-		let extra=stream_audio.as_ref().and_then(|aux|stream_playout.next(aux,control.stream_volume,true,stalled));
+		let extra=stream_playout.frames(&stream_audio,control.stream_volume,stalled);
 		let frame=crate::PlaybackFrame::mix(frame,extra);
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
 						   if let Some(frame)=frame {drops = u64::from(playback.try_send(frame).is_err());}
 						   if !heard && remote_audio {heard=true;emit(Status::RemoteAudio).map_err(|_|"Call interface closed")?;}
-					   } else {mixer.clear();if let Some(aux)=&stream_audio {let _=stream_playout.next(aux,0,false,false);}}
+					   } else {mixer.clear();stream_playout.clear(&stream_audio);}
 					   let [bridge_drops,bridge_underruns]=stream_playout.take_stats();
 					   metrics.stream_audio([0,0,0,0,0,0,0,0,bridge_drops,bridge_underruns]);
 					   metrics.poll(false, drops, stalled, 0);
@@ -3241,7 +3241,7 @@ mod tests {
 			control_rx,
 			Some(camera_rx),
 			None,
-			None,
+			[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
 			move |status| match status {
 				Status::Latency(sample) => latency_tx.try_send(sample).map_err(|_| ()),
 				status => status_tx.try_send(status).map_err(|_| ()),
@@ -3250,7 +3250,8 @@ mod tests {
 			format!("ws://{address}"),
 			true,
 		));
-		let pcm = timeout(Duration::from_secs(10), async {
+		// Loaded macOS release runners took ~9 s for the guild case; 10 s was too tight.
+		let pcm = timeout(Duration::from_secs(30), async {
 			assert!(matches!(
 				status_rx.recv().await.unwrap(),
 				Status::Connecting
@@ -3504,7 +3505,7 @@ mod tests {
 			control_rx,
 			Some(camera_rx),
 			None,
-			None,
+			[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
 			move |status| status_tx.try_send(status).map_err(|_| ()),
 			Identity::generate(),
 			format!("ws://{address}"),

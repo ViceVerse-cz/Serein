@@ -18,6 +18,18 @@ const MAX_USER_MUTES: usize = 64;
 
 pub(super) struct VoiceDrag(pub Id, pub Id, pub Id);
 
+#[derive(Default)]
+pub struct WatchedStream {
+	pub streamer: Option<Id>,
+	pub texture: Option<egui::load::SizedTexture>,
+	pub status: &'static str,
+}
+
+pub(super) enum WatchRequest {
+	Start(Id),
+	Stop(Id),
+}
+
 pub(super) struct CallSwitch {
 	from: (Id, u64),
 	channel: Id,
@@ -70,7 +82,7 @@ impl MessagingUi {
 								&& self.screen.busy && (self.screen.preview.is_some()
 								|| self.screen.preview_paused)
 						}
-						StageFocus::Stream(user) => call.watching == Some(*user),
+						StageFocus::Stream(user) => call.watches(*user),
 						StageFocus::Participant(_) => false,
 					}
 			})
@@ -137,7 +149,7 @@ impl MessagingUi {
 		true
 	}
 
-	/// Effective screen-share audio level, independent of participant voice levels.
+	/// Effective audio level for all watched streams, independent of participant voice levels.
 	pub fn voice_stream_volume(&self) -> u16 {
 		if self.voice_stream_muted {
 			0
@@ -918,21 +930,14 @@ impl MessagingUi {
 								);
 								live_badge(ui);
 							});
-							let watching = state.voice.active.as_ref().is_some_and(|call| {
-								call.channel == entry.channel
-									&& call.watching == Some(entry.participant.user)
-							});
-							let connected = state.voice.active.as_ref().is_some_and(|call| {
-								call.channel == entry.channel
-									&& matches!(call.phase, Phase::Connected | Phase::Waiting)
-							});
+							let watching =
+								self.watching(state, entry.channel, entry.participant.user);
 							let is_own = state
 								.user
 								.as_ref()
 								.is_some_and(|user| user.id == entry.participant.user);
-							let can_watch = !is_own
-								&& !watching && (connected
-								|| (state.voice.active.is_none() && state.can_call(entry.channel)));
+							let can_watch = !watching
+								&& self.can_watch(state, entry.channel, entry.participant.user);
 							let url = state
 								.voice
 								.preview
@@ -1056,6 +1061,8 @@ impl MessagingUi {
 									"You are already streaming in this channel"
 								} else if watching {
 									"Already watching this stream"
+								} else if Self::watch_limit_reached(state, entry.channel) {
+									"Stop watching a stream before opening another"
 								} else {
 									"Join this voice channel before watching"
 								});
@@ -1141,11 +1148,13 @@ impl MessagingUi {
 			}
 			Some((_, Phase::Connected | Phase::Waiting)) => {
 				self.stream_preview_watch = None;
-				if state.voice.active.as_ref().and_then(|call| call.watching) == Some(user)
-					|| state.watch_stream(user).is_some()
-				{
-					self.voice_focus = Some(StageFocus::Stream(user));
+				if self.watching(state, channel, user) {
+					self.focus_watched_stream(state, user);
 					open_stage = true;
+				} else if self.start_watching(state, user) {
+					open_stage = true;
+				} else if Self::watch_limit_reached(state, channel) {
+					state.status = "Stop watching a stream before opening another";
 				} else {
 					state.status = "This stream is not available in the connected voice channel";
 				}
@@ -1289,18 +1298,15 @@ impl MessagingUi {
 		}) {
 			tiles.push(Tile::LocalScreen);
 		}
-		// Like Discord, every remote share gets its own box beside its streamer's tile; the
-		// watched one leads, the rest stay previews until someone clicks to watch.
-		let watching = call.and_then(|call| call.watching);
-		if let Some(streamer) = watching {
-			tiles.push(Tile::Stream(streamer));
-		}
+		// Watched shares lead, followed by previews of the remaining remote streams.
+		let watching = call.into_iter().flat_map(|call| call.watching).flatten();
+		tiles.extend(watching.map(Tile::Stream));
 		let own = state.user.as_ref().map(|user| user.id);
 		tiles.extend(
 			entries
 				.iter()
 				.map(|entry| entry.participant.user)
-				.filter(|user| Some(*user) != watching && Some(*user) != own)
+				.filter(|user| !call.is_some_and(|call| call.watches(*user)) && Some(*user) != own)
 				.filter(|user| {
 					entries
 						.iter()
@@ -1367,13 +1373,22 @@ impl MessagingUi {
 				.iter()
 				.position(|tile| tile.focus() == focus)
 				.expect("validated focus");
-			// The enlarged tile keeps the stage; everyone else becomes a small strip below it,
-			// only when the pill-bar toggle asks for them.
+			// Keep other streams reachable while a stream is enlarged. The toggle adds the
+			// remaining participants to the strip.
 			// A short stage drops the strip instead of squeezing the enlarged tile.
-			let strip = if tiles.len() > 1
-				&& self.voice_focus_participants
-				&& area.height() >= MIN_STRIP + TILE_GAP + MIN_FOCUS
-			{
+			let show_participants = self.voice_focus_participants;
+			let strip_tiles = tiles
+				.iter()
+				.enumerate()
+				.filter(|(position, tile)| {
+					*position != index
+						&& (show_participants
+							|| (matches!(focus, StageFocus::Stream(_))
+								&& matches!(tile, Tile::Stream(_))))
+				})
+				.map(|(_, tile)| tile);
+			let strip_count = strip_tiles.clone().count();
+			let strip = if strip_count > 0 && area.height() >= MIN_STRIP + TILE_GAP + MIN_FOCUS {
 				(area.height() * 0.18).clamp(MIN_STRIP, 124.0)
 			} else {
 				0.0
@@ -1389,19 +1404,14 @@ impl MessagingUi {
 			if strip > 0.0 {
 				// Narrow stages show as many square-or-wider tiles as fit, never clipped ones.
 				let fits = ((area.width() + TILE_GAP) / (strip + TILE_GAP)).floor() as usize;
-				let shown = (tiles.len() - 1).min(fits.max(1));
+				let shown = strip_count.min(fits.max(1));
 				let width = ((area.width() - TILE_GAP * (shown as f32 - 1.0)) / shown as f32)
 					.min(strip * 16.0 / 9.0);
 				let size = egui::vec2(width, strip);
 				let row = size.x * shown as f32 + TILE_GAP * (shown as f32 - 1.0);
 				let mut x = area.center().x - row * 0.5;
 				let top = main.bottom() + TILE_GAP;
-				for (_, tile) in tiles
-					.iter()
-					.enumerate()
-					.filter(|(position, _)| *position != index)
-					.take(shown)
-				{
+				for tile in strip_tiles.take(shown) {
 					let rect = egui::Rect::from_min_size(egui::pos2(x, top), size);
 					x += size.x + TILE_GAP;
 					if let Some(focus) = self.tile(ui, state, channel, tile, rect, false, false) {
@@ -1447,9 +1457,7 @@ impl MessagingUi {
 
 	fn watching(&self, state: &State, channel: Id, streamer: Id) -> bool {
 		state.voice.active.as_ref().is_some_and(|call| {
-			call.channel == channel
-				&& call.phase != Phase::Failed
-				&& call.watching == Some(streamer)
+			call.channel == channel && call.phase != Phase::Failed && call.watches(streamer)
 		})
 	}
 
@@ -1516,13 +1524,39 @@ impl MessagingUi {
 			}
 			Tile::Stream(streamer) if has_video => {
 				self.stream_tile(ui, state, rect, channel, *streamer, false);
+				if !focused
+					&& Self::watch_limit_reached(state, channel)
+					&& rect.width() >= 56.0
+					&& rect.height() >= 48.0
+				{
+					let close = egui::Rect::from_min_size(
+						rect.right_top() + egui::vec2(-32.0, 6.0),
+						egui::Vec2::splat(26.0),
+					);
+					let stop = ui.put(
+						close,
+						egui::Button::new("").fill(egui::Color32::from_black_alpha(180)),
+					);
+					crate::icons::paint(
+						ui.painter(),
+						crate::icons::Icon::Close,
+						stop.rect.shrink(6.0),
+						STAGE_TEXT,
+					);
+					stop.widget_info(|| {
+						egui::WidgetInfo::labeled(egui::Role::Button, true, "Stop watching")
+					});
+					if stop.on_hover_text("Stop watching this stream").clicked() {
+						self.watch_request = Some(WatchRequest::Stop(*streamer));
+					}
+				}
 				egui::Popup::context_menu(&response)
 					.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 					.show(|ui| {
 						self.stream_audio_controls(ui);
 						ui.separator();
 						if ui.button("Stop watching").clicked() {
-							self.watch_request = Some(None);
+							self.watch_request = Some(WatchRequest::Stop(*streamer));
 							ui.close();
 						}
 					});
@@ -1543,7 +1577,7 @@ impl MessagingUi {
 						.as_ref()
 						.is_some_and(|call| call.channel == channel)
 					{
-						self.watch_request = Some(Some(*streamer));
+						self.watch_request = Some(WatchRequest::Start(*streamer));
 					} else {
 						self.stream_preview_watch = Some((channel, *streamer));
 					}
@@ -1552,7 +1586,11 @@ impl MessagingUi {
 					response.on_hover_cursor(egui::CursorIcon::PointingHand);
 					return None;
 				}
-				"Join this voice channel before watching"
+				if Self::watch_limit_reached(state, channel) {
+					"Stop watching a stream before opening another"
+				} else {
+					"Join this voice channel before watching"
+				}
 			}
 			Tile::Participant(entry) => {
 				self.participant_tile(ui, state, entry, rect, frameless, compact);
@@ -1652,7 +1690,11 @@ impl MessagingUi {
 	) {
 		let name = participant_user(state, channel, streamer)
 			.map_or_else(|| "Participant".to_owned(), |user| user.name.clone());
-		let content = match &self.voice_stream_view {
+		let stream = self
+			.voice_streams
+			.iter()
+			.find(|stream| stream.streamer == Some(streamer));
+		let content = match stream.and_then(|stream| stream.texture.as_ref()) {
 			Some(texture) => {
 				let content = fit_rect(rect, texture.size);
 				ui.put(
@@ -1664,11 +1706,10 @@ impl MessagingUi {
 			None => {
 				ui.painter().rect_filled(rect, 8, TILE_FILL);
 				if rect.height() >= 132.0 {
-					let status = if self.voice_stream_status.is_empty() {
-						"Connecting to the stream…"
-					} else {
-						self.voice_stream_status
-					};
+					let status = stream
+						.map(|stream| stream.status)
+						.filter(|status| !status.is_empty())
+						.unwrap_or("Connecting to the stream…");
 					let spinner = egui::Rect::from_center_size(
 						rect.center() - egui::vec2(0.0, 18.0),
 						egui::Vec2::splat(24.0),
@@ -1697,12 +1738,12 @@ impl MessagingUi {
 		}
 		// Fullscreen has no call bar, so it keeps its own small audio and stop actions.
 		if overlay {
-			self.stream_overlay_controls(ui, content);
+			self.stream_overlay_controls(ui, content, streamer);
 		}
 	}
 
 	/// Bottom-right actions over a fullscreen share: stream audio and Stop watching.
-	fn stream_overlay_controls(&mut self, ui: &mut egui::Ui, content: egui::Rect) {
+	fn stream_overlay_controls(&mut self, ui: &mut egui::Ui, content: egui::Rect, streamer: Id) {
 		let height = 40.0;
 		let stop_label = "Stop watching";
 		let font = egui::FontId::new(13.0, design::medium_family(ui.ctx()));
@@ -1759,17 +1800,27 @@ impl MessagingUi {
 			.on_hover_text("Stop receiving this screen share")
 			.clicked()
 		{
-			self.watch_request = Some(None);
+			self.watch_request = Some(WatchRequest::Stop(streamer));
 		}
 	}
 
 	/// Whether a click on a live share's box may start watching it (joining if needed).
 	fn can_watch(&self, state: &State, channel: Id, streamer: Id) -> bool {
 		let connected = state.voice.active.as_ref().is_some_and(|call| {
-			call.channel == channel && matches!(call.phase, Phase::Connected | Phase::Waiting)
+			call.channel == channel
+				&& matches!(call.phase, Phase::Connected | Phase::Waiting)
+				&& call.has_watch_slot()
 		});
 		(connected || (state.voice.active.is_none() && state.can_call(channel)))
 			&& state.user.as_ref().is_none_or(|user| user.id != streamer)
+	}
+
+	fn watch_limit_reached(state: &State, channel: Id) -> bool {
+		state
+			.voice
+			.active
+			.as_ref()
+			.is_some_and(|call| call.channel == channel && !call.has_watch_slot())
 	}
 
 	/// A live share nobody here watches yet: a dark box with a LIVE pill,
@@ -1878,15 +1929,34 @@ impl MessagingUi {
 	/// Apply a tile's watch click once the stage has mutable state again.
 	pub(super) fn apply_watch_request(&mut self, state: &mut State) {
 		match self.watch_request.take() {
-			// Like Discord, a share opens enlarged as soon as you choose to watch it.
-			Some(Some(user)) => {
-				if state.watch_stream(user).is_some() {
-					self.voice_focus = Some(StageFocus::Stream(user));
+			Some(WatchRequest::Start(user)) => {
+				self.start_watching(state, user);
+			}
+			Some(WatchRequest::Stop(user)) => {
+				state.stop_watching(user);
+				if self.voice_focus == Some(StageFocus::Stream(user)) {
+					self.voice_focus = None;
 				}
 			}
-			Some(None) => state.stop_watching(),
 			None => {}
 		}
+	}
+
+	pub(super) fn start_watching(&mut self, state: &mut State, user: Id) -> bool {
+		if state.watch_stream(user).is_none() {
+			return false;
+		}
+		self.focus_watched_stream(state, user);
+		true
+	}
+
+	fn focus_watched_stream(&mut self, state: &State, user: Id) {
+		let has_room = state
+			.voice
+			.active
+			.as_ref()
+			.is_some_and(|call| call.has_watch_slot());
+		self.voice_focus = has_room.then_some(StageFocus::Stream(user));
 	}
 	pub(super) fn apply_ring_request(&mut self, state: &mut State, commands: &mut Vec<Command>) {
 		if let Some((channel, request, recipient, stop)) = self.ring_request.take()
@@ -3564,7 +3634,7 @@ impl MessagingUi {
 		// Discord's call bar: microphone and camera with their device menus, then share and
 		// more, then the red action; view actions sit at the right edge.
 		let watched = match self.voice_focus {
-			Some(StageFocus::Stream(user)) if call.watching == Some(user) => Some(user),
+			Some(StageFocus::Stream(user)) if call.watches(user) => Some(user),
 			_ => None,
 		};
 		let bar = ui.max_rect();
@@ -3823,15 +3893,14 @@ impl MessagingUi {
 					STAGE_TEXT
 				},
 				"Stream volume",
-				"Stream audio",
+				"Audio for watched streams",
 			);
 			egui::Popup::menu(&volume)
 				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 				.show(|ui| self.stream_audio_controls(ui));
 		}
-		if stop_watching {
-			self.watch_request = Some(None);
-			self.voice_focus = None;
+		if stop_watching && let Some(streamer) = watched {
+			self.watch_request = Some(WatchRequest::Stop(streamer));
 		}
 		if camera_clicked && let Some(command) = state.set_call_camera(!camera) {
 			self.voice_camera_status = "";
@@ -6737,6 +6806,72 @@ mod tests {
 	}
 
 	#[test]
+	fn watching_a_second_stream_draws_both_textures_in_the_grid() {
+		let mut state = test_support::voice_demo_state();
+		let channel = state.voice.active.as_ref().unwrap().channel;
+		let call = state.voice.active.as_mut().unwrap();
+		call.participants
+			.iter_mut()
+			.find(|p| p.user == Id(2))
+			.unwrap()
+			.streaming = true;
+		let mut messaging = MessagingUi::default();
+		assert!(messaging.start_watching(&mut state, Id(2)));
+		assert_eq!(messaging.voice_focus, Some(StageFocus::Stream(Id(2))));
+		messaging
+			.apply_extension_account_action(
+				&mut state,
+				extensions::AppAction::WatchStream {
+					user_id: "3".into(),
+				},
+				&mut Vec::new(),
+			)
+			.unwrap();
+		assert_eq!(messaging.voice_focus, None);
+
+		let ctx = egui::Context::default();
+		let textures = [Id(2), Id(3)].map(|streamer| {
+			ctx.load_texture(
+				format!("stream-{streamer}"),
+				egui::ColorImage::filled([16, 9], egui::Color32::WHITE),
+				egui::TextureOptions::LINEAR,
+			)
+		});
+		for (slot, (streamer, texture)) in messaging
+			.voice_streams
+			.iter_mut()
+			.zip([Id(2), Id(3)].into_iter().zip(&textures))
+		{
+			*slot = WatchedStream {
+				streamer: Some(streamer),
+				texture: Some(egui::load::SizedTexture::from_handle(texture)),
+				status: "",
+			};
+		}
+		let entries = stage_participants(&state, channel);
+		let output = ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 480.0),
+				)),
+				..Default::default()
+			},
+			|ui| messaging.participant_tiles(ui, &state, channel, &entries, false),
+		);
+		let painted = textures.each_ref().map(|texture| output.shapes.iter().any(|shape| {
+			matches!(&shape.shape, egui::Shape::Rect(rect) if rect.brush.as_ref().is_some_and(|brush| brush.fill_texture_id == texture.id()))
+		}));
+		output.drop_without_applying_deltas();
+		assert_eq!(painted, [true, true]);
+
+		messaging.watch_request = Some(WatchRequest::Stop(Id(2)));
+		messaging.apply_watch_request(&mut state);
+		assert!(messaging.watching(&state, channel, Id(3)));
+		assert!(!messaging.watching(&state, channel, Id(2)));
+	}
+
+	#[test]
 	fn stream_preview_cards_stay_open_with_two_streamers_in_one_channel() {
 		let participant = |user| RosterEntry {
 			guild: Id(10),
@@ -6872,7 +7007,12 @@ mod tests {
 				messaging.apply_stream_preview_watch(&mut state, &mut commands);
 				assert!(messaging.stream_preview_watch.is_none());
 				assert_eq!(
-					state.voice.active.as_ref().unwrap().watching,
+					state
+						.voice
+						.active
+						.as_ref()
+						.unwrap()
+						.primary_watched_stream(),
 					present.then_some(Id(3))
 				);
 				assert_eq!(
