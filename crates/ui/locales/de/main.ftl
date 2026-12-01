@@ -940,6 +940,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Schl
 # Context: card_body
 extensions-ui-card-body-open-tool = Werkzeug öffnen
 # Context: card_body
+extensions-ui-card-body-ungrouped = Einträge einzeln anzeigen
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Die Einträge dieses Plugins direkt in Menüs, der Nachrichtenleiste und der Eingabeleiste zeigen statt unter seinem Namen in Extensions oder Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Plugin-Schaltflächen links im Eingabefeld
+# Context: card_body
 extensions-ui-card-body-plugin = Plugin
 # Context: card_body
 extensions-ui-card-body-remove = Entfernen
@@ -4826,6 +4832,14 @@ text-menu-cut = Ausschneiden
 text-menu-copy = Kopieren
 text-menu-paste = Einfügen
 text-menu-select-all = Alles auswählen
+# Context: text_menu
+spelling-no-suggestions = Keine Vorschläge
+# Context: text_menu
+spelling-add-to-dictionary = Zum Wörterbuch hinzufügen
+# Context: text_menu
+spelling-check-spelling = Rechtschreibprüfung
+# Context: text_menu
+spelling-languages = Sprachen
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } angehängte Datei
@@ -4962,3 +4976,28 @@ group-add-title = Freunde zur DM hinzufügen
 group-add-subtitle = Wähle einen Freund aus, der zu dieser Gruppe hinzugefügt werden soll.
 group-add-full = Diese Gruppe hat das Limit von 10 Personen erreicht.
 group-add-confirm = Freund hinzufügen
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } blockierte Nachricht
+       *[other] { $count } blockierte Nachrichten
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } ignorierte Nachricht
+       *[other] { $count } ignorierte Nachrichten
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Nachricht anzeigen
+       *[other] Nachrichten anzeigen
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Nachricht ausblenden
+       *[other] Nachrichten ausblenden
+    }

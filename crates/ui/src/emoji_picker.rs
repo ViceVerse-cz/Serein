@@ -660,6 +660,19 @@ impl Picker {
 				.map(|(index, _)| index),
 		);
 	}
+	fn open_tab(&mut self, tab: Tab, gif_favorites_first: bool) {
+		self.open = true;
+		self.tab = tab;
+		self.focus = true;
+		if gif_favorites_first
+			&& tab == Tab::Gifs
+			&& self.gif_section == GifSection::Home
+			&& self.gif_query.is_empty()
+		{
+			self.gif_section = GifSection::Favorites;
+		}
+	}
+
 	fn close_gifs(&mut self, state: &mut State, commands: &mut Vec<Command>) {
 		if self.reaction.is_some() {
 			return;
@@ -1056,9 +1069,13 @@ impl Picker {
 				if self.open && self.tab == tab {
 					self.open = false;
 				} else {
-					self.open = true;
-					self.tab = tab;
-					self.focus = true;
+					self.open_tab(
+						tab,
+						crate::interface_tweaks::on(
+							ui.ctx(),
+							extensions::InterfaceTweak::GifFavoritesFirst,
+						),
+					);
 				}
 			}
 		}
@@ -2888,6 +2905,34 @@ fn gif_matches_favorite_query(gif: &model::Gif, terms: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn gif_favorites_first_only_changes_a_fresh_gif_browse() {
+		for (tab, enabled, section, query, expected) in [
+			(Tab::Gifs, false, GifSection::Home, "", GifSection::Home),
+			(Tab::Gifs, true, GifSection::Home, "", GifSection::Favorites),
+			(
+				Tab::Gifs,
+				true,
+				GifSection::Trending,
+				"",
+				GifSection::Trending,
+			),
+			(Tab::Gifs, true, GifSection::Home, "cats", GifSection::Home),
+			(Tab::Emoji, true, GifSection::Home, "", GifSection::Home),
+		] {
+			let mut picker = Picker {
+				gif_section: section,
+				gif_query: query.into(),
+				..Default::default()
+			};
+			picker.open_tab(tab, enabled);
+			assert!(picker.open && picker.focus && picker.tab == tab);
+			assert!(picker.gif_section == expected);
+			assert_eq!(picker.gif_query, query);
+		}
+	}
+
 	#[test]
 	fn gif_favorites_search_filters_locally_by_title_and_url_slug_without_remote_requests() {
 		// An encoded dot still drops the media extension, so "gif" does not match every URL.
