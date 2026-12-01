@@ -487,6 +487,12 @@ fn full_uv() -> egui::Rect {
 
 type IconCache = Arc<std::sync::Mutex<std::collections::HashMap<u64, Option<egui::TextureHandle>>>>;
 
+/// Plugin IDs kept grouped that preferences can save; matches `AppPreferences::is_valid`.
+const MAX_GROUPED_PLUGINS: usize = 64;
+
+/// Rasterized plugin icons kept at once: every icon and on-icon of the plugin limit's actions.
+const MAX_ICON_TEXTURES: usize = 256;
+
 /// A plugin's SVG icon as a white glyph texture, rasterized once per distinct SVG; `None`
 /// when it does not parse, so the entry falls back to its label alone.
 fn icon_texture(ctx: &egui::Context, svg: &Arc<str>) -> Option<egui::TextureHandle> {
@@ -501,6 +507,10 @@ fn icon_texture(ctx: &egui::Context, svg: &Arc<str>) -> Option<egui::TextureHand
 	let mut cache = cache
 		.lock()
 		.unwrap_or_else(std::sync::PoisonError::into_inner);
+	// Plugin updates and removals leave old icons behind; start over rather than grow.
+	if cache.len() >= MAX_ICON_TEXTURES && !cache.contains_key(&key) {
+		cache.clear();
+	}
 	cache
 		.entry(key)
 		.or_insert_with(|| {
@@ -520,7 +530,16 @@ fn icon_texture(ctx: &egui::Context, svg: &Arc<str>) -> Option<egui::TextureHand
 fn rasterize_icon(svg: &str) -> Option<egui::ColorImage> {
 	use resvg::{tiny_skia, usvg};
 	const SIZE: u32 = 48;
-	let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).ok()?;
+	// A plugin's SVG must not make the host read local files or nested images: `<image>`
+	// hrefs resolve to nothing, so a path such as `/dev/zero` cannot stall the UI.
+	let options = usvg::Options {
+		image_href_resolver: usvg::ImageHrefResolver {
+			resolve_data: Box::new(|_, _, _| None),
+			resolve_string: Box::new(|_, _| None),
+		},
+		..Default::default()
+	};
+	let tree = usvg::Tree::from_str(svg, &options).ok()?;
 	let size = tree.size();
 	let scale = SIZE as f32 / size.width().max(size.height());
 	if !scale.is_finite() || scale <= 0.0 {
@@ -1060,6 +1079,19 @@ impl ExtensionUi {
 		if self.grouped != grouped {
 			self.grouped = grouped;
 			self.rebuild_actions();
+		}
+	}
+	/// Keeps `id` grouped. Preferences save at most [`MAX_GROUPED_PLUGINS`] IDs and reject a
+	/// longer list as a whole, which would stop every other setting from saving, so at the
+	/// limit IDs of plugins not currently listed are forgotten first.
+	fn keep_grouped(&mut self, id: String) {
+		if self.grouped.len() >= MAX_GROUPED_PLUGINS {
+			let entries = &self.entries;
+			self.grouped
+				.retain(|kept| entries.iter().any(|entry| entry.manifest.id == *kept));
+		}
+		if self.grouped.len() < MAX_GROUPED_PLUGINS {
+			self.grouped.insert(id);
 		}
 	}
 	/// Starting a new plugin runtime resets its buttons rather than replaying user actions.
@@ -2102,8 +2134,6 @@ impl ExtensionUi {
 			}
 		}
 	}
-	/// Renders the plugin or theme gallery as a responsive card grid filtered by the search query,
-	/// or the theme editor when one is open; culled rows keep placeholders so scroll extent stays stable.
 	pub(crate) fn settings(&mut self, ui: &mut egui::Ui, state: &State) {
 		self.theme_editor_visible = self.themes;
 		if self.themes && self.theme_editor.is_some() {
@@ -2492,7 +2522,7 @@ impl ExtensionUi {
 							if loose {
 								self.grouped.remove(&id);
 							} else {
-								self.grouped.insert(id.clone());
+								self.keep_grouped(id.clone());
 							}
 							self.rebuild_actions();
 						}
@@ -2565,8 +2595,6 @@ impl ExtensionUi {
 			self.details = None;
 		}
 	}
-	/// Draws one extension card's contents, recording enable, disable, or command requests in the
-	/// out-parameters for the caller to apply after the frame instead of mutating state mid-render.
 	fn card_body(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -4693,6 +4721,13 @@ mod tests {
 		assert!(
 			rasterize_icon("<svg").is_none(),
 			"a broken SVG falls back to the label"
+		);
+		// `<image>` hrefs never load: neither embedded data nor local paths reach the glyph.
+		let nested = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 8 8\"><image width=\"8\" height=\"8\" xlink:href=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=\"/></svg>";
+		let glyph = rasterize_icon(nested).expect("the outer SVG parses");
+		assert!(
+			glyph.pixels.iter().all(|pixel| pixel.a() == 0),
+			"an icon's image hrefs are not resolved"
 		);
 	}
 	/// Runs one frame that publishes context actions and draws `target`'s plugin entries, and

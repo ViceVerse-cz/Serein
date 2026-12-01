@@ -1133,6 +1133,7 @@ while its bounded history retains the message. Ordinary event subscribers
 do not receive the new kind.
 
 ### Where menu, toolbar and composer actions appear
+### Where menu, toolbar and composer actions appear (Preview)
 
 Each action sits where the plugin placed it, beside Serein's own entries. In the
 plugin's **Details**, the user can switch off **Show entries ungrouped**; that
@@ -1143,7 +1144,7 @@ the place:
 
 | Field | Values | Effect |
 | --- | --- | --- |
-| `icon` | An SVG document, at most 8 KiB | Drawn beside the label, and as the button in the message toolbar or composer bar. Only its shape is used; Serein tints it like its own icons. |
+| `icon` | An SVG document, at most 8 KiB | Drawn beside the label, and as the button in the message toolbar or composer bar. Only its shape is used; Serein tints it like its own icons and never loads its `<image>` references. |
 | `placement` | `top`, `after_copy`, `bottom`, `toolbar`, `bar`, `tools` | `top` / `bottom`: first or last entries of the menu (bottom entries sit above Copy ID). `after_copy` (message actions' default): right after the copy entries. `toolbar`: a button in the bar shown while hovering a message. `bar` (composer actions' default): a composer bar button, next to GIF and emoji or, by the user's choice, next to the attach button. `tools`: an entry directly in Tools. `toolbar` and `bar` need an icon; without one the action falls back to the menu. |
 | `menu` | Nonempty text, at most 64 bytes | Gathers the action under the plugin's own submenu with this name, like "Privacy Pruning ›". Menu actions only. |
 | `toggle` | `true` | A composer button that stays on or off for the current plugin runtime. Serein passes the new state to the action as the `on` value, `"true"` or `"false"`. Starting a new runtime does not replay clicks. Composer actions only. |

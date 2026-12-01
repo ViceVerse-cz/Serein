@@ -163,8 +163,9 @@ pub struct AppPreferences {
 	/// First-run setup finished or skipped; absent in older preferences, so existing installs
 	/// see it once too.
 	pub setup_done: bool,
-	/// Plugin IDs whose entries sit where the plugin placed them instead of grouped under the
-	/// plugin's name; bounded like the plugin limit.
+	/// Plugin IDs whose menu, toolbar and composer entries stay grouped under the plugin's name
+	/// instead of where the plugin placed them; absent in older preferences, so every plugin
+	/// starts ungrouped. At most 64 IDs.
 	pub grouped_plugins: Vec<String>,
 	/// Plugin composer bar buttons sit next to the attach button instead of GIF and emoji.
 	pub plugin_bar_left: bool,
@@ -2347,6 +2348,8 @@ mod tests {
 		// Preferences saved before the chat switch existed keep server tags in messages.
 		assert!(!legacy.hide_chat_server_tags);
 		assert!(!legacy.setup_done);
+		// Older preferences leave every plugin's entries where the plugin placed them.
+		assert!(legacy.grouped_plugins.is_empty() && !legacy.plugin_bar_left);
 		// Existing serialized bindings omit the newly optional diagnostics shortcut.
 		let mut old_bindings = serde_json::to_value(model::Keybinds::default()).unwrap();
 		old_bindings
@@ -2432,10 +2435,17 @@ mod tests {
 			},
 			steady_refresh_rate: true,
 			steady_refresh_prompted: true,
+			grouped_plugins: vec!["synthetic-words".into()],
+			plugin_bar_left: true,
 			..Default::default()
 		};
 		store.save_app_preferences(&value).unwrap();
 		assert_eq!(store.app_preferences().unwrap(), value);
+		value.grouped_plugins = (0..65).map(|index| format!("plugin-{index}")).collect();
+		assert!(store.save_app_preferences(&value).is_err());
+		value.grouped_plugins = vec![String::new()];
+		assert!(store.save_app_preferences(&value).is_err());
+		value.grouped_plugins = vec!["synthetic-words".into()];
 		value.text_sizes.chat = 126;
 		assert!(store.save_app_preferences(&value).is_err());
 		assert_eq!(store.app_preferences().unwrap().text_sizes.chat, 120);
