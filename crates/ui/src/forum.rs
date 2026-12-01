@@ -46,6 +46,7 @@ struct Draft {
 #[derive(Default)]
 pub struct ForumUi {
 	forum: Option<Id>,
+	view_open: bool,
 	query: String,
 	sort: Sort,
 	layout: Layout,
@@ -93,7 +94,40 @@ enum Open {
 	Archived(Id),
 }
 
+/// Selects the initial client-side forum view without changing the server defaults.
+fn opening_view(ctx: &egui::Context, defaults: &model::forum::Tags) -> (Sort, Layout) {
+	use extensions::InterfaceTweak as T;
+	let on = |tweak| crate::interface_tweaks::on(ctx, tweak);
+	let sort = if on(T::ForumSortByActivity) {
+		Sort::Activity
+	} else if on(T::ForumSortByCreation) {
+		Sort::Created
+	} else {
+		defaults.sort
+	};
+	let layout = if on(T::ForumListView) {
+		Layout::List
+	} else if on(T::ForumGalleryView) {
+		Layout::Gallery
+	} else {
+		defaults.layout
+	};
+	(sort, layout)
+}
+
 impl ForumUi {
+	/// Closing the forum pane ends the current choice of sort and layout.
+	pub(super) fn leave(&mut self) {
+		self.view_open = false;
+	}
+
+	fn open_view(&mut self, ctx: &egui::Context, defaults: &model::forum::Tags, switched: bool) {
+		if switched || !self.view_open {
+			(self.sort, self.layout) = opening_view(ctx, defaults);
+			self.view_open = true;
+		}
+	}
+
 	pub fn show(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -110,16 +144,17 @@ impl ForumUi {
 			crate::shortcuts::ShortcutView<'_>,
 		),
 	) {
-		if self.forum != Some(forum) {
-			self.forum = Some(forum);
-			self.query.clear();
-			self.tags.clear();
-			// Each forum opens the way its moderators set it up; members may change it.
+		let switched = self.forum != Some(forum);
+		if switched || !self.view_open {
 			let defaults = state.forum_defaults(forum).cloned().unwrap_or_default();
-			self.sort = defaults.sort;
-			self.layout = defaults.layout;
-			self.match_all = defaults.match_all;
-			self.discard_draft(staged);
+			self.open_view(ui.ctx(), &defaults, switched);
+			if switched {
+				self.forum = Some(forum);
+				self.query.clear();
+				self.tags.clear();
+				self.match_all = defaults.match_all;
+				self.discard_draft(staged);
+			}
 		}
 		if let Some(draft) = &self.draft
 			&& draft.submitted
@@ -400,6 +435,7 @@ impl ForumUi {
 	#[cfg(feature = "demo")]
 	pub(crate) fn preview(&mut self, forum: Id, tags: &[Id], draft: Option<&str>) {
 		self.forum = Some(forum);
+		self.view_open = true;
 		self.tags = tags.to_vec();
 		if let Some(title) = draft {
 			self.start_draft(title.to_owned());
@@ -692,6 +728,7 @@ impl ForumUi {
 									&mut draft.title,
 									true,
 									title_selection,
+									None,
 								) {
 									*paste = Some(title_id());
 								}
@@ -733,6 +770,7 @@ impl ForumUi {
 									&mut draft.body,
 									true,
 									body_selection,
+									None,
 								) {
 									*paste = Some(body_id());
 								}
@@ -2192,6 +2230,87 @@ fn ago(id: Id, now: time::OffsetDateTime) -> String {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn plugin_forum_defaults_override_each_server_axis_independently() {
+		use extensions::InterfaceTweak as T;
+		let ctx = egui::Context::default();
+		let server = model::forum::Tags {
+			sort: Sort::Created,
+			layout: Layout::Gallery,
+			..Default::default()
+		};
+		let open = |tweaks: &[T], defaults: &model::forum::Tags| {
+			crate::interface_tweaks::publish(
+				&ctx,
+				&std::sync::Arc::new(tweaks.iter().copied().collect()),
+			);
+			opening_view(&ctx, defaults)
+		};
+		assert_eq!(open(&[], &server), (Sort::Created, Layout::Gallery));
+		assert_eq!(
+			open(&[T::ForumListView], &server),
+			(Sort::Created, Layout::List)
+		);
+		assert_eq!(
+			open(&[T::ForumSortByActivity], &server),
+			(Sort::Activity, Layout::Gallery)
+		);
+		assert_eq!(open(T::ALL, &server), (Sort::Activity, Layout::List));
+		let list = model::forum::Tags {
+			sort: Sort::Activity,
+			layout: Layout::List,
+			..Default::default()
+		};
+		assert_eq!(
+			open(&[T::ForumGalleryView, T::ForumSortByCreation], &list),
+			(Sort::Created, Layout::Gallery)
+		);
+	}
+
+	#[test]
+	fn reopening_the_same_forum_reapplies_defaults_without_resetting_while_open() {
+		use extensions::InterfaceTweak as T;
+		let ctx = egui::Context::default();
+		crate::interface_tweaks::publish(&ctx, &std::sync::Arc::new([T::ForumListView].into()));
+		let defaults = model::forum::Tags {
+			layout: Layout::Gallery,
+			..Default::default()
+		};
+		let mut forum = ForumUi::default();
+		forum.open_view(&ctx, &defaults, true);
+		assert_eq!(forum.layout, Layout::List);
+		forum.layout = Layout::Gallery;
+		forum.open_view(&ctx, &defaults, false);
+		assert_eq!(forum.layout, Layout::Gallery);
+		forum.leave();
+		forum.open_view(&ctx, &defaults, false);
+		assert_eq!(forum.layout, Layout::List);
+	}
+
+	#[test]
+	fn home_ends_the_forum_view_session() {
+		let ctx = egui::Context::default();
+		let mut state = test_support::demo_state();
+		state.selected = None;
+		let mut view = crate::MessagingUi::default();
+		view.forum.forum = Some(Id(20));
+		view.forum.view_open = true;
+		view.forum.layout = Layout::Gallery;
+		ctx.run_ui(Default::default(), |ui| {
+			let _ = view.show(ui, &mut state);
+		})
+		.drop_without_applying_deltas();
+		assert!(
+			!view.forum.view_open,
+			"Home ends the previous forum session"
+		);
+		assert_eq!(
+			view.forum.forum,
+			Some(Id(20)),
+			"keep the forum's draft scope"
+		);
+	}
 
 	/// Nothing is staged in these fixtures; the tray lives in the messaging view.
 	#[derive(Default)]
