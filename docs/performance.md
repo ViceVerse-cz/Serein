@@ -2330,3 +2330,34 @@ Single samples on a machine running other builds; the H.264 difference is within
 earlier `main` sample of the same clip read 16.1%). Three seconds after starting, `main` was
 still converting the VP9 WebM through the locally installed FFmpeg (without FFmpeg it fails);
 this branch was playing it. Software AV1 (rav1d) speed, Linux and Windows were not measured.
+
+## macOS AVPlayer system lane — December 1, 2026
+
+`AVPlayer` plays MP4/MOV attachments the owned lane does not take (10-bit and HDR, ProRes,
+AC-3/E-AC-3, multichannel sound, edit lists, fragmented files); plain 8-bit SDR H.264/HEVC
+with mono or stereo sound stays on the owned lane, which starts sooner and costs less.
+
+`cargo xtask package` on macOS (M5 Pro, macOS 27.2): package executable 89,442,304 bytes
+(+1,515,152 against `main` `43b8619c`, +50,736 against the owned-lane branch measured the
+same day before its review fixes), `Serein.app` 94,048 KiB, `ditto` zip 62,248,373 bytes. No
+new crates: `objc2-av-foundation` and `dispatch2` were already in the lockfile.
+
+Release demo builds (thin LTO), same method as the owned-lane section, 1920×1080/60 H.264 +
+AAC MP4, three alternating runs each:
+
+| Build | CPU | RSS |
+| --- | --- | --- |
+| `main` | 16.55%, 16.20%, 16.35% | 214 MiB |
+| AVPlayer for every MP4, first version | 20.80%, 20.45%, 20.55% | 277 MiB |
+| AVPlayer after the per-picture fixes | 15.40–18.20% (machine in use) | 252–254 MiB |
+| Owned lane first for plain MP4 (this branch) | 16.75%, 16.35% | 213–214 MiB |
+
+The first version cost about four points of a core more than `main`. Per-thread sampling
+attributed it to clock reads over Mach IPC on every pass (about 1.1 points), a colour
+conversion forced by output colour properties on SDR sources (about 1.0), and AVPlayer's
+spatial-audio graph for a stereo track (about 1.4 points and 24 MiB); all three are fixed. What
+remains on AVPlayer is inside AVFoundation's threads plus its 32 MiB `CoreMedia HTTP Cache` for
+the resource loader, so plain files go to the owned lane first. In the app, the owned lane's
+timecode was about a third of a second ahead of AVPlayer's at the same moment after start.
+Loading is paced to playback: 10 s into the 43.5 MiB clip AVPlayer had read about 18 MiB
+(unpaced: 38.4 MiB).
