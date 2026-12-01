@@ -2245,12 +2245,14 @@ frames and playback-state changes request immediate repaint.
   installed Windows codec availability still controls their video/audio coverage (including HEVC).
   GPU frames use their actual row layout, and track rotation is applied once; an unavailable
   native rotation control falls back to the software reader.
-* macOS: MP4 and QuickTime attachments play in the system player (`AVPlayer`), which reads
-  only byte ranges Serein answers from that reader through a resource loader on a private
-  URL scheme (documented AVFoundation API; verified offline with synthetic clips only). A
-  file the player refuses, or that fails while playing, is retried once on the owned lane;
-  all WebM/Matroska, and AV1 in MP4 on a Mac without hardware AV1, go to the owned lane
-  directly, as do posters.
+* macOS: plain MP4 and QuickTime attachments (8-bit SDR H.264 or HEVC with mono or stereo
+  sound the owned lane decodes), all WebM/Matroska, AV1 in MP4 on a Mac without hardware
+  AV1, and posters use the owned lane. Other MP4 and QuickTime attachments (HDR, 10-bit,
+  ProRes, AC-3, multichannel, edit lists, fragmented files) play in the system player
+  (`AVPlayer`), which reads only byte ranges Serein answers from that reader through a
+  resource loader on a private URL scheme (documented AVFoundation API; verified offline
+  with synthetic clips only). A file one of the two refuses, or fails on while playing,
+  is retried once on the other.
 * Owned lane, every platform: bounded Rust MP4 and WebM/Matroska demuxers feed rav1d (AV1),
   OpenH264 (8-bit H.264) and, on macOS, VideoToolbox (H.264, HEVC, VP9, hardware AV1), with
   Symphonia and libopus audio. Fragmented MP4, external data references, encrypted tracks

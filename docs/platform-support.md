@@ -536,8 +536,17 @@ to a specific message in the video card:
   Symphonia, Opus through libopus with its pre-skip removed, and PCM in Matroska; mono or
   stereo only.
 
-Routing: macOS sends MP4/MOV to the system lane, except AV1 on a Mac without hardware AV1,
-and sends WebM/Matroska to the owned lane; VP8 is refused (no VP8 decoder is bundled).
+Routing: macOS sends WebM/Matroska to the owned lane; VP8 is refused (no VP8 decoder is
+bundled). Plain MP4/MOV also goes to the owned lane first: 8-bit 4:2:0 SDR H.264 or HEVC,
+with no sound or mono/stereo AAC, MP3, ALAC, FLAC or Opus, and no edit list beyond one edit
+that starts within half a second of the media's beginning. It starts sooner there and
+needs no AVFoundation byte cache. Every other MP4/MOV goes to the system player: 10-bit
+HEVC (which covers HDR10 files whose container carries no colour box), PQ, HLG or BT.2020
+tagging, Dolby Vision other than profile 5, 4:2:2 and 4:4:4, ProRes, MPEG-4 Part 2, VP9,
+AV1 on a Mac with hardware AV1 (without it AV1 is the owned lane's), AC-3/E-AC-3, PCM,
+multichannel or unrecognised sound, longer or multiple edits, and fragmented files. The
+channel count is the MP4 sample entry's, which can understate an AAC stream's; such a file
+reaches the system player through the retry below.
 Windows and Linux keep every codec their system decodes on the system lane; without a
 system decoder, AV1 and 8-bit H.264 go to the owned lane, and HEVC, VP9 and VP8 are refused
 with a message naming what to install (HEVC Video Extensions or VP9 Video Extensions from
@@ -548,7 +557,10 @@ owned lane. A system lane that refuses the format,
 codec or stream, at open or later during playback, is retried once on the owned lane when
 that lane decodes the codec, resuming at the last displayed position; on macOS that covers
 a file `AVPlayer` refuses, one whose video track shows no picture within a second of
-playing, and a failure after pictures were shown. There is one such retry per playback. Inside the owned lane,
+playing, and a failure after pictures were shown. On macOS the retry also runs the other
+way: an MP4/MOV the owned lane was given first and refuses or fails on is reopened in
+`AVPlayer` at the last displayed position. There is one such retry per playback, and the
+first lane's reason is shown when both refuse. Inside the owned lane,
 a VideoToolbox session that opens but refuses the first packets of an AV1 or H.264 track
 is replaced by rav1d or OpenH264 before any picture is shown. Nothing is installed,
 downloaded or converted, and no external helper process runs; the earlier optional FFmpeg
@@ -572,9 +584,12 @@ lane; a source whose header or track description says PQ, HLG or BT.2020 is conv
 BT.709 SDR by AVFoundation. Spatial audio rendering is turned off for these players. The
 item's clock is read from the output about four times a second while it runs and carried
 on by the host clock in between. On a synthetic 1080p60 H.264 clip in release demo builds
-the system lane used about 1.4 points of a core more than the owned lane (17.4% against
+the system player used about 1.4 points of a core more than the owned lane (17.4% against
 16.0%, three alternating runs each on a machine that was otherwise in use) and 40 MiB more
-resident memory, 32 MiB of it AVFoundation's own byte cache. A seek first
+resident memory, 32 MiB of it AVFoundation's own byte cache, and showed its first moving
+pictures about a third of a second later; that is why plain MP4/MOV is routed to the owned
+lane first. With that route the same clip measured the same as the owned lane alone
+(15.6–16.3% against 15.1–15.9%, 214–215 MiB both). A seek first
 lands on a keyframe within a quarter second of the target when there is one, then on the
 exact picture once seeking stops. Idle-stage posters and everything else that pulls single
 pictures use the owned lane on macOS, which decodes MP4 H.264 and HEVC through VideoToolbox
@@ -589,11 +604,14 @@ Verification: offline with synthetic fixtures on macOS (Apple silicon): probe, r
 policy for all three systems, WebM demuxing including malformed input, VP9 and AV1 through
 VideoToolbox, AV1 through rav1d and H.264 through OpenH264 compared picture by picture
 with VideoToolbox, Opus and AAC timing, seeking, and the open-time handover to the owned
-lane. The macOS system player was checked offline on the same Mac with synthetic clips in
-the demo app: H.264, HEVC (`hvc1`), HDR10-tagged HEVC, VP9 and AV1 in MP4 played in
-`AVPlayer`; VP9 and AV1 in WebM played on the owned lane; an HEVC MP4 tagged `hev1`, which
-`AVPlayer` refused, played on the owned lane through the retry. A failure in the middle of
-`AVPlayer` playback, attachments served by Discord's CDN, Intel Macs, the system's media
+lane. The macOS routes were checked offline on the same Mac with synthetic clips in the
+demo app: 8-bit H.264 with AAC played on the owned lane; 10-bit HDR10-tagged HEVC, ProRes
+and H.264 with 5.1 AAC played in `AVPlayer`, as H.264, HEVC (`hvc1`), VP9 and AV1 in MP4
+had before plain files were routed away from it; VP9 and AV1 in WebM played on the owned
+lane. Both retries were seen once each: an HEVC MP4 tagged `hev1` with a delayed sound
+track, which `AVPlayer` refused, played on the owned lane, and an H.264 MP4 whose sample
+entry claims stereo for a 5.1 AAC stream, which the owned lane refused, played in
+`AVPlayer`. A failure in the middle of playback on either lane, attachments served by Discord's CDN, Intel Macs, the system's media
 keys and Now Playing controls, and the look of the HDR conversion are unverified. The Linux
 build and the rav1d/OpenH264 paths are exercised in a container without a
 display. The Windows decoder check and Windows routing are compiled by CI only and
