@@ -525,8 +525,9 @@ to a specific message in the video card:
 
 * **System lane**: the operating system's own. macOS: the system player (`AVPlayer`),
   described below. Windows: Media Foundation, when `MFTEnumEx` lists a
-  video decoder for the codec. Linux: GStreamer `decodebin`, when the registry holds a
-  decoder for the codec other than the skipped NVIDIA ones.
+  video decoder for the codec. Linux: GStreamer `decodebin` restricted to an element
+  allowlist, when the registry holds the allowlisted demuxer for the container and an
+  allowlisted decoder for the track (see "Linux system lane" below).
 * **Owned lane**: Serein's own bounded MP4 and WebM/Matroska demuxers with bundled decoders.
   AV1 uses rav1d (the Rust port of dav1d; at most four threads, 10-bit pictures reduced to
   8-bit, film grain applied) and H.264 uses OpenH264 (8-bit 4:2:0 only) on every platform.
@@ -550,10 +551,11 @@ reaches the system player through the retry below.
 Windows and Linux keep every codec their system decodes on the system lane; without a
 system decoder, AV1 and 8-bit H.264 go to the owned lane, and HEVC, VP9 and VP8 are refused
 with a message naming what to install (HEVC Video Extensions or VP9 Video Extensions from
-the Microsoft Store; the GStreamer plugin on Linux). Dolby Vision profile 5 (from the MP4
-sample entry or a Matroska block-addition mapping) and 10-bit or 4:2:2/4:4:4 H.264 without
-a system decoder are refused by name; AV1 coded as RGB (identity matrix) is refused by the
-owned lane. A system lane that refuses the format,
+the Microsoft Store; the distribution's GStreamer package on Linux). On Linux a container
+whose GStreamer demuxer is missing also goes to the owned lane when that lane decodes the
+codec. Dolby Vision profile 5 (from the MP4 sample entry or a Matroska block-addition
+mapping) and 10-bit or 4:2:2/4:4:4 H.264 without a system decoder are refused by name; AV1
+coded as RGB (identity matrix) is refused by the owned lane. A system lane that refuses the format,
 codec or stream, at open or later during playback, is retried once on the owned lane when
 that lane decodes the codec, resuming at the last displayed position; on macOS that covers
 a file `AVPlayer` refuses, one whose video track shows no picture within a second of
@@ -618,11 +620,70 @@ display. The Windows decoder check and Windows routing are compiled by CI only a
 unverified at runtime; Windows on ARM builds rav1d without assembly. No attachment from
 Discord was played, and software AV1 speed at high resolutions is unmeasured.
 
-Windows passes MPEG-4/MOV and WebM/Matroska attachments to Media Foundation, and Linux passes them to GStreamer's `decodebin`; a recognized container can still fail when its video or audio codec is not installed.
-Linux attachment playback skips NVIDIA's `nvcodec` decoders, which outrank `avdec_h264`; several
-inline videos starting together hung the NVIDIA driver and froze the X11 desktop on a GTX 750 Ti
-(driver 580). Attachments use the next ranked decoder, such as libav or VA-API. Live streams and
-camera video keep their existing hardware decoding.
+Windows passes MPEG-4/MOV and WebM/Matroska attachments to Media Foundation; a recognized container can still fail when its video or audio codec is not installed.
+
+### Linux system lane
+
+Attachment pipelines plug only allowlisted GStreamer elements. The allowlist is applied to
+each attachment's `decodebin` through its `autoplug-select` and `autoplug-sort` signals; the
+registry and its ranks are not changed, so live streams, camera video, screen sharing and
+WebKit are unaffected.
+
+* Demuxers: `qtdemux` (MP4/MOV) and `matroskademux` (WebM/Matroska).
+* Parsers: `h264parse`, `h265parse`, `av1parse`, `vp9parse`, `mpeg4videoparse`, `aacparse`,
+  `opusparse`, `vorbisparse`, `flacparse`, `mpegaudioparse`, `ac3parse`.
+* Hardware video decoders, tried before software: the H.264, HEVC, VP8, VP9 and AV1
+  decoders of the `va` (`va*dec`), legacy `vaapi` (`vaapi*dec`), `video4linux2`
+  (`v4l2*dec`) and `v4l2codecs` (`v4l2sl*dec`) plugins. If a pipeline that plugged a
+  hardware decoder fails to open, it is opened once more with software decoders only.
+* Software video decoders: `vp8dec`, `vp9dec`, `dav1ddec`, `av1dec`, `openh264dec`, and
+  from libav only `avdec_h264`, `avdec_h265`, `avdec_vp8`, `avdec_vp9`, `avdec_mpeg4` and
+  `avdec_prores`.
+* Audio decoders: `avdec_aac`, `faad`, `fdkaacdec`, `opusdec`, `vorbisdec`, `flacdec`,
+  `mpg123audiodec`, `avdec_mp3`, `avdec_alac`, `avdec_ac3`, `avdec_eac3`.
+
+Every other element is skipped and logged once per process to standard error (at most 32
+names), with one line describing the demuxers and decoders found. A video whose only
+installed decoder is outside the allowlist reports that instead of a missing decoder.
+NVIDIA's `nvcodec` decoders are not on the allowlist: they outrank `avdec_h264`, and several
+inline videos starting together hung the NVIDIA driver and froze the X11 desktop on a
+GTX 750 Ti (driver 580).
+
+Routing uses the same allowlist, so a file is never sent to GStreamer when the allowlist
+would refuse it. Native packages require only the Base and Good plugin sets, which hold
+both demuxers, VP8, VP9, Opus, Vorbis, FLAC and MP3 but no H.264, HEVC, AV1 or AAC decoder.
+On such an install:
+
+| Video | Lane |
+| --- | --- |
+| H.264 (8-bit 4:2:0) and AV1 in MP4/MOV/WebM/Matroska | Owned lane (OpenH264, rav1d, Symphonia, libopus) |
+| VP9, VP8 | System lane (`vp9dec`, `vp8dec`) |
+| HEVC | Refused: install the GPU's VA-API driver with the Bad plugins, or `gstreamer1.0-libav` built on a full FFmpeg |
+| 10-bit or 4:2:2/4:4:4 H.264, MPEG-4 Part 2, ProRes | Refused: install `gstreamer1.0-libav` (`gstreamer1-plugin-libav` on Fedora, `gst-libav` on Arch) |
+
+A track the header probe cannot name goes to the system lane, where the allowlist accepts
+or refuses it. The system lane plays a video without sound when no allowlisted decoder for
+its audio track is installed (for example AAC next to VP9 without libav, `faad` or
+`fdkaacdec`).
+
+Pictures are bounded before they reach an application queue. Software and V4L2 decoders
+use `videoflip video-direction=auto`, `videoscale` and `videoconvert`. A decoder that
+leaves pictures in VA memory uses `vapostproc` to scale on the GPU, then `videoflip`; a
+`vapostproc` that cannot be linked falls back to the software chain. Pictures are still
+copied to system memory (no DMA-BUF import).
+
+Verification (offline, synthetic fixtures, containers on arm64 without a GPU; Debian 13,
+GStreamer 1.26.2): with Base, Good, Bad and libav installed, the H.264, VP9 and AV1
+fixtures play on the system lane and every plugged element is on the allowlist; with only
+Base and Good, the H.264 MOV and the AV1 MP4/WebM fixtures play on the owned lane and the
+VP9 WebM fixture on the system lane; a Motion JPEG Matroska file, decodable only by the
+installed but refused `jpegdec`, fails with the allowlist message. The demo build was also
+run under Xvfb with llvmpipe and a local clip without audio (the containers have no audio
+device): 720p H.264 MP4 with only Base and Good, and 720p VP9 WebM with all plugin sets,
+both showed advancing frames. Unverified: every
+hardware decoder (VA, VA-API, V4L2), the hardware-first order on a real registry, the
+software retry after a hardware failure, the `vapostproc` branch, x86-64, and any
+distribution other than Debian 13. No attachment from Discord was played.
 
 ## HEIC still images
 
