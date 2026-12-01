@@ -1,14 +1,10 @@
-//! macOS attachment decoding. The bounded Rust demuxer (`mp4`) owns every byte range;
-//! VideoToolbox only ever receives individual compressed pictures plus their parameter
-//! sets, and Symphonia decodes AAC in pure Rust. Nothing here touches URLs or files.
-//! [`Video`] is the VideoToolbox session the owned lane shares for its other codecs.
+//! VideoToolbox for attachment video on macOS. [`Video`] is the decompression session the
+//! owned lane feeds: it only ever receives individual compressed pictures plus their codec
+//! configuration, never a URL or a file. [`Surface`] is a decoded picture left on its
+//! IOSurface, which the system player's output hands over too.
 #![allow(unsafe_code)]
 
-use super::{
-	Color, INVALID, Info, Layout, MAX_BYTES, Matrix, Picture, ReadSeek, Sample, UNSUPPORTED,
-	mp4::{self, AudioCodec, Movie, SampleEntry, VideoCodec},
-	picture::pack_plane,
-};
+use super::{Color, INVALID, Layout, MAX_BYTES, Matrix, Picture, UNSUPPORTED, picture::pack_plane};
 use objc2_core_foundation::{
 	CFArray, CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType,
 	kCFBooleanTrue,
@@ -41,25 +37,9 @@ use objc2_video_toolbox::{
 };
 use std::{
 	ffi::c_void,
-	io::SeekFrom,
 	ptr::{NonNull, null, null_mut},
 	sync::{Arc, Mutex},
 };
-use symphonia::core::{
-	audio::{Channels, Position},
-	codecs::audio::{
-		AudioCodecParameters, AudioDecoder, AudioDecoderOptions, well_known::CODEC_ID_AAC,
-	},
-	packet::Packet,
-	units::{Duration, Timestamp},
-};
-
-/// Decoded pictures held back until presentation order is certain. B-pyramids need three;
-/// anything deeper is treated as a damaged stream instead of buffering more frames.
-const MAX_REORDER: usize = 8;
-const MAX_AUDIO_PACKET: usize = 64 * 1024;
-const MAX_AUDIO_FRAMES: usize = 4096;
-
 pub(super) struct Decoded {
 	/// Presentation time in video track ticks.
 	pub(super) pts: i64,
@@ -294,12 +274,6 @@ impl Drop for Session {
 	}
 }
 
-struct Audio {
-	decoder: Box<dyn AudioDecoder>,
-	cursor: usize,
-	done: bool,
-}
-
 /// One VideoToolbox decompression session and the pictures its callback has produced.
 // Field order matters: the session must invalidate before `output` drops.
 pub(super) struct Video {
@@ -344,7 +318,7 @@ impl Video {
 		})
 	}
 
-	/// See [`Decoder::surfaces`].
+	/// Hand pictures over as [`Surface`]s where the decoder's buffer allows it.
 	pub(super) fn surfaces(&self, enabled: bool) {
 		if let Ok(mut output) = self.output.lock() {
 			output.surfaces = enabled;
@@ -452,231 +426,6 @@ impl Video {
 				_ => Err(UNSUPPORTED),
 			}
 		}
-	}
-}
-
-pub struct Decoder {
-	video: Video,
-	source: Box<dyn ReadSeek>,
-	movie: Movie,
-	info: Info,
-	reorder: Vec<Decoded>,
-	video_cursor: usize,
-	video_done: bool,
-	last_dts: i64,
-	/// See [`mp4::Track::lead`].
-	lead: i64,
-	audio: Option<Audio>,
-}
-
-impl Decoder {
-	pub fn open(mut source: Box<dyn ReadSeek>) -> Result<Self, &'static str> {
-		let length = source.seek(SeekFrom::End(0)).map_err(|_| INVALID)?;
-		let movie = mp4::parse(source.as_mut(), length)?;
-		let format = format_description(&movie.video.track.codec)?;
-		let fitted = super::playback_dimensions(movie.video.width, movie.video.height)?;
-		let video = Video::new(format, movie.video.track.timescale, movie.video.rotation)?;
-		let audio = match &movie.audio {
-			Some(track) => Some(Audio {
-				decoder: audio_decoder(track)?,
-				cursor: 0,
-				done: false,
-			}),
-			None => None,
-		};
-		let (width, height) = if matches!(movie.video.rotation, 90 | 270) {
-			(fitted.1, fitted.0)
-		} else {
-			fitted
-		};
-		let info = Info {
-			width,
-			height,
-			duration: movie.duration,
-			sample_rate: movie.audio.as_ref().map_or(0, |a| a.sample_rate),
-			channels: movie.audio.as_ref().map_or(0, |a| a.channels),
-		};
-		let lead = movie.video.track.lead();
-		Ok(Self {
-			video,
-			source,
-			movie,
-			info,
-			reorder: Vec::new(),
-			video_cursor: 0,
-			video_done: false,
-			last_dts: i64::MIN,
-			lead,
-			audio,
-		})
-	}
-
-	pub fn info(&self) -> Info {
-		self.info
-	}
-
-	/// Asks for pictures as [`Sample::Surface`] instead of packed [`Sample::Video`]
-	/// planes. A picture the decoder cannot leave on a surface (one it had to scale, or a
-	/// software decoder's plain memory) still arrives packed.
-	pub fn surfaces(&mut self, enabled: bool) {
-		self.video.surfaces(enabled);
-	}
-
-	pub fn seek(&mut self, seconds: f64) -> Result<(), &'static str> {
-		if !seconds.is_finite() || seconds < 0.0 || seconds > self.info.duration {
-			return Err(INVALID);
-		}
-		let video = &self.movie.video.track;
-		let ticks = video.ticks(seconds);
-		// Decoding restarts at the last keyframe at or before the target; the caller drops
-		// or previews pictures that precede the target.
-		self.video_cursor = video
-			.samples
-			.iter()
-			.rposition(|sample| sample.sync && sample.pts <= ticks)
-			.unwrap_or(0);
-		self.video_done = false;
-		self.last_dts = i64::MIN;
-		self.reorder.clear();
-		self.video.clear()?;
-		if let (Some(audio), Some(track)) = (&mut self.audio, &self.movie.audio) {
-			let ticks = track.track.ticks(seconds);
-			audio.cursor = track
-				.track
-				.samples
-				.iter()
-				.rposition(|sample| sample.pts <= ticks)
-				.unwrap_or(0);
-			audio.done = false;
-			audio.decoder.reset();
-		}
-		Ok(())
-	}
-
-	pub fn read_video(&mut self) -> Result<Option<Sample>, &'static str> {
-		loop {
-			if let Some(index) = self.ready_frame() {
-				let frame = self.reorder.swap_remove(index);
-				let pts = self.movie.video.track.seconds(frame.pts);
-				return Ok(Some(match frame.picture {
-					Held::Packed(picture) => Sample::Video { pts, picture },
-					Held::Surface(surface) => Sample::Surface { pts, surface },
-				}));
-			}
-			if self.video_done {
-				return Ok(None);
-			}
-			let Some(entry) = self
-				.movie
-				.video
-				.track
-				.samples
-				.get(self.video_cursor)
-				.copied()
-			else {
-				self.video_done = true;
-				continue;
-			};
-			self.video_cursor += 1;
-			let bytes = self.read_sample(entry, MAX_BYTES)?;
-			let dts = i64::try_from(entry.dts).map_err(|_| INVALID)?;
-			self.video.decode(&bytes, entry.pts, Some(dts))?;
-			self.last_dts = dts;
-			self.video.take(&mut self.reorder)?;
-			if self.reorder.len() > MAX_REORDER {
-				return Err(INVALID);
-			}
-		}
-	}
-
-	/// The earliest pending picture is final once decode time has passed its presentation
-	/// time (later pictures cannot present earlier than they decode, less the track's
-	/// lead), once the buffer is full, or once the stream has ended.
-	fn ready_frame(&self) -> Option<usize> {
-		let (index, frame) = self
-			.reorder
-			.iter()
-			.enumerate()
-			.min_by_key(|(_, frame)| frame.pts)?;
-		(self.video_done
-			|| self.reorder.len() >= MAX_REORDER
-			|| frame.pts <= self.last_dts.saturating_add(self.lead))
-		.then_some(index)
-	}
-
-	pub fn read_audio(&mut self) -> Result<Option<Sample>, &'static str> {
-		let Some(track) = self.movie.audio.as_ref() else {
-			return Ok(None);
-		};
-		let Some(audio) = self.audio.as_mut() else {
-			return Ok(None);
-		};
-		if audio.done {
-			return Ok(None);
-		}
-		let Some(entry) = track.track.samples.get(audio.cursor).copied() else {
-			audio.done = true;
-			return Ok(None);
-		};
-		audio.cursor += 1;
-		let rate = track.sample_rate;
-		let channels = usize::from(track.channels);
-		let pts = track.track.seconds(entry.pts);
-		let bytes = self.read_sample(entry, MAX_AUDIO_PACKET)?;
-		let audio = self.audio.as_mut().ok_or(INVALID)?;
-		let packet = Packet::new(0, Timestamp::new(entry.pts), Duration::new(1024), bytes);
-		let decoded = audio.decoder.decode(&packet).map_err(|_| INVALID)?;
-		if decoded.spec().rate() != rate
-			|| decoded.spec().channels().count() != channels
-			|| decoded.frames() > MAX_AUDIO_FRAMES
-		{
-			return Err(UNSUPPORTED);
-		}
-		let mut interleaved = vec![0.0_f32; decoded.samples_interleaved()];
-		decoded.copy_to_slice_interleaved(&mut interleaved);
-		let frames = interleaved
-			.chunks_exact(channels)
-			.map(|frame| {
-				let left = frame[0];
-				let right = if channels == 2 { frame[1] } else { left };
-				[left, right].map(|x| {
-					if x.is_finite() {
-						x.clamp(-1.0, 1.0)
-					} else {
-						0.0
-					}
-				})
-			})
-			.collect();
-		Ok(Some(Sample::Audio { pts, frames }))
-	}
-
-	fn read_sample(&mut self, entry: SampleEntry, limit: usize) -> Result<Vec<u8>, &'static str> {
-		let size = entry.size as usize;
-		if size == 0 || size > limit {
-			return Err(INVALID);
-		}
-		self.source
-			.seek(SeekFrom::Start(entry.offset))
-			.map_err(|_| INVALID)?;
-		let mut bytes = vec![0; size];
-		self.source.read_exact(&mut bytes).map_err(|_| INVALID)?;
-		Ok(bytes)
-	}
-}
-
-/// The system decoder plays H.264 and HEVC; the owned lane takes the other codecs.
-fn format_description(codec: &VideoCodec) -> Result<CFRetained<CMFormatDescription>, &'static str> {
-	match codec {
-		VideoCodec::H264 {
-			nal_length,
-			parameter_sets,
-		} => parameter_set_format(parameter_sets, *nal_length, false),
-		VideoCodec::Hevc {
-			nal_length,
-			parameter_sets,
-		} => parameter_set_format(parameter_sets, *nal_length, true),
-		VideoCodec::Av1 { .. } | VideoCodec::Vp9 { .. } => Err(UNSUPPORTED),
 	}
 }
 
@@ -1044,168 +793,4 @@ pub(super) unsafe fn copy_nv12(
 		data,
 	};
 	picture.is_valid().then_some(picture).ok_or(INVALID)
-}
-
-fn audio_decoder(track: &mp4::AudioTrack) -> Result<Box<dyn AudioDecoder>, &'static str> {
-	// The owned lane decodes the other audio codecs.
-	let AudioCodec::Aac { config } = &track.track.codec else {
-		return Err(UNSUPPORTED);
-	};
-	let positions = Position::from_count(u32::from(track.channels)).ok_or(UNSUPPORTED)?;
-	let mut parameters = AudioCodecParameters::new();
-	parameters
-		.for_codec(CODEC_ID_AAC)
-		.with_sample_rate(track.sample_rate)
-		.with_channels(Channels::Positioned(positions))
-		.with_extra_data(config.clone().into_boxed_slice());
-	let mut options = AudioDecoderOptions::default();
-	options.gapless = false;
-	symphonia::default::get_codecs()
-		.make_audio_decoder(&parameters, &options)
-		.map_err(|_| UNSUPPORTED)
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-	const FIXTURE: &[u8] = include_bytes!("../../../../apps/desktop/tests/fixtures/video.mov");
-
-	/// A decoder asked for surfaces hands over the same pictures at the same times as one
-	/// that packs them: the zero-copy path may not change what is shown.
-	#[test]
-	fn surfaces_carry_the_packed_pictures() {
-		let open = || Decoder::open(Box::new(std::io::Cursor::new(FIXTURE))).unwrap();
-		let (mut packed, mut surfaces) = (open(), open());
-		surfaces.surfaces(true);
-		for _ in 0..6 {
-			let Some(Sample::Video { pts, picture }) = packed.read_video().unwrap() else {
-				panic!("no packed picture");
-			};
-			let Some(Sample::Surface {
-				pts: surface_pts,
-				surface,
-			}) = surfaces.read_video().unwrap()
-			else {
-				panic!("no surface");
-			};
-			assert_eq!(surface_pts, pts);
-			assert_eq!(surface.display_size(), picture.display_size());
-			assert!(surface.to_picture().unwrap() == picture);
-		}
-	}
-
-	#[test]
-	fn native_mov_decodes_audio_video_and_seeks() {
-		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(FIXTURE))).unwrap();
-		let info = decoder.info();
-		assert_eq!(
-			(info.width, info.height, info.sample_rate, info.channels),
-			(320, 180, 48_000, 1)
-		);
-		assert!((2.9..3.1).contains(&info.duration));
-		let started = std::time::Instant::now();
-		let (mut videos, mut audio_frames, mut last_pts) = (0, 0, -1.0);
-		for _ in 0..1_000 {
-			let video = decoder.read_video().unwrap();
-			let audio = decoder.read_audio().unwrap();
-			if video.is_none() && audio.is_none() {
-				break;
-			}
-			for sample in [video, audio].into_iter().flatten() {
-				match sample {
-					Sample::Video { pts, picture } => {
-						assert_eq!((picture.width, picture.height), (320, 180));
-						assert_eq!(picture.layout, Layout::Nv12);
-						assert!(picture.is_valid());
-						let (_, _, rgba) = picture.to_rgba().unwrap();
-						assert!(rgba.windows(4).any(|pixel| pixel[0] != pixel[1]));
-						assert!(pts > last_pts, "{pts} after {last_pts}");
-						last_pts = pts;
-						videos += 1;
-					}
-					Sample::Audio { frames, .. } => {
-						assert!(frames.iter().flatten().all(|sample| sample.is_finite()));
-						audio_frames += frames.len();
-					}
-					Sample::Surface { .. } => panic!("surfaces were not asked for"),
-				}
-			}
-		}
-		assert_eq!(videos, 72);
-		assert!(audio_frames >= 140_000, "{audio_frames}");
-		assert!(decoder.read_video().unwrap().is_none());
-		assert!(decoder.read_audio().unwrap().is_none());
-		eprintln!(
-			"VideoToolbox MOV decode: 72 frames + {audio_frames} PCM frames in {:.3} ms",
-			started.elapsed().as_secs_f64() * 1000.0
-		);
-		decoder.seek(1.0).unwrap();
-		let mut reached = false;
-		for _ in 0..200 {
-			if let Some(Sample::Video { pts, .. }) = decoder.read_video().unwrap()
-				&& pts >= 1.0
-			{
-				reached = true;
-				break;
-			}
-		}
-		assert!(reached);
-		assert!(
-			matches!(decoder.read_audio().unwrap(), Some(Sample::Audio { pts, .. }) if pts <= 1.0)
-		);
-		assert!(decoder.seek(f64::NAN).is_err());
-		drop(decoder);
-		// Rotate only the fixture's video-track matrix, keeping the same compressed samples.
-		let mut portrait = FIXTURE.to_vec();
-		let track = portrait
-			.windows(4)
-			.enumerate()
-			.find_map(|(offset, tag)| {
-				(tag == b"tkhd"
-					&& offset >= 4 && offset + 88 <= portrait.len()
-					&& portrait[offset + 80..offset + 84] == (320_u32 << 16).to_be_bytes())
-				.then(|| offset - 4)
-			})
-			.unwrap();
-		let matrix = [0_i32, 65536, 0, -65536, 0, 0, 0, 0, 1 << 30];
-		for (word, value) in portrait[track + 48..track + 84]
-			.as_chunks_mut::<4>()
-			.0
-			.iter_mut()
-			.zip(matrix)
-		{
-			word.copy_from_slice(&value.to_be_bytes());
-		}
-		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(portrait))).unwrap();
-		assert_eq!((decoder.info().width, decoder.info().height), (180, 320));
-		let Some(Sample::Video { picture, .. }) = decoder.read_video().unwrap() else {
-			panic!("Missing portrait frame");
-		};
-		// Planes stay in coded orientation; the display turns them upright.
-		assert_eq!(
-			(picture.width, picture.height, picture.rotation),
-			(320, 180, 90)
-		);
-		assert_eq!(picture.display_size(), (180, 320));
-		let (width, height, rgba) = picture.to_rgba().unwrap();
-		assert_eq!((width, height, rgba.len()), (180, 320, 180 * 320 * 4));
-
-		{
-			let silent = include_bytes!("../../../../apps/desktop/tests/fixtures/video-silent.mov");
-			let mut decoder =
-				Decoder::open(Box::new(std::io::Cursor::new(silent.as_slice()))).unwrap();
-			assert_eq!(decoder.info().sample_rate, 0);
-			assert!(decoder.read_audio().unwrap().is_none());
-			assert!(decoder.read_video().unwrap().is_some());
-			let short =
-				include_bytes!("../../../../apps/desktop/tests/fixtures/video-short-audio.mov");
-			let mut decoder =
-				Decoder::open(Box::new(std::io::Cursor::new(short.as_slice()))).unwrap();
-			let mut frames = 0;
-			while let Some(Sample::Audio { frames: pcm, .. }) = decoder.read_audio().unwrap() {
-				frames += pcm.len();
-			}
-			assert!((20_000..30_000).contains(&frames), "{frames}");
-		}
-	}
 }

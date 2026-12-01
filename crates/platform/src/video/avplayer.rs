@@ -33,7 +33,7 @@
 //! of that mapping is the system's and is not verified here.
 #![allow(unsafe_code)]
 
-use super::{INVALID, MAX_SECONDS, ReadSeek, Surface, TOO_LONG, UNSUPPORTED};
+use super::{INVALID, MAX_SECONDS, ReadSeek, Surface, TOO_LONG, UNSUPPORTED, probe::Container};
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, DispatchRetained};
 use objc2::{
@@ -100,45 +100,13 @@ const SCRUB_TOLERANCE: f64 = 0.25;
 /// Ticks per second for times handed to AVFoundation.
 const TIMESCALE: i32 = 60_000;
 
-/// What the first box says the file is; AVFoundation is told, it does not guess.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Container {
-	Mpeg4,
-	QuickTime,
-	M4v,
-}
-
-impl Container {
-	/// `head` is the start of the file. Anything that is not an ISO base media or QuickTime
-	/// file is refused before AVFoundation is involved.
-	fn sniff(head: &[u8], content_type: Option<&str>) -> Option<Self> {
-		let kind = head.get(4..8)?;
-		if kind == b"ftyp" {
-			return Some(match head.get(8..12)? {
-				b"qt  " => Self::QuickTime,
-				b"M4V " | b"M4VH" | b"M4VP" => Self::M4v,
-				// A generic brand says little; the attachment's declared type may say more.
-				_ => match content_type {
-					Some("video/quicktime") => Self::QuickTime,
-					Some("video/x-m4v") => Self::M4v,
-					_ => Self::Mpeg4,
-				},
-			});
-		}
-		// QuickTime files older than `ftyp` start with one of these atoms.
-		[b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot"]
-			.iter()
-			.any(|atom| kind == *atom)
-			.then_some(Self::QuickTime)
-	}
-
-	/// Uniform type identifier and the extension of the private URL.
-	fn names(self) -> (&'static str, &'static str) {
-		match self {
-			Self::Mpeg4 => ("public.mpeg-4", "mp4"),
-			Self::QuickTime => ("com.apple.quicktime-movie", "mov"),
-			Self::M4v => ("com.apple.m4v-video", "m4v"),
-		}
+/// The uniform type identifier AVFoundation is told and the extension of the private URL,
+/// from the probe's container; `None` for a container the system player is not given.
+fn names(container: Container) -> Option<(&'static str, &'static str)> {
+	match container {
+		Container::Mp4 => Some(("public.mpeg-4", "mp4")),
+		Container::QuickTime => Some(("com.apple.quicktime-movie", "mov")),
+		_ => None,
 	}
 }
 
@@ -542,21 +510,14 @@ pub struct Player {
 impl Player {
 	/// Opens `len` bytes of `source` and waits, bounded and until `cancelled`, for the
 	/// header to load. [`UNSUPPORTED`] and [`INVALID`] mean AVFoundation cannot play this
-	/// file; another decoder may. `content_type` is the attachment's declared MIME type.
+	/// file; the owned lane may. `container` is what the header probe found.
 	pub fn open(
-		mut source: Box<dyn ReadSeek>,
+		source: Box<dyn ReadSeek>,
 		len: u64,
-		content_type: Option<&str>,
+		container: Container,
 		cancelled: &AtomicBool,
 	) -> Result<Self, &'static str> {
-		let mut head = [0; 12];
-		if len < head.len() as u64 {
-			return Err(INVALID);
-		}
-		read_at(source.as_mut(), 0, &mut head).map_err(|_| SOURCE_FAILED)?;
-		let (content_type, extension) = Container::sniff(&head, content_type)
-			.ok_or(UNSUPPORTED)?
-			.names();
+		let (content_type, extension) = names(container).ok_or(UNSUPPORTED)?;
 		let shared = Arc::new(Shared {
 			len,
 			content_type,

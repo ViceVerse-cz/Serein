@@ -5,14 +5,18 @@
 //!
 //! [`open`] probes the header (`probe`), picks a lane (`route`) and opens it:
 //!
-//! * the system lane is the operating system's decoder: Media Foundation on Windows
-//!   (`media_foundation`), a bounded MPEG-4/MOV demuxer (`mp4`) feeding VideoToolbox and
-//!   Symphonia's AAC decoder on macOS (`apple`), GStreamer's `decodebin` on Linux (`gst`);
+//! * the system lane is the operating system's own: Media Foundation on Windows
+//!   (`media_foundation`), GStreamer's `decodebin` on Linux (`gst`), and on macOS the
+//!   system player (`avplayer`), which is not a pull decoder: the player loop drives it
+//!   directly after asking [`plan`] for the route;
 //! * the owned lane (`owned`) is this crate's MP4 and WebM demuxers feeding VideoToolbox,
-//!   rav1d, OpenH264, Symphonia and libopus, for what the system lane cannot play.
+//!   rav1d, OpenH264, Symphonia and libopus, for what the system lane cannot play. On
+//!   macOS [`open`] always answers with it, so posters and anything else that pulls
+//!   pictures use it for system-routed attachments too.
+#[cfg(not(target_os = "macos"))]
+use std::sync::{Arc, Mutex};
 use std::{
 	io::{Read, Seek, SeekFrom},
-	sync::{Arc, Mutex},
 	task::Poll,
 };
 
@@ -34,8 +38,6 @@ use media_foundation::Decoder as SystemDecoder;
 
 #[cfg(target_os = "macos")]
 mod apple;
-#[cfg(target_os = "macos")]
-use apple::Decoder as SystemDecoder;
 #[cfg(target_os = "macos")]
 pub use apple::Surface;
 /// The macOS system player (`AVPlayer`), which owns the clock and the audio output.
@@ -146,6 +148,8 @@ pub enum Lane {
 /// lane must yield when a sibling pipeline queue needs draining, so the player uses the
 /// same polling interface everywhere.
 pub enum Decoder {
+	/// Not on macOS, whose system lane is [`avplayer::Player`].
+	#[cfg(not(target_os = "macos"))]
 	System(Box<SystemDecoder>),
 	Owned(Box<owned::Decoder>),
 }
@@ -167,6 +171,7 @@ impl Decoder {
 
 	pub fn lane(&self) -> Lane {
 		match self {
+			#[cfg(not(target_os = "macos"))]
 			Self::System(_) => Lane::System,
 			Self::Owned(_) => Lane::Owned,
 		}
@@ -174,6 +179,7 @@ impl Decoder {
 
 	pub fn info(&self) -> Info {
 		match self {
+			#[cfg(not(target_os = "macos"))]
 			Self::System(decoder) => decoder.info(),
 			Self::Owned(decoder) => decoder.info(),
 		}
@@ -181,6 +187,7 @@ impl Decoder {
 
 	pub fn seek(&mut self, seconds: f64) -> Result<(), &'static str> {
 		match self {
+			#[cfg(not(target_os = "macos"))]
 			Self::System(decoder) => decoder.seek(seconds),
 			Self::Owned(decoder) => decoder.seek(seconds),
 		}
@@ -190,7 +197,7 @@ impl Decoder {
 		match self {
 			#[cfg(target_os = "linux")]
 			Self::System(decoder) => decoder.poll_video(),
-			#[cfg(not(target_os = "linux"))]
+			#[cfg(target_os = "windows")]
 			Self::System(decoder) => decoder.read_video().map(Poll::Ready),
 			Self::Owned(decoder) => decoder.read_video().map(Poll::Ready),
 		}
@@ -200,7 +207,7 @@ impl Decoder {
 		match self {
 			#[cfg(target_os = "linux")]
 			Self::System(decoder) => decoder.poll_audio(),
-			#[cfg(not(target_os = "linux"))]
+			#[cfg(target_os = "windows")]
 			Self::System(decoder) => decoder.read_audio().map(Poll::Ready),
 			Self::Owned(decoder) => decoder.read_audio().map(Poll::Ready),
 		}
@@ -210,6 +217,7 @@ impl Decoder {
 	#[cfg(not(target_os = "linux"))]
 	pub fn read_video(&mut self) -> Result<Option<Sample>, &'static str> {
 		match self {
+			#[cfg(target_os = "windows")]
 			Self::System(decoder) => decoder.read_video(),
 			Self::Owned(decoder) => decoder.read_video(),
 		}
@@ -218,6 +226,7 @@ impl Decoder {
 	#[cfg(not(target_os = "linux"))]
 	pub fn read_audio(&mut self) -> Result<Option<Sample>, &'static str> {
 		match self {
+			#[cfg(target_os = "windows")]
 			Self::System(decoder) => decoder.read_audio(),
 			Self::Owned(decoder) => decoder.read_audio(),
 		}
@@ -229,7 +238,6 @@ impl Decoder {
 	#[cfg(target_os = "macos")]
 	pub fn surfaces(&mut self, enabled: bool) {
 		match self {
-			Self::System(decoder) => decoder.surfaces(enabled),
 			Self::Owned(decoder) => decoder.surfaces(enabled),
 		}
 	}
@@ -248,12 +256,14 @@ impl Decoder {
 /// turns the attachment down after reading from it. Every handle keeps its own position
 /// and each read seeks and reads under one lock, so a refused decoder's thread that is
 /// still reading cannot move the stream under the lane that took over.
+#[cfg(not(target_os = "macos"))]
 #[derive(Clone)]
 struct Shared {
 	source: Arc<Mutex<Box<dyn ReadSeek>>>,
 	length: u64,
 	position: u64,
 }
+#[cfg(not(target_os = "macos"))]
 impl Read for Shared {
 	fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
 		let mut source = self
@@ -266,6 +276,7 @@ impl Read for Shared {
 		Ok(count)
 	}
 }
+#[cfg(not(target_os = "macos"))]
 impl Seek for Shared {
 	fn seek(&mut self, position: SeekFrom) -> std::io::Result<u64> {
 		let target = match position {
@@ -301,12 +312,34 @@ fn system_decodes(codec: probe::VideoCodec) -> bool {
 	return media_foundation::has_decoder(codec);
 }
 
+/// Probes the attachment and chooses its lane without opening one; the stream is left
+/// wherever the probe stopped reading.
+pub fn plan(source: &mut dyn ReadSeek) -> Result<(Probe, Route), &'static str> {
+	let length = source.seek(SeekFrom::End(0)).map_err(|_| INVALID)?;
+	let probe = probe::probe(source, length)?;
+	let route = route::route(route::Os::CURRENT, &probe, system_decodes);
+	Ok((probe, route))
+}
+
+/// Probes the attachment, routes it and opens a pull decoder for it. The macOS system lane
+/// is a player, not a decoder, so there a system-routed attachment opens on the owned
+/// lane, which decodes MP4 H.264 and HEVC through VideoToolbox as well.
+#[cfg(target_os = "macos")]
+pub fn open(mut source: Box<dyn ReadSeek>) -> Result<Decoder, &'static str> {
+	match plan(source.as_mut())?.1 {
+		Route::Unsupported(reason) => Err(reason),
+		Route::System | Route::Owned => open_owned(source),
+	}
+}
+
 /// Probes the attachment, routes it and opens the chosen lane. A system lane that refuses
 /// the attachment at open hands it to the owned lane when that lane decodes the codec.
+#[cfg(not(target_os = "macos"))]
 pub fn open(source: Box<dyn ReadSeek>) -> Result<Decoder, &'static str> {
 	open_with(source, SystemDecoder::open)
 }
 
+#[cfg(not(target_os = "macos"))]
 fn open_with(
 	mut source: Box<dyn ReadSeek>,
 	system: impl FnOnce(Box<dyn ReadSeek>) -> Result<SystemDecoder, &'static str>,
@@ -432,7 +465,7 @@ mod tests {
 	fn attachment_larger_than_the_texture_edge_decodes_to_a_bounded_picture() {
 		let bytes = include_bytes!("../../../../apps/desktop/tests/fixtures/video-wide.mov");
 		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(bytes.as_slice()))).unwrap();
-		assert_eq!(decoder.lane(), Lane::System);
+		assert_eq!(decoder.lane(), Lane::Owned);
 		assert_eq!((decoder.info().width, decoder.info().height), (3840, 60));
 		let Sample::Video { picture, .. } = decoder.read_video().unwrap().unwrap() else {
 			panic!("missing video picture");
@@ -443,6 +476,7 @@ mod tests {
 
 	/// Each handle on a shared stream reads from its own position, whatever another handle
 	/// (a refused decoder's reader thread) does in between.
+	#[cfg(not(target_os = "macos"))]
 	#[test]
 	fn shared_stream_handles_keep_their_own_positions() {
 		let bytes: Vec<u8> = (0..=255).collect();

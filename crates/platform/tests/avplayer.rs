@@ -31,6 +31,7 @@ mod macos {
 	use platform::video::{
 		INVALID, UNSUPPORTED,
 		avplayer::{Player, SOURCE_FAILED, Status},
+		probe::{Container, probe},
 	};
 	use std::{
 		io::{Cursor, Read, Seek, SeekFrom},
@@ -87,7 +88,7 @@ mod macos {
 		let player = Player::open(
 			Box::new(Cursor::new(FIXTURE)),
 			FIXTURE.len() as u64,
-			None,
+			Container::QuickTime,
 			&never,
 		)
 		.unwrap();
@@ -131,7 +132,11 @@ mod macos {
 				overran: overran.clone(),
 				released: released.clone(),
 			};
-			let result = Player::open(Box::new(source), len, None, &AtomicBool::new(false));
+			// The container comes from the header probe, as it does in the app.
+			let container = probe(&mut Cursor::new(&source.bytes.get_ref()[..]), len)
+				.unwrap()
+				.container;
+			let result = Player::open(Box::new(source), len, container, &AtomicBool::new(false));
 			(result, overran, released)
 		};
 		let run = |player: Player| {
@@ -171,9 +176,5 @@ mod macos {
 		wait("the stream's release", || {
 			released.load(Ordering::Acquire).then_some(())
 		});
-
-		// Not an ISO or QuickTime file: refused before AVFoundation sees it.
-		let webm = vec![0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-		assert_eq!(open(webm, 16).0.err(), Some(UNSUPPORTED));
 	}
 }
