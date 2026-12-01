@@ -20,6 +20,9 @@ use ui::VideoState;
 const PICTURE_LEAD: f64 = 0.01;
 /// A scrub seek is followed by an exact one once no newer seek arrived for this long.
 const SEEK_SETTLE: Duration = Duration::from_millis(150);
+/// How long after a seek finished its picture is still waited for: one that has not come
+/// by then is the picture already shown.
+const SEEK_GRACE: Duration = Duration::from_millis(100);
 /// Longest sleep while playing; commands unpark the worker sooner.
 const IDLE_WAIT: f64 = 0.05;
 /// How soon to look again for a picture that was due and has not arrived, for the first
@@ -100,6 +103,10 @@ fn play_system(
 	let mut awaiting = true;
 	// A scrub seek's target, refined once seeking settles.
 	let mut settle: Option<(f64, Instant)> = None;
+	// Since when the last seek has been finished with its picture still awaited.
+	let mut seek_done: Option<Instant> = None;
+	// Where that scrub seek landed: the time of the first picture after it.
+	let mut landed: Option<f64> = None;
 	let mut target = 0.0;
 	let mut last_progress = Instant::now();
 	let mut last_kick = Instant::now();
@@ -119,6 +126,7 @@ fn play_system(
 			target = (seek as f64 / 1000.).min((duration - 0.001).max(0.));
 			player.seek(target, false);
 			settle = Some((target, now));
+			landed = None;
 			awaiting = true;
 			last_progress = now;
 			unseen = None;
@@ -133,11 +141,10 @@ fn play_system(
 			&& now.duration_since(since) >= SEEK_SETTLE
 		{
 			settle = None;
-			// A scrub seek that found no keyframe nearby is already exact.
-			if player
-				.position()
-				.is_none_or(|position| (position - exact).abs() > interval / 2.0)
-			{
+			// A scrub seek that found no keyframe nearby is already exact: its picture is
+			// the one that covers the target. Where it landed is judged by that picture,
+			// not by the clock, which has played on since.
+			if landed.is_none_or(|pts| !(0.0..interval).contains(&(exact + 0.001 - pts))) {
 				player.seek(exact, true);
 				status_due = now;
 			}
@@ -162,6 +169,20 @@ fn play_system(
 		if now >= status_due {
 			status = player.status();
 			status_due = now + STATUS_INTERVAL;
+			if awaiting {
+				// A paused player waiting for a seek's picture is not `Loading` to
+				// AVFoundation, but may be just as short of data.
+				player.need_data();
+			}
+		}
+		// A seek that has finished without a new picture landed on the one already shown.
+		if awaiting && !blank && !player.seeking() {
+			if seek_done.is_some_and(|since| now.duration_since(since) > SEEK_GRACE) {
+				awaiting = false;
+			}
+			seek_done.get_or_insert(now);
+		} else {
+			seek_done = None;
 		}
 		// A picture decoded before a failure is still shown; the failure ends the next pass.
 		let picture = match (player.frame(PICTURE_LEAD)?, status) {
@@ -179,6 +200,9 @@ fn play_system(
 				// The next picture is one interval after this one; `asked` is already
 				// `PICTURE_LEAD` ahead of now.
 				due = Some(pts + interval - asked);
+				if settle.is_some() && landed.is_none() {
+					landed = Some(pts);
+				}
 				misses = 0;
 				blank = false;
 				awaiting = false;
@@ -234,7 +258,8 @@ fn play_system(
 		} else {
 			unseen = None;
 		}
-		if state != VideoState::Loading {
+		// A paused player still waiting for a seek's picture is not making progress either.
+		if state != VideoState::Loading && !awaiting {
 			last_progress = now;
 		} else if now.duration_since(last_progress) > Duration::from_secs(15) {
 			return Err(platform::video::avplayer::TIMED_OUT);
