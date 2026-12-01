@@ -1524,4 +1524,96 @@ mod tests {
 		assert!(!view.video.is_fullscreen());
 		assert!(view.video.active.is_none());
 	}
+
+	/// The attachment file-name consent belongs to attachments. An embed's name comes from its
+	/// link, so an embed clip named like a spoiler keeps its stage on the card's consent alone,
+	/// while a spoiler-named attachment still waits for the reveal.
+	#[test]
+	fn the_fullscreen_file_name_consent_is_for_attachments_only() {
+		let embed = model::Embed {
+			kind: "video".into(),
+			video: Some(model::EmbedMedia {
+				url: Some("https://example.org/SPOILER_clip.mp4".into()),
+				proxy_url: Some(
+					"https://images-ext-1.discordapp.net/external/synthetic/https/example.org/SPOILER_clip.mp4".into(),
+				),
+				..Default::default()
+			}),
+			..Default::default()
+		};
+		let clip = Attachment {
+			id: Id(3),
+			filename: "SPOILER_clip.MOV".into(),
+			description: None,
+			content_type: Some("application/octet-stream".into()),
+			size: 128,
+			media: model::EmbedMedia::default(),
+			spoiler: false,
+			duration_ms: None,
+			waveform: Vec::new(),
+		};
+		let mut message = test_support::message(1, Id(2));
+		message.attachments = vec![clip.clone()];
+		message.embeds = vec![embed.clone()];
+		let stage = crate::embeds::video_attachment(&embed).unwrap();
+		assert!(crate::embeds::attachment_spoiler(&stage));
+		assert!(crate::embeds::attachment_spoiler(&clip));
+		let mut state = client_core::State {
+			selected: Some(message.channel),
+			..Default::default()
+		};
+		state.user = Some(message.author.clone());
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = crate::timeline::TimelineView::default();
+		let mut pass = |view: &mut crate::timeline::TimelineView| {
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show_with_scroll(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut crate::avatars::Avatars::default(),
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+						&mut crate::scroll::Session::default(),
+						&Default::default(),
+					);
+				},
+			)
+			.drop_without_applying_deltas();
+		};
+		// The channel is already open; the pass that adopts a channel resets the view.
+		pass(&mut view);
+		view.video.active = Some((message.channel, message.id, stage));
+		view.video.origin = VideoOrigin::Embed;
+		view.video.fullscreen = Some((ctx.clone(), false, egui::Id::unique("synthetic")));
+		pass(&mut view);
+		assert!(
+			view.video.is_fullscreen(),
+			"an embed clip stays on its card's consent"
+		);
+		view.video.active = Some((message.channel, message.id, clip));
+		view.video.origin = VideoOrigin::Attachment;
+		view.video.fullscreen = Some((ctx.clone(), false, egui::Id::unique("synthetic")));
+		pass(&mut view);
+		assert!(
+			!view.video.is_fullscreen(),
+			"a spoiler-named attachment waits for the reveal"
+		);
+	}
 }

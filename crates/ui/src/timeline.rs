@@ -2477,8 +2477,8 @@ impl TimelineView {
 											&message.attachments,
 										))
 										.value(),
-									)) || origin != crate::video::VideoOrigin::Embed
-										&& !crate::embeds::attachment_spoiler(attachment)
+									)) || origin == crate::video::VideoOrigin::Embed
+									|| !crate::embeds::attachment_spoiler(attachment)
 									|| revealed)
 						});
 					// A search card shows a hit's media only without spoiler media.
