@@ -28,12 +28,18 @@
 //! over that rate. A player that waits for data while the budget is spent is given more,
 //! so a file whose bytes are not laid out evenly stalls briefly instead of stopping.
 //!
-//! Colour. The output asks for 8-bit BT.709 video-range NV12. AVFoundation converts every
-//! source to that, which tone-maps HDR (PQ/HLG, BT.2020) pictures to SDR itself; the result
-//! of that mapping is the system's and is not verified here.
+//! Colour. An SDR source's pictures are handed over as the decoder made them (8-bit NV12 in
+//! the stream's own range, with its colour tags), so AVFoundation converts nothing and the
+//! renderer applies the tagged matrix as it does for the owned lane. A source the probe
+//! or the track's own format description reports as PQ, HLG or BT.2020 is asked for as
+//! video-range BT.709 instead, which makes AVFoundation
+//! tone-map it to SDR; the result of that mapping is the system's and is not verified here.
 #![allow(unsafe_code)]
 
-use super::{INVALID, MAX_SECONDS, ReadSeek, Surface, TOO_LONG, UNSUPPORTED, probe::Container};
+use super::{
+	INVALID, MAX_SECONDS, ReadSeek, Surface, TOO_LONG, UNSUPPORTED,
+	probe::{Container, Probe, Transfer},
+};
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, DispatchRetained};
 use objc2::{
@@ -43,16 +49,24 @@ use objc2::{
 };
 use objc2_av_foundation::{
 	AVAssetResourceLoader, AVAssetResourceLoaderDelegate, AVAssetResourceLoadingRequest,
-	AVAssetTrack, AVAsynchronousKeyValueLoading, AVKeyValueStatus, AVMediaTypeVideo, AVPlayer,
-	AVPlayerActionAtItemEnd, AVPlayerItem, AVPlayerItemStatus, AVPlayerItemVideoOutput,
-	AVPlayerStatus, AVPlayerTimeControlStatus, AVURLAsset, AVVideoColorPrimaries_ITU_R_709_2,
-	AVVideoColorPrimariesKey, AVVideoColorPropertiesKey, AVVideoTransferFunction_ITU_R_709_2,
-	AVVideoTransferFunctionKey, AVVideoYCbCrMatrix_ITU_R_709_2, AVVideoYCbCrMatrixKey,
+	AVAssetTrack, AVAsynchronousKeyValueLoading, AVAudioSpatializationFormats, AVKeyValueStatus,
+	AVMediaTypeVideo, AVPlayer, AVPlayerActionAtItemEnd, AVPlayerItem, AVPlayerItemStatus,
+	AVPlayerItemVideoOutput, AVPlayerStatus, AVPlayerTimeControlStatus, AVURLAsset,
+	AVVideoColorPrimaries_ITU_R_709_2, AVVideoColorPrimariesKey, AVVideoColorPropertiesKey,
+	AVVideoTransferFunction_ITU_R_709_2, AVVideoTransferFunctionKey,
+	AVVideoYCbCrMatrix_ITU_R_709_2, AVVideoYCbCrMatrixKey,
 };
-use objc2_core_media::{CMTime, CMTimeFlags};
+use objc2_core_foundation::CFString;
+use objc2_core_media::{
+	CMFormatDescription, CMTime, CMTimeFlags, kCMFormatDescriptionColorPrimaries_ITU_R_2020,
+	kCMFormatDescriptionExtension_ColorPrimaries, kCMFormatDescriptionExtension_TransferFunction,
+	kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG,
+	kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ,
+};
 use objc2_core_video::{
 	kCVPixelBufferHeightKey, kCVPixelBufferIOSurfacePropertiesKey,
 	kCVPixelBufferMetalCompatibilityKey, kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferWidthKey,
+	kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
 	kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
 };
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSError, NSNumber, NSString, NSURL};
@@ -89,6 +103,13 @@ const MIN_BURST: u64 = 4 * 1024 * 1024;
 const PACE_SLACK: f64 = 1.25;
 /// After a seek the budget follows the position again once it is this close to the target.
 const PACE_SETTLE: f64 = 1.0;
+/// The item's clock is read again this long after the last read while it runs, and this
+/// long while it stands still or a command (play, pause, seek) was sent within
+/// [`CLOCK_SETTLE`]. Each read asks the audio device for its time, which is too slow to do
+/// for every picture.
+const CLOCK_RUNNING: Duration = Duration::from_millis(250);
+const CLOCK_STOPPED: Duration = Duration::from_millis(15);
+const CLOCK_SETTLE: Duration = Duration::from_secs(1);
 /// The budget is passed to the loader thread when it has grown by this much.
 const PACE_STEP: u64 = 64 * 1024;
 /// Loading requests held at once. AVFoundation keeps a handful open; more are refused.
@@ -448,6 +469,15 @@ pub enum Status {
 	Failed(&'static str),
 }
 
+/// The item's clock as the output last reported it; the host clock carries it on from there.
+#[derive(Clone, Copy)]
+struct Clock {
+	media: f64,
+	at: Instant,
+	/// Media seconds per second: zero while paused or waiting.
+	rate: f64,
+}
+
 /// The player and its item, which only the main thread may touch.
 struct MainObjects {
 	player: Retained<AVPlayer>,
@@ -505,6 +535,9 @@ pub struct Player {
 	/// Host clock ticks per second.
 	ticks: f64,
 	pace: Cell<Pace>,
+	clock: Cell<Option<Clock>>,
+	/// Until then a command may still be changing the clock.
+	settled: Cell<Instant>,
 }
 
 impl Player {
@@ -514,10 +547,11 @@ impl Player {
 	pub fn open(
 		source: Box<dyn ReadSeek>,
 		len: u64,
-		container: Container,
+		probe: &Probe,
 		cancelled: &AtomicBool,
 	) -> Result<Self, &'static str> {
-		let (content_type, extension) = names(container).ok_or(UNSUPPORTED)?;
+		let (content_type, extension) = names(probe.container).ok_or(UNSUPPORTED)?;
+		let tone_map = probe.transfer != Transfer::Sdr;
 		let shared = Arc::new(Shared {
 			len,
 			content_type,
@@ -533,12 +567,13 @@ impl Player {
 			.name("serein-video-loader".into())
 			.spawn(move || serve(&served, source))
 			.map_err(|_| UNSUPPORTED)?;
-		autoreleasepool(|_| Self::open_asset(shared, extension, cancelled))
+		autoreleasepool(|_| Self::open_asset(shared, extension, tone_map, cancelled))
 	}
 
 	fn open_asset(
 		shared: Arc<Shared>,
 		extension: &str,
+		tone_map: bool,
 		cancelled: &AtomicBool,
 	) -> Result<Self, &'static str> {
 		static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -642,7 +677,10 @@ impl Player {
 			let fitted = super::playback_dimensions(coded.0, coded.1)?;
 			let transform = track.preferredTransform();
 			let rotation = rotation(transform.a, transform.b, transform.c, transform.d);
-			let output = video_output((fitted != coded).then_some(fitted))?;
+			// The container's colour box may be missing where the codec's own header says
+			// HDR; AVFoundation has read both.
+			let tone_map = tone_map || wide_colour(&track);
+			let output = video_output((fitted != coded).then_some(fitted), tone_map)?;
 			let mut timebase = [0_u32; 2];
 			if mach_timebase_info(&mut timebase) != 0 || timebase[0] == 0 {
 				return Err(UNSUPPORTED);
@@ -651,6 +689,9 @@ impl Player {
 			let main = on_main(move |main| {
 				let item = AVPlayerItem::playerItemWithAsset(asset, main);
 				item.setPreferredForwardBufferDuration(FORWARD_BUFFER);
+				// Mono and stereo attachments are played as they are: the spatial audio
+				// renderer costs CPU on the audio thread and memory for nothing here.
+				item.setAllowedAudioSpatializationFormats(AVAudioSpatializationFormats(0));
 				item.addOutput(video);
 				let player = AVPlayer::playerWithPlayerItem(Some(&item), main);
 				player.setActionAtItemEnd(AVPlayerActionAtItemEnd::Pause);
@@ -664,6 +705,8 @@ impl Player {
 			loader.shared.set_limit(pace.base);
 			Ok(Self {
 				pace: Cell::new(pace),
+				clock: Cell::new(None),
+				settled: Cell::new(Instant::now() + CLOCK_SETTLE),
 				main: Some(main),
 				output,
 				loader,
@@ -704,11 +747,19 @@ impl Player {
 	pub fn play(&self) {
 		// SAFETY: A plain message on the main thread.
 		self.with(|main| unsafe { main.player.play() });
+		self.unsettle();
 	}
 
 	pub fn pause(&self) {
 		// SAFETY: A plain message on the main thread.
 		self.with(|main| unsafe { main.player.pause() });
+		self.unsettle();
+	}
+
+	/// A command was sent: the clock is read afresh, and often, until it has taken effect.
+	fn unsettle(&self) {
+		self.clock.set(None);
+		self.settled.set(Instant::now() + CLOCK_SETTLE);
 	}
 
 	/// Linear gain from 0 (silent) to 1.
@@ -738,6 +789,7 @@ impl Player {
 			main.player
 				.seekToTime_toleranceBefore_toleranceAfter(target, tolerance, tolerance);
 		});
+		self.unsettle();
 	}
 
 	/// Changes the loader's budget and passes it on.
@@ -749,16 +801,46 @@ impl Player {
 		self.loader.shared.set_limit(pace.base);
 	}
 
-	/// The item's media time `lead` seconds from now, from the output's view of the item's
-	/// clock; `None` until the item has one.
-	fn media_time(&self, lead: f64) -> Option<CMTime> {
+	/// Reads the item's clock from the output; `None` until the item has one.
+	fn read_clock(&self, at: Instant) -> Option<Clock> {
 		// SAFETY: Reading the host clock has no preconditions, and the output converts host
 		// times on any thread.
-		let time = unsafe {
-			let host = mach_absolute_time() as f64 + lead.clamp(0.0, 1.0) * self.ticks;
-			self.output.itemTimeForMachAbsoluteTime(host as i64)
+		let (now, later) = unsafe {
+			let host = mach_absolute_time() as f64;
+			(
+				self.output.itemTimeForMachAbsoluteTime(host as i64),
+				self.output
+					.itemTimeForMachAbsoluteTime((host + self.ticks) as i64),
+			)
 		};
-		let position = seconds(time)?;
+		let media = seconds(now)?;
+		// Where the clock will be a second from now says how fast it runs.
+		let rate = seconds(later).map_or(0.0, |later| (later - media).clamp(0.0, 4.0));
+		Some(Clock { media, at, rate })
+	}
+
+	/// The item's media time `lead` seconds from now; `None` until the item has a clock.
+	fn media_time(&self, lead: f64) -> Option<f64> {
+		let now = Instant::now();
+		let clock = match self.clock.get() {
+			Some(clock)
+				if now.duration_since(clock.at)
+					< if clock.rate > 0.0 && now >= self.settled.get() {
+						CLOCK_RUNNING
+					} else {
+						CLOCK_STOPPED
+					} =>
+			{
+				clock
+			}
+			_ => {
+				let clock = self.read_clock(now);
+				self.clock.set(clock);
+				clock?
+			}
+		};
+		let position = clock.media
+			+ (now.duration_since(clock.at).as_secs_f64() + lead.clamp(0.0, 1.0)) * clock.rate;
 		// Playback moving on is what lets the loader read on.
 		let mut pace = self.pace.get();
 		let limit = pace.limit(position);
@@ -767,14 +849,13 @@ impl Player {
 			self.loader.shared.set_limit(limit);
 		}
 		self.pace.set(pace);
-		Some(time)
+		Some(position)
 	}
 
 	/// Seconds of media played, read without leaving this thread; follows a seek once the
 	/// player has moved. `None` until the item is ready.
 	pub fn position(&self) -> Option<f64> {
 		self.media_time(0.0)
-			.and_then(seconds)
 			.map(|position| position.clamp(0.0, self.duration))
 	}
 
@@ -818,9 +899,10 @@ impl Player {
 	/// its media time, the media time that was asked for, and the surface. Paused and after
 	/// a seek, that is the picture at the position. Never leaves the calling thread.
 	pub fn frame(&self, lead: f64) -> Result<Option<(f64, f64, Surface)>, &'static str> {
-		let Some(due) = self.media_time(lead) else {
+		let Some(asked) = self.media_time(lead) else {
 			return Ok(None);
 		};
+		let due = time(asked);
 		autoreleasepool(|_| {
 			// SAFETY: The output may be asked on any thread; `shown` is a valid out-pointer
 			// for the call.
@@ -837,7 +919,10 @@ impl Player {
 				};
 				// Not the bounded NV12 IOSurface that was asked for: nothing can show it.
 				let surface = Surface::new(&pixels, self.rotation).ok_or(UNSUPPORTED)?;
-				let asked = seconds(due).unwrap_or(0.0);
+				if Instant::now() < self.settled.get() {
+					// A picture arriving after a command means the clock has just moved.
+					self.clock.set(None);
+				}
 				Ok(Some((seconds(shown).unwrap_or(asked), asked, surface)))
 			}
 		})
@@ -897,14 +982,75 @@ fn rotation(a: f64, b: f64, c: f64, d: f64) -> u16 {
 	}
 }
 
-/// An output of 8-bit BT.709 video-range NV12 IOSurfaces a Metal device can sample, scaled
-/// to `size` when the source is larger than the playback surface.
+/// Whether the track's format description says PQ, HLG or BT.2020 primaries.
+fn wide_colour(track: &AVAssetTrack) -> bool {
+	// SAFETY: A video track's format descriptions are `CMFormatDescription`s, which the
+	// array keeps alive for this call; the keys and values compared are constant strings.
+	unsafe {
+		let Some(first) = track.formatDescriptions().firstObject() else {
+			return false;
+		};
+		let description = &*Retained::as_ptr(&first).cast::<CMFormatDescription>();
+		let tagged = |key: &CFString, values: &[&CFString]| {
+			description.extension(key).is_some_and(|value| {
+				value
+					.downcast_ref::<CFString>()
+					.is_some_and(|value| values.contains(&value))
+			})
+		};
+		tagged(
+			kCMFormatDescriptionExtension_TransferFunction,
+			&[
+				kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ,
+				kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG,
+			],
+		) || tagged(
+			kCMFormatDescriptionExtension_ColorPrimaries,
+			&[kCMFormatDescriptionColorPrimaries_ITU_R_2020],
+		)
+	}
+}
+
+/// An output of 8-bit NV12 IOSurfaces a Metal device can sample, scaled to `size` when the
+/// source is larger than the playback surface. Without `tone_map` the pictures keep the
+/// decoder's own YCbCr, range and colour tags, so nothing is converted for an 8-bit SDR
+/// source and [`Surface`] reads the matrix from the buffer. With it AVFoundation converts
+/// every picture to video-range BT.709, which is how HDR becomes SDR.
 fn video_output(
 	size: Option<(u32, u32)>,
+	tone_map: bool,
 ) -> Result<Retained<AVPlayerItemVideoOutput>, &'static str> {
 	// SAFETY: The statics are constant strings of the frameworks; the dictionaries hold
 	// the value types their keys document.
 	unsafe {
+		let video_range = NSNumber::new_u32(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
+		let full_range = NSNumber::new_u32(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange);
+		let either = NSArray::from_slice(&[&*video_range, &*full_range]);
+		let surface = NSDictionary::<NSString, AnyObject>::new();
+		let yes = NSNumber::new_bool(true);
+		let mut keys: Vec<&NSString> = vec![
+			kCVPixelBufferPixelFormatTypeKey.as_ref(),
+			kCVPixelBufferIOSurfacePropertiesKey.as_ref(),
+			kCVPixelBufferMetalCompatibilityKey.as_ref(),
+		];
+		let format: &AnyObject = if tone_map { &video_range } else { &either };
+		let mut values: Vec<&AnyObject> = vec![format, &surface, &yes];
+		let scaled =
+			size.map(|(width, height)| (NSNumber::new_u32(width), NSNumber::new_u32(height)));
+		if let Some((width, height)) = &scaled {
+			keys.extend([
+				AsRef::<NSString>::as_ref(kCVPixelBufferWidthKey),
+				kCVPixelBufferHeightKey.as_ref(),
+			]);
+			values.extend([&**width as &AnyObject, &**height]);
+		}
+		if !tone_map {
+			let attributes = NSDictionary::<NSString, AnyObject>::from_slices(&keys, &values);
+			return Ok(AVPlayerItemVideoOutput::initWithPixelBufferAttributes(
+				AVPlayerItemVideoOutput::alloc(),
+				Some(&attributes),
+			));
+		}
 		let color_keys = [
 			AVVideoColorPrimariesKey,
 			AVVideoTransferFunctionKey,
@@ -923,25 +1069,8 @@ fn video_output(
 			return Err(UNSUPPORTED);
 		};
 		let color = NSDictionary::<NSString, NSString>::from_slices(&color_keys, &color_values);
-		let format = NSNumber::new_u32(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
-		let surface = NSDictionary::<NSString, AnyObject>::new();
-		let yes = NSNumber::new_bool(true);
-		let mut keys: Vec<&NSString> = vec![
-			kCVPixelBufferPixelFormatTypeKey.as_ref(),
-			kCVPixelBufferIOSurfacePropertiesKey.as_ref(),
-			kCVPixelBufferMetalCompatibilityKey.as_ref(),
-			color_key,
-		];
-		let mut values: Vec<&AnyObject> = vec![&format, &surface, &yes, &color];
-		let scaled =
-			size.map(|(width, height)| (NSNumber::new_u32(width), NSNumber::new_u32(height)));
-		if let Some((width, height)) = &scaled {
-			keys.extend([
-				AsRef::<NSString>::as_ref(kCVPixelBufferWidthKey),
-				kCVPixelBufferHeightKey.as_ref(),
-			]);
-			values.extend([&**width as &AnyObject, &**height]);
-		}
+		keys.push(color_key);
+		values.push(&color);
 		let settings = NSDictionary::<NSString, AnyObject>::from_slices(&keys, &values);
 		Ok(AVPlayerItemVideoOutput::initWithOutputSettings(
 			AVPlayerItemVideoOutput::alloc(),

@@ -31,7 +31,7 @@ mod macos {
 	use platform::video::{
 		INVALID, UNSUPPORTED,
 		avplayer::{Player, SOURCE_FAILED, Status},
-		probe::{Container, probe},
+		probe::probe,
 	};
 	use std::{
 		io::{Cursor, Read, Seek, SeekFrom},
@@ -85,10 +85,11 @@ mod macos {
 
 	pub fn fixture_plays_seeks_and_ends_from_memory() {
 		let never = AtomicBool::new(false);
+		let header = probe(&mut Cursor::new(FIXTURE), FIXTURE.len() as u64).unwrap();
 		let player = Player::open(
 			Box::new(Cursor::new(FIXTURE)),
 			FIXTURE.len() as u64,
-			Container::QuickTime,
+			&header,
 			&never,
 		)
 		.unwrap();
@@ -132,11 +133,9 @@ mod macos {
 				overran: overran.clone(),
 				released: released.clone(),
 			};
-			// The container comes from the header probe, as it does in the app.
-			let container = probe(&mut Cursor::new(&source.bytes.get_ref()[..]), len)
-				.unwrap()
-				.container;
-			let result = Player::open(Box::new(source), len, container, &AtomicBool::new(false));
+			// The header probe comes first, as it does in the app.
+			let header = probe(&mut Cursor::new(&source.bytes.get_ref()[..]), len).unwrap();
+			let result = Player::open(Box::new(source), len, &header, &AtomicBool::new(false));
 			(result, overran, released)
 		};
 		let run = |player: Player| {

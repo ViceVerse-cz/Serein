@@ -6,7 +6,7 @@ use crate::gpu_video::{Frame, Wake};
 use platform::video::{
 	Lane, Route,
 	avplayer::{Player, Status},
-	probe::Container,
+	probe::Probe,
 };
 use std::{
 	io::SeekFrom,
@@ -47,7 +47,7 @@ pub(super) fn play(
 		Route::Owned => super::play_decoded(platform::video::open_owned(source)?, session, wake),
 		Route::System => {
 			*lane = Lane::System;
-			play_system(source, probe.container, session, wake)
+			play_system(source, &probe, session, wake)
 		}
 	}
 }
@@ -56,14 +56,14 @@ pub(super) fn play(
 /// video track shows no picture, and a failure during playback are all errors.
 fn play_system(
 	mut source: Box<dyn platform::video::ReadSeek>,
-	container: Container,
+	probe: &Probe,
 	session: &Session,
 	wake: &Wake,
 ) -> Result<(), &'static str> {
 	let len = source
 		.seek(SeekFrom::End(0))
 		.map_err(|_| platform::video::avplayer::SOURCE_FAILED)?;
-	let player = Player::open(source, len, container, &session.cancelled)?;
+	let player = Player::open(source, len, probe, &session.cancelled)?;
 	let duration = player.duration();
 	// The GPU samples the player's own surfaces; without it each picture is copied out.
 	let surfaces = crate::gpu_video::installed();
