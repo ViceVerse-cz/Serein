@@ -1690,4 +1690,85 @@ mod tests {
 			assert!(state.timeline.is_deleted(Id(40)));
 		}
 	}
+
+	#[test]
+	fn a_search_hit_changed_outside_the_open_channel_goes_stale_and_the_page_stays() {
+		let mut state = state();
+		state.search = Some(crate::search::SearchView {
+			pins: false,
+			channel: Id(1),
+			guild: None,
+			query: "Synthetic".into(),
+			before: None,
+			oldest: false,
+			offset: 0,
+			total: Some(2),
+			pin_before: None,
+			request: 1,
+			loading: false,
+			error: None,
+			page: Some(model::SearchPage {
+				hits: [Id(50), Id(51)]
+					.into_iter()
+					.map(|id| model::SearchHit {
+						id,
+						channel: Id(2),
+						author: message(id.0).author,
+						mentions: vec![],
+						excerpt: "Synthetic".into(),
+						attachments: vec![],
+						embeds: vec![],
+						forwarded: false,
+						forward_origin: None,
+					})
+					.collect(),
+				total: 2,
+				partial: false,
+				pin_cursor: None,
+			}),
+		});
+		// No loaded timeline holds a hit from another channel: its media goes stale, the page stays.
+		apply(
+			&mut state,
+			Event::Delete {
+				channel: Id(2),
+				id: Id(50),
+			},
+		);
+		assert_eq!(state.search_stale, [Id(50)]);
+		assert_eq!(
+			state
+				.search
+				.as_ref()
+				.and_then(|view| view.page.as_ref())
+				.map(|page| page.hits.len()),
+			Some(2)
+		);
+		// A repeated change, and one outside the page, add nothing.
+		apply(
+			&mut state,
+			Event::Delete {
+				channel: Id(2),
+				id: Id(50),
+			},
+		);
+		apply(
+			&mut state,
+			Event::Delete {
+				channel: Id(3),
+				id: Id(77),
+			},
+		);
+		assert_eq!(state.search_stale, [Id(50)]);
+		// A change in the open channel still clears the whole snapshot, stale hits included.
+		apply(
+			&mut state,
+			Event::Delete {
+				channel: Id(1),
+				id: Id(40),
+			},
+		);
+		assert!(state.search.is_none());
+		assert!(state.search_stale.is_empty());
+	}
 }

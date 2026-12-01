@@ -169,6 +169,7 @@ impl State {
 		self.search_request = self.search_request.wrapping_add(1);
 		self.search = None;
 		self.archives = None;
+		self.search_stale.clear();
 		Command::CancelSearch
 	}
 	pub fn apply_search(&mut self, channel: Id, request: u64, result: Result<Outcome, Failure>) {
@@ -202,6 +203,7 @@ impl State {
 			{
 				view.total = Some(page.total);
 				view.page = Some(page);
+				self.search_stale.clear();
 				view.error = None;
 			}
 			Ok(Outcome::Pins(page))
@@ -215,6 +217,7 @@ impl State {
 				self.message_actions
 					.reconcile_pins(channel, &page, view.pin_before.is_none());
 				view.page = Some(page);
+				self.search_stale.clear();
 				view.error = None;
 			}
 			Ok(Outcome::Indexing) if !view.pins => {

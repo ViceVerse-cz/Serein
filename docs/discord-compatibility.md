@@ -3150,6 +3150,11 @@ used synthetic embeds and a loopback server, not a live payload. Reddit's MP4s m
 the macOS demuxer rejects fragmented MP4, so such clips may fail there while Windows and Linux hand
 them to the system decoders (unverified on a real Reddit file).
 
+A search result from another channel draws the same card, and its player can go fullscreen while
+that page shows it. The page is a snapshot: if such a message is edited or deleted while the page
+is open, the result keeps its text but loses its media, and a fullscreen started from it stops. A
+search card offers media only without spoiler media.
+
 ## SoundCloud link embeds — November 27, 2026
 
 Checked against one live message: the owner posted a SoundCloud track link in a channel they
