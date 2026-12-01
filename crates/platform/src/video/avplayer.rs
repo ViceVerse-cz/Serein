@@ -27,6 +27,11 @@
 //! file's average byte rate, renewed by a seek, plus the media played since at a little
 //! over that rate. A player that waits for data while the budget is spent is given more,
 //! so a file whose bytes are not laid out evenly stalls briefly instead of stopping.
+//! Finishing a request short of what it asked for is not something AVFoundation documents,
+//! but it is what makes the pacing work: measured on a 60-second clip, the player asked
+//! again for the rest each time and played through, and a seek far ahead showed its picture
+//! in about a tenth of a second; with requests left open to the end of the resource
+//! instead, the same seek showed nothing for ten seconds.
 //!
 //! Colour. An SDR source's pictures are handed over as the decoder made them (8-bit NV12 in
 //! the stream's own range, with its colour tags), so AVFoundation converts nothing and the
@@ -45,16 +50,15 @@ use dispatch2::{DispatchQueue, DispatchRetained};
 use objc2::{
 	AnyThread, DefinedClass, MainThreadMarker, Message, define_class, msg_send,
 	rc::{Retained, autoreleasepool},
-	runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject},
+	runtime::{AnyObject, Bool, NSObject, NSObjectProtocol, ProtocolObject},
 };
 use objc2_av_foundation::{
 	AVAssetResourceLoader, AVAssetResourceLoaderDelegate, AVAssetResourceLoadingRequest,
-	AVAssetTrack, AVAsynchronousKeyValueLoading, AVAudioSpatializationFormats, AVKeyValueStatus,
-	AVMediaTypeVideo, AVPlayer, AVPlayerActionAtItemEnd, AVPlayerItem, AVPlayerItemStatus,
-	AVPlayerItemVideoOutput, AVPlayerStatus, AVPlayerTimeControlStatus, AVURLAsset,
-	AVVideoColorPrimaries_ITU_R_709_2, AVVideoColorPrimariesKey, AVVideoColorPropertiesKey,
-	AVVideoTransferFunction_ITU_R_709_2, AVVideoTransferFunctionKey,
-	AVVideoYCbCrMatrix_ITU_R_709_2, AVVideoYCbCrMatrixKey,
+	AVAssetTrack, AVAudioSpatializationFormats, AVKeyValueStatus, AVMediaTypeVideo, AVPlayer,
+	AVPlayerActionAtItemEnd, AVPlayerItem, AVPlayerItemStatus, AVPlayerItemVideoOutput,
+	AVPlayerStatus, AVPlayerTimeControlStatus, AVURLAsset, AVVideoColorPrimaries_ITU_R_709_2,
+	AVVideoColorPrimariesKey, AVVideoColorPropertiesKey, AVVideoTransferFunction_ITU_R_709_2,
+	AVVideoTransferFunctionKey, AVVideoYCbCrMatrix_ITU_R_709_2, AVVideoYCbCrMatrixKey,
 };
 use objc2_core_foundation::CFString;
 use objc2_core_media::{
@@ -94,6 +98,8 @@ const CHUNK: usize = 256 * 1024;
 /// Most bytes one loading request is answered with before it is finished; AVFoundation asks
 /// again for what follows when it wants it.
 const WINDOW: u64 = 2 * 1024 * 1024;
+/// Bytes added to the budget each time a player is found waiting for data it withholds.
+const BOOST: u64 = WINDOW;
 /// Seconds of media kept loaded ahead of the position: the item's preference, and the size
 /// of the loader's burst.
 const FORWARD_BUFFER: f64 = 12.0;
@@ -157,6 +163,8 @@ struct Queue {
 	limit: u64,
 	/// A request is waiting for `limit` to rise.
 	starved: bool,
+	/// The loader thread holds a request it took off `requests` and may put back.
+	active: bool,
 }
 
 /// The byte range a data request is answered with: what it asked for, cut to [`WINDOW`]
@@ -199,20 +207,36 @@ impl Pace {
 			origin: 0.0,
 			base: served.saturating_add(burst),
 			settling: false,
-			granted: 0,
+			granted: served.saturating_add(burst),
 		}
 	}
 
-	/// A seek to `target` starts a new burst on top of what was `served`.
-	fn seek(&mut self, target: f64, served: u64) {
+	/// A seek to `target` starts a new burst on top of what was `served`; returns the
+	/// limit to pass on.
+	fn seek(&mut self, target: f64, served: u64) -> u64 {
 		self.origin = target;
 		self.base = served.saturating_add(self.burst);
 		self.settling = true;
+		self.granted = self.base;
+		self.granted
 	}
 
-	/// The player waits for data the budget withholds.
-	fn boost(&mut self) {
-		self.base = self.base.saturating_add(WINDOW);
+	/// The player waits for data the budget withholds: [`BOOST`] more than was granted,
+	/// for good. Returns the limit to pass on.
+	fn boost(&mut self) -> u64 {
+		self.base = self.base.saturating_add(BOOST);
+		self.granted = self.granted.saturating_add(BOOST);
+		self.granted
+	}
+
+	/// The limit to pass on now that playback is at `position`, once it has grown by
+	/// [`PACE_STEP`] over the last one.
+	fn advance(&mut self, position: f64) -> Option<u64> {
+		let limit = self.limit(position);
+		(limit >= self.granted.saturating_add(PACE_STEP)).then(|| {
+			self.granted = limit;
+			limit
+		})
 	}
 
 	/// The limit with playback at `position`.
@@ -345,7 +369,7 @@ impl Delegate {
 			let Ok(mut queue) = shared.queue.lock() else {
 				return false;
 			};
-			if queue.stopped || queue.requests.len() >= MAX_REQUESTS {
+			if queue.stopped || queue.requests.len() + usize::from(queue.active) >= MAX_REQUESTS {
 				return false;
 			}
 			queue.requests.push_back(Pending {
@@ -377,6 +401,8 @@ fn serve(shared: &Shared, mut source: Box<dyn ReadSeek>) {
 				}
 				if queue.served < queue.limit {
 					if let Some(pending) = queue.requests.pop_front() {
+						// It still counts against `MAX_REQUESTS` while it is out of the queue.
+						queue.active = true;
 						break pending;
 					}
 				} else if !queue.requests.is_empty() {
@@ -424,6 +450,7 @@ fn serve(shared: &Shared, mut source: Box<dyn ReadSeek>) {
 		});
 		if let Ok(mut queue) = shared.queue.lock() {
 			queue.served = queue.served.saturating_add(served);
+			queue.active = false;
 			if again {
 				// Behind the others, so several open ranges advance together.
 				queue.requests.push_back(pending);
@@ -536,6 +563,10 @@ pub struct Player {
 	ticks: f64,
 	pace: Cell<Pace>,
 	clock: Cell<Option<Clock>>,
+	/// Seeks sent, and the number of the last one that finished.
+	seeks: Arc<(AtomicU64, AtomicU64)>,
+	/// The last command was [`Self::play`], not [`Self::pause`].
+	playing: Cell<bool>,
 	/// Until then a command may still be changing the clock.
 	settled: Cell<Instant>,
 }
@@ -603,59 +634,41 @@ impl Player {
 				shared,
 			}
 		};
-		let keys = ["tracks", "duration", "playable"].map(NSString::from_str);
-		let loaded = Arc::new((Mutex::new(false), Condvar::new()));
-		let signal = loaded.clone();
-		let handler = RcBlock::new(move || {
-			if let Ok(mut done) = signal.0.lock() {
-				*done = true;
-			}
-			signal.1.notify_all();
-		});
-		// SAFETY: The keys are property names of `AVAsset`; the block is copied by the callee.
-		unsafe {
+		let deadline = Instant::now() + OPEN_TIMEOUT;
+		load_keys(
+			&loader.asset,
+			&["tracks", "duration", "playable"],
+			deadline,
+			cancelled,
+			&loader.shared,
+		)?;
+		// SAFETY: The asset's tracks were loaded above, so asking for them does not block.
+		let track: Retained<AVAssetTrack> = unsafe {
+			#[allow(deprecated)]
 			loader
 				.asset
-				.loadValuesAsynchronouslyForKeys_completionHandler(
-					&NSArray::from_retained_slice(&keys),
-					Some(&handler),
-				);
-		}
-		let deadline = Instant::now() + OPEN_TIMEOUT;
-		let mut done = loaded.0.lock().map_err(|_| INVALID)?;
-		while !*done {
-			if cancelled.load(Ordering::Acquire) {
-				return Err(CANCELLED);
-			}
-			if Instant::now() >= deadline {
-				return Err(TIMED_OUT);
-			}
-			done = loaded
-				.1
-				.wait_timeout(done, Duration::from_millis(20))
-				.map_err(|_| INVALID)?
-				.0;
-		}
-		drop(done);
-		for key in &keys {
-			let mut error: Option<Retained<NSError>> = None;
-			// SAFETY: `statusOfValueForKey:error:` returns the status and may store an
-			// autoreleased error, which the out-parameter retains.
-			let status: AVKeyValueStatus = unsafe {
-				msg_send![&*loader.asset, statusOfValueForKey: &**key, error: Some(&mut error)]
-			};
-			if status != AVKeyValueStatus::Loaded {
-				return Err(loader.shared.failure(error.as_deref()));
-			}
-		}
-		// SAFETY: The values read below were loaded above, so none of these block; the
+				.tracksWithMediaType(AVMediaTypeVideo.ok_or(UNSUPPORTED)?)
+				.firstObject()
+				.ok_or(UNSUPPORTED)?
+		};
+		// A track's own properties load separately from the asset's, within the same bound.
+		load_keys(
+			&track,
+			&[
+				"playable",
+				"decodable",
+				"naturalSize",
+				"preferredTransform",
+				"nominalFrameRate",
+				"formatDescriptions",
+			],
+			deadline,
+			cancelled,
+			&loader.shared,
+		)?;
+		// SAFETY: Every value read below was loaded above, so none of these block; the
 		// video output's settings are the documented pixel buffer and colour keys.
 		unsafe {
-			#[allow(deprecated)]
-			let tracks = loader
-				.asset
-				.tracksWithMediaType(AVMediaTypeVideo.ok_or(UNSUPPORTED)?);
-			let track: Retained<AVAssetTrack> = tracks.firstObject().ok_or(UNSUPPORTED)?;
 			if !loader.asset.isPlayable() || !track.isPlayable() || !track.isDecodable() {
 				return Err(UNSUPPORTED);
 			}
@@ -700,12 +713,13 @@ impl Player {
 				MainBound(MainObjects { player, item })
 			})
 			.ok_or(UNSUPPORTED)?;
-			let mut pace = Pace::new(loader.shared.len, duration, loader.shared.served());
-			pace.granted = pace.base;
-			loader.shared.set_limit(pace.base);
+			let pace = Pace::new(loader.shared.len, duration, loader.shared.served());
+			loader.shared.set_limit(pace.granted);
 			Ok(Self {
 				pace: Cell::new(pace),
 				clock: Cell::new(None),
+				seeks: Arc::default(),
+				playing: Cell::new(false),
 				settled: Cell::new(Instant::now() + CLOCK_SETTLE),
 				main: Some(main),
 				output,
@@ -747,12 +761,14 @@ impl Player {
 	pub fn play(&self) {
 		// SAFETY: A plain message on the main thread.
 		self.with(|main| unsafe { main.player.play() });
+		self.playing.set(true);
 		self.unsettle();
 	}
 
 	pub fn pause(&self) {
 		// SAFETY: A plain message on the main thread.
 		self.with(|main| unsafe { main.player.pause() });
+		self.playing.set(false);
 		self.unsettle();
 	}
 
@@ -781,24 +797,49 @@ impl Player {
 			return;
 		}
 		let seconds = seconds.clamp(0.0, self.duration);
-		self.budget(|pace| pace.seek(seconds, self.loader.shared.served()));
+		let mut pace = self.pace.get();
+		let limit = pace.seek(seconds, self.loader.shared.served());
+		self.pace.set(pace);
+		self.loader.shared.set_limit(limit);
 		let target = time(seconds);
 		let tolerance = time(if precise { 0.0 } else { SCRUB_TOLERANCE });
-		// SAFETY: Valid times, on the main thread.
-		self.with(|main| unsafe {
-			main.player
-				.seekToTime_toleranceBefore_toleranceAfter(target, tolerance, tolerance);
+		let number = self.seeks.0.fetch_add(1, Ordering::AcqRel) + 1;
+		let done = self.seeks.clone();
+		self.with(move |main| {
+			// A seek that a newer one replaced reports that it did not finish.
+			let handler = RcBlock::new(move |finished: Bool| {
+				if finished.as_bool() {
+					done.1.fetch_max(number, Ordering::AcqRel);
+				}
+			});
+			// SAFETY: Valid times, on the main thread; the block is copied by the callee.
+			unsafe {
+				main.player
+					.seekToTime_toleranceBefore_toleranceAfter_completionHandler(
+						target, tolerance, tolerance, &handler,
+					);
+			}
 		});
 		self.unsettle();
 	}
 
-	/// Changes the loader's budget and passes it on.
-	fn budget(&self, change: impl FnOnce(&mut Pace)) {
-		let mut pace = self.pace.get();
-		change(&mut pace);
-		pace.granted = pace.base;
-		self.pace.set(pace);
-		self.loader.shared.set_limit(pace.base);
+	/// Whether the last [`Self::seek`] is still under way. Once it is not, the picture at
+	/// the new position is out, or is the one already shown: a seek to where the player
+	/// stands brings no new picture.
+	pub fn seeking(&self) -> bool {
+		self.seeks.1.load(Ordering::Acquire) < self.seeks.0.load(Ordering::Acquire)
+	}
+
+	/// The caller is waiting for a picture or for playback to start: if the loader is
+	/// holding back a request for lack of budget, it is given more. Playing and waiting
+	/// players are handled by [`Self::status`]; this is for a paused one after a seek.
+	pub fn need_data(&self) {
+		if self.loader.shared.starved() {
+			let mut pace = self.pace.get();
+			let limit = pace.boost();
+			self.pace.set(pace);
+			self.loader.shared.set_limit(limit);
+		}
 	}
 
 	/// Reads the item's clock from the output; `None` until the item has one.
@@ -843,9 +884,7 @@ impl Player {
 			+ (now.duration_since(clock.at).as_secs_f64() + lead.clamp(0.0, 1.0)) * clock.rate;
 		// Playback moving on is what lets the loader read on.
 		let mut pace = self.pace.get();
-		let limit = pace.limit(position);
-		if limit >= pace.granted.saturating_add(PACE_STEP) {
-			pace.granted = limit;
+		if let Some(limit) = pace.advance(position) {
 			self.loader.shared.set_limit(limit);
 		}
 		self.pace.set(pace);
@@ -863,6 +902,9 @@ impl Player {
 	/// times a second and keep the answer, not once per picture.
 	pub fn status(&self) -> Status {
 		let (shared, duration) = (&*self.loader.shared, self.duration);
+		// The player pauses itself only where the item ends; a pause that was asked for is
+		// a pause wherever it is, and the session goes on from it.
+		let playing = self.playing.get();
 		if shared.failed() {
 			return Status::Failed(SOURCE_FAILED);
 		}
@@ -880,17 +922,18 @@ impl Player {
 					Status::Playing
 				} else if control == AVPlayerTimeControlStatus::WaitingToPlayAtSpecifiedRate {
 					Status::Loading
-				} else if seconds(main.player.currentTime())
-					.is_some_and(|position| position >= duration - END_SLACK.min(duration / 2.0))
-				{
+				} else if playing
+					&& seconds(main.player.currentTime()).is_some_and(|position| {
+						position >= duration - END_SLACK.min(duration / 2.0)
+					}) {
 					Status::Ended
 				} else {
 					Status::Paused
 				}
 			})
 			.unwrap_or(Status::Failed(UNSUPPORTED));
-		if status == Status::Loading && shared.starved() {
-			self.budget(Pace::boost);
+		if status == Status::Loading {
+			self.need_data();
 		}
 		status
 	}
@@ -949,7 +992,7 @@ impl Drop for Player {
 	}
 }
 
-/// How close to the end a stopped player counts as ended.
+/// How close to the end a player that stopped while asked to play counts as ended.
 const END_SLACK: f64 = 0.1;
 
 fn time(seconds: f64) -> CMTime {
@@ -963,7 +1006,10 @@ fn time(seconds: f64) -> CMTime {
 
 /// A numeric time in seconds; indefinite, infinite and invalid times are `None`.
 fn seconds(time: CMTime) -> Option<f64> {
-	(time.flags == CMTimeFlags::Valid && time.timescale > 0)
+	// A rounded time is as numeric as an exact one.
+	(time.flags.contains(CMTimeFlags::Valid)
+		&& !time.flags.intersects(CMTimeFlags::ImpliedValueFlagsMask)
+		&& time.timescale > 0)
 		.then(|| time.value as f64 / f64::from(time.timescale))
 }
 
@@ -980,6 +1026,61 @@ fn rotation(a: f64, b: f64, c: f64, d: f64) -> u16 {
 		(0, -1, 1, 0) => 270,
 		_ => 0,
 	}
+}
+
+/// Loads `keys` of an asset or a track and waits for them, until `deadline` or `cancelled`.
+/// A key that did not load fails with the reason the loader or AVFoundation gives.
+fn load_keys(
+	object: &AnyObject,
+	keys: &[&str],
+	deadline: Instant,
+	cancelled: &AtomicBool,
+	shared: &Shared,
+) -> Result<(), &'static str> {
+	let keys: Vec<_> = keys.iter().copied().map(NSString::from_str).collect();
+	let loaded = Arc::new((Mutex::new(false), Condvar::new()));
+	let signal = loaded.clone();
+	let handler = RcBlock::new(move || {
+		if let Ok(mut done) = signal.0.lock() {
+			*done = true;
+		}
+		signal.1.notify_all();
+	});
+	// SAFETY: `object` is an `AVAsset` or `AVAssetTrack`, which both load values by key, and
+	// the keys are property names of theirs; the block is copied by the callee.
+	unsafe {
+		let _: () = msg_send![
+			object,
+			loadValuesAsynchronouslyForKeys: &*NSArray::from_retained_slice(&keys),
+			completionHandler: &*handler,
+		];
+	}
+	let mut done = loaded.0.lock().map_err(|_| INVALID)?;
+	while !*done {
+		if cancelled.load(Ordering::Acquire) {
+			return Err(CANCELLED);
+		}
+		if Instant::now() >= deadline {
+			return Err(TIMED_OUT);
+		}
+		done = loaded
+			.1
+			.wait_timeout(done, Duration::from_millis(20))
+			.map_err(|_| INVALID)?
+			.0;
+	}
+	drop(done);
+	for key in &keys {
+		let mut error: Option<Retained<NSError>> = None;
+		// SAFETY: `statusOfValueForKey:error:` returns the status and may store an
+		// autoreleased error, which the out-parameter retains.
+		let status: AVKeyValueStatus =
+			unsafe { msg_send![object, statusOfValueForKey: &**key, error: Some(&mut error)] };
+		if status != AVKeyValueStatus::Loaded {
+			return Err(shared.failure(error.as_deref()));
+		}
+	}
+	Ok(())
 }
 
 /// Whether the track's format description says PQ, HLG or BT.2020 primaries.
@@ -1129,10 +1230,46 @@ mod tests {
 			pace.limit(50.0) > 90 * mib,
 			"an arrived player is followed again"
 		);
-		// A short file gets the minimum burst, and a waiting player gets one more window.
+		// A short file gets the minimum burst.
 		let mut short = Pace::new(100_000, 3.0, 0);
 		assert_eq!(short.limit(0.0), MIN_BURST);
-		short.boost();
-		assert_eq!(short.limit(0.0), MIN_BURST + WINDOW);
+		// A waiting player is given more than it already had, not more than the burst:
+		// playback had raised the grant well above the base by then.
+		let mut pace = Pace::new(60 * mib, 60.0, mib);
+		let granted = pace.advance(20.0).unwrap();
+		assert_eq!(
+			granted,
+			mib + burst + (20.0 * PACE_SLACK * mib as f64) as u64
+		);
+		assert_eq!(pace.advance(20.0), None);
+		assert_eq!(pace.boost(), granted + BOOST);
+		assert_eq!(pace.advance(20.0), None);
+		assert_eq!(pace.limit(20.0), granted + BOOST);
+		// A seek starts over from what was served.
+		assert_eq!(pace.seek(5.0, 30 * mib), 30 * mib + burst);
+	}
+
+	/// Rounded times are numeric; indefinite, infinite and invalid ones are not.
+	#[test]
+	fn rounded_times_are_numeric() {
+		let flagged = |flags| {
+			seconds(CMTime {
+				value: 1500,
+				timescale: 1000,
+				flags,
+				epoch: 0,
+			})
+		};
+		assert_eq!(flagged(CMTimeFlags::Valid), Some(1.5));
+		assert_eq!(
+			flagged(CMTimeFlags::Valid | CMTimeFlags::HasBeenRounded),
+			Some(1.5)
+		);
+		assert_eq!(flagged(CMTimeFlags::Valid | CMTimeFlags::Indefinite), None);
+		assert_eq!(
+			flagged(CMTimeFlags::Valid | CMTimeFlags::PositiveInfinity),
+			None
+		);
+		assert_eq!(flagged(CMTimeFlags(0)), None);
 	}
 }

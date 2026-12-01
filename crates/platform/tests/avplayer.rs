@@ -114,6 +114,16 @@ mod macos {
 		});
 		assert!((player.position().unwrap() - 0.5).abs() < 0.03);
 		assert_eq!(player.status(), Status::Paused);
+		// A paused seek to where the player already is brings no new picture; what a
+		// caller can wait for is the seek finishing.
+		player.seek(0.5, true);
+		wait("a repeated seek to finish", || {
+			(!player.seeking()).then_some(())
+		});
+		// A pause near the end is a pause, not the end: the session goes on from it.
+		player.seek(player.duration() - 0.05, true);
+		wait("the picture near the end", || player.frame(0.0).unwrap());
+		assert_eq!(player.status(), Status::Paused);
 		player.seek(player.duration() - 0.3, true);
 		player.play();
 		wait("the end", || {
@@ -141,12 +151,13 @@ mod macos {
 		let run = |player: Player| {
 			player.set_volume(0.0);
 			player.play();
-			wait("a failure or the end", || match player.status() {
-				Status::Failed(error) => Some(Err(error)),
-				Status::Ended => Some(Ok(())),
-				_ => {
-					let _ = player.frame(0.01);
-					None
+			// In the player loop's order: its first error is the one the ui shows.
+			wait("a failure or the end", || {
+				let status = player.status();
+				match (player.frame(0.01), status) {
+					(Err(error), _) | (Ok(None), Status::Failed(error)) => Some(Err(error)),
+					(Ok(_), Status::Ended) => Some(Ok(())),
+					_ => None,
 				}
 			})
 		};
