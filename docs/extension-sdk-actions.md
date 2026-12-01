@@ -103,14 +103,13 @@ server: your own current roles, or the member's row in that conversation's loade
 member list or member search results, and starts no extra member requests. Direct
 messages and members without known roles keep the ordinary mention colors; the
 mention label and profile target do not change.
+`gif_favorites_first` (Preview) makes a fresh click on the composer's GIF button
+open saved GIFs instead of the categories. It does not replace an in-progress
+search or change how explicit searches open.
 
 Closing a result discards its pending app/draft proposal. It does not undo
 storage or appearance updates already accepted from that invocation. A panel's
 own button runs another handler; it is different from the host's Apply button.
-
-`gif_favorites_first` makes a fresh click on the composer's GIF button open
-saved GIFs instead of the categories. It does not replace an in-progress search
-or change how explicit searches open.
 
 ### Missing, null and empty values
 
