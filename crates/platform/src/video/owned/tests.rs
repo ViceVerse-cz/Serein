@@ -138,9 +138,25 @@ fn h264_decodes_in_display_order_in_software() {
 	}
 }
 
+/// Whether VideoToolbox has its VP9 decoder here; virtual machines may not. Without it
+/// the track is refused, since nothing bundled decodes VP9.
+#[cfg(target_os = "macos")]
+fn vp9_available() -> bool {
+	match Decoder::open_with(Box::new(Cursor::new(VP9_WEBM)), true) {
+		Ok(_) => true,
+		Err(error) => {
+			assert_eq!(error, UNSUPPORTED);
+			false
+		}
+	}
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn vp9_webm_decodes_and_seeks_through_videotoolbox() {
+	if !vp9_available() {
+		return;
+	}
 	let mut decoder = open(VP9_WEBM, true);
 	decoder.surfaces(true);
 	let info = decoder.info();
@@ -212,6 +228,16 @@ fn software_takes_over_when_videotoolbox_refuses_the_first_packet() {
 		assert!(decoder.read_video().unwrap().is_some());
 		decoder.fail_toolbox = Some(0);
 		assert_eq!(decoder.read_video().err(), Some(UNSUPPORTED));
+		// A refusal right after a seek restarts at the keyframe for the target, not at the
+		// start of the clip. The H.264 fixture has a single keyframe and cannot show it.
+		if bytes != H264_MOV {
+			let mut decoder = toolbox(bytes).unwrap();
+			decoder.seek(1.5).unwrap();
+			decoder.fail_toolbox = Some(0);
+			let after = pictures(&mut decoder);
+			assert!((0.9..=1.01).contains(&after[0].0), "{}", after[0].0);
+			assert_eq!(after.len(), 24);
+		}
 	}
 	// Regression: a packet VideoToolbox accepted without releasing a picture (the first of
 	// a B-frame stream) used up the fallback, so a refusal of the next one ended playback.
@@ -268,7 +294,9 @@ fn open_routes_each_fixture_to_a_lane_that_plays_it() {
 	// hardware decoder) or because the system decoder turns it down at open.
 	#[cfg(target_os = "macos")]
 	{
-		assert_eq!(lane(VP9_WEBM), Lane::Owned);
+		if vp9_available() {
+			assert_eq!(lane(VP9_WEBM), Lane::Owned);
+		}
 		assert_eq!(lane(AV1_WEBM), Lane::Owned);
 		assert_eq!(lane(AV1_MP4), Lane::Owned);
 		assert_eq!(lane(H264_MOV), Lane::System);
@@ -410,4 +438,57 @@ fn av1_obu_sizes_may_use_up_to_eight_bytes() {
 	assert_eq!(av1::check_sequences(&[0x12, 0x05, 0x00]), Err(INVALID));
 	let wide = [0x12, 0x80, 0x80, 0x80, 0x80, 0x10];
 	assert_eq!(av1::check_sequences(&wide), Err(INVALID));
+}
+
+/// AV1 coded as RGB (identity matrix) is refused before decoding: this lane outputs YCbCr
+/// only and would show the planes with the wrong colours.
+#[test]
+fn av1_identity_matrix_streams_are_refused() {
+	// A reduced still-picture sequence header, profile 1 (4:4:4), 64x64, with a colour
+	// description of BT.709 primaries, the given transfer and matrix codes.
+	let sequence = |transfer: u8, matrix: u8| {
+		let mut bits = String::new();
+		// Profile, still picture, reduced header, level.
+		bits += "001";
+		bits += "1";
+		bits += "1";
+		bits += "00000";
+		// Size field widths (8 bits each), then width and height minus one.
+		bits += "0111";
+		bits += "0111";
+		bits += "00111111";
+		bits += "00111111";
+		// 128x128 superblocks, filter intra, intra edge, superres, CDEF, restoration.
+		bits += "000000";
+		// High bit depth off, colour description present.
+		bits += "01";
+		bits += "00000001";
+		bits += &format!("{transfer:08b}{matrix:08b}");
+		// sRGB with identity implies full range and 4:4:4; anything else states its range.
+		if !(transfer == 13 && matrix == 0) {
+			bits += "0";
+		}
+		// Separate chroma quantizers, film grain, then the trailing one bit.
+		bits += "001";
+		while !bits.len().is_multiple_of(8) {
+			bits += "0";
+		}
+		let payload: Vec<u8> = bits
+			.as_bytes()
+			.chunks(8)
+			.map(|byte| u8::from_str_radix(std::str::from_utf8(byte).unwrap(), 2).unwrap())
+			.collect();
+		// OBU header: sequence header with a size field.
+		[&[0x0a, payload.len() as u8][..], &payload].concat()
+	};
+	assert_eq!(av1::check_sequences(&sequence(13, 0)), Err(UNSUPPORTED));
+	// The same header with a YCbCr matrix parses and passes, so the refusal above is the
+	// matrix and not a header the parser turned down.
+	assert_eq!(av1::check_sequences(&sequence(1, 1)), Ok(()));
+	let mut decoder = av1::Decoder::new(&[]).unwrap();
+	let mut out = Vec::new();
+	assert_eq!(
+		decoder.decode(0.0, &sequence(13, 0), &mut out),
+		Err(UNSUPPORTED)
+	);
 }

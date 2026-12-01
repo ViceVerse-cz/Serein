@@ -54,9 +54,10 @@ use symphonia::core::{
 	units::{Duration, Timestamp},
 };
 
-/// Decoded pictures held back until presentation order is certain. B-pyramids need three;
-/// anything deeper is treated as a damaged stream instead of buffering more frames.
-const MAX_REORDER: usize = 8;
+/// Decoded pictures held back until presentation order is certain. B-pyramids need three
+/// and the codecs allow sixteen; anything deeper is treated as a damaged stream instead of
+/// buffering more frames.
+const MAX_REORDER: usize = 16;
 const MAX_AUDIO_PACKET: usize = 64 * 1024;
 const MAX_AUDIO_FRAMES: usize = 4096;
 

@@ -93,7 +93,8 @@ impl Decoder {
 			match nal.first().map(|header| header & 0x1f) {
 				Some(1..=5) => slices = true,
 				// A parameter set sent in the stream replaces the container's.
-				Some(7) => self.color = sps_color(nal).or(self.color),
+				// One without a signal description means the defaults again.
+				Some(7) => self.color = sps_color(nal),
 				_ => {}
 			}
 			self.scratch.extend_from_slice(&START_CODE);
@@ -334,7 +335,24 @@ mod tests {
 		// Cut short, it is unknown rather than a guess or a panic.
 		assert_eq!(sps_color(&full_range[..12]), None);
 		assert_eq!(sps_color(&[]), None);
-		let decoder = Decoder::new(4, &[full_range.to_vec()]).unwrap();
+		let mut decoder = Decoder::new(4, &[full_range.to_vec()]).unwrap();
 		assert_eq!(decoder.color, Some((1, true)));
+		// A parameter set sent in the stream without a signal description brings back the
+		// defaults; it must not keep the earlier set's full range.
+		let fixture = include_bytes!("../../../../../apps/desktop/tests/fixtures/video.mov");
+		let movie = crate::video::mp4::parse(
+			&mut std::io::Cursor::new(fixture.as_slice()),
+			fixture.len() as u64,
+		)
+		.unwrap();
+		let crate::video::mp4::VideoCodec::H264 { parameter_sets, .. } = movie.video.track.codec
+		else {
+			panic!("not H.264");
+		};
+		let plain = &parameter_sets[0];
+		assert_eq!(sps_color(plain), None);
+		let unit = [&(plain.len() as u32).to_be_bytes()[..], plain].concat();
+		let _ = decoder.decode(0.0, false, &unit, &mut Vec::new());
+		assert_eq!(decoder.color, None);
 	}
 }
