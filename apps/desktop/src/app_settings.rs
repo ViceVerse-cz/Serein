@@ -92,6 +92,7 @@ impl Settings {
 			time_format: ui.time_format,
 			diagnostics_log: ui.diagnostics_log,
 			setup_done: !ui.setup_pending,
+			network_bypass: ui.network_bypass.clone(),
 		};
 		if value != self.current {
 			self.state.touched = true;
@@ -152,6 +153,7 @@ impl Settings {
 		ui.image_cache = value.image_cache;
 		ui.time_format = value.time_format;
 		ui.diagnostics_log = value.diagnostics_log;
+		ui.network_bypass = value.network_bypass.clone();
 		// Unreadable preferences fall back to defaults; never nag with setup on every launch.
 		ui.setup_pending = self.loaded && !value.setup_done;
 		ui::local_time::set_format(ui.time_format, ui.language);

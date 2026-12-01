@@ -11,6 +11,8 @@ pub mod game_mentions;
 pub mod gifs;
 pub mod guild_creation;
 pub mod guild_folders;
+#[cfg(feature = "transport")]
+pub mod network_bypass;
 pub mod permissions;
 pub mod stickers;
 pub use permissions::ChannelAccess;

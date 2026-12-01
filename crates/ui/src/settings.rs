@@ -21,6 +21,7 @@ enum Page {
 	Account,
 	Profile,
 	General,
+	Network,
 	#[default]
 	Appearance,
 	Chat,
@@ -39,7 +40,7 @@ enum Page {
 }
 impl Page {
 	/// Every page in sidebar order; the narrow-window page picker lists them the same way.
-	const ALL: [Self; 15] = [
+	const ALL: [Self; 16] = [
 		Self::Account,
 		Self::Profile,
 		Self::MessagingPermissions,
@@ -52,6 +53,7 @@ impl Page {
 		Self::Activity,
 		Self::LanguageTime,
 		Self::General,
+		Self::Network,
 		Self::Updates,
 		Self::Themes,
 		Self::Extensions,
@@ -79,6 +81,7 @@ impl Page {
 				Self::Activity,
 				Self::LanguageTime,
 				Self::General,
+				Self::Network,
 				Self::Updates,
 			],
 		),
@@ -89,7 +92,7 @@ impl Page {
 	fn signed_out(self) -> bool {
 		matches!(
 			self,
-			Self::Appearance | Self::LanguageTime | Self::General | Self::Updates
+			Self::Appearance | Self::LanguageTime | Self::General | Self::Network | Self::Updates
 		)
 	}
 	/// Whether the page is offered: every page when signed in, the few above when not.
@@ -101,6 +104,7 @@ impl Page {
 			Self::Account => "page-account",
 			Self::Profile => "page-profile",
 			Self::General => "page-general",
+			Self::Network => "page-network",
 			Self::LanguageTime => "page-language-time",
 			Self::Appearance => "page-appearance",
 			Self::Chat => "page-chat",
@@ -123,6 +127,7 @@ impl Page {
 			Self::Account => "description-account",
 			Self::Profile => "description-profile",
 			Self::General => "description-general",
+			Self::Network => "description-network",
 			Self::LanguageTime => "description-language-time",
 			Self::Appearance => "description-appearance",
 			Self::Chat => "description-chat",
@@ -146,6 +151,9 @@ impl Page {
 			Self::Profile => "profile edit display name about me bio pronouns color colour",
 			Self::General => {
 				"general windows macos linux login menu bar startup autostart automatically open minimized minimize close tray background title bar caption window buttons decorations borderless tiling graphics gpu adapter render discrete integrated hardware acceleration performance battery vrr variable refresh rate steady refresh rate g-sync gsync freesync adaptive sync flicker flickering steady frame rate fps vsync"
+			}
+			Self::Network => {
+				"network bypass proxy socks socks5 socks5h goodbyedpi dpi sni fragmentation cloudflare warp doh dns windivert"
 			}
 			Self::Appearance => {
 				"appearance customization font typography import ttf otf primary accent hex window effects transparency blur gradient names cosmetics decorations theme dark light system mode zoom scale layout sidebar width people members member list reset colour color preset"
@@ -205,6 +213,26 @@ fn gpu_description(language: Language, preference: model::GpuPreference) -> Stri
 		model::GpuPreference::Automatic => "gpu-automatic-description",
 		model::GpuPreference::HighPerformance => "gpu-high-performance-description",
 		model::GpuPreference::PowerSaving => "gpu-power-saving-description",
+	})
+}
+
+fn network_mode_label(language: Language, mode: model::NetworkBypassMode) -> String {
+	language.text(match mode {
+		model::NetworkBypassMode::Auto => "network-mode-auto",
+		model::NetworkBypassMode::Direct => "network-mode-direct",
+		model::NetworkBypassMode::DpiBypass => "network-mode-dpi",
+		model::NetworkBypassMode::CloudflareWarp => "network-mode-warp",
+		model::NetworkBypassMode::CustomProxy => "network-mode-custom",
+	})
+}
+
+fn network_mode_description(language: Language, mode: model::NetworkBypassMode) -> String {
+	language.text(match mode {
+		model::NetworkBypassMode::Auto => "network-mode-auto-description",
+		model::NetworkBypassMode::Direct => "network-mode-direct-description",
+		model::NetworkBypassMode::DpiBypass => "network-mode-dpi-description",
+		model::NetworkBypassMode::CloudflareWarp => "network-mode-warp-description",
+		model::NetworkBypassMode::CustomProxy => "network-mode-custom-description",
 	})
 }
 
@@ -511,6 +539,7 @@ impl MessagingUi {
 									Page::General => {
 										self.general_settings(ui, state.demo, signed_out)
 									}
+									Page::Network => self.network_settings(ui, state.demo),
 									Page::LanguageTime => self.language_time_settings(ui),
 									Page::Account => self.account_page(ui, state),
 									Page::Profile => self.settings.editor.show(
@@ -1093,6 +1122,153 @@ impl MessagingUi {
 				);
 			});
 		}
+	}
+
+	fn network_settings(&mut self, ui: &mut egui::Ui, _demo: bool) {
+		let language = self.language;
+		let mode_title = language.text("network-mode-group");
+		design::group(ui, &mode_title, |ui| {
+			let label = language.text("network-mode-label");
+			let detail = language.text("network-mode-description");
+			let selected = network_mode_label(language, self.network_bypass.mode);
+			design::row(ui, &label, Some(&detail), |ui| {
+				crate::design::Select::from_id_salt("network-bypass-mode")
+					.selected_text(selected)
+					.width(ui.available_width().min(240.0))
+					.show_ui(ui, |ui| {
+						for mode in model::NetworkBypassMode::ALL {
+							ui.selectable_value(
+								&mut self.network_bypass.mode,
+								mode,
+								network_mode_label(language, mode),
+							)
+							.on_hover_text(network_mode_description(language, mode));
+						}
+					});
+			});
+			design::card_divider(ui);
+			let route_label = language.text("network-route-all");
+			let route_desc = language.text("network-route-all-description");
+			design::switch(
+				ui,
+				&route_label,
+				Some(&route_desc),
+				&mut self.network_bypass.route_all_discord,
+			);
+		});
+
+		match self.network_bypass.mode {
+			model::NetworkBypassMode::Auto => {
+				let title = language.text("network-auto-group");
+				design::group(ui, &title, |ui| {
+					let warp_label = language.text("network-auto-warp");
+					let warp_desc = language.text("network-auto-warp-description");
+					design::switch(
+						ui,
+						&warp_label,
+						Some(&warp_desc),
+						&mut self.network_bypass.auto_start_warp,
+					);
+					design::card_divider(ui);
+					let status = self
+						.network_bypass_status
+						.as_deref()
+						.unwrap_or("Auto: Ready");
+					let recheck_label = language.text("network-auto-recheck");
+					design::row(ui, &recheck_label, Some(status), |ui| {
+						if design::button(
+							ui,
+							&language.text("network-auto-recheck-action"),
+							design::ButtonKind::Outline,
+						)
+						.clicked()
+						{
+							self.network_bypass_reprobe = true;
+						}
+					});
+				});
+			}
+			model::NetworkBypassMode::DpiBypass => {
+				let title = language.text("network-dpi-group");
+				design::group(ui, &title, |ui| {
+					let split_label = language.text("network-dpi-split");
+					let split_desc = language.text("network-dpi-split-description");
+					design::switch(
+						ui,
+						&split_label,
+						Some(&split_desc),
+						&mut self.network_bypass.dpi_split_sni,
+					);
+					design::card_divider(ui);
+					let chunk_label = language.text("network-dpi-chunk");
+					let chunk_desc = language.text("network-dpi-chunk-description");
+					design::row(ui, &chunk_label, Some(&chunk_desc), |ui| {
+						let mut size = self.network_bypass.dpi_chunk_size;
+						if ui
+							.add(egui::Slider::new(&mut size, 1..=64).suffix(" B"))
+							.changed()
+						{
+							self.network_bypass.dpi_chunk_size = size;
+						}
+					});
+					design::card_divider(ui);
+					let doh_label = language.text("network-doh-enabled");
+					let doh_desc = language.text("network-doh-description");
+					design::switch(
+						ui,
+						&doh_label,
+						Some(&doh_desc),
+						&mut self.network_bypass.doh_enabled,
+					);
+					if self.network_bypass.doh_enabled {
+						design::card_divider(ui);
+						let endpoint_label = language.text("network-doh-url");
+						let endpoint_desc = language.text("network-doh-url-description");
+						design::row(ui, &endpoint_label, Some(&endpoint_desc), |ui| {
+							ui.add(
+								egui::TextEdit::singleline(&mut self.network_bypass.doh_url)
+									.hint_text(model::network_bypass::DEFAULT_DOH_URL)
+									.desired_width(ui.available_width().min(260.0)),
+							);
+						});
+					}
+				});
+			}
+			model::NetworkBypassMode::CloudflareWarp | model::NetworkBypassMode::CustomProxy => {
+				let title = language.text("network-proxy-group");
+				design::group(ui, &title, |ui| {
+					let url_label = language.text("network-proxy-url");
+					let url_desc =
+						if self.network_bypass.mode == model::NetworkBypassMode::CloudflareWarp {
+							language.text("network-warp-url-description")
+						} else {
+							language.text("network-proxy-url-description")
+						};
+					let hint =
+						if self.network_bypass.mode == model::NetworkBypassMode::CloudflareWarp {
+							model::network_bypass::DEFAULT_WARP_SOCKS_URL
+						} else {
+							"socks5h://127.0.0.1:1080"
+						};
+					design::row(ui, &url_label, Some(&url_desc), |ui| {
+						ui.add(
+							egui::TextEdit::singleline(&mut self.network_bypass.proxy_url)
+								.hint_text(hint)
+								.desired_width(ui.available_width().min(260.0)),
+						);
+					});
+				});
+			}
+			model::NetworkBypassMode::Direct => {}
+		}
+
+		if let Some(error) = self.network_bypass_error {
+			ui.add_space(6.0);
+			let colors = design::palette(ui);
+			ui.label(RichText::new(error).color(colors.danger));
+		}
+		ui.add_space(6.0);
+		design::hint(ui, &language.text("network-isolation-note"));
 	}
 
 	fn appearance_settings(&mut self, ui: &mut egui::Ui, demo: bool) {

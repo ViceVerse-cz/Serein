@@ -1224,9 +1224,8 @@ async fn run(
 	control.publish(&disks);
 	let client = (!bundled_only)
 		.then(|| {
-			wreq::Client::builder()
+			client_core::fingerprint::client_builder()
 				.https_only(true)
-				.no_proxy()
 				.redirect(wreq::redirect::Policy::none())
 				.timeout(Duration::from_secs(15))
 				.connect_timeout(Duration::from_secs(5))

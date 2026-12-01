@@ -422,6 +422,14 @@ pub struct MessagingUi {
 	pub steady_refresh_prompted: bool,
 	/// Adapter currently in use, shown next to the preference for bug reports.
 	pub gpu_adapter: String,
+	/// Device-local DPI bypass, Cloudflare WARP, or SOCKS5/HTTP proxy configuration.
+	pub network_bypass: model::NetworkBypass,
+	/// Validation error for the current network bypass draft, if any.
+	pub network_bypass_error: Option<&'static str>,
+	/// Live status from Auto connection probing (Direct -> DPI -> WARP SOCKS5).
+	pub network_bypass_status: Option<String>,
+	/// Set by the "Re-check connection" button in Network & Bypass settings.
+	pub network_bypass_reprobe: bool,
 	pub reading_status: &'static str,
 	pub reading_save_requested: bool,
 	pub minimize_to_tray: bool,

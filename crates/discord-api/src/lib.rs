@@ -133,7 +133,7 @@ pub struct DiscordApi {
 }
 struct ProxyState {
 	receiver: tokio::sync::watch::Receiver<Option<proxy::ApiProxy>>,
-	cached: Option<(proxy::ApiProxy, Client)>,
+	cached: Option<(proxy::ApiProxy, u64, Client)>,
 }
 
 impl ProxyState {
@@ -150,19 +150,23 @@ impl ProxyState {
 				.await
 				.map_err(|_| Failure::ProtocolAt("API proxy configuration unavailable"))?;
 		};
-		if let Some((previous, client)) = &self.cached
+		let bypass_gen = client_core::network_bypass::active_generation();
+		if let Some((previous, prev_gen, client)) = &self.cached
 			&& previous == &route
+			&& (*prev_gen == bypass_gen || route != proxy::ApiProxy::Direct)
 		{
 			return Ok(client.clone());
 		}
 		// Drop the old route first: invalid configuration must never reuse a direct connection.
 		self.cached = None;
-		let client = if route == proxy::ApiProxy::Direct {
+		let client = if route == proxy::ApiProxy::Direct
+			&& client_core::network_bypass::active_proxy_url().is_none()
+		{
 			direct.clone()
 		} else {
 			api_client(&route)?
 		};
-		self.cached = Some((route, client.clone()));
+		self.cached = Some((route, bypass_gen, client.clone()));
 		Ok(client)
 	}
 }

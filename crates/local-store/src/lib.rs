@@ -163,6 +163,9 @@ pub struct AppPreferences {
 	/// First-run setup finished or skipped; absent in older preferences, so existing installs
 	/// see it once too.
 	pub setup_done: bool,
+	/// Device-local DPI bypass, Cloudflare WARP, or SOCKS5/HTTP proxy configuration.
+	#[serde(default)]
+	pub network_bypass: model::NetworkBypass,
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
@@ -213,6 +216,7 @@ impl Default for AppPreferences {
 			time_format: Default::default(),
 			diagnostics_log: diagnostics::Level::Off,
 			setup_done: false,
+			network_bypass: Default::default(),
 		}
 	}
 }
@@ -239,6 +243,7 @@ impl AppPreferences {
 			&& self.keybinds.is_valid()
 			&& self.image_cache.is_valid()
 			&& self.text_sizes.is_valid()
+			&& self.network_bypass.is_valid()
 			&& [&self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))

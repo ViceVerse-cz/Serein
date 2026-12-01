@@ -119,7 +119,7 @@ impl ApiProxy {
 	pub fn client_builder(&self, builder: ClientBuilder) -> Result<ClientBuilder, &'static str> {
 		self.validate()?;
 		Ok(match self {
-			Self::Direct => builder.no_proxy(),
+			Self::Direct => client_core::network_bypass::apply_to_builder(builder),
 			Self::Automatic => builder,
 			Self::Authenticated {
 				url,

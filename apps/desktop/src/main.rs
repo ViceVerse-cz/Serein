@@ -1086,6 +1086,9 @@ type MonitorKey = (Option<egui::Rect>, Option<f32>, Option<egui::Vec2>, bool);
 struct Desktop {
 	proxy_auth: proxy_auth::Authentication,
 	api_proxy: tokio::sync::watch::Sender<Option<discord_api::proxy::ApiProxy>>,
+	network_bypass: Option<client_core::network_bypass::BypassRelay>,
+	network_bypass_probe: Option<client_core::network_bypass::AutoProbeHandle>,
+	network_bypass_applied: model::NetworkBypass,
 	extensions: extension_bridge::Bridge,
 	/// Plugin start-screen playback; its textures exist only while that screen shows.
 	start_screen: ui::StartScreenView,
@@ -2056,6 +2059,31 @@ impl Desktop {
 		}
 		messaging.minimize_to_tray = tray_setting.enabled;
 		app_settings.apply(&mut messaging);
+		let network_bypass_applied = messaging.network_bypass.clone();
+		let network_bypass = (!demo)
+			.then(|| {
+				client_core::network_bypass::BypassRelay::start(
+					runtime.handle(),
+					client_core::network_bypass::BypassRuntimeConfig {
+						settings: network_bypass_applied.clone(),
+						credentials: None,
+					},
+				)
+				.ok()
+			})
+			.flatten();
+		let network_bypass_probe = if network_bypass_applied.mode == model::NetworkBypassMode::Auto
+			&& let Some(relay) = &network_bypass
+		{
+			let wake = cc.egui_ctx.clone();
+			Some(relay.start_auto_probe(
+				runtime.handle(),
+				network_bypass_applied.auto_start_warp,
+				move || wake.request_repaint(),
+			))
+		} else {
+			None
+		};
 		#[cfg(feature = "demo")]
 		if demo {
 			// Fixtures never show first-run setup unless a capture asks for it.
@@ -2719,6 +2747,9 @@ impl Desktop {
 		Ok(Self {
 			proxy_auth: proxy_auth::Authentication::default(),
 			api_proxy: tokio::sync::watch::channel(None).0,
+			network_bypass,
+			network_bypass_probe,
+			network_bypass_applied,
 			extensions: extension_bridge::Bridge::default(),
 			start_screen: ui::StartScreenView::default(),
 			extension_close_pending: false,
@@ -3127,9 +3158,50 @@ impl Desktop {
 			self.diagnostics_save = None;
 		}
 	}
-	fn save_app_preferences(&mut self) {
+	fn save_app_preferences(&mut self, ctx: &egui::Context) {
 		if self.fixture_only || self.state.demo {
 			return;
+		}
+		let reprobe = std::mem::take(&mut self.messaging.network_bypass_reprobe);
+		if self.messaging.network_bypass != self.network_bypass_applied {
+			match self.messaging.network_bypass.validate() {
+				Ok(()) => {
+					self.messaging.network_bypass_error = None;
+					self.network_bypass_applied = self.messaging.network_bypass.clone();
+					if self.network_bypass_applied.mode == model::NetworkBypassMode::Auto {
+						if let Some(relay) = &self.network_bypass {
+							let wake = ctx.clone();
+							self.network_bypass_probe = Some(relay.start_auto_probe(
+								self.runtime.handle(),
+								self.network_bypass_applied.auto_start_warp,
+								move || wake.request_repaint(),
+							));
+						}
+					} else {
+						self.network_bypass_probe = None;
+						self.messaging.network_bypass_status = None;
+						if let Some(relay) = &self.network_bypass {
+							relay.update(client_core::network_bypass::BypassRuntimeConfig {
+								settings: self.network_bypass_applied.clone(),
+								credentials: None,
+							});
+						}
+					}
+				}
+				Err(err) => {
+					self.messaging.network_bypass_error = Some(err);
+				}
+			}
+		} else if reprobe
+			&& self.network_bypass_applied.mode == model::NetworkBypassMode::Auto
+			&& let Some(relay) = &self.network_bypass
+		{
+			let wake = ctx.clone();
+			self.network_bypass_probe = Some(relay.start_auto_probe(
+				self.runtime.handle(),
+				self.network_bypass_applied.auto_start_warp,
+				move || wake.request_repaint(),
+			));
 		}
 		self.app_settings.observe(&self.messaging);
 		self.cache_pending += usize::from(
@@ -6426,6 +6498,11 @@ impl eframe::App for Desktop {
 			self.captcha.close();
 			self.messaging.verification.active = false;
 		}
+		if let Some(probe) = &mut self.network_bypass_probe
+			&& probe.status.has_changed().unwrap_or(false)
+		{
+			self.messaging.network_bypass_status = probe.status.borrow_and_update().clone();
+		}
 		self.extensions.tick(
 			&mut self.state,
 			&mut self.messaging,
@@ -7724,7 +7801,7 @@ impl eframe::App for Desktop {
 			frame.set_traffic_lights_position(&ctx, egui::Rangef::new(0.0, title_bar_height), 12.0);
 		}
 		self.sync_customization(&ctx);
-		self.save_app_preferences();
+		self.save_app_preferences(&ctx);
 		self.messaging.updates_save_failed = self.app_settings.state.failed;
 		self.save_reading_preferences(&ctx);
 		self.sync_own_presence(&ctx);

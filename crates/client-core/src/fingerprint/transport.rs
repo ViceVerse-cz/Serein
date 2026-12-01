@@ -84,8 +84,13 @@ const WEBSOCKET_HEADER_ORDER: [&str; 12] = [
 	"Sec-WebSocket-Extensions",
 ];
 
-/// Opens a WebSocket from discord.com's page origin with the browser TLS handshake.
-/// Proxies are not used, matching the previous direct Gateway and voice dialing.
+/// Returns a `wreq::ClientBuilder` with Serein's active network bypass/proxy applied.
+pub fn client_builder() -> wreq::ClientBuilder {
+	crate::network_bypass::apply_to_builder(wreq::Client::builder())
+}
+
+/// Opens a WebSocket from discord.com's page origin with the browser TLS handshake
+/// and any active Serein network bypass/proxy.
 pub async fn websocket(
 	url: &str,
 	config: tokio_tungstenite::tungstenite::protocol::WebSocketConfig,
@@ -94,26 +99,25 @@ pub async fn websocket(
 	for name in WEBSOCKET_HEADER_ORDER {
 		casing.insert(name);
 	}
-	let socket = wreq::Client::builder()
-		.emulation(emulation())
-		.no_proxy()
-		.redirect(wreq::redirect::Policy::none())
-		.retry(wreq::retry::Policy::never())
-		.build()
-		.map_err(|_| "WebSocket client unavailable")?
-		.websocket(url)
-		.header(wreq::header::USER_AGENT, super::user_agent())
-		.header(wreq::header::ORIGIN, "https://discord.com")
-		.header(wreq::header::ACCEPT_LANGUAGE, super::accept_language())
-		.header(wreq::header::CACHE_CONTROL, "no-cache")
-		.header(wreq::header::PRAGMA, "no-cache")
-		.orig_headers(casing)
-		.send()
-		.await
-		.map_err(|_| "WebSocket connection failed")?
-		.into_websocket()
-		.await
-		.map_err(|_| "WebSocket handshake rejected")?;
+	let socket =
+		crate::network_bypass::apply_to_builder(wreq::Client::builder().emulation(emulation()))
+			.redirect(wreq::redirect::Policy::none())
+			.retry(wreq::retry::Policy::never())
+			.build()
+			.map_err(|_| "WebSocket client unavailable")?
+			.websocket(url)
+			.header(wreq::header::USER_AGENT, super::user_agent())
+			.header(wreq::header::ORIGIN, "https://discord.com")
+			.header(wreq::header::ACCEPT_LANGUAGE, super::accept_language())
+			.header(wreq::header::CACHE_CONTROL, "no-cache")
+			.header(wreq::header::PRAGMA, "no-cache")
+			.orig_headers(casing)
+			.send()
+			.await
+			.map_err(|_| "WebSocket connection failed")?
+			.into_websocket()
+			.await
+			.map_err(|_| "WebSocket handshake rejected")?;
 	// Hand the upgraded stream to the caller's tungstenite with its own frame limits.
 	Ok(tokio_tungstenite::WebSocketStream::from_raw_socket(
 		socket.into_inner(),

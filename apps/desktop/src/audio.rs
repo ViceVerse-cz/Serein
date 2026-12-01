@@ -369,8 +369,7 @@ async fn fetch(
 	if expected == 0 || expected > MAX_FIXTURE_BYTES {
 		return Err(TOO_LARGE);
 	}
-	let client = wreq::Client::builder()
-		.no_proxy()
+	let client = client_core::fingerprint::client_builder()
 		.redirect(wreq::redirect::Policy::none())
 		.timeout(Duration::from_secs(60))
 		.build()

@@ -110,14 +110,24 @@ impl Captcha {
 pub(super) fn webview_proxy(
 	route: Option<&discord_api::proxy::ApiProxy>,
 ) -> Option<platform::captcha::Proxy> {
-	let Some(discord_api::proxy::ApiProxy::Url { url }) = route else {
-		return None;
-	};
-	let url = url::Url::parse(url)
-		.ok()
-		.filter(|url| url.scheme() == "http")?;
-	Some(platform::captcha::Proxy {
-		host: url.host_str()?.to_owned(),
-		port: url.port_or_known_default()?,
-	})
+	if let Some(discord_api::proxy::ApiProxy::Url { url }) = route {
+		let url = url::Url::parse(url)
+			.ok()
+			.filter(|url| url.scheme() == "http")?;
+		return Some(platform::captcha::Proxy {
+			host: url.host_str()?.to_owned(),
+			port: url.port_or_known_default()?,
+		});
+	}
+	if matches!(route, None | Some(discord_api::proxy::ApiProxy::Direct))
+		&& let Some(local_url) = client_core::network_bypass::active_proxy_url()
+		&& let Ok(url) = url::Url::parse(&local_url)
+		&& url.scheme() == "http"
+	{
+		return Some(platform::captcha::Proxy {
+			host: url.host_str()?.to_owned(),
+			port: url.port_or_known_default()?,
+		});
+	}
+	None
 }
