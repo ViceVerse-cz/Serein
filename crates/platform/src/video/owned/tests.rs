@@ -261,7 +261,12 @@ fn open_routes_each_fixture_to_a_lane_that_plays_it() {
 		assert_eq!(lane(AV1_MP4), Lane::Owned);
 		assert_eq!(lane(H264_MOV), Lane::Owned);
 		let route = |bytes: &'static [u8]| crate::video::plan(&mut Cursor::new(bytes)).unwrap().1;
-		assert_eq!(route(H264_MOV), crate::video::Route::System);
+		// Plain H.264 with mono AAC is owned first; AV1 in MP4 is the system player's
+		// where the Mac decodes it in hardware.
+		assert_eq!(route(H264_MOV), crate::video::Route::Owned);
+		if crate::video::apple::hardware_av1() {
+			assert_eq!(route(AV1_MP4), crate::video::Route::System);
+		}
 		assert_eq!(route(VP9_WEBM), crate::video::Route::Owned);
 	}
 	// Elsewhere the lane depends on the installed decoders; AV1 and H.264 play either way.

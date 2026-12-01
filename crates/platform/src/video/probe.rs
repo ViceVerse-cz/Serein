@@ -76,6 +76,13 @@ pub struct Probe {
 	pub height: u32,
 	/// Seconds; zero when the header does not record it.
 	pub duration: f64,
+	/// Audio channels as the MP4 sample entry counts them; zero when unknown or silent.
+	pub channels: u16,
+	/// BT.2020 primaries, where the MP4 colour box says so.
+	pub wide_gamut: bool,
+	/// An MP4 track has an edit list that does more than skip a short lead-in: several
+	/// edits, an empty edit, or a start more than half a second into the media.
+	pub edited: bool,
 }
 
 impl Probe {
@@ -93,6 +100,9 @@ impl Probe {
 			width: 0,
 			height: 0,
 			duration: 0.0,
+			channels: 0,
+			wide_gamut: false,
+			edited: false,
 		}
 	}
 }
@@ -166,6 +176,7 @@ fn probe_moov(moov: &[u8], probe: &mut Probe) {
 				let Some(mdia) = mp4::find_box(body, b"mdia") else {
 					continue;
 				};
+				probe.edited |= edited(body, mdia);
 				let handler = mp4::find_box(mdia, b"hdlr").and_then(|hdlr| hdlr.get(8..12));
 				// The description the track's chunks name, as the demuxer resolves it.
 				let entry = mp4::find_box(mdia, b"minf")
@@ -182,6 +193,7 @@ fn probe_moov(moov: &[u8], probe: &mut Probe) {
 					(Some(b"soun"), Some((kind, entry))) if !audio => {
 						audio = true;
 						probe.audio = audio_entry(&kind, entry);
+						probe.channels = audio_channels(entry);
 					}
 					_ => {}
 				}
@@ -228,6 +240,7 @@ fn visual_entry(kind: &[u8; 4], entry: &[u8], probe: &mut Probe) {
 		&& let Ok(code) = mp4::read_u16(colr, 6)
 	{
 		probe.transfer = transfer(u32::from(code));
+		probe.wide_gamut = mp4::read_u16(colr, 4) == Ok(9);
 	}
 	// Version (2), then profile in the top seven bits.
 	if let Some(config) = record(b"dvcC").or_else(|| record(b"dvvC"))
@@ -290,6 +303,41 @@ pub(super) fn av1c(av1c: &[u8], probe: &mut Probe) {
 		};
 		// Monochrome, or both chroma axes halved.
 		probe.subsampled = flags & 0x10 != 0 || flags & 0x0c == 0x0c;
+	}
+}
+
+/// Whether a track's edit list (`edts`/`elst`) is more than one edit that starts within
+/// half a second of the media's beginning, which is all the owned demuxer may ignore.
+fn edited(trak: &[u8], mdia: &[u8]) -> bool {
+	let Some(elst) = mp4::find_box(trak, b"edts").and_then(|edts| mp4::find_box(edts, b"elst"))
+	else {
+		return false;
+	};
+	let (Some(&version), Ok(count)) = (elst.first(), mp4::read_u32(elst, 4)) else {
+		return true;
+	};
+	// Segment duration, then media time: 32-bit in version 0, 64-bit in version 1.
+	let start = match (count, version) {
+		(0, _) => return false,
+		(1, 0) => mp4::read_u32(elst, 12).map(|time| i64::from(time as i32)),
+		(1, 1) => mp4::read_u32(elst, 16)
+			.and_then(|high| Ok((i64::from(high) << 32) | i64::from(mp4::read_u32(elst, 20)?))),
+		_ => return true,
+	};
+	let timescale = mp4::find_box(mdia, b"mdhd")
+		.and_then(|mdhd| mp4::parse_header_times(mdhd).ok())
+		.map_or(0, |(timescale, _)| i64::from(timescale));
+	// An empty edit has media time -1.
+	!matches!(start, Ok(start) if start >= 0 && start <= timescale / 2)
+}
+
+/// The channel count of a sound sample entry: 16-bit in versions 0 and 1, 32-bit in the
+/// QuickTime version 2 layout.
+fn audio_channels(entry: &[u8]) -> u16 {
+	match mp4::read_u16(entry, 8) {
+		Ok(0 | 1) => mp4::read_u16(entry, 16).unwrap_or(0),
+		Ok(2) => mp4::read_u32(entry, 40).map_or(0, |count| count.min(u32::from(u16::MAX)) as u16),
+		_ => 0,
 	}
 }
 
@@ -404,6 +452,47 @@ mod tests {
 
 	fn fixture(bytes: &[u8]) -> Probe {
 		probe(&mut Cursor::new(bytes), bytes.len() as u64).unwrap()
+	}
+
+	/// What the macOS route reads beyond the codec: the fixture's mono sound and lead-in
+	/// edit are plain; several edits, an empty edit, a late start and a cut-off list are not.
+	#[test]
+	fn sound_channels_and_edit_lists_are_read_for_routing() {
+		let movie = fixture(include_bytes!(
+			"../../../../apps/desktop/tests/fixtures/video.mov"
+		));
+		assert_eq!((movie.audio, movie.channels), (AudioCodec::Aac, 1));
+		assert!(!movie.edited && !movie.wide_gamut);
+
+		let boxed = |kind: &[u8; 4], body: &[u8]| {
+			let mut out = (body.len() as u32 + 8).to_be_bytes().to_vec();
+			out.extend_from_slice(kind);
+			out.extend_from_slice(body);
+			out
+		};
+		// Version 0 `mdhd` with a timescale of 1000, and `elst` entries of (duration,
+		// media time, rate).
+		let mut mdhd = vec![0; 24];
+		mdhd[12..16].copy_from_slice(&1000_u32.to_be_bytes());
+		let mdia = boxed(b"mdhd", &mdhd);
+		let list = |entries: &[(u32, i32)], count: u32| {
+			let mut elst = vec![0; 4];
+			elst.extend(count.to_be_bytes());
+			for (duration, start) in entries {
+				elst.extend(duration.to_be_bytes());
+				elst.extend(start.to_be_bytes());
+				elst.extend(0x0001_0000_u32.to_be_bytes());
+			}
+			edited(&boxed(b"edts", &boxed(b"elst", &elst)), &mdia)
+		};
+		assert!(!edited(&[], &mdia));
+		assert!(!list(&[(3000, 0)], 1));
+		assert!(!list(&[(3000, 500)], 1));
+		assert!(list(&[(3000, 501)], 1));
+		assert!(list(&[(500, -1)], 1));
+		assert!(list(&[(500, -1), (3000, 0)], 2));
+		// A count the box does not hold.
+		assert!(list(&[], 1));
 	}
 
 	#[test]
