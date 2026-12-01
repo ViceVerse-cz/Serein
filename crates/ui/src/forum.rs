@@ -1708,6 +1708,9 @@ fn preview_label(
 	if !ui.is_rect_visible(response.rect) {
 		return;
 	}
+	if galley.elided {
+		response.on_hover_text(text);
+	}
 	// epaint inherits the elided glyph's format, which is invisible for an emoji slot.
 	if galley.elided
 		&& let Some(row) = galley.rows.last()
@@ -2372,6 +2375,61 @@ mod tests {
 			);
 			assert_eq!(avatars.texture_id("emoji-9002").is_some(), visible);
 			output.drop_without_applying_deltas();
+		}
+	}
+
+	#[test]
+	fn forum_preview_shows_the_full_text_on_hover_only_when_elided() {
+		let text = "A preview with <:synthetic:9002> and more text";
+		for (width, elided) in [(84.0, true), (420.0, false)] {
+			let ctx = egui::Context::default();
+			ctx.all_styles_mut(|style| {
+				style.interaction.tooltip_delay = 0.0;
+				style.interaction.show_tooltips_only_when_still = false;
+			});
+			let draw = |time, events| {
+				ctx.run_ui(
+					egui::RawInput {
+						time: Some(time),
+						events,
+						..Default::default()
+					},
+					|ui| {
+						ui.set_width(width);
+						ui.scope_builder(
+							egui::UiBuilder::new().sense(egui::Sense::click()),
+							|ui| {
+								super::preview_label(
+									ui,
+									(&mut super::Avatars::default(), true),
+									text,
+									egui::FontId::proportional(14.0),
+									egui::Color32::WHITE,
+								);
+							},
+						);
+					},
+				)
+			};
+			let initial = draw(0.0, vec![]);
+			let pointer = initial
+				.shapes
+				.iter()
+				.find_map(|shape| match &shape.shape {
+					egui::Shape::Text(text) => Some(text.pos + egui::vec2(5.0, 5.0)),
+					_ => None,
+				})
+				.expect("preview text");
+			initial.drop_without_applying_deltas();
+			draw(1.0, vec![egui::Event::PointerMoved(pointer)]).drop_without_applying_deltas();
+			let hovered = draw(2.0, vec![]);
+			assert_eq!(
+				hovered.shapes.iter().any(|shape| {
+					matches!(&shape.shape, egui::Shape::Text(label) if label.galley.job.text == text)
+				}),
+				elided
+			);
+			hovered.drop_without_applying_deltas();
 		}
 	}
 
