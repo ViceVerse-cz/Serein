@@ -1188,6 +1188,10 @@ struct Desktop {
 	/// `--demo-reply`: keeps two synthetic typists active on the selected fixture channel.
 	#[cfg(feature = "demo")]
 	demo_typing: bool,
+	/// `--demo-voice-ptt`: holds push-to-talk in the voice fixture so the local speaking
+	/// ring renders offline; no real key, transport or audio device.
+	#[cfg(feature = "demo")]
+	demo_ptt_held: bool,
 	/// `--demo-loading`: fetches stay unanswered; see `demo_fetch` and `hold_demo_loading`.
 	#[cfg(feature = "demo")]
 	demo_loading: bool,
@@ -1826,7 +1830,10 @@ impl Desktop {
 				} else if std::env::args().any(|arg| {
 					matches!(
 						arg.as_str(),
-						"--demo-voice" | "--demo-voice-failed" | "--demo-voice-video"
+						"--demo-voice"
+							| "--demo-voice-failed"
+							| "--demo-voice-video"
+							| "--demo-voice-ptt"
 					)
 				}) {
 					test_support::voice_demo_state()
@@ -2028,6 +2035,12 @@ impl Desktop {
 			for millis in [28, 31, 27, 104, 46, 33, 25, 29, 30, 28, 26, 29] {
 				messaging.voice_latency.push(Duration::from_millis(millis));
 			}
+		}
+		// `--demo-voice-ptt`: synthetic push-to-talk held in the voice fixture. The live
+		// poll's presentation rule lights the local ring offline; no transport or device.
+		#[cfg(feature = "demo")]
+		if demo && std::env::args().any(|arg| arg == "--demo-voice-ptt") {
+			messaging.voice_push_to_talk = true;
 		}
 		// Fixture video textures the view borrows by id; the desktop keeps them alive.
 		#[cfg_attr(not(feature = "demo"), allow(unused_mut))]
@@ -2330,6 +2343,8 @@ impl Desktop {
 		}
 		#[cfg(feature = "demo")]
 		let demo_typing = demo && std::env::args().any(|arg| arg == "--demo-reply");
+		#[cfg(feature = "demo")]
+		let demo_ptt_held = demo && std::env::args().any(|arg| arg == "--demo-voice-ptt");
 		#[cfg(feature = "demo")]
 		if demo_typing {
 			// Reply bar plus an active typing row on the fixture conversation, for screenshots.
@@ -2803,6 +2818,8 @@ impl Desktop {
 			tray_error: None,
 			#[cfg(feature = "demo")]
 			demo_typing,
+			#[cfg(feature = "demo")]
+			demo_ptt_held,
 			#[cfg(feature = "demo")]
 			demo_loading,
 			#[cfg(feature = "demo")]
@@ -6630,8 +6647,14 @@ impl eframe::App for Desktop {
 			}
 		}
 		let talking = self.messaging.voice_push_to_talk && self.state.voice.active.is_some();
-		let held =
+		#[cfg_attr(not(feature = "demo"), allow(unused_mut))]
+		let mut held =
 			talking && (self.messaging.push_to_talk_down(ctx) || self.hotkeys.push_to_talk_down());
+		// The voice fixture holds push-to-talk synthetically; real keybinds are unchanged.
+		#[cfg(feature = "demo")]
+		{
+			held |= talking && self.demo_ptt_held;
+		}
 		let now = std::time::Instant::now();
 		let chords: Vec<_> = self
 			.messaging

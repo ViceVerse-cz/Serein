@@ -28,6 +28,22 @@ fn permission_mutes_microphone(
 			&& !(push_to_talk && ptt_active))
 }
 
+/// The microphone transmission gate, shared by the live controls and the local
+/// speaking presentation so the ring never claims a transmission the gates forbid.
+fn microphone_muted(state: &State, call: &voice::Call, ui: &ui::MessagingUi) -> bool {
+	call.muted
+		|| permission_mutes_microphone(
+			state,
+			call.channel,
+			ui.voice_push_to_talk,
+			ui.voice_ptt_active,
+		) || call.server_muted
+		|| call.deafened
+		|| call.server_deafened
+		|| (ui.voice_push_to_talk && !ui.voice_ptt_active)
+		|| ui.voice_ptm_active
+}
+
 fn negotiated_media(confirmed: bool, media_ready: bool) -> bool {
 	confirmed && media_ready
 }
@@ -1212,15 +1228,7 @@ impl Voice {
 		if let Some(live) = &mut self.live {
 			let call = state.voice.active.as_ref().expect("matching active call");
 			let deafened = call.deafened || call.server_deafened;
-			let muted = call.muted
-				|| permission_mutes_microphone(
-					state,
-					call.channel,
-					ui.voice_push_to_talk,
-					ui.voice_ptt_active,
-				) || call.server_muted
-				|| deafened || (ui.voice_push_to_talk && !ui.voice_ptt_active)
-				|| ui.voice_ptm_active;
+			let muted = microphone_muted(state, call, ui);
 			live.audio.set_controls(muted, deafened);
 			live.audio.set_processing(ui.voice_processing.effective());
 			live.audio.set_input_enabled(state.can_speak(call.channel));
@@ -1470,6 +1478,27 @@ impl Voice {
 					})
 					.map(Id),
 			);
+		}
+		// Holding push-to-talk lights the local ring even in silence, like the official
+		// client: the microphone is transmitting, so the documented Microphone speaking
+		// mode applies. Voice Activity keeps the audio-energy detection above; the
+		// release delay already lives in voice_ptt_active, so the ring follows the
+		// effective transmission and never fabricates outgoing audio or speaking events.
+		if failure.is_none()
+			&& ui.voice_push_to_talk
+			&& ui.voice_ptt_active
+			&& let Some(call) = &state.voice.active
+			&& matches!(call.phase, Phase::Connected | Phase::Waiting)
+			&& !microphone_muted(state, call, ui)
+			&& !ui.voice_microphone_unavailable
+			&& self
+				.live
+				.as_ref()
+				.is_none_or(|live| !live.audio.devices_missing())
+			&& let Some(own) = state.user.as_ref()
+			&& !ui.voice_speaking.contains(&own.id)
+		{
+			ui.voice_speaking.push(own.id);
 		}
 		// Discord removed this account mid-rejoin; never wait for or retry a replacement.
 		if failure == Some(discord_voice::DISCONNECTED_BY_DISCORD) && self.rejoin.is_some() {
@@ -2583,6 +2612,155 @@ mod tests {
 		state.permissions.channels.remove(&Id(25));
 		state.permissions.clear_cache();
 		assert!(permission_mutes_microphone(&state, Id(25), true, true));
+	}
+	#[test]
+	fn ptt_held_lights_the_local_ring_only_while_transmission_is_eligible() {
+		use model::permissions as p;
+		// The audio worker stays behind its ready=false gate: no device is enumerated or
+		// opened. The transport is a pending task and the speakers watch stands in for the
+		// audio-energy snapshot, so every case is offline and deterministic. Microphone
+		// failure/device loss reuse the audio availability signals tested in discord-voice;
+		// forcing those needs real devices, so they are not exercised here.
+		let runtime = Runtime::new().unwrap();
+		let mut state = test_support::voice_demo_state();
+		state.demo = false;
+		state.gateway_connected = true;
+		let own = state.user.as_ref().unwrap().id;
+		let generation = state.generation;
+		let request = state.voice.active.as_ref().unwrap().request;
+		let (capture, _captured) = mpsc::sync_channel(8);
+		let (_playback, playback) = mpsc::sync_channel(8);
+		let audio = Audio::start(Devices::default(), capture, playback, |_| {}).unwrap();
+		let task = runtime.spawn(std::future::pending::<()>());
+		let (controls, _control_events) = watch::channel(Controls::default());
+		let (_notices, events) = mpsc::sync_channel(8);
+		let (speaking_tx, speakers) = watch::channel([0; 64]);
+		let (_latency, latency) = watch::channel(ui::VoiceLatency::default());
+		let (camera_frames, _camera_frames) = mpsc::sync_channel(1);
+		let (stream_audio, _stream_audio) = mpsc::sync_channel(8);
+		let mut manager = Voice::default();
+		manager.live = Some(Live {
+			generation,
+			channel: Id(25),
+			request,
+			user: own,
+			peer: None,
+			ring_pending: false,
+			cues: CallCues::default(),
+			session: Zeroizing::new("synthetic-session".into()),
+			negotiation_revision: 0,
+			moved: None,
+			closed: None,
+			negotiation: None,
+			media_ready: true,
+			waiting_for_peer: false,
+			identity: discord_voice::Identity::generate(),
+			audio,
+			controls,
+			events,
+			failure: Arc::new(OnceLock::new()),
+			speakers,
+			latency,
+			task,
+			devices: Devices::default(),
+			device_deadline: None,
+			camera_frames,
+			camera_negotiated: false,
+			camera_clock: Instant::now(),
+			remote_video: Arc::new(std::sync::Mutex::new(Vec::new())),
+			stream_audio,
+		});
+		let mut ui = ui::MessagingUi::default();
+		let ctx = egui::Context::default();
+		let lit = |manager: &mut Voice, state: &mut State, ui: &mut ui::MessagingUi| {
+			manager.poll(&runtime, state, ui, &ctx);
+			ui.voice_speaking.contains(&own)
+		};
+		let reset_call = |state: &mut State| {
+			let call = state.voice.active.as_mut().unwrap();
+			call.muted = false;
+			call.deafened = false;
+			call.server_muted = false;
+			call.server_deafened = false;
+		};
+
+		// Voice Activity silence: no ring, the audio energy never crossed the threshold.
+		assert!(!lit(&mut manager, &mut state, &mut ui));
+		// Holding PTT lights the ring immediately even though the snapshot is silent.
+		ui.voice_push_to_talk = true;
+		ui.voice_ptt_active = true;
+		assert!(lit(&mut manager, &mut state, &mut ui));
+		// Releasing PTT ends the effective transmission; the ring follows it off.
+		ui.voice_ptt_active = false;
+		assert!(!lit(&mut manager, &mut state, &mut ui));
+		ui.voice_ptt_active = true;
+		// Mute, deafen and server mute/deafen each keep the ring off while PTT is held.
+		for gate in ["muted", "deafened", "server_muted", "server_deafened"] {
+			{
+				let call = state.voice.active.as_mut().unwrap();
+				match gate {
+					"muted" => call.muted = true,
+					"deafened" => call.deafened = true,
+					"server_muted" => call.server_muted = true,
+					_ => call.server_deafened = true,
+				}
+			}
+			assert!(!lit(&mut manager, &mut state, &mut ui), "{gate}");
+			reset_call(&mut state);
+		}
+		// Push-to-mute overrides the held key.
+		ui.voice_ptm_active = true;
+		assert!(!lit(&mut manager, &mut state, &mut ui), "push-to-mute");
+		ui.voice_ptm_active = false;
+		// Losing SPEAK keeps the ring off even while PTT is held.
+		state
+			.permissions
+			.guilds
+			.get_mut(&Id(10))
+			.unwrap()
+			.roles
+			.as_mut()
+			.unwrap()[0]
+			.bits &= !p::SPEAK;
+		state.permissions.clear_cache();
+		assert!(!lit(&mut manager, &mut state, &mut ui), "no SPEAK");
+		state
+			.permissions
+			.guilds
+			.get_mut(&Id(10))
+			.unwrap()
+			.roles
+			.as_mut()
+			.unwrap()[0]
+			.bits |= p::SPEAK;
+		state.permissions.clear_cache();
+		// A call that is no longer connected/waiting clears the ring.
+		state.voice.active.as_mut().unwrap().phase = Phase::Securing;
+		assert!(!lit(&mut manager, &mut state, &mut ui), "securing");
+		state.voice.active.as_mut().unwrap().phase = Phase::Connected;
+		// Switching away from PTT must not retain a stale held ring.
+		ui.voice_push_to_talk = false;
+		assert!(
+			!lit(&mut manager, &mut state, &mut ui),
+			"mode off, stale held"
+		);
+		// Voice Activity audio energy still lights the local ring without PTT, and a
+		// remote speaker is reported unchanged.
+		let mut snapshot = [0; 64];
+		snapshot[0] = own.0;
+		snapshot[1] = 2;
+		speaking_tx.send_replace(snapshot);
+		assert!(lit(&mut manager, &mut state, &mut ui), "voice activity");
+		assert!(ui.voice_speaking.contains(&Id(2)), "remote unchanged");
+		// A remote speaker keeps its ring even when the local user is muted.
+		ui.voice_push_to_talk = true;
+		ui.voice_ptt_active = true;
+		state.voice.active.as_mut().unwrap().muted = true;
+		assert!(!lit(&mut manager, &mut state, &mut ui), "local muted");
+		assert!(
+			ui.voice_speaking.contains(&Id(2)),
+			"remote survives local mute"
+		);
 	}
 	#[test]
 	fn group_negotiation_uses_the_voice_roster_and_preserves_one_to_one_peer_pinning() {
