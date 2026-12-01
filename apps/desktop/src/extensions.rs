@@ -883,6 +883,9 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			if invocation.selected_message.is_some()
 				&& !stored.grants.contains(&Capability::SelectedMessage)
 				|| invocation.composer.is_some() && !stored.grants.contains(&Capability::Composer)
+				|| invocation.hook == Some(extensions::Hook::Draft)
+					&& !(stored.grants.contains(&Capability::Composer)
+						&& stored.grants.contains(&Capability::ComposerStatus))
 				|| invocation.message_event.is_some()
 					&& !stored.grants.contains(&Capability::MessageEvents)
 				|| invocation.message_event.as_ref().is_some_and(|event| {
@@ -948,6 +951,11 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 				&& !stored.grants.contains(&Capability::MessageAlternatives)
 			{
 				return Err("Message alternatives were not granted".into());
+			}
+			if output.composer_status.is_some()
+				&& !stored.grants.contains(&Capability::ComposerStatus)
+			{
+				return Err("Composer status was not granted".into());
 			}
 			if let Some(data) = output.storage.take() {
 				if !stored.grants.contains(&Capability::Storage) || data.len() > MAX_STORAGE {

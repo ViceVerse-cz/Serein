@@ -97,6 +97,7 @@ common optional fields above may instead be serialized as `null`.
 | `action_result` | `Option<ActionResult>` / object or absent | Apply admission result for `tracked_app_action`; requires `action_feedback`. | `input.action_result.as_ref()` |
 | `selected_message_ref` | `Option<SelectedMessageRef>` / object or absent | `channel_id`, `message_id`, `author_id` and, in servers, `guild_id` of the message a `message` action was chosen on. Sent with `selected_message` under the same grant; absent on older hosts and on panel callbacks. Available through `MessageActionInvocation`. Use it to propose actions on that exact message, such as `send_reply`, `set_message_pinned` or `delete_message`. | `input.selected_message_ref.as_ref().map(\|m\| &m.message_id)` |
 | `menu_target` | `Option<MenuTarget>` / object tagged by `kind` or absent | For `user`, `channel`, `server` and `role` actions only, and always present for them: `{"kind":"user","user_id","guild_id"?,"channel_id"?}`, `{"kind":"channel","channel_id","guild_id"?}`, `{"kind":"server","guild_id"}` or `{"kind":"role","guild_id","role_id","user_id"?,"name","color"}`. Role actions appear when a role in a member's profile is right-clicked; `user_id` is that member, and `name` and `color` (`0xRRGGBB`, `0` for none) are what its chip shows. Requires `context_menus`. Other targets carry IDs only; read details through your other grants. Available through `MenuInvocation`. | `match &input.menu_target { Some(MenuTarget::User { user_id, .. }) => …, _ => … }` |
+| `hook` | `Option<Hook>` / string or absent | Preview. `"draft"` on calls to the `draft` action after the draft pauses, together with the current `composer` text; absent on ordinary actions. Requires `composer` and `composer_status`. Available through `HookInvocation`. | `input.hook == Some(Hook::Draft)` |
 | `tick_ms` | `Option<u64>` / integer or absent | Elapsed milliseconds since this plugin was enabled for the session. Present only on preview `tick` calls through `TickInvocation`. | `input.tick_ms` |
 
 A tick is completion-paced with a 250 ms minimum delay and runs only when the shared
@@ -116,7 +117,7 @@ can be inspected without decoding a newer capability/event enum.
 | --- | --- | --- | --- |
 | `api_version` | `u32` / integer | Current buffer/JSON ABI version, `1`. | `host.api_version` |
 | `sdk_revision` | `u32` / integer | Current discovery schema revision, `1`; not a release or protocol compatibility claim. | `host.sdk_revision` |
-| `capabilities` | `Vec<String>` / array of strings | Host-supported capability names (61 currently), not this plugin's granted capabilities. | `host.supports("local_messages")` |
+| `capabilities` | `Vec<String>` / array of strings | Host-supported capability names (62 currently), not this plugin's granted capabilities. | `host.supports("composer_status")` |
 | `app_events` | `Vec<String>` / array of strings | Host-supported app-event names (21 currently), not an event subscription or delivery guarantee. | `host.supports_event("typing")` |
 | `interface_tweaks` | `Vec<String>` / array of strings, empty on older hosts | Interface tweak names this host honors: `static_typing_indicator`, `plain_profiles`, `expanded_roles`, `hidden_request_counts`, `one_ping_per_direct_message`, `hidden_blocked_messages`, `hidden_profile_notes`, `large_stream_preview`, `double_click_reply_edit`, `single_open_folder`, `forum_list_view`, `forum_gallery_view`, `forum_sort_by_activity`, `forum_sort_by_creation`, `silent_typing`, `typing_role_colors`, `user_mention_role_colors`, `gif_favorites_first`, `direct_upload_button`. | `host.supports_tweak("forum_list_view")` |
 
@@ -196,7 +197,8 @@ account snapshot or grant-dependent data:
       "start_screen",
       "local_messages",
       "background_effects",
-      "message_alternatives"
+      "message_alternatives",
+      "composer_status"
     ],
     "app_events": [
       "ready",

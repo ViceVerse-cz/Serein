@@ -102,6 +102,8 @@ pub enum Capability {
 	BackgroundEffects,
 	/// Display a labeled, reversible alternative to the loaded message's original text.
 	MessageAlternatives,
+	/// Show short status text beside the composer in response to draft changes.
+	ComposerStatus,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,6 +120,8 @@ pub enum Surface {
 	Channel,
 	Server,
 	Role,
+	/// Read the draft after typing pauses and return status text.
+	Draft,
 }
 
 /// Where an action sits, unless the user keeps its plugin grouped under its name.

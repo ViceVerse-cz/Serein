@@ -164,6 +164,8 @@ pub enum Capability {
 	BackgroundEffects,
 	/// Display a labeled, reversible alternative to the loaded message's original text.
 	MessageAlternatives,
+	/// Show short status text beside the composer in response to draft changes.
+	ComposerStatus,
 }
 
 /// Host-defined interface behavior that a plugin may switch on for the whole client from
@@ -260,6 +262,16 @@ pub enum Surface {
 	Server,
 	/// An entry in a role's context menu; the invocation names the role and its server.
 	Role,
+	/// Read the draft after typing pauses and return status text.
+	Draft,
+}
+
+/// Why an unattended composer action ran.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hook {
+	/// The current draft changed.
+	Draft,
 }
 
 impl Surface {
@@ -575,6 +587,9 @@ pub struct Invocation {
 	/// Panel button activations leave it false.
 	#[serde(default, skip_serializing_if = "interface_ui::is_false")]
 	pub double_clicked: bool,
+	/// Absent for ordinary, user-invoked actions.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub hook: Option<Hook>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -896,6 +911,9 @@ pub struct Output {
 	/// Reversible message text overrides, requiring `message_alternatives`.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub alternatives: Vec<MessageAlternative>,
+	/// Preview status text beside the composer; empty clears it.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub composer_status: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1057,6 +1075,7 @@ impl Manifest {
 			Surface::MessageEvent,
 			Surface::AppEvent,
 			Surface::Tick,
+			Surface::Draft,
 		] {
 			if self
 				.actions
@@ -1104,8 +1123,14 @@ impl Manifest {
 				Surface::MessageEvent => Some(Capability::MessageEvents),
 				Surface::AppEvent => Some(Capability::AppEvents),
 				Surface::Tick => Some(Capability::Appearance),
+				Surface::Draft => Some(Capability::Composer),
 			};
 			if required.is_some_and(|c| !capabilities.contains(&c)) {
+				return Err(Error::Capability);
+			}
+			if action.surface == Surface::Draft
+				&& !capabilities.contains(&Capability::ComposerStatus)
+			{
 				return Err(Error::Capability);
 			}
 		}
@@ -1457,11 +1482,17 @@ impl Invocation {
 			reference.validate()?;
 		}
 		if self.selected_message.is_some() && action.surface != Surface::Message
-			|| self.composer.is_some() && action.surface != Surface::Composer
+			|| self.composer.is_some()
+				&& !matches!(action.surface, Surface::Composer | Surface::Draft)
 			|| self.tick_ms.is_some() && action.surface != Surface::Tick
 			|| self.tick_ms.is_none() && action.surface == Surface::Tick
 		{
 			return Err(Error::Capability);
+		}
+		if (self.hook == Some(Hook::Draft)) != (action.surface == Surface::Draft)
+			|| action.surface == Surface::Draft && self.composer.is_none()
+		{
+			return Err(Error::Invalid);
 		}
 		if action.surface == Surface::Tick
 			&& (!self.values.is_empty()
@@ -1554,6 +1585,29 @@ impl Output {
 					return Err(Error::Limit);
 				}
 			}
+		}
+		if let Some(status) = &self.composer_status {
+			if surface != Surface::Draft
+				|| !manifest.capabilities.contains(&Capability::ComposerStatus)
+			{
+				return Err(Error::Capability);
+			}
+			if status.len() > 64 || status.chars().any(char::is_control) {
+				return Err(Error::Limit);
+			}
+		}
+		if surface == Surface::Draft
+			&& (self.replacement.is_some()
+				|| self.appearance.is_some()
+				|| !self.panel.is_empty()
+				|| !self.effects.is_empty()
+				|| self.storage.is_some()
+				|| self.image_sharing
+				|| self.preserve_deleted_messages
+				|| !self.background_effects.is_empty()
+				|| !self.alternatives.is_empty())
+		{
+			return Err(Error::Capability);
 		}
 		if let Some(tweaks) = &self.interface_tweaks {
 			if !manifest.capabilities.contains(&Capability::InterfaceTweaks)
