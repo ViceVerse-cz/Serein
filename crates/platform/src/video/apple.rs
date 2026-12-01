@@ -92,7 +92,7 @@ unsafe impl Sync for Surface {}
 
 impl Surface {
 	/// Keeps `image` if it is a bounded NV12 picture backed by an IOSurface.
-	fn new(image: &CVImageBuffer, rotation: u16) -> Option<Self> {
+	pub(super) fn new(image: &CVImageBuffer, rotation: u16) -> Option<Self> {
 		let (width, height, color) = nv12_layout(image, super::check_dimensions).ok()?;
 		CVPixelBufferGetIOSurface(Some(image))?;
 		Some(Self {

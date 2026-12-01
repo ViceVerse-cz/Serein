@@ -38,6 +38,9 @@ mod apple;
 use apple::Decoder as SystemDecoder;
 #[cfg(target_os = "macos")]
 pub use apple::Surface;
+/// The macOS system player (`AVPlayer`), which owns the clock and the audio output.
+#[cfg(target_os = "macos")]
+pub mod avplayer;
 
 /// Hardware-backed decoding of one live H.264 elementary stream (camera or Go Live).
 /// Windows uses the Media Foundation decoder with a DXGI device manager when available,
