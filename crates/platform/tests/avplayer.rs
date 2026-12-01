@@ -1,6 +1,7 @@
-//! The macOS system player against synthetic fixtures. `AVPlayer` reports its state through
-//! the main queue, so this target has no test harness: the main thread runs its run loop,
-//! as the app's event loop does, while the checks drive a player from another thread.
+//! The macOS system player against synthetic fixtures. `AVPlayer` lives on the main thread
+//! and is reached through the main queue, so this target has no test harness: the main
+//! thread runs its run loop, as the app's event loop does, while the checks drive a player
+//! from another thread.
 #[cfg(not(target_os = "macos"))]
 fn main() {}
 
@@ -94,12 +95,12 @@ mod macos {
 		assert!((2.9..3.1).contains(&player.duration()));
 		player.set_volume(0.0);
 		player.play();
-		let (first, surface) = wait("the first picture", || player.frame(0.01).unwrap());
+		let (first, _, surface) = wait("the first picture", || player.frame(0.01).unwrap());
 		assert!(first < 0.2, "{first}");
 		assert_eq!(surface.display_size(), (320, 180));
 		assert!(surface.to_picture().unwrap().is_valid());
 		// A second, later picture: the player's own clock is running.
-		let (later, _) = wait("playback", || player.frame(0.01).unwrap());
+		let (later, _, _) = wait("playback", || player.frame(0.01).unwrap());
 		assert!(later > first, "{later} after {first}");
 		player.pause();
 		player.seek(0.5, true);
@@ -107,9 +108,9 @@ mod macos {
 			player
 				.frame(0.0)
 				.unwrap()
-				.filter(|(pts, _)| (pts - 0.5).abs() < 0.03)
+				.filter(|(pts, _, _)| (pts - 0.5).abs() < 0.03)
 		});
-		assert!((player.position() - 0.5).abs() < 0.03);
+		assert!((player.position().unwrap() - 0.5).abs() < 0.03);
 		assert_eq!(player.status(), Status::Paused);
 		player.seek(player.duration() - 0.3, true);
 		player.play();

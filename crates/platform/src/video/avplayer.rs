@@ -6,17 +6,27 @@
 //! resource loader delegate for byte ranges and every byte comes from the caller's anonymous
 //! [`ReadSeek`] stream, so no service URL or account token ever reaches AVFoundation.
 //!
-//! Threads. A [`Player`] is neither `Send` nor `Sync`: it is opened, driven and dropped on one
-//! thread. AVFoundation asks for bytes on the loader's own serial dispatch queue, which only
-//! queues the request; one loader thread owns the stream and answers the queued requests in
-//! turn, a bounded chunk at a time, so no request waits for another to finish. Loading
-//! requests may be answered from any thread. objc2 marks `AVPlayer` and `AVPlayerItem` as
-//! main-thread-only because their Swift interface is `@MainActor`; the Objective-C classes
-//! guard their state on internal queues and are used here from the owning thread only, never
-//! concurrently. Nothing here observes key-value changes: the owner polls. `AVPlayer` still
-//! moves its own state forward through the main queue, so the process's main thread has to
-//! be running its run loop, as the app's event loop does; without one an item never
-//! becomes ready and [`Player::status`] stays [`Status::Loading`].
+//! Threads. `AVPlayer` and `AVPlayerItem` belong to the main thread: they are created, sent
+//! every command, read and released inside closures run on the main queue ([`on_main`]),
+//! and the handle that carries them elsewhere cannot be opened without a main-thread
+//! marker. Those hops are rare: commands, and a state read about ten times a second. The
+//! process's main thread therefore has to be running its run loop, as the app's event loop
+//! does, and must never wait for the thread that owns a [`Player`], which may itself be
+//! waiting for the main queue. Pictures and the media time come from the
+//! `AVPlayerItemVideoOutput`, which may be asked from any thread, so the per-picture path
+//! never leaves the caller's thread. AVFoundation asks for bytes on the loader's own serial
+//! dispatch queue, which only queues the request; one loader thread owns the stream and
+//! answers the queued requests in turn, a bounded chunk at a time, so no request waits for
+//! another to finish. Loading requests may be answered from any thread.
+//!
+//! Reading ahead. Left alone, AVFoundation reads tens of mebibytes ahead as fast as the
+//! stream delivers them, whatever forward buffer the item prefers. Two bounds apply here.
+//! A request is answered with at most [`WINDOW`] bytes and then finished, whatever it asked
+//! for, so AVFoundation has to ask again for what follows. And the loader thread hands over
+//! bytes only up to a budget ([`Pace`]): a burst worth [`FORWARD_BUFFER`] seconds at the
+//! file's average byte rate, renewed by a seek, plus the media played since at a little
+//! over that rate. A player that waits for data while the budget is spent is given more,
+//! so a file whose bytes are not laid out evenly stalls briefly instead of stopping.
 //!
 //! Colour. The output asks for 8-bit BT.709 video-range NV12. AVFoundation converts every
 //! source to that, which tone-maps HDR (PQ/HLG, BT.2020) pictures to SDR itself; the result
@@ -47,6 +57,7 @@ use objc2_core_video::{
 };
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSError, NSNumber, NSString, NSURL};
 use std::{
+	cell::Cell,
 	collections::VecDeque,
 	io::SeekFrom,
 	sync::{
@@ -66,6 +77,20 @@ pub const CANCELLED: &str = "Video playback was cancelled";
 
 /// Most bytes handed to AVFoundation in one response; the loader thread's only buffer.
 const CHUNK: usize = 256 * 1024;
+/// Most bytes one loading request is answered with before it is finished; AVFoundation asks
+/// again for what follows when it wants it.
+const WINDOW: u64 = 2 * 1024 * 1024;
+/// Seconds of media kept loaded ahead of the position: the item's preference, and the size
+/// of the loader's burst.
+const FORWARD_BUFFER: f64 = 12.0;
+/// The smallest burst: enough for a header and the first pictures of any attachment.
+const MIN_BURST: u64 = 4 * 1024 * 1024;
+/// The budget grows this much faster than the average byte rate while media plays.
+const PACE_SLACK: f64 = 1.25;
+/// After a seek the budget follows the position again once it is this close to the target.
+const PACE_SETTLE: f64 = 1.0;
+/// The budget is passed to the loader thread when it has grown by this much.
+const PACE_STEP: u64 = 64 * 1024;
 /// Loading requests held at once. AVFoundation keeps a handful open; more are refused.
 const MAX_REQUESTS: usize = 16;
 /// Longest wait for the container header to load, including the stream's own reads.
@@ -122,7 +147,8 @@ struct Pending {
 	request: Retained<AVAssetResourceLoadingRequest>,
 	/// Next byte to hand over.
 	offset: u64,
-	/// One past the last byte asked for, never beyond the stream's length.
+	/// One past the last byte this request is answered with: what it asked for, cut to
+	/// [`WINDOW`] and to the stream's length.
 	end: u64,
 }
 // SAFETY: A loading request is made to be answered asynchronously from any thread; each one
@@ -136,6 +162,81 @@ struct Queue {
 	stopped: bool,
 	/// A read of the stream failed; the player reports [`SOURCE_FAILED`].
 	failed: bool,
+	/// Bytes handed to AVFoundation so far.
+	served: u64,
+	/// Nothing is handed over while `served` has reached this.
+	limit: u64,
+	/// A request is waiting for `limit` to rise.
+	starved: bool,
+}
+
+/// The byte range a data request is answered with: what it asked for, cut to [`WINDOW`]
+/// and to the stream's length. `None` refuses a request outside the stream.
+fn answered(offset: i64, length: isize, to_end: bool, len: u64) -> Option<(u64, u64)> {
+	let offset = u64::try_from(offset).ok().filter(|offset| *offset <= len)?;
+	let length = u64::try_from(length).ok()?;
+	let end = if to_end {
+		len
+	} else {
+		offset.saturating_add(length).min(len)
+	};
+	Some((offset, end.min(offset.saturating_add(WINDOW))))
+}
+
+/// How many bytes the loader may have handed over, from where playback is.
+#[derive(Clone, Copy)]
+struct Pace {
+	/// Bytes per second of media played.
+	rate: f64,
+	burst: u64,
+	/// The position the budget counts from, and the budget there.
+	origin: f64,
+	base: u64,
+	/// A seek to `origin` is under way; positions far from it belong to before the seek.
+	settling: bool,
+	/// The limit last passed to the loader thread.
+	granted: u64,
+}
+
+impl Pace {
+	/// The budget for a stream of `len` bytes and `duration` seconds that has `served`
+	/// bytes behind it already (its header).
+	fn new(len: u64, duration: f64, served: u64) -> Self {
+		let average = len as f64 / duration.max(0.001);
+		let burst = ((average * FORWARD_BUFFER) as u64).max(MIN_BURST);
+		Self {
+			rate: average * PACE_SLACK,
+			burst,
+			origin: 0.0,
+			base: served.saturating_add(burst),
+			settling: false,
+			granted: 0,
+		}
+	}
+
+	/// A seek to `target` starts a new burst on top of what was `served`.
+	fn seek(&mut self, target: f64, served: u64) {
+		self.origin = target;
+		self.base = served.saturating_add(self.burst);
+		self.settling = true;
+	}
+
+	/// The player waits for data the budget withholds.
+	fn boost(&mut self) {
+		self.base = self.base.saturating_add(WINDOW);
+	}
+
+	/// The limit with playback at `position`.
+	fn limit(&mut self, position: f64) -> u64 {
+		if self.settling {
+			if (position - self.origin).abs() > PACE_SETTLE {
+				return self.base;
+			}
+			self.settling = false;
+		}
+		self.base
+			.saturating_add(((position - self.origin).max(0.0) * self.rate) as u64)
+	}
 }
 
 /// Shared by the delegate (dispatch queue), the loader thread and the player.
@@ -156,6 +257,36 @@ impl Shared {
 
 	fn failed(&self) -> bool {
 		self.queue.lock().map_or(true, |queue| queue.failed)
+	}
+
+	fn served(&self) -> u64 {
+		self.queue.lock().map_or(0, |queue| queue.served)
+	}
+
+	fn starved(&self) -> bool {
+		self.queue.lock().is_ok_and(|queue| queue.starved)
+	}
+
+	fn set_limit(&self, limit: u64) {
+		if let Ok(mut queue) = self.queue.lock() {
+			queue.limit = limit;
+			queue.starved = false;
+		}
+		self.wake.notify_all();
+	}
+
+	/// The message for a failed load or item. A stream that failed explains every other
+	/// failure; damaged media is told apart from media the system has no decoder for.
+	fn failure(&self, error: Option<&NSError>) -> &'static str {
+		/// `AVErrorDecodeFailed` and `AVErrorFileFailedToParse`.
+		const DAMAGED: [isize; 2] = [-11821, -11829];
+		if self.failed() {
+			SOURCE_FAILED
+		} else if error.is_some_and(|error| DAMAGED.contains(&error.code())) {
+			INVALID
+		} else {
+			UNSUPPORTED
+		}
 	}
 }
 
@@ -214,19 +345,13 @@ impl Delegate {
 				request.finishLoading();
 				return true;
 			};
-			let (Ok(offset), Ok(length)) = (
-				u64::try_from(data.requestedOffset()),
-				u64::try_from(data.requestedLength()),
+			let Some((offset, end)) = answered(
+				data.requestedOffset(),
+				data.requestedLength(),
+				data.requestsAllDataToEndOfResource(),
+				shared.len,
 			) else {
 				return false;
-			};
-			if offset > shared.len {
-				return false;
-			}
-			let end = if data.requestsAllDataToEndOfResource() {
-				shared.len
-			} else {
-				offset.saturating_add(length).min(shared.len)
 			};
 			let Ok(mut queue) = shared.queue.lock() else {
 				return false;
@@ -245,8 +370,8 @@ impl Delegate {
 	}
 }
 
-/// The loader thread: answers the queued requests in turn, one bounded chunk each, until the
-/// player stops it. It owns the stream, so the stream is released when this returns.
+/// The loader thread: answers the queued requests in turn, one bounded chunk each and only
+/// within the budget, until the player stops it. It owns the stream, so the stream is released when this returns.
 fn serve(shared: &Shared, mut source: Box<dyn ReadSeek>) {
 	let mut buffer = vec![0; CHUNK];
 	loop {
@@ -261,8 +386,12 @@ fn serve(shared: &Shared, mut source: Box<dyn ReadSeek>) {
 					queue.requests.clear();
 					return;
 				}
-				if let Some(pending) = queue.requests.pop_front() {
-					break pending;
+				if queue.served < queue.limit {
+					if let Some(pending) = queue.requests.pop_front() {
+						break pending;
+					}
+				} else if !queue.requests.is_empty() {
+					queue.starved = true;
 				}
 				let Ok(woken) = shared.wake.wait(queue) else {
 					return;
@@ -271,15 +400,15 @@ fn serve(shared: &Shared, mut source: Box<dyn ReadSeek>) {
 			}
 		};
 		// Responses and errors are autoreleased by AVFoundation; this thread has no pool.
-		let again = autoreleasepool(|_| {
+		let (again, served) = autoreleasepool(|_| {
 			// SAFETY: The request is retained and only this thread answers it.
 			unsafe {
 				if pending.request.isCancelled() || pending.request.isFinished() {
-					return false;
+					return (false, 0);
 				}
 				if pending.offset >= pending.end {
 					pending.request.finishLoading();
-					return false;
+					return (false, 0);
 				}
 				let count = (pending.end - pending.offset).min(CHUNK as u64) as usize;
 				if read_at(source.as_mut(), pending.offset, &mut buffer[..count]).is_err() {
@@ -288,10 +417,10 @@ fn serve(shared: &Shared, mut source: Box<dyn ReadSeek>) {
 					}
 					let error = NSError::new(-1, &NSString::from_str("SereinVideoSource"));
 					pending.request.finishLoadingWithError(Some(&error));
-					return false;
+					return (false, 0);
 				}
 				if pending.request.isCancelled() {
-					return false;
+					return (false, 0);
 				}
 				if let Some(data) = pending.request.dataRequest() {
 					data.respondWithData(&NSData::with_bytes(&buffer[..count]));
@@ -299,14 +428,17 @@ fn serve(shared: &Shared, mut source: Box<dyn ReadSeek>) {
 				pending.offset += count as u64;
 				if pending.offset >= pending.end {
 					pending.request.finishLoading();
-					return false;
+					return (false, count as u64);
 				}
-				true
+				(true, count as u64)
 			}
 		});
-		if again && let Ok(mut queue) = shared.queue.lock() {
-			// Behind the others, so several open ranges advance together.
-			queue.requests.push_back(pending);
+		if let Ok(mut queue) = shared.queue.lock() {
+			queue.served = queue.served.saturating_add(served);
+			if again {
+				// Behind the others, so several open ranges advance together.
+				queue.requests.push_back(pending);
+			}
 		}
 	}
 }
@@ -348,17 +480,63 @@ pub enum Status {
 	Failed(&'static str),
 }
 
-/// One attachment in an `AVPlayer`. See the module documentation for threading.
-// Field order: the player lets go of the item and output before the loader stops.
-pub struct Player {
+/// The player and its item, which only the main thread may touch.
+struct MainObjects {
 	player: Retained<AVPlayer>,
 	item: Retained<AVPlayerItem>,
+}
+
+/// Carries [`MainObjects`] through other threads unopened.
+struct MainBound(MainObjects);
+// SAFETY: Other threads only hold and move this value. The objects inside are reached
+// through `get`, which takes the marker only the main thread can have, and are created and
+// released inside `on_main` closures; no message is sent to them anywhere else.
+unsafe impl Send for MainBound {}
+// SAFETY: As above: a shared reference gives nothing without the main thread's marker.
+unsafe impl Sync for MainBound {}
+
+impl MainBound {
+	fn get(&self, _main: MainThreadMarker) -> &MainObjects {
+		&self.0
+	}
+}
+
+/// Runs `work` on the main thread and waits for it: in place when this is the main thread,
+/// otherwise through the main queue, which the main run loop serves. `None` if the main
+/// queue is being drained by another thread, which the app never arranges.
+fn on_main<R: Send>(work: impl FnOnce(MainThreadMarker) -> R + Send) -> Option<R> {
+	if let Some(main) = MainThreadMarker::new() {
+		// Queueing behind itself would wait forever.
+		return Some(work(main));
+	}
+	let mut result = None;
+	DispatchQueue::main().exec_sync(|| {
+		if let Some(main) = MainThreadMarker::new() {
+			result = Some(autoreleasepool(|_| work(main)));
+		}
+	});
+	result
+}
+
+unsafe extern "C" {
+	fn mach_absolute_time() -> u64;
+	fn mach_timebase_info(info: *mut [u32; 2]) -> i32;
+}
+
+/// One attachment in an `AVPlayer`. See the module documentation for threading.
+// Field order: the loader stops after `Drop` has taken the item from the player.
+pub struct Player {
+	/// `None` only while dropping.
+	main: Option<MainBound>,
 	output: Retained<AVPlayerItemVideoOutput>,
 	loader: Loader,
 	duration: f64,
 	display_size: (u32, u32),
 	frame_rate: f32,
 	rotation: u16,
+	/// Host clock ticks per second.
+	ticks: f64,
+	pace: Cell<Pace>,
 }
 
 impl Player {
@@ -382,7 +560,11 @@ impl Player {
 		let shared = Arc::new(Shared {
 			len,
 			content_type,
-			queue: Mutex::default(),
+			// Nothing is withheld until the header has loaded and says how long the media is.
+			queue: Mutex::new(Queue {
+				limit: u64::MAX,
+				..Queue::default()
+			}),
 			wake: Condvar::new(),
 		});
 		let served = shared.clone();
@@ -467,7 +649,7 @@ impl Player {
 				msg_send![&*loader.asset, statusOfValueForKey: &**key, error: Some(&mut error)]
 			};
 			if status != AVKeyValueStatus::Loaded {
-				return Err(loader.failure(error.as_deref()));
+				return Err(loader.shared.failure(error.as_deref()));
 			}
 		}
 		// SAFETY: The values read below were loaded above, so none of these block; the
@@ -500,18 +682,28 @@ impl Player {
 			let transform = track.preferredTransform();
 			let rotation = rotation(transform.a, transform.b, transform.c, transform.d);
 			let output = video_output((fitted != coded).then_some(fitted))?;
-			// SAFETY: See the module documentation: the marker stands for the one thread
-			// that owns this player, which is what the Objective-C classes require.
-			let owner = MainThreadMarker::new_unchecked();
-			let item = AVPlayerItem::playerItemWithAsset(&loader.asset, owner);
-			item.addOutput(&output);
-			let player = AVPlayer::playerWithPlayerItem(Some(&item), owner);
-			player.setActionAtItemEnd(AVPlayerActionAtItemEnd::Pause);
-			// A private attachment is not offered to AirPlay receivers.
-			player.setAllowsExternalPlayback(false);
+			let mut timebase = [0_u32; 2];
+			if mach_timebase_info(&mut timebase) != 0 || timebase[0] == 0 {
+				return Err(UNSUPPORTED);
+			}
+			let (asset, video) = (&*loader.asset, &*output);
+			let main = on_main(move |main| {
+				let item = AVPlayerItem::playerItemWithAsset(asset, main);
+				item.setPreferredForwardBufferDuration(FORWARD_BUFFER);
+				item.addOutput(video);
+				let player = AVPlayer::playerWithPlayerItem(Some(&item), main);
+				player.setActionAtItemEnd(AVPlayerActionAtItemEnd::Pause);
+				// A private attachment is not offered to AirPlay receivers.
+				player.setAllowsExternalPlayback(false);
+				MainBound(MainObjects { player, item })
+			})
+			.ok_or(UNSUPPORTED)?;
+			let mut pace = Pace::new(loader.shared.len, duration, loader.shared.served());
+			pace.granted = pace.base;
+			loader.shared.set_limit(pace.base);
 			Ok(Self {
-				player,
-				item,
+				pace: Cell::new(pace),
+				main: Some(main),
 				output,
 				loader,
 				duration,
@@ -522,8 +714,15 @@ impl Player {
 				},
 				frame_rate: track.nominalFrameRate(),
 				rotation,
+				ticks: 1e9 * f64::from(timebase[1]) / f64::from(timebase[0]),
 			})
 		}
+	}
+
+	/// Runs `work` with the player on the main thread; one hop there and back.
+	fn with<R: Send>(&self, work: impl FnOnce(&MainObjects) -> R + Send) -> Option<R> {
+		let bound = self.main.as_ref()?;
+		on_main(move |main| work(bound.get(main)))
 	}
 
 	/// Seconds of media.
@@ -542,13 +741,13 @@ impl Player {
 	}
 
 	pub fn play(&self) {
-		// SAFETY: A plain message on the owning thread.
-		unsafe { self.player.play() };
+		// SAFETY: A plain message on the main thread.
+		self.with(|main| unsafe { main.player.play() });
 	}
 
 	pub fn pause(&self) {
-		// SAFETY: A plain message on the owning thread.
-		unsafe { self.player.pause() };
+		// SAFETY: A plain message on the main thread.
+		self.with(|main| unsafe { main.player.pause() });
 	}
 
 	/// Linear gain from 0 (silent) to 1.
@@ -558,8 +757,8 @@ impl Player {
 		} else {
 			0.0
 		};
-		// SAFETY: A plain message on the owning thread.
-		unsafe { self.player.setVolume(volume) };
+		// SAFETY: A plain message on the main thread.
+		self.with(|main| unsafe { main.player.setVolume(volume) });
 	}
 
 	/// Moves to `seconds`, replacing any seek still under way. A `precise` seek shows the
@@ -569,63 +768,102 @@ impl Player {
 		if !seconds.is_finite() {
 			return;
 		}
+		let seconds = seconds.clamp(0.0, self.duration);
+		self.budget(|pace| pace.seek(seconds, self.loader.shared.served()));
+		let target = time(seconds);
 		let tolerance = time(if precise { 0.0 } else { SCRUB_TOLERANCE });
-		// SAFETY: Valid times on the owning thread.
-		unsafe {
-			self.player.seekToTime_toleranceBefore_toleranceAfter(
-				time(seconds.clamp(0.0, self.duration)),
-				tolerance,
-				tolerance,
-			);
+		// SAFETY: Valid times, on the main thread.
+		self.with(|main| unsafe {
+			main.player
+				.seekToTime_toleranceBefore_toleranceAfter(target, tolerance, tolerance);
+		});
+	}
+
+	/// Changes the loader's budget and passes it on.
+	fn budget(&self, change: impl FnOnce(&mut Pace)) {
+		let mut pace = self.pace.get();
+		change(&mut pace);
+		pace.granted = pace.base;
+		self.pace.set(pace);
+		self.loader.shared.set_limit(pace.base);
+	}
+
+	/// The item's media time `lead` seconds from now, from the output's view of the item's
+	/// clock; `None` until the item has one.
+	fn media_time(&self, lead: f64) -> Option<CMTime> {
+		// SAFETY: Reading the host clock has no preconditions, and the output converts host
+		// times on any thread.
+		let time = unsafe {
+			let host = mach_absolute_time() as f64 + lead.clamp(0.0, 1.0) * self.ticks;
+			self.output.itemTimeForMachAbsoluteTime(host as i64)
+		};
+		let position = seconds(time)?;
+		// Playback moving on is what lets the loader read on.
+		let mut pace = self.pace.get();
+		let limit = pace.limit(position);
+		if limit >= pace.granted.saturating_add(PACE_STEP) {
+			pace.granted = limit;
+			self.loader.shared.set_limit(limit);
 		}
+		self.pace.set(pace);
+		Some(time)
 	}
 
-	/// Seconds of media played; follows a seek at once.
-	pub fn position(&self) -> f64 {
-		// SAFETY: A plain accessor on the owning thread.
-		seconds(unsafe { self.player.currentTime() })
-			.unwrap_or(0.0)
-			.clamp(0.0, self.duration)
+	/// Seconds of media played, read without leaving this thread; follows a seek once the
+	/// player has moved. `None` until the item is ready.
+	pub fn position(&self) -> Option<f64> {
+		self.media_time(0.0)
+			.and_then(seconds)
+			.map(|position| position.clamp(0.0, self.duration))
 	}
 
+	/// Reads the player's state on the main thread: one hop there and back, so ask a few
+	/// times a second and keep the answer, not once per picture.
 	pub fn status(&self) -> Status {
-		if self.loader.shared.failed() {
+		let (shared, duration) = (&*self.loader.shared, self.duration);
+		if shared.failed() {
 			return Status::Failed(SOURCE_FAILED);
 		}
-		autoreleasepool(|_| {
-			// SAFETY: Plain accessors on the owning thread.
-			unsafe {
-				if self.item.status() == AVPlayerItemStatus::Failed {
-					return Status::Failed(self.loader.failure(self.item.error().as_deref()));
+		// SAFETY: Plain accessors on the main thread.
+		let status = self
+			.with(move |main| unsafe {
+				if main.item.status() == AVPlayerItemStatus::Failed {
+					return Status::Failed(shared.failure(main.item.error().as_deref()));
 				}
-				if self.player.status() == AVPlayerStatus::Failed {
-					return Status::Failed(self.loader.failure(self.player.error().as_deref()));
+				if main.player.status() == AVPlayerStatus::Failed {
+					return Status::Failed(shared.failure(main.player.error().as_deref()));
 				}
-				let control = self.player.timeControlStatus();
+				let control = main.player.timeControlStatus();
 				if control == AVPlayerTimeControlStatus::Playing {
 					Status::Playing
 				} else if control == AVPlayerTimeControlStatus::WaitingToPlayAtSpecifiedRate {
 					Status::Loading
-				} else if self.position() >= self.duration - END_SLACK.min(self.duration / 2.0) {
+				} else if seconds(main.player.currentTime())
+					.is_some_and(|position| position >= duration - END_SLACK.min(duration / 2.0))
+				{
 					Status::Ended
 				} else {
 					Status::Paused
 				}
-			}
-		})
+			})
+			.unwrap_or(Status::Failed(UNSUPPORTED));
+		if status == Status::Loading && shared.starved() {
+			self.budget(Pace::boost);
+		}
+		status
 	}
 
-	/// The picture due `lead` seconds from now, with its media time, if it is one this has
-	/// not handed out yet. Paused and after a seek, that is the picture at the position.
-	pub fn frame(&self, lead: f64) -> Result<Option<(f64, Surface)>, &'static str> {
+	/// The picture due `lead` seconds from now, if it is one this has not handed out yet:
+	/// its media time, the media time that was asked for, and the surface. Paused and after
+	/// a seek, that is the picture at the position. Never leaves the calling thread.
+	pub fn frame(&self, lead: f64) -> Result<Option<(f64, f64, Surface)>, &'static str> {
+		let Some(due) = self.media_time(lead) else {
+			return Ok(None);
+		};
 		autoreleasepool(|_| {
-			// SAFETY: The output's accessors may be called on any thread; `shown` is a valid
-			// out-pointer for the call.
+			// SAFETY: The output may be asked on any thread; `shown` is a valid out-pointer
+			// for the call.
 			unsafe {
-				let Some(now) = seconds(self.player.currentTime()) else {
-					return Ok(None);
-				};
-				let due = time(now + lead.clamp(0.0, 1.0));
 				if !self.output.hasNewPixelBufferForItemTime(due) {
 					return Ok(None);
 				}
@@ -638,7 +876,8 @@ impl Player {
 				};
 				// Not the bounded NV12 IOSurface that was asked for: nothing can show it.
 				let surface = Surface::new(&pixels, self.rotation).ok_or(UNSUPPORTED)?;
-				Ok(Some((seconds(shown).unwrap_or(now), surface)))
+				let asked = seconds(due).unwrap_or(0.0);
+				Ok(Some((seconds(shown).unwrap_or(asked), asked, surface)))
 			}
 		})
 	}
@@ -646,29 +885,21 @@ impl Player {
 
 impl Drop for Player {
 	fn drop(&mut self) {
-		// SAFETY: Plain messages on the owning thread; the item leaves the player before
-		// the loader (dropped next) stops answering it.
-		autoreleasepool(|_| unsafe {
-			self.player.pause();
-			self.item.removeOutput(&self.output);
-			self.player.replaceCurrentItemWithPlayerItem(None);
+		let (Some(bound), output) = (self.main.take(), &*self.output) else {
+			return;
+		};
+		// The item leaves the player, and both are released, on the main thread, before the
+		// loader (dropped after this) stops answering.
+		on_main(move |main| {
+			let objects = bound.get(main);
+			// SAFETY: Plain messages on the main thread.
+			unsafe {
+				objects.player.pause();
+				objects.item.removeOutput(output);
+				objects.player.replaceCurrentItemWithPlayerItem(None);
+			}
+			drop(bound);
 		});
-	}
-}
-
-impl Loader {
-	/// The message for a failed load or item. A stream that failed explains every other
-	/// failure; damaged media is told apart from media the system has no decoder for.
-	fn failure(&self, error: Option<&NSError>) -> &'static str {
-		/// `AVErrorDecodeFailed` and `AVErrorFileFailedToParse`.
-		const DAMAGED: [isize; 2] = [-11821, -11829];
-		if self.shared.failed() {
-			SOURCE_FAILED
-		} else if error.is_some_and(|error| DAMAGED.contains(&error.code())) {
-			INVALID
-		} else {
-			UNSUPPORTED
-		}
 	}
 }
 
@@ -755,5 +986,63 @@ fn video_output(
 			AVPlayerItemVideoOutput::alloc(),
 			Some(&settings),
 		))
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// A request is never answered past the window or the stream, whatever it asks for.
+	#[test]
+	fn requests_are_answered_within_the_window_and_the_stream() {
+		let len = 10 * WINDOW;
+		// To the end of the resource, and a length longer than the window.
+		assert_eq!(answered(0, 2, true, len), Some((0, WINDOW)));
+		assert_eq!(answered(5, isize::MAX, false, len), Some((5, 5 + WINDOW)));
+		assert_eq!(answered(100, 50, false, len), Some((100, 150)));
+		// The tail, a length past the end, and nothing at the very end.
+		assert_eq!(
+			answered(len as i64 - 10, 4096, true, len),
+			Some((len - 10, len))
+		);
+		assert_eq!(answered(len as i64, 1, false, len), Some((len, len)));
+		assert_eq!(answered(len as i64 + 1, 1, false, len), None);
+		assert_eq!(answered(-1, 1, false, len), None);
+		assert_eq!(answered(0, -1, false, len), None);
+		assert_eq!(
+			answered(i64::MAX, isize::MAX, true, u64::MAX),
+			Some((i64::MAX as u64, i64::MAX as u64 + WINDOW))
+		);
+	}
+
+	/// The budget follows playback at a little over the average rate, a seek starts a new
+	/// burst from what was served, and the position from before a backward seek buys nothing.
+	#[test]
+	fn the_loading_budget_follows_playback_and_seeks() {
+		// 60 MiB over 60 s; the header took 1 MiB.
+		let mib = 1024 * 1024;
+		let mut pace = Pace::new(60 * mib, 60.0, mib);
+		let burst = (FORWARD_BUFFER as u64) * mib;
+		assert_eq!(pace.limit(0.0), mib + burst);
+		let played = pace.limit(10.0) - (mib + burst);
+		assert_eq!(played, (10.0 * PACE_SLACK * mib as f64) as u64);
+		// Seeking back from 50 s to 2 s with 40 MiB served: the stale position is ignored
+		// until the player has arrived.
+		pace.seek(2.0, 40 * mib);
+		assert_eq!(pace.limit(50.0), 40 * mib + burst);
+		assert_eq!(
+			pace.limit(2.1),
+			40 * mib + burst + (0.1 * PACE_SLACK * mib as f64) as u64
+		);
+		assert!(
+			pace.limit(50.0) > 90 * mib,
+			"an arrived player is followed again"
+		);
+		// A short file gets the minimum burst, and a waiting player gets one more window.
+		let mut short = Pace::new(100_000, 3.0, 0);
+		assert_eq!(short.limit(0.0), MIN_BURST);
+		short.boost();
+		assert_eq!(short.limit(0.0), MIN_BURST + WINDOW);
 	}
 }
