@@ -4595,6 +4595,16 @@ server-notifications-unknown = Some settings are unavailable. Saving changes onl
 server-notifications-offline = Reconnect to change notification settings.
 server-notifications-save = Save changes
 server-notifications-saving = Saving…
+server-privacy-title = Privacy Settings
+server-privacy-dms = Direct Messages
+server-privacy-dms-detail = Allow DMs from other members in this server
+server-privacy-requests = Message requests
+server-privacy-requests-detail = Filter messages from server members you may not know.
+server-privacy-activity = Share my activity
+server-privacy-activity-detail = Share activity information from games and connected apps I use, including when and how I engage.
+server-privacy-joining = Activity joining
+server-privacy-joining-detail = Allow users to join your activity in this server.
+server-privacy-done = Done
 
 search-page-label = Page
 search-page-previous = Previous page

@@ -2621,6 +2621,18 @@ impl Desktop {
 			messaging.preview_server_notifications(&mut state, guild);
 		}
 		#[cfg(feature = "demo")]
+		if demo
+			&& std::env::args().any(|arg| arg == "--demo-server-privacy")
+			&& let Some(guild) = state.guilds.first().map(|g| g.id)
+		{
+			// DMs off shows the dependent message request switch dimmed.
+			state.request_messaging_permissions();
+			state.update_messaging_permissions(
+				model::messaging_permissions::Change::AllowGuildDms(guild, false),
+			);
+			messaging.preview_server_privacy(&mut state, guild);
+		}
+		#[cfg(feature = "demo")]
 		if demo_loading {
 			// Withhold artwork before the first frame paints it; the per-frame hold keeps it so.
 			if !demo_loading_partial {
