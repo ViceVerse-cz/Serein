@@ -1699,14 +1699,36 @@ fn preview_label(
 		}
 		offset += len;
 	}
-	job.append(&text[plain..], 0.0, format);
-	let (pos, galley, response) = egui::Label::new(job)
+	job.append(&text[plain..], 0.0, format.clone());
+	let (pos, mut galley, response) = egui::Label::new(job)
 		.truncate()
 		.selectable(false)
 		.layout_in_ui(ui);
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
 	if !ui.is_rect_visible(response.rect) {
 		return;
+	}
+	// epaint inherits the elided glyph's format, which is invisible for an emoji slot.
+	if galley.elided
+		&& let Some(row) = galley.rows.last()
+		&& row
+			.glyphs
+			.last()
+			.is_some_and(|glyph| glyph.chr == '\u{2026}' && glyph.line_height < glyph.font_height)
+	{
+		let mut job = galley.job.as_ref().clone();
+		let cut = job
+			.text
+			.char_indices()
+			.nth(row.glyphs.len() - 1)
+			.map_or(job.text.len(), |(offset, _)| offset);
+		job.text.truncate(cut);
+		job.sections.retain_mut(|section| {
+			section.byte_range.end = section.byte_range.end.min(egui::text::ByteIndex(cut));
+			section.byte_range.start < section.byte_range.end
+		});
+		job.append("\u{2026}", 0.0, format);
+		galley = ui.painter().layout_job(job);
 	}
 	ui.painter().galley(pos, galley.clone(), color);
 	let mut slots = slots.into_iter();
@@ -1723,6 +1745,9 @@ fn preview_label(
 				+ row.pos.to_vec2()
 				+ egui::vec2(glyph.pos.x + glyph.advance_width / 2.0, row.size.y / 2.0);
 			let rect = egui::Rect::from_center_size(center, egui::Vec2::splat(size));
+			if !ui.is_rect_visible(rect) {
+				continue;
+			}
 			let image = if let Some(id) = custom {
 				images.custom_emoji(ui.ctx(), id, token.starts_with("<a:"), size, demo)
 			} else {
@@ -2317,7 +2342,11 @@ fn ago(id: Id, now: time::OffsetDateTime) -> String {
 mod tests {
 	#[test]
 	fn forum_preview_loads_only_custom_emoji_that_fit() {
-		for (width, visible) in [(340.0, true), (30.0, false)] {
+		for (width, clip_right, visible) in [
+			(340.0, 340.0, true),
+			(30.0, 30.0, false),
+			(340.0, 40.0, false),
+		] {
 			let ctx = egui::Context::default();
 			let mut avatars = super::Avatars::default();
 			let output = ctx.run_ui(
@@ -2329,6 +2358,9 @@ mod tests {
 					..Default::default()
 				},
 				|ui| {
+					let mut clip = ui.clip_rect();
+					clip.max.x = clip.max.x.min(clip_right);
+					ui.set_clip_rect(clip);
 					super::preview_label(
 						ui,
 						(&mut avatars, true),
@@ -2341,6 +2373,45 @@ mod tests {
 			assert_eq!(avatars.texture_id("emoji-9002").is_some(), visible);
 			output.drop_without_applying_deltas();
 		}
+	}
+
+	#[test]
+	fn forum_preview_keeps_the_ellipsis_visible_when_it_replaces_an_emoji() {
+		let ctx = egui::Context::default();
+		assert!((24..72).any(|width| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(width as f32, 100.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					super::preview_label(
+						ui,
+						(&mut super::Avatars::default(), true),
+						"A<:synthetic:9002> longer text",
+						egui::FontId::proportional(14.0),
+						egui::Color32::WHITE,
+					);
+				},
+			);
+			let repaired = output.shapes.iter().any(|shape| {
+				let egui::Shape::Text(text) = &shape.shape else {
+					return false;
+				};
+				text.galley.job.text.ends_with('\u{2026}')
+					&& text
+						.galley
+						.job
+						.sections
+						.last()
+						.is_some_and(|section| section.format.color == egui::Color32::WHITE)
+			});
+			output.drop_without_applying_deltas();
+			repaired
+		}));
 	}
 
 	use super::*;

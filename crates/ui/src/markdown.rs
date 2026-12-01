@@ -913,6 +913,9 @@ impl EditMarker {
 		let label = crate::i18n::translate("timeline-show-with-scroll-edited");
 		let font = egui::TextStyle::Small.resolve(ui.style());
 		let galley = ui.fonts_mut(|fonts| fonts.layout_no_wrap(label.clone(), font, colors.muted));
+		if ui.layout().main_wrap && galley.size().x > ui.available_size_before_wrap().x {
+			ui.end_row();
+		}
 		let height = if ui.layout().is_horizontal() {
 			ui.cursor().height().max(galley.size().y)
 		} else {
@@ -1856,6 +1859,7 @@ impl Formatted {
 					}
 				};
 				let mut start = 0;
+				let mut edited = edited;
 				// A formatted LTR paragraph is classified once, rather than rescanning
 				// its remaining suffix for every inline style or action.
 				let mut ltr_until = 0;
@@ -1875,6 +1879,11 @@ impl Formatted {
 							quoted_spans = &quoted_spans[..quoted_spans.len() - 1];
 						}
 						if !quoted_spans.is_empty() {
+							let quote_marker = if start + count == spans.len() {
+								edited.take()
+							} else {
+								None
+							};
 							// Keep the full block height before an emoji's zero-width reservation
 							// or a wrapped label can reset this horizontal flow's current row.
 							ui.end_row();
@@ -1893,7 +1902,13 @@ impl Formatted {
 											bottom: 2,
 										})
 										.show(ui, |ui| {
-											self.show_run(ui, quoted_spans, render, true, None);
+											self.show_run(
+												ui,
+												quoted_spans,
+												render,
+												true,
+												quote_marker,
+											);
 										});
 									let rect = block.response.rect;
 									ui.painter().rect_filled(
@@ -2312,7 +2327,7 @@ impl Formatted {
 					start += count;
 				}
 				if let Some(marker) = edited {
-					if !spans.is_empty() {
+					if !spans.is_empty() && ui.available_size_before_wrap().x >= 4.0 {
 						ui.add_space(4.0);
 					}
 					marker.show(ui);
@@ -3789,67 +3804,96 @@ mod tests {
 				_ => None,
 			}
 		}
+		for content in [
+			"A **short** edited message.",
+			"> A **short** edited message.",
+		] {
+			let ctx = egui::Context::default();
+			ctx.all_styles_mut(|style| {
+				style.interaction.tooltip_delay = 0.0;
+				style.interaction.show_tooltips_only_when_still = false;
+			});
+			let parsed = super::Formatted::parse(content);
+			let mut avatars = crate::avatars::Avatars::default();
+			let mut draw = |time, events| {
+				ctx.run_ui(
+					egui::RawInput {
+						time: Some(time),
+						events,
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(540.0, 260.0),
+						)),
+						..Default::default()
+					},
+					|ui| {
+						let mut surface = crate::select::Surface::new(ui, "body");
+						parsed.show_body(
+							ui,
+							&mut None,
+							&[],
+							None,
+							&mut crate::profiles::ProfileSession::default(),
+							(&[], &mut None, &[], &[]),
+							(&mut avatars, true, &mut 0),
+							&mut surface,
+							"",
+							crate::design::MessageCardSurface::Conversation,
+							Some(super::EditMarker(Some(0))),
+						);
+						surface.finish(ui);
+					},
+				)
+			};
+			let label = crate::i18n::translate("timeline-show-with-scroll-edited");
+			let initial = draw(0.0, vec![]);
+			let find = |label| {
+				initial
+					.shapes
+					.iter()
+					.find_map(|shape| bounds(&shape.shape, label))
+			};
+			let text = find("A short edited message.").expect("message");
+			let edited = find(&label).expect("edited marker");
+			assert!(edited.left() >= text.right());
+			assert!((edited.center().y - text.center().y).abs() <= 1.0);
+			initial.drop_without_applying_deltas();
+			draw(1.0, vec![egui::Event::PointerMoved(edited.center())])
+				.drop_without_applying_deltas();
+			let hovered = draw(2.0, vec![]);
+			let timestamp = crate::local_time::full(time::OffsetDateTime::UNIX_EPOCH);
+			assert!(
+				hovered
+					.shapes
+					.iter()
+					.any(|shape| bounds(&shape.shape, &timestamp).is_some())
+			);
+			hovered.drop_without_applying_deltas();
+		}
+	}
+
+	#[test]
+	fn edited_marker_wraps_without_inheriting_the_previous_rows_height() {
 		let ctx = egui::Context::default();
-		ctx.all_styles_mut(|style| {
-			style.interaction.tooltip_delay = 0.0;
-			style.interaction.show_tooltips_only_when_still = false;
-		});
-		let content = "A **short** edited message.";
-		let parsed = super::Formatted::parse(content);
-		let mut avatars = crate::avatars::Avatars::default();
-		let mut draw = |time, events| {
-			ctx.run_ui(
-				egui::RawInput {
-					time: Some(time),
-					events,
-					screen_rect: Some(egui::Rect::from_min_size(
-						egui::Pos2::ZERO,
-						egui::vec2(540.0, 260.0),
-					)),
-					..Default::default()
-				},
+		let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+			ui.allocate_ui_with_layout(
+				egui::vec2(160.0, 0.0),
+				egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
 				|ui| {
-					let mut surface = crate::select::Surface::new(ui, "body");
-					parsed.show_body(
-						ui,
-						&mut None,
-						&[],
-						None,
-						&mut crate::profiles::ProfileSession::default(),
-						(&[], &mut None, &[], &[]),
-						(&mut avatars, true, &mut 0),
-						&mut surface,
-						"",
-						crate::design::MessageCardSurface::Conversation,
-						Some(super::EditMarker(Some(0))),
+					ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+					let (_, previous) = ui.allocate_exact_size(
+						egui::vec2(ui.available_width(), 80.0),
+						egui::Sense::hover(),
 					);
-					surface.finish(ui);
+					let wrapped = super::EditMarker(None).show(ui);
+					assert!(wrapped.rect.top() >= previous.rect.bottom());
+					let font = egui::TextStyle::Small.resolve(ui.style());
+					let line_height = ui.fonts_mut(|fonts| fonts.row_height(&font));
+					assert!(wrapped.rect.height() < 2.0 * line_height);
 				},
-			)
-		};
-		let label = crate::i18n::translate("timeline-show-with-scroll-edited");
-		let initial = draw(0.0, vec![]);
-		let find = |label| {
-			initial
-				.shapes
-				.iter()
-				.find_map(|shape| bounds(&shape.shape, label))
-		};
-		let text = find("A short edited message.").expect("message");
-		let edited = find(&label).expect("edited marker");
-		assert!(edited.left() >= text.right());
-		assert!((edited.center().y - text.center().y).abs() <= 1.0);
-		initial.drop_without_applying_deltas();
-		draw(1.0, vec![egui::Event::PointerMoved(edited.center())]).drop_without_applying_deltas();
-		let hovered = draw(2.0, vec![]);
-		let timestamp = crate::local_time::full(time::OffsetDateTime::UNIX_EPOCH);
-		assert!(
-			hovered
-				.shapes
-				.iter()
-				.any(|shape| bounds(&shape.shape, &timestamp).is_some())
-		);
-		hovered.drop_without_applying_deltas();
+			);
+		});
+		output.drop_without_applying_deltas();
 	}
 
 	#[test]
