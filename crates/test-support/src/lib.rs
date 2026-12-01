@@ -1197,6 +1197,23 @@ pub fn embed_spacing_demo_state() -> State {
 	state
 }
 
+/// A synthetic thread starter and neighboring messages for native thread-card screenshots.
+pub fn thread_card_demo_state() -> State {
+	let mut state = demo_state();
+	let parent = Id(20);
+	let thread = Id(28);
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut starter = message(thread.0, parent);
+	starter.flags = model::HAS_THREAD;
+	starter.content = "Share a little about yourself in the introductions thread.".into();
+	state.timeline.insert(starter, false, false).unwrap();
+	let mut next = message(thread.0 + 1, parent);
+	next.content = "Welcome to the demo server!".into();
+	state.timeline.insert(next, false, false).unwrap();
+	state
+}
+
 /// Additional native chat scenario: fixed dates, grouped authors and unread events.
 pub fn chat_demo_state() -> State {
 	let mut state = demo_state();

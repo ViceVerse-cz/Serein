@@ -734,93 +734,93 @@ fn thread_card(
 	card: ThreadCard<'_>,
 	colors: &crate::design::Palette,
 ) -> (egui::Response, bool) {
-	let width = ui.available_width();
+	const LEADING: f32 = 48.0;
+	const TRAILING: f32 = 16.0;
+	const COUNT_GAP: f32 = 8.0;
+	const TIME_GAP: f32 = 12.0;
+	const AVATAR_AND_GAP: f32 = 28.0;
+	const PREVIEW_GAP: f32 = 8.0;
+	let available = ui.available_width().max(0.0);
+	let inner = (available - LEADING - TRAILING).max(0.0);
+	let layout = |text: RichText, width: f32| {
+		egui::WidgetText::from(text).into_galley(
+			ui,
+			Some(egui::TextWrapMode::Truncate),
+			width.max(0.0),
+			egui::FontSelection::Default,
+		)
+	};
+	let time = card.latest.filter(|id| id.0 != 0).map(|id| {
+		layout(
+			RichText::new(crate::local_time::ago(timestamp(id)))
+				.size(12.0)
+				.color(colors.muted),
+			inner * 0.4,
+		)
+	});
+	let time_space = time.as_ref().map_or(0.0, |time| time.size().x + TIME_GAP);
+	let heading_time = if card.last.is_none() { time_space } else { 0.0 };
+	let heading = inner - heading_time;
+	let count = card.count.map(|count| {
+		// An empty thread has no count yet; a chevron would promise a list it cannot open.
+		let (label, color) = if count == 0 {
+			(thread_count(0), colors.muted)
+		} else {
+			(format!("{} ›", thread_count(count)), colors.link)
+		};
+		layout(RichText::new(label).size(12.5).color(color), heading * 0.5)
+	});
+	let count_space = count
+		.as_ref()
+		.map_or(0.0, |count| count.size().x + COUNT_GAP);
+	let title = card.name.map(|name| {
+		layout(
+			crate::design::semibold(ui, name, 14.5).color(colors.text_strong),
+			heading - count_space,
+		)
+	});
+	// Lay out each row at the available width, then size the card to the wider row.
+	let last = card.last.map(|message| {
+		let color = state
+			.message_author_colors(message)
+			.map_or(colors.text_strong, |role| {
+				crate::design::role_name_color(role.primary, colors.chat, colors.text_strong)
+			});
+		let preview_space = inner - time_space - AVATAR_AND_GAP - PREVIEW_GAP;
+		let author = layout(
+			crate::design::medium(ui, state.message_author_name(message), 12.5).color(color),
+			preview_space * 0.45,
+		);
+		let text_left = AVATAR_AND_GAP + author.size().x + PREVIEW_GAP;
+		let text = layout(
+			RichText::new(card.text.unwrap_or_default())
+				.size(12.5)
+				.color(colors.muted),
+			preview_space - author.size().x,
+		);
+		(author, color, text, text_left)
+	});
+	let heading_width = title
+		.as_ref()
+		.map_or(0.0, |title| title.size().x + count_space + heading_time);
+	let preview_width = last.as_ref().map_or(0.0, |(_, _, text, text_left)| {
+		text_left + text.size().x + time_space
+	});
+	let width = (LEADING + heading_width.max(preview_width) + TRAILING).min(available);
 	let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 64.0), egui::Sense::click());
 	let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
 	let visible = ui.is_rect_visible(rect);
 	if visible {
 		let frame = crate::design::interactive_card_frame(ui, &response);
 		ui.painter().add(frame.paint(rect));
-		let left = rect.left() + 48.0;
-		let right = rect.right() - 16.0;
-		let inner = (right - left).max(1.0);
+		let painter = ui.painter().with_clip_rect(rect);
+		let left = rect.left() + LEADING;
+		let right = rect.right() - TRAILING;
 		let icon = egui::Rect::from_center_size(
 			egui::pos2(rect.left() + 26.0, rect.center().y),
 			egui::Vec2::splat(20.0),
 		);
-		crate::icons::paint(ui.painter(), crate::icons::Icon::Thread, icon, colors.muted);
-		let count = card.count.map(|count| {
-			// An empty thread has no count yet; a chevron would promise a list it cannot open.
-			let (label, color) = if count == 0 {
-				(thread_count(0), colors.muted)
-			} else {
-				(format!("{} ›", thread_count(count)), colors.link)
-			};
-			egui::WidgetText::from(RichText::new(label).size(12.5).color(color)).into_galley(
-				ui,
-				Some(egui::TextWrapMode::Truncate),
-				inner,
-				egui::FontSelection::Default,
-			)
-		});
-		let title = card.name.map(|name| {
-			let reserved = count.as_ref().map_or(0.0, |count| count.size().x + 8.0);
-			egui::WidgetText::from(
-				crate::design::semibold(ui, name, 14.5).color(colors.text_strong),
-			)
-			.into_galley(
-				ui,
-				Some(egui::TextWrapMode::Truncate),
-				(inner - reserved).max(40.0),
-				egui::FontSelection::Default,
-			)
-		});
-		let time = card.latest.filter(|id| id.0 != 0).map(|id| {
-			egui::WidgetText::from(
-				RichText::new(crate::local_time::ago(timestamp(id)))
-					.size(12.0)
-					.color(colors.muted),
-			)
-			.into_galley(
-				ui,
-				Some(egui::TextWrapMode::Truncate),
-				inner,
-				egui::FontSelection::Default,
-			)
-		});
-		// The preview line: the author's avatar and name, then the message's first line.
-		let last = card.last.map(|message| {
-			let color = state
-				.message_author_colors(message)
-				.map_or(colors.text_strong, |role| {
-					crate::design::role_name_color(role.primary, colors.chat, colors.text_strong)
-				});
-			let author = egui::WidgetText::from(
-				crate::design::medium(ui, state.message_author_name(message), 12.5).color(color),
-			)
-			.into_galley(
-				ui,
-				Some(egui::TextWrapMode::Truncate),
-				(inner * 0.45).max(40.0),
-				egui::FontSelection::Default,
-			);
-			let text_left = 28.0 + author.size().x + 8.0;
-			let text_width =
-				(inner - text_left - time.as_ref().map_or(0.0, |time| time.size().x) - 12.0)
-					.max(24.0);
-			let text = egui::WidgetText::from(
-				RichText::new(card.text.unwrap_or_default())
-					.size(12.5)
-					.color(colors.muted),
-			)
-			.into_galley(
-				ui,
-				Some(egui::TextWrapMode::Truncate),
-				text_width,
-				egui::FontSelection::Default,
-			);
-			(author, color, text, text_left)
-		});
+		crate::icons::paint(&painter, crate::icons::Icon::Thread, icon, colors.muted);
 		let title_height = title.as_ref().map_or(0.0, |title| title.size().y);
 		let title_y = match (title.as_ref(), last.as_ref()) {
 			(Some(_), Some(_)) => rect.top() + 9.0,
@@ -833,10 +833,9 @@ fn thread_card(
 			_ => 0.0,
 		};
 		if let Some(title) = title {
-			ui.painter()
-				.galley(egui::pos2(left, title_y), title.clone(), colors.text_strong);
+			painter.galley(egui::pos2(left, title_y), title.clone(), colors.text_strong);
 			if let Some(count) = count {
-				ui.painter().galley(
+				painter.galley(
 					egui::pos2(
 						left + title.size().x + 8.0,
 						title_y + (title.size().y - count.size().y) / 2.0,
@@ -849,7 +848,7 @@ fn thread_card(
 			if last.is_none()
 				&& let Some(time) = &time
 			{
-				ui.painter().galley(
+				painter.galley(
 					egui::pos2(
 						right - time.size().x,
 						title_y + (title.size().y - time.size().y) / 2.0,
@@ -860,23 +859,28 @@ fn thread_card(
 			}
 		}
 		if let (Some(message), Some((author, color, text, text_left))) = (card.last, last) {
-			avatars.paint_user(
-				ui,
-				&message.author,
-				20.0,
-				egui::Rect::from_min_size(egui::pos2(left, preview_y), egui::Vec2::splat(20.0)),
-				state.demo,
-			);
+			if left + 20.0 <= right {
+				avatars.paint_user(
+					ui,
+					&message.author,
+					20.0,
+					egui::Rect::from_min_size(egui::pos2(left, preview_y), egui::Vec2::splat(20.0)),
+					state.demo,
+				);
+			}
 			let baseline = preview_y + (20.0 - author.size().y) / 2.0;
-			ui.painter()
-				.galley(egui::pos2(left + 28.0, baseline), author.clone(), color);
-			ui.painter().galley(
+			painter.galley(
+				egui::pos2(left + AVATAR_AND_GAP, baseline),
+				author.clone(),
+				color,
+			);
+			painter.galley(
 				egui::pos2(left + text_left, baseline),
 				text.clone(),
 				colors.muted,
 			);
 			if let Some(time) = time {
-				ui.painter().galley(
+				painter.galley(
 					egui::pos2(
 						right - time.size().x,
 						preview_y + (20.0 - time.size().y) / 2.0,
@@ -8119,6 +8123,53 @@ mod tests {
 		assert_eq!(view.starter_row, Some(thread));
 		assert!(shown.contains(&Id(thread.0 + 10)));
 	}
+	#[test]
+	fn thread_card_fits_its_preview_and_is_bounded_by_the_chat_width() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let state = test_support::demo_state();
+		let mut avatars = crate::avatars::Avatars::default();
+		let reply = test_support::message(31, Id(28));
+		let mut layout = |width, text: &str| {
+			let mut size = egui::Vec2::ZERO;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(width, 160.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					let colors = crate::design::palette(ui);
+					let (card, _) = thread_card(
+						ui,
+						&state,
+						&mut avatars,
+						ThreadCard {
+							name: Some("Introductions"),
+							count: Some(4),
+							last: Some(&reply),
+							text: Some(text),
+							latest: Some(Id(1_547_722_335_191_040_000)),
+						},
+						&colors,
+					);
+					size = card.rect.size();
+				},
+			);
+			output.drop_without_applying_deltas();
+			size
+		};
+		let short = layout(900.0, "Hello");
+		let long = "A longer synthetic preview for the inline thread card. ".repeat(5);
+		let wide = layout(900.0, &long);
+		let narrow = layout(230.0, &long);
+		assert!(short.x < wide.x && wide.x <= 900.0);
+		assert!(narrow.x <= 230.0 && narrow.x < wide.x);
+		assert_eq!(short.y, narrow.y);
+	}
+
 	#[test]
 	fn an_unloaded_thread_starter_offers_its_thread_card() {
 		let ctx = egui::Context::default();
