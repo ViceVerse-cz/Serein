@@ -2260,7 +2260,8 @@ frames and playback-state changes request immediate repaint.
   decide which codecs play. Output is 48 kHz stereo PCM and NV12/I420 pictures (caps
   colorimetry) with orientation tags applied.
 
-The macOS system player hands over 8-bit BT.709 4:2:0 surfaces, converting HDR itself.
+The macOS system player hands over 8-bit 4:2:0 surfaces in the stream's own matrix and
+range, and converts PQ, HLG and BT.2020 sources to BT.709 SDR itself.
 VideoToolbox (attachments and live) and GStreamer hand over their native 4:2:0 planes;
 the renderer converts them to RGB on the GPU with the tagged BT.601/BT.709/BT.2020/SMPTE 240M
 matrix and range (BT.2020 gets its matrix only, no HDR tone mapping)

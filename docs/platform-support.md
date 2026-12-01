@@ -566,7 +566,15 @@ left waiting for data is given more. On a synthetic 60-second, 6 Mbit/s 1080p60 
 was 18 MiB read ten seconds into playback, where the unpaced player had read 38 MiB; what
 AVFoundation then keeps in memory is its own. The player and its item are created,
 controlled and released on the main thread; pictures are pulled on the playback thread as
-8-bit BT.709 IOSurfaces, and HDR sources are converted to SDR by AVFoundation. A seek first
+8-bit IOSurfaces. An SDR source's pictures keep the decoder's own YCbCr, range and colour
+tags, so nothing is converted and the renderer applies the tagged matrix as for the owned
+lane; a source whose header or track description says PQ, HLG or BT.2020 is converted to
+BT.709 SDR by AVFoundation. Spatial audio rendering is turned off for these players. The
+item's clock is read from the output about four times a second while it runs and carried
+on by the host clock in between. On a synthetic 1080p60 H.264 clip in release demo builds
+the system lane used about 1.4 points of a core more than the owned lane (17.4% against
+16.0%, three alternating runs each on a machine that was otherwise in use) and 40 MiB more
+resident memory, 32 MiB of it AVFoundation's own byte cache. A seek first
 lands on a keyframe within a quarter second of the target when there is one, then on the
 exact picture once seeking stops. Idle-stage posters and everything else that pulls single
 pictures use the owned lane on macOS, which decodes MP4 H.264 and HEVC through VideoToolbox

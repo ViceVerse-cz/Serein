@@ -1559,7 +1559,8 @@ On the macOS system lane AVFoundation holds the encoded bytes it has read and it
 pictures itself; Serein answers its reads in chunks of at most 256 KiB through one buffer,
 holds at most 16 pending requests, and paces the total as described in
 [platform support](platform-support.md#attachment-video-lanes). On a synthetic 1080p60 clip
-the demo app's resident memory was about 65 MiB higher than with the earlier decoder.
+the demo app's resident memory was about 40 MiB higher than on the owned lane, 32 MiB of
+it AVFoundation's byte cache.
 
 
 ### Friends overview
