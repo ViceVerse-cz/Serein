@@ -52,6 +52,7 @@ impl Settings {
 			update_nightly: ui.updates.nightly,
 			notification_options: ui.notification_options,
 			show_hidden_channels: ui.show_hidden_channels,
+			text_sizes: ui.text_sizes,
 			hide_nitro_emojis: ui.hide_nitro_emojis,
 			convert_emoticons: ui.convert_emoticons,
 			hide_blocked_messages: ui.hide_blocked_messages,
@@ -91,6 +92,8 @@ impl Settings {
 			time_format: ui.time_format,
 			diagnostics_log: ui.diagnostics_log,
 			setup_done: !ui.setup_pending,
+			grouped_plugins: ui.extensions.grouped().iter().cloned().collect(),
+			plugin_bar_left: ui.extensions.bar_left,
 		};
 		if value != self.current {
 			self.state.touched = true;
@@ -111,6 +114,7 @@ impl Settings {
 		ui.updates.nightly = value.update_nightly;
 		ui.notification_options = value.notification_options;
 		ui.show_hidden_channels = value.show_hidden_channels;
+		ui.text_sizes = value.text_sizes;
 		ui.hide_nitro_emojis = value.hide_nitro_emojis;
 		ui.convert_emoticons = value.convert_emoticons;
 		ui.hide_blocked_messages = value.hide_blocked_messages;
@@ -150,6 +154,9 @@ impl Settings {
 		ui.image_cache = value.image_cache;
 		ui.time_format = value.time_format;
 		ui.diagnostics_log = value.diagnostics_log;
+		ui.extensions
+			.set_grouped(value.grouped_plugins.iter().cloned().collect());
+		ui.extensions.bar_left = value.plugin_bar_left;
 		// Unreadable preferences fall back to defaults; never nag with setup on every launch.
 		ui.setup_pending = self.loaded && !value.setup_done;
 		ui::local_time::set_format(ui.time_format, ui.language);

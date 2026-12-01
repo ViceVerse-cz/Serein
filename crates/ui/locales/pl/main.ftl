@@ -92,6 +92,10 @@ your-account = Twoje konto
 reconnecting = Ponowne łączenie…
 hide-chat = Ukryj czat
 show-chat = Pokaż czat
+settings-text-sizes = Rozmiar tekstu
+settings-text-size-chat = Wiadomości na czacie
+settings-text-size-channels = Lista kanałów
+settings-text-size-members = Lista członków
 search-conversation = Przeszukaj tę rozmowę
 show-member-list = Pokaż listę członków
 pinned-messages = Przypięte wiadomości
@@ -900,6 +904,10 @@ emoji-picker-search-emoji = Znajdź idealne emoji
 # Context: popup
 emoji-picker-search-emoji-label = Wyszukaj emoji według nazwy
 # Context: popup
+emoji-picker-search-favorites = Szukaj w ulubionych
+
+emoji-picker-search-favorites-label = Szukaj w ulubionych GIF-ach
+
 emoji-picker-search-gifs-label = Szukaj GIF-ów na KLIPY
 # Context: popup
 emoji-picker-search-klipy = Szukaj w KLIPY
@@ -935,6 +943,12 @@ extensions-ui-card-body-enabled = Włączony
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Zakończ usuwanie tego rozszerzenia i jego danych lokalnych.
 # Context: card_body
 extensions-ui-card-body-open-tool = Otwórz narzędzie
+# Context: card_body
+extensions-ui-card-body-ungrouped = Pokaż pozycje bez grupowania
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Umieść pozycje tej wtyczki bezpośrednio w menu, pasku wiadomości i pasku pisania zamiast pod jej nazwą w Extensions lub Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Przyciski wtyczek po lewej
 # Context: card_body
 extensions-ui-card-body-plugin = Wtyczka
 # Context: card_body
@@ -2083,8 +2097,6 @@ profile-edit-show-you-have-unsaved-changes = Masz niezapisane zmiany.
 profiles-activity-card-activity-options = Opcje aktywności
 # Context: activity_card
 profiles-activity-card-copy-activity = Kopiuj aktywność
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Słuchanie Spotify
 # Context: activity_row
 profiles-activity-row-show = Pokaż
 # Context: activity_verb
@@ -4820,6 +4832,14 @@ text-menu-cut = Wytnij
 text-menu-copy = Kopiuj
 text-menu-paste = Wklej
 text-menu-select-all = Zaznacz wszystko
+# Context: text_menu
+spelling-no-suggestions = Brak sugestii
+# Context: text_menu
+spelling-add-to-dictionary = Dodaj do słownika
+# Context: text_menu
+spelling-check-spelling = Sprawdzanie pisowni
+# Context: text_menu
+spelling-languages = Języki
 # Context: media_box
 forum-composer-attached-files =
     { $count ->
@@ -5000,9 +5020,9 @@ invites-show-in-voice = Na kanale głosowym: { $count }
 invites-show-members-see-voice = Tylko członkowie serwera mogą zobaczyć uczestników kanału głosowego
 invites-show-established = Utworzono { $date }
 reading-chat-reading-settings-hide-blocked-messages = Ukrywaj wiadomości zablokowanych użytkowników
-reading-chat-reading-settings-hide-blocked-messages-description = Ukrywaj na tym urządzeniu wiadomości zablokowanych osób. Wiadomości pozostaną na Discordzie i zachowają oznaczenia przeczytania.
+reading-chat-reading-settings-hide-blocked-messages-description = Domyślnie wiadomości zablokowanych osób są zwinięte w wiersz „Zablokowane wiadomości”. Włącz, aby całkowicie usunąć te wiersze na tym urządzeniu. Wiadomości pozostaną na Discordzie i zachowają oznaczenia przeczytania.
 reading-chat-reading-settings-hide-ignored-messages = Ukrywaj również wiadomości ignorowanych użytkowników
-reading-chat-reading-settings-hide-ignored-messages-description = Uwzględniaj ignorowanych autorów w lokalnym filtrze. Nie ukrywaj wiadomości, jeśli stan relacji z autorem jest nieznany.
+reading-chat-reading-settings-hide-ignored-messages-description = Całkowicie usuwaj także wiadomości ignorowanych osób zamiast zwijać je w wiersz „Zignorowane wiadomości”. Nie ukrywaj ani nie zwijaj wiadomości, jeśli stan relacji z autorem jest nieznany.
 reading-chat-reading-settings-show-server-tags = Wyświetlaj tagi serwerów na czacie
 reading-chat-reading-settings-show-server-tags-description = Pokazuj obok nazwy autora tag serwera wybrany w jego profilu.
 
@@ -5247,3 +5267,42 @@ keybinds-side-modifier-needs-global = Włącz globalne skróty klawiszowe, aby u
 voice-voice-processing-controls-confirm-before-switching-calls = Potwierdzaj przed przełączeniem rozmów
 
 voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Pytaj przed opuszczeniem bieżącej rozmowy w celu dołączenia do innej.
+server-privacy-title = Ustawienia prywatności
+server-privacy-dms = Wiadomości prywatne
+server-privacy-dms-detail = Zezwalaj na wiadomości prywatne od innych członków tego serwera
+server-privacy-requests = Prośby o wiadomość
+server-privacy-requests-detail = Filtruj wiadomości od członków serwera, których możesz nie znać.
+server-privacy-activity = Udostępniaj moją aktywność
+server-privacy-activity-detail = Udostępniaj informacje o aktywności z gier i połączonych aplikacji, w tym kiedy i jak z nich korzystam.
+server-privacy-joining = Dołączanie do aktywności
+server-privacy-joining-detail = Zezwalaj użytkownikom na dołączanie do Twojej aktywności na tym serwerze.
+server-privacy-done = Gotowe
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } zablokowana wiadomość
+        [few] { $count } zablokowane wiadomości
+        [many] { $count } zablokowanych wiadomości
+       *[other] { $count } zablokowanej wiadomości
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } zignorowana wiadomość
+        [few] { $count } zignorowane wiadomości
+        [many] { $count } zignorowanych wiadomości
+       *[other] { $count } zignorowanej wiadomości
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Pokaż wiadomość
+       *[other] Pokaż wiadomości
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Ukryj wiadomość
+       *[other] Ukryj wiadomości
+    }

@@ -92,6 +92,10 @@ your-account = tu cuenta
 reconnecting = Reconectando…
 hide-chat = Ocultar chat
 show-chat = Mostrar chat
+settings-text-sizes = Tamaño del texto
+settings-text-size-chat = Mensajes del chat
+settings-text-size-channels = Lista de canales
+settings-text-size-members = Lista de miembros
 search-conversation = Buscar esta conversación
 show-member-list = Mostrar lista de miembros
 pinned-messages = Mensajes fijados
@@ -935,6 +939,12 @@ extensions-ui-card-body-enabled = Activado
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Termina de eliminar esta extensión y sus datos locales.
 # Context: card_body
 extensions-ui-card-body-open-tool = Abrir herramienta
+# Context: card_body
+extensions-ui-card-body-ungrouped = Mostrar entradas sin agrupar
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Colocar las entradas de este complemento directamente en los menús, la barra del mensaje y la barra de escritura en lugar de bajo su nombre en Extensions o Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Botones de complementos a la izquierda
 # Context: card_body
 extensions-ui-card-body-plugin = Complemento
 # Context: card_body
@@ -2084,8 +2094,6 @@ profile-edit-show-you-have-unsaved-changes = Tienes cambios sin guardar.
 profiles-activity-card-activity-options = Opciones de actividad
 # Context: activity_card
 profiles-activity-card-copy-activity = Copiar actividad
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Escuchando Spotify
 # Context: activity_row
 profiles-activity-row-show = Espectáculo
 # Context: activity_verb
@@ -4822,6 +4830,14 @@ text-menu-cut = Cortar
 text-menu-copy = Copiar
 text-menu-paste = Pegar
 text-menu-select-all = Seleccionar todo
+# Context: text_menu
+spelling-no-suggestions = No hay sugerencias
+# Context: text_menu
+spelling-add-to-dictionary = Añadir al diccionario
+# Context: text_menu
+spelling-check-spelling = Corrector ortográfico
+# Context: text_menu
+spelling-languages = Idiomas
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } archivo adjunto
@@ -4958,3 +4974,28 @@ group-add-title = Agregar amigos al MD
 group-add-subtitle = Elige un amigo para agregarlo a este grupo.
 group-add-full = Este grupo ha alcanzado el límite de 10 personas.
 group-add-confirm = Agregar amigo
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } mensaje bloqueado
+       *[other] { $count } mensajes bloqueados
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } mensaje ignorado
+       *[other] { $count } mensajes ignorados
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Mostrar mensaje
+       *[other] Mostrar mensajes
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Ocultar mensaje
+       *[other] Ocultar mensajes
+    }

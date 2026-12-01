@@ -47,6 +47,7 @@ with #8885, so those three patches were dropped when moving to this revision.
 | 0026 | Serein | `eframe`, `egui-wgpu` | Paint-only frames: the root viewport's last pass is presented again without running the ui, described below. |
 | 0027 | Serein | `egui-winit` | A pasted lone file path also sends the image copied beside it, described under image paste below. |
 | 0028 | Serein | `epaint`, `egui` | `FontTweak::color_transfer_function` gives one face its own coverage ramp, described below. The font tweak UI hunk moved to `style/text_style.rs` (#8977). |
+| 0029 | Serein | `eframe`, `egui-wgpu`, `egui-winit` | Bounds deferred native input and applies managed texture updates and frees while hidden. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -140,6 +141,36 @@ Serein uses it for inline attachment video (`apps/desktop/src/video.rs`), watche
 backend paints this way; `glow` treats the request as a normal repaint, and the web backend
 has no requester. Limits: one frame of meshes stays in memory while a video session exists;
 immediate child viewports are not repainted by a paint-only frame (Serein opens none).
+
+## Serein patch: hidden window memory
+
+Native logic-only passes discard stale input for hidden, unfocused windows, while retaining
+what ends a held state when rendering resumes: focus loss, key, button and touch releases,
+empty modifiers, a pointer that left, the end of a scroll gesture and an empty preedit. Text
+committed while hidden is not replayed: its commit becomes an empty preedit, which only clears
+the composition. Other deferred batches retain at most 256 items per list and 64 MiB of input
+payload. Trimming drops the oldest events first but keeps the last event of each of those
+states (per key and button), a touch's start and its latest other event, and the scroll
+gesture's last start and last end, so egui is not left with one latched or a live touch
+unknown. That holds up to the 256-item cap: keys, buttons and the single states always fit,
+and touches beyond it lose their moves first, then their oldest starts and ends. An IME
+event whose text exceeds the payload budget becomes an empty preedit. A pasted image is
+charged before the text sent beside it only when that text is a lone file path
+(`egui_winit::is_file_reference`, made public for this); other text is a paste of its own.
+This pairing is by adjacency, so an unrelated path pasted directly before an image is
+treated the same. Hovered files describe the latest drag state. The
+winit input adapter combines consecutive raw mouse deltas, including when the app skips
+motion-only repaints.
+
+A window counts as hidden when it reports itself minimized or occluded. The hidden path was
+designed and measured on macOS. winit reports no occlusion on Windows, so a Windows window
+hidden to the tray with `ViewportCommand::Visible(false)` but not minimized can still take
+full passes.
+
+The wgpu backend applies texture updates and frees during logic-only passes without presenting
+a frame. If a paint attempt cannot acquire a surface texture, it still submits queued writes and
+releases retired textures. Texture changes made without a painted pass invalidate the root's kept
+shapes so that the next frame derives its meshes from current state.
 
 ## Serein patch: Windows window-drag repaints
 

@@ -96,6 +96,10 @@ your-account = Ваш аккаунт
 reconnecting = Повторное подключение…
 hide-chat = Скрыть чат
 show-chat = Показать чат
+settings-text-sizes = Размер текста
+settings-text-size-chat = Сообщения чата
+settings-text-size-channels = Список каналов
+settings-text-size-members = Список участников
 search-conversation = Искать в этом разговоре
 show-member-list = Показать список участников
 pinned-messages = Закреплённые сообщения
@@ -955,6 +959,12 @@ extensions-ui-card-body-enabled = Включено
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Завершить удаление этого расширения и его локальных данных.
 # Context: card_body
 extensions-ui-card-body-open-tool = Открыть инструмент
+# Context: card_body
+extensions-ui-card-body-ungrouped = Показывать пункты отдельно
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Размещать пункты этого плагина прямо в меню, панели сообщения и строке ввода, а не под его именем в Extensions или Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Кнопки плагинов слева
 # Context: card_body
 extensions-ui-card-body-plugin = Плагин
 # Context: card_body
@@ -2126,8 +2136,6 @@ profile-edit-show-you-have-unsaved-changes = У вас есть несохран
 profiles-activity-card-activity-options = Параметры активности
 # Context: activity_card
 profiles-activity-card-copy-activity = Копировать активность
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Слушает Spotify
 # Context: activity_row
 profiles-activity-row-show = Показать
 # Context: activity_verb
@@ -2266,9 +2274,9 @@ reading-chat-reading-settings-hide-image-and-gif-links = Скрывать ссы
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Скрывать отдельные ссылки, когда показано превью их изображения или GIF.
 reading-chat-reading-settings-hide-blocked-messages = Скрывать сообщения заблокированных пользователей
-reading-chat-reading-settings-hide-blocked-messages-description = Скрывать в чате сообщения заблокированных авторов на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
+reading-chat-reading-settings-hide-blocked-messages-description = По умолчанию сообщения заблокированных пользователей свёрнуты в строку «Заблокированные сообщения». Включите, чтобы полностью убрать эти строки на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
 reading-chat-reading-settings-hide-ignored-messages = Скрывать также сообщения игнорируемых пользователей
-reading-chat-reading-settings-hide-ignored-messages-description = Добавить игнорируемых авторов в локальный фильтр. Если статус отношений неизвестен, сообщение никогда не скрывается.
+reading-chat-reading-settings-hide-ignored-messages-description = Также полностью убирать сообщения игнорируемых пользователей вместо сворачивания в строку «Игнорируемые сообщения». Если статус отношений неизвестен, сообщение не скрывается и не сворачивается.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Ссылки
 # Context: chat_reading_settings
@@ -4999,6 +5007,15 @@ text-menu-cut = Вырезать
 text-menu-copy = Копировать
 text-menu-paste = Вставить
 text-menu-select-all = Выделить всё
+# Context: text_menu
+spelling-no-suggestions = Нет вариантов
+# Context: text_menu
+spelling-add-to-dictionary = Добавить в словарь
+# Context: text_menu
+spelling-check-spelling = Проверка орфографии
+# Context: text_menu
+spelling-languages = Языки
+spelling-unavailable = Недоступно (снимите и снова поставьте отметку, чтобы повторить)
 # Context: media_box
 forum-composer-attached-files = Прикреплённые файлы: { $count }
 forum-composer-remove-file = Удалить { $file }
@@ -5241,3 +5258,42 @@ group-add-title = Добавить друзей в ЛС
 group-add-subtitle = Выберите друга, которого нужно добавить в эту группу.
 group-add-full = Эта группа достигла лимита в 10 человек.
 group-add-confirm = Добавить друга
+server-privacy-title = Настройки конфиденциальности
+server-privacy-dms = Личные сообщения
+server-privacy-dms-detail = Разрешить личные сообщения от других участников этого сервера
+server-privacy-requests = Запросы на переписку
+server-privacy-requests-detail = Фильтровать сообщения от участников сервера, которых вы можете не знать.
+server-privacy-activity = Делиться моей активностью
+server-privacy-activity-detail = Делиться информацией об активности в играх и подключённых приложениях, включая то, когда и как я ими пользуюсь.
+server-privacy-joining = Присоединение к активности
+server-privacy-joining-detail = Разрешить пользователям присоединяться к вашей активности на этом сервере.
+server-privacy-done = Готово
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } заблокированное сообщение
+        [few] { $count } заблокированных сообщения
+        [many] { $count } заблокированных сообщений
+       *[other] { $count } заблокированного сообщения
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } игнорируемое сообщение
+        [few] { $count } игнорируемых сообщения
+        [many] { $count } игнорируемых сообщений
+       *[other] { $count } игнорируемого сообщения
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Показать сообщение
+       *[other] Показать сообщения
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Скрыть сообщение
+       *[other] Скрыть сообщения
+    }

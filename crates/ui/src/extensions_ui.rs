@@ -1,9 +1,54 @@
 //! Native community extensions UI. The desktop owns all package IO and execution.
 use crate::{design, icons};
 use client_core::{MAX_CONTENT, MAX_DRAFT_BYTES, State};
-use extensions::{Capability, Element, ExtensionKind, Invocation, Manifest, Output, Surface};
+use extensions::{
+	Capability, Element, ExtensionKind, Invocation, Manifest, Output, Placement, Surface,
+};
 use model::Id;
 use std::{collections::BTreeMap, sync::Arc};
+
+/// A reversible text replacement tied to the exact original message text.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct AlternativeView {
+	plugin: Arc<str>,
+	plugin_name: Arc<str>,
+	note: Arc<str>,
+	pub(crate) text: Arc<str>,
+	pub(crate) show: bool,
+	pub(crate) channel: Id,
+	original: Arc<str>,
+}
+
+impl AlternativeView {
+	pub(crate) fn matches(&self, message: &model::Message) -> bool {
+		self.channel == message.channel && self.original.as_ref() == message.content.as_str()
+	}
+
+	pub(crate) fn paint(
+		&self,
+		ui: &mut egui::Ui,
+		surface: &mut crate::select::Surface,
+	) -> egui::Rect {
+		let (pos, galley, response) =
+			egui::Label::new(egui::RichText::new(self.text.as_ref()).size(16.0))
+				.selectable(false)
+				.layout_in_ui(ui);
+		surface.run(ui, &response, pos, galley, Vec::new());
+		response.rect
+	}
+
+	/// A native switch identifies the extension and the text version currently displayed.
+	pub(crate) fn switch(&self, ui: &mut egui::Ui) -> egui::Response {
+		let label = if self.show {
+			format!("{} · {} — show original text", self.plugin_name, self.note)
+		} else {
+			format!("{} · Original text — show {}", self.plugin_name, self.note)
+		};
+		icons::button_immediate(ui, icons::Icon::SortArrows, 18.0, &label)
+	}
+}
+
+const MAX_ALTERNATIVES_KEPT: usize = 500;
 
 #[derive(Clone)]
 pub struct ExtensionEntry {
@@ -30,7 +75,7 @@ pub struct ExtensionContext {
 	pub draft: Option<String>,
 	/// The call at invocation time; only voice proposals use this guard.
 	pub voice_request: Option<(Id, u64)>,
-	pub watched_stream: Option<Id>,
+	pub watched_streams: [Option<Id>; client_core::voice::MAX_WATCHED_STREAMS],
 }
 impl ExtensionContext {
 	pub fn capture(state: &State, composer: bool) -> Self {
@@ -38,7 +83,12 @@ impl ExtensionContext {
 			app_wide: false,
 			generation: state.generation,
 			channel: state.selected,
-			watched_stream: state.voice.active.as_ref().and_then(|call| call.watching),
+			watched_streams: state
+				.voice
+				.active
+				.as_ref()
+				.map(|call| call.watching)
+				.unwrap_or_default(),
 			voice_request: state
 				.voice
 				.active
@@ -128,47 +178,100 @@ const CONTEXT_SESSION: &str = "extension-context-session";
 /// A plugin menu action chosen this frame, with what it was chosen on and for which session.
 type MenuChoice = (MenuAction, extensions::MenuTarget, ExtensionContext);
 
-/// Adds an "Extensions" submenu for `target` to a user, channel or server menu, when any
-/// enabled plugin declares an action for that menu. The choice is dispatched next frame.
+/// Adds plugin actions for `target` to a user, channel or server menu: the "Extensions"
+/// group first, then entries placed at the top. The choice is dispatched next frame.
 pub(crate) fn context_menu_items(ui: &mut egui::Ui, target: extensions::MenuTarget) {
 	context_menu_targets(ui, std::slice::from_ref(&target));
 }
 
-/// One "Extensions" submenu listing plugin actions for each of `targets` in order, for a row
-/// that is several things at once (a DM row is both a user and a channel). When more than one
-/// target has actions, each group is headed by what it acts on, so equal labels stay distinct.
-/// Absent when no enabled plugin offers an action for any of them.
+/// The top of a menu for a row that is one or several things at once (a DM row is both a
+/// user and a channel). Plugins that keep their entries grouped sit under their own name in
+/// an "Extensions" submenu; when more than one target has grouped actions, each group is
+/// headed by what it acts on, so equal labels stay distinct. Plugins allowed to place their
+/// own entries follow with those placed at the top. Absent when no plugin offers anything.
 pub(crate) fn context_menu_targets(ui: &mut egui::Ui, targets: &[extensions::MenuTarget]) {
-	let offered: Vec<_> = targets
+	let actions = context_actions(ui.ctx());
+	let for_target = |target: &extensions::MenuTarget, grouped: bool| -> Vec<MenuAction> {
+		actions
+			.iter()
+			.filter(|(surface, action)| {
+				*surface == target.surface() && action.slot.is_none() == grouped
+			})
+			.map(|(_, action)| action.clone())
+			.collect()
+	};
+	let grouped: Vec<_> = targets
 		.iter()
-		.filter(|target| has_context_actions(ui.ctx(), target.surface()))
+		.map(|target| (target, for_target(target, true)))
+		.filter(|(_, list)| !list.is_empty())
 		.collect();
-	if offered.is_empty() {
-		return;
-	}
-	ui.menu_button(
-		crate::i18n::translate("timeline-message-actions-extensions"),
-		|ui| {
-			for (index, target) in offered.iter().enumerate() {
-				if offered.len() > 1 {
-					if index > 0 {
-						ui.separator();
+	let mut shown = false;
+	if !grouped.is_empty() {
+		shown = true;
+		ui.menu_button(
+			crate::i18n::translate("timeline-message-actions-extensions"),
+			|ui| {
+				for (index, (target, list)) in grouped.iter().enumerate() {
+					if grouped.len() > 1 {
+						if index > 0 {
+							ui.separator();
+						}
+						let heading = match target.surface() {
+							Surface::User => "extensions-ui-menu-group-user",
+							_ => "extensions-ui-menu-group-conversation",
+						};
+						ui.label(
+							egui::RichText::new(crate::i18n::translate(heading))
+								.small()
+								.color(crate::design::palette(ui).muted),
+						);
 					}
-					let heading = match target.surface() {
-						Surface::User => "extensions-ui-menu-group-user",
-						_ => "extensions-ui-menu-group-conversation",
-					};
-					ui.label(
-						egui::RichText::new(crate::i18n::translate(heading))
-							.small()
-							.color(crate::design::palette(ui).muted),
-					);
+					plugin_groups(ui, list, &mut |ui, action| {
+						choose_context(ui, action, target);
+					});
 				}
-				context_menu_entries(ui, target);
-			}
-		},
-	);
-	ui.separator();
+			},
+		);
+	}
+	for target in targets {
+		let own = for_target(target, false);
+		shown |= slot_entries(
+			ui,
+			&own,
+			&[Placement::Top, Placement::AfterCopy],
+			&mut |ui, action| {
+				choose_context(ui, action, target);
+			},
+		);
+	}
+	if shown {
+		ui.separator();
+	}
+}
+
+/// The bottom of the same menus: entries plugins placed last, after a separator.
+pub(crate) fn context_menu_bottom(ui: &mut egui::Ui, targets: &[extensions::MenuTarget]) {
+	let actions = context_actions(ui.ctx());
+	let mut separated = false;
+	for target in targets {
+		let own: Vec<_> = actions
+			.iter()
+			.filter(|(surface, action)| {
+				*surface == target.surface() && action.slot == Some(Placement::Bottom)
+			})
+			.map(|(_, action)| action.clone())
+			.collect();
+		if own.is_empty() {
+			continue;
+		}
+		if !separated {
+			ui.separator();
+			separated = true;
+		}
+		slot_entries(ui, &own, &[Placement::Bottom], &mut |ui, action| {
+			choose_context(ui, action, target);
+		});
+	}
 }
 
 fn context_actions(ctx: &egui::Context) -> Arc<Vec<(Surface, MenuAction)>> {
@@ -183,30 +286,297 @@ pub(crate) fn has_context_actions(ctx: &egui::Context, surface: Surface) -> bool
 	context_actions(ctx).iter().any(|(s, _)| *s == surface)
 }
 
-/// One button per enabled plugin action for `target`, for menus that hold nothing else.
-pub(crate) fn context_menu_entries(ui: &mut egui::Ui, target: &extensions::MenuTarget) {
-	let surface = target.surface();
+/// Records `action` on `target` as this frame's choice, for dispatch next frame.
+fn choose_context(ui: &mut egui::Ui, action: &MenuAction, target: &extensions::MenuTarget) {
 	let session = ui
 		.ctx()
 		.data(|data| data.get_temp::<ExtensionContext>(egui::Id::unique(CONTEXT_SESSION)));
 	let Some(session) = session else {
 		return;
 	};
-	for (_, action) in context_actions(ui.ctx())
-		.iter()
-		.filter(|(s, _)| *s == surface)
-	{
-		if ui.button(&action.label).clicked() {
-			ui.ctx().data_mut(|data| {
-				data.insert_temp::<Option<MenuChoice>>(
-					egui::Id::unique(CONTEXT_CHOICE),
-					Some((action.clone(), target.clone(), session.clone())),
-				);
-			});
-			ui.ctx().request_repaint();
-			ui.close();
+	ui.ctx().data_mut(|data| {
+		data.insert_temp::<Option<MenuChoice>>(
+			egui::Id::unique(CONTEXT_CHOICE),
+			Some((action.clone(), target.clone(), session)),
+		);
+	});
+	ui.ctx().request_repaint();
+	ui.close();
+}
+
+/// All plugin placements for a menu with no built-in commands, such as a role chip.
+pub(crate) fn context_menu_entries(ui: &mut egui::Ui, target: &extensions::MenuTarget) {
+	let targets = std::slice::from_ref(target);
+	context_menu_targets(ui, targets);
+	context_menu_bottom(ui, targets);
+}
+
+/// Grouped actions: one submenu per plugin, named after it, holding its actions in order.
+pub(crate) fn plugin_groups(
+	ui: &mut egui::Ui,
+	actions: &[MenuAction],
+	chosen: &mut dyn FnMut(&mut egui::Ui, &MenuAction),
+) {
+	let mut plugins: Vec<&str> = Vec::new();
+	for action in actions {
+		if !plugins.contains(&action.plugin.as_str()) {
+			plugins.push(&action.plugin);
 		}
 	}
+	for plugin in plugins {
+		let own: Vec<_> = actions
+			.iter()
+			.filter(|action| action.plugin == plugin)
+			.collect();
+		ui.menu_button(own[0].plugin_name.clone(), |ui| {
+			for action in own {
+				if action_button(ui, action).clicked() {
+					chosen(ui, action);
+				}
+			}
+		});
+	}
+}
+
+/// Entries placed in one of `slots`: plain entries in order, with actions that name a
+/// submenu gathered under it at the position of its first action. Returns whether any showed.
+pub(crate) fn slot_entries(
+	ui: &mut egui::Ui,
+	actions: &[MenuAction],
+	slots: &[Placement],
+	chosen: &mut dyn FnMut(&mut egui::Ui, &MenuAction),
+) -> bool {
+	let placed: Vec<&MenuAction> = actions
+		.iter()
+		.filter(|action| action.slot.is_some_and(|slot| slots.contains(&slot)))
+		.collect();
+	let mut menus = Vec::new();
+	for action in &placed {
+		match action.menu.as_deref() {
+			None => {
+				if action_button(ui, action).clicked() {
+					chosen(ui, action);
+				}
+			}
+			Some(menu) if !menus.contains(&(action.plugin.as_str(), menu)) => {
+				menus.push((action.plugin.as_str(), menu));
+				let shared = placed.iter().any(|other| {
+					other.plugin != action.plugin && other.menu.as_deref() == Some(menu)
+				});
+				let caption = if shared {
+					format!("{menu} · {}", action.plugin_name)
+				} else {
+					menu.to_owned()
+				};
+				ui.menu_button(caption, |ui| {
+					for inner in placed.iter().filter(|inner| {
+						inner.plugin == action.plugin && inner.menu.as_deref() == Some(menu)
+					}) {
+						if action_button(ui, inner).clicked() {
+							chosen(ui, inner);
+						}
+					}
+				});
+			}
+			Some(_) => {}
+		}
+	}
+	!placed.is_empty()
+}
+
+/// The message menu's "Extensions" submenu for plugins that keep their entries grouped,
+/// with a separator after it. Returns the action chosen this frame.
+pub(crate) fn message_menu_group(ui: &mut egui::Ui, actions: &[MenuAction]) -> Option<MenuAction> {
+	let grouped: Vec<MenuAction> = actions
+		.iter()
+		.filter(|a| a.slot.is_none())
+		.cloned()
+		.collect();
+	if grouped.is_empty() {
+		return None;
+	}
+	let mut chosen = None;
+	ui.menu_button(
+		crate::i18n::translate("timeline-message-actions-extensions"),
+		|ui| {
+			plugin_groups(ui, &grouped, &mut |ui, action| {
+				chosen = Some(action.clone());
+				ui.close();
+			});
+		},
+	);
+	ui.separator();
+	chosen
+}
+
+/// Message menu entries plugins placed in `slot`. Returns the action chosen this frame.
+pub(crate) fn message_menu_slot(
+	ui: &mut egui::Ui,
+	actions: &[MenuAction],
+	slot: Placement,
+) -> Option<MenuAction> {
+	let mut chosen = None;
+	slot_entries(ui, actions, &[slot], &mut |ui, action| {
+		chosen = Some(action.clone());
+		ui.close();
+	});
+	chosen
+}
+
+/// A menu entry for `action`: its icon, when it has one, beside its label.
+pub(crate) fn action_button(ui: &mut egui::Ui, action: &MenuAction) -> egui::Response {
+	match action
+		.icon
+		.as_ref()
+		.and_then(|svg| icon_texture(ui.ctx(), svg))
+	{
+		Some(texture) => ui.add(egui::Button::new((
+			egui::Atom::paint(egui::Vec2::splat(18.0), move |ui, args| {
+				ui.painter()
+					.image(texture.id(), args.rect, full_uv(), args.fallback_text_color);
+			}),
+			action.label.clone(),
+		))),
+		None => ui.button(&action.label),
+	}
+}
+
+/// A square icon button for `action` in the message toolbar or composer bar. `on` keeps a
+/// toggle's icon in the strong text colour.
+pub(crate) fn action_icon_button(
+	ui: &mut egui::Ui,
+	action: &MenuAction,
+	size: f32,
+	on: bool,
+) -> egui::Response {
+	let colors = design::palette(ui);
+	let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
+	let hot = response.hovered() || response.has_focus();
+	if hot {
+		ui.painter().rect_filled(rect, 6, colors.hover);
+	}
+	let color = if !ui.is_enabled() {
+		colors.muted.gamma_multiply(0.5)
+	} else if on || hot {
+		colors.text_strong
+	} else {
+		colors.muted
+	};
+	let icon = if on {
+		action.icon_on.as_ref().or(action.icon.as_ref())
+	} else {
+		action.icon.as_ref()
+	};
+	if let Some(texture) = icon.and_then(|svg| icon_texture(ui.ctx(), svg)) {
+		ui.painter()
+			.image(texture.id(), rect.shrink(size * 0.2), full_uv(), color);
+	} else {
+		// An icon that does not render still leaves a visible button: the label's initial.
+		let initial: String = action
+			.label
+			.chars()
+			.take(1)
+			.flat_map(char::to_uppercase)
+			.collect();
+		ui.painter().text(
+			rect.center(),
+			egui::Align2::CENTER_CENTER,
+			initial,
+			egui::FontId::proportional(size * 0.5),
+			color,
+		);
+	}
+	response.widget_info(|| {
+		if action.toggle {
+			egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), on, &action.label)
+		} else {
+			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &action.label)
+		}
+	});
+	icons::immediate_tooltip(response, &action.label)
+}
+
+fn full_uv() -> egui::Rect {
+	egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0))
+}
+
+type IconCache = Arc<std::sync::Mutex<std::collections::HashMap<u64, Option<egui::TextureHandle>>>>;
+
+/// Plugin IDs kept grouped that preferences can save; matches `AppPreferences::is_valid`.
+const MAX_GROUPED_PLUGINS: usize = 64;
+
+/// Rasterized plugin icons kept at once: every icon and on-icon of the plugin limit's actions.
+const MAX_ICON_TEXTURES: usize = 256;
+
+/// A plugin's SVG icon as a white glyph texture, rasterized once per distinct SVG; `None`
+/// when it does not parse, so the entry falls back to its label alone.
+fn icon_texture(ctx: &egui::Context, svg: &Arc<str>) -> Option<egui::TextureHandle> {
+	use std::hash::{Hash, Hasher};
+	let mut hasher = std::collections::hash_map::DefaultHasher::new();
+	svg.hash(&mut hasher);
+	let key = hasher.finish();
+	let cache = ctx.data_mut(|data| {
+		data.get_temp_mut_or_default::<IconCache>(egui::Id::unique("plugin-action-icons"))
+			.clone()
+	});
+	let mut cache = cache
+		.lock()
+		.unwrap_or_else(std::sync::PoisonError::into_inner);
+	// Plugin updates and removals leave old icons behind; start over rather than grow.
+	if cache.len() >= MAX_ICON_TEXTURES && !cache.contains_key(&key) {
+		cache.clear();
+	}
+	cache
+		.entry(key)
+		.or_insert_with(|| {
+			rasterize_icon(svg).map(|image| {
+				ctx.load_texture(
+					format!("plugin-icon-{key:x}"),
+					image,
+					egui::TextureOptions::LINEAR,
+				)
+			})
+		})
+		.clone()
+}
+
+/// Renders `svg` into a 48 px square and keeps only its coverage, as a white glyph that the
+/// painter tints like Serein's own icons.
+fn rasterize_icon(svg: &str) -> Option<egui::ColorImage> {
+	use resvg::{tiny_skia, usvg};
+	const SIZE: u32 = 48;
+	// A plugin's SVG must not make the host read local files or nested images: `<image>`
+	// hrefs resolve to nothing, so a path such as `/dev/zero` cannot stall the UI.
+	let options = usvg::Options {
+		image_href_resolver: usvg::ImageHrefResolver {
+			resolve_data: Box::new(|_, _, _| None),
+			resolve_string: Box::new(|_, _| None),
+		},
+		..Default::default()
+	};
+	let tree = usvg::Tree::from_str(svg, &options).ok()?;
+	let size = tree.size();
+	let scale = SIZE as f32 / size.width().max(size.height());
+	if !scale.is_finite() || scale <= 0.0 {
+		return None;
+	}
+	let mut pixmap = tiny_skia::Pixmap::new(SIZE, SIZE)?;
+	let dx = (SIZE as f32 - size.width() * scale) / 2.0;
+	let dy = (SIZE as f32 - size.height() * scale) / 2.0;
+	resvg::render(
+		&tree,
+		tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, dx, dy),
+		&mut pixmap.as_mut(),
+	);
+	let rgba: Vec<u8> = pixmap
+		.pixels()
+		.iter()
+		.flat_map(|pixel| [255, 255, 255, pixel.alpha()])
+		.collect();
+	Some(egui::ColorImage::from_rgba_unmultiplied(
+		[SIZE as usize, SIZE as usize],
+		&rgba,
+	))
 }
 
 /// The message a menu action was chosen on.
@@ -217,11 +587,66 @@ pub(crate) struct MessageTarget {
 	pub author: Id,
 }
 
+/// One enabled plugin action as menus, the message toolbar and the composer show it.
 #[derive(Clone)]
 pub(crate) struct MenuAction {
 	pub plugin: String,
+	/// The plugin's name, which titles its group in "Extensions" or "Tools".
+	pub plugin_name: String,
 	pub action: String,
 	pub label: String,
+	pub icon: Option<Arc<str>>,
+	/// Where the plugin placed it; `None` keeps it grouped under the plugin's name.
+	pub slot: Option<Placement>,
+	pub menu: Option<String>,
+	pub toggle: bool,
+	/// A toggle's icon while it is on.
+	pub icon_on: Option<Arc<str>>,
+	/// A composer bar button shown only while the draft has text.
+	pub needs_draft: bool,
+}
+
+impl MenuAction {
+	/// Each action sits where the plugin placed it, or by default after the copy entries
+	/// (message), at the top (other menus) or as a composer bar button. A plugin the user
+	/// keeps grouped shows its actions under its name in "Extensions" or "Tools" instead.
+	/// Toolbar and composer bar buttons need an icon; without one they fall back to a menu.
+	fn new(entry: &ExtensionEntry, action: &extensions::Action, placed: bool) -> Self {
+		let default = match action.surface {
+			Surface::Composer => Placement::Bar,
+			Surface::Message => Placement::AfterCopy,
+			_ => Placement::Top,
+		};
+		let slot = placed
+			.then(|| action.placement.unwrap_or(default))
+			.map(|slot| match slot {
+				Placement::Toolbar | Placement::Bar if action.icon.is_none() => {
+					default_without_icon(action.surface)
+				}
+				slot => slot,
+			});
+		Self {
+			plugin: entry.manifest.id.clone(),
+			plugin_name: entry.manifest.name.clone(),
+			action: action.id.clone(),
+			label: action.label.clone(),
+			icon: action.icon.as_deref().map(Arc::from),
+			slot,
+			menu: action.menu.clone(),
+			toggle: action.toggle,
+			icon_on: action.icon_on.as_deref().map(Arc::from),
+			needs_draft: action.needs_draft,
+		}
+	}
+}
+
+/// Where an icon-less action that asked for a button goes instead.
+fn default_without_icon(surface: Surface) -> Placement {
+	if surface == Surface::Composer {
+		Placement::Tools
+	} else {
+		Placement::AfterCopy
+	}
 }
 
 struct Consent {
@@ -257,6 +682,8 @@ const FOOTER_HEIGHT: f32 = 34.0;
 // Twenty-four 640x360 RGBA thumbnails: at most 22,118,400 bytes of image pixels. A three
 // column gallery shows nine cards at once, so the bound covers a couple of scrolled pages.
 const MAX_PREVIEWS: usize = 24;
+/// Background changes waiting for the next frame; more are dropped until the queue drains.
+pub(crate) const MAX_BACKGROUND_EFFECTS: usize = 16;
 struct PreviewImage {
 	image: Option<egui::ColorImage>,
 	texture: Option<egui::TextureHandle>,
@@ -276,9 +703,24 @@ pub struct ExtensionUi {
 	result: Option<ResultPanel>,
 	details: Option<String>,
 	error: Option<String>,
+	composer_status: BTreeMap<String, String>,
+	/// The draft context every entry in `composer_status` was produced for.
+	composer_status_context: Option<ExtensionContext>,
 	message_actions: Arc<Vec<MenuAction>>,
+	alternatives: Arc<BTreeMap<Id, AlternativeView>>,
+	alternative_order: std::collections::VecDeque<Id>,
+	observe_shown_messages: bool,
 	/// User, channel, server and role menu entries, published to menus each frame.
 	context_actions: Arc<Vec<(Surface, MenuAction)>>,
+	/// Composer actions: grouped in "Tools", in it directly, or as composer bar buttons.
+	composer_actions: Arc<Vec<MenuAction>>,
+	/// Composer toggle buttons that are on, by plugin and action.
+	toggles: std::collections::BTreeSet<(String, String)>,
+	/// Plugins the user keeps grouped: their entries stay under the plugin's name.
+	grouped: std::collections::BTreeSet<String>,
+	/// Composer bar plugin buttons sit on the left, next to the attach button, instead of the
+	/// right, next to GIF and emoji.
+	pub bar_left: bool,
 	themes: bool,
 	query: String,
 	previews: BTreeMap<String, PreviewImage>,
@@ -287,6 +729,9 @@ pub struct ExtensionUi {
 	theme_editor: Option<crate::theme_editor::ThemeEditor>,
 	theme_editor_visible: bool,
 	gallery_preview: Option<String>,
+	/// Granted notification and mute changes waiting for the next frame, applied without an
+	/// Apply button.
+	background: Vec<crate::extension_app::ConfirmedEffect>,
 }
 impl ExtensionUi {
 	pub fn editing_theme(&self) -> bool {
@@ -614,48 +1059,112 @@ impl ExtensionUi {
 						== new.cover_image.as_ref().map(Arc::as_ptr))
 		});
 		self.entries = entries;
-		self.message_actions = Arc::new(
+		self.composer_status.retain(|id, _| {
 			self.entries
 				.iter()
-				.filter(|entry| entry.enabled)
-				.flat_map(|entry| {
-					entry
-						.manifest
-						.actions
-						.iter()
-						.filter(|action| action.surface == Surface::Message)
-						.map(|action| MenuAction {
-							plugin: entry.manifest.id.clone(),
-							action: action.id.clone(),
-							label: format!("{} · {}", entry.manifest.name, action.label),
-						})
-				})
-				.collect(),
-		);
-		self.context_actions = Arc::new(
-			self.entries
+				.any(|entry| entry.enabled && entry.manifest.id == *id)
+		});
+		self.observe_shown_messages = self.entries.iter().any(|entry| {
+			entry.enabled
+				&& entry
+					.manifest
+					.capabilities
+					.contains(&Capability::MessageAlternatives)
+				&& entry
+					.manifest
+					.actions
+					.iter()
+					.any(|action| action.surface == Surface::MessageEvent)
+		});
+		if self.alternatives.values().any(|view| {
+			!self
+				.entries
 				.iter()
-				.filter(|entry| entry.enabled)
-				.flat_map(|entry| {
-					entry
-						.manifest
-						.actions
-						.iter()
-						.filter(|action| action.surface.is_context_menu())
-						.map(|action| {
-							(
-								action.surface,
-								MenuAction {
-									plugin: entry.manifest.id.clone(),
-									action: action.id.clone(),
-									label: format!("{} · {}", entry.manifest.name, action.label),
-								},
-							)
-						})
-				})
-				.collect(),
-		);
+				.any(|entry| entry.enabled && entry.manifest.id == view.plugin.as_ref())
+		}) {
+			Arc::make_mut(&mut self.alternatives).retain(|_, view| {
+				self.entries
+					.iter()
+					.any(|entry| entry.enabled && entry.manifest.id == view.plugin.as_ref())
+			});
+			self.alternative_order
+				.retain(|id| self.alternatives.contains_key(id));
+		}
+		self.rebuild_actions();
 	}
+	/// Plugins the user keeps grouped under their name, by ID. Every other plugin's entries
+	/// sit where it placed them.
+	pub fn grouped(&self) -> &std::collections::BTreeSet<String> {
+		&self.grouped
+	}
+	/// Restores or changes which plugins keep their entries grouped under their name.
+	pub fn set_grouped(&mut self, grouped: std::collections::BTreeSet<String>) {
+		if self.grouped != grouped {
+			self.grouped = grouped;
+			self.rebuild_actions();
+		}
+	}
+	/// Keeps `id` grouped. Preferences save at most [`MAX_GROUPED_PLUGINS`] IDs and reject a
+	/// longer list as a whole, which would stop every other setting from saving, so at the
+	/// limit IDs of plugins not currently listed are forgotten first.
+	fn keep_grouped(&mut self, id: String) {
+		if self.grouped.len() >= MAX_GROUPED_PLUGINS {
+			let entries = &self.entries;
+			self.grouped
+				.retain(|kept| entries.iter().any(|entry| entry.manifest.id == *kept));
+		}
+		if self.grouped.len() < MAX_GROUPED_PLUGINS {
+			self.grouped.insert(id);
+		}
+	}
+	/// Starting a new plugin runtime resets its buttons rather than replaying user actions.
+	pub fn reset_composer_toggles(&mut self) {
+		self.toggles.clear();
+	}
+	/// Undoes the switch a composer toggle made when its invocation was queued, for a request
+	/// the desktop dropped before the plugin received it, so the next click repeats the state.
+	pub fn revert_composer_toggle(&mut self, id: &str, invocation: &Invocation) {
+		let key = (id.to_owned(), invocation.action.clone());
+		match invocation.values.get("on").map(String::as_str) {
+			Some("true") => {
+				self.toggles.remove(&key);
+			}
+			Some("false")
+				if self.composer_actions.iter().any(|action| {
+					action.toggle && action.plugin == key.0 && action.action == key.1
+				}) =>
+			{
+				self.toggles.insert(key);
+			}
+			_ => {}
+		}
+	}
+	/// Recomputes the menu, toolbar and composer entries of enabled plugins.
+	fn rebuild_actions(&mut self) {
+		let grouped = &self.grouped;
+		let actions = |pick: &dyn Fn(Surface) -> bool| -> Vec<(Surface, MenuAction)> {
+			self.entries
+				.iter()
+				.filter(|entry| entry.enabled)
+				.flat_map(|entry| {
+					let loose = !grouped.contains(&entry.manifest.id);
+					entry
+						.manifest
+						.actions
+						.iter()
+						.filter(|action| pick(action.surface))
+						.map(move |action| (action.surface, MenuAction::new(entry, action, loose)))
+				})
+				.collect()
+		};
+		let message = actions(&|surface| surface == Surface::Message);
+		let context = actions(&|surface| surface.is_context_menu());
+		let composer = actions(&|surface| surface == Surface::Composer);
+		self.message_actions = Arc::new(message.into_iter().map(|(_, a)| a).collect());
+		self.context_actions = Arc::new(context);
+		self.composer_actions = Arc::new(composer.into_iter().map(|(_, a)| a).collect());
+	}
+
 	/// Publish this frame's context-menu entries and dispatch one chosen last frame, unless
 	/// the account or connection it was chosen in has changed since.
 	pub(crate) fn context_menus(&mut self, ctx: &egui::Context, state: &State) {
@@ -1064,8 +1573,24 @@ impl ExtensionUi {
 		self.requests.clear();
 		self.previews.clear();
 		self.enlarged = None;
+		self.alternatives = Arc::default();
+		self.alternative_order.clear();
+		self.reset_composer_toggles();
+		self.clear_composer_status();
 	}
+	/// Forgets a removed plugin's open result, pending invocations and queued background changes.
 	pub fn remove_runtime(&mut self, id: &str) {
+		if self
+			.alternatives
+			.values()
+			.any(|view| view.plugin.as_ref() == id)
+		{
+			Arc::make_mut(&mut self.alternatives).retain(|_, view| view.plugin.as_ref() != id);
+			self.alternative_order
+				.retain(|id| self.alternatives.contains_key(id));
+		}
+		self.toggles.retain(|(plugin, _)| plugin != id);
+		self.composer_status.remove(id);
 		if self.result.as_ref().is_some_and(|result| result.id == id) {
 			self.result = None;
 		}
@@ -1075,6 +1600,156 @@ impl ExtensionUi {
 		self.requests.retain(
 			|request| !matches!(request, ExtensionRequest::Invoke { id: plugin, .. } if plugin == id),
 		);
+		self.background.retain(|effect| effect.plugin != id);
+	}
+	/// Queues a plugin's validated background effects, at most `MAX_BACKGROUND_EFFECTS` waiting at
+	/// once; the next frame applies them through the same checks as an approved effect, against the
+	/// context the plugin ran in.
+	pub fn queue_background_effects(
+		&mut self,
+		id: &str,
+		context: &ExtensionContext,
+		effects: &[extensions::HostEffect],
+	) {
+		let room = MAX_BACKGROUND_EFFECTS.saturating_sub(self.background.len());
+		if effects.len() > room {
+			self.status =
+				format!("Background changes from {id} were dropped: too many are waiting");
+		}
+		self.background
+			.extend(effects.iter().take(room).map(|effect| {
+				crate::extension_app::ConfirmedEffect {
+					plugin: id.to_owned(),
+					context: context.clone(),
+					effect: effect.clone(),
+				}
+			}));
+	}
+	/// Takes the queued background effects in arrival order.
+	pub(crate) fn take_background_effects(&mut self) -> Vec<crate::extension_app::ConfirmedEffect> {
+		std::mem::take(&mut self.background)
+	}
+
+	pub(crate) fn alternatives(&self) -> Arc<BTreeMap<Id, AlternativeView>> {
+		self.alternatives.clone()
+	}
+
+	pub(crate) fn observes_shown_messages(&self) -> bool {
+		self.observe_shown_messages
+	}
+
+	/// Installs validated alternatives, returning evicted message IDs for delivery bookkeeping.
+	pub fn set_message_alternatives(
+		&mut self,
+		plugin: &str,
+		items: impl IntoIterator<Item = (Id, Id, Arc<str>, extensions::MessageAlternative)>,
+	) -> Vec<Id> {
+		let Some(entry) = self
+			.entries
+			.iter()
+			.find(|entry| entry.enabled && entry.manifest.id == plugin)
+		else {
+			return Vec::new();
+		};
+		let plugin: Arc<str> = Arc::from(plugin);
+		let plugin_name: Arc<str> = Arc::from(entry.manifest.name.as_str());
+		let mut items = items.into_iter().peekable();
+		if items.peek().is_none() {
+			return Vec::new();
+		}
+		let views = Arc::make_mut(&mut self.alternatives);
+		for (id, channel, original, item) in items {
+			let show = views
+				.get(&id)
+				.filter(|old| {
+					old.plugin == plugin
+						&& old.channel == channel
+						&& old.original == original
+						&& old.text.as_ref() == item.text
+				})
+				.map_or(item.show, |old| old.show);
+			let old = views.insert(
+				id,
+				AlternativeView {
+					plugin: plugin.clone(),
+					plugin_name: plugin_name.clone(),
+					text: Arc::from(item.text),
+					note: Arc::from(item.note),
+					channel,
+					original,
+					show,
+				},
+			);
+			if old.is_none() {
+				self.alternative_order.push_back(id);
+			}
+		}
+		let mut evicted = Vec::new();
+		while self.alternative_order.len() > MAX_ALTERNATIVES_KEPT {
+			if let Some(id) = self.alternative_order.pop_front() {
+				views.remove(&id);
+				evicted.push(id);
+			}
+		}
+		evicted
+	}
+
+	/// Switches the displayed text without changing the stored message.
+	pub(crate) fn toggle_message_alternative(&mut self, id: Id) {
+		if let Some(view) = Arc::make_mut(&mut self.alternatives).get_mut(&id) {
+			view.show = !view.show;
+		}
+	}
+
+	/// Clears status when its draft, account or channel changes.
+	pub fn clear_composer_status(&mut self) {
+		self.composer_status.clear();
+		self.composer_status_context = None;
+	}
+
+	/// Updates or clears one plugin's status for the draft context that produced it. A new
+	/// context drops statuses produced for an earlier one.
+	pub fn set_composer_status(
+		&mut self,
+		id: &str,
+		status: Option<String>,
+		context: &ExtensionContext,
+	) {
+		if self.composer_status_context.as_ref() != Some(context) {
+			self.composer_status.clear();
+			self.composer_status_context = Some(context.clone());
+		}
+		if let Some(status) = status.filter(|status| !status.is_empty()) {
+			self.composer_status.insert(id.into(), status);
+		} else {
+			self.composer_status.remove(id);
+		}
+	}
+
+	/// Status in stable plugin order, only while the composer's channel and draft still match
+	/// the context that produced it. The composer renders before the bridge clears statuses,
+	/// and it holds the draft outside `State` while drawing, so it passes both explicitly.
+	pub(crate) fn composer_status(
+		&self,
+		generation: u64,
+		channel: Id,
+		draft: &str,
+	) -> Option<String> {
+		let current = self
+			.composer_status_context
+			.as_ref()
+			.is_some_and(|context| {
+				context.generation == generation
+					&& context.channel == Some(channel)
+					&& context.draft.as_deref() == Some(draft)
+			});
+		(current && !self.composer_status.is_empty()).then(|| {
+			self.composer_status
+				.values()
+				.map(String::as_str)
+				.collect::<Vec<_>>()
+				.join(" · ")
+		})
 	}
 	fn invoke_panel(&mut self, ctx: &egui::Context, state: &State, id: String, action: String) {
 		if !self.panel_action_declared(&id, &action) {
@@ -1222,68 +1897,122 @@ impl ExtensionUi {
 			},
 		);
 	}
+	/// The composer's "Tools" menu: plugins grouped under their names, then entries plugins
+	/// placed directly in it. Absent when no composer action lives there.
 	pub(crate) fn composer_menu(&mut self, ui: &mut egui::Ui, state: &State) {
-		if !self.entries.iter().any(|entry| {
-			entry.enabled
-				&& entry
-					.manifest
-					.actions
-					.iter()
-					.any(|action| action.surface == Surface::Composer)
-		}) {
+		let actions = self.composer_actions.clone();
+		let grouped: Vec<MenuAction> = actions
+			.iter()
+			.filter(|a| a.slot.is_none())
+			.cloned()
+			.collect();
+		let direct: Vec<MenuAction> = actions
+			.iter()
+			.filter(|a| a.slot == Some(Placement::Tools))
+			.cloned()
+			.collect();
+		if grouped.is_empty() && direct.is_empty() {
 			return;
 		}
 		let mut selected = None;
-		ui.menu_button(
-			crate::i18n::translate("extensions-ui-composer-menu-tools"),
-			|ui| {
-				for entry in self.entries.iter().filter(|entry| entry.enabled) {
-					for action in entry
-						.manifest
-						.actions
-						.iter()
-						.filter(|action| action.surface == Surface::Composer)
-					{
-						if ui
-							.add_enabled(
-								!self.busy,
-								egui::Button::new(format!(
-									"{} · {}",
-									entry.manifest.name, action.label
-								)),
-							)
-							.clicked()
-						{
-							selected = Some((
-								entry.manifest.id.clone(),
-								action.id.clone(),
-								action.surface == Surface::Composer,
-							));
-							ui.close();
-						}
+		ui.add_enabled_ui(!self.busy, |ui| {
+			ui.menu_button(
+				crate::i18n::translate("extensions-ui-composer-menu-tools"),
+				|ui| {
+					plugin_groups(ui, &grouped, &mut |ui, action| {
+						selected = Some(action.clone());
+						ui.close();
+					});
+					if !grouped.is_empty() && !direct.is_empty() {
+						ui.separator();
 					}
-				}
-			},
-		);
-		if let Some((id, action, composer)) = selected {
-			let context = if composer {
-				ExtensionContext::capture(state, true)
-			} else {
-				ExtensionContext::panel(state)
-			};
-			let invocation = Invocation {
-				action,
-				composer: context.draft.clone(),
-				..Default::default()
-			};
-			self.queue(
-				ui.ctx(),
-				ExtensionRequest::Invoke {
-					id,
-					invocation,
-					context,
+					slot_entries(ui, &direct, &[Placement::Tools], &mut |ui, action| {
+						selected = Some(action.clone());
+						ui.close();
+					});
 				},
 			);
+		});
+		if let Some(action) = selected {
+			self.invoke_composer(ui.ctx(), state, &action, false);
+		}
+	}
+
+	/// Composer bar buttons plugins placed on the side `left` names (the attach side when
+	/// true, the GIF and emoji side otherwise), in manifest order.
+	pub(crate) fn composer_bar(&mut self, ui: &mut egui::Ui, state: &State, left: bool) {
+		if self.bar_left != left {
+			return;
+		}
+		let actions = self.composer_actions.clone();
+		let mut selected = None;
+		let has_draft = state
+			.selected
+			.and_then(|channel| state.drafts.get(&channel))
+			.is_some_and(|draft| !draft.trim().is_empty());
+		ui.add_enabled_ui(!self.busy, |ui| {
+			for action in actions
+				.iter()
+				.filter(|a| a.slot == Some(Placement::Bar) && (has_draft || !a.needs_draft))
+			{
+				let key = (action.plugin.clone(), action.action.clone());
+				let on = self.toggles.contains(&key);
+				let response = action_icon_button(ui, action, 28.0, on);
+				let secondary = response.secondary_clicked()
+					|| response.clicked() && ui.input(|input| input.modifiers.shift);
+				if response.clicked() && !secondary {
+					selected = Some((action.clone(), false));
+				} else if secondary && !action.toggle {
+					selected = Some((action.clone(), true));
+				}
+			}
+		});
+		if let Some((action, secondary)) = selected {
+			self.invoke_composer(ui.ctx(), state, &action, secondary);
+		}
+	}
+
+	/// Runs a composer action with the current draft. A toggle also receives its new state as
+	/// the `on` value; a right or Shift click arrives as the `click` value `secondary`.
+	fn invoke_composer(
+		&mut self,
+		ctx: &egui::Context,
+		state: &State,
+		action: &MenuAction,
+		secondary: bool,
+	) {
+		let context = ExtensionContext::capture(state, true);
+		let mut invocation = Invocation {
+			action: action.action.clone(),
+			composer: context.draft.clone(),
+			..Default::default()
+		};
+		if secondary {
+			invocation.values.insert("click".into(), "secondary".into());
+		}
+		let toggle = (action.toggle && !secondary).then(|| {
+			let key = (action.plugin.clone(), action.action.clone());
+			let on = !self.toggles.contains(&key);
+			invocation.values.insert("on".into(), on.to_string());
+			(key, on)
+		});
+		let pending = self.requests.len();
+		self.queue(
+			ctx,
+			ExtensionRequest::Invoke {
+				id: action.plugin.clone(),
+				invocation,
+				context,
+			},
+		);
+		if self.requests.len() > pending
+			&& let Some((key, on)) = toggle
+		{
+			if on {
+				self.toggles.insert(key);
+			} else {
+				self.toggles.remove(&key);
+			}
 		}
 	}
 	fn toolbar(&mut self, ui: &mut egui::Ui, colors: &design::Palette) {
@@ -1509,6 +2238,13 @@ impl ExtensionUi {
 
 		let colors = design::palette(ui);
 		self.toolbar(ui, &colors);
+		if !self.themes {
+			ui.add_space(8.0);
+			ui.checkbox(
+				&mut self.bar_left,
+				crate::i18n::translate("extensions-ui-plugin-bar-left"),
+			);
+		}
 		ui.add_space(14.0);
 		let mut enable = None;
 		let mut disable = None;
@@ -1862,6 +2598,29 @@ impl ExtensionUi {
 						crate::i18n::translate("extensions-ui-details-modal-settings-and-tools"),
 						colors.muted,
 					));
+					if entry.manifest.actions.iter().any(|action| {
+						matches!(action.surface, Surface::Message | Surface::Composer)
+							|| action.surface.is_context_menu()
+					}) {
+						let mut loose = !self.grouped.contains(&id);
+						if ui
+							.checkbox(
+								&mut loose,
+								crate::i18n::translate("extensions-ui-card-body-ungrouped"),
+							)
+							.on_hover_text(crate::i18n::translate(
+								"extensions-ui-card-body-ungrouped-hint",
+							))
+							.changed()
+						{
+							if loose {
+								self.grouped.remove(&id);
+							} else {
+								self.keep_grouped(id.clone());
+							}
+							self.rebuild_actions();
+						}
+					}
 					if panel_actions.is_empty() {
 						crate::dialog::hint(ui, "extensions-ui-details-modal-no-panel-actions");
 					} else {
@@ -3322,7 +4081,16 @@ fn capability_label(capability: Capability) -> &'static str {
 			"Replace the start screen's logo and text with the plugin's images and text, on this device before sign-in"
 		}
 		Capability::LocalMessages => "Show a private message preview in the current conversation",
+		Capability::BackgroundEffects => {
+			"Change my notification and mute settings without asking each time"
+		}
+		Capability::MessageAlternatives => {
+			"Show alternative text with a switch back; with message events, read text coming into view in the open conversation"
+		}
 		Capability::Composer => "Read my draft and propose text changes",
+		Capability::ComposerStatus => {
+			"Read draft changes and display short status text beside the composer"
+		}
 		Capability::Storage => "Store up to 1 MiB of local data for this account",
 		Capability::AppContext => "Read my account and current conversation details",
 		Capability::AccountProfile => "Read my loaded profile, including biography and pronouns",
@@ -3595,6 +4363,36 @@ mod tests {
 		);
 	}
 
+	/// The composer renders before the bridge clears statuses, so the UI checks the context.
+	#[test]
+	fn composer_status_is_hidden_outside_the_draft_that_produced_it() {
+		let mut state = test_support::demo_state();
+		let channel = state.selected.unwrap();
+		let draft = "synthetic draft";
+		state.drafts.insert(channel, draft.into());
+		let context = ExtensionContext::capture(&state, true);
+		let mut shop = ExtensionUi::default();
+		shop.set_composer_status("synthetic.words", Some("2 words".into()), &context);
+		let generation = state.generation;
+		assert_eq!(
+			shop.composer_status(generation, channel, draft).as_deref(),
+			Some("2 words")
+		);
+		// Same text in another channel, an edited draft or a new session must not show it.
+		assert!(
+			shop.composer_status(generation, Id(channel.0 + 1), draft)
+				.is_none()
+		);
+		assert!(
+			shop.composer_status(generation, channel, "edited draft")
+				.is_none()
+		);
+		assert!(
+			shop.composer_status(generation + 1, channel, draft)
+				.is_none()
+		);
+	}
+
 	#[test]
 	fn stale_result_is_rejected_before_it_replaces_the_current_panel() {
 		let mut state = test_support::demo_state();
@@ -3667,6 +4465,167 @@ mod tests {
 	}
 
 	#[test]
+	fn reissued_message_alternative_preserves_reader_choice_and_disable_clears_it() {
+		let mut shop = ExtensionUi::default();
+		let mut plugin = entry();
+		plugin.enabled = true;
+		plugin
+			.manifest
+			.capabilities
+			.push(Capability::MessageAlternatives);
+		let id = plugin.manifest.id.clone();
+		shop.set_entries(vec![plugin.clone()]);
+		let item = extensions::MessageAlternative {
+			channel_id: "10".into(),
+			message_id: "20".into(),
+			text: "Alternative".into(),
+			note: "Synthetic translation".into(),
+			show: true,
+		};
+		let mut message = test_support::message(20, Id(10));
+		message.content = "Original".into();
+		let original: Arc<str> = Arc::from(message.content.as_str());
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), original.clone(), item.clone())]);
+		assert!(shop.alternatives[&Id(20)].show);
+		shop.toggle_message_alternative(Id(20));
+		message.revision += 1; // e.g. a reaction
+		assert!(shop.alternatives[&Id(20)].matches(&message));
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), original, item.clone())]);
+		assert!(!shop.alternatives[&Id(20)].show);
+		message.content = "Edited".into();
+		assert!(!shop.alternatives[&Id(20)].matches(&message));
+		let edited = Arc::from(message.content.as_str());
+		shop.set_message_alternatives(&id, [(Id(20), Id(10), edited, item)]);
+		assert!(shop.alternatives[&Id(20)].show);
+		plugin.enabled = false;
+		shop.set_entries(vec![plugin]);
+		assert!(shop.alternatives.is_empty());
+	}
+
+	#[test]
+	fn alternative_cache_reports_only_evicted_messages() {
+		let mut shop = ExtensionUi::default();
+		let mut plugin = entry();
+		plugin.enabled = true;
+		plugin
+			.manifest
+			.capabilities
+			.push(Capability::MessageAlternatives);
+		let plugin_id = plugin.manifest.id.clone();
+		shop.set_entries(vec![plugin]);
+		let item = |number: u64| {
+			(
+				Id(number),
+				Id(10),
+				Arc::from("Original"),
+				extensions::MessageAlternative {
+					channel_id: "10".into(),
+					message_id: number.to_string(),
+					text: "Alternative".into(),
+					note: "Synthetic translation".into(),
+					show: true,
+				},
+			)
+		};
+		let first = 20;
+		let next = first + MAX_ALTERNATIVES_KEPT as u64;
+		assert!(
+			shop.set_message_alternatives(&plugin_id, (first..next).map(item))
+				.is_empty()
+		);
+		assert!(
+			shop.set_message_alternatives(&plugin_id, [item(first)])
+				.is_empty()
+		);
+		assert_eq!(
+			shop.set_message_alternatives(&plugin_id, [item(next)]),
+			[Id(first)]
+		);
+		assert!(!shop.alternatives.contains_key(&Id(first)));
+		assert!(shop.alternatives.contains_key(&Id(first + 1)));
+		assert!(shop.alternatives.contains_key(&Id(next)));
+	}
+
+	#[test]
+	fn alternative_rendered_between_messages_is_included_in_cross_row_copy() {
+		let ctx = egui::Context::default();
+		crate::select::install(&ctx);
+		let alternative = AlternativeView {
+			plugin: Arc::from("translation"),
+			plugin_name: Arc::from("Translation"),
+			note: Arc::from("Translated"),
+			text: Arc::from("Visible alternative"),
+			show: true,
+			channel: Id(1),
+			original: Arc::from("Hidden original"),
+		};
+		let ends = std::cell::Cell::new([egui::Pos2::ZERO; 2]);
+		let frame = |events: Vec<egui::Event>| {
+			let input = egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(220.0, 400.0),
+				)),
+				events,
+				..Default::default()
+			};
+			let output = ctx.run_ui(input, |ui| {
+				let mut positions = ends.get();
+				for (item, text) in [(1, "Before"), (2, ""), (3, "After")] {
+					let mut surface =
+						crate::select::Surface::new(ui, ("row", item)).ordered(item, 2);
+					if item == 2 {
+						alternative.paint(ui, &mut surface);
+					} else {
+						let (pos, galley, response) =
+							egui::Label::new(text).selectable(false).layout_in_ui(ui);
+						let right = if item == 1 {
+							0.1
+						} else {
+							galley.size().x + 1.0
+						};
+						positions[usize::from(item == 3)] =
+							pos + egui::vec2(right, galley.size().y / 2.0);
+						surface.run(ui, &response, pos, galley, Vec::new());
+					}
+					surface.finish(ui);
+				}
+				ends.set(positions);
+			});
+			let text = output
+				.platform_output
+				.commands
+				.iter()
+				.find_map(|command| match command {
+					egui::OutputCommand::CopyText(text) => Some(text.clone()),
+					_ => None,
+				});
+			output.drop_without_applying_deltas();
+			text
+		};
+		frame(vec![]);
+		let [from, to] = ends.get();
+		let pointer = |pos, pressed| {
+			vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]
+		};
+		frame(pointer(from, true));
+		frame(vec![egui::Event::PointerMoved(to)]);
+		frame(pointer(to, false));
+		assert_eq!(
+			frame(vec![egui::Event::Copy]).as_deref(),
+			Some("Before\nVisible alternative\nAfter"),
+		);
+	}
+
+	#[test]
 	fn details_invokes_only_declared_panel_actions_and_routes_typed_values() {
 		let ctx = egui::Context::default();
 		let state = test_support::demo_state();
@@ -3677,6 +4636,12 @@ mod tests {
 			id: id.into(),
 			label: format!("{id} action"),
 			surface,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		};
 		plugin.manifest.actions = vec![
 			action("open", Surface::Panel),
@@ -3791,6 +4756,113 @@ mod tests {
 		assert!(shop.details.is_none(), "removed plugin closes its details");
 	}
 
+	#[test]
+	fn plugins_use_their_placement_unless_kept_grouped() {
+		let icon = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"><rect width=\"8\" height=\"8\"/></svg>";
+		let mut plugin = entry();
+		plugin.enabled = true;
+		plugin.manifest.capabilities = vec![Capability::SelectedMessage, Capability::Composer];
+		plugin.manifest.actions = vec![
+			extensions::Action {
+				id: "translate".into(),
+				label: "Translate".into(),
+				surface: Surface::Message,
+				icon: Some(icon.into()),
+				placement: None,
+				menu: None,
+				toggle: false,
+				icon_on: None,
+				needs_draft: false,
+			},
+			extensions::Action {
+				id: "hover".into(),
+				label: "Translate".into(),
+				surface: Surface::Message,
+				icon: None,
+				placement: Some(Placement::Toolbar),
+				menu: None,
+				toggle: false,
+				icon_on: None,
+				needs_draft: false,
+			},
+			extensions::Action {
+				id: "silent".into(),
+				label: "Silent typing".into(),
+				surface: Surface::Composer,
+				icon: Some(icon.into()),
+				placement: Some(Placement::Bar),
+				menu: None,
+				toggle: true,
+				icon_on: None,
+				needs_draft: false,
+			},
+		];
+		let mut shop = ExtensionUi::default();
+		shop.set_entries(vec![plugin]);
+		let slots: Vec<_> = shop
+			.message_actions
+			.iter()
+			.map(|a| (a.action.as_str(), a.slot))
+			.collect();
+		assert_eq!(
+			slots,
+			[
+				("translate", Some(Placement::AfterCopy)),
+				// A toolbar button needs an icon; without one it falls back to the menu.
+				("hover", Some(Placement::AfterCopy)),
+			]
+		);
+		assert_eq!(shop.composer_actions[0].slot, Some(Placement::Bar));
+		assert!(shop.composer_actions[0].toggle);
+		shop.set_grouped(["synthetic.words".to_string()].into());
+		assert!(
+			shop.message_actions
+				.iter()
+				.chain(shop.composer_actions.iter())
+				.all(|a| a.slot.is_none()),
+			"a plugin kept grouped shows its entries under its name"
+		);
+		let toggle = shop.composer_actions[0].clone();
+		let ctx = egui::Context::default();
+		let state = test_support::demo_state();
+		for expected in [true, false] {
+			shop.invoke_composer(&ctx, &state, &toggle, false);
+			let Some(ExtensionRequest::Invoke { invocation, .. }) = shop.requests.pop() else {
+				panic!("grouped toggle did not queue an invocation");
+			};
+			assert_eq!(invocation.values["on"], expected.to_string());
+			let key = (toggle.plugin.clone(), toggle.action.clone());
+			assert_eq!(shop.toggles.contains(&key), expected);
+			// A click the desktop drops never reaches the plugin: the state goes back.
+			shop.revert_composer_toggle(&toggle.plugin, &invocation);
+			assert_eq!(shop.toggles.contains(&key), !expected);
+			// Delivered after all: keep the state this click set for the next iteration.
+			if expected {
+				shop.toggles.insert(key);
+			} else {
+				shop.toggles.remove(&key);
+			}
+		}
+		shop.invoke_composer(&ctx, &state, &toggle, false);
+		assert!(!shop.toggles.is_empty());
+		shop.reset_composer_toggles();
+		assert!(
+			shop.toggles.is_empty(),
+			"new runtime does not replay toggle actions"
+		);
+		assert!(rasterize_icon(icon).is_some(), "the plugin's SVG renders");
+		assert!(
+			rasterize_icon("<svg").is_none(),
+			"a broken SVG falls back to the label"
+		);
+		// `<image>` hrefs never load: neither embedded data nor local paths reach the glyph.
+		let nested = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 8 8\"><image width=\"8\" height=\"8\" xlink:href=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=\"/></svg>";
+		let glyph = rasterize_icon(nested).expect("the outer SVG parses");
+		assert!(
+			glyph.pixels().iter().all(|pixel| pixel.a() == 0),
+			"an icon's image hrefs are not resolved"
+		);
+	}
 	/// Runs one frame that publishes context actions and draws `target`'s plugin entries, and
 	/// returns the drawn text with its screen rectangles.
 	fn context_frame(
@@ -3869,6 +4941,12 @@ mod tests {
 			id: "copy".into(),
 			label: "Copy link".into(),
 			surface: Surface::Server,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		}];
 		shop.set_entries(vec![enabled]);
 		let target = extensions::MenuTarget::Server {
@@ -3926,6 +5004,12 @@ mod tests {
 			id: id.into(),
 			label: label.into(),
 			surface,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		};
 		let mut enabled = entry();
 		enabled.enabled = true;
@@ -3939,6 +5023,8 @@ mod tests {
 		disabled.manifest.capabilities = vec![Capability::ContextMenus];
 		disabled.manifest.actions = vec![action("off", "Disabled thing", Surface::User)];
 		shop.set_entries(vec![enabled, disabled]);
+		// Kept grouped, the plugin's entries sit in the "Extensions" submenu.
+		shop.set_grouped(["synthetic.words".to_string()].into());
 		let extensions_label = crate::i18n::translate("timeline-message-actions-extensions");
 		let user = extensions::MenuTarget::User {
 			user_id: "11".into(),
@@ -3963,15 +5049,28 @@ mod tests {
 			.expect("enabled user action adds the submenu");
 		let mut texts = context_frame(&ctx, &mut shop, &state, press_at(submenu.center()), &user);
 		for _ in 0..3 {
-			if texts.iter().any(|(text, _)| text.ends_with("Copy link")) {
+			if texts.iter().any(|(text, _)| text == "Synthetic word tools") {
+				break;
+			}
+			texts = context_frame(&ctx, &mut shop, &state, vec![], &user);
+		}
+		// Grouped plugins sit under their own name inside "Extensions".
+		let (_, plugin) = texts
+			.iter()
+			.find(|(text, _)| text == "Synthetic word tools")
+			.expect("Extensions lists the plugin by name")
+			.clone();
+		texts = context_frame(&ctx, &mut shop, &state, press_at(plugin.center()), &user);
+		for _ in 0..3 {
+			if texts.iter().any(|(text, _)| text == "Copy link") {
 				break;
 			}
 			texts = context_frame(&ctx, &mut shop, &state, vec![], &user);
 		}
 		let (label, item) = texts
 			.iter()
-			.find(|(text, _)| text.ends_with("Copy link"))
-			.expect("submenu lists the user action")
+			.find(|(text, _)| text == "Copy link")
+			.expect("the plugin's submenu lists the user action")
 			.clone();
 		assert!(
 			!texts
@@ -3979,7 +5078,7 @@ mod tests {
 				.any(|(text, _)| text.ends_with("Server only") || text.ends_with("Disabled thing")),
 			"only enabled actions for the clicked menu are listed"
 		);
-		assert_eq!(label, "Synthetic word tools · Copy link");
+		assert_eq!(label, "Copy link");
 		assert!(shop.requests.is_empty());
 		context_frame(&ctx, &mut shop, &state, press_at(item.center()), &user);
 		context_frame(&ctx, &mut shop, &state, vec![], &user);
@@ -4016,14 +5115,28 @@ mod tests {
 				id: "copy".into(),
 				label: "Copy link".into(),
 				surface: Surface::User,
+				icon: None,
+				placement: None,
+				menu: None,
+				toggle: false,
+				icon_on: None,
+				needs_draft: false,
 			},
 			extensions::Action {
 				id: "archive".into(),
 				label: "Archive DM".into(),
 				surface: Surface::Channel,
+				icon: None,
+				placement: None,
+				menu: None,
+				toggle: false,
+				icon_on: None,
+				needs_draft: false,
 			},
 		];
 		shop.set_entries(vec![enabled]);
+		// Kept grouped, the plugin's entries sit in the "Extensions" submenu.
+		shop.set_grouped(["synthetic.words".to_string()].into());
 		let (mut profile, mut action) = (crate::profiles::ProfileSession::default(), None);
 		let mut frame = |shop: &mut ExtensionUi, events| {
 			menu_frame(&ctx, shop, &state, events, |ui| {
@@ -4048,15 +5161,11 @@ mod tests {
 			.clone();
 		let mut texts = frame(&mut shop, press_at(submenu.center()));
 		for _ in 0..3 {
-			if texts.iter().any(|(text, _)| text.ends_with("Archive DM")) {
+			if texts.iter().any(|(text, _)| text == "Synthetic word tools") {
 				break;
 			}
 			texts = frame(&mut shop, vec![]);
 		}
-		assert!(
-			texts.iter().any(|(text, _)| text.ends_with("Archive DM")),
-			"channel actions for the DM sit beside user actions"
-		);
 		for heading in [
 			"extensions-ui-menu-group-user",
 			"extensions-ui-menu-group-conversation",
@@ -4067,9 +5176,28 @@ mod tests {
 				"{heading} heads its group"
 			);
 		}
+		// One plugin submenu under each group: user actions, then the DM's channel actions.
+		let mut plugins: Vec<egui::Rect> = texts
+			.iter()
+			.filter(|(text, _)| text == "Synthetic word tools")
+			.map(|(_, rect)| *rect)
+			.collect();
+		plugins.sort_by(|a, b| a.top().total_cmp(&b.top()));
+		assert_eq!(
+			plugins.len(),
+			2,
+			"channel actions for the DM sit beside user actions"
+		);
+		let mut texts = frame(&mut shop, press_at(plugins[0].center()));
+		for _ in 0..3 {
+			if texts.iter().any(|(text, _)| text == "Copy link") {
+				break;
+			}
+			texts = frame(&mut shop, vec![]);
+		}
 		let (_, item) = texts
 			.iter()
-			.find(|(text, _)| text.ends_with("Copy link"))
+			.find(|(text, _)| text == "Copy link")
 			.expect("user action listed")
 			.clone();
 		frame(&mut shop, press_at(item.center()));
@@ -4095,6 +5223,23 @@ mod tests {
 			.expect("DM row still offers the plugin submenu")
 			.clone();
 		let mut texts = frame(&mut shop, press_at(submenu.center()));
+		for _ in 0..3 {
+			if texts
+				.iter()
+				.filter(|(text, _)| text == "Synthetic word tools")
+				.count() == 2
+			{
+				break;
+			}
+			texts = frame(&mut shop, vec![]);
+		}
+		let mut plugins: Vec<egui::Rect> = texts
+			.iter()
+			.filter(|(text, _)| text == "Synthetic word tools")
+			.map(|(_, rect)| *rect)
+			.collect();
+		plugins.sort_by(|a, b| a.top().total_cmp(&b.top()));
+		let mut texts = frame(&mut shop, press_at(plugins[1].center()));
 		for _ in 0..3 {
 			if texts.iter().any(|(text, _)| text.ends_with("Archive DM")) {
 				break;
@@ -4249,6 +5394,12 @@ mod tests {
 			id: "copy-color".into(),
 			label: "Copy role color".into(),
 			surface: Surface::Role,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		}];
 		shop.set_entries(vec![offered]);
 		frame(&mut shop, vec![]);
