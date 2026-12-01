@@ -3897,17 +3897,28 @@ impl TimelineView {
 											state.user_blocked(original.author.id) == Some(true)
 										});
 									if blocked {
-										let label = ui.add(
-											egui::Label::new(
-												RichText::new(crate::i18n::translate(
-													"timeline-show-with-scroll-message-blocked",
-												))
-												.size(13.0)
-												.italics()
-												.color(colors.muted),
-											)
-											.truncate(),
-										);
+										// While the original only folds, clicking still jumps to
+										// it, which opens its run; hidden rows have nowhere to go.
+										let jumps = !self.hidden_blocked
+											&& state.can_open_reply_target(reply);
+										let label = egui::Label::new(
+											RichText::new(crate::i18n::translate(
+												"timeline-show-with-scroll-message-blocked",
+											))
+											.size(13.0)
+											.italics()
+											.color(colors.muted),
+										)
+										.truncate();
+										let label = if jumps {
+											ui.add(label.sense(egui::Sense::click()))
+												.on_hover_cursor(egui::CursorIcon::PointingHand)
+										} else {
+											ui.add(label)
+										};
+										if jumps && label.clicked() {
+											self.request_reply_target(reply);
+										}
 										surface.keep(&label);
 									} else if message.reply_deleted
 										|| state.timeline.is_deleted(reply)
