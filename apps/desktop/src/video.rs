@@ -265,7 +265,11 @@ impl Video {
 						let Some(request) = receiver.borrow_and_update().clone() else {
 							continue;
 						};
+						// Pictures are paced by short sleeps; Windows' default 15.6 ms tick
+						// would round them up and turn 60 fps clips into an uneven cadence.
+						let resolution = platform::media_timer::Resolution::acquire();
 						let result = play(&request, &runtime, &wake);
+						drop(resolution);
 						platform::memory::release_freed_memory();
 						if let Err(error) = result
 							&& !request.session.cancelled.load(Ordering::Acquire)
