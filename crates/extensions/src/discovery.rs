@@ -74,6 +74,7 @@ impl HostInfo {
 				Capability::InterfaceUi,
 				Capability::StartScreen,
 				Capability::LocalMessages,
+				Capability::BackgroundEffects,
 				Capability::MessageAlternatives,
 			],
 			app_events: &[

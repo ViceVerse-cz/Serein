@@ -305,6 +305,8 @@ const FOOTER_HEIGHT: f32 = 34.0;
 // Twenty-four 640x360 RGBA thumbnails: at most 22,118,400 bytes of image pixels. A three
 // column gallery shows nine cards at once, so the bound covers a couple of scrolled pages.
 const MAX_PREVIEWS: usize = 24;
+/// Background changes waiting for the next frame; more are dropped until the queue drains.
+pub(crate) const MAX_BACKGROUND_EFFECTS: usize = 16;
 struct PreviewImage {
 	image: Option<egui::ColorImage>,
 	texture: Option<egui::TextureHandle>,
@@ -338,6 +340,9 @@ pub struct ExtensionUi {
 	theme_editor: Option<crate::theme_editor::ThemeEditor>,
 	theme_editor_visible: bool,
 	gallery_preview: Option<String>,
+	/// Granted notification and mute changes waiting for the next frame, applied without an
+	/// Apply button.
+	background: Vec<crate::extension_app::ConfirmedEffect>,
 }
 impl ExtensionUi {
 	pub fn editing_theme(&self) -> bool {
@@ -1144,6 +1149,7 @@ impl ExtensionUi {
 		self.alternatives = Arc::default();
 		self.alternative_order.clear();
 	}
+	/// Forgets a removed plugin's open result, pending invocations and queued background changes.
 	pub fn remove_runtime(&mut self, id: &str) {
 		if self
 			.alternatives
@@ -1163,6 +1169,34 @@ impl ExtensionUi {
 		self.requests.retain(
 			|request| !matches!(request, ExtensionRequest::Invoke { id: plugin, .. } if plugin == id),
 		);
+		self.background.retain(|effect| effect.plugin != id);
+	}
+	/// Queues a plugin's validated background effects, at most `MAX_BACKGROUND_EFFECTS` waiting at
+	/// once; the next frame applies them through the same checks as an approved effect, against the
+	/// context the plugin ran in.
+	pub fn queue_background_effects(
+		&mut self,
+		id: &str,
+		context: &ExtensionContext,
+		effects: &[extensions::HostEffect],
+	) {
+		let room = MAX_BACKGROUND_EFFECTS.saturating_sub(self.background.len());
+		if effects.len() > room {
+			self.status =
+				format!("Background changes from {id} were dropped: too many are waiting");
+		}
+		self.background
+			.extend(effects.iter().take(room).map(|effect| {
+				crate::extension_app::ConfirmedEffect {
+					plugin: id.to_owned(),
+					context: context.clone(),
+					effect: effect.clone(),
+				}
+			}));
+	}
+	/// Takes the queued background effects in arrival order.
+	pub(crate) fn take_background_effects(&mut self) -> Vec<crate::extension_app::ConfirmedEffect> {
+		std::mem::take(&mut self.background)
 	}
 
 	pub(crate) fn alternatives(&self) -> Arc<BTreeMap<Id, AlternativeView>> {
@@ -3481,6 +3515,9 @@ fn capability_label(capability: Capability) -> &'static str {
 			"Replace the start screen's logo and text with the plugin's images and text, on this device before sign-in"
 		}
 		Capability::LocalMessages => "Show a private message preview in the current conversation",
+		Capability::BackgroundEffects => {
+			"Change my notification and mute settings without asking each time"
+		}
 		Capability::MessageAlternatives => {
 			"Show alternative text with a switch back; with message events, read text coming into view in the open conversation"
 		}

@@ -1892,8 +1892,8 @@ impl Bridge {
 		Some(blend_theme(&transition.from, &transition.to, t))
 	}
 	/// Applies one plugin invocation result the host accepted: its theme, presence,
-	/// tweaks, restated interface tree, device start screen and API proxy, and shows a result
-	/// window only when an interface click or local preview has something else to display.
+	/// tweaks, restated interface tree, device start screen, API proxy and granted background
+	/// changes, and shows a result window only when a foreground action has something to display.
 	fn apply_invoked(
 		&mut self,
 		ctx: &egui::Context,
@@ -1966,6 +1966,11 @@ impl Bridge {
 		{
 			installed.api_proxy = Some(config.clone());
 			self.refresh_api_proxy();
+		}
+		if !output.background_effects.is_empty() {
+			messaging
+				.extensions
+				.queue_background_effects(id, &context, &output.background_effects);
 		}
 		let has_alternatives = !output.alternatives.is_empty();
 		if has_alternatives
@@ -2221,6 +2226,71 @@ mod tests {
 		state.selected = None;
 		apply_local_message_preview(&mut state, &context, preview(String::new()));
 		assert!(state.interactions.ephemeral.is_empty());
+	}
+
+	/// Accepted reactive output reaches the real command queue once, without a foreground click.
+	#[test]
+	fn reactive_notification_change_reaches_the_command_queue_once() {
+		let (mut bridge, mut state, event) = message_events_fixture();
+		bridge.installed[0]
+			.manifest
+			.capabilities
+			.extend([Capability::ChannelControl, Capability::BackgroundEffects]);
+		let mut messaging = ui::MessagingUi::default();
+		bridge.entries(&mut messaging);
+		let ctx = egui::Context::default();
+		let id = bridge.installed[0].manifest.id.clone();
+		let invocation = Invocation {
+			action: "message-event".into(),
+			message_event: Some(Box::new(event)),
+			..Default::default()
+		};
+		let context = ExtensionContext::capture(&state, false);
+		let mut output = extensions::Output {
+			background_effects: vec![extensions::HostEffect::AppAction {
+				action: extensions::AppAction::SetServerNotifications {
+					guild_id: "10".into(),
+					level: Some(1),
+					muted: None,
+					suppress_everyone: Some(true),
+					suppress_roles: Some(true),
+				},
+			}],
+			..Default::default()
+		};
+		bridge.apply_invoked(
+			&ctx,
+			&state,
+			&mut messaging,
+			&id,
+			&mut output,
+			(invocation, context),
+		);
+		let mut notification_commands = || {
+			let mut count = 0;
+			ctx.run_ui(egui::RawInput::default(), |ui| {
+				count += messaging
+					.show(ui, &mut state)
+					.into_iter()
+					.filter(|command| {
+						matches!(
+							command,
+							client_core::Command::ServerAction {
+								action: client_core::server_actions::Action::Notifications {
+									guild: model::Id(10),
+									..
+								},
+								..
+							}
+						)
+					})
+					.count();
+			})
+			.drop_without_applying_deltas();
+			count
+		};
+		assert_eq!(notification_commands(), 1);
+		assert_eq!(notification_commands(), 0);
 	}
 
 	#[test]

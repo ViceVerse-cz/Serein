@@ -939,6 +939,11 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			{
 				return Err("Local message previews were not granted".into());
 			}
+			if !output.background_effects.is_empty()
+				&& !stored.grants.contains(&Capability::BackgroundEffects)
+			{
+				return Err("Background changes were not granted".into());
+			}
 			if !output.alternatives.is_empty()
 				&& !stored.grants.contains(&Capability::MessageAlternatives)
 			{

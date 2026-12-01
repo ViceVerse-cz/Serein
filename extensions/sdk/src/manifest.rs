@@ -91,6 +91,9 @@ pub enum Capability {
 	StartScreen,
 	/// Add a dismissible, client-only preview to the selected conversation.
 	LocalMessages,
+	/// Apply allowed notification and mute changes for your own account from message- and
+	/// app-event handlers, without an Apply button.
+	BackgroundEffects,
 	/// Display a labeled, reversible alternative to the loaded message's original text.
 	MessageAlternatives,
 }

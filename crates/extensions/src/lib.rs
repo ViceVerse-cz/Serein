@@ -159,6 +159,9 @@ pub enum Capability {
 	StartScreen,
 	/// Add a dismissible, client-only preview to the selected conversation.
 	LocalMessages,
+	/// Apply allowed notification and mute changes for your own account from message- and
+	/// app-event handlers, without an Apply button.
+	BackgroundEffects,
 	/// Display a labeled, reversible alternative to the loaded message's original text.
 	MessageAlternatives,
 }
@@ -829,6 +832,10 @@ pub struct Output {
 	/// A private preview; requires `local_messages` and a foreground action.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub local_message: Option<LocalMessage>,
+	/// One allowed notification or mute change applied without an Apply button. Message-event
+	/// and app-event actions with `background_effects` only.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub background_effects: Vec<HostEffect>,
 	/// Reversible message text overrides, requiring `message_alternatives`.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub alternatives: Vec<MessageAlternative>,
@@ -1553,6 +1560,18 @@ impl Output {
 				return Err(Error::Capability);
 			}
 			app::validate_effects(&self.effects, manifest)?;
+		}
+		if !self.background_effects.is_empty() {
+			if !manifest
+				.capabilities
+				.contains(&Capability::BackgroundEffects)
+				|| !matches!(surface, Surface::MessageEvent | Surface::AppEvent)
+				|| !self.background_effects.iter().all(
+					|effect| matches!(effect, HostEffect::AppAction { action } if action.runs_in_background()),
+				) {
+				return Err(Error::Capability);
+			}
+			app::validate_effects(&self.background_effects, manifest)?;
 		}
 		if let Some(appearance) = &self.appearance {
 			if !manifest.capabilities.contains(&Capability::Appearance) {
