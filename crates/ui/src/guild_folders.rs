@@ -653,10 +653,17 @@ impl MessagingUi {
 							ui.separator();
 							let settings = self.server_menu.settings_item(ui, state, id);
 							let notifications = self.server_menu.notifications_item(ui, state, id);
+							let privacy = self.server_menu.privacy_item(ui, state, id);
 							let leave = self.server_menu.leave_item(ui, state, id);
-							if settings || notifications || leave {
+							if settings || notifications || privacy || leave {
 								self.guild = Some(id);
 							}
+							crate::extensions_ui::context_menu_bottom(
+								ui,
+								&[extensions::MenuTarget::Server {
+									guild_id: id.to_string(),
+								}],
+							);
 							ui.separator();
 						}
 						if let Item::Folder(id) = item {
@@ -1551,7 +1558,7 @@ mod tests {
 			deafened: false,
 			participants: vec![],
 			camera: false,
-			watching: None,
+			watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 			error: None,
 			reconnecting: None,
 		});

@@ -8,6 +8,8 @@ use egui::RichText;
 use model::{Embed, Gif, Message};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+const EMBED_TITLE_DESCRIPTION_GAP: f32 = 14.0;
+
 pub fn has_spoilers(message: &Message) -> bool {
 	has_media_spoilers(message) || message.content.contains("||")
 }
@@ -44,10 +46,14 @@ fn link(
 	strong: bool,
 ) {
 	let target = url.and_then(external_url);
-	let mut text = RichText::new(label);
-	if strong {
-		text = text.strong();
-	}
+	let mut text = if strong {
+		let size = egui::TextStyle::Body.resolve(ui.style()).size;
+		crate::design::semibold(ui, label, size)
+			.strong()
+			.line_height(Some(size * 1.3))
+	} else {
+		RichText::new(label)
+	};
 	if target.is_some() {
 		text = text.color(ui.visuals().hyperlink_color);
 	}
@@ -953,7 +959,12 @@ pub fn show(
 							ui.horizontal_top(|ui| {
 								ui.vertical(|ui| {
 									ui.set_width(body_width);
-									if let Some(provider) = &embed.provider {
+									// Space the text sections only when a preceding section was drawn.
+									ui.spacing_mut().item_spacing.y = 0.0;
+									let mut gap = 0.0;
+									if let Some(provider) =
+										embed.provider.as_ref().filter(|p| !p.name.is_empty())
+									{
 										link(
 											ui,
 											&provider.name,
@@ -961,10 +972,15 @@ pub fn show(
 											opening,
 											false,
 										);
+										gap = 4.0;
 									}
-									if let Some(author) = &embed.author {
-										// Discord: a 24 px icon and the name in strong text,
-										// a link only on hover.
+									if let Some(author) = embed
+										.author
+										.as_ref()
+										.filter(|a| !a.name.is_empty() || a.icon.is_some())
+									{
+										ui.add_space(gap);
+										// The author link only underlines on hover.
 										ui.horizontal_wrapped(|ui| {
 											ui.spacing_mut().item_spacing.x = 8.0;
 											if let Some(icon) = &author.icon {
@@ -978,12 +994,19 @@ pub fn show(
 											}
 											author_name(ui, author, opening, colors.text_strong);
 										});
-										ui.add_space(2.0);
+										gap = 8.0;
 									}
-									if let Some(title) = &embed.title {
+									if let Some(title) =
+										embed.title.as_deref().filter(|title| !title.is_empty())
+									{
+										ui.add_space(gap);
 										link(ui, title, embed.url.as_deref(), opening, true);
+										gap = EMBED_TITLE_DESCRIPTION_GAP;
 									}
-									if let Some(description) = &embed.description {
+									if let Some(description) =
+										embed.description.as_deref().filter(|text| !text.is_empty())
+									{
+										ui.add_space(gap);
 										text(
 											ui,
 											message,
@@ -1272,10 +1295,15 @@ pub fn estimated_height(embeds: &[Embed]) -> f32 {
 			if e.author.is_some() {
 				lines += 1.0;
 			}
-			if e.title.is_some() {
-				lines += 1.0;
+			let title = e.title.as_deref().filter(|title| !title.is_empty());
+			let description = e.description.as_deref().filter(|text| !text.is_empty());
+			if let Some(title) = title {
+				lines += title
+					.lines()
+					.map(|line| line.chars().count().div_ceil(48).max(1) as f32)
+					.sum::<f32>();
 			}
-			if let Some(description) = e.description.as_deref().filter(|text| !text.is_empty()) {
+			if let Some(description) = description {
 				lines += description
 					.lines()
 					.map(|line| (line.chars().count() as f32 / 48.0).ceil().max(1.0))
@@ -1295,7 +1323,12 @@ pub fn estimated_height(embeds: &[Embed]) -> f32 {
 			if lines == 0.0 {
 				lines = 1.0;
 			}
-			let text = 24.0 + lines * 20.0 + 6.0;
+			let gap = if title.is_some() && description.is_some() {
+				EMBED_TITLE_DESCRIPTION_GAP
+			} else {
+				0.0
+			};
+			let text = 24.0 + lines * 20.0 + gap + 6.0;
 			let thumb = if e.thumbnail.is_some() && large_thumbnail(e).is_none() {
 				114.0
 			} else {
@@ -1317,6 +1350,74 @@ pub fn estimated_height(embeds: &[Embed]) -> f32 {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	fn text_bounds(shape: &egui::Shape, label: &str) -> Option<egui::Rect> {
+		match shape {
+			egui::Shape::Text(text) if text.galley.job.text == label => {
+				Some(text.galley.rect.translate(text.pos.to_vec2()))
+			}
+			egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| text_bounds(shape, label)),
+			_ => None,
+		}
+	}
+
+	#[test]
+	fn embed_description_is_separated_from_its_title() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let author = "Build automation";
+		let title = "Release preview";
+		let description = "Details about the preview.";
+		let mut message = test_support::message(1, model::Id(2));
+		message.content.clear();
+		message.embeds = vec![Embed {
+			kind: "rich".into(),
+			author: Some(model::EmbedAuthor {
+				name: author.into(),
+				..Default::default()
+			}),
+			title: Some(title.into()),
+			description: Some(description.into()),
+			..Default::default()
+		}];
+		let state = client_core::State::default();
+		let output = ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(520.0, 460.0),
+				)),
+				..Default::default()
+			},
+			|ui| {
+				show(
+					ui,
+					&message,
+					&mut FormatCache::default(),
+					&mut Avatars::default(),
+					&mut None,
+					&mut DownloadUi::default(),
+					&mut crate::audio::AudioUi::default(),
+					&mut crate::profiles::ProfileSession::default(),
+					&state,
+					crate::design::MessageCardSurface::Conversation,
+					true,
+				);
+			},
+		);
+		let bounds = |label| {
+			output
+				.shapes
+				.iter()
+				.find_map(|shape| text_bounds(&shape.shape, label))
+				.expect(label)
+		};
+		let author = bounds(author);
+		let title = bounds(title);
+		let description = bounds(description);
+		assert!(description.top() - title.bottom() > title.top() - author.bottom());
+		output.drop_without_applying_deltas();
+	}
 
 	/// A link that resolves to a hosted clip carries no poster; the card paints the clip.
 	#[test]
@@ -1603,17 +1704,6 @@ mod tests {
 
 	#[test]
 	fn untitled_card_source_author_and_provider_dispatch_their_own_urls() {
-		fn text_center(shape: &egui::Shape, label: &str) -> Option<egui::Pos2> {
-			match shape {
-				egui::Shape::Text(text) if text.galley.job.text == label => {
-					Some(text.pos + text.galley.rect.center().to_vec2())
-				}
-				egui::Shape::Vec(shapes) => {
-					shapes.iter().find_map(|shape| text_center(shape, label))
-				}
-				_ => None,
-			}
-		}
 		for footer in [true, false] {
 			let source_label = crate::i18n::translate("embeds-link-open-link");
 			for (label, url) in [
@@ -1681,8 +1771,9 @@ mod tests {
 				let pos = output
 					.shapes
 					.iter()
-					.find_map(|shape| text_center(&shape.shape, label))
-					.expect(label);
+					.find_map(|shape| text_bounds(&shape.shape, label))
+					.expect(label)
+					.center();
 				output.drop_without_applying_deltas();
 				for pressed in [true, false] {
 					frame(vec![
@@ -2122,7 +2213,7 @@ fn author_name(
 ) {
 	let url = author.url.as_deref().and_then(external_url);
 	let response = ui.add(
-		egui::Label::new(RichText::new(&author.name).size(14.0).strong().color(color))
+		egui::Label::new(crate::design::semibold(ui, &author.name, 14.0).color(color))
 			.wrap()
 			.sense(if url.is_some() {
 				egui::Sense::click()
