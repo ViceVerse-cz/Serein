@@ -5916,7 +5916,6 @@ extension-app-request-message-search =
     Search the current conversation for:
     { $query }
 extension-app-request-pins = Load pinned messages in the current conversation
-extension-app-request-archives = Load { $kind } archived threads for channel { $channel }
 extension-app-request-member-search =
     Search members in channel { $channel } for:
     { $query }
@@ -5927,7 +5926,6 @@ extension-app-set-messaging-settings = Change account messaging privacy settings
 extension-app-set-guild-folders = Replace the account's server-folder layout
 extension-app-open-join-server = Open the join-server flow for invite { $invite }
 extension-app-send-server-invite = Send an invite to server { $server } to friend { $user }
-extension-app-open-server-admin = Open the { $page } settings page for server { $server }
 extension-app-open-group-editor = Open group conversation settings for channel { $channel }
 extension-app-open-external-link =
     Open this external URL in the browser:
@@ -6283,3 +6281,20 @@ sign-in-forget-signed-in-message = This is the account you are signed in with: y
 sign-in-forget-message = Its saved login, cached history and drafts on this device are removed. The Discord account itself is untouched; you can sign in again any time.
 sign-in-forget-confirm = Forget account
 sign-in-forget-cancel = Keep
+extension-app-request-public-archives = Load public archived threads for channel { $channel }
+extension-app-request-private-archives = Load private archived threads for channel { $channel }
+extension-app-request-joined-private-archives = Load joined private archived threads for channel { $channel }
+extension-app-open-server-emoji = Open the Emoji settings page for server { $server }
+extension-app-open-server-members = Open the Members settings page for server { $server }
+extension-app-open-server-roles = Open the Roles settings page for server { $server }
+extension-app-open-server-invites = Open the Invites settings page for server { $server }
+extension-app-open-server-audit-log = Open the Audit Log settings page for server { $server }
+extension-app-create-text-channel =
+    Create text channel in server { $server }:
+    { $name }
+extension-app-create-voice-channel =
+    Create voice channel in server { $server }:
+    { $name }
+extension-app-create-forum-channel =
+    Create forum channel in server { $server }:
+    { $name }

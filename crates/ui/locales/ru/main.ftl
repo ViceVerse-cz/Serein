@@ -5908,7 +5908,6 @@ extension-app-request-message-search =
     Искать в текущей беседе:
     { $query }
 extension-app-request-pins = Загрузить закреплённые сообщения текущей беседы
-extension-app-request-archives = Загрузить архивные ветки ({ $kind }) канала { $channel }
 extension-app-request-member-search =
     Искать участников канала { $channel }:
     { $query }
@@ -5919,7 +5918,6 @@ extension-app-set-messaging-settings = Изменить настройки ко�
 extension-app-set-guild-folders = Заменить раскладку папок серверов в аккаунте
 extension-app-open-join-server = Открыть вход на сервер по приглашению { $invite }
 extension-app-send-server-invite = Отправить другу { $user } приглашение на сервер { $server }
-extension-app-open-server-admin = Открыть страницу настроек { $page } сервера { $server }
 extension-app-open-group-editor = Открыть настройки групповой беседы { $channel }
 extension-app-open-external-link =
     Открыть эту внешнюю ссылку в браузере:
@@ -6275,3 +6273,20 @@ sign-in-forget-signed-in-message = Вы вошли именно в этот ак
 sign-in-forget-message = Сохранённый вход, кэш истории и черновики этого аккаунта на этом устройстве будут удалены. Сам аккаунт Discord не затрагивается; войти снова можно в любой момент.
 sign-in-forget-confirm = Забыть аккаунт
 sign-in-forget-cancel = Оставить
+extension-app-request-public-archives = Загрузить публичные архивные ветки канала { $channel }
+extension-app-request-private-archives = Загрузить приватные архивные ветки канала { $channel }
+extension-app-request-joined-private-archives = Загрузить приватные архивные ветки канала { $channel }, в которых вы участвуете
+extension-app-open-server-emoji = Открыть настройки эмодзи сервера { $server }
+extension-app-open-server-members = Открыть настройки участников сервера { $server }
+extension-app-open-server-roles = Открыть настройки ролей сервера { $server }
+extension-app-open-server-invites = Открыть настройки приглашений сервера { $server }
+extension-app-open-server-audit-log = Открыть журнал аудита сервера { $server }
+extension-app-create-text-channel =
+    Создать текстовый канал на сервере { $server }:
+    { $name }
+extension-app-create-voice-channel =
+    Создать голосовой канал на сервере { $server }:
+    { $name }
+extension-app-create-forum-channel =
+    Создать форум на сервере { $server }:
+    { $name }

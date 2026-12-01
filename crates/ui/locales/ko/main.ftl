@@ -5791,7 +5791,6 @@ extension-app-request-message-search =
     현재 대화에서 검색:
     { $query }
 extension-app-request-pins = 현재 대화의 고정 메시지 불러오기
-extension-app-request-archives = 채널 { $channel }의 보관된 스레드({ $kind }) 불러오기
 extension-app-request-member-search =
     채널 { $channel }에서 멤버 검색:
     { $query }
@@ -5802,7 +5801,6 @@ extension-app-set-messaging-settings = 계정 메시지 개인정보 설정 변�
 extension-app-set-guild-folders = 계정의 서버 폴더 구성 교체
 extension-app-open-join-server = 초대 { $invite }로 서버 참가 화면 열기
 extension-app-send-server-invite = 친구 { $user }에게 서버 { $server } 초대 보내기
-extension-app-open-server-admin = 서버 { $server }의 { $page } 설정 페이지 열기
 extension-app-open-group-editor = 채널 { $channel }의 그룹 대화 설정 열기
 extension-app-open-external-link =
     브라우저에서 이 외부 URL 열기:
@@ -6158,3 +6156,20 @@ sign-in-forget-signed-in-message = 현재 로그인한 계정입니다. 로그�
 sign-in-forget-message = 이 기기에 저장된 로그인 정보, 캐시된 기록, 초안이 삭제됩니다. Discord 계정 자체는 그대로이며 언제든 다시 로그인할 수 있습니다.
 sign-in-forget-confirm = 계정 삭제
 sign-in-forget-cancel = 유지
+extension-app-request-public-archives = 채널 { $channel }의 공개 보관 스레드 불러오기
+extension-app-request-private-archives = 채널 { $channel }의 비공개 보관 스레드 불러오기
+extension-app-request-joined-private-archives = 채널 { $channel }에서 참여한 비공개 보관 스레드 불러오기
+extension-app-open-server-emoji = 서버 { $server }의 이모지 설정 페이지 열기
+extension-app-open-server-members = 서버 { $server }의 멤버 설정 페이지 열기
+extension-app-open-server-roles = 서버 { $server }의 역할 설정 페이지 열기
+extension-app-open-server-invites = 서버 { $server }의 초대 설정 페이지 열기
+extension-app-open-server-audit-log = 서버 { $server }의 감사 로그 페이지 열기
+extension-app-create-text-channel =
+    서버 { $server }에 텍스트 채널 만들기:
+    { $name }
+extension-app-create-voice-channel =
+    서버 { $server }에 음성 채널 만들기:
+    { $name }
+extension-app-create-forum-channel =
+    서버 { $server }에 포럼 채널 만들기:
+    { $name }

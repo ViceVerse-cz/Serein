@@ -88,8 +88,14 @@ fn app_action_description(action: &AppAction) -> String {
 		AppAction::RequestArchives {
 			parent_id, kind, ..
 		} => t(
-			"extension-app-request-archives",
-			&[("kind", &format!("{kind:?}")), ("channel", parent_id)],
+			match kind {
+				extensions::ArchiveQueryKind::Public => "extension-app-request-public-archives",
+				extensions::ArchiveQueryKind::Private => "extension-app-request-private-archives",
+				extensions::ArchiveQueryKind::JoinedPrivate => {
+					"extension-app-request-joined-private-archives"
+				}
+			},
+			&[("channel", parent_id)],
 		),
 		AppAction::RequestMemberSearch { channel_id, query } => t(
 			"extension-app-request-member-search",
@@ -112,8 +118,14 @@ fn app_action_description(action: &AppAction) -> String {
 			&[("server", guild_id), ("user", user_id)],
 		),
 		AppAction::OpenServerAdmin { guild_id, page } => t(
-			"extension-app-open-server-admin",
-			&[("page", &format!("{page:?}")), ("server", guild_id)],
+			match page {
+				extensions::ServerAdminPage::Emoji => "extension-app-open-server-emoji",
+				extensions::ServerAdminPage::Members => "extension-app-open-server-members",
+				extensions::ServerAdminPage::Roles => "extension-app-open-server-roles",
+				extensions::ServerAdminPage::Invites => "extension-app-open-server-invites",
+				extensions::ServerAdminPage::AuditLog => "extension-app-open-server-audit-log",
+			},
+			&[("server", guild_id)],
 		),
 		AppAction::OpenGroupEditor { channel_id } => t(
 			"extension-app-open-group-editor",
@@ -593,10 +605,21 @@ fn app_action_description(action: &AppAction) -> String {
 			guild_id,
 			name,
 			kind,
-		} => t(
-			"extension-app-create-channel",
-			&[("kind", kind), ("server", guild_id), ("name", name)],
-		),
+		} => match kind.as_str() {
+			// The kinds the native handler accepts; anything else is rejected, so it is shown as sent.
+			"text" | "voice" | "forum" => t(
+				match kind.as_str() {
+					"text" => "extension-app-create-text-channel",
+					"voice" => "extension-app-create-voice-channel",
+					_ => "extension-app-create-forum-channel",
+				},
+				&[("server", guild_id), ("name", name)],
+			),
+			_ => t(
+				"extension-app-create-channel",
+				&[("kind", kind), ("server", guild_id), ("name", name)],
+			),
+		},
 		AppAction::CreateCategory { guild_id, name } => t(
 			"extension-app-create-category",
 			&[("server", guild_id), ("name", name)],
@@ -1447,11 +1470,16 @@ mod tests {
 				..Default::default()
 			},
 		});
+		let page = app_action_description(&AppAction::OpenServerAdmin {
+			guild_id: "1".into(),
+			page: extensions::ServerAdminPage::AuditLog,
+		});
 		crate::i18n::set_current(crate::i18n::Language::English);
 		assert!(
 			!text.contains("voice_isolation") && !text.contains(": off"),
 			"{text}"
 		);
+		assert!(!page.contains("AuditLog"), "{page}");
 	}
 
 	fn view(capability: Capability) -> MessagingUi {

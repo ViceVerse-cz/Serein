@@ -5421,7 +5421,7 @@ messaging-permissions-spam-filter-all = Lọc tất cả thư rác
 messaging-permissions-spam-filter-non-friends = Lọc tin nhắn từ người không phải bạn bè
 messaging-permissions-recommended = Khuyên dùng
 messaging-permissions-spam-filter-none = Không lọc thư rác
-messaging-permissions-allow-server-dms = Cho phép tin nhắn riêng từ thành viên máy chủ khác
+messaging-permissions-allow-server-dms = Cho phép tin nhắn riêng từ các thành viên khác trong máy chủ
 messaging-permissions-filter-requests = Lọc tin nhắn từ thành viên máy chủ mà tôi có thể không quen
 messaging-permissions-filter-requests-detail = Chuyển tin nhắn từ người bạn có thể không quen vào Yêu cầu tin nhắn.
 messaging-permissions-friends-everyone = Mọi người
@@ -5827,7 +5827,6 @@ extension-app-request-message-search =
     Tìm trong cuộc trò chuyện hiện tại:
     { $query }
 extension-app-request-pins = Tải tin nhắn đã ghim trong cuộc trò chuyện hiện tại
-extension-app-request-archives = Tải chủ đề đã lưu trữ ({ $kind }) của kênh { $channel }
 extension-app-request-member-search =
     Tìm thành viên trong kênh { $channel }:
     { $query }
@@ -5838,7 +5837,6 @@ extension-app-set-messaging-settings = Thay đổi cài đặt quyền riêng t�
 extension-app-set-guild-folders = Thay bố cục thư mục máy chủ của tài khoản
 extension-app-open-join-server = Mở quy trình tham gia máy chủ cho lời mời { $invite }
 extension-app-send-server-invite = Gửi lời mời vào máy chủ { $server } cho bạn { $user }
-extension-app-open-server-admin = Mở trang cài đặt { $page } của máy chủ { $server }
 extension-app-open-group-editor = Mở cài đặt nhóm trò chuyện cho kênh { $channel }
 extension-app-open-external-link =
     Mở URL bên ngoài này trong trình duyệt:
@@ -6194,3 +6192,20 @@ sign-in-forget-signed-in-message = Đây là tài khoản bạn đang đăng nh�
 sign-in-forget-message = Thông tin đăng nhập đã lưu, lịch sử trong bộ nhớ đệm và bản nháp trên thiết bị này sẽ bị xóa. Bản thân tài khoản Discord không bị ảnh hưởng; bạn có thể đăng nhập lại bất cứ lúc nào.
 sign-in-forget-confirm = Quên tài khoản
 sign-in-forget-cancel = Giữ lại
+extension-app-request-public-archives = Tải các chủ đề công khai đã lưu trữ của kênh { $channel }
+extension-app-request-private-archives = Tải các chủ đề riêng tư đã lưu trữ của kênh { $channel }
+extension-app-request-joined-private-archives = Tải các chủ đề riêng tư đã lưu trữ mà bạn đã tham gia của kênh { $channel }
+extension-app-open-server-emoji = Mở trang cài đặt biểu tượng cảm xúc của máy chủ { $server }
+extension-app-open-server-members = Mở trang cài đặt thành viên của máy chủ { $server }
+extension-app-open-server-roles = Mở trang cài đặt vai trò của máy chủ { $server }
+extension-app-open-server-invites = Mở trang cài đặt lời mời của máy chủ { $server }
+extension-app-open-server-audit-log = Mở nhật ký kiểm tra của máy chủ { $server }
+extension-app-create-text-channel =
+    Tạo kênh văn bản trong máy chủ { $server }:
+    { $name }
+extension-app-create-voice-channel =
+    Tạo kênh thoại trong máy chủ { $server }:
+    { $name }
+extension-app-create-forum-channel =
+    Tạo kênh diễn đàn trong máy chủ { $server }:
+    { $name }
