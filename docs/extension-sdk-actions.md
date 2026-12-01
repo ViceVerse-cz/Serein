@@ -91,6 +91,11 @@ options on their axis are requested. Readers can still use **Sort & View** after
 opening a forum. These tweaks do not change the server's settings.
 `silent_typing` (Preview) stops draft edits from sending outbound typing indicators.
 It does not change the draft, incoming typing indicators or message sending.
+`typing_role_colors` (Preview) paints each named typist in the typing indicator in the
+color of their highest colored role, from the loaded member list's current assignments.
+Colors are adjusted for contrast against the conversation background like message author
+names. Direct messages, unnamed typists and people without a known colored role keep the
+default color; the wording, counts and dots do not change, and no extra requests are made.
 
 Closing a result discards its pending app/draft proposal. It does not undo
 storage or appearance updates already accepted from that invocation. A panel's
