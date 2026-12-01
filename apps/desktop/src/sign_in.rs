@@ -431,18 +431,15 @@ impl Desktop {
 						);
 					}
 					ui.add_space(24.0);
+					let label =
+						ui::i18n::translate("main-restoring-screen-use-a-different-account");
+					let width = ui::design::secondary_button_width(ui, &label, 220.0)
+						.min(ui.available_width());
 					ui.allocate_ui_with_layout(
-						egui::vec2(220.0, 0.0),
+						egui::vec2(width, 0.0),
 						egui::Layout::top_down(egui::Align::Center),
 						|ui| {
-							if ui::design::secondary_button(
-								ui,
-								&ui::i18n::translate(
-									"main-restoring-screen-use-a-different-account",
-								),
-							)
-							.clicked()
-							{
+							if ui::design::secondary_button(ui, &label).clicked() {
 								if let Some(store) = &mut self.store {
 									store.cancel_load();
 								}

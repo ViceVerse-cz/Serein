@@ -17,7 +17,12 @@ fn main() {
 		return;
 	}
 	if std::env::args().nth(1).as_deref() == Some("--navigation") {
-		navigation();
+		navigation(3, 0);
+		hover_navigation();
+		return;
+	}
+	if std::env::args().nth(1).as_deref() == Some("--wide-navigation") {
+		navigation(9, 20_000);
 		return;
 	}
 	if std::env::args().nth(1).as_deref() == Some("--wide-channels") {
@@ -85,11 +90,12 @@ fn wide_channels() {
 	assert_eq!(state.timeline.bytes(), 0);
 }
 
-fn navigation() {
+fn navigation(conversations: u64, padding: u64) {
 	let mut state = test_support::demo_state();
-	let channels = [Id(20), Id(21), Id(22)];
-	state.channels = channels
-		.into_iter()
+	// Repeatedly visit conversations at the end of the slice so a scan crosses all padding.
+	state.channels = (100_000..100_000 + padding)
+		.chain(20..20 + conversations)
+		.map(Id)
 		.map(|id| model::Channel {
 			user_limit: None,
 			slowmode: 0,
@@ -107,13 +113,14 @@ fn navigation() {
 			icon: None,
 		})
 		.collect();
+	state.invalidate_navigation();
 	state.selected = None;
 	state.timeline.clear();
 	let mut samples = Vec::with_capacity(10_000);
 	let mut hits = 0;
 	let mut requests = 0;
-	for step in 0..10_003 {
-		let channel = channels[step % channels.len()];
+	for step in 0..conversations + 10_000 {
+		let channel = Id(20 + step % conversations);
 		let started = Instant::now();
 		let command = state.select(channel);
 		let elapsed = started.elapsed();
@@ -131,7 +138,7 @@ fn navigation() {
 			);
 			assert_eq!(state.freshness, model::Freshness::Fresh);
 			assert_eq!(state.timeline.len(), 50);
-			if step >= 3 {
+			if step >= conversations {
 				samples.push(elapsed);
 				hits += 1;
 			}
@@ -145,7 +152,7 @@ fn navigation() {
 				.iter()
 				.all(|message| message.channel == channel)
 		);
-		if step >= 3 {
+		if step >= conversations {
 			samples.push(elapsed);
 			hits += usize::from(state.timeline.row_count() != 0);
 			requests += 1;
@@ -166,8 +173,10 @@ fn navigation() {
 	}
 	samples.sort_unstable();
 	println!(
-		"Synthetic navigation: 10000 selections across three 50-message conversations; immediate previews {hits}/10000; revalidation requests {requests}; select median {:?}, p95 {:?}. Measures core selection only, not native display latency, RSS or Discord compatibility.",
-		samples[5000], samples[9499],
+		"Synthetic navigation: 10000 selections across {conversations} 50-message conversations in {} channels; immediate previews {hits}/10000; revalidation requests {requests}; select median {:?}, p95 {:?}. Measures core selection only, not native display latency, RSS or Discord compatibility.",
+		state.channels.len(),
+		samples[5000],
+		samples[9499],
 	);
 	println!(
 		"Navigation retained: {} dormant windows; {} active plus dormant rows; {} estimated retained bytes (not RSS).",
@@ -178,7 +187,6 @@ fn navigation() {
 	state.logout();
 	assert_eq!(state.timeline.row_count(), 0);
 	assert!(!state.has_unsent());
-	hover_navigation();
 }
 
 /// First visits to conversations, each hovered for the dwell before its click, against a sweep

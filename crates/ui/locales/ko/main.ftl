@@ -96,6 +96,10 @@ your-account = 내 계정
 reconnecting = 다시 연결 중…
 hide-chat = 채팅 숨기기
 show-chat = 채팅 표시
+settings-text-sizes = 글자 크기
+settings-text-size-chat = 채팅 메시지
+settings-text-size-channels = 채널 목록
+settings-text-size-members = 멤버 목록
 search-conversation = 이 대화 검색
 show-member-list = 멤버 목록 표시
 pinned-messages = 고정된 메시지
@@ -2124,8 +2128,6 @@ profile-edit-show-you-have-unsaved-changes = 저장하지 않은 변경 사항�
 profiles-activity-card-activity-options = 활동 옵션
 # Context: activity_card
 profiles-activity-card-copy-activity = 활동 복사
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify 듣는 중
 # Context: activity_row
 profiles-activity-row-show = 표시
 # Context: activity_verb
@@ -3094,6 +3096,7 @@ server-menu-header-reconnect-to-manage-this-server = 이 서버를 관리하려�
 server-menu-header-server-menu = 서버 메뉴
 # Context: leave_item
 server-menu-leave-item-leave-server = 서버 나가기
+server-menu-copy-id-item-copy-server-id = 서버 ID 복사
 # Context: read_item
 server-menu-read-item-mark-as-read = 읽음으로 표시
 # Context: all_read_item
@@ -3172,6 +3175,7 @@ server-roles-list-create-role = 역할 만들기
 server-roles-list-default-permissions-everyone-applies-to-all-server-members = 기본 권한 · @everyone · 모든 서버 멤버에 적용
 # Context: list
 server-roles-list-delete-role = 역할 삭제
+server-roles-list-copy-role-id = 역할 ID 복사
 # Context: list
 server-roles-list-edit-role = 역할 편집
 # Context: list

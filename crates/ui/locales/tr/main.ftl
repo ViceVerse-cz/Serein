@@ -92,6 +92,10 @@ your-account = Hesabınız
 reconnecting = Yeniden bağlanılıyor…
 hide-chat = Sohbeti gizle
 show-chat = Sohbeti göster
+settings-text-sizes = Metin boyutu
+settings-text-size-chat = Sohbet mesajları
+settings-text-size-channels = Kanal listesi
+settings-text-size-members = Üye listesi
 search-conversation = Bu görüşmeyi arayın
 show-member-list = Üye listesini göster
 pinned-messages = Sabitlenmiş mesajlar
@@ -2087,8 +2091,6 @@ profile-edit-show-you-have-unsaved-changes = Kaydedilmemiş değişiklikleriniz 
 profiles-activity-card-activity-options = Etkinlik seçenekleri
 # Context: activity_card
 profiles-activity-card-copy-activity = Etkinliği kopyala
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify'ı dinlemek
 # Context: activity_row
 profiles-activity-row-show = Göstermek
 # Context: activity_verb
@@ -3032,6 +3034,7 @@ server-menu-header-reconnect-to-manage-this-server = Bu sunucuyu yönetmek için
 server-menu-header-server-menu = Sunucu menüsü
 # Context: leave_item
 server-menu-leave-item-leave-server = Sunucudan ayrıl
+server-menu-copy-id-item-copy-server-id = Sunucu Kimliğini Kopyala
 # Context: read_item
 server-menu-read-item-mark-as-read = Okundu Olarak İşaretle
 # Context: all_read_item
@@ -3111,6 +3114,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = V
     @everyon · tüm sunucu üyeleri için geçerlidir
 # Context: list
 server-roles-list-delete-role = Rolü Sil
+server-roles-list-copy-role-id = Rol Kimliğini Kopyala
 # Context: list
 server-roles-list-edit-role = Rolü düzenle
 # Context: list

@@ -202,11 +202,8 @@ fn shape(
 			let format = unit.format.clone();
 			directions.push(rtl);
 			// append() merges equal formats and would erase a bidi boundary.
-			job.sections.push(LayoutSection {
-				leading_space: 0.0,
-				byte_range: ByteIndex(start)..ByteIndex(end),
-				format,
-			});
+			job.sections
+				.push(LayoutSection::new(ByteIndex(start)..ByteIndex(end), format));
 			pieces.push(Piece {
 				job: start..end,
 				logical,

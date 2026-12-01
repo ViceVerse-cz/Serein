@@ -92,6 +92,7 @@ pub struct AppPreferences {
 	pub update_nightly: bool,
 	pub notification_options: model::notification_preferences::Device,
 	pub show_hidden_channels: bool,
+	pub text_sizes: model::TextSizes,
 	/// Keep custom emoji that need Nitro out of suggestions and lock them in the picker.
 	pub hide_nitro_emojis: bool,
 	/// Device-local opt-in; older saved preferences deserialize with conversion off.
@@ -173,6 +174,7 @@ impl Default for AppPreferences {
 			update_nightly: true,
 			notification_options: Default::default(),
 			show_hidden_channels: false,
+			text_sizes: model::TextSizes::default(),
 			hide_nitro_emojis: false,
 			convert_emoticons: false,
 			hide_blocked_messages: false,
@@ -236,6 +238,7 @@ impl AppPreferences {
 			&& self.muted_users.len() <= 64
 			&& self.keybinds.is_valid()
 			&& self.image_cache.is_valid()
+			&& self.text_sizes.is_valid()
 			&& [&self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))
@@ -2327,6 +2330,7 @@ mod tests {
 			serde_json::from_str(r#"{"voice_noise_suppression":true}"#).unwrap();
 		assert!(legacy.voice_processing.is_none());
 		assert!(legacy.voice_noise_suppression);
+		assert_eq!(legacy.text_sizes, model::TextSizes::default());
 		assert!(!legacy.hide_blocked_messages && !legacy.hide_ignored_messages);
 		// Preferences saved before the chat switch existed keep server tags in messages.
 		assert!(!legacy.hide_chat_server_tags);
@@ -2409,12 +2413,21 @@ mod tests {
 			output_percent: 75,
 			gpu_preference: model::GpuPreference::PowerSaving,
 			graphics_api: model::GraphicsApi::OpenGl,
+			text_sizes: model::TextSizes {
+				chat: 120,
+				channels: 90,
+				members: 110,
+			},
 			steady_refresh_rate: true,
 			steady_refresh_prompted: true,
 			..Default::default()
 		};
 		store.save_app_preferences(&value).unwrap();
 		assert_eq!(store.app_preferences().unwrap(), value);
+		value.text_sizes.chat = 126;
+		assert!(store.save_app_preferences(&value).is_err());
+		assert_eq!(store.app_preferences().unwrap().text_sizes.chat, 120);
+		value.text_sizes.chat = 120;
 		value
 			.voice_processing
 			.as_mut()

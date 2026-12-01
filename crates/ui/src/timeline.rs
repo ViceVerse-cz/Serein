@@ -100,7 +100,13 @@ pub struct TimelineView {
 	/// The reader dismissed the unread banner while this was the channel's latest message.
 	unread_dismissed: Option<Option<Id>>,
 	/// The unread banner asked to acknowledge this channel up to its latest message.
-	pub(super) mark_channel_read: Option<Id>,
+	/// Channels waiting for a read acknowledgement (banner button or Escape) with the latest
+	/// message each had when it was asked for, oldest first. A read already in flight defers
+	/// them, so they are kept, deduplicated, and drained in order; at `MARK_READ_QUEUE` entries
+	/// the oldest is dropped. Later arrivals are never acknowledged by an earlier request.
+	pub(super) mark_channel_reads: Vec<(Id, Id)>,
+	/// Escape asked to return to the present in this channel; the next paint decides how far.
+	pub(super) present_requested: Option<Id>,
 	pub(super) reaction_picker: Option<(Id, egui::Rect, egui::Id)>,
 	pub(super) reaction: Option<(Id, Option<model::ReactionEmoji>)>,
 	pub(super) reaction_users: Option<(Id, model::ReactionEmoji, bool)>,
@@ -161,7 +167,7 @@ pub struct TimelineView {
 	// revealing edits, without cloning payloads. Pruned with the active window: at most 500 records.
 	revealed: BTreeMap<Id, Revealed>,
 	pub(super) viewing: Option<(Id, Id)>,
-	embed_viewing: Option<(Id, u64, model::Attachment)>,
+	pub(super) embed_viewing: Option<(Id, u64, model::Attachment)>,
 	/// Fixture-only: viewer to open once its message has arrived in the timeline.
 	pending_viewer: Option<(Id, Id)>,
 	pub(super) download: crate::attachments::DownloadUi,
@@ -513,9 +519,13 @@ pub(crate) fn fill_header_line(ui: &mut egui::Ui, compact: bool, text_line: egui
 	}
 }
 // Discord snowflakes carry milliseconds since 2015-01-01. All u64 IDs fit time's range.
+fn snowflake_seconds(id: Id) -> i64 {
+	((id.0 >> 22) / 1000) as i64
+}
+
 fn timestamp(id: Id) -> time::OffsetDateTime {
 	crate::local_time::local(
-		time::OffsetDateTime::from_unix_timestamp(((id.0 >> 22) / 1000) as i64 + 1_420_070_400)
+		time::OffsetDateTime::from_unix_timestamp(snowflake_seconds(id) + 1_420_070_400)
 			.expect("snowflake timestamp is in range"),
 	)
 }
@@ -1420,24 +1430,45 @@ fn reference_spine(ui: &mut egui::Ui, colors: &crate::design::Palette) {
 		stroke,
 	);
 }
-fn grouped(previous: Option<&Message>, message: &Message, boundary: Option<Id>) -> bool {
-	previous.is_some_and(|previous| {
-		previous.author.id == message.author.id
-			&& previous.author.account_label() == message.author.account_label()
-			&& (previous.author.kind == model::AccountKind::VerifiedBot)
-				== (message.author.kind == model::AccountKind::VerifiedBot)
-			&& message.reply_to.is_none()
-			&& message.interaction.is_none()
-			&& !message.ephemeral
-			&& !previous.ephemeral
-			&& !message.unsupported
-			&& !previous.unsupported
-			&& !message.extra_content.any()
-			&& !previous.extra_content.any()
-			&& boundary != Some(message.id)
-			&& timestamp(previous.id).date() == timestamp(message.id).date()
-			&& (timestamp(message.id) - timestamp(previous.id)).whole_seconds() < 300
-	})
+#[derive(Clone, Copy)]
+struct RowGrouping {
+	starts_day: bool,
+	grouped: bool,
+}
+impl RowGrouping {
+	const FIRST: Self = Self {
+		starts_day: true,
+		grouped: false,
+	};
+
+	fn new(
+		previous: Option<&Message>,
+		message: &Message,
+		boundary: Option<Id>,
+		starts_day: bool,
+	) -> Self {
+		let grouped = !starts_day
+			&& previous.is_some_and(|previous| {
+				previous.author.id == message.author.id
+					&& previous.author.account_label() == message.author.account_label()
+					&& (previous.author.kind == model::AccountKind::VerifiedBot)
+						== (message.author.kind == model::AccountKind::VerifiedBot)
+					&& message.reply_to.is_none()
+					&& message.interaction.is_none()
+					&& !message.ephemeral
+					&& !previous.ephemeral
+					&& !message.unsupported
+					&& !previous.unsupported
+					&& !message.extra_content.any()
+					&& !previous.extra_content.any()
+					&& boundary != Some(message.id)
+					&& snowflake_seconds(message.id) - snowflake_seconds(previous.id) < 300
+			});
+		Self {
+			starts_day,
+			grouped,
+		}
+	}
 }
 
 pub(crate) fn mentions_viewer(message: &Message, state: &State) -> bool {
@@ -1468,30 +1499,49 @@ fn pending_order(nonce: &str) -> u64 {
 		.map_or(u64::MAX, |nonce| nonce | 1 << 63)
 }
 
-fn row_key(
-	message: &Message,
-	previous: Option<&Message>,
-	boundary: Option<Id>,
-	state: &State,
-) -> u64 {
+fn row_key(message: &Message, grouping: RowGrouping, boundary: Option<Id>, state: &State) -> u64 {
 	let mut key = DefaultHasher::new();
 	layout_key(message).hash(&mut key);
-	grouped(previous, message, boundary).hash(&mut key);
-	previous
-		.is_none_or(|previous| timestamp(previous.id).date() != timestamp(message.id).date())
-		.hash(&mut key);
+	grouping.grouped.hash(&mut key);
+	grouping.starts_day.hash(&mut key);
 	(boundary == Some(message.id)).hash(&mut key);
 	crate::mentions::presentation_fingerprint(state, message).hash(&mut key);
 	key.finish()
 }
-fn row_height_key(
-	message: &Message,
-	previous: Option<&Message>,
-	boundary: Option<Id>,
-	state: &State,
+struct RowLayout<'a> {
+	message: &'a Message,
+	key: u64,
 	deleted: bool,
-) -> u64 {
-	row_key(message, previous, boundary, state) ^ u64::from(deleted)
+	grouped: bool,
+}
+fn inspect_layout<'a>(
+	state: &'a State,
+	starter: Option<&'a Message>,
+	(hide_blocked, hide_ignored): (bool, bool),
+	boundary: Option<Id>,
+) -> Vec<RowLayout<'a>> {
+	let mut rows = Vec::with_capacity(
+		state.timeline.row_count()
+			+ state.interactions.ephemeral.len()
+			+ usize::from(starter.is_some()),
+	);
+	let mut previous = None;
+	let mut previous_day = None;
+	for message in starter
+		.into_iter()
+		.chain(display_rows(state, hide_blocked, hide_ignored))
+	{
+		let day = timestamp(message.id).date();
+		let starts_day = previous_day.replace(day) != Some(day);
+		let grouping = RowGrouping::new(previous.replace(message), message, boundary, starts_day);
+		rows.push(RowLayout {
+			message,
+			key: row_key(message, grouping, boundary, state),
+			deleted: state.timeline.is_deleted(message.id),
+			grouped: grouping.grouped,
+		});
+	}
+	rows
 }
 fn divider(
 	ui: &mut egui::Ui,
@@ -2275,6 +2325,7 @@ fn show_system(
 	let (open_thread, open_all) = targets;
 	{
 		let colors = crate::design::palette(ui);
+		let body_size = egui::TextStyle::Body.resolve(ui.style()).size;
 		ui.horizontal_wrapped(|ui| {
 			ui.spacing_mut().item_spacing = egui::vec2(0.0, 2.0);
 			for segment in &crate::i18n::system_segments(system) {
@@ -2287,7 +2338,8 @@ fn show_system(
 					surface.run(ui, &response, pos, galley, Vec::new());
 					continue;
 				}
-				let text = crate::design::medium(ui, &segment.text, 15.0).color(colors.text_strong);
+				let text =
+					crate::design::medium(ui, &segment.text, body_size).color(colors.text_strong);
 				let Some(user) = &segment.user else {
 					// The thread name in a "started a thread" row opens the thread itself.
 					if let Some((Some(id), _)) = thread {
@@ -2341,7 +2393,7 @@ fn show_system(
 							crate::design::medium(
 								ui,
 								crate::i18n::translate("timeline-threads"),
-								15.0,
+								body_size,
 							)
 							.color(colors.text_strong),
 						)
@@ -2374,6 +2426,8 @@ fn show_system(
 		});
 	}
 }
+const MARK_READ_QUEUE: usize = 4;
+
 impl TimelineView {
 	pub(super) fn show_fullscreen_video(&mut self, ctx: &egui::Context, state: &State) -> bool {
 		if self.video.is_fullscreen() {
@@ -2438,8 +2492,22 @@ impl TimelineView {
 	pub(super) fn preview_image_viewer(&mut self, message: Id, attachment: Id) {
 		self.pending_viewer = Some((message, attachment));
 	}
+	/// Test-only: read `channel` at its live edge, as after scrolling to the bottom. `held`
+	/// keeps its unread section above the loaded page, which holds the automatic read.
+	#[cfg(test)]
+	pub(super) fn read_at_live_edge(&mut self, channel: Id, held: bool) {
+		self.channel = Some(channel);
+		self.following = true;
+		self.at_current_latest = true;
+		self.hold_read_ack = held;
+	}
 	pub(super) fn viewing_latest(&self, channel: Id) -> bool {
 		self.channel == Some(channel) && self.following && self.at_current_latest
+	}
+	/// Each message arriving in `channel` is read on the frame it lands, if the window has
+	/// focus. A held read keeps its unread section until the reader acts on it.
+	pub(super) fn reads_arrivals(&self, channel: Id) -> bool {
+		self.viewing_latest(channel) && !self.hold_read_ack
 	}
 	/// An explicit "Mark unread" starts a new section at the chosen message.
 	pub(super) fn reset_unread_divider(&mut self) {
@@ -2503,6 +2571,36 @@ impl TimelineView {
 		self.mark_read = None;
 		self.mark_unread = None;
 		self.seen_latest = None;
+	}
+	/// Queues an acknowledgement of the selected channel up to its latest message now. A repeat
+	/// for the same channel replaces the earlier entry: the reader has seen at least as much.
+	pub(super) fn queue_mark_channel_read(&mut self, state: &State) {
+		let Some(channel) = state.selected else {
+			return;
+		};
+		let Some(message) = state.channel(channel).and_then(|c| c.last_message) else {
+			return;
+		};
+		self.mark_channel_reads
+			.retain(|(queued, _)| *queued != channel);
+		if self.mark_channel_reads.len() >= MARK_READ_QUEUE {
+			self.mark_channel_reads.remove(0);
+		}
+		self.mark_channel_reads.push((channel, message));
+	}
+	/// Escape: dismiss the unread banner like its "Mark as read" button and head back to the
+	/// present like the round control. Returns the channel to acknowledge when one is selected.
+	pub(super) fn escape_to_present(&mut self, state: &State) -> Option<Id> {
+		let channel = state.selected?;
+		let latest = state.channel(channel).and_then(|c| c.last_message);
+		self.unread_dismissed = Some(latest);
+		self.hold_read_ack = false;
+		self.mark_read = None;
+		// The same hand-off as the banner's button, so the acknowledgement is queued in the
+		// place that already waits out a pending one.
+		self.queue_mark_channel_read(state);
+		self.present_requested = Some(channel);
+		Some(channel)
 	}
 	pub(super) fn follow_latest(&mut self, state: &State) {
 		self.latest |= state.history_targeted
@@ -2569,6 +2667,11 @@ impl TimelineView {
 		session: &mut crate::scroll::Session,
 	) {
 		let width = ui.available_width();
+		// Escape's request is for this paint only; a loading or hidden view drops it.
+		let escaped = self
+			.present_requested
+			.take()
+			.is_some_and(|channel| state.selected == Some(channel));
 		let channel_changed = self.channel != state.selected;
 		if channel_changed {
 			if let Some(previous) = self.channel {
@@ -2587,6 +2690,15 @@ impl TimelineView {
 			}
 			let restored = state.selected.and_then(|id| state.reading(id));
 			let following = restored.is_none_or(|cursor| cursor.message.is_none());
+			let mark_channel_reads = std::mem::take(&mut self.mark_channel_reads);
+			let leave_read = self
+				.channel
+				.filter(|channel| {
+					!mark_channel_reads
+						.iter()
+						.any(|(queued, _)| queued == channel)
+				})
+				.zip(self.seen_latest);
 			*self = Self {
 				extension_actions: self.extension_actions.clone(),
 				quick_reactions: self.quick_reactions,
@@ -2617,7 +2729,8 @@ impl TimelineView {
 				truncated_translation: self.truncated_translation.take(),
 				pending_viewer: self.pending_viewer.take(),
 				jump: following,
-				leave_read: self.channel.zip(self.seen_latest),
+				leave_read,
+				mark_channel_reads,
 				..Self::default()
 			};
 		}
@@ -2744,27 +2857,24 @@ impl TimelineView {
 			&& state.history_pending
 			&& state.history_before.is_some()
 			&& state.timeline.display_iter().next().is_some();
+		let boundary = self.unread_boundary;
+		let inspect = || inspect_layout(state, starter, (hide_blocked, hide_ignored), boundary);
 		let mut layout_changed = false;
-		if self.revision != state.revision {
+		let inspected = (self.revision != state.revision).then(|| {
 			// Member/presence and other unrelated updates must not restore the scroll
 			// anchor or reintroduce estimates for already settled message geometry.
+			let rows = inspect();
 			let mut fingerprint = DefaultHasher::new();
-			let mut previous = None;
-			for message in
-				starter
-					.into_iter()
-					.chain(display_rows(state, hide_blocked, hide_ignored))
-			{
-				let deleted = state.timeline.is_deleted(message.id);
-				message.id.hash(&mut fingerprint);
-				row_key(message, previous, self.unread_boundary, state).hash(&mut fingerprint);
-				deleted.hash(&mut fingerprint);
-				previous = Some(message);
+			for row in &rows {
+				row.message.id.hash(&mut fingerprint);
+				row.key.hash(&mut fingerprint);
+				row.deleted.hash(&mut fingerprint);
 			}
 			let fingerprint = fingerprint.finish();
 			layout_changed = self.layout_fingerprint != fingerprint;
 			self.layout_fingerprint = fingerprint;
-		}
+			rows
+		});
 		let changed = self.revision == u64::MAX
 			|| layout_changed
 			|| self.hidden_blocked != hide_blocked
@@ -2796,17 +2906,13 @@ impl TimelineView {
 			self.text_size = text_size;
 			self.font_revision = font_revision;
 			self.scale = scale;
-			let row_ids: Vec<_> = intro
-				.as_ref()
-				.map(|_| INTRO)
-				.into_iter()
-				.chain(starter_id)
-				.chain(display_rows(state, hide_blocked, hide_ignored).map(|message| message.id))
-				.collect();
-			self.heights
-				.retain(|id, _| row_ids.binary_search(id).is_ok());
-			self.suppressed_deleted_highlight
-				.retain(|id| row_ids.binary_search(id).is_ok());
+			let rows = inspected.unwrap_or_else(inspect);
+			let contains_row = |id: &Id| {
+				(*id == INTRO && intro.is_some())
+					|| rows.binary_search_by_key(id, |row| row.message.id).is_ok()
+			};
+			self.heights.retain(|id, _| contains_row(id));
+			self.suppressed_deleted_highlight.retain(contains_row);
 			self.formatted
 				.retain(|id| display_message(state, id).is_some());
 			self.toolbar = self
@@ -2815,19 +2921,15 @@ impl TimelineView {
 			self.revealed.retain(|id, content| {
 				display_message(state, *id).is_some_and(|m| content.matches(m))
 			});
-			let mut previous = None;
 			let mut lead_basis = 0.0;
 			let mut stale_heights = Vec::new();
 			let mut row_keys = HashMap::with_capacity(self.row_keys.len());
-			self.rows = starter
+			self.rows = rows
 				.into_iter()
-				.chain(display_rows(state, hide_blocked, hide_ignored))
-				.map(|m| {
-					let prior = previous;
-					let deleted = state.timeline.is_deleted(m.id);
-					let key = row_height_key(m, prior, self.unread_boundary, state, deleted);
+				.map(|row| {
+					let m = row.message;
+					let key = row.key ^ u64::from(row.deleted);
 					row_keys.insert(m.id, key);
-					previous = Some(m);
 					let lines = m
 						.content
 						.lines()
@@ -2846,7 +2948,7 @@ impl TimelineView {
 						&m.attachments,
 						(width - 88.0).max(1.0),
 					) + 58.0 + 18.0 * lines.min(128.0);
-					if self.compact_messages || grouped(prior, m, self.unread_boundary) {
+					if self.compact_messages || row.grouped {
 						estimate = (estimate - GROUPED_ROW_SAVINGS).max(24.0);
 					}
 					estimate += reserved_chrome(ui, m, width);
@@ -2953,7 +3055,7 @@ impl TimelineView {
 				}
 				if mark_read {
 					self.hold_read_ack = false;
-					self.mark_channel_read = state.selected;
+					self.queue_mark_channel_read(state);
 				}
 			}
 			return;
@@ -3321,13 +3423,8 @@ impl TimelineView {
 						.response;
 					measurements.push((
 						id,
-						row_height_key(
-							starter,
-							None,
-							self.unread_boundary,
-							state,
-							state.timeline.is_deleted(id),
-						),
+						row_key(starter, RowGrouping::FIRST, self.unread_boundary, state)
+							^ u64::from(state.timeline.is_deleted(id)),
 						response.rect.height(),
 					));
 					continue;
@@ -3343,10 +3440,25 @@ impl TimelineView {
 				{
 					self.visible_authors.push(message.author.id);
 				}
-				let previous = index
-					.checked_sub(1)
-					.and_then(|i| display_message(state, self.rows[i].0));
+				// The starter is stored apart from the timeline but is the first reply's previous
+				// row, as in `inspect_layout`.
+				let previous = index.checked_sub(1).and_then(|i| {
+					let previous = self.rows[i].0;
+					if Some(previous) == self.starter_row {
+						state.thread_starter()
+					} else {
+						display_message(state, previous)
+					}
+				});
 				let deleted = state.timeline.is_deleted(id);
+				let time = timestamp(id);
+				let day = time.date();
+				let starts_day =
+					previous.is_none_or(|previous| timestamp(previous.id).date() != day);
+				let grouping =
+					RowGrouping::new(previous, message, self.unread_boundary, starts_day);
+				let key =
+					row_key(message, grouping, self.unread_boundary, state) ^ u64::from(deleted);
 				// ponytail: reuse only settled ordinary text; dynamic media, references,
 				// spoilers and reactions need explicit layout invalidation before caching.
 				if index < anchor
@@ -3366,9 +3478,8 @@ impl TimelineView {
 						.display(message)
 						.is_some_and(<[_]>::is_empty)
 					&& state.interactions.pending.is_none()
-					&& let Some(&(key, height)) = self.heights.get(&id)
-					&& key
-						== row_height_key(message, previous, self.unread_boundary, state, deleted)
+					&& let Some(&(measured_key, height)) = self.heights.get(&id)
+					&& measured_key == key
 				{
 					ui.add_space(height);
 					// Keep one result per row: visible height updates below zip by index.
@@ -3380,18 +3491,14 @@ impl TimelineView {
 					self.leading_rendered += 1;
 				}
 
-				let compact =
-					self.compact_messages || grouped(previous, message, self.unread_boundary);
-				let new_day = previous
-					.is_none_or(|previous| timestamp(previous.id).date() != timestamp(id).date());
+				let compact = self.compact_messages || grouping.grouped;
 				// Snowflakes rank rows as shown, so a selection outlives its rows' layout.
 				let order = |index| egui::text_selection::SelectionOrder { item: id.0, index };
 				let response = ui.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
-					if new_day {
-						let date = timestamp(id);
+					if starts_day {
 						divider(
 							ui,
-							format!("{} {}, {}", date.month(), date.day(), date.year()),
+							format!("{} {}, {}", day.month(), day.day(), day.year()),
 							false,
 							self.compact_messages,
 							Some(order(0)),
@@ -3409,7 +3516,7 @@ impl TimelineView {
 					}
 					// Like Discord, the gap above a group sits outside the row highlight;
 					// a divider already separates the group.
-					let group_lift = if compact || new_day || unread_boundary {
+					let group_lift = if compact || starts_day || unread_boundary {
 						0
 					} else {
 						group_gap(false) - 2
@@ -3775,7 +3882,6 @@ impl TimelineView {
 									// the body in its own column so wrapped lines never run under the name.
 									let body_spacing = ui.spacing().item_spacing.x;
 									ui.spacing_mut().item_spacing.x = 8.0;
-									let time = timestamp(id);
 									// The time column is as wide as the widest clock, so authors
 									// line up whatever the minutes are.
 									let column = crate::local_time::widest_clocks()
@@ -3932,7 +4038,7 @@ impl TimelineView {
 												let time_width = ui
 													.painter()
 													.layout_no_wrap(
-														crate::local_time::header(timestamp(id)),
+														crate::local_time::header(time),
 														egui::FontId::proportional(12.0),
 														colors.muted,
 													)
@@ -3996,7 +4102,6 @@ impl TimelineView {
 													);
 													surface.keep(&tag);
 												}
-												let time = timestamp(id);
 												let time = ui
 													.label(
 														RichText::new(crate::local_time::header(
@@ -4024,7 +4129,7 @@ impl TimelineView {
 										show_system(
 											ui,
 											system,
-											timestamp(id),
+											time,
 											state,
 											profile,
 											&mut self.user_action,
@@ -4233,6 +4338,7 @@ impl TimelineView {
 													avatars,
 													&mut self.opening,
 													&mut self.download,
+													&mut self.audio,
 													profile,
 													state,
 													crate::design::MessageCardSurface::Conversation,
@@ -4770,7 +4876,6 @@ impl TimelineView {
 							),
 						);
 						if let Some(rect) = time_rect {
-							let time = timestamp(id);
 							ui.painter().text(
 								rect.center(),
 								egui::Align2::CENTER_CENTER,
@@ -5187,11 +5292,7 @@ impl TimelineView {
 						);
 					}
 				});
-				measurements.push((
-					id,
-					row_height_key(message, previous, self.unread_boundary, state, deleted),
-					response.response.rect.height(),
-				));
+				measurements.push((id, key, response.response.rect.height()));
 			}
 			// Names follow the hovered row a pass late; draw that pass even if the pointer stops.
 			if self.name_hover != name_hover {
@@ -5559,7 +5660,7 @@ impl TimelineView {
 			if mark_read {
 				self.unread_dismissed = Some(channel_latest);
 				self.hold_read_ack = false;
-				self.mark_channel_read = state.selected;
+				self.queue_mark_channel_read(state);
 			}
 		}
 		// Older pages appended to the live timeline keep their cursor after loading; that
@@ -5580,6 +5681,7 @@ impl TimelineView {
 				})
 		};
 		self.present_control = None;
+		let mut go_present = false;
 		if (!self.following && distance_from_bottom > PRESENT_CONTROL_SCREENS * area.height())
 			|| (self.target_browsing && !(at_bottom && unread))
 			|| detached_page
@@ -5596,19 +5698,26 @@ impl TimelineView {
 			});
 			let (rect, present) = present_control(ui, area, unread, label.as_deref());
 			self.present_control = Some(rect);
-			if present {
-				if browsing_history {
-					self.latest = true;
-				}
-				if distance_from_bottom > 0.5 && !browsing_history && !self.instant_scrolling {
-					// Glide back so the reader keeps their place in the conversation.
-					self.target_browsing = false;
-					self.present_scroll = Some((output.state.clamped_offset().y, 0.0));
-				} else {
-					self.follow_latest(state);
-				}
-				ui.ctx().request_repaint();
+			go_present |= present;
+		}
+		// Escape takes the same way back, but does nothing when the reader is already there.
+		go_present |= escaped
+			&& (browsing_history
+				|| distance_from_bottom > 0.5
+				|| !self.following
+				|| !self.at_current_latest);
+		if go_present {
+			if browsing_history {
+				self.latest = true;
 			}
+			if distance_from_bottom > 0.5 && !browsing_history && !self.instant_scrolling {
+				// Glide back so the reader keeps their place in the conversation.
+				self.target_browsing = false;
+				self.present_scroll = Some((output.state.clamped_offset().y, 0.0));
+			} else {
+				self.follow_latest(state);
+			}
+			ui.ctx().request_repaint();
 		}
 		if let Some((message_id, attachment_id)) = self.pending_viewer
 			&& state.timeline.get(message_id).is_some()
@@ -5730,6 +5839,12 @@ impl TimelineView {
 				)
 				.map(|id| (message_id, id))
 			});
+			if self.viewing.is_none()
+				&& !self.video.active.as_ref().is_some_and(|(_, id, _)| {
+					Some(*id) == self.component_viewing.map(|(message, _)| message)
+				}) {
+				self.component_viewing = None;
+			}
 		}
 	}
 }
@@ -7395,6 +7510,8 @@ mod tests {
 				result: Ok(starter),
 			},
 		});
+		// Without read state no unread divider separates the starter from the first reply.
+		state.gateway_connected = false;
 		let mut view = TimelineView::default();
 		let mut avatars = crate::avatars::Avatars::default();
 		let mut painted = vec![];
@@ -7428,23 +7545,32 @@ mod tests {
 			output.drop_without_applying_deltas();
 		}
 		// The thread's introduction leads, then its starter, then the replies.
+		let reply = Id(thread.0 + 10);
 		assert_eq!(
-			view.rows
-				.iter()
-				.take(2)
-				.map(|(id, _)| *id)
-				.collect::<Vec<_>>(),
-			vec![INTRO, thread]
+			view.rows.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+			vec![INTRO, thread, reply, Id(thread.0 + 20)]
 		);
-		for label in [
-			"The message that started it all",
-			"Thread started from this message",
-		] {
-			assert!(
-				painted.iter().any(|t| t == label),
-				"missing {label}: {painted:?}"
-			);
-		}
+		// The fixture's own content, not interface copy, shows that the starter row is painted.
+		assert!(
+			painted
+				.iter()
+				.any(|t| t == "The message that started it all"),
+			"the starter is painted: {painted:?}"
+		);
+		// The starter is the first reply's previous row when painting too: a same-day reply by
+		// its author is grouped under it, and is measured under the key the layout pass gave it.
+		let grouping = RowGrouping {
+			starts_day: false,
+			grouped: true,
+		};
+		let key = row_key(
+			state.timeline.get(reply).unwrap(),
+			grouping,
+			view.unread_boundary,
+			&state,
+		);
+		assert_eq!(view.heights[&reply].0, key);
+		assert_eq!(view.row_keys[&reply], key);
 	}
 	/// Checks that the hidden-blocked-messages tweak leaves a blocked author's thread starter out
 	/// of the rows, as it does their ordinary messages, and that it returns without the tweak.
@@ -7840,18 +7966,32 @@ mod tests {
 		assert!(!grouped(Some(&first), &next, Some(next.id)));
 		let idle = State::default();
 		assert_ne!(
-			row_key(&next, Some(&first), None, &idle),
-			row_key(&next, None, None, &idle)
+			row_key(
+				&next,
+				RowGrouping::new(Some(&first), &next, None, false),
+				None,
+				&idle
+			),
+			row_key(&next, RowGrouping::FIRST, None, &idle)
 		);
 		next.reply_to = Some(first.id);
 		assert!(!grouped(Some(&first), &next, None));
 		next.reply_to = None;
-		next.id = Id(300_000 << 22);
+		first.id = Id(995 << 22);
+		next.id = Id(299_999 << 22);
+		assert!(grouped(Some(&first), &next, None));
+		next.id = Id(300_001 << 22);
 		assert!(!grouped(Some(&first), &next, None));
 		first.id = Id(86_340_000 << 22);
 		next.id = Id(86_400_000 << 22);
 		assert!(!grouped(Some(&first), &next, None));
 		assert_eq!(timestamp(Id(u64::MAX)).year(), 2154);
+	}
+
+	fn grouped(previous: Option<&Message>, message: &Message, boundary: Option<Id>) -> bool {
+		let starts_day = previous
+			.is_none_or(|previous| timestamp(previous.id).date() != timestamp(message.id).date());
+		RowGrouping::new(previous, message, boundary, starts_day).grouped
 	}
 	#[test]
 	fn unsupported_message_fallback_only_requests_confirmation() {
@@ -9008,7 +9148,10 @@ mod tests {
 			.map(|(_, rect)| rect.center())
 			.expect("the held unread banner offers Mark as read");
 		click_at(&ctx, &mut view, &mut state, pos);
-		assert_eq!(view.mark_channel_read.take(), Some(Id(20)));
+		assert_eq!(
+			std::mem::take(&mut view.mark_channel_reads),
+			[(Id(20), Id(40))]
+		);
 		let labels = banner_frame(&ctx, &mut view, &mut state, vec![], false);
 		assert!(
 			!labels.iter().any(|(text, _)| text == "Mark as read"),
@@ -9403,7 +9546,7 @@ mod tests {
 		// happen when content geometry changes independently of its message data.
 		let key = row_key(
 			state.timeline.get(Id(1)).unwrap(),
-			None,
+			RowGrouping::FIRST,
 			view.unread_boundary,
 			&state,
 		);
@@ -10706,7 +10849,12 @@ mod tests {
 		assert!(view.revealed.is_empty());
 		assert_eq!(
 			view.heights[&Id(1)].0,
-			row_key(state.timeline.get(Id(1)).unwrap(), None, None, &state)
+			row_key(
+				state.timeline.get(Id(1)).unwrap(),
+				RowGrouping::FIRST,
+				None,
+				&state
+			)
 		);
 		assert!(
 			view.heights[&Id(1)].1 < 210.0,
@@ -10801,6 +10949,7 @@ mod tests {
 					&mut crate::avatars::Avatars::default(),
 					&mut None,
 					&mut crate::attachments::DownloadUi::default(),
+					&mut crate::audio::AudioUi::default(),
 					&mut profile,
 					&State {
 						demo: true,
