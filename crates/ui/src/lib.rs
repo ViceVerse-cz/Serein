@@ -4874,7 +4874,7 @@ impl MessagingUi {
                         }
                         let edit = output.response;
                         if !editing_here && !edit.changed() && !mention_changed
-                            && let Some(status) = self.extensions.composer_status()
+                            && let Some(status) = self.extensions.composer_status(state.generation, channel, draft.as_str())
                         {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 ui.add(egui::Label::new(

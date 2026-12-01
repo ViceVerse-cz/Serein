@@ -381,6 +381,8 @@ impl Bridge {
 			if crate::extension_app::uses_app(&entry.manifest.capabilities) {
 				self.shown_seen.remove(&entry.manifest.id);
 				messaging.extensions.remove_runtime(&entry.manifest.id);
+				// The removed status must be requested again under the new access.
+				self.draft_status_completed.remove(&entry.manifest.id);
 			}
 		}
 	}
@@ -833,7 +835,7 @@ impl Bridge {
 					{
 						if context.is_current(state) && ReactiveEvent::Draft.available(state) {
 							self.draft_status_completed.insert(id.clone());
-							messaging.extensions.set_composer_status(id, None);
+							messaging.extensions.set_composer_status(id, None, context);
 							messaging.extensions.status = error;
 						}
 						continue;
@@ -2055,9 +2057,11 @@ impl Bridge {
 		if invocation.hook == Some(extensions::Hook::Draft) {
 			if context.is_current(state) && ReactiveEvent::Draft.available(state) {
 				self.draft_status_completed.insert(id.to_owned());
-				messaging
-					.extensions
-					.set_composer_status(id, output.composer_status.take());
+				messaging.extensions.set_composer_status(
+					id,
+					output.composer_status.take(),
+					&context,
+				);
 			}
 			return;
 		}
@@ -2560,9 +2564,11 @@ mod tests {
 	fn draft_status_debounces_and_drops_old_edits() {
 		let (mut bridge, mut state, _) = message_events_fixture();
 		let manifest = &mut bridge.installed[0].manifest;
-		manifest
-			.capabilities
-			.extend([Capability::Composer, Capability::ComposerStatus]);
+		manifest.capabilities.extend([
+			Capability::Composer,
+			Capability::ComposerStatus,
+			Capability::AppContext,
+		]);
 		manifest.actions.push(extensions::Action {
 			id: "draft".into(),
 			label: "Draft status".into(),
@@ -2574,6 +2580,7 @@ mod tests {
 			icon_on: None,
 			needs_draft: false,
 		});
+		let id = manifest.id.clone();
 		let channel = state.selected.unwrap();
 		assert!(state.can_send(channel));
 		let ctx = egui::Context::default();
@@ -2594,6 +2601,14 @@ mod tests {
 		);
 		// Foreground work can clear the queued hook. An unchanged draft must still be retried.
 		bridge.message_events.clear();
+		bridge.queue_draft_status(&ctx, &state, &mut messaging, changed + DRAFT_STATUS_DELAY);
+		assert_eq!(bridge.message_events.len(), 1);
+		// An access change removes an app-using plugin's status, so it must be requested again.
+		bridge.message_events.clear();
+		bridge.draft_status_completed.insert(id);
+		bridge.queue_draft_status(&ctx, &state, &mut messaging, changed + DRAFT_STATUS_DELAY);
+		assert!(bridge.message_events.is_empty());
+		bridge.access_changed(&mut messaging);
 		bridge.queue_draft_status(&ctx, &state, &mut messaging, changed + DRAFT_STATUS_DELAY);
 		assert_eq!(bridge.message_events.len(), 1);
 		state.drafts.insert(channel, "newer draft".into());

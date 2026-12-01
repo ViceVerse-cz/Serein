@@ -704,6 +704,8 @@ pub struct ExtensionUi {
 	details: Option<String>,
 	error: Option<String>,
 	composer_status: BTreeMap<String, String>,
+	/// The draft context every entry in `composer_status` was produced for.
+	composer_status_context: Option<ExtensionContext>,
 	message_actions: Arc<Vec<MenuAction>>,
 	alternatives: Arc<BTreeMap<Id, AlternativeView>>,
 	alternative_order: std::collections::VecDeque<Id>,
@@ -1702,10 +1704,21 @@ impl ExtensionUi {
 	/// Clears status when its draft, account or channel changes.
 	pub fn clear_composer_status(&mut self) {
 		self.composer_status.clear();
+		self.composer_status_context = None;
 	}
 
-	/// Updates or clears one plugin's current composer status.
-	pub fn set_composer_status(&mut self, id: &str, status: Option<String>) {
+	/// Updates or clears one plugin's status for the draft context that produced it. A new
+	/// context drops statuses produced for an earlier one.
+	pub fn set_composer_status(
+		&mut self,
+		id: &str,
+		status: Option<String>,
+		context: &ExtensionContext,
+	) {
+		if self.composer_status_context.as_ref() != Some(context) {
+			self.composer_status.clear();
+			self.composer_status_context = Some(context.clone());
+		}
 		if let Some(status) = status.filter(|status| !status.is_empty()) {
 			self.composer_status.insert(id.into(), status);
 		} else {
@@ -1713,9 +1726,24 @@ impl ExtensionUi {
 		}
 	}
 
-	/// Status in stable plugin order, when any current hook has one.
-	pub(crate) fn composer_status(&self) -> Option<String> {
-		(!self.composer_status.is_empty()).then(|| {
+	/// Status in stable plugin order, only while the composer's channel and draft still match
+	/// the context that produced it. The composer renders before the bridge clears statuses,
+	/// and it holds the draft outside `State` while drawing, so it passes both explicitly.
+	pub(crate) fn composer_status(
+		&self,
+		generation: u64,
+		channel: Id,
+		draft: &str,
+	) -> Option<String> {
+		let current = self
+			.composer_status_context
+			.as_ref()
+			.is_some_and(|context| {
+				context.generation == generation
+					&& context.channel == Some(channel)
+					&& context.draft.as_deref() == Some(draft)
+			});
+		(current && !self.composer_status.is_empty()).then(|| {
 			self.composer_status
 				.values()
 				.map(String::as_str)
@@ -4332,6 +4360,36 @@ mod tests {
 		assert_ne!(
 			result.context.voice_request,
 			ExtensionContext::capture(&state, false).voice_request
+		);
+	}
+
+	/// The composer renders before the bridge clears statuses, so the UI checks the context.
+	#[test]
+	fn composer_status_is_hidden_outside_the_draft_that_produced_it() {
+		let mut state = test_support::demo_state();
+		let channel = state.selected.unwrap();
+		let draft = "synthetic draft";
+		state.drafts.insert(channel, draft.into());
+		let context = ExtensionContext::capture(&state, true);
+		let mut shop = ExtensionUi::default();
+		shop.set_composer_status("synthetic.words", Some("2 words".into()), &context);
+		let generation = state.generation;
+		assert_eq!(
+			shop.composer_status(generation, channel, draft).as_deref(),
+			Some("2 words")
+		);
+		// Same text in another channel, an edited draft or a new session must not show it.
+		assert!(
+			shop.composer_status(generation, Id(channel.0 + 1), draft)
+				.is_none()
+		);
+		assert!(
+			shop.composer_status(generation, channel, "edited draft")
+				.is_none()
+		);
+		assert!(
+			shop.composer_status(generation + 1, channel, draft)
+				.is_none()
 		);
 	}
 
