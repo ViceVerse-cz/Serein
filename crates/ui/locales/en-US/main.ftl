@@ -57,6 +57,7 @@ general-custom-title-bar = Custom title bar
 general-custom-title-bar-description = Replace the system title bar with Serein's own GTK 4 style header bar.
 general-hide-title-bar = Hide Serein title bar
 general-hide-title-bar-description = Use the system title bar and window buttons instead.
+general-hide-title-bar-driver-required = Required on Windows with Intel OpenGL so the window contents align with its frame.
 general-keep-menu-bar = Keep Serein in the menu bar
 general-keep-system-tray = Keep Serein in the system tray
 general-menu-bar-description = Closing the window keeps Serein in the menu bar. Quit from its menu to exit.
@@ -95,6 +96,10 @@ your-account = Your account
 reconnecting = Reconnecting…
 hide-chat = Hide chat
 show-chat = Show chat
+settings-text-sizes = Text size
+settings-text-size-chat = Chat messages
+settings-text-size-channels = Channel list
+settings-text-size-members = Member list
 search-conversation = Search this conversation
 show-member-list = Show member list
 pinned-messages = Pinned messages
@@ -926,6 +931,8 @@ emoji-picker-search-emoji = Find the perfect emoji
 # Context: popup
 emoji-picker-search-emoji-label = Search emoji by name
 # Context: popup
+emoji-picker-search-favorites = Search Favorites
+emoji-picker-search-favorites-label = Search favorite GIFs
 emoji-picker-search-gifs-label = Search GIFs on KLIPY
 # Context: popup
 emoji-picker-search-klipy = Search KLIPY
@@ -1634,6 +1641,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Custom bindings
 # Context: row
 keybinds-row-global = GLOBAL
+keybinds-side-modifier-needs-global = Turn on Enable global keybinds to use this key.
 # Context: row
 keybinds-row-reset = Reset
 # Context: show_voice
@@ -2150,8 +2158,6 @@ profile-edit-show-you-have-unsaved-changes = You have unsaved changes.
 profiles-activity-card-activity-options = Activity options
 # Context: activity_card
 profiles-activity-card-copy-activity = Copy activity
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Listening to Spotify
 # Context: activity_row
 profiles-activity-row-show = Show
 # Context: activity_verb
@@ -3144,6 +3150,7 @@ server-menu-header-reconnect-to-manage-this-server = Reconnect to manage this se
 server-menu-header-server-menu = Server menu
 # Context: leave_item
 server-menu-leave-item-leave-server = Leave server
+server-menu-copy-id-item-copy-server-id = Copy Server ID
 # Context: read_item
 server-menu-read-item-mark-as-read = Mark As Read
 # Context: all_read_item
@@ -3223,6 +3230,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = D
     @everyone · applies to all server members
 # Context: list
 server-roles-list-delete-role = Delete Role
+server-roles-list-copy-role-id = Copy Role ID
 # Context: list
 server-roles-list-edit-role = Edit role
 # Context: list
@@ -4445,6 +4453,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = Open microphone. Mute and push to talk still apply.
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Push to talk
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Confirm before switching calls
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Ask before leaving your current call to join another.
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Reduce speaker audio picked up by your microphone.
 # Context: voice_processing_controls

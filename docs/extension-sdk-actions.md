@@ -80,6 +80,10 @@ The Rust paths below are relative to `AppOutput`. When using the original
 | `image_sharing` / `output.image_sharing` | Boolean, default `false`; `image_sharing` is required for `true`. | Legacy compatibility field, validated only for an `activation` action with the grant. It no longer changes host behavior: emoji/sticker image fallback is built in. |
 | `effects` / `effects` | Array containing at most one `HostEffect`; its capability is checked separately. | The native result describes the action. It runs only after its **Apply** button is clicked and current access is rechecked. |
 
+`single_open_folder` (Preview) closes the other expanded server folders when toggling
+a folder leaves several open. It does not change how folders are displayed or open
+folders when switching servers.
+
 Closing a result discards its pending app/draft proposal. It does not undo
 storage or appearance updates already accepted from that invocation. A panel's
 own button runs another handler; it is different from the host's Apply button.
@@ -896,8 +900,8 @@ The user must also enable Serein's activity-sharing preference. A saved Set is
 pending while sharing is off; the extension grant does not enable that preference.
 Account changes, revocation, disable and logout retire the contribution. Among
 enabled plugins with valid contributions, the first plugin in ascending ID order
-wins, within the existing eight-plugin limit. Custom presence takes priority over
-detected game/IPC activity; clearing it lets the current detected activity resume.
+wins. Custom presence takes priority over detected game/IPC activity; clearing
+it lets the current detected activity resume.
 Invisible/offline visibility and Gateway readiness still gate publication.
 The Gateway presence payload is capped at 4 KiB. If combining Spotify with the
 custom activity would exceed that bound, Spotify is omitted for that update while
@@ -1070,6 +1074,17 @@ is `0x96 0x28`, the cells `2 1 1 2` over `0 2 2 0`:
   }
 }
 ```
+
+### Local message previews (Preview)
+
+Declare `local_messages` and return `LocalMessageOutput` from a `composer`,
+`message`, or `panel` action. `local_message: {content, channel_id}` adds a
+dismissible private copy to the conversation with **Only you can see this**.
+`content` must contain non-whitespace text and be at most 8 KiB (UTF-8). Omit
+`channel_id` to use the conversation where the action ran; an explicit ID must
+match it. Results are discarded if the account or active conversation has
+changed. A preview-only result opens no result dialog and is never sent or
+persisted.
 
 ## Panels and storage
 

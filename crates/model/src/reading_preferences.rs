@@ -1,3 +1,32 @@
+/// Independent device-local text sizes, relative to each surface's normal typography.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct TextSizes {
+	pub chat: u8,
+	pub channels: u8,
+	pub members: u8,
+}
+
+impl Default for TextSizes {
+	fn default() -> Self {
+		Self {
+			chat: 100,
+			channels: 100,
+			members: 100,
+		}
+	}
+}
+
+impl TextSizes {
+	pub const RANGE: std::ops::RangeInclusive<u8> = 80..=125;
+
+	pub fn is_valid(self) -> bool {
+		[self.chat, self.channels, self.members]
+			.into_iter()
+			.all(|size| Self::RANGE.contains(&size))
+	}
+}
+
 /// Fixed-size, application-wide reading settings; independent of Discord accounts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadingPreferences {

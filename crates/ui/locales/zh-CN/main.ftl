@@ -92,6 +92,10 @@ your-account = 你的账号
 reconnecting = 重新连接中…
 hide-chat = 隐藏聊天
 show-chat = 显示聊天
+settings-text-sizes = 文字大小
+settings-text-size-chat = 聊天消息
+settings-text-size-channels = 频道列表
+settings-text-size-members = 成员列表
 search-conversation = 搜索这个对话
 show-member-list = 显示成员清单
 pinned-messages = 置顶的消息
@@ -2100,8 +2104,6 @@ profile-edit-show-you-have-unsaved-changes = 你有尚未保存的变更。
 profiles-activity-card-activity-options = 活动选项
 # Context: activity_card
 profiles-activity-card-copy-activity = 复制活动
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = 正在聆听 Spotify
 # Context: activity_row
 profiles-activity-row-show = 显示
 # Context: activity_verb
@@ -3060,6 +3062,7 @@ server-menu-header-reconnect-to-manage-this-server = 请重新连接以管理此
 server-menu-header-server-menu = 服务器菜单
 # Context: leave_item
 server-menu-leave-item-leave-server = 离开服务器
+server-menu-copy-id-item-copy-server-id = 复制服务器 ID
 # Context: read_item
 server-menu-read-item-mark-as-read = 标为已读
 # Context: all_read_item
@@ -3139,6 +3142,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
     @everyone · 应用于所有服务器成员
 # Context: list
 server-roles-list-delete-role = 删除身份组
+server-roles-list-copy-role-id = 复制身份组 ID
 # Context: list
 server-roles-list-edit-role = 编辑身份组
 # Context: list
@@ -4348,6 +4352,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = 麦克风开启中。静音与按住说话仍然生效。
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = 按住说话
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = 切换通话前确认
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = 离开当前通话并加入另一个通话前先询问。
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = 减少麦克风收到的扬声器声音。
 # Context: voice_processing_controls

@@ -56,6 +56,7 @@ fn sdk_manifests_round_trip_all_capabilities_and_surfaces_through_host_validatio
 		Capability::MessageDetails,
 		Capability::Relationships,
 		Capability::ExternalNavigation,
+		Capability::LocalMessages,
 	]);
 	manifest.actions = [
 		Surface::Message,
@@ -121,6 +122,42 @@ fn test_manifest(capabilities: Vec<Capability>) -> Manifest {
 			surface: Surface::Panel,
 		}],
 	}
+}
+
+/// A typed preview uses the unchanged output wire and needs a foreground grant.
+#[test]
+fn local_message_preview_requires_consent_and_foreground() {
+	let mut manifest = test_manifest(vec![Capability::LocalMessages]);
+	let invocation = Invocation {
+		action: "run".into(),
+		..Default::default()
+	};
+	let mut preview = sdk::LocalMessageOutput::<sdk::Output> {
+		output: sdk::Output::default(),
+		local_message: Some(sdk::LocalMessage {
+			channel_id: String::new(),
+			content: "synthetic preview".into(),
+		}),
+	};
+	let encode = |preview: &sdk::LocalMessageOutput| -> Output {
+		serde_json::from_value(serde_json::to_value(preview).unwrap()).unwrap()
+	};
+	let output = encode(&preview);
+	output.validate(&manifest, &invocation).unwrap();
+	assert_eq!(output.local_message.as_ref().unwrap().channel_id, "");
+	assert!(
+		output
+			.validate(&test_manifest(vec![]), &invocation)
+			.is_err()
+	);
+	manifest.actions[0].surface = Surface::MessageEvent;
+	assert!(output.validate(&manifest, &invocation).is_err());
+	manifest.actions[0].surface = Surface::Panel;
+	preview.local_message.as_mut().unwrap().content = "x".repeat(sdk::MAX_LOCAL_MESSAGE_BYTES + 1);
+	assert!(matches!(
+		encode(&preview).validate(&manifest, &invocation),
+		Err(Error::Limit)
+	));
 }
 
 fn snapshot() -> AppSnapshot {
@@ -921,9 +958,12 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 	supported.validate().unwrap();
 	assert!(host.supports("rich_presence"));
 	assert!(host.supports("api_proxy"));
-	assert_eq!(caps.len(), 58);
+	assert!(host.supports("local_messages"));
 	assert_eq!(HostInfo::current().app_events.len(), 21);
-	assert_eq!(std::collections::BTreeSet::from_iter(caps).len(), 58);
+	assert_eq!(
+		caps.iter().collect::<std::collections::BTreeSet<_>>().len(),
+		caps.len()
+	);
 }
 
 #[test]

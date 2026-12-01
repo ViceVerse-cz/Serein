@@ -325,23 +325,38 @@ pub(crate) fn activity_card(
 	(fill, muted): (Color32, Color32),
 ) {
 	let spotify = is_spotify(activity);
+	// Discord lays listening and watching out as media: "Listening to {app}", then the track
+	// (details), artist (state), album (large_text) and a seek bar instead of a game timer.
+	let media = matches!(activity.kind, 2 | 3);
 	egui::Frame::new()
 		.fill(fill)
 		.corner_radius(RADIUS)
 		.inner_margin(10)
 		.show(ui, |ui| {
 			ui.set_width(ui.available_width());
+			// Like Discord, the overflow menu only appears while the card is hovered.
+			let card_hovered = ui.response().contains_pointer();
 			ui.horizontal(|ui| {
-				let heading = if spotify {
-					crate::i18n::translate("profiles-activity-card-listening-to-spotify")
+				let heading = if media {
+					activity_summary(activity)
 				} else {
 					activity_verb(activity)
 				};
-				ui.label(design::semibold(ui, &heading, 12.0).color(muted));
+				ui.add(
+					egui::Label::new(design::semibold(ui, &heading, 12.0).color(muted)).truncate(),
+				);
 				if spotify {
 					icons::inline(ui, Icon::Spotify, 14.0, muted);
 				}
 				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+					// Keyboard focus and an open menu keep the button visible off-hover.
+					let more_id = ui.next_auto_id();
+					if !card_hovered
+						&& !ui.memory(|memory| memory.has_focus(more_id))
+						&& !egui::Popup::is_id_open(ui.ctx(), more_id.with("popup"))
+					{
+						ui.set_opacity(0.0);
+					}
 					let more = icons::button(
 						ui,
 						Icon::More,
@@ -370,13 +385,16 @@ pub(crate) fn activity_card(
 			ui.horizontal_top(|ui| {
 				ui.spacing_mut().item_spacing.x = 10.0;
 				if let Some(image) = &activity.image {
-					let artwork = avatars.show_icon(
+					let mut artwork = avatars.show_icon(
 						ui,
 						Some(image.key()),
 						64.0,
 						demo,
 						&format!("{} activity artwork", activity.name),
 					);
+					if let Some(caption) = &activity.large_text {
+						artwork = artwork.on_hover_text(caption);
+					}
 					if let Some(badge) = &activity.small_image {
 						let rect = Rect::from_center_size(
 							artwork.rect.right_bottom() - Vec2::splat(6.0),
@@ -393,7 +411,7 @@ pub(crate) fn activity_card(
 				ui.vertical(|ui| {
 					ui.set_width(ui.available_width());
 					ui.spacing_mut().item_spacing.y = 2.0;
-					let title = if spotify {
+					let title = if media {
 						activity.details.as_deref().unwrap_or(&activity.name)
 					} else {
 						&activity.name
@@ -401,8 +419,9 @@ pub(crate) fn activity_card(
 					ui.add(egui::Label::new(design::semibold(ui, title, 14.0)).truncate())
 						.on_hover_text(title);
 					for text in [
-						activity.details.as_deref().filter(|_| !spotify),
+						activity.details.as_deref().filter(|_| !media),
 						activity.state.as_deref(),
+						activity.large_text.as_deref().filter(|_| media),
 					]
 					.into_iter()
 					.flatten()
@@ -420,18 +439,18 @@ pub(crate) fn activity_card(
 					let playback = activity
 						.started_at
 						.zip(activity.ends_at)
-						.filter(|(start, end)| spotify && end > start);
+						.filter(|(start, end)| media && end > start);
 					if let Some((start, end)) = playback {
 						let elapsed = now.saturating_sub(start).min(end - start);
 						ui.horizontal(|ui| {
 							ui.spacing_mut().item_spacing.x = 4.0;
 							ui.label(
-								RichText::new(activity_elapsed(0, elapsed).unwrap())
+								RichText::new(playback_time(elapsed))
 									.monospace()
 									.size(12.0)
 									.color(muted),
 							);
-							let total = RichText::new(activity_elapsed(start, end).unwrap())
+							let total = RichText::new(playback_time(end - start))
 								.monospace()
 								.size(12.0)
 								.color(muted);
@@ -810,6 +829,21 @@ fn activity_timer(start: Option<u64>, end: Option<u64>, now: u64) -> Option<Stri
 	}
 }
 
+/// Seek bar position: Discord pads minutes ("01:30"), hours only when needed.
+fn playback_time(ms: u64) -> String {
+	let seconds = ms / 1000;
+	if seconds >= 3600 {
+		format!(
+			"{}:{:02}:{:02}",
+			seconds / 3600,
+			seconds / 60 % 60,
+			seconds % 60
+		)
+	} else {
+		format!("{:02}:{:02}", seconds / 60, seconds % 60)
+	}
+}
+
 fn activity_elapsed(start: u64, now: u64) -> Option<String> {
 	let seconds = now.checked_sub(start)? / 1000;
 	Some(if seconds >= 3600 {
@@ -1092,6 +1126,7 @@ fn friend_button(ui: &mut egui::Ui, state: &State, user: &User, compact: bool) -
 				icons::atom(icon, 18.0, text),
 				RichText::new(crate::i18n::translate(label))
 					.strong()
+					.family(design::ink_family(ui, design::Weight::Medium, text, fill))
 					.color(text),
 			))
 			.fill(fill)
@@ -1136,6 +1171,10 @@ fn more_menu(
 		copy_username_button(ui, state, user);
 	}
 	if user.webhook || own_profile {
+		if !user.webhook {
+			ui.separator();
+			copy_user_id_button(ui, user);
+		}
 		return action;
 	}
 	let enabled = actions_enabled(state);
@@ -1245,7 +1284,21 @@ fn more_menu(
 		ui.close();
 	}
 	report_button(ui, user);
+	ui.separator();
+	copy_user_id_button(ui, user);
 	action
+}
+
+fn copy_user_id_button(ui: &mut egui::Ui, user: &User) {
+	if ui
+		.button(crate::i18n::translate(
+			"server-admin-member-menu-copy-user-id",
+		))
+		.clicked()
+	{
+		ui.ctx().copy_text(user.id.to_string());
+		ui.close();
+	}
 }
 
 impl crate::MessagingUi {
@@ -1970,13 +2023,35 @@ fn mutual_link(ui: &mut egui::Ui, theme: &Theme, icon: Icon, text: String) -> eg
 /// Height of a [`mutual_row`].
 const MUTUAL_ROW: f32 = 44.0;
 
-/// One clickable row in the mutuals panel: a 32 px face painted by `face`, then the name.
+/// One clickable row in the mutuals panel: a 32 px face painted by `face`, then the name and
+/// optional secondary subtitle (such as a server nickname).
 fn mutual_row(
 	ui: &mut egui::Ui,
 	theme: &Theme,
 	name: &str,
+	subtitle: Option<&str>,
 	face: impl FnOnce(&mut egui::Ui, Rect),
 ) -> egui::Response {
+	fn line_layout(
+		ui: &egui::Ui,
+		text: &str,
+		size: f32,
+		color: Color32,
+		max_width: f32,
+	) -> std::sync::Arc<egui::Galley> {
+		let mut job = egui::text::LayoutJob::single_section(
+			text.to_owned(),
+			egui::TextFormat::simple(egui::FontId::proportional(size), color),
+		);
+		job.wrap = egui::text::TextWrapping {
+			max_width,
+			max_rows: 1,
+			break_anywhere: true,
+			overflow_character: Some('…'),
+		};
+		ui.painter().layout_job(job)
+	}
+
 	let (rect, response) =
 		ui.allocate_exact_size(vec2(ui.available_width(), MUTUAL_ROW), egui::Sense::click());
 	if response.hovered() {
@@ -1987,20 +2062,28 @@ fn mutual_row(
 		Vec2::splat(32.0),
 	);
 	face(ui, avatar);
-	let galley = ui.painter().layout(
-		name.to_owned(),
-		egui::FontId::proportional(14.0),
-		theme.text,
-		rect.right() - avatar.right() - 20.0,
-	);
-	ui.painter().galley(
-		pos2(
-			avatar.right() + 12.0,
-			rect.center().y - galley.size().y * 0.5,
-		),
-		galley,
-		theme.text,
-	);
+	let text_x = avatar.right() + 12.0;
+	let max_width = (rect.right() - avatar.right() - 20.0).max(0.0);
+	let galley = line_layout(ui, name, 14.0, theme.text, max_width);
+	if let Some(subtitle) = subtitle {
+		let sub_galley = line_layout(ui, subtitle, 12.0, theme.muted, max_width);
+		let total_height = galley.size().y + 2.0 + sub_galley.size().y;
+		let top = rect.center().y - total_height * 0.5;
+		let sub_y = top + galley.size().y + 2.0;
+		ui.painter().galley(pos2(text_x, top), galley, theme.text);
+		ui.painter()
+			.galley(pos2(text_x, sub_y), sub_galley, theme.muted);
+		response.widget_info(|| {
+			egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{name}, {subtitle}"))
+		});
+	} else {
+		ui.painter().galley(
+			pos2(text_x, rect.center().y - galley.size().y * 0.5),
+			galley,
+			theme.text,
+		);
+		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+	}
 	response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -2028,7 +2111,12 @@ fn mutual_rows(
 					},
 					|guild| guild.name.clone(),
 				);
-				let row = mutual_row(ui, theme, &name, |ui, rect| {
+				let nick = mutual
+					.nick
+					.as_deref()
+					.map(str::trim)
+					.filter(|nick| !nick.is_empty());
+				let row = mutual_row(ui, theme, &name, nick, |ui, rect| {
 					if let Some(guild) = guild {
 						avatars.paint_guild(ui, guild, rect, state.demo, 16);
 					} else {
@@ -2042,11 +2130,17 @@ fn mutual_rows(
 		}
 		Mutuals::Friends => {
 			for friend in &data.mutual_friends {
-				let row = mutual_row(ui, theme, state.user_display_name(friend), |ui, rect| {
-					ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-						avatars.show_plain(ui, friend, 32.0, state.demo);
-					});
-				});
+				let row = mutual_row(
+					ui,
+					theme,
+					state.user_display_name(friend),
+					None,
+					|ui, rect| {
+						ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
+							avatars.show_plain(ui, friend, 32.0, state.demo);
+						});
+					},
+				);
 				if row.clicked() {
 					action = Some(Action::Profile(friend.clone()));
 				}
@@ -2679,6 +2773,7 @@ pub(crate) fn debug_activity_panel(state: &State) {
 		name: "Synthetic current activity".into(),
 		details: None,
 		state: None,
+		large_text: None,
 		image: None,
 		small_image: None,
 		started_at: None,
@@ -2983,6 +3078,10 @@ pub struct ProfileSession {
 	pub(crate) own_status: String,
 	/// Why no call can start this frame, whichever channel; set by the view before drawing.
 	pub(crate) calls_blocked: Option<&'static str>,
+	/// An image viewer is drawn over the card this frame. The view sets it before drawing: the
+	/// card runs before the viewer, so without it the viewer's click-away press and Escape would
+	/// also dismiss the card beneath.
+	pub(crate) viewer_open: bool,
 	open: Option<User>,
 	anchor: Option<(Id, Pos2)>,
 	trigger: Option<Rect>,
@@ -3174,6 +3273,7 @@ impl ProfileSession {
 		self.badges.close();
 		self.reset_card_input();
 		self.full = false;
+		self.viewer_open = false;
 		self.note_requested = None;
 		self.open = None;
 		self.anchor = None;
@@ -4678,6 +4778,12 @@ fn card_view(
 							[ui.available_width(), 32.0],
 							egui::Button::new(
 								RichText::new(crate::i18n::translate("profiles-show-edit-profile"))
+									.family(design::ink_family(
+										ui,
+										design::Weight::Medium,
+										colors.accent_text,
+										colors.accent,
+									))
 									.color(colors.accent_text),
 							)
 							.fill(colors.accent)
@@ -4957,6 +5063,8 @@ fn card_view(
 			.then(|| i.pointer.interact_pos())
 			.flatten()
 	});
+	let viewer_open = session.viewer_open;
+	let pressed = pressed.filter(|_| !viewer_open);
 	let in_panel = |pos: Pos2| panel.is_some_and(|panel| panel.contains(pos));
 	let in_badges = |pos: Pos2| badge_rects.iter().any(|r: &Rect| r.contains(pos));
 	// Clicking outside a badge menu closes the menu, not the card beneath it.
@@ -4973,6 +5081,7 @@ fn card_view(
 	}
 	// Escape closes the side panel before the card.
 	let panel_escape = mutuals.is_some()
+		&& !viewer_open
 		&& ui
 			.ctx()
 			.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
@@ -4987,6 +5096,7 @@ fn card_view(
 	});
 	// Escape closes an open badge menu before the card.
 	let badge_escape = badge_panels
+		&& !viewer_open
 		&& !panel_escape
 		&& ui
 			.ctx()
@@ -4995,6 +5105,7 @@ fn card_view(
 		session.badges.close_top();
 	}
 	let escape = !docked
+		&& !viewer_open
 		&& opening.is_none()
 		&& !menu_open
 		&& !panel_escape
@@ -6359,5 +6470,156 @@ mod tests {
 				"{visible:?}"
 			);
 		}
+	}
+
+	#[test]
+	fn mutual_servers_show_server_nicknames_and_truncate_narrow_rows() {
+		let ctx = egui::Context::default();
+		let mut state = test_support::demo_state();
+		for (id, name) in [
+			(Id(901), "Alpha Guild"),
+			(Id(902), "Beta Guild"),
+			(Id(903), "Gamma Guild"),
+			(
+				Id(904),
+				"Very Long Guild Name That Must Truncate Within The Panel Width",
+			),
+		] {
+			state.guilds.push(model::Guild {
+				default_message_notifications: None,
+				stickers: None,
+				emojis: None,
+				id,
+				name: name.into(),
+				icon: None,
+				banner: None,
+			});
+		}
+		let user = User {
+			id: Id(500),
+			name: "Tester".into(),
+			avatar: None,
+			webhook: false,
+			kind: Default::default(),
+			discriminator: 0,
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+		};
+		let mut data = synthetic(&user, None);
+		data.mutual_guilds = vec![
+			model::ProfileGuild {
+				id: Id(901),
+				nick: Some("Server Alias".into()),
+			},
+			model::ProfileGuild {
+				id: Id(902),
+				nick: None,
+			},
+			model::ProfileGuild {
+				id: Id(903),
+				nick: Some("   ".into()),
+			},
+			model::ProfileGuild {
+				id: Id(904),
+				nick: Some("Very Long Server Nickname That Also Truncates On One Line".into()),
+			},
+		];
+		let mut avatars = Avatars::default();
+		let container = Rect::from_min_size(Pos2::ZERO, vec2(MUTUALS_WIDTH, 300.0));
+		let mut painted = Vec::new();
+		let mut row_bounds = Vec::new();
+		for _ in 0..2 {
+			painted.clear();
+			row_bounds.clear();
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 400.0))),
+					..Default::default()
+				},
+				|ui| {
+					let theme = Theme::new(&design::palette(ui), None);
+					ui.scope_builder(UiBuilder::new().max_rect(container), |ui| {
+						ui.set_width(MUTUALS_WIDTH);
+						ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+						let _ =
+							mutual_rows(ui, Mutuals::Servers, &data, &state, &mut avatars, &theme);
+					});
+				},
+			);
+			let mut stack: Vec<_> = output.shapes.iter().map(|clipped| &clipped.shape).collect();
+			while let Some(shape) = stack.pop() {
+				match shape {
+					egui::Shape::Text(text) => {
+						painted.push((text.galley.job.text.clone(), text.galley.rows.len()));
+						row_bounds.push(shape.visual_bounding_rect());
+					}
+					egui::Shape::Vec(shapes) => stack.extend(shapes),
+					_ => {}
+				}
+			}
+			output.drop_without_applying_deltas();
+		}
+		assert!(
+			painted.iter().any(|(text, _)| text == "Server Alias"),
+			"{painted:?}"
+		);
+		assert!(
+			!painted.iter().any(|(text, _)| text.trim().is_empty()),
+			"{painted:?}"
+		);
+		assert_eq!(
+			painted.len(),
+			10,
+			"expected 4 guild initials + 4 guild names + 2 non-empty nicks: {painted:?}"
+		);
+		assert!(painted.iter().all(|(_, rows)| *rows == 1), "{painted:?}");
+		for bounds in row_bounds {
+			assert!(
+				bounds.right() <= MUTUALS_WIDTH + 0.5 && bounds.bottom() <= container.bottom(),
+				"{bounds:?}"
+			);
+		}
+		let click_pos = pos2(80.0, MUTUAL_ROW * 0.5);
+		let mut clicked_action = None;
+		for events in [
+			vec![
+				egui::Event::PointerMoved(click_pos),
+				egui::Event::PointerButton {
+					pos: click_pos,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+			vec![egui::Event::PointerButton {
+				pos: click_pos,
+				button: egui::PointerButton::Primary,
+				pressed: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		] {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 400.0))),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					let theme = Theme::new(&design::palette(ui), None);
+					ui.scope_builder(UiBuilder::new().max_rect(container), |ui| {
+						ui.set_width(MUTUALS_WIDTH);
+						ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+						if let Some(action) =
+							mutual_rows(ui, Mutuals::Servers, &data, &state, &mut avatars, &theme)
+						{
+							clicked_action = Some(action);
+						}
+					});
+				},
+			);
+			output.drop_without_applying_deltas();
+		}
+		assert!(matches!(clicked_action, Some(Action::Server(Id(901)))));
 	}
 }

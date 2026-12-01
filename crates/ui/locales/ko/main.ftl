@@ -57,6 +57,7 @@ general-custom-title-bar = 사용자 지정 제목 표시줄
 general-custom-title-bar-description = 시스템 제목 표시줄을 Serein의 GTK 4 스타일 헤더로 바꿉니다.
 general-hide-title-bar = Serein 제목 표시줄 숨기기
 general-hide-title-bar-description = 대신 시스템 제목 표시줄과 창 버튼을 사용합니다.
+general-hide-title-bar-driver-required = 창 내용이 프레임과 올바르게 정렬되도록 Windows의 Intel OpenGL에서 필요합니다.
 general-keep-menu-bar = 메뉴 막대에 Serein 유지
 general-keep-system-tray = 시스템 트레이에 Serein 유지
 general-menu-bar-description = 창을 닫아도 Serein이 메뉴 막대에 남습니다. 완전히 종료하려면 메뉴에서 종료를 선택하세요.
@@ -95,6 +96,10 @@ your-account = 내 계정
 reconnecting = 다시 연결 중…
 hide-chat = 채팅 숨기기
 show-chat = 채팅 표시
+settings-text-sizes = 글자 크기
+settings-text-size-chat = 채팅 메시지
+settings-text-size-channels = 채널 목록
+settings-text-size-members = 멤버 목록
 search-conversation = 이 대화 검색
 show-member-list = 멤버 목록 표시
 pinned-messages = 고정된 메시지
@@ -926,6 +931,8 @@ emoji-picker-search-emoji = 딱 맞는 이모지 찾기
 # Context: popup
 emoji-picker-search-emoji-label = 이름으로 이모지 검색
 # Context: popup
+emoji-picker-search-favorites = 즐겨찾기 검색
+emoji-picker-search-favorites-label = 즐겨찾기 GIF 검색
 emoji-picker-search-gifs-label = KLIPY에서 GIF 검색
 # Context: popup
 emoji-picker-search-klipy = KLIPY 검색
@@ -1604,6 +1611,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = 사용자 지정 단축키
 # Context: row
 keybinds-row-global = 전역
+keybinds-side-modifier-needs-global = 이 키를 사용하려면 전역 단축키 활성화를 켜세요.
 # Context: row
 keybinds-row-reset = 초기화
 # Context: show_voice
@@ -2120,8 +2128,6 @@ profile-edit-show-you-have-unsaved-changes = 저장하지 않은 변경 사항�
 profiles-activity-card-activity-options = 활동 옵션
 # Context: activity_card
 profiles-activity-card-copy-activity = 활동 복사
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify 듣는 중
 # Context: activity_row
 profiles-activity-row-show = 표시
 # Context: activity_verb
@@ -3090,6 +3096,7 @@ server-menu-header-reconnect-to-manage-this-server = 이 서버를 관리하려�
 server-menu-header-server-menu = 서버 메뉴
 # Context: leave_item
 server-menu-leave-item-leave-server = 서버 나가기
+server-menu-copy-id-item-copy-server-id = 서버 ID 복사
 # Context: read_item
 server-menu-read-item-mark-as-read = 읽음으로 표시
 # Context: all_read_item
@@ -3168,6 +3175,7 @@ server-roles-list-create-role = 역할 만들기
 server-roles-list-default-permissions-everyone-applies-to-all-server-members = 기본 권한 · @everyone · 모든 서버 멤버에 적용
 # Context: list
 server-roles-list-delete-role = 역할 삭제
+server-roles-list-copy-role-id = 역할 ID 복사
 # Context: list
 server-roles-list-edit-role = 역할 편집
 # Context: list
@@ -4382,6 +4390,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = 열린 마이크입니다. 음소거와 눌러서 말하기 설정은 계속 적용됩니다.
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = 눌러서 말하기
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = 통화를 전환하기 전에 확인
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = 현재 통화에서 나가 다른 통화에 참여하기 전에 확인합니다.
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = 마이크에 들어오는 스피커 소리를 줄입니다.
 # Context: voice_processing_controls

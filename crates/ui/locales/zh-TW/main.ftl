@@ -92,6 +92,10 @@ your-account = 你的帳號
 reconnecting = 重新連線中…
 hide-chat = 隱藏聊天
 show-chat = 顯示聊天
+settings-text-sizes = 文字大小
+settings-text-size-chat = 聊天訊息
+settings-text-size-channels = 頻道清單
+settings-text-size-members = 成員清單
 search-conversation = 搜尋這個對話
 show-member-list = 顯示成員清單
 pinned-messages = 釘選的訊息
@@ -2100,8 +2104,6 @@ profile-edit-show-you-have-unsaved-changes = 你有尚未儲存的變更。
 profiles-activity-card-activity-options = 活動選項
 # Context: activity_card
 profiles-activity-card-copy-activity = 複製活動
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = 正在聆聽 Spotify
 # Context: activity_row
 profiles-activity-row-show = 顯示
 # Context: activity_verb
@@ -3060,6 +3062,7 @@ server-menu-header-reconnect-to-manage-this-server = 請重新連線以管理這
 server-menu-header-server-menu = 伺服器選單
 # Context: leave_item
 server-menu-leave-item-leave-server = 離開伺服器
+server-menu-copy-id-item-copy-server-id = 複製伺服器 ID
 # Context: read_item
 server-menu-read-item-mark-as-read = 標為已讀
 # Context: all_read_item
@@ -3139,6 +3142,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
     @everyone · 套用於所有伺服器成員
 # Context: list
 server-roles-list-delete-role = 刪除身分組
+server-roles-list-copy-role-id = 複製身分組 ID
 # Context: list
 server-roles-list-edit-role = 編輯身分組
 # Context: list
@@ -4348,6 +4352,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = 麥克風開啟中。靜音與按住說話仍然生效。
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = 按住說話
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = 切換通話前確認
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = 離開目前通話並加入另一個通話前先詢問。
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = 減少麥克風收進的喇叭聲音。
 # Context: voice_processing_controls

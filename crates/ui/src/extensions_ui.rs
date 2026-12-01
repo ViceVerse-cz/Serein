@@ -30,7 +30,7 @@ pub struct ExtensionContext {
 	pub draft: Option<String>,
 	/// The call at invocation time; only voice proposals use this guard.
 	pub voice_request: Option<(Id, u64)>,
-	pub watched_stream: Option<Id>,
+	pub watched_streams: [Option<Id>; client_core::voice::MAX_WATCHED_STREAMS],
 }
 impl ExtensionContext {
 	pub fn capture(state: &State, composer: bool) -> Self {
@@ -38,7 +38,12 @@ impl ExtensionContext {
 			app_wide: false,
 			generation: state.generation,
 			channel: state.selected,
-			watched_stream: state.voice.active.as_ref().and_then(|call| call.watching),
+			watched_streams: state
+				.voice
+				.active
+				.as_ref()
+				.map(|call| call.watching)
+				.unwrap_or_default(),
 			voice_request: state
 				.voice
 				.active
@@ -3212,7 +3217,10 @@ fn paint_button(
 	painter.rect(rect, 8, fill, stroke, egui::StrokeKind::Inside);
 	let galley = painter.layout_no_wrap(
 		label,
-		egui::FontId::new(13.5, design::medium_family(ui.ctx())),
+		egui::FontId::new(
+			13.5,
+			design::ink_family(ui, design::Weight::Medium, text, fill),
+		),
 		text,
 	);
 	painter.galley(rect.center() - galley.size() / 2.0, galley, text);
@@ -3288,7 +3296,10 @@ fn quiet_action(
 fn badge(ui: &mut egui::Ui, text: &str, foreground: egui::Color32, background: egui::Color32) {
 	let galley = ui.painter().layout_no_wrap(
 		text.to_owned(),
-		egui::FontId::proportional(11.0),
+		egui::FontId::new(
+			11.0,
+			design::ink_family(ui, design::Weight::Regular, foreground, background),
+		),
 		foreground,
 	);
 	let (rect, _) =
@@ -3315,6 +3326,7 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::StartScreen => {
 			"Replace the start screen's logo and text with the plugin's images and text, on this device before sign-in"
 		}
+		Capability::LocalMessages => "Show a private message preview in the current conversation",
 		Capability::Composer => "Read my draft and propose text changes",
 		Capability::Storage => "Store up to 1 MiB of local data for this account",
 		Capability::AppContext => "Read my account and current conversation details",

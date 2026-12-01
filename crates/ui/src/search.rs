@@ -1914,6 +1914,7 @@ impl SearchUi {
 												avatars,
 												&mut self.opening,
 												media.download,
+												media.audio,
 												media.video,
 												profile,
 												state,

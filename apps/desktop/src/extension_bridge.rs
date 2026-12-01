@@ -982,8 +982,11 @@ impl Bridge {
 							messaging,
 							&id,
 							&mut output,
-							(invocation, context),
+							(invocation, context.clone()),
 						);
+						if let Some(preview) = output.local_message.take() {
+							apply_local_message_preview(state, &context, preview);
+						}
 					}
 				}
 				Ok(Event::EditTheme {
@@ -1281,7 +1284,9 @@ impl Bridge {
 								entry.interface_ui.as_ref(),
 							);
 						}
-						if crate::extension_app::uses_app(&manifest.capabilities) {
+						if crate::extension_app::uses_app(&manifest.capabilities)
+							|| manifest.capabilities.contains(&Capability::LocalMessages)
+						{
 							// App snapshots and proposals belong to the conversation that produced them.
 							context.app_wide = false;
 							context.channel = state.selected;
@@ -1798,8 +1803,8 @@ impl Bridge {
 		Some(blend_theme(&transition.from, &transition.to, t))
 	}
 	/// Applies one plugin invocation result the host accepted: its theme, presence,
-	/// tweaks, restated interface tree, device start screen and API proxy, and the result
-	/// window unless the result only restated an interface row.
+	/// tweaks, restated interface tree, device start screen and API proxy, and shows a result
+	/// window only when an interface click or local preview has something else to display.
 	fn apply_invoked(
 		&mut self,
 		ctx: &egui::Context,
@@ -1875,11 +1880,12 @@ impl Bridge {
 		}
 		// A row click that only restated the interface has nothing to review; it re-renders
 		// through the stored tree instead of opening the result window.
-		let silent_row = invocation.action == extensions::INTERFACE_CLICK_ACTION
+		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
+			|| output.local_message.is_some())
 			&& output.panel.is_empty()
 			&& output.effects.is_empty()
 			&& output.replacement.is_none();
-		if invocation.message_event.is_none() && invocation.app_event.is_none() && !silent_row {
+		if invocation.message_event.is_none() && invocation.app_event.is_none() && !silent_result {
 			messaging.extensions.present_output(
 				id.to_owned(),
 				invocation,
@@ -1954,6 +1960,21 @@ fn source_hash(source: &InstallSource) -> &str {
 	}
 }
 
+/// Adds a preview only to the active conversation and unchanged action context.
+fn apply_local_message_preview(
+	state: &mut State,
+	context: &ExtensionContext,
+	preview: extensions::LocalMessage,
+) {
+	if context.is_current(state)
+		&& let Some(channel) = context.channel
+		&& (preview.channel_id.is_empty()
+			|| preview.channel_id.parse::<u64>().ok() == Some(channel.0))
+	{
+		state.push_local_message(channel, preview.content);
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -2024,6 +2045,33 @@ mod tests {
 		};
 		assert!(bridge.has_message_events(&state));
 		(bridge, state, event)
+	}
+
+	/// Local previews are dismissible and cannot move to a different conversation.
+	#[test]
+	fn local_message_preview_stays_in_its_invocation_context() {
+		let (_, mut state, _) = message_events_fixture();
+		let context = ExtensionContext::capture(&state, false);
+		let preview = |channel_id: String| extensions::LocalMessage {
+			channel_id,
+			content: "private preview".into(),
+		};
+		let timeline_len = state.timeline.len();
+		apply_local_message_preview(&mut state, &context, preview(u64::MAX.to_string()));
+		assert!(state.interactions.ephemeral.is_empty());
+		apply_local_message_preview(&mut state, &context, preview(String::new()));
+		let rows = &state.interactions.ephemeral;
+		assert_eq!(rows.len(), 1);
+		assert_eq!(rows[0].content, "private preview");
+		assert_eq!(Some(rows[0].author.id), state.user.as_ref().map(|u| u.id));
+		assert_eq!(state.timeline.len(), timeline_len);
+		let id = rows[0].id;
+		state.expire_interaction(Instant::now());
+		assert_eq!(state.interactions.ephemeral[0].id, id);
+		state.dismiss_ephemeral(id);
+		state.selected = None;
+		apply_local_message_preview(&mut state, &context, preview(String::new()));
+		assert!(state.interactions.ephemeral.is_empty());
 	}
 
 	#[test]

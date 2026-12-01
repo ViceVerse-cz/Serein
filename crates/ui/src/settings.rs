@@ -163,7 +163,7 @@ impl Page {
 				"game activity playing osu status presence sharing registered games added current game detection detected process program executable rename wrong add hide last played"
 			}
 			Self::Voice => {
-				"voice video camera preview audio microphone speakers devices volume gain noise suppression push to talk"
+				"voice video camera preview audio microphone speakers devices volume gain noise suppression push to talk confirm switch switching calls call leave join"
 			}
 			Self::LanguageTime => {
 				"language time clock 12 hour 24 hour am pm format locale translation"
@@ -951,8 +951,17 @@ impl MessagingUi {
 		#[cfg(any(target_os = "windows", target_os = "macos"))]
 		{
 			let label = language.text("general-hide-title-bar");
-			let description = language.text("general-hide-title-bar-description");
-			design::switch(ui, &label, Some(&description), &mut self.hide_title_bar);
+			let description = language.text(if self.native_title_bar_required {
+				"general-hide-title-bar-driver-required"
+			} else {
+				"general-hide-title-bar-description"
+			});
+			let mut shown = self.uses_native_title_bar();
+			ui.add_enabled_ui(!self.native_title_bar_required, |ui| {
+				if design::switch(ui, &label, Some(&description), &mut shown).changed() {
+					self.hide_title_bar = shown;
+				}
+			});
 			design::card_divider(ui);
 		}
 		ui.add_enabled_ui(self.tray_available, |ui| {
@@ -1097,6 +1106,21 @@ impl MessagingUi {
 		theme_preference_cards(ui);
 		self.colour_preset_settings(ui);
 		self.custom_font.show(ui);
+		design::group(ui, "settings-text-sizes", |ui| {
+			for (index, (label, size)) in [
+				("settings-text-size-chat", &mut self.text_sizes.chat),
+				("settings-text-size-channels", &mut self.text_sizes.channels),
+				("settings-text-size-members", &mut self.text_sizes.members),
+			]
+			.into_iter()
+			.enumerate()
+			{
+				if index > 0 {
+					design::card_divider(ui);
+				}
+				design::slider_row(ui, label, None, size, model::TextSizes::RANGE, "%");
+			}
+		});
 		design::group(
 			ui,
 			&crate::i18n::translate("settings-appearance-settings-accent"),

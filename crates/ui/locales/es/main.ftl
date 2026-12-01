@@ -92,6 +92,10 @@ your-account = tu cuenta
 reconnecting = Reconectando…
 hide-chat = Ocultar chat
 show-chat = Mostrar chat
+settings-text-sizes = Tamaño del texto
+settings-text-size-chat = Mensajes del chat
+settings-text-size-channels = Lista de canales
+settings-text-size-members = Lista de miembros
 search-conversation = Buscar esta conversación
 show-member-list = Mostrar lista de miembros
 pinned-messages = Mensajes fijados
@@ -2084,8 +2088,6 @@ profile-edit-show-you-have-unsaved-changes = Tienes cambios sin guardar.
 profiles-activity-card-activity-options = Opciones de actividad
 # Context: activity_card
 profiles-activity-card-copy-activity = Copiar actividad
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Escuchando Spotify
 # Context: activity_row
 profiles-activity-row-show = Espectáculo
 # Context: activity_verb
@@ -3029,6 +3031,7 @@ server-menu-header-reconnect-to-manage-this-server = Vuelva a conectarse para ad
 server-menu-header-server-menu = Menú del servidor
 # Context: leave_item
 server-menu-leave-item-leave-server = Salir del servidor
+server-menu-copy-id-item-copy-server-id = Copiar ID del servidor
 # Context: read_item
 server-menu-read-item-mark-as-read = Marcar como leído
 # Context: all_read_item
@@ -3108,6 +3111,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = P
     @todos · se aplica a todos los miembros del servidor
 # Context: list
 server-roles-list-delete-role = Eliminar rol
+server-roles-list-copy-role-id = Copiar ID del rol
 # Context: list
 server-roles-list-edit-role = Editar rol
 # Context: list
@@ -4316,6 +4320,10 @@ voice-voice-processing-controls-only-transmit-sound-above-this-level-lower-value
 voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-apply = Micrófono abierto. Silenciar y presionar para hablar aún se aplican.
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Empuja para hablar
+# Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Confirmar antes de cambiar de llamada
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Preguntar antes de salir de tu llamada actual para unirte a otra.
 # Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Reduzca el audio del altavoz captado por su micrófono.
 # Context: voice_processing_controls
