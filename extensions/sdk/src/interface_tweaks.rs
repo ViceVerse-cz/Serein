@@ -45,7 +45,6 @@ pub enum InterfaceTweak {
 	UserMentionRoleColors,
 	/// The composer GIF button starts a fresh browse on saved GIFs.
 	GifFavoritesFirst,
-	/// Clicking the composer attachment button chooses files; right-click opens its menu.
 	/// Primary-clicking the composer attachment button chooses files; right-click and keyboard
 	/// activation open its menu.
 	DirectUploadButton,

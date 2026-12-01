@@ -5015,6 +5015,7 @@ spelling-add-to-dictionary = Добавить в словарь
 spelling-check-spelling = Проверка орфографии
 # Context: text_menu
 spelling-languages = Языки
+spelling-unavailable = Недоступно (снимите и снова поставьте отметку, чтобы повторить)
 # Context: media_box
 forum-composer-attached-files = Прикреплённые файлы: { $count }
 forum-composer-remove-file = Удалить { $file }

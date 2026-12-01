@@ -3715,10 +3715,6 @@ impl TimelineView {
 				let day = time.date();
 				let starts_day =
 					previous.is_none_or(|previous| timestamp(previous.id).date() != day);
-				let grouping =
-					RowGrouping::new(previous, message, self.unread_boundary, starts_day);
-				let key =
-					row_key(message, grouping, self.unread_boundary, state) ^ u64::from(deleted);
 				let alternative = self
 					.alternatives
 					.get(&id)
