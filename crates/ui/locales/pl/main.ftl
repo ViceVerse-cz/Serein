@@ -92,6 +92,10 @@ your-account = Twoje konto
 reconnecting = Ponowne łączenie…
 hide-chat = Ukryj czat
 show-chat = Pokaż czat
+settings-text-sizes = Rozmiar tekstu
+settings-text-size-chat = Wiadomości na czacie
+settings-text-size-channels = Lista kanałów
+settings-text-size-members = Lista członków
 search-conversation = Przeszukaj tę rozmowę
 show-member-list = Pokaż listę członków
 pinned-messages = Przypięte wiadomości
@@ -900,6 +904,10 @@ emoji-picker-search-emoji = Znajdź idealne emoji
 # Context: popup
 emoji-picker-search-emoji-label = Wyszukaj emoji według nazwy
 # Context: popup
+emoji-picker-search-favorites = Szukaj w ulubionych
+
+emoji-picker-search-favorites-label = Szukaj w ulubionych GIF-ach
+
 emoji-picker-search-gifs-label = Szukaj GIF-ów na KLIPY
 # Context: popup
 emoji-picker-search-klipy = Szukaj w KLIPY

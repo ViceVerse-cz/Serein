@@ -892,10 +892,17 @@ impl State {
             return false;
         }
 
-        self.egui_input.events.push(egui::Event::MouseMoved(Vec2 {
+        let motion = Vec2 {
             x: delta.0 as f32,
             y: delta.1 as f32,
-        }));
+        };
+        // A client can suppress motion-only repaints. Keep the total delta without buffering
+        // every packet while the window is hidden or waiting for its next painted pass.
+        if let Some(egui::Event::MouseMoved(previous)) = self.egui_input.events.last_mut() {
+            *previous += motion;
+        } else {
+            self.egui_input.events.push(egui::Event::MouseMoved(motion));
+        }
         true
     }
 
@@ -1626,7 +1633,10 @@ fn is_paste_command(modifiers: egui::Modifiers, keycode: egui::Key) -> bool {
 }
 
 /// Serein: whether pasted text is one absolute path or `file://` URI for this OS.
-fn is_file_reference(text: &str) -> bool {
+///
+/// A paste of such text is followed by [`egui::Event::PasteImage`] when the clipboard also
+/// holds an image.
+pub fn is_file_reference(text: &str) -> bool {
     let text = text.trim_end();
     !text.is_empty()
         && !text.contains(['\n', '\t'])

@@ -2636,20 +2636,21 @@ fn gif_grid(
 					egui::Vec2::splat(26.0),
 				);
 				let favorite = state.is_gif_favorite(gif);
-				let lifted = response.hovered() || response.has_focus();
-				let star = if lifted || favorite {
-					Some(ui.interact(
-						star_rect,
-						id.with("star"),
-						if state.gifs.sync_pending.is_none() {
-							egui::Sense::click()
-						} else {
-							egui::Sense::hover()
-						},
-					))
-				} else {
-					None
-				};
+				let can_favorite = state.gifs.sync_pending.is_none();
+				// Keep the star's hit target registered when it takes hover from the tile.
+				let star = ui.interact(
+					star_rect,
+					id.with("star"),
+					if can_favorite {
+						egui::Sense::click()
+					} else {
+						egui::Sense::hover()
+					},
+				);
+				let lifted = response.hovered()
+					|| star.hovered()
+					|| response.has_focus()
+					|| star.has_focus();
 				match avatars.gif_texture(ui.ctx(), gif, demo) {
 					Some(texture) => paint_cover(ui, rect, texture, 8),
 					// Clips and Discord-hosted favorites keep the tile placeholder until painted.
@@ -2678,7 +2679,7 @@ fn gif_grid(
 						gif.title.clone()
 					});
 				}
-				if let Some(star) = &star {
+				if lifted || favorite {
 					let hot = star.hovered() || star.has_focus();
 					ui.painter().rect_filled(
 						star_rect,
@@ -2691,15 +2692,15 @@ fn gif_grid(
 						(crate::icons::Icon::Star, egui::Color32::WHITE)
 					};
 					crate::icons::paint(ui.painter(), icon, star_rect.shrink(5.0), color);
-					star.widget_info(|| {
-						egui::WidgetInfo::selected(
-							egui::Role::CheckBox,
-							state.gifs.sync_pending.is_none(),
-							favorite,
-							crate::i18n::translate("emoji-picker-gif-grid-favorite"),
-						)
-					});
 				}
+				star.widget_info(|| {
+					egui::WidgetInfo::selected(
+						egui::Role::CheckBox,
+						can_favorite,
+						favorite,
+						crate::i18n::translate("emoji-picker-gif-grid-favorite"),
+					)
+				});
 				let label = if gif.title.is_empty() {
 					crate::i18n::translate("emoji-picker-gif-grid-send-gif")
 				} else {
@@ -2711,9 +2712,12 @@ fn gif_grid(
 				};
 				response
 					.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-				if star.as_ref().is_some_and(|star| star.clicked()) {
+				if star.clicked() {
 					action = Some(GifAction::Toggle(gif.clone()));
-				} else if response.clicked() && !star.as_ref().is_some_and(|s| s.hovered()) {
+				} else if response.clicked()
+					&& !(response.clicked_by(egui::PointerButton::Primary)
+						&& star.contains_pointer())
+				{
 					action = Some(GifAction::Send(gif.url.clone()));
 				}
 			}
@@ -3052,6 +3056,97 @@ mod tests {
 			!commands
 				.iter()
 				.any(|command| matches!(command, Command::Gifs { .. }))
+		);
+	}
+
+	#[test]
+	fn gif_favorite_star_stays_hovered_and_clicks_without_sending() {
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let state = test_support::demo_state();
+		let mut avatars = Avatars::default();
+		let gif = model::Gif {
+			id: "hover-result".into(),
+			title: "GIF result".into(),
+			url: "https://tenor.com/view/hover-result".into(),
+			preview: String::new(),
+			width: 300,
+			height: 200,
+		};
+		let favorite_label = crate::i18n::translate("emoji-picker-gif-grid-favorite");
+		let mut frame = |events| {
+			let mut hovered = None;
+			let mut action = None;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(400.0, 300.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					let colors = crate::design::palette(ui);
+					action = gif_grid(
+						ui,
+						"search-results",
+						std::slice::from_ref(&gif),
+						&state,
+						&mut avatars,
+						&colors,
+						true,
+						&mut hovered,
+					);
+				},
+			);
+			let accessible_star = output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.is_some_and(|update| {
+					update.nodes.iter().any(|(_, node)| {
+						node.label() == Some(favorite_label.as_str())
+							&& node.role() == egui::Role::CheckBox
+							&& node.toggled() == Some(egui::accesskit::Toggled::False)
+							&& node.supports_action(egui::accesskit::Action::Click)
+					})
+				});
+			output.drop_without_applying_deltas();
+			(hovered, action, accessible_star)
+		};
+
+		// The first result occupies the upper-left column of the 400-point grid.
+		let tile = egui::pos2(98.0, 65.0);
+		let star = egui::pos2(177.0, 19.0);
+		let (hovered, _, accessible_star) = frame(vec![]);
+		assert!(hovered.is_none());
+		assert!(
+			accessible_star,
+			"the star needs accessible metadata before hover"
+		);
+		let (hovered, _, _) = frame(vec![egui::Event::PointerMoved(tile)]);
+		assert_eq!(hovered.as_deref(), Some(gif.title.as_str()));
+		frame(vec![egui::Event::PointerMoved(star)]);
+		for _ in 0..4 {
+			let (hovered, action, _) = frame(vec![]);
+			assert_eq!(hovered.as_deref(), Some(gif.title.as_str()));
+			assert!(action.is_none());
+		}
+		let click = |pos, pressed| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		frame(vec![click(star, true)]);
+		assert!(
+			matches!(frame(vec![click(star, false)]).1, Some(GifAction::Toggle(selected)) if selected.url == gif.url)
+		);
+		frame(vec![egui::Event::PointerMoved(tile)]);
+		frame(vec![click(tile, true)]);
+		assert!(
+			matches!(frame(vec![click(tile, false)]).1, Some(GifAction::Send(url)) if url == gif.url)
 		);
 	}
 

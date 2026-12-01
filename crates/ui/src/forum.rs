@@ -704,12 +704,18 @@ impl ForumUi {
 								}
 								let body_selection =
 									crate::text_menu::selection_for_menu(ui.ctx(), body_id());
+								let char_limit =
+									MAX_CONTENT + model::message_options::PREFIX_ALLOWANCE;
+								crate::composer_text::paste_link_on_selection(
+									ui.ctx(),
+									body_id(),
+									&draft.body,
+									char_limit,
+								);
 								let mut body = ui.add(
 									egui::TextEdit::multiline(&mut draft.body)
 										.id(body_id())
-										.char_limit(
-											MAX_CONTENT + model::message_options::PREFIX_ALLOWANCE,
-										)
+										.char_limit(char_limit)
 										.frame(egui::Frame::NONE)
 										.hint_text(
 											RichText::new(crate::i18n::translate(

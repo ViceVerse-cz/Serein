@@ -440,11 +440,18 @@ The offline echo example also checks alternating two-frame/no-frame arrivals
 and mute/stall flushing; physical cutout resolution still needs a listening check.
 
 Speaking indicators use post-processing outgoing microphone audio and each remote
-participant's decoded playout audio. Local activity follows the configured sensitivity,
-or −70 dBFS for an open microphone; remote activity retains its display-only −45 dBFS
-threshold. Both hold for 200 ms. These detect sound, not speech. Activity snapshots
-contain at most 64 IDs (512 bytes), update at most ten times per second, and replace
-the previous value rather than queueing UI events. Mute, deafen, permission and call
+participant's decoded playout audio. In Voice Activity mode, local activity follows the
+configured sensitivity, or −70 dBFS for an open microphone; remote activity retains its
+display-only −45 dBFS threshold. Both hold for 200 ms. These detect sound, not speech.
+While Push to Talk is held and the microphone is eligible to transmit, the local indicator
+also lights immediately, even in silence, like the official client. It follows the
+effective transmission state, so the existing release delay keeps it lit until
+transmission ends and mute, deafen, server mute/deafen, missing SPEAK, push-to-mute, an
+unavailable microphone or an inactive call keep it off. This is local presentation only:
+it generates no synthetic audio and changes no outgoing speaking notification, which
+already reflects transmission; remote participant indicators stay audio-based. Activity
+snapshots contain at most 64 IDs (512 bytes), update at most ten times per second, and
+replace the previous value rather than queueing UI events. Mute, deafen, permission and call
 lifecycle gates hide ineligible activity, including while alone.
 
 ## Input profiles and noise suppression
@@ -628,11 +635,13 @@ and audio remain included. macOS retains ScreenCaptureKit's current-process excl
 
 Linux captures individual playback streams through PulseAudio's per-stream monitor API,
 also implemented by PipeWire's PulseAudio server. It excludes Serein and streams whose
-application identity cannot be established; it never falls back to a whole-output monitor
-or microphone. The ScreenCast portal grants video only; audio uses the existing desktop
-audio access, including Flatpak's PulseAudio socket permission. A separate bounded worker
-handles discovery, capture and mixing outside video encoding and rendering. No applications
-are moved between outputs and no virtual device is installed.
+application identity cannot be established. A PipeWire-proxied stream reports the daemon as
+its process, so Serein's own CPAL playback is recognised by the process ID in its client
+name. It never falls back to a whole-output monitor or microphone. The ScreenCast portal
+grants video only; audio uses the existing desktop audio access, including Flatpak's
+PulseAudio socket permission. A separate bounded worker handles discovery, capture and
+mixing outside video encoding and rendering. No applications are moved between outputs and
+no virtual device is installed.
 
 Windows uses native process loopback. Sharing a window captures only that window's
 application; Store app windows belong to ApplicationFrameHost, so they capture like a screen

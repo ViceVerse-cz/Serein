@@ -1762,6 +1762,25 @@ pub fn secondary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
 		p.text_strong,
 	)
 }
+/// Width a [`secondary_button`] needs to keep its label inside the border, so a fixed
+/// layout width can grow for longer translations instead of letting the text overflow.
+pub fn secondary_button_width(ui: &egui::Ui, label: &str, min: f32) -> f32 {
+	let p = palette(ui);
+	let label = crate::i18n::translate_if_key(label);
+	let text = ui
+		.painter()
+		.layout_no_wrap(
+			label,
+			FontId::new(
+				15.0,
+				ink_family(ui, Weight::Medium, p.text_strong, p.raised),
+			),
+			p.text_strong,
+		)
+		.size()
+		.x;
+	(text + 48.0).max(min)
+}
 fn wide_button(
 	ui: &mut egui::Ui,
 	label: &str,
