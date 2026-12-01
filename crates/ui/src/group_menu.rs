@@ -114,19 +114,20 @@ impl GroupMenu {
 				self.mute = Some((channel.id, !muted));
 				ui.close();
 			}
-			crate::extensions_ui::context_menu_bottom(
-				ui,
-				&[extensions::MenuTarget::Channel {
-					channel_id: channel.id.to_string(),
-					guild_id: None,
-				}],
-			);
 			ui.separator();
 			if row(ui, "group-menu-menu-leave-group", colors.danger).clicked() {
 				self.open(state, channel, false);
 				ui.close();
 			}
 		});
+		// Plugin entries are local, so they stay available while group actions are disabled.
+		crate::extensions_ui::context_menu_bottom(
+			ui,
+			&[extensions::MenuTarget::Channel {
+				channel_id: channel.id.to_string(),
+				guild_id: None,
+			}],
+		);
 		// Copying an ID is local, so it stays available while group actions are disabled.
 		ui.separator();
 		if row(ui, "channel-menu-context-copy-channel-id", colors.text).clicked() {

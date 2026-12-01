@@ -1331,52 +1331,55 @@ impl Bridge {
 					mut invocation,
 					mut context,
 				} => {
-					if !context.is_current(state)
-						|| self.disabled.contains(&id)
-						|| !self.installed.iter().any(|e| e.manifest.id == id)
-					{
-						continue;
-					}
 					let connection_plugin = self.installed.iter().any(|entry| {
 						entry.manifest.id == id
 							&& entry.manifest.capabilities.contains(&Capability::ApiProxy)
 					});
-					if account.is_some() || connection_plugin {
-						let entry = self.installed.iter().find(|e| e.manifest.id == id).unwrap();
-						let manifest = &entry.manifest;
-						if !connection_plugin {
-							attach_app_data(
-								&mut invocation,
-								state,
-								messaging,
-								manifest,
-								entry.interface_ui.as_ref(),
-							);
-						}
-						if crate::extension_app::uses_app(&manifest.capabilities)
-							|| manifest.capabilities.contains(&Capability::LocalMessages)
-						{
-							// App snapshots and proposals belong to the conversation that produced them.
-							context.app_wide = false;
-							context.channel = state.selected;
-						}
-						let pending = Some((id.clone(), invocation.clone(), context));
-						self.submit(
-							Job::Invoke {
-								id,
-								account: if connection_plugin {
-									String::new()
-								} else {
-									account.clone().unwrap()
-								},
-								invocation,
-							},
-							pending,
-							state.generation,
-							ctx,
+					if !context.is_current(state)
+						|| self.disabled.contains(&id)
+						|| !self.installed.iter().any(|e| e.manifest.id == id)
+						|| account.is_none() && !connection_plugin
+					{
+						// The plugin never sees this click, so a toggle keeps its old state.
+						messaging
+							.extensions
+							.revert_composer_toggle(&id, &invocation);
+						continue;
+					}
+					let entry = self.installed.iter().find(|e| e.manifest.id == id).unwrap();
+					let manifest = &entry.manifest;
+					if !connection_plugin {
+						attach_app_data(
+							&mut invocation,
+							state,
 							messaging,
+							manifest,
+							entry.interface_ui.as_ref(),
 						);
 					}
+					if crate::extension_app::uses_app(&manifest.capabilities)
+						|| manifest.capabilities.contains(&Capability::LocalMessages)
+					{
+						// App snapshots and proposals belong to the conversation that produced them.
+						context.app_wide = false;
+						context.channel = state.selected;
+					}
+					let pending = Some((id.clone(), invocation.clone(), context));
+					self.submit(
+						Job::Invoke {
+							id,
+							account: if connection_plugin {
+								String::new()
+							} else {
+								account.clone().unwrap()
+							},
+							invocation,
+						},
+						pending,
+						state.generation,
+						ctx,
+						messaging,
+					);
 				}
 				ExtensionRequest::ActionResult {
 					id,

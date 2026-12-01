@@ -1663,6 +1663,12 @@ impl SearchUi {
 				&actions,
 				extensions::Placement::AfterCopy,
 			));
+			// Result cards have no hover toolbar, so its plugin buttons become entries here.
+			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+				ui,
+				&actions,
+				extensions::Placement::Toolbar,
+			));
 			if let Some(link) = state
 				.channel(hit.channel)
 				.and_then(|channel| crate::markdown::discord_url(channel, Some(hit.id)))

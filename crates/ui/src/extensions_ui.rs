@@ -470,6 +470,21 @@ pub(crate) fn action_icon_button(
 	if let Some(texture) = icon.and_then(|svg| icon_texture(ui.ctx(), svg)) {
 		ui.painter()
 			.image(texture.id(), rect.shrink(size * 0.2), full_uv(), color);
+	} else {
+		// An icon that does not render still leaves a visible button: the label's initial.
+		let initial: String = action
+			.label
+			.chars()
+			.take(1)
+			.flat_map(char::to_uppercase)
+			.collect();
+		ui.painter().text(
+			rect.center(),
+			egui::Align2::CENTER_CENTER,
+			initial,
+			egui::FontId::proportional(size * 0.5),
+			color,
+		);
 	}
 	response.widget_info(|| {
 		if action.toggle {
@@ -1097,6 +1112,24 @@ impl ExtensionUi {
 	/// Starting a new plugin runtime resets its buttons rather than replaying user actions.
 	pub fn reset_composer_toggles(&mut self) {
 		self.toggles.clear();
+	}
+	/// Undoes the switch a composer toggle made when its invocation was queued, for a request
+	/// the desktop dropped before the plugin received it, so the next click repeats the state.
+	pub fn revert_composer_toggle(&mut self, id: &str, invocation: &Invocation) {
+		let key = (id.to_owned(), invocation.action.clone());
+		match invocation.values.get("on").map(String::as_str) {
+			Some("true") => {
+				self.toggles.remove(&key);
+			}
+			Some("false")
+				if self.composer_actions.iter().any(|action| {
+					action.toggle && action.plugin == key.0 && action.action == key.1
+				}) =>
+			{
+				self.toggles.insert(key);
+			}
+			_ => {}
+		}
 	}
 	/// Recomputes the menu, toolbar and composer entries of enabled plugins.
 	fn rebuild_actions(&mut self) {
@@ -4704,11 +4737,17 @@ mod tests {
 				panic!("grouped toggle did not queue an invocation");
 			};
 			assert_eq!(invocation.values["on"], expected.to_string());
-			assert_eq!(
-				shop.toggles
-					.contains(&(toggle.plugin.clone(), toggle.action.clone())),
-				expected
-			);
+			let key = (toggle.plugin.clone(), toggle.action.clone());
+			assert_eq!(shop.toggles.contains(&key), expected);
+			// A click the desktop drops never reaches the plugin: the state goes back.
+			shop.revert_composer_toggle(&toggle.plugin, &invocation);
+			assert_eq!(shop.toggles.contains(&key), !expected);
+			// Delivered after all: keep the state this click set for the next iteration.
+			if expected {
+				shop.toggles.insert(key);
+			} else {
+				shop.toggles.remove(&key);
+			}
 		}
 		shop.invoke_composer(&ctx, &state, &toggle, false);
 		assert!(!shop.toggles.is_empty());
