@@ -5,10 +5,12 @@ The atlas copies the bundled Twemoji layout cell for cell (assets/twemoji/index.
 Serein's emoji lookup, names and picker keep working. Emoji the source set lacks keep their
 Twemoji art. The result is a base64 PNG for a theme package's "emoji_atlas" field.
 
-Sources whose licences allow redistribution, and their file naming:
+Files are found in the source folder and all its subfolders, named either by code points or
+by Discord shortcode (assets/twemoji/discord-shortcodes.tsv, aliases included):
   Noto Emoji (Apache-2.0)  github.com/googlefonts/noto-emoji  2D/png/72/emoji_u1f600.png
   OpenMoji (CC BY-SA 4.0)  github.com/hfg-gmuend/openmoji    color/72x72/1F600.png
-  Twemoji-style names      1f600.png, 1f468-200d-1f469.png
+  Code points              1f600.png, 1f468-200d-1f469.png
+  Discord shortcodes       grinning.png, wave_tone1.png, flag_us.png
 Apple, Samsung, Facebook and WhatsApp emoji are not licensed for redistribution.
 
 Examples:
@@ -51,8 +53,27 @@ def candidates(sequence):
     return list(dict.fromkeys(stems))
 
 
+def shortcodes():
+    """Sequence (without U+FE0F, as in index.tsv) to its Discord shortcodes and aliases."""
+    names = {}
+    for line in (ROOT / "discord-shortcodes.tsv").read_text(encoding="utf-8").splitlines():
+        sequence, primary, aliases = line.split("\t")
+        key = sequence.replace("\ufe0f", "")
+        names.setdefault(key, [])
+        for name in [primary, *aliases.split(",")]:
+            if name and name not in names[key]:
+                names[key].append(name)
+    return names
+
+
 def build_atlas(source):
-    files = {p.stem: p for p in source.iterdir() if p.suffix.lower() == ".png"}
+    files = {}
+    # Sorted, so a name found in two subfolders always resolves to the same file.
+    for path in sorted(source.rglob("*")):
+        if path.suffix.lower() == ".png" and path.is_file():
+            files.setdefault(path.stem, path)
+            files.setdefault(path.stem.lower(), path)
+    named = shortcodes()
     bundled = Image.open(ROOT / "atlas.png").convert("RGBA")
     if bundled.size != (COLUMNS * CELL, ROWS * CELL):
         raise ValueError("unexpected bundled atlas size")
@@ -62,7 +83,8 @@ def build_atlas(source):
     for line in index:
         sequence, cell = line.split("\t")
         cell = int(cell)
-        path = next((files[s] for s in candidates(sequence) if s in files), None)
+        stems = candidates(sequence) + named.get(sequence, [])
+        path = next((files[s] for s in stems if s in files), None)
         if path is None:
             continue
         art = Image.open(path).convert("RGBA")
@@ -86,9 +108,16 @@ def main():
     atlas, replaced, total = build_atlas(args.source)
     buffer = io.BytesIO()
     atlas.save(buffer, "PNG", optimize=True)
+    text = base64.b64encode(buffer.getvalue()).decode("ascii")
+    if len(text) > MAX_ATLAS_CHARS:
+        # Detailed art can outgrow the limit as full colour; a 256-colour palette keeps the
+        # layout and transparency at a small cost in gradients.
+        print(f"full colour is {len(text)} base64 characters; retrying with 256 colours")
+        buffer = io.BytesIO()
+        atlas.quantize(colors=256, method=Image.Quantize.FASTOCTREE).save(buffer, "PNG", optimize=True)
+        text = base64.b64encode(buffer.getvalue()).decode("ascii")
     if args.png:
         args.png.write_bytes(buffer.getvalue())
-    text = base64.b64encode(buffer.getvalue()).decode("ascii")
     if len(text) > MAX_ATLAS_CHARS:
         sys.exit(f"atlas is {len(text)} base64 characters; the limit is {MAX_ATLAS_CHARS}")
 

@@ -172,7 +172,9 @@ medium and semibold weights. Check the font's licence allows redistribution
 for cell like the bundled Twemoji atlas: 2048×2016 pixels, 64 columns of 32-pixel
 cells in `assets/twemoji/index.tsv` order. While it is active, large emoji use the
 atlas art too. Build one from an openly licensed set (Noto Emoji, OpenMoji, Fluent)
-with `tools/generate-emoji-set.py`, which keeps Twemoji for anything the set lacks:
+with `tools/generate-emoji-set.py`, which keeps Twemoji for anything the set lacks. It
+searches subfolders and accepts code-point (`1f600.png`) or Discord shortcode
+(`grinning.png`, `wave_tone1.png`, `flag_us.png`) file names:
 
 ```sh
 python3 tools/generate-emoji-set.py --source noto-emoji/2D/png/72 \
