@@ -89,13 +89,12 @@ Forum defaults (Preview) let an enabled plugin choose the initial layout
 or `forum_sort_by_creation`) independently. List and activity win when both
 options on their axis are requested. Readers can still use **Sort & View** after
 opening a forum. These tweaks do not change the server's settings.
+`silent_typing` (Preview) stops draft edits from sending outbound typing indicators.
+It does not change the draft, incoming typing indicators or message sending.
 
 Closing a result discards its pending app/draft proposal. It does not undo
 storage or appearance updates already accepted from that invocation. A panel's
 own button runs another handler; it is different from the host's Apply button.
-
-The `silent_typing` interface tweak suppresses outbound draft typing indicators
-without changing the draft, incoming indicators, or message sending.
 
 ### Missing, null and empty values
 

@@ -4848,7 +4848,8 @@ impl MessagingUi {
                                 self.clear_draft(state, channel);
                             } else {
                                 self.draft_changes.push(channel);
-                                // Do not start the typing cooldown for a deliberately silent edit.
+                                // Tell the conversation, as the official client does, unless
+                                // silent typing is on; a silent edit also leaves the cooldown unset.
                                 if edit.changed()
                                     && !self.interface_tweak_on(extensions::InterfaceTweak::SilentTyping)
                                     && let Some(command) =
