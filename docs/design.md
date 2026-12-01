@@ -202,6 +202,12 @@ measurement rather than leaving blank space. Unknown relationship state stays vi
 messages are unchanged, and unread/read behavior is not rewritten. Both choices are device-local
 and survive restart; no new endpoint, account list, per-message ID store or server write exists.
 
+With the preference off, consecutive messages from known blocked (or ignored) authors fold into
+one Discord-style row: an eye-slash glyph in the avatar column, muted "N Blocked Messages" text,
+an em dash and a link-colored "Show messages" action that becomes "Hide messages" while the run
+is open above its messages. The bar keeps its place on screen when a run opens or closes, day and
+"New messages" dividers end a run, and opened runs reset when the channel changes.
+
 ## Verification notes
 
 Native macOS captures at 1120×760 in Serein dark, Eclipse, Slate, Nightfall and light were
