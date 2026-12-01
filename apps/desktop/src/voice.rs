@@ -471,6 +471,19 @@ fn sound_gate(state: &State) -> bool {
 fn sound_gate_open(deafened: bool, can_speak: bool, server_muted: bool) -> bool {
 	!deafened && can_speak && !server_muted
 }
+/// The status a fresh Play reports instead of being queued.
+///
+/// The gate is judged before the queue, so a play clicked while it is closed never waits in the
+/// pending slot and starts once the gate reopens. An ended call keeps its own message.
+fn play_refusal(live: bool, gate_open: bool) -> Option<&'static str> {
+	if !live {
+		Some("Join a call to play sounds")
+	} else if !gate_open {
+		Some("Sounds are off right now")
+	} else {
+		None
+	}
+}
 /// Retries the message a full queue refused; a closed gate or an ended call drops it.
 fn flush_sound(
 	sound: &mpsc::SyncSender<discord_voice::soundboard::Message>,
@@ -1167,7 +1180,7 @@ impl Voice {
 		}
 	}
 	/// Session soundboard: the popup lists names, the decoded samples stay here.
-	fn poll_soundboard(&mut self, ui: &mut ui::MessagingUi, ctx: &egui::Context) {
+	fn poll_soundboard(&mut self, ui: &mut ui::MessagingUi, ctx: &egui::Context, gate_open: bool) {
 		// A logout or account switch ends the session's samples before the popup is polled here.
 		reconcile_soundboard(ui, &mut self.sounds);
 		self.poll_sound_decode(ui);
@@ -1212,6 +1225,10 @@ impl Voice {
 				}
 			}
 			ui::SoundboardRequest::Play(id) => {
+				if let Some(status) = play_refusal(self.live.is_some(), gate_open) {
+					ui.soundboard_status = status;
+					return;
+				}
 				let Some(sound) = self.sounds.iter().find(|sound| sound.id == id) else {
 					return;
 				};
@@ -1297,8 +1314,9 @@ impl Voice {
 		ctx: &egui::Context,
 	) -> Option<Command> {
 		self.reap();
-		self.flush_sound(sound_gate(state));
-		self.poll_soundboard(ui, ctx);
+		let gate_open = sound_gate(state);
+		self.flush_sound(gate_open);
+		self.poll_soundboard(ui, ctx, gate_open);
 		// A sound plays only through a live call; retiring or replacing the transport ends it.
 		if self.live.is_none() {
 			ui.soundboard_playing = None;
@@ -2759,6 +2777,19 @@ mod tests {
 			received.try_recv().unwrap(),
 			Message::Play { id: 7, .. }
 		));
+	}
+
+	#[test]
+	fn a_play_clicked_while_the_gate_is_closed_is_refused_before_it_is_queued() {
+		// A live call normally sends the play; a closed gate refuses it instead of letting a full
+		// queue retain it until the gate reopens.
+		assert_eq!(play_refusal(true, true), None);
+		assert_eq!(play_refusal(true, false), Some("Sounds are off right now"));
+		// Outside a call the popup points at the call rather than at the gate.
+		assert_eq!(
+			play_refusal(false, false),
+			Some("Join a call to play sounds")
+		);
 	}
 
 	#[test]
