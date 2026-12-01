@@ -1133,7 +1133,6 @@ entering the viewport, once per text change in the current conversation
 while its bounded history retains the message. Ordinary event subscribers
 do not receive the new kind.
 
-### Where menu, toolbar and composer actions appear
 ### Where menu, toolbar and composer actions appear (Preview)
 
 Each action sits where the plugin placed it, beside Serein's own entries. In the
