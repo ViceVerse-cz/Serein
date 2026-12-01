@@ -940,6 +940,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Term
 # Context: card_body
 extensions-ui-card-body-open-tool = Abrir herramienta
 # Context: card_body
+extensions-ui-card-body-ungrouped = Mostrar entradas sin agrupar
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Colocar las entradas de este complemento directamente en los menús, la barra del mensaje y la barra de escritura en lugar de bajo su nombre en Extensions o Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Botones de complementos a la izquierda
+# Context: card_body
 extensions-ui-card-body-plugin = Complemento
 # Context: card_body
 extensions-ui-card-body-remove = Eliminar
@@ -4824,6 +4830,14 @@ text-menu-cut = Cortar
 text-menu-copy = Copiar
 text-menu-paste = Pegar
 text-menu-select-all = Seleccionar todo
+# Context: text_menu
+spelling-no-suggestions = No hay sugerencias
+# Context: text_menu
+spelling-add-to-dictionary = Añadir al diccionario
+# Context: text_menu
+spelling-check-spelling = Corrector ortográfico
+# Context: text_menu
+spelling-languages = Idiomas
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } archivo adjunto
@@ -4960,3 +4974,28 @@ group-add-title = Agregar amigos al MD
 group-add-subtitle = Elige un amigo para agregarlo a este grupo.
 group-add-full = Este grupo ha alcanzado el límite de 10 personas.
 group-add-confirm = Agregar amigo
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } mensaje bloqueado
+       *[other] { $count } mensajes bloqueados
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } mensaje ignorado
+       *[other] { $count } mensajes ignorados
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Mostrar mensaje
+       *[other] Mostrar mensajes
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Ocultar mensaje
+       *[other] Ocultar mensajes
+    }
