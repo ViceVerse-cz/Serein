@@ -687,17 +687,18 @@ impl DiscordApi {
 		let client = self
 			.upload_client
 			.get_or_try_init(|| async {
-				crate::browser_transport(wreq::Client::builder())
-					.redirect(wreq::redirect::Policy::none())
-					.retry(wreq::retry::Policy::never())
-					.no_proxy()
-					.connect_timeout(Duration::from_secs(10))
-					.read_timeout(Duration::from_secs(30))
-					.timeout(Duration::from_secs(300))
-					.pool_max_idle_per_host(1)
-					.pool_idle_timeout(Duration::from_secs(30))
-					.build()
-					.map_err(|_| Failure::Network)
+				client_core::network_bypass::apply_to_builder(crate::browser_transport(
+					wreq::Client::builder(),
+				))
+				.redirect(wreq::redirect::Policy::none())
+				.retry(wreq::retry::Policy::never())
+				.connect_timeout(Duration::from_secs(10))
+				.read_timeout(Duration::from_secs(30))
+				.timeout(Duration::from_secs(300))
+				.pool_max_idle_per_host(1)
+				.pool_idle_timeout(Duration::from_secs(30))
+				.build()
+				.map_err(|_| Failure::Network)
 			})
 			.await?;
 		let total = source.size();

@@ -30,8 +30,7 @@ pub(super) fn source(
 		if !url.username().is_empty() || url.password().is_some() {
 			return Err(INVALID);
 		}
-		let client = wreq::Client::builder()
-			.no_proxy()
+		let client = client_core::fingerprint::client_builder()
 			.no_gzip()
 			.no_brotli()
 			.no_deflate()
