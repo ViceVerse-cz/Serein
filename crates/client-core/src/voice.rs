@@ -7,6 +7,7 @@ use crate::{
 use model::{Id, Member};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub const MAX_PARTICIPANTS: usize = 64;
+pub const MAX_WATCHED_STREAMS: usize = 2;
 /// Why a join into a room already holding [`MAX_PARTICIPANTS`] people is refused.
 pub const CALL_FULL: &str = "Voice channel exceeds the 64 participant limit";
 /// Why a join into a guild channel at its user limit is refused.
@@ -133,13 +134,47 @@ pub struct Call {
 	pub participants: Vec<Participant>,
 	pub camera: bool,
 	/// Participant whose screen share this device explicitly chose to watch.
-	pub watching: Option<Id>,
+	/// Stable slots so removing one watch keeps the other's decoder and audio queue.
+	pub watching: [Option<Id>; MAX_WATCHED_STREAMS],
 	pub error: Option<&'static str>,
 	/// Automatic rejoin after joined media dropped: the attempt (1-based) and why it dropped.
 	/// Cleared once the replacement session connects.
 	pub reconnecting: Option<(u8, &'static str)>,
 }
 impl Call {
+	pub fn watches(&self, streamer: Id) -> bool {
+		self.watching.contains(&Some(streamer))
+	}
+
+	pub fn primary_watched_stream(&self) -> Option<Id> {
+		self.watching.into_iter().flatten().next()
+	}
+
+	pub fn has_watch_slot(&self) -> bool {
+		self.watching.contains(&None)
+	}
+
+	pub(crate) fn unwatch(&mut self, streamer: Id) {
+		for slot in &mut self.watching {
+			if *slot == Some(streamer) {
+				*slot = None;
+			}
+		}
+	}
+
+	fn retain_live_watches(&mut self) {
+		for slot in &mut self.watching {
+			if slot.is_some_and(|user| {
+				!self
+					.participants
+					.iter()
+					.any(|p| p.user == user && p.streaming)
+			}) {
+				*slot = None;
+			}
+		}
+	}
+
 	/// Discord's microphone indicator: deafening always reads (and is sent) as muted.
 	pub fn self_muted(&self) -> bool {
 		self.muted || self.deafened
@@ -686,7 +721,7 @@ impl ClientState {
 			muted,
 			deafened,
 			camera: false,
-			watching: None,
+			watching: [None; MAX_WATCHED_STREAMS],
 			participants,
 			error: None,
 			reconnecting: None,
@@ -711,7 +746,7 @@ impl ClientState {
 		{
 			call.phase = Phase::Connecting;
 			call.camera = false;
-			call.watching = None;
+			call.watching = [None; MAX_WATCHED_STREAMS];
 			call.reconnecting = Some((attempt, reason));
 		}
 	}
@@ -822,13 +857,13 @@ impl ClientState {
 			enabled,
 		}))
 	}
-	/// Choose one streaming participant of the connected call to watch. Nothing connects
+	/// Add a streaming participant of the connected call to the bounded watch set. Nothing connects
 	/// until the desktop negotiates the stream; `None` when the choice is not possible.
 	pub fn watch_stream(&mut self, streamer: Id) -> Option<()> {
 		let own = self.user.as_ref().map(|user| user.id);
 		let call = self.voice.active.as_mut()?;
 		if !matches!(call.phase, Phase::Connected | Phase::Waiting)
-			|| call.watching == Some(streamer)
+			|| call.watches(streamer)
 			|| own == Some(streamer)
 			|| !call
 				.participants
@@ -837,12 +872,12 @@ impl ClientState {
 		{
 			return None;
 		}
-		call.watching = Some(streamer);
+		*call.watching.iter_mut().find(|slot| slot.is_none())? = Some(streamer);
 		Some(())
 	}
-	pub fn stop_watching(&mut self) {
+	pub fn stop_watching(&mut self, streamer: Id) {
 		if let Some(call) = &mut self.voice.active {
-			call.watching = None;
+			call.unwatch(streamer);
 		}
 	}
 	pub fn apply_voice(&mut self, event: Event) {
@@ -903,7 +938,7 @@ impl ClientState {
 					call.channel_started_at = None;
 					// Video belongs to the channel left behind; the microphone choice stays.
 					call.camera = false;
-					call.watching = None;
+					call.watching = [None; MAX_WATCHED_STREAMS];
 					call.participants = participants;
 				}
 			}
@@ -1047,11 +1082,7 @@ impl ClientState {
 							self.voice.outgoing = None;
 						}
 						call.participants = participants.clone();
-						if call.watching.is_some_and(|user| {
-							!participants.iter().any(|p| p.user == user && p.streaming)
-						}) {
-							call.watching = None;
-						}
+						call.retain_live_watches();
 					}
 					self.remember_dm_participants(channel, participants);
 				}
@@ -1213,8 +1244,8 @@ impl ClientState {
 						..participant
 					});
 				}
-				if call.watching == Some(user) && (channel != Some(call.channel) || !streaming) {
-					call.watching = None;
+				if channel != Some(call.channel) || !streaming {
+					call.unwatch(user);
 				}
 			}
 			Event::ParticipantStream {
@@ -1233,8 +1264,8 @@ impl ClientState {
 					{
 						participant.streaming = streaming;
 					}
-					if !streaming && call.watching == Some(user) {
-						call.watching = None;
+					if !streaming {
+						call.unwatch(user);
 					}
 				}
 				// Keep the retained call membership current, so a later join shows it too.
@@ -1298,7 +1329,7 @@ impl ClientState {
 					self.voice.outgoing = None;
 					call.phase = Phase::Failed;
 					call.camera = false;
-					call.watching = None;
+					call.watching = [None; MAX_WATCHED_STREAMS];
 					call.reconnecting = None;
 					call.error.get_or_insert(message);
 					call.participants.clear();
@@ -1358,12 +1389,7 @@ impl ClientState {
 				call.server_muted = own.server_muted;
 				call.server_deafened = own.server_deafened;
 			}
-			if call
-				.watching
-				.is_some_and(|w| !call.participants.iter().any(|p| p.user == w && p.streaming))
-			{
-				call.watching = None;
-			}
+			call.retain_live_watches();
 			if call.participants.len() > MAX_PARTICIPANTS {
 				self.disconnect_voice("Voice channel exceeds the 64 participant limit");
 			}
@@ -1429,7 +1455,7 @@ impl ClientState {
 		if let Some(call) = &mut self.voice.active {
 			call.phase = Phase::Failed;
 			call.camera = false;
-			call.watching = None;
+			call.watching = [None; MAX_WATCHED_STREAMS];
 			call.reconnecting = None;
 			call.error.get_or_insert(reason);
 			call.participants.clear();
@@ -2693,6 +2719,47 @@ mod tests {
 	}
 
 	#[test]
+	fn two_watches_are_bounded_and_a_departure_releases_only_its_slot() {
+		let mut state = dm_state();
+		state.start_call(Id(2), false).unwrap();
+		let call = state.voice.active.as_mut().unwrap();
+		call.phase = Phase::Connected;
+		call.participants = [1, 3, 4, 5]
+			.into_iter()
+			.map(|user| Participant {
+				user: Id(user),
+				muted: false,
+				deafened: false,
+				server_muted: false,
+				server_deafened: false,
+				video: false,
+				streaming: true,
+			})
+			.collect();
+
+		assert_eq!(state.watch_stream(Id(1)), None);
+		assert_eq!(state.watch_stream(Id(3)), Some(()));
+		assert_eq!(state.watch_stream(Id(3)), None);
+		assert_eq!(state.watch_stream(Id(4)), Some(()));
+		assert_eq!(state.watch_stream(Id(5)), None);
+		state.apply_voice(Event::ParticipantStream {
+			channel: Id(2),
+			user: Id(3),
+			streaming: false,
+		});
+		assert_eq!(state.watch_stream(Id(5)), Some(()));
+		assert_eq!(
+			state.voice.active.as_ref().unwrap().watching,
+			[Some(Id(5)), Some(Id(4))]
+		);
+		state.stop_watching(Id(5));
+		assert_eq!(
+			state.voice.active.as_ref().unwrap().watching,
+			[None, Some(Id(4))]
+		);
+	}
+
+	#[test]
 	fn a_private_call_stream_survives_participant_updates_until_it_ends() {
 		let mut state = dm_state();
 		state.start_call(Id(2), false).unwrap();
@@ -2707,7 +2774,7 @@ mod tests {
 		};
 		let call = state.voice.active.as_mut().unwrap();
 		call.participants = vec![peer];
-		call.watching = Some(Id(3));
+		call.watching[0] = Some(Id(3));
 		state.voice.dm_participants = vec![(Id(2), vec![peer])];
 		state.apply_voice(Event::ParticipantStream {
 			channel: Id(2),
@@ -2738,7 +2805,7 @@ mod tests {
 			"a mute keeps the announced stream"
 		);
 		assert_eq!(
-			call.watching,
+			call.primary_watched_stream(),
 			Some(Id(3)),
 			"a mute keeps the stream's watcher"
 		);
@@ -2769,7 +2836,8 @@ mod tests {
 		let call = state.voice.active.as_ref().unwrap();
 		assert!(!call.participants[0].streaming);
 		assert_eq!(
-			call.watching, None,
+			call.primary_watched_stream(),
+			None,
 			"a stream that stopped cannot stay watched"
 		);
 		// Another conversation's stream leaves this call alone.
