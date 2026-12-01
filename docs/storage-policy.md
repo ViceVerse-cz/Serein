@@ -1555,6 +1555,11 @@ audio packet plus at most two seconds of timestamp-gap silence. Each native comp
 YUV sample is rejected above 16 MiB, and each Windows RGB frame above 40 MiB, before copying.
 At 4K the two queued frames are at most about 25 MiB as NV12 or 64 MiB as RGBA. OS decoder/GPU allocations are additional
 and are released with the player. No file cache or media URL/byte diagnostics are written.
+On the macOS system lane AVFoundation holds the encoded bytes it has read and its decoded
+pictures itself; Serein answers its reads in chunks of at most 256 KiB through one buffer,
+holds at most 16 pending requests, and paces the total as described in
+[platform support](platform-support.md#attachment-video-lanes). On a synthetic 1080p60 clip
+the demo app's resident memory was about 65 MiB higher than with the earlier decoder.
 
 
 ### Friends overview

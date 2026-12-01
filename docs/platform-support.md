@@ -497,12 +497,13 @@ including sources larger than 4K. Larger sources are fitted, without upscaling, 
 playback surface: at most 3840 pixels per side and 3840×2160 pixels in total. Portrait and
 ultrawide aspect ratios are preserved to integer-pixel rounding. This is a playback surface
 budget, not a source-resolution rejection. Windows requests resized Media Foundation output,
-macOS scales into a bounded VideoToolbox pixel buffer, and Linux scales after applying rotation and
+macOS asks AVFoundation for pictures of the fitted size on the system lane and scales into a bounded VideoToolbox pixel buffer on the owned lane, and Linux scales after applying rotation and
 before queuing decoded video. The original attachment is unchanged.
 
-On macOS a picture that needs no scaling stays on VideoToolbox's own IOSurface and the Metal
-renderer samples it in place; a scaled picture, a software decoder's plain buffer or a
-non-Metal renderer copies the planes as before. Linux and Windows copy every picture. A
+On macOS the system player's pictures, scaled ones included, and an owned-lane VideoToolbox
+picture that needs no scaling stay on their IOSurface and the Metal renderer samples them in
+place; a picture VideoToolbox had to scale, a software decoder's plain buffer or a non-Metal
+renderer copies the planes as before. Linux and Windows copy every picture. A
 playing attachment, a watched stream and remote cameras present each new picture over the
 last ui pass's shapes without running the ui again (wgpu renderer; unverified on Windows),
 until input, a state change or a visible seek bar asks for a pass. Stream and camera pictures
@@ -522,8 +523,8 @@ duration. It reads the MP4 `moov` (at most 32 MiB) or the EBML header, Info and 
 most 1 MiB each) and no media. The probe then routes the attachment to one of two lanes or
 to a specific message in the video card:
 
-* **System lane**: the operating system's decoder. macOS: the bounded MP4/MOV demuxer with
-  VideoToolbox (H.264, HEVC) and AAC. Windows: Media Foundation, when `MFTEnumEx` lists a
+* **System lane**: the operating system's own. macOS: the system player (`AVPlayer`),
+  described below. Windows: Media Foundation, when `MFTEnumEx` lists a
   video decoder for the codec. Linux: GStreamer `decodebin`, when the registry holds a
   decoder for the codec other than the skipped NVIDIA ones.
 * **Owned lane**: Serein's own bounded MP4 and WebM/Matroska demuxers with bundled decoders.
@@ -531,7 +532,7 @@ to a specific message in the video card:
   8-bit, film grain applied) and H.264 uses OpenH264 (8-bit 4:2:0 only) on every platform.
   On macOS the owned lane also uses VideoToolbox for H.264, HEVC, VP9 (its supplemental
   decoder) and, where the Mac decodes AV1 in hardware, AV1; those pictures stay on the
-  IOSurface like the system lane's. Audio is AAC, Vorbis, FLAC, MP3 and ALAC through
+  IOSurface. Audio is AAC, Vorbis, FLAC, MP3 and ALAC through
   Symphonia, Opus through libopus with its pre-skip removed, and PCM in Matroska; mono or
   stereo only.
 
@@ -545,11 +546,31 @@ sample entry or a Matroska block-addition mapping) and 10-bit or 4:2:2/4:4:4 H.2
 a system decoder are refused by name; AV1 coded as RGB (identity matrix) is refused by the
 owned lane. A system lane that refuses the format,
 codec or stream, at open or later during playback, is retried once on the owned lane when
-that lane decodes the codec, resuming at the last displayed position. Inside the owned lane,
+that lane decodes the codec, resuming at the last displayed position; on macOS that covers
+a file `AVPlayer` refuses, one whose video track shows no picture within a second of
+playing, and a failure after pictures were shown. There is one such retry per playback. Inside the owned lane,
 a VideoToolbox session that opens but refuses the first packets of an AV1 or H.264 track
 is replaced by rav1d or OpenH264 before any picture is shown. Nothing is installed,
 downloaded or converted, and no external helper process runs; the earlier optional FFmpeg
 transcode on macOS is removed.
+
+The macOS system lane: `AVPlayer` demuxes, decodes, keeps audio and video in sync and plays
+the audio on the default output device. It is given a private URL that names nothing and
+asks Serein for byte ranges, which are answered from the same bounded attachment reader, at
+most 256 KiB per response, so no attachment URL or token reaches AVFoundation; the probe's
+container picks the type it is told (MPEG-4 or QuickTime). AirPlay is turned off for these
+players. Serein paces what the player may read: each request is answered with at most
+2 MiB, and in total with a burst of about twelve seconds of media (at least 4 MiB), renewed
+by a seek, plus what has played since at 1.25 times the file's average byte rate; a player
+left waiting for data is given more. On a synthetic 60-second, 6 Mbit/s 1080p60 clip that
+was 18 MiB read ten seconds into playback, where the unpaced player had read 38 MiB; what
+AVFoundation then keeps in memory is its own. The player and its item are created,
+controlled and released on the main thread; pictures are pulled on the playback thread as
+8-bit BT.709 IOSurfaces, and HDR sources are converted to SDR by AVFoundation. A seek first
+lands on a keyframe within a quarter second of the target when there is one, then on the
+exact picture once seeking stops. Idle-stage posters and everything else that pulls single
+pictures use the owned lane on macOS, which decodes MP4 H.264 and HEVC through VideoToolbox
+too; the earlier separate MP4-to-VideoToolbox system decoder is removed.
 
 Software decoders accept sources up to twice the playback surface in pixels and average
 them down by a whole factor; larger sources are refused. MP4 PCM, AC-3/E-AC-3 and
@@ -560,7 +581,13 @@ Verification: offline with synthetic fixtures on macOS (Apple silicon): probe, r
 policy for all three systems, WebM demuxing including malformed input, VP9 and AV1 through
 VideoToolbox, AV1 through rav1d and H.264 through OpenH264 compared picture by picture
 with VideoToolbox, Opus and AAC timing, seeking, and the open-time handover to the owned
-lane. The Linux build and the rav1d/OpenH264 paths are exercised in a container without a
+lane. The macOS system player was checked offline on the same Mac with synthetic clips in
+the demo app: H.264, HEVC (`hvc1`), HDR10-tagged HEVC, VP9 and AV1 in MP4 played in
+`AVPlayer`; VP9 and AV1 in WebM played on the owned lane; an HEVC MP4 tagged `hev1`, which
+`AVPlayer` refused, played on the owned lane through the retry. A failure in the middle of
+`AVPlayer` playback, attachments served by Discord's CDN, Intel Macs, the system's media
+keys and Now Playing controls, and the look of the HDR conversion are unverified. The Linux
+build and the rav1d/OpenH264 paths are exercised in a container without a
 display. The Windows decoder check and Windows routing are compiled by CI only and
 unverified at runtime; Windows on ARM builds rav1d without assembly. No attachment from
 Discord was played, and software AV1 speed at high resolutions is unmeasured.
