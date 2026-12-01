@@ -224,7 +224,9 @@ fn run_worker(
 					let settings = next.as_ref().unwrap_or(&current);
 					let code = settings
 						.enabled
-						.then(|| dictionary_for(&language, &system_dictionaries()))
+						.then(|| {
+							dictionary_for(&language, &settings.languages, &system_dictionaries())
+						})
 						.flatten();
 					let found = match code {
 						None => Detection::Unsupported,
@@ -364,9 +366,13 @@ fn system_dictionaries() -> BTreeSet<String> {
 	out
 }
 
-/// The dictionary for a language detected in written text: the system's own variant of it
-/// when there is one, else the first offered.
-fn dictionary_for(language: &str, installed: &BTreeSet<String>) -> Option<String> {
+/// The dictionary for a language detected in written text: a variant the user selected, else
+/// the system's own variant of it when there is one, else the first offered.
+fn dictionary_for(
+	language: &str,
+	selected: &[String],
+	installed: &BTreeSet<String>,
+) -> Option<String> {
 	let offered: Vec<&str> = DOWNLOADS
 		.iter()
 		.filter(|(.., iso)| *iso == language)
@@ -377,7 +383,8 @@ fn dictionary_for(language: &str, installed: &BTreeSet<String>) -> Option<String
 		.replace('-', "_");
 	offered
 		.iter()
-		.find(|code| locale.starts_with(**code))
+		.find(|code| selected.iter().any(|selected| selected == *code))
+		.or_else(|| offered.iter().find(|code| locale.starts_with(**code)))
 		.or_else(|| offered.iter().find(|code| installed.contains(**code)))
 		.or_else(|| offered.first())
 		.map(|code| (*code).to_owned())
@@ -521,6 +528,10 @@ fn read_bounded(path: &Path) -> Option<Vec<u8>> {
 
 /// Parses a Hunspell pair, decoding the encodings the offered dictionaries use.
 fn parse(aff: &[u8], dic: &[u8]) -> Option<Dictionary> {
+	// A byte-order mark would hide a leading `SET` line.
+	const BOM: &[u8] = b"\xef\xbb\xbf";
+	let aff = aff.strip_prefix(BOM).unwrap_or(aff);
+	let dic = dic.strip_prefix(BOM).unwrap_or(dic);
 	let encoding = aff
 		.split(|b| *b == b'\n')
 		.find_map(|line| line.strip_prefix(b"SET"))
@@ -700,19 +711,32 @@ mod tests {
 		assert!(latin1.check("Straße"));
 		let utf8 = parse("SET UTF-8\n".as_bytes(), "1\nștiință\n".as_bytes()).unwrap();
 		assert!(utf8.check("știință"));
+		let bom = parse("\u{feff}SET UTF-8\n".as_bytes(), "1\nștiință\n".as_bytes()).unwrap();
+		assert!(
+			bom.check("știință"),
+			"a byte-order mark does not hide the encoding"
+		);
 		assert!(parse(b"SET ISO8859-2\n", b"1\nx\n").is_none());
 	}
 
 	#[test]
 	fn detected_languages_map_to_an_offered_dictionary() {
 		assert_eq!(
-			dictionary_for("ron", &BTreeSet::new()).as_deref(),
+			dictionary_for("ron", &[], &BTreeSet::new()).as_deref(),
 			Some("ro_RO")
 		);
 		assert!(
-			dictionary_for("eng", &BTreeSet::new()).is_some_and(|code| code.starts_with("en_"))
+			dictionary_for("eng", &[], &BTreeSet::new())
+				.is_some_and(|code| code.starts_with("en_"))
 		);
-		assert_eq!(dictionary_for("xyz", &BTreeSet::new()), None);
+		assert_eq!(dictionary_for("xyz", &[], &BTreeSet::new()), None);
+		// The variant the user chose wins over the device's, whatever the host locale is.
+		for chosen in ["en_GB", "en_US"] {
+			assert_eq!(
+				dictionary_for("eng", &[chosen.to_owned()], &BTreeSet::new()).as_deref(),
+				Some(chosen)
+			);
+		}
 	}
 
 	#[test]

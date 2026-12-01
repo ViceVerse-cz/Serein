@@ -646,8 +646,20 @@ fn skipped(text: &str) -> Vec<Range<usize>> {
 			|| rest.starts_with("www.");
 		let span = if let Some(code) = rest.strip_prefix("```") {
 			Some(code.find("```").map_or(rest.len(), |end| end + 6))
-		} else if let Some(code) = rest.strip_prefix('`') {
-			code.find('`').map(|end| end + 2)
+		} else if rest.starts_with('`') {
+			// Inline code closes with a backtick run as long as the one that opened it.
+			let fence = rest.bytes().take_while(|b| *b == b'`').count();
+			let mut search = fence;
+			let mut end = None;
+			while let Some(at) = rest[search..].find('`').map(|at| search + at) {
+				let run = rest[at..].bytes().take_while(|b| *b == b'`').count();
+				if run == fence {
+					end = Some(at + run);
+					break;
+				}
+				search = at + run;
+			}
+			end
 		} else if rest.starts_with('<') {
 			rest.find(['>', ' ', '\n'])
 				.filter(|&end| rest.as_bytes()[end] == b'>')
@@ -741,7 +753,7 @@ mod tests {
 	fn markup_code_and_identifiers_are_not_checked() {
 		assert_eq!(
 			found(
-				"Helo <@123> :smile: `codde` https://exampel.com @frend #chanel don't x2 a_b wordd"
+				"Helo <@123> :smile: `codde` ``a `codde` b`` https://exampel.com @frend #chanel don't x2 a_b wordd"
 			),
 			["Helo", "don't", "wordd"]
 		);
