@@ -5781,6 +5781,8 @@ impl MessagingUi {
 			// Nor can they draw the channel menu: an open settings dialog would stay open
 			// invisibly and keep the settings-open gate shut, so it closes here.
 			self.channel_menu.close_dialog(state);
+			// This layout never shows the forum pane, so a forum reopens with its defaults.
+			self.forum.leave();
 			self.show_plugin_interface(ui, state, &mut commands, &interface);
 			// A plugin chat visit is remembered like one from the channel list.
 			self.sync_last_channels(state);
