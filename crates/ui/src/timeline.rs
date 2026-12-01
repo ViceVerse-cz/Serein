@@ -734,14 +734,14 @@ fn thread_card(
 	card: ThreadCard<'_>,
 	colors: &crate::design::Palette,
 ) -> (egui::Response, bool) {
-	const LEADING: f32 = 48.0;
-	const TRAILING: f32 = 16.0;
-	const COUNT_GAP: f32 = 8.0;
-	const TIME_GAP: f32 = 12.0;
-	const AVATAR_AND_GAP: f32 = 28.0;
-	const PREVIEW_GAP: f32 = 8.0;
+	const PADDING: f32 = 10.0;
+	const COUNT_GAP: f32 = 7.0;
+	const TIME_GAP: f32 = 10.0;
+	const AVATAR: f32 = 16.0;
+	const AVATAR_AND_GAP: f32 = AVATAR + 6.0;
+	const PREVIEW_GAP: f32 = 5.0;
 	let available = ui.available_width().max(0.0);
-	let inner = (available - LEADING - TRAILING).max(0.0);
+	let inner = (available - 2.0 * PADDING).max(0.0);
 	let layout = |text: RichText, width: f32| {
 		egui::WidgetText::from(text).into_galley(
 			ui,
@@ -795,7 +795,7 @@ fn thread_card(
 		let text = layout(
 			RichText::new(card.text.unwrap_or_default())
 				.size(12.5)
-				.color(colors.muted),
+				.color(colors.text),
 			preview_space - author.size().x,
 		);
 		(author, color, text, text_left)
@@ -806,38 +806,43 @@ fn thread_card(
 	let preview_width = last.as_ref().map_or(0.0, |(_, _, text, text_left)| {
 		text_left + text.size().x + time_space
 	});
-	let width = (LEADING + heading_width.max(preview_width) + TRAILING).min(available);
-	let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 64.0), egui::Sense::click());
+	let loading = title.is_none() && last.is_none();
+	let content_width = if loading {
+		20.0
+	} else {
+		heading_width.max(preview_width)
+	};
+	let width = (2.0 * PADDING + content_width).min(available);
+	let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 54.0), egui::Sense::click());
 	let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
 	let visible = ui.is_rect_visible(rect);
 	if visible {
-		let frame = crate::design::interactive_card_frame(ui, &response);
+		let frame = crate::design::interactive_card_frame(ui, &response).corner_radius(6);
 		ui.painter().add(frame.paint(rect));
 		let painter = ui.painter().with_clip_rect(rect);
-		let left = rect.left() + LEADING;
-		let right = rect.right() - TRAILING;
-		let icon = egui::Rect::from_center_size(
-			egui::pos2(rect.left() + 26.0, rect.center().y),
-			egui::Vec2::splat(20.0),
-		);
-		crate::icons::paint(&painter, crate::icons::Icon::Thread, icon, colors.muted);
+		let left = rect.left() + PADDING;
+		let right = rect.right() - PADDING;
+		if loading {
+			let icon = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(16.0));
+			crate::icons::paint(&painter, crate::icons::Icon::Thread, icon, colors.muted);
+		}
 		let title_height = title.as_ref().map_or(0.0, |title| title.size().y);
 		let title_y = match (title.as_ref(), last.as_ref()) {
-			(Some(_), Some(_)) => rect.top() + 9.0,
+			(Some(_), Some(_)) => rect.top() + 7.0,
 			(Some(_), None) => rect.center().y - title_height / 2.0,
 			_ => 0.0,
 		};
-		let preview_y = match (title.as_ref(), last.as_ref()) {
-			(Some(_), Some(_)) => rect.top() + 33.0,
-			(None, Some(_)) => rect.center().y - 10.0,
-			_ => 0.0,
+		let preview_center = if title.is_some() {
+			rect.bottom() - 17.0
+		} else {
+			rect.center().y
 		};
 		if let Some(title) = title {
 			painter.galley(egui::pos2(left, title_y), title.clone(), colors.text_strong);
 			if let Some(count) = count {
 				painter.galley(
 					egui::pos2(
-						left + title.size().x + 8.0,
+						left + title.size().x + COUNT_GAP,
 						title_y + (title.size().y - count.size().y) / 2.0,
 					),
 					count.clone(),
@@ -859,32 +864,34 @@ fn thread_card(
 			}
 		}
 		if let (Some(message), Some((author, color, text, text_left))) = (card.last, last) {
-			if left + 20.0 <= right {
+			if left + AVATAR <= right {
 				avatars.paint_user(
 					ui,
 					&message.author,
-					20.0,
-					egui::Rect::from_min_size(egui::pos2(left, preview_y), egui::Vec2::splat(20.0)),
+					AVATAR,
+					egui::Rect::from_min_size(
+						egui::pos2(left, preview_center - AVATAR / 2.0),
+						egui::Vec2::splat(AVATAR),
+					),
 					state.demo,
 				);
 			}
-			let baseline = preview_y + (20.0 - author.size().y) / 2.0;
 			painter.galley(
-				egui::pos2(left + AVATAR_AND_GAP, baseline),
+				egui::pos2(
+					left + AVATAR_AND_GAP,
+					preview_center - author.size().y / 2.0,
+				),
 				author.clone(),
 				color,
 			);
 			painter.galley(
-				egui::pos2(left + text_left, baseline),
+				egui::pos2(left + text_left, preview_center - text.size().y / 2.0),
 				text.clone(),
-				colors.muted,
+				colors.text,
 			);
 			if let Some(time) = time {
 				painter.galley(
-					egui::pos2(
-						right - time.size().x,
-						preview_y + (20.0 - time.size().y) / 2.0,
-					),
+					egui::pos2(right - time.size().x, preview_center - time.size().y / 2.0),
 					time.clone(),
 					colors.muted,
 				);
@@ -909,7 +916,11 @@ fn thread_card(
 	if let Some(latest) = card.latest {
 		named.push(crate::local_time::ago(timestamp(latest)));
 	}
-	let named = named.join(" · ");
+	let named = if named.is_empty() {
+		label.clone()
+	} else {
+		named.join(" · ")
+	};
 	response.widget_info(|| {
 		egui::WidgetInfo::labeled(egui::Role::Link, ui.is_enabled(), named.clone())
 	});
@@ -4956,6 +4967,7 @@ impl TimelineView {
 												})
 											})
 											.filter(|id| Some(*id) != hidden);
+										ui.add_space(5.0);
 										let (card, visible) = thread_card(
 											ui,
 											state,
