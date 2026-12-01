@@ -540,8 +540,10 @@ and sends WebM/Matroska to the owned lane; VP8 is refused (no VP8 decoder is bun
 Windows and Linux keep every codec their system decodes on the system lane; without a
 system decoder, AV1 and 8-bit H.264 go to the owned lane, and HEVC, VP9 and VP8 are refused
 with a message naming what to install (HEVC Video Extensions or VP9 Video Extensions from
-the Microsoft Store; the GStreamer plugin on Linux). Dolby Vision profile 5 and 10-bit
-H.264 without a system decoder are refused by name. A system lane that refuses the format,
+the Microsoft Store; the GStreamer plugin on Linux). Dolby Vision profile 5 (from the MP4
+sample entry or a Matroska block-addition mapping) and 10-bit or 4:2:2/4:4:4 H.264 without
+a system decoder are refused by name; AV1 coded as RGB (identity matrix) is refused by the
+owned lane. A system lane that refuses the format,
 codec or stream, at open or later during playback, is retried once on the owned lane when
 that lane decodes the codec, resuming at the last displayed position. Inside the owned lane,
 a VideoToolbox session that opens but refuses the first packets of an AV1 or H.264 track
