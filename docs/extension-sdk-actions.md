@@ -106,14 +106,15 @@ mention label and profile target do not change.
 `gif_favorites_first` (Preview) makes a fresh click on the composer's GIF button
 open saved GIFs instead of the categories. It does not replace an in-progress
 search or change how explicit searches open.
+`direct_upload_button` (Preview) makes a primary click on the composer's attachment
+button open the file chooser when files can be attached. Right-click and keyboard
+activation (Enter or Space) still open the add menu; if only polls are available,
+a click opens the menu as before. Nothing is uploaded or sent without the usual
+user actions.
 
 Closing a result discards its pending app/draft proposal. It does not undo
 storage or appearance updates already accepted from that invocation. A panel's
 own button runs another handler; it is different from the host's Apply button.
-
-`direct_upload_button` opens the file chooser from the composer's attachment
-button when files can be attached. Right-click still opens the add menu.
-If only polls are available, a normal click continues to open the menu.
 
 ### Missing, null and empty values
 
