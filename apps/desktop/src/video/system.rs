@@ -6,7 +6,7 @@ use crate::gpu_video::{Frame, Wake};
 use platform::video::{
 	Lane, Route,
 	avplayer::{Player, Status},
-	probe::Probe,
+	probe::{Container, Probe},
 };
 use std::{
 	io::SeekFrom,
@@ -33,23 +33,40 @@ const PICTURE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Probes the attachment and plays it on the lane the route names, which `lane` is set
 /// to: the system player, or the owned lane's decoder in the shared player loop. An error
-/// from the system lane that [`platform::video::recoverable`] accepts is the caller's cue
-/// to reopen the attachment on the owned lane.
+/// that [`platform::video::recoverable`] accepts is the caller's cue to reopen the
+/// attachment on the other lane: the owned lane after the system player, and, when
+/// `system_next` is set, the system player after the owned lane.
 pub(super) fn play(
 	mut source: Box<dyn platform::video::ReadSeek>,
 	session: &Session,
 	wake: &Wake,
 	lane: &mut Lane,
+	system_next: &mut bool,
 ) -> Result<(), &'static str> {
 	let (probe, route) = platform::video::plan(source.as_mut())?;
 	match route {
 		Route::Unsupported(reason) => Err(reason),
-		Route::Owned => super::play_decoded(platform::video::open_owned(source)?, session, wake),
+		Route::Owned => {
+			// The system player only takes MPEG-4 and QuickTime files.
+			*system_next = matches!(probe.container, Container::Mp4 | Container::QuickTime);
+			super::play_decoded(platform::video::open_owned(source)?, session, wake)
+		}
 		Route::System => {
 			*lane = Lane::System;
 			play_system(source, &probe, session, wake)
 		}
 	}
+}
+
+/// Plays on the system player an attachment the owned lane was given first and could not
+/// play.
+pub(super) fn play_after_owned(
+	mut source: Box<dyn platform::video::ReadSeek>,
+	session: &Session,
+	wake: &Wake,
+) -> Result<(), &'static str> {
+	let (probe, _) = platform::video::plan(source.as_mut())?;
+	play_system(source, &probe, session, wake)
 }
 
 /// Plays on the system player until the end or cancellation. A file it refuses, one whose
