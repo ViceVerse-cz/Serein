@@ -1852,6 +1852,8 @@ impl Desktop {
 					test_support::empty_channel_demo_state(
 						std::env::args().any(|arg| arg == "--demo-empty-channel-long"),
 					)
+				} else if std::env::args().any(|arg| arg == "--demo-embed-spacing") {
+					test_support::embed_spacing_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-chat") {
 					test_support::chat_demo_state()
 				} else {
