@@ -4765,7 +4765,7 @@ mod tests {
 		let nested = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 8 8\"><image width=\"8\" height=\"8\" xlink:href=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz48L3N2Zz4=\"/></svg>";
 		let glyph = rasterize_icon(nested).expect("the outer SVG parses");
 		assert!(
-			glyph.pixels.iter().all(|pixel| pixel.a() == 0),
+			glyph.pixels().iter().all(|pixel| pixel.a() == 0),
 			"an icon's image hrefs are not resolved"
 		);
 	}
