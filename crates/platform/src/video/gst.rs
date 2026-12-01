@@ -1,10 +1,17 @@
-//! Linux attachment decoding through GStreamer. `appsrc` pulls bounded byte ranges from the
-//! caller's anonymous stream (never a URL), `decodebin` picks the installed codecs, and two
-//! unsynchronised `appsink`s hand back NV12/I420 pictures and 48 kHz stereo float PCM on demand.
-//! The same distributions that ship WebKitGTK for the login page also ship these plugins.
+//! Linux attachment decoding through GStreamer, the system lane. `appsrc` pulls bounded byte
+//! ranges from the caller's anonymous stream (never a URL), `decodebin` plugs elements from a
+//! fixed allowlist ([`allowed`]) with hardware decoders first, and two unsynchronised
+//! `appsink`s hand back NV12/I420 pictures and 48 kHz stereo float PCM on demand.
+//!
+//! The allowlist is applied to each attachment pipeline through decodebin's `autoplug-select`
+//! and `autoplug-sort` signals. The registry and its ranks are left alone, so live streams,
+//! camera video and WebKit keep whatever GStreamer would pick for them.
 use super::{
 	Color, INVALID, Info, Layout, MAX_BYTES, MAX_SECONDS, MISSING_DECODER, MISSING_HEVC, Matrix,
-	Picture, ReadSeek, Sample, TOO_LONG, UNSUPPORTED, picture::pack_plane,
+	Picture, ReadSeek, Sample, TOO_LONG, UNSUPPORTED,
+	picture::pack_plane,
+	probe::{Container, Probe, VideoCodec},
+	route::{LINUX_MATROSKA_DEMUXER, LINUX_MP4_DEMUXER},
 };
 use gstreamer as gst;
 use gstreamer::prelude::*;
@@ -25,6 +32,8 @@ const AUDIO_RATE: u32 = 48_000;
 const AUDIO_CHANNELS: usize = 2;
 const WAIT: gst::ClockTime = gst::ClockTime::from_seconds(20);
 const SEEK_FAILED: &str = "This video cannot seek to that position.";
+/// The only installed decoder for the video track is one attachment playback does not use.
+pub const REFUSED: &str = "This video's codec is only decodable by a GStreamer plugin that Serein doesn't use for inline playback. Download the video to play it in another app.";
 
 /// Bytes shared with the `appsrc` callbacks, which run on GStreamer's streaming threads.
 struct Shared {
@@ -96,12 +105,35 @@ impl Decoder {
 			return Err(UNSUPPORTED);
 		}
 		gst::init().map_err(|_| UNSUPPORTED)?;
+		log_inventory();
 		let shared = Arc::new(Shared {
 			source: Mutex::new(source),
 			position: AtomicU64::new(0),
 			length,
 			failed: AtomicBool::new(false),
 		});
+		let plugging = Arc::new(Plugging::new(true));
+		match Self::start(shared.clone(), deadline, plugging.clone()) {
+			// A hardware decoder that plugs and then fails must not take the software
+			// decoders ranked under it down with it: open once more without hardware.
+			Err(UNSUPPORTED | INVALID)
+				if plugging.tried_hardware.load(Ordering::Acquire)
+					&& !shared.failed.load(Ordering::Acquire)
+					&& std::time::Instant::now() < deadline =>
+			{
+				shared.position.store(0, Ordering::Release);
+				Self::start(shared, deadline, Arc::new(Plugging::new(false)))
+			}
+			result => result,
+		}
+	}
+
+	fn start(
+		shared: Arc<Shared>,
+		deadline: std::time::Instant,
+		plugging: Arc<Plugging>,
+	) -> Result<Self, &'static str> {
+		let length = shared.length;
 		let pipeline = gst::Pipeline::new();
 		let mut started = StopOnError(Some(pipeline.clone()));
 		let appsrc = gst_app::AppSrc::builder().build();
@@ -128,7 +160,7 @@ impl Decoder {
 				.build(),
 		);
 		let decodebin = make("decodebin")?;
-		skip_nvidia_decoders(&decodebin);
+		restrict_to_allowlist(&decodebin, &plugging);
 		pipeline
 			.add_many([appsrc.upcast_ref::<gst::Element>(), &decodebin])
 			.map_err(|_| UNSUPPORTED)?;
@@ -174,13 +206,21 @@ impl Decoder {
 					if has_video.swap(true, Ordering::AcqRel) {
 						return;
 					}
-					link_branch(
-						&pipeline,
-						pad,
-						&["videoflip", "videoscale", "videoconvert", "queue"],
-						&[("videoflip", "video-direction", "auto")],
-						video.upcast_ref(),
-					)
+					let orient = [("videoflip", "video-direction", "auto")];
+					// A VA decoder leaves its pictures in VA memory: scale them there and
+					// download only the bounded result. Anything else, or a system without
+					// a working `vapostproc`, scales in software.
+					let on_va = caps
+						.features(0)
+						.is_some_and(|features| features.contains(VA_MEMORY));
+					if on_va
+						&& link_branch(&pipeline, pad, VA_BRANCH, &orient, video.upcast_ref())
+							.is_ok()
+					{
+						Ok(())
+					} else {
+						link_branch(&pipeline, pad, SOFTWARE_BRANCH, &orient, video.upcast_ref())
+					}
 				} else if name.starts_with("audio/x-raw") {
 					if has_audio.swap(true, Ordering::AcqRel) {
 						return;
@@ -206,7 +246,7 @@ impl Decoder {
 		pipeline
 			.set_state(gst::State::Paused)
 			.map_err(|_| UNSUPPORTED)?;
-		wait_ready(&pipeline, &shared, deadline)?;
+		wait_ready(&pipeline, &shared, deadline, &plugging)?;
 		if !has_video.load(Ordering::Acquire) {
 			return Err(UNSUPPORTED);
 		}
@@ -276,6 +316,7 @@ impl Decoder {
 			&self.pipeline,
 			&self.shared,
 			std::time::Instant::now() + std::time::Duration::from_secs(WAIT.seconds()),
+			&Plugging::new(false),
 		)
 		.map_err(|_| SEEK_FAILED)?;
 		self.video_done = false;
@@ -385,52 +426,373 @@ fn make(name: &str) -> Result<gst::Element, &'static str> {
 		.map_err(|_| UNSUPPORTED)
 }
 
-fn skips_decoder(factory: &gst::ElementFactory) -> bool {
-	factory.has_type(gst::ElementFactoryType::DECODER)
-		&& factory
-			.plugin_name()
-			.is_some_and(|plugin| plugin == "nvcodec")
+/// What attachment playback lets `decodebin` plug.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Allowed {
+	/// Demuxers and parsers.
+	Plumbing,
+	/// A decoder running on the GPU or a codec chip; tried before software.
+	Hardware,
+	/// A software video or audio decoder.
+	Software,
 }
 
-/// Whether the registry holds a decoder `decodebin` would pick for `codec`. This is the one
-/// place that decides which installed decoders count, so an allowlist can tighten it.
-/// Codecs the probe cannot name are left for the pipeline to accept or refuse.
-pub(super) fn has_decoder(codec: super::probe::VideoCodec) -> bool {
-	use super::probe::VideoCodec;
-	let media = match codec {
-		VideoCodec::H264 => "video/x-h264",
-		VideoCodec::Hevc => "video/x-h265",
-		VideoCodec::Vp9 => "video/x-vp9",
-		VideoCodec::Vp8 => "video/x-vp8",
-		VideoCodec::Av1 => "video/x-av1",
-		_ => return true,
+/// The two containers attachments are admitted in, and the parsers their tracks need.
+/// decodebin's own `typefind` is created directly and never passes through the allowlist.
+const PLUMBING: &[&str] = &[
+	"qtdemux",
+	"matroskademux",
+	"h264parse",
+	"h265parse",
+	"av1parse",
+	"vp9parse",
+	"mpeg4videoparse",
+	"aacparse",
+	"opusparse",
+	"vorbisparse",
+	"flacparse",
+	"mpegaudioparse",
+	"ac3parse",
+];
+
+/// Software decoders: the reference VP8/VP9/AV1 decoders, OpenH264, and from libav only
+/// the codecs the owned lane does not cover on Linux (H.264 beyond 8-bit 4:2:0 included).
+const SOFTWARE_VIDEO: &[&str] = &[
+	"vp8dec",
+	"vp9dec",
+	"dav1ddec",
+	"av1dec",
+	"openh264dec",
+	"avdec_h264",
+	"avdec_h265",
+	"avdec_hevc",
+	"avdec_vp8",
+	"avdec_vp9",
+	"avdec_mpeg4",
+	"avdec_prores",
+];
+
+const SOFTWARE_AUDIO: &[&str] = &[
+	"avdec_aac",
+	"faad",
+	"fdkaacdec",
+	"opusdec",
+	"vorbisdec",
+	"flacdec",
+	"mpg123audiodec",
+	"avdec_mp3",
+	"avdec_alac",
+	"avdec_ac3",
+	"avdec_eac3",
+];
+
+/// Plugins whose video decoders are hardware: VA (`va*dec`), the legacy `vaapi*dec`, and
+/// V4L2 stateful (`v4l2*dec`) and stateless (`v4l2sl*dec`) decoders. Matching the plugin
+/// also covers the per-device names VA registers on machines with two GPUs.
+///
+/// NVIDIA's `nvcodec` is deliberately absent. Its decoders outrank `avdec_h264`, and several
+/// inline videos starting together hung the NVIDIA driver and froze the X11 desktop on a
+/// GTX 750 Ti (driver 580).
+const HARDWARE_PLUGINS: &[&str] = &["va", "vaapi", "video4linux2", "v4l2codecs"];
+
+const HARDWARE_CODECS: &[&str] = &[
+	"video/x-h264",
+	"video/x-h265",
+	"video/x-vp9",
+	"video/x-vp8",
+	"video/x-av1",
+];
+
+/// The allowlist. `None` is refused: decodebin skips the element for attachments.
+fn allowed(factory: &gst::ElementFactory) -> Option<Allowed> {
+	let name = factory.name();
+	let name = name.as_str();
+	if PLUMBING.contains(&name) {
+		return Some(Allowed::Plumbing);
+	}
+	if SOFTWARE_VIDEO.contains(&name) || SOFTWARE_AUDIO.contains(&name) {
+		return Some(Allowed::Software);
+	}
+	let hardware = factory.has_type(gst::ElementFactoryType::DECODER)
+		&& factory
+			.plugin_name()
+			.is_some_and(|plugin| HARDWARE_PLUGINS.contains(&plugin.as_str()))
+		&& HARDWARE_CODECS
+			.iter()
+			.any(|codec| factory.can_sink_any_caps(&gst::Caps::builder(*codec).build()));
+	hardware.then_some(Allowed::Hardware)
+}
+
+/// The compressed caps a decoder must accept for the probed track; `None` when the probe
+/// could not name the codec. H.264 and HEVC carry the profile where it narrows the choice:
+/// OpenH264 and most GPUs decode 8-bit 4:2:0 H.264 only, and their templates say so.
+fn track_caps(probe: &Probe) -> Option<gst::Caps> {
+	let caps = |media: &str, profile: Option<&str>| {
+		let mut caps = gst::Caps::builder(media);
+		if let Some(profile) = profile {
+			caps = caps.field("profile", profile);
+		}
+		caps.build()
 	};
+	Some(match probe.video {
+		VideoCodec::H264 => caps(
+			"video/x-h264",
+			match probe.profile {
+				110 => Some("high-10"),
+				122 => Some("high-4:2:2"),
+				244 => Some("high-4:4:4"),
+				_ => None,
+			},
+		),
+		VideoCodec::Hevc => caps(
+			"video/x-h265",
+			match probe.profile {
+				1 => Some("main"),
+				2 => Some("main-10"),
+				_ => None,
+			},
+		),
+		VideoCodec::Vp9 => caps("video/x-vp9", None),
+		VideoCodec::Vp8 => caps("video/x-vp8", None),
+		VideoCodec::Av1 => caps("video/x-av1", None),
+		VideoCodec::ProRes => caps("video/x-prores", None),
+		VideoCodec::Mpeg4Part2 => gst::Caps::builder("video/mpeg")
+			.field("mpegversion", 4_i32)
+			.field("systemstream", false)
+			.build(),
+		VideoCodec::Other => return None,
+	})
+}
+
+/// decodebin considers elements of marginal rank and above.
+fn decoders() -> gst::glib::List<gst::ElementFactory> {
+	gst::ElementFactory::factories_with_type(gst::ElementFactoryType::DECODER, gst::Rank::MARGINAL)
+}
+
+/// Whether an attachment pipeline would find a decoder for the probed video track: an
+/// allowlisted one in the registry that accepts the track's caps. Routing asks this, so it
+/// never sends the system lane a file the allowlist would refuse. A track the probe could
+/// not name is left for the pipeline to accept or refuse.
+pub(super) fn has_decoder(probe: &Probe) -> bool {
+	if probe.video == VideoCodec::Other {
+		return true;
+	}
+	// Caps cannot be built before GStreamer is initialised.
 	if gst::init().is_err() {
 		return false;
 	}
-	let caps = gst::Caps::builder(media).build();
-	// decodebin considers decoders of marginal rank and above.
-	gst::ElementFactory::factories_with_type(gst::ElementFactoryType::DECODER, gst::Rank::MARGINAL)
-		.iter()
-		.any(|factory| !skips_decoder(factory) && factory.can_sink_any_caps(&caps))
+	track_caps(probe).is_some_and(|caps| {
+		decoders().iter().any(|factory| {
+			matches!(
+				allowed(factory),
+				Some(Allowed::Hardware | Allowed::Software)
+			) && factory.can_sink_any_caps(&caps)
+		})
+	})
 }
 
-fn skip_nvidia_decoders(decodebin: &gst::Element) {
+/// Whether a GPU or codec chip on this machine decodes the probed track.
+#[cfg(test)]
+pub(super) fn has_hardware_decoder(probe: &Probe) -> bool {
+	gst::init().is_ok()
+		&& track_caps(probe).is_some_and(|caps| {
+			decoders().iter().any(|factory| {
+				allowed(factory) == Some(Allowed::Hardware) && factory.can_sink_any_caps(&caps)
+			})
+		})
+}
+
+fn demuxer(container: Container) -> Option<&'static str> {
+	match container {
+		Container::Mp4 | Container::QuickTime => Some("qtdemux"),
+		Container::WebM | Container::Matroska => Some("matroskademux"),
+		_ => None,
+	}
+}
+
+/// Whether GStreamer has the allowlisted demuxer for `container`.
+pub(super) fn has_demuxer(container: Container) -> bool {
+	gst::init().is_ok()
+		&& demuxer(container)
+			.and_then(gst::ElementFactory::find)
+			.is_some_and(|factory| factory.rank() >= gst::Rank::MARGINAL)
+}
+
+/// One line per process for bug reports: what this system's GStreamer offers attachments.
+fn log_inventory() {
+	static ONCE: std::sync::Once = std::sync::Once::new();
+	ONCE.call_once(|| {
+		let (mut hardware, mut software, mut refused) = (Vec::new(), Vec::new(), 0_usize);
+		for factory in decoders().iter() {
+			if !factory.has_type(gst::ElementFactoryType::MEDIA_VIDEO) {
+				continue;
+			}
+			match allowed(factory) {
+				Some(Allowed::Hardware) if hardware.len() < 16 => hardware.push(factory.name()),
+				Some(Allowed::Software) if software.len() < 16 => software.push(factory.name()),
+				Some(_) => {}
+				None => refused += 1,
+			}
+		}
+		let list = |names: &[gst::glib::GString]| {
+			if names.is_empty() {
+				"none".to_owned()
+			} else {
+				names.join(" ")
+			}
+		};
+		eprintln!(
+			"video: GStreamer attachment playback: MP4 demuxer {}, WebM demuxer {}; hardware decoders (tried first): {}; software decoders: {}; {refused} other video decoders refused by the allowlist. H.264 and AV1 without a decoder here play on the owned lane.",
+			if has_demuxer(Container::Mp4) { "yes" } else { "no" },
+			if has_demuxer(Container::WebM) { "yes" } else { "no" },
+			list(&hardware),
+			list(&software),
+		);
+	});
+}
+
+/// Logs each refused element once per process, for at most [`MAX_REFUSALS_LOGGED`] elements.
+fn log_refusal(factory: &gst::ElementFactory) {
+	const MAX_REFUSALS_LOGGED: usize = 32;
+	static LOGGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+	let name = factory.name();
+	let Ok(mut logged) = LOGGED.lock() else {
+		return;
+	};
+	if logged.len() < MAX_REFUSALS_LOGGED && !logged.iter().any(|seen| seen == name.as_str()) {
+		logged.push(name.to_string());
+		eprintln!("video: refused GStreamer element {name}, outside the Linux playback allowlist");
+	}
+}
+
+/// What one pipeline's allowlist callbacks saw, read back when the pipeline fails.
+struct Plugging {
+	/// Cleared for the second attempt after a hardware decoder failed.
+	hardware: bool,
+	tried_hardware: AtomicBool,
+	/// An installed element that could have handled a video stream was refused.
+	refused_video: AtomicBool,
+}
+
+impl Plugging {
+	fn new(hardware: bool) -> Self {
+		Self {
+			hardware,
+			tried_hardware: AtomicBool::new(false),
+			refused_video: AtomicBool::new(false),
+		}
+	}
+}
+
+/// Limits what this decodebin plugs to the allowlist and puts hardware decoders first.
+fn restrict_to_allowlist(decodebin: &gst::Element, plugging: &Arc<Plugging>) {
 	let Some(results) = gst::glib::Type::from_name("GstAutoplugSelectResult")
 		.and_then(gst::glib::EnumClass::with_type)
 	else {
 		return;
 	};
+	let state = plugging.clone();
 	decodebin.connect("autoplug-select", false, move |args| {
-		let skip = args
+		let factory = args
 			.get(3)
-			.and_then(|value| value.get::<gst::ElementFactory>().ok())
-			.is_some_and(|factory| skips_decoder(&factory));
-		results.to_value_by_nick(if skip { "skip" } else { "try" })
+			.and_then(|value| value.get::<gst::ElementFactory>().ok());
+		let plug = match factory.as_ref().and_then(allowed) {
+			Some(Allowed::Hardware) if state.hardware => {
+				state.tried_hardware.store(true, Ordering::Release);
+				true
+			}
+			Some(Allowed::Hardware) => false,
+			Some(Allowed::Plumbing | Allowed::Software) => true,
+			None => {
+				let video = args
+					.get(2)
+					.and_then(|value| value.get::<gst::Caps>().ok())
+					.is_some_and(|caps| {
+						caps.structure(0).is_some_and(|structure| {
+							structure.name().starts_with("video/")
+								|| structure.name().starts_with("image/")
+						})
+					});
+				if video {
+					state.refused_video.store(true, Ordering::Release);
+				}
+				if let Some(factory) = &factory {
+					log_refusal(factory);
+				}
+				false
+			}
+		};
+		results.to_value_by_nick(if plug { "try" } else { "skip" })
+	});
+	decodebin.connect("autoplug-sort", false, |args| {
+		// The signal must return an array: decodebin's own order when nothing moves.
+		let factories = args
+			.get(3)
+			.and_then(|value| value.get::<gst::glib::ValueArray>().ok());
+		let sorted = factories.as_ref().and_then(hardware_first).or(factories);
+		Some(sorted.to_value())
 	});
 }
 
-/// Create, add and link a branch behind a freshly exposed decodebin pad.
+/// decodebin's rank-ordered candidates with the hardware decoders moved ahead of the other
+/// decoders. `None` keeps decodebin's order.
+fn hardware_first(factories: &gst::glib::ValueArray) -> Option<gst::glib::ValueArray> {
+	let kinds: Vec<Option<bool>> = factories
+		.iter()
+		.map(|value| {
+			let factory = value.get::<gst::ElementFactory>().ok()?;
+			factory
+				.has_type(gst::ElementFactoryType::DECODER)
+				.then(|| allowed(&factory) == Some(Allowed::Hardware))
+		})
+		.collect();
+	let order = hardware_first_order(&kinds)?;
+	let sorted: Option<Vec<&gst::glib::Value>> = order
+		.into_iter()
+		.map(|index| factories.get(index))
+		.collect();
+	Some(gst::glib::ValueArray::new(sorted?))
+}
+
+/// The order to try candidates in, as indices: each is `Some(is_hardware)` for a decoder
+/// and `None` for a demuxer or parser. Hardware decoders move into the earliest decoder
+/// places, keeping their relative order; demuxers and parsers keep their places. `None`
+/// when the order already holds.
+fn hardware_first_order(kinds: &[Option<bool>]) -> Option<Vec<usize>> {
+	let decoders = |hardware| {
+		kinds
+			.iter()
+			.enumerate()
+			.filter(move |(_, kind)| **kind == Some(hardware))
+			.map(|(index, _)| index)
+	};
+	let mut ordered = decoders(true).chain(decoders(false));
+	let order: Vec<usize> = kinds
+		.iter()
+		.enumerate()
+		.map(|(index, kind)| match kind {
+			Some(_) => ordered.next().unwrap_or(index),
+			None => index,
+		})
+		.collect();
+	(!order.is_sorted()).then_some(order)
+}
+
+const VA_MEMORY: &str = "memory:VAMemory";
+/// `videoflip` applies the container's rotation before `videoscale` bounds the picture.
+const SOFTWARE_BRANCH: &[&str] = &["videoflip", "videoscale", "videoconvert", "queue"];
+/// `vapostproc` scales on the GPU to the size the `capsfilter` asks for and downloads the
+/// result; rotation then runs on the already bounded picture.
+const VA_BRANCH: &[&str] = &[
+	"vapostproc",
+	"capsfilter",
+	"videoflip",
+	"videoconvert",
+	"queue",
+];
+
+/// Create, add and link a branch behind a freshly exposed decodebin pad. A branch that
+/// cannot be built or linked is taken out of the pipeline again.
 fn link_branch(
 	pipeline: &gst::Pipeline,
 	pad: &gst::Pad,
@@ -446,10 +808,7 @@ fn link_branch(
 				element.set_property_from_str(name, value);
 			}
 		}
-		if *factory == "videoscale" {
-			bound_playback_scale(&element, sink)?;
-		}
-		if *factory == "queue" && factories.contains(&"videoscale") {
+		if *factory == "queue" && factories.contains(&"videoconvert") {
 			// Raw video reaches this queue only after scaling. Bound both bytes and count.
 			element.set_property("max-size-buffers", 2_u32);
 			element.set_property("max-size-bytes", super::MAX_FRAME_BYTES as u32);
@@ -457,25 +816,49 @@ fn link_branch(
 		elements.push(element);
 	}
 	elements.push(sink.clone());
-	pipeline
-		.add_many(elements.iter())
-		.map_err(|_| UNSUPPORTED)?;
-	gst::Element::link_many(elements.iter()).map_err(|_| UNSUPPORTED)?;
-	let first = elements.first().ok_or(INVALID)?;
-	let sinkpad = first.static_pad("sink").ok_or(INVALID)?;
-	pad.link(&sinkpad).map_err(|_| UNSUPPORTED)?;
-	for element in &elements {
-		element.sync_state_with_parent().map_err(|_| UNSUPPORTED)?;
+	for (index, factory) in factories.iter().enumerate() {
+		match *factory {
+			// The oriented size is known here, so the sink itself asks for the bound.
+			"videoscale" => bound_playback_scale(&elements[index], sink)?,
+			// Rotation follows, so the filter right behind the scaler asks for it.
+			"vapostproc" => bound_playback_scale(&elements[index], &elements[index + 1])?,
+			_ => {}
+		}
 	}
-	Ok(())
+	let linked = pipeline
+		.add_many(elements.iter())
+		.map_err(|_| UNSUPPORTED)
+		.and_then(|()| gst::Element::link_many(elements.iter()).map_err(|_| UNSUPPORTED))
+		.and_then(|()| {
+			let sinkpad = elements[0].static_pad("sink").ok_or(INVALID)?;
+			pad.link(&sinkpad).map_err(|_| UNSUPPORTED)?;
+			for element in &elements {
+				element.sync_state_with_parent().map_err(|_| UNSUPPORTED)?;
+			}
+			Ok(())
+		});
+	if linked.is_err() {
+		if let Some(peer) = pad.peer() {
+			let _ = pad.unlink(&peer);
+		}
+		for element in &elements[..factories.len()] {
+			let _ = element.set_state(gst::State::Null);
+			let _ = pipeline.remove(element);
+		}
+		elements[factories.len() - 1].unlink(sink);
+		let _ = pipeline.remove(sink);
+	}
+	linked
 }
 
-/// Negotiate the oriented source into a bounded output before any application queue.
-/// The probe runs before videoscale handles CAPS, so the downstream size is available
-/// for negotiation, including later resolution/rotation changes.
-fn bound_playback_scale(scale: &gst::Element, sink: &gst::Element) -> Result<(), &'static str> {
+/// Negotiate the source into a bounded output before any application queue: `target` (the
+/// sink, or a `capsfilter`) is told the fitted size for whatever reaches `scale`. The probe
+/// runs before the scaler handles CAPS, so the downstream size is available for
+/// negotiation, including later resolution/rotation changes. Fitting is symmetric, so
+/// bounding before rotation gives the same picture as bounding after it.
+fn bound_playback_scale(scale: &gst::Element, target: &gst::Element) -> Result<(), &'static str> {
 	let pad = scale.static_pad("sink").ok_or(INVALID)?;
-	let sink = sink.clone();
+	let sink = target.clone();
 	pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, probe| {
 		let Some(gst::PadProbeData::Event(event)) = &probe.data else {
 			return gst::PadProbeReturn::Ok;
@@ -547,6 +930,7 @@ fn wait_ready(
 	pipeline: &gst::Pipeline,
 	shared: &Shared,
 	deadline: std::time::Instant,
+	plugging: &Plugging,
 ) -> Result<(), &'static str> {
 	let bus = pipeline.bus().ok_or(INVALID)?;
 	loop {
@@ -570,7 +954,8 @@ fn wait_ready(
 			gst::MessageView::Error(_) => return Err(UNSUPPORTED),
 			gst::MessageView::Eos(_) => return Err(INVALID),
 			gst::MessageView::Element(element) => {
-				if let Some(missing) = missing_video_decoder(element.structure()) {
+				let refused = plugging.refused_video.load(Ordering::Acquire);
+				if let Some(missing) = missing_video_plugin(element.structure(), refused) {
 					return Err(missing);
 				}
 			}
@@ -579,23 +964,30 @@ fn wait_ready(
 	}
 }
 
-/// decodebin reports a codec it cannot decode with a `missing-plugin` message, then waits
-/// for that stream indefinitely. Without a video decoder the picture can never preroll, so
-/// fail at once and name the codec. A missing audio decoder still plays without sound.
-fn missing_video_decoder(structure: Option<&gst::StructureRef>) -> Option<&'static str> {
+/// decodebin reports a stream nothing may handle with a `missing-plugin` message, then
+/// waits for that stream indefinitely. Without a demuxer or a video decoder the picture can
+/// never preroll, so fail at once and name what is missing; `refused` says an installed
+/// element was turned down by the allowlist. A missing audio decoder still plays without
+/// sound.
+fn missing_video_plugin(
+	structure: Option<&gst::StructureRef>,
+	refused: bool,
+) -> Option<&'static str> {
 	let structure = structure.filter(|structure| structure.name() == "missing-plugin")?;
 	if structure.get::<String>("type").ok()? != "decoder" {
 		return None;
 	}
 	let caps = structure.get::<gst::Caps>("detail").ok()?;
-	let codec = caps.structure(0)?.name();
-	if !codec.starts_with("video/") {
-		return None;
-	}
-	Some(if codec == "video/x-h265" {
-		MISSING_HEVC
-	} else {
-		MISSING_DECODER
+	let media = caps.structure(0)?.name();
+	Some(match media.as_str() {
+		"video/quicktime" => LINUX_MP4_DEMUXER,
+		"video/x-matroska" | "video/webm" | "audio/x-matroska" | "audio/webm" => {
+			LINUX_MATROSKA_DEMUXER
+		}
+		"video/x-h265" => MISSING_HEVC,
+		_ if !media.starts_with("video/") && !media.starts_with("image/") => return None,
+		_ if refused => REFUSED,
+		_ => MISSING_DECODER,
 	})
 }
 
@@ -725,6 +1117,39 @@ mod tests {
 	use super::*;
 	use std::io::{Read, Seek};
 	const FIXTURE: &[u8] = include_bytes!("../../../../apps/desktop/tests/fixtures/video.mov");
+	const VP9: &[u8] =
+		include_bytes!("../../../../apps/desktop/tests/fixtures/video-vp9-opus.webm");
+
+	fn probed(bytes: &'static [u8]) -> Probe {
+		let mut source = std::io::Cursor::new(bytes);
+		crate::video::probe::probe(&mut source, bytes.len() as u64).unwrap()
+	}
+
+	/// The H.264 fixture needs a GStreamer H.264 decoder, which the required plugin sets
+	/// (Base and Good) do not include; such systems play it on the owned lane instead.
+	fn decodes_h264() -> bool {
+		has_decoder(&probed(FIXTURE))
+	}
+
+	/// The factory names of everything decodebin plugged into `decoder`'s pipeline.
+	fn plugged(decoder: &Decoder) -> Vec<gst::ElementFactory> {
+		let decodebin = decoder
+			.pipeline
+			.iterate_elements()
+			.into_iter()
+			.filter_map(Result::ok)
+			.find_map(|element| element.downcast::<gst::Bin>().ok())
+			.unwrap();
+		decodebin
+			.iterate_recurse()
+			.into_iter()
+			.filter_map(Result::ok)
+			.filter_map(|element| element.factory())
+			.filter(|factory| {
+				factory.has_type(gst::ElementFactoryType::DECODABLE) && factory.name() != "typefind"
+			})
+			.collect()
+	}
 
 	fn wait_for_sample(
 		decoder: &mut Decoder,
@@ -817,7 +1242,7 @@ mod tests {
 	}
 
 	#[test]
-	fn missing_video_decoders_are_named_and_audio_ones_ignored() {
+	fn missing_plugins_are_named_and_audio_decoders_ignored() {
 		gst::init().unwrap();
 		let missing = |kind: &str, caps: &str| {
 			gst::Structure::builder("missing-plugin")
@@ -825,23 +1250,147 @@ mod tests {
 				.field("detail", gst::Caps::builder(caps).build())
 				.build()
 		};
-		let hevc = missing("decoder", "video/x-h265");
-		assert_eq!(missing_video_decoder(Some(&hevc)), Some(MISSING_HEVC));
-		let vp9 = missing("decoder", "video/x-vp9");
-		assert_eq!(missing_video_decoder(Some(&vp9)), Some(MISSING_DECODER));
-		for ignored in [
-			missing("decoder", "audio/x-opus"),
-			missing("encoder", "video/x-h265"),
-		] {
-			assert_eq!(missing_video_decoder(Some(&ignored)), None);
-		}
+		let named =
+			|caps: &str, refused| missing_video_plugin(Some(&missing("decoder", caps)), refused);
+		assert_eq!(named("video/x-h265", false), Some(MISSING_HEVC));
+		assert_eq!(named("video/x-vp9", false), Some(MISSING_DECODER));
+		// An installed decoder the allowlist turned down is not reported as missing.
+		assert_eq!(named("image/jpeg", true), Some(REFUSED));
+		assert_eq!(named("video/quicktime", false), Some(LINUX_MP4_DEMUXER));
+		assert_eq!(
+			named("video/x-matroska", true),
+			Some(LINUX_MATROSKA_DEMUXER)
+		);
+		assert_eq!(named("audio/x-opus", true), None);
+		let encoder = missing("encoder", "video/x-h265");
+		assert_eq!(missing_video_plugin(Some(&encoder), false), None);
 		let other = gst::Structure::builder("progress").build();
-		assert_eq!(missing_video_decoder(Some(&other)), None);
-		assert_eq!(missing_video_decoder(None), None);
+		assert_eq!(missing_video_plugin(Some(&other), false), None);
+		assert_eq!(missing_video_plugin(None, false), None);
+	}
+
+	/// A Matroska file whose only video track is Motion JPEG, muxed here from a test
+	/// pattern. `jpegdec` ships in the required Good plugins and is not on the allowlist.
+	fn motion_jpeg_matroska() -> Vec<u8> {
+		let pipeline = gst::Pipeline::new();
+		let _stop = StopOnError(Some(pipeline.clone()));
+		let source = make("videotestsrc").unwrap();
+		source.set_property("num-buffers", 3_i32);
+		let (encoder, muxer) = (make("jpegenc").unwrap(), make("matroskamux").unwrap());
+		let sink = gst_app::AppSink::builder().sync(false).build();
+		let elements = [&source, &encoder, &muxer, sink.upcast_ref()];
+		pipeline.add_many(elements).unwrap();
+		gst::Element::link_many(elements).unwrap();
+		pipeline.set_state(gst::State::Playing).unwrap();
+		let mut bytes = Vec::new();
+		while let Ok(sample) = sink.pull_sample() {
+			bytes.extend_from_slice(sample.buffer().unwrap().map_readable().unwrap().as_slice());
+			assert!(bytes.len() < 1024 * 1024);
+		}
+		bytes
+	}
+
+	#[test]
+	fn a_stream_only_a_refused_decoder_handles_fails_by_name() {
+		gst::init().unwrap();
+		let decoder = gst::ElementFactory::find("jpegdec").expect("jpegdec from the Good plugins");
+		assert_eq!(allowed(&decoder), None);
+		let bytes = motion_jpeg_matroska();
+		assert!(matches!(
+			Decoder::open(Box::new(std::io::Cursor::new(bytes))),
+			Err(REFUSED)
+		));
+	}
+
+	#[test]
+	fn routing_and_the_pipeline_agree_on_what_decodes() {
+		gst::init().unwrap();
+		// Present on some systems only; never usable for attachments where they exist.
+		for refused in [
+			"nvh264dec",
+			"avdec_mjpeg",
+			"theoradec",
+			"vulkanh264dec",
+			"avdec_av1",
+		] {
+			if let Some(factory) = gst::ElementFactory::find(refused) {
+				assert_eq!(allowed(&factory), None, "{refused}");
+			}
+		}
+		// Whatever is installed, `has_decoder` predicts exactly whether the pipeline
+		// opens, and an open pipeline holds allowlisted elements only.
+		let av1 = include_bytes!("../../../../apps/desktop/tests/fixtures/video-av1-opus.webm");
+		let av1_mp4 = include_bytes!("../../../../apps/desktop/tests/fixtures/video-av1-aac.mp4");
+		for (name, bytes) in [
+			("H.264 MOV", FIXTURE),
+			("VP9 WebM", VP9),
+			("AV1 WebM", av1.as_slice()),
+			("AV1 MP4", av1_mp4.as_slice()),
+		] {
+			let expected = has_decoder(&probed(bytes));
+			let opened = Decoder::open(Box::new(std::io::Cursor::new(bytes)));
+			assert_eq!(
+				opened.is_ok(),
+				expected,
+				"{name}: {:?}",
+				opened.as_ref().err()
+			);
+			match opened {
+				Ok(decoder) => {
+					let plugged = plugged(&decoder);
+					assert!(plugged.len() >= 2, "{name}: {plugged:?}");
+					for factory in plugged {
+						assert!(allowed(&factory).is_some(), "{name}: {}", factory.name());
+					}
+				}
+				Err(error) => assert_eq!(error, MISSING_DECODER, "{name}"),
+			}
+		}
+		// OpenH264 and GPUs take 8-bit 4:2:0 H.264 only; libav takes the rest.
+		let mut high10 = probed(FIXTURE);
+		(high10.profile, high10.bit_depth) = (110, 10);
+		assert_eq!(
+			has_decoder(&high10),
+			gst::ElementFactory::find("avdec_h264").is_some()
+		);
+	}
+
+	#[test]
+	fn hardware_decoders_are_tried_before_software_and_parsers_stay_put() {
+		// Parser, software, hardware, software, hardware: as ranks alone would order them.
+		let ranked = [None, Some(false), Some(true), Some(false), Some(true)];
+		assert_eq!(hardware_first_order(&ranked), Some(vec![0, 2, 4, 1, 3]));
+		assert_eq!(hardware_first_order(&[None, Some(true), Some(false)]), None);
+		assert_eq!(
+			hardware_first_order(&[Some(false), None, Some(false)]),
+			None
+		);
+	}
+
+	#[test]
+	fn vp9_webm_plays_on_the_system_lane() {
+		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(VP9))).unwrap();
+		assert_eq!((decoder.info().width, decoder.info().height), (320, 180));
+		assert_eq!(decoder.info().sample_rate, 48_000);
+		let Some(Sample::Video { picture, .. }) =
+			wait_for_sample(&mut decoder, Decoder::poll_video)
+		else {
+			panic!("no frame");
+		};
+		assert!(picture.is_valid());
+		assert!(wait_for_sample(&mut decoder, Decoder::poll_audio).is_some());
+		assert!(
+			plugged(&decoder)
+				.iter()
+				.any(|factory| factory.name().contains("vp9dec"))
+		);
 	}
 
 	#[test]
 	fn failed_and_finished_pipelines_release_their_source() {
+		if !decodes_h264() {
+			return;
+		}
 		// The source is owned by appsrc callbacks, so it is freed only once the pipeline
 		// has stopped and nothing keeps its elements alive.
 		let (source, dropped) = tracked(Some(FIXTURE.len() as u64 / 3));
@@ -861,35 +1410,10 @@ mod tests {
 	}
 
 	#[test]
-	fn attachments_decode_without_nvidia_hardware_decoders() {
-		gst::init().unwrap();
-		if let Some(factory) = gst::ElementFactory::find("nvh264dec") {
-			assert!(skips_decoder(&factory));
-		}
-		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(FIXTURE))).unwrap();
-		let started = std::time::Instant::now();
-		while !matches!(decoder.poll_video().unwrap(), Poll::Ready(Some(_))) {
-			assert!(started.elapsed().as_secs() < 20, "no H.264 picture decoded");
-			std::thread::sleep(std::time::Duration::from_millis(1));
-		}
-		let mut decoders = Vec::new();
-		let mut elements = decoder.pipeline.iterate_recurse();
-		while let Ok(Some(element)) = elements.next() {
-			if let Some(factory) = element.factory()
-				&& factory.has_type(gst::ElementFactoryType::DECODER)
-			{
-				decoders.push(factory.name().to_string());
-			}
-		}
-		assert!(!decoders.is_empty());
-		assert!(
-			decoders.iter().all(|name| !name.starts_with("nv")),
-			"{decoders:?}"
-		);
-	}
-
-	#[test]
 	fn native_mov_decodes_audio_video_and_seeks() {
+		if !decodes_h264() {
+			return;
+		}
 		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(FIXTURE))).unwrap();
 		let info = decoder.info();
 		assert_eq!(
@@ -955,6 +1479,9 @@ mod tests {
 	}
 	#[test]
 	fn encoded_attachment_larger_than_the_texture_edge_decodes_to_a_bounded_picture() {
+		if !decodes_h264() {
+			return;
+		}
 		let bytes = include_bytes!("../../../../apps/desktop/tests/fixtures/video-wide.mov");
 		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(bytes.as_slice()))).unwrap();
 		assert_eq!((decoder.info().width, decoder.info().height), (3840, 60));
@@ -989,7 +1516,7 @@ mod tests {
 		link_branch(
 			&pipeline,
 			&filter.static_pad("src").unwrap(),
-			&["videoflip", "videoscale", "videoconvert", "queue"],
+			SOFTWARE_BRANCH,
 			&[("videoflip", "video-direction", "90r")],
 			sink.upcast_ref(),
 		)
