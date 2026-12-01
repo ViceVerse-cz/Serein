@@ -27,6 +27,9 @@ mod portal_linux;
 #[cfg(target_os = "linux")]
 #[path = "../src/video.rs"]
 mod video;
+#[cfg(target_os = "linux")]
+#[path = "../src/screen/x11_linux.rs"]
+mod x11_linux;
 // The shared screen module reaches the platform encoders' keyframe check through this path.
 #[cfg(target_os = "linux")]
 #[path = "../src/video_av1.rs"]
@@ -161,7 +164,7 @@ fn main() {
 		assert_eq!(portal_linux::Portal::open(true, &AtomicBool::new(true)).await.err(), Some("Screen sharing was cancelled."));
 		gst::init().unwrap();
 		// Construct only: never transition this source out of Null or capture a desktop.
-		let x11 = linux::x11_source(false).expect("install GStreamer Good for X11 capture");
+		let x11 = linux::x11_source(false, SourceId::X11Desktop).expect("install GStreamer Good for X11 capture");
 		assert!(!x11.property::<bool>("show-pointer"));
 		assert!(!x11.property::<bool>("use-damage"));
 		assert_eq!(x11.property::<u64>("xid"), 0, "explicit whole-desktop source");
