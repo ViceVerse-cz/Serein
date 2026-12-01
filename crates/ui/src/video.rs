@@ -1430,5 +1430,98 @@ mod tests {
 		message.embeds_suppressed = false;
 		message.embeds.clear();
 		assert!(!shown_in(&message, &attachment, VideoOrigin::Embed, true));
+		// An inline picture or an audio player takes the card, so the clip is never a stage.
+		let picture = model::Embed {
+			kind: "image".into(),
+			thumbnail: Some(model::EmbedMedia::default()),
+			video: embed.video.clone(),
+			..Default::default()
+		};
+		let track = model::Embed {
+			audio: Some(model::EmbedMedia {
+				proxy_url: Some(
+					"https://media.discordapp.net/external/synthetic/https/example.org/track.mp3"
+						.into(),
+				),
+				..Default::default()
+			}),
+			video: embed.video.clone(),
+			..Default::default()
+		};
+		for card in [picture, track] {
+			message.embeds = vec![card.clone()];
+			assert!(crate::embeds::video_attachment(&card).is_none());
+			assert!(!shown_in(&message, &attachment, VideoOrigin::Embed, true));
+		}
+	}
+
+	/// The search pane draws before the timeline in the frame its card starts a fullscreen, and
+	/// a hit from another channel is absent from the open channel's timeline. The timeline's own
+	/// check must see the search page's previews, or it stops the video the click just started.
+	#[test]
+	fn a_search_hit_from_another_channel_survives_the_timeline_pass() {
+		let mut message = test_support::message(1, Id(2));
+		message.attachments.clear();
+		message.attachments.push(Attachment {
+			id: Id(3),
+			filename: "synthetic-clip.MOV".into(),
+			description: None,
+			content_type: Some("application/octet-stream".into()),
+			size: 128,
+			media: model::EmbedMedia {
+				width: 1920,
+				height: 1080,
+				..Default::default()
+			},
+			spoiler: false,
+			duration_ms: None,
+			waveform: Vec::new(),
+		});
+		let mut state = client_core::State {
+			selected: Some(Id(99)),
+			..Default::default()
+		};
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = crate::timeline::TimelineView::default();
+		let mut pass = |view: &mut crate::timeline::TimelineView,
+		                previews: &std::collections::HashMap<Id, Message>| {
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show_with_scroll(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut crate::avatars::Avatars::default(),
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+						&mut crate::scroll::Session::default(),
+						previews,
+					);
+				},
+			)
+			.drop_without_applying_deltas();
+		};
+		// The channel is already open; the pass that adopts a channel resets the view.
+		pass(&mut view, &Default::default());
+		view.video.active = Some((message.channel, message.id, message.attachments[0].clone()));
+		view.video.fullscreen = Some((ctx.clone(), false, egui::Id::unique("synthetic")));
+		let previews = std::collections::HashMap::from([(message.id, message)]);
+		pass(&mut view, &previews);
+		assert!(view.video.is_fullscreen());
+		// Without the page's previews the hit is nowhere, and the stage closes.
+		pass(&mut view, &Default::default());
+		assert!(!view.video.is_fullscreen());
+		assert!(view.video.active.is_none());
 	}
 }

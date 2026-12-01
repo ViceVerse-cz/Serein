@@ -191,8 +191,17 @@ fn proxied_name(proxy: &str) -> &str {
 /// like) have no proxied video file, so they keep the browser link. The proxied path must
 /// name a container the native decoders open.
 /// The id is derived from the proxied URL, stable across frames and distinct per video.
+/// The card draws an inline picture or an audio player in place of the stage, so those
+/// embeds have no video attachment here either.
 pub(crate) fn video_attachment(embed: &Embed) -> Option<model::Attachment> {
-	let video = embed.video.as_ref().filter(|_| embed.kind != "gifv")?;
+	if inline_image(embed).is_some()
+		|| soundcloud_track(embed)
+			.or_else(|| audio_link(embed))
+			.is_some()
+	{
+		return None;
+	}
+	let video = embed.video.as_ref()?;
 	let proxy = video.proxy_url.as_deref().filter(|proxy| {
 		proxied_name(proxy)
 			.rsplit_once('.')

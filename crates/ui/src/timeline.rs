@@ -2467,6 +2467,8 @@ impl TimelineView {
 									&& state.user_blocked(message.author.id) == Some(true))
 								&& message.channel == *channel
 								&& crate::video::shown_in(message, attachment, origin, revealed)
+								// An embed's file name comes from its link, not a Discord
+								// spoiler; the card's own consent was checked above.
 								&& (self.component_viewing
 									== Some((
 										message.id,
@@ -2475,7 +2477,8 @@ impl TimelineView {
 											&message.attachments,
 										))
 										.value(),
-									)) || !crate::embeds::attachment_spoiler(attachment)
+									)) || origin != crate::video::VideoOrigin::Embed
+										&& !crate::embeds::attachment_spoiler(attachment)
 									|| revealed)
 						});
 					// A search card shows a hit's media only without spoiler media.
@@ -2667,10 +2670,12 @@ impl TimelineView {
 			(avatars, profile),
 			upload,
 			&mut scroll,
+			&Default::default(),
 		);
 	}
 
-	/// Render the message timeline within the active scroll session.
+	/// Render the message timeline within the active scroll session. `search_previews` are the
+	/// search page's message shells, which may draw a video the open channel's timeline lacks.
 	#[allow(clippy::too_many_arguments)]
 	pub fn show_with_scroll(
 		&mut self,
@@ -2684,6 +2689,7 @@ impl TimelineView {
 		),
 		upload: Option<&crate::pending::Upload>,
 		session: &mut crate::scroll::Session,
+		search_previews: &HashMap<Id, Message>,
 	) {
 		let width = ui.available_width();
 		// Escape's request is for this paint only; a loading or hidden view drops it.
@@ -5746,9 +5752,9 @@ impl TimelineView {
 			self.embed_viewing = None;
 			self.viewing = Some((message_id, attachment_id));
 		}
-		// The app's own call, with the search page's previews, runs before this pass; none are
-		// open while the timeline itself draws.
-		self.show_fullscreen_video(ui.ctx(), state, &Default::default());
+		// The search pane draws before this pass in the same frame, so a fullscreen its card
+		// just started must be found among the page's previews, not in the open channel.
+		self.show_fullscreen_video(ui.ctx(), state, search_previews);
 		if let Some((message, media)) = self.download.embed_view_request.take()
 			&& let Some(source) = display_message(state, message)
 		{
@@ -5928,6 +5934,7 @@ pub fn debug_unread_navigation_check(state: &mut State) {
 						),
 						None,
 						&mut crate::scroll::Session::default(),
+						&Default::default(),
 					);
 				},
 			)
@@ -11643,6 +11650,7 @@ impl crate::MessagingUi {
 						),
 						None,
 						&mut scroll,
+						&Default::default(),
 					);
 				},
 			);

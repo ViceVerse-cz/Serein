@@ -6471,6 +6471,7 @@ impl MessagingUi {
 					(&mut self.avatars, &mut self.profile),
 					self.pending_upload.as_ref(),
 					&mut self.scroll,
+					&self.search.previews,
 				);
 				if let Some(style) = normal_style {
 					ui.set_style(style);
