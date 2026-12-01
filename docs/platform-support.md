@@ -543,7 +543,9 @@ with a message naming what to install (HEVC Video Extensions or VP9 Video Extens
 the Microsoft Store; the GStreamer plugin on Linux). Dolby Vision profile 5 and 10-bit
 H.264 without a system decoder are refused by name. A system lane that refuses the format,
 codec or stream, at open or later during playback, is retried once on the owned lane when
-that lane decodes the codec, resuming at the last displayed position. Nothing is installed,
+that lane decodes the codec, resuming at the last displayed position. Inside the owned lane,
+a VideoToolbox session that opens but refuses the first packets of an AV1 or H.264 track
+is replaced by rav1d or OpenH264 before any picture is shown. Nothing is installed,
 downloaded or converted, and no external helper process runs; the earlier optional FFmpeg
 transcode on macOS is removed.
 

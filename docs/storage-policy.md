@@ -1770,14 +1770,19 @@ demuxer holds the EBML header, SeekHead, Info and Tracks (at most 1 MiB each, co
 configuration at most 256 KiB) and, after the first seek, the seek index (at most 4 MiB
 and 65,536 entries; a larger index is ignored and seeks scan Cluster headers instead).
 Media is read one block at a time, at most 16 MiB and 256 laced frames, and each track
-reads through its own cursor, so no packet queue exists. A file without a recorded
-duration costs one read of at most 512 KiB from its end. The MP4 demuxer keeps its
+reads through its own cursor, so no packet queue exists; audio blocks are capped at 1 MiB
+before they are read. A file without a recorded duration costs one read of at most 512 KiB
+from its end and, when that holds no video, a walk of at most 65,536 element headers,
+after which the duration is extrapolated from the bytes covered. The MP4 demuxer keeps its
 existing 32 MiB `moov` and 1,500,000-sample bounds. Decoded pictures wait in a queue of at
 most 32 (normally one to three; VideoToolbox holds up to eight for B-frame reordering and
 OpenH264 releases its reorder buffer at the end of a stream). rav1d runs at most four
 threads with two frames in flight and refuses pictures above twice the playback surface
-(16,588,800 pixels); its reference frames are decoder allocations beyond the application
-queues and are released with the player. Audio packets are capped at 1 MiB and decoded
+(16,588,800 pixels). Every AV1 sequence header is also held to about 24 MiB per decoder
+frame before decoding (4K as 10-bit 4:2:0 or 8-bit 4:4:4, twice that area only as 8-bit
+4:2:0), which keeps rav1d's reference frames, frames in flight and film-grain copy near
+300 MiB in the worst case; these are decoder allocations beyond the application queues
+and are released with the player. Audio packets are capped at 1 MiB and decoded
 packets at 65,536 frames. The owned lane's process memory has not been measured.
 
 
