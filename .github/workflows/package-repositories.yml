@@ -198,8 +198,6 @@ jobs:
           flatpak build-import-bundle site/flatpak/repo "$1"
           flatpak build-update-repo --generate-static-deltas site/flatpak/repo
           flatpak repo --metadata=app/cz.viceverse.serein/x86_64/master site/flatpak/repo > /dev/null
-          echo "Flatpak repo refs:"
-          ls -R site/flatpak/repo/refs/heads || true
           # Ensure GitHub Pages serves all files and directories without Jekyll processing
           touch site/.nojekyll
           # Webroot landing page
