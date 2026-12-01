@@ -1,22 +1,19 @@
-//! The macOS system lane: `AVPlayer` owns the clock, the decoders and the audio output;
-//! this loop carries commands to it and its pictures and state to the ui.
+//! Lane choice on macOS and the system lane itself: `AVPlayer` owns the clock, the
+//! decoders and the audio output; its loop carries commands to it and its pictures and
+//! state to the ui.
 use super::Session;
 use crate::gpu_video::{Frame, Wake};
-use platform::video::avplayer::{Player, Status};
+use platform::video::{
+	Lane, Route,
+	avplayer::{Player, Status},
+	probe::Container,
+};
 use std::{
 	io::SeekFrom,
 	sync::atomic::Ordering,
 	time::{Duration, Instant},
 };
 use ui::VideoState;
-
-/// How the system lane left an attachment.
-pub(super) enum Outcome {
-	/// Played to the end, or cancelled.
-	Done,
-	/// AVFoundation cannot play this file and showed nothing of it; another decoder may.
-	Unplayable,
-}
 
 /// Pictures are asked for this long before they are due: the renderer shows them at its
 /// next refresh.
@@ -34,27 +31,39 @@ const STATUS_INTERVAL: Duration = Duration::from_millis(100);
 /// Playing this long without a single picture means the video track does not decode.
 const PICTURE_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// Failures of the file itself, which another decoder may not share.
-fn unplayable(error: &str) -> bool {
-	matches!(
-		error,
-		platform::video::UNSUPPORTED | platform::video::INVALID | platform::video::TOO_LARGE
-	)
-}
-
-pub(super) fn play_system(
+/// Probes the attachment and plays it on the lane the route names, which `lane` is set
+/// to: the system player, or the owned lane's decoder in the shared player loop. An error
+/// from the system lane that [`platform::video::recoverable`] accepts is the caller's cue
+/// to reopen the attachment on the owned lane.
+pub(super) fn play(
 	mut source: Box<dyn platform::video::ReadSeek>,
 	session: &Session,
 	wake: &Wake,
-) -> Result<Outcome, &'static str> {
+	lane: &mut Lane,
+) -> Result<(), &'static str> {
+	let (probe, route) = platform::video::plan(source.as_mut())?;
+	match route {
+		Route::Unsupported(reason) => Err(reason),
+		Route::Owned => super::play_decoded(platform::video::open_owned(source)?, session, wake),
+		Route::System => {
+			*lane = Lane::System;
+			play_system(source, probe.container, session, wake)
+		}
+	}
+}
+
+/// Plays on the system player until the end or cancellation. A file it refuses, one whose
+/// video track shows no picture, and a failure during playback are all errors.
+fn play_system(
+	mut source: Box<dyn platform::video::ReadSeek>,
+	container: Container,
+	session: &Session,
+	wake: &Wake,
+) -> Result<(), &'static str> {
 	let len = source
 		.seek(SeekFrom::End(0))
 		.map_err(|_| platform::video::avplayer::SOURCE_FAILED)?;
-	let player = match Player::open(source, len, None, &session.cancelled) {
-		Ok(player) => player,
-		Err(error) if unplayable(error) => return Ok(Outcome::Unplayable),
-		Err(error) => return Err(error),
-	};
+	let player = Player::open(source, len, container, &session.cancelled)?;
 	let duration = player.duration();
 	// The GPU samples the player's own surfaces; without it each picture is copied out.
 	let surfaces = crate::gpu_video::installed();
@@ -68,7 +77,7 @@ pub(super) fn play_system(
 	if !paused {
 		player.play();
 	}
-	// Nothing of this file was shown yet; a failure now can still go to another decoder.
+	// Nothing of this file was shown yet.
 	let mut blank = true;
 	// The picture for the current position (the first one, or a seek's) has not arrived.
 	let mut awaiting = true;
@@ -85,7 +94,7 @@ pub(super) fn play_system(
 	let mut misses = 0_u32;
 	loop {
 		if session.cancelled.load(Ordering::Acquire) {
-			return Ok(Outcome::Done);
+			return Ok(());
 		}
 		let now = Instant::now();
 		let seek = session.seek.swap(u64::MAX, Ordering::AcqRel);
@@ -137,17 +146,10 @@ pub(super) fn play_system(
 			status = player.status();
 			status_due = now + STATUS_INTERVAL;
 		}
-		let picture = match (player.frame(PICTURE_LEAD), status) {
-			(Ok(picture), Status::Failed(error)) if picture.is_none() || blank => {
-				return if blank && unplayable(error) {
-					Ok(Outcome::Unplayable)
-				} else {
-					Err(error)
-				};
-			}
-			(Ok(picture), _) => picture,
-			(Err(error), _) if blank && unplayable(error) => return Ok(Outcome::Unplayable),
-			(Err(error), _) => return Err(error),
+		// A picture decoded before a failure is still shown; the failure ends the next pass.
+		let picture = match (player.frame(PICTURE_LEAD)?, status) {
+			(None, Status::Failed(error)) => return Err(error),
+			(picture, _) => picture,
 		};
 		// While a seek settles the bar stays where it was put.
 		let position = match player.position() {
@@ -205,12 +207,12 @@ pub(super) fn play_system(
 		// The surface goes back to AVFoundation's pool here, off the ui thread.
 		drop(spent);
 		if ended {
-			return Ok(Outcome::Done);
+			return Ok(());
 		}
 		if blank && status == Status::Playing {
 			// Sound without pictures: the video track is one AVFoundation does not decode.
 			if now.duration_since(*unseen.get_or_insert(now)) > PICTURE_TIMEOUT {
-				return Ok(Outcome::Unplayable);
+				return Err(platform::video::UNSUPPORTED);
 			}
 		} else {
 			unseen = None;

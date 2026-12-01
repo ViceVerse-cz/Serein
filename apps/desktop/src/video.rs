@@ -507,38 +507,26 @@ fn play(
 		session.cancelled.clone(),
 		runtime.clone(),
 	)?;
-	// The system player first; a file it cannot play goes to the decoder below, which
-	// reads a stream of its own.
-	#[cfg(target_os = "macos")]
-	let source = match system::play_system(source, session, wake) {
-		Ok(system::Outcome::Unplayable) if !session.cancelled.load(Ordering::Acquire) => {
-			source::source(
-				request.url.clone(),
-				request.size,
-				session.cancelled.clone(),
-				runtime.clone(),
-			)?
-		}
-		Ok(_) => return Ok(()),
-		Err(_) if session.cancelled.load(Ordering::Acquire) => return Ok(()),
-		Err(error) => return Err(error),
-	};
-	// The probe picks the system or the owned lane, and an attachment the system lane
-	// refuses at open has already been handed to the owned lane by the time this returns.
+	// The probe picks the system or the owned lane. Off macOS an attachment the system
+	// lane refuses at open has already been handed to the owned lane by the time this
+	// returns; on macOS the system lane is a player with its own loop.
 	let mut lane = Lane::Owned;
+	#[cfg(not(target_os = "macos"))]
 	let result = platform::video::open(source).and_then(|decoder| {
 		lane = decoder.lane();
 		play_decoded(decoder, session, wake)
 	});
+	#[cfg(target_os = "macos")]
+	let result = system::play(source, session, wake, &mut lane);
 	let result = match result {
 		Err(error)
 			if lane == Lane::System
 				&& platform::video::recoverable(error)
 				&& !session.cancelled.load(Ordering::Acquire) =>
 		{
-			// System decoders can fail on the first packet or later in the movie, not just
+			// The system lane can fail on the first packet or later in the movie, not just
 			// while opening it. Retry once on the owned lane, after releasing the old decoder
-			// and audio output, and resume from the last displayed position.
+			// or player and its audio output, and resume from the last displayed position.
 			let resume = if let Ok(mut update) = session.update.lock() {
 				update.state = VideoState::Loading;
 				update.position
