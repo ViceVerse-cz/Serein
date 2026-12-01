@@ -217,7 +217,7 @@ struct Live {
 	/// Latest decoded camera picture per remote user, replaced (never queued) by the decoder.
 	remote_video: Arc<std::sync::Mutex<RemotePictures>>,
 	/// Decoded audio of a watched stream, mixed into this call's playback.
-	stream_audio: mpsc::SyncSender<discord_voice::PlaybackFrame>,
+	stream_audio: [mpsc::SyncSender<discord_voice::PlaybackFrame>; voice::MAX_WATCHED_STREAMS],
 }
 
 #[derive(Default)]
@@ -403,7 +403,7 @@ pub struct Voice {
 	camera_test: Option<CameraTest>,
 	mic_preview: Option<MicPreview>,
 	screen: crate::screen::Screen,
-	watch: crate::watch::Watch,
+	watches: [crate::watch::Watch; voice::MAX_WATCHED_STREAMS],
 	camera: Option<discord_voice::camera::Camera>,
 	camera_device: Option<String>,
 	camera_generation: u64,
@@ -431,18 +431,20 @@ impl Voice {
 		if self.presenter.is_none() {
 			self.presenter = presenter.clone();
 		}
-		self.watch.set_presenter(presenter);
+		for watch in &mut self.watches {
+			watch.set_presenter(presenter.clone());
+		}
 	}
 	/// A watched stream or a remote camera is on screen: keep the last pass's shapes for
 	/// [`Self::paint_only`].
 	pub fn shows_video(&self) -> bool {
-		self.watch.live() || !self.remote_textures.is_empty()
+		self.watches.iter().any(crate::watch::Watch::live) || !self.remote_textures.is_empty()
 	}
 	/// Shows new stream and camera pictures in the textures the last ui pass drew, without
 	/// a ui pass. `false` when the ui has to run instead: a camera with no texture yet, or
 	/// a picture of another size.
 	pub fn paint_only(&mut self, ctx: &egui::Context) -> bool {
-		if !self.watch.paint_only(ctx) {
+		if !self.watches.iter_mut().all(|watch| watch.paint_only(ctx)) {
 			return false;
 		}
 		let Some(live) = &self.live else {
@@ -479,7 +481,9 @@ impl Voice {
 		// ids before a frame paints, and disposal waits for the current frame.
 		self.remote_textures.clear();
 		self.screen.stop();
-		self.watch.stop();
+		for watch in &mut self.watches {
+			watch.stop();
+		}
 		self.pending = None;
 		self.stop_camera();
 		if let Some(live) = self.live.take() {
@@ -588,7 +592,9 @@ impl Voice {
 	/// Take negotiation secrets before reducing the UI event. Nothing is persisted.
 	pub fn observe(&mut self, state: &State, event: &mut Event) -> Option<&'static str> {
 		self.screen.observe(state, event);
-		self.watch.observe(state, event);
+		for watch in &mut self.watches {
+			watch.observe(state, event);
+		}
 		let Event::Voice(event) = event else {
 			return None;
 		};
@@ -1582,21 +1588,24 @@ impl Voice {
 			session: live.session.as_str(),
 			identity: live.identity.clone(),
 		});
-		let watched = self.live.as_ref().map(|live| crate::screen::Call {
-			generation: live.generation,
-			channel: live.channel,
-			request: live.request,
-			user: live.user,
-			peer: live.peer,
-			session: live.session.as_str(),
-			identity: live.identity.clone(),
-		});
-		let stream_audio = self.live.as_ref().map(|live| live.stream_audio.clone());
+		let watched = call.clone();
 		if let Some(command) = self.screen.poll(runtime, state, ui, ctx, call) {
 			return Some(command);
 		}
-		self.watch
-			.poll(runtime, state, ui, ctx, watched, stream_audio)
+		for (slot, watch) in self.watches.iter_mut().enumerate() {
+			let audio = self
+				.live
+				.as_ref()
+				.map(|live| live.stream_audio[slot].clone());
+			if let Some(command) =
+				watch.poll(runtime, state, ui, ctx, slot, watched.as_ref(), audio)
+			{
+				// The command lane accepts one operation per pass.
+				ctx.request_repaint();
+				return Some(command);
+			}
+		}
+		None
 	}
 	fn poll_mic_preview(&mut self, state: &State, ui: &mut ui::MessagingUi, ctx: &egui::Context) {
 		if state.demo
@@ -2000,7 +2009,9 @@ impl Voice {
 		// A few pictures of slack: every predicted picture lost here costs a keyframe.
 		let (camera_frames, camera_receive) =
 			mpsc::sync_channel(discord_voice::camera_video::MAX_QUEUED_FRAMES);
-		let (stream_audio, stream_audio_receive) = mpsc::sync_channel(8);
+		let [(send_a, receive_a), (send_b, receive_b)] =
+			std::array::from_fn(|_| mpsc::sync_channel(8));
+		let stream_audio = [send_a, send_b];
 		let (playback, playback_receive) = mpsc::sync_channel(8);
 		let (send, events) = mpsc::sync_channel(8);
 		let failure = Arc::new(OnceLock::new());
@@ -2102,7 +2113,7 @@ impl Voice {
 					None
 				},
 				Some(sink),
-				Some(stream_audio_receive),
+				[Some(receive_a), Some(receive_b)],
 				move |event| {
 					let notice = match event {
 						Status::TransportReady => Notice::TransportReady(negotiation_revision),
@@ -3383,7 +3394,7 @@ mod tests {
 		let (_speaking, speakers) = watch::channel([0; 64]);
 		let (_latency, latency) = watch::channel(ui::VoiceLatency::default());
 		let (camera_frames, _camera_frames) = mpsc::sync_channel(1);
-		let (stream_audio, _stream_audio) = mpsc::sync_channel(8);
+		let stream_audio = std::array::from_fn(|_| mpsc::sync_channel(8).0);
 		manager.live = Some(Live {
 			generation: pending.generation,
 			channel: pending.channel,
