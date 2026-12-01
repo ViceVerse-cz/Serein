@@ -96,6 +96,13 @@ color of their highest colored role, from the loaded member list's current assig
 Colors are adjusted for contrast against the conversation background like message author
 names. Direct messages, unnamed typists and people without a known colored role keep the
 default color; the wording, counts and dots do not change, and no extra requests are made.
+`user_mention_role_colors` (Preview) colors user mentions in messages and compact
+reply previews with the mentioned member's highest colored role, reusing the
+role-mention contrast treatment. It uses only role data already loaded for that
+server: your own current roles, or the member's row in that conversation's loaded
+member list or member search results, and starts no extra member requests. Direct
+messages and members without known roles keep the ordinary mention colors; the
+mention label and profile target do not change.
 
 Closing a result discards its pending app/draft proposal. It does not undo
 storage or appearance updates already accepted from that invocation. A panel's
