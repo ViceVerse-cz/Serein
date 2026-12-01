@@ -3250,7 +3250,8 @@ mod tests {
 			format!("ws://{address}"),
 			true,
 		));
-		let pcm = timeout(Duration::from_secs(10), async {
+		// Loaded macOS release runners took ~9 s for the guild case; 10 s was too tight.
+		let pcm = timeout(Duration::from_secs(30), async {
 			assert!(matches!(
 				status_rx.recv().await.unwrap(),
 				Status::Connecting
