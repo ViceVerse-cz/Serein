@@ -634,8 +634,11 @@ WebKit are unaffected.
   `opusparse`, `vorbisparse`, `flacparse`, `mpegaudioparse`, `ac3parse`.
 * Hardware video decoders, tried before software: the H.264, HEVC, VP8, VP9 and AV1
   decoders of the `va` (`va*dec`), legacy `vaapi` (`vaapi*dec`), `video4linux2`
-  (`v4l2*dec`) and `v4l2codecs` (`v4l2sl*dec`) plugins. If a pipeline that plugged a
-  hardware decoder fails to open, it is opened once more with software decoders only.
+  (`v4l2*dec`) and `v4l2codecs` (`v4l2sl*dec`) plugins, except wrapper bins such as
+  `vaapidecodebin` and `vavp9alphadecodebin`, which create children the allowlist never
+  sees. If a pipeline that plugged a hardware decoder fails to open, it is opened once
+  more with software decoders only; when no software decoder exists either, the message
+  says the hardware decoder failed rather than that no decoder is installed.
 * Software video decoders: `vp8dec`, `vp9dec`, `dav1ddec`, `av1dec`, `openh264dec`, and
   from libav only `avdec_h264`, `avdec_h265`, `avdec_vp8`, `avdec_vp9`, `avdec_mpeg4` and
   `avdec_prores`.
@@ -649,8 +652,10 @@ NVIDIA's `nvcodec` decoders are not on the allowlist: they outrank `avdec_h264`,
 inline videos starting together hung the NVIDIA driver and froze the X11 desktop on a
 GTX 750 Ti (driver 580).
 
-Routing uses the same allowlist, so a file is never sent to GStreamer when the allowlist
-would refuse it. Native packages require only the Base and Good plugin sets, which hold
+Routing uses the same allowlist: for a codec the header probe names, a file is sent to
+GStreamer only when an allowlisted demuxer and decoder are registered for it. A track the
+probe cannot name is sent to GStreamer, where the allowlist accepts or refuses it at open.
+Native packages require only the Base and Good plugin sets, which hold
 both demuxers, VP8, VP9, Opus, Vorbis, FLAC and MP3 but no H.264, HEVC, AV1 or AAC decoder.
 On such an install:
 
@@ -661,8 +666,7 @@ On such an install:
 | HEVC | Refused: install the GPU's VA-API driver with the Bad plugins, or `gstreamer1.0-libav` built on a full FFmpeg |
 | 10-bit or 4:2:2/4:4:4 H.264, MPEG-4 Part 2, ProRes | Refused: install `gstreamer1.0-libav` (`gstreamer1-plugin-libav` on Fedora, `gst-libav` on Arch) |
 
-A track the header probe cannot name goes to the system lane, where the allowlist accepts
-or refuses it. The system lane plays a video without sound when no allowlisted decoder for
+The system lane plays a video without sound when no allowlisted decoder for
 its audio track is installed (for example AAC next to VP9 without libav, `faad` or
 `fdkaacdec`).
 

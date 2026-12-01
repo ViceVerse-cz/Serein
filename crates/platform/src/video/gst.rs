@@ -35,6 +35,18 @@ const SEEK_FAILED: &str = "This video cannot seek to that position.";
 /// The only installed decoder for the video track is one attachment playback does not use.
 pub const REFUSED: &str = "This video's codec is only decodable by a GStreamer plugin that Serein doesn't use for inline playback. Download the video to play it in another app.";
 
+/// An installed hardware decoder plugged and failed, and no software decoder stands under it.
+pub const HARDWARE_FAILED: &str = "This system's hardware video decoder could not play this video, and GStreamer has no software decoder for its codec. Install gstreamer1.0-libav (gstreamer1-plugin-libav on Fedora, gst-libav on Arch) to play it here.";
+
+/// The report for a software-only second attempt. "No decoder is installed" would be wrong
+/// there: one is, and it failed.
+fn without_hardware(error: &'static str) -> &'static str {
+	match error {
+		MISSING_DECODER | MISSING_HEVC => HARDWARE_FAILED,
+		error => error,
+	}
+}
+
 /// Bytes shared with the `appsrc` callbacks, which run on GStreamer's streaming threads.
 struct Shared {
 	source: Mutex<Box<dyn ReadSeek>>,
@@ -123,6 +135,7 @@ impl Decoder {
 			{
 				shared.position.store(0, Ordering::Release);
 				Self::start(shared, deadline, Arc::new(Plugging::new(false)))
+					.map_err(without_hardware)
 			}
 			result => result,
 		}
@@ -513,7 +526,11 @@ fn allowed(factory: &gst::ElementFactory) -> Option<Allowed> {
 	if SOFTWARE_VIDEO.contains(&name) || SOFTWARE_AUDIO.contains(&name) {
 		return Some(Allowed::Software);
 	}
+	// Wrapper bins (`vaapidecodebin`, `vavp9alphadecodebin`) build their own children,
+	// which decodebin never offers to the allowlist; the decoders inside are registered
+	// on their own.
 	let hardware = factory.has_type(gst::ElementFactoryType::DECODER)
+		&& !name.ends_with("bin")
 		&& factory
 			.plugin_name()
 			.is_some_and(|plugin| HARDWARE_PLUGINS.contains(&plugin.as_str()))
@@ -1262,6 +1279,9 @@ mod tests {
 			Some(LINUX_MATROSKA_DEMUXER)
 		);
 		assert_eq!(named("audio/x-opus", true), None);
+		// After a hardware decoder failed, "no decoder installed" would be untrue.
+		assert_eq!(without_hardware(MISSING_HEVC), HARDWARE_FAILED);
+		assert_eq!(without_hardware(TOO_LONG), TOO_LONG);
 		let encoder = missing("encoder", "video/x-h265");
 		assert_eq!(missing_video_plugin(Some(&encoder), false), None);
 		let other = gst::Structure::builder("progress").build();
@@ -1343,16 +1363,27 @@ mod tests {
 						assert!(allowed(&factory).is_some(), "{name}: {}", factory.name());
 					}
 				}
-				Err(error) => assert_eq!(error, MISSING_DECODER, "{name}"),
+				// Missing, or installed and refused (NVIDIA's decoders, for one).
+				Err(error) => assert!(matches!(error, MISSING_DECODER | REFUSED), "{name}"),
 			}
 		}
-		// OpenH264 and GPUs take 8-bit 4:2:0 H.264 only; libav takes the rest.
-		let mut high10 = probed(FIXTURE);
+	}
+
+	#[test]
+	fn high_profile_tracks_ask_decoders_for_their_profile() {
+		gst::init().unwrap();
+		// The sink template of a decoder limited to 8-bit 4:2:0, as OpenH264's is. A
+		// template without a profile (libav, V4L2) accepts every track.
+		let eight_bit = gst::Caps::builder("video/x-h264")
+			.field("profile", gst::List::new(["baseline", "main", "high"]))
+			.build();
+		let any = gst::Caps::builder("video/x-h264").build();
+		let plain = probed(FIXTURE);
+		let mut high10 = plain;
 		(high10.profile, high10.bit_depth) = (110, 10);
-		assert_eq!(
-			has_decoder(&high10),
-			gst::ElementFactory::find("avdec_h264").is_some()
-		);
+		let (plain, high10) = (track_caps(&plain).unwrap(), track_caps(&high10).unwrap());
+		assert!(plain.can_intersect(&eight_bit) && plain.can_intersect(&any));
+		assert!(!high10.can_intersect(&eight_bit) && high10.can_intersect(&any));
 	}
 
 	#[test]

@@ -297,7 +297,7 @@ pub fn recoverable(error: &str) -> bool {
 		return true;
 	}
 	#[cfg(target_os = "linux")]
-	if error == gst::REFUSED {
+	if error == gst::REFUSED || error == gst::HARDWARE_FAILED {
 		return true;
 	}
 	matches!(
@@ -567,8 +567,12 @@ mod tests {
 				"{name}"
 			);
 			let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(bytes))).unwrap();
+			// A registered hardware decoder may still fail to start on this machine, and
+			// the owned lane then takes the file over; software decoders do not fail so.
 			let expected = if system { Lane::System } else { Lane::Owned };
-			assert_eq!(decoder.lane(), expected, "{name}");
+			if !gst::has_hardware_decoder(&probe) {
+				assert_eq!(decoder.lane(), expected, "{name}");
+			}
 			assert_eq!((decoder.info().width, decoder.info().height), (320, 180));
 			let started = std::time::Instant::now();
 			loop {
