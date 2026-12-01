@@ -5020,9 +5020,9 @@ invites-show-in-voice = Na kanale głosowym: { $count }
 invites-show-members-see-voice = Tylko członkowie serwera mogą zobaczyć uczestników kanału głosowego
 invites-show-established = Utworzono { $date }
 reading-chat-reading-settings-hide-blocked-messages = Ukrywaj wiadomości zablokowanych użytkowników
-reading-chat-reading-settings-hide-blocked-messages-description = Ukrywaj na tym urządzeniu wiadomości zablokowanych osób. Wiadomości pozostaną na Discordzie i zachowają oznaczenia przeczytania.
+reading-chat-reading-settings-hide-blocked-messages-description = Domyślnie wiadomości zablokowanych osób są zwinięte w wiersz „Zablokowane wiadomości”. Włącz, aby całkowicie usunąć te wiersze na tym urządzeniu. Wiadomości pozostaną na Discordzie i zachowają oznaczenia przeczytania.
 reading-chat-reading-settings-hide-ignored-messages = Ukrywaj również wiadomości ignorowanych użytkowników
-reading-chat-reading-settings-hide-ignored-messages-description = Uwzględniaj ignorowanych autorów w lokalnym filtrze. Nie ukrywaj wiadomości, jeśli stan relacji z autorem jest nieznany.
+reading-chat-reading-settings-hide-ignored-messages-description = Całkowicie usuwaj także wiadomości ignorowanych osób zamiast zwijać je w wiersz „Zignorowane wiadomości”. Nie ukrywaj ani nie zwijaj wiadomości, jeśli stan relacji z autorem jest nieznany.
 reading-chat-reading-settings-show-server-tags = Wyświetlaj tagi serwerów na czacie
 reading-chat-reading-settings-show-server-tags-description = Pokazuj obok nazwy autora tag serwera wybrany w jego profilu.
 
@@ -5277,3 +5277,32 @@ server-privacy-activity-detail = Udostępniaj informacje o aktywności z gier i 
 server-privacy-joining = Dołączanie do aktywności
 server-privacy-joining-detail = Zezwalaj użytkownikom na dołączanie do Twojej aktywności na tym serwerze.
 server-privacy-done = Gotowe
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } zablokowana wiadomość
+        [few] { $count } zablokowane wiadomości
+        [many] { $count } zablokowanych wiadomości
+       *[other] { $count } zablokowanej wiadomości
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } zignorowana wiadomość
+        [few] { $count } zignorowane wiadomości
+        [many] { $count } zignorowanych wiadomości
+       *[other] { $count } zignorowanej wiadomości
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Pokaż wiadomość
+       *[other] Pokaż wiadomości
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Ukryj wiadomość
+       *[other] Ukryj wiadomości
+    }

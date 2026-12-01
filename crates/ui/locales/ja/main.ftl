@@ -4954,3 +4954,12 @@ group-add-title = DMに友達を追加
 group-add-subtitle = このグループに追加する友達を選んでください。
 group-add-full = このグループは上限の10人に達しています。
 group-add-confirm = 友達を追加
+
+# Context: folded_messages
+timeline-folded-blocked-messages = ブロックしたメッセージ{ $count }件
+# Context: folded_messages
+timeline-folded-ignored-messages = 無視したメッセージ{ $count }件
+# Context: folded_messages
+timeline-folded-messages-show = メッセージを表示
+# Context: folded_messages
+timeline-folded-messages-hide = メッセージを非表示

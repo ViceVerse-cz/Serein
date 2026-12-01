@@ -166,6 +166,13 @@ pub struct TimelineView {
 	hidden_blocked: bool,
 	/// Relationship view the last layout filtered with; pending blocks change it too.
 	relationship_view: u64,
+	/// Folded rows of the last layout by their first message; bounded by `rows`.
+	folds: HashMap<Id, Fold>,
+	/// Message IDs whose folded run the reader opened this visit; at most `EXPANDED_FOLDS`.
+	/// A channel switch resets the view and so closes every run again. Oldest opened first.
+	expanded_folds: Vec<Id>,
+	/// A run opened or closed since the last layout.
+	folds_dirty: bool,
 	channel: Option<Id>,
 	anchor: Option<(Id, f32)>,
 	scroll_offset: f32,
@@ -1354,6 +1361,54 @@ fn message_visible(state: &State, author: Id, hide_blocked: bool, hide_ignored: 
 		&& !(hide_blocked && hide_ignored && state.user_ignored(author) == Some(true))
 }
 
+/// Relationship whose visible messages fold into one "N Blocked/Ignored Messages" row, as in
+/// Discord. Blocked wins when an author is both.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum FoldKind {
+	Blocked,
+	Ignored,
+}
+
+/// The row leading a run of consecutive folded messages; its ID is the run's first message.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct Fold {
+	kind: FoldKind,
+	count: usize,
+	last: Id,
+	expanded: bool,
+}
+
+/// Runs opened during one channel visit, remembered by any member's message ID so a run that
+/// grows with older history stays open. The oldest entry is dropped beyond this count.
+const EXPANDED_FOLDS: usize = 64;
+/// Height estimate of a folded run's bar before it is measured.
+const FOLD_BAR_ESTIMATE: f32 = 30.0;
+
+/// Only known relationship state folds a message; unknown state and private command
+/// responses always render as ordinary rows.
+fn fold_kind(state: &State, message: &Message) -> Option<FoldKind> {
+	if message.ephemeral {
+		return None;
+	}
+	if state.user_blocked(message.author.id) == Some(true) {
+		Some(FoldKind::Blocked)
+	} else if state.user_ignored(message.author.id) == Some(true) {
+		Some(FoldKind::Ignored)
+	} else {
+		None
+	}
+}
+
+/// A folded row's layout depends on its run as well as on its message.
+fn fold_key(key: u64, fold: Option<Fold>) -> u64 {
+	fold.map_or(key, |fold| {
+		let mut hasher = DefaultHasher::new();
+		key.hash(&mut hasher);
+		fold.hash(&mut hasher);
+		hasher.finish()
+	})
+}
+
 /// Loaded and private (ephemeral) messages of the selected conversation in id order. The
 /// relationship filter is presentation-only and borrows existing bounded rows; unknown state
 /// never hides an author, and no per-message IDs or account lists are retained here.
@@ -1524,35 +1579,141 @@ struct RowLayout<'a> {
 	key: u64,
 	deleted: bool,
 	grouped: bool,
+	/// Set on the first row of a run of blocked or ignored authors' messages.
+	fold: Option<Fold>,
 }
+/// A folded row leads its own group: the run's bar sits between it and the row above.
+fn fold_grouping(mut grouping: RowGrouping, fold: Option<Fold>) -> RowGrouping {
+	if fold.is_some() {
+		grouping.grouped = false;
+	}
+	grouping
+}
+/// Rows as laid out: consecutive messages from known blocked (or ignored) authors fold into
+/// their first message's row unless one of them is in `expanded`. A run ends at a day or
+/// unread divider so both stay visible, and the thread starter never folds.
 fn inspect_layout<'a>(
 	state: &'a State,
 	starter: Option<&'a Message>,
 	(hide_blocked, hide_ignored): (bool, bool),
 	boundary: Option<Id>,
+	expanded: &[Id],
 ) -> Vec<RowLayout<'a>> {
-	let mut rows = Vec::with_capacity(
-		state.timeline.row_count()
-			+ state.interactions.ephemeral.len()
-			+ usize::from(starter.is_some()),
-	);
-	let mut previous = None;
-	let mut previous_day = None;
-	for message in starter
+	let starter_id = starter.map(|message| message.id);
+	let messages: Vec<&Message> = starter
 		.into_iter()
 		.chain(display_rows(state, hide_blocked, hide_ignored))
-	{
-		let day = timestamp(message.id).date();
-		let starts_day = previous_day.replace(day) != Some(day);
-		let grouping = RowGrouping::new(previous.replace(message), message, boundary, starts_day);
-		rows.push(RowLayout {
-			message,
-			key: row_key(message, grouping, boundary, state),
-			deleted: state.timeline.is_deleted(message.id),
-			grouped: grouping.grouped,
+		.collect();
+	let mut rows = Vec::with_capacity(messages.len());
+	let mut previous = None;
+	let mut previous_day = None;
+	let mut index = 0;
+	while let Some(&head) = messages.get(index) {
+		let day = timestamp(head.id).date();
+		let kind = (Some(head.id) != starter_id)
+			.then(|| fold_kind(state, head))
+			.flatten();
+		let end = kind.map_or(index + 1, |kind| {
+			let rest = messages[index + 1..]
+				.iter()
+				.take_while(|next| {
+					fold_kind(state, next) == Some(kind)
+						&& timestamp(next.id).date() == day
+						&& boundary != Some(next.id)
+				})
+				.count();
+			index + 1 + rest
 		});
+		let run = &messages[index..end];
+		let fold = kind.map(|kind| Fold {
+			kind,
+			count: run.len(),
+			last: run[run.len() - 1].id,
+			expanded: run.iter().any(|message| expanded.contains(&message.id)),
+		});
+		let shown = if fold.is_some_and(|fold| !fold.expanded) {
+			&run[..1]
+		} else {
+			run
+		};
+		for (offset, &message) in shown.iter().enumerate() {
+			let fold = fold.filter(|_| offset == 0);
+			let day = timestamp(message.id).date();
+			let starts_day = previous_day.replace(day) != Some(day);
+			let grouping = fold_grouping(
+				RowGrouping::new(previous.replace(message), message, boundary, starts_day),
+				fold,
+			);
+			rows.push(RowLayout {
+				message,
+				key: fold_key(row_key(message, grouping, boundary, state), fold),
+				deleted: state.timeline.is_deleted(message.id),
+				grouped: grouping.grouped,
+				fold,
+			});
+		}
+		index = end;
 	}
 	rows
+}
+/// Discord's bar for a run of blocked or ignored authors' messages: "N Blocked Messages —
+/// Show messages", or "Hide" while the run is open. Returns whether the action was used.
+fn fold_bar(ui: &mut egui::Ui, fold: Fold, compact: bool) -> bool {
+	let colors = crate::design::palette(ui);
+	let label = match fold.kind {
+		FoldKind::Blocked => "timeline-folded-blocked-messages",
+		FoldKind::Ignored => "timeline-folded-ignored-messages",
+	};
+	let action = if fold.expanded {
+		"timeline-folded-messages-hide"
+	} else {
+		"timeline-folded-messages-show"
+	};
+	let vertical = if compact { 2 } else { 4 };
+	egui::Frame::NONE
+		.inner_margin(egui::Margin {
+			left: 16,
+			right: 16,
+			top: vertical,
+			bottom: vertical,
+		})
+		.show(ui, |ui| {
+			ui.allocate_ui_with_layout(
+				egui::vec2(ui.available_width(), 22.0),
+				egui::Layout::left_to_right(egui::Align::Center),
+				|ui| {
+					ui.spacing_mut().item_spacing.x = 8.0;
+					// The glyph takes the avatar's column so the text lines up with names.
+					let (gutter, _) = ui.allocate_exact_size(
+						egui::vec2(if compact { 16.0 } else { 40.0 }, 16.0),
+						egui::Sense::hover(),
+					);
+					crate::icons::paint(
+						ui.painter(),
+						crate::icons::Icon::EyeSlash,
+						egui::Rect::from_center_size(gutter.center(), egui::vec2(16.0, 16.0)),
+						colors.muted,
+					);
+					ui.add(
+						egui::Label::new(
+							RichText::new(crate::i18n::translate_count(label, fold.count, &[]))
+								.size(14.0)
+								.color(colors.muted),
+						)
+						.truncate(),
+					);
+					ui.label(RichText::new("\u{2014}").size(14.0).color(colors.muted));
+					ui.add(egui::Link::new(
+						RichText::new(crate::i18n::translate_count(action, fold.count, &[]))
+							.size(14.0)
+							.color(colors.link),
+					))
+					.clicked()
+				},
+			)
+			.inner
+		})
+		.inner
 }
 fn divider(
 	ui: &mut egui::Ui,
@@ -2636,6 +2797,22 @@ impl TimelineView {
 		self.present_scroll = None;
 		self.pending_reveal = None;
 	}
+	/// Opens the folded run holding `id` for the rest of this visit.
+	fn expand_fold(&mut self, id: Id) {
+		if !self.expanded_folds.contains(&id) {
+			if self.expanded_folds.len() >= EXPANDED_FOLDS {
+				self.expanded_folds.remove(0);
+			}
+			self.expanded_folds.push(id);
+			self.folds_dirty = true;
+		}
+	}
+	/// Closes the run led by `head`, whichever of its messages opened it.
+	fn collapse_fold(&mut self, head: Id, fold: Fold) {
+		self.expanded_folds
+			.retain(|id| *id < head || *id > fold.last);
+		self.folds_dirty = true;
+	}
 	pub(super) fn request_reply_target(&mut self, id: Id) {
 		self.present_scroll = None;
 		self.reply_target = Some(id);
@@ -2882,9 +3059,25 @@ impl TimelineView {
 			&& state.history_before.is_some()
 			&& state.timeline.display_iter().next().is_some();
 		let boundary = self.unread_boundary;
-		let inspect = || inspect_layout(state, starter, (hide_blocked, hide_ignored), boundary);
+		// Jumping to a message inside a folded run opens that run, so the target has a row.
+		if let Some(target) = state.search_target
+			&& display_message(state, target).is_some_and(|message| {
+				Some(target) != starter_id && fold_kind(state, message).is_some()
+			}) {
+			self.expand_fold(target);
+		}
+		let expanded = self.expanded_folds.clone();
+		let inspect = || {
+			inspect_layout(
+				state,
+				starter,
+				(hide_blocked, hide_ignored),
+				boundary,
+				&expanded,
+			)
+		};
 		let mut layout_changed = false;
-		let inspected = (self.revision != state.revision).then(|| {
+		let inspected = (self.revision != state.revision || self.folds_dirty).then(|| {
 			// Member/presence and other unrelated updates must not restore the scroll
 			// anchor or reintroduce estimates for already settled message geometry.
 			let rows = inspect();
@@ -2902,7 +3095,9 @@ impl TimelineView {
 		let changed = self.revision == u64::MAX
 			|| layout_changed
 			|| self.hidden_blocked != hide_blocked
-			|| hide_blocked && self.relationship_view != state.relationship_view()
+			// Relationships decide both the filter and which runs fold.
+			|| self.relationship_view != state.relationship_view()
+			|| self.folds_dirty
 			|| dimensions_changed
 			|| self.starter_row != starter_id
 			|| self.intro_row != intro.is_some()
@@ -2914,6 +3109,7 @@ impl TimelineView {
 		self.older_row = older_row;
 		self.hidden_blocked = hide_blocked;
 		self.relationship_view = state.relationship_view();
+		self.folds_dirty = false;
 		if changed || self.revision != state.revision || self.width != width {
 			self.measured_rows.clear();
 		}
@@ -2948,6 +3144,7 @@ impl TimelineView {
 			let mut lead_basis = 0.0;
 			let mut stale_heights = Vec::new();
 			let mut row_keys = HashMap::with_capacity(self.row_keys.len());
+			let mut folds = HashMap::new();
 			self.rows = rows
 				.into_iter()
 				.map(|row| {
@@ -2976,6 +3173,15 @@ impl TimelineView {
 						estimate = (estimate - GROUPED_ROW_SAVINGS).max(24.0);
 					}
 					estimate += reserved_chrome(ui, m, width);
+					if let Some(fold) = row.fold {
+						folds.insert(m.id, fold);
+						// A closed run is only its bar; an open one adds the bar above.
+						estimate = if fold.expanded {
+							estimate + FOLD_BAR_ESTIMATE
+						} else {
+							FOLD_BAR_ESTIMATE
+						};
+					}
 					let height = match self.heights.get(&m.id) {
 						Some((old_key, height)) if *old_key == key => *height,
 						Some(_) => {
@@ -2992,6 +3198,7 @@ impl TimelineView {
 					(m.id, height)
 				})
 				.collect();
+			self.folds = folds;
 			let old_keys = std::mem::replace(&mut self.row_keys, row_keys);
 			if crate::select::has_selection(ui.ctx()) {
 				// A kept selection must not copy rows edited, inserted or removed out of view.
@@ -3345,6 +3552,7 @@ impl TimelineView {
 		let mut measurements = Vec::new();
 		let mut intro_action = None;
 		let mut selected_reply = None;
+		let mut fold_toggle = None;
 		// ScrollArea consumes wheel input while applying it; retain the viewing gesture.
 		let scroll_delta = wheel.y + autoscroll_delta;
 		let allow_hover = !session.holding()
@@ -3483,7 +3691,10 @@ impl TimelineView {
 				let Some(message) = display_message(state, id) else {
 					continue;
 				};
-				if !message.author.webhook
+				let fold = self.folds.get(&id).copied();
+				let folded = fold.is_some_and(|fold| !fold.expanded);
+				if !folded
+					&& !message.author.webhook
 					&& self.visible_authors.len() < client_core::member_search::LIMIT
 					&& !self.visible_authors.contains(&message.author.id)
 				{
@@ -3513,6 +3724,14 @@ impl TimelineView {
 					.get(&id)
 					.filter(|view| !deleted && view.matches(message))
 					.cloned();
+				let grouping = fold_grouping(
+					RowGrouping::new(previous, message, self.unread_boundary, starts_day),
+					fold,
+				);
+				let key = fold_key(
+					row_key(message, grouping, self.unread_boundary, state),
+					fold,
+				) ^ u64::from(deleted);
 				// ponytail: reuse only settled ordinary text; dynamic media, references,
 				// spoilers and reactions need explicit layout invalidation before caching.
 				if index < anchor
@@ -3577,6 +3796,15 @@ impl TimelineView {
 						group_gap(false) - 2
 					};
 					ui.add_space(f32::from(group_lift));
+					if let Some(fold) = fold {
+						if fold_bar(ui, fold, self.compact_messages) {
+							fold_toggle = Some((id, fold));
+						}
+						// A closed run is only its bar; its messages have no rows.
+						if folded {
+							return;
+						}
+					}
 					let colors = crate::design::palette(ui);
 					let background = ui.painter().add(egui::Shape::Noop);
 					let mut time_rect = None;
@@ -3662,8 +3890,10 @@ impl TimelineView {
 							if let Some(reply) = message.reply_to.filter(|_| message.kind != 46) {
 								reference_row(ui, |ui| {
 									// Reuse only loaded content; never fetch a thread while painting.
-									let blocked = self.hidden_blocked
-										&& state.timeline.get(reply).is_some_and(|original| {
+									// Like Discord, a reply never previews a known blocked
+									// author's message, whether their rows fold or are hidden.
+									let blocked =
+										state.timeline.get(reply).is_some_and(|original| {
 											state.user_blocked(original.author.id) == Some(true)
 										});
 									if blocked {
@@ -5509,6 +5739,20 @@ impl TimelineView {
 				.map(|(id, _)| (*id, inset - height)),
 			row => row.map(|(id, _)| (*id, inset)),
 		};
+		if let Some((head, fold)) = fold_toggle {
+			if fold.expanded {
+				self.collapse_fold(head, fold);
+			} else {
+				self.expand_fold(head);
+			}
+			// The bar stays where it was on screen while its run opens or closes below it.
+			// At the live edge the view keeps following the newest message instead.
+			if !self.following {
+				let top = anchor_offset(&self.rows, head, 0.0);
+				self.anchor = Some((head, output.state.clamped_offset().y - lead - top));
+			}
+			ui.ctx().request_repaint();
+		}
 		if selected_reply.is_some() {
 			state.reply = selected_reply.map(client_core::Reply::to);
 			self.reply_started = true;
@@ -6190,6 +6434,78 @@ mod tests {
 		assert_eq!(ids(&state, true), vec![Id(3)]);
 		assert_eq!(state.timeline.display_iter().count(), 3);
 		assert_eq!(state.user_blocked(Id(4)), Some(false));
+	}
+
+	#[test]
+	fn folded_runs_join_consecutive_known_authors_and_open_by_any_member() {
+		let mut state = loading_unread_channel(false);
+		state.demo = false;
+		let authored = |id, author| {
+			let mut message = text_message(id);
+			message.author.id = Id(author);
+			message
+		};
+		// Two blocked authors in a row, an ordinary author, an ignored author, then blocked again.
+		let messages = [
+			authored(1, 10),
+			authored(2, 11),
+			authored(3, 12),
+			authored(4, 13),
+			authored(5, 10),
+			authored(6, 10),
+		];
+		for message in messages.clone() {
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		let layout = |state: &State, filter, expanded: &[Id]| {
+			inspect_layout(state, None, filter, None, expanded)
+				.into_iter()
+				.map(|row| {
+					(
+						row.message.id,
+						row.fold.map(|fold| (fold.kind, fold.count, fold.expanded)),
+					)
+				})
+				.collect::<Vec<_>>()
+		};
+		// Unknown relationship state never folds a message.
+		assert!(
+			layout(&state, (false, false), &[])
+				.iter()
+				.all(|(_, fold)| fold.is_none())
+		);
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::UserAction(client_core::user_actions::Event::Relationships(
+				Some(vec![(Id(10), true), (Id(11), true)]),
+			)),
+		});
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::UserAction(client_core::user_actions::Event::Restrictions(
+				Some(vec![(messages[3].author.clone(), "Ignored".into(), true)]),
+			)),
+		});
+		use FoldKind::{Blocked, Ignored};
+		assert_eq!(
+			layout(&state, (false, false), &[]),
+			vec![
+				(Id(1), Some((Blocked, 2, false))),
+				(Id(3), None),
+				(Id(4), Some((Ignored, 1, false))),
+				(Id(5), Some((Blocked, 2, false))),
+			]
+		);
+		// A later member opens its whole run, so a run that grows stays open.
+		assert_eq!(
+			layout(&state, (false, false), &[Id(6)])[3..],
+			[(Id(5), Some((Blocked, 2, true))), (Id(6), None)]
+		);
+		// The hide filter removes blocked rows instead of folding them.
+		assert_eq!(
+			layout(&state, (true, false), &[]),
+			vec![(Id(3), None), (Id(4), Some((Ignored, 1, false)))]
+		);
 	}
 
 	#[test]
@@ -10496,21 +10812,42 @@ mod tests {
 			labels
 		};
 		let shown = |labels: &[String], body: &str| labels.iter().any(|text| text.contains(body));
-		let all = render(&mut view, &mut state, false);
+		let row_ids = |view: &TimelineView| {
+			view.rows
+				.iter()
+				.map(|(id, _)| *id)
+				.filter(|id| *id != INTRO)
+				.collect::<Vec<_>>()
+		};
+		// Without a hide filter the blocked message folds into a row of its own, like Discord.
+		let folded = render(&mut view, &mut state, false);
 		assert!(
-			shown(&all, "Blocked synthetic body"),
-			"shown without the tweak"
+			!shown(&folded, "Blocked synthetic body"),
+			"folded without the tweak"
 		);
+		assert_eq!(row_ids(&view), vec![Id(41), Id(42), Id(43)]);
+		assert!(view.folds.get(&Id(42)).is_some_and(|fold| !fold.expanded));
+		// Jumping to a folded message opens its run so the target has a row to land on.
+		state.search_target = Some(Id(42));
+		let opened = render(&mut view, &mut state, false);
+		assert!(
+			shown(&opened, "Blocked synthetic body"),
+			"jumping to it opens the run"
+		);
+		assert!(view.folds.get(&Id(42)).is_some_and(|fold| fold.expanded));
+		// The tweak removes the row outright: no folded bar is left behind.
 		let hidden = render(&mut view, &mut state, true);
 		assert!(
 			!shown(&hidden, "Blocked synthetic body"),
 			"hidden with the tweak"
 		);
+		assert_eq!(row_ids(&view), vec![Id(41), Id(43)]);
+		assert!(view.folds.is_empty());
 		assert!(shown(&hidden, "Visible synthetic body") && shown(&hidden, "Later synthetic body"));
 		let restored = render(&mut view, &mut state, false);
 		assert!(
 			shown(&restored, "Blocked synthetic body"),
-			"switching off restores it"
+			"switching off restores the opened run"
 		);
 	}
 

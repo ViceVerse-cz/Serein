@@ -4971,3 +4971,28 @@ group-add-title = Aggiungi amici alla DM
 group-add-subtitle = Scegli un amico da aggiungere a questo gruppo.
 group-add-full = Questo gruppo ha raggiunto il limite di 10 persone.
 group-add-confirm = Aggiungi amico
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } messaggio bloccato
+       *[other] { $count } messaggi bloccati
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } messaggio ignorato
+       *[other] { $count } messaggi ignorati
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Mostra messaggio
+       *[other] Mostra messaggi
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Nascondi messaggio
+       *[other] Nascondi messaggi
+    }

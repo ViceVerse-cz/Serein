@@ -5110,3 +5110,32 @@ server-privacy-activity-detail = Sdílet informace o aktivitě z her a propojen�
 server-privacy-joining = Připojování k aktivitě
 server-privacy-joining-detail = Povolit uživatelům připojit se k vaší aktivitě na tomto serveru.
 server-privacy-done = Hotovo
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } blokovaná zpráva
+        [few] { $count } blokované zprávy
+        [many] { $count } blokované zprávy
+       *[other] { $count } blokovaných zpráv
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } ignorovaná zpráva
+        [few] { $count } ignorované zprávy
+        [many] { $count } ignorované zprávy
+       *[other] { $count } ignorovaných zpráv
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Zobrazit zprávu
+       *[other] Zobrazit zprávy
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Skrýt zprávu
+       *[other] Skrýt zprávy
+    }

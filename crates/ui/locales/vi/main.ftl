@@ -2310,11 +2310,11 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages = Ẩn tin nhắn của người dùng bị chặn
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-blocked-messages-description = Ẩn các tác giả bị chặn khỏi các hàng trò chuyện hiển thị trên thiết bị này. Tin nhắn vẫn ở trên Discord và trạng thái chưa đọc/đã đọc không thay đổi.
+reading-chat-reading-settings-hide-blocked-messages-description = Theo mặc định, tin nhắn của người dùng bị chặn được thu gọn thành một hàng "Tin nhắn bị chặn". Bật tùy chọn này để xóa hẳn các hàng đó trên thiết bị này. Tin nhắn vẫn ở trên Discord và trạng thái chưa đọc/đã đọc không thay đổi.
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-ignored-messages = Đồng thời ẩn tin nhắn của người dùng bị bỏ qua
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-ignored-messages-description = Bao gồm các tác giả bị bỏ qua trong bộ lọc cục bộ. Trạng thái mối quan hệ không xác định không bao giờ ẩn tin nhắn.
+reading-chat-reading-settings-hide-ignored-messages-description = Xóa hẳn cả tin nhắn của người dùng bị bỏ qua thay vì thu gọn thành hàng "Tin nhắn bị bỏ qua". Trạng thái mối quan hệ không xác định không bao giờ ẩn hoặc thu gọn tin nhắn.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Liên kết
 # Context: chat_reading_settings
@@ -5301,3 +5301,12 @@ server-privacy-activity-detail = Chia sẻ thông tin hoạt động từ trò c
 server-privacy-joining = Tham gia hoạt động
 server-privacy-joining-detail = Cho phép người dùng tham gia hoạt động của bạn trong máy chủ này.
 server-privacy-done = Xong
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } tin nhắn bị chặn
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } tin nhắn bị bỏ qua
+# Context: folded_messages
+timeline-folded-messages-show = Hiện tin nhắn
+# Context: folded_messages
+timeline-folded-messages-hide = Ẩn tin nhắn

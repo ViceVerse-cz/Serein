@@ -5193,11 +5193,11 @@ extensions-ui-details-modal-version = 버전
 # Context: reading_chat
 reading-chat-reading-settings-hide-blocked-messages = 차단한 사용자의 메시지 숨기기
 # Context: reading_chat
-reading-chat-reading-settings-hide-blocked-messages-description = 이 기기의 채팅 행에서 차단한 작성자의 메시지를 숨깁니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.
+reading-chat-reading-settings-hide-blocked-messages-description = 차단한 사용자의 메시지는 기본적으로 "차단한 메시지" 행으로 접힙니다. 이 옵션을 켜면 이 기기에서 해당 행을 완전히 없앱니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.
 # Context: reading_chat
 reading-chat-reading-settings-hide-ignored-messages = 무시한 사용자의 메시지도 숨기기
 # Context: reading_chat
-reading-chat-reading-settings-hide-ignored-messages-description = 무시한 작성자도 로컬 필터에 포함합니다. 관계 상태를 알 수 없으면 메시지를 숨기지 않습니다.
+reading-chat-reading-settings-hide-ignored-messages-description = 무시한 사용자의 메시지도 "무시한 메시지" 행으로 접지 않고 완전히 없앱니다. 관계 상태를 알 수 없으면 메시지를 숨기거나 접지 않습니다.
 
 
 # Native sign-in form (email, password, MFA and QR code).
@@ -5265,3 +5265,12 @@ server-privacy-activity-detail = 내가 사용하는 게임과 연결된 앱의 
 server-privacy-joining = 활동 참가
 server-privacy-joining-detail = 이 서버의 사용자가 내 활동에 참가할 수 있도록 허용합니다.
 server-privacy-done = 완료
+
+# Context: folded_messages
+timeline-folded-blocked-messages = 차단한 메시지 { $count }개
+# Context: folded_messages
+timeline-folded-ignored-messages = 무시한 메시지 { $count }개
+# Context: folded_messages
+timeline-folded-messages-show = 메시지 보기
+# Context: folded_messages
+timeline-folded-messages-hide = 메시지 숨기기

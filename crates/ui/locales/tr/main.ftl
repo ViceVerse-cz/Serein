@@ -4959,3 +4959,20 @@ group-add-title = DM'e arkadaş ekle
 group-add-subtitle = Bu gruba eklemek için bir arkadaş seç.
 group-add-full = Bu grup 10 kişilik sınıra ulaştı.
 group-add-confirm = Arkadaş Ekle
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } engellenen mesaj
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } yok sayılan mesaj
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Mesajı göster
+       *[other] Mesajları göster
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Mesajı gizle
+       *[other] Mesajları gizle
+    }

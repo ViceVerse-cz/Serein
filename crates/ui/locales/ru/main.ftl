@@ -2274,9 +2274,9 @@ reading-chat-reading-settings-hide-image-and-gif-links = Скрывать ссы
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Скрывать отдельные ссылки, когда показано превью их изображения или GIF.
 reading-chat-reading-settings-hide-blocked-messages = Скрывать сообщения заблокированных пользователей
-reading-chat-reading-settings-hide-blocked-messages-description = Скрывать в чате сообщения заблокированных авторов на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
+reading-chat-reading-settings-hide-blocked-messages-description = По умолчанию сообщения заблокированных пользователей свёрнуты в строку «Заблокированные сообщения». Включите, чтобы полностью убрать эти строки на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
 reading-chat-reading-settings-hide-ignored-messages = Скрывать также сообщения игнорируемых пользователей
-reading-chat-reading-settings-hide-ignored-messages-description = Добавить игнорируемых авторов в локальный фильтр. Если статус отношений неизвестен, сообщение никогда не скрывается.
+reading-chat-reading-settings-hide-ignored-messages-description = Также полностью убирать сообщения игнорируемых пользователей вместо сворачивания в строку «Игнорируемые сообщения». Если статус отношений неизвестен, сообщение не скрывается и не сворачивается.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Ссылки
 # Context: chat_reading_settings
@@ -5267,3 +5267,32 @@ server-privacy-activity-detail = Делиться информацией об а
 server-privacy-joining = Присоединение к активности
 server-privacy-joining-detail = Разрешить пользователям присоединяться к вашей активности на этом сервере.
 server-privacy-done = Готово
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } заблокированное сообщение
+        [few] { $count } заблокированных сообщения
+        [many] { $count } заблокированных сообщений
+       *[other] { $count } заблокированного сообщения
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } игнорируемое сообщение
+        [few] { $count } игнорируемых сообщения
+        [many] { $count } игнорируемых сообщений
+       *[other] { $count } игнорируемого сообщения
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Показать сообщение
+       *[other] Показать сообщения
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Скрыть сообщение
+       *[other] Скрыть сообщения
+    }

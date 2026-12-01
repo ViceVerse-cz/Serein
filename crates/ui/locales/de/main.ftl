@@ -4976,3 +4976,28 @@ group-add-title = Freunde zur DM hinzufügen
 group-add-subtitle = Wähle einen Freund aus, der zu dieser Gruppe hinzugefügt werden soll.
 group-add-full = Diese Gruppe hat das Limit von 10 Personen erreicht.
 group-add-confirm = Freund hinzufügen
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } blockierte Nachricht
+       *[other] { $count } blockierte Nachrichten
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } ignorierte Nachricht
+       *[other] { $count } ignorierte Nachrichten
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Nachricht anzeigen
+       *[other] Nachrichten anzeigen
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Nachricht ausblenden
+       *[other] Nachrichten ausblenden
+    }

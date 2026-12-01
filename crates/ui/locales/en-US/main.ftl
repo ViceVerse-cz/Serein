@@ -2304,11 +2304,11 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages = Hide blocked users' messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-blocked-messages-description = Hide blocked authors from visible chat rows on this device. Messages stay on Discord, and unread/read state does not change.
+reading-chat-reading-settings-hide-blocked-messages-description = Blocked users' messages fold into a "Blocked Messages" row by default. Turn this on to remove those rows entirely on this device. Messages stay on Discord, and unread/read state does not change.
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-ignored-messages = Also hide ignored users' messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-ignored-messages-description = Include ignored authors in the local filter. Unknown relationship state never hides a message.
+reading-chat-reading-settings-hide-ignored-messages-description = Remove ignored users' messages entirely too, instead of folding them into an "Ignored Messages" row. Unknown relationship state never hides or folds a message.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Links
 # Context: chat_reading_settings
@@ -5307,3 +5307,28 @@ group-add-title = Add Friends to DM
 group-add-subtitle = Choose a friend to add to this group.
 group-add-full = This group has reached the 10-person limit.
 group-add-confirm = Add Friend
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } Blocked Message
+       *[other] { $count } Blocked Messages
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } Ignored Message
+       *[other] { $count } Ignored Messages
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Show message
+       *[other] Show messages
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Hide message
+       *[other] Hide messages
+    }

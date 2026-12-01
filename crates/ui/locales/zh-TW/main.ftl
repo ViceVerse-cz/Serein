@@ -5078,3 +5078,12 @@ server-privacy-activity-detail = 分享我使用的遊戲和已連結應用程�
 server-privacy-joining = 加入活動
 server-privacy-joining-detail = 允許使用者在此伺服器中加入你的活動。
 server-privacy-done = 完成
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } 則已封鎖的訊息
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } 則已忽略的訊息
+# Context: folded_messages
+timeline-folded-messages-show = 顯示訊息
+# Context: folded_messages
+timeline-folded-messages-hide = 隱藏訊息
