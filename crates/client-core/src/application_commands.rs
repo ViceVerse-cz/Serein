@@ -132,7 +132,8 @@ impl State {
 								matches!(
 									u.kind,
 									model::AccountKind::Bot
-										| model::AccountKind::App | model::AccountKind::VerifiedBot
+										| model::AccountKind::App
+										| model::AccountKind::VerifiedBot
 								)
 							})
 					}
@@ -420,7 +421,8 @@ mod tests {
 						10,
 						p::VIEW_CHANNEL
 							| p::USE_APPLICATION_COMMANDS
-							| p::SEND_MESSAGES | p::SEND_MESSAGES_IN_THREADS,
+							| p::SEND_MESSAGES
+							| p::SEND_MESSAGES_IN_THREADS,
 					),
 				})
 				.unwrap();

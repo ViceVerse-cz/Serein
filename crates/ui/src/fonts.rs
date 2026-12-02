@@ -1661,7 +1661,8 @@ mod tests {
 		assert!(
 			CJK_ZSTD.len()
 				+ ARABIC.len()
-				+ MATH.len() + SYMBOLS.len()
+				+ MATH.len()
+				+ SYMBOLS.len()
 				+ INTER.len()
 				+ INTER_MEDIUM.len()
 				+ INTER_SEMIBOLD.len()

@@ -870,7 +870,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "storage"
 			| "updates"
 			| "general"
-			| "chat" | "language"
+			| "chat"
+			| "language"
 			| "notifications"
 			| "keybinds"
 			| "extensions"
@@ -884,7 +885,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "server-invites"
 			| "server-integrations"
 			| "server-audit-log"
-			| "forum" | "forum-post"
+			| "forum"
+			| "forum-post"
 			| "forum-gallery"
 			| "forum-settings"
 			| "friends"
@@ -1213,7 +1215,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					&& matches!(
 						call.phase,
 						client_core::voice::Phase::Connected | client_core::voice::Phase::Waiting
-					) && !call.muted
+					)
+					&& !call.muted
 					&& !call.deafened
 					&& !call.server_muted
 					&& !call.server_deafened
@@ -1241,9 +1244,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			} else if matches!(
 				page.as_str(),
 				"member-tags"
-					| "dm-tags" | "dm-intro"
+					| "dm-tags"
+					| "dm-intro"
 					| "channel-intro"
-					| "post-intro" | "markdown"
+					| "post-intro"
+					| "markdown"
 					| "channel-links"
 					| "channel-link-replies"
 					| "embeds"

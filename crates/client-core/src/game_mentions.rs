@@ -85,7 +85,8 @@ impl Catalog {
 							.map(|g| {
 								g.name.capacity() + g.icon.as_ref().map_or(0, String::capacity)
 							})
-							.sum::<usize>() <= MAX_BYTES
+							.sum::<usize>()
+						<= MAX_BYTES
 					&& games.iter().all(|game| {
 						game.id.0 != 0
 							&& !game.name.is_empty()
@@ -93,7 +94,8 @@ impl Catalog {
 							&& !game.name.chars().any(|c| {
 								c.is_control()
 									|| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-							}) && game.icon.as_deref().is_none_or(model::valid_avatar_hash)
+							})
+							&& game.icon.as_deref().is_none_or(model::valid_avatar_hash)
 					})
 			})
 			.unwrap_or_default();

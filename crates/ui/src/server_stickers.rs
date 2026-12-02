@@ -158,8 +158,8 @@ impl StickersUi {
 					!state.server_admin.pending,
 					egui::Button::new(crate::i18n::translate("server-stickers-show-reload")),
 				)
-				.clicked() && let Some(command) =
-				state.request_server_admin(guild, Action::LoadStickers)
+				.clicked()
+				&& let Some(command) = state.request_server_admin(guild, Action::LoadStickers)
 			{
 				commands.push(command);
 				self.error = None;
@@ -245,17 +245,18 @@ impl StickersUi {
 							)
 						})
 						.inner
-						.clicked() && let Some(command) = state.request_server_admin(
-						guild,
-						Action::CreateSticker {
-							name: upload.name.trim().to_owned(),
-							description: upload.description.trim().to_owned(),
-							tags: upload.tags.trim().to_owned(),
-							filename: upload.filename.clone(),
-							content_type: "image/png".into(),
-							file: upload.file.clone(),
-						},
-					) {
+						.clicked()
+						&& let Some(command) = state.request_server_admin(
+							guild,
+							Action::CreateSticker {
+								name: upload.name.trim().to_owned(),
+								description: upload.description.trim().to_owned(),
+								tags: upload.tags.trim().to_owned(),
+								filename: upload.filename.clone(),
+								content_type: "image/png".into(),
+								file: upload.file.clone(),
+							},
+						) {
 						self.submitted_upload = true;
 						commands.push(command);
 					}

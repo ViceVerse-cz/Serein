@@ -10,7 +10,8 @@ impl State {
 				self.selected == Some(m.channel)
 					&& self.can_read_history(m.channel)
 					&& matches!(m.kind, 0 | 19 | 20 | 23)
-					&& !m.ephemeral && !m.unsupported
+					&& !m.ephemeral
+					&& !m.unsupported
 					&& !m.extra_content.poll
 			})
 	}

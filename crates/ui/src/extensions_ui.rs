@@ -653,6 +653,14 @@ struct Consent {
 	entry: ExtensionEntry,
 	grants: Vec<Capability>,
 }
+/// An open plugin settings dialog. Its pages are the plugin's panel actions: the shown one runs
+/// as the dialog opens and its returned panel renders inline, with no button in between.
+struct SettingsView {
+	id: String,
+	page: Option<String>,
+	loading: bool,
+	failed: bool,
+}
 struct ResultPanel {
 	id: String,
 	context: ExtensionContext,
@@ -676,6 +684,8 @@ fn result_invocation(result: &ResultPanel, action: String) -> Invocation {
 
 /// Card chrome under the 16:9 preview: badges, title, blurb and the action row.
 const CARD_BODY: f32 = 196.0;
+/// Height of a plugin card: padding, icon row, tags and two description lines.
+const PLUGIN_CARD: f32 = 154.0;
 const CARD_RADIUS: u8 = 12;
 const FOOTER_HEIGHT: f32 = 34.0;
 
@@ -684,6 +694,8 @@ const FOOTER_HEIGHT: f32 = 34.0;
 const MAX_PREVIEWS: usize = 24;
 /// Background changes waiting for the next frame; more are dropped until the queue drains.
 pub(crate) const MAX_BACKGROUND_EFFECTS: usize = 16;
+/// Notices waiting for the toast stack, which itself shows only a few.
+const MAX_NOTICES: usize = 8;
 struct PreviewImage {
 	image: Option<egui::ColorImage>,
 	texture: Option<egui::TextureHandle>,
@@ -695,7 +707,12 @@ pub struct ExtensionUi {
 	pub proxy_auth: crate::proxy_auth::Form,
 	pub active_theme: Option<String>,
 	pub entries: Vec<ExtensionEntry>,
-	pub status: String,
+	/// The plugin whose settings dialog is open.
+	settings_view: Option<SettingsView>,
+	/// A settings dialog asked for by a card or the details dialog, opened next frame.
+	pending_settings: Option<String>,
+	/// Outcomes waiting to be shown as toasts, oldest first; see [`Self::notify`].
+	notices: std::collections::VecDeque<(design::Level, String)>,
 	pub busy: bool,
 	pub catalog_refreshing: bool,
 	pub requests: Vec<ExtensionRequest>,
@@ -760,8 +777,6 @@ impl ExtensionUi {
 			&& package.theme.is_some()
 		{
 			self.gallery_preview = preview.then(|| package.manifest.name.clone());
-			// Gallery notices such as a finished removal do not belong in the editor.
-			self.status.clear();
 			self.theme_editor = Some(if local_theme {
 				crate::theme_editor::ThemeEditor::edit(package, image, cover)
 			} else {
@@ -984,12 +999,6 @@ impl ExtensionUi {
 		let Some(mut editor) = self.theme_editor.take() else {
 			return;
 		};
-		if !self.status.is_empty() {
-			design::card(ui, |ui| {
-				ui.add(egui::Label::new(&self.status).wrap());
-			});
-			ui.add_space(12.0);
-		}
 		let mut requests = Vec::new();
 		let close = editor.show(ui, self.busy, &mut requests);
 		for request in requests {
@@ -1185,7 +1194,10 @@ impl ExtensionUi {
 		});
 		if let Some((action, target, context)) = chosen {
 			if !context.is_current(state) {
-				self.status = "Menu action discarded because the account changed.".into();
+				self.notify(
+					design::Level::Warning,
+					"Menu action discarded because the account changed.",
+				);
 				return;
 			}
 			self.queue(
@@ -1213,6 +1225,7 @@ impl ExtensionUi {
 			self.query.clear();
 			self.enlarged = None;
 			self.details = None;
+			self.settings_view = None;
 		}
 	}
 	pub fn receive_preview(&mut self, id: String, image: Option<egui::ColorImage>) {
@@ -1293,11 +1306,8 @@ impl ExtensionUi {
 		if !ui.is_rect_visible(rect) {
 			return;
 		}
-		if entry.cover_image.is_none()
-			&& (entry.theme_preview.is_some()
-				|| entry.manifest.capabilities.iter().any(|cap| {
-					matches!(cap, Capability::DeletedMessages | Capability::ImageSharing)
-				})) {
+		// A theme without artwork draws its own palette; the click previews it live.
+		if entry.cover_image.is_none() && entry.theme_preview.is_some() {
 			draw_native_preview(ui, rect, entry, radius);
 			let response = ui.interact(
 				rect,
@@ -1343,7 +1353,8 @@ impl ExtensionUi {
 				.previews
 				.values()
 				.filter(|preview| preview.loading)
-				.count() < 4
+				.count()
+				< 4
 			&& self.reserve_preview(id)
 		{
 			self.queue(ui.ctx(), ExtensionRequest::Preview { id: id.clone() });
@@ -1446,89 +1457,27 @@ impl ExtensionUi {
 			colors.muted,
 		);
 	}
+	/// An enlarged catalog image opens in the same full-window viewer as chat images.
 	fn preview_modal(&mut self, ctx: &egui::Context) {
 		let Some(id) = self.enlarged.clone() else {
 			return;
 		};
-		let Some(entry) = self.entries.iter().find(|entry| entry.manifest.id == id) else {
-			self.enlarged = None;
-			return;
-		};
+		let entry = self.entries.iter().find(|entry| entry.manifest.id == id);
 		let texture = self.previews.get(&id).and_then(|p| p.texture.as_ref());
-		let native = entry.cover_image.is_none()
-			&& (entry.theme_preview.is_some()
-				|| entry.manifest.capabilities.iter().any(|cap| {
-					matches!(cap, Capability::DeletedMessages | Capability::ImageSharing)
-				}));
-		if texture.is_none() && !native {
-			self.enlarged = None;
-			return;
-		}
-		let pad = crate::dialog::PAD * 2.0;
-		// Room left for the shared header, captions and footer strip around the artwork.
-		let available = ctx.content_rect().size() - egui::vec2(64.0 + pad, 240.0);
-		let artwork = if native {
-			let width = available
-				.x
-				.clamp(1.0, 800.0)
-				.min((available.y * 16.0 / 9.0).max(1.0));
-			egui::vec2(width, width * 9.0 / 16.0)
-		} else if let Some(texture) = texture {
-			let source = texture.resolution_vec2().max(egui::vec2(1.0, 1.0));
-			let bounds = available.max(egui::vec2(1.0, 1.0));
-			source * (bounds.x / source.x).min(bounds.y / source.y)
-		} else {
-			egui::Vec2::ZERO
+		let open = match (entry, texture) {
+			(Some(entry), Some(texture)) => crate::attachments::texture_viewer(
+				ctx,
+				texture,
+				&entry.manifest.name,
+				&format!(
+					"{} {}",
+					crate::i18n::translate("extensions-ui-card-body-by"),
+					entry.manifest.author
+				),
+			),
+			_ => false,
 		};
-		let mut close = false;
-		let response = crate::dialog::Dialog::new("extension-preview-modal", &entry.manifest.name)
-			.width((artwork.x + pad).max(320.0))
-			.show(ctx, |d| {
-				d.content(|ui| {
-					if native {
-						let (rect, _) = ui.allocate_exact_size(artwork, egui::Sense::hover());
-						draw_native_preview(ui, rect, entry, egui::CornerRadius::same(8));
-						if entry.manifest.kind != ExtensionKind::Theme {
-							crate::dialog::hint(
-								ui,
-								if entry
-									.manifest
-									.capabilities
-									.contains(&Capability::ImageSharing)
-								{
-									"extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images"
-								} else {
-									"extensions-ui-preview-modal-example-deleted-message-appearance"
-								},
-							);
-						}
-					} else if let Some(texture) = texture {
-						ui.add(
-							egui::Image::new(texture)
-								.fit_to_exact_size(artwork)
-								.corner_radius(8),
-						);
-						if entry.manifest.kind != ExtensionKind::Theme {
-							crate::dialog::hint(ui, "extensions-ui-preview-modal-creator-preview");
-						}
-					}
-					if entry.manifest.kind == ExtensionKind::Theme {
-						crate::dialog::hint(ui, &format!("by {}", entry.manifest.author));
-						if !entry.description.is_empty() {
-							ui.add(egui::Label::new(&entry.description).wrap());
-						}
-					}
-				});
-				d.footer(|ui| {
-					close = crate::dialog::action(
-						ui,
-						"extensions-ui-preview-modal-close-preview",
-						crate::dialog::Action::Neutral,
-					)
-					.clicked();
-				});
-			});
-		if close || response.close {
+		if !open {
 			self.enlarged = None;
 		}
 	}
@@ -1542,6 +1491,50 @@ impl ExtensionUi {
 			self.details = Some(id.into());
 		}
 	}
+	/// Opens `id`'s settings and loads its first page.
+	pub(crate) fn open_settings(&mut self, ctx: &egui::Context, state: &State, id: &str) {
+		let Some(entry) = self.entries.iter().find(|entry| {
+			entry.manifest.id == id
+				&& entry.manifest.kind == ExtensionKind::Plugin
+				&& entry.enabled
+				&& !entry.cleanup_pending
+		}) else {
+			return;
+		};
+		let page = entry
+			.manifest
+			.actions
+			.iter()
+			.find(|action| action.surface == Surface::Panel)
+			.map(|action| action.id.clone());
+		self.details = None;
+		self.enlarged = None;
+		self.result = None;
+		self.settings_view = Some(SettingsView {
+			id: id.into(),
+			page: None,
+			loading: false,
+			failed: false,
+		});
+		if let Some(page) = page {
+			self.load_settings_page(ctx, state, page);
+		}
+	}
+	/// Shows `page` in the open settings dialog, running its panel action for fresh contents.
+	fn load_settings_page(&mut self, ctx: &egui::Context, state: &State, page: String) {
+		let Some(id) = self.settings_view.as_ref().map(|view| view.id.clone()) else {
+			return;
+		};
+		self.result = None;
+		let queued = self.requests.len();
+		self.invoke_panel(ctx, state, id, page.clone());
+		let started = self.requests.len() > queued;
+		if let Some(view) = self.settings_view.as_mut() {
+			view.page = Some(page);
+			view.loading = started;
+			view.failed = !started;
+		}
+	}
 	pub fn offer_import(&mut self, entry: ExtensionEntry) {
 		self.enlarged = None;
 		self.details = None;
@@ -1550,17 +1543,42 @@ impl ExtensionUi {
 			grants: vec![],
 		});
 	}
+	/// Whether a plugin settings dialog is open, so its results stay over app Settings.
+	pub(crate) fn settings_open(&self) -> bool {
+		self.settings_view.is_some()
+	}
 	pub(crate) fn has_result(&self) -> bool {
 		self.result.is_some() || self.error.is_some()
 	}
+	/// Queues an outcome for the app's toasts. Bounded: the oldest notice gives way.
+	pub fn notify(&mut self, level: design::Level, text: impl Into<String>) {
+		let text: String = text.into().chars().take(512).collect();
+		if text.is_empty() {
+			return;
+		}
+		if self.notices.len() >= MAX_NOTICES {
+			self.notices.pop_front();
+		}
+		self.notices.push_back((level, text));
+	}
+	/// Notices since the last call, oldest first, for the app's toast stack.
+	pub(crate) fn take_notices(&mut self) -> std::collections::VecDeque<(design::Level, String)> {
+		std::mem::take(&mut self.notices)
+	}
 	pub fn report_error(&mut self, message: String) {
 		let message: String = message.chars().take(512).collect();
-		self.status = message.clone();
-		self.error = if self.theme_editor_visible && self.theme_editor.is_some() {
-			None
+		if let Some(view) = self.settings_view.as_mut().filter(|view| view.loading) {
+			view.loading = false;
+			view.failed = true;
+		}
+		// The error dialog states it where one can show; the theme editor keeps working
+		// under a toast instead.
+		if self.theme_editor_visible && self.theme_editor.is_some() {
+			self.error = None;
+			self.notify(design::Level::Error, message);
 		} else {
-			Some(message)
-		};
+			self.error = Some(message);
+		}
 	}
 	pub fn reset_runtime(&mut self) {
 		self.catalog_refreshing = false;
@@ -1569,6 +1587,8 @@ impl ExtensionUi {
 		self.error = None;
 		self.result = None;
 		self.details = None;
+		self.settings_view = None;
+		self.pending_settings = None;
 		self.consent = None;
 		self.requests.clear();
 		self.previews.clear();
@@ -1613,8 +1633,10 @@ impl ExtensionUi {
 	) {
 		let room = MAX_BACKGROUND_EFFECTS.saturating_sub(self.background.len());
 		if effects.len() > room {
-			self.status =
-				format!("Background changes from {id} were dropped: too many are waiting");
+			self.notify(
+				design::Level::Warning,
+				format!("Background changes from {id} were dropped: too many are waiting"),
+			);
 		}
 		self.background
 			.extend(effects.iter().take(room).map(|effect| {
@@ -1821,12 +1843,20 @@ impl ExtensionUi {
 		state: &State,
 	) {
 		if !context.is_current(state) {
-			self.status = "Result discarded because the conversation or draft changed.".into();
+			self.notify(
+				design::Level::Warning,
+				"Result discarded because the conversation or draft changed.",
+			);
 			return;
 		}
 		invocation.storage = None;
 		invocation.app = None;
 		output.storage = None;
+		match self.settings_view.as_mut() {
+			Some(view) if view.id == id => view.loading = false,
+			Some(_) => self.settings_view = None,
+			None => {}
+		}
 		self.result = Some(ResultPanel {
 			id,
 			invocation,
@@ -1845,23 +1875,26 @@ impl ExtensionUi {
 				extensions::MAX_PLUGINS * 2
 			} else {
 				4
-			} && request_bytes(&request)
-			.saturating_add(self.requests.iter().map(request_bytes).sum::<usize>())
-			<= if matches!(
-				request,
-				ExtensionRequest::SaveTheme { .. }
-					| ExtensionRequest::ExportTheme { .. }
-					| ExtensionRequest::PreviewTheme { .. }
-			) {
-				2 * extensions::MAX_PACKAGE_BYTES
-			} else {
-				4 * extensions::MAX_IO_BYTES
-			} {
+			}
+			&& request_bytes(&request)
+				.saturating_add(self.requests.iter().map(request_bytes).sum::<usize>())
+				<= if matches!(
+					request,
+					ExtensionRequest::SaveTheme { .. }
+						| ExtensionRequest::ExportTheme { .. }
+						| ExtensionRequest::PreviewTheme { .. }
+				) {
+					2 * extensions::MAX_PACKAGE_BYTES
+				} else {
+					4 * extensions::MAX_IO_BYTES
+				} {
 			self.requests.push(request);
 			ctx.request_repaint();
 		} else {
-			self.status =
-				"Extensions are busy. Try again after the current action finishes.".into();
+			self.notify(
+				design::Level::Warning,
+				"Extensions are busy. Try again after the current action finishes.",
+			);
 		}
 	}
 	pub(crate) fn message_actions(&self) -> Arc<Vec<MenuAction>> {
@@ -2034,7 +2067,9 @@ impl ExtensionUi {
 				.stroke(egui::Stroke::new(1.0, colors.border))
 				.inner_margin(egui::Margin::symmetric(10, 0))
 				.show(ui, |ui| {
-					ui.set_width(field - 20.0);
+					// Margins plus the 1px stroke on each side; any less and the last
+					// button wraps onto its own row.
+					ui.set_width(field - 22.0);
 					ui.set_height(height);
 					ui.horizontal_centered(|ui| {
 						ui.spacing_mut().item_spacing.x = 8.0;
@@ -2112,7 +2147,6 @@ impl ExtensionUi {
 				)
 				.clicked()
 				{
-					self.status.clear();
 					self.theme_editor = Some(crate::theme_editor::ThemeEditor::new());
 				}
 				let more =
@@ -2128,7 +2162,6 @@ impl ExtensionUi {
 						)
 						.clicked()
 					{
-						self.status.clear();
 						self.queue(ui.ctx(), ExtensionRequest::Import);
 						ui.close();
 					}
@@ -2142,7 +2175,6 @@ impl ExtensionUi {
 						.clicked()
 					{
 						self.previews.clear();
-						self.status.clear();
 						self.queue(ui.ctx(), ExtensionRequest::RefreshCatalog);
 						ui.close();
 					}
@@ -2163,7 +2195,6 @@ impl ExtensionUi {
 			.clicked()
 			{
 				self.previews.clear();
-				self.status.clear();
 				self.queue(ui.ctx(), ExtensionRequest::RefreshCatalog);
 			}
 			if toolbar_button(
@@ -2179,54 +2210,9 @@ impl ExtensionUi {
 			))
 			.clicked()
 			{
-				self.status.clear();
 				self.queue(ui.ctx(), ExtensionRequest::Import);
 			}
 		});
-		if !self.status.is_empty() {
-			ui.add_space(10.0);
-			let mut dismiss = false;
-			egui::Frame::new()
-				.fill(colors.raised)
-				.corner_radius(9)
-				.stroke(egui::Stroke::new(1.0, colors.border))
-				.inner_margin(egui::Margin::symmetric(12, 9))
-				.show(ui, |ui| {
-					ui.set_width((ui.available_width() - 24.0).max(1.0));
-					ui.horizontal_top(|ui| {
-						ui.spacing_mut().item_spacing.x = 8.0;
-						let text = (ui.available_width() - 24.0).max(1.0);
-						ui.allocate_ui(egui::vec2(text, 0.0), |ui| {
-							ui.add(
-								egui::Label::new(
-									egui::RichText::new(&self.status)
-										.size(12.5)
-										.color(colors.text),
-								)
-								.wrap(),
-							);
-						});
-						let (rect, response) =
-							ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::click());
-						icons::paint(
-							ui.painter(),
-							icons::Icon::Close,
-							rect,
-							if response.hovered() {
-								colors.text_strong
-							} else {
-								colors.muted
-							},
-						);
-						dismiss = response
-							.on_hover_text(crate::i18n::translate("extensions-ui-toolbar-dismiss"))
-							.clicked();
-					});
-				});
-			if dismiss {
-				self.status.clear();
-			}
-		}
 	}
 	pub(crate) fn settings(&mut self, ui: &mut egui::Ui, state: &State) {
 		self.theme_editor_visible = self.themes;
@@ -2248,7 +2234,6 @@ impl ExtensionUi {
 		ui.add_space(14.0);
 		let mut enable = None;
 		let mut disable = None;
-		let mut invoke = None;
 		let query = self.query.trim().to_lowercase();
 		let entries: Vec<_> = self
 			.entries
@@ -2297,7 +2282,29 @@ impl ExtensionUi {
 		let placeholder = entries.is_empty() && self.catalog_refreshing && query.is_empty();
 		let themes = self.themes;
 		let mut visible = Vec::new();
+		if !themes {
+			self.plugin_catalog(
+				ui,
+				&colors,
+				&entries,
+				placeholder,
+				&mut enable,
+				&mut disable,
+			);
+		}
+		// Installed themes, the active one first, lead the catalog.
+		let mut entries = entries;
+		if themes {
+			entries.sort_by_key(|index| {
+				let entry = &self.entries[*index];
+				let active = self.active_theme.as_deref() == Some(entry.manifest.id.as_str());
+				(!active, !(entry.enabled || entry.cleanup_pending))
+			});
+		}
 		ui.vertical(|ui| {
+			if !themes {
+				return;
+			}
 			ui.spacing_mut().item_spacing.y = gap;
 			if placeholder {
 				let rows = crate::skeleton::visible_count(ui, row_height + gap, 4);
@@ -2379,7 +2386,8 @@ impl ExtensionUi {
 			.previews
 			.values()
 			.filter(|preview| preview.loading)
-			.count() < 4
+			.count()
+			< 4
 			&& self
 				.previews
 				.values()
@@ -2447,7 +2455,7 @@ impl ExtensionUi {
 				});
 		}
 		self.preview_modal(ui.ctx());
-		self.details_modal(ui.ctx(), &mut enable, &mut disable, &mut invoke);
+		self.details_modal(ui.ctx(), &mut enable, &mut disable);
 		if let Some(entry) = enable {
 			self.offer_import(entry);
 		}
@@ -2455,17 +2463,331 @@ impl ExtensionUi {
 			self.remove_runtime(&id);
 			self.queue(ui.ctx(), ExtensionRequest::Disable { id });
 		}
-		if let Some((id, action)) = invoke {
-			self.invoke_panel(ui.ctx(), state, id, action);
+		if let Some(id) = self.pending_settings.take() {
+			self.open_settings(ui.ctx(), state, &id);
 		}
 		self.consent_modal(ui.ctx(), &colors);
 	}
+	/// Plugin catalog: enabled plugins first, then the rest, as compact cards without images.
+	fn plugin_catalog(
+		&mut self,
+		ui: &mut egui::Ui,
+		colors: &design::Palette,
+		entries: &[usize],
+		placeholder: bool,
+		enable: &mut Option<ExtensionEntry>,
+		disable: &mut Option<String>,
+	) {
+		let gap = 12.0;
+		let columns = if ui.available_width() >= 900.0 {
+			3
+		} else if ui.available_width() >= 520.0 {
+			2
+		} else {
+			1
+		};
+		let width = ((ui.available_width() - gap * (columns - 1) as f32) / columns as f32).max(1.0);
+		if placeholder {
+			let rows = crate::skeleton::visible_count(ui, PLUGIN_CARD + gap, 4);
+			catalog_placeholder(
+				ui,
+				false,
+				(columns, rows),
+				egui::vec2(width, PLUGIN_CARD),
+				gap,
+			);
+			return;
+		}
+		let (on, off): (Vec<usize>, Vec<usize>) = entries.iter().copied().partition(|index| {
+			let entry = &self.entries[*index];
+			entry.enabled || entry.cleanup_pending
+		});
+		for (title, group) in [
+			("extensions-ui-card-body-enabled", on),
+			("extensions-ui-section-available", off),
+		] {
+			if group.is_empty() {
+				continue;
+			}
+			ui.horizontal(|ui| {
+				ui.spacing_mut().item_spacing.x = 8.0;
+				ui.label(
+					design::semibold(ui, crate::i18n::translate(title), 15.0)
+						.color(colors.text_strong),
+				);
+				badge(
+					ui,
+					&group.len().to_string(),
+					colors.muted,
+					design::mix(colors.raised, colors.text, 0.08),
+				);
+			});
+			ui.add_space(10.0);
+			ui.vertical(|ui| {
+				ui.spacing_mut().item_spacing.y = gap;
+				for row in group.chunks(columns) {
+					let row_rect = egui::Rect::from_min_size(
+						ui.cursor().min,
+						egui::vec2(ui.available_width(), PLUGIN_CARD),
+					);
+					if !ui.is_rect_visible(row_rect) {
+						ui.allocate_space(row_rect.size());
+						continue;
+					}
+					ui.horizontal_top(|ui| {
+						ui.spacing_mut().item_spacing.x = gap;
+						for index in row {
+							let entry = self.entries[*index].clone();
+							ui.push_id(&entry.manifest.id, |ui| {
+								self.plugin_card(ui, colors, &entry, width, enable, disable);
+							});
+						}
+					});
+				}
+			});
+			ui.add_space(24.0);
+		}
+	}
+
+	/// One plugin: icon, name, creator and a switch on top, then tags and the description.
+	/// The card opens the details dialog; the switch enables (after review) or disables.
+	fn plugin_card(
+		&mut self,
+		ui: &mut egui::Ui,
+		colors: &design::Palette,
+		entry: &ExtensionEntry,
+		width: f32,
+		enable: &mut Option<ExtensionEntry>,
+		disable: &mut Option<String>,
+	) {
+		let (rect, card) =
+			ui.allocate_exact_size(egui::vec2(width, PLUGIN_CARD), egui::Sense::click());
+		if !ui.is_rect_visible(rect) {
+			return;
+		}
+		let name = &entry.manifest.name;
+		card.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+		let switched = entry.enabled || entry.cleanup_pending;
+		let running = entry.enabled && !entry.cleanup_pending;
+		let hot = card.hovered() || card.has_focus();
+		let painter = ui.painter();
+		painter.rect(
+			rect,
+			CARD_RADIUS,
+			if hot {
+				design::mix(colors.raised, colors.text, 0.04)
+			} else {
+				colors.raised
+			},
+			egui::Stroke::new(
+				1.0,
+				if card.has_focus() {
+					colors.accent
+				} else if hot {
+					design::mix(colors.border, colors.text, 0.18)
+				} else {
+					colors.border
+				},
+			),
+			egui::StrokeKind::Inside,
+		);
+		let inner = rect.shrink(16.0);
+		let tile = egui::Rect::from_min_size(inner.min, egui::Vec2::splat(40.0));
+		paint_plugin_icon(ui, tile, entry, colors, running);
+
+		let switch = egui::Rect::from_min_size(
+			egui::pos2(inner.right() - 36.0, tile.center().y - 10.0),
+			egui::vec2(36.0, 20.0),
+		);
+		let gear = (running && plugin_has_settings(&entry.manifest)).then(|| {
+			egui::Rect::from_center_size(
+				egui::pos2(switch.left() - 20.0, tile.center().y),
+				egui::Vec2::splat(28.0),
+			)
+		});
+		let text_left = tile.right() + 12.0;
+		let text_width =
+			(gear.map_or(switch.left(), |gear| gear.left()) - 8.0 - text_left).max(20.0);
+		let title = one_line(
+			ui,
+			name,
+			egui::FontId::new(15.0, design::semibold_family(ui.ctx())),
+			colors.text_strong,
+			text_width,
+		);
+		let creator = one_line(
+			ui,
+			&format!(
+				"{} {} · v{}",
+				crate::i18n::translate("extensions-ui-card-body-by"),
+				entry.manifest.author,
+				entry.manifest.version
+			),
+			egui::FontId::proportional(12.0),
+			colors.muted,
+			text_width,
+		);
+		let painter = ui.painter();
+		painter.galley(
+			egui::pos2(text_left, tile.top() + 1.0),
+			title,
+			colors.text_strong,
+		);
+		painter.galley(
+			egui::pos2(text_left, tile.top() + 22.0),
+			creator,
+			colors.muted,
+		);
+
+		// Status first so an update or pending cleanup is never pushed out by tags.
+		let mut chips: Vec<(String, egui::Color32, egui::Color32)> = Vec::new();
+		let tint = |color| design::mix(colors.raised, color, 0.16);
+		if entry.cleanup_pending {
+			chips.push((
+				crate::i18n::translate("extensions-ui-card-body-cleanup-pending"),
+				colors.warning,
+				tint(colors.warning),
+			));
+		} else if entry.update_available {
+			chips.push((
+				crate::i18n::translate("extensions-ui-card-body-update"),
+				colors.accent,
+				tint(colors.accent),
+			));
+		}
+		if !entry.reviewed {
+			chips.push((
+				crate::i18n::translate("extensions-ui-consent-modal-unreviewed"),
+				colors.warning,
+				tint(colors.warning),
+			));
+		}
+		let neutral = design::mix(colors.raised, colors.text, 0.08);
+		chips.extend(
+			plugin_tags(&entry.manifest)
+				.into_iter()
+				.map(|tag| (crate::i18n::translate(tag), colors.text, neutral)),
+		);
+		let chips_top = tile.bottom() + 12.0;
+		let mut x = inner.left();
+		for (text, foreground, background) in chips {
+			let galley = ui.painter().layout_no_wrap(
+				text,
+				egui::FontId::new(
+					11.5,
+					design::ink_family(ui, design::Weight::Regular, foreground, background),
+				),
+				foreground,
+			);
+			let size = galley.size() + egui::vec2(16.0, 7.0);
+			if x + size.x > inner.right() {
+				break;
+			}
+			let chip = egui::Rect::from_min_size(egui::pos2(x, chips_top), size);
+			ui.painter().rect_filled(chip, size.y / 2.0, background);
+			ui.painter()
+				.galley(chip.center() - galley.size() / 2.0, galley, foreground);
+			x += size.x + 6.0;
+		}
+
+		let description = if entry.description.is_empty() {
+			crate::i18n::translate("extensions-ui-details-modal-no-description")
+		} else {
+			entry.description.clone()
+		};
+		let mut job = egui::text::LayoutJob::simple(
+			description,
+			egui::FontId::proportional(13.0),
+			if entry.description.is_empty() {
+				colors.muted
+			} else {
+				colors.text
+			},
+			inner.width(),
+		);
+		job.wrap.max_rows = 2;
+		job.wrap.overflow_character = Some('…');
+		let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+		ui.painter().galley(
+			egui::pos2(inner.left(), chips_top + 34.0),
+			galley,
+			colors.text,
+		);
+
+		if let Some(gear) = gear {
+			let response = ui.interact(gear, ui.scope_id().with("settings"), egui::Sense::click());
+			let hot = response.hovered() || response.has_focus();
+			if hot {
+				ui.painter().rect_filled(gear, 7, colors.hover);
+				ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+			}
+			icons::paint(
+				ui.painter(),
+				icons::Icon::Gear,
+				gear.shrink(6.0),
+				if hot {
+					colors.text_strong
+				} else {
+					colors.muted
+				},
+			);
+			let label = crate::i18n::translate("extensions-ui-settings-open");
+			response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+			if icons::immediate_tooltip(response, &label).clicked() {
+				self.pending_settings = Some(entry.manifest.id.clone());
+			}
+		}
+
+		let enabled = !self.busy;
+		let response = ui.interact(
+			switch.expand(4.0),
+			ui.scope_id().with("switch"),
+			if enabled {
+				egui::Sense::click()
+			} else {
+				egui::Sense::hover()
+			},
+		);
+		response.widget_info(|| {
+			egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, switched, name)
+		});
+		paint_switch(
+			ui,
+			switch,
+			response.id,
+			switched,
+			enabled,
+			response.has_focus(),
+		);
+		if enabled && response.hovered() {
+			ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+		}
+		let response = response.on_hover_text(crate::i18n::translate(if entry.cleanup_pending {
+			"extensions-ui-card-body-finish-removing-this-extension-and-its-local-data"
+		} else if switched {
+			"extensions-ui-details-modal-disable"
+		} else {
+			"extensions-ui-details-modal-review-enable"
+		}));
+		if response.clicked() {
+			if switched {
+				*disable = Some(entry.manifest.id.clone());
+			} else {
+				*enable = Some(entry.clone());
+			}
+		} else if card.clicked() {
+			self.open_details(&entry.manifest.id);
+		}
+		if card.hovered() {
+			ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+		}
+	}
+
 	fn details_modal(
 		&mut self,
 		ctx: &egui::Context,
 		enable: &mut Option<ExtensionEntry>,
 		disable: &mut Option<String>,
-		invoke: &mut Option<(String, String)>,
 	) {
 		let Some(id) = self.details.clone() else {
 			return;
@@ -2480,212 +2802,362 @@ impl ExtensionUi {
 			return;
 		};
 		let colors = design::palette_for(ctx);
-		let panel_actions: Vec<_> = entry
-			.manifest
-			.actions
-			.iter()
-			.filter(|action| action.surface == Surface::Panel)
-			.cloned()
-			.collect();
-		let usable = entry.enabled && !entry.cleanup_pending && !self.busy;
+		let configurable =
+			entry.enabled && !entry.cleanup_pending && plugin_has_settings(&entry.manifest);
+		let mut settings = false;
 		let mut close = false;
+		let mut update = false;
+		let subtitle = format!(
+			"{} {} · v{}",
+			crate::i18n::translate("extensions-ui-card-body-by"),
+			entry.manifest.author,
+			entry.manifest.version
+		);
 		let response = crate::dialog::Dialog::new("extension-details", &entry.manifest.name)
-			.subtitle(crate::i18n::translate(
-				"extensions-ui-details-modal-package-information-and-native-tools",
-			))
-			.width(560.0)
-			.show(ctx, |d| {
-				d.scroll(220.0, |ui| {
-					ui.spacing_mut().item_spacing.y = 10.0;
-					ui.add(
-						egui::Label::new(if entry.description.is_empty() {
-							crate::i18n::translate("extensions-ui-details-modal-no-description")
-						} else {
-							entry.description.clone()
-						})
-						.wrap(),
-					);
-					ui.horizontal_wrapped(|ui| {
-						ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
-						if entry.reviewed {
-							badge(
-								ui,
-								&crate::i18n::translate("extensions-ui-consent-modal-reviewed"),
-								colors.positive,
-								design::mix(colors.raised, colors.positive, 0.16),
-							);
-						} else {
-							badge(
-								ui,
-								&crate::i18n::translate("extensions-ui-consent-modal-unreviewed"),
-								colors.warning,
-								design::mix(colors.raised, colors.warning, 0.16),
-							);
-						}
-						if entry.cleanup_pending {
-							badge(
-								ui,
-								&crate::i18n::translate("extensions-ui-card-body-cleanup-pending"),
-								colors.warning,
-								design::mix(colors.raised, colors.warning, 0.16),
-							);
-						} else if entry.enabled {
-							badge(
-								ui,
-								&crate::i18n::translate("extensions-ui-card-body-enabled"),
-								colors.positive,
-								design::mix(colors.raised, colors.positive, 0.16),
-							);
-						}
-						if entry.update_available {
-							badge(
-								ui,
-								&crate::i18n::translate("extensions-ui-card-body-update"),
-								colors.accent,
-								design::mix(colors.raised, colors.accent, 0.2),
-							);
-						}
-					});
-					for (label, value) in [
-						(
-							"extensions-ui-details-modal-author",
-							entry.manifest.author.as_str(),
-						),
-						(
-							"extensions-ui-details-modal-version",
-							entry.manifest.version.as_str(),
-						),
-						(
-							"extensions-ui-details-modal-license",
-							entry.manifest.license.as_str(),
-						),
-						("extensions-ui-details-modal-plugin-id", id.as_str()),
-					] {
-						ui.add(
-							egui::Label::new(
-								egui::RichText::new(format!(
-									"{}: {value}",
-									crate::i18n::translate(label)
-								))
-								.size(12.5)
-								.color(colors.text),
-							)
-							.wrap(),
-						);
-					}
-					if !entry.manifest.source.is_empty() {
-						ui.hyperlink_to(
-							crate::i18n::translate("extensions-ui-consent-modal-view-source"),
-							&entry.manifest.source,
-						);
-					}
-					ui.separator();
-					ui.label(design::eyebrow(
-						ui,
-						crate::i18n::translate("extensions-ui-details-modal-capabilities"),
-						colors.muted,
-					));
-					if entry.manifest.capabilities.is_empty() {
-						crate::dialog::hint(ui, "extensions-ui-details-modal-no-capabilities");
-					} else {
-						for capability in &entry.manifest.capabilities {
-							ui.add(egui::Label::new(capability_label(*capability)).wrap());
-						}
-					}
-					ui.separator();
-					ui.label(design::eyebrow(
-						ui,
-						crate::i18n::translate("extensions-ui-details-modal-settings-and-tools"),
-						colors.muted,
-					));
-					if entry.manifest.actions.iter().any(|action| {
-						matches!(action.surface, Surface::Message | Surface::Composer)
-							|| action.surface.is_context_menu()
-					}) {
-						let mut loose = !self.grouped.contains(&id);
-						if ui
-							.checkbox(
-								&mut loose,
-								crate::i18n::translate("extensions-ui-card-body-ungrouped"),
-							)
-							.on_hover_text(crate::i18n::translate(
-								"extensions-ui-card-body-ungrouped-hint",
-							))
-							.changed()
-						{
-							if loose {
-								self.grouped.remove(&id);
-							} else {
-								self.keep_grouped(id.clone());
-							}
-							self.rebuild_actions();
-						}
-					}
-					if panel_actions.is_empty() {
-						crate::dialog::hint(ui, "extensions-ui-details-modal-no-panel-actions");
-					} else {
-						if !entry.enabled {
-							crate::dialog::hint(
-								ui,
-								"extensions-ui-details-modal-enable-to-use-tools",
-							);
-						}
-						ui.horizontal_wrapped(|ui| {
-							ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-							for action in &panel_actions {
-								if ui
-									.add_enabled(usable, egui::Button::new(&action.label))
-									.clicked()
-								{
-									*invoke = Some((id.clone(), action.id.clone()));
+			.width(600.0)
+			.show_with_toolbar(
+				ctx,
+				|d| {
+					d.scroll(220.0, |ui| {
+						// Room for the floating scroll bar beside the section frames.
+						egui::Frame::new()
+							.inner_margin(egui::Margin {
+								right: 12,
+								..egui::Margin::ZERO
+							})
+							.show(ui, |ui| {
+								ui.spacing_mut().item_spacing.y = 0.0;
+								ui.label(
+									egui::RichText::new(&subtitle)
+										.size(13.0)
+										.color(colors.muted),
+								);
+								ui.add_space(16.0);
+								if entry.cover_image.is_some() || entry.preview.is_some() {
+									let radius = egui::CornerRadius::same(10);
+									self.preview_image(ui, &entry, radius);
+									ui.add_space(16.0);
 								}
-							}
-						});
-					}
-				});
-				d.footer(|ui| {
-					close |= crate::dialog::action(
-						ui,
-						"extensions-ui-show-result-close",
-						crate::dialog::Action::Neutral,
-					)
-					.clicked();
-					if entry.cleanup_pending {
-						if crate::dialog::action(
-							ui,
-							"extensions-ui-details-modal-retry-cleanup",
-							crate::dialog::Action::Danger,
-						)
-						.clicked()
-						{
-							*disable = Some(id.clone());
-						}
-					} else if entry.enabled {
-						if crate::dialog::action(
-							ui,
-							"extensions-ui-details-modal-disable",
-							crate::dialog::Action::Danger,
-						)
-						.clicked()
-						{
-							*disable = Some(id.clone());
-						}
-					} else if ui
-						.add_enabled_ui(!self.busy, |ui| {
-							crate::dialog::action(
+								ui.add(
+									egui::Label::new(
+										egui::RichText::new(if entry.description.is_empty() {
+											crate::i18n::translate(
+												"extensions-ui-details-modal-no-description",
+											)
+										} else {
+											entry.description.clone()
+										})
+										.size(13.5)
+										.color(
+											if entry.description.is_empty() {
+												colors.muted
+											} else {
+												colors.text
+											},
+										),
+									)
+									.wrap(),
+								);
+								ui.add_space(12.0);
+								ui.horizontal_wrapped(|ui| {
+									ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+									for tag in plugin_tags(&entry.manifest) {
+										badge(
+											ui,
+											&crate::i18n::translate(tag),
+											colors.text,
+											design::mix(colors.raised, colors.text, 0.08),
+										);
+									}
+								});
+								if entry.enabled && entry.update_available {
+									ui.add_space(14.0);
+									egui::Frame::new()
+										.fill(design::mix(colors.chat, colors.accent, 0.1))
+										.stroke(egui::Stroke::new(
+											1.0,
+											design::mix(colors.border, colors.accent, 0.4),
+										))
+										.corner_radius(10)
+										.inner_margin(egui::Margin::symmetric(14, 10))
+										.show(ui, |ui| {
+											ui.set_width(ui.available_width());
+											ui.horizontal(|ui| {
+												ui.label(
+													egui::RichText::new(crate::i18n::translate(
+														"extensions-ui-card-body-review-the-new-release-before-it-replaces-this-version",
+													))
+													.size(13.0)
+													.color(colors.text_strong),
+												);
+												ui.with_layout(
+													egui::Layout::right_to_left(
+														egui::Align::Center,
+													),
+													|ui| {
+														update = ui
+															.add_enabled_ui(!self.busy, |ui| {
+																card_button(
+																	ui,
+																	"extensions-ui-card-body-update",
+																	egui::vec2(96.0, 30.0),
+																	colors.accent,
+																	egui::Stroke::NONE,
+																	colors.accent_text,
+																)
+															})
+															.inner
+															.clicked();
+													},
+												);
+											});
+										});
+								}
+
+								let capabilities = &entry.manifest.capabilities;
+								detail_section(
+									ui,
+									&colors,
+									&crate::i18n::translate(
+										"extensions-ui-details-modal-capabilities",
+									),
+									Some(capabilities.len()),
+									|ui| {
+										if capabilities.is_empty() {
+											crate::dialog::hint(
+												ui,
+												"extensions-ui-details-modal-no-capabilities",
+											);
+											return;
+										}
+										for (index, capability) in capabilities.iter().enumerate() {
+											if index > 0 {
+												ui.add_space(8.0);
+												let y = ui.cursor().top();
+												ui.painter().hline(
+													ui.max_rect().x_range(),
+													y,
+													egui::Stroke::new(1.0, colors.border),
+												);
+												ui.add_space(8.0);
+											}
+											ui.horizontal_top(|ui| {
+												ui.spacing_mut().item_spacing.x = 10.0;
+												let (icon, _) = ui.allocate_exact_size(
+													egui::Vec2::splat(16.0),
+													egui::Sense::hover(),
+												);
+												icons::paint(
+													ui.painter(),
+													icons::Icon::Lock,
+													icon,
+													colors.muted,
+												);
+												ui.add(
+													egui::Label::new(
+														egui::RichText::new(capability_label(
+															*capability,
+														))
+														.size(13.0)
+														.color(colors.text),
+													)
+													.wrap(),
+												);
+											});
+										}
+									},
+								);
+
+								detail_section(
+									ui,
+									&colors,
+									&crate::i18n::translate(
+										"extensions-ui-details-modal-information",
+									),
+									None,
+									|ui| {
+										egui::Grid::new("plugin-information")
+											.num_columns(2)
+											.spacing(egui::vec2(20.0, 10.0))
+											.min_col_width(110.0)
+											.show(ui, |ui| {
+												let key = |ui: &mut egui::Ui, label: &str| {
+													ui.label(
+														egui::RichText::new(
+															crate::i18n::translate(label),
+														)
+														.size(12.5)
+														.color(colors.muted),
+													);
+												};
+												let value = |ui: &mut egui::Ui, text: &str| {
+													ui.add(
+														egui::Label::new(
+															egui::RichText::new(text)
+																.size(13.0)
+																.color(colors.text_strong),
+														)
+														.truncate(),
+													)
+													.on_hover_text(text);
+												};
+												key(ui, "extensions-ui-details-modal-version");
+												value(ui, &entry.manifest.version);
+												ui.end_row();
+												key(ui, "extensions-ui-details-modal-author");
+												value(ui, &entry.manifest.author);
+												ui.end_row();
+												key(ui, "extensions-ui-details-modal-license");
+												value(ui, &entry.manifest.license);
+												ui.end_row();
+												if entry.download_bytes > 0 {
+													key(ui, "extensions-ui-details-modal-size");
+													value(
+														ui,
+														&crate::attachments::format_size(
+															entry.download_bytes,
+														),
+													);
+													ui.end_row();
+												}
+												key(ui, "extensions-ui-details-modal-plugin-id");
+												value(ui, &id);
+												ui.end_row();
+												if !entry.sha256.is_empty() {
+													key(ui, "extensions-ui-details-modal-checksum");
+													ui.add(
+														egui::Label::new(
+															egui::RichText::new(&entry.sha256)
+																.monospace()
+																.size(12.0)
+																.color(colors.text),
+														)
+														.truncate(),
+													)
+													.on_hover_text(&entry.sha256);
+													ui.end_row();
+												}
+												if !entry.manifest.source.is_empty() {
+													key(ui, "extensions-ui-details-modal-source");
+													let shown = entry
+														.manifest
+														.source
+														.trim_start_matches("https://")
+														.trim_end_matches('/');
+													ui.hyperlink_to(shown, &entry.manifest.source)
+														.on_hover_text(&entry.manifest.source);
+													ui.end_row();
+												}
+											});
+									},
+								);
+							});
+					});
+					d.footer(|ui| {
+						if entry.cleanup_pending {
+							if crate::dialog::action(
 								ui,
-								"extensions-ui-details-modal-review-enable",
-								crate::dialog::Action::Primary,
+								"extensions-ui-details-modal-retry-cleanup",
+								crate::dialog::Action::Danger,
 							)
-						})
-						.inner
-						.clicked()
-					{
-						*enable = Some(entry.clone());
-					}
-				});
-			});
-		if close || response.close || enable.is_some() || disable.is_some() || invoke.is_some() {
+							.clicked()
+							{
+								*disable = Some(id.clone());
+							}
+						} else if entry.enabled {
+							if crate::dialog::action(
+								ui,
+								"extensions-ui-details-modal-disable",
+								crate::dialog::Action::Danger,
+							)
+							.clicked()
+							{
+								*disable = Some(id.clone());
+							}
+						} else if ui
+							.add_enabled_ui(!self.busy, |ui| {
+								crate::dialog::action(
+									ui,
+									"extensions-ui-details-modal-review-enable",
+									crate::dialog::Action::Primary,
+								)
+							})
+							.inner
+							.clicked()
+						{
+							*enable = Some(entry.clone());
+						}
+						settings = configurable
+							&& crate::dialog::action(
+								ui,
+								"extensions-ui-settings-open",
+								crate::dialog::Action::Neutral,
+							)
+							.clicked();
+						close |= crate::dialog::action(
+							ui,
+							"extensions-ui-show-result-close",
+							crate::dialog::Action::Neutral,
+						)
+						.clicked();
+					});
+				},
+				|ui| {
+					// State and review sit beside the title as plain facts, not tags.
+					ui.spacing_mut().item_spacing.x = 6.0;
+					let (state, color) = if entry.cleanup_pending {
+						("extensions-ui-card-body-cleanup-pending", colors.warning)
+					} else if entry.enabled {
+						("extensions-ui-card-body-enabled", colors.positive)
+					} else {
+						("extensions-ui-status-disabled", colors.muted)
+					};
+					let (dot, _) =
+						ui.allocate_exact_size(egui::Vec2::splat(8.0), egui::Sense::hover());
+					ui.painter().circle_filled(dot.center(), 4.0, color);
+					ui.label(
+						egui::RichText::new(crate::i18n::translate(state))
+							.size(13.0)
+							.color(colors.text_strong),
+					);
+					ui.label(egui::RichText::new("·").size(13.0).color(colors.muted));
+					let (icon, color, review) = if entry.reviewed {
+						(
+							icons::Icon::Verified,
+							colors.positive,
+							"extensions-ui-consent-modal-reviewed",
+						)
+					} else {
+						(
+							icons::Icon::ShieldWarning,
+							colors.warning,
+							"extensions-ui-consent-modal-unreviewed",
+						)
+					};
+					let (rect, _) =
+						ui.allocate_exact_size(egui::Vec2::splat(15.0), egui::Sense::hover());
+					icons::paint(ui.painter(), icon, rect, color);
+					ui.label(
+						egui::RichText::new(crate::i18n::translate(review))
+							.size(13.0)
+							.color(colors.text_strong),
+					);
+					// Fill the toolbar so the close control stays at the dialog's edge.
+					ui.add_space(ui.available_width());
+				},
+			);
+		if update {
+			let mut next = entry.clone();
+			if let Some(manifest) = &entry.update_manifest {
+				next.manifest = manifest.clone();
+				next.reviewed = true;
+			}
+			*enable = Some(next);
+		}
+		if settings {
+			self.pending_settings = Some(id.clone());
+		}
+		if close || response.close || enable.is_some() || disable.is_some() || settings {
 			self.details = None;
 		}
 	}
@@ -2867,7 +3339,8 @@ impl ExtensionUi {
 		};
 		// The footer row is at least a control tall.
 		let footer = ui.min_rect().top() + body_height
-			- 24.0 - FOOTER_HEIGHT.max(ui.spacing().interact_size.y);
+			- 24.0
+			- FOOTER_HEIGHT.max(ui.spacing().interact_size.y);
 		ui.add_space((footer - ui.cursor().top()).max(0.0));
 		let neutral = design::mix(colors.raised, colors.text, 0.1);
 		let outline = egui::Stroke::new(1.0, colors.border);
@@ -3098,12 +3571,9 @@ impl ExtensionUi {
 			return;
 		};
 		let mut close = false;
-		let theme = consent.entry.manifest.kind == ExtensionKind::Theme;
-		let illustrated =
-			consent.entry.theme_preview.is_some()
-				|| consent.entry.manifest.capabilities.iter().any(|cap| {
-					matches!(cap, Capability::DeletedMessages | Capability::ImageSharing)
-				});
+		let entry = consent.entry.clone();
+		let theme = entry.manifest.kind == ExtensionKind::Theme;
+		let capabilities = &entry.manifest.capabilities;
 		let response = crate::dialog::Dialog::new(
 			"extension-consent",
 			crate::i18n::translate_if_key(if theme {
@@ -3115,215 +3585,219 @@ impl ExtensionUi {
 		.subtitle(crate::i18n::translate(
 			"extensions-ui-consent-modal-everything-it-may-touch-is-listed-below",
 		))
-		.width(460.0)
+		.width(500.0)
 		.show(ctx, |d| {
 			d.scroll(260.0, |ui| {
 				ui.set_width(ui.available_width());
-				ui.spacing_mut().item_spacing.y = 10.0;
-				egui::Frame::new()
-					.fill(colors.raised)
-					.corner_radius(10)
-					.stroke(egui::Stroke::new(1.0, colors.border))
-					.inner_margin(12)
-					.show(ui, |ui| {
-						ui.set_width((ui.available_width() - 26.0).max(1.0));
-						ui.horizontal_top(|ui| {
-							ui.spacing_mut().item_spacing.x = 12.0;
-							let (rect, _) = ui
-								.allocate_exact_size(egui::vec2(84.0, 47.0), egui::Sense::hover());
-							if illustrated {
-								draw_native_preview(
-									ui,
-									rect,
-									&consent.entry,
-									egui::CornerRadius::same(6),
-								);
+				ui.spacing_mut().item_spacing.y = 0.0;
+
+				// Who made it and what it is, as plain lines instead of a row of pills.
+				ui.horizontal_top(|ui| {
+					ui.spacing_mut().item_spacing.x = 14.0;
+					if theme && entry.theme_preview.is_some() {
+						let (rect, _) =
+							ui.allocate_exact_size(egui::vec2(96.0, 54.0), egui::Sense::hover());
+						draw_native_preview(ui, rect, &entry, egui::CornerRadius::same(8));
+					} else {
+						let (rect, _) =
+							ui.allocate_exact_size(egui::Vec2::splat(52.0), egui::Sense::hover());
+						paint_plugin_icon(ui, rect, &entry, colors, false);
+					}
+					ui.vertical(|ui| {
+						ui.spacing_mut().item_spacing.y = 4.0;
+						// Wrapped rows take this height when created; keep the meta lines tight.
+						ui.spacing_mut().interact_size.y = 18.0;
+						ui.add(
+							egui::Label::new(
+								design::semibold(ui, &entry.manifest.name, 17.0)
+									.color(colors.text_strong),
+							)
+							.truncate(),
+						);
+						ui.horizontal_wrapped(|ui| {
+							ui.spacing_mut().item_spacing = egui::vec2(6.0, 2.0);
+							let (icon, color, review) = if entry.reviewed {
+								(
+									icons::Icon::Verified,
+									colors.positive,
+									"extensions-ui-consent-modal-reviewed",
+								)
 							} else {
-								ui.painter().rect_filled(rect, 6, colors.sidebar);
-								icons::paint(
-									ui.painter(),
-									icons::Icon::Sparkle,
-									egui::Rect::from_center_size(
-										rect.center(),
-										egui::Vec2::splat(20.0),
-									),
-									colors.muted,
-								);
+								(
+									icons::Icon::ShieldWarning,
+									colors.warning,
+									"extensions-ui-consent-modal-unreviewed",
+								)
+							};
+							let (rect, _) =
+								ui.allocate_exact_size(egui::Vec2::splat(14.0), egui::Sense::hover());
+							icons::paint(ui.painter(), icon, rect, color);
+							ui.label(
+								egui::RichText::new(crate::i18n::translate(review))
+									.size(12.5)
+									.color(colors.text_strong),
+							);
+							let muted = |ui: &mut egui::Ui, text: String| {
+								ui.label(egui::RichText::new(text).size(12.5).color(colors.muted));
+							};
+							muted(ui, "·".into());
+							muted(
+								ui,
+								format!(
+									"{} {}",
+									crate::i18n::translate("extensions-ui-consent-modal-by"),
+									entry.manifest.author
+								),
+							);
+							muted(ui, "·".into());
+							muted(ui, format!("v{}", entry.manifest.version));
+						});
+						ui.horizontal_wrapped(|ui| {
+							ui.spacing_mut().item_spacing = egui::vec2(6.0, 2.0);
+							let muted = |ui: &mut egui::Ui, text: String| {
+								ui.label(egui::RichText::new(text).size(12.5).color(colors.muted));
+							};
+							muted(ui, entry.manifest.license.clone());
+							if entry.download_bytes > 0 {
+								muted(ui, "·".into());
+								muted(ui, crate::attachments::format_size(entry.download_bytes));
 							}
-							ui.vertical(|ui| {
-								ui.spacing_mut().item_spacing.y = 3.0;
-								ui.add(
-									egui::Label::new(
-										design::semibold(ui, &consent.entry.manifest.name, 16.0)
-											.color(colors.text_strong),
-									)
-									.truncate(),
-								);
-								ui.add(
-									egui::Label::new(
-										egui::RichText::new(format!(
-											"{} {}",
-											crate::i18n::translate(
-												"extensions-ui-consent-modal-by"
-											),
-											consent.entry.manifest.author
-										))
-										.size(12.0)
-										.color(colors.muted),
-									)
-									.truncate(),
-								);
-								ui.horizontal_wrapped(|ui| {
-									ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
-									if consent.entry.reviewed {
-										badge(
-											ui,
-											&crate::i18n::translate(
-												"extensions-ui-consent-modal-reviewed",
-											),
-											colors.positive,
-											design::mix(colors.raised, colors.positive, 0.16),
-										);
-									} else {
-										badge(
-											ui,
-											&crate::i18n::translate(
-												"extensions-ui-consent-modal-unreviewed",
-											),
-											colors.warning,
-											design::mix(colors.raised, colors.warning, 0.16),
-										);
-									}
-									badge(
-										ui,
-										&format!("v{}", consent.entry.manifest.version),
-										colors.muted,
-										colors.sidebar.to_opaque(),
-									);
-									badge(
-										ui,
-										&consent.entry.manifest.license,
-										colors.muted,
-										colors.sidebar.to_opaque(),
-									);
-									badge(
-										ui,
-										&format!(
-											"{:.1} KiB",
-											consent.entry.download_bytes as f64 / 1024.0
-										),
-										colors.muted,
-										colors.sidebar.to_opaque(),
-									);
-								});
-								if !consent.entry.manifest.source.is_empty() {
-									ui.hyperlink_to(
-										egui::RichText::new(crate::i18n::translate(
-											"extensions-ui-consent-modal-view-source",
-										))
-										.size(12.0),
-										&consent.entry.manifest.source,
-									);
-								}
-							});
+							if !entry.manifest.source.is_empty() {
+								muted(ui, "·".into());
+								ui.hyperlink_to(
+									egui::RichText::new(crate::i18n::translate(
+										"extensions-ui-consent-modal-view-source",
+									))
+									.size(12.5),
+									&entry.manifest.source,
+								)
+								.on_hover_text(&entry.manifest.source);
+							}
 						});
 					});
-				if !consent.entry.reviewed {
+				});
+
+				if !entry.reviewed {
+					ui.add_space(16.0);
 					egui::Frame::new()
-						.fill(design::mix(colors.chat, colors.warning, 0.14))
+						.fill(design::mix(colors.chat, colors.warning, 0.1))
+						.stroke(egui::Stroke::new(
+							1.0,
+							design::mix(colors.border, colors.warning, 0.45),
+						))
 						.corner_radius(10)
-						.inner_margin(12)
+						.inner_margin(egui::Margin::symmetric(14, 12))
 						.show(ui, |ui| {
-							ui.set_width((ui.available_width() - 26.0).max(1.0));
+							ui.set_width(ui.available_width());
 							ui.horizontal_top(|ui| {
 								ui.spacing_mut().item_spacing.x = 10.0;
-								let (rect, _) = ui.allocate_exact_size(
-									egui::Vec2::splat(18.0),
-									egui::Sense::hover(),
-								);
+								let (rect, _) = ui
+									.allocate_exact_size(egui::Vec2::splat(18.0), egui::Sense::hover());
 								icons::paint(
 									ui.painter(),
 									icons::Icon::ShieldWarning,
 									rect,
 									colors.warning,
 								);
-								ui.label(
-									egui::RichText::new(crate::i18n::translate(
-										"extensions-ui-consent-modal-unreviewed-package-its-source-has-not-been-reviewed-for-the",
-									))
-									.size(12.5)
-									.color(colors.text),
+								ui.add(
+									egui::Label::new(
+										egui::RichText::new(crate::i18n::translate(
+											"extensions-ui-consent-modal-unreviewed-package-its-source-has-not-been-reviewed-for-the",
+										))
+										.size(13.0)
+										.color(colors.text_strong),
+									)
+									.wrap(),
 								);
 							});
 						});
 				}
-				if consent.entry.manifest.capabilities.is_empty() {
-					egui::Frame::new()
-						.fill(colors.raised)
-						.corner_radius(10)
-						.stroke(egui::Stroke::new(1.0, colors.border))
-						.inner_margin(12)
-						.show(ui, |ui| {
-							ui.set_width((ui.available_width() - 26.0).max(1.0));
+
+				ui.add_space(22.0);
+				ui.horizontal(|ui| {
+					ui.spacing_mut().item_spacing.x = 8.0;
+					ui.label(
+						design::semibold(
+							ui,
+							crate::i18n::translate("extensions-ui-details-modal-capabilities"),
+							14.0,
+						)
+						.color(colors.text_strong),
+					);
+					if !capabilities.is_empty() {
+						badge(
+							ui,
+							&capabilities.len().to_string(),
+							colors.muted,
+							design::mix(colors.raised, colors.text, 0.08),
+						);
+					}
+				});
+				ui.add_space(8.0);
+				egui::Frame::new()
+					.fill(colors.raised)
+					.stroke(egui::Stroke::new(1.0, colors.border))
+					.corner_radius(10)
+					.inner_margin(egui::Margin::symmetric(14, 4))
+					.show(ui, |ui| {
+						ui.set_width(ui.available_width());
+						if capabilities.is_empty() {
+							ui.add_space(8.0);
 							ui.horizontal_top(|ui| {
 								ui.spacing_mut().item_spacing.x = 10.0;
-								let (rect, _) = ui.allocate_exact_size(
-									egui::Vec2::splat(18.0),
-									egui::Sense::hover(),
-								);
-								icons::paint(
-									ui.painter(),
-									icons::Icon::Check,
-									rect,
-									colors.positive,
-								);
-								ui.label(
-									egui::RichText::new(crate::i18n::translate(
-										"extensions-ui-consent-modal-no-access-to-conversations-or-composer-text",
-									))
-									.size(13.0)
-									.color(colors.text),
+								let (rect, _) = ui
+									.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
+								icons::paint(ui.painter(), icons::Icon::Check, rect, colors.positive);
+								ui.add(
+									egui::Label::new(
+										egui::RichText::new(crate::i18n::translate(
+											"extensions-ui-consent-modal-no-access-to-conversations-or-composer-text",
+										))
+										.size(13.0)
+										.color(colors.text),
+									)
+									.wrap(),
 								);
 							});
-						});
-				} else {
-					ui.label(design::eyebrow(
-						ui,
-						crate::i18n::translate(
-							"extensions-ui-consent-modal-allow-this-extension-to",
-						),
-						colors.muted,
-					));
-					ui.spacing_mut().item_spacing.y = 8.0;
-					for capability in &consent.entry.manifest.capabilities {
-						let mut granted = consent.grants.contains(capability);
-						let changed =
-							design::switch(ui, capability_label(*capability), None, &mut granted)
-								.changed();
-						if changed {
-							if granted {
-								consent.grants.push(*capability);
-							} else {
-								consent.grants.retain(|grant| grant != capability);
+							ui.add_space(8.0);
+							return;
+						}
+						for (index, capability) in capabilities.iter().enumerate() {
+							if index > 0 {
+								ui.painter().hline(
+									ui.max_rect().x_range(),
+									ui.cursor().top(),
+									egui::Stroke::new(1.0, colors.border),
+								);
+							}
+							let mut granted = consent.grants.contains(capability);
+							if permission_row(ui, colors, capability_label(*capability), &mut granted) {
+								if granted {
+									consent.grants.push(*capability);
+								} else {
+									consent.grants.retain(|grant| grant != capability);
+								}
 							}
 						}
-					}
-				}
-				ui.label(
-					egui::RichText::new(crate::i18n::translate(
-						"extensions-ui-consent-modal-disabling-removes-the-extension-and-its-local-data-re-enabling",
-					))
-					.size(12.0)
-					.color(colors.muted),
+					});
+				ui.add_space(12.0);
+				ui.add(
+					egui::Label::new(
+						egui::RichText::new(crate::i18n::translate(
+							"extensions-ui-consent-modal-disabling-removes-the-extension-and-its-local-data-re-enabling",
+						))
+						.size(12.0)
+						.color(colors.muted),
+					)
+					.wrap(),
 				);
 			});
 			d.footer(|ui| {
-				let ready = consent
-					.entry
-					.manifest
-					.capabilities
+				let granted = capabilities
 					.iter()
-					.all(|capability| consent.grants.contains(capability));
+					.filter(|capability| consent.grants.contains(capability))
+					.count();
+				let ready = granted == capabilities.len();
 				let enable = ui
 					.add_enabled_ui(ready && !self.busy, |ui| {
 						crate::dialog::action(
@@ -3341,10 +3815,10 @@ impl ExtensionUi {
 					self.queue(
 						ctx,
 						ExtensionRequest::Enable {
-							id: consent.entry.manifest.id.clone(),
+							id: entry.manifest.id.clone(),
 							grants: consent.grants.clone(),
-							sha256: consent.entry.sha256.clone(),
-							reviewed: consent.entry.reviewed,
+							sha256: entry.sha256.clone(),
+							reviewed: entry.reviewed,
 						},
 					);
 					close = true;
@@ -3355,6 +3829,22 @@ impl ExtensionUi {
 					crate::dialog::Action::Neutral,
 				)
 				.clicked();
+				if !capabilities.is_empty() {
+					// The footer lays out from the right, so this lands at its left edge.
+					ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+						ui.label(
+							egui::RichText::new(crate::i18n::translate_args(
+								"extensions-ui-consent-modal-allowed-count",
+								&[
+									("granted", &granted.to_string()),
+									("total", &capabilities.len().to_string()),
+								],
+							))
+							.size(12.5)
+							.color(if ready { colors.positive } else { colors.muted }),
+						);
+					});
+				}
 			});
 		});
 		if !close && !response.close {
@@ -3400,6 +3890,135 @@ impl ExtensionUi {
 	}
 	/// Shows the result window of the last foreground plugin action: its panel, proposed draft
 	/// replacement and host effects, each applied only after the user confirms.
+	/// The settings dialog while its page loads, failed to load, or when the plugin has only
+	/// Serein's own placement option.
+	fn settings_shell(&mut self, ctx: &egui::Context, state: &State) {
+		let Some(view) = self.settings_view.as_ref() else {
+			return;
+		};
+		let Some(entry) = self
+			.entries
+			.iter()
+			.find(|entry| entry.manifest.id == view.id && entry.enabled && !entry.cleanup_pending)
+			.cloned()
+		else {
+			self.settings_view = None;
+			return;
+		};
+		let (page, loading, failed) = (view.page.clone(), view.loading, view.failed);
+		let pages = settings_pages(&entry.manifest);
+		let groupable = plugin_groupable(&entry.manifest);
+		let colors = design::palette_for(ctx);
+		let mut choice = None;
+		let mut retry = false;
+		let mut close = false;
+		let response = crate::dialog::Dialog::new(
+			"extension-settings",
+			crate::i18n::translate_args(
+				"extensions-ui-settings-title",
+				&[("name", &entry.manifest.name)],
+			),
+		)
+		.subtitle(format!(
+			"{} {} · v{}",
+			crate::i18n::translate("extensions-ui-card-body-by"),
+			entry.manifest.author,
+			entry.manifest.version
+		))
+		.width(520.0)
+		.show(ctx, |d| {
+			d.scroll(200.0, |ui| {
+				ui.spacing_mut().item_spacing.y = 10.0;
+				if pages.len() > 1 {
+					choice = settings_tabs(ui, &colors, &pages, page.as_deref());
+					ui.add_space(4.0);
+				}
+				if loading {
+					ui.horizontal(|ui| {
+						ui.spacing_mut().item_spacing.x = 10.0;
+						ui.add(egui::Spinner::new().size(16.0).color(colors.muted));
+						ui.label(
+							egui::RichText::new(crate::i18n::translate(
+								"extensions-ui-settings-loading",
+							))
+							.size(13.0)
+							.color(colors.muted),
+						);
+					});
+				} else if failed {
+					crate::dialog::notice(
+						ui,
+						crate::dialog::Level::Error,
+						&crate::i18n::translate("extensions-ui-settings-failed"),
+					);
+					retry = page.is_some()
+						&& ui
+							.add_enabled(
+								!self.busy,
+								egui::Button::new(crate::i18n::translate(
+									"extensions-ui-settings-retry",
+								)),
+							)
+							.clicked();
+				} else if page.is_none() && !groupable {
+					crate::dialog::hint(ui, "extensions-ui-details-modal-no-panel-actions");
+				}
+				if groupable {
+					self.placement_section(ui, &colors, &entry.manifest.id);
+				}
+			});
+			d.footer(|ui| {
+				close = crate::dialog::action(
+					ui,
+					"extensions-ui-show-result-close",
+					crate::dialog::Action::Neutral,
+				)
+				.clicked();
+			});
+		});
+		if close || response.close {
+			self.settings_view = None;
+		} else if let Some(page) = choice.or(if retry { page } else { None }) {
+			self.load_settings_page(ctx, state, page);
+		}
+	}
+	/// Serein's own option for where the plugin's entries appear.
+	fn placement_section(&mut self, ui: &mut egui::Ui, colors: &design::Palette, id: &str) {
+		ui.add_space(14.0);
+		ui.label(
+			design::semibold(
+				ui,
+				crate::i18n::translate("extensions-ui-settings-placement"),
+				14.0,
+			)
+			.color(colors.text_strong),
+		);
+		ui.add_space(6.0);
+		egui::Frame::new()
+			.fill(colors.raised)
+			.stroke(egui::Stroke::new(1.0, colors.border))
+			.corner_radius(10)
+			.inner_margin(egui::Margin::symmetric(14, 2))
+			.show(ui, |ui| {
+				ui.set_width(ui.available_width());
+				let mut loose = !self.grouped.contains(id);
+				if design::switch(
+					ui,
+					"extensions-ui-card-body-ungrouped",
+					Some("extensions-ui-card-body-ungrouped-hint"),
+					&mut loose,
+				)
+				.changed()
+				{
+					if loose {
+						self.grouped.remove(id);
+					} else {
+						self.keep_grouped(id.to_owned());
+					}
+					self.rebuild_actions();
+				}
+			});
+	}
 	pub(crate) fn show_result(
 		&mut self,
 		ctx: &egui::Context,
@@ -3435,11 +4054,15 @@ impl ExtensionUi {
 		}
 		let Some(mut result) = self.result.take() else {
 			self.proxy_auth.clear_draft();
+			self.settings_shell(ctx, state);
 			return None;
 		};
 		if !result.context.is_current(state) {
 			self.proxy_auth.clear_draft();
-			self.status = "Result discarded because the conversation or draft changed.".into();
+			self.notify(
+				design::Level::Warning,
+				"Result discarded because the conversation or draft changed.",
+			);
 			return None;
 		}
 		let mut applied = false;
@@ -3466,120 +4089,153 @@ impl ExtensionUi {
 			self.proxy_auth.clear_draft();
 		}
 		let mut close = false;
-		let response = crate::dialog::Dialog::new("extension-result", title)
-			.subtitle(if rich {
-				"Create your activity, preview it, then apply when ready.".into()
+		// Inside a plugin's settings dialog the same panel renders with its pages as tabs and
+		// Serein's own placement option below.
+		let settings = self
+			.settings_view
+			.as_ref()
+			.filter(|view| view.id == result.id)
+			.map(|view| view.page.clone());
+		let manifest = self
+			.entries
+			.iter()
+			.find(|entry| entry.manifest.id == result.id)
+			.map(|entry| entry.manifest.clone());
+		let pages = manifest.as_ref().map(settings_pages).unwrap_or_default();
+		let groupable = manifest.as_ref().is_some_and(plugin_groupable);
+		let mut page_choice = None;
+		let colors = design::palette_for(ctx);
+		let response = crate::dialog::Dialog::new(
+			if settings.is_some() {
+				"extension-settings"
 			} else {
-				crate::i18n::translate(
-					"extensions-ui-show-result-review-the-result-app-actions-and-draft-changes-need-your",
-				)
-			})
-			.width(if rich { 820.0 } else { 520.0 })
-			.show(ctx, |d| {
-				d.scroll(if rich { 200.0 } else { 240.0 }, |ui| {
-					if let Some(replacement) = &result.output.replacement {
-						crate::dialog::label(
-							ui,
-							"extensions-ui-show-result-proposed-composer-text",
-						);
-						let colors = crate::design::palette(ui);
-						egui::Frame::new()
-							.fill(colors.base)
-							.stroke(egui::Stroke::new(1.0, colors.border))
-							.corner_radius(8)
-							.inner_margin(egui::Margin::symmetric(12, 10))
-							.show(ui, |ui| {
-								ui.set_width(ui.available_width());
-								ui.add(egui::Label::new(replacement).wrap());
-							});
-						ui.add_space(10.0);
-					}
-					if let Some(effect) = result.output.effects.first() {
-						crate::dialog::label(ui, "extensions-ui-show-result-proposed-app-action");
-						ui.add(
-							egui::Label::new(crate::extension_app::effect_description(effect))
-								.wrap(),
-						);
-						ui.add_space(10.0);
-					}
-					if rich {
-						ui.add_enabled_ui(!self.busy, |ui| {
-							crate::rich_presence::editor(
-								ui,
-								&result.output.panel,
-								&mut result.values,
-								&mut action,
-								avatars,
-								state,
-								activity_status,
-							);
+				"extension-result"
+			},
+			if settings.is_some() {
+				crate::i18n::translate_args("extensions-ui-settings-title", &[("name", &title)])
+			} else {
+				title.clone()
+			},
+		)
+		.subtitle(match (&settings, &manifest) {
+			(Some(_), Some(manifest)) => format!(
+				"{} {} · v{}",
+				crate::i18n::translate("extensions-ui-card-body-by"),
+				manifest.author,
+				manifest.version
+			),
+			_ if rich => "Create your activity, preview it, then apply when ready.".into(),
+			_ => crate::i18n::translate(
+				"extensions-ui-show-result-review-the-result-app-actions-and-draft-changes-need-your",
+			),
+		})
+		.width(if rich { 820.0 } else { 520.0 })
+		.show(ctx, |d| {
+			d.scroll(if rich { 200.0 } else { 240.0 }, |ui| {
+				if let Some(page) = &settings
+					&& pages.len() > 1
+				{
+					page_choice = settings_tabs(ui, &colors, &pages, page.as_deref());
+					ui.add_space(14.0);
+				}
+				if let Some(replacement) = &result.output.replacement {
+					crate::dialog::label(ui, "extensions-ui-show-result-proposed-composer-text");
+					let colors = crate::design::palette(ui);
+					egui::Frame::new()
+						.fill(colors.base)
+						.stroke(egui::Stroke::new(1.0, colors.border))
+						.corner_radius(8)
+						.inner_margin(egui::Margin::symmetric(12, 10))
+						.show(ui, |ui| {
+							ui.set_width(ui.available_width());
+							ui.add(egui::Label::new(replacement).wrap());
 						});
-						return;
-					}
-					render_elements(ui, &result.output.panel, &mut result.values, &mut action);
-					if proxy {
-						ui.separator();
-						self.proxy_auth.show(
-							ui,
-							result.values.get("url").map_or("", String::as_str),
-							result.values.get("mode").is_some_and(|mode| mode == "URL"),
-						);
-					}
-				});
-				d.footer(|ui| {
-					if rich {
-						crate::rich_presence::actions(
+					ui.add_space(10.0);
+				}
+				if let Some(effect) = result.output.effects.first() {
+					crate::dialog::label(ui, "extensions-ui-show-result-proposed-app-action");
+					ui.add(
+						egui::Label::new(crate::extension_app::effect_description(effect)).wrap(),
+					);
+					ui.add_space(10.0);
+				}
+				if rich {
+					ui.add_enabled_ui(!self.busy, |ui| {
+						crate::rich_presence::editor(
 							ui,
 							&result.output.panel,
+							&mut result.values,
 							&mut action,
-							self.busy,
+							avatars,
+							state,
+							activity_status,
 						);
-					}
-					if let Some(effect) = result.output.effects.first()
-						&& crate::dialog::action(
+					});
+					return;
+				}
+				render_elements(ui, &result.output.panel, &mut result.values, &mut action);
+				if proxy {
+					ui.separator();
+					self.proxy_auth.show(
+						ui,
+						result.values.get("url").map_or("", String::as_str),
+						result.values.get("mode").is_some_and(|mode| mode == "URL"),
+					);
+				}
+				if settings.is_some() && groupable {
+					self.placement_section(ui, &colors, &result.id);
+				}
+			});
+			d.footer(|ui| {
+				if rich {
+					crate::rich_presence::actions(ui, &result.output.panel, &mut action, self.busy);
+				}
+				if let Some(effect) = result.output.effects.first()
+					&& crate::dialog::action(
+						ui,
+						crate::extension_app::effect_button(effect),
+						crate::dialog::Action::Primary,
+					)
+					.clicked()
+				{
+					confirmed = Some(crate::extension_app::ConfirmedEffect {
+						plugin: result.id.clone(),
+						context: result.context.clone(),
+						effect: effect.clone(),
+					});
+					applied = true;
+				}
+				if let Some(replacement) = result.output.replacement.clone() {
+					ui.add_enabled_ui(!editing && result.context.draft.is_some(), |ui| {
+						if crate::dialog::action(
 							ui,
-							crate::extension_app::effect_button(effect),
+							"extensions-ui-show-result-apply-to-draft",
 							crate::dialog::Action::Primary,
 						)
 						.clicked()
-					{
-						confirmed = Some(crate::extension_app::ConfirmedEffect {
-							plugin: result.id.clone(),
-							context: result.context.clone(),
-							effect: effect.clone(),
-						});
-						applied = true;
-					}
-					if let Some(replacement) = result.output.replacement.clone() {
-						ui.add_enabled_ui(!editing && result.context.draft.is_some(), |ui| {
-							if crate::dialog::action(
-								ui,
-								"extensions-ui-show-result-apply-to-draft",
-								crate::dialog::Action::Primary,
-							)
-							.clicked()
-							{
-								if apply_proposal(state, &result.context, &replacement) {
-									if let Some(channel) = state.selected {
-										changes.push(channel);
-									}
-									applied = true;
-								} else {
-									self.status =
-										"The draft changed or the proposal exceeds the draft limit."
-											.into();
+						{
+							if apply_proposal(state, &result.context, &replacement) {
+								if let Some(channel) = state.selected {
+									changes.push(channel);
 								}
+								applied = true;
+							} else {
+								self.notify(
+									design::Level::Warning,
+									"The draft changed or the proposal exceeds the draft limit.",
+								);
 							}
-						});
-					}
-					close |= crate::dialog::action(
-						ui,
-						"extensions-ui-show-result-close",
-						crate::dialog::Action::Neutral,
-					)
-					.clicked();
-				});
+						}
+					});
+				}
+				close |= crate::dialog::action(
+					ui,
+					"extensions-ui-show-result-close",
+					crate::dialog::Action::Neutral,
+				)
+				.clicked();
 			});
+		});
 		if let Some(action) = action {
 			self.queue(
 				ctx,
@@ -3589,6 +4245,24 @@ impl ExtensionUi {
 					context: result.context.clone(),
 				},
 			);
+		}
+		if let Some(page) = settings {
+			if close || response.close {
+				self.settings_view = None;
+				self.proxy_auth.clear_draft();
+			} else if let Some(choice) = page_choice {
+				self.proxy_auth.clear_draft();
+				self.load_settings_page(ctx, state, choice);
+			} else if applied {
+				// An applied change reloads the page so it shows what is now in effect.
+				self.proxy_auth.clear_draft();
+				if let Some(page) = page {
+					self.load_settings_page(ctx, state, page);
+				}
+			} else {
+				self.result = Some(result);
+			}
+			return confirmed;
 		}
 		if !close && !response.close && !applied {
 			self.result = Some(result);
@@ -3631,25 +4305,28 @@ fn request_bytes(request: &ExtensionRequest) -> usize {
 					+ invocation.app.as_ref().map_or(0, |app| {
 						std::mem::size_of::<extensions::AppSnapshot>()
 							+ app.bytes().unwrap_or(4 * extensions::MAX_IO_BYTES)
-					}) + invocation.message_event.as_ref().map_or(0, |event| {
-					std::mem::size_of::<extensions::MessageEvent>()
-						+ event.channel_id.len()
-						+ event.message_id.len()
-						+ event.author_id.as_ref().map_or(0, String::len)
-						+ event.content.as_ref().map_or(0, String::len)
-				}) + [
-					&invocation.selected_message,
-					&invocation.composer,
-					&invocation.storage,
-					&context.draft,
-				]
-				.into_iter()
-				.flatten()
-				.map(String::len)
-				.sum::<usize>() + invocation
-					.selected_message_ref
-					.as_ref()
-					.map_or(0, |reference| reference.bytes())
+					})
+					+ invocation.message_event.as_ref().map_or(0, |event| {
+						std::mem::size_of::<extensions::MessageEvent>()
+							+ event.channel_id.len()
+							+ event.message_id.len()
+							+ event.author_id.as_ref().map_or(0, String::len)
+							+ event.content.as_ref().map_or(0, String::len)
+					})
+					+ [
+						&invocation.selected_message,
+						&invocation.composer,
+						&invocation.storage,
+						&context.draft,
+					]
+					.into_iter()
+					.flatten()
+					.map(String::len)
+					.sum::<usize>()
+					+ invocation
+						.selected_message_ref
+						.as_ref()
+						.map_or(0, |reference| reference.bytes())
 					+ invocation
 						.menu_target
 						.as_ref()
@@ -3695,39 +4372,6 @@ fn draw_native_preview(
 			color,
 		);
 	};
-	if entry
-		.manifest
-		.capabilities
-		.contains(&Capability::ImageSharing)
-	{
-		plate(0.0, 0.0, 1.0, 1.0, colors.chat, radius);
-		panel(0.08, 0.12, 0.84, 0.68, colors.raised);
-		let center = at(0.5, 0.40);
-		let r = rect.height() * 0.15;
-		painter.circle_filled(center, r, colors.accent);
-		for x in [-0.35, 0.35] {
-			painter.circle_filled(center + egui::vec2(r * x, -r * 0.2), r * 0.09, colors.chat);
-		}
-		painter.line_segment(
-			[
-				center + egui::vec2(-r * 0.3, r * 0.35),
-				center + egui::vec2(r * 0.3, r * 0.35),
-			],
-			egui::Stroke::new((r * 0.08).max(1.0), colors.chat),
-		);
-		if rect.width() >= 150.0 {
-			painter.text(
-				at(0.5, 0.68),
-				egui::Align2::CENTER_CENTER,
-				"Image attachment",
-				egui::FontId::proportional((rect.width() / 24.0).clamp(10.0, 20.0)),
-				colors.text_strong,
-			);
-		}
-		panel(0.08, 0.86, 0.69, 0.07, colors.raised);
-		panel(0.81, 0.86, 0.11, 0.07, colors.accent);
-		return;
-	}
 	// Only the outer plates carry the card's rounding so the preview can sit flush.
 	plate(0.0, 0.0, 1.0, 1.0, colors.base, radius);
 	panel(0.08, 0.0, 0.22, 1.0, colors.sidebar);
@@ -3760,64 +4404,24 @@ fn draw_native_preview(
 	}
 	for i in 0..3 {
 		let y = 0.25 + i as f32 * 0.20;
-		let deleted = i == 1
-			&& entry
-				.manifest
-				.capabilities
-				.contains(&Capability::DeletedMessages);
-		if deleted {
-			panel(
-				0.31,
-				y - 0.045,
-				0.68,
-				0.17,
-				colors.danger.gamma_multiply(0.12),
-			);
-		}
-		painter.circle_filled(
-			at(0.355, y),
-			rect.height() * 0.035,
-			if deleted {
-				colors.danger
-			} else {
-				colors.accent
-			},
-		);
-		if labelled && (entry.theme_preview.is_none() || rect.width() >= 500.0) {
+		painter.circle_filled(at(0.355, y), rect.height() * 0.035, colors.accent);
+		if labelled && rect.width() >= 500.0 {
 			painter.text(
 				at(0.41, y),
 				egui::Align2::LEFT_CENTER,
-				if deleted {
-					"Deleted message"
-				} else {
-					["Robin", "Alex", "You"][i]
-				},
+				["Robin", "Alex", "You"][i],
 				font.clone(),
-				if deleted {
-					colors.danger
-				} else {
-					colors.text_strong
-				},
+				colors.text_strong,
 			);
 		} else {
-			panel(
-				0.41,
-				y - 0.015,
-				if deleted { 0.30 } else { 0.18 },
-				0.035,
-				if deleted {
-					colors.danger
-				} else {
-					colors.text_strong
-				},
-			);
+			panel(0.41, y - 0.015, 0.18, 0.035, colors.text_strong);
 		}
 		panel(
 			0.41,
 			y + 0.06,
 			if i == 1 { 0.42 } else { 0.31 },
 			0.025,
-			if deleted { colors.danger } else { colors.muted },
+			colors.muted,
 		);
 		panel(0.025, y, 0.025, 0.05, colors.accent);
 		panel(0.115, y, 0.14, 0.025, colors.muted);
@@ -3857,6 +4461,57 @@ fn catalog_placeholder(
 					cell,
 				);
 				crate::skeleton::outline(painter, fill, frame, f32::from(CARD_RADIUS));
+				let factor = crate::skeleton::width_factor(index);
+				if !themes {
+					// The plugin card of `plugin_card`: icon tile, name and creator, the
+					// switch, a tag row and two description lines.
+					let inner = frame.shrink(16.0);
+					let tile = egui::Rect::from_min_size(inner.min, egui::Vec2::splat(40.0));
+					crate::skeleton::block(painter, fill, tile, 10.0);
+					let left = tile.right() + 12.0;
+					let text = (inner.right() - 48.0 - left).max(1.0);
+					crate::skeleton::bar(
+						painter,
+						fill,
+						egui::pos2(left, tile.top() + 3.0),
+						egui::vec2(text * 0.6 * factor, 14.0),
+					);
+					crate::skeleton::bar(
+						painter,
+						fill,
+						egui::pos2(left, tile.top() + 25.0),
+						egui::vec2(text * 0.45, 10.0),
+					);
+					crate::skeleton::block(
+						painter,
+						fill,
+						egui::Rect::from_min_size(
+							egui::pos2(inner.right() - 36.0, tile.center().y - 10.0),
+							egui::vec2(36.0, 20.0),
+						),
+						10.0,
+					);
+					for (offset, width) in [(0.0, 64.0), (70.0, 54.0)] {
+						crate::skeleton::block(
+							painter,
+							fill,
+							egui::Rect::from_min_size(
+								egui::pos2(inner.left() + offset, tile.bottom() + 12.0),
+								egui::vec2(width, 21.0),
+							),
+							10.0,
+						);
+					}
+					for (line, share) in [(0.0, 0.9 * factor), (18.0, 0.55)] {
+						crate::skeleton::bar(
+							painter,
+							fill,
+							egui::pos2(inner.left(), tile.bottom() + 50.0 + line),
+							egui::vec2(inner.width() * share, 10.0),
+						);
+					}
+					continue;
+				}
 				// Inside the 1px stroke: the 16:9 preview, then the body's 14px side padding.
 				let card = frame.shrink(1.0);
 				let preview = egui::Rect::from_min_size(
@@ -3875,7 +4530,6 @@ fn catalog_placeholder(
 				);
 				let left = card.left() + 14.0;
 				let body = card.width() - 28.0;
-				let factor = crate::skeleton::width_factor(index);
 				// Offset below the preview, height and width share of each line `card_body`
 				// draws below its 12px top padding. Themes centre name and creator in a
 				// control-tall row each; plugins centre their kind eyebrow in one, then stack
@@ -4061,6 +4715,401 @@ fn badge(ui: &mut egui::Ui, text: &str, foreground: egui::Color32, background: e
 	ui.painter().rect_filled(rect, 7, background);
 	ui.painter()
 		.galley(rect.center() - galley.size() / 2.0, galley, foreground);
+}
+
+/// The plugin's own glyph (its first action icon) or its initial on a rounded tile, tinted with
+/// the accent while the plugin runs.
+fn paint_plugin_icon(
+	ui: &egui::Ui,
+	rect: egui::Rect,
+	entry: &ExtensionEntry,
+	colors: &design::Palette,
+	running: bool,
+) {
+	let (fill, stroke, glyph) = if running {
+		(
+			design::mix(colors.raised, colors.accent, 0.16),
+			design::mix(colors.border, colors.accent, 0.35),
+			colors.accent,
+		)
+	} else {
+		(
+			design::mix(colors.raised, colors.text, 0.06),
+			colors.border,
+			colors.text,
+		)
+	};
+	let painter = ui.painter();
+	painter.rect(
+		rect,
+		rect.width() * 0.25,
+		fill,
+		egui::Stroke::new(1.0, stroke),
+		egui::StrokeKind::Inside,
+	);
+	let svg = entry
+		.manifest
+		.actions
+		.iter()
+		.find_map(|action| action.icon.as_deref());
+	if let Some(texture) = svg.and_then(|svg| icon_texture(ui.ctx(), &Arc::from(svg))) {
+		painter.image(
+			texture.id(),
+			rect.shrink(rect.width() * 0.27),
+			full_uv(),
+			glyph,
+		);
+		return;
+	}
+	let initial: String = entry
+		.manifest
+		.name
+		.chars()
+		.find(|c| c.is_alphanumeric())
+		.into_iter()
+		.flat_map(char::to_uppercase)
+		.collect();
+	painter.text(
+		rect.center(),
+		egui::Align2::CENTER_CENTER,
+		initial,
+		egui::FontId::new(rect.height() * 0.42, design::semibold_family(ui.ctx())),
+		glyph,
+	);
+}
+
+/// One permission in the consent dialog: a lock, its description and a switch. The whole row
+/// toggles; returns whether it changed this frame.
+fn permission_row(
+	ui: &mut egui::Ui,
+	colors: &design::Palette,
+	label: &str,
+	granted: &mut bool,
+) -> bool {
+	let width = ui.available_width();
+	let text_left = 16.0 + 12.0;
+	let text_width = (width - text_left - 36.0 - 16.0).max(40.0);
+	let galley = ui.painter().layout(
+		label.to_owned(),
+		egui::FontId::proportional(13.5),
+		colors.text_strong,
+		text_width,
+	);
+	let height = galley.size().y.max(20.0) + 24.0;
+	let (rect, mut response) =
+		ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+	if response.clicked() {
+		*granted = !*granted;
+		response.mark_changed();
+	}
+	response.widget_info(|| {
+		egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *granted, label)
+	});
+	if response.hovered() {
+		ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+	}
+	let center = rect.center().y;
+	icons::paint(
+		ui.painter(),
+		icons::Icon::Lock,
+		egui::Rect::from_center_size(
+			egui::pos2(rect.left() + 8.0, center),
+			egui::Vec2::splat(16.0),
+		),
+		if *granted {
+			colors.accent
+		} else {
+			colors.muted
+		},
+	);
+	ui.painter().galley(
+		egui::pos2(rect.left() + text_left, center - galley.size().y / 2.0),
+		galley,
+		colors.text_strong,
+	);
+	let switch = egui::Rect::from_min_size(
+		egui::pos2(rect.right() - 36.0, center - 10.0),
+		egui::vec2(36.0, 20.0),
+	);
+	paint_switch(
+		ui,
+		switch,
+		response.id,
+		*granted,
+		ui.is_enabled(),
+		response.has_focus(),
+	);
+	response.changed()
+}
+
+/// Compact on/off pill for catalog cards; the knob slides over the animation time.
+fn paint_switch(
+	ui: &egui::Ui,
+	rect: egui::Rect,
+	id: egui::Id,
+	on: bool,
+	enabled: bool,
+	focused: bool,
+) {
+	let colors = design::palette(ui);
+	let t = ui.ctx().animate_bool_with_time_and_easing(
+		id.with("switch"),
+		on,
+		ui.style().animation_time * 1.25,
+		egui::emath::easing::cubic_out,
+	);
+	let mut fill = colors.base.lerp_to_gamma(colors.accent, t);
+	if !enabled {
+		fill = fill.gamma_multiply(0.4);
+	}
+	let radius = rect.height() / 2.0;
+	let painter = ui.painter();
+	painter.rect_filled(rect, radius, fill);
+	painter.rect_stroke(
+		rect,
+		radius,
+		egui::Stroke::new(1.0, colors.border.lerp_to_gamma(fill, t)),
+		egui::StrokeKind::Inside,
+	);
+	let knob = egui::pos2(
+		egui::lerp((rect.left() + radius)..=(rect.right() - radius), t),
+		rect.center().y,
+	);
+	painter.circle_filled(knob, radius - 3.0, egui::Color32::WHITE);
+	if focused {
+		painter.rect_stroke(
+			rect.expand(3.0),
+			radius + 3.0,
+			egui::Stroke::new(2.0, colors.accent),
+			egui::StrokeKind::Outside,
+		);
+	}
+}
+
+/// `text` on one line, cut with an ellipsis at `width`.
+fn one_line(
+	ui: &egui::Ui,
+	text: &str,
+	font: egui::FontId,
+	color: egui::Color32,
+	width: f32,
+) -> Arc<egui::Galley> {
+	let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+	job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+	ui.fonts_mut(|fonts| fonts.layout_job(job))
+}
+
+/// The pages of a plugin's settings dialog: its panel actions, by ID and label.
+fn settings_pages(manifest: &Manifest) -> Vec<(String, String)> {
+	manifest
+		.actions
+		.iter()
+		.filter(|action| action.surface == Surface::Panel)
+		.map(|action| (action.id.clone(), action.label.clone()))
+		.collect()
+}
+
+/// Segmented page switcher for the settings dialog; returns a page picked this frame.
+fn settings_tabs(
+	ui: &mut egui::Ui,
+	colors: &design::Palette,
+	pages: &[(String, String)],
+	current: Option<&str>,
+) -> Option<String> {
+	let mut choice = None;
+	egui::Frame::new()
+		.fill(colors.base)
+		.stroke(egui::Stroke::new(1.0, colors.border))
+		.corner_radius(10)
+		.inner_margin(3)
+		.show(ui, |ui| {
+			ui.horizontal_wrapped(|ui| {
+				ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
+				for (id, label) in pages {
+					let selected = current == Some(id.as_str());
+					let galley = ui.painter().layout_no_wrap(
+						label.clone(),
+						egui::FontId::new(13.0, design::medium_family(ui.ctx())),
+						colors.text,
+					);
+					let (rect, response) = ui.allocate_exact_size(
+						galley.size() + egui::vec2(24.0, 14.0),
+						egui::Sense::click(),
+					);
+					response.widget_info(|| {
+						egui::WidgetInfo::selected(egui::Role::Tab, true, selected, label)
+					});
+					let hot = response.hovered() || response.has_focus();
+					if selected {
+						ui.painter().rect(
+							rect,
+							8,
+							colors.raised,
+							egui::Stroke::new(1.0, colors.border),
+							egui::StrokeKind::Inside,
+						);
+					} else if hot {
+						ui.painter().rect_filled(rect, 8, colors.hover);
+					}
+					let color = if selected || hot {
+						colors.text_strong
+					} else {
+						colors.muted
+					};
+					ui.painter()
+						.galley(rect.center() - galley.size() / 2.0, galley, color);
+					if hot && !selected {
+						ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+					}
+					if response.clicked() && !selected {
+						choice = Some(id.clone());
+					}
+				}
+			});
+		});
+	choice
+}
+
+/// Whether the plugin places entries the user can keep grouped under its name.
+fn plugin_groupable(manifest: &Manifest) -> bool {
+	manifest.actions.iter().any(|action| {
+		matches!(action.surface, Surface::Message | Surface::Composer)
+			|| action.surface.is_context_menu()
+	})
+}
+
+/// Whether the details dialog has settings or tools for this plugin.
+fn plugin_has_settings(manifest: &Manifest) -> bool {
+	plugin_groupable(manifest)
+		|| manifest
+			.actions
+			.iter()
+			.any(|action| action.surface == Surface::Panel)
+}
+
+/// Up to three catalog tags derived from what the plugin requests and where its actions
+/// appear. Manifests carry no tags of their own, so these stay descriptive, not curated.
+fn plugin_tags(manifest: &Manifest) -> Vec<&'static str> {
+	use Capability as C;
+	let has = |set: &[Capability]| manifest.capabilities.iter().any(|cap| set.contains(cap));
+	let surface =
+		|test: fn(Surface) -> bool| manifest.actions.iter().any(|action| test(action.surface));
+	let candidates = [
+		(
+			"extensions-ui-tag-appearance",
+			has(&[
+				C::Appearance,
+				C::InterfaceTweaks,
+				C::InterfaceUi,
+				C::StartScreen,
+			]),
+		),
+		(
+			"extensions-ui-tag-voice",
+			has(&[
+				C::VoiceState,
+				C::VoiceControl,
+				C::VoiceConnect,
+				C::AudioSettings,
+				C::MediaControl,
+				C::CameraControl,
+			]),
+		),
+		(
+			"extensions-ui-tag-messages",
+			has(&[
+				C::MessageEvents,
+				C::SelectedMessage,
+				C::MessageAlternatives,
+				C::LocalMessages,
+				C::MessageSend,
+				C::MessageManage,
+				C::DeletedMessages,
+				C::MessageContent,
+				C::MessageDetails,
+				C::Timeline,
+			]) || surface(|s| s == Surface::Message),
+		),
+		(
+			"extensions-ui-tag-composer",
+			has(&[C::Composer, C::ComposerStatus]) || surface(|s| s == Surface::Composer),
+		),
+		(
+			"extensions-ui-tag-servers",
+			has(&[
+				C::GuildDirectory,
+				C::MemberDetails,
+				C::ServerControl,
+				C::RoleControl,
+				C::ModerationControl,
+				C::GuildFolders,
+				C::ChannelControl,
+			]),
+		),
+		(
+			"extensions-ui-tag-friends",
+			has(&[C::Relationships, C::RelationshipControl, C::Presence]),
+		),
+		(
+			"extensions-ui-tag-notifications",
+			has(&[
+				C::NotificationSettings,
+				C::BackgroundEffects,
+				C::LocalNotices,
+			]),
+		),
+		("extensions-ui-tag-activity", has(&[C::RichPresence])),
+		(
+			"extensions-ui-tag-network",
+			has(&[C::ApiProxy, C::ExternalNavigation]),
+		),
+		(
+			"extensions-ui-tag-menus",
+			has(&[C::ContextMenus]) || surface(Surface::is_context_menu),
+		),
+	];
+	let mut tags: Vec<_> = candidates
+		.into_iter()
+		.filter_map(|(tag, applies)| applies.then_some(tag))
+		.take(3)
+		.collect();
+	if tags.is_empty() {
+		tags.push("extensions-ui-tag-utility");
+	}
+	tags
+}
+
+/// Titled block in the plugin details dialog, with an optional count beside the title.
+fn detail_section(
+	ui: &mut egui::Ui,
+	colors: &design::Palette,
+	title: &str,
+	count: Option<usize>,
+	add: impl FnOnce(&mut egui::Ui),
+) {
+	ui.add_space(22.0);
+	ui.horizontal(|ui| {
+		ui.spacing_mut().item_spacing.x = 8.0;
+		ui.label(design::semibold(ui, title, 14.0).color(colors.text_strong));
+		if let Some(count) = count {
+			badge(
+				ui,
+				&count.to_string(),
+				colors.muted,
+				design::mix(colors.raised, colors.text, 0.08),
+			);
+		}
+	});
+	ui.add_space(8.0);
+	egui::Frame::new()
+		.fill(colors.raised)
+		.stroke(egui::Stroke::new(1.0, colors.border))
+		.corner_radius(10)
+		.inner_margin(egui::Margin::symmetric(14, 12))
+		.show(ui, |ui| {
+			ui.set_width(ui.available_width());
+			add(ui);
+		});
 }
 
 /// User-facing description of what granting a capability allows.
@@ -4432,7 +5481,11 @@ mod tests {
 			result.output.panel.as_slice(),
 			[Element::Heading { text }] if text == "Current settings"
 		));
-		assert!(shop.status.contains("discarded"), "{}", shop.status);
+		assert!(
+			shop.notices
+				.back()
+				.is_some_and(|(_, text)| text.contains("discarded"))
+		);
 	}
 
 	fn entry() -> ExtensionEntry {
@@ -4990,7 +6043,11 @@ mod tests {
 		})
 		.drop_without_applying_deltas();
 		assert!(shop.requests.is_empty(), "stale choice dropped");
-		assert!(shop.status.contains("discarded"), "{}", shop.status);
+		assert!(
+			shop.notices
+				.back()
+				.is_some_and(|(_, text)| text.contains("discarded"))
+		);
 	}
 
 	/// Checks that only enabled plugins' actions for the clicked menu are listed and that choosing
@@ -5227,7 +6284,8 @@ mod tests {
 			if texts
 				.iter()
 				.filter(|(text, _)| text == "Synthetic word tools")
-				.count() == 2
+				.count()
+				== 2
 			{
 				break;
 			}
@@ -5856,7 +6914,7 @@ mod tests {
 			extensions.queue(&egui::Context::default(), ExtensionRequest::RefreshCatalog);
 		}
 		assert_eq!(extensions.requests.len(), 4);
-		assert!(!extensions.status.is_empty());
+		assert!(!extensions.notices.is_empty());
 		extensions.reset_runtime();
 		assert!(extensions.requests.is_empty());
 		extensions.queue(

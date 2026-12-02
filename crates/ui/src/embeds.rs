@@ -1121,7 +1121,8 @@ pub fn show(
 								clip_preview(ui, clip, images, demo);
 							}
 							if track.is_none()
-								&& thumbnail.is_none() && large.is_none()
+								&& thumbnail.is_none()
+								&& large.is_none()
 								&& let Some(image) = &embed.thumbnail
 							{
 								image_preview(

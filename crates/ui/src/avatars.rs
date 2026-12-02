@@ -3692,7 +3692,8 @@ mod tests {
 			String::from_utf8_lossy(&output.stdout)
 				.trim()
 				.parse::<f64>()
-				.unwrap() / 1024.0
+				.unwrap()
+				/ 1024.0
 		};
 		let ctx = egui::Context::default();
 		let mut images = Avatars::default();
@@ -3766,7 +3767,8 @@ mod tests {
 		};
 		let retained = |images: &Avatars| {
 			(images.media.bytes() + images.animations.values().map(|a| a.bytes).sum::<usize>())
-				as f64 / (1024.0 * 1024.0)
+				as f64
+				/ (1024.0 * 1024.0)
 		};
 		let start = rss();
 		let mut peak = (0.0f64, 0.0f64);

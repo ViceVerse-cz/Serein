@@ -201,20 +201,21 @@ fn validate_fields(
 				.flatten()
 				.any(|v| v > MAX_ACTIVITY_TIMESTAMP)
 				|| matches!((t.start, t.end), (Some(start), Some(end)) if end < start)
-		}) || assets.as_ref().is_some_and(|a| {
-		[&a.large_text, &a.small_text]
-			.into_iter()
-			.flatten()
-			.any(|text| !text_valid(text, 128))
-			|| [&a.large_url, &a.small_url]
+		})
+		|| assets.as_ref().is_some_and(|a| {
+			[&a.large_text, &a.small_text]
 				.into_iter()
 				.flatten()
-				.any(|url| !valid_link(url))
-			|| [&a.large_image, &a.small_image]
-				.into_iter()
-				.flatten()
-				.any(|text| !text_valid(text, MAX_ASSET_KEY))
-	}) {
+				.any(|text| !text_valid(text, 128))
+				|| [&a.large_url, &a.small_url]
+					.into_iter()
+					.flatten()
+					.any(|url| !valid_link(url))
+				|| [&a.large_image, &a.small_image]
+					.into_iter()
+					.flatten()
+					.any(|text| !text_valid(text, MAX_ASSET_KEY))
+		}) {
 		return Err(DecodeError);
 	}
 	Ok(())

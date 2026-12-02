@@ -189,7 +189,8 @@ impl PermissionsUi {
 						.labelled_by(label.id);
 						let id = self.member_id.parse::<u64>().ok().filter(|id| {
 							*id != 0
-								&& Id(*id) != guild && !roles.iter().any(|r| r.id == Id(*id))
+								&& Id(*id) != guild
+								&& !roles.iter().any(|r| r.id == Id(*id))
 								&& !rows.iter().any(|o| o.id == Id(*id) && o.kind != 1)
 						});
 						if ui

@@ -3380,13 +3380,14 @@ mod tests {
 						request,
 						older,
 						messages,
-					} = api.execute(Command::History {
-						channel: Id(1),
-						before,
-						after,
-						request: 7,
-					})
-					.await
+					} = api
+						.execute(Command::History {
+							channel: Id(1),
+							before,
+							after,
+							request: 7,
+						})
+						.await
 					else {
 						panic!("expected bounded history page");
 					};
@@ -3480,14 +3481,15 @@ mod tests {
 						message,
 						request: actual,
 						result,
-					}) = api.execute(Command::MarkRead {
-						channel: Id(1),
-						message: Id(2),
-						request,
-						manual: false,
-						mention_count: None,
-					})
-					.await
+					}) = api
+						.execute(Command::MarkRead {
+							channel: Id(1),
+							message: Id(2),
+							request,
+							manual: false,
+							mention_count: None,
+						})
+						.await
 					else {
 						panic!()
 					};

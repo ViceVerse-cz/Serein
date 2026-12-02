@@ -141,9 +141,10 @@ impl User {
 				std::mem::size_of::<ClanTag>()
 					+ guild.tag.capacity()
 					+ guild.badge.as_ref().map_or(0, String::capacity)
-			}) + self.cosmetics.as_ref().map_or(0, |cosmetics| {
-			std::mem::size_of::<Cosmetics>() + cosmetics.heap_bytes()
-		})
+			})
+			+ self.cosmetics.as_ref().map_or(0, |cosmetics| {
+				std::mem::size_of::<Cosmetics>() + cosmetics.heap_bytes()
+			})
 	}
 	pub fn avatar_key(&self) -> String {
 		if let Some(hash) = self
@@ -527,7 +528,8 @@ impl Message {
 			+ self.poll.as_ref().map_or(0, |poll| poll.bytes())
 			+ self.reactions.as_ref().map_or(0, |r| {
 				reaction_bytes(r) + r.capacity().saturating_sub(r.len()) * size_of::<Reaction>()
-			}) + self.content.capacity()
+			})
+			+ self.content.capacity()
 			+ self.author.heap_bytes()
 			+ self.interaction.as_ref().map_or(0, |i| i.heap_bytes())
 			+ self.author_nick.as_ref().map_or(0, String::capacity)

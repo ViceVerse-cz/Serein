@@ -173,7 +173,8 @@ impl DiscordApi {
 		}
 		if serde_json::to_vec(&body)
 			.map_err(|_| Failure::Protocol)?
-			.len() > 256 * 1024
+			.len()
+			> 256 * 1024
 		{
 			return Err(Failure::ProtocolAt(
 				"Interaction is too large; nothing was sent",
@@ -194,11 +195,12 @@ pub(crate) fn valid_file_types(request: &Request, sources: &[crate::upload::Sour
 					.ok()
 					.and_then(|i| sources.get(i))
 					.is_some_and(|source| component.accepts_file(source.filename()))
-			})) && component
-			.components
-			.iter()
-			.chain(component.component.as_deref())
-			.all(|c| valid(c, sources))
+			}))
+			&& component
+				.components
+				.iter()
+				.chain(component.component.as_deref())
+				.all(|c| valid(c, sources))
 	}
 	match &request.data {
 		Data::Modal { components, .. } => components.iter().all(|c| valid(c, sources)),
@@ -355,12 +357,13 @@ mod tests {
 				channel: Id(21),
 				request: 7,
 				result: Ok(mut commands),
-			} = api.execute(Command::ApplicationCommands {
-				channel: Id(21),
-				guild: Some(Id(20)),
-				request: 7,
-			})
-			.await
+			} = api
+				.execute(Command::ApplicationCommands {
+					channel: Id(21),
+					guild: Some(Id(20)),
+					request: 7,
+				})
+				.await
 			else {
 				panic!("catalog failed")
 			};

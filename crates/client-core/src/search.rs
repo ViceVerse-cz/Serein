@@ -59,7 +59,8 @@ impl State {
 				!s.pins
 					&& s.channel == channel
 					&& s.query == query
-					&& !s.loading && s.page.as_ref().and_then(|p| p.hits.last()).map(|h| h.id) == before
+					&& !s.loading
+					&& s.page.as_ref().and_then(|p| p.hits.last()).map(|h| h.id) == before
 			}) {
 			return None;
 		}

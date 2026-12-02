@@ -206,7 +206,8 @@ fn main() {
 				.unwrap()
 				.1
 				// The enlarged share runs under the call bar, so click well above it.
-				.center() - egui::vec2(0.0, if expanded { 40.0 } else { 200.0 });
+				.center()
+				- egui::vec2(0.0, if expanded { 40.0 } else { 200.0 });
 			for pressed in [true, false] {
 				frame(
 					&ctx,

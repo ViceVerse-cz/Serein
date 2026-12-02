@@ -470,7 +470,8 @@ fn customize_menu(
 					if changed || editor.saving {
 						ui.columns(2, |columns| {
 							if design::secondary_button(&mut columns[0], &translate("badges-reset"))
-								.clicked() && !editor.saving
+								.clicked()
+								&& !editor.saving
 							{
 								menu.draft = menu.base.clone();
 								menu.errors = editor.errors();

@@ -40,7 +40,8 @@ impl Settings {
 					name.len() <= MAX_NAME_BYTES
 						&& name.chars().count() <= MAX_NAME_CHARS
 						&& !name.chars().any(char::is_control)
-				}) && folder.guild_ids.len() <= MAX_GUILDS
+				})
+				&& folder.guild_ids.len() <= MAX_GUILDS
 				&& folder
 					.guild_ids
 					.iter()

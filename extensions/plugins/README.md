@@ -56,6 +56,28 @@ python pack.py plugins/view-raw-message/manifest.json target/wasm32-unknown-unkn
 python pack.py plugins/external-search-tools/manifest.json target/wasm32-unknown-unknown/release/external_search_tools.wasm plugins/packages/external-search-tools.serein-extension --license licenses/Equicord-GPL-3.0.txt
 ```
 
+## Interface tweak plugins
+
+Each of these switches on one host-implemented `interface_tweaks` behavior while enabled
+and asks only for that permission; the plugin reads no messages, makes no requests and
+stores nothing. Serein performs the behavior itself, including ClearURLs' rewrite of
+outgoing links, which is the one automatic send-time change in this catalog.
+
+| Package | Tweak | Behavior |
+| --- | --- | --- |
+| **ClearURLs** | `clean_outgoing_links` | Removes built-in tracking parameters from links as a message is sent; code is untouched. |
+| **Copy Emoji Markdown** | `copy_emoji_markup` | Emoji picker cells and reaction chips copy `<:name:id>` from their context menu. |
+| **Anonymise File Names** | `anonymous_upload_names` | Attached files get a random name that keeps the extension and spoiler marking. |
+| **Reverse Image Search** | `reverse_image_search` | Image context menus open Google Lens, Bing, Yandex, TinEye or SauceNAO in the browser. |
+
+They are original MIT OR Apache-2.0 code, packaged without `--license`:
+
+```sh
+python pack.py plugins/clear-urls/manifest.json target/wasm32-unknown-unknown/release/clear_urls.wasm plugins/packages/clear-urls.serein-extension
+```
+
+Each plugin's `description.txt` becomes its catalog card text.
+
 ## ABI and limits
 
 See [ABI version 1](../../examples/extensions/README.md#abi-version-1) in the SDK guide

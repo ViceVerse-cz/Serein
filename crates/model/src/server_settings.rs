@@ -176,9 +176,10 @@ impl Edit {
 			&& self.banner_color.is_none_or(|value| value <= 0xff_ffff)
 			&& self.traits.as_ref().is_none_or(|values| {
 				values.len() <= 5 && trait_bytes(values) <= 4096 && values.iter().all(Trait::valid)
-			}) && self
-			.default_message_notifications
-			.is_none_or(|value| value <= 1)
+			})
+			&& self
+				.default_message_notifications
+				.is_none_or(|value| value <= 1)
 			&& self.afk_timeout.is_none_or(valid_timeout)
 			&& self
 				.verification_level

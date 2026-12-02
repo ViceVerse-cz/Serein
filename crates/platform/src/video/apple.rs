@@ -1035,7 +1035,8 @@ mod tests {
 			.enumerate()
 			.find_map(|(offset, tag)| {
 				(tag == b"tkhd"
-					&& offset >= 4 && offset + 88 <= portrait.len()
+					&& offset >= 4
+					&& offset + 88 <= portrait.len()
 					&& portrait[offset + 80..offset + 84] == (320_u32 << 16).to_be_bytes())
 				.then(|| offset - 4)
 			})

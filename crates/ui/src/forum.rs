@@ -287,7 +287,8 @@ impl ForumUi {
 							if let Some(latest) = state
 								.post_summary(post.id)
 								.and_then(|summary| summary.latest.as_ref())
-								&& !latest.webhook && latest.roles.is_empty()
+								&& !latest.webhook
+								&& latest.roles.is_empty()
 								&& author_lookup.len() < client_core::member_search::LIMIT
 								&& !author_lookup.contains(&latest.author_id)
 							{
@@ -783,8 +784,8 @@ impl ForumUi {
 							// Discord parks the image control beside the fields, not under them.
 							ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
 								let enabled = files_allowed
-									&& !posting && staged.files.len()
-									< client_core::MAX_ATTACHMENTS;
+									&& !posting
+									&& staged.files.len() < client_core::MAX_ATTACHMENTS;
 								media_box(
 									ui,
 									staged,
@@ -827,8 +828,9 @@ impl ForumUi {
 											model::message_options::starter(&draft.body),
 											MAX_CONTENT,
 											!staged.files.is_empty(),
-										) && (!draft.tags.is_empty()
-										|| !state.forum_requires_tag(forum));
+										)
+										&& (!draft.tags.is_empty()
+											|| !state.forum_requires_tag(forum));
 									let post = ui.add_enabled(
 										ready && !draft.submitted && !posting,
 										egui::Button::new(

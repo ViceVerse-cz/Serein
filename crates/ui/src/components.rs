@@ -863,7 +863,8 @@ fn select(
 				if ui
 					.add_enabled(
 						c.max_values.unwrap_or(1) == 1
-							|| selected || values.len() < usize::from(c.max_values.unwrap_or(1)),
+							|| selected
+							|| values.len() < usize::from(c.max_values.unwrap_or(1)),
 						button
 							.selected(selected)
 							.min_size(egui::vec2(ui.available_width(), 40.0)),

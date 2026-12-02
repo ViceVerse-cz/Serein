@@ -329,6 +329,10 @@ fn interface_tweaks_are_granted_activation_or_panel_output_and_unique() {
 			sdk::InterfaceTweak::UserMentionRoleColors,
 			sdk::InterfaceTweak::GifFavoritesFirst,
 			sdk::InterfaceTweak::DirectUploadButton,
+			sdk::InterfaceTweak::CleanOutgoingLinks,
+			sdk::InterfaceTweak::AnonymousUploadNames,
+			sdk::InterfaceTweak::CopyEmojiMarkup,
+			sdk::InterfaceTweak::ReverseImageSearch,
 		]),
 		..Default::default()
 	};

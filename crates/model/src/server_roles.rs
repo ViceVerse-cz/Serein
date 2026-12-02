@@ -175,16 +175,18 @@ impl Edit {
 			&& !matches!(
 				(&self.icon, &self.unicode_emoji),
 				(Patch::Value(_), Patch::Value(_))
-			) && match &self.icon {
-			Patch::Value(value) => {
-				value.capacity() <= crate::server_settings::MAX_ICON_DATA_URI
-					&& value.starts_with("data:image/png;base64,")
+			)
+			&& match &self.icon {
+				Patch::Value(value) => {
+					value.capacity() <= crate::server_settings::MAX_ICON_DATA_URI
+						&& value.starts_with("data:image/png;base64,")
+				}
+				_ => true,
 			}
-			_ => true,
-		} && match &self.unicode_emoji {
-			Patch::Value(value) => value.capacity() <= 128 && valid_unicode(value),
-			_ => true,
-		}
+			&& match &self.unicode_emoji {
+				Patch::Value(value) => value.capacity() <= 128 && valid_unicode(value),
+				_ => true,
+			}
 	}
 	pub fn only_permissions(&self) -> bool {
 		self.name.is_none()

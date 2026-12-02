@@ -41,20 +41,21 @@ impl Action {
 								&& name.chars().count() <= 100
 								&& name.capacity() <= 400
 								&& !name.chars().any(char::is_control)
-						}) && match icon {
-						Patch::Value(uri) => {
-							uri.capacity() <= MAX_ICON_DATA_URI
-								&& uri
-									.strip_prefix("data:image/png;base64,")
-									.is_some_and(|data| {
-										!data.is_empty()
-											&& data.bytes().all(|b| {
-												b.is_ascii_alphanumeric() || b"+/=".contains(&b)
-											})
-									})
+						})
+						&& match icon {
+							Patch::Value(uri) => {
+								uri.capacity() <= MAX_ICON_DATA_URI
+									&& uri.strip_prefix("data:image/png;base64,").is_some_and(
+										|data| {
+											!data.is_empty()
+												&& data.bytes().all(|b| {
+													b.is_ascii_alphanumeric() || b"+/=".contains(&b)
+												})
+										},
+									)
+							}
+							_ => true,
 						}
-						_ => true,
-					}
 				}
 			}
 	}
@@ -284,11 +285,14 @@ impl State {
 						}
 						Patch::Absent => !renaming,
 						Patch::Null => false,
-					} && match &p.icon {
-					Patch::Value(hash) => model::valid_avatar_hash(hash) && hash.capacity() <= 128,
-					Patch::Null => true,
-					Patch::Absent => false,
-				}
+					}
+					&& match &p.icon {
+						Patch::Value(hash) => {
+							model::valid_avatar_hash(hash) && hash.capacity() <= 128
+						}
+						Patch::Null => true,
+						Patch::Absent => false,
+					}
 			}) {
 				Ok(patch)
 			} else {

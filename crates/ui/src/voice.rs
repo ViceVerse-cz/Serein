@@ -79,8 +79,8 @@ impl MessagingUi {
 						StageFocus::LocalScreen => {
 							self.screen.context
 								== Some((state.generation, call.channel, call.request))
-								&& self.screen.busy && (self.screen.preview.is_some()
-								|| self.screen.preview_paused)
+								&& self.screen.busy
+								&& (self.screen.preview.is_some() || self.screen.preview_paused)
 						}
 						StageFocus::Stream(user) => call.watches(*user),
 						StageFocus::Participant(_) => false,
@@ -372,14 +372,16 @@ impl MessagingUi {
 									.show(ui, |ui| {
 										for target in state.channels.iter().filter(|target| {
 											target.guild == Some(guild)
-												&& target.kind == 2 && target.id != channel
+												&& target.kind == 2
+												&& target.id != channel
 										}) {
 											let change = VoiceChange::Move(Some(target.id));
 											if state.can_view(target.id)
 												&& state.permission(
 													target.id,
 													model::permissions::CONNECT,
-												) == Some(true) && ui.button(&target.name).clicked()
+												) == Some(true)
+												&& ui.button(&target.name).clicked()
 											{
 												self.voice_moderation =
 													Some((guild, channel, user, change));
@@ -431,7 +433,8 @@ impl MessagingUi {
 					&& matches!(call.phase, Phase::Connected | Phase::Waiting)
 					&& !call.deafened
 					&& !call.server_deafened
-			}) && self.voice_speaking.contains(&participant.user)
+			})
+			&& self.voice_speaking.contains(&participant.user)
 	}
 
 	/// Everyone in a voice channel the account can view, as the client shows them: the
@@ -2837,7 +2840,8 @@ impl MessagingUi {
 			);
 		}
 		if active
-			&& !input && let Some(code) = &self.voice_privacy_code
+			&& !input
+			&& let Some(code) = &self.voice_privacy_code
 		{
 			egui::CollapsingHeader::new(crate::i18n::translate(
 				"voice-voice-popup-content-voice-privacy-code",
@@ -3040,7 +3044,8 @@ impl MessagingUi {
 			];
 		}
 		if ui.is_enabled()
-			&& !demo && self.voice_camera_device_status.is_empty()
+			&& !demo
+			&& self.voice_camera_device_status.is_empty()
 			&& !self.voice_camera_devices_loading
 		{
 			self.voice_camera_device_status = "Looking for cameras...";
@@ -3729,11 +3734,13 @@ impl MessagingUi {
 		let media = media_buttons + if chevrons { 2.0 * 28.0 } else { 0.0 };
 		let actions_shown = room >= media + BAR_GAP + actions + BAR_GAP + HANG_UP;
 		let width = media
-			+ BAR_GAP + if actions_shown {
-			actions + BAR_GAP
-		} else {
-			0.0
-		} + HANG_UP;
+			+ BAR_GAP
+			+ if actions_shown {
+				actions + BAR_GAP
+			} else {
+				0.0
+			}
+			+ HANG_UP;
 		let left = (bar.center().x - width * 0.5)
 			.min(bar.right() - STAGE_MARGIN - side - BAR_GAP - width)
 			.max(bar.left() + STAGE_MARGIN);
@@ -6320,7 +6327,9 @@ mod tests {
 									target_os = "windows",
 									target_os = "macos",
 									target_os = "linux"
-								)) && width == 240.0 && frame == 0
+								))
+								&& width == 240.0
+								&& frame == 0
 						);
 						assert!(messaging.voice_camera_preview.is_none());
 						messaging.voice_refresh_cameras = false;

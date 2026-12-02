@@ -59,7 +59,8 @@ fn same_cached_message(old: &Message, live: &Message) -> bool {
 			}
 			(None, None) => true,
 			_ => false,
-		} && old.reactions == live.reactions
+		}
+		&& old.reactions == live.reactions
 		&& old.forward_origin == live.forward_origin
 }
 
@@ -236,7 +237,8 @@ impl AppPreferences {
 					&& language
 						.bytes()
 						.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-			}) && self.transparency <= 100
+			})
+			&& self.transparency <= 100
 			&& self.blur <= 100
 			&& self.input_percent <= 200
 			&& self.output_percent <= 200
@@ -1078,7 +1080,8 @@ impl LocalStore {
 						&& (!matches!(m.kind, 19 | 23)
 							|| !m.reply_to.is_some_and(|id| id.0 > 0 && id < m.id)))
 					|| !model::valid_mentions(&m.mentions)
-					|| m.ephemeral || m.flags & 64 != 0
+					|| m.ephemeral
+					|| m.flags & 64 != 0
 					|| m.application_id.is_some_and(|id| id.0 == 0)
 					|| !model::valid_stickers(&m.sticker_items, model::MAX_MESSAGE_STICKERS)
 					|| !model::valid_components(&m.components)
@@ -1363,7 +1366,8 @@ impl LocalStore {
 					.get_ref(column)?
 					.as_str()
 					.map_err(|_| StoreError::Incompatible)?
-					.len() > maximum
+					.len()
+					> maximum
 				{
 					return Err(StoreError::Capacity);
 				}
@@ -1374,7 +1378,8 @@ impl LocalStore {
 						.get_ref(column)?
 						.as_str()
 						.map_err(|_| StoreError::Incompatible)?
-						.len() > maximum
+						.len()
+						> maximum
 				{
 					return Err(StoreError::Capacity);
 				}

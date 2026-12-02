@@ -833,7 +833,8 @@ fn shortcut_button(
 			ui.painter()
 				.layout_no_wrap(label.clone(), font.clone(), colors.text_strong)
 				.size()
-				.x + 14.0
+				.x
+				+ 14.0
 		})
 		.collect();
 	let total = widths.iter().sum::<f32>() + (widths.len().saturating_sub(1) as f32 * 4.0);

@@ -230,7 +230,8 @@ impl eframe::App for EvidenceApp {
 					.map_err(|error| error.to_string())?;
 				if std::fs::metadata(&output)
 					.map_err(|error| error.to_string())?
-					.len() > 2 * 1024 * 1024
+					.len()
+					> 2 * 1024 * 1024
 				{
 					return Err("Screenshot exceeds the 2 MiB evidence limit".into());
 				}

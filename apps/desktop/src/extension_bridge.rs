@@ -492,7 +492,8 @@ impl Bridge {
 						.message_events
 						.iter()
 						.map(QueuedEvent::bytes)
-						.sum::<usize>() + queued.bytes()
+						.sum::<usize>()
+						+ queued.bytes()
 						> MAX_MESSAGE_EVENT_BYTES
 				{
 					self.message_events_dropped = true;
@@ -542,16 +543,17 @@ impl Bridge {
 					|| self.message_events.iter().any(|queued| {
 						queued.id == entry.manifest.id
 							&& matches!(&queued.event, ReactiveEvent::Message(other) if other == &event)
-					}) || self.pending.values().any(|pending| {
-					pending
-						.invocation
-						.as_ref()
-						.is_some_and(|(id, input, context)| {
-							id == &entry.manifest.id
-								&& context.is_current(state)
-								&& input.message_event.as_deref() == Some(&event)
-						})
-				})) {
+					})
+					|| self.pending.values().any(|pending| {
+						pending
+							.invocation
+							.as_ref()
+							.is_some_and(|(id, input, context)| {
+								id == &entry.manifest.id
+									&& context.is_current(state)
+									&& input.message_event.as_deref() == Some(&event)
+							})
+					})) {
 				continue;
 			}
 			let action = entry
@@ -712,7 +714,10 @@ impl Bridge {
 					.map(|root| root.join("extensions"))
 			};
 			let Some(root) = root else {
-				messaging.extensions.status = "Application data directory is unavailable.".into();
+				messaging.extensions.notify(
+					ui::design::Level::Error,
+					"Application data directory is unavailable.",
+				);
 				return;
 			};
 			self.start_screen = crate::extension_start_screen::DeviceStartScreen::load(&root, ctx);
@@ -786,8 +791,10 @@ impl Bridge {
 				ctx,
 				messaging,
 			);
-			messaging.extensions.status =
-				"Result discarded because the conversation or draft changed.".into();
+			messaging.extensions.notify(
+				ui::design::Level::Warning,
+				"Result discarded because the conversation or draft changed.",
+			);
 		}
 		while let Some((token, outcome)) = self.host.as_mut().unwrap().poll() {
 			let pending = self.pending.remove(&token);
@@ -796,7 +803,7 @@ impl Bridge {
 				.is_none_or(|p| p.generation != state.generation)
 			{
 				if let Err(error) = outcome {
-					messaging.extensions.status = error;
+					messaging.extensions.notify(ui::design::Level::Error, error);
 				}
 				continue;
 			}
@@ -836,7 +843,7 @@ impl Bridge {
 						if context.is_current(state) && ReactiveEvent::Draft.available(state) {
 							self.draft_status_completed.insert(id.clone());
 							messaging.extensions.set_composer_status(id, None, context);
-							messaging.extensions.status = error;
+							messaging.extensions.notify(ui::design::Level::Error, error);
 						}
 						continue;
 					}
@@ -852,8 +859,11 @@ impl Bridge {
 						{
 							entry.interface_tweaks.clear();
 						}
-						messaging.extensions.status = format!(
-							"{id} animation paused after a failed tick; disable and re-enable it to retry. {error}"
+						messaging.extensions.notify(
+							ui::design::Level::Warning,
+							format!(
+								"{id} animation paused after a failed tick; disable and re-enable it to retry. {error}"
+							),
 						);
 						continue;
 					}
@@ -872,8 +882,10 @@ impl Bridge {
 						self.entries(messaging);
 					}
 					if pending.as_ref().is_some_and(|pending| pending.catalog) {
-						messaging.extensions.status =
-							format!("Catalog refresh failed; keeping saved packages. {error}");
+						messaging.extensions.notify(
+							ui::design::Level::Warning,
+							format!("Catalog refresh failed; keeping saved packages. {error}"),
+						);
 					} else {
 						messaging.extensions.report_error(error);
 					}
@@ -912,7 +924,9 @@ impl Bridge {
 						.map(|e| e.manifest.id.clone())
 						.collect();
 					if let Some(error) = installed.iter().find_map(|e| e.error.as_ref()) {
-						messaging.extensions.status = error.clone();
+						messaging
+							.extensions
+							.notify(ui::design::Level::Error, error.clone());
 					}
 					self.installed = installed;
 					messaging.extensions.reset_composer_toggles();
@@ -930,8 +944,6 @@ impl Bridge {
 						.map(|entry| (entry.manifest.id.clone(), entry))
 						.collect();
 					self.entries(messaging);
-					// A finished refresh is visible in the grid; only failures need a status line.
-					messaging.extensions.status.clear();
 				}
 				Ok(Event::Imported {
 					manifest,
@@ -955,9 +967,10 @@ impl Bridge {
 						update_manifest: None,
 						cleanup_pending: false,
 					});
-					messaging.extensions.status =
-						"Package inspected. Review its source and capabilities before enabling."
-							.into();
+					messaging.extensions.notify(
+						ui::design::Level::Info,
+						"Package inspected. Review its source and capabilities before enabling.",
+					);
 				}
 				Ok(Event::ThemeSelected {
 					id,
@@ -1004,7 +1017,9 @@ impl Bridge {
 					self.imported = None;
 					self.apply_theme(ctx);
 					self.entries(messaging);
-					messaging.extensions.status = "Extension enabled.".into();
+					messaging
+						.extensions
+						.notify(ui::design::Level::Success, "Extension enabled.");
 				}
 				Ok(Event::Disabled(id)) => {
 					self.ticks.remove(&id);
@@ -1022,11 +1037,14 @@ impl Bridge {
 					self.entries(messaging);
 					// The gallery reports the outcome; an open theme editor is a different task.
 					if !messaging.extensions.editing_theme() {
-						messaging.extensions.status = if theme {
-							"Theme removed.".into()
-						} else {
-							"Disabled. Downloaded code and extension data were removed.".into()
-						};
+						messaging.extensions.notify(
+							ui::design::Level::Success,
+							if theme {
+								"Theme removed."
+							} else {
+								"Disabled. Downloaded code and extension data were removed."
+							},
+						);
 					}
 				}
 				Ok(Event::Invoked { id, output })
@@ -1070,7 +1088,8 @@ impl Bridge {
 				Ok(Event::Invoked { id, mut output }) => {
 					if let Some((requested, invocation, context)) =
 						pending.and_then(|p| p.invocation)
-						&& requested == id && !self.disabled.contains(&id)
+						&& requested == id
+						&& !self.disabled.contains(&id)
 						&& self.installed.iter().any(|e| e.manifest.id == id)
 					{
 						if context.is_current(state)
@@ -1113,12 +1132,14 @@ impl Bridge {
 					local_theme,
 					preview,
 				),
-				Ok(Event::ThemeExported) => messaging.extensions.status = "Theme exported.".into(),
+				Ok(Event::ThemeExported) => messaging
+					.extensions
+					.notify(ui::design::Level::Success, "Theme exported."),
 				Ok(Event::LoggedOut | Event::Preview { .. }) => {}
 			}
 		}
 		if let Some(error) = self.start_screen.poll() {
-			messaging.extensions.status = error;
+			messaging.extensions.notify(ui::design::Level::Error, error);
 		}
 		if let Some(receiver) = &self.picker {
 			match receiver.try_recv() {
@@ -1136,7 +1157,9 @@ impl Bridge {
 				}
 				Err(mpsc::TryRecvError::Disconnected) => {
 					self.picker = None;
-					messaging.extensions.status = "Extension file selection ended.".into();
+					messaging
+						.extensions
+						.notify(ui::design::Level::Info, "Extension file selection ended.");
 				}
 				Err(mpsc::TryRecvError::Empty) => {}
 			}
@@ -1324,8 +1347,10 @@ impl Bridge {
 							messaging,
 						);
 					} else {
-						messaging.extensions.status =
-							"Refresh the catalog or import this package again.".into();
+						messaging.extensions.notify(
+							ui::design::Level::Warning,
+							"Refresh the catalog or import this package again.",
+						);
 					}
 				}
 				ExtensionRequest::Disable { id } => {
@@ -1450,7 +1475,8 @@ impl Bridge {
 							.message_events
 							.iter()
 							.map(QueuedEvent::bytes)
-							.sum::<usize>() + queued.bytes()
+							.sum::<usize>()
+							+ queued.bytes()
 							> MAX_MESSAGE_EVENT_BYTES
 					{
 						self.message_events_dropped = true;
@@ -1481,9 +1507,9 @@ impl Bridge {
 			.filter_map(|entry| entry.background_image.as_ref())
 			.any(|image| image.resolution().iter().any(|side| *side > max_texture))
 		{
-			messaging.extensions.status = format!(
+			messaging.extensions.notify(ui::design::Level::Warning, format!(
 				"This device supports background images up to {max_texture} pixels per edge. Choose a smaller image."
-			);
+			));
 		}
 		messaging.extensions.busy = self.picker.is_some()
 			|| self.theme_picker.is_some()
@@ -1521,8 +1547,10 @@ impl Bridge {
 					.any(|entry| entry.manifest.id == event.id && entry.error.is_none())
 		});
 		if std::mem::take(&mut self.message_events_dropped) {
-			messaging.extensions.status =
-				"Some plugin events were skipped because the event queue was full.".into();
+			messaging.extensions.notify(
+				ui::design::Level::Warning,
+				"Some plugin events were skipped because the event queue was full.",
+			);
 		}
 		if !self.message_events.is_empty() {
 			let wait = self.message_event_at.map_or(Duration::ZERO, |at| {
@@ -1677,16 +1705,17 @@ impl Bridge {
 					queued.id == *id
 						&& matches!(queued.event, ReactiveEvent::Draft)
 						&& queued.context.is_current(state)
-				}) || self.pending.values().any(|pending| {
-				pending
-					.invocation
-					.as_ref()
-					.is_some_and(|(running, input, context)| {
-						running == id
-							&& input.hook == Some(extensions::Hook::Draft)
-							&& context.is_current(state)
-					})
-			}) {
+				})
+				|| self.pending.values().any(|pending| {
+					pending
+						.invocation
+						.as_ref()
+						.is_some_and(|(running, input, context)| {
+							running == id
+								&& input.hook == Some(extensions::Hook::Draft)
+								&& context.is_current(state)
+						})
+				}) {
 				continue;
 			}
 			let event = QueuedEvent {
@@ -1698,8 +1727,10 @@ impl Bridge {
 			let size = event.bytes();
 			if size > MAX_MESSAGE_EVENT_BYTES {
 				self.draft_status_completed.insert(id.clone());
-				messaging.extensions.status =
-					"The composer draft is too large for a plugin status.".into();
+				messaging.extensions.notify(
+					ui::design::Level::Warning,
+					"The composer draft is too large for a plugin status.",
+				);
 				continue;
 			}
 			if self.message_events.len() >= MAX_MESSAGE_EVENTS
@@ -1802,9 +1833,9 @@ impl Bridge {
 					}
 					Err(error) => {
 						self.ticks.get_mut(&id).unwrap().paused = true;
-						messaging.extensions.status = format!(
+						messaging.extensions.notify(ui::design::Level::Warning, format!(
 							"{id} animation paused because its tick could not start; disable and re-enable it to retry. {error}"
-						);
+						));
 					}
 				}
 			}

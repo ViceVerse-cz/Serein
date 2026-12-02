@@ -164,7 +164,8 @@ impl CustomRichPresence {
 		}
 		if serde_json::to_vec(self)
 			.map_err(|_| "Activity could not be encoded")?
-			.len() > MAX_CUSTOM_PRESENCE_BYTES
+			.len()
+			> MAX_CUSTOM_PRESENCE_BYTES
 		{
 			return Err(
 				"Activity exceeds 3 KiB in total; shorten its links or remove optional fields",

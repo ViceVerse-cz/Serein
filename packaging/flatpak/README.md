@@ -1,7 +1,7 @@
 # Flatpak
 
 Build on native Linux with Python 3.11+, Git, rustup and the repository's pinned
-Rust 1.99.1 toolchain installed. GNOME SDK/Platform 51 supplies GTK4/WebKit6 and
+Rust 1.100.1 toolchain installed. GNOME SDK/Platform 51 supplies GTK4/WebKit6 and
 native media/build libraries; the freedesktop LLVM 22 SDK extension supplies the libclang
 that the BoringSSL bindings are generated with (build time only). The toolchain is copied into build-only sources;
 no moving Rust SDK extension or compiler is shipped in the application.

@@ -33,7 +33,9 @@ pub(crate) fn convert(text: &str) -> String {
 				.bytes()
 				.rev()
 				.take_while(|byte| *byte == b'\\')
-				.count() % 2 == 1;
+				.count()
+				% 2
+				== 1;
 			let end = if !escaped && (end - start >= 3 || closing.is_some()) {
 				// Backslashes inside code are literal, so even an escaped-looking
 				// matching run closes it. Unclosed fences protect through EOF.

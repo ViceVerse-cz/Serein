@@ -1497,7 +1497,8 @@ impl RecipientCalls {
 			channel,
 			unavailable: false,
 			..
-		}) = event && channels.contains_key(channel)
+		}) = event
+			&& channels.contains_key(channel)
 			&& !self
 				.observed
 				.iter()
@@ -1604,9 +1605,10 @@ impl RecipientCall {
 			channel,
 			unavailable: false,
 			..
-		}) = event && channels
-			.get(channel)
-			.is_some_and(|members| Self::valid_call(event, owner, members))
+		}) = event
+			&& channels
+				.get(channel)
+				.is_some_and(|members| Self::valid_call(event, owner, members))
 			&& active.is_none()
 		{
 			let mut call = Self::new(*channel, 0);

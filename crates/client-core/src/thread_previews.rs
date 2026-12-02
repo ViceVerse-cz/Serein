@@ -48,10 +48,11 @@ impl Loaded {
 					&& matches!(channel.kind, 10..=12)
 					&& channel.parent_id.is_some()
 					&& !channel.name.trim().is_empty()
-			}) && self
-			.last
-			.as_ref()
-			.is_none_or(|message| message.id.0 != 0 && message.channel == thread)
+			})
+			&& self
+				.last
+				.as_ref()
+				.is_none_or(|message| message.id.0 != 0 && message.channel == thread)
 	}
 }
 

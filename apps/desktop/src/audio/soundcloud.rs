@@ -74,7 +74,8 @@ pub(super) fn track_url(value: &str) -> Option<url::Url> {
 	let track = path.next() == Some("tracks")
 		&& path.next().is_some_and(|id| {
 			!id.is_empty() && id.len() <= 20 && id.bytes().all(|b| b.is_ascii_digit())
-		}) && path.next().is_none();
+		})
+		&& path.next().is_none();
 	(track
 		&& url.scheme() == "https"
 		&& url.host_str() == Some("api.soundcloud.com")

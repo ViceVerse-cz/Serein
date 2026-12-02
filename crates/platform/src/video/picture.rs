@@ -211,7 +211,8 @@ impl<D: AsRef<[u8]>> Picture<D> {
 						];
 						let channel = |row: [f32; 4]| {
 							let value = row[0] * sample[0]
-								+ row[1] * sample[1] + row[2] * sample[2]
+								+ row[1] * sample[1]
+								+ row[2] * sample[2]
 								+ row[3];
 							(value * 255.0).round().clamp(0.0, 255.0) as u8
 						};

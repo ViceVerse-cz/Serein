@@ -54,16 +54,18 @@ impl ChannelPreferences {
 				.enumerate()
 				.all(|(index, (guild, channel))| {
 					guild.0 != 0
-						&& channel.0 != 0 && !self.last_channels[..index]
-						.iter()
-						.any(|(id, _)| id == guild)
-				}) && [&self.favorites, &self.pinned, &self.collapsed_categories]
-			.into_iter()
-			.all(|ids| {
-				ids.iter()
-					.enumerate()
-					.all(|(index, id)| id.0 != 0 && !ids[..index].contains(id))
-			})
+						&& channel.0 != 0
+						&& !self.last_channels[..index]
+							.iter()
+							.any(|(id, _)| id == guild)
+				})
+			&& [&self.favorites, &self.pinned, &self.collapsed_categories]
+				.into_iter()
+				.all(|ids| {
+					ids.iter()
+						.enumerate()
+						.all(|(index, id)| id.0 != 0 && !ids[..index].contains(id))
+				})
 	}
 
 	fn list(&self, kind: Shortcut) -> &Vec<Id> {

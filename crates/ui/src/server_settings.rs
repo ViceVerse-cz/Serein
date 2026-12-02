@@ -883,7 +883,8 @@ impl Editor {
 					.button(crate::i18n::translate(
 						"server-settings-page-body-reload-server-settings",
 					))
-					.clicked() && let Some(command) = state.load_server_settings(guild)
+					.clicked()
+				&& let Some(command) = state.load_server_settings(guild)
 			{
 				commands.push(command);
 			}
@@ -899,7 +900,8 @@ impl Editor {
 				.button(crate::i18n::translate(
 					"server-settings-page-body-load-server-settings",
 				))
-				.clicked() && let Some(command) = state.load_server_settings(guild)
+				.clicked()
+				&& let Some(command) = state.load_server_settings(guild)
 			{
 				commands.push(command);
 			}

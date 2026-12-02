@@ -965,8 +965,6 @@ extensions-ui-composer-menu-tools = ツール
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = リストされているすべての権限を続行できるようにします。
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = この拡張機能に許可する
-# Context: consent_modal
 extensions-ui-consent-modal-by = による
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = キャンセル
@@ -994,15 +992,6 @@ extensions-ui-consent-modal-view-source = ソースを見る
 extensions-ui-preview-image-preview = プレビュー
 # Context: preview_image
 extensions-ui-preview-image-view-preview = プレビューを表示する
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = プレビューを閉じる
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = クリエイタープレビュー
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = 削除されたメッセージの外観の例
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = アートワークを選択すると、画像添付として送信されます。
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = 使用できない絵文字やスタンプは、代わりに画像として添付されます。
 # Context: settings
 extensions-ui-settings-no-extensions-yet = まだ拡張機能はありません
 # Context: settings
@@ -1043,8 +1032,6 @@ extensions-ui-theme-preview-bar-theme-preview = テーマのプレビュー
 extensions-ui-toolbar-checking-for-packages-and-updates = パッケージとアップデートの確認
 # Context: toolbar
 extensions-ui-toolbar-clear-search = 検索をクリア
-# Context: toolbar
-extensions-ui-toolbar-dismiss = 閉じる
 # Context: toolbar
 extensions-ui-toolbar-import-theme = テーマをインポート…
 # Context: toolbar
@@ -4989,7 +4976,6 @@ extensions-ui-card-body-details = 詳細
 extensions-ui-details-modal-author = 作者
 extensions-ui-details-modal-capabilities = 権限
 extensions-ui-details-modal-disable = 拡張機能を無効にする
-extensions-ui-details-modal-enable-to-use-tools = 設定やツールを使用するには、この拡張機能を有効にしてください。
 extensions-ui-details-modal-license = ライセンス
 extensions-ui-details-modal-no-capabilities = 要求された権限はありません。
 extensions-ui-details-modal-no-description = 説明はありません。
@@ -4998,8 +4984,59 @@ extensions-ui-details-modal-package-information-and-native-tools = パッケー�
 extensions-ui-details-modal-plugin-id = プラグインID
 extensions-ui-details-modal-review-enable = 確認して有効にする
 extensions-ui-details-modal-retry-cleanup = クリーンアップを再試行
-extensions-ui-details-modal-settings-and-tools = 設定とツール
 extensions-ui-details-modal-version = バージョン
+# Context: plugin catalog
+extensions-ui-section-available = 利用可能
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = 絵文字のマークアップをコピー
+# Context: reverse_image_search tweak
+attachments-search-image-with = 画像を検索
+# Context: plugin settings
+extensions-ui-settings-title = { $name } の設定
+# Context: plugin settings
+extensions-ui-settings-open = 設定
+# Context: plugin settings
+extensions-ui-settings-loading = 設定を読み込んでいます…
+# Context: plugin settings
+extensions-ui-settings-failed = この設定を読み込めませんでした。
+# Context: plugin settings
+extensions-ui-settings-retry = 再試行
+# Context: plugin settings
+extensions-ui-settings-placement = 配置
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = { $total } 件中 { $granted } 件を許可
+# Context: plugin catalog
+extensions-ui-status-disabled = 無効
+# Context: plugin catalog
+extensions-ui-details-modal-information = 情報
+# Context: plugin catalog
+extensions-ui-details-modal-size = ダウンロードサイズ
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = ソースコード
+# Context: plugin catalog
+extensions-ui-tag-appearance = 外観
+# Context: plugin catalog
+extensions-ui-tag-voice = ボイス
+# Context: plugin catalog
+extensions-ui-tag-messages = メッセージ
+# Context: plugin catalog
+extensions-ui-tag-composer = 入力欄
+# Context: plugin catalog
+extensions-ui-tag-servers = サーバー
+# Context: plugin catalog
+extensions-ui-tag-friends = フレンド
+# Context: plugin catalog
+extensions-ui-tag-notifications = 通知
+# Context: plugin catalog
+extensions-ui-tag-activity = アクティビティ
+# Context: plugin catalog
+extensions-ui-tag-network = ネットワーク
+# Context: plugin catalog
+extensions-ui-tag-menus = メニュー
+# Context: plugin catalog
+extensions-ui-tag-utility = ユーティリティ
 fonts-show-search = インストール済みフォントを検索
 fonts-show-loading = インストール済みフォントを読み込み中…
 fonts-show-no-match = 検索条件に一致するフォントはありません。

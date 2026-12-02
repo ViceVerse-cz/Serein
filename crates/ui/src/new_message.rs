@@ -155,7 +155,8 @@ impl NewMessageUi {
 							let view = state.relationship_view();
 							let stale = self.queried.as_ref().is_none_or(|(query, cached, at)| {
 								*query != self.query
-									|| *cached != view || !(0.0..1.0).contains(&(now - at))
+									|| *cached != view
+									|| !(0.0..1.0).contains(&(now - at))
 							});
 							let roster = group
 								.and_then(|channel| state.channel(channel))
@@ -217,7 +218,8 @@ impl NewMessageUi {
 				});
 				d.footer(|ui| {
 					let ready = !self.selected.is_empty()
-						&& !full_group && !pending
+						&& !full_group
+						&& !pending
 						&& (state.demo || state.gateway_connected);
 					let action = if group.is_some() {
 						"group-add-confirm"
