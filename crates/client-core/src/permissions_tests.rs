@@ -1727,18 +1727,17 @@ fn history_freshness_does_not_disable_authorized_sending() {
 fn optimistic_edits_and_pins_roll_back_without_overwriting_newer_content() {
 	let mut state = state();
 	let original = state.timeline.get(Id(100)).unwrap().content.clone();
-	let Some(Command::Edit { request, .. }) =
+	let Some(edit @ Command::Edit { .. }) =
 		state.prepare_edit(Id(20), Id(100), "Local edit".into())
 	else {
 		panic!()
 	};
 	assert_eq!(state.timeline.get(Id(100)).unwrap().content, "Local edit");
-	state.apply_edit_result(
-		Id(20),
-		Id(100),
-		request,
-		Err(crate::auth::Failure::Forbidden),
-	);
+	// A full write queue turns the edit away: it rolls back without ending the session (#1297).
+	let auth = state.auth;
+	apply(&mut state, Event::Rejected(Box::new(edit)));
+	assert_eq!(state.auth, auth);
+	assert!(state.gateway_connected);
 	assert_eq!(state.timeline.get(Id(100)).unwrap().content, original);
 	assert_eq!(
 		state.message_actions.failed_edits.pop().unwrap().2,

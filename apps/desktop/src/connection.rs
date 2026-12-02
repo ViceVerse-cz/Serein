@@ -924,7 +924,20 @@ impl Connection {
                                 })));
                             } else {
                                 if matches!(command,Command::Send{..}) {write_order.invalidate_typing();}
-                                write_send.try_send((command,None)).map_err(|_|Failure::Capacity)?;
+                                // A full write queue (e.g. a burst of rate-limited sends) turns away only
+                                // this command; it is local backpressure, not a dead session.
+                                match write_send.try_send((command,None)) {
+                                    Ok(())=>{}
+                                    Err(mpsc::error::TrySendError::Full((command,_)))=>{
+                                        // A send needs only its nonce back, so its text and the budget charge stay small.
+                                        let event=match command {
+                                            Command::Send{nonce,..}|Command::VerifiedSend{nonce,..}|Command::Forward{nonce,..}=>Event::SendResult{nonce,result:Err(client_core::SENDING_TOO_FAST)},
+                                            command=>Event::Rejected(Box::new(command)),
+                                        };
+                                        emit(event)?;wake.request_repaint();
+                                    }
+                                    Err(mpsc::error::TrySendError::Closed(_))=>return Err(Failure::Capacity),
+                                }
                             }
                         }
                     }
