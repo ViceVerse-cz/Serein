@@ -88,7 +88,24 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 			.iter()
 			.any(|event| matches!(event, egui::Event::MouseWheel { .. }))
 	});
-	if has_high_res_event {
+	// A wheel the platform names is a new discrete action, not more of a touchpad gesture: it
+	// ends the gesture and its queue, and keeps egui's smoothing.
+	let known_wheel = !has_high_res_event
+		&& ctx.input(|input| {
+			input.raw.events.iter().any(|event| {
+				matches!(
+					event,
+					egui::Event::MouseWheel {
+						source: egui::MouseWheelSource::Wheel,
+						..
+					}
+				)
+			})
+		});
+	if known_wheel {
+		state = TouchpadState::default();
+		ctx.data_mut(|d| d.remove_temp::<TouchpadState>(key));
+	} else if has_high_res_event {
 		state.last_active = Some(time);
 	} else if let Some(last) = state.last_active
 		&& time - last < 0.35
@@ -254,6 +271,12 @@ fn instant_wheel_delta(
 	let mut zoom = None;
 	let zoom_modifier = options.zoom_modifier;
 	for event in events {
+		if matches!(event, egui::Event::Zoom(_)) {
+			// A native pinch is no wheel event, but it still ends the swipe before it.
+			total = egui::Vec2::ZERO;
+			zoom.get_or_insert(false);
+			continue;
+		}
 		let egui::Event::MouseWheel {
 			unit,
 			delta,
@@ -1073,6 +1096,51 @@ mod tests {
 			"the notch must be smoothed, moved {}",
 			delta.y
 		);
+
+		// A notch the platform names as a mouse wheel, right after a touchpad gesture, is not
+		// more of that gesture: it keeps its smoothing even inside the touchpad window.
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		for (time, unit, delta_y, source) in [
+			(
+				0.1,
+				egui::MouseWheelUnit::Point,
+				20.0,
+				egui::MouseWheelSource::Trackpad,
+			),
+			(
+				0.1 + 1.0 / 60.0,
+				egui::MouseWheelUnit::Line,
+				1.0,
+				egui::MouseWheelSource::Wheel,
+			),
+		] {
+			let raw = egui::RawInput {
+				time: Some(time),
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 600.0),
+				)),
+				events: vec![egui::Event::MouseWheel {
+					unit,
+					delta: egui::vec2(0.0, delta_y),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source,
+				}],
+				..Default::default()
+			};
+			ctx.run_ui(raw, |ui| {
+				apply_preferences(ui.ctx(), model::ReadingPreferences::default());
+				delta = ui.input(|i| i.smooth_scroll_delta());
+			})
+			.drop_without_applying_deltas();
+		}
+		assert!(
+			delta.y > 0.0 && delta.y < 120.0,
+			"a mouse notch after a swipe must be smoothed, moved {}",
+			delta.y
+		);
 	}
 
 	#[test]
@@ -1459,9 +1527,21 @@ mod tests {
 				source: egui::MouseWheelSource::Trackpad,
 			},
 		]);
+		// A native pinch is a zoom event, not a wheel event; it ends the queue the same way.
+		let pinch_then_scroll = vec![
+			egui::Event::Zoom(1.1),
+			egui::Event::MouseWheel {
+				unit: egui::MouseWheelUnit::Point,
+				delta: egui::vec2(0.0, 30.0),
+				modifiers: egui::Modifiers::NONE,
+				phase: egui::TouchPhase::Move,
+				source: egui::MouseWheelSource::Trackpad,
+			},
+		];
 		for (interrupt, switch, expected) in [
 			(zoom_start, false, egui::Vec2::ZERO),
 			(zoom_then_scroll, false, egui::vec2(0.0, 30.0)),
+			(pinch_then_scroll, false, egui::vec2(0.0, 30.0)),
 			(cancel, false, egui::Vec2::ZERO),
 			(moved_then_cancelled, false, egui::Vec2::ZERO),
 			(elsewhere, false, egui::vec2(0.0, 10.0)),
