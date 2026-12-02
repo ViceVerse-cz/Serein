@@ -16,6 +16,9 @@ struct TouchpadState {
 	/// The frame whose step drew on movement queued by earlier frames, with that frame's own
 	/// new movement. The step can empty the queue and still carry the old swipe.
 	carried: Option<(u64, egui::Vec2)>,
+	/// The queue holds mouse-wheel notches, smoothed here the way egui smooths them. egui's own
+	/// queue may still hold the old swipe, so its output stays suppressed.
+	notch: bool,
 }
 
 /// How far the pointer may drift before queued movement stops belonging to its scroll area.
@@ -89,7 +92,9 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 			.any(|event| matches!(event, egui::Event::MouseWheel { .. }))
 	});
 	// A wheel the platform names is a new discrete action, not more of a touchpad gesture: it
-	// ends the gesture and its queue, and keeps egui's smoothing.
+	// ends the gesture and its queue, and keeps egui's smoothing. Right after a gesture egui
+	// may still hold the swipe's movement and would add it to the notch, so the notch is
+	// smoothed here instead.
 	let known_wheel = !has_high_res_event
 		&& ctx.input(|input| {
 			input.raw.events.iter().any(|event| {
@@ -103,9 +108,21 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 			})
 		});
 	if known_wheel {
-		state = TouchpadState::default();
-		ctx.data_mut(|d| d.remove_temp::<TouchpadState>(key));
+		if state.last_active.is_some() {
+			if !state.notch {
+				state.accumulator = egui::Vec2::ZERO;
+				state.notch = true;
+			}
+			state.last_active = Some(time);
+		} else {
+			state = TouchpadState::default();
+			ctx.data_mut(|d| d.remove_temp::<TouchpadState>(key));
+		}
 	} else if has_high_res_event {
+		if state.notch {
+			state.accumulator = egui::Vec2::ZERO;
+			state.notch = false;
+		}
 		state.last_active = Some(time);
 	} else if let Some(last) = state.last_active
 		&& time - last < 0.35
@@ -195,6 +212,18 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 			let immediate = (120.0 / speed).min(viewport_cap);
 			if state.stepped_frame == Some(frame) {
 				egui::Vec2::ZERO
+			} else if state.notch {
+				// egui's wheel smoothing: 90% in 0.1 s, and the last point at once.
+				let t = egui::emath::exponential_smooth_factor(0.90, 0.1, dt.min(0.1));
+				let mut d = state.accumulator * t;
+				for axis in 0..2 {
+					if state.accumulator[axis].abs() < 1.0 {
+						d[axis] = state.accumulator[axis];
+					}
+				}
+				state.accumulator -= d;
+				state.stepped_frame = Some(frame);
+				d
 			} else if len <= immediate && !queued {
 				let d = state.accumulator;
 				state.accumulator = egui::Vec2::ZERO;
@@ -1139,6 +1168,40 @@ mod tests {
 		assert!(
 			delta.y > 0.0 && delta.y < 120.0,
 			"a mouse notch after a swipe must be smoothed, moved {}",
+			delta.y
+		);
+
+		// egui still smooths a fast line swipe it queued; an opposite notch must not carry it.
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		for (time, delta_y, source) in [
+			(0.1, 3.5, egui::MouseWheelSource::Unknown),
+			(0.1 + 1.0 / 60.0, -1.0, egui::MouseWheelSource::Wheel),
+		] {
+			let raw = egui::RawInput {
+				time: Some(time),
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 600.0),
+				)),
+				events: vec![egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Line,
+					delta: egui::vec2(0.0, delta_y),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source,
+				}],
+				..Default::default()
+			};
+			ctx.run_ui(raw, |ui| {
+				apply_preferences(ui.ctx(), model::ReadingPreferences::default());
+				delta = ui.input(|i| i.smooth_scroll_delta());
+			})
+			.drop_without_applying_deltas();
+		}
+		assert!(
+			delta.y < 0.0 && delta.y > -120.0,
+			"an opposite notch must move by itself, smoothed, moved {}",
 			delta.y
 		);
 	}
