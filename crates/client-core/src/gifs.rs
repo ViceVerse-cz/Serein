@@ -37,6 +37,8 @@ pub struct Gifs {
 	pub view: Option<View>,
 	pub request: u64,
 	pub favorites: Vec<Gif>,
+	/// Bumped whenever `favorites` changes, so the UI can cache derived URL lists.
+	pub favorites_revision: u64,
 	/// Set when displayed favorites changed; the host persists the bounded fallback and clears it.
 	pub favorites_changed: bool,
 	favorites_restored: bool,
@@ -335,6 +337,7 @@ impl State {
 				self.gifs.sync_loaded = true;
 				self.gifs.sync_error = None;
 				self.gifs.favorites_changed = true;
+				self.gifs.favorites_revision = self.gifs.favorites_revision.wrapping_add(1);
 			}
 			Err(failure) if failure.ends_session() && failure != Failure::Capacity => {
 				self.fail(failure)
@@ -372,6 +375,7 @@ impl State {
 		}
 		self.gifs.favorites_changed = true;
 		self.gifs.favorites_edited = true;
+		self.gifs.favorites_revision = self.gifs.favorites_revision.wrapping_add(1);
 		if self.gifs.sync_ready && self.can_browse_gifs() {
 			self.gifs.sync_request = self.gifs.sync_request.wrapping_add(1);
 			self.gifs.sync_pending = Some(self.gifs.sync_request);
@@ -406,6 +410,7 @@ impl State {
 				}
 			}
 			self.gifs.favorites_changed |= !self.gifs.favorites.is_empty();
+			self.gifs.favorites_revision = self.gifs.favorites_revision.wrapping_add(1);
 			for gif in previous {
 				if self.gifs.favorites.len() == MAX_GIF_FAVORITES {
 					break;
@@ -431,6 +436,7 @@ impl State {
 			}
 		}
 		self.gifs.favorites = restored;
+		self.gifs.favorites_revision = self.gifs.favorites_revision.wrapping_add(1);
 	}
 }
 
