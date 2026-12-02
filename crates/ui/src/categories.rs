@@ -1020,6 +1020,39 @@ impl MessagingUi {
 								}
 								if let Some(source) =
 									response.dnd_hover_payload::<crate::voice::VoiceDrag>()
+									&& let Some(user) = state.user.as_ref()
+									&& user.id == source.2 && source.1 != channel.id
+									&& channel.guild == Some(source.0)
+									&& state.voice.active.as_ref().is_some_and(|call| {
+										call.guild == Some(source.0) && call.channel == source.1
+									}) {
+									let unavailable = self.call_unavailable(state, channel.id);
+									ui.painter().rect_stroke(
+										response.rect.shrink(1.0),
+										6,
+										(
+											2.0,
+											if unavailable.is_some() {
+												colors.danger
+											} else {
+												colors.positive
+											},
+										),
+										egui::StrokeKind::Inside,
+									);
+									if response
+										.dnd_release_payload::<crate::voice::VoiceDrag>()
+										.is_some()
+									{
+										if let Some(reason) = unavailable {
+											self.toasts.push(design::Level::Error, reason);
+										} else {
+											self.voice_join = Some(channel.id);
+											selected = Some(channel.id);
+										}
+									}
+								} else if let Some(source) =
+									response.dnd_hover_payload::<crate::voice::VoiceDrag>()
 									&& state.can_moderate_voice(
 										source.0,
 										source.1,
