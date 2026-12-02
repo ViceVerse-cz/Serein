@@ -92,6 +92,8 @@ your-account = tu cuenta
 reconnecting = Reconectando…
 hide-chat = Ocultar chat
 show-chat = Mostrar chat
+guild-folders-mentions-above = Ir a las menciones sin leer de arriba
+guild-folders-mentions-below = Ir a las menciones sin leer de abajo
 settings-text-sizes = Tamaño del texto
 settings-text-size-chat = Mensajes del chat
 settings-text-size-channels = Lista de canales
@@ -962,8 +964,6 @@ extensions-ui-composer-menu-tools = Herramientas
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Permita que todos los permisos enumerados continúen.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Permitir que esta extensión
-# Context: consent_modal
 extensions-ui-consent-modal-by = por
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = Cancelar
@@ -991,15 +991,6 @@ extensions-ui-consent-modal-view-source = Ver fuente
 extensions-ui-preview-image-preview = Avance
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Ver vista previa
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Cerrar vista previa
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Vista previa del creador
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Ejemplo de apariencia de mensaje eliminado
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Al seleccionar la obra de arte, se envía como una imagen adjunta.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Los emojis y stickers no disponibles se envían como imágenes adjuntas.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Aún no hay extensiones
 # Context: settings
@@ -1040,8 +1031,6 @@ extensions-ui-theme-preview-bar-theme-preview = Vista previa del tema
 extensions-ui-toolbar-checking-for-packages-and-updates = Comprobando paquetes y actualizaciones
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Borrar búsqueda
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Descartar
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Importar tema…
 # Context: toolbar

@@ -612,6 +612,9 @@ fn play_decoded(
 	decoder.surfaces(crate::gpu_video::installed());
 	let mut target = 0.;
 	let mut seeking = false;
+	// Pictures are paced by short sleeps; Windows' default 15.6 ms tick would round them
+	// up and turn 60 fps clips into an uneven cadence. Held only while playing.
+	let mut resolution: Option<platform::media_timer::Resolution> = None;
 	'seek: loop {
 		if session.cancelled.load(Ordering::Acquire) {
 			return Ok(());
@@ -746,10 +749,15 @@ fn play_decoded(
 				return Ok(());
 			}
 			if paused && !preview_needed {
+				// Nothing is paced while paused: hand the timer back to the system.
+				resolution = None;
 				last_progress = now;
 				// Resume, seek and stop unpark the worker.
 				std::thread::park_timeout(Duration::from_millis(250));
 				continue;
+			}
+			if resolution.is_none() {
+				resolution = Some(platform::media_timer::Resolution::acquire());
 			}
 			if now.duration_since(last_progress) > Duration::from_secs(15) {
 				return Err("Video buffering stalled; retry or download to play externally");

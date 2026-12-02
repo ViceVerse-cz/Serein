@@ -72,10 +72,11 @@ impl Scheduled {
 		let required = data.capacity().max(length);
 		while self.pending.len() >= 8
 			|| self.bytes
-				+ required + self
-				.latest
-				.as_ref()
-				.map_or(0, |(picture, _)| picture.data.capacity())
+				+ required
+				+ self
+					.latest
+					.as_ref()
+					.map_or(0, |(picture, _)| picture.data.capacity())
 				> DECODED_BUDGET
 		{
 			let Some((old, _)) = self.pending.pop_front() else {

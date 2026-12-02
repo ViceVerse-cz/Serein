@@ -92,6 +92,8 @@ your-account = 你的帳號
 reconnecting = 重新連線中…
 hide-chat = 隱藏聊天
 show-chat = 顯示聊天
+guild-folders-mentions-above = 跳至上方的未讀提及
+guild-folders-mentions-below = 跳至下方的未讀提及
 settings-text-sizes = 文字大小
 settings-text-size-chat = 聊天訊息
 settings-text-size-channels = 頻道清單
@@ -975,8 +977,6 @@ extensions-ui-composer-menu-tools = 工具
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = 要全部允許下列權限才能繼續。
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = 允許這個擴充功能
-# Context: consent_modal
 extensions-ui-consent-modal-by = 作者
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = 取消
@@ -1004,15 +1004,6 @@ extensions-ui-consent-modal-view-source = 檢視原始碼
 extensions-ui-preview-image-preview = 預覽
 # Context: preview_image
 extensions-ui-preview-image-view-preview = 檢視預覽
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = 關閉預覽
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = 作者預覽
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = 訊息被刪除的範例外觀
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = 選圖後會以圖片附件送出。
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = 無法使用的表情符號與貼圖會改用圖片附件。
 # Context: settings
 extensions-ui-settings-no-extensions-yet = 還沒有擴充功能
 # Context: settings
@@ -1053,8 +1044,6 @@ extensions-ui-theme-preview-bar-theme-preview = 主題預覽
 extensions-ui-toolbar-checking-for-packages-and-updates = 正在檢查套件與更新
 # Context: toolbar
 extensions-ui-toolbar-clear-search = 清除搜尋
-# Context: toolbar
-extensions-ui-toolbar-dismiss = 忽略
 # Context: toolbar
 extensions-ui-toolbar-import-theme = 匯入主題…
 # Context: toolbar

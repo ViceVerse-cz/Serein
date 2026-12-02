@@ -10,6 +10,10 @@ members = [
 	"plugins/text-commands",
 	"plugins/view-raw-message",
 	"plugins/external-search-tools",
+	"plugins/clear-urls",
+	"plugins/copy-emoji-markdown",
+	"plugins/anonymise-file-names",
+	"plugins/reverse-image-search",
 ]
 resolver = "3"
 

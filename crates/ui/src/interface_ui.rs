@@ -467,10 +467,11 @@ impl MessagingUi {
 				&& let Some(channel) = join
 				&& self.extensions.entries.iter().any(|entry| {
 					entry.manifest.id == plugin
-						&& entry.enabled && entry
-						.manifest
-						.capabilities
-						.contains(&extensions::Capability::VoiceConnect)
+						&& entry.enabled
+						&& entry
+							.manifest
+							.capabilities
+							.contains(&extensions::Capability::VoiceConnect)
 				}) {
 				self.voice_join = Some(channel.id);
 			}
@@ -667,6 +668,7 @@ mod tests {
 			member_list_id: None,
 			message_count: None,
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			tags: None,
 		}

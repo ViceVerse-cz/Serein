@@ -1,7 +1,7 @@
 # Flatpak
 
 Build on native Linux with Python 3.11+, Git, rustup and the repository's pinned
-Rust 1.99.1 toolchain installed. GNOME SDK/Platform 51 supplies GTK4/WebKit6 and
+Rust 1.100.1 toolchain installed. GNOME SDK/Platform 51 supplies GTK4/WebKit6 and
 native media/build libraries; the freedesktop LLVM 22 SDK extension supplies the libclang
 that the BoringSSL bindings are generated with (build time only). The toolchain is copied into build-only sources;
 no moving Rust SDK extension or compiler is shipped in the application.
@@ -19,6 +19,13 @@ exactly Cargo.lock's registry/Git dependencies with
 `cargo vendor --locked`. `--prepare-only` stops after this network-enabled step.
 The actual application build is offline inside Flatpak's build sandbox, using
 the standard release configuration including voice and bundled notices/source.
+The manifest also builds GStreamer Good's `ximagesrc` element (only that element),
+which the GNOME runtime omits; native X11 screen sharing needs it. Its release
+tarball is not part of preparation: `flatpak-builder` downloads it and checks its
+pinned SHA-256 in its own source-download phase, before the offline build. So a
+build after `--prepare-only` still needs network access (or a flatpak-builder
+download cache that already holds the tarball); building with downloads disabled
+on an empty cache fails at that module.
 The build produces:
 - `target/flatpak-build/Serein-linux.flatpak`: single-file standalone bundle
 - `target/flatpak-build/repo/`: exported static OSTree repository with static deltas

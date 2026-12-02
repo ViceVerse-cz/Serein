@@ -465,7 +465,8 @@ impl Read for Raw {
 						.is_ok_and(|downloads| downloads.get(*generation, next).is_some())
 				};
 				if ahead.is_none()
-					&& next < total && offset + count >= cache.len() / 2
+					&& next < total
+					&& offset + count >= cache.len() / 2
 					&& !downloaded()
 				{
 					let count = (*block * 2).min(MAX_BLOCK).min(total - next);

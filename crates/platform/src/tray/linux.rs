@@ -168,6 +168,7 @@ impl Tray {
 	pub fn take_event(&self) -> Option<Event> {
 		[
 			Event::Quit,
+			Event::Restart,
 			Event::Minimize,
 			Event::Unavailable,
 			Event::Show,

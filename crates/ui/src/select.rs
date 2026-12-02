@@ -27,6 +27,16 @@ struct Run {
 	mapping: Option<Arc<crate::rtl::Layout>>,
 	artwork: Vec<Artwork>,
 	highlights: Vec<Rect>,
+	name: Name,
+}
+
+/// Whether a run's band is the accessible label for its text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Name {
+	/// The band is a label reading the galley's text: the same text its text runs hold.
+	Galley,
+	/// The caller's own widget already names this text (a channel pill's button).
+	Unnamed,
 }
 
 struct Hole {
@@ -125,6 +135,20 @@ impl Surface {
 		galley: Arc<Galley>,
 		artwork: Vec<Artwork>,
 	) {
+		self.named_run(ui, response, galley_pos, galley, artwork, Name::Galley);
+	}
+
+	/// [`Self::run`] with an explicit [`Name`]. A named band is the accessible label: it holds
+	/// the text runs and selection, so the caller must not label the same text again.
+	pub fn named_run(
+		&mut self,
+		ui: &mut egui::Ui,
+		response: &Response,
+		galley_pos: Pos2,
+		galley: Arc<Galley>,
+		artwork: Vec<Artwork>,
+		name: Name,
+	) {
 		let band = self.base.with(self.runs.len());
 		let painted =
 			!artwork.is_empty() && galley.rows.iter().all(|row| row.visuals.mesh.is_empty());
@@ -138,6 +162,8 @@ impl Surface {
 		for art in &artwork {
 			paint_artwork(ui, art);
 		}
+		// Label the band now, so it reads in layout order among the inline widgets around it.
+		describe(ui, band, response.rect, name, &galley.job.text);
 		self.runs.push(Run {
 			band,
 			galley_pos,
@@ -148,6 +174,7 @@ impl Surface {
 			mapping: None,
 			artwork: Vec::new(),
 			highlights: Vec::new(),
+			name,
 		});
 	}
 
@@ -181,6 +208,8 @@ impl Surface {
 			mapping: Some(layout),
 			artwork,
 			highlights,
+			// The caller labels the paragraph; its band carries no text runs to select.
+			name: Name::Unnamed,
 		});
 	}
 
@@ -298,6 +327,7 @@ impl Surface {
 						run.rect,
 						mapped::Source::Native(run.galley.clone()),
 					);
+					bound(ui, run.band, run.rect, run.name);
 					let color = if run.painted {
 						Color32::TRANSPARENT
 					} else {
@@ -372,6 +402,7 @@ impl Surface {
 			} else {
 				ui.visuals().text_color()
 			};
+			bound(ui, run.band, run.rect, run.name);
 			mapped::native(ui, &response, run.galley_pos, run.galley, color, order);
 		}
 		for embed in &embeds[embedded..] {
@@ -415,7 +446,8 @@ fn normalize_control_click(input: &mut RawInput, control_primary: &mut bool) {
 			pressed,
 			modifiers,
 			..
-		} = event && *button == PointerButton::Primary
+		} = event
+			&& *button == PointerButton::Primary
 		{
 			if *pressed {
 				*control_primary = modifiers.ctrl;
@@ -711,6 +743,43 @@ pub fn request_copy(ctx: &egui::Context) {
 	}
 }
 
+/// Make a band an accessible label where its text is laid out, so the label reads in order
+/// with the inline widgets around it. macOS answers `AXSelectedText` only for a label (or
+/// document) node with text-run children, which `mapped::native` adds to this same node.
+fn describe(ui: &egui::Ui, band: Id, rect: Rect, name: Name, text: &str) {
+	if name == Name::Unnamed || text.is_empty() {
+		return;
+	}
+	// `finish` registers the band's widget later; its node belongs to this `Ui` already.
+	ui.ctx().register_accesskit_parent(band, ui.unique_id());
+	ui.ctx().accesskit_node_builder(band, |node| {
+		node.set_role(egui::accesskit::Role::Label);
+		node.set_value(text);
+		if !ui.is_enabled() {
+			node.set_disabled();
+		}
+	});
+	bound(ui, band, rect, name);
+}
+
+/// Set a labelled band's node bounds to `rect`. `describe` bounds it by the galley rect at
+/// layout time; `finish` calls this again with `run.rect`, which `tile` has since stretched over
+/// the band's rows. egui leaves these bounds alone: `band_sense` is not focusable, so showing
+/// the band's widget never fills its node.
+fn bound(ui: &egui::Ui, band: Id, rect: Rect, name: Name) {
+	if name == Name::Unnamed {
+		return;
+	}
+	ui.ctx().accesskit_node_builder(band, |node| {
+		node.set_bounds(egui::accesskit::Rect {
+			x0: rect.min.x.into(),
+			y0: rect.min.y.into(),
+			x1: rect.max.x.into(),
+			y1: rect.max.y.into(),
+		});
+	});
+}
+
 pub(crate) fn band_sense() -> Sense {
 	Sense::CLICK | Sense::DRAG
 }
@@ -939,6 +1008,7 @@ fn blank_run(ui: &egui::Ui, base: egui::Id, block: Rect) -> Run {
 		mapping: None,
 		artwork: Vec::new(),
 		highlights: Vec::new(),
+		name: Name::Unnamed,
 	}
 }
 
@@ -1057,6 +1127,103 @@ mod tests {
 				modifiers: Default::default(),
 			},
 		]
+	}
+
+	/// macOS text services read `AXSelectedText` only from the focused label node that holds
+	/// the text runs: an unlabeled band hid every message selection from them.
+	#[test]
+	fn selected_run_is_the_focused_accessible_label() {
+		let root = egui::accesskit_root_id().accesskit_id();
+		for name in [Name::Galley, Name::Unnamed] {
+			let ctx = egui::Context::default();
+			install(&ctx);
+			ctx.enable_accesskit();
+			let ends = std::cell::Cell::new((Pos2::ZERO, Pos2::ZERO));
+			let band = std::cell::Cell::new(Id::NULL);
+			let mention = std::cell::Cell::new(Id::NULL);
+			let next = std::cell::Cell::new(Id::NULL);
+			let text = "accessible selection";
+			let mut render = |ui: &mut egui::Ui| {
+				let mut surface = Surface::new(ui, "accessible");
+				band.set(surface.base.with(0));
+				next.set(surface.base.with(1));
+				let (pos, galley, response) =
+					egui::Label::new(text).selectable(false).layout_in_ui(ui);
+				let middle = galley.size().y / 2.0;
+				ends.set((
+					pos + egui::vec2(0.1, middle),
+					pos + egui::vec2(galley.size().x + 1.0, middle),
+				));
+				surface.named_run(ui, &response, pos, galley, Vec::new(), name);
+				// An inline mention laid out after the text, before the next run.
+				mention.set(ui.button("@mention").id);
+				let (pos, galley, response) = egui::Label::new("after the mention")
+					.selectable(false)
+					.layout_in_ui(ui);
+				surface.named_run(ui, &response, pos, galley, Vec::new(), name);
+				surface.finish(ui);
+			};
+			ctx.run_ui(input(Vec::new()), &mut render)
+				.drop_without_applying_deltas();
+			let (from, to) = ends.get();
+			let escape = vec![Event::Key {
+				key: egui::Key::Escape,
+				physical_key: None,
+				pressed: true,
+				repeat: false,
+				modifiers: Default::default(),
+			}];
+			let mut updates = Vec::new();
+			for events in [
+				press(from, true),
+				vec![Event::PointerMoved(to)],
+				press(to, false),
+				vec![],
+				escape,
+			] {
+				let mut output = ctx.run_ui(input(events), &mut render);
+				updates.push(output.platform_output.accesskit_update.take());
+				output.drop_without_applying_deltas();
+			}
+			let cleared = updates.pop().flatten().expect("AccessKit is enabled");
+			let update = updates.pop().flatten().expect("AccessKit is enabled");
+			let id = band.get().accesskit_id();
+			assert_eq!(cleared.focus, root, "clearing the selection returns focus");
+			if name == Name::Unnamed {
+				// A pill's band has no role: focusing it would report an unlabeled element.
+				assert_eq!(update.focus, root);
+				continue;
+			}
+			let (_, node) = update
+				.nodes
+				.iter()
+				.find(|(node, _)| *node == id)
+				.expect("the band has a node");
+			assert_eq!(node.role(), egui::accesskit::Role::Label);
+			assert_eq!(node.value(), Some(text));
+			// Screen readers read children in order: each run's label sits where it was laid
+			// out, around the inline mention, not after it.
+			let order = [id, mention.get().accesskit_id(), next.get().accesskit_id()];
+			let siblings = update
+				.nodes
+				.iter()
+				.map(|(_, node)| node.children())
+				.find(|children| children.contains(&id))
+				.expect("the band has a parent");
+			let positions: Vec<_> = order
+				.iter()
+				.map(|id| siblings.iter().position(|child| child == id))
+				.collect();
+			assert!(
+				positions.is_sorted() && positions.iter().all(Option::is_some),
+				"reading order {positions:?}"
+			);
+			assert!(node.text_selection().is_some() && !node.children().is_empty());
+			assert_eq!(
+				update.focus, id,
+				"with no keyboard focus, the selection is focused"
+			);
+		}
 	}
 
 	#[cfg(target_os = "macos")]

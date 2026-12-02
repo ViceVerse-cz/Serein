@@ -92,6 +92,8 @@ your-account = 你的账号
 reconnecting = 重新连接中…
 hide-chat = 隐藏聊天
 show-chat = 显示聊天
+guild-folders-mentions-above = 跳转到上方的未读提及
+guild-folders-mentions-below = 跳转到下方的未读提及
 settings-text-sizes = 文字大小
 settings-text-size-chat = 聊天消息
 settings-text-size-channels = 频道列表
@@ -975,8 +977,6 @@ extensions-ui-composer-menu-tools = 工具
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = 要全部允许下列权限才能继续。
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = 允许这个扩展
-# Context: consent_modal
 extensions-ui-consent-modal-by = 作者
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = 取消
@@ -1004,15 +1004,6 @@ extensions-ui-consent-modal-view-source = 检视源代码
 extensions-ui-preview-image-preview = 预览
 # Context: preview_image
 extensions-ui-preview-image-view-preview = 检视预览
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = 关闭预览
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = 作者预览
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = 消息被删除的范例外观
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = 选图后会以图片附件送出。
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = 不可用的表情符号与贴纸会改用图片附件。
 # Context: settings
 extensions-ui-settings-no-extensions-yet = 还没有扩展
 # Context: settings
@@ -1053,8 +1044,6 @@ extensions-ui-theme-preview-bar-theme-preview = 主题预览
 extensions-ui-toolbar-checking-for-packages-and-updates = 正在检查套件与更新
 # Context: toolbar
 extensions-ui-toolbar-clear-search = 清除搜索
-# Context: toolbar
-extensions-ui-toolbar-dismiss = 忽略
 # Context: toolbar
 extensions-ui-toolbar-import-theme = 导入主题…
 # Context: toolbar

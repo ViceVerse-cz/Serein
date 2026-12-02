@@ -1007,7 +1007,8 @@ pub fn show(
 								large.or_else(|| track.as_ref().and(embed.thumbnail.as_ref()));
 							let thumbnail = embed.thumbnail.as_ref().filter(|_| {
 								playable.is_none()
-									&& track.is_none() && large.is_none()
+									&& track.is_none()
+									&& large.is_none()
 									&& ui.available_width() >= 300.0
 							});
 							let body_width = (ui.available_width()
@@ -1188,8 +1189,10 @@ pub fn show(
 								clip_preview(ui, clip, images, demo);
 							}
 							if playable.is_none()
-								&& track.is_none() && thumbnail.is_none()
-								&& large.is_none() && let Some(image) = &embed.thumbnail
+								&& track.is_none()
+								&& thumbnail.is_none()
+								&& large.is_none()
+								&& let Some(image) = &embed.thumbnail
 							{
 								image_preview(
 									ui,
@@ -1202,8 +1205,9 @@ pub fn show(
 								);
 							}
 							if playable.is_none()
-								&& track.is_none() && (embed.video.is_some()
-								|| matches!(embed.kind.as_str(), "video" | "gifv"))
+								&& track.is_none()
+								&& (embed.video.is_some()
+									|| matches!(embed.kind.as_str(), "video" | "gifv"))
 							{
 								ui.small(crate::i18n::translate(
 									"embeds-show-video-preview-playback-opens-in-your-browser",

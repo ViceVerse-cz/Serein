@@ -96,6 +96,8 @@ your-account = Tài khoản của bạn
 reconnecting = Đang kết nối lại…
 hide-chat = Ẩn trò chuyện
 show-chat = Hiển thị cuộc trò chuyện
+guild-folders-mentions-above = Chuyển đến lượt nhắc chưa đọc ở phía trên
+guild-folders-mentions-below = Chuyển đến lượt nhắc chưa đọc ở phía dưới
 settings-text-sizes = Cỡ chữ
 settings-text-size-chat = Tin nhắn trò chuyện
 settings-text-size-channels = Danh sách kênh
@@ -993,8 +995,6 @@ extensions-ui-composer-menu-tools = Công cụ
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Cho phép mọi quyền được liệt kê tiếp tục.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Cho phép tiện ích mở rộng này
-# Context: consent_modal
 extensions-ui-consent-modal-by = bởi
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = Hủy bỏ
@@ -1025,8 +1025,6 @@ extensions-ui-details-modal-capabilities = Khả năng
 # Context: details_modal
 extensions-ui-details-modal-disable = Tắt tiện ích mở rộng
 # Context: details_modal
-extensions-ui-details-modal-enable-to-use-tools = Kích hoạt tiện ích mở rộng này để sử dụng các cài đặt và công cụ của nó.
-# Context: details_modal
 extensions-ui-details-modal-license = Giấy phép
 # Context: details_modal
 extensions-ui-details-modal-no-capabilities = Không có khả năng được yêu cầu.
@@ -1043,22 +1041,63 @@ extensions-ui-details-modal-review-enable = Xem lại và kích hoạt
 # Context: details_modal
 extensions-ui-details-modal-retry-cleanup = Thử lại việc dọn dẹp
 # Context: details_modal
-extensions-ui-details-modal-settings-and-tools = Cài đặt & công cụ
-# Context: details_modal
 extensions-ui-details-modal-version = Phiên bản
+# Context: plugin catalog
+extensions-ui-section-available = Có sẵn
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = Sao chép mã emoji
+# Context: reverse_image_search tweak
+attachments-search-image-with = Tìm hình ảnh bằng
+# Context: plugin settings
+extensions-ui-settings-title = Cài đặt { $name }
+# Context: plugin settings
+extensions-ui-settings-open = Cài đặt
+# Context: plugin settings
+extensions-ui-settings-loading = Đang tải cài đặt…
+# Context: plugin settings
+extensions-ui-settings-failed = Không thể tải các cài đặt này.
+# Context: plugin settings
+extensions-ui-settings-retry = Thử lại
+# Context: plugin settings
+extensions-ui-settings-placement = Vị trí
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = Đã cho phép { $granted }/{ $total }
+# Context: plugin catalog
+extensions-ui-status-disabled = Chưa bật
+# Context: plugin catalog
+extensions-ui-details-modal-information = Thông tin
+# Context: plugin catalog
+extensions-ui-details-modal-size = Kích thước tải xuống
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = Mã nguồn
+# Context: plugin catalog
+extensions-ui-tag-appearance = Giao diện
+# Context: plugin catalog
+extensions-ui-tag-voice = Thoại
+# Context: plugin catalog
+extensions-ui-tag-messages = Tin nhắn
+# Context: plugin catalog
+extensions-ui-tag-composer = Khung soạn tin
+# Context: plugin catalog
+extensions-ui-tag-servers = Máy chủ
+# Context: plugin catalog
+extensions-ui-tag-friends = Bạn bè
+# Context: plugin catalog
+extensions-ui-tag-notifications = Thông báo
+# Context: plugin catalog
+extensions-ui-tag-activity = Hoạt động
+# Context: plugin catalog
+extensions-ui-tag-network = Mạng
+# Context: plugin catalog
+extensions-ui-tag-menus = Menu
+# Context: plugin catalog
+extensions-ui-tag-utility = Tiện ích
 # Context: preview_image
 extensions-ui-preview-image-preview = Xem trước
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Xem bản xem trước
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Đóng bản xem trước
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Bản xem trước của người sáng tạo
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Ví dụ về giao diện tin nhắn đã xóa
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Việc chọn tác phẩm nghệ thuật sẽ gửi nó dưới dạng tệp đính kèm hình ảnh.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Biểu tượng cảm xúc và nhãn dán không có sẵn sẽ quay trở lại tệp đính kèm hình ảnh.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Chưa có tiện ích mở rộng nào
 # Context: settings
@@ -1099,8 +1138,6 @@ extensions-ui-theme-preview-bar-theme-preview = Xem trước chủ đề
 extensions-ui-toolbar-checking-for-packages-and-updates = Kiểm tra các gói và cập nhật
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Xóa tìm kiếm
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Loại bỏ
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Nhập chủ đề…
 # Context: toolbar

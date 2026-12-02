@@ -46,10 +46,11 @@ impl ProfileEdit {
 				name.as_ref().is_none_or(|name| {
 					!name.trim().is_empty() && text(name, MAX_PROFILE_NAME_CHARS, false)
 				})
-			}) && self
-			.bio
-			.as_ref()
-			.is_none_or(|bio| text(bio, MAX_PROFILE_BIO_CHARS, true))
+			})
+			&& self
+				.bio
+				.as_ref()
+				.is_none_or(|bio| text(bio, MAX_PROFILE_BIO_CHARS, true))
 			&& self
 				.pronouns
 				.as_ref()
@@ -221,7 +222,8 @@ impl ProfileGame {
 				h.as_deref().is_none_or(|asset| {
 					valid_avatar_hash(asset) || crate::valid_discord_media_url(asset)
 				})
-			}) && self.tags.len() <= 3
+			})
+			&& self.tags.len() <= 3
 			&& self.tags.iter().all(|s| s.len() <= 64)
 	}
 }
@@ -324,7 +326,8 @@ impl UserProfile {
 								+ widget.games.iter().map(ProfileGame::bytes).sum::<usize>()
 						})
 						.sum::<usize>()
-			}) + self.user.heap_bytes()
+			})
+			+ self.user.heap_bytes()
 			+ self.username.capacity()
 			+ bytes(&self.global_name)
 			+ bytes(&self.banner)
@@ -399,7 +402,8 @@ impl UserProfile {
 								.iter()
 								.any(|previous| previous.kind == widget.kind)
 					})
-			}) && self.user.id.0 != 0
+			})
+			&& self.user.id.0 != 0
 			&& self.user.name.len() <= 512
 			&& self.username.len() <= 512
 			&& self.global_name.as_ref().is_none_or(|s| s.len() <= 512)
@@ -414,9 +418,10 @@ impl UserProfile {
 					&& !c.tag.is_empty()
 					&& c.tag.len() <= 32
 					&& c.badge.as_deref().is_none_or(valid_avatar_hash)
-			}) && [&self.banner, &self.user.avatar]
-			.into_iter()
-			.all(|h| h.as_deref().is_none_or(valid_avatar_hash))
+			})
+			&& [&self.banner, &self.user.avatar]
+				.into_iter()
+				.all(|h| h.as_deref().is_none_or(valid_avatar_hash))
 			&& self.badges.len() <= 16
 			&& self.connections.len() <= 16
 			&& self.mutual_guilds.len() <= 50
@@ -426,10 +431,11 @@ impl UserProfile {
 					&& b.description.len() <= 1024
 					&& b.icon.as_deref().is_none_or(valid_badge_icon)
 					&& b.art.as_deref().is_none_or(crate::badges::valid_badge_url)
-			}) && self
-			.connections
-			.iter()
-			.all(|c| c.kind.len() <= 64 && c.id.len() <= 512 && c.name.len() <= 512)
+			})
+			&& self
+				.connections
+				.iter()
+				.all(|c| c.kind.len() <= 64 && c.id.len() <= 512 && c.name.len() <= 512)
 			&& self
 				.mutual_guilds
 				.iter()
@@ -438,19 +444,20 @@ impl UserProfile {
 				friend.id.0 != 0
 					&& friend.name.len() <= 512
 					&& friend.avatar.as_deref().is_none_or(valid_avatar_hash)
-			}) && self.guild.as_ref().is_none_or(|g| {
-			g.guild.0 != 0
-				&& g.roles.len() <= crate::permissions::MAX_MEMBER_ROLES
-				&& g.roles.iter().all(|id| id.0 != 0)
-				&& g.roles.windows(2).all(|ids| ids[0] < ids[1])
-				&& g.nick.as_ref().is_none_or(|n| n.len() <= 512)
-				&& g.bio.len() <= 4096
-				&& g.pronouns.len() <= 256
-				&& g.joined_at.as_ref().is_none_or(|s| s.len() <= 64)
-				&& [&g.avatar, &g.banner]
-					.into_iter()
-					.all(|h| h.as_deref().is_none_or(valid_avatar_hash))
-		})
+			})
+			&& self.guild.as_ref().is_none_or(|g| {
+				g.guild.0 != 0
+					&& g.roles.len() <= crate::permissions::MAX_MEMBER_ROLES
+					&& g.roles.iter().all(|id| id.0 != 0)
+					&& g.roles.windows(2).all(|ids| ids[0] < ids[1])
+					&& g.nick.as_ref().is_none_or(|n| n.len() <= 512)
+					&& g.bio.len() <= 4096
+					&& g.pronouns.len() <= 256
+					&& g.joined_at.as_ref().is_none_or(|s| s.len() <= 64)
+					&& [&g.avatar, &g.banner]
+						.into_iter()
+						.all(|h| h.as_deref().is_none_or(valid_avatar_hash))
+			})
 	}
 	pub fn banner_key(&self) -> Option<String> {
 		if let Some(guild) = &self.guild

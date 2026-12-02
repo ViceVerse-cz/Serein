@@ -107,7 +107,8 @@ impl<'de, const MAX: usize> Deserialize<'de> for StickerList<MAX> {
 				let mut items = Vec::new();
 				while let Some(item) = seq.next_element::<Sticker>()? {
 					if items.len() >= N
-						|| !item.valid() || items.iter().any(|s: &Sticker| s.id == item.id)
+						|| !item.valid()
+						|| items.iter().any(|s: &Sticker| s.id == item.id)
 					{
 						return Err(serde::de::Error::custom("Invalid stickers"));
 					}

@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent
 REPOSITORY = "ViceVerse-cz/Serein"
 PACKAGE_DIRS = ("themes", "plugins/packages")
-CAPABILITIES = {"selected_message", "composer", "storage", "deleted_messages", "image_sharing", "appearance", "rich_presence", "api_proxy", "external_navigation"}
+CAPABILITIES = {"selected_message", "composer", "storage", "deleted_messages", "image_sharing", "appearance", "rich_presence", "api_proxy", "external_navigation", "interface_tweaks"}
 RESERVED = {"con", "prn", "aux", "nul"} | {f"{prefix}{n}" for prefix in ("com", "lpt") for n in range(1, 10)}
 MAX_PREVIEW = 256 * 1024
 
@@ -133,6 +133,12 @@ def entries(tree, base):
         if manifest["kind"] == "plugin":
             source_manifest = tree.read(f"plugins/{stem}/manifest.json")
             require(source_manifest is not None and json.loads(source_manifest) == manifest, f"plugin source manifest differs from package: {stem}")
+            # One short line shown on the plugin's card; the host caps it at 256 characters.
+            description = tree.read(f"plugins/{stem}/description.txt")
+            if description is not None:
+                text = description.decode().strip()
+                require(0 < len(text) <= 256 and not any(ord(c) < 32 for c in text), f"invalid description: {stem}")
+                entry["description"] = text
         image = tree.read(f"previews/{stem}.png")
         if image is not None:
             require(0 < len(image) <= MAX_PREVIEW, f"invalid preview: {stem}")
