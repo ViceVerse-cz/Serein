@@ -479,6 +479,11 @@ Native X11 sessions can instead explicitly select “Entire X11 desktop · all m
 no portal”. This uses `ximagesrc` from GStreamer Good, already a native package
 dependency, and shares the whole desktop. No direct capture starts after a failed or
 cancelled portal request. X11 capture and live delivery remain unverified.
+The GNOME 51 Flatpak runtime ships GStreamer Good without `ximagesrc`, so the Flatpak
+builds only that element from the matching gst-plugins-good release into
+`/app/lib/gstreamer-1.0`. This matters on KDE Plasma X11, where the KDE portal
+backend offers no ScreenCast and the direct source is the only working path. Keep the
+pinned release in step with the runtime's GStreamer minor version when it changes.
 
 Optional Linux stream audio uses native `libpulse` per-application monitoring on
 PulseAudio or PipeWire's PulseAudio server. Source builds need the libpulse development
