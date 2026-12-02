@@ -5517,12 +5517,15 @@ impl MessagingUi {
 		name_styles::set_enabled(self.cosmetics.name_styles);
 		role_names::set_gradients(!self.cosmetics.solid_names);
 		let cosmetics_refresh = state.set_profile_cosmetics(self.cosmetics);
-		self.timeline.download.gif_favorites = state
-			.gifs
-			.favorites
-			.iter()
-			.map(|gif| gif.url.clone())
-			.collect();
+		if self.timeline.download.gif_favorites_revision != state.gifs.favorites_revision {
+			self.timeline.download.gif_favorites = state
+				.gifs
+				.favorites
+				.iter()
+				.map(|gif| gif.url.clone())
+				.collect();
+			self.timeline.download.gif_favorites_revision = state.gifs.favorites_revision;
+		}
 		crate::scroll::apply_preferences(ui.ctx(), self.reading_preferences);
 		let diagnostics_chords: Vec<model::KeyChord> = self
 			.keybinds
