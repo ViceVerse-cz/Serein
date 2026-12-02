@@ -1,6 +1,37 @@
-//! Right-click menu for editable text: cut, copy, paste and select all, like Discord's.
+//! Right-click menu for editable text: spelling, cut, copy, paste and select all, like Discord's.
 use crate::icons::{self, Icon};
 use egui::text::{CCursor, CCursorRange};
+
+/// Composer-specific spellcheck context. Other text menus do not offer spelling changes.
+pub(crate) struct ComposerSpelling<'a> {
+	pub spelling: &'a mut crate::spelling::Spelling,
+	pub content_limit: usize,
+	pub allow_silent: bool,
+}
+
+fn correction_fits(
+	text: &str,
+	range: &std::ops::Range<usize>,
+	correction: &str,
+	content_limit: usize,
+	allow_silent: bool,
+) -> bool {
+	let body_start = if allow_silent {
+		text.len() - model::message_options::content(text).0.len()
+	} else {
+		0
+	};
+	// Keep the allowance only when the correction leaves the leading marker intact.
+	let start = if range.start >= body_start {
+		body_start
+	} else {
+		0
+	};
+	text[start..range.start].chars().count()
+		+ correction.chars().count()
+		+ text[range.end..].chars().count()
+		<= content_limit
+}
 
 fn refocus_id(id: egui::Id) -> egui::Id {
 	id.with("text-menu-refocus")
@@ -25,15 +56,16 @@ pub(crate) fn selection_for_menu(ctx: &egui::Context, id: egui::Id) -> Option<CC
 	.filter(|range| !range.is_empty())
 }
 
-/// Shows the menu for the text edit `id` holding `text`. Cut marks the response changed;
-/// Paste returns true so the caller can read the system clipboard, which also carries files and
-/// images copied in other apps.
+/// Shows the menu for the text edit `id` holding `text`. Cut and corrections mark the response
+/// changed; Paste returns true so the caller can read the system clipboard, which also carries
+/// files and images copied in other apps. Spell-checked edits pass `spelling`, whose rows come first.
 pub(crate) fn show(
 	response: &mut egui::Response,
 	id: egui::Id,
 	text: &mut String,
 	paste_enabled: bool,
 	selection: Option<CCursorRange>,
+	mut spelling: Option<ComposerSpelling<'_>>,
 ) -> bool {
 	// TextEdit clears selections on secondary presses and when focus moves to the menu.
 	if (response.contains_pointer() || response.context_menu_opened())
@@ -71,6 +103,27 @@ pub(crate) fn show(
 			ctx.data_mut(|data| data.insert_temp(refocus_id(id), true));
 			ui.close();
 		};
+		if let Some(spelling) = spelling.as_mut()
+			&& let Some((range, correction)) =
+				spelling.spelling.menu(ui, id, text, |range, correction| {
+					correction_fits(
+						text,
+						range,
+						correction,
+						spelling.content_limit,
+						spelling.allow_silent,
+					)
+				}) {
+			let caret = text[..range.start].chars().count() + correction.chars().count();
+			text.replace_range(range, &correction);
+			changed = true;
+			state
+				.cursor
+				.set_char_range(Some(CCursorRange::one(CCursor::new(caret))));
+			state.clone().store(&ctx, id);
+			refocus(ui);
+			return;
+		}
 		if item(ui, Icon::Cut, "text-menu-cut", selected.is_some())
 			&& let Some(range) = selected.clone()
 		{
@@ -119,4 +172,18 @@ fn byte(text: &str, chars: usize) -> usize {
 	text.char_indices()
 		.nth(chars)
 		.map_or(text.len(), |(index, _)| index)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn corrections_respect_the_send_limit_and_recognize_only_a_real_silent_marker() {
+		assert!(correction_fits("ăxx", &(2..4), "éa", 3, true));
+		assert!(!correction_fits("ăxx", &(2..4), "éaa", 3, true));
+		assert!(correction_fits("@silent xx", &(8..10), "xyz", 3, true));
+		assert!(!correction_fits("@silent xx", &(8..10), "xyz", 3, false));
+		assert!(!correction_fits("@silnt xx", &(7..9), "xyz", 3, true));
+	}
 }

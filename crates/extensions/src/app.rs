@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 pub const MAX_APP_SNAPSHOT_BYTES: usize = 64 * 1024;
 pub const MAX_APP_CHANNELS: usize = 100;
+/// Channel directory items allowed for the one focus server, listed before the others.
+pub const MAX_APP_FOCUS_CHANNELS: usize = 250;
 pub const MAX_APP_GUILDS: usize = 100;
 pub const MAX_CHANNEL_RECIPIENTS: usize = 32;
 pub const MAX_APP_MESSAGES: usize = 50;
@@ -18,6 +20,8 @@ pub const MAX_RELATIONSHIPS: usize = 100;
 pub const MAX_APP_MEMBERS: usize = 100;
 pub const MAX_APP_PRESENCES: usize = 100;
 pub const MAX_VOICE_PARTICIPANTS: usize = 64;
+/// People listed in a voice snapshot's roster across every visible voice channel.
+pub const MAX_VOICE_ROSTER: usize = 128;
 pub const MAX_HOST_EFFECTS: usize = 1;
 pub const MAX_HOST_EFFECT_BYTES: usize = 8 * 1024;
 
@@ -221,6 +225,10 @@ pub struct ChannelSnapshot {
 	pub guild_id: Option<String>,
 	pub name: String,
 	pub kind: u8,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub parent_id: Option<String>,
+	#[serde(default)]
+	pub position: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -281,6 +289,32 @@ pub struct VoiceSnapshot {
 	pub camera: bool,
 	pub streaming: bool,
 	pub participants: Vec<String>,
+	/// Everyone connected to a voice channel the account can see, in every server, not only
+	/// the active call.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub roster: Vec<VoiceRosterEntry>,
+}
+
+/// One person connected to a voice channel.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoiceRosterEntry {
+	pub guild_id: String,
+	pub channel_id: String,
+	pub user_id: String,
+	/// Resolved display name when the member is loaded.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub name: Option<String>,
+	pub muted: bool,
+	pub deafened: bool,
+	pub server_muted: bool,
+	pub server_deafened: bool,
+	/// Talking right now, as the client's own speaking indicator shows it.
+	pub speaking: bool,
+	/// Avatar hash of the resolved user (not image bytes or a URL); absent until member
+	/// data loads or when the user has no avatar. Added after `speaking`.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub avatar: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -822,6 +856,15 @@ pub enum AppAction {
 		guild_id: String,
 		hide: bool,
 	},
+	/// Your notification settings for one server; omitted fields stay unchanged.
+	SetServerNotifications {
+		guild_id: String,
+		/// 0 all messages, 1 only mentions, 2 nothing, 3 the server default.
+		level: Option<u8>,
+		muted: Option<bool>,
+		suppress_everyone: Option<bool>,
+		suppress_roles: Option<bool>,
+	},
 	CreateChannel {
 		guild_id: String,
 		name: String,
@@ -1015,8 +1058,11 @@ pub(crate) fn user(user: &UserSnapshot) -> Result<(), Error> {
 
 pub(crate) fn channel(channel: &ChannelSnapshot) -> Result<(), Error> {
 	entity_id(&channel.id)?;
-	if let Some(guild) = &channel.guild_id {
-		entity_id(guild)?;
+	for id in [&channel.guild_id, &channel.parent_id]
+		.into_iter()
+		.flatten()
+	{
+		entity_id(id)?;
 	}
 	label(&channel.name, 256)
 }
@@ -1317,8 +1363,22 @@ impl AppSnapshot {
 		if let Some(directory) = &self.channels {
 			ids(
 				directory.items.iter().map(|item| item.id.as_str()),
-				MAX_APP_CHANNELS,
+				MAX_APP_FOCUS_CHANNELS + MAX_APP_CHANNELS,
 			)?;
+			// A focus server's channels lead the list and have their own, larger item cap.
+			let focus = directory
+				.items
+				.first()
+				.and_then(|item| item.guild_id.as_deref());
+			let inside = directory
+				.items
+				.iter()
+				.filter(|item| focus.is_some() && item.guild_id.as_deref() == focus)
+				.count();
+			if inside > MAX_APP_FOCUS_CHANNELS || directory.items.len() - inside > MAX_APP_CHANNELS
+			{
+				return Err(Error::Limit);
+			}
 			for item in &directory.items {
 				channel(item)?;
 			}
@@ -1364,6 +1424,20 @@ impl AppSnapshot {
 				voice.participants.iter().map(String::as_str),
 				MAX_VOICE_PARTICIPANTS,
 			)?;
+			if voice.roster.len() > MAX_VOICE_ROSTER {
+				return Err(Error::Limit);
+			}
+			for entry in &voice.roster {
+				entity_id(&entry.guild_id)?;
+				entity_id(&entry.channel_id)?;
+				entity_id(&entry.user_id)?;
+				if let Some(name) = &entry.name {
+					label(name, 256)?;
+				}
+				if let Some(avatar) = &entry.avatar {
+					image_hash(avatar)?;
+				}
+			}
 		}
 		if let Some(read_state) = &self.read_state
 			&& let Some(channel) = &read_state.channel_id
@@ -1501,11 +1575,12 @@ impl AudioSettingsPatch {
 				.input_profile
 				.as_deref()
 				.is_some_and(|value| !matches!(value, "voice_isolation" | "studio" | "custom"))
-			|| self
-				.suppression
-				.as_deref()
-				.is_some_and(|value| !matches!(value, "off" | "rnnoise" | "webrtc"))
-			|| self.suppression_level.is_some_and(|value| value > 3)
+			|| self.suppression.as_deref().is_some_and(|value| {
+				!matches!(
+					value,
+					"off" | "rnnoise" | "webrtc" | "deepfilternet" | "auto"
+				)
+			}) || self.suppression_level.is_some_and(|value| value > 3)
 			|| self
 				.sensitivity_db
 				.is_some_and(|value| !(-80..=0).contains(&value))
@@ -1619,6 +1694,20 @@ fn role_patch(value: &RolePatch) -> Result<(), Error> {
 	Ok(())
 }
 impl AppAction {
+	/// Notification and mute changes for your own account, which a plugin granted
+	/// `background_effects` may apply without an Apply button.
+	pub fn runs_in_background(&self) -> bool {
+		matches!(
+			self,
+			Self::SetServerNotifications { .. }
+				| Self::SetChannelMute { .. }
+				| Self::SetChannelNotifications { .. }
+				| Self::SetGuildHideMuted { .. }
+				| Self::SetConversationMuted { .. }
+		)
+	}
+	/// The capability a plugin must hold for this action, whether proposed or applied in the
+	/// background.
 	pub fn required_capability(&self) -> Capability {
 		match self {
 			Self::SendMessage { .. }
@@ -1679,6 +1768,7 @@ impl AppAction {
 			Self::SetChannelMute { .. }
 			| Self::SetChannelNotifications { .. }
 			| Self::SetGuildHideMuted { .. }
+			| Self::SetServerNotifications { .. }
 			| Self::CreateChannel { .. }
 			| Self::CreateCategory { .. }
 			| Self::DuplicateChannel { .. }
@@ -1705,6 +1795,7 @@ impl AppAction {
 			| Self::SetMemberListVisible { .. } => Capability::ModerationControl,
 		}
 	}
+	/// Checks the action's IDs, text limits and value ranges before it can be proposed or applied.
 	pub fn validate(&self) -> Result<(), Error> {
 		match self {
 			Self::SendMessage {
@@ -1978,6 +2069,22 @@ impl AppAction {
 			}
 			Self::SetGuildHideMuted { guild_id, .. } | Self::LeaveServer { guild_id } => {
 				entity_id(guild_id)?
+			}
+			Self::SetServerNotifications {
+				guild_id,
+				level,
+				muted,
+				suppress_everyone,
+				suppress_roles,
+			} => {
+				entity_id(guild_id)?;
+				if level.is_some_and(|level| level > 3)
+					|| (level.is_none()
+						&& muted.is_none() && suppress_everyone.is_none()
+						&& suppress_roles.is_none())
+				{
+					return Err(Error::Invalid);
+				}
 			}
 			Self::CreateChannel {
 				guild_id,

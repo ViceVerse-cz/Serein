@@ -1,5 +1,119 @@
 # Performance findings
 
+## Message text selection exposed to macOS accessibility — November 30, 2026
+
+Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,
+using the pinned Rust 1.99.1 and `Cargo.lock`, each revision from its own worktree.
+
+Both standard voice-enabled packages were built with `cargo xtask package` (Xcode 27.2) and
+passed `codesign --verify --strict`. Package sizes sum regular files; the ZIP uses
+`ditto -c -k --sequesterRsrc` on `dist`. Every packaged file has the same size in both revisions.
+
+| Package metric | Baseline | After | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 87,812,160 B | 87,812,160 B | 0 B |
+| Installed application bundle | 94,052,787 B | 94,052,787 B | 0 B |
+| Full package payload | 94,125,296 B | 94,125,296 B | 0 B |
+| ZIP archive | 61,455,868 B | 61,455,535 B | −333 B (−0.001%) |
+
+Process samples used release `--no-default-features --features demo` builds of both revisions (wgpu
+on Metal, a 1120 × 760 window on a 2560 × 1440 165 Hz display at 1× scale, empty `SEREIN_DATA_DIR`).
+Each run launched `--demo`, waited 20 s, scrolled `#getting-started` up 10 lines, waited 5 s,
+drag-selected "short synthetic" in "A short synthetic message." with a foreground Cua Driver drag,
+waited 10 s, then sampled 30 s idle. `ps` sampled RSS and cumulative CPU time at 1 s intervals
+(68–70 samples per run, 27–28 in the idle window), plus `footprint` at the end of each run.
+AccessKit-on runs first set `AXManualAccessibility` and walked the AX tree with a Swift probe, and
+walked it again after the selection; only the change reported `AXSelectedText`. Three runs per
+revision and mode, alternating order. No child processes were started.
+
+| Process metric (3 runs each) | Baseline | After |
+| --- | ---: | ---: |
+| Idle CPU, AccessKit off | 1.27–1.45% | 0.03–1.43% |
+| Idle CPU, AccessKit on | 0.00–1.39% | 1.36–1.46% |
+| CPU time, scroll to idle, AccessKit off | 1.00–1.13 s | 0.96–1.44 s |
+| CPU time, probe, scroll, select and probe, AccessKit on | 1.24–1.31 s | 1.24–1.34 s |
+| Settled RSS (idle median), AccessKit off | 128.2–128.4 MiB | 127.2–127.7 MiB |
+| Settled RSS (idle median), AccessKit on | 143.7–161.2 MiB | 143.3–144.2 MiB |
+| Peak RSS, AccessKit off | 146.4–146.9 MiB | 145.5–147.9 MiB |
+| Peak RSS, AccessKit on | 145.4–161.4 MiB | 147.5–158.7 MiB |
+| `phys_footprint` at end / peak, AccessKit off | 69–71 / 96–97 MB | 66–71 / 95–101 MB |
+| `phys_footprint` at end / peak, AccessKit on | 74–77 / 95–101 MB | 73–75 / 97–104 MB |
+
+The idle ranges overlap; there is no measurable difference. Idle CPU is the composer caret
+repainting while the window keeps key focus. In one baseline AccessKit-on run and one
+after AccessKit-off run the window was not key after the drag, so nothing repainted (about 0%);
+the baseline run also settled 17 MiB higher. Frame time and startup latency were not measured.
+
+## Conversation navigation, timeline layout, and screen conversion — November 27, 2026
+
+Compared with `e5fe9f0b` on macOS 15.8.3 (24H241), Apple M2, 16 GiB RAM, using the
+pinned Rust 1.99.1 and `Cargo.lock`. All workloads use synthetic inputs.
+
+The release replay binary ran directly with one warmup and five measured runs per
+revision, alternating run order. The same fixture was applied to the baseline.
+`cargo replay --wide-navigation` measures 10,000 warm switches across nine 50-message
+conversations in a 20,009-channel account. `cargo replay --navigation` keeps three
+50-message conversations. Values are medians across the five runs.
+
+| Reducer workload | Baseline | Optimized | Delta |
+| --- | ---: | ---: | ---: |
+| 20,009 channels, median warm selection | 298.083 µs | 0.417 µs | −99.86% |
+| 20,009 channels, p95 warm selection | 351.750 µs | 0.459 µs | −99.87% |
+| Three channels, median warm selection | 0.208 µs | 0.208 µs | 0 µs |
+| Default replay, elapsed for 100,000 events | 81.950 ms | 82.071 ms | +0.15% |
+
+The wide case retained eight dormant windows, 450 active and dormant rows, and
+1,075,558 estimated bytes on both revisions. All 10,000 switches reopened without a
+history request. The default replay retained 500 rows and 431,992–432,477 estimated
+bytes on both revisions, with overlapping timing ranges. These figures measure core
+work and retained model data. Native display timing and process memory were unmeasured.
+
+The timeline benchmark ran both revisions' production row enumeration, grouping,
+and fingerprint functions on 500 retained messages in one optimized harness with
+fat LTO. Results are medians of five counterbalanced process pairs, with 600 measured
+iterations per workload and 12 warmups in each process. The separate
+`TZ=America/New_York` parity run matched grouping, row keys, and aggregate
+fingerprints across local midnight and the daylight-saving transition.
+
+| Timeline workload | Baseline | Optimized | Delta |
+| --- | ---: | ---: | ---: |
+| Fingerprint after a presence update | 0.855 ms | 0.345 ms | −59.6% |
+| Fingerprint and derive row keys for a rebuild | 2.163 ms | 0.327 ms | −84.9% |
+
+The measured work includes the optimized path's temporary row metadata. Layout
+estimates, egui rendering, and whole-frame latency were outside the comparison.
+
+The screen converter benchmark linked the production converter from each revision in
+one `rustc -O -C lto=fat -C codegen-units=1` harness. Frames contain pseudorandom BGRA
+bytes, and the 1080p identity fixture has 16 bytes of row padding. Conversion used four
+row bands and reused the destination buffer. Each revision ran eight warmup frames,
+then five alternating 50-frame batches. Values are the median batch time per frame.
+
+| Conversion workload | Baseline | Optimized | Delta |
+| --- | ---: | ---: | ---: |
+| 1080p to 1080p I420 | 2.359 ms | 0.638 ms | −72.9% |
+| 1080p to 1080p NV12 | 2.340 ms | 0.597 ms | −74.5% |
+| 1440p to 1440p I420 | 3.634 ms | 0.928 ms | −74.5% |
+| 1440p to 1440p NV12 | 3.881 ms | 1.040 ms | −73.2% |
+| 1440p to 1080p I420 | 4.176 ms | 3.519 ms | −15.7% |
+| 1440p to 1080p NV12 | 4.213 ms | 3.956 ms | −6.1% |
+
+The NV12 downscale sample ranges overlap. An independent differential probe matched
+every output byte for both chroma layouts across 512 generated frames, including odd
+source dimensions, scaling, and padded rows. Capture, encoding, live calls, and
+whole-process CPU and memory were outside these measurements.
+
+Both standard voice-enabled macOS packages were built with `cargo xtask package`
+and passed `codesign --verify --strict`. Package sizes sum regular files. The ZIP
+uses `ditto -c -k --sequesterRsrc` on `dist`.
+
+| Package metric | Baseline | Optimized | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 88,091,552 B | 88,091,552 B | 0 B |
+| Installed application bundle | 94,193,250 B | 94,193,250 B | 0 B |
+| Full package payload | 94,265,648 B | 94,265,648 B | 0 B |
+| ZIP archive | 61,768,939 B | 61,776,003 B | +7,064 B (+0.011%) |
+
 ## Voice connection ping
 
 Compared `5a11f95b` with the voice ping change using locked Rust 1.99.1 release builds
@@ -29,6 +143,52 @@ desktop keeps up to 24 millisecond values per connection.
 Recent synthetic/offline measurements are workload-specific. They do not establish live Discord
 performance, universal device results or application-wide memory bounds. The raw PR screenshot,
 log and per-run evidence archive has been removed; the summaries below retain the useful results.
+
+## DeepFilterNet in plain Rust — November 20, 2026
+
+`crates/deepfilternet` runs the DeepFilterNet3 weights without an inference runtime. It
+replaces the libDF/tract 0.22.5 runtime that PR #1085 vendored, and was compared with that
+runtime in one test binary before the runtime was removed. Apple M5 Pro, 24 GB, macOS
+27.2.1, Homebrew Rust 1.100 instead of the pinned 1.99.1, dev profile with both runtimes
+at `opt-level = 3` as development builds run them. No release package was built.
+
+A throwaway harness, not committed, timed each suppressor alone (no echo cancellation or
+gain) over 1,000 10 ms hops of synthetic noise, harmonic "speech" and silence, three
+rounds each. The worker runs two hops per 20 ms frame.
+
+| Metric, median of 3 rounds | libDF on tract 0.22.5 | `crates/deepfilternet` |
+| --- | ---: | ---: |
+| Per-hop median | 0.965 ms | 0.179 ms |
+| Per-hop p99 | 1.095 ms | 0.211 ms |
+| Start (decode and optimize networks / build state) | 289 ms | 0.14 ms |
+
+The port's slowest hop was 4.2 ms in the first round and 0.22 ms in later rounds: the first
+hops page the embedded weights in. Two hops per frame are about 1.8% of real time.
+
+Output parity over 9,000 hops (90 s) of synthetic noise, speech-like tones, clipping and
+digital silence, largest per-sample difference from the tract runtime:
+
+| Setting | Largest difference | Error energy / output energy |
+| --- | ---: | ---: |
+| High (no cap) | 3.6e-6 | 8.2e-14 |
+| Low (12 dB cap) | 2.4e-6 | 4.5e-14 |
+| Very high (post-filter) | 3.6e-5 | 7.1e-11 |
+
+The post-filter row differs more because the port also filters the 24 kHz bin, which
+libDF's four-bin loop skips. The network alone matched ONNX Runtime on the original model
+files within 1.5e-6 over 60 frames of unit-scale random features. Sparse features 300 and
+3,000 times larger, which force the filter decoder's direct path active, matched within
+6.2e-6 and 1.2e-4 on coefficients as large as 6.7 and 86.
+
+In `rust:1.99.1` Linux containers the crate's tests passed on arm64 and on x86_64 (emulated
+by Rosetta, so its timing is not representative). Per-hop medians there were 0.18–0.20 ms
+on arm64, and two minutes of digital silence ran at the same median as noise.
+
+The weights add 8,535,484 bytes to every executable; the tract runtime had added
+25,964,032 bytes to the Windows x64 release executable in PR #1085. The lockfile gains no
+third-party package. Release executable and package sizes, process memory, whole-app CPU,
+real x86 hardware, Windows, physical microphones, perceived quality and live calls are
+unmeasured. PR #903's SI-SDR table was measured on the tract runtime and not re-run.
 
 ## G-SYNC steady refresh offer — November 10, 2026
 
@@ -371,8 +531,9 @@ alignment padding, with a separate visible-pixel check. Native frame copies shar
 live validator; inline attachment playback retains its 1080p bound. No sender preset,
 encoded access-unit limit, packet repair bound, timing rule or dependency changes.
 
-The watched UI retains at most eight pending decoded pictures and 128 MiB including the
-latest picture, allocated on demand. Eight packed UHD YUV pictures plus the latest one
+Each watched stream retains at most eight pending decoded pictures and 128 MiB including the
+latest picture, allocated on demand. With two streams the decoded UI queues are bounded to
+256 MiB in total. Eight packed UHD YUV pictures plus the latest one per stream
 fit; ordinary 720p/1080p use does not allocate the ceiling. Regression coverage exercises
 UHD YUV presentation/item pressure, RGBA byte pressure, HEVC crop/padding rejection and
 GStreamer sample copying before allocation. These are component bounds, excluding
@@ -1174,6 +1335,76 @@ were identical on Linux. The macOS inline gain is smaller because VideoToolbox a
 converted in hardware; Windows live NV12 previously converted per pixel on the CPU, but
 Windows CPU, GPU memory and frame latency were not measured. Software numbers come from the
 ignored `compare_alternating_software_decode` workload. Live calls and streams were not used.
+
+## Close-to-tray memory — November 27, 2026
+
+Compared the local `2d10d7ad` build with the same tree plus the idle-memory fix on
+macOS 15.8.3 (24H241), Apple M2, 16 GiB RAM, and Metal at 2× display scale. Both
+fixtures used debug `--features demo` builds with pinned Rust 1.99.1 and locked
+dependencies. The process samples use macOS `proc_pid_rusage` physical footprint
+and RSS. All input and artwork were synthetic. The hidden-window results below
+are for macOS only. eframe takes the logic-only path when a window reports itself
+minimized or occluded, and winit reports no occlusion on Windows, so a tray-hidden
+Windows window that is not minimized can still take full passes; these savings were
+not measured there.
+
+A temporary 640 × 400 logical-pixel eframe probe hid after four seconds, replaced
+one generated 1024 × 1024 texture every 250 ms for 20 ticks while hidden, and
+reopened after 16 seconds. A single `TextureHandle` stayed live. The sampler ran
+every 250 ms in baseline/optimized/optimized/baseline order. After the fix,
+logic-only passes released retired texture data and applied live texture changes
+without painting. The one or two UI passes logged while hiding belonged to the
+transition before any synthetic texture replacements.
+
+| Renderer probe metric, two runs per build | Baseline | Optimized |
+| --- | ---: | ---: |
+| Physical footprint before hide, settled | 46.16–46.27 MiB | 46.85–46.91 MiB |
+| Hidden peak physical footprint | 120.16–122.63 MiB | 47.42–47.57 MiB |
+| Hidden settled physical footprint | 120.16–122.63 MiB | 47.02–47.29 MiB |
+| Hidden peak RSS | 171.56–174.97 MiB | 110.34–111.28 MiB |
+| Hidden mean CPU, percent of one core | 2.41–6.97% | 2.78–2.83% |
+| Physical footprint after reopen, settled | 42.71–46.42 MiB | 43.17–47.16 MiB |
+
+Peak physical footprint while hidden fell by 72.59–75.21 MiB across the paired
+runs. CPU was noisy and its ranges overlapped. These figures apply to the texture
+stress fixture.
+
+The native `--demo --demo-chat` fixture used the default 1120 × 760 logical-pixel
+window, requested a normal tray close after five seconds, stayed hidden for 110
+seconds, and reopened. The fixture verified native visibility and tray state.
+The sampler collected one run per build at one-second intervals. Hidden peaks use
+process seconds 10–114, and settled medians use seconds 96–114. No child processes
+were observed.
+
+| Ordinary offline chat metric | Baseline | Optimized |
+| --- | ---: | ---: |
+| Hidden peak physical footprint | 94.92 MiB | 96.58 MiB |
+| Hidden settled physical footprint | 94.92 MiB | 96.28 MiB |
+| Hidden peak / settled RSS | 155.67 / 104.31 MiB | 147.17 / 77.73 MiB |
+| Hidden mean CPU, percent of one core | 0.009% | 0.043% |
+| Artwork textures / decoded sources near 90 s | 6 / 6 | 0 / 0 |
+
+Both ordinary demo runs had flat physical footprint while hidden. RSS varied
+with residency and the artwork was small, so these runs do not establish a
+whole-app RAM saving. The cache counters confirm that artwork expiry no longer
+waits for a visible pass.
+
+An isolated deferred-input replay injected 256 raw motion events per hidden
+tick for 2,000 ticks, plus an initial focus-loss event. The old deferred queue
+retained 512,001 events with 37,896,192 bytes of vector capacity. The new queue
+retained the focus-loss event and 18,432 bytes of vector capacity. This is a
+container capacity, independent of renderer memory and process RSS.
+
+The standard voice-enabled `cargo xtask package` build passed strict ad-hoc
+signature verification. The baseline is the previous verified `2d10d7ad` package.
+Installed sizes sum regular files. The ZIP uses `ditto -c -k --sequesterRsrc`.
+
+| Package metric | Baseline | Optimized | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 88,091,552 B | 88,108,080 B | +16,528 B |
+| Installed application bundle | 94,193,250 B | 94,209,778 B | +16,528 B |
+| Full package payload | 94,265,648 B | 94,282,176 B | +16,528 B |
+| ZIP archive | 61,776,003 B | 61,783,188 B | +7,185 B |
 
 ## Long-session live memory inspection — October 9, 2026
 
@@ -1989,3 +2220,132 @@ measurements. Same-bucket requests are serialized; exhausted successful response
 hold only their route/bucket, while 429 responses retain the existing conservative
 shared cooldown. Synthetic regressions cover independent-channel progress,
 queued verification expiry, aliases, major resources, eviction and terminal wakeup.
+
+## `interface_ui` extension layout — November 17, 2026
+
+Baseline `789d8300`, task branch `feat/ventrilo-extension` (after commit recorded in the PR).
+Windows 11 build 26200, AMD Ryzen 5 7600X (12 threads), 32 GiB RAM, 3840×2160 at 100% scale,
+wgpu default backend, pinned toolchain and lockfile. Measured with an external plugin that uses
+the generic `interface_ui` capability to replace the main panes with a declarative tree of text
+and voice channels and voice participants; no window shows beside the tree until a channel is
+double-clicked.
+
+Idle process samples of the native `--demo --demo-voice` fixture: 25 s warmup, then 30 samples
+at 1 s intervals; CPU is process processor-time delta over wall time, memory is working set and
+private bytes. Matching debug demo builds are used because release packages exclude the `demo`
+feature; the after build loads the seeded plugin (layout on), the baseline has no plugin.
+
+| Metric | Baseline | After | Delta |
+| --- | ---: | ---: | ---: |
+| Release `dist/serein.exe` (bytes) | 99,460,096 | 99,506,688 | +46,592 (+0.047%) |
+| Idle CPU (%) | 0.42 | 0.26 | −0.16 pp |
+| Peak working set (MiB) | 217.5 | 220.9 | +3.4 |
+| Settled working set (MiB) | 217.5 | 220.9 | +3.4 |
+| Peak private bytes (MiB) | 274.4 | 257.8 | −16.6 |
+
+Single-run samples on a shared desktop: deltas of this size are noise, not improvements or
+regressions. Contended samples were discarded and re-measured on an idle desktop: one baseline
+(11.51% idle CPU) and two after runs (18.91%, and 5.47% while a screenshot capture ran
+concurrently). Frame latency and startup time were not instrumented and are not claimed.
+
+## `start_screen` player — November 17, 2026
+
+The host no longer rasterizes anything for a plugin start screen and runs no render thread for
+it: the plugin ships pre-rendered 2-bit frames and the host only plays them back. When a screen is
+loaded or accepted, its frames are decoded once into one palette-index byte per cell (at most
+655,360 cells for the 160 KiB packed limit). While the connecting screen shows, a displayed
+frame change maps at most 160×160 indices per image through its palette into one reused
+nearest-filtered texture (one 100 KiB RGBA upload per changed image, at most four images), and
+each animation asks for a repaint only at its next frame boundary, at most 30 per second. A
+still image uploads once; nothing runs once the screen is gone.
+
+Throwaway timing harness, Windows 11 build 26200, AMD Ryzen 5 7600X (12 threads), 32 GiB RAM,
+copying the player's decode and palette loops (rustc 1.99.1), 25 frames of 160×160 cells
+(160,000 packed bytes):
+
+| Build | Decode once (640,000 cells) | Map one 160×160 frame | Four images at 30 fps, one core |
+| --- | ---: | ---: | ---: |
+| Release | 0.96 ms | 0.030 ms | 0.36% |
+| Debug | 14.5 ms | 0.24 ms | 2.9% |
+
+Single runs on a shared desktop. Texture upload, GPU time, frame latency and whole-process CPU
+were not instrumented and are not claimed; other screens pay nothing for the feature.
+
+## Inline video without a ui pass per frame — November 23, 2026
+
+Before this change every decoded picture of a playing attachment asked egui for a repaint:
+the whole ui was laid out, tessellated and uploaded again 30–60 times a second to change
+one texture, and VideoToolbox's GPU surfaces were copied to memory and uploaded back. Now:
+
+- A new picture asks for a paint-only frame (egui fork patch 0026): the picture goes into
+  the texture the last pass drew, and that pass's meshes are presented again without logic,
+  ui, layout, tessellation or a vertex upload. Input, state changes and a visible seek bar
+  still get ordinary passes.
+- On macOS the converter samples the decoder's IOSurface planes in place
+  (`platform::video::Surface`); no plane passes through memory. Linux reuses the plane
+  buffer of the picture shown last instead of allocating one per frame.
+- The player sleeps until the next picture is due instead of polling every 5 ms, and runs
+  its clock between the audio device's position steps instead of jumping with them.
+
+Baseline `8b2c993b` (main) and the changed tree, Rust 1.100.0 on macOS and 1.99.1 on Linux,
+release builds with thin LTO and 16 codegen units (not the shipped fat-LTO profile).
+`--demo --demo-video-playing --demo-video-file=<clip>` played a generated 90 s 1080p60
+H.264 clip (`testsrc2`, libx264 veryfast, 6 Mbps, AAC) in the synthetic channel, controls
+hidden. After 8–10 s, 20 s of user plus system time over all threads, alternating builds
+three times. Percentages are of one core.
+
+| Workload | Before | After | Delta |
+| --- | ---: | ---: | ---: |
+| macOS M5 Pro (Metal, 2240×1520 window), process CPU | 27.1 / 27.2 / 27.3% | 16.1 / 15.7 / 16.5% | −41% |
+| macOS same runs, RSS | 244–247 MiB | 234 MiB | −10 to −13 MiB |
+| macOS same runs, `footprint` | 355–361 MB | 349–351 MB | −4 to −12 MB |
+| macOS, time between pictures handed to the renderer (300-frame windows) | 16.67 ms ± 5.9, max 27.1 | 16.67 ms ± 1.4, max 20.4 | −76% deviation |
+| Asahi Linux (M1, Vulkan, headless labwc 1920×1080), process CPU | 105.4 / 97.0 / 97.2% | 80.4 / 80.9 / 81.3% | −19% |
+| Asahi same runs, main and render threads | 31.0 / 29.5 / 29.2% | 12.8 / 13.0 / 13.0% | −57% |
+| Asahi same runs, `openh264dec` streaming thread | 62–64% | 62–63% | unchanged |
+
+Watched streams and remote cameras take the same paint-only path; a stream's queued pictures
+ask for their frame at their presentation deadline. No real stream was used. The demo flag
+`--demo-call-stream-live` feeds generated 1080p60 pictures, stamped 80 ms ahead, through the
+stream's own queue and wake-ups, and `--demo-full-repaints` turns the paint-only handle off
+in the same binary for comparison (two alternating 15 s runs on the Asahi machine):
+
+| Workload | Repaint per picture | Paint-only | Delta |
+| --- | ---: | ---: | ---: |
+| Synthetic 1080p60 stream, main and render threads | 29.4 / 29.5% | 14.1 / 13.8% | −53% |
+| Same runs, pictures shown through a paint-only frame | 0 | about 296 of 300 per 5 s | |
+
+The generator itself costs another 20% of a core in both columns and is not app work.
+
+The Linux runs used the same clip without its audio track, because the SSH session has no
+audio output device. No picture was dropped in any macOS pacing window. Single macOS runs
+while building the change put the steps at roughly 25% (baseline), 20% (paint-only frames),
+18% (decoder surfaces) and 13% (no mesh upload on a paint-only frame); those came from a
+different session than the table and are an attribution, not a second measurement.
+
+The synthetic channel is almost empty, so the ui pass that no longer runs is small here; a
+busy channel was not measured. Windows was neither built nor measured: it gets paint-only
+frames and the player changes but still copies planes. On Linux the decoder dominates when
+no hardware decoder is installed. Real calls and streams were not run: the stream numbers
+come from the synthetic source only, and stream and camera pictures are still copied on
+every platform. Package size was not measured. `video::gst::tests::native_mov_decodes_audio_video_and_seeks` fails
+on the Asahi machine ("no frame after seek") with and without this change.
+
+## SoundCloud track and audio link players — November 28, 2026
+
+A SoundCloud track link's card and an audio file link's card now carry their artwork as the
+card's image with the inline audio player beneath it, instead of a side thumbnail and a browser
+link or a "not supported" line. Nothing runs for these cards while nothing plays: the player
+starts on a click, and the SoundCloud resolver makes no request until then.
+
+`cargo xtask package` (the shipped build: `--no-default-features`, the workspace release
+profile with fat LTO and one codegen unit) against `main` `6d1fa13f`, cold builds on the same
+Windows 11 host: `serein.exe` 110,461,440 → 110,631,424 bytes (+169,984, +0.15%), the `dist`
+folder 114,850,808 → 115,020,792 bytes (+169,984). Only `serein.exe` differs between the two
+folders.
+
+Not measured: idle CPU and memory with the cards shown, CPU, memory, time to first audio and
+seek latency while a track or a proxied audio file streams, and other platforms. The host was
+in use for other work when the change was rebased onto `main`, so an idle sample there would
+not have been comparable, and the earlier samples were taken against a different base with one
+card fewer in the scene.

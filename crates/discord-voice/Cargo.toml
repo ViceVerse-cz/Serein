@@ -25,6 +25,7 @@ rtrb = "=0.4.0"
 cpal = { version = "=0.18.2", default-features = false }
 sonora = { version = "=0.2.0", default-features = false }
 nnnoiseless = { version = "=0.5.2", default-features = false }
+deepfilternet.workspace = true
 openh264 = "=0.9.8"
 image = { version = "=0.25.10", default-features = false }
 
@@ -35,6 +36,7 @@ openmls_basic_credential = "=0.5.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 screencapturekit = { version = "=10.0.3", default-features = false, features = ["macos_14_0"] }
+libc = "=0.2.189"
 objc2 = "=0.6.5"
 block2 = "=0.6.2"
 objc2-av-foundation = { version = "=0.3.2", default-features = false, features = ["std", "AVCaptureDevice", "AVCaptureInput", "AVCaptureOutputBase", "AVCaptureSession", "AVCaptureSessionPreset", "AVCaptureVideoDataOutput", "AVMediaFormat", "AVVideoSettings", "block2", "dispatch2", "objc2-core-media"] }

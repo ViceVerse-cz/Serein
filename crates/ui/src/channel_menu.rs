@@ -69,8 +69,20 @@ impl ChannelMenu {
 		self.dialog.is_some()
 	}
 
+	/// Closes an open dialog the way its guild becoming inactive does: an open
+	/// integrations page hands the admin state back. A layout that replaces the channel
+	/// panes calls this, so a dialog it cannot draw does not stay open behind them.
+	pub fn close_dialog(&mut self, state: &mut State) {
+		let Some(dialog) = self.dialog.take() else {
+			return;
+		};
+		if dialog.integrations_opened {
+			state.close_server_admin();
+		}
+	}
+
 	/// Fixture-only: open the settings dialog for `channel`, as its context menu would.
-	#[cfg(feature = "demo")]
+	#[cfg(any(test, feature = "demo"))]
 	pub fn preview_settings(&mut self, channel: Id, generation: u64) {
 		self.generation = generation;
 		self.requested = Some((channel, Intent::Dialog(Kind::Edit)));
@@ -213,6 +225,8 @@ impl ChannelMenu {
 				ui.menu_button(
 					crate::i18n::translate("channel-menu-context-mute-channel"),
 					|ui| {
+						// `row` fills the available width, and a submenu has no width limit.
+						ui.set_width(232.0);
 						for (label, seconds) in [
 							("channel-menu-report-capacity-for-15-minutes", 900),
 							("channel-menu-report-capacity-for-1-hour", 3600),
@@ -301,6 +315,14 @@ impl ChannelMenu {
 					}
 				}
 			}
+			// Plugin entries placed last sit above the ID, as View Raw does in Discord.
+			crate::extensions_ui::context_menu_bottom(
+				ui,
+				&[extensions::MenuTarget::Channel {
+					channel_id: channel.id.to_string(),
+					guild_id: Some(guild.to_string()),
+				}],
+			);
 			ui.separator();
 			if row(ui, "channel-menu-context-copy-channel-id", true, false).clicked() {
 				ui.ctx().copy_text(channel.id.to_string());
@@ -402,6 +424,12 @@ impl ChannelMenu {
 				self.generation = state.generation;
 				ui.close();
 			}
+			crate::extensions_ui::context_menu_bottom(
+				ui,
+				&[extensions::MenuTarget::Server {
+					guild_id: guild.to_string(),
+				}],
+			);
 		});
 	}
 
@@ -2270,6 +2298,54 @@ mod tests {
 		assert!(
 			text_after_click.iter().any(|(s, _)| s == &search_hint),
 			"clicking inside search field must not dismiss the Add Role or Member popup"
+		);
+	}
+
+	#[test]
+	fn mute_submenu_is_no_wider_than_the_context_menu() {
+		// Regression (#1261): the mute rows filled the submenu's unbounded width.
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut h = Harness {
+			state: test_support::chat_demo_state(),
+			menu: ChannelMenu::default(),
+			prefs: Default::default(),
+			commands: vec![],
+			copied: vec![],
+			width: 1120.0,
+		};
+		let (row, _) = h.frame(&ctx, vec![]);
+		h.click(&ctx, row.rect.center(), PointerButton::Secondary);
+		let mute = crate::i18n::translate("channel-menu-context-mute-channel");
+		let first = crate::i18n::translate("channel-menu-report-capacity-for-15-minutes");
+		let (_, text) = h.frame(&ctx, vec![]);
+		let mute = text.iter().find(|(s, _)| *s == mute).unwrap().1.center();
+		let mut entry = None;
+		for _ in 0..4 {
+			let (_, text) = h.frame(&ctx, vec![Event::PointerMoved(mute)]);
+			entry = text
+				.iter()
+				.find(|(s, _)| *s == first)
+				.map(|(_, r)| r.center());
+		}
+		let entry = entry.expect("hovering Mute Channel opens its submenu");
+		let width_at = |pos: Pos2| {
+			ctx.memory(|m| {
+				m.areas()
+					.visible_layer_ids()
+					.into_iter()
+					.filter_map(|layer| m.area_rect(layer.id))
+					.filter(|rect| rect.contains(pos))
+					.map(|rect| rect.width())
+					.reduce(f32::min)
+			})
+			.unwrap()
+		};
+		assert!(
+			width_at(entry) <= width_at(mute) + 1.0,
+			"submenu {} vs menu {}",
+			width_at(entry),
+			width_at(mute)
 		);
 	}
 

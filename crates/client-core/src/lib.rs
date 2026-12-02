@@ -720,6 +720,9 @@ pub enum Event {
 		challenge: Box<captcha::Challenge>,
 	},
 	Failure(auth::Failure),
+	/// The service replaced this login's token in READY (unofficial). The application
+	/// continues, and saves the login, with the new one; the state itself keeps no token.
+	TokenRefreshed(std::sync::Arc<auth::SessionSecret>),
 	Disconnected,
 	Resumed,
 	Resync,
@@ -742,7 +745,16 @@ pub struct Pending {
 	pub confirmed: Option<Id>,
 	/// The reply this send carried, so a failed row can restore it with the caption.
 	pub reply: Option<Reply>,
+	/// Why a rejected send was refused: a fixed local label, never remote text.
+	pub reason: Option<&'static str>,
 }
+/// A send AutoMod blocked (documented codes 200000, 200001), in the official client's wording.
+pub const AUTOMOD_BLOCKED: &str = "This can't be posted because it contains content blocked by this server. This may also be viewed by server owners.";
+/// A send Discord's harmful link filter blocked (code 240000).
+pub const HARMFUL_LINK_BLOCKED: &str =
+	"This can't be posted because it contains a link Discord flagged as harmful.";
+/// A send refused for missing channel permissions.
+pub const SEND_FORBIDDEN: &str = "You do not have permission to send messages in this channel.";
 impl Pending {
 	/// Restoring this row would drop its reply target in favour of a different active one.
 	pub fn reply_conflicts(&self, active: Option<Reply>) -> bool {
@@ -1132,7 +1144,7 @@ impl Default for State {
 	}
 }
 /// Channels the conversation pane can present: text, voice, and forum containers.
-fn navigable(channel: &Channel) -> bool {
+pub fn navigable(channel: &Channel) -> bool {
 	channel.supports_text()
 		|| channel.kind == 2
 		|| (channel.guild.is_some() && matches!(channel.kind, 15 | 16))
@@ -1621,6 +1633,36 @@ impl State {
 			.filter(|current| current == &next_id)
 	}
 
+	pub(crate) fn apply_dm_recipient_added(&mut self, channel: Id, user: User) -> bool {
+		let Some(index) = self
+			.channel_index(channel)
+			.filter(|&index| self.channels[index].guild.is_none())
+		else {
+			return true;
+		};
+		let previous = self.channels[index].clone();
+		let c = &mut self.channels[index];
+		if let Some(old) = c.recipients.iter_mut().find(|u| u.id == user.id) {
+			*old = user;
+		} else if c.recipients.len() < 64 {
+			c.recipients.push(user);
+		} else {
+			self.fail(auth::Failure::Capacity);
+			return false;
+		}
+		self.navigation_index.bytes.set(None);
+		if self.navigation_bytes() + self.permissions.bytes() > model::account::MAX_BYTES {
+			self.channels[index] = previous;
+			self.navigation_index.bytes.set(None);
+			self.fail(auth::Failure::Capacity);
+			return false;
+		}
+		if self.selected == Some(channel) && self.members.is_some() {
+			let _ = self.request_members();
+		}
+		true
+	}
+
 	pub fn request_members(&mut self) -> Option<Command> {
 		let index = self.channel_index(self.selected?)?;
 		let channel_id = self.channels[index].id;
@@ -2052,6 +2094,7 @@ impl State {
 			delivery: Delivery::Sending,
 			confirmed: None,
 			reply,
+			reason: None,
 		});
 		if sticker.is_none() && !preserve_draft {
 			self.drafts.remove(&channel);
@@ -3414,6 +3457,11 @@ impl State {
 						Patch::Null => channel.user_limit = None,
 						Patch::Absent => {}
 					}
+					match patch.bitrate {
+						Patch::Value(bits) => channel.bitrate = Some(bits),
+						Patch::Null => channel.bitrate = None,
+						Patch::Absent => {}
+					}
 					if let Patch::Value(seconds) = patch.slowmode {
 						channel.slowmode = seconds;
 					}
@@ -3447,35 +3495,14 @@ impl State {
 				Ok(())
 			}
 			Event::RecipientAdded { channel, user } => {
-				if let Some(index) = self
-					.channel_index(channel)
-					.filter(|&index| self.channels[index].guild.is_none())
-				{
-					let previous = self.channels[index].clone();
-					let c = &mut self.channels[index];
-					if let Some(old) = c.recipients.iter_mut().find(|u| u.id == user.id) {
-						*old = user;
-					} else if c.recipients.len() < 64 {
-						c.recipients.push(user);
-					} else {
-						self.fail(auth::Failure::Capacity);
-						return;
-					}
-					if self.navigation_bytes() + self.permissions.bytes()
-						> model::account::MAX_BYTES
-					{
-						self.channels[index] = previous;
-						self.navigation_index.bytes.set(None);
-						self.fail(auth::Failure::Capacity);
-						return;
-					}
-					if self.selected == Some(channel) && self.members.is_some() {
-						let _ = self.request_members();
-					}
+				self.observe_group_recipient(channel, user.id);
+				if !self.apply_dm_recipient_added(channel, user) {
+					return;
 				}
 				Ok(())
 			}
 			Event::RecipientRemoved { channel, user } => {
+				self.observe_group_recipient(channel, user);
 				if self.user.as_ref().is_some_and(|u| u.id == user) {
 					self.end_voice_channel(channel);
 					self.read_state.forget(channel);
@@ -3511,9 +3538,7 @@ impl State {
 						&& call.channel == channel
 					{
 						call.participants.retain(|p| p.user != user);
-						if call.watching == Some(user) {
-							call.watching = None;
-						}
+						call.unwatch(user);
 					}
 					if self.selected == Some(channel) && self.members.is_some() {
 						let _ = self.request_members();
@@ -3855,6 +3880,8 @@ impl State {
 				Ok(())
 			}
 			Event::Message(mut m) => {
+				let channel = m.channel;
+				let category_unread_before = self.category_message_unread(channel);
 				if self.timeline.get(m.id).is_some_and(|old| {
 					old.edited_at
 						.is_none_or(|at| m.edited_at.is_some_and(|new| new >= at))
@@ -3894,7 +3921,7 @@ impl State {
 						.and_then(|old| old.reactions.clone());
 				}
 				self.confirm(&m);
-				if deletion.is_err() {
+				let result = if deletion.is_err() {
 					deletion
 				} else if self.selected == Some(m.channel)
                     && self.can_view(m.channel)
@@ -3906,7 +3933,11 @@ impl State {
 					self.timeline.insert(m, true, false)
 				} else {
 					Ok(())
+				};
+				if let Some(before) = category_unread_before {
+					self.refresh_category_activity(channel, before);
 				}
+				result
 			}
 			Event::Patch(mut p) => {
 				if !matches!(p.content, Patch::Absent)
@@ -4071,10 +4102,12 @@ impl State {
 							.iter_mut()
 							.find(|p| p.nonce == nonce && p.delivery != Delivery::Confirmed)
 						{
-							p.delivery = if f == auth::Failure::Ambiguous {
-								Delivery::Ambiguous
-							} else {
-								Delivery::Rejected
+							(p.delivery, p.reason) = match f {
+								auth::Failure::Ambiguous => (Delivery::Ambiguous, None),
+								auth::Failure::Forbidden => {
+									(Delivery::Rejected, Some(SEND_FORBIDDEN))
+								}
+								f => (Delivery::Rejected, Some(f.label())),
 							};
 						}
 						if f.ends_session() {
@@ -4119,6 +4152,7 @@ impl State {
 				self.failure_detail = Some(detail);
 				Ok(())
 			}
+			Event::TokenRefreshed(_) => Ok(()),
 			Event::Disconnected => {
 				self.release_message_challenge(
 					"Verification ended by disconnect; retry the message",
@@ -4851,6 +4885,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -4936,6 +4971,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -4992,6 +5028,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -5122,6 +5159,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -5260,6 +5298,7 @@ mod tests {
 					.into_iter()
 					.map(|(id, guild, kind)| Channel {
 						user_limit: None,
+						bitrate: None,
 						slowmode: 0,
 						id: Id(id),
 						guild: (guild != 0).then_some(Id(guild)),
@@ -5477,6 +5516,7 @@ mod tests {
 		{
 			let channel = Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: Some(Id(10)),
@@ -5529,6 +5569,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					id: Id(1),
@@ -5642,6 +5683,7 @@ mod tests {
 			selected: Some(channel),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: channel,
 				guild: None,
@@ -5969,6 +6011,7 @@ mod tests {
 				Event::Ready {
 					permissions: model::permissions::Snapshot::default(),
 					user: User {
+						username: None,
 						primary_guild: None,
 						cosmetics: None,
 						id: Id(1),
@@ -6091,6 +6134,7 @@ mod tests {
 			};
 			let channel = Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(2),
@@ -6112,6 +6156,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					last_message: model::Patch::Absent,
@@ -6134,6 +6179,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					last_message: model::Patch::Absent,
@@ -6156,6 +6202,7 @@ mod tests {
 					&mut state,
 					Event::ChannelCreated(Channel {
 						user_limit: None,
+						bitrate: None,
 						slowmode: 0,
 						last_message: None,
 						id: Id(id as u64),
@@ -6183,6 +6230,7 @@ mod tests {
 				selected: Some(Id(1)),
 				channels: vec![Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(1),
 					guild: None,
@@ -6331,6 +6379,7 @@ mod tests {
 			id: Id(id),
 			channel: Id(1),
 			author: User {
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 				id: Id(2),
@@ -6350,6 +6399,7 @@ mod tests {
 			reply_deleted: false,
 			interaction: None,
 			forwarded: false,
+			forward_origin: None,
 			unsupported: false,
 			components: vec![],
 			application_id: None,
@@ -6376,6 +6426,7 @@ mod tests {
 			auth: auth::AuthState::Authenticated,
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -6411,6 +6462,7 @@ mod tests {
 			Event::RecipientAdded {
 				channel: Id(1),
 				user: User {
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					id: Id(3),
@@ -6518,6 +6570,7 @@ mod tests {
 	fn voice_navigation_survives_ready_but_revocation_ends_the_call_before_restoration() {
 		let channel = Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(1),
 			guild: Some(Id(10)),
@@ -6614,6 +6667,7 @@ mod tests {
 		{
 			let channel = |kind| Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -6629,6 +6683,7 @@ mod tests {
 				message_count: None,
 			};
 			let user = || User {
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 				id: Id(2),
@@ -6760,6 +6815,7 @@ mod tests {
 				Event::Ready {
 					permissions: model::permissions::Snapshot::default(),
 					user: User {
+						username: None,
 						primary_guild: None,
 						cosmetics: None,
 						id: Id(2),
@@ -6772,6 +6828,7 @@ mod tests {
 					guilds: vec![],
 					channels: vec![Channel {
 						user_limit: None,
+						bitrate: None,
 						slowmode: 0,
 						last_message: None,
 						id: Id(1),

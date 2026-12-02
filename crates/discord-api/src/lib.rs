@@ -14,6 +14,7 @@ mod gif_favorites;
 mod group_actions;
 mod guild_folders;
 mod interactions;
+pub mod login;
 mod message_options;
 mod messaging_permissions;
 mod onboarding;
@@ -60,7 +61,8 @@ const FOREGROUND_PERMITS: usize = 2;
 const READ_RATE_LIMIT_RETRIES: u8 = 2;
 /// Longer JSON limits fail the read at once, so sign-in never stalls silently.
 const MAX_READ_RATE_LIMIT_WAIT: Duration = Duration::from_secs(10);
-const API_ORIGIN: &str = "https://discord.com/api/v10";
+/// v9, as the desktop client calls it (observed 2026-11-19), not the bot API's v10.
+const API_ORIGIN: &str = "https://discord.com/api/v9";
 /// One thread channel, or one message, stays far below this documented read budget.
 const THREAD_PREVIEW_BYTES: usize = 64 * 1024;
 
@@ -101,7 +103,7 @@ fn route_label(method: &Method, path: &str) -> Box<str> {
 }
 
 /// The one REST origin. A block or rate limit never moves requests to another host.
-pub fn api_v10_base() -> &'static str {
+pub fn api_base() -> &'static str {
 	API_ORIGIN
 }
 
@@ -134,6 +136,169 @@ struct ProxyState {
 	cached: Option<(proxy::ApiProxy, Client)>,
 }
 
+impl ProxyState {
+	/// The client for the configured route, waiting until a route is configured.
+	async fn client(&mut self, direct: &Client) -> Result<Client, Failure> {
+		let route = loop {
+			let current = self.receiver.borrow_and_update().clone();
+			if let Some(route) = current {
+				break route;
+			}
+			self.cached = None;
+			self.receiver
+				.changed()
+				.await
+				.map_err(|_| Failure::ProtocolAt("API proxy configuration unavailable"))?;
+		};
+		if let Some((previous, client)) = &self.cached
+			&& previous == &route
+		{
+			return Ok(client.clone());
+		}
+		// Drop the old route first: invalid configuration must never reuse a direct connection.
+		self.cached = None;
+		let client = if route == proxy::ApiProxy::Direct {
+			direct.clone()
+		} else {
+			api_client(&route)?
+		};
+		self.cached = Some((route, client.clone()));
+		Ok(client)
+	}
+}
+/// Asks Discord for this device's installation ID and keeps it. Best effort and bounded.
+async fn read_installation(client: &Client, base: &str) {
+	#[derive(serde::Deserialize)]
+	struct Apex {
+		installation: String,
+	}
+	let fetch = async {
+		let response = current_identity(client.get(format!("{base}/apex/experiments?surface=2")))
+			.send()
+			.await
+			.ok()?;
+		if !response.status().is_success()
+			|| response
+				.content_length()
+				.is_some_and(|n| n > MAX_WIRE as u64)
+		{
+			return None;
+		}
+		let mut bytes = Vec::new();
+		let mut body = std::pin::pin!(response.bytes_stream());
+		while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+			.await
+			.transpose()
+			.ok()?
+		{
+			if bytes.len() + chunk.len() > MAX_WIRE {
+				return None;
+			}
+			bytes.extend_from_slice(&chunk);
+		}
+		decode::<Apex>(&bytes).ok()
+	};
+	if let Ok(Some(apex)) = tokio::time::timeout(Duration::from_secs(5), fetch).await {
+		device::set_installation(&apex.installation);
+	}
+}
+/// The document the desktop client loads at every start. Its text names the current web build.
+#[cfg(not(test))]
+const APP_PAGE: &str = "https://discord.com/app";
+/// The page was 77 KiB on 2026-11-20; a far larger answer is not it.
+#[cfg(not(test))]
+const MAX_APP_PAGE: usize = 1024 * 1024;
+/// Reads the current web build from Discord's `/app` page once per process, before the
+/// identity is first sent, so it does not report a build that Discord has since replaced
+/// (the number moved by about 1,300 in a day). The desktop client gets its own from this
+/// document; the request carries a page load's headers and no credential. A cold start's
+/// exact headers are unverified: the recording was a reload. Best effort and bounded.
+async fn read_build_number(route: &proxy::ApiProxy) {
+	static READ: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+	READ.get_or_init(|| async {
+		// Tests stay offline and keep the built-in number.
+		#[cfg(test)]
+		let _ = route;
+		#[cfg(not(test))]
+		{
+			let fetch = async {
+				let builder = browser_transport(Client::builder())
+					.redirect(wreq::redirect::Policy::none())
+					.retry(wreq::retry::Policy::never())
+					.cookie_provider(device::store().clone());
+				let response = route
+					.client_builder(builder)
+					.ok()?
+					.build()
+					.ok()?
+					.get(APP_PAGE)
+					.header(
+						wreq::header::ACCEPT,
+						"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+					)
+					.header(
+						wreq::header::ACCEPT_ENCODING,
+						client_core::fingerprint::accept_encoding(),
+					)
+					.header(
+						wreq::header::ACCEPT_LANGUAGE,
+						client_core::fingerprint::accept_language(),
+					)
+					.header("priority", "u=0, i")
+					.header("sec-fetch-dest", "document")
+					.header("sec-fetch-mode", "navigate")
+					.header("sec-fetch-site", "none")
+					.header("upgrade-insecure-requests", "1")
+					.send()
+					.await
+					.ok()?;
+				if !response.status().is_success()
+					|| response
+						.content_length()
+						.is_some_and(|n| n > MAX_APP_PAGE as u64)
+				{
+					return None;
+				}
+				let mut page = Vec::new();
+				let mut body = std::pin::pin!(response.bytes_stream());
+				while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+					.await
+					.transpose()
+					.ok()?
+				{
+					if page.len() + chunk.len() > MAX_APP_PAGE {
+						return None;
+					}
+					page.extend_from_slice(&chunk);
+				}
+				Some(client_core::fingerprint::adopt_build_number(
+					&String::from_utf8_lossy(&page),
+				))
+			};
+			let _ = tokio::time::timeout(Duration::from_secs(5), fetch).await;
+		}
+	})
+	.await;
+}
+/// Learns the current web build before a session's REST client is built and its Gateway
+/// identifies, so both report it from their first request; see [`read_build_number`].
+pub async fn ensure_build_number(routes: &tokio::sync::watch::Receiver<Option<proxy::ApiProxy>>) {
+	// Without a route yet the read could only wait; a later session makes it instead.
+	let route = routes.borrow().clone();
+	if let Some(route) = route {
+		read_build_number(&route).await;
+	}
+}
+/// Puts the identity as it is now on `request`. A client's default headers hold it as it was
+/// when the client was built; the web build, focus and heartbeat session change after that.
+/// The transport replaces the default header in place, so the header order is unchanged.
+pub(crate) fn current_identity(request: wreq::RequestBuilder) -> wreq::RequestBuilder {
+	match HeaderValue::from_str(&client_core::fingerprint::super_properties()) {
+		Ok(value) => request.header("x-super-properties", value),
+		Err(_) => request,
+	}
+}
+
 /// The typed extras one request may carry. Headers come only from these fields; no caller
 /// can add an arbitrary one.
 #[derive(Default)]
@@ -142,7 +307,7 @@ struct Extras<'a> {
 	retry: Option<&'a client_core::captcha::Retry>,
 	/// Where a challenge the user can solve is reported instead of ending the session.
 	challenge: Option<&'a mut Option<client_core::captcha::Challenge>>,
-	/// Sent as `X-Context-Properties` on a message create.
+	/// Sent as `X-Context-Properties` for a messaging action.
 	context: Option<client_core::fingerprint::MessageContext>,
 	/// Builds the JSON body after cooldown and route admission.
 	prepare: Option<&'a mut (dyn FnMut() -> Result<serde_json::Value, Failure> + Send)>,
@@ -365,10 +530,6 @@ impl DiscordApi {
 	/// identifies. Unofficial: SakuraCord's desktop sign-in reads it from an unauthenticated
 	/// `GET /apex/experiments?surface=2`. Best effort and bounded; Serein works without it.
 	pub async fn ensure_installation(&self) {
-		#[derive(serde::Deserialize)]
-		struct Apex {
-			installation: String,
-		}
 		// One attempt per process: a reconnect must not wait on an endpoint that gave no ID.
 		static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 		// Without a route yet the request could only wait; a later connection asks instead.
@@ -382,69 +543,13 @@ impl DiscordApi {
 		let base = API_ORIGIN;
 		#[cfg(test)]
 		let base = self.base.as_str();
-		let fetch = async {
-			let response = self
-				.rest_client()
-				.await
-				.ok()?
-				.get(format!("{base}/apex/experiments?surface=2"))
-				.send()
-				.await
-				.ok()?;
-			if !response.status().is_success()
-				|| response
-					.content_length()
-					.is_some_and(|n| n > MAX_WIRE as u64)
-			{
-				return None;
-			}
-			let mut bytes = Vec::new();
-			let mut body = std::pin::pin!(response.bytes_stream());
-			while let Some(chunk) = futures_util::StreamExt::next(&mut body)
-				.await
-				.transpose()
-				.ok()?
-			{
-				if bytes.len() + chunk.len() > MAX_WIRE {
-					return None;
-				}
-				bytes.extend_from_slice(&chunk);
-			}
-			decode::<Apex>(&bytes).ok()
-		};
-		if let Ok(Some(apex)) = tokio::time::timeout(Duration::from_secs(5), fetch).await {
-			device::set_installation(&apex.installation);
+		if let Ok(client) = self.rest_client().await {
+			read_installation(&client, base).await;
 		}
 	}
 	/// Credential-free client snapshot for Discord REST; authorization is added per request.
 	pub async fn rest_client(&self) -> Result<Client, Failure> {
-		let mut state = self.proxy.lock().await;
-		let route = loop {
-			let current = state.receiver.borrow_and_update().clone();
-			if let Some(route) = current {
-				break route;
-			}
-			state.cached = None;
-			state
-				.receiver
-				.changed()
-				.await
-				.map_err(|_| Failure::ProtocolAt("API proxy configuration unavailable"))?;
-		};
-		if let Some((previous, client)) = &state.cached
-			&& previous == &route
-		{
-			return Ok(client.clone());
-		}
-		// Drop the old route first: invalid configuration must never reuse a direct connection.
-		state.cached = None;
-		let client = if route == proxy::ApiProxy::Direct {
-			self.client.clone()
-		} else {
-			api_client(&route)?
-		};
-		state.cached = Some((route, client.clone()));
-		Ok(client)
+		self.proxy.lock().await.client(&self.client).await
 	}
 	async fn block_response(&self, retry_after: Option<f64>) -> Failure {
 		let delay = safe_delay(retry_after)
@@ -801,7 +906,7 @@ impl DiscordApi {
 			if let Some(prepare) = &mut prepare {
 				request = request.json(&prepare()?);
 			}
-			let response = request.send().await.map_err(|_| {
+			let response = current_identity(request).send().await.map_err(|_| {
 				if write {
 					Failure::Ambiguous
 				} else {
@@ -993,6 +1098,16 @@ impl DiscordApi {
 					return Err(Failure::ProtocolAt(
 						client_core::channel_actions::THREAD_ALREADY_OPENED,
 					));
+				}
+				// Documented content filter codes; the official client explains these inline.
+				match error.code {
+					Some(200000 | 200001) => {
+						return Err(Failure::ProtocolAt(client_core::AUTOMOD_BLOCKED));
+					}
+					Some(240000) => {
+						return Err(Failure::ProtocolAt(client_core::HARMFUL_LINK_BLOCKED));
+					}
+					_ => {}
 				}
 				return Err(if status == StatusCode::FORBIDDEN {
 					Failure::Forbidden

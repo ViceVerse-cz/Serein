@@ -92,6 +92,12 @@ your-account = 你的帳號
 reconnecting = 重新連線中…
 hide-chat = 隱藏聊天
 show-chat = 顯示聊天
+guild-folders-mentions-above = 跳至上方的未讀提及
+guild-folders-mentions-below = 跳至下方的未讀提及
+settings-text-sizes = 文字大小
+settings-text-size-chat = 聊天訊息
+settings-text-size-channels = 頻道清單
+settings-text-size-members = 成員清單
 search-conversation = 搜尋這個對話
 show-member-list = 顯示成員清單
 pinned-messages = 釘選的訊息
@@ -312,7 +318,14 @@ attachments-media-menu-unavailable-for-synthetic-attachments = 合成附件無�
 # Context: open_original
 attachments-open-original-open-original = 開啟原始檔案…
 # Context: pending_card
+attachments-mark-spoiler = 將附件標記為暴雷內容
+attachments-remove-spoiler = 取消附件的暴雷標記
+attachments-spoiler-label = 暴雷內容
 attachments-pending-card-remove-attachment = 移除附件
+# Context: pending_viewer
+attachments-pending-viewer-full-size-unavailable = 無法顯示原尺寸預覽
+attachments-pending-viewer-loading = 正在載入完整尺寸圖片…
+attachments-pending-viewer-close = 關閉（Esc）
 attachments-loading-card-preparing = 準備中…
 
 # Context: show_status
@@ -941,6 +954,12 @@ extensions-ui-card-body-enabled = 已啟用
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = 完成移除這個擴充功能及其本機資料。
 # Context: card_body
 extensions-ui-card-body-open-tool = 開啟工具
+# Context: card_body
+extensions-ui-card-body-ungrouped = 不分組顯示項目
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = 將此擴充功能的項目直接放在選單、訊息工具列和輸入列中，而不是放在 Extensions 或 Tools 中它的名稱下。
+# Context: settings
+extensions-ui-plugin-bar-left = 擴充功能按鈕放在輸入列左側
 # Context: card_body
 extensions-ui-card-body-plugin = 擴充功能
 # Context: card_body
@@ -1671,20 +1690,14 @@ main-restoring-screen-use-a-different-account = 使用其他帳戶
 main-restoring-screen-welcome-back = 歡迎回來
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = 已儲存的帳戶
-# Context: sign_in_consent
-main-sign-in-consent-passwords-and-2fa-stay-on-discord-s-own-login-page = 密碼與 2FA 只留在 Discord 自己的登入頁；僅工作階段令牌會存進你的作業系統憑證儲存區。
 # Context: sign_in_disclosures
 main-sign-in-disclosures-about-serein = 關於 Serein
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = 用這個令牌連線
 # Context: sign_in_disclosures
-main-sign-in-disclosures-for-owners-who-already-hold-a-valid-discord-session-token = 供已持有有效 Discord 工作階段令牌的使用者使用，例如來自另一套已登入的 Serein。這裡絕不會用到密碼與 2FA，且完全略過 Discord 的託管登入頁。
-# Context: sign_in_disclosures
 main-sign-in-disclosures-forget-saved-login = 清除已儲存的登入
 # Context: sign_in_disclosures
 main-sign-in-disclosures-session-token = 工作階段令牌
-# Context: sign_in_disclosures
-main-sign-in-disclosures-sign-in-with-a-session-token = 用工作階段令牌登入
 # Context: sign_in_header
 main-sign-in-header-continue-with-a-saved-account-or-sign-in-with-another = 繼續使用已儲存的帳戶，或登入另一個帳戶。
 # Context: sign_in_header
@@ -2099,8 +2112,6 @@ profile-edit-show-you-have-unsaved-changes = 你有尚未儲存的變更。
 profiles-activity-card-activity-options = 活動選項
 # Context: activity_card
 profiles-activity-card-copy-activity = 複製活動
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = 正在聆聽 Spotify
 # Context: activity_row
 profiles-activity-row-show = 顯示
 # Context: activity_verb
@@ -2169,6 +2180,7 @@ profiles-more-menu-unblock = 解除封鎖
 profiles-more-menu-unmute = 取消靜音
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = 顯示其他身分組
+profiles-role-chips-add-role = 新增身分組
 # Context: server_tag
 profiles-server-tag-server = 伺服器
 # Context: server_tag
@@ -3058,6 +3070,7 @@ server-menu-header-reconnect-to-manage-this-server = 請重新連線以管理這
 server-menu-header-server-menu = 伺服器選單
 # Context: leave_item
 server-menu-leave-item-leave-server = 離開伺服器
+server-menu-copy-id-item-copy-server-id = 複製伺服器 ID
 # Context: read_item
 server-menu-read-item-mark-as-read = 標為已讀
 # Context: all_read_item
@@ -3137,6 +3150,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
     @everyone · 套用於所有伺服器成員
 # Context: list
 server-roles-list-delete-role = 刪除身分組
+server-roles-list-copy-role-id = 複製身分組 ID
 # Context: list
 server-roles-list-edit-role = 編輯身分組
 # Context: list
@@ -3509,12 +3523,6 @@ settings-activity-reading-programs = 正在讀取執行中的程式…
 settings-activity-no-matching-programs = 沒有符合的程式在執行。
 # Context: activity_settings
 settings-activity-add-game = 新增遊戲
-# Context: appearance_menu
-settings-appearance-menu-display = 顯示
-# Context: appearance_menu
-settings-appearance-menu-mode = 模式
-# Context: appearance_menu
-settings-appearance-menu-theme = 主題
 # Context: appearance_settings
 settings-appearance-settings-accent = 強調色
 # Context: appearance_settings
@@ -4353,6 +4361,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = 按住說話
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = 切換通話前確認
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = 離開目前通話並加入另一個通話前先詢問。
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = 減少麥克風收進的喇叭聲音。
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = 移除你麥克風中的鍵盤、風扇與室內噪音。
@@ -4917,6 +4929,14 @@ text-menu-cut = 剪下
 text-menu-copy = 複製
 text-menu-paste = 貼上
 text-menu-select-all = 全選
+# Context: text_menu
+spelling-no-suggestions = 沒有拼字建議
+# Context: text_menu
+spelling-add-to-dictionary = 新增至字典
+# Context: text_menu
+spelling-check-spelling = 拼字檢查
+# Context: text_menu
+spelling-languages = 語言
 # Context: media_box
 forum-composer-attached-files = 已附加 { $count } 個檔案
 forum-composer-remove-file = 移除 { $file }
@@ -5041,3 +5061,31 @@ moderation-delete-week = 過去 7 天
 moderation-confirm-timeout = 禁言
 # Context: moderation
 moderation-confirm-ban = 停權
+
+## crates/ui/src/interface_ui.rs
+# Context: interface_tree
+interface-ui-empty = 此擴充功能目前沒有可顯示的內容。
+
+group-add-title = 新增朋友到私訊
+group-add-subtitle = 選擇要新增到此群組的朋友。
+group-add-full = 此群組已達 10 人上限。
+group-add-confirm = 新增朋友
+server-privacy-title = 隱私設定
+server-privacy-dms = 私人訊息
+server-privacy-dms-detail = 允許此伺服器中的其他成員傳送私人訊息給你
+server-privacy-requests = 訊息請求
+server-privacy-requests-detail = 過濾來自你可能不認識的伺服器成員的訊息。
+server-privacy-activity = 分享我的活動
+server-privacy-activity-detail = 分享我使用的遊戲和已連結應用程式的活動資訊，包括我何時以及如何參與。
+server-privacy-joining = 加入活動
+server-privacy-joining-detail = 允許使用者在此伺服器中加入你的活動。
+server-privacy-done = 完成
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } 則已封鎖的訊息
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } 則已忽略的訊息
+# Context: folded_messages
+timeline-folded-messages-show = 顯示訊息
+# Context: folded_messages
+timeline-folded-messages-hide = 隱藏訊息

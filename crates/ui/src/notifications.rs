@@ -260,6 +260,42 @@ impl MessagingUi {
 	pub fn viewing_latest(&self, channel: Id) -> bool {
 		self.timeline.viewing_latest(channel)
 	}
+
+	/// The rail's add-a-server tile: a rounded square with a plus that opens the native
+	/// join/create-server flow. The server rail and the plugin interface dock share it, each
+	/// at its own tile size.
+	pub(super) fn add_server_tile(&mut self, ui: &mut egui::Ui, state: &State, size: f32) {
+		let colors = design::palette(ui);
+		let (rect, response) =
+			ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
+		let hovered = response.hovered() || response.has_focus();
+		ui.painter().rect_filled(
+			rect,
+			(size * 0.35) as u8,
+			if hovered {
+				colors.accent
+			} else {
+				colors.raised
+			},
+		);
+		crate::icons::paint(
+			ui.painter(),
+			crate::icons::Icon::Plus,
+			rect.shrink(size * 0.25),
+			if hovered {
+				colors.accent_text
+			} else {
+				colors.text
+			},
+		);
+		let name = crate::i18n::translate("notifications-notification-rail-add-a-server");
+		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name.clone()));
+		design::rail_name(&response, name);
+		if response.clicked() {
+			self.join_server.open_picker(state.generation);
+		}
+	}
+
 	/// Draws the server rail: the Home button with its request badge, direct conversations with
 	/// unread messages, and servers and folders with their badges.
 	pub(super) fn notification_rail(
@@ -366,6 +402,17 @@ impl MessagingUi {
 								continue;
 							};
 							let in_call = Some(channel.id) == call;
+							// The conversation read at its live edge in a focused window is
+							// acknowledged this frame. Listing it until that ACK returns would
+							// flash its avatar on every incoming message. An open settings
+							// dialog disables this `ui` and the timeline's, which stops that read.
+							if !in_call
+								&& Some(channel.id) == state.selected
+								&& ui.is_enabled() && ui.input(|i| i.focused)
+								&& self.timeline.reads_arrivals(channel.id)
+							{
+								continue;
+							}
 							let response = if channel.kind == 3 {
 								self.avatars
 									.show_group_rail(ui, channel, RAIL_AVATAR, state.demo)
@@ -441,46 +488,7 @@ impl MessagingUi {
 							colors.raised,
 						);
 						self.server_folders(ui, state, commands);
-						let (rect, response) = ui.allocate_exact_size(
-							egui::Vec2::splat(RAIL_TILE),
-							egui::Sense::click(),
-						);
-						let hovered = response.hovered() || response.has_focus();
-						ui.painter().rect_filled(
-							rect,
-							14,
-							if hovered {
-								colors.accent
-							} else {
-								colors.raised
-							},
-						);
-						crate::icons::paint(
-							ui.painter(),
-							crate::icons::Icon::Plus,
-							rect.shrink(10.0),
-							if hovered {
-								colors.accent_text
-							} else {
-								colors.text
-							},
-						);
-						response.widget_info(|| {
-							egui::WidgetInfo::labeled(
-								egui::Role::Button,
-								true,
-								crate::i18n::translate(
-									"notifications-notification-rail-add-a-server",
-								),
-							)
-						});
-						design::rail_name(
-							&response,
-							crate::i18n::translate("notifications-notification-rail-add-a-server"),
-						);
-						if response.clicked() {
-							self.join_server.open_picker(state.generation);
-						}
+						self.add_server_tile(ui, state, RAIL_TILE);
 					});
 			});
 		if let Some(id) = selected
@@ -544,6 +552,65 @@ mod tests {
 		assert_eq!(view.guild, None);
 		assert_eq!(state.selected, None);
 		assert!(!view.search.open);
+	}
+
+	/// The open DM is acknowledged while read at its live edge, so it never flashes on the
+	/// rail while that acknowledgement is in flight (#1200).
+	#[test]
+	fn rail_omits_the_direct_conversation_read_at_its_live_edge() {
+		let mut state = test_support::notification_demo_state();
+		state.selected = Some(Id(22));
+		let name = state.channel(Id(22)).unwrap().name.clone();
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let mut view = MessagingUi::default();
+		// `enabled: false` draws the rail as an open settings dialog leaves it.
+		let listed = |view: &mut MessagingUi, state: &mut State, focused: bool, enabled: bool| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(800.0, 700.0),
+					)),
+					focused,
+					..Default::default()
+				},
+				|ui| {
+					if !enabled {
+						ui.disable();
+					}
+					view.notification_rail(ui, state, &mut vec![]);
+				},
+			);
+			let listed = output
+				.platform_output
+				.accesskit_update
+				.iter()
+				.flat_map(|update| update.nodes.iter())
+				.filter_map(|(_, node)| node.label())
+				.any(|label| label.contains(&name));
+			output.drop_without_applying_deltas();
+			listed
+		};
+		assert!(
+			listed(&mut view, &mut state, true, true),
+			"scrolled away from the latest message, the unread DM stays listed"
+		);
+		view.timeline.read_at_live_edge(Id(22), false);
+		assert!(!listed(&mut view, &mut state, true, true));
+		assert!(
+			listed(&mut view, &mut state, false, true),
+			"an unfocused window does not acknowledge, so the DM stays listed"
+		);
+		assert!(
+			listed(&mut view, &mut state, true, false),
+			"an open settings dialog stops the read, so the DM stays listed"
+		);
+		view.timeline.read_at_live_edge(Id(22), true);
+		assert!(
+			listed(&mut view, &mut state, true, true),
+			"a held read keeps its unread section, so the DM stays listed"
+		);
 	}
 
 	/// Checks that the hidden-request-counts tweak removes the request count from the Home
@@ -698,6 +765,7 @@ mod tests {
 			&mut state,
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(44),
 				guild: None,
@@ -728,6 +796,7 @@ mod tests {
 			&mut state,
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(45),
 				guild: None,

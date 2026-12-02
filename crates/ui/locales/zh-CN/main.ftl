@@ -92,6 +92,12 @@ your-account = 你的账号
 reconnecting = 重新连接中…
 hide-chat = 隐藏聊天
 show-chat = 显示聊天
+guild-folders-mentions-above = 跳转到上方的未读提及
+guild-folders-mentions-below = 跳转到下方的未读提及
+settings-text-sizes = 文字大小
+settings-text-size-chat = 聊天消息
+settings-text-size-channels = 频道列表
+settings-text-size-members = 成员列表
 search-conversation = 搜索这个对话
 show-member-list = 显示成员清单
 pinned-messages = 置顶的消息
@@ -312,7 +318,14 @@ attachments-media-menu-unavailable-for-synthetic-attachments = 合成附件无�
 # Context: open_original
 attachments-open-original-open-original = 打开原始文件…
 # Context: pending_card
+attachments-mark-spoiler = 将附件标记为剧透
+attachments-remove-spoiler = 取消附件剧透标记
+attachments-spoiler-label = 剧透
 attachments-pending-card-remove-attachment = 移除附件
+# Context: pending_viewer
+attachments-pending-viewer-full-size-unavailable = 无法显示原尺寸预览
+attachments-pending-viewer-loading = 正在加载全尺寸图片…
+attachments-pending-viewer-close = 关闭（Esc）
 attachments-loading-card-preparing = 准备中…
 
 # Context: show_status
@@ -941,6 +954,12 @@ extensions-ui-card-body-enabled = 已启用
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = 完成移除这个扩展及其本机数据。
 # Context: card_body
 extensions-ui-card-body-open-tool = 开启工具
+# Context: card_body
+extensions-ui-card-body-ungrouped = 不分组显示条目
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = 将此扩展的条目直接放在菜单、消息工具栏和输入栏中，而不是放在 Extensions 或 Tools 中它的名称下。
+# Context: settings
+extensions-ui-plugin-bar-left = 扩展按钮放在输入栏左侧
 # Context: card_body
 extensions-ui-card-body-plugin = 扩展
 # Context: card_body
@@ -1671,20 +1690,14 @@ main-restoring-screen-use-a-different-account = 使用其他账户
 main-restoring-screen-welcome-back = 欢迎回来
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = 已保存的账户
-# Context: sign_in_consent
-main-sign-in-consent-passwords-and-2fa-stay-on-discord-s-own-login-page = 密码与 2FA 只留在 Discord 自己的登录页；只有会话令牌会存入你的操作系统凭据存储区。
 # Context: sign_in_disclosures
 main-sign-in-disclosures-about-serein = 关于 Serein
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = 使用该令牌连接
 # Context: sign_in_disclosures
-main-sign-in-disclosures-for-owners-who-already-hold-a-valid-discord-session-token = 供已持有有效 Discord 会话令牌的用户使用，例如来自另一套已登录的 Serein。此处绝不会用到密码与 2FA，且完全跳过 Discord 的托管登录页。
-# Context: sign_in_disclosures
 main-sign-in-disclosures-forget-saved-login = 清除已保存的登录
 # Context: sign_in_disclosures
 main-sign-in-disclosures-session-token = 会话令牌
-# Context: sign_in_disclosures
-main-sign-in-disclosures-sign-in-with-a-session-token = 使用会话令牌登录
 # Context: sign_in_header
 main-sign-in-header-continue-with-a-saved-account-or-sign-in-with-another = 继续使用已保存的账户，或登录其他账户。
 # Context: sign_in_header
@@ -2099,8 +2112,6 @@ profile-edit-show-you-have-unsaved-changes = 你有尚未保存的变更。
 profiles-activity-card-activity-options = 活动选项
 # Context: activity_card
 profiles-activity-card-copy-activity = 复制活动
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = 正在聆听 Spotify
 # Context: activity_row
 profiles-activity-row-show = 显示
 # Context: activity_verb
@@ -2169,6 +2180,7 @@ profiles-more-menu-unblock = 解除屏蔽
 profiles-more-menu-unmute = 取消静音
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = 显示其他身份组
+profiles-role-chips-add-role = 添加身份组
 # Context: server_tag
 profiles-server-tag-server = 服务器
 # Context: server_tag
@@ -3058,6 +3070,7 @@ server-menu-header-reconnect-to-manage-this-server = 请重新连接以管理此
 server-menu-header-server-menu = 服务器菜单
 # Context: leave_item
 server-menu-leave-item-leave-server = 离开服务器
+server-menu-copy-id-item-copy-server-id = 复制服务器 ID
 # Context: read_item
 server-menu-read-item-mark-as-read = 标为已读
 # Context: all_read_item
@@ -3137,6 +3150,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
     @everyone · 应用于所有服务器成员
 # Context: list
 server-roles-list-delete-role = 删除身份组
+server-roles-list-copy-role-id = 复制身份组 ID
 # Context: list
 server-roles-list-edit-role = 编辑身份组
 # Context: list
@@ -3509,12 +3523,6 @@ settings-activity-reading-programs = 正在读取运行中的程序…
 settings-activity-no-matching-programs = 没有符合条件的程序在运行。
 # Context: activity_settings
 settings-activity-add-game = 新增游戏
-# Context: appearance_menu
-settings-appearance-menu-display = 显示
-# Context: appearance_menu
-settings-appearance-menu-mode = 模式
-# Context: appearance_menu
-settings-appearance-menu-theme = 主题
 # Context: appearance_settings
 settings-appearance-settings-accent = 强调色
 # Context: appearance_settings
@@ -4353,6 +4361,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = 按住说话
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = 切换通话前确认
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = 离开当前通话并加入另一个通话前先询问。
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = 减少麦克风收到的扬声器声音。
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = 移除你麦克风中的键盘、风扇与室内噪音。
@@ -4917,6 +4929,14 @@ text-menu-cut = 剪切
 text-menu-copy = 复制
 text-menu-paste = 粘贴
 text-menu-select-all = 全选
+# Context: text_menu
+spelling-no-suggestions = 没有拼写建议
+# Context: text_menu
+spelling-add-to-dictionary = 添加到词典
+# Context: text_menu
+spelling-check-spelling = 拼写检查
+# Context: text_menu
+spelling-languages = 语言
 # Context: media_box
 forum-composer-attached-files = 已附加 { $count } 个文件
 forum-composer-remove-file = 移除 { $file }
@@ -5041,3 +5061,31 @@ moderation-delete-week = 过去 7 天
 moderation-confirm-timeout = 禁言
 # Context: moderation
 moderation-confirm-ban = 封禁
+
+## crates/ui/src/interface_ui.rs
+# Context: interface_tree
+interface-ui-empty = 此插件暂时没有可显示的内容。
+
+group-add-title = 添加朋友到私信
+group-add-subtitle = 选择要添加到此群组的朋友。
+group-add-full = 此群组已达到 10 人上限。
+group-add-confirm = 添加朋友
+server-privacy-title = 隐私设置
+server-privacy-dms = 私信
+server-privacy-dms-detail = 允许此服务器中的其他成员向你发送私信
+server-privacy-requests = 消息请求
+server-privacy-requests-detail = 过滤来自你可能不认识的服务器成员的消息。
+server-privacy-activity = 分享我的活动
+server-privacy-activity-detail = 分享我使用的游戏和已连接应用的活动信息，包括我何时以及如何参与。
+server-privacy-joining = 加入活动
+server-privacy-joining-detail = 允许用户在此服务器中加入你的活动。
+server-privacy-done = 完成
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } 条已屏蔽的消息
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } 条已忽略的消息
+# Context: folded_messages
+timeline-folded-messages-show = 显示消息
+# Context: folded_messages
+timeline-folded-messages-hide = 隐藏消息

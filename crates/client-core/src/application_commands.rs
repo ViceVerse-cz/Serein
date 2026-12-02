@@ -284,6 +284,7 @@ mod tests {
 			webhook: false,
 			avatar: None,
 			discriminator: 0,
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 		};
@@ -294,6 +295,7 @@ mod tests {
 			selected: Some(Id(2)),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(2),
 				guild: None,

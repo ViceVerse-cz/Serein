@@ -452,6 +452,16 @@ impl State {
 	) -> (Option<&p::Role>, Option<&p::Role>) {
 		self.display_roles(guild, &member.roles)
 	}
+	/// Primary color of the highest colored role on the member's current assignment.
+	pub fn live_member_name_color(&self, channel: Id, user: Id) -> Option<u32> {
+		let guild = self.channel(channel)?.guild?;
+		let roles = self
+			.own_roles_in_guild(guild, user)
+			.or_else(|| self.live_member_roles(guild, channel, user))?;
+		self.display_roles(guild, roles)
+			.1
+			.map(|role| role.colors().primary)
+	}
 	/// Known roles for a server, in the order the gateway delivered them.
 	pub fn guild_roles(&self, guild: Id) -> Option<&[p::Role]> {
 		self.permissions
@@ -459,13 +469,13 @@ impl State {
 			.get(&guild)
 			.and_then(|guild| guild.roles.as_deref())
 	}
+	fn own_roles_in_guild(&self, guild: Id, user: Id) -> Option<&[Id]> {
+		self.user.as_ref().filter(|own| own.id == user)?;
+		Some(&self.permissions.guilds.get(&guild)?.member.as_ref()?.roles)
+	}
 	/// Prefer current member assignments over the fetched profile, including role removals.
 	pub fn profile_role_ids<'a>(&'a self, user: Id, member: &'a model::GuildProfile) -> &'a [Id] {
-		self.user
-			.as_ref()
-			.filter(|own| own.id == user)
-			.and_then(|_| self.permissions.guilds.get(&member.guild)?.member.as_ref())
-			.map(|own| own.roles.as_slice())
+		self.own_roles_in_guild(member.guild, user)
 			.or_else(|| {
 				self.selected
 					.and_then(|channel| self.live_member_roles(member.guild, channel, user))
@@ -776,11 +786,16 @@ impl State {
 			&& self.permission(channel, p::ATTACH_FILES) == Some(true)
 	}
 	pub fn can_speak(&self, channel: Id) -> bool {
-		self.permission(channel, p::VIEW_CHANNEL | p::CONNECT | p::SPEAK) == Some(true)
+		// A call Discord moved here needs neither VIEW_CHANNEL nor CONNECT to keep talking.
+		let bits = if self.placed_in(channel) {
+			p::SPEAK
+		} else {
+			p::VIEW_CHANNEL | p::CONNECT | p::SPEAK
+		};
+		self.permission(channel, bits) == Some(true)
 	}
 	pub fn can_stream(&self, channel: Id) -> bool {
-		self.can_call(channel)
-			&& self.permission(channel, p::VIEW_CHANNEL | p::CONNECT | p::STREAM) == Some(true)
+		self.gateway_connected && self.has_stream_access(channel)
 	}
 	/// Resolve provenance from the bounded catalogs already received for this account.
 	pub fn custom_emoji(&self, id: Id) -> Option<(&model::Guild, &CustomEmoji)> {

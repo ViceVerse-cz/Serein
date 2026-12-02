@@ -1,5 +1,15 @@
 # Discord compatibility — checked 2026-09-10
 
+## Composer spell checking (November 10, 2026)
+
+Discord's desktop client inherits Chromium's spell checker. It underlines misspelled words,
+and the text menu offers corrections, "Add to Dictionary", a switch and the checked
+languages. Serein reproduces this locally in the composer with Hunspell dictionaries
+(`spellbook`). The system language and English are checked by default. The language being
+written is detected from the draft (`whatlang`), and its dictionary is loaded as well, so
+bilingual drafts are checked in both languages. Nothing is sent to Discord; the personal
+dictionary is not synchronized with the official client's.
+
 ## Game mentions (October 14, 2026)
 
 The native composer offers `@game`, a searchable game catalog and application references
@@ -606,6 +616,15 @@ unavailable fallback. This adds received-forward display, not a forwarding actio
 Synthetic checks cover decoding, cache persistence and rendering; live acceptance
 has not been tested by the agent.
 
+Since November 21, 2026 a forward also shows its source under the snapshot: the server icon
+and name (or the direct message) and the original send time, read from the documented
+`message_reference` `guild_id`, `channel_id` and `message_id` and the snowflake. Only a joined
+server or loaded conversation is named, and clicking opens that message through the existing
+chat-link navigation; otherwise just the time shows. Search results decode the same snapshot,
+so forwarded hits show their text, media, label and source instead of an empty card.
+Unofficial: search hits carrying `message_snapshots` is inferred from the message object,
+not separately documented for search. Synthetic checks only; not tested live.
+
 ## Channel context menu — September 12, 2026
 
 Guild channel rows support right-click and Shift+F10 actions. Mark As Read uses
@@ -745,6 +764,21 @@ worker with `channel-icons/{channel}/{hash}.png`.
 Offline HTTP, reducer, image-boundary and egui interaction tests cover these
 paths. The demo includes a synthetic group. No live group was edited, left, or
 muted, and normal-account service interoperability remains unverified.
+
+### Add friends to an existing group DM
+
+The conversation header opens a friend picker for the selected group. It adds one
+friend per confirmed request. The picker excludes the signed-in account and
+current recipients, and disables additions when the group reaches ten people.
+Discord documents the [Add Friends to DM control and group size](https://support.discord.com/hc/en-us/articles/223657667-Group-Chat-and-Calls).
+
+The normal-account client route is unofficial. Serein sends an empty
+PUT to /channels/{channel}/recipients/{user} with the Add Friends to DM request
+context, as observed in [discord.py-self](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py).
+The documented OAuth route requires a recipient token with the gdm.join scope.
+Serein uses the active account session and sends no OAuth recipient token.
+An empty success response confirms the write. A newer recipient event or group
+snapshot takes precedence over the local result. Verification is offline.
 
 ## Embed image galleries — September 11, 2026
 
@@ -1046,9 +1080,13 @@ already requests periodic PipeWire keepalive frames. Subsequent sender RTX/rate 
 and incoming packet repair are described above; those changes do not establish universal
 native/live video quality.
 
-Watched streams have a session-only 0–200% audio volume and mute control, independent
-of participant voice levels. The stream/call audio bridge retains at most eight 20 ms
-frames and starts with 40 ms of scheduling headroom; stalls still clear delayed output.
+Up to two shares from the connected call can be watched together. Each watch negotiates a
+separate receive-only connection. Ending one releases only its own connection and tile.
+The session-only 0–200% volume and mute apply to both watched streams independently of
+participant voice levels. Each stream/call audio bridge retains at most eight 20 ms frames
+and starts with 40 ms of scheduling headroom. Each stream gets its own playback-clock
+feedback from the shared device output. Simultaneous watching is verified with synthetic
+events and media fixtures.
 Decoder input is bounded to 16 pictures and 16 MiB, with a 150 ms age limit and keyframe
 recovery. The October 22 receiver also uses authenticated sender reports and an OS device-time
 estimate for A/V scheduling, with bounds described in `voice.md`. This does not establish
@@ -1133,7 +1171,7 @@ permission, virtual device, output rerouting or recording file is added.
 
 Gateway opcodes 18/19 and STREAM_CREATE/STREAM_SERVER_UPDATE/STREAM_DELETE are unofficial normal-user behavior, checked against [discord.py-self](https://github.com/dolfies/discord.py-self/blob/master/discord/gateway.py). STREAM_UPDATE `viewer_ids` for the own stream is likewise unofficial (seen in Discord's web client bundle) and unverified against live service; only its length is kept, to play the viewer-join cue when the count rises from 25 or fewer, as Discord's client does. A separate RTC connection uses the stream RTC server/channel IDs and the parent call session, sharing one ephemeral DAVE signing identity. The `rtc_server_id - 1` MLS group mapping comes from [discord-native-voice](https://github.com/dolfies/discord-native-voice/blob/master/discord/ext/native_voice/stream_client.py); it is not an official protocol guarantee. H264 negotiation and UDP transport are required; mismatches fail visibly. Video is DAVE-encrypted before RFC 6184 packetization and per-packet transport AEAD. There is no plaintext fallback. [DAVE protocol](https://github.com/discord/dave-protocol/blob/main/protocol.md) supplies the encryption requirement.
 
-Screen source discovery and capture occur off the UI/audio threads. Application-owned source lists are capped at 64 labels of 256 bytes. Raw BGRA frames are capped at 3840×2160/33,177,600 bytes; macOS requests the selected output dimensions. Windows prechecks source size and stops on oversized callback frames, but its upstream driver adapter can resize its native GPU pool before that callback. One raw frame and three encoded frames can be queued; H264 frames are capped at 2 MiB, encrypted packetization at 2,048 fragments of at most 1,200 transport bytes. Quality presets target 4–16 Mbps, with frame dropping under load. They are limits/targets, not measured delivery guarantees.
+Screen source discovery and capture occur off the UI/audio threads. Application-owned source lists are capped at 64 labels of 256 bytes. Raw BGRA frames are capped at 3840×2160/33,177,600 bytes; macOS requests the selected output dimensions. Windows accepts a source picture up to 7680×4320 and scales an oversized one into the selected quality while it copies the frame out, so only its staging copy spans the source; it stops on callback frames beyond that source bound, and its upstream driver adapter can resize its native GPU pool before that callback. One raw frame and three encoded frames can be queued; H264 frames are capped at 2 MiB, encrypted packetization at 2,048 fragments of at most 1,200 transport bytes. Quality presets target 4–16 Mbps, with frame dropping under load. They are limits/targets, not measured delivery guarantees.
 
 Call and stream transports send an eight-byte native UDP ping after discovery and every
 five seconds, including receive-only streams and muted calls. The packet uses the
@@ -1172,11 +1210,21 @@ Unknown relationship/settings state is distinguished from false. One write is pe
 rejections, disconnects and ambiguous outcomes remain visible without automatic retries.
 Gateway updates take precedence over late HTTP confirmations. Notification suppression reuses
 the existing account settings and rejects alerts from known blocked authors. Existing timeline
-content is retained. By default the native blocked-message presentation is unchanged; an explicit
-device-local Chat preference can omit known blocked authors from visible main/thread-starter rows,
-with a second option for known ignored authors. Unknown relationship state does not hide a row,
-and filtering does not mark messages read or mutate relationships. This local presentation filter
-is not Discord's collapsed blocked-group implementation or a service-side moderation change.
+content is retained. By default the timeline folds each run of consecutive messages from known
+blocked authors into one "N Blocked Messages" row with a Show/Hide action, and known ignored
+authors into an equivalent "N Ignored Messages" row; replies quoting a known blocked author's
+message read "Blocked message". An explicit device-local Chat preference instead omits known
+blocked authors from visible main/thread-starter rows, with a second option for known ignored
+authors. Unknown relationship state never folds or hides a row, and neither folding nor filtering
+marks messages read or mutates relationships.
+
+Folded rows (2026-12-01): **unofficial, observed behaviour of the official client, not a
+documented contract and not live-verified here.** Discord groups consecutive blocked authors'
+messages into one collapsed row that expands in place, and shows "Blocked message" in reply
+previews regardless of any setting. Serein ends a run at a day or unread divider so both stay
+visible, keeps opened runs only for the current channel visit (at most 64), and opens a run when
+a jump targets one of its messages. Whether Discord's ignore feature also replaces reply previews
+is unverified, so replies to ignored authors still preview normally. No endpoint is involved.
 Offline reducer, decoder and local HTTP tests cover these actions; normal-user acceptance,
 cross-device behavior and native interaction remain live-unverified. No accounts were accessed.
 
@@ -1274,7 +1322,7 @@ Loaded threads (September 10): READY guild thread arrays follow the original [di
 
 Serein is unofficial and not endorsed by Discord. No normal-user live session has been tested. Technical compatibility does not imply approval. Discord forbids normal-account automation outside its OAuth2/bot API and warns of account termination ([policy](https://support.discord.com/hc/en-us/articles/115002192352-Automated-User-Accounts-Self-Bots)); its [terms](https://discord.com/terms) also apply.
 
-Server identity tags (September 19): Discord's documented [User object](https://docs.discord.com/developers/resources/user#user-object) may include `primary_guild` with an enabled identity, guild ID, tag and badge hash. Serein retains a valid identity from ordinary user payloads for profile cards, server-channel and thread member rows, and one-to-one DM rows. Profile cards can therefore show it before the unofficial extended-profile request completes or when that request fails; a completed extended profile remains authoritative, including removal of a stale tag. The older duplicated `clan` shape is accepted only as a bounded fallback. Normal-account delivery remains live-unverified.
+Server identity tags (September 19): Discord's documented [User object](https://docs.discord.com/developers/resources/user#user-object) may include `primary_guild` with an enabled identity, guild ID, tag and badge hash. Serein retains a valid identity from ordinary user payloads for profile cards, server-channel and thread member rows, one-to-one DM rows and, since November 2026, message author headers (cozy and compact; Settings › Chat can leave them out of messages). Cached history is stored without the identity, so restored rows show tags only after the message author is seen in a fresh payload. Profile cards can therefore show it before the unofficial extended-profile request completes or when that request fails; a completed extended profile remains authoritative, including removal of a stale tag. The older duplicated `clan` shape is accepted only as a bounded fallback. Normal-account delivery remains live-unverified.
 
 | Capability | Credential / evidence | Classification | Serein status / fallback |
 |---|---|---|---|
@@ -1290,7 +1338,7 @@ Server identity tags (September 19): Discord's documented [User object](https://
 | People / member pane | Normal session; [discord.py-self Gateway](https://github.com/dolfies/discord.py-self/blob/master/discord/gateway.py), [member-list identity](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py), [wire types](https://github.com/dolfies/discord.py-self/blob/master/discord/types/gateway.py) | Unofficial and unstable | On-demand opcode 37 with the required guild typing subscription, first 100 list positions, typed incremental operations, identity/request filtering and 15-second timeout; list identity resolves from current bounded permission metadata rather than the initial channel snapshot; DM recipients from READY. Missing metadata or unsupported replies show unavailable; live-unverified |
 | Profile pictures | [Discord image formatting](https://docs.discord.com/developers/reference#image-formatting), [User resource](https://docs.discord.com/developers/resources/user#user-object) | Documented CDN paths and user metadata; normal-session acquisition unofficial | Static PNGs, credential-free requests, account-isolated disk cache, bounded decode/textures, fallback initials; offline transport/cache tests only |
 | User mentions | [Message formatting](https://docs.discord.com/developers/reference#message-formatting) | Documented syntax; normal-user notification behavior unverified | Local @ autocomplete, clickable names/profile cards, exact user allowlists, bounded SQLite metadata; tests and limits |
-| User profile cards | Normal session `/users/{id}/profile`; documented [User object](https://docs.discord.com/developers/resources/user#user-object); [public implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py) | Base server identity shape documented; extended route and normal-session delivery unofficial/live-unverified | Anchored popout with banner/avatar/bio/pronouns/badge artwork/server tag/theme colors/connections/mutual servers and retained presence/custom status, cancellable requests and visible failures. Bounded base-user identity supplies compact badge/tag chips in profile, member and direct-message rows while the extended profile is unavailable; badge CDN paths are observed, not documented; evidence |
+| User profile cards | Normal session `/users/{id}/profile`; documented [User object](https://docs.discord.com/developers/resources/user#user-object); [public implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py) | Base server identity shape documented; extended route and normal-session delivery unofficial/live-unverified | Anchored popout with banner/avatar/bio/pronouns/badge artwork/server tag/theme colors/connections/mutual servers and retained presence/custom status, cancellable requests and visible failures. Bounded base-user identity supplies compact badge/tag chips in profile, member, direct-message and message-header rows while the extended profile is unavailable; badge CDN paths are observed, not documented; evidence |
 | History, send, edit, delete, replies | Normal session; [message resource](https://docs.discord.com/developers/resources/message) and Abaddon | Documented bot-facing resource; user compatibility unofficial | Experimental text adapter; owner permissions remain server-authoritative |
 | Realtime, resume | Normal session; [Gateway](https://docs.discord.com/developers/events/gateway), Abaddon Identify/READY | Documented lifecycle; normal-user Identify and dispatch differences unofficial | Bounded JSON transport; incompatible snapshots fail. The Gateway address is the fixed `wss://gateway.discord.gg` (unofficial: the web client's page config), not a `GET /gateway` answer, and READY supplies the account identity instead of `GET /users/@me` |
 | Rate limits | Credential-specific response headers/body; [rate limits](https://docs.discord.com/developers/topics/rate-limits) | Documented; do not assume bot quotas | Conservative shared cooldown; a message send rejected with a JSON 429 and a finite positive retry_after stays pending and is resent with its nonce after the service's wait, at most 30 times, with the official client's "sending too quickly" notice. No other write is retried. Idempotent reads wait out up to two short JSON 429 responses. An HTML or plain-text 429 (a Cloudflare block page, unofficial) never changes host and is never automatically retried, including by the outer message queue: it starts the shared cooldown from `Retry-After`, the reset header or a 60-second default and stops the connection with a non-retryable block reason. Missing or invalid JSON retry_after also prevents automatic resend. Account codes 40002 and 40004 stop authenticated traffic; 40003 and 50007 hold back the relevant writes; see "Flagging-risk corrections" below |
@@ -1566,6 +1614,17 @@ Accepted READY replaces the readable navigation set and cancels prior history re
 requires a currently loaded text channel, as do HTTP results and disk-cache hydration. Revocation
 clears the active view and ends affected voice state; restoration requires deliberate selection or
 join. Voice allowances and guild roster snapshots exclude obfuscated channels.
+
+A server-side move of this device's confirmed voice session is the exception (November 30, 2026).
+Discord documents, for bots, that joining a voice channel makes it viewable and dispatches an
+unobfuscated CHANNEL_UPDATE; whether user sessions get the same event, and in which order
+relative to VOICE_STATE_UPDATE, is unverified. An own voice state with the same session ID in the
+same guild therefore admits a destination missing from the voice allowances, and the moved call
+is exempt from the local VIEW_CHANNEL and CONNECT checks until it ends; speaking still needs
+SPEAK. Before this, such a move was reported as another client taking the call over, or ended at
+the next permission update, while the account stayed connected on Discord. Other users' states,
+other sessions and explicit joins keep the allowance and permission checks. The destination stays
+out of the channel list unless it is viewable by permission. Synthetic tests only.
 This closes explicit visibility and stale-response paths, not the full role/overwrite permission
 mirror. Service permission failures remain authoritative; normal-user live behavior is unverified.
 
@@ -1923,7 +1982,9 @@ from an already-running Discord instance. Enable sharing before launching the ga
 Discord client may win the game's connection. Games without IPC integration remain unsupported.
 
 Supported: v1 handshake/READY, SET_ACTIVITY, null or omitted clear, PING/PONG, disconnect cleanup,
-name/application ID, activity type, details/state, timestamps and registered large/small artwork.
+name/application ID, activity type, status display type (which of name/state/details the member
+list shows; values other than 0-2 are dropped), details/state, timestamps and registered
+large/small artwork.
 The newest active game's update wins, with fallback to another connected game when it clears.
 Other RPC commands return correlated errors without disconnecting games that subscribe to join
 events. Join/spectate actions, secrets, buttons, party actions and game-provided URLs are omitted.
@@ -2938,6 +2999,16 @@ routing, offset/calendar validation, stale insertion and budget rejection, plus 
 and preview rendering. Native screenshots and an owner-authorized live test could not
 be captured in this development session: computer use exposed no native applications.
 
+## Spoilers on staged attachments
+
+The composer and forum attachment trays offer a per-file spoiler toggle, following
+[Discord's attachment guidance](https://support.discord.com/hc/en-us/articles/360022320632-Spoiler-Tags).
+Discord's [documented attachment object](https://docs.discord.com/developers/resources/message#attachment-object)
+sets `IS_SPOILER` from `is_spoiler: true` in message attachment metadata. Serein
+uses that field after staging the bytes. Legacy `SPOILER_` names start marked.
+Clearing that mark removes the prefix from the outgoing filename while preserving
+the source file. Offline fixtures verify the request. Live delivery is unverified.
+
 ## Public Catbox attachment links (October 2, 2026)
 
 Each staged message-composer file has a **Host file…** action. Selecting it shows
@@ -3080,6 +3151,59 @@ The clip's own host is normally not a source this client fetches. When the paylo
 media proxy beside the clip, that proxied URL is the one requested, and the still is decoded from the
 clip instead of asking the image proxy for a webp of a video. Issue #820 supplied screenshots and the
 offline embeds preview, not a live payload, so that link's exact wire shape stays unverified.
+
+## SoundCloud link embeds — November 27, 2026
+
+Checked against one live message: the owner posted a SoundCloud track link in a channel they
+control, and a throwaway local build recorded the embed's field shapes (not committed). One track
+link and one profile link were observed; other SoundCloud pages may differ.
+
+The track arrives as `type: "video"` with `provider` SoundCloud, an `author` (the uploader), a title,
+a description the service cuts near 200 characters, a 500×500 `thumbnail` (the artwork, with its
+Discord media-proxy URL and ThumbHash), and a `video` whose `url` is SoundCloud's hosted player page
+(`https://w.soundcloud.com/player/?…`, `content_type: text/html`, 435×400) with no `proxy_url`. The
+profile link arrived as a plain `link` card. No field carries an audio file: Discord's client plays
+the track by embedding that player page, which this client does not do for third-party sites.
+
+The track card shows the provider, uploader, title and description with the artwork as the card's
+image, as it already did for landscape link previews; before, the square artwork was an 84 px side
+thumbnail. A click on the artwork plays the track inline under the card, whose controls seek and
+set the volume as an attachment's do; a second control on the artwork opens the track page through
+the link confirmation, as the card's own links do. The "Video preview" line is not shown for a
+track. `--demo-soundcloud` shows a synthetic card of this shape; the demo plays a bundled clip.
+
+Inline playback is unofficial and restricted: it uses SoundCloud's public web API as the service's
+own web player does, which SoundCloud neither documents nor promises, so it can stop at any time.
+The embed is admitted only when its video is exactly SoundCloud's hosted player over HTTPS naming
+one track, `https://api.soundcloud.com/tracks/<digits>` (with or without a `soundcloud:tracks:`
+prefix); every other address gets no player. Streaming one track then makes these requests, each
+identified by an honest `Serein/<version>` user agent with no cookie, account, proxy or redirect,
+with every response bounded and dropped after decoding: the home page and up to eight of its script
+bundles, for the public client ID the web player sends (kept in memory for the session and read
+again once if a track request is refused); `api-v2.soundcloud.com/tracks/<id>` for the track's best
+HLS AAC stream and its `track_authorization`; that stream's playlist; then the playlist's init
+segment and segments. Only `soundcloud.com`, `sndcdn.com` and `soundcloud.cloud` hosts are
+contacted, whatever a response says. The player accepts a finished, unencrypted playlist of whole
+segments up to two hours, 20,000 segments and 8 MiB per segment; encrypted streams, master
+playlists, byte ranges and live windows are refused with "This SoundCloud track cannot be played
+here". A seek restarts in the segment holding the target. Nothing is kept between sessions or
+written to disk. The embed's shape was checked live; the stream pipeline was checked against one
+real track's requests and segments, and playback of a track from a live conversation in Serein was
+not exercised.
+
+## Audio file link embeds — November 27, 2026
+
+Documented: Discord generates embeds for direct links to audio files, of type `audio`, whose
+`audio` field is an Embed Audio Structure (`url`, `proxy_url`, `content_type`, `description`); its
+media proxy passes audio files through unmodified. Unverified: no live message with an audio
+link was recorded, so the actual payload is untested here. Serein reads an `audio` embed whose
+`audio.proxy_url` names a file with an audio extension and plays that proxied file itself; the
+card then draws the thumbnail as its image with the same player a SoundCloud track gets, and the
+"Video preview" line is not shown. The file is read over HTTPS from Discord's media proxy like an
+attachment, except that an embed carries no size: the first range request reports the length,
+and a file past the link limit is refused. No third-party host is contacted. `--demo-soundcloud` also
+shows a synthetic card of this shape; the demo plays a bundled clip.
+
 ## Opening an unloaded thread — October 26, 2026
 
 The owner reported a private thread that opens in the official desktop and mobile clients but
@@ -3212,6 +3336,111 @@ In particular, the current settings model does not represent `MENTION_ON_ALL_MES
 not assumed disabled. Contributions depending on that switch remain unknown until authoritative
 count reconciliation. This is conservative local behavior, not a verified service-equivalence claim.
 No new service setting, protocol request or Identify capability is introduced.
+
+### Desktop Gateway identity — November 20
+
+**Unofficial; offline and recorded-payload checks only. Serein has not been run against
+Discord with these changes.** A second recording of the owner's official macOS client
+(0.0.423, web build 677695; same method and redaction as November 19) also decoded the
+Gateway frames it received. This supersedes the November 19 statement that Serein adopts
+neither capabilities nor `launch_signature`, and the earlier notes that Identify requests no
+capability.
+
+- **Identify:** now sends `capabilities: 1734653`, the value of the recorded identify after
+  the first screen, before `properties`, and ends with `client_state: {"guild_versions": {}}`
+  and `qos_token: "CgIIAQ=="` as recorded. The properties add `launch_signature`,
+  `client_heartbeat_session_id: null`, `client_app_state`, then `is_fast_connect` and
+  `gateway_connect_reasons`. Bits 17, 19 and 20 are undocumented and what `qos_token`
+  means is unknown; both are sent only because the official client sends them.
+- **What capabilities change:** the recorded READY (taken under 1767421, which adds only
+  channel obfuscation) had versioned `read_state` and `user_guild_settings`, `users` with
+  `relationships[].user_id`, `private_channels[].recipient_ids`, `merged_members`,
+  `user_settings_proto` and a separate READY_SUPPLEMENTAL. Serein's decoder read that
+  payload and its supplement (converted from ETF to JSON) without a warning, including
+  every DM's recipients, which it now resolves from `users`. Seven read-state entries were
+  keyed by `read_state_type` instead of `type`; Serein now reads that name, so they are no
+  longer taken for channels. The payload stayed on the owner's machine and is not a fixture.
+  `MESSAGE_REACTION_ADD_MANY` (debounced reactions) is applied as one add per user and
+  emoji; its shape is from the [unofficial documentation](https://docs.discord.food/topics/gateway#gateway-capabilities)
+  and Acheron, and none was recorded. READY carried no `auth_token`. If one arrives, the
+  session restarts once with it and the saved login is replaced; that path has only
+  decoder coverage.
+- **Heartbeats:** the official client sent no opcode 1. It sent opcode 41
+  (`initialization_timestamp`, `session_id`, `client_launch_id`) and opcode 40
+  (`seq`, `qos: {active, ver: 31, reasons}`) 70 ms after READY, then opcode 40 on the
+  ordinary jittered heartbeat schedule; the service acknowledged each with opcode 11.
+  Serein does the same, and answers a requested heartbeat with opcode 40. `reasons` is
+  `foregrounded` while the window has focus and `rtc_connected` during a connected call.
+  A heartbeat reports every reason since the previous one, and use that begins is reported
+  at once: that rule and the 30-minute idle end of the heartbeat session follow Acheron's
+  model of the client, not a recording. The opcode 4 the client sends between READY and
+  opcode 41 is not sent.
+- **REST:** `X-Super-Properties` is now set per request, so it carries the same
+  `launch_signature`, the current `client_app_state` and, while one exists,
+  `client_heartbeat_session_id`.
+- **Web build:** `client_build_number` is read once per launch from the `BUILD_NUMBER` in
+  `https://discord.com/app`, the document the desktop client loads; the client's identify
+  and that page agreed on November 20. The request carries a page load's headers and no
+  credential. Those headers are from a recorded reload, so a cold start's are unverified.
+  An older, missing or implausible number keeps the built-in one.
+
+**What this reports to Discord.** Whether the window is focused, whether a call is
+connected, and a random per-use session ID with its start time: the "time spent" signals the
+official client sends. No `/science` analytics event is sent and nothing is stored. This is
+usage reporting to the service all the same, and the project's no-telemetry statement needs
+the owner's decision before this ships.
+
+### Desktop client recording — November 19
+
+**Observed on the owner's official client; one machine, one account.** The owner's
+Homebrew-installed Discord for macOS (0.0.423, Electron 44.10.2, Chromium 152.0.7977.169,
+web build 676376, native build 98981) was signed in to a burner account and relaunched
+with the Chromium debugging port bound to 127.0.0.1. Startup, a password login and a QR
+login were recorded over the DevTools protocol. Authorization, cookies, the identify token,
+the email, password, tickets and URL query secrets were removed before anything was saved.
+No message, call or setting change was made. Static sources were the installed app, the
+desktop core module from the stable update manifest (hash matched) and the public `/app`
+bundle.
+
+- **REST:** `/api/v9`, all over HTTP/3. Headers as Serein already sends, with
+  `sec-ch-ua: "Not?A_Brand";v="24", "Chromium";v="152"`. No `X-Installation-ID` was sent and
+  no `/apex` request was made, before or after login.
+- **Super-properties (desktop):** `os`, `browser: "Discord Client"`, `release_channel`,
+  `client_version`, `os_version` (Electron's system version), `os_version_is_release`,
+  `os_sdk_version` (Darwin major on macOS, build number on Windows), `os_arch`, `app_arch`,
+  `system_locale`, `has_client_mods`, `client_launch_id`, `browser_user_agent`,
+  `browser_version` (the Electron version), Linux's `window_manager`, `distro`,
+  `runtime_environment` and `display_server` or Windows' `os_build_revision`, then
+  `client_build_number`, `native_build_number` and `client_event_source`. REST adds
+  `launch_signature`, `client_heartbeat_session_id` and `client_app_state`. The web client's
+  `device` and referrer fields are absent.
+- **Gateway:** `encoding=etf&v=9&compress=zstd-stream`. The fast-connect identify has
+  `capabilities: 1767421` (1734653 without channel obfuscation), the properties with
+  `is_fast_connect: true` and `client_state: {guild_versions: {}}`, and no presence. After a
+  login the identify adds `presence`, `compress: false`, `qos_token`,
+  `is_fast_connect: false` and `gateway_connect_reasons: "AppSkeleton"`. The client then sends
+  op 4, op 41 (analytics heartbeat session) and op 40 (QoS).
+- **Login:** `GET /experiments` (no fingerprint yet, `X-Context-Properties` with the page
+  path), then `GET /auth/location-metadata` with `X-Fingerprint`, then `POST /auth/login`
+  with `{"login","password","undelete":false,"login_source":null,"gift_code_sku_id":null}`,
+  referer `https://discord.com/login`, `Origin` and `X-Fingerprint`. The burner had no MFA, so
+  the MFA step was not recorded.
+- **QR:** the remote-auth socket sent hello (with `timeout_ms`), init, nonce proof,
+  `pending_remote_init`, `pending_ticket` and `pending_login`; the ticket went to
+  `/users/@me/remote-auth/login` with `X-Fingerprint`. Both recorded fingerprints equal
+  base64url(SHA-256(the SPKI key sent in init)).
+
+Serein adopted the API version, the super-properties field set and order, the identify
+extras of a non-fast-connect start, the opening login requests and the host versions
+(macOS 0.0.423, Windows 1.0.9269, Linux 1.0.170). It did not then adopt `launch_signature`,
+analytics, ETF, zstd, `capabilities` or HTTP/3; see November 20 above for what changed. Its
+transport now uses wreq-util's Chromium 152
+profile from pinned upstream revisions, less `trust_anchors`. The recorded client's TCP
+ClientHellos (taken through a local CONNECT proxy that read only the ClientHello) and Serein's
+matched in ciphers, extension set, groups, ML-DSA-including signature algorithms, ALPN, ALPS,
+key shares and certificate compression; the ECH GREASE length varied per connection in both.
+HTTP/2 settings inside TLS were not compared. One recording does not show how Discord weighs
+any of these values.
 
 ### Desktop metadata reference — November 12
 

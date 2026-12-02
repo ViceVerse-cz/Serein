@@ -57,6 +57,7 @@ general-custom-title-bar = Custom title bar
 general-custom-title-bar-description = Replace the system title bar with Serein's own GTK 4 style header bar.
 general-hide-title-bar = Hide Serein title bar
 general-hide-title-bar-description = Use the system title bar and window buttons instead.
+general-hide-title-bar-driver-required = Required on Windows with Intel OpenGL so the window contents align with its frame.
 general-keep-menu-bar = Keep Serein in the menu bar
 general-keep-system-tray = Keep Serein in the system tray
 general-menu-bar-description = Closing the window keeps Serein in the menu bar. Quit from its menu to exit.
@@ -95,6 +96,12 @@ your-account = Your account
 reconnecting = Reconnecting…
 hide-chat = Hide chat
 show-chat = Show chat
+guild-folders-mentions-above = Jump to unread mentions above
+guild-folders-mentions-below = Jump to unread mentions below
+settings-text-sizes = Text size
+settings-text-size-chat = Chat messages
+settings-text-size-channels = Channel list
+settings-text-size-members = Member list
 search-conversation = Search this conversation
 show-member-list = Show member list
 pinned-messages = Pinned messages
@@ -315,7 +322,14 @@ attachments-media-menu-unavailable-for-synthetic-attachments = Unavailable for s
 # Context: open_original
 attachments-open-original-open-original = Open original…
 # Context: pending_card
+attachments-mark-spoiler = Mark attachment as spoiler
+attachments-remove-spoiler = Remove attachment spoiler
+attachments-spoiler-label = Spoiler
 attachments-pending-card-remove-attachment = Remove attachment
+# Context: pending_viewer
+attachments-pending-viewer-full-size-unavailable = Full-size preview unavailable
+attachments-pending-viewer-loading = Loading full-size image…
+attachments-pending-viewer-close = Close (Esc)
 attachments-loading-card-preparing = Preparing…
 # Context: show_status
 attachments-show-status-cancel-download = Cancel download
@@ -919,6 +933,8 @@ emoji-picker-search-emoji = Find the perfect emoji
 # Context: popup
 emoji-picker-search-emoji-label = Search emoji by name
 # Context: popup
+emoji-picker-search-favorites = Search Favorites
+emoji-picker-search-favorites-label = Search favorite GIFs
 emoji-picker-search-gifs-label = Search GIFs on KLIPY
 # Context: popup
 emoji-picker-search-klipy = Search KLIPY
@@ -956,6 +972,12 @@ extensions-ui-card-body-enabled = Enabled
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Finish removing this extension and its local data.
 # Context: card_body
 extensions-ui-card-body-open-tool = Open tool
+# Context: card_body
+extensions-ui-card-body-ungrouped = Show entries ungrouped
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Place this plugin's entries directly in menus, the message toolbar and the composer bar instead of under its name in Extensions or Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Plugin composer buttons on the left
 # Context: card_body
 extensions-ui-card-body-plugin = Plugin
 # Context: card_body
@@ -1627,6 +1649,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Custom bindings
 # Context: row
 keybinds-row-global = GLOBAL
+keybinds-side-modifier-needs-global = Turn on Enable global keybinds to use this key.
 # Context: row
 keybinds-row-reset = Reset
 # Context: show_voice
@@ -1719,22 +1742,16 @@ main-restoring-screen-use-a-different-account = Use a different account
 main-restoring-screen-welcome-back = Welcome back
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = Saved accounts
-# Context: sign_in_consent
-main-sign-in-consent-passwords-and-2fa-stay-on-discord-s-own-login-page = Passwords and 2FA stay on Discord's own login page. Only the session token is kept, in your OS credential store.
 # Context: sign_in_disclosures
 main-sign-in-disclosures-about-serein = About Serein
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = Connect with this token
 # Context: sign_in_disclosures
-main-sign-in-disclosures-for-owners-who-already-hold-a-valid-discord-session-token = For owners who already hold a valid Discord session token, for example from another signed-in Serein install. Passwords and 2FA are never used here; this bypasses Discord's hosted login page entirely.
-# Context: sign_in_disclosures
 main-sign-in-disclosures-forget-saved-login = Forget saved login
 # Context: sign_in_disclosures
 main-sign-in-disclosures-session-token = Session token
-# Context: sign_in_disclosures
-main-sign-in-disclosures-sign-in-with-a-session-token = Sign in with a session token
 # Context: sign_in_header
-main-sign-in-header-continue-with-a-saved-account-or-sign-in-with-another = Continue with a saved account or sign in with another
+main-sign-in-header-continue-with-a-saved-account-or-sign-in-with-another = Pick an account to continue
 # Context: sign_in_header
 main-sign-in-header-sign-in-with-your-discord-account-to-get-started = Sign in with your Discord account
 # Context: sign_in_header
@@ -1753,7 +1770,7 @@ main-sign-in-screen-serein = Serein
 # Context: ui
 main-ui-cancel = Cancel
 # Context: ui
-main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = discord.com · temporary login window · passwords and 2FA never leave the page
+main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = Temporary Discord login window
 # Context: ui
 main-ui-loading-discord-com = Loading discord.com…
 # Context: ui
@@ -2149,8 +2166,6 @@ profile-edit-show-you-have-unsaved-changes = You have unsaved changes.
 profiles-activity-card-activity-options = Activity options
 # Context: activity_card
 profiles-activity-card-copy-activity = Copy activity
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Listening to Spotify
 # Context: activity_row
 profiles-activity-row-show = Show
 # Context: activity_verb
@@ -2205,6 +2220,7 @@ profiles-more-menu-unblock = Unblock
 profiles-more-menu-unmute = Unmute
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Show remaining roles
+profiles-role-chips-add-role = Add role
 # Context: server_tag
 profiles-server-tag-server = server
 # Context: server_tag
@@ -2290,11 +2306,11 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages = Hide blocked users' messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-blocked-messages-description = Hide blocked authors from visible chat rows on this device. Messages stay on Discord, and unread/read state does not change.
+reading-chat-reading-settings-hide-blocked-messages-description = Blocked users' messages fold into a "Blocked Messages" row by default. Turn this on to remove those rows entirely on this device. Messages stay on Discord, and unread/read state does not change.
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-ignored-messages = Also hide ignored users' messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-ignored-messages-description = Include ignored authors in the local filter. Unknown relationship state never hides a message.
+reading-chat-reading-settings-hide-ignored-messages-description = Remove ignored users' messages entirely too, instead of folding them into an "Ignored Messages" row. Unknown relationship state never hides or folds a message.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Links
 # Context: chat_reading_settings
@@ -2307,6 +2323,12 @@ reading-chat-reading-settings-reset-chat = Reset chat
 reading-chat-reading-settings-scrolling = Scrolling
 # Context: chat_reading_settings
 reading-chat-reading-settings-scrolling-speed = Scrolling speed
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-server-tags = Show server tags in chat
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-server-tags-description = Show the server tag a person wears beside their name in messages.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-server-tags-hidden-everywhere = Off because Appearance › Server tags is off.
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Smooth scrolling
 # Context: chat_reading_settings
@@ -2385,6 +2407,41 @@ screen-source-list-no-screens-or-windows-are-available-yet = No screens or windo
 search-filters-choices-any = Any
 # Context: show
 search-filters-show-add-date = +  Add date
+search-date-heading = Date
+search-date-help = When the message was sent
+search-date-before = Before
+search-date-after = After
+search-date-during = During
+search-date-remove = Remove date
+search-date-previous-month = Previous month
+search-date-next-month = Next month
+search-date-invalid = Choose a date after January 1, 2015.
+search-date-invalid-range = After must be earlier than Before.
+search-date-month-year =
+    { $count ->
+        [1] January { $year }
+        [2] February { $year }
+        [3] March { $year }
+        [4] April { $year }
+        [5] May { $year }
+        [6] June { $year }
+        [7] July { $year }
+        [8] August { $year }
+        [9] September { $year }
+        [10] October { $year }
+        [11] November { $year }
+        *[12] December { $year }
+    }
+search-date-weekday =
+    { $count ->
+        [0] Su
+        [1] Mo
+        [2] Tu
+        [3] We
+        [4] Th
+        [5] Fr
+        *[6] Sa
+    }
 # Context: show
 search-filters-show-any = Any
 # Context: show
@@ -3101,6 +3158,7 @@ server-menu-header-reconnect-to-manage-this-server = Reconnect to manage this se
 server-menu-header-server-menu = Server menu
 # Context: leave_item
 server-menu-leave-item-leave-server = Leave server
+server-menu-copy-id-item-copy-server-id = Copy Server ID
 # Context: read_item
 server-menu-read-item-mark-as-read = Mark As Read
 # Context: all_read_item
@@ -3180,6 +3238,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = D
     @everyone · applies to all server members
 # Context: list
 server-roles-list-delete-role = Delete Role
+server-roles-list-copy-role-id = Copy Role ID
 # Context: list
 server-roles-list-edit-role = Edit role
 # Context: list
@@ -3552,12 +3611,6 @@ settings-activity-reading-programs = Reading running programs…
 settings-activity-no-matching-programs = No matching programs are running.
 # Context: activity_settings
 settings-activity-add-game = Add Game
-# Context: appearance_menu
-settings-appearance-menu-display = Display
-# Context: appearance_menu
-settings-appearance-menu-mode = Mode
-# Context: appearance_menu
-settings-appearance-menu-theme = Theme
 # Context: appearance_settings
 settings-appearance-settings-accent = Accent
 # Context: appearance_settings
@@ -4409,6 +4462,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Push to talk
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Confirm before switching calls
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Ask before leaving your current call to join another.
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Reduce speaker audio picked up by your microphone.
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = Removes keyboard, fan and room noise from your microphone.
@@ -4546,6 +4603,16 @@ server-notifications-unknown = Some settings are unavailable. Saving changes onl
 server-notifications-offline = Reconnect to change notification settings.
 server-notifications-save = Save changes
 server-notifications-saving = Saving…
+server-privacy-title = Privacy Settings
+server-privacy-dms = Direct Messages
+server-privacy-dms-detail = Allow DMs from other members in this server
+server-privacy-requests = Message requests
+server-privacy-requests-detail = Filter messages from server members you may not know.
+server-privacy-activity = Share my activity
+server-privacy-activity-detail = Share activity information from games and connected apps I use, including when and how I engage.
+server-privacy-joining = Activity joining
+server-privacy-joining-detail = Allow users to join your activity in this server.
+server-privacy-done = Done
 
 search-page-label = Page
 search-page-previous = Previous page
@@ -4980,6 +5047,15 @@ text-menu-cut = Cut
 text-menu-copy = Copy
 text-menu-paste = Paste
 text-menu-select-all = Select All
+# Context: text_menu
+spelling-no-suggestions = No Spelling Suggestions
+# Context: text_menu
+spelling-add-to-dictionary = Add to Dictionary
+# Context: text_menu
+spelling-check-spelling = Spellcheck
+# Context: text_menu
+spelling-languages = Languages
+spelling-unavailable = Unavailable (uncheck and recheck to retry)
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } attached file
@@ -5077,7 +5153,7 @@ settings-cosmetics-all-description = Everything below at once. Turning it off al
 settings-cosmetics-gradient-names = Gradient names
 settings-cosmetics-gradient-names-description = Role and Nitro names that blend several colours. Off paints them in their first colour.
 settings-cosmetics-clan-tags = Server tags
-settings-cosmetics-clan-tags-description = The server tag a person wears beside their name.
+settings-cosmetics-clan-tags-description = The server tag a person wears beside their name in profiles, member lists and messages.
 main-sign-in-rate-limited-detail = Discord is rate limiting this sign-in. Wait before trying again. Another attempt before that can make the wait longer.
 
 # Avatar badge while someone is typing.
@@ -5177,3 +5253,84 @@ moderation-delete-week = Previous 7 days
 moderation-confirm-timeout = Timeout
 # Context: moderation
 moderation-confirm-ban = Ban
+
+# Native sign-in form (email, password, MFA and QR code).
+native-login-email-or-phone = Email or phone number
+native-login-password = Password
+native-login-forgot-password = Forgot your password?
+native-login-log-in = Log In
+native-login-logging-in = Logging in…
+native-login-need-an-account = Need an account?
+native-login-register = Register
+native-login-or = or
+native-login-back-to-saved-accounts = Back to saved accounts
+native-login-credentials-note = Your password and codes go straight to Discord and are never stored.
+native-login-mfa-title = Two-factor authentication
+native-login-mfa-totp-subtitle = Enter the 6-digit code from your authenticator app
+native-login-mfa-sms-subtitle = Enter the code Discord texted to your phone
+native-login-mfa-backup-subtitle = Enter one of your backup codes
+native-login-mfa-totp-label = Authentication code
+native-login-mfa-sms-label = SMS code
+native-login-mfa-backup-label = Backup code
+native-login-mfa-six-digits = 6-digit code
+native-login-mfa-eight-characters = 8-character backup code
+native-login-mfa-use-authenticator = Use your authenticator app
+native-login-mfa-use-sms = Receive a code by SMS
+native-login-mfa-use-backup = Use a backup code
+native-login-mfa-resend-sms = Send the code again
+native-login-sms-sent = Discord sent a code to your phone.
+native-login-back-to-login = Go back to login
+native-login-captcha-title = Wait! Are you human?
+native-login-captcha-subtitle = Please confirm you're not a robot
+native-login-captcha-cancel = Cancel
+native-login-qr-title = Log in with QR Code
+native-login-qr-detail = Scan with the Discord mobile app to log in.
+native-login-qr-expired = This code expired.
+native-login-qr-unavailable = Could not load the QR code.
+native-login-qr-refresh = Refresh
+native-login-qr-check-your-phone = Check your phone!
+native-login-qr-logging-in-as = Logging in as { $name }
+native-login-qr-confirm-on-phone = Confirm on your phone.
+native-login-qr-not-me = Not me, start over
+native-login-settings = Settings
+native-login-more-token = Session token
+native-login-more-web = Web login
+native-login-token-detail = Paste a session token you already have, for example from another Serein install.
+native-login-about-risk = Unofficial clients like Serein can put your Discord account at risk.
+native-login-about-storage = Messages and drafts are cached on this device. Your login is kept in the OS credential store.
+native-login-web-detail = Opens Discord's login page in a temporary window. Needed for security keys and passkeys.
+native-login-web-open = Open Discord's login page
+
+## crates/ui/src/interface_ui.rs
+# Context: interface_tree
+interface-ui-empty = This plugin has nothing to show yet.
+
+group-add-title = Add Friends to DM
+group-add-subtitle = Choose a friend to add to this group.
+group-add-full = This group has reached the 10-person limit.
+group-add-confirm = Add Friend
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } Blocked Message
+       *[other] { $count } Blocked Messages
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } Ignored Message
+       *[other] { $count } Ignored Messages
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Show message
+       *[other] Show messages
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Hide message
+       *[other] Hide messages
+    }

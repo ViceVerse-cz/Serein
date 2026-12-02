@@ -92,6 +92,12 @@ your-account = Hesabınız
 reconnecting = Yeniden bağlanılıyor…
 hide-chat = Sohbeti gizle
 show-chat = Sohbeti göster
+guild-folders-mentions-above = Yukarıdaki okunmamış bahsetmelere git
+guild-folders-mentions-below = Aşağıdaki okunmamış bahsetmelere git
+settings-text-sizes = Metin boyutu
+settings-text-size-chat = Sohbet mesajları
+settings-text-size-channels = Kanal listesi
+settings-text-size-members = Üye listesi
 search-conversation = Bu görüşmeyi arayın
 show-member-list = Üye listesini göster
 pinned-messages = Sabitlenmiş mesajlar
@@ -312,7 +318,14 @@ attachments-media-menu-unavailable-for-synthetic-attachments = Sentetik ataşman
 # Context: open_original
 attachments-open-original-open-original = Orijinali aç…
 # Context: pending_card
+attachments-mark-spoiler = Eki spoiler olarak işaretle
+attachments-remove-spoiler = Spoiler işaretini kaldır
+attachments-spoiler-label = Spoiler
 attachments-pending-card-remove-attachment = Eki kaldır
+# Context: pending_viewer
+attachments-pending-viewer-full-size-unavailable = Tam boyutlu önizleme kullanılamıyor
+attachments-pending-viewer-loading = Tam boyutlu resim yükleniyor…
+attachments-pending-viewer-close = Kapat (Esc)
 attachments-loading-card-preparing = Hazırlanıyor…
 # Context: show_status
 attachments-show-status-cancel-download = İndirmeyi iptal et
@@ -894,6 +907,8 @@ emoji-picker-search-emoji = Mükemmel emojiyi bulun
 # Context: popup
 emoji-picker-search-emoji-label = Emojiyi ada göre ara
 # Context: popup
+emoji-picker-search-favorites = Favorilerde ara
+emoji-picker-search-favorites-label = Favori GIF'lerde ara
 emoji-picker-search-gifs-label = KLIPY'de GIF arayın
 # Context: popup
 emoji-picker-search-klipy = KLIPY'de ara
@@ -929,6 +944,12 @@ extensions-ui-card-body-enabled = Etkinleştirilmiş
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Bu uzantıyı ve yerel verilerini kaldırmayı tamamlayın.
 # Context: card_body
 extensions-ui-card-body-open-tool = Aracı aç
+# Context: card_body
+extensions-ui-card-body-ungrouped = Girişleri gruplamadan göster
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Bu eklentinin girişlerini Extensions veya Tools altındaki adı yerine doğrudan menülere, mesaj araç çubuğuna ve yazma çubuğuna koy.
+# Context: settings
+extensions-ui-plugin-bar-left = Eklenti düğmeleri solda
 # Context: card_body
 extensions-ui-card-body-plugin = Eklenti
 # Context: card_body
@@ -1656,20 +1677,14 @@ main-restoring-screen-use-a-different-account = Farklı bir hesap kullanın
 main-restoring-screen-welcome-back = tekrar hoşgeldiniz
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = Kayıtlı hesaplar
-# Context: sign_in_consent
-main-sign-in-consent-passwords-and-2fa-stay-on-discord-s-own-login-page = Şifreler ve 2FA, Discord'un kendi giriş sayfasında kalır; İşletim sisteminizin kimlik bilgileri deposunda yalnızca oturum belirteci tutulur.
 # Context: sign_in_disclosures
 main-sign-in-disclosures-about-serein = Serein hakkında
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = Bu jetonla bağlanın
 # Context: sign_in_disclosures
-main-sign-in-disclosures-for-owners-who-already-hold-a-valid-discord-session-token = Halihazırda geçerli bir Discord oturum jetonuna sahip olan sahipler için (örneğin oturum açılmış başka bir Serein kurulumundan). Şifreler ve 2FA burada asla kullanılmaz; bu, Discord'un barındırılan giriş sayfasını tamamen atlar.
-# Context: sign_in_disclosures
 main-sign-in-disclosures-forget-saved-login = Kayıtlı girişi unut
 # Context: sign_in_disclosures
 main-sign-in-disclosures-session-token = Oturum jetonu
-# Context: sign_in_disclosures
-main-sign-in-disclosures-sign-in-with-a-session-token = Oturum jetonuyla oturum açın
 # Context: sign_in_header
 main-sign-in-header-continue-with-a-saved-account-or-sign-in-with-another = Kayıtlı bir hesapla devam edin veya başka bir hesapla oturum açın.
 # Context: sign_in_header
@@ -2084,8 +2099,6 @@ profile-edit-show-you-have-unsaved-changes = Kaydedilmemiş değişiklikleriniz 
 profiles-activity-card-activity-options = Etkinlik seçenekleri
 # Context: activity_card
 profiles-activity-card-copy-activity = Etkinliği kopyala
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify'ı dinlemek
 # Context: activity_row
 profiles-activity-row-show = Göstermek
 # Context: activity_verb
@@ -2140,6 +2153,7 @@ profiles-more-menu-unblock = Engellemeyi kaldır
 profiles-more-menu-unmute = Sesini açmak
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Kalan rolleri göster
+profiles-role-chips-add-role = Rol ekle
 # Context: server_tag
 profiles-server-tag-server = sunucu
 # Context: server_tag
@@ -3028,6 +3042,7 @@ server-menu-header-reconnect-to-manage-this-server = Bu sunucuyu yönetmek için
 server-menu-header-server-menu = Sunucu menüsü
 # Context: leave_item
 server-menu-leave-item-leave-server = Sunucudan ayrıl
+server-menu-copy-id-item-copy-server-id = Sunucu Kimliğini Kopyala
 # Context: read_item
 server-menu-read-item-mark-as-read = Okundu Olarak İşaretle
 # Context: all_read_item
@@ -3107,6 +3122,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = V
     @everyon · tüm sunucu üyeleri için geçerlidir
 # Context: list
 server-roles-list-delete-role = Rolü Sil
+server-roles-list-copy-role-id = Rol Kimliğini Kopyala
 # Context: list
 server-roles-list-edit-role = Rolü düzenle
 # Context: list
@@ -3479,12 +3495,6 @@ settings-activity-reading-programs = Çalışan programlar okunuyor…
 settings-activity-no-matching-programs = Eşleşen çalışan program yok.
 # Context: activity_settings
 settings-activity-add-game = Oyun Ekle
-# Context: appearance_menu
-settings-appearance-menu-display = Görüntülemek
-# Context: appearance_menu
-settings-appearance-menu-mode = Mod
-# Context: appearance_menu
-settings-appearance-menu-theme = Tema
 # Context: appearance_settings
 settings-appearance-settings-accent = Aksan
 # Context: appearance_settings
@@ -4315,6 +4325,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Konuşmak için bas
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Arama değiştirmeden önce onay iste
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Başka bir aramaya katılmak için mevcut aramadan ayrılmadan önce sor.
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Mikrofonunuzun aldığı hoparlör sesini azaltın.
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = Mikrofonunuzdan klavye, fan ve oda gürültüsünü ortadan kaldırır.
@@ -4806,6 +4820,14 @@ text-menu-cut = Kes
 text-menu-copy = Kopyala
 text-menu-paste = Yapıştır
 text-menu-select-all = Tümünü seç
+# Context: text_menu
+spelling-no-suggestions = Öneri yok
+# Context: text_menu
+spelling-add-to-dictionary = Sözlüğe ekle
+# Context: text_menu
+spelling-check-spelling = Yazım denetimi
+# Context: text_menu
+spelling-languages = Diller
 # Context: media_box
 forum-composer-attached-files = { $count } ekli dosya
 forum-composer-remove-file = { $file } dosyasını kaldır
@@ -4930,3 +4952,29 @@ moderation-delete-week = Son 7 gün
 moderation-confirm-timeout = Zaman aşımı
 # Context: moderation
 moderation-confirm-ban = Yasakla
+
+## crates/ui/src/interface_ui.rs
+# Context: interface_tree
+interface-ui-empty = Bu eklentinin henüz gösterecek bir şeyi yok.
+
+group-add-title = DM'e arkadaş ekle
+group-add-subtitle = Bu gruba eklemek için bir arkadaş seç.
+group-add-full = Bu grup 10 kişilik sınıra ulaştı.
+group-add-confirm = Arkadaş Ekle
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } engellenen mesaj
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } yok sayılan mesaj
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Mesajı göster
+       *[other] Mesajları göster
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Mesajı gizle
+       *[other] Mesajları gizle
+    }

@@ -44,7 +44,13 @@ pub struct Decoder {
 	audio_done: bool,
 	/// Presentation time of the last picture handed out; decoders may repeat a frame at EOS.
 	last_video_pts: f64,
+	/// Plane buffers of pictures the caller is done with: see [`Decoder::recycle`].
+	spare: Vec<Vec<u8>>,
 }
+
+/// Returned plane buffers kept for the next pictures; more than the caller holds at once
+/// would only be memory.
+const MAX_SPARE: usize = 2;
 
 impl Drop for Decoder {
 	fn drop(&mut self) {
@@ -80,12 +86,13 @@ impl Decoder {
 		source.seek(SeekFrom::Start(0)).map_err(|_| INVALID)?;
 		let mut header = [0_u8; 8];
 		source.read_exact(&mut header).map_err(|_| INVALID)?;
-		// Same container gate as the other platforms: only MPEG-4/QuickTime attachments.
-		if length < 8
-			|| !matches!(
-				&header[4..],
-				b"ftyp" | b"moov" | b"mdat" | b"free" | b"skip" | b"wide"
-			) {
+		// Admit MPEG-4/QuickTime and WebM/Matroska, matching the Windows decoder.
+		let mp4 = matches!(
+			&header[4..],
+			b"ftyp" | b"moov" | b"mdat" | b"free" | b"skip" | b"wide"
+		);
+		let ebml = header[..4] == [0x1a, 0x45, 0xdf, 0xa3];
+		if length < 8 || (!mp4 && !ebml) {
 			return Err(UNSUPPORTED);
 		}
 		gst::init().map_err(|_| UNSUPPORTED)?;
@@ -121,6 +128,7 @@ impl Decoder {
 				.build(),
 		);
 		let decodebin = make("decodebin")?;
+		skip_nvidia_decoders(&decodebin);
 		pipeline
 			.add_many([appsrc.upcast_ref::<gst::Element>(), &decodebin])
 			.map_err(|_| UNSUPPORTED)?;
@@ -129,7 +137,7 @@ impl Decoder {
 		let video = gst_app::AppSink::builder().build();
 		video.set_caps(Some(&planar_caps()));
 		video.set_sync(false);
-		video.set_max_buffers(4);
+		video.set_max_buffers(2);
 		video.set_drop(false);
 		let audio = gst_app::AppSink::builder().build();
 		audio.set_caps(Some(
@@ -240,6 +248,7 @@ impl Decoder {
 			video_done: false,
 			audio_done: !has_audio,
 			last_video_pts: f64::NEG_INFINITY,
+			spare: Vec::new(),
 		})
 	}
 
@@ -294,8 +303,21 @@ impl Decoder {
 		self.last_video_pts = pts;
 		Ok(Poll::Ready(Some(Sample::Video {
 			pts: self.last_video_pts,
-			picture: picture(&sample, super::check_dimensions)?,
+			picture: picture_into(
+				&sample,
+				super::check_dimensions,
+				self.spare.pop().unwrap_or_default(),
+			)?,
 		})))
+	}
+
+	/// Takes back a picture the caller has shown, so the next one is packed into its
+	/// buffer. A fresh multi-megabyte buffer per frame is paged in by the kernel every
+	/// time; a reused one is not.
+	pub fn recycle(&mut self, picture: Picture) {
+		if self.spare.len() < MAX_SPARE {
+			self.spare.push(picture.data);
+		}
 	}
 
 	pub fn poll_audio(&mut self) -> Result<Poll<Option<Sample>>, &'static str> {
@@ -363,6 +385,28 @@ fn make(name: &str) -> Result<gst::Element, &'static str> {
 		.map_err(|_| UNSUPPORTED)
 }
 
+fn skips_decoder(factory: &gst::ElementFactory) -> bool {
+	factory.has_type(gst::ElementFactoryType::DECODER)
+		&& factory
+			.plugin_name()
+			.is_some_and(|plugin| plugin == "nvcodec")
+}
+
+fn skip_nvidia_decoders(decodebin: &gst::Element) {
+	let Some(results) = gst::glib::Type::from_name("GstAutoplugSelectResult")
+		.and_then(gst::glib::EnumClass::with_type)
+	else {
+		return;
+	};
+	decodebin.connect("autoplug-select", false, move |args| {
+		let skip = args
+			.get(3)
+			.and_then(|value| value.get::<gst::ElementFactory>().ok())
+			.is_some_and(|factory| skips_decoder(&factory));
+		results.to_value_by_nick(if skip { "skip" } else { "try" })
+	});
+}
+
 /// Create, add and link a branch behind a freshly exposed decodebin pad.
 fn link_branch(
 	pipeline: &gst::Pipeline,
@@ -384,7 +428,7 @@ fn link_branch(
 		}
 		if *factory == "queue" && factories.contains(&"videoscale") {
 			// Raw video reaches this queue only after scaling. Bound both bytes and count.
-			element.set_property("max-size-buffers", 4_u32);
+			element.set_property("max-size-buffers", 2_u32);
 			element.set_property("max-size-bytes", super::MAX_FRAME_BYTES as u32);
 		}
 		elements.push(element);
@@ -564,9 +608,19 @@ pub(super) fn planar_caps() -> gst::Caps {
 }
 
 /// Copies one NV12 or I420 sample into a tightly packed [`Picture`] with its colorimetry.
+#[cfg(test)]
 pub(super) fn picture(
 	sample: &gst::Sample,
 	check_dimensions: fn(u32, u32) -> Result<(), &'static str>,
+) -> Result<Picture, &'static str> {
+	picture_into(sample, check_dimensions, Vec::new())
+}
+
+/// Copies one NV12 or I420 sample into `data`'s allocation; whatever it held is discarded.
+pub(super) fn picture_into(
+	sample: &gst::Sample,
+	check_dimensions: fn(u32, u32) -> Result<(), &'static str>,
+	mut data: Vec<u8>,
 ) -> Result<Picture, &'static str> {
 	let caps = sample.caps().ok_or(INVALID)?;
 	let info = gst_video::VideoInfo::from_caps(caps).map_err(|_| INVALID)?;
@@ -605,7 +659,8 @@ pub(super) fn picture(
 		Layout::Nv12 => &[(w, h), (chroma_w * 2, chroma_h)],
 		_ => &[(w, h), (chroma_w, chroma_h), (chroma_w, chroma_h)],
 	};
-	let mut data = Vec::with_capacity(len);
+	data.clear();
+	data.reserve_exact(len);
 	for (plane, &(row_bytes, rows)) in planes.iter().enumerate() {
 		let stride = frame
 			.plane_stride()
@@ -783,6 +838,34 @@ mod tests {
 	}
 
 	#[test]
+	fn attachments_decode_without_nvidia_hardware_decoders() {
+		gst::init().unwrap();
+		if let Some(factory) = gst::ElementFactory::find("nvh264dec") {
+			assert!(skips_decoder(&factory));
+		}
+		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(FIXTURE))).unwrap();
+		let started = std::time::Instant::now();
+		while !matches!(decoder.poll_video().unwrap(), Poll::Ready(Some(_))) {
+			assert!(started.elapsed().as_secs() < 20, "no H.264 picture decoded");
+			std::thread::sleep(std::time::Duration::from_millis(1));
+		}
+		let mut decoders = Vec::new();
+		let mut elements = decoder.pipeline.iterate_recurse();
+		while let Ok(Some(element)) = elements.next() {
+			if let Some(factory) = element.factory()
+				&& factory.has_type(gst::ElementFactoryType::DECODER)
+			{
+				decoders.push(factory.name().to_string());
+			}
+		}
+		assert!(!decoders.is_empty());
+		assert!(
+			decoders.iter().all(|name| !name.starts_with("nv")),
+			"{decoders:?}"
+		);
+	}
+
+	#[test]
 	fn native_mov_decodes_audio_video_and_seeks() {
 		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(FIXTURE))).unwrap();
 		let info = decoder.info();
@@ -895,5 +978,24 @@ mod tests {
 		let decoded = picture(&sample, super::super::check_dimensions).unwrap();
 		assert_eq!((decoded.width, decoded.height), (1920, 3840));
 		assert!(decoded.is_valid());
+	}
+
+	#[test]
+	fn webm_attachment_decodes_and_seeks() {
+		let bytes = include_bytes!("../../../../apps/desktop/tests/fixtures/video.webm");
+		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(bytes.as_slice()))).unwrap();
+		assert_eq!((decoder.info().width, decoder.info().height), (320, 180));
+		let Some(Sample::Video { picture, .. }) =
+			wait_for_sample(&mut decoder, Decoder::poll_video)
+		else {
+			panic!("no frame");
+		};
+		assert!(picture.is_valid());
+		decoder.seek(1.0).unwrap();
+		let Some(Sample::Video { pts, .. }) = wait_for_sample(&mut decoder, Decoder::poll_video)
+		else {
+			panic!("no frame after seek");
+		};
+		assert!((0.9..1.2).contains(&pts), "{pts}");
 	}
 }

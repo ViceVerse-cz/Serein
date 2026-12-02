@@ -312,6 +312,7 @@ mod tests {
 	fn channel(id: Id, kind: u8, parent: Option<Id>) -> Channel {
 		Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id,
 			guild: Some(Id(1)),
@@ -345,6 +346,7 @@ mod tests {
 				webhook: false,
 				kind: Default::default(),
 				discriminator: 0,
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 			},
@@ -363,6 +365,7 @@ mod tests {
 			kind: 0,
 			reply_deleted: false,
 			forwarded: false,
+			forward_origin: None,
 			interaction: None,
 			unsupported: false,
 			extra_content: Default::default(),

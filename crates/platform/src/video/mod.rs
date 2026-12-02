@@ -21,7 +21,7 @@ mod apple;
 #[cfg(target_os = "macos")]
 mod mp4;
 #[cfg(target_os = "macos")]
-pub use apple::Decoder;
+pub use apple::{Decoder, Surface};
 
 /// Hardware-backed decoding of one live H.264 elementary stream (camera or Go Live).
 /// Windows uses the Media Foundation decoder with a DXGI device manager when available,
@@ -57,12 +57,12 @@ pub fn check_live_dimensions(width: u32, height: u32) -> Result<(), &'static str
 }
 
 /// One decoded live picture.
-pub type LiveFrame = Picture;
+pub type LiveFrame<'a> = Picture<&'a [u8]>;
 
 /// Receives live pictures from the decoder's own thread, in decode order.
-pub type LiveSink = Box<dyn Fn(LiveFrame) + Send + Sync>;
+pub type LiveSink = Box<dyn Fn(LiveFrame<'_>) + Send + Sync>;
 /// Preserves the caller's opaque millisecond tag through asynchronous decoding.
-pub type TimedLiveSink = Box<dyn Fn(LiveFrame, u64) + Send + Sync>;
+pub type TimedLiveSink = Box<dyn Fn(LiveFrame<'_>, u64) + Send + Sync>;
 
 #[cfg(target_os = "linux")]
 mod gst;
@@ -100,8 +100,20 @@ pub struct Info {
 }
 
 pub enum Sample {
-	Video { pts: f64, picture: Picture },
-	Audio { pts: f64, frames: Vec<[f32; 2]> },
+	Video {
+		pts: f64,
+		picture: Picture,
+	},
+	/// A picture left on the decoder's surface; only after [`Decoder::surfaces`] asked.
+	#[cfg(target_os = "macos")]
+	Surface {
+		pts: f64,
+		surface: Surface,
+	},
+	Audio {
+		pts: f64,
+		frames: Vec<[f32; 2]>,
+	},
 }
 
 // These backends read tracks independently. Linux must yield when a sibling pipeline

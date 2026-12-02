@@ -71,6 +71,12 @@ impl HostInfo {
 				Capability::ExternalNavigation,
 				Capability::ContextMenus,
 				Capability::InterfaceTweaks,
+				Capability::InterfaceUi,
+				Capability::StartScreen,
+				Capability::LocalMessages,
+				Capability::BackgroundEffects,
+				Capability::MessageAlternatives,
+				Capability::ComposerStatus,
 			],
 			app_events: &[
 				AppEventKind::Ready,

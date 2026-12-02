@@ -80,10 +80,19 @@ The native attachment video adapter also uses **symphonia-codec-aac 0.6.1**
 `assets/licenses/audio/source` and `assets/licenses/audio/PROVENANCE.md`, alongside
 the other Symphonia codecs, and ship through the same package copy step.
 
+Composer spell checking uses **spellbook 0.4.2** (MPL-2.0), a Hunspell-compatible checker, and
+**whatlang 0.18.0** (MIT) for language detection. The unmodified spellbook source archive and its
+MPL text are in `assets/licenses/files/spellbook-0.4.2.crate` and
+`assets/licenses/files/spellbook-0.4.2-LICENSE`. That source remains under its original MPL-2.0
+terms, separately from Serein source. The whatlang MIT text, from its v0.18.0 tag, is in
+`assets/licenses/files/whatlang-0.18.0-LICENSE`; `Cargo.lock` records both archive checksums.
+Dictionaries are not bundled: system Hunspell files are read in place, and LibreOffice
+dictionaries are downloaded at runtime under their own licenses.
+
 The egui main experiment pins the egui/eframe ecosystem to upstream commit
-`c61b45f6570465f6445d6fc4251d1395db440223` (version 0.37.0, MIT OR Apache-2.0).
+`41a2b3f6910861d61018ca7b57090827191f124a` (version 0.37.0, MIT OR Apache-2.0).
 It adds unicode-properties 0.1.5 ((MIT OR Apache-2.0) AND Unicode-3.0) and updates glifo to
-0.5.0, vello_common/vello_cpu to 0.4.0 and fearless_simd to 1.2.0 with fearless_simd_macros
+0.5.0, vello_common/vello_cpu to 0.4.0 and fearless_simd to 1.3.0 with fearless_simd_macros
 0.1.0 (Apache-2.0 OR MIT). Text shaping uses harfrust 0.15.0 (MIT) and skrifa 0.49.0 with
 read-fonts 0.46.0 (MIT OR Apache-2.0). Epaint
 bundled fonts and their separate license obligations are unchanged. Clipboard support is
@@ -96,8 +105,8 @@ redistributed.
 
 The locally patched **eframe, egui, egui-wgpu, egui-winit, egui_system_font_provider and
 epaint 0.37.0** (MIT OR Apache-2.0, upstream commit
-`c61b45f6570465f6445d6fc4251d1395db440223`, source
-<https://github.com/emilk/egui/tree/c61b45f6570465f6445d6fc4251d1395db440223/crates>)
+`41a2b3f6910861d61018ca7b57090827191f124a`, source
+<https://github.com/emilk/egui/tree/41a2b3f6910861d61018ca7b57090827191f124a/crates>)
 retain their licenses under `vendor/egui`. Unmerged upstream pull requests, Serein's
 Windows-only repaint changes (window moves and raw mouse motion), clipboard fallback/logging
 fixes, Wayland image paste, an opt-in epaint direction/cluster-map and layout-generation API
@@ -147,7 +156,7 @@ Its unmodified registry-release license is retained at
 checksum. The macro generates existing ICU lifetime bindings during compilation;
 its compiler implementation is not a runtime component of Serein.
 
-Core components include egui/eframe/wgpu (MIT OR Apache-2.0), Tokio (MIT), serde (MIT OR Apache-2.0), wreq and wreq-util (Apache-2.0) over btls/tokio-btls/btls-sys (Apache-2.0, MIT OR Apache-2.0, MIT) with statically linked BoringSSL (its composite license is retained at `assets/licenses/dependencies/boringssl-LICENSE`), tokio-tungstenite/tungstenite (MIT OR Apache-2.0 / MIT), Wry (MIT OR Apache-2.0), keyring (MIT OR Apache-2.0), and rusqlite (MIT) with SQLite (public domain). Consult the resolved inventory for precise expressions and native transitive dependencies, including BoringSSL notices, Unicode data, and egui’s font licenses.
+Core components include egui/eframe/wgpu (MIT OR Apache-2.0), Tokio (MIT), serde (MIT OR Apache-2.0), wreq and wreq-util (Apache-2.0, pinned upstream git revisions) over btls/tokio-btls/btls-sys (Apache-2.0, MIT OR Apache-2.0, MIT) with statically linked BoringSSL (its composite license is retained at `assets/licenses/dependencies/boringssl-LICENSE`), the Chromium Root Store via chromium-roots (BSD-3-Clause), tokio-tungstenite/tungstenite (MIT OR Apache-2.0 / MIT), Wry (MIT OR Apache-2.0), qrcodegen (MIT), keyring (MIT OR Apache-2.0), and rusqlite (MIT) with SQLite (public domain). Consult the resolved inventory for precise expressions and native transitive dependencies, including BoringSSL notices, Unicode data, and egui’s font licenses.
 
 System frameworks and runtimes (Metal, WebKit/WKWebView, WebView2, GTK/WebKitGTK, OS credential stores) are supplied under their vendors’ terms and are not relicensed here. Text-mode packages contain no libdave, Opus, camera, or microphone implementation. No Discord logos, proprietary fonts, official client binaries/source, or emoji collection are redistributed. Abaddon and Discord Userdoccers were consulted as protocol evidence; no implementation source was copied.
 
@@ -206,6 +215,19 @@ strength_reduce 0.2.4 and transpose 0.2.3. Their license declarations and retain
 texts/notices are recorded in docs/dependency-versions.md and
 assets/licenses/voice/PROVENANCE.md and staged by the existing voice packager.
 
+The optional DeepFilterNet microphone suppressor is `crates/deepfilternet`, Serein's Rust
+port of the real-time path of **DeepFilterNet** (MIT OR Apache-2.0, Hendrik Schröter and
+contributors). Its framing, feature and gain code follows `libDF` from
+[ismailivanov/DeepFilterNetPlus](https://github.com/ismailivanov/DeepFilterNetPlus) commit
+`2dc5273d16e1e3769527ad0740654c5ccde581cc`, a maintained fork of
+[Rikorose/DeepFilterNet](https://github.com/Rikorose/DeepFilterNet). The embedded weights
+are the tensors of that project's **DeepFilterNet3** ONNX model, reordered by
+`tools/generate-deepfilternet-weights.py` and covered by the same license. The port adds
+no locked package: it uses the realfft and bytemuck releases already listed. The
+DeepFilterNet license texts are retained unmodified in `assets/licenses/voice/`; its
+`PROVENANCE.md` records their sources and the model and weight hashes. No model or SDK is
+downloaded at runtime.
+
 Optional screen sharing adds **screencapturekit 10.0.3** (MIT OR Apache-2.0) on macOS, **windows-capture 2.0.1** (MIT) on Windows and **openh264 / openh264-sys2 0.9.8** (BSD-2-Clause) for source-built Cisco OpenH264 encoding. It reuses **image 0.25.10** (MIT OR Apache-2.0) for bounded scaling. Native frameworks are supplied by the OS. These dependencies stay behind the existing voice feature. Unmodified available license texts and source provenance are retained in `assets/licenses/voice/PROVENANCE.md`; the noted missing binding license text and existing full per-artifact redistribution review remain outstanding.
 
 Camera sending in the macOS build uses **openh264 0.9.8** and
@@ -258,9 +280,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 # Community extension runtime (September 12, 2026)
 
-Wasmi 2.0.0 and its core, collections and IR crates are MIT OR Apache-2.0.
+Wasmi 2.0.4 and its core, collections and IR crates are MIT OR Apache-2.0.
 The upstream license texts at commit `2970aa871cc1001b57b267ccecdcd1e42306199e`
-are bundled under `assets/licenses/files/wasmi-2.0.0-LICENSE-*`.
+are bundled under `assets/licenses/files/wasmi-2.0.0-LICENSE-*`; they are unchanged at the
+2.0.4 tag (`54af418101da4183aef27a1c6b5b12d8a92338be`, rechecked November 30, 2026).
 Wasmparser 0.228.0 is used under its MIT option; its upstream license at
 `e66235859a6ec0502bf6f9dcc358953eda4cafcc` is bundled alongside it.
 New transitive foldhash 0.1.5, hashbrown 0.15.5, spin 0.9.9 and

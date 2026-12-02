@@ -92,6 +92,12 @@ your-account = あなたのアカウント
 reconnecting = 再接続中…
 hide-chat = チャットを非表示にする
 show-chat = チャットを表示する
+guild-folders-mentions-above = 上の未読メンションに移動
+guild-folders-mentions-below = 下の未読メンションに移動
+settings-text-sizes = 文字サイズ
+settings-text-size-chat = チャットメッセージ
+settings-text-size-channels = チャンネル一覧
+settings-text-size-members = メンバー一覧
 search-conversation = この会話を検索
 show-member-list = メンバーリストを表示
 pinned-messages = 固定メッセージ
@@ -312,7 +318,14 @@ attachments-media-menu-unavailable-for-synthetic-attachments = 合成アタッ�
 # Context: open_original
 attachments-open-original-open-original = オリジナルを開く…
 # Context: pending_card
+attachments-mark-spoiler = 添付ファイルをネタバレとしてマーク
+attachments-remove-spoiler = ネタバレ指定を解除
+attachments-spoiler-label = ネタバレ
 attachments-pending-card-remove-attachment = 添付ファイルを削除する
+# Context: pending_viewer
+attachments-pending-viewer-full-size-unavailable = フルサイズのプレビューを表示できません
+attachments-pending-viewer-loading = フルサイズの画像を読み込み中…
+attachments-pending-viewer-close = 閉じる (Esc)
 attachments-loading-card-preparing = 準備中…
 # Context: show_status
 attachments-show-status-cancel-download = ダウンロードをキャンセルする
@@ -929,6 +942,12 @@ extensions-ui-card-body-enabled = 有効
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = この拡張機能とそのローカル データの削除を完了します。
 # Context: card_body
 extensions-ui-card-body-open-tool = ツールを開く
+# Context: card_body
+extensions-ui-card-body-ungrouped = 項目をグループ化せずに表示
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = このプラグインの項目を Extensions や Tools の下ではなく、メニュー、メッセージのツールバー、入力バーに直接置きます。
+# Context: settings
+extensions-ui-plugin-bar-left = プラグインのボタンを入力欄の左に置く
 # Context: card_body
 extensions-ui-card-body-plugin = プラグイン
 # Context: card_body
@@ -1656,20 +1675,14 @@ main-restoring-screen-use-a-different-account = 別のアカウントを使用�
 main-restoring-screen-welcome-back = おかえり
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = 保存されたアカウント
-# Context: sign_in_consent
-main-sign-in-consent-passwords-and-2fa-stay-on-discord-s-own-login-page = パスワードと 2FA は Discord 自体のログイン ページに残ります。セッション トークンのみが OS 資格情報ストアに保持されます。
 # Context: sign_in_disclosures
 main-sign-in-disclosures-about-serein = セレインについて
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = このトークンで接続します
 # Context: sign_in_disclosures
-main-sign-in-disclosures-for-owners-who-already-hold-a-valid-discord-session-token = サインインした別の Serein インストールなどから、すでに有効な Discord セッション トークンを保持しているオーナーの場合。ここではパスワードと 2FA は決して使用されません。これにより、Discord がホストするログイン ページが完全にバイパスされます。
-# Context: sign_in_disclosures
 main-sign-in-disclosures-forget-saved-login = 保存したログイン情報を忘れる
 # Context: sign_in_disclosures
 main-sign-in-disclosures-session-token = セッショントークン
-# Context: sign_in_disclosures
-main-sign-in-disclosures-sign-in-with-a-session-token = セッショントークンを使用してサインインする
 # Context: sign_in_header
 main-sign-in-header-continue-with-a-saved-account-or-sign-in-with-another = 保存したアカウントで続行するか、別のアカウントでサインインします。
 # Context: sign_in_header
@@ -2084,8 +2097,6 @@ profile-edit-show-you-have-unsaved-changes = 未保存の変更があります�
 profiles-activity-card-activity-options = アクティビティのオプション
 # Context: activity_card
 profiles-activity-card-copy-activity = コピーアクティビティ
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify を聴く
 # Context: activity_row
 profiles-activity-row-show = 見せる
 # Context: activity_verb
@@ -2140,6 +2151,7 @@ profiles-more-menu-unblock = ブロックを解除する
 profiles-more-menu-unmute = ミュートを解除する
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = 残りの役割を表示
+profiles-role-chips-add-role = ロールを追加
 # Context: server_tag
 profiles-server-tag-server = サーバ
 # Context: server_tag
@@ -3028,6 +3040,7 @@ server-menu-header-reconnect-to-manage-this-server = このサーバーを管理
 server-menu-header-server-menu = サーバーメニュー
 # Context: leave_item
 server-menu-leave-item-leave-server = サーバーから離れる
+server-menu-copy-id-item-copy-server-id = サーバーIDをコピー
 # Context: read_item
 server-menu-read-item-mark-as-read = 既読としてマーク
 # Context: all_read_item
@@ -3107,6 +3120,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
     @everyone · すべてのサーバーメンバーに適用されます
 # Context: list
 server-roles-list-delete-role = 役割の削除
+server-roles-list-copy-role-id = ロールIDをコピー
 # Context: list
 server-roles-list-edit-role = 役割の編集
 # Context: list
@@ -3479,12 +3493,6 @@ settings-activity-reading-programs = 実行中のプログラムを読み込ん�
 settings-activity-no-matching-programs = 一致するプログラムは実行されていません。
 # Context: activity_settings
 settings-activity-add-game = ゲームを追加
-# Context: appearance_menu
-settings-appearance-menu-display = 画面
-# Context: appearance_menu
-settings-appearance-menu-mode = モード
-# Context: appearance_menu
-settings-appearance-menu-theme = テーマ
 # Context: appearance_settings
 settings-appearance-settings-accent = アクセント
 # Context: appearance_settings
@@ -4315,6 +4323,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = プッシュして話す
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = 通話を切り替える前に確認する
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = 現在の通話を退出して別の通話に参加する前に確認します。
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = マイクが拾うスピーカーの音声を減らします。
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = キーボード、ファン、室内のノイズをマイクから除去します。
@@ -4803,6 +4815,14 @@ text-menu-cut = 切り取り
 text-menu-copy = コピー
 text-menu-paste = 貼り付け
 text-menu-select-all = すべて選択
+# Context: text_menu
+spelling-no-suggestions = 候補なし
+# Context: text_menu
+spelling-add-to-dictionary = 辞書に追加
+# Context: text_menu
+spelling-check-spelling = スペルチェック
+# Context: text_menu
+spelling-languages = 言語
 # Context: media_box
 forum-composer-attached-files = 添付ファイル { $count } 件
 forum-composer-remove-file = { $file } を削除
@@ -4927,3 +4947,21 @@ moderation-delete-week = 過去7日間
 moderation-confirm-timeout = タイムアウト
 # Context: moderation
 moderation-confirm-ban = BAN
+
+## crates/ui/src/interface_ui.rs
+# Context: interface_tree
+interface-ui-empty = このプラグインにはまだ表示するものがありません。
+
+group-add-title = DMに友達を追加
+group-add-subtitle = このグループに追加する友達を選んでください。
+group-add-full = このグループは上限の10人に達しています。
+group-add-confirm = 友達を追加
+
+# Context: folded_messages
+timeline-folded-blocked-messages = ブロックしたメッセージ{ $count }件
+# Context: folded_messages
+timeline-folded-ignored-messages = 無視したメッセージ{ $count }件
+# Context: folded_messages
+timeline-folded-messages-show = メッセージを表示
+# Context: folded_messages
+timeline-folded-messages-hide = メッセージを非表示

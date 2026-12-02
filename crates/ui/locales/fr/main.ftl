@@ -92,6 +92,12 @@ your-account = Votre compte
 reconnecting = Reconnexion…
 hide-chat = Masquer la discussion
 show-chat = Afficher le chat
+guild-folders-mentions-above = Aller aux mentions non lues au-dessus
+guild-folders-mentions-below = Aller aux mentions non lues en dessous
+settings-text-sizes = Taille du texte
+settings-text-size-chat = Messages du chat
+settings-text-size-channels = Liste des salons
+settings-text-size-members = Liste des membres
 search-conversation = Rechercher cette conversation
 show-member-list = Afficher la liste des membres
 pinned-messages = Messages épinglés
@@ -311,7 +317,14 @@ attachments-media-menu-unavailable-for-synthetic-attachments = Indisponible pour
 # Context: open_original
 attachments-open-original-open-original = Ouvrir l'original…
 # Context: pending_card
+attachments-mark-spoiler = Marquer la pièce jointe comme spoiler
+attachments-remove-spoiler = Retirer le marquage spoiler
+attachments-spoiler-label = Spoiler
 attachments-pending-card-remove-attachment = Supprimer la pièce jointe
+# Context: pending_viewer
+attachments-pending-viewer-full-size-unavailable = Aperçu en taille réelle indisponible
+attachments-pending-viewer-loading = Chargement de l’image en taille réelle…
+attachments-pending-viewer-close = Fermer (Esc)
 attachments-loading-card-preparing = Préparation…
 # Context: show_status
 attachments-show-status-cancel-download = Annuler le téléchargement
@@ -928,6 +941,12 @@ extensions-ui-card-body-enabled = Activé
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Terminez la suppression de cette extension et de ses données locales.
 # Context: card_body
 extensions-ui-card-body-open-tool = Ouvrir l'outil
+# Context: card_body
+extensions-ui-card-body-ungrouped = Afficher les entrées séparément
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Placer les entrées de ce plugin directement dans les menus, la barre du message et la barre de saisie au lieu de sous son nom dans Extensions ou Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Boutons des plugins à gauche
 # Context: card_body
 extensions-ui-card-body-plugin = Plugin
 # Context: card_body
@@ -1655,20 +1674,14 @@ main-restoring-screen-use-a-different-account = Utiliser un autre compte
 main-restoring-screen-welcome-back = Content de te revoir
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = Comptes enregistrés
-# Context: sign_in_consent
-main-sign-in-consent-passwords-and-2fa-stay-on-discord-s-own-login-page = Les mots de passe et 2FA restent sur la propre page de connexion de Discord ; seul le jeton de session est conservé dans le magasin d'informations d'identification de votre système d'exploitation.
 # Context: sign_in_disclosures
 main-sign-in-disclosures-about-serein = À propos de Serein
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = Connectez-vous avec ce jeton
 # Context: sign_in_disclosures
-main-sign-in-disclosures-for-owners-who-already-hold-a-valid-discord-session-token = Pour les propriétaires qui détiennent déjà un jeton de session Discord valide, par exemple provenant d'une autre installation Serein connectée. Les mots de passe et 2FA ne sont jamais utilisés ici ; cela contourne entièrement la page de connexion hébergée par Discord.
-# Context: sign_in_disclosures
 main-sign-in-disclosures-forget-saved-login = Oublier la connexion enregistrée
 # Context: sign_in_disclosures
 main-sign-in-disclosures-session-token = Jeton de session
-# Context: sign_in_disclosures
-main-sign-in-disclosures-sign-in-with-a-session-token = Connectez-vous avec un jeton de session
 # Context: sign_in_header
 main-sign-in-header-continue-with-a-saved-account-or-sign-in-with-another = Continuez avec un compte enregistré ou connectez-vous avec un autre.
 # Context: sign_in_header
@@ -2083,8 +2096,6 @@ profile-edit-show-you-have-unsaved-changes = Vous avez des modifications non enr
 profiles-activity-card-activity-options = Options d'activité
 # Context: activity_card
 profiles-activity-card-copy-activity = Activité de copie
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Écoute Spotify
 # Context: activity_row
 profiles-activity-row-show = Montre
 # Context: activity_verb
@@ -2139,6 +2150,7 @@ profiles-more-menu-unblock = Débloquer
 profiles-more-menu-unmute = Activer le son
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Afficher les rôles restants
+profiles-role-chips-add-role = Ajouter un rôle
 # Context: server_tag
 profiles-server-tag-server = serveur
 # Context: server_tag
@@ -3027,6 +3039,7 @@ server-menu-header-reconnect-to-manage-this-server = Reconnectez-vous pour gére
 server-menu-header-server-menu = Menu du serveur
 # Context: leave_item
 server-menu-leave-item-leave-server = Quitter le serveur
+server-menu-copy-id-item-copy-server-id = Copier l'ID du serveur
 # Context: read_item
 server-menu-read-item-mark-as-read = Marquer comme lu
 # Context: all_read_item
@@ -3106,6 +3119,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = A
     @tout le monde · s'applique à tous les membres du serveur
 # Context: list
 server-roles-list-delete-role = Supprimer le rôle
+server-roles-list-copy-role-id = Copier l'ID du rôle
 # Context: list
 server-roles-list-edit-role = Modifier le rôle
 # Context: list
@@ -3478,12 +3492,6 @@ settings-activity-reading-programs = Lecture des programmes en cours…
 settings-activity-no-matching-programs = Aucun programme correspondant n'est en cours d'exécution.
 # Context: activity_settings
 settings-activity-add-game = Ajouter le jeu
-# Context: appearance_menu
-settings-appearance-menu-display = Afficher
-# Context: appearance_menu
-settings-appearance-menu-mode = Mode
-# Context: appearance_menu
-settings-appearance-menu-theme = Thème
 # Context: appearance_settings
 settings-appearance-settings-accent = Accent
 # Context: appearance_settings
@@ -4321,6 +4329,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Pousser pour parler
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Confirmer avant de changer d'appel
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Demander avant de quitter votre appel en cours pour en rejoindre un autre.
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Réduisez le son du haut-parleur capté par votre microphone.
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = Supprime le bruit du clavier, du ventilateur et de la pièce de votre microphone.
@@ -4817,6 +4829,14 @@ text-menu-cut = Couper
 text-menu-copy = Copier
 text-menu-paste = Coller
 text-menu-select-all = Tout sélectionner
+# Context: text_menu
+spelling-no-suggestions = Aucune suggestion
+# Context: text_menu
+spelling-add-to-dictionary = Ajouter au dictionnaire
+# Context: text_menu
+spelling-check-spelling = Correcteur orthographique
+# Context: text_menu
+spelling-languages = Langues
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } fichier joint
@@ -4944,3 +4964,37 @@ moderation-delete-week = 7 derniers jours
 moderation-confirm-timeout = Exclure
 # Context: moderation
 moderation-confirm-ban = Bannir
+
+## crates/ui/src/interface_ui.rs
+# Context: interface_tree
+interface-ui-empty = Ce module n'a encore rien à afficher.
+
+group-add-title = Ajouter des amis au DM
+group-add-subtitle = Choisissez un ami à ajouter à ce groupe.
+group-add-full = Ce groupe a atteint la limite de 10 personnes.
+group-add-confirm = Ajouter un ami
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } message bloqué
+       *[other] { $count } messages bloqués
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } message ignoré
+       *[other] { $count } messages ignorés
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Afficher le message
+       *[other] Afficher les messages
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Masquer le message
+       *[other] Masquer les messages
+    }

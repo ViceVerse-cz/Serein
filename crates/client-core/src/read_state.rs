@@ -1056,6 +1056,7 @@ mod navigation_tests {
 			id: Id(id),
 			channel: Id(1),
 			author: User {
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 				id: Id(9),
@@ -1081,6 +1082,7 @@ mod navigation_tests {
 			reply_deleted: false,
 			interaction: None,
 			forwarded: false,
+			forward_origin: None,
 			kind: 0,
 			unsupported: false,
 			components: vec![],
@@ -1102,6 +1104,7 @@ mod navigation_tests {
 			selected: Some(Id(1)),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -1995,6 +1998,7 @@ mod navigation_tests {
 
 		let mut incoming = message(502);
 		incoming.author = model::User {
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 			id: Id(999),

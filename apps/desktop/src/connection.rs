@@ -307,6 +307,9 @@ impl Connection {
                 emit_event(&send, &typing_send, Envelope {generation,event}, &ctx)
             };
             let result=async {
+                // As the desktop client loads its page before anything else, so the identity
+                // names the current web build from the first request on.
+                discord_api::ensure_build_number(&api_proxy).await;
                 let api=DiscordApi::with_proxy(secret.clone(), api_proxy)?.reporting_expiry(api_expiry);
                 // The Gateway identify below carries the installation ID once Discord has issued one.
                 api.ensure_installation().await;
@@ -2853,6 +2856,7 @@ mod tests {
 			generation: 1,
 			event: client_core::Event::ChannelCreated(model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: model::Id(id),
 				guild: Some(model::Id(1)),
@@ -3148,6 +3152,7 @@ mod tests {
 			discriminator: 0,
 			kind: Default::default(),
 			webhook: false,
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 		};
@@ -3162,6 +3167,7 @@ mod tests {
 				.enumerate()
 				.map(|(index, kind)| Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(11 + index as u64),
 					guild: None,
