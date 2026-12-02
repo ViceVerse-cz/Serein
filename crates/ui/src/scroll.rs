@@ -20,9 +20,12 @@ struct TouchpadState {
 	/// queue may still hold an old swipe, or a notch from before a zoom, so its output stays
 	/// suppressed.
 	notch: bool,
+	/// The scroll area that took the queue's movement, and its outer rect.
+	receiver: Option<(egui::Id, Rect)>,
 }
 
-/// How far the pointer may drift before queued movement stops belonging to its scroll area.
+/// Before a scroll area has taken any of the queue, how far the pointer may drift before the
+/// queued movement stops belonging to the area under it.
 const QUEUE_ORIGIN_SLOP: f32 = 4.0;
 
 /// egui's wheel modifier latch. Between a gesture's `TouchPhase::Start` and `End`, a released
@@ -47,8 +50,8 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 	let latch_key = egui::Id::unique(WHEEL_LATCH_KEY);
 	let before: WheelLatch = ctx.data(|d| d.get_temp(latch_key)).unwrap_or_default();
 	let mut latch = before;
-	let (incoming, zoomed, zooming, cancelled) = ctx.input(|input| {
-		let (incoming, zoom) =
+	let (incoming, paged, zoomed, zooming, cancelled) = ctx.input(|input| {
+		let (incoming, paged, zoom) =
 			instant_wheel_delta(&input.raw.events, options, page_height, time, &mut latch);
 		let zooming = zoom == Some(true)
 			|| (latch.touch.is_some() && latch.modifiers.matches_any(options.zoom_modifier));
@@ -61,7 +64,7 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 				}
 			)
 		});
-		(incoming, zoom.is_some(), zooming, cancelled)
+		(incoming, paged, zoom.is_some(), zooming, cancelled)
 	});
 	if latch != before {
 		ctx.data_mut(|d| d.insert_temp(latch_key, latch));
@@ -73,6 +76,8 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 				unit,
 				delta,
 				source,
+				// A gesture's start and end events carry no movement to classify.
+				phase: egui::TouchPhase::Move,
 				..
 			} => match source {
 				egui::MouseWheelSource::Trackpad | egui::MouseWheelSource::Momentum => true,
@@ -104,6 +109,7 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 		let mut wheel_units = input.raw.events.iter().filter_map(|event| match event {
 			egui::Event::MouseWheel {
 				source: egui::MouseWheelSource::Wheel,
+				phase: egui::TouchPhase::Move,
 				unit,
 				..
 			} => Some(*unit),
@@ -173,16 +179,33 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 		state.accumulator = egui::Vec2::ZERO;
 	}
 	let hover = ctx.input(|i| i.pointer.hover_pos());
+	// The scroll area that took the previous frame's movement owns the rest of the queue.
+	let frame = ctx.cumulative_frame_nr();
+	let taker = egui::scroll_area::WheelConsumer::load(ctx).filter(|c| c.frame + 1 == frame);
+	if let Some(taker) = taker {
+		if !state.notch && state.receiver.is_some_and(|(id, _)| id != taker.id) {
+			// Another scroll area, such as an embed inside the first one, took the movement.
+			state.accumulator = egui::Vec2::ZERO;
+		}
+		state.receiver = Some((taker.id, taker.rect));
+	}
 	// Notches follow egui, whose smoothing goes to whatever is hovered: only a swipe queue
 	// belongs to the place it started.
-	if !state.notch
-		&& !match (hover, state.origin) {
+	let left = match state.receiver {
+		Some((_, rect)) => !hover.is_some_and(|hover| rect.contains(hover)),
+		None => !match (hover, state.origin) {
 			(Some(hover), Some(origin)) => hover.distance(origin) <= QUEUE_ORIGIN_SLOP,
 			(hover, origin) => hover == origin,
-		} {
+		},
+	};
+	if !state.notch && left {
 		// The pointer moved to what may be another scroll area. Neither it nor a new swipe
 		// there may receive the old swipe's remaining movement.
 		state.accumulator = egui::Vec2::ZERO;
+	}
+	if state.accumulator == egui::Vec2::ZERO {
+		// A new swipe belongs to whichever area takes it.
+		state.receiver = None;
 	}
 	if incoming != egui::Vec2::ZERO {
 		state.origin = hover;
@@ -212,7 +235,13 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 		} else {
 			egui::Vec2::ZERO
 		};
-		state.accumulator += incoming - eased;
+		// Like egui, a smoothed notch scrolls at most a page per event; unsmoothed, it all lands.
+		let queue = if state.notch && preferences.smooth_scrolling {
+			paged
+		} else {
+			incoming
+		};
+		state.accumulator += queue - eased;
 		// Smoothing spreads one gesture across frames, so the queue is bounded.
 		// With smoothing off the whole event is delivered below and must not be clipped.
 		if preferences.smooth_scrolling {
@@ -222,8 +251,8 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 			}
 		}
 
-		let dt_clamped = dt.clamp(1.0 / 240.0, 0.05);
-		let frame = ctx.cumulative_frame_nr();
+		// Frame time scales the cap at any refresh rate; a long stall still counts as 50 ms.
+		let dt_clamped = dt.clamp(1.0 / 1000.0, 0.05);
 		let step = if !preferences.smooth_scrolling {
 			let d = state.accumulator;
 			state.accumulator = egui::Vec2::ZERO;
@@ -255,7 +284,7 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 				state.accumulator = egui::Vec2::ZERO;
 				d
 			} else {
-				let frame_ratio = (dt_clamped / (1.0 / 60.0)).clamp(0.25, 1.5);
+				let frame_ratio = (dt_clamped / (1.0 / 60.0)).min(1.5);
 				let max_step = (page_height * 0.25).clamp(120.0, 160.0) * frame_ratio / speed;
 				let decay = 1.0 - (-dt_clamped / 0.05).exp();
 				let step_len = (len * decay)
@@ -319,8 +348,10 @@ fn instant_wheel_delta(
 	page_height: f32,
 	time: f64,
 	latch: &mut WheelLatch,
-) -> (egui::Vec2, Option<bool>) {
+) -> (egui::Vec2, egui::Vec2, Option<bool>) {
 	let mut total = egui::Vec2::ZERO;
+	// What egui would not scroll: it limits each line event to a page.
+	let mut excess = egui::Vec2::ZERO;
 	// `None` without zoom events, otherwise whether the batch's last wheel event zooms.
 	// Movement before a zoom is dropped; ordinary movement after its end still scrolls.
 	let mut zoom = None;
@@ -329,6 +360,7 @@ fn instant_wheel_delta(
 		if matches!(event, egui::Event::Zoom(_)) {
 			// A native pinch is no wheel event, but it still ends the swipe before it.
 			total = egui::Vec2::ZERO;
+			excess = egui::Vec2::ZERO;
 			zoom.get_or_insert(false);
 			continue;
 		}
@@ -355,6 +387,7 @@ fn instant_wheel_delta(
 		}
 		if *phase != egui::TouchPhase::Move && modifiers.matches_any(zoom_modifier) {
 			total = egui::Vec2::ZERO;
+			excess = egui::Vec2::ZERO;
 			zoom = Some(true);
 		}
 		match phase {
@@ -373,6 +406,7 @@ fn instant_wheel_delta(
 				// egui drops the cancelled gesture's movement, including this frame's.
 				*latch = WheelLatch::default();
 				total = egui::Vec2::ZERO;
+				excess = egui::Vec2::ZERO;
 				continue;
 			}
 			egui::TouchPhase::Move => {}
@@ -386,28 +420,36 @@ fn instant_wheel_delta(
 		let modifiers = latch.modifiers;
 		if modifiers.matches_any(zoom_modifier) {
 			total = egui::Vec2::ZERO;
+			excess = egui::Vec2::ZERO;
 			zoom = Some(true);
 			continue;
 		}
 		if zoom.is_some() {
 			zoom = Some(false);
 		}
-		let mut delta = match unit {
-			egui::MouseWheelUnit::Point => *delta,
-			egui::MouseWheelUnit::Line => options.line_scroll_speed * *delta,
-			egui::MouseWheelUnit::Page => page_height * *delta,
+		let (mut delta, mut over) = match unit {
+			egui::MouseWheelUnit::Point => (*delta, egui::Vec2::ZERO),
+			egui::MouseWheelUnit::Line => {
+				let full = options.line_scroll_speed * *delta;
+				let page = egui::Vec2::splat(page_height);
+				(full, full - full.clamp(-page, page))
+			}
+			egui::MouseWheelUnit::Page => (page_height * *delta, egui::Vec2::ZERO),
 		};
 		let horizontal = modifiers.matches_any(options.horizontal_scroll_modifier);
 		let vertical = modifiers.matches_any(options.vertical_scroll_modifier);
 		if horizontal && !vertical {
 			delta = egui::vec2(delta.x + delta.y, 0.0);
+			over = egui::vec2(over.x + over.y, 0.0);
 		}
 		if !horizontal && vertical {
 			delta = egui::vec2(0.0, delta.x + delta.y);
+			over = egui::vec2(0.0, over.x + over.y);
 		}
 		total += delta;
+		excess += over;
 	}
-	(total, zoom)
+	(total, total - excess, zoom)
 }
 /// Chromium / Discord default: 3 wheel lines times 40 px. winit reports one notch as `LineDelta` 1.0.
 pub const DISCORD_LINE_SCROLL_SPEED: f32 = 120.0;
@@ -1005,6 +1047,111 @@ mod tests {
 			notch.y,
 			rest.y
 		);
+
+		// A free-spinning wheel right after a swipe scrolls at most a page, as in egui.
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		run(&ctx, 0.1, vec![wheel(0.5, egui::MouseWheelSource::Unknown)]);
+		let mut spun = run(
+			&ctx,
+			0.1 + 1.0 / 60.0,
+			vec![wheel(20.0, egui::MouseWheelSource::Wheel)],
+		);
+		for frame in 2..120 {
+			spun += run(&ctx, 0.1 + f64::from(frame) / 60.0, vec![]);
+		}
+		assert!(
+			(spun.y - 600.0).abs() < 1.0,
+			"a 20-line spin after a swipe moved {}, not one 600pt page",
+			spun.y
+		);
+
+		// A touchpad gesture's end in the same batch does not make a mouse notch a swipe.
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let ended = run(
+			&ctx,
+			0.1,
+			vec![
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::Vec2::ZERO,
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::End,
+					source: egui::MouseWheelSource::Trackpad,
+				},
+				wheel(1.0, egui::MouseWheelSource::Wheel),
+			],
+		);
+		assert!(
+			ended.y > 0.0 && ended.y < 120.0,
+			"a notch beside a gesture end must be smoothed, moved {}",
+			ended.y
+		);
+	}
+
+	#[test]
+	fn queued_swipe_stays_with_the_scroll_area_that_took_it() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		// Two side-by-side scroll areas with tall content; returns their offsets.
+		let frame = |time: f64, events: Vec<egui::Event>| {
+			let raw = egui::RawInput {
+				time: Some(time),
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 600.0),
+				)),
+				events,
+				..Default::default()
+			};
+			let mut offsets = [0.0; 2];
+			ctx.run_ui(raw, |ui| {
+				apply_preferences(ui.ctx(), model::ReadingPreferences::default());
+				ui.horizontal_top(|ui| {
+					for (side, offset) in offsets.iter_mut().enumerate() {
+						ui.allocate_ui(egui::vec2(400.0, 500.0), |ui| {
+							*offset = ScrollArea::vertical()
+								.id_salt(("synthetic-side", side))
+								.show(ui, |ui| ui.allocate_space(egui::vec2(380.0, 5000.0)))
+								.state
+								.clamped_offset()
+								.y;
+						});
+					}
+				});
+			})
+			.drop_without_applying_deltas();
+			offsets
+		};
+		let swipe = egui::Event::MouseWheel {
+			unit: egui::MouseWheelUnit::Line,
+			delta: egui::vec2(0.0, -10.25),
+			modifiers: egui::Modifiers::NONE,
+			phase: egui::TouchPhase::Move,
+			source: egui::MouseWheelSource::Unknown,
+		};
+		let at = |x: f32| egui::Event::PointerMoved(egui::pos2(x, 300.0));
+		frame(0.1, vec![at(100.0)]);
+		frame(0.1 + 1.0 / 60.0, vec![at(100.0), swipe.clone()]);
+		let [first, _] = frame(0.1 + 2.0 / 60.0, vec![]);
+		// A small move inside the area keeps the rest of the swipe going.
+		let [moved, _] = frame(0.1 + 3.0 / 60.0, vec![at(110.0)]);
+		assert!(
+			moved > first,
+			"a small move inside the area stopped the swipe at {first}"
+		);
+		// Moving onto the other area drops the rest: neither area takes it.
+		let [left, right] = frame(0.1 + 4.0 / 60.0, vec![at(600.0)]);
+		for n in 5..40 {
+			let [still_left, still_right] = frame(0.1 + f64::from(n) / 60.0, vec![]);
+			assert_eq!(
+				(still_left, still_right),
+				(left, right),
+				"the rest of the swipe kept scrolling after the pointer left"
+			);
+		}
+		assert_eq!(right, 0.0);
 	}
 
 	#[test]
@@ -1197,6 +1344,12 @@ mod tests {
 		assert!(
 			(step_240 - 37.5).abs() < 0.5,
 			"240 Hz cap should scale to 37.5pt, got {step_240}"
+		);
+		// Faster than 240 Hz the cap keeps scaling, so the swipe's speed stays the same.
+		let step_480 = step_for_hz(480.0);
+		assert!(
+			(step_480 - 18.75).abs() < 0.5,
+			"480 Hz cap should scale to 18.75pt, got {step_480}"
 		);
 	}
 
