@@ -19,6 +19,30 @@ pub(crate) fn gain(percent: u16) -> f32 {
 	10f32.powf(db / 20.0)
 }
 
+/// Moves a gain across one 20 ms frame instead of stepping it, which would click while a
+/// volume slider is dragged. The first frame after a reset starts at the requested gain.
+#[derive(Default)]
+pub(crate) struct Ramp(Option<f32>);
+impl Ramp {
+	pub fn reset(&mut self) {
+		self.0 = None;
+	}
+	/// Gain for sample `index` of the frame; call `finish` once the frame is done.
+	pub fn at(&self, target: f32, index: usize) -> f32 {
+		let start = self.0.unwrap_or(target);
+		start + (target - start) * (index + 1) as f32 / 960.0
+	}
+	pub fn finish(&mut self, target: f32) {
+		self.0 = Some(target);
+	}
+	pub fn apply(&mut self, frame: &mut Frame, target: f32) {
+		for (index, sample) in frame.iter_mut().enumerate() {
+			*sample *= self.at(target, index);
+		}
+		self.finish(target);
+	}
+}
+
 const BLOCK: usize = 48;
 const BLOCKS: usize = 960 / BLOCK;
 const CEILING: f32 = 0.98;
@@ -45,6 +69,22 @@ impl Default for Limiter {
 impl Limiter {
 	pub fn reset(&mut self) {
 		*self = Self::default();
+	}
+	/// Ends playback after the last frame: the 1 ms still delayed fades out instead of
+	/// being dropped mid-waveform.
+	pub fn finish(&mut self) -> Option<Frame> {
+		if self.delayed_peak == 0.0 {
+			self.reset();
+			return None;
+		}
+		let mut frame = [0.0; 960];
+		let start = self.gain;
+		for (index, (out, sample)) in frame.iter_mut().zip(self.delayed).enumerate() {
+			let gain = start * (1.0 - (index + 1) as f32 / BLOCK as f32);
+			*out = (sample * gain).clamp(-1.0, 1.0);
+		}
+		self.reset();
+		Some(frame)
 	}
 	pub fn apply(&mut self, frame: &mut Frame) {
 		for sample in frame.iter_mut() {
@@ -133,6 +173,11 @@ mod tests {
 			}
 		}
 		assert!(limiter.gain > 0.9, "gain did not recover: {}", limiter.gain);
+		// The delayed millisecond fades out when playback ends instead of being cut.
+		let tail = limiter.finish().expect("speech was still delayed");
+		assert!(tail[0].abs() > 0.0 && tail[47] == 0.0 && tail[48..].iter().all(|s| *s == 0.0));
+		assert!(tail.iter().all(|s| s.abs() <= CEILING));
+		assert!(limiter.finish().is_none());
 		limiter.reset();
 		let mut silent = [0.0; 960];
 		limiter.apply(&mut silent);

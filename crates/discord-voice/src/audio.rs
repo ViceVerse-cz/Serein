@@ -211,6 +211,9 @@ impl Audio {
 				let mut metrics = Metrics::new(Scope::Audio);
 				let mut streams: Option<(u64, Streams)> = None;
 				let mut echo = echo::Echo::new();
+				// Calls apply speaker volume in the transport; the microphone test applies it here.
+				let mut preview_gain = crate::limiter::Ramp::default();
+				let mut preview_limiter = crate::limiter::Limiter::default();
 				let mut opened_at: Option<Instant> = None;
 				let mut last_selection: Option<Devices> = None;
 				let mut opened_once = false;
@@ -381,6 +384,8 @@ impl Audio {
 					let mut noise_frames = 0;
 					if reset {
 						echo.reset();
+						preview_gain.reset();
+						preview_limiter.reset();
 						active.input_gate = crate::activity::InputGate::default();
 						for _ in 0..8 {
 							let _ = active.input.pop();
@@ -454,7 +459,13 @@ impl Audio {
 									.input_gate
 									.apply(&mut frame, processing.sensitivity_db);
 								if preview {
-									drops += u64::from(active.output.push(frame.into()).is_err());
+									let mut heard = frame;
+									let gain =
+										f32::from(worker_gate.output_gain.load(Ordering::Relaxed))
+											/ 100.0;
+									preview_gain.apply(&mut heard, gain);
+									preview_limiter.apply(&mut heard);
+									drops += u64::from(active.output.push(heard.into()).is_err());
 								} else if audible {
 									drops += u64::from(capture.try_send(frame).is_err());
 								}
@@ -1165,10 +1176,10 @@ impl Playback {
 				self.reference.sample(0.0);
 			}
 		} else {
-			let gain = f32::from(gate.output_gain.load(Ordering::Relaxed)) / 100.0;
+			// Speaker volume and limiting happen before frames reach this callback.
 			for (n, frame) in data.chunks_mut(channels).enumerate() {
 				let at = at + Duration::from_secs_f64(n as f64 / f64::from(self.rate));
-				let sample = amplify(self.sample_at(Some(at)), gain);
+				let sample = self.sample_at(Some(at));
 				frame.fill(T::from_sample(sample));
 				// Reference actual output, including gain, underrun silence and resampling.
 				self.reference.sample(sample);
@@ -1559,7 +1570,7 @@ mod tests {
 	}
 
 	#[test]
-	fn callback_gain_defaults_clamps_and_sanitizes_without_devices() {
+	fn gain_defaults_clamps_and_sanitizes_without_devices() {
 		let audio = audio_without_devices();
 		assert_eq!(audio.gate.input_gain.load(Ordering::Relaxed), 100);
 		assert_eq!(audio.gate.output_gain.load(Ordering::Relaxed), 100);
@@ -1587,7 +1598,8 @@ mod tests {
 				let mut rendered = [0.0_f32; 1920];
 				playback.render(&mut rendered, 2, &audio.gate);
 				assert_eq!(&rendered[..2], &[0.0, 0.0]);
-				assert!(rendered[2..].iter().all(|s| *s == expected));
+				// Speaker volume is applied before the limiter, upstream of the callback.
+				assert!(rendered[2..].iter().all(|s| *s == sample));
 			}
 		}
 		for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
@@ -1635,20 +1647,20 @@ mod tests {
 		capture.process(&[0.25; 961], 1, &audio.gate);
 		assert_eq!(captured.pop().unwrap(), [0.25; 960]);
 		playback.render(&mut rendered, 1, &audio.gate);
-		assert_eq!(rendered, [0.0; 2]);
+		assert_eq!(rendered, [0.25; 2]);
 		audio.set_gain(0, 200);
 		capture.process(&[0.25; 960], 1, &audio.gate);
 		let frame = captured.pop().unwrap();
 		assert_eq!(frame, [0.25; 960]); // Microphone gain now follows AEC on the worker.
 		playback.render(&mut rendered, 1, &audio.gate);
-		assert_eq!(rendered, [0.5; 2]);
+		assert_eq!(rendered, [0.25; 2]);
 
 		audio.set_controls(true, false);
 		capture.process(&[0.75; 961], 1, &audio.gate);
 		assert!(captured.pop().is_err());
 		playback.render(&mut rendered, 1, &audio.gate);
 		// Muting the microphone never drops what you are hearing.
-		assert_eq!(rendered, [0.5; 2]);
+		assert_eq!(rendered, [0.25; 2]);
 		audio.set_controls(false, true);
 		playback_send.push([0.75; 960].into()).unwrap();
 		capture.process(&[0.75; 961], 1, &audio.gate);

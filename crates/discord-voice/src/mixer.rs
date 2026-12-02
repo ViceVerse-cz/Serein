@@ -11,6 +11,7 @@ struct Speaker {
 	offset: usize,
 	length: usize,
 	activity: u8,
+	gain: crate::limiter::Ramp,
 }
 #[derive(Default)]
 pub(crate) struct Mixer {
@@ -46,6 +47,7 @@ impl Mixer {
 			offset: 0,
 			length: 0,
 			activity: 0,
+			gain: crate::limiter::Ramp::default(),
 		});
 		Ok(())
 	}
@@ -70,6 +72,7 @@ impl Mixer {
 			speaker.offset = 0;
 			speaker.length = 0;
 			speaker.activity = 0;
+			speaker.gain.reset();
 		}
 	}
 	pub fn speaking(&self) -> impl Iterator<Item = u64> + '_ {
@@ -130,12 +133,13 @@ impl Mixer {
 					heard |= !opus.is_empty() && opus != davey::OPUS_SILENCE_PACKET;
 				}
 				let count = (output.len() - filled).min(speaker.length - speaker.offset);
-				for (mixed, sample) in output[filled..filled + count]
+				for (index, (mixed, sample)) in output[filled..filled + count]
 					.iter_mut()
 					.zip(&speaker.pcm[speaker.offset..speaker.offset + count])
+					.enumerate()
 				{
 					if sample.is_finite() {
-						*mixed += sample * gain;
+						*mixed += sample * speaker.gain.at(gain, filled + index);
 						energy += sample * sample;
 					}
 				}
@@ -143,6 +147,7 @@ impl Mixer {
 				filled += count;
 				active |= count != 0;
 			}
+			speaker.gain.finish(gain);
 			speaker.activity = crate::activity::hold(energy, speaker.activity);
 		}
 		// Boosted or simultaneous speakers may exceed full scale; the transport limiter bounds it.
@@ -212,18 +217,26 @@ mod tests {
 				(vec![(99, 0)], 0.3),
 				(vec![(1, u16::MAX)], 0.39953),
 			] {
-				for speaker in &mut mixer.speakers {
-					speaker.pcm.fill(speaker.user as f32 * 0.1);
-					speaker.offset = 0;
-					speaker.length = 960;
+				// A volume change glides over one frame instead of stepping, then holds.
+				for ramp in [true, false] {
+					for speaker in &mut mixer.speakers {
+						speaker.pcm.fill(speaker.user as f32 * 0.1);
+						speaker.offset = 0;
+						speaker.length = 960;
+					}
+					let frame = mixer.pop_with_volumes(&volumes).0.unwrap();
+					assert!((frame[959] - expected).abs() < 0.0001);
+					if ramp {
+						assert!(
+							frame
+								.windows(2)
+								.all(|pair| (pair[1] - pair[0]).abs() < 0.001)
+						);
+					} else {
+						assert!(frame.iter().all(|s| (*s - expected).abs() < 0.0001));
+					}
+					assert_eq!(mixer.speaking().count(), 2);
 				}
-				let frame = mixer.pop_with_volumes(&volumes).0.unwrap();
-				assert!(
-					frame
-						.iter()
-						.all(|sample| (*sample - expected).abs() < 0.0001)
-				);
-				assert_eq!(mixer.speaking().count(), 2);
 			}
 		}
 	}

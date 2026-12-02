@@ -7,6 +7,7 @@ pub(crate) struct Playout {
 	pending: VecDeque<PlaybackFrame>,
 	started: bool,
 	stats: [u64; 2],
+	gain: crate::limiter::Ramp,
 }
 impl Playout {
 	pub fn take_stats(&mut self) -> [u64; 2] {
@@ -34,6 +35,7 @@ impl Playout {
 		if !enabled || stalled || volume == 0 {
 			self.pending.clear();
 			self.started = false;
+			self.gain.reset();
 			return None;
 		}
 		// A queued stream may have been stopped, switched or rekeyed since arrival.
@@ -49,17 +51,17 @@ impl Playout {
 		let Some(mut frame) = self.pending.pop_front() else {
 			self.stats[1] += u64::from(self.started);
 			self.started = false;
+			self.gain.reset();
 			return None;
 		};
 		self.started = true;
-		let gain = crate::limiter::gain(volume);
 		for sample in &mut frame.samples {
-			*sample = if sample.is_finite() {
-				*sample * gain
-			} else {
-				0.0
-			};
+			if !sample.is_finite() {
+				*sample = 0.0;
+			}
 		}
+		self.gain
+			.apply(&mut frame.samples, crate::limiter::gain(volume));
 		Some(frame)
 	}
 }

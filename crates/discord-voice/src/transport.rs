@@ -470,6 +470,7 @@ async fn run_inner(
 	let mut mixer = crate::mixer::Mixer::default();
 	let mut stream_playout = crate::stream_playout::Playout::default();
 	let mut limiter = crate::limiter::Limiter::default();
+	let mut speaker_gain = crate::limiter::Ramp::default();
 	let mut seq_ack: i64 = -1;
 	let mut heartbeat_ms: Option<u64> = None;
 	let mut heartbeat_at = Instant::now();
@@ -753,12 +754,16 @@ async fn run_inner(
 					   timestamp=timestamp.wrapping_add(960);
 					   let mut drops = 0;
 					   if enabled && !control.deafened {
-						   if stalled {mixer.clear();limiter.reset();}
+						   if stalled {mixer.clear();limiter.reset();speaker_gain.reset();}
 						   let start = metrics.start();
 						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes);
 		let extra=stream_audio.as_ref().and_then(|aux|stream_playout.next(aux,control.stream_volume,true,stalled));
 		let mut frame=crate::PlaybackFrame::mix(frame,extra);
-		match &mut frame {Some(frame)=>limiter.apply(&mut frame.samples),None=>limiter.reset()}
+		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
+		match &mut frame {
+			Some(frame)=>{speaker_gain.apply(&mut frame.samples,f32::from(control.output_volume.min(200))/100.0);limiter.apply(&mut frame.samples);}
+			None=>{speaker_gain.reset();frame=limiter.finish().map(crate::PlaybackFrame::from);}
+		}
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
 						   if let Some(frame)=frame {drops = u64::from(playback.try_send(frame).is_err());}
 						   if !heard && remote_audio {heard=true;emit(Status::RemoteAudio).map_err(|_|"Call interface closed")?;}
