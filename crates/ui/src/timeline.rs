@@ -112,6 +112,8 @@ pub struct TimelineView {
 	unread_dismissed: Option<Option<Id>>,
 	/// The reader scrolled down to the live edge; the banner goes once the latest message shows.
 	dismiss_on_arrival: bool,
+	/// The unread banner was on screen last pass.
+	unread_shown: bool,
 	/// The unread banner asked to acknowledge this channel up to its latest message.
 	/// Channels waiting for a read acknowledgement (banner button or Escape) with the latest
 	/// message each had when it was asked for, oldest first. A read already in flight defers
@@ -183,6 +185,8 @@ pub struct TimelineView {
 	following: bool,
 	/// The reader scrolled up from the live edge and has not returned toward it since.
 	left_live_edge: bool,
+	/// The timeline's own scroll area, to tell its wheel input from a nested embed's.
+	scroll_id: Option<egui::Id>,
 	formatted: FormatCache,
 	pending_formatted: FormatCache,
 	// A fingerprint of the revealed content prevents a reload that resets model revisions from
@@ -3585,8 +3589,18 @@ impl TimelineView {
 			// egui sticks after painting; use this frame's height while the call panel resizes.
 			offset = Some(live_edge_offset);
 		}
+		// An embed under the pointer that took the last wheel input is scrolling itself, so the
+		// glide goes on beneath it.
+		let embed_scrolling =
+			egui::scroll_area::WheelConsumer::load(ui.ctx()).is_some_and(|taker| {
+				taker.frame + 1 >= ui.ctx().cumulative_frame_nr()
+					&& Some(taker.id) != self.scroll_id
+					&& ui
+						.input(|input| input.pointer.hover_pos())
+						.is_some_and(|pos| area.contains(pos) && taker.rect.contains(pos))
+			});
 		// Jump to present glides back to the live edge instead of teleporting there.
-		if fresh_wheel && self.present_scroll.is_some() {
+		if fresh_wheel && !embed_scrolling && self.present_scroll.is_some() {
 			// Whether this wheel reaches the timeline is known only after layout. Hold the
 			// glide where it is shown, so a wheel that cancels it moves from that place.
 			offset = Some(self.scroll_offset);
@@ -5922,6 +5936,7 @@ impl TimelineView {
 			viewport.min.y
 		});
 		self.scroll_offset = output.state.clamped_offset().y;
+		self.scroll_id = Some(output.id);
 		if jumped_to.is_some_and(|target| (self.scroll_offset - target).abs() > 1.0) {
 			self.jump = false;
 			ui.ctx().request_discard("Timeline live edge settled");
@@ -6278,15 +6293,17 @@ impl TimelineView {
 		let missed = state.show_missed_banner();
 		let opening_unread =
 			missed && state.freshness == model::Freshness::Loading && state.history_pending;
+		let watching_latest = self.following
+			&& self.at_current_latest
+			&& newest_visible
+			&& state.live_edge_latest().is_some()
+			&& ui.input(|input| input.focused);
+		// A banner already on screen stays through a glide until the view settles at the
+		// arrival; watching the live edge keeps a new one from appearing at all.
+		let seen_latest = watching_latest && (arrived || !self.unread_shown);
 		let raise_unread = missed
 			&& (state.timeline.iter().next().is_some() || opening_unread)
-			&& (opening_unread
-				|| self.hold_read_ack
-				|| !(self.following
-					&& self.at_current_latest
-					&& newest_visible
-					&& state.live_edge_latest().is_some()
-					&& ui.input(|input| input.focused)));
+			&& (opening_unread || self.hold_read_ack || !seen_latest);
 		// Once raised, the banner stays with its divider for the rest of the visit, unless the
 		// reader dismissed it and nothing newer has arrived since.
 		let dismissed = self.unread_dismissed == Some(channel_latest);
@@ -6296,13 +6313,13 @@ impl TimelineView {
 		// Latest-message metadata can outlive a deleted message. A complete, visible
 		// latest page has nowhere useful to jump; targeted pages still need navigation.
 		// Older history needs no bar of its own: the round control leads back to the present.
-		if show_unread
+		self.unread_shown = show_unread
 			&& (!whole_conversation_visible
 				|| browsing_history
 				|| opening_unread
 				|| self.hold_read_ack
-				|| kept_unread)
-		{
+				|| kept_unread);
+		if self.unread_shown {
 			self.unread_session |= self.unread_boundary.is_some();
 			let summary = self.unread_summary(state);
 			let (jump_unread, mark_read) =
@@ -10238,6 +10255,53 @@ mod tests {
 	}
 
 	#[test]
+	fn a_shown_unread_banner_stays_through_a_present_glide() {
+		let ctx = egui::Context::default();
+		let mut state = live_unread_channel(40);
+		let mut view = TimelineView::default();
+		settle_banner(&ctx, &mut view, &mut state);
+		let total = |view: &TimelineView| view.rows.iter().map(|(_, height)| height).sum::<f32>();
+		for _ in 0..4 {
+			let offset = (total(&view) - 600.0 - 1_000.0).max(0.0);
+			let (index, _, top) = visible_range(&view.rows, offset, offset);
+			view.following = false;
+			view.jump = false;
+			view.anchor = Some((view.rows[index].0, offset - top));
+			view.revision = u64::MAX;
+			banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		}
+		view.target_browsing = false;
+		view.present_scroll = Some((view.scroll_offset, 0.0));
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		// A message arrives while the glide follows the live edge, so no divider holds its
+		// banner, and the arrival is still below the view.
+		arrive(&mut state, 41);
+		let mut shown = false;
+		let mut glided = 0;
+		while view.present_scroll.is_some() && glided < 60 {
+			glided += 1;
+			let labels = plain(&banner_frame(&ctx, &mut view, &mut state, vec![], false));
+			let banner = labels.iter().any(|text| text == "Mark as read");
+			if view.present_scroll.is_some() {
+				assert!(
+					banner || !shown,
+					"the banner left mid-glide, frame {glided}: {labels:?}"
+				);
+			}
+			shown |= banner;
+		}
+		assert!(shown, "the unseen arrival should raise the banner");
+		assert_eq!(view.unread_boundary, None);
+		assert!(view.present_scroll.is_none(), "the glide should finish");
+		let labels = plain(&settle_banner(&ctx, &mut view, &mut state));
+		assert_eq!(view.mark_read.take(), Some(Id(41)));
+		assert!(
+			!labels.iter().any(|text| text == "Mark as read"),
+			"arriving should read the section and drop the banner: {labels:?}"
+		);
+	}
+
+	#[test]
 	fn arrivals_while_scrolled_up_count_only_unseen_messages_and_offer_the_way_down() {
 		let ctx = egui::Context::default();
 		let mut state = live_unread_channel(32);
@@ -14026,6 +14090,32 @@ mod tests {
 		assert!(
 			view.present_scroll.is_some() && view.following,
 			"a wheel the embed took cancelled the glide"
+		);
+		// Over a longer glide, wheel input the embed keeps taking does not hold the glide.
+		view.present_scroll = None;
+		let away = parked - 200.0;
+		let (index, _, top) = visible_range(&view.rows, away, away);
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[index].0, away - top));
+		view.revision = u64::MAX;
+		let start = frame(&mut view, &mut state, 0.0);
+		view.left_live_edge = false;
+		view.target_browsing = false;
+		view.present_scroll = Some((start, 0.0));
+		let mut lines = 1.0;
+		let mut glided = start;
+		for _ in 0..8 {
+			lines = -lines;
+			glided = frame(&mut view, &mut state, lines);
+			assert!(
+				view.present_scroll.is_some(),
+				"a wheel the embed took cancelled the glide"
+			);
+		}
+		assert!(
+			glided > start + 50.0,
+			"the glide held at {start} while the embed took the wheel, now at {glided}"
 		);
 		// While following at the live edge, an upward wheel consumed by the embed must not
 		// stop following even if a layout clamp lowers the timeline offset on the same frame.
