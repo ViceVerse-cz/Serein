@@ -1209,6 +1209,57 @@ pub fn embed_spacing_demo_state() -> State {
 	state
 }
 
+pub fn forum_overview_demo_state() -> State {
+	let mut state = demo_state();
+	let forum = Id(26);
+	let _ = state.select(forum);
+	state.posts.parent = Some(forum);
+	state.posts.fetched = true;
+	state.gateway_connected = true;
+	let posts = [Id(27), Id(41), Id(42)];
+	let auth = std::mem::replace(&mut state.auth, client_core::auth::AuthState::Authenticated);
+	state.demo = false;
+	let request = state.request_post_summaries(posts.to_vec());
+	state.demo = true;
+	state.auth = auth;
+	if let Some(client_core::Command::ForumSummaries { request, .. }) = request {
+		state.apply_forum_summaries(
+			request,
+			posts
+				.into_iter()
+				.map(|channel| {
+					let id = state
+						.channel(channel)
+						.and_then(|post| post.last_message)
+						.unwrap_or(channel);
+					(channel, Ok(model::forum::Summary {
+				messages: vec![id],
+				latest: Some(model::forum::Latest {
+					id, channel, author_id: Id(2), author: "Robin (synthetic)".into(),
+					roles: vec![], webhook: false,
+					excerpt: "An offline preview with a custom emoji <:preview:9002> and a ✨.".into(),
+				}),
+				complete: true,
+			}))
+				})
+				.collect(),
+		);
+	}
+	state
+}
+
+pub fn edited_messages_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(605, Id(20));
+	post.content = "I updated the **offline preview**.".into();
+	post.edited = true;
+	post.edited_at = Some(1_796_134_800_000_000_000);
+	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
 /// A synthetic thread starter and neighboring messages for native thread-card screenshots.
 pub fn thread_card_demo_state() -> State {
 	let mut state = demo_state();

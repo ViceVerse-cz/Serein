@@ -1860,6 +1860,10 @@ impl Desktop {
 					test_support::message_markdown_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-embed-spacing") {
 					test_support::embed_spacing_demo_state()
+				} else if std::env::args().any(|arg| arg == "--demo-forum-overview") {
+					test_support::forum_overview_demo_state()
+				} else if std::env::args().any(|arg| arg == "--demo-edited-messages") {
+					test_support::edited_messages_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-thread-card") {
 					test_support::thread_card_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-chat") {
