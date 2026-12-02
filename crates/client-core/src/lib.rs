@@ -75,6 +75,19 @@ pub const MAX_MEMBER_PRESENCE_BYTES: usize = 128 * 1024;
 pub const MAX_EVENT_BYTES: usize = 4 * 1024 * 1024;
 pub const EVENT_SLOTS: usize = 8; // UI drain batch; reliable events share a 32 MiB byte budget.
 pub const COMMAND_SLOTS: usize = 16; // ordinary commands <=16 KiB; bulk DM settings <=33 KiB; channel edit <=128 KiB; group icon <=350 KiB
+/// A write the full queue refused. Nothing was sent, so it must not end the session the way
+/// `Failure::Capacity` does in the write completion handlers.
+const WRITE_QUEUE_FULL: auth::Failure =
+	auth::Failure::ProtocolAt("Work queue full; action was not sent");
+/// Upper bound charged for a non-send command the write queue turned away (`Event::Rejected`):
+/// a sticker upload's 512 KiB file plus its bounded metadata is the largest one admitted.
+const REJECTED_COMMAND_BYTES: usize = 640 * 1024;
+/// Charge for rejected writes that carry only ids or one bounded message text (a mark-all-read
+/// batch is at most 1,024 id pairs, a poll vote at most 10 answer ids).
+const REJECTED_SMALL_COMMAND_BYTES: usize = 64 * 1024;
+/// A send the full write queue turned away; the connection reports it by nonce alone.
+pub const SENDING_TOO_FAST: auth::Failure =
+	auth::Failure::ProtocolAt("Sending too fast; message was not sent");
 
 pub enum Command {
 	Polls(polls::Request),
@@ -505,6 +518,9 @@ pub enum Event {
 	StartupWarnings(model::account::Warnings),
 	/// Redacted decode cause preceding a session failure; schema paths only, never remote values.
 	FailureDetail(Box<str>),
+	/// A command the connection's full write queue turned away. Only that command fails; the
+	/// session stays up, so a burst of sends is held back instead of disconnecting.
+	Rejected(Box<Command>),
 	MessagingPermissions {
 		request: u64,
 		result: Result<model::messaging_permissions::Snapshot, auth::Failure>,
@@ -745,7 +761,16 @@ pub struct Pending {
 	pub confirmed: Option<Id>,
 	/// The reply this send carried, so a failed row can restore it with the caption.
 	pub reply: Option<Reply>,
+	/// Why a rejected send was refused: a fixed local label, never remote text.
+	pub reason: Option<&'static str>,
 }
+/// A send AutoMod blocked (documented codes 200000, 200001), in the official client's wording.
+pub const AUTOMOD_BLOCKED: &str = "This can't be posted because it contains content blocked by this server. This may also be viewed by server owners.";
+/// A send Discord's harmful link filter blocked (code 240000).
+pub const HARMFUL_LINK_BLOCKED: &str =
+	"This can't be posted because it contains a link Discord flagged as harmful.";
+/// A send refused for missing channel permissions.
+pub const SEND_FORBIDDEN: &str = "You do not have permission to send messages in this channel.";
 impl Pending {
 	/// Restoring this row would drop its reply target in favour of a different active one.
 	pub fn reply_conflicts(&self, active: Option<Reply>) -> bool {
@@ -2085,6 +2110,7 @@ impl State {
 			delivery: Delivery::Sending,
 			confirmed: None,
 			reply,
+			reason: None,
 		});
 		if sticker.is_none() && !preserve_draft {
 			self.drafts.remove(&channel);
@@ -2177,7 +2203,7 @@ impl State {
 				channel: request.channel,
 				message: request.message,
 				request: request.request,
-				result: Err(auth::Failure::Capacity),
+				result: Err(WRITE_QUEUE_FULL),
 			});
 			return;
 		}
@@ -2440,7 +2466,7 @@ impl State {
 			..
 		} = command
 		{
-			self.apply_edit_result(channel, message, request, Err(auth::Failure::Capacity));
+			self.apply_edit_result(channel, message, request, Err(WRITE_QUEUE_FULL));
 			return;
 		}
 		if let Command::Pin {
@@ -2457,7 +2483,7 @@ impl State {
 					channel,
 					message,
 					pinned,
-					result: Err(auth::Failure::Capacity),
+					result: Err(WRITE_QUEUE_FULL),
 				},
 			});
 			return;
@@ -2672,15 +2698,16 @@ impl State {
 				generation: self.generation,
 				event: Event::SendResult {
 					nonce,
-					result: Err(auth::Failure::ProtocolAt(
-						"Work queue full; message was not sent",
-					)),
+					result: Err(SENDING_TOO_FAST),
 				},
 			});
 			return;
 		}
 		self.status = "Work queue full; action was not sent";
-		self.freshness = Freshness::Stale;
+		// Nothing was sent, so a refused delete leaves the shown history accurate.
+		if !matches!(command, Command::Delete { .. }) {
+			self.freshness = Freshness::Stale;
+		}
 	}
 	/// Apply an incoming event envelope to update local state and reconciliation caches.
 	pub fn apply(&mut self, envelope: Envelope) {
@@ -3447,6 +3474,11 @@ impl State {
 						Patch::Null => channel.user_limit = None,
 						Patch::Absent => {}
 					}
+					match patch.bitrate {
+						Patch::Value(bits) => channel.bitrate = Some(bits),
+						Patch::Null => channel.bitrate = None,
+						Patch::Absent => {}
+					}
 					if let Patch::Value(seconds) = patch.slowmode {
 						channel.slowmode = seconds;
 					}
@@ -3523,9 +3555,7 @@ impl State {
 						&& call.channel == channel
 					{
 						call.participants.retain(|p| p.user != user);
-						if call.watching == Some(user) {
-							call.watching = None;
-						}
+						call.unwatch(user);
 					}
 					if self.selected == Some(channel) && self.members.is_some() {
 						let _ = self.request_members();
@@ -4089,10 +4119,12 @@ impl State {
 							.iter_mut()
 							.find(|p| p.nonce == nonce && p.delivery != Delivery::Confirmed)
 						{
-							p.delivery = if f == auth::Failure::Ambiguous {
-								Delivery::Ambiguous
-							} else {
-								Delivery::Rejected
+							(p.delivery, p.reason) = match f {
+								auth::Failure::Ambiguous => (Delivery::Ambiguous, None),
+								auth::Failure::Forbidden => {
+									(Delivery::Rejected, Some(SEND_FORBIDDEN))
+								}
+								f => (Delivery::Rejected, Some(f.label())),
 							};
 						}
 						if f.ends_session() {
@@ -4135,6 +4167,10 @@ impl State {
 			}
 			Event::FailureDetail(detail) => {
 				self.failure_detail = Some(detail);
+				Ok(())
+			}
+			Event::Rejected(command) => {
+				self.command_rejected(*command);
 				Ok(())
 			}
 			Event::TokenRefreshed(_) => Ok(()),
@@ -4826,6 +4862,22 @@ impl Event {
 					nonce, challenge, ..
 				} => nonce.capacity() + challenge.bytes(),
 				Self::SendThrottled { nonce } => nonce.capacity(),
+				// The command keeps its payload; charge the largest one admitted instead of
+				// walking every command shape. Sends are reported by nonce instead.
+				Self::Rejected(command) => match **command {
+					Command::Edit { .. }
+					| Command::Delete { .. }
+					| Command::Pin { .. }
+					| Command::MarkRead { .. }
+					| Command::MarkGuildRead { .. }
+					| Command::MarkAllRead { .. }
+					| Command::Reactions(_)
+					| Command::Polls(polls::Request {
+						action: polls::Action::Vote(_) | polls::Action::End | polls::Action::Read,
+						..
+					}) => REJECTED_SMALL_COMMAND_BYTES,
+					_ => REJECTED_COMMAND_BYTES,
+				},
 				_ => 0,
 			}
 	}
@@ -4870,6 +4922,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -4955,6 +5008,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -4981,9 +5035,21 @@ mod tests {
 		};
 		let nonce = nonce.clone();
 		state.selected = Some(Id(2));
-		state.command_rejected(command);
+		// The connection's full write queue bounces the send as an event; a send burst must
+		// not sign the session out (regression: #1297).
+		apply(&mut state, Event::Rejected(Box::new(command)));
+		// A delete turned away in the same burst leaves the shown history fresh.
+		apply(
+			&mut state,
+			Event::Rejected(Box::new(Command::Delete {
+				channel: Id(1),
+				message: Id(9),
+			})),
+		);
 		assert_eq!(state.pending[0].delivery, Delivery::Rejected);
 		assert_eq!(state.freshness, Freshness::Fresh);
+		assert_eq!(state.auth, auth::AuthState::Authenticated);
+		assert!(state.gateway_connected);
 		apply(
 			&mut state,
 			Event::SendResult {
@@ -5011,6 +5077,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -5141,6 +5208,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -5279,6 +5347,7 @@ mod tests {
 					.into_iter()
 					.map(|(id, guild, kind)| Channel {
 						user_limit: None,
+						bitrate: None,
 						slowmode: 0,
 						id: Id(id),
 						guild: (guild != 0).then_some(Id(guild)),
@@ -5496,6 +5565,7 @@ mod tests {
 		{
 			let channel = Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: Some(Id(10)),
@@ -5548,6 +5618,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					id: Id(1),
@@ -5661,6 +5732,7 @@ mod tests {
 			selected: Some(channel),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: channel,
 				guild: None,
@@ -6111,6 +6183,7 @@ mod tests {
 			};
 			let channel = Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(2),
@@ -6132,6 +6205,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					last_message: model::Patch::Absent,
@@ -6154,6 +6228,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					last_message: model::Patch::Absent,
@@ -6176,6 +6251,7 @@ mod tests {
 					&mut state,
 					Event::ChannelCreated(Channel {
 						user_limit: None,
+						bitrate: None,
 						slowmode: 0,
 						last_message: None,
 						id: Id(id as u64),
@@ -6203,6 +6279,7 @@ mod tests {
 				selected: Some(Id(1)),
 				channels: vec![Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(1),
 					guild: None,
@@ -6398,6 +6475,7 @@ mod tests {
 			auth: auth::AuthState::Authenticated,
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -6541,6 +6619,7 @@ mod tests {
 	fn voice_navigation_survives_ready_but_revocation_ends_the_call_before_restoration() {
 		let channel = Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(1),
 			guild: Some(Id(10)),
@@ -6637,6 +6716,7 @@ mod tests {
 		{
 			let channel = |kind| Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -6797,6 +6877,7 @@ mod tests {
 					guilds: vec![],
 					channels: vec![Channel {
 						user_limit: None,
+						bitrate: None,
 						slowmode: 0,
 						last_message: None,
 						id: Id(1),

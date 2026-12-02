@@ -84,7 +84,56 @@ fn guild_anchor(state: &State, guild: Id, manage: bool) -> Option<Id> {
 		})
 }
 
+fn unchanged<T: PartialEq>(wanted: Option<T>, current: Option<T>) -> bool {
+	wanted.is_none_or(|wanted| current == Some(wanted))
+}
+
+/// Whether a background notification or mute change would leave the known setting as it is.
+/// Such a change is skipped: a handler restating its setting on every event must not send a
+/// request whose completion produces the next event. Unknown settings and threads count as
+/// changed, so the native path still decides.
+pub(crate) fn background_change_is_unchanged(state: &State, action: &AppAction) -> bool {
+	let channel = |value: &str| {
+		id(value)
+			.ok()
+			.filter(|channel| !state.is_thread_channel(*channel))
+	};
+	match action {
+		AppAction::SetServerNotifications {
+			guild_id,
+			level,
+			muted,
+			suppress_everyone,
+			suppress_roles,
+		} => id(guild_id).is_ok_and(|guild| {
+			let current = state.server_notification_settings(guild);
+			unchanged(*level, current.level)
+				&& unchanged(*muted, current.muted)
+				&& unchanged(*suppress_everyone, current.suppress_everyone)
+				&& unchanged(*suppress_roles, current.suppress_roles)
+		}),
+		AppAction::SetChannelNotifications { channel_id, level } => channel(channel_id)
+			.is_some_and(|channel| state.channel_notification_level(channel) == Some(*level)),
+		// An already muted channel stays muted; a restated timed mute does not restart it.
+		AppAction::SetChannelMute {
+			channel_id,
+			duration_seconds,
+		} => channel(channel_id).is_some_and(|channel| {
+			state.guild_channel_muted(channel) == Some(duration_seconds.is_some())
+		}),
+		AppAction::SetGuildHideMuted { guild_id, hide } => {
+			id(guild_id).is_ok_and(|guild| state.hides_muted_channels(guild) == Some(*hide))
+		}
+		AppAction::SetConversationMuted { channel_id, muted } => {
+			id(channel_id).is_ok_and(|channel| state.dm_muted(channel) == Some(*muted))
+		}
+		_ => false,
+	}
+}
+
 impl MessagingUi {
+	/// Applies an approved channel, server or notification action through the native admission
+	/// path, queueing its command or reporting why it is unavailable.
 	pub(crate) fn apply_extension_admin_action(
 		&mut self,
 		state: &mut State,
@@ -129,6 +178,21 @@ impl MessagingUi {
 					.ok_or("The server has no accessible channel")?;
 				state.request_channel_action(channel, Action::HideMuted(hide))
 			}
+			AppAction::SetServerNotifications {
+				guild_id,
+				level,
+				muted,
+				suppress_everyone,
+				suppress_roles,
+			} => state.update_server_notifications(
+				id(&guild_id)?,
+				client_core::server_actions::NotificationOptions {
+					level,
+					muted,
+					suppress_everyone,
+					suppress_roles,
+				},
+			),
 			AppAction::CreateChannel {
 				guild_id,
 				name,
@@ -237,6 +301,50 @@ mod tests {
 			.unwrap();
 		assert_eq!(commands.len(), 1);
 		(state, commands.pop().unwrap())
+	}
+
+	/// Checks that a server notification change becomes the native server notification
+	/// command with only the requested fields, and fails for an unknown server.
+	#[test]
+	fn server_notifications_use_the_native_server_action() {
+		let (_, command) = apply(AppAction::SetServerNotifications {
+			guild_id: "10".into(),
+			level: Some(1),
+			muted: None,
+			suppress_everyone: Some(true),
+			suppress_roles: None,
+		});
+		assert!(matches!(
+			command,
+			Command::ServerAction {
+				action: client_core::server_actions::Action::Notifications {
+					guild: Id(10),
+					options: client_core::server_actions::NotificationOptions {
+						level: Some(1),
+						muted: None,
+						suppress_everyone: Some(true),
+						suppress_roles: None,
+					},
+				},
+				..
+			}
+		));
+		let mut state = test_support::demo_state();
+		assert!(
+			MessagingUi::default()
+				.apply_extension_admin_action(
+					&mut state,
+					AppAction::SetServerNotifications {
+						guild_id: "999".into(),
+						level: Some(1),
+						muted: None,
+						suppress_everyone: None,
+						suppress_roles: None,
+					},
+					&mut Vec::new(),
+				)
+				.is_err()
+		);
 	}
 
 	#[test]

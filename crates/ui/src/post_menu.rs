@@ -215,6 +215,8 @@ impl PostMenu {
 						"post-menu-context-mute-thread",
 					);
 					ui.menu_button(mute, |ui| {
+						// `row` fills the available width, and a submenu has no width limit.
+						ui.set_width(232.0);
 						for (label, mute) in [
 							(
 								"channel-menu-report-capacity-for-15-minutes",
@@ -305,6 +307,13 @@ impl PostMenu {
 						intent = Some(Intent::Delete);
 					}
 				}
+				crate::extensions_ui::context_menu_bottom(
+					ui,
+					&[extensions::MenuTarget::Channel {
+						channel_id: post.id.to_string(),
+						guild_id: post.guild.map(|guild| guild.to_string()),
+					}],
+				);
 				ui.separator();
 				if row(ui, "post-menu-context-copy-thread-id", true, false).clicked() {
 					ui.ctx().copy_text(post.id.to_string());

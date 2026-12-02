@@ -701,6 +701,7 @@ fn open_original(
 #[derive(Default)]
 pub struct DownloadUi {
 	pub(crate) gif_favorites: Vec<String>,
+	pub(crate) gif_favorites_revision: u64,
 	pub(crate) gif_favorite_request: Option<model::Gif>,
 	pub request: Option<Attachment>,
 	pub copy_request: Option<Attachment>,

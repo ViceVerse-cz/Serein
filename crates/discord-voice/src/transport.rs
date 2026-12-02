@@ -362,7 +362,7 @@ pub async fn run(
 		controls,
 		camera,
 		remote_video,
-		stream_audio,
+		[stream_audio, None],
 		emit,
 		Identity::generate(),
 	)
@@ -377,7 +377,7 @@ pub async fn run_with_identity(
 	controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
 	remote_video: Option<VideoSink>,
-	stream_audio: Option<Receiver<crate::PlaybackFrame>>,
+	stream_audio: crate::stream_playout::Sources,
 	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
 	identity: Arc<Identity>,
 ) -> Result<(), &'static str> {
@@ -407,7 +407,7 @@ async fn run_inner(
 	mut controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
 	remote_video: Option<VideoSink>,
-	stream_audio: Option<Receiver<crate::PlaybackFrame>>,
+	stream_audio: crate::stream_playout::Sources,
 	emit: impl Fn(Status) -> Result<(), ()>,
 	identity: Arc<Identity>,
 	url: String,
@@ -468,7 +468,7 @@ async fn run_inner(
 	let mut video_tick = tokio::time::interval(Duration::from_millis(2));
 	video_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 	let mut mixer = crate::mixer::Mixer::default();
-	let mut stream_playout = crate::stream_playout::Playout::default();
+	let mut stream_playout = crate::stream_playout::Bridges::default();
 	let mut limiter = crate::limiter::Limiter::default();
 	let mut speaker_gain = crate::limiter::Ramp::default();
 	let mut seq_ack: i64 = -1;
@@ -487,20 +487,16 @@ async fn run_inner(
 	let mut heard = false;
 	let mut speaking = false;
 	let mut silence = 0u8;
-	// Capture stays mono; each mono frame is sent as dual-mono stereo Opus at the
-	// maximum 510 kb/s constant-bitrate Music profile (1,275-byte 20 ms packets,
-	// about 528 kb/s on the wire with RTP/DAVE/transport overhead).
+	// Capture stays mono. The default follows the channel bitrate with VBR and in-band FEC,
+	// as Discord's client does; Maximum sends dual-mono stereo at 510 kb/s CBR (1,275-byte
+	// 20 ms packets, about 528 kb/s on the wire with RTP/DAVE/transport overhead).
 	let mut encoder = Encoder::new(48_000, Channels::Stereo, Application::Audio)
 		.map_err(|_| "Opus encoder initialization failed")?;
-	encoder
-		.set_bitrate(Bitrate::Bits(510_000))
-		.map_err(|_| "Opus bitrate configuration failed")?;
-	encoder
-		.set_vbr(false)
-		.map_err(|_| "Opus VBR configuration failed")?;
-	encoder
-		.set_vbr_constraint(false)
-		.map_err(|_| "Opus VBR constraint configuration failed")?;
+	let mut microphone = {
+		let control = *controls.borrow();
+		crate::microphone::Encoding::new(control.microphone, control.channel_bitrate)
+	};
+	microphone.apply(&mut encoder)?;
 	// Capture is 32-bit float; the source carries at least 24 significant bits.
 	encoder
 		.set_lsb_depth(24)
@@ -509,20 +505,8 @@ async fn run_inner(
 		.set_complexity(10)
 		.map_err(|_| "Opus complexity configuration failed")?;
 	encoder
-		.set_signal(opus2::Signal::Music)
-		.map_err(|_| "Opus signal configuration failed")?;
-	encoder
-		.set_force_channels(Some(Channels::Stereo))
-		.map_err(|_| "Opus stereo configuration failed")?;
-	encoder
 		.set_max_bandwidth(opus2::Bandwidth::Fullband)
 		.map_err(|_| "Opus bandwidth configuration failed")?;
-	encoder
-		.set_inband_fec(false)
-		.map_err(|_| "Opus FEC configuration failed")?;
-	encoder
-		.set_packet_loss_perc(0)
-		.map_err(|_| "Opus packet-loss configuration failed")?;
 	encoder
 		.set_dtx(false)
 		.map_err(|_| "Opus DTX configuration failed")?;
@@ -677,6 +661,8 @@ async fn run_inner(
 						   for media in requests {let (header,body)=pli(ssrc,media);udp_failures.send(socket,&crypto.seal_rtcp(&header,&body)?,"Voice RTCP send failed")?;}
 					   }
 					   let control=*controls.borrow();
+					   let wanted=crate::microphone::Encoding::new(control.microphone,control.channel_bitrate);
+					   if wanted!=microphone {wanted.apply(&mut encoder)?;microphone=wanted;}
 					   let camera_enabled=enabled && video.available() && control.camera!=0;
 					   let camera_changed=video.generation!=control.camera;
 					   if !camera_enabled || camera_changed {video.restart();}
@@ -757,7 +743,7 @@ async fn run_inner(
 						   if stalled {mixer.clear();limiter.reset();speaker_gain.reset();}
 						   let start = metrics.start();
 						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes);
-		let extra=stream_audio.as_ref().and_then(|aux|stream_playout.next(aux,control.stream_volume,true,stalled));
+		let extra=stream_playout.frames(&stream_audio,control.stream_volume,stalled);
 		let mut frame=crate::PlaybackFrame::mix(frame,extra);
 		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
 		match &mut frame {
@@ -767,7 +753,7 @@ async fn run_inner(
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
 						   if let Some(frame)=frame {drops = u64::from(playback.try_send(frame).is_err());}
 						   if !heard && remote_audio {heard=true;emit(Status::RemoteAudio).map_err(|_|"Call interface closed")?;}
-					   } else {mixer.clear();limiter.reset();if let Some(aux)=&stream_audio {let _=stream_playout.next(aux,0,false,false);}}
+					   } else {mixer.clear();limiter.reset();speaker_gain.reset();stream_playout.clear(&stream_audio);}
 					   let [bridge_drops,bridge_underruns]=stream_playout.take_stats();
 					   metrics.stream_audio([0,0,0,0,0,0,0,0,bridge_drops,bridge_underruns]);
 					   metrics.poll(false, drops, stalled, 0);
@@ -3141,12 +3127,21 @@ mod tests {
 				.session
 				.decrypt(1, davey::MediaType::AUDIO, &ciphertext)
 				.unwrap();
-			// Retain upstream's stereo CBR microphone wire format through this integration.
-			assert_eq!(
-				opus2::packet::get_nb_channels(&encoded).unwrap(),
-				Channels::Stereo
-			);
-			assert_eq!(encoded.len(), 1275);
+			// Guild calls here choose Maximum: upstream's stereo CBR wire format. DM calls use
+			// the default, which follows the 64 kb/s DM bitrate with mono VBR packets.
+			if guild {
+				assert_eq!(
+					opus2::packet::get_nb_channels(&encoded).unwrap(),
+					Channels::Stereo
+				);
+				assert_eq!(encoded.len(), 1275);
+			} else {
+				assert_eq!(
+					opus2::packet::get_nb_channels(&encoded).unwrap(),
+					Channels::Mono
+				);
+				assert!(encoded.len() < 1275);
+			}
 			let mut decoder = Decoder::new(48_000, Channels::Mono).unwrap();
 			let mut out = [0.0; 960];
 			assert_eq!(
@@ -3237,7 +3232,14 @@ mod tests {
 		let (capture_tx, capture) = std::sync::mpsc::sync_channel(8);
 		capture_tx.try_send([0.25; 960]).unwrap();
 		let (playback, playback_rx) = std::sync::mpsc::sync_channel(8);
-		let (control_tx, control_rx) = watch::channel(Controls::default());
+		let (control_tx, control_rx) = watch::channel(Controls {
+			microphone: if guild {
+				model::voice_settings::MicrophoneQuality::Maximum
+			} else {
+				model::voice_settings::MicrophoneQuality::Channel
+			},
+			..Controls::default()
+		});
 		let (_camera_tx, camera_rx) = std::sync::mpsc::sync_channel(1);
 		let (status_tx, mut status_rx) = tokio::sync::mpsc::channel(8);
 		let (latency_tx, latency_rx) = std::sync::mpsc::sync_channel(8);
@@ -3248,7 +3250,7 @@ mod tests {
 			control_rx,
 			Some(camera_rx),
 			None,
-			None,
+			[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
 			move |status| match status {
 				Status::Latency(sample) => latency_tx.try_send(sample).map_err(|_| ()),
 				status => status_tx.try_send(status).map_err(|_| ()),
@@ -3257,7 +3259,8 @@ mod tests {
 			format!("ws://{address}"),
 			true,
 		));
-		let pcm = timeout(Duration::from_secs(10), async {
+		// Loaded macOS release runners took ~9 s for the guild case; 10 s was too tight.
+		let pcm = timeout(Duration::from_secs(30), async {
 			assert!(matches!(
 				status_rx.recv().await.unwrap(),
 				Status::Connecting
@@ -3511,7 +3514,7 @@ mod tests {
 			control_rx,
 			Some(camera_rx),
 			None,
-			None,
+			[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
 			move |status| status_tx.try_send(status).map_err(|_| ()),
 			Identity::generate(),
 			format!("ws://{address}"),
