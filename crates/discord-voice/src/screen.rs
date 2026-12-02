@@ -123,13 +123,7 @@ pub fn sources() -> Result<Vec<Source>, &'static str> {
 			refresh_hz: 0,
 		}];
 		if linux::x11_session() {
-			sources.push(Source {
-				id: SourceId::X11Desktop,
-				name: "Entire X11 desktop · all monitors · no portal".into(),
-				width: 0,
-				height: 0,
-				refresh_hz: 0,
-			});
+			sources.extend(linux::x11_sources(linux::x11_monitors()));
 		}
 		Ok(sources)
 	}

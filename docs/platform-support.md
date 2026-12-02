@@ -475,9 +475,10 @@ it does not require `vaapipostproc`. Check availability with
 `va` plugin alone does not provide this legacy element. Driver compatibility still
 requires an actual encode test; `vainfo` only advertises capabilities.
 
-Native X11 sessions can instead explicitly select “Entire X11 desktop · all monitors ·
-no portal”. This uses `ximagesrc` from GStreamer Good, already a native package
-dependency, and shares the whole desktop. No direct capture starts after a failed or
+Native X11 sessions can instead pick a single monitor, listed from XRandR, or all
+monitors together. This uses `ximagesrc` from GStreamer Good, already a native package
+dependency, cropped to the chosen monitor. Without XRandR only “Entire X11 desktop ·
+all monitors · no portal” is offered. No direct capture starts after a failed or
 cancelled portal request. X11 capture and live delivery remain unverified.
 The GNOME 51 Flatpak runtime ships GStreamer Good without `ximagesrc`, so the Flatpak
 builds only that element from the matching gst-plugins-good release into
