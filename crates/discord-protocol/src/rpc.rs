@@ -84,8 +84,21 @@ pub struct ActivityFields {
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub assets: Option<Assets>,
 	/// Accepted as Discord's own client does; an unknown value is dropped, not refused.
-	#[serde(default, skip_serializing_if = "Option::is_none")]
+	#[serde(
+		default,
+		deserialize_with = "status_display_type",
+		skip_serializing_if = "Option::is_none"
+	)]
 	pub status_display_type: Option<u8>,
+}
+
+/// Keeps 0-2 and drops anything else (negative, out of `u8` range, a string) instead of
+/// failing the whole SET_ACTIVITY.
+fn status_display_type<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
+	Ok(Value::deserialize(d)?
+		.as_u64()
+		.filter(|kind| *kind <= 2)
+		.map(|kind| kind as u8))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -218,7 +231,7 @@ impl ActivityFields {
 			state: self.state,
 			timestamps: self.timestamps,
 			assets: self.assets,
-			status_display_type: self.status_display_type.filter(|kind| *kind <= 2),
+			status_display_type: self.status_display_type,
 		};
 		// Legacy RPC sends seconds; modern SDKs send milliseconds (Gateway's unit).
 		if let Some(timestamps) = &mut activity.timestamps {
@@ -476,6 +489,9 @@ mod tests {
 		for (sent, published) in [
 			(json!(2), json!(2)),
 			(json!(7), Value::Null),
+			(json!(-1), Value::Null),
+			(json!(256), Value::Null),
+			(json!("2"), Value::Null),
 			(Value::Null, Value::Null),
 		] {
 			let bytes = command(
