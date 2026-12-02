@@ -137,9 +137,11 @@ portal backend are still necessary for the corresponding features. Keyrings and
 desktop-specific portal backends are only suggested, so installing the package
 never pulls in a desktop environment; the desktop already provides them. Without
 any Secret Service provider, saved logins fall back to a private file. The GStreamer
-good plugin set is required; base and libav remain recommended for inline attachment
-video loaded at run time through `decodebin`; without the needed codecs the player
-reports an unsupported format. GTK/WebKit
+good and base plugin sets are required; bad and libav remain recommended for inline
+attachment video. Without them 8-bit 4:2:0 H.264 and AV1 attachments still play through
+Serein's bundled decoders and VP8/VP9 through the Good plugins; HEVC, 10-bit and
+4:2:2/4:4:4 H.264, MPEG-4 Part 2 and ProRes report which package to install (a VA-API driver with the Bad plugins, or
+`gstreamer1.0-libav`, `gstreamer1-plugin-libav` on Fedora, `gst-libav` on Arch). GTK/WebKit
 and voice library requirements come from the built executable. The
 resulting version constraints target the build distribution; inspect `Depends`
 with `dpkg-deb --field <package.deb> Depends` before distributing elsewhere.

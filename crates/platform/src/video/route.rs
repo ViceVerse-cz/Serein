@@ -1,7 +1,8 @@
 //! Chooses the lane for a probed attachment: the operating system's decoder, the owned lane
 //! (this crate's demuxers and bundled decoders), or a specific reason it cannot play. The
 //! policy is a pure function of the probe, the operating system and whether that system
-//! has a decoder for the codec, so every platform's decisions are tested on every platform.
+//! has a demuxer and a decoder for the track, so every platform's decisions are tested on
+//! every platform.
 use super::probe::{AudioCodec, Container, Probe, Transfer, VideoCodec};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,8 +29,12 @@ pub const WINDOWS_VP9: &str =
 	"This video uses VP9. Install VP9 Video Extensions from the Microsoft Store to play it here.";
 pub const WINDOWS_VP8: &str =
 	"This video uses VP8. Install VP9 Video Extensions from the Microsoft Store to play it here.";
-pub const LINUX_VP9: &str = "This video uses VP9, and no VP9 decoder is installed. Install GStreamer's VP8/VP9 plugin (gst-plugins-good with libvpx, or gst-libav) to play it here.";
-pub const LINUX_VP8: &str = "This video uses VP8, and no VP8 decoder is installed. Install GStreamer's VP8/VP9 plugin (gst-plugins-good with libvpx, or gst-libav) to play it here.";
+pub const LINUX_VP9: &str = "This video uses VP9, and GStreamer has no VP9 decoder. Install the GStreamer Good plugins (gstreamer1.0-plugins-good, gstreamer1-plugins-good or gst-plugins-good) to play it here.";
+pub const LINUX_VP8: &str = "This video uses VP8, and GStreamer has no VP8 decoder. Install the GStreamer Good plugins (gstreamer1.0-plugins-good, gstreamer1-plugins-good or gst-plugins-good) to play it here.";
+pub const LINUX_H264_HIGH_10: &str = "This video uses 10-bit or 4:2:2/4:4:4 H.264, which needs GStreamer's libav plugin. Install gstreamer1.0-libav (gstreamer1-plugin-libav on Fedora, gst-libav on Arch) to play it here.";
+pub const LINUX_LIBAV: &str = "This video's codec needs GStreamer's libav plugin. Install gstreamer1.0-libav (gstreamer1-plugin-libav on Fedora, gst-libav on Arch) to play it here.";
+pub const LINUX_MP4_DEMUXER: &str = "GStreamer has no MP4 demuxer for this video. Install the GStreamer Good plugins (gstreamer1.0-plugins-good, gstreamer1-plugins-good or gst-plugins-good) to play it here.";
+pub const LINUX_MATROSKA_DEMUXER: &str = "GStreamer has no WebM/Matroska demuxer for this video. Install the GStreamer Good plugins (gstreamer1.0-plugins-good, gstreamer1-plugins-good or gst-plugins-good) to play it here.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Os {
@@ -92,12 +97,15 @@ pub(super) fn plain(probe: &Probe) -> bool {
 		}
 }
 
-/// `system_decodes` answers whether the operating system has a decoder for a codec; on
-/// macOS the only open question is hardware AV1. It is asked at most once.
+/// `system_decodes` answers whether the operating system has a decoder for the probed track;
+/// on macOS the only open question is hardware AV1. It is asked at most once.
+/// `system_demuxes` is whether the system lane can open the container at all, which only
+/// Linux can lack: GStreamer's demuxers are plugins like its decoders.
 pub(super) fn route(
 	os: Os,
 	probe: &Probe,
-	system_decodes: impl FnOnce(VideoCodec) -> bool,
+	system_demuxes: bool,
+	system_decodes: impl FnOnce(&Probe) -> bool,
 ) -> Route {
 	let ebml = match probe.container {
 		Container::Mp4 | Container::QuickTime => false,
@@ -121,31 +129,57 @@ pub(super) fn route(
 			_ => Route::Unsupported(CODEC),
 		},
 		Os::Mac => match codec {
-			VideoCodec::Av1 if !system_decodes(codec) => Route::Owned,
+			VideoCodec::Av1 if !system_decodes(probe) => Route::Owned,
 			VideoCodec::H264 if probe.bit_depth > 8 => Route::Unsupported(H264_HIGH_10),
 			_ if plain(probe) => Route::Owned,
 			_ => Route::System,
 		},
-		Os::Windows | Os::Linux => {
+		Os::Windows => {
 			// Codecs the probe does not know are left to the system to accept or reject.
 			if matches!(
 				codec,
 				VideoCodec::Other | VideoCodec::ProRes | VideoCodec::Mpeg4Part2
-			) || system_decodes(codec)
+			) || system_decodes(probe)
 			{
 				return Route::System;
 			}
 			if owned {
 				return Route::Owned;
 			}
-			Route::Unsupported(match (os, codec) {
-				(Os::Windows, VideoCodec::Hevc) => WINDOWS_HEVC,
-				(Os::Windows, VideoCodec::Vp9) => WINDOWS_VP9,
-				(Os::Windows, VideoCodec::Vp8) => WINDOWS_VP8,
-				(_, VideoCodec::H264) => h264_reason(probe),
-				(_, VideoCodec::Hevc) => super::MISSING_HEVC,
-				(_, VideoCodec::Vp9) => LINUX_VP9,
-				(_, VideoCodec::Vp8) => LINUX_VP8,
+			Route::Unsupported(match codec {
+				VideoCodec::Hevc => WINDOWS_HEVC,
+				VideoCodec::Vp9 => WINDOWS_VP9,
+				VideoCodec::Vp8 => WINDOWS_VP8,
+				VideoCodec::H264 => h264_reason(probe),
+				_ => super::MISSING_DECODER,
+			})
+		}
+		Os::Linux => {
+			// Without the demuxer the system lane cannot open the file whatever decoders
+			// it has; the owned lane brings its own demuxers.
+			if !system_demuxes {
+				return if owned {
+					Route::Owned
+				} else if ebml {
+					Route::Unsupported(LINUX_MATROSKA_DEMUXER)
+				} else {
+					Route::Unsupported(LINUX_MP4_DEMUXER)
+				};
+			}
+			// A track the probe could not name is left to the pipeline, whose allowlist
+			// accepts or refuses it.
+			if codec == VideoCodec::Other || system_decodes(probe) {
+				return Route::System;
+			}
+			if owned {
+				return Route::Owned;
+			}
+			Route::Unsupported(match codec {
+				VideoCodec::H264 => LINUX_H264_HIGH_10,
+				VideoCodec::Hevc => super::MISSING_HEVC,
+				VideoCodec::Vp9 => LINUX_VP9,
+				VideoCodec::Vp8 => LINUX_VP8,
+				VideoCodec::ProRes | VideoCodec::Mpeg4Part2 => LINUX_LIBAV,
 				_ => super::MISSING_DECODER,
 			})
 		}
@@ -189,8 +223,9 @@ mod tests {
 	fn each_system_keeps_what_it_decodes_and_hands_over_or_names_the_rest() {
 		use Container::{Matroska, Mp4, Ogg, WebM};
 		use VideoCodec::{Av1, H264, Hevc, Vp8, Vp9};
-		let decide =
-			|os, container, codec, system: bool| route(os, &probe(container, codec), |_| system);
+		let decide = |os, container, codec, system: bool| {
+			route(os, &probe(container, codec), true, |_| system)
+		};
 		// macOS: plain MP4 is owned first (see the next test), AV1 stays with the system
 		// unless it has no hardware decoder; WebM is owned.
 		assert_eq!(decide(Os::Mac, Mp4, Av1, true), Route::System);
@@ -237,24 +272,28 @@ mod tests {
 		let mut high10 = probe(Mp4, H264);
 		high10.bit_depth = 10;
 		assert_eq!(
-			route(Os::Linux, &high10, |_| false),
-			Route::Unsupported(H264_HIGH_10)
+			route(Os::Linux, &high10, true, |_| false),
+			Route::Unsupported(LINUX_H264_HIGH_10)
 		);
-		assert_eq!(route(Os::Linux, &high10, |_| true), Route::System);
+		assert_eq!(route(Os::Linux, &high10, true, |_| true), Route::System);
 		assert_eq!(
-			route(Os::Mac, &high10, |_| true),
+			route(Os::Mac, &high10, true, |_| true),
 			Route::Unsupported(H264_HIGH_10)
 		);
 		let mut wide = probe(Mp4, H264);
 		wide.subsampled = false;
 		assert_eq!(
-			route(Os::Linux, &wide, |_| false),
+			route(Os::Windows, &wide, true, |_| false),
 			Route::Unsupported(H264_CHROMA)
+		);
+		assert_eq!(
+			route(Os::Linux, &wide, true, |_| false),
+			Route::Unsupported(LINUX_H264_HIGH_10)
 		);
 		let mut vision = probe(Mp4, Hevc);
 		vision.dolby_vision = Some(5);
 		assert_eq!(
-			route(Os::Mac, &vision, |_| true),
+			route(Os::Mac, &vision, true, |_| true),
 			Route::Unsupported(DOLBY_VISION_5)
 		);
 	}
@@ -265,7 +304,7 @@ mod tests {
 	fn mac_sends_only_plain_mp4_to_the_owned_lane_first() {
 		use Container::{Mp4, QuickTime};
 		use VideoCodec::{H264, Hevc};
-		let mac = |probe: &Probe| route(Os::Mac, probe, |_| true);
+		let mac = |probe: &Probe| route(Os::Mac, probe, true, |_| true);
 		let stereo = |container, codec| {
 			let mut plain = probe(container, codec);
 			(plain.audio, plain.channels) = (AudioCodec::Aac, 2);
@@ -306,7 +345,44 @@ mod tests {
 		// The other systems' routes do not depend on any of this.
 		let mut surround = stereo(Mp4, H264);
 		surround.channels = 6;
-		assert_eq!(route(Os::Linux, &surround, |_| true), Route::System);
-		assert_eq!(route(Os::Windows, &surround, |_| false), Route::Owned);
+		assert_eq!(route(Os::Linux, &surround, true, |_| true), Route::System);
+		assert_eq!(route(Os::Windows, &surround, true, |_| false), Route::Owned);
+	}
+
+	#[test]
+	fn linux_without_a_demuxer_or_decoder_uses_the_owned_lane_or_names_the_package() {
+		use Container::{Mp4, QuickTime, WebM};
+		use VideoCodec::{Av1, H264, Hevc, Mpeg4Part2, Other, Vp8, Vp9};
+		let decide = |container, codec, demuxes, decodes| {
+			route(Os::Linux, &probe(container, codec), demuxes, |_| decodes)
+		};
+		// No MP4 or WebM demuxer: installed decoders cannot help, the owned lane can.
+		assert_eq!(decide(Mp4, H264, false, true), Route::Owned);
+		assert_eq!(decide(WebM, Av1, false, true), Route::Owned);
+		assert_eq!(
+			decide(QuickTime, Hevc, false, true),
+			Route::Unsupported(LINUX_MP4_DEMUXER)
+		);
+		assert_eq!(
+			decide(WebM, Vp9, false, true),
+			Route::Unsupported(LINUX_MATROSKA_DEMUXER)
+		);
+		assert_eq!(
+			decide(Mp4, Other, false, true),
+			Route::Unsupported(LINUX_MP4_DEMUXER)
+		);
+		// A demuxer and no allowed decoder: a base+good install without libav.
+		assert_eq!(decide(Mp4, H264, true, false), Route::Owned);
+		assert_eq!(decide(Mp4, Av1, true, false), Route::Owned);
+		assert_eq!(
+			decide(WebM, Vp8, true, false),
+			Route::Unsupported(LINUX_VP8)
+		);
+		assert_eq!(
+			decide(Mp4, Mpeg4Part2, true, false),
+			Route::Unsupported(LINUX_LIBAV)
+		);
+		// A track the probe could not name is the pipeline's to accept or refuse.
+		assert_eq!(decide(Mp4, Other, true, false), Route::System);
 	}
 }

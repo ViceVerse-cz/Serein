@@ -6,9 +6,9 @@
 //! [`open`] probes the header (`probe`), picks a lane (`route`) and opens it:
 //!
 //! * the system lane is the operating system's own: Media Foundation on Windows
-//!   (`media_foundation`), GStreamer's `decodebin` on Linux (`gst`), and on macOS the
-//!   system player (`avplayer`), which is not a pull decoder: the player loop drives it
-//!   directly after asking [`plan`] for the route;
+//!   (`media_foundation`), GStreamer's `decodebin` restricted to an element allowlist on
+//!   Linux (`gst`), and on macOS the system player (`avplayer`), which is not a pull
+//!   decoder: the player loop drives it directly after asking [`plan`] for the route;
 //! * the owned lane (`owned`) is this crate's MP4 and WebM demuxers feeding VideoToolbox,
 //!   rav1d, OpenH264, Symphonia and libopus, for what the system lane cannot play. On
 //!   macOS [`open`] always answers with it, so posters and anything else that pulls
@@ -104,7 +104,7 @@ pub const BUSY: &str = "The video decoder is falling behind.";
 pub const TOO_LARGE: &str = "This video could not be scaled for inline playback.";
 pub const TOO_LONG: &str = "Videos longer than two hours are not supported.";
 /// The system has no decoder for the video track; installing one fixes playback.
-pub const MISSING_HEVC: &str = "This video uses H.265 (HEVC), and no H.265 decoder is installed. Install one for GStreamer (for example gst-libav with a full FFmpeg) to play it here.";
+pub const MISSING_HEVC: &str = "This video uses H.265 (HEVC), and GStreamer has no H.265 decoder. Install your GPU's VA-API driver with the GStreamer Bad plugins, or gstreamer1.0-libav (gst-libav) built on a full FFmpeg, to play it here.";
 pub const MISSING_DECODER: &str = "No decoder for this video's codec is installed. Install the matching GStreamer plugin to play it here.";
 
 pub trait ReadSeek: Read + Seek + Send {}
@@ -296,20 +296,37 @@ pub fn recoverable(error: &str) -> bool {
 	if error == media_foundation::UNSUPPORTED {
 		return true;
 	}
+	#[cfg(target_os = "linux")]
+	if error == gst::REFUSED || error == gst::HARDWARE_FAILED {
+		return true;
+	}
 	matches!(
 		error,
 		UNSUPPORTED | INVALID | MISSING_DECODER | MISSING_HEVC
 	)
 }
 
-/// Whether this system has a decoder for `codec`; on macOS, whether AV1 decodes in hardware.
-fn system_decodes(codec: probe::VideoCodec) -> bool {
+/// Whether this system has a decoder for the probed video track; on macOS, whether AV1
+/// decodes in hardware.
+fn system_decodes(probe: &Probe) -> bool {
 	#[cfg(target_os = "macos")]
-	return codec != probe::VideoCodec::Av1 || apple::hardware_av1();
+	return probe.video != probe::VideoCodec::Av1 || apple::hardware_av1();
 	#[cfg(target_os = "linux")]
-	return gst::has_decoder(codec);
+	return gst::has_decoder(probe);
 	#[cfg(target_os = "windows")]
-	return media_foundation::has_decoder(codec);
+	return media_foundation::has_decoder(probe.video);
+}
+
+/// Whether the system lane can open the probed container. Only GStreamer can lack the
+/// demuxer for a container this crate admits.
+fn system_demuxes(probe: &Probe) -> bool {
+	#[cfg(target_os = "linux")]
+	return gst::has_demuxer(probe.container);
+	#[cfg(not(target_os = "linux"))]
+	{
+		let _ = probe;
+		true
+	}
 }
 
 /// Probes the attachment and chooses its lane without opening one; the stream is left
@@ -317,7 +334,12 @@ fn system_decodes(codec: probe::VideoCodec) -> bool {
 pub fn plan(source: &mut dyn ReadSeek) -> Result<(Probe, Route), &'static str> {
 	let length = source.seek(SeekFrom::End(0)).map_err(|_| INVALID)?;
 	let probe = probe::probe(source, length)?;
-	let route = route::route(route::Os::CURRENT, &probe, system_decodes);
+	let route = route::route(
+		route::Os::CURRENT,
+		&probe,
+		system_demuxes(&probe),
+		system_decodes,
+	);
 	Ok((probe, route))
 }
 
@@ -346,7 +368,12 @@ fn open_with(
 ) -> Result<Decoder, &'static str> {
 	let length = source.seek(SeekFrom::End(0)).map_err(|_| INVALID)?;
 	let probe = probe::probe(source.as_mut(), length)?;
-	match route::route(route::Os::CURRENT, &probe, system_decodes) {
+	match route::route(
+		route::Os::CURRENT,
+		&probe,
+		system_demuxes(&probe),
+		system_decodes,
+	) {
 		Route::Unsupported(reason) => Err(reason),
 		Route::Owned => {
 			owned::Decoder::open(source).map(|decoder| Decoder::Owned(Box::new(decoder)))
@@ -497,6 +524,71 @@ mod tests {
 		assert_eq!(byte, [12, 13]);
 		assert_eq!(second.read(&mut byte).unwrap(), 0);
 		assert!(first.seek(SeekFrom::Current(-100)).is_err());
+	}
+
+	/// Issue #876: a Linux install with only the required Base and Good plugins has no
+	/// H.264 or AV1 decoder. Each fixture must open on the lane the installed plugins
+	/// call for and show a picture either way; without `gst-libav` that is the owned lane.
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn every_fixture_plays_on_the_lane_the_installed_plugins_call_for() {
+		let fixtures: [(&str, &[u8]); 4] = [
+			(
+				"H.264 MOV",
+				include_bytes!("../../../../apps/desktop/tests/fixtures/video.mov"),
+			),
+			(
+				"AV1 MP4",
+				include_bytes!("../../../../apps/desktop/tests/fixtures/video-av1-aac.mp4"),
+			),
+			(
+				"AV1 WebM",
+				include_bytes!("../../../../apps/desktop/tests/fixtures/video-av1-opus.webm"),
+			),
+			(
+				"VP9 WebM",
+				include_bytes!("../../../../apps/desktop/tests/fixtures/video-vp9-opus.webm"),
+			),
+		];
+		let installed = |name| ::gstreamer::ElementFactory::find(name).is_some();
+		::gstreamer::init().unwrap();
+		for (name, bytes) in fixtures {
+			let probe = probe::probe(&mut std::io::Cursor::new(bytes), bytes.len() as u64).unwrap();
+			let system = gst::has_demuxer(probe.container) && gst::has_decoder(&probe);
+			// The decoders named in the allowlist decide the lane, nothing else installed.
+			let by_name = match probe.video {
+				probe::VideoCodec::H264 => installed("avdec_h264") || installed("openh264dec"),
+				probe::VideoCodec::Av1 => installed("av1dec") || installed("dav1ddec"),
+				_ => installed("vp9dec") || installed("avdec_vp9"),
+			};
+			assert_eq!(
+				system,
+				by_name || gst::has_hardware_decoder(&probe),
+				"{name}"
+			);
+			let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(bytes))).unwrap();
+			// A registered hardware decoder may still fail to start on this machine, and
+			// the owned lane then takes the file over; software decoders do not fail so.
+			let expected = if system { Lane::System } else { Lane::Owned };
+			if !gst::has_hardware_decoder(&probe) {
+				assert_eq!(decoder.lane(), expected, "{name}");
+			}
+			assert_eq!((decoder.info().width, decoder.info().height), (320, 180));
+			let started = std::time::Instant::now();
+			loop {
+				match decoder.poll_video().unwrap() {
+					Poll::Ready(Some(Sample::Video { picture, .. })) => {
+						assert!(picture.is_valid(), "{name}");
+						break;
+					}
+					Poll::Ready(_) => panic!("{name}: no picture"),
+					Poll::Pending => {
+						assert!(started.elapsed().as_secs() < 20, "{name}: timed out");
+						std::thread::yield_now();
+					}
+				}
+			}
+		}
 	}
 
 	#[test]
