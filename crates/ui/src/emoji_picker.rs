@@ -2053,11 +2053,12 @@ impl Picker {
 							resize_handle = handle;
 							let response =
 								ui.interact(handle, popup_id.with("resize"), egui::Sense::drag());
-							// Accumulate fractional deltas so a slow drag still moves the edge.
-							let acc_id = popup_id.with("resize-acc");
+							// Keep the width at the press so pointer travel before the press
+							// in the same frame cannot move the edge.
+							let start_id = popup_id.with("resize-start");
 							if response.drag_started() {
 								ui.data_mut(|data| {
-									data.insert_temp(acc_id, width);
+									data.insert_temp(start_id, width);
 								});
 							}
 							if response.dragged() {
@@ -2065,12 +2066,13 @@ impl Picker {
 								// A window narrower than the default must not write an
 								// out-of-range preference; the display clamps separately.
 								if max >= min_width {
-									let acc = ui
-										.data(|data| data.get_temp::<f32>(acc_id))
+									let start = ui
+										.data(|data| data.get_temp::<f32>(start_id))
 										.unwrap_or(f32::from(self.width));
-									let acc = (acc - response.drag_delta().x).clamp(min_width, max);
-									ui.data_mut(|data| data.insert_temp(acc_id, acc));
-									self.width = acc.round() as u16;
+									let total = response.total_drag_delta().unwrap_or_default();
+									// Preserve fractional movement so a slow drag still moves the edge.
+									let width = (start - total.x).clamp(min_width, max);
+									self.width = width.round() as u16;
 								}
 							}
 							if response.hovered() || response.dragged() {
@@ -3347,6 +3349,44 @@ mod tests {
 		frame(&mut picker, vec![]);
 		let default_cols = frame(&mut picker, vec![]).0;
 		assert_eq!(default_cols, 2, "the default is the two-column minimum");
+		// Arriving from elsewhere and pressing in the same frame must not count
+		// the approach as drag travel.
+		frame(
+			&mut picker,
+			vec![egui::Event::PointerMoved(egui::pos2(112.0, 200.0))],
+		);
+		frame(
+			&mut picker,
+			vec![
+				egui::Event::PointerMoved(grip),
+				egui::Event::PointerButton {
+					pos: grip,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+		assert_eq!(picker.width, 424, "the approach is not drag travel");
+		frame(
+			&mut picker,
+			vec![egui::Event::PointerMoved(egui::pos2(-188.0, 200.0))],
+		);
+		assert_eq!(picker.width, 624, "travel after the press still resizes");
+		frame(&mut picker, vec![egui::Event::PointerMoved(grip)]);
+		assert_eq!(
+			picker.width, 424,
+			"returning to the press origin restores it"
+		);
+		frame(
+			&mut picker,
+			vec![egui::Event::PointerButton {
+				pos: grip,
+				button: egui::PointerButton::Primary,
+				pressed: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		);
 		// Hovering the grip advertises the resize cursor.
 		let (_, cursor) = frame(&mut picker, vec![egui::Event::PointerMoved(grip)]);
 		assert_eq!(cursor, egui::CursorIcon::ResizeHorizontal);
