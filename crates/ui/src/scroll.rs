@@ -17,7 +17,8 @@ struct TouchpadState {
 	/// new movement. The step can empty the queue and still carry the old swipe.
 	carried: Option<(u64, egui::Vec2)>,
 	/// The queue holds mouse-wheel notches, smoothed here the way egui smooths them. egui's own
-	/// queue may still hold the old swipe, so its output stays suppressed.
+	/// queue may still hold an old swipe, or a notch from before a zoom, so its output stays
+	/// suppressed.
 	notch: bool,
 }
 
@@ -73,13 +74,17 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 				delta,
 				source,
 				..
-			} => {
-				*source == egui::MouseWheelSource::Trackpad
-					|| *source == egui::MouseWheelSource::Momentum
-					|| *unit == egui::MouseWheelUnit::Point
-					|| delta.x.fract().abs() > 0.0001
-					|| delta.y.fract().abs() > 0.0001
-			}
+			} => match source {
+				egui::MouseWheelSource::Trackpad | egui::MouseWheelSource::Momentum => true,
+				// A mouse whose driver eases the wheel also sends points; egui leaves those alone.
+				egui::MouseWheelSource::Wheel => false,
+				// Windows reports a precision touchpad as an unknown source.
+				egui::MouseWheelSource::Unknown => {
+					*unit == egui::MouseWheelUnit::Point
+						|| delta.x.fract().abs() > 0.0001
+						|| delta.y.fract().abs() > 0.0001
+				}
+			},
 			_ => false,
 		})
 	});
@@ -95,18 +100,24 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 	// ends the gesture and its queue, and keeps egui's smoothing. Right after a gesture egui
 	// may still hold the swipe's movement and would add it to the notch, so the notch is
 	// smoothed here instead.
-	let known_wheel = !has_high_res_event
-		&& ctx.input(|input| {
-			input.raw.events.iter().any(|event| {
-				matches!(
-					event,
-					egui::Event::MouseWheel {
-						source: egui::MouseWheelSource::Wheel,
-						..
-					}
-				)
-			})
+	let (known_wheel, eased_wheel) = ctx.input(|input| {
+		let mut wheel_units = input.raw.events.iter().filter_map(|event| match event {
+			egui::Event::MouseWheel {
+				source: egui::MouseWheelSource::Wheel,
+				unit,
+				..
+			} => Some(*unit),
+			_ => None,
 		});
+		match wheel_units.next() {
+			Some(first) => (
+				!has_high_res_event,
+				first == egui::MouseWheelUnit::Point
+					&& wheel_units.all(|unit| unit == egui::MouseWheelUnit::Point),
+			),
+			None => (false, false),
+		}
+	});
 	if known_wheel {
 		if state.last_active.is_some() {
 			if !state.notch {
@@ -136,6 +147,12 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 	// a cancelled gesture: egui drops its own pending wheel movement on `Cancel`.
 	if zoomed || cancelled {
 		state.accumulator = egui::Vec2::ZERO;
+	}
+	// egui already queued a mouse notch that came before the zoom in this batch and would keep
+	// scrolling it. Its output stays suppressed; only movement after the zoom is smoothed here.
+	if zoomed && preferences.smooth_scrolling && !has_high_res_event {
+		state.notch = true;
+		state.last_active = Some(time);
 	}
 	let touchpad_active = state.last_active.is_some_and(|last| time - last < 0.35)
 		|| state.accumulator.length() > 0.5;
@@ -186,7 +203,13 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 		}
 		let queued = state.accumulator != egui::Vec2::ZERO;
 		state.carried = queued.then_some((ctx.cumulative_frame_nr(), incoming));
-		state.accumulator += incoming;
+		// A driver-eased wheel needs no smoothing; egui would apply it at once.
+		let eased = if state.notch && eased_wheel {
+			incoming
+		} else {
+			egui::Vec2::ZERO
+		};
+		state.accumulator += incoming - eased;
 		// Smoothing spreads one gesture across frames, so the queue is bounded.
 		// With smoothing off the whole event is delivered below and must not be clipped.
 		if preferences.smooth_scrolling {
@@ -248,7 +271,7 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 			ctx.request_repaint();
 		}
 
-		step
+		step + eased
 	} else if queue_draining {
 		incoming
 	} else {
@@ -1203,6 +1226,66 @@ mod tests {
 			delta.y < 0.0 && delta.y > -120.0,
 			"an opposite notch must move by itself, smoothed, moved {}",
 			delta.y
+		);
+
+		let run = |ctx: &egui::Context, time: f64, events: Vec<egui::Event>| {
+			let raw = egui::RawInput {
+				time: Some(time),
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 600.0),
+				)),
+				events,
+				..Default::default()
+			};
+			let mut delta = egui::Vec2::ZERO;
+			ctx.run_ui(raw, |ui| {
+				apply_preferences(ui.ctx(), model::ReadingPreferences::default());
+				delta = ui.input(|i| i.smooth_scroll_delta());
+			})
+			.drop_without_applying_deltas();
+			delta
+		};
+		// A mouse whose driver eases the wheel sends points that egui applies at once.
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let eased = run(
+			&ctx,
+			0.1,
+			vec![egui::Event::MouseWheel {
+				unit: egui::MouseWheelUnit::Point,
+				delta: egui::vec2(0.0, 300.0),
+				modifiers: egui::Modifiers::NONE,
+				phase: egui::TouchPhase::Move,
+				source: egui::MouseWheelSource::Wheel,
+			}],
+		);
+		assert_eq!(eased.y, 300.0, "a driver-eased wheel was queued as a swipe");
+
+		// A notch before a pinch in the same batch never scrolls, not even from egui's queue.
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut moved = run(
+			&ctx,
+			0.1,
+			vec![
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Line,
+					delta: egui::vec2(0.0, 1.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Unknown,
+				},
+				egui::Event::Zoom(1.1),
+			],
+		);
+		for frame in 1..60 {
+			moved += run(&ctx, 0.1 + f64::from(frame) / 60.0, vec![]);
+		}
+		assert_eq!(
+			moved,
+			egui::Vec2::ZERO,
+			"the notch before the pinch scrolled"
 		);
 	}
 
