@@ -96,6 +96,12 @@ your-account = 내 계정
 reconnecting = 다시 연결 중…
 hide-chat = 채팅 숨기기
 show-chat = 채팅 표시
+guild-folders-mentions-above = 위쪽의 읽지 않은 멘션으로 이동
+guild-folders-mentions-below = 아래쪽의 읽지 않은 멘션으로 이동
+settings-text-sizes = 글자 크기
+settings-text-size-chat = 채팅 메시지
+settings-text-size-channels = 채널 목록
+settings-text-size-members = 멤버 목록
 search-conversation = 이 대화 검색
 show-member-list = 멤버 목록 표시
 pinned-messages = 고정된 메시지
@@ -964,6 +970,12 @@ extensions-ui-card-body-enabled = 활성화됨
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = 이 확장 기능과 로컬 데이터 제거를 완료합니다.
 # Context: card_body
 extensions-ui-card-body-open-tool = 도구 열기
+# Context: card_body
+extensions-ui-card-body-ungrouped = 항목을 그룹화하지 않고 표시
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = 이 플러그인의 항목을 확장 기능이나 도구 아래에 묶지 않고 메뉴, 메시지 도구 모음, 작성 도구 모음에 직접 표시합니다.
+# Context: settings
+extensions-ui-plugin-bar-left = 플러그인 작성 버튼을 왼쪽에 표시
 # Context: card_body
 extensions-ui-card-body-plugin = 플러그인
 # Context: card_body
@@ -2124,8 +2136,6 @@ profile-edit-show-you-have-unsaved-changes = 저장하지 않은 변경 사항�
 profiles-activity-card-activity-options = 활동 옵션
 # Context: activity_card
 profiles-activity-card-copy-activity = 활동 복사
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify 듣는 중
 # Context: activity_row
 profiles-activity-row-show = 표시
 # Context: activity_verb
@@ -3094,6 +3104,7 @@ server-menu-header-reconnect-to-manage-this-server = 이 서버를 관리하려�
 server-menu-header-server-menu = 서버 메뉴
 # Context: leave_item
 server-menu-leave-item-leave-server = 서버 나가기
+server-menu-copy-id-item-copy-server-id = 서버 ID 복사
 # Context: read_item
 server-menu-read-item-mark-as-read = 읽음으로 표시
 # Context: all_read_item
@@ -3172,6 +3183,7 @@ server-roles-list-create-role = 역할 만들기
 server-roles-list-default-permissions-everyone-applies-to-all-server-members = 기본 권한 · @everyone · 모든 서버 멤버에 적용
 # Context: list
 server-roles-list-delete-role = 역할 삭제
+server-roles-list-copy-role-id = 역할 ID 복사
 # Context: list
 server-roles-list-edit-role = 역할 편집
 # Context: list
@@ -4950,6 +4962,11 @@ text-menu-cut = 잘라내기
 text-menu-copy = 복사
 text-menu-paste = 붙여넣기
 text-menu-select-all = 모두 선택
+spelling-no-suggestions = 맞춤법 제안 없음
+spelling-add-to-dictionary = 사전에 추가
+spelling-check-spelling = 맞춤법 검사
+spelling-languages = 언어
+spelling-unavailable = 사용할 수 없음 (선택을 해제한 후 다시 선택하여 재시도)
 # Context: media_box
 forum-composer-attached-files = 첨부 파일 { $count }개
 forum-composer-remove-file = { $file } 제거
@@ -5178,11 +5195,11 @@ extensions-ui-details-modal-version = 버전
 # Context: reading_chat
 reading-chat-reading-settings-hide-blocked-messages = 차단한 사용자의 메시지 숨기기
 # Context: reading_chat
-reading-chat-reading-settings-hide-blocked-messages-description = 이 기기의 채팅 행에서 차단한 작성자의 메시지를 숨깁니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.
+reading-chat-reading-settings-hide-blocked-messages-description = 차단한 사용자의 메시지는 기본적으로 "차단한 메시지" 행으로 접힙니다. 이 옵션을 켜면 이 기기에서 해당 행을 완전히 없앱니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.
 # Context: reading_chat
 reading-chat-reading-settings-hide-ignored-messages = 무시한 사용자의 메시지도 숨기기
 # Context: reading_chat
-reading-chat-reading-settings-hide-ignored-messages-description = 무시한 작성자도 로컬 필터에 포함합니다. 관계 상태를 알 수 없으면 메시지를 숨기지 않습니다.
+reading-chat-reading-settings-hide-ignored-messages-description = 무시한 사용자의 메시지도 "무시한 메시지" 행으로 접지 않고 완전히 없앱니다. 관계 상태를 알 수 없으면 메시지를 숨기거나 접지 않습니다.
 
 
 # Native sign-in form (email, password, MFA and QR code).
@@ -5240,3 +5257,22 @@ group-add-title = DM에 친구 추가
 group-add-subtitle = 이 그룹에 추가할 친구를 선택하세요.
 group-add-full = 이 그룹은 최대 인원인 10명에 도달했습니다.
 group-add-confirm = 친구 추가
+server-privacy-title = 개인정보 보호 설정
+server-privacy-dms = 다이렉트 메시지
+server-privacy-dms-detail = 이 서버의 다른 멤버가 DM을 보낼 수 있도록 허용
+server-privacy-requests = 메시지 요청
+server-privacy-requests-detail = 모를 수도 있는 서버 멤버의 메시지를 필터링합니다.
+server-privacy-activity = 내 활동 공유
+server-privacy-activity-detail = 내가 사용하는 게임과 연결된 앱의 활동 정보(언제, 어떻게 참여하는지 포함)를 공유합니다.
+server-privacy-joining = 활동 참가
+server-privacy-joining-detail = 이 서버의 사용자가 내 활동에 참가할 수 있도록 허용합니다.
+server-privacy-done = 완료
+
+# Context: folded_messages
+timeline-folded-blocked-messages = 차단한 메시지 { $count }개
+# Context: folded_messages
+timeline-folded-ignored-messages = 무시한 메시지 { $count }개
+# Context: folded_messages
+timeline-folded-messages-show = 메시지 보기
+# Context: folded_messages
+timeline-folded-messages-hide = 메시지 숨기기

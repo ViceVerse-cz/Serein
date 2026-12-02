@@ -7,3 +7,4 @@ Icon=serein
 StartupWMClass=cz.viceverse.serein
 Terminal=false
 Categories=Network;InstantMessaging;
+X-GNOME-UsesNotifications=true

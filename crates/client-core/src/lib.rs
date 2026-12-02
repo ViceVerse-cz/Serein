@@ -745,7 +745,16 @@ pub struct Pending {
 	pub confirmed: Option<Id>,
 	/// The reply this send carried, so a failed row can restore it with the caption.
 	pub reply: Option<Reply>,
+	/// Why a rejected send was refused: a fixed local label, never remote text.
+	pub reason: Option<&'static str>,
 }
+/// A send AutoMod blocked (documented codes 200000, 200001), in the official client's wording.
+pub const AUTOMOD_BLOCKED: &str = "This can't be posted because it contains content blocked by this server. This may also be viewed by server owners.";
+/// A send Discord's harmful link filter blocked (code 240000).
+pub const HARMFUL_LINK_BLOCKED: &str =
+	"This can't be posted because it contains a link Discord flagged as harmful.";
+/// A send refused for missing channel permissions.
+pub const SEND_FORBIDDEN: &str = "You do not have permission to send messages in this channel.";
 impl Pending {
 	/// Restoring this row would drop its reply target in favour of a different active one.
 	pub fn reply_conflicts(&self, active: Option<Reply>) -> bool {
@@ -2085,6 +2094,7 @@ impl State {
 			delivery: Delivery::Sending,
 			confirmed: None,
 			reply,
+			reason: None,
 		});
 		if sticker.is_none() && !preserve_draft {
 			self.drafts.remove(&channel);
@@ -3447,6 +3457,11 @@ impl State {
 						Patch::Null => channel.user_limit = None,
 						Patch::Absent => {}
 					}
+					match patch.bitrate {
+						Patch::Value(bits) => channel.bitrate = Some(bits),
+						Patch::Null => channel.bitrate = None,
+						Patch::Absent => {}
+					}
 					if let Patch::Value(seconds) = patch.slowmode {
 						channel.slowmode = seconds;
 					}
@@ -3523,9 +3538,7 @@ impl State {
 						&& call.channel == channel
 					{
 						call.participants.retain(|p| p.user != user);
-						if call.watching == Some(user) {
-							call.watching = None;
-						}
+						call.unwatch(user);
 					}
 					if self.selected == Some(channel) && self.members.is_some() {
 						let _ = self.request_members();
@@ -4089,10 +4102,12 @@ impl State {
 							.iter_mut()
 							.find(|p| p.nonce == nonce && p.delivery != Delivery::Confirmed)
 						{
-							p.delivery = if f == auth::Failure::Ambiguous {
-								Delivery::Ambiguous
-							} else {
-								Delivery::Rejected
+							(p.delivery, p.reason) = match f {
+								auth::Failure::Ambiguous => (Delivery::Ambiguous, None),
+								auth::Failure::Forbidden => {
+									(Delivery::Rejected, Some(SEND_FORBIDDEN))
+								}
+								f => (Delivery::Rejected, Some(f.label())),
 							};
 						}
 						if f.ends_session() {
@@ -4870,6 +4885,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -4955,6 +4971,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -5011,6 +5028,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -5141,6 +5159,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -5279,6 +5298,7 @@ mod tests {
 					.into_iter()
 					.map(|(id, guild, kind)| Channel {
 						user_limit: None,
+						bitrate: None,
 						slowmode: 0,
 						id: Id(id),
 						guild: (guild != 0).then_some(Id(guild)),
@@ -5496,6 +5516,7 @@ mod tests {
 		{
 			let channel = Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: Some(Id(10)),
@@ -5548,6 +5569,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					id: Id(1),
@@ -5661,6 +5683,7 @@ mod tests {
 			selected: Some(channel),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: channel,
 				guild: None,
@@ -6111,6 +6134,7 @@ mod tests {
 			};
 			let channel = Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(2),
@@ -6132,6 +6156,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					last_message: model::Patch::Absent,
@@ -6154,6 +6179,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					last_message: model::Patch::Absent,
@@ -6176,6 +6202,7 @@ mod tests {
 					&mut state,
 					Event::ChannelCreated(Channel {
 						user_limit: None,
+						bitrate: None,
 						slowmode: 0,
 						last_message: None,
 						id: Id(id as u64),
@@ -6203,6 +6230,7 @@ mod tests {
 				selected: Some(Id(1)),
 				channels: vec![Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(1),
 					guild: None,
@@ -6398,6 +6426,7 @@ mod tests {
 			auth: auth::AuthState::Authenticated,
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -6541,6 +6570,7 @@ mod tests {
 	fn voice_navigation_survives_ready_but_revocation_ends_the_call_before_restoration() {
 		let channel = Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(1),
 			guild: Some(Id(10)),
@@ -6637,6 +6667,7 @@ mod tests {
 		{
 			let channel = |kind| Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -6797,6 +6828,7 @@ mod tests {
 					guilds: vec![],
 					channels: vec![Channel {
 						user_limit: None,
+						bitrate: None,
 						slowmode: 0,
 						last_message: None,
 						id: Id(1),

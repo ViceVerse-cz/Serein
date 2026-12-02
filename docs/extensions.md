@@ -127,7 +127,7 @@ Unknown API versions and invalid packages are rejected before installation.
 
 Each capability is independent and requires user consent. An update requests
 renewed consent; adding a read grant does not grant commands. The SDK currently
-supports 58 capabilities, with at most 64 distinct declarations per manifest.
+supports 62 capabilities, with at most 64 distinct declarations per manifest.
 `external_navigation` and `style.icon_size` are Preview APIs from PR #937, not yet released.
 
 > **Preview SDK — PR #411, not yet released.** `channel_control`,
@@ -139,6 +139,7 @@ supports 58 capabilities, with at most 64 distinct declarations per manifest.
 | --- | --- | --- |
 | `selected_message` | Read selected message text | A user-invoked `message` action only |
 | `composer` | Read the current draft and propose replacement | A `composer` action; replacement requires Apply |
+| `composer_status` | Preview: read the draft after typing pauses and show short status text beside the composer | Needs `composer` and one `draft` action; at most 64 bytes of single-line text; cannot change the draft, send, store or propose actions; results for an old draft, channel or account are discarded |
 | `storage` | Read/replace one opaque local UTF-8 value | Per-account/plugin; 1 MiB disk limit and 256 KiB invocation budget |
 | `api_proxy` | Configure the Discord REST API HTTP/HTTPS proxy | Preview; device-wide, available before login; only `storage` may accompany this grant; no account data, Gateway, CDN or calls |
 | `rich_presence` | Contribute one bounded custom activity and restore it during activation | Preview; explicit panel/activation actions only; separate activity-sharing preference; revoked on disable/account change |
@@ -162,7 +163,7 @@ supports 58 capabilities, with at most 64 distinct declarations per manifest.
 | `timeline` | Read ordinary loaded messages in the active conversation | Fresh readable timeline, at most 50 (12 with `message_details`); no deleted/ephemeral text |
 | `members` | Read loaded members or DM recipients | Active channel, at most 100; no fetch |
 | `presence` | Read cached status strings for that context | At most 100; no activity/private device payloads |
-| `voice_state` | Read call state, the 64-ID participant list of the current call, and up to 128 roster entries with names, mute, deafen and speaking flags across voice channels the account can view | Roster rows carry bounded, sanitized names; the roster keeps its own 16-KiB byte budget within the snapshot; no raw media |
+| `voice_state` | Read call state, the 64-ID participant list of the current call, and up to 128 roster entries with names, avatar hashes, mute, deafen and speaking flags across voice channels the account can view | Roster rows carry bounded, sanitized names; the roster keeps its own 16-KiB byte budget within the snapshot; no raw media |
 | `read_state` | Read current channel unread/mention summary | Unknown unread remains distinct from false |
 | `local_settings` | Read and propose changing seven local reading preferences | Zoom/sidebar/member list/GIFs/media links/smooth scrolling/scroll speed; changes require Apply |
 | `notification_settings` | Read and propose changing device-local notification preferences | Sound volume, sound toggles and unread badge; changes require Apply; no Discord notification settings |
@@ -171,11 +172,12 @@ supports 58 capabilities, with at most 64 distinct declarations per manifest.
 | `local_notices` | Propose an in-app toast | At most 1,024 text bytes; requires Apply |
 | `clipboard_write` | Propose replacing clipboard text | At most 4,096 bytes; requires Apply; no clipboard read |
 | `voice_control` | Propose mute/deafen, leaving or watching/stopping a participant stream | Each command requires Apply and the same current call |
-| `app_events` | Observe ready/navigation/context/connection/voice/settings changes | Other grants control accompanying data; no background commands |
+| `app_events` | Observe ready/navigation/context/connection/voice/settings changes | Other grants control accompanying data; this grant alone does not authorize background changes |
 | `context_menus` | Add actions to user, channel, server and role context menus | The invocation names the clicked item by ID (a role adds its name and color); results follow the action's other grants |
 | `interface_tweaks` | Switch on host-defined interface tweaks such as still typing dots, plain profiles, always-expanded roles, hidden request counts, one alert per direct conversation until read, hidden messages from blocked users, hidden profile notes, a larger stream preview or double-click to reply or edit | Activation and panel results only; a tweak stays on while any enabled plugin requests it and switches off when that plugin is disabled, fails or the account logs out |
 | `interface_ui` | Replace the client's main panes with a bounded declarative row tree (indent, generic icon, tint, badge, emphasis, selected) whose rows may also carry a native voice join; row clicks invoke the plugin's declared `interface_click` panel action (the one reserved action id allowed to contain `_`) with the row id and a double-click flag, which Enter on a focused row or dock item also sets as the primary open action (Space is a single click), and `window` shows one native window beside the tree: the active call's stage or an accessible channel's conversation view; `dock` adds small server tiles at the left of the tree pane's bottom control row (the loaded server's icon via `guild_id`, or the label's initials when unknown, with hover labels, a selected ring and row-like click routing), and `add_server` appends the client's own native add-a-server button after them; `controls` picks the native buttons at the right of that row, left to right, from `disconnect` (only during a call), `mute`, `deafen` and `settings`, and the host always appends `settings` when missing so the plugin can still be turned off; a `native` join row shows the loaded voice channel's real name and, with `voice_connect`, its double click or Enter joins through the client's own join path (current mute and deafen, call-switch confirmation) with no Apply step, since the double-clicked host-labelled row is the confirmation (an unknown, non-voice or hidden channel leaves the row inert with the plugin's text); `size` asks for a window size while the layout shows | Activation, panel and event results restate the tree; `None` restores the normal layout; at most 512 rows, 256-byte labels, 32-byte badges, unique 64-byte row ids (unique across rows and dock items), indent at most 8, at most 64 dock items with 1-256-byte labels and snowflake `guild_id`s, no repeated controls, snowflake native channel ids, `size` 200-1600 by 200-1200 logical pixels (centered and clamped to the monitor, the previous placement restored afterwards, never saved); the host renders the window, dock icons, the add-server button, the controls and native join labels itself, so no message content reaches Wasm; other row-click effects still wait for Apply |
 | `start_screen` | Replace the start screen's logo and copy with the plugin's own pre-rendered images and plain text | Preview; activation and panel results only; one bounded device-level file, shown on the connecting screen before any account loads and without running Wasm; the host draws nothing of its own design: up to four 2-bit palette cell images, each still or looping at up to 30 frames per second, stack top to bottom, then an optional title and subtitle in the normal font, scaled down only to fit (see the [image format](extension-sdk-actions.md#start-screen-preview)); an optional `window` size of 240-1,600 × 240-1,200 logical pixels is clamped to the monitor and centered while the screen shows, never saved as the window size, and the previous size, position and maximized state return afterwards; when several plugins set one, the lowest plugin id wins; disabling, removing or failing the plugin, revoking its grant, ending its account session or returning `start_screen: null` restores the default; the progress bar and **Use a different account** always stay |
+| `background_effects` | Preview: change your own server, channel and conversation notification or mute settings from message and app events without asking each time | One change per event result; only those notification and mute actions, each still needing `channel_control`; rechecked when applied, dropped if the account or conversation changed, and skipped when the setting already matches |
 | `message_send` | Propose sending text, replies, loaded stickers, a loaded-message forward, or opening the native attachment picker | Apply; selected accessible targets; picker discloses no file path/bytes to Wasm; preserves existing composition |
 | `message_manage` | Propose editing, deleting or pinning a loaded message | Apply; native ownership/moderation checks |
 | `reactions_control` | Propose adding/removing your reaction | Apply; known message and current reaction state |
@@ -205,9 +207,8 @@ Sharing must be enabled separately in Serein; the plugin does not turn it on.
 while retaining the last applied fields. **Disable** removes the package and its
 saved settings under the ordinary extension lifecycle. Account changes and logout
 also revoke pending/current contributions. When several plugins contribute an
-activity, the first in ascending plugin-ID order wins, within the existing limit
-of eight installed plugins. Custom activity takes precedence over detected game
-activity, which can resume when it is cleared.
+activity, the first in ascending plugin-ID order wins. Custom activity takes
+precedence over detected game activity, which can resume when it is cleared.
 Custom configurations and resolved activities each have a 3-KiB serialized limit.
 The complete Gateway presence payload has a 4-KiB cap; when adding Spotify would
 exceed it, the host omits Spotify for that update and preserves custom activity
@@ -245,7 +246,7 @@ already-loaded state without network or disk IO. The complete serialized snapsho
 is capped at 64 KiB. Per-group budgets are 10 KiB for channels, 20 KiB for timeline,
 6 KiB each for members, presence and channel-detail recipients, and 8 KiB for guilds,
 including item overhead. The voice roster keeps its own 16-KiB budget (at most 128
-entries with names and flags, beside the 64-ID call participant list). The channel
+entries with names, avatar hashes and flags, beside the 64-ID call participant list). The channel
 directory first lists every channel of a focus server on its own budget of up to
 250 channels and 48 KiB, then fills the shared
 100-channel, 10-KiB budget with the rest; directory items are dropped from the end if

@@ -92,6 +92,12 @@ your-account = Sua conta
 reconnecting = Reconectando…
 hide-chat = Ocultar bate-papo
 show-chat = Mostrar bate-papo
+guild-folders-mentions-above = Ir para as menções não lidas acima
+guild-folders-mentions-below = Ir para as menções não lidas abaixo
+settings-text-sizes = Tamanho do texto
+settings-text-size-chat = Mensagens do bate-papo
+settings-text-size-channels = Lista de canais
+settings-text-size-members = Lista de membros
 search-conversation = Pesquisar esta conversa
 show-member-list = Mostrar lista de membros
 pinned-messages = Mensagens fixadas
@@ -935,6 +941,12 @@ extensions-ui-card-body-enabled = Habilitado
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Termine de remover esta extensão e seus dados locais.
 # Context: card_body
 extensions-ui-card-body-open-tool = Ferramenta aberta
+# Context: card_body
+extensions-ui-card-body-ungrouped = Mostrar itens sem agrupar
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Colocar os itens deste plug-in diretamente nos menus, na barra da mensagem e na barra de escrita em vez de sob o nome dele em Extensions ou Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Botões de plug-ins à esquerda
 # Context: card_body
 extensions-ui-card-body-plugin = Plug-in
 # Context: card_body
@@ -2084,8 +2096,6 @@ profile-edit-show-you-have-unsaved-changes = Você tem alterações não salvas.
 profiles-activity-card-activity-options = Opções de atividade
 # Context: activity_card
 profiles-activity-card-copy-activity = Atividade de cópia
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Ouvindo Spotify
 # Context: activity_row
 profiles-activity-row-show = Mostrar
 # Context: activity_verb
@@ -3029,6 +3039,7 @@ server-menu-header-reconnect-to-manage-this-server = Reconecte-se para gerenciar
 server-menu-header-server-menu = Menu do servidor
 # Context: leave_item
 server-menu-leave-item-leave-server = Sair do servidor
+server-menu-copy-id-item-copy-server-id = Copiar ID do servidor
 # Context: read_item
 server-menu-read-item-mark-as-read = Marcar como lido
 # Context: all_read_item
@@ -3108,6 +3119,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = P
     @todos · aplica-se a todos os membros do servidor
 # Context: list
 server-roles-list-delete-role = Excluir função
+server-roles-list-copy-role-id = Copiar ID do cargo
 # Context: list
 server-roles-list-edit-role = Editar função
 # Context: list
@@ -4817,6 +4829,14 @@ text-menu-cut = Recortar
 text-menu-copy = Copiar
 text-menu-paste = Colar
 text-menu-select-all = Selecionar tudo
+# Context: text_menu
+spelling-no-suggestions = Nenhuma sugestão
+# Context: text_menu
+spelling-add-to-dictionary = Adicionar ao dicionário
+# Context: text_menu
+spelling-check-spelling = Corretor ortográfico
+# Context: text_menu
+spelling-languages = Idiomas
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } arquivo anexado
@@ -4953,3 +4973,28 @@ group-add-title = Adicionar amigos à DM
 group-add-subtitle = Escolha um amigo para adicionar a este grupo.
 group-add-full = Este grupo atingiu o limite de 10 pessoas.
 group-add-confirm = Adicionar amigo
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } mensagem bloqueada
+       *[other] { $count } mensagens bloqueadas
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } mensagem ignorada
+       *[other] { $count } mensagens ignoradas
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Mostrar mensagem
+       *[other] Mostrar mensagens
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Ocultar mensagem
+       *[other] Ocultar mensagens
+    }

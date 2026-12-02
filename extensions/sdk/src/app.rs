@@ -292,6 +292,10 @@ pub struct VoiceRosterEntry {
 	pub server_muted: bool,
 	pub server_deafened: bool,
 	pub speaking: bool,
+	/// Avatar hash of the resolved user (not image bytes or a URL); absent until member
+	/// data loads or when the user has no avatar. Added after `speaking`.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub avatar: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -823,6 +827,15 @@ pub enum AppAction {
 	SetGuildHideMuted {
 		guild_id: String,
 		hide: bool,
+	},
+	/// Your notification settings for one server; omitted fields stay unchanged.
+	SetServerNotifications {
+		guild_id: String,
+		/// 0 all messages, 1 only mentions, 2 nothing, 3 the server default.
+		level: Option<u8>,
+		muted: Option<bool>,
+		suppress_everyone: Option<bool>,
+		suppress_roles: Option<bool>,
 	},
 	CreateChannel {
 		guild_id: String,

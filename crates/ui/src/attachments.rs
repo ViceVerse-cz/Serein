@@ -603,7 +603,12 @@ pub(crate) fn show_subset(
 						surface.keep(&response);
 						media_context_menu(&response, attachment, download, opening, demo);
 					} else if attachment.is_audio() {
-						let response = audio.show(ui, message, attachment);
+						let response = audio.show(
+							ui,
+							message,
+							attachment,
+							crate::audio::AudioOrigin::Attachment,
+						);
 						surface.keep(&response);
 						if attachment.is_voice_message() {
 							response.context_menu(|ui| {
@@ -696,6 +701,7 @@ fn open_original(
 #[derive(Default)]
 pub struct DownloadUi {
 	pub(crate) gif_favorites: Vec<String>,
+	pub(crate) gif_favorites_revision: u64,
 	pub(crate) gif_favorite_request: Option<model::Gif>,
 	pub request: Option<Attachment>,
 	pub copy_request: Option<Attachment>,

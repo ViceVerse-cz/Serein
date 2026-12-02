@@ -54,6 +54,7 @@ impl State {
 					delivery: Delivery::Sending,
 					confirmed: None,
 					reply: None,
+					reason: None,
 				});
 				commands.push(if let Some(content) = content {
 					Command::Send {

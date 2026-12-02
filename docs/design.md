@@ -132,6 +132,8 @@ only while such a palette is active.
   draft; Cancel/Escape preserves it. Conversation, account or edit-target changes close
   the dialog. The shortcut also works while editing a message; `@silent` remains literal
   in edits and is not suggested there.
+  Escape that nothing else claims (no overlay, popup, picker, edit, reply or other focused
+  field) marks the open channel read, clears the New Messages bar and returns to the present.
 - Member list (240px): ONLINE/OFFLINE eyebrows with counts; group DMs show a localized
   Members — N heading including the current account, updated with participant changes. 42px rows with
   presence dots, custom status and hover fill; opens a Members window on narrow layouts.
@@ -199,6 +201,12 @@ includes known ignored authors. It covers thread starters and removes the row fr
 measurement rather than leaving blank space. Unknown relationship state stays visible, retained
 messages are unchanged, and unread/read behavior is not rewritten. Both choices are device-local
 and survive restart; no new endpoint, account list, per-message ID store or server write exists.
+
+With the preference off, consecutive messages from known blocked (or ignored) authors fold into
+one Discord-style row: an eye-slash glyph in the avatar column, muted "N Blocked Messages" text,
+an em dash and a link-colored "Show messages" action that becomes "Hide messages" while the run
+is open above its messages. The bar keeps its place on screen when a run opens or closes, day and
+"New messages" dividers end a run, and opened runs reset when the channel changes.
 
 ## Verification notes
 

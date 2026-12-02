@@ -1099,6 +1099,16 @@ impl DiscordApi {
 						client_core::channel_actions::THREAD_ALREADY_OPENED,
 					));
 				}
+				// Documented content filter codes; the official client explains these inline.
+				match error.code {
+					Some(200000 | 200001) => {
+						return Err(Failure::ProtocolAt(client_core::AUTOMOD_BLOCKED));
+					}
+					Some(240000) => {
+						return Err(Failure::ProtocolAt(client_core::HARMFUL_LINK_BLOCKED));
+					}
+					_ => {}
+				}
 				return Err(if status == StatusCode::FORBIDDEN {
 					Failure::Forbidden
 				} else if status.is_server_error() && write {

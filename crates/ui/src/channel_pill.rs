@@ -414,12 +414,13 @@ fn interact_rows(
 	if let Some((surface, text)) = copy
 		&& let Some(first) = hits.first()
 	{
-		surface.run(
+		surface.named_run(
 			ui,
 			first,
 			first.rect.min,
 			selection_galley(ui, text, first.rect.size()),
 			vec![],
+			crate::select::Name::Unnamed,
 		);
 		for hit in &hits {
 			surface.through(hit);

@@ -92,6 +92,12 @@ your-account = あなたのアカウント
 reconnecting = 再接続中…
 hide-chat = チャットを非表示にする
 show-chat = チャットを表示する
+guild-folders-mentions-above = 上の未読メンションに移動
+guild-folders-mentions-below = 下の未読メンションに移動
+settings-text-sizes = 文字サイズ
+settings-text-size-chat = チャットメッセージ
+settings-text-size-channels = チャンネル一覧
+settings-text-size-members = メンバー一覧
 search-conversation = この会話を検索
 show-member-list = メンバーリストを表示
 pinned-messages = 固定メッセージ
@@ -936,6 +942,12 @@ extensions-ui-card-body-enabled = 有効
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = この拡張機能とそのローカル データの削除を完了します。
 # Context: card_body
 extensions-ui-card-body-open-tool = ツールを開く
+# Context: card_body
+extensions-ui-card-body-ungrouped = 項目をグループ化せずに表示
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = このプラグインの項目を Extensions や Tools の下ではなく、メニュー、メッセージのツールバー、入力バーに直接置きます。
+# Context: settings
+extensions-ui-plugin-bar-left = プラグインのボタンを入力欄の左に置く
 # Context: card_body
 extensions-ui-card-body-plugin = プラグイン
 # Context: card_body
@@ -2085,8 +2097,6 @@ profile-edit-show-you-have-unsaved-changes = 未保存の変更があります�
 profiles-activity-card-activity-options = アクティビティのオプション
 # Context: activity_card
 profiles-activity-card-copy-activity = コピーアクティビティ
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify を聴く
 # Context: activity_row
 profiles-activity-row-show = 見せる
 # Context: activity_verb
@@ -3030,6 +3040,7 @@ server-menu-header-reconnect-to-manage-this-server = このサーバーを管理
 server-menu-header-server-menu = サーバーメニュー
 # Context: leave_item
 server-menu-leave-item-leave-server = サーバーから離れる
+server-menu-copy-id-item-copy-server-id = サーバーIDをコピー
 # Context: read_item
 server-menu-read-item-mark-as-read = 既読としてマーク
 # Context: all_read_item
@@ -3109,6 +3120,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
     @everyone · すべてのサーバーメンバーに適用されます
 # Context: list
 server-roles-list-delete-role = 役割の削除
+server-roles-list-copy-role-id = ロールIDをコピー
 # Context: list
 server-roles-list-edit-role = 役割の編集
 # Context: list
@@ -4803,6 +4815,14 @@ text-menu-cut = 切り取り
 text-menu-copy = コピー
 text-menu-paste = 貼り付け
 text-menu-select-all = すべて選択
+# Context: text_menu
+spelling-no-suggestions = 候補なし
+# Context: text_menu
+spelling-add-to-dictionary = 辞書に追加
+# Context: text_menu
+spelling-check-spelling = スペルチェック
+# Context: text_menu
+spelling-languages = 言語
 # Context: media_box
 forum-composer-attached-files = 添付ファイル { $count } 件
 forum-composer-remove-file = { $file } を削除
@@ -4936,3 +4956,12 @@ group-add-title = DMに友達を追加
 group-add-subtitle = このグループに追加する友達を選んでください。
 group-add-full = このグループは上限の10人に達しています。
 group-add-confirm = 友達を追加
+
+# Context: folded_messages
+timeline-folded-blocked-messages = ブロックしたメッセージ{ $count }件
+# Context: folded_messages
+timeline-folded-ignored-messages = 無視したメッセージ{ $count }件
+# Context: folded_messages
+timeline-folded-messages-show = メッセージを表示
+# Context: folded_messages
+timeline-folded-messages-hide = メッセージを非表示
