@@ -2770,6 +2770,7 @@ impl TimelineView {
 		self.unread_session = false;
 		self.unread_dismissed = None;
 		self.dismiss_on_arrival = false;
+		self.unread_shown = false;
 		self.revision = u64::MAX;
 	}
 	/// Newest message the reader has already read during this visit, when it lies inside the
