@@ -2054,14 +2054,15 @@ impl Picker {
 							let response =
 								ui.interact(handle, popup_id.with("resize"), egui::Sense::drag());
 							// Keep the width at the press so pointer travel before the press
-							// in the same frame cannot move the edge. (width, drag total) is
-							// the anchor; overshooting a bound moves it to the bound, so
-							// reversing the drag responds at once instead of replaying the
-							// overshoot.
+							// in the same frame cannot move the edge. (width, drag total,
+							// moved) is the anchor; overshooting a bound moves it to the
+							// bound, so reversing the drag responds at once instead of
+							// replaying the overshoot. A press without movement leaves the
+							// saved width untouched.
 							let anchor_id = popup_id.with("resize-anchor");
 							if response.drag_started() {
 								ui.data_mut(|data| {
-									data.insert_temp(anchor_id, (width, 0.0_f32));
+									data.insert_temp(anchor_id, (width, 0.0_f32, false));
 								});
 							}
 							if response.dragged() {
@@ -2069,19 +2070,25 @@ impl Picker {
 								// A window narrower than the default must not write an
 								// out-of-range preference; the display clamps separately.
 								if max >= min_width {
-									let (base, base_total) = ui
-										.data(|data| data.get_temp::<(f32, f32)>(anchor_id))
-										.unwrap_or((f32::from(self.width), 0.0));
+									let (base, base_total, moved) = ui
+										.data(|data| data.get_temp::<(f32, f32, bool)>(anchor_id))
+										.unwrap_or((f32::from(self.width), 0.0, false));
 									// Preserve fractional movement so a slow drag still moves the edge.
 									let total = response.total_drag_delta().unwrap_or_default().x;
+									let moved = moved || total != base_total;
 									let width = base - (total - base_total);
 									let clamped = width.clamp(min_width, max);
-									if clamped != width {
-										ui.data_mut(|data| {
-											data.insert_temp(anchor_id, (clamped, total));
-										});
+									let (base, base_total) = if clamped == width {
+										(base, base_total)
+									} else {
+										(clamped, total)
+									};
+									ui.data_mut(|data| {
+										data.insert_temp(anchor_id, (base, base_total, moved));
+									});
+									if moved {
+										self.width = clamped.round() as u16;
 									}
-									self.width = clamped.round() as u16;
 								}
 							}
 							if response.hovered() || response.dragged() {
@@ -3466,6 +3473,53 @@ mod tests {
 			"the popout never shrinks below its two-column default"
 		);
 		assert_eq!(frame(&mut picker, vec![]).0, default_cols);
+		// A press on the grip without movement must not overwrite a saved width
+		// that the viewport clamps.
+		picker.width = 3000;
+		frame(&mut picker, vec![]);
+		assert_eq!(picker.width, 3000);
+		let edge = grip;
+		for events in [
+			vec![egui::Event::PointerMoved(edge)],
+			vec![egui::Event::PointerButton {
+				pos: edge,
+				button: egui::PointerButton::Primary,
+				pressed: true,
+				modifiers: egui::Modifiers::NONE,
+			}],
+			vec![egui::Event::PointerButton {
+				pos: edge,
+				button: egui::PointerButton::Primary,
+				pressed: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		] {
+			frame(&mut picker, events);
+		}
+		assert_eq!(
+			picker.width, 3000,
+			"a motionless press keeps the saved width"
+		);
+		for events in [
+			vec![egui::Event::PointerButton {
+				pos: edge,
+				button: egui::PointerButton::Primary,
+				pressed: true,
+				modifiers: egui::Modifiers::NONE,
+			}],
+			vec![egui::Event::PointerMoved(egui::pos2(-100.0, 200.0))],
+			vec![egui::Event::PointerButton {
+				pos: egui::pos2(-100.0, 200.0),
+				button: egui::PointerButton::Primary,
+				pressed: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		] {
+			frame(&mut picker, events);
+		}
+		assert_eq!(picker.width, 1184, "movement writes the displayed width");
+		picker.width = 424;
+		frame(&mut picker, vec![]);
 		// Reaction popouts stay compact: the same drag hits no handle.
 		picker.reaction = Some((
 			Target::React(model::Id(500)),
