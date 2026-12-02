@@ -3213,6 +3213,7 @@ mod tests {
 			.unwrap();
 		// Reopening widens the old CHECK; the following save needs positions past 99.
 		let mut store = LocalStore::initialize(store.0).unwrap();
+		assert_eq!(store.gif_favorites(Id(1)).unwrap(), vec![gif(0)]);
 		let favorites: Vec<_> = (0..150).map(gif).collect();
 		store.save_gif_favorites(Id(1), &favorites).unwrap();
 		let store = LocalStore::initialize(store.0).unwrap();
