@@ -49,6 +49,7 @@ with #8885, so those three patches were dropped when moving to this revision.
 | 0028 | Serein | `epaint`, `egui` | `FontTweak::color_transfer_function` gives one face its own coverage ramp, described below. The font tweak UI hunk moved to `style/text_style.rs` (#8977). |
 | 0029 | Serein | `eframe`, `egui-wgpu`, `egui-winit` | Bounds deferred native input and applies managed texture updates and frees while hidden. |
 | 0030 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, and `Context::register_accesskit_parent` is public; described below. |
+| 0031 | [#8881](https://github.com/emilk/egui/pull/8881) | `egui`, `egui-winit` | On macOS a smooth-scrolling mouse (no gesture phase) is a `Wheel`, not a `Trackpad`: no rubber-banding, no second easing, and one `Line` event scrolls at most a page. |
 
 ## Serein patch: RTL shaping metadata
 
