@@ -91,9 +91,49 @@ pub fn install(ctx: &Context) -> Result<(), image::ImageError> {
 		decode_atlas()?,
 		egui::TextureOptions::LINEAR,
 	);
-	ctx.data_mut(|data| data.insert_temp(egui::Id::unique("twemoji"), texture));
+	ctx.data_mut(|data| {
+		data.insert_temp(egui::Id::unique("twemoji-bundled"), texture.clone());
+		data.insert_temp(egui::Id::unique("twemoji"), texture);
+	});
 	entries();
 	Ok(())
+}
+
+/// Atlas edge lengths every emoji set must match: Twemoji's 64×63 grid of 32-pixel cells.
+pub const ATLAS_SIZE: [usize; 2] = [2048, 2016];
+
+/// Swap in a community theme's emoji atlas, laid out cell for cell like the bundled one, or
+/// restore Twemoji with `None`. Lookups, names and the picker keep using the bundled index.
+pub fn set_theme_atlas(ctx: &Context, image: Option<std::sync::Arc<egui::ColorImage>>) {
+	let texture = match image {
+		Some(image) if image.resolution() == ATLAS_SIZE => {
+			ctx.load_texture("theme-emoji", image, egui::TextureOptions::LINEAR)
+		}
+		_ => {
+			let Some(bundled) = ctx
+				.data(|data| data.get_temp::<TextureHandle>(egui::Id::unique("twemoji-bundled")))
+			else {
+				return;
+			};
+			bundled
+		}
+	};
+	ctx.data_mut(|data| data.insert_temp(egui::Id::unique("twemoji"), texture));
+	ctx.request_repaint();
+}
+
+/// Whether a theme's emoji set replaces Twemoji. Its art exists only at atlas size, so the
+/// large scalable Twemoji renditions step aside and the atlas cell is drawn instead.
+pub(crate) fn theme_atlas_active(ctx: &Context) -> bool {
+	ctx.data(|data| {
+		match (
+			data.get_temp::<TextureHandle>(egui::Id::unique("twemoji")),
+			data.get_temp::<TextureHandle>(egui::Id::unique("twemoji-bundled")),
+		) {
+			(Some(current), Some(bundled)) => current.id() != bundled.id(),
+			_ => false,
+		}
+	})
 }
 
 pub(crate) fn ready(ctx: &Context) -> bool {

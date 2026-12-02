@@ -75,6 +75,9 @@ fn main() {
 		theme: None,
 		background_image: Vec::new(),
 		cover_image: Vec::new(),
+		font: Vec::new(),
+		monospace_font: Vec::new(),
+		emoji_atlas: String::new(),
 		wasm: module,
 	};
 	assert!(matches!(

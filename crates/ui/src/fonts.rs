@@ -8,6 +8,13 @@ const CUSTOM: [&str; 3] = [
 	"Serein Custom Medium",
 	"Serein Custom SemiBold",
 ];
+/// Faces a community theme brings: ranked after the user's own font, before the bundled ones.
+const THEME: [&str; 3] = [
+	"Serein Theme",
+	"Serein Theme Medium",
+	"Serein Theme SemiBold",
+];
+const THEME_MONO: &str = "Serein Theme Mono";
 const DEFINITIONS_KEY: &str = "serein-font-definitions";
 
 /// The font definitions in use, and the coverage ramp that text on accent fills needs from them.
@@ -365,7 +372,11 @@ pub fn revision(ctx: &Context) -> (usize, usize, u32) {
 		(
 			data.len(),
 			data.get(CUSTOM[0])
-				.map_or(0, |font| Arc::as_ptr(font) as usize),
+				.map_or(0, |font| Arc::as_ptr(font) as usize)
+				.wrapping_add(
+					data.get(THEME[0])
+						.map_or(0, |font| Arc::as_ptr(font) as usize),
+				),
 			data.get("Noto Sans CJK").map_or(0, |font| font.index),
 		)
 	})
@@ -406,6 +417,49 @@ pub fn apply_custom(ctx: &Context, font: Option<&CustomFont>) {
 				.entry(family)
 				.or_default()
 				.insert(0, name.into());
+		}
+	}
+	sync_name_families(definitions);
+	ctx.set_fonts(published(&shared));
+	ctx.request_repaint();
+}
+
+/// Install or clear the active community theme's faces. `body` serves the interface text in
+/// its three weights and `monospace` serves code. A font the user chose keeps precedence.
+pub fn apply_theme_fonts(ctx: &Context, body: Option<&CustomFont>, monospace: Option<&CustomFont>) {
+	let shared =
+		ctx.data(|data| data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY)));
+	let Some(shared) = shared else { return };
+	let mut shared = shared.lock().expect("font definitions");
+	let definitions = &mut shared.definitions;
+	for (family, name, weight, font) in [
+		(FontFamily::Proportional, THEME[0], 400.0, body),
+		(
+			FontFamily::Name(crate::design::MEDIUM.into()),
+			THEME[1],
+			500.0,
+			body,
+		),
+		(
+			FontFamily::Name(crate::design::SEMIBOLD.into()),
+			THEME[2],
+			600.0,
+			body,
+		),
+		(FontFamily::Monospace, THEME_MONO, 400.0, monospace),
+	] {
+		definitions.font_data.remove(name);
+		let entries = definitions.families.entry(family).or_default();
+		entries.retain(|entry| entry != name);
+		if let Some(font) = font {
+			let mut data = font.data.clone();
+			data.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", weight)]);
+			definitions.font_data.insert(name.into(), data.into());
+			let after_custom = entries
+				.iter()
+				.take_while(|entry| CUSTOM.contains(&entry.as_str()))
+				.count();
+			entries.insert(after_custom, name.into());
 		}
 	}
 	sync_name_families(definitions);

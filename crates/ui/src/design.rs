@@ -398,13 +398,27 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 #[derive(Clone, Copy)]
 struct ExtensionPalette {
 	colors: [Option<Color32>; 18],
+	/// Presence colors in [`STATUS_FIELDS`] order.
+	status: [Option<Color32>; 4],
+	/// Section gradients in [`ImageSection`] order.
+	gradients: [Option<[Color32; 2]>; 6],
+	/// Text and icons in Serein's own title bar.
+	title_text: Option<Color32>,
 	backdrop: Option<[Color32; 2]>,
 	background: Option<extensions::Background>,
 }
+const STATUS_FIELDS: [&str; 4] = [
+	"status_online",
+	"status_idle",
+	"status_dnd",
+	"status_offline",
+];
 thread_local! {
 	static EXTENSION_THEME: std::cell::Cell<Option<[ExtensionPalette; 2]>> = const { std::cell::Cell::new(None) };
 	static EXTENSION_STYLE: std::cell::Cell<extensions::ThemeStyle> = std::cell::Cell::new(extensions::ThemeStyle::default());
 	static WINDOW_EFFECTS: std::cell::Cell<(bool, u8, u8)> = const { std::cell::Cell::new((false, 15, 50)) };
+	static THEME_TITLE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+	static TITLE_BAR_SCOPE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 	static BACKGROUND_IMAGE: std::cell::RefCell<Option<(std::sync::Arc<egui::ColorImage>, egui::TextureHandle)>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -461,16 +475,42 @@ fn extension_palette(theme: &extensions::ThemePalette) -> Option<ExtensionPalett
 			.map(|[r, g, b, a]| Color32::from_rgba_unmultiplied(r, g, b, a))
 	};
 	let mut colors = [None; 18];
+	let mut status = [None; 4];
+	let mut title_text = None;
 	for (name, value) in &theme.colors {
-		let index = THEME_FIELDS.iter().position(|field| *field == name)?;
-		colors[index] = Some(color(value)?);
+		if let Some(index) = THEME_FIELDS.iter().position(|field| *field == name) {
+			colors[index] = Some(color(value)?);
+		} else if name == "title_bar_text" {
+			title_text = Some(color(value)?);
+		} else {
+			let index = STATUS_FIELDS.iter().position(|field| *field == name)?;
+			status[index] = Some(color(value)?);
+		}
 	}
 	let backdrop = match &theme.backdrop {
 		Some([a, b]) => Some([color(a)?, color(b)?]),
 		None => None,
 	};
+	let mut gradients = [None; 6];
+	if let Some(sections) = &theme.gradients {
+		for (slot, stops) in gradients.iter_mut().zip([
+			&sections.top_bar,
+			&sections.server_list,
+			&sections.channel_list,
+			&sections.message_list,
+			&sections.member_list,
+			&sections.composer,
+		]) {
+			if let Some([top, bottom]) = stops {
+				*slot = Some([color(top)?, color(bottom)?]);
+			}
+		}
+	}
 	Some(ExtensionPalette {
 		colors,
+		status,
+		gradients,
+		title_text,
 		backdrop,
 		background: theme.background,
 	})
@@ -487,6 +527,7 @@ pub fn set_extension_theme(theme: Option<&extensions::Theme>) {
 	});
 	EXTENSION_THEME.set(palettes);
 	EXTENSION_STYLE.set(theme.map_or_else(extensions::ThemeStyle::default, |theme| theme.style));
+	THEME_TITLE.with(|title| *title.borrow_mut() = theme.and_then(|theme| theme.title.clone()));
 	if theme.is_none() {
 		BACKGROUND_IMAGE.with(|image| *image.borrow_mut() = None);
 	}
@@ -569,6 +610,137 @@ pub fn section_surface(ui: &egui::Ui, color: Color32, section: ImageSection) -> 
 	}
 	let [r, g, b, _] = color.to_srgba_unmultiplied();
 	Color32::from_rgba_unmultiplied(r, g, b, (u16::from(opacity) * 255 / 100) as u8)
+}
+
+/// Cut a large avatar out of a banner: a surface-coloured band `ring` points wide in the theme's
+/// avatar shape, painted before the avatar itself.
+pub fn avatar_cutout(painter: &egui::Painter, avatar: egui::Rect, ring: f32, color: Color32) {
+	painter.rect_filled(
+		avatar.expand(ring),
+		avatar_corner(avatar.width() + ring * 2.0),
+		color,
+	);
+}
+
+/// Corner radius of a user avatar `size` points wide: a circle unless the theme reshapes it.
+pub fn avatar_corner(size: f32) -> f32 {
+	size * f32::from(EXTENSION_STYLE.get().avatar_radius.unwrap_or(50).min(50)) / 100.0
+}
+
+/// Whether the active theme draws presence as a ring around the avatar.
+pub fn status_ring() -> bool {
+	EXTENSION_STYLE.get().status_style == Some(extensions::StatusStyle::Ring)
+}
+
+/// The active theme's color for a presence `status`, when it sets one for this mode.
+pub fn theme_status_color(dark: bool, status: &str) -> Option<Color32> {
+	let index = match status {
+		"online" => 0,
+		"idle" => 1,
+		"dnd" => 2,
+		_ => 3,
+	};
+	EXTENSION_THEME.get()?[usize::from(dark)].status[index]
+}
+
+/// Whether the active theme paints `section` with a gradient in the current mode.
+pub fn has_section_gradient(ui: &egui::Ui, section: ImageSection) -> bool {
+	EXTENSION_THEME.get().is_some_and(|palettes| {
+		palettes[usize::from(ui.visuals().dark_mode)].gradients[section as usize].is_some()
+	})
+}
+
+/// Paint the theme's top-to-bottom gradient for `section` over `rect`, before the section's
+/// content. Over a window image the section's opacity applies to both stops. Returns whether
+/// a gradient was painted, so callers can skip their flat fill.
+pub fn paint_section_gradient(
+	ui: &egui::Ui,
+	rect: egui::Rect,
+	section: ImageSection,
+	radius: egui::CornerRadius,
+) -> bool {
+	let Some([top, bottom]) = EXTENSION_THEME.get().and_then(|palettes| {
+		palettes[usize::from(ui.visuals().dark_mode)].gradients[section as usize]
+	}) else {
+		return false;
+	};
+	if !(rect.width() > 0.0 && rect.height() > 0.0) {
+		return false;
+	}
+	let top = section_surface(ui, top, section);
+	let bottom = section_surface(ui, bottom, section);
+	ui.painter()
+		.add(egui::Shape::mesh(gradient_mesh(rect, radius, top, bottom)));
+	true
+}
+
+/// A convex rounded rectangle, fan-triangulated from its centre, shaded by height.
+fn gradient_mesh(
+	rect: egui::Rect,
+	radius: egui::CornerRadius,
+	top: Color32,
+	bottom: Color32,
+) -> egui::Mesh {
+	const STEPS: usize = 8;
+	let limit = rect.width().min(rect.height()) / 2.0;
+	let corner = |r: u8| f32::from(r).min(limit);
+	// Corner centres and their start angles, walking clockwise from the top-left.
+	let corners = [
+		(
+			corner(radius.nw),
+			egui::pos2(rect.left(), rect.top()),
+			1.0,
+			1.0,
+			std::f32::consts::PI,
+		),
+		(
+			corner(radius.ne),
+			egui::pos2(rect.right(), rect.top()),
+			-1.0,
+			1.0,
+			1.5 * std::f32::consts::PI,
+		),
+		(
+			corner(radius.se),
+			egui::pos2(rect.right(), rect.bottom()),
+			-1.0,
+			-1.0,
+			0.0,
+		),
+		(
+			corner(radius.sw),
+			egui::pos2(rect.left(), rect.bottom()),
+			1.0,
+			-1.0,
+			0.5 * std::f32::consts::PI,
+		),
+	];
+	let shade = |pos: egui::Pos2| {
+		mix(
+			top,
+			bottom,
+			((pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0),
+		)
+	};
+	let mut mesh = egui::Mesh::default();
+	mesh.colored_vertex(rect.center(), shade(rect.center()));
+	for (r, edge, dx, dy, start) in corners {
+		if r <= 0.0 {
+			mesh.colored_vertex(edge, shade(edge));
+			continue;
+		}
+		let centre = edge + egui::vec2(dx * r, dy * r);
+		for step in 0..=STEPS {
+			let angle = start + std::f32::consts::FRAC_PI_2 * step as f32 / STEPS as f32;
+			let pos = centre + egui::vec2(angle.cos(), angle.sin()) * r;
+			mesh.colored_vertex(pos, shade(pos));
+		}
+	}
+	let rim = mesh.vertices.len() as u32 - 1;
+	for i in 1..=rim {
+		mesh.add_triangle(0, i, if i == rim { 1 } else { i + 1 });
+	}
+	mesh
 }
 
 /// Opacity of the conversation surface; below 255 the desktop or an image shows through.
@@ -974,7 +1146,28 @@ pub(crate) fn theme_preview_palette(ui: &egui::Ui, theme: &extensions::Theme) ->
 	}
 }
 pub fn palette(ui: &egui::Ui) -> Palette {
-	control_colors(ui.visuals().dark_mode, variant())
+	let mut palette = control_colors(ui.visuals().dark_mode, variant());
+	if TITLE_BAR_SCOPE.get()
+		&& let Some(text) = EXTENSION_THEME
+			.get()
+			.and_then(|palettes| palettes[usize::from(ui.visuals().dark_mode)].title_text)
+	{
+		palette.text = text;
+		palette.text_strong = text;
+		palette.muted = mix(text, palette.base, 0.25);
+	}
+	palette
+}
+
+/// While set, [`palette`] gives text and icons the theme's title bar color. Serein's own title
+/// bar sets it around its contents so captions, buttons and window controls follow the theme.
+pub fn set_title_bar_scope(active: bool) {
+	TITLE_BAR_SCOPE.set(active);
+}
+
+/// The active theme's caption for Serein's own title bar.
+pub fn theme_title() -> Option<String> {
+	THEME_TITLE.with(|title| title.borrow().clone())
 }
 pub fn palette_for(ctx: &egui::Context) -> Palette {
 	control_colors(ctx.theme() == egui::Theme::Dark, variant())
@@ -1868,8 +2061,11 @@ pub fn paint_avatar(ui: &egui::Ui, name: &str, size: f32, rect: egui::Rect) {
 		.flat_map(char::to_uppercase)
 		.take(2)
 		.collect();
-	ui.painter()
-		.circle_filled(rect.center(), size * 0.5, fallback_avatar_color(name));
+	ui.painter().rect_filled(
+		egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(size)),
+		avatar_corner(size),
+		fallback_avatar_color(name),
+	);
 	ui.painter().text(
 		rect.center(),
 		egui::Align2::CENTER_CENTER,
@@ -2042,6 +2238,10 @@ pub fn disclosure(ui: &mut egui::Ui, label: &str, open: bool) -> egui::Response 
 
 /// Discord's status glyph with a surface-coloured ring, bottom-right of an avatar `rect`.
 pub fn presence_dot(ui: &egui::Ui, rect: egui::Rect, status: &str, ring: Color32) {
+	if status_ring() {
+		crate::profiles::paint_status_ring(ui.painter(), rect, status, ring);
+		return;
+	}
 	let radius = (rect.width() * 0.16).clamp(4.0, 8.0);
 	let center = rect.right_bottom() - egui::vec2(radius + 0.5, radius + 0.5);
 	crate::profiles::paint_status(ui.painter(), center, radius, status, false, (ring, 2.0));
@@ -2146,6 +2346,65 @@ fn contrast(a: Color32, b: Color32) -> f32 {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn section_gradient_mesh_spans_the_rect_from_top_to_bottom_stop() {
+		let rect = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(200.0, 100.0));
+		let (top, bottom) = (Color32::from_rgb(200, 0, 0), Color32::from_rgb(0, 0, 200));
+		for radius in [egui::CornerRadius::ZERO, egui::CornerRadius::same(12)] {
+			let mesh = gradient_mesh(rect, radius, top, bottom);
+			assert!(mesh.is_valid());
+			let bounds = mesh.calc_bounds();
+			assert!(
+				(bounds.min - rect.min).length() < 0.01 && (bounds.max - rect.max).length() < 0.01
+			);
+			for vertex in &mesh.vertices {
+				if vertex.pos.y <= rect.top() + 0.01 {
+					assert_eq!(vertex.color, top);
+				} else if vertex.pos.y >= rect.bottom() - 0.01 {
+					assert_eq!(vertex.color, bottom);
+				}
+			}
+			// The fan covers the whole convex outline exactly once.
+			let area: f32 = mesh
+				.indices
+				.chunks(3)
+				.map(|t| {
+					let [a, b, c] = [0, 1, 2].map(|i| mesh.vertices[t[i] as usize].pos);
+					((b - a).x * (c - a).y - (b - a).y * (c - a).x).abs() / 2.0
+				})
+				.sum();
+			let corners = 4.0 * f32::from(radius.nw).powi(2) * (1.0 - std::f32::consts::FRAC_PI_4);
+			assert!(
+				(area - (rect.area() - corners)).abs() < rect.area() * 0.01,
+				"{area}"
+			);
+		}
+	}
+
+	#[test]
+	fn theme_status_colors_avatar_shape_and_ring_follow_the_active_theme() {
+		assert_eq!(avatar_corner(40.0), 20.0);
+		assert!(!status_ring());
+		let mut theme = extensions::Theme::default();
+		theme
+			.dark
+			.colors
+			.insert("status_idle".into(), "#1264EF".into());
+		theme.style.avatar_radius = Some(10);
+		theme.style.status_style = Some(extensions::StatusStyle::Ring);
+		theme.title = Some("ROBCO Industries (tm)".into());
+		set_extension_theme(Some(&theme));
+		assert_eq!(theme_title().as_deref(), Some("ROBCO Industries (tm)"));
+		assert_eq!(avatar_corner(40.0), 4.0);
+		assert!(status_ring());
+		assert_eq!(theme_status_color(true, "idle"), Some(rgb(0x1264ef)));
+		assert_eq!(theme_status_color(true, "online"), None);
+		assert_eq!(theme_status_color(false, "idle"), None);
+		set_extension_theme(None);
+		assert_eq!(avatar_corner(40.0), 20.0);
+		assert_eq!(theme_title(), None);
+	}
 
 	/// Regression: the rounded corners once stacked two translucent coats (a dark spike on the
 	/// rail) or left pixels uncovered (a light seam along the curve). Sampled at pixel centres

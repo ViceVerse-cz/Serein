@@ -112,7 +112,77 @@ painted elements, explicit text sizes, fixed-height rows and per-widget padding
 or radius overrides retain their own geometry. Shop thumbnails preview palette
 colors with omitted values from the built-in preset, not the currently selected
 theme or all control metrics. Themes cannot rearrange application panels,
-inject CSS/scripts, load fonts, fetch image URLs, or change message data.
+inject CSS/scripts, load fonts from outside the package, fetch image URLs, or change
+message data.
+
+## Avatar shape, status rings, gradients, fonts and emoji
+
+These fields are additions on the `theme-features` branch. Hosts without them reject
+packages that use them, because unknown fields are refused.
+
+**Avatar shape and presence.** Two more `style` fields:
+
+| Field | Default | Range |
+|---|---|---|
+| `avatar_radius` | 50 | 0–50, percent of the avatar's size (0 square, 50 circle) |
+| `status_style` | `"dot"` | `"dot"` (Discord's corner glyph) or `"ring"` (a ring around the avatar) |
+
+The ring is traced just inside the avatar's edge with a small gap in the surface
+colour, so layout is unchanged; it follows `avatar_radius`. Each palette may also
+set four presence colors: `status_online`, `status_idle`, `status_dnd` and
+`status_offline` (also used for invisible). Omitted ones keep Discord's colors.
+
+**Title bar.** A theme's optional top-level `title` (1–64 characters) replaces the caption
+in Serein's own title bar, and the palette color `title_bar_text` colors that bar's text,
+icons and window buttons; pair it with a `top_bar` gradient below. On Linux, Serein's own
+title bar is opt-in: Settings > General > Custom title bar. Under the system title bar a
+theme cannot change it.
+
+```json
+"title": "ROBCO Industries (tm)",
+"dark": {"colors": {"title_bar_text": "#4AEF98"}, "gradients": {"top_bar": ["#021405", "#000900"]}}
+```
+
+**Section gradients.** A palette's optional `gradients` object gives any of
+`top_bar`, `server_list`, `channel_list`, `message_list`, `member_list` and
+`composer` a two-color top-to-bottom gradient that replaces its flat surface.
+`top_bar` covers both the window title bar and the channel header. Over a window
+background image each section's coverage from `background.sections` applies to
+both stops.
+
+```json
+"dark": {
+  "colors": {"status_online": "#39FF14", "status_dnd": "#FF0000"},
+  "gradients": {
+    "top_bar": ["#3A3A3A", "#000000"],
+    "channel_list": ["#1A1A1C", "#2E3036"]
+  }
+},
+"style": {"avatar_radius": 10, "status_style": "ring"}
+```
+
+**Fonts.** A package may carry `font` (interface text) and `monospace_font` (code),
+each a byte array of a TTF or OTF file up to 4 MiB, like `background_image`. The
+host validates each face before use; a font the user picked in Appearance still
+takes precedence over the theme's. Variable fonts render the interface's regular,
+medium and semibold weights. Check the font's licence allows redistribution
+(OFL fonts such as Share Tech Mono, DM Mono or Quicksand do).
+
+**Emoji sets.** `emoji_atlas` is a base64 PNG (at most 8 MiB of text) laid out cell
+for cell like the bundled Twemoji atlas: 2048×2016 pixels, 64 columns of 32-pixel
+cells in `assets/twemoji/index.tsv` order. While it is active, large emoji use the
+atlas art too. Build one from an openly licensed set (Noto Emoji, OpenMoji, Fluent)
+with `tools/generate-emoji-set.py`, which keeps Twemoji for anything the set lacks. It
+searches subfolders and accepts code-point (`1f600.png`) or Discord shortcode
+(`grinning.png`, `wave_tone1.png`, `flag_us.png`) file names:
+
+```sh
+python3 tools/generate-emoji-set.py --source noto-emoji/2D/png/72 \
+  --package my-theme.serein-extension --out my-theme-noto.serein-extension
+```
+
+Apple, Samsung, Facebook and WhatsApp emoji are not licensed for redistribution.
+Only theme packages may carry fonts or an emoji atlas; plugins may not.
 
 Run the offline validation/application example with:
 
