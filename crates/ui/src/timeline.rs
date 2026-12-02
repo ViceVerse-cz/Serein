@@ -108,6 +108,8 @@ pub struct TimelineView {
 	pub(super) leave_read: Option<(Id, Id)>,
 	/// The reader dismissed the unread banner while this was the channel's latest message.
 	unread_dismissed: Option<Option<Id>>,
+	/// The reader scrolled down to the live edge; the banner goes once the latest message shows.
+	dismiss_on_arrival: bool,
 	/// The unread banner asked to acknowledge this channel up to its latest message.
 	/// Channels waiting for a read acknowledgement (banner button or Escape) with the latest
 	/// message each had when it was asked for, oldest first. A read already in flight defers
@@ -2727,6 +2729,7 @@ impl TimelineView {
 		self.unread_boundary = None;
 		self.unread_session = false;
 		self.unread_dismissed = None;
+		self.dismiss_on_arrival = false;
 		self.revision = u64::MAX;
 	}
 	/// Newest message the reader has already read during this visit, when it lies inside the
@@ -2784,6 +2787,7 @@ impl TimelineView {
 		self.mark_read = None;
 		self.mark_unread = None;
 		self.seen_latest = None;
+		self.dismiss_on_arrival = false;
 	}
 	/// Queues an acknowledgement of the selected channel up to its latest message now. A repeat
 	/// for the same channel replaces the earlier entry: the reader has seen at least as much.
@@ -3842,6 +3846,8 @@ impl TimelineView {
 				let compact_notice = compact_system_notice(message.kind);
 				// Snowflakes rank rows as shown, so a selection outlives its rows' layout.
 				let order = |index| egui::text_selection::SelectionOrder { item: id.0, index };
+				// The message itself starts below its date and unread dividers.
+				let mut card_top = f32::NEG_INFINITY;
 				let response = ui.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
 					if starts_day {
 						divider(
@@ -3870,6 +3876,7 @@ impl TimelineView {
 						group_gap(false) - 2
 					};
 					ui.add_space(f32::from(group_lift));
+					card_top = ui.cursor().top();
 					if let Some(fold) = fold {
 						if fold_bar(ui, fold, self.compact_messages) {
 							fold_toggle = Some((id, fold));
@@ -5742,7 +5749,12 @@ impl TimelineView {
 				measurements.push((id, key, response.response.rect.height()));
 				if index >= anchor
 					&& newest_displayable == Some(id)
-					&& response.response.rect.intersect(clip).is_positive()
+					&& response
+						.response
+						.rect
+						.with_min_y(card_top)
+						.intersect(clip)
+						.is_positive()
 				{
 					newest_visible = true;
 				}
@@ -5910,8 +5922,9 @@ impl TimelineView {
 			} else if scrolled_toward_bottom {
 				self.target_browsing = false;
 				self.hold_read_ack = false;
-				// Scrolling down to the live edge reads the section, so its banner goes away.
-				self.unread_dismissed = Some(channel_latest);
+				// Scrolling down to the live edge reads the section, so its banner goes away
+				// once the latest message is actually on screen.
+				self.dismiss_on_arrival = true;
 				if state.history_targeted || state.history_after.is_some() {
 					self.latest = true;
 				}
@@ -6000,6 +6013,12 @@ impl TimelineView {
 			&& at_bottom
 			&& newest_visible
 			&& !reflowing;
+		if self.left_live_edge {
+			self.dismiss_on_arrival = false;
+		} else if arrived && self.dismiss_on_arrival {
+			self.dismiss_on_arrival = false;
+			self.unread_dismissed = Some(channel_latest);
+		}
 		if arrived
 			&& self.at_current_latest
 			&& !state.history_targeted
@@ -10045,6 +10064,29 @@ mod tests {
 			labels.iter().any(|text| text == "Mark as read"),
 			"an unseen arrival lost its banner: {labels:?}"
 		);
+		// Wheeling down at the bottom reaches the live edge, but the arrival is still hidden.
+		banner_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![
+				egui::Event::PointerMoved(egui::pos2(450.0, 300.0)),
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(0.0, -80.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Trackpad,
+				},
+			],
+			false,
+		);
+		let labels = plain(&settle_banner(&ctx, &mut view, &mut state));
+		assert!(view.following && view.mark_read.is_none());
+		assert!(
+			labels.iter().any(|text| text == "Mark as read"),
+			"wheeling down dismissed the banner of an unseen arrival: {labels:?}"
+		);
 		state.interactions.ephemeral.clear();
 		state.revision += 1;
 		let labels = plain(&settle_banner(&ctx, &mut view, &mut state));
@@ -11352,6 +11394,87 @@ mod tests {
 			Some(Id(205)),
 			"an all-hidden timeline blocked live-edge acknowledgement"
 		);
+		// The viewport can end inside the newest row's date divider while the message itself
+		// is clipped. A wheel that reaches the bottom after that layout still waits a frame.
+		view.hide_blocked_messages = false;
+		state.timeline.clear();
+		for id in 206..=230 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		state.channels = vec![channel(230)];
+		state.revision += 1;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert_eq!(view.mark_read.take(), Some(Id(230)));
+		let above_bottom = (view.scroll_offset - 200.0).max(0.0);
+		let (index, _, top) = visible_range(&view.rows, above_bottom, above_bottom);
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[index].0, above_bottom - top));
+		view.revision = u64::MAX;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		// A day later in snowflake time, so the arrival opens with a date divider.
+		let next_day = (86_400_000 << 22) + 231;
+		state
+			.timeline
+			.insert(text_message(next_day), false, false)
+			.unwrap();
+		state.channels = vec![channel(next_day)];
+		state.revision += 1;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		let (newest, newest_height) = *view.rows.last().unwrap();
+		assert_eq!(newest, Id(next_day));
+		let newest_top: f32 = view.rows[..view.rows.len() - 1]
+			.iter()
+			.map(|(_, height)| height)
+			.sum();
+		// The divider is 16 points of space and a 20 point label; end inside the label.
+		let viewport_top = newest_top + 26.0 - 600.0;
+		let (index, _, top) = visible_range(&view.rows, viewport_top, viewport_top);
+		view.anchor = Some((view.rows[index].0, viewport_top - top));
+		view.revision = u64::MAX;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(
+			!view.following && view.mark_read.is_none(),
+			"should stay paused with only the divider in view"
+		);
+		assert!(
+			newest_height < 120.0,
+			"one wheel frame must reach the bottom"
+		);
+		frame(
+			&mut view,
+			&mut state,
+			vec![
+				egui::Event::PointerMoved(timeline_pos),
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(0.0, -300.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Trackpad,
+				},
+			],
+		);
+		assert!(
+			view.mark_read.is_none(),
+			"acknowledged on the wheel frame that painted only the date divider"
+		);
+		for _ in 0..3 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(view.following);
+		assert_eq!(view.mark_read.take(), Some(Id(next_day)));
 	}
 
 	fn message_texts(shape: &egui::Shape, labels: &mut Vec<(String, egui::Rect)>) {
