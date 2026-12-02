@@ -14029,6 +14029,124 @@ mod tests {
 			"a wheel the embed took requested older history"
 		);
 	}
+
+	/// Release-only timeline workload: a fast touchpad swipe through mixed-height rows with
+	/// embeds, driven through the real scroll adapter and timeline layout. It prints frame
+	/// timings and layout passes; it asserts nothing about speed.
+	#[test]
+	#[ignore = "release timeline swipe workload; synthetic rows, no network or window"]
+	fn timeline_fast_swipe_workload() {
+		let embed = |lines: u64| model::Embed {
+			kind: "rich".into(),
+			description: Some(
+				(1..=lines)
+					.map(|line| format!("Synthetic embed line {line}"))
+					.collect::<Vec<_>>()
+					.join("\n"),
+			),
+			..Default::default()
+		};
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		for id in 1..=400 {
+			let mut message = text_message(id);
+			match id % 7 {
+				0 => message.embeds = vec![embed(4 + id % 26)],
+				3 => {
+					message.content = "Synthetic paragraph that wraps across the timeline width.\n"
+						.repeat(1 + (id % 5) as usize)
+				}
+				_ => {}
+			}
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		let mut rounds = Vec::new();
+		for _ in 0..5 {
+			let ctx = egui::Context::default();
+			crate::design::apply(&ctx);
+			let mut view = TimelineView::default();
+			let mut avatars = crate::avatars::Avatars::default();
+			let mut frame_number = 0_u32;
+			let mut frame = |view: &mut TimelineView, state: &mut State, lines: f32| {
+				frame_number += 1;
+				let mut events = vec![egui::Event::PointerMoved(egui::pos2(450.0, 300.0))];
+				if lines != 0.0 {
+					events.push(egui::Event::MouseWheel {
+						unit: egui::MouseWheelUnit::Line,
+						delta: egui::vec2(0.0, lines),
+						modifiers: egui::Modifiers::NONE,
+						phase: egui::TouchPhase::Move,
+						source: egui::MouseWheelSource::Unknown,
+					});
+				}
+				let started = std::time::Instant::now();
+				let output = ctx.run_ui(
+					egui::RawInput {
+						focused: true,
+						time: Some(f64::from(frame_number) / 60.0),
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(900.0, 600.0),
+						)),
+						events,
+						..Default::default()
+					},
+					|ui| {
+						crate::scroll::apply_preferences(
+							ui.ctx(),
+							model::ReadingPreferences::default(),
+						);
+						view.show(
+							ui,
+							state,
+							&mut None,
+							&mut None,
+							(
+								&mut avatars,
+								&mut crate::profiles::ProfileSession::default(),
+							),
+							None,
+						);
+					},
+				);
+				let took = started.elapsed();
+				let passes = output.platform_output.num_completed_passes;
+				output.drop_without_applying_deltas();
+				(took, passes)
+			};
+			for _ in 0..20 {
+				frame(&mut view, &mut state, 0.0);
+			}
+			let start = view.scroll_offset;
+			let mut timings = Vec::new();
+			let mut passes = 0;
+			// 30 frames of a fast upward swipe, then 90 frames for its queue to drain.
+			for n in 0..120 {
+				let (took, pass_count) =
+					frame(&mut view, &mut state, if n < 30 { 6.25 } else { 0.0 });
+				timings.push(took);
+				passes += pass_count;
+			}
+			timings.sort();
+			let micros = |index: usize| timings[index].as_secs_f64() * 1e6;
+			rounds.push((
+				micros(timings.len() / 2),
+				micros(timings.len() * 95 / 100),
+				micros(timings.len() - 1),
+				passes,
+				start - view.scroll_offset,
+			));
+		}
+		for (median, p95, max, passes, scrolled) in &rounds {
+			println!(
+				"timeline swipe: 120 frames, median {median:.0} us, p95 {p95:.0} us, max {max:.0} us, {passes} passes, scrolled {scrolled:.0} pt"
+			);
+		}
+	}
 }
 
 /// Offline check that the gesture uses its saved preset instead of recommendations.

@@ -1,5 +1,28 @@
 # Performance findings
 
+## Timeline overscan during a fast touchpad swipe - December 2, 2026
+
+Measured on Linux 7.3 x86_64, Intel Core Ultra 7 265KF, 30 GiB RAM, with the pinned Rust
+1.100.1 and `Cargo.lock`. The workload is synthetic: 400 messages, every seventh with a rich
+embed of 4 to 29 lines and another seventh with one to five wrapped paragraph lines, in a
+900×600 window. It runs the real scroll adapter and timeline layout headlessly with no
+renderer. A 30-frame upward swipe of 6.25 lines per 60 Hz frame is followed by 90 frames for
+its queue to drain. Both rows use the same revision with only the overscan constant changed;
+values are the median of five rounds of 120 frames.
+
+```sh
+cargo test -p ui --release --locked --lib -- --ignored --nocapture timeline_fast_swipe_workload
+```
+
+| Overscan | Median frame | p95 frame | Max frame | Passes | Distance scrolled |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 100 points | 144 µs | 457 µs | 1,326 µs | 120 | 5,569 pt |
+| 360 points | 239 µs | 507 µs | 1,555 µs | 120 | 6,092 pt |
+
+The larger overscan adds about 95 µs per frame at the median and 50 µs at p95, and adds no
+layout passes. With 100 points the same swipe moved 523 points less; the cause of that
+difference was not isolated. GPU tessellation, painting and display latency were not measured.
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,
