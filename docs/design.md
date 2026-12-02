@@ -114,6 +114,9 @@ only while such a palette is active.
   request itself. A bookmark is not shown because Serein has no bookmark store/service path.
 - Composer: rounded `raised` bar with attach (+), placeholder `Message #channel`, emoji picker
   and send icons; a character counter appears within 200 characters of the limit.
+  The emoji/GIF/sticker popout drags from its left edge, like Discord: from the two-column
+  default up to the window width, remembered per device, with extra GIF columns at roughly
+  the default tile size. Reaction and form-field popouts keep the fixed width.
   Typing `@game` offers a game-search option. Selecting it leaves an `@game` filter chip
   and opens a scrollable catalog above the composer; names match case-insensitively by
   prefix and substring, including multiword names. Click, Tab or Enter inserts a game

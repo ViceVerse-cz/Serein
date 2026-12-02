@@ -143,6 +143,17 @@ impl eframe::App for Preview {
 						)),
 					},
 				),
+				client_core::Command::Gifs { query, request } => client_core::Event::Gifs {
+					request,
+					result: Ok(test_support::gif_page(query.as_deref())),
+				},
+				client_core::Command::GifFavorites { request, .. } => {
+					client_core::Event::GifFavorites {
+						request,
+						result: Ok(self.state.gifs.favorites.clone()),
+						frequent_emoji: self.state.emoji_frecency.ranking.clone(),
+					}
+				}
 				_ => continue,
 			};
 			self.state.apply(client_core::Envelope {
@@ -837,7 +848,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	let args: Vec<_> = std::env::args().skip(1).collect();
 	let value = |prefix: &str| args.iter().find_map(|arg| arg.strip_prefix(prefix));
 	if !args.iter().any(|arg| arg == "--demo") {
-		return Err("Usage: profile_preview --demo [--output=PATH.png | --smoke | --interactive] [--page=stickers|slash-commands|slash-command-search|slash-command-options|profile|markdown|embeds|channel-links|channel-link-replies|profile-card|collectibles|member-tags|dm-tags|account|appearance|storage|updates|general|chat|language|notifications|keybinds|extensions|server|server-engagement|server-safety|server-emoji|server-stickers|server-members|server-roles|server-invites|server-integrations|server-audit-log] [--command=help|weather] [--themes] [--extension=ID] [--thumbnail] [--proxy-artwork] [--width=1120] [--height=760] [--scroll=PIXELS] [--toolbar-hover=normal|shift] [--close-settings] [--name-colors] [--voice-roles] [--keybinds-custom] [--keybinds-side] [--light] [--toasts] [--compact] [--transparency=0..100]".into());
+		return Err("Usage: profile_preview --demo [--output=PATH.png | --smoke | --interactive] [--page=stickers|gifs|slash-commands|slash-command-search|slash-command-options|profile|markdown|embeds|channel-links|channel-link-replies|profile-card|collectibles|member-tags|dm-tags|account|appearance|storage|updates|general|chat|language|notifications|keybinds|extensions|server|server-engagement|server-safety|server-emoji|server-stickers|server-members|server-roles|server-invites|server-integrations|server-audit-log] [--command=help|weather] [--themes] [--extension=ID] [--thumbnail] [--proxy-artwork] [--width=1120] [--height=760] [--picker-width=424..65535] [--scroll=PIXELS] [--toolbar-hover=normal|shift] [--close-settings] [--name-colors] [--voice-roles] [--keybinds-custom] [--keybinds-side] [--light] [--toasts] [--compact] [--transparency=0..100]".into());
 	}
 	let smoke = args.iter().any(|arg| arg == "--smoke");
 	let interactive = args.iter().any(|arg| arg == "--interactive");
@@ -851,7 +862,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 		page.as_str(),
 		"profile"
 			| "stickers"
-			| "slash-commands"
+			| "gifs" | "slash-commands"
 			| "slash-command-search"
 			| "slash-command-options"
 			| "profile-card"
@@ -945,6 +956,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 		})
 		.unwrap_or_default();
 	let light = args.iter().any(|arg| arg == "--light");
+	let picker_width = value("--picker-width=")
+		.map(str::parse::<u16>)
+		.transpose()?;
+	if picker_width
+		.is_some_and(|width| !model::ReadingPreferences::PICKER_WIDTH_RANGE.contains(&width))
+	{
+		return Err("Picker width out of range".into());
+	}
 	let toasts = args.iter().any(|arg| arg == "--toasts");
 	let transparency = value("--transparency=").map(str::parse::<u8>).transpose()?;
 	if transparency.is_some_and(|amount| amount > 100) {
@@ -1197,6 +1216,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					},
 				);
 			}
+			if let Some(picker_width) = picker_width {
+				messaging.reading_preferences.picker_width = picker_width;
+			}
 			messaging.transparency_blur = transparency.is_some();
 			messaging.transparency = transparency.unwrap_or(0);
 			messaging.tray_available = platform::tray::supported();
@@ -1265,6 +1287,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			} else if page == "stickers" {
 				test_support::seed_stickers(&mut state);
 				messaging.preview_sticker_picker();
+			} else if page == "gifs" {
+				let favorites: Vec<_> = test_support::gif_page(None)
+					.gifs
+					.into_iter()
+					.skip(2)
+					.take(5)
+					.collect();
+				state.restore_gif_favorites(favorites);
+				messaging.preview_gif_picker("trending");
 			} else if page == "collectibles" {
 				// Synthetic cosmetics: the UI draws their artwork locally, offline. They are
 				// opt-in, so this page turns all four on.
