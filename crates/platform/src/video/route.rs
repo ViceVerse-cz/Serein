@@ -2,7 +2,7 @@
 //! (this crate's demuxers and bundled decoders), or a specific reason it cannot play. The
 //! policy is a pure function of the probe, the operating system and whether that system
 //! has a decoder for the codec, so every platform's decisions are tested on every platform.
-use super::probe::{Container, Probe, VideoCodec};
+use super::probe::{AudioCodec, Container, Probe, Transfer, VideoCodec};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -65,6 +65,33 @@ pub(super) fn owned_decodes(os: Os, probe: &Probe) -> bool {
 	}
 }
 
+/// An MP4 or QuickTime file the owned lane plays as well as the macOS system player does,
+/// and starts sooner: 8-bit 4:2:0 SDR H.264 or HEVC with no sound or mono/stereo sound in
+/// a codec the owned lane decodes, and no edit list worth applying. Everything else in
+/// these containers is the system player's: 10-bit, HDR (a 10-bit HEVC track counts even
+/// where the container does not tag it), BT.2020, Dolby Vision, 4:2:2 and 4:4:4, ProRes,
+/// AC-3, multichannel or unrecognised sound, edit lists, and fragmented files, whose
+/// codec the probe leaves as [`VideoCodec::Other`].
+pub(super) fn plain(probe: &Probe) -> bool {
+	matches!(probe.container, Container::Mp4 | Container::QuickTime)
+		&& matches!(probe.video, VideoCodec::H264 | VideoCodec::Hevc)
+		&& probe.bit_depth == 8
+		&& probe.subsampled
+		&& probe.transfer == Transfer::Sdr
+		&& !probe.wide_gamut
+		&& probe.dolby_vision.is_none()
+		&& !probe.edited
+		&& match probe.audio {
+			AudioCodec::None => true,
+			AudioCodec::Aac
+			| AudioCodec::Mp3
+			| AudioCodec::Alac
+			| AudioCodec::Flac
+			| AudioCodec::Opus => matches!(probe.channels, 1 | 2),
+			_ => false,
+		}
+}
+
 /// `system_decodes` answers whether the operating system has a decoder for a codec; on
 /// macOS the only open question is hardware AV1. It is asked at most once.
 pub(super) fn route(
@@ -96,6 +123,7 @@ pub(super) fn route(
 		Os::Mac => match codec {
 			VideoCodec::Av1 if !system_decodes(codec) => Route::Owned,
 			VideoCodec::H264 if probe.bit_depth > 8 => Route::Unsupported(H264_HIGH_10),
+			_ if plain(probe) => Route::Owned,
 			_ => Route::System,
 		},
 		Os::Windows | Os::Linux => {
@@ -136,7 +164,6 @@ fn h264_reason(probe: &Probe) -> &'static str {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::video::probe::{AudioCodec, Transfer};
 
 	fn probe(container: Container, video: VideoCodec) -> Probe {
 		Probe {
@@ -152,6 +179,9 @@ mod tests {
 			width: 1920,
 			height: 1080,
 			duration: 1.0,
+			channels: 0,
+			wide_gamut: false,
+			edited: false,
 		}
 	}
 
@@ -161,9 +191,13 @@ mod tests {
 		use VideoCodec::{Av1, H264, Hevc, Vp8, Vp9};
 		let decide =
 			|os, container, codec, system: bool| route(os, &probe(container, codec), |_| system);
-		// macOS: MP4 stays with the system unless AV1 has no hardware decoder; WebM is owned.
-		assert_eq!(decide(Os::Mac, Mp4, H264, true), Route::System);
+		// macOS: plain MP4 is owned first (see the next test), AV1 stays with the system
+		// unless it has no hardware decoder; WebM is owned.
 		assert_eq!(decide(Os::Mac, Mp4, Av1, true), Route::System);
+		assert_eq!(
+			decide(Os::Mac, Mp4, VideoCodec::ProRes, true),
+			Route::System
+		);
 		assert_eq!(decide(Os::Mac, Mp4, Av1, false), Route::Owned);
 		assert_eq!(decide(Os::Mac, WebM, Vp9, false), Route::Owned);
 		assert_eq!(decide(Os::Mac, Matroska, Hevc, false), Route::Owned);
@@ -223,5 +257,56 @@ mod tests {
 			route(Os::Mac, &vision, |_| true),
 			Route::Unsupported(DOLBY_VISION_5)
 		);
+	}
+
+	/// macOS plays plain MP4/MOV on the owned lane first; anything the owned lane would
+	/// show wrongly, not decode, or not time correctly goes to the system player.
+	#[test]
+	fn mac_sends_only_plain_mp4_to_the_owned_lane_first() {
+		use Container::{Mp4, QuickTime};
+		use VideoCodec::{H264, Hevc};
+		let mac = |probe: &Probe| route(Os::Mac, probe, |_| true);
+		let stereo = |container, codec| {
+			let mut plain = probe(container, codec);
+			(plain.audio, plain.channels) = (AudioCodec::Aac, 2);
+			plain
+		};
+		assert_eq!(mac(&probe(Mp4, H264)), Route::Owned);
+		assert_eq!(mac(&stereo(QuickTime, Hevc)), Route::Owned);
+		let changed = |change: fn(&mut Probe)| {
+			let mut probe = stereo(Mp4, Hevc);
+			change(&mut probe);
+			mac(&probe)
+		};
+		// An HDR10 file whose container carries no colour box still reads as 10-bit.
+		assert_eq!(changed(|probe| probe.bit_depth = 10), Route::System);
+		assert_eq!(
+			changed(|probe| probe.transfer = Transfer::Hlg),
+			Route::System
+		);
+		assert_eq!(changed(|probe| probe.wide_gamut = true), Route::System);
+		assert_eq!(changed(|probe| probe.dolby_vision = Some(8)), Route::System);
+		assert_eq!(changed(|probe| probe.subsampled = false), Route::System);
+		assert_eq!(changed(|probe| probe.edited = true), Route::System);
+		assert_eq!(changed(|probe| probe.channels = 6), Route::System);
+		assert_eq!(changed(|probe| probe.channels = 0), Route::System);
+		assert_eq!(
+			changed(|probe| probe.audio = AudioCodec::Eac3),
+			Route::System
+		);
+		assert_eq!(
+			changed(|probe| probe.audio = AudioCodec::Pcm),
+			Route::System
+		);
+		// A fragmented file: the probe could not read its sample description.
+		assert_eq!(
+			changed(|probe| probe.video = VideoCodec::Other),
+			Route::System
+		);
+		// The other systems' routes do not depend on any of this.
+		let mut surround = stereo(Mp4, H264);
+		surround.channels = 6;
+		assert_eq!(route(Os::Linux, &surround, |_| true), Route::System);
+		assert_eq!(route(Os::Windows, &surround, |_| false), Route::Owned);
 	}
 }

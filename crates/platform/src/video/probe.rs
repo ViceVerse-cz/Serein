@@ -76,6 +76,13 @@ pub struct Probe {
 	pub height: u32,
 	/// Seconds; zero when the header does not record it.
 	pub duration: f64,
+	/// Audio channels as the MP4 sample entry counts them; zero when unknown or silent.
+	pub channels: u16,
+	/// BT.2020 primaries, where the MP4 colour box says so.
+	pub wide_gamut: bool,
+	/// An MP4 track has an edit list that does more than skip a short lead-in: several
+	/// edits, an empty edit, or a start more than half a second into the media.
+	pub edited: bool,
 }
 
 impl Probe {
@@ -93,6 +100,9 @@ impl Probe {
 			width: 0,
 			height: 0,
 			duration: 0.0,
+			channels: 0,
+			wide_gamut: false,
+			edited: false,
 		}
 	}
 }
@@ -153,6 +163,10 @@ fn transfer(code: u32) -> Transfer {
 
 fn probe_moov(moov: &[u8], probe: &mut Probe) {
 	let (mut video, mut audio) = (false, false);
+	// Edit durations are in the movie's timescale, wherever its header sits among the tracks.
+	let movie_timescale = mp4::find_box(moov, b"mvhd")
+		.and_then(|mvhd| mp4::parse_header_times(mvhd).ok())
+		.map_or(0, |(timescale, _)| timescale);
 	for (kind, body) in mp4::Boxes::new(moov) {
 		match &kind {
 			b"mvhd" => {
@@ -166,6 +180,7 @@ fn probe_moov(moov: &[u8], probe: &mut Probe) {
 				let Some(mdia) = mp4::find_box(body, b"mdia") else {
 					continue;
 				};
+				probe.edited |= edited(body, mdia, movie_timescale);
 				let handler = mp4::find_box(mdia, b"hdlr").and_then(|hdlr| hdlr.get(8..12));
 				// The description the track's chunks name, as the demuxer resolves it.
 				let entry = mp4::find_box(mdia, b"minf")
@@ -182,6 +197,7 @@ fn probe_moov(moov: &[u8], probe: &mut Probe) {
 					(Some(b"soun"), Some((kind, entry))) if !audio => {
 						audio = true;
 						probe.audio = audio_entry(&kind, entry);
+						probe.channels = audio_channels(entry);
 					}
 					_ => {}
 				}
@@ -228,6 +244,7 @@ fn visual_entry(kind: &[u8; 4], entry: &[u8], probe: &mut Probe) {
 		&& let Ok(code) = mp4::read_u16(colr, 6)
 	{
 		probe.transfer = transfer(u32::from(code));
+		probe.wide_gamut = mp4::read_u16(colr, 4) == Ok(9);
 	}
 	// Version (2), then profile in the top seven bits.
 	if let Some(config) = record(b"dvcC").or_else(|| record(b"dvvC"))
@@ -290,6 +307,72 @@ pub(super) fn av1c(av1c: &[u8], probe: &mut Probe) {
 		};
 		// Monochrome, or both chroma axes halved.
 		probe.subsampled = flags & 0x10 != 0 || flags & 0x0c == 0x0c;
+	}
+}
+
+/// Whether a track's edit list (`edts`/`elst`) changes what plays: anything but a single
+/// edit at normal speed that starts within half a second of the media's beginning and
+/// shows it to within half a second of its end. Those are the only edits the owned demuxer,
+/// which plays every sample in order, may ignore. `movie_timescale` is the `mvhd`'s.
+fn edited(trak: &[u8], mdia: &[u8], movie_timescale: u32) -> bool {
+	/// Half a second, the lead-in and tail an ignored edit may hide.
+	const SLACK: f64 = 0.5;
+	let Some(elst) = mp4::find_box(trak, b"edts").and_then(|edts| mp4::find_box(edts, b"elst"))
+	else {
+		return false;
+	};
+	let (Some(&version), Ok(count)) = (elst.first(), mp4::read_u32(elst, 4)) else {
+		return true;
+	};
+	let wide = |at: usize| {
+		Some(
+			(u64::from(mp4::read_u32(elst, at).ok()?) << 32)
+				| u64::from(mp4::read_u32(elst, at + 4).ok()?),
+		)
+	};
+	// Segment duration in movie ticks, media time in media ticks (-1 for an empty edit),
+	// then the rate as 16.16 fixed point: 32-bit times in version 0, 64-bit in version 1.
+	let edit = match (count, version) {
+		(0, _) => return false,
+		(1, 0) => (|| {
+			Some((
+				u64::from(mp4::read_u32(elst, 8).ok()?),
+				i64::from(mp4::read_u32(elst, 12).ok()? as i32),
+				mp4::read_u32(elst, 16).ok()?,
+			))
+		})(),
+		(1, 1) => (|| Some((wide(8)?, wide(16)? as i64, mp4::read_u32(elst, 24).ok()?)))(),
+		_ => return true,
+	};
+	let media = mp4::find_box(mdia, b"mdhd")
+		.and_then(|mdhd| mp4::parse_header_times(mdhd).ok())
+		.filter(|(timescale, _)| *timescale > 0);
+	let (Some((segment, start, rate)), Some((timescale, duration))) = (edit, media) else {
+		return true;
+	};
+	let timescale = f64::from(timescale);
+	let start = start as f64 / timescale;
+	if rate != 0x0001_0000 || !(0.0..=SLACK).contains(&start) {
+		return true;
+	}
+	// A segment of zero runs to the end of the media.
+	if segment == 0 {
+		return false;
+	}
+	if movie_timescale == 0 {
+		return true;
+	}
+	let shown = segment as f64 / f64::from(movie_timescale);
+	shown + SLACK < duration as f64 / timescale - start
+}
+
+/// The channel count of a sound sample entry: 16-bit in versions 0 and 1, 32-bit in the
+/// QuickTime version 2 layout.
+fn audio_channels(entry: &[u8]) -> u16 {
+	match mp4::read_u16(entry, 8) {
+		Ok(0 | 1) => mp4::read_u16(entry, 16).unwrap_or(0),
+		Ok(2) => mp4::read_u32(entry, 40).map_or(0, |count| count.min(u32::from(u16::MAX)) as u16),
+		_ => 0,
 	}
 }
 
@@ -404,6 +487,61 @@ mod tests {
 
 	fn fixture(bytes: &[u8]) -> Probe {
 		probe(&mut Cursor::new(bytes), bytes.len() as u64).unwrap()
+	}
+
+	/// What the macOS route reads beyond the codec: the fixture's mono sound and lead-in
+	/// edit are plain; several edits, an empty edit, a late start, a trim, a speed change and
+	/// a cut-off list are not.
+	#[test]
+	fn sound_channels_and_edit_lists_are_read_for_routing() {
+		let movie = fixture(include_bytes!(
+			"../../../../apps/desktop/tests/fixtures/video.mov"
+		));
+		assert_eq!((movie.audio, movie.channels), (AudioCodec::Aac, 1));
+		assert!(!movie.edited && !movie.wide_gamut);
+
+		let boxed = |kind: &[u8; 4], body: &[u8]| {
+			let mut out = (body.len() as u32 + 8).to_be_bytes().to_vec();
+			out.extend_from_slice(kind);
+			out.extend_from_slice(body);
+			out
+		};
+		// Version 0 `mdhd`: three seconds at a timescale of 1000. The movie's timescale is
+		// 600, and `elst` entries are (duration in movie ticks, media time, rate).
+		let mut mdhd = vec![0; 24];
+		mdhd[12..16].copy_from_slice(&1000_u32.to_be_bytes());
+		mdhd[16..20].copy_from_slice(&3000_u32.to_be_bytes());
+		let mdia = boxed(b"mdhd", &mdhd);
+		let list = |entries: &[(u32, i32, u32)], count: u32| {
+			let mut elst = vec![0; 4];
+			elst.extend(count.to_be_bytes());
+			for (duration, start, rate) in entries {
+				elst.extend(duration.to_be_bytes());
+				elst.extend(start.to_be_bytes());
+				elst.extend(rate.to_be_bytes());
+			}
+			edited(&boxed(b"edts", &boxed(b"elst", &elst)), &mdia, 600)
+		};
+		const NORMAL: u32 = 0x0001_0000;
+		assert!(!edited(&[], &mdia, 600));
+		assert!(!list(&[(1800, 0, NORMAL)], 1));
+		assert!(!list(&[(1500, 500, NORMAL)], 1));
+		assert!(!list(&[(0, 0, NORMAL)], 1));
+		assert!(list(&[(1800, 501, NORMAL)], 1));
+		assert!(list(&[(300, -1, NORMAL)], 1));
+		assert!(list(&[(300, -1, NORMAL), (1800, 0, NORMAL)], 2));
+		// One edit that shows only the first second, and one at double speed.
+		assert!(list(&[(600, 0, NORMAL)], 1));
+		assert!(list(&[(900, 0, 2 * NORMAL)], 1));
+		// A count the box does not hold.
+		assert!(list(&[], 1));
+		// The same full edit in the 64-bit layout.
+		let mut wide = vec![1, 0, 0, 0, 0, 0, 0, 1];
+		for value in [1800_u64, 0] {
+			wide.extend(value.to_be_bytes());
+		}
+		wide.extend(NORMAL.to_be_bytes());
+		assert!(!edited(&boxed(b"edts", &boxed(b"elst", &wide)), &mdia, 600));
 	}
 
 	#[test]

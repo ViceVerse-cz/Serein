@@ -290,8 +290,8 @@ fn open_routes_each_fixture_to_a_lane_that_plays_it() {
 		}
 		decoder.lane()
 	};
-	// macOS: WebM is owned outright, and MP4 AV1 reaches the owned lane either by route (no
-	// hardware decoder) or because the system decoder turns it down at open.
+	// macOS: the system lane is a player, so every pull decoder is the owned lane, for the
+	// attachments routed to the system player too.
 	#[cfg(target_os = "macos")]
 	{
 		if vp9_available() {
@@ -299,7 +299,15 @@ fn open_routes_each_fixture_to_a_lane_that_plays_it() {
 		}
 		assert_eq!(lane(AV1_WEBM), Lane::Owned);
 		assert_eq!(lane(AV1_MP4), Lane::Owned);
-		assert_eq!(lane(H264_MOV), Lane::System);
+		assert_eq!(lane(H264_MOV), Lane::Owned);
+		let route = |bytes: &'static [u8]| crate::video::plan(&mut Cursor::new(bytes)).unwrap().1;
+		// Plain H.264 with mono AAC is owned first; AV1 in MP4 is the system player's
+		// where the Mac decodes it in hardware.
+		assert_eq!(route(H264_MOV), crate::video::Route::Owned);
+		if crate::video::apple::hardware_av1() {
+			assert_eq!(route(AV1_MP4), crate::video::Route::System);
+		}
+		assert_eq!(route(VP9_WEBM), crate::video::Route::Owned);
 	}
 	// Elsewhere the lane depends on the installed decoders; AV1 and H.264 play either way.
 	#[cfg(not(target_os = "macos"))]
@@ -410,15 +418,6 @@ fn negative_composition_offsets_keep_display_order() {
 	// The owned lane's VideoToolbox path; `pictures` checks the order.
 	let mut owned = Decoder::open_with(Box::new(Cursor::new(bytes.clone())), true).unwrap();
 	assert_eq!(pictures(&mut owned).len(), 72);
-	// The system decoder shares the rule.
-	let mut system = crate::video::apple::Decoder::open(Box::new(Cursor::new(bytes))).unwrap();
-	let (mut count, mut last) = (0, f64::NEG_INFINITY);
-	while let Some(Sample::Video { pts, .. }) = system.read_video().unwrap() {
-		assert!(pts > last, "{pts} after {last}");
-		last = pts;
-		count += 1;
-	}
-	assert_eq!(count, 72);
 }
 
 /// An OBU size may be padded to eight LEB128 bytes however small the value is.
@@ -438,6 +437,83 @@ fn av1_obu_sizes_may_use_up_to_eight_bytes() {
 	assert_eq!(av1::check_sequences(&[0x12, 0x05, 0x00]), Err(INVALID));
 	let wide = [0x12, 0x80, 0x80, 0x80, 0x80, 0x10];
 	assert_eq!(av1::check_sequences(&wide), Err(INVALID));
+}
+
+/// A decoder asked for surfaces hands over the same pictures at the same times as one
+/// that packs them: the zero-copy path may not change what is shown.
+#[cfg(target_os = "macos")]
+#[test]
+fn surfaces_carry_the_packed_pictures() {
+	let (mut packed, mut surfaces) = (open(H264_MOV, true), open(H264_MOV, true));
+	surfaces.surfaces(true);
+	for _ in 0..6 {
+		let Some(Sample::Video { pts, picture }) = packed.read_video().unwrap() else {
+			panic!("no packed picture");
+		};
+		let Some(Sample::Surface {
+			pts: surface_pts,
+			surface,
+		}) = surfaces.read_video().unwrap()
+		else {
+			panic!("no surface");
+		};
+		assert_eq!(surface_pts, pts);
+		assert_eq!(surface.display_size(), picture.display_size());
+		assert!(surface.to_picture().unwrap() == picture);
+	}
+}
+
+/// A rotated track keeps its planes in coded orientation and reports the upright size; a
+/// file without sound and one whose sound ends early both play their pictures.
+#[cfg(target_os = "macos")]
+#[test]
+fn rotated_silent_and_short_audio_movies_decode() {
+	// Rotate only the fixture's video-track matrix, keeping the same compressed samples.
+	let mut portrait = H264_MOV.to_vec();
+	let track = portrait
+		.windows(4)
+		.enumerate()
+		.find_map(|(offset, tag)| {
+			(tag == b"tkhd"
+				&& offset >= 4
+				&& offset + 88 <= portrait.len()
+				&& portrait[offset + 80..offset + 84] == (320_u32 << 16).to_be_bytes())
+			.then(|| offset - 4)
+		})
+		.unwrap();
+	let matrix = [0_i32, 65536, 0, -65536, 0, 0, 0, 0, 1 << 30];
+	for (word, value) in portrait[track + 48..track + 84]
+		.as_chunks_mut::<4>()
+		.0
+		.iter_mut()
+		.zip(matrix)
+	{
+		word.copy_from_slice(&value.to_be_bytes());
+	}
+	let mut decoder = Decoder::open_with(Box::new(Cursor::new(portrait)), true).unwrap();
+	assert_eq!((decoder.info().width, decoder.info().height), (180, 320));
+	let Some(Sample::Video { picture, .. }) = decoder.read_video().unwrap() else {
+		panic!("missing portrait picture");
+	};
+	assert_eq!(
+		(picture.width, picture.height, picture.rotation),
+		(320, 180, 90)
+	);
+	assert_eq!(picture.display_size(), (180, 320));
+
+	let silent = include_bytes!("../../../../../apps/desktop/tests/fixtures/video-silent.mov");
+	let mut decoder = open(silent, true);
+	assert_eq!(decoder.info().sample_rate, 0);
+	assert!(decoder.read_audio().unwrap().is_none());
+	assert!(decoder.read_video().unwrap().is_some());
+	let short = include_bytes!("../../../../../apps/desktop/tests/fixtures/video-short-audio.mov");
+	let mut decoder = open(short, true);
+	let mut frames = 0;
+	while let Some(Sample::Audio { frames: pcm, .. }) = decoder.read_audio().unwrap() {
+		frames += pcm.len();
+	}
+	assert!((20_000..30_000).contains(&frames), "{frames}");
+	assert!(decoder.read_video().unwrap().is_some());
 }
 
 /// AV1 coded as RGB (identity matrix) is refused before decoding: this lane outputs YCbCr

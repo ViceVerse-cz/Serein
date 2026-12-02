@@ -1,6 +1,8 @@
 //! One explicit inline player; native decoding and network reads stay on one lazy worker.
 mod output;
 mod source;
+#[cfg(target_os = "macos")]
+mod system;
 use crate::gpu_video::Wake;
 use std::sync::{
 	Arc, Mutex,
@@ -492,6 +494,19 @@ impl Drop for Video {
 	}
 }
 
+/// The system player's turn after the owned lane. Only macOS has a system lane that can
+/// take over; elsewhere the route never asks for this.
+#[cfg(target_os = "macos")]
+use system::play_after_owned;
+#[cfg(not(target_os = "macos"))]
+fn play_after_owned(
+	_source: Box<dyn platform::video::ReadSeek>,
+	_session: &Session,
+	_wake: &Wake,
+) -> Result<(), &'static str> {
+	Err(platform::video::UNSUPPORTED)
+}
+
 fn play(
 	request: &Request,
 	runtime: &tokio::runtime::Handle,
@@ -505,22 +520,36 @@ fn play(
 		session.cancelled.clone(),
 		runtime.clone(),
 	)?;
-	// The probe picks the system or the owned lane, and an attachment the system lane
-	// refuses at open has already been handed to the owned lane by the time this returns.
+	// The probe picks the system or the owned lane. Off macOS an attachment the system
+	// lane refuses at open has already been handed to the owned lane by the time this
+	// returns; on macOS the system lane is a player with its own loop, which can also take
+	// over from the owned lane.
 	let mut lane = Lane::Owned;
-	let result = platform::video::open(source).and_then(|decoder| {
-		lane = decoder.lane();
-		play_decoded(decoder, session, wake)
-	});
+	#[cfg(not(target_os = "macos"))]
+	let (result, system_next) = (
+		platform::video::open(source).and_then(|decoder| {
+			lane = decoder.lane();
+			play_decoded(decoder, session, wake)
+		}),
+		false,
+	);
+	#[cfg(target_os = "macos")]
+	let (result, system_next) = {
+		let mut system_next = false;
+		(
+			system::play(source, session, wake, &mut lane, &mut system_next),
+			system_next,
+		)
+	};
 	let result = match result {
 		Err(error)
-			if lane == Lane::System
+			if (lane == Lane::System || system_next)
 				&& platform::video::recoverable(error)
 				&& !session.cancelled.load(Ordering::Acquire) =>
 		{
-			// System decoders can fail on the first packet or later in the movie, not just
-			// while opening it. Retry once on the owned lane, after releasing the old decoder
-			// and audio output, and resume from the last displayed position.
+			// A lane can fail on the first packet or later in the movie, not just while
+			// opening. Retry once on the other lane, after releasing the old decoder or
+			// player and its audio output, and resume from the last displayed position.
 			let resume = if let Ok(mut update) = session.update.lock() {
 				update.state = VideoState::Loading;
 				update.position
@@ -534,8 +563,6 @@ fn play(
 				session.cancelled.clone(),
 				runtime.clone(),
 			)?;
-			// The system lane's own reason is the better report when both lanes refuse.
-			let decoder = platform::video::open_owned(source).map_err(|_| error)?;
 			// A seek made meanwhile takes precedence over automatic resumption.
 			let _ = session.seek.compare_exchange(
 				u64::MAX,
@@ -543,7 +570,19 @@ fn play(
 				Ordering::AcqRel,
 				Ordering::Acquire,
 			);
-			play_decoded(decoder, session, wake)
+			// The first lane's own reason is the better report when both lanes refuse.
+			if lane == Lane::System {
+				let decoder = platform::video::open_owned(source).map_err(|_| error)?;
+				play_decoded(decoder, session, wake)
+			} else {
+				play_after_owned(source, session, wake).map_err(|second| {
+					if platform::video::recoverable(second) {
+						error
+					} else {
+						second
+					}
+				})
+			}
 		}
 		result => result,
 	};

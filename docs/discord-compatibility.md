@@ -2265,19 +2265,25 @@ frames and playback-state changes request immediate repaint.
   installed Windows codec availability still controls their video/audio coverage (including HEVC).
   GPU frames use their actual row layout, and track rotation is applied once; an unavailable
   native rotation control falls back to the software reader.
-* macOS: a bounded Rust MPEG-4 demuxer feeds VideoToolbox (H.264 and HEVC, including
-  B-frame reordering) and Symphonia's pure-Rust AAC-LC decoder. Fragmented files, external
-  data references and encrypted tracks are rejected; other codecs in MP4 (AV1, VP9, Opus,
-  MP3, FLAC, ALAC) and WebM/Matroska go to the owned lane, except VP8, which no bundled
-  decoder plays and is refused by name.
+* macOS: plain MP4 and QuickTime attachments (8-bit SDR H.264 or HEVC with mono or stereo
+  sound the owned lane decodes), WebM/Matroska, AV1 in MP4 on a Mac without hardware AV1,
+  and posters use the owned lane; VP8, which no bundled decoder plays, is refused by name. Other MP4 and QuickTime attachments (HDR, 10-bit,
+  ProRes, AC-3, multichannel, edit lists, fragmented files) play in the system player
+  (`AVPlayer`), which reads only byte ranges Serein answers from that reader through a
+  resource loader on a private URL scheme (documented AVFoundation API; verified offline
+  with synthetic clips only). A file one of the two refuses, or fails on while playing,
+  is retried once on the other.
 * Owned lane, every platform: bounded Rust MP4 and WebM/Matroska demuxers feed rav1d (AV1),
   OpenH264 (8-bit H.264) and, on macOS, VideoToolbox (H.264, HEVC, VP9, hardware AV1), with
-  Symphonia and libopus audio. Encrypted or compressed Matroska tracks are rejected.
+  Symphonia and libopus audio. Fragmented MP4, external data references, encrypted tracks
+  and encrypted or compressed Matroska tracks are rejected.
 * Linux: GStreamer `decodebin` pulls bounded byte ranges from that reader through
   `appsrc`; the installed plugins (base, good and libav are recommended by the package)
   decide which codecs play. Output is 48 kHz stereo PCM and NV12/I420 pictures (caps
   colorimetry) with orientation tags applied.
 
+The macOS system player hands over 8-bit 4:2:0 surfaces in the stream's own matrix and
+range, and converts PQ, HLG and BT.2020 sources to BT.709 SDR itself.
 VideoToolbox (attachments and live) and GStreamer hand over their native 4:2:0 planes;
 the renderer converts them to RGB on the GPU with the tagged BT.601/BT.709/BT.2020/SMPTE 240M
 matrix and range (BT.2020 gets its matrix only, no HDR tone mapping)

@@ -62,7 +62,7 @@ windows = { version = "=0.61.3", features = ["UI_Notifications", "Win32_Security
 [target.'cfg(target_os = "macos")'.dependencies]
 dirs.workspace = true
 objc2 = "=0.6.5"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSData", "NSError", "NSGeometry", "NSURL", "objc2-core-foundation"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSData", "NSError", "NSGeometry", "NSURL", "NSArray", "NSDictionary", "NSValue", "objc2-core-foundation"] }
 # Verification pages load with a base URL; the features unify with wry's own.
 objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "objc2-app-kit", "WKWebView", "WKNavigation"] }
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "NSWindow", "NSApplication", "NSDockTile", "NSResponder", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSMenu", "NSMenuItem", "NSImage", "NSVisualEffectView", "NSGraphics", "NSEvent"] }
@@ -74,7 +74,10 @@ block2 = "=0.6.2"
 objc2-video-toolbox = { version = "=0.3.2", default-features = false, features = ["std", "bitflags", "objc2", "objc2-core-media", "objc2-core-video", "VTBase", "VTErrors", "VTSession", "VTDecompressionSession", "VTDecompressionProperties", "VTPixelTransferSession", "VTUtilities"] }
 objc2-core-media = { version = "=0.3.2", default-features = false, features = ["std", "bitflags", "objc2", "objc2-core-video", "CMBase", "CMTime", "CMAttachment", "CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer"] }
 objc2-core-video = { version = "=0.3.2", default-features = false, features = ["std", "bitflags", "objc2", "objc2-io-surface", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVPixelBufferIOSurface", "CVReturn"] }
-objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFBase", "CFArray", "CFData", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFBase", "CFArray", "CFCGTypes", "CFData", "CFDictionary", "CFNumber", "CFString"] }
+# The system player for inline attachments; bytes reach it only through the resource loader.
+objc2-av-foundation = { version = "=0.3.2", default-features = false, features = ["std", "bitflags", "block2", "dispatch2", "objc2-core-foundation", "objc2-core-media", "objc2-core-video", "AVAsset", "AVAssetResourceLoader", "AVAudioProcessingSettings", "AVAssetTrack", "AVAsynchronousKeyValueLoading", "AVMediaFormat", "AVPlayer", "AVPlayerItem", "AVPlayerItemOutput", "AVVideoSettings"] }
+dispatch2 = { version = "=0.3.1", default-features = false, features = ["std", "objc2"] }
 # Decoded video surfaces become textures of the renderer's Metal device without a copy.
 # wgpu and objc2-metal are the versions eframe's renderer already uses.
 wgpu = { version = "=30.0.1", default-features = false, features = ["std", "metal"] }
@@ -94,3 +97,11 @@ keyring.workspace = true
 
 [dev-dependencies]
 futures-util.workspace = true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+# The AVPlayer test runs the main run loop itself, as the app's event loop does.
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["CFDate", "CFRunLoop"] }
+
+[[test]]
+name = "avplayer"
+harness = false

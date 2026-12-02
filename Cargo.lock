@@ -4530,7 +4530,9 @@ dependencies = [
  "block2 0.6.2",
  "dispatch2",
  "objc2 0.6.5",
+ "objc2-core-foundation",
  "objc2-core-media",
+ "objc2-core-video",
  "objc2-foundation 0.3.2",
 ]
 
@@ -5431,6 +5433,7 @@ dependencies = [
  "client-core",
  "cpal",
  "dirs",
+ "dispatch2",
  "futures-lite",
  "futures-util",
  "getrandom 0.4.3",
@@ -5448,6 +5451,7 @@ dependencies = [
  "notify-rust",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
+ "objc2-av-foundation",
  "objc2-core-foundation",
  "objc2-core-media",
  "objc2-core-video",
