@@ -549,6 +549,12 @@ fn timestamp(id: Id) -> time::OffsetDateTime {
 }
 /// Discord's Nitro boost pink; not part of any theme palette.
 const BOOST: egui::Color32 = egui::Color32::from_rgb(0xff, 0x73, 0xfa);
+
+/// Joins and boosts (including boost tiers) are short timeline notices.
+fn compact_system_notice(kind: u8) -> bool {
+	matches!(kind, 7..=11)
+}
+
 /// Gutter glyph and tint for a system message type, mirroring Discord's system rows.
 fn system_icon(kind: u8, colors: &crate::design::Palette) -> (crate::icons::Icon, egui::Color32) {
 	use crate::icons::Icon;
@@ -2509,6 +2515,7 @@ fn unread_banner(
 fn show_system(
 	ui: &mut egui::Ui,
 	system: &model::SystemMessage,
+	compact_notice: bool,
 	time: time::OffsetDateTime,
 	state: &State,
 	profile: &mut crate::profiles::ProfileSession,
@@ -2522,6 +2529,10 @@ fn show_system(
 	{
 		let colors = crate::design::palette(ui);
 		let body_size = egui::TextStyle::Body.resolve(ui.style()).size;
+		let control_height = ui.spacing().interact_size.y;
+		if compact_notice {
+			ui.spacing_mut().interact_size.y = MESSAGE_LINE;
+		}
 		ui.horizontal_wrapped(|ui| {
 			ui.spacing_mut().item_spacing = egui::vec2(0.0, 2.0);
 			for segment in &crate::i18n::system_segments(system) {
@@ -2620,6 +2631,9 @@ fn show_system(
 				.on_hover_text_with(|| crate::local_time::full(time));
 			surface.exclude(stamp.rect);
 		});
+		if compact_notice {
+			ui.spacing_mut().interact_size.y = control_height;
+		}
 	}
 }
 const MARK_READ_QUEUE: usize = 4;
@@ -3175,6 +3189,12 @@ impl TimelineView {
 								.max(1.0)
 						})
 						.sum::<f32>();
+					let compact_notice = compact_system_notice(m.kind);
+					let base = if compact_notice {
+						MESSAGE_LINE + 8.0
+					} else {
+						58.0
+					};
 					let mut estimate = (if m.embeds_suppressed {
 						0.0
 					} else {
@@ -3183,8 +3203,8 @@ impl TimelineView {
 					}) + crate::attachments::estimated_height(
 						&m.attachments,
 						(width - 88.0).max(1.0),
-					) + 58.0 + 18.0 * lines.min(128.0);
-					if self.compact_messages || row.grouped {
+					) + base + 18.0 * lines.min(128.0);
+					if !compact_notice && (self.compact_messages || row.grouped) {
 						estimate = (estimate - GROUPED_ROW_SAVINGS).max(24.0);
 					}
 					estimate += reserved_chrome(ui, m, width);
@@ -3777,6 +3797,7 @@ impl TimelineView {
 				}
 
 				let compact = self.compact_messages || grouping.grouped;
+				let compact_notice = compact_system_notice(message.kind);
 				// Snowflakes rank rows as shown, so a selection outlives its rows' layout.
 				let order = |index| egui::text_selection::SelectionOrder { item: id.0, index };
 				let response = ui.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
@@ -3801,7 +3822,7 @@ impl TimelineView {
 					}
 					// Like Discord, the gap above a group sits outside the row highlight;
 					// a divider already separates the group.
-					let group_lift = if compact || starts_day || unread_boundary {
+					let group_lift = if compact || compact_notice || starts_day || unread_boundary {
 						0
 					} else {
 						group_gap(false) - 2
@@ -4443,6 +4464,7 @@ impl TimelineView {
 										show_system(
 											ui,
 											system,
+											compact_notice,
 											time,
 											state,
 											profile,
@@ -4515,6 +4537,8 @@ impl TimelineView {
 											{
 												text_line = view.paint(ui, &mut surface);
 											} else if !content_shown
+												&& (!compact_notice
+													|| deleted || !message.content.is_empty())
 												&& !(self.hide_media_links
 													&& crate::embeds::standalone_media_links(
 														message,
@@ -8446,6 +8470,53 @@ mod tests {
 		}];
 		assert_eq!(text(&message, &mut formatted), "synthetic.png");
 	}
+	#[test]
+	fn join_and_boost_notices_use_less_space_than_other_system_rows() {
+		let mut state = test_support::system_demo_state();
+		let channel = state.selected.unwrap();
+		state.timeline.clear();
+		for (id, kind) in [(1, 0), (2, 6), (3, 7), (4, 8), (5, 11)] {
+			let mut message = text_message(id);
+			message.channel = channel;
+			message.kind = kind;
+			message.unsupported = kind != 0;
+			if message.unsupported {
+				message.content.clear();
+			}
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		let ctx = egui::Context::default();
+		ctx.all_styles_mut(|style| style.spacing.interact_size.y = 32.0);
+		let mut view = TimelineView::default();
+		let output = ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(800.0, 600.0),
+				)),
+				..Default::default()
+			},
+			|ui| {
+				view.show(
+					ui,
+					&mut state,
+					&mut None,
+					&mut None,
+					(
+						&mut crate::avatars::Avatars::default(),
+						&mut crate::profiles::ProfileSession::default(),
+					),
+					None,
+				);
+			},
+		);
+		output.drop_without_applying_deltas();
+		let pin_notice = view.heights[&Id(2)].1;
+		for id in [Id(3), Id(4), Id(5)] {
+			assert!(view.heights[&id].1 < pin_notice);
+		}
+	}
+
 	#[test]
 	fn grouping_respects_dates_replies_unread_and_five_minute_gaps() {
 		let mut first = text_message(1);
