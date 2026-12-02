@@ -462,6 +462,8 @@ impl State {
 			if self.reply_target() == Some(target) {
 				self.reply = None;
 			}
+		} else {
+			self.mark_search_changed(&[target]);
 		}
 	}
 	pub fn can_open_reply_target(&self, target: Id) -> bool {
@@ -1766,6 +1768,9 @@ mod tests {
 			},
 		);
 		assert_eq!(state.search_stale, [Id(50)]);
+		// A reply that reports its off-channel target deleted marks that hit too.
+		apply(&mut state, Event::Message(deleted_source(101, 51, 2)));
+		assert_eq!(state.search_stale, [Id(50), Id(51)]);
 		// A change in the open channel still clears the whole snapshot, stale hits included.
 		apply(
 			&mut state,
@@ -1839,5 +1844,77 @@ mod tests {
 				.is_some_and(|view| view.page.is_some())
 		);
 		assert_eq!(state.search_stale, [Id(50)]);
+	}
+
+	#[test]
+	fn off_channel_changes_during_a_search_load_mark_the_hits_it_returns() {
+		let mut state = chat_link_state();
+		let guild = state.permissions.guilds.get_mut(&Id(10)).unwrap();
+		guild.roles = Some(vec![model::permissions::Role {
+			id: Id(10),
+			name: String::new(),
+			color: 0,
+			secondary_color: None,
+			tertiary_color: None,
+			position: 0,
+			hoist: false,
+			managed: false,
+			bits: model::permissions::VIEW_CHANNEL | model::permissions::READ_MESSAGE_HISTORY,
+		}]);
+		guild.member = Some(model::permissions::Member {
+			roles: vec![],
+			timeout_until: None,
+		});
+		state.permissions.clear_cache();
+		let page = || {
+			Ok(crate::search::Outcome::Page(model::SearchPage {
+				hits: [61, 60]
+					.into_iter()
+					.map(|id| model::SearchHit {
+						id: Id(id),
+						channel: Id(2),
+						author: message(id).author,
+						mentions: vec![],
+						excerpt: "Synthetic".into(),
+						attachments: vec![],
+						embeds: vec![],
+						forwarded: false,
+						forward_origin: None,
+					})
+					.collect(),
+				total: 2,
+				partial: false,
+				pin_cursor: None,
+			}))
+		};
+		let delete = |state: &mut State, ids: std::ops::Range<u64>| {
+			apply(
+				state,
+				Event::DeleteBulk {
+					channel: Id(2),
+					ids: ids.map(Id).collect(),
+				},
+			);
+		};
+		assert!(state.request_search("Synthetic".into(), None).is_some());
+		// The in-flight response may predate these deletes; only the hits it returns stay stale.
+		delete(&mut state, 60..61);
+		delete(&mut state, 70..71);
+		state.apply_search(Id(1), state.search_request, page());
+		assert_eq!(state.search_stale, [Id(60)]);
+		// Past the bound the in-flight response is refused rather than recording more.
+		assert!(state.request_search("Synthetic".into(), None).is_some());
+		assert!(state.search_stale.is_empty());
+		for start in (1000..1300).step_by(100) {
+			delete(&mut state, start..start + 100);
+		}
+		assert!(state.search_stale.len() <= 256);
+		state.apply_search(Id(1), state.search_request, page());
+		assert!(
+			state
+				.search
+				.as_ref()
+				.is_some_and(|view| view.page.is_none() && view.error.is_some())
+		);
 	}
 }

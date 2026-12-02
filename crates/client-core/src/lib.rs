@@ -2953,18 +2953,17 @@ impl State {
 		}
 		// A hit outside the open channel is in no loaded timeline, so its page shell cannot be
 		// refreshed once its message changes: the page keeps the text and drops the media.
-		let changed: Vec<Id> = match &envelope.event {
-			Event::Patch(patch) if Some(patch.channel) != self.selected => vec![patch.id],
-			Event::Delete { channel, id } if Some(*channel) != self.selected => vec![*id],
-			Event::DeleteBulk { channel, ids } if Some(*channel) != self.selected => ids.clone(),
-			_ => Vec::new(),
-		};
-		if let Some(page) = self.search.as_ref().and_then(|view| view.page.as_ref()) {
-			for id in changed {
-				if page.hits.iter().any(|hit| hit.id == id) && !self.search_stale.contains(&id) {
-					self.search_stale.push(id);
-				}
+		match &envelope.event {
+			Event::Patch(patch) if Some(patch.channel) != self.selected => {
+				self.mark_search_changed(&[patch.id]);
 			}
+			Event::Delete { channel, id } if Some(*channel) != self.selected => {
+				self.mark_search_changed(&[*id]);
+			}
+			Event::DeleteBulk { channel, ids } if Some(*channel) != self.selected => {
+				self.mark_search_changed(ids);
+			}
+			_ => {}
 		}
 		let previous_channel = self.selected;
 		let previous_tail = matches!(
