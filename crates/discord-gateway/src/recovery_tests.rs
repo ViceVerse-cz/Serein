@@ -220,10 +220,9 @@ async fn invalid_session_before_hello_identifies_at_original_gateway() {
 		.await;
 }
 
-/// Moves the client to `sequence` and reads heartbeats until one carries it. Heartbeats
-/// queued earlier (READY's own, a timer tick) are read and skipped. After this the client
-/// has read every frame sent so far, so a recovery signal is the only thing it can act on
-/// next and its probe goes out before any later frame from this server.
+/// Moves the client to `sequence` and reads heartbeats until one carries it. This skips
+/// heartbeats queued earlier, such as READY's own, and the client reads any earlier ack
+/// before the next probe can go out.
 /// AUTH_SESSION_CHANGE only advances the dispatch cursor; it does not reset recovery state.
 async fn drain(socket: &mut WebSocketStream<TcpStream>, sequence: u64) {
 	send(
@@ -259,6 +258,11 @@ async fn recovery_probes_a_ready_socket_and_resumes_only_when_it_is_silent() {
 			// A healthy socket acknowledges the probe heartbeat and is kept.
 			drain(&mut socket, 42).await;
 			gateway.reconnect.notify_one();
+			// The client and this server share one task. Yielding here lets the client send
+			// its probe before this server sends the ack below. A timer heartbeat may also
+			// be queued, and the read below may take it for the probe. That is fine, because
+			// the ack still reaches the client after the probe went out.
+			tokio::task::yield_now().await;
 			let probe = packet(&mut socket).await;
 			assert_eq!(
 				(probe["op"].clone(), probe["d"]["seq"].clone()),
