@@ -410,9 +410,10 @@ impl ResumeState {
 /// How long a recovery heartbeat may wait for its acknowledgement before the socket is replaced.
 #[cfg(not(test))]
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
-/// Short in tests, so the silent-socket case does not spend its deadline waiting.
+/// Short in tests, so the silent-socket case does not spend its deadline waiting. Loaded CI
+/// runners stalled the synthetic server past 500 ms before it acknowledged a healthy probe.
 #[cfg(test)]
-const PROBE_TIMEOUT: Duration = Duration::from_millis(500);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 #[derive(Default)]
 struct Heartbeat {
 	awaiting_since: Option<Instant>,
@@ -2058,7 +2059,7 @@ async fn run_session(
 							match command {
 								client_core::voice::Command::Join{channel,request,..} => emit(Event::Voice(client_core::voice::Event::Failed{channel,request,message:"Previous call is still leaving, or the channel is unavailable; wait for departure or reconnect"}))?,
 								client_core::voice::Command::StartStream{channel,request,stream_request} => emit(Event::Voice(client_core::voice::Event::Stream{channel,request,stream_request,event:client_core::screen::Event::Failed("A screen share is already active, stopping, or the call is unavailable")}))?,
-								client_core::voice::Command::WatchStream{channel,request,stream_request,streamer} => emit(Event::Voice(client_core::voice::Event::Watch{channel,request,stream_request,streamer,event:client_core::screen::Event::Failed("Another stream is already being watched, or the call is unavailable")}))?,
+								client_core::voice::Command::WatchStream{channel,request,stream_request,streamer} => emit(Event::Voice(client_core::voice::Event::Watch{channel,request,stream_request,streamer,event:client_core::screen::Event::Failed("The stream watch limit was reached, or the call is unavailable")}))?,
 								_=>{}
 							}
 							continue;
@@ -2569,7 +2570,7 @@ async fn run_session(
 									"GUILD_CREATE" => {
 										member_diagnostics.record("guild refresh received");
 										let permissions=owner_id.map(|owner|permissions::guild(packet.d.get().as_bytes(),owner)).transpose().map_err(|_|Failure::ProtocolAt("Gateway guild refresh: invalid permission metadata"))?;
-										let mut guild: GuildDto = decode(packet.d.get().as_bytes()).map_err(|_| Failure::ProtocolAt("Gateway guild refresh: unsupported guild payload"))?;
+										let mut guild: GuildDto = decode_gateway(packet.d.get().as_bytes()).map_err(|_| Failure::ProtocolAt("Gateway guild refresh: unsupported guild payload"))?;
 										if guild.channels.len() + calls.allowed.len() > MAX_NAV { return Err(Failure::Capacity); }
 										if !known_guilds.contains(&guild.id) {
 											if known_guilds.len() >= MAX_NAV { return Err(Failure::Capacity); }
@@ -3652,7 +3653,8 @@ mod tests {
 					events
 						.iter()
 						.filter(|event| **event == "disconnected")
-						.count() >= 2
+						.count()
+						>= 2
 				);
 				assert_eq!(
 					events

@@ -176,6 +176,33 @@ pub enum PendingAction {
 	Preview,
 	/// Drop the file from the message.
 	Remove,
+	ToggleSpoiler,
+}
+
+pub(crate) fn spoiler_toggle(ui: &mut egui::Ui, size: f32, spoiler: bool) -> egui::Response {
+	icons::toggle(
+		ui,
+		Icon::EyeSlash,
+		size,
+		spoiler,
+		if spoiler {
+			"attachments-remove-spoiler"
+		} else {
+			"attachments-mark-spoiler"
+		},
+	)
+}
+
+pub(crate) fn spoiler_cover(ui: &egui::Ui, rect: Rect) {
+	let colors = design::palette(ui);
+	ui.painter().rect_filled(rect, 6, colors.base);
+	ui.painter().text(
+		rect.center(),
+		egui::Align2::CENTER_CENTER,
+		crate::i18n::translate("attachments-spoiler-label"),
+		egui::FontId::new(12.0, design::semibold_family(ui.ctx())),
+		colors.text,
+	);
 }
 
 /// Card for a file that will be uploaded with the next message.
@@ -184,14 +211,16 @@ pub fn pending_card(
 	filename: &str,
 	bytes: u64,
 	preview: Option<&egui::TextureHandle>,
-	removable: bool,
+	editable: bool,
+	spoiler: bool,
 ) -> PendingAction {
 	let colors = design::palette(ui);
 	let kind = file_kind(filename, None);
 	let (card, preview_rect) = pending_card_frame(ui);
 	let mut action = PendingAction::None;
-	match preview {
-		Some(texture) => {
+	match (spoiler, preview) {
+		(true, _) => spoiler_cover(ui, preview_rect),
+		(false, Some(texture)) => {
 			let size = texture.resolution_vec2();
 			let scale = (preview_rect.width() / size.x)
 				.min(preview_rect.height() / size.y)
@@ -217,7 +246,7 @@ pub fn pending_card(
 				action = PendingAction::Preview;
 			}
 		}
-		None => {
+		(false, None) => {
 			icons::paint(
 				ui.painter(),
 				kind.icon(),
@@ -249,8 +278,8 @@ pub fn pending_card(
 		.selectable(false),
 	);
 	let pill = Rect::from_min_size(
-		egui::pos2(card.right() - 28.0, card.top() - PENDING_OVERHANG),
-		egui::vec2(36.0, 36.0),
+		egui::pos2(card.right() - 60.0, card.top() - PENDING_OVERHANG),
+		egui::vec2(68.0, 36.0),
 	);
 	ui.painter().rect(
 		pill,
@@ -259,28 +288,29 @@ pub fn pending_card(
 		Stroke::new(1.0, colors.border),
 		StrokeKind::Inside,
 	);
-	let removed = ui
-		.scope_builder(
-			egui::UiBuilder::new().max_rect(pill.shrink(2.0)).layout(
-				egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
-			),
-			|ui| {
-				ui.add_enabled_ui(removable, |ui| {
-					icons::button(
-						ui,
-						Icon::Trash,
-						32.0,
-						&crate::i18n::translate("attachments-pending-card-remove-attachment"),
-					)
-					.clicked()
-				})
-				.inner
-			},
-		)
-		.inner;
-	if removed {
-		return PendingAction::Remove;
-	}
+	ui.scope_builder(
+		egui::UiBuilder::new()
+			.max_rect(pill.shrink(2.0))
+			.layout(egui::Layout::left_to_right(egui::Align::Center)),
+		|ui| {
+			ui.spacing_mut().item_spacing.x = 0.0;
+			ui.add_enabled_ui(editable, |ui| {
+				if spoiler_toggle(ui, 32.0, spoiler).clicked() {
+					action = PendingAction::ToggleSpoiler;
+				}
+				if icons::button(
+					ui,
+					Icon::Trash,
+					32.0,
+					"attachments-pending-card-remove-attachment",
+				)
+				.clicked()
+				{
+					action = PendingAction::Remove;
+				}
+			});
+		},
+	);
 	action
 }
 
@@ -514,18 +544,24 @@ pub(crate) fn show_subset(
 									)
 								});
 								media_context_menu(&response, attachment, download, opening, demo);
-								let gif = crate::embeds::gif_for_media(
-									&attachment.media,
-									None,
-									attachment.filename.to_ascii_lowercase().ends_with(".gif")
-										|| attachment.content_type.as_deref().is_some_and(|mime| {
-											mime.split(';')
-												.next()
-												.unwrap_or(mime)
-												.trim()
-												.eq_ignore_ascii_case("image/gif")
-										}),
-								);
+								// A GIF is one by name, but a webp attachment may be a still: only its
+								// decoded frames say, so the media library answers for those.
+								let name = attachment.filename.to_ascii_lowercase();
+								let mime = attachment
+									.content_type
+									.as_deref()
+									.map(|mime| mime.split(';').next().unwrap_or(mime).trim());
+								let is_gif = name.ends_with(".gif")
+									|| mime
+										.is_some_and(|mime| mime.eq_ignore_ascii_case("image/gif"));
+								let is_webp = name.ends_with(".webp")
+									|| mime.is_some_and(|mime| {
+										mime.eq_ignore_ascii_case("image/webp")
+									});
+								let animated =
+									is_gif || (is_webp && images.media_animates(&attachment.media));
+								let gif =
+									crate::embeds::gif_for_media(&attachment.media, None, animated);
 								let star = gif.map(|gif| {
 									let favorite = download.gif_favorites.contains(&gif.url);
 									let star = crate::embeds::favorite_star(
@@ -567,7 +603,12 @@ pub(crate) fn show_subset(
 						surface.keep(&response);
 						media_context_menu(&response, attachment, download, opening, demo);
 					} else if attachment.is_audio() {
-						let response = audio.show(ui, message, attachment);
+						let response = audio.show(
+							ui,
+							message,
+							attachment,
+							crate::audio::AudioOrigin::Attachment,
+						);
 						surface.keep(&response);
 						if attachment.is_voice_message() {
 							response.context_menu(|ui| {
@@ -660,6 +701,7 @@ fn open_original(
 #[derive(Default)]
 pub struct DownloadUi {
 	pub(crate) gif_favorites: Vec<String>,
+	pub(crate) gif_favorites_revision: u64,
 	pub(crate) gif_favorite_request: Option<model::Gif>,
 	pub request: Option<Attachment>,
 	pub copy_request: Option<Attachment>,
@@ -793,12 +835,61 @@ fn media_menu(
 				.button(crate::i18n::translate("attachments-media-menu-copy-link"))
 				.clicked()
 			{
-				ui.ctx().copy_text(url);
+				ui.ctx().copy_text(url.clone());
 				ui.close();
+			}
+			if !video
+				&& crate::interface_tweaks::on(
+					ui.ctx(),
+					extensions::InterfaceTweak::ReverseImageSearch,
+				) {
+				ui.menu_button(
+					crate::i18n::translate("attachments-search-image-with"),
+					|ui| {
+						for (name, search) in IMAGE_SEARCH {
+							if ui.button(*name).clicked() {
+								ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
+									"{search}{}",
+									query_component(&url)
+								)));
+								ui.close();
+							}
+						}
+					},
+				);
 			}
 		}
 	});
 	action
+}
+
+/// Reverse image search sites for the `reverse_image_search` tweak: a name and the search
+/// address the image's percent-encoded public link is appended to.
+const IMAGE_SEARCH: &[(&str, &str)] = &[
+	("Google Lens", "https://lens.google.com/uploadbyurl?url="),
+	(
+		"Bing",
+		"https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:",
+	),
+	(
+		"Yandex",
+		"https://yandex.com/images/search?rpt=imageview&url=",
+	),
+	("TinEye", "https://tineye.com/search?url="),
+	("SauceNAO", "https://saucenao.com/search.php?url="),
+];
+
+/// `value` percent-encoded for a query string: everything but RFC 3986 unreserved bytes.
+fn query_component(value: &str) -> String {
+	let mut encoded = String::with_capacity(value.len() * 3);
+	for byte in value.bytes() {
+		if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+			encoded.push(char::from(byte));
+		} else {
+			encoded.push_str(&format!("%{byte:02X}"));
+		}
+	}
+	encoded
 }
 impl DownloadUi {
 	pub(crate) fn view_embed(&mut self, message: Id, media: &model::EmbedMedia) {
@@ -906,6 +997,77 @@ pub(crate) fn glass_button(
 		},
 	);
 	response.on_hover_text(label)
+}
+
+/// The media viewer's look for an image already decoded in memory, such as an extension's
+/// catalog preview: the dimmed full-window stage, the image fitted to it, a caption and the
+/// close control. Returns `false` once Close, Escape or a click beside the image dismisses it.
+pub(crate) fn texture_viewer(
+	ctx: &egui::Context,
+	texture: &egui::TextureHandle,
+	title: &str,
+	detail: &str,
+) -> bool {
+	let size = ctx.content_rect().size().max(egui::vec2(1.0, 1.0));
+	let modal = egui::Id::unique("texture-viewer");
+	let mut close = false;
+	let overlay = egui::Modal::new(modal)
+		.area(egui::Modal::default_area(modal).anchor(egui::Align2::LEFT_TOP, egui::Vec2::ZERO))
+		.backdrop_color(Color32::from_black_alpha(236))
+		.frame(egui::Frame::NONE)
+		.show(ctx, |ui| {
+			ui.set_min_size(size);
+			ui.set_max_size(size);
+			*ui.visuals_mut() = egui::Visuals::dark();
+			let (full, backdrop) = ui.allocate_exact_size(size, Sense::click());
+			const TOP: f32 = 56.0;
+			let stage = Rect::from_min_max(
+				full.min + egui::vec2(24.0, TOP),
+				full.max - egui::vec2(24.0, 60.0),
+			)
+			.intersect(full);
+			let source = texture.resolution_vec2().max(egui::vec2(1.0, 1.0));
+			let scale = (stage.width() / source.x)
+				.min(stage.height() / source.y)
+				.max(0.0);
+			let shown = Rect::from_center_size(stage.center(), source * scale);
+			let image = ui.interact(shown, modal.with("image"), Sense::click());
+			egui::Image::new(texture)
+				.corner_radius(4)
+				.paint_at(ui, shown);
+			image.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, title));
+			let caption = ui.painter().layout_no_wrap(
+				format!("{title}  ·  {detail}"),
+				egui::FontId::proportional(13.0),
+				Color32::from_gray(210),
+			);
+			ui.painter().galley(
+				egui::pos2(
+					full.center().x - caption.size().x / 2.0,
+					full.max.y - 30.0 - caption.size().y / 2.0,
+				),
+				caption,
+				Color32::from_gray(210),
+			);
+			let bar = Rect::from_min_size(full.min, egui::vec2(full.width(), TOP));
+			ui.scope_builder(
+				egui::UiBuilder::new()
+					.max_rect(bar.shrink2(egui::vec2(16.0, 8.0)))
+					.layout(egui::Layout::right_to_left(egui::Align::Center)),
+				|ui| {
+					let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(40.0), Sense::hover());
+					toolbar_surface(ui, rect);
+					close = ui
+						.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink(4.0)), |ui| {
+							toolbar_button(ui, Icon::Close, "Close (Esc)")
+						})
+						.inner
+						.clicked();
+				},
+			);
+			backdrop.clicked() && !image.clicked()
+		});
+	!(close || overlay.inner || overlay.should_close())
 }
 
 /// Dark rounded surface behind the viewer's toolbar group and its separate close control.
@@ -1239,6 +1401,25 @@ pub fn viewer(
 	let mut close = false;
 	// Modal input capture prevents clicks and keys reaching the conversation. No dialog frame.
 	let modal = egui::Id::unique("attachment-viewer");
+	// Cards and the full profile share the Foreground order and stay open beneath the viewer. A
+	// card raised by the click that opened the viewer asks for the top in the same frame, so the
+	// viewer claims it again for its first two frames. Only then: dialogs opened later (link
+	// confirmations, notices) and the viewer's own menus must stay above it.
+	let pass = ui.ctx().cumulative_pass_nr();
+	let opened = egui::Id::unique("attachment-viewer-opened");
+	let first = ui.ctx().data_mut(|data| {
+		let (first, last) = data.get_temp::<(u64, u64)>(opened).unwrap_or((pass, pass));
+		let first = if pass > last + 1 { pass } else { first };
+		data.insert_temp(opened, (first, pass));
+		first
+	});
+	if pass <= first + 1 {
+		ui.ctx().memory_mut(|memory| {
+			memory
+				.areas_mut()
+				.move_to_top(egui::LayerId::new(egui::Order::Foreground, modal));
+		});
+	}
 	let overlay = egui::Modal::new(modal)
 		// Pinned, not centered: a frame whose content outgrows the window must not shift it.
 		.area(egui::Modal::default_area(modal).anchor(egui::Align2::LEFT_TOP, egui::Vec2::ZERO))
@@ -1716,7 +1897,7 @@ mod tests {
 			egui::ColorImage::filled([108, 108], Color32::WHITE),
 			egui::TextureOptions::LINEAR,
 		);
-		let press = |thumbnail: bool, pos: egui::Pos2| {
+		let press = |thumbnail: bool, spoiler: bool, pos: egui::Pos2| {
 			let mut action = PendingAction::None;
 			for events in [
 				vec![],
@@ -1752,6 +1933,7 @@ mod tests {
 							512,
 							thumbnail.then_some(&texture),
 							true,
+							spoiler,
 						);
 					},
 				);
@@ -1760,14 +1942,42 @@ mod tests {
 			action
 		};
 		// The preview area of an image card opens it; the file name below does not.
-		assert_eq!(press(true, egui::pos2(88.0, 62.0)), PendingAction::Preview);
-		assert_eq!(press(true, egui::pos2(88.0, 150.0)), PendingAction::None);
-		assert_eq!(press(true, egui::pos2(20.0, 62.0)), PendingAction::None);
-		assert_eq!(press(true, egui::pos2(166.0, 18.0)), PendingAction::Remove);
+		assert_eq!(
+			press(true, false, egui::pos2(88.0, 62.0)),
+			PendingAction::Preview
+		);
+		assert_eq!(
+			press(true, false, egui::pos2(88.0, 150.0)),
+			PendingAction::None
+		);
+		assert_eq!(
+			press(true, false, egui::pos2(20.0, 62.0)),
+			PendingAction::None
+		);
+		assert_eq!(
+			press(true, false, egui::pos2(166.0, 18.0)),
+			PendingAction::Remove
+		);
+		assert_eq!(
+			press(true, false, egui::pos2(134.0, 18.0)),
+			PendingAction::ToggleSpoiler
+		);
+		assert_eq!(
+			press(true, true, egui::pos2(134.0, 18.0)),
+			PendingAction::ToggleSpoiler
+		);
+		assert_eq!(
+			press(true, true, egui::pos2(88.0, 62.0)),
+			PendingAction::None
+		);
 		// A file without a thumbnail has nothing to open.
-		assert_eq!(press(false, egui::pos2(88.0, 62.0)), PendingAction::None);
+		assert_eq!(
+			press(false, false, egui::pos2(88.0, 62.0)),
+			PendingAction::None
+		);
 		// Pointing at the thumbnail is what tells the user it can be clicked.
 		let cursor_at = |thumbnail: bool, pos: egui::Pos2| {
+			let spoiler = false;
 			let mut icon = egui::CursorIcon::Default;
 			for events in [vec![], vec![egui::Event::PointerMoved(pos)]] {
 				let output = ctx.run_ui(
@@ -1786,6 +1996,7 @@ mod tests {
 							512,
 							thumbnail.then_some(&texture),
 							true,
+							spoiler,
 						);
 					},
 				);
@@ -2089,6 +2300,7 @@ mod tests {
 				webhook: false,
 				kind: Default::default(),
 				discriminator: 0,
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 			},

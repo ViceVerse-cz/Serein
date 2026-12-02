@@ -115,6 +115,14 @@ pub fn message(id: u64, channel: Id) -> Message {
 			kind: Default::default(),
 			discriminator: 0,
 			id: Id(if id.is_multiple_of(2) { 1 } else { 2 }),
+			username: Some(
+				if id.is_multiple_of(2) {
+					"demo_account"
+				} else {
+					"offline_friend"
+				}
+				.into(),
+			),
 			primary_guild: (!id.is_multiple_of(2)).then(|| {
 				Box::new(model::ClanTag {
 					guild: Id(10),
@@ -222,6 +230,7 @@ pub fn message(id: u64, channel: Id) -> Message {
 				webhook: false,
 				kind: Default::default(),
 				discriminator: 0,
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 			}]
@@ -321,6 +330,7 @@ pub fn demo_state() -> State {
 				webhook: false,
 				kind: Default::default(),
 				discriminator: 0,
+				username: Some("demo_account".into()),
 				primary_guild: None,
 				cosmetics: None,
 				id: Id(1),
@@ -355,6 +365,7 @@ pub fn demo_state() -> State {
 			channels: vec![
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(20),
@@ -371,6 +382,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(21),
@@ -387,6 +399,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(22),
@@ -403,6 +416,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(23),
@@ -419,6 +433,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(40),
 					guild: None,
@@ -433,6 +448,7 @@ pub fn demo_state() -> State {
 						webhook: false,
 						kind: Default::default(),
 						discriminator: 0,
+						username: None,
 						primary_guild: None,
 						cosmetics: None,
 					}],
@@ -444,6 +460,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(43),
 					guild: None,
@@ -458,6 +475,7 @@ pub fn demo_state() -> State {
 						webhook: false,
 						kind: Default::default(),
 						discriminator: 0,
+						username: None,
 						primary_guild: None,
 						cosmetics: None,
 					}],
@@ -469,6 +487,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(29),
 					guild: None,
@@ -485,6 +504,7 @@ pub fn demo_state() -> State {
 							webhook: false,
 							kind: Default::default(),
 							discriminator: 0,
+							username: None,
 							primary_guild: None,
 							cosmetics: None,
 						},
@@ -497,6 +517,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(24),
@@ -513,6 +534,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(25),
@@ -529,6 +551,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(26),
 					guild: Some(Id(10)),
@@ -545,6 +568,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(27),
 					guild: Some(Id(10)),
@@ -564,6 +588,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(41),
 					guild: Some(Id(10)),
@@ -583,6 +608,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(42),
 					guild: Some(Id(10)),
@@ -602,6 +628,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(28),
 					guild: Some(Id(10)),
@@ -686,6 +713,7 @@ pub fn demo_state() -> State {
 					name: "Avery".into(),
 					avatar: None,
 					discriminator: 0,
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					webhook: false,
@@ -700,6 +728,7 @@ pub fn demo_state() -> State {
 					name: "Rowan".into(),
 					avatar: None,
 					discriminator: 0,
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					webhook: false,
@@ -740,6 +769,7 @@ pub fn demo_state() -> State {
 						webhook: false,
 						kind: Default::default(),
 						discriminator: 0,
+						username: None,
 						primary_guild: None,
 						cosmetics: None,
 					},
@@ -792,6 +822,7 @@ pub fn voice_demo_state() -> State {
 	// A full two-person room shows the user-limit pill and refuses joins.
 	state.channels.push(Channel {
 		user_limit: Some(2),
+		bitrate: None,
 		slowmode: 0,
 		id: Id(37),
 		guild: Some(Id(10)),
@@ -840,6 +871,7 @@ pub fn voice_demo_state() -> State {
 				webhook: false,
 				kind: Default::default(),
 				discriminator: 0,
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 			},
@@ -855,7 +887,7 @@ pub fn voice_demo_state() -> State {
 	state.voice.roster[2].participant.streaming = true;
 	state.voice.active = Some(Call {
 		camera: false,
-		watching: None,
+		watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 		channel: Id(25),
 		guild: Some(Id(10)),
 		request: 0,
@@ -899,7 +931,7 @@ pub fn call_demo_state() -> State {
 	};
 	state.voice.active = Some(Call {
 		camera: false,
-		watching: None,
+		watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 		channel: Id(22),
 		guild: None,
 		request: 0,
@@ -1023,6 +1055,7 @@ pub fn seed_access_marks(state: &mut State) {
 	const ACCESS: Id = Id(60);
 	let channel = |id, kind, parent, position, name: &str| Channel {
 		user_limit: None,
+		bitrate: None,
 		slowmode: 0,
 		last_message: None,
 		id: Id(id),
@@ -1150,6 +1183,116 @@ pub fn seed_demo_folder_mosaic(state: &mut State) {
 	});
 }
 
+/// Normal message with a heading, strong text, and a list item long enough to wrap.
+pub fn message_markdown_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(605, Id(20));
+	post.content = "## Welcome to the offline preview 💖\n\n- A native chat preview with **bold text**, emoji, and links.\n- This longer bullet wraps onto a second line at the default demo width so the alignment of its continuation can be compared with the first line."
+		.into();
+	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
+/// An offline webhook-style embed with a wrapped title and formatted description.
+pub fn embed_spacing_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(601, Id(20));
+	post.author.name = "Build bot (synthetic)".into();
+	post.content.clear();
+	post.embeds = vec![Embed {
+		kind: "rich".into(),
+		author: Some(EmbedAuthor {
+			name: "Release automation".into(),
+			..Default::default()
+		}),
+		title: Some(
+			"Pull request opened: make release notes easier to scan in the native desktop preview"
+				.into(),
+		),
+		url: Some("https://example.com/synthetic-pull-request".into()),
+		description: Some(
+			"# Summary\n\nThe offline preview now groups changes by area and keeps the most important details easy to scan.\n\n- The release checklist includes a **desktop preview** for checking the layout at different window widths."
+				.into(),
+		),
+		color: Some(0x68ada4),
+		..Default::default()
+	}];
+	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
+pub fn forum_overview_demo_state() -> State {
+	let mut state = demo_state();
+	let forum = Id(26);
+	let _ = state.select(forum);
+	state.posts.parent = Some(forum);
+	state.posts.fetched = true;
+	state.gateway_connected = true;
+	let posts = [Id(27), Id(41), Id(42)];
+	let auth = std::mem::replace(&mut state.auth, client_core::auth::AuthState::Authenticated);
+	state.demo = false;
+	let request = state.request_post_summaries(posts.to_vec());
+	state.demo = true;
+	state.auth = auth;
+	if let Some(client_core::Command::ForumSummaries { request, .. }) = request {
+		state.apply_forum_summaries(
+			request,
+			posts
+				.into_iter()
+				.map(|channel| {
+					let id = state
+						.channel(channel)
+						.and_then(|post| post.last_message)
+						.unwrap_or(channel);
+					(channel, Ok(model::forum::Summary {
+				messages: vec![id],
+				latest: Some(model::forum::Latest {
+					id, channel, author_id: Id(2), author: "Robin (synthetic)".into(),
+					roles: vec![], webhook: false,
+					excerpt: "An offline preview with a custom emoji <:preview:9002> and a ✨.".into(),
+				}),
+				complete: true,
+			}))
+				})
+				.collect(),
+		);
+	}
+	state
+}
+
+pub fn edited_messages_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(605, Id(20));
+	post.content = "I updated the **offline preview**.".into();
+	post.edited = true;
+	post.edited_at = Some(1_796_134_800_000_000_000);
+	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
+/// A synthetic thread starter and neighboring messages for native thread-card screenshots.
+pub fn thread_card_demo_state() -> State {
+	let mut state = demo_state();
+	let parent = Id(20);
+	let thread = Id(28);
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut starter = message(thread.0, parent);
+	starter.flags = model::HAS_THREAD;
+	starter.content = "Share a little about yourself in the introductions thread.".into();
+	state.timeline.insert(starter, false, false).unwrap();
+	let mut next = message(thread.0 + 1, parent);
+	next.content = "Welcome to the demo server!".into();
+	state.timeline.insert(next, false, false).unwrap();
+	state
+}
+
 /// Additional native chat scenario: fixed dates, grouped authors and unread events.
 pub fn chat_demo_state() -> State {
 	let mut state = demo_state();
@@ -1198,6 +1341,7 @@ pub fn chat_demo_state() -> State {
 				webhook: false,
 				kind: Default::default(),
 				discriminator: 0,
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 			}];
@@ -1368,6 +1512,12 @@ pub fn system_demo_state() -> State {
 		(65, ""),
 		(18, "Introductions thread"),
 		(222, ""),
+		(7, ""),
+		(7, ""),
+		(7, ""),
+		(8, ""),
+		(8, ""),
+		(11, ""),
 	]
 	.into_iter()
 	.enumerate()
@@ -1387,6 +1537,7 @@ pub fn system_demo_state() -> State {
 			webhook: false,
 			kind: Default::default(),
 			discriminator: 0,
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 		}];
@@ -1450,6 +1601,89 @@ pub fn video_demo_state() -> State {
 	state
 }
 
+/// Offline playable link embeds: a SoundCloud-shaped `video` card whose video is the hosted
+/// player page and whose thumbnail is the square track artwork, and an `audio` card for a
+/// plain link to an audio file. Nothing in them is real: the demo player substitutes a
+/// bundled clip when a card is played.
+pub fn soundcloud_demo_state() -> State {
+	let mut state = chat_demo_state();
+	state.timeline.clear();
+	let mut message = message(603, Id(20));
+	message.content = "https://soundcloud.com/synthetic-artist/synthetic-track".into();
+	message.attachments.clear();
+	message.embeds = vec![Embed {
+		kind: "video".into(),
+		title: Some("Synthetic track (prod synthetic)".into()),
+		description: Some(
+			"@synthetic @example\n\nfirst line of a synthetic caption\nsecond line of a synthetic caption\nthird line that keeps the card's text short\nfourth line before the service truncates it\nfifth line of the synthetic caption\nsixth line of the synthetic ca"
+				.into(),
+		),
+		url: Some("https://soundcloud.com/synthetic-artist/synthetic-track".into()),
+		author: Some(EmbedAuthor {
+			name: "synthetic-artist".into(),
+			url: Some("https://soundcloud.com/synthetic-artist".into()),
+			..Default::default()
+		}),
+		provider: Some(EmbedAuthor {
+			name: "SoundCloud".into(),
+			url: Some("https://soundcloud.com/".into()),
+			..Default::default()
+		}),
+		thumbnail: Some(EmbedMedia {
+			url: Some("https://cdn.example.com/synthetic/artwork-t500x500.jpg".into()),
+			proxy_url: Some(
+				"https://images-ext-1.discordapp.net/external/syntheticartworkhash/https/cdn.example.com/synthetic/artwork-t500x500.jpg".into(),
+			),
+			width: 500,
+			height: 500,
+			..Default::default()
+		}),
+		video: Some(EmbedMedia {
+			url: Some(
+				"https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2Fsoundcloud%253Atracks%253A1000000001&auto_play=false&show_artwork=true&visual=true&origin=twitter".into(),
+			),
+			width: 435,
+			height: 400,
+			..Default::default()
+		}),
+		..Default::default()
+	}];
+	let mut link = crate::message(604, Id(20));
+	link.content = "https://cdn.example.com/synthetic/synthetic-mix.mp3".into();
+	link.attachments.clear();
+	link.embeds = vec![Embed {
+		kind: "audio".into(),
+		title: Some("Synthetic mix".into()),
+		description: Some("A synthetic audio file served over a plain link.".into()),
+		url: Some("https://cdn.example.com/synthetic/synthetic-mix.mp3".into()),
+		provider: Some(EmbedAuthor {
+			name: "cdn.example.com".into(),
+			..Default::default()
+		}),
+		thumbnail: Some(EmbedMedia {
+			url: Some("https://cdn.example.com/synthetic/mix-cover.jpg".into()),
+			proxy_url: Some(
+				"https://images-ext-1.discordapp.net/external/syntheticmixhash/https/cdn.example.com/synthetic/mix-cover.jpg".into(),
+			),
+			width: 640,
+			height: 640,
+			..Default::default()
+		}),
+		audio: Some(EmbedMedia {
+			url: Some("https://cdn.example.com/synthetic/synthetic-mix.mp3".into()),
+			proxy_url: Some(
+				"https://media.discordapp.net/external/syntheticmixhash/https/cdn.example.com/synthetic/synthetic-mix.mp3".into(),
+			),
+			..Default::default()
+		}),
+		..Default::default()
+	}];
+	state.timeline.insert(link, false, false).unwrap();
+	state.timeline.insert(message, false, false).unwrap();
+	state.revision += 1;
+	state
+}
+
 /// Offline friends overview using existing synthetic relationship data.
 pub fn friends_demo_state() -> State {
 	let mut state = demo_state();
@@ -1464,6 +1698,7 @@ pub fn friends_demo_state() -> State {
 					webhook: false,
 					kind: Default::default(),
 					discriminator: 0,
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 				},
@@ -1478,6 +1713,7 @@ pub fn friends_demo_state() -> State {
 					webhook: false,
 					kind: Default::default(),
 					discriminator: 0,
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 				},
@@ -1495,6 +1731,7 @@ pub fn friends_demo_state() -> State {
 					name: "Avery".into(),
 					avatar: None,
 					discriminator: 0,
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					webhook: false,
@@ -1509,6 +1746,7 @@ pub fn friends_demo_state() -> State {
 					name: "Morgan".into(),
 					avatar: None,
 					discriminator: 0,
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					webhook: false,

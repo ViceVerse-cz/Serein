@@ -7,18 +7,20 @@ mod audio;
 mod badges;
 mod forwarding;
 mod role_names;
-pub use audio::{AudioCommand, AudioState, AudioUi};
+pub use audio::{AudioCommand, AudioOrigin, AudioState, AudioUi};
 mod video;
 pub use video::{VideoCommand, VideoState, VideoUi};
 mod attachments;
 pub mod external_upload;
 pub use attachments::DownloadUi;
+pub use embeds::{audio_link, soundcloud_track};
 mod avatars;
 mod resample;
 #[cfg(feature = "demo")]
 pub use avatars::media::debug_heic_layout_check;
 pub use avatars::media::{Lane, MAX_FRAMES, Motion, Rendition, Size, fit_edge, is_motion_video};
-pub use avatars::{EFFECT_EDGE, EMBED_EDGE, FRAME_EDGE, GifFrames};
+pub use avatars::{EFFECT_EDGE, EMBED_EDGE, FRAME_EDGE, GifFrames, is_hover_animated_key};
+pub use resample::downscale_rgba;
 mod categories;
 #[cfg(feature = "demo")]
 pub use categories::debug_thread_navigation_check;
@@ -123,6 +125,7 @@ mod server_menu;
 #[cfg(test)]
 mod server_notification_tests;
 mod server_notifications;
+mod server_privacy;
 mod server_roles;
 mod server_settings;
 mod server_stickers;
@@ -131,11 +134,13 @@ mod setup;
 mod shortcuts;
 mod skeleton;
 mod slowmode;
+pub mod spelling;
 mod switcher;
 mod text_menu;
 mod thumbhash;
 #[cfg(feature = "demo")]
 pub use polls::debug_poll_check;
+mod clean_links;
 mod moderation;
 mod timeline;
 #[cfg(test)]
@@ -151,7 +156,9 @@ use client_core::{Command, MAX_DRAFT_BYTES, NavStep, State};
 use egui::{RichText, TextEdit};
 use model::{Freshness, Id};
 pub use verification::VerificationUi;
-pub use voice::{StageFocus, VOICE_DEVICES_LOADED, VOICE_DEVICES_LOOKING, VoiceRosterRow};
+pub use voice::{
+	StageFocus, VOICE_DEVICES_LOADED, VOICE_DEVICES_LOOKING, VoiceRosterRow, WatchedStream,
+};
 mod voice_latency;
 pub use voice_latency::VoiceLatency;
 
@@ -374,7 +381,10 @@ pub struct MessagingUi {
 	/// Local render filters only; neither changes relationships nor service-side read state.
 	pub hide_blocked_messages: bool,
 	pub hide_ignored_messages: bool,
+	/// Server tags stay in profiles and lists; this only leaves them out of message headers.
+	pub hide_chat_server_tags: bool,
 	pub show_hidden_channels: bool,
+	pub text_sizes: model::TextSizes,
 	/// Folds the home list's message requests away; the device preference restores it.
 	pub message_requests_collapsed: bool,
 	/// Custom emoji that need Nitro stay out of `:` suggestions and are locked in pickers.
@@ -393,6 +403,8 @@ pub struct MessagingUi {
 	/// An image cache partition the owner asked to empty; the desktop consumes it.
 	pub clear_image_cache: Option<model::CachePartition>,
 	pub hide_title_bar: bool,
+	/// Active graphics driver requires the native OS title bar for this launch (not persisted).
+	pub native_title_bar_required: bool,
 	pub hide_window_decorations: bool,
 	pub custom_title_bar: bool,
 	pub custom_font: fonts::Settings,
@@ -440,6 +452,8 @@ pub struct MessagingUi {
 	/// Set by "Add it!"; the desktop app answers in `running_processes`.
 	pub running_processes_request: bool,
 	pub running_processes: Option<Vec<String>>,
+	/// Spell checking of the composer; the desktop app loads dictionaries and saves settings.
+	pub spelling: spelling::Spelling,
 	reading_sidebar_applied: Option<u16>,
 	reading_sidebar_constrained: bool,
 	reading_zoom_pending: bool,
@@ -478,6 +492,9 @@ pub struct MessagingUi {
 	pub attachment_view_open: Option<usize>,
 	/// Stable upload selection keys, in the same order as `attachment_files`.
 	pub attachment_keys: Vec<u64>,
+	/// Spoiler state in selection order, projected from the native upload sources.
+	pub attachment_spoilers: Vec<bool>,
+	pub attachment_spoiler_requests: std::collections::BTreeMap<u64, bool>,
 	attachment_view_file: Option<(String, u64, Option<u64>)>,
 	pub attachment_view_image: Option<(usize, Option<std::sync::Arc<egui::ColorImage>>)>,
 	/// Conversation the open viewer belongs to, so switching leaves it behind.
@@ -531,8 +548,7 @@ pub struct MessagingUi {
 	/// Decoded remote cameras by user; the desktop owns, bounds and replaces the textures.
 	pub voice_remote_video: Vec<(Id, egui::load::SizedTexture)>,
 	/// Latest picture of the screen share this device chose to watch; desktop-owned texture.
-	pub voice_stream_view: Option<egui::load::SizedTexture>,
-	pub voice_stream_status: &'static str,
+	pub voice_streams: [WatchedStream; client_core::voice::MAX_WATCHED_STREAMS],
 	/// Session-only stream playback level; unset is 100%. Mute preserves the level.
 	voice_stream_volume: Option<u16>,
 	voice_stream_muted: bool,
@@ -548,8 +564,7 @@ pub struct MessagingUi {
 	voice_chrome_hidden: f32,
 	/// Session-only visibility of the selected guild voice channel's chat.
 	pub voice_chat_open: bool,
-	/// Tile click to start (`Some(user)`) or stop (`None`) watching, applied by the stage.
-	watch_request: Option<Option<Id>>,
+	watch_request: Option<voice::WatchRequest>,
 	ring_request: Option<(Id, u64, Id, bool)>,
 	voice_moderation: Option<(Id, Id, Id, model::server_admin::VoiceChange)>,
 	stream_preview_open: Option<((Id, Id, Id), u64)>,
@@ -576,10 +591,14 @@ pub struct MessagingUi {
 	/// The running call or microphone test moved automatic suppression to RNNoise.
 	pub voice_suppression_fell_back: bool,
 	pub voice_push_to_talk: bool,
+	/// Inverse of the saved "confirm before switching calls" setting, so a default-constructed
+	/// view keeps asking.
+	pub skip_call_switch_confirmation: bool,
 	/// Device-local voice intent, retained between calls and restarts.
 	pub voice_muted: bool,
 	pub voice_deafened: bool,
 	pub voice_processing: model::voice_settings::VoiceProcessing,
+	pub voice_microphone_quality: model::voice_settings::MicrophoneQuality,
 	pub voice_preview_requested: bool,
 	pub voice_preview_level: Option<f32>,
 	pub voice_preview_status: &'static str,
@@ -637,8 +656,26 @@ pub struct MessagingUi {
 	edit_sent: Option<SubmittedEdit>,
 	deleting: Option<(Id, Id)>,
 	ime_active: bool,
+	/// The composer's widget id this frame while it holds focus and could take Escape; the
+	/// one field that may hold focus when Escape returns to the present.
+	composer_escape_frame: Option<egui::Id>,
+	/// End-of-previous-frame snapshot (see `end_frame_snapshot`): keyboard focus and a chat
+	/// selection.
+	focus_prev_frame: Option<egui::Id>,
+	selection_prev_frame: bool,
+	/// A visible call stage cleared its enlarged tile on Escape during this frame.
+	tile_focus_escape_frame: bool,
+	/// A middle-click autoscroll was driving at the end of the previous frame; its Escape
+	/// (seen, not consumed, so dialogs keep first claim) only stops the drive.
+	drive_prev_frame: bool,
+	/// The channel whose timeline was painted this frame: Escape only acts on it.
+	conversation_shown: Option<Id>,
+	/// A popup or menu was open when the frame began, so its Escape was not for the chat.
+	popup_open_frame: bool,
 	/// A composer picker pick returns focus to the draft next frame, once its click is over.
 	refocus_composer: bool,
+	/// The one draft undo history held by the composer.
+	composer_undo: Option<(u64, Id, egui::Id)>,
 	/// Enter the input method passed on after finishing a composition, replayed next frame.
 	ime_enter: Option<egui::Event>,
 	/// The composer claimed Tab last frame, so egui left it in the input for a suggestion menu.
@@ -710,10 +747,11 @@ fn composer_cap(
 fn mention_switch(ui: &mut egui::Ui, colors: &design::Palette, on: &mut bool) {
 	let font = egui::FontId::new(12.0, design::semibold_family(ui.ctx()));
 	let padding = egui::vec2(6.0, 3.0);
-	let hit =
-		ui.painter()
-			.layout_no_wrap("@ OFF".to_owned(), font.clone(), colors.muted)
-			.size() + 2.0 * padding;
+	let hit = ui
+		.painter()
+		.layout_no_wrap("@ OFF".to_owned(), font.clone(), colors.muted)
+		.size()
+		+ 2.0 * padding;
 	let (rect, mut response) = ui.allocate_exact_size(hit, egui::Sense::click());
 	if response.clicked() {
 		*on = !*on;
@@ -990,6 +1028,8 @@ impl MessagingUi {
 			self.attachment = Some((filename.to_owned(), bytes));
 		}
 		self.attachment_files.push((filename.to_owned(), bytes));
+		self.attachment_spoilers
+			.push(filename.starts_with("SPOILER_"));
 		self.attachment_previews
 			.resize(self.attachment_files.len() - 1, None);
 		self.attachment_previews
@@ -1001,6 +1041,14 @@ impl MessagingUi {
 			self.attachment.iter().cloned().collect()
 		} else {
 			self.attachment_files.clone()
+		}
+	}
+	fn toggle_attachment_spoiler(&mut self, index: usize, file_count: usize) {
+		self.attachment_spoilers.resize(file_count, false);
+		let spoiler = &mut self.attachment_spoilers[index];
+		*spoiler = !*spoiler;
+		if let Some(key) = self.attachment_keys.get(index) {
+			self.attachment_spoiler_requests.insert(*key, *spoiler);
 		}
 	}
 	/// Textures for `attachment_previews`, uploaded once per pixel buffer and reused per frame.
@@ -1126,12 +1174,25 @@ impl MessagingUi {
 				files: files
 					.into_iter()
 					.zip(textures)
-					.map(|((_, bytes), preview)| pending::UploadFile { bytes, preview })
+					.enumerate()
+					.map(|(index, ((_, bytes), preview))| {
+						let spoiler = self
+							.attachment_spoilers
+							.get(index)
+							.copied()
+							.unwrap_or_default();
+						pending::UploadFile {
+							bytes,
+							preview: preview.filter(|_| !spoiler),
+							spoiler,
+						}
+					})
 					.collect(),
 				progress: None,
 			});
 			self.attachment = None;
 			self.attachment_files.clear();
+			self.attachment_spoilers.clear();
 			self.attachment_previews.clear();
 			self.attachment_textures.clear();
 			self.upload_busy = true;
@@ -1247,6 +1308,12 @@ impl MessagingUi {
 		self.server_menu.open_notifications(state, guild);
 	}
 	#[cfg(any(test, feature = "demo"))]
+	pub fn preview_server_privacy(&mut self, state: &mut State, guild: Id) {
+		self.guild = Some(guild);
+		self.navigation_channel = state.selected;
+		self.server_menu.open_privacy(state, guild);
+	}
+	#[cfg(any(test, feature = "demo"))]
 	pub fn preview_custom_status(&mut self, generation: u64) {
 		let draft = self.own_presence.custom_status.clone();
 		self.account_menu.preview_editor(generation, draft);
@@ -1326,7 +1393,7 @@ impl MessagingUi {
 				let has_paste = input.events.iter().any(|event| {
 					matches!(event, egui::Event::Paste(_) | egui::Event::PasteImage(_))
 				});
-				if has_paste || shortcut || menu {
+				if has_paste || shortcut {
 					requested = true;
 					self.paste_key_handled = true;
 					input.events.retain_mut(|event| match event {
@@ -1347,6 +1414,17 @@ impl MessagingUi {
 					});
 				}
 			});
+			if menu && !requested {
+				// The menu click itself carries no clipboard data, so read like the key
+				// shortcut does: the platform delivers `Event::Paste`/`PasteImage` to the
+				// next frame, and `has_paste` above starts the request from that fresh
+				// view. Requesting immediately instead would read arboard's own backend,
+				// which on Wayland without data-control is the XWayland bridge and can
+				// serve an image this client copied before newer content took the
+				// selection.
+				ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+				self.paste_key_handled = false;
+			}
 			if requested {
 				if request
 					.text
@@ -1405,9 +1483,52 @@ impl MessagingUi {
 	pub fn take_avatar_requests(&mut self) -> Vec<String> {
 		self.avatars.take_requests()
 	}
+	pub fn begin_animation_pass(&mut self, pass: u64, paint_only: bool) {
+		self.avatars.begin_pass(pass, paint_only);
+	}
+	pub fn has_active_animations(&self) -> bool {
+		self.avatars.has_active_animations()
+	}
+	pub fn take_animation_paint_only(&mut self) -> Option<std::time::Duration> {
+		self.avatars.take_paint_only_delay()
+	}
+	pub fn paint_only_animations(
+		&mut self,
+		ctx: &egui::Context,
+		update: impl FnMut(egui::TextureId, &egui::ColorImage) -> bool,
+	) -> (bool, Option<std::time::Duration>) {
+		self.avatars.paint_only_animations(ctx, update)
+	}
+	pub fn take_freed_memory_bytes(&mut self) -> usize {
+		self.avatars.take_freed_bytes()
+	}
+	pub fn wants_avatar_animation(&self, key: &str) -> bool {
+		self.avatars.wants_animation(key)
+	}
+	pub fn take_cancelled_avatar_requests(&mut self) -> Vec<String> {
+		self.avatars.take_cancelled_requests()
+	}
+	pub fn cancel_avatar_request(&mut self, key: &str) {
+		self.avatars.cancel_pending(key);
+	}
+	pub fn defer_avatar_animation(&mut self, key: String) {
+		self.avatars.defer_animation(key);
+	}
 	/// Next idle animation/inline texture release; see `take_avatar_requests`.
 	pub fn avatar_release_at(&self) -> Option<std::time::Instant> {
 		self.avatars.next_release()
+	}
+	/// Retire idle artwork when the window runs logic without a rendered pass.
+	pub fn release_hidden_artwork(
+		&mut self,
+		now: std::time::Instant,
+	) -> Option<std::time::Instant> {
+		let at = self.avatars.next_idle_release()?;
+		if at > now {
+			return Some(at);
+		}
+		self.avatars.release_idle(now);
+		self.avatars.next_idle_release()
 	}
 	pub fn accept_gif_animation(&mut self, key: String, frames: GifFrames) {
 		self.avatars.accept_animation(key, frames);
@@ -1442,6 +1563,7 @@ impl MessagingUi {
 			// Device-level chat filters belong to the device, not to the account being cleared.
 			hide_blocked_messages: self.hide_blocked_messages,
 			hide_ignored_messages: self.hide_ignored_messages,
+			hide_chat_server_tags: self.hide_chat_server_tags,
 			startup_enabled: self.startup_enabled,
 			startup_minimized: self.startup_minimized,
 			startup_available: self.startup_available,
@@ -1453,8 +1575,12 @@ impl MessagingUi {
 			startup_graphics_api: self.startup_graphics_api,
 			available_graphics_apis: std::mem::take(&mut self.available_graphics_apis),
 			graphics_api_env_override: self.graphics_api_env_override,
+			native_title_bar_required: self.native_title_bar_required,
 			// G-SYNC belongs to the device, and the desktop hands its finding over only once.
 			gsync_detected: self.gsync_detected,
+			// Spelling settings and loaded dictionaries belong to the device; the worker
+			// loads them once and would not send them again.
+			spelling: std::mem::take(&mut self.spelling),
 			..Self::default()
 		};
 		self.timeline.video.fullscreen_request = video_fullscreen_request;
@@ -1765,7 +1891,8 @@ impl MessagingUi {
 							}
 							if state.demo
 								&& !self.updates.available
-								&& !self.updates.ready && ui.available_width() >= OFFLINE_BADGE_ROOM
+								&& !self.updates.ready
+								&& ui.available_width() >= OFFLINE_BADGE_ROOM
 							{
 								egui::Frame::new()
 									.stroke(egui::Stroke::new(1.0, colors.border))
@@ -1978,6 +2105,7 @@ impl MessagingUi {
 	}
 	fn member_rows(&mut self, ui: &mut egui::Ui, state: &mut State, commands: &mut Vec<Command>) {
 		let colors = design::palette(ui);
+		let name_size = 15.0 * f32::from(self.text_sizes.members) / 100.0;
 		let language = self.language;
 		let cached = state.members_cached();
 		let Some(list) = state
@@ -2273,7 +2401,10 @@ impl MessagingUi {
 								let text_color = if online { colors.text } else { colors.muted };
 								let mut show_name = |ui: &mut egui::Ui| {
 									ui.allocate_ui_with_layout(
-										egui::vec2(ui.available_width(), 18.0),
+										egui::vec2(
+											ui.available_width(),
+											18.0_f32.max(name_size + 2.0),
+										),
 										egui::Layout::left_to_right(egui::Align::Center),
 										|ui| {
 											ui.spacing_mut().item_spacing.x = 5.0;
@@ -2292,7 +2423,7 @@ impl MessagingUi {
 														ui,
 														&member.user,
 														name,
-														15.0,
+														name_size,
 														(
 															text_color,
 															role_colors,
@@ -2537,9 +2668,10 @@ impl MessagingUi {
 			.show(ui, |ui| {
 				let ctx = ui.ctx().clone();
 				if self.guild.is_none() {
-					// Search and Friends share one row; Friends is the compact glyph beside it.
+					// Search and Friends share one row at the control height; Friends is the square beside it.
 					ui.horizontal(|ui| {
 						ui.spacing_mut().item_spacing.x = 6.0;
+						let side = ui.spacing().interact_size.y.max(30.0);
 						let find = ui
 							.add_enabled_ui(
 								!self.ime_active
@@ -2550,8 +2682,11 @@ impl MessagingUi {
 											.any(|event| matches!(event, egui::Event::Ime(_)))
 									}),
 								|ui| {
+									// The label centres itself, so without vertical padding the
+									// button is exactly `side` tall, like the Friends square.
+									ui.spacing_mut().button_padding.y = 0.0;
 									ui.add_sized(
-										[(ui.available_width() - 36.0).max(60.0), 30.0],
+										[(ui.available_width() - side - 6.0).max(60.0), side],
 										egui::Button::new(language.text("find-conversation"))
 											.truncate(),
 									)
@@ -2571,12 +2706,12 @@ impl MessagingUi {
 						}
 						let friends = state.selected.is_none();
 						let (rect, response) =
-							ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::click());
+							ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::click());
 						let hovered = response.hovered() || response.has_focus();
 						if friends || hovered {
 							ui.painter().rect_filled(
 								rect,
-								6,
+								ui.visuals().widgets.inactive.corner_radius,
 								if friends {
 									colors.selected
 								} else {
@@ -2587,7 +2722,7 @@ impl MessagingUi {
 						icons::paint(
 							ui.painter(),
 							icons::Icon::People,
-							rect.shrink(7.0),
+							rect.shrink(side * (7.0 / 30.0)),
 							if friends || hovered {
 								colors.text_strong
 							} else {
@@ -2618,8 +2753,8 @@ impl MessagingUi {
 							[ui.available_width(), 32.0],
 							egui::Button::new(language.text("members")).frame(false),
 						)
-						.clicked() && let Some(command) =
-					self.preview_server_admin(state, guild, "members")
+						.clicked()
+					&& let Some(command) = self.preview_server_admin(state, guild, "members")
 				{
 					commands.push(command);
 				}
@@ -2707,8 +2842,8 @@ impl MessagingUi {
 						for pos in std::iter::once(seen.center()).chain(outline) {
 							let at = (pos - frame.min) / frame.size();
 							let shade = 150.0 / 255.0
-								* fade * (1.0 - (pos.y - header.top()) / header.height())
-								.clamp(0.0, 1.0);
+								* fade
+								* (1.0 - (pos.y - header.top()) / header.height()).clamp(0.0, 1.0);
 							let level = (255.0 * fade * (1.0 - shade)) as u8;
 							mesh.vertices.push(egui::epaint::Vertex {
 								pos,
@@ -2878,6 +3013,7 @@ impl MessagingUi {
 														colors.text_strong,
 														egui::Sense::hover(),
 														true,
+														false,
 													);
 													ui.add(
 														egui::Label::new(
@@ -3176,6 +3312,28 @@ impl MessagingUi {
 							shortcuts_available,
 						),
 					);
+					let slots = state.group_dm_slots(c.id);
+					let available = slots.is_some_and(|slots| slots > 0)
+						&& (state.demo || state.gateway_connected)
+						&& !state.group_action_pending();
+					let button = ui
+						.add_enabled_ui(available, |ui| {
+							icons::button(
+								ui,
+								icons::Icon::AddPeople,
+								32.0,
+								&crate::i18n::translate("group-add-title"),
+							)
+						})
+						.inner;
+					if slots == Some(0) {
+						button
+							.clone()
+							.on_disabled_hover_text(crate::i18n::translate("group-add-full"));
+					}
+					if button.clicked() {
+						self.new_message.open_for_group(state, c.id);
+					}
 				}
 				if state.selected.is_some() && !selected_voice {
 					if self.search.open && !self.search.pins() {
@@ -3515,9 +3673,18 @@ impl MessagingUi {
 				Some((state.generation, channel, assets, draft.to_owned()));
 			return;
 		}
-		let original_draft = if self.convert_emoticons {
+		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
+		let original_draft = if self.convert_emoticons || clean_links {
+			let convert_emoticons = self.convert_emoticons;
 			state.drafts.get_mut(&channel).map(|draft| {
-				let converted = emoticons::convert(draft);
+				let mut converted = if convert_emoticons {
+					emoticons::convert(draft)
+				} else {
+					draft.clone()
+				};
+				if clean_links && let Some(cleaned) = clean_links::clean(&converted) {
+					converted = cleaned;
+				}
 				std::mem::replace(draft, converted)
 			})
 		} else {
@@ -3530,6 +3697,21 @@ impl MessagingUi {
 				.map(|(name, _)| name.as_str())
 				.collect::<Vec<_>>(),
 		) {
+			// Start the next draft at an empty checkpoint. Undo can recall the
+			// submitted text locally without changing delivery or attachments.
+			if let Some((generation, target, editor)) = self.composer_undo
+				&& generation == state.generation
+				&& target == channel
+				&& let Some(mut editor_state) = egui::TextEdit::load_state(ctx, editor)
+			{
+				editor_state
+					.cursor
+					.set_char_range(Some(egui::text::CCursorRange::one(
+						egui::text::CCursor::new(0),
+					)));
+				editor_state.checkpoint_undo("");
+				editor_state.store(ctx, editor);
+			}
 			// Consume this selection once, before desktop dispatch.
 			self.stage_pending_upload(ctx, &command);
 			self.timeline.follow_latest(state);
@@ -3555,11 +3737,15 @@ impl MessagingUi {
 				let button = |ui: &mut egui::Ui, label: String, fill, text| {
 					ui.add_enabled(
 						enabled,
-						egui::Button::new(design::medium(ui, &label, 14.0).color(text))
-							.fill(fill)
-							.stroke(egui::Stroke::NONE)
-							.corner_radius(6)
-							.min_size(egui::vec2(88.0, 32.0)),
+						egui::Button::new(
+							design::medium(ui, &label, 14.0)
+								.family(design::ink_family(ui, design::Weight::Medium, text, fill))
+								.color(text),
+						)
+						.fill(fill)
+						.stroke(egui::Stroke::NONE)
+						.corner_radius(6)
+						.min_size(egui::vec2(88.0, 32.0)),
 					)
 					.clicked()
 				};
@@ -3613,6 +3799,22 @@ impl MessagingUi {
 			});
 		ui.add_space(8.0);
 	}
+	fn clear_inactive_composer_undo(
+		&mut self,
+		ctx: &egui::Context,
+		generation: u64,
+		channel: Option<Id>,
+	) {
+		if let Some((owner, target, editor)) = self.composer_undo
+			&& (owner != generation || channel != Some(target))
+		{
+			egui::text_edit::TextEditState::default().store(ctx, editor);
+			self.composer_undo = None;
+		}
+	}
+
+	/// Renders the message composer for a channel, or the inline editor when a message is being edited.
+	/// Starts editing the last editable message on the keybind when the draft is empty and input free.
 	fn composer(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -3621,6 +3823,7 @@ impl MessagingUi {
 		ctx: &egui::Context,
 		commands: &mut Vec<Command>,
 	) {
+		self.clear_inactive_composer_undo(ctx, state.generation, Some(channel));
 		let had_edit = self.editing.is_some();
 		self.reconcile_edit(state);
 		let closed_here = self.edit_closed_channel.take() == Some(channel);
@@ -3660,11 +3863,12 @@ impl MessagingUi {
 						.keybinds
 						.chords(model::KeybindAction::EditLastMessage)
 						.any(|chord| crate::keybinds::pressed_exact(input, chord))
-			}) && let Some(message) = state
-			.timeline
-			.iter()
-			.rev()
-			.find(|message| !message.unsupported && state.can_edit(channel, message.id))
+			})
+			&& let Some(message) = state
+				.timeline
+				.iter()
+				.rev()
+				.find(|message| !message.unsupported && state.can_edit(channel, message.id))
 		{
 			self.editing = Some((channel, message.id, message.content.clone()));
 			self.edit_modified = None;
@@ -3855,7 +4059,8 @@ impl MessagingUi {
 								)
 								.frame(false),
 							)
-							.clicked() && let Some((_, _, text)) = &self.editing
+							.clicked()
+						&& let Some((_, _, text)) = &self.editing
 					{
 						ui.ctx().copy_text(text.clone());
 					}
@@ -4004,9 +4209,8 @@ impl MessagingUi {
 					} => !modifiers.shift && (modifiers.ctrl || modifiers.command),
 					egui::Event::Text(text) => {
 						!i.modifiers.command
-							&& !i.modifiers.ctrl && text
-							.chars()
-							.any(|c| !c.is_control() && !c.is_whitespace())
+							&& !i.modifiers.ctrl
+							&& text.chars().any(|c| !c.is_control() && !c.is_whitespace())
 					}
 					_ => false,
 				})
@@ -4015,8 +4219,21 @@ impl MessagingUi {
 		if focus_composer || typed || refocus {
 			ctx.memory_mut(|m| m.request_focus(composer_id));
 		}
-		if focus_edit || (focus_composer && !editing_here) {
-			let mut edit_state = egui::text_edit::TextEditState::default();
+		let new_undo_scope =
+			!editing_here && self.composer_undo != Some((state.generation, channel, composer_id));
+		if new_undo_scope
+			&& let Some((_, _, previous)) =
+				self.composer_undo
+					.replace((state.generation, channel, composer_id))
+		{
+			egui::text_edit::TextEditState::default().store(ctx, previous);
+		}
+		if new_undo_scope || focus_edit || (focus_composer && !editing_here) {
+			let mut edit_state = if new_undo_scope || focus_edit {
+				egui::text_edit::TextEditState::default()
+			} else {
+				egui::text_edit::TextEditState::load(ctx, composer_id).unwrap_or_default()
+			};
 			let text = if editing_here {
 				self.editing
 					.as_ref()
@@ -4029,6 +4246,9 @@ impl MessagingUi {
 				.set_char_range(Some(egui::text::CCursorRange::one(
 					egui::text::CCursor::end_of_str(text),
 				)));
+			if new_undo_scope {
+				edit_state.checkpoint_undo(text);
+			}
 			edit_state.store(ctx, composer_id);
 		}
 		let paste_allowed = keyboard_enabled
@@ -4257,9 +4477,29 @@ impl MessagingUi {
                     };
                     if !editing_here {
                         self.extensions.composer_menu(ui, state);
+                        self.extensions.composer_bar(ui, state, true);
                     }
                     if let Some(attach) = attach {
-                        egui::Popup::menu(&attach)
+                        let direct = can_attach
+                            && self.interface_tweak_on(extensions::InterfaceTweak::DirectUploadButton);
+                        let pointer_upload = direct && attach.clicked_by(egui::PointerButton::Primary);
+                        if pointer_upload {
+                            self.attach_requested = true;
+                        }
+                        let menu = if direct {
+                            egui::Popup::menu(&attach).open_memory(
+                                if pointer_upload {
+                                    Some(egui::SetOpenCommand::Bool(false))
+                                } else if attach.secondary_clicked() || attach.clicked() {
+                                    Some(egui::SetOpenCommand::Bool(true))
+                                } else {
+                                    None
+                                },
+                            )
+                        } else {
+                            egui::Popup::menu(&attach)
+                        };
+                        menu
                             .id(attach.id.with(("composer-add", state.generation, channel)))
                             .show(|ui| {
                                 ui.set_min_width(200.0);
@@ -4318,6 +4558,10 @@ impl MessagingUi {
                         // A chosen GIF is its own message; the typed draft stays untouched.
                         if self.emoji_picker.is_open() {
                             self.reaction_picker.dismiss(state, commands);
+                        }
+                        // Plugin buttons sit left of GIF and emoji, as in Discord.
+                        if !editing_here {
+                            self.extensions.composer_bar(ui, state, false);
                         }
                         let pick = match pick {
                             Some(emoji_picker::Pick::Insert(text)) => Some(text),
@@ -4378,6 +4622,7 @@ impl MessagingUi {
                             && ctx.memory(|m| {
                                 m.has_focus(composer_id) || m.had_focus_last_frame(composer_id)
                             });
+                        self.composer_escape_frame = composer_escape.then_some(composer_id);
                         cancel_edit |= editing_here
                             && composer_escape
                             && ctx.input_mut(|i| {
@@ -4501,6 +4746,10 @@ impl MessagingUi {
                             rich_layout.select_deleted_inline(ctx, composer_id);
                         }
                         let selection = text_menu::selection_for_menu(ctx, composer_id);
+                        let char_limit = max_content + if editing_here { 0 } else { model::message_options::PREFIX_ALLOWANCE };
+                        if keyboard_enabled && !self.ime_active && !ime_this_frame {
+                            composer_text::paste_link_on_selection(ctx, composer_id, draft, char_limit);
+                        }
                         // Right-to-left drafts are drawn in visual order, so arrows follow the
                         // reading direction of the paragraph holding the caret.
                         let bidi_draft = rich_layout.bidi_active(draft);
@@ -4571,7 +4820,7 @@ impl MessagingUi {
                                         horizontal_arrows: true, vertical_arrows: true, escape: editing_here,
                                         ..Default::default()
                                     })
-                                    .char_limit(max_content + if editing_here { 0 } else { model::message_options::PREFIX_ALLOWANCE })
+                                    .char_limit(char_limit)
                                     .desired_rows(1)
                                     .desired_width(f32::INFINITY)
                                     // Horizontal layouts reserve the interaction height, including around icons.
@@ -4585,6 +4834,10 @@ impl MessagingUi {
                                 rich_layout.paint(ui, &output, &mut self.avatars);
                                 if bidi_draft {
                                     rich_layout.paint_bidi(ui, &output, selection_slot);
+                                } else {
+                                    // Visual-order drafts move glyphs away from their chars.
+                                    self.spelling.paint(ui, &output, draft);
+                                    self.spelling.track_pointer(ctx, composer_id, &output, draft);
                                 }
                                 output
                             }).inner;
@@ -4637,12 +4890,35 @@ impl MessagingUi {
                                 tab: true, horizontal_arrows: true, vertical_arrows: true, escape: editing_here,
                             }));
                         }
-                        if text_menu::show(&mut output.response, composer_id, draft, paste_allowed, selection) {
+                        if text_menu::show(
+                            &mut output.response, composer_id, draft, paste_allowed, selection,
+                            Some(text_menu::ComposerSpelling {
+                                spelling: &mut self.spelling,
+                                content_limit: max_content,
+                                allow_silent: !editing_here,
+                            }),
+                        ) {
                             self.menu_paste = Some(composer_id);
                         }
                         let edit = output.response;
+                        if !editing_here && !edit.changed() && !mention_changed
+                            && let Some(status) = self.extensions.composer_status(state.generation, channel, draft.as_str())
+                        {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.add(egui::Label::new(
+                                    egui::RichText::new(status).size(11.0).color(colors.muted),
+                                ).truncate());
+                            });
+                        }
                         let cleared = draft.is_empty();
                         if edit.changed() || mention_changed {
+                            // Record actual draft changes immediately. An idle timeout would
+                            // combine rapid edits and can lose the final text when Send clears it.
+                            if !self.ime_active
+                                && let Some(editor) = egui::TextEdit::load_state(ctx, composer_id)
+                            {
+                                editor.checkpoint_undo(draft);
+                            }
                             if editing_here && let Some((_, _, modified)) = &mut self.edit_modified {
                                 *modified = true;
                             }
@@ -4652,8 +4928,10 @@ impl MessagingUi {
                                 self.clear_draft(state, channel);
                             } else {
                                 self.draft_changes.push(channel);
-                                // Tell the conversation, as the official client does.
+                                // Tell the conversation, as the official client does, unless
+                                // silent typing is on; a silent edit also leaves the cooldown unset.
                                 if edit.changed()
+                                    && !self.interface_tweak_on(extensions::InterfaceTweak::SilentTyping)
                                     && let Some(command) =
                                         state.prepare_typing(channel, std::time::Instant::now())
                                 {
@@ -4758,9 +5036,10 @@ impl MessagingUi {
 					*channel == submitted.channel
 						&& *message == submitted.message
 						&& *draft == submitted.draft
-				}) && !state
-				.message_actions
-				.edit_pending(submitted.channel, submitted.message)
+				})
+				&& !state
+					.message_actions
+					.edit_pending(submitted.channel, submitted.message)
 				&& state
 					.timeline
 					.get(submitted.message)
@@ -4805,6 +5084,10 @@ impl MessagingUi {
 											*bytes,
 											textures.get(index).and_then(Option::as_ref),
 											!self.upload_busy,
+											self.attachment_spoilers
+												.get(index)
+												.copied()
+												.unwrap_or_default(),
 										)
 									})
 									.inner
@@ -4823,6 +5106,9 @@ impl MessagingUi {
 										self.attachment_view_open = Some(index);
 										self.attachment_view_scope =
 											Some((state.generation, state.selected));
+									}
+									attachments::PendingAction::ToggleSpoiler => {
+										self.toggle_attachment_spoiler(index, files.len());
 									}
 									attachments::PendingAction::None => {}
 								}
@@ -4855,11 +5141,16 @@ impl MessagingUi {
 			.hline(line, y, egui::Stroke::new(1.0, colors.border));
 		ui.add_space(6.0);
 	}
+	/// Whether the native OS title bar is active for this session, either from the owner's
+	/// preference or because the active graphics driver requires it.
+	pub fn uses_native_title_bar(&self) -> bool {
+		self.hide_title_bar || self.native_title_bar_required
+	}
 	fn shows_title_bar(&self) -> bool {
 		if cfg!(target_os = "linux") {
 			self.uses_custom_title_bar()
 		} else {
-			!self.hide_title_bar
+			!self.uses_native_title_bar()
 		}
 	}
 	/// Linux only: Serein draws its own GTK 4 style header bar instead of the system one.
@@ -4952,6 +5243,7 @@ impl MessagingUi {
 		#[cfg(feature = "demo")]
 		let cached = cached.filter(|_| !self.avatars.hold_demo_images);
 		self.dm_profile.calls_blocked = self.calls_unavailable(state);
+		self.dm_profile.viewer_open = self.profile_image.is_some();
 		let mut action = None;
 		// The panel shares the conversation surface, so the card floats on the chat itself.
 		egui::Panel::right("dm-profile-pane")
@@ -5041,7 +5333,6 @@ impl MessagingUi {
 						grid,
 					}),
 				});
-				self.profile.close();
 			}
 			profiles::Action::Banner(media) => {
 				let ext = media
@@ -5064,7 +5355,6 @@ impl MessagingUi {
 					},
 					floor: attachments::Floor::Fit,
 				});
-				self.profile.close();
 			}
 			profiles::Action::AddFriend(id) => {
 				if let Some(command) = state.add_profile_friend(id) {
@@ -5191,6 +5481,11 @@ impl MessagingUi {
 	pub fn interface_tweak_on(&self, tweak: extensions::InterfaceTweak) -> bool {
 		self.interface_tweaks.contains(&tweak)
 	}
+
+	/// Loaded message rows that intersected the viewport in the last render.
+	pub fn take_shown_messages(&mut self) -> Vec<Id> {
+		std::mem::take(&mut self.timeline.shown)
+	}
 	/// Replaces the interface tweaks that enabled plugins switched on.
 	pub fn set_interface_tweaks(
 		&mut self,
@@ -5217,6 +5512,29 @@ impl MessagingUi {
 	/// Draws one frame of the signed-in client and returns the commands it produced for the
 	/// service layer.
 	pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
+		self.avatars.sync_pass(ui.ctx().cumulative_pass_nr());
+		let commands = self.show_frame(ui, state);
+		self.end_frame_snapshot(ui.ctx());
+		commands
+	}
+	/// What Escape's handler needs from the end of the previous frame, recorded on every path
+	/// out of `show`: egui drops a text field's focus and clears a bidi selection on Escape
+	/// before we run, so only the earlier frame shows the key was meant for them.
+	fn end_frame_snapshot(&mut self, ctx: &egui::Context) {
+		let escaped = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+		self.focus_prev_frame = ctx.memory(|m| m.focused());
+		// An Escape frame clears the selection, so a second press is free.
+		self.selection_prev_frame = !escaped && select::has_selection(ctx);
+		self.tile_focus_escape_frame = false;
+		self.drive_prev_frame = self.scroll.tracking();
+		self.composer_escape_frame = None;
+		if self.conversation_shown.is_none() {
+			self.timeline.present_requested = None;
+		}
+		self.conversation_shown = None;
+	}
+	fn show_frame(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
+		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
 		rtl::scope(
 			ui.ctx(),
@@ -5228,12 +5546,15 @@ impl MessagingUi {
 		name_styles::set_enabled(self.cosmetics.name_styles);
 		role_names::set_gradients(!self.cosmetics.solid_names);
 		let cosmetics_refresh = state.set_profile_cosmetics(self.cosmetics);
-		self.timeline.download.gif_favorites = state
-			.gifs
-			.favorites
-			.iter()
-			.map(|gif| gif.url.clone())
-			.collect();
+		if self.timeline.download.gif_favorites_revision != state.gifs.favorites_revision {
+			self.timeline.download.gif_favorites = state
+				.gifs
+				.favorites
+				.iter()
+				.map(|gif| gif.url.clone())
+				.collect();
+			self.timeline.download.gif_favorites_revision = state.gifs.favorites_revision;
+		}
 		crate::scroll::apply_preferences(ui.ctx(), self.reading_preferences);
 		let diagnostics_chords: Vec<model::KeyChord> = self
 			.keybinds
@@ -5257,7 +5578,8 @@ impl MessagingUi {
 			function_key
 				|| chord.modifiers
 					& (model::keybinds::PRIMARY | model::keybinds::CTRL | model::keybinds::ALT)
-					!= 0 || !diagnostics_typing
+					!= 0
+				|| !diagnostics_typing
 		};
 		if self.keybind_capture.is_none()
 			&& !self.ime_active
@@ -5268,12 +5590,13 @@ impl MessagingUi {
 						.events
 						.iter()
 						.any(|event| matches!(event, egui::Event::Ime(_)))
-			}) && ui.input_mut(|input| {
-			diagnostics_chords
-				.iter()
-				.filter(|chord| diagnostics_allowed(chord))
-				.any(|chord| crate::keybinds::pressed_exact(input, chord))
-		}) {
+			})
+			&& ui.input_mut(|input| {
+				diagnostics_chords
+					.iter()
+					.filter(|chord| diagnostics_allowed(chord))
+					.any(|chord| crate::keybinds::pressed_exact(input, chord))
+			}) {
 			self.copy_diagnostic_info(ui.ctx());
 		}
 		crate::i18n::set_current(self.language);
@@ -5314,6 +5637,7 @@ impl MessagingUi {
 		}
 		self.timeline.audio.seen = false;
 		self.timeline.video.seen = false;
+		self.timeline.video.position_shown = false;
 		let side = self.drain_side_press();
 		let mut commands = Vec::new();
 		commands.extend(cosmetics_refresh);
@@ -5332,6 +5656,8 @@ impl MessagingUi {
 		if back || forward {
 			self.navigate_history(state, &mut commands, back);
 		}
+		// Granted changes still apply when fullscreen media returns before the chat surface.
+		self.apply_background_effects(ui.ctx(), state, &mut commands);
 		// Fullscreen media owns the whole client surface, including during native resizing.
 		if self.show_fullscreen_voice(ui.ctx(), state) {
 			ui.painter()
@@ -5348,10 +5674,12 @@ impl MessagingUi {
 			data.remove::<egui::Rect>(profiles::profile_opener_id());
 		});
 		let ctx = ui.ctx().clone();
+		self.popup_open_frame = egui::Popup::is_any_open(&ctx);
 		user_menu::set_voice_available(&ctx, self.voice_available);
 		self.extensions.reset_theme_shortcut(&ctx);
 		self.extensions.context_menus(&ctx, state);
-		if self.extensions.has_result() {
+		// A tool's result takes the window; a plugin's own settings dialog sits over Settings.
+		if self.extensions.has_result() && !self.extensions.settings_open() {
 			self.settings.open = false;
 		}
 		if let Some(effect) = self.extensions.show_result(
@@ -5379,7 +5707,9 @@ impl MessagingUi {
 		}
 		if self.server_settings.is_open() {
 			self.extensions.stop_theme_preview(&ctx);
+			// An open image viewer owns Escape; it runs later this frame.
 			if self.profile.open_user().is_some()
+				&& self.profile_image.is_none()
 				&& ctx
 					.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
 			{
@@ -5457,11 +5787,12 @@ impl MessagingUi {
 						.events
 						.iter()
 						.any(|event| matches!(event, egui::Event::Ime(_)))
-			}) && ctx.input_mut(|input| {
-			self.keybinds
-				.chords(model::KeybindAction::SwitchConversation)
-				.any(|chord| crate::keybinds::pressed(input, chord))
-		}) {
+			})
+			&& ctx.input_mut(|input| {
+				self.keybinds
+					.chords(model::KeybindAction::SwitchConversation)
+					.any(|chord| crate::keybinds::pressed(input, chord))
+			}) {
 			self.switcher.open(&ctx);
 		}
 		if !settings_open
@@ -5547,6 +5878,8 @@ impl MessagingUi {
 			// Nor can they draw the channel menu: an open settings dialog would stay open
 			// invisibly and keep the settings-open gate shut, so it closes here.
 			self.channel_menu.close_dialog(state);
+			// This layout never shows the forum pane, so a forum reopens with its defaults.
+			self.forum.leave();
 			self.show_plugin_interface(ui, state, &mut commands, &interface);
 			// A plugin chat visit is remembered like one from the channel list.
 			self.sync_last_channels(state);
@@ -5614,22 +5947,10 @@ impl MessagingUi {
 				let lists = ui.available_rect_before_wrap();
 				// A window image continues the lists into the card strip, so only it stays square.
 				let rounded = !design::has_window_background(ui);
-				ui.painter().rect_filled(
-					lists,
-					if rounded {
-						egui::CornerRadius {
-							nw: 8,
-							sw: 8,
-							..Default::default()
-						}
-					} else {
-						egui::CornerRadius::ZERO
-					},
-					design::section_surface(
-						ui,
-						background.sidebar,
-						design::ImageSection::ChannelList,
-					),
+				let fill = design::section_surface(
+					ui,
+					background.sidebar,
+					design::ImageSection::ChannelList,
 				);
 				if rounded && layered {
 					// No column coat sits under the corners, so the rail's material fills the
@@ -5639,12 +5960,18 @@ impl MessagingUi {
 						background.base,
 						design::ImageSection::ServerList,
 					);
-					for (corner, inward) in [
-						(lists.left_top(), egui::vec2(1.0, 1.0)),
-						(lists.left_bottom(), egui::vec2(1.0, -1.0)),
-					] {
-						design::paint_corner_notch(ui.painter(), corner, inward, 8.0, notch);
-					}
+					design::paint_left_rounded_surface(ui.painter(), lists, 8.0, fill, notch);
+				} else {
+					let radius = if rounded {
+						egui::CornerRadius {
+							nw: 8,
+							sw: 8,
+							..Default::default()
+						}
+					} else {
+						egui::CornerRadius::ZERO
+					};
+					ui.painter().rect_filled(lists, radius, fill);
 				}
 				self.sidebar(ui, state, &title, &mut commands);
 			});
@@ -5721,11 +6048,13 @@ impl MessagingUi {
 						egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
 						_ => false,
 					})
-			}) && ctx.input_mut(|input| {
-			self.keybinds
-				.chords(model::KeybindAction::SearchConversation)
-				.any(|chord| crate::keybinds::pressed_exact(input, chord))
-		}) && let Some(channel) = state.selected
+			})
+			&& ctx.input_mut(|input| {
+				self.keybinds
+					.chords(model::KeybindAction::SearchConversation)
+					.any(|chord| crate::keybinds::pressed_exact(input, chord))
+			})
+			&& let Some(channel) = state.selected
 		{
 			self.search.focus_conversation(channel, state);
 		}
@@ -5922,6 +6251,9 @@ impl MessagingUi {
 					);
 				}
 				self.startup_warnings_toasted = (state.generation, warnings);
+				if !selected_forum {
+					self.forum.leave();
+				}
 				if state.selected.is_none() && self.guild.is_none() {
 					self.call_bar(ui, state, &mut commands, None);
 					self.timeline.download.show_status(ui);
@@ -6024,8 +6356,11 @@ impl MessagingUi {
 						&self.channel_preferences,
 						self.shortcuts_available(state),
 					);
+					let mut toggle_spoiler = None;
 					let mut staged = forum::Staged {
 						files: &files,
+						spoilers: &self.attachment_spoilers,
+						toggle_spoiler: &mut toggle_spoiler,
 						textures: &textures,
 						choose: &mut self.attach_requested,
 						remove: &mut self.remove_attachment_index,
@@ -6040,6 +6375,9 @@ impl MessagingUi {
 						(&mut self.scroll, &mut staged, &mut self.avatars),
 						(&mut self.channel_menu, view),
 					);
+					if let Some(index) = toggle_spoiler {
+						self.toggle_attachment_spoiler(index, files.len());
+					}
 					return;
 				}
 				self.conversation(ui, state, channel, &mut commands, message_fill);
@@ -6052,6 +6390,61 @@ impl MessagingUi {
 			settings_open,
 			Some(selected_forum),
 		)
+	}
+	/// Escape, once nothing else wanted it: acknowledge the open channel and return to the
+	/// present, as Discord does. It runs after every overlay, the composer's edit/reply
+	/// cancel and the other Escape consumers, which all consume the key, so it only sees a
+	/// press that is left over. Other text fields keep Escape, and a reply or edit is
+	/// cancelled first, so a second press gets here.
+	fn escape_to_present(&mut self, ctx: &egui::Context, state: &mut State, settings_open: bool) {
+		let focused = ctx.memory(|m| m.focused());
+		let before = self.focus_prev_frame;
+		// The composer, or the edit field an Escape just closed, may still hold focus.
+		let owned = |id: Option<egui::Id>| {
+			id.is_none() || id == self.composer_escape_frame || id == self.edit_widget_id
+		};
+		// Bound to the channel painted this frame: a pending channel reference can still select
+		// another one later in the frame, and Escape must not acknowledge a channel never shown.
+		if self.conversation_shown.is_none()
+			|| self.conversation_shown != state.selected
+			|| settings_open
+			|| !owned(focused)
+			|| !owned(before)
+			|| select::has_selection(ctx)
+			|| self.selection_prev_frame
+			|| self.tile_focus_escape_frame
+			|| self.drive_prev_frame
+			|| self.ime_active
+			|| self.popup_open_frame
+			|| egui::Popup::is_any_open(ctx)
+			|| ctx.memory(|m| m.top_modal_layer().is_some())
+			|| self.editing.is_some()
+			|| state.reply.is_some()
+			|| self.deleting.is_some()
+			|| self.search.open
+			|| state.archives.is_some()
+			|| self.switcher.is_open()
+			|| self.switcher_frame
+			|| self.emoji_picker.is_open()
+			|| self.timestamp_picker.is_open()
+			|| self.profile.open_user().is_some()
+			|| self.profile_image.is_some()
+			|| self.attachment_view_open.is_some()
+			|| self.timeline.viewing.is_some()
+			|| self.timeline.embed_viewing.is_some()
+			|| self.timeline.opening.is_some()
+			|| state.interactions.modal.is_some()
+			|| state.selected.is_none()
+		{
+			return;
+		}
+		if !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+			return;
+		}
+		// The acknowledgement goes out next frame through the banner's own hand-off.
+		if self.timeline.escape_to_present(state).is_some() {
+			ctx.request_repaint();
+		}
 	}
 	/// A text conversation's composer, notices and timeline below whatever header the caller
 	/// drew, with the requests they raise. The usual layout and a plugin's chat window share it.
@@ -6146,6 +6539,8 @@ impl MessagingUi {
 				self.timeline.hide_media_links = self.reading_preferences.hide_media_links;
 				self.timeline.hide_blocked_messages = self.hide_blocked_messages;
 				self.timeline.hide_ignored_messages = self.hide_ignored_messages;
+				self.timeline.hide_server_tags =
+					self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
 				self.timeline.compact_messages = self.reading_preferences.compact_messages;
 				self.timeline.double_click_reaction = self
 					.reading_preferences
@@ -6153,6 +6548,23 @@ impl MessagingUi {
 					.then_some(self.reading_preferences.double_click_emoji());
 				self.timeline.instant_scrolling = !self.reading_preferences.smooth_scrolling;
 				self.timeline.extension_actions = self.extensions.message_actions();
+				let alternatives = self.extensions.alternatives();
+				if !std::sync::Arc::ptr_eq(&self.timeline.alternatives, &alternatives)
+					&& crate::select::has_selection(ui.ctx())
+				{
+					let changed: Vec<_> = self
+						.timeline
+						.alternatives
+						.keys()
+						.chain(alternatives.keys())
+						.copied()
+						.filter(|id| self.timeline.alternatives.get(id) != alternatives.get(id))
+						.map(|id| id.0)
+						.collect();
+					crate::select::forget_items(ui.ctx(), &changed, false);
+				}
+				self.timeline.alternatives = alternatives;
+				self.timeline.observe_shown = self.extensions.observes_shown_messages();
 				self.timeline.quick_reactions = Some(self.reaction_picker.quick_reactions(state));
 				let mut seen = std::collections::BTreeSet::new();
 				let author_lookup: Vec<_> = state
@@ -6167,6 +6579,15 @@ impl MessagingUi {
 				if let Some(command) = state.request_author_members(&author_lookup) {
 					commands.push(command);
 				}
+				self.conversation_shown = state.selected;
+				let normal_style = (self.text_sizes.chat != 100).then(|| ui.style().clone());
+				if normal_style.is_some() {
+					let mut body = egui::TextStyle::Body.resolve(ui.style());
+					body.size *= f32::from(self.text_sizes.chat) / 100.0;
+					ui.style_mut()
+						.text_styles
+						.insert(egui::TextStyle::Body, body);
+				}
 				self.timeline.show_with_scroll(
 					ui,
 					state,
@@ -6176,6 +6597,9 @@ impl MessagingUi {
 					self.pending_upload.as_ref(),
 					&mut self.scroll,
 				);
+				if let Some(style) = normal_style {
+					ui.set_style(style);
+				}
 				if let Some((id, action)) = self.timeline.poll_action.take()
 					&& let Some(command) = state.prepare_poll(Some(id), action)
 				{
@@ -6195,6 +6619,10 @@ impl MessagingUi {
 				if let Some(command) = state.request_author_members(&self.timeline.visible_authors)
 				{
 					commands.push(command);
+				}
+				if let Some(id) = self.timeline.alternative_toggle.take() {
+					self.extensions.toggle_message_alternative(id);
+					ui.ctx().request_repaint();
 				}
 				if let Some((action, text, target)) = self.timeline.extension_request.take() {
 					self.extensions
@@ -6494,17 +6922,34 @@ impl MessagingUi {
 		{
 			commands.push(command);
 		}
+		// Deferred acknowledgements go out in order as the single read slot frees, each up to
+		// the message captured when it was asked for. Entries that can no longer be sent
+		// (read since, channel gone or offline) are dropped. Leaving a channel above has first
+		// call on the slot, because its request is one-shot.
+		for (channel, message) in std::mem::take(&mut self.timeline.mark_channel_reads) {
+			if Some(channel) == state.selected {
+				self.timeline.mark_read = None;
+			}
+			if let Some(command) = state.prepare_mark_left_channel_read(channel, message) {
+				commands.push(command);
+			} else if state.auth == client_core::auth::AuthState::Authenticated
+				&& state.gateway_connected
+				&& state
+					.read_marker(channel)
+					.is_some_and(|read| read.is_none_or(|read| message > read))
+				&& state
+					.channel(channel)
+					.and_then(|c| c.last_message)
+					.is_some_and(|latest| message <= latest)
+			{
+				self.timeline.mark_channel_reads.push((channel, message));
+			}
+		}
 		if forum_pane
 			&& !settings_open
 			&& let Some(command) = state.prepare_forum_visit_read()
 		{
 			commands.push(command);
-		}
-		if let Some(channel) = self.timeline.mark_channel_read.take() {
-			self.timeline.mark_read = None;
-			if let Some(command) = state.prepare_mark_channel_read(channel) {
-				commands.push(command);
-			}
 		}
 		if let Some(message) = self.timeline.mark_unread.take() {
 			self.timeline.mark_read = None;
@@ -6665,6 +7110,8 @@ impl MessagingUi {
 			let anchor = self.profile.anchor_or_place(&ctx, user.id);
 			self.profile.ingest_opener_rect(&ctx);
 			self.profile.calls_blocked = self.calls_unavailable(state);
+			// The viewer opens over the card and closing it returns here.
+			self.profile.viewer_open = self.profile_image.is_some();
 			let action = profiles::show_with_session(
 				ui,
 				&user,
@@ -6795,6 +7242,9 @@ impl MessagingUi {
 		}
 		self.scroll.clear_if_unbound(&ctx);
 		self.scroll.paint(&ctx);
+		for (level, text) in self.extensions.take_notices() {
+			self.toasts.push(level, text);
+		}
 		// Clear the title bar and channel header so a notice never sits on the chrome.
 		self.toasts
 			.show(&ctx, if self.shows_title_bar() { 96.0 } else { 60.0 });
@@ -6807,6 +7257,7 @@ impl MessagingUi {
 			profile_guild,
 			&mut commands,
 		);
+		self.escape_to_present(&ctx, state, settings_open);
 		if !commands.is_empty() {
 			ctx.request_repaint();
 		}
@@ -6861,7 +7312,9 @@ mod composer_tests {
 		let ctx = egui::Context::default();
 		let mut state = edit_state();
 		let mut view = MessagingUi::default();
+		let paste_commanded = std::cell::Cell::new(false);
 		let frame = |view: &mut MessagingUi, state: &mut State, events| {
+			paste_commanded.set(false);
 			let output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
@@ -6891,6 +7344,12 @@ mod composer_tests {
 				.shapes
 				.iter()
 				.for_each(|shape| walk(&shape.shape, &mut labels));
+			paste_commanded.set(output.viewport_output.values().any(|viewport| {
+				viewport
+					.commands
+					.iter()
+					.any(|command| matches!(command, egui::ViewportCommand::RequestPaste))
+			}));
 			output.drop_without_applying_deltas();
 			labels
 		};
@@ -6937,13 +7396,26 @@ mod composer_tests {
 			&mut state,
 			click(paste.center(), egui::PointerButton::Primary),
 		);
+		// The menu click carries no clipboard data: the view asks the platform for a
+		// paste instead of reading arboard's own, possibly stale, view of the selection.
 		frame(&mut view, &mut state, vec![]);
+		assert!(
+			paste_commanded.get(),
+			"menu paste requests a platform paste"
+		);
+		assert!(view.attachment_paste_requested.is_none());
+		frame(
+			&mut view,
+			&mut state,
+			vec![egui::Event::Paste("https://example.com/link".into())],
+		);
 		let request = view
 			.attachment_paste_requested
 			.take()
-			.expect("menu paste reads the system clipboard");
+			.expect("the delivered clipboard text starts the paste");
 		assert_eq!(request.target, composer);
-		assert!(request.text.is_none() && request.image.is_none());
+		assert_eq!(request.text.as_deref(), Some("https://example.com/link"));
+		assert!(request.image.is_none());
 		for (editing, cut_all) in [(false, false), (false, true), (true, false)] {
 			state = edit_state();
 			view = MessagingUi::default();
@@ -7070,11 +7542,18 @@ mod composer_tests {
 			.unwrap();
 		assert_eq!(range.sorted_cursors().map(|cursor| cursor.index.0), [0, 5]);
 		menu_click(&mut view, &mut state, "Paste");
-		let request = view.attachment_paste_requested.take().unwrap();
+		assert!(
+			paste_commanded.get(),
+			"menu paste requests a platform paste"
+		);
+		assert!(view.attachment_paste_requested.is_none());
 		view.upload_busy = false;
-		view.pasted_text = Some((channel, request.target, "pasted".into()));
+		view.pasted_text = Some((channel, composer, "https://example.com/link".into()));
 		frame(&mut view, &mut state, vec![]);
-		assert_eq!(state.drafts.get(&channel).unwrap(), "pasted");
+		assert_eq!(
+			state.drafts.get(&channel).unwrap(),
+			"[draft](https://example.com/link)"
+		);
 	}
 
 	#[test]
@@ -7575,6 +8054,44 @@ mod composer_tests {
 		}
 	}
 
+	/// A composer frame paints exactly one squiggle, under the one misspelled word.
+	#[test]
+	fn misspelled_composer_words_are_underlined() {
+		let ctx = egui::Context::default();
+		let mut state = edit_state();
+		state.drafts.insert(Id(10), "helo world ".into());
+		let mut view = MessagingUi::default();
+		view.spelling.load(spelling::Settings {
+			enabled: true,
+			languages: vec!["en".into()],
+			words: Default::default(),
+			excluded: Default::default(),
+		});
+		view.spelling.install(
+			"en".into(),
+			std::sync::Arc::new(
+				spelling::Dictionary::new("SET UTF-8\n", "2\nhello\nworld\n").unwrap(),
+			),
+		);
+		let mut red = 0;
+		for _ in 0..3 {
+			let mut output = ctx.run_ui(Default::default(), |ui| {
+				view.composer(ui, &mut state, Id(10), &ctx, &mut vec![]);
+			});
+			output.textures_delta.clear();
+			red = output
+				.shapes
+				.iter()
+				.filter(|clipped| matches!(&clipped.shape,
+					egui::Shape::Path(path) if path.stroke.color == egui::epaint::ColorMode::Solid(egui::Color32::from_rgb(0xf2, 0x3f, 0x43))))
+				.count();
+		}
+		assert_eq!(red, 1, "one squiggle under \"helo\"");
+		// Logging out keeps the device's spelling settings and dictionaries.
+		view.clear();
+		assert_eq!(view.spelling.misspelled("helo world ", None).len(), 1);
+	}
+
 	fn edit_state() -> State {
 		let user = model::User {
 			id: Id(1),
@@ -7583,6 +8100,7 @@ mod composer_tests {
 			webhook: false,
 			kind: Default::default(),
 			discriminator: 0,
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 		};
@@ -7590,6 +8108,7 @@ mod composer_tests {
 			selected: Some(Id(10)),
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: None,
@@ -7681,6 +8200,68 @@ mod composer_tests {
 	}
 
 	#[test]
+	fn composer_undo_keeps_recent_edits_and_recalls_submitted_text() {
+		let ctx = egui::Context::default();
+		let mut state = edit_state();
+		let channel = state.selected.unwrap();
+		state.drafts.remove(&channel);
+		let mut view = MessagingUi {
+			focus_switched_composer: true,
+			..Default::default()
+		};
+		edit_frame(&ctx, &mut view, &mut state, vec![]);
+		let shortcut = |key| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::CTRL | egui::Modifiers::COMMAND,
+		};
+		for text in ["hello", " world"] {
+			edit_frame(
+				&ctx,
+				&mut view,
+				&mut state,
+				vec![egui::Event::Text(text.into())],
+			);
+		}
+		edit_frame(&ctx, &mut view, &mut state, vec![shortcut(egui::Key::Z)]);
+		assert_eq!(
+			state.drafts.get(&channel).map(String::as_str),
+			Some("hello")
+		);
+		edit_frame(&ctx, &mut view, &mut state, vec![shortcut(egui::Key::Y)]);
+		assert_eq!(state.drafts[&channel], "hello world");
+
+		let sent = edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![edit_key(egui::Key::Enter)],
+		);
+		assert!(
+			matches!(sent.as_slice(), [Command::Send { content, .. }] if content == "hello world")
+		);
+		assert!(!state.drafts.contains_key(&channel));
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![egui::Event::Text("new draft".into())],
+		);
+		edit_frame(&ctx, &mut view, &mut state, vec![shortcut(egui::Key::Z)]);
+		assert!(!state.drafts.contains_key(&channel));
+		let undo = edit_frame(&ctx, &mut view, &mut state, vec![shortcut(egui::Key::Z)]);
+		assert!(undo.is_empty());
+		assert_eq!(state.drafts[&channel], "hello world");
+
+		state.generation += 1;
+		state.drafts.insert(channel, "another session".into());
+		edit_frame(&ctx, &mut view, &mut state, vec![shortcut(egui::Key::Z)]);
+		assert_eq!(state.drafts[&channel], "another session");
+	}
+
+	#[test]
 	fn typing_a_draft_sends_one_typing_indicator_until_it_lapses() {
 		let ctx = egui::Context::default();
 		let mut state = edit_state();
@@ -7692,7 +8273,7 @@ mod composer_tests {
 			ctx.memory_mut(|m| m.request_focus(ui.make_persistent_id("message-input")));
 		})
 		.drop_without_applying_deltas();
-		let mut typed = |text: &str, state: &mut State| {
+		let typed = |text: &str, state: &mut State, view: &mut MessagingUi| {
 			let mut commands = vec![];
 			ctx.run_ui(
 				egui::RawInput {
@@ -7709,11 +8290,28 @@ mod composer_tests {
 				)
 				.count()
 		};
-		assert_eq!(typed("h", &mut state), 1);
+		assert_eq!(typed("h", &mut state, &mut view), 1);
 		assert_eq!(
-			typed("i", &mut state),
+			typed("i", &mut state, &mut view),
 			0,
 			"throttled while Discord still shows it"
+		);
+
+		let mut fresh = edit_state();
+		fresh.gateway_connected = true;
+		fresh.drafts.remove(&channel);
+		view.set_interface_tweaks([extensions::InterfaceTweak::SilentTyping].into());
+		assert_eq!(typed("a", &mut fresh, &mut view), 0);
+		assert_eq!(
+			fresh.drafts[&channel], "a",
+			"silent edits still update the draft"
+		);
+
+		view.set_interface_tweaks(Default::default());
+		assert_eq!(
+			typed("b", &mut fresh, &mut view),
+			1,
+			"disabling silent typing restores announcements without a hidden cooldown"
 		);
 	}
 
@@ -8222,76 +8820,77 @@ mod composer_tests {
 				message.content = source;
 				state.timeline.insert(message, true, false).unwrap();
 				let drafts = state.drafts.clone();
-				let frame =
-					|view: &mut MessagingUi, state: &mut State, events| {
-						let mut commands = vec![];
-						let output = ctx.run_ui(
-							egui::RawInput {
-								screen_rect: Some(egui::Rect::from_min_size(
-									egui::Pos2::ZERO,
-									egui::vec2(1000.0, 700.0),
-								)),
-								events,
-								..Default::default()
-							},
-							|ui| commands = view.show(ui, state),
-						);
-						assert_eq!(state.selected, Some(Id(10)), "{raw}");
+				let frame = |view: &mut MessagingUi, state: &mut State, events| {
+					let mut commands = vec![];
+					let output = ctx.run_ui(
+						egui::RawInput {
+							screen_rect: Some(egui::Rect::from_min_size(
+								egui::Pos2::ZERO,
+								egui::vec2(1000.0, 700.0),
+							)),
+							events,
+							..Default::default()
+						},
+						|ui| commands = view.show(ui, state),
+					);
+					assert_eq!(state.selected, Some(Id(10)), "{raw}");
+					assert!(
+						state.search_target.is_none() && view.guild.is_none(),
+						"{raw}"
+					);
+					assert_eq!(state.drafts, drafts);
+					assert!(!commands.iter().any(|command| matches!(
+						command,
+						Command::History {
+							channel: Id(11),
+							..
+						} | Command::Send { .. }
+							| Command::Edit { .. }
+							| Command::Delete { .. }
+							| Command::Voice(_)
+					)));
+					for label in [
+						"Malformed-origin cached target",
+						"Malformed-origin cached server",
+						"Unknown channel",
+					] {
 						assert!(
-							state.search_target.is_none() && view.guild.is_none(),
-							"{raw}"
-						);
-						assert_eq!(state.drafts, drafts);
-						assert!(!commands.iter().any(|command| matches!(
-							command,
-							Command::History {
-								channel: Id(11),
-								..
-							} | Command::Send { .. } | Command::Edit { .. }
-								| Command::Delete { .. } | Command::Voice(_)
-						)));
-						for label in [
-							"Malformed-origin cached target",
-							"Malformed-origin cached server",
-							"Unknown channel",
-						] {
-							assert!(
-								output
-									.shapes
-									.iter()
-									.all(|shape| text_rect(&shape.shape, label).is_none()),
-								"No native destination chip for {raw}"
-							);
-						}
-						assert!(output.platform_output.events.iter().all(|event| {
-							let info = event.widget_info();
-							info.role != egui::Role::Link
-								|| info.label.as_deref().is_none_or(|label| {
-									!label.contains("Jump to message")
-										&& !label.contains("Malformed-origin cached")
-								})
-						}));
-						let find = |label| {
 							output
 								.shapes
 								.iter()
-								.find_map(|shape| text_rect(&shape.shape, label))
-						};
-						let link = find(raw);
-						let confirm = find("Open in Browser");
-						let destination = find(external).is_some();
-						let opened: Vec<_> = output
-							.platform_output
-							.commands
-							.iter()
-							.filter_map(|command| match command {
-								egui::OutputCommand::OpenUrl(url) => Some(url.url.clone()),
-								_ => None,
+								.all(|shape| text_rect(&shape.shape, label).is_none()),
+							"No native destination chip for {raw}"
+						);
+					}
+					assert!(output.platform_output.events.iter().all(|event| {
+						let info = event.widget_info();
+						info.role != egui::Role::Link
+							|| info.label.as_deref().is_none_or(|label| {
+								!label.contains("Jump to message")
+									&& !label.contains("Malformed-origin cached")
 							})
-							.collect();
-						output.drop_without_applying_deltas();
-						(link, confirm, destination, opened)
+					}));
+					let find = |label| {
+						output
+							.shapes
+							.iter()
+							.find_map(|shape| text_rect(&shape.shape, label))
 					};
+					let link = find(raw);
+					let confirm = find("Open in Browser");
+					let destination = find(external).is_some();
+					let opened: Vec<_> = output
+						.platform_output
+						.commands
+						.iter()
+						.filter_map(|command| match command {
+							egui::OutputCommand::OpenUrl(url) => Some(url.url.clone()),
+							_ => None,
+						})
+						.collect();
+					output.drop_without_applying_deltas();
+					(link, confirm, destination, opened)
+				};
 				for _ in 0..3 {
 					assert!(frame(&mut view, &mut state, vec![]).3.is_empty());
 				}
@@ -8389,6 +8988,248 @@ mod composer_tests {
 	}
 
 	#[test]
+	fn escape_returns_to_present_only_for_a_shown_chat_nothing_else_claims() {
+		let ctx = egui::Context::default();
+		let mut view = MessagingUi::default();
+		let mut state = edit_state();
+		state.channels[0].last_message = Some(Id(20));
+		state
+			.apply_read_state(client_core::read_state::Event::Snapshot {
+				entries: Some(vec![(Id(10), Some(Id(1)), 0)]),
+				version: Some(1),
+				partial: false,
+			})
+			.unwrap();
+		let frame = |view: &mut MessagingUi, state: &mut State, events| {
+			let mut commands = Vec::new();
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(1000.0, 700.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| commands.extend(view.show(ui, state)),
+			);
+			output.drop_without_applying_deltas();
+			commands
+		};
+		let escape = || vec![edit_key(egui::Key::Escape)];
+		let marks = |commands: &[Command]| {
+			commands.iter().any(|command| {
+				matches!(
+					command,
+					Command::MarkRead {
+						channel: Id(10),
+						..
+					}
+				)
+			})
+		};
+		for _ in 0..3 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		// A reply keeps the first Escape.
+		state.reply = Some(client_core::Reply::to(Id(20)));
+		frame(&mut view, &mut state, vec![]);
+		frame(&mut view, &mut state, escape());
+		assert!(state.reply.is_none());
+		assert_eq!(view.timeline.present_requested, None);
+		// Focus another text field last frame: egui already dropped it, the key was its own.
+		view.focus_prev_frame = Some(egui::Id::unique("docked-note"));
+		frame(&mut view, &mut state, escape());
+		assert_eq!(view.timeline.present_requested, None);
+		assert!(view.timeline.mark_channel_reads.is_empty());
+		// A visible call-stage tile focus that Escape just cleared, or a chat selection
+		// egui cleared before we ran, claims the key; stale `voice_focus` outside the stage
+		// does not.
+		for tile in [true, false] {
+			view.tile_focus_escape_frame = tile;
+			view.selection_prev_frame = !tile;
+			frame(&mut view, &mut state, escape());
+			assert_eq!(view.timeline.present_requested, None);
+		}
+		// An autoscroll drive still running last frame takes the press that stops it.
+		view.drive_prev_frame = true;
+		frame(&mut view, &mut state, escape());
+		assert_eq!(view.timeline.present_requested, None);
+		// A closing component viewer clears its marker so later Escapes are not blocked.
+		view.timeline.viewing = Some((Id(20), Id(999)));
+		view.timeline.component_viewing = Some((Id(20), 42));
+		frame(&mut view, &mut state, vec![]);
+		assert!(view.timeline.viewing.is_none());
+		assert!(view.timeline.component_viewing.is_none());
+		// A hidden chat (voice channel without chat) is not the target either.
+		state.channels[0].kind = 2;
+		frame(&mut view, &mut state, vec![]);
+		frame(&mut view, &mut state, escape());
+		assert_eq!(view.timeline.present_requested, None);
+		assert!(view.timeline.mark_channel_reads.is_empty());
+		state.channels[0].kind = 1;
+		frame(&mut view, &mut state, vec![]);
+		// Stale call-tile focus from another stage does not block Escape in a text channel.
+		view.voice_focus = Some(voice::StageFocus::LocalScreen);
+		frame(&mut view, &mut state, vec![]);
+		// Another read in flight holds Escape's acknowledgement across channel switches,
+		// while a frame with no timeline expires its pending return-to-present request.
+		let mut other = state.channels[0].clone();
+		other.id = Id(11);
+		other.kind = 1;
+		other.last_message = Some(Id(30));
+		state.channels.push(other);
+		state
+			.apply_read_state(client_core::read_state::Event::Snapshot {
+				entries: Some(vec![(Id(10), Some(Id(1)), 0), (Id(11), Some(Id(1)), 0)]),
+				version: Some(2),
+				partial: false,
+			})
+			.unwrap();
+		let pending_request = match state.prepare_mark_channel_read(Id(11)) {
+			Some(Command::MarkRead { request, .. }) => request,
+			_ => panic!("expected pending read request for Id(11)"),
+		};
+		frame(&mut view, &mut state, escape());
+		assert_eq!(view.timeline.present_requested, Some(Id(10)));
+		state.channels[1].kind = 2;
+		state.selected = Some(Id(11));
+		assert!(!marks(&frame(&mut view, &mut state, vec![])));
+		assert_eq!(view.timeline.present_requested, None);
+		assert_eq!(view.timeline.mark_channel_reads, [(Id(10), Id(20))]);
+		// A second Escape in another channel queues behind the first instead of replacing it.
+		let mut third = state.channels[0].clone();
+		third.id = Id(13);
+		third.kind = 1;
+		third.last_message = Some(Id(50));
+		state.channels.push(third);
+		state
+			.apply_read_state(client_core::read_state::Event::Ack {
+				channel: Id(13),
+				message: Some(Id(1)),
+				manual: false,
+				mention_count: None,
+				version: Some(3),
+			})
+			.unwrap();
+		state.selected = Some(Id(13));
+		frame(&mut view, &mut state, vec![]);
+		frame(&mut view, &mut state, escape());
+		assert_eq!(
+			view.timeline.mark_channel_reads,
+			[(Id(10), Id(20)), (Id(13), Id(50))]
+		);
+		let read = |commands: &[Command]| {
+			commands.iter().find_map(|command| match command {
+				Command::MarkRead {
+					channel,
+					message,
+					request,
+					..
+				} => Some((*channel, *message, *request)),
+				_ => None,
+			})
+		};
+		// A message arriving while the request waits is not part of what was acknowledged.
+		state.channels[0].last_message = Some(Id(25));
+		let mut pending = pending_request;
+		let mut marked = Vec::new();
+		let mut done = (Id(11), Id(30));
+		for _ in 0..2 {
+			state
+				.apply_read_state(client_core::read_state::Event::Result {
+					channel: done.0,
+					message: done.1,
+					request: pending,
+					result: Ok(()),
+				})
+				.unwrap();
+			let (channel, message, request) =
+				read(&frame(&mut view, &mut state, vec![])).expect("the next queued read goes out");
+			marked.push((channel, message));
+			(pending, done) = (request, (channel, message));
+		}
+		assert_eq!(
+			marked,
+			[(Id(10), Id(20)), (Id(13), Id(50))],
+			"both channels are acknowledged up to what was seen at request time"
+		);
+		assert!(view.timeline.mark_channel_reads.is_empty());
+		// A deferred read that frees the slot in the frame a chat is left does not take the
+		// one-shot leave acknowledgement's place.
+		state
+			.apply_read_state(client_core::read_state::Event::Result {
+				channel: done.0,
+				message: done.1,
+				request: pending,
+				result: Ok(()),
+			})
+			.unwrap();
+		let mut left = state.channels[0].clone();
+		left.id = Id(14);
+		left.last_message = Some(Id(60));
+		state.channels.push(left);
+		state
+			.apply_read_state(client_core::read_state::Event::Ack {
+				channel: Id(14),
+				message: Some(Id(1)),
+				manual: false,
+				mention_count: None,
+				version: Some(4),
+			})
+			.unwrap();
+		view.timeline.mark_channel_reads = vec![(Id(10), Id(25))];
+		view.timeline.leave_read = Some((Id(14), Id(60)));
+		let sent = frame(&mut view, &mut state, vec![]);
+		assert_eq!(read(&sent).map(|(c, m, _)| (c, m)), Some((Id(14), Id(60))));
+		assert_eq!(view.timeline.mark_channel_reads, [(Id(10), Id(25))]);
+		view.voice_focus = None;
+		state.selected = Some(Id(10));
+		frame(&mut view, &mut state, vec![]);
+		// Cancelling an edit takes the first Escape; the next one is not blocked by its widget.
+		view.editing = Some((Id(10), Id(20), "Original".into()));
+		for _ in 0..3 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		frame(&mut view, &mut state, escape());
+		assert!(!view.has_edit());
+		assert_eq!(view.timeline.present_requested, None);
+		frame(&mut view, &mut state, escape());
+		assert_eq!(view.timeline.present_requested, Some(Id(10)));
+		// A channel reference resolved after the timeline painted selects another channel in the
+		// same frame; Escape must not acknowledge or jump in a channel that was never shown.
+		frame(&mut view, &mut state, vec![]);
+		view.timeline.mark_channel_reads.clear();
+		state.guilds.push(model::Guild {
+			banner: None,
+			default_message_notifications: None,
+			stickers: None,
+			id: Id(5),
+			name: "Synthetic linked server".into(),
+			icon: None,
+			emojis: None,
+		});
+		let mut linked = state.channels[0].clone();
+		linked.id = Id(12);
+		linked.kind = 0;
+		linked.guild = Some(Id(5));
+		linked.last_message = Some(Id(40));
+		state.channels.push(linked);
+		state
+			.permissions
+			.replace(test_support::permission_snapshot(&state))
+			.unwrap();
+		view.timeline.pending_channel_reference = Some(Id(12));
+		frame(&mut view, &mut state, escape());
+		assert_eq!(
+			state.selected,
+			Some(Id(12)),
+			"the reference resolved this frame"
+		);
+		assert_eq!(view.timeline.present_requested, None);
+		assert!(view.timeline.mark_channel_reads.is_empty());
+	}
+	#[test]
 	fn staged_viewer_escape_preserves_background_search() {
 		let ctx = egui::Context::default();
 		let mut state = edit_state();
@@ -8434,6 +9275,145 @@ mod composer_tests {
 		// With the viewer closed, Escape returns to the search it was covering.
 		frame(&mut view, &mut state, vec![edit_key(egui::Key::Escape)]);
 		assert!(!view.search.open);
+	}
+
+	#[test]
+	fn profile_image_viewer_dismissal_keeps_the_card_open() {
+		let ctx = egui::Context::default();
+		let mut state = edit_state();
+		let user = model::User {
+			id: Id(2),
+			name: "Sam".into(),
+			avatar: None,
+			webhook: false,
+			kind: Default::default(),
+			discriminator: 0,
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+		};
+		let mut view = MessagingUi::default();
+		let frame = |view: &mut MessagingUi, state: &mut State, events| {
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(1000.0, 700.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					view.show(ui, state);
+				},
+			)
+			.drop_without_applying_deltas();
+		};
+		let settle = |view: &mut MessagingUi, state: &mut State| {
+			for _ in 0..3 {
+				frame(view, state, vec![]);
+			}
+		};
+		let open_image = |view: &mut MessagingUi, state: &mut State, banner: bool| {
+			let media = model::EmbedMedia {
+				url: Some("https://cdn.example/image.png".into()),
+				width: 128,
+				height: 128,
+				..Default::default()
+			};
+			let user = view.profile.open_user().cloned().unwrap();
+			let action = if banner {
+				profiles::Action::Banner(media)
+			} else {
+				profiles::Action::Avatar {
+					media,
+					points: 128.0,
+					grid: attachments::PixelGrid::Declared,
+				}
+			};
+			view.profile_action(&ctx, state, &mut Vec::new(), &user, None, action);
+			settle(view, state);
+			assert!(view.profile_image.is_some());
+		};
+		let away = egui::pos2(40.0, 660.0);
+		let button = |pressed| egui::Event::PointerButton {
+			pos: away,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		let card_open = |view: &MessagingUi| view.profile.open_user().is_some();
+		let escape = || vec![edit_key(egui::Key::Escape)];
+
+		view.preview_profile_popout(user.clone());
+		settle(&mut view, &mut state);
+		assert!(card_open(&view));
+
+		// Opening the picture leaves the card under the viewer.
+		open_image(&mut view, &mut state, false);
+		assert!(card_open(&view), "the card outlives opening");
+
+		// Click-away: the press lands while the viewer is open and the release closes it.
+		frame(&mut view, &mut state, vec![egui::Event::PointerMoved(away)]);
+		frame(&mut view, &mut state, vec![button(true)]);
+		assert!(card_open(&view), "the press is the viewer's");
+		frame(&mut view, &mut state, vec![button(false)]);
+		assert!(view.profile_image.is_none(), "click-away closes the viewer");
+		settle(&mut view, &mut state);
+		assert!(card_open(&view), "the card is back to read");
+
+		// Escape closes the viewer first and the card on its next press.
+		open_image(&mut view, &mut state, false);
+		frame(&mut view, &mut state, escape());
+		assert!(view.profile_image.is_none(), "Escape closes the viewer");
+		assert!(card_open(&view), "Escape stops at the viewer");
+
+		// Normal dismissal is restored: banner, then an outside click closes the card.
+		open_image(&mut view, &mut state, true);
+		frame(&mut view, &mut state, escape());
+		assert!(view.profile_image.is_none() && card_open(&view));
+		settle(&mut view, &mut state);
+		frame(&mut view, &mut state, vec![button(true)]);
+		assert!(!card_open(&view), "an outside click closes the card again");
+
+		// The full profile is a modal under the viewer: Escape closes only the viewer.
+		view.preview_full_profile(user.clone());
+		settle(&mut view, &mut state);
+		open_image(&mut view, &mut state, false);
+		frame(&mut view, &mut state, escape());
+		assert!(view.profile_image.is_none(), "Escape reaches the viewer");
+		assert!(card_open(&view), "the full profile stays");
+		settle(&mut view, &mut state);
+		frame(&mut view, &mut state, escape());
+		assert!(!card_open(&view), "the next Escape closes the full profile");
+
+		// Server settings intercept Escape for the card behind them; the viewer still wins.
+		state.guilds.push(model::Guild {
+			banner: None,
+			id: Id(100),
+			name: "Synthetic server".into(),
+			icon: None,
+			emojis: None,
+			stickers: None,
+			default_message_notifications: None,
+		});
+		state.permissions.guilds.insert(
+			Id(100),
+			model::permissions::Guild {
+				id: Id(100),
+				owner: Some(Id(1)),
+				roles: None,
+				member: None,
+			},
+		);
+		let _ = view.preview_server_settings(&mut state, Id(100));
+		view.preview_profile_popout(user);
+		settle(&mut view, &mut state);
+		assert!(view.server_settings.is_open() && card_open(&view));
+		open_image(&mut view, &mut state, false);
+		frame(&mut view, &mut state, escape());
+		assert!(view.profile_image.is_none(), "Escape closes the viewer");
+		assert!(card_open(&view), "Escape does not reach the card");
 	}
 
 	#[test]
@@ -9592,6 +10572,7 @@ mod composer_tests {
 			state.selected = Some(Id(11));
 			state.channels.push(model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(11),
 				guild: None,
@@ -9667,6 +10648,7 @@ mod composer_tests {
 			selected: Some(Id(1)),
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -9705,6 +10687,7 @@ mod composer_tests {
 								webhook: false,
 								kind: Default::default(),
 								discriminator: 0,
+								username: None,
 								primary_guild: None,
 								cosmetics: None,
 							},
@@ -9857,11 +10840,13 @@ mod composer_tests {
 				webhook: false,
 				kind: Default::default(),
 				discriminator: 0,
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 			}),
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -9897,6 +10882,7 @@ mod composer_tests {
 								webhook: false,
 								kind: Default::default(),
 								discriminator: 0,
+								username: None,
 								primary_guild: None,
 								cosmetics: None,
 							},
@@ -10257,6 +11243,7 @@ mod composer_tests {
 				webhook: false,
 				kind: Default::default(),
 				discriminator: 0,
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 			};
@@ -10265,6 +11252,7 @@ mod composer_tests {
 				selected: Some(Id(1)),
 				channels: vec![model::Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(1),
@@ -10569,6 +11557,118 @@ mod composer_tests {
 	}
 
 	#[test]
+	fn attachment_spoiler_requests_keep_the_latest_choice_for_each_file() {
+		let mut view = MessagingUi {
+			attachment_keys: vec![10, 11],
+			..Default::default()
+		};
+		view.toggle_attachment_spoiler(0, 2);
+		view.toggle_attachment_spoiler(1, 2);
+		view.toggle_attachment_spoiler(0, 2);
+		assert_eq!(
+			view.attachment_spoiler_requests,
+			std::collections::BTreeMap::from([(10, false), (11, true)])
+		);
+	}
+
+	#[test]
+	fn direct_upload_button_chooses_files_and_preserves_the_add_menu() {
+		use egui::PointerButton::{Primary, Secondary};
+		for (direct, button, key, expected) in [
+			(false, Some(Primary), None, (false, true)),
+			(true, Some(Primary), None, (true, false)),
+			(true, Some(Secondary), None, (false, true)),
+			(true, None, Some(egui::Key::Enter), (false, true)),
+			(true, None, Some(egui::Key::Space), (false, true)),
+		] {
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			let mut state = edit_state();
+			let channel = state.selected.unwrap();
+			let mut view = MessagingUi::default();
+			if direct {
+				view.set_interface_tweaks([extensions::InterfaceTweak::DirectUploadButton].into());
+			}
+			let mut frame = |events| {
+				ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(800.0, 600.0),
+						)),
+						events,
+						..Default::default()
+					},
+					|ui| view.composer(ui, &mut state, channel, &ctx, &mut Vec::new()),
+				)
+			};
+			let mut output = frame(vec![]);
+			let label = crate::i18n::translate("lib-ime-updates-text-attach-files");
+			let (node, bounds) = output
+				.platform_output
+				.accesskit_update
+				.take()
+				.unwrap()
+				.nodes
+				.into_iter()
+				.filter(|(_, node)| node.label() == Some(label.as_str()))
+				.find_map(|(id, node)| node.bounds().map(|bounds| (id, bounds)))
+				.expect("composer attachment button");
+			output.drop_without_applying_deltas();
+			let pos = egui::pos2(
+				((bounds.x0 + bounds.x1) / 2.0) as f32,
+				((bounds.y0 + bounds.y1) / 2.0) as f32,
+			);
+			if let Some(button) = button {
+				for pressed in [true, false] {
+					frame(vec![
+						egui::Event::PointerMoved(pos),
+						egui::Event::PointerButton {
+							pos,
+							button,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					])
+					.drop_without_applying_deltas();
+				}
+			} else {
+				use egui::accesskit::{Action, ActionRequest, TreeId};
+				let focused = frame(vec![egui::Event::AccessKitActionRequest(ActionRequest {
+					action: Action::Focus,
+					target_node: node,
+					target_tree: TreeId::ROOT,
+					data: None,
+				})]);
+				assert_eq!(
+					focused
+						.platform_output
+						.accesskit_update
+						.as_ref()
+						.unwrap()
+						.focus,
+					node
+				);
+				focused.drop_without_applying_deltas();
+				let key = key.unwrap();
+				frame(vec![egui::Event::Key {
+					key,
+					physical_key: Some(key),
+					pressed: true,
+					repeat: false,
+					modifiers: egui::Modifiers::NONE,
+				}])
+				.drop_without_applying_deltas();
+			}
+			assert_eq!(
+				(view.attach_requested, egui::Popup::is_any_open(&ctx)),
+				expected,
+				"tweak enabled: {direct}, button: {button:?}, key: {key:?}",
+			);
+		}
+	}
+
+	#[test]
 	fn inline_edit_keeps_the_pending_draft_attachment_separate() {
 		let ctx = egui::Context::default();
 		let mut state = edit_state();
@@ -10754,6 +11854,7 @@ mod composer_tests {
 			selected: Some(Id(1)),
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),

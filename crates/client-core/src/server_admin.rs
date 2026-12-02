@@ -101,9 +101,10 @@ impl State {
 		if !self.user.as_ref().is_some_and(|own| own.id != user)
 			|| !self.voice.roster.iter().any(|entry| {
 				entry.guild == guild && entry.channel == channel && entry.participant.user == user
-			}) || !self
-			.channel(channel)
-			.is_some_and(|source| source.guild == Some(guild) && source.kind == 2)
+			})
+			|| !self
+				.channel(channel)
+				.is_some_and(|source| source.guild == Some(guild) && source.kind == 2)
 			|| !self.can_view(channel)
 		{
 			return false;
@@ -937,7 +938,8 @@ impl State {
 						row.member_count = None;
 					}
 					if self.server_admin.member_role_filter == Some(*role)
-						&& !assigned && let Some(page) = &mut self.server_admin.members
+						&& !assigned
+						&& let Some(page) = &mut self.server_admin.members
 					{
 						let before = page.items.len();
 						page.items.retain(|row| row.user.id != member.user.id);
@@ -1082,6 +1084,7 @@ mod invite_tests {
 			auth: AuthState::Authenticated,
 			gateway_connected: true,
 			user: Some(model::User {
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 				id: Id(1),
@@ -1238,6 +1241,7 @@ mod sticker_tests {
 
 	pub(super) fn user(id: u64, name: &str) -> model::User {
 		model::User {
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 			id: Id(id),

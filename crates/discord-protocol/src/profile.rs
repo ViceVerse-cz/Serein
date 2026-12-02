@@ -120,7 +120,8 @@ impl GameAssetDto {
 					|| !matches!(
 						url.host_str(),
 						Some("cdn.discordapp.com" | "media.discordapp.net")
-					) || !url.username().is_empty()
+					)
+					|| !url.username().is_empty()
 					|| url.password().is_some()
 					|| url.port().is_some()
 					|| url.fragment().is_some()

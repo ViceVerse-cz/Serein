@@ -474,8 +474,10 @@ unsafe fn parameter_sets(
 				&mut size,
 				null_mut(),
 				null_mut(),
-			) != 0 || pointer.is_null()
-				|| size == 0 || size > 4096
+			) != 0
+				|| pointer.is_null()
+				|| size == 0
+				|| size > 4096
 			{
 				return Err(FAILED);
 			}

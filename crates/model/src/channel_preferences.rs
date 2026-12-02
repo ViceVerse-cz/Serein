@@ -54,16 +54,18 @@ impl ChannelPreferences {
 				.enumerate()
 				.all(|(index, (guild, channel))| {
 					guild.0 != 0
-						&& channel.0 != 0 && !self.last_channels[..index]
-						.iter()
-						.any(|(id, _)| id == guild)
-				}) && [&self.favorites, &self.pinned, &self.collapsed_categories]
-			.into_iter()
-			.all(|ids| {
-				ids.iter()
-					.enumerate()
-					.all(|(index, id)| id.0 != 0 && !ids[..index].contains(id))
-			})
+						&& channel.0 != 0
+						&& !self.last_channels[..index]
+							.iter()
+							.any(|(id, _)| id == guild)
+				})
+			&& [&self.favorites, &self.pinned, &self.collapsed_categories]
+				.into_iter()
+				.all(|ids| {
+					ids.iter()
+						.enumerate()
+						.all(|(index, id)| id.0 != 0 && !ids[..index].contains(id))
+				})
 	}
 
 	fn list(&self, kind: Shortcut) -> &Vec<Id> {
@@ -112,6 +114,26 @@ impl ChannelPreferences {
 			ids.retain(|id| *id != channel);
 		}
 		PreferenceEdit::Changed
+	}
+
+	/// Moves an existing pin before or after another pin in display order.
+	pub fn reorder_pinned(&mut self, source: Id, target: Id, after: bool) -> bool {
+		let (Some(source), Some(target)) = (
+			self.pinned.iter().position(|id| *id == source),
+			self.pinned.iter().position(|id| *id == target),
+		) else {
+			return false;
+		};
+		if source == target {
+			return false;
+		}
+		let destination = target + usize::from(after) - usize::from(source < target);
+		match source.cmp(&destination) {
+			std::cmp::Ordering::Less => self.pinned[source..=destination].rotate_left(1),
+			std::cmp::Ordering::Greater => self.pinned[destination..=source].rotate_right(1),
+			std::cmp::Ordering::Equal => return false,
+		}
+		true
 	}
 
 	pub fn category_collapsed(&self, category: Id) -> bool {

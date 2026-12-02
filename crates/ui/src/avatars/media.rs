@@ -341,6 +341,9 @@ struct Slot {
 	held: Vec<Held>,
 	attempts: Vec<(Motion, Size, Attempt)>,
 	learned: Learned,
+	/// The decoded media had more than one frame, so it is a clip even when no frames
+	/// are held right now. Kept across animation toggles, unlike `learned`.
+	animated: bool,
 	used: u64,
 }
 
@@ -467,6 +470,7 @@ pub(crate) struct MediaLibrary {
 	clock: u64,
 	swept_pass: u64,
 	viewer_painted: bool,
+	active_animations: Vec<Source>,
 }
 
 impl MediaLibrary {
@@ -542,36 +546,75 @@ impl MediaLibrary {
 		index: usize,
 		ctx: &egui::Context,
 		playing: bool,
+		paint_only: bool,
 		lane: Lane,
-		pass: u64,
-	) -> Option<TextureHandle> {
+	) -> (Option<TextureHandle>, Option<Duration>) {
+		let pass = ctx.cumulative_pass_nr();
 		self.clock += 1;
-		let held = self.slots.get_mut(source)?.held.get_mut(index)?;
+		let Some(held) = self
+			.slots
+			.get_mut(source)
+			.and_then(|s| s.held.get_mut(index))
+		else {
+			return (None, None);
+		};
 		held.used = self.clock;
 		held.painted = Instant::now();
 		held.painted_pass = pass;
 		if lane == Lane::Inline {
 			held.lane = Lane::Inline;
 		}
-		Some(match &mut held.pixels {
-			Pixels::Still(still) => still.clone(),
-			Pixels::Playing { still, animation } => playing
-				.then(|| animation.advance(ctx))
-				.flatten()
-				.unwrap_or_else(|| still.clone()),
-		})
+		let result = match &mut held.pixels {
+			Pixels::Still(still) => (Some(still.clone()), None),
+			Pixels::Playing { still, animation } => {
+				if playing {
+					let (tex, delay) = animation.advance(ctx, paint_only);
+					(Some(tex.unwrap_or_else(|| still.clone())), delay)
+				} else {
+					(Some(still.clone()), None)
+				}
+			}
+		};
+		if result.1.is_some() && !self.active_animations.contains(source) {
+			self.active_animations.push(source.clone());
+		}
+		result
 	}
 
-	pub(super) fn set_animation(&mut self, enabled: bool) {
+	pub(super) fn clear_active(&mut self) {
+		self.active_animations.clear();
+	}
+
+	pub(super) fn set_animation(&mut self, enabled: bool) -> usize {
+		let mut freed = 0usize;
+		if !enabled {
+			self.active_animations.clear();
+		}
 		for slot in self.slots.values_mut() {
 			slot.learned = Learned::Unknown;
 			slot.attempts
 				.retain(|(.., attempt)| !matches!(attempt, Attempt::Rejected));
 			if !enabled {
-				slot.held.retain(|held| held.motion == Motion::Still);
+				slot.held.retain(|held| {
+					if held.motion == Motion::Still {
+						true
+					} else {
+						freed = freed.saturating_add(held.bytes());
+						false
+					}
+				});
 				slot.attempts
 					.retain(|(motion, ..)| *motion == Motion::Still);
 			}
+		}
+		freed
+	}
+
+	pub(super) fn cancel_pending(&mut self, rendition: Rendition) {
+		if let Some(slot) = self.slots.get_mut(&rendition.source)
+			&& slot.pending(rendition.motion, rendition.size)
+		{
+			slot.forget(rendition.motion, rendition.size);
 		}
 	}
 
@@ -713,6 +756,7 @@ impl MediaLibrary {
 			};
 			return;
 		}
+		slot.animated = true;
 		let started = slot.carried_start(size, now);
 		let held = &mut slot.held[index];
 		let still = match &held.pixels {
@@ -727,6 +771,8 @@ impl MediaLibrary {
 				started,
 				played: now,
 				next_upload: now,
+				created_pass: u64::MAX,
+				painted_pass: u64::MAX,
 				frame: usize::MAX,
 				bytes,
 			},
@@ -768,35 +814,76 @@ impl MediaLibrary {
 	}
 
 	/// Once per frame after painting: a closed viewer releases its full-size pixels at once.
-	pub(super) fn end_frame(&mut self) {
+	pub(super) fn end_frame(&mut self) -> usize {
+		let mut freed = 0usize;
 		if !std::mem::take(&mut self.viewer_painted) {
 			for slot in self.slots.values_mut() {
-				slot.held.retain(|held| held.lane == Lane::Inline);
+				slot.held.retain(|held| {
+					if held.lane == Lane::Inline {
+						true
+					} else {
+						freed = freed.saturating_add(held.bytes());
+						false
+					}
+				});
 			}
 		}
+		freed
 	}
 
 	/// Inline animations not played for `IDLE_FRAMES` (scrolled away, or shown in an unfocused
 	/// window) fall back to their still, freeing the decoded frames and playback texture. The
 	/// frames are requested again once the rendition can play. Entire inline renditions expire
 	/// after a minute without painting, even when the still pool has not filled.
-	pub(super) fn release_idle(&mut self, now: Instant) {
+	pub(super) fn release_idle(&mut self, now: Instant) -> usize {
+		let mut freed = 0usize;
 		for slot in self.slots.values_mut() {
 			slot.held.retain_mut(|held| {
 				if held.lane != Lane::Inline {
 					return true;
 				}
 				if now.saturating_duration_since(held.painted) >= IDLE_TEXTURES {
+					freed = freed.saturating_add(held.bytes());
 					return false;
 				}
 				if let Pixels::Playing { still, animation } = &held.pixels
 					&& now.saturating_duration_since(animation.played) >= super::IDLE_FRAMES
 				{
+					freed = freed.saturating_add(animation.bytes);
 					held.pixels = Pixels::Still(still.clone());
 				}
 				true
 			});
 		}
+		freed
+	}
+	pub(super) fn has_active_animations(&self) -> bool {
+		!self.active_animations.is_empty()
+	}
+	pub(super) fn paint_only_animations(
+		&mut self,
+		pass: u64,
+		now: Instant,
+		update: &mut impl FnMut(egui::TextureId, &ColorImage) -> bool,
+	) -> (bool, Option<Duration>) {
+		let mut next: Option<Duration> = None;
+		for source in &self.active_animations {
+			let Some(slot) = self.slots.get_mut(source) else {
+				continue;
+			};
+			for held in &mut slot.held {
+				if let Pixels::Playing { animation, .. } = &mut held.pixels
+					&& animation.painted_pass == pass
+				{
+					let Some(delay) = animation.paint_only(now, update) else {
+						return (false, None);
+					};
+					held.painted = now;
+					next = Some(next.map_or(delay, |cur| cur.min(delay)));
+				}
+			}
+		}
+		(true, next)
 	}
 	pub(super) fn next_release(&self) -> Option<Instant> {
 		self.slots
@@ -810,6 +897,16 @@ impl MediaLibrary {
 				Pixels::Still(_) => held.painted + IDLE_TEXTURES,
 			})
 			.min()
+	}
+
+	/// Whether this media decoded into a multi-frame animation. A webp extension alone
+	/// cannot say, so the favorite star asks only once the clip has played.
+	pub(super) fn animates(&mut self, media: &model::EmbedMedia) -> bool {
+		let Some((raw, true)) = pick(media, true) else {
+			return false;
+		};
+		self.source(raw)
+			.is_some_and(|source| self.slots.get(&source).is_some_and(|slot| slot.animated))
 	}
 
 	/// False once this clip failed to decode, so a gifv embed can use its GIF or poster instead.
@@ -1110,7 +1207,7 @@ mod retention_tests {
 			}
 		}
 		library.slots.get_mut(&viewer.source).unwrap().held[0].lane = Lane::Viewer;
-		drop(library.texture(&visible.source, 0, &ctx, false, Lane::Inline, 1));
+		drop(library.texture(&visible.source, 0, &ctx, false, false, Lane::Inline));
 		library.release_idle(Instant::now());
 		assert!(library.texture_id(&visible).is_some());
 		assert!(library.texture_id(&hidden).is_none());
@@ -1123,7 +1220,7 @@ mod retention_tests {
 		assert!(library.texture_id(&visible).is_none());
 		assert!(library.texture_id(&viewer).is_some());
 		assert!(library.next_release().is_none());
-		library.end_frame();
+		assert!(library.end_frame() >= 512 * 288 * 4);
 		assert_eq!(
 			library.bytes(),
 			0,
@@ -1213,6 +1310,12 @@ impl Avatars {
 				[width as u32, height as u32]
 			})
 			.max_by_key(|[width, height]| u64::from(*width) * u64::from(*height))
+	}
+
+	/// Whether this picture turned out to animate. Used for webp attachments, whose
+	/// extension does not tell a still from a clip.
+	pub(crate) fn media_animates(&mut self, media: &model::EmbedMedia) -> bool {
+		self.media.animates(media)
 	}
 
 	pub(crate) fn show_media(
@@ -1329,20 +1432,39 @@ impl Avatars {
 		// A shown still waits for playback before asking for frames, so an unfocused window
 		// does not decode frames that would only be released again unplayed.
 		let deferred = want.motion == Motion::Animated && !playing && choice.base.is_some();
-		if choice.request && !deferred && !demo && self.requests.len() < REQUESTS {
-			self.requests.push(want.key());
-			self.media
-				.slot(&source)
-				.record(want.motion, want.size, Attempt::Pending);
+		if !self.viewport_pending.is_empty() || (choice.request && !deferred && !demo) {
+			let key = want.key();
+			if surface != Surface::Viewer {
+				self.touch_viewport_pending(&key);
+			}
+			if choice.request && !deferred && !demo && self.requests.len() < REQUESTS {
+				if surface == Surface::Viewer {
+					self.requests.push(key);
+				} else {
+					self.request_viewport_key(key);
+				}
+				self.media
+					.slot(&source)
+					.record(want.motion, want.size, Attempt::Pending);
+			}
 		}
+		self.sync_pass(pass);
+		let paint_only = self.paint_only;
+		let mut next_delay: Option<Duration> = None;
 		let mut texture = |index| {
-			self.media
-				.texture(&source, index, ui.ctx(), playing, lane, pass)
+			let (tex, delay) =
+				self.media
+					.texture(&source, index, ui.ctx(), playing, paint_only, lane);
+			if let Some(delay) = delay {
+				next_delay = Some(next_delay.map_or(delay, |cur| cur.min(delay)));
+			}
+			tex
 		};
 		let base = choice.base.and_then(&mut texture);
 		let fade = choice
 			.fade
 			.and_then(|(index, progress)| Some((texture(index)?, progress)));
+		self.record_paint_only_delay(next_delay);
 		let loading = matches!(
 			choice.quality,
 			Quality::Upgrading | Quality::Placeholder { failed: false }

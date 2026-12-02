@@ -57,6 +57,7 @@ general-custom-title-bar = Vlastní záhlaví okna
 general-custom-title-bar-description = Nahradí systémový titulní pruh záhlavím Serein ve stylu GTK 4.
 general-hide-title-bar = Skrýt titulní pruh Sereinu
 general-hide-title-bar-description = Místo něj použije systémový titulní pruh a tlačítka okna.
+general-hide-title-bar-driver-required = Vyžadováno ve Windows s Intel OpenGL, aby obsah okna správně lícoval s jeho rámem.
 general-keep-menu-bar = Ponechat Serein v řádku nabídek
 general-keep-system-tray = Ponechat Serein v oznamovací oblasti
 general-menu-bar-description = Zavřením okna zůstane Serein v řádku nabídek. Ukončíte ho z jeho nabídky.
@@ -95,6 +96,12 @@ your-account = Váš účet
 reconnecting = Obnovování připojení…
 hide-chat = Skrýt chat
 show-chat = Zobrazit chat
+guild-folders-mentions-above = Přejít na nepřečtené zmínky nahoře
+guild-folders-mentions-below = Přejít na nepřečtené zmínky dole
+settings-text-sizes = Velikost textu
+settings-text-size-chat = Zprávy v chatu
+settings-text-size-channels = Seznam kanálů
+settings-text-size-members = Seznam členů
 search-conversation = Hledat v této konverzaci
 show-member-list = Zobrazit seznam členů
 pinned-messages = Připnuté zprávy
@@ -314,6 +321,9 @@ attachments-media-menu-unavailable-for-synthetic-attachments = Nedostupné pro s
 # Context: open_original
 attachments-open-original-open-original = Otevřít originál…
 # Context: pending_card
+attachments-mark-spoiler = Označit přílohu jako spoiler
+attachments-remove-spoiler = Zrušit označení spoileru
+attachments-spoiler-label = Spoiler
 attachments-pending-card-remove-attachment = Odstraňte přílohu
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Náhled v plné velikosti není k dispozici
@@ -958,6 +968,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Doko
 # Context: card_body
 extensions-ui-card-body-open-tool = Otevřete nástroj
 # Context: card_body
+extensions-ui-card-body-ungrouped = Zobrazit položky bez seskupení
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Umístit položky tohoto pluginu přímo do nabídek, panelu zprávy a lišty psaní místo pod jeho názvem v Extensions nebo Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Tlačítka pluginů v psaní vlevo
+# Context: card_body
 extensions-ui-card-body-plugin = Plugin
 # Context: card_body
 extensions-ui-card-body-remove = Odstranit
@@ -973,8 +989,6 @@ extensions-ui-card-body-update = Aktualizovat
 extensions-ui-composer-menu-tools = Nástroje
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Povolit pokračování všech uvedených oprávnění.
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Povolit tomuto rozšíření
 # Context: consent_modal
 extensions-ui-consent-modal-by = podle
 # Context: consent_modal
@@ -1003,15 +1017,6 @@ extensions-ui-consent-modal-view-source = Zobrazit zdroj
 extensions-ui-preview-image-preview = Náhled
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Zobrazit náhled
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Zavřít náhled
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Náhled tvůrce
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Příklad vzhledu smazané zprávy
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Výběrem kresby se odešle jako obrazová příloha.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Nedostupné emoji a samolepky se místo toho odešlou jako obrázkové přílohy.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Zatím žádná rozšíření
 # Context: settings
@@ -1052,8 +1057,6 @@ extensions-ui-theme-preview-bar-theme-preview = Náhled motivu
 extensions-ui-toolbar-checking-for-packages-and-updates = Kontrola balíčků a aktualizací
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Vymazat vyhledávání
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Zavřít
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Importovat motiv…
 # Context: toolbar
@@ -2109,8 +2112,6 @@ profile-edit-show-you-have-unsaved-changes = Máte neuložené změny.
 profiles-activity-card-activity-options = Možnosti aktivity
 # Context: activity_card
 profiles-activity-card-copy-activity = Kopírovat aktivitu
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Poslouchá Spotify
 # Context: activity_row
 profiles-activity-row-show = Zobrazit
 # Context: activity_verb
@@ -2165,6 +2166,7 @@ profiles-more-menu-unblock = Odblokovat
 profiles-more-menu-unmute = Zrušit ztlumení
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Zobrazit zbývající role
+profiles-role-chips-add-role = Přidat roli
 # Context: server_tag
 profiles-server-tag-server = server
 # Context: server_tag
@@ -3055,6 +3057,7 @@ server-menu-header-reconnect-to-manage-this-server = Chcete-li tento server spra
 server-menu-header-server-menu = Nabídka serveru
 # Context: leave_item
 server-menu-leave-item-leave-server = Opustit server
+server-menu-copy-id-item-copy-server-id = Kopírovat ID serveru
 # Context: read_item
 server-menu-read-item-mark-as-read = Označit jako přečtené
 # Context: all_read_item
@@ -3134,6 +3137,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = V
     @všichni · platí pro všechny členy serveru
 # Context: list
 server-roles-list-delete-role = Smazat roli
+server-roles-list-copy-role-id = Kopírovat ID role
 # Context: list
 server-roles-list-edit-role = Upravit roli
 # Context: list
@@ -4349,6 +4353,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Push to talk
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Potvrdit před přepnutím hovorů
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Zeptat se před opuštěním aktuálního hovoru kvůli připojení k jinému.
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Snižte zvuk reproduktoru zachycovaný vaším mikrofonem.
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = Odstraňuje hluk z klávesnice, ventilátoru a místnosti z mikrofonu.
@@ -4914,6 +4922,14 @@ text-menu-cut = Vyjmout
 text-menu-copy = Kopírovat
 text-menu-paste = Vložit
 text-menu-select-all = Vybrat vše
+# Context: text_menu
+spelling-no-suggestions = Žádné návrhy
+# Context: text_menu
+spelling-add-to-dictionary = Přidat do slovníku
+# Context: text_menu
+spelling-check-spelling = Kontrola pravopisu
+# Context: text_menu
+spelling-languages = Jazyky
 # Context: media_box
 forum-composer-attached-files = Přiložené soubory: { $count }
 forum-composer-remove-file = Odebrat { $file }
@@ -5068,3 +5084,47 @@ moderation-confirm-ban = Zabanovat
 ## crates/ui/src/interface_ui.rs
 # Context: interface_tree
 interface-ui-empty = Tento zásuvný modul zatím nemá co zobrazit.
+
+group-add-title = Přidat přátele do soukromé konverzace
+group-add-subtitle = Vyberte přítele, kterého chcete přidat do této skupiny.
+group-add-full = Tato skupina dosáhla limitu 10 osob.
+group-add-confirm = Přidat přítele
+server-privacy-title = Nastavení soukromí
+server-privacy-dms = Přímé zprávy
+server-privacy-dms-detail = Povolit přímé zprávy od ostatních členů tohoto serveru
+server-privacy-requests = Žádosti o zprávy
+server-privacy-requests-detail = Filtrovat zprávy od členů serveru, které možná neznáte.
+server-privacy-activity = Sdílet mou aktivitu
+server-privacy-activity-detail = Sdílet informace o aktivitě z her a propojených aplikací, které používám, včetně toho, kdy a jak je používám.
+server-privacy-joining = Připojování k aktivitě
+server-privacy-joining-detail = Povolit uživatelům připojit se k vaší aktivitě na tomto serveru.
+server-privacy-done = Hotovo
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } blokovaná zpráva
+        [few] { $count } blokované zprávy
+        [many] { $count } blokované zprávy
+       *[other] { $count } blokovaných zpráv
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } ignorovaná zpráva
+        [few] { $count } ignorované zprávy
+        [many] { $count } ignorované zprávy
+       *[other] { $count } ignorovaných zpráv
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Zobrazit zprávu
+       *[other] Zobrazit zprávy
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Skrýt zprávu
+       *[other] Skrýt zprávy
+    }

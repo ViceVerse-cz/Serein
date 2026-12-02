@@ -1018,7 +1018,8 @@ mod tests {
 		assert!(
 			std::fs::metadata(path.with_file_name(PREVIOUS_LOG_FILE))
 				.unwrap()
-				.len() + std::fs::metadata(&path).unwrap().len()
+				.len()
+				+ std::fs::metadata(&path).unwrap().len()
 				<= MAX_FILE_BYTES * 2,
 			"two files bound what a run can leave on disk"
 		);

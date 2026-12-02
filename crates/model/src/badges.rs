@@ -259,7 +259,8 @@ impl CatalogBadge {
 					tier.key.capacity()
 						+ tier.name.capacity()
 						+ tier.milestone.capacity()
-						+ text(&tier.icon) + text(&tier.art)
+						+ text(&tier.icon)
+						+ text(&tier.art)
 				})
 				.sum::<usize>()
 	}

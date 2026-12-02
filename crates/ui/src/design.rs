@@ -4,7 +4,7 @@
 //! (the cool Serein neutrals, deep black, blue-grey, or a gradient recolour). Gradient
 //! variants paint a backdrop under translucent surfaces; see [`paint_backdrop`].
 use egui::{Color32, FontFamily, FontId, RichText, Stroke, epaint::FontColorTransferFunction};
-use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 /// Tooltip text that is only formatted while the tooltip is actually shown.
 ///
@@ -158,6 +158,12 @@ impl Variant {
 }
 static VARIANT: AtomicU8 = AtomicU8::new(0);
 static PRIMARY_COLOR: AtomicU32 = AtomicU32::new(0);
+static MINIMIZE_AVAILABLE: AtomicBool = AtomicBool::new(true);
+
+/// Whether the window manager can minimize; the title bar drops its Minimize button otherwise.
+pub fn set_minimize_available(available: bool) {
+	MINIMIZE_AVAILABLE.store(available, Ordering::Relaxed);
+}
 
 pub fn primary_color() -> Option<[u8; 3]> {
 	let value = PRIMARY_COLOR.load(Ordering::Relaxed);
@@ -523,7 +529,8 @@ pub fn has_window_background(ui: &egui::Ui) -> bool {
 			palettes[usize::from(ui.visuals().dark_mode)]
 				.background
 				.unwrap_or_default()
-				.target == extensions::BackgroundTarget::Window
+				.target
+				== extensions::BackgroundTarget::Window
 		})
 }
 
@@ -678,24 +685,84 @@ pub fn layered_sections(ui: &egui::Ui) -> bool {
 	has_window_background(ui) || (enabled && transparency > 0)
 }
 
-/// Fill the notches outside a rounded corner at `corner`, for surfaces that cannot paint a
-/// shared coat underneath. `inward` points from the corner into the rounded rect.
-pub fn paint_corner_notch(
+/// Fill `rect` with `fill`, its left corners rounded by `radius` with `notch` outside each
+/// curve, for see-through surfaces that cannot paint a shared coat underneath.
+///
+/// One mesh covers the whole rect, so every pixel receives exactly one coat. Two translucent
+/// anti-aliased shapes meeting on the curve would each be partly transparent there and let the
+/// window behind show through as a line; overlapping them would draw a darker one instead.
+/// The curve is anti-aliased by blending `notch` into `fill`; the straight edges stay crisp.
+pub fn paint_left_rounded_surface(
 	painter: &egui::Painter,
-	corner: egui::Pos2,
-	inward: egui::Vec2,
+	rect: egui::Rect,
 	radius: f32,
-	color: Color32,
+	fill: Color32,
+	notch: Color32,
 ) {
-	const STEPS: usize = 8;
-	let center = corner + inward * radius;
-	// A fan from the square corner covers the concave notch without overlapping the arc.
-	let mut points = vec![corner];
-	points.extend((0..=STEPS).map(|step| {
-		let angle = std::f32::consts::FRAC_PI_2 * step as f32 / STEPS as f32;
-		center - egui::vec2(inward.x * angle.cos(), inward.y * angle.sin()) * radius
-	}));
-	painter.add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
+	painter.add(egui::Shape::mesh(left_rounded_mesh(
+		rect,
+		radius,
+		painter.pixels_per_point(),
+		fill,
+		notch,
+	)));
+}
+
+fn left_rounded_mesh(
+	rect: egui::Rect,
+	radius: f32,
+	pixels_per_point: f32,
+	fill: Color32,
+	notch: Color32,
+) -> egui::Mesh {
+	const STEPS: u32 = 8;
+	let radius = radius.min(rect.width()).min(rect.height() / 2.0);
+	let half_feather = 0.5 / pixels_per_point;
+	let mut mesh = egui::Mesh::default();
+	let mut quad = |min: egui::Pos2, max: egui::Pos2| {
+		if min.x < max.x && min.y < max.y {
+			mesh.add_colored_rect(egui::Rect::from_min_max(min, max), fill);
+		}
+	};
+	quad(
+		rect.left_top() + egui::vec2(radius, 0.0),
+		rect.right_bottom(),
+	);
+	quad(
+		rect.left_top() + egui::vec2(0.0, radius),
+		egui::pos2(rect.left() + radius, rect.bottom() - radius),
+	);
+	for (corner, inward) in [
+		(rect.left_top(), egui::vec2(1.0, 1.0)),
+		(rect.left_bottom(), egui::vec2(1.0, -1.0)),
+	] {
+		let center = corner + inward * radius;
+		// Keeps the curve's outer feather edge inside the corner square.
+		let clamp = |point: egui::Pos2| {
+			let offset = (point - corner) * inward;
+			corner + egui::vec2(offset.x.max(0.0), offset.y.max(0.0)) * inward
+		};
+		let first = mesh.vertices.len() as u32;
+		mesh.colored_vertex(corner, notch);
+		mesh.colored_vertex(center, fill);
+		for step in 0..=STEPS {
+			let angle = std::f32::consts::FRAC_PI_2 * step as f32 / STEPS as f32;
+			// Unit vector from the curve towards its centre.
+			let toward = egui::vec2(inward.x * angle.cos(), inward.y * angle.sin());
+			let point = center - toward * radius;
+			mesh.colored_vertex(clamp(point - toward * half_feather), notch);
+			mesh.colored_vertex(point + toward * half_feather, fill);
+			if step > 0 {
+				let outer = first + 2 + 2 * step;
+				let (previous_outer, previous_inner, inner) = (outer - 2, outer - 1, outer + 1);
+				mesh.add_triangle(first, previous_outer, outer);
+				mesh.add_triangle(previous_outer, previous_inner, inner);
+				mesh.add_triangle(previous_outer, inner, outer);
+				mesh.add_triangle(first + 1, previous_inner, inner);
+			}
+		}
+	}
+	mesh
 }
 
 /// Fill and edge of the account card. With layered sections a second coat would make the card
@@ -995,6 +1062,8 @@ pub fn paint_backdrop(ctx: &egui::Context) {
 
 pub const SEMIBOLD: &str = "semibold";
 pub const MEDIUM: &str = "medium";
+/// The regular, medium and semibold families again, for text on accent fills; see [`ink_family`].
+pub const ON_ACCENT: [&str; 3] = ["on accent", "on accent medium", "on accent semibold"];
 const WEIGHTS_KEY: &str = "serein-font-weights";
 // Called by `fonts::install` for one context; until then the weight families resolve to
 // the default face so headless contexts (tests) never reference an unknown family.
@@ -1047,6 +1116,70 @@ pub fn semibold(ui: &egui::Ui, text: impl Into<String>, size: f32) -> RichText {
 }
 pub fn medium(ui: &egui::Ui, text: impl Into<String>, size: f32) -> RichText {
 	RichText::new(text).font(FontId::new(size, medium_family(ui.ctx())))
+}
+/// Stroke weight of interface text. egui has no synthetic bold, so each is its own face.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weight {
+	Regular,
+	Medium,
+	Semibold,
+}
+
+/// The family that lays out `weight`.
+pub fn family(ctx: &egui::Context, weight: Weight) -> FontFamily {
+	match weight {
+		Weight::Regular => FontFamily::Proportional,
+		Weight::Medium => medium_family(ctx),
+		Weight::Semibold => semibold_family(ctx),
+	}
+}
+
+/// The family for `text` in `weight`, painted on a filled `surface`.
+///
+/// [`apply`] ramps glyph coverage once per appearance, for light text on dark surfaces in dark
+/// mode and for dark text on light ones in light mode. A theme whose accent text falls on the
+/// far side of its accent, such as black on a light purple, paints that text with the wrong
+/// ramp: too heavy in dark mode, too thin in light mode. While such a palette is active, the
+/// [`ON_ACCENT`] families repeat each weight with the other ramp, so text that runs against
+/// the appearance uses them and every other text keeps its family. A transparent `surface`
+/// shows the control behind it, so the ordinary family applies.
+pub fn ink_family(ui: &egui::Ui, weight: Weight, text: Color32, surface: Color32) -> FontFamily {
+	if surface.a() > 0 && ui.visuals().dark_mode == (luminance(text) < luminance(surface)) {
+		static NAMES: [std::sync::LazyLock<std::sync::Arc<str>>; 3] = [
+			std::sync::LazyLock::new(|| ON_ACCENT[0].into()),
+			std::sync::LazyLock::new(|| ON_ACCENT[1].into()),
+			std::sync::LazyLock::new(|| ON_ACCENT[2].into()),
+		];
+		let index = match weight {
+			Weight::Regular => 0,
+			Weight::Medium => 1,
+			Weight::Semibold => 2,
+		};
+		let family = FontFamily::Name(NAMES[index].clone());
+		// Only a palette whose accent text runs against the appearance publishes the twins;
+		// every other context keeps the ordinary face.
+		if ui.fonts(|fonts| fonts.definitions().families.contains_key(&family)) {
+			return family;
+		}
+	}
+	family(ui.ctx(), weight)
+}
+
+/// Coverage ramp for light text on dark surfaces; [`apply`] gives it to dark mode.
+const DARK_RAMP: FontColorTransferFunction = FontColorTransferFunction::Gamma(0.5);
+
+/// Installs or drops the on-accent faces to match the active palette. [`crate::fonts::install`]
+/// runs this at the end of every pass, since an appearance or accent change does not always
+/// pass through [`apply`].
+pub(crate) fn sync_on_accent(ctx: &egui::Context) {
+	let dark = ctx.theme() == egui::Theme::Dark;
+	let p = palette_for(ctx);
+	let ramp = (dark == (luminance(p.accent_text) < luminance(p.accent))).then_some(if dark {
+		FontColorTransferFunction::Off
+	} else {
+		DARK_RAMP
+	});
+	crate::fonts::set_on_accent(ctx, ramp);
 }
 /// Emoji-only messages: Discord paints their artwork at about three times the body size.
 /// Scaling the body style grows every inline emoji slot with it, text included.
@@ -1148,7 +1281,7 @@ pub fn apply(ctx: &egui::Context) {
 		style.visuals.text_options.font_hinting = false;
 		style.visuals.text_options.subpixel_binning = true;
 		style.visuals.text_options.color_transfer_function = if theme == egui::Theme::Dark {
-			FontColorTransferFunction::Gamma(0.5)
+			DARK_RAMP
 		} else {
 			FontColorTransferFunction::Off
 		};
@@ -1215,6 +1348,7 @@ pub fn apply(ctx: &egui::Context) {
 		// instead of selecting a word.
 		options.input_options.max_double_click_delay = 0.5;
 	});
+	sync_on_accent(ctx);
 }
 /// Height of the messaging window's custom title strip, in egui points.
 pub const TITLE_BAR_HEIGHT: f32 = 36.0;
@@ -1558,15 +1692,17 @@ fn gtk_window_controls(ui: &mut egui::Ui) {
 		ui.ctx()
 			.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
 	}
-	let (minimize, rect, color) = button(ui, "Minimize");
-	let c = rect.center();
-	ui.painter().line_segment(
-		[c + egui::vec2(-4.0, 3.0), c + egui::vec2(4.0, 3.0)],
-		Stroke::new(1.6, color),
-	);
-	if minimize.clicked() {
-		ui.ctx()
-			.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+	if MINIMIZE_AVAILABLE.load(Ordering::Relaxed) {
+		let (minimize, rect, color) = button(ui, "Minimize");
+		let c = rect.center();
+		ui.painter().line_segment(
+			[c + egui::vec2(-4.0, 3.0), c + egui::vec2(4.0, 3.0)],
+			Stroke::new(1.6, color),
+		);
+		if minimize.clicked() {
+			ui.ctx()
+				.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+		}
 	}
 	ui.spacing_mut().item_spacing.x = saved_spacing;
 }
@@ -1627,6 +1763,25 @@ pub fn secondary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
 		p.text_strong,
 	)
 }
+/// Width a [`secondary_button`] needs to keep its label inside the border, so a fixed
+/// layout width can grow for longer translations instead of letting the text overflow.
+pub fn secondary_button_width(ui: &egui::Ui, label: &str, min: f32) -> f32 {
+	let p = palette(ui);
+	let label = crate::i18n::translate_if_key(label);
+	let text = ui
+		.painter()
+		.layout_no_wrap(
+			label,
+			FontId::new(
+				15.0,
+				ink_family(ui, Weight::Medium, p.text_strong, p.raised),
+			),
+			p.text_strong,
+		)
+		.size()
+		.x;
+	(text + 48.0).max(min)
+}
 fn wide_button(
 	ui: &mut egui::Ui,
 	label: &str,
@@ -1667,7 +1822,7 @@ fn wide_button(
 	}
 	let galley = painter.layout_no_wrap(
 		label.to_owned(),
-		FontId::new(15.0, medium_family(ui.ctx())),
+		FontId::new(15.0, ink_family(ui, Weight::Medium, text, fill)),
 		text,
 	);
 	let icon_size = if icon.is_some() { 20.0 } else { 0.0 };
@@ -1993,6 +2148,52 @@ fn contrast(a: Color32, b: Color32) -> f32 {
 mod tests {
 	use super::*;
 
+	/// Regression: the rounded corners once stacked two translucent coats (a dark spike on the
+	/// rail) or left pixels uncovered (a light seam along the curve). Sampled at pixel centres
+	/// like the GPU, every pixel of the rect must get exactly one coat and nothing outside it.
+	#[test]
+	fn left_rounded_surface_paints_exactly_one_coat() {
+		let fill = Color32::from_rgba_unmultiplied(24, 24, 27, 178);
+		let notch = Color32::from_rgba_unmultiplied(14, 14, 16, 178);
+		let rect = egui::Rect::from_min_max(egui::pos2(64.0, 36.0), egui::pos2(300.0, 740.0));
+		for pixels_per_point in [1.0, 1.25, 1.5] {
+			let mesh = left_rounded_mesh(rect, 8.0, pixels_per_point, fill, notch);
+			// Both left corners, with a margin on the rail and title-bar sides.
+			for (top, bottom) in [(32.0, 48.0), (728.0, 744.0)] {
+				let rows = (top * pixels_per_point) as u32..(bottom * pixels_per_point) as u32;
+				for y in rows {
+					for x in (60.0 * pixels_per_point) as u32..(80.0 * pixels_per_point) as u32 {
+						// Nudged off shared edges, like the rasteriser's fill rule.
+						let point =
+							egui::pos2(x as f32 + 0.5007, y as f32 + 0.5011) / pixels_per_point;
+						let mut alpha = 0.0f32;
+						for triangle in mesh.indices.chunks(3) {
+							let [a, b, c] = [0, 1, 2].map(|i| &mesh.vertices[triangle[i] as usize]);
+							let edge = |p: egui::Pos2, q: egui::Pos2| {
+								(q.x - p.x) * (point.y - p.y) - (q.y - p.y) * (point.x - p.x)
+							};
+							let sides =
+								[edge(a.pos, b.pos), edge(b.pos, c.pos), edge(c.pos, a.pos)];
+							if sides.iter().all(|s| *s >= 0.0) || sides.iter().all(|s| *s <= 0.0) {
+								let coat = f32::from(a.color.a()) / 255.0;
+								alpha += coat * (1.0 - alpha);
+							}
+						}
+						let expected = if rect.contains(point) {
+							178.0 / 255.0
+						} else {
+							0.0
+						};
+						assert!(
+							(alpha - expected).abs() < 1e-3,
+							"pixel ({x}, {y}) at {pixels_per_point}x has coat {alpha}, expected {expected}"
+						);
+					}
+				}
+			}
+		}
+	}
+
 	#[test]
 	fn role_name_color_keeps_hue_while_meeting_contrast() {
 		let chat = Color32::from_rgb(0x16, 0x16, 0x17);
@@ -2182,7 +2383,8 @@ pub fn build_badge(ui: &mut egui::Ui, build: Build) -> Option<egui::Response> {
 	const GLYPH: f32 = 12.0;
 	let width = PAD
 		+ GLYPH
-		+ 5.0 + title.size().x
+		+ 5.0
+		+ title.size().x
 		+ version.as_ref().map_or(0.0, |v| 13.0 + v.size().x)
 		+ PAD;
 	let (rect, response) = ui.allocate_exact_size(egui::vec2(width, HEIGHT), egui::Sense::hover());
@@ -2403,7 +2605,19 @@ fn sized_button(ui: &mut egui::Ui, label: &str, kind: ButtonKind, full: bool) ->
 			p.text_strong,
 		),
 	};
-	let font = FontId::new(14.0, medium_family(ui.ctx()));
+	let enabled = ui.is_enabled();
+	// A disabled label is dimmed with its fill, so the family follows the colours as painted.
+	let fill = if enabled {
+		fill
+	} else {
+		fill.gamma_multiply(0.4)
+	};
+	let text = if enabled {
+		text
+	} else {
+		text.gamma_multiply(0.5)
+	};
+	let font = FontId::new(14.0, ink_family(ui, Weight::Medium, text, fill));
 	let galley = ui
 		.painter()
 		.layout_no_wrap(label.to_owned(), font, Color32::WHITE);
@@ -2419,10 +2633,9 @@ fn sized_button(ui: &mut egui::Ui, label: &str, kind: ButtonKind, full: bool) ->
 	let (rect, response) =
 		ui.allocate_exact_size(egui::vec2(width, BUTTON_HEIGHT), egui::Sense::click());
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
-	let enabled = ui.is_enabled();
 	let hot = response.hovered() || response.has_focus();
 	let fill = if !enabled {
-		fill.gamma_multiply(0.4)
+		fill
 	} else if response.is_pointer_button_down_on() {
 		fill.gamma_multiply(0.82)
 	} else if hot {
@@ -2432,11 +2645,6 @@ fn sized_button(ui: &mut egui::Ui, label: &str, kind: ButtonKind, full: bool) ->
 		}
 	} else {
 		fill
-	};
-	let text = if enabled {
-		text
-	} else {
-		text.gamma_multiply(0.5)
 	};
 	let painter = ui.painter();
 	painter.rect(rect, 8, fill, stroke, egui::StrokeKind::Inside);
@@ -2705,7 +2913,8 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<
 			ui.painter()
 				.layout_no_wrap(label.clone(), font.clone(), p.text)
 				.size()
-				.x + 28.0
+				.x
+				+ 28.0
 		})
 		.collect();
 	let height = 32.0;

@@ -119,7 +119,7 @@ Opening a one-to-one or group DM also requests its existing call state. An ongoi
 **Call in progress** banner and **Join call**, even after ringing stops or this device leaves.
 Join uses the existing connection flow without ringing again; browsing never joins or opens
 audio devices. Incoming ringing retains Answer/Decline. Join is disabled while offline or in a voice-unavailable session. Joining or answering another
-call asks **Switch calls?** before leaving the current call. Ended/unavailable calls disappear.
+call asks **Switch calls?** before leaving the current call; turn off **Confirm before switching calls** in Voice settings to switch without asking. Ended/unavailable calls disappear.
 This uses the existing unofficial Gateway opcode 13 and CALL_CREATE/UPDATE/DELETE contract,
 checked against [discord.py-self's Gateway implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/gateway.py)
 and [call dispatch handling](https://github.com/dolfies/discord.py-self/blob/master/discord/state.py)
@@ -132,7 +132,7 @@ For the owner-controlled live gate, leave the peer connected in a private DM cal
 DM in Serein, wait for the banner, then explicitly Join. Verify no new ring, actual two-way
 audio, leaving/rejoining while the peer stays, and disappearance after the peer ends the call.
 
-Mute/deafen, saved input/output selection and focused V push-to-talk are implemented. Remappable voice bindings with a modifier use global native registration when supported; single keys and mouse buttons are watched without being registered on Windows, macOS and X11 (see [platform support](platform-support.md)), and fall back to focused input on Wayland or when neither is available. Push to Talk keeps transmitting for a release delay after the key is let go: 20 ms by default, 0–2,000 ms, matching Discord; while DeepFilterNet runs it adds 20 ms for that suppressor's longer delay (see below). Settings → Keybinds offers **Enable global keybinds**, saved on this device and enabled by default. Turning it off unregisters global voice shortcuts; mute, deafen and push-to-talk still work while Serein is focused, with the existing text-entry guards. While Serein is focused, push-to-talk is disabled while text entry has focus. Push to Mute is unassigned by default; once bound, holding it mutes the microphone during a call and releasing it restores the previous state, and it registers globally like push-to-talk. Voice and other remappable actions can also use mouse 3, 4 or 5, optionally with modifiers; left and right click cancel recording instead. A bound mouse button no longer starts middle-click autoscroll or back/forward navigation. Mouse bindings work while Serein is focused on every platform and, with global keybinds enabled, are polled globally on Windows and macOS; X11 polls only the middle button, and the Wayland portal has no global mouse-button registration. The Keybinds page also lists up to 32 **Custom bindings** that add extra chords to any action, including the four global voice actions. A chord may belong to only one binding, so recording a key or mouse button that is already taken is refused. Devices are initialized only following an explicit call with authenticated empty-room waiting or encrypted readiness, or an explicit local microphone test; no microphone test runs at startup. Acoustic echo cancellation follows the selected input profile; see below for its limits. A microphone that fails to open or start, reports a fatal callback error, or delivers no audio callbacks for five seconds is disabled with a visible warning. The call and speaker playback remain connected, and the client periodically retries microphone setup in the background while selecting another input immediately retries. Transient buffer discontinuities and non-fatal stream glitches do not disable the microphone. Ordinary silence does not trigger the warning. Selected speaker failures can fall back to the default output; an unusable output can still fail the call.
+Mute/deafen, saved input/output selection and focused V push-to-talk are implemented. Remappable voice bindings with a modifier use global native registration when supported; single keys and mouse buttons are watched without being registered on Windows, macOS and X11 (see [platform support](platform-support.md)), and fall back to focused input on Wayland or when neither is available. Push to Talk keeps transmitting for a release delay after the key is let go: 20 ms by default, 0–2,000 ms, matching Discord; while DeepFilterNet runs it adds 20 ms for that suppressor's longer delay (see below). Settings → Keybinds offers **Enable global keybinds**, saved on this device and enabled by default. Turning it off unregisters global voice shortcuts; mute, deafen and push-to-talk still work while Serein is focused, with the existing text-entry guards. While Serein is focused, push-to-talk is disabled while text entry has focus. Push to Mute is unassigned by default; once bound, holding it mutes the microphone during a call and releasing it restores the previous state, and it registers globally like push-to-talk. Voice and other remappable actions can also use mouse 3, 4 or 5, optionally with modifiers; left and right click cancel recording instead. With global keybinds enabled, voice actions can also use a lone Left or Right Ctrl, Shift or Alt (Option on macOS), recorded when the key is released alone; Ctrl+K still records as a combo. A bound mouse button no longer starts middle-click autoscroll or back/forward navigation. Mouse bindings work while Serein is focused on every platform and, with global keybinds enabled, are polled globally on Windows and macOS; X11 polls only the middle button, and the Wayland portal has no global mouse-button registration. The Keybinds page also lists up to 32 **Custom bindings** that add extra chords to any action, including the four global voice actions. A chord may belong to only one binding, so recording a key or mouse button that is already taken is refused. Devices are initialized only following an explicit call with authenticated empty-room waiting or encrypted readiness, or an explicit local microphone test; no microphone test runs at startup. Acoustic echo cancellation follows the selected input profile; see below for its limits. A microphone that fails to open or start, reports a fatal callback error, or delivers no audio callbacks for five seconds is disabled with a visible warning. The call and speaker playback remain connected, and the client periodically retries microphone setup in the background while selecting another input immediately retries. Transient buffer discontinuities and non-fatal stream glitches do not disable the microphone. Ordinary silence does not trigger the warning. Selected speaker failures can fall back to the default output; an unusable output can still fail the call.
 
 One-to-one DM calls accept only their expected peer. Group DM and server calls support up to 64 total participants, with independent bounded decoder/jitter state and mixed mono playback. Only DAVE version 1 is accepted; encryption downgrades and group identities outside the authenticated participant roster fail closed. Stage channels and recording are unsupported. Outgoing screen sharing and macOS camera support is described below. Voice WebSocket resumption has a finite retry budget; an established call can then attempt bounded rejoining after media failure. A resumable main Gateway disconnect preserves the call; a fresh Gateway session invalidates it. Exhausted recovery requires an explicit new call. Voice credentials, ephemeral DAVE identities and audio stay in bounded session memory. The displayed privacy code applies to the current group epoch; identities are not remembered across calls. Comparing codes does not establish long-term identity verification or text-message encryption.
 
@@ -197,7 +197,7 @@ Until actual two-way official-client audio and the relevant encryption/teardown 
 
 ## Server channel workflow and live gate
 
-Select an existing server voice channel to inspect its roster, then explicitly Join. Browsing alone never opens media devices. Participant rows show names/avatars and separate mute/deafen states; the connected channel shows elapsed local connection time. Mute/deafen, audio settings and Leave remain available while reading other channels. Server-enforced mute/deafen cannot be overridden locally. To switch rooms, select the next room and Join, then confirm **Switch call**. The current call closes immediately; the new call waits for the matching service departure acknowledgment and local audio teardown. Cancelling keeps the current call. The pending switch expires after 12 seconds and is cancelled on disconnect, account change or lost target access; it never retries automatically. A rejected/full/inaccessible room fails visibly after the bounded allocation deadline.
+Select an existing server voice channel to inspect its roster, then explicitly Join. Browsing alone never opens media devices. Participant rows show names/avatars and separate mute/deafen states; the connected channel shows elapsed local connection time. Mute/deafen, audio settings and Leave remain available while reading other channels. Server-enforced mute/deafen cannot be overridden locally. To switch rooms, select the next room and Join, then confirm **Switch call** (or turn the confirmation off in Voice settings to switch without the prompt). The current call closes immediately; the new call waits for the matching service departure acknowledgment and local audio teardown. Cancelling keeps the current call. The pending switch expires after 12 seconds and is cancelled on disconnect, account change or lost target access; it never retries automatically. A rejected/full/inaccessible room fails visibly after the bounded allocation deadline.
 
 An authenticated empty room displays “Connected · waiting for others”; audio devices open for local microphone detection, respecting mute, deafen, push-to-talk and SPEAK permission. Captured audio is consumed locally while alone; transmission waits until another participant joins and DAVE is secured. The client does not transmit unencrypted microphone audio to make an empty room appear connected. A server move or changed voice endpoint/session requires an explicit rejoin. A resumable main Gateway disconnect preserves the call; a fresh Gateway session invalidates it. The roster is session-only, bounded to 4,096 entries and 1 MiB, and is cleared on fresh login/resync and relevant access invalidation; during a resumable disconnect it is labeled last-known until missed events replay. Missing user details use a fallback identity rather than fetching a whole guild directory.
 
@@ -235,6 +235,11 @@ Actual stream failure still uses bounded recovery and creates a replacement host
 This addresses a device-restart path consistent with issue #569's repeated audio
 resets; the reporter's Linux/PipeWire call still requires a live retest.
 
+A call that never opened audio retries its devices for about six seconds before it
+reports a failure, so a device that is briefly invalidated — a headset reconnecting, a
+monitor waking — no longer ends the call. The retry window is measured on the worker
+itself: interface wake-ups for unrelated settings cannot shorten it.
+
 A voice-server crash (WebSocket close 4015) uses the existing two-attempt resume budget,
 retaining the UDP connection, acknowledged signaling cursor and encrypted group. Terminal
 closes, including 4014, still require an explicit new call. Bounded proposals arriving before
@@ -264,6 +269,10 @@ SPEAK prepares input under the current encryption and mute/PTT gates; mute/PTT a
 reopen devices. Lost VIEW_CHANNEL drops the stored roster and hides participant rows, including
 when no call is active; late updates cannot repopulate an inaccessible channel.
 
+
+For both Go Live sending and viewing, UDP discovery retries on the same socket
+at most once per second while waiting for a reply. The handshake retains its
+eight-second discovery deadline.
 
 ## Stream lag and viewer timeouts (October 3, 2026)
 
@@ -304,6 +313,11 @@ choosing a converted format solely by enumeration order. Speaker-open errors
 distinguish busy, disconnected, unsupported-format and permission failures when
 the audio backend identifies them. This fast local change still needs a retry on
 an affected Windows device; it does not establish that every reported failure is fixed.
+
+Call UDP discovery resends the request on the same socket once per second while
+waiting for a reply. It stops on the first valid response or at the existing
+eight-second discovery deadline. The optional diagnostic log records when the
+voice transport is ready and the specific error if its unconfirmed negotiation fails.
 
 Call progress distinguishes requesting allocation, connecting to the voice server, checking the
 UDP network path, securing audio, and opening audio devices. Negotiation errors identify the
@@ -431,11 +445,18 @@ The offline echo example also checks alternating two-frame/no-frame arrivals
 and mute/stall flushing; physical cutout resolution still needs a listening check.
 
 Speaking indicators use post-processing outgoing microphone audio and each remote
-participant's decoded playout audio. Local activity follows the configured sensitivity,
-or −70 dBFS for an open microphone; remote activity retains its display-only −45 dBFS
-threshold. Both hold for 200 ms. These detect sound, not speech. Activity snapshots
-contain at most 64 IDs (512 bytes), update at most ten times per second, and replace
-the previous value rather than queueing UI events. Mute, deafen, permission and call
+participant's decoded playout audio. In Voice Activity mode, local activity follows the
+configured sensitivity, or −70 dBFS for an open microphone; remote activity retains its
+display-only −45 dBFS threshold. Both hold for 200 ms. These detect sound, not speech.
+While Push to Talk is held and the microphone is eligible to transmit, the local indicator
+also lights immediately, even in silence, like the official client. It follows the
+effective transmission state, so the existing release delay keeps it lit until
+transmission ends and mute, deafen, server mute/deafen, missing SPEAK, push-to-mute, an
+unavailable microphone or an inactive call keep it off. This is local presentation only:
+it generates no synthetic audio and changes no outgoing speaking notification, which
+already reflects transmission; remote participant indicators stay audio-based. Activity
+snapshots contain at most 64 IDs (512 bytes), update at most ten times per second, and
+replace the previous value rather than queueing UI events. Mute, deafen, permission and call
 lifecycle gates hide ineligible activity, including while alone.
 
 ## Input profiles and noise suppression
@@ -503,9 +524,15 @@ In a connected call, select **Share your screen**, choose a display/window, then
 
 Starting this device's share plays Discord's screen-share cue. Selecting **Stop sharing** plays the stop cue. Ending the share by leaving the call or logging out does not. The single screen-share sound switch governs both cues.
 
-Like Discord, the quality row offers every choice, smallest first: 480p (854×480), 720p (1280×720), 1080p (1920×1080), 1440p (2560×1440), 2160p (3840×2160), and Source. A preset is an upper bound: a source that fits inside it keeps its native size, rounded down to even pixels, and is never upscaled; a larger source is scaled into the preset. Source is the native size, limited to 3840×2160. The Linux portal picks its display only after Share, so the choice is sent as a bound and the capture worker narrows it to the picked stream's pixel size. The portal's optional `size` is only a first guess, because it is in logical coordinates and xdg-desktop-portal-hyprland omits it; the `pipewiresrc` negotiated caps decide, and the worker reopens the same encoder at the fitted size. A shared window that is resized is re-fitted once its new size holds for 500 ms, so a smaller window is not upscaled. An encoder that fails on the provisional bound before the size is known is retried at the fitted size rather than skipped. Other sources of unknown size (the macOS picker, the whole X11 desktop) keep 1080p, 720p, and 480p without Source. Frame rate is 15, 30, or 60. 90 and 120 appear only when that monitor's refresh rate is at least 90 Hz or 120 Hz. Windows reads the refresh rate with the current display mode. macOS and the Linux portal do not report it, so those paths keep 15/30/60.
+Like Discord, the quality row offers every choice, smallest first: 480p (854×480), 720p (1280×720), 1080p (1920×1080), 1440p (2560×1440), 2160p (3840×2160), and Source. A preset is an upper bound: a source that fits inside it keeps its native size, rounded down to even pixels, and is never upscaled; a larger source is scaled into the preset. Source is the native size, limited to 3840×2160. The Linux portal picks its display only after Share, so the choice is sent as a bound and the capture worker narrows it to the picked stream's pixel size. The portal's optional `size` is only a first guess, because it is in logical coordinates and xdg-desktop-portal-hyprland omits it; the `pipewiresrc` negotiated caps decide, and the worker reopens the same encoder at the fitted size. A shared window that is resized is re-fitted once its new size holds for 500 ms, so a smaller window is not upscaled. An encoder that fails on the provisional bound before the size is known is retried at the fitted size rather than skipped. Other sources of unknown size (the macOS picker, the X11 desktop without XRandR) keep 1080p, 720p, and 480p without Source. Frame rate is 15, 30, or 60. 90 and 120 appear only when that monitor's refresh rate is at least 90 Hz or 120 Hz. Windows reads the refresh rate with the current display mode. macOS and the Linux portal do not report it, so those paths keep 15/30/60.
 
 Target bitrate is 2 Mbps at 480p, 4 Mbps at 720p, and 8 Mbps at 1080p for 15 and 30 fps. 60 fps doubles that, 90 fps triples it, and 120 fps quadruples it, with a ceiling of 16 Mbps. Above 1080p the 8 Mbps base scales with pixel count, up to 12 Mbps before the frame-rate multiplier; 2160p uses a 16 Mbps base. Encoder support for these sizes depends on the installed hardware and plugins, and the software fallback costs substantially more CPU.
+
+On Windows, set `SEREIN_SCREEN_MAX_BITRATE_KBPS` before starting Serein (for example,
+`4000` for 4 Mbps) to lower the screen-share bitrate target at the selected resolution
+and frame rate. Values from 250 through 16000 are accepted and can only lower the
+selected preset. Transport feedback can reduce the target further. This setting
+limits the encoder target, so bursts and protocol overhead can exceed the value.
 
 Capture uses macOS 14+ ScreenCaptureKit or Windows Graphics Capture. On macOS,
 Share Screen offers the native `SCContentSharingPicker` to choose one display or
@@ -527,7 +554,7 @@ setting in the share dialog and the diagnostic log records the reason. The Windo
 permission applies to the exact executable path, so a build run from a new folder can be
 refused even when an installed copy was already allowed.
 
-Source discovery alone does not start streaming. Closing or minimizing a selected source may pause frames or end capture, according to the native API. The initial Windows adapter accepts source dimensions up to 3840×2160. Changes to screen-server metadata, lost video permission, leaving the call and logout stop sharing. The sender never starts itself after reconnection.
+Source discovery alone does not start streaming. Closing or minimizing a selected source may pause frames or end capture, according to the native API. Windows accepts source dimensions up to 7680×4320 and scales a picture over the 3840×2160 sharing budget into the selected quality as it captures it, so a display above 4K, a window spanning two displays, or a 4K window whose border and title bar push its rectangle past the budget still shares. Changes to screen-server metadata, lost video permission, leaving the call and logout stop sharing. The sender never starts itself after reconnection.
 
 Windows capture requests border removal when the native `IsBorderRequired` API is
 supported (Windows 11), and keeps the system's default border on Windows 10 builds
@@ -576,9 +603,11 @@ GPU buffers stay native where driver/plugin
 negotiation permits; zero-copy is not guaranteed, especially across GPUs. Local preview
 matches the shared picture size and the chosen frame rate. It pauses when the window is unfocused, minimized, or showing another channel, and the tile then shows a paused-preview message. Focusing that window again shows the retained frame without waiting for another capture event.
 The system picker requires a ScreenCast-capable portal backend. Native X11 sessions
-also offer an explicit “Entire X11 desktop · all monitors · no portal” source using
-GStreamer's `ximagesrc` (Good plugins). This shares the whole desktop, not an individual
-window; cancelling or failing the portal never selects it automatically. The existing
+also offer each monitor reported by XRandR, plus all monitors together, using
+GStreamer's `ximagesrc` (Good plugins) cropped to the monitor. Without XRandR the only
+choice is “Entire X11 desktop · all monitors · no portal”. These share a monitor or the
+whole desktop, not an individual window, and skip the NVENC mode that shares a GL
+picture with the preview; cancelling or failing the portal never selects it automatically. The existing
 7680×4320 source caps and bounded encoding/preview queues apply. Native X11 capture
 remains unverified. AV1/H.265 sending is not included.
 
@@ -613,11 +642,13 @@ and audio remain included. macOS retains ScreenCaptureKit's current-process excl
 
 Linux captures individual playback streams through PulseAudio's per-stream monitor API,
 also implemented by PipeWire's PulseAudio server. It excludes Serein and streams whose
-application identity cannot be established; it never falls back to a whole-output monitor
-or microphone. The ScreenCast portal grants video only; audio uses the existing desktop
-audio access, including Flatpak's PulseAudio socket permission. A separate bounded worker
-handles discovery, capture and mixing outside video encoding and rendering. No applications
-are moved between outputs and no virtual device is installed.
+application identity cannot be established. A PipeWire-proxied stream reports the daemon as
+its process, so Serein's own CPAL playback is recognised by the process ID in its client
+name. It never falls back to a whole-output monitor or microphone. The ScreenCast portal
+grants video only; audio uses the existing desktop audio access, including Flatpak's
+PulseAudio socket permission. A separate bounded worker handles discovery, capture and
+mixing outside video encoding and rendering. No applications are moved between outputs and
+no virtual device is installed.
 
 Windows uses native process loopback. Sharing a window captures only that window's
 application; Store app windows belong to ApplicationFrameHost, so they capture like a screen
@@ -673,6 +704,20 @@ keyframes use an unsigned `VT_UI4` value, as required by
 [`CODECAPI_AVEncVideoForceKeyFrame`](https://learn.microsoft.com/en-us/windows/win32/medfound/codecapi-avencvideoforcekeyframe).
 An encoder that rejects a differently typed control causes software fallback.
 
+Rate control is peak-constrained VBR (peak 1.5× the mean, a 250 ms buffer, a
+quality-leaning speed preset), not CBR. On an RX 6800 XT, AMD's MFT in CBR padded
+every picture to exactly bitrate ÷ fps with filler NAL units, ignored the buffer size,
+and sent a periodic IDR of about 240 KB at the 720p30 4 Mbps preset. That is roughly
+half a second of the target rate in one picture. Without RTX every reported loss
+forces a keyframe (at most every 500 ms), so oversized IDRs on a link already full of
+filler can keep the pacer busy with IDRs. That matches a user report of about 5 fps
+with block artifacts on that card; the live effect is unverified. The same synthetic 720p30 desktop
+now averages about 0.7 Mbps with no filler. Screen sharing refreshes with a periodic
+IDR only every 10 seconds; viewers request keyframes on join and on loss. The camera
+keeps its periodic IDR cadence. Encoders that reject a control keep their defaults.
+`cargo test --release -p discord-voice hardware_encoder_sends_no_filler -- --ignored`
+checks the local hardware encoder for filler data and unrequested IDRs.
+
 The MFT's [`cbSize`](https://learn.microsoft.com/en-us/windows/win32/api/mftransform/ns-mftransform-mft_output_stream_info)
 is its minimum output-buffer capacity, not the compressed sample length. Caller-owned
 output allocations may use up to the larger of one bounded 32-bit raw picture and
@@ -698,7 +743,9 @@ the local camera preview for an established call; new camera activation still re
 connected Gateway. Demo mode never requests camera or microphone access.
 
 An explicitly started screen share also shows a separate local tile while alone.
-The worker retains at most one RGBA preview at the captured size, up to 3840×2160
+The worker retains at most one RGBA preview at the captured picture size, which is the
+source size unless the source is over the 3840×2160 budget and is scaled into the selected
+quality, up to 3840×2160
 (33,177,600 bytes), updated at the chosen frame rate while the preview is showing, plus the bounded UI
 texture and upload copy. Color conversion runs on the capture worker and does not
 shrink the picture. Native raw-frame limits still apply; encoding and network
@@ -769,7 +816,10 @@ and `twcc_received/sent/reported/missing/discarded`, and authenticated call vide
 datagrams, counted before RTX restoration, in `video_rtp_bytes/bps`.
 
 Windows, macOS and Linux expose a camera picker in Voice & Video settings and beside both call
-camera controls. Discovery runs on a worker without starting capture. macOS uses AVFoundation device discovery; Linux queries up to 64 V4L2 nodes without configuring or streaming them. Up to
+camera controls. Discovery runs on a worker without starting capture. macOS uses AVFoundation device
+discovery and resolves the Sonoma external and Continuity Camera types only when present. On Ventura
+it falls back to the legacy external camera type. Linux queries up to 64 V4L2 nodes without
+configuring or streaming them. Up to
 32 device IDs (4 KiB each) and names (256 bytes each) are retained. The selected
 ID is session-local. Refresh discovers added/removed devices; a missing selected
 device is reported rather than silently opening another camera. Changing selection

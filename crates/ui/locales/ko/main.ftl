@@ -57,6 +57,7 @@ general-custom-title-bar = 사용자 지정 제목 표시줄
 general-custom-title-bar-description = 시스템 제목 표시줄을 Serein의 GTK 4 스타일 헤더로 바꿉니다.
 general-hide-title-bar = Serein 제목 표시줄 숨기기
 general-hide-title-bar-description = 대신 시스템 제목 표시줄과 창 버튼을 사용합니다.
+general-hide-title-bar-driver-required = 창 내용이 프레임과 올바르게 정렬되도록 Windows의 Intel OpenGL에서 필요합니다.
 general-keep-menu-bar = 메뉴 막대에 Serein 유지
 general-keep-system-tray = 시스템 트레이에 Serein 유지
 general-menu-bar-description = 창을 닫아도 Serein이 메뉴 막대에 남습니다. 완전히 종료하려면 메뉴에서 종료를 선택하세요.
@@ -95,6 +96,12 @@ your-account = 내 계정
 reconnecting = 다시 연결 중…
 hide-chat = 채팅 숨기기
 show-chat = 채팅 표시
+guild-folders-mentions-above = 위쪽의 읽지 않은 멘션으로 이동
+guild-folders-mentions-below = 아래쪽의 읽지 않은 멘션으로 이동
+settings-text-sizes = 글자 크기
+settings-text-size-chat = 채팅 메시지
+settings-text-size-channels = 채널 목록
+settings-text-size-members = 멤버 목록
 search-conversation = 이 대화 검색
 show-member-list = 멤버 목록 표시
 pinned-messages = 고정된 메시지
@@ -315,6 +322,9 @@ attachments-media-menu-unavailable-for-synthetic-attachments = 테스트용 첨�
 # Context: open_original
 attachments-open-original-open-original = 원본 열기…
 # Context: pending_card
+attachments-mark-spoiler = 첨부 파일을 스포일러로 표시
+attachments-remove-spoiler = 첨부 파일의 스포일러 표시 해제
+attachments-spoiler-label = 스포일러
 attachments-pending-card-remove-attachment = 첨부 파일 제거
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = 전체 크기 미리보기를 사용할 수 없음
@@ -923,6 +933,8 @@ emoji-picker-search-emoji = 딱 맞는 이모지 찾기
 # Context: popup
 emoji-picker-search-emoji-label = 이름으로 이모지 검색
 # Context: popup
+emoji-picker-search-favorites = 즐겨찾기 검색
+emoji-picker-search-favorites-label = 즐겨찾기 GIF 검색
 emoji-picker-search-gifs-label = KLIPY에서 GIF 검색
 # Context: popup
 emoji-picker-search-klipy = KLIPY 검색
@@ -959,6 +971,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = 이 
 # Context: card_body
 extensions-ui-card-body-open-tool = 도구 열기
 # Context: card_body
+extensions-ui-card-body-ungrouped = 항목을 그룹화하지 않고 표시
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = 이 플러그인의 항목을 확장 기능이나 도구 아래에 묶지 않고 메뉴, 메시지 도구 모음, 작성 도구 모음에 직접 표시합니다.
+# Context: settings
+extensions-ui-plugin-bar-left = 플러그인 작성 버튼을 왼쪽에 표시
+# Context: card_body
 extensions-ui-card-body-plugin = 플러그인
 # Context: card_body
 extensions-ui-card-body-remove = 제거
@@ -974,8 +992,6 @@ extensions-ui-card-body-update = 업데이트
 extensions-ui-composer-menu-tools = 도구
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = 계속하려면 나열된 모든 권한을 허용하세요.
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = 이 확장 기능에 허용할 권한
 # Context: consent_modal
 extensions-ui-consent-modal-by = 제작자
 # Context: consent_modal
@@ -1004,15 +1020,6 @@ extensions-ui-consent-modal-view-source = 소스 보기
 extensions-ui-preview-image-preview = 미리보기
 # Context: preview_image
 extensions-ui-preview-image-view-preview = 미리보기 보기
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = 미리보기 닫기
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = 제작자 미리보기
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = 삭제된 메시지 표시 예시
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = 그림을 선택하면 이미지 첨부 파일로 전송됩니다.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = 사용할 수 없는 이모지와 스티커는 이미지 첨부 파일로 전송됩니다.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = 아직 확장 기능이 없습니다
 # Context: settings
@@ -1053,8 +1060,6 @@ extensions-ui-theme-preview-bar-theme-preview = 테마 미리보기
 extensions-ui-toolbar-checking-for-packages-and-updates = 패키지 및 업데이트 확인 중
 # Context: toolbar
 extensions-ui-toolbar-clear-search = 검색 지우기
-# Context: toolbar
-extensions-ui-toolbar-dismiss = 닫기
 # Context: toolbar
 extensions-ui-toolbar-import-theme = 테마 가져오기…
 # Context: toolbar
@@ -1601,6 +1606,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = 사용자 지정 단축키
 # Context: row
 keybinds-row-global = 전역
+keybinds-side-modifier-needs-global = 이 키를 사용하려면 전역 단축키 활성화를 켜세요.
 # Context: row
 keybinds-row-reset = 초기화
 # Context: show_voice
@@ -2117,8 +2123,6 @@ profile-edit-show-you-have-unsaved-changes = 저장하지 않은 변경 사항�
 profiles-activity-card-activity-options = 활동 옵션
 # Context: activity_card
 profiles-activity-card-copy-activity = 활동 복사
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify 듣는 중
 # Context: activity_row
 profiles-activity-row-show = 표시
 # Context: activity_verb
@@ -2173,6 +2177,7 @@ profiles-more-menu-unblock = 차단 해제
 profiles-more-menu-unmute = 알림 켜기
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = 나머지 역할 표시
+profiles-role-chips-add-role = 역할 추가
 # Context: server_tag
 profiles-server-tag-server = 서버
 # Context: server_tag
@@ -2268,6 +2273,12 @@ reading-chat-reading-settings-scrolling = 스크롤
 # Context: chat_reading_settings
 reading-chat-reading-settings-scrolling-speed = 스크롤 속도
 # Context: chat_reading_settings
+reading-chat-reading-settings-show-server-tags = 채팅에 서버 태그 표시
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-server-tags-description = 메시지에서 이름 옆에 사용자가 착용한 서버 태그를 표시합니다.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-server-tags-hidden-everywhere = 외관 › 서버 태그가 꺼져 있어 사용할 수 없습니다.
+# Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = 부드러운 스크롤
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
@@ -2345,6 +2356,27 @@ screen-source-list-no-screens-or-windows-are-available-yet = 아직 사용 가�
 search-filters-choices-any = 모두
 # Context: show
 search-filters-show-add-date = + 날짜 추가
+search-date-heading = 날짜
+search-date-help = 메시지를 보낸 날짜
+search-date-before = 이전
+search-date-after = 이후
+search-date-during = 해당 날짜
+search-date-remove = 날짜 삭제
+search-date-previous-month = 이전 달
+search-date-next-month = 다음 달
+search-date-invalid = 2015년 1월 1일 이후의 날짜를 선택하세요.
+search-date-invalid-range = 시작 날짜는 종료 날짜보다 앞서야 합니다.
+search-date-month-year = { $year }년 { $count }월
+search-date-weekday =
+    { $count ->
+        [0] 일
+        [1] 월
+        [2] 화
+        [3] 수
+        [4] 목
+        [5] 금
+        *[6] 토
+    }
 # Context: show
 search-filters-show-any = 모두
 # Context: show
@@ -3059,6 +3091,7 @@ server-menu-header-reconnect-to-manage-this-server = 이 서버를 관리하려�
 server-menu-header-server-menu = 서버 메뉴
 # Context: leave_item
 server-menu-leave-item-leave-server = 서버 나가기
+server-menu-copy-id-item-copy-server-id = 서버 ID 복사
 # Context: read_item
 server-menu-read-item-mark-as-read = 읽음으로 표시
 # Context: all_read_item
@@ -3137,6 +3170,7 @@ server-roles-list-create-role = 역할 만들기
 server-roles-list-default-permissions-everyone-applies-to-all-server-members = 기본 권한 · @everyone · 모든 서버 멤버에 적용
 # Context: list
 server-roles-list-delete-role = 역할 삭제
+server-roles-list-copy-role-id = 역할 ID 복사
 # Context: list
 server-roles-list-edit-role = 역할 편집
 # Context: list
@@ -4352,6 +4386,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = 눌러서 말하기
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = 통화를 전환하기 전에 확인
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = 현재 통화에서 나가 다른 통화에 참여하기 전에 확인합니다.
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = 마이크에 들어오는 스피커 소리를 줄입니다.
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = 마이크의 키보드, 팬, 실내 잡음을 제거합니다.
@@ -4911,6 +4949,11 @@ text-menu-cut = 잘라내기
 text-menu-copy = 복사
 text-menu-paste = 붙여넣기
 text-menu-select-all = 모두 선택
+spelling-no-suggestions = 맞춤법 제안 없음
+spelling-add-to-dictionary = 사전에 추가
+spelling-check-spelling = 맞춤법 검사
+spelling-languages = 언어
+spelling-unavailable = 사용할 수 없음 (선택을 해제한 후 다시 선택하여 재시도)
 # Context: media_box
 forum-composer-attached-files = 첨부 파일 { $count }개
 forum-composer-remove-file = { $file } 제거
@@ -5005,7 +5048,7 @@ settings-cosmetics-all-description = 아래 항목을 모두 한 번에 설정�
 settings-cosmetics-gradient-names = 그라데이션 이름
 settings-cosmetics-gradient-names-description = 여러 색상을 혼합한 역할 및 Nitro 이름입니다. 끄면 첫 번째 색상으로 표시합니다.
 settings-cosmetics-clan-tags = 서버 태그
-settings-cosmetics-clan-tags-description = 이름 옆에 표시하는 서버 태그입니다.
+settings-cosmetics-clan-tags-description = 프로필, 멤버 목록, 메시지에서 이름 옆에 사용자가 착용한 서버 태그입니다.
 main-sign-in-rate-limited-detail = Discord가 로그인 요청을 제한하고 있습니다. 잠시 기다린 후 다시 시도하세요. 그 전에 재시도하면 대기 시간이 더 길어질 수 있습니다.
 
 # Avatar badge while someone is typing.
@@ -5114,8 +5157,6 @@ extensions-ui-details-modal-capabilities = 권한
 # Context: extensions_ui
 extensions-ui-details-modal-disable = 확장 비활성화
 # Context: extensions_ui
-extensions-ui-details-modal-enable-to-use-tools = 이 확장의 설정과 도구를 사용하려면 활성화하세요.
-# Context: extensions_ui
 extensions-ui-details-modal-license = 라이선스
 # Context: extensions_ui
 extensions-ui-details-modal-no-capabilities = 요청한 권한이 없습니다.
@@ -5132,18 +5173,68 @@ extensions-ui-details-modal-retry-cleanup = 정리 다시 시도
 # Context: extensions_ui
 extensions-ui-details-modal-review-enable = 검토 후 활성화
 # Context: extensions_ui
-extensions-ui-details-modal-settings-and-tools = 설정 및 도구
-# Context: extensions_ui
 extensions-ui-details-modal-version = 버전
+# Context: plugin catalog
+extensions-ui-section-available = 사용 가능
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = 이모지 마크업 복사
+# Context: reverse_image_search tweak
+attachments-search-image-with = 이미지 검색
+# Context: plugin settings
+extensions-ui-settings-title = { $name } 설정
+# Context: plugin settings
+extensions-ui-settings-open = 설정
+# Context: plugin settings
+extensions-ui-settings-loading = 설정을 불러오는 중…
+# Context: plugin settings
+extensions-ui-settings-failed = 이 설정을 불러올 수 없습니다.
+# Context: plugin settings
+extensions-ui-settings-retry = 다시 시도
+# Context: plugin settings
+extensions-ui-settings-placement = 배치
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = { $total }개 중 { $granted }개 허용됨
+# Context: plugin catalog
+extensions-ui-status-disabled = 사용 안 함
+# Context: plugin catalog
+extensions-ui-details-modal-information = 정보
+# Context: plugin catalog
+extensions-ui-details-modal-size = 다운로드 크기
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = 소스 코드
+# Context: plugin catalog
+extensions-ui-tag-appearance = 모양
+# Context: plugin catalog
+extensions-ui-tag-voice = 음성
+# Context: plugin catalog
+extensions-ui-tag-messages = 메시지
+# Context: plugin catalog
+extensions-ui-tag-composer = 작성창
+# Context: plugin catalog
+extensions-ui-tag-servers = 서버
+# Context: plugin catalog
+extensions-ui-tag-friends = 친구
+# Context: plugin catalog
+extensions-ui-tag-notifications = 알림
+# Context: plugin catalog
+extensions-ui-tag-activity = 활동
+# Context: plugin catalog
+extensions-ui-tag-network = 네트워크
+# Context: plugin catalog
+extensions-ui-tag-menus = 메뉴
+# Context: plugin catalog
+extensions-ui-tag-utility = 유틸리티
 
 # Context: reading_chat
 reading-chat-reading-settings-hide-blocked-messages = 차단한 사용자의 메시지 숨기기
 # Context: reading_chat
-reading-chat-reading-settings-hide-blocked-messages-description = 이 기기의 채팅 행에서 차단한 작성자의 메시지를 숨깁니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.
+reading-chat-reading-settings-hide-blocked-messages-description = 차단한 사용자의 메시지는 기본적으로 "차단한 메시지" 행으로 접힙니다. 이 옵션을 켜면 이 기기에서 해당 행을 완전히 없앱니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.
 # Context: reading_chat
 reading-chat-reading-settings-hide-ignored-messages = 무시한 사용자의 메시지도 숨기기
 # Context: reading_chat
-reading-chat-reading-settings-hide-ignored-messages-description = 무시한 작성자도 로컬 필터에 포함합니다. 관계 상태를 알 수 없으면 메시지를 숨기지 않습니다.
+reading-chat-reading-settings-hide-ignored-messages-description = 무시한 사용자의 메시지도 "무시한 메시지" 행으로 접지 않고 완전히 없앱니다. 관계 상태를 알 수 없으면 메시지를 숨기거나 접지 않습니다.
 
 
 # Native sign-in form (email, password, MFA and QR code).
@@ -5196,3 +5287,27 @@ native-login-web-open = Discord 로그인 페이지 열기
 ## crates/ui/src/interface_ui.rs
 # Context: interface_tree
 interface-ui-empty = 이 플러그인은 아직 표시할 항목이 없습니다.
+
+group-add-title = DM에 친구 추가
+group-add-subtitle = 이 그룹에 추가할 친구를 선택하세요.
+group-add-full = 이 그룹은 최대 인원인 10명에 도달했습니다.
+group-add-confirm = 친구 추가
+server-privacy-title = 개인정보 보호 설정
+server-privacy-dms = 다이렉트 메시지
+server-privacy-dms-detail = 이 서버의 다른 멤버가 DM을 보낼 수 있도록 허용
+server-privacy-requests = 메시지 요청
+server-privacy-requests-detail = 모를 수도 있는 서버 멤버의 메시지를 필터링합니다.
+server-privacy-activity = 내 활동 공유
+server-privacy-activity-detail = 내가 사용하는 게임과 연결된 앱의 활동 정보(언제, 어떻게 참여하는지 포함)를 공유합니다.
+server-privacy-joining = 활동 참가
+server-privacy-joining-detail = 이 서버의 사용자가 내 활동에 참가할 수 있도록 허용합니다.
+server-privacy-done = 완료
+
+# Context: folded_messages
+timeline-folded-blocked-messages = 차단한 메시지 { $count }개
+# Context: folded_messages
+timeline-folded-ignored-messages = 무시한 메시지 { $count }개
+# Context: folded_messages
+timeline-folded-messages-show = 메시지 보기
+# Context: folded_messages
+timeline-folded-messages-hide = 메시지 숨기기

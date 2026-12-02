@@ -28,6 +28,10 @@ struct Preview {
 	scroll: Option<(f32, egui::Pos2)>,
 	/// Demo-only message hover position and whether Shift is held.
 	toolbar_hover: Option<(egui::Pos2, bool)>,
+	/// Demo-only primary click injected after the first frames, to open a popup.
+	click: Option<egui::Pos2>,
+	/// Input frames seen, counted in every mode so `--interactive` still gets the click.
+	inputs: u8,
 	/// Close settings on the first frame before presenting the conversation.
 	close_settings: bool,
 	requested: bool,
@@ -43,7 +47,7 @@ impl eframe::App for Preview {
 	}
 
 	fn raw_input_hook(&mut self, _: &egui::Context, raw_input: &mut egui::RawInput) {
-		if self.close_settings && self.frames == 0 {
+		if self.close_settings && self.inputs == 0 {
 			// The Chat settings page shares its route name with the timeline's semantic page.
 			// Close it first so this fixture reaches the conversation.
 			raw_input.events.push(egui::Event::Key {
@@ -64,6 +68,15 @@ impl eframe::App for Preview {
 					egui::Modifiers::NONE
 				}));
 		}
+		if let Some(at) = self.click.filter(|_| (4..=5).contains(&self.inputs)) {
+			raw_input.events.push(egui::Event::PointerMoved(at));
+			raw_input.events.push(egui::Event::PointerButton {
+				pos: at,
+				button: egui::PointerButton::Primary,
+				pressed: self.inputs == 4,
+				modifiers: egui::Modifiers::NONE,
+			});
+		}
 		if let Some((distance, at)) = self.scroll.filter(|_| (1..=3).contains(&self.frames)) {
 			raw_input.events.push(egui::Event::PointerMoved(at));
 			raw_input.events.push(egui::Event::MouseWheel {
@@ -74,6 +87,7 @@ impl eframe::App for Preview {
 				modifiers: egui::Modifiers::NONE,
 			});
 		}
+		self.inputs = self.inputs.saturating_add(1);
 	}
 
 	fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
@@ -297,6 +311,20 @@ fn prime_name_colors(state: &mut client_core::State) {
 		.apply_author_membership(model::Id(2), &[pink], None);
 }
 
+/// Gives the voice fixture's participants the synthetic name-color roles; Fern keeps none.
+fn prime_voice_roles(state: &mut client_core::State) {
+	prime_name_colors(state);
+	for (index, roles) in [
+		(0, vec![model::Id(201)]),
+		(1, vec![model::Id(202)]),
+		(3, vec![model::Id(201), model::Id(202)]),
+	] {
+		if let Some(member) = state.voice.roster[index].member.as_mut() {
+			member.roles = roles;
+		}
+	}
+}
+
 fn prime_profile(state: &mut client_core::State) {
 	if let Some(client_core::Command::EditProfile { user, request, .. }) = state.load_own_profile()
 	{
@@ -325,7 +353,8 @@ fn profile_card_role_ids() -> Vec<model::Id> {
 
 /// Puts four roles in the catalog in an order that is not top-of-hierarchy first.
 /// Reversing the stored list yields Member, Moderator, Guest, Owner.
-fn install_profile_roles(state: &mut client_core::State) {
+/// `owner` makes you the server owner, so you may assign the member's roles.
+fn install_profile_roles(state: &mut client_core::State, owner: bool) {
 	let mut permissions = test_support::permission_snapshot(state);
 	if let Some(guild) = permissions
 		.guilds
@@ -352,6 +381,9 @@ fn install_profile_roles(state: &mut client_core::State) {
 			role(102, 2, "Member", 0x2ECC71),
 		]);
 		guild.roles = Some(roles);
+		if owner {
+			guild.owner = state.user.as_ref().map(|own| own.id);
+		}
 	}
 	state
 		.permissions
@@ -370,6 +402,7 @@ fn prime_activities(state: &mut client_core::State, proxy_artwork: bool) {
 			name: name.into(),
 			details: details.map(Into::into),
 			state: state.map(Into::into),
+			large_text: None,
 			image: None,
 			small_image: None,
 			ends_at: None,
@@ -804,7 +837,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	let args: Vec<_> = std::env::args().skip(1).collect();
 	let value = |prefix: &str| args.iter().find_map(|arg| arg.strip_prefix(prefix));
 	if !args.iter().any(|arg| arg == "--demo") {
-		return Err("Usage: profile_preview --demo [--output=PATH.png | --smoke | --interactive] [--page=stickers|slash-commands|slash-command-search|slash-command-options|profile|markdown|embeds|channel-links|channel-link-replies|profile-card|collectibles|member-tags|dm-tags|account|appearance|storage|updates|general|chat|language|notifications|keybinds|extensions|server|server-engagement|server-safety|server-emoji|server-stickers|server-members|server-roles|server-invites|server-integrations|server-audit-log] [--command=help|weather] [--themes] [--extension=ID] [--thumbnail] [--proxy-artwork] [--width=1120] [--height=760] [--scroll=PIXELS] [--toolbar-hover=normal|shift] [--close-settings] [--name-colors] [--keybinds-custom] [--light] [--toasts] [--compact] [--transparency=0..100]".into());
+		return Err("Usage: profile_preview --demo [--output=PATH.png | --smoke | --interactive] [--page=stickers|slash-commands|slash-command-search|slash-command-options|profile|markdown|embeds|channel-links|channel-link-replies|profile-card|collectibles|member-tags|dm-tags|account|appearance|storage|updates|general|chat|language|notifications|keybinds|extensions|server|server-engagement|server-safety|server-emoji|server-stickers|server-members|server-roles|server-invites|server-integrations|server-audit-log] [--command=help|weather] [--themes] [--extension=ID] [--thumbnail] [--proxy-artwork] [--width=1120] [--height=760] [--scroll=PIXELS] [--toolbar-hover=normal|shift] [--close-settings] [--name-colors] [--voice-roles] [--keybinds-custom] [--keybinds-side] [--light] [--toasts] [--compact] [--transparency=0..100]".into());
 	}
 	let smoke = args.iter().any(|arg| arg == "--smoke");
 	let interactive = args.iter().any(|arg| arg == "--interactive");
@@ -837,7 +870,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "storage"
 			| "updates"
 			| "general"
-			| "chat" | "language"
+			| "chat"
+			| "language"
 			| "notifications"
 			| "keybinds"
 			| "extensions"
@@ -851,7 +885,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "server-invites"
 			| "server-integrations"
 			| "server-audit-log"
-			| "forum" | "forum-post"
+			| "forum"
+			| "forum-post"
 			| "forum-gallery"
 			| "forum-settings"
 			| "friends"
@@ -885,8 +920,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 		page = "chat".into();
 	}
 	let name_colors = args.iter().any(|arg| arg == "--name-colors");
-	let close_settings =
-		toolbar_hover.is_some() || name_colors || args.iter().any(|arg| arg == "--close-settings");
+	// --voice-roles shows the offline voice fixture with colored roles on its participants.
+	let voice_roles = args.iter().any(|arg| arg == "--voice-roles");
+	// --voice-ptt shows the same fixture holding push-to-talk, so the local speaking ring
+	// the desktop poll derives renders offline. Synthetic state; no transport or device.
+	let voice_ptt = args.iter().any(|arg| arg == "--voice-ptt");
+	// `--click=X,Y` presses the primary button there; `--manage-roles` makes you the owner.
+	let click = value("--click=")
+		.map(|at| {
+			let (x, y) = at.split_once(',').ok_or("Click must be X,Y")?;
+			Ok::<_, Box<dyn std::error::Error>>(egui::pos2(x.parse()?, y.parse()?))
+		})
+		.transpose()?;
+	let manage_roles = args.iter().any(|arg| arg == "--manage-roles");
+	let close_settings = toolbar_hover.is_some()
+		|| name_colors
+		|| voice_roles
+		|| voice_ptt
+		|| args.iter().any(|arg| arg == "--close-settings");
 	let forum_tags: Vec<_> = value("--tags=")
 		.map(|list| {
 			list.split(',')
@@ -960,6 +1011,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			};
 			if toolbar_hover.is_some() || close_settings {
 				state = test_support::chat_demo_state();
+			}
+			if voice_roles || voice_ptt {
+				state = test_support::voice_demo_state();
+				prime_voice_roles(&mut state);
 			}
 			if name_colors {
 				prime_name_colors(&mut state);
@@ -1150,6 +1205,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			messaging.startup_available = platform::startup::available();
 			messaging.startup_enabled = args.iter().any(|arg| arg == "--startup-enabled");
 			messaging.startup_minimized = args.iter().any(|arg| arg == "--startup-minimized");
+			if voice_ptt {
+				messaging.voice_push_to_talk = true;
+				messaging.voice_ptt_active = true;
+				// Mirror the desktop poll's push-to-talk presentation so the fixture lights
+				// the local ring only while an eligible transmission is open. The derivation
+				// itself is verified offline by the desktop voice poll test.
+				if let Some(call) = &state.voice.active
+					&& matches!(
+						call.phase,
+						client_core::voice::Phase::Connected | client_core::voice::Phase::Waiting
+					)
+					&& !call.muted
+					&& !call.deafened
+					&& !call.server_muted
+					&& !call.server_deafened
+					&& state.can_speak(call.channel)
+					&& let Some(own) = state.user.as_ref()
+				{
+					messaging.voice_speaking.push(own.id);
+				}
+			}
 			if page == "friends" {
 				messaging.preview_friends_tab(&friends_tab);
 			} else if page == "forum" {
@@ -1168,9 +1244,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			} else if matches!(
 				page.as_str(),
 				"member-tags"
-					| "dm-tags" | "dm-intro"
+					| "dm-tags"
+					| "dm-intro"
 					| "channel-intro"
-					| "post-intro" | "markdown"
+					| "post-intro"
+					| "markdown"
 					| "channel-links"
 					| "channel-link-replies"
 					| "embeds"
@@ -1252,7 +1330,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 				state.demo = false;
 				state.gateway_connected = true;
 				state.selected = Some(model::Id(20));
-				install_profile_roles(&mut state);
+				install_profile_roles(&mut state, manage_roles);
+				if manage_roles {
+					state.auth = client_core::auth::AuthState::Authenticated;
+				}
 				let mut user = test_support::message(1, model::Id(20)).author;
 				style_name(&mut user);
 				state.members = Some(model::MemberList {
@@ -1414,6 +1495,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 						},
 					];
 				}
+				if page == "keybinds" && args.iter().any(|arg| arg == "--keybinds-side") {
+					// Synthetic binding; no saved preference is read.
+					messaging.keybinds.push_to_talk = model::KeyChord::new("ControlRight", 0);
+				}
 				if page == "storage" {
 					// Synthetic measurements; the demo image worker keeps no disk cache.
 					messaging.image_cache_usage = Some([
@@ -1509,6 +1594,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 				frames: 0,
 				scroll,
 				toolbar_hover,
+				click,
+				inputs: 0,
 				close_settings,
 				requested: false,
 				screenshot: None,

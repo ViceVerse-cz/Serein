@@ -325,6 +325,19 @@ fn compact_artwork(
 	}
 	Ok(output)
 }
+/// Ten random lowercase letters and digits for an anonymised file name.
+fn random_stem() -> String {
+	const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+	let mut random = [0u8; 10];
+	if getrandom::fill(&mut random).is_err() {
+		// Without system randomness the name still must not reveal the original.
+		return "attachment".into();
+	}
+	random
+		.iter()
+		.map(|byte| char::from(ALPHABET[usize::from(*byte) % ALPHABET.len()]))
+		.collect()
+}
 fn previewable(filename: &str) -> bool {
 	filename.rsplit_once('.').is_some_and(|(_, extension)| {
 		matches!(
@@ -453,6 +466,8 @@ struct ExternalUploading {
 }
 #[derive(Default)]
 pub struct Uploads {
+	/// Rename files to random names as they are attached (`anonymous_upload_names`).
+	pub anonymise_names: bool,
 	external: Option<ExternalUploading>,
 	public_result: Option<Result<String, model::public_upload::Error>>,
 	image_draft: Option<String>,
@@ -543,6 +558,19 @@ impl Uploads {
 	}
 	pub fn selection_keys(&self) -> Vec<u64> {
 		self.selected.iter().map(|chosen| chosen.key).collect()
+	}
+	pub fn spoilers(&self) -> Vec<bool> {
+		self.selected
+			.iter()
+			.map(|chosen| chosen.source.spoiler())
+			.collect()
+	}
+	pub fn set_spoiler(&mut self, key: u64, spoiler: bool) {
+		if !self.busy()
+			&& let Some(chosen) = self.selected.iter_mut().find(|chosen| chosen.key == key)
+		{
+			chosen.source.set_spoiler(spoiler);
+		}
 	}
 	pub fn public_selection_key(&self, index: usize) -> Option<u64> {
 		self.selected.get(index).map(|chosen| chosen.key)
@@ -1103,7 +1131,14 @@ impl Uploads {
 			context.request_repaint_after(std::time::Duration::from_millis(100));
 		}
 	}
-	fn push(&mut self, source: Source, preview: Option<egui::ColorImage>) -> u64 {
+	fn push(&mut self, mut source: Source, preview: Option<egui::ColorImage>) -> u64 {
+		// Emoji and sticker artwork names are Serein's own, never the user's.
+		let artwork = ["emoji-", "sticker-"]
+			.iter()
+			.any(|prefix| source.filename().starts_with(prefix));
+		if self.anonymise_names && !artwork {
+			source.anonymise(&random_stem());
+		}
 		let key = self.next_key;
 		self.next_key += 1;
 		self.selected.push(Chosen {
@@ -1671,6 +1706,9 @@ mod tests {
 		let mut uploads = Uploads::default();
 		stage(&mut uploads, 1, a, 3);
 		stage(&mut uploads, 1, a, 4);
+		let keys = uploads.selection_keys();
+		uploads.set_spoiler(keys[1], true);
+		assert_eq!(uploads.spoilers(), [false, true]);
 		uploads.follow_conversation(1, Some(b), true, |_| true);
 		assert!(uploads.files().is_empty() && uploads.has_unsent());
 		assert!(uploads.take_source(1, a).is_none());
@@ -1692,7 +1730,12 @@ mod tests {
 		uploads.follow_conversation(1, Some(b), true, |_| true);
 		assert_eq!(uploads.files(), [("message.txt".to_owned(), 5)]);
 		uploads.follow_conversation(1, Some(a), true, |_| true);
-		assert_eq!(uploads.take_source(1, a).unwrap().len(), 2);
+		uploads.remove_at(0);
+		uploads.set_spoiler(keys[0], false); // A stale action cannot change the remaining file.
+		let sources = uploads.take_source(1, a).unwrap();
+		assert_eq!(sources.len(), 1);
+		assert_eq!(sources[0].size(), 4);
+		assert!(sources[0].spoiler());
 		assert!(uploads.take_notice().is_none());
 		uploads.follow_conversation(1, Some(b), true, |_| true);
 		assert_eq!(uploads.take_source(1, b).unwrap().len(), 1);
@@ -2036,6 +2079,7 @@ mod tests {
 		let (send, result) = mpsc::sync_channel(1);
 		let cancelled = Arc::new(AtomicBool::new(false));
 		let mut uploads = Uploads {
+			anonymise_names: false,
 			external: None,
 			public_result: None,
 			image_draft: None,

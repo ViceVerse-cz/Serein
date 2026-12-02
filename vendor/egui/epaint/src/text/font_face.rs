@@ -10,7 +10,7 @@ use skrifa::{GlyphId, MetadataProvider as _};
 use vello_cpu::{color, kurbo};
 
 use crate::{
-    ColorImage, TextOptions,
+    ColorImage, FontColorTransferFunction, TextOptions,
     text::{
         FontTweak, GlyphBitmap, VariationCoords,
         font_data::Blob,
@@ -151,7 +151,7 @@ impl FontCell {
             return None;
         }
 
-        let mut ctx = vello_cpu::RenderContext::new(width, height);
+        let mut ctx = vello_cpu::RenderContext::new_with(width, height, render_settings());
         ctx.set_transform(kurbo::Affine::translate((-bounds.x0, -bounds.y0)));
         ctx.set_paint(color::OpaqueColor::<color::Srgb>::WHITE);
         ctx.fill_path(&path);
@@ -225,7 +225,8 @@ impl FontCell {
         );
         let coords: Vec<i16> = location.coords().iter().map(|c| c.to_bits()).collect();
 
-        let mut ctx = vello_cpu::RenderContext::new(canvas_size, canvas_size);
+        let mut ctx =
+            vello_cpu::RenderContext::new_with(canvas_size, canvas_size, render_settings());
         let mut resources = vello_cpu::Resources::new();
         ctx.set_paint(color::OpaqueColor::<color::Srgb>::WHITE);
         ctx.glyph_run(&mut resources, &font)
@@ -342,6 +343,7 @@ pub struct FontFace {
     font: FontCell,
     tweak: FontTweak,
     subpixel_binning: bool,
+    color_transfer_function: FontColorTransferFunction,
 
     /// The font as seen by `harfrust`, which caches its parsed GSUB/GPOS tables.
     shaper_font: harfrust::Font,
@@ -425,29 +427,37 @@ impl FontFace {
         })?;
 
         let subpixel_binning = tweak.subpixel_binning.unwrap_or(options.subpixel_binning);
+        let color_transfer_function = tweak
+            .color_transfer_function
+            .unwrap_or(options.color_transfer_function);
 
         Ok(Self {
             name,
             font,
             tweak,
             subpixel_binning,
+            color_transfer_function,
             shaper_font,
             glyph_id_cache: Default::default(),
             advance_width_cache: Default::default(),
         })
     }
 
-    /// Apply new [`TextOptions`]: hinting on/off and sub-pixel binning.
+    /// Apply new [`TextOptions`]: hinting on/off, sub-pixel binning and the coverage transfer.
     ///
-    /// Anything cached about glyph ids and advances stays valid, since neither affects them.
+    /// Anything cached about glyph ids and advances stays valid, since none affects them.
     pub(crate) fn set_options(&mut self, options: TextOptions) {
         let Self {
             font,
             tweak,
             subpixel_binning,
+            color_transfer_function,
             ..
         } = self;
         *subpixel_binning = tweak.subpixel_binning.unwrap_or(options.subpixel_binning);
+        *color_transfer_function = tweak
+            .color_transfer_function
+            .unwrap_or(options.color_transfer_function);
         let hinting_enabled = tweak.hinting.unwrap_or(options.font_hinting);
         font.with_dependent_mut(|_, font_data| {
             font_data.hinting_instance = hinting_enabled
@@ -656,6 +666,12 @@ impl FontFace {
         self.subpixel_binning
     }
 
+    /// The coverage transfer function for this face's outline glyphs.
+    #[inline]
+    pub(crate) fn color_transfer_function(&self) -> FontColorTransferFunction {
+        self.color_transfer_function
+    }
+
     /// Does this face draw `c` with a color glyph, e.g. a color emoji?
     pub(super) fn has_color_glyph_for(&mut self, c: char) -> bool {
         core::cfg_select! {
@@ -712,6 +728,18 @@ pub(crate) struct ShapedGlyph {
 
     /// CJK glyphs skip subpixel positioning to save atlas space.
     pub is_cjk: bool,
+}
+
+/// Rasterize glyphs on the calling thread.
+///
+/// If another crate enables the `multithreading` feature of `vello_cpu`,
+/// [`vello_cpu::RenderContext::new`] creates a new thread pool for every glyph,
+/// which is very slow.
+fn render_settings() -> vello_cpu::RenderSettings {
+    vello_cpu::RenderSettings {
+        num_threads: 0,
+        ..Default::default()
+    }
 }
 
 #[cfg(test)]

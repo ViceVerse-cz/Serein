@@ -592,22 +592,28 @@ impl Picker {
 	pub(crate) fn preview(&mut self) {
 		self.pending_open = true;
 	}
-	/// Fixture-only: open the GIFs tab at `section` (`""`, `favorites`, `trending` or a query).
+	/// Fixture-only: open the GIFs tab at `section` (`""`, `favorites`, `favorites:<query>`,
+	/// `trending` or a query).
 	#[cfg(any(test, feature = "demo"))]
 	pub(crate) fn preview_gifs(&mut self, section: &str) {
 		self.pending_open = true;
 		self.tab = Tab::Gifs;
 		self.gif_query.clear();
 		self.gif_changed_at = None;
-		self.gif_section = match section {
-			"" => GifSection::Home,
-			"favorites" => GifSection::Favorites,
-			"trending" => GifSection::Trending,
-			query => {
-				self.gif_query = query.to_owned();
-				GifSection::Home
-			}
-		};
+		if let Some(query) = section.strip_prefix("favorites:") {
+			self.gif_query = query.chars().take(64).collect();
+			self.gif_section = GifSection::Favorites;
+		} else {
+			self.gif_section = match section {
+				"" => GifSection::Home,
+				"favorites" => GifSection::Favorites,
+				"trending" => GifSection::Trending,
+				query => {
+					self.gif_query = query.chars().take(64).collect();
+					GifSection::Home
+				}
+			};
+		}
 	}
 	pub(crate) fn open_emojis(&mut self) {
 		self.pending_open = true;
@@ -654,6 +660,19 @@ impl Picker {
 				.map(|(index, _)| index),
 		);
 	}
+	fn open_tab(&mut self, tab: Tab, gif_favorites_first: bool) {
+		self.open = true;
+		self.tab = tab;
+		self.focus = true;
+		if gif_favorites_first
+			&& tab == Tab::Gifs
+			&& self.gif_section == GifSection::Home
+			&& self.gif_query.is_empty()
+		{
+			self.gif_section = GifSection::Favorites;
+		}
+	}
+
 	fn close_gifs(&mut self, state: &mut State, commands: &mut Vec<Command>) {
 		if self.reaction.is_some() {
 			return;
@@ -1050,9 +1069,13 @@ impl Picker {
 				if self.open && self.tab == tab {
 					self.open = false;
 				} else {
-					self.open = true;
-					self.tab = tab;
-					self.focus = true;
+					self.open_tab(
+						tab,
+						crate::interface_tweaks::on(
+							ui.ctx(),
+							extensions::InterfaceTweak::GifFavoritesFirst,
+						),
+					);
 				}
 			}
 		}
@@ -1350,11 +1373,19 @@ impl Picker {
 												colors.muted,
 											);
 											let (text, hint, label) = if gifs_tab {
-												(
-													&mut self.gif_query,
-													"emoji-picker-search-klipy",
-													"emoji-picker-search-gifs-label",
-												)
+												if self.gif_section == GifSection::Favorites {
+													(
+														&mut self.gif_query,
+														"emoji-picker-search-favorites",
+														"emoji-picker-search-favorites-label",
+													)
+												} else {
+													(
+														&mut self.gif_query,
+														"emoji-picker-search-klipy",
+														"emoji-picker-search-gifs-label",
+													)
+												}
 											} else if stickers_tab {
 												(
 													&mut self.stickers.query,
@@ -1380,9 +1411,10 @@ impl Picker {
 											if self.focus && clicking {
 												ui.ctx().request_repaint();
 											} else if self.focus
-												&& !ui.is_sizing_pass() && ui.ctx().memory(
-												|memory| memory.allows_interaction(ui.layer_id()),
-											) {
+												&& !ui.is_sizing_pass()
+												&& ui.ctx().memory(|memory| {
+													memory.allows_interaction(ui.layer_id())
+												}) {
 												ui.memory_mut(|memory| {
 													memory.request_focus(search_id)
 												});
@@ -1403,8 +1435,10 @@ impl Picker {
 											);
 											if search.changed() {
 												if gifs_tab {
-													self.gif_changed_at =
-														Some(ui.input(|i| i.time));
+													if self.gif_section != GifSection::Favorites {
+														self.gif_changed_at =
+															Some(ui.input(|i| i.time));
+													}
 												} else if !stickers_tab {
 													self.filter();
 												}
@@ -1437,8 +1471,8 @@ impl Picker {
 											.button(crate::i18n::translate(
 												"emoji-picker-popup-retry-sticker-packs",
 											))
-											.clicked() && let Some(command) =
-											state.request_sticker_packs()
+											.clicked()
+											&& let Some(command) = state.request_sticker_packs()
 										{
 											commands.push(command);
 										}
@@ -1520,8 +1554,8 @@ impl Picker {
 															);
 														if ui.is_rect_visible(tab) {
 															if active
-																|| response.hovered() || response
-																.has_focus()
+																|| response.hovered()
+																|| response.has_focus()
 															{
 																ui.painter().rect_filled(
 																	tab,
@@ -1643,6 +1677,7 @@ impl Picker {
 														)
 													})
 													.inner;
+												crate::emoji::copy_markup_menu(&response, &text);
 												let response = if enabled {
 													response
 												} else {
@@ -1697,7 +1732,8 @@ impl Picker {
 									ui.add_space(6.0);
 									let columns = ((ui.available_width() - 12.0) / CELL)
 										.floor()
-										.clamp(1.0, 12.0) as usize;
+										.clamp(1.0, 12.0)
+										as usize;
 									self.custom.update(state, self.server, &self.query);
 									let custom = &self.custom;
 									let unicode = if searching || self.server.is_none() {
@@ -1834,6 +1870,9 @@ impl Picker {
 																	},
 																)
 																.inner;
+															crate::emoji::copy_markup_menu(
+																&response, &text,
+															);
 															let response = if !enabled {
 																response.on_hover_text(
 																	unavailable.unwrap_or_else(
@@ -2072,8 +2111,13 @@ impl Picker {
 		selected
 	}
 
-	/// Which GIF view is shown; typing pauses briefly before a search fires.
+	/// Which GIF view is shown; typing pauses briefly before a remote search fires, while
+	/// favorites filter locally on each keystroke.
 	fn gif_mode(&mut self, ui: &egui::Ui) -> GifMode {
+		if self.gif_section == GifSection::Favorites {
+			self.gif_changed_at = None;
+			return GifMode::Favorites;
+		}
 		let now = ui.input(|i| i.time);
 		if let Some(at) = self.gif_changed_at {
 			if now - at >= GIF_DEBOUNCE {
@@ -2182,18 +2226,45 @@ impl Picker {
 								),
 							);
 						} else {
-							let grid_action = gif_grid(
-								ui,
-								"favorites",
-								&state.gifs.favorites,
-								state,
-								avatars,
-								colors,
-								demo,
-								hovered,
-							);
-							if grid_action.is_some() {
-								action = grid_action;
+							let typed = self.gif_query.trim();
+							let filtered: Vec<model::Gif>;
+							let gifs: &[model::Gif] = if typed.is_empty() {
+								&state.gifs.favorites
+							} else {
+								let terms: Vec<String> =
+									typed.split_whitespace().map(str::to_lowercase).collect();
+								filtered = state
+									.gifs
+									.favorites
+									.iter()
+									.filter(|gif| gif_matches_favorite_query(gif, &terms))
+									.cloned()
+									.collect();
+								&filtered
+							};
+							if gifs.is_empty() {
+								crate::design::empty_state(
+									ui,
+									crate::icons::Icon::Star,
+									&crate::i18n::translate("emoji-picker-gif-body-no-gifs-found"),
+									&crate::i18n::translate(
+										"emoji-picker-gif-body-try-a-different-search-term",
+									),
+								);
+							} else {
+								let grid_action = gif_grid(
+									ui,
+									("favorites", typed),
+									gifs,
+									state,
+									avatars,
+									colors,
+									demo,
+									hovered,
+								);
+								if grid_action.is_some() {
+									action = grid_action;
+								}
 							}
 						}
 					}
@@ -2442,6 +2513,10 @@ fn gif_home(
 		.show(ui, |ui| {
 			let width = ui.available_width();
 			let column = (width - TILE_GAP) / 2.0;
+			// Prefetch artwork one row ahead of the viewport so scrolling stays smooth.
+			let load_rect = ui
+				.clip_rect()
+				.expand2(egui::vec2(0.0, TILE_HEIGHT + TILE_GAP));
 			let (area, _) = ui.allocate_exact_size(egui::vec2(width, total), egui::Sense::hover());
 			let cell = |index: usize| {
 				let (col, row) = (index % 2, index / 2);
@@ -2481,12 +2556,17 @@ fn gif_home(
 			}
 			for (index, category) in categories.iter().enumerate() {
 				let rect = cell(index + 2);
-				// Only visible tiles fetch artwork; the rest stay flat until scrolled into view.
-				let art = category
-					.preview
-					.as_deref()
-					.filter(|_| ui.is_rect_visible(rect))
-					.and_then(|preview| avatars.preview_texture(ui.ctx(), preview, demo));
+				// Overscan tiles warm their artwork without advancing playback.
+				let art = category.preview.as_deref().and_then(|preview| {
+					if !rect.intersects(load_rect) {
+						None
+					} else if ui.is_rect_visible(rect) {
+						avatars.preview_texture(ui.ctx(), preview, demo)
+					} else {
+						avatars.warm_preview(preview, demo);
+						None
+					}
+				});
 				if tile(ui, rect, &category.name, None, art, index + 2, colors).clicked() {
 					chosen = Some(GifSection::Category(category.name.clone()));
 				}
@@ -2559,6 +2639,8 @@ fn gif_grid(
 		.show(ui, |ui| {
 			let width = ui.available_width();
 			let column = (width - TILE_GAP) / 2.0;
+			// Prefetch artwork one row ahead of the viewport so scrolling stays smooth.
+			let load_rect = ui.clip_rect().expand2(egui::vec2(0.0, 320.0));
 			let mut heights = [0.0f32; 2];
 			let mut placed = Vec::with_capacity(gifs.len());
 			for gif in gifs {
@@ -2578,7 +2660,12 @@ fn gif_grid(
 					),
 					egui::vec2(column, height),
 				);
+				if !rect.intersects(load_rect) {
+					continue;
+				}
+				// Overscan tiles load ahead without playing until they scroll into view.
 				if !ui.is_rect_visible(rect) {
+					avatars.warm_gif(ui.ctx(), gif, demo);
 					continue;
 				}
 				let id = ui.scope_id().with(("gif", &gif.url));
@@ -2588,20 +2675,21 @@ fn gif_grid(
 					egui::Vec2::splat(26.0),
 				);
 				let favorite = state.is_gif_favorite(gif);
-				let lifted = response.hovered() || response.has_focus();
-				let star = if lifted || favorite {
-					Some(ui.interact(
-						star_rect,
-						id.with("star"),
-						if state.gifs.sync_pending.is_none() {
-							egui::Sense::click()
-						} else {
-							egui::Sense::hover()
-						},
-					))
-				} else {
-					None
-				};
+				let can_favorite = state.gifs.sync_pending.is_none();
+				// Keep the star's hit target registered when it takes hover from the tile.
+				let star = ui.interact(
+					star_rect,
+					id.with("star"),
+					if can_favorite {
+						egui::Sense::click()
+					} else {
+						egui::Sense::hover()
+					},
+				);
+				let lifted = response.hovered()
+					|| star.hovered()
+					|| response.has_focus()
+					|| star.has_focus();
 				match avatars.gif_texture(ui.ctx(), gif, demo) {
 					Some(texture) => paint_cover(ui, rect, texture, 8),
 					// Clips and Discord-hosted favorites keep the tile placeholder until painted.
@@ -2630,7 +2718,7 @@ fn gif_grid(
 						gif.title.clone()
 					});
 				}
-				if let Some(star) = &star {
+				if lifted || favorite {
 					let hot = star.hovered() || star.has_focus();
 					ui.painter().rect_filled(
 						star_rect,
@@ -2643,15 +2731,15 @@ fn gif_grid(
 						(crate::icons::Icon::Star, egui::Color32::WHITE)
 					};
 					crate::icons::paint(ui.painter(), icon, star_rect.shrink(5.0), color);
-					star.widget_info(|| {
-						egui::WidgetInfo::selected(
-							egui::Role::CheckBox,
-							state.gifs.sync_pending.is_none(),
-							favorite,
-							crate::i18n::translate("emoji-picker-gif-grid-favorite"),
-						)
-					});
 				}
+				star.widget_info(|| {
+					egui::WidgetInfo::selected(
+						egui::Role::CheckBox,
+						can_favorite,
+						favorite,
+						crate::i18n::translate("emoji-picker-gif-grid-favorite"),
+					)
+				});
 				let label = if gif.title.is_empty() {
 					crate::i18n::translate("emoji-picker-gif-grid-send-gif")
 				} else {
@@ -2663,9 +2751,12 @@ fn gif_grid(
 				};
 				response
 					.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-				if star.as_ref().is_some_and(|star| star.clicked()) {
+				if star.clicked() {
 					action = Some(GifAction::Toggle(gif.clone()));
-				} else if response.clicked() && !star.as_ref().is_some_and(|s| s.hovered()) {
+				} else if response.clicked()
+					&& !(response.clicked_by(egui::PointerButton::Primary)
+						&& star.contains_pointer())
+				{
 					action = Some(GifAction::Send(gif.url.clone()));
 				}
 			}
@@ -2749,9 +2840,383 @@ fn cell(
 	response
 }
 
+fn hex_nibble(byte: u8) -> Option<u8> {
+	match byte {
+		b'0'..=b'9' => Some(byte - b'0'),
+		b'a'..=b'f' => Some(byte - b'a' + 10),
+		b'A'..=b'F' => Some(byte - b'A' + 10),
+		_ => None,
+	}
+}
+
+fn percent_decode_lossy(input: &str) -> std::borrow::Cow<'_, str> {
+	if !input.contains('%') {
+		return input.into();
+	}
+	let bytes = input.as_bytes();
+	let mut out = Vec::with_capacity(bytes.len());
+	let mut i = 0;
+	while i < bytes.len() {
+		if bytes[i] == b'%'
+			&& i + 2 < bytes.len()
+			&& let (Some(hi), Some(lo)) = (hex_nibble(bytes[i + 1]), hex_nibble(bytes[i + 2]))
+		{
+			out.push((hi << 4) | lo);
+			i += 3;
+		} else {
+			out.push(bytes[i]);
+			i += 1;
+		}
+	}
+	String::from_utf8_lossy(&out).into_owned().into()
+}
+
+fn strip_media_extension(segment: &str) -> &str {
+	const EXTENSIONS: [&str; 10] = [
+		"gif", "webp", "mp4", "webm", "png", "jpg", "jpeg", "apng", "avif", "mov",
+	];
+	let Some((stem, ext)) = segment.rsplit_once('.') else {
+		return segment;
+	};
+	if !stem.is_empty()
+		&& EXTENSIONS
+			.iter()
+			.any(|known| ext.eq_ignore_ascii_case(known))
+	{
+		stem
+	} else {
+		segment
+	}
+}
+
+/// Descriptive last path segment (slug or filename stem) of a GIF URL, excluding scheme,
+/// hostname, query parameters and common media extensions so synced favorites without a
+/// title remain searchable without matching hosts or signed query tokens.
+fn gif_url_slug(url: &str) -> Option<String> {
+	let without_query = url.split(['?', '#']).next()?;
+	let path = if let Some((_, rest)) = without_query.split_once("://") {
+		let (_, path) = rest.split_once('/')?;
+		path
+	} else {
+		without_query
+	};
+	let segment = path.rsplit('/').find(|part| !part.is_empty())?;
+	// Decode first: an encoded dot (`party%2Egif`) must still lose its media extension.
+	let decoded = percent_decode_lossy(segment);
+	let lower = strip_media_extension(&decoded).to_lowercase();
+	(!lower.is_empty()).then_some(lower)
+}
+
+fn gif_matches_favorite_query(gif: &model::Gif, terms: &[String]) -> bool {
+	let title = gif.title.to_lowercase();
+	let url_slug = gif_url_slug(&gif.url);
+	let preview_slug = (gif.preview != gif.url)
+		.then(|| gif_url_slug(&gif.preview))
+		.flatten();
+	terms.iter().all(|term| {
+		title.contains(term.as_str())
+			|| url_slug
+				.as_deref()
+				.is_some_and(|slug| slug.contains(term.as_str()))
+			|| preview_slug
+				.as_deref()
+				.is_some_and(|slug| slug.contains(term.as_str()))
+	})
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn gif_favorites_first_only_changes_a_fresh_gif_browse() {
+		for (tab, enabled, section, query, expected) in [
+			(Tab::Gifs, false, GifSection::Home, "", GifSection::Home),
+			(Tab::Gifs, true, GifSection::Home, "", GifSection::Favorites),
+			(
+				Tab::Gifs,
+				true,
+				GifSection::Trending,
+				"",
+				GifSection::Trending,
+			),
+			(Tab::Gifs, true, GifSection::Home, "cats", GifSection::Home),
+			(Tab::Emoji, true, GifSection::Home, "", GifSection::Home),
+		] {
+			let mut picker = Picker {
+				gif_section: section,
+				gif_query: query.into(),
+				..Default::default()
+			};
+			picker.open_tab(tab, enabled);
+			assert!(picker.open && picker.focus && picker.tab == tab);
+			assert!(picker.gif_section == expected);
+			assert_eq!(picker.gif_query, query);
+		}
+	}
+
+	#[test]
+	fn gif_favorites_search_filters_locally_by_title_and_url_slug_without_remote_requests() {
+		// An encoded dot still drops the media extension, so "gif" does not match every URL.
+		assert_eq!(
+			gif_url_slug("https://media.example/party%2Egif?x=1").as_deref(),
+			Some("party")
+		);
+		let ctx = egui::Context::default();
+		crate::emoji::install(&ctx).unwrap();
+		let mut state = test_support::demo_state();
+		let channel = state.selected.unwrap();
+		let titled = model::Gif {
+			id: "titled".into(),
+			title: "Happy dance".into(),
+			url: "https://tenor.com/view/synthetic-3-gif-1003".into(),
+			preview: "https://media.tenor.com/synthetic/3/tenor.png".into(),
+			width: 320,
+			height: 240,
+		};
+		let synced = model::Gif {
+			id: "synced".into(),
+			title: String::new(),
+			url: "https://cdn.discordapp.com/attachments/111/222/party%20parrot.gif?ex=deadbeef&hm=happy"
+				.into(),
+			preview: "https://media.discordapp.net/attachments/111/222/party%20parrot.gif?hm=happy"
+				.into(),
+			width: 300,
+			height: 300,
+		};
+		state.restore_gif_favorites(vec![titled.clone(), synced.clone()]);
+		// Match helper checks title and URL filename stem while ignoring host, path prefix,
+		// media extension and signed query tokens.
+		let matches = |gif: &model::Gif, query: &str| {
+			let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+			gif_matches_favorite_query(gif, &terms)
+		};
+		assert!(matches(&titled, "happy dance"));
+		assert!(!matches(&synced, "happy"));
+		assert!(matches(&synced, "party parrot"));
+		assert!(!matches(&synced, "discordapp"));
+		assert!(!matches(&synced, "attachments"));
+		assert!(!matches(&synced, "gif"));
+		// Typing inside Favorites filters the displayed grid locally with zero remote requests.
+		ctx.enable_accesskit();
+		let mut picker = Picker {
+			open: true,
+			focus: true,
+			channel: Some(channel),
+			generation: state.generation,
+			tab: Tab::Gifs,
+			gif_section: GifSection::Favorites,
+			..Picker::default()
+		};
+		let mut avatars = Avatars::default();
+		let mut commands = Vec::new();
+		let mut run = |picker: &mut Picker,
+		               state: &mut State,
+		               commands: &mut Vec<Command>,
+		               time: f64,
+		               events| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					time: Some(time),
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 700.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					picker.show(ui, state, channel, &mut avatars, commands);
+				},
+			);
+			let labels: Vec<String> = output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.map(|update| {
+					update
+						.nodes
+						.iter()
+						.filter_map(|(_, node)| node.label().map(str::to_owned))
+						.collect()
+				})
+				.unwrap_or_default();
+			let mut texts = Vec::new();
+			fn collect_texts(shape: &egui::Shape, out: &mut Vec<String>) {
+				match shape {
+					egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+					egui::Shape::Vec(shapes) => {
+						for child in shapes {
+							collect_texts(child, out);
+						}
+					}
+					_ => {}
+				}
+			}
+			for clipped in &output.shapes {
+				collect_texts(&clipped.shape, &mut texts);
+			}
+			output.drop_without_applying_deltas();
+			(labels, texts)
+		};
+		let favorite_label = crate::i18n::translate("emoji-picker-gif-grid-favorite");
+		let send_gif_label = crate::i18n::translate("emoji-picker-gif-grid-send-gif");
+		let empty_heading = crate::i18n::translate("emoji-picker-gif-body-no-gifs-found");
+		run(&mut picker, &mut state, &mut commands, 0.0, vec![]);
+		let (initial_labels, _) = run(&mut picker, &mut state, &mut commands, 0.05, vec![]);
+		assert_eq!(
+			initial_labels
+				.iter()
+				.filter(|label| label.as_str() == favorite_label)
+				.count(),
+			2
+		);
+		assert!(
+			initial_labels
+				.iter()
+				.any(|label| label.contains("Happy dance"))
+		);
+		run(
+			&mut picker,
+			&mut state,
+			&mut commands,
+			0.1,
+			vec![egui::Event::Text("parrot".into())],
+		);
+		// Past the remote debounce window, Favorites shows only the matching GIF and emits no `Command::Gifs`.
+		let (filtered_labels, filtered_texts) =
+			run(&mut picker, &mut state, &mut commands, 1.0, vec![]);
+		assert_eq!(picker.gif_query, "parrot");
+		assert_eq!(picker.gif_section, GifSection::Favorites);
+		assert_eq!(
+			filtered_labels
+				.iter()
+				.filter(|label| label.as_str() == favorite_label)
+				.count(),
+			1
+		);
+		assert!(filtered_labels.iter().any(|label| label == &send_gif_label));
+		assert!(
+			!filtered_labels
+				.iter()
+				.any(|label| label.contains("Happy dance"))
+		);
+		assert!(!filtered_texts.iter().any(|text| text == &empty_heading));
+		assert!(
+			!commands
+				.iter()
+				.any(|command| matches!(command, Command::Gifs { .. })),
+			"searching Favorites must not trigger a remote KLIPY search"
+		);
+		// Non-matching query renders the no-results state without emitting remote requests.
+		picker.gif_query = "no-such-favorite-xyz".into();
+		let (empty_labels, empty_texts) = run(&mut picker, &mut state, &mut commands, 2.0, vec![]);
+		assert_eq!(
+			empty_labels
+				.iter()
+				.filter(|label| label.as_str() == favorite_label)
+				.count(),
+			0
+		);
+		assert!(empty_texts.iter().any(|text| text == &empty_heading));
+		assert!(
+			!commands
+				.iter()
+				.any(|command| matches!(command, Command::Gifs { .. }))
+		);
+	}
+
+	#[test]
+	fn gif_favorite_star_stays_hovered_and_clicks_without_sending() {
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let state = test_support::demo_state();
+		let mut avatars = Avatars::default();
+		let gif = model::Gif {
+			id: "hover-result".into(),
+			title: "GIF result".into(),
+			url: "https://tenor.com/view/hover-result".into(),
+			preview: String::new(),
+			width: 300,
+			height: 200,
+		};
+		let favorite_label = crate::i18n::translate("emoji-picker-gif-grid-favorite");
+		let mut frame = |events| {
+			let mut hovered = None;
+			let mut action = None;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(400.0, 300.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					let colors = crate::design::palette(ui);
+					action = gif_grid(
+						ui,
+						"search-results",
+						std::slice::from_ref(&gif),
+						&state,
+						&mut avatars,
+						&colors,
+						true,
+						&mut hovered,
+					);
+				},
+			);
+			let accessible_star = output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.is_some_and(|update| {
+					update.nodes.iter().any(|(_, node)| {
+						node.label() == Some(favorite_label.as_str())
+							&& node.role() == egui::Role::CheckBox
+							&& node.toggled() == Some(egui::accesskit::Toggled::False)
+							&& node.supports_action(egui::accesskit::Action::Click)
+					})
+				});
+			output.drop_without_applying_deltas();
+			(hovered, action, accessible_star)
+		};
+
+		// The first result occupies the upper-left column of the 400-point grid.
+		let tile = egui::pos2(98.0, 65.0);
+		let star = egui::pos2(177.0, 19.0);
+		let (hovered, _, accessible_star) = frame(vec![]);
+		assert!(hovered.is_none());
+		assert!(
+			accessible_star,
+			"the star needs accessible metadata before hover"
+		);
+		let (hovered, _, _) = frame(vec![egui::Event::PointerMoved(tile)]);
+		assert_eq!(hovered.as_deref(), Some(gif.title.as_str()));
+		frame(vec![egui::Event::PointerMoved(star)]);
+		for _ in 0..4 {
+			let (hovered, action, _) = frame(vec![]);
+			assert_eq!(hovered.as_deref(), Some(gif.title.as_str()));
+			assert!(action.is_none());
+		}
+		let click = |pos, pressed| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		frame(vec![click(star, true)]);
+		assert!(
+			matches!(frame(vec![click(star, false)]).1, Some(GifAction::Toggle(selected)) if selected.url == gif.url)
+		);
+		frame(vec![egui::Event::PointerMoved(tile)]);
+		frame(vec![click(tile, true)]);
+		assert!(
+			matches!(frame(vec![click(tile, false)]).1, Some(GifAction::Send(url)) if url == gif.url)
+		);
+	}
+
 	#[test]
 	fn gif_favorite_loading_is_single_flight_and_video_placeholders_never_request_media() {
 		let ctx = egui::Context::default();
@@ -3618,6 +4083,7 @@ mod tests {
 			}],
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(2),
 				guild: None,

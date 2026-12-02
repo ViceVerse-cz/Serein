@@ -1,7 +1,7 @@
 //! Linux ownership: one portal session and one bounded media pipeline, no recorder.
 use super::{
-	AudioChunk, EncodedFrame, MAX_ENCODED_BYTES, Settings, SourceId, audio_linux, encode_pixels,
-	encoder,
+	AudioChunk, EncodedFrame, MAX_ENCODED_BYTES, Settings, Source, SourceId, audio_linux,
+	encode_pixels, encoder,
 	gstreamer::{self as capture, Capture, Gpu, Mode},
 	portal_linux::Portal,
 	preview_frame,
@@ -111,14 +111,165 @@ use std::{
 	time::{Duration, Instant},
 };
 
-pub(super) fn x11_source(cursor: bool) -> Result<gst::Element, &'static str> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct X11Region {
+	pub x: u16,
+	pub y: u16,
+	pub width: u16,
+	pub height: u16,
+}
+
+impl X11Region {
+	pub fn pack(self) -> u64 {
+		(u64::from(self.x) << 48)
+			| (u64::from(self.y) << 32)
+			| (u64::from(self.width) << 16)
+			| u64::from(self.height)
+	}
+
+	pub fn unpack(packed: u64) -> Option<Self> {
+		let region = Self {
+			x: (packed >> 48) as u16,
+			y: (packed >> 32) as u16,
+			width: (packed >> 16) as u16,
+			height: packed as u16,
+		};
+		(region.width > 0 && region.height > 0).then_some(region)
+	}
+}
+
+pub(super) struct X11Monitor {
+	pub name: String,
+	pub primary: bool,
+	pub region: X11Region,
+}
+
+#[allow(unsafe_code)] // Narrow Xlib/XRandR query on a private, short-lived display connection.
+pub(super) fn x11_monitors() -> Vec<X11Monitor> {
+	use x11_dl::{xlib::Xlib, xrandr::Xrandr};
+	let (Ok(xlib), Ok(xrandr)) = (Xlib::open(), Xrandr::open()) else {
+		return Vec::new();
+	};
+	let mut monitors = Vec::new();
+	// SAFETY: a private display connection, opened and closed here; every pointer XRandR
+	// returns is checked for null and freed with its matching function before closing.
+	unsafe {
+		let display = (xlib.XOpenDisplay)(std::ptr::null());
+		if display.is_null() {
+			return monitors;
+		}
+		let root = (xlib.XDefaultRootWindow)(display);
+		let mut count = 0;
+		let info = (xrandr.XRRGetMonitors)(display, root, 1, &mut count);
+		if !info.is_null() {
+			for monitor in std::slice::from_raw_parts(info, count.max(0) as usize) {
+				let (Ok(x), Ok(y), Ok(width), Ok(height)) = (
+					u16::try_from(monitor.x),
+					u16::try_from(monitor.y),
+					u16::try_from(monitor.width),
+					u16::try_from(monitor.height),
+				) else {
+					continue;
+				};
+				if width == 0 || height == 0 {
+					continue;
+				}
+				let atom = (xlib.XGetAtomName)(display, monitor.name);
+				let name = if atom.is_null() {
+					String::new()
+				} else {
+					let name = std::ffi::CStr::from_ptr(atom)
+						.to_string_lossy()
+						.into_owned();
+					(xlib.XFree)(atom.cast());
+					name
+				};
+				monitors.push(X11Monitor {
+					name,
+					primary: monitor.primary != 0,
+					region: X11Region {
+						x,
+						y,
+						width,
+						height,
+					},
+				});
+			}
+			(xrandr.XRRFreeMonitors)(info);
+		}
+		(xlib.XCloseDisplay)(display);
+	}
+	order_monitors(&mut monitors);
+	monitors
+}
+
+fn order_monitors(monitors: &mut Vec<X11Monitor>) {
+	monitors.sort_by(|a, b| {
+		let key = |m: &X11Monitor| (m.region.x, m.region.y, m.region.width, m.region.height);
+		(key(a), &a.name).cmp(&(key(b), &b.name))
+	});
+	monitors.dedup_by_key(|monitor| monitor.region);
+}
+
+pub(super) fn x11_sources(monitors: Vec<X11Monitor>) -> Vec<Source> {
+	let mut sources = Vec::new();
+	let (mut width, mut height) = (0, 0);
+	for (index, monitor) in monitors.iter().enumerate() {
+		let region = monitor.region;
+		width = width.max(u32::from(region.x) + u32::from(region.width));
+		height = height.max(u32::from(region.y) + u32::from(region.height));
+		let mut name = format!("Monitor {}", index + 1);
+		if !monitor.name.is_empty() {
+			name.push_str(&format!(" · {}", monitor.name));
+		}
+		name.push_str(&format!(" · {}×{}", region.width, region.height));
+		if monitor.primary {
+			name.push_str(" · primary");
+		}
+		name.push_str(" · X11");
+		sources.push(Source {
+			id: SourceId::Display(region.pack()),
+			name,
+			width: region.width.into(),
+			height: region.height.into(),
+			refresh_hz: 0,
+		});
+	}
+	let name = match monitors.len() {
+		0 => "Entire X11 desktop · all monitors · no portal".to_owned(),
+		1 => return sources,
+		2 => format!("Both monitors · {width}×{height} · X11"),
+		count => format!("All {count} monitors · {width}×{height} · X11"),
+	};
+	sources.push(Source {
+		id: SourceId::X11Desktop,
+		name,
+		width,
+		height,
+		refresh_hz: 0,
+	});
+	sources
+}
+
+pub(super) fn x11_source(
+	cursor: bool,
+	region: Option<X11Region>,
+) -> Result<gst::Element, &'static str> {
 	// winit initializes Xlib threading when opening the desktop's X11 connection,
 	// before this source is started by the capture worker.
-	gst::ElementFactory::make("ximagesrc")
+	let source = gst::ElementFactory::make("ximagesrc")
 		.property("show-pointer", cursor)
 		.property("use-damage", false)
 		.build()
-		.map_err(|_| "X11 capture requires the GStreamer Good plugins (gst-plugins-good)")
+		.map_err(|_| "X11 capture requires the GStreamer Good plugins (gst-plugins-good)")?;
+	if let Some(region) = region {
+		let (x, y) = (u32::from(region.x), u32::from(region.y));
+		source.set_property("startx", x);
+		source.set_property("starty", y);
+		source.set_property("endx", x + u32::from(region.width) - 1);
+		source.set_property("endy", y + u32::from(region.height) - 1);
+	}
+	Ok(source)
 }
 
 #[allow(clippy::too_many_arguments)] // The existing worker's bounded media outputs.
@@ -137,9 +288,20 @@ pub(super) fn run(
 	captured: Arc<AtomicBool>,
 	wake: &impl Fn(),
 ) -> Result<(), &'static str> {
-	let direct = settings.source == SourceId::X11Desktop && x11_session();
+	let region = match settings.source {
+		SourceId::Display(packed) if x11_session() => X11Region::unpack(packed),
+		_ => None,
+	};
+	let direct = (settings.source == SourceId::X11Desktop || region.is_some()) && x11_session();
 	if (!direct && settings.source != SourceId::Portal) || !settings.valid() {
 		return Err("Choose a source with the Linux screen picker");
+	}
+	if region.is_some_and(|region| {
+		!x11_monitors()
+			.iter()
+			.any(|monitor| monitor.region == region)
+	}) {
+		return Err("That monitor moved or was disconnected. Pick it again.");
 	}
 	gst::init().map_err(|_| "GStreamer is unavailable")?;
 	// This runtime belongs to the existing media worker, never the render thread.
@@ -158,7 +320,10 @@ pub(super) fn run(
 		// (logical) coordinates and xdg-desktop-portal-hyprland omits it, so it is only a
 		// first guess: the source's negotiated caps, in pixels, decide below.
 		let bound = settings;
-		let mut source_size = portal.as_ref().and_then(|portal| portal.size);
+		let mut source_size = portal
+			.as_ref()
+			.and_then(|portal| portal.size)
+			.or_else(|| region.map(|region| (u32::from(region.width), u32::from(region.height))));
 		let mut settings =
 			source_size.map_or(bound, |(width, height)| bound.fitted_to(width, height));
 		// Whether `source_size` came from the caps, so later changes are window resizes.
@@ -182,6 +347,9 @@ pub(super) fn run(
 			let mut noted_capture = false;
 			while let Some(&mode) = modes.get(mode_index) {
 				mode_index += 1;
+				if direct && mode.shares_gl_frames() {
+					continue;
+				}
 				if stop.load(Ordering::Acquire) || send.is_closed() {
 					return Ok(());
 				}
@@ -218,7 +386,7 @@ pub(super) fn run(
 					source.set_property("max-buffers", 4i32);
 					source
 				} else {
-					x11_source(settings.cursor)?
+					x11_source(settings.cursor, region)?
 				};
 				let probe = source.clone();
 				let capacity = send.clone();
@@ -298,7 +466,8 @@ pub(super) fn run(
 						// a resized window must settle so a drag does not restart the encoder on
 						// every step.
 						if !measured
-							|| failed || resized.is_some_and(|(_, at)| at.elapsed() >= RESIZE_SETTLE)
+							|| failed
+							|| resized.is_some_and(|(_, at)| at.elapsed() >= RESIZE_SETTLE)
 						{
 							measured = true;
 							source_size = Some(size);
@@ -550,6 +719,57 @@ fn negotiated_size(source: &gst::Element) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn mirrored_monitors_are_listed_once() {
+		let monitor = |name: &str, width, height| X11Monitor {
+			name: name.into(),
+			primary: false,
+			region: X11Region {
+				x: 0,
+				y: 0,
+				width,
+				height,
+			},
+		};
+		let mut monitors = vec![
+			monitor("DP-1", 1920, 1080),
+			monitor("DP-2", 1280, 720),
+			monitor("HDMI-1", 1920, 1080),
+		];
+		order_monitors(&mut monitors);
+		let names: Vec<_> = monitors.iter().map(|m| m.name.as_str()).collect();
+		assert_eq!(names, ["DP-2", "DP-1"]);
+	}
+
+	#[test]
+	fn x11_offers_each_monitor_and_both_together_at_their_real_size() {
+		let monitor = |x, primary| X11Monitor {
+			name: format!("OUT-{x}"),
+			primary,
+			region: X11Region {
+				x,
+				y: 0,
+				width: 1280,
+				height: 1024,
+			},
+		};
+		let sources = x11_sources(vec![monitor(0, true), monitor(1280, false)]);
+		assert_eq!(sources.len(), 3);
+		assert_eq!(
+			sources[1].id,
+			SourceId::Display(monitor(1280, false).region.pack())
+		);
+		let both = &sources[2];
+		assert_eq!(both.id, SourceId::X11Desktop);
+		assert_eq!((both.width, both.height), (2560, 1024));
+		assert!(both.name.starts_with("Both monitors"));
+		assert_eq!(x11_sources(vec![monitor(0, true)]).len(), 1);
+		assert_eq!(x11_sources(Vec::new())[0].id, SourceId::X11Desktop);
+		for region in [monitor(0, true).region, monitor(1280, false).region] {
+			assert_eq!(X11Region::unpack(region.pack()), Some(region));
+		}
+	}
 
 	#[test]
 	fn negotiated_size_reads_the_source_caps() {

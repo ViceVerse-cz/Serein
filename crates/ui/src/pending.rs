@@ -10,6 +10,7 @@ use crate::{attachments, design, icons};
 pub struct UploadFile {
 	pub bytes: u64,
 	pub preview: Option<egui::TextureHandle>,
+	pub spoiler: bool,
 }
 pub struct Upload {
 	pub nonce: String,
@@ -48,6 +49,9 @@ pub fn show(
 	let compact = compact || irc;
 	let upload = upload.filter(|upload| upload.nonce == pending.nonce);
 	let sending = pending.delivery == Delivery::Sending;
+	// Like the official client: a refused send is marked like a mention, in red, with its
+	// reason and the dismiss actions underneath.
+	let rejected = pending.delivery == Delivery::Rejected;
 	let artwork = pending.attachments.len() == 1
 		&& attachments::artwork_edge(&pending.attachments[0]).is_some();
 	let status = crate::i18n::translate(match pending.delivery {
@@ -56,7 +60,24 @@ pub fn show(
 		Delivery::Rejected => "pending-status-not-sent",
 		Delivery::Confirmed => "pending-status-sent",
 	});
-	egui::Frame::NONE
+	// Like a confirmed row, the gap above a group sits outside the row highlight.
+	if !compact {
+		ui.add_space(f32::from(gap - 2));
+	}
+	// A refused row reads as a normal message; only an in-flight row is faded.
+	let author = if rejected {
+		state
+			.user
+			.as_ref()
+			.and_then(|user| state.forum_author_colors(pending.channel, user.id, false, &[]))
+			.map_or(colors.text_strong, |role| {
+				design::role_name_color(role.primary, colors.chat, colors.text_strong)
+			})
+	} else {
+		colors.muted
+	};
+	let background = ui.painter().add(egui::Shape::Noop);
+	let row = egui::Frame::NONE
 		.inner_margin(egui::Margin {
 			left: 16,
 			right: 16,
@@ -65,7 +86,7 @@ pub fn show(
 			} else if compact {
 				1
 			} else {
-				gap
+				2
 			},
 			bottom: 1,
 		})
@@ -100,7 +121,7 @@ pub fn show(
 										),
 										15.5,
 									)
-									.color(colors.muted),
+									.color(author),
 								)
 								.truncate()
 								.selectable(false),
@@ -115,7 +136,7 @@ pub fn show(
 					);
 				} else {
 					ui.scope(|ui| {
-						ui.set_opacity(0.55);
+						ui.set_opacity(if rejected { 1.0 } else { 0.55 });
 						if let Some(user) = &state.user {
 							avatars.show(ui, user, 40.0, state.demo);
 						} else {
@@ -126,13 +147,11 @@ pub fn show(
 				ui.vertical(|ui| {
 					ui.set_width(ui.available_width());
 					let mut text_line = egui::Rect::NOTHING;
-					if !compact
-						|| matches!(pending.delivery, Delivery::Rejected | Delivery::Ambiguous)
-					{
-						ui.horizontal_wrapped(|ui| {
-							ui.spacing_mut().item_spacing.x = 8.0;
-							if !compact {
-								ui.label(
+					let header = |ui: &mut egui::Ui| {
+						ui.spacing_mut().item_spacing.x = 8.0;
+						if !compact {
+							ui.add(
+								egui::Label::new(
 									design::medium(
 										ui,
 										state.user.as_ref().map_or_else(
@@ -141,28 +160,35 @@ pub fn show(
 										),
 										15.5,
 									)
-									.color(colors.muted),
-								);
-							}
-							ui.label(RichText::new(&status).size(12.0).color(
-								if pending.delivery == Delivery::Rejected {
-									colors.danger
-								} else {
-									colors.muted
-								},
-							));
-						});
+									.color(author),
+								)
+								.truncate()
+								.selectable(false),
+							);
+						}
+						if !rejected {
+							ui.label(RichText::new(&status).size(12.0).color(colors.muted));
+						}
+					};
+					if !compact {
+						// The confirmed row's fixed header line, so confirmation does not shift text.
+						ui.allocate_ui_with_layout(
+							egui::vec2(ui.available_width(), crate::timeline::MESSAGE_LINE),
+							egui::Layout::left_to_right(egui::Align::Center),
+							header,
+						);
+					} else if pending.delivery == Delivery::Ambiguous {
+						ui.horizontal_wrapped(header);
 					}
 					if !pending.content.is_empty() {
 						ui.scope(|ui| {
-							ui.set_opacity(0.55);
+							ui.set_opacity(if rejected { 1.0 } else { 0.55 });
 							// Pending gray (or failure red) so confirmation visibly replaces the row.
-							ui.visuals_mut().override_text_color =
-								Some(if pending.delivery == Delivery::Rejected {
-									colors.danger
-								} else {
-									colors.muted
-								});
+							ui.visuals_mut().override_text_color = Some(if rejected {
+								colors.danger
+							} else {
+								colors.muted
+							});
 							// Source equality in FormatCache also handles a nonce hash collision.
 							let formatted = formats.get(
 								model::Id(egui::Id::unique(&pending.nonce).value()),
@@ -233,6 +259,8 @@ pub fn show(
 								upload_strip(ui, pending, upload, cancel);
 							});
 						}
+					} else if rejected {
+						rejection(ui, pending, &colors, restore, dismiss);
 					} else if !sending && pending.delivery != Delivery::Confirmed {
 						if pending.delivery == Delivery::Ambiguous {
 							ui.label(
@@ -270,6 +298,85 @@ pub fn show(
 				});
 			});
 		});
+	if rejected {
+		let rect = row.response.rect;
+		ui.painter().set(
+			background,
+			egui::Shape::rect_filled(rect, 0.0, design::row_highlight(ui, colors.danger, 0.10)),
+		);
+		ui.painter().rect_filled(
+			egui::Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())),
+			0.0,
+			colors.danger,
+		);
+	}
+}
+
+/// The refusal reason, then "Only you can see this" with link-style actions, as Discord shows a
+/// message its filters blocked.
+fn rejection(
+	ui: &mut egui::Ui,
+	pending: &Pending,
+	colors: &design::Palette,
+	restore: &mut Option<String>,
+	dismiss: &mut Option<String>,
+) {
+	ui.spacing_mut().item_spacing.y = 2.0;
+	let reason = pending.reason.map_or_else(
+		|| crate::i18n::translate("pending-status-not-sent"),
+		str::to_owned,
+	);
+	ui.horizontal_top(|ui| {
+		ui.spacing_mut().item_spacing.x = 6.0;
+		let (icon, _) = ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
+		icons::paint(
+			ui.painter(),
+			icons::Icon::ShieldWarning,
+			icon,
+			colors.danger,
+		);
+		ui.add(egui::Label::new(RichText::new(reason).size(14.0).color(colors.text)).wrap());
+	});
+	let link = |ui: &mut egui::Ui, key: &str| {
+		ui.add(
+			egui::Button::new(
+				RichText::new(crate::i18n::translate(key))
+					.size(13.0)
+					.color(colors.link),
+			)
+			.frame(false),
+		)
+		.on_hover_cursor(egui::CursorIcon::PointingHand)
+		.clicked()
+	};
+	let separator = |ui: &mut egui::Ui| {
+		ui.label(RichText::new("•").size(13.0).color(colors.muted));
+	};
+	ui.horizontal_wrapped(|ui| {
+		ui.spacing_mut().item_spacing.x = 4.0;
+		let (icon, _) = ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
+		icons::paint(ui.painter(), icons::Icon::EyeSlash, icon, colors.muted);
+		ui.label(
+			RichText::new(crate::i18n::translate(
+				"timeline-show-with-scroll-only-you-can-see-this",
+			))
+			.size(13.0)
+			.color(colors.muted),
+		);
+		// The label carries its own trailing separator. A sticker cannot go back to the
+		// composer; dismissing is its only action.
+		if pending.sticker.is_none() {
+			if link(ui, "pending-show-restore-to-composer") {
+				*restore = Some(pending.nonce.clone());
+			}
+			separator(ui);
+			if link(ui, "timeline-show-with-scroll-dismiss-message") {
+				*dismiss = Some(pending.nonce.clone());
+			}
+		} else if link(ui, "timeline-show-with-scroll-dismiss-message") {
+			*restore = Some(pending.nonce.clone());
+		}
+	});
 }
 
 /// Image thumbnails in the confirmed-message grid, then one card per other file.
@@ -350,9 +457,13 @@ fn files(ui: &mut egui::Ui, pending: &Pending, upload: Option<&Upload>) {
 						if let Some(file) = file(index) {
 							ui.add(
 								egui::Label::new(
-									RichText::new(attachments::format_size(file.bytes))
-										.size(12.0)
-										.color(colors.muted),
+									RichText::new(if file.spoiler {
+										crate::i18n::translate("attachments-spoiler-label")
+									} else {
+										attachments::format_size(file.bytes)
+									})
+									.size(12.0)
+									.color(colors.muted),
 								)
 								.selectable(false),
 							);

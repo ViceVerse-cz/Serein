@@ -151,12 +151,15 @@ pub struct State {
     /// See [`Self::set_clipboard_shortcuts`].
     clipboard_shortcuts: bool,
 
+    /// The IME cursor area that the IME was last told, if it still has it.
+    ///
+    /// Reset when the IME may have lost it, so that it is sent again.
     ime_cursor_rect_px: Option<egui::Rect>,
     old_ime_purpose: egui::IMEPurpose,
 
     // TODO(emilk): remove once we are on a winit with https://github.com/rust-windowing/winit/pull/4732
     #[cfg(target_os = "macos")]
-    scroll_momentum_monitor: Option<macos_scroll_momentum::ScrollMomentumMonitor>,
+    scroll_source_monitor: Option<macos_scroll_momentum::ScrollSourceMonitor>,
 
     /// Used by [`State::try_on_ime_processed_keyboard_input`] to track key
     /// release events that should be filtered out. See comments in that method
@@ -217,7 +220,7 @@ impl State {
             ime_cursor_rect_px: None,
             old_ime_purpose: egui::IMEPurpose::Normal,
             #[cfg(target_os = "macos")]
-            scroll_momentum_monitor: macos_scroll_momentum::ScrollMomentumMonitor::install(),
+            scroll_source_monitor: macos_scroll_momentum::ScrollSourceMonitor::install(),
             #[cfg(target_os = "windows")]
             pressed_processed_physical_keys: HashSet::new(),
         };
@@ -510,7 +513,10 @@ impl State {
                 };
 
                 self.egui_input.focused = focused;
-                if !focused {
+                if focused {
+                    // The IME may have forgotten the cursor area while the window was unfocused.
+                    self.ime_cursor_rect_px = None;
+                } else {
                     // Avoid sticky modifiers when focus is lost (egui clears its own copy too).
                     self.modifiers = egui::Modifiers::default();
                 }
@@ -612,7 +618,6 @@ impl State {
             | WindowEvent::Destroyed
             | WindowEvent::Occluded(_)
             | WindowEvent::Resized(_)
-            | WindowEvent::Moved(_)
             | WindowEvent::TouchpadPressure { .. }
             | WindowEvent::CloseRequested => EventResponse {
                 repaint: true,
@@ -621,6 +626,8 @@ impl State {
 
             // Things we completely ignore:
             WindowEvent::ActivationTokenDone { .. }
+            // No new frame needed: the compositor shows the last frame at the new position.
+            | WindowEvent::Moved(_)
             | WindowEvent::AxisMotion { .. }
             | WindowEvent::DoubleTapGesture { .. } => EventResponse {
                 repaint: false,
@@ -816,7 +823,12 @@ impl State {
             // [`winit::event::Ime::Enabled`] means different things in X11 and
             // Wayland, but it doesn't matter to us.
             // See <https://github.com/rust-windowing/winit/issues/2498>
-            winit::event::Ime::Enabled | winit::event::Ime::Disabled => {}
+            winit::event::Ime::Enabled => {
+                // A newly enabled IME doesn't know the cursor area yet. On Wayland, for example,
+                // enabling the text input resets its state.
+                self.ime_cursor_rect_px = None;
+            }
+            winit::event::Ime::Disabled => {}
             winit::event::Ime::Preedit(text, active_range_bytes) => {
                 let active_range_chars = match *active_range_bytes {
                     Some((start_bytes, end_bytes)) => {
@@ -880,10 +892,17 @@ impl State {
             return false;
         }
 
-        self.egui_input.events.push(egui::Event::MouseMoved(Vec2 {
+        let motion = Vec2 {
             x: delta.0 as f32,
             y: delta.1 as f32,
-        }));
+        };
+        // A client can suppress motion-only repaints. Keep the total delta without buffering
+        // every packet while the window is hidden or waiting for its next painted pass.
+        if let Some(egui::Event::MouseMoved(previous)) = self.egui_input.events.last_mut() {
+            *previous += motion;
+        } else {
+            self.egui_input.events.push(egui::Event::MouseMoved(motion));
+        }
         true
     }
 
@@ -1084,26 +1103,28 @@ impl State {
             let phase = to_egui_touch_phase(phase);
             let modifiers = self.modifiers;
 
-            // winit doesn't tell us what is driving the scroll, and collapses the macOS
-            // momentum phase into the regular `TouchPhase`, so we detect that ourselves.
+            // winit doesn't tell us what is driving the scroll, collapses the macOS
+            // momentum phase into the regular `TouchPhase`, and reports a phase-less wheel
+            // event as `TouchPhase::Moved`, so we detect that ourselves from the `NSEvent`.
+            // Precise deltas alone don't mean a trackpad: a mouse with smooth scrolling
+            // (e.g. Logitech Options+) sends them too, but without a gesture phase.
             // TODO(emilk): use `WindowEvent::MouseWheel::source` once we are on a winit
             // with https://github.com/rust-windowing/winit/pull/4732
             let source = cfg_select! {
                 target_os = "macos" => {
-                    if self
-                        .scroll_momentum_monitor
+                    match self
+                        .scroll_source_monitor
                         .as_ref()
-                        .is_some_and(|monitor| monitor.latest_scroll_event_is_momentum())
+                        .map(|monitor| monitor.latest_scroll_source())
                     {
-                        egui::MouseWheelSource::Momentum
-                    } else {
-                        // On macOS, only trackpads (and the Magic Mouse) report precise deltas:
-                        match unit {
+                        Some(source) if source != egui::MouseWheelSource::Unknown => source,
+                        // No monitor (not on the main thread): guess from the unit.
+                        _ => match unit {
                             egui::MouseWheelUnit::Point => egui::MouseWheelSource::Trackpad,
                             egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
                                 egui::MouseWheelSource::Wheel
                             }
-                        }
+                        },
                     }
                 }
                 _ => egui::MouseWheelSource::Unknown,
@@ -1179,8 +1200,17 @@ impl State {
                 } else if is_paste_command(self.modifiers, active_key) {
                     if let Some(contents) = self.clipboard.get().filter(|text| !text.is_empty()) {
                         let contents = contents.replace("\r\n", "\n");
+                        // Serein: screenshot tools (DMS on niri) offer the saved file's path as
+                        // text beside the image; send the image too so an app can attach it.
+                        // Only for a lone path, so rich copies (spreadsheet cells) stay text.
+                        let file_reference = is_file_reference(&contents);
                         if !contents.is_empty() {
                             self.egui_input.events.push(egui::Event::Paste(contents));
+                        }
+                        if file_reference && let Some(image) = self.clipboard.get_image() {
+                            self.egui_input
+                                .events
+                                .push(egui::Event::PasteImage(std::sync::Arc::new(image)));
                         }
                     } else if let Some(image) = self.clipboard.get_image() {
                         // No usable text on the clipboard (e.g. an image was copied with
@@ -1315,6 +1345,7 @@ impl State {
 
             profiling::scope!("set_ime_allowed");
             window.set_ime_allowed(allow_ime);
+            self.ime_cursor_rect_px = None;
         }
 
         if let Some(ime) = ime {
@@ -1324,6 +1355,7 @@ impl State {
 
                 window.set_ime_allowed(false);
                 window.set_ime_allowed(true);
+                self.ime_cursor_rect_px = None;
             }
 
             if ime.purpose != self.old_ime_purpose {
@@ -1333,9 +1365,10 @@ impl State {
 
             let pixels_per_point = pixels_per_point(&self.egui_ctx, window);
             let ime_cursor_rect_px = pixels_per_point * ime.cursor_rect;
-            if self.ime_cursor_rect_px != Some(ime_cursor_rect_px)
-                || self.egui_ctx.input(|i| !i.events.is_empty())
-            {
+            // Only when it changed, or the IME may have lost it. Calling `set_ime_cursor_area` in
+            // every frame would repaint in every frame on Wayland, where winit answers each call
+            // with an `Ime::Preedit`.
+            if self.ime_cursor_rect_px != Some(ime_cursor_rect_px) {
                 self.ime_cursor_rect_px = Some(ime_cursor_rect_px);
                 profiling::scope!("set_ime_cursor_area");
                 window.set_ime_cursor_area(
@@ -1526,13 +1559,16 @@ pub fn update_viewport_info(
         None
     };
 
-    let monitor_size = {
-        profiling::scope!("monitor_size");
+    let (monitor_size, monitor_refresh_rate) = {
+        profiling::scope!("monitor");
         if let Some(monitor) = window.current_monitor() {
             let size = monitor.size().to_logical::<f32>(pixels_per_point.into());
-            Some(egui::vec2(size.width, size.height))
+            let refresh_rate = monitor
+                .refresh_rate_millihertz()
+                .map(|millihertz| millihertz as f32 / 1000.0);
+            (Some(egui::vec2(size.width, size.height)), refresh_rate)
         } else {
-            None
+            (None, None)
         }
     };
 
@@ -1540,6 +1576,7 @@ pub fn update_viewport_info(
     viewport_info.native_pixels_per_point = Some(window.scale_factor() as f32);
 
     viewport_info.monitor_size = monitor_size;
+    viewport_info.monitor_refresh_rate = monitor_refresh_rate;
     viewport_info.inner_rect = inner_rect;
     viewport_info.outer_rect = outer_rect;
 
@@ -1595,6 +1632,39 @@ fn is_paste_command(modifiers: egui::Modifiers, keycode: egui::Key) -> bool {
     keycode == egui::Key::Paste
         || (modifiers.command_only() && keycode == egui::Key::V)
         || (cfg!(target_os = "windows") && modifiers.shift && keycode == egui::Key::Insert)
+}
+
+/// Serein: whether pasted text is one absolute path or `file://` URI for this OS.
+///
+/// A paste of such text is followed by [`egui::Event::PasteImage`] when the clipboard also
+/// holds an image.
+pub fn is_file_reference(text: &str) -> bool {
+    let text = text.trim_end();
+    !text.is_empty()
+        && !text.contains(['\n', '\t'])
+        && (text.starts_with("file://") || std::path::Path::new(text).is_absolute())
+}
+
+#[cfg(test)]
+mod paste_tests {
+    use super::is_file_reference;
+
+    /// Regression: a screenshot path pasted beside its image must not stop the image paste,
+    /// while ordinary, multi-line and multi-cell text must not trigger an image read.
+    #[test]
+    fn only_a_lone_file_path_or_uri_counts_as_a_file_reference() {
+        assert!(is_file_reference("file:///tmp/shot.png"));
+        assert!(is_file_reference("file:///tmp/shot.png\n"));
+        #[cfg(unix)]
+        assert!(is_file_reference("/home/a/Pictures/shot 1.png"));
+        #[cfg(windows)]
+        assert!(is_file_reference(r"C:\Users\a\Pictures\shot.png"));
+        assert!(!is_file_reference("look at this"));
+        assert!(!is_file_reference("shot.png"));
+        assert!(!is_file_reference("/tmp/a.png\n/tmp/b.png"));
+        assert!(!is_file_reference("file:///tmp/shot.png\tcaption"));
+        assert!(!is_file_reference(""));
+    }
 }
 
 fn translate_mouse_button(button: winit::event::MouseButton) -> Option<egui::PointerButton> {

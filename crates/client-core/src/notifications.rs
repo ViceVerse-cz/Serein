@@ -871,10 +871,12 @@ impl State {
 					|| old
 						.iter()
 						.map(|setting| setting.bytes() + 64)
-						.sum::<usize>() + entries
-						.iter()
-						.map(|setting| setting.bytes() + 64)
-						.sum::<usize>() > MAX_SETTINGS_BYTES
+						.sum::<usize>()
+						+ entries
+							.iter()
+							.map(|setting| setting.bytes() + 64)
+							.sum::<usize>()
+						> MAX_SETTINGS_BYTES
 					|| overrides.saturating_add(old_overrides) > MAX_NAV
 					|| keys.len() != entries.len()
 					|| entries.iter().any(|s| {
@@ -888,7 +890,8 @@ impl State {
 								.iter()
 								.map(|(id, _)| *id)
 								.collect::<BTreeSet<_>>()
-								.len() != s.channel_mute_until.len()
+								.len()
+								!= s.channel_mute_until.len()
 							|| s.channel_mute_until.iter().any(|(id, until)| {
 								*until < 0 || channels.get(id) != Some(&Some(true))
 							}) {
@@ -1127,7 +1130,8 @@ impl State {
 					> MAX_OBSERVED_BYTES
 			{
 				if let Some((channel, _, mention, covered, _)) = activity.observed.pop_front()
-					&& !covered && let Some(counts) = activity.observed_counts.get_mut(&channel)
+					&& !covered
+					&& let Some(counts) = activity.observed_counts.get_mut(&channel)
 				{
 					counts.0 -= 1;
 					counts.1 -= u32::from(mention);
@@ -1211,6 +1215,7 @@ mod tests {
 	use model::{Channel, Guild, Patch, User, permissions as p};
 	fn notification_state() -> State {
 		let owner = User {
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 			id: Id(2),
@@ -1237,6 +1242,7 @@ mod tests {
 				.into_iter()
 				.map(|id| Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: Some(Id(1)),
@@ -1622,6 +1628,7 @@ mod tests {
 
 	fn message(id: u64, channel: u64) -> Message {
 		let owner = User {
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 			id: Id(2),

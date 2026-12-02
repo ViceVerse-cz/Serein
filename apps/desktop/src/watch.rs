@@ -1,5 +1,6 @@
-//! Desktop ownership for watching one other participant's screen share. The choice is an
+//! Desktop ownership for one watched screen share. The choice is an
 //! explicit click; frames are decoded off the render thread and never written to disk.
+use crate::gpu_video::Wake;
 use client_core::{Command, Event, State, screen, voice};
 use discord_voice::{Identity, Status};
 use eframe::egui;
@@ -71,10 +72,11 @@ impl Scheduled {
 		let required = data.capacity().max(length);
 		while self.pending.len() >= 8
 			|| self.bytes
-				+ required + self
-				.latest
-				.as_ref()
-				.map_or(0, |(picture, _)| picture.data.capacity())
+				+ required
+				+ self
+					.latest
+					.as_ref()
+					.map_or(0, |(picture, _)| picture.data.capacity())
 				> DECODED_BUDGET
 		{
 			let Some((old, _)) = self.pending.pop_front() else {
@@ -89,6 +91,16 @@ impl Scheduled {
 		self.pending
 			.push_back((frame.picture.with_data(data), presentation));
 		true
+	}
+	/// When the ui next has something to show: `None` for now, else the deadline of the
+	/// earliest queued picture.
+	fn due(&self, now: Instant) -> Option<Instant> {
+		if self.latest.as_ref().is_some_and(|(_, fresh)| *fresh) {
+			return None;
+		}
+		let (_, stamp) = self.pending.front()?;
+		let deadline = stamp.deadline(now);
+		(stamp.is_current() && deadline > now).then_some(deadline)
 	}
 	fn advance(&mut self, now: Instant) -> Option<Instant> {
 		while let Some((_, stamp)) = self.pending.front() {
@@ -134,6 +146,40 @@ struct Live {
 	task: JoinHandle<()>,
 	events: watch::Receiver<Option<Notice>>,
 	frames: Arc<Mutex<Scheduled>>,
+	wake: Wake,
+}
+
+/// Stores the streamer's pictures and asks for a frame when the next one is due. Only the
+/// picture changes then, so the request is for a paint-only frame.
+fn sink(frames: Arc<Mutex<Scheduled>>, streamer: u64, wake: Wake) -> discord_voice::VideoSink {
+	Arc::new(move |frame: discord_voice::RemoteFrame| {
+		if frame.user != streamer {
+			return;
+		}
+		let now = Instant::now();
+		let due = frames
+			.lock()
+			.ok()
+			.and_then(|mut slot| slot.store(frame).then(|| slot.due(now)));
+		match due {
+			Some(Some(deadline)) => wake.picture_after(deadline.saturating_duration_since(now)),
+			Some(None) => wake.picture(),
+			None => {}
+		}
+	})
+}
+
+/// `--demo-call-stream-live`: the offline stream stage receives generated pictures through
+/// the same queue, deadlines and wake-ups as a real stream, so playback can be checked and
+/// measured without a call.
+#[cfg(feature = "demo")]
+fn synthetic_stream() -> bool {
+	static LIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+	*LIVE.get_or_init(|| std::env::args().any(|arg| arg == "--demo-call-stream-live"))
+}
+#[cfg(not(feature = "demo"))]
+fn synthetic_stream() -> bool {
+	false
 }
 
 #[derive(Default)]
@@ -144,10 +190,50 @@ pub(super) struct Watch {
 	ended: Option<(ui::design::Level, &'static str)>,
 	sequence: u64,
 	status: &'static str,
-	/// GPU texture behind `ui.voice_stream_view`.
+	/// GPU texture for this watch slot.
 	texture: crate::gpu_video::VideoTexture,
+	/// Asks the renderer for a frame that only presents a new picture.
+	presenter: Option<eframe::PaintOnlyRequester>,
 }
 impl Watch {
+	/// Hands over the renderer's paint-only handle once it exists; `None` keeps full repaints.
+	pub fn set_presenter(&mut self, presenter: Option<eframe::PaintOnlyRequester>) {
+		if self.presenter.is_none() {
+			self.presenter = presenter;
+		}
+	}
+	/// A stream is being received; its pictures are presented by [`Self::paint_only`].
+	pub fn live(&self) -> bool {
+		self.live.is_some()
+	}
+	/// Shows the stream's due picture in the texture the last ui pass drew, without a ui
+	/// pass. `false` when the ui has to run instead: a first picture or another size.
+	pub fn paint_only(&mut self, ctx: &egui::Context) -> bool {
+		let Some(live) = &self.live else {
+			return true;
+		};
+		// The decoder holds the lock only while it copies a picture in; its own wake follows.
+		let Ok(mut slot) = live.frames.try_lock() else {
+			return true;
+		};
+		let now = Instant::now();
+		if let Some(deadline) = slot.advance(now) {
+			live.wake
+				.picture_after(deadline.saturating_duration_since(now));
+		}
+		match slot.latest.as_mut() {
+			Some((picture, fresh)) if *fresh => {
+				if !self.texture.fits_picture(&picture.borrow()) {
+					return false;
+				}
+				*fresh = false;
+				self.texture
+					.upload(ctx, "remote-stream", picture.borrow())
+					.is_some()
+			}
+			_ => true,
+		}
+	}
 	pub fn stop(&mut self) {
 		self.pending = None;
 		self.ended = None;
@@ -224,17 +310,19 @@ impl Watch {
 			screen::Event::Viewers(_) => {}
 		}
 	}
+	#[allow(clippy::too_many_arguments)] // Each slot has its own state, texture and audio queue.
 	pub fn poll(
 		&mut self,
 		runtime: &Runtime,
 		state: &mut State,
 		ui: &mut ui::MessagingUi,
 		ctx: &egui::Context,
-		call: Option<super::screen::Call<'_>>,
+		slot: usize,
+		call: Option<&super::screen::Call<'_>>,
 		audio: Option<std::sync::mpsc::SyncSender<discord_voice::PlaybackFrame>>,
 	) -> Option<Command> {
 		let wanted = state.voice.active.as_ref().and_then(|active| {
-			let streamer = active.watching?;
+			let streamer = active.watching[slot]?;
 			// The separate stream transport survives call rekeys and voice resumption.
 			(active.phase != voice::Phase::Failed).then_some((
 				state.generation,
@@ -244,9 +332,18 @@ impl Watch {
 			))
 		});
 		let current = self.context();
+		let view = &mut ui.voice_streams[slot];
+		let streamer = wanted.map(|(_, _, _, streamer)| streamer);
+		if view.streamer != streamer {
+			*view = ui::WatchedStream {
+				streamer,
+				..Default::default()
+			};
+		}
 		let mut command = None;
+		let synthetic = state.demo && synthetic_stream();
 		if let Some(context) = current
-			&& (state.demo
+			&& ((state.demo && !synthetic)
 				|| wanted
 					!= Some((
 						context.generation,
@@ -255,6 +352,7 @@ impl Watch {
 						context.streamer,
 					))) {
 			self.stop();
+			view.texture = None;
 			self.status = "Stopped watching";
 			if context.generation == state.generation && !state.demo {
 				command = Some(Command::Voice(voice::Command::StopWatching {
@@ -270,10 +368,10 @@ impl Watch {
 			self.status = message;
 			// Said once; the stage keeps no line for a view that already ended.
 			ui.toasts.push(level, message);
-			state.stop_watching();
-			ui.voice_stream_view = None;
-			self.texture = Default::default();
-			ui.voice_stream_status = self.status;
+			if let Some(context) = context {
+				state.stop_watching(context.streamer);
+			}
+			*view = ui::WatchedStream::default();
 			return command.or_else(|| {
 				let context = context.filter(|context| context.generation == state.generation)?;
 				Some(Command::Voice(voice::Command::StopWatching {
@@ -283,22 +381,41 @@ impl Watch {
 				}))
 			});
 		}
-		if state.demo {
-			ui.voice_stream_status = if wanted.is_some() {
+		if state.demo && !synthetic {
+			view.status = if wanted.is_some() {
 				"Offline preview · no stream is received"
 			} else {
 				""
 			};
 			return command;
 		}
-		if let Some((generation, channel, request, streamer)) = wanted
+		#[cfg(feature = "demo")]
+		if synthetic
+			&& let Some((generation, channel, request, streamer)) = wanted
+			&& self.live.is_none()
+		{
+			self.sequence = self.sequence.wrapping_add(1);
+			let context = Context {
+				generation,
+				channel,
+				request,
+				stream_request: self
+					.sequence
+					.wrapping_mul(voice::MAX_WATCHED_STREAMS as u64)
+					.wrapping_add(slot as u64),
+				streamer,
+			};
+			self.start_synthetic(runtime, context, ctx);
+		}
+		if !synthetic
+			&& let Some((generation, channel, request, streamer)) = wanted
 			&& self.context().is_none()
 			&& command.is_none()
 		{
 			let Some(call) = call.filter(|call| {
 				call.generation == generation && call.channel == channel && call.request == request
 			}) else {
-				ui.voice_stream_status = "Connect the call before watching a stream";
+				view.status = "Connect the call before watching a stream";
 				return None;
 			};
 			self.sequence = self.sequence.wrapping_add(1);
@@ -306,7 +423,10 @@ impl Watch {
 				generation,
 				channel,
 				request,
-				stream_request: self.sequence,
+				stream_request: self
+					.sequence
+					.wrapping_mul(voice::MAX_WATCHED_STREAMS as u64)
+					.wrapping_add(slot as u64),
 				streamer,
 			};
 			self.pending = Some(Pending {
@@ -314,7 +434,7 @@ impl Watch {
 				user: call.user,
 				peer: call.peer,
 				session: Zeroizing::new(call.session.to_owned()),
-				identity: call.identity,
+				identity: call.identity.clone(),
 				audio,
 				rtc: None,
 				server: None,
@@ -363,23 +483,25 @@ impl Watch {
 			// Uploading copies the planes into GPU staging, so it runs under the slot lock
 			// and the decoder keeps refilling the same allocation.
 			if let Ok(mut slot) = live.frames.try_lock() {
-				if let Some(deadline) = slot.advance(Instant::now()) {
-					ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
+				let now = Instant::now();
+				if let Some(deadline) = slot.advance(now) {
+					live.wake
+						.picture_after(deadline.saturating_duration_since(now));
 				}
 				if let Some((picture, fresh)) = slot.latest.as_mut()
 					&& std::mem::take(fresh)
 					&& let Some(texture) =
 						self.texture.upload(ctx, "remote-stream", picture.borrow())
 				{
-					ui.voice_stream_view = Some(texture);
+					view.texture = Some(texture);
 					self.status = "Watching the stream";
 				}
 			}
 		} else {
-			ui.voice_stream_view = None;
+			view.texture = None;
 			self.texture = Default::default();
 		}
-		ui.voice_stream_status = if wanted.is_some() { self.status } else { "" };
+		view.status = if wanted.is_some() { self.status } else { "" };
 		command
 	}
 	fn start(
@@ -403,17 +525,8 @@ impl Watch {
 			request: pending.context.stream_request,
 		};
 		let frames = Arc::new(Mutex::new(Scheduled::default()));
-		let slot = frames.clone();
-		let wake = ctx.clone();
-		let streamer = pending.context.streamer.0;
-		let sink: discord_voice::VideoSink = Arc::new(move |frame: discord_voice::RemoteFrame| {
-			if frame.user != streamer {
-				return;
-			}
-			if slot.lock().is_ok_and(|mut slot| slot.store(frame)) {
-				wake.request_repaint();
-			}
-		});
+		let pictures = Wake::new(ctx, self.presenter.clone());
+		let sink = sink(frames.clone(), pending.context.streamer.0, pictures.clone());
 		let (send, events) = watch::channel(None);
 		let wake = ctx.clone();
 		let identity = pending.identity;
@@ -451,8 +564,58 @@ impl Watch {
 			task,
 			events,
 			frames,
+			wake: pictures,
 		});
 		Ok(())
+	}
+	/// Generated 1080p60 pictures, stamped 80 ms ahead like a jitter-buffered stream.
+	#[cfg(feature = "demo")]
+	fn start_synthetic(&mut self, runtime: &Runtime, context: Context, ctx: &egui::Context) {
+		use platform::video::{Color, Layout, Picture};
+		const SIZE: (u32, u32) = (1920, 1080);
+		let frames = Arc::new(Mutex::new(Scheduled::default()));
+		let wake = Wake::new(ctx, self.presenter.clone());
+		let sink = sink(frames.clone(), context.streamer.0, wake.clone());
+		let user = context.streamer.0;
+		let task = runtime.spawn(async move {
+			let (width, height) = (SIZE.0 as usize, SIZE.1 as usize);
+			let mut data = vec![128_u8; width * height * 3 / 2];
+			let mut ticks = tokio::time::interval(Duration::from_micros(16_667));
+			let mut frame = 0_usize;
+			loop {
+				ticks.tick().await;
+				frame = frame.wrapping_add(1);
+				// A diagonal ramp that moves a little every picture.
+				for (y, row) in data[..width * height].chunks_exact_mut(width).enumerate() {
+					let start = (y / 4).wrapping_add(frame.wrapping_mul(3)) as u8;
+					for (x, luma) in row.iter_mut().enumerate() {
+						*luma = start.wrapping_add((x / 8) as u8);
+					}
+				}
+				sink(discord_voice::RemoteFrame {
+					presentation: Some(discord_voice::Presentation::new(
+						Instant::now() + Duration::from_millis(80),
+					)),
+					user,
+					picture: Picture {
+						width: SIZE.0,
+						height: SIZE.1,
+						layout: Layout::Nv12,
+						color: Color::WEBRTC,
+						rotation: 0,
+						data: data.as_slice(),
+					},
+				});
+			}
+		});
+		self.status = "Watching the stream";
+		self.live = Some(Live {
+			context,
+			task,
+			events: watch::channel(None).1,
+			frames,
+			wake,
+		});
 	}
 }
 impl Drop for Watch {
@@ -464,6 +627,74 @@ impl Drop for Watch {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn two_watch_slots_use_distinct_requests_and_late_failures_stay_isolated() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap();
+		let mut state = test_support::voice_demo_state();
+		state.demo = false;
+		let active = state.voice.active.as_mut().unwrap();
+		active
+			.participants
+			.iter_mut()
+			.find(|p| p.user == Id(2))
+			.unwrap()
+			.streaming = true;
+		let (channel, request) = (active.channel, active.request);
+		state.watch_stream(Id(2)).unwrap();
+		state.watch_stream(Id(3)).unwrap();
+		let call = crate::screen::Call {
+			generation: state.generation,
+			channel,
+			request,
+			user: Id(1),
+			peer: None,
+			session: "synthetic-session",
+			identity: Identity::generate(),
+		};
+		let mut watches = [Watch::default(), Watch::default()];
+		let ctx = egui::Context::default();
+		let mut ui = ui::MessagingUi::default();
+		let attempts = std::array::from_fn::<_, 2, _>(|slot| {
+			match watches[slot].poll(&runtime, &mut state, &mut ui, &ctx, slot, Some(&call), None) {
+				Some(Command::Voice(voice::Command::WatchStream {
+					streamer,
+					stream_request,
+					..
+				})) => (streamer, stream_request),
+				_ => panic!("expected watch command"),
+			}
+		});
+		assert_ne!(attempts[0].1, attempts[1].1);
+		let (streamer, stream_request) = attempts[0];
+		let mut failure = Event::Voice(voice::Event::Watch {
+			channel,
+			request,
+			stream_request,
+			streamer,
+			event: screen::Event::Failed("Synthetic failure"),
+		});
+		for watch in &mut watches {
+			watch.observe(&state, &mut failure);
+		}
+		assert!(
+			matches!(watches[0].poll(&runtime, &mut state, &mut ui, &ctx, 0, Some(&call), None),
+			Some(Command::Voice(voice::Command::StopWatching { stream_request: stopped, .. })) if stopped == stream_request)
+		);
+		assert!(
+			watches[1]
+				.poll(&runtime, &mut state, &mut ui, &ctx, 1, Some(&call), None)
+				.is_none()
+		);
+		assert!(watches[1].pending.is_some());
+		assert_eq!(
+			state.voice.active.as_ref().unwrap().watching,
+			[None, Some(Id(3))]
+		);
+	}
 
 	#[test]
 	fn watch_survives_call_recovery_until_its_selection_ends() {
@@ -485,7 +716,7 @@ mod tests {
 		let mut ui = ui::MessagingUi::default();
 		let ctx = egui::Context::default();
 		for failed in [false, true] {
-			state.voice.active.as_mut().unwrap().watching = Some(context.streamer);
+			state.voice.active.as_mut().unwrap().watching[0] = Some(context.streamer);
 			let (_send, events) = watch::channel(None);
 			let mut watch = Watch {
 				pending: None,
@@ -494,11 +725,13 @@ mod tests {
 					task: runtime.spawn(std::future::pending()),
 					events,
 					frames: Arc::new(Mutex::new(Scheduled::default())),
+					wake: Wake::new(&ctx, None),
 				}),
 				ended: None,
 				sequence: 0,
 				status: "",
 				texture: Default::default(),
+				presenter: None,
 			};
 			for phase in [
 				voice::Phase::Connected,
@@ -511,7 +744,7 @@ mod tests {
 				state.voice.active.as_mut().unwrap().phase = phase;
 				assert!(
 					watch
-						.poll(&runtime, &mut state, &mut ui, &ctx, None, None)
+						.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None)
 						.is_none()
 				);
 				assert!(watch.live.is_some());
@@ -519,10 +752,10 @@ mod tests {
 			if failed {
 				state.voice.active.as_mut().unwrap().phase = voice::Phase::Failed;
 			} else {
-				state.stop_watching();
+				state.stop_watching(context.streamer);
 			}
 			assert!(matches!(
-				watch.poll(&runtime, &mut state, &mut ui, &ctx, None, None),
+				watch.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None),
 				Some(Command::Voice(voice::Command::StopWatching {
 					channel, request, stream_request: 2,
 				})) if channel == context.channel && request == context.request

@@ -42,6 +42,12 @@ mod interface_ui;
 pub use interface_ui::*;
 mod start_screen;
 pub use start_screen::*;
+mod local_message;
+pub use local_message::*;
+mod message_alternatives;
+pub use message_alternatives::*;
+mod composer_status;
+pub use composer_status::*;
 
 /// Maximum serialized size of either ABI buffer, in UTF-8 bytes.
 pub const MAX_IO_BYTES: usize = 256 * 1024;
@@ -96,6 +102,8 @@ pub enum MessageEventKind {
 	Create,
 	Update,
 	Delete,
+	/// A loaded text message entered the visible conversation.
+	Shown,
 }
 
 /// Bounded, live message metadata. Delete events contain IDs only; updates may be partial.

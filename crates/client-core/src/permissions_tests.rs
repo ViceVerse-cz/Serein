@@ -395,6 +395,7 @@ fn large_startup_retains_permissions_read_state_and_subsequent_channel_threads()
 
 fn user() -> User {
 	User {
+		username: None,
 		primary_guild: None,
 		cosmetics: None,
 		id: Id(2),
@@ -408,6 +409,7 @@ fn user() -> User {
 fn channel(id: u64, kind: u8, parent: Option<Id>) -> Channel {
 	Channel {
 		user_limit: None,
+		bitrate: None,
 		slowmode: 0,
 		id: Id(id),
 		guild: Some(Id(10)),
@@ -1348,6 +1350,7 @@ fn deleting_an_unassigned_role_prunes_its_overwrites_and_invalidates_cached_deci
 						guild: Id(10),
 						patch: ChannelPatch {
 							user_limit: Patch::Absent,
+							bitrate: Patch::Absent,
 							slowmode: Patch::Absent,
 							icon: model::Patch::Absent,
 							id: Id(30),
@@ -1724,18 +1727,17 @@ fn history_freshness_does_not_disable_authorized_sending() {
 fn optimistic_edits_and_pins_roll_back_without_overwriting_newer_content() {
 	let mut state = state();
 	let original = state.timeline.get(Id(100)).unwrap().content.clone();
-	let Some(Command::Edit { request, .. }) =
+	let Some(edit @ Command::Edit { .. }) =
 		state.prepare_edit(Id(20), Id(100), "Local edit".into())
 	else {
 		panic!()
 	};
 	assert_eq!(state.timeline.get(Id(100)).unwrap().content, "Local edit");
-	state.apply_edit_result(
-		Id(20),
-		Id(100),
-		request,
-		Err(crate::auth::Failure::Forbidden),
-	);
+	// A full write queue turns the edit away: it rolls back without ending the session (#1297).
+	let auth = state.auth;
+	apply(&mut state, Event::Rejected(Box::new(edit)));
+	assert_eq!(state.auth, auth);
+	assert!(state.gateway_connected);
 	assert_eq!(state.timeline.get(Id(100)).unwrap().content, original);
 	assert_eq!(
 		state.message_actions.failed_edits.pop().unwrap().2,

@@ -334,6 +334,69 @@ pub trait App {
     fn repaint_on_device_event(&mut self, _event: &winit::event::DeviceEvent) -> Option<bool> {
         None
     }
+
+    /// Present the root viewport's last painted shapes again, instead of running a pass.
+    ///
+    /// eframe calls this when a frame was asked for with a [`PaintOnlyRequester`] and nothing
+    /// has asked for a ui pass since the last one: no event egui repaints for, and no
+    /// [`egui::Context::request_repaint`] that has come due. Change what the textures of the
+    /// last pass show (upload the next video frame to a native texture, say) and return
+    /// `true`: eframe then paints the shapes of the last pass again and presents them. No
+    /// [`Self::logic`], no [`Self::ui`], no layout and no tessellation runs, and no input is
+    /// consumed. Return `false` when the ui itself has to change; eframe then runs a normal
+    /// pass instead.
+    ///
+    /// Only what the shapes sample may change: a texture keeps its id and its place. eframe
+    /// has the shapes only while [`Self::keep_paint`] returns `true`.
+    ///
+    /// Only the native `wgpu` backend paints this way; elsewhere a request is a normal repaint.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn paint_only(&mut self, _ctx: &egui::Context, _frame: &mut Frame) -> bool {
+        false
+    }
+
+    /// Whether eframe keeps the shapes of the root viewport's last painted pass, so that
+    /// [`Self::paint_only`] can present them again.
+    ///
+    /// eframe asks after each pass it paints. The kept shapes are one frame's meshes; return
+    /// `false` while nothing asks for paint-only frames, so they are freed.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn keep_paint(&self) -> bool {
+        false
+    }
+}
+
+/// Asks eframe for a frame of the root viewport that only paints: see [`App::paint_only`].
+///
+/// Get it from [`Frame::paint_only_requester`]. It is cheap to clone and can be used from
+/// any thread, like [`egui::Context::request_repaint`].
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone)]
+pub struct PaintOnlyRequester(
+    pub(crate) std::sync::Arc<dyn Fn(core::time::Duration) + Send + Sync>,
+);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl PaintOnlyRequester {
+    /// Ask for one paint-only frame now.
+    pub fn request(&self) {
+        (self.0)(core::time::Duration::ZERO);
+    }
+
+    /// Ask for one paint-only frame `delay` from now, for a picture that is due then.
+    ///
+    /// Only the earliest pending request is kept: ask again from [`App::paint_only`] (or
+    /// from the pass that ran instead) for whatever is due later.
+    pub fn request_after(&self, delay: core::time::Duration) {
+        (self.0)(delay);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl core::fmt::Debug for PaintOnlyRequester {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PaintOnlyRequester").finish_non_exhaustive()
+    }
 }
 
 /// Options controlling the behavior of a native window.
@@ -476,6 +539,22 @@ pub struct NativeOptions {
     /// Defaults to true.
     pub clipboard_shortcuts: bool,
 
+    /// On Windows, run any due win32 timers (`WM_TIMER`) right before each repaint.
+    ///
+    /// Windows delivers the inertia of a precision touchpad flick through such a timer,
+    /// but timers only run once nothing else, not even a repaint, is pending.
+    /// Without this, the inertia stalls while egui animates the scroll,
+    /// and then arrives all at once, as one big jump.
+    /// See <https://github.com/emilk/egui/issues/4350>.
+    ///
+    /// The touchpad timer can't be singled out, so this runs the due timers of
+    /// all windows on the thread. Turn this off if that causes problems.
+    ///
+    /// Has no effect on other platforms.
+    ///
+    /// Defaults to true.
+    pub dispatch_timers_before_paint: bool,
+
     /// Android application for `winit`'s event loop.
     ///
     /// This value is required on Android to correctly create the event loop. See
@@ -554,6 +633,8 @@ impl Default for NativeOptions {
             dithering: true,
 
             clipboard_shortcuts: true,
+
+            dispatch_timers_before_paint: true,
 
             #[cfg(target_os = "android")]
             android_app: None,
@@ -794,6 +875,10 @@ pub struct Frame {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) activation_token: Option<String>,
 
+    /// See [`Self::paint_only_requester`].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) paint_only_requester: Option<PaintOnlyRequester>,
+
     /// See [`Self::embedded_views`].
     pub(crate) embedded_views: crate::EmbeddedViews,
 }
@@ -838,6 +923,8 @@ impl Frame {
             window: None,
             #[cfg(not(target_arch = "wasm32"))]
             activation_token: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            paint_only_requester: None,
             storage: None,
             #[cfg(feature = "wgpu_no_default_features")]
             wgpu_render_state: None,
@@ -851,6 +938,14 @@ impl Frame {
     /// placed the views that the platform draws, such as web views.
     pub fn embedded_views(&self) -> &crate::EmbeddedViews {
         &self.embedded_views
+    }
+
+    /// A handle that asks for paint-only frames: see [`App::paint_only`].
+    ///
+    /// `None` where no backend paints that way (anything but native `wgpu`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn paint_only_requester(&self) -> Option<PaintOnlyRequester> {
+        self.paint_only_requester.clone()
     }
 
     /// True if you are in a web environment.
@@ -1162,18 +1257,47 @@ pub trait Storage {
 }
 
 /// Get and deserialize the [RON](https://github.com/ron-rs/ron) stored at the given key.
+///
+/// Returns `None` if the key is missing or deserialization fails.
+/// Use [`try_get_value`] to distinguish between these cases.
 #[cfg(feature = "ron")]
 pub fn get_value<T: serde::de::DeserializeOwned>(storage: &dyn Storage, key: &str) -> Option<T> {
-    profiling::function_scope!(key);
-    let value = storage.get_string(key)?;
-    match ron::from_str(&value) {
-        Ok(value) => Some(value),
+    match try_get_value(storage, key) {
+        Ok(value) => value,
         Err(err) => {
-            // This happens on when we break the format, e.g. when updating egui.
+            // This happens when we break the format, e.g. when updating egui.
             log::debug!("Failed to decode RON: {err}");
             None
         }
     }
+}
+
+/// Get and deserialize the [RON](https://github.com/ron-rs/ron) stored at the given key.
+///
+/// Returns `Ok(None)` if the key is missing, or `Ok(Some(value))` on success.
+/// Unlike [`get_value`], this function returns deserialization errors.
+///
+/// # Errors
+///
+/// Returns an error if the stored value cannot be deserialized as `T`.
+///
+/// # Example
+///
+/// ```
+/// fn load_count(storage: &dyn eframe::Storage) -> eframe::Result<u32, ron::error::SpannedError> {
+///     Ok(eframe::try_get_value(storage, "count")?.unwrap_or_default())
+/// }
+/// ```
+#[cfg(feature = "ron")]
+pub fn try_get_value<T: serde::de::DeserializeOwned>(
+    storage: &dyn Storage,
+    key: &str,
+) -> Result<Option<T>, ron::error::SpannedError> {
+    profiling::function_scope!(key);
+    storage
+        .get_string(key)
+        .map(|value| ron::from_str(&value))
+        .transpose()
 }
 
 /// Serialize the given value as [RON](https://github.com/ron-rs/ron) and store with the given key.
@@ -1188,3 +1312,69 @@ pub fn set_value<T: serde::Serialize>(storage: &mut dyn Storage, key: &str, valu
 
 /// [`Storage`] key used for app
 pub const APP_KEY: &str = "app";
+
+#[cfg(all(test, feature = "ron"))]
+mod tests {
+    use super::{Storage, get_value, set_value, try_get_value};
+
+    #[derive(Default)]
+    struct MemoryStorage(std::collections::HashMap<String, String>);
+
+    impl Storage for MemoryStorage {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.get(key).cloned()
+        }
+
+        fn set_string(&mut self, key: &str, value: String) {
+            self.0.insert(key.to_owned(), value);
+        }
+
+        fn remove_string(&mut self, key: &str) {
+            self.0.remove(key);
+        }
+
+        fn flush(&mut self) {}
+    }
+
+    #[test]
+    fn try_get_value_missing_key() {
+        let storage = MemoryStorage::default();
+        assert!(
+            matches!(try_get_value::<u32>(&storage, "missing"), Ok(None)),
+            "a missing key should not be an error"
+        );
+        assert_eq!(get_value::<u32>(&storage, "missing"), None);
+    }
+
+    #[test]
+    fn try_get_value_valid_value() {
+        let mut storage = MemoryStorage::default();
+        set_value(&mut storage, "value", &42_u32);
+        assert_eq!(try_get_value::<u32>(&storage, "value").unwrap(), Some(42));
+        assert_eq!(get_value::<u32>(&storage, "value"), Some(42));
+    }
+
+    #[test]
+    fn try_get_value_stored_none() {
+        let mut storage = MemoryStorage::default();
+        set_value(&mut storage, "value", &None::<u32>);
+        assert_eq!(
+            try_get_value::<Option<u32>>(&storage, "value").unwrap(),
+            Some(None)
+        );
+    }
+
+    #[test]
+    fn try_get_value_invalid_value() {
+        let mut storage = MemoryStorage::default();
+        for value in ["(", "\"not a number\""] {
+            storage.set_string("value", value.to_owned());
+            let expected = ron::from_str::<u32>(value);
+            let actual = try_get_value::<u32>(&storage, "value");
+            assert!(expected.is_err(), "invalid test input: {value}");
+            assert_eq!(actual, expected.map(Some));
+            assert_eq!(get_value::<u32>(&storage, "value"), None);
+            assert_eq!(storage.get_string("value").as_deref(), Some(value));
+        }
+    }
+}

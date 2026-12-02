@@ -92,6 +92,12 @@ your-account = Ihr Konto
 reconnecting = Wieder verbinden…
 hide-chat = Chat ausblenden
 show-chat = Chat anzeigen
+guild-folders-mentions-above = Zu ungelesenen Erwähnungen oben springen
+guild-folders-mentions-below = Zu ungelesenen Erwähnungen unten springen
+settings-text-sizes = Textgröße
+settings-text-size-chat = Chatnachrichten
+settings-text-size-channels = Kanalliste
+settings-text-size-members = Mitgliederliste
 search-conversation = Durchsuchen Sie dieses Gespräch
 show-member-list = Mitgliederliste anzeigen
 pinned-messages = Angepinnte Nachrichten
@@ -311,6 +317,9 @@ attachments-media-menu-unavailable-for-synthetic-attachments = Für synthetische
 # Context: open_original
 attachments-open-original-open-original = Original öffnen…
 # Context: pending_card
+attachments-mark-spoiler = Anhang als Spoiler markieren
+attachments-remove-spoiler = Spoilermarkierung entfernen
+attachments-spoiler-label = Spoiler
 attachments-pending-card-remove-attachment = Anhang entfernen
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Vorschau in voller Größe nicht verfügbar
@@ -933,6 +942,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Schl
 # Context: card_body
 extensions-ui-card-body-open-tool = Werkzeug öffnen
 # Context: card_body
+extensions-ui-card-body-ungrouped = Einträge einzeln anzeigen
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Die Einträge dieses Plugins direkt in Menüs, der Nachrichtenleiste und der Eingabeleiste zeigen statt unter seinem Namen in Extensions oder Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Plugin-Schaltflächen links im Eingabefeld
+# Context: card_body
 extensions-ui-card-body-plugin = Plugin
 # Context: card_body
 extensions-ui-card-body-remove = Entfernen
@@ -948,8 +963,6 @@ extensions-ui-card-body-update = Aktualisieren
 extensions-ui-composer-menu-tools = Werkzeuge
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Erlauben Sie allen aufgeführten Berechtigungen, um fortzufahren.
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Erlauben Sie dieser Erweiterung
 # Context: consent_modal
 extensions-ui-consent-modal-by = von
 # Context: consent_modal
@@ -978,15 +991,6 @@ extensions-ui-consent-modal-view-source = Quelle ansehen
 extensions-ui-preview-image-preview = Vorschau
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Vorschau anzeigen
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Vorschau schließen
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Vorschau des Erstellers
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Beispiel für das Erscheinungsbild einer gelöschten Nachricht
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Wenn Sie ein Bild auswählen, wird es als Bildanhang gesendet.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Nicht verfügbare Emojis und Sticker werden stattdessen als Bildanhänge gesendet.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Noch keine Verlängerungen
 # Context: settings
@@ -1027,8 +1031,6 @@ extensions-ui-theme-preview-bar-theme-preview = Themenvorschau
 extensions-ui-toolbar-checking-for-packages-and-updates = Nach Paketen und Updates suchen
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Suche löschen
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Schließen
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Theme importieren…
 # Context: toolbar
@@ -2081,8 +2083,6 @@ profile-edit-show-you-have-unsaved-changes = Sie haben nicht gespeicherte Änder
 profiles-activity-card-activity-options = Aktivitätsoptionen
 # Context: activity_card
 profiles-activity-card-copy-activity = Aktivität kopieren
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify hören
 # Context: activity_row
 profiles-activity-row-show = Zeigen
 # Context: activity_verb
@@ -2137,6 +2137,7 @@ profiles-more-menu-unblock = Entsperren
 profiles-more-menu-unmute = Stummschaltung aufheben
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Verbleibende Rollen anzeigen
+profiles-role-chips-add-role = Rolle hinzufügen
 # Context: server_tag
 profiles-server-tag-server = Server
 # Context: server_tag
@@ -3025,6 +3026,7 @@ server-menu-header-reconnect-to-manage-this-server = Stellen Sie die Verbindung 
 server-menu-header-server-menu = Servermenü
 # Context: leave_item
 server-menu-leave-item-leave-server = Verlassen Sie den Server
+server-menu-copy-id-item-copy-server-id = Server-ID kopieren
 # Context: read_item
 server-menu-read-item-mark-as-read = Als gelesen markieren
 # Context: all_read_item
@@ -3104,6 +3106,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = S
     @everyone · gilt für alle Servermitglieder
 # Context: list
 server-roles-list-delete-role = Rolle löschen
+server-roles-list-copy-role-id = Rollen-ID kopieren
 # Context: list
 server-roles-list-edit-role = Rolle bearbeiten
 # Context: list
@@ -4313,6 +4316,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Push-to-talk
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Vor dem Wechseln von Anrufen bestätigen
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Vor dem Verlassen des aktuellen Anrufs nachfragen, um einem anderen beizutreten.
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Reduzieren Sie den von Ihrem Mikrofon aufgenommenen Lautsprecherton.
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = Entfernt Tastatur-, Lüfter- und Raumgeräusche von Ihrem Mikrofon.
@@ -4814,6 +4821,14 @@ text-menu-cut = Ausschneiden
 text-menu-copy = Kopieren
 text-menu-paste = Einfügen
 text-menu-select-all = Alles auswählen
+# Context: text_menu
+spelling-no-suggestions = Keine Vorschläge
+# Context: text_menu
+spelling-add-to-dictionary = Zum Wörterbuch hinzufügen
+# Context: text_menu
+spelling-check-spelling = Rechtschreibprüfung
+# Context: text_menu
+spelling-languages = Sprachen
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } angehängte Datei
@@ -4945,3 +4960,33 @@ moderation-confirm-ban = Bannen
 ## crates/ui/src/interface_ui.rs
 # Context: interface_tree
 interface-ui-empty = Dieses Plugin hat noch nichts anzuzeigen.
+
+group-add-title = Freunde zur DM hinzufügen
+group-add-subtitle = Wähle einen Freund aus, der zu dieser Gruppe hinzugefügt werden soll.
+group-add-full = Diese Gruppe hat das Limit von 10 Personen erreicht.
+group-add-confirm = Freund hinzufügen
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } blockierte Nachricht
+       *[other] { $count } blockierte Nachrichten
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } ignorierte Nachricht
+       *[other] { $count } ignorierte Nachrichten
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Nachricht anzeigen
+       *[other] Nachrichten anzeigen
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Nachricht ausblenden
+       *[other] Nachrichten ausblenden
+    }

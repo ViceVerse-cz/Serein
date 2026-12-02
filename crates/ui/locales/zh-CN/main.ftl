@@ -92,6 +92,12 @@ your-account = 你的账号
 reconnecting = 重新连接中…
 hide-chat = 隐藏聊天
 show-chat = 显示聊天
+guild-folders-mentions-above = 跳转到上方的未读提及
+guild-folders-mentions-below = 跳转到下方的未读提及
+settings-text-sizes = 文字大小
+settings-text-size-chat = 聊天消息
+settings-text-size-channels = 频道列表
+settings-text-size-members = 成员列表
 search-conversation = 搜索这个对话
 show-member-list = 显示成员清单
 pinned-messages = 置顶的消息
@@ -312,6 +318,9 @@ attachments-media-menu-unavailable-for-synthetic-attachments = 合成附件无�
 # Context: open_original
 attachments-open-original-open-original = 打开原始文件…
 # Context: pending_card
+attachments-mark-spoiler = 将附件标记为剧透
+attachments-remove-spoiler = 取消附件剧透标记
+attachments-spoiler-label = 剧透
 attachments-pending-card-remove-attachment = 移除附件
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = 无法显示原尺寸预览
@@ -946,6 +955,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = 完�
 # Context: card_body
 extensions-ui-card-body-open-tool = 开启工具
 # Context: card_body
+extensions-ui-card-body-ungrouped = 不分组显示条目
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = 将此扩展的条目直接放在菜单、消息工具栏和输入栏中，而不是放在 Extensions 或 Tools 中它的名称下。
+# Context: settings
+extensions-ui-plugin-bar-left = 扩展按钮放在输入栏左侧
+# Context: card_body
 extensions-ui-card-body-plugin = 扩展
 # Context: card_body
 extensions-ui-card-body-remove = 移除
@@ -961,8 +976,6 @@ extensions-ui-card-body-update = 更新
 extensions-ui-composer-menu-tools = 工具
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = 要全部允许下列权限才能继续。
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = 允许这个扩展
 # Context: consent_modal
 extensions-ui-consent-modal-by = 作者
 # Context: consent_modal
@@ -991,15 +1004,6 @@ extensions-ui-consent-modal-view-source = 检视源代码
 extensions-ui-preview-image-preview = 预览
 # Context: preview_image
 extensions-ui-preview-image-view-preview = 检视预览
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = 关闭预览
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = 作者预览
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = 消息被删除的范例外观
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = 选图后会以图片附件送出。
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = 不可用的表情符号与贴纸会改用图片附件。
 # Context: settings
 extensions-ui-settings-no-extensions-yet = 还没有扩展
 # Context: settings
@@ -1040,8 +1044,6 @@ extensions-ui-theme-preview-bar-theme-preview = 主题预览
 extensions-ui-toolbar-checking-for-packages-and-updates = 正在检查套件与更新
 # Context: toolbar
 extensions-ui-toolbar-clear-search = 清除搜索
-# Context: toolbar
-extensions-ui-toolbar-dismiss = 忽略
 # Context: toolbar
 extensions-ui-toolbar-import-theme = 导入主题…
 # Context: toolbar
@@ -2097,8 +2099,6 @@ profile-edit-show-you-have-unsaved-changes = 你有尚未保存的变更。
 profiles-activity-card-activity-options = 活动选项
 # Context: activity_card
 profiles-activity-card-copy-activity = 复制活动
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = 正在聆听 Spotify
 # Context: activity_row
 profiles-activity-row-show = 显示
 # Context: activity_verb
@@ -2167,6 +2167,7 @@ profiles-more-menu-unblock = 解除屏蔽
 profiles-more-menu-unmute = 取消静音
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = 显示其他身份组
+profiles-role-chips-add-role = 添加身份组
 # Context: server_tag
 profiles-server-tag-server = 服务器
 # Context: server_tag
@@ -3056,6 +3057,7 @@ server-menu-header-reconnect-to-manage-this-server = 请重新连接以管理此
 server-menu-header-server-menu = 服务器菜单
 # Context: leave_item
 server-menu-leave-item-leave-server = 离开服务器
+server-menu-copy-id-item-copy-server-id = 复制服务器 ID
 # Context: read_item
 server-menu-read-item-mark-as-read = 标为已读
 # Context: all_read_item
@@ -3135,6 +3137,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
     @everyone · 应用于所有服务器成员
 # Context: list
 server-roles-list-delete-role = 删除身份组
+server-roles-list-copy-role-id = 复制身份组 ID
 # Context: list
 server-roles-list-edit-role = 编辑身份组
 # Context: list
@@ -4345,6 +4348,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = 按住说话
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = 切换通话前确认
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = 离开当前通话并加入另一个通话前先询问。
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = 减少麦克风收到的扬声器声音。
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = 移除你麦克风中的键盘、风扇与室内噪音。
@@ -4909,6 +4916,14 @@ text-menu-cut = 剪切
 text-menu-copy = 复制
 text-menu-paste = 粘贴
 text-menu-select-all = 全选
+# Context: text_menu
+spelling-no-suggestions = 没有拼写建议
+# Context: text_menu
+spelling-add-to-dictionary = 添加到词典
+# Context: text_menu
+spelling-check-spelling = 拼写检查
+# Context: text_menu
+spelling-languages = 语言
 # Context: media_box
 forum-composer-attached-files = 已附加 { $count } 个文件
 forum-composer-remove-file = 移除 { $file }
@@ -5037,3 +5052,27 @@ moderation-confirm-ban = 封禁
 ## crates/ui/src/interface_ui.rs
 # Context: interface_tree
 interface-ui-empty = 此插件暂时没有可显示的内容。
+
+group-add-title = 添加朋友到私信
+group-add-subtitle = 选择要添加到此群组的朋友。
+group-add-full = 此群组已达到 10 人上限。
+group-add-confirm = 添加朋友
+server-privacy-title = 隐私设置
+server-privacy-dms = 私信
+server-privacy-dms-detail = 允许此服务器中的其他成员向你发送私信
+server-privacy-requests = 消息请求
+server-privacy-requests-detail = 过滤来自你可能不认识的服务器成员的消息。
+server-privacy-activity = 分享我的活动
+server-privacy-activity-detail = 分享我使用的游戏和已连接应用的活动信息，包括我何时以及如何参与。
+server-privacy-joining = 加入活动
+server-privacy-joining-detail = 允许用户在此服务器中加入你的活动。
+server-privacy-done = 完成
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } 条已屏蔽的消息
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } 条已忽略的消息
+# Context: folded_messages
+timeline-folded-messages-show = 显示消息
+# Context: folded_messages
+timeline-folded-messages-hide = 隐藏消息

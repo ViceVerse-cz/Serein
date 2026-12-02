@@ -15,6 +15,55 @@ const NATIVE_SCHEMA: u32 = 29;
 const READABLE_SCHEMA: u32 = 29;
 #[derive(serde::Deserialize)]
 struct CachedMentions(#[serde(deserialize_with = "model::deserialize_mentions")] Vec<User>);
+
+fn same_cached_user(old: &User, live: &User) -> bool {
+	old.id == live.id
+		&& old.name == live.name
+		&& old.avatar == live.avatar
+		&& old.discriminator == live.discriminator
+		&& old.kind == live.kind
+		&& old.webhook == live.webhook
+}
+
+/// Compare the fields written to the messages table without allocating or serializing.
+fn same_cached_message(old: &Message, live: &Message) -> bool {
+	old.id == live.id
+		&& old.channel == live.channel
+		&& same_cached_user(&old.author, &live.author)
+		&& old.content == live.content
+		&& old.edited == live.edited
+		&& old.reply_to == live.reply_to
+		&& old.unsupported == live.unsupported
+		&& old.embeds == live.embeds
+		&& old.embeds_suppressed == live.embeds_suppressed
+		&& old.attachments == live.attachments
+		&& old.mentions.len() == live.mentions.len()
+		&& old
+			.mentions
+			.iter()
+			.zip(&live.mentions)
+			.all(|(old, live)| same_cached_user(old, live))
+		&& old.extra_content == live.extra_content
+		&& old.kind == live.kind
+		&& old.reply_deleted == live.reply_deleted
+		&& old.forwarded == live.forwarded
+		&& old.author_roles == live.author_roles
+		&& old.author_nick == live.author_nick
+		&& old.components == live.components
+		&& old.application_id == live.application_id
+		&& old.flags == live.flags
+		&& old.sticker_items == live.sticker_items
+		&& match (old.interaction.as_deref(), live.interaction.as_deref()) {
+			(Some(old), Some(live)) => {
+				old.command == live.command && same_cached_user(&old.user, &live.user)
+			}
+			(None, None) => true,
+			_ => false,
+		}
+		&& old.reactions == live.reactions
+		&& old.forward_origin == live.forward_origin
+}
+
 fn parse_author_roles(raw: &str) -> std::result::Result<Vec<Id>, StoreError> {
 	let values: Vec<String> = serde_json::from_str(raw).map_err(|_| StoreError::Incompatible)?;
 	if values.len() > model::permissions::MAX_MEMBER_ROLES {
@@ -44,6 +93,7 @@ pub struct AppPreferences {
 	pub update_nightly: bool,
 	pub notification_options: model::notification_preferences::Device,
 	pub show_hidden_channels: bool,
+	pub text_sizes: model::TextSizes,
 	/// Keep custom emoji that need Nitro out of suggestions and lock them in the picker.
 	pub hide_nitro_emojis: bool,
 	/// Device-local opt-in; older saved preferences deserialize with conversion off.
@@ -52,6 +102,8 @@ pub struct AppPreferences {
 	pub hide_blocked_messages: bool,
 	/// When the blocked-message filter is on, also hide rows authored by ignored users.
 	pub hide_ignored_messages: bool,
+	/// Leave server tags out of message headers; older preferences keep them shown.
+	pub hide_chat_server_tags: bool,
 	/// Request a conversation's page while the pointer rests on it. Off unless the owner turns
 	/// it on: the official client makes no such requests. A saved value is kept as it is.
 	pub preload_on_hover: bool,
@@ -74,7 +126,11 @@ pub struct AppPreferences {
 	/// Absent in older preferences; migrate using the legacy suppression setting.
 	#[serde(default)]
 	pub voice_processing: Option<model::voice_settings::VoiceProcessing>,
+	/// Absent in older preferences, which then follow the channel bitrate.
+	pub voice_microphone_quality: model::voice_settings::MicrophoneQuality,
 	pub voice_push_to_talk: bool,
+	/// Ask before leaving one call to join another; older preferences keep asking.
+	pub confirm_call_switch: bool,
 	pub voice_muted: bool,
 	pub voice_deafened: bool,
 	pub voice_input: Option<String>,
@@ -110,6 +166,12 @@ pub struct AppPreferences {
 	/// First-run setup finished or skipped; absent in older preferences, so existing installs
 	/// see it once too.
 	pub setup_done: bool,
+	/// Plugin IDs whose menu, toolbar and composer entries stay grouped under the plugin's name
+	/// instead of where the plugin placed them; absent in older preferences, so every plugin
+	/// starts ungrouped. At most 64 IDs.
+	pub grouped_plugins: Vec<String>,
+	/// Plugin composer bar buttons sit next to the attach button instead of GIF and emoji.
+	pub plugin_bar_left: bool,
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
@@ -121,10 +183,12 @@ impl Default for AppPreferences {
 			update_nightly: true,
 			notification_options: Default::default(),
 			show_hidden_channels: false,
+			text_sizes: model::TextSizes::default(),
 			hide_nitro_emojis: false,
 			convert_emoticons: false,
 			hide_blocked_messages: false,
 			hide_ignored_messages: false,
+			hide_chat_server_tags: false,
 			preload_on_hover: false,
 			auto_idle: true,
 			hide_title_bar: false,
@@ -137,7 +201,9 @@ impl Default for AppPreferences {
 			blur: 50,
 			voice_noise_suppression: true,
 			voice_processing: Some(model::voice_settings::VoiceProcessing::default()),
+			voice_microphone_quality: Default::default(),
 			voice_push_to_talk: false,
+			confirm_call_switch: true,
 			voice_muted: false,
 			voice_deafened: false,
 			voice_input: None,
@@ -157,6 +223,8 @@ impl Default for AppPreferences {
 			time_format: Default::default(),
 			diagnostics_log: diagnostics::Level::Off,
 			setup_done: false,
+			grouped_plugins: Vec::new(),
+			plugin_bar_left: false,
 		}
 	}
 }
@@ -169,7 +237,8 @@ impl AppPreferences {
 					&& language
 						.bytes()
 						.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-			}) && self.transparency <= 100
+			})
+			&& self.transparency <= 100
 			&& self.blur <= 100
 			&& self.input_percent <= 200
 			&& self.output_percent <= 200
@@ -180,8 +249,14 @@ impl AppPreferences {
 			&& self.user_volumes.len() <= 64
 			&& self.user_volumes.iter().all(|(_, volume)| *volume <= 200)
 			&& self.muted_users.len() <= 64
+			&& self.grouped_plugins.len() <= 64
+			&& self
+				.grouped_plugins
+				.iter()
+				.all(|id| !id.is_empty() && id.len() <= 128)
 			&& self.keybinds.is_valid()
 			&& self.image_cache.is_valid()
+			&& self.text_sizes.is_valid()
 			&& [&self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))
@@ -336,7 +411,7 @@ impl LocalStore {
             CREATE TABLE IF NOT EXISTS drafts(account TEXT NOT NULL,channel TEXT NOT NULL,content TEXT NOT NULL,PRIMARY KEY(account,channel));
             CREATE TABLE IF NOT EXISTS appearance(singleton INTEGER PRIMARY KEY CHECK(singleton=1),theme TEXT NOT NULL CHECK(theme IN ('light','dark')));
             CREATE TABLE IF NOT EXISTS theme_variant(singleton INTEGER PRIMARY KEY CHECK(singleton=1),variant TEXT NOT NULL CHECK(length(variant) BETWEEN 1 AND 32));
-            CREATE TABLE IF NOT EXISTS gif_favorites(account TEXT NOT NULL,position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 99),id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),title TEXT NOT NULL CHECK(length(title) <= 256),url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),PRIMARY KEY(account,position));
+            CREATE TABLE IF NOT EXISTS gif_favorites(account TEXT NOT NULL,position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 2047),id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),title TEXT NOT NULL CHECK(length(title) <= 256),url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),PRIMARY KEY(account,position));
             ")?;
 		let has_avatar: bool = connection.query_row(
 			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('messages') WHERE name='avatar')",
@@ -447,6 +522,30 @@ impl LocalStore {
 			|row| row.get(0),
 		)?;
 		let transaction = connection.transaction()?;
+		// SQLite cannot alter a CHECK constraint, so widen an older favorites table in place.
+		let gif_positions_capped: bool = transaction.query_row(
+			"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='gif_favorites' AND sql NOT LIKE '%position BETWEEN 0 AND 2047%')",
+			[],
+			|row| row.get(0),
+		)?;
+		if gif_positions_capped {
+			transaction.execute_batch(
+				"CREATE TABLE gif_favorites_wide(
+					account TEXT NOT NULL,
+					position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 2047),
+					id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),
+					title TEXT NOT NULL CHECK(length(title) <= 256),
+					url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),
+					preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),
+					width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),
+					height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),
+					PRIMARY KEY(account,position)
+				);
+				INSERT INTO gif_favorites_wide SELECT * FROM gif_favorites;
+				DROP TABLE gif_favorites;
+				ALTER TABLE gif_favorites_wide RENAME TO gif_favorites;",
+			)?;
+		}
 		if !has_interaction {
 			transaction.execute_batch("ALTER TABLE messages ADD COLUMN interaction TEXT CHECK(interaction IS NULL OR length(CAST(interaction AS BLOB))<=4096);")?;
 		}
@@ -981,7 +1080,8 @@ impl LocalStore {
 						&& (!matches!(m.kind, 19 | 23)
 							|| !m.reply_to.is_some_and(|id| id.0 > 0 && id < m.id)))
 					|| !model::valid_mentions(&m.mentions)
-					|| m.ephemeral || m.flags & 64 != 0
+					|| m.ephemeral
+					|| m.flags & 64 != 0
 					|| m.application_id.is_some_and(|id| id.0 == 0)
 					|| !model::valid_stickers(&m.sticker_items, model::MAX_MESSAGE_STICKERS)
 					|| !model::valid_components(&m.components)
@@ -1015,7 +1115,7 @@ impl LocalStore {
 		for message in messages {
 			if previous
 				.get(&message.id)
-				.is_some_and(|old| *old == *message)
+				.is_some_and(|old| same_cached_message(old, message))
 			{
 				continue;
 			}
@@ -1266,7 +1366,8 @@ impl LocalStore {
 					.get_ref(column)?
 					.as_str()
 					.map_err(|_| StoreError::Incompatible)?
-					.len() > maximum
+					.len()
+					> maximum
 				{
 					return Err(StoreError::Capacity);
 				}
@@ -1277,7 +1378,8 @@ impl LocalStore {
 						.get_ref(column)?
 						.as_str()
 						.map_err(|_| StoreError::Incompatible)?
-						.len() > maximum
+						.len()
+						> maximum
 				{
 					return Err(StoreError::Capacity);
 				}
@@ -1404,6 +1506,7 @@ impl LocalStore {
 				id: parse(row.get(0)?)?,
 				channel,
 				author: User {
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					id: parse(row.get(1)?)?,
@@ -1540,7 +1643,7 @@ impl LocalStore {
 	/// Saved GIF favorites for one account, newest first. Rejected rows are skipped.
 	pub fn gif_favorites(&self, account: Id) -> Result<Vec<model::Gif>> {
 		let mut statement = self.0.prepare(
-			"SELECT id,title,url,preview,width,height FROM gif_favorites WHERE account=?1 ORDER BY position LIMIT 100",
+			"SELECT id,title,url,preview,width,height FROM gif_favorites WHERE account=?1 ORDER BY position LIMIT 2048",
 		)?;
 		let rows = statement.query_map([account.to_string()], |row| {
 			Ok(model::Gif {
@@ -2272,8 +2375,13 @@ mod tests {
 			serde_json::from_str(r#"{"voice_noise_suppression":true}"#).unwrap();
 		assert!(legacy.voice_processing.is_none());
 		assert!(legacy.voice_noise_suppression);
+		assert_eq!(legacy.text_sizes, model::TextSizes::default());
 		assert!(!legacy.hide_blocked_messages && !legacy.hide_ignored_messages);
+		// Preferences saved before the chat switch existed keep server tags in messages.
+		assert!(!legacy.hide_chat_server_tags);
 		assert!(!legacy.setup_done);
+		// Older preferences leave every plugin's entries where the plugin placed them.
+		assert!(legacy.grouped_plugins.is_empty() && !legacy.plugin_bar_left);
 		// Existing serialized bindings omit the newly optional diagnostics shortcut.
 		let mut old_bindings = serde_json::to_value(model::Keybinds::default()).unwrap();
 		old_bindings
@@ -2352,12 +2460,28 @@ mod tests {
 			output_percent: 75,
 			gpu_preference: model::GpuPreference::PowerSaving,
 			graphics_api: model::GraphicsApi::OpenGl,
+			text_sizes: model::TextSizes {
+				chat: 120,
+				channels: 90,
+				members: 110,
+			},
 			steady_refresh_rate: true,
 			steady_refresh_prompted: true,
+			grouped_plugins: vec!["synthetic-words".into()],
+			plugin_bar_left: true,
 			..Default::default()
 		};
 		store.save_app_preferences(&value).unwrap();
 		assert_eq!(store.app_preferences().unwrap(), value);
+		value.grouped_plugins = (0..65).map(|index| format!("plugin-{index}")).collect();
+		assert!(store.save_app_preferences(&value).is_err());
+		value.grouped_plugins = vec![String::new()];
+		assert!(store.save_app_preferences(&value).is_err());
+		value.grouped_plugins = vec!["synthetic-words".into()];
+		value.text_sizes.chat = 126;
+		assert!(store.save_app_preferences(&value).is_err());
+		assert_eq!(store.app_preferences().unwrap().text_sizes.chat, 120);
+		value.text_sizes.chat = 120;
 		value
 			.voice_processing
 			.as_mut()
@@ -2410,6 +2534,10 @@ mod tests {
 		assert!(
 			legacy.auto_idle,
 			"older preferences enable Go idle when away"
+		);
+		assert!(
+			legacy.confirm_call_switch,
+			"older preferences keep confirming call switches"
 		);
 		for (key, format) in [
 			("12-hour", model::TimeFormat::TwelveHour),
@@ -2662,6 +2790,36 @@ mod tests {
 		assert_eq!(messages[0].extra_content.bits(), 0);
 		drop(store);
 		std::fs::remove_dir_all(root).unwrap();
+	}
+
+	#[test]
+	fn message_cache_skips_writes_for_session_only_usernames() {
+		let mut store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+		store.0.execute("INSERT INTO messages(account,channel,id,author,name,content,edited,unsupported) VALUES('1','2','3','4','Synthetic','original',0,0)", []).unwrap();
+		let mut messages = store.load_channel(Id(1), Id(2)).unwrap();
+		let author = messages[0].author.clone();
+		messages[0].mentions.push(author.clone());
+		messages[0].interaction = Some(Box::new(model::Interaction {
+			user: author,
+			command: "synthetic".into(),
+		}));
+		store.save_channel(Id(1), Id(2), &messages, false).unwrap();
+		store.0.execute_batch("CREATE TRIGGER reject_message_write BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'unexpected rewrite'); END;").unwrap();
+		messages[0].author.username = Some("author".into());
+		messages[0].mentions[0].username = Some("mention".into());
+		messages[0].interaction.as_mut().unwrap().user.username = Some("invoker".into());
+		store.save_channel(Id(1), Id(2), &messages, false).unwrap();
+		messages[0].content = "edited".into();
+		assert!(store.save_channel(Id(1), Id(2), &messages, false).is_err());
+		store
+			.0
+			.execute_batch("DROP TRIGGER reject_message_write;")
+			.unwrap();
+		store.save_channel(Id(1), Id(2), &messages, false).unwrap();
+		assert_eq!(
+			store.load_channel(Id(1), Id(2)).unwrap()[0].content,
+			"edited"
+		);
 	}
 
 	#[test]
@@ -3063,6 +3221,36 @@ mod tests {
 	}
 
 	#[test]
+	fn gif_favorites_beyond_the_old_position_cap_survive_reopen() {
+		let mut store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+		store
+			.0
+			.execute_batch(
+				"DROP TABLE gif_favorites;
+				CREATE TABLE gif_favorites(account TEXT NOT NULL,position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 99),id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),title TEXT NOT NULL CHECK(length(title) <= 256),url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),PRIMARY KEY(account,position));",
+			)
+			.unwrap();
+		let gif = |index: usize| model::Gif {
+			id: format!("f{index}"),
+			title: format!("Synthetic {index}"),
+			url: format!("https://static.klipy.com/synthetic/{index}.gif"),
+			preview: format!("https://static.klipy.com/synthetic/{index}.png"),
+			width: 320,
+			height: 180,
+		};
+		store
+			.save_gif_favorites(Id(1), std::slice::from_ref(&gif(0)))
+			.unwrap();
+		// Reopening widens the old CHECK; the following save needs positions past 99.
+		let mut store = LocalStore::initialize(store.0).unwrap();
+		assert_eq!(store.gif_favorites(Id(1)).unwrap(), vec![gif(0)]);
+		let favorites: Vec<_> = (0..150).map(gif).collect();
+		store.save_gif_favorites(Id(1), &favorites).unwrap();
+		let store = LocalStore::initialize(store.0).unwrap();
+		assert_eq!(store.gif_favorites(Id(1)).unwrap(), favorites);
+	}
+
+	#[test]
 	fn older_zoom_constraint_migrates_without_losing_reading_settings() {
 		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
 		let preferences = ReadingPreferences {
@@ -3406,6 +3594,7 @@ mod tests {
 		assert!(messages[0].mentions.is_empty());
 		assert_eq!(store.load_drafts(Id(1)).unwrap()[&Id(2)], "kept draft");
 		messages[0].mentions = vec![User {
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 			id: Id(5),
@@ -3612,6 +3801,7 @@ mod tests {
 				id: Id(100),
 				channel: Id(channel),
 				author: User {
+					username: None,
 					primary_guild: None,
 					cosmetics: None,
 					id: Id(1),
