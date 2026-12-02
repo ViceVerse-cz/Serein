@@ -830,16 +830,23 @@ impl MessagingUi {
 
 	/// Returns whether the configured push-to-talk chord is held in the focused window.
 	pub fn push_to_talk_down(&self, ctx: &egui::Context) -> bool {
-		self.voice_hold_down(ctx, model::KeybindAction::PushToTalk)
+		self.voice_hold_down(ctx, model::KeybindAction::PushToTalk, self.voice_ptt_active)
 	}
 
 	/// Returns whether the configured push-to-mute chord is held in the focused window.
 	pub fn push_to_mute_down(&self, ctx: &egui::Context) -> bool {
-		self.voice_hold_down(ctx, model::KeybindAction::PushToMute)
+		self.voice_hold_down(ctx, model::KeybindAction::PushToMute, self.voice_ptm_active)
 	}
 
-	/// Text entry suppresses held keys, but a held mouse button is never typing.
-	fn voice_hold_down(&self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
+	/// Text entry suppresses held keys, but a held mouse button is never typing. `holding` is the
+	/// hold from the previous frame, from either focused input or the global poller, so extra
+	/// modifiers pressed over it (Alt+Tab) do not end it.
+	fn voice_hold_down(
+		&self,
+		ctx: &egui::Context,
+		action: model::KeybindAction,
+		holding: bool,
+	) -> bool {
 		let wants_keyboard = ctx.egui_wants_keyboard_input();
 		// Raw focus follows the window even when a hidden window runs no UI pass, which would
 		// otherwise keep the last visible frame's key state.
@@ -847,7 +854,7 @@ impl MessagingUi {
 			input.raw.focused
 				&& self.keybinds.chords(action).any(|chord| {
 					(!wants_keyboard || model::keybinds::is_mouse_button(&chord.key))
-						&& crate::keybinds::down(input, chord)
+						&& crate::keybinds::down(input, chord, holding)
 				})
 		})
 	}

@@ -211,6 +211,9 @@ struct Input {
 	down: bool,
 	/// The group's chord wins for the held modifiers.
 	matching: bool,
+	/// A chord of the group is held with its own modifiers, whatever else is held. A started
+	/// hold continues while this stays true, so Alt+Tab over push-to-talk keeps it open.
+	sustained: bool,
 	/// This poller may start a press now. Keyboard keys are left to focused input while Serein
 	/// is focused; mouse buttons keep working because the window may not see them when the
 	/// pointer is elsewhere.
@@ -253,15 +256,32 @@ fn step<C: Copy + PartialEq>(
 			result[watch.group].matching = true;
 		}
 	}
+	// A more specific chord of another group on the same key takes over, so Shift+button
+	// still switches from plain button's action to its own.
+	for (watch, held) in watched.iter().zip(&held) {
+		let taken = matching.iter().any(|other| {
+			other.group != watch.group
+				&& other.modifiers.count_ones() > watch.modifiers.count_ones()
+				&& other.codes.iter().any(|code| watch.codes.contains(code))
+		});
+		if *held && !taken && (watch.side || modifiers_held(watch.modifiers, modifiers)) {
+			result[watch.group].sustained = true;
+		}
+	}
 	result
 }
 
-/// Turns physical state into press and release edges. A hold follows its key. A toggle starts
-/// only on a physical edge the poller may own, so handing a held key between Serein and
-/// another app, or changing modifiers under it, never replays it.
+/// Turns physical state into press and release edges. A hold starts when its chord matches
+/// and then follows its key and the chord's own modifiers, wherever focus is, like Discord.
+/// Its press is tracked while focused input owns it, so Alt+Tab away from Serein hands the
+/// hold to the poller with Alt still down. A toggle starts only on a physical edge the poller
+/// may own, so handing a held key between Serein and another app, or changing modifiers
+/// under it, never replays it.
 struct Tracker {
 	toggle: Vec<bool>,
 	previous: Vec<bool>,
+	/// Hold groups whose chord matched and has stayed sustained since.
+	armed: Vec<bool>,
 	active: Vec<bool>,
 }
 
@@ -271,6 +291,7 @@ impl Tracker {
 		Self {
 			toggle,
 			previous: vec![false; groups],
+			armed: vec![false; groups],
 			active: vec![false; groups],
 		}
 	}
@@ -279,11 +300,12 @@ impl Tracker {
 	fn advance(&mut self, inputs: &[Input]) -> Vec<(usize, bool)> {
 		let mut changed = Vec::new();
 		for (group, input) in inputs.iter().enumerate() {
-			let allowed = input.down && input.matching && input.eligible;
 			let next = if self.toggle[group] {
+				let allowed = input.down && input.matching && input.eligible;
 				allowed && (self.active[group] || !self.previous[group])
 			} else {
-				allowed
+				self.armed[group] = input.sustained && (self.armed[group] || input.matching);
+				self.armed[group] && input.eligible
 			};
 			self.previous[group] = input.down;
 			if next != self.active[group] {
@@ -306,6 +328,17 @@ fn modifiers_match(bits: u8, held: Modifiers) -> bool {
 	};
 	// Extra Alt never matches, like focused input: Windows reports AltGr as Ctrl+Alt.
 	command_matches && (bits & SHIFT == 0 || held.shift) && held.alt == (bits & ALT != 0)
+}
+
+/// Whether every modifier the chord names is held, ignoring extra ones. Ctrl and Command
+/// fold together as in [`modifiers_match`].
+fn modifiers_held(bits: u8, held: Modifiers) -> bool {
+	let command = if cfg!(target_os = "macos") {
+		(bits & PRIMARY == 0 || held.meta) && (bits & CTRL == 0 || held.ctrl)
+	} else {
+		bits & (PRIMARY | CTRL) == 0 || held.ctrl
+	};
+	command && (bits & SHIFT == 0 || held.shift) && (bits & ALT == 0 || held.alt)
 }
 
 /// Windows reports AltGr as Right Alt plus a synthetic Left Ctrl. Left Ctrl counts only when
@@ -841,6 +874,7 @@ mod tests {
 		Input {
 			down,
 			matching,
+			sustained: down && matching,
 			eligible,
 		}
 	}
@@ -931,6 +965,41 @@ mod tests {
 			tracker.advance(&[input(true, true, false), input(true, true, false)]),
 			vec![(1, false)]
 		);
+	}
+
+	#[test]
+	fn a_hold_survives_alt_tab_and_extra_modifiers_but_never_starts_with_them() {
+		let ctrl_v = watch(1, 1, CTRL, false);
+		let watched = [watch(0, 1, 0, false), ctrl_v];
+		let down = |code| code == 1;
+		let alt = Modifiers {
+			alt: true,
+			..Modifiers::default()
+		};
+		let ctrl_alt = Modifiers { ctrl: true, ..alt };
+		// Alt over a plain key: no longer a match, but the hold is sustained; Ctrl+V still
+		// needs its own Ctrl.
+		let inputs = step(&watched, 2, false, down, alt);
+		assert!(!inputs[0].matching && inputs[0].sustained);
+		assert!(!inputs[1].sustained);
+		assert!(step(&watched, 2, false, down, ctrl_alt)[1].sustained);
+
+		let mut tracker = Tracker::new(vec![false]);
+		let held = |matching, eligible| Input {
+			down: true,
+			matching,
+			sustained: true,
+			eligible,
+		};
+		// V pressed while Serein is focused: focused input transmits.
+		assert!(tracker.advance(&[held(true, false)]).is_empty());
+		// Alt goes down for Alt+Tab, then another app takes focus: the poller takes the hold over.
+		assert!(tracker.advance(&[held(false, false)]).is_empty());
+		assert_eq!(tracker.advance(&[held(false, true)]), vec![(0, true)]);
+		assert!(tracker.advance(&[held(true, true)]).is_empty());
+		assert_eq!(tracker.advance(&[Input::default()]), vec![(0, false)]);
+		// Alt+V pressed fresh is a different chord and starts nothing.
+		assert!(tracker.advance(&[held(false, true)]).is_empty());
 	}
 
 	#[test]

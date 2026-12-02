@@ -740,14 +740,24 @@ fn consume_button(
 	matched
 }
 
-pub(crate) fn down(input: &InputState, chord: &KeyChord) -> bool {
+/// Whether `chord` is held. A hold starts like `pressed`, where extra Alt never matches. Once
+/// `holding`, extra modifiers no longer end it, like Discord: Alt+Tab, Shift or Ctrl pressed
+/// over a push-to-talk key keep transmitting until the key or one of its own modifiers is
+/// released.
+pub(crate) fn down(input: &InputState, chord: &KeyChord, holding: bool) -> bool {
 	let held = match button_from_name(&chord.key) {
 		Some(button) => input.pointer.button_down(button),
 		None => key_name_to_egui(&chord.key).is_some_and(|key| input.key_down(key)),
 	};
-	// Extra Alt never matches, as in `pressed`.
+	if !held {
+		return false;
+	}
+	if holding {
+		let held = modifier_bits(input.modifiers);
+		return held & chord.modifiers == chord.modifiers;
+	}
 	let wanted = egui_modifiers(chord.modifiers);
-	held && input.modifiers.matches_logically(wanted) && (wanted.alt || !input.modifiers.alt)
+	input.modifiers.matches_logically(wanted) && (wanted.alt || !input.modifiers.alt)
 }
 
 fn chord_parts(chord: &KeyChord) -> Vec<String> {
@@ -1108,6 +1118,54 @@ mod tests {
 	use super::*;
 
 	#[test]
+	fn a_voice_hold_survives_extra_modifiers_but_needs_its_own() {
+		let ctx = egui::Context::default();
+		let key = |key, pressed, modifiers| Event::Key {
+			key,
+			physical_key: None,
+			pressed,
+			repeat: false,
+			modifiers,
+		};
+		// Returns `down` for `chord` this frame, fresh and while already holding.
+		let frame = |chord: &KeyChord, modifiers: Modifiers, events: Vec<Event>| {
+			let mut held = (false, false);
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					events: [vec![Event::ModifiersChanged(modifiers)], events].concat(),
+					..Default::default()
+				},
+				|ui| ui.input(|input| held = (down(input, chord, false), down(input, chord, true))),
+			);
+			output.textures_delta.clear();
+			held
+		};
+		let v = KeyChord::new("V", 0);
+		assert_eq!(
+			frame(
+				&v,
+				Modifiers::NONE,
+				vec![key(Key::V, true, Modifiers::NONE)]
+			),
+			(true, true)
+		);
+		// Alt goes down for Alt+Tab: a fresh Alt+V is not push-to-talk, a running hold continues.
+		assert_eq!(frame(&v, Modifiers::ALT, vec![]), (false, true));
+		assert_eq!(
+			frame(&v, Modifiers::ALT, vec![key(Key::V, false, Modifiers::ALT)]),
+			(false, false)
+		);
+		// A chord's own modifier still ends the hold when released.
+		let ctrl_b = KeyChord::new("B", model::keybinds::PRIMARY);
+		frame(
+			&ctrl_b,
+			Modifiers::COMMAND,
+			vec![key(Key::B, true, Modifiers::COMMAND)],
+		);
+		assert_eq!(frame(&ctrl_b, Modifiers::NONE, vec![]), (false, false));
+	}
+
+	#[test]
 	fn default_push_to_talk_does_not_consume_typing() {
 		let bindings = Keybinds::default();
 		assert!(bindings.is_valid());
@@ -1134,7 +1192,7 @@ mod tests {
 			},
 			|ui| {
 				down_without_consuming = ui.input(|input| {
-					down(input, bindings.chord(KeybindAction::PushToTalk))
+					down(input, bindings.chord(KeybindAction::PushToTalk), false)
 						&& input.events.iter().any(|event| {
 							matches!(
 								event,
@@ -1274,7 +1332,10 @@ mod tests {
 				events: vec![press(egui::PointerButton::Extra1)],
 				..Default::default()
 			},
-			|ui| held = ui.input(|input| down(input, bindings.chord(KeybindAction::PushToTalk))),
+			|ui| {
+				held =
+					ui.input(|input| down(input, bindings.chord(KeybindAction::PushToTalk), false))
+			},
 		);
 		output.textures_delta.clear();
 		assert!(held);
@@ -1297,7 +1358,7 @@ mod tests {
 			|ui| {
 				pressed_unassigned = ui.input_mut(|input| {
 					pressed(input, bindings.chord(KeybindAction::PushToMute))
-						|| down(input, bindings.chord(KeybindAction::PushToMute))
+						|| down(input, bindings.chord(KeybindAction::PushToMute), false)
 				});
 			},
 		);
