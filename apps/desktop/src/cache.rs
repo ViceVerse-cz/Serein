@@ -258,7 +258,7 @@ impl Cache {
 				content.capacity()
 			}
 			Operation::SaveGifFavorites(favorites) => {
-				if favorites.len() > 100 {
+				if favorites.len() > model::MAX_GIF_FAVORITES {
 					return false;
 				}
 				favorites.iter().map(model::Gif::bytes).sum::<usize>()
@@ -1144,6 +1144,7 @@ mod tests {
 			freshness: model::Freshness::Fresh,
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: channel,
 				guild: None,

@@ -43,6 +43,11 @@ define_class!(
 			self.emit(Event::Quit);
 		}
 
+		#[unsafe(method(restartSerein:))]
+		fn restart(&self, _sender: &NSMenuItem) {
+			self.emit(Event::Restart);
+		}
+
 		#[unsafe(method(toggleMute:))]
 		fn toggle_mute(&self, _sender: &NSMenuItem) {
 			self.emit(Event::ToggleMute);
@@ -141,6 +146,7 @@ impl Tray {
 					let action = match event {
 						Event::Show => sel!(showSerein:),
 						Event::Quit => sel!(quitSerein:),
+						Event::Restart => sel!(restartSerein:),
 						Event::ToggleMute => sel!(toggleMute:),
 						Event::ToggleDeafen => sel!(toggleDeafen:),
 						Event::Disconnect => sel!(disconnectCall:),

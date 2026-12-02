@@ -10,7 +10,7 @@ mod screen;
 #[cfg(target_os = "linux")]
 use screen::{
 	AudioChunk, EncodedFrame, MAX_AUDIO_SAMPLES, MAX_ENCODED_BYTES, MAX_RAW_BYTES, RawFrame,
-	Settings, SourceId, encode_pixels, encoder, preview_frame,
+	Settings, Source, SourceId, encode_pixels, encoder, preview_frame,
 };
 #[cfg(target_os = "linux")]
 #[path = "../src/screen/audio_linux.rs"]
@@ -161,7 +161,7 @@ fn main() {
 		assert_eq!(portal_linux::Portal::open(true, &AtomicBool::new(true)).await.err(), Some("Screen sharing was cancelled."));
 		gst::init().unwrap();
 		// Construct only: never transition this source out of Null or capture a desktop.
-		let x11 = linux::x11_source(false).expect("install GStreamer Good for X11 capture");
+		let x11 = linux::x11_source(false, None).expect("install GStreamer Good for X11 capture");
 		assert!(!x11.property::<bool>("show-pointer"));
 		assert!(!x11.property::<bool>("use-damage"));
 		assert_eq!(x11.property::<u64>("xid"), 0, "explicit whole-desktop source");

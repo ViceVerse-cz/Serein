@@ -92,6 +92,8 @@ your-account = 你的帳號
 reconnecting = 重新連線中…
 hide-chat = 隱藏聊天
 show-chat = 顯示聊天
+guild-folders-mentions-above = 跳至上方的未讀提及
+guild-folders-mentions-below = 跳至下方的未讀提及
 settings-text-sizes = 文字大小
 settings-text-size-chat = 聊天訊息
 settings-text-size-channels = 頻道清單
@@ -953,6 +955,12 @@ extensions-ui-card-body-enabled = 已啟用
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = 完成移除這個擴充功能及其本機資料。
 # Context: card_body
 extensions-ui-card-body-open-tool = 開啟工具
+# Context: card_body
+extensions-ui-card-body-ungrouped = 不分組顯示項目
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = 將此擴充功能的項目直接放在選單、訊息工具列和輸入列中，而不是放在 Extensions 或 Tools 中它的名稱下。
+# Context: settings
+extensions-ui-plugin-bar-left = 擴充功能按鈕放在輸入列左側
 # Context: card_body
 extensions-ui-card-body-plugin = 擴充功能
 # Context: card_body
@@ -4922,6 +4930,14 @@ text-menu-cut = 剪下
 text-menu-copy = 複製
 text-menu-paste = 貼上
 text-menu-select-all = 全選
+# Context: text_menu
+spelling-no-suggestions = 沒有拼字建議
+# Context: text_menu
+spelling-add-to-dictionary = 新增至字典
+# Context: text_menu
+spelling-check-spelling = 拼字檢查
+# Context: text_menu
+spelling-languages = 語言
 # Context: media_box
 forum-composer-attached-files = 已附加 { $count } 個檔案
 forum-composer-remove-file = 移除 { $file }
@@ -5055,3 +5071,22 @@ group-add-title = 新增朋友到私訊
 group-add-subtitle = 選擇要新增到此群組的朋友。
 group-add-full = 此群組已達 10 人上限。
 group-add-confirm = 新增朋友
+server-privacy-title = 隱私設定
+server-privacy-dms = 私人訊息
+server-privacy-dms-detail = 允許此伺服器中的其他成員傳送私人訊息給你
+server-privacy-requests = 訊息請求
+server-privacy-requests-detail = 過濾來自你可能不認識的伺服器成員的訊息。
+server-privacy-activity = 分享我的活動
+server-privacy-activity-detail = 分享我使用的遊戲和已連結應用程式的活動資訊，包括我何時以及如何參與。
+server-privacy-joining = 加入活動
+server-privacy-joining-detail = 允許使用者在此伺服器中加入你的活動。
+server-privacy-done = 完成
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } 則已封鎖的訊息
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } 則已忽略的訊息
+# Context: folded_messages
+timeline-folded-messages-show = 顯示訊息
+# Context: folded_messages
+timeline-folded-messages-hide = 隱藏訊息
