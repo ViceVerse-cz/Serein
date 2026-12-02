@@ -1858,6 +1858,8 @@ impl Desktop {
 					)
 				} else if std::env::args().any(|arg| arg == "--demo-embed-spacing") {
 					test_support::embed_spacing_demo_state()
+				} else if std::env::args().any(|arg| arg == "--demo-thread-card") {
+					test_support::thread_card_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-chat") {
 					test_support::chat_demo_state()
 				} else {
