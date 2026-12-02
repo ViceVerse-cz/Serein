@@ -173,10 +173,13 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 		state.accumulator = egui::Vec2::ZERO;
 	}
 	let hover = ctx.input(|i| i.pointer.hover_pos());
-	if !match (hover, state.origin) {
-		(Some(hover), Some(origin)) => hover.distance(origin) <= QUEUE_ORIGIN_SLOP,
-		(hover, origin) => hover == origin,
-	} {
+	// Notches follow egui, whose smoothing goes to whatever is hovered: only a swipe queue
+	// belongs to the place it started.
+	if !state.notch
+		&& !match (hover, state.origin) {
+			(Some(hover), Some(origin)) => hover.distance(origin) <= QUEUE_ORIGIN_SLOP,
+			(hover, origin) => hover == origin,
+		} {
 		// The pointer moved to what may be another scroll area. Neither it nor a new swipe
 		// there may receive the old swipe's remaining movement.
 		state.accumulator = egui::Vec2::ZERO;
@@ -972,6 +975,35 @@ mod tests {
 			moved,
 			egui::Vec2::ZERO,
 			"the notch before the pinch scrolled"
+		);
+
+		// Moving the mouse while a notch after a swipe is still smoothing does not cut it short.
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let at = |y: f32| egui::Event::PointerMoved(egui::pos2(450.0, y));
+		let wheel = |delta_y: f32, source| egui::Event::MouseWheel {
+			unit: egui::MouseWheelUnit::Line,
+			delta: egui::vec2(0.0, delta_y),
+			modifiers: egui::Modifiers::NONE,
+			phase: egui::TouchPhase::Move,
+			source,
+		};
+		run(
+			&ctx,
+			0.1,
+			vec![at(300.0), wheel(0.5, egui::MouseWheelSource::Unknown)],
+		);
+		let notch = run(
+			&ctx,
+			0.1 + 1.0 / 60.0,
+			vec![wheel(1.0, egui::MouseWheelSource::Wheel)],
+		);
+		let rest = run(&ctx, 0.1 + 2.0 / 60.0, vec![at(310.0)]);
+		assert!(
+			notch.y > 0.0 && rest.y > 0.0,
+			"moving the mouse dropped the rest of the notch: {} then {}",
+			notch.y,
+			rest.y
 		);
 	}
 
