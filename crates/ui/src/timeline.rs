@@ -2662,12 +2662,18 @@ impl TimelineView {
 									|| !crate::embeds::attachment_spoiler(attachment)
 									|| revealed)
 						});
-					// A search card shows a hit's media only without spoiler media, and not once
-					// the hit's message changed outside the open channel: while fullscreen no
-					// pass drops its shell, so the check refuses the page's stale copy itself.
+					// A search card shows a hit's media only while the hit is on the current page,
+					// without spoiler media, and not once the hit's message changed outside the
+					// open channel: while fullscreen no pass drops its shell, so the check
+					// refuses the page's stale or cleared copy itself.
 					let in_search = || {
 						search_previews.get(id).filter(|message| {
-							!state.search_stale.contains(id)
+							state
+								.search
+								.as_ref()
+								.and_then(|view| view.page.as_ref())
+								.is_some_and(|page| page.hits.iter().any(|hit| hit.id == *id))
+								&& !state.search_stale.contains(id)
 								&& !crate::embeds::has_media_spoilers(message)
 								&& crate::video::shown_in(message, attachment, origin, false)
 						})

@@ -1479,6 +1479,36 @@ mod tests {
 		});
 		let mut state = client_core::State {
 			selected: Some(Id(99)),
+			search: Some(client_core::search::SearchView {
+				pins: false,
+				channel: Id(99),
+				guild: None,
+				query: "Synthetic".into(),
+				before: None,
+				oldest: false,
+				offset: 0,
+				total: Some(1),
+				pin_before: None,
+				request: 1,
+				loading: false,
+				error: None,
+				page: Some(model::SearchPage {
+					hits: vec![model::SearchHit {
+						id: message.id,
+						channel: message.channel,
+						author: message.author.clone(),
+						mentions: vec![],
+						excerpt: "Synthetic".into(),
+						attachments: message.attachments.clone(),
+						embeds: vec![],
+						forwarded: false,
+						forward_origin: None,
+					}],
+					total: 1,
+					partial: false,
+					pin_cursor: None,
+				}),
+			}),
 			..Default::default()
 		};
 		let ctx = egui::Context::default();
@@ -1528,9 +1558,16 @@ mod tests {
 		assert!(view.video.active.is_none());
 		// A hit whose message changed outside the open channel is stale: while fullscreen no
 		// pass drops its shell, so the check must refuse the page's own copy.
-		view.video.active = Some((channel, id, attachment));
+		view.video.active = Some((channel, id, attachment.clone()));
 		view.video.fullscreen = Some((ctx.clone(), false, egui::Id::unique("synthetic")));
 		state.search_stale.push(id);
+		pass(&mut view, &mut state, &previews);
+		assert!(!view.video.is_fullscreen());
+		// Clearing the search (deleting a hit in the open channel does) also clears the stale
+		// list, so the page's cached copy must not outlive the page that held the hit.
+		view.video.active = Some((channel, id, attachment));
+		view.video.fullscreen = Some((ctx.clone(), false, egui::Id::unique("synthetic")));
+		let _ = state.clear_search();
 		pass(&mut view, &mut state, &previews);
 		assert!(!view.video.is_fullscreen());
 	}
