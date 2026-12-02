@@ -83,6 +83,12 @@ name = "libfuzzer-sys"
 version = "=0.4.13"
 allow = ["MIT", "Apache-2.0", "NCSA"]
 
+# Public-domain dedication; a two-line helper trait resolved through re_rav1d (AV1 decoding).
+[[licenses.exceptions]]
+name = "to_method"
+version = "=1.1.0"
+allow = ["CC0-1.0"]
+
 # Unmodified inline MP3/WAV decoder source archives and MPL notice ship in both packages.
 [[licenses.exceptions]]
 name = "symphonia"

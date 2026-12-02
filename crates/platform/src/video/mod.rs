@@ -3,25 +3,41 @@
 //! account token. Every backend yields bounded [`Picture`]s in the decoder's native layout
 //! (planar YUV where available, so colour conversion can run on the GPU) and stereo PCM.
 //!
-//! * Windows: Media Foundation (`media_foundation`).
-//! * macOS: a bounded MPEG-4/MOV demuxer (`mp4`) feeding VideoToolbox and Symphonia's AAC decoder.
-//! * Linux: GStreamer's `decodebin` pulling bytes from the same stream through `appsrc`.
-use std::io::{Read, Seek};
+//! [`open`] probes the header (`probe`), picks a lane (`route`) and opens it:
+//!
+//! * the system lane is the operating system's decoder: Media Foundation on Windows
+//!   (`media_foundation`), a bounded MPEG-4/MOV demuxer (`mp4`) feeding VideoToolbox and
+//!   Symphonia's AAC decoder on macOS (`apple`), GStreamer's `decodebin` on Linux (`gst`);
+//! * the owned lane (`owned`) is this crate's MP4 and WebM demuxers feeding VideoToolbox,
+//!   rav1d, OpenH264, Symphonia and libopus, for what the system lane cannot play.
+use std::{
+	io::{Read, Seek, SeekFrom},
+	sync::{Arc, Mutex},
+	task::Poll,
+};
 
 mod picture;
 pub use picture::{Color, Layout, Matrix, Picture, pack_plane};
 
+mod mp4;
+mod owned;
+pub mod probe;
+pub mod route;
+mod webm;
+pub use probe::Probe;
+pub use route::Route;
+
 #[cfg(target_os = "windows")]
 mod media_foundation;
 #[cfg(target_os = "windows")]
-pub use media_foundation::Decoder;
+use media_foundation::Decoder as SystemDecoder;
 
 #[cfg(target_os = "macos")]
 mod apple;
 #[cfg(target_os = "macos")]
-mod mp4;
+use apple::Decoder as SystemDecoder;
 #[cfg(target_os = "macos")]
-pub use apple::{Decoder, Surface};
+pub use apple::Surface;
 
 /// Hardware-backed decoding of one live H.264 elementary stream (camera or Go Live).
 /// Windows uses the Media Foundation decoder with a DXGI device manager when available,
@@ -67,7 +83,7 @@ pub type TimedLiveSink = Box<dyn Fn(LiveFrame<'_>, u64) + Send + Sync>;
 #[cfg(target_os = "linux")]
 mod gst;
 #[cfg(target_os = "linux")]
-pub use gst::Decoder;
+use gst::Decoder as SystemDecoder;
 
 /// Longest attachment any backend plays inline.
 pub const MAX_SECONDS: f64 = 2.0 * 60.0 * 60.0;
@@ -116,17 +132,215 @@ pub enum Sample {
 	},
 }
 
-// These backends read tracks independently. Linux must yield when a sibling pipeline
-// queue needs draining, so the player uses the same polling interface on every OS.
-#[cfg(not(target_os = "linux"))]
+/// Which lane a [`Decoder`] runs on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lane {
+	System,
+	Owned,
+}
+
+/// An open attachment on either lane. Tracks are polled independently: the Linux system
+/// lane must yield when a sibling pipeline queue needs draining, so the player uses the
+/// same polling interface everywhere.
+pub enum Decoder {
+	System(Box<SystemDecoder>),
+	Owned(Box<owned::Decoder>),
+}
+
 impl Decoder {
-	pub fn poll_video(&mut self) -> Result<std::task::Poll<Option<Sample>>, &'static str> {
-		self.read_video().map(std::task::Poll::Ready)
+	/// See [`open`].
+	pub fn open(source: Box<dyn ReadSeek>) -> Result<Self, &'static str> {
+		open(source)
 	}
 
-	pub fn poll_audio(&mut self) -> Result<std::task::Poll<Option<Sample>>, &'static str> {
-		self.read_audio().map(std::task::Poll::Ready)
+	/// [`open`] with the system lane's startup bounded by the caller's decode deadline.
+	#[cfg(target_os = "linux")]
+	pub fn open_until(
+		source: Box<dyn ReadSeek>,
+		deadline: std::time::Instant,
+	) -> Result<Self, &'static str> {
+		open_with(source, |source| SystemDecoder::open_until(source, deadline))
 	}
+
+	pub fn lane(&self) -> Lane {
+		match self {
+			Self::System(_) => Lane::System,
+			Self::Owned(_) => Lane::Owned,
+		}
+	}
+
+	pub fn info(&self) -> Info {
+		match self {
+			Self::System(decoder) => decoder.info(),
+			Self::Owned(decoder) => decoder.info(),
+		}
+	}
+
+	pub fn seek(&mut self, seconds: f64) -> Result<(), &'static str> {
+		match self {
+			Self::System(decoder) => decoder.seek(seconds),
+			Self::Owned(decoder) => decoder.seek(seconds),
+		}
+	}
+
+	pub fn poll_video(&mut self) -> Result<Poll<Option<Sample>>, &'static str> {
+		match self {
+			#[cfg(target_os = "linux")]
+			Self::System(decoder) => decoder.poll_video(),
+			#[cfg(not(target_os = "linux"))]
+			Self::System(decoder) => decoder.read_video().map(Poll::Ready),
+			Self::Owned(decoder) => decoder.read_video().map(Poll::Ready),
+		}
+	}
+
+	pub fn poll_audio(&mut self) -> Result<Poll<Option<Sample>>, &'static str> {
+		match self {
+			#[cfg(target_os = "linux")]
+			Self::System(decoder) => decoder.poll_audio(),
+			#[cfg(not(target_os = "linux"))]
+			Self::System(decoder) => decoder.read_audio().map(Poll::Ready),
+			Self::Owned(decoder) => decoder.read_audio().map(Poll::Ready),
+		}
+	}
+
+	/// Blocking reads for the backends that never report `Pending`.
+	#[cfg(not(target_os = "linux"))]
+	pub fn read_video(&mut self) -> Result<Option<Sample>, &'static str> {
+		match self {
+			Self::System(decoder) => decoder.read_video(),
+			Self::Owned(decoder) => decoder.read_video(),
+		}
+	}
+
+	#[cfg(not(target_os = "linux"))]
+	pub fn read_audio(&mut self) -> Result<Option<Sample>, &'static str> {
+		match self {
+			Self::System(decoder) => decoder.read_audio(),
+			Self::Owned(decoder) => decoder.read_audio(),
+		}
+	}
+
+	/// Asks for pictures as [`Sample::Surface`] instead of packed [`Sample::Video`] planes,
+	/// where VideoToolbox decodes them. A picture the decoder cannot leave on a surface
+	/// still arrives packed.
+	#[cfg(target_os = "macos")]
+	pub fn surfaces(&mut self, enabled: bool) {
+		match self {
+			Self::System(decoder) => decoder.surfaces(enabled),
+			Self::Owned(decoder) => decoder.surfaces(enabled),
+		}
+	}
+
+	/// Takes back a picture the caller has shown so the system lane packs the next one
+	/// into its buffer; the owned lane's decoders allocate their own.
+	#[cfg(target_os = "linux")]
+	pub fn recycle(&mut self, picture: Picture) {
+		if let Self::System(decoder) = self {
+			decoder.recycle(picture);
+		}
+	}
+}
+
+/// The caller's stream, shared so the owned lane can take it over when the system lane
+/// turns the attachment down after reading from it. Every handle keeps its own position
+/// and each read seeks and reads under one lock, so a refused decoder's thread that is
+/// still reading cannot move the stream under the lane that took over.
+#[derive(Clone)]
+struct Shared {
+	source: Arc<Mutex<Box<dyn ReadSeek>>>,
+	length: u64,
+	position: u64,
+}
+impl Read for Shared {
+	fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+		let mut source = self
+			.source
+			.lock()
+			.map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+		source.seek(SeekFrom::Start(self.position))?;
+		let count = source.read(buffer)?;
+		self.position += count as u64;
+		Ok(count)
+	}
+}
+impl Seek for Shared {
+	fn seek(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+		let target = match position {
+			SeekFrom::Start(offset) => Some(offset),
+			SeekFrom::End(offset) => self.length.checked_add_signed(offset),
+			SeekFrom::Current(offset) => self.position.checked_add_signed(offset),
+		};
+		self.position = target.ok_or(std::io::ErrorKind::InvalidInput)?;
+		Ok(self.position)
+	}
+}
+
+/// A system-lane failure the owned lane may be able to play instead: the format, codec or
+/// stream was refused, as opposed to being too long or failing to download.
+pub fn recoverable(error: &str) -> bool {
+	#[cfg(target_os = "windows")]
+	if error == media_foundation::UNSUPPORTED {
+		return true;
+	}
+	matches!(
+		error,
+		UNSUPPORTED | INVALID | MISSING_DECODER | MISSING_HEVC
+	)
+}
+
+/// Whether this system has a decoder for `codec`; on macOS, whether AV1 decodes in hardware.
+fn system_decodes(codec: probe::VideoCodec) -> bool {
+	#[cfg(target_os = "macos")]
+	return codec != probe::VideoCodec::Av1 || apple::hardware_av1();
+	#[cfg(target_os = "linux")]
+	return gst::has_decoder(codec);
+	#[cfg(target_os = "windows")]
+	return media_foundation::has_decoder(codec);
+}
+
+/// Probes the attachment, routes it and opens the chosen lane. A system lane that refuses
+/// the attachment at open hands it to the owned lane when that lane decodes the codec.
+pub fn open(source: Box<dyn ReadSeek>) -> Result<Decoder, &'static str> {
+	open_with(source, SystemDecoder::open)
+}
+
+fn open_with(
+	mut source: Box<dyn ReadSeek>,
+	system: impl FnOnce(Box<dyn ReadSeek>) -> Result<SystemDecoder, &'static str>,
+) -> Result<Decoder, &'static str> {
+	let length = source.seek(SeekFrom::End(0)).map_err(|_| INVALID)?;
+	let probe = probe::probe(source.as_mut(), length)?;
+	match route::route(route::Os::CURRENT, &probe, system_decodes) {
+		Route::Unsupported(reason) => Err(reason),
+		Route::Owned => {
+			owned::Decoder::open(source).map(|decoder| Decoder::Owned(Box::new(decoder)))
+		}
+		Route::System => {
+			let shared = Shared {
+				source: Arc::new(Mutex::new(source)),
+				length,
+				position: 0,
+			};
+			match system(Box::new(shared.clone())) {
+				Ok(decoder) => Ok(Decoder::System(Box::new(decoder))),
+				Err(error)
+					if recoverable(error) && route::owned_decodes(route::Os::CURRENT, &probe) =>
+				{
+					// The system's own reason is the better report when both lanes refuse.
+					owned::Decoder::open(Box::new(shared))
+						.map(|decoder| Decoder::Owned(Box::new(decoder)))
+						.map_err(|_| error)
+				}
+				Err(error) => Err(error),
+			}
+		}
+	}
+}
+
+/// Opens the attachment on the owned lane regardless of the route: the player's way out
+/// when the system lane fails after it has started playing.
+pub fn open_owned(source: Box<dyn ReadSeek>) -> Result<Decoder, &'static str> {
+	owned::Decoder::open(source).map(|decoder| Decoder::Owned(Box::new(decoder)))
 }
 
 /// The shared inline-player texture bound, the same as live reception: 4K worth of pixels
@@ -215,12 +429,37 @@ mod tests {
 	fn attachment_larger_than_the_texture_edge_decodes_to_a_bounded_picture() {
 		let bytes = include_bytes!("../../../../apps/desktop/tests/fixtures/video-wide.mov");
 		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(bytes.as_slice()))).unwrap();
+		assert_eq!(decoder.lane(), Lane::System);
 		assert_eq!((decoder.info().width, decoder.info().height), (3840, 60));
 		let Sample::Video { picture, .. } = decoder.read_video().unwrap().unwrap() else {
 			panic!("missing video picture");
 		};
 		assert_eq!((picture.width, picture.height), (3840, 60));
 		assert!(picture.is_valid());
+	}
+
+	/// Each handle on a shared stream reads from its own position, whatever another handle
+	/// (a refused decoder's reader thread) does in between.
+	#[test]
+	fn shared_stream_handles_keep_their_own_positions() {
+		let bytes: Vec<u8> = (0..=255).collect();
+		let mut first = Shared {
+			source: Arc::new(Mutex::new(Box::new(std::io::Cursor::new(bytes)))),
+			length: 256,
+			position: 0,
+		};
+		let mut second = first.clone();
+		let mut byte = [0_u8; 2];
+		first.seek(SeekFrom::Start(10)).unwrap();
+		second.seek(SeekFrom::End(-2)).unwrap();
+		first.read_exact(&mut byte).unwrap();
+		assert_eq!(byte, [10, 11]);
+		second.read_exact(&mut byte).unwrap();
+		assert_eq!(byte, [254, 255]);
+		first.read_exact(&mut byte).unwrap();
+		assert_eq!(byte, [12, 13]);
+		assert_eq!(second.read(&mut byte).unwrap(), 0);
+		assert!(first.seek(SeekFrom::Current(-100)).is_err());
 	}
 
 	#[test]

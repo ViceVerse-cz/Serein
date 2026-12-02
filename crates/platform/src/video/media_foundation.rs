@@ -21,9 +21,10 @@ use windows::{
 		},
 		Media::MediaFoundation::*,
 		System::Com::{
-			COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, ISequentialStream_Impl, IStream,
-			IStream_Impl, LOCKTYPE, STATFLAG, STATSTG, STGC, STGM_READ, STGTY_STREAM, STREAM_SEEK,
-			STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET, StructuredStorage::PROPVARIANT,
+			COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+			ISequentialStream_Impl, IStream, IStream_Impl, LOCKTYPE, STATFLAG, STATSTG, STGC,
+			STGM_READ, STGTY_STREAM, STREAM_SEEK, STREAM_SEEK_CUR, STREAM_SEEK_END,
+			STREAM_SEEK_SET, StructuredStorage::PROPVARIANT,
 		},
 	},
 	core::{GUID, HRESULT, Interface, Ref, implement},
@@ -33,7 +34,7 @@ const MAX_BYTES: usize = 16 * 1024 * 1024;
 const MAX_SECONDS: f64 = 2.0 * 60.0 * 60.0;
 const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 const ALL: u32 = MF_SOURCE_READER_ALL_STREAMS.0 as u32;
-const UNSUPPORTED: &str = "This video format or codec is not supported by Windows.";
+pub(super) const UNSUPPORTED: &str = "This video format or codec is not supported by Windows.";
 const INVALID: &str = "The video could not be decoded safely.";
 
 use super::{Color, Info, Layout, MAX_FRAME_BYTES, Picture, ReadSeek, Sample};
@@ -126,6 +127,58 @@ impl Drop for Runtime {
 			CoUninitialize();
 		}
 	}
+}
+
+/// Whether a Media Foundation video decoder is registered for `codec`: built in, or
+/// installed with one of the Microsoft Store video extensions. Codecs the probe cannot name,
+/// and a failed enumeration, are left for the source reader to accept or refuse.
+pub(super) fn has_decoder(codec: super::probe::VideoCodec) -> bool {
+	use super::probe::VideoCodec;
+	let subtype = match codec {
+		VideoCodec::H264 => MFVideoFormat_H264,
+		VideoCodec::Hevc => MFVideoFormat_HEVC,
+		VideoCodec::Vp9 => MFVideoFormat_VP90,
+		VideoCodec::Vp8 => MFVideoFormat_VP80,
+		VideoCodec::Av1 => MFVideoFormat_AV1,
+		_ => return true,
+	};
+	let Ok(_runtime) = Runtime::open() else {
+		return true;
+	};
+	let input = MFT_REGISTER_TYPE_INFO {
+		guidMajorType: MFMediaType_Video,
+		guidSubtype: subtype,
+	};
+	let mut entries = std::ptr::null_mut();
+	let mut count = 0;
+	// SAFETY: COM calls on the thread that initialized the runtime, which outlives them.
+	// MFTEnumEx hands back an array of `count` activation objects: each is released, then
+	// the array itself is freed, whatever the count.
+	unsafe {
+		if MFTEnumEx(
+			MFT_CATEGORY_VIDEO_DECODER,
+			MFT_ENUM_FLAG_SYNCMFT
+				| MFT_ENUM_FLAG_ASYNCMFT
+				| MFT_ENUM_FLAG_HARDWARE
+				| MFT_ENUM_FLAG_SORTANDFILTER,
+			Some(&input),
+			None,
+			&mut entries,
+			&mut count,
+		)
+		.is_err()
+		{
+			return true;
+		}
+		if entries.is_null() {
+			return false;
+		}
+		for entry in std::slice::from_raw_parts_mut(entries, count as usize) {
+			*entry = None;
+		}
+		CoTaskMemFree(Some(entries.cast()));
+	}
+	count > 0
 }
 
 impl Decoder {
