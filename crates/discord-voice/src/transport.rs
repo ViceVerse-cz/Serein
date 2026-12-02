@@ -469,6 +469,7 @@ async fn run_inner(
 	video_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 	let mut mixer = crate::mixer::Mixer::default();
 	let mut stream_playout = crate::stream_playout::Playout::default();
+	let mut limiter = crate::limiter::Limiter::default();
 	let mut seq_ack: i64 = -1;
 	let mut heartbeat_ms: Option<u64> = None;
 	let mut heartbeat_at = Instant::now();
@@ -752,15 +753,16 @@ async fn run_inner(
 					   timestamp=timestamp.wrapping_add(960);
 					   let mut drops = 0;
 					   if enabled && !control.deafened {
-						   if stalled {mixer.clear();}
+						   if stalled {mixer.clear();limiter.reset();}
 						   let start = metrics.start();
 						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes);
 		let extra=stream_audio.as_ref().and_then(|aux|stream_playout.next(aux,control.stream_volume,true,stalled));
-		let frame=crate::PlaybackFrame::mix(frame,extra);
+		let mut frame=crate::PlaybackFrame::mix(frame,extra);
+		match &mut frame {Some(frame)=>limiter.apply(&mut frame.samples),None=>limiter.reset()}
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
 						   if let Some(frame)=frame {drops = u64::from(playback.try_send(frame).is_err());}
 						   if !heard && remote_audio {heard=true;emit(Status::RemoteAudio).map_err(|_|"Call interface closed")?;}
-					   } else {mixer.clear();if let Some(aux)=&stream_audio {let _=stream_playout.next(aux,0,false,false);}}
+					   } else {mixer.clear();limiter.reset();if let Some(aux)=&stream_audio {let _=stream_playout.next(aux,0,false,false);}}
 					   let [bridge_drops,bridge_underruns]=stream_playout.take_stats();
 					   metrics.stream_audio([0,0,0,0,0,0,0,0,bridge_drops,bridge_underruns]);
 					   metrics.poll(false, drops, stalled, 0);

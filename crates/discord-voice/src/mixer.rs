@@ -88,13 +88,13 @@ impl Mixer {
 		let mut active = false;
 		let mut heard = false;
 		for speaker in &mut self.speakers {
-			let gain = f32::from(
+			let gain = crate::limiter::gain(
 				volumes
 					.iter()
 					.take(64)
 					.find(|(user, _)| *user == speaker.user)
-					.map_or(100, |(_, percent)| (*percent).min(200)),
-			) / 100.0;
+					.map_or(100, |(_, percent)| *percent),
+			);
 			let mut energy = 0.0;
 			let mut filled = 0;
 			let mut decoded = 0;
@@ -145,10 +145,7 @@ impl Mixer {
 			}
 			speaker.activity = crate::activity::hold(energy, speaker.activity);
 		}
-		// ponytail: hard limiting bounds simultaneous speakers; add a soft limiter if clipping is audible.
-		output
-			.iter_mut()
-			.for_each(|sample| *sample = sample.clamp(-1.0, 1.0));
+		// Boosted or simultaneous speakers may exceed full scale; the transport limiter bounds it.
 		(active.then_some(output), heard)
 	}
 }
@@ -190,7 +187,7 @@ mod tests {
 		assert!(a.iter().any(|s| s.abs() > 0.01));
 		assert!(b.iter().any(|s| s.abs() > 0.01));
 		for i in 0..960 {
-			assert!((mixed[i] - (a[i] + b[i]).clamp(-1.0, 1.0)).abs() < 0.0001);
+			assert!((mixed[i] - (a[i] + b[i])).abs() < 0.0001);
 		}
 		together.remove(1);
 		assert_eq!(together.user(11), None);
@@ -209,11 +206,11 @@ mod tests {
 			for (volumes, expected) in [
 				(vec![], 0.3),
 				(vec![(1, 0)], 0.2),
-				(vec![(1, 50), (2, 200)], 0.45),
-				(vec![(1, 200), (2, 0)], 0.2),
+				(vec![(1, 50), (2, 200)], 0.40468),
+				(vec![(1, 200), (2, 0)], 0.19953),
 				(vec![(1, 0), (2, 0)], 0.0),
 				(vec![(99, 0)], 0.3),
-				(vec![(1, u16::MAX)], 0.4),
+				(vec![(1, u16::MAX)], 0.39953),
 			] {
 				for speaker in &mut mixer.speakers {
 					speaker.pcm.fill(speaker.user as f32 * 0.1);
@@ -228,18 +225,6 @@ mod tests {
 				);
 				assert_eq!(mixer.speaking().count(), 2);
 			}
-			for speaker in &mut mixer.speakers {
-				speaker.pcm.fill(0.8);
-				speaker.offset = 0;
-			}
-			assert!(
-				mixer
-					.pop_with_volumes(&[(1, 200)])
-					.0
-					.unwrap()
-					.iter()
-					.all(|s| *s == 1.0)
-			);
 		}
 	}
 	#[test]
