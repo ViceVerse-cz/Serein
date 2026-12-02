@@ -2490,6 +2490,10 @@ fn gif_home(
 		.show(ui, |ui| {
 			let width = ui.available_width();
 			let column = (width - TILE_GAP) / 2.0;
+			// Prefetch artwork one row ahead of the viewport so scrolling stays smooth.
+			let load_rect = ui
+				.clip_rect()
+				.expand2(egui::vec2(0.0, TILE_HEIGHT + TILE_GAP));
 			let (area, _) = ui.allocate_exact_size(egui::vec2(width, total), egui::Sense::hover());
 			let cell = |index: usize| {
 				let (col, row) = (index % 2, index / 2);
@@ -2529,11 +2533,11 @@ fn gif_home(
 			}
 			for (index, category) in categories.iter().enumerate() {
 				let rect = cell(index + 2);
-				// Only visible tiles fetch artwork; the rest stay flat until scrolled into view.
+				// Only tiles in view (plus one row of overscan) fetch artwork.
 				let art = category
 					.preview
 					.as_deref()
-					.filter(|_| ui.is_rect_visible(rect))
+					.filter(|_| rect.intersects(load_rect))
 					.and_then(|preview| avatars.preview_texture(ui.ctx(), preview, demo));
 				if tile(ui, rect, &category.name, None, art, index + 2, colors).clicked() {
 					chosen = Some(GifSection::Category(category.name.clone()));
@@ -2607,6 +2611,8 @@ fn gif_grid(
 		.show(ui, |ui| {
 			let width = ui.available_width();
 			let column = (width - TILE_GAP) / 2.0;
+			// Prefetch artwork one row ahead of the viewport so scrolling stays smooth.
+			let load_rect = ui.clip_rect().expand2(egui::vec2(0.0, 320.0));
 			let mut heights = [0.0f32; 2];
 			let mut placed = Vec::with_capacity(gifs.len());
 			for gif in gifs {
@@ -2626,7 +2632,7 @@ fn gif_grid(
 					),
 					egui::vec2(column, height),
 				);
-				if !ui.is_rect_visible(rect) {
+				if !rect.intersects(load_rect) {
 					continue;
 				}
 				let id = ui.scope_id().with(("gif", &gif.url));
