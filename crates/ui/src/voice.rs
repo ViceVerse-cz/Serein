@@ -483,7 +483,7 @@ impl MessagingUi {
 		channel: &model::Channel,
 		selected: bool,
 		draggable: bool,
-	) -> egui::Response {
+	) -> (egui::Response, bool) {
 		let colors = design::palette(ui);
 		let call = state
 			.voice
@@ -494,6 +494,7 @@ impl MessagingUi {
 		let elapsed = call.and_then(elapsed_label);
 		let access = state.channel_access(channel.id);
 		let viewable = !access.hidden();
+		let focus_before_row = ui.memory(|memory| memory.focused());
 		let (rect, response) = ui
 			.push_id(channel.id, |ui| {
 				ui.allocate_exact_size(
@@ -561,6 +562,33 @@ impl MessagingUi {
 		}
 		channel_marks::paint(ui.painter(), access, row, glyph, text_color, !locked);
 		let marks = channel_marks::trailing(access);
+		let chat_id = response.id.with("chat");
+		let show_chat = viewable
+			&& (response.container_hovered()
+				|| focus_before_row == Some(response.id)
+				|| response.has_focus()
+				|| ui.memory(|memory| memory.has_focus(chat_id)));
+		let chat_width = if show_chat { 26.0 } else { 0.0 };
+		let mut open_chat = false;
+		if show_chat {
+			let button = egui::Rect::from_center_size(
+				row.right_center() - egui::vec2(16.0 + marks, 0.0),
+				egui::Vec2::splat(24.0),
+			);
+			let chat = ui.interact(button, chat_id, egui::Sense::click());
+			let label = self.language.text("show-chat");
+			chat.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+			if chat.hovered() || chat.has_focus() {
+				ui.painter().rect_filled(button, 5, colors.hover);
+			}
+			crate::icons::paint(
+				ui.painter(),
+				crate::icons::Icon::Forum,
+				button.shrink(4.0),
+				text_color,
+			);
+			open_chat = chat.on_hover_text(label).clicked();
+		}
 		let occupancy = channel.user_limit.map(|limit| {
 			let people = state
 				.voice
@@ -574,7 +602,8 @@ impl MessagingUi {
 		let elapsed_width = if elapsed.is_some() { 64.0 } else { 0.0 };
 		let badge_width = if count > 0 { 34.0 } else { 0.0 };
 		let name_width =
-			(row.width() - 40.0 - limit_width - elapsed_width - badge_width - marks).max(10.0);
+			(row.width() - 40.0 - limit_width - elapsed_width - badge_width - marks - chat_width)
+				.max(10.0);
 		let mut name_job = egui::text::LayoutJob::simple_singleline(
 			channel.name.clone(),
 			egui::FontId::new(
@@ -597,14 +626,14 @@ impl MessagingUi {
 		if let Some((people, limit)) = occupancy {
 			user_limit_pill(
 				ui,
-				row.right_center() - egui::vec2(8.0 + marks, 0.0),
+				row.right_center() - egui::vec2(8.0 + marks + chat_width, 0.0),
 				people,
 				limit,
 			);
 		}
 		if let Some(elapsed) = &elapsed {
 			ui.painter().text(
-				row.right_center() - egui::vec2(8.0 + marks + limit_width, 0.0),
+				row.right_center() - egui::vec2(8.0 + marks + chat_width + limit_width, 0.0),
 				egui::Align2::RIGHT_CENTER,
 				elapsed,
 				egui::FontId::monospace(11.0),
@@ -614,7 +643,8 @@ impl MessagingUi {
 		if count > 0 {
 			crate::notifications::badge(
 				ui,
-				row.right_center() - egui::vec2(20.0 + marks + limit_width + elapsed_width, 0.0),
+				row.right_center()
+					- egui::vec2(20.0 + marks + chat_width + limit_width + elapsed_width, 0.0),
 				count,
 				if selected {
 					colors.selected
@@ -665,7 +695,7 @@ impl MessagingUi {
 				),
 			)
 		});
-		response.on_hover_text_with(|| {
+		let response = response.on_hover_text_with(|| {
 			format!(
 				"{} · View voice channel{}{}{}{}",
 				channel.name,
@@ -683,7 +713,8 @@ impl MessagingUi {
 				channel_marks::label(access),
 				if connected { " · Connected" } else { "" }
 			)
-		})
+		});
+		(response, open_chat)
 	}
 
 	pub(super) fn voice_participant(
@@ -5504,6 +5535,46 @@ fn user_limit_pill(ui: &egui::Ui, right: egui::Pos2, people: usize, limit: u16) 
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn voice_chat_shortcut_accepts_tab_and_enter_without_a_pointer() {
+		let state = test_support::voice_demo_state();
+		let channel = state.channel(Id(37)).unwrap();
+		let ctx = egui::Context::default();
+		let mut view = MessagingUi::default();
+		let mut frame = |events| {
+			let mut result = None;
+			ctx.run_ui(
+				egui::RawInput {
+					events,
+					..Default::default()
+				},
+				|ui| {
+					let (row, open_chat) =
+						view.voice_channel_button(ui, &state, channel, false, false);
+					result = Some((row.id, open_chat));
+					let _ = ui.button("Next control");
+				},
+			)
+			.drop_without_applying_deltas();
+			result.unwrap()
+		};
+		let (row, _) = frame(vec![]);
+		ctx.memory_mut(|memory| memory.request_focus(row));
+		let key = |key| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::NONE,
+		};
+		frame(vec![key(egui::Key::Tab)]);
+		assert_eq!(
+			ctx.memory(|memory| memory.focused()),
+			Some(row.with("chat"))
+		);
+		assert!(frame(vec![key(egui::Key::Enter)]).1);
+	}
 
 	#[test]
 	fn profile_join_opens_its_channel_only_once_a_switch_starts_the_join() {

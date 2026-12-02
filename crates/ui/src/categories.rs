@@ -1006,7 +1006,7 @@ impl MessagingUi {
 								&& state.can_manage_channel(channel.id);
 							let active = state.selected == Some(channel.id);
 							if channel.kind == 2 {
-								let response = ui
+								let (response, open_chat) = ui
 									.push_id(slot, |ui| {
 										self.voice_channel_button(
 											ui, state, channel, active, draggable,
@@ -1064,10 +1064,14 @@ impl MessagingUi {
 									),
 								);
 								self.preload.conversation(&response, || Some(channel.id));
-								if response.clicked() {
+								if open_chat {
+									self.voice_chat_open = true;
+									self.focus_switched_composer = true;
+									selected = Some(channel.id);
+								} else if response.clicked() {
 									selected = Some(channel.id);
 								}
-								if response.double_clicked() {
+								if !open_chat && response.double_clicked() {
 									self.voice_join = Some(channel.id);
 								}
 								paint_shelf_rule(
@@ -3193,6 +3197,9 @@ mod tests {
 			..Default::default()
 		};
 		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let chat_label = view.language.text("show-chat");
+		let chat_position = std::cell::Cell::new(None);
 		let mut time = 0.0;
 		// Returns the channel row picked, call commands and row positions after one frame.
 		let mut frame = |view: &mut MessagingUi, state: &mut State, step, events| {
@@ -3210,6 +3217,23 @@ mod tests {
 				},
 				|ui| picked = view.channel_list(ui, state),
 			);
+			if let Some(bounds) =
+				output
+					.platform_output
+					.accesskit_update
+					.as_ref()
+					.and_then(|update| {
+						update.nodes.iter().find_map(|(_, node)| {
+							(node.label() == Some(chat_label.as_str()))
+								.then(|| node.bounds())
+								.flatten()
+						})
+					}) {
+				chat_position.set(Some(egui::pos2(
+					((bounds.x0 + bounds.x1) / 2.0) as f32,
+					((bounds.y0 + bounds.y1) / 2.0) as f32,
+				)));
+			}
 			let mut rows = BTreeMap::new();
 			for clipped in &output.shapes {
 				walk(&clipped.shape, &mut rows);
@@ -3219,6 +3243,39 @@ mod tests {
 			view.apply_voice_join(state, &mut commands);
 			(picked, commands, rows)
 		};
+		let (_, _, rows) = frame(&mut view, &mut state, 0.05, vec![]);
+		assert!(chat_position.get().is_none());
+		frame(
+			&mut view,
+			&mut state,
+			0.05,
+			vec![egui::Event::PointerMoved(rows["Quiet room"])],
+		);
+		let chat = chat_position
+			.get()
+			.expect("hover exposes the voice chat shortcut");
+		frame(
+			&mut view,
+			&mut state,
+			0.05,
+			vec![egui::Event::PointerMoved(chat)],
+		);
+		for pressed in [true, false] {
+			let (picked, commands, _) = frame(
+				&mut view,
+				&mut state,
+				0.05,
+				vec![egui::Event::PointerButton {
+					pos: chat,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				}],
+			);
+			assert_eq!(picked, (!pressed).then_some(Id(37)));
+			assert!(commands.is_empty() && view.voice_switch.is_none());
+		}
+		assert!(view.voice_chat_open);
 		let mut click = |view: &mut MessagingUi, state: &mut State, name: &str, times| {
 			// Separate scenarios fall outside egui's double-click window.
 			let (_, _, rows) = frame(view, state, 1.0, vec![]);
