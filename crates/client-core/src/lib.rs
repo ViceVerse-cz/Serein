@@ -745,7 +745,16 @@ pub struct Pending {
 	pub confirmed: Option<Id>,
 	/// The reply this send carried, so a failed row can restore it with the caption.
 	pub reply: Option<Reply>,
+	/// Why a rejected send was refused: a fixed local label, never remote text.
+	pub reason: Option<&'static str>,
 }
+/// A send AutoMod blocked (documented codes 200000, 200001), in the official client's wording.
+pub const AUTOMOD_BLOCKED: &str = "This can't be posted because it contains content blocked by this server. This may also be viewed by server owners.";
+/// A send Discord's harmful link filter blocked (code 240000).
+pub const HARMFUL_LINK_BLOCKED: &str =
+	"This can't be posted because it contains a link Discord flagged as harmful.";
+/// A send refused for missing channel permissions.
+pub const SEND_FORBIDDEN: &str = "You do not have permission to send messages in this channel.";
 impl Pending {
 	/// Restoring this row would drop its reply target in favour of a different active one.
 	pub fn reply_conflicts(&self, active: Option<Reply>) -> bool {
@@ -2085,6 +2094,7 @@ impl State {
 			delivery: Delivery::Sending,
 			confirmed: None,
 			reply,
+			reason: None,
 		});
 		if sticker.is_none() && !preserve_draft {
 			self.drafts.remove(&channel);
@@ -4087,10 +4097,12 @@ impl State {
 							.iter_mut()
 							.find(|p| p.nonce == nonce && p.delivery != Delivery::Confirmed)
 						{
-							p.delivery = if f == auth::Failure::Ambiguous {
-								Delivery::Ambiguous
-							} else {
-								Delivery::Rejected
+							(p.delivery, p.reason) = match f {
+								auth::Failure::Ambiguous => (Delivery::Ambiguous, None),
+								auth::Failure::Forbidden => {
+									(Delivery::Rejected, Some(SEND_FORBIDDEN))
+								}
+								f => (Delivery::Rejected, Some(f.label())),
 							};
 						}
 						if f.ends_session() {

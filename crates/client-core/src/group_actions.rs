@@ -580,6 +580,7 @@ mod tests {
 			delivery: crate::Delivery::Sending,
 			confirmed: None,
 			reply: None,
+			reason: None,
 		});
 		assert!(state.leave_group(Id(10)).is_none());
 		state.pending.clear();

@@ -1164,6 +1164,7 @@ mod tests {
 						delivery: Delivery::Ambiguous,
 						confirmed: None,
 						reply: None,
+						reason: None,
 					});
 				}
 				let mut source = deleted_source(101, 50, 1);
@@ -1191,6 +1192,7 @@ mod tests {
 				delivery: Delivery::Ambiguous,
 				confirmed: None,
 				reply: None,
+				reason: None,
 			});
 			let mut source = deleted_source(101, 50, 1);
 			source.reply_deleted = false;
@@ -1220,6 +1222,7 @@ mod tests {
 				delivery: Delivery::Ambiguous,
 				confirmed: None,
 				reply: None,
+				reason: None,
 			});
 			apply(
 				&mut state,
@@ -1272,6 +1275,7 @@ mod tests {
 				delivery: Delivery::Ambiguous,
 				confirmed: None,
 				reply: None,
+				reason: None,
 			});
 			let request = state.request;
 			let revision = state.revision;
