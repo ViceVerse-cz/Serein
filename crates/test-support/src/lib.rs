@@ -1167,6 +1167,36 @@ pub fn seed_demo_folder_mosaic(state: &mut State) {
 	});
 }
 
+/// An offline webhook-style embed with a wrapped title and formatted description.
+pub fn embed_spacing_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(601, Id(20));
+	post.author.name = "Build bot (synthetic)".into();
+	post.content.clear();
+	post.embeds = vec![Embed {
+		kind: "rich".into(),
+		author: Some(EmbedAuthor {
+			name: "Release automation".into(),
+			..Default::default()
+		}),
+		title: Some(
+			"Pull request opened: make release notes easier to scan in the native desktop preview"
+				.into(),
+		),
+		url: Some("https://example.com/synthetic-pull-request".into()),
+		description: Some(
+			"# Summary\n\nThe offline preview now groups changes by area and keeps the most important details easy to scan.\n\n- The release checklist includes a **desktop preview** for checking the layout at different window widths."
+				.into(),
+		),
+		color: Some(0x68ada4),
+		..Default::default()
+	}];
+	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
 /// Additional native chat scenario: fixed dates, grouped authors and unread events.
 pub fn chat_demo_state() -> State {
 	let mut state = demo_state();
