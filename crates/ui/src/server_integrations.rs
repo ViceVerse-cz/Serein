@@ -325,9 +325,7 @@ impl IntegrationsUi {
 				self.submitted = saving;
 				self.error = None;
 			} else {
-				self.error = Some(
-					"Could not update integrations. Check your permissions and connection, then reload.",
-				);
+				self.error = Some("server-integrations-error-update");
 			}
 		}
 	}
@@ -463,9 +461,10 @@ impl IntegrationsUi {
 													if count > 0 {
 														chip(
 															ui,
-															&format!(
-																"{count} webhook{}",
-																if count == 1 { "" } else { "s" }
+															&crate::i18n::translate_count(
+																"server-integrations-webhook-count",
+																count,
+																&[],
 															),
 														);
 													}
@@ -945,24 +944,25 @@ impl IntegrationsUi {
 		let mut confirm = dialog::Confirm::new(
 			"delete-server-integration",
 			if integration {
-				"Remove integration?"
+				"server-integrations-remove-title"
 			} else {
-				"Delete webhook?"
+				"server-integrations-delete-webhook-title"
 			},
-			if integration {
-				format!(
-					"Removing {} also removes its bot and every webhook it owns from this server.",
-					deletion.name
-				)
-			} else {
-				format!(
-					"{} will stop delivering messages. A followed channel will also stop sending posts to this server.",
-					deletion.name
-				)
-			},
+			crate::i18n::translate_args(
+				if integration {
+					"server-integrations-remove-message"
+				} else {
+					"server-integrations-delete-webhook-message"
+				},
+				&[("name", &deletion.name)],
+			),
 		)
 		.danger()
-		.confirm_label(if integration { "Remove" } else { "Delete" })
+		.confirm_label(if integration {
+			"profile-edit-form-remove"
+		} else {
+			"server-integrations-webhooks-delete"
+		})
 		.enabled(writable(state));
 		if let Some(error) = state.server_admin.error {
 			confirm = confirm.note(dialog::Level::Error, error);
@@ -990,13 +990,16 @@ fn writable(state: &State) -> bool {
 		&& !state.server_settings.saving
 		&& (state.demo || state.gateway_connected)
 }
-fn webhook_name(webhook: &Webhook) -> &str {
+fn webhook_name(webhook: &Webhook) -> String {
 	webhook
 		.source_channel
 		.as_ref()
 		.and_then(|s| s.name.as_deref())
 		.or(webhook.name.as_deref())
-		.unwrap_or("Webhook")
+		.map_or_else(
+			|| crate::i18n::translate("server-integrations-webhook"),
+			str::to_owned,
+		)
 }
 fn webhook_identity(ui: &mut egui::Ui, state: &State, webhook: &Webhook, avatars: &mut Avatars) {
 	ui.horizontal(|ui| {
@@ -1018,7 +1021,10 @@ fn webhook_identity(ui: &mut egui::Ui, state: &State, webhook: &Webhook, avatars
 			let destination = webhook
 				.channel
 				.and_then(|id| state.channel(id))
-				.map_or("Unknown channel", |c| c.name.as_str());
+				.map_or_else(
+					|| crate::i18n::translate("server-integrations-unknown-channel"),
+					|c| c.name.clone(),
+				);
 			ui.add(
 				egui::Label::new(
 					RichText::new(format!("#{destination}"))

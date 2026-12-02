@@ -328,7 +328,7 @@ impl MessagingUi {
 				));
 				editor.icon_error = None;
 			}
-			Ok(Some(_)) => editor.icon_error = Some("The prepared icon is too large."),
+			Ok(Some(_)) => editor.icon_error = Some("server-settings-error-icon-too-large"),
 			Ok(None) => {}
 			Err(error) => editor.icon_error = Some(error),
 		}
@@ -558,18 +558,16 @@ impl Editor {
 				state.server_settings.saving || state.server_admin.saving || self.invites.busy();
 			let mut confirmation = dialog::Confirm::new(
 				"discard-server-settings",
-				"Discard unsaved changes?",
-				"Your changes to this server will be lost.",
+				"channel-menu-discard-title",
+				"server-settings-discard-message",
 			)
 			.danger()
-			.confirm_label("Discard Changes")
-			.cancel_label("Keep Editing")
+			.confirm_label("channel-menu-discard-confirm")
+			.cancel_label("channel-menu-discard-keep")
 			.enabled(!busy);
 			if busy {
-				confirmation = confirmation.note(
-					dialog::Level::Info,
-					"Wait for the current save to finish before closing.",
-				);
+				confirmation =
+					confirmation.note(dialog::Level::Info, "server-settings-wait-for-save");
 			}
 			match confirmation.show(ctx) {
 				Some(dialog::Choice::Confirmed) => {
@@ -943,9 +941,7 @@ impl Editor {
 			}
 			edit.icon = self.icon.clone();
 			if !edit.valid() {
-				self.form_error = Some(
-					"Use a server name of 2–100 characters, a description of up to 300 characters, and valid traits without control characters.",
-				);
+				self.form_error = Some("server-settings-error-invalid-profile");
 				return;
 			}
 			if let Some(command) = state.save_server_settings(edit) {
@@ -953,9 +949,7 @@ impl Editor {
 				self.submitted = true;
 				self.form_error = None;
 			} else {
-				self.form_error = Some(
-					"Could not save these changes. Check the selected channels, reconnect, or reload the server settings and try again.",
-				);
+				self.form_error = Some("server-settings-error-save");
 			}
 		}
 		if state.server_settings.needs_refresh {

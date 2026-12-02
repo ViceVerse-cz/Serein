@@ -848,7 +848,10 @@ impl Menu {
 				(0, 0, 0),
 				Candidate::Channel {
 					id,
-					name: format!("Unknown channel ({id})"),
+					name: crate::i18n::translate_args(
+						"mentions-unknown-channel",
+						&[("id", &id.to_string())],
+					),
 				},
 			));
 		}
@@ -1084,8 +1087,8 @@ fn row(
 	);
 	let text_left = icon.right() + 10.0;
 	let source = match candidate {
-		Candidate::Custom { server, .. } => Some(server.as_str()),
-		Candidate::Role { .. } => Some("Role"),
+		Candidate::Custom { server, .. } => Some(std::borrow::Cow::from(server.as_str())),
+		Candidate::Role { .. } => Some(crate::i18n::translate("role").into()),
 		_ => None,
 	};
 	let primary = match candidate {
@@ -1226,10 +1229,15 @@ fn row(
 				Candidate::Game(game) => format!("{}, game", game.name),
 				Candidate::User { name, .. } => name.clone(),
 				Candidate::Mass { name } => format!("@{name}"),
-				Candidate::Role { name, .. } => format!("@{name}, role"),
+				Candidate::Role { name, .. } => {
+					crate::i18n::translate_args("mentions-role-label", &[("name", name)])
+				}
 				Candidate::Channel { name, .. } => name.clone(),
 				Candidate::Unicode { code, .. } => (*code).to_owned(),
-				Candidate::Custom { name, server, .. } => format!("{name} from {server}"),
+				Candidate::Custom { name, server, .. } => crate::i18n::translate_args(
+					"mentions-emoji-from-server",
+					&[("name", name), ("server", server)],
+				),
 			},
 		)
 	});

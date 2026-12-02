@@ -5297,6 +5297,336 @@ group-add-title = Добавить друзей в ЛС
 group-add-subtitle = Выберите друга, которого нужно добавить в эту группу.
 group-add-full = Эта группа достигла лимита в 10 человек.
 group-add-confirm = Добавить друга
+
+# Interface labels formerly hardcoded in Rust.
+voice-stream-preview = Превью трансляции
+voice-streaming-now = Сейчас в эфире
+voice-preview-hidden-or-unavailable = Превью скрыто или недоступно
+voice-you-re-streaming = Вы ведёте трансляцию
+voice-watching = Вы смотрите
+voice-watch-stream = Смотреть трансляцию
+voice-already-streaming-here = Вы уже ведёте трансляцию в этом канале
+voice-already-watching-stream = Вы уже смотрите эту трансляцию
+voice-join-before-watching = Присоединитесь к этому голосовому каналу, чтобы смотреть
+voice-stop-watching = Перестать смотреть
+voice-stop-watching-before-another = Перестаньте смотреть трансляцию, прежде чем открыть другую
+voice-watched-streams-audio = Звук просматриваемых трансляций
+voice-screen-share-you-are-watching = Трансляция экрана, которую вы смотрите
+voice-click-to-return-to-grid = Нажмите или нажмите Esc, чтобы вернуться к сетке
+voice-click-to-enlarge = Нажмите, чтобы увеличить
+voice-your-screen = Ваш экран
+voice-participant = Участник
+voice-stop-receiving-screen-share = Перестать получать эту трансляцию экрана
+voice-user-screen = Экран { $name }
+voice-deafened-by-server = Звук отключён сервером
+voice-muted-by-server = Микрофон отключён сервером
+voice-speaking-unavailable-can-listen = Говорить в этом канале нельзя, но можно слушать.
+voice-push-to-talk-required = Чтобы говорить здесь, нужен режим рации. Включите его в настройках голоса.
+voice-switch-call-selected-channel = выбранному каналу
+voice-switch-call-title = Переключить звонок?
+voice-switch-call-message = Вы уже в другом звонке. Выйти из него и присоединиться к { $name }?
+voice-switch-call-confirm = Переключить
+voice-switch-call-cancel = Остаться в звонке
+voice-answer-call = Ответить на звонок
+voice-start-voice-call = Начать голосовой звонок
+voice-join-audio-hint = Подключиться к звуку. Микрофон включится после защиты звонка.
+voice-join-to-listen-hint = Присоединиться, чтобы слушать. Говорить в этом канале нельзя.
+voice-stop-camera-preview = Остановить превью
+voice-preview-camera = Проверить камеру
+voice-profile-voice-isolation = Изоляция голоса
+voice-profile-voice-isolation-detail = Автоматическое шумоподавление, эхоподавление и регулировка усиления для речи.
+voice-profile-studio = Студия
+voice-profile-studio-detail = Открытый микрофон без шумоподавления, эхоподавления и автоусиления.
+voice-profile-custom = Свой
+voice-profile-custom-detail = Настройте шумоподавление, чувствительность и обработку сами.
+voice-strength-low = Слабое
+voice-strength-moderate = Среднее
+voice-strength-high = Сильное
+voice-strength-very-high = Очень сильное
+voice-turn-on-microphone = Включить микрофон
+voice-turn-off-microphone = Выключить микрофон
+voice-voice-settings = Настройки голоса
+voice-microphone-and-speaker-settings = Настройки микрофона и динамиков
+voice-turn-off-camera = Выключить камеру
+voice-turn-on-camera = Включить камеру
+voice-stop-sharing-camera = Перестать показывать камеру
+voice-camera-off-in-preview = В офлайн-просмотре камера выключена
+voice-camera-unavailable-platform = Захват с камеры недоступен на этой платформе
+voice-camera-requires-h264 = Для камеры нужна поддержка H264 на голосовом сервере
+voice-camera-unavailable-permissions = Камера недоступна при текущих разрешениях канала
+voice-share-selected-camera = Показать выбранную камеру в этом звонке
+voice-choose-a-camera = Выбрать камеру
+voice-more-options = Ещё
+voice-more-call-options = Другие действия в звонке
+voice-hide-participants = Скрыть участников
+voice-show-participants = Показать участников
+voice-hide-participants-detail = Скрыть полосу участников под увеличенным видео
+voice-show-participants-detail = Показать других участников под увеличенным видео
+voice-stop-sharing = Остановить показ
+voice-decline = Отклонить
+voice-answer = Ответить
+voice-stop-streaming = Остановить трансляцию
+voice-panel-preview = Голосовой чат (превью)
+voice-panel-call-failed = Не удалось подключиться
+voice-panel-connected = Голосовая связь подключена
+voice-panel-connecting = Подключение…
+voice-switch-to-this-channel = Перейти в этот голосовой канал
+voice-stop-sharing-your-screen = Остановить показ экрана
+voice-share-a-screen-or-window = Показать экран или окно
+voice-turn-off-noise-suppression = Выключить шумоподавление
+voice-turn-on-noise-suppression = Включить шумоподавление
+voice-noise-suppression-detail = Шумоподавление локально убирает шум клавиатуры, дыхания и вентиляторов.
+voice-noise-suppression-unavailable = Шумоподавление недоступно в этой сборке или в превью.
+voice-fullscreen = Во весь экран
+voice-view-screen-share-fullscreen = Открыть трансляцию экрана во весь экран
+voice-exit-fullscreen = Выйти из полноэкранного режима
+voice-exit-fullscreen-esc = Выйти из полноэкранного режима (Esc)
+search-filter-from = От
+search-filter-from-help = Отправлено любым из выбранных пользователей
+search-filter-in = В канале
+search-filter-in-help = Отправлено в любом из выбранных каналов
+search-filter-has = Содержит
+search-filter-has-help = Содержит любой из выбранных типов данных
+search-filter-mentions = Упоминания
+search-filter-mentions-help = Упоминает любого из выбранных пользователей
+search-filter-author-type = Тип автора
+search-filter-author-type-help = Отправлено автором любого из выбранных типов
+search-filter-pinned = Закреплено
+search-filter-pinned-help = Закреплено ли сообщение
+keybinds-section-navigation = Навигация
+keybinds-section-navigation-help = Перемещайтесь по Serein, не берясь за мышь.
+keybinds-section-chat-help = Действия в открытом разговоре.
+keybinds-section-messages = Сообщения
+keybinds-section-messages-help = Сочетания поля ввода работают, только пока вы пишете.
+keybinds-section-formatting = Форматирование текста
+keybinds-section-formatting-help = Применить или убрать форматирование в поле ввода.
+keybinds-section-development = Разработка
+keybinds-section-development-help = Скопировать сведения о сборке и окружении для отчёта о проблеме.
+keybinds-push-to-talk-release-delay = Задержка отпускания в режиме рации
+keybinds-push-to-talk-release-delay-help = Продолжать передачу ещё немного после отпускания, чтобы не обрезался конец слова.
+keybinds-section-voice = Голос
+keybinds-section-voice-help = Управление микрофоном и входящим звуком во время звонка.
+keybinds-press-keys = Нажмите клавиши…
+channel-menu-create-text = Текстовый
+channel-menu-create-text-detail = Сообщения, изображения и файлы.
+channel-menu-create-voice = Голосовой
+channel-menu-create-voice-detail = Общайтесь голосом вместе.
+channel-menu-create-announcement = Объявления
+channel-menu-create-announcement-detail = Публикуйте новости. Нужен сервер сообщества.
+channel-menu-create-forum-detail = Обсуждения в отдельных публикациях.
+join-server-join-server-button = Присоединиться к серверу
+join-server-check-invite = Проверить приглашение
+join-server-create-title = Создайте свой сервер
+join-server-create-subtitle = Ваш сервер — место, где вы общаетесь с друзьями. Создайте его и начните общение.
+join-server-audience-title = Расскажите о своём сервере
+join-server-audience-subtitle = Новый сервер для нескольких друзей или для большого сообщества?
+join-server-customize-title = Настройте свой сервер
+join-server-customize-subtitle = Дайте серверу название и значок. Их можно изменить позже.
+join-server-skip-question = пропустите этот вопрос
+messaging-permissions-spam-filter-all = Фильтровать весь спам
+messaging-permissions-spam-filter-non-friends = Фильтровать сообщения не от друзей
+messaging-permissions-recommended = Рекомендуется
+messaging-permissions-spam-filter-none = Не фильтровать спам
+messaging-permissions-allow-server-dms = Разрешить ЛС от других участников сервера
+messaging-permissions-filter-requests = Фильтровать сообщения от незнакомых участников серверов
+messaging-permissions-filter-requests-detail = Перемещать сообщения от возможно незнакомых людей в запросы на переписку.
+messaging-permissions-friends-everyone = Все
+messaging-permissions-friends-of-friends = Друзья друзей
+messaging-permissions-friends-server-members = Участники серверов
+messaging-permissions-friends-server-members-detail = Только с серверов, где вы также разрешаете личные сообщения.
+messaging-permissions-personalized-requests = Показывать личные сообщения в запросах
+messaging-permissions-personalized-requests-detail = Показывать сообщения, приложенные к входящим запросам в друзья. Если вы примете запрос, сообщение всё равно появится в ЛС.
+messaging-permissions-game-friend-dms = Разрешить друзьям из игр отправлять личные сообщения и приглашения
+messaging-permissions-game-friend-dms-detail = Друзья из подключённых игр смогут писать вам и приглашать в игру, даже когда она не запущена.
+messaging-permissions-game-dms-all = Показывать все ЛС
+messaging-permissions-game-dms-players = Показывать только ЛС от тех, кто тоже играет в эту игру
+messaging-permissions-game-dms-none = Не показывать ЛС
+server-invites-column-inviter = Пригласивший
+server-invites-column-code = Код приглашения
+server-invites-column-uses = Использований
+server-invites-column-expires = Истекает
+server-invites-unknown-inviter = Неизвестный пригласивший
+server-invites-expired = Истекло
+server-invite-settings-title = Настройки ссылки-приглашения
+server-invite-title = Пригласить друзей на { $name }
+server-invite-creating-link = Создание ссылки-приглашения…
+server-invite-create-link-to-share = Создайте ссылку, чтобы поделиться ею
+server-invite-creating = Создание…
+server-invite-create-link = Создать ссылку
+server-roles-role-icon = Значок роли
+server-roles-discard-title = Отменить изменения роли?
+server-roles-discard-message = Несохранённые изменения этой роли будут потеряны.
+server-roles-delete-this-role = эта роль
+server-roles-delete-title = Удалить роль?
+server-roles-delete-message = Участники потеряют все разрешения, которые даёт { $name }. Это действие нельзя отменить.
+server-roles-role-style = Стиль роли
+server-roles-style-solid = Сплошной
+server-roles-style-gradient = Градиент
+server-roles-style-holographic = Голографический
+server-roles-role-color = Цвет роли
+server-settings-discard-message = Изменения этого сервера будут потеряны.
+server-settings-wait-for-save = Дождитесь завершения сохранения, прежде чем закрывать.
+server-integrations-remove-title = Удалить интеграцию?
+server-integrations-delete-webhook-title = Удалить вебхук?
+server-integrations-remove-message = Вместе с { $name } с сервера будут удалены её бот и все её вебхуки.
+server-integrations-delete-webhook-message = { $name } перестанет доставлять сообщения. Канал с подпиской тоже перестанет отправлять публикации на этот сервер.
+server-stickers-edit-title = Изменить стикер
+server-stickers-edit-subtitle = Измените название, описание и связанный эмодзи стикера.
+server-stickers-delete-title = Удалить стикер?
+server-stickers-delete-message = Удаление { $name } нельзя отменить.
+server-admin-rename-emoji-title = Переименовать эмодзи
+server-admin-rename-emoji-subtitle = Название может содержать буквы, цифры и подчёркивания.
+server-admin-delete-emoji-title = Удалить эмодзи?
+server-admin-delete-emoji-subtitle = Удаление :{ $name }: нельзя отменить.
+server-admin-change-nickname-title = Изменить никнейм
+server-admin-change-nickname-subtitle = Меняет только то, как этот участник отображается на этом сервере.
+server-admin-kick-title = Выгнать { $name }?
+server-admin-kick-subtitle = Участник сможет вернуться по новому приглашению.
+server-admin-prune-title = Удалить неактивных участников
+server-admin-prune-subtitle = Удаляет неактивных участников без дополнительных ролей.
+theme-editor-discard-title = Отменить несохранённую тему?
+theme-editor-discard-message = Ваши изменения не сохранены.
+theme-editor-region-top = Верх
+theme-editor-region-people = Люди
+theme-editor-region-header = Шапка
+theme-editor-region-input = Поле ввода
+theme-editor-color-accent-detail = Кнопки, выделение и подсветка
+theme-editor-color-text-detail = Сообщения и обычные подписи
+theme-editor-color-muted-detail = Время и вспомогательный текст
+theme-editor-color-sidebar-detail = Списки каналов, разговоров и участников
+theme-editor-color-chat-detail = Фон под сообщениями
+theme-editor-axis-horizontal = По горизонтали
+theme-editor-axis-vertical = По вертикали
+theme-editor-metric-body-text = Основной текст
+theme-editor-metric-headings = Заголовки
+theme-editor-metric-buttons = Кнопки
+theme-editor-metric-icons = Значки
+theme-editor-metric-small-text = Мелкий текст
+theme-editor-metric-code = Код
+theme-editor-metric-control-height = Высота элементов управления
+theme-editor-metric-item-spacing = Интервал между элементами
+theme-editor-metric-button-padding = Отступы кнопок
+theme-editor-metric-control-corners = Скругление элементов управления
+theme-editor-metric-window-corners = Скругление окон
+theme-editor-metric-menu-corners = Скругление меню
+theme-editor-your-name = Ваше имя
+theme-editor-start-color = Начальный цвет
+theme-editor-end-color = Конечный цвет
+theme-editor-optional = Необязательно
+theme-editor-image-fit = Размещение изображения
+theme-editor-my-theme = Моя тема
+window-close = Закрыть
+window-maximize = Развернуть
+window-restore = Восстановить
+extensions-ui-create-theme = Создать тему
+extensions-ui-import-package = Импортировать пакет…
+extensions-ui-default-description = Добавьте новый инструмент в свои разговоры.
+extensions-ui-install-theme = Установить тему
+extensions-ui-use-theme = Применить тему
+extensions-ui-edit-theme = Изменить тему
+extensions-ui-preview-not-loaded = Превью не загружено
+extensions-ui-preview-unavailable = Превью недоступно
+settings-account-managed-in-discord = Управляется в Discord
+archives-kind-public = Публичные
+archives-kind-joined-private = Приватные (вы участник)
+archives-kind-private = Приватные
+typing-verb =
+    { $count ->
+        [1] {" "}печатает…
+       *[other] {" "}печатают…
+    }
+typing-someone = Кто-то печатает…
+typing-people =
+    { $count ->
+        [one] { $count } человек печатает…
+        [few] { $count } человека печатают…
+        [many] { $count } человек печатают…
+       *[other] { $count } человека печатают…
+    }
+typing-and = {" "}и{" "}
+typing-and-others = {" "}и ещё { $count }
+notifications-friend-requests =
+    { $count ->
+        [one] { $count } запрос в друзья
+        [few] { $count } запроса в друзья
+        [many] { $count } запросов в друзья
+       *[other] { $count } запроса в друзья
+    }
+notifications-message-requests =
+    { $count ->
+        [one] { $count } запрос на переписку
+        [few] { $count } запроса на переписку
+        [many] { $count } запросов на переписку
+       *[other] { $count } запроса на переписку
+    }
+embeds-open-video = Открыть видео…
+forum-settings-select-emoji = Выбрать эмодзи
+rich-presence-artwork-placeholder = Изображения подгрузятся после применения. В этом превью черновика используются заглушки.
+rich-presence-empty-title = Здесь будет ваша активность
+rich-presence-empty-detail = Введите ID приложения и название активности, затем нажмите «Предпросмотр».
+rich-presence-sharing-off = Показ активности выключен. Включите его в разделе «Настройки» > «Зарегистрированные игры», чтобы публиковать активность.
+rich-presence-offline-demo = Офлайн-демо. Ничего не публикуется.
+rich-presence-offline = Нет подключения. Сохранённая активность будет ждать соединения.
+rich-presence-enable-sharing = Включите показ активности в разделе «Настройки» > «Зарегистрированные игры». В статусе «Невидимка» активность скрыта.
+rich-presence-party = Группа: { $current } / { $max }
+rich-presence-timer-elapsed = Время с начала; при применении правок таймер сохраняется.
+rich-presence-timer-local-day = Таймер начинается с местной полуночи.
+proxy-auth-title = Авторизация прокси
+proxy-auth-detail = Учётные данные хранятся в хранилище учётных данных ОС и никогда не передаются плагину. Примените адрес прокси, прежде чем сохранять их.
+proxy-auth-http-warning = Авторизация HTTP-прокси не шифруется: любой, кто видит соединение с прокси, может узнать эти данные. Для зашифрованной авторизации используйте HTTPS-прокси.
+proxy-auth-save = Сохранить учётные данные
+proxy-auth-choose-url-mode = Чтобы настроить авторизацию прокси, выберите режим URL.
+proxy-auth-remove = Удалить сохранённые учётные данные
+attachments-gallery-previous = Предыдущее (←)
+attachments-gallery-next = Следующее (→)
+search-jump = Перейти
+pending-sending-message = Отправка сообщения…
+slash-builtin-gif = Поиск анимированных GIF.
+slash-builtin-me = Показать текст с выделением.
+slash-builtin-msg = Написать пользователю.
+slash-builtin-shrug = Добавить к сообщению пожатие плечами.
+slash-builtin-spoiler = Спрятать текст под спойлер.
+slash-builtin-sticker = Поиск по вашим стикерам.
+slash-builtin-tableflip = Добавить к сообщению переворот стола.
+slash-builtin-unflip = Вернуть стол на место.
+slash-commands-built-in = Встроенные
+slash-commands-all-commands = Все команды
+slash-commands-waiting-for-application = Ожидание ответа приложения…
+slash-commands-unavailable-arguments-kept = Эта команда недоступна. Ваши аргументы сохранены.
+slash-commands-optional-detail = { $detail } · Необязательно
+slash-commands-no-commands-match = Нет подходящих команд
+keybinds-already-bound = Уже назначено на «{ $action }».
+keybind-action-show-keyboard-shortcuts-list = Показать список сочетаний клавиш
+keybind-action-switch-conversation = Сменить разговор
+keybind-action-search-current-conversation = Искать в текущем разговоре
+keybind-action-close-settings-or-dialog = Закрыть настройки или диалог
+keybind-action-navigate-back = Назад
+keybind-action-navigate-forward = Вперёд
+keybind-action-previous-channel = Предыдущий канал
+keybind-action-next-channel = Следующий канал
+keybind-action-previous-unread-channel = Предыдущий непрочитанный канал
+keybind-action-next-unread-channel = Следующий непрочитанный канал
+keybind-action-previous-server = Предыдущий сервер
+keybind-action-next-server = Следующий сервер
+keybind-action-mark-channel-as-read = Отметить канал прочитанным
+keybind-action-open-emoji-picker = Открыть выбор эмодзи
+keybind-action-open-gif-picker = Открыть выбор GIF
+keybind-action-open-sticker-picker = Открыть выбор стикеров
+keybind-action-send-message = Отправить сообщение
+keybind-action-insert-new-line = Новая строка
+keybind-action-edit-last-editable-message = Изменить последнее своё сообщение
+keybind-action-bold = Жирный
+keybind-action-italic = Курсив
+keybind-action-underline = Подчёркнутый
+keybind-action-strikethrough = Зачёркнутый
+keybind-action-inline-code = Код в строке
+keybind-action-code-block = Блок кода
+keybind-action-spoiler = Спойлер
+keybind-action-push-to-talk = Режим рации
+keybind-action-push-to-mute = Удерживать для отключения микрофона
+keybind-action-toggle-mute = Вкл./выкл. микрофон
+keybind-action-toggle-deafen = Вкл./выкл. звук
+keybind-action-copy-issue-diagnostics = Копировать диагностику для отчёта
 server-privacy-title = Настройки конфиденциальности
 server-privacy-dms = Личные сообщения
 server-privacy-dms-detail = Разрешить личные сообщения от других участников этого сервера
@@ -5336,3 +5666,664 @@ timeline-folded-messages-hide =
         [one] Скрыть сообщение
        *[other] Скрыть сообщения
     }
+avatars-group-label = Группа { $name }
+avatars-server-label = Сервер { $name }
+avatars-view-profile = Открыть профиль { $name }
+channel-permissions-role-fallback = Роль { $id }
+channel-permissions-member-fallback = Участник { $id }
+markdown-code-block-label = Блок кода: { $code }
+markdown-code-block-label-language = Блок кода ({ $language }): { $code }
+markdown-emoji-details = Подробнее об эмодзи: { $name }
+mentions-role-label = @{ $name }, роль
+mentions-emoji-from-server = { $name } с сервера { $server }
+timeline-earlier-message-view-original = Предыдущее сообщение · Открыть оригинал
+timeline-unsupported-message-type = Неподдерживаемый тип сообщения { $kind } · Предпросмотр недоступен
+timeline-poll-preview-unavailable = Опрос · Предпросмотр недоступен
+timeline-sticker-preview-unavailable = Стикер · Предпросмотр недоступен
+timeline-components-preview-unavailable = Компоненты · Предпросмотр недоступен
+forum-settings-change-emoji = Изменить эмодзи
+keybinds-unassigned = Не назначено
+local-time-a-few-seconds = несколько секунд
+local-time-a-minute = минуту
+local-time-minutes =
+    { $count ->
+        [one] { $count } минуту
+        [few] { $count } минуты
+        [many] { $count } минут
+       *[other] { $count } минуты
+    }
+local-time-an-hour = час
+local-time-hours =
+    { $count ->
+        [one] { $count } час
+        [few] { $count } часа
+        [many] { $count } часов
+       *[other] { $count } часа
+    }
+local-time-a-day = день
+local-time-days =
+    { $count ->
+        [one] { $count } день
+        [few] { $count } дня
+        [many] { $count } дней
+       *[other] { $count } дня
+    }
+local-time-a-month = месяц
+local-time-months =
+    { $count ->
+        [one] { $count } месяц
+        [few] { $count } месяца
+        [many] { $count } месяцев
+       *[other] { $count } месяца
+    }
+local-time-a-year = год
+local-time-years =
+    { $count ->
+        [one] { $count } год
+        [few] { $count } года
+        [many] { $count } лет
+       *[other] { $count } года
+    }
+local-time-in = через { $amount }
+local-time-ago = { $amount } назад
+server-admin-error-emoji-preparing = Дождитесь, пока текущие изображения эмодзи подготовятся или загрузятся.
+server-admin-error-finish-uploads = Сначала завершите текущие загрузки. За раз можно выбрать до 10 изображений.
+server-admin-error-unsaved-navigation = Сохраните или отмените изменения настроек сервера, прежде чем открыть беседу.
+server-admin-error-emoji-limits = Выбранные изображения превышают ограничения на загрузку эмодзи.
+server-admin-error-emoji-upload = Не удалось загрузить этот эмодзи. Проверьте его название, свободные слоты и свои права.
+server-admin-prune-members-removed =
+    { $count ->
+        [one] Будет удалён { $count } участник.
+        [few] Будут удалены { $count } участника.
+        [many] Будут удалены { $count } участников.
+       *[other] Будут удалены { $count } участника.
+    }
+server-roles-error-move = Эту роль нельзя переместить. Перезагрузите роли и проверьте свои права.
+server-roles-error-save = Не удалось сохранить роль. Проверьте название, права и иерархию ролей.
+server-roles-error-members = Не удалось загрузить участников роли. Перезагрузите или измените поиск и попробуйте снова.
+server-roles-manage-members-count = Участники ({ $count })
+server-settings-error-icon-too-large = Подготовленный значок слишком большой.
+server-settings-error-invalid-profile = Название сервера должно содержать 2–100 символов, описание — до 300 символов, а черты — без управляющих символов.
+server-settings-error-save = Не удалось сохранить изменения. Проверьте выбранные каналы, переподключитесь или перезагрузите настройки сервера и попробуйте снова.
+slash-commands-error-free-draft-space = Освободите место для черновиков, прежде чем выбрать команду.
+slash-commands-matching = Команды по запросу /{ $query }
+channel-menu-preferences-full = Сохранённые настройки каналов заполнены. Уберите канал из избранного или закреплённых либо разверните категорию.
+channel-menu-updating-settings = Обновление настроек канала…
+channel-menu-action-not-started = Не удалось начать действие с каналом.
+server-integrations-error-update = Не удалось обновить интеграции. Проверьте права и подключение, затем перезагрузите.
+server-integrations-webhook-count =
+    { $count ->
+        [one] { $count } вебхук
+        [few] { $count } вебхука
+        [many] { $count } вебхуков
+       *[other] { $count } вебхука
+    }
+server-integrations-webhook = Вебхук
+server-integrations-unknown-channel = Неизвестный канал
+group-menu-error-icon-too-large = Значок группы превышает допустимый размер
+join-server-error-icon-too-large = Подготовленный значок слишком большой
+server-stickers-error-too-large = Подготовленный стикер больше 512 КБ
+components-button-fallback = Кнопка
+embeds-soundcloud-track = Трек SoundCloud
+guild-folders-server-folder = Папка серверов
+profiles-activity-artwork = Обложка активности { $name }
+profiles-activity-remaining = Осталось { $time }
+profiles-game-fallback = Игра { $id }
+profiles-webhook = Вебхук
+profiles-close = Закрыть
+profiles-activity-badge = Значок активности
+profiles-server-tag-badge = Значок тега сервера
+composer-game-icon = Игра
+screen-source-kind-screen = Экран
+screen-source-kind-window = Окно
+screen-source-kind-system-dialog = Системный запрос разрешения
+search-filters-error-choose-user = Выберите пользователя из предложенных.
+search-filters-error-choose-channel = Выберите канал из предложенных.
+search-filters-error-date = Вводите даты в формате ГГГГ-ММ-ДД, не раньше 1 января 2015 года.
+stickers-recently-used = Недавние
+switcher-friend = Друг
+server-invites-uses-unknown = Неизвестно
+server-audit-log-unknown-time = Время неизвестно
+server-audit-log-today = Сегодня
+server-audit-log-yesterday = Вчера
+server-audit-log-date-at-time = { $date } в { $time }
+server-audit-log-reason = Причина: { $reason }
+server-audit-log-with-code = С кодом { $code }
+server-audit-log-for-channel = Для канала #{ $channel }
+server-audit-log-unlimited-uses = Без ограничения использований
+server-audit-log-limited-uses =
+    { $count ->
+        [one] С ограничением в { $count } использование
+        [few] С ограничением в { $count } использования
+        [many] С ограничением в { $count } использований
+       *[other] С ограничением в { $count } использования
+    }
+server-audit-log-never-expires = Без срока действия
+server-audit-log-expires-days =
+    { $count ->
+        [one] Истекает через { $count } день
+        [few] Истекает через { $count } дня
+        [many] Истекает через { $count } дней
+       *[other] Истекает через { $count } дня
+    }
+server-audit-log-expires-hours =
+    { $count ->
+        [one] Истекает через { $count } час
+        [few] Истекает через { $count } часа
+        [many] Истекает через { $count } часов
+       *[other] Истекает через { $count } часа
+    }
+server-audit-log-expires-seconds =
+    { $count ->
+        [one] Истекает через { $count } секунду
+        [few] Истекает через { $count } секунды
+        [many] Истекает через { $count } секунд
+       *[other] Истекает через { $count } секунды
+    }
+server-audit-log-temporary-membership-on = С временным членством
+server-audit-log-temporary-membership-off = Без временного членства
+server-audit-log-removed = Удалено { $field }: { $value }
+server-audit-log-not-provided = Не указано
+server-audit-log-none = Нет
+theme-editor-error-name-and-creator = Перед сохранением укажите название темы и имя автора.
+theme-editor-error-license-and-version = Перед сохранением укажите лицензию и версию.
+theme-editor-error-check-license = Проверьте лицензию, версию и необязательную ссылку на исходники.
+theme-editor-error-color-value = Исправьте выделенное значение цвета.
+theme-editor-error-opacity = Непрозрачность изображения и разделов должна быть от 0% до 100%.
+theme-editor-error-gradient-value = Исправьте выделенное значение градиента.
+theme-editor-error-remaining = Перед сохранением проверьте остальные настройки темы.
+theme-editor-color-window-background = Фон окна
+theme-editor-color-sidebar = Боковая панель
+theme-editor-color-message-area = Область сообщений
+theme-editor-color-cards = Карточки и поле ввода
+theme-editor-color-hover = Наведение
+theme-editor-color-selection = Выделение
+theme-editor-color-borders = Границы
+theme-editor-color-headings = Заголовки
+theme-editor-color-body-text = Основной текст
+theme-editor-color-secondary-text = Второстепенный текст
+theme-editor-color-links = Ссылки
+theme-editor-color-accent = Акцент
+theme-editor-color-text-on-accent = Текст на акценте
+theme-editor-color-success = Успех
+theme-editor-color-warning = Предупреждение
+theme-editor-color-danger = Ошибка и опасность
+theme-editor-color-mention-background = Фон упоминания
+theme-editor-color-mention-text = Текст упоминания
+voice-stop-watching-this-stream = Перестать смотреть эту трансляцию
+voice-connecting-to-stream = Подключение к трансляции…
+voice-suppression-auto-hint = Использует DeepFilterNet, а если устройство перегружено — RNNoise.
+voice-suppression-fell-back = Работает RNNoise: устройство слишком загружено для DeepFilterNet.
+voice-screen-share-requirements = Для демонстрации экрана нужен активный звонок, разрешение на видео и поддерживаемая система.
+voice-direct-message = Личное сообщение
+markdown-unknown-game = Неизвестная игра ({ $id })
+markdown-user-fallback = Пользователь { $id }
+markdown-copy-code = Копировать код
+markdown-code-copied = Скопировано
+mentions-unknown-channel = Неизвестный канал ({ $id })
+pending-uploading-file = Загрузка { $name }
+pending-uploading-files =
+    { $count ->
+        [one] Загрузка { $count } файла
+        [few] Загрузка { $count } файлов
+        [many] Загрузка { $count } файлов
+       *[other] Загрузка { $count } файла
+    }
+pending-preparing-upload-size = Подготовка загрузки · { $size }
+pending-preparing-upload = Подготовка загрузки…
+timeline-new-messages-divider = Новые сообщения
+timeline-message-label = Сообщение от { $name }. Tab — действия.
+timeline-message-label-mentioned = Сообщение от { $name }. Упоминает вас. Tab — действия.
+extensions-capability-api-proxy = Направлять запросы к REST API Discord через прокси во всех аккаунтах (кроме звонков и медиа)
+extensions-capability-rich-presence = Публиковать свою активность, пока включён показ активности
+extensions-capability-image-sharing = Разрешить явный выбор изображений эмодзи и стикеров для вложений
+extensions-capability-appearance = Менять цвета, шрифты и оформление элементов приложения
+extensions-capability-message-events = Читать события и текст сообщений в открытой беседе в реальном времени
+extensions-capability-selected-message = Читать сообщение, которое я выбираю для действия
+extensions-capability-context-menus = Добавлять действия в меню пользователей, каналов, серверов и ролей
+extensions-capability-interface-tweaks = Менять вид и поведение частей интерфейса
+extensions-capability-interface-ui = Заменять основные панели собственным списком строк плагина
+extensions-capability-start-screen = Заменять логотип и текст стартового экрана изображениями и текстом плагина на этом устройстве до входа
+extensions-capability-local-messages = Показывать приватный предпросмотр сообщения в текущей беседе
+extensions-capability-background-effects = Менять мои настройки уведомлений и заглушения без запроса каждый раз
+extensions-capability-message-alternatives = Показывать альтернативный текст с возможностью вернуть исходный; вместе с событиями сообщений — читать текст, появляющийся в открытой беседе
+extensions-capability-composer = Читать мой черновик и предлагать правки текста
+extensions-capability-composer-status = Читать изменения черновика и показывать короткий статус рядом с полем ввода
+extensions-capability-storage = Хранить до 1 МиБ локальных данных для этого аккаунта
+extensions-capability-app-context = Читать сведения о моём аккаунте и текущей беседе
+extensions-capability-account-profile = Читать мой загруженный профиль, включая описание и местоимения
+extensions-capability-guild-directory = Читать названия и идентификаторы моих загруженных серверов
+extensions-capability-channel-details = Читать метаданные, получателей и права текущего канала
+extensions-capability-data-events = Получать изменения отдельно разрешённых данных аккаунта и бесед
+extensions-capability-message-content = Читать загруженный текст встраиваний, стикеры и метаданные ссылок на сообщения
+extensions-capability-forum-data = Читать загруженные сводки форумов и веток
+extensions-capability-conversation-activity = Видеть, кто сейчас печатает, и читать загруженные закрепы; следить за реакциями
+extensions-capability-channel-metadata = Читать загруженные темы каналов, категории, сведения о ветках и права
+extensions-capability-member-details = Читать загруженных участников, роли и профили на серверах
+extensions-capability-channel-directory = Читать список загруженных доступных бесед
+extensions-capability-message-details = Читать загруженные ответы, упоминания, метаданные вложений и реакции
+extensions-capability-relationships = Читать моих загруженных друзей, запросы, заблокированных и игнорируемых пользователей
+extensions-capability-timeline = Читать загруженные сообщения в открытой беседе
+extensions-capability-members = Читать загруженных участников открытой беседы
+extensions-capability-presence = Читать загруженные статусы пользователей
+extensions-capability-voice-state = Читать состояние звонка и участников видимых мне голосовых каналов: имена, отключение микрофона и звука, речь
+extensions-capability-read-state = Читать число непрочитанных и упоминаний в открытой беседе
+extensions-capability-local-settings = Читать локальные настройки чтения и предлагать изменения на подтверждение
+extensions-capability-notification-settings = Читать локальные настройки звуков и уведомлений и предлагать изменения на подтверждение
+extensions-capability-message-send = Предлагать отправку сообщений на подтверждение
+extensions-capability-message-manage = Предлагать изменение, удаление или закрепление сообщений на подтверждение
+extensions-capability-reactions-control = Предлагать добавление или удаление моих реакций на подтверждение
+extensions-capability-read-state-control = Предлагать отметку бесед прочитанными или непрочитанными на подтверждение
+extensions-capability-threads-control = Предлагать создание веток и публикаций на форуме и управление ими на подтверждение
+extensions-capability-channel-control = Предлагать изменения каналов, категорий, групповых бесед и заглушения на подтверждение
+extensions-capability-server-control = Предлагать изменения настроек сервера, приглашений, эмодзи и участия на подтверждение
+extensions-capability-role-control = Предлагать изменения ролей сервера на подтверждение
+extensions-capability-moderation-control = Предлагать изменение ролей и никнеймов участников, исключение и чистку на подтверждение
+extensions-capability-media-control = Предлагать изменения камеры, демонстрации экрана и локальных медиаустройств на подтверждение
+extensions-capability-action-feedback = Узнавать, принял ли Serein подтверждённое действие
+extensions-capability-data-queries = Запрашивать и читать ограниченные результаты поиска, закрепов, веток, участников, профилей и GIF
+extensions-capability-messaging-settings = Читать настройки конфиденциальности переписки и предлагать их изменения на подтверждение
+extensions-capability-guild-folders = Читать папки серверов и предлагать их изменения на подтверждение
+extensions-capability-relationship-control = Предлагать изменения друзей, блокировок, никнеймов и заметок на подтверждение
+extensions-capability-account-control = Читать свой статус и настройки показа активности; предлагать изменения аккаунта на подтверждение
+extensions-capability-audio-settings = Читать настройки звука; предлагать изменения настроек звука, громкости участников и трансляций на подтверждение
+extensions-capability-voice-connect = Предлагать подключение к звонкам, вызов и отклонение на подтверждение
+extensions-capability-camera-control = Предлагать включение или выключение моей камеры на подтверждение
+extensions-capability-navigation = Предлагать открытие бесед, профилей, поиска и разделов приложения
+extensions-capability-local-notices = Предлагать локальные уведомления на подтверждение
+extensions-capability-clipboard-write = Предлагать текст для буфера обмена на подтверждение
+extensions-capability-voice-control = Предлагать отключение микрофона/звука в звонке, выход или просмотр трансляции на подтверждение
+extensions-capability-app-events = Получать события жизненного цикла приложения и навигации, пока включено
+extensions-capability-deleted-messages = Хранить загруженные удалённые сообщения в памяти сеанса, пока включено
+extensions-capability-external-navigation = Предлагать открытие внешней HTTPS-ссылки в браузере на подтверждение
+extension-app-true = да
+extension-app-false = нет
+extension-app-on = вкл.
+extension-app-off = выкл.
+extension-app-none = нет
+extension-app-request-message-search =
+    Искать в текущей беседе:
+    { $query }
+extension-app-request-pins = Загрузить закреплённые сообщения текущей беседы
+extension-app-request-member-search =
+    Искать участников канала { $channel }:
+    { $query }
+extension-app-request-profile = Загрузить профиль пользователя { $user }
+extension-app-request-gif-results = Загрузить GIF по запросу { $query }
+extension-app-request-gif-categories = Загрузить категории GIF
+extension-app-set-messaging-settings = Изменить настройки конфиденциальности переписки
+extension-app-set-guild-folders = Заменить раскладку папок серверов в аккаунте
+extension-app-open-join-server = Открыть вход на сервер по приглашению { $invite }
+extension-app-send-server-invite = Отправить другу { $user } приглашение на сервер { $server }
+extension-app-open-group-editor = Открыть настройки групповой беседы { $channel }
+extension-app-open-external-link =
+    Открыть эту внешнюю ссылку в браузере:
+    { $url }
+extension-app-send-message =
+    Отправить сообщение в канал { $channel }:
+    { $content }
+extension-app-send-reply =
+    Ответить на сообщение { $message } в канале { $channel } (упомянуть автора: { $mention }):
+    { $content }
+extension-app-send-sticker = Отправить стикер { $sticker } в канал { $channel }
+extension-app-forward-message =
+    Переслать сообщение { $message } из канала { $channel } в: { $targets }
+    Примечание: { $note }
+extension-app-edit-message =
+    Заменить сообщение { $message } в канале { $channel } на:
+    { $content }
+extension-app-delete-message = Безвозвратно удалить сообщение { $message } в канале { $channel }. Это нельзя отменить.
+extension-app-add-reaction = Добавить вашу реакцию { $emoji } к сообщению { $message } в канале { $channel }
+extension-app-remove-reaction = Убрать вашу реакцию { $emoji } с сообщения { $message } в канале { $channel }
+extension-app-pin-message = Закрепить сообщение { $message } в канале { $channel }
+extension-app-unpin-message = Открепить сообщение { $message } в канале { $channel }
+extension-app-mark-read = Отметить канал { $channel } прочитанным до сообщения { $message }
+extension-app-mark-unread = Отметить канал { $channel } непрочитанным с сообщения { $message }
+extension-app-mark-channel-read = Отметить канал { $channel } прочитанным
+extension-app-mark-server-read = Отметить сервер { $server } прочитанным
+extension-app-jump-to-unread = Открыть непрочитанные сообщения текущей беседы
+extension-app-create-thread =
+    Создать ветку в канале { $channel }:
+    { $name }
+    Начальное сообщение: { $starter }
+extension-app-create-forum-post =
+    Опубликовать пост в канале { $channel }:
+    { $title }
+    { "" }
+    { $content }
+extension-app-archive-thread = Архивировать ветку { $thread }
+extension-app-unarchive-thread = Вернуть ветку { $thread } из архива
+extension-app-lock-thread = Заблокировать ветку { $thread }
+extension-app-unlock-thread = Разблокировать ветку { $thread }
+extension-app-follow-thread = Подписаться на ветку { $thread }
+extension-app-unfollow-thread = Отписаться от ветки { $thread }
+extension-app-pin-forum-post = Закрепить пост на форуме { $thread }
+extension-app-unpin-forum-post = Открепить пост на форуме { $thread }
+extension-app-rename-thread =
+    Переименовать ветку { $thread }:
+    { $name }
+extension-app-open-friend-dm = Открыть личные сообщения с другом { $user }
+extension-app-set-friend-nickname =
+    Задать никнейм другу { $user } (пустое значение очищает его):
+    { $text }
+extension-app-set-user-note =
+    Заменить вашу заметку о пользователе { $user } (пустое значение очищает её):
+    { $text }
+extension-app-add-friend =
+    Отправить запрос в друзья:
+    { $username }
+extension-app-remove-friend = Удалить пользователя { $user } из друзей
+extension-app-accept-friend-request = Принять запрос в друзья от пользователя { $user }
+extension-app-reject-friend-request = Отклонить запрос в друзья от пользователя { $user }
+extension-app-block-user = Заблокировать пользователя { $user }
+extension-app-unblock-user = Разблокировать пользователя { $user }
+extension-app-enable-activity-sharing = Включить показ обнаруженной игровой активности
+extension-app-disable-activity-sharing = Выключить показ обнаруженной игровой активности
+extension-app-change-profile = Изменить ваш профиль Discord:
+extension-app-display-name = Отображаемое имя
+extension-app-bio = О себе (пустое значение очищает)
+extension-app-pronouns = Местоимения (пустое значение очищает)
+extension-app-accent-color = Акцентный цвет
+extension-app-clear-display-name = Очистить отображаемое имя
+extension-app-clear-accent-color = Очистить акцентный цвет
+extension-app-change-status = Изменить ваш статус:
+extension-app-status = Статус
+extension-app-custom-status = Пользовательский статус (пустое значение очищает)
+extension-app-clear-after = Очистить через, секунд (0 — никогда)
+extension-app-change-audio-settings = Изменить настройки звука устройства:
+extension-app-input-gain = Усиление ввода (%)
+extension-app-output-gain = Усиление вывода (%)
+extension-app-push-to-talk = Режим рации
+extension-app-input-profile = Профиль ввода
+extension-app-noise-suppression = Шумоподавление
+extension-app-suppression-strength = Сила подавления
+extension-app-echo-cancellation = Эхоподавление
+extension-app-automatic-gain = Автоматическая регулировка усиления
+extension-app-microphone-sensitivity = Чувствительность микрофона (dBFS)
+extension-app-microphone-always-open = Чувствительность микрофона: всегда включён
+extension-app-change-participant-audio = Изменить локальный звук участника { $user }:
+extension-app-volume = Громкость (%)
+extension-app-locally-muted = Заглушён локально
+extension-app-change-stream-audio = Изменить локальный звук демонстрации экрана:
+extension-app-muted = Заглушено
+extension-app-watch-stream = Смотреть текущую трансляцию участника { $user }
+extension-app-stop-watching = Перестать смотреть текущую трансляцию
+extension-app-decline-call = Отклонить входящий звонок в канале { $channel }
+extension-app-join-voice =
+    Подключиться к голосу в канале { $channel }
+    Вызвать получателей: { $ring }
+    Микрофон выключен: { $muted }
+    Звук выключен: { $deafened }
+    При подключении с включённым микрофоном ваш звук может передаваться. Для смены звонка также нужно подтверждение в Serein.
+extension-app-enable-camera = Включить камеру в текущем звонке. Ваше видео увидят участники звонка.
+extension-app-disable-camera = Выключить камеру в текущем звонке
+extension-app-open-attachment-picker = Открыть системный выбор файлов, чтобы прикрепить файлы в канале { $channel }
+extension-app-unchanged = без изменений
+extension-app-select-audio-devices =
+    Выбрать локальные аудиоустройства
+    Микрофон: { $input }
+    Динамики: { $output }
+extension-app-refresh-media-devices = Обновить список локальных микрофонов, динамиков и камер
+extension-app-select-camera = Выбрать локальную камеру: { $device }
+extension-app-system-default = системная по умолчанию
+extension-app-open-screen-share-picker = Открыть выбор демонстрации экрана для текущего звонка
+extension-app-stop-screen-share = Остановить демонстрацию экрана в текущем звонке
+extension-app-channel-mute-off = Выключить заглушение канала { $channel }
+extension-app-channel-mute-forever = Заглушить канал { $channel } навсегда
+extension-app-channel-mute-seconds = Заглушить канал { $channel } на { $seconds } с
+extension-app-channel-notifications = Установить уровень уведомлений { $level } для канала { $channel }
+extension-app-hide-muted-channels = Скрыть заглушённые каналы на сервере { $server }
+extension-app-show-muted-channels = Показать заглушённые каналы на сервере { $server }
+extension-app-notify-all = уведомлять обо всех сообщениях
+extension-app-notify-mentions = уведомлять только об упоминаниях
+extension-app-notify-nothing = не уведомлять
+extension-app-notify-default = использовать уведомления сервера по умолчанию
+extension-app-mute = заглушить
+extension-app-unmute = включить звук
+extension-app-suppress-everyone = скрывать @everyone и @here
+extension-app-allow-everyone = разрешить @everyone и @here
+extension-app-suppress-roles = скрывать упоминания ролей
+extension-app-allow-roles = разрешить упоминания ролей
+extension-app-server-notifications = На сервере { $server }: { $changes }
+extension-app-create-channel =
+    Создать канал типа { $kind } на сервере { $server }:
+    { $name }
+extension-app-create-category =
+    Создать категорию на сервере { $server }:
+    { $name }
+extension-app-duplicate-channel =
+    Дублировать канал { $channel } как:
+    { $name }
+extension-app-edit-channel =
+    Изменить канал { $channel }:
+    Название: { $name }
+    Тема: { $topic }
+extension-app-delete-channel = Безвозвратно удалить канал { $channel }. Это нельзя отменить.
+extension-app-move-channel = Переместить канал { $channel } в { $parent } на позицию { $position }
+extension-app-automatic = автоматически
+extension-app-create-server-invite =
+    Создать приглашение на сервер { $server }
+    Канал: { $channel }
+    Истекает через: { $seconds } с
+    Максимум использований: { $uses }
+    Временное членство: { $temporary }
+extension-app-leave-server = Покинуть сервер { $server }. Он будет удалён из вашего аккаунта.
+extension-app-update-server-settings = Изменить настройки сервера { $server }
+extension-app-create-role = Создать роль на сервере { $server }: { $name }
+extension-app-new-role = новая роль
+extension-app-edit-role = Изменить роль { $role } на сервере { $server }
+extension-app-delete-role = Безвозвратно удалить роль { $role } с сервера { $server }. Это нельзя отменить.
+extension-app-move-role = Переместить роль { $role } на сервере { $server } на позицию { $position }
+extension-app-assign-member-role = Выдать роль { $role } участнику { $user } на сервере { $server }
+extension-app-remove-member-role = Снять роль { $role } с участника { $user } на сервере { $server }
+extension-app-set-member-nickname =
+    Задать никнейм участника { $user } на сервере { $server }:
+    { $nickname }
+extension-app-kick-member = Исключить участника { $user } с сервера { $server }. Он сразу потеряет доступ.
+extension-app-prune-members = Исключить участников, неактивных { $days } дн., на сервере { $server }
+extension-app-preview-prune-members = Посмотреть, кто будет исключён за неактивность { $days } дн. на сервере { $server }
+extension-app-show-member-list = Показать список участников на сервере { $server }
+extension-app-hide-member-list = Скрыть список участников на сервере { $server }
+extension-app-rename-emoji = Переименовать эмодзи { $emoji } на сервере { $server } в { $name }
+extension-app-delete-emoji = Безвозвратно удалить эмодзи { $emoji } с сервера { $server }. Это нельзя отменить.
+extension-app-leave-group = Покинуть групповую беседу { $channel }
+extension-app-rename-group =
+    Переименовать групповую беседу { $channel }:
+    { $name }
+extension-app-close-dm = Закрыть личную беседу { $channel }
+extension-app-mute-conversation = Заглушить беседу { $channel }
+extension-app-unmute-conversation = Включить звук беседы { $channel }
+extension-app-navigate = Открыть канал { $channel }
+extension-app-home = Открыть «Друзья» / главную
+extension-app-open-profile = Открыть профиль пользователя { $user }
+extension-app-jump-to-message = Открыть сообщение { $message } в канале { $channel }
+extension-app-search =
+    Искать в этой беседе:
+    { $query }
+extension-app-notice =
+    Показать это локальное уведомление:
+    { $text }
+extension-app-copy-text =
+    Заменить текст в буфере обмена на:
+    { $text }
+extension-app-set-voice = Перевести текущий звонок в режим: { $muted }, { $deafened }
+extension-app-muted-state = микрофон выключен
+extension-app-unmuted-state = микрофон включён
+extension-app-deafened-state = звук выключен
+extension-app-undeafened-state = звук включён
+extension-app-leave-voice = Покинуть текущий голосовой звонок
+extension-app-change-local-settings = Изменить локальные настройки чтения:
+extension-app-zoom = Масштаб
+extension-app-sidebar-width = Ширина боковой панели
+extension-app-show-members = Показывать участников
+extension-app-animate-gifs = Анимировать GIF
+extension-app-smooth-scrolling = Плавная прокрутка
+extension-app-hide-media-links = Скрывать ссылки на медиа
+extension-app-scroll-speed = Скорость прокрутки
+extension-app-change-notification-settings = Изменить локальные настройки уведомлений:
+extension-app-sound-volume = Громкость звуков
+extension-app-sound-new-message = Звук нового сообщения
+extension-app-sound-current-channel = Звук в текущем канале
+extension-app-sound-incoming-ring = Входящий вызов
+extension-app-sound-outgoing-ring = Исходящий вызов
+extension-app-sound-disable = Отключить звуки
+extension-app-sound-unread-badge = Значок непрочитанного
+extension-app-sound-mute = Звук выключения микрофона
+extension-app-sound-unmute = Звук включения микрофона
+extension-app-sound-deafen = Звук отключения звука
+extension-app-sound-undeafen = Звук включения звука
+extension-app-sound-camera-on = Звук включения камеры
+extension-app-sound-screen-share = Звук демонстрации экрана
+extension-app-sound-user-join = Звук входа пользователя
+extension-app-sound-user-leave = Звук выхода пользователя
+extension-app-apply-delete-message = Применить: удалить сообщение
+extension-app-apply-send-message = Применить: отправить сообщение
+extension-app-apply-join-call = Применить: подключиться к звонку
+extension-app-apply-enable-camera = Применить: включить камеру
+extension-app-apply-open-external-link = Применить: открыть внешнюю ссылку
+extension-app-apply-confirm-action = Применить: подтвердить действие
+extension-app-apply-copy-text = Применить: скопировать текст
+extension-app-apply-show-notice = Применить: показать уведомление
+extension-app-apply-change-call-audio = Применить: изменить звук звонка
+extension-app-apply-leave-call = Применить: покинуть звонок
+extension-app-apply-change-settings = Применить: изменить настройки
+extension-app-apply-change-notifications = Применить: изменить уведомления
+extension-app-apply-search = Применить: искать
+extension-app-apply-open-view = Применить: открыть раздел
+extension-app-open-view-friends = Открыть «Друзья» / главную
+extension-app-open-view-search = Открыть поиск по беседе
+extension-app-open-view-pins = Открыть закреплённые сообщения
+extension-app-open-view-members = Открыть участников беседы
+extension-app-open-view-threads = Открыть ветки
+extension-app-open-view-settings = Открыть общие настройки
+extension-app-open-view-account = Открыть настройки аккаунта
+extension-app-open-view-profile-settings = Открыть настройки профиля
+extension-app-open-view-appearance = Открыть настройки внешнего вида
+extension-app-open-view-messaging-permissions = Открыть настройки разрешений на переписку
+extension-app-open-view-notifications = Открыть настройки уведомлений
+extension-app-open-view-activity = Открыть настройки активности
+extension-app-open-view-extensions = Открыть настройки расширений
+extension-app-open-view-themes = Открыть настройки тем
+extension-app-open-view-voice-settings = Открыть настройки голоса
+extension-app-open-view-keybinds = Открыть настройки сочетаний клавиш
+extension-app-open-view-storage = Открыть настройки данных и конфиденциальности
+extension-app-open-view-updates = Открыть настройки обновлений
+extension-app-background-change-failed = Фоновое изменение от { $plugin } не применено: { $error }
+extensions-ui-menu-action-discarded = Действие меню отменено: аккаунт изменился.
+extensions-ui-background-changes-dropped = Фоновые изменения от { $id } отброшены: слишком много в очереди
+extensions-ui-result-discarded = Результат отброшен: беседа или черновик изменились.
+extensions-ui-busy = Расширения заняты. Повторите после завершения текущего действия.
+extensions-ui-disable = Выключить
+extensions-ui-extension-tool = Инструмент расширения
+extensions-ui-rich-presence-subtitle = Создайте активность, посмотрите, как она выглядит, и примените, когда будете готовы.
+extensions-ui-draft-changed = Черновик изменился или предложение превышает лимит черновика.
+extension-error-invalid-identifier = Недопустимый идентификатор
+extension-error-this-action-is-no-longer-available-refresh-the = Это действие больше недоступно; обновите данные приложения
+extension-error-the-friend-is-unavailable-or-server-settings-need = Друг недоступен или нужно проверить настройки сервера
+extension-error-opening-this-direct-conversation-is-no-longer-available = Открыть эту личную беседу больше нельзя
+extension-error-this-user-is-not-available-in-the-current = Этот пользователь недоступен в текущем сеансе
+extension-error-invalid-presence-status = Недопустимый статус
+extension-error-system-clock-is-unavailable = Системные часы недоступны
+extension-error-system-clock-is-out-of-range = Системные часы вне допустимого диапазона
+extension-error-expiry-is-out-of-range = Срок действия вне допустимого диапазона
+extension-error-invalid-presence-preferences = Недопустимые настройки статуса
+extension-error-invalid-microphone-profile = Недопустимый профиль микрофона
+extension-error-invalid-suppression-mode = Недопустимый режим шумоподавления
+extension-error-invalid-microphone-processing-settings = Недопустимые настройки обработки микрофона
+extension-error-there-is-no-active-voice-call = Нет активного голосового звонка
+extension-error-this-remote-participant-is-no-longer-in-the = Этого участника больше нет в звонке
+extension-error-the-local-participant-mute-limit-has-been-reached = Достигнут лимит локально заглушённых участников
+extension-error-there-is-no-watched-stream = Нет просматриваемой трансляции
+extension-error-the-selected-conversation-is-no-longer-available = Выбранная беседа больше недоступна
+extension-error-the-microphone-is-no-longer-available = Микрофон больше недоступен
+extension-error-the-speaker-device-is-no-longer-available = Устройство вывода звука больше недоступно
+extension-error-the-camera-is-no-longer-available = Камера больше недоступна
+extension-error-screen-sharing-is-unavailable-in-the-current-call = Демонстрация экрана недоступна в текущем звонке
+extension-error-there-is-no-active-screen-share = Нет активной демонстрации экрана
+extension-error-this-stream-is-no-longer-available = Эта трансляция больше недоступна
+extension-error-this-incoming-call-is-no-longer-available = Этот входящий звонок больше недоступен
+extension-error-the-selected-conversation-changed-or-is-no-longer = Выбранная беседа изменилась или больше недоступна
+extension-error-invalid-custom-emoji-name = Недопустимое название эмодзи
+extension-error-invalid-reaction-emoji = Недопустимый эмодзи реакции
+extension-error-invalid-pin-cursor = Недопустимый курсор закрепов
+extension-error-the-pin-cursor-changed-request-the-current-page = Курсор закрепов изменился; запросите текущую страницу заново
+extension-error-invalid-archive-cursor = Недопустимый курсор архива
+extension-error-this-user-is-not-known-in-the-current = Этот пользователь неизвестен в текущем сеансе
+extension-error-profile-is-unavailable = Профиль недоступен
+extension-error-gif-search-is-unavailable = Поиск GIF недоступен
+extension-error-messaging-settings-are-unavailable = Настройки переписки недоступны
+extension-error-server-folders-are-unavailable = Папки серверов недоступны
+extension-error-the-server-folder-layout-changed-run-the-extension = Раскладка папок серверов изменилась; запустите расширение снова
+extension-error-server-administration-is-unavailable-with-the-current-permissions = Управление сервером недоступно с текущими правами
+extension-error-sending-is-unavailable-or-exceeds-the-input-budget = Отправка недоступна или превышает лимит ввода
+extension-error-replying-is-unavailable-or-exceeds-the-input-budget = Ответ недоступен или превышает лимит ввода
+extension-error-this-sticker-is-unavailable-in-the-current-conversation = Этот стикер недоступен в текущей беседе
+extension-error-this-conversation-is-no-longer-accessible = Эта беседа больше недоступна
+extension-error-marking-this-message-unread-is-unavailable = Отметить это сообщение непрочитанным нельзя
+extension-error-unread-navigation-is-unavailable = Переход к непрочитанному недоступен
+extension-error-this-action-is-unavailable-with-the-current-permissions = Это действие недоступно из-за текущих прав, данных или незавершённой операции
+extension-error-invalid-permission-allow-mask = Недопустимая маска разрешённых прав
+extension-error-invalid-permission-deny-mask = Недопустимая маска запрещённых прав
+extension-error-the-server-has-no-accessible-channel = На сервере нет доступного канала
+extension-error-the-server-has-no-manageable-channel = На сервере нет канала, которым можно управлять
+extension-error-invalid-channel-kind = Недопустимый тип канала
+extension-error-the-server-has-no-channel-where-invites-can = На сервере нет канала, где можно создать приглашение
+extension-error-invalid-permission-mask = Недопустимая маска прав
+extension-error-incomplete-role-patch = Неполное изменение роли
+extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation = Это действие недоступно из-за текущих прав, загруженных данных или незавершённой операции
+extension-error-load-this-server-s-settings-before-changing-them = Загрузите настройки сервера, прежде чем менять их
+extension-error-unsupported-app-action = Неподдерживаемое действие приложения
+extension-error-background-changes-are-not-granted-for-this-action = Для этого действия фоновые изменения не разрешены
+extension-error-the-extension-is-no-longer-enabled = Расширение больше не включено
+extension-error-the-account-or-conversation-changed-run-the-extension = Аккаунт или беседа изменились; запустите расширение снова.
+extension-error-the-watched-stream-changed-run-the-extension-again = Просматриваемая трансляция изменилась; запустите расширение снова.
+extension-error-the-call-changed-run-the-extension-again = Звонок изменился; запустите расширение снова.
+extension-error-invalid-channel-identifier = Недопустимый идентификатор канала
+extension-error-camera-capture-is-unavailable = Захват камеры недоступен
+extension-error-no-active-call = Нет активного звонка
+extension-error-camera-controls-are-unavailable = Управление камерой недоступно
+extension-error-the-external-url-is-invalid = Внешняя ссылка недопустима
+extension-error-finish-editing-server-settings-first = Сначала завершите изменение настроек сервера
+extension-error-search-is-unavailable-while-disconnected = Поиск недоступен без подключения
+extension-error-pinned-messages-are-unavailable = Закреплённые сообщения недоступны
+extension-error-choose-a-conversation-first = Сначала выберите беседу
+extension-error-threads-are-unavailable-in-this-conversation = Ветки недоступны в этой беседе
+extension-error-invalid-user-identifier = Недопустимый идентификатор пользователя
+extension-error-this-search-is-unavailable-or-invalid = Этот поиск недоступен или недопустим
+extension-error-speaking-is-unavailable-in-this-call = В этом звонке нельзя говорить
+extension-error-call-controls-are-unavailable = Управление звонком недоступно
+extension-error-this-channel-is-not-readable-in-the-current = Этот канал недоступен для чтения в текущем сеансе
+extension-error-invalid-message-identifier = Недопустимый идентификатор сообщения
+extension-error-the-voice-call-changed-or-its-controls-are = Голосовой звонок изменился или управление им недоступно; запустите расширение снова.
+app-leave-account-title = Выйти из этого аккаунта?
+app-leave-session-title = Завершить этот сеанс?
+app-leave-account-message = Сохранённые текстовые черновики останутся после переключения; выбранные файлы придётся выбрать заново. Аккаунт останется в списке аккаунтов.
+app-leave-session-message = Сохранённые текстовые черновики останутся после выхода; выбранные файлы придётся выбрать заново. Выход из аккаунта удаляет его локальные данные.
+app-leave-confirm = Отбросить и продолжить
+app-leave-cancel = Продолжить работу
+app-leave-note-theme-changes = Несохранённые изменения темы будут потеряны.
+app-leave-note-forgetting = Дождитесь завершения удаления сохранённого входа.
+app-leave-note-extension-cleanup = Удаление данных расширений перед закрытием.
+app-leave-note-cache-cleanup = Очистка кэша истории ещё не завершена; если закрыть сейчас, удалённые сообщения могут остаться на диске.
+sign-in-forget-title = Забыть { $name }?
+sign-in-forget-signed-in-message = Вы вошли именно в этот аккаунт: вы выйдете из него, а его сохранённый вход, кэш истории и черновики на этом устройстве будут удалены.
+sign-in-forget-message = Сохранённый вход, кэш истории и черновики этого аккаунта на этом устройстве будут удалены. Сам аккаунт Discord не затрагивается; войти снова можно в любой момент.
+sign-in-forget-confirm = Забыть аккаунт
+sign-in-forget-cancel = Оставить
+extension-app-request-public-archives = Загрузить публичные архивные ветки канала { $channel }
+extension-app-request-private-archives = Загрузить приватные архивные ветки канала { $channel }
+extension-app-request-joined-private-archives = Загрузить приватные архивные ветки канала { $channel }, в которых вы участвуете
+extension-app-open-server-emoji = Открыть настройки эмодзи сервера { $server }
+extension-app-open-server-members = Открыть настройки участников сервера { $server }
+extension-app-open-server-roles = Открыть настройки ролей сервера { $server }
+extension-app-open-server-invites = Открыть настройки приглашений сервера { $server }
+extension-app-open-server-audit-log = Открыть журнал аудита сервера { $server }
+extension-app-create-text-channel =
+    Создать текстовый канал на сервере { $server }:
+    { $name }
+extension-app-create-voice-channel =
+    Создать голосовой канал на сервере { $server }:
+    { $name }
+extension-app-create-forum-channel =
+    Создать форум на сервере { $server }:
+    { $name }

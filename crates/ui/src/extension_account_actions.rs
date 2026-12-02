@@ -12,11 +12,11 @@ fn id(value: &str) -> Result<Id, String> {
 		.ok()
 		.filter(|value| *value != 0)
 		.map(Id)
-		.ok_or_else(|| "Invalid identifier".into())
+		.ok_or_else(|| "extension-error-invalid-identifier".into())
 }
 
 fn queue(command: Option<Command>, commands: &mut Vec<Command>) -> Result<(), String> {
-	commands.push(command.ok_or("This action is no longer available; refresh the app data")?);
+	commands.push(command.ok_or("extension-error-this-action-is-no-longer-available-refresh-the")?);
 	Ok(())
 }
 
@@ -69,7 +69,7 @@ impl MessagingUi {
 				let user = id(&user_id)?;
 				if state.friend(user).is_none() || !self.server_settings.navigate_away(state) {
 					return Err(
-						"The friend is unavailable or server settings need attention".into(),
+						"extension-error-the-friend-is-unavailable-or-server-settings-need".into(),
 					);
 				}
 				let command = state.open_friend_dm(user);
@@ -81,7 +81,10 @@ impl MessagingUi {
 							&& channel.recipients.len() == 1
 							&& channel.recipients[0].id == user
 					}) {
-					return Err("Opening this direct conversation is no longer available".into());
+					return Err(
+						"extension-error-opening-this-direct-conversation-is-no-longer-available"
+							.into(),
+					);
 				}
 				commands.extend(command);
 				self.guild = None;
@@ -120,7 +123,7 @@ impl MessagingUi {
 							.is_some()
 						});
 				if !known {
-					return Err("This user is not available in the current session".into());
+					return Err("extension-error-this-user-is-not-available-in-the-current".into());
 				}
 				queue(state.set_user_blocked(user, blocked), commands)?;
 			}
@@ -145,8 +148,8 @@ impl MessagingUi {
 			AppAction::SetOwnPresence { presence } => {
 				let mut value = self.own_presence.clone();
 				if let Some(status) = presence.status {
-					value.status =
-						model::PresenceStatus::parse(&status).ok_or("Invalid presence status")?;
+					value.status = model::PresenceStatus::parse(&status)
+						.ok_or("extension-error-invalid-presence-status")?;
 				}
 				if let Some(text) = presence.custom_status {
 					value.custom_status = text;
@@ -157,13 +160,13 @@ impl MessagingUi {
 					} else {
 						let now = std::time::SystemTime::now()
 							.duration_since(std::time::UNIX_EPOCH)
-							.map_err(|_| "System clock is unavailable")?
+							.map_err(|_| "extension-error-system-clock-is-unavailable")?
 							.as_millis();
 						Some(
 							u64::try_from(now)
-								.map_err(|_| "System clock is out of range")?
+								.map_err(|_| "extension-error-system-clock-is-out-of-range")?
 								.checked_add(u64::from(seconds) * 1000)
-								.ok_or("Expiry is out of range")?,
+								.ok_or("extension-error-expiry-is-out-of-range")?,
 						)
 					};
 				}
@@ -171,7 +174,7 @@ impl MessagingUi {
 					value.expires_at_ms = None;
 				}
 				if !value.valid() {
-					return Err("Invalid presence preferences".into());
+					return Err("extension-error-invalid-presence-preferences".into());
 				}
 				if value != self.own_presence {
 					self.adopt_account_presence(value);
@@ -186,7 +189,7 @@ impl MessagingUi {
 						"voice_isolation" => InputProfile::VoiceIsolation,
 						"studio" => InputProfile::Studio,
 						"custom" => InputProfile::Custom,
-						_ => return Err("Invalid microphone profile".into()),
+						_ => return Err("extension-error-invalid-microphone-profile".into()),
 					};
 				}
 				if settings.suppression.is_some()
@@ -204,7 +207,7 @@ impl MessagingUi {
 							"webrtc" => NoiseSuppression::WebRtc,
 							"deepfilternet" => NoiseSuppression::DeepFilterNet,
 							"auto" => NoiseSuppression::Auto,
-							_ => return Err("Invalid suppression mode".into()),
+							_ => return Err("extension-error-invalid-suppression-mode".into()),
 						};
 					}
 					custom.suppression_level = settings
@@ -222,7 +225,7 @@ impl MessagingUi {
 					}
 				}
 				if !processing.custom.is_valid() {
-					return Err("Invalid microphone processing settings".into());
+					return Err("extension-error-invalid-microphone-processing-settings".into());
 				}
 				self.voice_processing = processing;
 				self.voice_gain.input_percent = settings
@@ -243,20 +246,24 @@ impl MessagingUi {
 					.voice
 					.active
 					.as_ref()
-					.ok_or("There is no active voice call")?;
+					.ok_or("extension-error-there-is-no-active-voice-call")?;
 				if state.user.as_ref().is_some_and(|own| own.id == user)
 					|| !call
 						.participants
 						.iter()
 						.any(|participant| participant.user == user)
 				{
-					return Err("This remote participant is no longer in the call".into());
+					return Err(
+						"extension-error-this-remote-participant-is-no-longer-in-the".into(),
+					);
 				}
 				if muted == Some(true)
 					&& !self.voice_user_locally_muted(user)
 					&& self.voice_user_muted.len() >= 64
 				{
-					return Err("The local participant mute limit has been reached".into());
+					return Err(
+						"extension-error-the-local-participant-mute-limit-has-been-reached".into(),
+					);
 				}
 				if let Some(volume) = volume_percent {
 					self.set_voice_user_volume(user, volume);
@@ -275,7 +282,7 @@ impl MessagingUi {
 					.as_ref()
 					.is_none_or(|call| call.primary_watched_stream().is_none())
 				{
-					return Err("There is no watched stream".into());
+					return Err("extension-error-there-is-no-watched-stream".into());
 				}
 				if let Some(volume) = volume_percent {
 					self.voice_stream_volume = Some(volume);
@@ -292,7 +299,9 @@ impl MessagingUi {
 						.channel(channel)
 						.is_none_or(|value| !value.supports_text())
 				{
-					return Err("The selected conversation is no longer available".into());
+					return Err(
+						"extension-error-the-selected-conversation-is-no-longer-available".into(),
+					);
 				}
 				self.attach_requested = true;
 			}
@@ -302,13 +311,15 @@ impl MessagingUi {
 			} => {
 				if let Some(value) = input_id {
 					if !self.voice_inputs.iter().any(|(id, _)| id == &value) {
-						return Err("The microphone is no longer available".into());
+						return Err("extension-error-the-microphone-is-no-longer-available".into());
 					}
 					self.voice_input = Some(value);
 				}
 				if let Some(value) = output_id {
 					if !self.voice_outputs.iter().any(|(id, _)| id == &value) {
-						return Err("The speaker device is no longer available".into());
+						return Err(
+							"extension-error-the-speaker-device-is-no-longer-available".into()
+						);
 					}
 					self.voice_output = Some(value);
 				}
@@ -321,25 +332,27 @@ impl MessagingUi {
 				if let Some(value) = device_id.as_ref()
 					&& !self.voice_cameras.iter().any(|(id, _)| id == value)
 				{
-					return Err("The camera is no longer available".into());
+					return Err("extension-error-the-camera-is-no-longer-available".into());
 				}
 				self.voice_camera_device = device_id;
 			}
 			AppAction::OpenScreenSharePicker => {
 				if state.voice.active.is_none() || self.screen.busy {
-					return Err("Screen sharing is unavailable in the current call".into());
+					return Err(
+						"extension-error-screen-sharing-is-unavailable-in-the-current-call".into(),
+					);
 				}
 				self.screen.launch(state);
 			}
 			AppAction::StopScreenShare => {
 				if !self.screen.busy {
-					return Err("There is no active screen share".into());
+					return Err("extension-error-there-is-no-active-screen-share".into());
 				}
 				self.screen.request = Some(crate::screen::Request::Stop);
 			}
 			AppAction::WatchStream { user_id } => {
 				if !self.start_watching(state, id(&user_id)?) {
-					return Err("This stream is no longer available".into());
+					return Err("extension-error-this-stream-is-no-longer-available".into());
 				}
 			}
 			AppAction::StopWatching => {
@@ -349,13 +362,13 @@ impl MessagingUi {
 					.as_ref()
 					.and_then(client_core::voice::Call::primary_watched_stream)
 				else {
-					return Err("There is no watched stream".into());
+					return Err("extension-error-there-is-no-watched-stream".into());
 				};
 				state.stop_watching(streamer);
 			}
 			AppAction::DeclineCall { channel_id } => {
 				if state.voice.incoming != Some(id(&channel_id)?) {
-					return Err("This incoming call is no longer available".into());
+					return Err("extension-error-this-incoming-call-is-no-longer-available".into());
 				}
 				queue(state.decline_call(), commands)?;
 			}
