@@ -59,7 +59,8 @@ fn same_cached_message(old: &Message, live: &Message) -> bool {
 			}
 			(None, None) => true,
 			_ => false,
-		} && old.reactions == live.reactions
+		}
+		&& old.reactions == live.reactions
 		&& old.forward_origin == live.forward_origin
 }
 
@@ -125,6 +126,8 @@ pub struct AppPreferences {
 	/// Absent in older preferences; migrate using the legacy suppression setting.
 	#[serde(default)]
 	pub voice_processing: Option<model::voice_settings::VoiceProcessing>,
+	/// Absent in older preferences, which then follow the channel bitrate.
+	pub voice_microphone_quality: model::voice_settings::MicrophoneQuality,
 	pub voice_push_to_talk: bool,
 	/// Ask before leaving one call to join another; older preferences keep asking.
 	pub confirm_call_switch: bool,
@@ -198,6 +201,7 @@ impl Default for AppPreferences {
 			blur: 50,
 			voice_noise_suppression: true,
 			voice_processing: Some(model::voice_settings::VoiceProcessing::default()),
+			voice_microphone_quality: Default::default(),
 			voice_push_to_talk: false,
 			confirm_call_switch: true,
 			voice_muted: false,
@@ -233,7 +237,8 @@ impl AppPreferences {
 					&& language
 						.bytes()
 						.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-			}) && self.transparency <= 100
+			})
+			&& self.transparency <= 100
 			&& self.blur <= 100
 			&& self.input_percent <= 200
 			&& self.output_percent <= 200
@@ -406,7 +411,7 @@ impl LocalStore {
             CREATE TABLE IF NOT EXISTS drafts(account TEXT NOT NULL,channel TEXT NOT NULL,content TEXT NOT NULL,PRIMARY KEY(account,channel));
             CREATE TABLE IF NOT EXISTS appearance(singleton INTEGER PRIMARY KEY CHECK(singleton=1),theme TEXT NOT NULL CHECK(theme IN ('light','dark')));
             CREATE TABLE IF NOT EXISTS theme_variant(singleton INTEGER PRIMARY KEY CHECK(singleton=1),variant TEXT NOT NULL CHECK(length(variant) BETWEEN 1 AND 32));
-            CREATE TABLE IF NOT EXISTS gif_favorites(account TEXT NOT NULL,position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 99),id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),title TEXT NOT NULL CHECK(length(title) <= 256),url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),PRIMARY KEY(account,position));
+            CREATE TABLE IF NOT EXISTS gif_favorites(account TEXT NOT NULL,position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 2047),id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),title TEXT NOT NULL CHECK(length(title) <= 256),url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),PRIMARY KEY(account,position));
             ")?;
 		let has_avatar: bool = connection.query_row(
 			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('messages') WHERE name='avatar')",
@@ -517,6 +522,30 @@ impl LocalStore {
 			|row| row.get(0),
 		)?;
 		let transaction = connection.transaction()?;
+		// SQLite cannot alter a CHECK constraint, so widen an older favorites table in place.
+		let gif_positions_capped: bool = transaction.query_row(
+			"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='gif_favorites' AND sql NOT LIKE '%position BETWEEN 0 AND 2047%')",
+			[],
+			|row| row.get(0),
+		)?;
+		if gif_positions_capped {
+			transaction.execute_batch(
+				"CREATE TABLE gif_favorites_wide(
+					account TEXT NOT NULL,
+					position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 2047),
+					id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),
+					title TEXT NOT NULL CHECK(length(title) <= 256),
+					url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),
+					preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),
+					width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),
+					height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),
+					PRIMARY KEY(account,position)
+				);
+				INSERT INTO gif_favorites_wide SELECT * FROM gif_favorites;
+				DROP TABLE gif_favorites;
+				ALTER TABLE gif_favorites_wide RENAME TO gif_favorites;",
+			)?;
+		}
 		if !has_interaction {
 			transaction.execute_batch("ALTER TABLE messages ADD COLUMN interaction TEXT CHECK(interaction IS NULL OR length(CAST(interaction AS BLOB))<=4096);")?;
 		}
@@ -1051,7 +1080,8 @@ impl LocalStore {
 						&& (!matches!(m.kind, 19 | 23)
 							|| !m.reply_to.is_some_and(|id| id.0 > 0 && id < m.id)))
 					|| !model::valid_mentions(&m.mentions)
-					|| m.ephemeral || m.flags & 64 != 0
+					|| m.ephemeral
+					|| m.flags & 64 != 0
 					|| m.application_id.is_some_and(|id| id.0 == 0)
 					|| !model::valid_stickers(&m.sticker_items, model::MAX_MESSAGE_STICKERS)
 					|| !model::valid_components(&m.components)
@@ -1336,7 +1366,8 @@ impl LocalStore {
 					.get_ref(column)?
 					.as_str()
 					.map_err(|_| StoreError::Incompatible)?
-					.len() > maximum
+					.len()
+					> maximum
 				{
 					return Err(StoreError::Capacity);
 				}
@@ -1347,7 +1378,8 @@ impl LocalStore {
 						.get_ref(column)?
 						.as_str()
 						.map_err(|_| StoreError::Incompatible)?
-						.len() > maximum
+						.len()
+						> maximum
 				{
 					return Err(StoreError::Capacity);
 				}
@@ -1611,7 +1643,7 @@ impl LocalStore {
 	/// Saved GIF favorites for one account, newest first. Rejected rows are skipped.
 	pub fn gif_favorites(&self, account: Id) -> Result<Vec<model::Gif>> {
 		let mut statement = self.0.prepare(
-			"SELECT id,title,url,preview,width,height FROM gif_favorites WHERE account=?1 ORDER BY position LIMIT 100",
+			"SELECT id,title,url,preview,width,height FROM gif_favorites WHERE account=?1 ORDER BY position LIMIT 2048",
 		)?;
 		let rows = statement.query_map([account.to_string()], |row| {
 			Ok(model::Gif {
@@ -3186,6 +3218,36 @@ mod tests {
 		assert!(store.gif_favorites(Id(2)).unwrap().is_empty());
 		store.save_gif_favorites(Id(1), &[]).unwrap();
 		assert!(store.gif_favorites(Id(1)).unwrap().is_empty());
+	}
+
+	#[test]
+	fn gif_favorites_beyond_the_old_position_cap_survive_reopen() {
+		let mut store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+		store
+			.0
+			.execute_batch(
+				"DROP TABLE gif_favorites;
+				CREATE TABLE gif_favorites(account TEXT NOT NULL,position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 99),id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),title TEXT NOT NULL CHECK(length(title) <= 256),url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),PRIMARY KEY(account,position));",
+			)
+			.unwrap();
+		let gif = |index: usize| model::Gif {
+			id: format!("f{index}"),
+			title: format!("Synthetic {index}"),
+			url: format!("https://static.klipy.com/synthetic/{index}.gif"),
+			preview: format!("https://static.klipy.com/synthetic/{index}.png"),
+			width: 320,
+			height: 180,
+		};
+		store
+			.save_gif_favorites(Id(1), std::slice::from_ref(&gif(0)))
+			.unwrap();
+		// Reopening widens the old CHECK; the following save needs positions past 99.
+		let mut store = LocalStore::initialize(store.0).unwrap();
+		assert_eq!(store.gif_favorites(Id(1)).unwrap(), vec![gif(0)]);
+		let favorites: Vec<_> = (0..150).map(gif).collect();
+		store.save_gif_favorites(Id(1), &favorites).unwrap();
+		let store = LocalStore::initialize(store.0).unwrap();
+		assert_eq!(store.gif_favorites(Id(1)).unwrap(), favorites);
 	}
 
 	#[test]

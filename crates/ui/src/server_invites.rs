@@ -436,7 +436,8 @@ impl InvitesUi {
 													)
 												});
 												if hovered
-													|| response.has_focus() || response.hovered()
+													|| response.has_focus()
+													|| response.hovered()
 												{
 													icons::paint(
 														ui.painter(),
@@ -453,7 +454,8 @@ impl InvitesUi {
 													.on_hover_text(crate::i18n::translate(
 														"server-invites-show-revoke-invite",
 													))
-													.clicked() && writable
+													.clicked()
+													&& writable
 												{
 													self.revoke = Some(invite.code.clone());
 												}

@@ -171,7 +171,8 @@ impl Source {
 						return Err(invalid());
 					}
 				} else if !(response.status() == wreq::StatusCode::OK
-					&& start == 0 && count == self.len)
+					&& start == 0
+					&& count == self.len)
 				{
 					return Err(io::Error::new(io::ErrorKind::Unsupported, UNSUPPORTED));
 				}

@@ -102,8 +102,9 @@ jobs:
         with:
           name: release-manifests
           path: .
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1
           components: rustfmt, clippy
       - name: Install NSIS
         if: runner.os == 'Windows'

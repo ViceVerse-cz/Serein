@@ -96,6 +96,8 @@ your-account = Your account
 reconnecting = Reconnecting…
 hide-chat = Hide chat
 show-chat = Show chat
+guild-folders-mentions-above = Jump to unread mentions above
+guild-folders-mentions-below = Jump to unread mentions below
 settings-text-sizes = Text size
 settings-text-size-chat = Chat messages
 settings-text-size-channels = Channel list
@@ -993,8 +995,6 @@ extensions-ui-composer-menu-tools = Tools
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Allow every listed permission to continue.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Allow this extension to
-# Context: consent_modal
 extensions-ui-consent-modal-by = by
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = Cancel
@@ -1021,11 +1021,9 @@ extensions-ui-consent-modal-view-source = View source
 # Context: details_modal
 extensions-ui-details-modal-author = Author
 # Context: details_modal
-extensions-ui-details-modal-capabilities = Capabilities
+extensions-ui-details-modal-capabilities = Permissions
 # Context: details_modal
 extensions-ui-details-modal-disable = Disable extension
-# Context: details_modal
-extensions-ui-details-modal-enable-to-use-tools = Enable this extension to use its settings and tools.
 # Context: details_modal
 extensions-ui-details-modal-license = License
 # Context: details_modal
@@ -1043,22 +1041,63 @@ extensions-ui-details-modal-review-enable = Review & enable
 # Context: details_modal
 extensions-ui-details-modal-retry-cleanup = Retry cleanup
 # Context: details_modal
-extensions-ui-details-modal-settings-and-tools = Settings & tools
-# Context: details_modal
 extensions-ui-details-modal-version = Version
+# Context: plugin catalog
+extensions-ui-section-available = Available
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = Copy emoji markup
+# Context: reverse_image_search tweak
+attachments-search-image-with = Search image with
+# Context: plugin settings
+extensions-ui-settings-title = { $name } settings
+# Context: plugin settings
+extensions-ui-settings-open = Settings
+# Context: plugin settings
+extensions-ui-settings-loading = Loading settings…
+# Context: plugin settings
+extensions-ui-settings-failed = These settings could not be loaded.
+# Context: plugin settings
+extensions-ui-settings-retry = Try again
+# Context: plugin settings
+extensions-ui-settings-placement = Placement
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = { $granted } of { $total } allowed
+# Context: plugin catalog
+extensions-ui-status-disabled = Not enabled
+# Context: plugin catalog
+extensions-ui-details-modal-information = Information
+# Context: plugin catalog
+extensions-ui-details-modal-size = Download size
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = Source code
+# Context: plugin catalog
+extensions-ui-tag-appearance = Appearance
+# Context: plugin catalog
+extensions-ui-tag-voice = Voice
+# Context: plugin catalog
+extensions-ui-tag-messages = Messages
+# Context: plugin catalog
+extensions-ui-tag-composer = Composer
+# Context: plugin catalog
+extensions-ui-tag-servers = Servers
+# Context: plugin catalog
+extensions-ui-tag-friends = Friends
+# Context: plugin catalog
+extensions-ui-tag-notifications = Notifications
+# Context: plugin catalog
+extensions-ui-tag-activity = Activity
+# Context: plugin catalog
+extensions-ui-tag-network = Network
+# Context: plugin catalog
+extensions-ui-tag-menus = Menus
+# Context: plugin catalog
+extensions-ui-tag-utility = Utility
 # Context: preview_image
 extensions-ui-preview-image-preview = Preview
 # Context: preview_image
 extensions-ui-preview-image-view-preview = View preview
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Close preview
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Creator preview
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Example deleted-message appearance
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Selecting artwork sends it as an image attachment.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Unavailable emoji and stickers fall back to image attachments.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = No extensions yet
 # Context: settings
@@ -1099,8 +1138,6 @@ extensions-ui-theme-preview-bar-theme-preview = Theme preview
 extensions-ui-toolbar-checking-for-packages-and-updates = Checking for packages and updates
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Clear search
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Dismiss
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Import theme…
 # Context: toolbar
@@ -5536,8 +5573,6 @@ extensions-ui-use-theme = Use theme
 extensions-ui-edit-theme = Edit theme
 extensions-ui-preview-not-loaded = Preview not loaded
 extensions-ui-preview-unavailable = Preview unavailable
-extensions-ui-image-attachment = Image attachment
-extensions-ui-deleted-message = Deleted message
 settings-account-managed-in-discord = Managed in Discord
 archives-kind-public = Public
 archives-kind-joined-private = Joined private

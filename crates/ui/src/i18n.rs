@@ -459,7 +459,7 @@ mod tests {
 			assert_eq!(Language::from_preference(language.preference()), language);
 		}
 		assert_eq!(Language::Czech.text("page-general"), "Obecné");
-		assert_eq!(Language::Japanese.text("page-general"), "一般的な");
+		assert_eq!(Language::Japanese.text("page-general"), "一般");
 		assert_eq!(Language::ChineseTraditional.text("page-general"), "一般");
 		assert_eq!(Language::ChineseSimplified.text("page-general"), "一般");
 		assert_eq!(
@@ -569,7 +569,12 @@ mod tests {
 				.unwrap();
 			args.set(name, "test");
 		}
-		for language in [Language::Vietnamese, Language::Korean, Language::Russian] {
+		for language in [
+			Language::Vietnamese,
+			Language::Korean,
+			Language::Russian,
+			Language::Japanese,
+		] {
 			let catalog = language.load();
 			for count in [0, 1, 2, 5, 100] {
 				args.set("count", count);

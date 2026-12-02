@@ -877,10 +877,11 @@ impl SearchUi {
 			&& !area.response.rect.contains(
 				ctx.input(|i| i.pointer.interact_pos())
 					.unwrap_or(area.response.rect.center()),
-			) && !anchor.contains(
-			ctx.input(|i| i.pointer.interact_pos())
-				.unwrap_or(anchor.center()),
-		);
+			)
+			&& !anchor.contains(
+				ctx.input(|i| i.pointer.interact_pos())
+					.unwrap_or(anchor.center()),
+			);
 		// A result's menu and its submenus may extend past the popout; pressing an entry there
 		// must reach the menu instead of closing the popout under it.
 		if clicked_outside && !viewing && !egui::Popup::is_any_open(&ctx) {
@@ -1252,8 +1253,7 @@ impl SearchUi {
 							);
 						}
 						let mut previous = None;
-						for index in 0..page.hits.len() {
-							let hit = &page.hits[index];
+						for hit in &page.hits {
 							// Consecutive hits from one channel share its heading, as in Discord.
 							if previous != Some(hit.channel) {
 								if previous.is_some() {
@@ -2527,6 +2527,7 @@ mod tests {
 				selected: Some(Id(1)),
 				channels: vec![model::Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(1),
 					guild: None,
@@ -2837,6 +2838,7 @@ mod tests {
 			};
 			state.channels.push(model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -2910,6 +2912,7 @@ mod tests {
 	fn search_results_resolve_payload_mentions_and_queue_unknown_channels() {
 		let channel = model::Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(1),
 			guild: Some(Id(10)),

@@ -1036,12 +1036,15 @@ impl MessagingUi {
 				self.apply_extension_effect(ctx, state, effect, commands)
 			};
 			if let Err(error) = result {
-				self.extensions.status = crate::i18n::translate_args(
-					"extension-app-background-change-failed",
-					&[
-						("plugin", &plugin),
-						("error", &crate::i18n::translate_if_key(&error)),
-					],
+				self.extensions.notify(
+					crate::design::Level::Warning,
+					crate::i18n::translate_args(
+						"extension-app-background-change-failed",
+						&[
+							("plugin", &plugin),
+							("error", &crate::i18n::translate_if_key(&error)),
+						],
+					),
 				);
 			}
 		}
@@ -1352,7 +1355,8 @@ impl MessagingUi {
 			HostEffect::SetVoice { muted, deafened } => {
 				self.extension_voice_current(state, confirmed.context.voice_request)?;
 				if !muted
-					&& !deafened && !state.demo
+					&& !deafened
+					&& !state.demo
 					&& !state.can_speak(state.voice.active.as_ref().unwrap().channel)
 				{
 					return Err("extension-error-speaking-is-unavailable-in-this-call".into());
@@ -2144,7 +2148,7 @@ mod tests {
 		// A handler restating the current setting, as it does when the completed request
 		// produces its next event, sends nothing and reports no failure.
 		let mut state = test_support::demo_state();
-		view.extensions.status.clear();
+		view.extensions.take_notices();
 		let current = HostEffect::AppAction {
 			action: AppAction::SetServerNotifications {
 				guild_id: "10".into(),
@@ -2162,11 +2166,7 @@ mod tests {
 		let mut restated = Vec::new();
 		view.apply_background_effects(&ctx, &mut state, &mut restated);
 		assert!(restated.is_empty(), "an unchanged setting sends no request");
-		assert!(
-			view.extensions.status.is_empty(),
-			"{}",
-			view.extensions.status
-		);
+		assert!(view.extensions.take_notices().is_empty());
 		let stale = ExtensionContext::capture(&state, false);
 		state.generation += 1;
 		view.extensions.queue_background_effects(
@@ -2179,11 +2179,11 @@ mod tests {
 		assert!(commands.is_empty());
 		assert!(
 			view.extensions
-				.status
-				.replace(['\u{2068}', '\u{2069}'], "")
-				.starts_with("A background change from synthetic.app was not applied"),
-			"{}",
-			view.extensions.status
+				.take_notices()
+				.back()
+				.is_some_and(|(_, text)| text
+					.replace(['\u{2068}', '\u{2069}'], "")
+					.starts_with("A background change from synthetic.app was not applied"))
 		);
 		let context = ExtensionContext::capture(&state, false);
 		view.extensions.queue_background_effects(

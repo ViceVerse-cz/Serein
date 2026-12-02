@@ -155,7 +155,8 @@ fn escaped(source: &str, at: usize) -> bool {
 		.rev()
 		.take_while(|b| *b == b'\\')
 		.count()
-		% 2 == 1
+		% 2
+		== 1
 }
 
 /// Inline markdown delimiters that are legal URL characters. A bare URL is literal text, so
@@ -341,6 +342,8 @@ struct Style {
 	block: Option<u8>,
 	/// A list item's indent and bullet or number; the item's wrapped rows line up after it.
 	list_marker: bool,
+	/// The first blank line between a heading and its following list.
+	compact_gap: bool,
 }
 
 /// Split styled text into Unicode BiDi runs in visual order. The text inside each run stays in
@@ -904,6 +907,40 @@ fn escape_bare_quotes(input: &str) -> std::borrow::Cow<'_, str> {
 
 /// Everything one message body needs while its spans are laid out, so a quote can lay out its
 /// own nested run without repeating the argument list.
+#[derive(Clone, Copy)]
+pub(crate) struct EditMarker(pub Option<i128>);
+
+impl EditMarker {
+	pub(crate) fn show(self, ui: &mut egui::Ui) -> egui::Response {
+		let colors = crate::design::palette(ui);
+		let label = crate::i18n::translate("timeline-show-with-scroll-edited");
+		let font = egui::TextStyle::Small.resolve(ui.style());
+		let galley = ui.fonts_mut(|fonts| fonts.layout_no_wrap(label.clone(), font, colors.muted));
+		if ui.layout().main_wrap && galley.size().x > ui.available_size_before_wrap().x {
+			ui.end_row();
+		}
+		let height = if ui.layout().is_horizontal() {
+			ui.cursor().height().max(galley.size().y)
+		} else {
+			galley.size().y
+		};
+		let (rect, response) =
+			ui.allocate_exact_size(egui::vec2(galley.size().x, height), egui::Sense::hover());
+		let pos = egui::pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
+		ui.painter().galley(pos, galley, colors.muted);
+		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+		// The message row can own the pointer for selection or its hover toolbar.
+		if ui.rect_contains_pointer(rect)
+			&& let Some(edited) = self
+				.0
+				.and_then(|nanos| time::OffsetDateTime::from_unix_timestamp_nanos(nanos).ok())
+		{
+			response.show_tooltip_text(crate::local_time::full(edited));
+		}
+		response
+	}
+}
+
 struct Render<'a> {
 	opening: &'a mut Option<String>,
 	users: &'a [model::User],
@@ -1062,6 +1099,7 @@ impl Formatted {
 		let mut quote_lazy = false;
 		let mut subtext = false;
 		let mut block_end = 0;
+		let mut after_heading = false;
 		let mut lists: Vec<Option<u64>> = Vec::new();
 		let line_prefix = |at: usize| -> &str {
 			let line_start = input[..at].rfind('\n').map_or(0, |i| i + 1);
@@ -1073,7 +1111,9 @@ impl Formatted {
 					.bytes()
 					.rev()
 					.take_while(|b| *b == b'\\')
-					.count() % 2 == 0
+					.count()
+					% 2
+					== 0
 		};
 		let Some(parser_input) = protect_url_markup(input) else {
 			return Self::limited_literal(&source[..end], source.contains("||"));
@@ -1132,7 +1172,8 @@ impl Formatted {
 						| Tag::Heading { .. }
 						| Tag::CodeBlock(_)
 						| Tag::BlockQuote(_)
-						| Tag::List(_) | Tag::Item
+						| Tag::List(_)
+						| Tag::Item
 				) | Event::Rule
 			) {
 				// Source blank lines between blocks are kept. A block whose range excludes its
@@ -1143,16 +1184,20 @@ impl Formatted {
 						blank -= 1;
 					}
 					// A blank line inside a `>>>` quote belongs to its rail, not to the text around it.
-					for _ in 0..blank {
+					let heading_to_list =
+						after_heading && matches!(event, Event::Start(Tag::List(_)));
+					for line in 0..blank {
 						output.push(
 							"\n",
 							Style {
 								quote: style.quote,
+								compact_gap: heading_to_list && line == 0,
 								..Style::default()
 							},
 						);
 					}
 				}
+				after_heading = false;
 				block_end = block_end.max(range.start);
 			}
 			match event {
@@ -1233,10 +1278,11 @@ impl Formatted {
 						| TagEnd::CodeBlock
 						| TagEnd::BlockQuote(_)
 						| TagEnd::Item => {
-							// Fenced code text carries its own terminator and a quote's inner
-							// blocks end their lines; neither may add a blank line.
-							if !(matches!(tag, TagEnd::CodeBlock | TagEnd::BlockQuote(_))
-								&& output.line_start())
+							// A fenced block, quote or loose list item can already end its line.
+							if !(matches!(
+								tag,
+								TagEnd::CodeBlock | TagEnd::BlockQuote(_) | TagEnd::Item
+							) && output.line_start())
 							{
 								output.push("\n", style);
 							}
@@ -1244,11 +1290,24 @@ impl Formatted {
 								output.close_block(block);
 							}
 							subtext = false;
-							block_end = block_end.max(range.end);
+							after_heading =
+								matches!(tag, TagEnd::Heading(level) if level as u8 <= 3);
+							let end = if matches!(tag, TagEnd::Item) {
+								// The parser includes trailing blank lines in list item ranges.
+								input[..range.end]
+									.trim_end_matches([' ', '\t', '\r', '\n'])
+									.len()
+							} else {
+								range.end
+							};
+							block_end = block_end.max(end);
 						}
 						TagEnd::List(_) => {
 							lists.pop();
-							block_end = block_end.max(range.end);
+							let end = input[..range.end]
+								.trim_end_matches([' ', '\t', '\r', '\n'])
+								.len();
+							block_end = block_end.max(end);
 						}
 						TagEnd::Image => output.push("]", style),
 						_ => {}
@@ -1434,7 +1493,9 @@ impl Formatted {
 				.bytes()
 				.rev()
 				.take_while(|byte| *byte == b'\\')
-				.count() % 2 != 0
+				.count()
+				% 2
+				!= 0
 			{
 				continue;
 			}
@@ -1446,7 +1507,8 @@ impl Formatted {
 					.iter()
 					.all(|(text, _)| text.chars().all(invisible));
 				let merged = empty
-					&& opening > 0 && self.spans[opening - 1].0.is_empty()
+					&& opening > 0
+					&& self.spans[opening - 1].0.is_empty()
 					&& self.spans[opening - 1].1.spoiler.is_some();
 				if merged {
 					self.spans.truncate(opening);
@@ -1727,6 +1789,41 @@ impl Formatted {
 		query: &str,
 		card_surface: crate::design::MessageCardSurface,
 	) {
+		self.show_body(
+			ui,
+			opening,
+			users,
+			source,
+			profile,
+			references,
+			media,
+			surface,
+			query,
+			card_surface,
+			None,
+		);
+	}
+
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn show_body(
+		&self,
+		ui: &mut egui::Ui,
+		opening: &mut Option<String>,
+		users: &[model::User],
+		source: Option<&crate::mentions::MentionSource<'_>>,
+		profile: &mut crate::profiles::ProfileSession,
+		references: (
+			&[model::Channel],
+			&mut Option<Id>,
+			&[model::Guild],
+			&[model::permissions::Role],
+		),
+		media: (&mut crate::avatars::Avatars, bool, &mut u32),
+		surface: &mut crate::select::Surface,
+		query: &str,
+		card_surface: crate::design::MessageCardSurface,
+		edited: Option<EditMarker>,
+	) {
 		let (channels, channel, guilds, roles) = references;
 		let (images, demo, revealed) = media;
 		// Relative timestamps age without input; a coarse tick keeps them honest without a timer.
@@ -1760,7 +1857,7 @@ impl Formatted {
 			line,
 			card_surface,
 		};
-		self.show_run(ui, &self.spans, &mut render, false);
+		self.show_run(ui, &self.spans, &mut render, false, edited);
 	}
 	/// One wrapped paragraph flow. `quoted` marks the nested run inside a quote rail, where
 	/// another rail would repeat the indent instead of ending it.
@@ -1770,6 +1867,7 @@ impl Formatted {
 		spans: &[(String, Style)],
 		render: &mut Render<'_>,
 		quoted: bool,
+		edited: Option<EditMarker>,
 	) {
 		let line = render.line;
 		ui.allocate_ui_with_layout(
@@ -1789,6 +1887,7 @@ impl Formatted {
 					}
 				};
 				let mut start = 0;
+				let mut edited = edited;
 				// A formatted LTR paragraph is classified once, rather than rescanning
 				// its remaining suffix for every inline style or action.
 				let mut ltr_until = 0;
@@ -1808,6 +1907,11 @@ impl Formatted {
 							quoted_spans = &quoted_spans[..quoted_spans.len() - 1];
 						}
 						if !quoted_spans.is_empty() {
+							let quote_marker = if start + count == spans.len() {
+								edited.take()
+							} else {
+								None
+							};
 							// Keep the full block height before an emoji's zero-width reservation
 							// or a wrapped label can reset this horizontal flow's current row.
 							ui.end_row();
@@ -1826,7 +1930,13 @@ impl Formatted {
 											bottom: 2,
 										})
 										.show(ui, |ui| {
-											self.show_run(ui, quoted_spans, render, true);
+											self.show_run(
+												ui,
+												quoted_spans,
+												render,
+												true,
+												quote_marker,
+											);
 										});
 									let rect = block.response.rect;
 									ui.painter().rect_filled(
@@ -2115,9 +2225,12 @@ impl Formatted {
 								&& style.message_link == native_message_link
 								&& style.spoiler == spoiler
 								&& style.mention.is_none()
-								&& style.game.is_none() && style.role.is_none()
-								&& !style.mass_mention && style.channel.is_none()
-								&& style.block.is_none() && (quoted || !style.quote)
+								&& style.game.is_none()
+								&& style.role.is_none()
+								&& !style.mass_mention
+								&& style.channel.is_none()
+								&& style.block.is_none()
+								&& (quoted || !style.quote)
 						})
 						.count();
 					// Block widgets (fenced code, a quote rail) already break the line: a
@@ -2243,6 +2356,12 @@ impl Formatted {
 						);
 					}
 					start += count;
+				}
+				if let Some(marker) = edited {
+					if !spans.is_empty() && ui.available_size_before_wrap().x >= 4.0 {
+						ui.add_space(4.0);
+					}
+					marker.show(ui);
 				}
 			},
 		);
@@ -2449,7 +2568,8 @@ impl Formatted {
 						ui.visuals().text_color(),
 					)
 					.size()
-					.x + 12.0;
+					.x
+					+ 12.0;
 				let object = objects.len();
 				objects.push(Object {
 					text: label.clone(),
@@ -3023,8 +3143,6 @@ impl Formatted {
 			.selectable(false);
 		let (pos, mut galley, mut response) = label.layout_in_ui(ui);
 		let first_row_leading = galley.job.sections.first().map_or(0.0, |s| s.leading_space);
-		response
-			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), &source));
 		let mut slots: Vec<(usize, egui::Rect)> = Vec::new();
 		if !inlines.is_empty() {
 			let wrap = galley.job.wrap.max_width;
@@ -3163,6 +3281,7 @@ impl Formatted {
 				response = hit;
 			}
 		}
+		// The selection band, not this layout response, is the run's accessible label.
 		surface.run(ui, &response, pos, galley, artwork);
 		// The first break ends the run's row; every further one is a blank row of its own.
 		if trailing > 0 {
@@ -3675,6 +3794,7 @@ impl Formatted {
 			};
 		TextFormat {
 			valign: ui.text_valign(),
+			line_height: style.compact_gap.then_some(body.size * 0.55),
 			font_id: if style.code {
 				FontId::monospace(size)
 			} else if style.strong {
@@ -3732,6 +3852,141 @@ mod tests {
 		crate::i18n::set_current(crate::i18n::Language::English);
 		assert!(!label.contains("Unknown game"), "{label}");
 		assert!(label.contains('7'), "{label}");
+	}
+
+	#[test]
+	fn edited_marker_follows_the_last_line_and_shows_edit_time_on_hover() {
+		fn bounds(shape: &egui::Shape, label: &str) -> Option<egui::Rect> {
+			match shape {
+				egui::Shape::Text(text) if text.galley.job.text == label => {
+					Some(text.galley.rect.translate(text.pos.to_vec2()))
+				}
+				egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| bounds(shape, label)),
+				_ => None,
+			}
+		}
+		for content in [
+			"A **short** edited message.",
+			"> A **short** edited message.",
+		] {
+			let ctx = egui::Context::default();
+			ctx.all_styles_mut(|style| {
+				style.interaction.tooltip_delay = 0.0;
+				style.interaction.show_tooltips_only_when_still = false;
+			});
+			let parsed = super::Formatted::parse(content);
+			let mut avatars = crate::avatars::Avatars::default();
+			let mut draw = |time, events| {
+				ctx.run_ui(
+					egui::RawInput {
+						time: Some(time),
+						events,
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(540.0, 260.0),
+						)),
+						..Default::default()
+					},
+					|ui| {
+						let mut surface = crate::select::Surface::new(ui, "body");
+						parsed.show_body(
+							ui,
+							&mut None,
+							&[],
+							None,
+							&mut crate::profiles::ProfileSession::default(),
+							(&[], &mut None, &[], &[]),
+							(&mut avatars, true, &mut 0),
+							&mut surface,
+							"",
+							crate::design::MessageCardSurface::Conversation,
+							Some(super::EditMarker(Some(0))),
+						);
+						surface.finish(ui);
+					},
+				)
+			};
+			let label = crate::i18n::translate("timeline-show-with-scroll-edited");
+			let initial = draw(0.0, vec![]);
+			let find = |label| {
+				initial
+					.shapes
+					.iter()
+					.find_map(|shape| bounds(&shape.shape, label))
+			};
+			let text = find("A short edited message.").expect("message");
+			let edited = find(&label).expect("edited marker");
+			assert!(edited.left() >= text.right());
+			assert!((edited.center().y - text.center().y).abs() <= 1.0);
+			initial.drop_without_applying_deltas();
+			draw(1.0, vec![egui::Event::PointerMoved(edited.center())])
+				.drop_without_applying_deltas();
+			let hovered = draw(2.0, vec![]);
+			let timestamp = crate::local_time::full(time::OffsetDateTime::UNIX_EPOCH);
+			assert!(
+				hovered
+					.shapes
+					.iter()
+					.any(|shape| bounds(&shape.shape, &timestamp).is_some())
+			);
+			hovered.drop_without_applying_deltas();
+		}
+	}
+
+	#[test]
+	fn edited_marker_wraps_without_inheriting_the_previous_rows_height() {
+		let ctx = egui::Context::default();
+		let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+			ui.allocate_ui_with_layout(
+				egui::vec2(160.0, 0.0),
+				egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
+				|ui| {
+					ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+					let (_, previous) = ui.allocate_exact_size(
+						egui::vec2(ui.available_width(), 80.0),
+						egui::Sense::hover(),
+					);
+					let wrapped = super::EditMarker(None).show(ui);
+					assert!(wrapped.rect.top() >= previous.rect.bottom());
+					let font = egui::TextStyle::Small.resolve(ui.style());
+					let line_height = ui.fonts_mut(|fonts| fonts.row_height(&font));
+					assert!(wrapped.rect.height() < 2.0 * line_height);
+				},
+			);
+		});
+		output.drop_without_applying_deltas();
+	}
+
+	#[test]
+	fn lists_keep_each_source_blank_line_once() {
+		let render = |source| {
+			super::Formatted::parse(source)
+				.spans
+				.into_iter()
+				.map(|(text, _)| text)
+				.collect::<String>()
+		};
+		assert_eq!(
+			render("## Summary\n\n- With **bold**\n- Second item\n\nNext paragraph."),
+			"Summary\n\n• With bold\n• Second item\n\nNext paragraph."
+		);
+		assert_eq!(
+			render("Intro\n\n1. First\n\n2. Second\n\nClosing"),
+			"Intro\n\n1. First\n\n2. Second\n\nClosing"
+		);
+		assert_eq!(
+			render("Plain **bold** text\n\nNew paragraph"),
+			"Plain bold text\n\nNew paragraph"
+		);
+		let compact_gaps = |source| {
+			super::Formatted::parse(source)
+				.spans
+				.iter()
+				.filter(|(_, style)| style.compact_gap)
+				.count()
+		};
+		assert_eq!(compact_gaps("## Summary\n\n- First item"), 1);
+		assert_eq!(compact_gaps("**Bold intro**\n\n- First item"), 0);
 	}
 
 	#[test]
@@ -4358,6 +4613,7 @@ mod tests {
 		{
 			let mut channel = model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: Some(Id(20)),
@@ -5359,6 +5615,7 @@ mod tests {
 		.into_iter()
 		.map(|(id, kind, guild)| model::Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(id),
 			kind,
@@ -6198,8 +6455,10 @@ mod tests {
 				assert!(
 					parsed.spans.iter().any(|(text, style)| text == target
 						&& style.link.is_some()
-						&& !style.strong && !style.italic
-						&& !style.strike && !style.code),
+						&& !style.strong
+						&& !style.italic
+						&& !style.strike
+						&& !style.code),
 					"URL must be one literal link: {source}"
 				);
 				assert!(
@@ -6210,7 +6469,8 @@ mod tests {
 						.all(|(text, style)| {
 							(!style.strong || text.contains("ordinary bold"))
 								&& (!style.strike || text.contains("ordinary strike"))
-								&& !style.italic && !style.code
+								&& !style.italic
+								&& !style.code
 						}),
 					"URL delimiters leaked formatting: {source}"
 				);
@@ -6278,7 +6538,8 @@ mod tests {
 				.spans
 				.iter()
 				.any(|(text, style)| text == "https://example.com/*path*"
-					&& style.strong && !style.italic
+					&& style.strong
+					&& !style.italic
 					&& style.link.is_some())
 		);
 		assert_eq!(parsed.links, ["https://example.com/*path*"]);
@@ -6854,6 +7115,7 @@ mod tests {
 				crate::fonts::install(&ctx);
 				let channels = [model::Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(2),
 					kind: 2,
@@ -7251,6 +7513,7 @@ mod tests {
 		));
 		let channels = [model::Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(2),
 			kind: 0,

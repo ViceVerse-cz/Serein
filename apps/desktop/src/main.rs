@@ -571,7 +571,8 @@ fn main() -> eframe::Result {
 	#[cfg(target_os = "windows")]
 	let icon = include_bytes!("../../../packaging/windows/serein.png").as_slice();
 	#[cfg(target_os = "linux")]
-	let icon = include_bytes!("../../../packaging/linux/hicolor/256x256/apps/serein.png").as_slice();
+	let icon =
+		include_bytes!("../../../packaging/linux/hicolor/256x256/apps/serein.png").as_slice();
 	let options = eframe::NativeOptions {
 		viewport: {
 			let builder = egui::ViewportBuilder::default()
@@ -1182,6 +1183,7 @@ struct Desktop {
 	system_theme: platform::system_theme::SystemTheme,
 	tray_error: Option<&'static str>,
 	tray_window: tray_window::State,
+	restart_on_exit: bool,
 	/// Native menu bar, retitled whenever the interface language changes.
 	#[cfg(target_os = "macos")]
 	app_menu: Option<(platform::app_menu::AppMenu, ui::i18n::Language)>,
@@ -1856,8 +1858,16 @@ impl Desktop {
 					test_support::empty_channel_demo_state(
 						std::env::args().any(|arg| arg == "--demo-empty-channel-long"),
 					)
+				} else if std::env::args().any(|arg| arg == "--demo-message-markdown") {
+					test_support::message_markdown_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-embed-spacing") {
 					test_support::embed_spacing_demo_state()
+				} else if std::env::args().any(|arg| arg == "--demo-forum-overview") {
+					test_support::forum_overview_demo_state()
+				} else if std::env::args().any(|arg| arg == "--demo-edited-messages") {
+					test_support::edited_messages_demo_state()
+				} else if std::env::args().any(|arg| arg == "--demo-thread-card") {
+					test_support::thread_card_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-chat") {
 					test_support::chat_demo_state()
 				} else {
@@ -2490,6 +2500,24 @@ impl Desktop {
 			messaging.preview_sending(&cc.egui_ctx, &mut state);
 			state.status = "Offline fixture · synthetic pending message; no upload or send";
 		}
+		#[cfg(feature = "demo")]
+		if demo
+			&& std::env::args().any(|arg| arg == "--demo-blocked")
+			&& let Some(channel) = state.selected
+		{
+			state.pending.push(client_core::Pending {
+				sticker: None,
+				channel,
+				content: "Synthetic message the server filter refused".into(),
+				attachments: Vec::new(),
+				nonce: "demo-blocked".into(),
+				delivery: Delivery::Rejected,
+				confirmed: None,
+				reply: None,
+				reason: Some(client_core::AUTOMOD_BLOCKED),
+			});
+			state.status = "Offline fixture · synthetic message blocked by AutoMod; nothing sent";
+		}
 		// `--demo-gifs`, `--demo-gifs=favorites`, `--demo-gifs=favorites:<query>`,
 		// `--demo-gifs=trending` or `--demo-gifs=<query>`.
 		#[cfg(feature = "demo")]
@@ -2833,6 +2861,7 @@ impl Desktop {
 			gsync,
 			tray: None,
 			tray_window,
+			restart_on_exit: false,
 			#[cfg(target_os = "macos")]
 			app_menu,
 			instance: Default::default(),
@@ -3264,6 +3293,12 @@ impl Desktop {
 		}
 		self.messaging.reading_status = self.reading.status();
 	}
+	fn request_app_restart(&mut self, ctx: &egui::Context) {
+		if !self.fixture_only && !self.state.demo {
+			self.restart_on_exit = true;
+			self.tray_window.quit(ctx);
+		}
+	}
 	/// Applies mute (bit 1) and deafen (bit 2) toggles from a hotkey or the tray.
 	fn toggle_voice(&mut self, toggles: u8) {
 		if toggles == 0 || self.fixture_only {
@@ -3318,7 +3353,8 @@ impl Desktop {
 				)
 			};
 			#[cfg(not(target_os = "linux"))]
-			let tray = platform::tray::Tray::new(self.window.clone(), move || wake.request_repaint());
+			let tray =
+				platform::tray::Tray::new(self.window.clone(), move || wake.request_repaint());
 			match tray {
 				Ok(tray) => self.tray = Some(tray),
 				Err(error) => self.tray_error = Some(error),
@@ -3821,11 +3857,12 @@ impl Desktop {
 					self.messaging.discord_activity_sharing,
 					self.messaging.discord_activity_sharing_busy,
 					self.messaging.discord_activity_sharing_retry,
-				) || previous
-			!= (
-				self.messaging.own_game.clone(),
-				self.messaging.game_activity_status,
-			) {
+				)
+			|| previous
+				!= (
+					self.messaging.own_game.clone(),
+					self.messaging.game_activity_status,
+				) {
 			ctx.request_repaint();
 		}
 	}
@@ -4299,6 +4336,7 @@ impl Desktop {
 						Action::Leave(_) | Action::AddRecipient { .. } => None,
 						Action::Edit { name, icon, .. } => Some(model::ChannelPatch {
 							user_limit: Patch::Absent,
+							bitrate: Patch::Absent,
 							slowmode: Patch::Absent,
 							id: channel,
 							name: name.map_or(Patch::Absent, Patch::Value),
@@ -4483,6 +4521,7 @@ impl Desktop {
 						request,
 						result: Ok(model::Channel {
 							user_limit: None,
+							bitrate: None,
 							slowmode: 0,
 							id: model::Id(self.synthetic_id),
 							guild: Some(guild),
@@ -4537,6 +4576,7 @@ impl Desktop {
 						.into_iter()
 						.map(|id| model::Channel {
 							user_limit: None,
+							bitrate: None,
 							slowmode: 0,
 							id: model::Id(id),
 							guild: Some(guild),
@@ -5160,11 +5200,21 @@ impl Desktop {
 					self.cache_status = error;
 				}
 				let stage = result.stage;
+				if stage == avatars::DecodeStage::Cancelled {
+					if !worker.has_inflight(&result.key) {
+						self.messaging.cancel_avatar_request(&result.key);
+					}
+					continue;
+				}
 				self.messaging
 					.accept_avatar(ctx, result.key.clone(), result.image);
 				if stage == avatars::DecodeStage::Settled {
-					self.messaging
-						.accept_gif_animation(result.key, result.frames);
+					if result.animated {
+						self.messaging
+							.accept_gif_animation(result.key, result.frames);
+					} else {
+						self.messaging.defer_avatar_animation(result.key);
+					}
 				}
 			}
 		}
@@ -5682,18 +5732,19 @@ impl Desktop {
 			if event.generation == self.state.generation
 				&& (invalidate
 					|| event.event.changes_access()
-					|| guild_ack || matches!(
-					&event.event,
-					Event::NotificationPreferences(_)
-						| Event::ChannelAction(_)
-						| Event::UserAction(_)
-						| Event::Disconnected
-						| Event::ReadState(client_core::read_state::Event::Ack { .. })
-						| Event::ReadState(client_core::read_state::Event::Result {
-							result: Ok(()),
-							..
-						})
-				)) {
+					|| guild_ack
+					|| matches!(
+						&event.event,
+						Event::NotificationPreferences(_)
+							| Event::ChannelAction(_)
+							| Event::UserAction(_)
+							| Event::Disconnected
+							| Event::ReadState(client_core::read_state::Event::Ack { .. })
+							| Event::ReadState(client_core::read_state::Event::Result {
+								result: Ok(()),
+								..
+							})
+					)) {
 				self.notifications.dismiss();
 			}
 			let data_changes = extension_data_events::Changes::capture(&self.state, &event);
@@ -6183,6 +6234,28 @@ impl eframe::App for Desktop {
 		matches!(event, winit::event::DeviceEvent::MouseMotion { .. }).then_some(false)
 	}
 	fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+		let mut restart = false;
+		if raw_input.focused && !self.fixture_only && !self.state.demo {
+			raw_input.events.retain(|event| {
+				if let egui::Event::Key {
+					key: egui::Key::R,
+					pressed: true,
+					repeat,
+					modifiers,
+					..
+				} = event
+					&& modifiers.matches_exact(egui::Modifiers::COMMAND)
+				{
+					restart |= !*repeat;
+					false
+				} else {
+					true
+				}
+			});
+		}
+		if restart {
+			self.request_app_restart(ctx);
+		}
 		// Before the pass begins, so the whole frame resolves System to the same theme.
 		self.sync_system_theme(ctx);
 		if self.maximize_after_show
@@ -6298,10 +6371,26 @@ impl eframe::App for Desktop {
 		diagnostics::flush(std::time::Duration::from_millis(500));
 		// Later launches start a new client instead of waking this one while it shuts down.
 		self.instance.release();
-		if self.updater.finish_restart().is_err() {
-			eprintln!(
+		match self.updater.finish_restart() {
+			Ok(false) if self.restart_on_exit => {
+				let launched = std::env::current_exe().and_then(|executable| {
+					#[cfg(target_os = "linux")]
+					let executable = std::env::var_os("APPIMAGE")
+						.map(std::path::PathBuf::from)
+						.filter(|path| path.is_absolute())
+						.unwrap_or(executable);
+					std::process::Command::new(executable)
+						.args(std::env::args_os().skip(1))
+						.spawn()
+				});
+				if launched.is_err() {
+					eprintln!("Could not relaunch Serein.");
+				}
+			}
+			Err(_) => eprintln!(
 				"Could not hand off the prepared update. The installed app was not replaced."
-			);
+			),
+			Ok(_) => {}
 		}
 	}
 	/// One UI frame: pumps workers, expires challenges, renders and drains commands.
@@ -6512,12 +6601,18 @@ impl eframe::App for Desktop {
 			}
 		}
 		#[cfg(target_os = "linux")]
-		let quitting = tray_events.contains(&platform::tray::Event::Quit);
+		let quitting = tray_events.iter().any(|event| {
+			matches!(
+				event,
+				platform::tray::Event::Quit | platform::tray::Event::Restart
+			)
+		});
 		for event in tray_events {
 			match event {
 				platform::tray::Event::Quit => {
 					self.tray_window.quit(ctx);
 				}
+				platform::tray::Event::Restart => self.request_app_restart(ctx),
 				platform::tray::Event::Show => self.tray_window.show(ctx),
 				platform::tray::Event::ToggleMute => self.toggle_voice(1),
 				platform::tray::Event::ToggleDeafen => self.toggle_voice(2),
@@ -6671,7 +6766,7 @@ impl eframe::App for Desktop {
 						.notify_channel(channel, title, body, image_path)
 						&& let Some(worker) = &self.avatars
 					{
-						worker.request(avatar_key);
+						worker.request_with_animation(avatar_key, false);
 					}
 				}
 			}
@@ -6822,7 +6917,8 @@ impl eframe::App for Desktop {
 								.get(&paste.channel)
 								.map_or("", String::as_str);
 							model::message_options::content(draft).0.chars().count()
-								+ text.chars().count() > self.state.content_limit()
+								+ text.chars().count()
+								> self.state.content_limit()
 						} =>
 					{
 						// Text that cannot fit one message is attached as `message.txt`, like Discord.
@@ -6872,6 +6968,9 @@ impl eframe::App for Desktop {
 			state.user.is_some() && state.gateway_connected,
 			|channel| state.can_view(channel),
 		);
+		self.uploads.anonymise_names = self
+			.messaging
+			.interface_tweak_on(::extensions::InterfaceTweak::AnonymousUploadNames);
 		self.uploads.poll(
 			self.state.generation,
 			self.state.selected,
@@ -7618,12 +7717,18 @@ impl eframe::App for Desktop {
 				}
 			}
 			for key in self.messaging.take_avatar_requests() {
+				let animate = self.messaging.wants_avatar_animation(&key);
 				if !self
 					.avatars
 					.as_ref()
-					.is_some_and(|worker| worker.request(key.clone()))
+					.is_some_and(|worker| worker.request_with_animation(key.clone(), animate))
 				{
 					self.messaging.accept_avatar(&ctx, key, None);
+				}
+			}
+			if let Some(worker) = &self.avatars {
+				for key in self.messaging.take_cancelled_avatar_requests() {
+					worker.cancel(&key);
 				}
 			}
 			self.reclaim_artwork_memory();
@@ -7909,6 +8014,7 @@ impl eframe::App for Desktop {
 				}
 				Some(ui::dialog::Choice::Cancelled) => {
 					self.updater.cancel_restart();
+					self.restart_on_exit = false;
 					self.confirming_close = false;
 					self.tray_window.cancel_quit();
 					self.extension_close_pending = false;

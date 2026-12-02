@@ -248,7 +248,8 @@ impl Layout {
 			(START
 				.get_or_init(std::time::Instant::now)
 				.elapsed()
-				.as_secs() / 60)
+				.as_secs()
+				/ 60)
 				.hash(&mut key);
 		}
 		for user in users {

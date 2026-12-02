@@ -48,6 +48,8 @@ with #8885, so those three patches were dropped when moving to this revision.
 | 0027 | Serein | `egui-winit` | A pasted lone file path also sends the image copied beside it, described under image paste below. |
 | 0028 | Serein | `epaint`, `egui` | `FontTweak::color_transfer_function` gives one face its own coverage ramp, described below. The font tweak UI hunk moved to `style/text_style.rs` (#8977). |
 | 0029 | Serein | `eframe`, `egui-wgpu`, `egui-winit` | Bounds deferred native input and applies managed texture updates and frees while hidden. |
+| 0030 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, and `Context::register_accesskit_parent` is public; described below. |
+| 0031 | [#8881](https://github.com/emilk/egui/pull/8881) | `egui`, `egui-winit` | On macOS a smooth-scrolling mouse (no gesture phase) is a `Wheel`, not a `Trackpad`: no rubber-banding, no second easing, and one `Line` event scrolls at most a page. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -107,6 +109,26 @@ Unordered labels keep upstream behavior. Serein's bidi selection engine (`crates
 is separate and unchanged. Limit: Copy pressed in the same pass a drag moves an end past a
 label that the drag rules skip (a centered rule outside the selection's column) uses that
 pass's shown text, as upstream does.
+
+## Serein patch: label selection as AccessKit focus
+
+macOS text services (Look Up, PopClip, VoiceOver's selection commands) read the selected text of the
+focused accessibility element, and AccessKit answers `AXSelectedText` only for a label (or
+document/text-input) node with text runs. A label selection never takes keyboard focus, so upstream
+reported the window as focused and the selection was unreachable.
+`Context::set_accesskit_focus_fallback` names a node to report as the AccessKit focus for one pass
+when `Memory::focused` is `None`; the label selection state sets it to the label holding the
+selection's primary end (where the pointer was released) when the selection is non-empty and that
+label was shown. The fallback is skipped when that node's role is `Unknown`, as for Serein's
+channel, mention and game pill selection bands, whose text the pill's own button names, so focus
+stays on the window instead of an unlabeled element. Keyboard focus is unchanged, so a focused text
+edit (Serein's composer) stays both the keyboard and accessibility focus while a message is
+selected. Limits: a selection across several labels reports only the primary end's label, whose own
+`AXSelectedText` holds that label's part; Serein's bidi selection engine does not use label
+selection and is not reported.
+`Context::register_accesskit_parent` is public so Serein creates a selection band's label node where
+the text is laid out, keeping it in reading order before the inline mentions and code blocks that
+follow it.
 
 ## Serein patch: paint-only frames
 

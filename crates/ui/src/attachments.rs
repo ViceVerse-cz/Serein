@@ -701,6 +701,7 @@ fn open_original(
 #[derive(Default)]
 pub struct DownloadUi {
 	pub(crate) gif_favorites: Vec<String>,
+	pub(crate) gif_favorites_revision: u64,
 	pub(crate) gif_favorite_request: Option<model::Gif>,
 	pub request: Option<Attachment>,
 	pub copy_request: Option<Attachment>,
@@ -834,12 +835,61 @@ fn media_menu(
 				.button(crate::i18n::translate("attachments-media-menu-copy-link"))
 				.clicked()
 			{
-				ui.ctx().copy_text(url);
+				ui.ctx().copy_text(url.clone());
 				ui.close();
+			}
+			if !video
+				&& crate::interface_tweaks::on(
+					ui.ctx(),
+					extensions::InterfaceTweak::ReverseImageSearch,
+				) {
+				ui.menu_button(
+					crate::i18n::translate("attachments-search-image-with"),
+					|ui| {
+						for (name, search) in IMAGE_SEARCH {
+							if ui.button(*name).clicked() {
+								ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
+									"{search}{}",
+									query_component(&url)
+								)));
+								ui.close();
+							}
+						}
+					},
+				);
 			}
 		}
 	});
 	action
+}
+
+/// Reverse image search sites for the `reverse_image_search` tweak: a name and the search
+/// address the image's percent-encoded public link is appended to.
+const IMAGE_SEARCH: &[(&str, &str)] = &[
+	("Google Lens", "https://lens.google.com/uploadbyurl?url="),
+	(
+		"Bing",
+		"https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:",
+	),
+	(
+		"Yandex",
+		"https://yandex.com/images/search?rpt=imageview&url=",
+	),
+	("TinEye", "https://tineye.com/search?url="),
+	("SauceNAO", "https://saucenao.com/search.php?url="),
+];
+
+/// `value` percent-encoded for a query string: everything but RFC 3986 unreserved bytes.
+fn query_component(value: &str) -> String {
+	let mut encoded = String::with_capacity(value.len() * 3);
+	for byte in value.bytes() {
+		if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+			encoded.push(char::from(byte));
+		} else {
+			encoded.push_str(&format!("%{byte:02X}"));
+		}
+	}
+	encoded
 }
 impl DownloadUi {
 	pub(crate) fn view_embed(&mut self, message: Id, media: &model::EmbedMedia) {
@@ -949,6 +999,77 @@ pub(crate) fn glass_button(
 		},
 	);
 	response.on_hover_text(label)
+}
+
+/// The media viewer's look for an image already decoded in memory, such as an extension's
+/// catalog preview: the dimmed full-window stage, the image fitted to it, a caption and the
+/// close control. Returns `false` once Close, Escape or a click beside the image dismisses it.
+pub(crate) fn texture_viewer(
+	ctx: &egui::Context,
+	texture: &egui::TextureHandle,
+	title: &str,
+	detail: &str,
+) -> bool {
+	let size = ctx.content_rect().size().max(egui::vec2(1.0, 1.0));
+	let modal = egui::Id::unique("texture-viewer");
+	let mut close = false;
+	let overlay = egui::Modal::new(modal)
+		.area(egui::Modal::default_area(modal).anchor(egui::Align2::LEFT_TOP, egui::Vec2::ZERO))
+		.backdrop_color(Color32::from_black_alpha(236))
+		.frame(egui::Frame::NONE)
+		.show(ctx, |ui| {
+			ui.set_min_size(size);
+			ui.set_max_size(size);
+			*ui.visuals_mut() = egui::Visuals::dark();
+			let (full, backdrop) = ui.allocate_exact_size(size, Sense::click());
+			const TOP: f32 = 56.0;
+			let stage = Rect::from_min_max(
+				full.min + egui::vec2(24.0, TOP),
+				full.max - egui::vec2(24.0, 60.0),
+			)
+			.intersect(full);
+			let source = texture.resolution_vec2().max(egui::vec2(1.0, 1.0));
+			let scale = (stage.width() / source.x)
+				.min(stage.height() / source.y)
+				.max(0.0);
+			let shown = Rect::from_center_size(stage.center(), source * scale);
+			let image = ui.interact(shown, modal.with("image"), Sense::click());
+			egui::Image::new(texture)
+				.corner_radius(4)
+				.paint_at(ui, shown);
+			image.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, title));
+			let caption = ui.painter().layout_no_wrap(
+				format!("{title}  ·  {detail}"),
+				egui::FontId::proportional(13.0),
+				Color32::from_gray(210),
+			);
+			ui.painter().galley(
+				egui::pos2(
+					full.center().x - caption.size().x / 2.0,
+					full.max.y - 30.0 - caption.size().y / 2.0,
+				),
+				caption,
+				Color32::from_gray(210),
+			);
+			let bar = Rect::from_min_size(full.min, egui::vec2(full.width(), TOP));
+			ui.scope_builder(
+				egui::UiBuilder::new()
+					.max_rect(bar.shrink2(egui::vec2(16.0, 8.0)))
+					.layout(egui::Layout::right_to_left(egui::Align::Center)),
+				|ui| {
+					let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(40.0), Sense::hover());
+					toolbar_surface(ui, rect);
+					close = ui
+						.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink(4.0)), |ui| {
+							toolbar_button(ui, Icon::Close, "Close (Esc)")
+						})
+						.inner
+						.clicked();
+				},
+			);
+			backdrop.clicked() && !image.clicked()
+		});
+	!(close || overlay.inner || overlay.should_close())
 }
 
 /// Dark rounded surface behind the viewer's toolbar group and its separate close control.

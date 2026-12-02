@@ -799,11 +799,13 @@ impl Menu {
 					let source_match = rank(&query, &guild.name, Id(0)).map(|_| 2);
 					for emoji in guild.emojis.iter().flatten() {
 						if let Some(rank) = rank(&query, &emoji.name, Id(0)).or(source_match)
-							&& emoji.valid() && (state.can_send(channel)
-							|| state
-								.custom_emoji_unavailable_reason(channel, guild.id, emoji)
-								.is_none()) && !(self.hide_nitro_emojis
-							&& state.custom_emoji_requires_nitro(channel, guild.id, emoji))
+							&& emoji.valid()
+							&& (state.can_send(channel)
+								|| state
+									.custom_emoji_unavailable_reason(channel, guild.id, emoji)
+									.is_none())
+							&& !(self.hide_nitro_emojis
+								&& state.custom_emoji_requires_nitro(channel, guild.id, emoji))
 						{
 							push_emoji(&mut out, (rank, 0, emoji.id.0), || Candidate::Custom {
 								id: emoji.id,
@@ -1812,6 +1814,7 @@ mod tests {
 			};
 			state.channels.push(model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -2112,6 +2115,7 @@ mod tests {
 	fn channel(id: u64, guild: Option<Id>, kind: u8, name: &str) -> Channel {
 		Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(id),
 			guild,

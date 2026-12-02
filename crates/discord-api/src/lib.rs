@@ -63,6 +63,10 @@ const READ_RATE_LIMIT_RETRIES: u8 = 2;
 const MAX_READ_RATE_LIMIT_WAIT: Duration = Duration::from_secs(10);
 /// v9, as the desktop client calls it (observed 2026-11-19), not the bot API's v10.
 const API_ORIGIN: &str = "https://discord.com/api/v9";
+/// A 429 without a readable penalty (a block page or a body without `retry_after`). Not
+/// `RateLimited`, so a message is not resent automatically into an unexplained block.
+pub(crate) const BLOCKED_FOR_NOW: &str =
+	"Discord is limiting requests from this client. Wait a minute and try again.";
 /// One thread channel, or one message, stays far below this documented read budget.
 const THREAD_PREVIEW_BYTES: usize = 64 * 1024;
 
@@ -551,12 +555,17 @@ impl DiscordApi {
 	pub async fn rest_client(&self) -> Result<Client, Failure> {
 		self.proxy.lock().await.client(&self.client).await
 	}
-	async fn block_response(&self, retry_after: Option<f64>) -> Failure {
+	/// A block page or unreadable 429 holds every request for at least a minute. A 429 is a
+	/// documented transient rate limit, so only a 403 block ends authenticated traffic.
+	async fn block_response(&self, status: StatusCode, retry_after: Option<f64>) -> Failure {
 		let delay = safe_delay(retry_after)
 			.unwrap_or(Duration::from_secs(60))
 			.max(Duration::from_secs(60));
 		let mut next = self.cooldown.lock().await;
 		*next = (*next).max(Instant::now() + delay);
+		if status == StatusCode::TOO_MANY_REQUESTS {
+			return Failure::ProtocolAt(BLOCKED_FOR_NOW);
+		}
 		self.stop_with(Failure::ServiceBlocked);
 		Failure::ServiceBlocked
 	}
@@ -956,7 +965,9 @@ impl DiscordApi {
 					status,
 					StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS
 				) {
-				return Err(self.block_response(retry_header.or(reset)).await);
+				return Err(self
+					.block_response(status, usable_delay([retry_header, reset]))
+					.await);
 			}
 			if exhausted && status != StatusCode::TOO_MANY_REQUESTS {
 				admission.hold(safe_delay(reset)?);
@@ -966,7 +977,9 @@ impl DiscordApi {
 				.is_some_and(|n| n > max_bytes as u64)
 			{
 				if status == StatusCode::TOO_MANY_REQUESTS {
-					return Err(self.block_response(retry_header.or(reset)).await);
+					return Err(self
+						.block_response(status, usable_delay([retry_header, reset]))
+						.await);
 				}
 				return Err(Failure::Capacity);
 			}
@@ -986,7 +999,9 @@ impl DiscordApi {
 				})? {
 				if bytes.len() + chunk.len() > max_bytes {
 					if status == StatusCode::TOO_MANY_REQUESTS {
-						return Err(self.block_response(retry_header.or(reset)).await);
+						return Err(self
+							.block_response(status, usable_delay([retry_header, reset]))
+							.await);
 					}
 					return Err(Failure::Capacity);
 				}
@@ -1045,16 +1060,10 @@ impl DiscordApi {
 					self.stop_with(Failure::Challenged);
 					return Err(Failure::Challenged);
 				}
-				if error.code == Some(40333)
-					|| (status == StatusCode::TOO_MANY_REQUESTS
-						&& !error
-							.retry_after
-							.is_some_and(|s| s.is_finite() && s > 0.0 && s <= 86400.0))
-				{
-					return Err(self.block_response(retry_header.or(reset)).await);
-				}
 				// Scoped restriction codes hold back the relevant writes and never reach
-				// the automatic resend of a rate-limited message.
+				// the automatic resend of a rate-limited message. They run before the
+				// malformed-429 check so a 429 without `retry_after` still keeps its route hold.
+				let readable_penalty = usable_delay([error.retry_after]).is_some();
 				let restricted = self
 					.restrictions
 					.lock()
@@ -1062,12 +1071,25 @@ impl DiscordApi {
 					.rejected(&method, path, error.code, error.retry_after, Instant::now());
 				if let Some(failure) = restricted {
 					if status == StatusCode::TOO_MANY_REQUESTS {
-						let delay = safe_delay(error.retry_after.or(retry_header).or(reset))
-							.unwrap_or(Duration::from_secs(60));
+						let delay =
+							safe_delay(usable_delay([error.retry_after, retry_header, reset]))
+								.unwrap_or(Duration::from_secs(60));
+						// Without a readable penalty, hold as long as any malformed 429.
+						let delay = if readable_penalty {
+							delay
+						} else {
+							delay.max(Duration::from_secs(60))
+						};
 						let mut next = self.cooldown.lock().await;
 						*next = (*next).max(Instant::now() + delay);
 					}
 					return Err(failure);
+				}
+				if error.code == Some(40333)
+					|| (status == StatusCode::TOO_MANY_REQUESTS && !readable_penalty)
+				{
+					let retry_after = usable_delay([error.retry_after, retry_header, reset]);
+					return Err(self.block_response(status, retry_after).await);
 				}
 
 				if status == StatusCode::TOO_MANY_REQUESTS {
@@ -1098,6 +1120,16 @@ impl DiscordApi {
 					return Err(Failure::ProtocolAt(
 						client_core::channel_actions::THREAD_ALREADY_OPENED,
 					));
+				}
+				// Documented content filter codes; the official client explains these inline.
+				match error.code {
+					Some(200000 | 200001) => {
+						return Err(Failure::ProtocolAt(client_core::AUTOMOD_BLOCKED));
+					}
+					Some(240000) => {
+						return Err(Failure::ProtocolAt(client_core::HARMFUL_LINK_BLOCKED));
+					}
+					_ => {}
 				}
 				return Err(if status == StatusCode::FORBIDDEN {
 					Failure::Forbidden
@@ -2663,6 +2695,13 @@ fn reaction_users_path(
 	}
 	Some(path)
 }
+/// The first service delay that is a real wait, so an invalid field cannot hide a usable one.
+fn usable_delay<const N: usize>(candidates: [Option<f64>; N]) -> Option<f64> {
+	candidates
+		.into_iter()
+		.flatten()
+		.find(|seconds| seconds.is_finite() && *seconds > 0.0 && *seconds <= 86400.0)
+}
 fn safe_delay(seconds: Option<f64>) -> Result<Duration, Failure> {
 	let seconds = seconds.unwrap_or(1.0);
 	if !seconds.is_finite() || !(0.0..=86400.0).contains(&seconds) {
@@ -3341,13 +3380,14 @@ mod tests {
 						request,
 						older,
 						messages,
-					} = api.execute(Command::History {
-						channel: Id(1),
-						before,
-						after,
-						request: 7,
-					})
-					.await
+					} = api
+						.execute(Command::History {
+							channel: Id(1),
+							before,
+							after,
+							request: 7,
+						})
+						.await
 					else {
 						panic!("expected bounded history page");
 					};
@@ -3441,14 +3481,15 @@ mod tests {
 						message,
 						request: actual,
 						result,
-					}) = api.execute(Command::MarkRead {
-						channel: Id(1),
-						message: Id(2),
-						request,
-						manual: false,
-						mention_count: None,
-					})
-					.await
+					}) = api
+						.execute(Command::MarkRead {
+							channel: Id(1),
+							message: Id(2),
+							request,
+							manual: false,
+							mention_count: None,
+						})
+						.await
 					else {
 						panic!()
 					};
@@ -4139,7 +4180,7 @@ mod tests {
 		assert_eq!(server.await.unwrap(), [true, true]);
 	}
 	#[tokio::test]
-	async fn oversized_blocks_stop_before_capacity_can_hide_them() {
+	async fn oversized_blocks_are_not_mistaken_for_capacity() {
 		for (status, kind, chunked) in [
 			("403 Forbidden", "text/html", false),
 			("429 Too Many Requests", "application/json", false),
@@ -4170,6 +4211,7 @@ mod tests {
 				);
 				let _ = socket.write_all(response.as_bytes()).await;
 			});
+			let blocked = status.starts_with("403");
 			assert_eq!(
 				api.request_with_content(
 					Method::POST,
@@ -4179,9 +4221,18 @@ mod tests {
 					Extras::default()
 				)
 				.await,
-				Err(Failure::ServiceBlocked)
+				Err(if blocked {
+					Failure::ServiceBlocked
+				} else {
+					Failure::ProtocolAt(BLOCKED_FOR_NOW)
+				})
 			);
-			assert_eq!(api.stop_reason(), Some(Failure::ServiceBlocked));
+			// Only a 403 block ends the session; an oversized 429 is held out as a cooldown.
+			assert_eq!(
+				api.stop_reason(),
+				blocked.then_some(Failure::ServiceBlocked)
+			);
+			assert!(*api.cooldown.lock().await > Instant::now() + Duration::from_secs(30));
 			server.await.unwrap();
 		}
 	}
@@ -4328,6 +4379,11 @@ mod tests {
 		for (status, content_type, block_body) in [
 			("429 Too Many Requests", "text/html", "<html>blocked</html>"),
 			("429 Too Many Requests", "application/json", "{}"),
+			(
+				"429 Too Many Requests",
+				"application/json",
+				r#"{"code":40333,"retry_after":120}"#,
+			),
 			("403 Forbidden", "text/html", "<html>blocked</html>"),
 			("403 Forbidden", "application/json", r#"{"code":40333}"#),
 		] {
@@ -4375,24 +4431,42 @@ mod tests {
 			)
 			.await
 			.unwrap();
+			// A 429 is a transient limit: the session stays up, but the message is not resent
+			// automatically and the cooldown still holds every request. A 403 block page ends it.
+			let failure = if status.starts_with("429") {
+				Failure::ProtocolAt(BLOCKED_FOR_NOW)
+			} else {
+				Failure::ServiceBlocked
+			};
 			assert!(matches!(
 				event,
 				Event::SendResult {
-					result: Err(Failure::ServiceBlocked),
+					result: Err(f),
 					..
-				}
+				} if f == failure
 			));
-			assert!(*api.cooldown.lock().await > Instant::now() + Duration::from_secs(30));
-			assert!(api.stopped());
-			assert_eq!(api.stop_reason(), Some(Failure::ServiceBlocked));
-			// The second read fails locally, without releasing queued traffic.
-			assert_eq!(read(&api).await, Err(Failure::ServiceBlocked));
+			// A readable body penalty longer than the floor is honoured, not cut to a minute.
+			let floor = if block_body.contains("120") { 100 } else { 30 };
+			assert!(*api.cooldown.lock().await > Instant::now() + Duration::from_secs(floor));
+			assert_eq!(
+				api.stop_reason(),
+				(failure == Failure::ServiceBlocked).then_some(failure)
+			);
+			if failure == Failure::ServiceBlocked {
+				// The second read fails locally, without releasing queued traffic.
+				assert_eq!(read(&api).await, Err(Failure::ServiceBlocked));
+			}
 			server.abort();
 			assert!(requests.recv().await.is_some());
 			assert!(requests.recv().await.is_none(), "a block page was retried");
 		}
 		assert!(safe_delay(Some(f64::NAN)).is_err());
 		assert!(safe_delay(Some(-1.0)).is_err());
+		// A zero, negative or non-finite field must not hide a later usable wait.
+		assert_eq!(
+			usable_delay([Some(0.0), Some(-1.0), Some(f64::NAN), Some(120.0)]),
+			Some(120.0)
+		);
 	}
 
 	#[tokio::test]

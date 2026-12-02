@@ -114,7 +114,8 @@ pub fn execute_admin(
 						.iter()
 						.map(|row| row.emoji.id.0)
 						.max()
-						.unwrap_or(9000) + 1);
+						.unwrap_or(9000)
+						+ 1);
 					page.items.push(Emoji {
 						emoji: model::CustomEmoji {
 							id,
@@ -180,7 +181,8 @@ pub fn execute_admin(
 						.iter()
 						.map(|row| row.sticker.id.0)
 						.max()
-						.unwrap_or(9100) + 1);
+						.unwrap_or(9100)
+						+ 1);
 					page.items.push(Sticker {
 						sticker: model::Sticker {
 							id,
@@ -245,7 +247,8 @@ pub fn execute_admin(
 					let mut user = owner.clone();
 					user.id = Id(((1_620_070_400_000u64 + index as u64 * 86_400_000
 						- 1_420_070_400_000)
-						<< 22) | 1);
+						<< 22)
+						| 1);
 					user.name = name.into();
 					user.avatar = None;
 					Member {

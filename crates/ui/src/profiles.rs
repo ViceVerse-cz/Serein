@@ -55,14 +55,15 @@ pub(crate) fn user_in_voice(state: &State, user: Id) -> bool {
 					.iter()
 					.any(|participant| participant.user == user)
 					&& state.can_view(channel)
-			}) || state.voice.active.as_ref().is_some_and(|call| {
-			call.guild.is_none()
-				&& call
-					.participants
-					.iter()
-					.any(|participant| participant.user == user)
-				&& state.can_view(call.channel)
-		}))
+			})
+			|| state.voice.active.as_ref().is_some_and(|call| {
+				call.guild.is_none()
+					&& call
+						.participants
+						.iter()
+						.any(|participant| participant.user == user)
+					&& state.can_view(call.channel)
+			}))
 }
 
 /// The server voice channel someone is in, for the profile's "In voice" card.
@@ -2506,7 +2507,8 @@ pub(crate) fn role_chips(
 					theme.text,
 				)
 				.size()
-				.x + 25.0)
+				.x
+				+ 25.0)
 				.min(max_width)
 		})
 		.collect();
@@ -2658,7 +2660,8 @@ pub(crate) fn role_chips(
 				.painter()
 				.layout_no_wrap("+".into(), egui::FontId::proportional(12.0), theme.text)
 				.size()
-				.y + 6.0;
+				.y
+				+ 6.0;
 			let (rect, response) =
 				ui.allocate_exact_size(vec2(add_width, height), egui::Sense::click());
 			let fill = if response.hovered() || response.has_focus() {
@@ -3401,14 +3404,15 @@ fn message_input(
 					}
 				)
 			})
-		}) && ui.input(|input| {
-		input.events.iter().any(|event| {
-			matches!(event, egui::Event::Key {
+		})
+		&& ui.input(|input| {
+			input.events.iter().any(|event| {
+				matches!(event, egui::Event::Key {
 					key: egui::Key::Enter, pressed: true, repeat: false, modifiers, ..
 				} if modifiers.is_none())
+			})
 		})
-	}) && ui
-		.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+		&& ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
 		&& enabled;
 	let placeholder =
 		crate::i18n::translate_args("profiles-message-placeholder", &[("user", &user.name)]);
@@ -4260,7 +4264,8 @@ fn card_view(
 									theme.text,
 								)
 								.size()
-								.x + 38.0
+								.x
+								+ 38.0
 						});
 						ui.horizontal(|ui| {
 							ui.spacing_mut().item_spacing.x = 8.0;
@@ -4273,7 +4278,7 @@ fn card_view(
 								|ui| {
 									// Like Discord, the profile name stays neutral (roles show as
 									// chips) unless the account wears a Nitro name style.
-									let name = crate::name_styles::label(
+									crate::name_styles::label(
 										ui,
 										crate::name_styles::style(
 											data.map_or(user, |data| &data.user),
@@ -4286,23 +4291,10 @@ fn card_view(
 										None,
 										if full { theme.card } else { theme.panel },
 										theme.text,
-										if full || user.webhook {
-											egui::Sense::hover()
-										} else {
-											egui::Sense::click()
-										},
+										egui::Sense::hover(),
+										true,
 										true,
 									);
-									if !full
-										&& !user.webhook && name
-										.on_hover_cursor(egui::CursorIcon::PointingHand)
-										.on_hover_text(crate::i18n::translate(
-											"profiles-view-full-profile",
-										))
-										.clicked()
-									{
-										expand = true;
-									}
 								},
 							);
 							if let Some(clan) = clan.filter(|_| !full) {
@@ -4334,7 +4326,12 @@ fn card_view(
 							// Username, pronouns, server tag and badges share one wrapping row.
 							ui.horizontal_wrapped(|ui| {
 								ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-								ui.label(RichText::new(identity.join(" • ")).size(15.0));
+								ui.add(
+									egui::Label::new(
+										RichText::new(identity.join(" • ")).size(15.0),
+									)
+									.selectable(true),
+								);
 								if let Some(clan) = clan {
 									clan_chip(ui, &theme, avatars, clan, state.demo);
 								}
@@ -4366,7 +4363,8 @@ fn card_view(
 										.size(14.0)
 										.color(theme.muted),
 								)
-								.truncate(),
+								.truncate()
+								.selectable(true),
 							);
 							if thought.is_some() && (!icon_badges.is_empty() || manage_badges) {
 								ui.horizontal_wrapped(|ui| {
@@ -4450,8 +4448,9 @@ fn card_view(
 						}
 						if let Some(data) = data.filter(|data| {
 							!full
-								&& !own && (!data.mutual_guilds.is_empty()
-								|| !data.mutual_friends.is_empty())
+								&& !own
+								&& (!data.mutual_guilds.is_empty()
+									|| !data.mutual_friends.is_empty())
 						}) {
 							ui.add_space(4.0);
 							// Wrap: translated labels (e.g. Czech) can outgrow the fixed card width.
@@ -4730,7 +4729,8 @@ fn card_view(
 									}
 									// Discord keeps the private note at the bottom of the profile.
 									if !own
-										&& !user.webhook && !data.private
+										&& !user.webhook
+										&& !data.private
 										&& !crate::interface_tweaks::on(
 											ui.ctx(),
 											extensions::InterfaceTweak::HiddenProfileNotes,

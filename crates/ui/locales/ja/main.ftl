@@ -1,38 +1,38 @@
 # ja application translations. Edit with Weblate or any Fluent editor.
 
-language-system = システム
+language-system = システム設定に従う
 language-group = 言語
 language-label = 表示言語
-language-description = セレインの言語を選択してください。 Discord のコンテンツは翻訳されません。
+language-description = Sereinの言語を選択してください。 Discord のコンテンツは翻訳されません。
 section-user = ユーザー設定
 section-app = アプリの設定
 section-customization = カスタマイズ
-page-account = 私のアカウント
+page-account = マイアカウント
 page-profile = プロフィール
-page-general = 一般的な
+page-general = 一般
 page-appearance = 外観
 page-chat = チャット
-page-messaging-permissions = メッセージング権限
+page-messaging-permissions = メッセージの権限
 page-notifications = 通知
 page-registered-games = 登録済みのゲーム
-page-voice = 音声とビデオ
+page-voice = 音声・ビデオ
 page-keybinds = キーバインド
 page-storage = データとプライバシー
 page-updates = アップデート
 page-extensions = 拡張機能
 page-themes = テーマ
-description-account = Discord アカウントはこのデバイスにサインインしています。
-description-profile = Discord 上で自分がどのように表示されるかを選択します。
-description-general = このデバイスの起動、ウィンドウ、グラフィックスの動作。
+description-account = このデバイスにログインしているDiscordアカウント。
+description-profile = Discordでのプロフィールの表示を設定します。
+description-general = 起動、ウィンドウ、グラフィックスの動作を設定します。
 description-appearance = テーマ、色、ウィンドウ効果、レイアウト。
 description-chat = メッセージ、メディア、リンク、スクロールの動作。
-description-messaging-permissions = 誰があなたに連絡できるか、そしてメッセージをどのようにフィルタリングするかを制御します。
+description-messaging-permissions = 誰があなたに連絡できるか、メッセージをどう振り分けるかを設定します。
 description-notifications = 受信する通知とその表示方法を選択します。
 description-registered-games = プレイ中のゲームを共有し、Serein が検出したゲームを修正・追加します。
 description-voice = マイク、スピーカー、カメラ、音声処理。
-description-keybinds = セレインのキーボード ショートカット。
+description-keybinds = Sereinのキーボードショートカット。
 description-storage = Serein がこのデバイスに保存しているもの。
-description-updates = このデバイスで Serein を常に最新の状態に保ってください。
+description-updates = このデバイスのSereinを最新の状態に保ちます。
 description-extensions = コミュニティプラグインを管理します。
 description-themes = コミュニティのテーマを選択します。
 theme-maker = テーマメーカー
@@ -44,29 +44,29 @@ exit-preview = プレビューを終了する
 log-out = ログアウト
 unofficial = 非公式・Discordによって承認されていません
 offline-preview = オフライン プレビュー · 変更はこのセッションに残り、送信されることはありません。
-general-startup = 起動する
-general-open-at-startup = コンピュータの起動時に Serein を開きます
+general-startup = 起動設定
+general-open-at-startup = PCの起動時にSereinを開く
 general-open-at-startup-description = Serein がサインインし、バックグラウンドで接続します。
-general-start-minimized = 最小化して開始
-general-start-minimized-description = 邪魔にならないバックグラウンドで開始します。
+general-start-minimized = 最小化して起動
+general-start-minimized-description = バックグラウンドで起動します。
 general-startup-unavailable = 自動起動は Windows と macOS で利用できます。
 general-window = ウィンドウ
 general-hide-decorations = タイトルバーなし
 general-hide-decorations-description = タイル型ウィンドウ マネージャー向け: Serein 独自のものを含め、すべてのタイトルバーと境界線を削除します。Serein の移動、サイズ変更、終了はウィンドウ マネージャーで行います。
 general-custom-title-bar = カスタムタイトルバー
 general-custom-title-bar-description = システムのタイトルバーを Serein 独自の GTK 4 風ヘッダーバーに置き換えます。
-general-hide-title-bar = セレインのタイトルバーを非表示にする
-general-hide-title-bar-description = 代わりに、システムのタイトル バーとウィンドウ ボタンを使用してください。
-general-keep-menu-bar = セレインをメニューバーに置いておく
-general-keep-system-tray = Serein をシステム トレイに入れておきます
+general-hide-title-bar = Sereinのタイトルバーを非表示にする
+general-hide-title-bar-description = 代わりに、システムのタイトルバーとウィンドウ ボタンを使用してください。
+general-keep-menu-bar = Sereinをメニューバーに常駐させる
+general-keep-system-tray = Sereinをシステムトレイに常駐させる
 general-menu-bar-description = ウィンドウを閉じると、Serein がメニュー バーに表示されたままになります。終了するにはメニューから終了してください。
-general-linux-tray-description = クロージングによりセレインは継続します。トレイを使用して、表示、最小化、または終了します。
+general-linux-tray-description = ウィンドウを閉じてもSereinは動作し続けます。トレイから表示、最小化、終了できます。
 general-windows-tray-description = ウィンドウを閉じると、Serein が通知領域に表示されたままになります。終了するにはメニューから終了してください。
 general-tray-unavailable = このプラットフォームではトレイを使用できません。
 general-graphics = グラフィックス
-general-render-with = でレンダリング
-general-gpu-restart = 次回セレイン起動時に有効となります。
-general-gpu-current-prefix = 現在絵を描いているのは
+general-render-with = レンダラー
+general-gpu-restart = 次回Serein起動時に有効となります。
+general-gpu-current-prefix = 使用中のレンダラー：
 general-steady-refresh-rate = リフレッシュレートを固定
 general-steady-refresh-rate-description = Serein がアクティブなウィンドウの間は、ディスプレイのリフレッシュレートで描画するため、可変リフレッシュレート (VRR、G-SYNC、FreeSync) のディスプレイでもちらつかずに一定のレートを保てます。消費電力が増えます。
 steady-refresh-prompt-title = G-SYNC ディスプレイを検出しました
@@ -83,7 +83,7 @@ gpu-power-saving-description = 内蔵グラフィックスを使用してバッ�
 direct-messages = ダイレクトメッセージ
 find-conversation = 会話を見つける
 find-conversation-tooltip = ロードされた会話を検索 (Ctrl/Cmd+K)
-friends = 友達
+friends = フレンド
 members = メンバー
 retry-shortcuts = ショートカットを再試行する
 profile-and-status = プロフィールとステータス
@@ -92,6 +92,8 @@ your-account = あなたのアカウント
 reconnecting = 再接続中…
 hide-chat = チャットを非表示にする
 show-chat = チャットを表示する
+guild-folders-mentions-above = 上の未読メンションに移動
+guild-folders-mentions-below = 下の未読メンションに移動
 settings-text-sizes = 文字サイズ
 settings-text-size-chat = チャットメッセージ
 settings-text-size-channels = チャンネル一覧
@@ -115,7 +117,7 @@ no-people = この景色を求めて戻ってきた人はいませんでした�
 status-online = オンライン
 status-offline = オフライン
 status-idle = 退席中
-status-dnd = 邪魔しないでください
+status-dnd = 取り込み中
 role = 役割
 no-conversations = ここでは会話ができません。
 open-in-discord = Discordで開く
@@ -125,54 +127,54 @@ members-heading = メンバー
 no-conversation-selected = 会話が選択されていません
 select-conversation = リストからチャンネルまたはダイレクトメッセージを選択します。
 friends-online = オンライン
-friends-all = 全て
+friends-all = すべて
 friends-pending = 保留中
 friends-blocked-ignored = ブロックされ無視されました
-friends-add = 友達を追加
+friends-add = フレンドを追加
 friends-search = 検索
-friends-add-description = Discordのユーザー名を使用して友達を追加できます。
+friends-add-description = Discordのユーザー名を使用してフレンドを追加できます。
 friends-username = ユーザー名
 friends-enter-username = ユーザー名を入力してください
 friends-sending = 送信中…
-friends-send-request = 友達リクエストを送る
-friends-reconnect = 友達リクエストを送信する前に再接続してください。
+friends-send-request = フレンドリクエストを送る
+friends-reconnect = フレンドリクエストを送信する前に再接続してください。
 friends-notes-unsupported = パーソナライズされたリクエストのメモはまだサポートされていません。
-friends-other-places = 友達を作るその他の場所
+friends-other-places = フレンドを見つけるその他の方法
 friends-discover-description = Don't have a username? Discord で公開コミュニティを見つけてください。
 friends-explore-servers = 検出可能なサーバーを探索する ↗
-friends-incoming = 着信
-friends-outgoing = 発信
-friends-search-requests = 検索リクエスト
-friends-requests-unavailable = 友達リクエストはまだ受け付けていません。
+friends-incoming = 受信
+friends-outgoing = 送信済み
+friends-search-requests = リクエストを検索
+friends-requests-unavailable = フレンドリクエストをまだ取得できません。
 friends-no-request-search = 検索に一致するリクエストはありません。
-friends-no-outgoing = 送信友達リクエストはありません。
-friends-no-incoming = 友達リクエストは来ません。
+friends-no-outgoing = 送信済みのフレンドリクエストはありません。
+friends-no-incoming = 受信したフレンドリクエストはありません。
 friends-new-requests = 新しいリクエストがここに表示されます。
 friends-try-different = 別の名前またはユーザー名を試してください。
-friends-incoming-request = 友達リクエストの受信
-friends-outgoing-request = 友達リクエストの送信
-friends-accept-request = リクエストを受け入れる
-friends-decline-request = リクエストを拒否する
+friends-incoming-request = フレンドリクエストの受信
+friends-outgoing-request = フレンドリクエストの送信
+friends-accept-request = リクエストを承認
+friends-decline-request = リクエストを拒否
 friends-cancel-request = リクエストのキャンセル
-friends-dismiss-warning = 友達ステータスの警告を無視する
-friends-status-warning = 一部の友達のオンライン ステータスとアクティビティを読み込むことができませんでした。オンライン リストは不完全である可能性があります。
-friends-all-heading = 友達全員
+friends-dismiss-warning = フレンドステータスの警告を無視する
+friends-status-warning = 一部のフレンドのオンライン ステータスとアクティビティを読み込むことができませんでした。オンライン リストは不完全である可能性があります。
+friends-all-heading = すべてのフレンド
 friends-blocked-heading = ブロックされ無視されました
 friends-blocked-unavailable = ブロックおよび無視されたユーザーはまだ利用できません。
-friends-unavailable = 友達はまだ利用できません。
+friends-unavailable = フレンド一覧をまだ取得できません。
 friends-no-blocked-search = 検索に一致するブロックまたは無視されたユーザーはありません。
-friends-no-search = 検索に一致する友達はいません。
+friends-no-search = 検索に一致するフレンドはいません。
 friends-no-blocked = ブロックまたは無視されたユーザーはいません。
-friends-none-yet = まだ友達がいません。
-friends-none-online = 現在オンラインの友達はいません。
+friends-none-yet = まだフレンドがいません。
+friends-none-online = 現在オンラインのフレンドはいません。
 friends-blocked-help = ブロックまたは無視した人がここに表示されます。
-friends-add-help = 「友達を追加」タブからユーザー名で友達を追加します。
-friends-ignored = 無視されました
-friends-blocked = ブロックされました
+friends-add-help = 「フレンドを追加」タブからユーザー名でフレンドを追加します。
+friends-ignored = 無視中
+friends-blocked = ブロック中
 friends-presence-unavailable = プレゼンスが利用できません
 friends-message = メッセージ
-friends-no-open-dm = この友人とのオープンなダイレクト メッセージはありません
-friends-more = もっと
+friends-no-open-dm = このフレンドとのDMは開かれていません
+friends-more = その他
 
 # Semantic application strings. Keys stay stable when English copy changes.
 
@@ -226,7 +228,7 @@ account-menu-custom-status-editor-clear-after = 後クリア
 # Context: custom_status_editor
 account-menu-custom-status-editor-no-custom-status = カスタムステータスなし
 # Context: custom_status_editor
-account-menu-custom-status-editor-serein-clears-it = セレインがクリアする
+account-menu-custom-status-editor-serein-clears-it = Sereinがクリアする
 # Context: custom_status_editor
 account-menu-custom-status-editor-status-text = ステータステキスト
 # Context: custom_status_editor
@@ -455,7 +457,7 @@ channel-menu-context-remove-from-favorites = お気に入りから削除
 # Context: context
 channel-menu-context-unmute-channel = チャンネルのミュートを解除する
 # Context: context
-channel-menu-context-until-i-turn-it-back-on = 再び電源を入れるまで
+channel-menu-context-until-i-turn-it-back-on = 解除するまで
 # Context: show
 channel-menu-delete-category-confirm = { $name } を削除しますか?そのチャネルはサーバー内に残ります。これを元に戻すことはできません。
 # Context: show
@@ -497,9 +499,9 @@ channel-menu-report-capacity-delete-category = カテゴリの削除
 # Context: report_capacity
 channel-menu-report-capacity-delete-channel = チャンネルの削除
 # Context: report_capacity
-channel-menu-report-capacity-duplicate-category = 重複したカテゴリ
+channel-menu-report-capacity-duplicate-category = カテゴリを複製
 # Context: report_capacity
-channel-menu-report-capacity-duplicate-channel = 重複したチャンネル
+channel-menu-report-capacity-duplicate-channel = チャンネルを複製
 # Context: report_capacity
 channel-menu-report-capacity-for-1-hour = 1時間
 # Context: report_capacity
@@ -511,7 +513,7 @@ channel-menu-report-capacity-for-3-hours = 3時間
 # Context: report_capacity
 channel-menu-report-capacity-for-8-hours = 8時間
 # Context: report_capacity
-channel-menu-report-capacity-nothing = 何もない
+channel-menu-report-capacity-nothing = 通知しない
 # Context: report_capacity
 channel-menu-report-capacity-only-mentions = @メンションのみ
 # Context: report_capacity
@@ -527,7 +529,7 @@ channel-menu-show-channel-settings-need-to-be-refreshed-before-saving-reloading-
 # Context: show
 channel-menu-show-close = 閉じる
 # Context: show_feedback
-channel-menu-show-feedback-channel-action = チャネルアクション
+channel-menu-show-feedback-channel-action = チャンネル操作
 # Context: show_feedback
 channel-menu-show-feedback-dismiss = 閉じる
 # Context: show
@@ -751,7 +753,7 @@ contact-editor-show-could-not-load-the-note-your-existing-note-has-not = メモ�
 # Context: show
 contact-editor-show-enter-a-nickname = ニックネームを入力してください
 # Context: show
-contact-editor-show-friend-nickname = 友達のニックネーム
+contact-editor-show-friend-nickname = フレンドのニックネーム
 # Context: show
 contact-editor-show-loading-note = メモを読み込んでいます…
 # Context: show
@@ -771,7 +773,7 @@ contact-editor-show-save = 保存
 # Context: show
 contact-editor-show-saving = 保存中…
 # Context: show
-contact-editor-show-this-user-is-no-longer-a-confirmed-friend = このユーザーは確認済みの友達ではなくなりました。
+contact-editor-show-this-user-is-no-longer-a-confirmed-friend = このユーザーは確認済みのフレンドではなくなりました。
 
 ## crates/ui/src/design.rs
 # Context: account_row_with_remove
@@ -963,8 +965,6 @@ extensions-ui-composer-menu-tools = ツール
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = リストされているすべての権限を続行できるようにします。
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = この拡張機能に許可する
-# Context: consent_modal
 extensions-ui-consent-modal-by = による
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = キャンセル
@@ -992,15 +992,6 @@ extensions-ui-consent-modal-view-source = ソースを見る
 extensions-ui-preview-image-preview = プレビュー
 # Context: preview_image
 extensions-ui-preview-image-view-preview = プレビューを表示する
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = プレビューを閉じる
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = クリエイタープレビュー
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = 削除されたメッセージの外観の例
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = アートワークを選択すると、画像添付として送信されます。
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = 使用できない絵文字やスタンプは、代わりに画像として添付されます。
 # Context: settings
 extensions-ui-settings-no-extensions-yet = まだ拡張機能はありません
 # Context: settings
@@ -1041,8 +1032,6 @@ extensions-ui-theme-preview-bar-theme-preview = テーマのプレビュー
 extensions-ui-toolbar-checking-for-packages-and-updates = パッケージとアップデートの確認
 # Context: toolbar
 extensions-ui-toolbar-clear-search = 検索をクリア
-# Context: toolbar
-extensions-ui-toolbar-dismiss = 閉じる
 # Context: toolbar
 extensions-ui-toolbar-import-theme = テーマをインポート…
 # Context: toolbar
@@ -1400,7 +1389,7 @@ group-menu-menu-mute-notifications-until-you-unmute-this-conversation = この�
 # Context: menu
 group-menu-menu-pin-dm = DMを固定
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = 固定されたダイレクト メッセージはこのデバイスに保存されます。
+group-menu-menu-pinned-direct-messages-are-saved-on-this-device = ピン留めしたDMはこのデバイスに保存されます。
 # Context: menu
 group-menu-menu-unmute-conversation = 会話のミュートを解除する
 # Context: menu
@@ -1504,7 +1493,7 @@ join-server-audience-back = 戻る
 # Context: audience
 join-server-audience-for-a-club-or-community = クラブやコミュニティの場合
 # Context: audience
-join-server-audience-for-me-and-my-friends = 私と私の友達にとって
+join-server-audience-for-me-and-my-friends = 自分とフレンドのため
 # Context: audience
 join-server-audience-for-now = 今のところ。
 # Context: audience
@@ -1592,9 +1581,9 @@ keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 
 
 ## crates/ui/src/lib.rs
 # Context: account_card
-lib-account-card-dnd = だめ
+lib-account-card-dnd = 取り込み中
 # Context: account_card
-lib-account-card-idle = アイドル状態
+lib-account-card-idle = 退席中
 # Context: account_card
 lib-account-card-online = オンライン
 # Context: composer
@@ -1614,9 +1603,9 @@ lib-ime-updates-text-cancel-reply = 返信をキャンセル
 # Context: ime_updates_text
 lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = ファイルを選択、ドロップ、または貼り付けます (Ctrl/Cmd/Option+V)。最大 10 ファイル、合計 500 MB。アカウントの制限が低くなる可能性があります。送信するとアップロードが開始されます。
 # Context: ime_updates_text
-lib-ime-updates-text-clear-this-draft = このドラフトをクリアする
+lib-ime-updates-text-clear-this-draft = 下書きを消去
 # Context: ime_updates_text
-lib-ime-updates-text-copy-edit-text = 編集テキストをコピーする
+lib-ime-updates-text-copy-edit-text = 編集中のテキストをコピー
 # Context: ime_updates_text
 lib-ime-updates-text-create-a-poll = 投票を作成
 # Context: ime_updates_text
@@ -1652,7 +1641,7 @@ lib-ime-updates-text-view-original = 原文を見る
 # Context: ime_updates_text
 lib-ime-updates-text-wait-for-readable-current-message-history = 読み取り可能な現在のメッセージ履歴を待ちます
 # Context: mention_switch
-lib-mention-switch-ping-the-original-author = 原作者に問い合わせる
+lib-mention-switch-ping-the-original-author = 返信先にメンションする
 # Context: title_bar
 lib-title-bar-offline-preview = オフラインプレビュー
 # Context: title_bar
@@ -1664,17 +1653,17 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = 合成データ · �
 # Context: restoring
 main-restoring-checking-your-saved-login = 保存されたログイン情報を確認する
 # Context: restoring
-main-restoring-connecting-to-discord = Discordに接続する
+main-restoring-connecting-to-discord = Discordに接続中…
 # Context: restoring_screen
-main-restoring-screen-serein = セレイン
+main-restoring-screen-serein = Serein
 # Context: restoring_screen
 main-restoring-screen-use-a-different-account = 別のアカウントを使用する
 # Context: restoring_screen
-main-restoring-screen-welcome-back = おかえり
+main-restoring-screen-welcome-back = おかえりなさい
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = 保存されたアカウント
 # Context: sign_in_disclosures
-main-sign-in-disclosures-about-serein = セレインについて
+main-sign-in-disclosures-about-serein = Sereinについて
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = このトークンで接続します
 # Context: sign_in_disclosures
@@ -1686,9 +1675,9 @@ main-sign-in-header-continue-with-a-saved-account-or-sign-in-with-another = 保�
 # Context: sign_in_header
 main-sign-in-header-sign-in-with-your-discord-account-to-get-started = 始めるには、Discord アカウントでサインインしてください。
 # Context: sign_in_header
-main-sign-in-header-welcome-back = おかえり
+main-sign-in-header-welcome-back = おかえりなさい
 # Context: sign_in_header
-main-sign-in-header-welcome-to-serein = セレインへようこそ
+main-sign-in-header-welcome-to-serein = Sereinへようこそ
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = エラーの詳細をコピー
 main-sign-in-preview-explore-the-offline-preview = オフライン プレビューを確認する
@@ -1697,7 +1686,7 @@ main-sign-in-preview-sample-conversations-no-discord-connection = 会話例。 D
 # Context: sign_in_screen
 main-sign-in-screen-independent-and-open-source-not-affiliated-with-discord = 独立したオープンソース。 Discordとは関係ありません。
 # Context: sign_in_screen
-main-sign-in-screen-serein = セレイン
+main-sign-in-screen-serein = Serein
 # Context: ui
 main-ui-cancel = キャンセル
 # Context: ui
@@ -1746,13 +1735,13 @@ messaging-permissions-heading-connected-games = コネクテッド ゲームで�
 # Context: heading
 messaging-permissions-heading-direct-messages = ダイレクトメッセージ (DM) の権限
 # Context: heading
-messaging-permissions-heading-friend-requests = 友達リクエストの権限
+messaging-permissions-heading-friend-requests = フレンドリクエストの権限
 # Context: heading
 messaging-permissions-heading-spam = スパムフィルター
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-all-servers = すべてのサーバー
 # Context: messaging_permissions_settings
-messaging-permissions-messaging-permissions-settings-allow-friend-requests-from = ～からの友達リクエストを許可する
+messaging-permissions-messaging-permissions-settings-allow-friend-requests-from = ～からのフレンドリクエストを許可する
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-automatically-filter-suspected-spam-messages = スパムの疑いのあるメッセージを自動的にフィルタリングする
 # Context: messaging_permissions_settings
@@ -1760,7 +1749,7 @@ messaging-permissions-messaging-permissions-settings-changes-apply-to-all-curren
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-changes-apply-to-this-server-only = 変更はこのサーバーにのみ適用されます。
 # Context: messaging_permissions_settings
-messaging-permissions-messaging-permissions-settings-control-who-can-send-you-friend-requests-and-how-they = 誰があなたに友達リクエストを送信できるか、そしてそのリクエストがどのように表示されるかを制御します。
+messaging-permissions-messaging-permissions-settings-control-who-can-send-you-friend-requests-and-how-they = 誰があなたにフレンドリクエストを送信できるか、そしてそのリクエストがどのように表示されるかを制御します。
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-discord-can-filter-out-some-messages-that-contain-spam-these = Discord ではスパムを含む一部のメッセージを除外できます。これらのメッセージはスパム受信箱に送られます。
 # Context: messaging_permissions_settings
@@ -1790,7 +1779,7 @@ messaging-permissions-tab-connected-games = コネクテッド ゲーム
 # Context: label
 messaging-permissions-tab-direct-messages = ダイレクトメッセージ
 # Context: label
-messaging-permissions-tab-friend-requests = 友達リクエスト
+messaging-permissions-tab-friend-requests = フレンドリクエスト
 # Context: label
 messaging-permissions-tab-spam = スパムフィルター
 
@@ -2094,23 +2083,23 @@ profile-edit-show-you-have-unsaved-changes = 未保存の変更があります�
 # Context: activity_card
 profiles-activity-card-activity-options = アクティビティのオプション
 # Context: activity_card
-profiles-activity-card-copy-activity = コピーアクティビティ
+profiles-activity-card-copy-activity = アクティビティをコピー
 # Context: activity_row
-profiles-activity-row-show = 見せる
+profiles-activity-row-show = 表示
 # Context: activity_verb
-profiles-activity-verb-activity = 活動
+profiles-activity-verb-activity = アクティビティ
 # Context: activity_verb
 profiles-activity-verb-competing-in = 出場中
 # Context: activity_verb
-profiles-activity-verb-listening-to = 聞いている
+profiles-activity-verb-listening-to = 再生中
 # Context: activity_verb
-profiles-activity-verb-playing = 遊ぶ
+profiles-activity-verb-playing = プレイ中
 # Context: activity_verb
-profiles-activity-verb-streaming = ストリーミング
+profiles-activity-verb-streaming = 配信中
 # Context: activity_verb
-profiles-activity-verb-watching = 見てる
+profiles-activity-verb-watching = 視聴中
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = 友達のニックネームを追加
+profiles-more-menu-add-friend-nickname = フレンドのニックネームを追加
 # Context: more_menu
 profiles-more-menu-add-note = メモを追加
 # Context: more_menu
@@ -2124,7 +2113,7 @@ profiles-ignore-hint = ブロックせずにDiscordの無視設定を使いま�
 profiles-report-user-profile = ユーザープロフィールを報告
 profiles-report-hint = ブラウザでDiscordのサポートフォームを開き、ユーザーIDをコピーします
 profiles-show-activity = アクティビティ
-profiles-show-connections = 接続
+profiles-show-connections = 接続済みアカウント
 profiles-show-friends-since = フレンドになった日
 profiles-show-note = メモ
 profiles-show-note-hint = クリックしてメモを追加
@@ -2132,30 +2121,30 @@ profiles-show-note-only-you = あなただけに表示されます
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Webhook ID をコピーする
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = 友達のニックネームを編集する
+profiles-more-menu-edit-friend-nickname = フレンドのニックネームを編集する
 # Context: more_menu
 profiles-more-menu-mute = ミュート
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = ミュートを解除するまで、このダイレクト メッセージの通知をミュートします。
+profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = ミュートを解除するまで、このダイレクトメッセージの通知をミュートします。
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = このユーザーとのオープンなダイレクト メッセージはありません。
+profiles-more-menu-no-open-direct-message-with-this-user = このユーザーとのDMは開かれていません。
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = 確認済みの友達にはプライベートニックネームが利用可能です。
+profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = 確認済みのフレンドにはプライベートニックネームが利用可能です。
 # Context: more_menu
-profiles-more-menu-remove-friend = 友達を削除する
+profiles-more-menu-remove-friend = フレンドを削除する
 # Context: more_menu
 profiles-more-menu-unblock = ブロックを解除する
 # Context: more_menu
 profiles-more-menu-unmute = ミュートを解除する
 # Context: role_chips
-profiles-role-chips-show-remaining-roles = 残りの役割を表示
+profiles-role-chips-show-remaining-roles = 残りのロールを表示
 profiles-role-chips-add-role = ロールを追加
 # Context: server_tag
 profiles-server-tag-server = サーバ
 # Context: server_tag
 profiles-server-tag-server-tag = サーバータグ
 # Context: show
-profiles-show-about-me = 私について
+profiles-show-about-me = 自己紹介
 # Context: show
 profiles-show-copy-webhook-id = Webhook ID をコピーする
 # Context: show
@@ -2163,25 +2152,25 @@ profiles-show-edit-profile = プロフィールの編集
 # Context: show
 profiles-show-loading-profile = プロファイルを読み込み中…
 # Context: show
-profiles-show-member-since = 以来のメンバー
+profiles-show-member-since = メンバーになった日
 # Context: show
 profiles-show-message = メッセージ
 # Context: show
-profiles-show-more = もっと
+profiles-show-more = もっと見る
 # Context: show
 profiles-show-mutual-friend = 共通のフレンド
 # Context: show
 profiles-show-mutual-friends = 共通のフレンド
 # Context: show
-profiles-show-mutual-server = 相互サーバー
+profiles-show-mutual-server = 共通のサーバー
 # Context: show
-profiles-show-mutual-servers = 相互サーバー
+profiles-show-mutual-servers = 共通のサーバー
 # Context: show
 profiles-show-offline-preview-synthetic = オフラインプレビュー・合成
 # Context: show
-profiles-show-retry-profile = プロファイルを再試行する
+profiles-show-retry-profile = プロフィールの読み込みを再試行
 # Context: show
-profiles-show-roles = 役割
+profiles-show-roles = ロール
 # Context: show
 profiles-show-server = サーバ
 # Context: show
@@ -2295,7 +2284,7 @@ screen-body-refresh = リフレッシュ
 # Context: body
 screen-body-screen-or-window = スクリーンまたはウィンドウ
 # Context: body
-screen-body-send-what-your-mac-plays-along-with-the-screen-serein = Mac で再生しているものを画面とともに送信します。セレイン自身の通話音声は省略されています。
+screen-body-send-what-your-mac-plays-along-with-the-screen-serein = Mac で再生しているものを画面とともに送信します。Serein自身の通話音声は省略されています。
 # Context: body
 screen-body-share-sound-from-other-apps-even-when-sharing-one-window = 1 つのウィンドウを共有している場合でも、他のアプリのサウンドを共有します。 Serein 自身の音声は省略されています。
 # Context: body
@@ -2343,9 +2332,9 @@ search-filters-show-embed = 埋め込む
 # Context: show
 search-filters-show-embed-2 = 埋め込む
 # Context: show
-search-filters-show-false = 間違い
+search-filters-show-false = false
 # Context: show
-search-filters-show-false-2 = 間違い
+search-filters-show-false-2 = いいえ
 # Context: show
 search-filters-show-file = ファイル
 # Context: show
@@ -2369,9 +2358,9 @@ search-filters-show-sound = 音
 # Context: show
 search-filters-show-sound-2 = 音
 # Context: show
-search-filters-show-true = 真実
+search-filters-show-true = true
 # Context: show
-search-filters-show-true-2 = 真実
+search-filters-show-true-2 = はい
 # Context: show
 search-filters-show-user = ユーザー
 # Context: show
@@ -2943,15 +2932,15 @@ server-invite-expiry-label-never = 一度もない
 # Context: picker
 server-invite-picker-edit-link = リンクを編集します。
 # Context: picker
-server-invite-picker-friends-are-not-available-yet = 友達はまだ利用できません。
+server-invite-picker-friends-are-not-available-yet = フレンドはまだ利用できません。
 # Context: picker
 server-invite-picker-invite = 招待する
 # Context: picker
 server-invite-picker-no-eligible-channel = 対象となるチャンネルがありません
 # Context: picker
-server-invite-picker-no-friends-match-your-search = 検索に一致する友達はいません。
+server-invite-picker-no-friends-match-your-search = 検索に一致するフレンドはいません。
 # Context: picker
-server-invite-picker-no-friends-to-invite-yet-share-the-link-below = 招待できる友達はまだいません。以下のリンクを共有してください。
+server-invite-picker-no-friends-to-invite-yet-share-the-link-below = 招待できるフレンドはまだいません。以下のリンクを共有してください。
 # Context: picker
 server-invite-picker-or-send-a-server-invite-link-to-a-friend = または、サーバーの招待リンクを友人に送信します
 # Context: picker
@@ -2959,7 +2948,7 @@ server-invite-picker-recipients-will-land-in = 受信者は次の場所に着陸
 # Context: picker
 server-invite-picker-retry = リトライ
 # Context: picker
-server-invite-picker-search-for-friends = 友達を探す
+server-invite-picker-search-for-friends = フレンドを探す
 # Context: picker
 server-invite-picker-sending = 送信中…
 # Context: picker
@@ -2989,7 +2978,7 @@ server-invite-settings-temporary-members-are-automatically-kicked-when-they-disc
 # Context: show
 server-invite-show-control-how-long-this-link-lasts-and-how-many-people = このリンクの存続期間と使用できる人数を制御します。
 # Context: show
-server-invite-show-share-a-link-so-friends-can-join-this-server = リンクを共有すると、友達がこのサーバーに参加できるようになります。
+server-invite-show-share-a-link-so-friends-can-join-this-server = リンクを共有すると、フレンドがこのサーバーに参加できるようになります。
 # Context: uses_label
 server-invite-uses-label-no-limit = 制限なし
 
@@ -3600,13 +3589,13 @@ slash-commands-argument-attachment-arguments-are-not-supported-yet = 添付フ�
 # Context: argument
 slash-commands-argument-choose = 選ぶ…
 # Context: argument
-slash-commands-argument-false = 間違い
+slash-commands-argument-false = 偽
 # Context: argument
 slash-commands-argument-id-or-choose = ID または選択…
 # Context: argument
 slash-commands-argument-not-set = 未設定
 # Context: argument
-slash-commands-argument-true = 真実
+slash-commands-argument-true = 真
 # Context: argument
 slash-commands-argument-unavailable = 利用不可
 # Context: composer
@@ -3650,11 +3639,11 @@ stickers-show-this-sticker-is-unavailable-with-the-current-connection-or-permiss
 # Context: show
 switcher-show-close = 閉じる
 # Context: show
-switcher-show-conversations-and-friends = 会話と友達
+switcher-show-conversations-and-friends = 会話とフレンド
 # Context: show
 switcher-show-finish-composing-text-before-opening-or-closing = テキストを開く前または閉じる前に、テキストの作成を完了してください。
 # Context: show
-switcher-show-no-conversations-or-friends-match = 会話も友達も一致しない
+switcher-show-no-conversations-or-friends-match = 一致する会話やフレンドはありません
 # Context: show
 switcher-show-results = 結果
 # Context: show
@@ -4055,7 +4044,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = デバッ�
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
-user-menu-contents-add-friend-nickname = 友達のニックネームを追加
+user-menu-contents-add-friend-nickname = フレンドのニックネームを追加
 # Context: contents
 user-menu-contents-add-note = メモを追加
 # Context: contents
@@ -4063,21 +4052,21 @@ user-menu-contents-block = ブロック
 # Context: contents
 user-menu-contents-close-dm = DMを閉じる
 # Context: contents
-user-menu-contents-edit-friend-nickname = 友達のニックネームを編集する
+user-menu-contents-edit-friend-nickname = フレンドのニックネームを編集する
 # Context: contents
 user-menu-contents-mention = 言及
 # Context: contents
 user-menu-contents-mute-conversation = 会話をミュートする
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = ミュートを解除するまで、このダイレクト メッセージの通知をミュートします。
+user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = ミュートを解除するまで、このダイレクトメッセージの通知をミュートします。
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = このユーザーとのオープンなダイレクト メッセージはありません。
+user-menu-contents-no-open-direct-message-with-this-user = このユーザーとのDMは開かれていません。
 # Context: contents
 user-menu-contents-pin-dm = DMを固定
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = 固定されたダイレクト メッセージはこのデバイスに保存されます。
+user-menu-contents-pinned-direct-messages-are-saved-on-this-device = ピン留めしたDMはこのデバイスに保存されます。
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = 確認済みの友達にはプライベートニックネームが利用可能です。
+user-menu-contents-private-nicknames-are-available-for-confirmed-friends = 確認済みのフレンドにはプライベートニックネームが利用可能です。
 # Context: contents
 user-menu-contents-profile = プロフィール
 # Context: contents
@@ -4097,7 +4086,7 @@ verification-show-cancel = キャンセル
 # Context: show
 verification-show-complete-the-check-to-join-this-server = このサーバーに参加するにはチェックを完了してください。
 # Context: show
-verification-show-complete-the-check-to-send-this-friend-request = この友達リクエストを送信するにはチェックを完了してください。
+verification-show-complete-the-check-to-send-this-friend-request = このフレンドリクエストを送信するにはチェックを完了してください。
 # Context: show
 verification-show-discord-requires-a-security-check-before-you-can-add-this = Discord では、この人を追加する前にセキュリティチェックが必要です。
 # Context: show
@@ -4619,20 +4608,20 @@ screen-macos-system-picker-kind = システムのコンテンツ選択
 
 member-in-voice = ボイスチャット中
 
-profiles-board = Board
-profiles-board-unavailable = This profile’s board is unavailable.
-profiles-board-empty = No games on this board yet.
-profiles-board-show-more = Show more
-profiles-board-show-less = Show less
+profiles-board = ボード
+profiles-board-unavailable = このプロフィールのボードは利用できません。
+profiles-board-empty = このボードにはまだゲームがありません。
+profiles-board-show-more = もっと見る
+profiles-board-show-less = 表示を減らす
 profiles-activity-empty = 共有されているアクティビティはありません。
 profiles-in-voice-server = { $server } 内
 profiles-in-voice-join = 参加
 profiles-in-voice-joined = このボイスチャンネルに参加しています。
 profiles-in-voice-failed = 失敗した通話を閉じてから、もう一度参加してください。
 profiles-in-voice-unavailable = 現在このボイスチャンネルには参加できません。
-profiles-mutuals-empty = Nothing to show here.
+profiles-mutuals-empty = 表示する項目はありません。
 
-reading-double-click-reaction = Double-click reaction
+reading-double-click-reaction = ダブルクリックでリアクション
 
 ## crates/platform/src/app_menu.rs
 # Context: macos_menu_bar
@@ -4950,10 +4939,316 @@ moderation-confirm-ban = BAN
 # Context: interface_tree
 interface-ui-empty = このプラグインにはまだ表示するものがありません。
 
-group-add-title = DMに友達を追加
-group-add-subtitle = このグループに追加する友達を選んでください。
+group-add-title = DMにフレンドを追加
+group-add-subtitle = このグループに追加するフレンドを選んでください。
 group-add-full = このグループは上限の10人に達しています。
-group-add-confirm = 友達を追加
+group-add-confirm = フレンドを追加
+voice-stream-preview = 配信プレビュー
+voice-streaming-now = 配信中
+voice-preview-hidden-or-unavailable = プレビューは非表示か利用できません
+voice-you-re-streaming = 配信しています
+voice-watching = 視聴中
+voice-watch-stream = 配信を視聴
+voice-already-streaming-here = このチャンネルですでに配信しています
+voice-already-watching-stream = この配信はすでに視聴しています
+voice-join-before-watching = 視聴する前にこのボイスチャンネルに参加してください
+voice-stop-watching = 視聴をやめる
+voice-stop-watching-before-another = 別の配信を開く前に現在の配信の視聴をやめてください
+voice-watched-streams-audio = 視聴中の配信の音声
+voice-screen-share-you-are-watching = 視聴中の画面共有
+voice-click-to-return-to-grid = クリックするか Esc キーを押すとグリッドに戻ります
+voice-click-to-enlarge = クリックして拡大
+voice-your-screen = あなたの画面
+voice-participant = 参加者
+voice-stop-receiving-screen-share = この画面共有の受信を停止する
+voice-user-screen = { $name } の画面
+voice-deafened-by-server = サーバーによってスピーカーミュートされています
+voice-muted-by-server = サーバーによってミュートされています
+voice-speaking-unavailable-can-listen = このチャンネルでは発言できません。聞くことはできます。
+voice-push-to-talk-required = ここで話すにはプッシュトゥトークが必要です。音声設定で有効にしてください。
+voice-switch-call-selected-channel = 選択したチャンネル
+voice-switch-call-title = 通話を切り替えますか？
+voice-switch-call-message = すでに別の通話に参加しています。退出して { $name } に参加しますか？
+voice-switch-call-confirm = 通話を切り替える
+voice-switch-call-cancel = 通話を続ける
+voice-answer-call = 通話に応答
+voice-start-voice-call = 音声通話を開始
+voice-join-audio-hint = 音声に参加します。通話が保護されるとマイクが有効になります。
+voice-join-to-listen-hint = 参加して聞きます。このチャンネルでは発言できません。
+voice-stop-camera-preview = プレビューを停止
+voice-preview-camera = カメラをプレビュー
+voice-profile-voice-isolation = 音声分離
+voice-profile-voice-isolation-detail = 音声向けの自動ノイズ抑制、エコーキャンセル、自動ゲイン調整。
+voice-profile-studio = スタジオ
+voice-profile-studio-detail = 抑制、エコーキャンセル、自動ゲイン調整なしでマイクをそのまま使います。
+voice-profile-custom = カスタム
+voice-profile-custom-detail = ノイズ抑制、感度、音声処理を自分で選択します。
+voice-strength-low = 低
+voice-strength-moderate = 中
+voice-strength-high = 高
+voice-strength-very-high = 非常に高い
+voice-turn-on-microphone = マイクをオンにする
+voice-turn-off-microphone = マイクをオフにする
+voice-voice-settings = 音声設定
+voice-microphone-and-speaker-settings = マイクとスピーカーの設定
+voice-turn-off-camera = カメラをオフにする
+voice-turn-on-camera = カメラをオンにする
+voice-stop-sharing-camera = カメラの共有を停止する
+voice-camera-off-in-preview = オフラインプレビューではカメラはオフです
+voice-camera-unavailable-platform = このプラットフォームではカメラを使用できません
+voice-camera-requires-h264 = カメラにはボイスサーバーの H264 対応が必要です
+voice-camera-unavailable-permissions = 現在のチャンネル権限ではカメラを使用できません
+voice-share-selected-camera = 選択したカメラをこの通話で共有する
+voice-choose-a-camera = カメラを選択
+voice-more-options = その他のオプション
+voice-more-call-options = その他の通話オプション
+voice-hide-participants = 参加者を非表示
+voice-show-participants = 参加者を表示
+voice-hide-participants-detail = 拡大表示した映像の下の参加者一覧を非表示にします
+voice-show-participants-detail = 拡大表示した映像の下に他の参加者を表示します
+voice-stop-sharing = 共有を停止
+voice-decline = 拒否
+voice-answer = 応答
+voice-stop-streaming = 配信を停止
+voice-panel-preview = 音声プレビュー
+voice-panel-call-failed = 通話に失敗しました
+voice-panel-connected = ボイス接続済み
+voice-panel-connecting = 接続中…
+voice-switch-to-this-channel = このボイスチャンネルに切り替える
+voice-stop-sharing-your-screen = 画面の共有を停止する
+voice-share-a-screen-or-window = 画面またはウィンドウを共有する
+voice-turn-off-noise-suppression = ノイズ抑制をオフにする
+voice-turn-on-noise-suppression = ノイズ抑制をオンにする
+voice-noise-suppression-detail = ノイズ抑制は、キーボードの音、呼吸音、ファンの音をローカルで軽減します。
+voice-noise-suppression-unavailable = このビルドまたはプレビューではノイズ抑制を使用できません。
+voice-fullscreen = 全画面
+voice-view-screen-share-fullscreen = この画面共有を全画面で表示する
+voice-exit-fullscreen = 全画面を終了
+voice-exit-fullscreen-esc = 全画面を終了 (Esc)
+search-filter-from = 送信者
+search-filter-from-help = 選択したいずれかのユーザーが送信
+search-filter-in = 場所
+search-filter-in-help = 選択したいずれかのチャンネルで送信
+search-filter-has = 含む
+search-filter-has-help = 選択したいずれかの種類のデータを含む
+search-filter-mentions = メンション
+search-filter-mentions-help = 選択したいずれかのユーザーをメンション
+search-filter-author-type = 送信者の種類
+search-filter-author-type-help = 選択したいずれかの種類の送信者が送信
+search-filter-pinned = ピン留め
+search-filter-pinned-help = メッセージがピン留めされているかどうか
+keybinds-section-navigation = ナビゲーション
+keybinds-section-navigation-help = マウスを使わずに Serein 内を移動します。
+keybinds-section-chat-help = 開いている会話を操作します。
+keybinds-section-messages = メッセージ
+keybinds-section-messages-help = 入力欄のショートカットは入力中のみ有効です。
+keybinds-section-formatting = テキストの書式
+keybinds-section-formatting-help = 入力欄で書式を適用または解除します。
+keybinds-section-development = 開発
+keybinds-section-development-help = 不具合報告用にビルドと環境の情報をコピーします。
+keybinds-push-to-talk-release-delay = プッシュトゥトークの解除遅延
+keybinds-push-to-talk-release-delay-help = キーを離した後も少しの間送信を続け、言葉の終わりが途切れないようにします。
+keybinds-section-voice = 音声
+keybinds-section-voice-help = 通話中にマイクと受信音声を操作します。
+keybinds-press-keys = キーを押してください…
+channel-menu-create-text = テキスト
+channel-menu-create-text-detail = メッセージ、画像、ファイルを送信します。
+channel-menu-create-voice = ボイス
+channel-menu-create-voice-detail = 集まって一緒に話します。
+channel-menu-create-announcement = アナウンス
+channel-menu-create-announcement-detail = 最新情報を共有します。コミュニティサーバーが必要です。
+channel-menu-create-forum-detail = 話題ごとに投稿を分けて議論を整理します。
+join-server-join-server-button = サーバーに参加
+join-server-check-invite = 招待を確認
+join-server-create-title = サーバーを作成
+join-server-create-subtitle = サーバーは、あなたと友達が集まる場所です。作成して会話を始めましょう。
+join-server-audience-title = サーバーについて教えてください
+join-server-audience-subtitle = 新しいサーバーは数人の友達向けですか、それとも大きなコミュニティ向けですか？
+join-server-customize-title = サーバーをカスタマイズ
+join-server-customize-subtitle = 新しいサーバーに名前とアイコンを設定しましょう。後から変更できます。
+join-server-skip-question = この質問をスキップ
+messaging-permissions-spam-filter-all = すべてのスパムをフィルター
+messaging-permissions-spam-filter-non-friends = フレンド以外からのメッセージをフィルター
+messaging-permissions-recommended = 推奨
+messaging-permissions-spam-filter-none = スパムをフィルターしない
+messaging-permissions-allow-server-dms = 他のサーバーメンバーからの DM を許可する
+messaging-permissions-filter-requests = 知らない可能性のあるサーバーメンバーからのメッセージをフィルターする
+messaging-permissions-filter-requests-detail = 知らない可能性のある人からのメッセージをメッセージリクエストに移動します。
+messaging-permissions-friends-everyone = 全員
+messaging-permissions-friends-of-friends = フレンドのフレンド
+messaging-permissions-friends-server-members = サーバーメンバー
+messaging-permissions-friends-server-members-detail = ダイレクトメッセージも許可しているサーバーからのみ。
+messaging-permissions-personalized-requests = パーソナライズされたメッセージを表示する
+messaging-permissions-personalized-requests-detail = 受信したフレンドリクエストにパーソナライズされたメッセージを表示します。承認した場合、メッセージは DM にも表示されます。
+messaging-permissions-game-friend-dms = ゲームのフレンドからのダイレクトメッセージと招待を許可する
+messaging-permissions-game-friend-dms-detail = ゲームを開いていないときでも、連携したゲームのフレンドが DM を送ったりプレイに招待したりできるようにします。
+messaging-permissions-game-dms-all = すべての DM を表示
+messaging-permissions-game-dms-players = 同じゲームをプレイしている人からの DM のみ表示
+messaging-permissions-game-dms-none = DM を表示しない
+server-invites-column-inviter = 招待者
+server-invites-column-code = 招待コード
+server-invites-column-uses = 使用回数
+server-invites-column-expires = 有効期限
+server-invites-unknown-inviter = 不明な招待者
+server-invites-expired = 期限切れ
+server-invite-settings-title = 招待リンクの設定
+server-invite-title = { $name } に友達を招待
+server-invite-creating-link = 招待リンクを作成中…
+server-invite-create-link-to-share = 共有するリンクを作成
+server-invite-creating = 作成中…
+server-invite-create-link = リンクを作成
+server-roles-role-icon = 役割アイコン
+server-roles-discard-title = 役割の変更を破棄しますか？
+server-roles-discard-message = この役割に対する未保存の変更は失われます。
+server-roles-delete-this-role = この役割
+server-roles-delete-title = 役割を削除しますか？
+server-roles-delete-message = メンバーは { $name } が付与するすべての権限を失います。この操作は元に戻せません。
+server-roles-role-style = 役割のスタイル
+server-roles-style-solid = 単色
+server-roles-style-gradient = グラデーション
+server-roles-style-holographic = ホログラフィック
+server-roles-role-color = 役割の色
+server-settings-discard-message = このサーバーへの変更は失われます。
+server-settings-wait-for-save = 閉じる前に現在の保存が完了するまでお待ちください。
+server-integrations-remove-title = 連携を削除しますか？
+server-integrations-delete-webhook-title = Webhook を削除しますか？
+server-integrations-remove-message = { $name } を削除すると、そのボットと所有するすべての Webhook もこのサーバーから削除されます。
+server-integrations-delete-webhook-message = { $name } はメッセージを配信しなくなります。フォロー中のチャンネルもこのサーバーへの投稿の送信を停止します。
+server-stickers-edit-title = ステッカーを編集
+server-stickers-edit-subtitle = ステッカーの名前、説明、関連する絵文字を更新します。
+server-stickers-delete-title = ステッカーを削除しますか？
+server-stickers-delete-message = { $name } の削除は元に戻せません。
+server-admin-rename-emoji-title = 絵文字の名前を変更
+server-admin-rename-emoji-subtitle = 名前には英字、数字、アンダースコアを使用できます。
+server-admin-delete-emoji-title = 絵文字を削除しますか？
+server-admin-delete-emoji-subtitle = :{ $name }: の削除は元に戻せません。
+server-admin-change-nickname-title = ニックネームを変更
+server-admin-change-nickname-subtitle = このサーバーでのこのメンバーの表示にのみ影響します。
+server-admin-kick-title = { $name } をキックしますか？
+server-admin-kick-subtitle = 新しい招待を使えば再参加できます。
+server-admin-prune-title = メンバーを整理
+server-admin-prune-subtitle = 追加の役割を持たない非アクティブなメンバーを削除します。
+theme-editor-discard-title = 未保存のテーマを破棄しますか？
+theme-editor-discard-message = 変更は保存されていません。
+theme-editor-region-top = 上部
+theme-editor-region-people = メンバー
+theme-editor-region-header = ヘッダー
+theme-editor-region-input = 入力欄
+theme-editor-color-accent-detail = ボタン、選択、ハイライト
+theme-editor-color-text-detail = メッセージと通常のラベル
+theme-editor-color-muted-detail = タイムスタンプと補足テキスト
+theme-editor-color-sidebar-detail = チャンネル、会話、メンバーの一覧
+theme-editor-color-chat-detail = メッセージの背景
+theme-editor-axis-horizontal = 水平
+theme-editor-axis-vertical = 垂直
+theme-editor-metric-body-text = 本文
+theme-editor-metric-headings = 見出し
+theme-editor-metric-buttons = ボタン
+theme-editor-metric-icons = アイコン
+theme-editor-metric-small-text = 小さいテキスト
+theme-editor-metric-code = コード
+theme-editor-metric-control-height = コントロールの高さ
+theme-editor-metric-item-spacing = 項目の間隔
+theme-editor-metric-button-padding = ボタンの余白
+theme-editor-metric-control-corners = コントロールの角
+theme-editor-metric-window-corners = ウィンドウの角
+theme-editor-metric-menu-corners = メニューの角
+theme-editor-your-name = あなたの名前
+theme-editor-start-color = 開始色
+theme-editor-end-color = 終了色
+theme-editor-optional = 任意
+theme-editor-image-fit = 画像の配置
+theme-editor-my-theme = マイテーマ
+window-close = 閉じる
+window-maximize = 最大化
+window-restore = 元に戻す
+extensions-ui-create-theme = テーマを作成
+extensions-ui-import-package = パッケージをインポート…
+extensions-ui-default-description = 会話に新しいツールを追加します。
+extensions-ui-install-theme = テーマをインストール
+extensions-ui-use-theme = テーマを使用
+extensions-ui-edit-theme = テーマを編集
+extensions-ui-preview-not-loaded = プレビューは読み込まれていません
+extensions-ui-preview-unavailable = プレビューは利用できません
+settings-account-managed-in-discord = Discord で管理
+archives-kind-public = 公開
+archives-kind-joined-private = 参加済みのプライベート
+archives-kind-private = プライベート
+typing-verb = {" "}が入力中…
+typing-someone = 誰かが入力中…
+typing-people = { $count } 人が入力中…
+typing-and = {" "}と{" "}
+typing-and-others = {" "}他 { $count } 人
+notifications-friend-requests = フレンドリクエスト { $count } 件
+notifications-message-requests = メッセージリクエスト { $count } 件
+embeds-open-video = 動画を開く…
+forum-settings-select-emoji = 絵文字を選択
+rich-presence-artwork-placeholder = アートワークは適用時に解決されます。この下書きプレビューではプレースホルダーを使用しています。
+rich-presence-empty-title = ここにアクティビティが表示されます
+rich-presence-empty-detail = アプリケーション ID とアクティビティ名を入力して、プレビューを選択してください。
+rich-presence-sharing-off = アクティビティの共有はオフです。プレゼンスを公開するには、設定 > 登録済みのゲームで有効にしてください。
+rich-presence-offline-demo = オフラインデモです。何も公開されません。
+rich-presence-offline = オフラインです。保存したアクティビティは接続を待っています。
+rich-presence-enable-sharing = 設定 > 登録済みのゲームでアクティビティの共有を有効にしてください。「オンライン状態を隠す」にするとアクティビティは非表示になります。
+rich-presence-party = パーティー: { $current } / { $max }
+rich-presence-timer-elapsed = 開始からの経過時間です。編集を適用してもタイマーは維持されます。
+rich-presence-timer-local-day = タイマーは現地時間の午前 0 時に開始します。
+proxy-auth-title = プロキシ認証
+proxy-auth-detail = 認証情報は Serein の OS 認証情報ストアに保存され、プラグインと共有されることはありません。認証情報を保存する前にプロキシ URL を適用してください。
+proxy-auth-http-warning = HTTP プロキシ認証は暗号化されていません。プロキシへの接続を監視できる人は誰でもこの認証情報を取得できます。暗号化された認証には HTTPS プロキシを使用してください。
+proxy-auth-save = 認証情報を保存
+proxy-auth-choose-url-mode = プロキシ認証を設定するには URL モードを選択してください。
+proxy-auth-remove = 保存した認証情報を削除
+attachments-gallery-previous = 前へ (←)
+attachments-gallery-next = 次へ (→)
+search-jump = ジャンプ
+pending-sending-message = メッセージを送信中…
+slash-builtin-gif = アニメーション GIF を検索します。
+slash-builtin-me = テキストを強調して表示します。
+slash-builtin-msg = ユーザーにメッセージを送ります。
+slash-builtin-shrug = メッセージに肩をすくめる顔文字を追加します。
+slash-builtin-spoiler = テキストをネタバレ記号で囲みます。
+slash-builtin-sticker = ステッカーを検索します。
+slash-builtin-tableflip = メッセージにちゃぶ台返しの顔文字を追加します。
+slash-builtin-unflip = ちゃぶ台を元に戻します。
+slash-commands-built-in = 組み込み
+slash-commands-all-commands = すべてのコマンド
+slash-commands-waiting-for-application = アプリケーションを待っています…
+slash-commands-unavailable-arguments-kept = このコマンドは利用できません。入力した引数は保持されます。
+slash-commands-optional-detail = { $detail } · 任意
+slash-commands-no-commands-match = 一致するコマンドはありません
+keybinds-already-bound = すでに { $action } に割り当てられています。
+keybind-action-show-keyboard-shortcuts-list = キーボードショートカット一覧を表示
+keybind-action-switch-conversation = 会話を切り替える
+keybind-action-search-current-conversation = 現在の会話を検索
+keybind-action-close-settings-or-dialog = 設定またはダイアログを閉じる
+keybind-action-navigate-back = 戻る
+keybind-action-navigate-forward = 進む
+keybind-action-previous-channel = 前のチャンネル
+keybind-action-next-channel = 次のチャンネル
+keybind-action-previous-unread-channel = 前の未読チャンネル
+keybind-action-next-unread-channel = 次の未読チャンネル
+keybind-action-previous-server = 前のサーバー
+keybind-action-next-server = 次のサーバー
+keybind-action-mark-channel-as-read = チャンネルを既読にする
+keybind-action-open-emoji-picker = 絵文字ピッカーを開く
+keybind-action-open-gif-picker = GIF ピッカーを開く
+keybind-action-open-sticker-picker = ステッカーピッカーを開く
+keybind-action-send-message = メッセージを送信
+keybind-action-insert-new-line = 改行を挿入
+keybind-action-edit-last-editable-message = 最後の編集可能なメッセージを編集
+keybind-action-bold = 太字
+keybind-action-italic = 斜体
+keybind-action-underline = 下線
+keybind-action-strikethrough = 取り消し線
+keybind-action-inline-code = インラインコード
+keybind-action-code-block = コードブロック
+keybind-action-spoiler = ネタバレ
+keybind-action-push-to-talk = プッシュトゥトーク
+keybind-action-push-to-mute = プッシュトゥミュート
+keybind-action-toggle-mute = ミュートを切り替え
+keybind-action-toggle-deafen = スピーカーミュートを切り替え
+keybind-action-copy-issue-diagnostics = 不具合診断情報をコピー
 
 # Context: folded_messages
 timeline-folded-blocked-messages = ブロックしたメッセージ{ $count }件
@@ -4963,3 +5258,915 @@ timeline-folded-ignored-messages = 無視したメッセージ{ $count }件
 timeline-folded-messages-show = メッセージを表示
 # Context: folded_messages
 timeline-folded-messages-hide = メッセージを非表示
+avatars-group-label = グループ { $name }
+avatars-server-label = サーバー { $name }
+avatars-view-profile = { $name } のプロフィールを表示
+channel-permissions-role-fallback = 役割 { $id }
+channel-permissions-member-fallback = メンバー { $id }
+markdown-code-block-label = コードブロック: { $code }
+markdown-code-block-label-language = コードブロック ({ $language }): { $code }
+markdown-emoji-details = 絵文字の詳細を表示: { $name }
+mentions-role-label = @{ $name }、役割
+mentions-emoji-from-server = { $server } の { $name }
+timeline-earlier-message-view-original = 以前のメッセージ · 元のメッセージを表示
+timeline-unsupported-message-type = 未対応のメッセージの種類 { $kind } · プレビューは利用できません
+timeline-poll-preview-unavailable = 投票 · プレビューは利用できません
+timeline-sticker-preview-unavailable = ステッカー · プレビューは利用できません
+timeline-components-preview-unavailable = コンポーネント · プレビューは利用できません
+forum-settings-change-emoji = 絵文字を変更
+keybinds-unassigned = 未割り当て
+local-time-a-few-seconds = 数秒
+local-time-a-minute = 1 分
+local-time-minutes = { $count } 分
+local-time-an-hour = 1 時間
+local-time-hours = { $count } 時間
+local-time-a-day = 1 日
+local-time-days = { $count } 日
+local-time-a-month = 1 か月
+local-time-months = { $count } か月
+local-time-a-year = 1 年
+local-time-years = { $count } 年
+local-time-in = { $amount }後
+local-time-ago = { $amount }前
+server-admin-error-emoji-preparing = 現在の絵文字画像の準備またはアップロードが完了するまでお待ちください。
+server-admin-error-finish-uploads = まず現在のアップロードを完了してください。一度に選択できる画像は 10 枚までです。
+server-admin-error-unsaved-navigation = 会話を開く前に、サーバー設定の変更を保存または破棄してください。
+server-admin-error-emoji-limits = 選択した画像が絵文字のアップロード上限を超えています。
+server-admin-error-emoji-upload = この絵文字はアップロードできません。名前、空き枠、権限を確認してください。
+server-admin-prune-members-removed = { $count } 人のメンバーが削除されます。
+server-roles-error-move = この役割は移動できません。役割を再読み込みして権限を確認してください。
+server-roles-error-save = この役割を保存できませんでした。名前、権限、役割の階層を確認してください。
+server-roles-error-members = 役割のメンバーを読み込めませんでした。再読み込みするか、検索を変更してもう一度お試しください。
+server-roles-manage-members-count = メンバーを管理 ({ $count })
+server-settings-error-icon-too-large = 準備したアイコンが大きすぎます。
+server-settings-error-invalid-profile = サーバー名は 2〜100 文字、説明は 300 文字以内とし、制御文字を含まない有効な特徴を使用してください。
+server-settings-error-save = 変更を保存できませんでした。選択したチャンネルを確認するか、再接続するか、サーバー設定を再読み込みしてもう一度お試しください。
+slash-commands-error-free-draft-space = コマンドを選ぶ前に下書きの空きを確保してください。
+slash-commands-matching = /{ $query } に一致するコマンド
+channel-menu-preferences-full = 保存済みのチャンネル設定がいっぱいです。お気に入りやピン留めを削除するか、カテゴリーを展開してください。
+channel-menu-updating-settings = チャンネル設定を更新中…
+channel-menu-action-not-started = チャンネルの操作を開始できませんでした。
+server-integrations-error-update = 連携を更新できませんでした。権限と接続を確認してから再読み込みしてください。
+server-integrations-webhook-count = Webhook { $count } 件
+server-integrations-webhook = Webhook
+server-integrations-unknown-channel = 不明なチャンネル
+group-menu-error-icon-too-large = グループアイコンがサイズ上限を超えています
+join-server-error-icon-too-large = 準備したアイコンが大きすぎます
+server-stickers-error-too-large = 準備したステッカーが 512 KB を超えています
+components-button-fallback = ボタン
+embeds-soundcloud-track = SoundCloud のトラック
+guild-folders-server-folder = サーバーフォルダ
+profiles-activity-artwork = { $name } のアクティビティのアートワーク
+profiles-activity-remaining = 残り { $time }
+profiles-game-fallback = ゲーム { $id }
+profiles-webhook = Webhook
+profiles-close = 閉じる
+profiles-activity-badge = アクティビティバッジ
+profiles-server-tag-badge = サーバータグバッジ
+composer-game-icon = ゲーム
+screen-source-kind-screen = 画面
+screen-source-kind-window = ウィンドウ
+screen-source-kind-system-dialog = システムの許可ダイアログ
+search-filters-error-choose-user = 候補からユーザーを選択してください。
+search-filters-error-choose-channel = 候補からチャンネルを選択してください。
+search-filters-error-date = 日付は YYYY-MM-DD 形式で、2015 年 1 月 1 日以降を入力してください。
+stickers-recently-used = 最近使用したもの
+switcher-friend = フレンド
+server-invites-uses-unknown = 不明
+server-audit-log-unknown-time = 不明な時刻
+server-audit-log-today = 今日
+server-audit-log-yesterday = 昨日
+server-audit-log-date-at-time = { $date } { $time }
+server-audit-log-reason = 理由: { $reason }
+server-audit-log-with-code = コード { $code }
+server-audit-log-for-channel = チャンネル #{ $channel } 用
+server-audit-log-unlimited-uses = 使用回数無制限
+server-audit-log-limited-uses = 使用回数の上限 { $count } 回
+server-audit-log-never-expires = 無期限
+server-audit-log-expires-days = { $count } 日後に期限切れ
+server-audit-log-expires-hours = { $count } 時間後に期限切れ
+server-audit-log-expires-seconds = { $count } 秒後に期限切れ
+server-audit-log-temporary-membership-on = 一時メンバーシップ: オン
+server-audit-log-temporary-membership-off = 一時メンバーシップ: オフ
+server-audit-log-removed = { $field } を削除: { $value }
+server-audit-log-not-provided = 未指定
+server-audit-log-none = なし
+theme-editor-error-name-and-creator = 保存する前にテーマ名と作成者名を追加してください。
+theme-editor-error-license-and-version = 保存する前にライセンスとバージョンを追加してください。
+theme-editor-error-check-license = ライセンス、バージョン、任意のソース URL を確認してください。
+theme-editor-error-color-value = 強調表示された色の値を修正してください。
+theme-editor-error-opacity = 画像とセクションの不透明度は 0% 〜 100% の範囲にしてください。
+theme-editor-error-gradient-value = 強調表示されたグラデーションの値を修正してください。
+theme-editor-error-remaining = 保存する前に残りのテーマ設定を確認してください。
+theme-editor-color-window-background = ウィンドウの背景
+theme-editor-color-sidebar = サイドバー
+theme-editor-color-message-area = メッセージエリア
+theme-editor-color-cards = カードとメッセージ入力欄
+theme-editor-color-hover = ホバー
+theme-editor-color-selection = 選択
+theme-editor-color-borders = 枠線
+theme-editor-color-headings = 見出し
+theme-editor-color-body-text = 本文
+theme-editor-color-secondary-text = 補足テキスト
+theme-editor-color-links = リンク
+theme-editor-color-accent = アクセント
+theme-editor-color-text-on-accent = アクセント上のテキスト
+theme-editor-color-success = 成功
+theme-editor-color-warning = 警告
+theme-editor-color-danger = エラーと危険
+theme-editor-color-mention-background = メンションの背景
+theme-editor-color-mention-text = メンションのテキスト
+voice-stop-watching-this-stream = この配信の視聴をやめる
+voice-connecting-to-stream = 配信に接続中…
+voice-suppression-auto-hint = DeepFilterNet を使用し、このデバイスの負荷が高すぎる場合は RNNoise を使用します。
+voice-suppression-fell-back = RNNoise が有効です。このデバイスは DeepFilterNet を使うには負荷が高すぎます。
+voice-screen-share-requirements = 画面共有には、対応するデスクトップでの接続中の通話とビデオ権限が必要です。
+voice-direct-message = ダイレクトメッセージ
+markdown-unknown-game = 不明なゲーム ({ $id })
+markdown-user-fallback = ユーザー { $id }
+markdown-copy-code = コードをコピー
+markdown-code-copied = コピーしました
+mentions-unknown-channel = 不明なチャンネル ({ $id })
+pending-uploading-file = { $name } をアップロード中
+pending-uploading-files = { $count } 個のファイルをアップロード中
+pending-preparing-upload-size = アップロードを準備中 · { $size }
+pending-preparing-upload = アップロードを準備中…
+timeline-new-messages-divider = 新着メッセージ
+timeline-message-label = { $name } のメッセージ。Tab キーで操作を表示します。
+timeline-message-label-mentioned = { $name } のメッセージ。あなたへのメンションを含みます。Tab キーで操作を表示します。
+extensions-capability-api-proxy = アカウント全体で Discord REST API をプロキシ経由で送信する (通話とメディアを除く)
+extensions-capability-rich-presence = アクティビティの共有が有効なときにカスタムアクティビティを公開する
+extensions-capability-image-sharing = 絵文字とステッカーの画像を添付ファイルとして明示的に選択できるようにする
+extensions-capability-appearance = アプリの色、文字、コントロールのスタイルをカスタマイズする
+extensions-capability-message-events = 開いている会話のライブメッセージイベントとテキストを読み取る
+extensions-capability-selected-message = 操作のために選択したメッセージを読み取る
+extensions-capability-context-menus = ユーザー、チャンネル、サーバー、役割のメニューに操作を追加する
+extensions-capability-interface-tweaks = インターフェースの一部の見た目や動作を変更する
+extensions-capability-interface-ui = メインのペインをプラグイン独自の行リストに置き換える
+extensions-capability-start-screen = サインイン前に、このデバイスのスタート画面のロゴとテキストをプラグインの画像とテキストに置き換える
+extensions-capability-local-messages = 現在の会話に非公開のメッセージプレビューを表示する
+extensions-capability-background-effects = 毎回確認せずに通知とミュートの設定を変更する
+extensions-capability-message-alternatives = 元に戻す切り替え付きで代替テキストを表示する。メッセージイベントと併用すると、開いている会話で表示されたテキストを読み取る
+extensions-capability-composer = 下書きを読み取り、テキストの変更を提案する
+extensions-capability-composer-status = 下書きの変更を読み取り、入力欄の横に短いステータステキストを表示する
+extensions-capability-storage = このアカウント用に最大 1 MiB のローカルデータを保存する
+extensions-capability-app-context = アカウントと現在の会話の詳細を読み取る
+extensions-capability-account-profile = 自己紹介や代名詞を含む、読み込み済みのプロフィールを読み取る
+extensions-capability-guild-directory = 読み込み済みのサーバー名と識別子を読み取る
+extensions-capability-channel-details = 現在のチャンネルのメタデータ、受信者、権限を読み取る
+extensions-capability-data-events = 個別に許可したアカウントと会話のデータの変更を受け取る
+extensions-capability-message-content = 読み込み済みの埋め込みテキスト、ステッカー、メッセージ参照のメタデータを読み取る
+extensions-capability-forum-data = 読み込み済みのフォーラムとスレッドの概要を読み取る
+extensions-capability-conversation-activity = 現在入力中のユーザーと読み込み済みのピン留めを読み取り、リアクションを監視する
+extensions-capability-channel-metadata = 読み込み済みのチャンネルのトピック、カテゴリー、スレッドの詳細、権限を読み取る
+extensions-capability-member-details = 読み込み済みのサーバーメンバー、役割、サーバープロフィールを読み取る
+extensions-capability-channel-directory = 読み込み済みで閲覧可能な会話の一覧を読み取る
+extensions-capability-message-details = 読み込み済みのメッセージの返信、メンション、添付ファイルのメタデータ、リアクションを読み取る
+extensions-capability-relationships = 読み込み済みのフレンド、リクエスト、ブロック中および無視中のユーザーを読み取る
+extensions-capability-timeline = 開いている会話の読み込み済みメッセージを読み取る
+extensions-capability-members = 開いている会話の読み込み済みメンバーを読み取る
+extensions-capability-presence = 読み込み済みのユーザーのオンライン状態を読み取る
+extensions-capability-voice-state = 通話の状態と、表示可能なボイスチャンネルにいる人の名前、ミュート、スピーカーミュート、発言状態を読み取る
+extensions-capability-read-state = 開いている会話の未読数とメンション数を読み取る
+extensions-capability-local-settings = ローカルの閲覧設定を読み取り、承認が必要な変更を提案する
+extensions-capability-notification-settings = ローカルのサウンドと通知の設定を読み取り、承認が必要な変更を提案する
+extensions-capability-message-send = 承認が必要なメッセージ送信を提案する
+extensions-capability-message-manage = 承認が必要なメッセージの編集、削除、ピン留めを提案する
+extensions-capability-reactions-control = 承認が必要な自分のリアクションの追加や削除を提案する
+extensions-capability-read-state-control = 承認が必要な会話の既読・未読の変更を提案する
+extensions-capability-threads-control = 承認が必要なスレッドやフォーラム投稿の作成と管理を提案する
+extensions-capability-channel-control = 承認が必要なチャンネル、カテゴリー、グループ会話、ミュートの変更を提案する
+extensions-capability-server-control = 承認が必要なサーバー設定、招待、絵文字、メンバーシップの変更を提案する
+extensions-capability-role-control = 承認が必要なサーバーの役割の変更を提案する
+extensions-capability-moderation-control = 承認が必要なメンバーの役割、ニックネーム、キック、整理の操作を提案する
+extensions-capability-media-control = 承認が必要なカメラ、画面共有、ローカルメディアデバイスの変更を提案する
+extensions-capability-action-feedback = 確認済みのアプリ操作が Serein に受け入れられたかどうかを受け取る
+extensions-capability-data-queries = 範囲を限定した検索、ピン留め、スレッド、メンバー、プロフィール、GIF の結果を要求して読み取る
+extensions-capability-messaging-settings = アカウントのメッセージのプライバシー設定を読み取り、承認が必要な変更を提案する
+extensions-capability-guild-folders = サーバーフォルダを読み取り、承認が必要な変更を提案する
+extensions-capability-relationship-control = 承認が必要なフレンド、ブロック、ニックネーム、メモの変更を提案する
+extensions-capability-account-control = 自分のオンライン状態とアクティビティ共有の設定を読み取り、承認が必要なアカウントの変更を提案する
+extensions-capability-audio-settings = 音声設定を読み取り、承認が必要な音声設定、参加者と配信の音量の変更を提案する
+extensions-capability-voice-connect = 承認が必要な通話への参加、呼び出し、拒否を提案する
+extensions-capability-camera-control = 承認が必要なカメラのオン・オフを提案する
+extensions-capability-navigation = 会話、プロフィール、検索、アプリ画面を開くことを提案する
+extensions-capability-local-notices = 承認が必要なローカル通知を提案する
+extensions-capability-clipboard-write = 承認が必要なクリップボードへのテキストのコピーを提案する
+extensions-capability-voice-control = 承認が必要な通話のミュート、スピーカーミュート、退出、配信の視聴を提案する
+extensions-capability-app-events = 有効な間、アプリのライフサイクルと画面移動のイベントを受け取る
+extensions-capability-deleted-messages = 有効な間、読み込み済みの削除されたメッセージをセッションのメモリに保持する
+extensions-capability-external-navigation = 承認が必要な外部 HTTPS リンクをブラウザで開くことを提案する
+extension-app-true = はい
+extension-app-false = いいえ
+extension-app-on = オン
+extension-app-off = オフ
+extension-app-none = なし
+extension-app-request-message-search =
+    現在の会話で次を検索:
+    { $query }
+extension-app-request-pins = 現在の会話のピン留めメッセージを読み込む
+extension-app-request-member-search =
+    チャンネル { $channel } のメンバーから次を検索:
+    { $query }
+extension-app-request-profile = ユーザー { $user } のプロフィールを読み込む
+extension-app-request-gif-results = { $query } の GIF の結果を読み込む
+extension-app-request-gif-categories = GIF のカテゴリーを読み込む
+extension-app-set-messaging-settings = アカウントのメッセージのプライバシー設定を変更する
+extension-app-set-guild-folders = アカウントのサーバーフォルダの配置を置き換える
+extension-app-open-join-server = 招待 { $invite } のサーバー参加画面を開く
+extension-app-send-server-invite = サーバー { $server } への招待をフレンド { $user } に送る
+extension-app-open-group-editor = チャンネル { $channel } のグループ会話の設定を開く
+extension-app-open-external-link =
+    この外部 URL をブラウザで開く:
+    { $url }
+extension-app-send-message =
+    チャンネル { $channel } にメッセージを送信:
+    { $content }
+extension-app-send-reply =
+    チャンネル { $channel } のメッセージ { $message } に返信 (投稿者へのメンション: { $mention }):
+    { $content }
+extension-app-send-sticker = ステッカー { $sticker } をチャンネル { $channel } に送信
+extension-app-forward-message =
+    チャンネル { $channel } のメッセージ { $message } を転送: { $targets }
+    メモ: { $note }
+extension-app-edit-message =
+    チャンネル { $channel } のメッセージ { $message } を次の内容に置き換える:
+    { $content }
+extension-app-delete-message = チャンネル { $channel } のメッセージ { $message } を完全に削除します。この操作は元に戻せません。
+extension-app-add-reaction = チャンネル { $channel } のメッセージ { $message } にリアクション { $emoji } を追加
+extension-app-remove-reaction = チャンネル { $channel } のメッセージ { $message } から自分のリアクション { $emoji } を削除
+extension-app-pin-message = チャンネル { $channel } のメッセージ { $message } をピン留め
+extension-app-unpin-message = チャンネル { $channel } のメッセージ { $message } のピン留めを解除
+extension-app-mark-read = チャンネル { $channel } をメッセージ { $message } まで既読にする
+extension-app-mark-unread = チャンネル { $channel } をメッセージ { $message } から未読にする
+extension-app-mark-channel-read = チャンネル { $channel } を既読にする
+extension-app-mark-server-read = サーバー { $server } を既読にする
+extension-app-jump-to-unread = 現在の会話の未読メッセージを開く
+extension-app-create-thread =
+    チャンネル { $channel } にスレッドを作成:
+    { $name }
+    最初のメッセージ: { $starter }
+extension-app-create-forum-post =
+    チャンネル { $channel } に投稿を公開:
+    { $title }
+    { "" }
+    { $content }
+extension-app-archive-thread = スレッド { $thread } をアーカイブ
+extension-app-unarchive-thread = スレッド { $thread } のアーカイブを解除
+extension-app-lock-thread = スレッド { $thread } をロック
+extension-app-unlock-thread = スレッド { $thread } のロックを解除
+extension-app-follow-thread = スレッド { $thread } をフォロー
+extension-app-unfollow-thread = スレッド { $thread } のフォローを解除
+extension-app-pin-forum-post = フォーラム投稿 { $thread } をピン留め
+extension-app-unpin-forum-post = フォーラム投稿 { $thread } のピン留めを解除
+extension-app-rename-thread =
+    スレッド { $thread } の名前を変更:
+    { $name }
+extension-app-open-friend-dm = フレンド { $user } とのダイレクトメッセージを開く
+extension-app-set-friend-nickname =
+    フレンド { $user } のニックネームを設定 (空にすると消去):
+    { $text }
+extension-app-set-user-note =
+    ユーザー { $user } のメモを置き換える (空にすると消去):
+    { $text }
+extension-app-add-friend =
+    次のユーザーにフレンドリクエストを送信:
+    { $username }
+extension-app-remove-friend = ユーザー { $user } をフレンドから削除
+extension-app-accept-friend-request = ユーザー { $user } からのフレンドリクエストを承認
+extension-app-reject-friend-request = ユーザー { $user } からのフレンドリクエストを拒否
+extension-app-block-user = ユーザー { $user } をブロック
+extension-app-unblock-user = ユーザー { $user } のブロックを解除
+extension-app-enable-activity-sharing = 検出したゲームアクティビティの共有を有効にする
+extension-app-disable-activity-sharing = 検出したゲームアクティビティの共有を無効にする
+extension-app-change-profile = Discord のプロフィールを変更:
+extension-app-display-name = 表示名
+extension-app-bio = 自己紹介 (空にすると消去)
+extension-app-pronouns = 代名詞 (空にすると消去)
+extension-app-accent-color = アクセントカラー
+extension-app-clear-display-name = 表示名を消去
+extension-app-clear-accent-color = アクセントカラーを消去
+extension-app-change-status = ステータスを変更:
+extension-app-status = ステータス
+extension-app-custom-status = カスタムステータス (空にすると消去)
+extension-app-clear-after = 消去までの秒数 (0 は消去しない)
+extension-app-change-audio-settings = デバイスの音声設定を変更:
+extension-app-input-gain = 入力ゲイン (%)
+extension-app-output-gain = 出力ゲイン (%)
+extension-app-push-to-talk = プッシュトゥトーク
+extension-app-input-profile = 入力プロファイル
+extension-app-noise-suppression = ノイズ抑制
+extension-app-suppression-strength = 抑制の強さ
+extension-app-echo-cancellation = エコーキャンセル
+extension-app-automatic-gain = 自動ゲイン調整
+extension-app-microphone-sensitivity = マイク感度 (dBFS)
+extension-app-microphone-always-open = マイク感度: 常にオン
+extension-app-change-participant-audio = 参加者 { $user } のローカル音声を変更:
+extension-app-volume = 音量 (%)
+extension-app-locally-muted = ローカルでミュート
+extension-app-change-stream-audio = 画面共有のローカル音声を変更:
+extension-app-muted = ミュート
+extension-app-watch-stream = 参加者 { $user } の現在の配信を視聴
+extension-app-stop-watching = 現在の配信の視聴をやめる
+extension-app-decline-call = チャンネル { $channel } の着信を拒否
+extension-app-join-voice =
+    チャンネル { $channel } のボイスに参加
+    受信者を呼び出す: { $ring }
+    マイクのミュート: { $muted }
+    スピーカーミュート: { $deafened }
+    マイクのミュートを解除した状態で参加すると音声が送信される場合があります。通話を切り替えるには、ネイティブの切り替え確認も必要です。
+extension-app-enable-camera = 現在の通話でカメラを有効にします。映像は通話の参加者と共有されます。
+extension-app-disable-camera = 現在の通話でカメラを無効にする
+extension-app-open-attachment-picker = システムのファイル選択画面を開いてチャンネル { $channel } にファイルを添付
+extension-app-unchanged = 変更なし
+extension-app-select-audio-devices =
+    ローカルの音声デバイスを選択
+    マイク: { $input }
+    スピーカー: { $output }
+extension-app-refresh-media-devices = ローカルのマイク、スピーカー、カメラを更新
+extension-app-select-camera = ローカルのカメラを選択: { $device }
+extension-app-system-default = システムのデフォルト
+extension-app-open-screen-share-picker = 現在の通話のネイティブ画面共有選択画面を開く
+extension-app-stop-screen-share = 現在の通話で画面の共有を停止する
+extension-app-channel-mute-off = チャンネル { $channel } のミュートをオフにする
+extension-app-channel-mute-forever = チャンネル { $channel } を無期限でミュートする
+extension-app-channel-mute-seconds = チャンネル { $channel } を { $seconds } 秒間ミュートする
+extension-app-channel-notifications = チャンネル { $channel } の通知レベルを { $level } に設定
+extension-app-hide-muted-channels = サーバー { $server } のミュート中のチャンネルを非表示にする
+extension-app-show-muted-channels = サーバー { $server } のミュート中のチャンネルを表示する
+extension-app-notify-all = すべてのメッセージを通知
+extension-app-notify-mentions = メンションのみ通知
+extension-app-notify-nothing = 何も通知しない
+extension-app-notify-default = サーバーのデフォルト通知を使用
+extension-app-mute = ミュート
+extension-app-unmute = ミュート解除
+extension-app-suppress-everyone = @everyone と @here を抑制
+extension-app-allow-everyone = @everyone と @here を許可
+extension-app-suppress-roles = 役割のメンションを抑制
+extension-app-allow-roles = 役割のメンションを許可
+extension-app-server-notifications = サーバー { $server }: { $changes }
+extension-app-create-channel =
+    サーバー { $server } に { $kind } チャンネルを作成:
+    { $name }
+extension-app-create-category =
+    サーバー { $server } にカテゴリーを作成:
+    { $name }
+extension-app-duplicate-channel =
+    チャンネル { $channel } を次の名前で複製:
+    { $name }
+extension-app-edit-channel =
+    チャンネル { $channel } を編集:
+    名前: { $name }
+    トピック: { $topic }
+extension-app-delete-channel = チャンネル { $channel } を完全に削除します。この操作は元に戻せません。
+extension-app-move-channel = チャンネル { $channel } を親 { $parent } の位置 { $position } に移動
+extension-app-automatic = 自動
+extension-app-create-server-invite =
+    サーバー { $server } の招待を作成
+    チャンネル: { $channel }
+    有効期限: { $seconds } 秒後
+    最大使用回数: { $uses }
+    一時メンバーシップ: { $temporary }
+extension-app-leave-server = サーバー { $server } から退出します。アカウントからこのサーバーが削除されます。
+extension-app-update-server-settings = サーバー { $server } の設定を変更
+extension-app-create-role = サーバー { $server } に役割を作成: { $name }
+extension-app-new-role = 新しい役割
+extension-app-edit-role = サーバー { $server } の役割 { $role } を編集
+extension-app-delete-role = サーバー { $server } から役割 { $role } を完全に削除します。この操作は元に戻せません。
+extension-app-move-role = サーバー { $server } の役割 { $role } を位置 { $position } に移動
+extension-app-assign-member-role = サーバー { $server } のメンバー { $user } に役割 { $role } を付与
+extension-app-remove-member-role = サーバー { $server } のメンバー { $user } から役割 { $role } を削除
+extension-app-set-member-nickname =
+    サーバー { $server } でのメンバー { $user } のニックネームを設定:
+    { $nickname }
+extension-app-kick-member = サーバー { $server } からメンバー { $user } をキックします。すぐにアクセスできなくなります。
+extension-app-prune-members = サーバー { $server } で { $days } 日間非アクティブなメンバーを整理
+extension-app-preview-prune-members = サーバー { $server } で { $days } 日間非アクティブなメンバーの整理をプレビュー
+extension-app-show-member-list = サーバー { $server } のメンバーリストを表示
+extension-app-hide-member-list = サーバー { $server } のメンバーリストを非表示
+extension-app-rename-emoji = サーバー { $server } の絵文字 { $emoji } の名前を { $name } に変更
+extension-app-delete-emoji = サーバー { $server } から絵文字 { $emoji } を完全に削除します。この操作は元に戻せません。
+extension-app-leave-group = グループ会話 { $channel } から退出
+extension-app-rename-group =
+    グループ会話 { $channel } の名前を変更:
+    { $name }
+extension-app-close-dm = ダイレクト会話 { $channel } を閉じる
+extension-app-mute-conversation = 会話 { $channel } をミュート
+extension-app-unmute-conversation = 会話 { $channel } のミュートを解除
+extension-app-navigate = チャンネル { $channel } を開く
+extension-app-home = フレンド / ホームを開く
+extension-app-open-profile = ユーザー { $user } のプロフィールを開く
+extension-app-jump-to-message = チャンネル { $channel } のメッセージ { $message } を開く
+extension-app-search =
+    この会話で次を検索:
+    { $query }
+extension-app-notice =
+    次のローカル通知を表示:
+    { $text }
+extension-app-copy-text =
+    クリップボードのテキストを次の内容に置き換える:
+    { $text }
+extension-app-set-voice = 現在の通話を { $muted }、{ $deafened } に設定
+extension-app-muted-state = ミュート
+extension-app-unmuted-state = ミュート解除
+extension-app-deafened-state = スピーカーミュート
+extension-app-undeafened-state = スピーカーミュート解除
+extension-app-leave-voice = 現在の音声通話から退出
+extension-app-change-local-settings = ローカルの閲覧設定を変更:
+extension-app-zoom = ズーム
+extension-app-sidebar-width = サイドバーの幅
+extension-app-show-members = メンバーを表示
+extension-app-animate-gifs = GIF をアニメーション表示
+extension-app-smooth-scrolling = スムーズスクロール
+extension-app-hide-media-links = メディアリンクを非表示
+extension-app-scroll-speed = スクロール速度
+extension-app-change-notification-settings = ローカルの通知設定を変更:
+extension-app-sound-volume = サウンドの音量
+extension-app-sound-new-message = 新着メッセージのサウンド
+extension-app-sound-current-channel = 現在のチャンネルのサウンド
+extension-app-sound-incoming-ring = 着信音
+extension-app-sound-outgoing-ring = 発信音
+extension-app-sound-disable = サウンドを無効にする
+extension-app-sound-unread-badge = 未読バッジ
+extension-app-sound-mute = ミュートのサウンド
+extension-app-sound-unmute = ミュート解除のサウンド
+extension-app-sound-deafen = スピーカーミュートのサウンド
+extension-app-sound-undeafen = スピーカーミュート解除のサウンド
+extension-app-sound-camera-on = カメラオンのサウンド
+extension-app-sound-screen-share = 画面共有のサウンド
+extension-app-sound-user-join = ユーザー参加のサウンド
+extension-app-sound-user-leave = ユーザー退出のサウンド
+extension-app-apply-delete-message = 適用: メッセージを削除
+extension-app-apply-send-message = 適用: メッセージを送信
+extension-app-apply-join-call = 適用: 通話に参加
+extension-app-apply-enable-camera = 適用: カメラを有効にする
+extension-app-apply-open-external-link = 適用: 外部リンクを開く
+extension-app-apply-confirm-action = 適用: 操作を確定
+extension-app-apply-copy-text = 適用: テキストをコピー
+extension-app-apply-show-notice = 適用: 通知を表示
+extension-app-apply-change-call-audio = 適用: 通話の音声を変更
+extension-app-apply-leave-call = 適用: 通話から退出
+extension-app-apply-change-settings = 適用: 設定を変更
+extension-app-apply-change-notifications = 適用: 通知を変更
+extension-app-apply-search = 適用: 検索
+extension-app-apply-open-view = 適用: 画面を開く
+extension-app-open-view-friends = フレンド / ホームを開く
+extension-app-open-view-search = 会話の検索を開く
+extension-app-open-view-pins = ピン留めメッセージを開く
+extension-app-open-view-members = 会話のメンバーを開く
+extension-app-open-view-threads = スレッドを開く
+extension-app-open-view-settings = 一般設定を開く
+extension-app-open-view-account = アカウント設定を開く
+extension-app-open-view-profile-settings = プロフィール設定を開く
+extension-app-open-view-appearance = 外観の設定を開く
+extension-app-open-view-messaging-permissions = メッセージの許可設定を開く
+extension-app-open-view-notifications = 通知設定を開く
+extension-app-open-view-activity = アクティビティ設定を開く
+extension-app-open-view-extensions = 拡張機能の設定を開く
+extension-app-open-view-themes = テーマ設定を開く
+extension-app-open-view-voice-settings = 音声設定を開く
+extension-app-open-view-keybinds = キーボードショートカットの設定を開く
+extension-app-open-view-storage = データとプライバシーの設定を開く
+extension-app-open-view-updates = アップデート設定を開く
+extension-app-background-change-failed = { $plugin } からのバックグラウンドの変更は適用されませんでした: { $error }
+extensions-ui-menu-action-discarded = アカウントが変更されたため、メニューの操作は破棄されました。
+extensions-ui-background-changes-dropped = { $id } からのバックグラウンドの変更は破棄されました: 待機中の変更が多すぎます
+extensions-ui-result-discarded = 会話または下書きが変更されたため、結果は破棄されました。
+extensions-ui-busy = 拡張機能は処理中です。現在の操作が完了してからもう一度お試しください。
+extensions-ui-disable = 無効にする
+extensions-ui-extension-tool = 拡張ツール
+extensions-ui-rich-presence-subtitle = アクティビティを作成してプレビューし、準備ができたら適用してください。
+extensions-ui-draft-changed = 下書きが変更されたか、提案が下書きの上限を超えています。
+extension-error-invalid-identifier = 無効な識別子です
+extension-error-this-action-is-no-longer-available-refresh-the = この操作は利用できなくなりました。アプリのデータを更新してください
+extension-error-the-friend-is-unavailable-or-server-settings-need = フレンドが利用できないか、サーバー設定の確認が必要です
+extension-error-opening-this-direct-conversation-is-no-longer-available = このダイレクト会話は開けなくなりました
+extension-error-this-user-is-not-available-in-the-current = このユーザーは現在のセッションでは利用できません
+extension-error-invalid-presence-status = 無効なオンライン状態です
+extension-error-system-clock-is-unavailable = システムの時計を利用できません
+extension-error-system-clock-is-out-of-range = システムの時計が範囲外です
+extension-error-expiry-is-out-of-range = 有効期限が範囲外です
+extension-error-invalid-presence-preferences = 無効なオンライン状態の設定です
+extension-error-invalid-microphone-profile = 無効なマイクプロファイルです
+extension-error-invalid-suppression-mode = 無効な抑制モードです
+extension-error-invalid-microphone-processing-settings = 無効なマイク処理設定です
+extension-error-there-is-no-active-voice-call = 進行中の音声通話はありません
+extension-error-this-remote-participant-is-no-longer-in-the = この参加者はもう通話にいません
+extension-error-the-local-participant-mute-limit-has-been-reached = ローカルで参加者をミュートできる上限に達しました
+extension-error-there-is-no-watched-stream = 視聴中の配信はありません
+extension-error-the-selected-conversation-is-no-longer-available = 選択した会話は利用できなくなりました
+extension-error-the-microphone-is-no-longer-available = マイクは利用できなくなりました
+extension-error-the-speaker-device-is-no-longer-available = スピーカーデバイスは利用できなくなりました
+extension-error-the-camera-is-no-longer-available = カメラは利用できなくなりました
+extension-error-screen-sharing-is-unavailable-in-the-current-call = 現在の通話では画面共有を利用できません
+extension-error-there-is-no-active-screen-share = 進行中の画面共有はありません
+extension-error-this-stream-is-no-longer-available = この配信は利用できなくなりました
+extension-error-this-incoming-call-is-no-longer-available = この着信は利用できなくなりました
+extension-error-the-selected-conversation-changed-or-is-no-longer = 選択した会話が変更されたか、アクセスできなくなりました
+extension-error-invalid-custom-emoji-name = 無効なカスタム絵文字名です
+extension-error-invalid-reaction-emoji = 無効なリアクション絵文字です
+extension-error-invalid-pin-cursor = 無効なピン留めカーソルです
+extension-error-the-pin-cursor-changed-request-the-current-page = ピン留めカーソルが変更されました。現在のページをもう一度要求してください
+extension-error-invalid-archive-cursor = 無効なアーカイブカーソルです
+extension-error-this-user-is-not-known-in-the-current = このユーザーは現在のセッションでは不明です
+extension-error-profile-is-unavailable = プロフィールを利用できません
+extension-error-gif-search-is-unavailable = GIF 検索を利用できません
+extension-error-messaging-settings-are-unavailable = メッセージ設定を利用できません
+extension-error-server-folders-are-unavailable = サーバーフォルダを利用できません
+extension-error-the-server-folder-layout-changed-run-the-extension = サーバーフォルダの配置が変更されました。拡張機能をもう一度実行してください
+extension-error-server-administration-is-unavailable-with-the-current-permissions = 現在の権限ではサーバー管理を利用できません
+extension-error-sending-is-unavailable-or-exceeds-the-input-budget = 送信できないか、入力の上限を超えています
+extension-error-replying-is-unavailable-or-exceeds-the-input-budget = 返信できないか、入力の上限を超えています
+extension-error-this-sticker-is-unavailable-in-the-current-conversation = このステッカーは現在の会話では利用できません
+extension-error-this-conversation-is-no-longer-accessible = この会話にはアクセスできなくなりました
+extension-error-marking-this-message-unread-is-unavailable = このメッセージを未読にすることはできません
+extension-error-unread-navigation-is-unavailable = 未読への移動は利用できません
+extension-error-this-action-is-unavailable-with-the-current-permissions = 現在の権限、データ、または保留中の操作により、この操作は利用できません
+extension-error-invalid-permission-allow-mask = 無効な許可権限マスクです
+extension-error-invalid-permission-deny-mask = 無効な拒否権限マスクです
+extension-error-the-server-has-no-accessible-channel = サーバーにアクセス可能なチャンネルがありません
+extension-error-the-server-has-no-manageable-channel = サーバーに管理可能なチャンネルがありません
+extension-error-invalid-channel-kind = 無効なチャンネルの種類です
+extension-error-the-server-has-no-channel-where-invites-can = サーバーに招待を作成できるチャンネルがありません
+extension-error-invalid-permission-mask = 無効な権限マスクです
+extension-error-incomplete-role-patch = 役割の変更内容が不完全です
+extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation = 現在の権限、読み込み済みのデータ、または保留中の操作により、この操作は利用できません
+extension-error-load-this-server-s-settings-before-changing-them = 変更する前にこのサーバーの設定を読み込んでください
+extension-error-unsupported-app-action = 未対応のアプリ操作です
+extension-error-background-changes-are-not-granted-for-this-action = この操作にはバックグラウンドでの変更が許可されていません
+extension-error-the-extension-is-no-longer-enabled = 拡張機能は有効ではなくなりました
+extension-error-the-account-or-conversation-changed-run-the-extension = アカウントまたは会話が変更されました。拡張機能をもう一度実行してください。
+extension-error-the-watched-stream-changed-run-the-extension-again = 視聴中の配信が変更されました。拡張機能をもう一度実行してください。
+extension-error-the-call-changed-run-the-extension-again = 通話が変更されました。拡張機能をもう一度実行してください。
+extension-error-invalid-channel-identifier = 無効なチャンネル識別子です
+extension-error-camera-capture-is-unavailable = カメラを利用できません
+extension-error-no-active-call = 進行中の通話はありません
+extension-error-camera-controls-are-unavailable = カメラの操作は利用できません
+extension-error-the-external-url-is-invalid = 外部 URL が無効です
+extension-error-finish-editing-server-settings-first = 先にサーバー設定の編集を完了してください
+extension-error-search-is-unavailable-while-disconnected = 切断中は検索を利用できません
+extension-error-pinned-messages-are-unavailable = ピン留めメッセージを利用できません
+extension-error-choose-a-conversation-first = 先に会話を選択してください
+extension-error-threads-are-unavailable-in-this-conversation = この会話ではスレッドを利用できません
+extension-error-invalid-user-identifier = 無効なユーザー識別子です
+extension-error-this-search-is-unavailable-or-invalid = この検索は利用できないか無効です
+extension-error-speaking-is-unavailable-in-this-call = この通話では発言できません
+extension-error-call-controls-are-unavailable = 通話の操作は利用できません
+extension-error-this-channel-is-not-readable-in-the-current = このチャンネルは現在のセッションでは閲覧できません
+extension-error-invalid-message-identifier = 無効なメッセージ識別子です
+extension-error-the-voice-call-changed-or-its-controls-are = 音声通話が変更されたか、操作が利用できません。拡張機能をもう一度実行してください。
+app-leave-account-title = このアカウントから離れますか？
+app-leave-session-title = このセッションを終了しますか？
+app-leave-account-message = 保存されたテキストの下書きは切り替え後も残りますが、選択したファイルは選び直す必要があります。このアカウントは切り替え一覧に残ります。
+app-leave-session-message = 保存されたテキストの下書きは終了後も残りますが、選択したファイルは選び直す必要があります。ログアウトするとローカルのアカウントデータが削除されます。
+app-leave-confirm = 破棄して続行
+app-leave-cancel = 作業を続ける
+app-leave-note-theme-changes = 未保存のテーマの変更は破棄されます。
+app-leave-note-forgetting = 保存済みログインの削除が完了するまでお待ちください。
+app-leave-note-extension-cleanup = 閉じる前に拡張機能のデータを削除しています。
+app-leave-note-cache-cleanup = キャッシュされた履歴の削除が保留中です。今閉じると削除されたメッセージがディスクに残る可能性があります。
+sign-in-forget-title = { $name } を削除しますか？
+sign-in-forget-signed-in-message = これはサインイン中のアカウントです。ログアウトされ、このデバイス上の保存済みログイン、キャッシュされた履歴、下書きが削除されます。
+sign-in-forget-message = このデバイス上の保存済みログイン、キャッシュされた履歴、下書きが削除されます。Discord アカウント自体は変更されず、いつでも再びサインインできます。
+sign-in-forget-confirm = アカウントを削除
+sign-in-forget-cancel = 残す
+extension-app-request-public-archives = チャンネル { $channel } の公開アーカイブスレッドを読み込む
+extension-app-request-private-archives = チャンネル { $channel } のプライベートアーカイブスレッドを読み込む
+extension-app-request-joined-private-archives = チャンネル { $channel } の参加済みプライベートアーカイブスレッドを読み込む
+extension-app-open-server-emoji = サーバー { $server } の絵文字設定ページを開く
+extension-app-open-server-members = サーバー { $server } のメンバー設定ページを開く
+extension-app-open-server-roles = サーバー { $server } の役割設定ページを開く
+extension-app-open-server-invites = サーバー { $server } の招待設定ページを開く
+extension-app-open-server-audit-log = サーバー { $server } の監査ログ設定ページを開く
+extension-app-create-text-channel =
+    サーバー { $server } にテキストチャンネルを作成:
+    { $name }
+extension-app-create-voice-channel =
+    サーバー { $server } にボイスチャンネルを作成:
+    { $name }
+extension-app-create-forum-channel =
+    サーバー { $server } にフォーラムチャンネルを作成:
+    { $name }
+
+## Additional localized messages
+general-hide-title-bar-driver-required = WindowsでIntelのOpenGLを使用する場合、ウィンドウの内容を枠に合わせるために必要です。
+general-graphics-api = グラフィックスAPI
+general-graphics-api-description = Sereinの再起動後に適用されます。選択したAPIで描画できない場合は、自動選択に切り替わります。
+general-graphics-api-env-override = 今回の起動では環境変数 WGPU_BACKEND がAPIを指定しています。この設定を使用するには環境変数による上書きを解除してください。
+archives-show-no-older-thread-matches-this-search = 検索条件に一致する古いスレッドはありません。
+attachments-viewer-zoom-in = 拡大
+attachments-viewer-more = その他
+attachments-viewer-copy-media-link = メディアのリンクをコピー
+attachments-viewer-view-details = 詳細を表示
+attachments-viewer-filename = ファイル名
+attachments-viewer-size = サイズ
+attachments-viewer-copy-attachment-id = 添付ファイルIDをコピー
+embeds-poll-result-winning-answer = 最多得票の回答
+embeds-poll-result-tie = 最多得票の回答は同数でした
+embeds-poll-result-no-votes = 投票した人はいません
+embeds-poll-result-view-poll = 投票を表示
+emoji-picker-search-favorites = お気に入りを検索
+emoji-picker-search-favorites-label = お気に入りのGIFを検索
+extensions-ui-card-body-details = 詳細
+extensions-ui-details-modal-author = 作者
+extensions-ui-details-modal-capabilities = 権限
+extensions-ui-details-modal-disable = 拡張機能を無効にする
+extensions-ui-details-modal-license = ライセンス
+extensions-ui-details-modal-no-capabilities = 要求された権限はありません。
+extensions-ui-details-modal-no-description = 説明はありません。
+extensions-ui-details-modal-no-panel-actions = この拡張機能にはパネルの設定やツールがありません。
+extensions-ui-details-modal-package-information-and-native-tools = パッケージの詳細とネイティブ設定。
+extensions-ui-details-modal-plugin-id = プラグインID
+extensions-ui-details-modal-review-enable = 確認して有効にする
+extensions-ui-details-modal-retry-cleanup = クリーンアップを再試行
+extensions-ui-details-modal-version = バージョン
+# Context: plugin catalog
+extensions-ui-section-available = 利用可能
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = 絵文字のマークアップをコピー
+# Context: reverse_image_search tweak
+attachments-search-image-with = 画像を検索
+# Context: plugin settings
+extensions-ui-settings-title = { $name } の設定
+# Context: plugin settings
+extensions-ui-settings-open = 設定
+# Context: plugin settings
+extensions-ui-settings-loading = 設定を読み込んでいます…
+# Context: plugin settings
+extensions-ui-settings-failed = この設定を読み込めませんでした。
+# Context: plugin settings
+extensions-ui-settings-retry = 再試行
+# Context: plugin settings
+extensions-ui-settings-placement = 配置
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = { $total } 件中 { $granted } 件を許可
+# Context: plugin catalog
+extensions-ui-status-disabled = 無効
+# Context: plugin catalog
+extensions-ui-details-modal-information = 情報
+# Context: plugin catalog
+extensions-ui-details-modal-size = ダウンロードサイズ
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = ソースコード
+# Context: plugin catalog
+extensions-ui-tag-appearance = 外観
+# Context: plugin catalog
+extensions-ui-tag-voice = ボイス
+# Context: plugin catalog
+extensions-ui-tag-messages = メッセージ
+# Context: plugin catalog
+extensions-ui-tag-composer = 入力欄
+# Context: plugin catalog
+extensions-ui-tag-servers = サーバー
+# Context: plugin catalog
+extensions-ui-tag-friends = フレンド
+# Context: plugin catalog
+extensions-ui-tag-notifications = 通知
+# Context: plugin catalog
+extensions-ui-tag-activity = アクティビティ
+# Context: plugin catalog
+extensions-ui-tag-network = ネットワーク
+# Context: plugin catalog
+extensions-ui-tag-menus = メニュー
+# Context: plugin catalog
+extensions-ui-tag-utility = ユーティリティ
+fonts-show-search = インストール済みフォントを検索
+fonts-show-loading = インストール済みフォントを読み込み中…
+fonts-show-no-match = 検索条件に一致するフォントはありません。
+fonts-show-none-installed = インストール済みのフォントが見つかりませんでした。
+invites-show-join-voice = ボイスチャンネルに参加
+invites-show-no-one-in-voice = 現在ボイスチャンネルに参加している人はいません
+invites-show-in-voice = ボイスチャンネルに { $count } 人参加中
+invites-show-members-see-voice = ボイスチャンネルの参加者はサーバーメンバーのみ確認できます
+invites-show-established = 開設日：{ $date }
+keybinds-side-modifier-needs-global = このキーを使用するには、グローバルキーバインドを有効にしてください。
+reading-chat-reading-settings-hide-blocked-messages = ブロックしたユーザーのメッセージを非表示にする
+reading-chat-reading-settings-hide-blocked-messages-description = 通常、ブロックしたユーザーのメッセージは「ブロックしたメッセージ」の行に折りたたまれます。有効にすると、このデバイスではその行も表示されなくなります。Discord上のメッセージや既読・未読の状態は変わりません。
+reading-chat-reading-settings-hide-ignored-messages = 無視したユーザーのメッセージも非表示にする
+reading-chat-reading-settings-hide-ignored-messages-description = 無視したユーザーのメッセージも「無視したメッセージ」の行に折りたたまず、完全に非表示にします。ユーザーとの関係が不明な場合は、非表示にも折りたたみにもしません。
+reading-chat-reading-settings-show-server-tags = チャットにサーバータグを表示
+reading-chat-reading-settings-show-server-tags-description = メッセージ内のユーザー名の横に、そのユーザーのサーバータグを表示します。
+reading-chat-reading-settings-show-server-tags-hidden-everywhere = 「外観」のサーバータグ設定が無効になっているため、表示されません。
+search-date-heading = 日付
+search-date-help = メッセージが送信された日付
+search-date-before = 指定日より前
+search-date-after = 指定日より後
+search-date-during = 指定日
+search-date-remove = 日付を削除
+search-date-previous-month = 前の月
+search-date-next-month = 次の月
+search-date-invalid = 2015年1月1日より後の日付を選択してください。
+search-date-invalid-range = 開始日は終了日より前にしてください。
+search-date-month-year = { $year }年{ $count }月
+search-date-weekday = { $count ->
+        [0] 日
+        [1] 月
+        [2] 火
+        [3] 水
+        [4] 木
+        [5] 金
+       *[6] 土
+    }
+timeline-message-actions-translate = 翻訳（ブラウザーで開く）
+video-show-player-mute = ミュート
+video-show-player-unmute = ミュート解除
+voice-connection-title = 接続
+voice-connection-ping-value = { $millis } ms
+voice-connection-ping-pending = 最初のPingを待機中…
+voice-connection-average-ping = 平均Ping：{ $value }
+voice-connection-last-ping = 直近のPing：{ $value }
+voice-connection-ping-description = ボイスシグナリングサーバーとの往復通信時間。
+voice-server-mute = サーバーミュート
+voice-server-unmute = サーバーミュートを解除
+voice-move-to = 移動先
+voice-disconnect-member = 切断
+server-notifications-title = 通知設定
+server-notifications-default = サーバーのデフォルトを使用
+server-notifications-default-all = 現在：すべてのメッセージ
+server-notifications-default-mentions = 現在：メンションのみ
+server-notifications-default-unknown = サーバーのデフォルト設定を取得できません
+server-notifications-all = すべてのメッセージ
+server-notifications-mentions = メンションのみ
+server-notifications-nothing = 通知しない
+server-notifications-mute = サーバーをミュート
+server-notifications-everyone = @everyoneと@hereを通知しない
+server-notifications-roles = ロールメンションを通知しない
+server-notifications-overrides = チャンネルごとの通知設定は引き続き適用されます。ミュートは解除するまで継続します。
+server-notifications-unknown = 一部の設定を取得できません。保存すると、選択した項目だけが変更されます。
+server-notifications-offline = 通知設定を変更するには再接続してください。
+server-notifications-save = 変更を保存
+server-notifications-saving = 保存中…
+server-privacy-title = プライバシー設定
+server-privacy-dms = ダイレクトメッセージ
+server-privacy-dms-detail = このサーバーの他のメンバーからのDMを許可する
+server-privacy-requests = メッセージリクエスト
+server-privacy-requests-detail = 面識のない可能性があるサーバーメンバーからのメッセージを振り分けます。
+server-privacy-activity = アクティビティを共有する
+server-privacy-activity-detail = 利用しているゲームや連携アプリのアクティビティ情報（利用日時や利用状況など）を共有します。
+server-privacy-joining = アクティビティへの参加
+server-privacy-joining-detail = このサーバーのユーザーがあなたのアクティビティに参加することを許可します。
+server-privacy-done = 完了
+public-upload-host-file = 代わりにリンクを共有…
+public-upload-heading = 公開リンクで共有
+public-upload-subtitle = ファイルを公開ホストにアップロードし、Discordに添付する代わりにリンクを送信します
+public-upload-offline = オフラインプレビュー · ファイルはアップロードされません
+public-upload-host = ファイルホスト
+public-upload-host-x0at = 最大1 GB · 保存期間は3〜100日（小さいファイルほど長期間）
+public-upload-host-catbox = 最大200 MB（GIFは20 MB） · 2年間アクセスがないと削除される場合があります
+public-upload-host-litterbox = 最大1 GB · 一時保存（72時間後に削除）
+public-upload-over-limit = { $size } · Discordのアップロード上限（{ $limit }）を超えています
+public-upload-uploading = { $host } にアップロード中 · { $sent } / { $total }
+public-upload-privacy = リンクを知っている人は誰でもこのファイルを開けます。ファイルはメタデータも含めて変更せずにDiscord外部へアップロードされ、後からSereinで削除することはできません。
+public-upload-review = まだメッセージは送信されていません。リンクを下書きに追加するかコピーし、ご自身で送信してください。
+public-upload-return = リンクを追加するには元の会話に戻ってください。
+public-upload-preparing = 公開アップロードを準備中…
+public-upload-limits = ファイルが大きすぎるか、このホストが対応していない形式です
+public-upload-add = 下書きに追加
+public-upload-copy = リンクをコピー
+public-upload-close = 閉じる
+public-upload-cancel-upload = アップロードをキャンセル
+public-upload-upload = { $host } にアップロード
+public-upload-cancel = キャンセル
+public-upload-draft-full = 下書きに空きがありません。閉じる前に公開リンクをコピーしてください
+public-upload-leave = ここを離れると公開アップロードがキャンセルされ、この画面のリンクも破棄されます。すでにアップロードされたファイルはホストに残る場合があります。続行する前にリンクをコピーしてください。
+public-upload-error-cancelled = 公開アップロードがキャンセルされました。送信済みのデータがホストに残る場合があります
+public-upload-error-prepare = 公開アップロードを準備できませんでした
+public-upload-error-changed = ファイルが変更されたか利用できなくなりました。選択し直してください
+public-upload-error-failed = 公開アップロードに失敗しました。送信済みのデータがホストに残る場合があります
+public-upload-error-rejected = ホストがアップロードを拒否しました。Discordへのメッセージは送信されていません
+public-upload-error-incomplete = 公開アップロードが完了しませんでした。送信済みのデータがホストに残る場合があります
+public-upload-error-response-limit = ファイルホストの応答が上限を超えました
+public-upload-error-interrupted = 公開アップロードが中断されました。送信済みのデータがホストに残る場合があります
+public-upload-error-invalid-link = ファイルホストから無効なリンクが返されました
+public-upload-error-busy = 現在の添付ファイル操作が完了するまでお待ちください
+public-upload-retry = 再試行
+public-upload-error-unavailable = このホストは停止中か、現在アップロードを受け付けていません。別のホストで再試行してください。
+public-upload-oversized = 現在のプランでは { $limit } を超えるファイルを送信できません。ファイルを取り除くか、代わりにリンクを共有してください。
+public-upload-error-conversation = 公開アップロードの前に元の会話に戻り、ファイルを再確認してください
+public-upload-error-selection = 選択内容が変更されました。公開アップロードの前にファイルを再確認してください
+public-upload-error-missing = 公開アップロードの前にファイルを選択し直してください
+gif-favorites-sync-refresh = Discordから更新
+gif-favorites-sync-failed = 同期に失敗しました。ローカルのお気に入りは保持されています。同期される変更を再試行する前に更新してください。
+gif-favorites-sync-unsupported = Discordのお気に入りがサポートされていないか、安全上の上限を超えています。
+gif-favorites-sync-unconfirmed = お気に入りの変更を確認できませんでした。更新してから再試行してください。
+settings-chat-box = チャット入力欄
+settings-convert-emoticons = メッセージ内の顔文字を自動的に絵文字に変換する
+settings-convert-emoticons-description = メッセージの送信・編集時に、単独の顔文字（例：:)）を🙂のような絵文字に変換します。コードやリンクは変更しません。
+settings-preload-on-hover = ホバー時に先読みする
+settings-preload-on-hover-description = 会話、プロフィール、GIFピッカーにポインターを合わせている間に内容を先読みし、すばやく開けるようにします。通常どおり開く場合と同じリクエストを使用し、種類ごとに1分あたり最大12回に制限します。
+settings-auto-idle = 操作していないときに退席中にする
+settings-auto-idle-description = キーボードやマウスを下記の時間操作しなかった場合、またはPCをロックした直後に退席中として表示します。ボイス通話中は適用されません。
+settings-idle-after = 退席中になるまでの時間
+settings-idle-after-minutes = { $count } 分
+spelling-unavailable = 利用できません（チェックを外して入れ直すと再試行できます）
+game-mentions-loading = ゲームを読み込み中…
+game-mentions-header = @{ $query } に一致するゲーム
+game-mentions-unavailable = ゲーム情報を取得できません。
+game-mentions-empty = 一致するゲームはありません。
+game-mentions-retry = 再試行
+settings-cosmetics-all = すべての装飾を表示
+settings-cosmetics-all-description = 以下の項目をまとめて切り替えます。無効にするとグラデーション付きの名前も単色で表示します。
+settings-cosmetics-gradient-names = グラデーション付きの名前
+settings-cosmetics-gradient-names-description = 複数の色を組み合わせたロールやNitroの名前を表示します。無効にすると最初の色のみで表示します。
+settings-cosmetics-clan-tags = サーバータグ
+settings-cosmetics-clan-tags-description = プロフィール、メンバー一覧、メッセージ内のユーザー名の横にサーバータグを表示します。
+typing-badge-typing = 入力中…
+setup-appearance-title = 外観をカスタマイズ
+setup-appearance-body = 選んだテーマや色はすぐに反映されます
+setup-window-title = ウィンドウの透過
+setup-window-body = Sereinのパネルの背後にデスクトップを表示します
+setup-window-transparency-description = 有効なときは、テーマで効果を調整できます。
+setup-window-restart = 透過の有効・無効を切り替えるにはSereinの再起動が必要です。設定は今すぐ保存されます。
+setup-desktop-title = デスクトップ設定
+setup-desktop-body = 自動起動、タイトルバー、システムトレイの設定
+setup-profiles-title = プロフィールの装飾
+setup-profiles-body = ユーザー名やプロフィールの周囲に表示する装飾を設定します
+setup-chat-title = チャットの表示
+setup-chat-body = 文字サイズ、メッセージの間隔、時刻の表示を設定します
+setup-notifications-title = 通知設定
+setup-notifications-body = 別の作業中にメッセージが届いたときの動作を設定します
+setup-notifications-desktop-description = DMやメンションのバナー通知です。サーバーやチャンネルごとのメニューで細かく設定できます。
+setup-notifications-sounds = 通知音
+setup-notifications-sounds-description = メッセージ、通話、ボイスの通知音です。個別の音は設定から選択できます。
+setup-voice-title = マイク設定
+setup-voice-body = 通話時の音声を調整します。デバイスや音量は設定から変更できます。
+setup-voice-noise-description = キーボードやファン、室内のノイズをマイク音声から除去します。
+setup-later-in-settings = すべての項目は後から設定で変更できます
+setup-back = 戻る
+setup-skip = スキップ
+setup-continue = 続ける
+setup-done = 完了
+setup-run-again = 初期設定をやり直す
+setup-run-again-description = 外観、ウィンドウ、デスクトップ、装飾、チャット、通知、音声の設定をもう一度行います。
+setup-run-again-action = 開始
+mention-shortcut-silent = @silent — プッシュ通知なしで送信
+mention-shortcut-time = @time — タイムスタンプを選択
+message-silent-indicator = サイレント
+message-silent-hint = プッシュ通知とデスクトップ通知は送信されません。メンションバッジは表示されます。
+timestamp-picker-title = タイムスタンプを挿入
+timestamp-picker-date = 日付（YYYY-MM-DD）
+timestamp-picker-clock = 時刻（HH:MM:SS）
+timestamp-picker-offset = UTCオフセット（±HH:MM）
+timestamp-picker-offset-hint = 初期値は現在のローカル時刻のオフセットです。他のタイムゾーンや夏時間に合わせて変更できます。
+timestamp-picker-format = 表示形式
+timestamp-picker-invalid = 有効な日付、時刻、UTCオフセットを入力してください。
+timestamp-picker-rejected = 下書きが変更されたか、タイムスタンプを挿入する空きがありません。キャンセルして再試行してください。
+timestamp-picker-cancel = キャンセル
+timestamp-picker-insert = 挿入
+timestamp-style-default = デフォルトの日付と時刻
+timestamp-style-t = 短い時刻
+timestamp-style-long-time = 秒を含む時刻
+timestamp-style-d = 短い日付
+timestamp-style-long-date = 長い日付
+timestamp-style-f = 日付と時刻
+timestamp-style-full = 詳細な日付と時刻
+timestamp-style-relative = 相対時刻
+timestamp-style-short-date-time = 短い日付と時刻
+timestamp-style-short-date-seconds = 秒を含む短い日付と時刻
+native-login-email-or-phone = メールアドレスまたは電話番号
+native-login-password = パスワード
+native-login-forgot-password = パスワードをお忘れですか？
+native-login-log-in = ログイン
+native-login-logging-in = ログイン中…
+native-login-need-an-account = アカウントをお持ちでない場合
+native-login-register = 登録
+native-login-or = または
+native-login-back-to-saved-accounts = 保存済みのアカウントに戻る
+native-login-credentials-note = パスワードと認証コードはDiscordに直接送信され、保存されることはありません。
+native-login-mfa-title = 二要素認証
+native-login-mfa-totp-subtitle = 認証アプリに表示された6桁のコードを入力してください
+native-login-mfa-sms-subtitle = DiscordからSMSで送信されたコードを入力してください
+native-login-mfa-backup-subtitle = バックアップコードのいずれかを入力してください
+native-login-mfa-totp-label = 認証コード
+native-login-mfa-sms-label = SMSコード
+native-login-mfa-backup-label = バックアップコード
+native-login-mfa-six-digits = 6桁のコード
+native-login-mfa-eight-characters = 8文字のバックアップコード
+native-login-mfa-use-authenticator = 認証アプリを使用
+native-login-mfa-use-sms = SMSでコードを受け取る
+native-login-mfa-use-backup = バックアップコードを使用
+native-login-mfa-resend-sms = コードを再送信
+native-login-sms-sent = Discordから電話番号宛てにコードが送信されました。
+native-login-back-to-login = ログインに戻る
+native-login-captcha-title = お待ちください！人間であることを確認します
+native-login-captcha-subtitle = ロボットではないことを確認してください
+native-login-captcha-cancel = キャンセル
+native-login-qr-title = QRコードでログイン
+native-login-qr-detail = Discordのモバイルアプリでスキャンしてログインしてください。
+native-login-qr-expired = このコードは有効期限が切れています。
+native-login-qr-unavailable = QRコードを読み込めませんでした。
+native-login-qr-refresh = 更新
+native-login-qr-check-your-phone = スマートフォンを確認してください！
+native-login-qr-logging-in-as = { $name } としてログイン中
+native-login-qr-confirm-on-phone = スマートフォンで確認してください。
+native-login-qr-not-me = 自分ではない場合はやり直す
+native-login-settings = 設定
+native-login-more-token = セッショントークン
+native-login-more-web = Webログイン
+native-login-token-detail = 別のSerein環境などで取得済みのセッショントークンを貼り付けてください。
+native-login-about-risk = Sereinのような非公式クライアントの利用にはDiscordアカウントへのリスクがあります。
+native-login-about-storage = メッセージや下書きはこのデバイスにキャッシュされます。ログイン情報はOSの資格情報ストアに保存されます。
+native-login-web-detail = Discordのログインページを一時ウィンドウで開きます。セキュリティキーやパスキーを利用する場合に必要です。
+native-login-web-open = Discordのログインページを開く

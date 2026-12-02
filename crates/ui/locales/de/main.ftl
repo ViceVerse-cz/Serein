@@ -92,6 +92,8 @@ your-account = Ihr Konto
 reconnecting = Wieder verbinden…
 hide-chat = Chat ausblenden
 show-chat = Chat anzeigen
+guild-folders-mentions-above = Zu ungelesenen Erwähnungen oben springen
+guild-folders-mentions-below = Zu ungelesenen Erwähnungen unten springen
 settings-text-sizes = Textgröße
 settings-text-size-chat = Chatnachrichten
 settings-text-size-channels = Kanalliste
@@ -962,8 +964,6 @@ extensions-ui-composer-menu-tools = Werkzeuge
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Erlauben Sie allen aufgeführten Berechtigungen, um fortzufahren.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Erlauben Sie dieser Erweiterung
-# Context: consent_modal
 extensions-ui-consent-modal-by = von
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = Stornieren
@@ -991,15 +991,6 @@ extensions-ui-consent-modal-view-source = Quelle ansehen
 extensions-ui-preview-image-preview = Vorschau
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Vorschau anzeigen
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Vorschau schließen
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Vorschau des Erstellers
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Beispiel für das Erscheinungsbild einer gelöschten Nachricht
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Wenn Sie ein Bild auswählen, wird es als Bildanhang gesendet.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Nicht verfügbare Emojis und Sticker werden stattdessen als Bildanhänge gesendet.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Noch keine Verlängerungen
 # Context: settings
@@ -1040,8 +1031,6 @@ extensions-ui-theme-preview-bar-theme-preview = Themenvorschau
 extensions-ui-toolbar-checking-for-packages-and-updates = Nach Paketen und Updates suchen
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Suche löschen
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Schließen
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Theme importieren…
 # Context: toolbar

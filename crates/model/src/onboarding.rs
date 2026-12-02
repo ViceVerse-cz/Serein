@@ -197,7 +197,8 @@ impl Form {
 						.iter()
 						.map(|f| {
 							size_of::<Field>()
-								+ f.wire_kind.len() + f.label.len()
+								+ f.wire_kind.len()
+								+ f.label.len()
 								+ opt_bytes(&f.description)
 								+ opt_bytes(&f.placeholder)
 								+ f.rules
@@ -207,25 +208,27 @@ impl Form {
 									.sum::<usize>()
 						})
 						.sum::<usize>()
-			}) + self.onboarding.as_ref().map_or(0, |o| {
-			size_of::<Onboarding>()
-				+ o.responses.len() * size_of::<Id>()
-				+ o.prompts
-					.iter()
-					.map(|p| {
-						size_of::<Prompt>()
-							+ p.title.len() + p
-							.options
-							.iter()
-							.map(|option| {
-								size_of::<PromptOption>()
-									+ option.title.len() + opt_bytes(&option.description)
-									+ opt_bytes(&option.emoji)
-							})
-							.sum::<usize>()
-					})
-					.sum::<usize>()
-		})
+			})
+			+ self.onboarding.as_ref().map_or(0, |o| {
+				size_of::<Onboarding>()
+					+ o.responses.len() * size_of::<Id>()
+					+ o.prompts
+						.iter()
+						.map(|p| {
+							size_of::<Prompt>()
+								+ p.title.len()
+								+ p.options
+									.iter()
+									.map(|option| {
+										size_of::<PromptOption>()
+											+ option.title.len()
+											+ opt_bytes(&option.description)
+											+ opt_bytes(&option.emoji)
+									})
+									.sum::<usize>()
+						})
+						.sum::<usize>()
+			})
 	}
 }
 
