@@ -1167,6 +1167,18 @@ pub fn seed_demo_folder_mosaic(state: &mut State) {
 	});
 }
 
+/// Normal message with a heading, strong text, and a list item long enough to wrap.
+pub fn message_markdown_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(605, Id(20));
+	post.content = "## Welcome to the offline preview 💖\n\n- A native chat preview with **bold text**, emoji, and links.\n- This longer bullet wraps onto a second line at the default demo width so the alignment of its continuation can be compared with the first line."
+		.into();
+	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
 /// An offline webhook-style embed with a wrapped title and formatted description.
 pub fn embed_spacing_demo_state() -> State {
 	let mut state = demo_state();
@@ -1245,6 +1257,23 @@ pub fn edited_messages_demo_state() -> State {
 	post.edited = true;
 	post.edited_at = Some(1_796_134_800_000_000_000);
 	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
+/// A synthetic thread starter and neighboring messages for native thread-card screenshots.
+pub fn thread_card_demo_state() -> State {
+	let mut state = demo_state();
+	let parent = Id(20);
+	let thread = Id(28);
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut starter = message(thread.0, parent);
+	starter.flags = model::HAS_THREAD;
+	starter.content = "Share a little about yourself in the introductions thread.".into();
+	state.timeline.insert(starter, false, false).unwrap();
+	let mut next = message(thread.0 + 1, parent);
+	next.content = "Welcome to the demo server!".into();
+	state.timeline.insert(next, false, false).unwrap();
 	state
 }
 
@@ -1467,6 +1496,12 @@ pub fn system_demo_state() -> State {
 		(65, ""),
 		(18, "Introductions thread"),
 		(222, ""),
+		(7, ""),
+		(7, ""),
+		(7, ""),
+		(8, ""),
+		(8, ""),
+		(11, ""),
 	]
 	.into_iter()
 	.enumerate()

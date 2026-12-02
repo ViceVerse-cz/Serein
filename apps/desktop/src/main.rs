@@ -1856,12 +1856,16 @@ impl Desktop {
 					test_support::empty_channel_demo_state(
 						std::env::args().any(|arg| arg == "--demo-empty-channel-long"),
 					)
+				} else if std::env::args().any(|arg| arg == "--demo-message-markdown") {
+					test_support::message_markdown_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-embed-spacing") {
 					test_support::embed_spacing_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-forum-overview") {
 					test_support::forum_overview_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-edited-messages") {
 					test_support::edited_messages_demo_state()
+				} else if std::env::args().any(|arg| arg == "--demo-thread-card") {
+					test_support::thread_card_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-chat") {
 					test_support::chat_demo_state()
 				} else {
@@ -2493,6 +2497,24 @@ impl Desktop {
 		if demo && std::env::args().any(|arg| arg == "--demo-sending") {
 			messaging.preview_sending(&cc.egui_ctx, &mut state);
 			state.status = "Offline fixture · synthetic pending message; no upload or send";
+		}
+		#[cfg(feature = "demo")]
+		if demo
+			&& std::env::args().any(|arg| arg == "--demo-blocked")
+			&& let Some(channel) = state.selected
+		{
+			state.pending.push(client_core::Pending {
+				sticker: None,
+				channel,
+				content: "Synthetic message the server filter refused".into(),
+				attachments: Vec::new(),
+				nonce: "demo-blocked".into(),
+				delivery: Delivery::Rejected,
+				confirmed: None,
+				reply: None,
+				reason: Some(client_core::AUTOMOD_BLOCKED),
+			});
+			state.status = "Offline fixture · synthetic message blocked by AutoMod; nothing sent";
 		}
 		// `--demo-gifs`, `--demo-gifs=favorites`, `--demo-gifs=favorites:<query>`,
 		// `--demo-gifs=trending` or `--demo-gifs=<query>`.

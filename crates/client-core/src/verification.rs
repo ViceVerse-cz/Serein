@@ -116,6 +116,7 @@ impl State {
 			p.delivery = Delivery::Rejected;
 			self.status =
 				"Discord requires verification for this message; retry it after the current check";
+			p.reason = Some(self.status);
 		}
 	}
 	/// Builds the one explicit resend that carries the user's solution.
@@ -172,6 +173,7 @@ impl State {
 			.find(|p| p.nonce == pending.nonce && p.delivery == Delivery::Sending)
 		{
 			p.delivery = Delivery::Rejected;
+			p.reason = Some(status);
 		}
 		self.status = status;
 	}

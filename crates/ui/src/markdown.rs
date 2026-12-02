@@ -341,6 +341,8 @@ struct Style {
 	block: Option<u8>,
 	/// A list item's indent and bullet or number; the item's wrapped rows line up after it.
 	list_marker: bool,
+	/// The first blank line between a heading and its following list.
+	compact_gap: bool,
 }
 
 /// Split styled text into Unicode BiDi runs in visual order. The text inside each run stays in
@@ -1096,6 +1098,7 @@ impl Formatted {
 		let mut quote_lazy = false;
 		let mut subtext = false;
 		let mut block_end = 0;
+		let mut after_heading = false;
 		let mut lists: Vec<Option<u64>> = Vec::new();
 		let line_prefix = |at: usize| -> &str {
 			let line_start = input[..at].rfind('\n').map_or(0, |i| i + 1);
@@ -1177,16 +1180,20 @@ impl Formatted {
 						blank -= 1;
 					}
 					// A blank line inside a `>>>` quote belongs to its rail, not to the text around it.
-					for _ in 0..blank {
+					let heading_to_list =
+						after_heading && matches!(event, Event::Start(Tag::List(_)));
+					for line in 0..blank {
 						output.push(
 							"\n",
 							Style {
 								quote: style.quote,
+								compact_gap: heading_to_list && line == 0,
 								..Style::default()
 							},
 						);
 					}
 				}
+				after_heading = false;
 				block_end = block_end.max(range.start);
 			}
 			match event {
@@ -1267,10 +1274,11 @@ impl Formatted {
 						| TagEnd::CodeBlock
 						| TagEnd::BlockQuote(_)
 						| TagEnd::Item => {
-							// Fenced code text carries its own terminator and a quote's inner
-							// blocks end their lines; neither may add a blank line.
-							if !(matches!(tag, TagEnd::CodeBlock | TagEnd::BlockQuote(_))
-								&& output.line_start())
+							// A fenced block, quote or loose list item can already end its line.
+							if !(matches!(
+								tag,
+								TagEnd::CodeBlock | TagEnd::BlockQuote(_) | TagEnd::Item
+							) && output.line_start())
 							{
 								output.push("\n", style);
 							}
@@ -1278,11 +1286,24 @@ impl Formatted {
 								output.close_block(block);
 							}
 							subtext = false;
-							block_end = block_end.max(range.end);
+							after_heading =
+								matches!(tag, TagEnd::Heading(level) if level as u8 <= 3);
+							let end = if matches!(tag, TagEnd::Item) {
+								// The parser includes trailing blank lines in list item ranges.
+								input[..range.end]
+									.trim_end_matches([' ', '\t', '\r', '\n'])
+									.len()
+							} else {
+								range.end
+							};
+							block_end = block_end.max(end);
 						}
 						TagEnd::List(_) => {
 							lists.pop();
-							block_end = block_end.max(range.end);
+							let end = input[..range.end]
+								.trim_end_matches([' ', '\t', '\r', '\n'])
+								.len();
+							block_end = block_end.max(end);
 						}
 						TagEnd::Image => output.push("]", style),
 						_ => {}
@@ -3755,6 +3776,7 @@ impl Formatted {
 			};
 		TextFormat {
 			valign: ui.text_valign(),
+			line_height: style.compact_gap.then_some(body.size * 0.55),
 			font_id: if style.code {
 				FontId::monospace(size)
 			} else if style.strong {
@@ -3894,6 +3916,38 @@ mod tests {
 			);
 		});
 		output.drop_without_applying_deltas();
+	}
+
+	#[test]
+	fn lists_keep_each_source_blank_line_once() {
+		let render = |source| {
+			super::Formatted::parse(source)
+				.spans
+				.into_iter()
+				.map(|(text, _)| text)
+				.collect::<String>()
+		};
+		assert_eq!(
+			render("## Summary\n\n- With **bold**\n- Second item\n\nNext paragraph."),
+			"Summary\n\n• With bold\n• Second item\n\nNext paragraph."
+		);
+		assert_eq!(
+			render("Intro\n\n1. First\n\n2. Second\n\nClosing"),
+			"Intro\n\n1. First\n\n2. Second\n\nClosing"
+		);
+		assert_eq!(
+			render("Plain **bold** text\n\nNew paragraph"),
+			"Plain bold text\n\nNew paragraph"
+		);
+		let compact_gaps = |source| {
+			super::Formatted::parse(source)
+				.spans
+				.iter()
+				.filter(|(_, style)| style.compact_gap)
+				.count()
+		};
+		assert_eq!(compact_gaps("## Summary\n\n- First item"), 1);
+		assert_eq!(compact_gaps("**Bold intro**\n\n- First item"), 0);
 	}
 
 	#[test]
