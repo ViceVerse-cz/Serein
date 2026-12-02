@@ -3335,6 +3335,29 @@ not assumed disabled. Contributions depending on that switch remain unknown unti
 count reconciliation. This is conservative local behavior, not a verified service-equivalence claim.
 No new service setting, protocol request or Identify capability is introduced.
 
+### Installation-ID removal and wire-shape sources — November 30
+
+**Unofficial; based on the November 19 recording, offline checks only.** Serein presents
+itself as the Electron desktop client, so its requests follow what that client was recorded
+sending. The November 19 session sent no `X-Installation-ID` and made no `/apex` request,
+before or after login. Serein previously sent `GET /apex/experiments?surface=2` once per
+launch (copied from SakuraCord), an `X-Installation-ID` header on REST and login, and an
+`installation_id` field in the Gateway Identify, and persisted the issued ID. All of this is
+removed; old device files keep loading, with any stored ID ignored.
+
+A REST 429 whose `retry_after` is missing or unusable no longer stops the session when
+`x-ratelimit-scope` is `user` or `shared`
+([documented](https://docs.discord.com/developers/topics/rate-limits)): the
+route waits on a cooldown from a usable reset header, or 60 seconds, and returns a rate-limit
+failure. Unscoped and `global` blocks, code 40333, restriction codes and Cloudflare blocks
+stay terminal as before.
+
+Static strings from the pre-release `Discord Phoenix` native client (`discord-phoenix`
+0.1.0.2233) are not evidence for the Electron client's requests, and fields found only
+there (`enforce_nonce` on message create, a typed reply `message_reference`, op 8
+`presences`) are not sent. Neither recording sent a message or a member request, so those
+request shapes remain unverified.
+
 ### Desktop Gateway identity — November 20
 
 **Unofficial; offline and recorded-payload checks only. Serein has not been run against
