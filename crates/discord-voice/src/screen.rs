@@ -21,6 +21,9 @@ mod linux;
 #[cfg(target_os = "linux")]
 #[path = "screen/portal_linux.rs"]
 mod portal_linux;
+#[cfg(target_os = "linux")]
+#[path = "screen/x11_linux.rs"]
+mod x11_linux;
 
 use openh264::{
 	OpenH264API,
@@ -130,6 +133,7 @@ pub fn sources() -> Result<Vec<Source>, &'static str> {
 				height: 0,
 				refresh_hz: 0,
 			});
+			sources.extend(x11_linux::sources());
 		}
 		Ok(sources)
 	}

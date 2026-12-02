@@ -5,6 +5,7 @@ use super::{
 	gstreamer::{self as capture, Capture, Gpu, Mode},
 	portal_linux::Portal,
 	preview_frame,
+	x11_linux::Region,
 };
 use ::gstreamer as gst;
 /// A capture source that has nothing new to send still emits a keepalive picture once a
@@ -111,14 +112,35 @@ use std::{
 	time::{Duration, Instant},
 };
 
-pub(super) fn x11_source(cursor: bool) -> Result<gst::Element, &'static str> {
+pub(super) fn x11_source(cursor: bool, id: SourceId) -> Result<gst::Element, &'static str> {
 	// winit initializes Xlib threading when opening the desktop's X11 connection,
 	// before this source is started by the capture worker.
-	gst::ElementFactory::make("ximagesrc")
+	let source = gst::ElementFactory::make("ximagesrc")
 		.property("show-pointer", cursor)
 		.property("use-damage", false)
 		.build()
-		.map_err(|_| "X11 capture requires the GStreamer Good plugins (gst-plugins-good)")
+		.map_err(|_| "X11 capture requires the GStreamer Good plugins (gst-plugins-good)")?;
+	match id {
+		SourceId::Display(id) => {
+			let region = Region::from_id(id).ok_or("That screen is no longer available")?;
+			// ximagesrc's end coordinates are inclusive.
+			source.set_property("startx", u32::from(region.x));
+			source.set_property("starty", u32::from(region.y));
+			source.set_property("endx", u32::from(region.x) + u32::from(region.width) - 1);
+			source.set_property("endy", u32::from(region.y) + u32::from(region.height) - 1);
+		}
+		SourceId::Window(xid) => source.set_property("xid", xid),
+		_ => {}
+	}
+	Ok(source)
+}
+
+/// Sources the native X11 path captures without a portal.
+fn x11_direct(id: SourceId) -> bool {
+	matches!(
+		id,
+		SourceId::X11Desktop | SourceId::Display(_) | SourceId::Window(_)
+	) && x11_session()
 }
 
 #[allow(clippy::too_many_arguments)] // The existing worker's bounded media outputs.
@@ -137,7 +159,7 @@ pub(super) fn run(
 	captured: Arc<AtomicBool>,
 	wake: &impl Fn(),
 ) -> Result<(), &'static str> {
-	let direct = settings.source == SourceId::X11Desktop && x11_session();
+	let direct = x11_direct(settings.source);
 	if (!direct && settings.source != SourceId::Portal) || !settings.valid() {
 		return Err("Choose a source with the Linux screen picker");
 	}
@@ -218,7 +240,7 @@ pub(super) fn run(
 					source.set_property("max-buffers", 4i32);
 					source
 				} else {
-					x11_source(settings.cursor)?
+					x11_source(settings.cursor, settings.source)?
 				};
 				let probe = source.clone();
 				let capacity = send.clone();

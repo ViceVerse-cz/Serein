@@ -66,3 +66,5 @@ gstreamer = "=0.25.3"
 gstreamer-app = "=0.25.2"
 gstreamer-video = "=0.25.3"
 zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
+# Lists X11 monitors and windows for portal-free capture; the pure-Rust connection needs no unsafe.
+x11rb = { version = "=0.13.2", default-features = false, features = ["randr"] }
