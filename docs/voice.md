@@ -257,6 +257,11 @@ call briefly leaves the connected phase. Explicit Stop Watching, the streamer's 
 call failure and a changed call/account still close the view. Synthetic lifecycle coverage
 does not establish live Discord behavior.
 
+In an active private call, a screen-share announcement may arrive ahead of its participant's
+voice state. The reducer holds that announcement until the participant appears in the call
+snapshot or an individual voice-state update. A stop or call teardown clears the pending
+announcement.
+
 Received short Opus packets are combined into the normal 20 ms playback frame. The encoded
 reorder queue remains bounded to eight packets per speaker; a full queue starts playout early
 instead of overflowing while waiting for its usual two-tick startup delay.
