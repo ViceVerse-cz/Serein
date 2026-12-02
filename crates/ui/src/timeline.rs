@@ -5831,8 +5831,13 @@ impl TimelineView {
 					self.shown_visible += 1;
 				}
 				measurements.push((id, key, response.response.rect.height()));
+				// A closed run shows only its bar; seeing the bar counts as seeing the run.
+				let shows_newest = newest_displayable.is_some_and(|newest| {
+					newest == id
+						|| (folded && fold.is_some_and(|fold| (id..=fold.last).contains(&newest)))
+				});
 				if index >= anchor
-					&& newest_displayable == Some(id)
+					&& shows_newest
 					&& response
 						.response
 						.rect
@@ -10980,10 +10985,52 @@ mod tests {
 			!view.following,
 			"an upward scrollbar drag must leave the live edge"
 		);
-		assert!(offset < live_edge);
+		assert!(offset < pressed, "the drag itself must move the timeline");
 		let idle = frame(&mut view, vec![]);
 		assert!(!view.following, "idle frames must not snap back");
 		assert_eq!(idle, offset);
+
+		// Grabbing the thumb at the live edge, with no track press, and dragging it up.
+		let mut view = TimelineView::default();
+		frame(
+			&mut view,
+			vec![
+				egui::Event::PointerButton {
+					pos: egui::pos2(895.0, 200.0),
+					button: egui::PointerButton::Primary,
+					pressed: false,
+					modifiers: egui::Modifiers::NONE,
+				},
+				egui::Event::PointerGone,
+			],
+		);
+		for _ in 0..8 {
+			frame(&mut view, vec![]);
+		}
+		assert!(view.following);
+		let thumb = egui::pos2(895.0, 595.0);
+		let grabbed = frame(
+			&mut view,
+			vec![
+				egui::Event::PointerMoved(thumb),
+				egui::Event::PointerButton {
+					pos: thumb,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+		assert_eq!(grabbed, live_edge, "pressing the thumb must not jump");
+		let dragged = frame(
+			&mut view,
+			vec![egui::Event::PointerMoved(egui::pos2(895.0, 400.0))],
+		);
+		assert!(dragged < grabbed, "the thumb drag must move the timeline");
+		assert!(
+			!view.following,
+			"an upward thumb drag must leave the live edge"
+		);
 	}
 
 	#[test]
@@ -11497,16 +11544,20 @@ mod tests {
 		view.hide_blocked_messages = false;
 		state.timeline.clear();
 		for id in 206..=230 {
-			state
-				.timeline
-				.insert(text_message(id), false, false)
-				.unwrap();
+			let mut message = text_message(id);
+			if id >= 229 {
+				message.author.id = Id(777);
+			}
+			state.timeline.insert(message, false, false).unwrap();
 		}
 		state.channels = vec![channel(230)];
 		state.revision += 1;
 		for _ in 0..4 {
 			frame(&mut view, &mut state, vec![]);
 		}
+		// Without the hide filter the blocked newest run folds into a closed bar; seeing
+		// the bar reads it.
+		assert!(view.folds.get(&Id(229)).is_some_and(|fold| !fold.expanded));
 		assert_eq!(view.mark_read.take(), Some(Id(230)));
 		let above_bottom = (view.scroll_offset - 200.0).max(0.0);
 		let (index, _, top) = visible_range(&view.rows, above_bottom, above_bottom);
