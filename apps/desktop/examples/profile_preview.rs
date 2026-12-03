@@ -94,7 +94,10 @@ impl eframe::App for Preview {
 		let ctx = ui.ctx().clone();
 		ui::design::paint_backdrop(&ctx);
 		// Only synthetic fixtures execute these commands; no service adapters exist here.
-		for command in self.messaging.show(ui, &mut self.state) {
+		let mut commands = self.messaging.show(ui, &mut self.state);
+		// Star changes are collected after the widgets, as the app host does.
+		commands.extend(self.state.take_gif_favorites_command());
+		for command in commands {
 			let event = match command {
 				client_core::Command::ApplicationCommands {
 					channel,
@@ -862,7 +865,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 		page.as_str(),
 		"profile"
 			| "stickers"
-			| "gifs" | "slash-commands"
+			| "gifs"
+			| "slash-commands"
 			| "slash-command-search"
 			| "slash-command-options"
 			| "profile-card"
