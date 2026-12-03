@@ -28,12 +28,51 @@ async fn message(ws: &mut TestSocket) -> Message {
 		return message;
 	}
 }
+fn synthetic_av1_temporal_unit() -> Vec<u8> {
+	// Reduced-still-picture Main profile sequence header for 320x240.
+	let mut bits = Vec::new();
+	let mut put = |value: u32, count: usize| {
+		bits.extend((0..count).rev().map(|bit| value & (1 << bit) != 0));
+	};
+	put(0, 3);
+	put(1, 1);
+	put(1, 1);
+	put(0, 5);
+	put(15, 4);
+	put(15, 4);
+	put(319, 16);
+	put(239, 16);
+	put(0, 6);
+	put(0, 1);
+	put(0, 1);
+	put(0, 1);
+	put(0, 5);
+	put(1, 1);
+	let sequence: Vec<u8> = bits
+		.chunks(8)
+		.map(|chunk| {
+			chunk.iter().enumerate().fold(0, |value, (index, bit)| {
+				value | (u8::from(*bit) << (7 - index))
+			})
+		})
+		.collect();
+	let mut unit = Vec::with_capacity(sequence.len() + 1506);
+	unit.extend_from_slice(&[0x0a, sequence.len() as u8]);
+	unit.extend_from_slice(&sequence);
+	// This bounded synthetic frame marker exercises framing, not native AV1 picture decoding.
+	unit.extend_from_slice(&[0x32, 0xdd, 0x0b, 0x10]);
+	unit.resize(unit.len() + 1500, 0);
+	unit
+}
 
 async fn connect(
 	listener: &TcpListener,
 	delivery: &crate::test_mls::Delivery,
 	user: u64,
 	drop_first_probe: bool,
+	codec: Codec,
+	sender: bool,
+	av1_decode: bool,
 ) -> (TestSocket, UdpSocket, SocketAddr, Vec<u8>, bool) {
 	let (tcp, _) = listener.accept().await.unwrap();
 	let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
@@ -65,15 +104,38 @@ async fn connect(
 	assert_eq!(selected["op"], 1);
 	assert_eq!(selected["d"]["codecs"][0]["payload_type"], 120);
 	let codecs = selected["d"]["codecs"].as_array().unwrap();
-	let h264 = codecs.iter().find(|codec| codec["name"] == "H264").unwrap();
+	let h264 = codecs.iter().find(|value| value["name"] == "H264").unwrap();
 	assert_eq!(h264["payload_type"], 101);
+	if sender {
+		assert_eq!(h264["encode"], true);
+		assert_eq!(h264["decode"], false);
+		if codec == Codec::Av1 {
+			let av1 = codecs.iter().find(|value| value["name"] == "AV1").unwrap();
+			assert_eq!(av1["payload_type"], 105);
+			assert_eq!(av1["rtx_payload_type"], 106);
+			assert_eq!(av1["encode"], true);
+			assert_eq!(av1["decode"], false);
+		}
+	} else {
+		assert_eq!(h264["decode"], true);
+		if av1_decode {
+			let av1 = codecs.iter().find(|value| value["name"] == "AV1").unwrap();
+			assert_eq!(av1["payload_type"], 105);
+			assert_eq!(av1["decode"], true);
+		}
+	}
+	let codec_name = match codec {
+		Codec::H264 => "H264",
+		Codec::Av1 => "AV1",
+		Codec::H265 => unreachable!(),
+	};
 	ws.send(Message::Binary(
 		[&[0, 1, 25], delivery.external.as_slice()].concat().into(),
 	))
 	.await
 	.unwrap();
 	event(&mut ws, json!({"op":11,"d":{"user_ids":["1","2"]}})).await;
-	event(&mut ws, json!({"op":4,"d":{"mode":MODE,"secret_key":vec![7;32],"dave_protocol_version":1,"video_codec":"H264"}})).await;
+	event(&mut ws, json!({"op":4,"d":{"mode":MODE,"secret_key":vec![7;32],"dave_protocol_version":1,"video_codec":codec_name}})).await;
 	let mut soundshare = false;
 	let package = loop {
 		match message(&mut ws).await {
@@ -90,6 +152,31 @@ async fn connect(
 	(ws, udp, client, package, soundshare)
 }
 
+#[tokio::test]
+async fn local_stream_sender_and_viewer_deliver_audio_and_video() {
+	timeout(Duration::from_secs(15), exchange(false, Codec::H264, false))
+		.await
+		.expect("Synthetic Go Live exchange timed out");
+}
+
+#[tokio::test]
+async fn local_stream_sender_and_viewer_deliver_av1_video() {
+	let av1_decode = Codec::available_av1();
+	timeout(
+		Duration::from_secs(20),
+		exchange(false, Codec::Av1, av1_decode),
+	)
+	.await
+	.expect("Synthetic AV1 Go Live exchange timed out");
+}
+
+#[tokio::test]
+async fn established_streams_bound_missing_rekey_execution_and_welcome() {
+	timeout(Duration::from_secs(45), exchange(true, Codec::H264, false))
+		.await
+		.expect("Stream rekey must time out while signaling remains healthy");
+}
+
 fn credentials(user: u64) -> VoiceConnection {
 	VoiceConnection {
 		channel: Id(3),
@@ -103,21 +190,7 @@ fn credentials(user: u64) -> VoiceConnection {
 	}
 }
 
-#[tokio::test]
-async fn local_stream_sender_and_viewer_deliver_audio_and_video() {
-	timeout(Duration::from_secs(15), exchange(false))
-		.await
-		.expect("Synthetic Go Live exchange timed out");
-}
-
-#[tokio::test]
-async fn established_streams_bound_missing_rekey_execution_and_welcome() {
-	timeout(Duration::from_secs(45), exchange(true))
-		.await
-		.expect("Stream rekey must time out while signaling remains healthy");
-}
-
-async fn exchange(rekey_timeout: bool) {
+async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool) {
 	let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 	let url = format!("ws://{}", listener.local_addr().unwrap());
 	let (frames_tx, frames) = tokio::sync::mpsc::channel(3);
@@ -139,7 +212,7 @@ async fn exchange(rekey_timeout: bool) {
 		frames,
 		ready: ready.clone(),
 		keyframe: keyframe.clone(),
-		codec: Arc::new(std::sync::atomic::AtomicU8::new(101)),
+		codec: Arc::new(std::sync::atomic::AtomicU8::new(codec.payload())),
 		av1_failed: Arc::new(AtomicBool::new(false)),
 		bitrate: Arc::new(std::sync::atomic::AtomicU32::new(1_000_000)),
 		audio: Some(audio),
@@ -161,7 +234,7 @@ async fn exchange(rekey_timeout: bool) {
 	});
 	let delivery = crate::test_mls::Delivery::new();
 	let (mut send_ws, send_udp, send_addr, _, mut soundshare) =
-		connect(&listener, &delivery, 1, !rekey_timeout).await;
+		connect(&listener, &delivery, 1, !rekey_timeout, codec, true, false).await;
 	let (playback_tx, playback_rx) = std::sync::mpsc::sync_channel(8);
 	let (picture_tx, picture_rx) = std::sync::mpsc::sync_channel(1);
 	let sink: VideoSink = Arc::new(move |frame| {
@@ -186,8 +259,16 @@ async fn exchange(rekey_timeout: bool) {
 		)
 		.await
 	});
-	let (mut view_ws, view_udp, view_addr, package, _) =
-		connect(&listener, &delivery, 2, !rekey_timeout).await;
+	let (mut view_ws, view_udp, view_addr, package, _) = connect(
+		&listener,
+		&delivery,
+		2,
+		!rekey_timeout,
+		if av1_decode { Codec::Av1 } else { Codec::H264 },
+		false,
+		av1_decode,
+	)
+	.await;
 	// An external MLS Add needs only the existing group ID and epoch; both clients
 	// negotiate their actual commit/welcome rather than receiving precomputed media keys.
 	let mut group = Dave::new(1, Some(2), 3).unwrap();
@@ -347,15 +428,23 @@ async fn exchange(rekey_timeout: bool) {
 		reception_reports > 0,
 		"viewer sent no authenticated reception reports"
 	);
-	let mut encoder = openh264::encoder::Encoder::with_api_config(
-		openh264::OpenH264API::from_source(),
-		openh264::encoder::EncoderConfig::new(),
-	)
-	.unwrap();
-	let source = openh264::formats::YUVBuffer::new(320, 240);
-	let mut encoded = Vec::new();
-	encoder.encode(&source).unwrap().write_vec(&mut encoded);
-	assert!(is_keyframe(&encoded));
+	let encoded = if codec == Codec::Av1 {
+		let data = synthetic_av1_temporal_unit();
+		let info = crate::video_av1::inspect(&data).expect("Synthetic AV1 temporal unit");
+		assert!(info.keyframe && info.sequence);
+		data
+	} else {
+		let mut encoder = openh264::encoder::Encoder::with_api_config(
+			openh264::OpenH264API::from_source(),
+			openh264::encoder::EncoderConfig::new(),
+		)
+		.unwrap();
+		let source = openh264::formats::YUVBuffer::new(320, 240);
+		let mut data = Vec::new();
+		encoder.encode(&source).unwrap().write_vec(&mut data);
+		assert!(is_keyframe(&data));
+		data
+	};
 	let mut tick = tokio::time::interval(Duration::from_millis(20));
 	tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 	let transport = Encryption::new(&[7; 32]);
@@ -365,6 +454,12 @@ async fn exchange(rekey_timeout: bool) {
 	let mut picture = None;
 	let mut audio_packets = 0;
 	let mut video_packets = 0;
+	let mut av1_packets = 0;
+	let mut av1_nonmarker_packets = 0;
+	let mut av1_frames = 0;
+	let mut last_av1_sequence = None;
+	let mut av1_fragments = crate::video_av1::Fragments::default();
+	let mut av1_reassembled = Vec::new();
 	let mut previous_audio: Option<(u16, u32)> = None;
 	let mut last_sent_video = 0;
 	let mut last_video = (0, 0, false);
@@ -374,13 +469,14 @@ async fn exchange(rekey_timeout: bool) {
 				assert!(ready.load(Ordering::Acquire));
 				let samples = (0..STREAM_AUDIO_FRAME).map(|i| ((i/2) as f32 * if i%2 == 0 {0.06} else {0.1}).sin() * 0.3).collect();
 				let _ = audio_tx.try_send(AudioChunk { samples, epoch: epoch.load(Ordering::Acquire) });
-				if frames_tx.try_send(EncodedFrame { codec: crate::StreamCodec::H264, data: encoded.clone(), timestamp, keyframe: true }).is_ok() {
+				if frames_tx.try_send(EncodedFrame { codec, data: encoded.clone(), timestamp, keyframe: true }).is_ok() {
 					last_sent_video = timestamp;
 				}
 				timestamp += 1800;
 				while let Ok(frame) = playback_rx.try_recv() { heard |= frame.samples.iter().any(|sample| sample.abs() > 0.01); }
 				if let Ok(frame) = picture_rx.try_recv() { picture = Some(frame); }
-				if heard && picture.is_some() && audio_packets >= 3 { break; }
+				let video_received = if codec == Codec::Av1 { av1_frames > 0 } else { picture.is_some() };
+				if heard && video_received && audio_packets >= 3 { break; }
 			}
 			result = send_udp.recv_from(&mut packet) => {
 				let (length, address) = result.unwrap();
@@ -403,14 +499,37 @@ async fn exchange(rekey_timeout: bool) {
 						previous_audio = Some((rtp.sequence, rtp.timestamp));
 						audio_packets += 1;
 					}
-					101 => {
+					101 if codec == Codec::H264 => {
 						assert_eq!(rtp.ssrc, 51);
 						last_video = (rtp.sequence, rtp.timestamp, rtp.marker);
 						video_packets += 1;
 					}
+					105 if codec == Codec::Av1 => {
+						assert_eq!(rtp.ssrc, 51);
+						last_av1_sequence = Some(rtp.sequence);
+						av1_packets += 1;
+						video_packets += 1;
+						if !rtp.marker {
+							av1_nonmarker_packets += 1;
+						}
+						av1_fragments
+							.append(&rtp.payload, rtp.marker, &mut av1_reassembled)
+							.expect("AV1 RTP fragments must reassemble");
+						if rtp.marker {
+							assert!(!av1_fragments.pending());
+							assert!(!av1_reassembled.is_empty());
+							av1_frames += 1;
+							av1_fragments.clear();
+							av1_reassembled.clear();
+						}
+					}
 					other => panic!("Unexpected RTP payload type: {other}"),
 				}
-				view_udp.send_to(&packet[..length], view_addr).await.unwrap();
+				assert_eq!(
+					view_udp.send_to(&packet[..length], view_addr).await.unwrap(),
+					length,
+					"Fake Discord must forward each media packet to the viewer",
+				);
 			}
 			_ = message(&mut send_ws) => {},
 			_ = message(&mut view_ws) => {},
@@ -418,7 +537,7 @@ async fn exchange(rekey_timeout: bool) {
 	}
 	assert!(audio_packets > 0 && video_packets > 0);
 	assert_eq!(picture.unwrap(), (1, 320, 240, 320 * 240 * 3 / 2));
-	if !rekey_timeout {
+	if !rekey_timeout && codec == Codec::H264 {
 		let next_video = || async {
 			let mut packet = [0; MAX_PACKET + 1];
 			loop {
@@ -498,6 +617,66 @@ async fn exchange(rekey_timeout: bool) {
 		assert_eq!(sequence, last_video.0.wrapping_add(1));
 		assert_eq!(new_timestamp, timestamp + 6000);
 	} else {
+	if codec == Codec::Av1 {
+		assert!(
+			av1_packets >= 3,
+			"AV1 keyframe must span multiple payload-105 RTP packets"
+		);
+		assert!(av1_nonmarker_packets > 0 && av1_frames > 0);
+		if av1_decode {
+			// A report block proves the viewer accepted every forwarded AV1 fragment.
+			let mut report_packet = [0; MAX_PACKET + 1];
+			timeout(Duration::from_secs(3), async {
+				loop {
+					let (length, address) = view_udp.recv_from(&mut report_packet).await.unwrap();
+					assert_eq!(address, view_addr);
+					if length == 8 {
+						assert_eq!(&report_packet[..4], &[0x13, 0x37, 0xca, 0xfe]);
+						report_packet[..4].copy_from_slice(&[0x13, 0x37, 0xf0, 0x0d]);
+						view_udp
+							.send_to(&report_packet[..8], view_addr)
+							.await
+							.unwrap();
+						continue;
+					}
+					let Some(control) = transport.open_rtcp(&report_packet[..length]) else {
+						continue;
+					};
+					if control.get(1) != Some(&201) {
+						continue;
+					}
+					let blocks = usize::from(control[0] & 31);
+					if control.len() < 8 + blocks * 24 {
+						continue;
+					}
+					if let Some(at) = (0..blocks).find_map(|index| {
+						let at = 8 + index * 24;
+						(u32::from_be_bytes(control[at..at + 4].try_into().unwrap()) == 51)
+							.then_some(at)
+					}) {
+						let lost = u32::from_be_bytes(control[at + 4..at + 8].try_into().unwrap());
+						let highest =
+							u32::from_be_bytes(control[at + 8..at + 12].try_into().unwrap());
+						assert_eq!(lost, 0, "Viewer must receive every forwarded AV1 fragment");
+						assert_eq!(
+							highest,
+							u32::from(last_av1_sequence.expect("Forwarded AV1 sequence")),
+						);
+						break;
+					}
+				}
+			})
+			.await
+			.expect("AV1 viewer did not report receiving the AV1 video SSRC");
+		} else {
+			eprintln!(
+				"AV1 loopback delivered payload-105 packets; no GStreamer AV1 decoder is available, so native decode was skipped."
+			);
+		}
+	} else {
+		assert_eq!(picture.unwrap(), (1, 320, 240, 320 * 240 * 3 / 2));
+	}
+	if rekey_timeout {
 		// Both have cleared their initial negotiation deadline. Keep acknowledging
 		// heartbeats, but withhold the sender's Execute and viewer's new Welcome.
 		event(
