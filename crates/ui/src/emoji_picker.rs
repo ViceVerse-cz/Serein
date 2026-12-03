@@ -2071,15 +2071,12 @@ impl Picker {
 							let response =
 								ui.interact(handle, popup_id.with("resize"), egui::Sense::drag());
 							// Keep the width at the press so pointer travel before the press
-							// in the same frame cannot move the edge. (width, drag total,
-							// moved) is the anchor; overshooting a bound moves it to the
-							// bound, so reversing the drag responds at once instead of
-							// replaying the overshoot. A press without movement leaves the
-							// saved width untouched.
+							// in the same frame cannot move the edge. A press without
+							// movement leaves the saved width untouched.
 							let anchor_id = popup_id.with("resize-anchor");
 							if response.drag_started() {
 								ui.data_mut(|data| {
-									data.insert_temp(anchor_id, (width, 0.0_f32, false));
+									data.insert_temp(anchor_id, (width, false));
 								});
 							}
 							if response.dragged() {
@@ -2087,24 +2084,18 @@ impl Picker {
 								// A window narrower than the default must not write an
 								// out-of-range preference; the display clamps separately.
 								if max >= min_width {
-									let (base, base_total, moved) = ui
-										.data(|data| data.get_temp::<(f32, f32, bool)>(anchor_id))
-										.unwrap_or((width, 0.0, false));
-									// Preserve fractional movement so a slow drag still moves the edge.
+									let (start, moved) = ui
+										.data(|data| data.get_temp::<(f32, bool)>(anchor_id))
+										.unwrap_or((width, false));
 									let total = response.total_drag_delta().unwrap_or_default().x;
-									let moved = moved || total != base_total;
-									let width = base - (total - base_total);
-									let clamped = width.clamp(min_width, max);
-									let (base, base_total) = if clamped == width {
-										(base, base_total)
-									} else {
-										(clamped, total)
-									};
+									let moved = moved || total != 0.0;
 									ui.data_mut(|data| {
-										data.insert_temp(anchor_id, (base, base_total, moved));
+										data.insert_temp(anchor_id, (start, moved));
 									});
 									if moved {
-										self.width = clamped.round() as u16;
+										// Preserve fractional movement so a slow drag still moves the edge.
+										self.width =
+											(start - total).clamp(min_width, max).round() as u16;
 									}
 								}
 							}
@@ -3477,14 +3468,8 @@ mod tests {
 		assert_eq!(picker.width, 624);
 		let mid_cols = frame(&mut picker, vec![]).0;
 		assert!(mid_cols > default_cols, "widening adds columns");
-		for events in drag(grip, &[egui::pos2(-2000.0, 200.0)]) {
-			frame(&mut picker, events);
-		}
-		assert_eq!(
-			picker.width, 1184,
-			"the drag clamps to the viewport content width, not a fixed cap"
-		);
-		// Reversing right after a clamp must move at once, not replay the overshoot.
+		// A drag from 624 past the top bound and back to its press origin must
+		// restore 624, not undershoot by the overshoot, and must still clamp.
 		for events in [
 			vec![egui::Event::PointerMoved(grip)],
 			vec![egui::Event::PointerButton {
@@ -3497,14 +3482,14 @@ mod tests {
 		] {
 			frame(&mut picker, events);
 		}
-		assert_eq!(picker.width, 1184);
-		frame(
-			&mut picker,
-			vec![egui::Event::PointerMoved(egui::pos2(-1990.0, 200.0))],
-		);
 		assert_eq!(
-			picker.width, 1174,
-			"reversing at the limit responds immediately"
+			picker.width, 1184,
+			"the drag clamps to the viewport content width, not a fixed cap"
+		);
+		frame(&mut picker, vec![egui::Event::PointerMoved(grip)]);
+		assert_eq!(
+			picker.width, 624,
+			"returning to the press origin restores the press width"
 		);
 		for events in [
 			vec![egui::Event::PointerMoved(egui::pos2(-2000.0, 200.0))],
