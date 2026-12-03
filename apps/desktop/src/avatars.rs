@@ -1369,19 +1369,22 @@ async fn run(
 	let limits = *control.limits.borrow_and_update();
 	let mut disks = open_disks(root, limits);
 	control.publish(&disks);
-	let client = (!bundled_only)
-		.then(|| {
-			client_core::fingerprint::client_builder()
-				.https_only(true)
-				.redirect(wreq::redirect::Policy::none())
-				.timeout(Duration::from_secs(15))
-				.connect_timeout(Duration::from_secs(5))
-				// Keep one warm connection per concurrent job so bursts skip new TLS handshakes.
-				.pool_max_idle_per_host(JOBS)
-				.build()
-				.ok()
-		})
-		.flatten();
+	// Rebuilt for new jobs after the network route changes; running jobs keep theirs.
+	let mut client = client_core::network_bypass::RoutedClient::default();
+	let mut routed_client = move || {
+		client
+			.get(|route| {
+				client_core::network_bypass::apply_route(wreq::Client::builder(), route)
+					.https_only(true)
+					.redirect(wreq::redirect::Policy::none())
+					.timeout(Duration::from_secs(15))
+					.connect_timeout(Duration::from_secs(5))
+					// Keep one warm connection per concurrent job so bursts skip new TLS handshakes.
+					.pool_max_idle_per_host(JOBS)
+					.build()
+			})
+			.ok()
+	};
 	let mut cooldown = Instant::now();
 	// Eight bounded loads overlap; each downloads and decodes off this loop, which owns the disk.
 	let mut jobs = tokio::task::JoinSet::new();
@@ -1515,7 +1518,7 @@ async fn run(
 				fallback,
 				cache,
 				error,
-				client: client.clone(),
+				client: (!bundled_only).then(&mut routed_client).flatten(),
 				cooldown,
 				early: results.clone(),
 				cancel: job_cancel,

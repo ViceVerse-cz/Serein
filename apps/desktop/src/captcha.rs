@@ -20,7 +20,6 @@ impl Captcha {
 		window: &Arc<winit::window::Window>,
 		ctx: &egui::Context,
 		allowed: bool,
-		route: Option<&discord_api::proxy::ApiProxy>,
 	) -> Option<Command> {
 		let allowed = allowed && !state.demo;
 		let panel = &mut messaging.verification;
@@ -54,7 +53,7 @@ impl Captcha {
 				window.clone(),
 				challenge,
 				ctx.theme() == egui::Theme::Dark,
-				webview_proxy(route).as_ref(),
+				webview_proxy().as_ref(),
 				move || wake.request_repaint(),
 			) {
 				Ok(view) => self.view = Some((state.generation, flow, view)),
@@ -106,28 +105,23 @@ impl Captcha {
 	}
 }
 
-/// The webview follows only a plain HTTP CONNECT proxy; anything else stays on the OS route.
-pub(super) fn webview_proxy(
-	route: Option<&discord_api::proxy::ApiProxy>,
-) -> Option<platform::captcha::Proxy> {
-	if let Some(discord_api::proxy::ApiProxy::Url { url }) = route {
-		let url = url::Url::parse(url)
-			.ok()
-			.filter(|url| url.scheme() == "http")?;
-		return Some(platform::captcha::Proxy {
-			host: url.host_str()?.to_owned(),
-			port: url.port_or_known_default()?,
-		});
-	}
-	if matches!(route, None | Some(discord_api::proxy::ApiProxy::Direct))
-		&& let Some(local_url) = client_core::network_bypass::active_proxy_url()
-		&& let Ok(url) = url::Url::parse(&local_url)
-		&& url.scheme() == "http"
-	{
-		return Some(platform::captcha::Proxy {
-			host: url.host_str()?.to_owned(),
-			port: url.port_or_known_default()?,
-		});
-	}
-	None
+/// The webview follows only a plain HTTP proxy without credentials: it cannot send proxy
+/// credentials or the relay token, so SOCKS, DPI bypass and authenticated proxies leave it on
+/// the OS route.
+pub(super) fn webview_proxy() -> Option<platform::captcha::Proxy> {
+	let snapshot = client_core::network_bypass::current();
+	let client_core::network_bypass::Route::Proxy {
+		url,
+		credentials: None,
+	} = &snapshot.route
+	else {
+		return None;
+	};
+	let url = url::Url::parse(url)
+		.ok()
+		.filter(|url| url.scheme() == "http")?;
+	Some(platform::captcha::Proxy {
+		host: url.host_str()?.to_owned(),
+		port: url.port_or_known_default()?,
+	})
 }

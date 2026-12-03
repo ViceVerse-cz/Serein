@@ -707,12 +707,16 @@ impl DiscordApi {
 		if let Some(failure) = self.stop_reason() {
 			return Err(failure);
 		}
+		// Each send uses the route published at send time, like REST.
 		let client = self
 			.upload_client
-			.get_or_try_init(|| async {
-				client_core::network_bypass::apply_to_builder(crate::browser_transport(
-					wreq::Client::builder(),
-				))
+			.lock()
+			.map_err(|_| Failure::Network)?
+			.get(|route| {
+				client_core::network_bypass::apply_route(
+					crate::browser_transport(wreq::Client::builder()),
+					route,
+				)
 				.redirect(wreq::redirect::Policy::none())
 				.retry(wreq::retry::Policy::never())
 				.connect_timeout(Duration::from_secs(10))
@@ -722,8 +726,7 @@ impl DiscordApi {
 				.pool_idle_timeout(Duration::from_secs(30))
 				.build()
 				.map_err(|_| Failure::Network)
-			})
-			.await?;
+			})?;
 		let total = source.size();
 		progress.send_replace(Status::Uploading {
 			sent: completed,

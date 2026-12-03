@@ -36,6 +36,7 @@ mod gpu_video;
 mod group_icon;
 mod interaction_uploads;
 mod native_login;
+mod network;
 mod notification_runtime;
 mod notification_sounds;
 #[cfg(feature = "demo")]
@@ -1087,10 +1088,9 @@ impl SessionEnd {
 type MonitorKey = (Option<egui::Rect>, Option<f32>, Option<egui::Vec2>, bool);
 struct Desktop {
 	proxy_auth: proxy_auth::Authentication,
-	api_proxy: tokio::sync::watch::Sender<Option<discord_api::proxy::ApiProxy>>,
-	network_bypass: Option<client_core::network_bypass::BypassRelay>,
-	network_bypass_probe: Option<client_core::network_bypass::AutoProbeHandle>,
-	network_bypass_applied: model::NetworkBypass,
+	network: network::Network,
+	/// The removed API Proxy plugin's route was migrated; its folder goes once that is saved.
+	legacy_proxy_pending: bool,
 	extensions: extension_bridge::Bridge,
 	/// Plugin start-screen playback; its textures exist only while that screen shows.
 	start_screen: ui::StartScreenView,
@@ -2079,31 +2079,34 @@ impl Desktop {
 		}
 		messaging.minimize_to_tray = tray_setting.enabled;
 		app_settings.apply(&mut messaging);
-		let network_bypass_applied = messaging.network_bypass.clone();
-		let network_bypass = (!demo)
-			.then(|| {
-				client_core::network_bypass::BypassRelay::start(
-					runtime.handle(),
-					client_core::network_bypass::BypassRuntimeConfig {
-						settings: network_bypass_applied.clone(),
-						credentials: None,
-					},
-				)
-				.ok()
-			})
-			.flatten();
-		let network_bypass_probe = if network_bypass_applied.mode == model::NetworkBypassMode::Auto
-			&& let Some(relay) = &network_bypass
-		{
-			let wake = cc.egui_ctx.clone();
-			Some(relay.start_auto_probe(
-				runtime.handle(),
-				network_bypass_applied.auto_start_warp,
-				move || wake.request_repaint(),
-			))
-		} else {
-			None
-		};
+		let mut legacy_proxy_pending = false;
+		if !demo {
+			// The removed API Proxy plugin's saved route becomes the native setting once. Only
+			// with readable preferences: otherwise the saver refuses to write it back.
+			// The plugin's folder stays until the native save is acknowledged.
+			if app_settings.loaded {
+				match network::legacy_plugin_route() {
+					Some(migrated)
+						if messaging.network_bypass == model::NetworkBypass::default() =>
+					{
+						messaging.network_bypass = migrated.clone();
+						messaging.network_draft = migrated;
+						legacy_proxy_pending = true;
+					}
+					_ => network::remove_legacy_plugin(),
+				}
+			}
+			// Until the first frame publishes the configured route, Discord REST waits and
+			// other connections fail rather than going direct. Auto tries direct first anyway.
+			let pending = match messaging.network_bypass.mode {
+				model::NetworkBypassMode::Direct => None,
+				model::NetworkBypassMode::Auto => Some(client_core::network_bypass::Route::Direct),
+				_ => Some(client_core::network_bypass::Route::Unavailable),
+			};
+			if let Some(route) = pending {
+				client_core::network_bypass::publish(route, false);
+			}
+		}
 		#[cfg(feature = "demo")]
 		if demo {
 			// Fixtures never show first-run setup unless a capture asks for it.
@@ -2796,10 +2799,8 @@ impl Desktop {
 		};
 		Ok(Self {
 			proxy_auth: proxy_auth::Authentication::default(),
-			api_proxy: tokio::sync::watch::channel(None).0,
-			network_bypass,
-			network_bypass_probe,
-			network_bypass_applied,
+			network: network::Network::default(),
+			legacy_proxy_pending,
 			extensions: extension_bridge::Bridge::default(),
 			start_screen: ui::StartScreenView::default(),
 			extension_close_pending: false,
@@ -3216,56 +3217,25 @@ impl Desktop {
 			self.diagnostics_save = None;
 		}
 	}
-	fn save_app_preferences(&mut self, ctx: &egui::Context) {
+	fn save_app_preferences(&mut self) {
 		if self.fixture_only || self.state.demo {
 			return;
-		}
-		let reprobe = std::mem::take(&mut self.messaging.network_bypass_reprobe);
-		if self.messaging.network_bypass != self.network_bypass_applied {
-			match self.messaging.network_bypass.validate() {
-				Ok(()) => {
-					self.messaging.network_bypass_error = None;
-					self.network_bypass_applied = self.messaging.network_bypass.clone();
-					if self.network_bypass_applied.mode == model::NetworkBypassMode::Auto {
-						if let Some(relay) = &self.network_bypass {
-							let wake = ctx.clone();
-							self.network_bypass_probe = Some(relay.start_auto_probe(
-								self.runtime.handle(),
-								self.network_bypass_applied.auto_start_warp,
-								move || wake.request_repaint(),
-							));
-						}
-					} else {
-						self.network_bypass_probe = None;
-						self.messaging.network_bypass_status = None;
-						if let Some(relay) = &self.network_bypass {
-							relay.update(client_core::network_bypass::BypassRuntimeConfig {
-								settings: self.network_bypass_applied.clone(),
-								credentials: None,
-							});
-						}
-					}
-				}
-				Err(err) => {
-					self.messaging.network_bypass_error = Some(err);
-				}
-			}
-		} else if reprobe
-			&& self.network_bypass_applied.mode == model::NetworkBypassMode::Auto
-			&& let Some(relay) = &self.network_bypass
-		{
-			let wake = ctx.clone();
-			self.network_bypass_probe = Some(relay.start_auto_probe(
-				self.runtime.handle(),
-				self.network_bypass_applied.auto_start_warp,
-				move || wake.request_repaint(),
-			));
 		}
 		self.app_settings.observe(&self.messaging);
 		self.cache_pending += usize::from(
 			self.app_settings
 				.save(self.cache.as_ref(), self.state.generation),
 		);
+		let saved = &self.app_settings.state;
+		if self.legacy_proxy_pending
+			&& !saved.dirty
+			&& !saved.saving
+			&& !saved.failed
+			&& self.app_settings.current.network_bypass == self.messaging.network_bypass
+		{
+			self.legacy_proxy_pending = false;
+			network::remove_legacy_plugin();
+		}
 	}
 	fn accept_font(&mut self, ctx: &egui::Context, result: &font_import::Selected) {
 		self.messaging.custom_font.busy = false;
@@ -6648,11 +6618,6 @@ impl eframe::App for Desktop {
 			self.captcha.close();
 			self.messaging.verification.active = false;
 		}
-		if let Some(probe) = &mut self.network_bypass_probe
-			&& probe.status.has_changed().unwrap_or(false)
-		{
-			self.messaging.network_bypass_status = probe.status.borrow_and_update().clone();
-		}
 		self.extensions.tick(
 			&mut self.state,
 			&mut self.messaging,
@@ -6661,22 +6626,14 @@ impl eframe::App for Desktop {
 			&self.window,
 			self.fixture_only,
 		);
-		if self.extensions.api_proxy_ready() {
-			let route = self.proxy_auth.tick(
-				self.extensions.api_proxy(),
-				&mut self.messaging.extensions.proxy_auth,
-				&self.runtime,
+		if !self.fixture_only {
+			let (auth, runtime) = (&mut self.proxy_auth, &self.runtime);
+			self.network.tick(
+				&mut self.messaging,
+				runtime.handle(),
 				ctx,
-				self.fixture_only,
+				|endpoint, form| auth.tick(endpoint, form, runtime, ctx, false),
 			);
-			self.api_proxy.send_if_modified(|current| {
-				if *current == route {
-					false
-				} else {
-					*current = route;
-					true
-				}
-			});
 		}
 		self.sync_customization(ctx);
 		#[cfg(feature = "demo")]
@@ -7407,7 +7364,6 @@ impl eframe::App for Desktop {
 				&self.window,
 				&ctx,
 				!self.fixture_only && !self.confirming_close && !self.confirming_logout,
-				self.api_proxy.borrow().as_ref(),
 			) {
 				commands.push(command);
 			}
@@ -7967,7 +7923,7 @@ impl eframe::App for Desktop {
 			frame.set_traffic_lights_position(&ctx, egui::Rangef::new(0.0, title_bar_height), 12.0);
 		}
 		self.sync_customization(&ctx);
-		self.save_app_preferences(&ctx);
+		self.save_app_preferences();
 		self.messaging.updates_save_failed = self.app_settings.state.failed;
 		self.save_reading_preferences(&ctx);
 		self.sync_own_presence(&ctx);

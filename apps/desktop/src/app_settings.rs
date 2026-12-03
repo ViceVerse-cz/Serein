@@ -158,6 +158,7 @@ impl Settings {
 		ui.time_format = value.time_format;
 		ui.diagnostics_log = value.diagnostics_log;
 		ui.network_bypass = value.network_bypass.clone();
+		ui.network_draft = value.network_bypass.clone();
 		ui.extensions
 			.set_grouped(value.grouped_plugins.iter().cloned().collect());
 		ui.extensions.bar_left = value.plugin_bar_left;

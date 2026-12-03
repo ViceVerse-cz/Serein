@@ -319,13 +319,8 @@ impl NativeLogin {
 		self.notice = None;
 		self.focus_pending = true;
 	}
-	fn start(
-		&mut self,
-		runtime: &tokio::runtime::Handle,
-		proxy: tokio::sync::watch::Receiver<Option<discord_api::proxy::ApiProxy>>,
-		ctx: &egui::Context,
-	) {
-		let api = match LoginApi::new(proxy) {
+	fn start(&mut self, runtime: &tokio::runtime::Handle, ctx: &egui::Context) {
+		let api = match LoginApi::new() {
 			Ok(api) => Arc::new(api),
 			Err(failure) => {
 				self.error = Some(failure.label().to_owned());
@@ -803,8 +798,7 @@ impl Desktop {
 	pub(super) fn native_login_form(&mut self, ui: &mut egui::Ui, wide: bool, returning: bool) {
 		self.native.drawn = Some(ui.ctx().cumulative_frame_nr());
 		if self.native.session.is_none() && !self.fixture_only {
-			self.native
-				.start(self.runtime.handle(), self.api_proxy.subscribe(), ui.ctx());
+			self.native.start(self.runtime.handle(), ui.ctx());
 			self.native.focus_pending = true;
 		}
 		self.native.sync_qr();
@@ -1088,7 +1082,6 @@ impl Desktop {
 			.clicked();
 		let ctx = ui.ctx().clone();
 		let dark = ctx.theme() == egui::Theme::Dark;
-		let route = self.api_proxy.borrow().clone();
 		let Some(step) = &mut self.native.captcha else {
 			return;
 		};
@@ -1100,7 +1093,7 @@ impl Desktop {
 				self.window.clone(),
 				&step.challenge,
 				dark,
-				captcha::webview_proxy(route.as_ref()).as_ref(),
+				captcha::webview_proxy().as_ref(),
 				move || wake.request_repaint(),
 			) {
 				Ok(view) => step.view = Some(view),

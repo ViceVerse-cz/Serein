@@ -166,7 +166,8 @@ pub struct AppPreferences {
 	/// First-run setup finished or skipped; absent in older preferences, so existing installs
 	/// see it once too.
 	pub setup_done: bool,
-	/// Device-local DPI bypass, Cloudflare WARP, or SOCKS5/HTTP proxy configuration.
+	/// Settings > Network: device-local proxy and DPI bypass routing. Absent in older
+	/// preferences, which therefore stay Direct. Proxy credentials live in the OS store.
 	#[serde(default)]
 	pub network_bypass: model::NetworkBypass,
 	/// Plugin IDs whose menu, toolbar and composer entries stay grouped under the plugin's name
@@ -261,7 +262,10 @@ impl AppPreferences {
 			&& self.keybinds.is_valid()
 			&& self.image_cache.is_valid()
 			&& self.text_sizes.is_valid()
-			&& self.network_bypass.is_valid()
+			// Bounded only: an unusable saved route is reported in Settings > Network and
+			// pauses Discord requests, without discarding every other preference.
+			&& self.network_bypass.proxy_url.len() <= model::network_bypass::MAX_URL_LEN
+			&& self.network_bypass.doh_url.len() <= model::network_bypass::MAX_URL_LEN
 			&& [&self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))
