@@ -200,28 +200,162 @@ fn h264_negotiated(data: &Value) -> bool {
 		.is_some_and(|codec| codec.eq_ignore_ascii_case("H264"))
 }
 /// Unofficial Go Live codec signaling; payload assignments are chosen by this client.
-/// HEVC/AV1 are receive-only. The sender/camera path continues to encode H.264.
-fn stream_codecs(sending: bool, receiving: bool, hevc: bool, av1: bool) -> Vec<Value> {
-	let hevc = hevc && receiving && !sending;
-	let av1 = av1 && receiving && !sending;
+/// H.264 and, when available, AV1 can be sent; H.265 remains receive-only.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct OfferedCodecs {
+	encode: [bool; 3],
+	decode: [bool; 3],
+}
+impl OfferedCodecs {
+	fn from_codecs(codecs: &[Value]) -> Self {
+		let mut offered = Self::default();
+		for value in codecs {
+			let Some(codec) = value["name"].as_str().and_then(Codec::from_name) else {
+				continue;
+			};
+			let index = codec_index(codec);
+			offered.encode[index] = value["encode"].as_bool().unwrap_or(false);
+			offered.decode[index] = value["decode"].as_bool().unwrap_or(false);
+		}
+		offered
+	}
+
+	fn contains(self, codec: Codec, sending: bool) -> bool {
+		let index = codec_index(codec);
+		if sending {
+			self.encode[index]
+		} else {
+			self.decode[index]
+		}
+	}
+
+	fn withdraw_av1(&mut self) {
+		self.encode[codec_index(Codec::Av1)] = false;
+	}
+}
+
+const fn codec_index(codec: Codec) -> usize {
+	match codec {
+		Codec::H264 => 0,
+		Codec::H265 => 1,
+		Codec::Av1 => 2,
+	}
+}
+
+fn stream_codecs(sending: Option<Codec>, receiving: bool, hevc: bool, av1: bool) -> Vec<Value> {
+	let receiving_only = sending.is_none();
+	let receive_av1 = receiving_only && receiving && av1;
+	let receive_hevc = receiving_only && receiving && hevc;
+	let sending_av1 = sending == Some(Codec::Av1);
 	let mut codecs = vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120})];
-	if av1 {
+	if sending_av1 {
+		codecs.push(json!({"name":"AV1","type":"video","priority":1000,"payload_type":105,"rtx_payload_type":106,"encode":true,"decode":false}));
+	} else if receive_av1 {
 		codecs.push(json!({"name":"AV1","type":"video","priority":1000,"payload_type":105,"rtx_payload_type":106,"encode":false,"decode":true}));
 	}
-	if hevc && receiving && !sending {
-		codecs.push(json!({"name":"H265","type":"video","priority":if av1 {2000}else{1000},"payload_type":103,"rtx_payload_type":104,"encode":false,"decode":true}));
+	if receive_hevc {
+		codecs.push(json!({"name":"H265","type":"video","priority":if receive_av1 {2000}else{1000},"payload_type":103,"rtx_payload_type":104,"encode":false,"decode":true}));
 	}
-	codecs.push(json!({"name":"H264","type":"video","priority":if av1 {3000}else if hevc {2000}else{1000},"payload_type":101,"rtx_payload_type":102,"encode":sending,"decode":receiving}));
+	let priority = match sending {
+		Some(Codec::Av1) => 2000,
+		Some(Codec::H264 | Codec::H265) => 1000,
+		None if receive_av1 => 3000,
+		None if receive_hevc => 2000,
+		None => 1000,
+	};
+	let encode = matches!(sending, Some(Codec::H264 | Codec::Av1));
+	codecs.push(json!({"name":"H264","type":"video","priority":priority,"payload_type":101,"rtx_payload_type":102,"encode":encode,"decode":receiving}));
 	codecs
 }
-fn stream_codec(data: &Value, hevc: bool, av1: bool) -> Option<Codec> {
+
+fn stream_codec(data: &Value, offered: &OfferedCodecs, sending: bool) -> Option<Codec> {
 	let codec = Codec::from_name(data["video_codec"].as_str()?)?;
-	match codec {
-		Codec::H264 => Some(codec),
-		Codec::H265 if hevc => Some(codec),
-		Codec::Av1 if av1 => Some(codec),
-		_ => None,
+	offered.contains(codec, sending).then_some(codec)
+}
+
+fn negotiated_sender_codec(current: Codec, offered: Option<Codec>) -> (Codec, bool) {
+	let next = offered.unwrap_or(current);
+	(next, next != current)
+}
+
+fn can_send_frame(frame: Codec, keyframe: bool, sending: Codec, awaiting_keyframe: bool) -> bool {
+	frame == sending && (!awaiting_keyframe || keyframe)
+}
+fn switch_send_codec(
+	video: Option<&crate::screen::Video>,
+	current: &mut Codec,
+	next: Codec,
+	awaiting_keyframe: &mut bool,
+	outgoing: &mut crate::video::Pacer,
+	history: &mut crate::video::History,
+	outgoing_keyframe: &mut bool,
+) -> bool {
+	if *current == next {
+		return false;
 	}
+	*current = next;
+	if let Some(video) = video {
+		video.codec.store(next.payload(), Ordering::Release);
+		video.keyframe.store(true, Ordering::Release);
+	}
+	*awaiting_keyframe = true;
+	outgoing.clear();
+	history.clear();
+	*outgoing_keyframe = false;
+	true
+}
+
+fn invalid_av1_input(data: &[u8]) -> bool {
+	let mut remaining = data;
+	let mut first = true;
+	let mut temporal_delimiter = false;
+	while !remaining.is_empty() {
+		let Some(&header) = remaining.first() else {
+			return true;
+		};
+		let kind = (header >> 3) & 15;
+		if kind == 5 {
+			return true;
+		}
+		if kind == 2 {
+			if temporal_delimiter || !first {
+				return true;
+			}
+			temporal_delimiter = true;
+		}
+		let header_len = 1 + usize::from(header & 4 != 0);
+		let Some(after_header) = remaining.get(header_len..) else {
+			return true;
+		};
+		if header & 2 == 0 {
+			return false;
+		}
+		let Some((length, leb_len)) = crate::video_av1::leb(after_header) else {
+			return true;
+		};
+		let Some(end) = header_len
+			.checked_add(leb_len)
+			.and_then(|end| end.checked_add(length))
+		else {
+			return true;
+		};
+		let Some(next) = remaining.get(end..) else {
+			return true;
+		};
+		remaining = next;
+		first = false;
+	}
+	false
+}
+
+fn av1_withdrawal_payload(codecs: &[Value]) -> Value {
+	let mut codecs = codecs.to_vec();
+	for codec in &mut codecs {
+		if codec["name"].as_str() == Some("AV1") {
+			codec["encode"] = Value::Bool(false);
+		}
+	}
+	json!({"op":14,"d":{"codecs":codecs}})
 }
 /// Route authenticated video using our advertised receive payload assignments, not
 /// the session's outgoing codec. Return a user only when that source changed format.
@@ -1401,13 +1535,24 @@ async fn run_stream_inner(
 		Some((decoder, lost)) => (Some(decoder), Some(lost)),
 		None => (None, None),
 	};
-	let [hevc, av1] = if video.is_none() && decoder.is_some() {
-		tokio::task::spawn_blocking(|| [Codec::available_h265(), Codec::available_av1()])
-			.await
-			.unwrap_or([false; 2])
+	let receive_codecs = decoder.is_some();
+	let probe_av1_encoder = video.is_some();
+	let [hevc, av1, av1_encode] = if receive_codecs || probe_av1_encoder {
+		tokio::task::spawn_blocking(move || {
+			[
+				receive_codecs && Codec::available_h265(),
+				receive_codecs && Codec::available_av1(),
+				probe_av1_encoder && Codec::available_av1_encode(),
+			]
+		})
+		.await
+		.unwrap_or([false; 3])
 	} else {
-		[false; 2]
+		[false; 3]
 	};
+	let sending_offer = video
+		.as_ref()
+		.map(|_| if av1_encode { Codec::Av1 } else { Codec::H264 });
 	let mut receivers = Receivers::default();
 	let mut metrics = crate::diagnostics::Metrics::new(if video.is_some() {
 		crate::diagnostics::Scope::StreamSend
@@ -1519,6 +1664,10 @@ async fn run_stream_inner(
 	let mut announced = false;
 	let mut waiting_announced = false;
 	let mut awaiting_keyframe = true;
+	let mut send_codec = Codec::H264;
+	let mut offered_codecs: Option<Vec<Value>> = None;
+	let mut offered_snapshot: Option<OfferedCodecs> = None;
+	let mut av1_withdrawal_deadline: Option<Instant> = None;
 	let mut outgoing = crate::video::Pacer::new();
 	let mut playout = crate::video_playout::Playout::default();
 	let mut outgoing_keyframe = false;
@@ -1610,6 +1759,23 @@ async fn run_stream_inner(
 			_=tick.tick()=>{
 				let now=Instant::now();
 				history.expire(now);
+				if av1_withdrawal_deadline.is_some_and(|at| now >= at) {
+					return Err("Discord did not switch the stream codec after AV1 failed");
+				}
+				if let Some(video) = video.as_ref()
+					&& let Some(offered) = offered_snapshot.as_mut()
+					&& offered.encode[codec_index(Codec::Av1)]
+					&& video.av1_failed.load(Ordering::Acquire)
+				{
+					let codecs = offered_codecs
+						.as_deref()
+						.ok_or("Missing stream codec offer")?;
+					json_send(&mut ws, av1_withdrawal_payload(codecs)).await?;
+					video.av1_failed.store(false, Ordering::Release);
+					offered.withdraw_av1();
+					av1_withdrawal_deadline =
+						Some(Instant::now() + Duration::from_secs(5));
+				}
 				if deadline.is_some_and(|at| now>=at) {return Err(negotiation_timeout(heartbeat_ms.is_some(),udp.is_some(),encryption.is_some(),&dave,false));}
 				if discovering && now>=discovery_deadline {return Err("Discord stream UDP discovery timed out");}
 				if discovering && now>=next_discovery_probe && let Some(socket)=&udp {
@@ -1779,11 +1945,24 @@ async fn run_stream_inner(
 				if frame.data.len()>2*1024*1024 {return Err("Encoded stream frame exceeds the sharing limit");}
 				let secure=announced&&dave.ready&&dave.session.is_ready()&&!dave.transitioning()&&encryption.is_some()&&!discovering&&video.as_ref().is_some_and(|video|video.ready.load(Ordering::Acquire));
 				if !secure {awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);continue;}
-				if awaiting_keyframe && !frame.keyframe {continue;}
+				if !can_send_frame(frame.codec, frame.keyframe, send_codec, awaiting_keyframe) {continue;}
 				let start=metrics.start();
-				let normalized=crate::video_sps::normalize(&frame.data)?;
-				let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE H264 encryption failed")?;
-				let packets=crate::video::packetize(&encrypted,&mut sequence,frame.timestamp,video_ssrc)?;
+				let packets = match frame.codec {
+					Codec::H264 => {
+						let normalized=crate::video_sps::normalize(&frame.data)?;
+						let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE H264 encryption failed")?;
+						crate::video::packetize(&encrypted,&mut sequence,frame.timestamp,video_ssrc)?
+					}
+					Codec::Av1 => {
+						let info=crate::video_av1::inspect(&frame.data).ok_or("Malformed AV1 screen temporal unit")?;
+						if info.keyframe!=frame.keyframe || (frame.keyframe && !info.sequence) || invalid_av1_input(&frame.data) {
+							return Err("AV1 screen frames must be metadata-free temporal units with sequence headers on keyframes");
+						}
+						let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::AV1,&frame.data).map_err(|_|"DAVE AV1 encryption failed")?;
+						crate::video::packetize_av1(&encrypted,frame.keyframe,&mut sequence,frame.timestamp,video_ssrc,Codec::Av1.payload())?
+					}
+					Codec::H265 => return Err("H.265 stream sending is unavailable"),
+				};
 				outgoing.queue(packets,Instant::now());
 				outgoing_keyframe=frame.keyframe;
 				metrics.finish(crate::diagnostics::Stage::VideoSend,start);
@@ -1793,7 +1972,10 @@ async fn run_stream_inner(
 				let received_at=Instant::now().into_std();
 				if discovering {
 					let (address,port)=discovery(&packet[..length],audio_ssrc)?;
-					json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":stream_codecs(video.is_some(),decoder.is_some(),hevc,av1)}})).await?;
+					let codecs=stream_codecs(sending_offer,decoder.is_some(),hevc,av1);
+					offered_snapshot=Some(OfferedCodecs::from_codecs(&codecs));
+					offered_codecs=Some(codecs.clone());
+					json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":codecs}})).await?;
 					discovering=false;
 					continue;
 				}
@@ -1886,7 +2068,19 @@ async fn run_stream_inner(
 							},
 							4=>{
 								if encryption.is_some()||udp.is_none()||discovering{return Err("Unexpected stream session description");}
-								let codec=stream_codec(data,hevc,av1).ok_or("Discord selected an unavailable stream codec")?;
+								let offered=offered_snapshot.as_ref().ok_or("Missing stream codec offer")?;
+								let codec=if video.is_some() {
+									let candidate=stream_codec(data,offered,true);
+									if candidate.is_none() {tracing::warn!(requested=?data["video_codec"].as_str().and_then(Codec::from_name),retained=?send_codec,"Discord selected an unoffered outgoing stream codec; retaining the current codec");}
+									let (next,changed)=negotiated_sender_codec(send_codec,candidate);
+									if changed && switch_send_codec(video.as_ref(),&mut send_codec,next,&mut awaiting_keyframe,&mut outgoing,&mut history,&mut outgoing_keyframe) {
+										av1_withdrawal_deadline=None;
+										metrics.video(Video::CodecSwitches,1);
+									}
+									send_codec
+								} else {
+									stream_codec(data,offered,false).ok_or("Discord selected an unavailable stream codec")?
+								};
 								if data["mode"].as_str()!=Some(MODE)||data["dave_protocol_version"].as_u64()!=Some(1){return Err("Discord did not negotiate encrypted stream media");}
 								metrics.video(match codec {Codec::H265=>Video::SessionH265,Codec::Av1=>Video::SessionAv1,Codec::H264=>Video::SessionH264},1);
 								let values=data["secret_key"].take();let values=values.as_array().ok_or("Missing stream transport key")?;if values.len()!=32{return Err("Invalid stream transport key");}
@@ -1896,7 +2090,19 @@ async fn run_stream_inner(
 							14=>{
 								if encryption.is_none() {return Err("Stream codec update preceded session description");}
 								if data.get("video_codec").is_some() {
-									let codec=stream_codec(data,hevc,av1).ok_or("Discord selected an unavailable stream codec")?;
+									let offered=offered_snapshot.as_ref().ok_or("Missing stream codec offer")?;
+									let codec=if video.is_some() {
+										let candidate=stream_codec(data,offered,true);
+										if candidate.is_none() {tracing::warn!(requested=?data["video_codec"].as_str().and_then(Codec::from_name),retained=?send_codec,"Discord selected an unoffered outgoing stream codec; retaining the current codec");}
+										let (next,changed)=negotiated_sender_codec(send_codec,candidate);
+										if changed && switch_send_codec(video.as_ref(),&mut send_codec,next,&mut awaiting_keyframe,&mut outgoing,&mut history,&mut outgoing_keyframe) {
+											av1_withdrawal_deadline=None;
+											metrics.video(Video::CodecSwitches,1);
+										}
+										send_codec
+									} else {
+										stream_codec(data,offered,false).ok_or("Discord selected an unavailable stream codec")?
+									};
 									metrics.video(match codec {Codec::H265=>Video::SessionH265,Codec::Av1=>Video::SessionAv1,Codec::H264=>Video::SessionH264},1);
 								}
 							},
@@ -1957,66 +2163,133 @@ mod tests {
 		assert!(video.accepts(&frame(4, true)));
 	}
 	#[test]
-	fn stream_negotiation_advertises_only_available_receive_codecs_and_keeps_h264_senders() {
-		for (sending, receiving, available) in [
-			(false, true, true),
-			(false, true, false),
-			(true, true, true),
-			(false, false, true),
-		] {
-			let codecs = stream_codecs(sending, receiving, available, false);
-			let hevc = codecs.iter().find(|c| c["name"] == "H265");
-			assert_eq!(hevc.is_some(), available && receiving && !sending);
-			if let Some(hevc) = hevc {
-				assert_eq!(hevc["encode"], false);
-				assert!(
-					hevc["priority"].as_u64().unwrap()
-						< codecs.iter().find(|c| c["name"] == "H264").unwrap()["priority"]
-							.as_u64()
-							.unwrap()
-				);
-			}
-			let offered = hevc.is_some();
-			assert_eq!(
-				stream_codec(&json!({"video_codec":"H265"}), offered, false),
-				offered.then_some(Codec::H265)
-			);
-			assert_eq!(
-				stream_codec(&json!({"video_codec":"H264"}), offered, false),
-				Some(Codec::H264)
-			);
-			assert_eq!(
-				stream_codec(&json!({"video_codec":"AV1"}), offered, false),
-				None
-			);
-			assert_eq!(stream_codec(&json!({"sdp":"H265"}), offered, false), None);
-			let codecs = stream_codecs(sending, receiving, available, available);
-			let av1 = codecs.iter().find(|c| c["name"] == "AV1");
-			assert_eq!(av1.is_some(), available && receiving && !sending);
-			if let Some(codec) = av1 {
-				assert_eq!(codec["encode"], false);
-				assert!(
-					codec["priority"].as_u64().unwrap()
-						< codecs.iter().find(|c| c["name"] == "H265").unwrap()["priority"]
-							.as_u64()
-							.unwrap()
-				);
-				assert_eq!(
-					stream_codec(&json!({"video_codec":"AV1X"}), false, true),
-					Some(Codec::Av1)
-				);
-			}
-			assert_eq!(
-				stream_codec(&json!({"video_codec":"H265"}), false, true),
-				None
-			);
-		}
+	fn sender_offer_prioritizes_av1_and_keeps_h264_fallback() {
+		let codecs = stream_codecs(Some(Codec::Av1), false, false, false);
+		let video = codecs
+			.iter()
+			.filter(|codec| codec["type"] == "video")
+			.collect::<Vec<_>>();
+		assert_eq!(video.len(), 2);
+		assert_eq!(video[0]["name"], "AV1");
+		assert_eq!(video[0]["priority"], 1000);
+		assert_eq!(video[0]["payload_type"], 105);
+		assert_eq!(video[0]["rtx_payload_type"], 106);
+		assert_eq!(video[0]["encode"], true);
+		assert_eq!(video[0]["decode"], false);
+		assert_eq!(video[1]["name"], "H264");
+		assert_eq!(video[1]["priority"], 2000);
+		assert_eq!(video[1]["encode"], true);
+
+		let codecs = stream_codecs(Some(Codec::H264), false, true, true);
+		let video = codecs
+			.iter()
+			.filter(|codec| codec["type"] == "video")
+			.collect::<Vec<_>>();
+		assert_eq!(video.len(), 1);
+		assert_eq!(video[0]["name"], "H264");
+		assert_eq!(video[0]["priority"], 1000);
+		assert_eq!(video[0]["encode"], true);
+		assert_eq!(video[0]["payload_type"], 101);
+		assert_eq!(video[0]["rtx_payload_type"], 102);
+		assert_eq!(video[0]["decode"], false);
+	}
+
+	#[test]
+	fn receiver_snapshot_contains_only_offered_decode_codecs() {
+		let codecs = stream_codecs(None, true, true, true);
+		let offered = OfferedCodecs::from_codecs(&codecs);
+		let hevc = codecs.iter().find(|codec| codec["name"] == "H265").unwrap();
+		let av1 = codecs.iter().find(|codec| codec["name"] == "AV1").unwrap();
+		assert_eq!(hevc["encode"], false);
+		assert_eq!(hevc["decode"], true);
+		assert_eq!(av1["encode"], false);
+		assert_eq!(av1["decode"], true);
+		assert_eq!(
+			stream_codec(&json!({"video_codec":"H265"}), &offered, false),
+			Some(Codec::H265)
+		);
+		assert_eq!(
+			stream_codec(&json!({"video_codec":"AV1X"}), &offered, false),
+			Some(Codec::Av1)
+		);
+		assert_eq!(
+			stream_codec(&json!({"video_codec":"H264"}), &offered, false),
+			Some(Codec::H264)
+		);
+		assert_eq!(
+			stream_codec(&json!({"video_codec":"H265"}), &offered, true),
+			None
+		);
+		let codecs = stream_codecs(None, true, false, false);
+		let offered = OfferedCodecs::from_codecs(&codecs);
+		assert_eq!(
+			stream_codec(&json!({"video_codec":"AV1"}), &offered, false),
+			None
+		);
+	}
+
+	#[test]
+	fn sender_keeps_its_current_codec_when_discord_selects_an_unoffered_codec() {
+		let codecs = stream_codecs(Some(Codec::Av1), false, false, false);
+		let offered = OfferedCodecs::from_codecs(&codecs);
+		let (current, changed) = negotiated_sender_codec(
+			Codec::H264,
+			stream_codec(&json!({"video_codec":"AV1"}), &offered, true),
+		);
+		assert_eq!(current, Codec::Av1);
+		assert!(changed);
+
+		let (current, changed) = negotiated_sender_codec(
+			current,
+			stream_codec(&json!({"video_codec":"H265"}), &offered, true),
+		);
+		assert_eq!(current, Codec::Av1);
+		assert!(!changed);
+	}
+
+	#[test]
+	fn sender_codec_switch_drops_old_frames_until_the_new_keyframe() {
+		let codecs = stream_codecs(Some(Codec::Av1), false, false, false);
+		let offered = OfferedCodecs::from_codecs(&codecs);
+		let (sending, switched) = negotiated_sender_codec(
+			Codec::H264,
+			stream_codec(&json!({"video_codec":"AV1"}), &offered, true),
+		);
+		assert_eq!(sending, Codec::Av1);
+		assert!(switched);
+		assert!(!can_send_frame(Codec::H264, true, sending, switched));
+		assert!(!can_send_frame(Codec::Av1, false, sending, switched));
+		assert!(can_send_frame(Codec::Av1, true, sending, switched));
+	}
+
+	#[test]
+	fn av1_withdrawal_disables_av1_encode_and_retains_h264() {
+		let codecs = stream_codecs(Some(Codec::Av1), false, false, false);
+		let payload = av1_withdrawal_payload(&codecs);
+		assert_eq!(payload["op"], 14);
+		let codecs = payload["d"]["codecs"].as_array().unwrap();
+		let av1 = codecs.iter().find(|codec| codec["name"] == "AV1").unwrap();
+		let h264 = codecs.iter().find(|codec| codec["name"] == "H264").unwrap();
+		assert_eq!(av1["encode"], false);
+		assert_eq!(av1["decode"], false);
+		assert_eq!(h264["encode"], true);
+		let offered = OfferedCodecs::from_codecs(codecs);
+		assert_eq!(
+			stream_codec(&json!({"video_codec":"AV1"}), &offered, true),
+			None
+		);
+		assert_eq!(
+			stream_codec(&json!({"video_codec":"H264"}), &offered, true),
+			Some(Codec::H264)
+		);
 	}
 
 	#[test]
 	fn incoming_hevc_uses_its_payload_independently_of_h264_session_selection_and_other_sources() {
+		let codecs = stream_codecs(None, true, true, true);
+		let offered = OfferedCodecs::from_codecs(&codecs);
 		assert_eq!(
-			stream_codec(&json!({"video_codec":"H264"}), true, false),
+			stream_codec(&json!({"video_codec":"H264"}), &offered, false),
 			Some(Codec::H264)
 		);
 		let mut receivers = Receivers::default();
@@ -2173,8 +2446,10 @@ mod tests {
 			crypto::{Dave, Encryption},
 			test_mls::Delivery,
 		};
+		let codecs = stream_codecs(None, true, true, true);
+		let offered = OfferedCodecs::from_codecs(&codecs);
 		assert_eq!(
-			stream_codec(&json!({"video_codec":"H264"}), true, false),
+			stream_codec(&json!({"video_codec":"H264"}), &offered, false),
 			Some(Codec::H264)
 		);
 		let delivery = Delivery::new();
@@ -2773,6 +3048,8 @@ mod tests {
 			frames,
 			ready: Arc::new(AtomicBool::new(true)),
 			keyframe: Arc::new(AtomicBool::new(false)),
+			codec: Arc::new(std::sync::atomic::AtomicU8::new(101)),
+			av1_failed: Arc::new(AtomicBool::new(false)),
 			bitrate: Arc::new(std::sync::atomic::AtomicU32::new(4_000_000)),
 			audio_epoch: Arc::new(std::sync::atomic::AtomicU64::new(0)),
 			audio: Some(receive),

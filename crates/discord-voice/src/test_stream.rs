@@ -138,6 +138,8 @@ async fn exchange(rekey_timeout: bool) {
 		frames,
 		ready: ready.clone(),
 		keyframe: keyframe.clone(),
+		codec: Arc::new(std::sync::atomic::AtomicU8::new(101)),
+		av1_failed: Arc::new(AtomicBool::new(false)),
 		bitrate: Arc::new(std::sync::atomic::AtomicU32::new(1_000_000)),
 		audio: Some(audio),
 		audio_epoch: epoch.clone(),
@@ -369,7 +371,7 @@ async fn exchange(rekey_timeout: bool) {
 				assert!(ready.load(Ordering::Acquire));
 				let samples = (0..STREAM_AUDIO_FRAME).map(|i| ((i/2) as f32 * if i%2 == 0 {0.06} else {0.1}).sin() * 0.3).collect();
 				let _ = audio_tx.try_send(AudioChunk { samples, epoch: epoch.load(Ordering::Acquire) });
-				let _ = frames_tx.try_send(EncodedFrame { data: encoded.clone(), timestamp, keyframe: true });
+				let _ = frames_tx.try_send(EncodedFrame { codec: crate::StreamCodec::H264, data: encoded.clone(), timestamp, keyframe: true });
 				timestamp += 1800;
 				while let Ok(frame) = playback_rx.try_recv() { heard |= frame.samples.iter().any(|sample| sample.abs() > 0.01); }
 				if let Ok(frame) = picture_rx.try_recv() { picture = Some(frame); }

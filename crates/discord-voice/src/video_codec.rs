@@ -1,7 +1,7 @@
 //! Go Live codec selection. Payload numbers are our advertised assignments, not
-//! fixed Discord constants. H.265 and AV1 are receive-only on capable Linux systems.
+//! fixed Discord constants. H.265 remains receive-only; AV1 encoding is probed on Linux.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Codec {
+pub enum Codec {
 	#[default]
 	H264,
 	H265,
@@ -43,6 +43,18 @@ impl Codec {
 	pub fn available_av1() -> bool {
 		#[cfg(target_os = "linux")]
 		return platform::video::live::H264Decoder::new_av1_timed(Box::new(|_, _| {})).is_ok();
+		#[cfg(not(target_os = "linux"))]
+		false
+	}
+	pub fn available_av1_encode() -> bool {
+		#[cfg(target_os = "linux")]
+		{
+			if ::gstreamer::init().is_err() {
+				return false;
+			}
+			return ::gstreamer::ElementFactory::find("vaav1enc").is_some()
+				&& ::gstreamer::ElementFactory::find("av1parse").is_some();
+		}
 		#[cfg(not(target_os = "linux"))]
 		false
 	}

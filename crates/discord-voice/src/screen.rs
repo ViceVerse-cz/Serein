@@ -33,7 +33,7 @@ use openh264::{
 use std::borrow::Cow;
 use std::sync::{
 	Arc, Mutex,
-	atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+	atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering},
 	mpsc,
 };
 
@@ -51,6 +51,7 @@ pub struct RawFrame {
 }
 
 pub struct EncodedFrame {
+	pub codec: crate::StreamCodec,
 	pub data: Vec<u8>,
 	pub timestamp: u32,
 	pub keyframe: bool,
@@ -92,6 +93,10 @@ pub struct Video {
 	pub frames: tokio::sync::mpsc::Receiver<EncodedFrame>,
 	pub ready: Arc<AtomicBool>,
 	pub keyframe: Arc<AtomicBool>,
+	/// Payload type of the codec currently negotiated for this outgoing stream.
+	pub codec: Arc<AtomicU8>,
+	/// Set when the active AV1 encoder fails and transport should withdraw AV1.
+	pub av1_failed: Arc<AtomicBool>,
 	/// Transport feedback target in bits per second, bounded by the selected quality.
 	pub bitrate: Arc<AtomicU32>,
 	/// Interleaved 48 kHz stereo system audio, present only when the share requested it.
@@ -257,6 +262,8 @@ impl Worker {
 				frames,
 				ready,
 				keyframe,
+				codec: Arc::new(AtomicU8::new(crate::StreamCodec::H264.payload())),
+				av1_failed: Arc::new(AtomicBool::new(false)),
 				bitrate,
 				audio,
 				audio_epoch,
@@ -501,6 +508,7 @@ fn encode_loop(
 		}
 		let frame = EncodedFrame {
 			data,
+			codec: crate::StreamCodec::H264,
 			// A slow encode delays delivery without changing the picture's media timestamp.
 			timestamp: (now.duration_since(origin).as_micros() * 90 / 1000) as u32,
 			keyframe: is_keyframe,
