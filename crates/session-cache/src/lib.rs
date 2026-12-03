@@ -32,6 +32,8 @@ pub struct Timeline {
 	older_evicted: bool,
 	replace: bool,
 	preserve_deleted_messages: bool,
+	/// Nickname set while a page was loading; applied to that page's rows of `user`.
+	pending_nick: Option<(Id, Option<String>)>,
 }
 impl Timeline {
 	pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Message> {
@@ -65,35 +67,27 @@ impl Timeline {
 		}
 	}
 	/// Updates or explicitly clears `user`'s server nickname across messages in this timeline window.
-	pub fn set_author_nick(&mut self, user: Id, nick: Option<&str>) -> Result<bool, &'static str> {
+	pub fn set_author_nick(&mut self, user: Id, nick: Option<&str>) -> bool {
 		if user.0 == 0 {
-			return Ok(false);
+			return false;
 		}
 		let next_nick = nick
 			.filter(|n| !n.is_empty())
 			.map(|n| n.chars().take(128).collect::<String>());
-		let ids: Vec<_> = self
-			.messages
-			.iter()
-			.filter_map(|(&id, message)| {
-				message
-					.as_ref()
-					.filter(|message| {
-						message.author.id == user
-							&& !message.author.webhook
-							&& message.author_nick != next_nick
-					})
-					.map(|_| id)
-			})
-			.collect();
+		if self.loading {
+			// The in-flight page may still carry the old nickname.
+			self.pending_nick = Some((user, next_nick.clone()));
+		}
 		let mut any = false;
-		for id in ids {
-			self.remember(id)?;
-			let Some(message) = self.messages.get_mut(&id).and_then(Option::as_mut) else {
+		for message in self.messages.values_mut().flatten() {
+			if message.author.id != user
+				|| message.author.webhook
+				|| message.author_nick == next_nick
+			{
 				continue;
-			};
+			}
 			let before = message.bytes();
-			message.author_nick = next_nick.clone();
+			message.author_nick.clone_from(&next_nick);
 			message.revision += 1;
 			self.bytes = self
 				.bytes
@@ -104,7 +98,7 @@ impl Timeline {
 		if any {
 			self.trim_to_budget();
 		}
-		Ok(any)
+		any
 	}
 	pub fn apply_author_membership(&mut self, user: Id, roles: &[Id], nick: Option<&str>) -> bool {
 		if user.0 == 0 {
@@ -231,6 +225,7 @@ impl Timeline {
 		self.changed.clear();
 		self.patches.clear();
 		self.patch_bytes = 0;
+		self.pending_nick = None;
 	}
 	pub fn begin_append(&mut self) {
 		self.retain_older = false;
@@ -239,6 +234,7 @@ impl Timeline {
 		self.changed.clear();
 		self.patches.clear();
 		self.patch_bytes = 0;
+		self.pending_nick = None;
 	}
 	pub fn cancel_page(&mut self) {
 		// Failure stops reconciliation, but preserves the window the user is reading.
@@ -247,6 +243,7 @@ impl Timeline {
 		self.changed.clear();
 		self.patches.clear();
 		self.patch_bytes = 0;
+		self.pending_nick = None;
 	}
 	fn remember(&mut self, id: Id) -> Result<(), &'static str> {
 		if self.loading {
@@ -395,6 +392,14 @@ impl Timeline {
 		older: bool,
 	) -> Result<(), &'static str> {
 		self.retain_older = older;
+		if let Some((user, nick)) = self.pending_nick.take() {
+			for item in items
+				.iter_mut()
+				.filter(|item| item.author.id == user && !item.author.webhook)
+			{
+				item.author_nick.clone_from(&nick);
+			}
+		}
 		// Inherit only requested rows, before replacement or eviction removes their metadata.
 		for item in &mut items {
 			if let Some(previous) = self.get_display(item.id) {
@@ -1773,7 +1778,7 @@ mod tests {
 		let author = named.author.id;
 		named.author_nick = Some("Before".into());
 		t.insert(named, true, false).unwrap();
-		assert!(t.set_author_nick(author, None).unwrap());
+		assert!(t.set_author_nick(author, None));
 		assert_eq!(t.get(Id(10)).unwrap().author_nick, None);
 		t.insert(message(10), true, false).unwrap();
 		assert_eq!(t.get(Id(10)).unwrap().author_nick, None);
@@ -1783,8 +1788,19 @@ mod tests {
 		stale.author_nick = Some("Stale".into());
 		t.insert(stale.clone(), false, false).unwrap();
 		t.begin_page(false);
-		assert!(t.set_author_nick(author, None).unwrap());
-		t.finish_page(vec![stale], false).unwrap();
+		assert!(t.set_author_nick(author, None));
+		t.finish_page(vec![stale.clone()], false).unwrap();
 		assert_eq!(t.get(Id(11)).unwrap().author_nick, None);
+		// A renamed row outside a disjoint reloaded page is not kept as a live mutation.
+		t.begin_page(false);
+		assert!(t.set_author_nick(author, Some("After")));
+		let mut newer = message(500);
+		newer.author_nick = Some("Stale".into());
+		t.finish_page(vec![newer], false).unwrap();
+		assert!(t.get(Id(11)).is_none());
+		assert_eq!(
+			t.get(Id(500)).unwrap().author_nick.as_deref(),
+			Some("After")
+		);
 	}
 }

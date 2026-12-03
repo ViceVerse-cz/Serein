@@ -99,10 +99,11 @@ impl State {
 	}
 	/// Updates or clears `user`'s cached author nickname across dormant windows in `guild`.
 	pub(crate) fn refresh_resident_author_nick(&mut self, guild: Id, user: Id, nick: Option<&str>) {
-		self.resident.entries.retain_mut(|entry| {
-			entry.identity.guild != Some(guild)
-				|| entry.timeline.set_author_nick(user, nick).is_ok()
-		});
+		for entry in &mut self.resident.entries {
+			if entry.identity.guild == Some(guild) {
+				entry.timeline.set_author_nick(user, nick);
+			}
+		}
 	}
 	/// Number of dormant windows, excluding the active timeline.
 	pub fn resident_window_count(&self) -> usize {

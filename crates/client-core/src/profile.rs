@@ -783,18 +783,8 @@ impl State {
 			.selected
 			.and_then(|channel| self.channel(channel))
 			.is_some_and(|channel| channel.guild == Some(guild));
-		if in_guild {
-			match self.timeline.set_author_nick(user, nick) {
-				Ok(true) => self.revision += 1,
-				Ok(false) => {}
-				Err(_) => {
-					self.cancel_history();
-					self.timeline.clear_window_preserving_deletions();
-					self.freshness = model::Freshness::Stale;
-					self.status =
-						"Server profile updated; use Reload history to refresh this conversation";
-				}
-			}
+		if in_guild && self.timeline.set_author_nick(user, nick) {
+			self.revision += 1;
 		}
 	}
 	pub fn request_profile(&mut self, user: Id, guild: Option<Id>) -> Option<Command> {

@@ -683,10 +683,20 @@ impl Editor {
 					.is_some_and(|draft| matches!(draft.avatar, Some(Some(_))));
 				self.server_saved_picture = match (uploaded, self.server_pending_picture.take()) {
 					(true, Some(texture)) => Some((guild_profile.avatar.clone(), texture)),
-					_ => None,
+					_ => self
+						.server_saved_picture
+						.take()
+						.filter(|(hash, _)| *hash == guild_profile.avatar),
 				};
-				self.server_draft = Some(ServerDraft::from_guild(guild_profile));
-				self.server_saved = true;
+				let mut draft = ServerDraft::from_guild(guild_profile);
+				// A nickname the save could not send stays as an unsaved edit.
+				if !state.can_edit_guild_nickname(guild, profile.user.id)
+					&& let Some(old) = &self.server_draft
+				{
+					draft.nick.clone_from(&old.nick);
+				}
+				self.server_saved = draft == ServerDraft::from_guild(guild_profile);
+				self.server_draft = Some(draft);
 			}
 		}
 		let colors = design::palette(ui);
@@ -727,6 +737,9 @@ impl Editor {
 			draft.rebase(before, &fresh);
 		}
 		self.server_baseline = Some(fresh);
+		if self.server_draft.is_none() {
+			forget_server_fields(ui);
+		}
 		let draft = self
 			.server_draft
 			.get_or_insert_with(|| ServerDraft::from_guild(guild_profile));
@@ -752,7 +765,6 @@ impl Editor {
 						ui.add_enabled_ui(editable, |ui| {
 							action = server_form(
 								ui,
-								guild,
 								draft,
 								guild_profile,
 								choosing,
@@ -790,7 +802,6 @@ impl Editor {
 			ui.add_enabled_ui(editable, |ui| {
 				action = server_form(
 					ui,
-					guild,
 					draft,
 					guild_profile,
 					choosing,
@@ -822,7 +833,9 @@ impl Editor {
 		}
 		let changes = draft.changes(guild_profile, can_nick);
 		let reset_draft = ServerDraft::from_guild(guild_profile);
-		let changed = changes != ServerProfileEdit::default();
+		let sendable = changes != ServerProfileEdit::default();
+		// A nickname edit blocked by a revoked permission still counts as unsaved, so Cancel stays.
+		let changed = sendable || *draft != reset_draft;
 		if !changes.valid() {
 			design::notice(
 				ui,
@@ -836,7 +849,10 @@ impl Editor {
 			state.own_server_profile.saving,
 			self.server_saved,
 			changed,
-			changes.valid() && !self.choosing && state.can_save_own_server_profile(guild),
+			sendable
+				&& changes.valid()
+				&& !self.choosing
+				&& state.can_save_own_server_profile(guild),
 			editable,
 			state.demo,
 			("profile-edit-server-saving", "profile-edit-server-saved"),
@@ -856,6 +872,7 @@ impl Editor {
 				self.server_draft = Some(reset_draft);
 				self.server_pending_picture = None;
 				self.server_saved = false;
+				forget_server_fields(ui);
 			}
 			None => {}
 		}
@@ -1129,9 +1146,24 @@ fn form(
 	action
 }
 
+const SERVER_FIELD_IDS: [&str; 3] = [
+	"profile-server-nickname",
+	"profile-server-pronouns",
+	"profile-server-about-me",
+];
+
+/// One set of field ids serves every server, so a fresh or discarded draft drops their
+/// undo history: Undo must not restore another server's or discarded text.
+fn forget_server_fields(ui: &egui::Ui) {
+	ui.data_mut(|data| {
+		for id in SERVER_FIELD_IDS {
+			data.remove::<egui::text_edit::TextEditState>(egui::Id::unique(id));
+		}
+	});
+}
+
 fn server_form(
 	ui: &mut egui::Ui,
-	guild_id: Id,
 	draft: &mut ServerDraft,
 	guild: &GuildProfile,
 	choosing: bool,
@@ -1152,7 +1184,7 @@ fn server_form(
 		field(
 			ui,
 			"profile-edit-server-nickname",
-			("profile-server-nickname", guild_id),
+			SERVER_FIELD_IDS[0],
 			&mut draft.nick,
 			model::MAX_PROFILE_NAME_CHARS,
 			false,
@@ -1170,7 +1202,7 @@ fn server_form(
 	field(
 		ui,
 		"profile-edit-form-pronouns",
-		("profile-server-pronouns", guild_id),
+		SERVER_FIELD_IDS[1],
 		&mut draft.pronouns,
 		model::MAX_PROFILE_PRONOUNS_CHARS,
 		false,
@@ -1180,7 +1212,7 @@ fn server_form(
 	field(
 		ui,
 		"profile-edit-form-about-me",
-		("profile-server-about-me", guild_id),
+		SERVER_FIELD_IDS[2],
 		&mut draft.bio,
 		model::MAX_PROFILE_BIO_CHARS,
 		true,
@@ -1509,7 +1541,7 @@ fn preview(
 				egui::Sense::hover(),
 			);
 			let corner = BANNER_CORNERS;
-			if profile.banner.is_some() {
+			if profile.banner_key().is_some() {
 				// The banner image covers its color, so the saved profile paints it as is.
 				avatars.paint_banner(ui, profile, banner, corner, demo);
 			} else {
@@ -1928,7 +1960,7 @@ mod tests {
 		});
 		frame(&ctx, &mut editor, &mut state, &mut avatars, vec![]);
 		ctx.memory_mut(|memory| {
-			memory.request_focus(egui::Id::unique(("profile-server-nickname", guild)));
+			memory.request_focus(egui::Id::unique(SERVER_FIELD_IDS[0]));
 		});
 		frame(
 			&ctx,
@@ -2095,7 +2127,7 @@ mod tests {
 
 		// Restore edited nick and verify save still targets guild 10.
 		ctx.memory_mut(|memory| {
-			memory.request_focus(egui::Id::unique(("profile-server-nickname", guild)));
+			memory.request_focus(egui::Id::unique(SERVER_FIELD_IDS[0]));
 		});
 		frame(
 			&ctx,
