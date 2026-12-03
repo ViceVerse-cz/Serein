@@ -981,14 +981,34 @@ behavior remain unverified.
 Packetization and negotiation are covered by synthetic unit/transport tests plus the
 fake-Discord `test_stream` loopback; the AV1 wire format is still being verified against
 other clients. Real AMD VA-API encoding and playback in official Discord viewers remain
-unverified; other platforms continue to use H.264.
+unverified; Windows Go Live AV1 is described below; macOS screen sharing remains H.264.
+
+### Windows outgoing AV1 encoding
+
+Windows Go Live AV1 is opt-in with `SEREIN_STREAM_CODEC=av1`. Before advertising it, Serein
+opens the hardware Media Foundation MFT selected for `MFVideoFormat_AV1` and encodes one
+synthetic 320×240 NV12 keyframe; each event wait is capped at 250 ms and the probe sample at
+256 KiB. Without opt-in the probe is skipped. The MFT path reuses the existing bounded
+Media Foundation pipeline rather than adding a separate FFmpeg/AMF native dependency.
+
+Production output is capped at the 2 MiB screen-frame limit and validated as an AV1 temporal
+unit; metadata OBUs are rejected, temporal delimiters/padding are left for transport stripping,
+and keyframe status comes from inspected bitstream data. Keyframes must carry a leading sequence
+header. On MFT failure or invalid AV1 output, the worker sets `av1_failed`, transport withdraws
+AV1 with op 14, and sending falls back to Media Foundation H.264 then OpenH264. The existing
+H.264 offer and path remain the default.
+
+Synthetic AV1 structure/output checks do not verify Windows hardware behavior. Actual AMD
+Windows encoding, VCN4 padded coded sizes and official Discord viewer playback remain
+unverified.
 
 ### Incoming stream recovery and pacing
 
 Linux Go Live viewers additionally offer receive-only AV1 ahead of HEVC/H.264 after the
-installed GStreamer `av1parse`, ranked decoder and bounded pipeline initialize. Linux
-outgoing AV1 is described above; cameras and other platforms remain H.264. Signaling uses
-`AV1` (accepting the `AV1X` session alias), with advertised payloads 105/106 for video/RTX;
+installed GStreamer `av1parse`, ranked decoder and bounded pipeline initialize.
+Outgoing Linux and Windows AV1 are described above; cameras and macOS screen sharing remain
+H.264. Signaling uses `AV1` (accepting the `AV1X` session alias), with advertised payloads
+105/106 for video/RTX;
 existing H.264 101/102 and HEVC 103/104 assignments are preserved. These assignments
 belong to our offer, not fixed Discord protocol constants. Discord interoperability
 remains unofficial. The October 24 owner test confirms sustained AV1 1440p60

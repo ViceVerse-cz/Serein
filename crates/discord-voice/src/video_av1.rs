@@ -228,24 +228,64 @@ pub(super) struct Info {
 	pub keyframe: bool,
 	pub sequence: bool,
 }
+
 pub(super) fn inspect(data: &[u8]) -> Option<Info> {
+	inspect_obus(data, false)
+}
+
+fn inspect_obus(data: &[u8], encoded_output: bool) -> Option<Info> {
 	let mut info = Info::default();
 	let mut reduced = false;
+	let mut first = true;
+	let mut delimiter = false;
+	let mut first_media_is_sequence = false;
+	let mut media_seen = false;
+	let mut frame_seen = false;
 	obus(data, |kind, _, payload, _| {
-		if kind == 8 {
+		if kind == 8 || (encoded_output && kind == 5) {
 			return None;
+		}
+		if encoded_output && kind == 2 {
+			if delimiter || !first {
+				return None;
+			}
+			delimiter = true;
 		}
 		if kind == 1 {
 			reduced = sequence(payload)?;
 			info.sequence = true;
 		}
 		if matches!(kind, 3 | 6) {
+			frame_seen = true;
 			info.keyframe |= reduced || payload.first().is_some_and(|b| b & 0xf0 == 0x10);
+		}
+		if encoded_output {
+			if !matches!(kind, 2 | 8 | 15) && !media_seen {
+				first_media_is_sequence = kind == 1;
+				media_seen = true;
+			}
+			first = false;
 		}
 		Some(())
 	})?;
+	if encoded_output
+		&& (!frame_seen || (info.keyframe && (!info.sequence || !first_media_is_sequence)))
+	{
+		return None;
+	}
 	Some(info)
 }
+
+/// Validate the bounded AV1 temporal unit returned by a screen encoder before queuing it.
+/// The transport strips a leading temporal delimiter and padding; metadata OBUs are not sent.
+#[cfg_attr(not(any(test, target_os = "windows")), expect(dead_code))]
+pub(super) fn validate_encoded(data: &[u8], max_bytes: usize) -> Option<Info> {
+	if data.len() > max_bytes {
+		return None;
+	}
+	inspect_obus(data, true)
+}
+
 /// GStreamer's TU-aligned obu-stream needs a temporal delimiter, omitted by RTP,
 /// and explicit sizes, including on the final plaintext OBU. Normalize after DAVE.
 pub(super) fn normalize(mut data: &[u8]) -> Option<Vec<u8>> {
@@ -481,5 +521,32 @@ mod tests {
 		for end in 0..valid.len() - 1 {
 			assert!(sequence(&valid[..end]).is_none());
 		}
+	}
+	#[test]
+	fn encoded_output_requires_bounded_metadata_free_keyframes_with_sequence_headers() {
+		let sequence = reduced(320, 240, false);
+		let mut valid = vec![0x0a];
+		size(sequence.len(), &mut valid);
+		valid.extend_from_slice(&sequence);
+		valid.extend_from_slice(&[0x32, 1, 0x10]);
+		let mut sequence_only = vec![0x0a];
+		size(sequence.len(), &mut sequence_only);
+		sequence_only.extend_from_slice(&sequence);
+		assert!(validate_encoded(&sequence_only, sequence_only.len()).is_none());
+
+		let info = validate_encoded(&valid, valid.len()).unwrap();
+		assert!(info.keyframe && info.sequence);
+
+		let mut transport_stripped = vec![0x12, 0];
+		transport_stripped.extend_from_slice(&valid);
+		transport_stripped.extend_from_slice(&[0x7a, 1, 0]);
+		assert!(validate_encoded(&transport_stripped, transport_stripped.len()).is_some());
+
+		assert!(validate_encoded(&valid, valid.len() - 1).is_none());
+		assert!(validate_encoded(&[0x32, 1, 0x10], 16).is_none());
+		let mut metadata = valid.clone();
+		metadata.extend_from_slice(&[0x2a, 1, 0]);
+		assert!(validate_encoded(&metadata, metadata.len()).is_none());
+		assert!(validate_encoded(&[0x32, 4, 0x10], 16).is_none());
 	}
 }
