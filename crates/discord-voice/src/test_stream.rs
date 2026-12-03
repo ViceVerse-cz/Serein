@@ -571,11 +571,14 @@ async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool) {
 						let lost = u32::from_be_bytes(control[at + 4..at + 8].try_into().unwrap());
 						let highest =
 							u32::from_be_bytes(control[at + 8..at + 12].try_into().unwrap());
+						// `highest` is the viewer's extended 32-bit count and reports may be
+						// queued before later packets; only a report reaching the last
+						// forwarded packet (modulo 16-bit wrap) proves loss-free delivery.
+						let last = last_av1_sequence.expect("Forwarded AV1 sequence");
+						if (highest as u16).wrapping_sub(last) >= 32768 {
+							continue;
+						}
 						assert_eq!(lost, 0, "Viewer must receive every forwarded AV1 fragment");
-						assert_eq!(
-							highest,
-							u32::from(last_av1_sequence.expect("Forwarded AV1 sequence")),
-						);
 						break;
 					}
 				}
