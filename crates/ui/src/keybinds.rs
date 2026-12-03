@@ -401,11 +401,12 @@ fn section(
 	design::group(ui, title, |ui| {
 		design::hint(ui, description);
 		ui.add_space(4.0);
+		let controls_width = row_controls_width(ui);
 		for (index, action) in actions.iter().copied().enumerate() {
 			if index > 0 {
 				design::card_divider(ui);
 			}
-			row(ui, action, bindings, capturing);
+			row(ui, action, bindings, capturing, controls_width);
 		}
 	});
 }
@@ -421,6 +422,25 @@ fn clear_row_edit_state(
 	ui.data_mut(|data| {
 		data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
 	});
+}
+
+fn row_controls_width(ui: &egui::Ui) -> f32 {
+	let font = egui::FontId::new(13.0, design::medium_family(ui.ctx()));
+	let text_action_width = |key: &str| {
+		ui.painter()
+			.layout_no_wrap(
+				crate::i18n::translate(key),
+				font.clone(),
+				ui.visuals().text_color(),
+			)
+			.size()
+			.x
+			+ 12.0
+	};
+	text_action_width("keybinds-row-reset")
+		+ 152.0
+		+ text_action_width("keybinds-row-unbind")
+		+ 2.0 * ui.spacing().item_spacing.x
 }
 
 fn row_controls(
@@ -458,17 +478,31 @@ fn row(
 	action: KeybindAction,
 	bindings: &mut Keybinds,
 	capturing: &mut Option<CaptureTarget>,
+	controls_width: f32,
 ) {
 	let colors = design::palette(ui);
 	let target = CaptureTarget::BuiltIn(action);
 	let active = *capturing == Some(target);
 	let (blink_factor, fade_alpha, conflict_text) = conflict_visual(ui, target);
 
+	let available_width = ui.available_width();
+	let action_label = ui.painter().layout_no_wrap(
+		action.label().to_owned(),
+		egui::TextStyle::Body.resolve(ui.style()),
+		ui.visuals().text_color(),
+	);
+	let compact = available_width < 460.0
+		|| available_width < controls_width + action_label.size().x + ui.spacing().item_spacing.x;
+
 	let render_label_and_notices = |ui: &mut egui::Ui, bindings: &Keybinds, compact: bool| {
 		let chord = bindings.chord(action);
 		let global_enabled = bindings.global_enabled;
 		let label = |ui: &mut egui::Ui| {
-			ui.label(action.label());
+			if compact {
+				ui.add(egui::Label::new(action.label()).wrap());
+			} else {
+				ui.add(egui::Label::new(action_label.clone()));
+			}
 			if action.is_global() && global_enabled {
 				ui.label(
 					RichText::new(crate::i18n::translate("keybinds-row-global"))
@@ -493,7 +527,7 @@ fn row(
 		}
 	};
 
-	if ui.available_width() < 460.0 {
+	if compact {
 		ui.vertical(|ui| {
 			render_label_and_notices(ui, bindings, true);
 			ui.allocate_ui_with_layout(
@@ -506,11 +540,12 @@ fn row(
 		ui.horizontal(|ui| {
 			ui.set_min_height(46.0);
 			ui.allocate_ui_with_layout(
-				egui::vec2((ui.available_width() - 272.0).max(0.0), 46.0),
+				egui::vec2(
+					available_width - controls_width - ui.spacing().item_spacing.x,
+					46.0,
+				),
 				egui::Layout::left_to_right(egui::Align::Center),
-				|ui| {
-					render_label_and_notices(ui, bindings, false);
-				},
+				|ui| render_label_and_notices(ui, bindings, false),
 			);
 			row_controls(ui, action, bindings, capturing, active, blink_factor);
 		});
@@ -772,6 +807,69 @@ pub(crate) fn pressed_exact(input: &mut InputState, chord: &KeyChord) -> bool {
 			if *event_key == key && modifier_bits(*modifiers) == chord.modifiers)
 	});
 	matched && input.consume_key(egui_modifiers(chord.modifiers), key)
+}
+
+// Printable keys have one-byte symbols, except these named or non-ASCII key symbols.
+fn key_can_generate_text(key: Key) -> bool {
+	matches!(
+		key,
+		Key::Space | Key::Minus | Key::Quote | Key::IntlBackslash
+	) || key.symbol_or_name().len() == 1
+}
+
+pub(crate) fn rewrite_newline_shortcuts(input: &mut InputState, bindings: &Keybinds) {
+	let mut suppress_text = false;
+	input.events.retain_mut(|event| {
+		if suppress_text {
+			suppress_text = false;
+			if matches!(event, Event::Text(_)) {
+				return false;
+			}
+		}
+
+		// egui-winit appends a printable Event::Text immediately after Event::Key in the same
+		// on_keyboard_input branch; only that adjacent, possible companion text is suppressed.
+		let (matched, suppress_companion) = match event {
+			Event::Key {
+				key,
+				pressed: true,
+				modifiers,
+				..
+			} => {
+				let matched = bindings.chords(KeybindAction::InsertNewLine).any(|chord| {
+					chord.modifiers == modifier_bits(*modifiers)
+						&& key_name_to_egui(&chord.key) == Some(*key)
+				});
+				(
+					matched,
+					matched
+						&& key_can_generate_text(*key)
+						&& !modifiers.ctrl
+						&& !modifiers.command
+						&& !modifiers.mac_cmd,
+				)
+			}
+			Event::PointerButton {
+				button,
+				pressed: true,
+				modifiers,
+				..
+			} => {
+				let matched = bindings.chords(KeybindAction::InsertNewLine).any(|chord| {
+					chord.modifiers == modifier_bits(*modifiers)
+						&& button_from_name(&chord.key) == Some(*button)
+				});
+				(matched, false)
+			}
+			_ => (false, false),
+		};
+
+		if matched {
+			*event = Event::Paste("\n".to_owned());
+		}
+		suppress_text = suppress_companion;
+		true
+	});
 }
 
 /// Removes this frame's presses of `button` when one matches, like `consume_key`.
