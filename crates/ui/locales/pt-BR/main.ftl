@@ -2235,6 +2235,10 @@ reading-chat-reading-settings-scrolling-speed = Velocidade de rolagem
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Rolagem suave
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Rolagem com clique do meio
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Pressione a roda do mouse e mova o ponteiro para rolar. Desativado, o clique do meio cola o texto selecionado.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Espaçamento compacto de mensagens
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Espaços menores entre grupos de mensagens mostram mais mensagens na tela.

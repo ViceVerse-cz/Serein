@@ -2235,6 +2235,10 @@ reading-chat-reading-settings-scrolling-speed = Velocità di scorrimento
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Scorrimento fluido
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Scorrimento con clic centrale
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Premi la rotellina e muovi il puntatore per scorrere. Se disattivato, il clic centrale incolla il testo selezionato.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Spaziatura compatta dei messaggi
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Spazi ridotti tra i gruppi di messaggi mostrano più messaggi sullo schermo.

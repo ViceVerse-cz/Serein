@@ -249,6 +249,13 @@ impl MessagingUi {
 					25..=300,
 					"%",
 				);
+				ui.add_space(10.0);
+				design::switch(
+					ui,
+					"reading-chat-reading-settings-middle-click-scrolling",
+					Some("reading-chat-reading-settings-middle-click-scrolling-description"),
+					&mut value.middle_click_autoscroll,
+				);
 			},
 		);
 		if reset {
@@ -264,6 +271,7 @@ impl MessagingUi {
 			value.confirm_external_links = defaults.confirm_external_links;
 			value.smooth_scrolling = defaults.smooth_scrolling;
 			value.scroll_speed_percent = defaults.scroll_speed_percent;
+			value.middle_click_autoscroll = defaults.middle_click_autoscroll;
 			self.reading_save_requested = true;
 		}
 		self.reading_save_notice(ui, demo);
@@ -385,6 +393,7 @@ mod tests {
 			animate_gifs: false,
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
+			middle_click_autoscroll: true,
 			hide_media_links: true,
 			confirm_external_links: true,
 		};

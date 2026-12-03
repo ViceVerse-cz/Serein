@@ -801,9 +801,9 @@ impl MessagingUi {
 	}
 
 	/// Feed the frame's middle button before `show`. Never fed means never pressed.
-	/// A bound middle button does not also start autoscroll.
+	/// A bound middle button, or autoscroll turned off for paste, does not start autoscroll.
 	pub fn middle_button(&mut self, middle: scroll::Middle) {
-		if self.button_claimed(egui::PointerButton::Middle) {
+		if self.button_claimed(egui::PointerButton::Middle) || self.middle_click_pastes() {
 			self.scroll.middle(scroll::Middle::default());
 		} else {
 			self.scroll.middle(middle);
@@ -850,6 +850,11 @@ impl MessagingUi {
 						&& crate::keybinds::down(input, chord)
 				})
 		})
+	}
+
+	/// Middle-click pastes the primary selection into text fields instead of autoscrolling.
+	pub fn middle_click_pastes(&self) -> bool {
+		!self.reading_preferences.middle_click_autoscroll
 	}
 
 	/// Whether egui must see mouse 3–5: one is bound, or a binding is being recorded.
@@ -5556,6 +5561,7 @@ impl MessagingUi {
 			self.timeline.download.gif_favorites_revision = state.gifs.favorites_revision;
 		}
 		crate::scroll::apply_preferences(ui.ctx(), self.reading_preferences);
+		self.scroll.anchor(ui.ctx());
 		let diagnostics_chords: Vec<model::KeyChord> = self
 			.keybinds
 			.chords(model::KeybindAction::CopyIssueDiagnostics)

@@ -2235,6 +2235,10 @@ reading-chat-reading-settings-scrolling-speed = Scrollgeschwindigkeit
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Reibungsloses Scrollen
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Scrollen per Mittelklick
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Mausrad drücken und den Zeiger bewegen, um zu scrollen. Wenn aus, fügt ein Mittelklick markierten Text ein.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompakter Nachrichtenabstand
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Kleinere Abstände zwischen Nachrichtengruppen zeigen mehr Nachrichten auf dem Bildschirm.

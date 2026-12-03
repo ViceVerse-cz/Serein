@@ -6352,6 +6352,7 @@ impl eframe::App for Desktop {
 			ctx.pixels_per_point(),
 			track,
 			self.messaging.wants_mouse_buttons(),
+			self.messaging.middle_click_pastes(),
 		);
 		self.messaging.middle_button(intercepted.middle);
 		self.messaging.side_buttons(intercepted.side);

@@ -118,6 +118,8 @@ pub struct Session {
 	bound: bool,
 	last_offset: Option<(egui::Id, f32)>,
 	ignore_press: bool,
+	/// The egui scroll area an unbound drive moves.
+	area: Option<egui::Id>,
 }
 
 /// Scroll speed in points per second for a cursor `offset` points from the drive origin.
@@ -145,12 +147,53 @@ impl Session {
 		!matches!(self.drive, Drive::Idle)
 	}
 
+	/// Call once per frame after `middle` and before the app's scroll areas run. A press that no
+	/// `bind` claims drives the egui scroll area under its origin, as Chromium's autoscroll does
+	/// for any scrollable element; see `clear_if_unbound`.
+	pub fn anchor(&mut self, ctx: &egui::Context) {
+		match self.drive {
+			Drive::Idle => {
+				// Probe: a scroll area under the press claims the empty anchor.
+				if let Some(pos) = self.middle.pressed {
+					ctx.input_mut(|input| {
+						input.scroll_anchor = Some(egui::ScrollAnchor {
+							pos,
+							..Default::default()
+						});
+					});
+				}
+			}
+			Drive::Driving { aim, .. } if aim.target == anywhere() => {
+				self.frame = Some(ctx.cumulative_frame_nr());
+				self.bound = true;
+				self.ignore_press = self.step(ctx);
+				let Drive::Driving { aim, .. } = self.drive else {
+					return;
+				};
+				let dt = ctx.input(|input| input.stable_dt).min(0.05);
+				let delta = -speed(aim.cursor.y - aim.origin.y) * dt;
+				ctx.input_mut(|input| {
+					input.scroll_anchor = Some(egui::ScrollAnchor {
+						pos: aim.origin,
+						delta: egui::vec2(0.0, delta),
+						target: self.area,
+						..Default::default()
+					});
+				});
+				if delta != 0.0 {
+					ctx.request_repaint();
+				}
+			}
+			Drive::Driving { .. } => {}
+		}
+	}
+
 	pub fn bind(&mut self, ui: &egui::Ui, target: egui::Id, area: Rect) -> f32 {
 		let frame = ui.ctx().cumulative_frame_nr();
 		if self.frame != Some(frame) {
 			self.frame = Some(frame);
 			self.bound = false;
-			self.ignore_press = self.step(ui);
+			self.ignore_press = self.step(ui.ctx());
 		}
 		if !self.ignore_press {
 			self.try_start(ui, target, area);
@@ -235,18 +278,49 @@ impl Session {
 	}
 
 	pub fn clear_if_unbound(&mut self, ctx: &egui::Context) {
-		if self.frame != Some(ctx.cumulative_frame_nr()) || !self.bound {
+		let frame = ctx.cumulative_frame_nr();
+		let stopped = self.frame == Some(frame) && self.ignore_press;
+		// The area under the press, or beside it when the press lands in a margin.
+		let area = |input: &egui::InputState| {
+			let anchor = input.scroll_anchor?;
+			anchor.target.or(anchor.nearest.map(|(id, _)| id))
+		};
+		if matches!(self.drive, Drive::Idle)
+			&& !stopped
+			&& let Some(origin) = self.middle.pressed
+			&& let Some(area) = ctx.input(|input| {
+				area(input).filter(|_| {
+					!input.pointer.any_down()
+						&& input
+							.scroll_anchor
+							.is_some_and(|anchor| anchor.pos == origin)
+				})
+			}) {
+			self.area = Some(area);
+			self.drive = Drive::Driving {
+				aim: Aim {
+					origin,
+					cursor: origin,
+					target: anywhere(),
+				},
+				hold: Hold::Button { wandered: false },
+			};
+			self.frame = Some(frame);
+			self.bound = true;
+			return;
+		}
+		if self.frame != Some(frame) || !self.bound {
 			self.drive = Drive::Idle;
 			self.last_offset = None;
 		}
 	}
 
-	fn step(&mut self, ui: &egui::Ui) -> bool {
+	fn step(&mut self, ctx: &egui::Context) -> bool {
 		let Drive::Driving { mut aim, hold } = self.drive else {
 			return false;
 		};
 		let middle = std::mem::take(&mut self.middle);
-		let (focused, egui_pressed, escape, wheel, hover) = ui.input(|input| {
+		let (focused, egui_pressed, escape, wheel, hover) = ctx.input(|input| {
 			(
 				input.focused,
 				input.pointer.any_pressed(),
@@ -301,7 +375,12 @@ impl Session {
 		if !matches!(self.drive, Drive::Idle) {
 			return;
 		}
-		let Some(pos) = self.middle.pressed.filter(|pos| area.contains(*pos)) else {
+		// A window or popup over the area takes the press, not the area under it.
+		let Some(pos) = self
+			.middle
+			.pressed
+			.filter(|pos| area.contains(*pos) && ui.ctx().layer_id_at(*pos) == Some(ui.layer_id()))
+		else {
 			return;
 		};
 		if ui.input(|input| input.pointer.any_down()) {
@@ -317,6 +396,11 @@ impl Session {
 		};
 		self.bound = true;
 	}
+}
+
+/// The drive target of a press no `bind` claimed.
+fn anywhere() -> egui::Id {
+	egui::Id::unique("serein-autoscroll-anywhere")
 }
 
 fn clamped_away(requested: f32, current: f32, next: f32) -> bool {

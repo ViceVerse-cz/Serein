@@ -2266,6 +2266,10 @@ reading-chat-reading-settings-scrolling-speed = 滚动速度
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = 平顺滚动
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 中键滚动
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = 按下鼠标滚轮并移动指针即可滚动。关闭时，中键会粘贴选中的文本。
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 紧凑消息
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁且不用头像，消息与分隔线间距更紧。

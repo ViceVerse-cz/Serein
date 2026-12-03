@@ -2238,6 +2238,10 @@ reading-chat-reading-settings-scrolling-speed = Kaydırma hızı
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Düzgün kaydırma
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Orta tıkla kaydırma
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Kaydırmak için fare tekerine basıp işaretçiyi hareket ettirin. Kapalıyken orta tık seçili metni yapıştırır.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Mesaj grupları arasındaki daha dar boşluklar ekrana daha fazla mesaj sığdırır.

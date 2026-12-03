@@ -22,6 +22,7 @@ impl Pointer {
 	/// Remove middle / Extra1 / Extra2 from `events` and return what scroll and side-nav need.
 	/// With `keep_buttons` their presses also stay in `events`, for bindings that use them.
 	/// Releases always stay, so egui cannot hold a button whose keep flag changed mid-press.
+	/// Middle-click paste stays only when `paste`; otherwise middle-click is autoscroll.
 	/// When `track`, append the OS cursor as a `PointerMoved` so a cursor that has left the
 	/// window keeps reporting its distance from the drive origin.
 	pub fn intercept(
@@ -31,12 +32,13 @@ impl Pointer {
 		pixels_per_point: f32,
 		track: bool,
 		keep_buttons: bool,
+		paste: bool,
 	) -> Intercepted {
 		let mut middle = Middle::default();
 		let mut side = SidePress::default();
 		raw.events.retain(|event| match event {
-			// Serein uses middle-click for autoscroll, including over text edits.
-			Event::MiddleClickPaste { .. } => false,
+			// Autoscroll owns middle-click, including over text edits, unless paste is chosen.
+			Event::MiddleClickPaste { .. } => paste,
 			Event::PointerButton {
 				pos,
 				button: PointerButton::Middle,

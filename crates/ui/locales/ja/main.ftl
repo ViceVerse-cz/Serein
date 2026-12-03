@@ -2236,6 +2236,10 @@ reading-chat-reading-settings-scrolling-speed = スクロール速度
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = スムーズなスクロール
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 中クリックでスクロール
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = マウスホイールを押してポインターを動かすとスクロールします。オフにすると、中クリックで選択中のテキストを貼り付けます。
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = メッセージの間隔を詰める
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = メッセージグループ間の間隔を狭めて、より多くのメッセージを表示します。
