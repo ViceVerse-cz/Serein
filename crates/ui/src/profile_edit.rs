@@ -157,7 +157,7 @@ fn server_preview_profile<'a>(
 		return std::borrow::Cow::Borrowed(server);
 	};
 	let mut merged = server.clone();
-	merged.user = main.user.clone();
+	merged.user.sync_global_identity(&main.user);
 	merged.username = main.username.clone();
 	merged.global_name = main.global_name.clone();
 	merged.bio = main.bio.clone();
@@ -2047,8 +2047,24 @@ mod tests {
 		saved_profile.guild.as_mut().unwrap().avatar =
 			Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into());
 		saved_profile.guild.as_mut().unwrap().pronouns.clear();
+		saved_profile.user.cosmetics = Some(Box::new(model::Cosmetics {
+			name_style: Some(model::NameStyle {
+				font: 7,
+				effect: model::NameEffect::from_id(1),
+				colors: vec![0x112233],
+			}),
+			..Default::default()
+		}));
 		let mut main_profile = crate::profiles::synthetic(state.user.as_ref().unwrap(), None);
 		main_profile.pronouns = "ze/hir".into();
+		main_profile.user.cosmetics = Some(Box::new(model::Cosmetics {
+			name_style: Some(model::NameStyle {
+				font: 1,
+				effect: model::NameEffect::from_id(1),
+				colors: vec![0x445566],
+			}),
+			..Default::default()
+		}));
 		state.own_profile.data = Some(main_profile);
 		let tex = ctx.load_texture(
 			"saved-server-test",
@@ -2065,6 +2081,15 @@ mod tests {
 		);
 		assert!(matches!(pic, Picture::Saved(_)));
 		let merged = server_preview_profile(&saved_profile, state.own_profile.data.as_ref());
+		assert_eq!(
+			merged
+				.user
+				.cosmetics
+				.as_ref()
+				.and_then(|c| c.name_style.as_ref())
+				.map(|s| s.font),
+			Some(7)
+		);
 		let data = PreviewData::server(editor.server_draft.as_ref().unwrap(), &merged, pic);
 		assert_eq!(data.pronouns, "ze/hir");
 

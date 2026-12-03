@@ -65,21 +65,33 @@ impl Timeline {
 		}
 	}
 	/// Updates or explicitly clears `user`'s server nickname across messages in this timeline window.
-	pub fn set_author_nick(&mut self, user: Id, nick: Option<&str>) -> bool {
+	pub fn set_author_nick(&mut self, user: Id, nick: Option<&str>) -> Result<bool, &'static str> {
 		if user.0 == 0 {
-			return false;
+			return Ok(false);
 		}
 		let next_nick = nick
 			.filter(|n| !n.is_empty())
 			.map(|n| n.chars().take(128).collect::<String>());
+		let ids: Vec<_> = self
+			.messages
+			.iter()
+			.filter_map(|(&id, message)| {
+				message
+					.as_ref()
+					.filter(|message| {
+						message.author.id == user
+							&& !message.author.webhook
+							&& message.author_nick != next_nick
+					})
+					.map(|_| id)
+			})
+			.collect();
 		let mut any = false;
-		for message in self.messages.values_mut().flatten() {
-			if message.author.id != user
-				|| message.author.webhook
-				|| message.author_nick == next_nick
-			{
+		for id in ids {
+			self.remember(id)?;
+			let Some(message) = self.messages.get_mut(&id).and_then(Option::as_mut) else {
 				continue;
-			}
+			};
 			let before = message.bytes();
 			message.author_nick = next_nick.clone();
 			message.revision += 1;
@@ -92,7 +104,7 @@ impl Timeline {
 		if any {
 			self.trim_to_budget();
 		}
-		any
+		Ok(any)
 	}
 	pub fn apply_author_membership(&mut self, user: Id, roles: &[Id], nick: Option<&str>) -> bool {
 		if user.0 == 0 {
@@ -1761,9 +1773,18 @@ mod tests {
 		let author = named.author.id;
 		named.author_nick = Some("Before".into());
 		t.insert(named, true, false).unwrap();
-		assert!(t.set_author_nick(author, None));
+		assert!(t.set_author_nick(author, None).unwrap());
 		assert_eq!(t.get(Id(10)).unwrap().author_nick, None);
 		t.insert(message(10), true, false).unwrap();
 		assert_eq!(t.get(Id(10)).unwrap().author_nick, None);
+
+		// Clearing a nickname while a page load is in flight survives finish_page.
+		let mut stale = message(11);
+		stale.author_nick = Some("Stale".into());
+		t.insert(stale.clone(), false, false).unwrap();
+		t.begin_page(false);
+		assert!(t.set_author_nick(author, None).unwrap());
+		t.finish_page(vec![stale], false).unwrap();
+		assert_eq!(t.get(Id(11)).unwrap().author_nick, None);
 	}
 }

@@ -1646,12 +1646,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					messaging.toasts.push(level, text);
 				}
 			}
+			let mut server_profiles = std::collections::BTreeMap::new();
+			if let Some(profile) = state.own_server_profile.data.as_ref()
+				&& let Some(guild) = profile.guild.as_ref().map(|g| g.guild)
+			{
+				server_profiles.insert(guild, profile.clone());
+			}
 			Ok(Box::new(Preview {
 				interactive,
 				smoke,
 				messaging,
 				state,
-				server_profiles: Default::default(),
+				server_profiles,
 				output,
 				thumbnail,
 				proxy_artwork,

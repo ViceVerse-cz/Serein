@@ -426,7 +426,7 @@ impl State {
 				if let Some(server_data) = &mut self.own_server_profile.data
 					&& server_data.user.id == user
 				{
-					server_data.user = data.user.clone();
+					server_data.user.sync_global_identity(&data.user);
 					server_data.username = data.username.clone();
 					server_data.global_name = data.global_name.clone();
 					server_data.bio = data.bio.clone();
@@ -783,8 +783,18 @@ impl State {
 			.selected
 			.and_then(|channel| self.channel(channel))
 			.is_some_and(|channel| channel.guild == Some(guild));
-		if in_guild && self.timeline.set_author_nick(user, nick) {
-			self.revision += 1;
+		if in_guild {
+			match self.timeline.set_author_nick(user, nick) {
+				Ok(true) => self.revision += 1,
+				Ok(false) => {}
+				Err(_) => {
+					self.cancel_history();
+					self.timeline.clear_window_preserving_deletions();
+					self.freshness = model::Freshness::Stale;
+					self.status =
+						"Server profile updated; use Reload history to refresh this conversation";
+				}
+			}
 		}
 	}
 	pub fn request_profile(&mut self, user: Id, guild: Option<Id>) -> Option<Command> {
