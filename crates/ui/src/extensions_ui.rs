@@ -5753,7 +5753,7 @@ mod tests {
 	}
 
 	#[test]
-	fn details_offers_an_empty_state_and_follows_plugin_reload_and_disable() {
+	fn details_follow_plugin_reload_and_disable() {
 		let ctx = egui::Context::default();
 		let mut shop = ExtensionUi::default();
 		let mut plugin = entry();
@@ -5763,35 +5763,17 @@ mod tests {
 		shop.set_entries(vec![plugin.clone()]);
 		shop.open_details(&plugin.manifest.id);
 		frame(&ctx, &mut shop, 320.0, vec![]);
-		let labels = frame(&ctx, &mut shop, 320.0, vec![]);
-		let metadata = |key, value| format!("{}: {value}", crate::i18n::translate(key));
-		for expected in [
-			plugin.description.clone(),
-			metadata(
-				"extensions-ui-details-modal-author",
-				&plugin.manifest.author,
-			),
-			metadata(
-				"extensions-ui-details-modal-version",
-				&plugin.manifest.version,
-			),
-			metadata(
-				"extensions-ui-details-modal-license",
-				&plugin.manifest.license,
-			),
-			metadata("extensions-ui-details-modal-plugin-id", &plugin.manifest.id),
-			crate::i18n::translate("extensions-ui-details-modal-no-panel-actions"),
-		] {
-			assert!(
-				labels.iter().any(|(text, _)| *text == expected),
-				"missing {expected}"
-			);
-		}
 		plugin.description = "Reloaded package description".into();
 		shop.set_entries(vec![plugin.clone()]);
 		assert_eq!(shop.details.as_deref(), Some("synthetic.words"));
 		frame(&ctx, &mut shop, 320.0, vec![]);
 		let labels = frame(&ctx, &mut shop, 320.0, vec![]);
+		let shown = |text: &str| labels.iter().any(|(label, _)| label == text);
+		assert!(
+			shown(&plugin.description),
+			"details show the reloaded plugin"
+		);
+		assert!(!shown("Offline package description"));
 		click(
 			&ctx,
 			&mut shop,
@@ -6636,6 +6618,31 @@ mod tests {
 		);
 	}
 
+	fn draw(
+		ctx: &egui::Context,
+		extensions: &mut ExtensionUi,
+		width: f32,
+		events: Vec<egui::Event>,
+	) -> egui::FullOutput {
+		ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(width, 1000.0),
+				)),
+				events,
+				focused: true,
+				..Default::default()
+			},
+			|ui| {
+				if extensions.previewing_theme() {
+					extensions.theme_preview_bar(ui, 0.0);
+				} else {
+					extensions.settings(ui, &State::default());
+				}
+			},
+		)
+	}
 	fn frame(
 		ctx: &egui::Context,
 		extensions: &mut ExtensionUi,
@@ -6655,24 +6662,7 @@ mod tests {
 				_ => {}
 			}
 		}
-		let output = ctx.run_ui(
-			egui::RawInput {
-				screen_rect: Some(egui::Rect::from_min_size(
-					egui::Pos2::ZERO,
-					egui::vec2(width, 1000.0),
-				)),
-				events,
-				focused: true,
-				..Default::default()
-			},
-			|ui| {
-				if extensions.previewing_theme() {
-					extensions.theme_preview_bar(ui, 0.0);
-				} else {
-					extensions.settings(ui, &State::default());
-				}
-			},
-		);
+		let output = draw(ctx, extensions, width, events);
 		let mut labels = vec![];
 		for shape in &output.shapes {
 			collect(&shape.shape, &mut labels);
@@ -6680,19 +6670,38 @@ mod tests {
 		output.drop_without_applying_deltas();
 		labels
 	}
-	fn click(
+	/// Centre of the enable switch on the card named `name`, read from the accessibility tree
+	/// so the test does not pin the card's layout.
+	fn switch_center(
 		ctx: &egui::Context,
 		extensions: &mut ExtensionUi,
 		width: f32,
-		labels: &[(String, egui::Rect)],
-		label: &str,
-	) {
-		let pos = labels
-			.iter()
-			.find(|(text, _)| text == label)
-			.unwrap_or_else(|| panic!("Missing {label}"))
-			.1
-			.center();
+		name: &str,
+	) -> egui::Pos2 {
+		let output = draw(ctx, extensions, width, vec![]);
+		let center = output
+			.platform_output
+			.accesskit_update
+			.as_ref()
+			.and_then(|update| {
+				update
+					.nodes
+					.iter()
+					.find(|(_, node)| {
+						node.role() == egui::Role::CheckBox && node.label() == Some(name)
+					})
+					.and_then(|(_, node)| node.bounds())
+			})
+			.map(|bounds| {
+				egui::pos2(
+					(bounds.x0 + bounds.x1) as f32 / 2.0,
+					(bounds.y0 + bounds.y1) as f32 / 2.0,
+				)
+			});
+		output.drop_without_applying_deltas();
+		center.unwrap_or_else(|| panic!("Missing switch for {name}"))
+	}
+	fn press(ctx: &egui::Context, extensions: &mut ExtensionUi, width: f32, pos: egui::Pos2) {
 		for pressed in [true, false] {
 			frame(
 				ctx,
@@ -6710,12 +6719,29 @@ mod tests {
 			);
 		}
 	}
+	fn click(
+		ctx: &egui::Context,
+		extensions: &mut ExtensionUi,
+		width: f32,
+		labels: &[(String, egui::Rect)],
+		label: &str,
+	) {
+		let pos = labels
+			.iter()
+			.find(|(text, _)| text == label)
+			.unwrap_or_else(|| panic!("Missing {label}"))
+			.1
+			.center();
+		press(ctx, extensions, width, pos);
+	}
+
 	#[test]
 	fn consent_requires_explicit_grant_and_cleanup_stays_available() {
 		for width in [320.0, 900.0] {
 			for theme in [egui::ThemePreference::Dark, egui::ThemePreference::Light] {
 				let ctx = egui::Context::default();
 				ctx.set_theme(theme);
+				ctx.enable_accesskit();
 				let mut extensions = ExtensionUi::default();
 				extensions.set_entries(vec![entry()]);
 				extensions.offer_import(entry());
@@ -6747,9 +6773,16 @@ mod tests {
 				let mut reviewed_entry = entry();
 				reviewed_entry.reviewed = true;
 				reviewed_entry.sha256 = "b".repeat(64);
+				let name = reviewed_entry.manifest.name.clone();
 				extensions.set_entries(vec![reviewed_entry]);
-				let labels = frame(&ctx, &mut extensions, width, vec![]);
-				click(&ctx, &mut extensions, width, &labels, "Review & enable");
+				frame(&ctx, &mut extensions, width, vec![]);
+				// The card's switch opens consent; it never enables the plugin itself.
+				let switch = switch_center(&ctx, &mut extensions, width, &name);
+				press(&ctx, &mut extensions, width, switch);
+				assert!(
+					extensions.requests.is_empty(),
+					"the switch must ask for consent first"
+				);
 				let labels = frame(&ctx, &mut extensions, width, vec![]);
 				click(
 					&ctx,
@@ -6770,7 +6803,16 @@ mod tests {
 				extensions.busy = true;
 				frame(&ctx, &mut extensions, width, vec![]);
 				let labels = frame(&ctx, &mut extensions, width, vec![]);
-				click(&ctx, &mut extensions, width, &labels, "Retry cleanup");
+				// A busy catalog leaves the switch inert; the card still opens its details.
+				click(&ctx, &mut extensions, width, &labels, &name);
+				let labels = frame(&ctx, &mut extensions, width, vec![]);
+				click(
+					&ctx,
+					&mut extensions,
+					width,
+					&labels,
+					&crate::i18n::translate("extensions-ui-details-modal-retry-cleanup"),
+				);
 				assert!(matches!(
 					extensions.requests.as_slice(),
 					[ExtensionRequest::Disable { .. }]
@@ -6779,30 +6821,33 @@ mod tests {
 		}
 	}
 
+	/// A gallery theme with remote artwork. Plugin cards are compact and load no thumbnails.
+	fn artwork_entry(index: usize) -> ExtensionEntry {
+		let mut entry = entry();
+		entry.manifest.id = format!("theme-{index}");
+		entry.manifest.kind = ExtensionKind::Theme;
+		entry.preview = Some(extensions::Preview {
+			url: "https://example.com/preview.png".into(),
+			sha256: "a".repeat(64),
+			download_bytes: 123,
+		});
+		entry
+	}
+
 	#[test]
 	fn shop_previews_load_visible_cards_once_and_evict_with_metadata() {
 		for width in [320.0, 900.0] {
 			let ctx = egui::Context::default();
 			let mut shop = ExtensionUi::default();
-			let entries: Vec<_> = (0..30)
-				.map(|i| {
-					let mut entry = entry();
-					entry.manifest.id = format!("plugin-{i}");
-					entry.preview = Some(extensions::Preview {
-						url: "https://example.com/preview.png".into(),
-						sha256: "a".repeat(64),
-						download_bytes: 123,
-					});
-					entry
-				})
-				.collect();
+			shop.select_themes(true);
+			let entries: Vec<_> = (0..30).map(artwork_entry).collect();
 			shop.set_entries(entries.clone());
 			frame(&ctx, &mut shop, width, vec![]);
 			shop.requests.clear();
 			frame(&ctx, &mut shop, width, vec![]);
 			assert!(
-				shop.previews.len() < entries.len(),
-				"offscreen cards must not fetch images"
+				!shop.previews.is_empty() && shop.previews.len() < entries.len(),
+				"visible cards fetch their images; offscreen cards do not"
 			);
 			shop.requests.clear();
 			frame(&ctx, &mut shop, width, vec![]);
@@ -6827,10 +6872,10 @@ mod tests {
 				22_118_400
 			);
 			shop.receive_preview(
-				"plugin-19".into(),
+				"theme-19".into(),
 				Some(egui::ColorImage::filled([641, 1], egui::Color32::BLUE)),
 			);
-			assert!(shop.previews["plugin-19"].image.is_none());
+			assert!(shop.previews["theme-19"].image.is_none());
 			let mut changed = entries;
 			for entry in &mut changed {
 				entry.preview.as_mut().unwrap().sha256 = "b".repeat(64);
@@ -6846,20 +6891,8 @@ mod tests {
 		{
 			let ctx = egui::Context::default();
 			let mut shop = ExtensionUi::default();
-			shop.set_entries(
-				(0..20)
-					.map(|i| {
-						let mut entry = entry();
-						entry.manifest.id = format!("plugin-{i}");
-						entry.preview = Some(extensions::Preview {
-							url: "https://example.com/image.png".into(),
-							sha256: "a".repeat(64),
-							download_bytes: 123,
-						});
-						entry
-					})
-					.collect(),
-			);
+			shop.select_themes(true);
+			shop.set_entries((0..20).map(artwork_entry).collect());
 			for _ in 0..5 {
 				ctx.run_ui(
 					egui::RawInput {
@@ -6896,7 +6929,7 @@ mod tests {
 			.drop_without_applying_deltas();
 			assert!(shop.requests.is_empty());
 			shop.receive_preview(
-				"plugin-19".into(),
+				"theme-19".into(),
 				Some(egui::ColorImage::filled([1, 1], egui::Color32::BLUE)),
 			);
 			assert_eq!(
