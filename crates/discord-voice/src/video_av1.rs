@@ -171,20 +171,20 @@ fn obus<'a>(
 	(count > 0).then_some(())
 }
 /// A borrowed OBU with its size field removed for AOM RTP packetization.
-pub(super) struct Element<'a> {
+pub(crate) struct Element<'a> {
 	pub kind: u8,
 	pub header: u8,
 	pub extension: Option<u8>,
 	pub payload: &'a [u8],
 }
 impl Element<'_> {
-	pub(super) fn byte_len(&self) -> usize {
+	pub(crate) fn byte_len(&self) -> usize {
 		1 + usize::from(self.extension.is_some()) + self.payload.len()
 	}
 }
 
 /// Parse one bounded temporal unit into size-less OBU elements for RTP sending.
-pub(super) fn send_elements(data: &[u8]) -> Option<Vec<Element<'_>>> {
+pub(crate) fn send_elements(data: &[u8]) -> Option<Vec<Element<'_>>> {
 	let mut elements = Vec::new();
 	obus(data, |kind, header, payload| {
 		if matches!(kind, 2 | 8 | 15) {
