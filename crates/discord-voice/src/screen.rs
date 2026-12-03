@@ -21,10 +21,6 @@ mod linux;
 #[cfg(target_os = "linux")]
 #[path = "screen/portal_linux.rs"]
 mod portal_linux;
-#[cfg(target_os = "linux")]
-pub(crate) fn av1_encode_works() -> bool {
-	gstreamer::probe_av1()
-}
 
 use openh264::{
 	OpenH264API,

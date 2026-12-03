@@ -350,7 +350,8 @@ pub(super) fn run(
 	}
 	gst::init().map_err(|_| "GStreamer is unavailable")?;
 	let av1_available = codes.requested_codec == crate::StreamCodec::Av1
-		&& crate::StreamCodec::available_av1_encode();
+		&& crate::StreamCodec::available_av1_encode()
+		&& capture::probe_av1();
 	let mut av1_disabled = codes.av1_failed.load(Ordering::Acquire);
 	if codes.requested_codec == crate::StreamCodec::Av1 && !av1_available {
 		av1_disabled = true;
