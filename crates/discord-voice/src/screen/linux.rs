@@ -621,6 +621,7 @@ pub(super) fn run(
 							});
 							if !data.is_empty() && (!waiting_keyframe || is_keyframe) {
 								let frame = EncodedFrame {
+									codec: crate::StreamCodec::H264,
 									settings: None,
 									data,
 									keyframe: is_keyframe,
