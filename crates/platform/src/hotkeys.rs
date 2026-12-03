@@ -217,6 +217,15 @@ impl Hotkeys {
 		}
 	}
 
+	/// Push-to-talk and push-to-mute holds focused input accepted this frame. The key poller
+	/// takes only those over when Alt+Tab moves focus away mid-hold.
+	pub fn set_focused_holds(&self, push_to_talk: bool, push_to_mute: bool) {
+		self.poll_flags.focused_holds.store(
+			u8::from(push_to_talk) | u8::from(push_to_mute) << 1,
+			std::sync::atomic::Ordering::Relaxed,
+		);
+	}
+
 	/// Focus and call state for the key poller: keyboard keys stay with focused input while
 	/// Serein is focused, and polling slows down outside a call.
 	pub fn set_activity(&mut self, focused: bool, in_call: bool) {

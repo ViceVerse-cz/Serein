@@ -753,8 +753,13 @@ pub(crate) fn down(input: &InputState, chord: &KeyChord, holding: bool) -> bool 
 		return false;
 	}
 	if holding {
-		let held = modifier_bits(input.modifiers);
-		return held & chord.modifiers == chord.modifiers;
+		// Each modifier on its own: on macOS, `modifier_bits` drops Ctrl while Command is down.
+		let modifiers = input.modifiers;
+		let needs = |bit| chord.modifiers & bit != 0;
+		return (!needs(model::keybinds::PRIMARY) || modifiers.command)
+			&& (!needs(model::keybinds::CTRL) || modifiers.ctrl)
+			&& (!needs(model::keybinds::SHIFT) || modifiers.shift)
+			&& (!needs(model::keybinds::ALT) || modifiers.alt);
 	}
 	let wanted = egui_modifiers(chord.modifiers);
 	input.modifiers.matches_logically(wanted) && (wanted.alt || !input.modifiers.alt)
@@ -1162,6 +1167,20 @@ mod tests {
 			Modifiers::COMMAND,
 			vec![key(Key::B, true, Modifiers::COMMAND)],
 		);
+		// Command pressed over a held Ctrl+B leaves Ctrl down, so the hold continues.
+		let ctrl_cmd = Modifiers {
+			ctrl: true,
+			mac_cmd: true,
+			command: true,
+			..Modifiers::NONE
+		};
+		let ctrl = KeyChord::new("B", model::keybinds::CTRL);
+		frame(
+			&ctrl,
+			Modifiers::CTRL,
+			vec![key(Key::B, true, Modifiers::CTRL)],
+		);
+		assert!(frame(&ctrl, ctrl_cmd, vec![]).1);
 		assert_eq!(frame(&ctrl_b, Modifiers::NONE, vec![]), (false, false));
 	}
 

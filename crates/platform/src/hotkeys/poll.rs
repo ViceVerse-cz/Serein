@@ -6,7 +6,7 @@ use model::keybinds::{ALT, CTRL, PRIMARY, SHIFT, is_mouse_button, is_side_modifi
 use model::{KeyChord, KeybindAction};
 use std::sync::{
 	Arc,
-	atomic::{AtomicBool, Ordering},
+	atomic::{AtomicBool, AtomicU8, Ordering},
 };
 use std::time::Duration;
 
@@ -45,6 +45,9 @@ pub(super) fn listen_access(ask: bool) -> bool {
 pub(super) struct Flags {
 	pub focused: Arc<AtomicBool>,
 	pub in_call: Arc<AtomicBool>,
+	/// Push-to-talk (bit 0) and push-to-mute (bit 1) holds focused input accepted, so the
+	/// poller arms only holds that were not typing.
+	pub focused_holds: Arc<AtomicU8>,
 }
 
 /// One chord's physical keys, grouped with every other chord of the same action and key so
@@ -134,11 +137,18 @@ impl Poller {
 					);
 					// A key already down when polling starts (a resync mid-press) keeps a hold
 					// going, but must not replay a toggle.
+					let holds = flags.focused_holds.load(Ordering::Relaxed);
 					let seeded: Vec<_> = inputs
 						.iter()
 						.enumerate()
 						.map(|(group, input)| Input {
 							eligible: input.eligible && !(first && toggle(groups[group].0)),
+							handed: focused
+								&& match groups[group].0 {
+									KeybindAction::PushToTalk => holds & 1 != 0,
+									KeybindAction::PushToMute => holds & 2 != 0,
+									_ => false,
+								},
 							..*input
 						})
 						.collect();
@@ -218,6 +228,9 @@ struct Input {
 	/// is focused; mouse buttons keep working because the window may not see them when the
 	/// pointer is elsewhere.
 	eligible: bool,
+	/// Focused input accepted this group's hold, so the poller can take it over once focus
+	/// leaves Serein.
+	handed: bool,
 }
 
 /// Physical state per group. The most specific chord wins when several match one key, so
@@ -273,7 +286,7 @@ fn step<C: Copy + PartialEq>(
 
 /// Turns physical state into press and release edges. A hold starts when its chord matches
 /// and then follows its key and the chord's own modifiers, wherever focus is, like Discord.
-/// Its press is tracked while focused input owns it, so Alt+Tab away from Serein hands the
+/// A press focused input accepted is tracked here too, so Alt+Tab away from Serein hands the
 /// hold to the poller with Alt still down. A toggle starts only on a physical edge the poller
 /// may own, so handing a held key between Serein and another app, or changing modifiers
 /// under it, never replays it.
@@ -304,8 +317,12 @@ impl Tracker {
 				let allowed = input.down && input.matching && input.eligible;
 				allowed && (self.active[group] || !self.previous[group])
 			} else {
-				self.armed[group] = input.sustained && (self.armed[group] || input.matching);
-				self.armed[group] && input.eligible
+				// A keyboard key is armed only when this poller could start it or focused input
+				// accepted it, never while it was typing into a text field.
+				self.armed[group] = input.sustained
+					&& (self.armed[group] || (input.matching && input.eligible) || input.handed);
+				// A running hold stays with the poller when focus comes back with Alt still down.
+				self.armed[group] && (input.eligible || self.active[group])
 			};
 			self.previous[group] = input.down;
 			if next != self.active[group] {
@@ -876,6 +893,7 @@ mod tests {
 			matching,
 			sustained: down && matching,
 			eligible,
+			handed: false,
 		}
 	}
 
@@ -960,9 +978,15 @@ mod tests {
 				.advance(&[input(true, true, true), input(true, true, true)])
 				.is_empty()
 		);
-		// Serein takes focus: the hold ends.
+		// Serein takes focus, Alt+Tab with Alt still down: the hold stays with the poller until
+		// the key is released.
+		assert!(
+			tracker
+				.advance(&[input(true, true, false), input(true, true, false)])
+				.is_empty()
+		);
 		assert_eq!(
-			tracker.advance(&[input(true, true, false), input(true, true, false)]),
+			tracker.advance(&[Input::default(), Input::default()]),
 			vec![(1, false)]
 		);
 	}
@@ -985,21 +1009,31 @@ mod tests {
 		assert!(step(&watched, 2, false, down, ctrl_alt)[1].sustained);
 
 		let mut tracker = Tracker::new(vec![false]);
-		let held = |matching, eligible| Input {
+		let held = |matching, eligible, handed| Input {
 			down: true,
 			matching,
 			sustained: true,
 			eligible,
+			handed,
 		};
-		// V pressed while Serein is focused: focused input transmits.
-		assert!(tracker.advance(&[held(true, false)]).is_empty());
+		// V pressed while Serein is focused: focused input transmits and reports the hold.
+		assert!(tracker.advance(&[held(true, false, true)]).is_empty());
 		// Alt goes down for Alt+Tab, then another app takes focus: the poller takes the hold over.
-		assert!(tracker.advance(&[held(false, false)]).is_empty());
-		assert_eq!(tracker.advance(&[held(false, true)]), vec![(0, true)]);
-		assert!(tracker.advance(&[held(true, true)]).is_empty());
+		assert!(tracker.advance(&[held(false, false, true)]).is_empty());
+		assert_eq!(
+			tracker.advance(&[held(false, true, false)]),
+			vec![(0, true)]
+		);
+		// Focus comes back with Alt still down: the poller keeps the hold.
+		assert!(tracker.advance(&[held(false, false, false)]).is_empty());
 		assert_eq!(tracker.advance(&[Input::default()]), vec![(0, false)]);
 		// Alt+V pressed fresh is a different chord and starts nothing.
-		assert!(tracker.advance(&[held(false, true)]).is_empty());
+		assert!(tracker.advance(&[held(false, true, false)]).is_empty());
+		assert!(tracker.advance(&[Input::default()]).is_empty());
+		// V typed into the composer: focused input rejects it, so Alt+Tab hands nothing over.
+		assert!(tracker.advance(&[held(true, false, false)]).is_empty());
+		assert!(tracker.advance(&[held(false, false, false)]).is_empty());
+		assert!(tracker.advance(&[held(false, true, false)]).is_empty());
 	}
 
 	#[test]
