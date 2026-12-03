@@ -124,6 +124,17 @@ pub struct User {
 	pub cosmetics: Option<Box<Cosmetics>>,
 }
 impl User {
+	/// Copies global identity fields from `global` while preserving server-specific `cosmetics`.
+	pub fn sync_global_identity(&mut self, global: &Self) {
+		self.kind = global.kind;
+		self.webhook = global.webhook;
+		self.id = global.id;
+		self.name.clone_from(&global.name);
+		self.username.clone_from(&global.username);
+		self.avatar.clone_from(&global.avatar);
+		self.discriminator = global.discriminator;
+		self.primary_guild.clone_from(&global.primary_guild);
+	}
 	pub fn account_label(&self) -> Option<&'static str> {
 		match (self.kind, self.webhook) {
 			(AccountKind::App, _) => Some("APP"),
