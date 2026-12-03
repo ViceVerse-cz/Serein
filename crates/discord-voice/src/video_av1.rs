@@ -256,13 +256,13 @@ fn inspect_obus(data: &[u8], encoded_output: bool) -> Option<Info> {
 			info.sequence = true;
 		}
 		if matches!(kind, 3 | 6) {
-			// A frame header is at least a show_existing_frame bit plus unbounded
-			// frame_size or tile fields; one or two bytes cannot be a complete unit.
-			if payload.len() < 2 {
+			// Encoder output must carry a complete frame header, not only the
+			// show_existing_frame bit: a one-byte repeat header is legal on the wire.
+			if encoded_output && payload.len() < 2 {
 				return None;
 			}
 			frame_seen = true;
-			info.keyframe |= reduced || payload[0] & 0xf0 == 0x10;
+			info.keyframe |= reduced || payload.first().is_some_and(|b| b & 0xf0 == 0x10);
 		}
 		if encoded_output {
 			if !matches!(kind, 2 | 8 | 15) && !media_seen {
@@ -564,5 +564,13 @@ mod tests {
 		let inter = [0x32, 2, 0x30, 0x00];
 		let info = validate_encoded(&inter, inter.len()).unwrap();
 		assert!(!info.keyframe && !info.sequence);
+	}
+
+	#[test]
+	fn receive_inspect_accepts_a_one_byte_show_existing_frame_header() {
+		// show_existing_frame=1, frame_to_show_map_idx=0, trailing bits: legal repeat header.
+		let repeat = [0x32, 1, 0x90];
+		assert!(inspect(&repeat).is_some());
+		assert!(validate_encoded(&repeat, repeat.len()).is_none());
 	}
 }
