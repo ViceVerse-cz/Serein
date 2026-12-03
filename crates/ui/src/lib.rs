@@ -854,7 +854,9 @@ impl MessagingUi {
 
 	/// Middle-click pastes the primary selection into text fields instead of autoscrolling.
 	pub fn middle_click_pastes(&self) -> bool {
+		// A binding on the middle button runs its action without also pasting into the draft.
 		!self.reading_preferences.middle_click_autoscroll
+			&& !self.button_claimed(egui::PointerButton::Middle)
 	}
 
 	/// Whether egui must see mouse 3–5: one is bound, or a binding is being recorded.

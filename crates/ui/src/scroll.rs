@@ -164,14 +164,24 @@ impl Session {
 				}
 			}
 			Drive::Driving { aim, .. } if aim.target == anywhere() => {
-				self.frame = Some(ctx.cumulative_frame_nr());
+				// A discarded pass runs this again in the same frame, with the middle button
+				// already consumed: step and move once per frame.
+				let frame = ctx.cumulative_frame_nr();
+				let first = self.frame != Some(frame);
+				self.frame = Some(frame);
 				self.bound = true;
-				self.ignore_press = self.step(ctx);
+				if first {
+					self.ignore_press = self.step(ctx);
+				}
 				let Drive::Driving { aim, .. } = self.drive else {
 					return;
 				};
 				let dt = ctx.input(|input| input.stable_dt).min(0.05);
-				let delta = -speed(aim.cursor.y - aim.origin.y) * dt;
+				let delta = if first {
+					-speed(aim.cursor.y - aim.origin.y) * dt
+				} else {
+					0.0
+				};
 				ctx.input_mut(|input| {
 					input.scroll_anchor = Some(egui::ScrollAnchor {
 						pos: aim.origin,
@@ -180,9 +190,6 @@ impl Session {
 						..Default::default()
 					});
 				});
-				if delta != 0.0 {
-					ctx.request_repaint();
-				}
 			}
 			Drive::Driving { .. } => {}
 		}
@@ -312,6 +319,32 @@ impl Session {
 		if self.frame != Some(frame) || !self.bound {
 			self.drive = Drive::Idle;
 			self.last_offset = None;
+			return;
+		}
+		if let Drive::Driving { aim, .. } = self.drive
+			&& aim.target == anywhere()
+		{
+			self.follow_area(ctx);
+		}
+	}
+
+	/// After the scroll areas ran: an unbound drive ends once its area no longer takes the
+	/// anchor, and asks for another frame only while the area actually moved.
+	fn follow_area(&mut self, ctx: &egui::Context) {
+		let claimed = ctx.input(|input| input.scroll_anchor.is_some_and(|anchor| anchor.claimed));
+		let Some(area) = self.area.filter(|_| claimed) else {
+			self.idle();
+			return;
+		};
+		let Some(offset) =
+			egui::scroll_area::State::load(ctx, area).map(|state| state.clamped_offset().y)
+		else {
+			self.idle();
+			return;
+		};
+		if self.last_offset != Some((area, offset)) {
+			self.last_offset = Some((area, offset));
+			ctx.request_repaint();
 		}
 	}
 
@@ -405,4 +438,69 @@ fn anywhere() -> egui::Id {
 
 fn clamped_away(requested: f32, current: f32, next: f32) -> bool {
 	(requested - current).abs() > 0.5 && (next - current).signum() == (requested - current).signum()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn an_unbound_drive_survives_a_discarded_pass_and_ends_with_its_area() {
+		let ctx = egui::Context::default();
+		let mut session = Session::default();
+		let origin = pos2(100.0, 100.0);
+		let frame = |session: &mut Session, middle: Middle, hover: Pos2, show: bool| {
+			session.middle(middle);
+			ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 400.0))),
+					events: vec![egui::Event::PointerMoved(hover)],
+					..Default::default()
+				},
+				|ui| {
+					session.anchor(ui.ctx());
+					if show {
+						ScrollArea::vertical().id_salt("list").show(ui, |ui| {
+							for row in 0..200 {
+								ui.label(format!("row {row}"));
+							}
+						});
+					}
+					// A layout pass that asks for a discard runs this closure twice in one frame.
+					if ui.ctx().current_pass_index() == 0 {
+						ui.ctx().request_discard("test");
+					}
+					session.clear_if_unbound(ui.ctx());
+				},
+			)
+			.drop_without_applying_deltas();
+		};
+		let held = Middle {
+			pressed: None,
+			down: true,
+		};
+		frame(
+			&mut session,
+			Middle {
+				pressed: Some(origin),
+				down: true,
+			},
+			origin,
+			true,
+		);
+		assert!(session.tracking());
+		let area = session.area.expect("the press found the list");
+		frame(&mut session, held, origin + egui::vec2(0.0, 80.0), true);
+		assert!(
+			session.tracking(),
+			"the second pass must not end a held drive"
+		);
+		let offset =
+			egui::scroll_area::State::load(&ctx, area).map(|state| state.clamped_offset().y);
+		assert!(offset.is_some_and(|offset| offset > 0.0));
+		// The list is gone: the drive ends instead of driving nothing.
+		frame(&mut session, held, origin + egui::vec2(0.0, 80.0), false);
+		assert!(!session.tracking());
+	}
 }

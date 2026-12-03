@@ -91,18 +91,19 @@ index a47d6bf4..9cfde8d3 100644
      emath::{NumExt as _, Pos2, Rect, Vec2, vec2},
      util::History,
  };
-@@ -241,6 +241,10 @@ pub struct InputState {
+@@ -241,6 +241,11 @@ pub struct InputState {
      /// at the end of the frame this will be zero if a scroll-area consumed the delta.
      pub smooth_scroll_delta: Vec2,
  
 +    /// A scroll for the [`crate::ScrollArea`] under a fixed point rather than under the pointer,
 +    /// such as middle-click autoscroll. Starts each pass empty; set it before the areas run.
++    #[cfg_attr(feature = "serde", serde(skip))]
 +    pub scroll_anchor: Option<ScrollAnchor>,
 +
      /// Zoom scale factor this frame (e.g. from ctrl-scroll or pinch gesture).
      ///
      /// * `zoom = 1`: no change.
-@@ -341,6 +345,7 @@ impl Default for InputState {
+@@ -341,6 +346,7 @@ impl Default for InputState {
  
              wheel: Default::default(),
              smooth_scroll_delta: Vec2::ZERO,
@@ -110,7 +111,7 @@ index a47d6bf4..9cfde8d3 100644
              zoom_factor_delta: 1.0,
              rotation_radians: 0.0,
  
-@@ -476,6 +481,7 @@ impl InputState {
+@@ -476,6 +482,7 @@ impl InputState {
  
              wheel: self.wheel,
              smooth_scroll_delta,
@@ -118,7 +119,7 @@ index a47d6bf4..9cfde8d3 100644
              zoom_factor_delta,
              rotation_radians,
  
-@@ -1666,6 +1672,36 @@ impl PointerState {
+@@ -1666,6 +1673,36 @@ impl PointerState {
      }
  }
  
@@ -155,7 +156,7 @@ index a47d6bf4..9cfde8d3 100644
  impl InputState {
      pub fn ui(&self, ui: &mut crate::Ui) {
          let Self {
-@@ -1674,6 +1710,7 @@ impl InputState {
+@@ -1674,6 +1711,7 @@ impl InputState {
              touch_states,
              wheel,
              smooth_scroll_delta,

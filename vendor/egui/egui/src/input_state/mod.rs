@@ -243,6 +243,7 @@ pub struct InputState {
 
     /// A scroll for the [`crate::ScrollArea`] under a fixed point rather than under the pointer,
     /// such as middle-click autoscroll. Starts each pass empty; set it before the areas run.
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub scroll_anchor: Option<ScrollAnchor>,
 
     /// Zoom scale factor this frame (e.g. from ctrl-scroll or pinch gesture).
