@@ -461,6 +461,12 @@ Native packages declare the PipeWire and Base runtime plugins; hardware codec av
 still depends on distribution packaging and drivers. The software fallback reuses bundled
 OpenH264. Flatpak needs compatible plugins/GPU access inside its runtime; no extra sandbox
 permission or host socket access is added. Native Linux validation remains pending.
+Outgoing AV1 is offered ahead of H.264 only when the Linux runtime probe confirms
+`vaav1enc` from the `va` plugin (`gst-plugin-va`, commonly packaged with GStreamer
+Bad) and a working AV1 encode through `av1parse` (in `gst-plugins-bad`) on the
+available GPU. If the required elements are missing or the probe fails, H.264 remains
+the fallback. H.265 sending is unsupported. Real AMD VA-API encoding and official
+Discord viewer playback remain unverified.
 
 Niri portal capture normalizes frame timestamps at arrival before frame-rate filtering,
 including on Niri 26.04 where presentation timestamps remain constant. This preserves

@@ -609,7 +609,7 @@ choice is “Entire X11 desktop · all monitors · no portal”. These share a m
 whole desktop, not an individual window, and skip the NVENC mode that shares a GL
 picture with the preview; cancelling or failing the portal never selects it automatically. The existing
 7680×4320 source caps and bounded encoding/preview queues apply. Native X11 capture
-remains unverified. AV1/H.265 sending is not included.
+remains unverified. Linux outgoing AV1 is described in [Linux outgoing AV1 encoding](#linux-outgoing-av1-encoding); H.265 sending is not included.
 
 The legacy fallback requires an available `vaapih264enc` from GStreamer VAAPI;
 `vapostproc` alone does not supply it. Upstream deleted `gstreamer-vaapi` in June 2025 and
@@ -905,12 +905,42 @@ participant IDs, credentials or signaling contents. The existing eight-report qu
 8,192-report / 8-MiB process-lifetime limits still apply. Enable it on both endpoints
 only for the owner's deliberate test, then disable it after collecting the summaries.
 
+### Linux outgoing AV1 encoding
+
+On Linux, Go Live offers AV1 ahead of H.264 only when a runtime GStreamer probe
+confirms that the `va` plugin's `vaav1enc` and `av1parse` actually encode on the
+available GPU. `Av1Va` runs `vapostproc` into VAMemory NV12; `Av1VaCopy` uses
+`videoconvertscale` to produce NV12. Both use
+`vaav1enc rate-control=cbr key-int-max=2*fps hierarchical-level=1 ! av1parse ! video/x-av1,stream-format=obu-stream,alignment=tu`.
+Without a successful probe, only H.264 is offered. The sender follows Discord op 4/op 14
+`video_codec`; switching codecs forces a keyframe and drops frames from the unselected
+codec. If AV1 fails, Serein sends op 14 with AV1 `encode:false` and continues in H.264
+within five seconds. AV1 uses our advertised payload assignments 105/106 (video/RTX),
+while H.264 remains 101/102; these are not fixed Discord constants. H.265 sending
+remains unsupported.
+
+The sender encrypts AV1 with DAVE as `davey::Codec::AV1`, stripping temporal delimiter,
+tile-list and padding metadata OBUs before encryption. RTP follows AOM RTP v1.0's
+libwebrtc shape: size-less OBU elements with W/Y/Z/N aggregation; N is set only on a
+keyframe whose first OBU is a sequence header. Keyframes include an inline sequence
+header for decoder setup; RTX uses payload 106.
+
+AMD VCN4 may pad unaligned coded sizes to 64×16 (for example, 1080p may be coded with
+1082 rows and 854×480 with 896 columns). AV1 cannot signal a crop, so a viewer may show
+a padded edge. This caveat is documented, not fixed, and its hardware and viewer
+behavior remain unverified.
+
+Synthetic unit and transport tests plus the fake-Discord `test_stream` loopback exercise
+packetization and negotiation, not real AV1 hardware encoding or playback in official
+Discord viewers. AMD VA-API hardware encoding and official-viewer interoperability
+remain unverified; other platforms continue to use H.264.
+
 ### Incoming stream recovery and pacing
 
 Linux Go Live viewers additionally offer receive-only AV1 ahead of HEVC/H.264 after the
-installed GStreamer `av1parse`, ranked decoder and bounded pipeline initialize. Sending
-and cameras remain H.264; other platforms do not advertise AV1. Signaling uses `AV1`
-(accepting the `AV1X` session alias), with advertised payloads 105/106 for video/RTX;
+installed GStreamer `av1parse`, ranked decoder and bounded pipeline initialize. Linux
+outgoing AV1 is described above; cameras and other platforms remain H.264. Signaling uses
+`AV1` (accepting the `AV1X` session alias), with advertised payloads 105/106 for video/RTX;
 existing H.264 101/102 and HEVC 103/104 assignments are preserved. These assignments
 belong to our offer, not fixed Discord protocol constants. Discord interoperability
 remains unofficial. The October 24 owner test confirms sustained AV1 1440p60
