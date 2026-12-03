@@ -979,7 +979,7 @@ extensions-ui-consent-modal-enable-this-theme = このテーマを有効にす�
 # Context: consent_modal
 extensions-ui-consent-modal-everything-it-may-touch-is-listed-below = 接触する可能性のあるものはすべて以下にリストされています。
 # Context: consent_modal
-extensions-ui-consent-modal-no-access-to-conversations-or-composer-text = 会話や作曲者のテキストにはアクセスできません。
+extensions-ui-consent-modal-no-access-to-conversations-or-composer-text = 会話や入力欄のテキストにはアクセスできません。
 # Context: consent_modal
 extensions-ui-consent-modal-reviewed = レビュー済み
 # Context: consent_modal
@@ -1013,7 +1013,7 @@ extensions-ui-show-result-extension-error = 拡張エラー
 # Context: show_result
 extensions-ui-show-result-proposed-app-action = 提案されたアプリのアクション
 # Context: show_result
-extensions-ui-show-result-proposed-composer-text = 提案された作曲家テキスト
+extensions-ui-show-result-proposed-composer-text = 入力欄に提案されたテキスト
 # Context: show_result
 extensions-ui-show-result-review-the-result-app-actions-and-draft-changes-need-your = 結果を確認します。アプリの操作と下書きの変更には承認が必要です。
 # Context: theme_preview_bar
@@ -1839,7 +1839,7 @@ pending-show-check-the-conversation-before-sending-again = 再度送信する前
 # Context: show
 pending-show-dismiss = 閉じる
 # Context: show
-pending-show-restore-to-composer = コンポーザーに復元
+pending-show-restore-to-composer = 入力欄に戻す
 # Context: show
 pending-show-you = あなた
 # Context: upload_strip
