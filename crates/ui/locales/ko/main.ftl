@@ -2117,6 +2117,26 @@ profile-edit-show-saved-in-preview = 미리보기에 저장됨
 profile-edit-show-saving-profile = 프로필 저장 중…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = 저장하지 않은 변경 사항이 있습니다.
+# Context: server_profile
+profile-edit-scope-main = 기본 프로필
+profile-edit-scope-server = 서버별 프로필
+profile-edit-server-choose-server = 서버 선택
+profile-edit-server-no-servers = 아직 서버가 없습니다
+profile-edit-server-no-servers-detail = 서버별 프로필을 꾸미려면 서버에 참가하세요.
+profile-edit-server-nickname = 서버 별명
+profile-edit-server-nickname-hint = 비워 두면 표시 이름을 사용합니다.
+profile-edit-server-nickname-no-permission = 이 서버에서 별명을 변경할 권한이 없습니다.
+profile-edit-server-picture = 서버 아바타
+profile-edit-server-picture-remove-hint = 저장하면 서버 아바타가 기본 프로필 사진으로 돌아갑니다.
+profile-edit-server-pronouns-hint = 비워 두면 기본 프로필 대명사를 사용합니다.
+profile-edit-server-about-me-hint = 비워 두면 기본 내 소개를 사용합니다.
+profile-edit-server-nitro-hint = 서버별 아바타, 대명사 및 내 소개는 Discord에서 Nitro가 필요할 수 있습니다.
+profile-edit-server-loading = 서버 프로필 불러오는 중…
+profile-edit-server-reload = 서버 프로필 새로고침
+profile-edit-server-saving = 서버 프로필 저장 중…
+profile-edit-server-saved = 서버 프로필 저장됨
+profile-edit-server-reconnect = 서버 프로필을 저장하려면 다시 연결하세요.
+profile-edit-server-invalid = 글자 수 제한을 확인하고 제어 문자를 제거하세요. 별명은 공백만으로 구성할 수 없습니다.
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2162,6 +2182,8 @@ profiles-more-menu-copy-webhook-id = 웹후크 ID 복사
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = 친구 별명 편집
 # Context: more_menu
+profiles-more-menu-edit-main-profile = 기본 프로필 편집
+# Context: more_menu
 profiles-more-menu-mute = 알림 끄기
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = 다시 켤 때까지 이 다이렉트 메시지의 알림을 끕니다.
@@ -2188,6 +2210,8 @@ profiles-show-about-me = 내 소개
 profiles-show-copy-webhook-id = 웹후크 ID 복사
 # Context: show
 profiles-show-edit-profile = 프로필 편집
+# Context: show
+profiles-show-edit-server-profile = 서버 프로필 편집
 # Context: show
 profiles-show-loading-profile = 프로필 불러오는 중…
 # Context: show

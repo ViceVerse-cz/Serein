@@ -138,6 +138,20 @@ pub struct OwnProfile {
 	generation: u64,
 }
 
+/// One bounded account server profile. The UI owns unsaved text independently of these snapshots.
+#[derive(Default)]
+pub struct OwnServerProfile {
+	pub data: Option<UserProfile>,
+	pub guild: Option<Id>,
+	pub loading: bool,
+	pub saving: bool,
+	pub error: Option<&'static str>,
+	pub reload_required: bool,
+	pub request: u64,
+	user: Option<Id>,
+	generation: u64,
+}
+
 /// The account's pending badge settings write.
 #[derive(Default)]
 pub struct BadgeEditor {
@@ -521,6 +535,261 @@ impl State {
 			}
 		}
 		true
+	}
+	pub fn can_save_own_server_profile(&self, guild: Id) -> bool {
+		(self.demo || (self.auth == AuthState::Authenticated && self.gateway_connected))
+			&& !self.own_server_profile.loading
+			&& !self.own_server_profile.saving
+			&& !self.own_server_profile.reload_required
+			&& self.own_server_profile.generation == self.generation
+			&& self.own_server_profile.guild == Some(guild)
+			&& self.guilds.iter().any(|entry| entry.id == guild)
+			&& self.own_server_profile.data.as_ref().is_some_and(|data| {
+				!data.limited
+					&& self
+						.user
+						.as_ref()
+						.is_some_and(|user| user.id == data.user.id)
+					&& data
+						.guild
+						.as_ref()
+						.is_some_and(|server| server.guild == guild)
+			})
+	}
+	pub fn load_own_server_profile(&mut self, guild: Id) -> Option<Command> {
+		if self.own_server_profile.saving
+			|| (self.own_server_profile.loading
+				&& self.own_server_profile.guild == Some(guild)
+				&& self.own_server_profile.generation == self.generation)
+		{
+			return None;
+		}
+		let Some(user) = self
+			.user
+			.as_ref()
+			.map(|user| user.id)
+			.filter(|id| id.0 != 0)
+		else {
+			self.own_server_profile.error = Some("Sign in before editing your server profile");
+			return None;
+		};
+		if !self.guilds.iter().any(|entry| entry.id == guild) {
+			self.own_server_profile.error = Some("That server is no longer in this session");
+			return None;
+		}
+		if !self.demo && (self.auth != AuthState::Authenticated || !self.gateway_connected) {
+			self.own_server_profile.error = Some("Reconnect to load your server profile");
+			return None;
+		}
+		let data = if self.own_server_profile.user == Some(user)
+			&& self.own_server_profile.guild == Some(guild)
+			&& self.own_server_profile.generation == self.generation
+		{
+			self.own_server_profile.data.take()
+		} else {
+			None
+		};
+		self.clear_own_server_profile();
+		self.own_server_profile.data = data;
+		self.own_server_profile.user = Some(user);
+		self.own_server_profile.guild = Some(guild);
+		self.own_server_profile.generation = self.generation;
+		self.own_server_profile.loading = true;
+		self.own_server_profile.reload_required = true;
+		Some(Command::EditServerProfile {
+			user,
+			guild,
+			request: self.own_server_profile.request,
+			changes: None,
+		})
+	}
+	pub fn save_own_server_profile(
+		&mut self,
+		guild: Id,
+		changes: model::ServerProfileEdit,
+	) -> Option<Command> {
+		if !self.can_save_own_server_profile(guild)
+			|| changes == model::ServerProfileEdit::default()
+		{
+			return None;
+		}
+		if !changes.valid() {
+			self.own_server_profile.error =
+				Some("Server profile changes are invalid or exceed safe limits");
+			return None;
+		}
+		let user = self.user.as_ref()?.id;
+		if changes.nick.is_some() && !self.can_edit_guild_nickname(guild, user) {
+			self.own_server_profile.error =
+				Some("You don't have permission to change your nickname in this server");
+			return None;
+		}
+		self.own_server_profile.request = self.own_server_profile.request.wrapping_add(1);
+		self.own_server_profile.saving = true;
+		self.own_server_profile.error = None;
+		Some(Command::EditServerProfile {
+			user,
+			guild,
+			request: self.own_server_profile.request,
+			changes: Some(changes),
+		})
+	}
+	pub fn clear_own_server_profile(&mut self) {
+		if self.own_server_profile.saving {
+			return;
+		}
+		self.own_server_profile = OwnServerProfile {
+			request: self.own_server_profile.request.wrapping_add(1),
+			..Default::default()
+		};
+	}
+	pub(crate) fn interrupt_own_server_profile(&mut self) {
+		if self.own_server_profile.loading
+			|| self.own_server_profile.saving
+			|| self.own_server_profile.data.is_some()
+		{
+			self.own_server_profile.error = Some(if self.own_server_profile.saving {
+				"Save interrupted; changes may have applied. Reload your server profile before saving again"
+			} else if self.own_server_profile.loading {
+				"Server profile loading interrupted; reconnect and reload"
+			} else {
+				"Server profile is no longer current; reconnect and reload before saving"
+			});
+		}
+		self.own_server_profile.request = self.own_server_profile.request.wrapping_add(1);
+		self.own_server_profile.loading = false;
+		self.own_server_profile.saving = false;
+		self.own_server_profile.reload_required = true;
+	}
+	fn own_server_profile_pending(&self, user: Id, guild: Id, request: u64) -> bool {
+		self.own_server_profile.user == Some(user)
+			&& self.own_server_profile.guild == Some(guild)
+			&& self.user.as_ref().is_some_and(|own| own.id == user)
+			&& self.own_server_profile.generation == self.generation
+			&& self.own_server_profile.request == request
+			&& (self.own_server_profile.loading || self.own_server_profile.saving)
+	}
+	pub(crate) fn reject_own_server_profile(&mut self, user: Id, guild: Id, request: u64) {
+		if self.own_server_profile_pending(user, guild, request) {
+			self.own_server_profile.loading = false;
+			self.own_server_profile.saving = false;
+			self.own_server_profile.error =
+				Some("Server profile request was not queued; try again");
+		}
+	}
+	pub(crate) fn apply_own_server_profile(
+		&mut self,
+		user: Id,
+		guild: Id,
+		request: u64,
+		result: Result<Box<UserProfile>, Failure>,
+	) {
+		if !self.own_server_profile_pending(user, guild, request) {
+			return;
+		}
+		let saving = self.own_server_profile.saving;
+		self.own_server_profile.loading = false;
+		self.own_server_profile.saving = false;
+		match result {
+			Ok(data)
+				if data.user.id == user
+					&& data
+						.guild
+						.as_ref()
+						.is_some_and(|server| server.guild == guild)
+					&& data.valid() =>
+			{
+				let nick = data.guild.as_ref().and_then(|server| server.nick.clone());
+				self.refresh_own_server_member(user, guild, nick.as_deref());
+				self.profile_cache
+					.entries
+					.retain(|entry| !(entry.user == user && entry.guild == Some(guild)));
+				self.preload.profiles.touch(None);
+				if self
+					.profile
+					.as_ref()
+					.is_some_and(|view| view.user == user && view.guild == Some(guild))
+				{
+					self.clear_profile();
+				}
+				self.own_server_profile.error = data
+					.limited
+					.then_some("Full server profile unavailable; editing is disabled");
+				self.own_server_profile.reload_required = data.limited;
+				self.own_server_profile.data = Some(*data);
+			}
+			result => {
+				self.own_server_profile.reload_required = true;
+				self.own_server_profile.error = Some(if saving {
+					"Save could not be confirmed; some changes may have applied. Reload before saving again"
+				} else if let Err(failure) = result {
+					failure.label()
+				} else {
+					"Server profile response was invalid or too large"
+				});
+				if let Err(failure) = result
+					&& failure.ends_session()
+					&& failure != Failure::Capacity
+				{
+					self.fail(failure);
+				}
+			}
+		}
+	}
+	fn refresh_own_server_member(&mut self, user: Id, guild: Id, nick: Option<&str>) {
+		if let Some(list) = &mut self.members
+			&& list.guild == Some(guild)
+		{
+			for member in list
+				.slots
+				.iter_mut()
+				.flatten()
+				.filter_map(|slot| match slot {
+					model::MemberSlot::Person(m) => Some(m),
+					_ => None,
+				})
+				.filter(|member| member.user.id == user)
+			{
+				member.nick = nick.map(str::to_owned);
+			}
+		}
+		for entry in self
+			.voice
+			.roster
+			.iter_mut()
+			.filter(|entry| entry.guild == guild && entry.participant.user == user)
+		{
+			if let Some(member) = entry.member.as_mut() {
+				member.nick = nick.map(str::to_owned);
+			}
+		}
+		let in_guild = self
+			.selected
+			.and_then(|channel| self.channel(channel))
+			.is_some_and(|channel| channel.guild == Some(guild));
+		if !in_guild {
+			return;
+		}
+		let ids: Vec<_> = self
+			.timeline
+			.iter()
+			.filter(|message| message.author.id == user)
+			.map(|message| message.id)
+			.collect();
+		for id in ids {
+			let Some(mut message) = self.timeline.get(id).cloned() else {
+				continue;
+			};
+			message.author_nick = nick.map(str::to_owned);
+			if self.timeline.insert(message, true, false).is_err() {
+				self.cancel_history();
+				self.timeline.clear_window_preserving_deletions();
+				self.freshness = model::Freshness::Stale;
+				self.status =
+					"Server profile updated; use Reload history to refresh this conversation";
+				break;
+			}
+		}
 	}
 	pub fn request_profile(&mut self, user: Id, guild: Option<Id>) -> Option<Command> {
 		self.request_profile_at(user, guild, Instant::now())
@@ -1287,6 +1556,125 @@ mod tests {
 		complete_own(&mut state, Ok(wrong_user));
 		assert_eq!(state.user.as_ref().unwrap().name, "Demo");
 		assert!(state.own_profile.reload_required);
+	}
+	#[test]
+	fn own_server_profile_gates_stale_results_and_updates_nick_state() {
+		let mut state = own_state();
+		state.guilds.push(model::Guild {
+			default_message_notifications: None,
+			stickers: None,
+			emojis: None,
+			id: Id(10),
+			name: "Guild".into(),
+			icon: None,
+			banner: None,
+		});
+		let guild_data = |nick: Option<&str>| {
+			let mut profile = own_data("Display");
+			profile.guild = Some(model::GuildProfile {
+				guild: Id(10),
+				roles: vec![],
+				nick: nick.map(str::to_owned),
+				avatar: None,
+				banner: None,
+				bio: "Server bio".into(),
+				pronouns: "they/them".into(),
+				joined_at: None,
+			});
+			profile
+		};
+		assert!(state.load_own_server_profile(Id(99)).is_none());
+		assert!(matches!(
+			state.load_own_server_profile(Id(10)),
+			Some(Command::EditServerProfile {
+				user: Id(1),
+				guild: Id(10),
+				changes: None,
+				..
+			})
+		));
+		let request = state.own_server_profile.request;
+		state.apply(Envelope {
+			generation: state.generation + 1,
+			event: Event::ServerProfileEdited {
+				user: Id(1),
+				guild: Id(10),
+				request,
+				result: Ok(guild_data(Some("Stale"))),
+			},
+		});
+		assert!(state.own_server_profile.loading);
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::ServerProfileEdited {
+				user: Id(1),
+				guild: Id(10),
+				request,
+				result: Ok(guild_data(Some("Before"))),
+			},
+		});
+		assert!(state.can_save_own_server_profile(Id(10)));
+		// Without CHANGE_NICKNAME, nickname changes are rejected locally; bio/pronouns remain allowed.
+		assert!(
+			state
+				.save_own_server_profile(
+					Id(10),
+					model::ServerProfileEdit {
+						nick: Some(Some("Denied".into())),
+						..Default::default()
+					}
+				)
+				.is_none()
+		);
+		assert!(state.own_server_profile.error.is_some());
+		state
+			.permissions
+			.replace(model::permissions::Snapshot {
+				guilds: vec![model::permissions::Guild {
+					id: Id(10),
+					owner: Some(Id(1)),
+					roles: Some(vec![]),
+					member: Some(model::permissions::Member {
+						roles: vec![],
+						timeout_until: None,
+					}),
+				}],
+				channels: vec![],
+			})
+			.unwrap();
+		assert!(matches!(
+			state.save_own_server_profile(
+				Id(10),
+				model::ServerProfileEdit {
+					nick: Some(Some("After".into())),
+					bio: Some("Updated".into()),
+					..Default::default()
+				}
+			),
+			Some(Command::EditServerProfile {
+				changes: Some(_),
+				..
+			})
+		));
+		let request = state.own_server_profile.request;
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::ServerProfileEdited {
+				user: Id(1),
+				guild: Id(10),
+				request,
+				result: Ok(guild_data(Some("After"))),
+			},
+		});
+		assert_eq!(
+			state
+				.own_server_profile
+				.data
+				.as_ref()
+				.and_then(|p| p.guild.as_ref())
+				.and_then(|g| g.nick.as_deref()),
+			Some("After")
+		);
 	}
 	#[test]
 	fn own_profile_does_not_request_mutuals() {

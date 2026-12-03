@@ -2169,6 +2169,26 @@ profile-edit-show-saved-in-preview = Сохранено в предпросмо�
 profile-edit-show-saving-profile = Сохранение профиля…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = У вас есть несохранённые изменения.
+# Context: server_profile
+profile-edit-scope-main = Основной профиль
+profile-edit-scope-server = Профили серверов
+profile-edit-server-choose-server = Выберите сервер
+profile-edit-server-no-servers = Пока нет серверов
+profile-edit-server-no-servers-detail = Присоединитесь к серверу, чтобы настроить профиль для него.
+profile-edit-server-nickname = Никнейм на сервере
+profile-edit-server-nickname-hint = Оставьте поле пустым, чтобы использовать отображаемое имя.
+profile-edit-server-nickname-no-permission = У вас нет прав на изменение никнейма на этом сервере.
+profile-edit-server-picture = Аватар на сервере
+profile-edit-server-picture-remove-hint = При сохранении аватар на сервере вернётся к основному.
+profile-edit-server-pronouns-hint = Оставьте поле пустым, чтобы использовать местоимения основного профиля.
+profile-edit-server-about-me-hint = Оставьте поле пустым, чтобы использовать основное описание «Обо мне».
+profile-edit-server-nitro-hint = Аватар, местоимения и раздел «Обо мне» для отдельного сервера могут требовать Nitro в Discord.
+profile-edit-server-loading = Загрузка профиля сервера…
+profile-edit-server-reload = Обновить профиль сервера
+profile-edit-server-saving = Сохранение профиля сервера…
+profile-edit-server-saved = Профиль сервера сохранён
+profile-edit-server-reconnect = Подключитесь повторно, чтобы сохранить профиль сервера.
+profile-edit-server-invalid = Проверьте ограничения длины и удалите управляющие символы. Никнейм не может состоять только из пробелов.
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2214,6 +2234,8 @@ profiles-more-menu-copy-webhook-id = Копировать ID вебхука
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Изменить никнейм друга
 # Context: more_menu
+profiles-more-menu-edit-main-profile = Изменить основной профиль
+# Context: more_menu
 profiles-more-menu-mute = Заглушить
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Отключить уведомления этого личного чата, пока вы не включите их снова.
@@ -2240,6 +2262,8 @@ profiles-show-about-me = О ПОЛЬЗОВАТЕЛЕ
 profiles-show-copy-webhook-id = Копировать ID вебхука
 # Context: show
 profiles-show-edit-profile = Изменить профиль
+# Context: show
+profiles-show-edit-server-profile = Изменить профиль сервера
 # Context: show
 profiles-show-loading-profile = Загрузка профиля…
 # Context: show

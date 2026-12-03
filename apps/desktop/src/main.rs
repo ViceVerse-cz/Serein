@@ -1598,6 +1598,7 @@ fn demo_fetch(command: &Command) -> bool {
 		Command::GuildFolders(change) => change.is_none(),
 		Command::MessagingPermissions { change, .. } => change.is_none(),
 		Command::EditProfile { changes, .. } => changes.is_none(),
+		Command::EditServerProfile { changes, .. } => changes.is_none(),
 		Command::GifFavorites { change, .. } => change.is_none(),
 		Command::UserAction { action, .. } => matches!(action, user_actions::Action::LoadNote(_)),
 		Command::Polls(request) => matches!(request.action, polls::Action::Read),
@@ -4864,6 +4865,59 @@ impl Desktop {
 						.unwrap_or(Err(Failure::Protocol));
 					Event::ProfileEdited {
 						user,
+						request,
+						result,
+					}
+				}
+				Command::EditServerProfile {
+					user,
+					guild,
+					request,
+					changes,
+				} => {
+					let result = self
+						.state
+						.user
+						.as_ref()
+						.filter(|own| own.id == user && self.state.guild(guild).is_some())
+						.map(|own| {
+							let mut profile = self
+								.state
+								.own_server_profile
+								.data
+								.clone()
+								.filter(|existing| {
+									existing.guild.as_ref().is_some_and(|g| g.guild == guild)
+								})
+								.unwrap_or_else(|| ui::synthetic_own_server_profile(own, guild));
+							if let Some(changes) = changes {
+								if !changes.valid() {
+									return Err(Failure::Capacity);
+								}
+								let Some(server) = profile.guild.as_mut() else {
+									return Err(Failure::Protocol);
+								};
+								if let Some(nick) = changes.nick {
+									server.nick = nick;
+								}
+								if let Some(bio) = changes.bio {
+									server.bio = bio;
+								}
+								if let Some(pronouns) = changes.pronouns {
+									server.pronouns = pronouns;
+								}
+								if let Some(avatar) = changes.avatar {
+									// Synthetic hash: the fixture never uploads or fetches images.
+									server.avatar = avatar
+										.map(|_| "0123456789abcdef0123456789abcdef".to_owned());
+								}
+							}
+							Ok(Box::new(profile))
+						})
+						.unwrap_or(Err(Failure::Protocol));
+					Event::ServerProfileEdited {
+						user,
+						guild,
 						request,
 						result,
 					}

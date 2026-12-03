@@ -290,6 +290,13 @@ pub enum Command {
 		request: u64,
 		changes: Option<model::ProfileEdit>,
 	},
+	/// None loads the account's profile in `guild`; Some writes only explicitly changed fields.
+	EditServerProfile {
+		user: Id,
+		guild: Id,
+		request: u64,
+		changes: Option<model::ServerProfileEdit>,
+	},
 	Voice(voice::Command),
 	Members {
 		thread: bool,
@@ -634,6 +641,12 @@ pub enum Event {
 		request: u64,
 		result: Result<Box<UserProfile>, auth::Failure>,
 	},
+	ServerProfileEdited {
+		user: Id,
+		guild: Id,
+		request: u64,
+		result: Result<Box<UserProfile>, auth::Failure>,
+	},
 	Voice(voice::Event),
 	ChannelCreated(Channel),
 	ChannelRestored(Channel),
@@ -863,6 +876,7 @@ pub struct State {
 	/// Device preference for which profile cosmetics are shown and loaded.
 	pub profile_cosmetics: model::CosmeticPreferences,
 	pub own_profile: profile::OwnProfile,
+	pub own_server_profile: profile::OwnServerProfile,
 	pub badge_editor: profile::BadgeEditor,
 	pub invites: invites::Cache,
 	pub invite_join: invites::Join,
@@ -1102,6 +1116,7 @@ impl Default for State {
 			profile_cache: Default::default(),
 			profile_cosmetics: Default::default(),
 			own_profile: Default::default(),
+			own_server_profile: Default::default(),
 			badge_editor: Default::default(),
 			invites: Default::default(),
 			invite_join: Default::default(),
@@ -2299,6 +2314,16 @@ impl State {
 			self.reject_own_profile(user, request);
 			return;
 		}
+		if let Command::EditServerProfile {
+			user,
+			guild,
+			request,
+			..
+		} = command
+		{
+			self.reject_own_server_profile(user, guild, request);
+			return;
+		}
 		if let Command::BadgeSettings { request, .. } = command {
 			self.apply_badge_settings(
 				request,
@@ -2805,6 +2830,7 @@ impl State {
 			self.local_game_activity = Default::default();
 			self.invalidate_messaging_permissions(None);
 			self.interrupt_own_profile();
+			self.interrupt_own_server_profile();
 		}
 		if let Event::Typing(signal) = &envelope.event {
 			self.observe_typing_at(
@@ -3252,6 +3278,15 @@ impl State {
 				result,
 			} => {
 				self.apply_own_profile(user, request, result);
+				Ok(())
+			}
+			Event::ServerProfileEdited {
+				user,
+				guild,
+				request,
+				result,
+			} => {
+				self.apply_own_server_profile(user, guild, request, result);
 				Ok(())
 			}
 			Event::Profile {
@@ -3738,6 +3773,7 @@ impl State {
 				self.server_members_shortcuts.clear();
 				self.group_actions.reset();
 				self.clear_own_profile();
+				self.clear_own_server_profile();
 				self.user = Some(user);
 				self.guilds = guilds;
 				self.channels = channels;
@@ -4440,6 +4476,7 @@ impl State {
 			self.interrupt_gif_favorites();
 			self.invalidate_messaging_permissions(Some(failure));
 			self.interrupt_own_profile();
+			self.interrupt_own_server_profile();
 			self.interrupt_badge_settings();
 			self.local_game_activity = Default::default();
 			self.cancel_message_actions();
@@ -4743,9 +4780,9 @@ impl Event {
 				Self::Invite { code, result } => {
 					code.capacity() + result.as_ref().map_or(0, |embed| embed.bytes())
 				}
-				Self::Profile { result, .. } | Self::ProfileEdited { result, .. } => {
-					result.as_ref().map_or(0, |p| p.bytes())
-				}
+				Self::Profile { result, .. }
+				| Self::ProfileEdited { result, .. }
+				| Self::ServerProfileEdited { result, .. } => result.as_ref().map_or(0, |p| p.bytes()),
 				Self::StreamPreview { result, .. } => result.as_ref().map_or(0, String::capacity),
 				Self::BadgeSettings { result, .. } => result
 					.as_ref()

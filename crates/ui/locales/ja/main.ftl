@@ -2078,6 +2078,26 @@ profile-edit-show-saved-in-preview = プレビューに保存されました
 profile-edit-show-saving-profile = プロファイルを保存中…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = 未保存の変更があります。
+# Context: server_profile
+profile-edit-scope-main = メインプロフィール
+profile-edit-scope-server = サーバーごとのプロフィール
+profile-edit-server-choose-server = サーバーを選択
+profile-edit-server-no-servers = サーバーがありません
+profile-edit-server-no-servers-detail = サーバーに参加すると、サーバーごとのプロフィールを設定できます。
+profile-edit-server-nickname = サーバーニックネーム
+profile-edit-server-nickname-hint = 空白のままにすると表示名が使われます。
+profile-edit-server-nickname-no-permission = このサーバーでニックネームを変更する権限がありません。
+profile-edit-server-picture = サーバーアバター
+profile-edit-server-picture-remove-hint = 保存するとサーバーアバターはメインのプロフィール画像に戻ります。
+profile-edit-server-pronouns-hint = 空白のままにするとメインプロフィールの代名詞が使われます。
+profile-edit-server-about-me-hint = 空白のままにするとメインの自己紹介が使われます。
+profile-edit-server-nitro-hint = サーバーごとのアバター、代名詞、自己紹介は Discord で Nitro が必要な場合があります。
+profile-edit-server-loading = サーバープロフィールを読み込んでいます…
+profile-edit-server-reload = サーバープロフィールを再読み込み
+profile-edit-server-saving = サーバープロフィールを保存中…
+profile-edit-server-saved = サーバープロフィールが保存されました
+profile-edit-server-reconnect = サーバープロフィールを保存するには再接続してください。
+profile-edit-server-invalid = 文字数制限を確認し、制御文字を削除してください。ニックネームはスペースのみにできません。
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2121,7 +2141,9 @@ profiles-show-note-only-you = あなただけに表示されます
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Webhook ID をコピーする
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = フレンドのニックネームを編集する
+profiles-more-menu-edit-friend-nickname = フレンドのニックネームを編集
+# Context: more_menu
+profiles-more-menu-edit-main-profile = メインプロフィールを編集する
 # Context: more_menu
 profiles-more-menu-mute = ミュート
 # Context: more_menu
@@ -2149,6 +2171,8 @@ profiles-show-about-me = 自己紹介
 profiles-show-copy-webhook-id = Webhook ID をコピーする
 # Context: show
 profiles-show-edit-profile = プロフィールの編集
+# Context: show
+profiles-show-edit-server-profile = サーバープロフィールを編集
 # Context: show
 profiles-show-loading-profile = プロファイルを読み込み中…
 # Context: show

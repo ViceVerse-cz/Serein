@@ -2201,6 +2201,26 @@ profile-edit-show-saved-in-preview = Đã lưu trong bản xem trước
 profile-edit-show-saving-profile = Đang lưu hồ sơ…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = Bạn có những thay đổi chưa được lưu.
+# Context: server_profile
+profile-edit-scope-main = Hồ sơ chính
+profile-edit-scope-server = Hồ sơ theo máy chủ
+profile-edit-server-choose-server = Chọn máy chủ
+profile-edit-server-no-servers = Chưa có máy chủ nào
+profile-edit-server-no-servers-detail = Tham gia một máy chủ để tùy chỉnh hồ sơ theo máy chủ.
+profile-edit-server-nickname = Biệt danh máy chủ
+profile-edit-server-nickname-hint = Để trống để dùng tên hiển thị của bạn.
+profile-edit-server-nickname-no-permission = Bạn không có quyền đổi biệt danh trong máy chủ này.
+profile-edit-server-picture = Ảnh đại diện máy chủ
+profile-edit-server-picture-remove-hint = Ảnh đại diện máy chủ sẽ quay về ảnh chính khi bạn lưu.
+profile-edit-server-pronouns-hint = Để trống để dùng đại từ nhân xưng ở hồ sơ chính.
+profile-edit-server-about-me-hint = Để trống để dùng phần Giới thiệu về tôi chính.
+profile-edit-server-nitro-hint = Ảnh đại diện, đại từ và Giới thiệu riêng theo máy chủ có thể yêu cầu Nitro trên Discord.
+profile-edit-server-loading = Đang tải hồ sơ máy chủ…
+profile-edit-server-reload = Tải lại hồ sơ máy chủ
+profile-edit-server-saving = Đang lưu hồ sơ máy chủ…
+profile-edit-server-saved = Đã lưu hồ sơ máy chủ
+profile-edit-server-reconnect = Kết nối lại để lưu hồ sơ máy chủ của bạn.
+profile-edit-server-invalid = Kiểm tra giới hạn ký tự và xóa ký tự điều khiển. Biệt danh không thể chỉ chứa khoảng trắng.
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2246,6 +2266,8 @@ profiles-more-menu-copy-webhook-id = Sao chép ID webhook
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Chỉnh sửa biệt danh bạn bè
 # Context: more_menu
+profiles-more-menu-edit-main-profile = Chỉnh sửa hồ sơ chính
+# Context: more_menu
 profiles-more-menu-mute = Tắt thông báo
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Tắt tiếng thông báo của tin nhắn trực tiếp này cho đến khi bạn bật tiếng nó.
@@ -2272,6 +2294,8 @@ profiles-show-about-me = GIỚI THIỆU VỀ TÔI
 profiles-show-copy-webhook-id = Sao chép ID webhook
 # Context: show
 profiles-show-edit-profile = Chỉnh sửa hồ sơ
+# Context: show
+profiles-show-edit-server-profile = Chỉnh sửa hồ sơ máy chủ
 # Context: show
 profiles-show-loading-profile = Đang tải hồ sơ…
 # Context: show
