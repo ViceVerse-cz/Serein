@@ -975,14 +975,19 @@ fn resolved_colors(dark: bool, variant: Variant) -> Palette {
 			palette.surface = surface;
 		}
 		let accent = match colors[ACCENT_FIELD] {
-			Some(accent) => Some([accent.r(), accent.g(), accent.b()]),
+			Some(accent) => {
+				let [r, g, b, _] = accent.to_srgba_unmultiplied();
+				Some([r, g, b])
+			}
 			None if themed_accent => None,
 			None => chosen_accent(),
 		};
 		if accent.is_some() {
-			// Text and mentions follow the final accent unless the file sets them itself.
+			// Text and mentions follow the final accent unless the file sets them itself; the
+			// file's own accent is put back whole, since `customize` drops its alpha.
 			palette = customize(palette, accent);
 			for (field, destination) in [
+				(ACCENT_FIELD, &mut palette.accent),
 				(ACCENT_TEXT_FIELD, &mut palette.accent_text),
 				(MENTION_BG_FIELD, &mut palette.mention_bg),
 				(MENTION_TEXT_FIELD, &mut palette.mention_text),
@@ -2254,7 +2259,7 @@ mod tests {
 		);
 
 		let file = [
-			("accent", "#ff0000"),
+			("accent", "#ff000080"),
 			("chat", "#101010"),
 			("text", "red"),
 			("bogus", "#000000"),
@@ -2264,8 +2269,8 @@ mod tests {
 		let themed = resolved_colors(true, variant);
 		assert_eq!(
 			themed.accent,
-			rgb(0xff0000),
-			"the file's accent outranks the desktop accent"
+			Color32::from_rgba_unmultiplied(0xff, 0, 0, 0x80),
+			"the file's accent, alpha included, outranks the desktop accent"
 		);
 		assert_eq!((themed.chat, themed.canvas), (rgb(0x101010), rgb(0x101010)));
 		assert_eq!(
