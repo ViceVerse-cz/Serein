@@ -6,6 +6,7 @@ mod capture;
 mod crypto;
 mod diagnostics;
 mod jitter;
+mod limiter;
 mod microphone;
 mod mixer;
 mod presentation;
@@ -51,6 +52,8 @@ pub struct Controls {
 	pub user_volumes: [(u64, u16); 64],
 	/// Watched stream playback percentage, independently muted with zero.
 	pub stream_volume: u16,
+	/// Speaker volume percentage (0–200) for call and stream audio, applied before the limiter.
+	pub output_volume: u16,
 	/// Microphone encoding; may change during the call.
 	pub microphone: model::voice_settings::MicrophoneQuality,
 	/// The call channel's bitrate in bits per second; None for DMs or when unknown.
@@ -66,6 +69,7 @@ impl Default for Controls {
 			deafened: false,
 			user_volumes: [(0, 100); 64],
 			stream_volume: 100,
+			output_volume: 100,
 			microphone: Default::default(),
 			channel_bitrate: None,
 		}
