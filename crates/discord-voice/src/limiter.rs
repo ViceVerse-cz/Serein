@@ -3,7 +3,7 @@
 //! The slider curve matches Discord's published `@discordapp/perceptual` defaults: 0-100% spans
 //! -50..0 dB and 100-200% adds up to +6 dB. Boosted voices can exceed full scale, so the mixed
 //! frame passes a peak limiter instead of a per-sample clamp, which would square off waveforms.
-use crate::Frame;
+use crate::{Frame, PlaybackFrame, Presentation};
 
 /// Amplitude for a 0-200% volume slider value.
 pub(crate) fn gain(percent: u16) -> f32 {
@@ -126,6 +126,39 @@ impl Limiter {
 	}
 }
 
+/// Speaker volume, the limiter and its end-of-playback tail for one call's playback.
+#[derive(Default)]
+pub(crate) struct Output {
+	gain: Ramp,
+	limiter: Limiter,
+	// Tag of the last frame if it held only stream audio, which a rekey can invalidate.
+	stream: Option<Presentation>,
+}
+impl Output {
+	pub fn reset(&mut self) {
+		*self = Self::default();
+	}
+	/// Applies `volume` (0-200%) and limits the frame. With no frame, returns the faded tail.
+	pub fn process(&mut self, frame: Option<PlaybackFrame>, volume: u16) -> Option<PlaybackFrame> {
+		// The delayed millisecond of a stream that has since rekeyed was discarded upstream
+		// and must not play, neither ahead of the next frame nor as the tail.
+		if self.stream.take().is_some_and(|tag| !tag.is_current()) {
+			self.limiter.reset();
+		}
+		let Some(mut frame) = frame else {
+			self.gain.reset();
+			return self.limiter.finish().map(PlaybackFrame::from);
+		};
+		self.gain
+			.apply(&mut frame.samples, f32::from(volume.min(200)) / 100.0);
+		self.limiter.apply(&mut frame.samples);
+		if !frame.mixed {
+			self.stream = frame.presentation.clone();
+		}
+		Some(frame)
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -182,5 +215,35 @@ mod tests {
 		let mut silent = [0.0; 960];
 		limiter.apply(&mut silent);
 		assert!(silent.iter().all(|s| *s == 0.0));
+	}
+
+	#[test]
+	fn rekeyed_stream_tail_is_dropped() {
+		let clock = std::sync::Arc::new(crate::presentation::Clock::default());
+		let stream = || PlaybackFrame {
+			presentation: Some(clock.stamp(std::time::Instant::now())),
+			..PlaybackFrame::from([0.5; 960])
+		};
+		let mut output = Output::default();
+		output.process(Some(stream()), 100);
+		assert!(
+			output.process(None, 100).is_some(),
+			"current stream tail fades out"
+		);
+		output.process(Some(stream()), 100);
+		clock.reset();
+		assert!(
+			output.process(None, 100).is_none(),
+			"rekeyed stream tail played"
+		);
+		output.process(Some(stream()), 100);
+		clock.reset();
+		let call = output
+			.process(Some(PlaybackFrame::from([0.0; 960])), 100)
+			.unwrap();
+		assert!(
+			call.samples.iter().all(|s| *s == 0.0),
+			"rekeyed stream leaked into call"
+		);
 	}
 }
