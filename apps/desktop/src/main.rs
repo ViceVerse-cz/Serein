@@ -3405,7 +3405,7 @@ impl Desktop {
 	}
 	/// Applies mute (bit 1) and deafen (bit 2) toggles from a hotkey or the tray.
 	fn toggle_voice(&mut self, toggles: u8) {
-		if toggles == 0 || self.fixture_only {
+		if toggles & 3 == 0 || self.fixture_only {
 			return;
 		}
 		// Toggle from the newest choice; a mute and deafen in one frame apply in order.
@@ -3421,6 +3421,14 @@ impl Desktop {
 		if self.state.auth == AuthState::Authenticated
 			&& let Some(command) = self.state.set_call_mute(muted, deafened)
 			&& !self.state.demo
+		{
+			self.command(command);
+		}
+	}
+	fn leave_voice(&mut self) {
+		if !self.fixture_only
+			&& self.state.voice.active.is_some()
+			&& let Some(command) = self.state.leave_call()
 		{
 			self.command(command);
 		}
@@ -6862,21 +6870,29 @@ impl eframe::App for Desktop {
 			.is_some_and(|connection| *connection.afk.borrow());
 		self.sync_fonts(ctx);
 		// Raw focus follows the window even while it is hidden and runs no UI pass.
-		self.hotkeys.set_activity(
-			ctx.input(|input| input.raw.focused),
-			self.state.voice.active.is_some(),
-		);
+		let focused = ctx.input(|input| input.raw.focused);
+		let capturing = focused && self.messaging.keybind_capturing();
+		self.hotkeys
+			.set_activity(focused, self.state.voice.active.is_some(), capturing);
 		self.hotkeys.sync(
 			&self.messaging.keybinds,
 			self.messaging.voice_push_to_talk,
 			&self.runtime,
 		);
 		self.messaging.global_keybind_status = self.hotkeys.status();
-		let voice_toggles = self.hotkeys.take_toggle_pending()
+		let voice_actions = self.hotkeys.take_voice_press_pending()
 			| self
 				.messaging
 				.voice_toggle_pressed(ctx, |action, chord| self.hotkeys.is_global(action, chord));
-		self.toggle_voice(voice_toggles);
+		let voice_actions = if capturing {
+			voice_actions & !4
+		} else {
+			voice_actions
+		};
+		if voice_actions & 4 != 0 {
+			self.leave_voice();
+		}
+		self.toggle_voice(voice_actions & 3);
 		if self.updater.sync(
 			ctx,
 			&self.runtime,
@@ -6970,13 +6986,7 @@ impl eframe::App for Desktop {
 				platform::tray::Event::Show => self.tray_window.show(ctx),
 				platform::tray::Event::ToggleMute => self.toggle_voice(1),
 				platform::tray::Event::ToggleDeafen => self.toggle_voice(2),
-				platform::tray::Event::Disconnect => {
-					if !self.fixture_only
-						&& let Some(command) = self.state.leave_call()
-					{
-						self.command(command);
-					}
-				}
+				platform::tray::Event::Disconnect => self.leave_voice(),
 				#[cfg(target_os = "linux")]
 				platform::tray::Event::Minimize => {
 					if !quitting {

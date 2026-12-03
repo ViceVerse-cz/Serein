@@ -2,7 +2,10 @@
 mod poll;
 
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};
-use model::{KeyChord, KeybindAction, Keybinds, keybinds::is_mouse_button};
+use model::{
+	KeyChord, KeybindAction, Keybinds,
+	keybinds::{is_mouse_button, is_side_modifier},
+};
 #[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -19,6 +22,7 @@ const INVALID: &str = "One or more voice bindings cannot be registered globally;
 const MODIFIER_REQUIRED: &str = "Add Ctrl, Alt, Shift, or Command to use a voice binding globally; it still works while Serein is focused.";
 #[cfg(target_os = "macos")]
 const INPUT_MONITORING: &str = "Allow Serein in System Settings > Privacy & Security > Input Monitoring to use single-key voice bindings in other apps.";
+const LEAVE_VOICE_BIT: u8 = 1 << 2;
 
 static NATIVE_INPUTS: Mutex<Vec<Weak<NativeInput>>> = Mutex::new(Vec::new());
 
@@ -26,9 +30,10 @@ static NATIVE_INPUTS: Mutex<Vec<Weak<NativeInput>>> = Mutex::new(Vec::new());
 struct NativeState {
 	/// Registered native hotkeys and the action each one triggers.
 	registered: Vec<(u32, KeybindAction)>,
-	/// Push-to-talk/mute keys currently held, so releasing one key keeps the others down.
+	/// Keys held for push actions or leave-voice edge tracking.
 	held: Vec<(u32, KeybindAction)>,
-	pending_toggles: u8,
+	/// Pending toggle and leave-voice press edges.
+	pending_actions: u8,
 }
 
 struct NativeInput {
@@ -63,12 +68,27 @@ impl NativeInput {
 				true
 			}
 			(KeybindAction::ToggleMute, true) => {
-				state.pending_toggles ^= 1;
+				state.pending_actions ^= 1;
 				true
 			}
 			(KeybindAction::ToggleDeafen, true) => {
-				state.pending_toggles ^= 2;
+				state.pending_actions ^= 2;
 				true
+			}
+			(KeybindAction::LeaveVoice, pressed) => {
+				let already_held = state.held.iter().any(|(held, _)| *held == id);
+				if pressed {
+					if already_held {
+						false
+					} else {
+						state.held.push((id, action));
+						state.pending_actions |= LEAVE_VOICE_BIT;
+						true
+					}
+				} else {
+					state.held.retain(|(held, _)| *held != id);
+					false
+				}
 			}
 			_ => false,
 		};
@@ -99,13 +119,13 @@ impl NativeInput {
 			.push((id, action));
 	}
 
-	fn take_toggles(&self) -> u8 {
+	fn take_pending(&self) -> u8 {
 		std::mem::take(
 			&mut self
 				.state
 				.lock()
 				.expect("native hotkey state poisoned")
-				.pending_toggles,
+				.pending_actions,
 		)
 	}
 
@@ -217,12 +237,22 @@ impl Hotkeys {
 		}
 	}
 
-	/// Focus and call state for the key poller: keyboard keys stay with focused input while
-	/// Serein is focused, and polling slows down outside a call.
-	pub fn set_activity(&mut self, focused: bool, in_call: bool) {
+	/// Focus, call and text-capture state for the key poller. Capturing suppresses leave-voice
+	/// edges without restarting polling or changing global registrations.
+	pub fn set_activity(&mut self, focused: bool, in_call: bool, capturing: bool) {
 		self.poll_flags
 			.focused
 			.store(focused, std::sync::atomic::Ordering::Relaxed);
+		let next_capturing = focused && capturing;
+		let capture_state = self
+			.poll_flags
+			.capture_state
+			.load(std::sync::atomic::Ordering::Relaxed);
+		if (capture_state & 1 != 0) != next_capturing {
+			self.poll_flags
+				.capture_state
+				.fetch_add(1, std::sync::atomic::Ordering::Release);
+		}
 		let joined = !self
 			.poll_flags
 			.in_call
@@ -323,6 +353,10 @@ impl Hotkeys {
 			if chord.key.is_empty() {
 				continue;
 			}
+			if is_side_modifier(&chord.key) && !action.allows_side_modifier() {
+				failed = true;
+				continue;
+			}
 			if !chord.is_valid() {
 				failed = true;
 				continue;
@@ -405,8 +439,9 @@ impl Hotkeys {
 		}
 	}
 
-	pub fn take_toggle_pending(&mut self) -> u8 {
-		let pending = self.native.take_toggles();
+	/// Coalesced press edges for toggles (bits 0-1) and leave voice (bit 2).
+	pub fn take_voice_press_pending(&mut self) -> u8 {
+		let pending = self.native.take_pending();
 		#[cfg(target_os = "linux")]
 		return pending | self.portal_pending.swap(0, Ordering::Relaxed);
 		#[cfg(not(target_os = "linux"))]
@@ -527,6 +562,9 @@ async fn portal(
 	// A same-action alias shares the bound shortcut; another action's collision stays focused.
 	let mut triggers: Vec<(String, KeybindAction, Vec<KeyChord>)> = Vec::new();
 	for (action, chord) in &bindings {
+		if is_side_modifier(&chord.key) && !action.allows_side_modifier() {
+			continue;
+		}
 		let Some(trigger) = portal_trigger(chord) else {
 			continue;
 		};
@@ -561,10 +599,12 @@ async fn portal(
 		);
 	}
 	let modifier_required = bindings.iter().any(|(action, chord)| {
-		matches!(
-			action,
-			KeybindAction::ToggleMute | KeybindAction::ToggleDeafen
-		) && chord.is_valid()
+		(!is_side_modifier(&chord.key) || action.allows_side_modifier())
+			&& matches!(
+				action,
+				KeybindAction::ToggleMute | KeybindAction::ToggleDeafen | KeybindAction::LeaveVoice
+			)
+			&& chord.is_valid()
 			&& chord.modifiers == 0
 			&& !is_mouse_button(&chord.key)
 			&& !is_standalone_global_key(&chord.key)
@@ -613,6 +653,7 @@ async fn portal(
 				KeybindAction::ToggleMute => 2,
 				KeybindAction::ToggleDeafen => 4,
 				KeybindAction::PushToMute => 8,
+				KeybindAction::LeaveVoice => 16,
 				_ => 0,
 			})
 	});
@@ -661,6 +702,9 @@ async fn portal(
 					KeybindAction::ToggleDeafen => {
 						pending.fetch_xor(2, Ordering::Relaxed);
 					}
+					KeybindAction::LeaveVoice => {
+						pending.fetch_or(LEAVE_VOICE_BIT, Ordering::Relaxed);
+					}
 					_ => continue,
 				}
 				wake();
@@ -694,6 +738,7 @@ fn portal_id(action: KeybindAction) -> &'static str {
 		KeybindAction::PushToMute => "push-to-mute",
 		KeybindAction::ToggleMute => "toggle-mute",
 		KeybindAction::ToggleDeafen => "toggle-deafen",
+		KeybindAction::LeaveVoice => "leave-voice",
 		_ => "voice-shortcut",
 	}
 }
@@ -704,6 +749,7 @@ fn portal_description(action: KeybindAction) -> &'static str {
 		KeybindAction::PushToTalk => "Serein push to talk",
 		KeybindAction::PushToMute => "Serein push to mute",
 		KeybindAction::ToggleMute => "Toggle Serein microphone mute",
+		KeybindAction::LeaveVoice => "Leave current Serein voice channel",
 		KeybindAction::ToggleDeafen => "Toggle Serein deafen",
 		_ => "Serein voice shortcut",
 	}
@@ -977,6 +1023,7 @@ mod tests {
 		] {
 			assert_eq!(portal_trigger(&chord), None);
 		}
+		assert_eq!(portal_id(KeybindAction::LeaveVoice), "leave-voice");
 	}
 
 	#[test]
@@ -1041,7 +1088,7 @@ mod tests {
 			state: HotKeyState::Released,
 		});
 		assert!(!input.push_down(KeybindAction::PushToMute));
-		assert_eq!(input.take_toggles(), 0);
+		assert_eq!(input.take_pending(), 0);
 	}
 
 	#[test]
@@ -1086,8 +1133,27 @@ mod tests {
 			id: 42,
 			state: HotKeyState::Pressed,
 		});
-		assert_eq!(input.take_toggles(), 1);
+		assert_eq!(input.take_pending(), 1);
 		assert!(woke.load(Ordering::Relaxed));
+	}
+
+	#[test]
+	fn leave_voice_repeats_coalesce_and_rearm_on_release() {
+		let input = NativeInput {
+			state: Mutex::new(NativeState::default()),
+			wake: Arc::new(|| {}),
+		};
+		input.apply(1, KeybindAction::ToggleMute, true);
+		input.apply(2, KeybindAction::LeaveVoice, true);
+		assert_eq!(input.take_pending(), 1 | LEAVE_VOICE_BIT);
+
+		// A repeated native press while held is not a second leave request.
+		input.apply(2, KeybindAction::LeaveVoice, true);
+		assert_eq!(input.take_pending(), 0);
+
+		input.apply(2, KeybindAction::LeaveVoice, false);
+		input.apply(2, KeybindAction::LeaveVoice, true);
+		assert_eq!(input.take_pending(), LEAVE_VOICE_BIT);
 	}
 
 	#[test]
@@ -1119,8 +1185,8 @@ mod tests {
 			state: HotKeyState::Pressed,
 		});
 
-		assert_eq!(first.take_toggles(), 1);
-		assert_eq!(second.take_toggles(), 2);
+		assert_eq!(first.take_pending(), 1);
+		assert_eq!(second.take_pending(), 2);
 		NATIVE_INPUTS
 			.lock()
 			.expect("native hotkey targets poisoned")

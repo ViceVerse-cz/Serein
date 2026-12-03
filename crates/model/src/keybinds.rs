@@ -103,6 +103,7 @@ pub enum KeybindAction {
 	PushToMute,
 	ToggleMute,
 	ToggleDeafen,
+	LeaveVoice,
 	CopyIssueDiagnostics,
 }
 
@@ -139,6 +140,7 @@ impl KeybindAction {
 		Self::PushToMute,
 		Self::ToggleMute,
 		Self::ToggleDeafen,
+		Self::LeaveVoice,
 		Self::CopyIssueDiagnostics,
 	];
 
@@ -175,6 +177,7 @@ impl KeybindAction {
 			Self::PushToMute => "Push to Mute",
 			Self::ToggleMute => "Toggle Mute",
 			Self::ToggleDeafen => "Toggle Deafen",
+			Self::LeaveVoice => "Leave Voice Channel",
 			Self::CopyIssueDiagnostics => "Copy Issue Diagnostics",
 		}
 	}
@@ -184,6 +187,7 @@ impl KeybindAction {
 		matches!(
 			self,
 			Self::PushToMute
+				| Self::LeaveVoice
 				| Self::CopyIssueDiagnostics
 				| Self::OpenEmojiPicker
 				| Self::ToggleServerList
@@ -191,6 +195,16 @@ impl KeybindAction {
 	}
 
 	pub const fn is_global(self) -> bool {
+		matches!(
+			self,
+			Self::PushToTalk
+				| Self::PushToMute
+				| Self::ToggleMute
+				| Self::ToggleDeafen
+				| Self::LeaveVoice
+		)
+	}
+	pub const fn allows_side_modifier(self) -> bool {
 		matches!(
 			self,
 			Self::PushToTalk | Self::PushToMute | Self::ToggleMute | Self::ToggleDeafen
@@ -239,6 +253,8 @@ pub struct Keybinds {
 	pub push_to_mute: KeyChord,
 	pub toggle_mute: KeyChord,
 	pub toggle_deafen: KeyChord,
+	/// Unassigned by default; leaving voice can only use a full key or mouse chord.
+	pub leave_voice: KeyChord,
 	/// Unassigned by default; the empty key is valid only for optional actions.
 	pub copy_issue_diagnostics: KeyChord,
 	/// How long push-to-talk keeps transmitting after its key is released, so the end of a
@@ -350,6 +366,7 @@ impl Default for Keybinds {
 			push_to_mute: KeyChord::new("", 0),
 			toggle_mute: KeyChord::new("M", PRIMARY | SHIFT),
 			toggle_deafen: KeyChord::new("D", PRIMARY | SHIFT),
+			leave_voice: KeyChord::new("", 0),
 			copy_issue_diagnostics: KeyChord::new("", 0),
 			push_to_talk_release_ms: DEFAULT_PUSH_TO_TALK_RELEASE_MS,
 			custom: Vec::new(),
@@ -423,6 +440,7 @@ impl Keybinds {
 			KeybindAction::PushToMute => &self.push_to_mute,
 			KeybindAction::ToggleMute => &self.toggle_mute,
 			KeybindAction::ToggleDeafen => &self.toggle_deafen,
+			KeybindAction::LeaveVoice => &self.leave_voice,
 			KeybindAction::CopyIssueDiagnostics => &self.copy_issue_diagnostics,
 		}
 	}
@@ -460,6 +478,7 @@ impl Keybinds {
 			KeybindAction::PushToMute => &mut self.push_to_mute,
 			KeybindAction::ToggleMute => &mut self.toggle_mute,
 			KeybindAction::ToggleDeafen => &mut self.toggle_deafen,
+			KeybindAction::LeaveVoice => &mut self.leave_voice,
 			KeybindAction::CopyIssueDiagnostics => &mut self.copy_issue_diagnostics,
 		}
 	}
@@ -511,11 +530,17 @@ impl Keybinds {
 		KeybindAction::ALL.into_iter().all(|action| {
 			let chord = self.chord(action);
 			chord.is_valid()
+				&& (action != KeybindAction::LeaveVoice
+					|| action.allows_side_modifier()
+					|| !is_side_modifier(&chord.key))
 				|| (action.is_optional() && chord.key.is_empty() && chord.modifiers == 0)
 		}) && self.custom.len() <= MAX_CUSTOM_BINDINGS
 			&& self.custom.iter().all(|binding| {
 				// A row the user added but has not recorded yet is not an invalid preference.
 				binding.chord.is_valid()
+					&& (binding.action != KeybindAction::LeaveVoice
+						|| binding.action.allows_side_modifier()
+						|| !is_side_modifier(&binding.chord.key))
 					|| (binding.chord.key.is_empty() && binding.chord.modifiers == 0)
 			})
 	}
@@ -539,6 +564,23 @@ mod tests {
 		assert!(bindings.is_valid());
 		bindings.send_message = KeyChord::new("", 0);
 		assert!(!bindings.is_valid());
+	}
+	#[test]
+	fn leave_voice_is_optional_but_rejects_lone_modifier_bindings() {
+		let mut bindings = Keybinds::default();
+		assert!(bindings.leave_voice.key.is_empty());
+		assert!(bindings.is_valid());
+
+		bindings.leave_voice = KeyChord::new("ControlLeft", 0);
+		assert!(!bindings.is_valid());
+		bindings.leave_voice = KeyChord::new("K", CTRL);
+		bindings.custom.push(CustomBinding {
+			action: KeybindAction::LeaveVoice,
+			chord: KeyChord::new("ControlRight", 0),
+		});
+		assert!(!bindings.is_valid());
+		bindings.custom[0].chord = KeyChord::new("L", CTRL);
+		assert!(bindings.is_valid());
 	}
 
 	#[test]
