@@ -741,18 +741,23 @@ fn consume_button(
 }
 
 /// Whether `chord` is held. A hold starts like `pressed`, where extra Alt never matches. Once
-/// `holding`, extra modifiers no longer end it, like Discord: Alt+Tab, Shift or Ctrl pressed
-/// over a push-to-talk key keep transmitting until the key or one of its own modifiers is
-/// released.
+/// `holding`, extra modifiers no longer end it: Alt+Tab, Shift or Ctrl pressed over a
+/// push-to-talk key keep transmitting until the key or one of its own modifiers is released.
 pub(crate) fn down(input: &InputState, chord: &KeyChord, holding: bool) -> bool {
-	let held = match button_from_name(&chord.key) {
-		Some(button) => input.pointer.button_down(button),
-		None => key_name_to_egui(&chord.key).is_some_and(|key| input.key_down(key)),
+	let (held, released) = match button_from_name(&chord.key) {
+		Some(button) => (
+			input.pointer.button_down(button),
+			input.pointer.button_released(button),
+		),
+		None => key_name_to_egui(&chord.key).map_or((false, false), |key| {
+			(input.key_down(key), input.key_released(key))
+		}),
 	};
 	if !held {
 		return false;
 	}
-	if holding {
+	// A release and a new press in one frame start a new hold, which must match exactly.
+	if holding && !released {
 		// Each modifier on its own: on macOS, `modifier_bits` drops Ctrl while Command is down.
 		let modifiers = input.modifiers;
 		let needs = |bit| chord.modifiers & bit != 0;

@@ -6502,6 +6502,7 @@ impl eframe::App for Desktop {
 		// Raw focus follows the window even while it is hidden and runs no UI pass.
 		self.hotkeys.set_activity(
 			ctx.input(|input| input.raw.focused),
+			ctx.egui_wants_keyboard_input(),
 			self.state.voice.active.is_some(),
 		);
 		self.hotkeys.sync(
@@ -6777,8 +6778,10 @@ impl eframe::App for Desktop {
 		let demo_held = self.demo_ptt_held;
 		#[cfg(not(feature = "demo"))]
 		let demo_held = false;
-		let focused_talk = self.messaging.push_to_talk_down(ctx);
-		let held = talking && (focused_talk || self.hotkeys.push_to_talk_down() || demo_held);
+		let held = talking
+			&& (self.messaging.push_to_talk_down(ctx)
+				|| self.hotkeys.push_to_talk_down()
+				|| demo_held);
 		let now = std::time::Instant::now();
 		let chords: Vec<_> = self
 			.messaging
@@ -6837,11 +6840,8 @@ impl eframe::App for Desktop {
 			self.messaging.notification_options,
 			ctx,
 		);
-		let focused_mute = self.messaging.push_to_mute_down(ctx);
-		self.messaging.voice_ptm_active =
-			self.state.voice.active.is_some() && (focused_mute || self.hotkeys.push_to_mute_down());
-		self.hotkeys
-			.set_focused_holds(talking && focused_talk, focused_mute);
+		self.messaging.voice_ptm_active = self.state.voice.active.is_some()
+			&& (self.messaging.push_to_mute_down(ctx) || self.hotkeys.push_to_mute_down());
 		if self.state.auth == AuthState::Authenticated || self.state.demo {
 			self.poll_voice(ctx);
 		} else {
