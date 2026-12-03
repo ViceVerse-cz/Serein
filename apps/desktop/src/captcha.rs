@@ -106,18 +106,94 @@ impl Captcha {
 	}
 }
 
-/// The webview follows only a plain HTTP CONNECT proxy; anything else stays on the OS route.
-pub(super) fn webview_proxy(
-	route: Option<&discord_api::proxy::ApiProxy>,
-) -> Option<platform::captcha::Proxy> {
-	let Some(discord_api::proxy::ApiProxy::Url { url }) = route else {
+fn parse_webview_proxy(value: &str) -> Option<platform::captcha::Proxy> {
+	if value.len() > 2048
+		|| value.contains('@')
+		|| value
+			.bytes()
+			.any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control() || byte == b'\\')
+	{
 		return None;
+	}
+	let address = if value.contains("://") {
+		value.to_owned()
+	} else {
+		format!("http://{value}")
 	};
-	let url = url::Url::parse(url)
-		.ok()
-		.filter(|url| url.scheme() == "http")?;
+	let url = url::Url::parse(&address).ok()?;
+	if url.scheme() != "http"
+		|| url.host_str().is_none()
+		|| !url.username().is_empty()
+		|| url.password().is_some()
+		|| url.path() != "/"
+		|| url.query().is_some()
+		|| url.fragment().is_some()
+	{
+		return None;
+	}
 	Some(platform::captcha::Proxy {
 		host: url.host_str()?.to_owned(),
 		port: url.port_or_known_default()?,
 	})
+}
+
+fn no_proxy_matches_discord(value: &str) -> bool {
+	value.split(',').map(str::trim).any(|entry| {
+		if entry == "*" {
+			return true;
+		}
+		let entry = entry.strip_suffix(":443").unwrap_or(entry);
+		let domain = entry.strip_prefix('.').unwrap_or(entry);
+		domain.eq_ignore_ascii_case("discord.com")
+	})
+}
+
+fn environment_webview_proxy() -> Option<platform::captcha::Proxy> {
+	if std::env::var("NO_PROXY")
+		.or_else(|_| std::env::var("no_proxy"))
+		.is_ok_and(|value| no_proxy_matches_discord(&value))
+	{
+		return None;
+	}
+	["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]
+		.into_iter()
+		.filter_map(|name| std::env::var(name).ok())
+		.find_map(|value| parse_webview_proxy(&value))
+}
+
+/// The webview follows only a plain HTTP CONNECT proxy; anything else stays on the OS route.
+pub(super) fn webview_proxy(
+	route: Option<&discord_api::proxy::ApiProxy>,
+) -> Option<platform::captcha::Proxy> {
+	match route? {
+		discord_api::proxy::ApiProxy::Automatic => environment_webview_proxy(),
+		discord_api::proxy::ApiProxy::Url { url } => parse_webview_proxy(url),
+		discord_api::proxy::ApiProxy::Direct
+		| discord_api::proxy::ApiProxy::Authenticated { .. } => None,
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn webview_proxy_accepts_bare_http_proxy_and_rejects_credentials_and_paths() {
+		let proxy = parse_webview_proxy("192.168.1.1:3128").unwrap();
+		assert_eq!(proxy.host, "192.168.1.1");
+		assert_eq!(proxy.port, 3128);
+		assert!(parse_webview_proxy("user:secret@proxy.example:3128").is_none());
+		assert!(parse_webview_proxy("proxy.example:3128/path").is_none());
+		assert!(parse_webview_proxy("https://proxy.example:3128").is_none());
+	}
+
+	#[test]
+	fn no_proxy_bypasses_discord_host() {
+		assert!(no_proxy_matches_discord("discord.com,localhost"));
+		assert!(no_proxy_matches_discord(".discord.com"));
+		assert!(no_proxy_matches_discord("example.com,discord.com:443"));
+		assert!(no_proxy_matches_discord("Discord.COM"));
+		assert!(!no_proxy_matches_discord("notdiscord.com"));
+		assert!(!no_proxy_matches_discord("discord.net"));
+	}
 }

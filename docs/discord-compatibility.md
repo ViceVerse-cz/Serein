@@ -2857,11 +2857,15 @@ it is not OS PAC discovery. Proxy credentials in URLs are rejected and must not 
 stored in plugin data. Configuration changes replace the REST pool for subsequent
 requests; a request already started finishes on its previous route.
 
-The message Gateway WebSocket, voice signaling/media, calls, screen sharing,
-CDN downloads/uploads, updater, extension catalog and login/verification webviews
-remain on their existing routes. This REST-only plugin does not make Discord fully
-reachable where those endpoints are also blocked. Owner-controlled live use and
-cross-platform proxy interoperability remain unverified.
+The app's built-in HTTP clients and Gateway/voice signaling WebSockets honor the
+process HTTP proxy environment and `NO_PROXY` by default, independently of this
+REST-only plugin. Voice media uses UDP and remains direct, and extension downloads
+remain direct to preserve DNS-pinned private-network protection. SOCKS, PAC and
+proxying voice media are unsupported. On Linux and Windows, the temporary hCaptcha
+view follows the environment proxy when it is a plain HTTP proxy, without proxy
+credentials; other login webviews retain their existing routes. macOS verification
+keeps its OS route. Owner-controlled live use and cross-platform proxy
+interoperability remain unverified.
 
 HTTP Basic proxy authentication uses the host-managed Proxy authentication section
 in the plugin panel. Apply the manual URL first, then Save credentials. Only credentials
@@ -3508,8 +3512,10 @@ does not establish the current Electron application's complete behavior.
   writes with uncertain outcomes are not replayed. Hover preloads remain opt-in;
   typing coalescing and its eight-second resend interval remain unchanged.
 
-Known differences retained: REST-only proxy configuration does not cover Gateway,
-voice or the platform verification webview; JSON Gateway encoding differs from
+Known differences retained: an explicitly configured REST-only proxy does not
+configure Gateway or voice signaling (the process proxy environment does); voice
+media remains direct UDP, and proxy configuration does not cover the platform
+login webview. JSON Gateway encoding differs from
 SakuraCord's desktop ETF baseline; analytics/launch-signature/installation
 mechanisms remain absent. No claim is made that these differences cause account
 restrictions, or that this audit proves Electron parity or prevents suspensions.

@@ -337,7 +337,7 @@ impl Bridge {
 			.filter(|entry| entry.api_proxy.is_some())
 			.min_by_key(|entry| &entry.manifest.id)
 			.and_then(|entry| entry.api_proxy.clone())
-			.unwrap_or_default();
+			.unwrap_or(extensions::ApiProxyConfig::Automatic);
 	}
 
 	pub fn data_changed(&mut self, mut changes: crate::extension_data_events::Changes) {
@@ -2715,7 +2715,7 @@ mod tests {
 		assert_eq!(bridge.api_proxy(), config);
 		bridge.refresh_api_proxy();
 		assert!(bridge.api_proxy_ready());
-		assert_eq!(bridge.api_proxy(), extensions::ApiProxyConfig::Direct);
+		assert_eq!(bridge.api_proxy(), extensions::ApiProxyConfig::Automatic);
 	}
 
 	#[test]

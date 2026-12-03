@@ -370,7 +370,6 @@ async fn fetch(
 		return Err(TOO_LARGE);
 	}
 	let client = wreq::Client::builder()
-		.no_proxy()
 		.redirect(wreq::redirect::Policy::none())
 		.timeout(Duration::from_secs(60))
 		.build()

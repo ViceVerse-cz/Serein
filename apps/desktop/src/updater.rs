@@ -445,7 +445,6 @@ impl Drop for Updater {
 fn client() -> Result<wreq::Client, String> {
 	wreq::Client::builder()
 		.https_only(true)
-		.no_proxy()
 		.user_agent(concat!("Serein/", env!("CARGO_PKG_VERSION")))
 		.connect_timeout(Duration::from_secs(10))
 		.read_timeout(Duration::from_secs(30))

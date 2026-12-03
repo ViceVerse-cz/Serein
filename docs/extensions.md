@@ -533,6 +533,15 @@ REST routing and saves its configuration with the separately granted `storage`
 capability. No calls, voice sockets, Gateway WebSockets, CDN/media fetches or
 external extension downloads are proxied by this capability.
 
+Serein's built-in HTTP clients and Discord Gateway/voice signaling honor `HTTP_PROXY`,
+`HTTPS_PROXY`, `ALL_PROXY` and their lowercase equivalents, respecting `NO_PROXY`.
+An environment proxy written as `host:port` is treated as HTTP.
+The API Proxy plugin's explicit Direct setting affects REST requests and the temporary
+hCaptcha view. Voice media uses UDP and remains direct; extension package downloads
+remain direct to preserve their DNS-pinned private-network protection. On Linux and
+Windows, the temporary hCaptcha view uses the same plain HTTP proxy when configured,
+without proxy credentials; macOS keeps its OS route. SOCKS and PAC are unsupported.
+
 This is a connection plugin, available in Settings > Extensions before login.
 Consent applies across accounts on this device. Its package and bounded local
 storage live in `extensions/proxy-plugins`, survive account switching/logout, and

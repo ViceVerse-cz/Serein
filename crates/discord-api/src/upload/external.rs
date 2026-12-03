@@ -62,7 +62,6 @@ pub async fn upload(
 	let client = wreq::Client::builder()
 		.user_agent(concat!("Serein/", env!("CARGO_PKG_VERSION")))
 		.https_only(true)
-		.no_proxy()
 		.redirect(wreq::redirect::Policy::none())
 		.retry(wreq::retry::Policy::never())
 		.no_gzip()

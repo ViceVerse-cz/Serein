@@ -73,7 +73,6 @@ pub(super) fn source(
 		Raw {
 			input: Input::Http {
 				client: wreq::Client::builder()
-					.no_proxy()
 					.redirect(wreq::redirect::Policy::none())
 					.timeout(Duration::from_secs(15))
 					.build()

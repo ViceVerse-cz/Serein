@@ -1969,7 +1969,7 @@ Only a plugin granted `api_proxy` (and optionally `storage`) uses the global
 message, file or networking grants and may run before authentication. Account
 plugins retain their existing account isolation; account logout does not erase a
 connection plugin. Explicit disable removes its package/data using the existing
-bounded cleanup path and restores the remaining selected route or Direct.
+bounded cleanup path and restores the remaining selected route or Automatic.
 
 One validated mode and at most 2,048 UTF-8 bytes of credential-free endpoint
 configuration are coalesced in a watch channel. The API task caches the current
@@ -1981,10 +1981,16 @@ blocks REST routing rather than quietly using Direct; runtime failures retain
 an already selected route until repaired or explicitly disabled.
 
 Automatic mode reads bounded validated HTTP/HTTPS proxy environment values,
-including `NO_PROXY` selection. These values are never supplied to plugins,
-written to plugin data or included in errors. URL credentials are unsupported.
-The Gateway, media/CDN, updater, extension downloads, webviews and voice transport
-keep their existing routing. No new network listener or telemetry is introduced.
+including `NO_PROXY` selection. The app's built-in HTTP clients and Gateway/voice
+signaling WebSockets also honor `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and their
+lowercase equivalents, respecting `NO_PROXY`; a bare `host:port` proxy value means
+HTTP. An explicit Direct API route affects REST requests and the temporary hCaptcha
+view. Proxy settings are never supplied to plugins or written to plugin data.
+The API proxy rejects URL credentials and emits fixed validation errors. Voice
+media remains direct UDP; extension downloads remain direct to preserve DNS-pinned
+private-network protection. The temporary hCaptcha view can use a plain HTTP proxy
+without receiving proxy credentials. Other webviews keep their existing routes.
+No new network listener or telemetry is introduced.
 
 Proxy authentication uses one device-wide, profile-scoped OS credential entry,
 containing one exact normalized HTTP/HTTPS origin, username (1-256 bytes without

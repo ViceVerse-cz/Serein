@@ -713,7 +713,6 @@ impl DiscordApi {
 				crate::browser_transport(wreq::Client::builder())
 					.redirect(wreq::redirect::Policy::none())
 					.retry(wreq::retry::Policy::never())
-					.no_proxy()
 					.connect_timeout(Duration::from_secs(10))
 					.read_timeout(Duration::from_secs(30))
 					.timeout(Duration::from_secs(300))
