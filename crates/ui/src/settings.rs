@@ -1,5 +1,5 @@
 //! User settings modal in Discord's layout: a sidebar of pages on the left, the selected page
-//! on the right, and a round close control with its Escape hint.
+//! on the right, and a round close control with an Escape hint when its close shortcut is Escape.
 use crate::{MessagingUi, design, i18n::Language, icons};
 use client_core::State;
 use egui::RichText;
@@ -386,6 +386,11 @@ impl MessagingUi {
 		let width = size.x.clamp(280.0, 1100.0);
 		let height = size.y.clamp(240.0, 820.0);
 		let wide = width >= 620.0;
+		let previous_page = self.settings.page;
+		if !matches!(previous_page, Page::Keybinds | Page::Voice) {
+			self.keybind_capture = None;
+		}
+		let keybind_capture_was_active = self.keybind_capture.is_some();
 		let modal = egui::Modal::new(egui::Id::unique("user-settings"))
 			.backdrop_color(egui::Color32::from_black_alpha(180))
 			.frame(
@@ -440,6 +445,10 @@ impl MessagingUi {
 						} else {
 							self.settings.page.description(self.language)
 						};
+						let close_on_escape = self
+							.keybinds
+							.chords(model::KeybindAction::CloseOverlay)
+							.any(|chord| chord.key == "Escape" && chord.modifiers == 0);
 						ui.horizontal_top(|ui| {
 							ui.vertical(|ui| {
 								ui.spacing_mut().item_spacing.y = 2.0;
@@ -451,7 +460,7 @@ impl MessagingUi {
 								);
 							});
 							ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-								if close_control(ui).clicked() {
+								if close_control_with_hint(ui, close_on_escape).clicked() {
 									self.settings.open = false;
 								}
 							});
@@ -505,6 +514,9 @@ impl MessagingUi {
 								};
 								ui.set_width((ui.available_width() - scroll_padding).min(720.0));
 								ui.spacing_mut().item_spacing.y = 12.0;
+								if self.settings.page != previous_page {
+									self.keybind_capture = None;
+								}
 								let query = self.settings.query.to_lowercase();
 								if !Page::ALL.into_iter().any(|p| {
 									p.offered(signed_out) && p.matches(&query, self.language)
@@ -518,6 +530,7 @@ impl MessagingUi {
 										.color(colors.text_strong),
 									);
 									ui.weak(self.language.text("search-suggestion"));
+									self.keybind_capture = None;
 									return;
 								}
 								match self.settings.page {
@@ -569,10 +582,13 @@ impl MessagingUi {
 							});
 					});
 			});
-		if modal.should_close() {
+		if modal.backdrop_response.clicked() || modal.response.should_close() {
 			self.settings.open = false;
 		}
-		if self.keybind_capture.is_none()
+		if !keybind_capture_was_active
+			&& self.keybind_capture.is_none()
+			&& modal.is_top_modal
+			&& !modal.any_popup_open
 			&& ctx.input_mut(|input| {
 				self.keybinds
 					.chords(model::KeybindAction::CloseOverlay)
@@ -581,6 +597,7 @@ impl MessagingUi {
 			self.settings.open = false;
 		}
 		if !self.settings.open {
+			self.keybind_capture = None;
 			self.settings.messaging_permissions.requested = false;
 		}
 	}
@@ -1648,13 +1665,23 @@ pub(super) fn nav_item(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::
 
 /// Discord's round close button with the "ESC" hint underneath.
 pub(super) fn close_control(ui: &mut egui::Ui) -> egui::Response {
+	close_control_with_hint(ui, true)
+}
+
+fn close_control_with_hint(ui: &mut egui::Ui, show_escape_hint: bool) -> egui::Response {
 	let colors = design::palette(ui);
-	let (rect, response) = ui.allocate_exact_size(egui::vec2(40.0, 56.0), egui::Sense::click());
+	let height = if show_escape_hint { 56.0 } else { 36.0 };
+	let (rect, response) = ui.allocate_exact_size(egui::vec2(40.0, height), egui::Sense::click());
+	let title = if show_escape_hint {
+		"settings-close-control-close-settings-esc"
+	} else {
+		"channel-menu-show-close"
+	};
 	response.widget_info(|| {
 		egui::WidgetInfo::labeled(
 			egui::Role::Button,
 			ui.is_enabled(),
-			crate::i18n::translate("settings-close-control-close-settings-esc"),
+			crate::i18n::translate(title),
 		)
 	});
 	let hot = response.hovered() || response.has_focus();
@@ -1679,16 +1706,16 @@ pub(super) fn close_control(ui: &mut egui::Ui) -> egui::Response {
 			colors.muted
 		},
 	);
-	ui.painter().text(
-		egui::pos2(rect.center().x, rect.bottom() - 6.0),
-		egui::Align2::CENTER_CENTER,
-		"ESC",
-		egui::FontId::new(11.0, design::semibold_family(ui.ctx())),
-		colors.muted,
-	);
-	response.on_hover_text(crate::i18n::translate(
-		"settings-close-control-close-settings-esc",
-	))
+	if show_escape_hint {
+		ui.painter().text(
+			egui::pos2(rect.center().x, rect.bottom() - 6.0),
+			egui::Align2::CENTER_CENTER,
+			"ESC",
+			egui::FontId::new(11.0, design::semibold_family(ui.ctx())),
+			colors.muted,
+		);
+	}
+	response.on_hover_text(crate::i18n::translate(title))
 }
 
 /// Dark, light or system cards with a miniature of each palette and a radio marker.
@@ -2022,5 +2049,36 @@ mod keybind_tests {
 				assert!(view.settings.query.is_empty());
 			}
 		}
+	}
+
+	#[test]
+	fn stale_keybind_capture_does_not_block_settings_escape() {
+		let ctx = egui::Context::default();
+		let mut state = State::default();
+		let mut view = MessagingUi::default();
+		view.settings.open = true;
+		view.settings.page = Page::Keybinds;
+		ctx.run_ui(egui::RawInput::default(), |ui| {
+			view.show_settings(ui.ctx(), &mut state, &mut vec![]);
+		})
+		.drop_without_applying_deltas();
+		view.keybind_capture = Some(crate::keybinds::CaptureTarget::Custom(0));
+		view.settings.page = Page::General;
+		ctx.run_ui(
+			egui::RawInput {
+				events: vec![egui::Event::Key {
+					key: egui::Key::Escape,
+					physical_key: None,
+					pressed: true,
+					repeat: false,
+					modifiers: egui::Modifiers::NONE,
+				}],
+				..Default::default()
+			},
+			|ui| view.show_settings(ui.ctx(), &mut state, &mut vec![]),
+		)
+		.drop_without_applying_deltas();
+		assert!(!view.settings.open);
+		assert!(view.keybind_capture.is_none());
 	}
 }

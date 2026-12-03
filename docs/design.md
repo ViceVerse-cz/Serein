@@ -180,6 +180,10 @@ and Delete uses its semantic danger color. `style.icon_size` scales shared glyph
 16–24px baseline without resizing hit regions. Provenance and the regeneration command are in
 `assets/icons/README.md`. The profile popout keeps its 300px Discord-style card.
 
+In Settings → Keybinds, **Unbind** clears a built-in shortcut on this device without
+changing custom bindings for the same action. Click **Unassigned** to record a new
+chord, or **Reset** to restore the platform default (which may itself be unassigned).
+
 Shortcut capture also accepts egui's browser, media and system keys, including Caps Lock,
 Pause and the macOS Fn key, when the OS delivers them to the focused window. These bindings
 persist through the existing device settings. Global availability remains limited by the

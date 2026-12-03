@@ -2367,6 +2367,47 @@ mod tests {
 		}
 		std::fs::remove_dir_all(root).unwrap();
 	}
+
+	#[test]
+	fn unassigned_builtin_keybind_persists_across_reopen() {
+		let root =
+			std::env::temp_dir().join(format!("serein-unassigned-keybinds-{}", std::process::id()));
+		std::fs::create_dir(&root).unwrap();
+		let path = root.join("preferences.sqlite3");
+		let custom = model::CustomBinding {
+			action: model::KeybindAction::Strikethrough,
+			chord: model::KeyChord::new("F8", 0),
+		};
+		let preferences = AppPreferences {
+			language: Some("cs".into()),
+			keybinds: model::Keybinds {
+				strikethrough: model::KeyChord::new("", 0),
+				custom: vec![custom.clone()],
+				..Default::default()
+			},
+			..Default::default()
+		};
+		{
+			let store = LocalStore::open(&path).unwrap();
+			store.save_app_preferences(&preferences).unwrap();
+		}
+
+		let store = LocalStore::open(&path).unwrap();
+		let restored = store.app_preferences().unwrap();
+		assert_eq!(restored.language, preferences.language);
+		assert_eq!(restored.keybinds.strikethrough, model::KeyChord::new("", 0));
+		assert_eq!(restored.keybinds.custom, vec![custom.clone()]);
+		assert_eq!(
+			restored
+				.keybinds
+				.chords(model::KeybindAction::Strikethrough)
+				.cloned()
+				.collect::<Vec<_>>(),
+			vec![custom.chord]
+		);
+		drop(store);
+		std::fs::remove_dir_all(root).unwrap();
+	}
 	#[test]
 	fn app_preferences_round_trip_and_reject_invalid_replacement() {
 		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();

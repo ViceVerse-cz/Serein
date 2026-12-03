@@ -1639,6 +1639,18 @@ keybinds-row-global = KÜRESEL
 keybinds-side-modifier-needs-global = Bu tuşu kullanmak için Genel tuş bağlantılarını etkinleştir seçeneğini açın.
 # Context: row
 keybinds-row-reset = Sıfırla
+# Context: row
+keybinds-row-unbind = Atamayı kaldır
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = Kısayol
+# Context: shortcut_button
+keybinds-shortcut-button-recording = Kısayol kaydediliyor
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = Atanmamış kısayol
+# Context: shortcut_button
+keybinds-shortcut-label-recording = Tuşlara basın…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = Atanmamış
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Genel tuş bağlantılarını etkinleştir
 # Context: show_voice

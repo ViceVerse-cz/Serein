@@ -1638,6 +1638,18 @@ keybinds-row-global = GLOBALE
 keybinds-side-modifier-needs-global = Attiva Abilita le combinazioni di tasti globali per usare questo tasto.
 # Context: row
 keybinds-row-reset = Reset
+# Context: row
+keybinds-row-unbind = Rimuovi assegnazione
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = Scorciatoia
+# Context: shortcut_button
+keybinds-shortcut-button-recording = Registrazione della scorciatoia
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = Scorciatoia non assegnata
+# Context: shortcut_button
+keybinds-shortcut-label-recording = Premi i tasti…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = Non assegnata
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Abilita le combinazioni di tasti globali
 # Context: show_voice

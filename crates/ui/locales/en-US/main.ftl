@@ -1687,6 +1687,18 @@ keybinds-row-global = GLOBAL
 keybinds-side-modifier-needs-global = Turn on Enable global keybinds to use this key.
 # Context: row
 keybinds-row-reset = Reset
+# Context: row
+keybinds-row-unbind = Unbind
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = Shortcut
+# Context: shortcut_button
+keybinds-shortcut-button-recording = Recording shortcut
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = Unassigned shortcut
+# Context: shortcut_button
+keybinds-shortcut-label-recording = Press keys…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = Unassigned
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Enable global keybinds
 # Context: show_voice
