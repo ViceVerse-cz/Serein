@@ -27,7 +27,12 @@ const MAX_PACKAGE: usize = 16 * 1024 * 1024;
 const MAX_RECORD: usize = MAX_PACKAGE + 64 * 1024;
 const MAX_CATALOG: usize = 1024 * 1024;
 const MAX_STORAGE: usize = 1024 * 1024;
-const MAX_PER_SCOPE: usize = 8;
+/// Byte budget for serialized package records in each independent installation scope.
+const MAX_SCOPE_BYTES: u64 = 128 * 1024 * 1024;
+/// Bounds directory enumeration independently of the byte budget.
+const MAX_SCOPE_ENTRIES: usize = 1024;
+/// Includes one interrupted removal per installed package and theme marker scratch space.
+const MAX_SCOPE_RECOVERY_ENTRIES: usize = 2 * MAX_SCOPE_ENTRIES + 2;
 const MAX_ACCOUNTS: usize = 8;
 const MAX_QUEUE: usize = 4;
 
@@ -126,6 +131,32 @@ pub(crate) fn starters() -> Result<Vec<Starter>, String> {
 		),
 		#[cfg(any(test, feature = "demo"))]
 		(
+			include_bytes!("../../../extensions/plugins/packages/clear-urls.serein-extension"),
+			"Automatically removes tracking elements from URLs you send. Available on all platforms.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
+			include_bytes!(
+				"../../../extensions/plugins/packages/copy-emoji-markdown.serein-extension"
+			),
+			"Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
+			include_bytes!(
+				"../../../extensions/plugins/packages/anonymise-file-names.serein-extension"
+			),
+			"Gives files you attach a random name so the original file name is never sent. Available on all platforms.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
+			include_bytes!(
+				"../../../extensions/plugins/packages/reverse-image-search.serein-extension"
+			),
+			"Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
 			include_bytes!("../../../extensions/themes/ocean.serein-extension"),
 			"Deep blue surfaces with a bright ocean accent.",
 		),
@@ -193,13 +224,14 @@ pub(crate) fn starters() -> Result<Vec<Starter>, String> {
 #[cfg(feature = "demo")]
 pub fn demo_check_examples() -> Result<bool, String> {
 	let starters = starters()?;
-	if starters.len() != 10
+	if starters.len() != 14
 		|| starters
 			.iter()
 			.filter(|entry| entry.theme.is_some())
-			.count() != 9
+			.count()
+			!= 9
 	{
-		return Err("Expected one starter plugin and nine themes".into());
+		return Err("Expected five starter plugins and nine themes".into());
 	}
 	let gate = Gate {
 		epoch: 0,
@@ -236,8 +268,13 @@ pub fn demo_check_examples() -> Result<bool, String> {
 			return Err(error);
 		}
 		if manifest.kind == ExtensionKind::Plugin {
+			let tweak = |tweak| summary.interface_tweaks == [tweak];
 			let ok = match manifest.id.as_str() {
 				"message-delete-protector" => summary.preserve_deleted_messages,
+				"clear-urls" => tweak(extensions::InterfaceTweak::CleanOutgoingLinks),
+				"copy-emoji-markdown" => tweak(extensions::InterfaceTweak::CopyEmojiMarkup),
+				"anonymise-file-names" => tweak(extensions::InterfaceTweak::AnonymousUploadNames),
+				"reverse-image-search" => tweak(extensions::InterfaceTweak::ReverseImageSearch),
 				_ => false,
 			};
 			if !ok {
@@ -246,7 +283,11 @@ pub fn demo_check_examples() -> Result<bool, String> {
 			activated = true;
 			stored.grants.clear();
 			let denied = stored.summary(&gate, None, true);
-			if denied.preserve_deleted_messages || denied.image_sharing || denied.error.is_none() {
+			if denied.preserve_deleted_messages
+				|| denied.image_sharing
+				|| !denied.interface_tweaks.is_empty()
+				|| denied.error.is_none()
+			{
 				return Err("Plugin activation must require explicit permission".into());
 			}
 		} else if summary.preserve_deleted_messages
@@ -686,7 +727,8 @@ fn validate_job(job: &Job) -> Result<(), String> {
 							.iter()
 							.map(|(key, value)| key.len().saturating_add(value.len()))
 							.sum::<usize>(),
-					) > 256 * 1024
+					)
+					> 256 * 1024
 			{
 				return Err("Plugin input exceeds 256 KiB".into());
 			}
@@ -878,8 +920,15 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			if invocation.selected_message.is_some()
 				&& !stored.grants.contains(&Capability::SelectedMessage)
 				|| invocation.composer.is_some() && !stored.grants.contains(&Capability::Composer)
+				|| invocation.hook == Some(extensions::Hook::Draft)
+					&& !(stored.grants.contains(&Capability::Composer)
+						&& stored.grants.contains(&Capability::ComposerStatus))
 				|| invocation.message_event.is_some()
 					&& !stored.grants.contains(&Capability::MessageEvents)
+				|| invocation.message_event.as_ref().is_some_and(|event| {
+					event.kind == extensions::MessageEventKind::Shown
+						&& !stored.grants.contains(&Capability::MessageAlternatives)
+				})
 				|| invocation.app_event.is_some() && !stored.grants.contains(&Capability::AppEvents)
 				|| invocation.menu_target.is_some()
 					&& !stored.grants.contains(&Capability::ContextMenus)
@@ -925,6 +974,25 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			}
 			if output.start_screen.is_some() && !stored.grants.contains(&Capability::StartScreen) {
 				return Err("Start screen customization was not granted".into());
+			}
+			if output.local_message.is_some() && !stored.grants.contains(&Capability::LocalMessages)
+			{
+				return Err("Local message previews were not granted".into());
+			}
+			if !output.background_effects.is_empty()
+				&& !stored.grants.contains(&Capability::BackgroundEffects)
+			{
+				return Err("Background changes were not granted".into());
+			}
+			if !output.alternatives.is_empty()
+				&& !stored.grants.contains(&Capability::MessageAlternatives)
+			{
+				return Err("Message alternatives were not granted".into());
+			}
+			if output.composer_status.is_some()
+				&& !stored.grants.contains(&Capability::ComposerStatus)
+			{
+				return Err("Composer status was not granted".into());
 			}
 			if let Some(data) = output.storage.take() {
 				if !stored.grants.contains(&Capability::Storage) || data.len() > MAX_STORAGE {
@@ -1026,6 +1094,7 @@ fn encode_theme(package: &Package) -> Result<Vec<u8>, String> {
 	Ok(bytes)
 }
 
+/// Installs or replaces a validated package without changing its storage scope.
 fn install_stored(
 	root: &Path,
 	stored: Stored,
@@ -1038,15 +1107,10 @@ fn install_stored(
 	if parent.with_extension("disabled").exists() {
 		return Err("Account extension cleanup is incomplete; reopen Extensions to retry".into());
 	}
-	if !directory.exists() && count_directories(&parent)? >= MAX_PER_SCOPE {
-		return Err(
-			"Disable an extension first; each scope allows eight installed extensions".into(),
-		);
-	}
 	if stored.package.manifest.kind == ExtensionKind::Plugin
 		&& !is_proxy(&stored.package.manifest)
 		&& !parent.exists()
-		&& count_directories(&root.join("accounts"))? >= MAX_ACCOUNTS
+		&& count_directories(&root.join("accounts"), MAX_ACCOUNTS * 4 + 1)? >= MAX_ACCOUNTS
 	{
 		return Err("Extension storage is full; log out an old account first".into());
 	}
@@ -1068,6 +1132,12 @@ fn install_stored(
 	if record.len() > MAX_RECORD {
 		return Err("Extension package exceeds storage budget".into());
 	}
+	check_scope_budget(
+		&parent,
+		&stored.package.manifest.id,
+		record.len() as u64,
+		summary.active_theme,
+	)?;
 	gate.check()?;
 	fs::create_dir_all(&directory).map_err(|_| "Cannot create extension directory")?;
 	atomic_write(&directory.join("package.json"), &record, gate)?;
@@ -1143,7 +1213,7 @@ fn load(
 	account: Option<&str>,
 	gate: &Gate,
 ) -> Result<Vec<InstalledExtension>, String> {
-	cleanup(&root.join("accounts"), MAX_ACCOUNTS, gate)?;
+	cleanup(&root.join("accounts"), MAX_ACCOUNTS * 4 + 1, gate)?;
 	let mut scopes = vec![
 		(root.join("themes"), ExtensionKind::Theme),
 		(root.join("proxy-plugins"), ExtensionKind::Plugin),
@@ -1156,7 +1226,7 @@ fn load(
 	}
 	let mut installed = Vec::new();
 	for (parent, kind) in scopes {
-		let cleanup_error = cleanup(&parent, MAX_PER_SCOPE, gate).err();
+		let cleanup_error = cleanup(&parent, MAX_SCOPE_RECOVERY_ENTRIES, gate).err();
 		let mut active_theme = None;
 		if kind == ExtensionKind::Theme && parent.join("active.json").exists() {
 			let active = String::from_utf8(read_bounded(&parent.join("active.json"), 64)?)
@@ -1167,25 +1237,29 @@ fn load(
 		if !parent.exists() {
 			continue;
 		}
-		for entry in fs::read_dir(&parent)
+		let scope_start = installed.len();
+		for (index, entry) in fs::read_dir(&parent)
 			.map_err(|_| "Cannot read extensions")?
-			.take(MAX_PER_SCOPE * 4 + 1)
+			.enumerate()
 		{
+			if index >= MAX_SCOPE_RECOVERY_ENTRIES {
+				return Err("Too many entries in extension storage".into());
+			}
 			let entry = entry.map_err(|_| "Cannot read extension entry")?;
 			if entry
 				.file_type()
 				.map_err(|_| "Cannot read extension entry")?
 				.is_dir()
 			{
-				if installed.len() >= MAX_PER_SCOPE * 3 {
-					return Err("Too many installed extensions".into());
-				}
 				let id = entry.file_name().to_string_lossy().into_owned();
 				valid_id(&id)?;
 				let package_path = entry.path().join("package.json");
 				if !package_path.exists() {
 					remove_owned_directory(&entry.path())?;
 					continue;
+				}
+				if installed.len() - scope_start >= MAX_SCOPE_ENTRIES {
+					return Err("Too many installed extension packages".into());
 				}
 				let stored = read_stored(&package_path).and_then(|stored| {
 					if entry.path().with_extension("disabled").exists() {
@@ -1314,13 +1388,14 @@ fn disable(parent: &Path, id: &str, gate: &Gate) -> Result<(), String> {
 	remove_file(&directory.with_extension("disabled"))
 }
 
-fn cleanup(parent: &Path, max: usize, gate: &Gate) -> Result<(), String> {
+/// Completes pending removals and discards partial writes, up to `entries` directory entries.
+fn cleanup(parent: &Path, entries: usize, gate: &Gate) -> Result<(), String> {
 	if !parent.exists() {
 		return Ok(());
 	}
 	for entry in fs::read_dir(parent)
 		.map_err(|_| "Cannot inspect extension cleanup")?
-		.take(max * 4 + 1)
+		.take(entries)
 	{
 		gate.check()?;
 		let entry = entry.map_err(|_| "Cannot inspect extension cleanup")?;
@@ -1349,14 +1424,70 @@ fn cleanup(parent: &Path, max: usize, gate: &Gate) -> Result<(), String> {
 	Ok(())
 }
 
-fn count_directories(path: &Path) -> Result<usize, String> {
+/// Checks the projected scope size. An over-budget legacy scope may still shrink in place.
+fn check_scope_budget(
+	parent: &Path,
+	id: &str,
+	bytes: u64,
+	activates_theme: bool,
+) -> Result<(), String> {
+	let mut others = 0u64;
+	let mut replaced = None;
+	let mut entries = 0;
+	match fs::read_dir(parent) {
+		Ok(directory) => {
+			for entry in directory {
+				entries += 1;
+				if entries > MAX_SCOPE_ENTRIES {
+					return Err("Too many entries in extension storage".into());
+				}
+				let entry = entry.map_err(|_| "Cannot inspect extension budget")?;
+				if !entry
+					.file_type()
+					.map_err(|_| "Cannot inspect extension budget")?
+					.is_dir()
+				{
+					continue;
+				}
+				let size = match fs::symlink_metadata(entry.path().join("package.json")) {
+					Ok(metadata) if metadata.is_file() => metadata.len(),
+					Ok(_) => return Err("Invalid extension package record".into()),
+					Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+					Err(_) => return Err("Cannot inspect extension budget".into()),
+				};
+				if entry.file_name() == id {
+					replaced = Some(size);
+				} else {
+					others = others.saturating_add(size);
+				}
+			}
+		}
+		Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+		Err(_) => return Err("Cannot inspect extension budget".into()),
+	}
+	// Charge persistent entries that this write adds, including activation on replacement.
+	// Keep a spare slot for a pending removal; the recovery scan also handles legacy scopes
+	// and multiple interrupted removals.
+	let added = usize::from(replaced.is_none())
+		+ usize::from(activates_theme && !parent.join("active.json").exists());
+	if added != 0 && entries + added >= MAX_SCOPE_ENTRIES {
+		return Err("Too many entries in extension storage".into());
+	}
+	if others.saturating_add(bytes) > MAX_SCOPE_BYTES && replaced.is_none_or(|size| size < bytes) {
+		return Err("Extension storage is full; remove an extension first".into());
+	}
+	Ok(())
+}
+
+/// Counts directories during a bounded account-scope scan.
+fn count_directories(path: &Path, entries: usize) -> Result<usize, String> {
 	if !path.exists() {
 		return Ok(0);
 	}
 	let mut count = 0;
 	for entry in fs::read_dir(path)
 		.map_err(|_| "Cannot inspect extension budget")?
-		.take(MAX_PER_SCOPE * 4 + 1)
+		.take(entries)
 	{
 		if entry
 			.map_err(|_| "Cannot inspect extension budget")?
@@ -1736,7 +1867,8 @@ fn public_ip(ip: IpAddr) -> bool {
 				&& !ip.is_broadcast()
 				&& !ip.is_documentation()
 				&& !ip.is_multicast()
-				&& a != 0 && a < 240
+				&& a != 0
+				&& a < 240
 				&& !(a == 100 && (64..=127).contains(&b))
 				&& !(a == 198 && (b == 18 || b == 19))
 				&& !(a == 192 && b == 0)
@@ -1820,6 +1952,109 @@ mod tests {
 			manifest: package.manifest.clone(),
 		}
 	}
+
+	/// Small packages remain installable, replaceable and visible past the old 40-entry cap.
+	#[test]
+	fn small_extensions_install_and_reload_past_the_old_count_limit() {
+		let profile = Profile::new();
+		let root = profile.0.join("extensions");
+		for index in 0..41 {
+			let package = theme(&format!("theme-{index}"));
+			enable(&root, source(&profile, &package), Vec::new(), None, &gate()).unwrap();
+		}
+		let mut replacement = theme("theme-0");
+		replacement.manifest.version = "1.0.1".into();
+		enable(
+			&root,
+			source(&profile, &replacement),
+			Vec::new(),
+			None,
+			&gate(),
+		)
+		.unwrap();
+		assert_eq!(load(&root, None, &gate()).unwrap().len(), 41);
+		let stored = read_stored(&root.join("themes/theme-0/package.json")).unwrap();
+		assert_eq!(stored.package.manifest.version, "1.0.1");
+	}
+
+	/// A full scope rejects new packages without blocking an equal-size update.
+	#[test]
+	fn a_full_scope_allows_replacement_but_not_growth() {
+		let profile = Profile::new();
+		let root = profile.0.join("extensions");
+		let package = theme("first");
+		enable(&root, source(&profile, &package), Vec::new(), None, &gate()).unwrap();
+		let themes = root.join("themes");
+		let size = fs::metadata(themes.join("first/package.json"))
+			.unwrap()
+			.len();
+		let padding = themes.join("synthetic-padding");
+		fs::create_dir(&padding).unwrap();
+		// Sparse fixture: only metadata is read by the admission check.
+		File::create(padding.join("package.json"))
+			.unwrap()
+			.set_len(MAX_SCOPE_BYTES - size)
+			.unwrap();
+		enable(&root, source(&profile, &package), Vec::new(), None, &gate()).unwrap();
+		let extra = theme("extra");
+		let error = enable(&root, source(&profile, &extra), Vec::new(), None, &gate())
+			.err()
+			.expect("a new record must exceed the budget");
+		assert_eq!(
+			error,
+			"Extension storage is full; remove an extension first"
+		);
+		assert!(!themes.join("extra").exists());
+	}
+
+	/// Legacy over-budget scopes may shrink but a rejected growth must not replace the record.
+	#[test]
+	fn an_over_budget_scope_accepts_equal_or_smaller_replacements() {
+		let profile = Profile::new();
+		let root = profile.0.join("extensions");
+		let mut package = theme("first");
+		let install =
+			|package: &Package| enable(&root, source(&profile, package), Vec::new(), None, &gate());
+		install(&package).unwrap();
+		let themes = root.join("themes");
+		let path = themes.join("first/package.json");
+		let before = fs::read(&path).unwrap();
+		let padding = themes.join("synthetic-padding");
+		fs::create_dir(&padding).unwrap();
+		File::create(padding.join("package.json"))
+			.unwrap()
+			.set_len(MAX_SCOPE_BYTES)
+			.unwrap();
+		install(&package).unwrap();
+		package.manifest.name.push_str(" grows");
+		assert!(install(&package).is_err());
+		assert_eq!(fs::read(&path).unwrap(), before);
+		package.manifest.name = "A".into();
+		install(&package).unwrap();
+		assert_eq!(read_stored(&path).unwrap().package.manifest.name, "A");
+	}
+
+	/// Activation cannot add a marker to a saturated scope, and legacy overflow recovers.
+	#[test]
+	fn scope_reopens_after_an_interrupted_disable_at_the_entry_limit() {
+		let profile = Profile::new();
+		let root = profile.0.join("extensions");
+		let package = theme("first");
+		let install = || enable(&root, source(&profile, &package), Vec::new(), None, &gate());
+		install().unwrap();
+		let themes = root.join("themes");
+		fs::remove_file(themes.join("active.json")).unwrap();
+		for index in 0..MAX_SCOPE_ENTRIES - 1 {
+			File::create(themes.join(format!("padding-{index}"))).unwrap();
+		}
+		assert!(install().is_err());
+		assert!(!themes.join("active.json").exists());
+		fs::write(themes.join("first.disabled"), b"").unwrap();
+		assert!(load(&root, None, &gate()).unwrap().is_empty());
+		assert!(!themes.join("first.disabled").exists());
+		assert!(!themes.join("first").exists());
+	}
+
 	fn message_event_job() -> Job {
 		Job::Invoke {
 			id: "message-counter".into(),
@@ -1853,6 +2088,12 @@ mod tests {
 			id: "settings".into(),
 			label: "Settings".into(),
 			surface: Surface::Panel,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		}];
 		let installed = enable(
 			&root,
@@ -2098,7 +2339,10 @@ mod tests {
 		assert_eq!(updated.manifest.id, "local-cover");
 		assert_eq!(updated.manifest.name, "Updated cover");
 		assert!(updated.cover_image.is_some());
-		assert_eq!(count_directories(&root.join("themes")).unwrap(), 1);
+		assert_eq!(
+			count_directories(&root.join("themes"), MAX_SCOPE_ENTRIES).unwrap(),
+			1
+		);
 
 		let imported = source(&profile, &theme("imported"));
 		enable(&root, imported, Vec::new(), None, &gate()).unwrap();
@@ -2321,7 +2565,7 @@ mod tests {
 		fs::write(first.join("plugin/data.json"), b"private-one").unwrap();
 		fs::write(second.join("plugin/data.json"), b"private-two").unwrap();
 		fs::write(first.with_extension("disabled"), b"").unwrap();
-		cleanup(&root.join("accounts"), MAX_ACCOUNTS, &gate()).unwrap();
+		cleanup(&root.join("accounts"), MAX_ACCOUNTS * 4 + 1, &gate()).unwrap();
 		assert!(!first.exists());
 		assert_eq!(
 			fs::read(second.join("plugin/data.json")).unwrap(),
@@ -2329,7 +2573,7 @@ mod tests {
 		);
 		fs::write(second.join("plugin.disabled"), b"").unwrap();
 		fs::write(second.join("orphan.partial"), b"unfinished").unwrap();
-		cleanup(&second, MAX_PER_SCOPE, &gate()).unwrap();
+		cleanup(&second, MAX_SCOPE_ENTRIES, &gate()).unwrap();
 		assert!(!second.join("plugin").exists());
 		assert!(!second.join("orphan.partial").exists());
 		assert_eq!(

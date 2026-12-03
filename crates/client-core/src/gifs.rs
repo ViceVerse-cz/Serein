@@ -37,6 +37,8 @@ pub struct Gifs {
 	pub view: Option<View>,
 	pub request: u64,
 	pub favorites: Vec<Gif>,
+	/// Bumped whenever `favorites` changes, so the UI can cache derived URL lists.
+	pub favorites_revision: u64,
 	/// Set when displayed favorites changed; the host persists the bounded fallback and clears it.
 	pub favorites_changed: bool,
 	favorites_restored: bool,
@@ -285,7 +287,8 @@ impl State {
 						+ favorites
 							.iter()
 							.map(|gif| gif.bytes() - size_of::<Gif>())
-							.sum::<usize>() <= 192 * 1024
+							.sum::<usize>()
+						<= 4 * 1024 * 1024
 					&& favorites.iter().all(Gif::valid)
 					&& favorites.iter().enumerate().all(|(i, gif)| {
 						favorites[..i].iter().all(|other| other.url != gif.url)
@@ -335,6 +338,7 @@ impl State {
 				self.gifs.sync_loaded = true;
 				self.gifs.sync_error = None;
 				self.gifs.favorites_changed = true;
+				self.gifs.favorites_revision = self.gifs.favorites_revision.wrapping_add(1);
 			}
 			Err(failure) if failure.ends_session() && failure != Failure::Capacity => {
 				self.fail(failure)
@@ -372,6 +376,7 @@ impl State {
 		}
 		self.gifs.favorites_changed = true;
 		self.gifs.favorites_edited = true;
+		self.gifs.favorites_revision = self.gifs.favorites_revision.wrapping_add(1);
 		if self.gifs.sync_ready && self.can_browse_gifs() {
 			self.gifs.sync_request = self.gifs.sync_request.wrapping_add(1);
 			self.gifs.sync_pending = Some(self.gifs.sync_request);
@@ -406,6 +411,7 @@ impl State {
 				}
 			}
 			self.gifs.favorites_changed |= !self.gifs.favorites.is_empty();
+			self.gifs.favorites_revision = self.gifs.favorites_revision.wrapping_add(1);
 			for gif in previous {
 				if self.gifs.favorites.len() == MAX_GIF_FAVORITES {
 					break;
@@ -431,6 +437,7 @@ impl State {
 			}
 		}
 		self.gifs.favorites = restored;
+		self.gifs.favorites_revision = self.gifs.favorites_revision.wrapping_add(1);
 	}
 }
 
@@ -646,6 +653,7 @@ mod tests {
 							webhook: false,
 							kind: Default::default(),
 							discriminator: 0,
+							username: None,
 							primary_guild: None,
 							cosmetics: None,
 						},
@@ -734,7 +742,7 @@ mod tests {
 			state.apply_gif_favorites(request, Ok(saved));
 			assert!(state.is_gif_favorite(&added));
 			assert_eq!(state.gifs.favorites.len(), MAX_GIF_FAVORITES);
-			assert!(state.gifs.bytes() < 192 * 1024);
+			assert!(state.gifs.bytes() < 4 * 1024 * 1024);
 		}
 	}
 	#[test]
@@ -852,7 +860,9 @@ mod tests {
 			};
 			state.apply_gif_favorites(
 				request,
-				Ok((0..50).map(|i| gif(&format!("batch{batch}-{i}"))).collect()),
+				Ok((0..MAX_GIF_FAVORITES)
+					.map(|i| gif(&format!("batch{batch}-{i}")))
+					.collect()),
 			);
 			let Some(Command::GifFavorites { request, .. }) = state.request_gif_favorites() else {
 				panic!("remove batch");
@@ -864,7 +874,7 @@ mod tests {
 			MAX_GIF_FAVORITES
 		);
 		assert!(state.gifs.sync_restore_ambiguous);
-		assert!(state.gifs.bytes() < 64 * 1024);
+		assert!(state.gifs.bytes() < 2 * 1024 * 1024);
 		state.restore_gif_favorites(vec![gif("batch2-0"), gif("local")]);
 		assert!(state.gifs.favorites.is_empty());
 		assert!(state.gifs.sync_removed_before_restore.is_empty());

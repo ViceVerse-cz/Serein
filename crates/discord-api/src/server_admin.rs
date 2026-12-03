@@ -90,7 +90,8 @@ impl DiscordApi {
 				if member["user"]["id"]
 					.as_str()
 					.and_then(|id| id.parse::<u64>().ok())
-					!= Some(user.0) || matches!(change, VoiceChange::Mute(muted) if member["mute"].as_bool() != Some(*muted))
+					!= Some(user.0)
+					|| matches!(change, VoiceChange::Mute(muted) if member["mute"].as_bool() != Some(*muted))
 				{
 					return Err(Failure::Ambiguous);
 				}
@@ -705,6 +706,9 @@ mod sticker_tests {
 		});
 		tokio::time::advance(Duration::from_millis(1)).await;
 		tokio::time::advance(Duration::from_secs(3600)).await;
+		// Real socket I/O follows. Paused time would auto-advance into the client's
+		// request timeout whenever the runtime idles on the loopback socket.
+		tokio::time::resume();
 		assert!(matches!(action.await.unwrap(), Ok(Outcome::Member(_))));
 		server.await.unwrap();
 	}

@@ -52,6 +52,7 @@ impl Settings {
 			update_nightly: ui.updates.nightly,
 			notification_options: ui.notification_options,
 			show_hidden_channels: ui.show_hidden_channels,
+			text_sizes: ui.text_sizes,
 			hide_nitro_emojis: ui.hide_nitro_emojis,
 			convert_emoticons: ui.convert_emoticons,
 			hide_blocked_messages: ui.hide_blocked_messages,
@@ -75,7 +76,9 @@ impl Settings {
 			voice_noise_suppression: ui.voice_processing.effective().suppression
 				!= model::voice_settings::NoiseSuppression::Off,
 			voice_processing: Some(ui.voice_processing),
+			voice_microphone_quality: ui.voice_microphone_quality,
 			voice_push_to_talk: ui.voice_push_to_talk,
+			confirm_call_switch: !ui.skip_call_switch_confirmation,
 			voice_muted: ui.voice_muted,
 			voice_deafened: ui.voice_deafened,
 			voice_input: ui.voice_input.clone(),
@@ -91,6 +94,8 @@ impl Settings {
 			time_format: ui.time_format,
 			diagnostics_log: ui.diagnostics_log,
 			setup_done: !ui.setup_pending,
+			grouped_plugins: ui.extensions.grouped().iter().cloned().collect(),
+			plugin_bar_left: ui.extensions.bar_left,
 		};
 		if value != self.current {
 			self.state.touched = true;
@@ -111,6 +116,7 @@ impl Settings {
 		ui.updates.nightly = value.update_nightly;
 		ui.notification_options = value.notification_options;
 		ui.show_hidden_channels = value.show_hidden_channels;
+		ui.text_sizes = value.text_sizes;
 		ui.hide_nitro_emojis = value.hide_nitro_emojis;
 		ui.convert_emoticons = value.convert_emoticons;
 		ui.hide_blocked_messages = value.hide_blocked_messages;
@@ -135,7 +141,9 @@ impl Settings {
 		ui.voice_processing = value.voice_processing.unwrap_or_else(|| {
 			model::voice_settings::VoiceProcessing::from_legacy(value.voice_noise_suppression)
 		});
+		ui.voice_microphone_quality = value.voice_microphone_quality;
 		ui.voice_push_to_talk = value.voice_push_to_talk;
+		ui.skip_call_switch_confirmation = !value.confirm_call_switch;
 		ui.voice_muted = value.voice_muted;
 		ui.voice_deafened = value.voice_deafened;
 		ui.voice_input.clone_from(&value.voice_input);
@@ -150,6 +158,9 @@ impl Settings {
 		ui.image_cache = value.image_cache;
 		ui.time_format = value.time_format;
 		ui.diagnostics_log = value.diagnostics_log;
+		ui.extensions
+			.set_grouped(value.grouped_plugins.iter().cloned().collect());
+		ui.extensions.bar_left = value.plugin_bar_left;
 		// Unreadable preferences fall back to defaults; never nag with setup on every launch.
 		ui.setup_pending = self.loaded && !value.setup_done;
 		ui::local_time::set_format(ui.time_format, ui.language);
@@ -685,10 +696,13 @@ mod tests {
 		settings.current.graphics_api = model::GraphicsApi::OpenGl;
 		settings.loaded = true;
 		settings.apply(&mut ui);
+		ui.native_title_bar_required = true;
 		settings.observe(&ui);
 		assert_eq!(ui.language, ui::i18n::Language::Czech);
 		assert!(ui.notification_options.current_channel);
 		assert_eq!(ui.graphics_api, model::GraphicsApi::OpenGl);
+		assert!(!ui.hide_title_bar);
+		assert!(!settings.current.hide_title_bar);
 		assert!(!settings.state.touched);
 		assert!(!settings.state.dirty);
 		ui.graphics_api = model::GraphicsApi::Vulkan;

@@ -453,7 +453,8 @@ impl MessagingUi {
 									)
 							});
 						if header_tab(ui, &title, count, self.friends.tab == tab, tab == Tab::Add)
-							.clicked() && self.friends.tab != tab
+							.clicked()
+							&& self.friends.tab != tab
 						{
 							self.friends.tab = tab;
 							self.friends.query.clear();
@@ -618,10 +619,8 @@ impl MessagingUi {
 									.then(|| {
 										state.channels.iter().find(|c| {
 											c.guild.is_none()
-												&& c.kind == 1 && c
-												.recipients
-												.iter()
-												.any(|u| u.id == user.id)
+												&& c.kind == 1
+												&& c.recipients.iter().any(|u| u.id == user.id)
 										})
 									})
 									.flatten();
@@ -920,7 +919,19 @@ fn header_tab(
 	accent: bool,
 ) -> egui::Response {
 	let colors = design::palette(ui);
-	let font = egui::FontId::new(14.0, design::medium_family(ui.ctx()));
+	let font = egui::FontId::new(
+		14.0,
+		if accent && !selected {
+			design::ink_family(
+				ui,
+				design::Weight::Medium,
+				colors.accent_text,
+				colors.accent,
+			)
+		} else {
+			design::medium_family(ui.ctx())
+		},
+	);
 	let galley = ui
 		.painter()
 		.layout_no_wrap(title.to_owned(), font, Color32::WHITE);
@@ -1178,6 +1189,7 @@ mod tests {
 							name: "Synthetic game".into(),
 							details: None,
 							state: None,
+							large_text: None,
 							image: None,
 							small_image: None,
 							ends_at: None,

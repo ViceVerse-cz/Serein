@@ -6,23 +6,10 @@ use model::Id;
 /// Width of the results pane when the window is wide enough to keep the timeline readable.
 pub const PANE_WIDTH: f32 = 420.0;
 const FILTER_WIDTH: f32 = 444.0;
+#[path = "search_date_picker.rs"]
+mod date_picker;
 #[path = "search_filters.rs"]
 mod filters;
-
-fn date_id(value: &str) -> Result<Option<u64>, ()> {
-	if value.is_empty() {
-		return Ok(None);
-	}
-	let format =
-		time::format_description::parse_borrowed::<2>("[year]-[month]-[day]").map_err(|_| ())?;
-	let date = time::Date::parse(value, &format).map_err(|_| ())?;
-	let millis = date.midnight().assume_utc().unix_timestamp_nanos() / 1_000_000;
-	let delta = u64::try_from(millis - 1_420_070_400_000).map_err(|_| ())?;
-	if delta == 0 || delta > (u64::MAX >> 22) {
-		return Err(());
-	}
-	Ok(Some(delta << 22))
-}
 
 #[derive(Default)]
 pub struct SearchUi {
@@ -491,14 +478,9 @@ impl SearchUi {
 										.map(|channel| (filters::label(&channel.name), channel.id))
 										.collect()
 								} else {
-									users
-										.iter()
-										.filter(|user| {
-											filters::label(&user.name)
-												.to_lowercase()
-												.contains(&typed)
-										})
-										.map(|user| (filters::label(&user.name), user.id))
+									filters::matching_users(&users, &typed)
+										.into_iter()
+										.map(|user| (filters::user_label(user), user.id))
 										.collect()
 								};
 								ui.label(
@@ -575,12 +557,18 @@ impl SearchUi {
 										}
 									});
 								if let Some((label, id)) = chosen {
+									let label = if key == "in" {
+										label
+									} else {
+										self.labels.user_token(label, id, &users)
+									};
 									let query = format!("{}{key}:{label} ", &self.query[..start]);
 									if model::valid_search_query(&query) {
 										self.labels.remember(
 											if key == "in" { "channel" } else { "user" },
 											&label,
 											id,
+											&query,
 										);
 										self.query = query;
 										self.filters_open = false;
@@ -889,10 +877,11 @@ impl SearchUi {
 			&& !area.response.rect.contains(
 				ctx.input(|i| i.pointer.interact_pos())
 					.unwrap_or(area.response.rect.center()),
-			) && !anchor.contains(
-			ctx.input(|i| i.pointer.interact_pos())
-				.unwrap_or(anchor.center()),
-		);
+			)
+			&& !anchor.contains(
+				ctx.input(|i| i.pointer.interact_pos())
+					.unwrap_or(anchor.center()),
+			);
 		// A result's menu and its submenus may extend past the popout; pressing an entry there
 		// must reach the menu instead of closing the popout under it.
 		if clicked_outside && !viewing && !egui::Popup::is_any_open(&ctx) {
@@ -1117,8 +1106,16 @@ impl SearchUi {
 			|| self.wire(state).unwrap_or_default(),
 			|view| view.query.clone(),
 		);
-		let filter_count =
-			model::search_terms(&active_query).map_or(0, |(_, filters)| filters.len());
+		let filter_count = model::search_terms(&active_query).map_or(0, |(_, filters)| {
+			if date_picker::during_date(&active_query).is_some() {
+				1 + filters
+					.iter()
+					.filter(|(key, _)| !matches!(*key, "min_id" | "max_id"))
+					.count()
+			} else {
+				filters.len()
+			}
+		});
 		ui.allocate_ui_with_layout(
 			egui::vec2(ui.available_width(), CHIP_HEIGHT),
 			egui::Layout::left_to_right(egui::Align::Center),
@@ -1256,8 +1253,7 @@ impl SearchUi {
 							);
 						}
 						let mut previous = None;
-						for index in 0..page.hits.len() {
-							let hit = &page.hits[index];
+						for hit in &page.hits {
 							// Consecutive hits from one channel share its heading, as in Discord.
 							if previous != Some(hit.channel) {
 								if previous.is_some() {
@@ -1633,32 +1629,17 @@ impl SearchUi {
 		let readable = text != model::PREVIEW_LIMIT_NOTICE;
 		popup.show(|ui| {
 			ui.set_min_width(160.0);
-			if readable && !self.extension_actions.is_empty() {
-				let mut chosen = None;
-				ui.menu_button(
-					crate::i18n::translate("timeline-message-actions-extensions"),
-					|ui| {
-						for action in self.extension_actions.iter() {
-							if ui.button(&action.label).clicked() {
-								chosen = Some(action.clone());
-								ui.close();
-							}
-						}
-					},
-				);
-				if let Some(action) = chosen {
-					self.extension_request = Some((
-						action,
-						text.clone(),
-						crate::extensions_ui::MessageTarget {
-							channel: hit.channel,
-							message: hit.id,
-							author: hit.author.id,
-						},
-					));
-				}
-				ui.separator();
-			}
+			let actions = if readable {
+				self.extension_actions.clone()
+			} else {
+				Default::default()
+			};
+			let mut chosen = crate::extensions_ui::message_menu_group(ui, &actions);
+			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+				ui,
+				&actions,
+				extensions::Placement::Top,
+			));
 			// The selection Copy is offered only for a selection made in this result's text.
 			if readable
 				&& crate::select::has_selection_in(ui.ctx(), response.rect)
@@ -1677,6 +1658,17 @@ impl SearchUi {
 				ui.ctx().copy_text(text.clone());
 				ui.close();
 			}
+			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+				ui,
+				&actions,
+				extensions::Placement::AfterCopy,
+			));
+			// Result cards have no hover toolbar, so its plugin buttons become entries here.
+			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+				ui,
+				&actions,
+				extensions::Placement::Toolbar,
+			));
 			if let Some(link) = state
 				.channel(hit.channel)
 				.and_then(|channel| crate::markdown::discord_url(channel, Some(hit.id)))
@@ -1697,6 +1689,28 @@ impl SearchUi {
 			{
 				ui.ctx().copy_text(hit.id.to_string());
 				ui.close();
+			}
+			if actions
+				.iter()
+				.any(|action| action.slot == Some(extensions::Placement::Bottom))
+			{
+				ui.separator();
+				chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+					ui,
+					&actions,
+					extensions::Placement::Bottom,
+				));
+			}
+			if let Some(action) = chosen {
+				self.extension_request = Some((
+					action,
+					text.clone(),
+					crate::extensions_ui::MessageTarget {
+						channel: hit.channel,
+						message: hit.id,
+						author: hit.author.id,
+					},
+				));
 			}
 		});
 	}
@@ -1917,6 +1931,7 @@ impl SearchUi {
 												avatars,
 												&mut self.opening,
 												media.download,
+												media.audio,
 												profile,
 												state,
 												crate::design::MessageCardSurface::Opaque,
@@ -2377,14 +2392,14 @@ mod tests {
 			.clone();
 		original.name = "123".into();
 		let mut labels = filters::Labels::default();
-		labels.remember("channel", "123", original.id);
+		labels.remember("channel", "123", original.id, "");
 		let other_old = state
 			.channels
 			.iter()
 			.find(|entry| entry.guild == original.guild && entry.id != original.id)
 			.unwrap()
 			.id;
-		labels.remember("channel", "old-only", other_old);
+		labels.remember("channel", "old-only", other_old, "");
 		let mut selected = original.clone();
 		selected.id = Id(800);
 		selected.guild = Some(Id(700));
@@ -2436,7 +2451,7 @@ mod tests {
 		state.selected = Some(target.id);
 		state.channels.push(target);
 		let mut labels = filters::Labels::default();
-		labels.remember("channel", "123", original.id);
+		labels.remember("channel", "123", original.id, "");
 		for denied_history in [false, true] {
 			state
 				.channels
@@ -2511,6 +2526,7 @@ mod tests {
 				selected: Some(Id(1)),
 				channels: vec![model::Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(1),
 					guild: None,
@@ -2618,6 +2634,7 @@ mod tests {
 							name: "Synthetic".into(),
 							avatar: None,
 							discriminator: 0,
+							username: None,
 							primary_guild: None,
 							cosmetics: None,
 						},
@@ -2820,6 +2837,7 @@ mod tests {
 			};
 			state.channels.push(model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -2893,6 +2911,7 @@ mod tests {
 	fn search_results_resolve_payload_mentions_and_queue_unknown_channels() {
 		let channel = model::Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(1),
 			guild: Some(Id(10)),
@@ -2914,6 +2933,7 @@ mod tests {
 			name: "Mentioned".into(),
 			avatar: None,
 			discriminator: 0,
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 		};

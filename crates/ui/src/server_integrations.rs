@@ -613,14 +613,15 @@ impl IntegrationsUi {
 								if webhook.kind == 1
 									&& webhook.channel.is_some_and(|id| {
 										state.can_manage_webhook_channel(guild, id)
-									}) && ui
-									.add_enabled(
-										writable(state),
-										egui::Button::new(crate::i18n::translate(
-											"server-integrations-webhooks-edit",
-										)),
-									)
-									.clicked()
+									})
+									&& ui
+										.add_enabled(
+											writable(state),
+											egui::Button::new(crate::i18n::translate(
+												"server-integrations-webhooks-edit",
+											)),
+										)
+										.clicked()
 								{
 									let draft = Draft {
 										id: Some(webhook.id),
@@ -1006,6 +1007,7 @@ fn webhook_identity(ui: &mut egui::Ui, state: &State, webhook: &Webhook, avatars
 			name: webhook_name(webhook).to_owned(),
 			avatar: webhook.avatar.clone(),
 			discriminator: 0,
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 		};

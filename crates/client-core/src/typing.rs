@@ -263,6 +263,7 @@ mod tests {
 	fn state() -> State {
 		State {
 			user: Some(User {
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 				id: Id(1),
@@ -280,6 +281,7 @@ mod tests {
 				.into_iter()
 				.map(|id| Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: None,
@@ -312,6 +314,7 @@ mod tests {
 			id: Id(100),
 			channel: Id(channel),
 			author: User {
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 				id: Id(user),

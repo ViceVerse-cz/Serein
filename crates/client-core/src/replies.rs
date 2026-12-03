@@ -479,7 +479,8 @@ impl State {
 				message.channel == channel
 					&& message.reply_to == Some(target)
 					&& message.reply_deleted
-			}) && self.can_read_history(channel)
+			})
+			&& self.can_read_history(channel)
 			&& self
 				.channels
 				.iter()
@@ -552,6 +553,7 @@ mod tests {
 			id: Id(id),
 			channel: Id(1),
 			author: User {
+				username: None,
 				primary_guild: None,
 				cosmetics: None,
 				id: Id(9),
@@ -600,6 +602,7 @@ mod tests {
 			channels: (1..=3)
 				.map(|id| Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: None,
@@ -1163,6 +1166,7 @@ mod tests {
 						delivery: Delivery::Ambiguous,
 						confirmed: None,
 						reply: None,
+						reason: None,
 					});
 				}
 				let mut source = deleted_source(101, 50, 1);
@@ -1190,6 +1194,7 @@ mod tests {
 				delivery: Delivery::Ambiguous,
 				confirmed: None,
 				reply: None,
+				reason: None,
 			});
 			let mut source = deleted_source(101, 50, 1);
 			source.reply_deleted = false;
@@ -1219,6 +1224,7 @@ mod tests {
 				delivery: Delivery::Ambiguous,
 				confirmed: None,
 				reply: None,
+				reason: None,
 			});
 			apply(
 				&mut state,
@@ -1271,6 +1277,7 @@ mod tests {
 				delivery: Delivery::Ambiguous,
 				confirmed: None,
 				reply: None,
+				reason: None,
 			});
 			let request = state.request;
 			let revision = state.revision;
@@ -1655,6 +1662,7 @@ mod tests {
 							name: "Synthetic".into(),
 							avatar: None,
 							discriminator: 0,
+							username: None,
 							primary_guild: None,
 							cosmetics: None,
 						},

@@ -157,6 +157,15 @@ pub enum Capability {
 	InterfaceUi,
 	/// Customize the start (connecting) screen shown before any account loads.
 	StartScreen,
+	/// Add a dismissible, client-only preview to the selected conversation.
+	LocalMessages,
+	/// Apply allowed notification and mute changes for your own account from message- and
+	/// app-event handlers, without an Apply button.
+	BackgroundEffects,
+	/// Display a labeled, reversible alternative to the loaded message's original text.
+	MessageAlternatives,
+	/// Show short status text beside the composer in response to draft changes.
+	ComposerStatus,
 }
 
 /// Host-defined interface behavior that a plugin may switch on for the whole client from
@@ -186,6 +195,38 @@ pub enum InterfaceTweak {
 	/// Double-clicking a message's blank space edits your own message or replies to someone
 	/// else's, in place of the double-click reaction.
 	DoubleClickReplyEdit,
+	/// Close the other expanded server folders when a folder is toggled and several remain open.
+	SingleOpenFolder,
+	/// Opens forums in list view; takes precedence over `ForumGalleryView`.
+	ForumListView,
+	/// Opens forums in gallery view.
+	ForumGalleryView,
+	/// Opens forums ordered by recent activity; takes precedence over `ForumSortByCreation`.
+	ForumSortByActivity,
+	/// Opens forums ordered by newest post.
+	ForumSortByCreation,
+	/// Draft edits do not broadcast an outbound typing indicator.
+	SilentTyping,
+	/// Color names in the typing indicator by their current highest colored role.
+	TypingRoleColors,
+	/// User mentions take the mentioned member's highest colored role when known.
+	UserMentionRoleColors,
+	/// The composer GIF button starts a fresh browse on saved GIFs.
+	GifFavoritesFirst,
+	/// Primary-clicking the composer attachment button chooses files; right-click and keyboard
+	/// activation open its menu.
+	DirectUploadButton,
+	/// Links in messages you send lose known tracking parameters (such as `utm_*`, `fbclid`
+	/// or `si`) just before sending; the rest of the text is unchanged.
+	CleanOutgoingLinks,
+	/// Files you attach are renamed to a random name that keeps the extension.
+	AnonymousUploadNames,
+	/// Emoji picker cells and reaction chips gain a context-menu entry that copies the emoji
+	/// as message markup, such as `<:name:id>` for a custom emoji.
+	CopyEmojiMarkup,
+	/// Image context menus gain "Search image with" entries that open a reverse image search
+	/// for the image's public link in the browser.
+	ReverseImageSearch,
 }
 
 impl InterfaceTweak {
@@ -200,6 +241,20 @@ impl InterfaceTweak {
 		Self::HiddenProfileNotes,
 		Self::LargeStreamPreview,
 		Self::DoubleClickReplyEdit,
+		Self::SingleOpenFolder,
+		Self::ForumListView,
+		Self::ForumGalleryView,
+		Self::ForumSortByActivity,
+		Self::ForumSortByCreation,
+		Self::SilentTyping,
+		Self::TypingRoleColors,
+		Self::UserMentionRoleColors,
+		Self::GifFavoritesFirst,
+		Self::DirectUploadButton,
+		Self::CleanOutgoingLinks,
+		Self::AnonymousUploadNames,
+		Self::CopyEmojiMarkup,
+		Self::ReverseImageSearch,
 	];
 }
 
@@ -222,6 +277,16 @@ pub enum Surface {
 	Server,
 	/// An entry in a role's context menu; the invocation names the role and its server.
 	Role,
+	/// Read the draft after typing pauses and return status text.
+	Draft,
+}
+
+/// Why an unattended composer action ran.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hook {
+	/// The current draft changed.
+	Draft,
 }
 
 impl Surface {
@@ -231,12 +296,70 @@ impl Surface {
 	}
 }
 
+/// Where an action sits. A plugin the user keeps grouped shows its actions under its name
+/// in "Extensions" (menus) or "Tools" (composer) instead.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Placement {
+	/// Menus: first entries, above Serein's own.
+	Top,
+	/// Message menu: right after the copy entries, where Discord places Translate. The
+	/// default for message actions; other menus treat it as `top`.
+	#[default]
+	AfterCopy,
+	/// Menus: last entries, below Serein's own.
+	Bottom,
+	/// Message actions: a button in the toolbar shown while hovering a message. Needs an icon.
+	Toolbar,
+	/// Composer actions: a button in the composer bar. Needs an icon.
+	Bar,
+	/// Composer actions: an entry in the composer's "Tools" menu.
+	Tools,
+}
+
+impl Placement {
+	/// Whether `surface` can show an action placed here.
+	pub fn fits(self, surface: Surface) -> bool {
+		match self {
+			Self::Top | Self::AfterCopy | Self::Bottom => {
+				surface == Surface::Message || surface.is_context_menu()
+			}
+			Self::Toolbar => surface == Surface::Message,
+			Self::Bar | Self::Tools => surface == Surface::Composer,
+		}
+	}
+}
+
+/// Largest SVG accepted as an action icon.
+pub const MAX_ACTION_ICON_BYTES: usize = 8 * 1024;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Action {
 	pub id: String,
 	pub label: String,
 	pub surface: Surface,
+	/// The plugin's own SVG glyph, drawn beside the label and as toolbar and composer buttons;
+	/// Serein uses only its shape and tints it like its own icons.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub icon: Option<String>,
+	/// Where the action sits, unless the user keeps its plugin grouped under its name.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub placement: Option<Placement>,
+	/// Groups the action under the plugin's own submenu with this name, as
+	/// "Privacy Pruning ›" does in Discord.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub menu: Option<String>,
+	/// A composer button that stays on or off; Serein keeps the state and passes it to the
+	/// action as the `on` value ("true" or "false").
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub toggle: bool,
+	/// A toggle's icon while it is on, such as a crossed-out keyboard.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub icon_on: Option<String>,
+	/// A composer bar button shown only while the draft has text, like Preview.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub needs_draft: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -479,6 +602,9 @@ pub struct Invocation {
 	/// Panel button activations leave it false.
 	#[serde(default, skip_serializing_if = "interface_ui::is_false")]
 	pub double_clicked: bool,
+	/// Absent for ordinary, user-invoked actions.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub hook: Option<Hook>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -487,6 +613,8 @@ pub enum MessageEventKind {
 	Create,
 	Update,
 	Delete,
+	/// A loaded text message entered the visible conversation; only alternative providers receive this.
+	Shown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -500,6 +628,22 @@ pub struct MessageEvent {
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub content: Option<String>,
 }
+
+/// A plugin's labeled alternative for the original content of a loaded message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MessageAlternative {
+	pub channel_id: String,
+	pub message_id: String,
+	pub text: String,
+	/// Short tooltip identifying the alternative.
+	pub note: String,
+	#[serde(default)]
+	pub show: bool,
+}
+
+pub const MAX_ALTERNATIVES: usize = 1;
+pub const MAX_ALTERNATIVE_TEXT_BYTES: usize = 8 * 1024;
 
 /// The message a `message` action was invoked on. These are the IDs the user just clicked,
 /// so they are granted with `selected_message`, like the text itself.
@@ -642,7 +786,9 @@ impl MessageEvent {
 			return Err(Error::Limit);
 		}
 		match self.kind {
-			MessageEventKind::Create if self.author_id.is_none() || self.content.is_none() => {
+			MessageEventKind::Create | MessageEventKind::Shown
+				if self.author_id.is_none() || self.content.is_none() =>
+			{
 				Err(Error::Invalid)
 			}
 			MessageEventKind::Delete if self.author_id.is_some() || self.content.is_some() => {
@@ -719,6 +865,20 @@ impl ApiProxyConfig {
 	}
 }
 
+/// Maximum text in one private, client-only message preview.
+pub const MAX_LOCAL_MESSAGE_BYTES: usize = 8 * 1024;
+
+/// Text added to the current conversation without sending it to Discord.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalMessage {
+	/// Empty or omitted means the conversation in which the action ran.
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub channel_id: String,
+	/// Nonempty preview text, bounded by [`MAX_LOCAL_MESSAGE_BYTES`].
+	pub content: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Output {
@@ -756,6 +916,19 @@ pub struct Output {
 		deserialize_with = "start_screen::present"
 	)]
 	pub start_screen: Option<Option<StartScreen>>,
+	/// A private preview; requires `local_messages` and a foreground action.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub local_message: Option<LocalMessage>,
+	/// One allowed notification or mute change applied without an Apply button. Message-event
+	/// and app-event actions with `background_effects` only.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub background_effects: Vec<HostEffect>,
+	/// Reversible message text overrides, requiring `message_alternatives`.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub alternatives: Vec<MessageAlternative>,
+	/// Preview status text beside the composer; empty clears it.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub composer_status: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -813,16 +986,26 @@ pub fn valid_id(value: &str) -> bool {
 		&& !matches!(
 			value,
 			"con"
-				| "prn" | "aux"
-				| "nul" | "com1"
-				| "com2" | "com3"
-				| "com4" | "com5"
-				| "com6" | "com7"
-				| "com8" | "com9"
-				| "lpt1" | "lpt2"
-				| "lpt3" | "lpt4"
-				| "lpt5" | "lpt6"
-				| "lpt7" | "lpt8"
+				| "prn"
+				| "aux"
+				| "nul"
+				| "com1"
+				| "com2"
+				| "com3"
+				| "com4"
+				| "com5"
+				| "com6"
+				| "com7"
+				| "com8"
+				| "com9"
+				| "lpt1"
+				| "lpt2"
+				| "lpt3"
+				| "lpt4"
+				| "lpt5"
+				| "lpt6"
+				| "lpt7"
+				| "lpt8"
 				| "lpt9"
 		)
 }
@@ -840,15 +1023,16 @@ pub fn valid_https_url(value: &str) -> bool {
 				.next()
 				.unwrap_or_default()
 				.contains('@')
-		}) && url::Url::parse(value).is_ok_and(|url| {
-		url.scheme() == "https"
+		})
+		&& url::Url::parse(value).is_ok_and(|url| {
+			url.scheme() == "https"
 				&& url.host_str().is_some()
 				&& url.username().is_empty()
 				&& url.password().is_none()
 				// `url` reports the default HTTPS port as `None`, so this also rejects
 				// every explicit port except the implicit or explicit 443.
 				&& url.port().is_none()
-	})
+		})
 }
 
 impl Manifest {
@@ -917,12 +1101,14 @@ impl Manifest {
 			Surface::MessageEvent,
 			Surface::AppEvent,
 			Surface::Tick,
+			Surface::Draft,
 		] {
 			if self
 				.actions
 				.iter()
 				.filter(|action| action.surface == surface)
-				.count() > 1
+				.count()
+				> 1
 			{
 				return Err(Error::Invalid);
 			}
@@ -935,6 +1121,25 @@ impl Manifest {
 				|| action.label.is_empty()
 				|| action.label.len() > 128
 				|| action.label.chars().any(char::is_control)
+				|| action.icon.as_deref().is_some_and(|svg| {
+					svg.len() > MAX_ACTION_ICON_BYTES || !svg.trim_start().starts_with("<svg")
+				})
+				|| action
+					.placement
+					.is_some_and(|placement| !placement.fits(action.surface))
+				|| action.menu.as_deref().is_some_and(|menu| {
+					menu.is_empty()
+						|| menu.len() > 64
+						|| menu.chars().any(char::is_control)
+						|| !(action.surface == Surface::Message || action.surface.is_context_menu())
+				})
+				|| (action.toggle && action.surface != Surface::Composer)
+				|| action.icon_on.as_deref().is_some_and(|svg| {
+					!action.toggle
+						|| svg.len() > MAX_ACTION_ICON_BYTES
+						|| !svg.trim_start().starts_with("<svg")
+				})
+				|| (action.needs_draft && action.surface != Surface::Composer)
 			{
 				return Err(Error::Invalid);
 			}
@@ -949,8 +1154,14 @@ impl Manifest {
 				Surface::MessageEvent => Some(Capability::MessageEvents),
 				Surface::AppEvent => Some(Capability::AppEvents),
 				Surface::Tick => Some(Capability::Appearance),
+				Surface::Draft => Some(Capability::Composer),
 			};
 			if required.is_some_and(|c| !capabilities.contains(&c)) {
+				return Err(Error::Capability);
+			}
+			if action.surface == Surface::Draft
+				&& !capabilities.contains(&Capability::ComposerStatus)
+			{
 				return Err(Error::Capability);
 			}
 		}
@@ -1262,10 +1473,15 @@ impl Invocation {
 			{
 				return Err(Error::Capability);
 			}
-			self.message_event
-				.as_ref()
-				.ok_or(Error::Invalid)?
-				.validate()?;
+			let event = self.message_event.as_ref().ok_or(Error::Invalid)?;
+			if event.kind == MessageEventKind::Shown
+				&& !manifest
+					.capabilities
+					.contains(&Capability::MessageAlternatives)
+			{
+				return Err(Error::Capability);
+			}
+			event.validate()?;
 		} else if self.message_event.is_some() {
 			return Err(Error::Capability);
 		}
@@ -1297,11 +1513,17 @@ impl Invocation {
 			reference.validate()?;
 		}
 		if self.selected_message.is_some() && action.surface != Surface::Message
-			|| self.composer.is_some() && action.surface != Surface::Composer
+			|| self.composer.is_some()
+				&& !matches!(action.surface, Surface::Composer | Surface::Draft)
 			|| self.tick_ms.is_some() && action.surface != Surface::Tick
 			|| self.tick_ms.is_none() && action.surface == Surface::Tick
 		{
 			return Err(Error::Capability);
+		}
+		if (self.hook == Some(Hook::Draft)) != (action.surface == Surface::Draft)
+			|| action.surface == Surface::Draft && self.composer.is_none()
+		{
+			return Err(Error::Invalid);
 		}
 		if action.surface == Surface::Tick
 			&& (!self.values.is_empty()
@@ -1337,9 +1559,91 @@ impl Output {
 			.find(|action| action.id == input.action)
 			.ok_or(Error::Invalid)?
 			.surface;
+		if let Some(local) = &self.local_message {
+			if !manifest.capabilities.contains(&Capability::LocalMessages)
+				|| !matches!(
+					surface,
+					Surface::Composer | Surface::Message | Surface::Panel
+				) {
+				return Err(Error::Capability);
+			}
+			if !local.channel_id.is_empty() {
+				app::entity_id(&local.channel_id)?;
+			}
+			if local.content.trim().is_empty() {
+				return Err(Error::Invalid);
+			}
+			if local.content.len() > MAX_LOCAL_MESSAGE_BYTES {
+				return Err(Error::Limit);
+			}
+		}
+		if !self.alternatives.is_empty() {
+			if !manifest
+				.capabilities
+				.contains(&Capability::MessageAlternatives)
+				|| !matches!(surface, Surface::Message | Surface::MessageEvent)
+			{
+				return Err(Error::Capability);
+			}
+			if self.alternatives.len() > MAX_ALTERNATIVES {
+				return Err(Error::Limit);
+			}
+			// The host has a snapshot only for the triggering message. Do not attach a
+			// result to a different message whose content may have changed meanwhile.
+			let origin = match surface {
+				Surface::Message => input
+					.selected_message_ref
+					.as_ref()
+					.map(|r| (&r.channel_id, &r.message_id)),
+				Surface::MessageEvent => input
+					.message_event
+					.as_ref()
+					.map(|event| (&event.channel_id, &event.message_id)),
+				_ => None,
+			};
+			for alternative in &self.alternatives {
+				app::entity_id(&alternative.channel_id)?;
+				app::entity_id(&alternative.message_id)?;
+				if origin != Some((&alternative.channel_id, &alternative.message_id)) {
+					return Err(Error::Invalid);
+				}
+				if alternative.text.trim().is_empty()
+					|| alternative.text.len() > MAX_ALTERNATIVE_TEXT_BYTES
+					|| alternative.note.trim().is_empty()
+					|| alternative.note.len() > 128
+					|| alternative.note.chars().any(char::is_control)
+				{
+					return Err(Error::Limit);
+				}
+			}
+		}
+		if let Some(status) = &self.composer_status {
+			if surface != Surface::Draft
+				|| !manifest.capabilities.contains(&Capability::ComposerStatus)
+			{
+				return Err(Error::Capability);
+			}
+			if status.len() > 64 || status.chars().any(char::is_control) {
+				return Err(Error::Limit);
+			}
+		}
+		if surface == Surface::Draft
+			&& (self.replacement.is_some()
+				|| self.appearance.is_some()
+				|| !self.panel.is_empty()
+				|| !self.effects.is_empty()
+				|| self.storage.is_some()
+				|| self.image_sharing
+				|| self.preserve_deleted_messages
+				|| !self.background_effects.is_empty()
+				|| !self.alternatives.is_empty())
+		{
+			return Err(Error::Capability);
+		}
 		if let Some(tweaks) = &self.interface_tweaks {
 			if !manifest.capabilities.contains(&Capability::InterfaceTweaks)
-				|| !matches!(surface, Surface::Activation | Surface::Panel)
+				|| !(matches!(surface, Surface::Activation | Surface::Panel)
+					|| surface == Surface::Composer && action_toggle(manifest, input))
 			{
 				return Err(Error::Capability);
 			}
@@ -1353,7 +1657,8 @@ impl Output {
 				|| !matches!(
 					surface,
 					Surface::Activation
-						| Surface::Panel | Surface::MessageEvent
+						| Surface::Panel
+						| Surface::MessageEvent
 						| Surface::AppEvent
 				) {
 				return Err(Error::Capability);
@@ -1415,6 +1720,18 @@ impl Output {
 			}
 			app::validate_effects(&self.effects, manifest)?;
 		}
+		if !self.background_effects.is_empty() {
+			if !manifest
+				.capabilities
+				.contains(&Capability::BackgroundEffects)
+				|| !matches!(surface, Surface::MessageEvent | Surface::AppEvent)
+				|| !self.background_effects.iter().all(
+					|effect| matches!(effect, HostEffect::AppAction { action } if action.runs_in_background()),
+				) {
+				return Err(Error::Capability);
+			}
+			app::validate_effects(&self.background_effects, manifest)?;
+		}
 		if let Some(appearance) = &self.appearance {
 			if !manifest.capabilities.contains(&Capability::Appearance) {
 				return Err(Error::Capability);
@@ -1462,6 +1779,14 @@ impl Output {
 		let mut ids = BTreeSet::new();
 		validate_elements(&self.panel, 0, &mut count, &mut ids, manifest)
 	}
+}
+
+/// Whether the invoked action is a composer toggle, which may switch interface tweaks.
+fn action_toggle(manifest: &Manifest, input: &Invocation) -> bool {
+	manifest
+		.actions
+		.iter()
+		.any(|action| action.id == input.action && action.toggle)
 }
 
 fn validate_elements(
@@ -1532,7 +1857,8 @@ fn validate_elements(
 					|| !options.contains(value)
 					|| options.iter().any(|option| {
 						option.is_empty()
-							|| option.len() > 128 || option.chars().any(char::is_control)
+							|| option.len() > 128
+							|| option.chars().any(char::is_control)
 							|| !unique.insert(option)
 					}) {
 					return Err(Error::Invalid);

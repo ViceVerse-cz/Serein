@@ -168,7 +168,9 @@ jobs:
         with:
           name: release-manifests
           path: .
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
       - name: Install Flatpak build environment
         run: |
           sudo apt-get update

@@ -115,6 +115,8 @@ struct Assets {
 	large_image: Option<Text<4096>>,
 	#[serde(default)]
 	small_image: Option<Text<4096>>,
+	#[serde(default)]
+	large_text: Option<Text<4096>>,
 }
 #[derive(Deserialize)]
 struct Emoji {
@@ -180,6 +182,11 @@ impl Activity {
 			name: self.name.as_ref().and_then(normalize)?,
 			details: self.details.as_ref().and_then(normalize),
 			state: self.state.as_ref().and_then(normalize),
+			large_text: self
+				.assets
+				.as_ref()
+				.and_then(|assets| assets.0.large_text.as_ref())
+				.and_then(normalize),
 			image,
 			small_image,
 			ends_at: self.timestamps.as_ref().and_then(|timestamps| {
@@ -266,9 +273,8 @@ impl<'de> Deserialize<'de> for Activities {
 						// ponytail: match display names; retain application identity if same-name games need separating.
 						if let Some(existing) = rich.iter_mut().find(|existing| {
 							activity.kind == 0
-								&& existing.kind == 0 && existing
-								.name
-								.eq_ignore_ascii_case(&activity.name)
+								&& existing.kind == 0
+								&& existing.name.eq_ignore_ascii_case(&activity.name)
 						}) {
 							if richness(&activity) > richness(existing) {
 								*existing = activity;
@@ -631,6 +637,7 @@ mod tests {
 					name: "Synthetic".into(),
 					details: Some("Level 2".into()),
 					state: None,
+					large_text: None,
 					image: None,
 					small_image: None,
 					ends_at: None,

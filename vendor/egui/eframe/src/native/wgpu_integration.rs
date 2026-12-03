@@ -794,7 +794,14 @@ impl WgpuWinitRunning<'_> {
                 } = integration.update_logic_only(app.as_mut(), raw_input);
 
                 let mut shared_mut = shared.borrow_mut();
-                let SharedState { viewports, .. } = &mut *shared_mut;
+                let SharedState { viewports, painter, .. } = &mut *shared_mut;
+
+                // Logic can replace or release textures even while no surface is being drawn.
+                pending_deltas.append(integration.egui_ctx.tex_manager().write().take_delta());
+                if !pending_deltas.is_empty() {
+                    *kept_paint = None;
+                    painter.update_textures_without_painting(pending_deltas);
+                }
 
                 if let Some(viewport) = viewports.get_mut(&viewport_id) {
                     viewport.info.events.clear(); // they should have been processed
@@ -868,6 +875,19 @@ impl WgpuWinitRunning<'_> {
         if let Some(surface_config) = integration.frame.wgpu_surface_config {
             painter.set_surface_config(surface_config);
         }
+
+        // A view below egui's surface shows through it, so the surface has to keep its alpha.
+        // It stays that way once it is: a view that was shown is likely shown again, and each
+        // switch reconfigures the surface.
+        let shows_views_below = winit_integration::shows_views_below(&platform_output);
+        if shows_views_below {
+            painter.set_transparent(viewport_id, true);
+        }
+
+        // Otherwise a view below egui moves before the frame that cleared its new rect appears,
+        // and the window background shows through the old rect.
+        // Switching is cheap, so turn it off again to avoid the added latency.
+        painter.set_present_with_transaction(viewport_id, shows_views_below);
 
         let Some(viewport) = viewports.get_mut(&viewport_id) else {
             return Ok(EventResult::Wait);
@@ -965,6 +985,7 @@ impl WgpuWinitRunning<'_> {
 
             vsync_secs
         } else {
+            painter.update_textures_without_painting(pending_deltas);
             0.0
         };
 
@@ -1614,9 +1635,17 @@ fn initialize_or_update_viewport<'a>(
             .and_then(|vp| vp.builder.icon.clone());
     }
 
+    let root_transparent = viewports
+        .get(&ViewportId::ROOT)
+        .and_then(|viewport| viewport.builder.transparent);
+
     match viewports.entry(ids.this) {
         Entry::Vacant(entry) => {
             // New viewport:
+            if ids.this != ViewportId::ROOT && builder.transparent.is_none() {
+                // Child viewports inherit the root setting unless they explicitly override it.
+                builder.transparent = root_transparent;
+            }
             log::debug!("Creating new viewport {:?} ({:?})", ids.this, builder.title);
             entry.insert(Viewport {
                 ids,

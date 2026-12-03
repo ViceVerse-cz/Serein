@@ -92,6 +92,12 @@ your-account = Hesabınız
 reconnecting = Yeniden bağlanılıyor…
 hide-chat = Sohbeti gizle
 show-chat = Sohbeti göster
+guild-folders-mentions-above = Yukarıdaki okunmamış bahsetmelere git
+guild-folders-mentions-below = Aşağıdaki okunmamış bahsetmelere git
+settings-text-sizes = Metin boyutu
+settings-text-size-chat = Sohbet mesajları
+settings-text-size-channels = Kanal listesi
+settings-text-size-members = Üye listesi
 search-conversation = Bu görüşmeyi arayın
 show-member-list = Üye listesini göster
 pinned-messages = Sabitlenmiş mesajlar
@@ -901,6 +907,8 @@ emoji-picker-search-emoji = Mükemmel emojiyi bulun
 # Context: popup
 emoji-picker-search-emoji-label = Emojiyi ada göre ara
 # Context: popup
+emoji-picker-search-favorites = Favorilerde ara
+emoji-picker-search-favorites-label = Favori GIF'lerde ara
 emoji-picker-search-gifs-label = KLIPY'de GIF arayın
 # Context: popup
 emoji-picker-search-klipy = KLIPY'de ara
@@ -937,6 +945,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Bu u
 # Context: card_body
 extensions-ui-card-body-open-tool = Aracı aç
 # Context: card_body
+extensions-ui-card-body-ungrouped = Girişleri gruplamadan göster
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Bu eklentinin girişlerini Extensions veya Tools altındaki adı yerine doğrudan menülere, mesaj araç çubuğuna ve yazma çubuğuna koy.
+# Context: settings
+extensions-ui-plugin-bar-left = Eklenti düğmeleri solda
+# Context: card_body
 extensions-ui-card-body-plugin = Eklenti
 # Context: card_body
 extensions-ui-card-body-remove = Kaldırmak
@@ -952,8 +966,6 @@ extensions-ui-card-body-update = Güncelleme
 extensions-ui-composer-menu-tools = Aletler
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Listelenen her iznin devam etmesine izin verin.
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Bu uzantıya izin ver
 # Context: consent_modal
 extensions-ui-consent-modal-by = ile
 # Context: consent_modal
@@ -982,15 +994,6 @@ extensions-ui-consent-modal-view-source = Kaynağı görüntüle
 extensions-ui-preview-image-preview = Önizleme
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Önizlemeyi görüntüle
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Önizlemeyi kapat
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Yaratıcı önizlemesi
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Örnek silinmiş mesaj görünümü
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Resim seçildiğinde resim eki olarak gönderilir.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Kullanılamayan emojiler ve çıkartmalar bunun yerine resim eki olarak gönderilir.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Henüz uzantı yok
 # Context: settings
@@ -1031,8 +1034,6 @@ extensions-ui-theme-preview-bar-theme-preview = Tema önizlemesi
 extensions-ui-toolbar-checking-for-packages-and-updates = Paketleri ve güncellemeleri kontrol etme
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Aramayı temizle
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Kapat
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Temayı içe aktar…
 # Context: toolbar
@@ -2085,8 +2086,6 @@ profile-edit-show-you-have-unsaved-changes = Kaydedilmemiş değişiklikleriniz 
 profiles-activity-card-activity-options = Etkinlik seçenekleri
 # Context: activity_card
 profiles-activity-card-copy-activity = Etkinliği kopyala
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Spotify'ı dinlemek
 # Context: activity_row
 profiles-activity-row-show = Göstermek
 # Context: activity_verb
@@ -2141,6 +2140,7 @@ profiles-more-menu-unblock = Engellemeyi kaldır
 profiles-more-menu-unmute = Sesini açmak
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Kalan rolleri göster
+profiles-role-chips-add-role = Rol ekle
 # Context: server_tag
 profiles-server-tag-server = sunucu
 # Context: server_tag
@@ -3029,6 +3029,7 @@ server-menu-header-reconnect-to-manage-this-server = Bu sunucuyu yönetmek için
 server-menu-header-server-menu = Sunucu menüsü
 # Context: leave_item
 server-menu-leave-item-leave-server = Sunucudan ayrıl
+server-menu-copy-id-item-copy-server-id = Sunucu Kimliğini Kopyala
 # Context: read_item
 server-menu-read-item-mark-as-read = Okundu Olarak İşaretle
 # Context: all_read_item
@@ -3108,6 +3109,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = V
     @everyon · tüm sunucu üyeleri için geçerlidir
 # Context: list
 server-roles-list-delete-role = Rolü Sil
+server-roles-list-copy-role-id = Rol Kimliğini Kopyala
 # Context: list
 server-roles-list-edit-role = Rolü düzenle
 # Context: list
@@ -3496,6 +3498,10 @@ settings-appearance-settings-reset = Sıfırla
 settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Bunu değiştirdikten sonra Serein'i yeniden başlatın. Temalar etkinleştirildiğinde efektleri özelleştirebilir.
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = Aktif tema kendi aksanını da beraberinde getiriyor; tema kullanımdayken görevi devralır.
+settings-desktop-colors = Masaüstü renkleri
+settings-desktop-colors-use = Masaüstü renklerini kullan
+settings-desktop-colors-use-description = Masaüstünün vurgu rengini ve ~/.config/serein/theme.json dosyasındaki paleti izler, değiştikçe anında günceller.
+settings-desktop-colors-accent-takes-over = Vurgu rengini masaüstü belirliyor; kendi renginizi seçmek için Temalar’da Masaüstü renklerini kullan seçeneğini kapatın.
 # Context: appearance_settings
 settings-appearance-settings-theme = Tema
 # Context: appearance_settings
@@ -4310,6 +4316,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Konuşmak için bas
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Arama değiştirmeden önce onay iste
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Başka bir aramaya katılmak için mevcut aramadan ayrılmadan önce sor.
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Mikrofonunuzun aldığı hoparlör sesini azaltın.
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = Mikrofonunuzdan klavye, fan ve oda gürültüsünü ortadan kaldırır.
@@ -4801,6 +4811,14 @@ text-menu-cut = Kes
 text-menu-copy = Kopyala
 text-menu-paste = Yapıştır
 text-menu-select-all = Tümünü seç
+# Context: text_menu
+spelling-no-suggestions = Öneri yok
+# Context: text_menu
+spelling-add-to-dictionary = Sözlüğe ekle
+# Context: text_menu
+spelling-check-spelling = Yazım denetimi
+# Context: text_menu
+spelling-languages = Diller
 # Context: media_box
 forum-composer-attached-files = { $count } ekli dosya
 forum-composer-remove-file = { $file } dosyasını kaldır
@@ -4934,3 +4952,20 @@ group-add-title = DM'e arkadaş ekle
 group-add-subtitle = Bu gruba eklemek için bir arkadaş seç.
 group-add-full = Bu grup 10 kişilik sınıra ulaştı.
 group-add-confirm = Arkadaş Ekle
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } engellenen mesaj
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } yok sayılan mesaj
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Mesajı göster
+       *[other] Mesajları göster
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Mesajı gizle
+       *[other] Mesajları gizle
+    }

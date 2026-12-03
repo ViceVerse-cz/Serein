@@ -233,6 +233,10 @@ fn preview_card(
 			name: presence.name.clone(),
 			details: presence.details.clone(),
 			state: presence.state.clone(),
+			large_text: presence
+				.large_image
+				.as_ref()
+				.and_then(|image| image.text.clone()),
 			image: image(&presence.large_image)
 				.or_else(|| application.map(model::ActivityImage::Application)),
 			small_image: image(&presence.small_image),

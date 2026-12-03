@@ -924,7 +924,20 @@ impl Connection {
                                 })));
                             } else {
                                 if matches!(command,Command::Send{..}) {write_order.invalidate_typing();}
-                                write_send.try_send((command,None)).map_err(|_|Failure::Capacity)?;
+                                // A full write queue (e.g. a burst of rate-limited sends) turns away only
+                                // this command; it is local backpressure, not a dead session.
+                                match write_send.try_send((command,None)) {
+                                    Ok(())=>{}
+                                    Err(mpsc::error::TrySendError::Full((command,_)))=>{
+                                        // A send needs only its nonce back, so its text and the budget charge stay small.
+                                        let event=match command {
+                                            Command::Send{nonce,..}|Command::VerifiedSend{nonce,..}|Command::Forward{nonce,..}=>Event::SendResult{nonce,result:Err(client_core::SENDING_TOO_FAST)},
+                                            command=>Event::Rejected(Box::new(command)),
+                                        };
+                                        emit(event)?;wake.request_repaint();
+                                    }
+                                    Err(mpsc::error::TrySendError::Closed(_))=>return Err(Failure::Capacity),
+                                }
                             }
                         }
                     }
@@ -1484,7 +1497,8 @@ impl RecipientCalls {
 			channel,
 			unavailable: false,
 			..
-		}) = event && channels.contains_key(channel)
+		}) = event
+			&& channels.contains_key(channel)
 			&& !self
 				.observed
 				.iter()
@@ -1591,9 +1605,10 @@ impl RecipientCall {
 			channel,
 			unavailable: false,
 			..
-		}) = event && channels
-			.get(channel)
-			.is_some_and(|members| Self::valid_call(event, owner, members))
+		}) = event
+			&& channels
+				.get(channel)
+				.is_some_and(|members| Self::valid_call(event, owner, members))
 			&& active.is_none()
 		{
 			let mut call = Self::new(*channel, 0);
@@ -2856,6 +2871,7 @@ mod tests {
 			generation: 1,
 			event: client_core::Event::ChannelCreated(model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: model::Id(id),
 				guild: Some(model::Id(1)),
@@ -3151,6 +3167,7 @@ mod tests {
 			discriminator: 0,
 			kind: Default::default(),
 			webhook: false,
+			username: None,
 			primary_guild: None,
 			cosmetics: None,
 		};
@@ -3165,6 +3182,7 @@ mod tests {
 				.enumerate()
 				.map(|(index, kind)| Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(11 + index as u64),
 					guild: None,

@@ -92,6 +92,12 @@ your-account = Sua conta
 reconnecting = Reconectando…
 hide-chat = Ocultar bate-papo
 show-chat = Mostrar bate-papo
+guild-folders-mentions-above = Ir para as menções não lidas acima
+guild-folders-mentions-below = Ir para as menções não lidas abaixo
+settings-text-sizes = Tamanho do texto
+settings-text-size-chat = Mensagens do bate-papo
+settings-text-size-channels = Lista de canais
+settings-text-size-members = Lista de membros
 search-conversation = Pesquisar esta conversa
 show-member-list = Mostrar lista de membros
 pinned-messages = Mensagens fixadas
@@ -936,6 +942,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Term
 # Context: card_body
 extensions-ui-card-body-open-tool = Ferramenta aberta
 # Context: card_body
+extensions-ui-card-body-ungrouped = Mostrar itens sem agrupar
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Colocar os itens deste plug-in diretamente nos menus, na barra da mensagem e na barra de escrita em vez de sob o nome dele em Extensions ou Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Botões de plug-ins à esquerda
+# Context: card_body
 extensions-ui-card-body-plugin = Plug-in
 # Context: card_body
 extensions-ui-card-body-remove = Remover
@@ -951,8 +963,6 @@ extensions-ui-card-body-update = Atualizar
 extensions-ui-composer-menu-tools = Ferramentas
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Permita que todas as permissões listadas continuem.
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Permitir que esta extensão
 # Context: consent_modal
 extensions-ui-consent-modal-by = por
 # Context: consent_modal
@@ -981,15 +991,6 @@ extensions-ui-consent-modal-view-source = Ver fonte
 extensions-ui-preview-image-preview = Visualização
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Visualizar visualização
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Fechar visualização
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Visualização do criador
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Exemplo de aparência de mensagem excluída
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = A seleção da arte é enviada como um anexo de imagem.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Emojis e figurinhas indisponíveis são enviados como imagens anexadas.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Ainda não há extensões
 # Context: settings
@@ -1030,8 +1031,6 @@ extensions-ui-theme-preview-bar-theme-preview = Visualização do tema
 extensions-ui-toolbar-checking-for-packages-and-updates = Verificando pacotes e atualizações
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Limpar pesquisa
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Dispensar
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Importar tema…
 # Context: toolbar
@@ -2084,8 +2083,6 @@ profile-edit-show-you-have-unsaved-changes = Você tem alterações não salvas.
 profiles-activity-card-activity-options = Opções de atividade
 # Context: activity_card
 profiles-activity-card-copy-activity = Atividade de cópia
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Ouvindo Spotify
 # Context: activity_row
 profiles-activity-row-show = Mostrar
 # Context: activity_verb
@@ -2140,6 +2137,7 @@ profiles-more-menu-unblock = Desbloquear
 profiles-more-menu-unmute = Ativar som
 # Context: role_chips
 profiles-role-chips-show-remaining-roles = Mostrar funções restantes
+profiles-role-chips-add-role = Adicionar função
 # Context: server_tag
 profiles-server-tag-server = servidor
 # Context: server_tag
@@ -3028,6 +3026,7 @@ server-menu-header-reconnect-to-manage-this-server = Reconecte-se para gerenciar
 server-menu-header-server-menu = Menu do servidor
 # Context: leave_item
 server-menu-leave-item-leave-server = Sair do servidor
+server-menu-copy-id-item-copy-server-id = Copiar ID do servidor
 # Context: read_item
 server-menu-read-item-mark-as-read = Marcar como lido
 # Context: all_read_item
@@ -3107,6 +3106,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = P
     @todos · aplica-se a todos os membros do servidor
 # Context: list
 server-roles-list-delete-role = Excluir função
+server-roles-list-copy-role-id = Copiar ID do cargo
 # Context: list
 server-roles-list-edit-role = Editar função
 # Context: list
@@ -3495,6 +3495,10 @@ settings-appearance-settings-reset = Reiniciar
 settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Reinicie o Serein depois de alterar isso. Os temas podem personalizar efeitos enquanto ativados.
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = O tema ativo traz um sotaque próprio; ele assume o controle enquanto o tema está em uso.
+settings-desktop-colors = Cores da área de trabalho
+settings-desktop-colors-use = Usar cores da área de trabalho
+settings-desktop-colors-use-description = Segue a cor de destaque da área de trabalho e a paleta em ~/.config/serein/theme.json, atualizando ao vivo quando mudam.
+settings-desktop-colors-accent-takes-over = A área de trabalho define a cor de destaque; desative Usar cores da área de trabalho em Temas para escolher a sua.
 # Context: appearance_settings
 settings-appearance-settings-theme = Tema
 # Context: appearance_settings
@@ -4316,6 +4320,10 @@ voice-voice-processing-controls-open-microphone-mute-and-push-to-talk-still-appl
 # Context: voice_processing_controls
 voice-voice-processing-controls-push-to-talk = Empurre para falar
 # Context: voice_processing_controls
+voice-voice-processing-controls-confirm-before-switching-calls = Confirmar antes de trocar de chamada
+# Context: voice_processing_controls
+voice-voice-processing-controls-ask-before-leaving-your-current-call-to-join-another = Perguntar antes de sair da chamada atual para entrar em outra.
+# Context: voice_processing_controls
 voice-voice-processing-controls-reduce-speaker-audio-picked-up-by-your-microphone = Reduza o áudio do alto-falante captado pelo seu microfone.
 # Context: voice_processing_controls
 voice-voice-processing-controls-removes-keyboard-fan-and-room-noise-from-your-microphone = Remove o ruído do teclado, do ventilador e da sala do seu microfone.
@@ -4812,6 +4820,14 @@ text-menu-cut = Recortar
 text-menu-copy = Copiar
 text-menu-paste = Colar
 text-menu-select-all = Selecionar tudo
+# Context: text_menu
+spelling-no-suggestions = Nenhuma sugestão
+# Context: text_menu
+spelling-add-to-dictionary = Adicionar ao dicionário
+# Context: text_menu
+spelling-check-spelling = Corretor ortográfico
+# Context: text_menu
+spelling-languages = Idiomas
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } arquivo anexado
@@ -4948,3 +4964,28 @@ group-add-title = Adicionar amigos à DM
 group-add-subtitle = Escolha um amigo para adicionar a este grupo.
 group-add-full = Este grupo atingiu o limite de 10 pessoas.
 group-add-confirm = Adicionar amigo
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } mensagem bloqueada
+       *[other] { $count } mensagens bloqueadas
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } mensagem ignorada
+       *[other] { $count } mensagens ignoradas
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Mostrar mensagem
+       *[other] Mostrar mensagens
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Ocultar mensagem
+       *[other] Ocultar mensagens
+    }

@@ -4,7 +4,7 @@ Collected September 11, 2026 against the locked dependency graph at `11d0416`.
 Files below are unmodified copies from cached registry archives, the pinned egui checkout,
 or exact upstream commits identified by each released crate's `.cargo_vcs_info.json`.
 The egui workspace and font license files were rechecked unchanged against
-`c61b45f6570465f6445d6fc4251d1395db440223` on November 16, 2026.
+`41a2b3f6910861d61018ca7b57090827191f124a` on November 30, 2026.
 Registry archive SHA-256 values were matched to `Cargo.lock` before copying source archives.
 These supplements are bundled without dependency selection or coverage checks; this directory
 is not an assertion that every listed package belongs in every binary.
@@ -30,13 +30,13 @@ check. Older `objc2-*-LICENSE.txt` files contain the upstream MIT text.
 
 | File | Component(s) | Exact source | SHA-256 |
 | --- | --- | --- | --- |
-| `egui-LICENSE-MIT` | egui workspace 0.37.0 at c61b45f6570465f6445d6fc4251d1395db440223 | [upstream](https://github.com/emilk/egui/blob/c61b45f6570465f6445d6fc4251d1395db440223/LICENSE-MIT) | `95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c` |
-| `egui-LICENSE-APACHE` | egui workspace 0.37.0 at c61b45f6570465f6445d6fc4251d1395db440223 | [upstream](https://github.com/emilk/egui/blob/c61b45f6570465f6445d6fc4251d1395db440223/LICENSE-APACHE) | `8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90` |
-| `egui-fonts-Hack-Regular.txt` | epaint_default_fonts 0.36.2 | [upstream](https://github.com/emilk/egui/blob/c61b45f6570465f6445d6fc4251d1395db440223/crates/epaint_default_fonts/fonts/Hack-Regular.txt) | `47c0cccbeec7e8614548cc485588b28149e7874188df5f41b36efebcee285c87` |
-| `egui-fonts-OFL.txt` | epaint_default_fonts 0.36.2 | [upstream](https://github.com/emilk/egui/blob/c61b45f6570465f6445d6fc4251d1395db440223/crates/epaint_default_fonts/fonts/OFL.txt) | `6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2` |
-| `egui-fonts-UFL.txt` | epaint_default_fonts 0.36.2 | [upstream](https://github.com/emilk/egui/blob/c61b45f6570465f6445d6fc4251d1395db440223/crates/epaint_default_fonts/fonts/UFL.txt) | `2f0015108d68627bd788d313f529c21ff4da2c2c42a5e1f3883acc83480f9002` |
-| `egui-fonts-emoji-icon-font-mit-license.txt` | epaint_default_fonts 0.36.2 | [upstream](https://github.com/emilk/egui/blob/c61b45f6570465f6445d6fc4251d1395db440223/crates/epaint_default_fonts/fonts/emoji-icon-font-mit-license.txt) | `b9d2c1d909aa149996fd4c91dcb92b2362a04431640c1d200959da94caf8cde1` |
-| `egui-fonts-egui-icons.txt` | epaint_default_fonts 0.36.2 | [upstream](https://github.com/emilk/egui/blob/c61b45f6570465f6445d6fc4251d1395db440223/crates/epaint_default_fonts/fonts/egui-icons.txt) | `36dbbfd79d73974f864116879c17dd11559e1340277385f1ac52d8d29a5f5c79` |
+| `egui-LICENSE-MIT` | egui workspace 0.37.0 at 41a2b3f6910861d61018ca7b57090827191f124a | [upstream](https://github.com/emilk/egui/blob/41a2b3f6910861d61018ca7b57090827191f124a/LICENSE-MIT) | `95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c` |
+| `egui-LICENSE-APACHE` | egui workspace 0.37.0 at 41a2b3f6910861d61018ca7b57090827191f124a | [upstream](https://github.com/emilk/egui/blob/41a2b3f6910861d61018ca7b57090827191f124a/LICENSE-APACHE) | `8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90` |
+| `egui-fonts-Hack-Regular.txt` | epaint_default_fonts 0.36.2 | [upstream](https://github.com/emilk/egui/blob/41a2b3f6910861d61018ca7b57090827191f124a/crates/epaint_default_fonts/fonts/Hack-Regular.txt) | `47c0cccbeec7e8614548cc485588b28149e7874188df5f41b36efebcee285c87` |
+| `egui-fonts-OFL.txt` | epaint_default_fonts 0.36.2 | [upstream](https://github.com/emilk/egui/blob/41a2b3f6910861d61018ca7b57090827191f124a/crates/epaint_default_fonts/fonts/OFL.txt) | `6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2` |
+| `egui-fonts-UFL.txt` | epaint_default_fonts 0.36.2 | [upstream](https://github.com/emilk/egui/blob/41a2b3f6910861d61018ca7b57090827191f124a/crates/epaint_default_fonts/fonts/UFL.txt) | `2f0015108d68627bd788d313f529c21ff4da2c2c42a5e1f3883acc83480f9002` |
+| `egui-fonts-emoji-icon-font-mit-license.txt` | epaint_default_fonts 0.36.2 | [upstream](https://github.com/emilk/egui/blob/41a2b3f6910861d61018ca7b57090827191f124a/crates/epaint_default_fonts/fonts/emoji-icon-font-mit-license.txt) | `b9d2c1d909aa149996fd4c91dcb92b2362a04431640c1d200959da94caf8cde1` |
+| `egui-fonts-egui-icons.txt` | epaint_default_fonts 0.36.2 | [upstream](https://github.com/emilk/egui/blob/41a2b3f6910861d61018ca7b57090827191f124a/crates/epaint_default_fonts/fonts/egui-icons.txt) | `36dbbfd79d73974f864116879c17dd11559e1340277385f1ac52d8d29a5f5c79` |
 | `boringssl-LICENSE` | BoringSSL as bundled by btls-sys 0.5.6 | [upstream](https://docs.rs/crate/btls-sys/0.5.6/source/deps/boringssl/LICENSE) | `827c8d8fc207c2392794eef9e00fe246f9f61fdcc132556c275be3dd8c3cd97f` |
 | `option-ext-0.2.0.crate` | option-ext 0.2.0 | [upstream](https://static.crates.io/crates/option-ext/option-ext-0.2.0.crate) | `04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d` |
 | `hpke-rs-crypto-0.6.1.crate` | hpke-rs-crypto 0.6.1 | [upstream](https://static.crates.io/crates/hpke-rs-crypto/hpke-rs-crypto-0.6.1.crate) | `0a73a99d9008010d73289f41335a3f6e14fb8c04eaf60e9111b450463b1bbc7f` |
@@ -49,7 +49,7 @@ check. Older `objc2-*-LICENSE.txt` files contain the upstream MIT text.
 | `accesskit-1bbcf100-LICENSE-APACHE` | accesskit_consumer 0.35.0; accesskit_windows 0.32.1; accesskit_winit 0.32.2 | [upstream](https://raw.githubusercontent.com/AccessKit/accesskit/1bbcf100942bac96c2c3a4a91cb67b0b20201a24/LICENSE-APACHE) | `62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a` |
 | `accesskit-c88605b9-LICENSE-MIT` | accesskit_consumer 0.38.0; accesskit_macos 0.26.3 | [upstream](https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT) | `23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3` |
 | `accesskit-c88605b9-LICENSE-APACHE` | accesskit_consumer 0.38.0; accesskit_macos 0.26.3 | [upstream](https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-APACHE) | `62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a` |
-| `objc2-4fc083f1-LICENSE.txt` | block2 0.5.1; objc-sys 0.3.5; objc2 0.5.2 | [upstream](https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt) | `e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5` |
+| `objc2-4fc083f1-LICENSE.txt` | block2 0.5.1; objc-sys 0.3.5; objc2 0.5.3 (license unchanged at `5237cbf0`) | [upstream](https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt) | `e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5` |
 | `objc2-b4167b58-LICENSE.md` | block2 0.6.2 | [upstream](https://raw.githubusercontent.com/madsmtm/objc2/b4167b582b2f75f9a1be75495c41b765344fd03c/LICENSE.md) | `7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54` |
 | `clipboard-win-3b27cf2b-LICENSE` | clipboard-win 5.4.1 | [upstream](https://raw.githubusercontent.com/DoumanAsh/clipboard-win/3b27cf2bfd1adcfa6e0264eb51c1025ddaf0f342/LICENSE) | `c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566` |
 | `sample-97c3bb9b-LICENSE-MIT` | dasp_sample 0.11.0 | [upstream](https://raw.githubusercontent.com/rustaudio/sample/97c3bb9b2363c0b46ac1633858bf1054fd02a980/LICENSE-MIT) | `b1d6df41ed3aa96806e74c729444d7c121d90e6660a6aed01d298e03fde475a0` |
@@ -93,7 +93,7 @@ notices. Git-sourced egui uses the full revision recorded in its source links in
 - gl_generator 0.14.0: 1a95dfc23a2b4a9a2f5ab41d194f8bfda3cabec42af4e39f08c339eb2a0c124d
 - khronos_api 3.1.0: e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc
 - objc-sys 0.3.5: cdb91bdd390c7ce1a8607f35f3ca7151b65afc0ff5ff3b34fa350f7d7c7e4310
-- objc2 0.5.2: 46a785d4eeff09c14c487497c162e92766fbb3e4059a71840cecc03d9a50b804
+- objc2 0.5.3: 19d5490aaf8f1d7cf7688dfa9b0ce07900e168852c45cd2c03f534dfd27cfd0b
 - objc2 0.6.4: 3a12a8ed07aefc768292f076dc3ac8c48f3781c8f2d5851dd3d98950e8c5a89f
 - objc2-app-kit 0.2.2: e4e89ad9e3d7d297152b17d39ed92cd50ca8063a89a9fa569046d41568891eff
 - objc2-app-kit 0.3.2: d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c

@@ -132,31 +132,43 @@ impl Presentation {
 pub struct PlaybackFrame {
 	pub samples: crate::Frame,
 	pub presentation: Option<Presentation>,
-	// Stream invalidation must not discard participant speech already mixed in.
+	pub(crate) second_presentation: Option<Presentation>,
+	// Stream invalidation must not discard any other audio already mixed in.
 	pub(crate) mixed: bool,
 }
 impl PlaybackFrame {
-	pub(crate) fn mix(call: Option<crate::Frame>, stream: Option<Self>) -> Option<Self> {
-		let stream = stream.filter(|frame| {
+	pub(crate) fn mix(
+		call: Option<crate::Frame>,
+		streams: impl IntoIterator<Item = Self>,
+	) -> Option<Self> {
+		let mut mixed = call.map(Self::from);
+		for stream in streams.into_iter().filter(|frame| {
 			frame
 				.presentation
 				.as_ref()
 				.is_none_or(Presentation::is_current)
-		});
-		match (call, stream) {
-			(Some(mut samples), Some(stream)) => {
-				for (out, sample) in samples.iter_mut().zip(stream.samples) {
-					*out = (*out + sample).clamp(-1.0, 1.0);
+		}) {
+			if let Some(frame) = &mut mixed {
+				for (out, sample) in frame.samples.iter_mut().zip(stream.samples) {
+					*out += sample;
 				}
-				Some(Self {
-					samples,
-					presentation: stream.presentation,
-					mixed: true,
-				})
+				if frame.presentation.is_some() {
+					frame.second_presentation = stream.presentation;
+				} else {
+					frame.presentation = stream.presentation;
+				}
+				frame.mixed = true;
+			} else {
+				mixed = Some(stream);
 			}
-			(Some(samples), None) => Some(samples.into()),
-			(None, stream) => stream,
 		}
+		if let Some(frame) = mixed.as_mut().filter(|frame| frame.mixed) {
+			frame
+				.samples
+				.iter_mut()
+				.for_each(|sample| *sample = sample.clamp(-1.0, 1.0));
+		}
+		mixed
 	}
 }
 impl From<crate::Frame> for PlaybackFrame {
@@ -164,6 +176,7 @@ impl From<crate::Frame> for PlaybackFrame {
 		Self {
 			samples,
 			presentation: None,
+			second_presentation: None,
 			mixed: false,
 		}
 	}

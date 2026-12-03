@@ -106,7 +106,7 @@ optional = true
 
 [dependencies.egui]
 git = "https://github.com/emilk/egui"
-rev = "c61b45f6570465f6445d6fc4251d1395db440223"
+rev = "41a2b3f6910861d61018ca7b57090827191f124a"
 version = "0.37.0"
 default-features = false
 

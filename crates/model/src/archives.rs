@@ -53,17 +53,19 @@ impl Page {
 					&& matches!(
 						(kind, thread.kind),
 						(Kind::Public, 10 | 11) | (Kind::Private | Kind::JoinedPrivate, 12)
-					) && self.threads[..i].iter().all(|other| other.id != thread.id)
+					)
+					&& self.threads[..i].iter().all(|other| other.id != thread.id)
 					&& before.is_none_or(|cursor| match cursor {
 						Cursor::Id(id) => thread.id < id,
 						Cursor::Time(_) => true,
 					})
-			}) && (kind != Kind::JoinedPrivate
-			|| (self.threads.windows(2).all(|pair| pair[0].id > pair[1].id)
-				&& self.next.is_none_or(|cursor| {
-					self.threads
-						.last()
-						.is_some_and(|thread| cursor == Cursor::Id(thread.id))
-				})))
+			})
+			&& (kind != Kind::JoinedPrivate
+				|| (self.threads.windows(2).all(|pair| pair[0].id > pair[1].id)
+					&& self.next.is_none_or(|cursor| {
+						self.threads
+							.last()
+							.is_some_and(|thread| cursor == Cursor::Id(thread.id))
+					})))
 	}
 }
