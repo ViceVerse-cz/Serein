@@ -814,7 +814,8 @@ impl Voice {
 				negotiation_revision,
 			} if *request == pending.request && *channel == pending.channel => {
 				pending.negotiation_revision = *negotiation_revision;
-				let Some(endpoint) = endpoint.take() else {
+				let Some(endpoint) = endpoint.take().filter(|value| !value.trim().is_empty())
+				else {
 					pending.server = None;
 					let _ = token.take();
 					return None;
@@ -822,8 +823,19 @@ impl Voice {
 				let Some(token) = token.take() else {
 					return Some("Discord omitted the voice connection token");
 				};
+				let preview: String = endpoint
+					.split(['@', '?', '#'])
+					.next()
+					.unwrap_or("")
+					.chars()
+					.take(64)
+					.collect();
 				pending.server = Some((token, endpoint));
-				note(Level::Info, "voice server received", &[]);
+				note(
+					Level::Info,
+					"voice server received",
+					&[("endpoint", preview.into())],
+				);
 			}
 			_ => {}
 		}
