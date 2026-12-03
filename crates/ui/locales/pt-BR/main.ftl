@@ -1641,6 +1641,18 @@ keybinds-row-global = GLOBAL
 keybinds-side-modifier-needs-global = Ative Habilitar atalhos de teclado globais para usar esta tecla.
 # Context: row
 keybinds-row-reset = Reiniciar
+# Context: row
+keybinds-row-unbind = Remover atalho
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = Atalho
+# Context: shortcut_button
+keybinds-shortcut-button-recording = Gravando atalho
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = Atalho não atribuído
+# Context: shortcut_button
+keybinds-shortcut-label-recording = Pressione as teclas…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = Não atribuído
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Habilitar atalhos de teclado globais
 # Context: show_voice

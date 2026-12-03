@@ -1651,6 +1651,18 @@ keybinds-row-global = GLOBÁLNÍ
 keybinds-side-modifier-needs-global = Chcete-li použít tuto klávesu, zapněte Povolit globální klávesové zkratky.
 # Context: row
 keybinds-row-reset = Resetovat
+# Context: row
+keybinds-row-unbind = Zrušit přiřazení
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = Zkratka
+# Context: shortcut_button
+keybinds-shortcut-button-recording = Nahrávání zkratky
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = Nepřiřazená zkratka
+# Context: shortcut_button
+keybinds-shortcut-label-recording = Stiskněte klávesy…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = Nepřiřazeno
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Povolit globální klávesové zkratky
 # Context: show_voice
