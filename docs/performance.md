@@ -2354,7 +2354,8 @@ card fewer in the scene.
 
 Production macOS arm64 executable, built with Rust 1.100.1 and
 `cargo build --locked --release -p serein --no-default-features`: 89,643,456 bytes
-on `59925a0f` and 89,709,776 bytes with the shortcut (+66,320 bytes, +0.074%).
+on `59925a0f` and 89,709,776 bytes on the initial shortcut revision `fef4e02`
+(+66,320 bytes, +0.074%).
 The host lacked Xcode's `actool`, so installed and compressed package sizes were
 not measured. Synthetic Voice settings demos started on both builds; the short
 process samples do not establish an idle CPU or memory change.
