@@ -823,18 +823,22 @@ impl Voice {
 				let Some(token) = token.take() else {
 					return Some("Discord omitted the voice connection token");
 				};
-				let preview: String = endpoint
-					.split(['@', '?', '#'])
-					.next()
-					.unwrap_or("")
-					.chars()
-					.take(64)
-					.collect();
+				let has_scheme = endpoint.contains("://");
+				let has_slash = endpoint.contains('/');
+				let has_query = endpoint.contains('?');
+				let discord_media = endpoint.contains(".discord.media");
+				let len = endpoint.len();
 				pending.server = Some((token, endpoint));
 				note(
 					Level::Info,
 					"voice server received",
-					&[("endpoint", preview.as_str().into())],
+					&[
+						("len", len.into()),
+						("has_scheme", has_scheme.into()),
+						("has_slash", has_slash.into()),
+						("has_query", has_query.into()),
+						("discord_media", discord_media.into()),
+					],
 				);
 			}
 			_ => {}
