@@ -27,6 +27,13 @@ impl Codec {
 			Self::Av1 => 105,
 		}
 	}
+	pub fn rtx_payload(self) -> u8 {
+		match self {
+			Self::H264 => 102,
+			Self::H265 => 104,
+			Self::Av1 => 106,
+		}
+	}
 	pub fn available_h265() -> bool {
 		#[cfg(target_os = "linux")]
 		return platform::video::live::H264Decoder::new_h265_timed(Box::new(|_, _| {})).is_ok();
