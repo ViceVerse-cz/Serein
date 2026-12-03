@@ -110,6 +110,7 @@ mod profile_edit;
 mod reactions;
 mod reading;
 mod registered_games;
+mod safety_hub;
 pub mod screen;
 pub mod scroll;
 mod search;
