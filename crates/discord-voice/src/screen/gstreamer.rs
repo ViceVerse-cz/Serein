@@ -421,7 +421,7 @@ fn probe_av1_inner() -> bool {
 	}
 	let description = "videotestsrc num-buffers=3 ! \
 		video/x-raw,format=NV12,width=1280,height=720,framerate=30/1 ! \
-		vaav1enc key-int-max=2 hierarchical-level=1 ! av1parse ! \
+		vaav1enc rate-control=cbr bitrate=2000 key-int-max=2 hierarchical-level=1 ! av1parse ! \
 		video/x-av1,stream-format=obu-stream,alignment=tu ! \
 		appsink name=av1-probe max-buffers=2 sync=false";
 	let Ok(bin) = gst::parse::bin_from_description(description, true) else {
