@@ -10,13 +10,15 @@ size sums regular bundle files; archives use `ditto -c -k --keepParent`.
 The release `--no-default-features --features demo` builds opened
 `--demo --demo-settings=keybinds` at 1120×760 on Metal. After checking the visible
 page via accessibility, each run warmed for 5 s, then sampled parent-process CPU
-and resident memory with `ps` once a second for 10 s.
+and resident memory with `ps` once a second for 10 s. The after idle sample used
+`2894fd8`, before the isolated composer chord-precedence correction; the package
+figures are from the final build.
 
 | Metric | Baseline | After | Delta |
 | --- | ---: | ---: | ---: |
 | Executable | 89,406,112 B | 89,422,544 B | +16,432 B |
 | Installed bundle | 96,357,660 B | 96,374,092 B | +16,432 B |
-| Bundle ZIP | 62,960,819 B | 62,963,369 B | +2,550 B |
+| Bundle ZIP | 62,960,819 B | 62,963,295 B | +2,476 B |
 | Mean idle CPU | 0.05% | 0.00% | −0.05 percentage points |
 | Mean sampled RSS | 142.38 MiB | 142.86 MiB | +0.48 MiB |
 | Peak sampled RSS | 144.50 MiB | 144.95 MiB | +0.45 MiB |
