@@ -800,7 +800,7 @@ pub(super) fn run(
 									);
 									break;
 								};
-								let Some((has_sequence, leading_sequence, header)) =
+								let Some((has_sequence, leading_sequence, header, obus)) =
 									av1_sequence_header(&map)
 								else {
 									disable_av1(
@@ -838,6 +838,7 @@ pub(super) fn run(
 										.checked_add(cached_sequence_header.len())
 										.filter(|size| {
 											!cached_sequence_header.is_empty()
+												&& obus < 256
 												&& *size <= MAX_ENCODED_BYTES
 										})
 									else {
@@ -1001,9 +1002,10 @@ fn av1_obu(data: &[u8]) -> Option<(u8, usize)> {
 	data.get(..end)?;
 	Some((kind, end))
 }
-/// Return the last complete sequence-header OBU, if it fits the cache bound. Inspect has
+/// Return the last complete sequence-header OBU, if it fits the cache bound, with
+/// whether a header exists, whether it leads, and the unit's OBU count. Inspect has
 /// already validated the temporal unit; this scan retains only the bounded original OBU.
-fn av1_sequence_header(mut data: &[u8]) -> Option<(bool, bool, Option<&[u8]>)> {
+fn av1_sequence_header(mut data: &[u8]) -> Option<(bool, bool, Option<&[u8]>, usize)> {
 	let mut count = 0;
 	let mut first = true;
 	let mut first_kind = None;
@@ -1031,7 +1033,7 @@ fn av1_sequence_header(mut data: &[u8]) -> Option<(bool, bool, Option<&[u8]>)> {
 		data = data.get(end..)?;
 		first = false;
 	}
-	(count > 0).then_some((found, leading, cached))
+	(count > 0).then_some((found, leading, cached, count))
 }
 
 /// How long a portal stream's new size must hold before the capture is re-fitted to it.
