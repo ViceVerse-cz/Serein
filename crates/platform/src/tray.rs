@@ -13,13 +13,17 @@ pub enum Event {
 	ToggleDeafen = 32,
 	/// Leave the call this device is in.
 	Disconnect = 64,
+	Restart = 128,
 }
 
 impl Event {
 	/// Whether the window comes forward for this event; voice actions work from the tray alone.
 	#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 	fn restores(self) -> bool {
-		matches!(self, Self::Show | Self::Quit | Self::Unavailable)
+		matches!(
+			self,
+			Self::Show | Self::Quit | Self::Restart | Self::Unavailable
+		)
 	}
 }
 
@@ -134,6 +138,7 @@ impl MenuState {
 			enabled: self.call.is_some(),
 		});
 		rows.push(Row::Separator);
+		rows.push(action("Restart Serein", Event::Restart));
 		rows.push(action("Quit Serein", Event::Quit));
 		rows
 	}
@@ -184,6 +189,7 @@ impl Events {
 	fn take(&self) -> Option<Event> {
 		let event = [
 			Event::Quit,
+			Event::Restart,
 			Event::Unavailable,
 			Event::Show,
 			Event::ToggleMute,
@@ -256,6 +262,7 @@ mod native {
 	const MUTE: usize = 3;
 	const DEAFEN: usize = 4;
 	const DISCONNECT: usize = 5;
+	const RESTART: usize = 6;
 	const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
 	const UNAVAILABLE: &str = "The Windows tray is unavailable. The window will remain accessible.";
 	const ATLAS: &[u8] = include_bytes!("../../../assets/icons/atlas.png");
@@ -536,6 +543,7 @@ mod native {
 							let id = match event {
 								Event::Show => SHOW,
 								Event::Quit => QUIT,
+								Event::Restart => RESTART,
 								Event::ToggleMute => MUTE,
 								Event::ToggleDeafen => DEAFEN,
 								Event::Disconnect => DISCONNECT,
@@ -594,6 +602,7 @@ mod native {
 			if let Some(event) = match command {
 				SHOW => Some(Event::Show),
 				QUIT => Some(Event::Quit),
+				RESTART => Some(Event::Restart),
 				MUTE => Some(Event::ToggleMute),
 				DEAFEN => Some(Event::ToggleDeafen),
 				DISCONNECT => Some(Event::Disconnect),

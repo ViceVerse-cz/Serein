@@ -10,6 +10,10 @@ pub struct Snapshot {
 	pub restricted_guilds: Vec<Id>,
 	pub default_filter_requests: bool,
 	pub unfiltered_guilds: Vec<Id>,
+	/// Servers that do not see this account's activity.
+	pub activity_restricted_guilds: Vec<Id>,
+	/// Servers whose members cannot join this account's activity.
+	pub activity_joining_restricted_guilds: Vec<Id>,
 	pub friend_source_flags: u32,
 	pub personalized_requests: bool,
 	pub game_friend_dms: bool,
@@ -24,6 +28,8 @@ impl Default for Snapshot {
 			restricted_guilds: Vec::new(),
 			default_filter_requests: true,
 			unfiltered_guilds: Vec::new(),
+			activity_restricted_guilds: Vec::new(),
+			activity_joining_restricted_guilds: Vec::new(),
 			friend_source_flags: 14,
 			personalized_requests: true,
 			game_friend_dms: true,
@@ -42,19 +48,39 @@ impl Snapshot {
 			self.unfiltered_guilds.binary_search(&id).is_err()
 		})
 	}
+	pub fn share_activity(&self, guild: Id) -> bool {
+		self.activity_restricted_guilds
+			.binary_search(&guild)
+			.is_err()
+	}
+	pub fn activity_joining(&self, guild: Id) -> bool {
+		self.activity_joining_restricted_guilds
+			.binary_search(&guild)
+			.is_err()
+	}
+	pub fn guild_lists(&self) -> [&Vec<Id>; 4] {
+		[
+			&self.restricted_guilds,
+			&self.unfiltered_guilds,
+			&self.activity_restricted_guilds,
+			&self.activity_joining_restricted_guilds,
+		]
+	}
 	pub fn valid(&self) -> bool {
-		[&self.restricted_guilds, &self.unfiltered_guilds]
-			.into_iter()
-			.all(|ids| {
-				ids.len() <= MAX_GUILDS
-					&& ids.capacity() <= MAX_GUILDS
-					&& ids.iter().all(|id| id.0 != 0)
-					&& ids.windows(2).all(|v| v[0] < v[1])
-			})
+		self.guild_lists().into_iter().all(|ids| {
+			ids.len() <= MAX_GUILDS
+				&& ids.capacity() <= MAX_GUILDS
+				&& ids.iter().all(|id| id.0 != 0)
+				&& ids.windows(2).all(|v| v[0] < v[1])
+		})
 	}
 	pub fn bytes(&self) -> usize {
 		std::mem::size_of::<Self>()
-			+ (self.restricted_guilds.capacity() + self.unfiltered_guilds.capacity())
+			+ self
+				.guild_lists()
+				.into_iter()
+				.map(Vec::capacity)
+				.sum::<usize>()
 				* std::mem::size_of::<Id>()
 	}
 }
@@ -67,6 +93,8 @@ pub enum Change {
 	AllowGuildDms(Id, bool),
 	DefaultFilterRequests(bool),
 	FilterGuildRequests(Id, bool),
+	ShareGuildActivity(Id, bool),
+	GuildActivityJoining(Id, bool),
 	Everyone(bool),
 	FriendsOfFriends(bool),
 	ServerMembers(bool),
@@ -90,7 +118,10 @@ impl Change {
 				guilds.capacity() <= MAX_GUILDS && guilds.iter().all(|id| id.0 != 0)
 			}
 			Self::SpamFilter(v) | Self::GameDms(v) => (1..=3).contains(v),
-			Self::AllowGuildDms(id, _) | Self::FilterGuildRequests(id, _) => id.0 != 0,
+			Self::AllowGuildDms(id, _)
+			| Self::FilterGuildRequests(id, _)
+			| Self::ShareGuildActivity(id, _)
+			| Self::GuildActivityJoining(id, _) => id.0 != 0,
 			_ => true,
 		}
 	}
@@ -115,11 +146,15 @@ impl Change {
 			Self::SpamFilter(v) => value.spam_filter = *v,
 			Self::DefaultAllowDms(v) => value.default_allow_dms = *v,
 			Self::DefaultFilterRequests(v) => value.default_filter_requests = *v,
-			Self::AllowGuildDms(id, allow) | Self::FilterGuildRequests(id, allow) => {
-				let ids = if matches!(self, Self::AllowGuildDms(..)) {
-					&mut value.restricted_guilds
-				} else {
-					&mut value.unfiltered_guilds
+			Self::AllowGuildDms(id, allow)
+			| Self::FilterGuildRequests(id, allow)
+			| Self::ShareGuildActivity(id, allow)
+			| Self::GuildActivityJoining(id, allow) => {
+				let ids = match self {
+					Self::AllowGuildDms(..) => &mut value.restricted_guilds,
+					Self::FilterGuildRequests(..) => &mut value.unfiltered_guilds,
+					Self::ShareGuildActivity(..) => &mut value.activity_restricted_guilds,
+					_ => &mut value.activity_joining_restricted_guilds,
 				};
 				ids.retain(|v| v != id);
 				if !allow {

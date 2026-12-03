@@ -77,7 +77,8 @@ impl MessagingUi {
 				if command.is_none()
 					&& !selected.is_some_and(|channel| {
 						channel.guild.is_none()
-							&& channel.kind == 1 && channel.recipients.len() == 1
+							&& channel.kind == 1
+							&& channel.recipients.len() == 1
 							&& channel.recipients[0].id == user
 					}) {
 					return Err("Opening this direct conversation is no longer available".into());

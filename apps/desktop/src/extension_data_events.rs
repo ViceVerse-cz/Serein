@@ -43,7 +43,9 @@ impl Changes {
 			}
 			Event::Resumed => changes.1 = Some(true),
 			Event::Disconnected => changes.1 = Some(false),
-			Event::ProfileEdited { user, .. } | Event::Profile { user, .. }
+			Event::ProfileEdited { user, .. }
+			| Event::ServerProfileEdited { user, .. }
+			| Event::Profile { user, .. }
 				if state.user.as_ref().is_some_and(|own| own.id == *user) =>
 			{
 				changes.0[0] = true;
@@ -208,7 +210,8 @@ impl Changes {
 		if changes.0[5] {
 			let ordinary = |m: &model::Message| {
 				state.selected == Some(m.channel)
-					&& !m.ephemeral && m.flags & 64 == 0
+					&& !m.ephemeral
+					&& m.flags & 64 == 0
 					&& m.author.id.0 != 0
 					&& !state.timeline.is_deleted(m.id)
 			};
@@ -252,24 +255,28 @@ impl Changes {
 		}
 		if let Event::UserAction(event) = &envelope.event {
 			use client_core::user_actions::Event::*;
-			changes.0[6] |=
-				matches!(
-					event,
-					Requests(_)
-						| Request { .. } | FriendProfile(_)
-						| Friends(_) | Friend { .. }
-						| Restrictions(_) | Restriction { .. }
-						| Relationships(_) | Relationship { .. }
-						| Nicknames(_) | Nickname { .. }
-						| Written {
-							action: client_core::user_actions::Action::AddFriend { .. }
-								| client_core::user_actions::Action::ResolveFriend { .. }
-								| client_core::user_actions::Action::ProfileFriend { .. }
-								| client_core::user_actions::Action::Nickname { .. }
-								| client_core::user_actions::Action::Block { .. },
-							..
-						}
-				);
+			changes.0[6] |= matches!(
+				event,
+				Requests(_)
+					| Request { .. }
+					| FriendProfile(_)
+					| Friends(_)
+					| Friend { .. }
+					| Restrictions(_)
+					| Restriction { .. }
+					| Relationships(_)
+					| Relationship { .. }
+					| Nicknames(_)
+					| Nickname { .. }
+					| Written {
+						action: client_core::user_actions::Action::AddFriend { .. }
+							| client_core::user_actions::Action::ResolveFriend { .. }
+							| client_core::user_actions::Action::ProfileFriend { .. }
+							| client_core::user_actions::Action::Nickname { .. }
+							| client_core::user_actions::Action::Block { .. },
+						..
+					}
+			);
 		}
 		changes
 	}

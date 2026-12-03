@@ -57,6 +57,7 @@ general-custom-title-bar = 自定义标题列
 general-custom-title-bar-description = 以 Serein 自己的 GTK 4 风格标题列取代系统标题列。
 general-hide-title-bar = 隐藏 Serein 标题列
 general-hide-title-bar-description = 改用系统标题列与窗口按钮。
+general-hide-title-bar-driver-required = 在使用 Intel OpenGL 的 Windows 上必须开启，窗口内容才能与边框对齐。
 general-keep-menu-bar = 让 Serein 留在菜单栏
 general-keep-system-tray = 让 Serein 留在系统托盘
 general-menu-bar-description = 关闭窗口后 Serein 留在菜单栏。要结束请从菜单中选离开。
@@ -65,6 +66,9 @@ general-windows-tray-description = 关闭窗口后 Serein 留在通知区域。�
 general-tray-unavailable = 此平台没有系统托盘可用。
 general-graphics = 图形
 general-render-with = 渲染方式
+general-graphics-api = 图形 API
+general-graphics-api-description = 重启 Serein 后生效。如果所选 API 无法绘制此窗口，将改用“自动”。
+general-graphics-api-env-override = 本次启动的 API 由 WGPU_BACKEND 决定。移除该环境变量后才会使用此设置。
 general-gpu-restart = 下次启动 Serein 时生效。
 general-gpu-current-prefix = 目前绘制使用
 general-steady-refresh-rate = 固定刷新率
@@ -92,6 +96,8 @@ your-account = 你的账号
 reconnecting = 重新连接中…
 hide-chat = 隐藏聊天
 show-chat = 显示聊天
+guild-folders-mentions-above = 跳转到上方的未读提及
+guild-folders-mentions-below = 跳转到下方的未读提及
 settings-text-sizes = 文字大小
 settings-text-size-chat = 聊天消息
 settings-text-size-channels = 频道列表
@@ -338,6 +344,13 @@ attachments-viewer-cancel = 取消
 attachments-viewer-downloads-are-disabled-for-synthetic-attachments = 合成附件已禁用下载
 # Context: viewer
 attachments-viewer-open-in-browser = 在浏览器打开
+attachments-viewer-zoom-in = 放大
+attachments-viewer-more = 更多
+attachments-viewer-copy-media-link = 复制媒体链接
+attachments-viewer-view-details = 查看详细信息
+attachments-viewer-filename = 文件名
+attachments-viewer-size = 大小
+attachments-viewer-copy-attachment-id = 复制附件 ID
 # Context: viewer
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = 滚轮缩放 · 拖拽平移 · 双击重置
 
@@ -916,6 +929,8 @@ emoji-picker-popup-this-server-s-emoji-list-is-not-loaded-yet = 这个服务器�
 emoji-picker-search-emoji = 寻找最合适的表情符号
 # Context: popup
 emoji-picker-search-emoji-label = 以名称搜索表情符号
+emoji-picker-search-favorites = 搜索收藏
+emoji-picker-search-favorites-label = 搜索收藏的 GIF
 # Context: popup
 emoji-picker-search-gifs-label = 在 KLIPY 搜索 GIF
 # Context: popup
@@ -946,12 +961,19 @@ extensions-ui-card-body-apply-this-installed-theme-to-the-app = 将这个已安�
 extensions-ui-card-body-by = 作者
 # Context: card_body
 extensions-ui-card-body-cleanup-pending = 待清理
+extensions-ui-card-body-details = 详细信息
 # Context: card_body
 extensions-ui-card-body-enabled = 已启用
 # Context: card_body
 extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = 完成移除这个扩展及其本机数据。
 # Context: card_body
 extensions-ui-card-body-open-tool = 开启工具
+# Context: card_body
+extensions-ui-card-body-ungrouped = 不分组显示条目
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = 将此扩展的条目直接放在菜单、消息工具栏和输入栏中，而不是放在 Extensions 或 Tools 中它的名称下。
+# Context: settings
+extensions-ui-plugin-bar-left = 扩展按钮放在输入栏左侧
 # Context: card_body
 extensions-ui-card-body-plugin = 扩展
 # Context: card_body
@@ -968,8 +990,6 @@ extensions-ui-card-body-update = 更新
 extensions-ui-composer-menu-tools = 工具
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = 要全部允许下列权限才能继续。
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = 允许这个扩展
 # Context: consent_modal
 extensions-ui-consent-modal-by = 作者
 # Context: consent_modal
@@ -994,19 +1014,48 @@ extensions-ui-consent-modal-unreviewed = 未审阅
 extensions-ui-consent-modal-unreviewed-package-its-source-has-not-been-reviewed-for-the = 未审阅的套件 — 目录尚未审阅其源代码。
 # Context: consent_modal
 extensions-ui-consent-modal-view-source = 检视源代码
+extensions-ui-details-modal-author = 作者
+extensions-ui-details-modal-capabilities = 权限
+extensions-ui-details-modal-disable = 停用扩展
+extensions-ui-details-modal-license = 许可证
+extensions-ui-details-modal-no-capabilities = 未请求任何权限。
+extensions-ui-details-modal-no-description = 未提供说明。
+extensions-ui-details-modal-no-panel-actions = 此扩展未声明任何面板设置或工具。
+extensions-ui-details-modal-package-information-and-native-tools = 套件详细信息与原生设置。
+extensions-ui-details-modal-plugin-id = 扩展 ID
+extensions-ui-details-modal-review-enable = 审阅并启用
+extensions-ui-details-modal-retry-cleanup = 重试清理
+extensions-ui-details-modal-version = 版本
+extensions-ui-section-available = 可用
+emoji-copy-markup = 复制表情符号代码
+attachments-search-image-with = 以图搜图
+extensions-ui-settings-title = { $name } 设置
+extensions-ui-settings-open = 设置
+extensions-ui-settings-loading = 正在加载设置…
+extensions-ui-settings-failed = 无法加载这些设置。
+extensions-ui-settings-retry = 重试
+extensions-ui-settings-placement = 位置
+extensions-ui-consent-modal-allowed-count = 已允许 { $granted }/{ $total } 项
+extensions-ui-status-disabled = 未启用
+extensions-ui-details-modal-information = 信息
+extensions-ui-details-modal-size = 下载大小
+extensions-ui-details-modal-checksum = SHA-256
+extensions-ui-details-modal-source = 源代码
+extensions-ui-tag-appearance = 外观
+extensions-ui-tag-voice = 语音
+extensions-ui-tag-messages = 消息
+extensions-ui-tag-composer = 输入框
+extensions-ui-tag-servers = 服务器
+extensions-ui-tag-friends = 好友
+extensions-ui-tag-notifications = 通知
+extensions-ui-tag-activity = 活动
+extensions-ui-tag-network = 网络
+extensions-ui-tag-menus = 菜单
+extensions-ui-tag-utility = 实用工具
 # Context: preview_image
 extensions-ui-preview-image-preview = 预览
 # Context: preview_image
 extensions-ui-preview-image-view-preview = 检视预览
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = 关闭预览
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = 作者预览
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = 消息被删除的范例外观
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = 选图后会以图片附件送出。
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = 不可用的表情符号与贴纸会改用图片附件。
 # Context: settings
 extensions-ui-settings-no-extensions-yet = 还没有扩展
 # Context: settings
@@ -1047,8 +1096,6 @@ extensions-ui-theme-preview-bar-theme-preview = 主题预览
 extensions-ui-toolbar-checking-for-packages-and-updates = 正在检查套件与更新
 # Context: toolbar
 extensions-ui-toolbar-clear-search = 清除搜索
-# Context: toolbar
-extensions-ui-toolbar-dismiss = 忽略
 # Context: toolbar
 extensions-ui-toolbar-import-theme = 导入主题…
 # Context: toolbar
@@ -1488,6 +1535,11 @@ invites-show-invite-expired-or-invalid = 邀请链接已过期或无效
 invites-show-invite-unavailable = 邀请链接不可用
 # Context: show
 invites-show-join = 加入
+invites-show-join-voice = 加入语音
+invites-show-no-one-in-voice = 目前没有人在语音中
+invites-show-in-voice = { $count } 人在语音中
+invites-show-members-see-voice = 只有服务器成员才能看到谁在语音中
+invites-show-established = 创建于 { $date }
 # Context: show
 invites-show-joining = 加入中…
 # Context: show
@@ -1590,6 +1642,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = 自定义绑定
 # Context: row
 keybinds-row-global = 全局
+keybinds-side-modifier-needs-global = 请先开启“启用全局快捷键”才能使用此按键。
 # Context: row
 keybinds-row-reset = 重置
 # Context: show_voice
@@ -2098,6 +2151,29 @@ profile-edit-show-saved-in-preview = 已保存于预览
 profile-edit-show-saving-profile = 正在保存个人资料…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = 你有尚未保存的变更。
+profile-edit-scope-main = 主个人资料
+profile-edit-scope-server = 服务器个人资料
+profile-edit-server-choose-server = 选择服务器
+profile-edit-server-no-servers = 还没有服务器
+profile-edit-server-no-servers-detail = 加入服务器后即可自定义该服务器的个人资料。
+profile-edit-server-nickname = 服务器昵称
+profile-edit-server-nickname-hint = 留空则使用你的显示名称。
+profile-edit-server-nickname-no-permission = 你没有权限在此服务器更改昵称。
+profile-edit-server-picture = 服务器头像
+profile-edit-server-picture-remove-hint = 保存后，你的服务器头像将改用主头像。
+profile-edit-server-pronouns-hint = 留空则使用主个人资料中的代词。
+profile-edit-server-about-me-hint = 留空则使用主个人资料中的“关于我”。
+profile-edit-server-nitro-hint = 在 Discord 上，服务器头像、代词和“关于我”可能需要 Nitro。
+profile-edit-server-loading = 正在加载你的服务器个人资料…
+profile-edit-server-reload = 重新加载服务器个人资料
+profile-edit-server-saving = 正在保存服务器个人资料…
+profile-edit-server-saved = 服务器个人资料已保存
+profile-edit-server-reconnect = 请重新连接后保存服务器个人资料。
+profile-edit-server-invalid = 请检查字符上限并移除控制字符。昵称不能只含空格。
+profile-edit-server-discard-title = 要放弃未保存的服务器个人资料变更吗？
+profile-edit-server-discard-detail = 切换服务器会放弃你在当前服务器上未保存的编辑。
+profile-edit-server-discard-confirm = 放弃并切换
+profile-edit-server-discard-cancel = 继续编辑
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2156,6 +2232,7 @@ profiles-show-note-only-you = 仅自己可见
 profiles-more-menu-copy-webhook-id = 复制 Webhook ID
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = 编辑朋友昵称
+profiles-more-menu-edit-main-profile = 编辑主个人资料
 # Context: more_menu
 profiles-more-menu-mute = 静音
 # Context: more_menu
@@ -2183,6 +2260,7 @@ profiles-show-about-me = 关于我
 profiles-show-copy-webhook-id = 复制 Webhook ID
 # Context: show
 profiles-show-edit-profile = 编辑个人资料
+profiles-show-edit-server-profile = 编辑服务器个人资料
 # Context: show
 profiles-show-loading-profile = 正在加载个人资料…
 # Context: show
@@ -2256,6 +2334,10 @@ reading-chat-reading-settings-confirm-before-opening-links = 开启链接前先�
 reading-chat-reading-settings-hide-image-and-gif-links = 隐藏图片与 GIF 链接
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = 已显示图片或 GIF 预览时，隐藏独立链接。
+reading-chat-reading-settings-hide-blocked-messages = 隐藏已屏蔽用户的消息
+reading-chat-reading-settings-hide-blocked-messages-description = 默认情况下，已屏蔽用户的消息会折叠为一行“已屏蔽的消息”。开启后，此设备上将完全移除这些行。消息仍保留在 Discord 上，已读/未读状态也不会改变。
+reading-chat-reading-settings-hide-ignored-messages = 同时隐藏已忽略用户的消息
+reading-chat-reading-settings-hide-ignored-messages-description = 将已忽略用户的消息也完全移除，而不是折叠为一行“已忽略的消息”。关系状态未知时，消息不会被隐藏或折叠。
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = 链接
 # Context: chat_reading_settings
@@ -2268,6 +2350,9 @@ reading-chat-reading-settings-reset-chat = 重置聊天设置
 reading-chat-reading-settings-scrolling = 滚动
 # Context: chat_reading_settings
 reading-chat-reading-settings-scrolling-speed = 滚动速度
+reading-chat-reading-settings-show-server-tags = 在聊天中显示服务器标签
+reading-chat-reading-settings-show-server-tags-description = 在消息中的名字旁显示对方佩戴的服务器标签。
+reading-chat-reading-settings-show-server-tags-hidden-everywhere = 已关闭，因为“外观 › 服务器标签”已关闭。
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = 平顺滚动
 # Context: chat_reading_settings
@@ -2346,6 +2431,41 @@ screen-source-list-no-screens-or-windows-are-available-yet = 还没有可用的�
 search-filters-choices-any = 全部
 # Context: show
 search-filters-show-add-date = +  新增日期
+search-date-heading = 日期
+search-date-help = 消息的发送时间
+search-date-before = 早于
+search-date-after = 晚于
+search-date-during = 当天
+search-date-remove = 移除日期
+search-date-previous-month = 上个月
+search-date-next-month = 下个月
+search-date-invalid = 请选择 2015 年 1 月 1 日之后的日期。
+search-date-invalid-range = “晚于”的日期必须早于“早于”的日期。
+search-date-month-year =
+    { $count ->
+        [1] { $year }年1月
+        [2] { $year }年2月
+        [3] { $year }年3月
+        [4] { $year }年4月
+        [5] { $year }年5月
+        [6] { $year }年6月
+        [7] { $year }年7月
+        [8] { $year }年8月
+        [9] { $year }年9月
+        [10] { $year }年10月
+        [11] { $year }年11月
+        *[12] { $year }年12月
+    }
+search-date-weekday =
+    { $count ->
+        [0] 日
+        [1] 一
+        [2] 二
+        [3] 三
+        [4] 四
+        [5] 五
+        *[6] 六
+    }
 # Context: show
 search-filters-show-any = 全部
 # Context: show
@@ -3932,6 +4052,7 @@ timeline-message-actions-mark-unread = 标为未读
 timeline-message-actions-pin-message = 置顶消息
 # Context: message_actions
 timeline-message-actions-reply = 回复
+timeline-message-actions-translate = 翻译（在浏览器中打开）
 # Context: message_actions
 timeline-message-actions-unpin-message = 取消置顶消息
 # Context: message_actions
@@ -4172,6 +4293,8 @@ video-show-player-seek-video = 拖拽视频进度
 video-show-player-video = 视频
 # Context: show_player
 video-show-player-video-volume = 视频音量
+video-show-player-mute = 静音
+video-show-player-unmute = 取消静音
 
 ## crates/ui/src/voice.rs
 # Context: call_bar
@@ -4270,6 +4393,12 @@ voice-voice-card-section-dismiss-call = 关闭通话
 voice-voice-card-section-reconnect-attempt = { $reason } · 第 { $attempt } 次尝试，共 { $total } 次
 # Context: voice_card_section
 voice-voice-card-section-reconnecting = 正在重新连接…
+voice-connection-title = 连接
+voice-connection-ping-value = { $millis } ms
+voice-connection-ping-pending = 正在等待首次延迟测量…
+voice-connection-average-ping = 平均延迟：{ $value }
+voice-connection-last-ping = 最近延迟：{ $value }
+voice-connection-ping-description = 到语音信令服务器的往返时间。
 # Context: voice_card_section
 voice-voice-card-section-microphone-unavailable-a-still-connected-choose-another-input-in-audio = 麦克风不可用 · 仍保持连接。请在音频设置改选其他输入。
 # Context: voice_channel_button
@@ -4292,6 +4421,10 @@ voice-voice-participant-deafened-by-server = 被服务器关掉扬声器
 voice-voice-participant-menu-mute = 静音
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = 重置音量
+voice-server-mute = 服务器静音
+voice-server-unmute = 取消服务器静音
+voice-move-to = 移动到
+voice-disconnect-member = 断开连接
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = 只在你这台设备上让这个人安静，不影响其他人。
 # Context: voice_participant_menu
@@ -4725,6 +4858,13 @@ settings-convert-emoticons = 自动把消息中的颜文字转成表情符号
 settings-convert-emoticons-description = 发送或编辑消息时，把 :) 这类独立颜文字转成 🙂。代码和链接不变。
 settings-preload-on-hover = 悬停时预加载
 settings-preload-on-hover-description = 指针停留在对话、个人资料或 GIF 选择器上时预先加载，打开时即刻显示。使用与打开相同的请求，每类每分钟最多 12 次。
+settings-auto-idle = 离开时自动设为闲置
+settings-auto-idle-description = 在下方设定的时间内没有键盘或鼠标输入，或锁定电脑时，立即显示为闲置。语音通话期间不会生效。
+settings-idle-after = 闲置等待时间
+settings-idle-after-minutes =
+    { $count ->
+       *[other] { $count } 分钟
+    }
 
 profiles-board = 看板
 profiles-board-unavailable = 这个个人资料的看板无法使用。
@@ -4921,6 +5061,15 @@ text-menu-cut = 剪切
 text-menu-copy = 复制
 text-menu-paste = 粘贴
 text-menu-select-all = 全选
+# Context: text_menu
+spelling-no-suggestions = 没有拼写建议
+# Context: text_menu
+spelling-add-to-dictionary = 添加到词典
+# Context: text_menu
+spelling-check-spelling = 拼写检查
+# Context: text_menu
+spelling-languages = 语言
+spelling-unavailable = 不可用（取消勾选后重新勾选以重试）
 # Context: media_box
 forum-composer-attached-files = 已附加 { $count } 个文件
 forum-composer-remove-file = 移除 { $file }
@@ -5001,11 +5150,23 @@ profiles-private-profile = 私密资料
 profiles-private-notice = { $name } 的个人资料是私密的，部分信息已隐藏。添加为好友即可查看更多。
 settings-cosmetics-name-styles = 名称样式
 settings-cosmetics-name-styles-description = Nitro 显示名称的字体、颜色和特效。
+settings-cosmetics-all = 显示所有装饰
+settings-cosmetics-all-description = 一次控制下方所有项目。关闭后，渐变名称也会以单一颜色显示。
+settings-cosmetics-gradient-names = 渐变名称
+settings-cosmetics-gradient-names-description = 混合多种颜色的身份组和 Nitro 名称。关闭时以其第一种颜色显示。
+settings-cosmetics-clan-tags = 服务器标签
+settings-cosmetics-clan-tags-description = 在个人资料、成员列表和消息中，显示在名字旁的服务器标签。
 search-overlays-message-contains = 消息包含
 search-overlays-no-matching-content-types = 没有匹配的内容类型
 search-overlays-history = 历史记录
 search-overlays-clear-history = 清除搜索历史
+game-mentions-loading = 正在加载游戏…
+game-mentions-header = 匹配 @{ $query } 的游戏
+game-mentions-unavailable = 游戏不可用。
+game-mentions-empty = 没有匹配的游戏。
+game-mentions-retry = 重试
 main-sign-in-rate-limited-detail = Discord 正在限制此次登录。请稍候再试。过早重试可能会延长等待时间。
+typing-badge-typing = 正在输入…
 
 # New message
 new-message-title = 新私信
@@ -5015,6 +5176,58 @@ new-message-hint = 添加好友以开始私信或群组。
 new-message-no-people-found = 没有匹配的结果。
 new-message-create = 创建消息
 new-message-cancel = 取消
+setup-appearance-title = 打造你的风格
+setup-appearance-body = 模式和颜色在选择时立即生效
+setup-window-title = 透明窗口
+setup-window-body = 让桌面透过 Serein 的面板显示出来
+setup-window-transparency-description = 开启期间，主题可以调整这个效果。
+setup-window-restart = 开启或关闭透明效果需要重启 Serein。你的选择已保存。
+setup-desktop-title = 桌面集成
+setup-desktop-body = Serein 是否随电脑启动，以及标题栏和系统托盘
+setup-profiles-title = 个人资料装饰
+setup-profiles-body = 此设备在用户及其名称周围显示哪些装饰
+setup-chat-title = 聊天显示
+setup-chat-body = 文字大小、消息间距和每条消息上的时间
+setup-notifications-title = 通知方式
+setup-notifications-body = 你不在 Serein 时收到消息，Serein 该如何提醒你
+setup-notifications-desktop-description = 私信和提及会显示横幅通知。可在服务器和频道的菜单中进一步调整。
+setup-notifications-sounds = 通知音效
+setup-notifications-sounds-description = 消息、通话和语音音效。可在设置中逐一选择。
+setup-voice-title = 你的麦克风
+setup-voice-body = 你在通话中的声音效果。设备和音量可在设置中调整。
+setup-voice-noise-description = 在声音传出麦克风前过滤键盘、风扇和室内噪音。
+setup-later-in-settings = 以上内容都可以在设置中修改
+setup-back = 返回
+setup-skip = 跳过
+setup-continue = 继续
+setup-done = 完成
+setup-run-again = 重新运行首次设置
+setup-run-again-description = 再次设置外观、窗口、桌面、装饰、聊天、通知和语音。
+setup-run-again-action = 开始
+mention-shortcut-silent = @silent — 发送时不推送通知
+mention-shortcut-time = @time — 选择时间戳
+message-silent-indicator = 静默
+message-silent-hint = 不会发送推送和桌面通知。提及标记仍会显示。
+timestamp-picker-title = 插入时间戳
+timestamp-picker-date = 日期（YYYY-MM-DD）
+timestamp-picker-clock = 时间（HH:MM:SS）
+timestamp-picker-offset = UTC 偏移（±HH:MM）
+timestamp-picker-offset-hint = 默认为你当前的本地偏移。可根据其他时区或夏令时进行调整。
+timestamp-picker-format = 显示格式
+timestamp-picker-invalid = 请输入有效的日期、时间和 UTC 偏移。
+timestamp-picker-rejected = 草稿已更改，或时间戳放不下。请取消后重试。
+timestamp-picker-cancel = 取消
+timestamp-picker-insert = 插入
+timestamp-style-default = 默认日期和时间
+timestamp-style-t = 短时间
+timestamp-style-long-time = 含秒的时间
+timestamp-style-d = 短日期
+timestamp-style-long-date = 长日期
+timestamp-style-f = 日期和时间
+timestamp-style-full = 完整日期和时间
+timestamp-style-relative = 相对时间
+timestamp-style-short-date-time = 短日期和时间
+timestamp-style-short-date-seconds = 含秒的短日期和时间
 # Context: moderation
 moderation-menu-timeout = 禁言 { $name }
 # Context: moderation
@@ -5045,6 +5258,51 @@ moderation-delete-week = 过去 7 天
 moderation-confirm-timeout = 禁言
 # Context: moderation
 moderation-confirm-ban = 封禁
+native-login-email-or-phone = 电子邮件或手机号码
+native-login-password = 密码
+native-login-forgot-password = 忘记密码？
+native-login-log-in = 登录
+native-login-logging-in = 正在登录…
+native-login-need-an-account = 需要账号？
+native-login-register = 注册
+native-login-or = 或
+native-login-back-to-saved-accounts = 返回已保存的账号
+native-login-credentials-note = 你的密码和验证码会直接发送给 Discord，绝不会被保存。
+native-login-mfa-title = 双重验证
+native-login-mfa-totp-subtitle = 输入身份验证器应用中的 6 位验证码
+native-login-mfa-sms-subtitle = 输入 Discord 发送到你手机上的验证码
+native-login-mfa-backup-subtitle = 输入一个备用码
+native-login-mfa-totp-label = 验证码
+native-login-mfa-sms-label = 短信验证码
+native-login-mfa-backup-label = 备用码
+native-login-mfa-six-digits = 6 位验证码
+native-login-mfa-eight-characters = 8 位备用码
+native-login-mfa-use-authenticator = 使用身份验证器应用
+native-login-mfa-use-sms = 通过短信接收验证码
+native-login-mfa-use-backup = 使用备用码
+native-login-mfa-resend-sms = 重新发送验证码
+native-login-sms-sent = Discord 已向你的手机发送验证码。
+native-login-back-to-login = 返回登录
+native-login-captcha-title = 等一下！你是人类吗？
+native-login-captcha-subtitle = 请确认你不是机器人
+native-login-captcha-cancel = 取消
+native-login-qr-title = 使用二维码登录
+native-login-qr-detail = 使用 Discord 手机应用扫码登录。
+native-login-qr-expired = 此二维码已过期。
+native-login-qr-unavailable = 无法加载二维码。
+native-login-qr-refresh = 刷新
+native-login-qr-check-your-phone = 请查看你的手机！
+native-login-qr-logging-in-as = 正在以 { $name } 的身份登录
+native-login-qr-confirm-on-phone = 请在手机上确认。
+native-login-qr-not-me = 不是我，重新开始
+native-login-settings = 设置
+native-login-more-token = 会话令牌
+native-login-more-web = 网页登录
+native-login-token-detail = 粘贴你已有的会话令牌，例如来自另一个 Serein 安装的令牌。
+native-login-about-risk = 使用 Serein 等非官方客户端可能会让你的 Discord 账号面临风险。
+native-login-about-storage = 消息和草稿会缓存在此设备上。你的登录信息保存在操作系统的凭据库中。
+native-login-web-detail = 在临时窗口中打开 Discord 的登录页面。使用安全密钥和通行密钥时需要此方式。
+native-login-web-open = 打开 Discord 登录页面
 
 ## crates/ui/src/interface_ui.rs
 # Context: interface_tree
@@ -5054,3 +5312,22 @@ group-add-title = 添加朋友到私信
 group-add-subtitle = 选择要添加到此群组的朋友。
 group-add-full = 此群组已达到 10 人上限。
 group-add-confirm = 添加朋友
+server-privacy-title = 隐私设置
+server-privacy-dms = 私信
+server-privacy-dms-detail = 允许此服务器中的其他成员向你发送私信
+server-privacy-requests = 消息请求
+server-privacy-requests-detail = 过滤来自你可能不认识的服务器成员的消息。
+server-privacy-activity = 分享我的活动
+server-privacy-activity-detail = 分享我使用的游戏和已连接应用的活动信息，包括我何时以及如何参与。
+server-privacy-joining = 加入活动
+server-privacy-joining-detail = 允许用户在此服务器中加入你的活动。
+server-privacy-done = 完成
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } 条已屏蔽的消息
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } 条已忽略的消息
+# Context: folded_messages
+timeline-folded-messages-show = 显示消息
+# Context: folded_messages
+timeline-folded-messages-hide = 隐藏消息

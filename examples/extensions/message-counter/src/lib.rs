@@ -34,6 +34,7 @@ fn handle(input: EventInvocation) -> Output {
 					MessageEventKind::Create => &mut counts.create,
 					MessageEventKind::Update => &mut counts.update,
 					MessageEventKind::Delete => &mut counts.delete,
+					MessageEventKind::Shown => return output,
 				};
 				*count = count.saturating_add(1);
 			}

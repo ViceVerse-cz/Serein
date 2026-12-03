@@ -29,6 +29,10 @@ pub struct Activity {
 	pub timestamps: Option<Timestamps>,
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub assets: Option<Assets>,
+	/// Which text the member list shows after "Listening to": 0 the name, 1 `state`,
+	/// 2 `details` (Discord's `status_display_type`; documented for SET_ACTIVITY).
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub status_display_type: Option<u8>,
 }
 
 /// Additional user-authored fields; local game IPC retains its existing restricted surface.
@@ -79,6 +83,22 @@ pub struct ActivityFields {
 	pub timestamps: Option<Timestamps>,
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub assets: Option<Assets>,
+	/// Accepted as Discord's own client does; an unknown value is dropped, not refused.
+	#[serde(
+		default,
+		deserialize_with = "status_display_type",
+		skip_serializing_if = "Option::is_none"
+	)]
+	pub status_display_type: Option<u8>,
+}
+
+/// Keeps 0-2 and drops anything else (negative, out of `u8` range, a string) instead of
+/// failing the whole SET_ACTIVITY.
+fn status_display_type<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
+	Ok(Value::deserialize(d)?
+		.as_u64()
+		.filter(|kind| *kind <= 2)
+		.map(|kind| kind as u8))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -181,20 +201,21 @@ fn validate_fields(
 				.flatten()
 				.any(|v| v > MAX_ACTIVITY_TIMESTAMP)
 				|| matches!((t.start, t.end), (Some(start), Some(end)) if end < start)
-		}) || assets.as_ref().is_some_and(|a| {
-		[&a.large_text, &a.small_text]
-			.into_iter()
-			.flatten()
-			.any(|text| !text_valid(text, 128))
-			|| [&a.large_url, &a.small_url]
+		})
+		|| assets.as_ref().is_some_and(|a| {
+			[&a.large_text, &a.small_text]
 				.into_iter()
 				.flatten()
-				.any(|url| !valid_link(url))
-			|| [&a.large_image, &a.small_image]
-				.into_iter()
-				.flatten()
-				.any(|text| !text_valid(text, MAX_ASSET_KEY))
-	}) {
+				.any(|text| !text_valid(text, 128))
+				|| [&a.large_url, &a.small_url]
+					.into_iter()
+					.flatten()
+					.any(|url| !valid_link(url))
+				|| [&a.large_image, &a.small_image]
+					.into_iter()
+					.flatten()
+					.any(|text| !text_valid(text, MAX_ASSET_KEY))
+		}) {
 		return Err(DecodeError);
 	}
 	Ok(())
@@ -211,6 +232,7 @@ impl ActivityFields {
 			state: self.state,
 			timestamps: self.timestamps,
 			assets: self.assets,
+			status_display_type: self.status_display_type,
 		};
 		// Legacy RPC sends seconds; modern SDKs send milliseconds (Gateway's unit).
 		if let Some(timestamps) = &mut activity.timestamps {
@@ -461,6 +483,37 @@ mod tests {
 		assert!(activity.validate().is_err());
 		activity.extra.url = Some("https://user:password@example.com".into());
 		assert!(activity.validate().is_err());
+	}
+
+	#[test]
+	fn status_display_type_reaches_the_gateway_and_odd_values_are_dropped() {
+		for (sent, published) in [
+			(json!(2), json!(2)),
+			(json!(7), Value::Null),
+			(json!(-1), Value::Null),
+			(json!(256), Value::Null),
+			(json!("2"), Value::Null),
+			(Value::Null, Value::Null),
+		] {
+			let bytes = command(
+				json!({"type":2,"details":"Song","state":"by Artist","status_display_type":sent,
+				"details_url":"https://example.com/track"}),
+			);
+			let activity = decode_command(&bytes).unwrap().activity.unwrap();
+			let wire =
+				serde_json::to_value(activity.into_activity(Id(42), "Player".into()).unwrap())
+					.unwrap();
+			assert_eq!(
+				wire.get("status_display_type")
+					.cloned()
+					.unwrap_or(Value::Null),
+				published
+			);
+			assert!(
+				wire.get("details_url").is_none(),
+				"game-provided URLs stay omitted"
+			);
+		}
 	}
 
 	#[test]

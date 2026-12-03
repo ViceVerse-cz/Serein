@@ -41,20 +41,21 @@ impl Action {
 								&& name.chars().count() <= 100
 								&& name.capacity() <= 400
 								&& !name.chars().any(char::is_control)
-						}) && match icon {
-						Patch::Value(uri) => {
-							uri.capacity() <= MAX_ICON_DATA_URI
-								&& uri
-									.strip_prefix("data:image/png;base64,")
-									.is_some_and(|data| {
-										!data.is_empty()
-											&& data.bytes().all(|b| {
-												b.is_ascii_alphanumeric() || b"+/=".contains(&b)
-											})
-									})
+						})
+						&& match icon {
+							Patch::Value(uri) => {
+								uri.capacity() <= MAX_ICON_DATA_URI
+									&& uri.strip_prefix("data:image/png;base64,").is_some_and(
+										|data| {
+											!data.is_empty()
+												&& data.bytes().all(|b| {
+													b.is_ascii_alphanumeric() || b"+/=".contains(&b)
+												})
+										},
+									)
+							}
+							_ => true,
 						}
-						_ => true,
-					}
 				}
 			}
 	}
@@ -284,11 +285,14 @@ impl State {
 						}
 						Patch::Absent => !renaming,
 						Patch::Null => false,
-					} && match &p.icon {
-					Patch::Value(hash) => model::valid_avatar_hash(hash) && hash.capacity() <= 128,
-					Patch::Null => true,
-					Patch::Absent => false,
-				}
+					}
+					&& match &p.icon {
+						Patch::Value(hash) => {
+							model::valid_avatar_hash(hash) && hash.capacity() <= 128
+						}
+						Patch::Null => true,
+						Patch::Absent => false,
+					}
 			}) {
 				Ok(patch)
 			} else {
@@ -358,6 +362,7 @@ mod tests {
 			selected: Some(Id(10)),
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: None,
@@ -378,6 +383,7 @@ mod tests {
 	fn patch(name: &str) -> ChannelPatch {
 		ChannelPatch {
 			user_limit: Patch::Absent,
+			bitrate: Patch::Absent,
 			slowmode: Patch::Absent,
 			id: Id(10),
 			name: Patch::Value(name.into()),
@@ -580,6 +586,7 @@ mod tests {
 			delivery: crate::Delivery::Sending,
 			confirmed: None,
 			reply: None,
+			reason: None,
 		});
 		assert!(state.leave_group(Id(10)).is_none());
 		state.pending.clear();

@@ -97,6 +97,14 @@ impl State {
 	pub fn clear_cached_history(&mut self) {
 		self.resident = Windows::default();
 	}
+	/// Updates or clears `user`'s cached author nickname across dormant windows in `guild`.
+	pub(crate) fn refresh_resident_author_nick(&mut self, guild: Id, user: Id, nick: Option<&str>) {
+		for entry in &mut self.resident.entries {
+			if entry.identity.guild == Some(guild) {
+				entry.timeline.set_author_nick(user, nick);
+			}
+		}
+	}
 	/// Number of dormant windows, excluding the active timeline.
 	pub fn resident_window_count(&self) -> usize {
 		self.resident.entries.len()
@@ -169,7 +177,8 @@ impl State {
 			self.archived_thread != Some(id)
 				&& self.channel(id).is_some_and(|channel| {
 					channel.supports_text() && Identity::from(channel) == entry.identity
-				}) && self.can_read_history(id)
+				})
+				&& self.can_read_history(id)
 		});
 		self.resident.entries = entries;
 	}
@@ -231,7 +240,8 @@ impl State {
 			.entries
 			.iter()
 			.filter(|entry| entry.speculative)
-			.count() >= MAX_SPECULATIVE
+			.count()
+			>= MAX_SPECULATIVE
 		{
 			self.evict_resident(true);
 		}
@@ -438,6 +448,7 @@ mod tests {
 			channels: (1..=MAX_WINDOWS as u64 + 2)
 				.map(|id| Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: None,
@@ -845,6 +856,7 @@ mod tests {
 			for event in [
 				Event::ChannelChanged(model::ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					id: Id(1),

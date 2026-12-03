@@ -126,6 +126,17 @@ pub struct User {
 	pub cosmetics: Option<Box<Cosmetics>>,
 }
 impl User {
+	/// Copies global identity fields from `global` while preserving server-specific `cosmetics`.
+	pub fn sync_global_identity(&mut self, global: &Self) {
+		self.kind = global.kind;
+		self.webhook = global.webhook;
+		self.id = global.id;
+		self.name.clone_from(&global.name);
+		self.username.clone_from(&global.username);
+		self.avatar.clone_from(&global.avatar);
+		self.discriminator = global.discriminator;
+		self.primary_guild.clone_from(&global.primary_guild);
+	}
 	pub fn account_label(&self) -> Option<&'static str> {
 		match (self.kind, self.webhook) {
 			(AccountKind::App, _) => Some("APP"),
@@ -143,9 +154,10 @@ impl User {
 				std::mem::size_of::<ClanTag>()
 					+ guild.tag.capacity()
 					+ guild.badge.as_ref().map_or(0, String::capacity)
-			}) + self.cosmetics.as_ref().map_or(0, |cosmetics| {
-			std::mem::size_of::<Cosmetics>() + cosmetics.heap_bytes()
-		})
+			})
+			+ self.cosmetics.as_ref().map_or(0, |cosmetics| {
+				std::mem::size_of::<Cosmetics>() + cosmetics.heap_bytes()
+			})
 	}
 	pub fn avatar_key(&self) -> String {
 		if let Some(hash) = self
@@ -383,6 +395,8 @@ pub struct Channel {
 	pub message_count: Option<u32>,
 	/// Voice or stage channel user limit; None when unlimited or unknown.
 	pub user_limit: Option<u16>,
+	/// Voice or stage channel audio bitrate in bits per second; None for other channels or unknown.
+	pub bitrate: Option<u32>,
 	/// Seconds a member waits between messages here; zero when slowmode is off.
 	pub slowmode: u16,
 	/// Forum tags offered by a forum or media channel, or applied to one of its posts.
@@ -414,6 +428,8 @@ pub struct ChannelPatch {
 	pub message_count: Patch<u32>,
 	/// Null clears a limit; zero arrives as Null.
 	pub user_limit: Patch<u16>,
+	/// Null clears the bitrate; zero arrives as Null.
+	pub bitrate: Patch<u32>,
 	/// Null arrives as a zero value.
 	pub slowmode: Patch<u16>,
 	/// Channel updates carry whole objects, so present tags replace the known ones.
@@ -525,7 +541,8 @@ impl Message {
 			+ self.poll.as_ref().map_or(0, |poll| poll.bytes())
 			+ self.reactions.as_ref().map_or(0, |r| {
 				reaction_bytes(r) + r.capacity().saturating_sub(r.len()) * size_of::<Reaction>()
-			}) + self.content.capacity()
+			})
+			+ self.content.capacity()
 			+ self.author.heap_bytes()
 			+ self.interaction.as_ref().map_or(0, |i| i.heap_bytes())
 			+ self.author_nick.as_ref().map_or(0, String::capacity)

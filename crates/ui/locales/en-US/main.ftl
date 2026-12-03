@@ -98,6 +98,8 @@ your-account = Your account
 reconnecting = Reconnecting…
 hide-chat = Hide chat
 show-chat = Show chat
+guild-folders-mentions-above = Jump to unread mentions above
+guild-folders-mentions-below = Jump to unread mentions below
 settings-text-sizes = Text size
 settings-text-size-chat = Chat messages
 settings-text-size-channels = Channel list
@@ -973,6 +975,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Fini
 # Context: card_body
 extensions-ui-card-body-open-tool = Open tool
 # Context: card_body
+extensions-ui-card-body-ungrouped = Show entries ungrouped
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Place this plugin's entries directly in menus, the message toolbar and the composer bar instead of under its name in Extensions or Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Plugin composer buttons on the left
+# Context: card_body
 extensions-ui-card-body-plugin = Plugin
 # Context: card_body
 extensions-ui-card-body-remove = Remove
@@ -988,8 +996,6 @@ extensions-ui-card-body-update = Update
 extensions-ui-composer-menu-tools = Tools
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Allow every listed permission to continue.
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Allow this extension to
 # Context: consent_modal
 extensions-ui-consent-modal-by = by
 # Context: consent_modal
@@ -1017,11 +1023,9 @@ extensions-ui-consent-modal-view-source = View source
 # Context: details_modal
 extensions-ui-details-modal-author = Author
 # Context: details_modal
-extensions-ui-details-modal-capabilities = Capabilities
+extensions-ui-details-modal-capabilities = Permissions
 # Context: details_modal
 extensions-ui-details-modal-disable = Disable extension
-# Context: details_modal
-extensions-ui-details-modal-enable-to-use-tools = Enable this extension to use its settings and tools.
 # Context: details_modal
 extensions-ui-details-modal-license = License
 # Context: details_modal
@@ -1039,22 +1043,63 @@ extensions-ui-details-modal-review-enable = Review & enable
 # Context: details_modal
 extensions-ui-details-modal-retry-cleanup = Retry cleanup
 # Context: details_modal
-extensions-ui-details-modal-settings-and-tools = Settings & tools
-# Context: details_modal
 extensions-ui-details-modal-version = Version
+# Context: plugin catalog
+extensions-ui-section-available = Available
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = Copy emoji markup
+# Context: reverse_image_search tweak
+attachments-search-image-with = Search image with
+# Context: plugin settings
+extensions-ui-settings-title = { $name } settings
+# Context: plugin settings
+extensions-ui-settings-open = Settings
+# Context: plugin settings
+extensions-ui-settings-loading = Loading settings…
+# Context: plugin settings
+extensions-ui-settings-failed = These settings could not be loaded.
+# Context: plugin settings
+extensions-ui-settings-retry = Try again
+# Context: plugin settings
+extensions-ui-settings-placement = Placement
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = { $granted } of { $total } allowed
+# Context: plugin catalog
+extensions-ui-status-disabled = Not enabled
+# Context: plugin catalog
+extensions-ui-details-modal-information = Information
+# Context: plugin catalog
+extensions-ui-details-modal-size = Download size
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = Source code
+# Context: plugin catalog
+extensions-ui-tag-appearance = Appearance
+# Context: plugin catalog
+extensions-ui-tag-voice = Voice
+# Context: plugin catalog
+extensions-ui-tag-messages = Messages
+# Context: plugin catalog
+extensions-ui-tag-composer = Composer
+# Context: plugin catalog
+extensions-ui-tag-servers = Servers
+# Context: plugin catalog
+extensions-ui-tag-friends = Friends
+# Context: plugin catalog
+extensions-ui-tag-notifications = Notifications
+# Context: plugin catalog
+extensions-ui-tag-activity = Activity
+# Context: plugin catalog
+extensions-ui-tag-network = Network
+# Context: plugin catalog
+extensions-ui-tag-menus = Menus
+# Context: plugin catalog
+extensions-ui-tag-utility = Utility
 # Context: preview_image
 extensions-ui-preview-image-preview = Preview
 # Context: preview_image
 extensions-ui-preview-image-view-preview = View preview
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Close preview
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Creator preview
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Example deleted-message appearance
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Selecting artwork sends it as an image attachment.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Unavailable emoji and stickers fall back to image attachments.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = No extensions yet
 # Context: settings
@@ -1095,8 +1140,6 @@ extensions-ui-theme-preview-bar-theme-preview = Theme preview
 extensions-ui-toolbar-checking-for-packages-and-updates = Checking for packages and updates
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Clear search
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Dismiss
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Import theme…
 # Context: toolbar
@@ -2154,6 +2197,30 @@ profile-edit-show-saved-in-preview = Saved in preview
 profile-edit-show-saving-profile = Saving profile…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = You have unsaved changes.
+# Context: server_profile
+profile-edit-scope-main = Main Profile
+profile-edit-scope-server = Per-server Profiles
+profile-edit-server-choose-server = Choose a server
+profile-edit-server-no-servers = No servers yet
+profile-edit-server-no-servers-detail = Join a server to customize a per-server profile.
+profile-edit-server-nickname = Server nickname
+profile-edit-server-nickname-hint = Leave blank to use your display name.
+profile-edit-server-nickname-no-permission = You don't have permission to change your nickname in this server.
+profile-edit-server-picture = Server avatar
+profile-edit-server-picture-remove-hint = Your server avatar will fall back to your main picture when you save.
+profile-edit-server-pronouns-hint = Leave blank to use your main profile pronouns.
+profile-edit-server-about-me-hint = Leave blank to use your main About Me.
+profile-edit-server-nitro-hint = Server avatars, pronouns, and About Me may require Nitro on Discord.
+profile-edit-server-loading = Loading your server profile…
+profile-edit-server-reload = Reload server profile
+profile-edit-server-saving = Saving server profile…
+profile-edit-server-saved = Server profile saved
+profile-edit-server-reconnect = Reconnect to save your server profile.
+profile-edit-server-invalid = Check character limits and remove control characters. A nickname cannot contain only spaces.
+profile-edit-server-discard-title = Discard unsaved server profile changes?
+profile-edit-server-discard-detail = Switching servers will discard your unsaved edits on the current server.
+profile-edit-server-discard-confirm = Discard & switch
+profile-edit-server-discard-cancel = Keep editing
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2199,6 +2266,8 @@ profiles-more-menu-copy-webhook-id = Copy webhook ID
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Edit Friend Nickname
 # Context: more_menu
+profiles-more-menu-edit-main-profile = Edit main profile
+# Context: more_menu
 profiles-more-menu-mute = Mute
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Mute this direct message's notifications until you unmute it.
@@ -2225,6 +2294,8 @@ profiles-show-about-me = ABOUT ME
 profiles-show-copy-webhook-id = Copy webhook ID
 # Context: show
 profiles-show-edit-profile = Edit profile
+# Context: show
+profiles-show-edit-server-profile = Edit server profile
 # Context: show
 profiles-show-loading-profile = Loading profile…
 # Context: show
@@ -2300,11 +2371,11 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages = Hide blocked users' messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-blocked-messages-description = Hide blocked authors from visible chat rows on this device. Messages stay on Discord, and unread/read state does not change.
+reading-chat-reading-settings-hide-blocked-messages-description = Blocked users' messages fold into a "Blocked Messages" row by default. Turn this on to remove those rows entirely on this device. Messages stay on Discord, and unread/read state does not change.
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-ignored-messages = Also hide ignored users' messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-ignored-messages-description = Include ignored authors in the local filter. Unknown relationship state never hides a message.
+reading-chat-reading-settings-hide-ignored-messages-description = Remove ignored users' messages entirely too, instead of folding them into an "Ignored Messages" row. Unknown relationship state never hides or folds a message.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Links
 # Context: chat_reading_settings
@@ -4597,6 +4668,16 @@ server-notifications-unknown = Some settings are unavailable. Saving changes onl
 server-notifications-offline = Reconnect to change notification settings.
 server-notifications-save = Save changes
 server-notifications-saving = Saving…
+server-privacy-title = Privacy Settings
+server-privacy-dms = Direct Messages
+server-privacy-dms-detail = Allow DMs from other members in this server
+server-privacy-requests = Message requests
+server-privacy-requests-detail = Filter messages from server members you may not know.
+server-privacy-activity = Share my activity
+server-privacy-activity-detail = Share activity information from games and connected apps I use, including when and how I engage.
+server-privacy-joining = Activity joining
+server-privacy-joining-detail = Allow users to join your activity in this server.
+server-privacy-done = Done
 
 search-page-label = Page
 search-page-previous = Previous page
@@ -5031,6 +5112,15 @@ text-menu-cut = Cut
 text-menu-copy = Copy
 text-menu-paste = Paste
 text-menu-select-all = Select All
+# Context: text_menu
+spelling-no-suggestions = No Spelling Suggestions
+# Context: text_menu
+spelling-add-to-dictionary = Add to Dictionary
+# Context: text_menu
+spelling-check-spelling = Spellcheck
+# Context: text_menu
+spelling-languages = Languages
+spelling-unavailable = Unavailable (uncheck and recheck to retry)
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } attached file
@@ -5319,3 +5409,27 @@ network-auto-warp = Start Cloudflare WARP proxy if DPI bypass fails
 network-auto-warp-description = Runs `warp-cli mode proxy` and `warp-cli connect` only when needed; keeps other apps off WARP.
 network-auto-recheck = Connection status
 network-auto-recheck-action = Re-check now
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } Blocked Message
+       *[other] { $count } Blocked Messages
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } Ignored Message
+       *[other] { $count } Ignored Messages
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Show message
+       *[other] Show messages
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Hide message
+       *[other] Hide messages
+    }

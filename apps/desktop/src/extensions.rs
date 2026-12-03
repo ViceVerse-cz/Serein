@@ -131,6 +131,32 @@ pub(crate) fn starters() -> Result<Vec<Starter>, String> {
 		),
 		#[cfg(any(test, feature = "demo"))]
 		(
+			include_bytes!("../../../extensions/plugins/packages/clear-urls.serein-extension"),
+			"Automatically removes tracking elements from URLs you send. Available on all platforms.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
+			include_bytes!(
+				"../../../extensions/plugins/packages/copy-emoji-markdown.serein-extension"
+			),
+			"Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
+			include_bytes!(
+				"../../../extensions/plugins/packages/anonymise-file-names.serein-extension"
+			),
+			"Gives files you attach a random name so the original file name is never sent. Available on all platforms.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
+			include_bytes!(
+				"../../../extensions/plugins/packages/reverse-image-search.serein-extension"
+			),
+			"Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
 			include_bytes!("../../../extensions/themes/ocean.serein-extension"),
 			"Deep blue surfaces with a bright ocean accent.",
 		),
@@ -198,13 +224,14 @@ pub(crate) fn starters() -> Result<Vec<Starter>, String> {
 #[cfg(feature = "demo")]
 pub fn demo_check_examples() -> Result<bool, String> {
 	let starters = starters()?;
-	if starters.len() != 10
+	if starters.len() != 14
 		|| starters
 			.iter()
 			.filter(|entry| entry.theme.is_some())
-			.count() != 9
+			.count()
+			!= 9
 	{
-		return Err("Expected one starter plugin and nine themes".into());
+		return Err("Expected five starter plugins and nine themes".into());
 	}
 	let gate = Gate {
 		epoch: 0,
@@ -241,8 +268,13 @@ pub fn demo_check_examples() -> Result<bool, String> {
 			return Err(error);
 		}
 		if manifest.kind == ExtensionKind::Plugin {
+			let tweak = |tweak| summary.interface_tweaks == [tweak];
 			let ok = match manifest.id.as_str() {
 				"message-delete-protector" => summary.preserve_deleted_messages,
+				"clear-urls" => tweak(extensions::InterfaceTweak::CleanOutgoingLinks),
+				"copy-emoji-markdown" => tweak(extensions::InterfaceTweak::CopyEmojiMarkup),
+				"anonymise-file-names" => tweak(extensions::InterfaceTweak::AnonymousUploadNames),
+				"reverse-image-search" => tweak(extensions::InterfaceTweak::ReverseImageSearch),
 				_ => false,
 			};
 			if !ok {
@@ -251,7 +283,11 @@ pub fn demo_check_examples() -> Result<bool, String> {
 			activated = true;
 			stored.grants.clear();
 			let denied = stored.summary(&gate, None, true);
-			if denied.preserve_deleted_messages || denied.image_sharing || denied.error.is_none() {
+			if denied.preserve_deleted_messages
+				|| denied.image_sharing
+				|| !denied.interface_tweaks.is_empty()
+				|| denied.error.is_none()
+			{
 				return Err("Plugin activation must require explicit permission".into());
 			}
 		} else if summary.preserve_deleted_messages
@@ -691,7 +727,8 @@ fn validate_job(job: &Job) -> Result<(), String> {
 							.iter()
 							.map(|(key, value)| key.len().saturating_add(value.len()))
 							.sum::<usize>(),
-					) > 256 * 1024
+					)
+					> 256 * 1024
 			{
 				return Err("Plugin input exceeds 256 KiB".into());
 			}
@@ -883,8 +920,15 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			if invocation.selected_message.is_some()
 				&& !stored.grants.contains(&Capability::SelectedMessage)
 				|| invocation.composer.is_some() && !stored.grants.contains(&Capability::Composer)
+				|| invocation.hook == Some(extensions::Hook::Draft)
+					&& !(stored.grants.contains(&Capability::Composer)
+						&& stored.grants.contains(&Capability::ComposerStatus))
 				|| invocation.message_event.is_some()
 					&& !stored.grants.contains(&Capability::MessageEvents)
+				|| invocation.message_event.as_ref().is_some_and(|event| {
+					event.kind == extensions::MessageEventKind::Shown
+						&& !stored.grants.contains(&Capability::MessageAlternatives)
+				})
 				|| invocation.app_event.is_some() && !stored.grants.contains(&Capability::AppEvents)
 				|| invocation.menu_target.is_some()
 					&& !stored.grants.contains(&Capability::ContextMenus)
@@ -934,6 +978,21 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			if output.local_message.is_some() && !stored.grants.contains(&Capability::LocalMessages)
 			{
 				return Err("Local message previews were not granted".into());
+			}
+			if !output.background_effects.is_empty()
+				&& !stored.grants.contains(&Capability::BackgroundEffects)
+			{
+				return Err("Background changes were not granted".into());
+			}
+			if !output.alternatives.is_empty()
+				&& !stored.grants.contains(&Capability::MessageAlternatives)
+			{
+				return Err("Message alternatives were not granted".into());
+			}
+			if output.composer_status.is_some()
+				&& !stored.grants.contains(&Capability::ComposerStatus)
+			{
+				return Err("Composer status was not granted".into());
 			}
 			if let Some(data) = output.storage.take() {
 				if !stored.grants.contains(&Capability::Storage) || data.len() > MAX_STORAGE {
@@ -1808,7 +1867,8 @@ fn public_ip(ip: IpAddr) -> bool {
 				&& !ip.is_broadcast()
 				&& !ip.is_documentation()
 				&& !ip.is_multicast()
-				&& a != 0 && a < 240
+				&& a != 0
+				&& a < 240
 				&& !(a == 100 && (64..=127).contains(&b))
 				&& !(a == 198 && (b == 18 || b == 19))
 				&& !(a == 192 && b == 0)
@@ -2028,6 +2088,12 @@ mod tests {
 			id: "settings".into(),
 			label: "Settings".into(),
 			surface: Surface::Panel,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		}];
 		let installed = enable(
 			&root,

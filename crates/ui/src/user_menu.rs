@@ -193,13 +193,14 @@ pub(super) fn contents(
 	let colors = crate::design::palette(ui);
 	ui.set_min_width(200.0);
 	ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
+	let mut targets = Vec::new();
 	if !user.webhook {
 		let channel = place.channel(state).and_then(|id| state.channel(id));
-		let mut targets = vec![extensions::MenuTarget::User {
+		targets.push(extensions::MenuTarget::User {
 			user_id: user.id.to_string(),
 			guild_id: channel.and_then(|c| c.guild).map(|g| g.to_string()),
 			channel_id: channel.map(|c| c.id.to_string()),
-		}];
+		});
 		if let Place::Conversation(_) = place
 			&& let Some(dm) = channel.filter(|c| c.guild.is_none() && c.kind == 1)
 		{
@@ -230,9 +231,10 @@ pub(super) fn contents(
 			state
 				.channel(id)
 				.is_some_and(|channel| channel.supports_text())
-		}) && ui
-		.button(crate::i18n::translate("user-menu-contents-mention"))
-		.clicked()
+		})
+		&& ui
+			.button(crate::i18n::translate("user-menu-contents-mention"))
+			.clicked()
 	{
 		*action = Some(Action::Mention(user.clone()));
 		ui.close();
@@ -278,7 +280,8 @@ pub(super) fn contents(
 	if ui
 		.add_enabled(
 			state.can_open_user_dm(user)
-				&& enabled && !state.demo
+				&& enabled
+				&& !state.demo
 				&& voice_available(ui)
 				&& state
 					.voice
@@ -314,7 +317,8 @@ pub(super) fn contents(
 		if ui
 			.add_enabled(
 				enabled
-					&& reachable && state.friends_known()
+					&& reachable
+					&& state.friends_known()
 					&& state.friend_requests_known()
 					&& friend_action.is_some(),
 				egui::Button::new(crate::i18n::translate(label)),
@@ -426,6 +430,7 @@ pub(super) fn contents(
 			"user-menu-contents-no-open-direct-message-with-this-user",
 		));
 	}
+	crate::extensions_ui::context_menu_bottom(ui, &targets);
 	ui.separator();
 	if let Some(ignore) = crate::profiles::ignore_button(ui, state, user, enabled) {
 		*action = Some(ignore);

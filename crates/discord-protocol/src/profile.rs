@@ -37,6 +37,61 @@ pub fn encode_edit(changes: &model::ProfileEdit) -> Result<serde_json::Value, De
 	}
 	Ok(serde_json::Value::Object(fields))
 }
+
+/// Unofficial current guild-member PATCH fields (`PATCH /guilds/{guild}/members/@me`);
+/// omit untouched fields, retain explicit nulls.
+pub fn encode_server_member_edit(
+	changes: &model::ServerProfileEdit,
+) -> Result<serde_json::Value, DecodeError> {
+	if !changes.valid() {
+		return Err(DecodeError);
+	}
+	let mut fields = serde_json::Map::new();
+	if let Some(nick) = &changes.nick {
+		fields.insert("nick".into(), serde_json::json!(nick));
+	}
+	if let Some(avatar) = &changes.avatar {
+		fields.insert("avatar".into(), serde_json::json!(avatar));
+	}
+	Ok(serde_json::Value::Object(fields))
+}
+
+/// Unofficial guild-member-profile PATCH fields (`PATCH /guilds/{guild}/profile/@me`);
+/// omit untouched fields.
+pub fn encode_server_profile_edit(
+	changes: &model::ServerProfileEdit,
+) -> Result<serde_json::Value, DecodeError> {
+	if !changes.valid() {
+		return Err(DecodeError);
+	}
+	let mut fields = serde_json::Map::new();
+	if let Some(bio) = &changes.bio {
+		fields.insert("bio".into(), serde_json::json!(bio));
+	}
+	if let Some(pronouns) = &changes.pronouns {
+		fields.insert("pronouns".into(), serde_json::json!(pronouns));
+	}
+	Ok(serde_json::Value::Object(fields))
+}
+
+/// Confirms a `PATCH /guilds/{guild}/members/@me` response belongs to `user`
+/// and returns the acknowledged server avatar hash when present.
+pub fn decode_server_member_ack(bytes: &[u8], user: Id) -> Result<Option<String>, DecodeError> {
+	let member: Member = crate::decode(bytes)?;
+	if member.user.is_some_and(|u| u.id != user) {
+		return Err(DecodeError);
+	}
+	Ok(hash(member.avatar))
+}
+
+/// Confirms a `PATCH /guilds/{guild}/profile/@me` response belongs to `guild`.
+pub fn decode_server_profile_ack(bytes: &[u8], guild: Id) -> Result<(), DecodeError> {
+	let metadata: Metadata = crate::decode(bytes)?;
+	if metadata.guild_id.is_some_and(|id| id.id() != guild) {
+		return Err(DecodeError);
+	}
+	Ok(())
+}
 #[derive(Deserialize)]
 struct ProfileDto {
 	user: ProfileUser,
@@ -120,7 +175,8 @@ impl GameAssetDto {
 					|| !matches!(
 						url.host_str(),
 						Some("cdn.discordapp.com" | "media.discordapp.net")
-					) || !url.username().is_empty()
+					)
+					|| !url.username().is_empty()
 					|| url.password().is_some()
 					|| url.port().is_some()
 					|| url.fragment().is_some()
@@ -746,5 +802,33 @@ mod tests {
 			.unwrap()
 			.limited
 		);
+
+		let edit = model::ServerProfileEdit {
+			nick: Some(Some("Server Nick".into())),
+			bio: Some("Server bio".into()),
+			pronouns: Some("they/them".into()),
+			avatar: Some(None),
+		};
+		assert_eq!(
+			encode_server_member_edit(&edit).unwrap(),
+			json!({"nick":"Server Nick","avatar":null})
+		);
+		assert_eq!(
+			encode_server_profile_edit(&edit).unwrap(),
+			json!({"bio":"Server bio","pronouns":"they/them"})
+		);
+		assert_eq!(
+			decode_server_member_ack(
+				br#"{"user":{"id":"1","username":"n"},"avatar":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#,
+				Id(1)
+			)
+			.unwrap()
+			.as_deref(),
+			Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+		);
+		assert!(decode_server_member_ack(br#"{"user":{"id":"1","username":"n"}}"#, Id(1)).is_ok());
+		assert!(decode_server_member_ack(br#"{"user":{"id":"2","username":"n"}}"#, Id(1)).is_err());
+		assert!(decode_server_profile_ack(br#"{"guild_id":"2","bio":"x"}"#, Id(2)).is_ok());
+		assert!(decode_server_profile_ack(br#"{"guild_id":"3","bio":"x"}"#, Id(2)).is_err());
 	}
 }

@@ -1,5 +1,15 @@
 # Discord compatibility — checked 2026-09-10
 
+## Composer spell checking (November 10, 2026)
+
+Discord's desktop client inherits Chromium's spell checker. It underlines misspelled words,
+and the text menu offers corrections, "Add to Dictionary", a switch and the checked
+languages. Serein reproduces this locally in the composer with Hunspell dictionaries
+(`spellbook`). The system language and English are checked by default. The language being
+written is detected from the draft (`whatlang`), and its dictionary is loaded as well, so
+bilingual drafts are checked in both languages. Nothing is sent to Discord; the personal
+dictionary is not synchronized with the official client's.
+
 ## Game mentions (October 14, 2026)
 
 The native composer offers `@game`, a searchable game catalog and application references
@@ -816,6 +826,18 @@ was read or changed. Avatar/banner uploads, username, guild profiles and securit
 settings remain outside this editor. Sources, limits and reproduction are in
 in-app profile settings.
 
+## Per-server profile editing — December 3, 2026
+
+The profile settings page now offers **Main Profile** and **Per-server Profiles**
+scopes with a server selector, and clicking **Edit server profile** on your own
+server profile card jumps straight to that server's editor. Member overrides
+(`nick` when `CHANGE_NICKNAME` is granted, and per-server `avatar` PNG data URI)
+use `PATCH /guilds/{guild}/members/@me`, while server profile metadata
+(`bio`, `pronouns`) uses the unofficial normal-user `PATCH /guilds/{guild}/profile/@me`
+route, followed by readback verification on `GET /users/{user}/profile?...&guild_id={guild}`.
+Per-server avatars, pronouns, and bios may require Nitro on Discord; mock HTTP and
+reducer/UI tests pass, while live Discord server-profile writes remain unverified.
+
 ## Outgoing camera capture — September 12, 2026
 
 The existing camera sender now accepts native capture on Windows (Media Foundation and DirectShow)
@@ -1200,11 +1222,21 @@ Unknown relationship/settings state is distinguished from false. One write is pe
 rejections, disconnects and ambiguous outcomes remain visible without automatic retries.
 Gateway updates take precedence over late HTTP confirmations. Notification suppression reuses
 the existing account settings and rejects alerts from known blocked authors. Existing timeline
-content is retained. By default the native blocked-message presentation is unchanged; an explicit
-device-local Chat preference can omit known blocked authors from visible main/thread-starter rows,
-with a second option for known ignored authors. Unknown relationship state does not hide a row,
-and filtering does not mark messages read or mutate relationships. This local presentation filter
-is not Discord's collapsed blocked-group implementation or a service-side moderation change.
+content is retained. By default the timeline folds each run of consecutive messages from known
+blocked authors into one "N Blocked Messages" row with a Show/Hide action, and known ignored
+authors into an equivalent "N Ignored Messages" row; replies quoting a known blocked author's
+message read "Blocked message". An explicit device-local Chat preference instead omits known
+blocked authors from visible main/thread-starter rows, with a second option for known ignored
+authors. Unknown relationship state never folds or hides a row, and neither folding nor filtering
+marks messages read or mutates relationships.
+
+Folded rows (2026-12-01): **unofficial, observed behaviour of the official client, not a
+documented contract and not live-verified here.** Discord groups consecutive blocked authors'
+messages into one collapsed row that expands in place, and shows "Blocked message" in reply
+previews regardless of any setting. Serein ends a run at a day or unread divider so both stay
+visible, keeps opened runs only for the current channel visit (at most 64), and opens a run when
+a jump targets one of its messages. Whether Discord's ignore feature also replaces reply previews
+is unverified, so replies to ignored authors still preview normally. No endpoint is involved.
 Offline reducer, decoder and local HTTP tests cover these actions; normal-user acceptance,
 cross-device behavior and native interaction remain live-unverified. No accounts were accessed.
 
@@ -1962,7 +1994,9 @@ from an already-running Discord instance. Enable sharing before launching the ga
 Discord client may win the game's connection. Games without IPC integration remain unsupported.
 
 Supported: v1 handshake/READY, SET_ACTIVITY, null or omitted clear, PING/PONG, disconnect cleanup,
-name/application ID, activity type, details/state, timestamps and registered large/small artwork.
+name/application ID, activity type, status display type (which of name/state/details the member
+list shows; values other than 0-2 are dropped), details/state, timestamps and registered
+large/small artwork.
 The newest active game's update wins, with fallback to another connected game when it clears.
 Other RPC commands return correlated errors without disconnecting games that subscribe to join
 events. Join/spectate actions, secrets, buttons, party actions and game-provided URLs are omitted.

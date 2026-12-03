@@ -400,11 +400,12 @@ impl Updater {
 	}
 
 	/// Called only during the application's approved shutdown, after draft/close gates.
-	pub fn finish_restart(&mut self) -> Result<(), String> {
+	pub fn finish_restart(&mut self) -> Result<bool, String> {
 		if self.demo || !self.armed {
-			return Ok(());
+			return Ok(false);
 		}
-		if self.staged.is_some() {
+		let handing_off = self.staged.is_some();
+		if handing_off {
 			std::fs::write(
 				&self
 					.helper
@@ -418,7 +419,7 @@ impl Updater {
 			self.helper = None;
 		}
 		self.armed = false;
-		Ok(())
+		Ok(handing_off)
 	}
 }
 impl Drop for Updater {
@@ -471,7 +472,8 @@ fn trusted_url(url: &url::Url) -> bool {
 			url.host_str(),
 			Some(
 				"api.github.com"
-					| "github.com" | "release-assets.githubusercontent.com"
+					| "github.com"
+					| "release-assets.githubusercontent.com"
 					| "objects.githubusercontent.com"
 			)
 		)

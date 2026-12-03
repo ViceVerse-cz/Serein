@@ -660,6 +660,19 @@ impl Picker {
 				.map(|(index, _)| index),
 		);
 	}
+	fn open_tab(&mut self, tab: Tab, gif_favorites_first: bool) {
+		self.open = true;
+		self.tab = tab;
+		self.focus = true;
+		if gif_favorites_first
+			&& tab == Tab::Gifs
+			&& self.gif_section == GifSection::Home
+			&& self.gif_query.is_empty()
+		{
+			self.gif_section = GifSection::Favorites;
+		}
+	}
+
 	fn close_gifs(&mut self, state: &mut State, commands: &mut Vec<Command>) {
 		if self.reaction.is_some() {
 			return;
@@ -1056,9 +1069,13 @@ impl Picker {
 				if self.open && self.tab == tab {
 					self.open = false;
 				} else {
-					self.open = true;
-					self.tab = tab;
-					self.focus = true;
+					self.open_tab(
+						tab,
+						crate::interface_tweaks::on(
+							ui.ctx(),
+							extensions::InterfaceTweak::GifFavoritesFirst,
+						),
+					);
 				}
 			}
 		}
@@ -1394,9 +1411,10 @@ impl Picker {
 											if self.focus && clicking {
 												ui.ctx().request_repaint();
 											} else if self.focus
-												&& !ui.is_sizing_pass() && ui.ctx().memory(
-												|memory| memory.allows_interaction(ui.layer_id()),
-											) {
+												&& !ui.is_sizing_pass()
+												&& ui.ctx().memory(|memory| {
+													memory.allows_interaction(ui.layer_id())
+												}) {
 												ui.memory_mut(|memory| {
 													memory.request_focus(search_id)
 												});
@@ -1453,8 +1471,8 @@ impl Picker {
 											.button(crate::i18n::translate(
 												"emoji-picker-popup-retry-sticker-packs",
 											))
-											.clicked() && let Some(command) =
-											state.request_sticker_packs()
+											.clicked()
+											&& let Some(command) = state.request_sticker_packs()
 										{
 											commands.push(command);
 										}
@@ -1536,8 +1554,8 @@ impl Picker {
 															);
 														if ui.is_rect_visible(tab) {
 															if active
-																|| response.hovered() || response
-																.has_focus()
+																|| response.hovered()
+																|| response.has_focus()
 															{
 																ui.painter().rect_filled(
 																	tab,
@@ -1659,6 +1677,7 @@ impl Picker {
 														)
 													})
 													.inner;
+												crate::emoji::copy_markup_menu(&response, &text);
 												let response = if enabled {
 													response
 												} else {
@@ -1713,7 +1732,8 @@ impl Picker {
 									ui.add_space(6.0);
 									let columns = ((ui.available_width() - 12.0) / CELL)
 										.floor()
-										.clamp(1.0, 12.0) as usize;
+										.clamp(1.0, 12.0)
+										as usize;
 									self.custom.update(state, self.server, &self.query);
 									let custom = &self.custom;
 									let unicode = if searching || self.server.is_none() {
@@ -1850,6 +1870,9 @@ impl Picker {
 																	},
 																)
 																.inner;
+															crate::emoji::copy_markup_menu(
+																&response, &text,
+															);
 															let response = if !enabled {
 																response.on_hover_text(
 																	unavailable.unwrap_or_else(
@@ -2490,6 +2513,10 @@ fn gif_home(
 		.show(ui, |ui| {
 			let width = ui.available_width();
 			let column = (width - TILE_GAP) / 2.0;
+			// Prefetch artwork one row ahead of the viewport so scrolling stays smooth.
+			let load_rect = ui
+				.clip_rect()
+				.expand2(egui::vec2(0.0, TILE_HEIGHT + TILE_GAP));
 			let (area, _) = ui.allocate_exact_size(egui::vec2(width, total), egui::Sense::hover());
 			let cell = |index: usize| {
 				let (col, row) = (index % 2, index / 2);
@@ -2529,12 +2556,17 @@ fn gif_home(
 			}
 			for (index, category) in categories.iter().enumerate() {
 				let rect = cell(index + 2);
-				// Only visible tiles fetch artwork; the rest stay flat until scrolled into view.
-				let art = category
-					.preview
-					.as_deref()
-					.filter(|_| ui.is_rect_visible(rect))
-					.and_then(|preview| avatars.preview_texture(ui.ctx(), preview, demo));
+				// Overscan tiles warm their artwork without advancing playback.
+				let art = category.preview.as_deref().and_then(|preview| {
+					if !rect.intersects(load_rect) {
+						None
+					} else if ui.is_rect_visible(rect) {
+						avatars.preview_texture(ui.ctx(), preview, demo)
+					} else {
+						avatars.warm_preview(preview, demo);
+						None
+					}
+				});
 				if tile(ui, rect, &category.name, None, art, index + 2, colors).clicked() {
 					chosen = Some(GifSection::Category(category.name.clone()));
 				}
@@ -2607,6 +2639,8 @@ fn gif_grid(
 		.show(ui, |ui| {
 			let width = ui.available_width();
 			let column = (width - TILE_GAP) / 2.0;
+			// Prefetch artwork one row ahead of the viewport so scrolling stays smooth.
+			let load_rect = ui.clip_rect().expand2(egui::vec2(0.0, 320.0));
 			let mut heights = [0.0f32; 2];
 			let mut placed = Vec::with_capacity(gifs.len());
 			for gif in gifs {
@@ -2626,7 +2660,12 @@ fn gif_grid(
 					),
 					egui::vec2(column, height),
 				);
+				if !rect.intersects(load_rect) {
+					continue;
+				}
+				// Overscan tiles load ahead without playing until they scroll into view.
 				if !ui.is_rect_visible(rect) {
+					avatars.warm_gif(ui.ctx(), gif, demo);
 					continue;
 				}
 				let id = ui.scope_id().with(("gif", &gif.url));
@@ -2888,6 +2927,34 @@ fn gif_matches_favorite_query(gif: &model::Gif, terms: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn gif_favorites_first_only_changes_a_fresh_gif_browse() {
+		for (tab, enabled, section, query, expected) in [
+			(Tab::Gifs, false, GifSection::Home, "", GifSection::Home),
+			(Tab::Gifs, true, GifSection::Home, "", GifSection::Favorites),
+			(
+				Tab::Gifs,
+				true,
+				GifSection::Trending,
+				"",
+				GifSection::Trending,
+			),
+			(Tab::Gifs, true, GifSection::Home, "cats", GifSection::Home),
+			(Tab::Emoji, true, GifSection::Home, "", GifSection::Home),
+		] {
+			let mut picker = Picker {
+				gif_section: section,
+				gif_query: query.into(),
+				..Default::default()
+			};
+			picker.open_tab(tab, enabled);
+			assert!(picker.open && picker.focus && picker.tab == tab);
+			assert!(picker.gif_section == expected);
+			assert_eq!(picker.gif_query, query);
+		}
+	}
+
 	#[test]
 	fn gif_favorites_search_filters_locally_by_title_and_url_slug_without_remote_requests() {
 		// An encoded dot still drops the media extension, so "gif" does not match every URL.
@@ -4016,6 +4083,7 @@ mod tests {
 			}],
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(2),
 				guild: None,

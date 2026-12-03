@@ -365,6 +365,7 @@ pub fn demo_state() -> State {
 			channels: vec![
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(20),
@@ -381,6 +382,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(21),
@@ -397,6 +399,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(22),
@@ -413,6 +416,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(23),
@@ -429,6 +433,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(40),
 					guild: None,
@@ -455,6 +460,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(43),
 					guild: None,
@@ -481,6 +487,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(29),
 					guild: None,
@@ -510,6 +517,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(24),
@@ -526,6 +534,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(25),
@@ -542,6 +551,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(26),
 					guild: Some(Id(10)),
@@ -558,6 +568,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(27),
 					guild: Some(Id(10)),
@@ -577,6 +588,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(41),
 					guild: Some(Id(10)),
@@ -596,6 +608,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(42),
 					guild: Some(Id(10)),
@@ -615,6 +628,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(28),
 					guild: Some(Id(10)),
@@ -808,6 +822,7 @@ pub fn voice_demo_state() -> State {
 	// A full two-person room shows the user-limit pill and refuses joins.
 	state.channels.push(Channel {
 		user_limit: Some(2),
+		bitrate: None,
 		slowmode: 0,
 		id: Id(37),
 		guild: Some(Id(10)),
@@ -1040,6 +1055,7 @@ pub fn seed_access_marks(state: &mut State) {
 	const ACCESS: Id = Id(60);
 	let channel = |id, kind, parent, position, name: &str| Channel {
 		user_limit: None,
+		bitrate: None,
 		slowmode: 0,
 		last_message: None,
 		id: Id(id),
@@ -1165,6 +1181,116 @@ pub fn seed_demo_folder_mosaic(state: &mut State) {
 		],
 		version: 0,
 	});
+}
+
+/// Normal message with a heading, strong text, and a list item long enough to wrap.
+pub fn message_markdown_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(605, Id(20));
+	post.content = "## Welcome to the offline preview 💖\n\n- A native chat preview with **bold text**, emoji, and links.\n- This longer bullet wraps onto a second line at the default demo width so the alignment of its continuation can be compared with the first line."
+		.into();
+	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
+/// An offline webhook-style embed with a wrapped title and formatted description.
+pub fn embed_spacing_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(601, Id(20));
+	post.author.name = "Build bot (synthetic)".into();
+	post.content.clear();
+	post.embeds = vec![Embed {
+		kind: "rich".into(),
+		author: Some(EmbedAuthor {
+			name: "Release automation".into(),
+			..Default::default()
+		}),
+		title: Some(
+			"Pull request opened: make release notes easier to scan in the native desktop preview"
+				.into(),
+		),
+		url: Some("https://example.com/synthetic-pull-request".into()),
+		description: Some(
+			"# Summary\n\nThe offline preview now groups changes by area and keeps the most important details easy to scan.\n\n- The release checklist includes a **desktop preview** for checking the layout at different window widths."
+				.into(),
+		),
+		color: Some(0x68ada4),
+		..Default::default()
+	}];
+	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
+pub fn forum_overview_demo_state() -> State {
+	let mut state = demo_state();
+	let forum = Id(26);
+	let _ = state.select(forum);
+	state.posts.parent = Some(forum);
+	state.posts.fetched = true;
+	state.gateway_connected = true;
+	let posts = [Id(27), Id(41), Id(42)];
+	let auth = std::mem::replace(&mut state.auth, client_core::auth::AuthState::Authenticated);
+	state.demo = false;
+	let request = state.request_post_summaries(posts.to_vec());
+	state.demo = true;
+	state.auth = auth;
+	if let Some(client_core::Command::ForumSummaries { request, .. }) = request {
+		state.apply_forum_summaries(
+			request,
+			posts
+				.into_iter()
+				.map(|channel| {
+					let id = state
+						.channel(channel)
+						.and_then(|post| post.last_message)
+						.unwrap_or(channel);
+					(channel, Ok(model::forum::Summary {
+				messages: vec![id],
+				latest: Some(model::forum::Latest {
+					id, channel, author_id: Id(2), author: "Robin (synthetic)".into(),
+					roles: vec![], webhook: false,
+					excerpt: "An offline preview with a custom emoji <:preview:9002> and a ✨.".into(),
+				}),
+				complete: true,
+			}))
+				})
+				.collect(),
+		);
+	}
+	state
+}
+
+pub fn edited_messages_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(605, Id(20));
+	post.content = "I updated the **offline preview**.".into();
+	post.edited = true;
+	post.edited_at = Some(1_796_134_800_000_000_000);
+	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
+/// A synthetic thread starter and neighboring messages for native thread-card screenshots.
+pub fn thread_card_demo_state() -> State {
+	let mut state = demo_state();
+	let parent = Id(20);
+	let thread = Id(28);
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut starter = message(thread.0, parent);
+	starter.flags = model::HAS_THREAD;
+	starter.content = "Share a little about yourself in the introductions thread.".into();
+	state.timeline.insert(starter, false, false).unwrap();
+	let mut next = message(thread.0 + 1, parent);
+	next.content = "Welcome to the demo server!".into();
+	state.timeline.insert(next, false, false).unwrap();
+	state
 }
 
 /// Additional native chat scenario: fixed dates, grouped authors and unread events.
@@ -1323,6 +1449,7 @@ pub fn permission_snapshot(state: &State) -> model::permissions::Snapshot {
 		| p::CONNECT
 		| p::SPEAK
 		| p::USE_VAD
+		| p::CHANGE_NICKNAME
 		| p::MANAGE_THREADS
 		| p::CREATE_PUBLIC_THREADS
 		| p::MANAGE_CHANNELS;
@@ -1386,6 +1513,12 @@ pub fn system_demo_state() -> State {
 		(65, ""),
 		(18, "Introductions thread"),
 		(222, ""),
+		(7, ""),
+		(7, ""),
+		(7, ""),
+		(8, ""),
+		(8, ""),
+		(11, ""),
 	]
 	.into_iter()
 	.enumerate()

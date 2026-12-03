@@ -135,7 +135,8 @@ fn groups<'a>(
 						None => c
 							.parent_id
 							.is_none_or(|id| !categories.iter().any(|cat| cat.id == id)),
-					} && (all || matches(c))
+					}
+					&& (all || matches(c))
 			})
 			.collect();
 		list.sort_unstable_by_key(rank);

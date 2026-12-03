@@ -202,10 +202,11 @@ impl Guild {
 			+ self.roles.as_ref().map_or(0, |roles| {
 				roles.capacity() * size_of::<Role>()
 					+ roles.iter().map(|role| role.name.capacity()).sum::<usize>()
-			}) + self
-			.member
-			.as_ref()
-			.map_or(0, |member| member.bytes() - size_of::<Member>())
+			})
+			+ self
+				.member
+				.as_ref()
+				.map_or(0, |member| member.bytes() - size_of::<Member>())
 	}
 }
 impl Channel {
@@ -362,7 +363,8 @@ mod tests {
 					id: Id(1),
 					bits: VIEW_CHANNEL
 						| READ_MESSAGE_HISTORY
-						| SEND_MESSAGES | ATTACH_FILES
+						| SEND_MESSAGES
+						| ATTACH_FILES
 						| (1 << 100),
 				},
 				Role {
@@ -427,7 +429,8 @@ mod tests {
 		let expected = VIEW_CHANNEL
 			| READ_MESSAGE_HISTORY
 			| ATTACH_FILES
-			| SPEAK | ADD_REACTIONS
+			| SPEAK
+			| ADD_REACTIONS
 			| SEND_MESSAGES_IN_THREADS
 			| (1 << 100);
 		assert_eq!(

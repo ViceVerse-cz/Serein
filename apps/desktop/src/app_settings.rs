@@ -75,6 +75,7 @@ impl Settings {
 			voice_noise_suppression: ui.voice_processing.effective().suppression
 				!= model::voice_settings::NoiseSuppression::Off,
 			voice_processing: Some(ui.voice_processing),
+			voice_microphone_quality: ui.voice_microphone_quality,
 			voice_push_to_talk: ui.voice_push_to_talk,
 			confirm_call_switch: !ui.skip_call_switch_confirmation,
 			voice_muted: ui.voice_muted,
@@ -93,6 +94,8 @@ impl Settings {
 			diagnostics_log: ui.diagnostics_log,
 			setup_done: !ui.setup_pending,
 			network_bypass: ui.network_bypass.clone(),
+			grouped_plugins: ui.extensions.grouped().iter().cloned().collect(),
+			plugin_bar_left: ui.extensions.bar_left,
 		};
 		if value != self.current {
 			self.state.touched = true;
@@ -137,6 +140,7 @@ impl Settings {
 		ui.voice_processing = value.voice_processing.unwrap_or_else(|| {
 			model::voice_settings::VoiceProcessing::from_legacy(value.voice_noise_suppression)
 		});
+		ui.voice_microphone_quality = value.voice_microphone_quality;
 		ui.voice_push_to_talk = value.voice_push_to_talk;
 		ui.skip_call_switch_confirmation = !value.confirm_call_switch;
 		ui.voice_muted = value.voice_muted;
@@ -154,6 +158,9 @@ impl Settings {
 		ui.time_format = value.time_format;
 		ui.diagnostics_log = value.diagnostics_log;
 		ui.network_bypass = value.network_bypass.clone();
+		ui.extensions
+			.set_grouped(value.grouped_plugins.iter().cloned().collect());
+		ui.extensions.bar_left = value.plugin_bar_left;
 		// Unreadable preferences fall back to defaults; never nag with setup on every launch.
 		ui.setup_pending = self.loaded && !value.setup_done;
 		ui::local_time::set_format(ui.time_format, ui.language);

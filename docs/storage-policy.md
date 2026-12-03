@@ -18,6 +18,29 @@ after solving a captcha in Serein; the cause is unverified. Yapfast and SakuraCo
 - Lifetime: the file is device state, not a credential, and survives logout like a browser's
   device cookies. Deleting it makes the next launch a new device. The account token is never written to it.
 
+## Composer spell checking (November 10, 2026)
+
+`spelling.json` in the application data directory stores the switch, the chosen dictionary
+codes, the codes the user unchecked and the personal dictionary: at most 10,000 words of
+64 bytes each, and a 1 MiB file. Larger or malformed files are ignored, and invalid codes are
+dropped on read. Writes go through a `.partial` file and a rename.
+
+Downloaded dictionaries are cached as `dictionaries/<code>.aff` and `.dic` in the same
+directory, at most 16 MiB per file and 64 MiB for the whole directory (at most 256 entries
+are examined). After each download the least recently used pairs (by the `.dic` file's
+modification time, refreshed when a cached pair is loaded) and leftover `.partial` files are
+deleted until the cache fits; the pair just downloaded is kept. Only codes from the fixed
+table are downloaded, from LibreOffice/dictionaries at a pinned commit, without redirects.
+System Hunspell dictionaries are read in place and never copied. Loaded dictionaries stay in
+memory while their language is checked: the chosen languages plus at most 2 detected in
+written text that the user did not choose; beyond that the least recently written detected
+dictionary is released in the UI and in the background worker and loaded again when its
+language is written again. Unchecking a language releases it in both places. While spell
+checking is turned off no dictionary is loaded, downloaded or kept; turning it on loads the
+chosen ones again.
+The UI caches one list of misspelled ranges for the current draft. Draft text is never
+written to the spelling files or sent anywhere.
+
 ## Logical RTL message layout (November 9, 2026)
 
 Arabic, Hebrew and mixed-direction message layout admits at most 8 KiB of visible
@@ -1050,11 +1073,11 @@ queues. Unknown sequences and explicit text-presentation selectors remain font t
 GIF search and trending results retain at most eight session-memory pages / 768 KiB for ten
 minutes. Reopening a fresh query reuses its page without a REST request; least-recently-used
 pages are evicted first and logout clears the cache. This cache is account-session scoped and
-is not written to SQLite. GIF favorites remain account-isolated SQLite metadata, capped at 100
+is not written to SQLite. GIF favorites remain account-isolated SQLite metadata, capped at 2,048
 entries, with each GIF limited to 2 KiB of allocated metadata; their validated image previews reuse the account image disk cache described above and
 are removed by the same clear-cache/logout paths.
 
-GIF favorite synchronization retains one account-scoped request and at most one 2-KiB star change. A fresh REST read accepts at most 6 MiB of JSON/base64; the complete raw favorite subtree is limited to 512 KiB, 2,048 entries, and 4 KiB per wire entry. Unsafe/truncated/duplicate or over-budget catalogs cannot be patched. The raw subtree exists only in the worker during the request, never in SQLite or rendering. At most 100 safe remote favorites (192 KiB admitted allocated projection) reach the UI. Merging the retained local fallback reserves its distinct entries before filling remote slots and keeps the existing 100-item and 2-KiB-per-item bounds; up to 100 prior remote URL keys, each at most 512 bytes, distinguish server removals from pre-existing local favorites. Until the initial local-cache read completes, up to 100 additional removed URL keys prevent delayed cache data from undoing an observed removal; overflow skips that late merge rather than retaining more history. Saves preserve all unseen raw entries and unknown metadata. A dedicated abortable worker keeps settings HTTP away from rendering and message writes; session generation and request matching reject stale results. Terminal session failures and accepted READY clear pending reads/writes and disable synchronization until a fresh read; retained account-local metadata and the monotonic request counter survive same-account reconnect. Interrupted star writes are never replayed. An initial cache arriving after an explicit star or removal-history overflow is conservatively skipped to avoid undoing user actions. There is no polling or automatic write retry. Video source metadata may be cached but never requests an image preview; logout clears synchronization state and the existing account cache.
+GIF favorite synchronization retains one account-scoped request and at most one 2-KiB star change. A fresh REST read accepts at most 6 MiB of JSON/base64; the complete raw favorite subtree is limited to 512 KiB, 2,048 entries, and 4 KiB per wire entry. Unsafe/truncated/duplicate or over-budget catalogs cannot be patched. The raw subtree exists only in the worker during the request, never in SQLite or rendering. At most 2,048 safe remote favorites (4 MiB admitted allocated projection) reach the UI, so a plain refresh no longer cuts off older favorites at a hundred. Merging the retained local fallback reserves its distinct entries before filling remote slots and keeps the existing 2,048-item and 2-KiB-per-item bounds; up to 2,048 prior remote URL keys, each at most 512 bytes, distinguish server removals from pre-existing local favorites. Until the initial local-cache read completes, up to 2,048 additional removed URL keys prevent delayed cache data from undoing an observed removal; overflow skips that late merge rather than retaining more history. Saves preserve all unseen raw entries and unknown metadata. A dedicated abortable worker keeps settings HTTP away from rendering and message writes; session generation and request matching reject stale results. Terminal session failures and accepted READY clear pending reads/writes and disable synchronization until a fresh read; retained account-local metadata and the monotonic request counter survive same-account reconnect. Interrupted star writes are never replayed. An initial cache arriving after an explicit star or removal-history overflow is conservatively skipped to avoid undoing user actions. There is no polling or automatic write retry. Video source metadata may be cached but never requests an image preview; logout clears synchronization state and the existing account cache.
 
 Custom server emoji catalogs live only in session navigation memory: at most 1,000 entries
 and 256 KiB allocated data per server, including names and role lists, within the shared
@@ -2126,7 +2149,7 @@ access loss and target state changes retire obsolete work without an optimistic
 state or additional failure/retry queue.
 
 GIF stars in attachment and gallery widgets retain a per-frame copy of at most
-100 admitted favorite URL keys (512 bytes each) and one at-most-2-KiB pending GIF
+2,048 admitted favorite URL keys (512 bytes each) and one at-most-2-KiB pending GIF
 action in the account UI. Account reset clears both. Wire URL metadata is bounded
 by its enclosing 4-KiB entry rather than an additional 1-KiB string restriction;
 the native projection retains its existing URL and allocated-byte limits.

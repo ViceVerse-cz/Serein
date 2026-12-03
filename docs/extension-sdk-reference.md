@@ -97,6 +97,7 @@ common optional fields above may instead be serialized as `null`.
 | `action_result` | `Option<ActionResult>` / object or absent | Apply admission result for `tracked_app_action`; requires `action_feedback`. | `input.action_result.as_ref()` |
 | `selected_message_ref` | `Option<SelectedMessageRef>` / object or absent | `channel_id`, `message_id`, `author_id` and, in servers, `guild_id` of the message a `message` action was chosen on. Sent with `selected_message` under the same grant; absent on older hosts and on panel callbacks. Available through `MessageActionInvocation`. Use it to propose actions on that exact message, such as `send_reply`, `set_message_pinned` or `delete_message`. | `input.selected_message_ref.as_ref().map(\|m\| &m.message_id)` |
 | `menu_target` | `Option<MenuTarget>` / object tagged by `kind` or absent | For `user`, `channel`, `server` and `role` actions only, and always present for them: `{"kind":"user","user_id","guild_id"?,"channel_id"?}`, `{"kind":"channel","channel_id","guild_id"?}`, `{"kind":"server","guild_id"}` or `{"kind":"role","guild_id","role_id","user_id"?,"name","color"}`. Role actions appear when a role in a member's profile is right-clicked; `user_id` is that member, and `name` and `color` (`0xRRGGBB`, `0` for none) are what its chip shows. Requires `context_menus`. Other targets carry IDs only; read details through your other grants. Available through `MenuInvocation`. | `match &input.menu_target { Some(MenuTarget::User { user_id, .. }) => …, _ => … }` |
+| `hook` | `Option<Hook>` / string or absent | Preview. `"draft"` on calls to the `draft` action after the draft pauses, together with the current `composer` text; absent on ordinary actions. Requires `composer` and `composer_status`. Available through `HookInvocation`. | `input.hook == Some(Hook::Draft)` |
 | `tick_ms` | `Option<u64>` / integer or absent | Elapsed milliseconds since this plugin was enabled for the session. Present only on preview `tick` calls through `TickInvocation`. | `input.tick_ms` |
 
 A tick is completion-paced with a 250 ms minimum delay and runs only when the shared
@@ -116,9 +117,9 @@ can be inspected without decoding a newer capability/event enum.
 | --- | --- | --- | --- |
 | `api_version` | `u32` / integer | Current buffer/JSON ABI version, `1`. | `host.api_version` |
 | `sdk_revision` | `u32` / integer | Current discovery schema revision, `1`; not a release or protocol compatibility claim. | `host.sdk_revision` |
-| `capabilities` | `Vec<String>` / array of strings | Host-supported capability names (59 currently), not this plugin's granted capabilities. | `host.supports("local_messages")` |
+| `capabilities` | `Vec<String>` / array of strings | Host-supported capability names (62 currently), not this plugin's granted capabilities. | `host.supports("composer_status")` |
 | `app_events` | `Vec<String>` / array of strings | Host-supported app-event names (21 currently), not an event subscription or delivery guarantee. | `host.supports_event("typing")` |
-| `interface_tweaks` | `Vec<String>` / array of strings, empty on older hosts | Interface tweak names this host honors: `static_typing_indicator`, `plain_profiles`, `expanded_roles`, `hidden_request_counts`, `one_ping_per_direct_message`, `hidden_blocked_messages`, `hidden_profile_notes`, `large_stream_preview`, `double_click_reply_edit`, `single_open_folder`. | `host.supports_tweak("single_open_folder")` |
+| `interface_tweaks` | `Vec<String>` / array of strings, empty on older hosts | Interface tweak names this host honors: `static_typing_indicator`, `plain_profiles`, `expanded_roles`, `hidden_request_counts`, `one_ping_per_direct_message`, `hidden_blocked_messages`, `hidden_profile_notes`, `large_stream_preview`, `double_click_reply_edit`, `single_open_folder`, `forum_list_view`, `forum_gallery_view`, `forum_sort_by_activity`, `forum_sort_by_creation`, `silent_typing`, `typing_role_colors`, `user_mention_role_colors`, `gif_favorites_first`, `direct_upload_button`, `clean_outgoing_links`, `anonymous_upload_names`, `copy_emoji_markup`, `reverse_image_search`. | `host.supports_tweak("forum_list_view")` |
 
 A supported capability still needs to be declared and explicitly granted. Older
 hosts reject unknown required manifest capabilities **before** a handler can run;
@@ -194,7 +195,10 @@ account snapshot or grant-dependent data:
       "interface_tweaks",
       "interface_ui",
       "start_screen",
-      "local_messages"
+      "local_messages",
+      "background_effects",
+      "message_alternatives",
+      "composer_status"
     ],
     "app_events": [
       "ready",
@@ -229,18 +233,19 @@ Declare at most one action with `surface: "message_event"` and request
 `message_events`. Eligible changes come from the active, accessible conversation
 after the host accepts them into its timeline. Updates and deletes require an
 already-loaded message. History loads, search results and other conversations
-do not generate this event. Ephemeral messages are excluded. An active DM or
-private channel can supply ordinary message text after this grant.
+do not generate live changes. A Preview `message_alternatives` provider may
+also receive `shown` when a loaded text message enters the viewport. Ephemeral
+messages are excluded. An active DM or private channel can supply ordinary text.
 
 In the following table, `event` is a borrowed `MessageEvent`.
 
 | Wire field | SDK Rust / JSON type | Meaning and when supplied | Reading it |
 | --- | --- | --- | --- |
-| `kind` | `MessageEventKind` / string | Required: `create`, `update` or `delete`. Rust variants are `Create`, `Update`, `Delete`. | `event.kind == MessageEventKind::Create` |
+| `kind` | `MessageEventKind` / string | Required: `create`, `update`, `delete` or `shown` (Preview alternative providers only). | `event.kind == MessageEventKind::Create` |
 | `channel_id` | `String` / string | Required ID of the active conversation. | `event.channel_id.as_str()` |
 | `message_id` | `String` / string | Required ID of the affected message. | `event.message_id.as_str()` |
-| `author_id` | `Option<String>` / string or absent | Required for create; may be absent on update; always absent on delete. Missing author means unknown, not the current user. | `event.author_id.as_deref()` |
-| `content` | `Option<String>` / string or absent | Required for create; supplied on update when a text patch is included; always absent on delete. At most 16 KiB of UTF-8. | `event.content.as_deref()` |
+| `author_id` | `Option<String>` / string or absent | Required for create and shown; may be absent on update; always absent on delete. Missing author means unknown, not the current user. | `event.author_id.as_deref()` |
+| `content` | `Option<String>` / string or absent | Required for create and shown; supplied on update when a text patch is included; always absent on delete. At most 16 KiB of UTF-8. | `event.content.as_deref()` |
 
 An update without `content` says nothing about text. `"content": ""` explicitly
 reports empty text. A delete never contains the deleted text. Message events

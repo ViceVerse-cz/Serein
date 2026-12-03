@@ -322,11 +322,12 @@ impl MessagingUi {
 						.events
 						.iter()
 						.any(|event| matches!(event, egui::Event::Ime(_)))
-			}) && ctx.input_mut(|input| {
-			self.keybinds
-				.chords(model::KeybindAction::ShowShortcuts)
-				.any(|chord| crate::keybinds::pressed(input, chord))
-		}) {
+			})
+			&& ctx.input_mut(|input| {
+				self.keybinds
+					.chords(model::KeybindAction::ShowShortcuts)
+					.any(|chord| crate::keybinds::pressed(input, chord))
+			}) {
 			self.settings.open = true;
 			self.settings.page = Page::Keybinds;
 			self.settings.query.clear();
@@ -360,9 +361,21 @@ impl MessagingUi {
 		self.preview_settings("themes");
 		self.extensions.preview_theme_maker(tab);
 	}
+	/// Opens user settings directly on the Profile page, either global or for `guild`.
+	pub fn open_profile_settings(&mut self, guild: Option<model::Id>) {
+		self.settings.open = true;
+		self.settings.page = Page::Profile;
+		self.settings.query.clear();
+		self.settings.editor.open_scope(guild);
+	}
 	/// Fixture-only entry point for the native offline settings preview.
 	pub fn preview_settings(&mut self, page: &str) {
 		self.settings.open = true;
+		if page == "server-profile" {
+			self.settings.page = Page::Profile;
+			self.settings.editor.open_scope(Some(model::Id(10)));
+			return;
+		}
 		// A label wins; keywords still reach pages that were merged or renamed ("activity").
 		if let Some(page) = Page::ALL
 			.into_iter()
@@ -847,6 +860,7 @@ impl MessagingUi {
 									.clicked()
 									{
 										self.settings.page = Page::Profile;
+										self.settings.editor.open_scope(None);
 									}
 								},
 							);
@@ -1024,7 +1038,8 @@ impl MessagingUi {
 				Some(&description),
 				&mut self.hide_window_decorations,
 			)
-			.changed() && self.hide_window_decorations
+			.changed()
+				&& self.hide_window_decorations
 			{
 				self.custom_title_bar = false;
 			}
@@ -1472,7 +1487,8 @@ impl MessagingUi {
 						};
 						let response = preset_swatch(ui, &label, &swatch, selected);
 						if response.on_hover_text(&label).clicked()
-							&& !selected && !self.extensions.busy
+							&& !selected
+							&& !self.extensions.busy
 						{
 							if let Some(variant) = variant {
 								design::set_variant(variant);

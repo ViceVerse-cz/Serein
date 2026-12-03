@@ -96,6 +96,8 @@ your-account = Ваш аккаунт
 reconnecting = Повторное подключение…
 hide-chat = Скрыть чат
 show-chat = Показать чат
+guild-folders-mentions-above = Перейти к непрочитанным упоминаниям выше
+guild-folders-mentions-below = Перейти к непрочитанным упоминаниям ниже
 settings-text-sizes = Размер текста
 settings-text-size-chat = Сообщения чата
 settings-text-size-channels = Список каналов
@@ -960,6 +962,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = За
 # Context: card_body
 extensions-ui-card-body-open-tool = Открыть инструмент
 # Context: card_body
+extensions-ui-card-body-ungrouped = Показывать пункты отдельно
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Размещать пункты этого плагина прямо в меню, панели сообщения и строке ввода, а не под его именем в Extensions или Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Кнопки плагинов слева
+# Context: card_body
 extensions-ui-card-body-plugin = Плагин
 # Context: card_body
 extensions-ui-card-body-remove = Удалить
@@ -975,8 +983,6 @@ extensions-ui-card-body-update = Обновить
 extensions-ui-composer-menu-tools = Инструменты
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Чтобы продолжить, предоставьте все перечисленные разрешения.
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Разрешить этому расширению
 # Context: consent_modal
 extensions-ui-consent-modal-by = от
 # Context: consent_modal
@@ -1004,7 +1010,6 @@ extensions-ui-consent-modal-view-source = Открыть исходный код
 extensions-ui-details-modal-author = Автор
 extensions-ui-details-modal-capabilities = Возможности
 extensions-ui-details-modal-disable = Отключить расширение
-extensions-ui-details-modal-enable-to-use-tools = Включите расширение, чтобы пользоваться его настройками и инструментами.
 extensions-ui-details-modal-license = Лицензия
 extensions-ui-details-modal-no-capabilities = Возможности не запрошены.
 extensions-ui-details-modal-no-description = Описание отсутствует.
@@ -1013,21 +1018,63 @@ extensions-ui-details-modal-package-information-and-native-tools = Сведен�
 extensions-ui-details-modal-plugin-id = ID плагина
 extensions-ui-details-modal-review-enable = Проверить и включить
 extensions-ui-details-modal-retry-cleanup = Повторить очистку
-extensions-ui-details-modal-settings-and-tools = Настройки и инструменты
 extensions-ui-details-modal-version = Версия
+# Context: plugin catalog
+extensions-ui-section-available = Доступные
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = Копировать разметку эмодзи
+# Context: reverse_image_search tweak
+attachments-search-image-with = Найти изображение в
+# Context: plugin settings
+extensions-ui-settings-title = Настройки { $name }
+# Context: plugin settings
+extensions-ui-settings-open = Настройки
+# Context: plugin settings
+extensions-ui-settings-loading = Загрузка настроек…
+# Context: plugin settings
+extensions-ui-settings-failed = Не удалось загрузить эти настройки.
+# Context: plugin settings
+extensions-ui-settings-retry = Повторить
+# Context: plugin settings
+extensions-ui-settings-placement = Размещение
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = Разрешено { $granted } из { $total }
+# Context: plugin catalog
+extensions-ui-status-disabled = Не включено
+# Context: plugin catalog
+extensions-ui-details-modal-information = Информация
+# Context: plugin catalog
+extensions-ui-details-modal-size = Размер загрузки
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = Исходный код
+# Context: plugin catalog
+extensions-ui-tag-appearance = Внешний вид
+# Context: plugin catalog
+extensions-ui-tag-voice = Голос
+# Context: plugin catalog
+extensions-ui-tag-messages = Сообщения
+# Context: plugin catalog
+extensions-ui-tag-composer = Поле ввода
+# Context: plugin catalog
+extensions-ui-tag-servers = Серверы
+# Context: plugin catalog
+extensions-ui-tag-friends = Друзья
+# Context: plugin catalog
+extensions-ui-tag-notifications = Уведомления
+# Context: plugin catalog
+extensions-ui-tag-activity = Активность
+# Context: plugin catalog
+extensions-ui-tag-network = Сеть
+# Context: plugin catalog
+extensions-ui-tag-menus = Меню
+# Context: plugin catalog
+extensions-ui-tag-utility = Утилиты
 # Context: preview_image
 extensions-ui-preview-image-preview = Предпросмотр
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Открыть предпросмотр
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Закрыть предпросмотр
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Предпросмотр для автора
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Пример отображения удалённого сообщения
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Выбранное изображение отправляется как вложение.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Недоступные эмодзи и стикеры отправляются как вложения с изображениями.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Расширений пока нет
 # Context: settings
@@ -1068,8 +1115,6 @@ extensions-ui-theme-preview-bar-theme-preview = Предпросмотр тем�
 extensions-ui-toolbar-checking-for-packages-and-updates = Проверка пакетов и обновлений
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Очистить поиск
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Закрыть
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Импортировать тему…
 # Context: toolbar
@@ -2124,6 +2169,30 @@ profile-edit-show-saved-in-preview = Сохранено в предпросмо�
 profile-edit-show-saving-profile = Сохранение профиля…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = У вас есть несохранённые изменения.
+# Context: server_profile
+profile-edit-scope-main = Основной профиль
+profile-edit-scope-server = Профили серверов
+profile-edit-server-choose-server = Выберите сервер
+profile-edit-server-no-servers = Пока нет серверов
+profile-edit-server-no-servers-detail = Присоединитесь к серверу, чтобы настроить профиль для него.
+profile-edit-server-nickname = Никнейм на сервере
+profile-edit-server-nickname-hint = Оставьте поле пустым, чтобы использовать отображаемое имя.
+profile-edit-server-nickname-no-permission = У вас нет прав на изменение никнейма на этом сервере.
+profile-edit-server-picture = Аватар на сервере
+profile-edit-server-picture-remove-hint = При сохранении аватар на сервере вернётся к основному.
+profile-edit-server-pronouns-hint = Оставьте поле пустым, чтобы использовать местоимения основного профиля.
+profile-edit-server-about-me-hint = Оставьте поле пустым, чтобы использовать основное описание «Обо мне».
+profile-edit-server-nitro-hint = Аватар, местоимения и раздел «Обо мне» для отдельного сервера могут требовать Nitro в Discord.
+profile-edit-server-loading = Загрузка профиля сервера…
+profile-edit-server-reload = Обновить профиль сервера
+profile-edit-server-saving = Сохранение профиля сервера…
+profile-edit-server-saved = Профиль сервера сохранён
+profile-edit-server-reconnect = Подключитесь повторно, чтобы сохранить профиль сервера.
+profile-edit-server-invalid = Проверьте ограничения длины и удалите управляющие символы. Никнейм не может состоять только из пробелов.
+profile-edit-server-discard-title = Отменить несохранённые изменения профиля сервера?
+profile-edit-server-discard-detail = Переключение сервера удалит несохранённые правки для текущего сервера.
+profile-edit-server-discard-confirm = Отменить и переключить
+profile-edit-server-discard-cancel = Продолжить редактирование
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2169,6 +2238,8 @@ profiles-more-menu-copy-webhook-id = Копировать ID вебхука
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Изменить никнейм друга
 # Context: more_menu
+profiles-more-menu-edit-main-profile = Изменить основной профиль
+# Context: more_menu
 profiles-more-menu-mute = Заглушить
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Отключить уведомления этого личного чата, пока вы не включите их снова.
@@ -2195,6 +2266,8 @@ profiles-show-about-me = О ПОЛЬЗОВАТЕЛЕ
 profiles-show-copy-webhook-id = Копировать ID вебхука
 # Context: show
 profiles-show-edit-profile = Изменить профиль
+# Context: show
+profiles-show-edit-server-profile = Изменить профиль сервера
 # Context: show
 profiles-show-loading-profile = Загрузка профиля…
 # Context: show
@@ -2268,9 +2341,9 @@ reading-chat-reading-settings-hide-image-and-gif-links = Скрывать ссы
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Скрывать отдельные ссылки, когда показано превью их изображения или GIF.
 reading-chat-reading-settings-hide-blocked-messages = Скрывать сообщения заблокированных пользователей
-reading-chat-reading-settings-hide-blocked-messages-description = Скрывать в чате сообщения заблокированных авторов на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
+reading-chat-reading-settings-hide-blocked-messages-description = По умолчанию сообщения заблокированных пользователей свёрнуты в строку «Заблокированные сообщения». Включите, чтобы полностью убрать эти строки на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
 reading-chat-reading-settings-hide-ignored-messages = Скрывать также сообщения игнорируемых пользователей
-reading-chat-reading-settings-hide-ignored-messages-description = Добавить игнорируемых авторов в локальный фильтр. Если статус отношений неизвестен, сообщение никогда не скрывается.
+reading-chat-reading-settings-hide-ignored-messages-description = Также полностью убирать сообщения игнорируемых пользователей вместо сворачивания в строку «Игнорируемые сообщения». Если статус отношений неизвестен, сообщение не скрывается и не сворачивается.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Ссылки
 # Context: chat_reading_settings
@@ -5001,6 +5074,15 @@ text-menu-cut = Вырезать
 text-menu-copy = Копировать
 text-menu-paste = Вставить
 text-menu-select-all = Выделить всё
+# Context: text_menu
+spelling-no-suggestions = Нет вариантов
+# Context: text_menu
+spelling-add-to-dictionary = Добавить в словарь
+# Context: text_menu
+spelling-check-spelling = Проверка орфографии
+# Context: text_menu
+spelling-languages = Языки
+spelling-unavailable = Недоступно (снимите и снова поставьте отметку, чтобы повторить)
 # Context: media_box
 forum-composer-attached-files = Прикреплённые файлы: { $count }
 forum-composer-remove-file = Удалить { $file }
@@ -5243,3 +5325,42 @@ group-add-title = Добавить друзей в ЛС
 group-add-subtitle = Выберите друга, которого нужно добавить в эту группу.
 group-add-full = Эта группа достигла лимита в 10 человек.
 group-add-confirm = Добавить друга
+server-privacy-title = Настройки конфиденциальности
+server-privacy-dms = Личные сообщения
+server-privacy-dms-detail = Разрешить личные сообщения от других участников этого сервера
+server-privacy-requests = Запросы на переписку
+server-privacy-requests-detail = Фильтровать сообщения от участников сервера, которых вы можете не знать.
+server-privacy-activity = Делиться моей активностью
+server-privacy-activity-detail = Делиться информацией об активности в играх и подключённых приложениях, включая то, когда и как я ими пользуюсь.
+server-privacy-joining = Присоединение к активности
+server-privacy-joining-detail = Разрешить пользователям присоединяться к вашей активности на этом сервере.
+server-privacy-done = Готово
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } заблокированное сообщение
+        [few] { $count } заблокированных сообщения
+        [many] { $count } заблокированных сообщений
+       *[other] { $count } заблокированного сообщения
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } игнорируемое сообщение
+        [few] { $count } игнорируемых сообщения
+        [many] { $count } игнорируемых сообщений
+       *[other] { $count } игнорируемого сообщения
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Показать сообщение
+       *[other] Показать сообщения
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Скрыть сообщение
+       *[other] Скрыть сообщения
+    }

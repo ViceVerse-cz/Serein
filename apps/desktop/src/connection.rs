@@ -471,7 +471,7 @@ impl Connection {
                     while let Some((command,typing))=write_receive.recv().await {
                         let Some(_order)=writer_order.begin(typing).await else {continue;};
                         let event=write_api.execute_write(command,|nonce|{let _=write_emit(Event::SendThrottled{nonce:nonce.to_owned()});write_wake.request_repaint();}).await;
-                        let failure=match &event {Event::TypingSent(Err(f)) if f.ends_session() && *f!=Failure::Capacity=>Some(*f),Event::Interaction(client_core::interactions::Event::Submitted{result:Err(f),..})=>Some(*f),Event::MessagingPermissions{result:Err(f),..}=>Some(*f),Event::ChannelAction(client_core::channel_actions::Event::Finished{result:Err(f),..})=>Some(*f),Event::ServerAdmin(client_core::server_admin::Event{result:Err(f),..})=>Some(*f),Event::ServerSettings(client_core::server_settings::Event{result:Err(f),..})=>Some(*f),Event::Onboarding(client_core::onboarding::Event::Loaded{result:Err(f),..}|client_core::onboarding::Event::Submitted{result:Err(f),..})=>Some(*f),Event::Failure(f)=>Some(*f),Event::ProfileEdited{result:Err(f),..} if *f != Failure::Capacity =>Some(*f),Event::Edited{result:Err(f),..}|Event::Pinned{result:Err(f),..}=>Some(*f),Event::GuildFolders(Err(f))=>Some(*f),Event::JoinInvite{result:Err(f),..}|Event::GuildCreated{result:Err(f),..}=>Some(*f),Event::SendResult{result:Err(f),..}=>Some(*f),Event::UserAction(client_core::user_actions::Event::Written{result:Err(f),..})=>Some(*f),Event::UserAction(client_core::user_actions::Event::DmOpened{result:Err(f),..})=>Some(*f),Event::ServerAction(client_core::server_actions::Event::Written{result:Err(f),..})=>Some(*f),Event::ServerAction(client_core::server_actions::Event::InviteSent{result:Err(f),..})=>Some(*f),Event::GroupAction(client_core::group_actions::Event::Written{result:Err(f),..})=>Some(*f),Event::Reactions(client_core::reactions::Event::Written{result:Err(f),..})=>Some(*f),Event::ReadState(client_core::read_state::Event::Result{result:Err(f),..})=>Some(*f),_=>None};
+                        let failure=match &event {Event::TypingSent(Err(f)) if f.ends_session() && *f!=Failure::Capacity=>Some(*f),Event::Interaction(client_core::interactions::Event::Submitted{result:Err(f),..})=>Some(*f),Event::MessagingPermissions{result:Err(f),..}=>Some(*f),Event::ChannelAction(client_core::channel_actions::Event::Finished{result:Err(f),..})=>Some(*f),Event::ServerAdmin(client_core::server_admin::Event{result:Err(f),..})=>Some(*f),Event::ServerSettings(client_core::server_settings::Event{result:Err(f),..})=>Some(*f),Event::Onboarding(client_core::onboarding::Event::Loaded{result:Err(f),..}|client_core::onboarding::Event::Submitted{result:Err(f),..})=>Some(*f),Event::Failure(f)=>Some(*f),Event::ProfileEdited{result:Err(f),..}|Event::ServerProfileEdited{result:Err(f),..} if *f != Failure::Capacity =>Some(*f),Event::Edited{result:Err(f),..}|Event::Pinned{result:Err(f),..}=>Some(*f),Event::GuildFolders(Err(f))=>Some(*f),Event::JoinInvite{result:Err(f),..}|Event::GuildCreated{result:Err(f),..}=>Some(*f),Event::SendResult{result:Err(f),..}=>Some(*f),Event::UserAction(client_core::user_actions::Event::Written{result:Err(f),..})=>Some(*f),Event::UserAction(client_core::user_actions::Event::DmOpened{result:Err(f),..})=>Some(*f),Event::ServerAction(client_core::server_actions::Event::Written{result:Err(f),..})=>Some(*f),Event::ServerAction(client_core::server_actions::Event::InviteSent{result:Err(f),..})=>Some(*f),Event::GroupAction(client_core::group_actions::Event::Written{result:Err(f),..})=>Some(*f),Event::Reactions(client_core::reactions::Event::Written{result:Err(f),..})=>Some(*f),Event::ReadState(client_core::read_state::Event::Result{result:Err(f),..})=>Some(*f),_=>None};
                         let error=write_emit(event).err().or(failure.filter(|f|f.ends_session()));
                         if let Some(error)=error {write_api.stop_with(error);publish_terminal(&write_finished, write_api.stop_reason().unwrap_or(error));write_wake.request_repaint();break;}
                     }
@@ -924,7 +924,20 @@ impl Connection {
                                 })));
                             } else {
                                 if matches!(command,Command::Send{..}) {write_order.invalidate_typing();}
-                                write_send.try_send((command,None)).map_err(|_|Failure::Capacity)?;
+                                // A full write queue (e.g. a burst of rate-limited sends) turns away only
+                                // this command; it is local backpressure, not a dead session.
+                                match write_send.try_send((command,None)) {
+                                    Ok(())=>{}
+                                    Err(mpsc::error::TrySendError::Full((command,_)))=>{
+                                        // A send needs only its nonce back, so its text and the budget charge stay small.
+                                        let event=match command {
+                                            Command::Send{nonce,..}|Command::VerifiedSend{nonce,..}|Command::Forward{nonce,..}=>Event::SendResult{nonce,result:Err(client_core::SENDING_TOO_FAST)},
+                                            command=>Event::Rejected(Box::new(command)),
+                                        };
+                                        emit(event)?;wake.request_repaint();
+                                    }
+                                    Err(mpsc::error::TrySendError::Closed(_))=>return Err(Failure::Capacity),
+                                }
                             }
                         }
                     }
@@ -1484,7 +1497,8 @@ impl RecipientCalls {
 			channel,
 			unavailable: false,
 			..
-		}) = event && channels.contains_key(channel)
+		}) = event
+			&& channels.contains_key(channel)
 			&& !self
 				.observed
 				.iter()
@@ -1591,9 +1605,10 @@ impl RecipientCall {
 			channel,
 			unavailable: false,
 			..
-		}) = event && channels
-			.get(channel)
-			.is_some_and(|members| Self::valid_call(event, owner, members))
+		}) = event
+			&& channels
+				.get(channel)
+				.is_some_and(|members| Self::valid_call(event, owner, members))
 			&& active.is_none()
 		{
 			let mut call = Self::new(*channel, 0);
@@ -2856,6 +2871,7 @@ mod tests {
 			generation: 1,
 			event: client_core::Event::ChannelCreated(model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: model::Id(id),
 				guild: Some(model::Id(1)),
@@ -3166,6 +3182,7 @@ mod tests {
 				.enumerate()
 				.map(|(index, kind)| Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(11 + index as u64),
 					guild: None,
