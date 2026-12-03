@@ -1638,6 +1638,18 @@ keybinds-row-global = MONDIAL
 keybinds-side-modifier-needs-global = Activez « Activer les raccourcis clavier globaux » pour utiliser cette touche.
 # Context: row
 keybinds-row-reset = Réinitialiser
+# Context: row
+keybinds-row-unbind = Dissocier
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = Raccourci
+# Context: shortcut_button
+keybinds-shortcut-button-recording = Enregistrement du raccourci
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = Raccourci non attribué
+# Context: shortcut_button
+keybinds-shortcut-label-recording = Appuyez sur des touches…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = Non attribué
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Activer les raccourcis clavier globaux
 # Context: show_voice

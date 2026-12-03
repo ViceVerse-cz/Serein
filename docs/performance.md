@@ -2,7 +2,7 @@
 
 ## Unbinding built-in shortcuts — December 3, 2026
 
-Compared `59925a0f` with the shortcut-unbind change on macOS 27.0, Apple M5 Pro,
+Compared `f93b0a6` with the shortcut-unbind change on macOS 27.0, Apple M5 Pro,
 64 GiB RAM, using pinned Rust 1.100.1 and `Cargo.lock`. `cargo xtask package`
 built and verified both standard voice-enabled, ad-hoc signed bundles. Installed
 size sums regular bundle files; archives use `ditto -c -k --keepParent`.
@@ -14,12 +14,12 @@ and resident memory with `ps` once a second for 10 s.
 
 | Metric | Baseline | After | Delta |
 | --- | ---: | ---: | ---: |
-| Executable | 89,143,344 B | 89,143,360 B | +16 B |
-| Installed bundle | 96,094,892 B | 96,094,908 B | +16 B |
-| Bundle ZIP | 62,839,366 B | 62,842,959 B | +3,593 B |
-| Mean idle CPU | 0.04% | 0.06% | +0.02 percentage points |
-| Mean sampled RSS | 142.67 MiB | 142.46 MiB | −0.21 MiB |
-| Peak sampled RSS | 144.77 MiB | 144.52 MiB | −0.25 MiB |
+| Executable | 89,406,112 B | 89,422,544 B | +16,432 B |
+| Installed bundle | 96,357,660 B | 96,374,092 B | +16,432 B |
+| Bundle ZIP | 62,960,819 B | 62,962,356 B | +1,537 B |
+| Mean idle CPU | 0.07% | 0.00% | −0.07 percentage points |
+| Mean sampled RSS | 142.71 MiB | 142.78 MiB | +0.07 MiB |
+| Peak sampled RSS | 144.83 MiB | 144.94 MiB | +0.11 MiB |
 
 This single idle pair does not establish a performance gain or regression.
 Startup and frame latency were not measured.
