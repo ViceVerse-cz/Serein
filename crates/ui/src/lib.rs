@@ -4530,17 +4530,6 @@ impl MessagingUi {
 		let can_create_poll =
 			!editing_here && self.slash_commands.active.is_none() && state.can_create_poll(channel);
 		let application_command = !editing_here && self.slash_commands.active.is_some();
-		let insert_new_line = !enter
-			&& !application_command
-			&& keyboard_enabled
-			&& !self.ime_active
-			&& !ime_this_frame
-			&& ctx.memory(|m| m.has_focus(composer_id))
-			&& ctx.input_mut(|i| {
-				self.keybinds
-					.chords(model::KeybindAction::InsertNewLine)
-					.any(|chord| crate::keybinds::pressed_exact(i, chord))
-			});
 		let can_send = if let Some((edit_channel, message)) = editing_key {
 			state.freshness == Freshness::Fresh
 				&& state.can_edit(edit_channel, message)
@@ -4890,6 +4879,17 @@ impl MessagingUi {
                         if keyboard_enabled && !self.ime_active && !ime_this_frame {
                             composer_text::paste_link_on_selection(ctx, composer_id, draft, char_limit);
                         }
+                        if !enter
+                            && !application_command
+                            && keyboard_enabled
+                            && !self.ime_active
+                            && !ime_this_frame
+                            && ctx.memory(|m| m.has_focus(composer_id))
+                        {
+                            ctx.input_mut(|input| {
+                                crate::keybinds::rewrite_newline_shortcuts(input, &self.keybinds);
+                            });
+                        }
                         // Right-to-left drafts are drawn in visual order, so arrows follow the
                         // reading direction of the paragraph holding the caret.
                         let bidi_draft = rich_layout.bidi_active(draft);
@@ -4951,11 +4951,6 @@ impl MessagingUi {
                                     let visuals = ui.visuals_mut();
                                     visuals.text_cursor.stroke.color = egui::Color32::TRANSPARENT;
                                     visuals.selection.bg_fill = egui::Color32::TRANSPARENT;
-                                }
-                                if insert_new_line {
-                                    ctx.input_mut(|input| {
-                                        input.events.push(egui::Event::Paste("\n".to_owned()));
-                                    });
                                 }
                                 TextEdit::multiline(draft)
                                     .interactive(keyboard_enabled)
@@ -12070,10 +12065,13 @@ mod composer_tests {
 		let channel = state.selected.unwrap();
 		state.drafts.insert(channel, "draft".into());
 		let mut view = MessagingUi::default();
-		view.keybinds.insert_new_line = model::KeyChord::new("", 0);
 		view.keybinds.custom.push(model::CustomBinding {
 			action: model::KeybindAction::InsertNewLine,
 			chord: model::KeyChord::new("L", model::keybinds::CTRL),
+		});
+		view.keybinds.custom.push(model::CustomBinding {
+			action: model::KeybindAction::InsertNewLine,
+			chord: model::KeyChord::new("J", 0),
 		});
 		let mut commands = vec![];
 		let mut editor = egui::Id::NULL;
@@ -12090,6 +12088,20 @@ mod composer_tests {
 			repeat: false,
 			modifiers,
 		};
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![
+				key(egui::Key::Enter, egui::Modifiers::SHIFT),
+				egui::Event::Text(" after".into()),
+			],
+		);
+		assert_eq!(
+			state.drafts[&channel], "draft\n after",
+			"Default Shift+Enter precedes following text in the same frame"
+		);
+		view.keybinds.insert_new_line = model::KeyChord::new("", 0);
 
 		edit_frame(
 			&ctx,
@@ -12098,7 +12110,7 @@ mod composer_tests {
 			vec![key(egui::Key::Enter, egui::Modifiers::SHIFT)],
 		);
 		assert_eq!(
-			state.drafts[&channel], "draft",
+			state.drafts[&channel], "draft\n after",
 			"Unbound Shift+Enter is inert"
 		);
 		edit_frame(
@@ -12124,7 +12136,7 @@ mod composer_tests {
 		view.pasted_text = Some((channel, editor, pasted));
 		edit_frame(&ctx, &mut view, &mut state, vec![]);
 		let text = state.drafts[&channel].clone();
-		assert_eq!(text, "draft typed pasted\ntext");
+		assert_eq!(text, "draft\n after typed pasted\ntext");
 		edit_frame(
 			&ctx,
 			&mut view,
@@ -12142,6 +12154,22 @@ mod composer_tests {
 			vec![key(egui::Key::L, egui::Modifiers::CTRL)],
 		);
 		assert_eq!(state.drafts[&channel], format!("{text}\n"));
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![
+				key(egui::Key::J, egui::Modifiers::NONE),
+				egui::Event::Text("j".into()),
+				key(egui::Key::K, egui::Modifiers::NONE),
+				egui::Event::Text("k".into()),
+			],
+		);
+		assert_eq!(
+			state.drafts[&channel],
+			format!("{text}\n\nk"),
+			"A newline binding suppresses only its companion text and keeps later text ordered"
+		);
 	}
 
 	#[test]

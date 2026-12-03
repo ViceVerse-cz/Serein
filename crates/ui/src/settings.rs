@@ -425,6 +425,10 @@ impl MessagingUi {
 		let width = size.x.clamp(280.0, 1100.0);
 		let height = size.y.clamp(240.0, 820.0);
 		let wide = width >= 620.0;
+		let previous_page = self.settings.page;
+		if !matches!(previous_page, Page::Keybinds | Page::Voice) {
+			self.keybind_capture = None;
+		}
 		let keybind_capture_was_active = self.keybind_capture.is_some();
 		let modal = egui::Modal::new(egui::Id::unique("user-settings"))
 			.backdrop_color(egui::Color32::from_black_alpha(180))
@@ -549,6 +553,9 @@ impl MessagingUi {
 								};
 								ui.set_width((ui.available_width() - scroll_padding).min(720.0));
 								ui.spacing_mut().item_spacing.y = 12.0;
+								if self.settings.page != previous_page {
+									self.keybind_capture = None;
+								}
 								let query = self.settings.query.to_lowercase();
 								if !Page::ALL.into_iter().any(|p| {
 									p.offered(signed_out) && p.matches(&query, self.language)
@@ -562,6 +569,7 @@ impl MessagingUi {
 										.color(colors.text_strong),
 									);
 									ui.weak(self.language.text("search-suggestion"));
+									self.keybind_capture = None;
 									return;
 								}
 								match self.settings.page {
@@ -629,6 +637,7 @@ impl MessagingUi {
 			self.settings.open = false;
 		}
 		if !self.settings.open {
+			self.keybind_capture = None;
 			self.settings.messaging_permissions.requested = false;
 		}
 	}
@@ -2250,5 +2259,36 @@ mod keybind_tests {
 				assert!(view.settings.query.is_empty());
 			}
 		}
+	}
+
+	#[test]
+	fn stale_keybind_capture_does_not_block_settings_escape() {
+		let ctx = egui::Context::default();
+		let mut state = State::default();
+		let mut view = MessagingUi::default();
+		view.settings.open = true;
+		view.settings.page = Page::Keybinds;
+		ctx.run_ui(egui::RawInput::default(), |ui| {
+			view.show_settings(ui.ctx(), &mut state, &mut vec![]);
+		})
+		.drop_without_applying_deltas();
+		view.keybind_capture = Some(crate::keybinds::CaptureTarget::Custom(0));
+		view.settings.page = Page::General;
+		ctx.run_ui(
+			egui::RawInput {
+				events: vec![egui::Event::Key {
+					key: egui::Key::Escape,
+					physical_key: None,
+					pressed: true,
+					repeat: false,
+					modifiers: egui::Modifiers::NONE,
+				}],
+				..Default::default()
+			},
+			|ui| view.show_settings(ui.ctx(), &mut state, &mut vec![]),
+		)
+		.drop_without_applying_deltas();
+		assert!(!view.settings.open);
+		assert!(view.keybind_capture.is_none());
 	}
 }
