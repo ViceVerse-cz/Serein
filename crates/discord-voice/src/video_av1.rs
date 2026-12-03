@@ -256,8 +256,13 @@ fn inspect_obus(data: &[u8], encoded_output: bool) -> Option<Info> {
 			info.sequence = true;
 		}
 		if matches!(kind, 3 | 6) {
+			// A frame header is at least a show_existing_frame bit plus unbounded
+			// frame_size or tile fields; one or two bytes cannot be a complete unit.
+			if payload.len() < 2 {
+				return None;
+			}
 			frame_seen = true;
-			info.keyframe |= reduced || payload.first().is_some_and(|b| b & 0xf0 == 0x10);
+			info.keyframe |= reduced || payload[0] & 0xf0 == 0x10;
 		}
 		if encoded_output {
 			if !matches!(kind, 2 | 8 | 15) && !media_seen {
@@ -528,7 +533,7 @@ mod tests {
 		let mut valid = vec![0x0a];
 		size(sequence.len(), &mut valid);
 		valid.extend_from_slice(&sequence);
-		valid.extend_from_slice(&[0x32, 1, 0x10]);
+		valid.extend_from_slice(&[0x32, 2, 0x10, 0x00]);
 		let mut sequence_only = vec![0x0a];
 		size(sequence.len(), &mut sequence_only);
 		sequence_only.extend_from_slice(&sequence);
@@ -544,17 +549,17 @@ mod tests {
 
 		assert!(validate_encoded(&valid, valid.len() - 1).is_none());
 		assert!(validate_encoded(&[0x32, 1, 0x10], 16).is_none());
-		// A frame with no payload is not a complete temporal unit.
+		// A frame OBU with no payload is not a complete temporal unit.
 		assert!(validate_encoded(&[0x0a, 3, 0x0a, 0x0b, 0x77, 0x32, 0], 16).is_none());
 		let mut metadata = valid.clone();
 		metadata.extend_from_slice(&[0x2a, 1, 0]);
 		assert!(validate_encoded(&metadata, metadata.len()).is_none());
 		assert!(validate_encoded(&[0x32, 4, 0x10], 16).is_none());
 		// A keyframe's sequence header must come first, and an inter frame needs none.
-		let mut late_sequence = vec![0x32, 1, 0x10];
+		let mut late_sequence = vec![0x32, 2, 0x10, 0x00];
 		late_sequence.extend_from_slice(&valid);
 		assert!(validate_encoded(&late_sequence, late_sequence.len()).is_none());
-		let inter = [0x32, 1, 0x30];
+		let inter = [0x32, 2, 0x30, 0x00];
 		let info = validate_encoded(&inter, inter.len()).unwrap();
 		assert!(!info.keyframe && !info.sequence);
 	}
