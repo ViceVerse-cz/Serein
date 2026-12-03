@@ -1202,6 +1202,9 @@ struct Desktop {
 	/// `--demo-loading=partial`: loaded content, profiles and artwork are kept.
 	#[cfg(feature = "demo")]
 	demo_loading_partial: bool,
+	/// Per-guild edited server profiles kept in memory during an offline `--demo` session.
+	#[cfg(feature = "demo")]
+	demo_server_profiles: std::collections::BTreeMap<model::Id, model::UserProfile>,
 	variant_changed: bool,
 	pending_save: Option<Arc<SessionSecret>>,
 	/// Written under the account's own entry on every READY, including a launch restore, so
@@ -2879,6 +2882,8 @@ impl Desktop {
 			demo_loading,
 			#[cfg(feature = "demo")]
 			demo_loading_partial,
+			#[cfg(feature = "demo")]
+			demo_server_profiles: std::collections::BTreeMap::new(),
 			variant_changed: false,
 			pending_save: None,
 			pending_account_save: None,
@@ -4881,38 +4886,12 @@ impl Desktop {
 						.as_ref()
 						.filter(|own| own.id == user && self.state.guild(guild).is_some())
 						.map(|own| {
-							let mut profile = self
-								.state
-								.own_server_profile
-								.data
-								.clone()
-								.filter(|existing| {
-									existing.guild.as_ref().is_some_and(|g| g.guild == guild)
-								})
-								.unwrap_or_else(|| ui::synthetic_own_server_profile(own, guild));
-							if let Some(changes) = changes {
-								if !changes.valid() {
-									return Err(Failure::Capacity);
-								}
-								let Some(server) = profile.guild.as_mut() else {
-									return Err(Failure::Protocol);
-								};
-								if let Some(nick) = changes.nick {
-									server.nick = nick;
-								}
-								if let Some(bio) = changes.bio {
-									server.bio = bio;
-								}
-								if let Some(pronouns) = changes.pronouns {
-									server.pronouns = pronouns;
-								}
-								if let Some(avatar) = changes.avatar {
-									// Synthetic hash: the fixture never uploads or fetches images.
-									server.avatar = avatar
-										.map(|_| "0123456789abcdef0123456789abcdef".to_owned());
-								}
-							}
-							Ok(Box::new(profile))
+							ui::edit_synthetic_server_profile(
+								&mut self.demo_server_profiles,
+								own,
+								guild,
+								changes,
+							)
 						})
 						.unwrap_or(Err(Failure::Protocol));
 					Event::ServerProfileEdited {

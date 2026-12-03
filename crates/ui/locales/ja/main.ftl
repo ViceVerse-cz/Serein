@@ -2098,6 +2098,10 @@ profile-edit-server-saving = サーバープロフィールを保存中…
 profile-edit-server-saved = サーバープロフィールが保存されました
 profile-edit-server-reconnect = サーバープロフィールを保存するには再接続してください。
 profile-edit-server-invalid = 文字数制限を確認し、制御文字を削除してください。ニックネームはスペースのみにできません。
+profile-edit-server-discard-title = 未保存のサーバープロフィール変更を破棄しますか？
+profile-edit-server-discard-detail = サーバーを切り替えると、現在のサーバーでの未保存の編集が失われます。
+profile-edit-server-discard-confirm = 破棄して切り替え
+profile-edit-server-discard-cancel = 編集を続ける
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card

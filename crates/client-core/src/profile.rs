@@ -423,6 +423,18 @@ impl State {
 					.limited
 					.then_some("Full profile unavailable; editing is disabled");
 				self.own_profile.reload_required = data.limited;
+				if let Some(server_data) = &mut self.own_server_profile.data
+					&& server_data.user.id == user
+				{
+					server_data.user = data.user.clone();
+					server_data.username = data.username.clone();
+					server_data.global_name = data.global_name.clone();
+					server_data.bio = data.bio.clone();
+					server_data.pronouns = data.pronouns.clone();
+					server_data.banner = data.banner.clone();
+					server_data.accent_color = data.accent_color;
+					server_data.theme_colors = data.theme_colors;
+				}
 				self.own_profile.data = Some(*data);
 			}
 			result => {
@@ -752,6 +764,9 @@ impl State {
 			{
 				member.nick = nick.map(str::to_owned);
 			}
+			if list.lazy && self.member_chunks.request == list.request {
+				self.member_chunks.set_member_nick(user, nick);
+			}
 		}
 		for entry in self
 			.voice
@@ -763,32 +778,13 @@ impl State {
 				member.nick = nick.map(str::to_owned);
 			}
 		}
+		self.refresh_resident_author_nick(guild, user, nick);
 		let in_guild = self
 			.selected
 			.and_then(|channel| self.channel(channel))
 			.is_some_and(|channel| channel.guild == Some(guild));
-		if !in_guild {
-			return;
-		}
-		let ids: Vec<_> = self
-			.timeline
-			.iter()
-			.filter(|message| message.author.id == user)
-			.map(|message| message.id)
-			.collect();
-		for id in ids {
-			let Some(mut message) = self.timeline.get(id).cloned() else {
-				continue;
-			};
-			message.author_nick = nick.map(str::to_owned);
-			if self.timeline.insert(message, true, false).is_err() {
-				self.cancel_history();
-				self.timeline.clear_window_preserving_deletions();
-				self.freshness = model::Freshness::Stale;
-				self.status =
-					"Server profile updated; use Reload history to refresh this conversation";
-				break;
-			}
+		if in_guild && self.timeline.set_author_nick(user, nick) {
+			self.revision += 1;
 		}
 	}
 	pub fn request_profile(&mut self, user: Id, guild: Option<Id>) -> Option<Command> {
@@ -1675,6 +1671,123 @@ mod tests {
 				.and_then(|g| g.nick.as_deref()),
 			Some("After")
 		);
+
+		// Nickname updates and explicit removals propagate to lazy member chunks,
+		// the active timeline, and dormant resident channels in the same guild.
+		let ch = |id| model::Channel {
+			user_limit: None,
+			bitrate: None,
+			slowmode: 0,
+			id: Id(id),
+			guild: Some(Id(10)),
+			parent_id: None,
+			kind: 0,
+			name: format!("c{id}"),
+			position: 0,
+			recipients: vec![],
+			last_message: None,
+			icon: None,
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+		};
+		state.channels = vec![ch(100), ch(101)];
+		let msg = |channel, id, nick: Option<&str>| model::Message {
+			poll: None,
+			sticker_items: Vec::new(),
+			id: Id(id),
+			channel,
+			kind: 0,
+			author: own_data("Display").user,
+			content: "Server message".into(),
+			reactions: Some(vec![]),
+			author_nick: nick.map(str::to_owned),
+			author_roles: vec![],
+			mention_roles: vec![],
+			mention_everyone: false,
+			suppress_notifications: false,
+			mentions: vec![],
+			edited: false,
+			edited_at: None,
+			revision: 0,
+			nonce: None,
+			reply_to: None,
+			reply_deleted: false,
+			interaction: None,
+			forwarded: false,
+			forward_origin: None,
+			unsupported: false,
+			components: vec![],
+			application_id: None,
+			flags: 0,
+			ephemeral: false,
+			extra_content: Default::default(),
+			embeds: vec![],
+			attachments: vec![],
+			embeds_suppressed: false,
+		};
+		let _ = state.select(Id(100));
+		state
+			.timeline
+			.insert(msg(Id(100), 1, Some("Before")), true, false)
+			.unwrap();
+		state.freshness = model::Freshness::Fresh;
+		let _ = state.select(Id(101));
+		state
+			.timeline
+			.insert(msg(Id(101), 2, Some("Before")), true, false)
+			.unwrap();
+		let list = model::MemberList {
+			guild: Some(Id(10)),
+			channel: Id(101),
+			request: 5,
+			lazy: true,
+			start: 0,
+			ranges: vec![[0, 1]],
+			total: 1,
+			slots: vec![Some(model::MemberSlot::Person(model::Member {
+				user: own_data("Display").user,
+				nick: Some("Before".into()),
+				roles: vec![],
+				status: None,
+				custom_status: None,
+				activities: vec![],
+				clients: Default::default(),
+			}))],
+			freshness: model::Freshness::Fresh,
+			groups: vec![],
+		};
+		state.member_chunks.merge(&list);
+		state.members = Some(list);
+
+		assert!(
+			state
+				.save_own_server_profile(
+					Id(10),
+					model::ServerProfileEdit {
+						nick: Some(None),
+						..Default::default()
+					}
+				)
+				.is_some()
+		);
+		let request = state.own_server_profile.request;
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::ServerProfileEdited {
+				user: Id(1),
+				guild: Id(10),
+				request,
+				result: Ok(guild_data(None)),
+			},
+		});
+		assert!(matches!(
+			state.member_slot(0),
+			Some(model::MemberSlot::Person(m)) if m.nick.is_none()
+		));
+		assert_eq!(state.timeline.get(Id(2)).unwrap().author_nick, None);
+		let _ = state.select(Id(100));
+		assert_eq!(state.timeline.get(Id(1)).unwrap().author_nick, None);
 	}
 	#[test]
 	fn own_profile_does_not_request_mutuals() {

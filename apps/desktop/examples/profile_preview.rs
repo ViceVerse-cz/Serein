@@ -20,6 +20,7 @@ struct Preview {
 	smoke: bool,
 	messaging: ui::MessagingUi,
 	state: client_core::State,
+	server_profiles: std::collections::BTreeMap<model::Id, model::UserProfile>,
 	output: PathBuf,
 	thumbnail: bool,
 	proxy_artwork: bool,
@@ -132,7 +133,7 @@ impl eframe::App for Preview {
 					user,
 					guild,
 					request,
-					..
+					changes,
 				} => client_core::Event::ServerProfileEdited {
 					user,
 					guild,
@@ -142,8 +143,15 @@ impl eframe::App for Preview {
 						.user
 						.as_ref()
 						.filter(|own| own.id == user && self.state.guild(guild).is_some())
-						.map(|own| Box::new(ui::synthetic_own_server_profile(own, guild)))
-						.ok_or(client_core::auth::Failure::Protocol),
+						.map(|own| {
+							ui::edit_synthetic_server_profile(
+								&mut self.server_profiles,
+								own,
+								guild,
+								changes,
+							)
+						})
+						.unwrap_or(Err(client_core::auth::Failure::Protocol)),
 				},
 				client_core::Command::ChannelAction {
 					guild,
@@ -1643,6 +1651,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 				smoke,
 				messaging,
 				state,
+				server_profiles: Default::default(),
 				output,
 				thumbnail,
 				proxy_artwork,

@@ -2137,6 +2137,10 @@ profile-edit-server-saving = 서버 프로필 저장 중…
 profile-edit-server-saved = 서버 프로필 저장됨
 profile-edit-server-reconnect = 서버 프로필을 저장하려면 다시 연결하세요.
 profile-edit-server-invalid = 글자 수 제한을 확인하고 제어 문자를 제거하세요. 별명은 공백만으로 구성할 수 없습니다.
+profile-edit-server-discard-title = 저장하지 않은 서버 프로필 변경 사항을 버릴까요?
+profile-edit-server-discard-detail = 서버를 전환하면 현재 서버의 저장하지 않은 편집 내용이 사라집니다.
+profile-edit-server-discard-confirm = 버리고 전환
+profile-edit-server-discard-cancel = 계속 편집
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card

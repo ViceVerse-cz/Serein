@@ -2215,6 +2215,10 @@ profile-edit-server-saving = Saving server profile…
 profile-edit-server-saved = Server profile saved
 profile-edit-server-reconnect = Reconnect to save your server profile.
 profile-edit-server-invalid = Check character limits and remove control characters. A nickname cannot contain only spaces.
+profile-edit-server-discard-title = Discard unsaved server profile changes?
+profile-edit-server-discard-detail = Switching servers will discard your unsaved edits on the current server.
+profile-edit-server-discard-confirm = Discard & switch
+profile-edit-server-discard-cancel = Keep editing
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card

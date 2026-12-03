@@ -74,13 +74,14 @@ pub fn encode_server_profile_edit(
 	Ok(serde_json::Value::Object(fields))
 }
 
-/// Confirms a `PATCH /guilds/{guild}/members/@me` response belongs to `user`.
-pub fn decode_server_member_ack(bytes: &[u8], user: Id) -> Result<(), DecodeError> {
+/// Confirms a `PATCH /guilds/{guild}/members/@me` response belongs to `user`
+/// and returns the acknowledged server avatar hash when present.
+pub fn decode_server_member_ack(bytes: &[u8], user: Id) -> Result<Option<String>, DecodeError> {
 	let member: Member = crate::decode(bytes)?;
 	if member.user.is_some_and(|u| u.id != user) {
 		return Err(DecodeError);
 	}
-	Ok(())
+	Ok(hash(member.avatar))
 }
 
 /// Confirms a `PATCH /guilds/{guild}/profile/@me` response belongs to `guild`.
@@ -815,6 +816,15 @@ mod tests {
 		assert_eq!(
 			encode_server_profile_edit(&edit).unwrap(),
 			json!({"bio":"Server bio","pronouns":"they/them"})
+		);
+		assert_eq!(
+			decode_server_member_ack(
+				br#"{"user":{"id":"1","username":"n"},"avatar":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#,
+				Id(1)
+			)
+			.unwrap()
+			.as_deref(),
+			Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 		);
 		assert!(decode_server_member_ack(br#"{"user":{"id":"1","username":"n"}}"#, Id(1)).is_ok());
 		assert!(decode_server_member_ack(br#"{"user":{"id":"2","username":"n"}}"#, Id(1)).is_err());

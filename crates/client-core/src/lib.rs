@@ -974,6 +974,17 @@ impl MemberChunks {
 		*self = Self::default();
 	}
 
+	pub(crate) fn set_member_nick(&mut self, user: Id, nick: Option<&str>) {
+		let next = nick.map(str::to_owned);
+		for slot in self.chunks.values_mut().flatten().flatten() {
+			if let MemberSlot::Person(member) = slot
+				&& member.user.id == user
+			{
+				member.nick.clone_from(&next);
+			}
+		}
+	}
+
 	fn slot(&self, index: usize) -> Option<&MemberSlot> {
 		let start = (index / MEMBER_CHUNK) * MEMBER_CHUNK;
 		self.chunks.get(&start)?.get(index - start)?.as_ref()

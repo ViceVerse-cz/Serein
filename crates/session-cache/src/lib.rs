@@ -50,6 +50,50 @@ impl Timeline {
 	pub fn get_display(&self, id: Id) -> Option<&Message> {
 		self.messages.get(&id).and_then(Option::as_ref)
 	}
+	fn trim_to_budget(&mut self) {
+		while self.row_count() > MAX_MESSAGES || self.row_bytes() > MAX_BYTES {
+			let item = if self.retain_older {
+				self.messages.pop_last()
+			} else {
+				self.older_evicted = true;
+				self.messages.pop_first()
+			};
+			if let Some((_, Some(old))) = item {
+				self.bytes -= old.bytes();
+				self.payload_count -= 1;
+			}
+		}
+	}
+	/// Updates or explicitly clears `user`'s server nickname across messages in this timeline window.
+	pub fn set_author_nick(&mut self, user: Id, nick: Option<&str>) -> bool {
+		if user.0 == 0 {
+			return false;
+		}
+		let next_nick = nick
+			.filter(|n| !n.is_empty())
+			.map(|n| n.chars().take(128).collect::<String>());
+		let mut any = false;
+		for message in self.messages.values_mut().flatten() {
+			if message.author.id != user
+				|| message.author.webhook
+				|| message.author_nick == next_nick
+			{
+				continue;
+			}
+			let before = message.bytes();
+			message.author_nick = next_nick.clone();
+			message.revision += 1;
+			self.bytes = self
+				.bytes
+				.saturating_sub(before)
+				.saturating_add(message.bytes());
+			any = true;
+		}
+		if any {
+			self.trim_to_budget();
+		}
+		any
+	}
 	pub fn apply_author_membership(&mut self, user: Id, roles: &[Id], nick: Option<&str>) -> bool {
 		if user.0 == 0 {
 			return false;
@@ -82,18 +126,7 @@ impl Timeline {
 			any = true;
 		}
 		if any {
-			while self.row_count() > MAX_MESSAGES || self.row_bytes() > MAX_BYTES {
-				let item = if self.retain_older {
-					self.messages.pop_last()
-				} else {
-					self.older_evicted = true;
-					self.messages.pop_first()
-				};
-				if let Some((_, Some(old))) = item {
-					self.bytes -= old.bytes();
-					self.payload_count -= 1;
-				}
-			}
+			self.trim_to_budget();
 		}
 		any
 	}
@@ -1723,5 +1756,14 @@ mod tests {
 		t.seed_cache(vec![message(1), message(2)]).unwrap();
 		t.finish_page(vec![message(2)], false).unwrap();
 		assert!(t.get(Id(1)).is_none());
+
+		let mut named = message(10);
+		let author = named.author.id;
+		named.author_nick = Some("Before".into());
+		t.insert(named, true, false).unwrap();
+		assert!(t.set_author_nick(author, None));
+		assert_eq!(t.get(Id(10)).unwrap().author_nick, None);
+		t.insert(message(10), true, false).unwrap();
+		assert_eq!(t.get(Id(10)).unwrap().author_nick, None);
 	}
 }

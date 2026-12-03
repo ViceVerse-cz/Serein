@@ -2189,6 +2189,10 @@ profile-edit-server-saving = Сохранение профиля сервера�
 profile-edit-server-saved = Профиль сервера сохранён
 profile-edit-server-reconnect = Подключитесь повторно, чтобы сохранить профиль сервера.
 profile-edit-server-invalid = Проверьте ограничения длины и удалите управляющие символы. Никнейм не может состоять только из пробелов.
+profile-edit-server-discard-title = Отменить несохранённые изменения профиля сервера?
+profile-edit-server-discard-detail = Переключение сервера удалит несохранённые правки для текущего сервера.
+profile-edit-server-discard-confirm = Отменить и переключить
+profile-edit-server-discard-cancel = Продолжить редактирование
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card

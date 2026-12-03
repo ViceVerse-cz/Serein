@@ -115,6 +115,59 @@ enum Picture<'a> {
 	Removed,
 }
 
+fn select_preview_picture<'a>(
+	draft_avatar: &Option<Option<String>>,
+	pending_picture: Option<&'a egui::TextureHandle>,
+	saved_picture: Option<&'a (Option<String>, egui::TextureHandle)>,
+	confirmed_hash: Option<&String>,
+	server: bool,
+) -> Picture<'a> {
+	match draft_avatar {
+		Some(Some(_)) => pending_picture.map_or(
+			if server {
+				Picture::ServerRemote
+			} else {
+				Picture::Remote
+			},
+			Picture::Pending,
+		),
+		// Clearing a server avatar falls back to the account's global avatar.
+		Some(None) => {
+			if server {
+				Picture::Remote
+			} else {
+				Picture::Removed
+			}
+		}
+		None => match saved_picture {
+			Some((hash, texture)) if hash.is_some() && hash.as_ref() == confirmed_hash => {
+				Picture::Saved(texture)
+			}
+			_ if server && confirmed_hash.is_some() => Picture::ServerRemote,
+			_ => Picture::Remote,
+		},
+	}
+}
+
+fn server_preview_profile<'a>(
+	server: &'a UserProfile,
+	main: Option<&'a UserProfile>,
+) -> std::borrow::Cow<'a, UserProfile> {
+	let Some(main) = main.filter(|own| own.user.id == server.user.id) else {
+		return std::borrow::Cow::Borrowed(server);
+	};
+	let mut merged = server.clone();
+	merged.user = main.user.clone();
+	merged.username = main.username.clone();
+	merged.global_name = main.global_name.clone();
+	merged.bio = main.bio.clone();
+	merged.pronouns = main.pronouns.clone();
+	merged.banner = main.banner.clone();
+	merged.accent_color = main.accent_color;
+	merged.theme_colors = main.theme_colors;
+	std::borrow::Cow::Owned(merged)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AvatarAction {
 	Pick,
@@ -147,16 +200,41 @@ pub(super) struct Editor {
 	saved_picture: Option<(Option<String>, egui::TextureHandle)>,
 	server_pending_picture: Option<egui::TextureHandle>,
 	server_saved_picture: Option<(Option<String>, egui::TextureHandle)>,
+	pending_guild_switch: Option<Id>,
 }
 impl Editor {
+	fn cancel_pending_pick(&mut self) {
+		if self.choosing {
+			self.revision = self.revision.wrapping_add(1);
+			self.choosing = false;
+			self.avatar_request = None;
+			self.picking_guild = None;
+		}
+	}
+
+	fn server_draft_dirty(&self) -> bool {
+		matches!(
+			(&self.server_draft, &self.server_baseline),
+			(Some(draft), Some(baseline)) if draft != baseline
+		)
+	}
+
+	fn switch_server(&mut self, guild: Id) {
+		self.reset_server_draft();
+		self.selected_guild = Some(guild);
+	}
+
 	/// Switches to either the global profile (`None`) or a specific server's profile (`Some(guild)`).
 	pub fn open_scope(&mut self, guild: Option<Id>) {
 		match guild {
 			Some(guild) => {
 				self.scope = Scope::Server;
 				if self.selected_guild != Some(guild) {
-					self.reset_server_draft();
-					self.selected_guild = Some(guild);
+					if self.server_draft_dirty() {
+						self.pending_guild_switch = Some(guild);
+					} else {
+						self.switch_server(guild);
+					}
 				}
 			}
 			None => {
@@ -166,12 +244,16 @@ impl Editor {
 	}
 
 	fn reset_server_draft(&mut self) {
+		if self.picking_scope == Scope::Server {
+			self.cancel_pending_pick();
+		}
 		self.server_draft = None;
 		self.server_baseline = None;
 		self.server_submitted = None;
 		self.server_saved = false;
 		self.server_pending_picture = None;
 		self.server_saved_picture = None;
+		self.pending_guild_switch = None;
 	}
 
 	/// Result of the native picker. Errors are returned so the caller can toast them.
@@ -362,18 +444,13 @@ impl Editor {
 				);
 				ui.vertical(|ui| {
 					ui.set_width(PREVIEW_WIDTH);
-					let picture = match &draft.avatar {
-						Some(Some(_)) => pending_picture.map_or(Picture::Remote, Picture::Pending),
-						Some(None) => Picture::Removed,
-						None => match saved_picture {
-							Some((hash, texture))
-								if hash.is_some() && *hash == profile.user.avatar =>
-							{
-								Picture::Saved(texture)
-							}
-							_ => Picture::Remote,
-						},
-					};
+					let picture = select_preview_picture(
+						&draft.avatar,
+						pending_picture,
+						saved_picture.as_ref(),
+						profile.user.avatar.as_ref(),
+						false,
+					);
 					let preview_data = PreviewData::global(draft, profile, picture);
 					if let Some(picked) = preview(
 						ui,
@@ -432,7 +509,7 @@ impl Editor {
 			state.own_profile.saving,
 			self.saved,
 			changed,
-			changes.valid() && state.can_save_own_profile(),
+			changes.valid() && !self.choosing && state.can_save_own_profile(),
 			editable,
 			state.demo,
 			(
@@ -449,6 +526,9 @@ impl Editor {
 				}
 			}
 			Some(SaveBarAction::Cancel) => {
+				if self.picking_scope == Scope::Global {
+					self.cancel_pending_pick();
+				}
 				self.draft = state.own_profile.data.as_ref().map(Draft::from_profile);
 				self.pending_picture = None;
 				self.saved = false;
@@ -459,14 +539,13 @@ impl Editor {
 			&& let (Some(draft), Some(profile)) = (&self.draft, &state.own_profile.data)
 		{
 			ui.add_space(16.0);
-			let picture = match &draft.avatar {
-				Some(Some(_)) => self
-					.pending_picture
-					.as_ref()
-					.map_or(Picture::Remote, Picture::Pending),
-				Some(None) => Picture::Removed,
-				None => Picture::Remote,
-			};
+			let picture = select_preview_picture(
+				&draft.avatar,
+				self.pending_picture.as_ref(),
+				self.saved_picture.as_ref(),
+				profile.user.avatar.as_ref(),
+				false,
+			);
 			let preview_data = PreviewData::global(draft, profile, picture);
 			preview(
 				ui,
@@ -539,9 +618,45 @@ impl Editor {
 				});
 		});
 		if picked_guild != guild {
-			guild = picked_guild;
-			self.selected_guild = Some(guild);
-			self.reset_server_draft();
+			if self.server_draft_dirty() {
+				self.pending_guild_switch = Some(picked_guild);
+			} else {
+				self.switch_server(picked_guild);
+				guild = picked_guild;
+			}
+		}
+		if let Some(target) = self.pending_guild_switch {
+			let mut confirm = false;
+			let mut cancel = false;
+			let response = crate::dialog::Dialog::new(
+				"profile-confirm-server-switch",
+				crate::i18n::translate("profile-edit-server-discard-title"),
+			)
+			.subtitle(crate::i18n::translate("profile-edit-server-discard-detail"))
+			.width(420.0)
+			.show(ui.ctx(), |d| {
+				d.footer(|ui| {
+					confirm = crate::dialog::action(
+						ui,
+						"profile-edit-server-discard-confirm",
+						crate::dialog::Action::Danger,
+					)
+					.clicked();
+					cancel = crate::dialog::action(
+						ui,
+						"profile-edit-server-discard-cancel",
+						crate::dialog::Action::Neutral,
+					)
+					.clicked();
+				});
+			});
+			cancel |= response.close;
+			if confirm && !cancel {
+				self.switch_server(target);
+				guild = target;
+			} else if cancel {
+				self.pending_guild_switch = None;
+			}
 		}
 		ui.add_space(12.0);
 		if (state.own_server_profile.guild != Some(guild)
@@ -622,6 +737,7 @@ impl Editor {
 		let mut action = None;
 		let width = ui.available_width();
 		let show_nitro_hint = state.premium_type != 2 && !state.demo;
+		let preview_profile = server_preview_profile(profile, state.own_profile.data.as_ref());
 		if let Some(form_width) = columns(width) {
 			let pending_picture = self.server_pending_picture.as_ref();
 			let saved_picture = &self.server_saved_picture;
@@ -636,6 +752,7 @@ impl Editor {
 						ui.add_enabled_ui(editable, |ui| {
 							action = server_form(
 								ui,
+								guild,
 								draft,
 								guild_profile,
 								choosing,
@@ -647,27 +764,18 @@ impl Editor {
 				);
 				ui.vertical(|ui| {
 					ui.set_width(PREVIEW_WIDTH);
-					let picture = match &draft.avatar {
-						Some(Some(_)) => {
-							pending_picture.map_or(Picture::ServerRemote, Picture::Pending)
-						}
-						// Clearing a server avatar falls back to the account's global avatar.
-						Some(None) => Picture::Remote,
-						None => match saved_picture {
-							Some((hash, texture))
-								if hash.is_some() && *hash == guild_profile.avatar =>
-							{
-								Picture::Saved(texture)
-							}
-							_ if guild_profile.avatar.is_some() => Picture::ServerRemote,
-							_ => Picture::Remote,
-						},
-					};
-					let preview_data = PreviewData::server(draft, profile, picture);
+					let picture = select_preview_picture(
+						&draft.avatar,
+						pending_picture,
+						saved_picture.as_ref(),
+						guild_profile.avatar.as_ref(),
+						true,
+					);
+					let preview_data = PreviewData::server(draft, &preview_profile, picture);
 					if let Some(picked) = preview(
 						ui,
 						&preview_data,
-						profile,
+						&preview_profile,
 						avatars,
 						(state.demo, &state.guilds),
 						preview_link,
@@ -682,6 +790,7 @@ impl Editor {
 			ui.add_enabled_ui(editable, |ui| {
 				action = server_form(
 					ui,
+					guild,
 					draft,
 					guild_profile,
 					choosing,
@@ -727,7 +836,7 @@ impl Editor {
 			state.own_server_profile.saving,
 			self.server_saved,
 			changed,
-			changes.valid() && state.can_save_own_server_profile(guild),
+			changes.valid() && !self.choosing && state.can_save_own_server_profile(guild),
 			editable,
 			state.demo,
 			("profile-edit-server-saving", "profile-edit-server-saved"),
@@ -741,6 +850,9 @@ impl Editor {
 				}
 			}
 			Some(SaveBarAction::Cancel) => {
+				if self.picking_scope == Scope::Server {
+					self.cancel_pending_pick();
+				}
 				self.server_draft = Some(reset_draft);
 				self.server_pending_picture = None;
 				self.server_saved = false;
@@ -757,20 +869,19 @@ impl Editor {
 			&& let Some(guild_profile) = profile.guild.as_ref()
 		{
 			ui.add_space(16.0);
-			let picture = match &draft.avatar {
-				Some(Some(_)) => self
-					.server_pending_picture
-					.as_ref()
-					.map_or(Picture::ServerRemote, Picture::Pending),
-				Some(None) => Picture::Remote,
-				None if guild_profile.avatar.is_some() => Picture::ServerRemote,
-				None => Picture::Remote,
-			};
-			let preview_data = PreviewData::server(draft, profile, picture);
+			let preview_profile = server_preview_profile(profile, state.own_profile.data.as_ref());
+			let picture = select_preview_picture(
+				&draft.avatar,
+				self.server_pending_picture.as_ref(),
+				self.server_saved_picture.as_ref(),
+				guild_profile.avatar.as_ref(),
+				true,
+			);
+			let preview_data = PreviewData::server(draft, &preview_profile, picture);
 			preview(
 				ui,
 				&preview_data,
-				profile,
+				&preview_profile,
 				avatars,
 				(state.demo, &state.guilds),
 				&mut self.preview_link,
@@ -1020,6 +1131,7 @@ fn form(
 
 fn server_form(
 	ui: &mut egui::Ui,
+	guild_id: Id,
 	draft: &mut ServerDraft,
 	guild: &GuildProfile,
 	choosing: bool,
@@ -1040,7 +1152,7 @@ fn server_form(
 		field(
 			ui,
 			"profile-edit-server-nickname",
-			"profile-server-nickname",
+			("profile-server-nickname", guild_id),
 			&mut draft.nick,
 			model::MAX_PROFILE_NAME_CHARS,
 			false,
@@ -1058,7 +1170,7 @@ fn server_form(
 	field(
 		ui,
 		"profile-edit-form-pronouns",
-		"profile-server-pronouns",
+		("profile-server-pronouns", guild_id),
 		&mut draft.pronouns,
 		model::MAX_PROFILE_PRONOUNS_CHARS,
 		false,
@@ -1068,7 +1180,7 @@ fn server_form(
 	field(
 		ui,
 		"profile-edit-form-about-me",
-		"profile-server-about-me",
+		("profile-server-about-me", guild_id),
 		&mut draft.bio,
 		model::MAX_PROFILE_BIO_CHARS,
 		true,
@@ -1087,7 +1199,7 @@ fn server_form(
 fn field(
 	ui: &mut egui::Ui,
 	label: &str,
-	id: &str,
+	id: impl std::hash::Hash + std::fmt::Debug,
 	value: &mut String,
 	limit: usize,
 	multiline: bool,
@@ -1816,7 +1928,149 @@ mod tests {
 		});
 		frame(&ctx, &mut editor, &mut state, &mut avatars, vec![]);
 		ctx.memory_mut(|memory| {
-			memory.request_focus(egui::Id::unique("profile-server-nickname"));
+			memory.request_focus(egui::Id::unique(("profile-server-nickname", guild)));
+		});
+		frame(
+			&ctx,
+			&mut editor,
+			&mut state,
+			&mut avatars,
+			vec![egui::Event::Text("Server Nick".into())],
+		);
+		// Dirty switch from open_scope prompts before discarding edits and isolates field undo.
+		editor.open_scope(Some(Id(20)));
+		assert_eq!(editor.selected_guild, Some(Id(10)));
+		assert_eq!(editor.pending_guild_switch, Some(Id(20)));
+		let (_, labels) = frame(&ctx, &mut editor, &mut state, &mut avatars, vec![]);
+		let keep = labels
+			.iter()
+			.find(|(text, _)| text == "Keep editing")
+			.unwrap()
+			.1
+			.center();
+		for pressed in [true, false] {
+			frame(
+				&ctx,
+				&mut editor,
+				&mut state,
+				&mut avatars,
+				vec![
+					egui::Event::PointerMoved(keep),
+					egui::Event::PointerButton {
+						pos: keep,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				],
+			);
+		}
+		assert_eq!(editor.selected_guild, Some(Id(10)));
+		assert_eq!(editor.server_draft.as_ref().unwrap().nick, "Server Nick");
+
+		// Cancel while a picker is in flight invalidates late pick results.
+		editor.choosing = true;
+		editor.picking_scope = Scope::Server;
+		editor.picking_guild = Some(guild);
+		editor.revision = editor.revision.wrapping_add(1);
+		let stale_req = (state.generation, user, editor.revision);
+		let (_, labels) = frame(&ctx, &mut editor, &mut state, &mut avatars, vec![]);
+		assert!(
+			labels.iter().all(|(text, _)| text != "Save changes") || {
+				// Save button is rendered disabled while choosing.
+				let save = labels
+					.iter()
+					.find(|(text, _)| text == "Save changes")
+					.unwrap()
+					.1
+					.center();
+				let mut blocked = vec![];
+				for pressed in [true, false] {
+					let (cmds, _) = frame(
+						&ctx,
+						&mut editor,
+						&mut state,
+						&mut avatars,
+						vec![
+							egui::Event::PointerMoved(save),
+							egui::Event::PointerButton {
+								pos: save,
+								button: egui::PointerButton::Primary,
+								pressed,
+								modifiers: egui::Modifiers::NONE,
+							},
+						],
+					);
+					blocked.extend(cmds);
+				}
+				blocked.is_empty()
+			}
+		);
+		let cancel = labels
+			.iter()
+			.find(|(text, _)| text == "Cancel")
+			.unwrap()
+			.1
+			.center();
+		for pressed in [true, false] {
+			frame(
+				&ctx,
+				&mut editor,
+				&mut state,
+				&mut avatars,
+				vec![
+					egui::Event::PointerMoved(cancel),
+					egui::Event::PointerButton {
+						pos: cancel,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				],
+			);
+		}
+		editor
+			.accept_avatar(
+				&ctx,
+				stale_req,
+				Ok(Some((
+					"data:image/png;base64,iVBORw0KGgo=".into(),
+					egui::ColorImage::filled([2, 2], egui::Color32::RED),
+				))),
+			)
+			.unwrap();
+		assert!(editor.server_draft.as_ref().unwrap().avatar.is_none());
+
+		// Narrow preview retains the confirmed saved texture when hash matches, and uses fresh main fallback.
+		let mut saved_profile =
+			crate::profiles::synthetic(state.user.as_ref().unwrap(), Some(guild));
+		saved_profile.guild.as_mut().unwrap().avatar =
+			Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into());
+		saved_profile.guild.as_mut().unwrap().pronouns.clear();
+		let mut main_profile = crate::profiles::synthetic(state.user.as_ref().unwrap(), None);
+		main_profile.pronouns = "ze/hir".into();
+		state.own_profile.data = Some(main_profile);
+		let tex = ctx.load_texture(
+			"saved-server-test",
+			egui::ColorImage::filled([2, 2], egui::Color32::GREEN),
+			egui::TextureOptions::LINEAR,
+		);
+		let saved_binding = (Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into()), tex);
+		let pic = select_preview_picture(
+			&None,
+			None,
+			Some(&saved_binding),
+			saved_profile.guild.as_ref().unwrap().avatar.as_ref(),
+			true,
+		);
+		assert!(matches!(pic, Picture::Saved(_)));
+		let merged = server_preview_profile(&saved_profile, state.own_profile.data.as_ref());
+		let data = PreviewData::server(editor.server_draft.as_ref().unwrap(), &merged, pic);
+		assert_eq!(data.pronouns, "ze/hir");
+
+		// Restore edited nick and verify save still targets guild 10.
+		ctx.memory_mut(|memory| {
+			memory.request_focus(egui::Id::unique(("profile-server-nickname", guild)));
 		});
 		frame(
 			&ctx,

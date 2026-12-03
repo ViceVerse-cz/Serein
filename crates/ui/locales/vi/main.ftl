@@ -2221,6 +2221,10 @@ profile-edit-server-saving = Đang lưu hồ sơ máy chủ…
 profile-edit-server-saved = Đã lưu hồ sơ máy chủ
 profile-edit-server-reconnect = Kết nối lại để lưu hồ sơ máy chủ của bạn.
 profile-edit-server-invalid = Kiểm tra giới hạn ký tự và xóa ký tự điều khiển. Biệt danh không thể chỉ chứa khoảng trắng.
+profile-edit-server-discard-title = Hủy các thay đổi hồ sơ máy chủ chưa lưu?
+profile-edit-server-discard-detail = Chuyển máy chủ sẽ hủy các chỉnh sửa chưa lưu ở máy chủ hiện tại.
+profile-edit-server-discard-confirm = Hủy & chuyển
+profile-edit-server-discard-cancel = Tiếp tục chỉnh sửa
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card

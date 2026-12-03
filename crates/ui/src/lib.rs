@@ -104,6 +104,45 @@ pub fn synthetic_own_profile(user: &model::User) -> model::UserProfile {
 pub fn synthetic_own_server_profile(user: &model::User, guild: model::Id) -> model::UserProfile {
 	profiles::synthetic(user, Some(guild))
 }
+/// Applies synthetic per-server profile edits in memory for offline demo and preview fixtures.
+#[cfg(any(test, feature = "demo"))]
+pub fn edit_synthetic_server_profile(
+	profiles: &mut std::collections::BTreeMap<model::Id, model::UserProfile>,
+	own: &model::User,
+	guild: model::Id,
+	changes: Option<model::ServerProfileEdit>,
+) -> Result<Box<model::UserProfile>, client_core::auth::Failure> {
+	let mut profile = profiles
+		.get(&guild)
+		.cloned()
+		.unwrap_or_else(|| synthetic_own_server_profile(own, guild));
+	if let Some(changes) = changes {
+		if !changes.valid() {
+			return Err(client_core::auth::Failure::Capacity);
+		}
+		let Some(server) = profile.guild.as_mut() else {
+			return Err(client_core::auth::Failure::Protocol);
+		};
+		if let Some(nick) = changes.nick {
+			server.nick = nick;
+		}
+		if let Some(bio) = changes.bio {
+			server.bio = bio;
+		}
+		if let Some(pronouns) = changes.pronouns {
+			server.pronouns = pronouns;
+		}
+		if let Some(avatar) = changes.avatar {
+			// Synthetic hash: the fixture never uploads or fetches images.
+			server.avatar = avatar.map(|_| "0123456789abcdef0123456789abcdef".to_owned());
+		}
+	}
+	if profiles.len() >= 64 && !profiles.contains_key(&guild) {
+		profiles.pop_first();
+	}
+	profiles.insert(guild, profile.clone());
+	Ok(Box::new(profile))
+}
 mod contact_editor;
 pub mod dialog;
 mod join_server;
