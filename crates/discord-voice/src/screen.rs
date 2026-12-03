@@ -954,7 +954,7 @@ impl ScreenEncoder {
 				&& negotiated_codec == crate::StreamCodec::Av1
 				&& !failed
 			{
-				crate::StreamCodec::available_av1_encode()
+				crate::video_encode::windows::probe_av1_cached()
 			} else {
 				false
 			};

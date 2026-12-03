@@ -1601,10 +1601,14 @@ async fn run_stream_inner(
 	let probe_av1_encoder = video.is_some() && requested_codec == Codec::Av1;
 	let [hevc, av1, av1_encode] = if receive_codecs || probe_av1_encoder {
 		tokio::task::spawn_blocking(move || {
+			#[cfg(target_os = "windows")]
+			let av1_encode = probe_av1_encoder && crate::video_encode::windows::probe_av1_cached();
+			#[cfg(not(target_os = "windows"))]
+			let av1_encode = probe_av1_encoder && Codec::available_av1_encode();
 			[
 				receive_codecs && Codec::available_h265(),
 				receive_codecs && Codec::available_av1(),
-				probe_av1_encoder && Codec::available_av1_encode(),
+				av1_encode,
 			]
 		})
 		.await
