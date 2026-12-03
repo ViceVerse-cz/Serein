@@ -285,6 +285,10 @@ impl Calls {
 			return None;
 		}
 		self.session_confirmed = true;
+		// Clear stored credentials: a later VOICE_SERVER_UPDATE is a fresh negotiation, not the
+		// same one being confirmed.  The Moved handler uses this to detect the race where the new
+		// server update arrives before the state update.
+		self.negotiation_server = None;
 		Some(Event::Voice(voice::Event::SessionConfirmed {
 			channel,
 			request,
@@ -963,6 +967,20 @@ impl Calls {
 				channel,
 				request,
 			}))?;
+			// If VOICE_SERVER_UPDATE arrived before this VOICE_STATE_UPDATE (a race that
+			// can happen when Discord moves a session into a locked channel), the Server
+			// event was emitted with the old channel label.  Re-emit it now under the new
+			// channel so the follow-move pending can receive its credentials.
+			if let Some((stored_token, stored_endpoint)) = &self.negotiation_server {
+				let token = Secret::new(stored_token.expose().to_owned())?;
+				emit(Event::Voice(voice::Event::Server {
+					request,
+					channel,
+					negotiation_revision: Some(self.negotiation_revision),
+					token: Some(token),
+					endpoint: stored_endpoint.clone(),
+				}))?;
+			}
 		}
 		if own && matches_active {
 			// Discord has applied the join, so any earlier hangup was processed before it.
@@ -2348,6 +2366,100 @@ mod tests {
 			)
 			.unwrap();
 		assert!(!calls.has_call() && !calls.allowed.contains_key(&Id(22)));
+	}
+
+	#[test]
+	fn server_update_before_state_update_is_reissued_with_the_new_channel_on_move() {
+		// VOICE_SERVER_UPDATE can arrive before VOICE_STATE_UPDATE during an admin-initiated move.
+		// When that happens the first Server event carries the old channel label; the gateway must
+		// re-emit it under the new channel after the Moved event so the follow-move pending gets
+		// its credentials instead of timing out.
+		let mut calls = Calls::default();
+		calls.allowed.insert(Id(20), Some(Id(10)));
+		let events = Mutex::new(Vec::new());
+		let emit = |event| {
+			events.lock().unwrap().push(event);
+			Ok(())
+		};
+		let state_update = |channel: u64, session: &str| {
+			serde_json::to_vec(
+				&json!({"guild_id":Id(10),"channel_id":Id(channel),"user_id":Id(1),"session_id":session}),
+			)
+			.unwrap()
+		};
+		let server_update = |channel: u64| {
+			serde_json::to_vec(
+				&json!({"guild_id":Id(10),"channel_id":Id(channel),"token":"move-token","endpoint":"new.discord.media"}),
+			)
+			.unwrap()
+		};
+		calls
+			.packet(Command::Join {
+				channel: Id(20),
+				request: 5,
+				ring: false,
+				mute: false,
+				deaf: false,
+			})
+			.unwrap();
+		calls
+			.dispatch(
+				"VOICE_STATE_UPDATE",
+				&state_update(20, "local"),
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		confirm_transport(&mut calls, &emit);
+		events.lock().unwrap().clear();
+		// Race: VOICE_SERVER_UPDATE for the new channel arrives before VOICE_STATE_UPDATE.
+		calls
+			.dispatch(
+				"VOICE_SERVER_UPDATE",
+				&server_update(21),
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		// Server event emitted with old channel label (self.active is still Id(20)).
+		assert!(matches!(
+			events.lock().unwrap()[..],
+			[Event::Voice(voice::Event::Server {
+				channel: Id(20),
+				..
+			})]
+		));
+		events.lock().unwrap().clear();
+		// VOICE_STATE_UPDATE for the move arrives; Id(21) is not in allowed yet.
+		calls
+			.dispatch(
+				"VOICE_STATE_UPDATE",
+				&state_update(21, "local"),
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert_eq!(calls.active, Some((Id(21), 5)));
+		// Moved must be followed by a Server re-emit with the new channel.
+		assert!(matches!(
+			events.lock().unwrap()[..],
+			[
+				Event::Voice(voice::Event::Moved {
+					from: Id(20),
+					channel: Id(21),
+					request: 5
+				}),
+				Event::Voice(voice::Event::Server {
+					channel: Id(21),
+					..
+				}),
+				Event::Voice(voice::Event::State {
+					channel: Some(Id(21)),
+					request: Some(5),
+					..
+				})
+			]
+		));
 	}
 
 	#[test]
