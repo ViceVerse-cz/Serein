@@ -4497,10 +4497,11 @@ impl MessagingUi {
 			None
 		};
 		let demo = state.demo;
-		let enter = keyboard_enabled
+		let composer_shortcuts = keyboard_enabled
 			&& !self.ime_active
 			&& !ime_this_frame
-			&& ctx.memory(|m| m.has_focus(composer_id))
+			&& ctx.memory(|m| m.has_focus(composer_id));
+		let enter = composer_shortcuts
 			&& ctx.input_mut(|i| {
 				self.keybinds
 					.chords(model::KeybindAction::SendMessage)
@@ -4530,6 +4531,12 @@ impl MessagingUi {
 		let can_create_poll =
 			!editing_here && self.slash_commands.active.is_none() && state.can_create_poll(channel);
 		let application_command = !editing_here && self.slash_commands.active.is_some();
+		if composer_shortcuts && !enter && !application_command {
+			// Claim the exact chord before formatting and editing shortcuts match modifiers loosely.
+			ctx.input_mut(|input| {
+				crate::keybinds::rewrite_newline_shortcuts(input, &self.keybinds);
+			});
+		}
 		let can_send = if let Some((edit_channel, message)) = editing_key {
 			state.freshness == Freshness::Fresh
 				&& state.can_edit(edit_channel, message)
@@ -4878,17 +4885,6 @@ impl MessagingUi {
 							+ if editing_here { 0 } else { model::message_options::PREFIX_ALLOWANCE };
                         if keyboard_enabled && !self.ime_active && !ime_this_frame {
                             composer_text::paste_link_on_selection(ctx, composer_id, draft, char_limit);
-                        }
-                        if !enter
-                            && !application_command
-                            && keyboard_enabled
-                            && !self.ime_active
-                            && !ime_this_frame
-                            && ctx.memory(|m| m.has_focus(composer_id))
-                        {
-                            ctx.input_mut(|input| {
-                                crate::keybinds::rewrite_newline_shortcuts(input, &self.keybinds);
-                            });
                         }
                         // Right-to-left drafts are drawn in visual order, so arrows follow the
                         // reading direction of the paragraph holding the caret.
@@ -12169,6 +12165,24 @@ mod composer_tests {
 			state.drafts[&channel],
 			format!("{text}\n\nk"),
 			"A newline binding suppresses only its companion text and keeps later text ordered"
+		);
+		view.keybinds.custom.push(model::CustomBinding {
+			action: model::KeybindAction::InsertNewLine,
+			chord: model::KeyChord::new("B", model::keybinds::PRIMARY | model::keybinds::SHIFT),
+		});
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![key(
+				egui::Key::B,
+				egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+			)],
+		);
+		assert_eq!(
+			state.drafts[&channel],
+			format!("{text}\n\nk\n"),
+			"The exact newline chord takes precedence over a permissive Bold match"
 		);
 	}
 
