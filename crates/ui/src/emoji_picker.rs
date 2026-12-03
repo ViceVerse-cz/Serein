@@ -2079,7 +2079,11 @@ impl Picker {
 							// with the release, where `total_drag_delta()` is unavailable.
 							let anchor_id = popup_id.with("resize-anchor");
 							if response.drag_started() {
-								let origin = response.interact_pointer_pos();
+								// The latest pointer position may already include travel made
+								// after the press in this frame; the press origin does not.
+								let origin = ui
+									.input(|input| input.pointer.press_origin())
+									.or_else(|| response.interact_pointer_pos());
 								ui.data_mut(|data| {
 									data.insert_temp(anchor_id, (width, 0.0_f32, false, origin));
 								});
@@ -3509,6 +3513,32 @@ mod tests {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 424);
+		// Travel in the press frame counts from the press, not from the frame's last position.
+		for events in [
+			vec![egui::Event::PointerMoved(grip)],
+			vec![
+				egui::Event::PointerButton {
+					pos: grip,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+				egui::Event::PointerMoved(egui::pos2(10.0, 200.0)),
+			],
+			vec![egui::Event::PointerMoved(egui::pos2(-188.0, 200.0))],
+			vec![egui::Event::PointerButton {
+				pos: egui::pos2(-188.0, 200.0),
+				button: egui::PointerButton::Primary,
+				pressed: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		] {
+			frame(&mut picker, events);
+		}
+		assert_eq!(picker.width, 624, "the press frame's own travel is kept");
+		for events in drag(grip, &[egui::pos2(1000.0, 200.0)]) {
+			frame(&mut picker, events);
+		}
 		// Two move frames: the width must follow the pointer across the whole drag.
 		for events in drag(
 			grip,
