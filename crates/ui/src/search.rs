@@ -104,6 +104,8 @@ impl SearchUi {
 		self.pins = pins;
 		self.focus = self.open;
 		self.filters_open = self.open && !pins;
+		// A reopened menu starts on "Search for", not on the row picked last time.
+		self.suggestion_index = 0;
 		self.open
 	}
 	/// Fixture-only: open a text search for `query` and submit it on the next frame.
@@ -271,11 +273,10 @@ impl SearchUi {
 						self.filters_open = true;
 						self.suggestion_index = 0;
 					}
-					// Enter picks the highlighted suggestion while a filter is being typed, or
-					// when a menu row other than "Search for" is highlighted.
+					// While the menu is open it takes Enter itself, after that frame's arrow keys.
 					submit = allowed
 						&& filters::active_token(&self.query).is_none()
-						&& !(self.filters_open && self.suggestion_index != 0)
+						&& !self.filters_open
 						&& input.lost_focus()
 						&& ui.input(|i| i.key_pressed(egui::Key::Enter))
 						&& !self.ime_frame;
@@ -627,9 +628,8 @@ impl SearchUi {
 								}
 								self.suggestion_index = self.suggestion_index.min(rows - 1);
 								let selected = self.suggestion_index;
-								// The query field submits Enter on row 0 itself; other rows take it here.
-								let enter = selected != 0
-									&& !self.ime_frame
+								// Read after the arrow keys, so Enter acts on the row they moved to.
+								let enter = !self.ime_frame
 									&& ctx.input_mut(|i| {
 										i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
 									});
@@ -670,7 +670,7 @@ impl SearchUi {
 								if selected == 0 && searchable {
 									highlight(ui, background, &row);
 								}
-								submit = row.clicked();
+								submit = row.clicked() || (enter && selected == 0 && searchable);
 								ui.separator();
 								ui.add_space(6.0);
 								ui.horizontal(|ui| {
@@ -2858,13 +2858,17 @@ mod tests {
 		assert!(painted.iter().any(|text| text == "History"));
 		assert!(painted.iter().any(|text| text == "five"));
 		// The menu takes arrow keys too: Down then Enter adds the first filter instead of
-		// searching the typed text, and the highlight stops at the last history entry.
+		// searching the typed text, even when both keys land in one frame, and the highlight
+		// stops at the last history entry.
 		view.query = "synthetic".into();
 		view.focus = true;
 		view.suggestion_index = 0;
 		frame(&mut view, &mut state, &[]);
-		frame(&mut view, &mut state, &[egui::Key::ArrowDown]);
-		let (commands, _) = frame(&mut view, &mut state, &[egui::Key::Enter]);
+		let (commands, _) = frame(
+			&mut view,
+			&mut state,
+			&[egui::Key::ArrowDown, egui::Key::Enter],
+		);
 		assert_eq!(searched(&commands), None);
 		assert_eq!(view.query, "synthetic from:");
 		// The list that opens starts at its first person again, as when "from:" is typed.
@@ -2885,6 +2889,16 @@ mod tests {
 		let last = view.history.last().cloned();
 		let (commands, _) = frame(&mut view, &mut state, &[egui::Key::Enter]);
 		assert_eq!(searched(&commands).map(|(q, _)| q), last);
+		// Closing and reopening search starts on "Search for" again, so Enter searches the text.
+		view.toggle(false);
+		view.toggle(false);
+		view.query = "synthetic".into();
+		frame(&mut view, &mut state, &[]);
+		let (commands, _) = frame(&mut view, &mut state, &[egui::Key::Enter]);
+		assert_eq!(
+			searched(&commands).map(|(q, _)| q),
+			Some("synthetic".into())
+		);
 		// Oldest is sent to Discord with the search, not applied to one page.
 		state.search_oldest = true;
 		let command = state.request_search("synthetic".into(), None).unwrap();
