@@ -2072,25 +2072,36 @@ impl Picker {
 								ui.interact(handle, popup_id.with("resize"), egui::Sense::drag());
 							// Keep the width at the press so pointer travel before the press
 							// in the same frame cannot move the edge. A press without
-							// movement leaves the saved width untouched.
+							// movement leaves the saved width untouched. The press origin
+							// also resolves the last move when it shares a frame with the
+							// release, where `total_drag_delta()` is unavailable.
 							let anchor_id = popup_id.with("resize-anchor");
 							if response.drag_started() {
+								let origin = response.interact_pointer_pos();
 								ui.data_mut(|data| {
-									data.insert_temp(anchor_id, (width, false));
+									data.insert_temp(anchor_id, (width, false, origin));
 								});
 							}
-							if response.dragged() {
+							if response.dragged() || response.drag_stopped() {
 								let max = max_width.min(room);
 								// A window narrower than the default must not write an
 								// out-of-range preference; the display clamps separately.
 								if max >= min_width {
-									let (start, moved) = ui
-										.data(|data| data.get_temp::<(f32, bool)>(anchor_id))
-										.unwrap_or((width, false));
-									let total = response.total_drag_delta().unwrap_or_default().x;
+									let (start, moved, origin) = ui
+										.data(|data| {
+											data.get_temp::<(f32, bool, Option<egui::Pos2>)>(
+												anchor_id,
+											)
+										})
+										.unwrap_or((width, false, None));
+									let total =
+										response.interact_pointer_pos().zip(origin).map_or_else(
+											|| response.total_drag_delta().unwrap_or_default().x,
+											|(pos, origin)| pos.x - origin.x,
+										);
 									let moved = moved || total != 0.0;
 									ui.data_mut(|data| {
-										data.insert_temp(anchor_id, (start, moved));
+										data.insert_temp(anchor_id, (start, moved, origin));
 									});
 									if moved {
 										// Preserve fractional movement so a slow drag still moves the edge.
@@ -3458,6 +3469,35 @@ mod tests {
 		// Hovering the grip advertises the resize cursor.
 		let (_, cursor) = frame(&mut picker, vec![egui::Event::PointerMoved(grip)]);
 		assert_eq!(cursor, egui::CursorIcon::ResizeHorizontal);
+		// A move and the release in the same frame still applies the final move.
+		for events in [
+			vec![egui::Event::PointerMoved(grip)],
+			vec![egui::Event::PointerButton {
+				pos: grip,
+				button: egui::PointerButton::Primary,
+				pressed: true,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		] {
+			frame(&mut picker, events);
+		}
+		frame(
+			&mut picker,
+			vec![
+				egui::Event::PointerMoved(egui::pos2(-188.0, 200.0)),
+				egui::Event::PointerButton {
+					pos: egui::pos2(-188.0, 200.0),
+					button: egui::PointerButton::Primary,
+					pressed: false,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+		assert_eq!(picker.width, 624, "the release frame applies the last move");
+		for events in drag(grip, &[egui::pos2(1000.0, 200.0)]) {
+			frame(&mut picker, events);
+		}
+		assert_eq!(picker.width, 424);
 		// Two move frames: the width must follow the pointer across the whole drag.
 		for events in drag(
 			grip,
