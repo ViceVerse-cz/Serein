@@ -1186,12 +1186,16 @@ approved session. No source, restore token, pixel buffer or stream is persisted.
 Native X11 now offers an explicitly selected whole-desktop source through GStreamer
 `ximagesrc`, reusing the bounded encoder/preview pipeline without a portal. It requires
 GStreamer Good and never activates after portal cancellation or failure. Individual
-X11 window selection and native/live validation remain outstanding. Linux AV1 sending
-is now offered ahead of H.264 only when the GStreamer `vaav1enc`/`av1parse` encode
-probe succeeds on the available GPU; if it fails, H.264 remains the fallback. H.265
-sending remains unsupported. This protocol extension is unofficial: synthetic tests and
-the fake-Discord `test_stream` loopback cover negotiation and packetization, but real
-hardware encoding and playback in official Discord viewers are unverified.
+X11 window selection and native/live validation remain outstanding. Linux AV1 sending is
+an explicit opt-in at share start with `SEREIN_STREAM_CODEC=av1`; without it, Serein
+offers only H.264 and skips the AV1 probe. With opt-in, AV1 is offered only after a
+bounded runtime encode probe succeeds; installed GStreamer elements alone are
+insufficient, and H.264 is the fallback if it does not. If the encoder fails, Serein
+announces AV1 `encode:false` with op 14; if AV1 remains selected, it waits up to five
+seconds for Discord to switch and does not end a share already sending H.264. H.265
+sending remains unsupported. The AV1 wire format is still being verified against other
+clients; this protocol extension is unofficial, and real AMD encoding plus playback in
+official Discord viewers remain unverified.
 The offline debug example does not establish native Linux capture, hardware acceleration,
 measured performance, packaging or live Discord interoperability.
 

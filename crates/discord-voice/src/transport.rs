@@ -260,6 +260,14 @@ const fn codec_index(codec: Codec) -> usize {
 	}
 }
 
+fn sending_codec(requested: Codec, av1_encode: bool) -> Codec {
+	if requested == Codec::Av1 && av1_encode {
+		Codec::Av1
+	} else {
+		Codec::H264
+	}
+}
+
 fn stream_codecs(sending: Option<Codec>, receiving: bool, hevc: bool, av1: bool) -> Vec<Value> {
 	let receiving_only = sending.is_none();
 	let receive_av1 = receiving_only && receiving && av1;
@@ -376,6 +384,10 @@ fn av1_withdrawal_payload(codecs: &[Value]) -> Value {
 	}
 	json!({"op":14,"d":{"codecs":codecs}})
 }
+fn av1_withdrawal_deadline_for(send_codec: Codec, now: Instant) -> Option<Instant> {
+	(send_codec == Codec::Av1).then(|| now + Duration::from_secs(5))
+}
+
 /// Route authenticated video using our advertised receive payload assignments, not
 /// the session's outgoing codec. Return a user only when that source changed format.
 pub(super) fn stream_video_packet(
@@ -1583,7 +1595,10 @@ async fn run_stream_inner(
 		None => (None, None),
 	};
 	let receive_codecs = decoder.is_some();
-	let probe_av1_encoder = video.is_some();
+	let requested_codec = video
+		.as_ref()
+		.map_or(Codec::H264, |video| video.requested_codec);
+	let probe_av1_encoder = video.is_some() && requested_codec == Codec::Av1;
 	let [hevc, av1, av1_encode] = if receive_codecs || probe_av1_encoder {
 		tokio::task::spawn_blocking(move || {
 			[
@@ -1605,7 +1620,7 @@ async fn run_stream_inner(
 			.is_some_and(|video| video.codec.load(Ordering::Acquire) == Codec::Av1.payload());
 	let sending_offer = video
 		.as_ref()
-		.map(|_| if av1_encode { Codec::Av1 } else { Codec::H264 });
+		.map(|_| sending_codec(requested_codec, av1_encode));
 	let mut receivers = Receivers::default();
 	let mut metrics = crate::diagnostics::Metrics::new(if video.is_some() {
 		crate::diagnostics::Scope::StreamSend
@@ -1828,7 +1843,7 @@ async fn run_stream_inner(
 					video.av1_failed.store(false, Ordering::Release);
 					offered.withdraw_av1();
 					av1_withdrawal_deadline =
-						Some(Instant::now() + Duration::from_secs(5));
+						av1_withdrawal_deadline_for(send_codec, Instant::now());
 				}
 				if deadline.is_some_and(|at| now>=at) {return Err(negotiation_timeout(heartbeat_ms.is_some(),udp.is_some(),encryption.is_some(),&dave,false));}
 				if discovering && now>=discovery_deadline {return Err("Discord stream UDP discovery timed out");}
@@ -2018,11 +2033,12 @@ async fn run_stream_inner(
 						crate::video::packetize(&encrypted,&mut sequence,frame.timestamp,video_ssrc)?
 					}
 					Codec::Av1 => {
-						let info=crate::video_av1::inspect(&frame.data).ok_or("Malformed AV1 screen temporal unit")?;
+						let filtered=crate::video_av1::strip_dave_obus(&frame.data).ok_or("Malformed AV1 screen temporal unit")?;
+						let info=crate::video_av1::inspect(&filtered).ok_or("Malformed AV1 screen temporal unit")?;
 						if info.keyframe!=frame.keyframe || (frame.keyframe && !info.sequence) || invalid_av1_input(&frame.data) {
 							return Err("AV1 screen frames must be metadata-free temporal units with sequence headers on keyframes");
 						}
-						let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::AV1,&frame.data).map_err(|_|"DAVE AV1 encryption failed")?;
+						let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::AV1,&filtered).map_err(|_|"DAVE AV1 encryption failed")?;
 						crate::video::packetize_av1(&encrypted,frame.keyframe,&mut sequence,frame.timestamp,video_ssrc,Codec::Av1.payload())?
 					}
 					Codec::H265 => return Err("H.265 stream sending is unavailable"),
@@ -2228,7 +2244,7 @@ mod tests {
 	}
 	#[test]
 	fn sender_offer_prioritizes_av1_and_keeps_h264_fallback() {
-		let codecs = stream_codecs(Some(Codec::Av1), false, false, false);
+		let codecs = stream_codecs(Some(sending_codec(Codec::Av1, true)), false, false, false);
 		let video = codecs
 			.iter()
 			.filter(|codec| codec["type"] == "video")
@@ -2256,6 +2272,32 @@ mod tests {
 		assert_eq!(video[0]["payload_type"], 101);
 		assert_eq!(video[0]["rtx_payload_type"], 102);
 		assert_eq!(video[0]["decode"], false);
+	}
+	#[test]
+	fn failed_av1_encode_probe_offers_h264_only() {
+		let requested = Codec::requested(Some("av1"));
+		let codecs = stream_codecs(Some(sending_codec(requested, false)), false, false, false);
+		let video = codecs
+			.iter()
+			.filter(|codec| codec["type"] == "video")
+			.collect::<Vec<_>>();
+		assert_eq!(video.len(), 1);
+		assert_eq!(video[0]["name"], "H264");
+		assert_eq!(video[0]["encode"], true);
+		assert_eq!(
+			sending_codec(Codec::requested(Some("h264")), true),
+			Codec::H264
+		);
+	}
+
+	#[test]
+	fn av1_failure_with_h264_selected_has_no_withdrawal_deadline() {
+		let now = Instant::now();
+		assert_eq!(av1_withdrawal_deadline_for(Codec::H264, now), None);
+		assert_eq!(
+			av1_withdrawal_deadline_for(Codec::Av1, now),
+			Some(now + Duration::from_secs(5))
+		);
 	}
 
 	#[test]
@@ -3135,6 +3177,7 @@ mod tests {
 			keyframe: Arc::new(AtomicBool::new(false)),
 			codec: Arc::new(std::sync::atomic::AtomicU8::new(101)),
 			av1_failed: Arc::new(AtomicBool::new(false)),
+			requested_codec: Codec::H264,
 			bitrate: Arc::new(std::sync::atomic::AtomicU32::new(4_000_000)),
 			audio_epoch: Arc::new(std::sync::atomic::AtomicU64::new(0)),
 			audio: Some(receive),
