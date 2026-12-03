@@ -834,7 +834,7 @@ impl Voice {
 				note(
 					Level::Info,
 					"voice server received",
-					&[("endpoint", preview.into())],
+					&[("endpoint", preview.as_str().into())],
 				);
 			}
 			_ => {}
