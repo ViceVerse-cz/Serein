@@ -479,7 +479,8 @@ impl State {
 				message.channel == channel
 					&& message.reply_to == Some(target)
 					&& message.reply_deleted
-			}) && self.can_read_history(channel)
+			})
+			&& self.can_read_history(channel)
 			&& self
 				.channels
 				.iter()

@@ -1,0 +1,1 @@
+Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.

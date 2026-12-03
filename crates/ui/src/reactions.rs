@@ -126,13 +126,16 @@ pub fn show(
 		if writing || refreshing {
 			ui.visuals_mut().disabled_alpha = 1.0;
 		}
+		let copy_markup =
+			crate::interface_tweaks::on(ui.ctx(), extensions::InterfaceTweak::CopyEmojiMarkup);
 		for reaction in reactions {
 			let label = format!("{} {}", reaction.emoji.label(), reaction.count);
 			let button =
 				reaction_button(ui.ctx(), media.0, &reaction.emoji, reaction.count, media.1);
 			let response = ui.add_enabled(
 				!writing
-					&& !refreshing && reaction.emoji.name.is_some()
+					&& !refreshing
+					&& reaction.emoji.name.is_some()
 					&& can_react(&reaction.emoji, !reaction.me),
 				button
 					.gap(4.0)
@@ -223,9 +226,32 @@ pub fn show(
 						);
 					});
 				});
-			if secondary_clicked {
+			if copy_markup {
+				// The tweak turns right-click into a menu that keeps the reactor list one
+				// choice away.
+				egui::Popup::context_menu(&response).show(|ui| {
+					if ui
+						.button(crate::i18n::translate(
+							"timeline-message-actions-view-reactions",
+						))
+						.clicked()
+					{
+						action = Some(Action::Inspect(reaction.emoji.clone(), true));
+						ui.close();
+					}
+					if let Some(markup) = crate::emoji::reaction_markup(&reaction.emoji)
+						&& ui
+							.button(crate::i18n::translate("emoji-copy-markup"))
+							.clicked()
+					{
+						ui.ctx().copy_text(markup);
+						ui.close();
+					}
+				});
+			} else if secondary_clicked {
 				action = Some(Action::Inspect(reaction.emoji.clone(), true));
-			} else if clicked {
+			}
+			if clicked {
 				action = Some(Action::Toggle(reaction.emoji.clone()));
 			}
 		}
@@ -398,7 +424,8 @@ pub fn show_users(
 							)
 							.selected(selected),
 						)
-						.clicked() && !selected
+						.clicked()
+						&& !selected
 					{
 						select = Some(reaction.emoji.clone());
 					}

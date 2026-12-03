@@ -1427,9 +1427,10 @@ impl Picker {
 											if self.focus && clicking {
 												ui.ctx().request_repaint();
 											} else if self.focus
-												&& !ui.is_sizing_pass() && ui.ctx().memory(
-												|memory| memory.allows_interaction(ui.layer_id()),
-											) {
+												&& !ui.is_sizing_pass()
+												&& ui.ctx().memory(|memory| {
+													memory.allows_interaction(ui.layer_id())
+												}) {
 												ui.memory_mut(|memory| {
 													memory.request_focus(search_id)
 												});
@@ -1486,8 +1487,8 @@ impl Picker {
 											.button(crate::i18n::translate(
 												"emoji-picker-popup-retry-sticker-packs",
 											))
-											.clicked() && let Some(command) =
-											state.request_sticker_packs()
+											.clicked()
+											&& let Some(command) = state.request_sticker_packs()
 										{
 											commands.push(command);
 										}
@@ -1569,8 +1570,8 @@ impl Picker {
 															);
 														if ui.is_rect_visible(tab) {
 															if active
-																|| response.hovered() || response
-																.has_focus()
+																|| response.hovered()
+																|| response.has_focus()
 															{
 																ui.painter().rect_filled(
 																	tab,
@@ -1692,6 +1693,7 @@ impl Picker {
 														)
 													})
 													.inner;
+												crate::emoji::copy_markup_menu(&response, &text);
 												let response = if enabled {
 													response
 												} else {
@@ -1746,7 +1748,8 @@ impl Picker {
 									ui.add_space(6.0);
 									let columns = ((ui.available_width() - 12.0) / CELL)
 										.floor()
-										.clamp(1.0, 12.0) as usize;
+										.clamp(1.0, 12.0)
+										as usize;
 									self.custom.update(state, self.server, &self.query);
 									let custom = &self.custom;
 									let unicode = if searching || self.server.is_none() {
@@ -1883,6 +1886,9 @@ impl Picker {
 																	},
 																)
 																.inner;
+															crate::emoji::copy_markup_menu(
+																&response, &text,
+															);
 															let response = if !enabled {
 																response.on_hover_text(
 																	unavailable.unwrap_or_else(

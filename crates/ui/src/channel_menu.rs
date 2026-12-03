@@ -748,8 +748,11 @@ impl ChannelMenu {
 					if dialog.page != Page::Integrations {
 						ui.add_enabled_ui(
 							allowed
-								&& dialog.loaded && current
-								&& valid && !pending_now && !dialog.integrations.has_changes()
+								&& dialog.loaded
+								&& current
+								&& valid
+								&& !pending_now
+								&& !dialog.integrations.has_changes()
 								&& !(dialog.integrations_opened && state.server_admin.saving)
 								&& (dialog.kind != Kind::Edit || dialog.draft != dialog.before)
 								&& (state.demo || state.gateway_connected),
@@ -1098,8 +1101,8 @@ impl Dialog {
 						dialog::action(ui, "channel-menu-show-retry", dialog::Action::Neutral)
 					})
 					.inner
-					.clicked() && let Some(command) =
-					state.request_channel_action(self.channel, Action::Load)
+					.clicked()
+					&& let Some(command) = state.request_channel_action(self.channel, Action::Load)
 				{
 					commands.push(command);
 				}
@@ -1125,8 +1128,8 @@ impl Dialog {
 					)
 				})
 				.inner
-				.clicked() && let Some(command) =
-				state.request_channel_action(self.channel, Action::Load)
+				.clicked()
+				&& let Some(command) = state.request_channel_action(self.channel, Action::Load)
 			{
 				commands.push(command);
 				self.loaded = false;
@@ -1284,14 +1287,15 @@ impl Dialog {
 		commands: &mut Vec<Command>,
 		(allowed, pending, current): (bool, bool, bool),
 	) {
-		let can_save =
-			allowed
-				&& self.loaded
-				&& current && self.draft.valid()
-				&& !pending && self.draft != self.before
-				&& !self.integrations.has_changes()
-				&& !(self.integrations_opened && state.server_admin.saving)
-				&& (state.demo || state.gateway_connected);
+		let can_save = allowed
+			&& self.loaded
+			&& current
+			&& self.draft.valid()
+			&& !pending
+			&& self.draft != self.before
+			&& !self.integrations.has_changes()
+			&& !(self.integrations_opened && state.server_admin.saving)
+			&& (state.demo || state.gateway_connected);
 		let (save, reset) = design::save_bar(
 			ui,
 			(self.submitted && pending).then_some("server-settings-save-bar-saving-changes"),
@@ -2205,11 +2209,10 @@ mod tests {
 				allow: preserved.allow | p::VIEW_CHANNEL,
 				..preserved
 			}));
-			assert!(
-				after.overwrites.iter().any(|o| o.id == guild
-					&& o.kind == 0 && o.deny & p::VIEW_CHANNEL != 0
-					&& o.allow & p::VIEW_CHANNEL == 0)
-			);
+			assert!(after.overwrites.iter().any(|o| o.id == guild
+				&& o.kind == 0
+				&& o.deny & p::VIEW_CHANNEL != 0
+				&& o.allow & p::VIEW_CHANNEL == 0));
 			assert_eq!(after.name, before.name);
 			assert!(h.commands.is_empty());
 		}

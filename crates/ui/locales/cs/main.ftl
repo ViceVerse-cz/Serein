@@ -991,8 +991,6 @@ extensions-ui-composer-menu-tools = Nástroje
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Povolit pokračování všech uvedených oprávnění.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Povolit tomuto rozšíření
-# Context: consent_modal
 extensions-ui-consent-modal-by = podle
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = Zrušit
@@ -1020,15 +1018,6 @@ extensions-ui-consent-modal-view-source = Zobrazit zdroj
 extensions-ui-preview-image-preview = Náhled
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Zobrazit náhled
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Zavřít náhled
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Náhled tvůrce
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Příklad vzhledu smazané zprávy
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Výběrem kresby se odešle jako obrazová příloha.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Nedostupné emoji a samolepky se místo toho odešlou jako obrázkové přílohy.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Zatím žádná rozšíření
 # Context: settings
@@ -1069,8 +1058,6 @@ extensions-ui-theme-preview-bar-theme-preview = Náhled motivu
 extensions-ui-toolbar-checking-for-packages-and-updates = Kontrola balíčků a aktualizací
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Vymazat vyhledávání
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Zavřít
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Importovat motiv…
 # Context: toolbar

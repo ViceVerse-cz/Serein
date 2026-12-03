@@ -968,8 +968,6 @@ extensions-ui-composer-menu-tools = Aletler
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Listelenen her iznin devam etmesine izin verin.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Bu uzantıya izin ver
-# Context: consent_modal
 extensions-ui-consent-modal-by = ile
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = İptal etmek
@@ -997,15 +995,6 @@ extensions-ui-consent-modal-view-source = Kaynağı görüntüle
 extensions-ui-preview-image-preview = Önizleme
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Önizlemeyi görüntüle
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Önizlemeyi kapat
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Yaratıcı önizlemesi
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Örnek silinmiş mesaj görünümü
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Resim seçildiğinde resim eki olarak gönderilir.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Kullanılamayan emojiler ve çıkartmalar bunun yerine resim eki olarak gönderilir.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Henüz uzantı yok
 # Context: settings
@@ -1046,8 +1035,6 @@ extensions-ui-theme-preview-bar-theme-preview = Tema önizlemesi
 extensions-ui-toolbar-checking-for-packages-and-updates = Paketleri ve güncellemeleri kontrol etme
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Aramayı temizle
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Kapat
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Temayı içe aktar…
 # Context: toolbar

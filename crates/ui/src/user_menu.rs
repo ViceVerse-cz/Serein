@@ -231,9 +231,10 @@ pub(super) fn contents(
 			state
 				.channel(id)
 				.is_some_and(|channel| channel.supports_text())
-		}) && ui
-		.button(crate::i18n::translate("user-menu-contents-mention"))
-		.clicked()
+		})
+		&& ui
+			.button(crate::i18n::translate("user-menu-contents-mention"))
+			.clicked()
 	{
 		*action = Some(Action::Mention(user.clone()));
 		ui.close();
@@ -279,7 +280,8 @@ pub(super) fn contents(
 	if ui
 		.add_enabled(
 			state.can_open_user_dm(user)
-				&& enabled && !state.demo
+				&& enabled
+				&& !state.demo
 				&& voice_available(ui)
 				&& state
 					.voice
@@ -315,7 +317,8 @@ pub(super) fn contents(
 		if ui
 			.add_enabled(
 				enabled
-					&& reachable && state.friends_known()
+					&& reachable
+					&& state.friends_known()
 					&& state.friend_requests_known()
 					&& friend_action.is_some(),
 				egui::Button::new(crate::i18n::translate(label)),

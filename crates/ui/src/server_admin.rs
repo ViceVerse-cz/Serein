@@ -229,7 +229,8 @@ impl Admin {
 						&& ui
 							.add_enabled_ui(
 								!self.preparing()
-									&& self.uploads.is_empty() && !state.server_admin.pending
+									&& self.uploads.is_empty()
+									&& !state.server_admin.pending
 									&& !state.server_admin.needs_refresh,
 								|ui| {
 									design::button(
@@ -254,14 +255,15 @@ impl Admin {
 					!state.server_admin.pending,
 					egui::Button::new(crate::i18n::translate("server-admin-show-reload")),
 				)
-				.clicked() && let Some(command) = state.request_server_admin(
-				guild,
-				if members {
-					Action::LoadMembers(self.query.clone())
-				} else {
-					Action::LoadEmojis
-				},
-			) {
+				.clicked()
+				&& let Some(command) = state.request_server_admin(
+					guild,
+					if members {
+						Action::LoadMembers(self.query.clone())
+					} else {
+						Action::LoadEmojis
+					},
+				) {
 				commands.push(command);
 				self.error = None;
 			}

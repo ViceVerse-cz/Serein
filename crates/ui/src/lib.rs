@@ -140,6 +140,7 @@ mod text_menu;
 mod thumbhash;
 #[cfg(feature = "demo")]
 pub use polls::debug_poll_check;
+mod clean_links;
 mod moderation;
 mod timeline;
 #[cfg(test)]
@@ -746,10 +747,11 @@ fn composer_cap(
 fn mention_switch(ui: &mut egui::Ui, colors: &design::Palette, on: &mut bool) {
 	let font = egui::FontId::new(12.0, design::semibold_family(ui.ctx()));
 	let padding = egui::vec2(6.0, 3.0);
-	let hit =
-		ui.painter()
-			.layout_no_wrap("@ OFF".to_owned(), font.clone(), colors.muted)
-			.size() + 2.0 * padding;
+	let hit = ui
+		.painter()
+		.layout_no_wrap("@ OFF".to_owned(), font.clone(), colors.muted)
+		.size()
+		+ 2.0 * padding;
 	let (rect, mut response) = ui.allocate_exact_size(hit, egui::Sense::click());
 	if response.clicked() {
 		*on = !*on;
@@ -1889,7 +1891,8 @@ impl MessagingUi {
 							}
 							if state.demo
 								&& !self.updates.available
-								&& !self.updates.ready && ui.available_width() >= OFFLINE_BADGE_ROOM
+								&& !self.updates.ready
+								&& ui.available_width() >= OFFLINE_BADGE_ROOM
 							{
 								egui::Frame::new()
 									.stroke(egui::Stroke::new(1.0, colors.border))
@@ -2750,8 +2753,8 @@ impl MessagingUi {
 							[ui.available_width(), 32.0],
 							egui::Button::new(language.text("members")).frame(false),
 						)
-						.clicked() && let Some(command) =
-					self.preview_server_admin(state, guild, "members")
+						.clicked()
+					&& let Some(command) = self.preview_server_admin(state, guild, "members")
 				{
 					commands.push(command);
 				}
@@ -2839,8 +2842,8 @@ impl MessagingUi {
 						for pos in std::iter::once(seen.center()).chain(outline) {
 							let at = (pos - frame.min) / frame.size();
 							let shade = 150.0 / 255.0
-								* fade * (1.0 - (pos.y - header.top()) / header.height())
-								.clamp(0.0, 1.0);
+								* fade
+								* (1.0 - (pos.y - header.top()) / header.height()).clamp(0.0, 1.0);
 							let level = (255.0 * fade * (1.0 - shade)) as u8;
 							mesh.vertices.push(egui::epaint::Vertex {
 								pos,
@@ -3670,9 +3673,18 @@ impl MessagingUi {
 				Some((state.generation, channel, assets, draft.to_owned()));
 			return;
 		}
-		let original_draft = if self.convert_emoticons {
+		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
+		let original_draft = if self.convert_emoticons || clean_links {
+			let convert_emoticons = self.convert_emoticons;
 			state.drafts.get_mut(&channel).map(|draft| {
-				let converted = emoticons::convert(draft);
+				let mut converted = if convert_emoticons {
+					emoticons::convert(draft)
+				} else {
+					draft.clone()
+				};
+				if clean_links && let Some(cleaned) = clean_links::clean(&converted) {
+					converted = cleaned;
+				}
 				std::mem::replace(draft, converted)
 			})
 		} else {
@@ -3851,11 +3863,12 @@ impl MessagingUi {
 						.keybinds
 						.chords(model::KeybindAction::EditLastMessage)
 						.any(|chord| crate::keybinds::pressed_exact(input, chord))
-			}) && let Some(message) = state
-			.timeline
-			.iter()
-			.rev()
-			.find(|message| !message.unsupported && state.can_edit(channel, message.id))
+			})
+			&& let Some(message) = state
+				.timeline
+				.iter()
+				.rev()
+				.find(|message| !message.unsupported && state.can_edit(channel, message.id))
 		{
 			self.editing = Some((channel, message.id, message.content.clone()));
 			self.edit_modified = None;
@@ -4046,7 +4059,8 @@ impl MessagingUi {
 								)
 								.frame(false),
 							)
-							.clicked() && let Some((_, _, text)) = &self.editing
+							.clicked()
+						&& let Some((_, _, text)) = &self.editing
 					{
 						ui.ctx().copy_text(text.clone());
 					}
@@ -4195,9 +4209,8 @@ impl MessagingUi {
 					} => !modifiers.shift && (modifiers.ctrl || modifiers.command),
 					egui::Event::Text(text) => {
 						!i.modifiers.command
-							&& !i.modifiers.ctrl && text
-							.chars()
-							.any(|c| !c.is_control() && !c.is_whitespace())
+							&& !i.modifiers.ctrl
+							&& text.chars().any(|c| !c.is_control() && !c.is_whitespace())
 					}
 					_ => false,
 				})
@@ -5025,9 +5038,10 @@ impl MessagingUi {
 					*channel == submitted.channel
 						&& *message == submitted.message
 						&& *draft == submitted.draft
-				}) && !state
-				.message_actions
-				.edit_pending(submitted.channel, submitted.message)
+				})
+				&& !state
+					.message_actions
+					.edit_pending(submitted.channel, submitted.message)
 				&& state
 					.timeline
 					.get(submitted.message)
@@ -5566,7 +5580,8 @@ impl MessagingUi {
 			function_key
 				|| chord.modifiers
 					& (model::keybinds::PRIMARY | model::keybinds::CTRL | model::keybinds::ALT)
-					!= 0 || !diagnostics_typing
+					!= 0
+				|| !diagnostics_typing
 		};
 		if self.keybind_capture.is_none()
 			&& !self.ime_active
@@ -5577,12 +5592,13 @@ impl MessagingUi {
 						.events
 						.iter()
 						.any(|event| matches!(event, egui::Event::Ime(_)))
-			}) && ui.input_mut(|input| {
-			diagnostics_chords
-				.iter()
-				.filter(|chord| diagnostics_allowed(chord))
-				.any(|chord| crate::keybinds::pressed_exact(input, chord))
-		}) {
+			})
+			&& ui.input_mut(|input| {
+				diagnostics_chords
+					.iter()
+					.filter(|chord| diagnostics_allowed(chord))
+					.any(|chord| crate::keybinds::pressed_exact(input, chord))
+			}) {
 			self.copy_diagnostic_info(ui.ctx());
 		}
 		crate::i18n::set_current(self.language);
@@ -5664,7 +5680,8 @@ impl MessagingUi {
 		user_menu::set_voice_available(&ctx, self.voice_available);
 		self.extensions.reset_theme_shortcut(&ctx);
 		self.extensions.context_menus(&ctx, state);
-		if self.extensions.has_result() {
+		// A tool's result takes the window; a plugin's own settings dialog sits over Settings.
+		if self.extensions.has_result() && !self.extensions.settings_open() {
 			self.settings.open = false;
 		}
 		if let Some(effect) = self.extensions.show_result(
@@ -5772,11 +5789,12 @@ impl MessagingUi {
 						.events
 						.iter()
 						.any(|event| matches!(event, egui::Event::Ime(_)))
-			}) && ctx.input_mut(|input| {
-			self.keybinds
-				.chords(model::KeybindAction::SwitchConversation)
-				.any(|chord| crate::keybinds::pressed(input, chord))
-		}) {
+			})
+			&& ctx.input_mut(|input| {
+				self.keybinds
+					.chords(model::KeybindAction::SwitchConversation)
+					.any(|chord| crate::keybinds::pressed(input, chord))
+			}) {
 			self.switcher.open(&ctx);
 		}
 		if !settings_open
@@ -6032,11 +6050,13 @@ impl MessagingUi {
 						egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
 						_ => false,
 					})
-			}) && ctx.input_mut(|input| {
-			self.keybinds
-				.chords(model::KeybindAction::SearchConversation)
-				.any(|chord| crate::keybinds::pressed_exact(input, chord))
-		}) && let Some(channel) = state.selected
+			})
+			&& ctx.input_mut(|input| {
+				self.keybinds
+					.chords(model::KeybindAction::SearchConversation)
+					.any(|chord| crate::keybinds::pressed_exact(input, chord))
+			})
+			&& let Some(channel) = state.selected
 		{
 			self.search.focus_conversation(channel, state);
 		}
@@ -7224,6 +7244,9 @@ impl MessagingUi {
 		}
 		self.scroll.clear_if_unbound(&ctx);
 		self.scroll.paint(&ctx);
+		for (level, text) in self.extensions.take_notices() {
+			self.toasts.push(level, text);
+		}
 		// Clear the title bar and channel header so a notice never sits on the chrome.
 		self.toasts
 			.show(&ctx, if self.shows_title_bar() { 96.0 } else { 60.0 });
@@ -8799,76 +8822,77 @@ mod composer_tests {
 				message.content = source;
 				state.timeline.insert(message, true, false).unwrap();
 				let drafts = state.drafts.clone();
-				let frame =
-					|view: &mut MessagingUi, state: &mut State, events| {
-						let mut commands = vec![];
-						let output = ctx.run_ui(
-							egui::RawInput {
-								screen_rect: Some(egui::Rect::from_min_size(
-									egui::Pos2::ZERO,
-									egui::vec2(1000.0, 700.0),
-								)),
-								events,
-								..Default::default()
-							},
-							|ui| commands = view.show(ui, state),
-						);
-						assert_eq!(state.selected, Some(Id(10)), "{raw}");
+				let frame = |view: &mut MessagingUi, state: &mut State, events| {
+					let mut commands = vec![];
+					let output = ctx.run_ui(
+						egui::RawInput {
+							screen_rect: Some(egui::Rect::from_min_size(
+								egui::Pos2::ZERO,
+								egui::vec2(1000.0, 700.0),
+							)),
+							events,
+							..Default::default()
+						},
+						|ui| commands = view.show(ui, state),
+					);
+					assert_eq!(state.selected, Some(Id(10)), "{raw}");
+					assert!(
+						state.search_target.is_none() && view.guild.is_none(),
+						"{raw}"
+					);
+					assert_eq!(state.drafts, drafts);
+					assert!(!commands.iter().any(|command| matches!(
+						command,
+						Command::History {
+							channel: Id(11),
+							..
+						} | Command::Send { .. }
+							| Command::Edit { .. }
+							| Command::Delete { .. }
+							| Command::Voice(_)
+					)));
+					for label in [
+						"Malformed-origin cached target",
+						"Malformed-origin cached server",
+						"Unknown channel",
+					] {
 						assert!(
-							state.search_target.is_none() && view.guild.is_none(),
-							"{raw}"
-						);
-						assert_eq!(state.drafts, drafts);
-						assert!(!commands.iter().any(|command| matches!(
-							command,
-							Command::History {
-								channel: Id(11),
-								..
-							} | Command::Send { .. } | Command::Edit { .. }
-								| Command::Delete { .. } | Command::Voice(_)
-						)));
-						for label in [
-							"Malformed-origin cached target",
-							"Malformed-origin cached server",
-							"Unknown channel",
-						] {
-							assert!(
-								output
-									.shapes
-									.iter()
-									.all(|shape| text_rect(&shape.shape, label).is_none()),
-								"No native destination chip for {raw}"
-							);
-						}
-						assert!(output.platform_output.events.iter().all(|event| {
-							let info = event.widget_info();
-							info.role != egui::Role::Link
-								|| info.label.as_deref().is_none_or(|label| {
-									!label.contains("Jump to message")
-										&& !label.contains("Malformed-origin cached")
-								})
-						}));
-						let find = |label| {
 							output
 								.shapes
 								.iter()
-								.find_map(|shape| text_rect(&shape.shape, label))
-						};
-						let link = find(raw);
-						let confirm = find("Open in Browser");
-						let destination = find(external).is_some();
-						let opened: Vec<_> = output
-							.platform_output
-							.commands
-							.iter()
-							.filter_map(|command| match command {
-								egui::OutputCommand::OpenUrl(url) => Some(url.url.clone()),
-								_ => None,
+								.all(|shape| text_rect(&shape.shape, label).is_none()),
+							"No native destination chip for {raw}"
+						);
+					}
+					assert!(output.platform_output.events.iter().all(|event| {
+						let info = event.widget_info();
+						info.role != egui::Role::Link
+							|| info.label.as_deref().is_none_or(|label| {
+								!label.contains("Jump to message")
+									&& !label.contains("Malformed-origin cached")
 							})
-							.collect();
-						output.drop_without_applying_deltas();
-						(link, confirm, destination, opened)
+					}));
+					let find = |label| {
+						output
+							.shapes
+							.iter()
+							.find_map(|shape| text_rect(&shape.shape, label))
 					};
+					let link = find(raw);
+					let confirm = find("Open in Browser");
+					let destination = find(external).is_some();
+					let opened: Vec<_> = output
+						.platform_output
+						.commands
+						.iter()
+						.filter_map(|command| match command {
+							egui::OutputCommand::OpenUrl(url) => Some(url.url.clone()),
+							_ => None,
+						})
+						.collect();
+					output.drop_without_applying_deltas();
+					(link, confirm, destination, opened)
+				};
 				for _ in 0..3 {
 					assert!(frame(&mut view, &mut state, vec![]).3.is_empty());
 				}

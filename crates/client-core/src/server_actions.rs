@@ -139,9 +139,10 @@ impl State {
 						.is_none_or(|value| setting.level == Some(value))
 						&& options.muted.is_none_or(|value| {
 							setting.muted == Some(value) && setting.mute_until.is_none()
-						}) && options
-						.suppress_everyone
-						.is_none_or(|value| setting.suppress_everyone == Some(value))
+						})
+						&& options
+							.suppress_everyone
+							.is_none_or(|value| setting.suppress_everyone == Some(value))
 						&& options
 							.suppress_roles
 							.is_none_or(|value| setting.suppress_roles == Some(value))
@@ -175,7 +176,8 @@ impl State {
 			|| matches!(
 				self.server_invite_status(guild, user),
 				Some(InviteStatus::Sent | InviteStatus::Failed(Failure::Ambiguous))
-			) || self.server_actions.sent.len() >= crate::user_actions::MAX_RELATIONSHIPS
+			)
+			|| self.server_actions.sent.len() >= crate::user_actions::MAX_RELATIONSHIPS
 		{
 			return None;
 		}
@@ -408,11 +410,12 @@ impl State {
 			|| self.pending.iter().any(|pending| {
 				self.channel(pending.channel)
 					.is_some_and(|channel| channel.guild == Some(guild))
-			}) || self
-			.voice
-			.active
-			.as_ref()
-			.is_some_and(|call| call.guild == Some(guild))
+			})
+			|| self
+				.voice
+				.active
+				.as_ref()
+				.is_some_and(|call| call.guild == Some(guild))
 		{
 			return Some("Finish pending changes, messages and calls before deleting this server");
 		}

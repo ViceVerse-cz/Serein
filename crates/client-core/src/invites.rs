@@ -278,7 +278,8 @@ impl State {
 							}
 						})
 					})
-			}) && !(self.invite_join.code == code && matches!(self.invite_join.result, Some(Ok(_))))
+			})
+			&& !(self.invite_join.code == code && matches!(self.invite_join.result, Some(Ok(_))))
 	}
 	pub fn join_invite(&mut self, code: String) -> Option<Command> {
 		if !self.can_join_invite(&code) {

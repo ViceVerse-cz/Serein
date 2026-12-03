@@ -969,8 +969,6 @@ extensions-ui-composer-menu-tools = Narzędzia
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Aby kontynuować, przyznaj wszystkie wymienione uprawnienia.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Zezwól temu rozszerzeniu na:
-# Context: consent_modal
 extensions-ui-consent-modal-by = Autor:
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = Anuluj
@@ -998,15 +996,6 @@ extensions-ui-consent-modal-view-source = Wyświetl kod źródłowy
 extensions-ui-preview-image-preview = Podgląd
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Zobacz podgląd
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Zamknij podgląd
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Podgląd od twórcy
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Przykładowy wygląd usuniętej wiadomości
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Wybranie grafiki powoduje wysłanie jej jako załącznika graficznego.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Niedostępne emoji i naklejki są wysyłane jako załączniki graficzne.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Nie ma jeszcze żadnych rozszerzeń
 # Context: settings
@@ -1047,8 +1036,6 @@ extensions-ui-theme-preview-bar-theme-preview = Podgląd motywu
 extensions-ui-toolbar-checking-for-packages-and-updates = Sprawdzanie pakietów i aktualizacji
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Wyczyść wyszukiwanie
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Zamknij
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Importuj motyw…
 # Context: toolbar
@@ -5002,7 +4989,6 @@ extensions-ui-card-body-details = Szczegóły
 extensions-ui-details-modal-author = Autor
 extensions-ui-details-modal-capabilities = Deklarowane uprawnienia
 extensions-ui-details-modal-disable = Wyłącz rozszerzenie
-extensions-ui-details-modal-enable-to-use-tools = Włącz to rozszerzenie, aby korzystać z jego ustawień i narzędzi.
 extensions-ui-details-modal-license = Licencja
 extensions-ui-details-modal-no-capabilities = Rozszerzenie nie deklaruje żadnych uprawnień.
 extensions-ui-details-modal-no-description = Nie podano opisu.
@@ -5011,7 +4997,6 @@ extensions-ui-details-modal-package-information-and-native-tools = Szczegóły p
 extensions-ui-details-modal-plugin-id = Identyfikator wtyczki
 extensions-ui-details-modal-review-enable = Sprawdź i włącz
 extensions-ui-details-modal-retry-cleanup = Ponów usuwanie danych
-extensions-ui-details-modal-settings-and-tools = Ustawienia i narzędzia
 extensions-ui-details-modal-version = Wersja
 fonts-show-search = Szukaj zainstalowanych czcionek
 fonts-show-loading = Wczytywanie zainstalowanych czcionek…

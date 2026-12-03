@@ -545,35 +545,41 @@ fn patch_bytes(patch: &MessagePatch) -> usize {
 		+ match &patch.poll {
 			Patch::Value(Some(poll)) => poll.bytes(),
 			_ => 0,
-		} + content
+		}
+		+ content
 		+ match &patch.sticker_items {
 			Patch::Value(s) => model::sticker_bytes(s),
 			_ => 0,
-		} + match &patch.components {
-		Patch::Value(c) => model::component_bytes(c),
-		_ => 0,
-	} + match &patch.reactions {
-		Patch::Value(r) => {
-			model::reaction_bytes(r)
-				+ r.capacity().saturating_sub(r.len()) * size_of::<model::Reaction>()
 		}
-		_ => 0,
-	} + match &patch.mentions {
-		Patch::Value(users) => model::mention_bytes(users),
-		_ => 0,
-	} + match &patch.embeds {
-		Patch::Value(value) => {
-			model::embed_bytes(value)
-				+ value.capacity().saturating_sub(value.len()) * size_of::<model::Embed>()
+		+ match &patch.components {
+			Patch::Value(c) => model::component_bytes(c),
+			_ => 0,
 		}
-		_ => 0,
-	} + match &patch.attachments {
-		Patch::Value(value) => {
-			model::attachment_bytes(value)
-				+ value.capacity().saturating_sub(value.len()) * size_of::<model::Attachment>()
+		+ match &patch.reactions {
+			Patch::Value(r) => {
+				model::reaction_bytes(r)
+					+ r.capacity().saturating_sub(r.len()) * size_of::<model::Reaction>()
+			}
+			_ => 0,
 		}
-		_ => 0,
-	}
+		+ match &patch.mentions {
+			Patch::Value(users) => model::mention_bytes(users),
+			_ => 0,
+		}
+		+ match &patch.embeds {
+			Patch::Value(value) => {
+				model::embed_bytes(value)
+					+ value.capacity().saturating_sub(value.len()) * size_of::<model::Embed>()
+			}
+			_ => 0,
+		}
+		+ match &patch.attachments {
+			Patch::Value(value) => {
+				model::attachment_bytes(value)
+					+ value.capacity().saturating_sub(value.len()) * size_of::<model::Attachment>()
+			}
+			_ => 0,
+		}
 }
 // Reuse ordinary edit allocations, but do not retain a large field after it shrinks.
 // The fourfold / 1 KiB hysteresis avoids reallocating on small or oscillating edits.

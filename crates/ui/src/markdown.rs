@@ -155,7 +155,8 @@ fn escaped(source: &str, at: usize) -> bool {
 		.rev()
 		.take_while(|b| *b == b'\\')
 		.count()
-		% 2 == 1
+		% 2
+		== 1
 }
 
 /// Inline markdown delimiters that are legal URL characters. A bare URL is literal text, so
@@ -1110,7 +1111,9 @@ impl Formatted {
 					.bytes()
 					.rev()
 					.take_while(|b| *b == b'\\')
-					.count() % 2 == 0
+					.count()
+					% 2
+					== 0
 		};
 		let Some(parser_input) = protect_url_markup(input) else {
 			return Self::limited_literal(&source[..end], source.contains("||"));
@@ -1169,7 +1172,8 @@ impl Formatted {
 						| Tag::Heading { .. }
 						| Tag::CodeBlock(_)
 						| Tag::BlockQuote(_)
-						| Tag::List(_) | Tag::Item
+						| Tag::List(_)
+						| Tag::Item
 				) | Event::Rule
 			) {
 				// Source blank lines between blocks are kept. A block whose range excludes its
@@ -1489,7 +1493,9 @@ impl Formatted {
 				.bytes()
 				.rev()
 				.take_while(|byte| *byte == b'\\')
-				.count() % 2 != 0
+				.count()
+				% 2
+				!= 0
 			{
 				continue;
 			}
@@ -1501,7 +1507,8 @@ impl Formatted {
 					.iter()
 					.all(|(text, _)| text.chars().all(invisible));
 				let merged = empty
-					&& opening > 0 && self.spans[opening - 1].0.is_empty()
+					&& opening > 0
+					&& self.spans[opening - 1].0.is_empty()
 					&& self.spans[opening - 1].1.spoiler.is_some();
 				if merged {
 					self.spans.truncate(opening);
@@ -2218,9 +2225,12 @@ impl Formatted {
 								&& style.message_link == native_message_link
 								&& style.spoiler == spoiler
 								&& style.mention.is_none()
-								&& style.game.is_none() && style.role.is_none()
-								&& !style.mass_mention && style.channel.is_none()
-								&& style.block.is_none() && (quoted || !style.quote)
+								&& style.game.is_none()
+								&& style.role.is_none()
+								&& !style.mass_mention
+								&& style.channel.is_none()
+								&& style.block.is_none()
+								&& (quoted || !style.quote)
 						})
 						.count();
 					// Block widgets (fenced code, a quote rail) already break the line: a
@@ -2556,7 +2566,8 @@ impl Formatted {
 						ui.visuals().text_color(),
 					)
 					.size()
-					.x + 12.0;
+					.x
+					+ 12.0;
 				let object = objects.len();
 				objects.push(Object {
 					text: label.clone(),
@@ -6415,8 +6426,10 @@ mod tests {
 				assert!(
 					parsed.spans.iter().any(|(text, style)| text == target
 						&& style.link.is_some()
-						&& !style.strong && !style.italic
-						&& !style.strike && !style.code),
+						&& !style.strong
+						&& !style.italic
+						&& !style.strike
+						&& !style.code),
 					"URL must be one literal link: {source}"
 				);
 				assert!(
@@ -6427,7 +6440,8 @@ mod tests {
 						.all(|(text, style)| {
 							(!style.strong || text.contains("ordinary bold"))
 								&& (!style.strike || text.contains("ordinary strike"))
-								&& !style.italic && !style.code
+								&& !style.italic
+								&& !style.code
 						}),
 					"URL delimiters leaked formatting: {source}"
 				);
@@ -6495,7 +6509,8 @@ mod tests {
 				.spans
 				.iter()
 				.any(|(text, style)| text == "https://example.com/*path*"
-					&& style.strong && !style.italic
+					&& style.strong
+					&& !style.italic
 					&& style.link.is_some())
 		);
 		assert_eq!(parsed.links, ["https://example.com/*path*"]);

@@ -812,7 +812,8 @@ impl DiscordApi {
 								let until = SystemTime::now()
 									.duration_since(UNIX_EPOCH)
 									.unwrap_or_default()
-									.as_secs() + u64::from(seconds);
+									.as_secs()
+									+ u64::from(seconds);
 								discord_protocol::pins::format_cursor(
 									i128::from(until) * 1_000_000_000,
 								)
@@ -899,7 +900,8 @@ impl DiscordApi {
 					SystemTime::now()
 						.duration_since(UNIX_EPOCH)
 						.unwrap_or_default()
-						.as_secs() as i64 + i64::from(seconds)
+						.as_secs() as i64
+						+ i64::from(seconds)
 				});
 				let end = requested_until
 					.map(|until| {

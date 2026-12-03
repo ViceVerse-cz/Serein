@@ -1002,7 +1002,8 @@ impl MessagingUi {
 								&& slot == Slot::Roster(Shortcut::Pinned)
 								&& state.can_view(channel.id);
 							let draggable = slot == Slot::Tree
-								&& !nested && !state.channel_action_pending()
+								&& !nested
+								&& !state.channel_action_pending()
 								&& state.can_manage_channel(channel.id);
 							let active = state.selected == Some(channel.id);
 							if channel.kind == 2 {
@@ -1021,7 +1022,8 @@ impl MessagingUi {
 								if let Some(source) =
 									response.dnd_hover_payload::<crate::voice::VoiceDrag>()
 									&& let Some(user) = state.user.as_ref()
-									&& user.id == source.2 && source.1 != channel.id
+									&& user.id == source.2
+									&& source.1 != channel.id
 									&& channel.guild == Some(source.0)
 									&& state.voice.active.as_ref().is_some_and(|call| {
 										call.guild == Some(source.0) && call.channel == source.1
@@ -1194,7 +1196,8 @@ impl MessagingUi {
 								);
 							}
 							if active
-								&& dm_list && channel.kind == 1
+								&& dm_list
+								&& channel.kind == 1
 								&& let Some(user) = channel.recipients.first()
 							{
 								self.avatars.paint_nameplate(
@@ -1256,7 +1259,8 @@ impl MessagingUi {
 									30.0
 								} else {
 									0.0
-								} + channel_marks::trailing(access);
+								}
+								+ channel_marks::trailing(access);
 							let content = egui::Rect::from_min_max(
 								egui::pos2(highlight.left() + 8.0, row.top()),
 								egui::pos2(row.right() - 8.0 - trailing, row.bottom()),
@@ -1631,7 +1635,8 @@ impl MessagingUi {
 								selected = Some(channel.id);
 							}
 							if !enabled
-								&& response.clicked() && let Some(url) = external
+								&& response.clicked()
+								&& let Some(url) = external
 							{
 								self.timeline.browser_opening = Some(url);
 							}
@@ -2955,7 +2960,8 @@ mod tests {
 				});
 				let pill = rects.iter().any(|(rect, fill)| {
 					*fill == colors.text_strong
-						&& near(*rect) && rect.width() <= 6.0
+						&& near(*rect)
+						&& rect.width() <= 6.0
 						&& rect.height() <= 12.0
 				});
 				let label = labels.iter().find(|label| label.contains(name)).cloned();

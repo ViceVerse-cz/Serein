@@ -472,7 +472,8 @@ fn trusted_url(url: &url::Url) -> bool {
 			url.host_str(),
 			Some(
 				"api.github.com"
-					| "github.com" | "release-assets.githubusercontent.com"
+					| "github.com"
+					| "release-assets.githubusercontent.com"
 					| "objects.githubusercontent.com"
 			)
 		)

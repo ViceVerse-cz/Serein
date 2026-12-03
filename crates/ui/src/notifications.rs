@@ -408,7 +408,8 @@ impl MessagingUi {
 							// dialog disables this `ui` and the timeline's, which stops that read.
 							if !in_call
 								&& Some(channel.id) == state.selected
-								&& ui.is_enabled() && ui.input(|i| i.focused)
+								&& ui.is_enabled()
+								&& ui.input(|i| i.focused)
 								&& self.timeline.reads_arrivals(channel.id)
 							{
 								continue;

@@ -994,8 +994,6 @@ extensions-ui-composer-menu-tools = 도구
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = 계속하려면 나열된 모든 권한을 허용하세요.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = 이 확장 기능에 허용할 권한
-# Context: consent_modal
 extensions-ui-consent-modal-by = 제작자
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = 취소
@@ -1023,15 +1021,6 @@ extensions-ui-consent-modal-view-source = 소스 보기
 extensions-ui-preview-image-preview = 미리보기
 # Context: preview_image
 extensions-ui-preview-image-view-preview = 미리보기 보기
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = 미리보기 닫기
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = 제작자 미리보기
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = 삭제된 메시지 표시 예시
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = 그림을 선택하면 이미지 첨부 파일로 전송됩니다.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = 사용할 수 없는 이모지와 스티커는 이미지 첨부 파일로 전송됩니다.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = 아직 확장 기능이 없습니다
 # Context: settings
@@ -1072,8 +1061,6 @@ extensions-ui-theme-preview-bar-theme-preview = 테마 미리보기
 extensions-ui-toolbar-checking-for-packages-and-updates = 패키지 및 업데이트 확인 중
 # Context: toolbar
 extensions-ui-toolbar-clear-search = 검색 지우기
-# Context: toolbar
-extensions-ui-toolbar-dismiss = 닫기
 # Context: toolbar
 extensions-ui-toolbar-import-theme = 테마 가져오기…
 # Context: toolbar
@@ -5171,8 +5158,6 @@ extensions-ui-details-modal-capabilities = 권한
 # Context: extensions_ui
 extensions-ui-details-modal-disable = 확장 비활성화
 # Context: extensions_ui
-extensions-ui-details-modal-enable-to-use-tools = 이 확장의 설정과 도구를 사용하려면 활성화하세요.
-# Context: extensions_ui
 extensions-ui-details-modal-license = 라이선스
 # Context: extensions_ui
 extensions-ui-details-modal-no-capabilities = 요청한 권한이 없습니다.
@@ -5189,9 +5174,59 @@ extensions-ui-details-modal-retry-cleanup = 정리 다시 시도
 # Context: extensions_ui
 extensions-ui-details-modal-review-enable = 검토 후 활성화
 # Context: extensions_ui
-extensions-ui-details-modal-settings-and-tools = 설정 및 도구
-# Context: extensions_ui
 extensions-ui-details-modal-version = 버전
+# Context: plugin catalog
+extensions-ui-section-available = 사용 가능
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = 이모지 마크업 복사
+# Context: reverse_image_search tweak
+attachments-search-image-with = 이미지 검색
+# Context: plugin settings
+extensions-ui-settings-title = { $name } 설정
+# Context: plugin settings
+extensions-ui-settings-open = 설정
+# Context: plugin settings
+extensions-ui-settings-loading = 설정을 불러오는 중…
+# Context: plugin settings
+extensions-ui-settings-failed = 이 설정을 불러올 수 없습니다.
+# Context: plugin settings
+extensions-ui-settings-retry = 다시 시도
+# Context: plugin settings
+extensions-ui-settings-placement = 배치
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = { $total }개 중 { $granted }개 허용됨
+# Context: plugin catalog
+extensions-ui-status-disabled = 사용 안 함
+# Context: plugin catalog
+extensions-ui-details-modal-information = 정보
+# Context: plugin catalog
+extensions-ui-details-modal-size = 다운로드 크기
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = 소스 코드
+# Context: plugin catalog
+extensions-ui-tag-appearance = 모양
+# Context: plugin catalog
+extensions-ui-tag-voice = 음성
+# Context: plugin catalog
+extensions-ui-tag-messages = 메시지
+# Context: plugin catalog
+extensions-ui-tag-composer = 작성창
+# Context: plugin catalog
+extensions-ui-tag-servers = 서버
+# Context: plugin catalog
+extensions-ui-tag-friends = 친구
+# Context: plugin catalog
+extensions-ui-tag-notifications = 알림
+# Context: plugin catalog
+extensions-ui-tag-activity = 활동
+# Context: plugin catalog
+extensions-ui-tag-network = 네트워크
+# Context: plugin catalog
+extensions-ui-tag-menus = 메뉴
+# Context: plugin catalog
+extensions-ui-tag-utility = 유틸리티
 
 # Context: reading_chat
 reading-chat-reading-settings-hide-blocked-messages = 차단한 사용자의 메시지 숨기기

@@ -1062,7 +1062,8 @@ impl MessagingUi {
 								*id,
 								name.clone(),
 								((color[0] as u32) << 16)
-									| ((color[1] as u32) << 8) | color[2] as u32,
+									| ((color[1] as u32) << 8)
+									| color[2] as u32,
 							));
 							close = true;
 						}

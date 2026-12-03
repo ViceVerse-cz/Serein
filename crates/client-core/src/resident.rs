@@ -169,7 +169,8 @@ impl State {
 			self.archived_thread != Some(id)
 				&& self.channel(id).is_some_and(|channel| {
 					channel.supports_text() && Identity::from(channel) == entry.identity
-				}) && self.can_read_history(id)
+				})
+				&& self.can_read_history(id)
 		});
 		self.resident.entries = entries;
 	}
@@ -231,7 +232,8 @@ impl State {
 			.entries
 			.iter()
 			.filter(|entry| entry.speculative)
-			.count() >= MAX_SPECULATIVE
+			.count()
+			>= MAX_SPECULATIVE
 		{
 			self.evict_resident(true);
 		}

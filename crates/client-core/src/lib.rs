@@ -455,11 +455,12 @@ fn prepare_navigation(
 				!valid_stickers(s, MAX_GUILD_STICKERS)
 					|| s.iter().any(|sticker| sticker.guild_id != Some(g.id))
 			})
-		}) || guilds.iter().map(Guild::bytes).sum::<usize>()
-		+ channels.iter().map(Channel::bytes).sum::<usize>()
-		+ permissions.bytes()
-		+ spare_bytes
-		> model::account::MAX_BYTES
+		})
+		|| guilds.iter().map(Guild::bytes).sum::<usize>()
+			+ channels.iter().map(Channel::bytes).sum::<usize>()
+			+ permissions.bytes()
+			+ spare_bytes
+			> model::account::MAX_BYTES
 	{
 		return Err("Account navigation exceeds safe capacity");
 	}
@@ -2084,7 +2085,8 @@ impl State {
 					.sum::<usize>()
 				+ size_of::<Pending>()
 				+ sticker.map_or(0, Sticker::heap_bytes)
-				+ 32 > MAX_DRAFT_BYTES
+				+ 32
+				> MAX_DRAFT_BYTES
 		{
 			self.status = "Send exceeds the session input budget";
 			return None;
@@ -2872,7 +2874,8 @@ impl State {
 				|| !matches!(channel.kind, 0 | 2 | 4 | 5 | 13..=16)
 				|| !channel.guild.is_some_and(|guild| {
 					guild.0 != 0 && self.guilds.iter().any(|known| known.id == guild)
-				}) || self.channel(channel.id).is_some())
+				})
+				|| self.channel(channel.id).is_some())
 		{
 			return;
 		}
@@ -3368,9 +3371,10 @@ impl State {
 				}
 				let old = self.channel_index(channel.id);
 				let capacity = self.channels.capacity();
-				let mut navigation_bytes =
-					self.navigation_bytes() - old.map_or(0, |index| self.channels[index].bytes())
-						+ channel.bytes() - if old.is_none() {
+				let mut navigation_bytes = self.navigation_bytes()
+					- old.map_or(0, |index| self.channels[index].bytes())
+					+ channel.bytes()
+					- if old.is_none() {
 						size_of::<Channel>()
 					} else {
 						0
@@ -3596,7 +3600,8 @@ impl State {
 							!row.valid() || row.roles.len() > model::permissions::MAX_MEMBER_ROLES
 						}
 						MemberSlot::Group(id) => id.is_empty() || id.len() > 32,
-					}) || list.slot_bytes() > 256 * 1024
+					})
+					|| list.slot_bytes() > 256 * 1024
 					|| list.groups.len() > model::permissions::MAX_ROLES + 2;
 				if invalid {
 					if !ranges_left {
@@ -4505,26 +4510,30 @@ impl Event {
 				| Event::GroupAction(group_actions::Event::Written {
 					result: Ok(None),
 					..
-				}) | Event::UserAction(user_actions::Event::Written {
-				action: user_actions::Action::CloseDm(_)
-					| user_actions::Action::MessageRequest { accept: false, .. },
-				result: Ok(()),
-				..
-			}) | Event::ServerAction(server_actions::Event::Written {
-				action: server_actions::Action::Leave(_) | server_actions::Action::Delete(_),
-				result: Ok(None),
-				..
-			}) | Event::ServerAdmin(server_admin::Event {
-				result: Ok(model::server_admin::Result::Roles(
-					model::server_roles::Result::Catalog { .. }
-				) | model::server_admin::Result::Member(_)),
-				..
-			}) | Event::ChannelAction(channel_actions::Event::Finished {
-				result: Ok(
-					channel_actions::Outcome::Channel { .. } | channel_actions::Outcome::Deleted
-				),
-				..
-			}) | Event::Permissions(_)
+				})
+				| Event::UserAction(user_actions::Event::Written {
+					action: user_actions::Action::CloseDm(_)
+						| user_actions::Action::MessageRequest { accept: false, .. },
+					result: Ok(()),
+					..
+				})
+				| Event::ServerAction(server_actions::Event::Written {
+					action: server_actions::Action::Leave(_) | server_actions::Action::Delete(_),
+					result: Ok(None),
+					..
+				})
+				| Event::ServerAdmin(server_admin::Event {
+					result: Ok(model::server_admin::Result::Roles(
+						model::server_roles::Result::Catalog { .. }
+					) | model::server_admin::Result::Member(_)),
+					..
+				})
+				| Event::ChannelAction(channel_actions::Event::Finished {
+					result: Ok(channel_actions::Outcome::Channel { .. }
+						| channel_actions::Outcome::Deleted),
+					..
+				})
+				| Event::Permissions(_)
 				| Event::Resync
 				| Event::PermissionsChanged
 				| Event::Unavailable(_)
@@ -4837,22 +4846,27 @@ impl Event {
 						+ match &p.poll {
 							Patch::Value(Some(poll)) => poll.bytes(),
 							_ => 0,
-						} + match &p.sticker_items {
-						Patch::Value(stickers) => model::sticker_bytes(stickers),
-						_ => 0,
-					} + match &p.reactions {
-						Patch::Value(r) => model::reaction_bytes(r),
-						_ => 0,
-					} + match &p.mentions {
-						Patch::Value(users) => model::mention_bytes(users),
-						_ => 0,
-					} + match &p.attachments {
-						Patch::Value(attachments) => model::attachment_bytes(attachments),
-						_ => 0,
-					} + match &p.embeds {
-						Patch::Value(embeds) => model::embed_bytes(embeds),
-						_ => 0,
-					}
+						}
+						+ match &p.sticker_items {
+							Patch::Value(stickers) => model::sticker_bytes(stickers),
+							_ => 0,
+						}
+						+ match &p.reactions {
+							Patch::Value(r) => model::reaction_bytes(r),
+							_ => 0,
+						}
+						+ match &p.mentions {
+							Patch::Value(users) => model::mention_bytes(users),
+							_ => 0,
+						}
+						+ match &p.attachments {
+							Patch::Value(attachments) => model::attachment_bytes(attachments),
+							_ => 0,
+						}
+						+ match &p.embeds {
+							Patch::Value(embeds) => model::embed_bytes(embeds),
+							_ => 0,
+						}
 				}
 				Self::DeleteBulk { ids, .. } => ids.capacity() * size_of::<Id>(),
 				Self::SendResult { nonce, result } => {
