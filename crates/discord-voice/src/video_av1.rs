@@ -27,7 +27,7 @@ fn size(mut value: usize, out: &mut Vec<u8>) {
 }
 fn header(obu: &[u8]) -> Option<usize> {
 	let &h = obu.first()?;
-	if h & 0x81 != 0 || matches!((h >> 3) & 15, 0 | 8) {
+	if h & 0x81 != 0 || (h >> 3) & 15 == 0 {
 		return None;
 	}
 	if h & 4 != 0 {
@@ -42,6 +42,9 @@ fn header(obu: &[u8]) -> Option<usize> {
 }
 fn body(obu: &[u8]) -> Option<(usize, &[u8])> {
 	let h = header(obu)?;
+	if (obu[0] >> 3) & 15 == 8 {
+		return None;
+	}
 	if obu[0] & 2 == 0 {
 		return Some((h, &obu[h..]));
 	}
@@ -141,7 +144,13 @@ impl Fragments {
 	}
 }
 
-fn obus(mut data: &[u8], mut visit: impl FnMut(u8, &[u8]) -> Option<()>) -> Option<()> {
+fn obus<'a>(
+	mut data: &'a [u8],
+	mut visit: impl FnMut(u8, &'a [u8], &'a [u8]) -> Option<()>,
+) -> Option<()> {
+	if data.len() > MAX_FRAME_BYTES {
+		return None;
+	}
 	let mut count = 0;
 	while !data.is_empty() {
 		count += 1;
@@ -155,10 +164,41 @@ fn obus(mut data: &[u8], mut visit: impl FnMut(u8, &[u8]) -> Option<()>) -> Opti
 			(data.len() - h, 0)
 		};
 		let end = h.checked_add(n)?.checked_add(len)?;
-		visit((data[0] >> 3) & 15, data.get(h + n..end)?)?;
+		let kind = (data[0] >> 3) & 15;
+		visit(kind, data.get(..h)?, data.get(h + n..end)?)?;
 		data = data.get(end..)?;
 	}
 	(count > 0).then_some(())
+}
+/// A borrowed OBU with its size field removed for AOM RTP packetization.
+pub(super) struct Element<'a> {
+	pub kind: u8,
+	pub header: u8,
+	pub extension: Option<u8>,
+	pub payload: &'a [u8],
+}
+impl Element<'_> {
+	pub(super) fn byte_len(&self) -> usize {
+		1 + usize::from(self.extension.is_some()) + self.payload.len()
+	}
+}
+
+/// Parse one bounded temporal unit into size-less OBU elements for RTP sending.
+pub(super) fn send_elements(data: &[u8]) -> Option<Vec<Element<'_>>> {
+	let mut elements = Vec::new();
+	obus(data, |kind, header, payload| {
+		if matches!(kind, 2 | 8 | 15) {
+			return Some(());
+		}
+		elements.push(Element {
+			kind,
+			header: header[0] & !2,
+			extension: header.get(1).copied(),
+			payload,
+		});
+		Some(())
+	})?;
+	(!elements.is_empty()).then_some(elements)
 }
 #[derive(Default)]
 pub(super) struct Info {
@@ -168,7 +208,10 @@ pub(super) struct Info {
 pub(super) fn inspect(data: &[u8]) -> Option<Info> {
 	let mut info = Info::default();
 	let mut reduced = false;
-	obus(data, |kind, payload| {
+	obus(data, |kind, _, payload| {
+		if kind == 8 {
+			return None;
+		}
 		if kind == 1 {
 			reduced = sequence(payload)?;
 			info.sequence = true;
