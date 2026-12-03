@@ -1666,6 +1666,18 @@ keybinds-row-global = ГЛОБАЛЬНОЕ
 keybinds-side-modifier-needs-global = Чтобы использовать эту клавишу, включите «Включить глобальные сочетания клавиш».
 # Context: row
 keybinds-row-reset = Сбросить
+# Context: row
+keybinds-row-unbind = Отвязать
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = Сочетание клавиш
+# Context: shortcut_button
+keybinds-shortcut-button-recording = Запись сочетания
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = Сочетание не назначено
+# Context: shortcut_button
+keybinds-shortcut-label-recording = Нажмите клавиши…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = Не назначено
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Включить глобальные сочетания клавиш
 # Context: show_voice

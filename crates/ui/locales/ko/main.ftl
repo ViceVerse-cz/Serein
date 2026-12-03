@@ -1612,6 +1612,18 @@ keybinds-row-global = 전역
 keybinds-side-modifier-needs-global = 이 키를 사용하려면 전역 단축키 활성화를 켜세요.
 # Context: row
 keybinds-row-reset = 초기화
+# Context: row
+keybinds-row-unbind = 단축키 해제
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = 단축키
+# Context: shortcut_button
+keybinds-shortcut-button-recording = 단축키 입력 중
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = 미지정 단축키
+# Context: shortcut_button
+keybinds-shortcut-label-recording = 키를 누르세요…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = 미지정
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = 전역 단축키 활성화
 # Context: show_voice
