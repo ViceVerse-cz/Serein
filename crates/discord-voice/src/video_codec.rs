@@ -1,5 +1,6 @@
 //! Go Live codec selection. Payload numbers are our advertised assignments, not
-//! fixed Discord constants. H.265 remains receive-only; AV1 encoding is probed on Linux.
+//! fixed Discord constants. H.265 remains receive-only. AV1 encoding is probed on Linux
+//! and Windows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Codec {
 	#[default]
@@ -53,8 +54,8 @@ impl Codec {
 		#[cfg(not(target_os = "linux"))]
 		false
 	}
-	/// Whether the GStreamer AV1 encode elements are installed. The bounded encode probe
-	/// itself runs in the screen worker, which alone has a capture pipeline to read from.
+	/// Whether an AV1 encoder can be used. Linux checks installed GStreamer elements here;
+	/// Windows performs its bounded Media Foundation hardware encode probe on first use.
 	pub fn available_av1_encode() -> bool {
 		#[cfg(target_os = "linux")]
 		{
@@ -68,7 +69,15 @@ impl Codec {
 			});
 			*AVAILABLE
 		}
-		#[cfg(not(target_os = "linux"))]
+		#[cfg(target_os = "windows")]
+		{
+			static AVAILABLE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+				std::panic::catch_unwind(|| crate::video_encode::windows::Encoder::probe_av1())
+					.unwrap_or(false)
+			});
+			*AVAILABLE
+		}
+		#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 		false
 	}
 	pub fn is_keyframe(self, frame: &[u8]) -> bool {

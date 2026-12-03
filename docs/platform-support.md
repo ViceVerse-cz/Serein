@@ -504,6 +504,20 @@ captures on older Windows 10 builds. Both exclude Serein's playback. Sharing a w
 only that window's application, as Discord does; sharing a screen captures other applications. There is no whole-output fallback. Hardware
 exclusion and receiving sound in an official client remain unverified.
 
+## Windows screen sharing
+
+Windows Go Live AV1 is an explicit `SEREIN_STREAM_CODEC=av1` opt-in. Only then does Serein
+probe the hardware Media Foundation MFT selected for `MFVideoFormat_AV1`, encoding a synthetic
+320×240 NV12 keyframe before AV1 is offered. Each MFT event wait is capped at 250 ms and the
+probe's encoded sample at 256 KiB. Without opt-in, the AV1 probe is skipped and only H.264 is
+offered. The existing Media Foundation path is reused instead of adding a separate FFmpeg/AMF
+native dependency; a failed probe or encode falls back through Media Foundation H.264 to bundled
+OpenH264.
+
+Only synthetic AV1 structure/output validation is available on this macOS implementation host.
+Actual AV1 encoding on AMD Windows hardware, VCN4 coded-size padding behavior, and playback in
+official Discord viewers remain unverified.
+
 ## High-resolution video attachments
 
 Inline playback accepts source resolutions supported by the installed native codec and device,
