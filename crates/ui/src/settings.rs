@@ -210,7 +210,7 @@ fn gpu_description(language: Language, preference: model::GpuPreference) -> Stri
 
 impl MessagingUi {
 	pub(super) fn open_extension_settings(&mut self, view: extensions::AppView) {
-		self.settings.page = match view {
+		let page = match view {
 			extensions::AppView::Settings => Page::General,
 			extensions::AppView::Account => Page::Account,
 			extensions::AppView::ProfileSettings => Page::Profile,
@@ -226,13 +226,14 @@ impl MessagingUi {
 			extensions::AppView::Updates => Page::Updates,
 			_ => return,
 		};
+		self.select_settings_page(page);
 		self.settings.query.clear();
 		self.settings.open = true;
 	}
 
 	pub(super) fn theme_preview_navigation(&mut self, ui: &mut egui::Ui) {
 		if self.extensions.begin_gallery_preview(ui.ctx()) {
-			self.settings.open = false;
+			self.close_settings();
 		}
 		if self.settings.open {
 			self.extensions.stop_theme_preview(ui.ctx());
@@ -245,7 +246,7 @@ impl MessagingUi {
 			},
 		) {
 			self.settings.open = true;
-			self.settings.page = Page::Themes;
+			self.select_settings_page(Page::Themes);
 			self.settings.query.clear();
 		}
 	}
@@ -257,12 +258,19 @@ impl MessagingUi {
 	pub fn open_sign_in_settings(&mut self) {
 		self.settings.open = true;
 		if !self.settings.page.signed_out() {
-			self.settings.page = Page::Appearance;
+			self.select_settings_page(Page::Appearance);
 		}
 		self.settings.query.clear();
 	}
 	pub fn close_settings(&mut self) {
 		self.settings.open = false;
+		self.keybind_capture = None;
+	}
+	fn select_settings_page(&mut self, page: Page) {
+		if self.settings.page != page {
+			self.settings.page = page;
+			self.keybind_capture = None;
+		}
 	}
 	/// Draws the settings modal over the sign-in screen while it is open.
 	pub fn show_sign_in_settings(&mut self, ctx: &egui::Context, state: &mut State) {
@@ -270,7 +278,7 @@ impl MessagingUi {
 			return;
 		}
 		if !self.settings.page.signed_out() {
-			self.settings.page = Page::Appearance;
+			self.select_settings_page(Page::Appearance);
 		}
 		// The offered pages issue no commands.
 		let mut commands = Vec::new();
@@ -278,7 +286,7 @@ impl MessagingUi {
 	}
 	pub fn open_update_settings(&mut self) {
 		self.settings.open = true;
-		self.settings.page = Page::Updates;
+		self.select_settings_page(Page::Updates);
 		self.settings.query.clear();
 	}
 
@@ -301,7 +309,7 @@ impl MessagingUi {
 					.any(|chord| crate::keybinds::pressed(input, chord))
 			}) {
 			self.settings.open = true;
-			self.settings.page = Page::Keybinds;
+			self.select_settings_page(Page::Keybinds);
 			self.settings.query.clear();
 		}
 	}
@@ -323,7 +331,7 @@ impl MessagingUi {
 
 	pub(super) fn open_voice_settings(&mut self) {
 		self.settings.open = true;
-		self.settings.page = Page::Voice;
+		self.select_settings_page(Page::Voice);
 		self.settings.query.clear();
 	}
 
@@ -350,7 +358,7 @@ impl MessagingUi {
 					.into_iter()
 					.find(|candidate| candidate.matches(page, Language::English))
 			}) {
-			self.settings.page = page;
+			self.select_settings_page(page);
 		}
 	}
 	pub(super) fn show_settings(
@@ -374,6 +382,7 @@ impl MessagingUi {
 		let width = size.x.clamp(280.0, 1100.0);
 		let height = size.y.clamp(240.0, 820.0);
 		let wide = width >= 620.0;
+		let mut binding_page_visible = false;
 		let modal = egui::Modal::new(egui::Id::unique("user-settings"))
 			.backdrop_color(egui::Color32::from_black_alpha(180))
 			.frame(
@@ -440,13 +449,14 @@ impl MessagingUi {
 							});
 							ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
 								if close_control(ui).clicked() {
-									self.settings.open = false;
+									self.close_settings();
 								}
 							});
 						});
 						if !wide {
 							ui.add_space(8.0);
 							self.settings_search(ui, signed_out);
+							let mut selected_page = self.settings.page;
 							crate::design::Select::from_id_salt("settings-page")
 								.selected_text(self.settings.page.label(self.language))
 								.width(ui.available_width())
@@ -458,13 +468,14 @@ impl MessagingUi {
 												self.language,
 											) {
 											ui.selectable_value(
-												&mut self.settings.page,
+												&mut selected_page,
 												page,
 												page.label(self.language),
 											);
 										}
 									}
 								});
+							self.select_settings_page(selected_page);
 						}
 						ui.add_space(16.0);
 						if self.settings.page == Page::Themes && self.extensions.editing_theme() {
@@ -508,6 +519,8 @@ impl MessagingUi {
 									ui.weak(self.language.text("search-suggestion"));
 									return;
 								}
+								binding_page_visible =
+									matches!(self.settings.page, Page::Keybinds | Page::Voice);
 								match self.settings.page {
 									Page::General => {
 										self.general_settings(ui, state.demo, signed_out)
@@ -558,7 +571,10 @@ impl MessagingUi {
 					});
 			});
 		if modal.should_close() {
-			self.settings.open = false;
+			self.close_settings();
+		}
+		if self.keybind_capture.is_some() && (!self.settings.open || !binding_page_visible) {
+			self.keybind_capture = None;
 		}
 		if self.keybind_capture.is_none()
 			&& ctx.input_mut(|input| {
@@ -566,7 +582,7 @@ impl MessagingUi {
 					.chords(model::KeybindAction::CloseOverlay)
 					.any(|chord| crate::keybinds::pressed_exact(input, chord))
 			}) {
-			self.settings.open = false;
+			self.close_settings();
 		}
 		if !self.settings.open {
 			self.settings.messaging_permissions.requested = false;
@@ -606,7 +622,7 @@ impl MessagingUi {
 							if page == Page::MessagingPermissions && self.settings.page != page {
 								self.settings.messaging_permissions.requested = false;
 							}
-							self.settings.page = page;
+							self.select_settings_page(page);
 						}
 						if page == Page::MessagingPermissions && self.settings.page == page {
 							ui.indent("messaging-permission-sections", |ui| {
@@ -688,7 +704,7 @@ impl MessagingUi {
 								.into_iter()
 								.find(|p| p.offered(signed_out) && p.matches(&query, language))
 						{
-							self.settings.page = page;
+							self.select_settings_page(page);
 						}
 					}
 				});
@@ -818,7 +834,7 @@ impl MessagingUi {
 									)
 									.clicked()
 									{
-										self.settings.page = Page::Profile;
+										self.select_settings_page(Page::Profile);
 									}
 								},
 							);

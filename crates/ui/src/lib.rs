@@ -838,6 +838,10 @@ impl MessagingUi {
 		self.voice_hold_down(ctx, model::KeybindAction::PushToMute)
 	}
 
+	/// Whether a keybind is currently being recorded in settings.
+	pub fn keybind_capturing(&self) -> bool {
+		self.keybind_capture.is_some()
+	}
 	/// Text entry suppresses held keys, but a held mouse button is never typing.
 	fn voice_hold_down(&self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
 		let wants_keyboard = ctx.egui_wants_keyboard_input();
@@ -874,9 +878,9 @@ impl MessagingUi {
 			})
 	}
 
-	/// Returns focused-window mute/deafen presses whose chord is not registered globally.
+	/// Returns focused-window voice-action presses whose chord is not registered globally.
 	/// `registered_globally` answers per chord, so a focused custom chord still works while
-	/// only the built-in modifier chord is owned by the native registrar.
+	/// only another chord for that action is owned by the native registrar.
 	pub fn voice_toggle_pressed(
 		&self,
 		ctx: &egui::Context,
@@ -907,6 +911,17 @@ impl MessagingUi {
 						&& crate::keybinds::pressed(input, chord)
 				}) {
 				toggles |= 2;
+			}
+			if !self.keybind_capturing()
+				&& self
+					.keybinds
+					.chords(model::KeybindAction::LeaveVoice)
+					.any(|chord| {
+						!registered_globally(model::KeybindAction::LeaveVoice, chord)
+							&& (!wants_keyboard || model::keybinds::is_mouse_button(&chord.key))
+							&& crate::keybinds::pressed_no_repeat(input, chord)
+					}) {
+				toggles |= 4;
 			}
 			toggles
 		})
@@ -2087,7 +2102,7 @@ impl MessagingUi {
 		}
 		if self.settings.open {
 			if back {
-				self.settings.open = false;
+				self.close_settings();
 			}
 		} else if self.server_settings.is_open() {
 			if back {
@@ -5680,7 +5695,7 @@ impl MessagingUi {
 		self.extensions.context_menus(&ctx, state);
 		// A tool's result takes the window; a plugin's own settings dialog sits over Settings.
 		if self.extensions.has_result() && !self.extensions.settings_open() {
-			self.settings.open = false;
+			self.close_settings();
 		}
 		if let Some(effect) = self.extensions.show_result(
 			&ctx,
@@ -5701,7 +5716,7 @@ impl MessagingUi {
 		if self.settings.open {
 			self.show_settings(&ctx, state, &mut commands);
 			if self.extensions.previewing_theme() {
-				self.settings.open = false;
+				self.close_settings();
 			}
 			ui.disable();
 		}
@@ -7753,6 +7768,165 @@ mod composer_tests {
 			egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
 			0,
 		);
+	}
+	#[test]
+	fn focused_leave_voice_chord_respects_ownership_capture_and_text_entry() {
+		let mut view = MessagingUi::default();
+		view.keybinds.leave_voice = model::KeyChord::new("Q", 0);
+		let chord = view.keybinds.leave_voice.clone();
+		let ctx = egui::Context::default();
+		let press = |repeat| egui::Event::Key {
+			key: egui::Key::Q,
+			physical_key: None,
+			pressed: true,
+			repeat,
+			modifiers: egui::Modifiers::NONE,
+		};
+
+		ctx.run_ui(
+			egui::RawInput {
+				focused: true,
+				events: vec![press(false)],
+				..Default::default()
+			},
+			|ui| {
+				assert_eq!(
+					view.voice_toggle_pressed(ui.ctx(), |action, registered| {
+						action == model::KeybindAction::LeaveVoice && registered == &chord
+					}),
+					0
+				);
+				assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 4);
+				assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 0);
+			},
+		)
+		.drop_without_applying_deltas();
+		ctx.run_ui(
+			egui::RawInput {
+				focused: true,
+				events: vec![press(true)],
+				..Default::default()
+			},
+			|ui| {
+				assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 0);
+			},
+		)
+		.drop_without_applying_deltas();
+		let capture_ctx = egui::Context::default();
+
+		view.keybind_capture = Some(crate::keybinds::CaptureTarget::BuiltIn(
+			model::KeybindAction::LeaveVoice,
+		));
+		capture_ctx
+			.run_ui(
+				egui::RawInput {
+					focused: true,
+					events: vec![press(false)],
+					..Default::default()
+				},
+				|ui| {
+					assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 0);
+					view.keybind_capture = None;
+					assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 4);
+				},
+			)
+			.drop_without_applying_deltas();
+
+		let text_ctx = egui::Context::default();
+		let mut draft = String::new();
+		let text_id = egui::Id::unique("leave-voice-text-entry");
+		text_ctx
+			.run_ui(
+				egui::RawInput {
+					focused: true,
+					..Default::default()
+				},
+				|ui| {
+					ui.add(egui::TextEdit::singleline(&mut draft).id(text_id))
+						.request_focus();
+				},
+			)
+			.drop_without_applying_deltas();
+		text_ctx
+			.run_ui(
+				egui::RawInput {
+					focused: true,
+					events: vec![press(false)],
+					..Default::default()
+				},
+				|ui| {
+					assert!(ui.ctx().egui_wants_keyboard_input());
+					assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 0);
+					ui.add(egui::TextEdit::singleline(&mut draft).id(text_id));
+				},
+			)
+			.drop_without_applying_deltas();
+	}
+	#[test]
+	fn changing_settings_pages_releases_leave_voice_shortcut() {
+		let mut view = MessagingUi::default();
+		view.keybinds.leave_voice = model::KeyChord::new("Q", 0);
+		let settings_ctx = egui::Context::default();
+		let render_settings = |view: &mut MessagingUi, state: &mut client_core::State| {
+			let mut commands = Vec::new();
+			settings_ctx
+				.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(1000.0, 700.0),
+						)),
+						focused: true,
+						..Default::default()
+					},
+					|ui| view.show_settings(ui.ctx(), state, &mut commands),
+				)
+				.drop_without_applying_deltas();
+		};
+		let begin_leave_capture = |view: &mut MessagingUi| {
+			view.keybind_capture = Some(crate::keybinds::CaptureTarget::BuiltIn(
+				model::KeybindAction::LeaveVoice,
+			));
+		};
+		let press_leave = |view: &mut MessagingUi, expected, close_after| {
+			let ctx = egui::Context::default();
+			ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					events: vec![egui::Event::Key {
+						key: egui::Key::Q,
+						physical_key: None,
+						pressed: true,
+						repeat: false,
+						modifiers: egui::Modifiers::NONE,
+					}],
+					..Default::default()
+				},
+				|ui| {
+					assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), expected);
+					if close_after {
+						view.close_settings();
+						assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 4);
+					}
+				},
+			)
+			.drop_without_applying_deltas();
+		};
+
+		view.preview_settings("keybinds");
+		begin_leave_capture(&mut view);
+		view.open_update_settings();
+		let mut state = edit_state();
+		render_settings(&mut view, &mut state);
+		press_leave(&mut view, 4, false);
+
+		view.preview_settings("keybinds");
+		begin_leave_capture(&mut view);
+		view.open_voice_settings();
+		assert!(!view.keybind_capturing());
+		begin_leave_capture(&mut view);
+		render_settings(&mut view, &mut state);
+		press_leave(&mut view, 0, true);
 	}
 
 	#[test]

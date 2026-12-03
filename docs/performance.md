@@ -2349,3 +2349,13 @@ seek latency while a track or a proxied audio file streams, and other platforms.
 in use for other work when the change was rebased onto `main`, so an idle sample there would
 not have been comparable, and the earlier samples were taken against a different base with one
 card fewer in the scene.
+
+## Leave Voice Channel shortcut — December 3, 2026
+
+Production macOS arm64 executable, built with Rust 1.100.1 and
+`cargo build --locked --release -p serein --no-default-features`: 89,643,456 bytes
+on `59925a0f` and 89,709,776 bytes on the initial shortcut revision `fef4e02`
+(+66,320 bytes, +0.074%).
+The host lacked Xcode's `actool`, so installed and compressed package sizes were
+not measured. Synthetic Voice settings demos started on both builds; the short
+process samples do not establish an idle CPU or memory change.

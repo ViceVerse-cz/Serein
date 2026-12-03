@@ -6,7 +6,7 @@ use model::keybinds::{ALT, CTRL, PRIMARY, SHIFT, is_mouse_button, is_side_modifi
 use model::{KeyChord, KeybindAction};
 use std::sync::{
 	Arc,
-	atomic::{AtomicBool, Ordering},
+	atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::time::Duration;
 
@@ -40,15 +40,17 @@ pub(super) fn listen_access(ask: bool) -> bool {
 	os::listen_access(ask && !ASKED.swap(true, Ordering::Relaxed))
 }
 
-/// Shared with the host so the poll thread follows focus and call state without a resync.
+/// Shared with the host so the poll thread follows focus, call and capture state without a resync.
 #[derive(Clone, Default)]
 pub(super) struct Flags {
 	pub focused: Arc<AtomicBool>,
 	pub in_call: Arc<AtomicBool>,
+	/// Low bit is capturing; each capture transition increments the generation.
+	pub capture_state: Arc<AtomicU64>,
 }
 
 /// One chord's physical keys, grouped with every other chord of the same action and key so
-/// modifier variants fold into one press, and a toggle fires once.
+/// modifier variants fold into one press, and one-shot actions fire once.
 struct Watch<C> {
 	group: usize,
 	codes: Vec<C>,
@@ -57,6 +59,7 @@ struct Watch<C> {
 	/// A lone side modifier: focused input never matches it, and its own key sets the held
 	/// modifiers.
 	side: bool,
+	leave_voice: bool,
 }
 
 pub(super) struct Poller {
@@ -109,36 +112,45 @@ impl Poller {
 							modifiers: chord.modifiers,
 							mouse: is_mouse_button(&chord.key),
 							side: is_side_modifier(&chord.key),
+							leave_voice: *action == KeybindAction::LeaveVoice,
 						})
 					})
 					.collect();
-				let toggle = |action: KeybindAction| {
+				let edge = |action: KeybindAction| {
 					matches!(
 						action,
-						KeybindAction::ToggleMute | KeybindAction::ToggleDeafen
+						KeybindAction::ToggleMute
+							| KeybindAction::ToggleDeafen
+							| KeybindAction::LeaveVoice
 					)
 				};
 				let mut tracker =
-					Tracker::new(groups.iter().map(|(action, _)| toggle(*action)).collect());
+					Tracker::new(groups.iter().map(|(action, _)| edge(*action)).collect());
 				let mut first = true;
+				let mut capture_state = flags.capture_state.load(Ordering::Acquire);
 				while !stopped.load(Ordering::Relaxed) {
 					keys.refresh();
 					let modifiers = keys.modifiers();
 					let focused = flags.focused.load(Ordering::Relaxed);
+					let current_capture_state = flags.capture_state.load(Ordering::Acquire);
+					let suppress_leave_voice =
+						current_capture_state & 1 != 0 || current_capture_state != capture_state;
+					capture_state = current_capture_state;
 					let inputs = step(
 						&watched,
 						groups.len(),
 						focused,
 						|code| keys.down(code),
 						modifiers,
+						suppress_leave_voice,
 					);
 					// A key already down when polling starts (a resync mid-press) keeps a hold
-					// going, but must not replay a toggle.
+					// going, but must not replay a one-shot action.
 					let seeded: Vec<_> = inputs
 						.iter()
 						.enumerate()
 						.map(|(group, input)| Input {
-							eligible: input.eligible && !(first && toggle(groups[group].0)),
+							eligible: input.eligible && !(first && edge(groups[group].0)),
 							..*input
 						})
 						.collect();
@@ -225,6 +237,7 @@ fn step<C: Copy + PartialEq>(
 	focused: bool,
 	down: impl Fn(C) -> bool,
 	modifiers: Modifiers,
+	suppress_leave_voice: bool,
 ) -> Vec<Input> {
 	let mut result = vec![Input::default(); groups];
 	let held: Vec<bool> = watched
@@ -234,7 +247,8 @@ fn step<C: Copy + PartialEq>(
 	for (watch, held) in watched.iter().zip(&held) {
 		let input = &mut result[watch.group];
 		input.down |= held;
-		input.eligible |= watch.mouse || watch.side || !focused;
+		input.eligible |=
+			(watch.mouse || watch.side || !focused) && !(suppress_leave_voice && watch.leave_voice);
 	}
 	let matching: Vec<&Watch<C>> = watched
 		.iter()
@@ -256,20 +270,20 @@ fn step<C: Copy + PartialEq>(
 	result
 }
 
-/// Turns physical state into press and release edges. A hold follows its key. A toggle starts
-/// only on a physical edge the poller may own, so handing a held key between Serein and
-/// another app, or changing modifiers under it, never replays it.
+/// Turns physical state into press and release edges. Holds follow their keys, while one-shot
+/// actions start only on a physical edge the poller may own; changing focus or modifiers under a
+/// held key never replays them.
 struct Tracker {
-	toggle: Vec<bool>,
+	edge: Vec<bool>,
 	previous: Vec<bool>,
 	active: Vec<bool>,
 }
 
 impl Tracker {
-	fn new(toggle: Vec<bool>) -> Self {
-		let groups = toggle.len();
+	fn new(edge: Vec<bool>) -> Self {
+		let groups = edge.len();
 		Self {
-			toggle,
+			edge,
 			previous: vec![false; groups],
 			active: vec![false; groups],
 		}
@@ -280,7 +294,7 @@ impl Tracker {
 		let mut changed = Vec::new();
 		for (group, input) in inputs.iter().enumerate() {
 			let allowed = input.down && input.matching && input.eligible;
-			let next = if self.toggle[group] {
+			let next = if self.edge[group] {
 				allowed && (self.active[group] || !self.previous[group])
 			} else {
 				allowed
@@ -834,6 +848,7 @@ mod tests {
 			modifiers,
 			mouse,
 			side: false,
+			leave_voice: false,
 		}
 	}
 
@@ -852,12 +867,12 @@ mod tests {
 		let none = Modifiers::default();
 		// Another app is focused: the plain key and the mouse button both count.
 		assert_eq!(
-			step(&watched, 2, false, down, none),
+			step(&watched, 2, false, down, none, false),
 			vec![input(true, true, true), input(true, true, true)]
 		);
 		// Serein is focused: focused input owns the keyboard key, the button keeps working.
 		assert_eq!(
-			step(&watched, 2, true, down, none),
+			step(&watched, 2, true, down, none, false),
 			vec![input(true, true, false), input(true, true, true)]
 		);
 		// Running with Shift keeps push-to-talk; Ctrl+key or AltGr+key is a different shortcut.
@@ -865,13 +880,13 @@ mod tests {
 			shift: true,
 			..none
 		};
-		assert!(step(&watched, 2, false, down, shift)[0].matching);
+		assert!(step(&watched, 2, false, down, shift, false)[0].matching);
 		for other in [
 			Modifiers { ctrl: true, ..none },
 			Modifiers { alt: true, ..none },
 		] {
 			assert!(
-				step(&watched, 2, false, down, other)
+				step(&watched, 2, false, down, other, false)
 					.iter()
 					.all(|input| !input.matching)
 			);
@@ -887,7 +902,7 @@ mod tests {
 		};
 		let plain_and_shift = [watch(0, 1, 0, true), watch(1, 1, SHIFT, true)];
 		assert_eq!(
-			step(&plain_and_shift, 2, false, down, shift),
+			step(&plain_and_shift, 2, false, down, shift, false),
 			vec![input(true, false, true), input(true, true, true)]
 		);
 		let variants = [watch(0, 1, 0, false), watch(0, 1, ALT, false)];
@@ -896,7 +911,7 @@ mod tests {
 			..Modifiers::default()
 		};
 		assert_eq!(
-			step(&variants, 1, false, down, alt),
+			step(&variants, 1, false, down, alt, false),
 			vec![input(true, true, true)]
 		);
 	}
@@ -956,10 +971,34 @@ mod tests {
 		] {
 			// Focused input never matches a lone modifier, so the poller owns it while focused.
 			assert_eq!(
-				step(&watched, 2, true, down, held)[0],
+				step(&watched, 2, true, down, held, false)[0],
 				input(true, true, true)
 			);
 		}
+	}
+
+	#[test]
+	fn leave_voice_capture_and_held_edges_are_not_replayed() {
+		let mut voice = watch(0, 1, 0, true);
+		voice.leave_voice = true;
+		let watched = [voice];
+		let down = |code| code == 1;
+		let mut tracker = Tracker::new(vec![true]);
+		let none = Modifiers::default();
+
+		let captured = step(&watched, 1, true, down, none, true);
+		assert_eq!(captured, vec![input(true, true, false)]);
+		assert!(tracker.advance(&captured).is_empty());
+
+		// Capture ended while the physical key was still held; that old edge stays suppressed.
+		let after_capture = step(&watched, 1, true, down, none, false);
+		assert_eq!(after_capture, vec![input(true, true, true)]);
+		assert!(tracker.advance(&after_capture).is_empty());
+		assert!(tracker.advance(&[Input::default()]).is_empty());
+		assert_eq!(
+			tracker.advance(&step(&watched, 1, true, down, none, false)),
+			vec![(0, true)]
+		);
 	}
 
 	#[test]
