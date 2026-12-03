@@ -2194,13 +2194,18 @@ impl Picker {
 		}
 		// Click anywhere outside the popout (except the triggers and grip) dismisses it.
 		let clicked_outside = ui.input(|i| {
+			// The press origin, not the latest position: a press on the grip may move off it
+			// before the frame ends.
 			i.pointer.any_pressed()
-				&& i.pointer.interact_pos().is_some_and(|pos| {
-					!area.response.rect.contains(pos)
-						&& !resize_handle.contains(pos)
-						&& !trigger.rect.contains(pos)
-						&& gif_trigger.is_none_or(|trigger| !trigger.rect.contains(pos))
-				})
+				&& i.pointer
+					.press_origin()
+					.or(i.pointer.interact_pos())
+					.is_some_and(|pos| {
+						!area.response.rect.contains(pos)
+							&& !resize_handle.contains(pos)
+							&& !trigger.rect.contains(pos)
+							&& gif_trigger.is_none_or(|trigger| !trigger.rect.contains(pos))
+					})
 		});
 		// Shift keeps the popout open for another emoji or reaction, like Discord.
 		let keep = matches!(selected, Some(Pick::Insert(_) | Pick::React(..)))
@@ -3579,6 +3584,34 @@ mod tests {
 		assert_eq!(
 			picker.width, 624,
 			"a move after the release keeps the width"
+		);
+		for events in drag(grip, &[egui::pos2(1000.0, 200.0)]) {
+			frame(&mut picker, events);
+		}
+		// A press on the grip that moves off the picker in the same frame is not an outside click.
+		for events in [
+			vec![egui::Event::PointerMoved(grip)],
+			vec![
+				egui::Event::PointerButton {
+					pos: grip,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+				egui::Event::PointerMoved(egui::pos2(-88.0, 200.0)),
+			],
+			vec![egui::Event::PointerButton {
+				pos: egui::pos2(-88.0, 200.0),
+				button: egui::PointerButton::Primary,
+				pressed: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		] {
+			frame(&mut picker, events);
+		}
+		assert!(
+			picker.open,
+			"a grip press that moves off it closed the picker"
 		);
 		for events in drag(grip, &[egui::pos2(1000.0, 200.0)]) {
 			frame(&mut picker, events);
