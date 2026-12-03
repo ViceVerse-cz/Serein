@@ -2104,8 +2104,28 @@ impl Picker {
 											)
 										})
 										.unwrap_or((width, false, None));
-									let total =
-										response.interact_pointer_pos().zip(origin).map_or_else(
+									// On the stop frame a move after the release would overwrite
+									// the latest pointer position; the release itself ends the drag.
+									let release = response
+										.drag_stopped()
+										.then(|| {
+											ui.input(|input| {
+												input.events.iter().find_map(|event| match event {
+													egui::Event::PointerButton {
+														pos,
+														button: egui::PointerButton::Primary,
+														pressed: false,
+														..
+													} => Some(*pos),
+													_ => None,
+												})
+											})
+										})
+										.flatten();
+									let total = release
+										.or_else(|| response.interact_pointer_pos())
+										.zip(origin)
+										.map_or_else(
 											|| response.total_drag_delta().unwrap_or_default().x,
 											|(pos, origin)| pos.x - origin.x,
 										);
@@ -3531,6 +3551,35 @@ mod tests {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 624, "the press frame's own travel is kept");
+		for events in drag(grip, &[egui::pos2(1000.0, 200.0)]) {
+			frame(&mut picker, events);
+		}
+		// Movement after the release in the stop frame is not drag travel.
+		for events in [
+			vec![egui::Event::PointerMoved(grip)],
+			vec![egui::Event::PointerButton {
+				pos: grip,
+				button: egui::PointerButton::Primary,
+				pressed: true,
+				modifiers: egui::Modifiers::NONE,
+			}],
+			vec![egui::Event::PointerMoved(egui::pos2(-188.0, 200.0))],
+			vec![
+				egui::Event::PointerButton {
+					pos: egui::pos2(-188.0, 200.0),
+					button: egui::PointerButton::Primary,
+					pressed: false,
+					modifiers: egui::Modifiers::NONE,
+				},
+				egui::Event::PointerMoved(egui::pos2(-88.0, 200.0)),
+			],
+		] {
+			frame(&mut picker, events);
+		}
+		assert_eq!(
+			picker.width, 624,
+			"a move after the release keeps the width"
+		);
 		for events in drag(grip, &[egui::pos2(1000.0, 200.0)]) {
 			frame(&mut picker, events);
 		}
