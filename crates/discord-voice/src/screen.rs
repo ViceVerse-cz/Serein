@@ -291,6 +291,13 @@ impl Worker {
 		};
 		let (worker_stop, worker_ready, worker_keyframe) =
 			(stop.clone(), ready.clone(), keyframe.clone());
+		let codec = Arc::new(AtomicU8::new(crate::StreamCodec::H264.payload()));
+		let av1_failed = Arc::new(AtomicBool::new(false));
+		#[cfg(target_os = "linux")]
+		let worker_codes = linux::Codes {
+			codec: codec.clone(),
+			av1_failed: av1_failed.clone(),
+		};
 		#[cfg(target_os = "windows")]
 		let (updates, worker_updates) = mpsc::sync_channel(1);
 		let teardown = crate::teardown::Thread::start();
@@ -308,6 +315,7 @@ impl Worker {
 					worker_stop,
 					worker_ready,
 					worker_keyframe,
+					worker_codes,
 					worker_bitrate,
 					send,
 					audio_send,
@@ -368,8 +376,8 @@ impl Worker {
 				frames,
 				ready,
 				keyframe,
-				codec: Arc::new(AtomicU8::new(crate::StreamCodec::H264.payload())),
-				av1_failed: Arc::new(AtomicBool::new(false)),
+				codec,
+				av1_failed,
 				bitrate,
 				audio,
 				audio_epoch,

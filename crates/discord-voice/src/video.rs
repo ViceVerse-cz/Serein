@@ -487,8 +487,11 @@ fn append_element_range(
 	if start == 0 {
 		out.push(element.header);
 	}
-	if element.extension.is_some() && start <= 1 && end > 1 {
-		out.push(element.extension.unwrap());
+	if let Some(extension) = element.extension
+		&& start <= 1
+		&& end > 1
+	{
+		out.push(extension);
 	}
 	let prefix = 1 + usize::from(element.extension.is_some());
 	let payload_start = start.saturating_sub(prefix);
