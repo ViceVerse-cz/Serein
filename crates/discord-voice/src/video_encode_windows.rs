@@ -393,6 +393,12 @@ impl Encoder {
 	}
 }
 
+pub(crate) fn probe_av1_cached() -> bool {
+	static AVAILABLE: std::sync::LazyLock<bool> =
+		std::sync::LazyLock::new(|| std::panic::catch_unwind(Encoder::probe_av1).unwrap_or(false));
+	*AVAILABLE
+}
+
 /// Seconds between periodic keyframes. Screen sharing (the only Main-profile caller) keeps a
 /// rare safety refresh: viewers request keyframes on join and on loss, and every periodic
 /// keyframe is a burst the pacer must absorb. The camera keeps its documented cadence.

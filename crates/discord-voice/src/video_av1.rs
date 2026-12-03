@@ -549,8 +549,10 @@ mod tests {
 
 		assert!(validate_encoded(&valid, valid.len() - 1).is_none());
 		assert!(validate_encoded(&[0x32, 1, 0x10], 16).is_none());
-		// A frame OBU with no payload is not a complete temporal unit.
-		assert!(validate_encoded(&[0x0a, 3, 0x0a, 0x0b, 0x77, 0x32, 0], 16).is_none());
+		// An empty frame OBU is rejected even after a valid sequence header.
+		let mut empty_frame = sequence_only;
+		empty_frame.extend_from_slice(&[0x32, 0]);
+		assert!(validate_encoded(&empty_frame, empty_frame.len()).is_none());
 		let mut metadata = valid.clone();
 		metadata.extend_from_slice(&[0x2a, 1, 0]);
 		assert!(validate_encoded(&metadata, metadata.len()).is_none());

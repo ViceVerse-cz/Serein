@@ -54,8 +54,8 @@ impl Codec {
 		#[cfg(not(target_os = "linux"))]
 		false
 	}
-	/// Whether an AV1 encoder can be used. Linux checks installed GStreamer elements here;
-	/// Windows performs its bounded Media Foundation hardware encode probe on first use.
+	/// Whether an AV1 encoder can be used. Linux checks installed GStreamer elements;
+	/// other platforms return false.
 	pub fn available_av1_encode() -> bool {
 		#[cfg(target_os = "linux")]
 		{
@@ -69,15 +69,7 @@ impl Codec {
 			});
 			*AVAILABLE
 		}
-		#[cfg(target_os = "windows")]
-		{
-			static AVAILABLE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-				std::panic::catch_unwind(crate::video_encode::windows::Encoder::probe_av1)
-					.unwrap_or(false)
-			});
-			*AVAILABLE
-		}
-		#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+		#[cfg(not(target_os = "linux"))]
 		false
 	}
 	pub fn is_keyframe(self, frame: &[u8]) -> bool {
