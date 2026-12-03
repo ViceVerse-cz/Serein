@@ -264,7 +264,8 @@ fn stream_codecs(sending: Option<Codec>, receiving: bool, hevc: bool, av1: bool)
 		None => 1000,
 	};
 	let encode = matches!(sending, Some(Codec::H264 | Codec::Av1));
-	codecs.push(json!({"name":"H264","type":"video","priority":priority,"payload_type":101,"rtx_payload_type":102,"encode":encode,"decode":receiving}));
+	let decode = receiving_only && receiving;
+	codecs.push(json!({"name":"H264","type":"video","priority":priority,"payload_type":101,"rtx_payload_type":102,"encode":encode,"decode":decode}));
 	codecs
 }
 
@@ -1550,6 +1551,12 @@ async fn run_stream_inner(
 	} else {
 		[false; 3]
 	};
+	#[cfg(test)]
+	// The fake-Discord loopback sets this per-video field to exercise AV1 without VA-API.
+	let av1_encode = av1_encode
+		|| video
+			.as_ref()
+			.is_some_and(|video| video.codec.load(Ordering::Acquire) == Codec::Av1.payload());
 	let sending_offer = video
 		.as_ref()
 		.map(|_| if av1_encode { Codec::Av1 } else { Codec::H264 });
