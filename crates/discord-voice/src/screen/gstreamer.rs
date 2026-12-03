@@ -36,6 +36,7 @@ pub(super) enum Mode {
 	Av1VaCopy,
 }
 impl Mode {
+	#[cfg(test)]
 	pub(super) const ALL: [Self; 8] = [
 		Self::Va,
 		Self::VaCopy,
@@ -98,11 +99,15 @@ impl Mode {
 		} else {
 			[Self::Av1Va, Self::Av1VaCopy]
 		};
-		let av1_first = av1_wanted && !av1_failed;
-		let (first, second) = if av1_first { (av1, h264) } else { (h264, av1) };
-		[
-			first[0], first[1], first[2], first[3], first[4], first[5], second[0], second[1],
-		]
+		let mut ordered = [Self::Va; 8];
+		if av1_wanted && !av1_failed {
+			ordered[..2].copy_from_slice(&av1);
+			ordered[2..].copy_from_slice(&h264);
+		} else {
+			ordered[..6].copy_from_slice(&h264);
+			ordered[6..].copy_from_slice(&av1);
+		}
+		ordered
 	}
 	pub(super) fn label(self) -> &'static str {
 		match self {

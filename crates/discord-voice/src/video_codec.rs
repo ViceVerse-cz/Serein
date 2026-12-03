@@ -53,6 +53,8 @@ impl Codec {
 		#[cfg(not(target_os = "linux"))]
 		false
 	}
+	/// Whether the GStreamer AV1 encode elements are installed. The bounded encode probe
+	/// itself runs in the screen worker, which alone has a capture pipeline to read from.
 	pub fn available_av1_encode() -> bool {
 		#[cfg(target_os = "linux")]
 		{
@@ -61,11 +63,10 @@ impl Codec {
 					::gstreamer::init().is_ok()
 						&& ::gstreamer::ElementFactory::find("vaav1enc").is_some()
 						&& ::gstreamer::ElementFactory::find("av1parse").is_some()
-						&& crate::screen::av1_encode_works()
 				}))
 				.unwrap_or(false)
 			});
-			return *AVAILABLE;
+			*AVAILABLE
 		}
 		#[cfg(not(target_os = "linux"))]
 		false
