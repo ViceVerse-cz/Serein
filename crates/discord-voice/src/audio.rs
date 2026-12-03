@@ -1276,12 +1276,18 @@ impl Playback {
 					self.gaps[0] += 1;
 					break;
 				};
-				if !frame.mixed
+				let stale = !frame.mixed
 					&& frame
 						.presentation
 						.as_ref()
-						.is_some_and(|tag| !tag.is_current())
-				{
+						.is_some_and(|tag| !tag.is_current());
+				// The first millisecond may come from the previous frame's source; see `Lead`.
+				let lead_stale = match &frame.lead {
+					crate::presentation::Lead::Same => stale,
+					crate::presentation::Lead::Call => false,
+					crate::presentation::Lead::Stream(tag) => !tag.is_current(),
+				};
+				if stale && lead_stale {
 					self.gaps[1] += 1;
 					continue;
 				}
@@ -1294,6 +1300,12 @@ impl Playback {
 					}
 				}
 				self.frame = frame.samples;
+				let block = crate::limiter::BLOCK;
+				if stale {
+					self.frame[block..].fill(0.0);
+				} else if lead_stale {
+					self.frame[..block].fill(0.0);
+				}
 				break;
 			}
 			self.index = 0;
@@ -1942,6 +1954,7 @@ mod tests {
 			samples: [sample; 960],
 			presentation: Some(clock.stamp(now)),
 			second_presentation: None,
+			lead: crate::presentation::Lead::Same,
 			mixed: false,
 		};
 		let frame = crate::PlaybackFrame::mix(
@@ -1968,6 +1981,7 @@ mod tests {
 			presentation: Some(clock.stamp(now)),
 			mixed: false,
 			second_presentation: None,
+			lead: crate::presentation::Lead::Same,
 		};
 		let (mut send, receive) = rtrb::RingBuffer::new(8);
 		let mixed = crate::PlaybackFrame::mix(Some([0.2; 960]), Some(stream())).unwrap();
@@ -1988,6 +2002,36 @@ mod tests {
 			assert_eq!(playback.pull(Some(now)), 0.2);
 		}
 		assert_eq!(playback.gaps, [0, 1]);
+		// The limiter's delayed millisecond keeps its own owner: a stale stream frame still
+		// plays the call audio ahead of it, and a call frame drops the stale stream ahead of it.
+		let lead = |lead, samples: [f32; 960], presentation| crate::PlaybackFrame {
+			lead,
+			presentation,
+			..crate::PlaybackFrame::from(samples)
+		};
+		let stale = clock.stamp(now);
+		clock.reset();
+		send.push(lead(
+			crate::presentation::Lead::Call,
+			[0.4; 960],
+			Some(stale.clone()),
+		))
+		.unwrap();
+		send.push(lead(
+			crate::presentation::Lead::Stream(stale),
+			[0.6; 960],
+			None,
+		))
+		.unwrap();
+		let played: Vec<_> = (0..1920).map(|_| playback.pull(Some(now))).collect();
+		let block = crate::limiter::BLOCK;
+		assert!(played[..block].iter().all(|sample| *sample == 0.4));
+		assert!(
+			played[block..960 + block]
+				.iter()
+				.all(|sample| *sample == 0.0)
+		);
+		assert!(played[960 + block..].iter().all(|sample| *sample == 0.6));
 		// Invalidated timing metadata cannot move the new stream's output clock.
 		assert_eq!(clock.stamp(now).deadline(now), now);
 	}
@@ -2006,6 +2050,7 @@ mod tests {
 		send.push(crate::PlaybackFrame {
 			mixed: false,
 			second_presentation: None,
+			lead: crate::presentation::Lead::Same,
 			samples: [0.2; 960],
 			presentation: Some(clock.stamp(now)),
 		})
@@ -2024,6 +2069,7 @@ mod tests {
 		send.push(crate::PlaybackFrame {
 			mixed: false,
 			second_presentation: None,
+			lead: crate::presentation::Lead::Same,
 			samples: [0.8; 960],
 			presentation: Some(clock.stamp(now)),
 		})

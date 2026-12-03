@@ -55,8 +55,10 @@ Nothing is sent to Discord. User and stream volume follow the curve of Discord's
 frame instead of stepping. Boosted or simultaneous voices may sum past full scale, so the mixed
 call and stream frame passes a peak limiter instead of a per-sample clamp: it looks 1 ms ahead,
 keeps every sample under −0.2 dBFS, interpolates gain within each 1 ms block, recovers over
-about 80 ms and fades the delayed millisecond out when playback stops. Signals that stay below
-the ceiling pass unchanged apart from the 1 ms delay. Physical listening and native slider
+about 80 ms and fades the delayed millisecond out when playback stops. Each frame records who
+owns that delayed millisecond, so when a watched stream rekeys, playback drops only that stream's
+samples and keeps call audio. Turning stream volume to 0% fades the playing frame out before
+the stream stops. Signals that stay below the ceiling pass unchanged apart from the 1 ms delay. Physical listening and native slider
 interaction remain unverified.
 
 Guild voice participant menus also offer **Server mute / Server unmute**, **Move to**,

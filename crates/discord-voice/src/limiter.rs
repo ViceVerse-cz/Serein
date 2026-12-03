@@ -3,7 +3,8 @@
 //! The slider curve matches Discord's published `@discordapp/perceptual` defaults: 0-100% spans
 //! -50..0 dB and 100-200% adds up to +6 dB. Boosted voices can exceed full scale, so the mixed
 //! frame passes a peak limiter instead of a per-sample clamp, which would square off waveforms.
-use crate::{Frame, PlaybackFrame, Presentation};
+use super::presentation::Lead;
+use crate::{Frame, PlaybackFrame};
 
 /// Amplitude for a 0-200% volume slider value.
 pub(crate) fn gain(percent: u16) -> f32 {
@@ -32,6 +33,10 @@ impl Ramp {
 		let start = self.0.unwrap_or(target);
 		start + (target - start) * (index + 1) as f32 / 960.0
 	}
+	/// True before the first frame and once the gain has settled at zero.
+	pub fn is_silent(&self) -> bool {
+		self.0.is_none_or(|gain| gain == 0.0)
+	}
 	pub fn finish(&mut self, target: f32) {
 		self.0 = Some(target);
 	}
@@ -43,7 +48,7 @@ impl Ramp {
 	}
 }
 
-const BLOCK: usize = 48;
+pub(crate) const BLOCK: usize = 48;
 const BLOCKS: usize = 960 / BLOCK;
 const CEILING: f32 = 0.98;
 // About 80 ms to recover from a peak, short enough that speech after a shout is not ducked.
@@ -131,30 +136,33 @@ impl Limiter {
 pub(crate) struct Output {
 	gain: Ramp,
 	limiter: Limiter,
-	// Tag of the last frame if it held only stream audio, which a rekey can invalidate.
-	stream: Option<Presentation>,
+	// Owner of the delayed block, i.e. of the next frame's first millisecond.
+	delayed: Lead,
 }
 impl Output {
 	pub fn reset(&mut self) {
 		*self = Self::default();
 	}
 	/// Applies `volume` (0-200%) and limits the frame. With no frame, returns the faded tail.
+	/// Each frame records who owns its first millisecond, so playback can still discard a
+	/// rekeyed stream's samples without dropping call audio next to them.
 	pub fn process(&mut self, frame: Option<PlaybackFrame>, volume: u16) -> Option<PlaybackFrame> {
-		// The delayed millisecond of a stream that has since rekeyed was discarded upstream
-		// and must not play, neither ahead of the next frame nor as the tail.
-		if self.stream.take().is_some_and(|tag| !tag.is_current()) {
-			self.limiter.reset();
-		}
+		let lead = std::mem::take(&mut self.delayed);
 		let Some(mut frame) = frame else {
 			self.gain.reset();
-			return self.limiter.finish().map(PlaybackFrame::from);
+			return self.limiter.finish().map(|samples| PlaybackFrame {
+				lead,
+				..PlaybackFrame::from(samples)
+			});
 		};
 		self.gain
 			.apply(&mut frame.samples, f32::from(volume.min(200)) / 100.0);
 		self.limiter.apply(&mut frame.samples);
-		if !frame.mixed {
-			self.stream = frame.presentation.clone();
-		}
+		self.delayed = match &frame.presentation {
+			Some(tag) if !frame.mixed => Lead::Stream(tag.clone()),
+			_ => Lead::Call,
+		};
+		frame.lead = lead;
 		Some(frame)
 	}
 }
@@ -218,32 +226,31 @@ mod tests {
 	}
 
 	#[test]
-	fn rekeyed_stream_tail_is_dropped() {
+	fn rekeyed_stream_samples_stay_marked_across_the_limiter_delay() {
 		let clock = std::sync::Arc::new(crate::presentation::Clock::default());
 		let stream = || PlaybackFrame {
 			presentation: Some(clock.stamp(std::time::Instant::now())),
 			..PlaybackFrame::from([0.5; 960])
 		};
+		let call = || Some(PlaybackFrame::from([0.25; 960]));
+		let owner = |frame: &PlaybackFrame| match &frame.lead {
+			Lead::Stream(tag) => Some(tag.is_current()),
+			Lead::Call => None,
+			Lead::Same => panic!("transport frames name their first millisecond"),
+		};
 		let mut output = Output::default();
+		output.process(call(), 100);
+		// A stream frame starts with the call's delayed millisecond, which must survive a rekey.
+		let first = output.process(Some(stream()), 100).unwrap();
+		assert_eq!(owner(&first), None);
+		// The tail and a following call frame both start with stream audio; a rekey after
+		// they were produced must still reach them.
+		let tail = output.process(None, 100).unwrap();
 		output.process(Some(stream()), 100);
-		assert!(
-			output.process(None, 100).is_some(),
-			"current stream tail fades out"
-		);
-		output.process(Some(stream()), 100);
+		let next = output.process(call(), 100).unwrap();
 		clock.reset();
-		assert!(
-			output.process(None, 100).is_none(),
-			"rekeyed stream tail played"
-		);
-		output.process(Some(stream()), 100);
-		clock.reset();
-		let call = output
-			.process(Some(PlaybackFrame::from([0.0; 960])), 100)
-			.unwrap();
-		assert!(
-			call.samples.iter().all(|s| *s == 0.0),
-			"rekeyed stream leaked into call"
-		);
+		assert_eq!(owner(&tail), Some(false));
+		assert_eq!(owner(&next), Some(false));
+		assert_eq!(owner(&output.process(None, 100).unwrap()), None);
 	}
 }

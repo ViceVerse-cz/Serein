@@ -71,10 +71,16 @@ impl Playout {
 			}
 			self.pending.push_back(frame);
 		}
-		if !enabled || stalled || volume == 0 {
+		// Turning the volume to zero fades the playing frame out first; the next tick
+		// flushes. Disabled or stalled playback flushes at once.
+		let muted = volume == 0 && self.gain.is_silent();
+		if !enabled || stalled || muted {
 			self.pending.clear();
 			self.started = false;
-			self.gain.reset();
+			// After a fade to zero, keep the gain there so raising the volume fades in.
+			if !muted {
+				self.gain.reset();
+			}
 			return None;
 		}
 		// A queued stream may have been stopped, switched or rekeyed since arrival.
@@ -119,6 +125,7 @@ mod tests {
 				presentation: Some(clock.stamp(std::time::Instant::now())),
 				mixed: false,
 				second_presentation: None,
+				lead: crate::presentation::Lead::Same,
 			})
 			.unwrap();
 		}
@@ -135,6 +142,17 @@ mod tests {
 			playout.next(&receive, 100, true, false).unwrap().samples[0],
 			0.2
 		);
+		// Muting a playing stream fades it across one frame before it stops, and
+		// unmuting fades it back in.
+		let fade = playout.next(&receive, 0, true, false).unwrap().samples;
+		assert!(fade[0] > 0.19 && fade[959] == 0.0);
+		send.send([0.2; 960].into()).unwrap();
+		assert!(playout.next(&receive, 0, true, false).is_none());
+		for _ in 0..3 {
+			send.send([0.2; 960].into()).unwrap();
+		}
+		let back = playout.next(&receive, 100, true, false).unwrap().samples;
+		assert!(back[0] < 0.01 && back[959] == 0.2);
 	}
 	#[test]
 	fn scheduler_bursts_preserve_sample_order_and_a_continuous_output_cadence() {
