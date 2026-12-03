@@ -410,6 +410,49 @@ fn section(
 	});
 }
 
+fn clear_row_edit_state(
+	ui: &mut egui::Ui,
+	capturing: &mut Option<CaptureTarget>,
+	target: CaptureTarget,
+) {
+	if *capturing == Some(target) {
+		*capturing = None;
+	}
+	ui.data_mut(|data| {
+		data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
+	});
+}
+
+fn row_controls(
+	ui: &mut egui::Ui,
+	action: KeybindAction,
+	bindings: &mut Keybinds,
+	capturing: &mut Option<CaptureTarget>,
+	active: bool,
+	blink_factor: f32,
+) {
+	let target = CaptureTarget::BuiltIn(action);
+	ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+		if design::text_action(ui, &crate::i18n::translate("keybinds-row-reset")).clicked() {
+			*bindings.chord_mut(action) = Keybinds::default().chord(action).clone();
+			clear_row_edit_state(ui, capturing, target);
+		}
+		if shortcut_button(ui, bindings.chord(action), active, blink_factor).clicked() {
+			*capturing = Some(target);
+			ui.data_mut(|data| {
+				data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
+				data.insert_temp(capture_started_id(), CaptureStarted);
+			});
+		}
+		if !bindings.chord(action).key.is_empty()
+			&& design::text_action(ui, &crate::i18n::translate("keybinds-row-unbind")).clicked()
+		{
+			*bindings.chord_mut(action) = KeyChord::new("", 0);
+			clear_row_edit_state(ui, capturing, target);
+		}
+	});
+}
+
 fn row(
 	ui: &mut egui::Ui,
 	action: KeybindAction,
@@ -421,47 +464,57 @@ fn row(
 	let active = *capturing == Some(target);
 	let (blink_factor, fade_alpha, conflict_text) = conflict_visual(ui, target);
 
-	ui.horizontal(|ui| {
-		ui.set_min_height(46.0);
-		ui.allocate_ui_with_layout(
-			egui::vec2((ui.available_width() - 210.0).max(0.0), 46.0),
-			egui::Layout::left_to_right(egui::Align::Center),
-			|ui| {
-				ui.label(action.label());
-				if action.is_global() && bindings.global_enabled {
-					ui.label(
-						RichText::new(crate::i18n::translate("keybinds-row-global"))
-							.size(10.0)
-							.color(colors.accent),
-					);
-				}
-				side_needs_global_hint(ui, action, bindings.chord(action), bindings.global_enabled);
-				if let Some(msg) = &conflict_text {
-					let text_color = colors.danger.gamma_multiply(fade_alpha);
-					ui.add_space(6.0);
-					ui.label(RichText::new(msg).size(11.0).color(text_color));
-				}
-			},
-		);
-		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-			if design::text_action(ui, &crate::i18n::translate("keybinds-row-reset")).clicked() {
-				*bindings.chord_mut(action) = Keybinds::default().chord(action).clone();
-				if *capturing == Some(target) {
-					*capturing = None;
-				}
-				ui.data_mut(|data| {
-					data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
-				});
+	let render_label_and_notices = |ui: &mut egui::Ui, bindings: &Keybinds, compact: bool| {
+		let chord = bindings.chord(action);
+		let global_enabled = bindings.global_enabled;
+		let label = |ui: &mut egui::Ui| {
+			ui.label(action.label());
+			if action.is_global() && global_enabled {
+				ui.label(
+					RichText::new(crate::i18n::translate("keybinds-row-global"))
+						.size(10.0)
+						.color(colors.accent),
+				);
 			}
-			if shortcut_button(ui, bindings.chord(action), active, blink_factor).clicked() {
-				*capturing = Some(target);
-				ui.data_mut(|data| {
-					data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
-					data.insert_temp(capture_started_id(), CaptureStarted);
-				});
+		};
+		if compact {
+			ui.horizontal(label);
+		} else {
+			label(ui);
+		}
+
+		side_needs_global_hint(ui, action, chord, global_enabled);
+		if let Some(msg) = conflict_text.as_deref() {
+			if !compact {
+				ui.add_space(6.0);
 			}
+			let text_color = colors.danger.gamma_multiply(fade_alpha);
+			ui.label(RichText::new(msg).size(11.0).color(text_color));
+		}
+	};
+
+	if ui.available_width() < 460.0 {
+		ui.vertical(|ui| {
+			render_label_and_notices(ui, bindings, true);
+			ui.allocate_ui_with_layout(
+				egui::vec2(ui.available_width(), 34.0),
+				egui::Layout::right_to_left(egui::Align::Center),
+				|ui| row_controls(ui, action, bindings, capturing, active, blink_factor),
+			);
 		});
-	});
+	} else {
+		ui.horizontal(|ui| {
+			ui.set_min_height(46.0);
+			ui.allocate_ui_with_layout(
+				egui::vec2((ui.available_width() - 272.0).max(0.0), 46.0),
+				egui::Layout::left_to_right(egui::Align::Center),
+				|ui| {
+					render_label_and_notices(ui, bindings, false);
+				},
+			);
+			row_controls(ui, action, bindings, capturing, active, blink_factor);
+		});
+	}
 }
 
 /// Lone side modifiers are read only by the global key poller.
@@ -790,6 +843,28 @@ fn shortcut_button(
 ) -> egui::Response {
 	let colors = design::palette(ui);
 	let (rect, response) = ui.allocate_exact_size(egui::vec2(152.0, 34.0), egui::Sense::click());
+	let key_parts = if active || chord.key.is_empty() {
+		None
+	} else {
+		Some(chord_parts(chord))
+	};
+	response.widget_info(|| {
+		let accessible_label = if active {
+			crate::i18n::translate("keybinds-shortcut-button-recording")
+		} else if chord.key.is_empty() {
+			crate::i18n::translate("keybinds-shortcut-button-unassigned")
+		} else {
+			let parts = key_parts
+				.as_ref()
+				.expect("assigned shortcuts have key parts");
+			format!(
+				"{}: {}",
+				crate::i18n::translate("keybinds-shortcut-button-assigned"),
+				parts.join(" + ")
+			)
+		};
+		egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &accessible_label)
+	});
 	let fill = if active {
 		colors.accent.gamma_multiply(0.18)
 	} else if blink > 0.0 {
@@ -818,7 +893,7 @@ fn shortcut_button(
 		ui.painter().text(
 			rect.center(),
 			egui::Align2::CENTER_CENTER,
-			"Press keys…",
+			crate::i18n::translate("keybinds-shortcut-label-recording"),
 			egui::FontId::new(12.0, design::medium_family(ui.ctx())),
 			colors.text_strong,
 		);
@@ -826,7 +901,11 @@ fn shortcut_button(
 	}
 
 	let font = egui::FontId::new(11.0, design::medium_family(ui.ctx()));
-	let labels = chord_parts(chord);
+	let labels = if let Some(parts) = key_parts {
+		parts
+	} else {
+		vec![crate::i18n::translate("keybinds-shortcut-label-unassigned")]
+	};
 	let widths: Vec<f32> = labels
 		.iter()
 		.map(|label| {

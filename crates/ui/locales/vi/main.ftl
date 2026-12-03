@@ -1687,6 +1687,18 @@ keybinds-row-global = TOÀN CẦU
 keybinds-side-modifier-needs-global = Bật Kích hoạt tổ hợp phím chung để dùng phím này.
 # Context: row
 keybinds-row-reset = Đặt lại
+# Context: row
+keybinds-row-unbind = Bỏ gán
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = Phím tắt
+# Context: shortcut_button
+keybinds-shortcut-button-recording = Đang ghi phím tắt
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = Chưa gán phím tắt
+# Context: shortcut_button
+keybinds-shortcut-label-recording = Nhấn phím…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = Chưa gán
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Kích hoạt tổ hợp phím chung
 # Context: show_voice
