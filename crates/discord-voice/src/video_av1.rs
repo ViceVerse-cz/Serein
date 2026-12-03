@@ -146,7 +146,7 @@ impl Fragments {
 
 fn obus<'a>(
 	mut data: &'a [u8],
-	mut visit: impl FnMut(u8, &'a [u8], &'a [u8]) -> Option<()>,
+	mut visit: impl FnMut(u8, &'a [u8], &'a [u8], &'a [u8]) -> Option<()>,
 ) -> Option<()> {
 	if data.len() > MAX_FRAME_BYTES {
 		return None;
@@ -165,10 +165,33 @@ fn obus<'a>(
 		};
 		let end = h.checked_add(n)?.checked_add(len)?;
 		let kind = (data[0] >> 3) & 15;
-		visit(kind, data.get(..h)?, data.get(h + n..end)?)?;
+		let header = data.get(..h)?;
+		let payload = data.get(h + n..end)?;
+		let obu = data.get(..end)?;
+		visit(kind, header, payload, obu)?;
 		data = data.get(end..)?;
 	}
 	(count > 0).then_some(())
+}
+
+/// Remove OBUs that DAVE discards, preserving the exact bytes of every retained OBU.
+pub(super) fn strip_dave_obus(data: &[u8]) -> Option<Vec<u8>> {
+	if data.len() > MAX_FRAME_BYTES {
+		return None;
+	}
+	let mut filtered = Vec::with_capacity(data.len());
+	let mut first = true;
+	obus(data, |kind, _, _, obu| {
+		if kind == 2 && !first {
+			return None;
+		}
+		if !matches!(kind, 2 | 8 | 15) {
+			filtered.extend_from_slice(obu);
+		}
+		first = false;
+		Some(())
+	})?;
+	(!filtered.is_empty()).then_some(filtered)
 }
 /// A borrowed OBU with its size field removed for AOM RTP packetization.
 pub(crate) struct Element<'a> {
@@ -186,7 +209,7 @@ impl Element<'_> {
 /// Parse one bounded temporal unit into size-less OBU elements for RTP sending.
 pub(crate) fn send_elements(data: &[u8]) -> Option<Vec<Element<'_>>> {
 	let mut elements = Vec::new();
-	obus(data, |kind, header, payload| {
+	obus(data, |kind, header, payload, _| {
 		if matches!(kind, 2 | 8 | 15) {
 			return Some(());
 		}
@@ -208,7 +231,7 @@ pub(super) struct Info {
 pub(super) fn inspect(data: &[u8]) -> Option<Info> {
 	let mut info = Info::default();
 	let mut reduced = false;
-	obus(data, |kind, _, payload| {
+	obus(data, |kind, _, payload, _| {
 		if kind == 8 {
 			return None;
 		}

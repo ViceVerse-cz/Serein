@@ -20,6 +20,13 @@ impl Codec {
 			None
 		}
 	}
+	pub fn requested(env: Option<&str>) -> Self {
+		if env.is_some_and(|value| value.eq_ignore_ascii_case("av1")) {
+			Self::Av1
+		} else {
+			Self::H264
+		}
+	}
 	pub fn payload(self) -> u8 {
 		match self {
 			Self::H264 => 101,
@@ -49,11 +56,16 @@ impl Codec {
 	pub fn available_av1_encode() -> bool {
 		#[cfg(target_os = "linux")]
 		{
-			if ::gstreamer::init().is_err() {
-				return false;
-			}
-			return ::gstreamer::ElementFactory::find("vaav1enc").is_some()
-				&& ::gstreamer::ElementFactory::find("av1parse").is_some();
+			static AVAILABLE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+				std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+					::gstreamer::init().is_ok()
+						&& ::gstreamer::ElementFactory::find("vaav1enc").is_some()
+						&& ::gstreamer::ElementFactory::find("av1parse").is_some()
+						&& crate::screen::av1_encode_works()
+				}))
+				.unwrap_or(false)
+			});
+			return *AVAILABLE;
 		}
 		#[cfg(not(target_os = "linux"))]
 		false
@@ -138,5 +150,12 @@ mod tests {
 		assert!(!Codec::H265.bounded_parameters(&frame));
 		assert!(!Codec::H265.has_parameter_sets(&frame));
 		assert!(Codec::H265.is_keyframe(&frame));
+	}
+
+	#[test]
+	fn av1_is_requested_only_by_explicit_case_insensitive_opt_in() {
+		assert_eq!(Codec::requested(None), Codec::H264);
+		assert_eq!(Codec::requested(Some("h264")), Codec::H264);
+		assert_eq!(Codec::requested(Some("aV1")), Codec::Av1);
 	}
 }

@@ -1,4 +1,4 @@
-//! Explicitly selected, memory-only screen capture and H.264 encoding.
+//! Explicitly selected, memory-only screen capture and H.264/opt-in AV1 encoding.
 pub use client_core::screen::{Settings, Source, SourceId};
 #[cfg(target_os = "linux")]
 #[path = "screen/audio_linux.rs"]
@@ -21,6 +21,10 @@ mod linux;
 #[cfg(target_os = "linux")]
 #[path = "screen/portal_linux.rs"]
 mod portal_linux;
+#[cfg(target_os = "linux")]
+pub(crate) fn av1_encode_works() -> bool {
+	gstreamer::probe_av1()
+}
 
 use openh264::{
 	OpenH264API,
@@ -97,6 +101,8 @@ pub struct Video {
 	pub codec: Arc<AtomicU8>,
 	/// Set when the active AV1 encoder fails and transport should withdraw AV1.
 	pub av1_failed: Arc<AtomicBool>,
+	/// Codec preference captured once when this share starts.
+	pub(crate) requested_codec: crate::StreamCodec,
 	/// Transport feedback target in bits per second, bounded by the selected quality.
 	pub bitrate: Arc<AtomicU32>,
 	/// Interleaved 48 kHz stereo system audio, present only when the share requested it.
@@ -155,6 +161,8 @@ impl Worker {
 		if !settings.valid() || !supported() {
 			return Err("Screen sharing is unavailable for these settings or this platform");
 		}
+		let requested_codec =
+			crate::StreamCodec::requested(std::env::var("SEREIN_STREAM_CODEC").ok().as_deref());
 		let stop = Arc::new(AtomicBool::new(false));
 		let ready = Arc::new(AtomicBool::new(false));
 		let audio_epoch = Arc::new(AtomicU64::new(0));
@@ -197,6 +205,7 @@ impl Worker {
 		let worker_codes = linux::Codes {
 			codec: codec.clone(),
 			av1_failed: av1_failed.clone(),
+			requested_codec,
 		};
 		let teardown = crate::teardown::Thread::start();
 		std::thread::Builder::new()
@@ -271,6 +280,7 @@ impl Worker {
 				ready,
 				keyframe,
 				codec,
+				requested_codec,
 				av1_failed,
 				bitrate,
 				audio,

@@ -275,6 +275,7 @@ pub(super) fn x11_source(
 pub(super) struct Codes {
 	pub(super) codec: Arc<AtomicU8>,
 	pub(super) av1_failed: Arc<AtomicBool>,
+	pub(super) requested_codec: crate::StreamCodec,
 }
 fn negotiated_codec(codes: &Codes) -> crate::StreamCodec {
 	if codes.codec.load(Ordering::Acquire) == crate::StreamCodec::Av1.payload() {
@@ -296,6 +297,23 @@ fn disable_av1(
 	codes.av1_failed.store(true, Ordering::Release);
 	*modes = Mode::order(gpu, copy_first, false, true);
 	*mode_index = 0;
+}
+fn disable_av1_after_last_mode(
+	mode: Mode,
+	codes: &Codes,
+	disabled: &mut bool,
+	gpu: Gpu,
+	copy_first: bool,
+	modes: &mut [Mode; 8],
+	mode_index: &mut usize,
+) {
+	if mode.codec() == crate::StreamCodec::Av1
+		&& !modes
+			.get(*mode_index)
+			.is_some_and(|next| next.codec() == crate::StreamCodec::Av1)
+	{
+		disable_av1(codes, disabled, gpu, copy_first, modes, mode_index);
+	}
 }
 
 #[allow(clippy::too_many_arguments)] // The existing worker's bounded media outputs.
@@ -331,10 +349,10 @@ pub(super) fn run(
 		return Err("That monitor moved or was disconnected. Pick it again.");
 	}
 	gst::init().map_err(|_| "GStreamer is unavailable")?;
-	let av1_plugins = crate::StreamCodec::available_av1_encode();
-	let av1_available = av1_plugins && capture::probe_av1();
+	let av1_available = codes.requested_codec == crate::StreamCodec::Av1
+		&& crate::StreamCodec::available_av1_encode();
 	let mut av1_disabled = codes.av1_failed.load(Ordering::Acquire);
-	if !av1_available {
+	if codes.requested_codec == crate::StreamCodec::Av1 && !av1_available {
 		av1_disabled = true;
 		codes.av1_failed.store(true, Ordering::Release);
 	}
@@ -473,16 +491,15 @@ pub(super) fn run(
 					move || capacity.capacity() > 0,
 				) else {
 					note("mode_unavailable", mode.label());
-					if mode.codec() == crate::StreamCodec::Av1 {
-						disable_av1(
-							&codes,
-							&mut av1_disabled,
-							gpu,
-							copy_first,
-							&mut modes,
-							&mut mode_index,
-						);
-					}
+					disable_av1_after_last_mode(
+						mode,
+						&codes,
+						&mut av1_disabled,
+						gpu,
+						copy_first,
+						&mut modes,
+						&mut mode_index,
+					);
 					continue;
 				};
 				note("mode", mode.label());
@@ -538,9 +555,18 @@ pub(super) fn run(
 								&& !av1_disabled,
 							av1_disabled,
 						);
-						mode_index = 0;
+						mode_index = if mode.codec() == requested_codec {
+							modes
+								.iter()
+								.position(|candidate| *candidate == mode)
+								.map_or(0, |index| index + 1)
+						} else {
+							0
+						};
 						keyframe.store(true, Ordering::Release);
-						break;
+						if mode.codec() != requested_codec {
+							break;
+						}
 					}
 					// Application audio is an extra, not the share itself. If its worker stops,
 					// keep sending video and say so, rather than ending the screen share.
@@ -597,16 +623,15 @@ pub(super) fn run(
 					}
 					if failed {
 						note("mode_failed", mode.label());
-						if mode.codec() == crate::StreamCodec::Av1 {
-							disable_av1(
-								&codes,
-								&mut av1_disabled,
-								gpu,
-								copy_first,
-								&mut modes,
-								&mut mode_index,
-							);
-						}
+						disable_av1_after_last_mode(
+							mode,
+							&codes,
+							&mut av1_disabled,
+							gpu,
+							copy_first,
+							&mut modes,
+							&mut mode_index,
+						);
 						break;
 					}
 					let target = bitrate
@@ -658,16 +683,15 @@ pub(super) fn run(
 					if first_preview
 						.is_some_and(|start: Instant| start.elapsed() > Duration::from_secs(15))
 					{
-						if mode.codec() == crate::StreamCodec::Av1 {
-							disable_av1(
-								&codes,
-								&mut av1_disabled,
-								gpu,
-								copy_first,
-								&mut modes,
-								&mut mode_index,
-							);
-						}
+						disable_av1_after_last_mode(
+							mode,
+							&codes,
+							&mut av1_disabled,
+							gpu,
+							copy_first,
+							&mut modes,
+							&mut mode_index,
+						);
 						break;
 					}
 					if !ready.load(Ordering::Acquire) {
@@ -891,16 +915,15 @@ pub(super) fn run(
 						}
 						// Only startup has a frame deadline: an unchanged desktop can stop producing frames.
 						if waiting_keyframe && started.elapsed() > Duration::from_secs(15) {
-							if mode.codec() == crate::StreamCodec::Av1 {
-								disable_av1(
-									&codes,
-									&mut av1_disabled,
-									gpu,
-									copy_first,
-									&mut modes,
-									&mut mode_index,
-								);
-							}
+							disable_av1_after_last_mode(
+								mode,
+								&codes,
+								&mut av1_disabled,
+								gpu,
+								copy_first,
+								&mut modes,
+								&mut mode_index,
+							);
 							break;
 						}
 					}
@@ -1024,6 +1047,45 @@ fn negotiated_size(source: &gst::Element) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn first_av1_mode_failure_preserves_the_second_mode() {
+		let codes = Codes {
+			codec: Arc::new(AtomicU8::new(crate::StreamCodec::Av1.payload())),
+			av1_failed: Arc::new(AtomicBool::new(false)),
+			requested_codec: crate::StreamCodec::Av1,
+		};
+		let mut disabled = false;
+		let mut modes = Mode::order(Gpu::Va, false, true, false);
+		let mut mode_index = 1;
+		disable_av1_after_last_mode(
+			Mode::Av1Va,
+			&codes,
+			&mut disabled,
+			Gpu::Va,
+			false,
+			&mut modes,
+			&mut mode_index,
+		);
+		assert_eq!(modes[mode_index], Mode::Av1VaCopy);
+		assert!(!disabled);
+		assert!(!codes.av1_failed.load(Ordering::Acquire));
+
+		mode_index = 2;
+		disable_av1_after_last_mode(
+			Mode::Av1VaCopy,
+			&codes,
+			&mut disabled,
+			Gpu::Va,
+			false,
+			&mut modes,
+			&mut mode_index,
+		);
+		assert!(disabled);
+		assert!(codes.av1_failed.load(Ordering::Acquire));
+		assert_eq!(mode_index, 0);
+		assert_eq!(modes[0], Mode::Va);
+	}
 
 	#[test]
 	fn mirrored_monitors_are_listed_once() {

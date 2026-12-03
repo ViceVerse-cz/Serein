@@ -6,9 +6,9 @@ const MTU: usize = 1200;
 const RTP_HEADER: usize = 12;
 // XChaCha20-Poly1305 tag plus the rtpsize nonce trailer.
 const TRANSPORT_OVERHEAD: usize = 20;
-// AV1 uses the full wire budget; H.264 reserves two bytes for the RTX sequence.
+// Media packets reserve the two-byte RTX original-sequence prefix.
 const MAX_PAYLOAD: usize = MTU - RTP_HEADER - TRANSPORT_OVERHEAD;
-const MAX_H264_PAYLOAD: usize = MAX_PAYLOAD - 2;
+const MAX_MEDIA_PAYLOAD: usize = MAX_PAYLOAD - 2;
 pub(crate) const MAX_FRAGMENTS: usize = 2048;
 const MAX_DAVE_FRAME: usize = 2 * 1024 * 1024 + 64 * 1024;
 
@@ -335,7 +335,7 @@ pub(crate) fn packetize(
 			continue;
 		}
 		let last_nalu = index + 1 == nalus.len();
-		if nalu.len() <= MAX_H264_PAYLOAD {
+		if nalu.len() <= MAX_MEDIA_PAYLOAD {
 			push(
 				&mut packets,
 				sequence,
@@ -354,7 +354,7 @@ pub(crate) fn packetize(
 		let kind = nalu[0] & 0x1f;
 		let mut offset = 1;
 		while offset < nalu.len() {
-			let take = (nalu.len() - offset).min(MAX_H264_PAYLOAD - 2);
+			let take = (nalu.len() - offset).min(MAX_MEDIA_PAYLOAD - 2);
 			let mut payload = Vec::with_capacity(take + 2);
 			payload.push(indicator);
 			payload.push(
@@ -395,8 +395,8 @@ pub(crate) fn packetize_av1(
 	let mut start = 0;
 	while start < elements.len() {
 		let first = &elements[start];
-		if first.byte_len() + 1 > MAX_PAYLOAD {
-			let chunk_size = MAX_PAYLOAD - 1;
+		if first.byte_len() + 1 > MAX_MEDIA_PAYLOAD {
+			let chunk_size = MAX_MEDIA_PAYLOAD - 1;
 			let mut offset = 0;
 			while offset < first.byte_len() {
 				let end = (offset + chunk_size).min(first.byte_len());
@@ -439,7 +439,7 @@ pub(crate) fn packetize_av1(
 				length_bytes + leb_len(element.byte_len())
 			};
 			let candidate = 1 + element_bytes + element.byte_len() + prefix_bytes;
-			if candidate > MAX_PAYLOAD {
+			if candidate > MAX_MEDIA_PAYLOAD {
 				break;
 			}
 			element_bytes += element.byte_len();
@@ -742,14 +742,16 @@ mod tests {
 		append_av1_obu(&mut original, 15, &[0]);
 		append_av1_obu(&mut original, 1, &[0x81]);
 		append_av1_obu(&mut original, 6, &[0x10, 0x22]);
+		let filtered = crate::video_av1::strip_dave_obus(&original).unwrap();
+		assert_eq!(av1_obu_types(&filtered), vec![1, 6]);
 		let reference = alice
 			.session
-			.encrypt(davey::MediaType::VIDEO, davey::Codec::AV1, &original)
+			.encrypt(davey::MediaType::VIDEO, davey::Codec::AV1, &filtered)
 			.unwrap()
 			.into_owned();
 		let encrypted = alice
 			.session
-			.encrypt(davey::MediaType::VIDEO, davey::Codec::AV1, &original)
+			.encrypt(davey::MediaType::VIDEO, davey::Codec::AV1, &filtered)
 			.unwrap()
 			.into_owned();
 		assert_eq!((encrypted[0] >> 3) & 15, 1);
@@ -769,6 +771,65 @@ mod tests {
 		assert_eq!(packets[0].payload[1 + length_bytes] & 2, 0);
 		assert_ne!(packets[0].header[1] & 0x80, 0);
 		let restored = reassemble_av1(&packets);
+		let decrypted = bob
+			.session
+			.decrypt(1, davey::MediaType::VIDEO, &restored)
+			.unwrap();
+		assert_eq!(decrypted, direct);
+	}
+
+	#[test]
+	fn av1_dave_padding_filter_preserves_final_obu_authentication() {
+		let server = Delivery::new();
+		let mut alice = Dave::new(1, Some(2), 3).unwrap();
+		let mut bob = Dave::new(2, Some(1), 3).unwrap();
+		alice.session.set_external_sender(&server.external).unwrap();
+		bob.session.set_external_sender(&server.external).unwrap();
+		let (commit, welcome) = server.add(&mut alice, &bob.key_package().unwrap());
+		let mut committed = vec![0, 5];
+		committed.extend(commit);
+		let mut welcomed = vec![0, 5];
+		welcomed.extend(welcome);
+		assert_eq!(alice.group_changed(29, &committed).unwrap(), 5);
+		assert_eq!(bob.group_changed(30, &welcomed).unwrap(), 5);
+		alice.execute(5).unwrap();
+		bob.execute(5).unwrap();
+
+		let mut frame_obu = Vec::new();
+		append_av1_obu(&mut frame_obu, 6, &[0x10, 0x22]);
+		let mut original = Vec::new();
+		append_av1_obu(&mut original, 2, &[]);
+		append_av1_obu(&mut original, 8, &[0x44]);
+		original.extend_from_slice(&frame_obu);
+		append_av1_obu(&mut original, 15, &[0]);
+		let filtered = crate::video_av1::strip_dave_obus(&original).unwrap();
+		assert_eq!(filtered, frame_obu);
+		let filtered_types = av1_obu_types(&filtered);
+		assert_eq!(filtered_types.last().copied(), Some(6));
+		let mut misplaced_delimiter = frame_obu.clone();
+		append_av1_obu(&mut misplaced_delimiter, 2, &[]);
+		assert!(crate::video_av1::strip_dave_obus(&[0x32, 2, 0x55]).is_none());
+		assert!(crate::video_av1::strip_dave_obus(&misplaced_delimiter).is_none());
+
+		let reference = alice
+			.session
+			.encrypt(davey::MediaType::VIDEO, davey::Codec::AV1, &filtered)
+			.unwrap()
+			.into_owned();
+		let direct = bob
+			.session
+			.decrypt(1, davey::MediaType::VIDEO, &reference)
+			.unwrap();
+		let encrypted = alice
+			.session
+			.encrypt(davey::MediaType::VIDEO, davey::Codec::AV1, &filtered)
+			.unwrap()
+			.into_owned();
+		assert_eq!(encrypted[0] & 2, 0);
+		let mut sequence = 0;
+		let packets = packetize_av1(&encrypted, false, &mut sequence, 90_000, 11, 105).unwrap();
+		let restored = reassemble_av1(&packets);
+		assert_eq!(restored, encrypted);
 		let decrypted = bob
 			.session
 			.decrypt(1, davey::MediaType::VIDEO, &restored)
@@ -803,7 +864,7 @@ mod tests {
 		assert!(packets[1..].iter().all(|packet| packet.payload[0] & 8 == 0));
 		assert_eq!(packets[1].payload[0] & 0xc0, 0x40);
 		for (index, packet) in packets.iter().enumerate() {
-			assert!(packet.payload.len() <= MAX_PAYLOAD);
+			assert!(packet.payload.len() <= MAX_MEDIA_PAYLOAD);
 			assert!(packet.header.len() + packet.payload.len() + TRANSPORT_OVERHEAD <= MTU);
 			if index >= 2 {
 				assert_ne!(packet.payload[0] & 0x80, 0);
@@ -877,20 +938,23 @@ mod tests {
 
 	#[test]
 	fn av1_history_repair_uses_payload_type_106() {
+		let large = vec![0x10; MAX_PAYLOAD * 2];
 		let mut frame = Vec::new();
-		append_av1_obu(&mut frame, 6, &[0x10]);
+		append_av1_obu(&mut frame, 6, &large);
 		let mut media_sequence = 42;
 		let packets = packetize_av1(&frame, false, &mut media_sequence, 90_000, 11, 105).unwrap();
 		let packet = packets.into_iter().next().unwrap();
 		let original_sequence = u16::from_be_bytes([packet.header[2], packet.header[3]]);
 		let original_payload = packet.payload.clone();
+		assert!(original_payload.len() <= MAX_MEDIA_PAYLOAD);
 		let now = Instant::now();
 		let mut history = History::default();
 		history.remember(packet, now);
 		assert!(!history.request(&[original_sequence], now));
 		let mut rtx_sequence = 7;
 		let repair = history.repair(99, &mut rtx_sequence, now).unwrap();
-		assert_eq!(repair.header[1], 106 | 0x80);
+		assert!(repair.payload.len() <= MAX_PAYLOAD);
+		assert_eq!(repair.header[1], 106);
 		assert_eq!(&repair.payload[..2], &original_sequence.to_be_bytes());
 		assert_eq!(&repair.payload[2..], original_payload.as_slice());
 	}
