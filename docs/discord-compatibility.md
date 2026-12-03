@@ -1186,8 +1186,12 @@ approved session. No source, restore token, pixel buffer or stream is persisted.
 Native X11 now offers an explicitly selected whole-desktop source through GStreamer
 `ximagesrc`, reusing the bounded encoder/preview pipeline without a portal. It requires
 GStreamer Good and never activates after portal cancellation or failure. Individual
-X11 window selection and native/live validation remain outstanding. AV1/H.265 sending
-remains unsupported.
+X11 window selection and native/live validation remain outstanding. Linux AV1 sending
+is now offered ahead of H.264 only when the GStreamer `vaav1enc`/`av1parse` encode
+probe succeeds on the available GPU; if it fails, H.264 remains the fallback. H.265
+sending remains unsupported. This protocol extension is unofficial: synthetic tests and
+the fake-Discord `test_stream` loopback cover negotiation and packetization, but real
+hardware encoding and playback in official Discord viewers are unverified.
 The offline debug example does not establish native Linux capture, hardware acceleration,
 measured performance, packaging or live Discord interoperability.
 
