@@ -952,20 +952,23 @@ only for the owner's deliberate test, then disable it after collecting the summa
 
 ### Linux outgoing AV1 encoding
 
-On Linux, Go Live offers AV1 ahead of H.264 only when a runtime GStreamer probe
-confirms that the `va` plugin's `vaav1enc` and `av1parse` actually encode on the
-available GPU. `Av1Va` runs `vapostproc` into VAMemory NV12; `Av1VaCopy` uses
+On Linux, Go Live AV1 is an explicit opt-in at share start: set
+`SEREIN_STREAM_CODEC=av1`. Without it, Serein offers only H.264 and skips the AV1
+encoder probe. With opt-in, AV1 is offered only after a bounded runtime probe actually
+encodes through `vaav1enc` and `av1parse` on the available GPU; installed elements
+alone are insufficient. `Av1Va` runs `vapostproc` into VAMemory NV12; `Av1VaCopy` uses
 `videoconvertscale` to produce NV12. Both use
 `vaav1enc rate-control=cbr key-int-max=2*fps hierarchical-level=1 ! av1parse ! video/x-av1,stream-format=obu-stream,alignment=tu`.
-Without a successful probe, only H.264 is offered. The sender follows Discord op 4/op 14
-`video_codec`; switching codecs forces a keyframe and drops frames from the unselected
-codec. If AV1 fails, Serein sends op 14 with AV1 `encode:false` and continues in H.264
-within five seconds. AV1 uses our advertised payload assignments 105/106 (video/RTX),
-while H.264 remains 101/102; these are not fixed Discord constants. H.265 sending
-remains unsupported.
+The sender follows Discord op 4/op 14 `video_codec`; switching codecs forces a keyframe
+and drops frames from the unselected codec. If the AV1 encoder fails, Serein sends op 14
+with AV1 `encode:false`; if AV1 is still selected, it waits up to five seconds for
+Discord's switch. This withdrawal does not end a share already sending H.264.
+AV1 uses our advertised payload assignments 105/106 (video/RTX), while H.264 remains
+101/102; these are not fixed Discord constants. H.265 sending remains unsupported.
 
-The sender encrypts AV1 with DAVE as `davey::Codec::AV1`, stripping temporal delimiter,
-tile-list and padding metadata OBUs before encryption. RTP follows AOM RTP v1.0's
+The sender removes metadata OBUs (temporal delimiter, tile list and padding) before
+DAVE encryption; DAVE also discards them. AV1 uses `davey::Codec::AV1` for DAVE
+encryption. RTP follows AOM RTP v1.0's
 libwebrtc shape: size-less OBU elements with W/Y/Z/N aggregation; N is set only on a
 keyframe whose first OBU is a sequence header. Keyframes include an inline sequence
 header for decoder setup; RTX uses payload 106.
@@ -975,10 +978,10 @@ AMD VCN4 may pad unaligned coded sizes to 64×16 (for example, 1080p may be code
 a padded edge. This caveat is documented, not fixed, and its hardware and viewer
 behavior remain unverified.
 
-Synthetic unit and transport tests plus the fake-Discord `test_stream` loopback exercise
-packetization and negotiation, not real AV1 hardware encoding or playback in official
-Discord viewers. AMD VA-API hardware encoding and official-viewer interoperability
-remain unverified; other platforms continue to use H.264.
+Packetization and negotiation are covered by synthetic unit/transport tests plus the
+fake-Discord `test_stream` loopback; the AV1 wire format is still being verified against
+other clients. Real AMD VA-API encoding and playback in official Discord viewers remain
+unverified; other platforms continue to use H.264.
 
 ### Incoming stream recovery and pacing
 

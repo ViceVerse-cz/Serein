@@ -214,6 +214,7 @@ async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool) {
 		keyframe: keyframe.clone(),
 		codec: Arc::new(std::sync::atomic::AtomicU8::new(codec.payload())),
 		av1_failed: Arc::new(AtomicBool::new(false)),
+		requested_codec: codec,
 		bitrate: Arc::new(std::sync::atomic::AtomicU32::new(1_000_000)),
 		audio: Some(audio),
 		audio_epoch: epoch.clone(),
