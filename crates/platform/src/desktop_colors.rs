@@ -277,7 +277,7 @@ fn kde_accent(var: Env) -> Option<[u8; 3]> {
 	let text = read_text(&config_dir(var)?.join("kdeglobals"))?;
 	parse_accent_text(
 		&ini_value(&text, "General", "AccentColor")
-			.or_else(|| ini_value(&text, "Colors:View", "SelectionBackground"))?,
+			.or_else(|| ini_value(&text, "Colors:Selection", "BackgroundNormal"))?,
 	)
 }
 
@@ -351,9 +351,14 @@ struct FileState {
 
 /// `Some` when the file's colors changed: the new colors, or `None` once the file is gone.
 fn poll_file(path: &Path, state: &mut FileState) -> Option<Option<ThemeColors>> {
-	let Ok(meta) = std::fs::metadata(path) else {
-		state.stamp = None;
-		return std::mem::take(&mut state.loaded).then_some(None);
+	let meta = match std::fs::metadata(path) {
+		Ok(meta) => meta,
+		Err(error) => {
+			state.stamp = None;
+			// Only a missing file drops the palette; anything else (a permission blip) retries.
+			let gone = error.kind() == std::io::ErrorKind::NotFound;
+			return (gone && std::mem::take(&mut state.loaded)).then_some(None);
+		}
 	};
 	let stamp = meta.modified().ok();
 	if stamp.is_some() && stamp == state.stamp {
@@ -438,11 +443,15 @@ mod tests {
 		assert_eq!(fallback_accent(&var), Some([0x7a, 0xa2, 0xf7]));
 
 		let kdeglobals = config.join("kdeglobals");
-		std::fs::write(&kdeglobals, "[Colors:View]\nSelectionBackground=#3584e4\n").unwrap();
-		assert_eq!(kde_accent(&var), Some([0x35, 0x84, 0xe4]));
 		std::fs::write(
 			&kdeglobals,
-			"[Colors:View]\nSelectionBackground=#3584e4\n[General]\nAccentColor=237,91,0\n",
+			"[Colors:Selection]\nBackgroundNormal=61,174,233\n",
+		)
+		.unwrap();
+		assert_eq!(kde_accent(&var), Some([61, 174, 233]));
+		std::fs::write(
+			&kdeglobals,
+			"[Colors:Selection]\nBackgroundNormal=61,174,233\n[General]\nAccentColor=237,91,0\n",
 		)
 		.unwrap();
 		assert_eq!(
@@ -480,6 +489,15 @@ mod tests {
 			None,
 			"an unchanged file is not re-read"
 		);
+
+		// An unreadable directory is a passing failure, not a removed file.
+		use std::os::unix::fs::PermissionsExt;
+		let mode = |bits| std::fs::Permissions::from_mode(bits);
+		std::fs::set_permissions(dir.path(), mode(0o000)).unwrap();
+		let blocked = poll_file(&path, &mut state);
+		std::fs::set_permissions(dir.path(), mode(0o755)).unwrap();
+		assert_eq!(blocked, None, "a permission error keeps the colors");
+		assert!(state.loaded);
 
 		rewrite(b"not json");
 		assert_eq!(

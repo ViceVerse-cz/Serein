@@ -3663,7 +3663,7 @@ settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-ove
 settings-desktop-colors = Màu màn hình nền
 settings-desktop-colors-use = Dùng màu của màn hình nền
 settings-desktop-colors-use-description = Theo màu nhấn của màn hình nền và bảng màu trong ~/.config/serein/theme.json, cập nhật ngay khi chúng thay đổi.
-settings-desktop-colors-accent-takes-over = Màu nhấn đang lấy từ màn hình nền; tắt Dùng màu của màn hình nền trong Chủ đề giao diện để tự chọn.
+settings-desktop-colors-accent-takes-over = Màu nhấn đang lấy từ màn hình nền; tắt Dùng màu của màn hình nền để tự chọn.
 # Context: appearance_settings
 settings-appearance-settings-theme = chủ đề
 # Context: appearance_settings

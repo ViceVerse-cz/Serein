@@ -6082,6 +6082,12 @@ impl Desktop {
 	#[cfg(target_os = "linux")]
 	fn sync_desktop_colors(&mut self, ctx: &egui::Context) {
 		let enabled = self.messaging.desktop_colors;
+		// An explicit fixture accent (`--demo --demo-accent=`) outranks the desktop's.
+		#[cfg(feature = "demo")]
+		let enabled = enabled && {
+			static DEMO_ACCENT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+			!*DEMO_ACCENT.get_or_init(|| demo_accent().is_some())
+		};
 		self.desktop_colors.set_enabled(enabled);
 		let (generation, file) = self.desktop_colors.file();
 		let wanted = enabled.then(|| (self.desktop_colors.accent(), generation));

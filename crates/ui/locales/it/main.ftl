@@ -3498,7 +3498,7 @@ settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-ove
 settings-desktop-colors = Colori del desktop
 settings-desktop-colors-use = Usa i colori del desktop
 settings-desktop-colors-use-description = Segue il colore di accento del desktop e la tavolozza in ~/.config/serein/theme.json, aggiornandosi in tempo reale.
-settings-desktop-colors-accent-takes-over = Il colore di accento è fornito dal desktop; disattiva Usa i colori del desktop in Temi per sceglierne uno tuo.
+settings-desktop-colors-accent-takes-over = Il colore di accento è fornito dal desktop; disattiva Usa i colori del desktop per sceglierne uno tuo.
 # Context: appearance_settings
 settings-appearance-settings-theme = Tema
 # Context: appearance_settings

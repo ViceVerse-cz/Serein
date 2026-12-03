@@ -176,7 +176,7 @@ GNOME 47+ and Plasma 6 signal changes; out-of-range channels mean unset). While 
 no accent, these unofficial sources are polled every 2 s instead: GNOME's named accent through
 `gsettings` (only when `XDG_CURRENT_DESKTOP` contains GNOME, since gsettings elsewhere reports
 GNOME's default blue), KDE `kdeglobals` `[General] AccentColor` then
-`[Colors:View] SelectionBackground`, and pywal's `~/.cache/wal/colors.json` `color4`. Files are
+`[Colors:Selection] BackgroundNormal`, and pywal's `~/.cache/wal/colors.json` `color4`. Files are
 read with a 256 KiB bound and the gsettings query keeps the limits above. Verified only with
 synthetic files and unit tests; live GNOME/KDE/Hyprland accent changes are unverified.
 

@@ -3499,7 +3499,7 @@ settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-ove
 settings-desktop-colors = デスクトップの色
 settings-desktop-colors-use = デスクトップの色を使用
 settings-desktop-colors-use-description = デスクトップのアクセントカラーと ~/.config/serein/theme.json のパレットに従い、変更をすぐに反映します。
-settings-desktop-colors-accent-takes-over = アクセントカラーはデスクトップから取得しています。自分で選ぶには、テーマで「デスクトップの色を使用」をオフにしてください。
+settings-desktop-colors-accent-takes-over = アクセントカラーはデスクトップから取得しています。自分で選ぶには「デスクトップの色を使用」をオフにしてください。
 # Context: appearance_settings
 settings-appearance-settings-theme = テーマ
 # Context: appearance_settings

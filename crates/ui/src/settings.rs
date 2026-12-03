@@ -520,7 +520,9 @@ impl MessagingUi {
 										&mut self.avatars,
 										commands,
 									),
-									Page::Appearance => self.appearance_settings(ui, state.demo),
+									Page::Appearance => {
+										self.appearance_settings(ui, state.demo, signed_out)
+									}
 									Page::Chat => self.chat_settings(ui, state.demo),
 									Page::MessagingPermissions => {
 										self.messaging_permissions_settings(ui, state, commands)
@@ -1114,7 +1116,7 @@ impl MessagingUi {
 		}
 	}
 
-	fn appearance_settings(&mut self, ui: &mut egui::Ui, demo: bool) {
+	fn appearance_settings(&mut self, ui: &mut egui::Ui, demo: bool, signed_out: bool) {
 		let colors = design::palette(ui);
 		ui.add_space(4.0);
 		ui.label(design::eyebrow(
@@ -1144,6 +1146,19 @@ impl MessagingUi {
 			ui,
 			&crate::i18n::translate("settings-appearance-settings-accent"),
 			|ui| {
+				// Themes is not offered before sign-in, so its desktop-colors switch lives here then.
+				#[cfg(target_os = "linux")]
+				if signed_out {
+					design::switch(
+						ui,
+						"settings-desktop-colors-use",
+						Some("settings-desktop-colors-use-description"),
+						&mut self.desktop_colors,
+					);
+					design::card_divider(ui);
+				}
+				#[cfg(not(target_os = "linux"))]
+				let _ = signed_out;
 				self.primary_color_row(ui);
 			},
 		);
@@ -1187,16 +1202,16 @@ impl MessagingUi {
 	pub(crate) fn primary_color_row(&mut self, ui: &mut egui::Ui) {
 		let themed_accent = design::theme_sets_accent(ui.visuals().dark_mode);
 		#[cfg(target_os = "linux")]
-		let desktop_accent = self.desktop_colors && design::desktop_sets_accent();
+		let desktop_accent = self.desktop_colors && design::desktop_sets_accent(themed_accent);
 		#[cfg(not(target_os = "linux"))]
 		let desktop_accent = false;
 		design::row(
 			ui,
 			"settings-appearance-settings-primary-color",
-			Some(if themed_accent {
-				"settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over"
-			} else if desktop_accent {
+			Some(if desktop_accent {
 				"settings-desktop-colors-accent-takes-over"
+			} else if themed_accent {
+				"settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over"
 			} else {
 				"settings-appearance-settings-used-for-buttons-selection-and-message-highlights"
 			}),

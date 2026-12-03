@@ -3529,7 +3529,7 @@ settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-ove
 settings-desktop-colors = Barvy plochy
 settings-desktop-colors-use = Používat barvy plochy
 settings-desktop-colors-use-description = Sledovat barvu zvýraznění plochy a paletu v ~/.config/serein/theme.json a průběžně je aktualizovat.
-settings-desktop-colors-accent-takes-over = Barvu zvýraznění určuje plocha; chcete-li zvolit vlastní, vypněte v Motivech volbu Používat barvy plochy.
+settings-desktop-colors-accent-takes-over = Barvu zvýraznění určuje plocha; chcete-li zvolit vlastní, vypněte volbu Používat barvy plochy.
 # Context: appearance_settings
 settings-appearance-settings-theme = Téma
 # Context: appearance_settings

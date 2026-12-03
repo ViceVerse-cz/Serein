@@ -3562,7 +3562,7 @@ settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-ove
 settings-desktop-colors = 데스크톱 색상
 settings-desktop-colors-use = 데스크톱 색상 사용
 settings-desktop-colors-use-description = 데스크톱의 강조색과 ~/.config/serein/theme.json의 팔레트를 따르며, 바뀌면 바로 반영됩니다.
-settings-desktop-colors-accent-takes-over = 데스크톱이 강조색을 제공합니다. 직접 고르려면 테마에서 데스크톱 색상 사용을 끄세요.
+settings-desktop-colors-accent-takes-over = 데스크톱이 강조색을 제공합니다. 직접 고르려면 데스크톱 색상 사용을 끄세요.
 # Context: appearance_settings
 settings-appearance-settings-theme = 테마
 # Context: appearance_settings

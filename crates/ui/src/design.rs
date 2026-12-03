@@ -193,13 +193,14 @@ pub fn set_desktop_theme(colors: Option<&std::collections::BTreeMap<String, Stri
 		})
 	}));
 }
-/// Whether the desktop's accent or theme file currently decides the accent.
+/// Whether the desktop currently decides the accent: its theme file's accent outranks a
+/// community theme's (`themed`), while its plain accent only fills in where there is none.
 #[cfg(target_os = "linux")]
-pub fn desktop_sets_accent() -> bool {
-	DESKTOP_ACCENT.get().is_some()
-		|| DESKTOP_THEME
-			.get()
-			.is_some_and(|colors| colors[ACCENT_FIELD].is_some())
+pub fn desktop_sets_accent(themed: bool) -> bool {
+	DESKTOP_THEME
+		.get()
+		.is_some_and(|colors| colors[ACCENT_FIELD].is_some())
+		|| (!themed && DESKTOP_ACCENT.get().is_some())
 }
 /// The accent used where no theme brings one: the desktop's, then the user's primary color.
 fn chosen_accent() -> Option<[u8; 3]> {
@@ -930,6 +931,13 @@ const ACCENT_FIELD: usize = 11;
 const SIDEBAR_FIELD: usize = 1;
 #[cfg(target_os = "linux")]
 const CHAT_FIELD: usize = 2;
+/// Indexes of the colors `customize` derives from the accent.
+#[cfg(target_os = "linux")]
+const ACCENT_TEXT_FIELD: usize = 12;
+#[cfg(target_os = "linux")]
+const MENTION_BG_FIELD: usize = 16;
+#[cfg(target_os = "linux")]
+const MENTION_TEXT_FIELD: usize = 17;
 /// Whether the active community theme brings its own accent for this mode. Such a theme
 /// replaces the user's primary colour instead of being tinted by it.
 pub fn theme_sets_accent(dark: bool) -> bool {
@@ -949,7 +957,6 @@ fn resolved_colors(dark: bool, variant: Variant) -> Palette {
 	// The desktop's theme file layers over any community theme, and its accent outranks both.
 	#[cfg(target_os = "linux")]
 	if let Some(colors) = DESKTOP_THEME.get() {
-		themed_accent |= colors[ACCENT_FIELD].is_some();
 		let (canvas, surface) = (palette.canvas, palette.surface);
 		let backdrop = palette.backdrop;
 		palette = recolor(
@@ -967,6 +974,25 @@ fn resolved_colors(dark: bool, variant: Variant) -> Palette {
 		if colors[SIDEBAR_FIELD].is_none() {
 			palette.surface = surface;
 		}
+		let accent = match colors[ACCENT_FIELD] {
+			Some(accent) => Some([accent.r(), accent.g(), accent.b()]),
+			None if themed_accent => None,
+			None => chosen_accent(),
+		};
+		if accent.is_some() {
+			// Text and mentions follow the final accent unless the file sets them itself.
+			palette = customize(palette, accent);
+			for (field, destination) in [
+				(ACCENT_TEXT_FIELD, &mut palette.accent_text),
+				(MENTION_BG_FIELD, &mut palette.mention_bg),
+				(MENTION_TEXT_FIELD, &mut palette.mention_text),
+			] {
+				if let Some(color) = colors[field] {
+					*destination = color;
+				}
+			}
+		}
+		return palette;
 	}
 	if themed_accent {
 		palette
@@ -2249,6 +2275,20 @@ mod tests {
 		assert_eq!(
 			themed.surface, stock.surface,
 			"an unset field keeps the theme's"
+		);
+		assert_eq!(
+			themed.accent_text,
+			Color32::BLACK,
+			"text on the file's light accent stays readable"
+		);
+
+		let file = [("mention_text", "#00ff00")].map(|(k, v)| (k.to_owned(), v.to_owned()));
+		set_desktop_theme(Some(&file.into()));
+		let mentions = resolved_colors(true, variant);
+		assert_eq!(
+			(mentions.accent, mentions.mention_text),
+			(rgb(0xed5b00), rgb(0x00ff00)),
+			"the desktop accent keeps the file's explicit colors"
 		);
 
 		set_desktop_theme(None);

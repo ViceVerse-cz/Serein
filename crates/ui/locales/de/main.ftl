@@ -3498,7 +3498,7 @@ settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-ove
 settings-desktop-colors = Desktopfarben
 settings-desktop-colors-use = Desktopfarben verwenden
 settings-desktop-colors-use-description = Folgt der Akzentfarbe des Desktops und der Palette in ~/.config/serein/theme.json und aktualisiert sie live bei Änderungen.
-settings-desktop-colors-accent-takes-over = Der Desktop gibt die Akzentfarbe vor; schalte unter Themen „Desktopfarben verwenden“ aus, um eine eigene zu wählen.
+settings-desktop-colors-accent-takes-over = Der Desktop gibt die Akzentfarbe vor; schalten Sie „Desktopfarben verwenden“ aus, um eine eigene zu wählen.
 # Context: appearance_settings
 settings-appearance-settings-theme = Thema
 # Context: appearance_settings

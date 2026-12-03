@@ -3499,7 +3499,7 @@ settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-ove
 settings-desktop-colors = Kolory pulpitu
 settings-desktop-colors-use = Używaj kolorów pulpitu
 settings-desktop-colors-use-description = Podąża za kolorem akcentu pulpitu i paletą w ~/.config/serein/theme.json, aktualizując je na bieżąco.
-settings-desktop-colors-accent-takes-over = Kolor akcentu pochodzi z pulpitu; wyłącz Używaj kolorów pulpitu w Motywach, aby wybrać własny.
+settings-desktop-colors-accent-takes-over = Kolor akcentu pochodzi z pulpitu; wyłącz Używaj kolorów pulpitu, aby wybrać własny.
 # Context: appearance_settings
 settings-appearance-settings-theme = Motyw
 # Context: appearance_settings
