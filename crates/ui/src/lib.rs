@@ -838,6 +838,10 @@ impl MessagingUi {
 		self.voice_hold_down(ctx, model::KeybindAction::PushToMute)
 	}
 
+	/// Whether a keybind is currently being recorded in settings.
+	pub fn keybind_capturing(&self) -> bool {
+		self.keybind_capture.is_some()
+	}
 	/// Text entry suppresses held keys, but a held mouse button is never typing.
 	fn voice_hold_down(&self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
 		let wants_keyboard = ctx.egui_wants_keyboard_input();
@@ -874,9 +878,9 @@ impl MessagingUi {
 			})
 	}
 
-	/// Returns focused-window mute/deafen presses whose chord is not registered globally.
+	/// Returns focused-window voice-action presses whose chord is not registered globally.
 	/// `registered_globally` answers per chord, so a focused custom chord still works while
-	/// only the built-in modifier chord is owned by the native registrar.
+	/// only another chord for that action is owned by the native registrar.
 	pub fn voice_toggle_pressed(
 		&self,
 		ctx: &egui::Context,
@@ -907,6 +911,17 @@ impl MessagingUi {
 						&& crate::keybinds::pressed(input, chord)
 				}) {
 				toggles |= 2;
+			}
+			if !self.keybind_capturing()
+				&& self
+					.keybinds
+					.chords(model::KeybindAction::LeaveVoice)
+					.any(|chord| {
+						!registered_globally(model::KeybindAction::LeaveVoice, chord)
+							&& (!wants_keyboard || model::keybinds::is_mouse_button(&chord.key))
+							&& crate::keybinds::pressed_no_repeat(input, chord)
+					}) {
+				toggles |= 4;
 			}
 			toggles
 		})
@@ -7753,6 +7768,99 @@ mod composer_tests {
 			egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
 			0,
 		);
+	}
+	#[test]
+	fn focused_leave_voice_chord_respects_ownership_capture_and_text_entry() {
+		let mut view = MessagingUi::default();
+		view.keybinds.leave_voice = model::KeyChord::new("Q", 0);
+		let chord = view.keybinds.leave_voice.clone();
+		let ctx = egui::Context::default();
+		let press = |repeat| egui::Event::Key {
+			key: egui::Key::Q,
+			physical_key: None,
+			pressed: true,
+			repeat,
+			modifiers: egui::Modifiers::NONE,
+		};
+
+		ctx.run_ui(
+			egui::RawInput {
+				focused: true,
+				events: vec![press(false)],
+				..Default::default()
+			},
+			|ui| {
+				assert_eq!(
+					view.voice_toggle_pressed(ui.ctx(), |action, registered| {
+						action == model::KeybindAction::LeaveVoice && registered == &chord
+					}),
+					0
+				);
+				assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 4);
+				assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 0);
+			},
+		)
+		.drop_without_applying_deltas();
+		ctx.run_ui(
+			egui::RawInput {
+				focused: true,
+				events: vec![press(true)],
+				..Default::default()
+			},
+			|ui| {
+				assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 0);
+			},
+		)
+		.drop_without_applying_deltas();
+		let capture_ctx = egui::Context::default();
+
+		view.keybind_capture = Some(crate::keybinds::CaptureTarget::BuiltIn(
+			model::KeybindAction::LeaveVoice,
+		));
+		capture_ctx
+			.run_ui(
+				egui::RawInput {
+					focused: true,
+					events: vec![press(false)],
+					..Default::default()
+				},
+				|ui| {
+					assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 0);
+					view.keybind_capture = None;
+					assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 4);
+				},
+			)
+			.drop_without_applying_deltas();
+
+		let text_ctx = egui::Context::default();
+		let mut draft = String::new();
+		let text_id = egui::Id::unique("leave-voice-text-entry");
+		text_ctx
+			.run_ui(
+				egui::RawInput {
+					focused: true,
+					..Default::default()
+				},
+				|ui| {
+					ui.add(egui::TextEdit::singleline(&mut draft).id(text_id))
+						.request_focus();
+				},
+			)
+			.drop_without_applying_deltas();
+		text_ctx
+			.run_ui(
+				egui::RawInput {
+					focused: true,
+					events: vec![press(false)],
+					..Default::default()
+				},
+				|ui| {
+					assert!(ui.ctx().egui_wants_keyboard_input());
+					assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 0);
+					ui.add(egui::TextEdit::singleline(&mut draft).id(text_id));
+				},
+			)
+			.drop_without_applying_deltas();
 	}
 
 	#[test]
