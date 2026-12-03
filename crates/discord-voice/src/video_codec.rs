@@ -72,7 +72,7 @@ impl Codec {
 		#[cfg(target_os = "windows")]
 		{
 			static AVAILABLE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-				std::panic::catch_unwind(|| crate::video_encode::windows::Encoder::probe_av1())
+				std::panic::catch_unwind(crate::video_encode::windows::Encoder::probe_av1)
 					.unwrap_or(false)
 			});
 			*AVAILABLE

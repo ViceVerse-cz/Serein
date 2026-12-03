@@ -544,9 +544,18 @@ mod tests {
 
 		assert!(validate_encoded(&valid, valid.len() - 1).is_none());
 		assert!(validate_encoded(&[0x32, 1, 0x10], 16).is_none());
+		// A frame with no payload is not a complete temporal unit.
+		assert!(validate_encoded(&[0x0a, 3, 0x0a, 0x0b, 0x77, 0x32, 0], 16).is_none());
 		let mut metadata = valid.clone();
 		metadata.extend_from_slice(&[0x2a, 1, 0]);
 		assert!(validate_encoded(&metadata, metadata.len()).is_none());
 		assert!(validate_encoded(&[0x32, 4, 0x10], 16).is_none());
+		// A keyframe's sequence header must come first, and an inter frame needs none.
+		let mut late_sequence = vec![0x32, 1, 0x10];
+		late_sequence.extend_from_slice(&valid);
+		assert!(validate_encoded(&late_sequence, late_sequence.len()).is_none());
+		let inter = [0x32, 1, 0x30];
+		let info = validate_encoded(&inter, inter.len()).unwrap();
+		assert!(!info.keyframe && !info.sequence);
 	}
 }
