@@ -93,6 +93,7 @@ impl Settings {
 			time_format: ui.time_format,
 			diagnostics_log: ui.diagnostics_log,
 			setup_done: !ui.setup_pending,
+			network_bypass: ui.network_bypass.clone(),
 			grouped_plugins: ui.extensions.grouped().iter().cloned().collect(),
 			plugin_bar_left: ui.extensions.bar_left,
 		};
@@ -156,6 +157,8 @@ impl Settings {
 		ui.image_cache = value.image_cache;
 		ui.time_format = value.time_format;
 		ui.diagnostics_log = value.diagnostics_log;
+		ui.network_bypass = value.network_bypass.clone();
+		ui.network_draft = value.network_bypass.clone();
 		ui.extensions
 			.set_grouped(value.grouped_plugins.iter().cloned().collect());
 		ui.extensions.bar_left = value.plugin_bar_left;

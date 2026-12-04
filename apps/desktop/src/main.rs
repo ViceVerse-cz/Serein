@@ -36,6 +36,7 @@ mod gpu_video;
 mod group_icon;
 mod interaction_uploads;
 mod native_login;
+mod network;
 mod notification_runtime;
 mod notification_sounds;
 #[cfg(feature = "demo")]
@@ -1087,7 +1088,9 @@ impl SessionEnd {
 type MonitorKey = (Option<egui::Rect>, Option<f32>, Option<egui::Vec2>, bool);
 struct Desktop {
 	proxy_auth: proxy_auth::Authentication,
-	api_proxy: tokio::sync::watch::Sender<Option<discord_api::proxy::ApiProxy>>,
+	network: network::Network,
+	/// The removed API Proxy plugin's route was migrated; its folder goes once that is saved.
+	legacy_proxy_pending: bool,
 	extensions: extension_bridge::Bridge,
 	/// Plugin start-screen playback; its textures exist only while that screen shows.
 	start_screen: ui::StartScreenView,
@@ -2076,6 +2079,34 @@ impl Desktop {
 		}
 		messaging.minimize_to_tray = tray_setting.enabled;
 		app_settings.apply(&mut messaging);
+		let mut legacy_proxy_pending = false;
+		if !demo {
+			// The removed API Proxy plugin's saved route becomes the native setting once. Only
+			// with readable preferences: otherwise the saver refuses to write it back.
+			// The plugin's folder stays until the native save is acknowledged.
+			if app_settings.loaded {
+				match network::legacy_plugin_route() {
+					Ok(Some(migrated))
+						if messaging.network_bypass == model::NetworkBypass::default() =>
+					{
+						messaging.network_bypass = migrated.clone();
+						messaging.network_draft = migrated;
+						legacy_proxy_pending = true;
+					}
+					// An unreadable route is kept for a later start rather than lost.
+					Err(()) => {}
+					Ok(_) => network::remove_legacy_plugin(),
+				}
+			}
+			// Until the first frame publishes the configured route, Discord REST waits and
+			// other connections fail rather than going direct.
+			if messaging.network_bypass.mode != model::NetworkBypassMode::Direct {
+				client_core::network_bypass::publish(
+					client_core::network_bypass::Route::Unavailable,
+					false,
+				);
+			}
+		}
 		#[cfg(feature = "demo")]
 		if demo {
 			// Fixtures never show first-run setup unless a capture asks for it.
@@ -2768,7 +2799,8 @@ impl Desktop {
 		};
 		Ok(Self {
 			proxy_auth: proxy_auth::Authentication::default(),
-			api_proxy: tokio::sync::watch::channel(None).0,
+			network: network::Network::default(),
+			legacy_proxy_pending,
 			extensions: extension_bridge::Bridge::default(),
 			start_screen: ui::StartScreenView::default(),
 			extension_close_pending: false,
@@ -3194,6 +3226,16 @@ impl Desktop {
 			self.app_settings
 				.save(self.cache.as_ref(), self.state.generation),
 		);
+		let saved = &self.app_settings.state;
+		if self.legacy_proxy_pending
+			&& !saved.dirty
+			&& !saved.saving
+			&& !saved.failed
+			&& self.app_settings.current.network_bypass == self.messaging.network_bypass
+		{
+			self.legacy_proxy_pending = false;
+			network::remove_legacy_plugin();
+		}
 	}
 	fn accept_font(&mut self, ctx: &egui::Context, result: &font_import::Selected) {
 		self.messaging.custom_font.busy = false;
@@ -6584,22 +6626,14 @@ impl eframe::App for Desktop {
 			&self.window,
 			self.fixture_only,
 		);
-		if self.extensions.api_proxy_ready() {
-			let route = self.proxy_auth.tick(
-				self.extensions.api_proxy(),
-				&mut self.messaging.extensions.proxy_auth,
-				&self.runtime,
+		if !self.fixture_only {
+			let (auth, runtime) = (&mut self.proxy_auth, &self.runtime);
+			self.network.tick(
+				&mut self.messaging,
+				runtime.handle(),
 				ctx,
-				self.fixture_only,
+				|endpoint, form| auth.tick(endpoint, form, runtime, ctx, false),
 			);
-			self.api_proxy.send_if_modified(|current| {
-				if *current == route {
-					false
-				} else {
-					*current = route;
-					true
-				}
-			});
 		}
 		self.sync_customization(ctx);
 		#[cfg(feature = "demo")]
@@ -7330,7 +7364,6 @@ impl eframe::App for Desktop {
 				&self.window,
 				&ctx,
 				!self.fixture_only && !self.confirming_close && !self.confirming_logout,
-				self.api_proxy.borrow().as_ref(),
 			) {
 				commands.push(command);
 			}

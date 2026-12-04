@@ -22,9 +22,6 @@ mod profile_edit;
 mod restrictions;
 #[cfg(debug_assertions)]
 pub use profile_edit::debug_profile_board_request_check;
-pub mod proxy;
-#[cfg(test)]
-mod proxy_tests;
 pub mod rpc;
 mod server_actions;
 mod server_admin;
@@ -114,9 +111,8 @@ pub fn api_base() -> &'static str {
 pub struct DiscordApi {
 	interaction_session: std::sync::Mutex<Option<zeroize::Zeroizing<String>>>,
 	ack_token: Mutex<zeroize::Zeroizing<Option<String>>>,
-	client: Client,
 	proxy: Mutex<ProxyState>,
-	upload_client: tokio::sync::OnceCell<Client>,
+	upload_client: std::sync::Mutex<client_core::network_bypass::RoutedClient>,
 	/// At most one attachment send waits on a user-solved challenge.
 	upload_verification: std::sync::Mutex<Option<upload::Waiting>>,
 	secret: Arc<SessionSecret>,
@@ -135,39 +131,37 @@ pub struct DiscordApi {
 	#[cfg(test)]
 	timeout_clock: std::sync::Mutex<Option<std::sync::Arc<dyn Fn() -> i64 + Send + Sync>>>,
 }
+/// Discord REST follows Serein's published route and waits while it is not ready, so a
+/// credentialed proxy never races ahead on a connection without its credentials.
 struct ProxyState {
-	receiver: tokio::sync::watch::Receiver<Option<proxy::ApiProxy>>,
-	cached: Option<(proxy::ApiProxy, Client)>,
+	receiver: tokio::sync::watch::Receiver<Arc<client_core::network_bypass::Snapshot>>,
+	client: client_core::network_bypass::RoutedClient,
 }
 
 impl ProxyState {
-	/// The client for the configured route, waiting until a route is configured.
-	async fn client(&mut self, direct: &Client) -> Result<Client, Failure> {
-		let route = loop {
-			let current = self.receiver.borrow_and_update().clone();
-			if let Some(route) = current {
-				break route;
+	fn new() -> Self {
+		Self {
+			receiver: client_core::network_bypass::subscribe(),
+			client: client_core::network_bypass::RoutedClient::default(),
+		}
+	}
+	fn ready(&self) -> bool {
+		self.receiver.borrow().ready
+	}
+	/// The client for the published route, waiting until the route is ready.
+	async fn client(&mut self) -> Result<Client, Failure> {
+		// Build from the very snapshot that was ready, not a later one.
+		let snapshot = loop {
+			let snapshot = self.receiver.borrow_and_update().clone();
+			if snapshot.ready {
+				break snapshot;
 			}
-			self.cached = None;
 			self.receiver
 				.changed()
 				.await
-				.map_err(|_| Failure::ProtocolAt("API proxy configuration unavailable"))?;
+				.map_err(|_| Failure::ProtocolAt("Network route unavailable"))?;
 		};
-		if let Some((previous, client)) = &self.cached
-			&& previous == &route
-		{
-			return Ok(client.clone());
-		}
-		// Drop the old route first: invalid configuration must never reuse a direct connection.
-		self.cached = None;
-		let client = if route == proxy::ApiProxy::Direct {
-			direct.clone()
-		} else {
-			api_client(&route)?
-		};
-		self.cached = Some((route, client.clone()));
-		Ok(client)
+		self.client.get_for(&snapshot, api_client)
 	}
 }
 /// Asks Discord for this device's installation ID and keeps it. Best effort and bounded.
@@ -217,12 +211,10 @@ const MAX_APP_PAGE: usize = 1024 * 1024;
 /// (the number moved by about 1,300 in a day). The desktop client gets its own from this
 /// document; the request carries a page load's headers and no credential. A cold start's
 /// exact headers are unverified: the recording was a reload. Best effort and bounded.
-async fn read_build_number(route: &proxy::ApiProxy) {
+async fn read_build_number() {
 	static READ: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 	READ.get_or_init(|| async {
 		// Tests stay offline and keep the built-in number.
-		#[cfg(test)]
-		let _ = route;
 		#[cfg(not(test))]
 		{
 			let fetch = async {
@@ -230,9 +222,7 @@ async fn read_build_number(route: &proxy::ApiProxy) {
 					.redirect(wreq::redirect::Policy::none())
 					.retry(wreq::retry::Policy::never())
 					.cookie_provider(device::store().clone());
-				let response = route
-					.client_builder(builder)
-					.ok()?
+				let response = client_core::network_bypass::apply_to_builder(builder)
 					.build()
 					.ok()?
 					.get(APP_PAGE)
@@ -286,11 +276,10 @@ async fn read_build_number(route: &proxy::ApiProxy) {
 }
 /// Learns the current web build before a session's REST client is built and its Gateway
 /// identifies, so both report it from their first request; see [`read_build_number`].
-pub async fn ensure_build_number(routes: &tokio::sync::watch::Receiver<Option<proxy::ApiProxy>>) {
-	// Without a route yet the read could only wait; a later session makes it instead.
-	let route = routes.borrow().clone();
-	if let Some(route) = route {
-		read_build_number(&route).await;
+pub async fn ensure_build_number() {
+	// Without a ready route the read could only wait; a later session makes it instead.
+	if client_core::network_bypass::current().ready {
+		read_build_number().await;
 	}
 }
 /// Puts the identity as it is now on `request`. A client's default headers hold it as it was
@@ -472,7 +461,7 @@ pub(crate) fn browser_transport(builder: wreq::ClientBuilder) -> wreq::ClientBui
 		.emulation(client_core::fingerprint::emulation())
 		.user_agent(client_core::fingerprint::user_agent())
 }
-fn api_client(route: &proxy::ApiProxy) -> Result<Client, Failure> {
+fn api_client(route: &client_core::network_bypass::Route) -> Result<Client, Failure> {
 	let builder = browser_transport(Client::builder())
 		.redirect(wreq::redirect::Policy::none())
 		// Keep writes single-attempt, including attachment slot allocation.
@@ -481,39 +470,23 @@ fn api_client(route: &proxy::ApiProxy) -> Result<Client, Failure> {
 		.connect_timeout(Duration::from_secs(10))
 		.default_headers(fingerprint_headers()?)
 		.cookie_provider(device::store().clone());
-	route
-		.client_builder(builder)
-		.map_err(Failure::ProtocolAt)?
+	client_core::network_bypass::apply_route(builder, route)
 		.build()
-		.map_err(|_| Failure::ProtocolAt("API proxy connection unavailable"))
+		.map_err(|_| Failure::ProtocolAt("Network route unavailable"))
 }
 /// How long a profile card waits for its optional board-game names and collectible artwork;
 /// a card without them is still complete, so it opens rather than waiting on a slow read.
 /// Matches the badge catalog wait it runs beside, so it adds no latency of its own.
 const PROFILE_EXTRAS: Duration = Duration::from_secs(2);
 impl DiscordApi {
+	/// Requests follow Serein's published network route and wait while it is not ready.
 	pub fn new(secret: Arc<SessionSecret>) -> Result<Self, Failure> {
-		Self::with_proxy(
-			secret,
-			tokio::sync::watch::channel(Some(proxy::ApiProxy::Direct)).1,
-		)
-	}
-	/// None waits for extension configuration; requests never race ahead using a direct route.
-	pub fn with_proxy(
-		secret: Arc<SessionSecret>,
-		receiver: tokio::sync::watch::Receiver<Option<proxy::ApiProxy>>,
-	) -> Result<Self, Failure> {
-		let client = api_client(&proxy::ApiProxy::Direct)?;
 		Ok(Self {
 			interaction_session: std::sync::Mutex::new(None),
-			upload_client: tokio::sync::OnceCell::new(),
+			upload_client: std::sync::Mutex::default(),
 			upload_verification: std::sync::Mutex::new(None),
 			ack_token: Mutex::new(zeroize::Zeroizing::new(None)),
-			client,
-			proxy: Mutex::new(ProxyState {
-				receiver,
-				cached: None,
-			}),
+			proxy: Mutex::new(ProxyState::new()),
 			secret,
 			cooldown: Mutex::new(Instant::now()),
 			admission: admission::Admission::default(),
@@ -538,7 +511,7 @@ impl DiscordApi {
 		static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 		// Without a route yet the request could only wait; a later connection asks instead.
 		if client_core::fingerprint::installation_id().is_some()
-			|| self.proxy.lock().await.receiver.borrow().is_none()
+			|| !self.proxy.lock().await.ready()
 			|| ASKED.swap(true, std::sync::atomic::Ordering::Relaxed)
 		{
 			return;
@@ -553,7 +526,7 @@ impl DiscordApi {
 	}
 	/// Credential-free client snapshot for Discord REST; authorization is added per request.
 	pub async fn rest_client(&self) -> Result<Client, Failure> {
-		self.proxy.lock().await.client(&self.client).await
+		self.proxy.lock().await.client().await
 	}
 	/// A block page or unreadable 429 holds every request for at least a minute. A 429 is a
 	/// documented transient rate limit, so only a 403 block ends authenticated traffic.

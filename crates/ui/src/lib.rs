@@ -470,6 +470,19 @@ pub struct MessagingUi {
 	pub steady_refresh_prompted: bool,
 	/// Adapter currently in use, shown next to the preference for bug reports.
 	pub gpu_adapter: String,
+	/// Applied device-local proxy and DPI bypass settings; saved with app preferences.
+	pub network_bypass: model::NetworkBypass,
+	/// Settings > Network edits these until Apply.
+	pub network_draft: model::NetworkBypass,
+	/// Set by Apply; the desktop validates the draft and applies it.
+	pub network_apply: bool,
+	/// Fluent ID of why the last Apply was rejected or routing is unavailable.
+	pub network_error: Option<&'static str>,
+	/// Latest Auto check.
+	pub network_probe: Option<model::network_bypass::Probe>,
+	/// Set by "Check again".
+	pub network_recheck: bool,
+	pub network_auth: crate::proxy_auth::Form,
 	pub reading_status: &'static str,
 	pub reading_save_requested: bool,
 	pub minimize_to_tray: bool,

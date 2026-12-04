@@ -89,7 +89,6 @@ impl Desktop {
 			self.state.generation,
 			self.state.user.as_ref().map(|u| u.id),
 			self.account_presences.clone(),
-			self.api_proxy.subscribe(),
 			ctx.clone(),
 		));
 	}
