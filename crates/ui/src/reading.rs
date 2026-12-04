@@ -8,6 +8,12 @@ impl MessagingUi {
 		self.hide_server_list = hidden;
 	}
 
+	/// Whether the rail is hidden this frame. The folder settings dialog is drawn with the rail,
+	/// so an open one keeps the rail until it closes; the rail then hides by itself.
+	pub(super) fn server_list_hidden(&self) -> bool {
+		self.hide_server_list && !self.folder_editor_open()
+	}
+
 	pub fn apply_reading_preferences(&mut self, ctx: &egui::Context, value: ReadingPreferences) {
 		if !value.is_valid() {
 			return;

@@ -2728,7 +2728,7 @@ impl MessagingUi {
 				));
 				ui.horizontal_centered(|ui| {
 					if let Some(guild) = self.guild {
-						if self.hide_server_list {
+						if self.server_list_hidden() {
 							self.home_button(ui, state, commands, on_banner);
 						}
 						self.server_menu.header(ui, state, guild, title, on_banner);
@@ -6029,7 +6029,7 @@ impl MessagingUi {
 		// span both, like Discord's bottom-left user pill.
 		// A hidden rail gives its width to the list: the column, and the account card that spans
 		// it, keep their width, and the saved list width means the same in both states.
-		let hidden = self.hide_server_list;
+		let hidden = self.server_list_hidden();
 		let rail = notifications::RAIL_WIDTH;
 		let sidebar_max = self.prepare_reading_sidebar(ui, "navigation", rail);
 		// See-through chrome paints each section once; a shared column coat would stack under

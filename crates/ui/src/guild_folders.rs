@@ -412,6 +412,10 @@ impl MessagingUi {
 			});
 	}
 
+	pub(super) fn folder_editor_open(&self) -> bool {
+		self.folder_ui.editor.is_some()
+	}
+
 	/// Loads the account's server folders when they are missing or Discord reported a change.
 	/// Runs with the rail hidden too, because Previous/Next Server follow the folder order.
 	pub(super) fn request_guild_folders(&self, state: &mut State, commands: &mut Vec<Command>) {
@@ -1148,6 +1152,18 @@ mod tests {
 		folders.toggle(3, true);
 		assert!(folders.expanded.is_empty());
 		assert_eq!(folders.closing, [1, 2, 3].into());
+	}
+
+	/// The folder settings dialog is drawn with the rail, so hiding the rail waits for it.
+	#[test]
+	fn an_open_folder_dialog_keeps_the_server_list_until_it_closes() {
+		let mut view = MessagingUi::default();
+		view.folder_ui.editor = Some((7, "Synthetic folder".into(), [1, 2, 3]));
+		view.set_server_list_hidden(true);
+		assert!(view.hide_server_list, "the choice is kept");
+		assert!(!view.server_list_hidden());
+		view.folder_ui.editor = None;
+		assert!(view.server_list_hidden());
 	}
 
 	fn readable_guild_state() -> State {
