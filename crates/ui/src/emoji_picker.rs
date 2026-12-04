@@ -419,6 +419,8 @@ pub(crate) struct Picker {
 	pub hide_nitro_emojis: bool,
 	/// Device preference: resting on the GIF button loads the picker home before it opens.
 	pub preload: bool,
+	/// Device preference: composer popout width, dragged from its left edge like Discord.
+	pub width: u16,
 	stickers: crate::stickers::Browser,
 	reaction: Option<(Target, egui::Rect, egui::Id)>,
 	// ponytail: session-only usage; persist if cross-launch favorites are needed.
@@ -448,6 +450,7 @@ impl Default for Picker {
 		Self {
 			hide_nitro_emojis: false,
 			preload: false,
+			width: WIDTH as u16,
 			stickers: crate::stickers::Browser::default(),
 			reaction: None,
 			frequent: Vec::with_capacity(32),
@@ -474,6 +477,16 @@ impl Default for Picker {
 const GIF_DEBOUNCE: f64 = 0.3;
 
 impl Picker {
+	fn popup_id(&self) -> egui::Id {
+		egui::Id::unique(("emoji-picker", self.reaction.map(|(target, _, _)| target)))
+	}
+
+	/// True while the popout's left-edge grip is dragged, which needs the cursor position
+	/// outside the window too.
+	pub(crate) fn resizing(&self, ctx: &egui::Context) -> bool {
+		ctx.is_being_dragged(self.popup_id().with("resize"))
+	}
+
 	/// The same bundled Unicode catalog and cells, without composer or network actions.
 	pub(crate) fn unicode_button(&mut self, ui: &mut egui::Ui, selected: &mut Option<String>) {
 		self.unicode_button_with(ui, selected, true);
@@ -1131,7 +1144,19 @@ impl Picker {
 			self.server = None;
 		}
 		let bounds = ui.ctx().content_rect().shrink(8.0);
-		let width = WIDTH.min(bounds.width());
+		// Reaction and form-field popouts stay compact; the composer popout drags wider.
+		let resizable = self.reaction.is_none();
+		let min_width = f32::from(*model::ReadingPreferences::PICKER_WIDTH_RANGE.start());
+		// Discord stretches the popout across the whole window, over the channel sidebar and
+		// the member list; only the window bounds limit it, not the chat column. It grows left
+		// from the trigger, and once the window's left edge stops it, it grows right past the
+		// trigger, as a popout kept on screen does.
+		let room = bounds.width();
+		let width = if resizable {
+			f32::from(self.width).max(min_width).min(room)
+		} else {
+			WIDTH.min(bounds.width())
+		};
 		let height = HEIGHT.min(bounds.height());
 		let clearable = match self.reaction {
 			Some((Target::Choose { clearable }, _, _)) => Some(clearable),
@@ -1162,6 +1187,7 @@ impl Picker {
 			)
 		};
 		let mut selected: Option<Pick> = None;
+		let mut resize_handle = egui::Rect::NOTHING;
 		let mut used = None;
 		let mut gif_action: Option<GifAction> = None;
 		let mut hovered: Option<(Option<egui::Image<'static>>, String, String)> = None;
@@ -1199,8 +1225,7 @@ impl Picker {
 		{
 			commands.push(command);
 		}
-		let popup_id =
-			egui::Id::unique(("emoji-picker", self.reaction.map(|(target, _, _)| target)));
+		let popup_id = self.popup_id();
 		let area = egui::Area::new(popup_id)
 			.kind(egui::UiKind::Popup)
 			.enabled(ui.is_enabled())
@@ -2050,6 +2075,83 @@ impl Picker {
 								}
 							},
 						);
+						// Discord's left-edge grip: drag sideways to widen the popout.
+						// Straddle the visible border so hovering the edge itself grabs it.
+						if resizable {
+							let handle = egui::Rect::from_min_size(
+								egui::pos2(rect.left() - 4.0, rect.top()),
+								egui::vec2(12.0, height),
+							);
+							resize_handle = handle;
+							let response =
+								ui.interact(handle, popup_id.with("resize"), egui::Sense::drag());
+							// Travel counts from the press origin, not the frame's latest
+							// position, which may include travel made before or after the
+							// press in the same frame.
+							let anchor_id = popup_id.with("resize-anchor");
+							if response.drag_started() {
+								let origin = ui
+									.input(|input| input.pointer.press_origin())
+									.or_else(|| response.interact_pointer_pos());
+								ui.data_mut(|data| {
+									data.insert_temp(anchor_id, (width, origin, false))
+								});
+							}
+							// A window narrower than the default must not write an
+							// out-of-range preference; the display clamps separately.
+							if (response.dragged() || response.drag_stopped())
+								&& room >= min_width
+								&& let Some((start, Some(origin), moved)) = ui.data(|data| {
+									data.get_temp::<(f32, Option<egui::Pos2>, bool)>(anchor_id)
+								}) {
+								// The release ends the drag: a move after it in the same
+								// frame is not travel.
+								let release = ui.input(|input| {
+									input.events.iter().find_map(|event| match event {
+										egui::Event::PointerButton {
+											pos,
+											button: egui::PointerButton::Primary,
+											pressed: false,
+											..
+										} => Some(*pos),
+										_ => None,
+									})
+								});
+								if let Some(pos) =
+									release.or_else(|| response.interact_pointer_pos())
+								{
+									let travel = pos.x - origin.x;
+									// A press without travel keeps a saved width the window clamps.
+									let moved = moved || travel != 0.0;
+									ui.data_mut(|data| {
+										data.insert_temp(anchor_id, (start, Some(origin), moved));
+									});
+									if moved {
+										// Rounded, not truncated, so a slow drag still moves the edge.
+										self.width =
+											(start - travel).clamp(min_width, room).round() as u16;
+									}
+								}
+							}
+							if response.hovered() || response.dragged() {
+								ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+								ui.painter().rect_filled(
+									egui::Rect::from_min_size(
+										egui::pos2(rect.left() + 1.0, rect.top() + 8.0),
+										egui::vec2(2.0, height - 16.0),
+									),
+									1,
+									colors.border,
+								);
+							}
+							response.widget_info(|| {
+								egui::WidgetInfo::labeled(
+									egui::Role::Button,
+									true,
+									crate::i18n::translate("emoji-picker-popup-drag-to-resize"),
+								)
+							});
+						}
 					});
 			});
 		if clearable.is_some() && ui.layer_id().order == area.response.layer_id.order {
@@ -2083,14 +2185,20 @@ impl Picker {
 			Some(GifAction::Send(url)) => selected = Some(Pick::Send(url)),
 			None => {}
 		}
-		// Click anywhere outside the popout (except the triggers) dismisses it.
+		// Click anywhere outside the popout (except the triggers and grip) dismisses it.
 		let clicked_outside = ui.input(|i| {
+			// The press origin, not the latest position: a press on the grip may move off it
+			// before the frame ends.
 			i.pointer.any_pressed()
-				&& i.pointer.interact_pos().is_some_and(|pos| {
-					!area.response.rect.contains(pos)
-						&& !trigger.rect.contains(pos)
-						&& gif_trigger.is_none_or(|trigger| !trigger.rect.contains(pos))
-				})
+				&& i.pointer
+					.press_origin()
+					.or(i.pointer.interact_pos())
+					.is_some_and(|pos| {
+						!area.response.rect.contains(pos)
+							&& !resize_handle.contains(pos)
+							&& !trigger.rect.contains(pos)
+							&& gif_trigger.is_none_or(|trigger| !trigger.rect.contains(pos))
+					})
 		});
 		// Shift keeps the popout open for another emoji or reaction, like Discord.
 		let keep = matches!(selected, Some(Pick::Insert(_) | Pick::React(..)))
@@ -2336,6 +2444,13 @@ const WIDTH: f32 = 424.0;
 const HEIGHT: f32 = 476.0;
 const TILE_GAP: f32 = 8.0;
 const TILE_HEIGHT: f32 = 92.0;
+
+/// Columns of roughly default-size tiles that fit `width`, like Discord; the two-column
+/// default is the minimum. The body is inset 16 px per side, so the default column is 192 px.
+fn gif_columns(width: f32) -> usize {
+	let base = (WIDTH - 32.0 - TILE_GAP) / 2.0;
+	(((width + TILE_GAP) / (base + TILE_GAP)).round() as usize).max(2)
+}
 /// Category tiles shown while trending loads, a typical category count.
 const CATEGORY_PLACEHOLDERS: usize = 8;
 
@@ -2363,13 +2478,20 @@ fn status_row(ui: &mut egui::Ui, colors: &crate::design::Palette, text: &str) {
 /// of them or the rows that fit the view. Results vary in height, so every placeholder stands
 /// at the home tile height. `label` is a locale key.
 fn gif_placeholder(ui: &mut egui::Ui, label: &str, count: Option<usize>) {
+	let columns = gif_columns(ui.available_width());
 	let count = count.unwrap_or_else(|| {
-		2 * crate::skeleton::fitting_count(ui.available_height(), TILE_HEIGHT + TILE_GAP, TILE_GAP)
+		columns
+			* crate::skeleton::fitting_count(
+				ui.available_height(),
+				TILE_HEIGHT + TILE_GAP,
+				TILE_GAP,
+			)
 	});
+	let column = (ui.available_width() - (columns - 1) as f32 * TILE_GAP) / columns as f32;
 	crate::skeleton::tiles(
 		ui,
 		&crate::i18n::translate(label),
-		egui::vec2((ui.available_width() - TILE_GAP) / 2.0, TILE_HEIGHT),
+		egui::vec2(column, TILE_HEIGHT),
 		TILE_GAP,
 		count,
 	);
@@ -2503,7 +2625,8 @@ fn gif_home(
 	let loading = categories.is_empty() && trending.is_some_and(|view| view.loading);
 	// Placeholder tiles stand in for the categories until they arrive.
 	let placeholders = if loading { CATEGORY_PLACEHOLDERS } else { 0 };
-	let rows = 1 + (categories.len() + placeholders).div_ceil(2);
+	let columns = gif_columns(ui.available_width());
+	let rows = (2 + categories.len() + placeholders).div_ceil(columns);
 	let status_row = failed.is_some();
 	let tiles_height = rows as f32 * TILE_HEIGHT + (rows.saturating_sub(1)) as f32 * TILE_GAP;
 	let total = tiles_height + 8.0 + if status_row { TILE_GAP + 40.0 } else { 0.0 };
@@ -2512,14 +2635,14 @@ fn gif_home(
 		.auto_shrink([false, false])
 		.show(ui, |ui| {
 			let width = ui.available_width();
-			let column = (width - TILE_GAP) / 2.0;
+			let column = (width - (columns - 1) as f32 * TILE_GAP) / columns as f32;
 			// Prefetch artwork one row ahead of the viewport so scrolling stays smooth.
 			let load_rect = ui
 				.clip_rect()
 				.expand2(egui::vec2(0.0, TILE_HEIGHT + TILE_GAP));
 			let (area, _) = ui.allocate_exact_size(egui::vec2(width, total), egui::Sense::hover());
 			let cell = |index: usize| {
-				let (col, row) = (index % 2, index / 2);
+				let (col, row) = (index % columns, index / columns);
 				egui::Rect::from_min_size(
 					egui::pos2(
 						area.left() + col as f32 * (column + TILE_GAP),
@@ -2601,17 +2724,24 @@ fn gif_home(
 				);
 			}
 			if loading {
-				let placeholder = egui::Rect::from_min_max(
-					cell(2).min,
-					egui::pos2(area.right(), area.top() + tiles_height),
-				);
-				ui.scope_builder(egui::UiBuilder::new().max_rect(placeholder), |ui| {
-					gif_placeholder(
-						ui,
-						"emoji-picker-gif-home-loading-trending-categories",
-						Some(placeholders),
-					);
-				});
+				// Placeholder tiles sit in the same cells the loaded categories will use.
+				let fill = crate::skeleton::fill(ui);
+				let mut span = egui::Rect::NOTHING;
+				for index in 2..2 + placeholders {
+					let rect = cell(index);
+					span = span.union(rect);
+					if ui.is_rect_visible(rect) {
+						ui.painter().rect_filled(rect, 8, fill);
+					}
+				}
+				let label =
+					crate::i18n::translate("emoji-picker-gif-home-loading-trending-categories");
+				ui.interact(
+					span,
+					ui.scope_id().with("gif-home-loading"),
+					egui::Sense::hover(),
+				)
+				.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, false, label.clone()));
 			}
 		});
 	if retry {
@@ -2620,7 +2750,7 @@ fn gif_home(
 	chosen.map(Ok)
 }
 
-/// Two-column masonry of static previews; the star toggles a favorite, a click sends.
+/// Masonry of static previews, one column per `gif_columns`; the star toggles a favorite, a click sends.
 #[allow(clippy::too_many_arguments)]
 fn gif_grid(
 	ui: &mut egui::Ui,
@@ -2638,19 +2768,24 @@ fn gif_grid(
 		.auto_shrink([false, false])
 		.show(ui, |ui| {
 			let width = ui.available_width();
-			let column = (width - TILE_GAP) / 2.0;
+			let columns = gif_columns(width);
+			let column = (width - (columns - 1) as f32 * TILE_GAP) / columns as f32;
 			// Prefetch artwork one row ahead of the viewport so scrolling stays smooth.
 			let load_rect = ui.clip_rect().expand2(egui::vec2(0.0, 320.0));
-			let mut heights = [0.0f32; 2];
+			let mut heights = vec![0.0f32; columns];
 			let mut placed = Vec::with_capacity(gifs.len());
 			for gif in gifs {
 				let height =
 					(column * gif.height as f32 / gif.width.max(1) as f32).clamp(64.0, 320.0);
-				let col = if heights[1] < heights[0] { 1 } else { 0 };
+				let col = heights
+					.iter()
+					.enumerate()
+					.min_by(|(_, a), (_, b)| a.total_cmp(b))
+					.map_or(0, |(index, _)| index);
 				placed.push((col, heights[col], height));
 				heights[col] += height + TILE_GAP;
 			}
-			let total = heights[0].max(heights[1]).max(1.0);
+			let total = heights.iter().copied().fold(1.0f32, f32::max);
 			let (area, _) = ui.allocate_exact_size(egui::vec2(width, total), egui::Sense::hover());
 			for (gif, (col, y, height)) in gifs.iter().zip(placed) {
 				let rect = egui::Rect::from_min_size(
@@ -3215,6 +3350,272 @@ mod tests {
 		assert!(
 			matches!(frame(vec![click(tile, false)]).1, Some(GifAction::Send(url)) if url == gif.url)
 		);
+	}
+
+	#[test]
+	fn picker_left_edge_drag_widens_the_popout_and_adds_gif_columns() {
+		let ctx = egui::Context::default();
+		let mut state = test_support::demo_state();
+		let channel = state.selected.unwrap();
+		let favorites: Vec<_> = (0..8)
+			.map(|index| model::Gif {
+				id: format!("resize-{index}"),
+				title: String::new(),
+				url: format!("https://tenor.com/view/resize-{index}"),
+				preview: format!(
+					"https://media.discordapp.net/attachments/111/222/resize-{index}.gif"
+				),
+				width: 300,
+				height: 200,
+			})
+			.collect();
+		state.restore_gif_favorites(favorites);
+		let mut picker = Picker {
+			open: true,
+			focus: true,
+			channel: Some(channel),
+			generation: state.generation,
+			tab: Tab::Gifs,
+			gif_section: GifSection::Favorites,
+			..Picker::default()
+		};
+		let mut avatars = Avatars::default();
+		let mut commands = Vec::new();
+		let mut time = 0.0;
+		let to = egui::Event::PointerMoved;
+		let at = |x| egui::pos2(x, 200.0);
+		let button = |pos, pressed| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		let press = |pos| button(pos, true);
+		let release = |pos| button(pos, false);
+		let mut frame = |picker: &mut Picker, events| {
+			let mut fill = egui::Color32::TRANSPARENT;
+			time += 0.5;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					time: Some(time),
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(1200.0, 800.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					fill = crate::design::palette(ui).raised;
+					// The trigger ends the composer row short of the window's right edge.
+					ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+						ui.add_space(200.0);
+						picker.show(ui, &mut state, channel, &mut avatars, &mut commands);
+					});
+				},
+			);
+			// Placeholder tiles paint as raised rounded rects; their left edges are the columns.
+			let mut columns = Vec::new();
+			fn tile_lefts(shape: &egui::Shape, fill: egui::Color32, out: &mut Vec<f32>) {
+				match shape {
+					egui::Shape::Rect(rect)
+						if rect.fill == fill
+							&& rect.rect.width() > 50.0
+							&& rect.rect.height() >= 64.0 =>
+					{
+						out.push(rect.rect.left());
+					}
+					egui::Shape::Vec(shapes) => {
+						for shape in shapes {
+							tile_lefts(shape, fill, out);
+						}
+					}
+					_ => {}
+				}
+			}
+			for clipped in &output.shapes {
+				tile_lefts(&clipped.shape, fill, &mut columns);
+			}
+			let cursor = output.platform_output.cursor_icon;
+			output.drop_without_applying_deltas();
+			columns.sort_by(f32::total_cmp);
+			columns.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+			(columns.len(), cursor)
+		};
+		let drag = |from: egui::Pos2, moves: &[egui::Pos2]| {
+			// Move onto the grip before pressing, like a real pointer: the press frame
+			// must carry no travel delta from the previous drag's release position.
+			let mut frames = vec![vec![to(from)], vec![press(from)]];
+			for &pos in moves {
+				frames.push(vec![to(pos)]);
+			}
+			frames.push(vec![release(*moves.last().unwrap())]);
+			frames
+		};
+		// The trigger's right edge at x = 1000 anchors the popout. Wider than the 992 points
+		// left of it, the popout stops at the window edge at x = 8 and grows right past the
+		// trigger, up to the 1184-point window. The grip sits just inside the left edge.
+		let grip = |picker: &Picker| {
+			at((1000.0 - f32::from(picker.width).clamp(424.0, 1184.0)).max(8.0) + 4.0)
+		};
+		let by = |from: egui::Pos2, dx: f32| at(from.x + dx);
+		frame(&mut picker, vec![]);
+		let default_cols = frame(&mut picker, vec![]).0;
+		assert_eq!(default_cols, 2, "the default is the two-column minimum");
+		// Arriving from elsewhere and pressing in the same frame must not count
+		// the approach as drag travel.
+		let g = grip(&picker);
+		frame(&mut picker, vec![to(by(g, 100.0))]);
+		frame(&mut picker, vec![to(g), press(g)]);
+		assert_eq!(picker.width, 424, "the approach is not drag travel");
+		frame(&mut picker, vec![to(by(g, -200.0))]);
+		assert_eq!(picker.width, 624, "travel after the press still resizes");
+		assert!(
+			picker.resizing(&ctx),
+			"a resize tracks the cursor outside the window"
+		);
+		frame(&mut picker, vec![to(g)]);
+		assert_eq!(
+			picker.width, 424,
+			"returning to the press origin restores it"
+		);
+		frame(&mut picker, vec![release(g)]);
+		assert!(!picker.resizing(&ctx));
+		// Hovering the grip advertises the resize cursor. The window constraint places the
+		// popout by its previous size, so the grip settles a frame after the shrink.
+		frame(&mut picker, vec![]);
+		let (_, cursor) = frame(&mut picker, vec![to(g)]);
+		assert_eq!(cursor, egui::CursorIcon::ResizeHorizontal);
+		// A move and the release in the same frame still applies the final move.
+		for events in [vec![to(g)], vec![press(g)]] {
+			frame(&mut picker, events);
+		}
+		frame(&mut picker, vec![to(by(g, -200.0)), release(by(g, -200.0))]);
+		assert_eq!(picker.width, 624, "the release frame applies the last move");
+		// Drags back to the minimum and returns the grip there.
+		type Frame<'a> = dyn FnMut(&mut Picker, Vec<egui::Event>) -> (usize, egui::CursorIcon) + 'a;
+		let narrow = |picker: &mut Picker, frame: &mut Frame| {
+			let g = grip(picker);
+			for events in drag(g, &[by(g, 988.0)]) {
+				frame(picker, events);
+			}
+			assert_eq!(picker.width, 424);
+			grip(picker)
+		};
+		let g = narrow(&mut picker, &mut frame);
+		// Travel in the press frame counts from the press, not from the frame's last position.
+		for events in [
+			vec![to(g)],
+			vec![press(g), to(by(g, -2.0))],
+			vec![to(by(g, -200.0))],
+			vec![release(by(g, -200.0))],
+		] {
+			frame(&mut picker, events);
+		}
+		assert_eq!(picker.width, 624, "the press frame's own travel is kept");
+		let g = narrow(&mut picker, &mut frame);
+		// Movement after the release in the stop frame is not drag travel.
+		for events in [
+			vec![to(g)],
+			vec![press(g)],
+			vec![to(by(g, -200.0))],
+			vec![release(by(g, -200.0)), to(by(g, -100.0))],
+		] {
+			frame(&mut picker, events);
+		}
+		assert_eq!(
+			picker.width, 624,
+			"a move after the release keeps the width"
+		);
+		let g = narrow(&mut picker, &mut frame);
+		// A press on the grip that moves off the picker in the same frame is not an outside click.
+		for events in [
+			vec![to(g)],
+			vec![press(g), to(by(g, -100.0))],
+			vec![release(by(g, -100.0))],
+		] {
+			frame(&mut picker, events);
+		}
+		assert!(
+			picker.open,
+			"a grip press that moves off it closed the picker"
+		);
+		let g = narrow(&mut picker, &mut frame);
+		// Two move frames: the width must follow the pointer across the whole drag.
+		for events in drag(g, &[by(g, -112.0), by(g, -200.0)]) {
+			frame(&mut picker, events);
+		}
+		assert_eq!(picker.width, 624);
+		let mid_cols = frame(&mut picker, vec![]).0;
+		assert!(mid_cols > default_cols, "widening adds columns");
+		// A drag from 624 past the window edge and back to its press origin must
+		// restore 624, not undershoot by the overshoot, and must still clamp.
+		let g = grip(&picker);
+		for events in [vec![to(g)], vec![press(g)], vec![to(by(g, -2000.0))]] {
+			frame(&mut picker, events);
+		}
+		assert_eq!(
+			picker.width, 1184,
+			"the drag clamps to the window width, past the space left of the trigger"
+		);
+		frame(&mut picker, vec![to(g)]);
+		assert_eq!(
+			picker.width, 624,
+			"returning to the press origin restores the press width"
+		);
+		for events in [vec![to(by(g, -2000.0))], vec![release(by(g, -2000.0))]] {
+			frame(&mut picker, events);
+		}
+		assert_eq!(picker.width, 1184);
+		let wide_cols = frame(&mut picker, vec![]).0;
+		assert!(wide_cols > mid_cols, "a wider popout adds more columns");
+		let g = grip(&picker);
+		for events in drag(g, &[by(g, 588.0)]) {
+			frame(&mut picker, events);
+		}
+		assert_eq!(picker.width, 596);
+		let back_cols = frame(&mut picker, vec![]).0;
+		assert!(back_cols < wide_cols && back_cols > default_cols);
+		narrow(&mut picker, &mut frame);
+		assert_eq!(
+			frame(&mut picker, vec![]).0,
+			default_cols,
+			"the popout never shrinks below its two-column default"
+		);
+		// A press on the grip without movement must not overwrite a saved width
+		// that the viewport clamps.
+		picker.width = 3000;
+		frame(&mut picker, vec![]);
+		assert_eq!(picker.width, 3000);
+		let g = grip(&picker);
+		for events in [vec![to(g)], vec![press(g)], vec![release(g)]] {
+			frame(&mut picker, events);
+		}
+		assert_eq!(
+			picker.width, 3000,
+			"a motionless press keeps the saved width"
+		);
+		for events in [
+			vec![press(g)],
+			vec![to(by(g, -100.0))],
+			vec![release(by(g, -100.0))],
+		] {
+			frame(&mut picker, events);
+		}
+		assert_eq!(picker.width, 1184, "movement writes the displayed width");
+		picker.width = 424;
+		frame(&mut picker, vec![]);
+		// Reaction popouts stay compact: a drag on their left edge hits no handle.
+		picker.reaction = Some((
+			Target::React(model::Id(500)),
+			egui::Rect::NOTHING,
+			egui::Id::NULL,
+		));
+		picker.tab = Tab::Emoji;
+		for events in drag(at(12.0), &[at(-188.0)]) {
+			frame(&mut picker, events);
+		}
+		assert_eq!(picker.width, 424);
 	}
 
 	#[test]

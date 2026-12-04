@@ -878,6 +878,7 @@ emoji-picker-popup-back-to-gif-categories = GIF カテゴリに戻る
 emoji-picker-popup-cannot-add-this-reaction-right-now = 現在このリアクションを追加できません
 # Context: popup
 emoji-picker-popup-click-a-gif-to-send-it-right-away = GIF をクリックしてすぐに送信します
+emoji-picker-popup-drag-to-resize = ドラッグでサイズを変更
 # Context: popup
 emoji-picker-popup-emoji = 絵文字
 # Context: popup

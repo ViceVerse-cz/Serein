@@ -893,6 +893,7 @@ emoji-picker-popup-back-to-gif-categories = Torna alle categorie GIF
 emoji-picker-popup-cannot-add-this-reaction-right-now = Impossibile aggiungere questa reazione in questo momento
 # Context: popup
 emoji-picker-popup-click-a-gif-to-send-it-right-away = Fai clic su una GIF per inviarla subito
+emoji-picker-popup-drag-to-resize = Trascina per ridimensionare
 # Context: popup
 emoji-picker-popup-emoji = Emoji
 # Context: popup

@@ -1001,6 +1001,7 @@ mod tests {
 			let value = model::ReadingPreferences {
 				zoom_percent: 125,
 				sidebar_width: 300,
+				picker_width: 424,
 				show_members: false,
 				show_members_dms: false,
 				compact_messages: false,

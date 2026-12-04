@@ -900,6 +900,7 @@ emoji-picker-popup-back-to-gif-categories = 返回 GIF 分類
 emoji-picker-popup-cannot-add-this-reaction-right-now = 目前無法加入這個反應
 # Context: popup
 emoji-picker-popup-click-a-gif-to-send-it-right-away = 點擊 GIF 即可立刻傳送
+emoji-picker-popup-drag-to-resize = 拖曳以調整大小
 # Context: popup
 emoji-picker-popup-emoji = 表情符號
 # Context: popup

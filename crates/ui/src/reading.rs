@@ -108,6 +108,7 @@ impl MessagingUi {
 			let defaults = ReadingPreferences::default();
 			value.zoom_percent = defaults.zoom_percent;
 			value.sidebar_width = defaults.sidebar_width;
+			value.picker_width = defaults.picker_width;
 			value.show_members = defaults.show_members;
 			value.show_members_dms = defaults.show_members_dms;
 			self.reading_save_requested = true;
@@ -377,6 +378,7 @@ mod tests {
 		let custom = ReadingPreferences {
 			zoom_percent: 125,
 			sidebar_width: 300,
+			picker_width: 600,
 			show_members: false,
 			show_members_dms: false,
 			compact_messages: true,
