@@ -840,8 +840,8 @@ impl Voice {
 					.map(|endpoint| endpoint.trim().to_owned())
 					.filter(|endpoint| !endpoint.is_empty())
 				else {
-					// Never start media with an empty endpoint. Discord follows this update
-					// with one that names the allocated server, so wait for it.
+					// Clear any earlier server candidate so poll waits for the replacement endpoint.
+					pending.server = None;
 					return None;
 				};
 				let Some(token) = pending.server_token.take() else {
