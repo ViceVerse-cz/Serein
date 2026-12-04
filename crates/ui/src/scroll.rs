@@ -122,6 +122,8 @@ pub struct Session {
 	area: Option<egui::Id>,
 	/// This frame's scroll for that area, kept until an area takes it.
 	pending: f32,
+	/// The frame whose press landed beside a bound list, which leaves its margin alone.
+	beside_bound: Option<u64>,
 }
 
 /// Scroll speed in points per second for a cursor `offset` points from the drive origin.
@@ -206,6 +208,12 @@ impl Session {
 		if !self.ignore_press {
 			self.try_start(ui, target, area);
 		}
+		if self.middle.pressed.is_some_and(|pos| {
+			area.distance_to_pos(pos) <= egui::ScrollAnchor::NEAREST
+				&& ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
+		}) {
+			self.beside_bound = Some(frame);
+		}
 		match self.drive {
 			Drive::Driving { aim, .. } if aim.target == target => {
 				self.bound = true;
@@ -288,10 +296,14 @@ impl Session {
 	pub fn clear_if_unbound(&mut self, ctx: &egui::Context) {
 		let frame = ctx.cumulative_frame_nr();
 		let stopped = self.frame == Some(frame) && self.ignore_press;
-		// The area under the press, or beside it when the press lands in a margin.
+		// The area under the press, or beside it when the press lands in a margin. A bound list
+		// keeps its own margin: the chat's history loading only runs through `bind`.
+		let beside_bound = self.beside_bound == Some(frame);
 		let area = |input: &egui::InputState| {
 			let anchor = input.scroll_anchor?;
-			anchor.target.or(anchor.nearest.map(|(id, _)| id))
+			anchor
+				.target
+				.or(anchor.nearest.filter(|_| !beside_bound).map(|(id, _)| id))
 		};
 		if matches!(self.drive, Drive::Idle)
 			&& !stopped
@@ -449,6 +461,57 @@ fn clamped_away(requested: f32, current: f32, next: f32) -> bool {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn a_press_beside_a_bound_list_leaves_the_margin_to_it() {
+		let press = pos2(230.0, 100.0);
+		// A list on the left and, if `bound`, a bound list on the right, both 30 points away.
+		let starts = |bound: bool| {
+			let ctx = egui::Context::default();
+			let mut session = Session::default();
+			// A first frame without the press lays out the layers the press is tested against.
+			for pressed in [None, Some(press)] {
+				session.middle(Middle {
+					pressed,
+					down: pressed.is_some(),
+				});
+				ctx.run_ui(
+					egui::RawInput {
+						focused: true,
+						screen_rect: Some(Rect::from_min_size(
+							Pos2::ZERO,
+							egui::vec2(400.0, 400.0),
+						)),
+						events: vec![egui::Event::PointerMoved(press)],
+						..Default::default()
+					},
+					|ui| {
+						session.anchor(ui.ctx());
+						let left = Rect::from_min_max(Pos2::ZERO, pos2(200.0, 400.0));
+						ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
+							ScrollArea::vertical()
+								.id_salt("list")
+								.auto_shrink(false)
+								.show(ui, |ui| {
+									for row in 0..200 {
+										ui.label(format!("row {row}"));
+									}
+								});
+						});
+						if bound {
+							let right = Rect::from_min_max(pos2(260.0, 0.0), pos2(400.0, 400.0));
+							session.bind(ui, egui::Id::unique("chat"), right);
+						}
+						session.clear_if_unbound(ui.ctx());
+					},
+				)
+				.drop_without_applying_deltas();
+			}
+			session.tracking()
+		};
+		assert!(starts(false), "a press in a margin drives the nearest list");
+		assert!(!starts(true), "a bound list keeps its margin");
+	}
 
 	#[test]
 	fn an_unbound_drive_survives_a_discarded_pass_and_ends_with_its_area() {
