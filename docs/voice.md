@@ -367,7 +367,8 @@ a terminal failure; copy the failed-call reason as well when troubleshooting.
 failure and checks that subsequent cleanup/progress events retain its original reason.
 
 Set `SEREIN_VOICE_DIAGNOSTICS=1` before launching Serein to get aggregate voice
-timings on stderr every five seconds and a best-effort final summary on teardown.
+timings on stderr every five seconds and a best-effort final summary on teardown. A
+recovery wait is sliced so a report that comes due during it is still published on time.
 `StreamSend` reports the active screen encoder; `Transport` reports camera encoding
 and call video decoding; `StreamReceive` reports its own video decoding. Values are
 `hardware`, `software`, `mixed` for simultaneously active backends, or `unknown`
