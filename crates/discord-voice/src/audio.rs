@@ -301,6 +301,9 @@ impl Audio {
 						recovery_attempts += 1;
 						metrics.capture_event(CaptureEvent::DeviceError);
 						streams = None;
+						// A recovery wait skips the healthy path, so publish here to keep
+						// the documented five-second reporting interval through an outage.
+						metrics.poll(false, 0, false, 0);
 						if recovery_attempts >= MAX_RECOVERY_ATTEMPTS {
 							worker_gate.devices_missing.store(true, Ordering::Release);
 							recovery_attempts = 0;
@@ -350,6 +353,7 @@ impl Audio {
 								}
 								// A call that never opened audio reports the failure. A live call
 								// waits for the device instead of losing the channel.
+								metrics.poll(false, 0, false, 0);
 								if opened_once {
 									worker_gate.devices_missing.store(true, Ordering::Release);
 									recovery_attempts = 0;
