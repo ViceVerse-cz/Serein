@@ -329,8 +329,8 @@ fn step<C: Copy + PartialEq>(
 /// A hold belongs to one chord. It arms when that chord matches exactly, including while
 /// Serein is focused, and stays armed while the chord's key and own modifiers are down,
 /// whatever else is pressed. The poller drives it only where it may start a press, then keeps
-/// driving it until it disarms, so Alt+Tab either way keeps transmitting. A key typed into a
-/// text field never arms, and typing over a running hold disarms it.
+/// driving it until it disarms, so Alt+Tab either way keeps transmitting. A key held while a
+/// Serein text field has focus is typing: it does not arm there, and it disarms a running hold.
 ///
 /// A toggle starts only on a physical edge the poller may own, so handing a held key between
 /// Serein and another app, or changing modifiers under it, never replays it.
