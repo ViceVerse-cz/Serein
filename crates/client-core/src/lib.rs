@@ -273,6 +273,11 @@ pub enum Command {
 		cosmetics: model::CosmeticPreferences,
 	},
 	CancelProfile,
+	/// Public server tag profile shown when clicking a user's guild tag.
+	GuildTagProfile {
+		guild: Id,
+		request: u64,
+	},
 	/// The account's own badge order and hidden set; one explicit write.
 	BadgeSettings {
 		request: u64,
@@ -625,6 +630,11 @@ pub enum Event {
 		request: u64,
 		result: Result<Box<UserProfile>, auth::Failure>,
 	},
+	GuildTagProfile {
+		guild: Id,
+		request: u64,
+		result: Result<Box<model::GuildTagProfile>, auth::Failure>,
+	},
 	StreamPreview {
 		guild: Id,
 		channel: Id,
@@ -873,6 +883,9 @@ pub struct State {
 	pub profile: Option<profile::ProfileView>,
 	pub profile_request: u64,
 	pub profile_cache: profile::ProfileCache,
+	pub guild_tag: Option<profile::GuildTagView>,
+	pub guild_tag_request: u64,
+	pub guild_tag_cache: profile::GuildTagCache,
 	/// Device preference for which profile cosmetics are shown and loaded.
 	pub profile_cosmetics: model::CosmeticPreferences,
 	pub own_profile: profile::OwnProfile,
@@ -1125,6 +1138,9 @@ impl Default for State {
 			profile: None,
 			profile_request: 0,
 			profile_cache: Default::default(),
+			guild_tag: None,
+			guild_tag_request: 0,
+			guild_tag_cache: Default::default(),
 			profile_cosmetics: Default::default(),
 			own_profile: Default::default(),
 			own_server_profile: Default::default(),
@@ -2634,6 +2650,10 @@ impl State {
 		if matches!(command, Command::CancelProfile) {
 			return;
 		}
+		if let Command::GuildTagProfile { guild, request } = command {
+			self.apply_guild_tag(guild, request, Err(auth::Failure::Capacity));
+			return;
+		}
 		if let Command::StreamPreview {
 			guild,
 			channel,
@@ -3309,6 +3329,14 @@ impl State {
 				self.apply_profile(user, guild, request, result);
 				Ok(())
 			}
+			Event::GuildTagProfile {
+				guild,
+				request,
+				result,
+			} => {
+				self.apply_guild_tag(guild, request, result);
+				Ok(())
+			}
 			Event::StreamPreview {
 				guild,
 				channel,
@@ -3762,6 +3790,8 @@ impl State {
 				self.member_search = Default::default();
 				self.clear_profile();
 				self.profile_cache.clear();
+				self.clear_guild_tag();
+				self.guild_tag_cache.clear();
 				self.read_state.reset();
 				self.notification_preferences = notifications::Preferences::default();
 				self.cancel_user_action();
@@ -4282,6 +4312,8 @@ impl State {
 				self.read_state.cancel();
 				self.clear_profile();
 				self.profile_cache.clear();
+				self.clear_guild_tag();
+				self.guild_tag_cache.clear();
 				self.disconnect_voice(
 					"Discord session or permissions changed; rejoin after refreshing",
 				);
@@ -4512,6 +4544,8 @@ impl State {
 			self.read_state.cancel();
 			self.clear_profile();
 			self.profile_cache.clear();
+			self.clear_guild_tag();
+			self.guild_tag_cache.clear();
 			self.disconnect_voice(failure.label());
 			self.gateway_connected = false;
 			self.invalidate_members();

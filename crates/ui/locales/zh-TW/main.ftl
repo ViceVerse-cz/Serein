@@ -5331,3 +5331,11 @@ timeline-folded-ignored-messages = { $count } 則已忽略的訊息
 timeline-folded-messages-show = 顯示訊息
 # Context: folded_messages
 timeline-folded-messages-hide = 隱藏訊息
+
+guild-tag-loading = 正在載入伺服器資訊…
+guild-tag-open-server = 開啟伺服器
+guild-tag-retry = 重試
+guild-tag-online = { $count } 人在線
+guild-tag-members = { $count } 位成員
+guild-tag-close = 關閉伺服器資訊
+guild-tag-click-hint = 點擊查看伺服器資訊

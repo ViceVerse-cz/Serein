@@ -5397,3 +5397,11 @@ timeline-folded-messages-hide =
         [one] Hide message
        *[other] Hide messages
     }
+
+guild-tag-loading = Loading server info…
+guild-tag-open-server = Open server
+guild-tag-retry = Retry
+guild-tag-online = { $count } online
+guild-tag-members = { $count } members
+guild-tag-close = Close server info
+guild-tag-click-hint = Click to view server info

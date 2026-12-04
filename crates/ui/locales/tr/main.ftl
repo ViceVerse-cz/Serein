@@ -5302,3 +5302,11 @@ timeline-folded-messages-hide =
         [one] Mesajı gizle
        *[other] Mesajları gizle
     }
+
+guild-tag-loading = Sunucu bilgileri yükleniyor…
+guild-tag-open-server = Sunucuyu aç
+guild-tag-retry = Yeniden dene
+guild-tag-online = { $count } çevrimiçi
+guild-tag-members = { $count } üye
+guild-tag-close = Sunucu bilgilerini kapat
+guild-tag-click-hint = Sunucu bilgilerini görmek için tıklayın
