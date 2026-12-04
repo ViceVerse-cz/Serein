@@ -4689,6 +4689,18 @@ lib-composer-onboarding-rules-pending = Aceite as regras deste servidor para com
 lib-composer-onboarding-incomplete = Conclua a entrada neste servidor para desbloquear mais canais.
 # Context: composer
 lib-composer-onboarding-complete = Concluir integração
+# Context: composer
+lib-composer-no-permission = Você não tem permissão para enviar mensagens neste canal.
+# Context: composer
+lib-composer-timed-out = Você está de castigo e não pode enviar mensagens neste servidor até que ele termine.
+# Context: composer
+lib-composer-verify-phone = Você precisa ter um telefone verificado na sua conta do Discord para enviar mensagens neste servidor.
+# Context: composer
+lib-composer-verify-email = Você precisa verificar seu e-mail para enviar mensagens neste servidor.
+# Context: composer
+lib-composer-account-age = Sua conta precisa estar registrada no Discord há pelo menos { $minutes } minutos para enviar mensagens neste servidor.
+# Context: composer
+lib-composer-member-age = Você precisa ser membro há pelo menos { $minutes } minutos para enviar mensagens neste servidor.
 profiles-message-placeholder = Mensagem para @{ $user }
 profiles-message-send = Enviar mensagem
 profiles-message-open-chat = Abrir chat

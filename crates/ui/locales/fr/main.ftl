@@ -4689,6 +4689,18 @@ lib-composer-onboarding-rules-pending = Accepte les règles de ce serveur pour c
 lib-composer-onboarding-incomplete = Termine de rejoindre ce serveur pour débloquer plus de salons.
 # Context: composer
 lib-composer-onboarding-complete = Terminer l'accueil
+# Context: composer
+lib-composer-no-permission = Tu n'as pas la permission d'envoyer des messages dans ce salon.
+# Context: composer
+lib-composer-timed-out = Tu es exclu temporairement et ne peux pas envoyer de messages sur ce serveur avant la fin de l'exclusion.
+# Context: composer
+lib-composer-verify-phone = Ton compte Discord doit avoir un téléphone vérifié pour envoyer des messages sur ce serveur.
+# Context: composer
+lib-composer-verify-email = Tu dois vérifier ton adresse e-mail pour envoyer des messages sur ce serveur.
+# Context: composer
+lib-composer-account-age = Ton compte doit être inscrit sur Discord depuis au moins { $minutes } minutes pour envoyer des messages sur ce serveur.
+# Context: composer
+lib-composer-member-age = Tu dois être membre depuis au moins { $minutes } minutes pour envoyer des messages sur ce serveur.
 profiles-message-placeholder = Message à @{ $user }
 profiles-message-send = Envoyer le message
 profiles-message-open-chat = Ouvrir la discussion

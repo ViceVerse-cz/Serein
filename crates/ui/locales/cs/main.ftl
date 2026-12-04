@@ -4695,6 +4695,18 @@ lib-composer-onboarding-rules-pending = Přijmi pravidla tohoto serveru, abys mo
 lib-composer-onboarding-incomplete = Dokonči připojení k serveru a odemkni další kanály.
 # Context: composer
 lib-composer-onboarding-complete = Dokončit uvítání
+# Context: composer
+lib-composer-no-permission = Nemáš oprávnění posílat zprávy v tomto kanálu.
+# Context: composer
+lib-composer-timed-out = Máš časový limit a do jeho konce nemůžeš na tomto serveru posílat zprávy.
+# Context: composer
+lib-composer-verify-phone = Než budeš moct na tomto serveru posílat zprávy, musíš mít u účtu Discord ověřený telefon.
+# Context: composer
+lib-composer-verify-email = Než budeš moct na tomto serveru posílat zprávy, musíš ověřit svůj e-mail.
+# Context: composer
+lib-composer-account-age = Aby šlo na tomto serveru posílat zprávy, musí být tvůj účet na Discordu registrovaný alespoň { $minutes } minut.
+# Context: composer
+lib-composer-member-age = Aby šlo na tomto serveru posílat zprávy, musíš být členem alespoň { $minutes } minut.
 profiles-message-placeholder = Zpráva pro @{ $user }
 profiles-message-send = Odeslat zprávu
 profiles-message-open-chat = Otevřít chat

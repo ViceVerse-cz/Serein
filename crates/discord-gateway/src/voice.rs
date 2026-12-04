@@ -1290,6 +1290,8 @@ mod tests {
 				avatar_decoration_data: None,
 				collectibles: None,
 				display_name_styles: None,
+				verified: None,
+				phone: model::Patch::Absent,
 				clan: None,
 				id: Id(id),
 				username: name.into(),

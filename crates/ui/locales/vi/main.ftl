@@ -4739,6 +4739,18 @@ lib-composer-onboarding-rules-pending = Chấp nhận các quy tắc của máy 
 lib-composer-onboarding-incomplete = Kết thúc việc tham gia máy chủ này để mở khóa nhiều kênh hơn.
 # Context: composer
 lib-composer-onboarding-complete = Hoàn thành quá trình giới thiệu
+# Context: composer
+lib-composer-no-permission = Bạn không có quyền gửi tin nhắn trong kênh này.
+# Context: composer
+lib-composer-timed-out = Bạn đang bị hạn chế tạm thời và không thể gửi tin nhắn trong máy chủ này cho đến khi hết hạn.
+# Context: composer
+lib-composer-verify-phone = Tài khoản Discord của bạn phải có số điện thoại đã xác minh thì mới gửi được tin nhắn trong máy chủ này.
+# Context: composer
+lib-composer-verify-email = Bạn phải xác minh email thì mới gửi được tin nhắn trong máy chủ này.
+# Context: composer
+lib-composer-account-age = Tài khoản của bạn phải đăng ký Discord ít nhất { $minutes } phút thì mới gửi được tin nhắn trong máy chủ này.
+# Context: composer
+lib-composer-member-age = Bạn phải là thành viên ít nhất { $minutes } phút thì mới gửi được tin nhắn trong máy chủ này.
 profiles-message-placeholder = Tin nhắn @{ $user }
 profiles-message-send = Gửi tin nhắn
 profiles-message-open-chat = Mở trò chuyện

@@ -4700,6 +4700,18 @@ lib-composer-onboarding-rules-pending = 同意这个服务器的规则后才能�
 lib-composer-onboarding-incomplete = 完成加入这个服务器，才能解锁更多频道。
 # Context: composer
 lib-composer-onboarding-complete = 完成新手引导
+# Context: composer
+lib-composer-no-permission = 你没有在此频道发送消息的权限。
+# Context: composer
+lib-composer-timed-out = 你已被禁言，禁言结束前无法在此服务器发送消息。
+# Context: composer
+lib-composer-verify-phone = 你的 Discord 账号需要验证手机号码，才能在此服务器发送消息。
+# Context: composer
+lib-composer-verify-email = 你需要验证邮箱，才能在此服务器发送消息。
+# Context: composer
+lib-composer-account-age = 你的账号需要在 Discord 注册至少 { $minutes } 分钟，才能在此服务器发送消息。
+# Context: composer
+lib-composer-member-age = 你需要成为成员至少 { $minutes } 分钟，才能在此服务器发送消息。
 profiles-message-placeholder = 发送消息给 @{ $user }
 profiles-message-send = 发送消息
 profiles-message-open-chat = 打开聊天

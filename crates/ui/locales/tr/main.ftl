@@ -4675,6 +4675,18 @@ lib-composer-onboarding-rules-pending = Sohbete başlamak için bu sunucunun kur
 lib-composer-onboarding-incomplete = Daha fazla kanalın kilidini açmak için sunucuya katılımı tamamla.
 # Context: composer
 lib-composer-onboarding-complete = Tanıtımı tamamla
+# Context: composer
+lib-composer-no-permission = Bu kanalda mesaj gönderme iznin yok.
+# Context: composer
+lib-composer-timed-out = Zaman aşımındasın ve sona erene kadar bu sunucuda mesaj gönderemezsin.
+# Context: composer
+lib-composer-verify-phone = Bu sunucuda mesaj gönderebilmek için Discord hesabında doğrulanmış bir telefon olmalı.
+# Context: composer
+lib-composer-verify-email = Bu sunucuda mesaj gönderebilmek için e-postanı doğrulamalısın.
+# Context: composer
+lib-composer-account-age = Bu sunucuda mesaj gönderebilmek için hesabının en az { $minutes } dakikadır Discord'a kayıtlı olması gerekir.
+# Context: composer
+lib-composer-member-age = Bu sunucuda mesaj gönderebilmek için en az { $minutes } dakikadır üye olmalısın.
 profiles-message-placeholder = @{ $user } kullanıcısına mesaj
 profiles-message-send = Mesaj gönder
 profiles-message-open-chat = Sohbeti aç

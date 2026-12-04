@@ -4530,6 +4530,18 @@ lib-composer-onboarding-rules-pending = チャットを始めるには、この�
 lib-composer-onboarding-incomplete = 参加を完了すると、さらにチャンネルが開放されます。
 # Context: composer
 lib-composer-onboarding-complete = オンボーディングを完了
+# Context: composer
+lib-composer-no-permission = このチャンネルでメッセージを送信する権限がありません。
+# Context: composer
+lib-composer-timed-out = タイムアウト中のため、終了するまでこのサーバーでメッセージを送信できません。
+# Context: composer
+lib-composer-verify-phone = このサーバーでメッセージを送信するには、Discordアカウントで電話番号の認証が必要です。
+# Context: composer
+lib-composer-verify-email = このサーバーでメッセージを送信するには、メールアドレスの認証が必要です。
+# Context: composer
+lib-composer-account-age = このサーバーでメッセージを送信するには、Discordに登録してから{ $minutes }分以上経過している必要があります。
+# Context: composer
+lib-composer-member-age = このサーバーでメッセージを送信するには、メンバーになってから{ $minutes }分以上経過している必要があります。
 profiles-message-placeholder = @{ $user } にメッセージ
 profiles-message-send = メッセージを送信
 profiles-message-open-chat = チャットを開く

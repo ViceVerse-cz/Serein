@@ -4622,6 +4622,18 @@ lib-composer-onboarding-rules-pending = 채팅을 시작하려면 이 서버의 
 lib-composer-onboarding-incomplete = 더 많은 채널을 이용하려면 이 서버의 참가 절차를 완료하세요.
 # Context: composer
 lib-composer-onboarding-complete = 온보딩 완료
+# Context: composer
+lib-composer-no-permission = 이 채널에서 메시지를 보낼 권한이 없습니다.
+# Context: composer
+lib-composer-timed-out = 타임아웃 상태이므로 끝날 때까지 이 서버에서 메시지를 보낼 수 없습니다.
+# Context: composer
+lib-composer-verify-phone = 이 서버에서 메시지를 보내려면 Discord 계정에 인증된 전화번호가 있어야 합니다.
+# Context: composer
+lib-composer-verify-email = 이 서버에서 메시지를 보내려면 이메일을 인증해야 합니다.
+# Context: composer
+lib-composer-account-age = 이 서버에서 메시지를 보내려면 Discord에 가입한 지 { $minutes }분 이상 지나야 합니다.
+# Context: composer
+lib-composer-member-age = 이 서버에서 메시지를 보내려면 멤버가 된 지 { $minutes }분 이상 지나야 합니다.
 profiles-message-placeholder = @{ $user }에게 메시지 보내기
 profiles-message-send = 메시지 보내기
 profiles-message-open-chat = 채팅 열기

@@ -4716,6 +4716,18 @@ lib-composer-onboarding-rules-pending = Примите правила серве
 lib-composer-onboarding-incomplete = Завершите вступление, чтобы открыть больше каналов.
 # Context: composer
 lib-composer-onboarding-complete = Завершить знакомство с сервером
+# Context: composer
+lib-composer-no-permission = У вас нет прав на отправку сообщений в этом канале.
+# Context: composer
+lib-composer-timed-out = Вы получили тайм-аут и не можете отправлять сообщения на этом сервере, пока он не закончится.
+# Context: composer
+lib-composer-verify-phone = Чтобы отправлять сообщения на этом сервере, к вашей учётной записи Discord должен быть привязан подтверждённый телефон.
+# Context: composer
+lib-composer-verify-email = Чтобы отправлять сообщения на этом сервере, подтвердите свою электронную почту.
+# Context: composer
+lib-composer-account-age = Чтобы отправлять сообщения на этом сервере, ваша учётная запись должна быть зарегистрирована в Discord не менее { $minutes } минут.
+# Context: composer
+lib-composer-member-age = Чтобы отправлять сообщения на этом сервере, нужно быть участником не менее { $minutes } минут.
 profiles-message-placeholder = Написать @{ $user }
 profiles-message-send = Отправить сообщение
 profiles-message-open-chat = Открыть чат
