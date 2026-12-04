@@ -43,7 +43,9 @@ impl Changes {
 			}
 			Event::Resumed => changes.1 = Some(true),
 			Event::Disconnected => changes.1 = Some(false),
-			Event::ProfileEdited { user, .. } | Event::Profile { user, .. }
+			Event::ProfileEdited { user, .. }
+			| Event::ServerProfileEdited { user, .. }
+			| Event::Profile { user, .. }
 				if state.user.as_ref().is_some_and(|own| own.id == *user) =>
 			{
 				changes.0[0] = true;

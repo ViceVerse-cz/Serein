@@ -5764,27 +5764,38 @@ mod tests {
 		shop.open_details(&plugin.manifest.id);
 		frame(&ctx, &mut shop, 320.0, vec![]);
 		let labels = frame(&ctx, &mut shop, 320.0, vec![]);
-		let metadata = |key, value| format!("{}: {value}", crate::i18n::translate(key));
-		for expected in [
-			plugin.description.clone(),
-			metadata(
+		assert!(
+			labels.iter().any(|(text, _)| *text == plugin.description),
+			"missing {}",
+			plugin.description
+		);
+		// Package metadata is a key/value grid: each value sits on its key's row.
+		for (key, value) in [
+			(
 				"extensions-ui-details-modal-author",
 				&plugin.manifest.author,
 			),
-			metadata(
+			(
 				"extensions-ui-details-modal-version",
 				&plugin.manifest.version,
 			),
-			metadata(
+			(
 				"extensions-ui-details-modal-license",
 				&plugin.manifest.license,
 			),
-			metadata("extensions-ui-details-modal-plugin-id", &plugin.manifest.id),
-			crate::i18n::translate("extensions-ui-details-modal-no-panel-actions"),
+			("extensions-ui-details-modal-plugin-id", &plugin.manifest.id),
 		] {
+			let key = crate::i18n::translate(key);
+			let row = labels
+				.iter()
+				.find(|(text, _)| *text == key)
+				.unwrap_or_else(|| panic!("missing {key}"))
+				.1;
 			assert!(
-				labels.iter().any(|(text, _)| *text == expected),
-				"missing {expected}"
+				labels.iter().any(|(text, rect)| text == value
+					&& rect.left() > row.right()
+					&& (rect.center().y - row.center().y).abs() < 4.0),
+				"missing {key}: {value}"
 			);
 		}
 		plugin.description = "Reloaded package description".into();
@@ -6749,6 +6760,16 @@ mod tests {
 				reviewed_entry.sha256 = "b".repeat(64);
 				extensions.set_entries(vec![reviewed_entry]);
 				let labels = frame(&ctx, &mut extensions, width, vec![]);
+				// Re-enabling a reviewed plugin goes through its details dialog.
+				click(
+					&ctx,
+					&mut extensions,
+					width,
+					&labels,
+					"Synthetic word tools",
+				);
+				frame(&ctx, &mut extensions, width, vec![]);
+				let labels = frame(&ctx, &mut extensions, width, vec![]);
 				click(&ctx, &mut extensions, width, &labels, "Review & enable");
 				let labels = frame(&ctx, &mut extensions, width, vec![]);
 				click(
@@ -6770,6 +6791,15 @@ mod tests {
 				extensions.busy = true;
 				frame(&ctx, &mut extensions, width, vec![]);
 				let labels = frame(&ctx, &mut extensions, width, vec![]);
+				click(
+					&ctx,
+					&mut extensions,
+					width,
+					&labels,
+					"Synthetic word tools",
+				);
+				frame(&ctx, &mut extensions, width, vec![]);
+				let labels = frame(&ctx, &mut extensions, width, vec![]);
 				click(&ctx, &mut extensions, width, &labels, "Retry cleanup");
 				assert!(matches!(
 					extensions.requests.as_slice(),
@@ -6784,9 +6814,11 @@ mod tests {
 		for width in [320.0, 900.0] {
 			let ctx = egui::Context::default();
 			let mut shop = ExtensionUi::default();
+			shop.preview_themes(true);
 			let entries: Vec<_> = (0..30)
 				.map(|i| {
 					let mut entry = entry();
+					entry.manifest.kind = ExtensionKind::Theme;
 					entry.manifest.id = format!("plugin-{i}");
 					entry.preview = Some(extensions::Preview {
 						url: "https://example.com/preview.png".into(),
@@ -6846,10 +6878,12 @@ mod tests {
 		{
 			let ctx = egui::Context::default();
 			let mut shop = ExtensionUi::default();
+			shop.preview_themes(true);
 			shop.set_entries(
 				(0..20)
 					.map(|i| {
 						let mut entry = entry();
+						entry.manifest.kind = ExtensionKind::Theme;
 						entry.manifest.id = format!("plugin-{i}");
 						entry.preview = Some(extensions::Preview {
 							url: "https://example.com/image.png".into(),

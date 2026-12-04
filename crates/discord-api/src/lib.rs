@@ -2043,6 +2043,17 @@ impl DiscordApi {
 				request,
 				result: self.edit_profile(user, changes).await,
 			},
+			Command::EditServerProfile {
+				user,
+				guild,
+				request,
+				changes,
+			} => Event::ServerProfileEdited {
+				user,
+				guild,
+				request,
+				result: self.edit_server_profile(user, guild, changes).await,
+			},
 			Command::CancelProfile => Event::Failure(Failure::Protocol),
 			Command::MemberSearch(_) | Command::Voice(_) | Command::Members { .. } => {
 				Event::Failure(Failure::Protocol)

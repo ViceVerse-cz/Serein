@@ -57,6 +57,7 @@ general-custom-title-bar = Eigene Titelleiste
 general-custom-title-bar-description = Ersetzt die Systemtitelleiste durch Sereins eigene Kopfleiste im GTK-4-Stil.
 general-hide-title-bar = Serein-Titelleiste ausblenden
 general-hide-title-bar-description = Verwenden Sie stattdessen die Systemtitelleiste und die Fensterschaltflächen.
+general-hide-title-bar-driver-required = Unter Windows mit Intel-OpenGL erforderlich, damit der Fensterinhalt am Rahmen ausgerichtet ist.
 general-keep-menu-bar = Behalten Sie Serein in der Menüleiste
 general-keep-system-tray = Bewahren Sie Serein in der Taskleiste auf
 general-menu-bar-description = Durch das Schließen des Fensters verbleibt Serein in der Menüleiste. Verlassen Sie das Menü, um es zu verlassen.
@@ -65,6 +66,9 @@ general-windows-tray-description = Durch das Schließen des Fensters bleibt Sere
 general-tray-unavailable = Das Fach ist auf dieser Plattform nicht verfügbar.
 general-graphics = Grafik
 general-render-with = Rendern mit
+general-graphics-api = Grafik-API
+general-graphics-api-description = Wird nach einem Neustart von Serein wirksam. Verwendet „Automatisch“, wenn die gewählte API dieses Fenster nicht zeichnen kann.
+general-graphics-api-env-override = WGPU_BACKEND legt die API für diesen Start fest. Entfernen Sie diese Umgebungsvariable, um diese Einstellung zu verwenden.
 general-gpu-restart = Wird beim nächsten Start von Serein wirksam.
 general-gpu-current-prefix = Zeichne derzeit mit
 general-steady-refresh-rate = Konstante Bildwiederholrate
@@ -274,6 +278,7 @@ archives-show-no-active-thread-matches-this-search = Kein aktiver Thread entspri
 archives-show-no-older-threads-reported-by-the-service = Der Dienst hat keine älteren Threads gemeldet.
 # Context: show
 archives-show-no-older-threads-returned = Es wurden keine älteren Threads zurückgegeben.
+archives-show-no-older-thread-matches-this-search = Kein älterer Thread entspricht dieser Suche.
 # Context: show
 archives-show-older-threads = ÄLTERE THEMEN
 # Context: show
@@ -338,6 +343,13 @@ attachments-viewer-cancel = Stornieren
 attachments-viewer-downloads-are-disabled-for-synthetic-attachments = Für synthetische Anhänge sind Downloads deaktiviert
 # Context: viewer
 attachments-viewer-open-in-browser = Im Browser öffnen
+attachments-viewer-zoom-in = Vergrößern
+attachments-viewer-more = Mehr
+attachments-viewer-copy-media-link = Medienlink kopieren
+attachments-viewer-view-details = Details anzeigen
+attachments-viewer-filename = Dateiname
+attachments-viewer-size = Größe
+attachments-viewer-copy-attachment-id = Anhang-ID kopieren
 # Context: viewer
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Zum Zoomen scrollen · Zum Schwenken ziehen · Zum Zurücksetzen doppelklicken
 
@@ -811,6 +823,10 @@ embeds-image-preview-image-actions = Bildaktionen
 embeds-link-open-link = Link öffnen…
 # Context: show
 embeds-show-additional-embed-content-is-not-supported = Zusätzliche eingebettete Inhalte werden nicht unterstützt
+embeds-poll-result-winning-answer = Gewinnende Antwort
+embeds-poll-result-tie = Es gab keinen Gewinner
+embeds-poll-result-no-votes = Niemand hat abgestimmt
+embeds-poll-result-view-poll = Umfrage ansehen
 # Context: show
 embeds-show-embed-display-limited = Einbettungsanzeige eingeschränkt
 # Context: show
@@ -905,6 +921,8 @@ emoji-picker-popup-this-server-s-emoji-list-is-not-loaded-yet = Die Emoji-Liste 
 emoji-picker-search-emoji = Finden Sie das perfekte Emoji
 # Context: popup
 emoji-picker-search-emoji-label = Suchen Sie Emoji nach Namen
+emoji-picker-search-favorites = Favoriten durchsuchen
+emoji-picker-search-favorites-label = Favorisierte GIFs durchsuchen
 # Context: popup
 emoji-picker-search-gifs-label = Suchen Sie GIFs auf KLIPY
 # Context: popup
@@ -935,6 +953,7 @@ extensions-ui-card-body-apply-this-installed-theme-to-the-app = Wenden Sie diese
 extensions-ui-card-body-by = von
 # Context: card_body
 extensions-ui-card-body-cleanup-pending = Aufräumarbeiten stehen noch aus
+extensions-ui-card-body-details = Details
 # Context: card_body
 extensions-ui-card-body-enabled = Ermöglicht
 # Context: card_body
@@ -978,7 +997,7 @@ extensions-ui-consent-modal-enable-this-theme = Aktivieren Sie dieses Thema
 # Context: consent_modal
 extensions-ui-consent-modal-everything-it-may-touch-is-listed-below = Alles, was es berühren könnte, ist unten aufgeführt.
 # Context: consent_modal
-extensions-ui-consent-modal-no-access-to-conversations-or-composer-text = Kein Zugriff auf Konversationen oder Komponistentext.
+extensions-ui-consent-modal-no-access-to-conversations-or-composer-text = Kein Zugriff auf Unterhaltungen oder den Text im Eingabefeld.
 # Context: consent_modal
 extensions-ui-consent-modal-reviewed = Bewertet
 # Context: consent_modal
@@ -987,6 +1006,44 @@ extensions-ui-consent-modal-unreviewed = Nicht rezensiert
 extensions-ui-consent-modal-unreviewed-package-its-source-has-not-been-reviewed-for-the = Nicht überprüftes Paket – seine Quelle wurde nicht für den Katalog überprüft.
 # Context: consent_modal
 extensions-ui-consent-modal-view-source = Quelle ansehen
+extensions-ui-details-modal-author = Autor
+extensions-ui-details-modal-capabilities = Berechtigungen
+extensions-ui-details-modal-disable = Erweiterung deaktivieren
+extensions-ui-details-modal-license = Lizenz
+extensions-ui-details-modal-no-capabilities = Keine Berechtigungen angefordert.
+extensions-ui-details-modal-no-description = Keine Beschreibung vorhanden.
+extensions-ui-details-modal-no-panel-actions = Diese Erweiterung bietet keine Einstellungen oder Werkzeuge im Panel.
+extensions-ui-details-modal-package-information-and-native-tools = Paketdetails und native Einstellungen.
+extensions-ui-details-modal-plugin-id = Plugin-ID
+extensions-ui-details-modal-review-enable = Prüfen & aktivieren
+extensions-ui-details-modal-retry-cleanup = Aufräumen erneut versuchen
+extensions-ui-details-modal-version = Version
+extensions-ui-section-available = Verfügbar
+emoji-copy-markup = Emoji-Markup kopieren
+attachments-search-image-with = Bild suchen mit
+extensions-ui-settings-title = Einstellungen für { $name }
+extensions-ui-settings-open = Einstellungen
+extensions-ui-settings-loading = Einstellungen werden geladen…
+extensions-ui-settings-failed = Diese Einstellungen konnten nicht geladen werden.
+extensions-ui-settings-retry = Erneut versuchen
+extensions-ui-settings-placement = Platzierung
+extensions-ui-consent-modal-allowed-count = { $granted } von { $total } erlaubt
+extensions-ui-status-disabled = Nicht aktiviert
+extensions-ui-details-modal-information = Informationen
+extensions-ui-details-modal-size = Downloadgröße
+extensions-ui-details-modal-checksum = SHA-256
+extensions-ui-details-modal-source = Quellcode
+extensions-ui-tag-appearance = Aussehen
+extensions-ui-tag-voice = Sprachchat
+extensions-ui-tag-messages = Nachrichten
+extensions-ui-tag-composer = Eingabefeld
+extensions-ui-tag-servers = Server
+extensions-ui-tag-friends = Freunde
+extensions-ui-tag-notifications = Benachrichtigungen
+extensions-ui-tag-activity = Aktivität
+extensions-ui-tag-network = Netzwerk
+extensions-ui-tag-menus = Menüs
+extensions-ui-tag-utility = Hilfsmittel
 # Context: preview_image
 extensions-ui-preview-image-preview = Vorschau
 # Context: preview_image
@@ -1012,7 +1069,7 @@ extensions-ui-show-result-extension-error = Erweiterungsfehler
 # Context: show_result
 extensions-ui-show-result-proposed-app-action = Vorgeschlagene App-Aktion
 # Context: show_result
-extensions-ui-show-result-proposed-composer-text = Vorgeschlagener Komponistentext
+extensions-ui-show-result-proposed-composer-text = Vorgeschlagener Text für das Eingabefeld
 # Context: show_result
 extensions-ui-show-result-review-the-result-app-actions-and-draft-changes-need-your = Überprüfen Sie das Ergebnis. App-Aktionen und Entwurfsänderungen benötigen Ihre Genehmigung.
 # Context: theme_preview_bar
@@ -1055,6 +1112,10 @@ fonts-show-inter-default = Inter (Standard)
 fonts-show-interface-font = Schnittstellenschriftart
 # Context: show
 fonts-show-reset = Zurücksetzen
+fonts-show-search = Installierte Schriftarten durchsuchen
+fonts-show-loading = Installierte Schriftarten werden geladen…
+fonts-show-no-match = Keine installierte Schriftart entspricht Ihrer Suche.
+fonts-show-none-installed = Auf diesem System wurden keine installierten Schriftarten gefunden.
 # Context: show
 fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Der schnelle Braunfuchs springt über den faulen Hund. 0123456789
 # Context: show
@@ -1467,6 +1528,11 @@ invites-show-invite-expired-or-invalid = Die Einladung ist abgelaufen oder ungü
 invites-show-invite-unavailable = Einladung nicht verfügbar
 # Context: show
 invites-show-join = Verbinden
+invites-show-join-voice = Sprachkanal beitreten
+invites-show-no-one-in-voice = Derzeit ist niemand im Sprachkanal
+invites-show-in-voice = { $count } im Sprachkanal
+invites-show-members-see-voice = Nur Servermitglieder sehen, wer im Sprachkanal ist
+invites-show-established = Gegr. { $date }
 # Context: show
 invites-show-joining = Beitritt…
 # Context: show
@@ -1569,6 +1635,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Eigene Tastenkürzel
 # Context: row
 keybinds-row-global = GLOBAL
+keybinds-side-modifier-needs-global = Aktivieren Sie „Globale Tastenkombinationen aktivieren“, um diese Taste zu verwenden.
 # Context: row
 keybinds-row-reset = Zurücksetzen
 # Context: show_voice
@@ -2077,6 +2144,29 @@ profile-edit-show-saved-in-preview = In der Vorschau gespeichert
 profile-edit-show-saving-profile = Profil wird gespeichert…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = Sie haben nicht gespeicherte Änderungen.
+profile-edit-scope-main = Hauptprofil
+profile-edit-scope-server = Serverprofile
+profile-edit-server-choose-server = Server auswählen
+profile-edit-server-no-servers = Noch keine Server
+profile-edit-server-no-servers-detail = Treten Sie einem Server bei, um ein Serverprofil anzupassen.
+profile-edit-server-nickname = Server-Spitzname
+profile-edit-server-nickname-hint = Lassen Sie das Feld leer, um Ihren Anzeigenamen zu verwenden.
+profile-edit-server-nickname-no-permission = Sie haben keine Berechtigung, Ihren Spitznamen auf diesem Server zu ändern.
+profile-edit-server-picture = Server-Avatar
+profile-edit-server-picture-remove-hint = Beim Speichern wird statt Ihres Server-Avatars wieder Ihr Hauptbild verwendet.
+profile-edit-server-pronouns-hint = Lassen Sie das Feld leer, um die Pronomen Ihres Hauptprofils zu verwenden.
+profile-edit-server-about-me-hint = Lassen Sie das Feld leer, um Ihr Haupt-„Über mich“ zu verwenden.
+profile-edit-server-nitro-hint = Server-Avatare, Pronomen und „Über mich“ erfordern auf Discord möglicherweise Nitro.
+profile-edit-server-loading = Ihr Serverprofil wird geladen…
+profile-edit-server-reload = Serverprofil neu laden
+profile-edit-server-saving = Serverprofil wird gespeichert…
+profile-edit-server-saved = Serverprofil gespeichert
+profile-edit-server-reconnect = Stellen Sie die Verbindung erneut her, um Ihr Serverprofil zu speichern.
+profile-edit-server-invalid = Überprüfen Sie die Zeichenbegrenzungen und entfernen Sie Steuerzeichen. Ein Spitzname darf nicht nur aus Leerzeichen bestehen.
+profile-edit-server-discard-title = Ungespeicherte Änderungen am Serverprofil verwerfen?
+profile-edit-server-discard-detail = Beim Wechseln des Servers werden Ihre ungespeicherten Änderungen am aktuellen Server verworfen.
+profile-edit-server-discard-confirm = Verwerfen & wechseln
+profile-edit-server-discard-cancel = Weiter bearbeiten
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2121,6 +2211,7 @@ profiles-show-note-only-you = Nur für dich sichtbar
 profiles-more-menu-copy-webhook-id = Webhook-ID kopieren
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Spitzname des Freundes bearbeiten
+profiles-more-menu-edit-main-profile = Hauptprofil bearbeiten
 # Context: more_menu
 profiles-more-menu-mute = Stumm
 # Context: more_menu
@@ -2148,6 +2239,7 @@ profiles-show-about-me = ÜBER MICH
 profiles-show-copy-webhook-id = Webhook-ID kopieren
 # Context: show
 profiles-show-edit-profile = Profil bearbeiten
+profiles-show-edit-server-profile = Serverprofil bearbeiten
 # Context: show
 profiles-show-loading-profile = Profil wird geladen…
 # Context: show
@@ -2220,6 +2312,10 @@ reading-chat-reading-settings-confirm-before-opening-links = Bestätigen Sie die
 reading-chat-reading-settings-hide-image-and-gif-links = Bild- und GIF-Links ausblenden
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Blenden Sie eigenständige Links aus, wenn deren Bild- oder GIF-Vorschau angezeigt wird.
+reading-chat-reading-settings-hide-blocked-messages = Nachrichten blockierter Benutzer ausblenden
+reading-chat-reading-settings-hide-blocked-messages-description = Nachrichten blockierter Benutzer werden standardmäßig in einer Zeile „Blockierte Nachrichten“ zusammengefasst. Aktivieren Sie diese Option, um diese Zeilen auf diesem Gerät vollständig zu entfernen. Die Nachrichten bleiben auf Discord, und der Gelesen-Status ändert sich nicht.
+reading-chat-reading-settings-hide-ignored-messages = Auch Nachrichten ignorierter Benutzer ausblenden
+reading-chat-reading-settings-hide-ignored-messages-description = Entfernt auch Nachrichten ignorierter Benutzer vollständig, statt sie in einer Zeile „Ignorierte Nachrichten“ zusammenzufassen. Bei unbekanntem Beziehungsstatus wird eine Nachricht nie ausgeblendet oder zusammengefasst.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Links
 # Context: chat_reading_settings
@@ -2232,6 +2328,9 @@ reading-chat-reading-settings-reset-chat = Chat zurücksetzen
 reading-chat-reading-settings-scrolling = Scrollen
 # Context: chat_reading_settings
 reading-chat-reading-settings-scrolling-speed = Scrollgeschwindigkeit
+reading-chat-reading-settings-show-server-tags = Server-Tags im Chat anzeigen
+reading-chat-reading-settings-show-server-tags-description = Zeigt in Nachrichten den Server-Tag, den eine Person neben ihrem Namen trägt.
+reading-chat-reading-settings-show-server-tags-hidden-everywhere = Deaktiviert, weil Aussehen › Server-Tags ausgeschaltet ist.
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Reibungsloses Scrollen
 # Context: chat_reading_settings
@@ -2314,6 +2413,41 @@ screen-source-list-no-screens-or-windows-are-available-yet = Es sind noch keine 
 search-filters-choices-any = Beliebig
 # Context: show
 search-filters-show-add-date = + Datum hinzufügen
+search-date-heading = Datum
+search-date-help = Wann die Nachricht gesendet wurde
+search-date-before = Vor
+search-date-after = Nach
+search-date-during = Am
+search-date-remove = Datum entfernen
+search-date-previous-month = Vorheriger Monat
+search-date-next-month = Nächster Monat
+search-date-invalid = Wählen Sie ein Datum nach dem 1. Januar 2015.
+search-date-invalid-range = „Nach“ muss vor „Vor“ liegen.
+search-date-month-year =
+    { $count ->
+        [1] Januar { $year }
+        [2] Februar { $year }
+        [3] März { $year }
+        [4] April { $year }
+        [5] Mai { $year }
+        [6] Juni { $year }
+        [7] Juli { $year }
+        [8] August { $year }
+        [9] September { $year }
+        [10] Oktober { $year }
+        [11] November { $year }
+        *[12] Dezember { $year }
+    }
+search-date-weekday =
+    { $count ->
+        [0] So
+        [1] Mo
+        [2] Di
+        [3] Mi
+        [4] Do
+        [5] Fr
+        *[6] Sa
+    }
 # Context: show
 search-filters-show-any = Beliebig
 # Context: show
@@ -3898,6 +4032,7 @@ timeline-message-actions-mark-unread = Als ungelesen markieren
 timeline-message-actions-pin-message = Nachricht anpinnen
 # Context: message_actions
 timeline-message-actions-reply = Antworten
+timeline-message-actions-translate = Übersetzen (öffnet Browser)
 # Context: message_actions
 timeline-message-actions-unpin-message = Nachricht lösen
 # Context: message_actions
@@ -4139,6 +4274,8 @@ video-show-player-seek-video = Video suchen
 video-show-player-video = Video
 # Context: show_player
 video-show-player-video-volume = Videolautstärke
+video-show-player-mute = Stummschalten
+video-show-player-unmute = Stummschaltung aufheben
 
 ## crates/ui/src/voice.rs
 # Context: call_bar
@@ -4237,6 +4374,12 @@ voice-voice-card-section-dismiss-call = Anruf ablehnen
 voice-voice-card-section-reconnect-attempt = { $reason } · Versuch { $attempt } von { $total }
 # Context: voice_card_section
 voice-voice-card-section-reconnecting = Verbindung wird wiederhergestellt…
+voice-connection-title = Verbindung
+voice-connection-ping-value = { $millis } ms
+voice-connection-ping-pending = Warten auf den ersten Ping…
+voice-connection-average-ping = Durchschnittlicher Ping: { $value }
+voice-connection-last-ping = Letzter Ping: { $value }
+voice-connection-ping-description = Umlaufzeit zum Sprach-Signalisierungsserver.
 # Context: voice_card_section
 voice-voice-card-section-microphone-unavailable-a-still-connected-choose-another-input-in-audio = Mikrofon nicht verfügbar · immer noch angeschlossen. Wählen Sie in den Audioeinstellungen einen anderen Eingang.
 # Context: voice_channel_button
@@ -4259,6 +4402,10 @@ voice-voice-participant-deafened-by-server = Vom Server taub geschaltet
 voice-voice-participant-menu-mute = Stumm
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Lautstärke zurücksetzen
+voice-server-mute = Serverweit stummschalten
+voice-server-unmute = Serverweite Stummschaltung aufheben
+voice-move-to = Verschieben nach
+voice-disconnect-member = Trennen
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Bringen Sie diese Person nur auf diesem Gerät zum Schweigen. Niemand sonst ist betroffen.
 # Context: voice_participant_menu
@@ -4445,6 +4592,32 @@ server-integrations-count-one-linked-webhook = { $count } verknüpfter Webhook
 server-integrations-count-many-linked-webhooks = { $count } verknüpfte Webhooks
 server-invites-revoke-title = Einladung widerrufen?
 server-invites-revoke-message = Über discord.gg/{ $code } kann diesem Server nicht mehr beigetreten werden.
+server-notifications-title = Benachrichtigungseinstellungen
+server-notifications-default = Serverstandard verwenden
+server-notifications-default-all = Aktuell: alle Nachrichten
+server-notifications-default-mentions = Aktuell: nur Erwähnungen
+server-notifications-default-unknown = Serverstandard ist nicht verfügbar
+server-notifications-all = Alle Nachrichten
+server-notifications-mentions = Nur Erwähnungen
+server-notifications-nothing = Nichts
+server-notifications-mute = Server stummschalten
+server-notifications-everyone = @everyone und @here unterdrücken
+server-notifications-roles = Rollenerwähnungen unterdrücken
+server-notifications-overrides = Kanalspezifische Benachrichtigungseinstellungen gelten weiterhin. Die Stummschaltung bleibt aktiv, bis Sie sie aufheben.
+server-notifications-unknown = Einige Einstellungen sind nicht verfügbar. Beim Speichern werden nur die von Ihnen gewählten Optionen geändert.
+server-notifications-offline = Stellen Sie die Verbindung erneut her, um die Benachrichtigungseinstellungen zu ändern.
+server-notifications-save = Änderungen speichern
+server-notifications-saving = Wird gespeichert…
+server-privacy-title = Privatsphäre-Einstellungen
+server-privacy-dms = Direktnachrichten
+server-privacy-dms-detail = Direktnachrichten von anderen Mitgliedern dieses Servers erlauben
+server-privacy-requests = Nachrichtenanfragen
+server-privacy-requests-detail = Nachrichten von Servermitgliedern filtern, die Sie möglicherweise nicht kennen.
+server-privacy-activity = Meine Aktivität teilen
+server-privacy-activity-detail = Aktivitätsinformationen aus Spielen und verbundenen Apps teilen, die ich nutze, einschließlich wann und wie ich sie verwende.
+server-privacy-joining = Aktivitätsbeitritt
+server-privacy-joining-detail = Anderen erlauben, Ihrer Aktivität auf diesem Server beizutreten.
+server-privacy-done = Fertig
 
 search-page-label = Seite
 search-page-previous = Vorherige Seite
@@ -4535,10 +4708,53 @@ voice-recipient-stop-ringing = Klingeln beenden
 voice-recipient-ringing = Klingelt…
 voice-recipient-not-in-call = Nicht im Anruf
 reconnect-now = Jetzt neu verbinden
+public-upload-host-file = Stattdessen Link teilen…
+public-upload-heading = Mit öffentlichem Link teilen
+public-upload-subtitle = Die Datei bei einem öffentlichen Hoster hochladen und statt eines Discord-Anhangs ihren Link senden
+public-upload-offline = Offline-Vorschau · es wird keine Datei hochgeladen
+public-upload-host = Datei-Hoster
+public-upload-host-x0at = Bis zu 1 GB · 3 bis 100 Tage gespeichert, kleinere Dateien länger
+public-upload-host-catbox = Bis zu 200 MB (GIF 20 MB) · wird nach zwei Jahren ohne Zugriff ggf. entfernt
+public-upload-host-litterbox = Bis zu 1 GB · temporär, nach 72 Stunden gelöscht
+public-upload-over-limit = { $size } · über Ihrem Discord-Upload-Limit von { $limit }
+public-upload-uploading = Wird zu { $host } hochgeladen · { $sent } von { $total }
+public-upload-privacy = Jeder mit dem Link kann diese Datei öffnen. Sie wird unverändert, einschließlich Metadaten, außerhalb von Discord hochgeladen, und Serein kann sie später nicht löschen.
+public-upload-review = Noch wurde nichts gesendet. Fügen Sie den Link Ihrem Entwurf hinzu oder kopieren Sie ihn und senden Sie ihn dann selbst.
+public-upload-return = Kehren Sie zur ursprünglichen Unterhaltung zurück, um den Link hinzuzufügen.
+public-upload-preparing = Öffentlicher Upload wird vorbereitet…
+public-upload-limits = Diese Datei ist zu groß oder hat einen Typ, den dieser Hoster nicht akzeptiert
+public-upload-add = Zum Entwurf hinzufügen
+public-upload-copy = Link kopieren
+public-upload-close = Schließen
+public-upload-cancel-upload = Upload abbrechen
+public-upload-upload = Zu { $host } hochladen
+public-upload-cancel = Abbrechen
+public-upload-draft-full = Der Entwurf ist voll; kopieren Sie den öffentlichen Link vor dem Schließen
+public-upload-leave = Beim Verlassen werden öffentliche Uploads abgebrochen und der Link des Dialogs verworfen. Bereits hochgeladene Dateien können beim Datei-Hoster verbleiben; kopieren Sie den Link, bevor Sie fortfahren.
+public-upload-error-cancelled = Öffentlicher Upload abgebrochen; empfangene Daten können beim Datei-Hoster verbleiben
+public-upload-error-prepare = Öffentlicher Upload konnte nicht vorbereitet werden
+public-upload-error-changed = Die Datei wurde geändert oder ist nicht mehr verfügbar; wählen Sie sie erneut aus
+public-upload-error-failed = Öffentlicher Upload fehlgeschlagen; empfangene Daten können beim Datei-Hoster verbleiben
+public-upload-error-rejected = Der Datei-Hoster hat den Upload abgelehnt; es wurde keine Discord-Nachricht gesendet
+public-upload-error-incomplete = Öffentlicher Upload unvollständig; empfangene Daten können beim Datei-Hoster verbleiben
+public-upload-error-response-limit = Die Antwort des Datei-Hosters hat ihr Limit überschritten
+public-upload-error-interrupted = Öffentlicher Upload unterbrochen; empfangene Daten können beim Datei-Hoster verbleiben
+public-upload-error-invalid-link = Der Datei-Hoster hat einen ungültigen Link zurückgegeben
+public-upload-error-busy = Warten Sie, bis der aktuelle Anhangsvorgang abgeschlossen ist
+public-upload-retry = Erneut versuchen
+public-upload-error-unavailable = Dieser Hoster ist ausgefallen oder nimmt gerade keine Uploads an. Versuchen Sie es mit einem anderen Hoster.
+public-upload-oversized = Dateien über { $limit } können mit Ihrem Abo nicht gesendet werden. Entfernen Sie sie oder teilen Sie stattdessen einen Link.
+public-upload-error-conversation = Kehren Sie zur ursprünglichen Unterhaltung zurück und prüfen Sie die Datei erneut, bevor Sie sie öffentlich hochladen
+public-upload-error-selection = Die Auswahl hat sich geändert; prüfen Sie die Datei erneut, bevor Sie sie öffentlich hochladen
+public-upload-error-missing = Wählen Sie die Datei erneut aus, bevor Sie sie öffentlich hochladen
 
 message-preview-limit = Diese Nachricht überschreitet das Limit für das native Textlayout.
 
 voice-call-moved-to-another-client = Die Anrufsitzung dieses Geräts wurde ersetzt
+gif-favorites-sync-refresh = Von Discord aktualisieren
+gif-favorites-sync-failed = Synchronisierung fehlgeschlagen; lokale Favoriten bleiben erhalten. Aktualisieren Sie, bevor Sie eine weitere synchronisierte Änderung versuchen.
+gif-favorites-sync-unsupported = Discord-Favoriten werden nicht unterstützt oder überschreiten das sichere Limit.
+gif-favorites-sync-unconfirmed = Die Favoritenänderung wurde nicht bestätigt. Aktualisieren Sie, bevor Sie es erneut versuchen.
 
 server-settings-page-safety = Sicherheitseinstellungen
 
@@ -4630,6 +4846,14 @@ settings-convert-emoticons = Emoticons in Nachrichten automatisch in Emojis umwa
 settings-convert-emoticons-description = Wandelt eigenständige Emoticons wie :) beim Senden oder Bearbeiten von Nachrichten in 🙂 um. Code und Links bleiben unverändert.
 settings-preload-on-hover = Beim Daraufzeigen vorab laden
 settings-preload-on-hover-description = Lädt eine Unterhaltung, ein Profil oder die GIF-Auswahl, während der Mauszeiger darauf verweilt, sodass sie sich sofort öffnet. Verwendet dieselben Anfragen wie das Öffnen, maximal 12 pro Minute für jede Art.
+settings-auto-idle = Bei Abwesenheit auf „Abwesend“ wechseln
+settings-auto-idle-description = Nach der unten gewählten Zeit ohne Tastatur- oder Mauseingabe oder sofort beim Sperren des Computers als „Abwesend“ anzeigen. Nicht während Sprachanrufen.
+settings-idle-after = Abwesend nach
+settings-idle-after-minutes =
+    { $count ->
+        [one] { $count } Minute
+       *[other] { $count } Minuten
+    }
 
 profiles-board = Board
 profiles-board-unavailable = This profile’s board is unavailable.
@@ -4833,6 +5057,7 @@ spelling-add-to-dictionary = Zum Wörterbuch hinzufügen
 spelling-check-spelling = Rechtschreibprüfung
 # Context: text_menu
 spelling-languages = Sprachen
+spelling-unavailable = Nicht verfügbar (zum erneuten Versuch ab- und wieder anwählen)
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } angehängte Datei
@@ -4916,11 +5141,23 @@ profiles-private-profile = Privates Profil
 profiles-private-notice = Das Profil von { $name } ist privat, daher sind manche Infos verborgen. Sende eine Freundschaftsanfrage, um mehr zu sehen.
 settings-cosmetics-name-styles = Namensstile
 settings-cosmetics-name-styles-description = Nitro-Schriftarten, -Farben und -Effekte für Anzeigenamen.
+settings-cosmetics-all = Alle Kosmetik anzeigen
+settings-cosmetics-all-description = Alles unten auf einmal. Beim Ausschalten werden Verlaufsnamen außerdem einfarbig dargestellt.
+settings-cosmetics-gradient-names = Verlaufsnamen
+settings-cosmetics-gradient-names-description = Rollen- und Nitro-Namen mit mehreren ineinander übergehenden Farben. Ausgeschaltet werden sie in ihrer ersten Farbe dargestellt.
+settings-cosmetics-clan-tags = Server-Tags
+settings-cosmetics-clan-tags-description = Der Server-Tag, den eine Person in Profilen, Mitgliederlisten und Nachrichten neben ihrem Namen trägt.
 search-overlays-message-contains = Nachricht enthält
 search-overlays-no-matching-content-types = Keine passenden Inhaltstypen
 search-overlays-history = Verlauf
 search-overlays-clear-history = Suchverlauf löschen
+game-mentions-loading = Spiele werden geladen…
+game-mentions-header = SPIELE PASSEND ZU @{ $query }
+game-mentions-unavailable = Spiele sind nicht verfügbar.
+game-mentions-empty = Keine passenden Spiele.
+game-mentions-retry = Erneut versuchen
 main-sign-in-rate-limited-detail = Discord begrenzt diese Anmeldung. Warte, bevor du es erneut versuchst. Ein früherer Versuch kann die Wartezeit verlängern.
+typing-badge-typing = Schreibt…
 
 # New message
 new-message-title = Neue Nachricht
@@ -4930,6 +5167,58 @@ new-message-hint = Fügen Sie Freunde hinzu, um eine Direktnachricht oder eine G
 new-message-no-people-found = Niemand entspricht dieser Suche.
 new-message-create = Nachricht erstellen
 new-message-cancel = Abbrechen
+setup-appearance-title = Ganz nach Ihrem Geschmack
+setup-appearance-body = Modus und Farben werden direkt bei der Auswahl übernommen
+setup-window-title = Durch das Fenster sehen
+setup-window-body = Lassen Sie Ihren Desktop hinter Sereins Bereichen durchscheinen
+setup-window-transparency-description = Designs können den Effekt anpassen, solange er aktiv ist.
+setup-window-restart = Serein muss neu gestartet werden, damit die Transparenz ein- oder ausgeschaltet wird. Ihre Auswahl wird jetzt gespeichert.
+setup-desktop-title = Auf Ihrem Desktop
+setup-desktop-body = Ob Serein mit Ihrem Computer startet, seine Titelleiste und die Taskleiste
+setup-profiles-title = Profil-Kosmetik
+setup-profiles-body = Was dieses Gerät rund um Personen und ihre Namen anzeigt
+setup-chat-title = So liest sich der Chat
+setup-chat-body = Textgröße, Nachrichtenabstand und die Uhrzeit an jeder Nachricht
+setup-notifications-title = Was Sie erreicht
+setup-notifications-body = Was Serein tut, wenn eine Nachricht eintrifft, während Sie woanders sind
+setup-notifications-desktop-description = Banner für Direktnachrichten und Erwähnungen. Server und Kanäle passen Sie über deren Menüs genauer an.
+setup-notifications-sounds = Benachrichtigungstöne
+setup-notifications-sounds-description = Nachrichten-, Anruf- und Sprachtöne. Einzelne Töne wählen Sie in den Einstellungen.
+setup-voice-title = Ihr Mikrofon
+setup-voice-body = Wie Sie in Anrufen klingen. Geräte und Pegel finden Sie in den Einstellungen.
+setup-voice-noise-description = Filtert Tastatur-, Lüfter- und Raumgeräusche, bevor sie Ihr Mikrofon verlassen.
+setup-later-in-settings = All das finden Sie auch in den Einstellungen
+setup-back = Zurück
+setup-skip = Überspringen
+setup-continue = Weiter
+setup-done = Fertig
+setup-run-again = Ersteinrichtung erneut ausführen
+setup-run-again-description = Aussehen, Fenster, Desktop, Kosmetik, Chat, Benachrichtigungen und Sprachchat erneut durchgehen.
+setup-run-again-action = Starten
+mention-shortcut-silent = @silent — ohne Push-Benachrichtigungen senden
+mention-shortcut-time = @time — einen Zeitstempel wählen
+message-silent-indicator = Lautlos
+message-silent-hint = Push- und Desktop-Benachrichtigungen werden unterdrückt. Erwähnungsabzeichen gelten weiterhin.
+timestamp-picker-title = Zeitstempel einfügen
+timestamp-picker-date = Datum (JJJJ-MM-TT)
+timestamp-picker-clock = Uhrzeit (HH:MM:SS)
+timestamp-picker-offset = UTC-Versatz (±HH:MM)
+timestamp-picker-offset-hint = Beginnt mit Ihrem aktuellen lokalen Versatz. Passen Sie ihn für eine andere Zeitzone oder Sommerzeit an.
+timestamp-picker-format = Anzeigeformat
+timestamp-picker-invalid = Geben Sie ein gültiges Datum, eine gültige Uhrzeit und einen gültigen UTC-Versatz ein.
+timestamp-picker-rejected = Der Entwurf hat sich geändert oder der Zeitstempel passt nicht mehr hinein. Brechen Sie ab und versuchen Sie es erneut.
+timestamp-picker-cancel = Abbrechen
+timestamp-picker-insert = Einfügen
+timestamp-style-default = Standarddatum und -uhrzeit
+timestamp-style-t = Kurze Uhrzeit
+timestamp-style-long-time = Uhrzeit mit Sekunden
+timestamp-style-d = Kurzes Datum
+timestamp-style-long-date = Langes Datum
+timestamp-style-f = Datum und Uhrzeit
+timestamp-style-full = Vollständiges Datum und Uhrzeit
+timestamp-style-relative = Relative Zeit
+timestamp-style-short-date-time = Kurzes Datum und Uhrzeit
+timestamp-style-short-date-seconds = Kurzes Datum und Uhrzeit mit Sekunden
 # Context: moderation
 moderation-menu-timeout = Timeout für { $name }
 # Context: moderation
@@ -4960,6 +5249,51 @@ moderation-delete-week = Letzte 7 Tage
 moderation-confirm-timeout = Timeout
 # Context: moderation
 moderation-confirm-ban = Bannen
+native-login-email-or-phone = E-Mail oder Telefonnummer
+native-login-password = Passwort
+native-login-forgot-password = Passwort vergessen?
+native-login-log-in = Anmelden
+native-login-logging-in = Anmeldung läuft…
+native-login-need-an-account = Benötigen Sie ein Konto?
+native-login-register = Registrieren
+native-login-or = oder
+native-login-back-to-saved-accounts = Zurück zu gespeicherten Konten
+native-login-credentials-note = Ihr Passwort und Ihre Codes gehen direkt an Discord und werden nie gespeichert.
+native-login-mfa-title = Zwei-Faktor-Authentifizierung
+native-login-mfa-totp-subtitle = Geben Sie den 6-stelligen Code aus Ihrer Authentifizierungs-App ein
+native-login-mfa-sms-subtitle = Geben Sie den Code ein, den Discord per SMS an Ihr Telefon gesendet hat
+native-login-mfa-backup-subtitle = Geben Sie einen Ihrer Backup-Codes ein
+native-login-mfa-totp-label = Authentifizierungscode
+native-login-mfa-sms-label = SMS-Code
+native-login-mfa-backup-label = Backup-Code
+native-login-mfa-six-digits = 6-stelliger Code
+native-login-mfa-eight-characters = 8-stelliger Backup-Code
+native-login-mfa-use-authenticator = Authentifizierungs-App verwenden
+native-login-mfa-use-sms = Code per SMS erhalten
+native-login-mfa-use-backup = Backup-Code verwenden
+native-login-mfa-resend-sms = Code erneut senden
+native-login-sms-sent = Discord hat einen Code an Ihr Telefon gesendet.
+native-login-back-to-login = Zurück zur Anmeldung
+native-login-captcha-title = Moment! Sind Sie ein Mensch?
+native-login-captcha-subtitle = Bitte bestätigen Sie, dass Sie kein Roboter sind
+native-login-captcha-cancel = Abbrechen
+native-login-qr-title = Mit QR-Code anmelden
+native-login-qr-detail = Scannen Sie ihn mit der mobilen Discord-App, um sich anzumelden.
+native-login-qr-expired = Dieser Code ist abgelaufen.
+native-login-qr-unavailable = Der QR-Code konnte nicht geladen werden.
+native-login-qr-refresh = Aktualisieren
+native-login-qr-check-your-phone = Sehen Sie auf Ihr Telefon!
+native-login-qr-logging-in-as = Anmeldung als { $name }
+native-login-qr-confirm-on-phone = Bestätigen Sie auf Ihrem Telefon.
+native-login-qr-not-me = Nicht ich, neu beginnen
+native-login-settings = Einstellungen
+native-login-more-token = Sitzungstoken
+native-login-more-web = Web-Anmeldung
+native-login-token-detail = Fügen Sie ein vorhandenes Sitzungstoken ein, zum Beispiel aus einer anderen Serein-Installation.
+native-login-about-risk = Inoffizielle Clients wie Serein können Ihr Discord-Konto gefährden.
+native-login-about-storage = Nachrichten und Entwürfe werden auf diesem Gerät zwischengespeichert. Ihre Anmeldung wird im Anmeldeinformationsspeicher des Betriebssystems aufbewahrt.
+native-login-web-detail = Öffnet die Discord-Anmeldeseite in einem temporären Fenster. Erforderlich für Sicherheitsschlüssel und Passkeys.
+native-login-web-open = Discord-Anmeldeseite öffnen
 
 ## crates/ui/src/interface_ui.rs
 # Context: interface_tree

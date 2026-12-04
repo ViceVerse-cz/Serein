@@ -3,6 +3,8 @@
 #![allow(dead_code)]
 #[path = "../src/diagnostics.rs"]
 pub(crate) mod diagnostics;
+#[path = "../src/limiter.rs"]
+pub(crate) mod limiter;
 #[path = "../src/presentation.rs"]
 mod presentation;
 #[path = "../src/stream_playout.rs"]
@@ -39,14 +41,12 @@ pub(crate) fn main() {
 	for n in 1..=8 {
 		send.try_send([n as f32 / 10.0; 960].into()).unwrap();
 	}
-	assert_eq!(
-		audio.next(&receive, 50, true, false).unwrap().samples,
-		[0.05; 960]
-	);
-	assert_eq!(
-		audio.next(&receive, 200, true, false).unwrap().samples,
-		[0.4; 960]
-	);
+	// Discord's perceptual curve: 50% is -25 dB and 200% is +6 dB.
+	for (volume, expected) in [(50, 0.1 * 0.056_234), (200, 0.2 * 1.995_262)] {
+		// The first queued frame starts at its volume; a change then glides across one frame.
+		let samples = audio.next(&receive, volume, true, false).unwrap().samples;
+		assert!((samples[959] - expected).abs() < 1e-5);
+	}
 	for _ in 0..6 {
 		assert!(audio.next(&receive, 100, true, false).is_some());
 	}

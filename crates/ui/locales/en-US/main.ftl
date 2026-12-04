@@ -2195,6 +2195,30 @@ profile-edit-show-saved-in-preview = Saved in preview
 profile-edit-show-saving-profile = Saving profile…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = You have unsaved changes.
+# Context: server_profile
+profile-edit-scope-main = Main Profile
+profile-edit-scope-server = Per-server Profiles
+profile-edit-server-choose-server = Choose a server
+profile-edit-server-no-servers = No servers yet
+profile-edit-server-no-servers-detail = Join a server to customize a per-server profile.
+profile-edit-server-nickname = Server nickname
+profile-edit-server-nickname-hint = Leave blank to use your display name.
+profile-edit-server-nickname-no-permission = You don't have permission to change your nickname in this server.
+profile-edit-server-picture = Server avatar
+profile-edit-server-picture-remove-hint = Your server avatar will fall back to your main picture when you save.
+profile-edit-server-pronouns-hint = Leave blank to use your main profile pronouns.
+profile-edit-server-about-me-hint = Leave blank to use your main About Me.
+profile-edit-server-nitro-hint = Server avatars, pronouns, and About Me may require Nitro on Discord.
+profile-edit-server-loading = Loading your server profile…
+profile-edit-server-reload = Reload server profile
+profile-edit-server-saving = Saving server profile…
+profile-edit-server-saved = Server profile saved
+profile-edit-server-reconnect = Reconnect to save your server profile.
+profile-edit-server-invalid = Check character limits and remove control characters. A nickname cannot contain only spaces.
+profile-edit-server-discard-title = Discard unsaved server profile changes?
+profile-edit-server-discard-detail = Switching servers will discard your unsaved edits on the current server.
+profile-edit-server-discard-confirm = Discard & switch
+profile-edit-server-discard-cancel = Keep editing
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2240,6 +2264,8 @@ profiles-more-menu-copy-webhook-id = Copy webhook ID
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Edit Friend Nickname
 # Context: more_menu
+profiles-more-menu-edit-main-profile = Edit main profile
+# Context: more_menu
 profiles-more-menu-mute = Mute
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Mute this direct message's notifications until you unmute it.
@@ -2266,6 +2292,8 @@ profiles-show-about-me = ABOUT ME
 profiles-show-copy-webhook-id = Copy webhook ID
 # Context: show
 profiles-show-edit-profile = Edit profile
+# Context: show
+profiles-show-edit-server-profile = Edit server profile
 # Context: show
 profiles-show-loading-profile = Loading profile…
 # Context: show
