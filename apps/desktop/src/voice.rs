@@ -105,6 +105,14 @@ fn device_wait(
 		)
 }
 
+/// Discord sometimes announces a voice server before assigning its endpoint. Treat a missing
+/// or whitespace-only endpoint as absent and keep the token until the next update.
+fn usable_endpoint(endpoint: &Option<String>) -> Option<&str> {
+	endpoint
+		.as_deref()
+		.map(str::trim)
+		.filter(|endpoint| !endpoint.is_empty())
+}
 struct Pending {
 	generation: u64,
 	channel: Id,
@@ -116,6 +124,8 @@ struct Pending {
 	session: Option<Secret>,
 	negotiation_revision: Option<u64>,
 	server: Option<(Secret, String)>,
+	/// Token from a server update whose endpoint has not been assigned yet.
+	server_token: Option<Secret>,
 	started: Instant,
 	failed_candidate: bool,
 }
@@ -163,11 +173,12 @@ impl Pending {
 			} => {
 				*request == self.request
 					&& *channel == self.channel
+					&& usable_endpoint(endpoint).is_some()
 					&& self.server.as_ref().is_none_or(|(old, address)| {
 						token
 							.as_ref()
 							.is_none_or(|token| token.expose() != old.expose())
-							|| endpoint.as_ref() != Some(address)
+							|| usable_endpoint(endpoint) != Some(address.as_str())
 					})
 			}
 			_ => false,
@@ -377,8 +388,8 @@ const MOVE_GRACE: Duration = Duration::from_secs(2);
 const AUDIO_UNAVAILABLE: &str =
 	"Audio devices are unavailable; the call stays connected while they come back";
 
-/// One call-lifecycle line. Every field is a constant or a number, so an attached log needs no
-/// redaction; the owner's log level decides whether the line is kept.
+/// One call-lifecycle line. Fields are constants, numbers or a bounded host, so an attached log
+/// needs no redaction; the owner's log level decides whether the line is kept.
 fn note(level: Level, label: &'static str, fields: &[(&'static str, Value)]) {
 	diagnostics::record_fields(Category::Call, level, label, fields);
 }
@@ -568,6 +579,7 @@ impl Voice {
 			session: None,
 			negotiation_revision: None,
 			server: None,
+			server_token: None,
 			started: Instant::now(),
 			failed_candidate: false,
 		});
@@ -758,11 +770,15 @@ impl Voice {
 					}
 				}
 				voice::Event::Server {
-					request, channel, ..
+					request,
+					channel,
+					endpoint,
+					..
 				} if live.generation == state.generation
 					&& *request == live.request
 					&& *channel == live.channel
-					&& live.negotiation.is_none() =>
+					&& live.negotiation.is_none()
+					&& usable_endpoint(endpoint).is_some() =>
 				{
 					server_changed = true;
 				}
@@ -814,12 +830,21 @@ impl Voice {
 				negotiation_revision,
 			} if *request == pending.request && *channel == pending.channel => {
 				pending.negotiation_revision = *negotiation_revision;
-				let Some(endpoint) = endpoint.take() else {
-					pending.server = None;
-					let _ = token.take();
+				// Keep a token that arrived before Discord assigned the endpoint; the next
+				// update may name only the endpoint.
+				if let Some(token) = token.take() {
+					pending.server_token = Some(token);
+				}
+				let Some(endpoint) = endpoint
+					.take()
+					.map(|endpoint| endpoint.trim().to_owned())
+					.filter(|endpoint| !endpoint.is_empty())
+				else {
+					// Never start media with an empty endpoint. Discord follows this update
+					// with one that names the allocated server, so wait for it.
 					return None;
 				};
-				let Some(token) = token.take() else {
+				let Some(token) = pending.server_token.take() else {
 					return Some("Discord omitted the voice connection token");
 				};
 				pending.server = Some((token, endpoint));
@@ -853,6 +878,7 @@ impl Voice {
 			session: Some(session),
 			negotiation_revision: None,
 			server: None,
+			server_token: None,
 			started: Instant::now(),
 			failed_candidate: false,
 		};
@@ -3491,6 +3517,70 @@ mod tests {
 		assert_eq!(state.auth, auth);
 		assert!(state.gateway_connected);
 		assert_eq!(state.voice.active.as_ref().unwrap().phase, Phase::Failed);
+	}
+
+	#[test]
+	fn empty_voice_server_endpoint_waits_and_preserves_the_token() {
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		state.start_call(Id(22), true).unwrap();
+		let request = state.voice.active.as_ref().unwrap().request;
+		let mut manager = Voice::default();
+		manager.begin(&state, true).unwrap();
+		let mut session = Event::Voice(voice::Event::State {
+			request: Some(request),
+			guild: None,
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			channel: Some(Id(22)),
+			user: Id(1),
+			session: Some(Secret::new("synthetic-session".into()).unwrap()),
+			negotiation_revision: Some(1),
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+		});
+		assert!(manager.observe(&state, &mut session).is_none());
+		let server = |token: Option<&str>, endpoint: Option<&str>| {
+			Event::Voice(voice::Event::Server {
+				channel: Id(22),
+				request,
+				token: token.map(|token| Secret::new(token.into()).unwrap()),
+				endpoint: endpoint.map(str::to_owned),
+				negotiation_revision: Some(2),
+			})
+		};
+
+		// Discord announced the server before assigning an endpoint. Keep the token and the
+		// session instead of starting transport against a missing address.
+		let mut absent = server(Some("synthetic-token"), None);
+		assert!(manager.observe(&state, &mut absent).is_none());
+		let pending = manager.pending.as_ref().unwrap();
+		assert!(pending.session.is_some());
+		assert!(pending.server.is_none());
+		assert!(pending.server_token.is_some());
+
+		let mut blank = server(None, Some(" \t "));
+		assert!(manager.observe(&state, &mut blank).is_none());
+		let pending = manager.pending.as_ref().unwrap();
+		assert!(pending.server.is_none());
+		assert!(pending.server_token.is_some());
+
+		// The assigned endpoint can arrive without repeating the token.
+		let mut assigned = server(None, Some(" voice-1.discord.media:443 "));
+		assert!(manager.observe(&state, &mut assigned).is_none());
+		let pending = manager.pending.as_ref().unwrap();
+		assert_eq!(
+			pending
+				.server
+				.as_ref()
+				.map(|(_, endpoint)| endpoint.as_str()),
+			Some("voice-1.discord.media:443")
+		);
+		assert!(pending.server_token.is_none());
+		assert!(pending.confirm_transport(2).is_some());
 	}
 
 	#[test]
