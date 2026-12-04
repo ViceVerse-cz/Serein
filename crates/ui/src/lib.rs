@@ -12632,6 +12632,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 				markdown::Formatted::parse(&mixed).show_with_images(
 					ui,
 					&mut None,
+					&mut None,
 					&[],
 					None,
 					&mut profiles::ProfileSession::default(),
