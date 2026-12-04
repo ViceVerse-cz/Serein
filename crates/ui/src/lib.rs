@@ -903,20 +903,10 @@ impl MessagingUi {
 			&& !self.button_claimed(egui::PointerButton::Middle)
 	}
 
-	/// Whether egui must see mouse 3–5: one is bound, or a binding is being recorded.
-	/// Otherwise the host strips them for autoscroll and history navigation.
-	pub fn wants_mouse_buttons(&self) -> bool {
-		[
-			egui::PointerButton::Middle,
-			egui::PointerButton::Extra1,
-			egui::PointerButton::Extra2,
-		]
-		.into_iter()
-		.any(|button| self.button_claimed(button))
-	}
-
-	/// Whether a binding claims `button`, or a capture may, instead of its built-in role.
-	fn button_claimed(&self, button: egui::PointerButton) -> bool {
+	/// Whether a binding claims `button`, or a capture may, instead of its built-in role. egui
+	/// sees presses of mouse 3–5 only then; otherwise the host strips them for autoscroll and
+	/// history navigation.
+	pub fn button_claimed(&self, button: egui::PointerButton) -> bool {
 		self.keybind_capture.is_some()
 			|| model::KeybindAction::ALL.into_iter().any(|action| {
 				self.keybinds
@@ -7749,10 +7739,8 @@ mod composer_tests {
 	#[test]
 	fn a_bound_mouse_button_holds_push_to_mute_instead_of_navigating() {
 		let mut view = MessagingUi::default();
-		assert!(!view.wants_mouse_buttons());
 		assert!(!view.button_claimed(egui::PointerButton::Middle));
 		view.keybinds.push_to_mute = model::KeyChord::new("MouseExtra1", 0);
-		assert!(view.wants_mouse_buttons());
 		assert!(view.button_claimed(egui::PointerButton::Extra1));
 		assert!(!view.button_claimed(egui::PointerButton::Extra2));
 		let ctx = egui::Context::default();
