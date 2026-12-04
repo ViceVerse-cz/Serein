@@ -477,6 +477,16 @@ impl Default for Picker {
 const GIF_DEBOUNCE: f64 = 0.3;
 
 impl Picker {
+	fn popup_id(&self) -> egui::Id {
+		egui::Id::unique(("emoji-picker", self.reaction.map(|(target, _, _)| target)))
+	}
+
+	/// True while the popout's left-edge grip is dragged, which needs the cursor position
+	/// outside the window too.
+	pub(crate) fn resizing(&self, ctx: &egui::Context) -> bool {
+		ctx.is_being_dragged(self.popup_id().with("resize"))
+	}
+
 	/// The same bundled Unicode catalog and cells, without composer or network actions.
 	pub(crate) fn unicode_button(&mut self, ui: &mut egui::Ui, selected: &mut Option<String>) {
 		self.unicode_button_with(ui, selected, true);
@@ -1137,8 +1147,10 @@ impl Picker {
 		// Reaction and form-field popouts stay compact; the composer popout drags wider.
 		let resizable = self.reaction.is_none();
 		let min_width = f32::from(*model::ReadingPreferences::PICKER_WIDTH_RANGE.start());
-		// Discord stretches the popout across the whole window, over the channel sidebar;
-		// only the window bounds limit it, not the chat column.
+		// Discord stretches the popout across the whole window, over the channel sidebar and
+		// the member list; only the window bounds limit it, not the chat column. It grows left
+		// from the trigger, and once the window's left edge stops it, it grows right past the
+		// trigger, as a popout kept on screen does.
 		let room = bounds.width();
 		let width = if resizable {
 			f32::from(self.width).max(min_width).min(room)
@@ -1213,8 +1225,7 @@ impl Picker {
 		{
 			commands.push(command);
 		}
-		let popup_id =
-			egui::Id::unique(("emoji-picker", self.reaction.map(|(target, _, _)| target)));
+		let popup_id = self.popup_id();
 		let area = egui::Area::new(popup_id)
 			.kind(egui::UiKind::Popup)
 			.enabled(ui.is_enabled())
@@ -3396,7 +3407,11 @@ mod tests {
 				},
 				|ui| {
 					fill = crate::design::palette(ui).raised;
-					picker.show(ui, &mut state, channel, &mut avatars, &mut commands);
+					// The trigger ends the composer row short of the window's right edge.
+					ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+						ui.add_space(200.0);
+						picker.show(ui, &mut state, channel, &mut avatars, &mut commands);
+					});
 				},
 			);
 			// Placeholder tiles paint as raised rounded rects; their left edges are the columns.
@@ -3437,56 +3452,74 @@ mod tests {
 			frames.push(vec![release(*moves.last().unwrap())]);
 			frames
 		};
-		// The popout clamps to the viewport corner; its left edge sits at x = 8.
-		let grip = at(12.0);
+		// The trigger's right edge at x = 1000 anchors the popout. Wider than the 992 points
+		// left of it, the popout stops at the window edge at x = 8 and grows right past the
+		// trigger, up to the 1184-point window. The grip sits just inside the left edge.
+		let grip = |picker: &Picker| {
+			at((1000.0 - f32::from(picker.width).clamp(424.0, 1184.0)).max(8.0) + 4.0)
+		};
+		let by = |from: egui::Pos2, dx: f32| at(from.x + dx);
 		frame(&mut picker, vec![]);
 		let default_cols = frame(&mut picker, vec![]).0;
 		assert_eq!(default_cols, 2, "the default is the two-column minimum");
 		// Arriving from elsewhere and pressing in the same frame must not count
 		// the approach as drag travel.
-		frame(&mut picker, vec![to(at(112.0))]);
-		frame(&mut picker, vec![to(grip), press(grip)]);
+		let g = grip(&picker);
+		frame(&mut picker, vec![to(by(g, 100.0))]);
+		frame(&mut picker, vec![to(g), press(g)]);
 		assert_eq!(picker.width, 424, "the approach is not drag travel");
-		frame(&mut picker, vec![to(at(-188.0))]);
+		frame(&mut picker, vec![to(by(g, -200.0))]);
 		assert_eq!(picker.width, 624, "travel after the press still resizes");
-		frame(&mut picker, vec![to(grip)]);
+		assert!(
+			picker.resizing(&ctx),
+			"a resize tracks the cursor outside the window"
+		);
+		frame(&mut picker, vec![to(g)]);
 		assert_eq!(
 			picker.width, 424,
 			"returning to the press origin restores it"
 		);
-		frame(&mut picker, vec![release(grip)]);
-		// Hovering the grip advertises the resize cursor.
-		let (_, cursor) = frame(&mut picker, vec![to(grip)]);
+		frame(&mut picker, vec![release(g)]);
+		assert!(!picker.resizing(&ctx));
+		// Hovering the grip advertises the resize cursor. The window constraint places the
+		// popout by its previous size, so the grip settles a frame after the shrink.
+		frame(&mut picker, vec![]);
+		let (_, cursor) = frame(&mut picker, vec![to(g)]);
 		assert_eq!(cursor, egui::CursorIcon::ResizeHorizontal);
 		// A move and the release in the same frame still applies the final move.
-		for events in [vec![to(grip)], vec![press(grip)]] {
+		for events in [vec![to(g)], vec![press(g)]] {
 			frame(&mut picker, events);
 		}
-		frame(&mut picker, vec![to(at(-188.0)), release(at(-188.0))]);
+		frame(&mut picker, vec![to(by(g, -200.0)), release(by(g, -200.0))]);
 		assert_eq!(picker.width, 624, "the release frame applies the last move");
-		for events in drag(grip, &[at(1000.0)]) {
-			frame(&mut picker, events);
-		}
-		assert_eq!(picker.width, 424);
+		// Drags back to the minimum and returns the grip there.
+		type Frame<'a> = dyn FnMut(&mut Picker, Vec<egui::Event>) -> (usize, egui::CursorIcon) + 'a;
+		let narrow = |picker: &mut Picker, frame: &mut Frame| {
+			let g = grip(picker);
+			for events in drag(g, &[by(g, 988.0)]) {
+				frame(picker, events);
+			}
+			assert_eq!(picker.width, 424);
+			grip(picker)
+		};
+		let g = narrow(&mut picker, &mut frame);
 		// Travel in the press frame counts from the press, not from the frame's last position.
 		for events in [
-			vec![to(grip)],
-			vec![press(grip), to(at(10.0))],
-			vec![to(at(-188.0))],
-			vec![release(at(-188.0))],
+			vec![to(g)],
+			vec![press(g), to(by(g, -2.0))],
+			vec![to(by(g, -200.0))],
+			vec![release(by(g, -200.0))],
 		] {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 624, "the press frame's own travel is kept");
-		for events in drag(grip, &[at(1000.0)]) {
-			frame(&mut picker, events);
-		}
+		let g = narrow(&mut picker, &mut frame);
 		// Movement after the release in the stop frame is not drag travel.
 		for events in [
-			vec![to(grip)],
-			vec![press(grip)],
-			vec![to(at(-188.0))],
-			vec![release(at(-188.0)), to(at(-88.0))],
+			vec![to(g)],
+			vec![press(g)],
+			vec![to(by(g, -200.0))],
+			vec![release(by(g, -200.0)), to(by(g, -100.0))],
 		] {
 			frame(&mut picker, events);
 		}
@@ -3494,14 +3527,12 @@ mod tests {
 			picker.width, 624,
 			"a move after the release keeps the width"
 		);
-		for events in drag(grip, &[at(1000.0)]) {
-			frame(&mut picker, events);
-		}
+		let g = narrow(&mut picker, &mut frame);
 		// A press on the grip that moves off the picker in the same frame is not an outside click.
 		for events in [
-			vec![to(grip)],
-			vec![press(grip), to(at(-88.0))],
-			vec![release(at(-88.0))],
+			vec![to(g)],
+			vec![press(g), to(by(g, -100.0))],
+			vec![release(by(g, -100.0))],
 		] {
 			frame(&mut picker, events);
 		}
@@ -3509,56 +3540,55 @@ mod tests {
 			picker.open,
 			"a grip press that moves off it closed the picker"
 		);
-		for events in drag(grip, &[at(1000.0)]) {
-			frame(&mut picker, events);
-		}
+		let g = narrow(&mut picker, &mut frame);
 		// Two move frames: the width must follow the pointer across the whole drag.
-		for events in drag(grip, &[at(-100.0), at(-188.0)]) {
+		for events in drag(g, &[by(g, -112.0), by(g, -200.0)]) {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 624);
 		let mid_cols = frame(&mut picker, vec![]).0;
 		assert!(mid_cols > default_cols, "widening adds columns");
-		// A drag from 624 past the top bound and back to its press origin must
+		// A drag from 624 past the window edge and back to its press origin must
 		// restore 624, not undershoot by the overshoot, and must still clamp.
-		for events in [vec![to(grip)], vec![press(grip)], vec![to(at(-2000.0))]] {
+		let g = grip(&picker);
+		for events in [vec![to(g)], vec![press(g)], vec![to(by(g, -2000.0))]] {
 			frame(&mut picker, events);
 		}
 		assert_eq!(
 			picker.width, 1184,
-			"the drag clamps to the viewport content width, not a fixed cap"
+			"the drag clamps to the window width, past the space left of the trigger"
 		);
-		frame(&mut picker, vec![to(grip)]);
+		frame(&mut picker, vec![to(g)]);
 		assert_eq!(
 			picker.width, 624,
 			"returning to the press origin restores the press width"
 		);
-		for events in [vec![to(at(-2000.0))], vec![release(at(-2000.0))]] {
+		for events in [vec![to(by(g, -2000.0))], vec![release(by(g, -2000.0))]] {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 1184);
 		let wide_cols = frame(&mut picker, vec![]).0;
 		assert!(wide_cols > mid_cols, "a wider popout adds more columns");
-		for events in drag(grip, &[at(600.0)]) {
+		let g = grip(&picker);
+		for events in drag(g, &[by(g, 588.0)]) {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 596);
 		let back_cols = frame(&mut picker, vec![]).0;
 		assert!(back_cols < wide_cols && back_cols > default_cols);
-		for events in drag(grip, &[at(1000.0)]) {
-			frame(&mut picker, events);
-		}
+		narrow(&mut picker, &mut frame);
 		assert_eq!(
-			picker.width, 424,
+			frame(&mut picker, vec![]).0,
+			default_cols,
 			"the popout never shrinks below its two-column default"
 		);
-		assert_eq!(frame(&mut picker, vec![]).0, default_cols);
 		// A press on the grip without movement must not overwrite a saved width
 		// that the viewport clamps.
 		picker.width = 3000;
 		frame(&mut picker, vec![]);
 		assert_eq!(picker.width, 3000);
-		for events in [vec![to(grip)], vec![press(grip)], vec![release(grip)]] {
+		let g = grip(&picker);
+		for events in [vec![to(g)], vec![press(g)], vec![release(g)]] {
 			frame(&mut picker, events);
 		}
 		assert_eq!(
@@ -3566,23 +3596,23 @@ mod tests {
 			"a motionless press keeps the saved width"
 		);
 		for events in [
-			vec![press(grip)],
-			vec![to(at(-100.0))],
-			vec![release(at(-100.0))],
+			vec![press(g)],
+			vec![to(by(g, -100.0))],
+			vec![release(by(g, -100.0))],
 		] {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 1184, "movement writes the displayed width");
 		picker.width = 424;
 		frame(&mut picker, vec![]);
-		// Reaction popouts stay compact: the same drag hits no handle.
+		// Reaction popouts stay compact: a drag on their left edge hits no handle.
 		picker.reaction = Some((
 			Target::React(model::Id(500)),
 			egui::Rect::NOTHING,
 			egui::Id::NULL,
 		));
 		picker.tab = Tab::Emoji;
-		for events in drag(grip, &[at(-188.0)]) {
+		for events in drag(at(12.0), &[at(-188.0)]) {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 424);

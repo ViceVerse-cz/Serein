@@ -866,10 +866,10 @@ impl MessagingUi {
 		press
 	}
 
-	/// True while a drive or a text selection drag needs the cursor position, including
-	/// outside the window.
+	/// True while a drive, a text selection drag or a picker resize needs the cursor position,
+	/// including outside the window.
 	pub fn tracking_pointer(&self, ctx: &egui::Context) -> bool {
-		self.scroll.tracking() || select::dragging(ctx)
+		self.scroll.tracking() || select::dragging(ctx) || self.emoji_picker.resizing(ctx)
 	}
 
 	/// Returns whether the configured push-to-talk chord is held in the focused window.
