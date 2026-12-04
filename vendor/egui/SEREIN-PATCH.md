@@ -50,6 +50,7 @@ with #8885, so those three patches were dropped when moving to this revision.
 | 0029 | Serein | `eframe`, `egui-wgpu`, `egui-winit` | Bounds deferred native input and applies managed texture updates and frees while hidden. |
 | 0030 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, and `Context::register_accesskit_parent` is public; described below. |
 | 0031 | [#8881](https://github.com/emilk/egui/pull/8881) | `egui`, `egui-winit` | On macOS a smooth-scrolling mouse (no gesture phase) is a `Wheel`, not a `Trackpad`: no rubber-banding, no second easing, and one `Line` event scrolls at most a page. |
+| 0032 | Serein | `egui` | `scroll_area::WheelConsumer::load` returns the id, outer rect and frame of the scroll area that last took mouse-wheel input. Serein's touchpad queue keeps the rest of a fast swipe with that area and drops it when the pointer leaves the area or another area takes a step. Remove when upstream exposes the wheel consumer. |
 
 ## Serein patch: RTL shaping metadata
 
