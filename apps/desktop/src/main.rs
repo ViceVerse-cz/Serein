@@ -1242,7 +1242,8 @@ struct Desktop {
 	/// notice fades instead of staying until the next attempt.
 	sign_in_notice: Option<(&'static str, f64)>,
 	forgetting: bool,
-	confirming_close: bool,
+	/// Quitting waits, without asking, for saved-login removal and history cleanup to finish.
+	close_after_cleanup: bool,
 	confirming_logout: bool,
 	/// What the pending session teardown is for: logging out, switching or adding an account.
 	end_intent: SessionEnd,
@@ -2944,7 +2945,7 @@ impl Desktop {
 				"Could not read the saved login. Sign in again."
 			},
 			forgetting: false,
-			confirming_close: false,
+			close_after_cleanup: false,
 			confirming_logout: false,
 			end_intent: SessionEnd::Logout,
 			switching: None,
@@ -7128,7 +7129,6 @@ impl eframe::App for Desktop {
 			} else if upload_allowed
 				&& can_attach
 				&& self.login.is_none()
-				&& !self.confirming_close
 				&& !self.confirming_logout
 				&& !self.messaging.has_edit_in(self.state.selected)
 				&& !self.downloads.is_active()
@@ -7224,10 +7224,7 @@ impl eframe::App for Desktop {
 			self.download_close_pending = true;
 			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
 		}
-		if self.download_close_pending
-			&& !self.downloads.is_active()
-			&& (!self.confirming_close || self.close_approved)
-		{
+		if self.download_close_pending && !self.downloads.is_active() {
 			self.download_close_pending = false;
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 		}
@@ -7275,35 +7272,22 @@ impl eframe::App for Desktop {
 			self.messaging.accept_server_sticker(&ctx, scope, result);
 		}
 		self.messaging.voice_available = true;
-		if close_requested
-			&& !self.close_approved
-			&& !self.tray_window.system_close()
-			&& ((self.state.demo && self.state.has_unsent())
-				|| self
-					.state
-					.pending
-					.iter()
-					.any(|p| p.delivery != Delivery::Confirmed)
-				|| self.messaging.has_edit()
-				|| self.messaging.has_server_settings_changes()
-				|| self.messaging.extensions.theme_editor_dirty()
-				|| self.state.server_settings.pending
-				|| self.state.server_admin.pending
-				|| self.uploads.has_unsent()
-				|| self.messaging.external_upload.has_unsent()
-				|| self.forgetting
-				|| self.messaging.startup_busy
-				|| self.avatar_cleanup.is_some()
-				|| self.cache_pending > 0
-				|| self.cache_clears.pending()
-				|| (!self.fixture_only && self.app_settings.state.needs_attention())
-				|| (!self.fixture_only && self.reading.needs_attention())
-				|| (!self.fixture_only && self.game_activity.needs_attention())
-				|| (!self.fixture_only && self.tray_setting.needs_attention())
-				|| self.cache_error)
-		{
-			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-			self.confirming_close = true;
+		// Quitting never asks: drafts are saved as they are typed and unfinished uploads are
+		// dropped. Only removals that protect logged-out or deleted data hold the window open.
+		if close_requested && !self.close_approved && !self.tray_window.system_close() {
+			if self.forgetting || self.cache_clears.pending() {
+				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+				self.close_after_cleanup = true;
+			} else {
+				self.close_approved = true;
+				self.uploads.cancel();
+			}
+		}
+		if self.close_after_cleanup && !self.forgetting && !self.cache_clears.pending() {
+			self.close_after_cleanup = false;
+			self.close_approved = true;
+			self.uploads.cancel();
+			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 		}
 		// The window size the interface layout shown this frame asks for.
 		let mut interface_size = None;
@@ -7408,7 +7392,7 @@ impl eframe::App for Desktop {
 				&mut self.messaging,
 				&self.window,
 				&ctx,
-				!self.fixture_only && !self.confirming_close && !self.confirming_logout,
+				!self.fixture_only && !self.confirming_logout,
 			) {
 				commands.push(command);
 			}
@@ -8052,7 +8036,7 @@ impl eframe::App for Desktop {
 		}
 		self.sync_account_roster();
 		self.confirm_forget_dialog(&ctx);
-		if self.confirming_close || self.confirming_logout {
+		if self.confirming_logout {
 			let public_upload_note = self
 				.messaging
 				.external_upload
@@ -8090,12 +8074,12 @@ impl eframe::App for Desktop {
 			}
 			let mut confirm = ui::dialog::Confirm::new(
 				"leave-session",
-				if self.confirming_logout && !self.end_intent.forgets() {
+				if !self.end_intent.forgets() {
 					"Leave this account?"
 				} else {
 					"Leave this session?"
 				},
-				if self.confirming_logout && !self.end_intent.forgets() {
+				if !self.end_intent.forgets() {
 					"Saved text drafts survive the switch; selected files must be reselected. This account stays in the switcher."
 				} else {
 					"Saved text drafts survive exit; selected files must be reselected. Logging out removes local account data."
@@ -8110,26 +8094,10 @@ impl eframe::App for Desktop {
 			}
 			match confirm.show(&ctx) {
 				Some(ui::dialog::Choice::Confirmed) => {
-					if self.confirming_close {
-						self.close_approved = true;
-						self.uploads.cancel();
-						if self.downloads.is_active() {
-							self.downloads.cancel();
-							self.download_close_pending = true;
-						} else {
-							ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-						}
-					} else {
-						let intent = self.end_intent;
-						self.finish_session_end(&ctx, intent);
-					}
+					let intent = self.end_intent;
+					self.finish_session_end(&ctx, intent);
 				}
 				Some(ui::dialog::Choice::Cancelled) => {
-					self.updater.cancel_restart();
-					self.restart_on_exit = false;
-					self.confirming_close = false;
-					self.tray_window.cancel_quit();
-					self.extension_close_pending = false;
 					self.confirming_logout = false;
 					self.end_intent = SessionEnd::Logout;
 					self.download_close_pending = false;
