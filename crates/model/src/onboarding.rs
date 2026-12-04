@@ -3,6 +3,8 @@ use crate::Id;
 
 /// Guild member flag set once the member finished onboarding.
 pub const COMPLETED_ONBOARDING: u64 = 1 << 1;
+/// Guild member flag a moderator sets to exempt the member from the server's verification level.
+pub const BYPASSES_VERIFICATION: u64 = 1 << 2;
 pub const MAX_FIELDS: usize = 5;
 pub const MAX_RULES: usize = 16;
 pub const MAX_CHOICES: usize = 8;
