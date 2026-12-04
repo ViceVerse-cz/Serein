@@ -756,15 +756,23 @@ pub(crate) fn down(input: &InputState, chord: &KeyChord, holding: bool) -> bool 
 	if !held {
 		return false;
 	}
-	// A release and a new press in one frame start a new hold, which must match exactly.
-	if holding && !released {
-		// Each modifier on its own: on macOS, `modifier_bits` drops Ctrl while Command is down.
-		let modifiers = input.modifiers;
-		let needs = |bit| chord.modifiers & bit != 0;
-		return (!needs(model::keybinds::PRIMARY) || modifiers.command)
+	// Each modifier on its own: on macOS, `modifier_bits` drops Ctrl while Command is down.
+	let needs = |bit| chord.modifiers & bit != 0;
+	let keeps = |modifiers: Modifiers| {
+		(!needs(model::keybinds::PRIMARY) || modifiers.command)
 			&& (!needs(model::keybinds::CTRL) || modifiers.ctrl)
 			&& (!needs(model::keybinds::SHIFT) || modifiers.shift)
-			&& (!needs(model::keybinds::ALT) || modifiers.alt);
+			&& (!needs(model::keybinds::ALT) || modifiers.alt)
+	};
+	// A release and a new press in one frame start a new hold, which must match exactly. That
+	// goes for the chord's own modifiers too, seen in the frame's modifier changes.
+	let kept = !released
+		&& input.events.iter().all(|event| match event {
+			Event::ModifiersChanged(modifiers) => keeps(*modifiers),
+			_ => true,
+		});
+	if holding && kept {
+		return keeps(input.modifiers);
 	}
 	let wanted = egui_modifiers(chord.modifiers);
 	input.modifiers.matches_logically(wanted) && (wanted.alt || !input.modifiers.alt)
@@ -1186,6 +1194,20 @@ mod tests {
 			vec![key(Key::B, true, Modifiers::CTRL)],
 		);
 		assert!(frame(&ctrl, ctrl_cmd, vec![]).1);
+		// Command released and pressed again within one frame ends that hold too, so the
+		// Command+Alt+B left at the end of the frame is a fresh press, not Command+B.
+		let command_alt = Modifiers::COMMAND | Modifiers::ALT;
+		assert_eq!(
+			frame(
+				&ctrl_b,
+				command_alt,
+				vec![
+					Event::ModifiersChanged(Modifiers::ALT),
+					Event::ModifiersChanged(command_alt)
+				]
+			),
+			(false, false)
+		);
 		assert_eq!(frame(&ctrl_b, Modifiers::NONE, vec![]), (false, false));
 	}
 
