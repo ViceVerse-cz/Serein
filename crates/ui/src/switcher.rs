@@ -465,7 +465,10 @@ impl Switcher {
 		}
 		// Idle Wayland/Fcitx emits empty preedits; only real composition or a dismiss
 		// of one should block navigation. Otherwise the notice and query flicker.
-		let ime_frame = ctx.input(|input| input.events.iter().any(crate::ime_updates_text));
+		// Capture the prior composing state before the event loop clears it: an Enter
+		// in the frame that dismisses a composition must not select a conversation.
+		let ime_frame =
+			self.composing || ctx.input(|input| input.events.iter().any(crate::ime_updates_text));
 		ctx.input(|input| {
 			for event in &input.events {
 				match event {
@@ -838,6 +841,55 @@ mod tests {
 			assert!(
 				target.is_some() && !switcher.is_open(),
 				"idle IME events must not block Enter (the source of the flicker)"
+			);
+		}
+	}
+
+	#[test]
+	fn ime_dismissal_frame_does_not_open_a_conversation() {
+		let ctx = egui::Context::default();
+		let state = state();
+		let mut switcher = Switcher::default();
+		let mut avatars = Avatars::default();
+		switcher.open(&ctx);
+		let mut frame = |events, target: &mut Option<Target>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(340.0, 480.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|_ui| *target = switcher.show(&ctx, &state, &mut avatars),
+			);
+			output.drop_without_applying_deltas();
+		};
+		let mut target = None;
+		frame(vec![], &mut target);
+		assert!(!candidates(&state, &switcher.query).is_empty());
+		frame(
+			vec![egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: "Ž".into(),
+				active_range_chars: None,
+			})],
+			&mut target,
+		);
+		assert!(switcher.composing);
+		for dismissal in [
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: None,
+			}),
+			egui::Event::Ime(egui::ImeEvent::Commit(String::new())),
+		] {
+			switcher.composing = true;
+			let mut target = None;
+			frame(vec![dismissal, key(egui::Key::Enter)], &mut target);
+			assert!(
+				target.is_none() && switcher.is_open(),
+				"the frame ending a composition must swallow Enter, not open a result"
 			);
 		}
 	}
