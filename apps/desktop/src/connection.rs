@@ -247,6 +247,8 @@ impl Connection {
 		secret: Arc<SessionSecret>,
 		generation: u64,
 		expected_user: Option<model::Id>,
+		// The account the token names; only selects a remembered status, never checks READY.
+		token_account: Option<model::Id>,
 		cached_presence: BTreeMap<model::Id, model::OwnPresence>,
 		ctx: egui::Context,
 	) -> Self {
@@ -318,7 +320,7 @@ impl Connection {
                 let (identity_send,identity)=watch::channel(None::<model::User>);
                 let api=Arc::new(api);
 				// Only a saved login knows its account before READY.
-				let cached = expected_user.and_then(|id| cached_presence.get(&id)).cloned().filter(|presence| presence.valid());
+				let cached = expected_user.or(token_account).and_then(|id| cached_presence.get(&id)).cloned().filter(|presence| presence.valid());
 				let account_presence_send = Arc::new(account_presence_send);
 				let presence_sync = PresenceSync {
                     identity: identity.clone(),
