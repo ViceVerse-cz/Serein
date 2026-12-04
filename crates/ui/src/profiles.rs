@@ -3369,16 +3369,7 @@ fn message_input(
 	let enabled = state.can_open_user_dm(user) && !session.message_pending;
 	let focused = ui.ctx().memory(|memory| memory.has_focus(id));
 	let ime_this_frame = session.message_ime
-		|| (focused
-			&& ui.input(|input| {
-				input.events.iter().any(|event| match event {
-					egui::Event::Ime(
-						egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text),
-					) => !text.is_empty(),
-					egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
-					_ => false,
-				})
-			}));
+		|| (focused && ui.input(|input| input.events.iter().any(crate::ime_updates_text)));
 	if focused || session.message_ime {
 		ui.input(|input| {
 			for event in &input.events {

@@ -206,6 +206,18 @@ pub use voice::{
 mod voice_latency;
 pub use voice_latency::VoiceLatency;
 
+/// Whether an IME event actually changes text. Wayland/Fcitx emits empty preedits while idle;
+/// dismissing a composition still counts so shortcuts can be replayed once it ends.
+fn ime_updates_text(event: &egui::Event) -> bool {
+	match event {
+		egui::Event::Ime(egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text)) => {
+			!text.is_empty()
+		}
+		egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
+		_ => false,
+	}
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct VoiceGain {
 	pub input_percent: u16,
@@ -2755,12 +2767,8 @@ impl MessagingUi {
 						let find = ui
 							.add_enabled_ui(
 								!self.ime_active
-									&& !ctx.input(|input| {
-										input
-											.events
-											.iter()
-											.any(|event| matches!(event, egui::Event::Ime(_)))
-									}),
+									&& !ctx
+										.input(|input| input.events.iter().any(ime_updates_text)),
 								|ui| {
 									// The label centres itself, so without vertical padding the
 									// button is exactly `side` tall, like the Friends square.
@@ -3922,15 +3930,6 @@ impl MessagingUi {
 			&& !self.switcher_frame
 			&& !self.switcher.is_open()
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none());
-		fn ime_updates_text(event: &egui::Event) -> bool {
-			match event {
-				egui::Event::Ime(
-					egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text),
-				) => !text.is_empty(),
-				egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
-				_ => false,
-			}
-		}
 		if keyboard_enabled
 			&& self.editing.is_none()
 			&& !self.ime_active
@@ -5707,13 +5706,7 @@ impl MessagingUi {
 		if self.keybind_capture.is_none()
 			&& !self.ime_active
 			&& diagnostics_chords.iter().any(&diagnostics_allowed)
-			&& ui.input(|input| {
-				input.focused
-					&& !input
-						.events
-						.iter()
-						.any(|event| matches!(event, egui::Event::Ime(_)))
-			})
+			&& ui.input(|input| input.focused && !input.events.iter().any(ime_updates_text))
 			&& ui.input_mut(|input| {
 				diagnostics_chords
 					.iter()
@@ -5904,13 +5897,7 @@ impl MessagingUi {
 		if !settings_open
 			&& !self.switcher.is_open()
 			&& !self.ime_active
-			&& ctx.input(|input| {
-				input.focused
-					&& !input
-						.events
-						.iter()
-						.any(|event| matches!(event, egui::Event::Ime(_)))
-			})
+			&& ctx.input(|input| input.focused && !input.events.iter().any(ime_updates_text))
 			&& ctx.input_mut(|input| {
 				self.keybinds
 					.chords(model::KeybindAction::SwitchConversation)
@@ -6162,16 +6149,7 @@ impl MessagingUi {
 			&& state.can_search()
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none())
 			&& !egui::Popup::is_any_open(&ctx)
-			&& ctx.input(|input| {
-				input.focused
-					&& !input.events.iter().any(|event| match event {
-						egui::Event::Ime(
-							egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text),
-						) => !text.is_empty(),
-						egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
-						_ => false,
-					})
-			})
+			&& ctx.input(|input| input.focused && !input.events.iter().any(ime_updates_text))
 			&& ctx.input_mut(|input| {
 				self.keybinds
 					.chords(model::KeybindAction::SearchConversation)
@@ -7412,6 +7390,34 @@ fn profile_note(
 mod composer_tests {
 	use super::*;
 	use client_core::MAX_CONTENT;
+
+	#[test]
+	fn idle_ime_events_do_not_count_as_composition() {
+		let idle = [
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: None,
+			}),
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: Some(0..0),
+			}),
+			egui::Event::Ime(egui::ImeEvent::Commit(String::new())),
+		];
+		assert!(idle.iter().all(|event| !ime_updates_text(event)));
+		let real = [
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: "Ž".into(),
+				active_range_chars: None,
+			}),
+			egui::Event::Ime(egui::ImeEvent::Commit("Ž".into())),
+			egui::Event::Ime(egui::ImeEvent::DeleteSurrounding {
+				before_chars: 1,
+				after_chars: 0,
+			}),
+		];
+		assert!(real.iter().all(ime_updates_text));
+	}
 
 	#[test]
 	fn clearing_an_account_preserves_device_level_preferences() {
