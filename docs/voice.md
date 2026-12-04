@@ -251,14 +251,13 @@ reports a failure, so a device that is briefly invalidated — a headset reconne
 monitor waking — no longer ends the call. The retry window is measured on the worker
 itself: interface wake-ups for unrelated settings cannot shorten it.
 
-A capture stream is retired only by the device itself. A microphone that is open but
-delivers no frames is not a failed one: muted, silent and push-to-talk-idle microphones
-all produce no callbacks, so a gap in the capture callbacks never closes the stream.
-Real loss arrives through the backend's error callback (`DeviceNotAvailable`,
-`StreamInvalidated`), which still reopens the device. Measured on Windows 11 26H2 with
-cpal 0.18.2, `Host::default_input_device()` plus `Device::id()` raises no
-capability-access entry, while opening and dropping a capture stream within a few
-milliseconds does. The one-second default-device poll therefore does not blink the
+A capture stream is retired only by the device itself. A backend may stop delivering
+capture callbacks without the device being gone, so a gap in the callbacks never closes
+the stream. Real loss arrives through the backend's error callback
+(`DeviceNotAvailable`, `StreamInvalidated`), which still reopens the device. Measured on
+Windows 11 26H2 with cpal 0.18.2, `Host::default_input_device()` plus `Device::id()`
+raises no capability-access entry, while opening and dropping a capture stream within a
+few milliseconds does. The one-second default-device poll therefore does not blink the
 microphone privacy indicator and stays, because the PulseAudio backend does not follow
 the system default on its own.
 

@@ -352,7 +352,7 @@ impl Audio {
 							microphone_failed(&worker_gate, revision),
 						);
 					}
-					if microphone_failed(&worker_gate, revision) && active._input.is_some() {
+					if microphone_retired(&worker_gate, revision, active._input.is_some()) {
 						active._input = None;
 						active.input_id = None;
 						next_input_retry = Instant::now() + Duration::from_secs(2);
@@ -664,11 +664,15 @@ fn wait_recovery_with(
 /// How long a microphone must stay open before its loss may rebuild the stream pair.
 const MICROPHONE_SETTLED: Duration = Duration::from_secs(5);
 
-/// Only the device retires its own stream. A microphone that is open but quiet is not failed:
-/// muted, silent and push-to-talk-idle microphones all deliver no frames, so a gap in the
-/// capture callbacks is never evidence that the device went away.
+/// Only the device retires its own stream. A backend may stop delivering capture callbacks
+/// without the device being gone, so a gap in the callbacks is never evidence of failure.
 fn microphone_failed(gate: &Gate, revision: u64) -> bool {
 	gate.input_failed_revision.load(Ordering::Acquire) == revision
+}
+
+/// Whether the worker must retire the open microphone. A closed one is left alone.
+fn microphone_retired(gate: &Gate, revision: u64, input_open: bool) -> bool {
+	input_open && microphone_failed(gate, revision)
 }
 
 enum MicrophoneRetry<T> {
@@ -1554,17 +1558,20 @@ mod tests {
 		audio.set_ready(true);
 		let revision = audio.gate.revision.load(Ordering::Acquire);
 		assert!(audio.gate.acknowledge(revision));
-		// Silence never retires the capture stream: muted, quiet and push-to-talk-idle
-		// microphones all deliver no frames, so only the device's own error may fail it.
-		assert!(!microphone_failed(&audio.gate, revision));
+		// The worker retires an open microphone only when the device reported a fatal error.
+		// A stream that stays open and delivers nothing for as long as the call lasts is
+		// kept: a backend may stop delivering callbacks without the device being gone.
+		assert!(!microphone_retired(&audio.gate, revision, true));
 		assert!(!audio.microphone_unavailable());
 		audio
 			.gate
 			.input_failed_revision
 			.fetch_max(revision, Ordering::AcqRel);
-		assert!(microphone_failed(&audio.gate, revision));
-		// A failure belongs to the call revision that saw it.
-		assert!(!microphone_failed(&audio.gate, revision + 1));
+		assert!(microphone_retired(&audio.gate, revision, true));
+		// A closed microphone is not retired again, and a failure belongs to the call
+		// revision that saw it.
+		assert!(!microphone_retired(&audio.gate, revision, false));
+		assert!(!microphone_retired(&audio.gate, revision + 1, true));
 	}
 
 	#[test]
