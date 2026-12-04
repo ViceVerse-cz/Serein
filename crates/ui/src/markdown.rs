@@ -409,8 +409,15 @@ fn normalize_discord_inline(input: &str) -> std::borrow::Cow<'_, str> {
 							.match_indices("**")
 							.find_map(|(offset, _)| {
 								let close = search + offset;
-								(!escaped(input, close) && !skip(close) && !skip(close + 1))
-									.then_some(close)
+								(!escaped(input, close)
+									&& !inert
+										.iter()
+										.any(|r| r.contains(&close) || r.contains(&(close + 1)))
+									&& !urls.iter().any(|r| {
+										(r.contains(&close) || r.contains(&(close + 1)))
+											&& r.end != close + 2
+									}))
+								.then_some(close)
 							});
 					if close.is_some() {
 						let mut moved = Vec::with_capacity(prefix_len);
@@ -436,6 +443,18 @@ fn normalize_discord_inline(input: &str) -> std::borrow::Cow<'_, str> {
 	let mut open: Vec<(usize, usize)> = Vec::new();
 	let mut at = 0;
 	while at < scan.len() {
+		if scan.as_bytes()[at] == b'\n' {
+			// Reset unmatched openers across blank lines so inline pairing never crosses blocks.
+			let mut next_line = at + 1;
+			while next_line < scan.len() && matches!(scan.as_bytes()[next_line], b' ' | b'\t') {
+				next_line += 1;
+			}
+			if next_line < scan.len() && scan.as_bytes()[next_line] == b'\n' {
+				open.clear();
+			}
+			at += 1;
+			continue;
+		}
 		if scan.as_bytes()[at] != b'*' {
 			at += scan[at..].chars().next().map_or(1, char::len_utf8);
 			continue;
@@ -454,20 +473,24 @@ fn normalize_discord_inline(input: &str) -> std::borrow::Cow<'_, str> {
 		let prev_space = prev.is_none_or(char::is_whitespace);
 		let next_space = next.is_none_or(char::is_whitespace);
 		let length = end - start;
+		let can_open = !next_space
+			&& prev.is_none_or(|chr| chr.is_whitespace() || (!chr.is_alphanumeric() && chr != '_'));
 		if !prev_space {
 			if let Some(index) = open.iter().rposition(|(_, len)| *len == length) {
 				open.truncate(index);
+			} else if can_open {
+				open.push((start, length));
 			}
 			continue;
 		}
 		let closes_after_space = next.is_none()
-			|| next.is_some_and(|chr| !chr.is_whitespace() && !chr.is_alphanumeric() && chr != '_')
-			// Trailing spaces after a closer still end the line, as Discord accepts.
-			|| (next.is_some_and(char::is_whitespace)
-				&& scan[end..]
-					.split('\n')
-					.next()
-					.is_some_and(|rest| rest.trim().is_empty()));
+|| next.is_some_and(|chr| !chr.is_whitespace() && !chr.is_alphanumeric() && chr != '_')
+// Trailing spaces after a closer still end the line, as Discord accepts.
+|| (next.is_some_and(char::is_whitespace)
+&& scan[end..]
+.split('\n')
+.next()
+.is_some_and(|rest| rest.trim().is_empty()));
 		if closes_after_space && let Some(index) = open.iter().rposition(|(_, len)| *len == length)
 		{
 			open.truncate(index);
@@ -495,7 +518,7 @@ fn normalize_discord_inline(input: &str) -> std::borrow::Cow<'_, str> {
 			changed = true;
 			continue;
 		}
-		if !next_space {
+		if can_open {
 			open.push((start, length));
 		}
 	}
