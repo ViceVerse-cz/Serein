@@ -113,6 +113,7 @@ fn text(
 	part: (u16, &str),
 	cache: &mut FormatCache,
 	opening: &mut Option<String>,
+	channel: &mut Option<model::Id>,
 	profile: &mut crate::profiles::ProfileSession,
 	card_surface: crate::design::MessageCardSurface,
 	media: (
@@ -128,6 +129,7 @@ fn text(
 	formatted.show_with_images(
 		ui,
 		opening,
+		channel,
 		&message.mentions,
 		Some(source),
 		profile,
@@ -813,6 +815,7 @@ pub fn show(
 	cache: &mut FormatCache,
 	images: &mut Avatars,
 	opening: &mut Option<String>,
+	channel: &mut Option<model::Id>,
 	download: &mut DownloadUi,
 	audio: &mut crate::audio::AudioUi,
 	profile: &mut crate::profiles::ProfileSession,
@@ -1013,6 +1016,7 @@ pub fn show(
 											(part, description),
 											cache,
 											opening,
+											channel,
 											profile,
 											card_surface,
 											(images, demo, &state.guilds, &source),
@@ -1074,6 +1078,7 @@ pub fn show(
 														),
 														cache,
 														opening,
+														channel,
 														profile,
 														card_surface,
 														(images, demo, &state.guilds, &source),
@@ -1087,6 +1092,7 @@ pub fn show(
 												(part + 1 + (field + offset) as u16, &f.value),
 												cache,
 												opening,
+												channel,
 												profile,
 												card_surface,
 												(images, demo, &state.guilds, &source),
@@ -1397,6 +1403,7 @@ mod tests {
 					&mut FormatCache::default(),
 					&mut Avatars::default(),
 					&mut None,
+					&mut None,
 					&mut DownloadUi::default(),
 					&mut crate::audio::AudioUi::default(),
 					&mut crate::profiles::ProfileSession::default(),
@@ -1418,6 +1425,98 @@ mod tests {
 		let description = bounds(description);
 		assert!(description.top() - title.bottom() > title.top() - author.bottom());
 		output.drop_without_applying_deltas();
+	}
+
+	/// A channel mention inside an embed is a real destination, not decoration: clicking
+	/// the pill must reach the caller's channel output just like a mention in the body.
+	#[test]
+	fn channel_mention_in_an_embed_description_reports_its_destination() {
+		fn containing(shape: &egui::Shape, needle: &str) -> Option<egui::Rect> {
+			match shape {
+				egui::Shape::Text(text) if text.galley.job.text.contains(needle) => {
+					Some(text.galley.rect.translate(text.pos.to_vec2()))
+				}
+				egui::Shape::Vec(shapes) => {
+					shapes.iter().find_map(|shape| containing(shape, needle))
+				}
+				_ => None,
+			}
+		}
+
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut message = test_support::message(1, model::Id(2));
+		message.content.clear();
+		message.embeds = vec![Embed {
+			kind: "rich".into(),
+			description: Some("Channel: <#20>".into()),
+			..Default::default()
+		}];
+		let state = test_support::demo_state();
+		let mut cache = FormatCache::default();
+		let mut images = Avatars::default();
+		let mut opening = None;
+		let mut channel = None;
+		let mut download = DownloadUi::default();
+		let mut audio = crate::audio::AudioUi::default();
+		let mut profile = crate::profiles::ProfileSession::default();
+		let mut clock = 0.0;
+		let mut draw = |events: Vec<egui::Event>| {
+			clock += 1.0;
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(520.0, 460.0),
+					)),
+					time: Some(clock),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					show(
+						ui,
+						&message,
+						&mut cache,
+						&mut images,
+						&mut opening,
+						&mut channel,
+						&mut download,
+						&mut audio,
+						&mut profile,
+						&state,
+						crate::design::MessageCardSurface::Conversation,
+						true,
+					);
+				},
+			)
+		};
+		let first = draw(vec![]);
+		let pill = first
+			.shapes
+			.iter()
+			.find_map(|shape| containing(&shape.shape, "getting-started"))
+			.expect("the channel pill renders its name");
+		let click = pill.center();
+		first.drop_without_applying_deltas();
+		let second = draw(vec![
+			egui::Event::PointerMoved(click),
+			egui::Event::PointerButton {
+				pos: click,
+				button: egui::PointerButton::Primary,
+				pressed: true,
+				modifiers: egui::Modifiers::NONE,
+			},
+			egui::Event::PointerButton {
+				pos: click,
+				button: egui::PointerButton::Primary,
+				pressed: false,
+				modifiers: egui::Modifiers::NONE,
+			},
+		]);
+		second.drop_without_applying_deltas();
+		drop(draw);
+		assert_eq!(channel, Some(model::Id(20)));
 	}
 
 	/// A link that resolves to a hosted clip carries no poster; the card paints the clip.
@@ -1452,6 +1551,7 @@ mod tests {
 					&message,
 					&mut FormatCache::default(),
 					&mut images,
+					&mut None,
 					&mut None,
 					&mut DownloadUi::default(),
 					&mut crate::audio::AudioUi::default(),
@@ -1537,6 +1637,7 @@ mod tests {
 					&message,
 					&mut FormatCache::default(),
 					&mut images,
+					&mut None,
 					&mut None,
 					&mut DownloadUi::default(),
 					&mut crate::audio::AudioUi::default(),
@@ -1757,6 +1858,7 @@ mod tests {
 								&mut cache,
 								&mut images,
 								&mut opening,
+								&mut None,
 								&mut DownloadUi::default(),
 								&mut crate::audio::AudioUi::default(),
 								&mut crate::profiles::ProfileSession::default(),
@@ -1850,6 +1952,7 @@ mod tests {
 									&mut cache,
 									&mut images,
 									&mut opening,
+									&mut None,
 									&mut download,
 									&mut crate::audio::AudioUi::default(),
 									&mut profile,
