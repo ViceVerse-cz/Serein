@@ -329,17 +329,17 @@ impl Session {
 	}
 
 	/// After the scroll areas ran: an unbound drive ends once its area no longer takes the
-	/// anchor, and asks for another frame only while the area actually moved.
+	/// anchor in a pass that is kept, and asks for another frame only while the area moved.
 	fn follow_area(&mut self, ctx: &egui::Context) {
 		let claimed = ctx.input(|input| input.scroll_anchor.is_some_and(|anchor| anchor.claimed));
-		let Some(area) = self.area.filter(|_| claimed) else {
-			self.idle();
-			return;
-		};
-		let Some(offset) =
-			egui::scroll_area::State::load(ctx, area).map(|state| state.clamped_offset().y)
-		else {
-			self.idle();
+		let Some((area, offset)) = self.area.filter(|_| claimed).and_then(|area| {
+			egui::scroll_area::State::load(ctx, area).map(|state| (area, state.clamped_offset().y))
+		}) else {
+			// A discarded pass may lay out without the area, and a held button cannot restart
+			// the drive in the pass that follows.
+			if !ctx.will_discard() {
+				self.idle();
+			}
 			return;
 		};
 		if self.last_offset != Some((area, offset)) {
@@ -449,7 +449,8 @@ mod tests {
 		let ctx = egui::Context::default();
 		let mut session = Session::default();
 		let origin = pos2(100.0, 100.0);
-		let frame = |session: &mut Session, middle: Middle, hover: Pos2, show: bool| {
+		// `show` says whether the list is laid out in the discarded and in the kept pass.
+		let frame = |session: &mut Session, middle: Middle, hover: Pos2, show: [bool; 2]| {
 			session.middle(middle);
 			ctx.run_ui(
 				egui::RawInput {
@@ -460,7 +461,7 @@ mod tests {
 				},
 				|ui| {
 					session.anchor(ui.ctx());
-					if show {
+					if show[ui.ctx().current_pass_index()] {
 						ScrollArea::vertical().id_salt("list").show(ui, |ui| {
 							for row in 0..200 {
 								ui.label(format!("row {row}"));
@@ -487,11 +488,16 @@ mod tests {
 				down: true,
 			},
 			origin,
-			true,
+			[true; 2],
 		);
 		assert!(session.tracking());
 		let area = session.area.expect("the press found the list");
-		frame(&mut session, held, origin + egui::vec2(0.0, 80.0), true);
+		frame(
+			&mut session,
+			held,
+			origin + egui::vec2(0.0, 80.0),
+			[true; 2],
+		);
 		assert!(
 			session.tracking(),
 			"the second pass must not end a held drive"
@@ -499,8 +505,23 @@ mod tests {
 		let offset =
 			egui::scroll_area::State::load(&ctx, area).map(|state| state.clamped_offset().y);
 		assert!(offset.is_some_and(|offset| offset > 0.0));
+		frame(
+			&mut session,
+			held,
+			origin + egui::vec2(0.0, 80.0),
+			[false, true],
+		);
+		assert!(
+			session.tracking(),
+			"a discarded pass without the list must not end the drive"
+		);
 		// The list is gone: the drive ends instead of driving nothing.
-		frame(&mut session, held, origin + egui::vec2(0.0, 80.0), false);
+		frame(
+			&mut session,
+			held,
+			origin + egui::vec2(0.0, 80.0),
+			[false; 2],
+		);
 		assert!(!session.tracking());
 	}
 }
