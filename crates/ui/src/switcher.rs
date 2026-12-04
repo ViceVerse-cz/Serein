@@ -463,12 +463,9 @@ impl Switcher {
 			}
 			return None;
 		}
-		let ime_frame = ctx.input(|input| {
-			input
-				.events
-				.iter()
-				.any(|event| matches!(event, egui::Event::Ime(_)))
-		});
+		// Idle Wayland/Fcitx emits empty preedits; only real composition or a dismiss
+		// of one should block navigation. Otherwise the notice and query flicker.
+		let ime_frame = ctx.input(|input| input.events.iter().any(crate::ime_updates_text));
 		ctx.input(|input| {
 			for event in &input.events {
 				match event {
@@ -786,6 +783,62 @@ mod tests {
 			pressed: true,
 			repeat: false,
 			modifiers: egui::Modifiers::NONE,
+		}
+	}
+
+	#[test]
+	fn idle_ime_events_do_not_block_navigation() {
+		let ctx = egui::Context::default();
+		let state = state();
+		let mut switcher = Switcher::default();
+		let mut avatars = Avatars::default();
+		switcher.open(&ctx);
+		let mut frame = |events| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(340.0, 480.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|_ui| {
+					switcher.show(&ctx, &state, &mut avatars);
+				},
+			);
+			output.drop_without_applying_deltas();
+		};
+		frame(vec![]);
+		for idle in [
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: None,
+			}),
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: Some(0..0),
+			}),
+			egui::Event::Ime(egui::ImeEvent::Commit(String::new())),
+		] {
+			switcher.open(&ctx);
+			let mut target = None;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(340.0, 480.0),
+					)),
+					events: vec![idle, key(egui::Key::Enter)],
+					..Default::default()
+				},
+				|_ui| target = switcher.show(&ctx, &state, &mut avatars),
+			);
+			output.drop_without_applying_deltas();
+			assert!(
+				target.is_some() && !switcher.is_open(),
+				"idle IME events must not block Enter (the source of the flicker)"
+			);
 		}
 	}
 

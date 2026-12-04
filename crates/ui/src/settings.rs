@@ -333,13 +333,7 @@ impl MessagingUi {
 			&& !self.ime_active
 			&& !egui::Popup::is_any_open(ctx)
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none() || self.settings.open)
-			&& ctx.input(|input| {
-				input.focused
-					&& !input
-						.events
-						.iter()
-						.any(|event| matches!(event, egui::Event::Ime(_)))
-			})
+			&& ctx.input(|input| input.focused && !input.events.iter().any(crate::ime_updates_text))
 			&& ctx.input_mut(|input| {
 				self.keybinds
 					.chords(model::KeybindAction::ShowShortcuts)
