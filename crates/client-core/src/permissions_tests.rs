@@ -1889,10 +1889,10 @@ fn thread_members_load_without_parent_list_and_reject_retired_replies() {
 #[test]
 fn server_verification_level_holds_the_composer_only_on_known_requirements() {
 	use crate::onboarding::{ComposeBlock, Event as Onboarding};
-	use model::onboarding::{AccountGate, GuildGate, MemberGate};
+	use model::onboarding::{AccountGate, BYPASSES_VERIFICATION, GuildGate, MemberGate};
 	let mut state = state();
 	let now = State::permission_time();
-	let gate = |level, joined_at| {
+	let gate = |level, joined_at, flags| {
 		Event::Onboarding(Onboarding::Gates {
 			snapshot: false,
 			gates: vec![GuildGate {
@@ -1901,21 +1901,21 @@ fn server_verification_level_holds_the_composer_only_on_known_requirements() {
 				level: Some(level),
 				member: Some(MemberGate {
 					pending: false,
-					flags: 0,
+					flags,
 					joined_at,
 				}),
 			}],
 		})
 	};
 	assert!(state.can_compose(Id(22)));
-	apply(&mut state, gate(3, None));
+	apply(&mut state, gate(3, None, 0));
 	assert!(
 		state.can_compose(Id(22)),
 		"an unknown join time never blocks"
 	);
-	apply(&mut state, gate(3, Some(now - 60)));
+	apply(&mut state, gate(3, Some(now - 60), 0));
 	// A later member update without a join time keeps the known one.
-	apply(&mut state, gate(3, None));
+	apply(&mut state, gate(3, None, 0));
 	assert!(!state.can_compose(Id(22)));
 	assert_eq!(
 		state.compose_block(Id(22)),
@@ -1930,12 +1930,18 @@ fn server_verification_level_holds_the_composer_only_on_known_requirements() {
 	);
 	assert_eq!(state.compose_block(Id(22)), Some(ComposeBlock::Email));
 	// The highest level asks for a phone instead of an email.
-	apply(&mut state, gate(4, None));
+	apply(&mut state, gate(4, None, 0));
 	assert!(matches!(
 		state.compose_block(Id(22)),
 		Some(ComposeBlock::MemberAge { .. })
 	));
-	apply(&mut state, gate(2, None));
+	apply(&mut state, gate(2, None, 0));
+	assert_eq!(state.compose_block(Id(22)), Some(ComposeBlock::Email));
+	// So does the documented bypass flag, without any role.
+	apply(&mut state, gate(2, None, BYPASSES_VERIFICATION));
+	assert_eq!(state.compose_block(Id(22)), None);
+	assert!(state.can_compose(Id(22)));
+	apply(&mut state, gate(2, None, 0));
 	assert_eq!(state.compose_block(Id(22)), Some(ComposeBlock::Email));
 	// Any role bypasses the verification level.
 	permission(
