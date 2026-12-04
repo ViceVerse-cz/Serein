@@ -550,6 +550,16 @@ impl Audio {
 					metrics.capture_event(CaptureEvent::CallEnded);
 				}
 				drop(streams);
+				// The final attempt can fail without another loop pass, so drain once more
+				// before the report is flushed on drop.
+				if worker_gate.diagnostics {
+					metrics.capture_errors(
+						worker_gate
+							.input_errors
+							.each_ref()
+							.map(|value| value.swap(0, Ordering::Relaxed)),
+					);
+				}
 				let _ = finished.send(());
 			})
 			.map_err(|_| "Could not start audio device worker")?;
