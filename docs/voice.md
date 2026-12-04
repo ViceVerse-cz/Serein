@@ -405,6 +405,16 @@ while keeping application code unoptimized and debuggable; release builds remain
 restart to apply this change. Compare speaking, muted and noise-suppression-on/off windows to narrow
 the cause; UI frame diagnostics help identify excessive rendering separately.
 
+Audio reports also carry `capture:` counters for every capture-stream transition, so a
+blinking Windows microphone indicator can be traced to its cause instead of a guess:
+`opened`, `call_ended`, `revision` (device selection, readiness or permission changed),
+`default_changed`, `device_error` (a device reported a fatal error and the pair was
+rebuilt), `microphone_error` (the microphone alone was retired) and `open_failed` (a pair
+attempt failed, discarding a microphone that had already opened). `capture_errors:` splits
+the fatal backend kinds into `not_available`, `invalidated`, `busy` and `other`. A window
+without transitions omits both sections. The counters are fixed-size; no device name,
+path or media enters the report.
+
 Logging is off by default. Fixed numeric reports go through an eight-slot queue to a
 separate writer; media workers never wait for stderr. Output stops after 8,192 reports
 or 8 MiB per process, shared by all calls, so restart for another capture. A full queue

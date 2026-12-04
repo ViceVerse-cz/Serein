@@ -1,7 +1,7 @@
 //! Device I/O starts only for an explicit call or a user-started local microphone preview.
 //! CPAL callbacks use preallocated lock-free rings; codecs and channels stay off them.
 use crate::Frame;
-use crate::diagnostics::{Metrics, Scope, Stage};
+use crate::diagnostics::{CaptureError, CaptureEvent, Metrics, Scope, Stage};
 mod echo;
 use model::voice_settings::{NoiseSuppression, Processing, VoiceProcessing};
 #[cfg(target_os = "macos")]
@@ -81,6 +81,8 @@ pub struct Gate {
 	suppression_fell_back: AtomicBool,
 	diagnostics: bool,
 	output_gaps: [AtomicU64; 2],
+	/// Fatal capture errors by backend kind, drained into the diagnostics report.
+	input_errors: [AtomicU64; crate::diagnostics::CAPTURE_ERROR_SLOTS],
 }
 impl Default for Gate {
 	fn default() -> Self {
@@ -108,6 +110,7 @@ impl Default for Gate {
 			suppression_fell_back: AtomicBool::new(false),
 			diagnostics: crate::diagnostics::enabled(),
 			output_gaps: std::array::from_fn(|_| AtomicU64::new(0)),
+			input_errors: std::array::from_fn(|_| AtomicU64::new(0)),
 		}
 	}
 }
@@ -240,6 +243,7 @@ impl Audio {
 						.as_ref()
 						.is_some_and(|(opened, _)| *opened != revision)
 					{
+						metrics.capture_event(CaptureEvent::Revision);
 						streams = None;
 					}
 					if let Some((_, active)) = &streams
@@ -248,6 +252,7 @@ impl Audio {
 						next_default_check = Instant::now() + Duration::from_secs(1);
 						if active.default_changed(&current) {
 							worker_gate.revision.fetch_add(1, Ordering::AcqRel);
+							metrics.capture_event(CaptureEvent::DefaultChanged);
 							streams = None;
 							continue;
 						}
@@ -284,6 +289,7 @@ impl Audio {
 						}
 						let next = revision + 1;
 						recovery_attempts += 1;
+						metrics.capture_event(CaptureEvent::DeviceError);
 						streams = None;
 						if recovery_attempts >= MAX_RECOVERY_ATTEMPTS {
 							worker_gate.devices_missing.store(true, Ordering::Release);
@@ -308,6 +314,7 @@ impl Audio {
 									continue;
 								}
 								streams = Some((revision, value));
+								metrics.capture_event(CaptureEvent::Opened);
 								worker_gate.echo_reset.store(true, Ordering::Release);
 								worker_gate.devices_missing.store(false, Ordering::Release);
 								worker_gate.opened.store(true, Ordering::Release);
@@ -316,6 +323,7 @@ impl Audio {
 								emit(Ok(()));
 							}
 							Err(error) => {
+								metrics.capture_event(CaptureEvent::OpenFailed);
 								if worker_gate.revision.load(Ordering::Acquire) != revision
 									|| !worker_gate.ready.load(Ordering::Acquire)
 								{
@@ -353,6 +361,7 @@ impl Audio {
 						);
 					}
 					if microphone_retired(&worker_gate, revision, active._input.is_some()) {
+						metrics.capture_event(CaptureEvent::MicrophoneError);
 						active._input = None;
 						active.input_id = None;
 						next_input_retry = Instant::now() + Duration::from_secs(2);
@@ -490,6 +499,12 @@ impl Audio {
 								.each_ref()
 								.map(|value| value.swap(0, Ordering::Relaxed)),
 						);
+						metrics.capture_errors(
+							worker_gate
+								.input_errors
+								.each_ref()
+								.map(|value| value.swap(0, Ordering::Relaxed)),
+						);
 					}
 					let fell_back = echo.fell_back();
 					if worker_gate
@@ -503,6 +518,9 @@ impl Audio {
 					std::thread::park_timeout(Duration::from_millis(5));
 				}
 				worker_gate.stopped.store(true, Ordering::Release);
+				if streams.is_some() {
+					metrics.capture_event(CaptureEvent::CallEnded);
+				}
 				drop(streams);
 				let _ = finished.send(());
 			})
@@ -1040,6 +1058,10 @@ where
 			},
 			move |error| {
 				if is_fatal_error(&error) {
+					if failure.diagnostics {
+						let slot = CaptureError::from_kind(error.kind()) as usize;
+						failure.input_errors[slot].fetch_add(1, Ordering::Relaxed);
+					}
 					failure
 						.input_failed_revision
 						.fetch_max(revision, Ordering::AcqRel);
