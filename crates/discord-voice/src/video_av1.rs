@@ -568,8 +568,9 @@ mod tests {
 
 	#[test]
 	fn receive_inspect_accepts_a_one_byte_show_existing_frame_header() {
-		// show_existing_frame=1, frame_to_show_map_idx=0, trailing bits: legal repeat header.
-		let repeat = [0x32, 1, 0x90];
+		// OBU_FRAME_HEADER with show_existing_frame=1, frame_to_show_map_idx=0, trailing bit:
+		// a legal one-byte repeat header that OBU_FRAME may not carry.
+		let repeat = [0x1a, 1, 0x88];
 		assert!(inspect(&repeat).is_some());
 		assert!(validate_encoded(&repeat, repeat.len()).is_none());
 	}
