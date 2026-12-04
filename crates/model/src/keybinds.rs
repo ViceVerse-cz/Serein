@@ -183,7 +183,10 @@ impl KeybindAction {
 	pub const fn is_optional(self) -> bool {
 		matches!(
 			self,
-			Self::PushToMute | Self::CopyIssueDiagnostics | Self::OpenEmojiPicker
+			Self::PushToMute
+				| Self::CopyIssueDiagnostics
+				| Self::OpenEmojiPicker
+				| Self::ToggleServerList
 		)
 	}
 
@@ -195,8 +198,10 @@ impl KeybindAction {
 	}
 }
 
+/// `remote = "Self"` keeps the derived code as inherent functions, so the trait impls below can
+/// fix up a loaded profile after the derived code reads it.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
+#[serde(default, remote = "Self")]
 pub struct Keybinds {
 	pub global_enabled: bool,
 	pub show_shortcuts: KeyChord,
@@ -211,6 +216,8 @@ pub struct Keybinds {
 	pub next_unread_channel: KeyChord,
 	pub previous_server: KeyChord,
 	pub next_server: KeyChord,
+	/// Missing from profiles saved before the action existed; see [`Keybinds::settle_new_actions`].
+	#[serde(default = "unset_chord")]
 	pub toggle_server_list: KeyChord,
 	pub mark_channel_read: KeyChord,
 	/// Unassigned by default: Discord's Ctrl+E is Serein's Inline Code.
@@ -350,7 +357,39 @@ impl Default for Keybinds {
 	}
 }
 
+impl serde::Serialize for Keybinds {
+	fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+		Keybinds::serialize(self, serializer)
+	}
+}
+
+impl<'de> serde::Deserialize<'de> for Keybinds {
+	fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+		let mut keybinds = Keybinds::deserialize(deserializer)?;
+		keybinds.settle_new_actions();
+		Ok(keybinds)
+	}
+}
+
+/// Marks a field the saved profile did not have. Never valid, so it is never saved as is.
+fn unset_chord() -> KeyChord {
+	KeyChord::new("", u8::MAX)
+}
+
 impl Keybinds {
+	/// Gives an action added after this profile was saved its default chord, unless the profile
+	/// already uses that chord. Two actions on one chord would both stop working, so the new
+	/// action stays unassigned instead.
+	fn settle_new_actions(&mut self) {
+		if self.toggle_server_list == unset_chord() {
+			let chord = Self::default().toggle_server_list;
+			let taken = self
+				.conflict(&chord, Some(KeybindAction::ToggleServerList), None)
+				.is_some();
+			self.toggle_server_list = if taken { KeyChord::new("", 0) } else { chord };
+		}
+	}
+
 	pub fn chord(&self, action: KeybindAction) -> &KeyChord {
 		match action {
 			KeybindAction::ShowShortcuts => &self.show_shortcuts,

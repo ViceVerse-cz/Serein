@@ -2392,6 +2392,23 @@ mod tests {
 			legacy.show_server_list,
 			"older preferences keep the server list"
 		);
+		// A shortcut added later takes its default only if the saved profile left it free.
+		let toggle = model::Keybinds::default().toggle_server_list;
+		let saved = |previous: &model::KeyChord| {
+			let json = format!(
+				r#"{{"keybinds":{{"previous_channel":{{"key":"{}","modifiers":{}}}}}}}"#,
+				previous.key, previous.modifiers
+			);
+			serde_json::from_str::<AppPreferences>(&json)
+				.unwrap()
+				.keybinds
+		};
+		let free = saved(&model::Keybinds::default().previous_channel);
+		assert_eq!(free.toggle_server_list, toggle);
+		let taken = saved(&toggle);
+		assert_eq!(taken.previous_channel, toggle, "the saved choice is kept");
+		assert!(taken.toggle_server_list.key.is_empty() && taken.toggle_server_list.modifiers == 0);
+		assert!(taken.is_valid());
 		assert_eq!(legacy.text_sizes, model::TextSizes::default());
 		assert!(!legacy.hide_blocked_messages && !legacy.hide_ignored_messages);
 		// Preferences saved before the chat switch existed keep server tags in messages.
