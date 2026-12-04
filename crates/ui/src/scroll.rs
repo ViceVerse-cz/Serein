@@ -120,6 +120,8 @@ pub struct Session {
 	ignore_press: bool,
 	/// The egui scroll area an unbound drive moves.
 	area: Option<egui::Id>,
+	/// This frame's scroll for that area, kept until an area takes it.
+	pending: f32,
 }
 
 /// Scroll speed in points per second for a cursor `offset` points from the drive origin.
@@ -176,16 +178,15 @@ impl Session {
 				let Drive::Driving { aim, .. } = self.drive else {
 					return;
 				};
-				let dt = ctx.input(|input| input.stable_dt).min(0.05);
-				let delta = if first {
-					-speed(aim.cursor.y - aim.origin.y) * dt
-				} else {
-					0.0
-				};
+				// A discarded pass without the area leaves the scroll for the next pass.
+				if first {
+					let dt = ctx.input(|input| input.stable_dt).min(0.05);
+					self.pending = -speed(aim.cursor.y - aim.origin.y) * dt;
+				}
 				ctx.input_mut(|input| {
 					input.scroll_anchor = Some(egui::ScrollAnchor {
 						pos: aim.origin,
-						delta: egui::vec2(0.0, delta),
+						delta: egui::vec2(0.0, self.pending),
 						target: self.area,
 						..Default::default()
 					});
@@ -342,6 +343,7 @@ impl Session {
 			}
 			return;
 		};
+		self.pending = 0.0;
 		if self.last_offset != Some((area, offset)) {
 			self.last_offset = Some((area, offset));
 			ctx.request_repaint();
@@ -515,6 +517,9 @@ mod tests {
 			session.tracking(),
 			"a discarded pass without the list must not end the drive"
 		);
+		let moved =
+			egui::scroll_area::State::load(&ctx, area).map(|state| state.clamped_offset().y);
+		assert!(moved > offset, "the kept pass applies the frame's scroll");
 		// The list is gone: the drive ends instead of driving nothing.
 		frame(
 			&mut session,
