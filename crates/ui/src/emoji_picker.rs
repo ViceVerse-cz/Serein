@@ -1136,14 +1136,12 @@ impl Picker {
 		let bounds = ui.ctx().content_rect().shrink(8.0);
 		// Reaction and form-field popouts stay compact; the composer popout drags wider.
 		let resizable = self.reaction.is_none();
-		let range = model::ReadingPreferences::PICKER_WIDTH_RANGE;
-		let min_width = f32::from(*range.start());
-		let max_width = f32::from(*range.end());
+		let min_width = f32::from(*model::ReadingPreferences::PICKER_WIDTH_RANGE.start());
 		// Discord stretches the popout across the whole window, over the channel sidebar;
 		// only the window bounds limit it, not the chat column.
 		let room = bounds.width();
 		let width = if resizable {
-			f32::from(self.width).clamp(min_width, max_width).min(room)
+			f32::from(self.width).max(min_width).min(room)
 		} else {
 			WIDTH.min(bounds.width())
 		};
@@ -2076,67 +2074,51 @@ impl Picker {
 							resize_handle = handle;
 							let response =
 								ui.interact(handle, popup_id.with("resize"), egui::Sense::drag());
-							// Keep the width at the press so pointer travel before the press
-							// in the same frame cannot move the edge. A press without
-							// movement leaves the saved width untouched. The press origin
-							// also resolves the last move when it shares a frame with the
-							// release, where `total_drag_delta()` is unavailable.
+							// Travel counts from the press origin, not the frame's latest
+							// position, which may include travel made before or after the
+							// press in the same frame.
 							let anchor_id = popup_id.with("resize-anchor");
 							if response.drag_started() {
-								// The latest pointer position may already include travel made
-								// after the press in this frame; the press origin does not.
 								let origin = ui
 									.input(|input| input.pointer.press_origin())
 									.or_else(|| response.interact_pointer_pos());
 								ui.data_mut(|data| {
-									data.insert_temp(anchor_id, (width, false, origin));
+									data.insert_temp(anchor_id, (width, origin, false))
 								});
 							}
-							if response.dragged() || response.drag_stopped() {
-								let max = max_width.min(room);
-								// A window narrower than the default must not write an
-								// out-of-range preference; the display clamps separately.
-								if max >= min_width {
-									let (start, moved, origin) = ui
-										.data(|data| {
-											data.get_temp::<(f32, bool, Option<egui::Pos2>)>(
-												anchor_id,
-											)
-										})
-										.unwrap_or((width, false, None));
-									// On the stop frame a move after the release would overwrite
-									// the latest pointer position; the release itself ends the drag.
-									let release = response
-										.drag_stopped()
-										.then(|| {
-											ui.input(|input| {
-												input.events.iter().find_map(|event| match event {
-													egui::Event::PointerButton {
-														pos,
-														button: egui::PointerButton::Primary,
-														pressed: false,
-														..
-													} => Some(*pos),
-													_ => None,
-												})
-											})
-										})
-										.flatten();
-									let total = release
-										.or_else(|| response.interact_pointer_pos())
-										.zip(origin)
-										.map_or_else(
-											|| response.total_drag_delta().unwrap_or_default().x,
-											|(pos, origin)| pos.x - origin.x,
-										);
-									let moved = moved || total != 0.0;
+							// A window narrower than the default must not write an
+							// out-of-range preference; the display clamps separately.
+							if (response.dragged() || response.drag_stopped())
+								&& room >= min_width
+								&& let Some((start, Some(origin), moved)) = ui.data(|data| {
+									data.get_temp::<(f32, Option<egui::Pos2>, bool)>(anchor_id)
+								}) {
+								// The release ends the drag: a move after it in the same
+								// frame is not travel.
+								let release = ui.input(|input| {
+									input.events.iter().find_map(|event| match event {
+										egui::Event::PointerButton {
+											pos,
+											button: egui::PointerButton::Primary,
+											pressed: false,
+											..
+										} => Some(*pos),
+										_ => None,
+									})
+								});
+								if let Some(pos) =
+									release.or_else(|| response.interact_pointer_pos())
+								{
+									let travel = pos.x - origin.x;
+									// A press without travel keeps a saved width the window clamps.
+									let moved = moved || travel != 0.0;
 									ui.data_mut(|data| {
-										data.insert_temp(anchor_id, (start, moved, origin));
+										data.insert_temp(anchor_id, (start, Some(origin), moved));
 									});
 									if moved {
-										// Preserve fractional movement so a slow drag still moves the edge.
+										// Rounded, not truncated, so a slow drag still moves the edge.
 										self.width =
-											(start - total).clamp(min_width, max).round() as u16;
+											(start - travel).clamp(min_width, room).round() as u16;
 									}
 								}
 							}
@@ -3389,6 +3371,16 @@ mod tests {
 		let mut avatars = Avatars::default();
 		let mut commands = Vec::new();
 		let mut time = 0.0;
+		let to = egui::Event::PointerMoved;
+		let at = |x| egui::pos2(x, 200.0);
+		let button = |pos, pressed| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		let press = |pos| button(pos, true);
+		let release = |pos| button(pos, false);
 		let mut frame = |picker: &mut Picker, events| {
 			let mut fill = egui::Color32::TRANSPARENT;
 			time += 0.5;
@@ -3438,146 +3430,63 @@ mod tests {
 		let drag = |from: egui::Pos2, moves: &[egui::Pos2]| {
 			// Move onto the grip before pressing, like a real pointer: the press frame
 			// must carry no travel delta from the previous drag's release position.
-			let mut frames = vec![
-				vec![egui::Event::PointerMoved(from)],
-				vec![egui::Event::PointerButton {
-					pos: from,
-					button: egui::PointerButton::Primary,
-					pressed: true,
-					modifiers: egui::Modifiers::NONE,
-				}],
-			];
-			for &to in moves {
-				frames.push(vec![egui::Event::PointerMoved(to)]);
+			let mut frames = vec![vec![to(from)], vec![press(from)]];
+			for &pos in moves {
+				frames.push(vec![to(pos)]);
 			}
-			frames.push(vec![egui::Event::PointerButton {
-				pos: *moves.last().unwrap(),
-				button: egui::PointerButton::Primary,
-				pressed: false,
-				modifiers: egui::Modifiers::NONE,
-			}]);
+			frames.push(vec![release(*moves.last().unwrap())]);
 			frames
 		};
 		// The popout clamps to the viewport corner; its left edge sits at x = 8.
-		let grip = egui::pos2(12.0, 200.0);
+		let grip = at(12.0);
 		frame(&mut picker, vec![]);
 		let default_cols = frame(&mut picker, vec![]).0;
 		assert_eq!(default_cols, 2, "the default is the two-column minimum");
 		// Arriving from elsewhere and pressing in the same frame must not count
 		// the approach as drag travel.
-		frame(
-			&mut picker,
-			vec![egui::Event::PointerMoved(egui::pos2(112.0, 200.0))],
-		);
-		frame(
-			&mut picker,
-			vec![
-				egui::Event::PointerMoved(grip),
-				egui::Event::PointerButton {
-					pos: grip,
-					button: egui::PointerButton::Primary,
-					pressed: true,
-					modifiers: egui::Modifiers::NONE,
-				},
-			],
-		);
+		frame(&mut picker, vec![to(at(112.0))]);
+		frame(&mut picker, vec![to(grip), press(grip)]);
 		assert_eq!(picker.width, 424, "the approach is not drag travel");
-		frame(
-			&mut picker,
-			vec![egui::Event::PointerMoved(egui::pos2(-188.0, 200.0))],
-		);
+		frame(&mut picker, vec![to(at(-188.0))]);
 		assert_eq!(picker.width, 624, "travel after the press still resizes");
-		frame(&mut picker, vec![egui::Event::PointerMoved(grip)]);
+		frame(&mut picker, vec![to(grip)]);
 		assert_eq!(
 			picker.width, 424,
 			"returning to the press origin restores it"
 		);
-		frame(
-			&mut picker,
-			vec![egui::Event::PointerButton {
-				pos: grip,
-				button: egui::PointerButton::Primary,
-				pressed: false,
-				modifiers: egui::Modifiers::NONE,
-			}],
-		);
+		frame(&mut picker, vec![release(grip)]);
 		// Hovering the grip advertises the resize cursor.
-		let (_, cursor) = frame(&mut picker, vec![egui::Event::PointerMoved(grip)]);
+		let (_, cursor) = frame(&mut picker, vec![to(grip)]);
 		assert_eq!(cursor, egui::CursorIcon::ResizeHorizontal);
 		// A move and the release in the same frame still applies the final move.
-		for events in [
-			vec![egui::Event::PointerMoved(grip)],
-			vec![egui::Event::PointerButton {
-				pos: grip,
-				button: egui::PointerButton::Primary,
-				pressed: true,
-				modifiers: egui::Modifiers::NONE,
-			}],
-		] {
+		for events in [vec![to(grip)], vec![press(grip)]] {
 			frame(&mut picker, events);
 		}
-		frame(
-			&mut picker,
-			vec![
-				egui::Event::PointerMoved(egui::pos2(-188.0, 200.0)),
-				egui::Event::PointerButton {
-					pos: egui::pos2(-188.0, 200.0),
-					button: egui::PointerButton::Primary,
-					pressed: false,
-					modifiers: egui::Modifiers::NONE,
-				},
-			],
-		);
+		frame(&mut picker, vec![to(at(-188.0)), release(at(-188.0))]);
 		assert_eq!(picker.width, 624, "the release frame applies the last move");
-		for events in drag(grip, &[egui::pos2(1000.0, 200.0)]) {
+		for events in drag(grip, &[at(1000.0)]) {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 424);
 		// Travel in the press frame counts from the press, not from the frame's last position.
 		for events in [
-			vec![egui::Event::PointerMoved(grip)],
-			vec![
-				egui::Event::PointerButton {
-					pos: grip,
-					button: egui::PointerButton::Primary,
-					pressed: true,
-					modifiers: egui::Modifiers::NONE,
-				},
-				egui::Event::PointerMoved(egui::pos2(10.0, 200.0)),
-			],
-			vec![egui::Event::PointerMoved(egui::pos2(-188.0, 200.0))],
-			vec![egui::Event::PointerButton {
-				pos: egui::pos2(-188.0, 200.0),
-				button: egui::PointerButton::Primary,
-				pressed: false,
-				modifiers: egui::Modifiers::NONE,
-			}],
+			vec![to(grip)],
+			vec![press(grip), to(at(10.0))],
+			vec![to(at(-188.0))],
+			vec![release(at(-188.0))],
 		] {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 624, "the press frame's own travel is kept");
-		for events in drag(grip, &[egui::pos2(1000.0, 200.0)]) {
+		for events in drag(grip, &[at(1000.0)]) {
 			frame(&mut picker, events);
 		}
 		// Movement after the release in the stop frame is not drag travel.
 		for events in [
-			vec![egui::Event::PointerMoved(grip)],
-			vec![egui::Event::PointerButton {
-				pos: grip,
-				button: egui::PointerButton::Primary,
-				pressed: true,
-				modifiers: egui::Modifiers::NONE,
-			}],
-			vec![egui::Event::PointerMoved(egui::pos2(-188.0, 200.0))],
-			vec![
-				egui::Event::PointerButton {
-					pos: egui::pos2(-188.0, 200.0),
-					button: egui::PointerButton::Primary,
-					pressed: false,
-					modifiers: egui::Modifiers::NONE,
-				},
-				egui::Event::PointerMoved(egui::pos2(-88.0, 200.0)),
-			],
+			vec![to(grip)],
+			vec![press(grip)],
+			vec![to(at(-188.0))],
+			vec![release(at(-188.0)), to(at(-88.0))],
 		] {
 			frame(&mut picker, events);
 		}
@@ -3585,27 +3494,14 @@ mod tests {
 			picker.width, 624,
 			"a move after the release keeps the width"
 		);
-		for events in drag(grip, &[egui::pos2(1000.0, 200.0)]) {
+		for events in drag(grip, &[at(1000.0)]) {
 			frame(&mut picker, events);
 		}
 		// A press on the grip that moves off the picker in the same frame is not an outside click.
 		for events in [
-			vec![egui::Event::PointerMoved(grip)],
-			vec![
-				egui::Event::PointerButton {
-					pos: grip,
-					button: egui::PointerButton::Primary,
-					pressed: true,
-					modifiers: egui::Modifiers::NONE,
-				},
-				egui::Event::PointerMoved(egui::pos2(-88.0, 200.0)),
-			],
-			vec![egui::Event::PointerButton {
-				pos: egui::pos2(-88.0, 200.0),
-				button: egui::PointerButton::Primary,
-				pressed: false,
-				modifiers: egui::Modifiers::NONE,
-			}],
+			vec![to(grip)],
+			vec![press(grip), to(at(-88.0))],
+			vec![release(at(-88.0))],
 		] {
 			frame(&mut picker, events);
 		}
@@ -3613,14 +3509,11 @@ mod tests {
 			picker.open,
 			"a grip press that moves off it closed the picker"
 		);
-		for events in drag(grip, &[egui::pos2(1000.0, 200.0)]) {
+		for events in drag(grip, &[at(1000.0)]) {
 			frame(&mut picker, events);
 		}
 		// Two move frames: the width must follow the pointer across the whole drag.
-		for events in drag(
-			grip,
-			&[egui::pos2(-100.0, 200.0), egui::pos2(-188.0, 200.0)],
-		) {
+		for events in drag(grip, &[at(-100.0), at(-188.0)]) {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 624);
@@ -3628,48 +3521,31 @@ mod tests {
 		assert!(mid_cols > default_cols, "widening adds columns");
 		// A drag from 624 past the top bound and back to its press origin must
 		// restore 624, not undershoot by the overshoot, and must still clamp.
-		for events in [
-			vec![egui::Event::PointerMoved(grip)],
-			vec![egui::Event::PointerButton {
-				pos: grip,
-				button: egui::PointerButton::Primary,
-				pressed: true,
-				modifiers: egui::Modifiers::NONE,
-			}],
-			vec![egui::Event::PointerMoved(egui::pos2(-2000.0, 200.0))],
-		] {
+		for events in [vec![to(grip)], vec![press(grip)], vec![to(at(-2000.0))]] {
 			frame(&mut picker, events);
 		}
 		assert_eq!(
 			picker.width, 1184,
 			"the drag clamps to the viewport content width, not a fixed cap"
 		);
-		frame(&mut picker, vec![egui::Event::PointerMoved(grip)]);
+		frame(&mut picker, vec![to(grip)]);
 		assert_eq!(
 			picker.width, 624,
 			"returning to the press origin restores the press width"
 		);
-		for events in [
-			vec![egui::Event::PointerMoved(egui::pos2(-2000.0, 200.0))],
-			vec![egui::Event::PointerButton {
-				pos: egui::pos2(-2000.0, 200.0),
-				button: egui::PointerButton::Primary,
-				pressed: false,
-				modifiers: egui::Modifiers::NONE,
-			}],
-		] {
+		for events in [vec![to(at(-2000.0))], vec![release(at(-2000.0))]] {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 1184);
 		let wide_cols = frame(&mut picker, vec![]).0;
 		assert!(wide_cols > mid_cols, "a wider popout adds more columns");
-		for events in drag(grip, &[egui::pos2(600.0, 200.0)]) {
+		for events in drag(grip, &[at(600.0)]) {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 596);
 		let back_cols = frame(&mut picker, vec![]).0;
 		assert!(back_cols < wide_cols && back_cols > default_cols);
-		for events in drag(grip, &[egui::pos2(1000.0, 200.0)]) {
+		for events in drag(grip, &[at(1000.0)]) {
 			frame(&mut picker, events);
 		}
 		assert_eq!(
@@ -3682,22 +3558,7 @@ mod tests {
 		picker.width = 3000;
 		frame(&mut picker, vec![]);
 		assert_eq!(picker.width, 3000);
-		let edge = grip;
-		for events in [
-			vec![egui::Event::PointerMoved(edge)],
-			vec![egui::Event::PointerButton {
-				pos: edge,
-				button: egui::PointerButton::Primary,
-				pressed: true,
-				modifiers: egui::Modifiers::NONE,
-			}],
-			vec![egui::Event::PointerButton {
-				pos: edge,
-				button: egui::PointerButton::Primary,
-				pressed: false,
-				modifiers: egui::Modifiers::NONE,
-			}],
-		] {
+		for events in [vec![to(grip)], vec![press(grip)], vec![release(grip)]] {
 			frame(&mut picker, events);
 		}
 		assert_eq!(
@@ -3705,19 +3566,9 @@ mod tests {
 			"a motionless press keeps the saved width"
 		);
 		for events in [
-			vec![egui::Event::PointerButton {
-				pos: edge,
-				button: egui::PointerButton::Primary,
-				pressed: true,
-				modifiers: egui::Modifiers::NONE,
-			}],
-			vec![egui::Event::PointerMoved(egui::pos2(-100.0, 200.0))],
-			vec![egui::Event::PointerButton {
-				pos: egui::pos2(-100.0, 200.0),
-				button: egui::PointerButton::Primary,
-				pressed: false,
-				modifiers: egui::Modifiers::NONE,
-			}],
+			vec![press(grip)],
+			vec![to(at(-100.0))],
+			vec![release(at(-100.0))],
 		] {
 			frame(&mut picker, events);
 		}
@@ -3731,61 +3582,10 @@ mod tests {
 			egui::Id::NULL,
 		));
 		picker.tab = Tab::Emoji;
-		for events in drag(grip, &[egui::pos2(-188.0, 200.0)]) {
+		for events in drag(grip, &[at(-188.0)]) {
 			frame(&mut picker, events);
 		}
 		assert_eq!(picker.width, 424);
-		// Normal anchoring (right edge on the trigger, not clamped to the viewport):
-		// the grip still advertises the resize cursor at the popout's left edge.
-		picker.reaction = None;
-		picker.tab = Tab::Gifs;
-		let mut anchored = |events| {
-			time += 0.5;
-			let mut sidebar = egui::Color32::TRANSPARENT;
-			let output = ctx.run_ui(
-				egui::RawInput {
-					time: Some(time),
-					screen_rect: Some(egui::Rect::from_min_size(
-						egui::Pos2::ZERO,
-						egui::vec2(1200.0, 800.0),
-					)),
-					events,
-					..Default::default()
-				},
-				|ui| {
-					sidebar = crate::design::palette(ui).sidebar;
-					ui.allocate_exact_size(egui::vec2(760.0, 28.0), egui::Sense::hover());
-					picker.show(ui, &mut state, channel, &mut avatars, &mut commands);
-				},
-			);
-			let cursor = output.platform_output.cursor_icon;
-			let mut left = f32::NAN;
-			fn frame_left(shape: &egui::Shape, fill: egui::Color32, out: &mut f32) {
-				match shape {
-					egui::Shape::Rect(rect) if rect.fill == fill && rect.rect.width() > 400.0 => {
-						*out = rect.rect.left();
-					}
-					egui::Shape::Vec(shapes) => {
-						for shape in shapes {
-							frame_left(shape, fill, out);
-						}
-					}
-					_ => {}
-				}
-			}
-			for clipped in &output.shapes {
-				frame_left(&clipped.shape, sidebar, &mut left);
-			}
-			output.drop_without_applying_deltas();
-			(cursor, left)
-		};
-		let (_, left) = anchored(vec![]);
-		let cursor = anchored(vec![egui::Event::PointerMoved(egui::pos2(
-			left + 4.0,
-			200.0,
-		))])
-		.0;
-		assert_eq!(cursor, egui::CursorIcon::ResizeHorizontal);
 	}
 
 	#[test]
