@@ -7640,6 +7640,8 @@ mod composer_tests {
 		let ctx = egui::Context::default();
 		let mut state = edit_state();
 		let mut view = MessagingUi::default();
+		// A foreground popup laid over this rect, as a profile or picker can cover the composer.
+		let cover = std::cell::Cell::new(None::<egui::Rect>);
 		let frame = |view: &mut MessagingUi, state: &mut State, events| {
 			let mut commands = Vec::new();
 			let output = ctx.run_ui(
@@ -7654,6 +7656,14 @@ mod composer_tests {
 				},
 				|ui| {
 					commands = view.show(ui, state);
+					if let Some(rect) = cover.get() {
+						egui::Area::new(egui::Id::new("cover"))
+							.order(egui::Order::Foreground)
+							.fixed_pos(rect.min)
+							.show(ui.ctx(), |ui| {
+								ui.allocate_exact_size(rect.size(), egui::Sense::click())
+							});
+					}
 				},
 			);
 			output.drop_without_applying_deltas();
@@ -7717,8 +7727,31 @@ mod composer_tests {
 			.take()
 			.expect("an oversized middle-click paste is not cut silently");
 		assert!(request.selection);
-		assert_eq!(request.text, Some(long));
+		assert_eq!(request.text, Some(long.clone()));
 		assert_eq!(state.drafts[&channel], draft);
+		// A popup over the composer keeps the paste, whatever its length.
+		cover.set(
+			ctx.read_response(request.target)
+				.map(|response| response.interact_rect),
+		);
+		// A new area is laid out unseen first, then takes input from the frame after.
+		for _ in 0..2 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		frame(&mut view, &mut state, middle(long));
+		assert!(view.attachment_paste_requested.is_none());
+		assert_eq!(state.drafts[&channel], draft);
+		cover.set(None);
+		frame(&mut view, &mut state, vec![]);
+		// Line ends are counted as the LF they become, so text that fits once they are stays
+		// in the edit rather than going to the worker.
+		let room = state.content_limit() + model::message_options::PREFIX_ALLOWANCE
+			- draft.chars().count();
+		frame(&mut view, &mut state, middle("y\r\n".repeat(room / 2)));
+		assert!(view.attachment_paste_requested.is_none());
+		let draft = &state.drafts[&channel];
+		assert_eq!(draft.matches("y\n").count(), room / 2, "{draft:?}");
+		assert!(!draft.contains('\r'));
 		assert!(
 			!commands
 				.iter()
