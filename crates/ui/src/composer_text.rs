@@ -85,7 +85,7 @@ pub(super) fn paste_link_on_selection(
 /// Takes a middle-click paste that the composer owns and `TextEdit` would cut at `char_limit`,
 /// so the caller can handle it like Ctrl+V. Text that fits stays for the edit to insert where
 /// the click landed, with CRLF line ends counted and pasted as LF.
-pub(super) fn oversized_middle_paste(
+pub(super) fn take_oversized_middle_paste(
 	ctx: &egui::Context,
 	id: egui::Id,
 	draft: &str,

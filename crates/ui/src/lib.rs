@@ -4782,7 +4782,7 @@ impl MessagingUi {
                         if paste_allowed
                             && can_attach
                             && state.freshness != Freshness::Unavailable
-                            && let Some(text) = composer_text::oversized_middle_paste(
+                            && let Some(text) = composer_text::take_oversized_middle_paste(
                                 ctx,
                                 composer_id,
                                 draft,
