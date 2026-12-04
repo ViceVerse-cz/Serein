@@ -248,7 +248,6 @@ impl Connection {
 		generation: u64,
 		expected_user: Option<model::Id>,
 		cached_presence: BTreeMap<model::Id, model::OwnPresence>,
-		api_proxy: watch::Receiver<Option<discord_api::proxy::ApiProxy>>,
 		ctx: egui::Context,
 	) -> Self {
 		let (commands, mut receive) = mpsc::channel(COMMAND_SLOTS);
@@ -309,8 +308,8 @@ impl Connection {
             let result=async {
                 // As the desktop client loads its page before anything else, so the identity
                 // names the current web build from the first request on.
-                discord_api::ensure_build_number(&api_proxy).await;
-                let api=DiscordApi::with_proxy(secret.clone(), api_proxy)?.reporting_expiry(api_expiry);
+                discord_api::ensure_build_number().await;
+                let api=DiscordApi::new(secret.clone())?.reporting_expiry(api_expiry);
                 // The Gateway identify below carries the installation ID once Discord has issued one.
                 api.ensure_installation().await;
                 // Like the web client (unofficial), nothing asks REST who this is or where the

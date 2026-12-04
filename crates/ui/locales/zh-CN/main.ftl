@@ -10,6 +10,7 @@ section-customization = 个人化
 page-account = 我的账号
 page-profile = 个人资料
 page-general = 一般
+page-network = 网络
 page-appearance = 外观
 page-chat = 聊天
 page-messaging-permissions = 消息权限
@@ -24,6 +25,7 @@ page-themes = 主题
 description-account = 这台设备上登入的 Discord 账号。
 description-profile = 设置你在 Discord 各界面的呈现方式。
 description-general = 这台设备的开机启动、窗口与图形行为。
+description-network = 这台设备上 Serein 自身连接所用的代理与 DPI 绕过。
 description-appearance = 主题、色彩、窗口效果与布局。
 description-chat = 消息、媒体、链接与滚动的行为。
 description-messaging-permissions = 控制谁能联系你、消息如何过滤。
@@ -4698,6 +4700,18 @@ lib-composer-onboarding-rules-pending = 同意这个服务器的规则后才能�
 lib-composer-onboarding-incomplete = 完成加入这个服务器，才能解锁更多频道。
 # Context: composer
 lib-composer-onboarding-complete = 完成新手引导
+# Context: composer
+lib-composer-no-permission = 你没有在此频道发送消息的权限。
+# Context: composer
+lib-composer-timed-out = 你已被禁言，禁言结束前无法在此服务器发送消息。
+# Context: composer
+lib-composer-verify-phone = 你的 Discord 账号需要验证手机号码，才能在此服务器发送消息。
+# Context: composer
+lib-composer-verify-email = 你需要验证邮箱，才能在此服务器发送消息。
+# Context: composer
+lib-composer-account-age = 你的账号需要在 Discord 注册至少 { $minutes } 分钟，才能在此服务器发送消息。
+# Context: composer
+lib-composer-member-age = 你需要成为成员至少 { $minutes } 分钟，才能在此服务器发送消息。
 profiles-message-placeholder = 发送消息给 @{ $user }
 profiles-message-send = 发送消息
 profiles-message-open-chat = 打开聊天
@@ -5312,6 +5326,71 @@ group-add-title = 添加朋友到私信
 group-add-subtitle = 选择要添加到此群组的朋友。
 group-add-full = 此群组已达到 10 人上限。
 group-add-confirm = 添加朋友
+
+## Settings > Network
+network-mode-group = 连接
+network-mode-label = 路由
+network-mode-direct = 直连
+network-mode-direct-description = 不经代理直接连接，并忽略代理环境变量。
+network-mode-system = 系统代理
+network-mode-system-description = 使用 HTTP_PROXY、HTTPS_PROXY 和 ALL_PROXY 环境变量。不支持 PAC 文件。
+network-mode-auto = 自动
+network-mode-auto-description = 启动时依次尝试直连、DPI 绕过，以及已在运行的 Cloudflare WARP 代理。
+network-mode-dpi = DPI 绕过
+network-mode-dpi-description = 拆分 TLS ClientHello 并通过 HTTPS 解析域名，仅在 Serein 内生效。无需驱动或管理员权限。
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = 使用 WARP 的本地代理模式。请自行将 WARP 切换到代理模式；Serein 不会更改它。
+network-mode-custom = 自定义代理
+network-mode-custom-description = 使用 SOCKS5 或 HTTP(S) 代理。
+network-auto-group = 自动检测
+network-auto-status = 状态
+network-auto-recheck-action = 重新检测
+network-probe-idle = 尚未检测。
+network-probe-checking = 正在检测连接 Discord 的方式…
+network-probe-direct = 已直连。
+network-probe-dpi = 已通过 DPI 绕过连接（{ $size } B 分片）。
+network-probe-warp = 已通过 Cloudflare WARP 连接。
+network-probe-failed = 检查未能通过任何路由连接 Discord。Serein 会保留正在使用的路由；若没有，则使用“直连”。
+network-dpi-group = DPI 绕过
+network-dpi-split = 拆分 TLS ClientHello
+network-dpi-split-description = 将首次 TLS 握手拆成两个记录和 TCP 分段发送。这可能绕过部分 SNI 过滤，但不会隐藏服务器名称。
+network-dpi-chunk = 首个分片大小
+network-dpi-chunk-description = 首个分片的字节数，范围为 1 到 64。2 B 适用于大多数运营商。
+network-doh-enabled = DNS over HTTPS
+network-doh-description = 通过加密的 HTTPS 解析域名，而不使用运营商的 DNS。
+network-doh-url = DNS over HTTPS 服务器
+network-doh-url-description = 留空则使用 Cloudflare (1.1.1.1)。
+network-proxy-group = 代理
+network-proxy-url = 代理地址
+network-warp-url-description = 留空则使用 WARP 默认地址 socks5h://127.0.0.1:40000。
+network-proxy-url-description = 包含主机和端口的 socks5h://、socks5://、http:// 或 https:// 地址。用户名称和密码请在下方填写。
+network-auth-group = 代理身份验证
+network-auth-username = 用户名称
+network-auth-password = 密码
+network-auth-save = 保存凭据
+network-auth-remove = 移除凭据
+network-auth-plain-http = http:// 代理会以明文接收密码。请使用 https:// 加密。
+network-auth-apply-first = 请先应用代理地址，再保存凭据。
+network-auth-ready = 凭据已保存在系统的凭据库中。
+network-auth-store-unavailable = 系统凭据库不可用。在其恢复正常或你移除凭据之前，代理请求将暂停。
+network-auth-store-failed = 无法更新系统凭据库。代理请求已暂停，请重试。
+network-auth-demo = 演示模式不会读取或保存凭据。
+network-auth-busy = 请等待当前的凭据更改完成。
+network-auth-invalid = 用户名称需为 1 到 256 字节且不含冒号，密码不超过 1024 字节，且均不能包含控制字符。SOCKS5 要求两者各不超过 255 字节，且必须设置密码。
+network-apply = 应用
+network-revert = 还原
+network-isolation-note = 只有 Serein 自身的连接会使用此路由，不会更改其他应用或系统网络设置。语音和视频媒体仍直接使用 UDP。
+network-error-too-long = 地址过长。
+network-error-chunk = 分片大小必须介于 1 到 64 字节之间。
+network-error-proxy-missing = 请输入代理地址。
+network-error-proxy-invalid = 请输入类似 socks5h://127.0.0.1:1080 的代理地址，不要包含路径或凭据。
+network-error-proxy-scheme = 请使用 socks5://、socks5h://、http:// 或 https://。
+network-error-proxy-port = 端口必须介于 1 到 65535 之间。
+network-error-doh = DNS over HTTPS 服务器必须以 https:// 开头。
+network-error-saved = 已保存的网络设置无效。在你应用新设置之前，Discord 请求将暂停。
+network-error-relay = Serein 无法启动本地代理中继，正在重试。在其启动前，Discord 请求会失败；选择“直连”可不经中继连接。
+network-captcha-unavailable = 网络路由暂不可用，因此未打开验证页面。请检查“网络”设置后重试。
+
 server-privacy-title = 隐私设置
 server-privacy-dms = 私信
 server-privacy-dms-detail = 允许此服务器中的其他成员向你发送私信

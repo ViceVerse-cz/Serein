@@ -1046,13 +1046,7 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 		serde_json::from_value(serde_json::json!({"action":"run"})).unwrap();
 	assert!(old.host.is_none());
 	let caps = HostInfo::current().capabilities.to_vec();
-	// Connection plugins cannot combine account grants or reactive surfaces.
-	let mut supported = test_manifest(
-		caps.iter()
-			.copied()
-			.filter(|cap| *cap != Capability::ApiProxy)
-			.collect(),
-	);
+	let mut supported = test_manifest(caps.clone());
 	supported.actions.push(Action {
 		id: "events".into(),
 		label: "Events".into(),
@@ -1066,7 +1060,21 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 	});
 	supported.validate().unwrap();
 	assert!(host.supports("rich_presence"));
-	assert!(host.supports("api_proxy"));
+	// The retired REST proxy capability and output are rejected, so installed copies cannot route.
+	assert!(!host.supports("api_proxy"));
+	assert!(serde_json::from_str::<Capability>(r#""api_proxy""#).is_err());
+	assert!(serde_json::from_str::<Output>(r#"{"api_proxy":{"mode":"direct"}}"#).is_err());
+	// A catalog cached before the removal still lists the plugin; the other entries survive.
+	let mut catalog: serde_json::Value =
+		serde_json::from_str(include_str!("../../../extensions/catalog.json")).unwrap();
+	let entries = catalog["entries"].as_array_mut().unwrap();
+	let total = entries.len();
+	let mut retired = entries[0].clone();
+	retired["manifest"]["id"] = "api-proxy".into();
+	retired["manifest"]["capabilities"] = serde_json::json!(["api_proxy", "storage"]);
+	entries.push(retired);
+	let parsed = parse_catalog(&serde_json::to_vec(&catalog).unwrap()).unwrap();
+	assert_eq!(parsed.entries.len(), total);
 	assert!(host.supports("local_messages"));
 	assert!(host.supports("background_effects"));
 	assert!(host.supports("message_alternatives"));

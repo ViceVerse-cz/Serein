@@ -1885,3 +1885,80 @@ fn thread_members_load_without_parent_list_and_reject_retired_replies() {
 	);
 	assert!(state.request_members().is_none());
 }
+
+#[test]
+fn server_verification_level_holds_the_composer_only_on_known_requirements() {
+	use crate::onboarding::{ComposeBlock, Event as Onboarding};
+	use model::onboarding::{AccountGate, GuildGate, MemberGate};
+	let mut state = state();
+	let now = State::permission_time();
+	let gate = |level, joined_at| {
+		Event::Onboarding(Onboarding::Gates {
+			snapshot: false,
+			gates: vec![GuildGate {
+				guild: Id(10),
+				features: None,
+				level: Some(level),
+				member: Some(MemberGate {
+					pending: false,
+					flags: 0,
+					joined_at,
+				}),
+			}],
+		})
+	};
+	assert!(state.can_compose(Id(22)));
+	apply(&mut state, gate(3, None));
+	assert!(
+		state.can_compose(Id(22)),
+		"an unknown join time never blocks"
+	);
+	apply(&mut state, gate(3, Some(now - 60)));
+	// A later member update without a join time keeps the known one.
+	apply(&mut state, gate(3, None));
+	assert!(!state.can_compose(Id(22)));
+	assert_eq!(
+		state.compose_block(Id(22)),
+		Some(ComposeBlock::MemberAge { until: now + 540 })
+	);
+	apply(
+		&mut state,
+		Event::Onboarding(Onboarding::Account(AccountGate {
+			email_verified: Some(false),
+			phone: Some(true),
+		})),
+	);
+	assert_eq!(state.compose_block(Id(22)), Some(ComposeBlock::Email));
+	// The highest level asks for a phone instead of an email.
+	apply(&mut state, gate(4, None));
+	assert!(matches!(
+		state.compose_block(Id(22)),
+		Some(ComposeBlock::MemberAge { .. })
+	));
+	apply(&mut state, gate(2, None));
+	assert_eq!(state.compose_block(Id(22)), Some(ComposeBlock::Email));
+	// Any role bypasses the verification level.
+	permission(
+		&mut state,
+		PermissionEvent::Member {
+			guild: Id(10),
+			roles: Patch::Value(vec![Id(11)]),
+			timeout_until: Patch::Absent,
+		},
+	);
+	assert_eq!(state.compose_block(Id(22)), None);
+	assert!(state.can_compose(Id(22)));
+	permission(
+		&mut state,
+		PermissionEvent::Member {
+			guild: Id(10),
+			roles: Patch::Absent,
+			timeout_until: Patch::Value(now + 60),
+		},
+	);
+	assert!(!state.can_compose(Id(22)));
+	assert_eq!(
+		state.compose_block(Id(22)),
+		Some(ComposeBlock::Timeout { until: now + 60 })
+	);
+}

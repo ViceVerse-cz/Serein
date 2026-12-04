@@ -10,6 +10,7 @@ section-customization = Tùy chỉnh
 page-account = Tài khoản của tôi
 page-profile = Hồ sơ
 page-general = Cài đặt chung
+page-network = Mạng
 page-appearance = Giao diện
 page-chat = Trò chuyện
 page-messaging-permissions = Quyền nhắn tin
@@ -24,6 +25,7 @@ page-themes = Chủ đề giao diện
 description-account = Tài khoản Discord đã đăng nhập trên thiết bị này.
 description-profile = Chọn cách bạn xuất hiện trên Discord.
 description-general = Hoạt động khởi động, cửa sổ và đồ họa trên thiết bị này.
+description-network = Proxy và vượt DPI cho các kết nối riêng của Serein trên thiết bị này.
 description-appearance = Chủ đề, màu sắc, hiệu ứng cửa sổ và bố cục.
 description-chat = Cách hoạt động của tin nhắn, phương tiện, liên kết và thao tác cuộn.
 description-messaging-permissions = Kiểm soát ai có thể liên hệ với bạn và cách lọc tin nhắn.
@@ -4737,6 +4739,18 @@ lib-composer-onboarding-rules-pending = Chấp nhận các quy tắc của máy 
 lib-composer-onboarding-incomplete = Kết thúc việc tham gia máy chủ này để mở khóa nhiều kênh hơn.
 # Context: composer
 lib-composer-onboarding-complete = Hoàn thành quá trình giới thiệu
+# Context: composer
+lib-composer-no-permission = Bạn không có quyền gửi tin nhắn trong kênh này.
+# Context: composer
+lib-composer-timed-out = Bạn đang bị hạn chế tạm thời và không thể gửi tin nhắn trong máy chủ này cho đến khi hết hạn.
+# Context: composer
+lib-composer-verify-phone = Tài khoản Discord của bạn phải có số điện thoại đã xác minh thì mới gửi được tin nhắn trong máy chủ này.
+# Context: composer
+lib-composer-verify-email = Bạn phải xác minh email thì mới gửi được tin nhắn trong máy chủ này.
+# Context: composer
+lib-composer-account-age = Tài khoản của bạn phải đăng ký Discord ít nhất { $minutes } phút thì mới gửi được tin nhắn trong máy chủ này.
+# Context: composer
+lib-composer-member-age = Bạn phải là thành viên ít nhất { $minutes } phút thì mới gửi được tin nhắn trong máy chủ này.
 profiles-message-placeholder = Tin nhắn @{ $user }
 profiles-message-send = Gửi tin nhắn
 profiles-message-open-chat = Mở trò chuyện
@@ -5356,6 +5370,71 @@ group-add-title = Thêm bạn vào tin nhắn trực tiếp
 group-add-subtitle = Chọn một người bạn để thêm vào nhóm này.
 group-add-full = Nhóm này đã đạt giới hạn 10 người.
 group-add-confirm = Thêm bạn
+
+## Settings > Network
+network-mode-group = Kết nối
+network-mode-label = Tuyến
+network-mode-direct = Trực tiếp
+network-mode-direct-description = Kết nối không qua proxy. Các biến môi trường proxy sẽ bị bỏ qua.
+network-mode-system = Proxy hệ thống
+network-mode-system-description = Dùng các biến môi trường HTTP_PROXY, HTTPS_PROXY và ALL_PROXY. Không hỗ trợ tệp PAC.
+network-mode-auto = Tự động
+network-mode-auto-description = Khi khởi động, thử kết nối trực tiếp, sau đó vượt DPI, rồi đến proxy Cloudflare WARP đang chạy sẵn.
+network-mode-dpi = Vượt DPI
+network-mode-dpi-description = Tách TLS ClientHello và phân giải tên miền qua HTTPS, chỉ bên trong Serein. Không cần driver hay quyền quản trị.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = Dùng chế độ proxy cục bộ của WARP. Bạn cần tự chuyển WARP sang chế độ proxy; Serein không bao giờ thay đổi nó.
+network-mode-custom = Proxy tùy chỉnh
+network-mode-custom-description = Dùng proxy SOCKS5 hoặc HTTP(S).
+network-auto-group = Kiểm tra tự động
+network-auto-status = Trạng thái
+network-auto-recheck-action = Kiểm tra lại
+network-probe-idle = Chưa kiểm tra.
+network-probe-checking = Đang kiểm tra cách kết nối tới Discord…
+network-probe-direct = Đã kết nối trực tiếp.
+network-probe-dpi = Đã kết nối bằng vượt DPI (phân mảnh { $size } B).
+network-probe-warp = Đã kết nối qua Cloudflare WARP.
+network-probe-failed = Lần kiểm tra không kết nối được tới Discord bằng tuyến nào. Serein giữ tuyến đang dùng, hoặc Trực tiếp nếu chưa có tuyến nào.
+network-dpi-group = Vượt DPI
+network-dpi-split = Tách TLS ClientHello
+network-dpi-split-description = Gửi lần bắt tay TLS đầu tiên thành hai bản ghi và phân đoạn TCP. Cách này có thể vượt qua một số bộ lọc SNI nhưng không ẩn tên máy chủ.
+network-dpi-chunk = Kích thước phân mảnh đầu
+network-dpi-chunk-description = Số byte trong phân mảnh đầu, từ 1 đến 64. 2 B dùng được với hầu hết nhà mạng.
+network-doh-enabled = DNS qua HTTPS
+network-doh-description = Phân giải tên miền qua HTTPS được mã hóa thay vì DNS của nhà mạng.
+network-doh-url = Máy chủ DNS qua HTTPS
+network-doh-url-description = Để trống để dùng Cloudflare (1.1.1.1).
+network-proxy-group = Proxy
+network-proxy-url = Địa chỉ proxy
+network-warp-url-description = Để trống để dùng địa chỉ mặc định của WARP, socks5h://127.0.0.1:40000.
+network-proxy-url-description = socks5h://, socks5://, http:// hoặc https:// kèm máy chủ và cổng. Nhập tên người dùng và mật khẩu bên dưới.
+network-auth-group = Xác thực proxy
+network-auth-username = Tên người dùng
+network-auth-password = Mật khẩu
+network-auth-save = Lưu thông tin xác thực
+network-auth-remove = Xóa thông tin xác thực
+network-auth-plain-http = Proxy http:// nhận mật khẩu ở dạng không mã hóa. Dùng https:// để mã hóa.
+network-auth-apply-first = Hãy áp dụng địa chỉ proxy trước khi lưu thông tin xác thực.
+network-auth-ready = Thông tin xác thực đã được lưu trong kho thông tin xác thực của hệ thống.
+network-auth-store-unavailable = Kho thông tin xác thực của hệ thống không khả dụng. Các yêu cầu qua proxy bị tạm dừng cho đến khi kho hoạt động hoặc bạn xóa thông tin xác thực.
+network-auth-store-failed = Không thể cập nhật kho thông tin xác thực của hệ thống. Các yêu cầu qua proxy bị tạm dừng; hãy thử lại.
+network-auth-demo = Chế độ demo không đọc hoặc lưu thông tin xác thực.
+network-auth-busy = Hãy đợi thay đổi thông tin xác thực hiện tại hoàn tất.
+network-auth-invalid = Dùng tên người dùng từ 1 đến 256 byte, không có dấu hai chấm, và mật khẩu tối đa 1024 byte; cả hai đều không được chứa ký tự điều khiển. SOCKS5 cho phép tối đa 255 byte cho mỗi mục và yêu cầu mật khẩu.
+network-apply = Áp dụng
+network-revert = Hoàn tác
+network-isolation-note = Chỉ các kết nối riêng của Serein dùng tuyến này. Các ứng dụng khác và cài đặt mạng của hệ thống không bị thay đổi. Âm thanh và video trong cuộc gọi vẫn dùng UDP trực tiếp.
+network-error-too-long = Địa chỉ quá dài.
+network-error-chunk = Kích thước phân mảnh phải từ 1 đến 64 byte.
+network-error-proxy-missing = Nhập địa chỉ proxy.
+network-error-proxy-invalid = Nhập địa chỉ proxy dạng socks5h://127.0.0.1:1080, không kèm đường dẫn hay thông tin xác thực.
+network-error-proxy-scheme = Dùng socks5://, socks5h://, http:// hoặc https://.
+network-error-proxy-port = Cổng phải từ 1 đến 65535.
+network-error-doh = Máy chủ DNS qua HTTPS phải bắt đầu bằng https://.
+network-error-saved = Cài đặt mạng đã lưu không hợp lệ. Các yêu cầu tới Discord bị tạm dừng cho đến khi bạn áp dụng cài đặt mới.
+network-error-relay = Serein không thể khởi động bộ chuyển tiếp proxy cục bộ và đang thử lại. Các yêu cầu tới Discord sẽ thất bại cho đến khi nó khởi động; chọn Trực tiếp để kết nối không qua nó.
+network-captcha-unavailable = Tuyến mạng chưa dùng được nên trang xác minh chưa được mở. Hãy kiểm tra cài đặt Mạng rồi thử lại.
+
 server-privacy-title = Cài đặt quyền riêng tư
 server-privacy-dms = Tin nhắn trực tiếp
 server-privacy-dms-detail = Cho phép các thành viên khác trong máy chủ này nhắn tin trực tiếp

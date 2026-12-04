@@ -10,6 +10,7 @@ section-customization = Personalización
 page-account = Mi cuenta
 page-profile = Perfil
 page-general = General
+page-network = Red
 page-appearance = Apariencia
 page-chat = Charlar
 page-messaging-permissions = Permisos de mensajería
@@ -24,6 +25,7 @@ page-themes = Temas
 description-account = La cuenta de Discord inició sesión en este dispositivo.
 description-profile = Elige cómo apareces en Discord.
 description-general = Comportamiento de inicio, ventanas y gráficos en este dispositivo.
+description-network = Proxy y evasión de DPI para las conexiones propias de Serein en este dispositivo.
 description-appearance = Tema, colores, efectos de ventana y diseño.
 description-chat = Cómo se comportan los mensajes, los medios, los enlaces y el desplazamiento.
 description-messaging-permissions = Controla quién puede contactar contigo y cómo se filtran los mensajes.
@@ -4687,6 +4689,18 @@ lib-composer-onboarding-rules-pending = Acepta las reglas de este servidor para 
 lib-composer-onboarding-incomplete = Termina de unirte a este servidor para desbloquear más canales.
 # Context: composer
 lib-composer-onboarding-complete = Completar bienvenida
+# Context: composer
+lib-composer-no-permission = No tienes permiso para enviar mensajes en este canal.
+# Context: composer
+lib-composer-timed-out = Estás aislado temporalmente y no puedes enviar mensajes en este servidor hasta que termine.
+# Context: composer
+lib-composer-verify-phone = Debes tener un teléfono verificado en tu cuenta de Discord para poder enviar mensajes en este servidor.
+# Context: composer
+lib-composer-verify-email = Debes verificar tu correo electrónico para poder enviar mensajes en este servidor.
+# Context: composer
+lib-composer-account-age = Tu cuenta debe llevar registrada en Discord al menos { $minutes } minutos para enviar mensajes en este servidor.
+# Context: composer
+lib-composer-member-age = Debes ser miembro durante al menos { $minutes } minutos para enviar mensajes en este servidor.
 profiles-message-placeholder = Mensaje a @{ $user }
 profiles-message-send = Enviar mensaje
 profiles-message-open-chat = Abrir chat
@@ -5303,6 +5317,69 @@ group-add-subtitle = Elige un amigo para agregarlo a este grupo.
 group-add-full = Este grupo ha alcanzado el límite de 10 personas.
 group-add-confirm = Agregar amigo
 
+## Settings > Network
+network-mode-group = Conexión
+network-mode-label = Ruta
+network-mode-direct = Directa
+network-mode-direct-description = Conecta sin proxy. Se ignoran las variables de entorno de proxy.
+network-mode-system = Proxy del sistema
+network-mode-system-description = Usa las variables de entorno HTTP_PROXY, HTTPS_PROXY y ALL_PROXY. No se admiten archivos PAC.
+network-mode-auto = Automática
+network-mode-auto-description = Al iniciar, prueba una conexión directa, luego la evasión de DPI y después un proxy de Cloudflare WARP que ya esté en ejecución.
+network-mode-dpi = Evasión de DPI
+network-mode-dpi-description = Divide el TLS ClientHello y resuelve nombres por HTTPS, solo dentro de Serein. No requiere controladores ni permisos de administrador.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = Usa el modo proxy local de WARP. Activa tú mismo el modo proxy en WARP; Serein nunca lo cambia.
+network-mode-custom = Proxy personalizado
+network-mode-custom-description = Usa un proxy SOCKS5 o HTTP(S).
+network-auto-group = Comprobación automática
+network-auto-status = Estado
+network-auto-recheck-action = Volver a comprobar
+network-probe-idle = Aún no se ha comprobado.
+network-probe-checking = Comprobando cómo llegar a Discord…
+network-probe-direct = Conectado directamente.
+network-probe-dpi = Conectado con la evasión de DPI (fragmentos de { $size } B).
+network-probe-warp = Conectado a través de Cloudflare WARP.
+network-probe-failed = La comprobación no llegó a Discord por ninguna ruta. Serein mantiene la ruta que usaba, o Directa si no había ninguna.
+network-dpi-group = Evasión de DPI
+network-dpi-split = Dividir TLS ClientHello
+network-dpi-split-description = Envía el primer handshake TLS en dos registros y segmentos TCP. Puede sortear algunos filtros SNI, pero no oculta el nombre del servidor.
+network-dpi-chunk = Tamaño del primer fragmento
+network-dpi-chunk-description = Bytes del primer fragmento, de 1 a 64. 2 B funciona con la mayoría de los proveedores.
+network-doh-enabled = DNS sobre HTTPS
+network-doh-description = Resuelve nombres por HTTPS cifrado en lugar de usar el DNS de tu proveedor.
+network-doh-url = Servidor de DNS sobre HTTPS
+network-doh-url-description = Déjalo vacío para usar Cloudflare (1.1.1.1).
+network-proxy-group = Proxy
+network-proxy-url = Dirección del proxy
+network-warp-url-description = Déjalo vacío para usar la dirección predeterminada de WARP, socks5h://127.0.0.1:40000.
+network-proxy-url-description = socks5h://, socks5://, http:// o https:// con host y puerto. Agrega el nombre de usuario y la contraseña abajo.
+network-auth-group = Autenticación del proxy
+network-auth-username = Nombre de usuario
+network-auth-password = Contraseña
+network-auth-save = Guardar credenciales
+network-auth-remove = Eliminar credenciales
+network-auth-plain-http = Un proxy http:// recibe la contraseña sin cifrar. Usa https:// para cifrarla.
+network-auth-apply-first = Aplica la dirección del proxy antes de guardar las credenciales.
+network-auth-ready = Las credenciales están guardadas en el almacén de credenciales del sistema.
+network-auth-store-unavailable = El almacén de credenciales del sistema no está disponible. Las solicitudes por proxy están en pausa hasta que funcione o elimines las credenciales.
+network-auth-store-failed = No se pudo actualizar el almacén de credenciales del sistema. Las solicitudes por proxy están en pausa; vuelve a intentarlo.
+network-auth-demo = El modo demo no lee ni guarda credenciales.
+network-auth-busy = Espera a que termine el cambio de credenciales en curso.
+network-auth-invalid = Usa un nombre de usuario de 1 a 256 bytes sin dos puntos y una contraseña de hasta 1024 bytes, sin caracteres de control. SOCKS5 admite como máximo 255 bytes en cada uno y requiere contraseña.
+network-apply = Aplicar
+network-revert = Revertir
+network-isolation-note = Solo las conexiones propias de Serein usan esta ruta. No se modifican otras aplicaciones ni la configuración de red del sistema. La voz y el vídeo siguen usando UDP directo.
+network-error-too-long = La dirección es demasiado larga.
+network-error-chunk = El tamaño del fragmento debe estar entre 1 y 64 bytes.
+network-error-proxy-missing = Introduce una dirección de proxy.
+network-error-proxy-invalid = Introduce una dirección de proxy como socks5h://127.0.0.1:1080, sin ruta ni credenciales.
+network-error-proxy-scheme = Usa socks5://, socks5h://, http:// o https://.
+network-error-proxy-port = El puerto debe estar entre 1 y 65535.
+network-error-doh = El servidor de DNS sobre HTTPS debe empezar por https://.
+network-error-saved = La configuración de red guardada no es válida. Las solicitudes a Discord están en pausa hasta que apliques una configuración nueva.
+network-error-relay = Serein no pudo iniciar su relé de proxy local y sigue reintentándolo. Las solicitudes a Discord fallan hasta que se inicie; elige Directa para conectarte sin él.
+network-captcha-unavailable = La ruta de red aún no se puede usar, así que no se abrió la página de verificación. Revisa la configuración de Red y vuelve a intentarlo.
 # Context: folded_messages
 timeline-folded-blocked-messages =
     { $count ->

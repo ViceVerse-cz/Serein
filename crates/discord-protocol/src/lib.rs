@@ -121,6 +121,12 @@ pub struct UserDto {
 	pub collectibles: collectibles::CollectiblesField,
 	#[serde(default)]
 	pub display_name_styles: collectibles::NameStyleField,
+	/// Only the signed-in account's own payloads (READY, USER_UPDATE) carry these.
+	#[serde(default)]
+	pub verified: Option<bool>,
+	/// Presence only; the number itself is never retained.
+	#[serde(default)]
+	pub phone: Patch<serde::de::IgnoredAny>,
 }
 #[derive(Clone, Deserialize)]
 pub struct PrimaryGuildDto {
@@ -147,6 +153,17 @@ impl PrimaryGuildDto {
 	}
 }
 impl UserDto {
+	/// The account checks server verification levels require of the signed-in user.
+	pub fn account_gate(&self) -> model::onboarding::AccountGate {
+		model::onboarding::AccountGate {
+			email_verified: self.verified,
+			phone: match self.phone {
+				Patch::Absent => None,
+				Patch::Null => Some(false),
+				Patch::Value(_) => Some(true),
+			},
+		}
+	}
 	pub fn into_model(self) -> User {
 		let primary_guild = self
 			.primary_guild

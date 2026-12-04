@@ -2234,6 +2234,7 @@ async fn run_session(
 											.filter(|token| token.expose() != secret.expose());
 										let permissions = envelope.permissions().map_err(|_| diagnosed(emit, Failure::ProtocolAt("Gateway login: invalid permission metadata"), ready::diagnose(packet.d.get().as_bytes())))?;
 										let gates = envelope.onboarding();
+										let account_gate = envelope.user.account_gate();
 										let guild_presences = envelope.guild_presences();
 										let (mut ready, mut warnings) = envelope.navigation().map_err(|_| diagnosed(emit, Failure::ProtocolAt("Gateway login: invalid READY guild or channel metadata"), ready::diagnose(packet.d.get().as_bytes())))?;
 										owner_id=Some(ready.user.id);
@@ -2304,6 +2305,7 @@ async fn run_session(
 										was_ready = true;
 										*established = true;
 										emit(Event::Onboarding(client_core::onboarding::Event::Gates { snapshot: true, gates }))?;
+										emit(Event::Onboarding(client_core::onboarding::Event::Account(account_gate)))?;
 
 										let nicknames = ready.relationships.as_ref().map(|s| s.nicknames());
 										let spam_requests = ready.relationships.as_ref().map(|s| s.spam_incoming_ids());
@@ -2461,6 +2463,7 @@ async fn run_session(
 									"USER_UPDATE" => {
 										let user: discord_protocol::UserDto = decode(packet.d.get().as_bytes()).map_err(|_| Failure::ProtocolAt("Invalid user update"))?;
 										emit(Event::StickerEntitlement { user: user.id, premium_type: user.premium_type.clone() })?;
+										emit(Event::Onboarding(client_core::onboarding::Event::Account(user.account_gate())))?;
 										let profile = discord_protocol::relationships::friend(user).map_err(|_| Failure::ProtocolAt("Invalid user update"))?;
 										emit(Event::UserAction(client_core::user_actions::Event::FriendProfile(profile)))?;
 									}

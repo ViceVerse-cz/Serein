@@ -39,7 +39,7 @@ The examples in this table use `i: &Invocation`. For a wrapper, set
 | `action` | `String` / string | Required manifest action ID, such as `show` or `format-draft`. It is not the action's display label. | `i.action == "show"` |
 | `selected_message` | `Option<String>` / string or null | Text of the message chosen by the user. Requires `selected_message` and a `message` action. Its IDs arrive separately in `selected_message_ref`. | `i.selected_message.as_deref()` |
 | `composer` | `Option<String>` / string or null | The current draft for a `composer` action with the `composer` grant. An empty draft is `Some("")`, not `None`. | `i.composer.as_deref()` |
-| `storage` | `Option<String>` / string or null | The plugin's last saved opaque UTF-8 value for this account (device-wide for the narrow `api_proxy` plugin). Requires `storage`; absent when nothing has been saved. The worker reloads it before execution. | `i.storage_json::<u64>()` if your plugin stores a JSON number |
+| `storage` | `Option<String>` / string or null | The plugin's last saved opaque UTF-8 value for this account. Requires `storage`; absent when nothing has been saved. The worker reloads it before execution. | `i.storage_json::<u64>()` if your plugin stores a JSON number |
 | `values` | `BTreeMap<String, String>` / object of string values | Current form values when a panel button invokes an action. Keys are input element IDs. Initial tool/panel opens normally have an empty map; reactive events always do. | `i.value("name")` or `i.parse_value::<bool>("enabled")` |
 | `double_clicked` | `bool` / boolean, default `false` | True when the host routed a double click on an interface row or dock item, or Enter on the focused row or dock item; single clicks and Space leave it false. Panel button activations leave it false. | `i.double_clicked` |
 
@@ -117,7 +117,7 @@ can be inspected without decoding a newer capability/event enum.
 | --- | --- | --- | --- |
 | `api_version` | `u32` / integer | Current buffer/JSON ABI version, `1`. | `host.api_version` |
 | `sdk_revision` | `u32` / integer | Current discovery schema revision, `1`; not a release or protocol compatibility claim. | `host.sdk_revision` |
-| `capabilities` | `Vec<String>` / array of strings | Host-supported capability names (62 currently), not this plugin's granted capabilities. | `host.supports("composer_status")` |
+| `capabilities` | `Vec<String>` / array of strings | Host-supported capability names (61 currently), not this plugin's granted capabilities. | `host.supports("composer_status")` |
 | `app_events` | `Vec<String>` / array of strings | Host-supported app-event names (21 currently), not an event subscription or delivery guarantee. | `host.supports_event("typing")` |
 | `interface_tweaks` | `Vec<String>` / array of strings, empty on older hosts | Interface tweak names this host honors: `static_typing_indicator`, `plain_profiles`, `expanded_roles`, `hidden_request_counts`, `one_ping_per_direct_message`, `hidden_blocked_messages`, `hidden_profile_notes`, `large_stream_preview`, `double_click_reply_edit`, `single_open_folder`, `forum_list_view`, `forum_gallery_view`, `forum_sort_by_activity`, `forum_sort_by_creation`, `silent_typing`, `typing_role_colors`, `user_mention_role_colors`, `gif_favorites_first`, `direct_upload_button`, `clean_outgoing_links`, `anonymous_upload_names`, `copy_emoji_markup`, `reverse_image_search`. | `host.supports_tweak("forum_list_view")` |
 
@@ -137,7 +137,6 @@ account snapshot or grant-dependent data:
     "api_version": 1,
     "sdk_revision": 1,
     "capabilities": [
-      "api_proxy",
       "rich_presence",
       "relationship_control",
       "account_control",
@@ -1311,17 +1310,6 @@ fn handle(input: AppInvocation) -> AppOutput {
 
 serein_extension_sdk::export!(handle);
 ```
-
-## Connection output (preview)
-
-| Wire field | SDK Rust / JSON type | Meaning |
-| --- | --- | --- |
-| `api_proxy` | `ApiProxyOutput.api_proxy: Option<ApiProxyConfig>` / tagged object | Configure REST-only routing from a granted panel/activation action; omit to preserve routing. Modes: `Direct`, `Automatic`, `Url { url }`. See [API proxy](extension-sdk-actions.md#api-proxy-preview). |
-
-The wrapper flattens its `output: Output` field into the same response document
-and keeps existing `Output` struct literals and compiled ABI v1 plugins compatible.
-Use `export!(handle)` for this handler.
-It does not grant proxy capability or account access implicitly.
 
 ## Start screen output (preview)
 

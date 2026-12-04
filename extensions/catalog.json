@@ -266,48 +266,6 @@
     {
       "manifest": {
         "api_version": 1,
-        "id": "api-proxy",
-        "name": "API Proxy",
-        "version": "1.0.0",
-        "author": "Serein contributors",
-        "license": "MIT OR Apache-2.0",
-        "source": "https://github.com/ViceVerse-cz/Serein-extensions/tree/main/plugins/api-proxy",
-        "kind": "plugin",
-        "capabilities": [
-          "api_proxy",
-          "storage"
-        ],
-        "actions": [
-          {
-            "id": "open",
-            "label": "Configure API proxy",
-            "surface": "panel"
-          },
-          {
-            "id": "apply",
-            "label": "Apply API proxy",
-            "surface": "panel"
-          },
-          {
-            "id": "activate",
-            "label": "Restore API proxy",
-            "surface": "activation"
-          }
-        ]
-      },
-      "release_url": "https://raw.githubusercontent.com/ViceVerse-cz/Serein/31ebb5fbe6bcc4755fd0b13729ef0cbe32de8ae9/extensions/plugins/packages/api-proxy.serein-extension",
-      "sha256": "e6ce691505357f3e19d5db33762e8d54da355a35b19fde309edec04fc0a7a85c",
-      "download_bytes": 920979,
-      "source_commit": "31ebb5fbe6bcc4755fd0b13729ef0cbe32de8ae9",
-      "preview": {
-        "url": "https://raw.githubusercontent.com/ViceVerse-cz/Serein/31ebb5fbe6bcc4755fd0b13729ef0cbe32de8ae9/extensions/previews/api-proxy.png",
-        "sha256": "3764a08ea4cfda49a365bdf79480b61753130c6cf623083ef64410a88ddb64a1",
-        "download_bytes": 69881
-      }
-    },
-    {
-      "manifest": {
-        "api_version": 1,
         "id": "clear-urls",
         "name": "ClearURLs",
         "version": "1.0.0",
