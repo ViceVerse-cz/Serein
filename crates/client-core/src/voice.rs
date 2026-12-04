@@ -936,6 +936,8 @@ impl ClientState {
 					call.channel = channel;
 					self.voice.placed = Some((channel, request));
 					call.channel_started_at = None;
+					call.phase = Phase::Connecting;
+					call.connected_at = None;
 					// Video belongs to the channel left behind; the microphone choice stays.
 					call.camera = false;
 					call.watching = [None; MAX_WATCHED_STREAMS];
