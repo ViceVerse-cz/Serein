@@ -229,6 +229,16 @@ impl Audio {
 				'audio: while !worker_gate.stopped.load(Ordering::Acquire) {
 					let revision = worker_gate.revision.load(Ordering::Acquire);
 					let current = selected.borrow_and_update().clone();
+					// Drain before any path can continue, so a failing device keeps its
+					// backend kinds even while the worker only retries.
+					if worker_gate.diagnostics {
+						metrics.capture_errors(
+							worker_gate
+								.input_errors
+								.each_ref()
+								.map(|value| value.swap(0, Ordering::Relaxed)),
+						);
+					}
 					if last_selection.as_ref() != Some(&current) {
 						last_selection = Some(current.clone());
 						recovery_attempts = 0;
@@ -315,6 +325,11 @@ impl Audio {
 						match opened {
 							Ok(value) => {
 								if !worker_gate.acknowledge(revision) {
+									// The call moved on, so this pair is dropped with its
+									// microphone already open.
+									if value._input.is_some() {
+										metrics.capture_event(CaptureEvent::MicrophoneDiscarded);
+									}
 									continue;
 								}
 								streams = Some((revision, value));
@@ -506,12 +521,6 @@ impl Audio {
 						metrics.device_playback(
 							worker_gate
 								.output_gaps
-								.each_ref()
-								.map(|value| value.swap(0, Ordering::Relaxed)),
-						);
-						metrics.capture_errors(
-							worker_gate
-								.input_errors
 								.each_ref()
 								.map(|value| value.swap(0, Ordering::Relaxed)),
 						);
