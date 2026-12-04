@@ -2374,6 +2374,10 @@ reading-layout-settings-layout = 版面
 # Context: layout_settings
 reading-layout-settings-reset-layout = 重設版面設定
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = 頻道列表左側的伺服器圖示欄。「切換伺服器列表」快捷鍵也可以切換它。
+# Context: layout_settings
+reading-layout-settings-show-server-list = 顯示伺服器列表
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = 在伺服器顯示成員清單
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = 在私訊顯示成員清單

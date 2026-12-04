@@ -2374,6 +2374,10 @@ reading-layout-settings-layout = 版面
 # Context: layout_settings
 reading-layout-settings-reset-layout = 重置版面设置
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = 频道列表左侧的服务器图标栏。“切换服务器列表”快捷键也可以切换它。
+# Context: layout_settings
+reading-layout-settings-show-server-list = 显示服务器列表
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = 在服务器显示成员清单
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = 在私信显示成员清单
