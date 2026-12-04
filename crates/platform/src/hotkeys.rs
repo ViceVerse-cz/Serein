@@ -393,8 +393,8 @@ impl Hotkeys {
 					)
 				});
 		}
-		// A registered chord can still take over a polled key of another action, so the
-		// poller must see it.
+		// A registered chord can still end a polled hold of another action, so the poller
+		// must see it.
 		let shadows = self
 			.registered
 			.iter()
@@ -404,7 +404,7 @@ impl Hotkeys {
 						.iter()
 						.any(|(other, polled)| other != action && polled.key == chord.key)
 			})
-			.map(|(.., chord)| chord.clone())
+			.map(|(_, action, chord)| (*action, chord.clone()))
 			.collect();
 		self.poller = poll::Poller::start(
 			polled,

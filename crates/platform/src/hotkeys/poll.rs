@@ -59,6 +59,9 @@ struct Watch<C> {
 	/// A lone side modifier: focused input never matches it, and its own key sets the held
 	/// modifiers.
 	side: bool,
+	/// Push to Talk or Push to Mute. Only a hold can take a held key over: a toggle fires on
+	/// its own press, which a key already down never gives.
+	hold: bool,
 }
 
 pub(super) struct Poller {
@@ -70,11 +73,12 @@ pub(super) struct Poller {
 
 impl Poller {
 	/// `shadows` are natively registered chords that share a key with a polled chord of
-	/// another action. The OS reports their presses; the poller only lets them take a held key
-	/// over, as a polled chord with more modifiers would.
+	/// another action. The OS reports them only on their own press, so a modifier added over a
+	/// held key never starts them; the poller only lets them end that hold, as a polled chord
+	/// with more modifiers would.
 	pub(super) fn start(
 		bindings: Vec<(KeybindAction, KeyChord)>,
-		shadows: Vec<KeyChord>,
+		shadows: Vec<(KeybindAction, KeyChord)>,
 		native: Arc<NativeInput>,
 		flags: Flags,
 	) -> Option<Self> {
@@ -92,6 +96,17 @@ impl Poller {
 			}
 			chords.push((*action, chord.clone()));
 		}
+		let group = move |groups: &[(KeybindAction, String)], action, key: &str| {
+			groups
+				.iter()
+				.position(|(group, group_key)| *group == action && group_key == key)
+		};
+		let hold = |action| {
+			matches!(
+				action,
+				KeybindAction::PushToTalk | KeybindAction::PushToMute
+			)
+		};
 		let stop = Arc::new(AtomicBool::new(false));
 		let stopped = stop.clone();
 		let target = native.clone();
@@ -107,27 +122,29 @@ impl Poller {
 					.filter_map(|(action, chord)| {
 						let codes = keys.codes(&chord.key);
 						(!codes.is_empty()).then(|| Watch {
-							group: groups
-								.iter()
-								.position(|(group, key)| group == action && *key == chord.key)
+							group: group(&groups, *action, &chord.key)
 								.expect("every chord has a group"),
 							codes,
 							modifiers: chord.modifiers,
 							mouse: is_mouse_button(&chord.key),
 							side: is_side_modifier(&chord.key),
+							hold: hold(*action),
 						})
 					})
 					.collect();
+				// A shadow joins its action's group on that key, so it never ends a hold of its
+				// own action.
 				let shadows: Vec<_> = shadows
 					.iter()
-					.filter_map(|chord| {
+					.filter_map(|(action, chord)| {
 						let codes = keys.codes(&chord.key);
 						(!codes.is_empty()).then(|| Watch {
-							group: usize::MAX,
+							group: group(&groups, *action, &chord.key).unwrap_or(usize::MAX),
 							codes,
 							modifiers: chord.modifiers,
 							mouse: is_mouse_button(&chord.key),
 							side: is_side_modifier(&chord.key),
+							hold: hold(*action),
 						})
 					})
 					.collect();
@@ -155,8 +172,8 @@ impl Poller {
 						|code| keys.down(code),
 						modifiers,
 					);
-					// A key already down when polling starts (a resync mid-press) keeps a hold
-					// going, but must not replay a toggle.
+					// A chord already held exactly when polling starts (a resync mid-press) keeps
+					// its hold going, but a key already down must not replay a toggle.
 					let seeded: Vec<_> = inputs
 						.iter()
 						.enumerate()
@@ -295,14 +312,14 @@ fn step<C: Copy + PartialEq>(
 				&& (shadow.side || modifiers_match(shadow.modifiers, modifiers))
 		})
 		.collect();
-	// Whether a matching chord with more modifiers, of any group or only of another one,
-	// shares a key with `watch`.
+	// Whether a matching chord with more modifiers shares a key with `watch`: any chord for a
+	// fresh match, only a hold of another group to take a held key over.
 	let outranked = |watch: &Watch<C>, any_group: bool| {
 		matching
 			.iter()
 			.map(|&other| &watched[other])
-			.filter(|other| any_group || other.group != watch.group)
 			.chain(shadowing.iter().copied())
+			.filter(|other| any_group || (other.group != watch.group && other.hold))
 			.any(|other| {
 				other.modifiers.count_ones() > watch.modifiers.count_ones()
 					&& other.codes.iter().any(|code| watch.codes.contains(code))
@@ -934,6 +951,7 @@ mod tests {
 			modifiers,
 			mouse,
 			side: false,
+			hold: true,
 		}
 	}
 
@@ -1079,8 +1097,16 @@ mod tests {
 			watch(2, 3, CTRL, true),
 			watch(2, 3, SHIFT, true),
 		];
-		// Ctrl+V of another action, registered natively, takes a held V over.
-		let shadows = [watch(usize::MAX, 1, CTRL, false)];
+		// Natively registered: Ctrl+V of another hold action, Alt+V of the held V's own action,
+		// and Shift+V of a toggle.
+		let shadows = [
+			watch(usize::MAX, 1, CTRL, false),
+			watch(0, 1, ALT, false),
+			Watch {
+				hold: false,
+				..watch(usize::MAX, 1, SHIFT, false)
+			},
+		];
 		let mut tracker = Tracker::new(vec![false; 3], watched.len());
 		let mut poll = |focused, typing, keys: &[u8], modifiers| {
 			let (inputs, chords) = step(
@@ -1128,8 +1154,22 @@ mod tests {
 		assert!(poll(false, false, &[3], all).is_empty());
 		assert_eq!(poll(false, false, &[3], shift_alt), [(2, false)]);
 		assert!(poll(false, false, &[], none).is_empty());
-		// Ctrl over a held V hands it to the native Ctrl+V chord, which the OS reports.
+		// Ctrl over a held V ends it for the other hold action's Ctrl+V, which the OS starts only
+		// on a fresh V press. Its own Alt+V and the toggle's Shift+V leave it held.
 		assert_eq!(poll(false, false, &[1], none), [(0, true)]);
+		assert!(poll(false, false, &[1], alt).is_empty());
+		assert!(
+			poll(
+				false,
+				false,
+				&[1],
+				Modifiers {
+					shift: true,
+					..none
+				}
+			)
+			.is_empty()
+		);
 		assert_eq!(poll(false, false, &[1], ctrl), [(0, false)]);
 	}
 

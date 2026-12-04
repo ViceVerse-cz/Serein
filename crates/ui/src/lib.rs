@@ -889,9 +889,10 @@ impl MessagingUi {
 	/// last frame keeps holding under extra modifiers (Alt+Tab); any other press, including one
 	/// during the release delay, must match its chord exactly. A frame this was not asked in,
 	/// such as one outside a call, may have hidden a release, so it ends every hold. As in the
-	/// global poller, a chord of another active global action on the same key with more
-	/// modifiers takes over while it matches, so Ctrl over a held push-to-mute button hands
-	/// over to a Ctrl+button push-to-talk. Push-to-talk counts only while that mode is on.
+	/// global poller, a chord of the other hold action on the same key with more modifiers
+	/// takes over while it matches, so Ctrl over a held push-to-mute button hands over to a
+	/// Ctrl+button push-to-talk. Push-to-talk counts only while that mode is on. A toggle
+	/// fires on its own press, which a key already down never gives, so it never takes over.
 	fn voice_hold_down(&mut self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
 		let slot = usize::from(action == model::KeybindAction::PushToMute);
 		let frame = ctx.cumulative_frame_nr();
@@ -906,17 +907,15 @@ impl MessagingUi {
 			if !input.raw.focused {
 				return Vec::new();
 			}
+			let rival = if action == model::KeybindAction::PushToTalk {
+				model::KeybindAction::PushToMute
+			} else {
+				model::KeybindAction::PushToTalk
+			};
+			let rival_active = rival == model::KeybindAction::PushToMute || self.voice_push_to_talk;
 			let outranked = |chord: &model::KeyChord| {
-				model::KeybindAction::ALL
-					.into_iter()
-					.filter(|other| {
-						*other != action
-							&& other.is_global()
-							&& (self.voice_push_to_talk
-								|| *other != model::KeybindAction::PushToTalk)
-					})
-					.flat_map(|other| self.keybinds.chords(other))
-					.any(|other| {
+				rival_active
+					&& self.keybinds.chords(rival).any(|other| {
 						other.key == chord.key
 							&& other.modifiers.count_ones() > chord.modifiers.count_ones()
 							&& crate::keybinds::down(input, other, false)
@@ -7982,6 +7981,11 @@ mod composer_tests {
 		view.voice_push_to_talk = true;
 		assert!(frame(&mut view, ctrl, &[]) && !mute.get());
 		assert!(!frame(&mut view, none, &[]) && mute.get());
+		// Toggle Mute on Ctrl+V fires only on its own press, so it never ends that hold.
+		view.keybinds.push_to_talk = model::KeyChord::new("", 0);
+		view.keybinds.toggle_mute = model::KeyChord::new("V", model::keybinds::CTRL);
+		frame(&mut view, ctrl, &[]);
+		assert!(mute.get());
 	}
 
 	#[test]
