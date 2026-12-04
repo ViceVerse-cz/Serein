@@ -3575,6 +3575,10 @@ mod tests {
 								assert!(gates.is_empty());
 								"onboarding"
 							}
+							// READY's account checks for the composer's verification hold.
+							Event::Onboarding(client_core::onboarding::Event::Account(_)) => {
+								return Ok(());
+							}
 							Event::UserAction(client_core::user_actions::Event::FriendsSince {
 								entries,
 								replace,
