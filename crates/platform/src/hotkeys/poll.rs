@@ -69,8 +69,12 @@ pub(super) struct Poller {
 }
 
 impl Poller {
+	/// `shadows` are natively registered chords that share a key with a polled chord of
+	/// another action. The OS reports their presses; the poller only lets them take a held key
+	/// over, as a polled chord with more modifiers would.
 	pub(super) fn start(
 		bindings: Vec<(KeybindAction, KeyChord)>,
+		shadows: Vec<KeyChord>,
 		native: Arc<NativeInput>,
 		flags: Flags,
 	) -> Option<Self> {
@@ -114,6 +118,19 @@ impl Poller {
 						})
 					})
 					.collect();
+				let shadows: Vec<_> = shadows
+					.iter()
+					.filter_map(|chord| {
+						let codes = keys.codes(&chord.key);
+						(!codes.is_empty()).then(|| Watch {
+							group: usize::MAX,
+							codes,
+							modifiers: chord.modifiers,
+							mouse: is_mouse_button(&chord.key),
+							side: is_side_modifier(&chord.key),
+						})
+					})
+					.collect();
 				let toggle = |action: KeybindAction| {
 					matches!(
 						action,
@@ -132,6 +149,7 @@ impl Poller {
 					let typing = focused && flags.typing.load(Ordering::Relaxed);
 					let (inputs, chords) = step(
 						&watched,
+						&shadows,
 						groups.len(),
 						(focused, typing),
 						|code| keys.down(code),
@@ -239,6 +257,7 @@ struct Chord {
 /// one key, so Shift+button and plain button can be different actions.
 fn step<C: Copy + PartialEq>(
 	watched: &[Watch<C>],
+	shadows: &[Watch<C>],
 	groups: usize,
 	(focused, typing): (bool, bool),
 	down: impl Fn(C) -> bool,
@@ -268,15 +287,26 @@ fn step<C: Copy + PartialEq>(
 			held[index] && (watch.side || modifiers_match(watch.modifiers, modifiers))
 		})
 		.collect();
+	// Natively registered chords of other actions that match now.
+	let shadowing: Vec<&Watch<C>> = shadows
+		.iter()
+		.filter(|shadow| {
+			shadow.codes.iter().any(|code| down(*code))
+				&& (shadow.side || modifiers_match(shadow.modifiers, modifiers))
+		})
+		.collect();
 	// Whether a matching chord with more modifiers, of any group or only of another one,
 	// shares a key with `watch`.
 	let outranked = |watch: &Watch<C>, any_group: bool| {
-		matching.iter().any(|&other| {
-			let other = &watched[other];
-			(any_group || other.group != watch.group)
-				&& other.modifiers.count_ones() > watch.modifiers.count_ones()
-				&& other.codes.iter().any(|code| watch.codes.contains(code))
-		})
+		matching
+			.iter()
+			.map(|&other| &watched[other])
+			.filter(|other| any_group || other.group != watch.group)
+			.chain(shadowing.iter().copied())
+			.any(|other| {
+				other.modifiers.count_ones() > watch.modifiers.count_ones()
+					&& other.codes.iter().any(|code| watch.codes.contains(code))
+			})
 	};
 	for &index in &matching {
 		if !outranked(&watched[index], true) {
@@ -915,7 +945,7 @@ mod tests {
 		down: impl Fn(u8) -> bool,
 		modifiers: Modifiers,
 	) -> Vec<Input> {
-		step(watched, groups, (focused, false), down, modifiers).0
+		step(watched, &[], groups, (focused, false), down, modifiers).0
 	}
 
 	/// One chord per group that matches exactly whenever the group does.
@@ -1049,10 +1079,13 @@ mod tests {
 			watch(2, 3, CTRL, true),
 			watch(2, 3, SHIFT, true),
 		];
+		// Ctrl+V of another action, registered natively, takes a held V over.
+		let shadows = [watch(usize::MAX, 1, CTRL, false)];
 		let mut tracker = Tracker::new(vec![false; 3], watched.len());
 		let mut poll = |focused, typing, keys: &[u8], modifiers| {
 			let (inputs, chords) = step(
 				&watched,
+				&shadows,
 				3,
 				(focused, typing),
 				|code| keys.contains(&code),
@@ -1094,6 +1127,10 @@ mod tests {
 		assert_eq!(poll(false, false, &[3], ctrl), [(2, true)]);
 		assert!(poll(false, false, &[3], all).is_empty());
 		assert_eq!(poll(false, false, &[3], shift_alt), [(2, false)]);
+		assert!(poll(false, false, &[], none).is_empty());
+		// Ctrl over a held V hands it to the native Ctrl+V chord, which the OS reports.
+		assert_eq!(poll(false, false, &[1], none), [(0, true)]);
+		assert_eq!(poll(false, false, &[1], ctrl), [(0, false)]);
 	}
 
 	#[test]

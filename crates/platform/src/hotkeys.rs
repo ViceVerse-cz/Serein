@@ -393,7 +393,25 @@ impl Hotkeys {
 					)
 				});
 		}
-		self.poller = poll::Poller::start(polled, self.native.clone(), self.poll_flags.clone());
+		// A registered chord can still take over a polled key of another action, so the
+		// poller must see it.
+		let shadows = self
+			.registered
+			.iter()
+			.filter(|(_, action, chord)| {
+				poll::supported(&chord.key)
+					&& polled
+						.iter()
+						.any(|(other, polled)| other != action && polled.key == chord.key)
+			})
+			.map(|(.., chord)| chord.clone())
+			.collect();
+		self.poller = poll::Poller::start(
+			polled,
+			shadows,
+			self.native.clone(),
+			self.poll_flags.clone(),
+		);
 	}
 
 	fn unregister_all(&mut self) {
