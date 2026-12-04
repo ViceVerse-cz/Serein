@@ -2397,7 +2397,7 @@ reading-chat-reading-settings-smooth-scrolling = Smooth scrolling
 # Context: chat_reading_settings
 reading-chat-reading-settings-middle-click-scrolling = Middle-click scrolling
 # Context: chat_reading_settings
-reading-chat-reading-settings-middle-click-scrolling-description = Press the mouse wheel, then move the pointer to scroll. When off, middle-click pastes selected text.
+reading-chat-reading-settings-middle-click-scrolling-description = Press the mouse wheel, then move the pointer to scroll. When off, middle-click pastes selected text on Linux, unless a shortcut uses the middle button.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Compact messages
 # Context: chat_reading_settings

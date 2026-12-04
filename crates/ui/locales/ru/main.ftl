@@ -2364,7 +2364,7 @@ reading-chat-reading-settings-smooth-scrolling = Плавная прокрутк
 # Context: chat_reading_settings
 reading-chat-reading-settings-middle-click-scrolling = Прокрутка средней кнопкой
 # Context: chat_reading_settings
-reading-chat-reading-settings-middle-click-scrolling-description = Нажмите колёсико мыши и ведите указатель, чтобы прокручивать. Если выключено, средняя кнопка вставляет выделенный текст.
+reading-chat-reading-settings-middle-click-scrolling-description = Нажмите колёсико мыши и ведите указатель, чтобы прокручивать. Если выключено, в Linux средняя кнопка вставляет выделенный текст, если на неё не назначено сочетание.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Компактные сообщения
 # Context: chat_reading_settings

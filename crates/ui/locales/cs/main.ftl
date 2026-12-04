@@ -2346,7 +2346,7 @@ reading-chat-reading-settings-smooth-scrolling = Plynulé rolování
 # Context: chat_reading_settings
 reading-chat-reading-settings-middle-click-scrolling = Posouvání prostředním tlačítkem
 # Context: chat_reading_settings
-reading-chat-reading-settings-middle-click-scrolling-description = Stiskněte kolečko myši a pohybem ukazatele posouvejte. Když je vypnuto, prostřední tlačítko vloží vybraný text.
+reading-chat-reading-settings-middle-click-scrolling-description = Stiskněte kolečko myši a pohybem ukazatele posouvejte. Když je vypnuto, prostřední tlačítko v Linuxu vloží vybraný text, pokud ho nepoužívá žádná zkratka.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompaktní zprávy
 # Context: chat_reading_settings

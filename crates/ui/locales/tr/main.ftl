@@ -2337,7 +2337,7 @@ reading-chat-reading-settings-smooth-scrolling = Düzgün kaydırma
 # Context: chat_reading_settings
 reading-chat-reading-settings-middle-click-scrolling = Orta tıkla kaydırma
 # Context: chat_reading_settings
-reading-chat-reading-settings-middle-click-scrolling-description = Kaydırmak için fare tekerine basıp işaretçiyi hareket ettirin. Kapalıyken orta tık seçili metni yapıştırır.
+reading-chat-reading-settings-middle-click-scrolling-description = Kaydırmak için fare tekerine basıp işaretçiyi hareket ettirin. Kapalıyken Linux'ta orta tık seçili metni yapıştırır; orta tuşa bir kısayol atanmışsa yapıştırmaz.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings

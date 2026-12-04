@@ -2336,7 +2336,7 @@ reading-chat-reading-settings-smooth-scrolling = Desplazamiento suave
 # Context: chat_reading_settings
 reading-chat-reading-settings-middle-click-scrolling = Desplazamiento con clic central
 # Context: chat_reading_settings
-reading-chat-reading-settings-middle-click-scrolling-description = Pulse la rueda del ratón y mueva el puntero para desplazarse. Si está desactivado, el clic central pega el texto seleccionado.
+reading-chat-reading-settings-middle-click-scrolling-description = Pulse la rueda del ratón y mueva el puntero para desplazarse. Si está desactivado, en Linux el clic central pega el texto seleccionado, salvo que un acceso directo use el botón central.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Espaciado compacto de mensajes
 # Context: chat_reading_settings
