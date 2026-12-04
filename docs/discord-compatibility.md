@@ -1,6 +1,25 @@
 # Discord compatibility — checked 2026-09-10
 
-## Composer spell checking (November 10, 2026)
+## Saved startup copy (December 4, 2026)
+
+**Unofficial; recorded official-client traffic and offline checks only. Serein has not been
+run against Discord with this change.** Discord's native client (Phoenix) shows a local SQLite
+copy of the account before its Gateway connects (binary strings only, unverified). The owner's
+official macOS client was recorded across two reloads and two full relaunches: every connect
+sent opcode 2 Identify with `client_state: {"guild_versions": {}}` and no other keys, never a
+RESUME, and received a full READY of about 2.6 MB each time (all guilds `data_mode: "full"`,
+version as a top-level integer). The partial-guild path (`guild_versions`, `partial_updates`,
+`initial_guild_id`) exists only in web-bundle code that desktop does not use, so Serein keeps
+sending an empty `guild_versions` and a fresh Identify on every launch.
+
+- Serein now shows the account's last known navigation from local storage while connecting
+  (see the storage policy). Nothing about it is sent; the live READY replaces it.
+- A restored login reads its account ID from the token's first segment (unofficial layout)
+  to pick that copy and the remembered status. With a remembered status, Identify is sent
+  without first waiting for the settings read, as account switching already did; the desktop
+  client also identifies from its early fast-connect script before its main bundle loads.
+  READY still decides the account; the hint never checks it.
+
 
 Discord's desktop client inherits Chromium's spell checker. It underlines misspelled words,
 and the text menu offers corrections, "Add to Dictionary", a switch and the checked

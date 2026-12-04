@@ -12,12 +12,12 @@ pub const MAX_TEXT: usize = 1000;
 pub const MAX_SHORT_TEXT: usize = 150;
 
 /// Server features that can hold a fresh member back from talking.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Features {
 	pub verification: bool,
 	pub onboarding: bool,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MemberGate {
 	pub pending: bool,
 	pub flags: u64,
@@ -25,13 +25,13 @@ pub struct MemberGate {
 	pub joined_at: Option<i64>,
 }
 /// The signed-in account's checks behind server verification levels; None is unknown.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AccountGate {
 	pub email_verified: Option<bool>,
 	pub phone: Option<bool>,
 }
 /// One gateway observation; `None` parts are unknown in this event and keep their old value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GuildGate {
 	pub guild: Id,
 	pub features: Option<Features>,

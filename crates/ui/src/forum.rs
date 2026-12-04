@@ -140,9 +140,10 @@ impl ForumUi {
 			&mut Staged<'_>,
 			&mut crate::avatars::Avatars,
 		),
-		(menu, view): (
+		(menu, view, profile): (
 			&mut crate::channel_menu::ChannelMenu,
 			crate::shortcuts::ShortcutView<'_>,
+			&mut crate::profiles::ProfileSession,
 		),
 	) {
 		let switched = self.forum != Some(forum);
@@ -180,6 +181,10 @@ impl ForumUi {
 		let mut posts_request = false;
 		let mut summary_requests = Vec::new();
 		let mut author_lookup = Vec::new();
+		let mut actions = CardActions {
+			profile,
+			react: None,
+		};
 		session
 			.attach(
 				ui,
@@ -275,8 +280,14 @@ impl ForumUi {
 								None,
 							);
 						}
-						let responses =
-							posts_view(ui, state, images, (&active, false), self.layout, now);
+						let responses = posts_view(
+							ui,
+							state,
+							(images, &mut actions),
+							(&active, false),
+							self.layout,
+							now,
+						);
 						for (post, response) in active.iter().zip(responses) {
 							if summary_requests.len() < client_core::forum::SUMMARY_BATCH
 								&& ui.is_rect_visible(response.rect)
@@ -290,9 +301,9 @@ impl ForumUi {
 								&& !latest.webhook
 								&& latest.roles.is_empty()
 								&& author_lookup.len() < client_core::member_search::LIMIT
-								&& !author_lookup.contains(&latest.author_id)
+								&& !author_lookup.contains(&latest.user.id)
 							{
-								author_lookup.push(latest.author_id);
+								author_lookup.push(latest.user.id);
 							}
 							menu.context(&response, state, post, view);
 							if response.clicked() {
@@ -311,8 +322,14 @@ impl ForumUi {
 								Some(2),
 							);
 						}
-						let responses =
-							posts_view(ui, state, images, (&archived, true), self.layout, now);
+						let responses = posts_view(
+							ui,
+							state,
+							(images, &mut actions),
+							(&archived, true),
+							self.layout,
+							now,
+						);
 						for (post, response) in archived.iter().zip(responses) {
 							if summary_requests.len() < client_core::forum::SUMMARY_BATCH
 								&& ui.is_rect_visible(response.rect)
@@ -331,6 +348,11 @@ impl ForumUi {
 			});
 		if open.is_none()
 			&& let Some(command) = state.request_post_summaries(summary_requests)
+		{
+			commands.push(command);
+		}
+		if let Some(post) = actions.react
+			&& let Some(command) = state.toggle_post_reaction(post)
 		{
 			commands.push(command);
 		}
@@ -1595,7 +1617,13 @@ fn card_tags(ui: &mut egui::Ui, (images, demo): (&mut Avatars, bool), tags: &[&T
 }
 
 /// The starter's reaction count, highlighted when it is one of yours.
-fn reaction_chip(ui: &mut egui::Ui, images: (&mut Avatars, bool), reaction: &model::Reaction) {
+/// A post card's reaction; when `toggle` is set a click adds or removes the account's own.
+fn reaction_chip(
+	ui: &mut egui::Ui,
+	images: (&mut Avatars, bool),
+	reaction: &model::Reaction,
+	toggle: bool,
+) -> egui::Response {
 	let colors = design::palette(ui);
 	let height = 26.0;
 	let galley = ui.painter().layout_no_wrap(
@@ -1608,25 +1636,42 @@ fn reaction_chip(ui: &mut egui::Ui, images: (&mut Avatars, bool), reaction: &mod
 		},
 	);
 	let emoji = 18.0;
-	let (rect, response) = ui.allocate_exact_size(
+	let (rect, mut response) = ui.allocate_exact_size(
 		egui::vec2(10.0 + emoji + 8.0 + galley.size().x + 12.0, height),
-		egui::Sense::hover(),
+		if toggle {
+			egui::Sense::click()
+		} else {
+			egui::Sense::hover()
+		},
 	);
+	if toggle {
+		response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+	}
 	response.widget_info(|| {
-		egui::WidgetInfo::labeled(
-			egui::Role::Label,
-			true,
+		egui::WidgetInfo::selected(
+			if toggle {
+				egui::Role::Button
+			} else {
+				egui::Role::Label
+			},
+			toggle,
+			reaction.me,
 			format!("{} {}", reaction.emoji.label(), reaction.count),
 		)
 	});
 	if !ui.is_rect_visible(rect) {
-		return;
+		return response;
 	}
+	let hovered = toggle && response.hovered();
 	ui.painter().rect(
 		rect,
 		8,
 		if reaction.me {
-			colors.accent.gamma_multiply(0.18)
+			colors
+				.accent
+				.gamma_multiply(if hovered { 0.26 } else { 0.18 })
+		} else if hovered {
+			colors.raised
 		} else {
 			colors.sidebar
 		},
@@ -1662,6 +1707,14 @@ fn reaction_chip(ui: &mut egui::Ui, images: (&mut Avatars, bool), reaction: &mod
 		galley,
 		color,
 	);
+	response
+}
+
+/// What a click inside a post card asked for, beyond opening the post.
+pub(crate) struct CardActions<'a> {
+	pub profile: &'a mut crate::profiles::ProfileSession,
+	/// The post whose card reaction was clicked.
+	pub react: Option<Id>,
 }
 
 /// Lay out emoji as indivisible slots so truncation removes the whole image.
@@ -1768,7 +1821,7 @@ fn preview_label(
 	}
 }
 
-/// A post's title; read posts stay quiet and unread ones bright.
+/// A post's title; read posts stay quiet, unread ones bright with a "New" pill after the title.
 fn title_row(
 	ui: &mut egui::Ui,
 	media: (&mut Avatars, bool),
@@ -1779,28 +1832,57 @@ fn title_row(
 	let colors = design::palette(ui);
 	ui.horizontal(|ui| {
 		ui.spacing_mut().item_spacing.x = 8.0;
-		if unread {
-			let (rect, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-			ui.painter()
-				.circle_filled(rect.center(), 4.0, colors.text_strong);
-		}
+		let pill = unread.then(|| {
+			ui.painter().layout_no_wrap(
+				crate::i18n::translate("forum-stats-row-new"),
+				egui::FontId::new(11.0, design::semibold_family(ui.ctx())),
+				colors.accent_text,
+			)
+		});
+		let pill_size = pill
+			.as_ref()
+			.map(|galley| galley.size() + egui::vec2(12.0, 4.0));
 		let (family, color) = if unread {
 			(design::semibold_family(ui.ctx()), colors.text_strong)
 		} else {
 			(design::medium_family(ui.ctx()), colors.muted)
 		};
-		preview_label(
-			ui,
-			media,
-			&post.name,
-			egui::FontId::new(size, family),
-			color,
+		// The title gives up width first, so a long one elides before the pill.
+		let reserved = pill_size.map_or(0.0, |size| size.x + ui.spacing().item_spacing.x);
+		let height = ui.available_height().max(size);
+		ui.allocate_ui(
+			egui::vec2((ui.available_width() - reserved).max(0.0), height),
+			|ui| {
+				preview_label(
+					ui,
+					media,
+					&post.name,
+					egui::FontId::new(size, family),
+					color,
+				);
+			},
 		);
+		if let (Some(galley), Some(pill_size)) = (pill, pill_size) {
+			let (rect, _) = ui.allocate_exact_size(pill_size, egui::Sense::hover());
+			ui.painter()
+				.rect_filled(rect, pill_size.y / 2.0, colors.accent);
+			ui.painter().galley(
+				rect.center() - galley.size() / 2.0,
+				galley,
+				colors.accent_text,
+			);
+		}
 	});
 }
 
-/// "Author: latest message" under the title.
-fn latest_row(ui: &mut egui::Ui, state: &State, images: &mut Avatars, post: &Channel) {
+/// "Author: latest message" under the title; the author opens their profile.
+fn latest_row(
+	ui: &mut egui::Ui,
+	state: &State,
+	images: &mut Avatars,
+	post: &Channel,
+	profile: &mut crate::profiles::ProfileSession,
+) {
 	let colors = design::palette(ui);
 	let latest = state
 		.post_summary(post.id)
@@ -1817,15 +1899,34 @@ fn latest_row(ui: &mut egui::Ui, state: &State, images: &mut Avatars, post: &Cha
 	};
 	ui.horizontal(|ui| {
 		ui.spacing_mut().item_spacing.x = 5.0;
-		ui.label(crate::role_names::galley(
-			ui,
-			&format!("{}:", latest.author),
-			egui::FontId::new(14.0, design::semibold_family(ui.ctx())),
-			state.forum_author_colors(post.id, latest.author_id, latest.webhook, &latest.roles),
-			colors.raised,
-			colors.text_strong,
-			ui.available_width() * 0.4,
-		));
+		let author = ui
+			.add(
+				egui::Label::new(crate::role_names::galley(
+					ui,
+					&format!("{}:", latest.author),
+					egui::FontId::new(14.0, design::semibold_family(ui.ctx())),
+					state.forum_author_colors(
+						post.id,
+						latest.user.id,
+						latest.webhook,
+						&latest.roles,
+					),
+					colors.raised,
+					colors.text_strong,
+					ui.available_width() * 0.4,
+				))
+				.selectable(false)
+				.sense(egui::Sense::click()),
+			)
+			.on_hover_cursor(egui::CursorIcon::PointingHand);
+		if author.hovered() {
+			ui.painter().hline(
+				author.rect.x_range(),
+				author.rect.bottom() - 1.0,
+				egui::Stroke::new(1.0, colors.text_strong),
+			);
+		}
+		profile.person_click(ui, &author, None, &latest.user);
 		let text = crate::i18n::translate_if_key(if latest.excerpt.trim().is_empty() {
 			"forum-latest-row-attachment-or-non-text-message"
 		} else {
@@ -1849,12 +1950,16 @@ fn stats_row(
 	post: &Channel,
 	(archived, unread): (bool, bool),
 	now: time::OffsetDateTime,
+	react: &mut Option<Id>,
 ) {
 	let colors = design::palette(ui);
 	ui.horizontal(|ui| {
 		ui.spacing_mut().item_spacing.x = 6.0;
 		if let Some(reaction) = state.post_reaction(post) {
-			reaction_chip(ui, (images, state.demo), reaction);
+			let toggle = state.can_toggle_post_reaction(post);
+			if reaction_chip(ui, (images, state.demo), reaction, toggle).clicked() && toggle {
+				*react = Some(post.id);
+			}
 			ui.add_space(4.0);
 		}
 		if let Some(count) = post.message_count {
@@ -1923,7 +2028,7 @@ fn describe(response: &egui::Response, post: &Channel, (archived, unread): (bool
 fn card(
 	ui: &mut egui::Ui,
 	state: &State,
-	images: &mut Avatars,
+	(images, actions): (&mut Avatars, &mut CardActions<'_>),
 	post: &Channel,
 	flags: (bool, bool),
 	now: time::OffsetDateTime,
@@ -1949,14 +2054,14 @@ fn card(
 								ui.available_width() - preview.map_or(0.0, |_| PREVIEW + 12.0);
 							ui.vertical(|ui| {
 								ui.set_width(width.max(0.0));
-								ui.spacing_mut().item_spacing.y = 3.0;
+								ui.spacing_mut().item_spacing.y = 5.0;
 								ui.spacing_mut().interact_size.y = 18.0;
 								if !tags.is_empty() {
 									card_tags(ui, (images, state.demo), &tags, CARD_TAGS);
 								}
-								title_row(ui, (images, state.demo), post, flags.1, 18.0);
-								latest_row(ui, state, images, post);
-								stats_row(ui, state, images, post, flags, now);
+								title_row(ui, (images, state.demo), post, flags.1, 17.0);
+								latest_row(ui, state, images, post, actions.profile);
+								stats_row(ui, state, images, post, flags, now, &mut actions.react);
 							});
 							// Center the thumbnail in the row after laying out the text column.
 							if let Some(media) = preview {
@@ -1981,7 +2086,7 @@ fn card(
 fn tile(
 	ui: &mut egui::Ui,
 	state: &State,
-	images: &mut Avatars,
+	(images, actions): (&mut Avatars, &mut CardActions<'_>),
 	post: &Channel,
 	flags: (bool, bool),
 	(width, now): (f32, time::OffsetDateTime),
@@ -2031,7 +2136,7 @@ fn tile(
 							.inner_margin(egui::Margin::symmetric(6, 0))
 							.show(ui, |ui| {
 								ui.set_width(inner - 12.0);
-								ui.spacing_mut().item_spacing.y = 6.0;
+								ui.spacing_mut().item_spacing.y = 7.0;
 								// Every tile keeps a tag row so a gallery row lines up.
 								let tags = state.post_tags(post);
 								if tags.is_empty() {
@@ -2042,9 +2147,9 @@ fn tile(
 								} else {
 									card_tags(ui, (images, state.demo), &tags, 2);
 								}
-								title_row(ui, (images, state.demo), post, flags.1, 15.0);
-								latest_row(ui, state, images, post);
-								stats_row(ui, state, images, post, flags, now);
+								title_row(ui, (images, state.demo), post, flags.1, 14.0);
+								latest_row(ui, state, images, post, actions.profile);
+								stats_row(ui, state, images, post, flags, now, &mut actions.react);
 							});
 					});
 			},
@@ -2058,7 +2163,7 @@ fn tile(
 fn posts_view(
 	ui: &mut egui::Ui,
 	state: &State,
-	images: &mut Avatars,
+	(images, actions): (&mut Avatars, &mut CardActions<'_>),
 	(posts, archived): (&[&Channel], bool),
 	layout: Layout,
 	now: time::OffsetDateTime,
@@ -2067,7 +2172,7 @@ fn posts_view(
 	match layout {
 		Layout::List => posts
 			.iter()
-			.map(|post| card(ui, state, images, post, flags(post), now))
+			.map(|post| card(ui, state, (images, actions), post, flags(post), now))
 			.collect(),
 		Layout::Gallery => {
 			let (columns, tile_width) = gallery_grid(ui.available_width());
@@ -2079,7 +2184,7 @@ fn posts_view(
 						responses.push(tile(
 							ui,
 							state,
-							images,
+							(images, actions),
 							post,
 							flags(post),
 							(tile_width, now),
@@ -2495,7 +2600,13 @@ mod tests {
 				card_rect = card(
 					ui,
 					&state,
-					&mut Avatars::default(),
+					(
+						&mut Avatars::default(),
+						&mut CardActions {
+							profile: &mut crate::profiles::ProfileSession::default(),
+							react: None,
+						},
+					),
 					post,
 					(false, false),
 					time::OffsetDateTime::UNIX_EPOCH,
@@ -2686,6 +2797,7 @@ mod tests {
 						(
 							&mut crate::channel_menu::ChannelMenu::default(),
 							crate::shortcuts::ShortcutView::new(&Default::default(), true),
+							&mut crate::profiles::ProfileSession::default(),
 						),
 					);
 				},
@@ -2759,6 +2871,7 @@ mod tests {
 					(
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
+						&mut crate::profiles::ProfileSession::default(),
 					),
 				)
 			});
@@ -2781,6 +2894,7 @@ mod tests {
 					(
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
+						&mut crate::profiles::ProfileSession::default(),
 					),
 				)
 			});
@@ -2801,6 +2915,7 @@ mod tests {
 					(
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
+						&mut crate::profiles::ProfileSession::default(),
 					),
 				)
 			});
@@ -2855,6 +2970,7 @@ mod tests {
 					(
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
+						&mut crate::profiles::ProfileSession::default(),
 					),
 				)
 			});
@@ -2894,6 +3010,7 @@ mod tests {
 					(
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
+						&mut crate::profiles::ProfileSession::default(),
 					),
 				)
 			});
@@ -2921,6 +3038,7 @@ mod tests {
 					(
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
+						&mut crate::profiles::ProfileSession::default(),
 					),
 				)
 			});
@@ -2966,6 +3084,7 @@ mod tests {
 					(
 						&mut crate::channel_menu::ChannelMenu::default(),
 						crate::shortcuts::ShortcutView::new(&Default::default(), true),
+						&mut crate::profiles::ProfileSession::default(),
 					),
 				)
 			});

@@ -192,7 +192,8 @@ impl State {
 		})
 	}
 	pub fn presence_for(&self, user: Id) -> Option<&MemberPresence> {
-		if !self.gateway_connected || !self.known_presence_user(user) {
+		// A saved startup copy shows last known statuses until READY replaces them.
+		if !(self.gateway_connected || self.cached_startup) || !self.known_presence_user(user) {
 			return None;
 		}
 		self.direct_presences.iter().find(|p| p.user == user)
@@ -224,6 +225,16 @@ impl State {
 	fn apply_presence(&mut self, updates: &[Update], shared: bool) {
 		if !self.gateway_connected {
 			return;
+		}
+		// A live presence replaces a saved status whole, rather than merging into it.
+		if !self.saved_presences.is_empty() {
+			for update in updates {
+				if self.saved_presences.remove(&update.user) {
+					self.direct_presences
+						.retain(|presence| presence.user != update.user);
+					self.direct_presence_bytes = None;
+				}
+			}
 		}
 		if updates.len() > 100 {
 			self.direct_presence_lossy = true;
@@ -422,6 +433,7 @@ impl State {
 		}
 	}
 	pub(crate) fn clear_direct_presences(&mut self) {
+		self.saved_presences.clear();
 		if self.direct_presences.iter().any(online) {
 			self.direct_presence_epoch = self.direct_presence_epoch.wrapping_add(1);
 		}

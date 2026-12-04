@@ -1,6 +1,7 @@
 //! Discord's explicit role/overwrite calculation. Action prerequisites remain with callers.
 //! Reference: https://docs.discord.com/developers/topics/permissions
 use crate::Id;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const SEND_POLLS: u128 = 1 << 49;
@@ -47,7 +48,7 @@ pub const MAX_ROLES: usize = 512;
 pub const MAX_MEMBER_ROLES: usize = 512;
 pub const MAX_OVERWRITES: usize = 1000;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Role {
 	pub id: Id,
 	pub bits: u128,
@@ -79,7 +80,7 @@ impl Role {
 		size_of::<Self>() + self.name.capacity()
 	}
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Overwrite {
 	pub id: Id,
 	pub kind: u8,
@@ -165,27 +166,27 @@ fn murmur3(bytes: &[u8]) -> u32 {
 	hash ^ (hash >> 16)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Member {
 	pub roles: Vec<Id>,
 	/// UTC Unix seconds; None represents an explicitly absent timeout.
 	pub timeout_until: Option<i64>,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Guild {
 	pub id: Id,
 	pub owner: Option<Id>,
 	pub roles: Option<Vec<Role>>,
 	pub member: Option<Member>,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channel {
 	pub id: Id,
 	pub guild: Id,
 	/// None is unknown metadata; Some(empty) is a known channel with no overwrites.
 	pub overwrites: Option<Vec<Overwrite>>,
 }
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
 	pub guilds: Vec<Guild>,
 	pub channels: Vec<Channel>,
