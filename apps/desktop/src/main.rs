@@ -6172,7 +6172,11 @@ impl Desktop {
 		let monitor = self.window.current_monitor()?;
 		// A plugin window size keeps its own minimum until the user's placement returns.
 		if !self.plugin_size.active() {
-			app_settings::update_window_minimum(&self.window, &monitor, &mut self.window_minimum);
+			app_settings::update_window_minimum(
+				self.window.as_ref(),
+				&monitor,
+				&mut self.window_minimum,
+			);
 		}
 		let millihertz = monitor.refresh_rate_millihertz()?;
 		(1_000..=1_000_000)
