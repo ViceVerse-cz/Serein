@@ -275,7 +275,6 @@ pub(super) fn x11_source(
 pub(super) struct Codes {
 	pub(super) codec: Arc<AtomicU8>,
 	pub(super) av1_failed: Arc<AtomicBool>,
-	pub(super) requested_codec: crate::StreamCodec,
 }
 fn negotiated_codec(codes: &Codes) -> crate::StreamCodec {
 	if codes.codec.load(Ordering::Acquire) == crate::StreamCodec::Av1.payload() {
@@ -323,6 +322,7 @@ pub(super) fn run(
 	ready: Arc<AtomicBool>,
 	keyframe: Arc<AtomicBool>,
 	codes: Codes,
+	probe_result: Option<tokio::sync::oneshot::Sender<bool>>,
 	bitrate: Arc<AtomicU32>,
 	send: tokio::sync::mpsc::Sender<EncodedFrame>,
 	audio_send: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
@@ -349,14 +349,15 @@ pub(super) fn run(
 		return Err("That monitor moved or was disconnected. Pick it again.");
 	}
 	gst::init().map_err(|_| "GStreamer is unavailable")?;
-	let av1_available = codes.requested_codec == crate::StreamCodec::Av1
-		&& crate::StreamCodec::available_av1_encode()
-		&& capture::probe_av1();
-	let mut av1_disabled = codes.av1_failed.load(Ordering::Acquire);
-	if codes.requested_codec == crate::StreamCodec::Av1 && !av1_available {
-		av1_disabled = true;
-		codes.av1_failed.store(true, Ordering::Release);
-	}
+	let mut av1_disabled = false;
+	let av1_available = if let Some(result) = probe_result {
+		let available = crate::StreamCodec::available_av1_encode() && capture::probe_av1();
+		av1_disabled = !available;
+		let _ = result.send(available);
+		available
+	} else {
+		false
+	};
 	// This runtime belongs to the existing media worker, never the render thread.
 	let runtime = tokio::runtime::Builder::new_current_thread()
 		.enable_all()
@@ -1057,7 +1058,6 @@ mod tests {
 		let codes = Codes {
 			codec: Arc::new(AtomicU8::new(crate::StreamCodec::Av1.payload())),
 			av1_failed: Arc::new(AtomicBool::new(false)),
-			requested_codec: crate::StreamCodec::Av1,
 		};
 		let mut disabled = false;
 		let mut modes = Mode::order(Gpu::Va, false, true, false);

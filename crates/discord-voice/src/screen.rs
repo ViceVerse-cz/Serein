@@ -99,8 +99,8 @@ pub struct Video {
 	pub codec: Arc<AtomicU8>,
 	/// Set when the active AV1 encoder fails and transport should withdraw AV1.
 	pub av1_failed: Arc<AtomicBool>,
-	/// Codec preference captured once when this share starts.
-	pub(crate) requested_codec: crate::StreamCodec,
+	/// Initial AV1 capability from the capture worker; absent without opt-in.
+	pub(crate) av1_probe: Option<tokio::sync::oneshot::Receiver<bool>>,
 	/// Transport feedback target in bits per second, bounded by the selected quality.
 	pub bitrate: Arc<AtomicU32>,
 	/// Interleaved 48 kHz stereo system audio, present only when the share requested it.
@@ -264,8 +264,18 @@ impl Worker {
 		if !settings.valid() || !supported() {
 			return Err("Screen sharing is unavailable for these settings or this platform");
 		}
+		#[cfg(target_os = "linux")]
 		let requested_codec =
 			crate::StreamCodec::requested(std::env::var("SEREIN_STREAM_CODEC").ok().as_deref());
+		#[cfg(target_os = "linux")]
+		let (probe_result, av1_probe) = if requested_codec == crate::StreamCodec::Av1 {
+			let (send, receive) = tokio::sync::oneshot::channel();
+			(Some(send), Some(receive))
+		} else {
+			(None, None)
+		};
+		#[cfg(not(target_os = "linux"))]
+		let av1_probe = None;
 		let stop = Arc::new(AtomicBool::new(false));
 		let ready = Arc::new(AtomicBool::new(false));
 		let audio_epoch = Arc::new(AtomicU64::new(0));
@@ -301,7 +311,6 @@ impl Worker {
 		let worker_codes = linux::Codes {
 			codec: codec.clone(),
 			av1_failed: av1_failed.clone(),
-			requested_codec,
 		};
 		#[cfg(target_os = "windows")]
 		let (updates, worker_updates) = mpsc::sync_channel(1);
@@ -321,6 +330,7 @@ impl Worker {
 					worker_ready,
 					worker_keyframe,
 					worker_codes,
+					probe_result,
 					worker_bitrate,
 					send,
 					audio_send,
@@ -382,7 +392,7 @@ impl Worker {
 				ready,
 				keyframe,
 				codec,
-				requested_codec,
+				av1_probe,
 				av1_failed,
 				bitrate,
 				audio,

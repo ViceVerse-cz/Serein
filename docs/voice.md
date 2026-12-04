@@ -962,7 +962,8 @@ alone are insufficient. `Av1Va` runs `vapostproc` into VAMemory NV12; `Av1VaCopy
 The sender follows Discord op 4/op 14 `video_codec`; switching codecs forces a keyframe
 and drops frames from the unselected codec. If the AV1 encoder fails, Serein sends op 14
 with AV1 `encode:false`; if AV1 is still selected, it waits up to five seconds for
-Discord's switch. This withdrawal does not end a share already sending H.264.
+Discord to select H.264. If Discord does not switch, the share ends with an error.
+This withdrawal does not end a share already sending H.264.
 AV1 uses our advertised payload assignments 105/106 (video/RTX), while H.264 remains
 101/102; these are not fixed Discord constants. H.265 sending remains unsupported.
 
