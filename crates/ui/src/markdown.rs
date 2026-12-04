@@ -392,7 +392,9 @@ fn normalize_discord_inline(input: &str) -> std::borrow::Cow<'_, str> {
 		if indent <= 3 {
 			let at = line_start + indent;
 			let rest = &input[at..line_end];
-			if let Some(after) = rest.strip_prefix("**")
+			if !skip(at)
+				&& !skip(at + 1)
+				&& let Some(after) = rest.strip_prefix("**")
 				&& let Some(marker) = after.as_bytes().first().copied()
 				&& matches!(marker, b'-' | b'+' | b'*')
 			{
@@ -466,10 +468,8 @@ fn normalize_discord_inline(input: &str) -> std::borrow::Cow<'_, str> {
 					.split('\n')
 					.next()
 					.is_some_and(|rest| rest.trim().is_empty()));
-		if closes_after_space {
-			let Some(index) = open.iter().rposition(|(_, len)| *len == length) else {
-				continue;
-			};
+		if closes_after_space && let Some(index) = open.iter().rposition(|(_, len)| *len == length)
+		{
 			open.truncate(index);
 			let mut space_start = start;
 			while space_start > 0 {
