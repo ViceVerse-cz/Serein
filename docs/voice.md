@@ -407,10 +407,11 @@ the cause; UI frame diagnostics help identify excessive rendering separately.
 
 Audio reports also carry `capture:` counters for every capture-stream transition, so a
 blinking Windows microphone indicator can be traced to its cause instead of a guess:
-`opened`, `call_ended`, `revision` (device selection, readiness or permission changed),
-`default_changed`, `device_error` (a device reported a fatal error and the pair was
-rebuilt), `microphone_error` (the microphone alone was retired) and `open_failed` (a pair
-attempt failed, discarding a microphone that had already opened). `capture_errors:` splits
+`opened` (a pair or a microphone-only reopen), `call_ended`, `revision` (device selection,
+readiness or permission changed), `default_changed`, `device_error` (a device reported a
+fatal error and the pair was rebuilt), `microphone_error` (the microphone alone was
+retired), `open_failed` (a pair attempt failed) and `microphone_discarded` (a failed
+attempt had already opened the microphone and dropped it again). `capture_errors:` splits
 the fatal backend kinds into `not_available`, `invalidated`, `busy` and `other`. A window
 without transitions omits both sections. The counters are fixed-size; no device name,
 path or media enters the report.

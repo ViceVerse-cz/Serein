@@ -172,8 +172,10 @@ pub(crate) enum CaptureEvent {
 	MicrophoneError,
 	/// A pair attempt failed, discarding a microphone that had already opened.
 	OpenFailed,
+	/// A failed pair attempt had already opened the microphone and dropped it again.
+	MicrophoneDiscarded,
 }
-const CAPTURE_SLOTS: usize = CaptureEvent::OpenFailed as usize + 1;
+const CAPTURE_SLOTS: usize = CaptureEvent::MicrophoneDiscarded as usize + 1;
 
 /// Fatal capture errors by backend kind, so the report names what the device said rather
 /// than only that something failed.
@@ -499,11 +501,15 @@ impl Metrics {
 	/// One capture-stream transition. The reason is an enum, so no device name or path
 	/// enters the reporter queue.
 	pub fn capture_event(&mut self, event: CaptureEvent) {
-		if self.send.is_none() {
+		self.capture_events(event, 1);
+	}
+
+	pub fn capture_events(&mut self, event: CaptureEvent, count: u64) {
+		if self.send.is_none() || count == 0 {
 			return;
 		}
 		let slot = &mut self.report.capture_events[event as usize];
-		*slot = slot.saturating_add(1);
+		*slot = slot.saturating_add(count);
 	}
 
 	pub fn capture_errors(&mut self, values: [u64; CAPTURE_ERROR_SLOTS]) {
@@ -816,10 +822,11 @@ fn write_report(report: Report, bytes: &mut usize, writer: &mut impl Write) -> b
 			device_error,
 			microphone_error,
 			open_failed,
+			microphone_discarded,
 		] = report.capture_events;
 		let [not_available, invalidated, busy, other] = report.capture_errors;
 		line.push_str(&format!(
-			" capture: opened={opened} call_ended={call_ended} revision={revision} default_changed={default_changed} device_error={device_error} microphone_error={microphone_error} open_failed={open_failed} capture_errors: not_available={not_available} invalidated={invalidated} busy={busy} other={other}"
+			" capture: opened={opened} call_ended={call_ended} revision={revision} default_changed={default_changed} device_error={device_error} microphone_error={microphone_error} open_failed={open_failed} microphone_discarded={microphone_discarded} capture_errors: not_available={not_available} invalidated={invalidated} busy={busy} other={other}"
 		));
 	}
 	if report.device_playback.iter().any(|value| *value != 0) {
@@ -932,9 +939,11 @@ mod tests {
 	fn a_capture_close_names_its_reason_in_the_report() {
 		let mut report = audio_report();
 		report.capture_events[CaptureEvent::MicrophoneError as usize] = 3;
+		report.capture_events[CaptureEvent::MicrophoneDiscarded as usize] = 2;
 		report.capture_errors[CaptureError::StreamInvalidated as usize] = 3;
 		let line = render(report);
 		assert!(line.contains("microphone_error=3"), "{line}");
+		assert!(line.contains("microphone_discarded=2"), "{line}");
 		assert!(line.contains("invalidated=3"), "{line}");
 		// A window without capture transitions stays short.
 		assert!(!render(audio_report()).contains("capture:"), "quiet window");

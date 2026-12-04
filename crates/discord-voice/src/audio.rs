@@ -302,13 +302,17 @@ impl Audio {
 						continue;
 					}
 					if streams.is_none() {
-						match Streams::open_with_fallback(
+						let mut discarded = 0;
+						let opened = Streams::open_with_fallback(
 							&current,
 							worker_gate.clone(),
 							revision,
 							recovery_attempts > 0,
 							&mut rebuild_devices_for_input,
-						) {
+							&mut discarded,
+						);
+						metrics.capture_events(CaptureEvent::MicrophoneDiscarded, discarded);
+						match opened {
 							Ok(value) => {
 								if !worker_gate.acknowledge(revision) {
 									continue;
@@ -384,8 +388,13 @@ impl Audio {
 							// The next iteration retires the pair for the new revision.
 							MicrophoneRetry::ReopenDevices => continue,
 							MicrophoneRetry::ReopenInput(input) => {
-								if active.try_reopen_input(&input, &worker_gate, revision) {
-									emit(Ok(()));
+								if let Some(healthy) =
+									active.try_reopen_input(&input, &worker_gate, revision)
+								{
+									metrics.capture_event(CaptureEvent::Opened);
+									if healthy {
+										emit(Ok(()));
+									}
 								}
 							}
 							MicrophoneRetry::Missing => {}
@@ -773,6 +782,7 @@ impl Streams {
 		revision: u64,
 		prefer_default: bool,
 		rebuild_devices: &mut bool,
+		discarded: &mut u64,
 	) -> Result<Self, &'static str> {
 		let mut candidates = [
 			settings.clone(),
@@ -791,9 +801,21 @@ impl Streams {
 				continue;
 			}
 			attempted.push(candidate.clone());
-			match Self::open(&candidate, gate.clone(), revision, rebuild_devices) {
+			let mut microphone_opened = false;
+			match Self::open(
+				&candidate,
+				gate.clone(),
+				revision,
+				rebuild_devices,
+				&mut microphone_opened,
+			) {
 				Ok(streams) => return Ok(streams),
-				Err(error) => last_error = error,
+				Err(error) => {
+					// A failed attempt that had already opened the microphone dropped it
+					// again, which is a capture close of its own.
+					*discarded = discarded.saturating_add(u64::from(microphone_opened));
+					last_error = error;
+				}
 			}
 			if gate.stopped.load(Ordering::Acquire)
 				|| !gate.ready.load(Ordering::Acquire)
@@ -822,6 +844,7 @@ impl Streams {
 		gate: Arc<Gate>,
 		revision: u64,
 		rebuild_devices: &mut bool,
+		microphone_opened: &mut bool,
 	) -> Result<Self, &'static str> {
 		if gate.stopped.load(Ordering::Acquire)
 			|| !gate.ready.load(Ordering::Acquire)
@@ -838,7 +861,10 @@ impl Streams {
 				|| choose(&host, settings.input.as_deref(), true),
 				|input| open_input_stream(&host, &input, &gate, revision),
 			) {
-				Ok((stream, read, id)) => (Some(stream), read, id),
+				Ok((stream, read, id)) => {
+					*microphone_opened = true;
+					(Some(stream), read, id)
+				}
 				Err(_) => (None, rtrb::RingBuffer::new(8).1, None),
 			}
 		} else {
@@ -904,7 +930,14 @@ impl Streams {
 			input_id,
 		})
 	}
-	fn try_reopen_input(&mut self, input: &cpal::Device, gate: &Arc<Gate>, revision: u64) -> bool {
+	/// Reopens the microphone alone. `None` means the stream did not open; `Some(healthy)`
+	/// means it did, and `healthy` is false when it already reported a fatal error.
+	fn try_reopen_input(
+		&mut self,
+		input: &cpal::Device,
+		gate: &Arc<Gate>,
+		revision: u64,
+	) -> Option<bool> {
 		match gate.reopen_input(revision, || {
 			open_input_stream(&self.host, input, gate, revision)
 		}) {
@@ -915,9 +948,9 @@ impl Streams {
 				self.input_callbacks = gate.input_callbacks.load(Ordering::Acquire);
 				self.input_opened = Instant::now();
 				gate.echo_reset.store(true, Ordering::Release);
-				gate.input_failed_revision.load(Ordering::Acquire) != revision
+				Some(gate.input_failed_revision.load(Ordering::Acquire) != revision)
 			}
-			Err(_) => false,
+			Err(_) => None,
 		}
 	}
 }
