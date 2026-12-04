@@ -889,9 +889,9 @@ impl MessagingUi {
 	/// last frame keeps holding under extra modifiers (Alt+Tab); any other press, including one
 	/// during the release delay, must match its chord exactly. A frame this was not asked in,
 	/// such as one outside a call, may have hidden a release, so it ends every hold. As in the
-	/// global poller, a chord of another global action on the same key with more modifiers
-	/// takes over while it matches, so Ctrl over a held push-to-mute button hands over to a
-	/// Ctrl+button push-to-talk.
+	/// global poller, a chord of another active global action on the same key with more
+	/// modifiers takes over while it matches, so Ctrl over a held push-to-mute button hands
+	/// over to a Ctrl+button push-to-talk. Push-to-talk counts only while that mode is on.
 	fn voice_hold_down(&mut self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
 		let slot = usize::from(action == model::KeybindAction::PushToMute);
 		let frame = ctx.cumulative_frame_nr();
@@ -909,7 +909,12 @@ impl MessagingUi {
 			let outranked = |chord: &model::KeyChord| {
 				model::KeybindAction::ALL
 					.into_iter()
-					.filter(|other| *other != action && other.is_global())
+					.filter(|other| {
+						*other != action
+							&& other.is_global()
+							&& (self.voice_push_to_talk
+								|| *other != model::KeybindAction::PushToTalk)
+					})
 					.flat_map(|other| self.keybinds.chords(other))
 					.any(|other| {
 						other.key == chord.key
@@ -7969,7 +7974,12 @@ mod composer_tests {
 		view.keybinds.push_to_talk = model::KeyChord::new("V", model::keybinds::CTRL);
 		let ctrl = egui::Modifiers::CTRL;
 		assert!(!frame(&mut view, none, &[(V, false)]));
+		// With push-to-talk mode off nothing checks Ctrl+V, so push-to-mute must not yield.
+		view.voice_push_to_talk = false;
 		assert!(!frame(&mut view, none, &[(V, true)]) && mute.get());
+		frame(&mut view, ctrl, &[]);
+		assert!(mute.get());
+		view.voice_push_to_talk = true;
 		assert!(frame(&mut view, ctrl, &[]) && !mute.get());
 		assert!(!frame(&mut view, none, &[]) && mute.get());
 	}
