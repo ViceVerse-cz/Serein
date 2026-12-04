@@ -333,9 +333,21 @@ impl MessagingUi {
 		self.preview_settings("themes");
 		self.extensions.preview_theme_maker(tab);
 	}
+	/// Opens user settings directly on the Profile page, either global or for `guild`.
+	pub fn open_profile_settings(&mut self, guild: Option<model::Id>) {
+		self.settings.open = true;
+		self.settings.page = Page::Profile;
+		self.settings.query.clear();
+		self.settings.editor.open_scope(guild);
+	}
 	/// Fixture-only entry point for the native offline settings preview.
 	pub fn preview_settings(&mut self, page: &str) {
 		self.settings.open = true;
+		if page == "server-profile" {
+			self.settings.page = Page::Profile;
+			self.settings.editor.open_scope(Some(model::Id(10)));
+			return;
+		}
 		// A label wins; keywords still reach pages that were merged or renamed ("activity").
 		if let Some(page) = Page::ALL
 			.into_iter()
@@ -819,6 +831,7 @@ impl MessagingUi {
 									.clicked()
 									{
 										self.settings.page = Page::Profile;
+										self.settings.editor.open_scope(None);
 									}
 								},
 							);

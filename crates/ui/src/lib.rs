@@ -99,6 +99,50 @@ mod timestamp_picker;
 pub fn synthetic_own_profile(user: &model::User) -> model::UserProfile {
 	profiles::synthetic(user, None)
 }
+/// Synthetic per-server profile used exclusively by the desktop's offline command adapter.
+#[cfg(any(test, feature = "demo"))]
+pub fn synthetic_own_server_profile(user: &model::User, guild: model::Id) -> model::UserProfile {
+	profiles::synthetic(user, Some(guild))
+}
+/// Applies synthetic per-server profile edits in memory for offline demo and preview fixtures.
+#[cfg(any(test, feature = "demo"))]
+pub fn edit_synthetic_server_profile(
+	profiles: &mut std::collections::BTreeMap<model::Id, model::UserProfile>,
+	own: &model::User,
+	guild: model::Id,
+	changes: Option<model::ServerProfileEdit>,
+) -> Result<Box<model::UserProfile>, client_core::auth::Failure> {
+	let mut profile = profiles
+		.get(&guild)
+		.cloned()
+		.unwrap_or_else(|| synthetic_own_server_profile(own, guild));
+	if let Some(changes) = changes {
+		if !changes.valid() {
+			return Err(client_core::auth::Failure::Capacity);
+		}
+		let Some(server) = profile.guild.as_mut() else {
+			return Err(client_core::auth::Failure::Protocol);
+		};
+		if let Some(nick) = changes.nick {
+			server.nick = nick;
+		}
+		if let Some(bio) = changes.bio {
+			server.bio = bio;
+		}
+		if let Some(pronouns) = changes.pronouns {
+			server.pronouns = pronouns;
+		}
+		if let Some(avatar) = changes.avatar {
+			// Synthetic hash: the fixture never uploads or fetches images.
+			server.avatar = avatar.map(|_| "0123456789abcdef0123456789abcdef".to_owned());
+		}
+	}
+	if profiles.len() >= 64 && !profiles.contains_key(&guild) {
+		profiles.pop_first();
+	}
+	profiles.insert(guild, profile.clone());
+	Ok(Box::new(profile))
+}
 mod contact_editor;
 pub mod dialog;
 mod join_server;
@@ -5377,7 +5421,11 @@ impl MessagingUi {
 			}
 			profiles::Action::Edit => {
 				self.profile.close();
-				self.preview_settings("profile");
+				self.open_profile_settings(None);
+			}
+			profiles::Action::EditServer(guild) => {
+				self.profile.close();
+				self.open_profile_settings(Some(guild));
 			}
 			profiles::Action::Profile(next) => {
 				self.profile.navigate(next);
@@ -5455,21 +5503,32 @@ impl MessagingUi {
 		self.profile_link = None;
 		#[cfg(any(test, feature = "demo"))]
 		if state.demo {
+			let data = match profile_guild {
+				Some(guild) => state
+					.own_server_profile
+					.data
+					.as_ref()
+					.filter(|data| {
+						data.user.id == user.id
+							&& data.guild.as_ref().is_some_and(|g| g.guild == guild)
+					})
+					.cloned()
+					.unwrap_or_else(|| profiles::synthetic(user, Some(guild))),
+				None => state
+					.own_profile
+					.data
+					.as_ref()
+					.filter(|data| data.user.id == user.id)
+					.cloned()
+					.unwrap_or_else(|| profiles::synthetic(user, None)),
+			};
 			state.profile = Some(client_core::profile::ProfileView {
 				user: user.id,
 				guild: profile_guild,
 				request: 0,
 				loading: false,
 				error: None,
-				data: Some(
-					state
-						.own_profile
-						.data
-						.as_ref()
-						.filter(|data| data.user.id == user.id)
-						.cloned()
-						.unwrap_or_else(|| profiles::synthetic(user, profile_guild)),
-				),
+				data: Some(data),
 			});
 		}
 		if !state.demo
