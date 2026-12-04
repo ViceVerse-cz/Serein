@@ -5868,11 +5868,12 @@ pub fn show_guild_tag(
 
 	if action.is_none()
 		&& !opened_this_frame
+		&& !viewer_open
 		&& ui.ctx().input(|i| {
 			i.pointer.any_pressed()
 				&& i.pointer
 					.interact_pos()
-					.is_some_and(|p| !area.response.rect.contains(p))
+					.is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p))
 		}) {
 		action = Some(GuildTagAction::Close);
 	}
