@@ -6496,7 +6496,7 @@ impl MessagingUi {
 						channel,
 						&mut commands,
 						(&mut self.scroll, &mut staged, &mut self.avatars),
-						(&mut self.channel_menu, view),
+						(&mut self.channel_menu, view, &mut self.profile),
 					);
 					if let Some(index) = toggle_spoiler {
 						self.toggle_attachment_spoiler(index, files.len());

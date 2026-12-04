@@ -159,7 +159,8 @@ pub struct Summary {
 pub struct Latest {
 	pub id: Id,
 	pub channel: Id,
-	pub author_id: Id,
+	/// The author as the message carried them, so a click can open their profile.
+	pub user: crate::User,
 	pub author: String,
 	pub roles: Vec<Id>,
 	pub webhook: bool,
@@ -171,6 +172,7 @@ impl Summary {
 			+ self.messages.capacity() * size_of::<Id>()
 			+ self.latest.as_ref().map_or(0, |hit| {
 				hit.author.capacity()
+					+ hit.user.heap_bytes()
 					+ hit.roles.capacity() * size_of::<Id>()
 					+ hit.excerpt.capacity()
 			})
@@ -185,7 +187,7 @@ impl Summary {
 				Some(hit) => {
 					self.messages.first() == Some(&hit.id)
 						&& hit.channel == channel
-						&& hit.author_id.0 > 0
+						&& hit.user.id.0 > 0
 						&& hit.author.len() <= 512
 						&& hit.roles.len() <= crate::permissions::MAX_MEMBER_ROLES
 						&& hit.excerpt.len() <= 1024
