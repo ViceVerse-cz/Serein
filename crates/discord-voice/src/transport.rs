@@ -242,14 +242,6 @@ const fn codec_index(codec: Codec) -> usize {
 	}
 }
 
-fn sending_codec(requested: Codec, av1_encode: bool) -> Codec {
-	if requested == Codec::Av1 && av1_encode {
-		Codec::Av1
-	} else {
-		Codec::H264
-	}
-}
-
 fn stream_codecs(sending: Option<Codec>, receiving: bool, hevc: bool, av1: bool) -> Vec<Value> {
 	let receiving_only = sending.is_none();
 	let receive_av1 = receiving_only && receiving && av1;
@@ -1548,33 +1540,22 @@ async fn run_stream_inner(
 		Some((decoder, lost)) => (Some(decoder), Some(lost)),
 		None => (None, None),
 	};
-	let receive_codecs = decoder.is_some();
-	let requested_codec = video
-		.as_ref()
-		.map_or(Codec::H264, |video| video.requested_codec);
-	let probe_av1_encoder = video.is_some() && requested_codec == Codec::Av1;
-	let [hevc, av1, av1_encode] = if receive_codecs || probe_av1_encoder {
-		tokio::task::spawn_blocking(move || {
-			[
-				receive_codecs && Codec::available_h265(),
-				receive_codecs && Codec::available_av1(),
-				probe_av1_encoder && Codec::available_av1_encode(),
-			]
-		})
-		.await
-		.unwrap_or([false; 3])
+	let [hevc, av1] = if decoder.is_some() {
+		tokio::task::spawn_blocking(|| [Codec::available_h265(), Codec::available_av1()])
+			.await
+			.unwrap_or([false; 2])
 	} else {
-		[false; 3]
+		[false; 2]
 	};
-	#[cfg(test)]
-	// The fake-Discord loopback sets this per-video field to exercise AV1 without VA-API.
-	let av1_encode = av1_encode
-		|| video
-			.as_ref()
-			.is_some_and(|video| video.codec.load(Ordering::Acquire) == Codec::Av1.payload());
-	let sending_offer = video
-		.as_ref()
-		.map(|_| sending_codec(requested_codec, av1_encode));
+	let sending_offer = if let Some(video) = video.as_mut() {
+		let av1_encode = match video.av1_probe.take() {
+			Some(result) => result.await.unwrap_or(false),
+			None => false,
+		};
+		Some(if av1_encode { Codec::Av1 } else { Codec::H264 })
+	} else {
+		None
+	};
 	let mut receivers = Receivers::default();
 	let mut metrics = crate::diagnostics::Metrics::new(if video.is_some() {
 		crate::diagnostics::Scope::StreamSend
@@ -2187,7 +2168,7 @@ mod tests {
 	}
 	#[test]
 	fn sender_offer_prioritizes_av1_and_keeps_h264_fallback() {
-		let codecs = stream_codecs(Some(sending_codec(Codec::Av1, true)), false, false, false);
+		let codecs = stream_codecs(Some(Codec::Av1), false, false, false);
 		let video = codecs
 			.iter()
 			.filter(|codec| codec["type"] == "video")
@@ -2215,22 +2196,6 @@ mod tests {
 		assert_eq!(video[0]["payload_type"], 101);
 		assert_eq!(video[0]["rtx_payload_type"], 102);
 		assert_eq!(video[0]["decode"], false);
-	}
-	#[test]
-	fn failed_av1_encode_probe_offers_h264_only() {
-		let requested = Codec::requested(Some("av1"));
-		let codecs = stream_codecs(Some(sending_codec(requested, false)), false, false, false);
-		let video = codecs
-			.iter()
-			.filter(|codec| codec["type"] == "video")
-			.collect::<Vec<_>>();
-		assert_eq!(video.len(), 1);
-		assert_eq!(video[0]["name"], "H264");
-		assert_eq!(video[0]["encode"], true);
-		assert_eq!(
-			sending_codec(Codec::requested(Some("h264")), true),
-			Codec::H264
-		);
 	}
 
 	#[test]
@@ -3099,7 +3064,7 @@ mod tests {
 			keyframe: Arc::new(AtomicBool::new(false)),
 			codec: Arc::new(std::sync::atomic::AtomicU8::new(101)),
 			av1_failed: Arc::new(AtomicBool::new(false)),
-			requested_codec: Codec::H264,
+			av1_probe: None,
 			bitrate: Arc::new(std::sync::atomic::AtomicU32::new(4_000_000)),
 			audio_epoch: Arc::new(std::sync::atomic::AtomicU64::new(0)),
 			audio: Some(receive),

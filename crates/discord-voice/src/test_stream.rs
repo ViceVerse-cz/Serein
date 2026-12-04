@@ -115,6 +115,8 @@ async fn connect(
 			assert_eq!(av1["rtx_payload_type"], 106);
 			assert_eq!(av1["encode"], true);
 			assert_eq!(av1["decode"], false);
+		} else {
+			assert!(codecs.iter().all(|value| value["name"] != "AV1"));
 		}
 	} else {
 		assert_eq!(h264["decode"], true);
@@ -154,9 +156,12 @@ async fn connect(
 
 #[tokio::test]
 async fn local_stream_sender_and_viewer_deliver_audio_and_video() {
-	timeout(Duration::from_secs(15), exchange(false, Codec::H264, false))
-		.await
-		.expect("Synthetic Go Live exchange timed out");
+	timeout(
+		Duration::from_secs(15),
+		exchange(false, Codec::H264, false, Some(false)),
+	)
+	.await
+	.expect("Synthetic Go Live exchange timed out");
 }
 
 #[tokio::test]
@@ -164,7 +169,7 @@ async fn local_stream_sender_and_viewer_deliver_av1_video() {
 	let av1_decode = Codec::available_av1();
 	timeout(
 		Duration::from_secs(20),
-		exchange(false, Codec::Av1, av1_decode),
+		exchange(false, Codec::Av1, av1_decode, Some(true)),
 	)
 	.await
 	.expect("Synthetic AV1 Go Live exchange timed out");
@@ -172,9 +177,12 @@ async fn local_stream_sender_and_viewer_deliver_av1_video() {
 
 #[tokio::test]
 async fn established_streams_bound_missing_rekey_execution_and_welcome() {
-	timeout(Duration::from_secs(45), exchange(true, Codec::H264, false))
-		.await
-		.expect("Stream rekey must time out while signaling remains healthy");
+	timeout(
+		Duration::from_secs(45),
+		exchange(true, Codec::H264, false, None),
+	)
+	.await
+	.expect("Stream rekey must time out while signaling remains healthy");
 }
 
 fn credentials(user: u64) -> VoiceConnection {
@@ -190,7 +198,7 @@ fn credentials(user: u64) -> VoiceConnection {
 	}
 }
 
-async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool) {
+async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool, av1_probe: Option<bool>) {
 	let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 	let url = format!("ws://{}", listener.local_addr().unwrap());
 	let (frames_tx, frames) = tokio::sync::mpsc::channel(3);
@@ -198,6 +206,11 @@ async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool) {
 	let ready = Arc::new(AtomicBool::new(false));
 	let keyframe = Arc::new(AtomicBool::new(true));
 	let epoch = Arc::new(AtomicU64::new(0));
+	let av1_probe = av1_probe.map(|available| {
+		let (send, receive) = tokio::sync::oneshot::channel();
+		send.send(available).unwrap();
+		receive
+	});
 	let video = Video {
 		settings: Settings {
 			source: SourceId::Display(1),
@@ -211,9 +224,9 @@ async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool) {
 		frames,
 		ready: ready.clone(),
 		keyframe: keyframe.clone(),
-		codec: Arc::new(std::sync::atomic::AtomicU8::new(codec.payload())),
+		codec: Arc::new(std::sync::atomic::AtomicU8::new(Codec::H264.payload())),
 		av1_failed: Arc::new(AtomicBool::new(false)),
-		requested_codec: codec,
+		av1_probe,
 		bitrate: Arc::new(std::sync::atomic::AtomicU32::new(1_000_000)),
 		audio: Some(audio),
 		audio_epoch: epoch.clone(),
