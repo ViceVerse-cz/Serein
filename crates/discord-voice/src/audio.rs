@@ -346,23 +346,13 @@ impl Audio {
 					let callbacks = worker_gate.input_callbacks.load(Ordering::Acquire);
 					if callbacks != active.input_callbacks {
 						active.input_callbacks = callbacks;
-						active.input_activity = Instant::now();
 						heard_microphone(
 							&mut rebuild_devices_for_input,
 							active.input_opened.elapsed(),
-							worker_gate.input_failed_revision.load(Ordering::Acquire) == revision,
+							microphone_failed(&worker_gate, revision),
 						);
 					}
-					if active._input.is_some()
-						&& active.input_activity.elapsed() >= Duration::from_secs(5)
-					{
-						worker_gate
-							.input_failed_revision
-							.fetch_max(revision, Ordering::AcqRel);
-					}
-					if worker_gate.input_failed_revision.load(Ordering::Acquire) == revision
-						&& active._input.is_some()
-					{
+					if microphone_failed(&worker_gate, revision) && active._input.is_some() {
 						active._input = None;
 						active.input_id = None;
 						next_input_retry = Instant::now() + Duration::from_secs(2);
@@ -674,6 +664,13 @@ fn wait_recovery_with(
 /// How long a microphone must stay open before its loss may rebuild the stream pair.
 const MICROPHONE_SETTLED: Duration = Duration::from_secs(5);
 
+/// Only the device retires its own stream. A microphone that is open but quiet is not failed:
+/// muted, silent and push-to-talk-idle microphones all deliver no frames, so a gap in the
+/// capture callbacks is never evidence that the device went away.
+fn microphone_failed(gate: &Gate, revision: u64) -> bool {
+	gate.input_failed_revision.load(Ordering::Acquire) == revision
+}
+
 enum MicrophoneRetry<T> {
 	Missing,
 	ReopenDevices,
@@ -737,7 +734,6 @@ struct Streams {
 	processing: Processing,
 	input_gate: crate::activity::InputGate,
 	input_callbacks: u64,
-	input_activity: Instant,
 	input_opened: Instant,
 	_input: Option<cpal::Stream>,
 	_output: cpal::Stream,
@@ -874,7 +870,6 @@ impl Streams {
 		Ok(Self {
 			host,
 			input_callbacks: gate.input_callbacks.load(Ordering::Acquire),
-			input_activity: Instant::now(),
 			input_opened: Instant::now(),
 			_input: input_stream,
 			_output: output_stream,
@@ -896,7 +891,6 @@ impl Streams {
 				self.input = input_read;
 				self.input_id = id;
 				self.input_callbacks = gate.input_callbacks.load(Ordering::Acquire);
-				self.input_activity = Instant::now();
 				self.input_opened = Instant::now();
 				gate.echo_reset.store(true, Ordering::Release);
 				gate.input_failed_revision.load(Ordering::Acquire) != revision
@@ -1552,6 +1546,25 @@ mod tests {
 		assert!(!default_device_changed(None, None, || {
 			panic!("Disabled or unavailable input has no active default to follow")
 		}));
+	}
+
+	#[test]
+	fn a_quiet_microphone_is_not_a_failed_one() {
+		let audio = audio_without_devices();
+		audio.set_ready(true);
+		let revision = audio.gate.revision.load(Ordering::Acquire);
+		assert!(audio.gate.acknowledge(revision));
+		// Silence never retires the capture stream: muted, quiet and push-to-talk-idle
+		// microphones all deliver no frames, so only the device's own error may fail it.
+		assert!(!microphone_failed(&audio.gate, revision));
+		assert!(!audio.microphone_unavailable());
+		audio
+			.gate
+			.input_failed_revision
+			.fetch_max(revision, Ordering::AcqRel);
+		assert!(microphone_failed(&audio.gate, revision));
+		// A failure belongs to the call revision that saw it.
+		assert!(!microphone_failed(&audio.gate, revision + 1));
 	}
 
 	#[test]
