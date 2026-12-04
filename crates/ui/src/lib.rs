@@ -654,9 +654,9 @@ pub struct MessagingUi {
 	pub expanded_folders: Vec<u64>,
 	pub voice_ptt_active: bool,
 	pub voice_ptm_active: bool,
-	/// Push-to-talk and push-to-mute chords held in the focused window last frame. Kept by
-	/// chord, so editing the bindings never moves a hold onto another chord.
-	voice_held_chords: [Vec<model::KeyChord>; 2],
+	/// Push-to-talk and push-to-mute chords held in the focused window, with the frame they were
+	/// read in. Kept by chord, so editing the bindings never moves a hold onto another chord.
+	voice_held_chords: [(u64, Vec<model::KeyChord>); 2],
 	pub voice_privacy_code: Option<String>,
 	pub voice_latency: VoiceLatency,
 	/// Latest media activity, capped at 64 IDs (512 bytes) by the voice host.
@@ -887,10 +887,15 @@ impl MessagingUi {
 
 	/// Text entry suppresses held keys, but a held mouse button is never typing. A chord held
 	/// last frame keeps holding under extra modifiers (Alt+Tab); any other press, including one
-	/// during the release delay, must match its chord exactly.
+	/// during the release delay, must match its chord exactly. A frame this was not asked in,
+	/// such as one outside a call, may have hidden a release, so it ends every hold.
 	fn voice_hold_down(&mut self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
 		let slot = usize::from(action == model::KeybindAction::PushToMute);
-		let previous = std::mem::take(&mut self.voice_held_chords[slot]);
+		let frame = ctx.cumulative_frame_nr();
+		let (read, mut previous) = std::mem::take(&mut self.voice_held_chords[slot]);
+		if read + 1 < frame {
+			previous.clear();
+		}
 		let wants_keyboard = ctx.egui_wants_keyboard_input();
 		// Raw focus follows the window even when a hidden window runs no UI pass, which would
 		// otherwise keep the last visible frame's key state.
@@ -908,7 +913,7 @@ impl MessagingUi {
 				.collect()
 		});
 		let down = !held.is_empty();
-		self.voice_held_chords[slot] = held;
+		self.voice_held_chords[slot] = (frame, held);
 		down
 	}
 
@@ -7918,6 +7923,26 @@ mod composer_tests {
 		assert!(frame(&mut view, alt, &[(C, true)]));
 		view.keybinds.custom.remove(0);
 		assert!(!frame(&mut view, alt, &[]));
+		// A frame without the check, as outside a call, can hide V's release: Alt+V after it
+		// is a fresh press, not a continuing hold.
+		assert!(!frame(&mut view, none, &[(B, false), (C, false)]));
+		assert!(frame(&mut view, none, &[(V, true)]));
+		ctx.run_ui(
+			egui::RawInput {
+				focused: true,
+				events: vec![egui::Event::Key {
+					key: V,
+					physical_key: None,
+					pressed: false,
+					repeat: false,
+					modifiers: none,
+				}],
+				..Default::default()
+			},
+			|_| {},
+		)
+		.drop_without_applying_deltas();
+		assert!(!frame(&mut view, alt, &[(V, true)]));
 	}
 
 	#[test]
