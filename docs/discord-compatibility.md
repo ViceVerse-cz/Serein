@@ -2251,11 +2251,15 @@ Synthetic tests exercise UI actions, bounds, coalescing, clearing and reconnect.
 
 ### Inline attachment video (September 12, 2026)
 
-macOS retries native format/decode failures once through the optional installed FFmpeg
-helper, including failures after opening and sources requiring downscaling to the
-1080p preview bound. Playback resumes from its last displayed position. Native AAC
-also accepts media timescales distinct from the PCM sample rate. This does not imply
-support for every MOV/MP4 codec or live-service verification.
+A header probe chooses a lane before decoding: the operating system's decoder, or
+Serein's own demuxers and bundled decoders (rav1d for AV1, OpenH264 for H.264, VideoToolbox
+on macOS for VP9, HEVC and hardware AV1, Symphonia and libopus for audio). A system decoder
+that refuses the format, at open or during playback, is retried once on the owned lane where
+it decodes the codec, resuming from the last displayed position; this replaces the optional
+FFmpeg helper on macOS. Native AAC also accepts media timescales distinct from the PCM
+sample rate. Lanes, routing and what was verified are in
+[platform support](platform-support.md#attachment-video-lanes). This does not imply
+support for every MOV/MP4/WebM codec or live-service verification.
 
 MOV/MP4 attachments, plus WebM/Matroska where the platform provides codecs, play
 inside the message with Discord-style overlay controls: a
@@ -2276,8 +2280,13 @@ frames and playback-state changes request immediate repaint.
   GPU frames use their actual row layout, and track rotation is applied once; an unavailable
   native rotation control falls back to the software reader.
 * macOS: a bounded Rust MPEG-4 demuxer feeds VideoToolbox (H.264 and HEVC, including
-  B-frame reordering) and Symphonia's pure-Rust AAC-LC decoder. HE-AAC, MP3-in-MP4,
-  fragmented files, external data references and encrypted tracks are rejected.
+  B-frame reordering) and Symphonia's pure-Rust AAC-LC decoder. Fragmented files, external
+  data references and encrypted tracks are rejected; other codecs in MP4 (AV1, VP9, Opus,
+  MP3, FLAC, ALAC) and WebM/Matroska go to the owned lane, except VP8, which no bundled
+  decoder plays and is refused by name.
+* Owned lane, every platform: bounded Rust MP4 and WebM/Matroska demuxers feed rav1d (AV1),
+  OpenH264 (8-bit H.264) and, on macOS, VideoToolbox (H.264, HEVC, VP9, hardware AV1), with
+  Symphonia and libopus audio. Encrypted or compressed Matroska tracks are rejected.
 * Linux: GStreamer `decodebin` pulls bounded byte ranges from that reader through
   `appsrc`; the installed plugins (base, good and libav are recommended by the package)
   decide which codecs play. Output is 48 kHz stereo PCM and NV12/I420 pictures (caps

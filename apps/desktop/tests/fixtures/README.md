@@ -66,3 +66,18 @@ and is embedded only in decoder tests. Generated with FFmpeg 6.1.1:
 ```sh
 ffmpeg -f lavfi -i color=c=blue:s=4096x64:r=1 -frames:v 2 -c:v libx264 -threads 2 -preset ultrafast -crf 30 -pix_fmt yuv420p -movflags +faststart video-wide.mov
 ```
+
+## Synthetic VP9 and AV1 fixtures
+
+`video-vp9-opus.webm`, `video-av1-opus.webm` and `video-av1-aac.mp4` are original
+two-second 320x180/24fps animated test patterns with a 440 Hz stereo tone, one keyframe
+per second. They use the same MIT OR Apache-2.0 license as Serein, contain no account
+media, and are embedded only in decoder tests (probe, WebM demuxer, the owned lane's
+VideoToolbox, rav1d and Opus/AAC paths). Generated with development-only FFmpeg 9.1
+(libvpx-vp9, SVT-AV1 4.3.0, libopus):
+
+```sh
+ffmpeg -f lavfi -i testsrc2=size=320x180:rate=24 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:v libvpx-vp9 -b:v 150k -g 24 -pix_fmt yuv420p -c:a libopus -b:a 24k -ac 2 -map_metadata -1 -fflags +bitexact video-vp9-opus.webm
+ffmpeg -f lavfi -i testsrc2=size=320x180:rate=24 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:v libsvtav1 -preset 8 -crf 45 -g 24 -pix_fmt yuv420p -c:a libopus -b:a 24k -ac 2 -map_metadata -1 -fflags +bitexact video-av1-opus.webm
+ffmpeg -f lavfi -i testsrc2=size=320x180:rate=24 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:v libsvtav1 -preset 8 -crf 45 -g 24 -pix_fmt yuv420p -c:a aac -b:a 48k -ac 2 -map_metadata -1 -fflags +bitexact -movflags +faststart video-av1-aac.mp4
+```

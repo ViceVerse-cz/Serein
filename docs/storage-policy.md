@@ -1787,18 +1787,26 @@ mention transport's 512-KiB payload cap, rate limit and bounded event queue.
 Channel/session changes fence late results; session reset releases the snapshot.
 No author lookup results are persisted and no complete guild directory is fetched.
 
-On macOS, formats rejected by the native decoder can use an installed FFmpeg helper.
-This explicit-playback fallback stages one input (100 MiB maximum) and converted MP4
-in a randomized mode-0700 temporary directory. Conversion has a two-minute deadline,
-a 100 MiB output acceptance limit and an OS-enforced 128 MiB per-file ceiling.
-Cancellation kills/reaps the helper; normal cleanup unlinks both files before playback,
-while the native decoder retains an open descriptor. Forced termination or filesystem
-errors may leave temporary files. No URLs, credentials or media diagnostics reach the
-helper; its file-only demuxing is restricted to MOV/MP4 and Matroska/WebM.
-FFmpeg's own demuxer/codec allocations are additional to the native-player budget;
-its individual allocation requests are capped at 16 MiB and conversion uses two
-codec threads plus one filter thread. The helper is an optional installed process,
-not a bundled decoder or a total-process memory sandbox.
+The owned video lane (bundled decoders for attachments the system decoder cannot play)
+is memory-only as well: no temporary file, helper process or cache. Its WebM/Matroska
+demuxer holds the EBML header, SeekHead, Info and Tracks (at most 1 MiB each, codec
+configuration at most 256 KiB) and, after the first seek, the seek index (at most 4 MiB
+and 65,536 entries; a larger index is ignored and seeks scan Cluster headers instead).
+Media is read one block at a time, at most 16 MiB and 256 laced frames, and each track
+reads through its own cursor, so no packet queue exists; audio blocks are capped at 1 MiB
+before they are read. A file without a recorded duration costs one read of at most 512 KiB
+from its end and, when that holds no video, a walk of at most 65,536 element headers,
+after which the duration is extrapolated from the bytes covered. The MP4 demuxer keeps its
+existing 32 MiB `moov` and 1,500,000-sample bounds. Decoded pictures wait in a queue of at
+most 32 (normally one to three; VideoToolbox holds up to sixteen for B-frame reordering and
+OpenH264 releases its reorder buffer at the end of a stream). rav1d runs at most four
+threads with two frames in flight and refuses pictures above twice the playback surface
+(16,588,800 pixels). Every AV1 sequence header is also held to about 24 MiB per decoder
+frame before decoding (4K as 10-bit 4:2:0 or 8-bit 4:4:4, twice that area only as 8-bit
+4:2:0), which keeps rav1d's reference frames, frames in flight and film-grain copy near
+300 MiB in the worst case; these are decoder allocations beyond the application queues
+and are released with the player. Audio packets are capped at 1 MiB and decoded
+packets at 65,536 frames. The owned lane's process memory has not been measured.
 
 
 ### Application components and private replies (schema 20)

@@ -2349,3 +2349,28 @@ seek latency while a track or a proxied audio file streams, and other platforms.
 in use for other work when the change was rebased onto `main`, so an idle sample there would
 not have been comparable, and the earlier samples were taken against a different base with one
 card fewer in the scene.
+
+## Attachment video owned lane — December 1, 2026
+
+The header probe, lane router and owned decode lane (bundled rav1d, OpenH264, Symphonia and
+libopus behind this repository's MP4 and WebM demuxers) replace the macOS FFmpeg transcode.
+
+`cargo xtask package` on macOS (M5 Pro, macOS 27.2), cold builds, `main` `43b8619c` against this
+branch: package executable 87,927,152 → 89,391,568 bytes (+1,464,416, +1.7%), `Serein.app`
+92,564 → 94,000 KiB, `ditto` zip 61,617,613 → 62,213,707 bytes (+596,094, +1.0%).
+
+Playback, release demo builds (`CARGO_PROFILE_RELEASE_LTO=thin`, 16 codegen units),
+`--demo --demo-video-playing --demo-video-file=<clip>`, one run each, process CPU from
+`ps -o cputime` over 20 s after an 8 s warmup, RSS at the end; display awake. Clips are
+60/30 s FFmpeg `testsrc2` 1920×1080/60 with a 440 Hz tone:
+
+| Clip | `main` | This branch | Lane |
+| --- | --- | --- | --- |
+| H.264 + AAC MP4 | 8.1% CPU, 213 MiB | 7.3% CPU, 163 MiB | system (VideoToolbox, unchanged path) |
+| VP9 + Opus WebM | FFmpeg transcode before playback | 9.2% CPU, 121 MiB | owned (VideoToolbox VP9) |
+| AV1 + Opus WebM | FFmpeg transcode before playback | 11.4% CPU, 175 MiB | owned (VideoToolbox AV1, hardware) |
+
+Single samples on a machine running other builds; the H.264 difference is within noise (an
+earlier `main` sample of the same clip read 16.1%). Three seconds after starting, `main` was
+still converting the VP9 WebM through the locally installed FFmpeg (without FFmpeg it fails);
+this branch was playing it. Software AV1 (rav1d) speed, Linux and Windows were not measured.

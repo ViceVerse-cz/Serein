@@ -80,6 +80,23 @@ The native attachment video adapter also uses **symphonia-codec-aac 0.6.1**
 `assets/licenses/audio/source` and `assets/licenses/audio/PROVENANCE.md`, alongside
 the other Symphonia codecs, and ship through the same package copy step.
 
+Attachment video that the operating system's decoder cannot play is decoded by bundled
+decoders on every platform. AV1 uses **re_rav1d 0.1.3** (BSD-2-Clause), Rerun's crates.io
+release of rav1d, the Rust port of the dav1d decoder (Copyright VideoLAN, dav1d authors and
+Internet Security Research Group); its unmodified `COPYING` is retained in
+`assets/licenses/files/re_rav1d-0.1.3-COPYING` (SHA-256
+`6477f5c0674c89dc9251708a442343449bcb9c14b969b09286eb61d0640b284a`). Its ARM assembly is
+built on aarch64 macOS and Linux; x86-64 and Windows builds use the Rust code paths only,
+so NASM is not required. New resolved dependencies are assert_matches 1.5.0, atomig 0.4.3
+and atomig-macro 0.4.0 (MIT OR Apache-2.0), av-data 0.4.4, byte-slice-cast 1.2.3,
+raw-cpuid 11.6.0, strum 0.26.3 and strum_macros 0.26.4 (MIT), paste 1.0.15
+(MIT OR Apache-2.0), zerocopy 0.7.35 and zerocopy-derive 0.7.35
+(BSD-2-Clause OR Apache-2.0 OR MIT) and to_method 1.1.0 (CC0-1.0); `Cargo.lock` records
+their archive checksums. Software H.264 reuses the bundled **openh264 0.9.8** and Opus the
+bundled **opus2 0.4.0** / libopus described under the voice dependencies below, and the
+other audio codecs the Symphonia Vorbis, FLAC, MP3 and ALAC components already listed
+above. No decoder is downloaded at runtime.
+
 Composer spell checking uses **spellbook 0.4.2** (MPL-2.0), a Hunspell-compatible checker, and
 **whatlang 0.18.0** (MIT) for language detection. The unmodified spellbook source archive and its
 MPL text are in `assets/licenses/files/spellbook-0.4.2.crate` and

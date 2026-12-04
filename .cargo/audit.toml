@@ -26,6 +26,10 @@ ignore = [
     # (DAVE voice). The fix is 5.1.0, which the dalek 2.x crates do not accept yet.
     # Re-check when openmls moves to the dalek 3.x/curve25519-dalek 5 stack.
     "RUSTSEC-2026-0620",
+    # paste is unmaintained (informational, not a vulnerability). It is a compile-time
+    # proc-macro only, reached through re_rav1d (software AV1 for attachments), and adds no
+    # code to the binary. Re-check when re_rav1d drops it or moves to a maintained fork.
+    "RUSTSEC-2024-0436",
 ]
 
 [yanked]
