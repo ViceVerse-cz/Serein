@@ -2380,6 +2380,10 @@ reading-layout-settings-layout = Макет
 # Context: layout_settings
 reading-layout-settings-reset-layout = Сбросить макет
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Столбец значков серверов слева от списка каналов. Сочетание клавиш «Показать/скрыть список серверов» тоже переключает его.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Показывать список серверов
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = Показывать участников на серверах
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = Показывать участников в личных сообщениях

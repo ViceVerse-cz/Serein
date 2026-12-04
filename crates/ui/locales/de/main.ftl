@@ -2352,6 +2352,10 @@ reading-layout-settings-layout = Layout
 # Context: layout_settings
 reading-layout-settings-reset-layout = Layout zurücksetzen
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Die Spalte mit Server-Symbolen links neben der Kanalliste. Das Tastenkürzel „Serverliste umschalten“ schaltet sie ebenfalls.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Serverliste anzeigen
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = Personen auf Servern anzeigen
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = Personen in Direktnachrichten anzeigen

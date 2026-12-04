@@ -84,6 +84,7 @@ pub enum KeybindAction {
 	NextUnreadChannel,
 	PreviousServer,
 	NextServer,
+	ToggleServerList,
 	MarkChannelRead,
 	OpenEmojiPicker,
 	OpenGifPicker,
@@ -106,7 +107,7 @@ pub enum KeybindAction {
 }
 
 impl KeybindAction {
-	pub const ALL: [Self; 31] = [
+	pub const ALL: [Self; 32] = [
 		Self::ShowShortcuts,
 		Self::SwitchConversation,
 		Self::SearchConversation,
@@ -119,6 +120,7 @@ impl KeybindAction {
 		Self::NextUnreadChannel,
 		Self::PreviousServer,
 		Self::NextServer,
+		Self::ToggleServerList,
 		Self::MarkChannelRead,
 		Self::OpenEmojiPicker,
 		Self::OpenGifPicker,
@@ -154,6 +156,7 @@ impl KeybindAction {
 			Self::NextUnreadChannel => "Next Unread Channel",
 			Self::PreviousServer => "Previous Server",
 			Self::NextServer => "Next Server",
+			Self::ToggleServerList => "Toggle Server List",
 			Self::MarkChannelRead => "Mark Channel as Read",
 			Self::OpenEmojiPicker => "Open Emoji Picker",
 			Self::OpenGifPicker => "Open GIF Picker",
@@ -208,6 +211,7 @@ pub struct Keybinds {
 	pub next_unread_channel: KeyChord,
 	pub previous_server: KeyChord,
 	pub next_server: KeyChord,
+	pub toggle_server_list: KeyChord,
 	pub mark_channel_read: KeyChord,
 	/// Unassigned by default: Discord's Ctrl+E is Serein's Inline Code.
 	pub open_emoji_picker: KeyChord,
@@ -311,6 +315,16 @@ impl Default for Keybinds {
 			next_unread_channel: KeyChord::new("ArrowDown", ALT | SHIFT),
 			previous_server: KeyChord::new("ArrowUp", PRIMARY | ALT),
 			next_server: KeyChord::new("ArrowDown", PRIMARY | ALT),
+			// Not Ctrl+Alt+S: on Windows and Linux that is AltGr+S, which types a letter in
+			// some layouts. Cmd+Shift+S is "Save As" in many macOS apps.
+			toggle_server_list: KeyChord::new(
+				"S",
+				if cfg!(target_os = "macos") {
+					PRIMARY | ALT
+				} else {
+					PRIMARY | SHIFT
+				},
+			),
 			mark_channel_read: KeyChord::new("PageDown", SHIFT),
 			open_emoji_picker: KeyChord::new("", 0),
 			open_gif_picker: KeyChord::new("G", PRIMARY),
@@ -351,6 +365,7 @@ impl Keybinds {
 			KeybindAction::NextUnreadChannel => &self.next_unread_channel,
 			KeybindAction::PreviousServer => &self.previous_server,
 			KeybindAction::NextServer => &self.next_server,
+			KeybindAction::ToggleServerList => &self.toggle_server_list,
 			KeybindAction::MarkChannelRead => &self.mark_channel_read,
 			KeybindAction::OpenEmojiPicker => &self.open_emoji_picker,
 			KeybindAction::OpenGifPicker => &self.open_gif_picker,
@@ -387,6 +402,7 @@ impl Keybinds {
 			KeybindAction::NextUnreadChannel => &mut self.next_unread_channel,
 			KeybindAction::PreviousServer => &mut self.previous_server,
 			KeybindAction::NextServer => &mut self.next_server,
+			KeybindAction::ToggleServerList => &mut self.toggle_server_list,
 			KeybindAction::MarkChannelRead => &mut self.mark_channel_read,
 			KeybindAction::OpenEmojiPicker => &mut self.open_emoji_picker,
 			KeybindAction::OpenGifPicker => &mut self.open_gif_picker,

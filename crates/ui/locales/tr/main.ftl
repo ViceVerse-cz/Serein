@@ -2353,6 +2353,10 @@ reading-layout-settings-layout = Düzen
 # Context: layout_settings
 reading-layout-settings-reset-layout = Düzeni sıfırla
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Kanal listesinin solundaki sunucu simgeleri sütunu. Sunucu Listesini Aç/Kapat kısayolu da bunu değiştirir.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Sunucu listesini göster
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = Sunucularda kişileri göster
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = Doğrudan mesajlarda kişileri göster

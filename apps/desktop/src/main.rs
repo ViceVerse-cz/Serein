@@ -2219,6 +2219,12 @@ impl Desktop {
 		if demo && std::env::args().any(|arg| arg == "--demo-native-title-bar") {
 			messaging.native_title_bar_required = true;
 		}
+		// `--demo-hide-server-list`: starts with the server rail hidden, as the setting or the
+		// Toggle Server List shortcut would leave it.
+		#[cfg(feature = "demo")]
+		if demo && std::env::args().any(|arg| arg == "--demo-hide-server-list") {
+			messaging.hide_server_list = true;
+		}
 		// `--demo-call-stream`: the direct-message peer shares a synthetic screen this device is
 		// watching, so the stream stage renders offline without any capture or network.
 		#[cfg(feature = "demo")]
