@@ -305,16 +305,8 @@ impl Session {
 				})
 			}) {
 			self.area = Some(area);
-			self.drive = Drive::Driving {
-				aim: Aim {
-					origin,
-					cursor: origin,
-					target: anywhere(),
-				},
-				hold: Hold::Button { wandered: false },
-			};
+			self.start(origin, anywhere());
 			self.frame = Some(frame);
-			self.bound = true;
 			return;
 		}
 		if self.frame != Some(frame) || !self.bound {
@@ -421,15 +413,27 @@ impl Session {
 		if ui.input(|input| input.pointer.any_down()) {
 			return;
 		}
+		self.start(pos, target);
+	}
+
+	/// A click already released in its own frame latches, as a quick click does. The step an
+	/// earlier drive left unused is dropped, so the new area starts still.
+	fn start(&mut self, origin: Pos2, target: egui::Id) {
+		let hold = if self.middle.down {
+			Hold::Button { wandered: false }
+		} else {
+			Hold::Latched
+		};
 		self.drive = Drive::Driving {
 			aim: Aim {
-				origin: pos,
-				cursor: pos,
+				origin,
+				cursor: origin,
 				target,
 			},
-			hold: Hold::Button { wandered: false },
+			hold,
 		};
 		self.bound = true;
+		self.pending = 0.0;
 	}
 }
 
@@ -528,5 +532,26 @@ mod tests {
 			[false; 2],
 		);
 		assert!(!session.tracking());
+		// A click that comes up in its own frame latches, and the step the ended drive left
+		// unused does not move the list on the press.
+		frame(
+			&mut session,
+			Middle {
+				pressed: Some(origin),
+				down: false,
+			},
+			origin,
+			[true; 2],
+		);
+		let still =
+			egui::scroll_area::State::load(&ctx, area).map(|state| state.clamped_offset().y);
+		assert_eq!(still, moved, "a new press starts still");
+		frame(
+			&mut session,
+			Middle::default(),
+			origin + egui::vec2(0.0, 80.0),
+			[true; 2],
+		);
+		assert!(session.tracking(), "a released click stays latched");
 	}
 }
