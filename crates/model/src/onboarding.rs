@@ -21,12 +21,22 @@ pub struct Features {
 pub struct MemberGate {
 	pub pending: bool,
 	pub flags: u64,
+	/// UTC Unix seconds; None when this observation did not carry it.
+	pub joined_at: Option<i64>,
+}
+/// The signed-in account's checks behind server verification levels; None is unknown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AccountGate {
+	pub email_verified: Option<bool>,
+	pub phone: Option<bool>,
 }
 /// One gateway observation; `None` parts are unknown in this event and keep their old value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GuildGate {
 	pub guild: Id,
 	pub features: Option<Features>,
+	/// Discord's `verification_level`: 0 none … 4 verified phone.
+	pub level: Option<u8>,
 	pub member: Option<MemberGate>,
 }
 

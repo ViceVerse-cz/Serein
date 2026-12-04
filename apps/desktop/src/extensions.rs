@@ -360,7 +360,6 @@ pub struct InstalledExtension {
 	pub preserve_deleted_messages: bool,
 	pub image_sharing: bool,
 	pub rich_presence: Option<Box<extensions::CustomRichPresence>>,
-	pub api_proxy: Option<extensions::ApiProxyConfig>,
 	/// Interface tweaks the granted activation action switched on.
 	pub interface_tweaks: Vec<extensions::InterfaceTweak>,
 	/// Interface tree the granted plugin last returned, replacing the main panes while set.
@@ -636,10 +635,6 @@ impl Stored {
 			sha256: self.sha256.clone(),
 			download_bytes: self.download_bytes,
 			image_sharing: result.as_ref().is_ok_and(|output| output.image_sharing),
-			api_proxy: result
-				.as_ref()
-				.ok()
-				.and_then(|output| output.api_proxy.clone()),
 			rich_presence: result
 				.as_ref()
 				.ok()
@@ -914,9 +909,6 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			{
 				return Err("Installed plugin identity changed".into());
 			}
-			if is_proxy(&stored.package.manifest) != account.is_empty() {
-				return Err("Plugin connection scope changed".into());
-			}
 			if invocation.selected_message.is_some()
 				&& !stored.grants.contains(&Capability::SelectedMessage)
 				|| invocation.composer.is_some() && !stored.grants.contains(&Capability::Composer)
@@ -957,9 +949,6 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			let mut output =
 				extensions::invoke(&stored.package, &invocation).map_err(|e| e.to_string())?;
 			gate.check()?;
-			if output.api_proxy.is_some() && !stored.grants.contains(&Capability::ApiProxy) {
-				return Err("API proxy access was not granted".into());
-			}
 			if output.rich_presence.is_some() && !stored.grants.contains(&Capability::RichPresence)
 			{
 				return Err("Rich presence access was not granted".into());
@@ -1108,7 +1097,6 @@ fn install_stored(
 		return Err("Account extension cleanup is incomplete; reopen Extensions to retry".into());
 	}
 	if stored.package.manifest.kind == ExtensionKind::Plugin
-		&& !is_proxy(&stored.package.manifest)
 		&& !parent.exists()
 		&& count_directories(&root.join("accounts"), MAX_ACCOUNTS * 4 + 1)? >= MAX_ACCOUNTS
 	{
@@ -1164,18 +1152,12 @@ fn validate_grants(manifest: &Manifest, grants: &[Capability]) -> Result<(), Str
 	Ok(())
 }
 
-fn is_proxy(manifest: &Manifest) -> bool {
-	manifest.capabilities.contains(&Capability::ApiProxy)
-}
 fn manifest_scope(
 	root: &Path,
 	manifest: &Manifest,
 	account: Option<&str>,
 ) -> Result<PathBuf, String> {
 	manifest.validate().map_err(|error| error.to_string())?;
-	if is_proxy(manifest) {
-		return Ok(root.join("proxy-plugins"));
-	}
 	if manifest.kind == ExtensionKind::Plugin && account.is_none() {
 		return Err("Select an account before enabling plugins".into());
 	}
@@ -1187,7 +1169,7 @@ fn scope(root: &Path, kind: ExtensionKind, account: Option<&str>) -> Result<Path
 		ExtensionKind::Theme => Ok(root.join("themes")),
 		ExtensionKind::Plugin => match account {
 			Some(account) => Ok(root.join("accounts").join(account_key(account)?)),
-			None => Ok(root.join("proxy-plugins")),
+			None => Err("Select an account before enabling plugins".into()),
 		},
 	}
 }
@@ -1214,10 +1196,7 @@ fn load(
 	gate: &Gate,
 ) -> Result<Vec<InstalledExtension>, String> {
 	cleanup(&root.join("accounts"), MAX_ACCOUNTS * 4 + 1, gate)?;
-	let mut scopes = vec![
-		(root.join("themes"), ExtensionKind::Theme),
-		(root.join("proxy-plugins"), ExtensionKind::Plugin),
-	];
+	let mut scopes = vec![(root.join("themes"), ExtensionKind::Theme)];
 	if let Some(account) = account {
 		scopes.push((
 			scope(root, ExtensionKind::Plugin, Some(account))?,
@@ -1267,11 +1246,7 @@ fn load(
 							"Extension is disabled; cleanup needs retrying".into()
 						}));
 					}
-					if stored.package.manifest.id != id
-						|| stored.package.manifest.kind != kind
-						|| is_proxy(&stored.package.manifest)
-							!= (parent == root.join("proxy-plugins"))
-					{
+					if stored.package.manifest.id != id || stored.package.manifest.kind != kind {
 						return Err("Installed extension identity changed".into());
 					}
 					Ok(stored)
@@ -1318,11 +1293,7 @@ fn load(
 							license: "Unknown".into(),
 							source: "https://github.com/ViceVerse-cz/rustcord".into(),
 							kind,
-							capabilities: if parent == root.join("proxy-plugins") {
-								vec![Capability::ApiProxy]
-							} else {
-								Vec::new()
-							},
+							capabilities: Vec::new(),
 							actions: Vec::new(),
 						},
 						theme: None,
@@ -1333,7 +1304,6 @@ fn load(
 						preserve_deleted_messages: false,
 						image_sharing: false,
 						rich_presence: None,
-						api_proxy: None,
 						interface_tweaks: Vec::new(),
 						interface_ui: None,
 						start_screen: None,
@@ -2074,84 +2044,6 @@ mod tests {
 	}
 
 	#[test]
-	fn proxy_plugins_are_prelogin_global_and_survive_account_logout() {
-		let profile = Profile::new();
-		let root = profile.0.join("extensions");
-		let mut package = extensions::parse_package(include_bytes!(
-			"../../../examples/extensions/packages/message-counter.serein-extension"
-		))
-		.unwrap();
-		assert!(manifest_scope(&root, &package.manifest, None).is_err());
-		package.manifest.id = "api-proxy".into();
-		package.manifest.capabilities = vec![Capability::ApiProxy, Capability::Storage];
-		package.manifest.actions = vec![extensions::Action {
-			id: "settings".into(),
-			label: "Settings".into(),
-			surface: Surface::Panel,
-			icon: None,
-			placement: None,
-			menu: None,
-			toggle: false,
-			icon_on: None,
-			needs_draft: false,
-		}];
-		let installed = enable(
-			&root,
-			source(&profile, &package),
-			package.manifest.capabilities.clone(),
-			None,
-			&gate(),
-		)
-		.unwrap();
-		assert!(installed.error.is_none());
-		let directory = root.join("proxy-plugins/api-proxy");
-		assert!(directory.join("package.json").exists());
-		for account in [None, Some("one"), Some("two")] {
-			assert!(
-				load(&root, account, &gate())
-					.unwrap()
-					.iter()
-					.any(|entry| entry.manifest.id == "api-proxy")
-			);
-		}
-		assert!(
-			run(
-				&root,
-				Job::Invoke {
-					id: "api-proxy".into(),
-					account: "one".into(),
-					invocation: Invocation {
-						action: "settings".into(),
-						..Default::default()
-					}
-				},
-				&gate()
-			)
-			.is_err()
-		);
-		run(
-			&root,
-			Job::Logout {
-				account: "one".into(),
-			},
-			&gate(),
-		)
-		.unwrap();
-		assert!(directory.exists());
-		run(
-			&root,
-			Job::Disable {
-				id: "api-proxy".into(),
-				kind: ExtensionKind::Plugin,
-				account: None,
-			},
-			&gate(),
-		)
-		.unwrap();
-		assert!(!directory.exists());
-	}
-
-	#[test]
 	fn bundled_themes_open_without_installing_and_preserve_preview_intent() {
 		let profile = Profile::new();
 		let root = profile.0.join("extensions");
@@ -2576,10 +2468,7 @@ mod tests {
 		cleanup(&second, MAX_SCOPE_ENTRIES, &gate()).unwrap();
 		assert!(!second.join("plugin").exists());
 		assert!(!second.join("orphan.partial").exists());
-		assert_eq!(
-			scope(&root, ExtensionKind::Plugin, None).unwrap(),
-			root.join("proxy-plugins")
-		);
+		assert!(scope(&root, ExtensionKind::Plugin, None).is_err());
 		assert!(disable(&second, "../outside", &gate()).is_err());
 	}
 

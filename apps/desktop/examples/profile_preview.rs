@@ -689,7 +689,7 @@ fn extension_fixture(
 		.map(std::fs::read)
 		.transpose()?;
 	let bytes: &[u8] = match id {
-		"custom-rpc" | "api-proxy" => external
+		"custom-rpc" => external
 			.as_deref()
 			.ok_or("Set SEREIN_PREVIEW_PACKAGE to the external plugin package")?,
 		"serein-ocean" => {
@@ -728,8 +728,6 @@ fn extension_fixture(
 	let invocation = extensions::Invocation {
 		action: if id == "custom-rpc" {
 			"preview"
-		} else if id == "api-proxy" {
-			"open"
 		} else {
 			"activate"
 		}
@@ -1479,7 +1477,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					ui::design::apply(&cc.egui_ctx);
 				}
 				if let Some(output) = result {
-					if matches!(package.manifest.id.as_str(), "custom-rpc" | "api-proxy") {
+					if package.manifest.id == "custom-rpc" {
 						messaging.extensions.set_entries(vec![ui::ExtensionEntry {
 							description: package.manifest.name.clone(),
 							preview: None,

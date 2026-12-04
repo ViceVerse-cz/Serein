@@ -10,6 +10,7 @@ section-customization = カスタマイズ
 page-account = マイアカウント
 page-profile = プロフィール
 page-general = 一般
+page-network = ネットワーク
 page-appearance = 外観
 page-chat = チャット
 page-messaging-permissions = メッセージの権限
@@ -24,6 +25,7 @@ page-themes = テーマ
 description-account = このデバイスにログインしているDiscordアカウント。
 description-profile = Discordでのプロフィールの表示を設定します。
 description-general = 起動、ウィンドウ、グラフィックスの動作を設定します。
+description-network = このデバイスで Serein 自身の接続に使うプロキシと DPI 回避を設定します。
 description-appearance = テーマ、色、ウィンドウ効果、レイアウト。
 description-chat = メッセージ、メディア、リンク、スクロールの動作。
 description-messaging-permissions = 誰があなたに連絡できるか、メッセージをどう振り分けるかを設定します。
@@ -4528,6 +4530,18 @@ lib-composer-onboarding-rules-pending = チャットを始めるには、この�
 lib-composer-onboarding-incomplete = 参加を完了すると、さらにチャンネルが開放されます。
 # Context: composer
 lib-composer-onboarding-complete = オンボーディングを完了
+# Context: composer
+lib-composer-no-permission = このチャンネルでメッセージを送信する権限がありません。
+# Context: composer
+lib-composer-timed-out = タイムアウト中のため、終了するまでこのサーバーでメッセージを送信できません。
+# Context: composer
+lib-composer-verify-phone = このサーバーでメッセージを送信するには、Discordアカウントで電話番号の認証が必要です。
+# Context: composer
+lib-composer-verify-email = このサーバーでメッセージを送信するには、メールアドレスの認証が必要です。
+# Context: composer
+lib-composer-account-age = このサーバーでメッセージを送信するには、Discordに登録してから{ $minutes }分以上経過している必要があります。
+# Context: composer
+lib-composer-member-age = このサーバーでメッセージを送信するには、メンバーになってから{ $minutes }分以上経過している必要があります。
 profiles-message-placeholder = @{ $user } にメッセージ
 profiles-message-send = メッセージを送信
 profiles-message-open-chat = チャットを開く
@@ -4972,6 +4986,69 @@ group-add-subtitle = このグループに追加するフレンドを選んで�
 group-add-full = このグループは上限の10人に達しています。
 group-add-confirm = フレンドを追加
 
+## Settings > Network
+network-mode-group = 接続
+network-mode-label = 経路
+network-mode-direct = 直接
+network-mode-direct-description = プロキシを使わずに接続します。プロキシの環境変数は無視されます。
+network-mode-system = システムプロキシ
+network-mode-system-description = 環境変数 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY を使用します。PAC ファイルには対応していません。
+network-mode-auto = 自動
+network-mode-auto-description = 起動時に直接接続、DPI 回避、実行中の Cloudflare WARP プロキシの順に試します。
+network-mode-dpi = DPI 回避
+network-mode-dpi-description = TLS ClientHello を分割し、HTTPS で名前解決します。Serein 内だけで動作し、ドライバーや管理者権限は不要です。
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = WARP のローカルプロキシモードを使用します。WARP のプロキシモードはご自身で設定してください。Serein が変更することはありません。
+network-mode-custom = カスタムプロキシ
+network-mode-custom-description = SOCKS5 または HTTP(S) プロキシを使用します。
+network-auto-group = 自動チェック
+network-auto-status = 状態
+network-auto-recheck-action = 再チェック
+network-probe-idle = まだチェックしていません。
+network-probe-checking = Discord への接続方法を確認しています…
+network-probe-direct = 直接接続しました。
+network-probe-dpi = DPI 回避で接続しました（{ $size } B のフラグメント）。
+network-probe-warp = Cloudflare WARP 経由で接続しました。
+network-probe-failed = 確認ではどの経路でも Discord に接続できませんでした。Serein はそれまでの経路を使い続けます（なければ「直接」）。
+network-dpi-group = DPI 回避
+network-dpi-split = TLS ClientHello を分割
+network-dpi-split-description = 最初の TLS ハンドシェイクを 2 つのレコードと TCP セグメントに分けて送信します。一部の SNI フィルターを回避できる場合がありますが、サーバー名は隠せません。
+network-dpi-chunk = 最初のフラグメントのサイズ
+network-dpi-chunk-description = 最初のフラグメントのバイト数（1〜64）。多くのプロバイダーでは 2 B で動作します。
+network-doh-enabled = DNS over HTTPS
+network-doh-description = プロバイダーの DNS の代わりに、暗号化された HTTPS で名前解決します。
+network-doh-url = DNS over HTTPS サーバー
+network-doh-url-description = 空欄にすると Cloudflare (1.1.1.1) を使用します。
+network-proxy-group = プロキシ
+network-proxy-url = プロキシアドレス
+network-warp-url-description = 空欄にすると WARP の既定値 socks5h://127.0.0.1:40000 を使用します。
+network-proxy-url-description = ホストとポートを含む socks5h://、socks5://、http://、https:// のアドレス。ユーザー名とパスワードは下で入力します。
+network-auth-group = プロキシ認証
+network-auth-username = ユーザー名
+network-auth-password = パスワード
+network-auth-save = 認証情報を保存
+network-auth-remove = 認証情報を削除
+network-auth-plain-http = http:// プロキシにはパスワードが暗号化されずに送信されます。暗号化するには https:// を使用してください。
+network-auth-apply-first = 認証情報を保存する前にプロキシアドレスを適用してください。
+network-auth-ready = 認証情報はシステムの資格情報ストアに保存されています。
+network-auth-store-unavailable = システムの資格情報ストアを利用できません。ストアが使えるようになるか認証情報を削除するまで、プロキシ経由のリクエストは一時停止されます。
+network-auth-store-failed = システムの資格情報ストアを更新できませんでした。プロキシ経由のリクエストは一時停止中です。もう一度お試しください。
+network-auth-demo = デモモードでは認証情報の読み込みや保存は行いません。
+network-auth-busy = 現在の認証情報の変更が完了するまでお待ちください。
+network-auth-invalid = ユーザー名はコロンを含まない 1〜256 バイト、パスワードは 1024 バイト以内にしてください。制御文字は使用できません。SOCKS5 ではそれぞれ 255 バイトまでで、パスワードが必須です。
+network-apply = 適用
+network-revert = 元に戻す
+network-isolation-note = この経路を使うのは Serein 自身の接続だけです。他のアプリやシステムのネットワーク設定は変更されません。音声とビデオのメディアは引き続き直接 UDP で送受信されます。
+network-error-too-long = アドレスが長すぎます。
+network-error-chunk = フラグメントサイズは 1〜64 バイトにしてください。
+network-error-proxy-missing = プロキシアドレスを入力してください。
+network-error-proxy-invalid = socks5h://127.0.0.1:1080 のような形式で、パスや認証情報を含めずにプロキシアドレスを入力してください。
+network-error-proxy-scheme = socks5://、socks5h://、http://、https:// のいずれかを使用してください。
+network-error-proxy-port = ポートは 1〜65535 にしてください。
+network-error-doh = DNS over HTTPS サーバーは https:// で始まる必要があります。
+network-error-saved = 保存されたネットワーク設定が無効です。新しい設定を適用するまで Discord へのリクエストは一時停止されます。
+network-error-relay = Serein のローカルプロキシリレーを開始できず、再試行しています。開始されるまで Discord へのリクエストは失敗します。リレーなしで接続するには「直接」を選択してください。
+network-captcha-unavailable = ネットワーク経路がまだ使用できないため、認証ページを開きませんでした。「ネットワーク」設定を確認してから、もう一度お試しください。
 # Context: folded_messages
 timeline-folded-blocked-messages = ブロックしたメッセージ{ $count }件
 # Context: folded_messages
