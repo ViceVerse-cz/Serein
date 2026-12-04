@@ -7657,7 +7657,7 @@ mod composer_tests {
 				|ui| {
 					commands = view.show(ui, state);
 					if let Some(rect) = cover.get() {
-						egui::Area::new(egui::Id::new("cover"))
+						egui::Area::new(egui::Id::unique("cover"))
 							.order(egui::Order::Foreground)
 							.fixed_pos(rect.min)
 							.show(ui.ctx(), |ui| {
