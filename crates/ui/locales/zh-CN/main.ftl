@@ -2423,6 +2423,8 @@ screen-show-cancel = 取消
 screen-show-choose-what-people-in-this-call-can-see = 选择这个通话中其他人能看到什么。
 # Context: show
 screen-show-share-screen = 分享画面
+screen-live-stream-settings = 直播设置
+screen-live-apply = 应用
 # Context: show
 screen-show-share-your-screen = 分享你的画面
 # Context: source_list

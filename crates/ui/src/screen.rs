@@ -11,6 +11,7 @@ use std::borrow::Cow;
 
 pub enum Request {
 	Start(Settings),
+	UpdateQuality { width: u32, height: u32, fps: u32 },
 	Stop,
 }
 
@@ -45,6 +46,8 @@ pub struct ScreenUi {
 	resolution: Resolution,
 	/// Selection the current resolution was chosen for. `None` until sources arrive.
 	quality_for: Option<SourceId>,
+	/// The picker selections to restore if the live dialog closes without applying.
+	previous_quality: Option<(Resolution, u32)>,
 	fps: u32,
 	cursor: bool,
 	audio: bool,
@@ -68,6 +71,7 @@ impl Default for ScreenUi {
 			preview_paused: false,
 			resolution: Resolution::Source,
 			quality_for: None,
+			previous_quality: None,
 			fps: 30,
 			cursor: true,
 			audio: cfg!(target_os = "macos"),
@@ -75,6 +79,20 @@ impl Default for ScreenUi {
 	}
 }
 impl ScreenUi {
+	pub(crate) fn edit_quality(&mut self) {
+		if self.sharing && self.started.is_some() && !self.open {
+			self.previous_quality = Some((self.resolution, self.fps));
+			self.open = true;
+		}
+	}
+
+	pub fn quality_changed(&mut self, height: u32, fps: u32) {
+		if let Some(share) = &mut self.started {
+			share.height = height;
+			share.fps = fps;
+		}
+	}
+
 	pub(crate) fn launch(&mut self, state: &State) {
 		let Some(call) = &state.voice.active else {
 			return;
@@ -199,7 +217,19 @@ impl ScreenUi {
 			self.sharing = false;
 			self.started = None;
 		}
+		if let Some((resolution, fps)) = self.previous_quality
+			&& (!self.open || !self.sharing)
+		{
+			self.previous_quality = None;
+			self.resolution = resolution;
+			self.fps = fps;
+			self.open = false;
+		}
 		if !self.open {
+			return;
+		}
+		if let Some(previous) = self.previous_quality {
+			self.show_live_quality(ctx, previous);
 			return;
 		}
 		let mut cancel = false;
@@ -254,6 +284,46 @@ impl ScreenUi {
 		}
 	}
 
+	fn show_live_quality(&mut self, ctx: &egui::Context, previous: (Resolution, u32)) {
+		let mut cancel = false;
+		let mut apply = false;
+		let response = crate::dialog::Dialog::new(
+			"live-screen-quality",
+			crate::i18n::translate("screen-live-stream-settings"),
+		)
+		.width(520.0)
+		.show(ctx, |dialog| {
+			dialog.scroll(260.0, |ui| self.quality_controls(ui));
+			dialog.footer(|ui| {
+				let changed = previous != (self.resolution, self.fps) && self.settings().is_some();
+				ui.add_enabled_ui(changed, |ui| {
+					apply = crate::dialog::action(
+						ui,
+						"screen-live-apply",
+						crate::dialog::Action::Primary,
+					)
+					.clicked();
+				});
+				cancel =
+					crate::dialog::action(ui, "screen-show-cancel", crate::dialog::Action::Neutral)
+						.clicked();
+			});
+		});
+		if cancel || response.close {
+			(self.resolution, self.fps) = previous;
+		} else if apply && let Some(settings) = self.settings() {
+			self.request = Some(Request::UpdateQuality {
+				width: settings.width,
+				height: settings.height,
+				fps: settings.fps,
+			});
+		} else {
+			return;
+		}
+		self.previous_quality = None;
+		self.open = false;
+	}
+
 	/// Source list, then the capture options Discord exposes without an entitlement.
 	fn body(&mut self, ui: &mut egui::Ui, state: &State) {
 		let colors = crate::design::palette(ui);
@@ -288,8 +358,14 @@ impl ScreenUi {
 			.max_height(196.0)
 			.show(ui, |ui| self.source_list(ui));
 		self.align_quality();
-		let (width, height, refresh) = self.geometry();
 		ui.add_space(14.0);
+		self.quality_controls(ui);
+		self.capture_controls(ui);
+	}
+
+	fn quality_controls(&mut self, ui: &mut egui::Ui) {
+		let colors = crate::design::palette(ui);
+		let (width, height, refresh) = self.geometry();
 		ui.label(crate::design::eyebrow(
 			ui,
 			crate::i18n::translate("screen-body-quality"),
@@ -334,6 +410,10 @@ impl ScreenUi {
 			)
 			.wrap(),
 		);
+	}
+
+	fn capture_controls(&mut self, ui: &mut egui::Ui) {
+		let colors = crate::design::palette(ui);
 		ui.add_space(10.0);
 		crate::design::switch(
 			ui,

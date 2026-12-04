@@ -102,7 +102,7 @@ struct Flags {
 	next_frame: Instant,
 	interval: Duration,
 	/// The selected quality: a source over the sharing budget is fitted into it.
-	settings: CaptureSettings,
+	quality: tokio::sync::watch::Receiver<CaptureSettings>,
 }
 
 struct Handler(Flags);
@@ -125,6 +125,12 @@ impl GraphicsCaptureApiHandler for Handler {
 			return Ok(());
 		}
 		let now = Instant::now();
+		let settings = *self.0.quality.borrow_and_update();
+		let interval = Duration::from_secs_f64(1.0 / f64::from(settings.fps));
+		if interval != self.0.interval {
+			self.0.interval = interval;
+			self.0.next_frame = now;
+		}
 		if now + Duration::from_millis(2) < self.0.next_frame
 			|| self.0.pending.swap(true, Ordering::AcqRel)
 		{
@@ -165,7 +171,7 @@ impl GraphicsCaptureApiHandler for Handler {
 		// displays, or a 4K window whose border and title bar push its rectangle past the
 		// budget — is fitted into the selected quality as it is copied out, so the queue, the
 		// local preview and the encoder keep that bound instead of the share failing.
-		let (picture_width, picture_height) = shared_picture(self.0.settings, width, height);
+		let (picture_width, picture_height) = shared_picture(settings, width, height);
 		let data = if (picture_width, picture_height) == (width, height) {
 			let Some(data_len) = row_bytes.checked_mul(height as usize) else {
 				self.0.stop.store(true, Ordering::Release);
@@ -225,6 +231,7 @@ impl Capture {
 	#[allow(clippy::too_many_arguments)] // One capture's output, stop, readiness, audio and consent flags.
 	pub(crate) fn start(
 		settings: CaptureSettings,
+		quality: tokio::sync::watch::Receiver<CaptureSettings>,
 		frames: SyncSender<RawFrame>,
 		audio: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
 		stop: Arc<AtomicBool>,
@@ -251,7 +258,15 @@ impl Capture {
 					.into_iter()
 					.find(|monitor| monitor_id(monitor) == id)
 					.ok_or("Selected display is no longer available")?;
-				start_item(settings, monitor, frames, stop.clone(), pending, cancel)
+				start_item(
+					settings,
+					quality,
+					monitor,
+					frames,
+					stop.clone(),
+					pending,
+					cancel,
+				)
 			}
 			SourceId::Window(id) => {
 				let window = Window::enumerate()
@@ -260,7 +275,15 @@ impl Capture {
 					.find(|window| window_id(window) == id)
 					.ok_or("Selected window is no longer available")?;
 				window_process = window.process_id().ok();
-				start_item(settings, window, frames, stop.clone(), pending, cancel)
+				start_item(
+					settings,
+					quality,
+					window,
+					frames,
+					stop.clone(),
+					pending,
+					cancel,
+				)
 			}
 			#[allow(unreachable_patterns)] // Portal may be absent from platform-scoped models.
 			_ => return Err("The desktop screen picker is available only on Linux".into()),
@@ -343,6 +366,7 @@ fn shared_picture(settings: CaptureSettings, width: u32, height: u32) -> (u32, u
 #[allow(clippy::too_many_arguments)] // One capture's stop, readiness, audio and cancellation flags.
 fn start_item<T>(
 	settings: CaptureSettings,
+	quality: tokio::sync::watch::Receiver<CaptureSettings>,
 	item: T,
 	frames: SyncSender<RawFrame>,
 	stop: Arc<AtomicBool>,
@@ -372,7 +396,7 @@ where
 		pending,
 		next_frame: Instant::now(),
 		interval: Duration::from_secs_f64(1.0 / f64::from(settings.fps)),
-		settings,
+		quality,
 	};
 	let cursor =
 		if settings.cursor && GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false) {

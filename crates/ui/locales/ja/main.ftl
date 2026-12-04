@@ -2331,6 +2331,8 @@ screen-show-cancel = キャンセル
 screen-show-choose-what-people-in-this-call-can-see = この通話に参加している人に表示できる内容を選択します。
 # Context: show
 screen-show-share-screen = 画面共有
+screen-live-stream-settings = 配信設定
+screen-live-apply = 適用
 # Context: show
 screen-show-share-your-screen = 画面を共有する
 # Context: source_list

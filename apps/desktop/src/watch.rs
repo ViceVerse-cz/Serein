@@ -2,6 +2,7 @@
 //! explicit click; frames are decoded off the render thread and never written to disk.
 use crate::gpu_video::Wake;
 use client_core::{Command, Event, State, screen, voice};
+use diagnostics::{Category, Level};
 use discord_voice::{Identity, Status};
 use eframe::egui;
 use model::Id;
@@ -13,6 +14,8 @@ use tokio::{runtime::Runtime, sync::watch, task::JoinHandle};
 use zeroize::Zeroizing;
 
 const SIGNAL_TIMEOUT: Duration = Duration::from_secs(30);
+const FIRST_PICTURE_TIMEOUT: Duration = Duration::from_secs(30);
+const WAITING_FOR_VIDEO: &str = "Stream secured · waiting for video";
 // Eight UHD YUV pictures plus the displayed picture fit without increasing the item bound.
 const DECODED_BUDGET: usize = 128 * 1024 * 1024;
 
@@ -147,6 +150,7 @@ struct Live {
 	events: watch::Receiver<Option<Notice>>,
 	frames: Arc<Mutex<Scheduled>>,
 	wake: Wake,
+	first_picture_deadline: Option<Instant>,
 }
 
 /// Stores the streamer's pictures and asks for a frame when the next one is due. Only the
@@ -363,6 +367,16 @@ impl Watch {
 			}
 		}
 		if let Some((level, message)) = self.ended.take() {
+			diagnostics::record_fields(
+				Category::Voice,
+				if level == ui::design::Level::Info {
+					Level::Info
+				} else {
+					Level::Warn
+				},
+				"stream_watch_ended",
+				&[("reason", message.into())],
+			);
 			let context = self.context();
 			self.stop();
 			self.status = message;
@@ -441,6 +455,7 @@ impl Watch {
 				started: Instant::now(),
 			});
 			self.status = "Requesting the stream…";
+			diagnostics::record(Category::Voice, Level::Debug, "stream_watch_requested");
 			command = Some(Command::Voice(voice::Command::WatchStream {
 				channel,
 				request,
@@ -470,12 +485,19 @@ impl Watch {
 			}
 		}
 		if let Some(live) = &mut self.live {
-			match *live.events.borrow_and_update() {
-				Some(Notice::Status(status)) => self.status = status,
-				Some(Notice::Failed(error)) => {
-					self.ended = Some((ui::design::Level::Warning, error));
+			if live.events.has_changed().unwrap_or(true) {
+				match *live.events.borrow_and_update() {
+					Some(Notice::Status(status)) => {
+						self.status = status;
+						live.first_picture_deadline = (status == WAITING_FOR_VIDEO
+							&& view.texture.is_none())
+						.then(|| Instant::now() + FIRST_PICTURE_TIMEOUT);
+					}
+					Some(Notice::Failed(error)) => {
+						self.ended = Some((ui::design::Level::Warning, error));
+					}
+					None => {}
 				}
-				None => {}
 			}
 			if live.task.is_finished() && self.ended.is_none() {
 				self.ended = Some((ui::design::Level::Warning, "The stream connection ended"));
@@ -493,8 +515,26 @@ impl Watch {
 					&& let Some(texture) =
 						self.texture.upload(ctx, "remote-stream", picture.borrow())
 				{
+					if view.texture.is_none() {
+						diagnostics::record(Category::Voice, Level::Debug, "stream_first_picture");
+					}
 					view.texture = Some(texture);
+					live.first_picture_deadline = None;
 					self.status = "Watching the stream";
+				}
+			}
+			if let Some(deadline) = live.first_picture_deadline
+				&& self.ended.is_none()
+			{
+				let remaining = deadline.saturating_duration_since(Instant::now());
+				if remaining.is_zero() {
+					self.ended = Some((
+						ui::design::Level::Warning,
+						"No video arrived from the stream. Try watching again.",
+					));
+					ctx.request_repaint();
+				} else {
+					ctx.request_repaint_after(remaining);
 				}
 			}
 		} else {
@@ -540,7 +580,14 @@ impl Watch {
 						Status::Discovering => "Checking the stream network…",
 						Status::TransportReady | Status::Securing => "Securing the stream…",
 						Status::WaitingForPeer => "Waiting for the streamer…",
-						Status::Ready { .. } => "Stream secured · waiting for video",
+						Status::Ready { .. } => {
+							diagnostics::record(
+								Category::Voice,
+								Level::Debug,
+								"stream_watch_secured",
+							);
+							WAITING_FOR_VIDEO
+						}
 						Status::RemoteAudio
 						| Status::Speaking(_)
 						| Status::CameraAvailable(_)
@@ -565,6 +612,7 @@ impl Watch {
 			events,
 			frames,
 			wake: pictures,
+			first_picture_deadline: None,
 		});
 		Ok(())
 	}
@@ -615,6 +663,7 @@ impl Watch {
 			events: watch::channel(None).1,
 			frames,
 			wake,
+			first_picture_deadline: None,
 		});
 	}
 }
@@ -726,6 +775,7 @@ mod tests {
 					events,
 					frames: Arc::new(Mutex::new(Scheduled::default())),
 					wake: Wake::new(&ctx, None),
+					first_picture_deadline: None,
 				}),
 				ended: None,
 				sequence: 0,
@@ -762,6 +812,59 @@ mod tests {
 			));
 			assert!(watch.live.is_none());
 		}
+	}
+
+	#[test]
+	fn secured_watch_without_a_picture_releases_its_slot_for_retry() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		let mut state = test_support::voice_demo_state();
+		state.demo = false;
+		state.watch_stream(Id(3)).unwrap();
+		let call = state.voice.active.as_ref().unwrap();
+		let context = Context {
+			generation: state.generation,
+			channel: call.channel,
+			request: call.request,
+			stream_request: 2,
+			streamer: Id(3),
+		};
+		let mut ui = ui::MessagingUi::default();
+		let ctx = egui::Context::default();
+		let (send, events) = watch::channel(None);
+		let mut watch = Watch::default();
+		watch.live = Some(Live {
+			context,
+			task: runtime.spawn(std::future::pending()),
+			events,
+			frames: Arc::new(Mutex::new(Scheduled::default())),
+			wake: Wake::new(&ctx, None),
+			first_picture_deadline: None,
+		});
+		send.send_replace(Some(Notice::Status(WAITING_FOR_VIDEO)));
+		assert!(
+			watch
+				.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None)
+				.is_none()
+		);
+		let deadline = &mut watch.live.as_mut().unwrap().first_picture_deadline;
+		assert!(deadline.is_some());
+		*deadline = Some(Instant::now());
+		assert!(
+			watch
+				.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None)
+				.is_none()
+		);
+		assert!(matches!(
+			watch.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None),
+			Some(Command::Voice(voice::Command::StopWatching {
+				stream_request: 2,
+				..
+			}))
+		));
+		assert!(state.voice.active.as_ref().unwrap().watching[0].is_none());
+		assert!(state.watch_stream(Id(3)).is_some());
 	}
 
 	fn frame(width: u32, height: u32, data: &[u8]) -> discord_voice::RemoteFrame<'_> {

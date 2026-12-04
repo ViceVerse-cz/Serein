@@ -438,6 +438,15 @@ impl Screen {
 						self.toast = Some((ui::design::Level::Error, self.status.clone()));
 					}
 				}
+				ui::screen::Request::UpdateQuality { width, height, fps } => {
+					if let Some(live) = &self.live
+						&& ui.screen.context == call_context
+						&& live.worker.captured()
+						&& live.worker.update_quality(width, height, fps)
+					{
+						ui.screen.quality_changed(height, fps);
+					}
+				}
 				ui::screen::Request::Stop => {
 					// Discord cues the end of this device's own share, like its start.
 					let cue = model::notification_preferences::Sound::ScreenShareOff;

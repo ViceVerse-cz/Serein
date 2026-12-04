@@ -1342,6 +1342,25 @@ fn invalidate_stream(video: &mut Option<crate::screen::Video>, audio: &mut Optio
 	}
 }
 
+fn screen_video_announcement(
+	video: &crate::screen::Video,
+	audio: u32,
+	ssrc: u32,
+	rtx: u32,
+) -> Value {
+	json!({
+		"op": 12,
+		"d": {
+			"audio_ssrc": audio, "video_ssrc": ssrc, "rtx_ssrc": rtx,
+			"streams": [{
+				"type": "video", "rid": "100", "ssrc": ssrc, "active": true, "quality": 100,
+				"rtx_ssrc": rtx, "max_bitrate": video.max_bitrate, "max_framerate": video.settings.fps,
+				"max_resolution": {"type": "fixed", "width": video.settings.width, "height": video.settings.height}
+			}]
+		}
+	})
+}
+
 /// Send one unofficial Discord Go Live H.264 stream on its own voice gateway.
 ///
 /// `credentials.guild` is the stream RTC server ID and `credentials.channel` is
@@ -1652,8 +1671,7 @@ async fn run_stream_inner(
 					invalidate_stream(&mut video, &mut share_audio);
 					if let Some(video)=&video {
 						if let Some(event)=soundshare_announcement(&mut share_audio,audio_ssrc) {json_send(&mut ws,event).await?;}
-						let streams=json!([{"type":"video","rid":"100","ssrc":video_ssrc,"active":true,"quality":100,"rtx_ssrc":rtx_ssrc,"max_bitrate":video.max_bitrate,"max_framerate":video.settings.fps,"max_resolution":{"type":"fixed","width":video.settings.width,"height":video.settings.height}}]);
-						json_send(&mut ws,json!({"op":12,"d":{"audio_ssrc":audio_ssrc,"video_ssrc":video_ssrc,"rtx_ssrc":rtx_ssrc,"streams":streams}})).await?;
+						json_send(&mut ws,screen_video_announcement(video,audio_ssrc,video_ssrc,rtx_ssrc)).await?;
 						awaiting_keyframe=true;video.keyframe.store(true, Ordering::Release); video.ready.store(true, Ordering::Release);
 					} else {
 						json_send(&mut ws,json!({"op":12,"d":{"audio_ssrc":audio_ssrc,"video_ssrc":0,"rtx_ssrc":0,"streams":[]}})).await?;
@@ -1785,6 +1803,17 @@ async fn run_stream_inner(
 				if frame.data.len()>2*1024*1024 {return Err("Encoded stream frame exceeds the sharing limit");}
 				let secure=announced&&dave.ready&&dave.session.is_ready()&&!dave.transitioning()&&encryption.is_some()&&!discovering&&video.as_ref().is_some_and(|video|video.ready.load(Ordering::Acquire));
 				if !secure {awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);continue;}
+				if let Some(video)=&mut video && let Some(settings)=frame.settings && settings!=video.settings {
+					// Keep the same socket, RTP clock and encryption session. Only a keyframe can
+					// start the new picture size, and repairs for the old size are now obsolete.
+					if !frame.keyframe {video.keyframe.store(true,Ordering::Release);continue;}
+					history.clear();
+					video.settings=settings;
+					video.max_bitrate=crate::screen::maximum_bitrate(settings);
+					rate.set_maximum(video.max_bitrate);
+					video.bitrate.store(rate.target,Ordering::Release);
+					json_send(&mut ws,screen_video_announcement(video,audio_ssrc,video_ssrc,rtx_ssrc)).await?;
+				}
 				if awaiting_keyframe && !frame.keyframe {continue;}
 				let start=metrics.start();
 				let normalized=crate::video_sps::normalize(&frame.data)?;

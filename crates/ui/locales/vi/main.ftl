@@ -2468,6 +2468,8 @@ screen-show-cancel = Hủy bỏ
 screen-show-choose-what-people-in-this-call-can-see = Chọn những gì mọi người trong cuộc gọi này có thể nhìn thấy.
 # Context: show
 screen-show-share-screen = Chia sẻ màn hình
+screen-live-stream-settings = Cài đặt buổi phát
+screen-live-apply = Áp dụng
 # Context: show
 screen-show-share-your-screen = Chia sẻ màn hình của bạn
 # Context: source_list

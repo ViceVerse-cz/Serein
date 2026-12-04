@@ -54,6 +54,8 @@ pub struct EncodedFrame {
 	pub data: Vec<u8>,
 	pub timestamp: u32,
 	pub keyframe: bool,
+	/// Settings of this picture when capture supports changing quality in place.
+	pub settings: Option<Settings>,
 }
 
 /// Longest system-audio chunk accepted from the OS: 100 ms of 48 kHz stereo.
@@ -140,6 +142,8 @@ pub struct Worker {
 	status: Arc<Mutex<&'static str>>,
 	preview_visible: Arc<AtomicBool>,
 	captured: Arc<AtomicBool>,
+	#[cfg(target_os = "windows")]
+	quality: tokio::sync::watch::Sender<Settings>,
 }
 
 impl Worker {
@@ -155,14 +159,7 @@ impl Worker {
 		let audio_epoch = Arc::new(AtomicU64::new(0));
 		let worker_audio_epoch = audio_epoch.clone();
 		let keyframe = Arc::new(AtomicBool::new(true));
-		let max_bitrate = settings.bit_rate();
-		#[cfg(target_os = "windows")]
-		let max_bitrate = capped_bitrate(
-			max_bitrate,
-			std::env::var("SEREIN_SCREEN_MAX_BITRATE_KBPS")
-				.ok()
-				.as_deref(),
-		);
+		let max_bitrate = maximum_bitrate(settings);
 		let bitrate = Arc::new(AtomicU32::new(max_bitrate));
 		let worker_bitrate = bitrate.clone();
 		let preview = Arc::new(Mutex::new(None));
@@ -186,6 +183,8 @@ impl Worker {
 		};
 		let (worker_stop, worker_ready, worker_keyframe) =
 			(stop.clone(), ready.clone(), keyframe.clone());
+		#[cfg(target_os = "windows")]
+		let (quality, worker_quality) = tokio::sync::watch::channel(settings);
 		let teardown = crate::teardown::Thread::start();
 		std::thread::Builder::new()
 			.name("screen-encoder".into())
@@ -215,6 +214,8 @@ impl Worker {
 				#[cfg(not(target_os = "linux"))]
 				let result = encode_loop(
 					settings,
+					#[cfg(target_os = "windows")]
+					worker_quality,
 					worker_stop,
 					worker_ready,
 					worker_keyframe,
@@ -250,6 +251,8 @@ impl Worker {
 				status,
 				preview_visible,
 				captured,
+				#[cfg(target_os = "windows")]
+				quality,
 			},
 			Video {
 				settings,
@@ -262,6 +265,24 @@ impl Worker {
 				audio_epoch,
 			},
 		))
+	}
+
+	pub fn update_quality(&self, width: u32, height: u32, fps: u32) -> bool {
+		#[cfg(target_os = "windows")]
+		{
+			let settings = Settings {
+				width,
+				height,
+				fps,
+				..*self.quality.borrow()
+			};
+			settings.valid() && self.quality.send(settings).is_ok()
+		}
+		#[cfg(not(target_os = "windows"))]
+		{
+			let _ = (width, height, fps);
+			false
+		}
 	}
 
 	pub fn set_preview_visible(&self, visible: bool) {
@@ -297,6 +318,18 @@ impl Worker {
 	}
 }
 
+pub(crate) fn maximum_bitrate(settings: Settings) -> u32 {
+	#[cfg(target_os = "windows")]
+	return capped_bitrate(
+		settings.bit_rate(),
+		std::env::var("SEREIN_SCREEN_MAX_BITRATE_KBPS")
+			.ok()
+			.as_deref(),
+	);
+	#[cfg(not(target_os = "windows"))]
+	settings.bit_rate()
+}
+
 impl Drop for Worker {
 	fn drop(&mut self) {
 		self.ready.store(false, Ordering::Release);
@@ -317,6 +350,7 @@ fn capped_bitrate(preset: u32, kbps: Option<&str>) -> u32 {
 #[allow(clippy::too_many_arguments)] // Media outputs of one explicitly started capture.
 fn encode_loop(
 	settings: Settings,
+	#[cfg(target_os = "windows")] mut quality: tokio::sync::watch::Receiver<Settings>,
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
 	keyframe: Arc<AtomicBool>,
@@ -340,6 +374,7 @@ fn encode_loop(
 	#[cfg(target_os = "windows")]
 	let _native = capture::Capture::start(
 		settings,
+		quality.clone(),
 		raw_send,
 		audio,
 		capture_stop.clone(),
@@ -360,6 +395,8 @@ fn encode_loop(
 		stop.clone(),
 	)?;
 	let mut encoding = None;
+	#[cfg(target_os = "windows")]
+	let mut settings = settings;
 	let mut first_frame_deadline = Some(Instant::now() + Duration::from_secs(15));
 	#[cfg(not(target_os = "windows"))]
 	let mut next_frame = Instant::now();
@@ -399,6 +436,15 @@ fn encode_loop(
 			break;
 		}
 		let now = Instant::now();
+		#[cfg(target_os = "windows")]
+		{
+			let chosen = *quality.borrow_and_update();
+			if chosen != settings {
+				settings = chosen;
+				encoding = None;
+				keyframe.store(true, Ordering::Release);
+			}
+		}
 		let visible = preview_visible.load(Ordering::Acquire);
 		let resumed = visible && !preview_shown;
 		preview_shown = visible;
@@ -504,6 +550,7 @@ fn encode_loop(
 			// A slow encode delays delivery without changing the picture's media timestamp.
 			timestamp: (now.duration_since(origin).as_micros() * 90 / 1000) as u32,
 			keyframe: is_keyframe,
+			settings: cfg!(target_os = "windows").then_some(settings),
 		};
 		if send.try_send(frame).is_err() {
 			keyframe.store(true, Ordering::Release);
@@ -886,6 +933,15 @@ mod tests {
 		})
 		.unwrap();
 		assert_eq!(preview.as_raw(), &[3, 2, 1, 255, 6, 5, 4, 255]);
+		#[cfg(target_os = "windows")]
+		let (quality, changes) = tokio::sync::watch::channel(Settings {
+			source: SourceId::Window(1),
+			width: 1920,
+			height: 1080,
+			fps: 60,
+			cursor: false,
+			audio: true,
+		});
 		let worker = Worker {
 			stop: Arc::new(AtomicBool::new(false)),
 			ready: Arc::new(AtomicBool::new(false)),
@@ -895,7 +951,21 @@ mod tests {
 			status: Arc::new(Mutex::new("")),
 			preview_visible: Arc::new(AtomicBool::new(true)),
 			captured: Arc::new(AtomicBool::new(false)),
+			#[cfg(target_os = "windows")]
+			quality,
 		};
+		#[cfg(target_os = "windows")]
+		{
+			assert!(worker.update_quality(1280, 720, 30));
+			assert!(!worker.update_quality(1281, 720, 30));
+			let settings = *changes.borrow();
+			assert_eq!(
+				(settings.width, settings.height, settings.fps),
+				(1280, 720, 30)
+			);
+			assert_eq!(settings.source, SourceId::Window(1));
+			assert!(settings.audio && !settings.cursor);
+		}
 		assert!(worker.take_preview().is_some());
 		assert!(worker.take_preview().is_none());
 		assert!(!worker.ready.load(Ordering::Acquire));
