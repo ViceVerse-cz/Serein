@@ -4775,9 +4775,13 @@ impl MessagingUi {
                                 state.status = "Formatting will not fit. Shorten this message or free draft space.";
                             }
                         }
-                        // The text edit would cut a middle-click paste at the limit without a word.
+                        // The text edit would cut a middle-click paste at the limit without a word,
+                        // so text that can be attached goes the Ctrl+V way, as `message.txt`.
+                        // Elsewhere the edit keeps it where the click landed, cut as Ctrl+V cuts it.
                         // Pasting is never allowed while editing, so the limit has the prefix room.
                         if paste_allowed
+                            && can_attach
+                            && state.freshness != Freshness::Unavailable
                             && let Some(text) = composer_text::oversized_middle_paste(
                                 ctx,
                                 composer_id,
@@ -7752,6 +7756,14 @@ mod composer_tests {
 		let draft = &state.drafts[&channel];
 		assert_eq!(draft.matches("y\n").count(), room / 2, "{draft:?}");
 		assert!(!draft.contains('\r'));
+		// Offline the worker could not attach it, and the composer may lack focus for the text
+		// it hands back, so the edit keeps the paste where it landed.
+		state.gateway_connected = false;
+		state.drafts.insert(channel, String::new());
+		let limit = state.content_limit() + model::message_options::PREFIX_ALLOWANCE;
+		frame(&mut view, &mut state, middle("z".repeat(limit + 1)));
+		assert!(view.attachment_paste_requested.is_none());
+		assert!(state.drafts[&channel].starts_with('z'));
 		assert!(
 			!commands
 				.iter()
