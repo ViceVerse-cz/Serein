@@ -3575,6 +3575,11 @@ mod tests {
 								assert!(gates.is_empty());
 								"onboarding"
 							}
+							// The synthetic READY user names neither, so both stay unknown.
+							Event::Onboarding(client_core::onboarding::Event::Account(account)) => {
+								assert_eq!(account, Default::default());
+								return Ok(());
+							}
 							Event::UserAction(client_core::user_actions::Event::FriendsSince {
 								entries,
 								replace,
