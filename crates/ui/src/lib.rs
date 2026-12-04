@@ -888,7 +888,10 @@ impl MessagingUi {
 	/// Text entry suppresses held keys, but a held mouse button is never typing. A chord held
 	/// last frame keeps holding under extra modifiers (Alt+Tab); any other press, including one
 	/// during the release delay, must match its chord exactly. A frame this was not asked in,
-	/// such as one outside a call, may have hidden a release, so it ends every hold.
+	/// such as one outside a call, may have hidden a release, so it ends every hold. As in the
+	/// global poller, a chord of another global action on the same key with more modifiers
+	/// takes over while it matches, so Ctrl over a held push-to-mute button hands over to a
+	/// Ctrl+button push-to-talk.
 	fn voice_hold_down(&mut self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
 		let slot = usize::from(action == model::KeybindAction::PushToMute);
 		let frame = ctx.cumulative_frame_nr();
@@ -903,11 +906,23 @@ impl MessagingUi {
 			if !input.raw.focused {
 				return Vec::new();
 			}
+			let outranked = |chord: &model::KeyChord| {
+				model::KeybindAction::ALL
+					.into_iter()
+					.filter(|other| *other != action && other.is_global())
+					.flat_map(|other| self.keybinds.chords(other))
+					.any(|other| {
+						other.key == chord.key
+							&& other.modifiers.count_ones() > chord.modifiers.count_ones()
+							&& crate::keybinds::down(input, other, false)
+					})
+			};
 			self.keybinds
 				.chords(action)
 				.filter(|chord| {
 					(!wants_keyboard || model::keybinds::is_mouse_button(&chord.key))
 						&& crate::keybinds::down(input, chord, previous.contains(chord))
+						&& !outranked(chord)
 				})
 				.cloned()
 				.collect()
@@ -7883,6 +7898,7 @@ mod composer_tests {
 			})
 			.into();
 		let ctx = egui::Context::default();
+		let mute = std::cell::Cell::new(false);
 		let frame = |view: &mut MessagingUi, modifiers, keys: &[(egui::Key, bool)]| {
 			let mut events = vec![egui::Event::ModifiersChanged(modifiers)];
 			events.extend(keys.iter().map(|&(key, pressed)| egui::Event::Key {
@@ -7899,7 +7915,10 @@ mod composer_tests {
 					events,
 					..Default::default()
 				},
-				|ui| down = view.push_to_talk_down(ui.ctx()),
+				|ui| {
+					down = view.push_to_talk_down(ui.ctx());
+					mute.set(view.push_to_mute_down(ui.ctx()));
+				},
 			)
 			.drop_without_applying_deltas();
 			down
@@ -7943,6 +7962,16 @@ mod composer_tests {
 		)
 		.drop_without_applying_deltas();
 		assert!(!frame(&mut view, alt, &[(V, true)]));
+		// Ctrl over a held push-to-mute V hands over to Ctrl+V push-to-talk, as the poller does,
+		// and back once Ctrl is released.
+		view.keybinds.custom.clear();
+		view.keybinds.push_to_mute = model::KeyChord::new("V", 0);
+		view.keybinds.push_to_talk = model::KeyChord::new("V", model::keybinds::CTRL);
+		let ctrl = egui::Modifiers::CTRL;
+		assert!(!frame(&mut view, none, &[(V, false)]));
+		assert!(!frame(&mut view, none, &[(V, true)]) && mute.get());
+		assert!(frame(&mut view, ctrl, &[]) && !mute.get());
+		assert!(!frame(&mut view, none, &[]) && mute.get());
 	}
 
 	#[test]
