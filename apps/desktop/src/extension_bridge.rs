@@ -708,6 +708,7 @@ impl Bridge {
 			.as_ref()
 			.filter(|_| state.demo || state.auth == client_core::auth::AuthState::Authenticated)
 			.map(|u| u.id.0.to_string());
+		let mut live_theme_watcher_error = None;
 		if self.host.is_none() {
 			let root = if demo {
 				Some(std::env::temp_dir().join("serein-extension-demo"))
@@ -726,7 +727,7 @@ impl Bridge {
 			if !demo {
 				match LiveThemeWatcher::new(&root, ctx.clone()) {
 					Ok(watcher) => self.live_theme_watcher = Some(watcher),
-					Err(error) => messaging.extensions.report_error(error),
+					Err(error) => live_theme_watcher_error = Some(error),
 				}
 			}
 			self.start_screen = crate::extension_start_screen::DeviceStartScreen::load(&root, ctx);
@@ -783,6 +784,9 @@ impl Bridge {
 				messaging,
 			);
 			self.entries(messaging);
+		}
+		if let Some(error) = live_theme_watcher_error {
+			messaging.extensions.report_error(error);
 		}
 		if self.pending.values().any(|pending| {
 			pending
