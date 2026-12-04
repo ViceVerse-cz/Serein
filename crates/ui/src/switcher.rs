@@ -852,7 +852,7 @@ mod tests {
 		let mut switcher = Switcher::default();
 		let mut avatars = Avatars::default();
 		switcher.open(&ctx);
-		let mut frame = |events, target: &mut Option<Target>| {
+		let mut frame = |events, switcher: &mut Switcher, target: &mut Option<Target>| {
 			let output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
@@ -867,13 +867,14 @@ mod tests {
 			output.drop_without_applying_deltas();
 		};
 		let mut target = None;
-		frame(vec![], &mut target);
+		frame(vec![], &mut switcher, &mut target);
 		assert!(!candidates(&state, &switcher.query).is_empty());
 		frame(
 			vec![egui::Event::Ime(egui::ImeEvent::Preedit {
 				text: "Ž".into(),
 				active_range_chars: None,
 			})],
+			&mut switcher,
 			&mut target,
 		);
 		assert!(switcher.composing);
@@ -886,7 +887,11 @@ mod tests {
 		] {
 			switcher.composing = true;
 			let mut target = None;
-			frame(vec![dismissal, key(egui::Key::Enter)], &mut target);
+			frame(
+				vec![dismissal, key(egui::Key::Enter)],
+				&mut switcher,
+				&mut target,
+			);
 			assert!(
 				target.is_none() && switcher.is_open(),
 				"the frame ending a composition must swallow Enter, not open a result"
