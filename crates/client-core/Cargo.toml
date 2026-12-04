@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 model.workspace = true
+serde.workspace = true
 session-cache.workspace = true
 zeroize.workspace = true
 thiserror.workspace = true

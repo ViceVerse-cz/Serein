@@ -1,5 +1,6 @@
 //! A bounded page of active forum posts fetched on demand, mirroring the archive page budget.
 use crate::{Channel, EmbedMedia, Id, Reaction, ReactionEmoji};
+use serde::{Deserialize, Serialize};
 
 pub const PAGE_SIZE: usize = 25;
 pub const MAX_BYTES: usize = 64 * 1024;
@@ -12,7 +13,7 @@ pub const MAX_APPLIED_TAGS: usize = 5;
 pub const MAX_TAG_NAME: usize = 50;
 
 /// One tag a forum or media channel offers its posts.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tag {
 	pub id: Id,
 	pub name: String,
@@ -24,7 +25,7 @@ pub struct Tag {
 }
 
 /// How a forum lays out its posts by default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Layout {
 	#[default]
 	List,
@@ -32,7 +33,7 @@ pub enum Layout {
 }
 
 /// Which posts a forum lists first by default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Sort {
 	#[default]
 	Activity,
@@ -41,7 +42,7 @@ pub enum Sort {
 
 /// Forum metadata carried by a container (the tags it offers and its post defaults) or by a
 /// post (the tags applied to it).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tags {
 	pub available: Vec<Tag>,
 	pub applied: Vec<Id>,

@@ -1155,6 +1155,8 @@ struct Desktop {
 	store: Option<credentials::Store>,
 	cache: Option<cache::Cache>,
 	cache_pending: usize,
+	/// Next save of the startup snapshot, set by READY and repeated while connected.
+	startup_save_due: Option<std::time::Instant>,
 	cache_clears: cache::HistoryClears,
 	cache_error: bool,
 	cache_status: &'static str,
@@ -2869,6 +2871,7 @@ impl Desktop {
 			cache,
 			cache_pending,
 			cache_clears: Default::default(),
+			startup_save_due: None,
 			cache_error: false,
 			cache_status: "Loading local appearance…",
 			appearance: egui::ThemePreference::System,
@@ -5516,6 +5519,11 @@ impl Desktop {
 				cache::Outcome::GifFavorites(favorites) => {
 					self.state.restore_gif_favorites(favorites);
 				}
+				cache::Outcome::Startup(startup) => {
+					if let Some(startup) = startup {
+						self.show_cached_startup(startup);
+					}
+				}
 				cache::Outcome::Drafts(drafts) => {
 					for (channel, content) in drafts {
 						if !self
@@ -5837,6 +5845,16 @@ impl Desktop {
 				self.extensions.access_changed(&mut self.messaging);
 			}
 			log_session_event(&event.event);
+			if let Event::Startup(startup) = &event.event
+				&& self.state.cached_startup
+				&& self
+					.state
+					.user
+					.as_ref()
+					.is_some_and(|shown| shown.id != startup.user.id)
+			{
+				self.forget_cached_account();
+			}
 			self.state.apply(event);
 			if let Some(message) = takeover_notice {
 				self.messaging
@@ -5888,6 +5906,9 @@ impl Desktop {
 				self.queue_cache(cache::Operation::SaveDraft { channel, content });
 			}
 			if ready && self.state.auth == AuthState::Authenticated {
+				// Saved once navigation settles after READY, then periodically while connected.
+				self.startup_save_due =
+					Some(std::time::Instant::now() + std::time::Duration::from_secs(15));
 				// The worker survives logout; each accepted account READY restores its own drafts.
 				if !self.messaging.draft_restore_pending {
 					self.messaging.draft_restore_pending =
@@ -6073,6 +6094,14 @@ impl Desktop {
 					credentials::Request::NONE,
 					credentials::Operation::Forget,
 				));
+			}
+		}
+		if let Some(due) = self.startup_save_due {
+			let now = std::time::Instant::now();
+			if now >= due {
+				self.save_startup_snapshot();
+			} else {
+				ctx.request_repaint_after(due - now);
 			}
 		}
 		// Discord replaced the login token (unofficial). Restart the session with the new one,
@@ -6447,6 +6476,18 @@ impl eframe::App for Desktop {
 			diagnostics::Level::Info,
 			"exiting",
 		);
+		// The storage worker is not joined at exit, so the last navigation is written here.
+		if !self.fixture_only
+			&& self
+				.cache
+				.as_ref()
+				.is_some_and(|cache| cache.history.allows(cache.history.epoch()))
+			&& let Some(snapshot) = self.state.startup_cache()
+			&& let Ok(data) = serde_json::to_vec(&snapshot)
+			&& let Ok(mut store) = local_store::LocalStore::open_default()
+		{
+			let _ = store.save_startup(snapshot.account(), &data);
+		}
 		diagnostics::flush(std::time::Duration::from_millis(500));
 		// Later launches start a new client instead of waking this one while it shuts down.
 		self.instance.release();

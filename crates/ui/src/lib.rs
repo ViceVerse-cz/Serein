@@ -2992,7 +2992,7 @@ impl MessagingUi {
 					&& !state.gateway_connected
 				{
 					let first = !self.shows_update_banner();
-					self.reconnecting_banner(ui, first);
+					self.reconnecting_banner(ui, first, state.cached_startup);
 					divider(ui);
 				}
 				if in_call {
