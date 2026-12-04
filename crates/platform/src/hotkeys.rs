@@ -217,12 +217,16 @@ impl Hotkeys {
 		}
 	}
 
-	/// Focus and call state for the key poller: keyboard keys stay with focused input while
-	/// Serein is focused, and polling slows down outside a call.
-	pub fn set_activity(&mut self, focused: bool, in_call: bool) {
+	/// Focus, text entry and call state for the key poller: keyboard keys stay with focused
+	/// input while Serein is focused, a key typed into a text field never holds push-to-talk,
+	/// and polling slows down outside a call.
+	pub fn set_activity(&mut self, focused: bool, typing: bool, in_call: bool) {
 		self.poll_flags
 			.focused
 			.store(focused, std::sync::atomic::Ordering::Relaxed);
+		self.poll_flags
+			.typing
+			.store(typing, std::sync::atomic::Ordering::Relaxed);
 		let joined = !self
 			.poll_flags
 			.in_call
@@ -389,7 +393,25 @@ impl Hotkeys {
 					)
 				});
 		}
-		self.poller = poll::Poller::start(polled, self.native.clone(), self.poll_flags.clone());
+		// A registered chord can still end a polled hold of another action, so the poller
+		// must see it.
+		let shadows = self
+			.registered
+			.iter()
+			.filter(|(_, action, chord)| {
+				poll::supported(&chord.key)
+					&& polled
+						.iter()
+						.any(|(other, polled)| other != action && polled.key == chord.key)
+			})
+			.map(|(_, action, chord)| (*action, chord.clone()))
+			.collect();
+		self.poller = poll::Poller::start(
+			polled,
+			shadows,
+			self.native.clone(),
+			self.poll_flags.clone(),
+		);
 	}
 
 	fn unregister_all(&mut self) {

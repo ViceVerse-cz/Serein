@@ -6535,6 +6535,7 @@ impl eframe::App for Desktop {
 		// Raw focus follows the window even while it is hidden and runs no UI pass.
 		self.hotkeys.set_activity(
 			ctx.input(|input| input.raw.focused),
+			ctx.egui_wants_keyboard_input(),
 			self.state.voice.active.is_some(),
 		);
 		self.hotkeys.sync(
