@@ -74,7 +74,8 @@ impl Authentication {
 								self.loaded = Some(
 									credentials.filter(|value| matches(value, url)).map(usable),
 								);
-								form.status = Some("network-auth-ready");
+								// `form.saved` reports whether this proxy has credentials.
+								form.status = None;
 							}
 							Err(error) => {
 								self.loaded = None;
@@ -148,10 +149,16 @@ impl Authentication {
 					self.start(endpoint.to_owned(), runtime, ctx, move || {
 						let result = match &value {
 							Some(value) => platform::proxy_credentials::save(value),
-							// One entry is shared by every proxy: keep another proxy's credentials.
+							// One entry is shared by every proxy: delete it only once it is known
+							// to be this proxy's or unreadable by any, so another proxy's
+							// credentials survive a failed read.
 							None => match platform::proxy_credentials::load() {
 								Ok(Some(saved)) if !matches(&saved, &owner) => Ok(()),
-								_ => platform::proxy_credentials::forget(),
+								Ok(None) | Err(platform::CredentialError::NoStore) => Ok(()),
+								Ok(Some(_)) | Err(platform::CredentialError::Invalid) => {
+									platform::proxy_credentials::forget()
+								}
+								Err(error) => Err(error),
 							},
 						};
 						result

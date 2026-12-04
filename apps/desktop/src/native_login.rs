@@ -1089,13 +1089,15 @@ impl Desktop {
 		if !step.opened && !self.fixture_only {
 			step.opened = true;
 			let wake = ctx.clone();
-			match platform::captcha::CaptchaView::open(
-				self.window.clone(),
-				&step.challenge,
-				dark,
-				captcha::webview_proxy().as_ref(),
-				move || wake.request_repaint(),
-			) {
+			match captcha::webview_proxy().and_then(|proxy| {
+				platform::captcha::CaptchaView::open(
+					self.window.clone(),
+					&step.challenge,
+					dark,
+					proxy.as_ref(),
+					move || wake.request_repaint(),
+				)
+			}) {
 				Ok(view) => step.view = Some(view),
 				Err(error) => failed = Some(error),
 			}

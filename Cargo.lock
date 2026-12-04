@@ -1021,6 +1021,7 @@ dependencies = [
  "getrandom 0.4.3",
  "iana-time-zone",
  "model",
+ "serde_json",
  "session-cache",
  "sys-locale",
  "thiserror 2.0.21",

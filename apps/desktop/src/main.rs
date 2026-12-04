@@ -2086,25 +2086,25 @@ impl Desktop {
 			// The plugin's folder stays until the native save is acknowledged.
 			if app_settings.loaded {
 				match network::legacy_plugin_route() {
-					Some(migrated)
+					Ok(Some(migrated))
 						if messaging.network_bypass == model::NetworkBypass::default() =>
 					{
 						messaging.network_bypass = migrated.clone();
 						messaging.network_draft = migrated;
 						legacy_proxy_pending = true;
 					}
-					_ => network::remove_legacy_plugin(),
+					// An unreadable route is kept for a later start rather than lost.
+					Err(()) => {}
+					Ok(_) => network::remove_legacy_plugin(),
 				}
 			}
 			// Until the first frame publishes the configured route, Discord REST waits and
-			// other connections fail rather than going direct. Auto tries direct first anyway.
-			let pending = match messaging.network_bypass.mode {
-				model::NetworkBypassMode::Direct => None,
-				model::NetworkBypassMode::Auto => Some(client_core::network_bypass::Route::Direct),
-				_ => Some(client_core::network_bypass::Route::Unavailable),
-			};
-			if let Some(route) = pending {
-				client_core::network_bypass::publish(route, false);
+			// other connections fail rather than going direct.
+			if messaging.network_bypass.mode != model::NetworkBypassMode::Direct {
+				client_core::network_bypass::publish(
+					client_core::network_bypass::Route::Unavailable,
+					false,
+				);
 			}
 		}
 		#[cfg(feature = "demo")]

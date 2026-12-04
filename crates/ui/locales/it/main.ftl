@@ -5325,10 +5325,10 @@ network-probe-checking = Verifica di come raggiungere Discord…
 network-probe-direct = Connesso direttamente.
 network-probe-dpi = Connesso con l'aggiramento DPI (frammenti da { $size } B).
 network-probe-warp = Connesso tramite Cloudflare WARP.
-network-probe-failed = Discord non è raggiungibile con nessun instradamento.
+network-probe-failed = Il controllo non ha raggiunto Discord con nessun instradamento. Serein mantiene l'instradamento in uso, oppure Diretta se non ce n'era uno.
 network-dpi-group = Aggiramento DPI
 network-dpi-split = Dividi TLS ClientHello
-network-dpi-split-description = Invia il primo handshake TLS in due record e segmenti TCP, così i filtri SNI non possono leggere il nome del server.
+network-dpi-split-description = Invia il primo handshake TLS in due record e segmenti TCP. Può aggirare alcuni filtri SNI, ma non nasconde il nome del server.
 network-dpi-chunk = Dimensione del primo frammento
 network-dpi-chunk-description = Byte nel primo frammento, da 1 a 64. 2 B funziona con la maggior parte dei provider.
 network-doh-enabled = DNS su HTTPS
@@ -5363,7 +5363,8 @@ network-error-proxy-scheme = Usa socks5://, socks5h://, http:// o https://.
 network-error-proxy-port = La porta deve essere compresa tra 1 e 65535.
 network-error-doh = Il server DNS su HTTPS deve iniziare con https://.
 network-error-saved = Le impostazioni di rete salvate non sono valide. Le richieste a Discord sono sospese finché non applichi nuove impostazioni.
-network-error-relay = Serein non è riuscito ad avviare il relay proxy locale. Le richieste a Discord sono sospese; applica di nuovo le impostazioni o scegli Diretta.
+network-error-relay = Serein non è riuscito ad avviare il relay proxy locale e continua a riprovare. Le richieste a Discord non riescono finché non si avvia; scegli Diretta per connetterti senza.
+network-captcha-unavailable = L'instradamento di rete non è ancora utilizzabile, quindi la pagina di verifica non è stata aperta. Controlla le impostazioni Rete e riprova.
 # Context: folded_messages
 timeline-folded-blocked-messages =
     { $count ->

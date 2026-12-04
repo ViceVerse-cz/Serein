@@ -4997,10 +4997,10 @@ network-probe-checking = Discord への接続方法を確認しています…
 network-probe-direct = 直接接続しました。
 network-probe-dpi = DPI 回避で接続しました（{ $size } B のフラグメント）。
 network-probe-warp = Cloudflare WARP 経由で接続しました。
-network-probe-failed = どの経路でも Discord に接続できませんでした。
+network-probe-failed = 確認ではどの経路でも Discord に接続できませんでした。Serein はそれまでの経路を使い続けます（なければ「直接」）。
 network-dpi-group = DPI 回避
 network-dpi-split = TLS ClientHello を分割
-network-dpi-split-description = 最初の TLS ハンドシェイクを 2 つのレコードと TCP セグメントに分けて送信し、SNI フィルターがサーバー名を読み取れないようにします。
+network-dpi-split-description = 最初の TLS ハンドシェイクを 2 つのレコードと TCP セグメントに分けて送信します。一部の SNI フィルターを回避できる場合がありますが、サーバー名は隠せません。
 network-dpi-chunk = 最初のフラグメントのサイズ
 network-dpi-chunk-description = 最初のフラグメントのバイト数（1〜64）。多くのプロバイダーでは 2 B で動作します。
 network-doh-enabled = DNS over HTTPS
@@ -5035,7 +5035,8 @@ network-error-proxy-scheme = socks5://、socks5h://、http://、https:// のい�
 network-error-proxy-port = ポートは 1〜65535 にしてください。
 network-error-doh = DNS over HTTPS サーバーは https:// で始まる必要があります。
 network-error-saved = 保存されたネットワーク設定が無効です。新しい設定を適用するまで Discord へのリクエストは一時停止されます。
-network-error-relay = Serein のローカルプロキシリレーを開始できませんでした。Discord へのリクエストは一時停止中です。設定を再度適用するか、「直接」を選択してください。
+network-error-relay = Serein のローカルプロキシリレーを開始できず、再試行しています。開始されるまで Discord へのリクエストは失敗します。リレーなしで接続するには「直接」を選択してください。
+network-captcha-unavailable = ネットワーク経路がまだ使用できないため、認証ページを開きませんでした。「ネットワーク」設定を確認してから、もう一度お試しください。
 # Context: folded_messages
 timeline-folded-blocked-messages = ブロックしたメッセージ{ $count }件
 # Context: folded_messages

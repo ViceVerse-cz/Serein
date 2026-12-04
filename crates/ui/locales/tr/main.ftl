@@ -5311,10 +5311,10 @@ network-probe-checking = Discord'a nasıl ulaşılacağı denetleniyor…
 network-probe-direct = Doğrudan bağlanıldı.
 network-probe-dpi = DPI aşma ile bağlanıldı ({ $size } B parçalar).
 network-probe-warp = Cloudflare WARP üzerinden bağlanıldı.
-network-probe-failed = Discord'a hiçbir yönlendirmeyle ulaşılamadı.
+network-probe-failed = Denetim Discord'a hiçbir yönlendirmeyle ulaşamadı. Serein kullandığı yönlendirmeyi korur, hiç yoksa Doğrudan'ı kullanır.
 network-dpi-group = DPI aşma
 network-dpi-split = TLS ClientHello'yu böl
-network-dpi-split-description = İlk TLS el sıkışmasını iki kayıt ve TCP segmenti halinde gönderir; böylece SNI filtreleri sunucu adını okuyamaz.
+network-dpi-split-description = İlk TLS el sıkışmasını iki kayıt ve TCP segmenti halinde gönderir. Bu bazı SNI filtrelerini aşabilir ancak sunucu adını gizlemez.
 network-dpi-chunk = İlk parça boyutu
 network-dpi-chunk-description = İlk parçadaki bayt sayısı, 1 ile 64 arası. Çoğu sağlayıcıda 2 B işe yarar.
 network-doh-enabled = HTTPS üzerinden DNS
@@ -5349,7 +5349,8 @@ network-error-proxy-scheme = socks5://, socks5h://, http:// veya https:// kullan
 network-error-proxy-port = Bağlantı noktası 1 ile 65535 arasında olmalıdır.
 network-error-doh = HTTPS üzerinden DNS sunucusu https:// ile başlamalıdır.
 network-error-saved = Kaydedilen ağ ayarları geçersiz. Yeni ayarları uygulayana kadar Discord istekleri duraklatıldı.
-network-error-relay = Serein yerel vekil sunucu aktarıcısını başlatamadı. Discord istekleri duraklatıldı; ayarları yeniden uygulayın veya Doğrudan'ı seçin.
+network-error-relay = Serein yerel vekil sunucu aktarıcısını başlatamadı ve yeniden deniyor. Başlayana kadar Discord istekleri başarısız olur; aktarıcı olmadan bağlanmak için Doğrudan'ı seçin.
+network-captcha-unavailable = Ağ yönlendirmesi henüz kullanılamıyor, bu yüzden doğrulama sayfası açılmadı. Ağ ayarlarını kontrol edip yeniden deneyin.
 # Context: folded_messages
 timeline-folded-blocked-messages = { $count } engellenen mesaj
 # Context: folded_messages

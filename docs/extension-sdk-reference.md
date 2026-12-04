@@ -117,7 +117,7 @@ can be inspected without decoding a newer capability/event enum.
 | --- | --- | --- | --- |
 | `api_version` | `u32` / integer | Current buffer/JSON ABI version, `1`. | `host.api_version` |
 | `sdk_revision` | `u32` / integer | Current discovery schema revision, `1`; not a release or protocol compatibility claim. | `host.sdk_revision` |
-| `capabilities` | `Vec<String>` / array of strings | Host-supported capability names (62 currently), not this plugin's granted capabilities. | `host.supports("composer_status")` |
+| `capabilities` | `Vec<String>` / array of strings | Host-supported capability names (61 currently), not this plugin's granted capabilities. | `host.supports("composer_status")` |
 | `app_events` | `Vec<String>` / array of strings | Host-supported app-event names (21 currently), not an event subscription or delivery guarantee. | `host.supports_event("typing")` |
 | `interface_tweaks` | `Vec<String>` / array of strings, empty on older hosts | Interface tweak names this host honors: `static_typing_indicator`, `plain_profiles`, `expanded_roles`, `hidden_request_counts`, `one_ping_per_direct_message`, `hidden_blocked_messages`, `hidden_profile_notes`, `large_stream_preview`, `double_click_reply_edit`, `single_open_folder`, `forum_list_view`, `forum_gallery_view`, `forum_sort_by_activity`, `forum_sort_by_creation`, `silent_typing`, `typing_role_colors`, `user_mention_role_colors`, `gif_favorites_first`, `direct_upload_button`, `clean_outgoing_links`, `anonymous_upload_names`, `copy_emoji_markup`, `reverse_image_search`. | `host.supports_tweak("forum_list_view")` |
 

@@ -5325,10 +5325,10 @@ network-probe-checking = Prüfe, wie Discord erreichbar ist…
 network-probe-direct = Direkt verbunden.
 network-probe-dpi = Mit DPI-Umgehung verbunden ({ $size }-B-Fragmente).
 network-probe-warp = Über Cloudflare WARP verbunden.
-network-probe-failed = Discord ist über keine Route erreichbar.
+network-probe-failed = Die Prüfung hat Discord über keine Route erreicht. Serein behält die bisherige Route bei, sonst Direkt.
 network-dpi-group = DPI-Umgehung
 network-dpi-split = TLS ClientHello aufteilen
-network-dpi-split-description = Sendet den ersten TLS-Handshake in zwei Records und TCP-Segmenten, damit SNI-Filter den Servernamen nicht lesen können.
+network-dpi-split-description = Sendet den ersten TLS-Handshake in zwei Records und TCP-Segmenten. Das kann manche SNI-Filter umgehen, verbirgt den Servernamen aber nicht.
 network-dpi-chunk = Größe des ersten Fragments
 network-dpi-chunk-description = Bytes im ersten Fragment, 1 bis 64. 2 B funktioniert bei den meisten Anbietern.
 network-doh-enabled = DNS über HTTPS
@@ -5363,7 +5363,8 @@ network-error-proxy-scheme = Verwenden Sie socks5://, socks5h://, http:// oder h
 network-error-proxy-port = Der Port muss zwischen 1 und 65535 liegen.
 network-error-doh = Der DNS-über-HTTPS-Server muss mit https:// beginnen.
 network-error-saved = Die gespeicherten Netzwerkeinstellungen sind ungültig. Discord-Anfragen sind pausiert, bis Sie neue Einstellungen anwenden.
-network-error-relay = Serein konnte sein lokales Proxy-Relay nicht starten. Discord-Anfragen sind pausiert; wenden Sie die Einstellungen erneut an oder wählen Sie Direkt.
+network-error-relay = Serein konnte sein lokales Proxy-Relay nicht starten und versucht es weiter. Bis dahin schlagen Discord-Anfragen fehl; wählen Sie Direkt, um ohne Relay zu verbinden.
+network-captcha-unavailable = Die Netzwerkroute ist noch nicht nutzbar, daher wurde die Verifizierungsseite nicht geöffnet. Prüfen Sie die Netzwerk-Einstellungen und versuchen Sie es erneut.
 # Context: folded_messages
 timeline-folded-blocked-messages =
     { $count ->

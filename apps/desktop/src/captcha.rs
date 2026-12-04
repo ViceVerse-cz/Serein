@@ -49,13 +49,15 @@ impl Captcha {
 		{
 			self.close();
 			let wake = ctx.clone();
-			match platform::captcha::CaptchaView::open(
-				window.clone(),
-				challenge,
-				ctx.theme() == egui::Theme::Dark,
-				webview_proxy().as_ref(),
-				move || wake.request_repaint(),
-			) {
+			match webview_proxy().and_then(|proxy| {
+				platform::captcha::CaptchaView::open(
+					window.clone(),
+					challenge,
+					ctx.theme() == egui::Theme::Dark,
+					proxy.as_ref(),
+					move || wake.request_repaint(),
+				)
+			}) {
 				Ok(view) => self.view = Some((state.generation, flow, view)),
 				Err(error) => {
 					panel.active = false;
@@ -107,21 +109,30 @@ impl Captcha {
 
 /// The webview follows only a plain HTTP proxy without credentials: it cannot send proxy
 /// credentials or the relay token, so SOCKS, DPI bypass and authenticated proxies leave it on
-/// the OS route.
-pub(super) fn webview_proxy() -> Option<platform::captcha::Proxy> {
+/// the OS route. While the route is unusable it does not open at all; the error is a Fluent ID.
+pub(super) fn webview_proxy() -> Result<Option<platform::captcha::Proxy>, &'static str> {
 	let snapshot = client_core::network_bypass::current();
-	let client_core::network_bypass::Route::Proxy {
-		url,
-		credentials: None,
-	} = &snapshot.route
-	else {
-		return None;
+	let url = match &snapshot.route {
+		client_core::network_bypass::Route::Unavailable => {
+			return Err("network-captcha-unavailable");
+		}
+		client_core::network_bypass::Route::Proxy {
+			url,
+			credentials: None,
+		} => url,
+		_ => return Ok(None),
 	};
-	let url = url::Url::parse(url)
+	let Some(url) = url::Url::parse(url)
 		.ok()
-		.filter(|url| url.scheme() == "http")?;
-	Some(platform::captcha::Proxy {
-		host: url.host_str()?.to_owned(),
-		port: url.port_or_known_default()?,
-	})
+		.filter(|url| url.scheme() == "http")
+	else {
+		return Ok(None);
+	};
+	Ok(url
+		.host_str()
+		.zip(url.port_or_known_default())
+		.map(|(host, port)| platform::captcha::Proxy {
+			host: host.to_owned(),
+			port,
+		}))
 }

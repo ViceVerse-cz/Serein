@@ -5328,10 +5328,10 @@ network-probe-checking = Comprobando cómo llegar a Discord…
 network-probe-direct = Conectado directamente.
 network-probe-dpi = Conectado con la evasión de DPI (fragmentos de { $size } B).
 network-probe-warp = Conectado a través de Cloudflare WARP.
-network-probe-failed = No se pudo acceder a Discord por ninguna ruta.
+network-probe-failed = La comprobación no llegó a Discord por ninguna ruta. Serein mantiene la ruta que usaba, o Directa si no había ninguna.
 network-dpi-group = Evasión de DPI
 network-dpi-split = Dividir TLS ClientHello
-network-dpi-split-description = Envía el primer handshake TLS en dos registros y segmentos TCP para que los filtros SNI no puedan leer el nombre del servidor.
+network-dpi-split-description = Envía el primer handshake TLS en dos registros y segmentos TCP. Puede sortear algunos filtros SNI, pero no oculta el nombre del servidor.
 network-dpi-chunk = Tamaño del primer fragmento
 network-dpi-chunk-description = Bytes del primer fragmento, de 1 a 64. 2 B funciona con la mayoría de los proveedores.
 network-doh-enabled = DNS sobre HTTPS
@@ -5366,7 +5366,8 @@ network-error-proxy-scheme = Usa socks5://, socks5h://, http:// o https://.
 network-error-proxy-port = El puerto debe estar entre 1 y 65535.
 network-error-doh = El servidor de DNS sobre HTTPS debe empezar por https://.
 network-error-saved = La configuración de red guardada no es válida. Las solicitudes a Discord están en pausa hasta que apliques una configuración nueva.
-network-error-relay = Serein no pudo iniciar su relé de proxy local. Las solicitudes a Discord están en pausa; vuelve a aplicar la configuración o elige Directa.
+network-error-relay = Serein no pudo iniciar su relé de proxy local y sigue reintentándolo. Las solicitudes a Discord fallan hasta que se inicie; elige Directa para conectarte sin él.
+network-captcha-unavailable = La ruta de red aún no se puede usar, así que no se abrió la página de verificación. Revisa la configuración de Red y vuelve a intentarlo.
 # Context: folded_messages
 timeline-folded-blocked-messages =
     { $count ->

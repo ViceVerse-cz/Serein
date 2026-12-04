@@ -490,7 +490,8 @@ Existing `Invocation`, `Output`, `dispatch` and `export!` APIs and struct litera
 shapes remain supported. Opt into events with `EventInvocation`, or app data and
 actions with `AppInvocation` / `AppOutput`, or custom activity contributions with
 `RichPresenceOutput`.
-Existing compiled plugins need no rebuild.
+Existing compiled plugins need no rebuild, except plugins that declare the removed
+`api_proxy` capability: they no longer load until that declaration is removed.
 
 Older hosts reject unsupported capabilities/surfaces. `api_version: 1` is not a
 capability probe. Current hosts inject a public support catalog available as

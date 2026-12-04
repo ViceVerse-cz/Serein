@@ -5325,10 +5325,10 @@ network-probe-checking = Recherche d'un moyen de joindre Discord…
 network-probe-direct = Connecté directement.
 network-probe-dpi = Connecté avec le contournement DPI (fragments de { $size } B).
 network-probe-warp = Connecté via Cloudflare WARP.
-network-probe-failed = Discord est injoignable, quel que soit le routage.
+network-probe-failed = La vérification n'a pu joindre Discord par aucun routage. Serein conserve le routage utilisé, ou Directe s'il n'y en avait pas.
 network-dpi-group = Contournement DPI
 network-dpi-split = Fractionner le TLS ClientHello
-network-dpi-split-description = Envoie la première poignée de main TLS en deux enregistrements et segments TCP, pour que les filtres SNI ne puissent pas lire le nom du serveur.
+network-dpi-split-description = Envoie la première poignée de main TLS en deux enregistrements et segments TCP. Cela peut contourner certains filtres SNI, sans masquer le nom du serveur.
 network-dpi-chunk = Taille du premier fragment
 network-dpi-chunk-description = Octets dans le premier fragment, de 1 à 64. 2 B fonctionne avec la plupart des fournisseurs.
 network-doh-enabled = DNS sur HTTPS
@@ -5363,7 +5363,8 @@ network-error-proxy-scheme = Utilisez socks5://, socks5h://, http:// ou https://
 network-error-proxy-port = Le port doit être compris entre 1 et 65535.
 network-error-doh = Le serveur DNS sur HTTPS doit commencer par https://.
 network-error-saved = Les paramètres réseau enregistrés ne sont pas valides. Les requêtes vers Discord sont suspendues jusqu'à ce que vous appliquiez de nouveaux paramètres.
-network-error-relay = Serein n'a pas pu démarrer son relais proxy local. Les requêtes vers Discord sont suspendues ; appliquez à nouveau les paramètres ou choisissez Directe.
+network-error-relay = Serein n'a pas pu démarrer son relais proxy local et réessaie. Les requêtes vers Discord échouent tant qu'il n'a pas démarré ; choisissez Directe pour vous connecter sans lui.
+network-captcha-unavailable = Le routage réseau n'est pas encore utilisable, la page de vérification n'a donc pas été ouverte. Vérifiez les paramètres Réseau et réessayez.
 # Context: folded_messages
 timeline-folded-blocked-messages =
     { $count ->

@@ -5398,10 +5398,10 @@ network-probe-checking = Checking how to reach Discord…
 network-probe-direct = Connected directly.
 network-probe-dpi = Connected with the DPI bypass ({ $size } B fragments).
 network-probe-warp = Connected through Cloudflare WARP.
-network-probe-failed = Discord could not be reached with any route.
+network-probe-failed = The check could not reach Discord on any route. Serein keeps the route it was using, or Direct if there was none.
 network-dpi-group = DPI bypass
 network-dpi-split = Split TLS ClientHello
-network-dpi-split-description = Send the first TLS handshake in two records and TCP segments, so SNI filters cannot read the server name.
+network-dpi-split-description = Send the first TLS handshake in two records and TCP segments. This can get past some SNI filters but does not hide the server name.
 network-dpi-chunk = First fragment size
 network-dpi-chunk-description = Bytes in the first fragment, 1 to 64. 2 B works with most providers.
 network-doh-enabled = DNS over HTTPS
@@ -5436,7 +5436,8 @@ network-error-proxy-scheme = Use socks5://, socks5h://, http:// or https://.
 network-error-proxy-port = The port must be between 1 and 65535.
 network-error-doh = The DNS over HTTPS server must start with https://.
 network-error-saved = The saved network settings are invalid. Discord requests are paused until you apply new settings.
-network-error-relay = Serein could not start its local proxy relay. Discord requests are paused; apply the settings again or choose Direct.
+network-error-relay = Serein could not start its local proxy relay and keeps retrying. Discord requests fail until it starts; choose Direct to connect without it.
+network-captcha-unavailable = The network route is not usable yet, so the verification page was not opened. Check the Network settings and try again.
 # Context: folded_messages
 timeline-folded-blocked-messages =
     { $count ->

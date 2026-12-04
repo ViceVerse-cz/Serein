@@ -123,6 +123,18 @@ pub fn publish(route: Route, ready: bool) {
 	});
 }
 
+/// Moves the generation without changing the route, so pooled clients drop connections made
+/// before the relay behind an unchanged route was reconfigured.
+pub fn renew() {
+	published().send_modify(|current| {
+		*current = Arc::new(Snapshot {
+			generation: current.generation + 1,
+			route: current.route.clone(),
+			ready: current.ready,
+		});
+	});
+}
+
 /// Applies `route` to a client builder. Call after any emulation, which resets proxy options.
 pub fn apply_route(builder: wreq::ClientBuilder, route: &Route) -> wreq::ClientBuilder {
 	match route {
@@ -370,18 +382,11 @@ async fn reaches_discord(route: &Route, timeout: Duration) -> bool {
 			return None;
 		}
 		let body = read_bounded(response, MAX_PROBE_BYTES).await?;
-		// The whole document is `{"url":"wss://…"}`; a page that merely mentions one fails.
-		let body = std::str::from_utf8(&body).ok()?.trim();
-		Some(
-			body.strip_prefix(r#"{"url":"wss://"#)
-				.and_then(|rest| rest.strip_suffix(r#""}"#))
-				.is_some_and(|host| {
-					!host.is_empty()
-						&& host
-							.bytes()
-							.all(|b| b.is_ascii_alphanumeric() || b".-/:".contains(&b))
-				}),
-		)
+		// The Gateway document names a `wss://` URL with a host; a page that merely mentions
+		// one fails.
+		let document = serde_json::from_slice::<serde_json::Value>(&body).ok()?;
+		let url = url::Url::parse(document.get("url")?.as_str()?).ok()?;
+		Some(url.scheme() == "wss" && url.host_str().is_some_and(|host| !host.is_empty()))
 	};
 	tokio::time::timeout(timeout, check)
 		.await
@@ -432,8 +437,14 @@ async fn accept_loop(
 	// Unauthenticated callers get their own small budget, so they cannot crowd out tunnels.
 	let admission = Arc::new(Semaphore::new(MAX_PENDING_REQUESTS));
 	loop {
-		let Ok((stream, _)) = listener.accept().await else {
-			break;
+		let stream = match listener.accept().await {
+			Ok((stream, _)) => stream,
+			// Usually a full descriptor table or an aborted handshake: back off and keep the
+			// published port listening.
+			Err(_) => {
+				tokio::time::sleep(Duration::from_millis(100)).await;
+				continue;
+			}
 		};
 		let Ok(pending) = admission.clone().try_acquire_owned() else {
 			drop(stream);
@@ -495,8 +506,12 @@ async fn read_request_head(client: &mut TcpStream) -> Result<Vec<u8>, &'static s
 	let mut tmp = [0u8; 1024];
 	let read = async {
 		loop {
-			if buf.windows(4).any(|window| window == b"\r\n\r\n") {
-				return Ok(());
+			if let Some(end) = buf.windows(4).position(|window| window == b"\r\n\r\n") {
+				return if end + 4 <= MAX_REQUEST_HEADER_BYTES {
+					Ok(())
+				} else {
+					Err("Proxy request header too large")
+				};
 			}
 			if buf.len() >= MAX_REQUEST_HEADER_BYTES {
 				return Err("Proxy request header too large");
@@ -932,7 +947,9 @@ async fn resolve_host_addrs(
 	{
 		return Ok(entry.addrs.clone());
 	}
-	// Both families, so an unreachable IPv4 answer still leaves IPv6 to try.
+	// Both families, so an unreachable IPv4 answer still leaves IPv6 to try. TTLs count from
+	// before either query, so no answer outlives its own.
+	let asked = Instant::now();
 	let (v4, v6) = tokio::join!(
 		query_doh(client, doh_url, &host, 1),
 		query_doh(client, doh_url, &host, 28)
@@ -946,7 +963,9 @@ async fn resolve_host_addrs(
 	if addrs.is_empty() {
 		return Err("DoH lookup failed");
 	}
-	if let Ok(mut cache) = resolver.cache.lock() {
+	if ttl > 0
+		&& let Ok(mut cache) = resolver.cache.lock()
+	{
 		if cache.len() >= MAX_DNS_CACHE_ENTRIES {
 			let now = Instant::now();
 			cache.retain(|_, entry| entry.expires_at > now);
@@ -960,7 +979,7 @@ async fn resolve_host_addrs(
 			key,
 			CachedDns {
 				addrs: addrs.clone(),
-				expires_at: Instant::now() + Duration::from_secs(u64::from(ttl)),
+				expires_at: asked + Duration::from_secs(u64::from(ttl)),
 			},
 		);
 	}
@@ -1065,13 +1084,13 @@ pub fn decode_dns_response(packet: &[u8], expected_id: u16) -> Option<(Vec<IpAdd
 						packet[pos + 3],
 					);
 					addrs.push(IpAddr::V4(ip));
-					min_ttl = min_ttl.min(ttl.clamp(30, 300));
+					min_ttl = min_ttl.min(ttl.min(300));
 				}
 				(28, 16) => {
 					let mut octets = [0u8; 16];
 					octets.copy_from_slice(&packet[pos..pos + 16]);
 					addrs.push(IpAddr::V6(Ipv6Addr::from(octets)));
-					min_ttl = min_ttl.min(ttl.clamp(30, 300));
+					min_ttl = min_ttl.min(ttl.min(300));
 				}
 				_ => {}
 			}

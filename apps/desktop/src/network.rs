@@ -106,11 +106,14 @@ impl Network {
 			crate::proxy_auth::State::Ready(credentials) => credentials.clone(),
 		};
 		match self.route(settings, credentials, runtime) {
-			Ok((route, needs_relay)) => {
-				if !needs_relay {
+			Ok((route, relay)) => {
+				if relay == Relayed::No {
 					self.relay = None;
 				}
 				bypass::publish(route, true);
+				if relay == Relayed::Reconfigured {
+					bypass::renew();
+				}
 				if ui.network_error == Some("network-error-relay") {
 					ui.network_error = None;
 				}
@@ -134,7 +137,8 @@ impl Network {
 		// The startup check holds requests until it picks a route; a re-check keeps the
 		// current one meanwhile.
 		if self.effective.is_none() {
-			bypass::publish(Route::Direct, false);
+			// Requests that do not wait fail rather than going direct before the check picks.
+			bypass::publish(Route::Unavailable, false);
 			self.published = None;
 		}
 		let wake = ctx.clone();
@@ -149,28 +153,40 @@ impl Network {
 		settings: &NetworkBypass,
 		credentials: Option<Credentials>,
 		runtime: &tokio::runtime::Handle,
-	) -> Result<(Route, bool), ()> {
+	) -> Result<(Route, Relayed), ()> {
 		match settings.mode {
 			NetworkBypassMode::Direct | NetworkBypassMode::Auto => {
-				return Ok((Route::Direct, false));
+				return Ok((Route::Direct, Relayed::No));
 			}
-			NetworkBypassMode::System => return Ok((Route::System, false)),
+			NetworkBypassMode::System => return Ok((Route::System, Relayed::No)),
 			NetworkBypassMode::DpiBypass => {}
 			NetworkBypassMode::CloudflareWarp | NetworkBypassMode::CustomProxy => {
 				let endpoint = settings.proxy_endpoint().ok().flatten().ok_or(())?;
 				if let Some(route) = Route::upstream(&endpoint, credentials.clone()) {
-					return Ok((route, false));
+					return Ok((route, Relayed::No));
 				}
 			}
 		}
-		match &self.relay {
-			Some(relay) => relay.set_upstream(settings, credentials),
-			None => {
-				self.relay = Some(Relay::start(runtime, settings, credentials).map_err(|_| ())?)
+		let relayed = match &self.relay {
+			Some(relay) => {
+				relay.set_upstream(settings, credentials);
+				Relayed::Reconfigured
 			}
-		}
-		Ok((self.relay.as_ref().ok_or(())?.route(), true))
+			None => {
+				self.relay = Some(Relay::start(runtime, settings, credentials).map_err(|_| ())?);
+				Relayed::Started
+			}
+		};
+		Ok((self.relay.as_ref().ok_or(())?.route(), relayed))
 	}
+}
+
+#[derive(PartialEq, Eq)]
+enum Relayed {
+	No,
+	Started,
+	/// Same relay URL, new upstream: pooled connections must still be dropped.
+	Reconfigured,
 }
 
 fn legacy_folder() -> Option<std::path::PathBuf> {
@@ -183,15 +199,26 @@ fn legacy_folder() -> Option<std::path::PathBuf> {
 }
 
 /// The route the removed API Proxy plugin saved in
-/// `extensions/proxy-plugins/api-proxy/data.json`, read with a bound.
-pub fn legacy_plugin_route() -> Option<NetworkBypass> {
-	let path = legacy_folder()?.join("api-proxy").join("data.json");
-	let file = std::fs::File::open(path).ok()?;
+/// `extensions/proxy-plugins/api-proxy/data.json`, read with a bound. `Err` when the file
+/// exists but cannot be read, so the caller keeps it.
+pub fn legacy_plugin_route() -> Result<Option<NetworkBypass>, ()> {
+	let Some(folder) = legacy_folder() else {
+		return Err(());
+	};
+	// A disabled plugin routed nothing.
+	if folder.join("api-proxy.disabled").exists() {
+		return Ok(None);
+	}
+	let file = match std::fs::File::open(folder.join("api-proxy").join("data.json")) {
+		Ok(file) => file,
+		Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+		Err(_) => return Err(()),
+	};
 	let mut bytes = Vec::new();
-	std::io::Read::read_to_end(&mut std::io::Read::take(file, 8193), &mut bytes).ok()?;
-	(bytes.len() <= 8192)
+	std::io::Read::read_to_end(&mut std::io::Read::take(file, 8193), &mut bytes).map_err(|_| ())?;
+	Ok((bytes.len() <= 8192)
 		.then_some(bytes)
-		.and_then(|bytes| plugin_route(&bytes))
+		.and_then(|bytes| plugin_route(&bytes)))
 }
 
 /// Deletes the removed plugin's folder; call once its route is saved natively or unused.
