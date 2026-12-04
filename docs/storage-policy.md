@@ -2158,6 +2158,8 @@ Schema 28 adds the device-wide double-click reaction preset to the reading setti
 
 Schema 29 adds a bounded boolean opt-in for double-click reactions, disabled for new and migrated settings. The selected Unicode preset is retained while disabled; Reset chat restores the disabled default.
 
+Middle-click autoscroll (schema 29, no version change) is one checked boolean in the same singleton. A missing row and a database from an older build both take this platform's default: off on Linux, where a middle click pastes the primary selection, and on elsewhere. Reset chat restores that default. Older binaries select their own columns and ignore it.
+
 ## REST admission (November 12, 2026)
 
 Each authenticated REST adapter retains at most 128 route mappings and 128 admission

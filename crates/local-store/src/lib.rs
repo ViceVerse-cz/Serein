@@ -3064,6 +3064,21 @@ mod tests {
 
 		let store = LocalStore::open(&path).unwrap();
 		assert_eq!(store.reading_preferences().unwrap(), preferences);
+		// A store saved before the switch existed keeps the rest and takes this platform's default.
+		store
+			.0
+			.execute_batch("ALTER TABLE reading_preferences DROP COLUMN middle_click_autoscroll;")
+			.unwrap();
+		drop(store);
+		let store = LocalStore::open(&path).unwrap();
+		assert_eq!(
+			store.reading_preferences().unwrap(),
+			ReadingPreferences {
+				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+				..preferences
+			}
+		);
+		store.save_reading_preferences(preferences).unwrap();
 		store.0.execute_batch("PRAGMA query_only=ON;").unwrap();
 		for replacement in [
 			ReadingPreferences::default(),
