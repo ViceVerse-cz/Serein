@@ -616,6 +616,15 @@ impl Metrics {
 		self.report.drops = self.report.drops.saturating_add(drops);
 		self.report.stalls = self.report.stalls.saturating_add(u64::from(stalled));
 		self.report.noise_frames = self.report.noise_frames.saturating_add(noise_frames);
+		self.publish();
+	}
+
+	/// Publishes a due report without counting a worker iteration, so a recovery wait that
+	/// skips the normal path still keeps the five-second interval.
+	pub fn publish(&mut self) {
+		if self.send.is_none() {
+			return;
+		}
 		if self.since.elapsed() >= Duration::from_secs(5) {
 			self.flush();
 		}

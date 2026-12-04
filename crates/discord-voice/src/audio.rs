@@ -301,16 +301,15 @@ impl Audio {
 						recovery_attempts += 1;
 						metrics.capture_event(CaptureEvent::DeviceError);
 						streams = None;
-						// A recovery wait skips the healthy path, so publish here to keep
-						// the documented five-second reporting interval through an outage.
-						metrics.poll(false, 0, false, 0);
 						if recovery_attempts >= MAX_RECOVERY_ATTEMPTS {
 							worker_gate.devices_missing.store(true, Ordering::Release);
 							recovery_attempts = 0;
 							emit(Ok(())); // Wake the interface for the unavailable-audio state.
-							wait_recovery(&worker_gate, next, RECOVERY_PATIENCE);
+							wait_recovery(&worker_gate, next, RECOVERY_PATIENCE, || {
+								metrics.publish()
+							});
 						} else {
-							wait_recovery(&worker_gate, next, RECOVERY_DELAY);
+							wait_recovery(&worker_gate, next, RECOVERY_DELAY, || metrics.publish());
 						}
 						continue;
 					}
@@ -353,17 +352,23 @@ impl Audio {
 								}
 								// A call that never opened audio reports the failure. A live call
 								// waits for the device instead of losing the channel.
-								metrics.poll(false, 0, false, 0);
 								if opened_once {
 									worker_gate.devices_missing.store(true, Ordering::Release);
 									recovery_attempts = 0;
 									emit(Ok(()));
-									wait_recovery(&worker_gate, revision, RECOVERY_PATIENCE);
+									wait_recovery(
+										&worker_gate,
+										revision,
+										RECOVERY_PATIENCE,
+										|| metrics.publish(),
+									);
 									continue;
 								}
 								if recovery_attempts < MAX_RECOVERY_ATTEMPTS {
 									recovery_attempts += 1;
-									wait_recovery(&worker_gate, revision, RECOVERY_DELAY);
+									wait_recovery(&worker_gate, revision, RECOVERY_DELAY, || {
+										metrics.publish()
+									});
 									continue;
 								}
 								emit(Err(error));
@@ -678,12 +683,23 @@ const RECOVERY_DELAY: Duration = Duration::from_millis(250);
 /// How long a live call waits between attempts while its devices stay away.
 const RECOVERY_PATIENCE: Duration = Duration::from_secs(5);
 
+/// Longest a recovery wait sleeps before letting the worker publish a due report.
+const RECOVERY_TICK: Duration = Duration::from_secs(1);
+
 /// Waits out a recovery delay. The interface wakes this worker for unrelated reasons, so a bare
 /// park would collapse the retry window to one frame; only a call change ends the wait early.
-fn wait_recovery(gate: &Gate, revision: u64, delay: Duration) {
-	wait_recovery_with(delay, Instant::now, std::thread::park_timeout, || {
-		gate.stopped.load(Ordering::Acquire) || gate.revision.load(Ordering::Acquire) != revision
-	});
+/// The wait is sliced so a report that comes due during it is still published on time.
+fn wait_recovery(gate: &Gate, revision: u64, delay: Duration, tick: impl FnMut()) {
+	wait_recovery_with(
+		delay,
+		Instant::now,
+		std::thread::park_timeout,
+		|| {
+			gate.stopped.load(Ordering::Acquire)
+				|| gate.revision.load(Ordering::Acquire) != revision
+		},
+		tick,
+	);
 }
 
 fn wait_recovery_with(
@@ -691,6 +707,7 @@ fn wait_recovery_with(
 	now: impl Fn() -> Instant,
 	park: impl Fn(Duration),
 	changed: impl Fn() -> bool,
+	mut tick: impl FnMut(),
 ) {
 	let deadline = now() + delay;
 	loop {
@@ -698,7 +715,8 @@ fn wait_recovery_with(
 		if remaining.is_zero() || changed() {
 			return;
 		}
-		park(remaining);
+		tick();
+		park(remaining.min(RECOVERY_TICK));
 	}
 }
 
@@ -1648,6 +1666,7 @@ mod tests {
 		let start = Instant::now();
 		let elapsed = std::cell::Cell::new(Duration::ZERO);
 		let parks = std::cell::Cell::new(0u32);
+		let ticks = std::cell::Cell::new(0u32);
 		wait_recovery_with(
 			Duration::from_millis(250),
 			|| start + elapsed.get(),
@@ -1657,18 +1676,40 @@ mod tests {
 				elapsed.set(elapsed.get() + Duration::from_millis(16).min(requested));
 			},
 			|| false,
+			|| ticks.set(ticks.get() + 1),
 		);
 		assert!(elapsed.get() >= Duration::from_millis(250));
 		assert!(parks.get() > 1);
+		assert_eq!(ticks.get(), parks.get());
+		// A long wait is sliced, so a report that comes due during it is still published.
+		let parks = std::cell::Cell::new(0u32);
+		let longest = std::cell::Cell::new(Duration::ZERO);
+		let elapsed = std::cell::Cell::new(Duration::ZERO);
+		wait_recovery_with(
+			Duration::from_secs(5),
+			|| start + elapsed.get(),
+			|requested| {
+				parks.set(parks.get() + 1);
+				longest.set(longest.get().max(requested));
+				elapsed.set(elapsed.get() + requested);
+			},
+			|| false,
+			|| {},
+		);
+		assert!(elapsed.get() >= Duration::from_secs(5));
+		assert!(longest.get() <= RECOVERY_TICK);
 		// A call change ends the wait instead of holding the worker for the full delay.
 		let parks = std::cell::Cell::new(0u32);
+		let ticks = std::cell::Cell::new(0u32);
 		wait_recovery_with(
 			Duration::from_secs(5),
 			|| start,
 			|_| parks.set(parks.get() + 1),
 			|| true,
+			|| ticks.set(ticks.get() + 1),
 		);
 		assert_eq!(parks.get(), 0);
+		assert_eq!(ticks.get(), 0);
 	}
 
 	#[test]
