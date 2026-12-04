@@ -410,8 +410,9 @@ blinking Windows microphone indicator can be traced to its cause instead of a gu
 `opened` (a pair or a microphone-only reopen), `call_ended`, `revision` (device selection,
 readiness or permission changed), `default_changed`, `device_error` (a device reported a
 fatal error and the pair was rebuilt), `microphone_error` (the microphone alone was
-retired), `open_failed` (a pair attempt failed) and `microphone_discarded` (a failed
-attempt had already opened the microphone and dropped it again). `capture_errors:` splits
+retired), `open_failed` (a pair or microphone-only attempt failed) and
+`microphone_discarded` (a failed attempt had already opened the microphone and dropped it
+again). `capture_errors:` splits
 the fatal backend kinds into `not_available`, `invalidated`, `busy` and `other`. A window
 without transitions omits both sections. The counters are fixed-size; no device name,
 path or media enters the report.

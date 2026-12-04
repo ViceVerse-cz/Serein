@@ -388,13 +388,14 @@ impl Audio {
 							// The next iteration retires the pair for the new revision.
 							MicrophoneRetry::ReopenDevices => continue,
 							MicrophoneRetry::ReopenInput(input) => {
-								if let Some(healthy) =
-									active.try_reopen_input(&input, &worker_gate, revision)
-								{
-									metrics.capture_event(CaptureEvent::Opened);
-									if healthy {
-										emit(Ok(()));
+								match active.try_reopen_input(&input, &worker_gate, revision) {
+									Some(healthy) => {
+										metrics.capture_event(CaptureEvent::Opened);
+										if healthy {
+											emit(Ok(()));
+										}
 									}
+									None => metrics.capture_event(CaptureEvent::OpenFailed),
 								}
 							}
 							MicrophoneRetry::Missing => {}

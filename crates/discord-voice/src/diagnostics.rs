@@ -170,7 +170,7 @@ pub(crate) enum CaptureEvent {
 	DeviceError,
 	/// The microphone alone was retired after a fatal error.
 	MicrophoneError,
-	/// A pair attempt failed, discarding a microphone that had already opened.
+	/// A pair or microphone-only attempt failed.
 	OpenFailed,
 	/// A failed pair attempt had already opened the microphone and dropped it again.
 	MicrophoneDiscarded,
