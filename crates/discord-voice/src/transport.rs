@@ -72,10 +72,10 @@ fn endpoint(raw: &str) -> Result<String, &'static str> {
 	} else {
 		candidate
 	};
-	let candidate = candidate.strip_suffix('/').unwrap_or(candidate);
 	let (before_query, query) = candidate
 		.split_once('?')
 		.map_or((candidate, None), |(left, right)| (left, Some(right)));
+	let before_query = before_query.strip_suffix('/').unwrap_or(before_query);
 	let (host_port, path) = before_query
 		.split_once('/')
 		.map_or((before_query, ""), |(hp, p)| (hp, p));
