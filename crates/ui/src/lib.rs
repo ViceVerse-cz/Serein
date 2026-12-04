@@ -7230,9 +7230,13 @@ impl MessagingUi {
 			{
 				commands.push(command);
 			}
-			if let Some(action) =
-				profiles::show_guild_tag(ui, state, &mut self.avatars, &mut self.profile)
-			{
+			if let Some(action) = profiles::show_guild_tag(
+				ui,
+				state,
+				&mut self.avatars,
+				&mut self.profile,
+				self.profile_image.is_some(),
+			) {
 				match action {
 					profiles::GuildTagAction::Close => {
 						self.profile.close_guild_tag();

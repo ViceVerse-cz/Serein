@@ -5505,6 +5505,7 @@ pub fn show_guild_tag(
 	state: &State,
 	avatars: &mut Avatars,
 	session: &mut ProfileSession,
+	viewer_open: bool,
 ) -> Option<GuildTagAction> {
 	let open = session.guild_tag.as_mut()?;
 	let opened_this_frame = std::mem::replace(&mut open.opened_this_frame, false);
@@ -5532,6 +5533,7 @@ pub fn show_guild_tag(
 		.clamp(bounds.top(), (bounds.bottom() - 180.0).max(bounds.top()));
 
 	if !opened_this_frame
+		&& !viewer_open
 		&& ui
 			.ctx()
 			.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
