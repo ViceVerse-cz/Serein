@@ -331,6 +331,12 @@ A WebM URL stays on the poster or GIF path, because this decoder does not read W
 If the clip does not decode to at least two frames, the embed falls back to its GIF or poster.
 Live acceptance of the proxy query is unverified.
 
+With Animate GIFs off, a picture shows the same still as before and plays like the official client's
+"Automatically play GIFs" off state: while the pointer rests on it in a focused window, and while it
+is open in the viewer, the animated rendition (or the gifv clip) is requested beside the still and
+replaces it once frames arrive. Moving away shows the still again; unplayed frames are released after
+five seconds, and a request the pointer left behind is cancelled after three frames.
+
 ## Slash commands - September 22, 2026
 
 Typing `/` opens a native, searchable command picker with built-in/application filters,
