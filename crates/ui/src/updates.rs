@@ -153,13 +153,33 @@ impl MessagingUi {
 
 	/// Gateway-recovery notice stacked into the account card, styled like the update banner but
 	/// tinted with the warning colour. The whole row requests an immediate reconnect.
-	pub(super) fn reconnecting_banner(&mut self, ui: &mut egui::Ui, first: bool) {
+	/// `connecting`: the saved navigation is shown while the first connection is still being
+	/// made, which a reconnect request cannot speed up, so the row is a plain status.
+	pub(super) fn reconnecting_banner(&mut self, ui: &mut egui::Ui, first: bool, connecting: bool) {
 		let colors = design::palette(ui);
-		let label = crate::i18n::translate("reconnecting");
+		let label = if connecting {
+			format!(
+				"{}…",
+				crate::i18n::translate("main-restoring-connecting-to-discord")
+			)
+		} else {
+			crate::i18n::translate("reconnecting")
+		};
 		let action = crate::i18n::translate("reconnect-now");
-		let (rect, response) =
-			ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), egui::Sense::click());
-		let hovered = response.hovered() || response.has_focus();
+		let tint = if connecting {
+			colors.muted
+		} else {
+			colors.warning
+		};
+		let (rect, response) = ui.allocate_exact_size(
+			egui::vec2(ui.available_width(), 32.0),
+			if connecting {
+				egui::Sense::hover()
+			} else {
+				egui::Sense::click()
+			},
+		);
+		let hovered = !connecting && (response.hovered() || response.has_focus());
 		let top = if first { 8 } else { 0 };
 		ui.painter().rect_filled(
 			rect,
@@ -169,9 +189,7 @@ impl MessagingUi {
 				sw: 0,
 				se: 0,
 			},
-			colors
-				.warning
-				.gamma_multiply(if hovered { 0.18 } else { 0.12 }),
+			tint.gamma_multiply(if hovered { 0.18 } else { 0.12 }),
 		);
 		let mut content = ui.new_child(
 			egui::UiBuilder::new()
@@ -181,12 +199,18 @@ impl MessagingUi {
 		let ui = &mut content;
 		ui.spacing_mut().item_spacing.x = 8.0;
 		let (mark, _) = ui.allocate_exact_size(egui::vec2(15.0, 15.0), egui::Sense::hover());
-		icons::paint(ui.painter(), icons::Icon::Reload, mark, colors.warning);
+		icons::paint(ui.painter(), icons::Icon::Reload, mark, tint);
 		ui.add(
-			egui::Label::new(design::medium(ui, &label, 12.0).color(colors.warning))
+			egui::Label::new(design::medium(ui, &label, 12.0).color(tint))
 				.truncate()
 				.selectable(false),
 		);
+		if connecting {
+			response.widget_info(|| {
+				egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), &label)
+			});
+			return;
+		}
 		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 			let color = if hovered {
 				colors.warning

@@ -1,6 +1,36 @@
 # Local storage policy and audit
 
-## Discord device state (November 13, 2026)
+## Startup snapshot (December 4, 2026)
+
+A saved login now opens the account's last known state while the Gateway connects, instead
+of a loading screen. The copy holds what READY would deliver for the interface: the account's
+own user, servers (with emoji and sticker metadata), channels and DM recipients, permission
+roles and overwrites, read cursors and mention counts, notification settings, joined-thread
+metadata, relationships (friends, requests and ignored users with their usernames, blocks,
+friend nicknames and dates), message-request and spam lists, the server folder layout,
+verification gates, and friends' and DM recipients' last status and custom status. It holds no
+message content, activities, token or session ID. Discord's native client keeps a comparable
+store (guilds, channels, read states, settings, users, relationships; binary strings only).
+
+- Storage: one `startup_snapshots` row per account in the existing local database, encoded
+  JSON of at most 16 MiB (enforced by the table, the writer and the reader). A copy whose
+  decoded size exceeds 32 MiB, or whose account differs from the saved login's, is ignored;
+  accounts above those bounds simply start with the loading screen.
+- Writes: 15 seconds after each live READY, every 10 minutes while connected, when switching
+  away from the account, and synchronously at exit. A copy is written only from a session
+  that a live READY confirmed, and only while history writes are allowed.
+- Removal: logout deletes it with the account's other data; history cleanup (including the
+  cleanup that follows lost channel access) deletes it with the cached messages, and the next
+  save writes the current navigation.
+- While the copy is shown, the account is treated as reconnecting: read acknowledgements,
+  drafts, GIF favorites and saved-login writes wait for READY, the server folders are read
+  again from Discord once connected, and the banner reads "Connecting to Discord". Saved
+  statuses and unread markers are shown until READY replaces them. At READY the saved
+  relationships and gates stay on screen until READY's own events replace them, and each saved
+  status stays until that person's live presence arrives; any not confirmed once
+  READY_SUPPLEMENTAL is processed are dropped as offline, so the friends list does not flash. READY for a different
+  account discards the copy and its channel preferences. A copy in an older format is ignored.
+
 
 REST now keeps the cookies Discord sets, as a browser profile does, so each launch is the same
 device instead of a new one with no history. A new account was asked to verify a phone number

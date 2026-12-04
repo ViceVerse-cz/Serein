@@ -941,7 +941,7 @@ impl State {
 		(!add || existing || self.permission(channel, p::ADD_REACTIONS) == Some(true))
 			&& (!add || !self.timed_out(channel))
 	}
-	fn timed_out(&self, channel: Id) -> bool {
+	pub(crate) fn timed_out(&self, channel: Id) -> bool {
 		self.channel(channel)
 			.and_then(|c| c.guild)
 			.and_then(|guild| self.permissions.guilds.get(&guild))
