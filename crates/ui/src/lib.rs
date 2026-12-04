@@ -224,6 +224,9 @@ pub struct AttachmentPaste {
 	pub target: egui::Id,
 	pub text: Option<String>,
 	pub image: Option<std::sync::Arc<egui::ColorImage>>,
+	/// `text` is the primary selection from a middle-click, so the system clipboard, which
+	/// holds something else, is not read.
+	pub selection: bool,
 }
 /// A pasted image is held decoded while it is encoded, so pixels bound its memory rather than
 /// its file size: 64 MiB for each RGBA copy, the composer thumbnail's decode budget, which
@@ -1420,6 +1423,7 @@ impl MessagingUi {
 				target,
 				text: None,
 				image: None,
+				selection: false,
 			};
 			let mut requested = false;
 			ctx.input_mut(|input| {
@@ -1467,29 +1471,35 @@ impl MessagingUi {
 				self.paste_key_handled = false;
 			}
 			if requested {
-				if request
-					.text
-					.as_ref()
-					.is_some_and(|text| text.len() > MAX_DRAFT_BYTES)
-				{
-					state.status = "Pasted text exceeds the draft limit";
-				} else if request
-					.image
-					.as_ref()
-					.is_some_and(|image| image.pixels().len() > MAX_PASTE_PIXELS)
-				{
-					// A toast, like the clipboard worker's own rejections: the status line is
-					// easy to miss, so an oversized paste looked like nothing happened.
-					self.toasts
-						.push(design::Level::Error, PASTE_PIXELS_EXCEEDED);
-				} else {
-					self.attachment_paste_requested = Some(request);
-					self.upload_busy = true;
-				}
+				self.request_paste(state, request);
 			}
 		}
 		if paste_key_released {
 			self.paste_key_handled = false;
+		}
+	}
+
+	/// Hands a paste to the host, which attaches text that does not fit one message, or refuses
+	/// one over the draft or pixel bound.
+	fn request_paste(&mut self, state: &mut State, request: AttachmentPaste) {
+		if request
+			.text
+			.as_ref()
+			.is_some_and(|text| text.len() > MAX_DRAFT_BYTES)
+		{
+			state.status = "Pasted text exceeds the draft limit";
+		} else if request
+			.image
+			.as_ref()
+			.is_some_and(|image| image.pixels().len() > MAX_PASTE_PIXELS)
+		{
+			// A toast, like the clipboard worker's own rejections: the status line is
+			// easy to miss, so an oversized paste looked like nothing happened.
+			self.toasts
+				.push(design::Level::Error, PASTE_PIXELS_EXCEEDED);
+		} else {
+			self.attachment_paste_requested = Some(request);
+			self.upload_busy = true;
 		}
 	}
 
@@ -4765,6 +4775,18 @@ impl MessagingUi {
                                 state.status = "Formatting will not fit. Shorten this message or free draft space.";
                             }
                         }
+                        // The text edit would cut a middle-click paste at the limit without a word.
+                        // Pasting is never allowed while editing, so the limit has the prefix room.
+                        if paste_allowed
+                            && let Some(text) = composer_text::oversized_middle_paste(
+                                ctx,
+                                composer_id,
+                                draft,
+                                max_content + model::message_options::PREFIX_ALLOWANCE,
+                            )
+                        {
+                            self.request_paste(state, AttachmentPaste { target: composer_id, text: Some(text), image: None, selection: true });
+                        }
                         let rich_layout = &mut self.composer_layout;
                         if !self.ime_active
                             && !ime_this_frame
@@ -7672,6 +7694,31 @@ mod composer_tests {
 				.iter()
 				.all(|command| !matches!(command, Command::Send { .. } | Command::Edit { .. }))
 		);
+		// A middle-click paste that fits goes in where it lands; one the edit would cut at the
+		// limit goes to the clipboard worker like Ctrl+V, which must not read the clipboard.
+		let at = ctx
+			.read_response(request.target)
+			.unwrap()
+			.interact_rect
+			.center();
+		let middle = |text: String| {
+			vec![
+				egui::Event::PointerMoved(at),
+				egui::Event::MiddleClickPaste { pos: at, text },
+			]
+		};
+		frame(&mut view, &mut state, middle(" selected".into()));
+		let draft = state.drafts[&channel].clone();
+		assert!(draft.contains(" selected"), "{draft}");
+		let long = "x".repeat(state.content_limit() + model::message_options::PREFIX_ALLOWANCE);
+		frame(&mut view, &mut state, middle(long.clone()));
+		let request = view
+			.attachment_paste_requested
+			.take()
+			.expect("an oversized middle-click paste is not cut silently");
+		assert!(request.selection);
+		assert_eq!(request.text, Some(long));
+		assert_eq!(state.drafts[&channel], draft);
 		assert!(
 			!commands
 				.iter()

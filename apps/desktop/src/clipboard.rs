@@ -91,7 +91,11 @@ fn read(request: ui::AttachmentPaste) -> Result<Read, &'static str> {
 		target: _,
 		text,
 		image,
+		selection,
 	} = request;
+	if selection {
+		return supplied_content(text, image).ok_or("Clipboard unavailable")?;
+	}
 	// A copied file also offers its path as text, so the file list outranks delivered
 	// text; the image re-read comes after it, see `resolve`.
 	let mut clipboard = match arboard::Clipboard::new() {
@@ -245,6 +249,7 @@ mod tests {
 			target: eframe::egui::Id::unique("paste"),
 			text: None,
 			image: None,
+			selection: false,
 		};
 		let super::Read::Paths(paths) = super::read(request).unwrap() else {
 			panic!("Expected copied file paths")

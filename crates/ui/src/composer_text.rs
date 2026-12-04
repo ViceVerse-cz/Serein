@@ -82,6 +82,29 @@ pub(super) fn paste_link_on_selection(
 	}
 }
 
+/// Takes a middle-click paste over the composer that `TextEdit` would cut at `char_limit`, so
+/// the caller can handle it like Ctrl+V. Text that fits stays for the edit to insert where
+/// the click landed.
+pub(super) fn oversized_middle_paste(
+	ctx: &egui::Context,
+	id: egui::Id,
+	draft: &str,
+	char_limit: usize,
+) -> Option<String> {
+	let rect = ctx.read_response(id)?.interact_rect;
+	let room = char_limit.saturating_sub(draft.chars().count());
+	ctx.input_mut(|input| {
+		let index = input.events.iter().position(|event| {
+			matches!(event, egui::Event::MiddleClickPaste { pos, text }
+				if rect.contains(*pos) && text.chars().count() > room)
+		})?;
+		match input.events.remove(index) {
+			egui::Event::MiddleClickPaste { text, .. } => Some(text),
+			_ => None,
+		}
+	})
+}
+
 struct Inline {
 	source: Range<usize>,
 	projected: usize,
