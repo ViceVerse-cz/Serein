@@ -1564,7 +1564,7 @@ impl ExtensionUi {
 		self.notices.push_back((level, text));
 	}
 	/// Notices since the last call, oldest first, for the app's toast stack.
-	pub(crate) fn take_notices(&mut self) -> std::collections::VecDeque<(design::Level, String)> {
+	pub fn take_notices(&mut self) -> std::collections::VecDeque<(design::Level, String)> {
 		std::mem::take(&mut self.notices)
 	}
 	pub fn report_error(&mut self, message: String) {

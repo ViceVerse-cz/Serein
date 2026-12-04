@@ -1520,12 +1520,7 @@ impl Bridge {
 			messaging.set_plugin_interface(interface);
 		}
 		let max_texture = ctx.input(|input| input.max_texture_side);
-		if self
-			.installed
-			.iter()
-			.filter_map(|entry| entry.background_image.as_ref())
-			.any(|image| image.resolution().iter().any(|side| *side > max_texture))
-		{
+		if self.oversized_background(max_texture) {
 			messaging.extensions.notify(ui::design::Level::Warning, format!(
 				"This device supports background images up to {max_texture} pixels per edge. Choose a smaller image."
 			));
@@ -2261,7 +2256,7 @@ impl Bridge {
 			}
 		}
 		if let Some(error) = changes.error {
-			messaging.extensions.status = error.chars().take(512).collect();
+			messaging.extensions.notify(ui::design::Level::Error, error);
 		}
 	}
 	fn clear_live_theme(&mut self, ctx: &egui::Context) {
@@ -3602,7 +3597,7 @@ mod tests {
 		assert!(Arc::ptr_eq(bg.as_ref().unwrap(), &preview_bg));
 		bridge.theme_preview = None;
 
-		// Error preserves active live theme and reports bounded status in Themes.
+		// Error preserves active live theme and reports a bounded error notice.
 		bridge.apply_live_theme_changes(
 			LiveThemeChanges {
 				update: None,
@@ -3611,7 +3606,10 @@ mod tests {
 			&ctx,
 			&mut messaging,
 		);
-		assert_eq!(messaging.extensions.status.chars().count(), 512);
+		let notices = messaging.extensions.take_notices();
+		assert_eq!(notices.len(), 1);
+		assert_eq!(notices[0].0, ui::design::Level::Error);
+		assert_eq!(notices[0].1.chars().count(), 512);
 		let (theme, _) = bridge.resolved_theme();
 		assert_eq!(theme.unwrap().dark.colors["accent"], "#333333");
 
