@@ -3521,6 +3521,10 @@ settings-appearance-settings-reset = Zresetuj
 settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Po zmianie tego ustawienia uruchom ponownie Serein. Motywy mogą dostosowywać efekty, gdy są włączone.
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = Gdy motyw jest aktywny, obowiązuje jego kolor akcentu.
+settings-desktop-colors = Kolory pulpitu
+settings-desktop-colors-use = Używaj kolorów pulpitu
+settings-desktop-colors-use-description = Podąża za kolorem akcentu pulpitu i paletą w ~/.config/serein/theme.json, aktualizując je na bieżąco.
+settings-desktop-colors-accent-takes-over = Kolor akcentu pochodzi z pulpitu; wyłącz Używaj kolorów pulpitu, aby wybrać własny.
 # Context: appearance_settings
 settings-appearance-settings-theme = Motyw
 # Context: appearance_settings

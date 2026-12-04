@@ -3641,6 +3641,10 @@ settings-appearance-settings-reset = Resetovat
 settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Po změně restartujte Serein. Motivy mohou upravovat efekty, když jsou povoleny.
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = Aktivní téma přináší svůj vlastní akcent; přebírá to, když se téma používá.
+settings-desktop-colors = Barvy plochy
+settings-desktop-colors-use = Používat barvy plochy
+settings-desktop-colors-use-description = Sledovat barvu zvýraznění plochy a paletu v ~/.config/serein/theme.json a průběžně je aktualizovat.
+settings-desktop-colors-accent-takes-over = Barvu zvýraznění určuje plocha; chcete-li zvolit vlastní, vypněte volbu Používat barvy plochy.
 # Context: appearance_settings
 settings-appearance-settings-theme = Téma
 # Context: appearance_settings

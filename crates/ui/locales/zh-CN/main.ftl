@@ -3651,6 +3651,10 @@ settings-appearance-settings-reset = 重置
 settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = 修改后需重新启动 Serein。启用主题时可自行设置效果。
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = 当前主题自带强调色；使用该主题期间由其接管。
+settings-desktop-colors = 桌面颜色
+settings-desktop-colors-use = 使用桌面颜色
+settings-desktop-colors-use-description = 跟随桌面的强调色和 ~/.config/serein/theme.json 中的调色板，变化时实时更新。
+settings-desktop-colors-accent-takes-over = 强调色由桌面提供；如需自选，请关闭“使用桌面颜色”。
 # Context: appearance_settings
 settings-appearance-settings-theme = 主题
 # Context: appearance_settings

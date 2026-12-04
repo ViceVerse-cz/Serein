@@ -3630,6 +3630,10 @@ settings-appearance-settings-reset = Sıfırla
 settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Bunu değiştirdikten sonra Serein'i yeniden başlatın. Temalar etkinleştirildiğinde efektleri özelleştirebilir.
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = Aktif tema kendi aksanını da beraberinde getiriyor; tema kullanımdayken görevi devralır.
+settings-desktop-colors = Masaüstü renkleri
+settings-desktop-colors-use = Masaüstü renklerini kullan
+settings-desktop-colors-use-description = Masaüstünün vurgu rengini ve ~/.config/serein/theme.json dosyasındaki paleti izler, değiştikçe anında günceller.
+settings-desktop-colors-accent-takes-over = Vurgu rengini masaüstü belirliyor; kendi renginizi seçmek için Masaüstü renklerini kullan seçeneğini kapatın.
 # Context: appearance_settings
 settings-appearance-settings-theme = Tema
 # Context: appearance_settings

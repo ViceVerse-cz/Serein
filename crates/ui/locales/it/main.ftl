@@ -3629,6 +3629,10 @@ settings-appearance-settings-reset = Reset
 settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Riavvia Serein dopo averlo modificato. I temi possono personalizzare gli effetti mentre sono abilitati.
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = Il tema attivo porta il proprio accento; prende il sopravvento mentre il tema è in uso.
+settings-desktop-colors = Colori del desktop
+settings-desktop-colors-use = Usa i colori del desktop
+settings-desktop-colors-use-description = Segue il colore di accento del desktop e la tavolozza in ~/.config/serein/theme.json, aggiornandosi in tempo reale.
+settings-desktop-colors-accent-takes-over = Il colore di accento è fornito dal desktop; disattiva Usa i colori del desktop per sceglierne uno tuo.
 # Context: appearance_settings
 settings-appearance-settings-theme = Tema
 # Context: appearance_settings

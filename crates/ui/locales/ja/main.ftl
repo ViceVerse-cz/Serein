@@ -3524,6 +3524,10 @@ settings-appearance-settings-reset = リセット
 settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = これを変更した後、Serein を再起動します。テーマは有効になっている間、効果をカスタマイズできます。
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = アクティブなテーマが独自のアクセントをもたらします。テーマの使用中はそれが引き継がれます。
+settings-desktop-colors = デスクトップの色
+settings-desktop-colors-use = デスクトップの色を使用
+settings-desktop-colors-use-description = デスクトップのアクセントカラーと ~/.config/serein/theme.json のパレットに従い、変更をすぐに反映します。
+settings-desktop-colors-accent-takes-over = アクセントカラーはデスクトップから取得しています。自分で選ぶには「デスクトップの色を使用」をオフにしてください。
 # Context: appearance_settings
 settings-appearance-settings-theme = テーマ
 # Context: appearance_settings

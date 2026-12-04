@@ -3657,6 +3657,10 @@ settings-appearance-settings-reset = Сбросить
 settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Перезапустите Serein после изменения. Темы могут настраивать эффекты, пока они включены.
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = У активной темы свой акцентный цвет; пока тема используется, применяется он.
+settings-desktop-colors = Цвета рабочего стола
+settings-desktop-colors-use = Использовать цвета рабочего стола
+settings-desktop-colors-use-description = Следовать акцентному цвету рабочего стола и палитре из ~/.config/serein/theme.json, обновляя их на лету.
+settings-desktop-colors-accent-takes-over = Акцентный цвет задаёт рабочий стол; чтобы выбрать свой, отключите «Использовать цвета рабочего стола».
 # Context: appearance_settings
 settings-appearance-settings-theme = Тема
 # Context: appearance_settings
