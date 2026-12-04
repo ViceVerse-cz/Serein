@@ -10,13 +10,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "api-proxy"
-version = "1.0.0"
-dependencies = [
- "serein-extension-sdk",
-]
-
-[[package]]
 name = "clear-urls"
 version = "1.0.0"
 dependencies = [
@@ -295,7 +288,6 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "url",
 ]
 
 [[package]]

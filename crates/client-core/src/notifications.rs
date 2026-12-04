@@ -171,7 +171,7 @@ impl Activity {
 	}
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Setting {
 	/// True only after a validated full settings row or complete snapshot fallback.
 	pub overrides_known: bool,
@@ -201,7 +201,7 @@ impl Setting {
 			self.muted
 		}
 	}
-	fn bytes(&self) -> usize {
+	pub(crate) fn bytes(&self) -> usize {
 		size_of::<Self>()
 			+ self.channels.capacity() * size_of::<(Id, Option<bool>, Option<u8>)>()
 			+ self.channel_mute_until.capacity() * size_of::<(Id, i64)>()
@@ -256,6 +256,10 @@ pub struct Preferences {
 	dnd: Option<bool>,
 }
 impl Preferences {
+	/// Every stored row, plus whether they came from a complete snapshot.
+	pub(crate) fn export(&self) -> (Vec<Setting>, bool) {
+		(self.settings.values().cloned().collect(), self.complete)
+	}
 	// Only the empty synthesized fallback is cloned; resident override vectors stay in place.
 	fn initial_guild_setting(&self, guild: Id) -> Setting {
 		if self.settings.contains_key(&Some(guild)) {

@@ -1251,7 +1251,17 @@ pub fn forum_overview_demo_state() -> State {
 					(channel, Ok(model::forum::Summary {
 				messages: vec![id],
 				latest: Some(model::forum::Latest {
-					id, channel, author_id: Id(2), author: "Robin (synthetic)".into(),
+					id, channel, user: model::User {
+						kind: Default::default(),
+						webhook: false,
+						id: Id(2),
+						name: "Robin (synthetic)".into(),
+						username: None,
+						avatar: None,
+						discriminator: 0,
+						primary_guild: None,
+						cosmetics: None,
+					}, author: "Robin (synthetic)".into(),
 					roles: vec![], webhook: false,
 					excerpt: "An offline preview with a custom emoji <:preview:9002> and a ✨.".into(),
 				}),
@@ -1449,6 +1459,7 @@ pub fn permission_snapshot(state: &State) -> model::permissions::Snapshot {
 		| p::CONNECT
 		| p::SPEAK
 		| p::USE_VAD
+		| p::CHANGE_NICKNAME
 		| p::MANAGE_THREADS
 		| p::CREATE_PUBLIC_THREADS
 		| p::MANAGE_CHANNELS;

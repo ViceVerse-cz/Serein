@@ -135,6 +135,20 @@ pub struct PlaybackFrame {
 	pub(crate) second_presentation: Option<Presentation>,
 	// Stream invalidation must not discard any other audio already mixed in.
 	pub(crate) mixed: bool,
+	pub(crate) lead: Lead,
+}
+
+/// Who owns a frame's first millisecond. The transport limiter delays audio by one
+/// block, so that block comes from the previous frame and may belong to another source.
+#[derive(Clone, Debug, Default)]
+pub(crate) enum Lead {
+	/// The same source as the rest of the frame.
+	#[default]
+	Same,
+	/// Call audio, or streams mixed with it, which a rekey never discards.
+	Call,
+	/// One stream on its own, discarded once this tag is no longer current.
+	Stream(Presentation),
 }
 impl PlaybackFrame {
 	pub(crate) fn mix(
@@ -162,12 +176,7 @@ impl PlaybackFrame {
 				mixed = Some(stream);
 			}
 		}
-		if let Some(frame) = mixed.as_mut().filter(|frame| frame.mixed) {
-			frame
-				.samples
-				.iter_mut()
-				.for_each(|sample| *sample = sample.clamp(-1.0, 1.0));
-		}
+		// Sums may exceed full scale; the transport limiter bounds them before playback.
 		mixed
 	}
 }
@@ -178,6 +187,7 @@ impl From<crate::Frame> for PlaybackFrame {
 			presentation: None,
 			second_presentation: None,
 			mixed: false,
+			lead: Lead::Same,
 		}
 	}
 }

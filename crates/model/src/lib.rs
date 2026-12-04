@@ -18,8 +18,10 @@ pub use keybinds::{CustomBinding, KeyChord, KeybindAction, Keybinds};
 pub mod forum;
 pub mod gifs;
 mod graphics;
+pub mod network_bypass;
 pub mod threads;
 pub use graphics::{GpuPreference, GraphicsApi};
+pub use network_bypass::{NetworkBypass, NetworkBypassMode};
 mod time_format;
 pub use time_format::TimeFormat;
 pub mod guild_folders;
@@ -124,6 +126,17 @@ pub struct User {
 	pub cosmetics: Option<Box<Cosmetics>>,
 }
 impl User {
+	/// Copies global identity fields from `global` while preserving server-specific `cosmetics`.
+	pub fn sync_global_identity(&mut self, global: &Self) {
+		self.kind = global.kind;
+		self.webhook = global.webhook;
+		self.id = global.id;
+		self.name.clone_from(&global.name);
+		self.username.clone_from(&global.username);
+		self.avatar.clone_from(&global.avatar);
+		self.discriminator = global.discriminator;
+		self.primary_guild.clone_from(&global.primary_guild);
+	}
 	pub fn account_label(&self) -> Option<&'static str> {
 		match (self.kind, self.webhook) {
 			(AccountKind::App, _) => Some("APP"),
@@ -321,7 +334,7 @@ impl InvitePreview {
 			+ self.voice_channel.as_ref().map_or(0, String::capacity)
 	}
 }
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Guild {
 	/// Service default: 0 = all messages, 1 = mentions; absent/invalid stays unknown.
 	pub default_message_notifications: Option<u8>,
@@ -364,7 +377,7 @@ pub struct GuildPatch {
 	pub icon: Patch<String>,
 	pub banner: Patch<String>,
 }
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channel {
 	/// Group DM icon hash; absent for groups using the default icon.
 	pub icon: Option<String>,
