@@ -1365,6 +1365,7 @@ impl Voice {
 						});
 					}
 					Notice::MediaReady(code) => {
+						note(Level::Info, "encrypted media ready", &[]);
 						live.waiting_for_peer = false;
 						ui.voice_privacy_code = Some(code);
 						live.media_ready = true;
