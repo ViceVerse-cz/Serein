@@ -465,7 +465,10 @@ fn normalize_discord_inline(input: &str) -> std::borrow::Cow<'_, str> {
 			end += 1;
 		}
 		at = end;
-		if skip(start) || escaped(&scan, start) {
+		let in_inert = inert.iter().any(|range| range.contains(&start));
+		let url_suffix = urls.iter().any(|range| range.end == end);
+		let in_url = urls.iter().any(|range| range.contains(&start)) && !url_suffix;
+		if in_inert || in_url || escaped(&scan, start) {
 			continue;
 		}
 		let prev = scan[..start].chars().next_back();
@@ -473,7 +476,8 @@ fn normalize_discord_inline(input: &str) -> std::borrow::Cow<'_, str> {
 		let prev_space = prev.is_none_or(char::is_whitespace);
 		let next_space = next.is_none_or(char::is_whitespace);
 		let length = end - start;
-		let can_open = !next_space
+		let can_open = !url_suffix
+			&& !next_space
 			&& prev.is_none_or(|chr| chr.is_whitespace() || (!chr.is_alphanumeric() && chr != '_'));
 		if !prev_space {
 			if let Some(index) = open.iter().rposition(|(_, len)| *len == length) {
@@ -507,6 +511,7 @@ fn normalize_discord_inline(input: &str) -> std::borrow::Cow<'_, str> {
 			// Never pull a closer into a bare URL; the link would absorb the delimiter. Mentions
 			// and other inert spans before the spaces must not block a legitimate closer.
 			if space_start == start
+				|| escaped(&scan, space_start)
 				|| (space_start > 0 && urls.iter().any(|range| range.contains(&(space_start - 1))))
 			{
 				continue;
