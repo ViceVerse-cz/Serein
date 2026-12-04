@@ -5380,6 +5380,6 @@ guild-tag-loading = Đang tải thông tin máy chủ…
 guild-tag-open-server = Mở máy chủ
 guild-tag-retry = Thử lại
 guild-tag-online = { $count } trực tuyến
-guild-tag-members = { $count } thành viên
+guild-tag-members = Thành viên: { $count }
 guild-tag-close = Đóng thông tin máy chủ
 guild-tag-click-hint = Nhấp để xem thông tin máy chủ

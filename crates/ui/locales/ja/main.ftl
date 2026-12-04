@@ -5308,6 +5308,6 @@ guild-tag-loading = サーバー情報を読み込み中…
 guild-tag-open-server = サーバーを開く
 guild-tag-retry = 再試行
 guild-tag-online = { $count } 人オンライン
-guild-tag-members = { $count } 人のメンバー
+guild-tag-members = メンバー: { $count }
 guild-tag-close = サーバー情報を閉じる
 guild-tag-click-hint = クリックしてサーバー情報を表示

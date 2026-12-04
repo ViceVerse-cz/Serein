@@ -5369,6 +5369,6 @@ guild-tag-loading = Загрузка информации о сервере…
 guild-tag-open-server = Открыть сервер
 guild-tag-retry = Повторить
 guild-tag-online = { $count } в сети
-guild-tag-members = { $count } участников
+guild-tag-members = Участников: { $count }
 guild-tag-close = Закрыть информацию о сервере
 guild-tag-click-hint = Нажмите, чтобы посмотреть информацию о сервере

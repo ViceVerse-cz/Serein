@@ -5782,17 +5782,17 @@ impl MessagingUi {
 			}
 			ui.disable();
 		}
+		// An open image viewer owns Escape; it runs later this frame.
+		if self.profile.guild_tag_open()
+			&& self.profile_image.is_none()
+			&& ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+		{
+			self.profile.close_guild_tag();
+			state.clear_guild_tag();
+		}
 		if self.server_settings.is_open() {
 			self.extensions.stop_theme_preview(&ctx);
-			// An open image viewer owns Escape; it runs later this frame.
-			if self.profile.guild_tag_open()
-				&& self.profile_image.is_none()
-				&& ctx
-					.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-			{
-				self.profile.close_guild_tag();
-				state.clear_guild_tag();
-			} else if self.profile.open_user().is_some()
+			if self.profile.open_user().is_some()
 				&& self.profile_image.is_none()
 				&& ctx
 					.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))

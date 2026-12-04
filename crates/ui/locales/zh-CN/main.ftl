@@ -5336,6 +5336,6 @@ guild-tag-loading = 正在加载服务器信息…
 guild-tag-open-server = 打开服务器
 guild-tag-retry = 重试
 guild-tag-online = { $count } 人在线
-guild-tag-members = { $count } 位成员
+guild-tag-members = 成员：{ $count }
 guild-tag-close = 关闭服务器信息
 guild-tag-click-hint = 点击查看服务器信息

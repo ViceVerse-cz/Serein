@@ -5344,6 +5344,6 @@ guild-tag-loading = 서버 정보 불러오는 중…
 guild-tag-open-server = 서버 열기
 guild-tag-retry = 다시 시도
 guild-tag-online = { $count }명 온라인
-guild-tag-members = 멤버 { $count }명
+guild-tag-members = 멤버: { $count }
 guild-tag-close = 서버 정보 닫기
 guild-tag-click-hint = 클릭하여 서버 정보 보기

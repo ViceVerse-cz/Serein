@@ -5499,18 +5499,6 @@ fn synthetic_frame() -> model::ProfileFrame {
 	}
 }
 
-fn format_count(count: u64) -> String {
-	let raw = count.to_string();
-	let mut out = String::with_capacity(raw.len() + raw.len() / 3);
-	for (i, ch) in raw.chars().rev().enumerate() {
-		if i > 0 && i % 3 == 0 {
-			out.push(',');
-		}
-		out.push(ch);
-	}
-	out.chars().rev().collect()
-}
-
 /// Anchored server tag info popout rendered above the workspace and any open profile card.
 pub fn show_guild_tag(
 	ui: &mut egui::Ui,
@@ -5747,7 +5735,7 @@ pub fn show_guild_tag(
 												4.0,
 												colors.positive,
 											);
-											let count = format_count(online);
+											let count = crate::i18n::format_number(online);
 											ui.label(
 												RichText::new(crate::i18n::translate_args(
 													"guild-tag-online",
@@ -5770,7 +5758,7 @@ pub fn show_guild_tag(
 												4.0,
 												colors.muted,
 											);
-											let count = format_count(members);
+											let count = crate::i18n::format_number(members);
 											ui.label(
 												RichText::new(crate::i18n::translate_args(
 													"guild-tag-members",
@@ -5784,61 +5772,72 @@ pub fn show_guild_tag(
 								});
 							}
 
-							// Loading / error / description & traits
-							if view.is_some_and(|v| v.loading) && data.is_none() {
-								ui.horizontal(|ui| {
-									ui.spinner();
-									ui.label(
-										RichText::new(crate::i18n::translate("guild-tag-loading"))
-											.size(12.5)
-											.color(colors.muted),
-									);
-								});
-							} else if let Some(error) = view.and_then(|v| v.error) {
-								ui.label(RichText::new(error).size(12.5).color(colors.muted));
-								if ui
-									.button(crate::i18n::translate("guild-tag-retry"))
-									.clicked()
-								{
-									action = Some(GuildTagAction::Retry);
-								}
-							} else if let Some(data) = data {
-								if !data.description.is_empty() {
-									ui.add(
-										egui::Label::new(
-											RichText::new(&data.description)
-												.size(13.0)
+							// Loading / error / description & traits (scrollable so long descriptions
+							// never push the close control or Open server button off-screen).
+							egui::ScrollArea::vertical()
+								.id_salt("guild-tag-body")
+								.max_height((bounds.height() - 210.0).max(120.0))
+								.show(ui, |ui| {
+									ui.set_width(ui.available_width());
+									if view.is_some_and(|v| v.loading) && data.is_none() {
+										ui.horizontal(|ui| {
+											ui.spinner();
+											ui.label(
+												RichText::new(crate::i18n::translate(
+													"guild-tag-loading",
+												))
+												.size(12.5)
 												.color(colors.muted),
-										)
-										.wrap()
-										.selectable(true),
-									);
-								}
-								if !data.traits.is_empty() {
-									ui.horizontal_wrapped(|ui| {
-										ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-										for item in &data.traits {
-											let text = match &item.emoji {
-												Some(emoji) if !emoji.is_empty() => {
-													format!("{emoji} {}", item.label)
-												}
-												_ => item.label.clone(),
-											};
-											egui::Frame::new()
-												.fill(colors.raised)
-												.corner_radius(6)
-												.inner_margin(egui::Margin::symmetric(7, 3))
-												.show(ui, |ui| {
-													ui.label(
-														RichText::new(text)
-															.size(11.5)
-															.color(colors.text),
-													);
-												});
+											);
+										});
+									} else if let Some(error) = view.and_then(|v| v.error) {
+										ui.label(
+											RichText::new(error).size(12.5).color(colors.muted),
+										);
+										if ui
+											.button(crate::i18n::translate("guild-tag-retry"))
+											.clicked()
+										{
+											action = Some(GuildTagAction::Retry);
 										}
-									});
-								}
-							}
+									} else if let Some(data) = data {
+										if !data.description.is_empty() {
+											ui.add(
+												egui::Label::new(
+													RichText::new(&data.description)
+														.size(13.0)
+														.color(colors.muted),
+												)
+												.wrap()
+												.selectable(true),
+											);
+										}
+										if !data.traits.is_empty() {
+											ui.horizontal_wrapped(|ui| {
+												ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+												for item in &data.traits {
+													let text = match &item.emoji {
+														Some(emoji) if !emoji.is_empty() => {
+															format!("{emoji} {}", item.label)
+														}
+														_ => item.label.clone(),
+													};
+													egui::Frame::new()
+														.fill(colors.raised)
+														.corner_radius(6)
+														.inner_margin(egui::Margin::symmetric(7, 3))
+														.show(ui, |ui| {
+															ui.label(
+																RichText::new(text)
+																	.size(11.5)
+																	.color(colors.text),
+															);
+														});
+												}
+											});
+										}
+									}
+								});
 
 							if known_guild.is_some() {
 								ui.add_space(4.0);

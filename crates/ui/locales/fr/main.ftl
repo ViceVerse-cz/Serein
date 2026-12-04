@@ -5329,6 +5329,6 @@ guild-tag-loading = Chargement des informations du serveur…
 guild-tag-open-server = Ouvrir le serveur
 guild-tag-retry = Réessayer
 guild-tag-online = { $count } en ligne
-guild-tag-members = { $count } membres
+guild-tag-members = Membres : { $count }
 guild-tag-close = Fermer les informations du serveur
 guild-tag-click-hint = Cliquez pour afficher les informations du serveur
