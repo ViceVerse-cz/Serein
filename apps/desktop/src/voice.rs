@@ -1264,6 +1264,7 @@ impl Voice {
 				.set_gain(ui.voice_gain.input_percent, ui.voice_gain.output_percent);
 			let user_volumes = ui.voice_user_volumes();
 			let stream_volume = ui.voice_stream_volume();
+			let output_volume = ui.voice_gain.output_percent;
 			let activity_threshold_db = ui
 				.voice_processing
 				.effective()
@@ -1278,6 +1279,7 @@ impl Voice {
 					&& control.deafened == deafened
 					&& control.user_volumes == user_volumes
 					&& control.stream_volume == stream_volume
+					&& control.output_volume == output_volume
 					&& control.activity_threshold_db == activity_threshold_db
 					&& control.microphone == microphone
 					&& control.channel_bitrate == channel_bitrate
@@ -1288,6 +1290,7 @@ impl Voice {
 					control.deafened = deafened;
 					control.user_volumes = user_volumes;
 					control.stream_volume = stream_volume;
+					control.output_volume = output_volume;
 					control.activity_threshold_db = activity_threshold_db;
 					control.microphone = microphone;
 					control.channel_bitrate = channel_bitrate;
@@ -2063,6 +2066,7 @@ impl Voice {
 			deafened: false,
 			user_volumes: ui.voice_user_volumes(),
 			stream_volume: ui.voice_stream_volume(),
+			output_volume: ui.voice_gain.output_percent,
 			microphone: ui.voice_microphone_quality,
 			// Set from the call's channel on the next control update, before media flows.
 			channel_bitrate: None,

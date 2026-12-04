@@ -1202,6 +1202,9 @@ struct Desktop {
 	/// `--demo-loading=partial`: loaded content, profiles and artwork are kept.
 	#[cfg(feature = "demo")]
 	demo_loading_partial: bool,
+	/// Per-guild edited server profiles kept in memory during an offline `--demo` session.
+	#[cfg(feature = "demo")]
+	demo_server_profiles: std::collections::BTreeMap<model::Id, model::UserProfile>,
 	variant_changed: bool,
 	pending_save: Option<Arc<SessionSecret>>,
 	/// Written under the account's own entry on every READY, including a launch restore, so
@@ -1598,6 +1601,7 @@ fn demo_fetch(command: &Command) -> bool {
 		Command::GuildFolders(change) => change.is_none(),
 		Command::MessagingPermissions { change, .. } => change.is_none(),
 		Command::EditProfile { changes, .. } => changes.is_none(),
+		Command::EditServerProfile { changes, .. } => changes.is_none(),
 		Command::GifFavorites { change, .. } => change.is_none(),
 		Command::UserAction { action, .. } => matches!(action, user_actions::Action::LoadNote(_)),
 		Command::Polls(request) => matches!(request.action, polls::Action::Read),
@@ -2878,6 +2882,8 @@ impl Desktop {
 			demo_loading,
 			#[cfg(feature = "demo")]
 			demo_loading_partial,
+			#[cfg(feature = "demo")]
+			demo_server_profiles: std::collections::BTreeMap::new(),
 			variant_changed: false,
 			pending_save: None,
 			pending_account_save: None,
@@ -4864,6 +4870,33 @@ impl Desktop {
 						.unwrap_or(Err(Failure::Protocol));
 					Event::ProfileEdited {
 						user,
+						request,
+						result,
+					}
+				}
+				Command::EditServerProfile {
+					user,
+					guild,
+					request,
+					changes,
+				} => {
+					let result = self
+						.state
+						.user
+						.as_ref()
+						.filter(|own| own.id == user && self.state.guild(guild).is_some())
+						.map(|own| {
+							ui::edit_synthetic_server_profile(
+								&mut self.demo_server_profiles,
+								own,
+								guild,
+								changes,
+							)
+						})
+						.unwrap_or(Err(Failure::Protocol));
+					Event::ServerProfileEdited {
+						user,
+						guild,
 						request,
 						result,
 					}

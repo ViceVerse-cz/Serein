@@ -34,7 +34,9 @@ unofficial and live-unverified. The offline debug check is
 The Audio menu provides saved Microphone gain and Speaker volume controls from 0% to
 200%, initially 100%. Reset levels restores both to 100%. Changes apply to the active call
 without reopening devices and survive restart/logout through device preferences. Demo edits
-remain session-only. Zero silences that signal; values above 100% boost and may clip.
+remain session-only. Zero silences that signal; values above 100% boost. Microphone gain
+above 100% may clip. Speaker volume is applied to call and stream audio before the playback
+limiter described below; the microphone test applies it on the audio worker.
 These are software levels, not system mixer settings or automatic gain control. Existing mute,
 deafen, push-to-talk, permission and encrypted-readiness gates continue taking precedence.
 Opening settings or changing a level never starts a call or opens a microphone.
@@ -47,8 +49,17 @@ the received signal. Screen-share audio has its own mix and is unaffected. Overr
 in device preferences and restored before the first UI frame,
 so they carry across calls, device changes, restart and logout. Demo edits remain session-only.
 At most 64 custom levels are retained; a full table replaces its first retained entry.
-Nothing is sent to Discord. Boosting may clip; physical listening and
-native slider interaction remain unverified.
+Nothing is sent to Discord. User and stream volume follow the curve of Discord's
+`@discordapp/perceptual` package: 0–100% spans −50 to 0 dB and 100–200% adds up to +6 dB, so
+200% is about twice the amplitude and 50% is −25 dB. Volume changes glide across one 20 ms
+frame instead of stepping. Boosted or simultaneous voices may sum past full scale, so the mixed
+call and stream frame passes a peak limiter instead of a per-sample clamp: it looks 1 ms ahead,
+keeps every sample under −0.2 dBFS, interpolates gain within each 1 ms block, recovers over
+about 80 ms and fades the delayed millisecond out when playback stops. Each frame records who
+owns that delayed millisecond, so when a watched stream rekeys, playback drops only that stream's
+samples and keeps call audio. Turning stream volume to 0% fades the playing frame out before
+the stream stops. Signals that stay below the ceiling pass unchanged apart from the 1 ms delay. Physical listening and native slider
+interaction remain unverified.
 
 Guild voice participant menus also offer **Server mute / Server unmute**, **Move to**,
 and **Disconnect** when the account has the corresponding channel permissions.
@@ -60,7 +71,7 @@ existing single outstanding administration request and bounded REST response. Fa
 remain visible in the status bar. Live participant state continues to come from Gateway
 events; offline fixtures simulate those events locally. Live moderation remains unverified.
 
-Device-free tests cover gain, clipping, invalid PCM, independent live changes and gates. Actual
+Device-free tests cover gain, limiting, volume ramps, invalid PCM, independent live changes and gates. Actual
 gain perception, microphone/speaker hardware, native slider interaction and callback latency
 remain unverified. Owner-controlled live checks should include 0/100/200% on each control,
 Reset levels, mute/deafen/PTT precedence and changing devices while custom levels are selected.

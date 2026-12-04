@@ -1538,6 +1538,11 @@ impl RowGrouping {
 			&& previous.is_some_and(|previous| {
 				previous.author.id == message.author.id
 					&& previous.author.account_label() == message.author.account_label()
+					// One webhook posts for many senders (PluralKit, bridges), so its ID alone
+					// does not name the sender: the shown name and avatar do.
+					&& (!message.author.webhook
+						|| (previous.author.name == message.author.name
+							&& previous.author.avatar == message.author.avatar))
 					&& (previous.author.kind == model::AccountKind::VerifiedBot)
 						== (message.author.kind == model::AccountKind::VerifiedBot)
 					&& message.reply_to.is_none()
@@ -8553,6 +8558,20 @@ mod tests {
 		}));
 		assert_ne!(original_key, layout_key(&next));
 		next.author.primary_guild = None;
+		// A proxy webhook keeps one ID for every sender, so only name and avatar tell them apart.
+		first.author.webhook = true;
+		next.author.webhook = true;
+		assert!(grouped(Some(&first), &next, None));
+		next.author.name = "Another proxied sender".into();
+		assert!(!grouped(Some(&first), &next, None));
+		next.author.name = first.author.name.clone();
+		next.author.avatar = Some("another-proxied-avatar".into());
+		assert!(!grouped(Some(&first), &next, None));
+		first.author.webhook = false;
+		next.author.webhook = false;
+		// A person's name or avatar change never splits their own run.
+		assert!(grouped(Some(&first), &next, None));
+		next.author.avatar = first.author.avatar.clone();
 		next.edited = true;
 		assert!(grouped(Some(&first), &next, None));
 		next.edited = false;

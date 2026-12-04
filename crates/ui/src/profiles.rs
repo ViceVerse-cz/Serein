@@ -281,6 +281,7 @@ pub(crate) fn server_tag(
 
 pub enum Action {
 	Edit,
+	EditServer(Id),
 	Close,
 	Retry,
 	/// Explicitly submitted text from the profile footer; the DM may need creating first.
@@ -1144,6 +1145,7 @@ fn more_menu(
 	state: &State,
 	user: &User,
 	dm_channel: Option<Id>,
+	profile_guild: Option<Id>,
 	full: &mut bool,
 ) -> Option<Action> {
 	let colors = design::palette(ui);
@@ -1172,6 +1174,28 @@ fn more_menu(
 		copy_username_button(ui, state, user);
 	}
 	if user.webhook || own_profile {
+		if own_profile {
+			ui.separator();
+			if let Some(guild) = profile_guild
+				&& ui
+					.button(crate::i18n::translate("profiles-show-edit-server-profile"))
+					.clicked()
+			{
+				action = Some(Action::EditServer(guild));
+				ui.close();
+			}
+			if ui
+				.button(crate::i18n::translate(if profile_guild.is_some() {
+					"profiles-more-menu-edit-main-profile"
+				} else {
+					"profiles-show-edit-profile"
+				}))
+				.clicked()
+			{
+				action = Some(Action::Edit);
+				ui.close();
+			}
+		}
 		if !user.webhook {
 			ui.separator();
 			copy_user_id_button(ui, user);
@@ -3968,8 +3992,14 @@ fn card_view(
 				|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
 					let more = header_circle(ui, Icon::More, "profiles-show-more", true);
+					let menu_guild = data
+						.and_then(|d| d.guild.as_ref().map(|g| g.guild))
+						.or_else(|| view.and_then(|v| v.guild))
+						.filter(|guild| state.guild(*guild).is_some());
 					egui::Popup::menu(&more).id(menu_id).show(|ui| {
-						if let Some(picked) = more_menu(ui, state, user, dm_channel, &mut expand) {
+						if let Some(picked) =
+							more_menu(ui, state, user, dm_channel, menu_guild, &mut expand)
+						{
 							action = Some(picked);
 						}
 					});
@@ -4399,10 +4429,19 @@ fn card_view(
 								}
 								let more =
 									square_action(ui, &theme, Icon::More, "profiles-show-more");
+								let menu_guild = data
+									.and_then(|d| d.guild.as_ref().map(|g| g.guild))
+									.or_else(|| view.and_then(|v| v.guild))
+									.filter(|guild| state.guild(*guild).is_some());
 								egui::Popup::menu(&more).id(menu_id).show(|ui| {
-									if let Some(picked) =
-										more_menu(ui, state, user, dm_channel, &mut expand)
-									{
+									if let Some(picked) = more_menu(
+										ui,
+										state,
+										user,
+										dm_channel,
+										menu_guild,
+										&mut expand,
+									) {
 										action = Some(picked);
 									}
 								});
@@ -4773,11 +4812,20 @@ fn card_view(
 				// draws its own below the scrolling content.
 				if docked {
 				} else if state.user.as_ref().is_some_and(|own| own.id == user.id) {
+					let edit_guild = data
+						.and_then(|d| d.guild.as_ref().map(|g| g.guild))
+						.or_else(|| view.and_then(|v| v.guild))
+						.filter(|guild| state.guild(*guild).is_some());
+					let label = crate::i18n::translate(if edit_guild.is_some() {
+						"profiles-show-edit-server-profile"
+					} else {
+						"profiles-show-edit-profile"
+					});
 					if ui
 						.add_sized(
 							[ui.available_width(), 32.0],
 							egui::Button::new(
-								RichText::new(crate::i18n::translate("profiles-show-edit-profile"))
+								RichText::new(label)
 									.family(design::ink_family(
 										ui,
 										design::Weight::Medium,
@@ -4792,7 +4840,7 @@ fn card_view(
 						)
 						.clicked()
 					{
-						action = Some(Action::Edit);
+						action = Some(edit_guild.map_or(Action::Edit, Action::EditServer));
 					}
 				} else if message_target && !full {
 					if let Some(submitted) = message_input(ui, user, state, session, &theme) {

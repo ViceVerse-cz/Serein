@@ -432,15 +432,13 @@ impl Hotkeys {
 			return true;
 		}
 		#[cfg(target_os = "linux")]
-		if self
+		return self
 			.portal_chords
 			.lock()
 			.expect("portal chords poisoned")
 			.iter()
-			.any(|(registered, current)| *registered == action && current == chord)
-		{
-			return true;
-		}
+			.any(|(registered, current)| *registered == action && current == chord);
+		#[cfg(not(target_os = "linux"))]
 		false
 	}
 

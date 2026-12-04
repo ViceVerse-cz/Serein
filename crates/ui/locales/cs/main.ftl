@@ -278,6 +278,7 @@ archives-show-no-active-thread-matches-this-search = Tomuto vyhledávání neodp
 archives-show-no-older-threads-reported-by-the-service = Služba nenahlásila žádná starší vlákna.
 # Context: show
 archives-show-no-older-threads-returned = Nevrátila se žádná starší vlákna.
+archives-show-no-older-thread-matches-this-search = Tomuto hledání neodpovídá žádné starší vlákno.
 # Context: show
 archives-show-older-threads = STARŠÍ VLÁKNA
 # Context: show
@@ -931,6 +932,8 @@ emoji-picker-popup-this-server-s-emoji-list-is-not-loaded-yet = Seznam emodži t
 emoji-picker-search-emoji = Najděte perfektní emotikony
 # Context: popup
 emoji-picker-search-emoji-label = Vyhledejte emotikony podle názvu
+emoji-picker-search-favorites = Hledat v oblíbených
+emoji-picker-search-favorites-label = Hledat v oblíbených GIFech
 # Context: popup
 emoji-picker-search-gifs-label = Hledejte GIFy na KLIPY
 # Context: popup
@@ -961,6 +964,7 @@ extensions-ui-card-body-apply-this-installed-theme-to-the-app = Použijte tento 
 extensions-ui-card-body-by = podle
 # Context: card_body
 extensions-ui-card-body-cleanup-pending = Čeká se na vyčištění
+extensions-ui-card-body-details = Podrobnosti
 # Context: card_body
 extensions-ui-card-body-enabled = Povoleno
 # Context: card_body
@@ -1004,7 +1008,7 @@ extensions-ui-consent-modal-enable-this-theme = Povolit toto téma
 # Context: consent_modal
 extensions-ui-consent-modal-everything-it-may-touch-is-listed-below = Vše, čeho se může dotknout, je uvedeno níže.
 # Context: consent_modal
-extensions-ui-consent-modal-no-access-to-conversations-or-composer-text = Žádný přístup ke konverzacím nebo textu skladatele.
+extensions-ui-consent-modal-no-access-to-conversations-or-composer-text = Žádný přístup ke konverzacím ani k rozepsanému textu zprávy.
 # Context: consent_modal
 extensions-ui-consent-modal-reviewed = Zkontrolováno
 # Context: consent_modal
@@ -1013,6 +1017,44 @@ extensions-ui-consent-modal-unreviewed = Nerecenzováno
 extensions-ui-consent-modal-unreviewed-package-its-source-has-not-been-reviewed-for-the = Nezkontrolovaný balíček — jeho zdroj nebyl zkontrolován pro katalog.
 # Context: consent_modal
 extensions-ui-consent-modal-view-source = Zobrazit zdroj
+extensions-ui-details-modal-author = Autor
+extensions-ui-details-modal-capabilities = Oprávnění
+extensions-ui-details-modal-disable = Zakázat rozšíření
+extensions-ui-details-modal-license = Licence
+extensions-ui-details-modal-no-capabilities = Nevyžaduje žádná oprávnění.
+extensions-ui-details-modal-no-description = Bez popisu.
+extensions-ui-details-modal-no-panel-actions = Toto rozšíření nemá žádná nastavení ani nástroje v panelu.
+extensions-ui-details-modal-package-information-and-native-tools = Podrobnosti balíčku a nativní nastavení.
+extensions-ui-details-modal-plugin-id = ID pluginu
+extensions-ui-details-modal-review-enable = Zkontrolovat a povolit
+extensions-ui-details-modal-retry-cleanup = Zopakovat vyčištění
+extensions-ui-details-modal-version = Verze
+extensions-ui-section-available = Dostupné
+emoji-copy-markup = Kopírovat kód emoji
+attachments-search-image-with = Hledat obrázek pomocí
+extensions-ui-settings-title = Nastavení { $name }
+extensions-ui-settings-open = Nastavení
+extensions-ui-settings-loading = Načítání nastavení…
+extensions-ui-settings-failed = Toto nastavení se nepodařilo načíst.
+extensions-ui-settings-retry = Zkusit znovu
+extensions-ui-settings-placement = Umístění
+extensions-ui-consent-modal-allowed-count = Povoleno { $granted } z { $total }
+extensions-ui-status-disabled = Nepovoleno
+extensions-ui-details-modal-information = Informace
+extensions-ui-details-modal-size = Velikost ke stažení
+extensions-ui-details-modal-checksum = SHA-256
+extensions-ui-details-modal-source = Zdrojový kód
+extensions-ui-tag-appearance = Vzhled
+extensions-ui-tag-voice = Hlas
+extensions-ui-tag-messages = Zprávy
+extensions-ui-tag-composer = Psaní zpráv
+extensions-ui-tag-servers = Servery
+extensions-ui-tag-friends = Přátelé
+extensions-ui-tag-notifications = Oznámení
+extensions-ui-tag-activity = Aktivita
+extensions-ui-tag-network = Síť
+extensions-ui-tag-menus = Nabídky
+extensions-ui-tag-utility = Nástroje
 # Context: preview_image
 extensions-ui-preview-image-preview = Náhled
 # Context: preview_image
@@ -1038,7 +1080,7 @@ extensions-ui-show-result-extension-error = Chyba rozšíření
 # Context: show_result
 extensions-ui-show-result-proposed-app-action = Navrhovaná akce aplikace
 # Context: show_result
-extensions-ui-show-result-proposed-composer-text = Navrhovaný text skladatele
+extensions-ui-show-result-proposed-composer-text = Navrhovaný text zprávy
 # Context: show_result
 extensions-ui-show-result-review-the-result-app-actions-and-draft-changes-need-your = Zkontrolujte výsledek. Akce v aplikaci a změny konceptů vyžadují váš souhlas.
 # Context: theme_preview_bar
@@ -1496,6 +1538,11 @@ invites-show-invite-expired-or-invalid = Platnost pozvánky vypršela nebo je ne
 invites-show-invite-unavailable = Pozvánka není k dispozici
 # Context: show
 invites-show-join = Připojte se
+invites-show-join-voice = Připojit se k hlasu
+invites-show-no-one-in-voice = V hlasovém kanálu teď nikdo není
+invites-show-in-voice = V hlasovém kanálu: { $count }
+invites-show-members-see-voice = Kdo je v hlasovém kanálu, vidí jen členové serveru
+invites-show-established = Založeno { $date }
 # Context: show
 invites-show-joining = Připojování…
 # Context: show
@@ -1598,6 +1645,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Vlastní zkratky
 # Context: row
 keybinds-row-global = GLOBÁLNÍ
+keybinds-side-modifier-needs-global = Chcete-li použít tuto klávesu, zapněte Povolit globální klávesové zkratky.
 # Context: row
 keybinds-row-reset = Resetovat
 # Context: show_voice
@@ -2106,6 +2154,29 @@ profile-edit-show-saved-in-preview = Uloženo v náhledu
 profile-edit-show-saving-profile = Ukládání profilu…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = Máte neuložené změny.
+profile-edit-scope-main = Hlavní profil
+profile-edit-scope-server = Profily pro servery
+profile-edit-server-choose-server = Vyberte server
+profile-edit-server-no-servers = Zatím žádné servery
+profile-edit-server-no-servers-detail = Připojte se k serveru a nastavte si pro něj vlastní profil.
+profile-edit-server-nickname = Přezdívka na serveru
+profile-edit-server-nickname-hint = Ponechte prázdné, chcete-li použít své zobrazované jméno.
+profile-edit-server-nickname-no-permission = Na tomto serveru nemáte oprávnění změnit si přezdívku.
+profile-edit-server-picture = Avatar na serveru
+profile-edit-server-picture-remove-hint = Po uložení se místo avataru na serveru použije váš hlavní obrázek.
+profile-edit-server-pronouns-hint = Ponechte prázdné, chcete-li použít zájmena z hlavního profilu.
+profile-edit-server-about-me-hint = Ponechte prázdné, chcete-li použít O mně z hlavního profilu.
+profile-edit-server-nitro-hint = Avatary, zájmena a O mně pro servery mohou na Discordu vyžadovat Nitro.
+profile-edit-server-loading = Načítání vašeho profilu na serveru…
+profile-edit-server-reload = Znovu načíst profil na serveru
+profile-edit-server-saving = Ukládání profilu na serveru…
+profile-edit-server-saved = Profil na serveru uložen
+profile-edit-server-reconnect = Pro uložení profilu na serveru se znovu připojte.
+profile-edit-server-invalid = Zkontrolujte limity znaků a odstraňte řídicí znaky. Přezdívka nemůže obsahovat pouze mezery.
+profile-edit-server-discard-title = Zahodit neuložené změny profilu na serveru?
+profile-edit-server-discard-detail = Přepnutím serveru zahodíte neuložené úpravy na aktuálním serveru.
+profile-edit-server-discard-confirm = Zahodit a přepnout
+profile-edit-server-discard-cancel = Pokračovat v úpravách
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2150,6 +2221,7 @@ profiles-show-note-only-you = Vidíte jen vy
 profiles-more-menu-copy-webhook-id = Zkopírujte ID webhooku
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Upravit přezdívku přítele
+profiles-more-menu-edit-main-profile = Upravit hlavní profil
 # Context: more_menu
 profiles-more-menu-mute = Ztlumit
 # Context: more_menu
@@ -2177,6 +2249,7 @@ profiles-show-about-me = O MNĚ
 profiles-show-copy-webhook-id = Zkopírujte ID webhooku
 # Context: show
 profiles-show-edit-profile = Upravit profil
+profiles-show-edit-server-profile = Upravit profil na serveru
 # Context: show
 profiles-show-loading-profile = Načítání profilu…
 # Context: show
@@ -2249,6 +2322,10 @@ reading-chat-reading-settings-confirm-before-opening-links = Před otevřením o
 reading-chat-reading-settings-hide-image-and-gif-links = Skrýt odkazy na obrázky a GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Skrýt samostatné odkazy, když se zobrazí jejich obrázek nebo náhled GIF.
+reading-chat-reading-settings-hide-blocked-messages = Skrýt zprávy blokovaných uživatelů
+reading-chat-reading-settings-hide-blocked-messages-description = Zprávy blokovaných uživatelů se ve výchozím stavu sbalí do řádku „Blokované zprávy“. Po zapnutí se tyto řádky na tomto zařízení úplně odstraní. Zprávy na Discordu zůstanou a stav přečtení se nezmění.
+reading-chat-reading-settings-hide-ignored-messages = Skrýt také zprávy ignorovaných uživatelů
+reading-chat-reading-settings-hide-ignored-messages-description = Úplně odstraní i zprávy ignorovaných uživatelů, místo aby se sbalily do řádku „Ignorované zprávy“. Při neznámém stavu vztahu se zpráva nikdy neskryje ani nesbalí.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Odkazy
 # Context: chat_reading_settings
@@ -2261,6 +2338,9 @@ reading-chat-reading-settings-reset-chat = Resetovat chat
 reading-chat-reading-settings-scrolling = Posouvání
 # Context: chat_reading_settings
 reading-chat-reading-settings-scrolling-speed = Rychlost rolování
+reading-chat-reading-settings-show-server-tags = Zobrazovat značky serverů v chatu
+reading-chat-reading-settings-show-server-tags-description = Zobrazí značku serveru, kterou má člověk u svého jména ve zprávách.
+reading-chat-reading-settings-show-server-tags-hidden-everywhere = Vypnuto, protože je vypnuto Vzhled › Značky serverů.
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Plynulé rolování
 # Context: chat_reading_settings
@@ -2339,6 +2419,41 @@ screen-source-list-no-screens-or-windows-are-available-yet = Zatím nejsou k dis
 search-filters-choices-any = Žádný
 # Context: show
 search-filters-show-add-date = + Přidat datum
+search-date-heading = Datum
+search-date-help = Kdy byla zpráva odeslána
+search-date-before = Před
+search-date-after = Po
+search-date-during = Během
+search-date-remove = Odebrat datum
+search-date-previous-month = Předchozí měsíc
+search-date-next-month = Další měsíc
+search-date-invalid = Vyberte datum po 1. lednu 2015.
+search-date-invalid-range = Datum Po musí být dřívější než Před.
+search-date-month-year =
+    { $count ->
+        [1] Leden { $year }
+        [2] Únor { $year }
+        [3] Březen { $year }
+        [4] Duben { $year }
+        [5] Květen { $year }
+        [6] Červen { $year }
+        [7] Červenec { $year }
+        [8] Srpen { $year }
+        [9] Září { $year }
+        [10] Říjen { $year }
+        [11] Listopad { $year }
+        *[12] Prosinec { $year }
+    }
+search-date-weekday =
+    { $count ->
+        [0] Ne
+        [1] Po
+        [2] Út
+        [3] St
+        [4] Čt
+        [5] Pá
+        *[6] So
+    }
 # Context: show
 search-filters-show-any = Žádný
 # Context: show
@@ -3926,6 +4041,7 @@ timeline-message-actions-mark-unread = Označit jako nepřečtené
 timeline-message-actions-pin-message = Připnout zprávu
 # Context: message_actions
 timeline-message-actions-reply = Odpovědět
+timeline-message-actions-translate = Přeložit (otevře prohlížeč)
 # Context: message_actions
 timeline-message-actions-unpin-message = Odepnout zprávu
 # Context: message_actions
@@ -4168,6 +4284,8 @@ video-show-player-seek-video = Hledat video
 video-show-player-video = video
 # Context: show_player
 video-show-player-video-volume = Hlasitost videa
+video-show-player-mute = Ztlumit
+video-show-player-unmute = Zrušit ztlumení
 
 ## crates/ui/src/voice.rs
 # Context: call_bar
@@ -4266,6 +4384,12 @@ voice-voice-card-section-dismiss-call = Zrušit hovor
 voice-voice-card-section-reconnect-attempt = { $reason } · pokus { $attempt } z { $total }
 # Context: voice_card_section
 voice-voice-card-section-reconnecting = Znovu se připojuji…
+voice-connection-title = Připojení
+voice-connection-ping-value = { $millis } ms
+voice-connection-ping-pending = Čekání na první ping…
+voice-connection-average-ping = Průměrný ping: { $value }
+voice-connection-last-ping = Poslední ping: { $value }
+voice-connection-ping-description = Doba odezvy k signalizačnímu serveru hlasu.
 # Context: voice_card_section
 voice-voice-card-section-microphone-unavailable-a-still-connected-choose-another-input-in-audio = Mikrofon není k dispozici · stále připojen. V nastavení zvuku vyberte jiný vstup.
 # Context: voice_channel_button
@@ -4727,6 +4851,15 @@ settings-convert-emoticons = Automaticky převádět emotikony ve zprávách na 
 settings-convert-emoticons-description = Při odesílání nebo úpravě zpráv převést samostatné emotikony jako :) na 🙂. Kód a odkazy zůstanou beze změny.
 settings-preload-on-hover = Předem načítat po najetí myší
 settings-preload-on-hover-description = Načíst konverzaci, profil nebo výběr GIFů, když na nich spočine ukazatel, aby se otevřely okamžitě. Používá stejné požadavky jako otevření, nejvýše 12 za minutu pro každý druh.
+settings-auto-idle = Při nepřítomnosti přepnout na Nečinný
+settings-auto-idle-description = Po níže nastavené době bez vstupu z klávesnice nebo myši, případně ihned po zamčení počítače, se zobrazíte jako Nečinný. Neplatí během hlasových hovorů.
+settings-idle-after = Doba do nečinnosti
+settings-idle-after-minutes =
+    { $count ->
+        [one] { $count } minuta
+        [few] { $count } minuty
+       *[other] { $count } minut
+    }
 
 profiles-board = Board
 profiles-board-unavailable = This profile’s board is unavailable.
@@ -4930,6 +5063,7 @@ spelling-add-to-dictionary = Přidat do slovníku
 spelling-check-spelling = Kontrola pravopisu
 # Context: text_menu
 spelling-languages = Jazyky
+spelling-unavailable = Nedostupné (pro nový pokus zrušte a znovu zaškrtněte)
 # Context: media_box
 forum-composer-attached-files = Přiložené soubory: { $count }
 forum-composer-remove-file = Odebrat { $file }
@@ -5010,11 +5144,23 @@ profiles-private-profile = Soukromý profil
 profiles-private-notice = Profil uživatele { $name } je soukromý, takže některé informace jsou skryté. Pošlete žádost o přátelství, abyste viděli víc.
 settings-cosmetics-name-styles = Styly jmen
 settings-cosmetics-name-styles-description = Písma, barvy a efekty zobrazovaných jmen s Nitrem.
+settings-cosmetics-all = Zobrazit veškerou kosmetiku
+settings-cosmetics-all-description = Vše níže najednou. Vypnutím se také přechodová jména vykreslí jednou barvou.
+settings-cosmetics-gradient-names = Přechodová jména
+settings-cosmetics-gradient-names-description = Jména rolí a Nitro, která prolínají několik barev. Po vypnutí se vykreslí svou první barvou.
+settings-cosmetics-clan-tags = Značky serverů
+settings-cosmetics-clan-tags-description = Značka serveru, kterou má člověk u svého jména v profilech, seznamech členů a zprávách.
 search-overlays-message-contains = Zpráva obsahuje
 search-overlays-no-matching-content-types = Žádné odpovídající typy obsahu
 search-overlays-history = Historie
 search-overlays-clear-history = Vymazat historii hledání
+game-mentions-loading = Načítání her…
+game-mentions-header = HRY ODPOVÍDAJÍCÍ @{ $query }
+game-mentions-unavailable = Hry nejsou dostupné.
+game-mentions-empty = Žádné odpovídající hry.
+game-mentions-retry = Zkusit znovu
 main-sign-in-rate-limited-detail = Discord omezuje toto přihlášení. Než to zkusíte znovu, počkejte. Dřívější pokus může čekání prodloužit.
+typing-badge-typing = Píše…
 
 # New message
 new-message-title = Nová zpráva
@@ -5024,6 +5170,34 @@ new-message-hint = Přidejte přátele a začněte přímou zprávu nebo skupinu
 new-message-no-people-found = Nikdo neodpovídá hledání.
 new-message-create = Vytvořit zprávu
 new-message-cancel = Zrušit
+setup-appearance-title = Přizpůsobte si ho
+setup-appearance-body = Režim a barvy se projeví hned při výběru
+setup-window-title = Průhledné okno
+setup-window-body = Nechte plochu prosvítat za panely Serein
+setup-window-transparency-description = Motivy mohou efekt doladit, dokud je zapnutý.
+setup-window-restart = Zapnutí nebo vypnutí průhlednosti vyžaduje restart Serein. Vaše volba je už uložena.
+setup-desktop-title = Na vaší ploše
+setup-desktop-body = Zda se Serein spouští s počítačem, jeho záhlaví okna a oznamovací oblast
+setup-profiles-title = Kosmetika profilu
+setup-profiles-body = Co toto zařízení vykresluje kolem lidí a jejich jmen
+setup-chat-title = Jak se chat čte
+setup-chat-body = Velikost textu, rozestupy zpráv a čas u každé zprávy
+setup-notifications-title = Co se k vám dostane
+setup-notifications-body = Co Serein udělá, když přijde zpráva, zatímco jste jinde
+setup-notifications-desktop-description = Bannery pro přímé zprávy a zmínky. Servery a kanály doladíte v jejich nabídkách.
+setup-notifications-sounds = Zvuky oznámení
+setup-notifications-sounds-description = Zvuky zpráv, hovorů a hlasu. Jednotlivé zvuky vyberete v Nastavení.
+setup-voice-title = Váš mikrofon
+setup-voice-body = Jak zníte v hovorech. Zařízení a úrovně najdete v Nastavení.
+setup-voice-noise-description = Odfiltruje klávesnici, ventilátory a hluk místnosti dřív, než opustí váš mikrofon.
+setup-later-in-settings = Vše najdete i později v Nastavení
+setup-back = Zpět
+setup-skip = Přeskočit
+setup-continue = Pokračovat
+setup-done = Hotovo
+setup-run-again = Znovu spustit úvodní nastavení
+setup-run-again-description = Projděte znovu vzhled, okno, plochu, kosmetiku, chat, oznámení a hlas.
+setup-run-again-action = Spustit
 
 ## Zkratky pro oznámení a časové značky v editoru zpráv
 mention-shortcut-silent = @silent — odeslat bez push oznámení
@@ -5080,6 +5254,51 @@ moderation-delete-week = Posledních 7 dní
 moderation-confirm-timeout = Oddechový čas
 # Context: moderation
 moderation-confirm-ban = Zabanovat
+native-login-email-or-phone = E-mail nebo telefonní číslo
+native-login-password = Heslo
+native-login-forgot-password = Zapomněli jste heslo?
+native-login-log-in = Přihlásit se
+native-login-logging-in = Přihlašování…
+native-login-need-an-account = Potřebujete účet?
+native-login-register = Zaregistrovat se
+native-login-or = nebo
+native-login-back-to-saved-accounts = Zpět na uložené účty
+native-login-credentials-note = Vaše heslo a kódy jdou přímo do Discordu a nikdy se neukládají.
+native-login-mfa-title = Dvoufázové ověření
+native-login-mfa-totp-subtitle = Zadejte 6místný kód z ověřovací aplikace
+native-login-mfa-sms-subtitle = Zadejte kód, který vám Discord poslal SMS zprávou
+native-login-mfa-backup-subtitle = Zadejte jeden ze svých záložních kódů
+native-login-mfa-totp-label = Ověřovací kód
+native-login-mfa-sms-label = Kód z SMS
+native-login-mfa-backup-label = Záložní kód
+native-login-mfa-six-digits = 6místný kód
+native-login-mfa-eight-characters = 8znakový záložní kód
+native-login-mfa-use-authenticator = Použít ověřovací aplikaci
+native-login-mfa-use-sms = Získat kód přes SMS
+native-login-mfa-use-backup = Použít záložní kód
+native-login-mfa-resend-sms = Poslat kód znovu
+native-login-sms-sent = Discord vám poslal kód na telefon.
+native-login-back-to-login = Zpět na přihlášení
+native-login-captcha-title = Počkejte! Jste člověk?
+native-login-captcha-subtitle = Potvrďte prosím, že nejste robot
+native-login-captcha-cancel = Zrušit
+native-login-qr-title = Přihlásit se QR kódem
+native-login-qr-detail = Pro přihlášení naskenujte kód mobilní aplikací Discord.
+native-login-qr-expired = Platnost kódu vypršela.
+native-login-qr-unavailable = QR kód se nepodařilo načíst.
+native-login-qr-refresh = Obnovit
+native-login-qr-check-your-phone = Podívejte se do telefonu!
+native-login-qr-logging-in-as = Přihlašování jako { $name }
+native-login-qr-confirm-on-phone = Potvrďte to v telefonu.
+native-login-qr-not-me = Nejsem to já, začít znovu
+native-login-settings = Nastavení
+native-login-more-token = Token relace
+native-login-more-web = Webové přihlášení
+native-login-token-detail = Vložte token relace, který už máte, například z jiné instalace Serein.
+native-login-about-risk = Neoficiální klienti jako Serein mohou ohrozit váš účet Discord.
+native-login-about-storage = Zprávy a koncepty se ukládají do mezipaměti v tomto zařízení. Vaše přihlášení je uloženo v úložišti pověření OS.
+native-login-web-detail = Otevře přihlašovací stránku Discordu v dočasném okně. Je potřeba pro bezpečnostní klíče a přístupové klíče.
+native-login-web-open = Otevřít přihlašovací stránku Discordu
 
 ## crates/ui/src/interface_ui.rs
 # Context: interface_tree

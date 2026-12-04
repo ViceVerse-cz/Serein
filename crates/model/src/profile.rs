@@ -9,6 +9,14 @@ pub const MAX_PROFILE_EDIT_BYTES: usize = 4096;
 /// Largest PNG data URI accepted for a new profile picture (256 KiB of PNG, base64 encoded).
 pub const MAX_PROFILE_AVATAR_URI: usize = crate::server_settings::MAX_ICON_DATA_URI;
 
+fn valid_profile_text(value: &str, max: usize, multiline: bool) -> bool {
+	value.len() <= max * 4
+		&& value.chars().count() <= max
+		&& value
+			.chars()
+			.all(|c| !c.is_control() || (multiline && matches!(c, '\n' | '\r' | '\t')))
+}
+
 /// Only explicitly changed fields are sent. Nested `None` clears a nullable field.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct ProfileEdit {
@@ -30,13 +38,6 @@ impl ProfileEdit {
 		self.text_bytes() + self.avatar.as_ref().map_or(0, bytes)
 	}
 	pub fn valid(&self) -> bool {
-		fn text(value: &str, max: usize, multiline: bool) -> bool {
-			value.len() <= max * 4
-				&& value.chars().count() <= max
-				&& value
-					.chars()
-					.all(|c| !c.is_control() || (multiline && matches!(c, '\n' | '\r' | '\t')))
-		}
 		self.text_bytes() <= MAX_PROFILE_EDIT_BYTES
 			&& self
 				.avatar
@@ -44,21 +45,69 @@ impl ProfileEdit {
 				.is_none_or(|avatar| avatar.as_deref().is_none_or(valid_avatar_uri))
 			&& self.global_name.as_ref().is_none_or(|name| {
 				name.as_ref().is_none_or(|name| {
-					!name.trim().is_empty() && text(name, MAX_PROFILE_NAME_CHARS, false)
+					!name.trim().is_empty()
+						&& valid_profile_text(name, MAX_PROFILE_NAME_CHARS, false)
 				})
 			})
 			&& self
 				.bio
 				.as_ref()
-				.is_none_or(|bio| text(bio, MAX_PROFILE_BIO_CHARS, true))
-			&& self
-				.pronouns
-				.as_ref()
-				.is_none_or(|pronouns| text(pronouns, MAX_PROFILE_PRONOUNS_CHARS, false))
+				.is_none_or(|bio| valid_profile_text(bio, MAX_PROFILE_BIO_CHARS, true))
+			&& self.pronouns.as_ref().is_none_or(|pronouns| {
+				valid_profile_text(pronouns, MAX_PROFILE_PRONOUNS_CHARS, false)
+			})
 			&& self
 				.accent_color
 				.flatten()
 				.is_none_or(|color| color <= 0xff_ffff)
+	}
+}
+
+/// Only explicitly changed per-server fields are sent. Nested `None` clears a nullable field.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct ServerProfileEdit {
+	/// Server nickname; nested `None` clears the nickname back to the account display name.
+	pub nick: Option<Option<String>>,
+	pub bio: Option<String>,
+	pub pronouns: Option<String>,
+	/// New server picture as a PNG data URI; nested `None` removes the server picture.
+	pub avatar: Option<Option<String>>,
+}
+impl ServerProfileEdit {
+	fn text_bytes(&self) -> usize {
+		size_of::<Self>()
+			+ self.nick.as_ref().map_or(0, bytes)
+			+ bytes(&self.bio)
+			+ bytes(&self.pronouns)
+	}
+	pub fn bytes(&self) -> usize {
+		self.text_bytes() + self.avatar.as_ref().map_or(0, bytes)
+	}
+	pub fn has_member_changes(&self) -> bool {
+		self.nick.is_some() || self.avatar.is_some()
+	}
+	pub fn has_profile_changes(&self) -> bool {
+		self.bio.is_some() || self.pronouns.is_some()
+	}
+	pub fn valid(&self) -> bool {
+		self.text_bytes() <= MAX_PROFILE_EDIT_BYTES
+			&& self
+				.avatar
+				.as_ref()
+				.is_none_or(|avatar| avatar.as_deref().is_none_or(valid_avatar_uri))
+			&& self.nick.as_ref().is_none_or(|nick| {
+				nick.as_ref().is_none_or(|nick| {
+					!nick.trim().is_empty()
+						&& valid_profile_text(nick, MAX_PROFILE_NAME_CHARS, false)
+				})
+			})
+			&& self
+				.bio
+				.as_ref()
+				.is_none_or(|bio| valid_profile_text(bio, MAX_PROFILE_BIO_CHARS, true))
+			&& self.pronouns.as_ref().is_none_or(|pronouns| {
+				valid_profile_text(pronouns, MAX_PROFILE_PRONOUNS_CHARS, false)
+			})
 	}
 }
 
@@ -114,6 +163,23 @@ mod edit_tests {
 		assert!(!edit.valid());
 		edit.pronouns = Some(String::with_capacity(MAX_PROFILE_EDIT_BYTES));
 		assert!(!edit.valid());
+
+		let mut server = ServerProfileEdit {
+			nick: Some(Some("🦀".repeat(MAX_PROFILE_NAME_CHARS))),
+			bio: Some("🦀".repeat(MAX_PROFILE_BIO_CHARS)),
+			pronouns: Some("🦀".repeat(MAX_PROFILE_PRONOUNS_CHARS)),
+			avatar: Some(Some("data:image/png;base64,iVBORw0KGgo=".into())),
+		};
+		assert!(server.valid());
+		assert!(server.has_member_changes());
+		assert!(server.has_profile_changes());
+		server.nick = Some(Some(" ".into()));
+		assert!(!server.valid());
+		server.nick = Some(None);
+		server.avatar = Some(None);
+		assert!(server.valid());
+		assert!(!ServerProfileEdit::default().has_member_changes());
+		assert!(!ServerProfileEdit::default().has_profile_changes());
 	}
 }
 #[derive(Clone)]
