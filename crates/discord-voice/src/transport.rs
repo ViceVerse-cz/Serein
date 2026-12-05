@@ -57,21 +57,33 @@ fn negotiation_timeout(
 	}
 }
 
+/// Drops any `scheme://` prefix, whatever its case. The result is always rebuilt as `wss://`
+/// below, so a scheme Discord sends (`WSS://`, `ws://`, `https://`) never selects the transport.
+fn strip_scheme(raw: &str) -> &str {
+	match raw.split_once("://") {
+		Some((scheme, rest))
+			if !scheme.is_empty() && scheme.bytes().all(|byte| byte.is_ascii_alphabetic()) =>
+		{
+			rest
+		}
+		_ => raw,
+	}
+}
 fn endpoint(raw: &str) -> Result<String, &'static str> {
-	let raw = raw.trim();
-	let raw = raw.strip_prefix("wss://").unwrap_or(raw);
+	let raw = strip_scheme(raw.trim());
 	let raw = raw.strip_suffix('/').unwrap_or(raw);
-	if raw.is_empty()
-		|| raw.len() > 256
-		|| raw.contains('/')
-		|| raw.contains('@')
-		|| raw.contains('?')
-		|| raw.contains('#')
-	{
-		return Err("Invalid Discord voice endpoint");
+	if raw.is_empty() {
+		return Err("Discord voice endpoint is empty");
+	}
+	// Credentials are refused even after a scheme prefix: `https://token@host` must not pass.
+	if raw.contains('@') {
+		return Err("Discord voice endpoint contains credentials");
+	}
+	if raw.len() > 256 || raw.contains('/') || raw.contains('?') || raw.contains('#') {
+		return Err("Discord voice endpoint has an unexpected path, query or length");
 	}
 	let url = url::Url::parse(&format!("wss://{raw}/?v=8"))
-		.map_err(|_| "Invalid Discord voice endpoint")?;
+		.map_err(|_| "Discord voice endpoint is not a valid host")?;
 	let host = url.host_str().ok_or("Missing Discord voice host")?;
 	if !host.ends_with(".discord.media") || url.username() != "" || url.password().is_some() {
 		return Err("Voice endpoint is outside Discord media");
@@ -2846,6 +2858,16 @@ mod tests {
 			endpoint("wss://voice-1.discord.media:443/").as_deref(),
 			Ok("wss://voice-1.discord.media/?v=8")
 		);
+		// Any scheme case is replaced by wss, never used as the transport.
+		for prefixed in [
+			"WSS://voice-1.discord.media:443",
+			"ws://voice-1.discord.media:443/",
+		] {
+			assert_eq!(
+				endpoint(prefixed).as_deref(),
+				Ok("wss://voice-1.discord.media/?v=8")
+			);
+		}
 		for bad in [
 			"",
 			"127.0.0.1",
@@ -2853,6 +2875,7 @@ mod tests {
 			"voice.discord.media/path",
 			"token@voice.discord.media",
 			"voice.discord.media?token=x",
+			"https://token@voice.discord.media",
 		] {
 			assert!(endpoint(bad).is_err());
 		}
