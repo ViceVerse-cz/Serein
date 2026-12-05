@@ -4531,8 +4531,9 @@ impl MessagingUi {
 		let can_create_poll =
 			!editing_here && self.slash_commands.active.is_none() && state.can_create_poll(channel);
 		let application_command = !editing_here && self.slash_commands.active.is_some();
-		if composer_shortcuts && !enter && !application_command {
-			// Claim the exact chord before formatting and editing shortcuts match modifiers loosely.
+		if composer_shortcuts && !application_command {
+			// Claim exact chords before formatting and editing shortcuts match modifiers loosely.
+			// The Send press, if any, was consumed above, so only other newline events remain.
 			ctx.input_mut(|input| {
 				crate::keybinds::rewrite_newline_shortcuts(input, &self.keybinds);
 			});
@@ -12183,6 +12184,61 @@ mod composer_tests {
 			state.drafts[&channel],
 			format!("{text}\n\nk\n"),
 			"The exact newline chord takes precedence over a permissive Bold match"
+		);
+		// A Send press in the same frame does not swallow the other newline events.
+		let before_send = state.drafts[&channel].clone();
+		let commands = edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![
+				key(egui::Key::J, egui::Modifiers::NONE),
+				key(egui::Key::Enter, egui::Modifiers::NONE),
+			],
+		);
+		let sent = commands
+			.iter()
+			.find_map(|command| match command {
+				Command::Send { content, .. } => Some(content.clone()),
+				_ => None,
+			})
+			.expect("The Send press still sends");
+		assert_eq!(
+			sent,
+			format!("{before_send}\n"),
+			"The newline press beside Send is rewritten, not skipped"
+		);
+		// A held key auto-repeats; each repeat must not insert another newline.
+		state.drafts.insert(channel, "held".into());
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![
+				key(egui::Key::J, egui::Modifiers::NONE),
+				egui::Event::Text("j".into()),
+				{
+					let mut repeat = key(egui::Key::J, egui::Modifiers::NONE);
+					if let egui::Event::Key { repeat: flag, .. } = &mut repeat {
+						*flag = true;
+					}
+					repeat
+				},
+				egui::Event::Text("j".into()),
+			],
+		);
+		assert_eq!(
+			state.drafts[&channel]
+				.chars()
+				.filter(|c| *c == '\n')
+				.count(),
+			1,
+			"A held key inserts one newline"
+		);
+		assert_eq!(
+			state.drafts[&channel].replace('\n', ""),
+			"held",
+			"A repeat's text is suppressed with its newline"
 		);
 	}
 

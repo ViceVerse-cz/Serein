@@ -320,7 +320,9 @@ fn capture(ui: &mut egui::Ui, bindings: &mut Keybinds, capturing: &mut Option<Ca
 			} if !is_side_key(key) => {
 				if key == Key::Escape {
 					cancelled = true;
-				} else if let Some(name) = key_name(key) {
+				} else if let Some(name) = key_name(key)
+					&& !(action.is_some_and(KeybindAction::reserves_tab) && key == Key::Tab)
+				{
 					captured = Some(KeyChord::new(name, modifier_bits(modifiers)));
 				}
 				// A key with no binding name is ignored, and later events still update side
@@ -795,19 +797,29 @@ pub(crate) fn pressed(input: &mut InputState, chord: &KeyChord) -> bool {
 }
 
 pub(crate) fn pressed_exact(input: &mut InputState, chord: &KeyChord) -> bool {
+	pressed_in(input, chord)
+		&& match button_from_name(&chord.key) {
+			Some(button) => consume_button(input, button, |_| true),
+			None => key_name_to_egui(&chord.key)
+				.is_some_and(|key| input.consume_key(egui_modifiers(chord.modifiers), key)),
+		}
+}
+
+/// Whether an exact press of `chord` is in this frame's events, without consuming it.
+pub(crate) fn pressed_in(input: &InputState, chord: &KeyChord) -> bool {
 	if let Some(button) = button_from_name(&chord.key) {
-		return consume_button(input, button, |modifiers| {
-			modifier_bits(modifiers) == chord.modifiers
+		return input.events.iter().any(|event| {
+			matches!(event, Event::PointerButton { button: event_button, pressed: true, modifiers, .. }
+				if *event_button == button && modifier_bits(*modifiers) == chord.modifiers)
 		});
 	}
 	let Some(key) = key_name_to_egui(&chord.key) else {
 		return false;
 	};
-	let matched = input.events.iter().any(|event| {
+	input.events.iter().any(|event| {
 		matches!(event, Event::Key { key: event_key, pressed: true, repeat: false, modifiers, .. }
 			if *event_key == key && modifier_bits(*modifiers) == chord.modifiers)
-	});
-	matched && input.consume_key(egui_modifiers(chord.modifiers), key)
+	})
 }
 
 // Printable keys have one-byte symbols, except these named or non-ASCII key symbols.
@@ -834,21 +846,22 @@ pub(crate) fn rewrite_newline_shortcuts(input: &mut InputState, bindings: &Keybi
 			Event::Key {
 				key,
 				pressed: true,
+				repeat,
 				modifiers,
 				..
 			} => {
-				let matched = bindings.chords(KeybindAction::InsertNewLine).any(|chord| {
+				let bound = bindings.chords(KeybindAction::InsertNewLine).any(|chord| {
 					chord.modifiers == modifier_bits(*modifiers)
 						&& key_name_to_egui(&chord.key) == Some(*key)
 				});
-				(
-					matched,
-					matched
-						&& key_can_generate_text(*key)
-						&& !modifiers.ctrl
-						&& !modifiers.command
-						&& !modifiers.mac_cmd,
-				)
+				let companion = bound
+					&& key_can_generate_text(*key)
+					&& !modifiers.ctrl
+					&& !modifiers.command
+					&& !modifiers.mac_cmd;
+				// A held key repeats: its text is still the shortcut's, but one press inserts
+				// one newline.
+				(!*repeat && bound, companion)
 			}
 			Event::PointerButton {
 				button,
