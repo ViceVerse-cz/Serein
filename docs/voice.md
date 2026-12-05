@@ -268,6 +268,11 @@ call briefly leaves the connected phase. Explicit Stop Watching, the streamer's 
 call failure and a changed call/account still close the view. Synthetic lifecycle coverage
 does not establish live Discord behavior.
 
+In an active private call, a screen-share announcement may arrive ahead of its participant's
+voice state. The reducer holds that announcement until the participant appears in the call
+snapshot or an individual voice-state update. A stop or call teardown clears the pending
+announcement.
+
 Received short Opus packets are combined into the normal 20 ms playback frame. The encoded
 reorder queue remains bounded to eight packets per speaker; a full queue starts playout early
 instead of overflowing while waiting for its usual two-tick startup delay.
@@ -538,6 +543,10 @@ Starting this device's share plays Discord's screen-share cue. Selecting **Stop 
 Like Discord, the quality row offers every choice, smallest first: 480p (854×480), 720p (1280×720), 1080p (1920×1080), 1440p (2560×1440), 2160p (3840×2160), and Source. A preset is an upper bound: a source that fits inside it keeps its native size, rounded down to even pixels, and is never upscaled; a larger source is scaled into the preset. Source is the native size, limited to 3840×2160. The Linux portal picks its display only after Share, so the choice is sent as a bound and the capture worker narrows it to the picked stream's pixel size. The portal's optional `size` is only a first guess, because it is in logical coordinates and xdg-desktop-portal-hyprland omits it; the `pipewiresrc` negotiated caps decide, and the worker reopens the same encoder at the fitted size. A shared window that is resized is re-fitted once its new size holds for 500 ms, so a smaller window is not upscaled. An encoder that fails on the provisional bound before the size is known is retried at the fitted size rather than skipped. Other sources of unknown size (the macOS picker, the X11 desktop without XRandR) keep 1080p, 720p, and 480p without Source. Frame rate is 15, 30, or 60. 90 and 120 appear only when that monitor's refresh rate is at least 90 Hz or 120 Hz. Windows reads the refresh rate with the current display mode. macOS and the Linux portal do not report it, so those paths keep 15/30/60.
 
 Target bitrate is 2 Mbps at 480p, 4 Mbps at 720p, and 8 Mbps at 1080p for 15 and 30 fps. 60 fps doubles that, 90 fps triples it, and 120 fps quadruples it, with a ceiling of 16 Mbps. Above 1080p the 8 Mbps base scales with pixel count, up to 12 Mbps before the frame-rate multiplier; 2160p uses a 16 Mbps base. Encoder support for these sizes depends on the installed hardware and plugins, and the software fallback costs substantially more CPU.
+
+On Windows, the screen encoder reuses up to three workers for BGRA color conversion.
+The encoder thread converts the last band and waits for the others before handing over
+the picture.
 
 On Windows, set `SEREIN_SCREEN_MAX_BITRATE_KBPS` before starting Serein (for example,
 `4000` for 4 Mbps) to lower the screen-share bitrate target at the selected resolution
