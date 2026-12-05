@@ -116,7 +116,7 @@ impl MessagingUi {
 				match focus {
 					StageFocus::LocalScreen => self.screen_tile(ui, rect, false),
 					StageFocus::Stream(user) => {
-						self.stream_tile(ui, state, rect, channel, user, true)
+						self.stream_tile(ui, state, rect, channel, user, None)
 					}
 					StageFocus::Participant(_) => unreachable!("validated screen share"),
 				}
@@ -1567,7 +1567,7 @@ impl MessagingUi {
 					.unwrap_or("Your screen · local preview")
 			}
 			Tile::Stream(streamer) if has_video => {
-				self.stream_tile(ui, state, rect, channel, *streamer, false);
+				self.stream_tile(ui, state, rect, channel, *streamer, Some(&response));
 				if !focused
 					&& Self::watch_limit_reached(state, channel)
 					&& rect.width() >= 56.0
@@ -1599,12 +1599,18 @@ impl MessagingUi {
 					.show(|ui| {
 						self.stream_audio_controls(ui);
 						ui.separator();
+						if stream_magnification(ui.ctx(), channel, *streamer) >= 1.01
+							&& ui.button("Reset zoom").clicked()
+						{
+							reset_stream_zoom(ui.ctx(), channel, *streamer);
+							ui.close();
+						}
 						if ui.button("Stop watching").clicked() {
 							self.watch_request = Some(WatchRequest::Stop(*streamer));
 							ui.close();
 						}
 					});
-				"Screen share you are watching"
+				"Screen share you are watching · Scroll to zoom, drag to pan"
 			}
 			Tile::Stream(streamer) => {
 				let watch = self.stream_invite_tile(ui, state, rect, channel, *streamer, compact);
@@ -1730,8 +1736,9 @@ impl MessagingUi {
 		rect: egui::Rect,
 		channel: Id,
 		streamer: Id,
-		overlay: bool,
+		tile: Option<&egui::Response>,
 	) {
+		let overlay = tile.is_none();
 		let name = participant_user(state, channel, streamer)
 			.map_or_else(|| "Participant".to_owned(), |user| user.name.clone());
 		let stream = self
@@ -1741,9 +1748,19 @@ impl MessagingUi {
 		let content = match stream.and_then(|stream| stream.texture.as_ref()) {
 			Some(texture) => {
 				let content = fit_rect(rect, texture.size);
+				let owner = tile.cloned().unwrap_or_else(|| {
+					ui.interact(
+						content,
+						stream_zoom_id(channel, streamer).with("fullscreen"),
+						egui::Sense::click(),
+					)
+				});
+				let uv = stream_zoom(ui, content, &owner, channel, streamer, overlay);
 				ui.put(
 					content,
-					egui::Image::from_texture((texture.id, content.size())).corner_radius(8),
+					egui::Image::from_texture((texture.id, content.size()))
+						.uv(uv)
+						.corner_radius(8),
 				);
 				content
 			}
@@ -1779,6 +1796,9 @@ impl MessagingUi {
 				None,
 				self.badge_opacity(),
 			);
+		}
+		if stream.is_some_and(|stream| stream.texture.is_some()) {
+			stream_zoom_badge(ui, content, channel, streamer);
 		}
 		// Fullscreen has no call bar, so it keeps its own small audio and stop actions.
 		if overlay {
@@ -4882,6 +4902,242 @@ fn fit_rect(rect: egui::Rect, image: egui::Vec2) -> egui::Rect {
 	}
 	let size = image * (rect.width() / image.x).min(rect.height() / image.y);
 	egui::Rect::from_center_size(rect.center(), size)
+}
+
+const MAX_STREAM_ZOOM: f32 = 8.0;
+
+fn stream_zoom_id(channel: Id, streamer: Id) -> egui::Id {
+	egui::Id::unique(("stream-zoom", channel, streamer))
+}
+
+fn stream_magnification(ctx: &egui::Context, channel: Id, streamer: Id) -> f32 {
+	ctx.data(|data| data.get_temp::<egui::Rect>(stream_zoom_id(channel, streamer)))
+		.map_or(1.0, |uv| 1.0 / uv.width())
+}
+
+fn reset_stream_zoom(ctx: &egui::Context, channel: Id, streamer: Id) {
+	let full = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+	ctx.data_mut(|data| data.insert_temp(stream_zoom_id(channel, streamer), full));
+	ctx.request_repaint();
+}
+
+fn stream_zoom_badge(ui: &mut egui::Ui, content: egui::Rect, channel: Id, streamer: Id) {
+	let scale = stream_magnification(ui.ctx(), channel, streamer);
+	if scale < 1.01 || content.height() < 132.0 {
+		return;
+	}
+	let galley = ui.painter().layout_no_wrap(
+		format!("{scale:.1}× · Reset"),
+		egui::FontId::new(13.0, design::medium_family(ui.ctx())),
+		STAGE_TEXT,
+	);
+	let badge = egui::Rect::from_min_size(
+		content.left_bottom() + egui::vec2(8.0, -64.0),
+		egui::vec2(galley.size().x + 16.0, 24.0),
+	);
+	let response = ui
+		.interact(
+			badge,
+			stream_zoom_id(channel, streamer).with("reset"),
+			egui::Sense::click(),
+		)
+		.on_hover_cursor(egui::CursorIcon::PointingHand);
+	ui.painter().rect_filled(
+		badge,
+		6,
+		egui::Color32::from_black_alpha(if response.hovered() { 220 } else { 170 }),
+	);
+	ui.painter()
+		.galley(badge.center() - galley.size() * 0.5, galley, STAGE_TEXT);
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Reset zoom"));
+	if response.clicked() {
+		reset_stream_zoom(ui.ctx(), channel, streamer);
+	}
+}
+
+fn stream_zoom(
+	ui: &egui::Ui,
+	content: egui::Rect,
+	owner: &egui::Response,
+	channel: Id,
+	streamer: Id,
+	reset_on_double_click: bool,
+) -> egui::Rect {
+	let full = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+	if content.height() < 132.0 {
+		return full;
+	}
+	let id = stream_zoom_id(channel, streamer);
+	let previous = ui
+		.data(|data| data.get_temp::<egui::Rect>(id))
+		.unwrap_or(full);
+	let mut uv = previous;
+	if ui.rect_contains_pointer(content) {
+		ui.input_mut(|input| {
+			let factor = (input.smooth_scroll_delta.y * 0.005).exp() * input.zoom_delta();
+			input.smooth_scroll_delta = egui::Vec2::ZERO;
+			if let Some(pointer) = input.pointer.hover_pos() {
+				uv = zoom_uv(uv, (pointer - content.min) / content.size(), factor);
+			}
+		});
+	}
+	let pan_id = id.with("pan");
+	let (press, from_picture, dragging) = ui.input(|input| {
+		(
+			input
+				.pointer
+				.press_start_time()
+				.filter(|_| input.pointer.primary_down())
+				.map(f64::to_bits),
+			input
+				.pointer
+				.press_origin()
+				.is_some_and(|origin| content.contains(origin)),
+			input.pointer.is_decidedly_dragging(),
+		)
+	});
+	let owned = ui.data(|data| data.get_temp::<u64>(pan_id));
+	let owns_press = press.is_some_and(|press| {
+		owned == Some(press) || (owner.is_pointer_button_down_on() && from_picture)
+	});
+	let latch = press.filter(|_| owns_press);
+	if latch != owned {
+		ui.data_mut(|data| {
+			if let Some(press) = latch {
+				data.insert_temp(pan_id, press);
+			} else {
+				data.remove::<u64>(pan_id);
+			}
+		});
+	}
+	let panning = owns_press && dragging;
+	if panning {
+		let delta = ui.input(|input| input.pointer.delta());
+		uv = clamp_uv(uv.translate(-delta / content.size() * uv.size()));
+	}
+	if reset_on_double_click && owner.double_clicked() {
+		uv = full;
+	}
+	if uv.width() < 1.0 && (panning || ui.rect_contains_pointer(content)) {
+		ui.set_cursor_icon(if panning {
+			egui::CursorIcon::Grabbing
+		} else {
+			egui::CursorIcon::Grab
+		});
+	}
+	if uv != previous {
+		ui.data_mut(|data| data.insert_temp(id, uv));
+		ui.request_repaint();
+	}
+	uv
+}
+
+fn zoom_uv(uv: egui::Rect, at: egui::Vec2, factor: f32) -> egui::Rect {
+	if factor == 1.0 || !factor.is_finite() || factor <= 0.0 {
+		return uv;
+	}
+	let side = (uv.width() / factor).clamp(1.0 / MAX_STREAM_ZOOM, 1.0);
+	let size = egui::Vec2::splat(side);
+	clamp_uv(egui::Rect::from_min_size(
+		uv.min + at * (uv.size() - size),
+		size,
+	))
+}
+
+fn clamp_uv(uv: egui::Rect) -> egui::Rect {
+	let limit = (egui::Vec2::splat(1.0) - uv.size()).max(egui::Vec2::ZERO);
+	egui::Rect::from_min_size(uv.min.clamp(egui::Pos2::ZERO, limit.to_pos2()), uv.size())
+}
+
+#[cfg(test)]
+mod stream_zoom_tests {
+	use super::*;
+
+	#[test]
+	fn panning_follows_a_press_on_the_stream_but_not_one_on_a_control() {
+		let large = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(400.0, 300.0));
+		let compact = egui::Rect::from_min_size(large.min, egui::vec2(160.0, 90.0));
+		let control = egui::Rect::from_min_size(egui::pos2(400.0, 340.0), egui::vec2(80.0, 40.0));
+		let zoomed = egui::Rect::from_min_size(egui::pos2(0.25, 0.25), egui::Vec2::splat(0.5));
+		let button = |pos, pressed| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		let run = |frames: Vec<(egui::Rect, Vec<egui::Event>)>| {
+			let ctx = egui::Context::default();
+			ctx.data_mut(|data| data.insert_temp(stream_zoom_id(Id(1), Id(2)), zoomed));
+			let mut seen = Vec::new();
+			for (content, events) in frames {
+				let output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(800.0, 600.0),
+						)),
+						events,
+						..Default::default()
+					},
+					|ui| {
+						let owner =
+							ui.interact(content, egui::Id::unique("stream"), egui::Sense::click());
+						seen.push(stream_zoom(ui, content, &owner, Id(1), Id(2), false).min.x);
+						ui.interact(control, egui::Id::unique("control"), egui::Sense::click());
+					},
+				);
+				output.drop_without_applying_deltas();
+			}
+			seen
+		};
+		let drag = |from: egui::Pos2| {
+			let mut frames = vec![(
+				large,
+				vec![egui::Event::PointerMoved(from), button(from, true)],
+			)];
+			for step in [10.0, 30.0, 50.0, 70.0] {
+				let to = from - egui::vec2(step, 0.0);
+				frames.push((large, vec![egui::Event::PointerMoved(to)]));
+			}
+			let outside = egui::pos2(large.min.x - 10.0, from.y);
+			frames.push((large, vec![egui::Event::PointerMoved(outside)]));
+			frames.push((large, vec![button(outside, false)]));
+			frames
+		};
+		let idle = vec![(large, vec![])];
+
+		let from_stream = run([idle.clone(), drag(egui::pos2(200.0, 250.0))].concat());
+		let before_leaving = from_stream[from_stream.len() - 3];
+		assert!(before_leaving > zoomed.min.x);
+		assert!(from_stream[from_stream.len() - 2] > before_leaving);
+
+		let from_control = run([idle.clone(), drag(control.center())].concat());
+		assert!(from_control.iter().all(|x| *x == zoomed.min.x));
+
+		let picture = egui::pos2(150.0, 150.0);
+		let released_while_compact = vec![
+			(
+				large,
+				vec![egui::Event::PointerMoved(picture), button(picture, true)],
+			),
+			(compact, vec![button(picture, false)]),
+		];
+		let after = run([idle, released_while_compact, drag(control.center())].concat());
+		assert!(after[3..].iter().all(|x| *x == zoomed.min.x));
+	}
+
+	#[test]
+	fn zoom_keeps_the_pointer_anchored_and_stays_inside_the_picture() {
+		let full = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+		let at = egui::vec2(0.75, 0.25);
+		let zoomed = zoom_uv(full, at, 2.0);
+		assert_eq!(zoomed.size(), egui::Vec2::splat(0.5));
+		assert_eq!(zoomed.min + at * zoomed.size(), at.to_pos2());
+		assert_eq!(zoom_uv(zoomed, at, 0.01), full);
+		assert_eq!(zoom_uv(full, at, 1000.0).width(), 1.0 / MAX_STREAM_ZOOM);
+		let panned = clamp_uv(zoomed.translate(egui::vec2(9.0, -9.0)));
+		assert_eq!(panned.min, egui::pos2(0.5, 0.0));
+	}
 }
 
 /// Fill the tile edge to edge, cropping the overflow (Discord's camera framing).
