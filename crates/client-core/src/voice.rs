@@ -254,6 +254,9 @@ pub struct State {
 	pub stage_instances: Vec<model::StageInstance>,
 	pub stage_pending: bool,
 	pub stage_request: u64,
+	/// Increments each time the active call enters a pending Stage speaker invitation so UI
+	/// controls can distinguish a replaced invitation from the one pressed earlier.
+	pub stage_invite_generation: u64,
 	pub(crate) stage_ending: Option<(Id, Id)>,
 	pub(crate) stage_write_target: Option<Id>,
 	pub(crate) stage_write_superseded: bool,
@@ -843,6 +846,9 @@ impl ClientState {
 		// A join puts this account back in the channel; an older departure must not outlive it.
 		self.voice.departed = None;
 		self.voice.abandoned = None;
+		if !suppressed && request_to_speak {
+			self.voice.stage_invite_generation = self.voice.stage_invite_generation.wrapping_add(1);
+		}
 		self.voice.active = Some(Call {
 			channel,
 			guild,
@@ -1076,6 +1082,7 @@ impl ClientState {
 					// unless the new channel starts this account in the Stage audience.
 					call.camera = false;
 					call.watching = [None; MAX_WATCHED_STREAMS];
+					let was_invited = call.stage_invited();
 					match channel_kind {
 						Some(true) => {
 							let own_participant = participants.iter().find(|p| Some(p.user) == own);
@@ -1092,6 +1099,10 @@ impl ClientState {
 							call.suppressed = false;
 							call.request_to_speak = false;
 						}
+					}
+					if call.stage_invited() && (!was_invited || from != channel) {
+						self.voice.stage_invite_generation =
+							self.voice.stage_invite_generation.wrapping_add(1);
 					}
 					call.participants = participants;
 				}
@@ -1384,6 +1395,7 @@ impl ClientState {
 					return;
 				}
 				if own_id == Some(user) {
+					let was_invited = call.stage_invited();
 					call.server_muted = server_muted;
 					call.server_deafened = server_deafened;
 					if known_non_stage {
@@ -1397,6 +1409,10 @@ impl ClientState {
 						if call.stage_listen_only() {
 							call.camera = false;
 						}
+					}
+					if !was_invited && call.stage_invited() {
+						self.voice.stage_invite_generation =
+							self.voice.stage_invite_generation.wrapping_add(1);
 					}
 				}
 				let previous_streaming = call
@@ -1966,7 +1982,9 @@ impl ClientState {
 			let own_id = self.user.as_ref().map(|u| u.id);
 			let call = self.voice.active.as_mut().expect("active call checked");
 			call.participants = participants;
+			let mut bump_invite = false;
 			if let Some(own) = call.participants.iter().find(|p| Some(p.user) == own_id) {
+				let was_invited = call.stage_invited();
 				call.server_muted = own.server_muted;
 				call.server_deafened = own.server_deafened;
 				if stage {
@@ -1976,9 +1994,17 @@ impl ClientState {
 						call.camera = false;
 					}
 				}
+				if !was_invited && call.stage_invited() {
+					bump_invite = true;
+				}
 			}
 			call.retain_live_watches();
-			if !stage && call.participants.len() > MAX_PARTICIPANTS {
+			let too_many_participants = !stage && call.participants.len() > MAX_PARTICIPANTS;
+			if bump_invite {
+				self.voice.stage_invite_generation =
+					self.voice.stage_invite_generation.wrapping_add(1);
+			}
+			if too_many_participants {
 				self.disconnect_voice("Voice channel exceeds the 64 participant limit");
 			}
 		}
@@ -3670,6 +3696,45 @@ mod tests {
 			request_to_speak: true,
 		});
 		assert!(state.voice.active.as_ref().unwrap().stage_invited());
+		let first_invite_gen = state.voice.stage_invite_generation;
+		assert!(first_invite_gen >= 1);
+		// Withdrawing and re-issuing an invitation increments stage_invite_generation so held
+		// presses from the prior invite cannot accept or decline the replacement.
+		state.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(request),
+			channel: Some(Id(38)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: true,
+			request_to_speak: false,
+		});
+		state.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(request),
+			channel: Some(Id(38)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: false,
+			request_to_speak: true,
+		});
+		assert_eq!(state.voice.stage_invite_generation, first_invite_gen + 1);
 		assert!(!state.can_speak(Id(38)));
 		assert!(!state.can_camera(Id(38)));
 		assert!(!state.can_stream(Id(38)));

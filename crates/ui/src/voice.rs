@@ -2134,6 +2134,7 @@ impl MessagingUi {
 		};
 		let phase = call.phase;
 		let invited = phase != Phase::Failed && call.stage_invited();
+		let invite_gen = state.voice.stage_invite_generation;
 		let raised = call.suppressed && call.request_to_speak;
 		let deafened = self.voice_deafened;
 		let controls = self.controls_enabled(state);
@@ -2310,7 +2311,7 @@ impl MessagingUi {
 								.clicked();
 								if invited {
 									accept_invite = ui
-										.push_id("stage-accept", |ui| {
+										.push_id(("stage-accept", channel, invite_gen), |ui| {
 											ui.add_enabled(
 												stage_actions_enabled,
 												egui::Button::new(
@@ -2326,7 +2327,7 @@ impl MessagingUi {
 										})
 										.inner;
 									decline_invite = ui
-										.push_id("stage-decline", |ui| {
+										.push_id(("stage-decline", channel, invite_gen), |ui| {
 											ui.add_enabled(
 												stage_actions_enabled,
 												egui::Button::new(
@@ -2343,7 +2344,7 @@ impl MessagingUi {
 										.inner;
 								} else {
 									toggle_hand = ui
-										.push_id("stage-hand", |ui| {
+										.push_id(hand_key, |ui| {
 											ui.add_enabled(
 												can_raise,
 												egui::Button::new(
@@ -2401,7 +2402,7 @@ impl MessagingUi {
 								if invited {
 									accept_invite = stage_control(
 										ui,
-										"accept",
+										("accept", channel, invite_gen),
 										crate::icons::Icon::Check,
 										COMPACT_BTN_W,
 										stage_actions_enabled,
@@ -2411,7 +2412,7 @@ impl MessagingUi {
 									.clicked();
 									decline_invite = stage_control(
 										ui,
-										"decline",
+										("decline", channel, invite_gen),
 										crate::icons::Icon::Close,
 										COMPACT_BTN_W,
 										stage_actions_enabled,
@@ -2422,7 +2423,7 @@ impl MessagingUi {
 								} else {
 									toggle_hand = stage_control(
 										ui,
-										"hand",
+										hand_key,
 										crate::icons::Icon::ArrowUp,
 										COMPACT_BTN_W,
 										can_raise,
@@ -2474,26 +2475,32 @@ impl MessagingUi {
 										}
 										if invited {
 											if ui
-												.push_id("stage-accept", |ui| {
-													ui.add_enabled(
-														stage_actions_enabled,
-														egui::Button::new(&accept_label),
-													)
-													.clicked()
-												})
+												.push_id(
+													("stage-accept", channel, invite_gen),
+													|ui| {
+														ui.add_enabled(
+															stage_actions_enabled,
+															egui::Button::new(&accept_label),
+														)
+														.clicked()
+													},
+												)
 												.inner
 											{
 												accept_invite = true;
 												ui.close();
 											}
 											if ui
-												.push_id("stage-decline", |ui| {
-													ui.add_enabled(
-														stage_actions_enabled,
-														egui::Button::new(&decline_label),
-													)
-													.clicked()
-												})
+												.push_id(
+													("stage-decline", channel, invite_gen),
+													|ui| {
+														ui.add_enabled(
+															stage_actions_enabled,
+															egui::Button::new(&decline_label),
+														)
+														.clicked()
+													},
+												)
 												.inner
 											{
 												decline_invite = true;
@@ -2501,7 +2508,7 @@ impl MessagingUi {
 											}
 										} else {
 											if ui
-												.push_id("stage-hand", |ui| {
+												.push_id(hand_key, |ui| {
 													ui.add_enabled(
 														can_raise,
 														egui::Button::new(&hand_label),
@@ -6445,7 +6452,7 @@ fn control(
 /// cannot fire the replacement action on pointer release.
 fn stage_control(
 	ui: &mut egui::Ui,
-	id_salt: &str,
+	id_salt: impl std::hash::Hash + std::fmt::Debug,
 	icon: crate::icons::Icon,
 	width: f32,
 	enabled: bool,
