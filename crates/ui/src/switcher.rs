@@ -34,9 +34,45 @@ pub(super) enum Target {
 	Friend(Id),
 }
 
+/// What a leading symbol narrows the picker to, as in Discord web. `#` text channels, `!` voice
+/// channels and `@` people; anything else, including `*` and `$`, is ordinary search text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Scope {
+	Everything,
+	TextChannels,
+	VoiceChannels,
+	People,
+}
+
+impl Scope {
+	fn admits(self, channel: &Channel) -> bool {
+		match self {
+			Scope::Everything => channel.supports_text() || matches!(channel.kind, 2 | 15 | 16),
+			Scope::TextChannels => {
+				channel.guild.is_some() && matches!(channel.kind, 0 | 5 | 10..=12 | 15 | 16)
+			}
+			Scope::VoiceChannels => channel.guild.is_some() && channel.kind == 2,
+			Scope::People => channel.guild.is_none() && matches!(channel.kind, 1 | 3),
+		}
+	}
+}
+
+/// Splits a leading `#`, `!` or `@` off the query. The rest is the search.
+fn prefix(query: &str) -> (Scope, &str) {
+	let trimmed = query.trim_start();
+	match trimmed.as_bytes().first() {
+		Some(b'#') => (Scope::TextChannels, &trimmed[1..]),
+		Some(b'!') => (Scope::VoiceChannels, &trimmed[1..]),
+		Some(b'@') => (Scope::People, &trimmed[1..]),
+		_ => (Scope::Everything, query),
+	}
+}
+
 struct Candidate {
 	target: Target,
 	kind: Kind,
+	/// The row's glyph for a channel: text, voice, thread or forum, as the sidebar draws it.
+	glyph: icons::Icon,
 	name: String,
 	scope: String,
 	current: bool,
@@ -132,8 +168,17 @@ pub(super) fn channel_matches(
 }
 
 fn candidates(state: &State, query: &str) -> Vec<Candidate> {
+	let (scope, query) = prefix(query);
 	let query = bounded(query).to_lowercase();
 	let words: Vec<_> = query.split_whitespace().collect();
+	// A bare # or ! lists the open server; once words are typed it searches every server.
+	let open_server = state
+		.selected
+		.and_then(|id| state.channel(id))
+		.and_then(|channel| channel.guild)
+		.filter(|_| {
+			words.is_empty() && matches!(scope, Scope::TextChannels | Scope::VoiceChannels)
+		});
 	// One reused buffer instead of a lowercase copy of every label per keystroke.
 	let mut label = String::new();
 	let mut matched = vec![false; words.len()];
@@ -142,7 +187,12 @@ fn candidates(state: &State, query: &str) -> Vec<Candidate> {
 	let mut found: Vec<_> = state
 		.channels
 		.iter()
-		.filter(|c| (c.supports_text() || c.kind == 2) && state.can_view(c.id) && matches(c))
+		.filter(|c| {
+			scope.admits(c)
+				&& open_server.is_none_or(|guild| c.guild == Some(guild))
+				&& state.can_view(c.id)
+				&& matches(c)
+		})
 		.collect();
 	// Current conversation first, then the most recently active ones.
 	recent_first(&mut found, RESULTS, |c| {
@@ -184,6 +234,7 @@ fn candidates(state: &State, query: &str) -> Vec<Candidate> {
 			Candidate {
 				target: Target::Channel(channel.id),
 				kind,
+				glyph: icons::channel(channel.kind),
 				name: bounded(&name),
 				scope: bounded(&scope),
 				current: Some(channel.id) == state.selected,
@@ -195,7 +246,9 @@ fn candidates(state: &State, query: &str) -> Vec<Candidate> {
 			}
 		})
 		.collect();
-	if choices.len() == RESULTS {
+	// Friends are people, so only the unscoped and @ searches list them.
+	let people = matches!(scope, Scope::Everything | Scope::People);
+	if choices.len() == RESULTS || !people {
 		return choices;
 	}
 	// Only one-to-one DMs suppress friend rows; at most the retained 4,000 friend IDs.
@@ -222,6 +275,7 @@ fn candidates(state: &State, query: &str) -> Vec<Candidate> {
 			choices.push(Candidate {
 				target: Target::Friend(user.id),
 				kind: Kind::Direct,
+				glyph: icons::Icon::Hash,
 				name: bounded(state.user_display_name(user)),
 				scope: bounded(state.friend_username(user.id).unwrap_or("Friend")),
 				current: false,
@@ -345,14 +399,9 @@ fn result_row(
 		Kind::Text | Kind::Voice => {
 			let painter = ui.painter();
 			painter.rect_filled(icon_rect, 8, colors.raised);
-			let icon = if choice.kind == Kind::Voice {
-				icons::Icon::Speaker
-			} else {
-				icons::Icon::Hash
-			};
 			icons::paint(
 				painter,
-				icon,
+				choice.glyph,
 				icon_rect.shrink(7.0),
 				if selected { text } else { dim },
 			);
@@ -777,6 +826,46 @@ mod tests {
 				.iter()
 				.all(|c| c.label().len() <= 1100)
 		);
+	}
+
+	#[test]
+	fn prefixes_narrow_results_by_kind_and_bare_channel_prefixes_stay_in_the_open_server() {
+		assert_eq!(prefix("#room"), (Scope::TextChannels, "room"));
+		assert_eq!(prefix("  !talk"), (Scope::VoiceChannels, "talk"));
+		assert_eq!(prefix("@ana"), (Scope::People, "ana"));
+		// `*` and `$` have no mode yet, so they stay ordinary search text.
+		assert_eq!(prefix("*x"), (Scope::Everything, "*x"));
+
+		let mut state = state();
+		let server = state.guilds[0].id;
+		// Rooms 1 and 2 are text channels, room 3 is voice and room 4 is a forum, all in one server.
+		for (index, kind) in [(0, 0), (1, 0), (2, 2), (3, 15)] {
+			state.channels[index].guild = Some(server);
+			state.channels[index].kind = kind;
+		}
+		state.selected = Some(Id(1));
+		state
+			.permissions
+			.replace(test_support::permission_snapshot(&state))
+			.unwrap();
+		let channel_ids = |query: &str| {
+			let mut ids: Vec<u64> = candidates(&state, query)
+				.iter()
+				.filter_map(|c| match c.target {
+					Target::Channel(id) => Some(id.0),
+					Target::Friend(_) => None,
+				})
+				.collect();
+			ids.sort_unstable();
+			ids
+		};
+		// A bare # lists the open server's text channels, threads and forums, not its voice channels.
+		assert_eq!(channel_ids("#"), [1, 2, 4]);
+		assert_eq!(channel_ids("!"), [3]);
+		// The unscoped search includes forums, which the picker used to drop.
+		assert!(channel_ids("room 4").contains(&4));
+		// @ lists people (direct messages and friends), never server channels.
+		assert!(channel_ids("@").iter().all(|id| *id >= 5));
 	}
 
 	fn key(key: egui::Key) -> egui::Event {
