@@ -2337,6 +2337,10 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Dış görün
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Düzgün kaydırma
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Orta tıkla kaydırma
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Kaydırmak için fare tekerine basıp işaretçiyi hareket ettirin. Kapalıyken Linux'ta orta tık seçili metni yapıştırır; orta tuşa bir kısayol atanmışsa yapıştırmaz.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Mesaj grupları arasındaki daha dar boşluklar ekrana daha fazla mesaj sığdırır.

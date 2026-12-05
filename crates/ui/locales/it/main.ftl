@@ -2336,6 +2336,10 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Disattivato p
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Scorrimento fluido
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Scorrimento con clic centrale
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Premi la rotellina e muovi il puntatore per scorrere. Se disattivato, su Linux il clic centrale incolla il testo selezionato, a meno che una scorciatoia non usi il tasto centrale.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Spaziatura compatta dei messaggi
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Spazi ridotti tra i gruppi di messaggi mostrano più messaggi sullo schermo.

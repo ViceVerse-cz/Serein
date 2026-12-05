@@ -2336,6 +2336,10 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Désactivé, 
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Défilement fluide
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Défilement au clic milieu
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Appuyez sur la molette puis déplacez le pointeur pour faire défiler. Désactivé, le clic milieu colle le texte sélectionné sous Linux, sauf si un raccourci utilise le bouton du milieu.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Espacement compact des messages
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Des écarts réduits entre les groupes de messages affichent plus de messages à l'écran.

@@ -2364,6 +2364,10 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Выключ�
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Плавная прокрутка
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Прокрутка средней кнопкой
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Нажмите колёсико мыши и ведите указатель, чтобы прокручивать. Если выключено, в Linux средняя кнопка вставляет выделенный текст, если на неё не назначено сочетание.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Компактные сообщения
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Имена рядом с сообщениями без аватаров, с более плотными интервалами между сообщениями и разделителями.

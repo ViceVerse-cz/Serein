@@ -743,6 +743,13 @@ impl LocalStore {
 		if !has_double_click_enabled {
 			transaction.execute_batch("ALTER TABLE reading_preferences ADD COLUMN double_click_reaction_enabled INTEGER NOT NULL DEFAULT 0 CHECK(typeof(double_click_reaction_enabled)='integer' AND double_click_reaction_enabled IN (0,1));")?;
 		}
+		let has_middle_click_autoscroll: bool = transaction.query_row(
+			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('reading_preferences') WHERE name='middle_click_autoscroll')", [], |row| row.get(0),
+		)?;
+		if !has_middle_click_autoscroll {
+			// Saved settings predate the choice and keep this platform's default.
+			transaction.execute_batch(&format!("ALTER TABLE reading_preferences ADD COLUMN middle_click_autoscroll INTEGER NOT NULL DEFAULT {} CHECK(typeof(middle_click_autoscroll)='integer' AND middle_click_autoscroll IN (0,1));", u8::from(ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT)))?;
+		}
 		let has_author_roles: bool = transaction.query_row(
 			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('messages') WHERE name='author_roles')",
 			[],
@@ -892,7 +899,7 @@ impl LocalStore {
 		let stored = self
 			.0
 			.query_row(
-				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled FROM reading_preferences WHERE singleton=1",
+				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll FROM reading_preferences WHERE singleton=1",
 				[],
 				|row| {
 					Ok(match (
@@ -908,6 +915,7 @@ impl LocalStore {
 						row.get_ref(9)?,
 						row.get_ref(10)?,
 						row.get_ref(11)?,
+						row.get_ref(12)?,
 					) {
 						(
 							ValueRef::Integer(zoom @ 50..=150),
@@ -922,6 +930,7 @@ impl LocalStore {
 							ValueRef::Integer(compact_messages @ 0..=1),
 							ValueRef::Integer(double_click_reaction @ 0..=5),
 							ValueRef::Integer(double_click_enabled @ 0..=1),
+							ValueRef::Integer(middle_click_autoscroll @ 0..=1),
 						) => Some(ReadingPreferences {
 							zoom_percent: zoom as u16,
 							sidebar_width: width as u16,
@@ -935,6 +944,7 @@ impl LocalStore {
 							confirm_external_links: confirm_external_links == 1,
 							smooth_scrolling: smooth_scrolling == 1,
 							scroll_speed_percent: scroll_speed_percent as u16,
+							middle_click_autoscroll: middle_click_autoscroll == 1,
 						}),
 						_ => None,
 					})
@@ -956,10 +966,10 @@ impl LocalStore {
 			self.0
 				.execute("DELETE FROM reading_preferences WHERE singleton=1", [])?;
 		} else {
-			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled)
-				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) ON CONFLICT(singleton) DO UPDATE SET
-				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled",
-				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled])?;
+			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll)
+				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(singleton) DO UPDATE SET
+				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled,middle_click_autoscroll=excluded.middle_click_autoscroll",
+				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled, preferences.middle_click_autoscroll])?;
 		}
 		Ok(())
 	}
@@ -2771,6 +2781,7 @@ mod tests {
 			animate_gifs: false,
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
+			middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 			hide_media_links: true,
 			confirm_external_links: true,
 		};
@@ -3129,6 +3140,7 @@ mod tests {
 			animate_gifs: false,
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
+			middle_click_autoscroll: !ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 			hide_media_links: true,
 			confirm_external_links: true,
 		};
@@ -3137,6 +3149,21 @@ mod tests {
 
 		let store = LocalStore::open(&path).unwrap();
 		assert_eq!(store.reading_preferences().unwrap(), preferences);
+		// A store saved before the switch existed keeps the rest and takes this platform's default.
+		store
+			.0
+			.execute_batch("ALTER TABLE reading_preferences DROP COLUMN middle_click_autoscroll;")
+			.unwrap();
+		drop(store);
+		let store = LocalStore::open(&path).unwrap();
+		assert_eq!(
+			store.reading_preferences().unwrap(),
+			ReadingPreferences {
+				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+				..preferences
+			}
+		);
+		store.save_reading_preferences(preferences).unwrap();
 		store.0.execute_batch("PRAGMA query_only=ON;").unwrap();
 		for replacement in [
 			ReadingPreferences::default(),
@@ -3151,6 +3178,7 @@ mod tests {
 				animate_gifs: false,
 				smooth_scrolling: true,
 				scroll_speed_percent: 100,
+				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 				hide_media_links: true,
 				confirm_external_links: true,
 			},
@@ -3229,6 +3257,7 @@ mod tests {
 				.save_reading_preferences(ReadingPreferences {
 					smooth_scrolling: false,
 					scroll_speed_percent: 100,
+					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 					..Default::default()
 				})
 				.unwrap();
@@ -3351,6 +3380,7 @@ mod tests {
 			double_click_reaction_enabled: false,
 			double_click_reaction: 0,
 			scroll_speed_percent: 140,
+			middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 		};
 		store.save_reading_preferences(preferences).unwrap();
 		let sql: String = store
@@ -3423,6 +3453,7 @@ mod tests {
 					animate_gifs: false,
 					smooth_scrolling: true,
 					scroll_speed_percent: 100,
+					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 					hide_media_links: true,
 					confirm_external_links: true,
 				};
@@ -3452,6 +3483,7 @@ mod tests {
 					animate_gifs: false,
 					smooth_scrolling: true,
 					scroll_speed_percent: 100,
+					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 					hide_media_links: true,
 					confirm_external_links: true,
 				}),
@@ -3472,6 +3504,7 @@ mod tests {
 				animate_gifs: false,
 				smooth_scrolling: true,
 				scroll_speed_percent: 100,
+				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 				hide_media_links: true,
 				confirm_external_links: true,
 			}),

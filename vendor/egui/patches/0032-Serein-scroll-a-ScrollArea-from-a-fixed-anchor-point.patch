@@ -1,0 +1,181 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Serein contributors <serein@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 12:00:00 +0100
+Subject: [PATCH] Serein: scroll a ScrollArea from a fixed anchor point
+
+`InputState::scroll_anchor` carries a delta for the innermost vertically
+scrollable `ScrollArea` that shows a point, or the one it names, wherever
+the pointer is. With no area at the point, the closest one on the same
+layer within 64 points is reported, so a press in a margin beside a list
+still finds it. Serein uses it for middle-click autoscroll.
+
+---
+diff --git a/crates/egui/src/containers/scroll_area.rs b/crates/egui/src/containers/scroll_area.rs
+index 1792b5c5..d305e431 100644
+--- a/crates/egui/src/containers/scroll_area.rs
++++ b/crates/egui/src/containers/scroll_area.rs
+@@ -8,7 +8,8 @@ use epaint::{Color32, Direction, Margin, Shape};
+ use crate::{
+     AsIdSalt, Context, CursorIcon, FadeOut, HighlightState, Id, IdSalt, MouseWheelSource,
+     NumExt as _, Pos2, Rangef, Rect, Response, Role, Sense, Ui, UiBuilder, UiKind, UiStackInfo,
+-    Vec2, Vec2b, WidgetInfo, lerp, pass_state, pos2, remap, remap_clamp, style::KineticScrollStyle,
++    ScrollAnchor, Vec2, Vec2b, WidgetInfo, lerp, pass_state, pos2, remap, remap_clamp,
++    style::KineticScrollStyle,
+ };
+ 
+ use super::scroll_physics::{AxisPhysics, WheelScroll, scroll_bounds};
+@@ -1332,6 +1333,53 @@ impl Prepared {
+             && ui.ctx().dragged_id().is_none()
+             || is_dragging_background;
+ 
++        // A scroll anchor (middle-click autoscroll) moves the innermost area under its point,
++        // or its target, wherever the pointer is.
++        let anchor = ui
++            .input(|input| input.scroll_anchor)
++            .filter(|_| scroll_source.mouse_wheel && ui.is_enabled() && content_is_too_large[1]);
++        let mut anchored = false;
++        if let Some(anchor) = anchor {
++            let shown = outer_rect.intersect(ui.clip_rect());
++            let same_layer = || ui.ctx().layer_id_at(anchor.pos) == Some(ui.layer_id());
++            match anchor.target {
++                Some(target) => anchored = target == id,
++                None if anchor.claimed => {}
++                None if shown.contains(anchor.pos) => anchored = same_layer(),
++                None => {
++                    let distance = shown.distance_to_pos(anchor.pos);
++                    if distance <= ScrollAnchor::NEAREST
++                        && anchor.nearest.is_none_or(|(_, best)| distance < best)
++                        && same_layer()
++                    {
++                        ui.input_mut(|input| {
++                            if let Some(anchor) = &mut input.scroll_anchor {
++                                anchor.nearest = Some((id, distance));
++                            }
++                        });
++                    }
++                }
++            }
++        }
++        if anchored {
++            let delta = ui.input_mut(|input| {
++                input.scroll_anchor.as_mut().map_or(Vec2::ZERO, |anchor| {
++                    anchor.claimed = true;
++                    anchor.target = Some(id);
++                    core::mem::take(&mut anchor.delta)
++                })
++            });
++            for d in 0..2 {
++                if content_is_too_large[d] && delta[d] != 0.0 {
++                    state.offset[d] =
++                        (state.offset[d] - delta[d]).clamp(0.0, max_offset[d].max(0.0));
++                    state.vel[d] = 0.0;
++                    state.offset_target[d] = None;
++                    state.scroll_stuck_to_end[d] = false;
++                }
++            }
++        }
++
+         let mut is_wheel_scrolling = false;
+         if scroll_source.mouse_wheel
+             && ui.is_enabled()
+diff --git a/crates/egui/src/input_state/mod.rs b/crates/egui/src/input_state/mod.rs
+index a47d6bf4..9cfde8d3 100644
+--- a/crates/egui/src/input_state/mod.rs
++++ b/crates/egui/src/input_state/mod.rs
+@@ -2,7 +2,7 @@ mod touch_state;
+ mod wheel_state;
+ 
+ use crate::{
+-    MouseWheelSource, SafeAreaInsets,
++    Id, MouseWheelSource, SafeAreaInsets,
+     emath::{NumExt as _, Pos2, Rect, Vec2, vec2},
+     util::History,
+ };
+@@ -241,6 +241,11 @@ pub struct InputState {
+     /// at the end of the frame this will be zero if a scroll-area consumed the delta.
+     pub smooth_scroll_delta: Vec2,
+ 
++    /// A scroll for the [`crate::ScrollArea`] under a fixed point rather than under the pointer,
++    /// such as middle-click autoscroll. Starts each pass empty; set it before the areas run.
++    #[cfg_attr(feature = "serde", serde(skip))]
++    pub scroll_anchor: Option<ScrollAnchor>,
++
+     /// Zoom scale factor this frame (e.g. from ctrl-scroll or pinch gesture).
+     ///
+     /// * `zoom = 1`: no change.
+@@ -341,6 +346,7 @@ impl Default for InputState {
+ 
+             wheel: Default::default(),
+             smooth_scroll_delta: Vec2::ZERO,
++            scroll_anchor: None,
+             zoom_factor_delta: 1.0,
+             rotation_radians: 0.0,
+ 
+@@ -476,6 +482,7 @@ impl InputState {
+ 
+             wheel: self.wheel,
+             smooth_scroll_delta,
++            scroll_anchor: None,
+             zoom_factor_delta,
+             rotation_radians,
+ 
+@@ -1666,6 +1673,36 @@ impl PointerState {
+     }
+ }
+ 
++/// See [`InputState::scroll_anchor`].
++///
++/// With no `target`, the innermost enabled [`crate::ScrollArea`] that can scroll vertically and
++/// shows `pos` takes the anchor: it sets `claimed` and `target` to its id and moves its content
++/// by `delta`, so enclosing areas and areas under the pointer do not. Otherwise the closest such
++/// area on the same layer within [`ScrollAnchor::NEAREST`] points is reported in `nearest`, for
++/// a press in a margin beside a list. With a `target`, only that area takes it.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub struct ScrollAnchor {
++    /// Where the scroll applies, in points.
++    pub pos: Pos2,
++
++    /// How far to move the content, with the sign of [`InputState::smooth_scroll_delta`].
++    pub delta: Vec2,
++
++    /// The scroll area to move, by id. Set by the area that claims the anchor.
++    pub target: Option<Id>,
++
++    /// A scroll area took this anchor.
++    pub claimed: bool,
++
++    /// The closest scroll area near `pos` when none shows it, and its distance.
++    pub nearest: Option<(Id, f32)>,
++}
++
++impl ScrollAnchor {
++    /// How far from `pos` a scroll area may be to be reported in `nearest`.
++    pub const NEAREST: f32 = 64.0;
++}
++
+ impl InputState {
+     pub fn ui(&self, ui: &mut crate::Ui) {
+         let Self {
+@@ -1674,6 +1711,7 @@ impl InputState {
+             touch_states,
+             wheel,
+             smooth_scroll_delta,
++            scroll_anchor: _,
+             rotation_radians,
+             zoom_factor_delta,
+             viewport_rect,
+diff --git a/crates/egui/src/lib.rs b/crates/egui/src/lib.rs
+index a6cd135d..3f366570 100644
+--- a/crates/egui/src/lib.rs
++++ b/crates/egui/src/lib.rs
+@@ -512,7 +512,9 @@ pub use self::{
+     hit_test::WidgetHits,
+     id::{Id, IdMap, IdSet},
+     id_salt::{AsIdSalt, IdSalt, IdSaltMap, IdSaltSet},
+-    input_state::{InputOptions, InputState, MultiTouchInfo, PointerState, SurrenderFocusOn},
++    input_state::{
++        InputOptions, InputState, MultiTouchInfo, PointerState, ScrollAnchor, SurrenderFocusOn,
++    },
+     interaction::InteractionSnapshot,
+     layers::{LayerId, Order},
+     layout::Layout,
