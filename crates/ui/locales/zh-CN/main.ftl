@@ -404,7 +404,7 @@ categories-paint-shelf-rule-media-loaded-posts = 媒体 · 已加载帖子
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = 服务器语音频道
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = 舞台频道 · 尚未实现
+categories-paint-shelf-rule-stage-channel = 舞台频道
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = 文字频道
 # Context: paint_shelf_rule
@@ -5410,3 +5410,63 @@ timeline-folded-ignored-messages = { $count } 条已忽略的消息
 timeline-folded-messages-show = 显示消息
 # Context: folded_messages
 timeline-folded-messages-hide = 隐藏消息
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = 直播中
+# Context: stage
+stage-no-active-instance = 当前没有进行中的舞台主题
+# Context: stage
+stage-topic-placeholder = 这场舞台的主题是什么？
+# Context: stage
+stage-start = 开启舞台
+# Context: stage
+stage-edit-topic = 编辑主题
+# Context: stage
+stage-save-topic = 保存
+# Context: stage
+stage-end = 结束舞台
+# Context: stage
+stage-confirm-end = 确认结束
+# Context: stage
+stage-cancel = 取消
+# Context: stage
+stage-join = 加入舞台
+# Context: stage
+stage-join-hint = 以听众身份加入舞台。点击举手可申请发言。
+# Context: stage
+stage-speakers-count = 发言者 · { $count }
+# Context: stage
+stage-requests-count = 发言申请 · { $count }
+# Context: stage
+stage-audience-count = 听众 · { $count }
+# Context: stage
+stage-no-speakers = 暂时还没有发言者
+# Context: stage
+stage-no-audience = 暂时还没有听众
+# Context: stage
+stage-raise-hand = 举手
+# Context: stage
+stage-lower-hand = 放下手
+# Context: stage
+stage-speak-on-stage = 上台发言
+# Context: stage
+stage-move-to-audience = 移至听众区
+# Context: stage
+stage-invite-to-speak = 邀请发言
+# Context: stage
+stage-dismiss-request = 忽略
+# Context: stage
+stage-leave-quietly = 悄悄离开
+# Context: stage
+stage-requested-badge = 已举手
+# Context: stage
+stage-view-channel = 查看舞台频道
+# Context: stage
+stage-invited-badge = 已受邀发言
+# Context: stage
+stage-accept-invite = 接受并发言
+# Context: stage
+stage-decline-invite = 拒绝
+# Context: stage
+stage-audience-more = 还有 { $count } 人

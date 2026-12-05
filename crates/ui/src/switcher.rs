@@ -142,7 +142,7 @@ fn candidates(state: &State, query: &str) -> Vec<Candidate> {
 	let mut found: Vec<_> = state
 		.channels
 		.iter()
-		.filter(|c| (c.supports_text() || c.kind == 2) && state.can_view(c.id) && matches(c))
+		.filter(|c| (c.supports_text() || c.is_guild_voice()) && state.can_view(c.id) && matches(c))
 		.collect();
 	// Current conversation first, then the most recently active ones.
 	recent_first(&mut found, RESULTS, |c| {
@@ -172,7 +172,7 @@ fn candidates(state: &State, query: &str) -> Vec<Candidate> {
 				},
 				|g| g.name.clone(),
 			);
-			let kind = if channel.kind == 2 {
+			let kind = if channel.is_guild_voice() {
 				Kind::Voice
 			} else if channel.guild.is_some() {
 				Kind::Text

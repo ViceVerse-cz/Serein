@@ -1,5 +1,17 @@
 # Discord compatibility — checked 2026-09-10
 
+## Stage channels (December 5, 2026)
+
+**Documented Discord APIs only; live Discord Stage sessions remain unverified (verified with offline synthetic fixtures, bounded protocol/core tests, and mock HTTP/Gateway servers only).**
+
+- **Channels and navigation.** Guild Stage channels (`type == 13`, `GUILD_STAGE_VOICE`) are admitted alongside regular voice channels (`type == 2`) in Gateway call allowlists (`calls.allowed`), channel navigation, quick switcher, moderation move targets, and text-in-voice chat (`supports_text()`). Stage channels are excluded from guild AFK channel selectors.
+- **Stage instances and Gateway state.** Serein handles `stage_instances` snapshots during `READY` and `GUILD_CREATE` as well as incremental `STAGE_INSTANCE_CREATE`, `STAGE_INSTANCE_UPDATE`, and `STAGE_INSTANCE_DELETE` dispatches. Retained instances are scoped to admitted visible guild Stage channels and bounded to `MAX_STAGE_INSTANCES` (256 entries), `MAX_STAGE_INSTANCES_BYTES` (64 KiB), and non-empty single-line topics up to `MAX_STAGE_TOPIC_CHARS` (120 characters). `VoiceStateDto` separates `mute` (`server_muted`) from Stage audience `suppress` (`suppressed`) and decodes `request_to_speak_timestamp` (`request_to_speak`), retaining up to `MAX_STAGE_PARTICIPANTS` (512) participants per active Stage call while prioritizing speakers, the local user, and active hand-raises.
+- **REST controls and suppression safety.** Documented Stage REST writes run single-shot without automatic write retries:
+  - `PATCH /guilds/{guild}/voice-states/@me`: raises or lowers the local user's hand (`request_to_speak_timestamp` formatted as RFC 3339 or `null`), accepts a pending speaker invitation by clearing `request_to_speak_timestamp: null` while unsuppressed (unverified on live user accounts), declines a pending invitation or steps down to Audience (`suppress: true`), and allows users with `MUTE_MEMBERS` to move themselves onto Stage (`suppress: false`).
+  - `PATCH /guilds/{guild}/voice-states/{user}`: lets users with `MUTE_MEMBERS` invite listeners to speak (`suppress: false`), move speakers to Audience (`suppress: true`), or dismiss hand-raises / invitations.
+  - `POST /stage-instances`, `PATCH /stage-instances/{channel}`, and `DELETE /stage-instances/{channel}`: Stage Moderator (`VIEW_CHANNEL`, `MANAGE_CHANNELS`, `MUTE_MEMBERS`, `MOVE_MEMBERS`) controls to start (`privacy_level: 2`), update topic, and end live Stages.
+- **Audio/video enforcement.** Joining a Stage starts suppressed in the audience while keeping the user's mute preference separate from suppression. While listen-only (`suppressed == true` or a pending invitation `suppressed == false && request_to_speak == true`), `can_speak`, `can_camera`, `has_stream_access`, and desktop `microphone_muted` strictly block microphone transmission, camera activation, and screen sharing; returning to Audience immediately turns local camera off.
+
 ## Saved startup copy (December 4, 2026)
 
 **Unofficial; recorded official-client traffic and offline checks only. Serein has not been

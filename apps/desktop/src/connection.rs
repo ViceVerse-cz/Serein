@@ -3400,6 +3400,8 @@ mod tests {
 			deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		for event in [
 			unrelated_state,
@@ -3477,6 +3479,8 @@ mod tests {
 				deafened: muted,
 				video,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			})
 		};
 		let calls = Arc::new(Mutex::new(RecipientCalls::default()));
@@ -3768,6 +3772,8 @@ mod tests {
 				deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			}),
 			owner,
 			&channels,
@@ -3889,6 +3895,8 @@ mod tests {
 				deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			})
 		};
 		// Peer joined before dequeue: same request and membership are insufficient.
@@ -4084,6 +4092,8 @@ mod tests {
 				deafened: muted,
 				video,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			});
 			{
 				let channels = channels.lock().unwrap();
@@ -4117,6 +4127,8 @@ mod tests {
 			deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		{
 			let channels = channels.lock().unwrap();

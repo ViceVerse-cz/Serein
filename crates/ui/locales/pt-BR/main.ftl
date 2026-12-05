@@ -403,7 +403,7 @@ categories-paint-shelf-rule-media-loaded-posts = Mídia · postagens carregadas
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Canal de voz do servidor
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Canal de palco · não implementado
+categories-paint-shelf-rule-stage-channel = Canal de palco
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Canal de texto
 # Context: paint_shelf_rule
@@ -5401,3 +5401,63 @@ timeline-folded-messages-hide =
         [one] Ocultar mensagem
        *[other] Ocultar mensagens
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = AO VIVO
+# Context: stage
+stage-no-active-instance = Nenhum tópico de palco ativo
+# Context: stage
+stage-topic-placeholder = Sobre o que é este palco?
+# Context: stage
+stage-start = Iniciar palco
+# Context: stage
+stage-edit-topic = Editar tópico
+# Context: stage
+stage-save-topic = Salvar
+# Context: stage
+stage-end = Encerrar palco
+# Context: stage
+stage-confirm-end = Confirmar encerramento
+# Context: stage
+stage-cancel = Cancelar
+# Context: stage
+stage-join = Entrar no palco
+# Context: stage
+stage-join-hint = Entre para ouvir. Levante a mão para pedir a palavra.
+# Context: stage
+stage-speakers-count = Oradores · { $count }
+# Context: stage
+stage-requests-count = Pedidos para falar · { $count }
+# Context: stage
+stage-audience-count = Público · { $count }
+# Context: stage
+stage-no-speakers = Nenhum orador no palco ainda
+# Context: stage
+stage-no-audience = Nenhum ouvinte no público ainda
+# Context: stage
+stage-raise-hand = Levantar a mão
+# Context: stage
+stage-lower-hand = Abaixar a mão
+# Context: stage
+stage-speak-on-stage = Falar no palco
+# Context: stage
+stage-move-to-audience = Mover para o público
+# Context: stage
+stage-invite-to-speak = Convidar para falar
+# Context: stage
+stage-dismiss-request = Dispensar
+# Context: stage
+stage-leave-quietly = Sair discretamente
+# Context: stage
+stage-requested-badge = Mão levantada
+# Context: stage
+stage-view-channel = Ver canal de palco
+# Context: stage
+stage-invited-badge = Convidado para falar
+# Context: stage
+stage-accept-invite = Aceitar e falar
+# Context: stage
+stage-decline-invite = Recusar
+# Context: stage
+stage-audience-more = +{ $count } mais

@@ -392,7 +392,7 @@ categories-paint-shelf-rule-media-loaded-posts = メディア · 読み込まれ
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = サーバー音声チャネル
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = ステージチャンネル・未実装
+categories-paint-shelf-rule-stage-channel = ステージチャンネル
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = テキストチャンネル
 # Context: paint_shelf_rule
@@ -5380,3 +5380,63 @@ native-login-about-risk = Sereinのような非公式クライアントの利用
 native-login-about-storage = メッセージや下書きはこのデバイスにキャッシュされます。ログイン情報はOSの資格情報ストアに保存されます。
 native-login-web-detail = Discordのログインページを一時ウィンドウで開きます。セキュリティキーやパスキーを利用する場合に必要です。
 native-login-web-open = Discordのログインページを開く
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = ライブ
+# Context: stage
+stage-no-active-instance = アクティブなステージトピックがありません
+# Context: stage
+stage-topic-placeholder = このステージのトピックは？
+# Context: stage
+stage-start = ステージを開始
+# Context: stage
+stage-edit-topic = トピックを編集
+# Context: stage
+stage-save-topic = 保存
+# Context: stage
+stage-end = ステージを終了
+# Context: stage
+stage-confirm-end = 終了を確認
+# Context: stage
+stage-cancel = キャンセル
+# Context: stage
+stage-join = ステージに参加
+# Context: stage
+stage-join-hint = リスナーとして参加します。発言するには挙手してください。
+# Context: stage
+stage-speakers-count = スピーカー · { $count }
+# Context: stage
+stage-requests-count = 発言リクエスト · { $count }
+# Context: stage
+stage-audience-count = オーディエンス · { $count }
+# Context: stage
+stage-no-speakers = まだスピーカーはいません
+# Context: stage
+stage-no-audience = まだリスナーはいません
+# Context: stage
+stage-raise-hand = 挙手する
+# Context: stage
+stage-lower-hand = 手を下ろす
+# Context: stage
+stage-speak-on-stage = ステージで話す
+# Context: stage
+stage-move-to-audience = オーディエンスへ移動
+# Context: stage
+stage-invite-to-speak = スピーカーに招待
+# Context: stage
+stage-dismiss-request = 却下
+# Context: stage
+stage-leave-quietly = 静かに退出
+# Context: stage
+stage-requested-badge = 挙手中
+# Context: stage
+stage-view-channel = ステージチャンネルを表示
+# Context: stage
+stage-invited-badge = 発言に招待されました
+# Context: stage
+stage-accept-invite = 承認して発言
+# Context: stage
+stage-decline-invite = 辞退
+# Context: stage
+stage-audience-more = 他 { $count } 人
