@@ -279,6 +279,10 @@ impl ApplicationDelegate {
         // Redraw request might come out of order from the OS.
         // -> Don't go back into the event handler when our callstack originates from there
         if !self.ivars().event_handler.in_use() {
+            // Serein: this direct dispatch delivers the pending redraw now, so `cleared` must
+            // not deliver it a second time.
+            self.ivars().pending_redraw.borrow_mut().retain(|id| *id != window_id);
+
             self.handle_event(Event::WindowEvent {
                 window_id: RootWindowId(window_id),
                 event: WindowEvent::RedrawRequested,
