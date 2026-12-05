@@ -57,20 +57,27 @@ fn negotiation_timeout(
 	}
 }
 
+/// The voice gateway URL for a `VOICE_SERVER_UPDATE` endpoint. Discord documents the endpoint
+/// as a bare `host:port`. Since December 2026 it can also carry a path (seen in a diagnostic log;
+/// its exact shape is unverified), which is kept as sent, like clients that append the query to
+/// the endpoint verbatim.
 fn endpoint(raw: &str) -> Result<String, &'static str> {
 	let raw = raw.trim();
 	let raw = raw.strip_prefix("wss://").unwrap_or(raw);
-	let raw = raw.strip_suffix('/').unwrap_or(raw);
-	if raw.is_empty()
+	let (authority, path) = raw.split_at(raw.find('/').unwrap_or(raw.len()));
+	if authority.is_empty()
 		|| raw.len() > 256
-		|| raw.contains('/')
-		|| raw.contains('@')
-		|| raw.contains('?')
-		|| raw.contains('#')
+		|| !authority
+			.bytes()
+			.all(|b| b.is_ascii_alphanumeric() || b".-:".contains(&b))
+		|| !path
+			.bytes()
+			.all(|b| b.is_ascii_alphanumeric() || b"/-._~".contains(&b))
 	{
 		return Err("Invalid Discord voice endpoint");
 	}
-	let url = url::Url::parse(&format!("wss://{raw}/?v=8"))
+	let path = if path.is_empty() { "/" } else { path };
+	let url = url::Url::parse(&format!("wss://{authority}{path}?v=8"))
 		.map_err(|_| "Invalid Discord voice endpoint")?;
 	let host = url.host_str().ok_or("Missing Discord voice host")?;
 	if !host.ends_with(".discord.media") || url.username() != "" || url.password().is_some() {
@@ -2846,13 +2853,22 @@ mod tests {
 			endpoint("wss://voice-1.discord.media:443/").as_deref(),
 			Ok("wss://voice-1.discord.media/?v=8")
 		);
+		// Regression: endpoints with a path were rejected, so every join failed to negotiate.
+		assert_eq!(
+			endpoint("c-fra11-1a2b3c4d.discord.media:2096/voice").as_deref(),
+			Ok("wss://c-fra11-1a2b3c4d.discord.media:2096/voice?v=8")
+		);
 		for bad in [
 			"",
+			"/voice",
 			"127.0.0.1",
 			"voice.discord.media.evil.test",
-			"voice.discord.media/path",
+			"evil.test/.discord.media",
 			"token@voice.discord.media",
 			"voice.discord.media?token=x",
+			"voice.discord.media/path?token=x",
+			"voice.discord.media/path#x",
+			"voice.discord.media/a b",
 		] {
 			assert!(endpoint(bad).is_err());
 		}
