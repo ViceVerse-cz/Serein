@@ -1,6 +1,7 @@
 //! macOS attachment decoding. The bounded Rust demuxer (`mp4`) owns every byte range;
 //! VideoToolbox only ever receives individual compressed pictures plus their parameter
 //! sets, and Symphonia decodes AAC in pure Rust. Nothing here touches URLs or files.
+//! [`Video`] is the VideoToolbox session the owned lane shares for its other codecs.
 #![allow(unsafe_code)]
 
 use super::{
@@ -9,12 +10,14 @@ use super::{
 	picture::pack_plane,
 };
 use objc2_core_foundation::{
-	CFArray, CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, kCFBooleanTrue,
+	CFArray, CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType,
+	kCFBooleanTrue,
 };
 use objc2_core_media::{
 	CMBlockBuffer, CMFormatDescription, CMSampleBuffer, CMSampleTimingInfo, CMTime, CMTimeFlags,
-	CMVideoFormatDescriptionCreateFromH264ParameterSets,
+	CMVideoFormatDescriptionCreate, CMVideoFormatDescriptionCreateFromH264ParameterSets,
 	CMVideoFormatDescriptionCreateFromHEVCParameterSets, kCMBlockBufferAssureMemoryNowFlag,
+	kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms, kCMVideoCodecType_AV1,
 };
 use objc2_core_video::{
 	CVImageBuffer, CVPixelBuffer, CVPixelBufferCreate, CVPixelBufferGetBaseAddressOfPlane,
@@ -33,7 +36,8 @@ use objc2_metal::{
 };
 use objc2_video_toolbox::{
 	VTDecodeFrameFlags, VTDecodeInfoFlags, VTDecompressionOutputCallbackRecord,
-	VTDecompressionSession, VTPixelTransferSession, kVTVideoDecoderBadDataErr,
+	VTDecompressionSession, VTIsHardwareDecodeSupported, VTPixelTransferSession,
+	VTRegisterSupplementalVideoDecoderIfAvailable, kVTVideoDecoderBadDataErr,
 };
 use std::{
 	ffi::c_void,
@@ -50,20 +54,21 @@ use symphonia::core::{
 	units::{Duration, Timestamp},
 };
 
-/// Decoded pictures held back until presentation order is certain. B-pyramids need three;
-/// anything deeper is treated as a damaged stream instead of buffering more frames.
-const MAX_REORDER: usize = 8;
+/// Decoded pictures held back until presentation order is certain. B-pyramids need three
+/// and the codecs allow sixteen; anything deeper is treated as a damaged stream instead of
+/// buffering more frames.
+const MAX_REORDER: usize = 16;
 const MAX_AUDIO_PACKET: usize = 64 * 1024;
 const MAX_AUDIO_FRAMES: usize = 4096;
 
-struct Decoded {
+pub(super) struct Decoded {
 	/// Presentation time in video track ticks.
-	pts: i64,
-	picture: Held,
+	pub(super) pts: i64,
+	pub(super) picture: Held,
 }
 
 /// A decoded picture as the output callback keeps it.
-enum Held {
+pub(super) enum Held {
 	Packed(Picture),
 	Surface(Surface),
 }
@@ -296,11 +301,163 @@ struct Audio {
 	done: bool,
 }
 
+/// One VideoToolbox decompression session and the pictures its callback has produced.
 // Field order matters: the session must invalidate before `output` drops.
-pub struct Decoder {
+pub(super) struct Video {
 	session: Session,
 	format: CFRetained<CMFormatDescription>,
 	output: Arc<Mutex<Output>>,
+	timescale: i32,
+}
+// SAFETY: The session and format description are reference-counted Core Foundation objects
+// that VideoToolbox allows on any thread; all use goes through `&self` calls that decode
+// synchronously, and the shared output is behind a mutex.
+unsafe impl Send for Video {}
+
+impl Video {
+	/// `timescale` is the tick rate of the times passed to [`Self::decode`]; `rotation` is
+	/// stamped on every picture for the renderer to apply.
+	pub(super) fn new(
+		format: CFRetained<CMFormatDescription>,
+		timescale: u32,
+		rotation: u32,
+	) -> Result<Self, &'static str> {
+		let output = Arc::new(Mutex::new(Output {
+			timescale,
+			rotation,
+			surfaces: false,
+			frames: Vec::new(),
+			scaler: None,
+			error: None,
+		}));
+		let session = create_session(
+			&format,
+			Arc::as_ptr(&output).cast_mut().cast::<c_void>(),
+			output_frame,
+			&NV12_FORMATS,
+			None,
+		)?;
+		Ok(Self {
+			session,
+			format,
+			output,
+			timescale: i32::try_from(timescale).map_err(|_| INVALID)?,
+		})
+	}
+
+	/// See [`Decoder::surfaces`].
+	pub(super) fn surfaces(&self, enabled: bool) {
+		if let Ok(mut output) = self.output.lock() {
+			output.surfaces = enabled;
+		}
+	}
+
+	/// Drops pictures decoded before a seek.
+	pub(super) fn clear(&self) -> Result<(), &'static str> {
+		self.output.lock().map_err(|_| INVALID)?.frames.clear();
+		Ok(())
+	}
+
+	/// Moves the pictures decoded so far into `into`, or reports the first decode failure.
+	pub(super) fn take(&self, into: &mut Vec<Decoded>) -> Result<(), &'static str> {
+		let mut output = self.output.lock().map_err(|_| INVALID)?;
+		if let Some(error) = output.error {
+			return Err(error);
+		}
+		into.append(&mut output.frames);
+		Ok(())
+	}
+
+	/// Decodes one compressed picture; its output is ready for [`Self::take`] on return.
+	/// `dts` is `None` when the container records presentation times only.
+	pub(super) fn decode(
+		&self,
+		bytes: &[u8],
+		pts: i64,
+		dts: Option<i64>,
+	) -> Result<(), &'static str> {
+		let timescale = self.timescale;
+		let time = |value: i64| CMTime {
+			value,
+			timescale,
+			flags: CMTimeFlags::Valid,
+			epoch: 0,
+		};
+		let timing = CMSampleTimingInfo {
+			duration: time(0),
+			presentationTimeStamp: time(pts),
+			decodeTimeStamp: dts.map_or(
+				CMTime {
+					value: 0,
+					timescale: 0,
+					flags: CMTimeFlags(0),
+					epoch: 0,
+				},
+				time,
+			),
+		};
+		// SAFETY: Every out-pointer refers to an initialized local. The block buffer owns a
+		// private copy of the sample bytes, so `bytes` may drop after this function returns.
+		unsafe {
+			let mut block: *mut CMBlockBuffer = null_mut();
+			let status = CMBlockBuffer::create_with_memory_block(
+				None,
+				null_mut(),
+				bytes.len(),
+				None,
+				null(),
+				0,
+				bytes.len(),
+				kCMBlockBufferAssureMemoryNowFlag,
+				NonNull::from(&mut block),
+			);
+			let block = NonNull::new(block)
+				.filter(|_| status == 0)
+				.map(|ptr| CFRetained::from_raw(ptr))
+				.ok_or(INVALID)?;
+			if CMBlockBuffer::replace_data_bytes(
+				NonNull::from(bytes).cast::<c_void>(),
+				&block,
+				0,
+				bytes.len(),
+			) != 0
+			{
+				return Err(INVALID);
+			}
+			let sizes = [bytes.len()];
+			let mut sample: *mut CMSampleBuffer = null_mut();
+			let status = CMSampleBuffer::create_ready(
+				None,
+				Some(&block),
+				Some(&self.format),
+				1,
+				1,
+				&timing,
+				1,
+				sizes.as_ptr(),
+				NonNull::from(&mut sample),
+			);
+			let sample = NonNull::new(sample)
+				.filter(|_| status == 0)
+				.map(|ptr| CFRetained::from_raw(ptr))
+				.ok_or(INVALID)?;
+			let mut flags = VTDecodeInfoFlags(0);
+			// Synchronous decode: the output callback runs before this call returns.
+			let status =
+				self.session
+					.0
+					.decode_frame(&sample, VTDecodeFrameFlags(0), null_mut(), &mut flags);
+			match status {
+				0 => Ok(()),
+				status if status == kVTVideoDecoderBadDataErr => Err(INVALID),
+				_ => Err(UNSUPPORTED),
+			}
+		}
+	}
+}
+
+pub struct Decoder {
+	video: Video,
 	source: Box<dyn ReadSeek>,
 	movie: Movie,
 	info: Info,
@@ -308,6 +465,8 @@ pub struct Decoder {
 	video_cursor: usize,
 	video_done: bool,
 	last_dts: i64,
+	/// See [`mp4::Track::lead`].
+	lead: i64,
 	audio: Option<Audio>,
 }
 
@@ -316,22 +475,8 @@ impl Decoder {
 		let length = source.seek(SeekFrom::End(0)).map_err(|_| INVALID)?;
 		let movie = mp4::parse(source.as_mut(), length)?;
 		let format = format_description(&movie.video.track.codec)?;
-		let output = Arc::new(Mutex::new(Output {
-			timescale: movie.video.track.timescale,
-			rotation: movie.video.rotation,
-			surfaces: false,
-			frames: Vec::new(),
-			scaler: None,
-			error: None,
-		}));
 		let fitted = super::playback_dimensions(movie.video.width, movie.video.height)?;
-		let session = create_session(
-			&format,
-			Arc::as_ptr(&output).cast_mut().cast::<c_void>(),
-			output_frame,
-			&NV12_FORMATS,
-			None,
-		)?;
+		let video = Video::new(format, movie.video.track.timescale, movie.video.rotation)?;
 		let audio = match &movie.audio {
 			Some(track) => Some(Audio {
 				decoder: audio_decoder(track)?,
@@ -352,10 +497,9 @@ impl Decoder {
 			sample_rate: movie.audio.as_ref().map_or(0, |a| a.sample_rate),
 			channels: movie.audio.as_ref().map_or(0, |a| a.channels),
 		};
+		let lead = movie.video.track.lead();
 		Ok(Self {
-			session,
-			format,
-			output,
+			video,
 			source,
 			movie,
 			info,
@@ -363,6 +507,7 @@ impl Decoder {
 			video_cursor: 0,
 			video_done: false,
 			last_dts: i64::MIN,
+			lead,
 			audio,
 		})
 	}
@@ -375,9 +520,7 @@ impl Decoder {
 	/// planes. A picture the decoder cannot leave on a surface (one it had to scale, or a
 	/// software decoder's plain memory) still arrives packed.
 	pub fn surfaces(&mut self, enabled: bool) {
-		if let Ok(mut output) = self.output.lock() {
-			output.surfaces = enabled;
-		}
+		self.video.surfaces(enabled);
 	}
 
 	pub fn seek(&mut self, seconds: f64) -> Result<(), &'static str> {
@@ -396,7 +539,7 @@ impl Decoder {
 		self.video_done = false;
 		self.last_dts = i64::MIN;
 		self.reorder.clear();
-		self.output.lock().map_err(|_| INVALID)?.frames.clear();
+		self.video.clear()?;
 		if let (Some(audio), Some(track)) = (&mut self.audio, &self.movie.audio) {
 			let ticks = track.track.ticks(seconds);
 			audio.cursor = track
@@ -436,13 +579,11 @@ impl Decoder {
 				continue;
 			};
 			self.video_cursor += 1;
-			self.decode_picture(entry)?;
-			self.last_dts = i64::try_from(entry.dts).map_err(|_| INVALID)?;
-			let mut output = self.output.lock().map_err(|_| INVALID)?;
-			if let Some(error) = output.error {
-				return Err(error);
-			}
-			self.reorder.append(&mut output.frames);
+			let bytes = self.read_sample(entry, MAX_BYTES)?;
+			let dts = i64::try_from(entry.dts).map_err(|_| INVALID)?;
+			self.video.decode(&bytes, entry.pts, Some(dts))?;
+			self.last_dts = dts;
+			self.video.take(&mut self.reorder)?;
 			if self.reorder.len() > MAX_REORDER {
 				return Err(INVALID);
 			}
@@ -450,89 +591,18 @@ impl Decoder {
 	}
 
 	/// The earliest pending picture is final once decode time has passed its presentation
-	/// time (later pictures cannot present earlier than they decode), once the buffer is full,
-	/// or once the stream has ended.
+	/// time (later pictures cannot present earlier than they decode, less the track's
+	/// lead), once the buffer is full, or once the stream has ended.
 	fn ready_frame(&self) -> Option<usize> {
 		let (index, frame) = self
 			.reorder
 			.iter()
 			.enumerate()
 			.min_by_key(|(_, frame)| frame.pts)?;
-		(self.video_done || self.reorder.len() >= MAX_REORDER || frame.pts <= self.last_dts)
-			.then_some(index)
-	}
-
-	fn decode_picture(&mut self, entry: SampleEntry) -> Result<(), &'static str> {
-		let bytes = self.read_sample(entry, MAX_BYTES)?;
-		let timescale = i32::try_from(self.movie.video.track.timescale).map_err(|_| INVALID)?;
-		let time = |value: i64| CMTime {
-			value,
-			timescale,
-			flags: CMTimeFlags::Valid,
-			epoch: 0,
-		};
-		let timing = CMSampleTimingInfo {
-			duration: time(0),
-			presentationTimeStamp: time(entry.pts),
-			decodeTimeStamp: time(i64::try_from(entry.dts).map_err(|_| INVALID)?),
-		};
-		// SAFETY: Every out-pointer refers to an initialized local. The block buffer owns a
-		// private copy of the sample bytes, so `bytes` may drop after this function returns.
-		unsafe {
-			let mut block: *mut CMBlockBuffer = null_mut();
-			let status = CMBlockBuffer::create_with_memory_block(
-				None,
-				null_mut(),
-				bytes.len(),
-				None,
-				null(),
-				0,
-				bytes.len(),
-				kCMBlockBufferAssureMemoryNowFlag,
-				NonNull::from(&mut block),
-			);
-			let block = NonNull::new(block)
-				.filter(|_| status == 0)
-				.map(|ptr| CFRetained::from_raw(ptr))
-				.ok_or(INVALID)?;
-			if CMBlockBuffer::replace_data_bytes(
-				NonNull::from(bytes.as_slice()).cast::<c_void>(),
-				&block,
-				0,
-				bytes.len(),
-			) != 0
-			{
-				return Err(INVALID);
-			}
-			let sizes = [bytes.len()];
-			let mut sample: *mut CMSampleBuffer = null_mut();
-			let status = CMSampleBuffer::create_ready(
-				None,
-				Some(&block),
-				Some(&self.format),
-				1,
-				1,
-				&timing,
-				1,
-				sizes.as_ptr(),
-				NonNull::from(&mut sample),
-			);
-			let sample = NonNull::new(sample)
-				.filter(|_| status == 0)
-				.map(|ptr| CFRetained::from_raw(ptr))
-				.ok_or(INVALID)?;
-			let mut flags = VTDecodeInfoFlags(0);
-			// Synchronous decode: the output callback runs before this call returns.
-			let status =
-				self.session
-					.0
-					.decode_frame(&sample, VTDecodeFrameFlags(0), null_mut(), &mut flags);
-			match status {
-				0 => Ok(()),
-				status if status == kVTVideoDecoderBadDataErr => Err(INVALID),
-				_ => Err(UNSUPPORTED),
-			}
-		}
+		(self.video_done
+			|| self.reorder.len() >= MAX_REORDER
+			|| frame.pts <= self.last_dts.saturating_add(self.lead))
+		.then_some(index)
 	}
 
 	pub fn read_audio(&mut self) -> Result<Option<Sample>, &'static str> {
@@ -596,17 +666,72 @@ impl Decoder {
 	}
 }
 
+/// The system decoder plays H.264 and HEVC; the owned lane takes the other codecs.
 fn format_description(codec: &VideoCodec) -> Result<CFRetained<CMFormatDescription>, &'static str> {
-	let (sets, nal_length, hevc) = match codec {
+	match codec {
 		VideoCodec::H264 {
 			nal_length,
 			parameter_sets,
-		} => (parameter_sets, *nal_length, false),
+		} => parameter_set_format(parameter_sets, *nal_length, false),
 		VideoCodec::Hevc {
 			nal_length,
 			parameter_sets,
-		} => (parameter_sets, *nal_length, true),
+		} => parameter_set_format(parameter_sets, *nal_length, true),
+		VideoCodec::Av1 { .. } | VideoCodec::Vp9 { .. } => Err(UNSUPPORTED),
+	}
+}
+
+/// Whether VideoToolbox decodes AV1 in hardware; it has no software AV1 decoder.
+pub(super) fn hardware_av1() -> bool {
+	// SAFETY: A plain capability query taking a codec constant.
+	unsafe { VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) }
+}
+
+/// A format description for a codec configured by one sample-description atom (`vpcC`,
+/// `av1C`). Decoders VideoToolbox ships separately (VP9) are registered first.
+pub(super) fn atom_format(
+	codec: u32,
+	width: u32,
+	height: u32,
+	atom: &str,
+	record: &[u8],
+) -> Result<CFRetained<CMFormatDescription>, &'static str> {
+	let atoms = CFDictionary::<CFString, CFType>::from_slices(
+		&[&*CFString::from_str(atom)],
+		&[CFData::from_bytes(record).as_ref() as &CFType],
+	);
+	let mut out: *const CMFormatDescription = null();
+	// SAFETY: The extension dictionary maps the documented key to a dictionary of atom
+	// payloads and is copied by the call; `out` is an initialized local.
+	let status = unsafe {
+		VTRegisterSupplementalVideoDecoderIfAvailable(codec);
+		let extensions = CFDictionary::<CFString, CFType>::from_slices(
+			&[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms],
+			&[atoms.as_ref() as &CFType],
+		);
+		CMVideoFormatDescriptionCreate(
+			None,
+			codec,
+			i32::try_from(width).map_err(|_| INVALID)?,
+			i32::try_from(height).map_err(|_| INVALID)?,
+			Some(extensions.as_opaque()),
+			NonNull::from(&mut out),
+		)
 	};
+	if status != 0 {
+		return Err(UNSUPPORTED);
+	}
+	// SAFETY: Create functions return a +1 reference on success.
+	NonNull::new(out.cast_mut())
+		.map(|ptr| unsafe { CFRetained::from_raw(ptr) })
+		.ok_or(UNSUPPORTED)
+}
+
+pub(super) fn parameter_set_format(
+	sets: &[Vec<u8>],
+	nal_length: u8,
+	hevc: bool,
+) -> Result<CFRetained<CMFormatDescription>, &'static str> {
 	let mut pointers: Vec<NonNull<u8>> = sets
 		.iter()
 		.map(|set| NonNull::from(set.as_slice()).cast::<u8>())
@@ -923,7 +1048,10 @@ pub(super) unsafe fn copy_nv12(
 }
 
 fn audio_decoder(track: &mp4::AudioTrack) -> Result<Box<dyn AudioDecoder>, &'static str> {
-	let AudioCodec::Aac { config } = &track.track.codec;
+	// The owned lane decodes the other audio codecs.
+	let AudioCodec::Aac { config } = &track.track.codec else {
+		return Err(UNSUPPORTED);
+	};
 	let positions = Position::from_count(u32::from(track.channels)).ok_or(UNSUPPORTED)?;
 	let mut parameters = AudioCodecParameters::new();
 	parameters

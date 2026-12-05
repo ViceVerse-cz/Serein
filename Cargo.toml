@@ -197,6 +197,10 @@ opt-level = 3
 [profile.dev.package.symphonia-codec-aac]
 opt-level = 3
 
+# Software AV1 for attachments the system cannot decode; unoptimized it is far from real time.
+[profile.dev.package.re_rav1d]
+opt-level = 3
+
 [profile.dev.package.symphonia-core]
 opt-level = 3
 
