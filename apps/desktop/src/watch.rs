@@ -144,13 +144,39 @@ enum Notice {
 	Status(&'static str),
 	Failed(&'static str),
 }
+#[derive(Default)]
+struct WatchUpdate {
+	notice: Option<Notice>,
+	// Keep the first Ready timestamp even when an intermediate notice is overwritten.
+	first_secured_at: Option<Instant>,
+}
+impl WatchUpdate {
+	fn update_status(&mut self, event: Status, now: Instant) -> bool {
+		let status = match event {
+			Status::Connecting => "Connecting to the stream…",
+			Status::Discovering => "Checking the stream network…",
+			Status::TransportReady | Status::Securing => "Securing the stream…",
+			Status::WaitingForPeer => "Waiting for the streamer…",
+			Status::Ready { .. } => {
+				self.first_secured_at.get_or_insert(now);
+				diagnostics::record(Category::Voice, Level::Debug, "stream_watch_secured");
+				WAITING_FOR_VIDEO
+			}
+			Status::RemoteAudio
+			| Status::Speaking(_)
+			| Status::CameraAvailable(_)
+			| Status::Latency(_) => return false,
+		};
+		self.notice = Some(Notice::Status(status));
+		true
+	}
+}
 struct Live {
 	context: Context,
 	task: JoinHandle<()>,
-	events: watch::Receiver<Option<Notice>>,
+	events: watch::Receiver<WatchUpdate>,
 	frames: Arc<Mutex<Scheduled>>,
 	wake: Wake,
-	first_picture_deadline: Option<Instant>,
 }
 
 /// Stores the streamer's pictures and asks for a frame when the next one is due. Only the
@@ -486,13 +512,9 @@ impl Watch {
 		}
 		if let Some(live) = &mut self.live {
 			if live.events.has_changed().unwrap_or(true) {
-				match *live.events.borrow_and_update() {
+				match live.events.borrow_and_update().notice {
 					Some(Notice::Status(status)) => {
 						self.status = status;
-						if status == WAITING_FOR_VIDEO && view.texture.is_none() {
-							live.first_picture_deadline
-								.get_or_insert_with(|| Instant::now() + FIRST_PICTURE_TIMEOUT);
-						}
 					}
 					Some(Notice::Failed(error)) => {
 						self.ended = Some((ui::design::Level::Warning, error));
@@ -520,14 +542,15 @@ impl Watch {
 						diagnostics::record(Category::Voice, Level::Debug, "stream_first_picture");
 					}
 					view.texture = Some(texture);
-					live.first_picture_deadline = None;
 					self.status = "Watching the stream";
 				}
 			}
-			if let Some(deadline) = live.first_picture_deadline
+			let first_secured_at = live.events.borrow().first_secured_at;
+			if view.texture.is_none()
 				&& self.ended.is_none()
+				&& let Some(first_secured_at) = first_secured_at
 			{
-				let remaining = deadline.saturating_duration_since(Instant::now());
+				let remaining = FIRST_PICTURE_TIMEOUT.saturating_sub(first_secured_at.elapsed());
 				if remaining.is_zero() {
 					self.ended = Some((
 						ui::design::Level::Warning,
@@ -568,7 +591,7 @@ impl Watch {
 		let frames = Arc::new(Mutex::new(Scheduled::default()));
 		let pictures = Wake::new(ctx, self.presenter.clone());
 		let sink = sink(frames.clone(), pending.context.streamer.0, pictures.clone());
-		let (send, events) = watch::channel(None);
+		let (send, events) = watch::channel(WatchUpdate::default());
 		let wake = ctx.clone();
 		let identity = pending.identity;
 		let audio = pending.audio;
@@ -576,33 +599,15 @@ impl Watch {
 			let (status_send, status_wake) = (send.clone(), wake.clone());
 			let result =
 				discord_voice::watch_stream(credentials, identity, sink, audio, move |event| {
-					let status = match event {
-						Status::Connecting => "Connecting to the stream…",
-						Status::Discovering => "Checking the stream network…",
-						Status::TransportReady | Status::Securing => "Securing the stream…",
-						Status::WaitingForPeer => "Waiting for the streamer…",
-						Status::Ready { .. } => {
-							diagnostics::record(
-								Category::Voice,
-								Level::Debug,
-								"stream_watch_secured",
-							);
-							WAITING_FOR_VIDEO
-						}
-						Status::RemoteAudio
-						| Status::Speaking(_)
-						| Status::CameraAvailable(_)
-						| Status::Latency(_) => {
-							return Ok(());
-						}
-					};
-					status_send.send_replace(Some(Notice::Status(status)));
-					status_wake.request_repaint();
+					let now = Instant::now();
+					if status_send.send_if_modified(|update| update.update_status(event, now)) {
+						status_wake.request_repaint();
+					}
 					Ok(())
 				})
 				.await;
 			if let Err(error) = result {
-				send.send_replace(Some(Notice::Failed(error)));
+				send.send_modify(|updates| updates.notice = Some(Notice::Failed(error)));
 			}
 			wake.request_repaint();
 		});
@@ -613,7 +618,6 @@ impl Watch {
 			events,
 			frames,
 			wake: pictures,
-			first_picture_deadline: None,
 		});
 		Ok(())
 	}
@@ -661,10 +665,9 @@ impl Watch {
 		self.live = Some(Live {
 			context,
 			task,
-			events: watch::channel(None).1,
+			events: watch::channel(WatchUpdate::default()).1,
 			frames,
 			wake,
-			first_picture_deadline: None,
 		});
 	}
 }
@@ -767,7 +770,7 @@ mod tests {
 		let ctx = egui::Context::default();
 		for failed in [false, true] {
 			state.voice.active.as_mut().unwrap().watching[0] = Some(context.streamer);
-			let (_send, events) = watch::channel(None);
+			let (_send, events) = watch::channel(WatchUpdate::default());
 			let mut watch = Watch {
 				pending: None,
 				live: Some(Live {
@@ -776,7 +779,6 @@ mod tests {
 					events,
 					frames: Arc::new(Mutex::new(Scheduled::default())),
 					wake: Wake::new(&ctx, None),
-					first_picture_deadline: None,
 				}),
 				ended: None,
 				sequence: 0,
@@ -816,7 +818,7 @@ mod tests {
 	}
 
 	#[test]
-	fn secured_watch_without_a_picture_releases_its_slot_for_retry() {
+	fn secured_watch_times_out_even_when_the_ui_misses_ready() {
 		let runtime = tokio::runtime::Builder::new_current_thread()
 			.build()
 			.unwrap();
@@ -833,7 +835,7 @@ mod tests {
 		};
 		let mut ui = ui::MessagingUi::default();
 		let ctx = egui::Context::default();
-		let (send, events) = watch::channel(None);
+		let (send, events) = watch::channel(WatchUpdate::default());
 		let mut watch = Watch::default();
 		watch.live = Some(Live {
 			context,
@@ -841,34 +843,27 @@ mod tests {
 			events,
 			frames: Arc::new(Mutex::new(Scheduled::default())),
 			wake: Wake::new(&ctx, None),
-			first_picture_deadline: None,
 		});
-		send.send_replace(Some(Notice::Status(WAITING_FOR_VIDEO)));
-		assert!(
-			watch
-				.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None)
-				.is_none()
-		);
-		let deadline = watch.live.as_ref().unwrap().first_picture_deadline;
-		assert!(deadline.is_some());
-		for status in ["Securing the stream", WAITING_FOR_VIDEO] {
-			send.send_replace(Some(Notice::Status(status)));
-			assert!(
-				watch
-					.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None)
-					.is_none()
-			);
-			assert_eq!(
-				watch.live.as_ref().unwrap().first_picture_deadline,
-				deadline
-			);
+		let now = Instant::now();
+		let first = now - FIRST_PICTURE_TIMEOUT;
+		for at in [first, now] {
+			send.send_if_modified(|update| {
+				update.update_status(
+					Status::Ready {
+						privacy_code: "".into(),
+					},
+					at,
+				)
+			});
+			send.send_if_modified(|update| update.update_status(Status::Securing, at));
 		}
-		watch.live.as_mut().unwrap().first_picture_deadline = Some(Instant::now());
+		assert_eq!(send.borrow().first_secured_at, Some(first));
 		assert!(
 			watch
 				.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None)
 				.is_none()
 		);
+		assert_eq!(watch.status, "Securing the stream…");
 		assert!(matches!(
 			watch.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None),
 			Some(Command::Voice(voice::Command::StopWatching {
