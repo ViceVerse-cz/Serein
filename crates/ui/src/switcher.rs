@@ -235,6 +235,21 @@ fn candidates(state: &State, query: &str) -> Vec<Candidate> {
 	choices
 }
 
+/// Puts rows that were already shown back in their earlier order, so new activity cannot move
+/// the row under the cursor during one open. Rows that are new to the list keep their ranking
+/// and follow. `None` means the query changed, and the fresh ranking stands.
+fn keep_order(mut found: Vec<Candidate>, shown: Option<&[Target]>) -> Vec<Candidate> {
+	if let Some(shown) = shown {
+		found.sort_by_key(|c| {
+			shown
+				.iter()
+				.position(|target| *target == c.target)
+				.unwrap_or(usize::MAX)
+		});
+	}
+	found
+}
+
 /// Snowflake of the latest known activity; a channel's own ID when it has no messages yet.
 pub(super) fn activity(channel: &Channel) -> Id {
 	channel.last_message.unwrap_or(channel.id).max(channel.id)
@@ -582,7 +597,23 @@ impl Switcher {
 				.as_ref()
 				.is_none_or(|(query, at)| *query != self.query || !(0.0..1.0).contains(&(now - at)))
 			{
-				self.choices = candidates(state, &self.query);
+				let same_query = self
+					.searched
+					.as_ref()
+					.is_some_and(|(query, _)| *query == self.query);
+				let shown: Vec<Target> = self.choices.iter().map(|c| c.target).collect();
+				let highlighted = self.choices.get(self.selected).map(|c| c.target);
+				self.choices = keep_order(
+					candidates(state, &self.query),
+					same_query.then_some(shown.as_slice()),
+				);
+				// A refresh that reorders nothing still keeps the highlight on its row.
+				if let Some(index) = highlighted
+					.filter(|_| same_query)
+					.and_then(|target| self.choices.iter().position(|c| c.target == target))
+				{
+					self.selected = index;
+				}
 				self.searched = Some((self.query.clone(), now));
 			}
 			let choices = &self.choices;
@@ -777,6 +808,36 @@ mod tests {
 				.iter()
 				.all(|c| c.label().len() <= 1100)
 		);
+	}
+
+	#[test]
+	fn a_refresh_keeps_the_shown_order_while_new_activity_arrives() {
+		let mut state = state();
+		let shown: Vec<Target> = candidates(&state, "").iter().map(|c| c.target).collect();
+		// Room 1 gets the newest message: a fresh ranking would move it up under the cursor.
+		state.channels[0].last_message = Some(Id(10_000));
+		assert_eq!(
+			candidates(&state, "")[1].target,
+			Target::Channel(Id(1)),
+			"a fresh ranking moves the active room"
+		);
+		let refreshed: Vec<Target> = keep_order(candidates(&state, ""), Some(&shown))
+			.iter()
+			.map(|c| c.target)
+			.collect();
+		let kept: Vec<Target> = refreshed
+			.iter()
+			.copied()
+			.filter(|target| shown.contains(target))
+			.collect();
+		let expected: Vec<Target> = shown
+			.iter()
+			.copied()
+			.filter(|target| kept.contains(target))
+			.collect();
+		assert_eq!(kept, expected);
+		// The new row follows the rows that were already shown.
+		assert_eq!(refreshed.last(), Some(&Target::Channel(Id(1))));
 	}
 
 	fn key(key: egui::Key) -> egui::Event {
