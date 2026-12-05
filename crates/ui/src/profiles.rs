@@ -273,6 +273,7 @@ pub(crate) fn server_tag(
 		ui.add(egui::Label::new(RichText::new(&tag.tag).size(10.0).strong()).selectable(false));
 	}
 	let response = frame.allocate_space(ui).interact(egui::Sense::click());
+	record_guild_tag_opener(ui, &response);
 	if response.hovered() || response.has_focus() {
 		frame.frame.fill = colors.hover;
 	}
@@ -943,6 +944,7 @@ fn clan_chip(
 		);
 	}
 	let response = frame.allocate_space(ui).interact(egui::Sense::click());
+	record_guild_tag_opener(ui, &response);
 	if response.hovered() || response.has_focus() {
 		frame.frame.fill = theme.chip_hover;
 	}
@@ -3134,6 +3136,17 @@ fn full_panel(
 
 pub(crate) fn profile_opener_id() -> egui::Id {
 	egui::Id::unique("serein-profile-opener")
+}
+
+fn guild_tag_opener_id() -> egui::Id {
+	egui::Id::unique("serein-guild-tag-opener")
+}
+
+fn record_guild_tag_opener(ui: &egui::Ui, response: &egui::Response) {
+	if response.contains_pointer() {
+		let pass = ui.ctx().cumulative_pass_nr();
+		ui.data_mut(|data| data.insert_temp(guild_tag_opener_id(), (pass, response.rect)));
+	}
 }
 
 #[derive(Default)]
@@ -5866,14 +5879,20 @@ pub fn show_guild_tag(
 				});
 		});
 
+	let pass = ui.ctx().cumulative_pass_nr();
+	let opener = ui
+		.ctx()
+		.data(|data| data.get_temp::<(u64, Rect)>(guild_tag_opener_id()))
+		.filter(|(recorded_pass, _)| *recorded_pass == pass)
+		.map(|(_, rect)| rect);
 	if action.is_none()
 		&& !opened_this_frame
 		&& !viewer_open
 		&& ui.ctx().input(|i| {
 			i.pointer.any_pressed()
-				&& i.pointer
-					.interact_pos()
-					.is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p))
+				&& i.pointer.interact_pos().is_some_and(|p| {
+					!area.response.rect.contains(p) && !opener.is_some_and(|rect| rect.contains(p))
+				})
 		}) {
 		action = Some(GuildTagAction::Close);
 	}
