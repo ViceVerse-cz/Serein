@@ -225,6 +225,8 @@ impl ChannelMenu {
 				ui.menu_button(
 					crate::i18n::translate("channel-menu-context-mute-channel"),
 					|ui| {
+						// `row` fills the available width, and a submenu has no width limit.
+						ui.set_width(232.0);
 						for (label, seconds) in [
 							("channel-menu-report-capacity-for-15-minutes", 900),
 							("channel-menu-report-capacity-for-1-hour", 3600),
@@ -313,6 +315,14 @@ impl ChannelMenu {
 					}
 				}
 			}
+			// Plugin entries placed last sit above the ID, as View Raw does in Discord.
+			crate::extensions_ui::context_menu_bottom(
+				ui,
+				&[extensions::MenuTarget::Channel {
+					channel_id: channel.id.to_string(),
+					guild_id: Some(guild.to_string()),
+				}],
+			);
 			ui.separator();
 			if row(ui, "channel-menu-context-copy-channel-id", true, false).clicked() {
 				ui.ctx().copy_text(channel.id.to_string());
@@ -414,6 +424,12 @@ impl ChannelMenu {
 				self.generation = state.generation;
 				ui.close();
 			}
+			crate::extensions_ui::context_menu_bottom(
+				ui,
+				&[extensions::MenuTarget::Server {
+					guild_id: guild.to_string(),
+				}],
+			);
 		});
 	}
 
@@ -732,8 +748,11 @@ impl ChannelMenu {
 					if dialog.page != Page::Integrations {
 						ui.add_enabled_ui(
 							allowed
-								&& dialog.loaded && current
-								&& valid && !pending_now && !dialog.integrations.has_changes()
+								&& dialog.loaded
+								&& current
+								&& valid
+								&& !pending_now
+								&& !dialog.integrations.has_changes()
 								&& !(dialog.integrations_opened && state.server_admin.saving)
 								&& (dialog.kind != Kind::Edit || dialog.draft != dialog.before)
 								&& (state.demo || state.gateway_connected),
@@ -1082,8 +1101,8 @@ impl Dialog {
 						dialog::action(ui, "channel-menu-show-retry", dialog::Action::Neutral)
 					})
 					.inner
-					.clicked() && let Some(command) =
-					state.request_channel_action(self.channel, Action::Load)
+					.clicked()
+					&& let Some(command) = state.request_channel_action(self.channel, Action::Load)
 				{
 					commands.push(command);
 				}
@@ -1109,8 +1128,8 @@ impl Dialog {
 					)
 				})
 				.inner
-				.clicked() && let Some(command) =
-				state.request_channel_action(self.channel, Action::Load)
+				.clicked()
+				&& let Some(command) = state.request_channel_action(self.channel, Action::Load)
 			{
 				commands.push(command);
 				self.loaded = false;
@@ -1268,14 +1287,15 @@ impl Dialog {
 		commands: &mut Vec<Command>,
 		(allowed, pending, current): (bool, bool, bool),
 	) {
-		let can_save =
-			allowed
-				&& self.loaded
-				&& current && self.draft.valid()
-				&& !pending && self.draft != self.before
-				&& !self.integrations.has_changes()
-				&& !(self.integrations_opened && state.server_admin.saving)
-				&& (state.demo || state.gateway_connected);
+		let can_save = allowed
+			&& self.loaded
+			&& current
+			&& self.draft.valid()
+			&& !pending
+			&& self.draft != self.before
+			&& !self.integrations.has_changes()
+			&& !(self.integrations_opened && state.server_admin.saving)
+			&& (state.demo || state.gateway_connected);
 		let (save, reset) = design::save_bar(
 			ui,
 			(self.submitted && pending).then_some("server-settings-save-bar-saving-changes"),
@@ -2189,11 +2209,10 @@ mod tests {
 				allow: preserved.allow | p::VIEW_CHANNEL,
 				..preserved
 			}));
-			assert!(
-				after.overwrites.iter().any(|o| o.id == guild
-					&& o.kind == 0 && o.deny & p::VIEW_CHANNEL != 0
-					&& o.allow & p::VIEW_CHANNEL == 0)
-			);
+			assert!(after.overwrites.iter().any(|o| o.id == guild
+				&& o.kind == 0
+				&& o.deny & p::VIEW_CHANNEL != 0
+				&& o.allow & p::VIEW_CHANNEL == 0));
 			assert_eq!(after.name, before.name);
 			assert!(h.commands.is_empty());
 		}
@@ -2282,6 +2301,54 @@ mod tests {
 		assert!(
 			text_after_click.iter().any(|(s, _)| s == &search_hint),
 			"clicking inside search field must not dismiss the Add Role or Member popup"
+		);
+	}
+
+	#[test]
+	fn mute_submenu_is_no_wider_than_the_context_menu() {
+		// Regression (#1261): the mute rows filled the submenu's unbounded width.
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut h = Harness {
+			state: test_support::chat_demo_state(),
+			menu: ChannelMenu::default(),
+			prefs: Default::default(),
+			commands: vec![],
+			copied: vec![],
+			width: 1120.0,
+		};
+		let (row, _) = h.frame(&ctx, vec![]);
+		h.click(&ctx, row.rect.center(), PointerButton::Secondary);
+		let mute = crate::i18n::translate("channel-menu-context-mute-channel");
+		let first = crate::i18n::translate("channel-menu-report-capacity-for-15-minutes");
+		let (_, text) = h.frame(&ctx, vec![]);
+		let mute = text.iter().find(|(s, _)| *s == mute).unwrap().1.center();
+		let mut entry = None;
+		for _ in 0..4 {
+			let (_, text) = h.frame(&ctx, vec![Event::PointerMoved(mute)]);
+			entry = text
+				.iter()
+				.find(|(s, _)| *s == first)
+				.map(|(_, r)| r.center());
+		}
+		let entry = entry.expect("hovering Mute Channel opens its submenu");
+		let width_at = |pos: Pos2| {
+			ctx.memory(|m| {
+				m.areas()
+					.visible_layer_ids()
+					.into_iter()
+					.filter_map(|layer| m.area_rect(layer.id))
+					.filter(|rect| rect.contains(pos))
+					.map(|rect| rect.width())
+					.reduce(f32::min)
+			})
+			.unwrap()
+		};
+		assert!(
+			width_at(entry) <= width_at(mute) + 1.0,
+			"submenu {} vs menu {}",
+			width_at(entry),
+			width_at(mute)
 		);
 	}
 

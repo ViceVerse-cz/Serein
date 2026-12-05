@@ -1,5 +1,34 @@
 # Discord compatibility — checked 2026-09-10
 
+## Saved startup copy (December 4, 2026)
+
+**Unofficial; recorded official-client traffic and offline checks only. Serein has not been
+run against Discord with this change.** Discord's native client (Phoenix) shows a local SQLite
+copy of the account before its Gateway connects (binary strings only, unverified). The owner's
+official macOS client was recorded across two reloads and two full relaunches: every connect
+sent opcode 2 Identify with `client_state: {"guild_versions": {}}` and no other keys, never a
+RESUME, and received a full READY of about 2.6 MB each time (all guilds `data_mode: "full"`,
+version as a top-level integer). The partial-guild path (`guild_versions`, `partial_updates`,
+`initial_guild_id`) exists only in web-bundle code that desktop does not use, so Serein keeps
+sending an empty `guild_versions` and a fresh Identify on every launch.
+
+- Serein now shows the account's last known navigation from local storage while connecting
+  (see the storage policy). Nothing about it is sent; the live READY replaces it.
+- A restored login reads its account ID from the token's first segment (unofficial layout)
+  to pick that copy and the remembered status. With a remembered status, Identify is sent
+  without first waiting for the settings read, as account switching already did; the desktop
+  client also identifies from its early fast-connect script before its main bundle loads.
+  READY still decides the account; the hint never checks it.
+
+
+Discord's desktop client inherits Chromium's spell checker. It underlines misspelled words,
+and the text menu offers corrections, "Add to Dictionary", a switch and the checked
+languages. Serein reproduces this locally in the composer with Hunspell dictionaries
+(`spellbook`). The system language and English are checked by default. The language being
+written is detected from the draft (`whatlang`), and its dictionary is loaded as well, so
+bilingual drafts are checked in both languages. Nothing is sent to Discord; the personal
+dictionary is not synchronized with the official client's.
+
 ## Game mentions (October 14, 2026)
 
 The native composer offers `@game`, a searchable game catalog and application references
@@ -816,6 +845,18 @@ was read or changed. Avatar/banner uploads, username, guild profiles and securit
 settings remain outside this editor. Sources, limits and reproduction are in
 in-app profile settings.
 
+## Per-server profile editing — December 3, 2026
+
+The profile settings page now offers **Main Profile** and **Per-server Profiles**
+scopes with a server selector, and clicking **Edit server profile** on your own
+server profile card jumps straight to that server's editor. Member overrides
+(`nick` when `CHANGE_NICKNAME` is granted, and per-server `avatar` PNG data URI)
+use `PATCH /guilds/{guild}/members/@me`, while server profile metadata
+(`bio`, `pronouns`) uses the unofficial normal-user `PATCH /guilds/{guild}/profile/@me`
+route, followed by readback verification on `GET /users/{user}/profile?...&guild_id={guild}`.
+Per-server avatars, pronouns, and bios may require Nitro on Discord; mock HTTP and
+reducer/UI tests pass, while live Discord server-profile writes remain unverified.
+
 ## Outgoing camera capture — September 12, 2026
 
 The existing camera sender now accepts native capture on Windows (Media Foundation and DirectShow)
@@ -1070,9 +1111,13 @@ already requests periodic PipeWire keepalive frames. Subsequent sender RTX/rate 
 and incoming packet repair are described above; those changes do not establish universal
 native/live video quality.
 
-Watched streams have a session-only 0–200% audio volume and mute control, independent
-of participant voice levels. The stream/call audio bridge retains at most eight 20 ms
-frames and starts with 40 ms of scheduling headroom; stalls still clear delayed output.
+Up to two shares from the connected call can be watched together. Each watch negotiates a
+separate receive-only connection. Ending one releases only its own connection and tile.
+The session-only 0–200% volume and mute apply to both watched streams independently of
+participant voice levels. Each stream/call audio bridge retains at most eight 20 ms frames
+and starts with 40 ms of scheduling headroom. Each stream gets its own playback-clock
+feedback from the shared device output. Simultaneous watching is verified with synthetic
+events and media fixtures.
 Decoder input is bounded to 16 pictures and 16 MiB, with a 150 ms age limit and keyframe
 recovery. The October 22 receiver also uses authenticated sender reports and an OS device-time
 estimate for A/V scheduling, with bounds described in `voice.md`. This does not establish
@@ -1157,7 +1202,7 @@ permission, virtual device, output rerouting or recording file is added.
 
 Gateway opcodes 18/19 and STREAM_CREATE/STREAM_SERVER_UPDATE/STREAM_DELETE are unofficial normal-user behavior, checked against [discord.py-self](https://github.com/dolfies/discord.py-self/blob/master/discord/gateway.py). STREAM_UPDATE `viewer_ids` for the own stream is likewise unofficial (seen in Discord's web client bundle) and unverified against live service; only its length is kept, to play the viewer-join cue when the count rises from 25 or fewer, as Discord's client does. A separate RTC connection uses the stream RTC server/channel IDs and the parent call session, sharing one ephemeral DAVE signing identity. The `rtc_server_id - 1` MLS group mapping comes from [discord-native-voice](https://github.com/dolfies/discord-native-voice/blob/master/discord/ext/native_voice/stream_client.py); it is not an official protocol guarantee. H264 negotiation and UDP transport are required; mismatches fail visibly. Video is DAVE-encrypted before RFC 6184 packetization and per-packet transport AEAD. There is no plaintext fallback. [DAVE protocol](https://github.com/discord/dave-protocol/blob/main/protocol.md) supplies the encryption requirement.
 
-Screen source discovery and capture occur off the UI/audio threads. Application-owned source lists are capped at 64 labels of 256 bytes. Raw BGRA frames are capped at 3840×2160/33,177,600 bytes; macOS requests the selected output dimensions. Windows prechecks source size and stops on oversized callback frames, but its upstream driver adapter can resize its native GPU pool before that callback. One raw frame and three encoded frames can be queued; H264 frames are capped at 2 MiB, encrypted packetization at 2,048 fragments of at most 1,200 transport bytes. Quality presets target 4–16 Mbps, with frame dropping under load. They are limits/targets, not measured delivery guarantees.
+Screen source discovery and capture occur off the UI/audio threads. Application-owned source lists are capped at 64 labels of 256 bytes. Raw BGRA frames are capped at 3840×2160/33,177,600 bytes; macOS requests the selected output dimensions. Windows accepts a source picture up to 7680×4320 and scales an oversized one into the selected quality while it copies the frame out, so only its staging copy spans the source; it stops on callback frames beyond that source bound, and its upstream driver adapter can resize its native GPU pool before that callback. One raw frame and three encoded frames can be queued; H264 frames are capped at 2 MiB, encrypted packetization at 2,048 fragments of at most 1,200 transport bytes. Quality presets target 4–16 Mbps, with frame dropping under load. They are limits/targets, not measured delivery guarantees.
 
 Call and stream transports send an eight-byte native UDP ping after discovery and every
 five seconds, including receive-only streams and muted calls. The packet uses the
@@ -1196,11 +1241,21 @@ Unknown relationship/settings state is distinguished from false. One write is pe
 rejections, disconnects and ambiguous outcomes remain visible without automatic retries.
 Gateway updates take precedence over late HTTP confirmations. Notification suppression reuses
 the existing account settings and rejects alerts from known blocked authors. Existing timeline
-content is retained. By default the native blocked-message presentation is unchanged; an explicit
-device-local Chat preference can omit known blocked authors from visible main/thread-starter rows,
-with a second option for known ignored authors. Unknown relationship state does not hide a row,
-and filtering does not mark messages read or mutate relationships. This local presentation filter
-is not Discord's collapsed blocked-group implementation or a service-side moderation change.
+content is retained. By default the timeline folds each run of consecutive messages from known
+blocked authors into one "N Blocked Messages" row with a Show/Hide action, and known ignored
+authors into an equivalent "N Ignored Messages" row; replies quoting a known blocked author's
+message read "Blocked message". An explicit device-local Chat preference instead omits known
+blocked authors from visible main/thread-starter rows, with a second option for known ignored
+authors. Unknown relationship state never folds or hides a row, and neither folding nor filtering
+marks messages read or mutates relationships.
+
+Folded rows (2026-12-01): **unofficial, observed behaviour of the official client, not a
+documented contract and not live-verified here.** Discord groups consecutive blocked authors'
+messages into one collapsed row that expands in place, and shows "Blocked message" in reply
+previews regardless of any setting. Serein ends a run at a day or unread divider so both stay
+visible, keeps opened runs only for the current channel visit (at most 64), and opens a run when
+a jump targets one of its messages. Whether Discord's ignore feature also replaces reply previews
+is unverified, so replies to ignored authors still preview normally. No endpoint is involved.
 Offline reducer, decoder and local HTTP tests cover these actions; normal-user acceptance,
 cross-device behavior and native interaction remain live-unverified. No accounts were accessed.
 
@@ -1590,6 +1645,17 @@ Accepted READY replaces the readable navigation set and cancels prior history re
 requires a currently loaded text channel, as do HTTP results and disk-cache hydration. Revocation
 clears the active view and ends affected voice state; restoration requires deliberate selection or
 join. Voice allowances and guild roster snapshots exclude obfuscated channels.
+
+A server-side move of this device's confirmed voice session is the exception (November 30, 2026).
+Discord documents, for bots, that joining a voice channel makes it viewable and dispatches an
+unobfuscated CHANNEL_UPDATE; whether user sessions get the same event, and in which order
+relative to VOICE_STATE_UPDATE, is unverified. An own voice state with the same session ID in the
+same guild therefore admits a destination missing from the voice allowances, and the moved call
+is exempt from the local VIEW_CHANNEL and CONNECT checks until it ends; speaking still needs
+SPEAK. Before this, such a move was reported as another client taking the call over, or ended at
+the next permission update, while the account stayed connected on Discord. Other users' states,
+other sessions and explicit joins keep the allowance and permission checks. The destination stays
+out of the channel list unless it is viewable by permission. Synthetic tests only.
 This closes explicit visibility and stale-response paths, not the full role/overwrite permission
 mirror. Service permission failures remain authoritative; normal-user live behavior is unverified.
 
@@ -1947,7 +2013,9 @@ from an already-running Discord instance. Enable sharing before launching the ga
 Discord client may win the game's connection. Games without IPC integration remain unsupported.
 
 Supported: v1 handshake/READY, SET_ACTIVITY, null or omitted clear, PING/PONG, disconnect cleanup,
-name/application ID, activity type, details/state, timestamps and registered large/small artwork.
+name/application ID, activity type, status display type (which of name/state/details the member
+list shows; values other than 0-2 are dropped), details/state, timestamps and registered
+large/small artwork.
 The newest active game's update wins, with fallback to another connected game when it clears.
 Other RPC commands return correlated errors without disconnecting games that subscribe to join
 events. Join/spectate actions, secrets, buttons, party actions and game-provided URLs are omitted.
@@ -2806,38 +2874,12 @@ parameters, invalid origins/IDs and oversized metadata/files remain rejected.
 Offline regression tests cover admission only. Actual decoding and the issue's
 separate high-CPU playback report remain unverified and are not fixed here.
 
-## Optional REST API proxy plugin (preview)
+## Network routing
 
-The API Proxy community plugin can select an HTTP/HTTPS CONNECT proxy
-for Serein's Discord REST requests, including native account validation, Gateway
-URL discovery and public application metadata. It is a connection-scoped plugin:
-its narrow grant allows configuration before sign-in and exposes no account data,
-Discord credentials, sockets or general network API to WebAssembly.
-
-Manual URL mode preserves destination TLS validation and never retries directly if
-the proxy fails. Automatic mode uses the process proxy environment and `NO_PROXY`;
-it is not OS PAC discovery. Proxy credentials in URLs are rejected and must not be
-stored in plugin data. Configuration changes replace the REST pool for subsequent
-requests; a request already started finishes on its previous route.
-
-The message Gateway WebSocket, voice signaling/media, calls, screen sharing,
-CDN downloads/uploads, updater, extension catalog and login/verification webviews
-remain on their existing routes. This REST-only plugin does not make Discord fully
-reachable where those endpoints are also blocked. Owner-controlled live use and
-cross-platform proxy interoperability remain unverified.
-
-HTTP Basic proxy authentication uses the host-managed Proxy authentication section
-in the plugin panel. Apply the manual URL first, then Save credentials. Only credentials
-for the exact normalized proxy origin are attached to its HTTP/CONNECT requests.
-Credentials are bounded, masked, excluded from Wasm/plugin storage and persisted only
-in the OS credential store. Remove saved credentials explicitly to erase them; Direct
-and plugin disable stop using them but retain the OS entry. Automatic mode still rejects
-credential-bearing environment URLs. Live authentication remains unverified.
-
-HTTP Basic credentials on an HTTP proxy cross an unencrypted proxy connection,
-even when Discord destination TLS is preserved. The credential form displays
-this warning for HTTP endpoints; HTTPS proxies encrypt the proxy connection.
-
+The former API Proxy extension capability has been removed; installed copies can no
+longer route traffic. Proxy and DPI-bypass routing are a native device-local setting
+under Settings > Network; proxy credentials stay in the OS credential store under the
+existing `<account>.api-proxy` entry. Live proxy interoperability remains unverified.
 
 ## Native polls (September 30, 2026)
 
@@ -3114,6 +3156,59 @@ The clip's own host is normally not a source this client fetches. When the paylo
 media proxy beside the clip, that proxied URL is the one requested, and the still is decoded from the
 clip instead of asking the image proxy for a webp of a video. Issue #820 supplied screenshots and the
 offline embeds preview, not a live payload, so that link's exact wire shape stays unverified.
+
+## SoundCloud link embeds — November 27, 2026
+
+Checked against one live message: the owner posted a SoundCloud track link in a channel they
+control, and a throwaway local build recorded the embed's field shapes (not committed). One track
+link and one profile link were observed; other SoundCloud pages may differ.
+
+The track arrives as `type: "video"` with `provider` SoundCloud, an `author` (the uploader), a title,
+a description the service cuts near 200 characters, a 500×500 `thumbnail` (the artwork, with its
+Discord media-proxy URL and ThumbHash), and a `video` whose `url` is SoundCloud's hosted player page
+(`https://w.soundcloud.com/player/?…`, `content_type: text/html`, 435×400) with no `proxy_url`. The
+profile link arrived as a plain `link` card. No field carries an audio file: Discord's client plays
+the track by embedding that player page, which this client does not do for third-party sites.
+
+The track card shows the provider, uploader, title and description with the artwork as the card's
+image, as it already did for landscape link previews; before, the square artwork was an 84 px side
+thumbnail. A click on the artwork plays the track inline under the card, whose controls seek and
+set the volume as an attachment's do; a second control on the artwork opens the track page through
+the link confirmation, as the card's own links do. The "Video preview" line is not shown for a
+track. `--demo-soundcloud` shows a synthetic card of this shape; the demo plays a bundled clip.
+
+Inline playback is unofficial and restricted: it uses SoundCloud's public web API as the service's
+own web player does, which SoundCloud neither documents nor promises, so it can stop at any time.
+The embed is admitted only when its video is exactly SoundCloud's hosted player over HTTPS naming
+one track, `https://api.soundcloud.com/tracks/<digits>` (with or without a `soundcloud:tracks:`
+prefix); every other address gets no player. Streaming one track then makes these requests, each
+identified by an honest `Serein/<version>` user agent with no cookie, account, proxy or redirect,
+with every response bounded and dropped after decoding: the home page and up to eight of its script
+bundles, for the public client ID the web player sends (kept in memory for the session and read
+again once if a track request is refused); `api-v2.soundcloud.com/tracks/<id>` for the track's best
+HLS AAC stream and its `track_authorization`; that stream's playlist; then the playlist's init
+segment and segments. Only `soundcloud.com`, `sndcdn.com` and `soundcloud.cloud` hosts are
+contacted, whatever a response says. The player accepts a finished, unencrypted playlist of whole
+segments up to two hours, 20,000 segments and 8 MiB per segment; encrypted streams, master
+playlists, byte ranges and live windows are refused with "This SoundCloud track cannot be played
+here". A seek restarts in the segment holding the target. Nothing is kept between sessions or
+written to disk. The embed's shape was checked live; the stream pipeline was checked against one
+real track's requests and segments, and playback of a track from a live conversation in Serein was
+not exercised.
+
+## Audio file link embeds — November 27, 2026
+
+Documented: Discord generates embeds for direct links to audio files, of type `audio`, whose
+`audio` field is an Embed Audio Structure (`url`, `proxy_url`, `content_type`, `description`); its
+media proxy passes audio files through unmodified. Unverified: no live message with an audio
+link was recorded, so the actual payload is untested here. Serein reads an `audio` embed whose
+`audio.proxy_url` names a file with an audio extension and plays that proxied file itself; the
+card then draws the thumbnail as its image with the same player a SoundCloud track gets, and the
+"Video preview" line is not shown. The file is read over HTTPS from Discord's media proxy like an
+attachment, except that an embed carries no size: the first range request reports the length,
+and a file past the link limit is refused. No third-party host is contacted. `--demo-soundcloud` also
+shows a synthetic card of this shape; the demo plays a bundled clip.
+
 ## Opening an unloaded thread — October 26, 2026
 
 The owner reported a private thread that opens in the official desktop and mobile clients but

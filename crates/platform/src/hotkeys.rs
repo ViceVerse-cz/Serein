@@ -428,15 +428,13 @@ impl Hotkeys {
 			return true;
 		}
 		#[cfg(target_os = "linux")]
-		if self
+		return self
 			.portal_chords
 			.lock()
 			.expect("portal chords poisoned")
 			.iter()
-			.any(|(registered, current)| *registered == action && current == chord)
-		{
-			return true;
-		}
+			.any(|(registered, current)| *registered == action && current == chord);
+		#[cfg(not(target_os = "linux"))]
 		false
 	}
 
@@ -777,18 +775,30 @@ fn is_standalone_global_key(name: &str) -> bool {
 		"PageDown"
 			| "PageUp"
 			| "Insert"
-			| "F1" | "F2"
-			| "F3" | "F4"
-			| "F5" | "F6"
-			| "F7" | "F8"
-			| "F9" | "F10"
-			| "F11" | "F12"
-			| "F13" | "F14"
-			| "F15" | "F16"
-			| "F17" | "F18"
-			| "F19" | "F20"
-			| "F21" | "F22"
-			| "F23" | "F24"
+			| "F1"
+			| "F2"
+			| "F3"
+			| "F4"
+			| "F5"
+			| "F6"
+			| "F7"
+			| "F8"
+			| "F9"
+			| "F10"
+			| "F11"
+			| "F12"
+			| "F13"
+			| "F14"
+			| "F15"
+			| "F16"
+			| "F17"
+			| "F18"
+			| "F19"
+			| "F20"
+			| "F21"
+			| "F22"
+			| "F23"
+			| "F24"
 	)
 }
 

@@ -9,11 +9,11 @@ bounds while a window edge is dragged, so the content wobbles. Anchor it to the 
 instead; the layer's contents are flipped in an AppKit view, where that is kCAGravityBottomLeft.
 ---
  crates/egui-wgpu/Cargo.toml   |  5 ++++-
- crates/egui-wgpu/src/winit.rs | 15 +++++++++++----
- 2 files changed, 15 insertions(+), 5 deletions(-)
+ crates/egui-wgpu/src/winit.rs | 17 +++++++++++++++++
+ 2 files changed, 21 insertions(+), 1 deletion(-)
 
 diff --git a/crates/egui-wgpu/Cargo.toml b/crates/egui-wgpu/Cargo.toml
-index 59090518..dac367e0 100644
+index 44db5a6..cbb9305 100644
 --- a/crates/egui-wgpu/Cargo.toml
 +++ b/crates/egui-wgpu/Cargo.toml
 @@ -54,7 +54,7 @@ fragile-send-sync-non-atomic-wasm = ["wgpu/fragile-send-sync-non-atomic-wasm"]
@@ -25,7 +25,7 @@ index 59090518..dac367e0 100644
  
  [dependencies]
  epaint = { workspace = true, default-features = false, features = ["bytemuck"] }
-@@ -73,3 +73,6 @@ wgpu = { workspace = true, features = ["wgsl"] }
+@@ -73,3 +73,6 @@ wgpu = { workspace = true, features = ["wgsl", "web"] }
  
  egui = { workspace = true, optional = true, default-features = false }
  winit = { workspace = true, optional = true, default-features = false }
@@ -33,28 +33,30 @@ index 59090518..dac367e0 100644
 +[target.'cfg(target_os = "macos")'.dependencies]
 +objc2-quartz-core = { version = "0.3.2", default-features = false, optional = true, features = ["std", "CALayer", "CAMetalLayer"] }
 diff --git a/crates/egui-wgpu/src/winit.rs b/crates/egui-wgpu/src/winit.rs
-index 218987e9..a7db2e67 100644
+index f97822e..4b7d645 100644
 --- a/crates/egui-wgpu/src/winit.rs
 +++ b/crates/egui-wgpu/src/winit.rs
-@@ -460,10 +460,17 @@ impl Painter {
-                     self.render_state.as_ref(),
-                     state.surface.as_hal::<wgpu::hal::api::Metal>(),
-                 ) {
--                    hal_surface
--                        .render_layer()
--                        .lock()
--                        .setPresentsWithTransaction(resizing);
-+                    let layer = hal_surface.render_layer().lock();
-+                    layer.setPresentsWithTransaction(resizing);
+@@ -568,6 +568,23 @@ impl Painter {
+         state.update_present_with_transaction();
+ 
+         #[cfg(all(target_os = "macos", feature = "macos-window-resize-jitter-fix"))]
++        {
++            // SAFETY: `as_hal::<Metal>()` returns `None` unless this surface is backed by wgpu's
++            // Metal backend.
++            unsafe {
++                if let Some(hal_surface) = state.surface.as_hal::<wgpu::hal::api::Metal>() {
 +                    // Anchor a frame of the old size to the window's top left instead of
 +                    // stretching it to the new bounds (the default), which wobbles during live
 +                    // resize. "Top" is in the layer's own space, flipped in an AppKit view.
++                    let layer = hal_surface.render_layer().lock();
 +                    layer.setContentsGravity(if layer.contentsAreFlipped() {
 +                        objc2_quartz_core::kCAGravityBottomLeft
 +                    } else {
 +                        objc2_quartz_core::kCAGravityTopLeft
 +                    });
-+                    drop(layer);
- 
-                     Self::configure_surface(state, render_state, &self.config.surface);
-                 }
++                }
++            }
++        }
+         if let Some(render_state) = &self.render_state {
+             Self::configure_surface(state, render_state, &self.config.surface);
+         }

@@ -1,0 +1,112 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Serein contributors <serein@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 12:00:00 +0100
+Subject: [PATCH] Serein: report a label selection as AccessKit focus
+
+macOS text services (Look Up, PopClip and the like) read the selected text of
+the focused accessibility element. A label selection has no keyboard focus, so
+the tree reported the window and the selection was unreachable. When no widget
+has keyboard focus, the label holding the selection's primary end is now
+reported as the AccessKit focus, unless its node has no role. Keyboard focus
+is unchanged. `Context::register_accesskit_parent` is public, so an app can
+create a label's node where it is laid out, before the widget is shown.
+---
+ crates/egui/src/context.rs                           | 30 +++++++++++++++++++++++++++++-
+ crates/egui/src/pass_state.rs                        |  3 +++
+ crates/egui/src/text_selection/label_text_selection.rs | 10 ++++++++++
+ 3 files changed, 42 insertions(+), 1 deletion(-)
+
+diff --git a/crates/egui/src/context.rs b/crates/egui/src/context.rs
+index 5b73ec6b..765690e7 100644
+--- a/crates/egui/src/context.rs
++++ b/crates/egui/src/context.rs
+@@ -594,6 +594,7 @@ impl ContextImpl {
+             viewport.this_pass.accesskit_state = Some(AccessKitPassState {
+                 nodes,
+                 parent_map: IdMap::default(),
++                focus_fallback: None,
+             });
+         }
+ 
+@@ -3237,9 +3238,18 @@ impl ContextImpl {
+             if let Some(state) = state {
+                 let root_id = crate::accesskit_root_id().accesskit_id();
+                 // A widget can have focus without a node, e.g. if it requested focus while invisible.
++                // The fallback is skipped if its node has no role (a selection band that the
++                // app labels through another widget).
++                let fallback = state.focus_fallback.filter(|id| {
++                    state
++                        .nodes
++                        .get(id)
++                        .is_some_and(|node| node.role() != accesskit::Role::Unknown)
++                });
+                 let focus_id = self
+                     .memory
+                     .focused()
++                    .or(fallback)
+                     .filter(|id| state.nodes.contains_key(id))
+                     .map_or(root_id, |id| id.accesskit_id());
+                 // The `(id, node)` pairs of the coming `accesskit::TreeUpdate`:
+@@ -4277,6 +4287,24 @@ impl Context {
+         })
+     }
+ 
++    /// Report the widget with this id as the AccessKit focus for this pass if no widget has
++    /// keyboard focus. Keyboard focus is unchanged.
++    ///
++    /// Assistive tools such as macOS text services read the selected text of the focused
++    /// element, so a label selection is reported here when nothing else is focused.
++    pub fn set_accesskit_focus_fallback(&self, id: Id) {
++        self.write(|ctx| {
++            if let Some(state) = ctx.viewport().this_pass.accesskit_state.as_mut() {
++                state.focus_fallback = Some(id);
++            }
++        });
++    }
++
+-    pub(crate) fn register_accesskit_parent(&self, id: Id, parent_id: Id) {
++    /// Make `parent_id` the AccessKit parent of the node with this id.
++    ///
++    /// A widget's own [`Ui::interact`](crate::Ui::interact) does this; call it to create the
++    /// node with [`Self::accesskit_node_builder`] before the widget is shown, so the node takes
++    /// its place among its siblings in reading order.
++    pub fn register_accesskit_parent(&self, id: Id, parent_id: Id) {
+         self.write(|ctx| {
+             if let Some(state) = ctx.viewport().this_pass.accesskit_state.as_mut() {
+diff --git a/crates/egui/src/pass_state.rs b/crates/egui/src/pass_state.rs
+index c10aa8c6..34f8eaeb 100644
+--- a/crates/egui/src/pass_state.rs
++++ b/crates/egui/src/pass_state.rs
+@@ -73,6 +73,9 @@ impl ScrollTarget {
+ pub struct AccessKitPassState {
+     pub nodes: IdMap<accesskit::Node>,
+     pub parent_map: IdMap<Id>,
++
++    /// Reported as focused when no widget has keyboard focus.
++    pub focus_fallback: Option<Id>,
+ }
+ 
+ #[cfg(debug_assertions)]
+diff --git a/crates/egui/src/text_selection/label_text_selection.rs b/crates/egui/src/text_selection/label_text_selection.rs
+index 131324c0..0c96456f 100644
+--- a/crates/egui/src/text_selection/label_text_selection.rs
++++ b/crates/egui/src/text_selection/label_text_selection.rs
+@@ -534,6 +534,16 @@ impl ViewportLabelSelectionState {
+             None => self.clear_retained(),
+         }
+ 
++        // Text services read the focused element's selection: with no focused widget, report
++        // the label holding the end the pointer last moved.
++        if let Some(selection) = self.selection
++            && self.has_reached_primary
++            && !selection.primary.same_place(&selection.secondary)
++        {
++            ui.ctx()
++                .set_accesskit_focus_fallback(selection.primary.widget_id);
++        }
++
+         let mut text_to_copy = core::mem::take(&mut self.text_to_copy);
+         if ordered.is_some() && !reached_both && (self.report_selection || got_copy_event(ui.ctx()))
+         {
+-- 
+2.47.0

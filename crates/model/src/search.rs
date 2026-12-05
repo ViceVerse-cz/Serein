@@ -48,9 +48,13 @@ pub fn search_terms(query: &str) -> Result<SearchTerms, &'static str> {
 				if !matches!(
 					value,
 					"link"
-						| "embed" | "file" | "image"
-						| "video" | "sound"
-						| "poll" | "sticker"
+						| "embed"
+						| "file"
+						| "image"
+						| "video"
+						| "sound"
+						| "poll"
+						| "sticker"
 						| "forward"
 				) {
 					return Err(
@@ -140,7 +144,8 @@ impl SearchPage {
 						+ h.attachments
 							.iter()
 							.map(crate::Attachment::bytes)
-							.sum::<usize>() + h.embeds.capacity() * size_of::<crate::Embed>()
+							.sum::<usize>()
+						+ h.embeds.capacity() * size_of::<crate::Embed>()
 						+ h.embeds.iter().map(crate::Embed::bytes).sum::<usize>()
 				})
 				.sum::<usize>()
@@ -180,11 +185,12 @@ impl SearchPage {
 					&& h.attachments.len() <= crate::MAX_ATTACHMENTS
 					&& h.embeds.len() <= crate::MAX_EMBEDS
 					&& h.excerpt.len() <= 8192
-			}) && self
-			.hits
-			.iter()
-			.enumerate()
-			.all(|(i, h)| self.hits[..i].iter().all(|other| other.id != h.id))
+			})
+			&& self
+				.hits
+				.iter()
+				.enumerate()
+				.all(|(i, h)| self.hits[..i].iter().all(|other| other.id != h.id))
 	}
 }
 

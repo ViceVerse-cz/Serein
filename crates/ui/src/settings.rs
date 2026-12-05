@@ -21,6 +21,7 @@ enum Page {
 	Account,
 	Profile,
 	General,
+	Network,
 	#[default]
 	Appearance,
 	Chat,
@@ -39,7 +40,7 @@ enum Page {
 }
 impl Page {
 	/// Every page in sidebar order; the narrow-window page picker lists them the same way.
-	const ALL: [Self; 15] = [
+	const ALL: [Self; 16] = [
 		Self::Account,
 		Self::Profile,
 		Self::MessagingPermissions,
@@ -52,6 +53,7 @@ impl Page {
 		Self::Activity,
 		Self::LanguageTime,
 		Self::General,
+		Self::Network,
 		Self::Updates,
 		Self::Themes,
 		Self::Extensions,
@@ -79,6 +81,7 @@ impl Page {
 				Self::Activity,
 				Self::LanguageTime,
 				Self::General,
+				Self::Network,
 				Self::Updates,
 			],
 		),
@@ -89,7 +92,7 @@ impl Page {
 	fn signed_out(self) -> bool {
 		matches!(
 			self,
-			Self::Appearance | Self::LanguageTime | Self::General | Self::Updates
+			Self::Appearance | Self::LanguageTime | Self::General | Self::Network | Self::Updates
 		)
 	}
 	/// Whether the page is offered: every page when signed in, the few above when not.
@@ -101,6 +104,7 @@ impl Page {
 			Self::Account => "page-account",
 			Self::Profile => "page-profile",
 			Self::General => "page-general",
+			Self::Network => "page-network",
 			Self::LanguageTime => "page-language-time",
 			Self::Appearance => "page-appearance",
 			Self::Chat => "page-chat",
@@ -123,6 +127,7 @@ impl Page {
 			Self::Account => "description-account",
 			Self::Profile => "description-profile",
 			Self::General => "description-general",
+			Self::Network => "description-network",
 			Self::LanguageTime => "description-language-time",
 			Self::Appearance => "description-appearance",
 			Self::Chat => "description-chat",
@@ -146,6 +151,9 @@ impl Page {
 			Self::Profile => "profile edit display name about me bio pronouns color colour",
 			Self::General => {
 				"general windows macos linux login menu bar startup autostart automatically open minimized minimize close tray background title bar caption window buttons decorations borderless tiling graphics gpu adapter render discrete integrated hardware acceleration performance battery vrr variable refresh rate steady refresh rate g-sync gsync freesync adaptive sync flicker flickering steady frame rate fps vsync"
+			}
+			Self::Network => {
+				"network bypass proxy socks socks5 socks5h http https authentication password goodbyedpi dpi sni fragmentation cloudflare warp doh dns environment system"
 			}
 			Self::Appearance => {
 				"appearance customization font typography import ttf otf primary accent hex window effects transparency blur gradient names cosmetics decorations theme dark light system mode zoom scale layout sidebar width people members member list reset colour color preset"
@@ -206,6 +214,43 @@ fn gpu_description(language: Language, preference: model::GpuPreference) -> Stri
 		model::GpuPreference::HighPerformance => "gpu-high-performance-description",
 		model::GpuPreference::PowerSaving => "gpu-power-saving-description",
 	})
+}
+
+fn network_mode_label(language: Language, mode: model::NetworkBypassMode) -> String {
+	language.text(match mode {
+		model::NetworkBypassMode::Direct => "network-mode-direct",
+		model::NetworkBypassMode::System => "network-mode-system",
+		model::NetworkBypassMode::Auto => "network-mode-auto",
+		model::NetworkBypassMode::DpiBypass => "network-mode-dpi",
+		model::NetworkBypassMode::CloudflareWarp => "network-mode-warp",
+		model::NetworkBypassMode::CustomProxy => "network-mode-custom",
+	})
+}
+
+fn network_mode_description(language: Language, mode: model::NetworkBypassMode) -> String {
+	language.text(match mode {
+		model::NetworkBypassMode::Direct => "network-mode-direct-description",
+		model::NetworkBypassMode::System => "network-mode-system-description",
+		model::NetworkBypassMode::Auto => "network-mode-auto-description",
+		model::NetworkBypassMode::DpiBypass => "network-mode-dpi-description",
+		model::NetworkBypassMode::CloudflareWarp => "network-mode-warp-description",
+		model::NetworkBypassMode::CustomProxy => "network-mode-custom-description",
+	})
+}
+
+fn network_probe_text(probe: Option<&model::network_bypass::Probe>) -> String {
+	use model::network_bypass::Probe;
+	match probe {
+		None => crate::i18n::translate("network-probe-idle"),
+		Some(Probe::Checking) => crate::i18n::translate("network-probe-checking"),
+		Some(Probe::Direct) => crate::i18n::translate("network-probe-direct"),
+		Some(Probe::Dpi(settings)) => crate::i18n::translate_args(
+			"network-probe-dpi",
+			&[("size", &settings.dpi_chunk_size.to_string())],
+		),
+		Some(Probe::Warp) => crate::i18n::translate("network-probe-warp"),
+		Some(Probe::Failed) => crate::i18n::translate("network-probe-failed"),
+	}
 }
 
 impl MessagingUi {
@@ -288,17 +333,12 @@ impl MessagingUi {
 			&& !self.ime_active
 			&& !egui::Popup::is_any_open(ctx)
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none() || self.settings.open)
-			&& ctx.input(|input| {
-				input.focused
-					&& !input
-						.events
-						.iter()
-						.any(|event| matches!(event, egui::Event::Ime(_)))
-			}) && ctx.input_mut(|input| {
-			self.keybinds
-				.chords(model::KeybindAction::ShowShortcuts)
-				.any(|chord| crate::keybinds::pressed(input, chord))
-		}) {
+			&& ctx.input(|input| input.focused && !input.events.iter().any(crate::ime_updates_text))
+			&& ctx.input_mut(|input| {
+				self.keybinds
+					.chords(model::KeybindAction::ShowShortcuts)
+					.any(|chord| crate::keybinds::pressed(input, chord))
+			}) {
 			self.settings.open = true;
 			self.settings.page = Page::Keybinds;
 			self.settings.query.clear();
@@ -332,9 +372,21 @@ impl MessagingUi {
 		self.preview_settings("themes");
 		self.extensions.preview_theme_maker(tab);
 	}
+	/// Opens user settings directly on the Profile page, either global or for `guild`.
+	pub fn open_profile_settings(&mut self, guild: Option<model::Id>) {
+		self.settings.open = true;
+		self.settings.page = Page::Profile;
+		self.settings.query.clear();
+		self.settings.editor.open_scope(guild);
+	}
 	/// Fixture-only entry point for the native offline settings preview.
 	pub fn preview_settings(&mut self, page: &str) {
 		self.settings.open = true;
+		if page == "server-profile" {
+			self.settings.page = Page::Profile;
+			self.settings.editor.open_scope(Some(model::Id(10)));
+			return;
+		}
 		// A label wins; keywords still reach pages that were merged or renamed ("activity").
 		if let Some(page) = Page::ALL
 			.into_iter()
@@ -511,6 +563,7 @@ impl MessagingUi {
 									Page::General => {
 										self.general_settings(ui, state.demo, signed_out)
 									}
+									Page::Network => self.network_settings(ui),
 									Page::LanguageTime => self.language_time_settings(ui),
 									Page::Account => self.account_page(ui, state),
 									Page::Profile => self.settings.editor.show(
@@ -818,6 +871,7 @@ impl MessagingUi {
 									.clicked()
 									{
 										self.settings.page = Page::Profile;
+										self.settings.editor.open_scope(None);
 									}
 								},
 							);
@@ -995,7 +1049,8 @@ impl MessagingUi {
 				Some(&description),
 				&mut self.hide_window_decorations,
 			)
-			.changed() && self.hide_window_decorations
+			.changed()
+				&& self.hide_window_decorations
 			{
 				self.custom_title_bar = false;
 			}
@@ -1095,6 +1150,176 @@ impl MessagingUi {
 		}
 	}
 
+	fn network_settings(&mut self, ui: &mut egui::Ui) {
+		let language = self.language;
+		let mode = self.network_draft.mode;
+		design::group(ui, &language.text("network-mode-group"), |ui| {
+			let label = language.text("network-mode-label");
+			let detail = network_mode_description(language, mode);
+			design::row(ui, &label, Some(&detail), |ui| {
+				crate::design::Select::from_id_salt("network-bypass-mode")
+					.selected_text(network_mode_label(language, mode))
+					.width(ui.available_width().min(240.0))
+					.show_ui(ui, |ui| {
+						for mode in model::NetworkBypassMode::ALL {
+							ui.selectable_value(
+								&mut self.network_draft.mode,
+								mode,
+								network_mode_label(language, mode),
+							)
+							.on_hover_text(network_mode_description(language, mode));
+						}
+					});
+			});
+		});
+
+		match mode {
+			model::NetworkBypassMode::Direct | model::NetworkBypassMode::System => {}
+			model::NetworkBypassMode::Auto => {
+				design::group(ui, &language.text("network-auto-group"), |ui| {
+					let status = network_probe_text(self.network_probe.as_ref());
+					let active = self.network_bypass.mode == model::NetworkBypassMode::Auto;
+					design::row(
+						ui,
+						&language.text("network-auto-status"),
+						Some(&status),
+						|ui| {
+							let checking = matches!(
+								self.network_probe,
+								Some(model::network_bypass::Probe::Checking)
+							);
+							ui.add_enabled_ui(active && !checking, |ui| {
+								if design::button(
+									ui,
+									&language.text("network-auto-recheck-action"),
+									design::ButtonKind::Outline,
+								)
+								.clicked()
+								{
+									self.network_recheck = true;
+								}
+							});
+						},
+					);
+				});
+			}
+			model::NetworkBypassMode::DpiBypass => {
+				design::group(ui, &language.text("network-dpi-group"), |ui| {
+					design::switch(
+						ui,
+						&language.text("network-dpi-split"),
+						Some(&language.text("network-dpi-split-description")),
+						&mut self.network_draft.dpi_split_sni,
+					);
+					design::card_divider(ui);
+					let chunk_label = language.text("network-dpi-chunk");
+					let chunk_desc = language.text("network-dpi-chunk-description");
+					design::row(ui, &chunk_label, Some(&chunk_desc), |ui| {
+						ui.add(
+							egui::Slider::new(&mut self.network_draft.dpi_chunk_size, 1..=64)
+								.suffix(" B"),
+						);
+					});
+					design::card_divider(ui);
+					design::switch(
+						ui,
+						&language.text("network-doh-enabled"),
+						Some(&language.text("network-doh-description")),
+						&mut self.network_draft.doh_enabled,
+					);
+					if self.network_draft.doh_enabled {
+						design::card_divider(ui);
+						let endpoint_label = language.text("network-doh-url");
+						let endpoint_desc = language.text("network-doh-url-description");
+						design::row(ui, &endpoint_label, Some(&endpoint_desc), |ui| {
+							ui.add(
+								egui::TextEdit::singleline(&mut self.network_draft.doh_url)
+									.hint_text(model::network_bypass::DEFAULT_DOH_URL)
+									.char_limit(model::network_bypass::MAX_URL_LEN)
+									.desired_width(ui.available_width().min(260.0)),
+							);
+						});
+					}
+				});
+			}
+			model::NetworkBypassMode::CloudflareWarp | model::NetworkBypassMode::CustomProxy => {
+				let warp = mode == model::NetworkBypassMode::CloudflareWarp;
+				design::group(ui, &language.text("network-proxy-group"), |ui| {
+					let url_label = language.text("network-proxy-url");
+					let url_desc = language.text(if warp {
+						"network-warp-url-description"
+					} else {
+						"network-proxy-url-description"
+					});
+					design::row(ui, &url_label, Some(&url_desc), |ui| {
+						ui.add(
+							egui::TextEdit::singleline(&mut self.network_draft.proxy_url)
+								.hint_text(if warp {
+									model::network_bypass::DEFAULT_WARP_SOCKS_URL
+								} else {
+									"socks5h://127.0.0.1:1080"
+								})
+								.char_limit(model::network_bypass::MAX_URL_LEN)
+								.desired_width(ui.available_width().min(260.0)),
+						);
+					});
+				});
+				if !warp {
+					// Credentials attach to the applied proxy only, so they never reach a URL
+					// that is still being typed.
+					let applied = self
+						.network_bypass
+						.proxy_endpoint()
+						.ok()
+						.flatten()
+						.filter(|_| self.network_bypass.mode == mode)
+						.filter(|endpoint| {
+							self.network_draft
+								.proxy_endpoint()
+								.is_ok_and(|draft| draft.as_ref() == Some(endpoint))
+						});
+					design::group(ui, &language.text("network-auth-group"), |ui| {
+						self.network_auth
+							.show(ui, applied.as_ref().map(|endpoint| endpoint.url.as_str()));
+					});
+				}
+			}
+		}
+
+		if let Some(error) = self.network_error {
+			ui.add_space(6.0);
+			let colors = design::palette(ui);
+			ui.label(RichText::new(language.text(error)).color(colors.danger));
+		}
+		ui.add_space(6.0);
+		let changed = self.network_draft != self.network_bypass;
+		ui.horizontal(|ui| {
+			ui.add_enabled_ui(changed, |ui| {
+				if design::button(
+					ui,
+					&language.text("network-apply"),
+					design::ButtonKind::Primary,
+				)
+				.clicked()
+				{
+					self.network_apply = true;
+				}
+				if design::button(
+					ui,
+					&language.text("network-revert"),
+					design::ButtonKind::Neutral,
+				)
+				.clicked()
+				{
+					self.network_draft = self.network_bypass.clone();
+					self.network_error = None;
+				}
+			});
+		});
+		ui.add_space(6.0);
+		design::hint(ui, &language.text("network-isolation-note"));
+	}
+
 	fn appearance_settings(&mut self, ui: &mut egui::Ui, demo: bool) {
 		let colors = design::palette(ui);
 		ui.add_space(4.0);
@@ -1106,6 +1331,21 @@ impl MessagingUi {
 		theme_preference_cards(ui);
 		self.colour_preset_settings(ui);
 		self.custom_font.show(ui);
+		design::group(ui, "settings-text-sizes", |ui| {
+			for (index, (label, size)) in [
+				("settings-text-size-chat", &mut self.text_sizes.chat),
+				("settings-text-size-channels", &mut self.text_sizes.channels),
+				("settings-text-size-members", &mut self.text_sizes.members),
+			]
+			.into_iter()
+			.enumerate()
+			{
+				if index > 0 {
+					design::card_divider(ui);
+				}
+				design::slider_row(ui, label, None, size, model::TextSizes::RANGE, "%");
+			}
+		});
 		design::group(
 			ui,
 			&crate::i18n::translate("settings-appearance-settings-accent"),
@@ -1281,7 +1521,8 @@ impl MessagingUi {
 						};
 						let response = preset_swatch(ui, &label, &swatch, selected);
 						if response.on_hover_text(&label).clicked()
-							&& !selected && !self.extensions.busy
+							&& !selected
+							&& !self.extensions.busy
 						{
 							if let Some(variant) = variant {
 								design::set_variant(variant);

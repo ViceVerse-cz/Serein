@@ -193,13 +193,14 @@ pub(super) fn contents(
 	let colors = crate::design::palette(ui);
 	ui.set_min_width(200.0);
 	ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
+	let mut targets = Vec::new();
 	if !user.webhook {
 		let channel = place.channel(state).and_then(|id| state.channel(id));
-		let mut targets = vec![extensions::MenuTarget::User {
+		targets.push(extensions::MenuTarget::User {
 			user_id: user.id.to_string(),
 			guild_id: channel.and_then(|c| c.guild).map(|g| g.to_string()),
 			channel_id: channel.map(|c| c.id.to_string()),
-		}];
+		});
 		if let Place::Conversation(_) = place
 			&& let Some(dm) = channel.filter(|c| c.guild.is_none() && c.kind == 1)
 		{
@@ -230,9 +231,10 @@ pub(super) fn contents(
 			state
 				.channel(id)
 				.is_some_and(|channel| channel.supports_text())
-		}) && ui
-		.button(crate::i18n::translate("user-menu-contents-mention"))
-		.clicked()
+		})
+		&& ui
+			.button(crate::i18n::translate("user-menu-contents-mention"))
+			.clicked()
 	{
 		*action = Some(Action::Mention(user.clone()));
 		ui.close();
@@ -247,6 +249,11 @@ pub(super) fn contents(
 		}
 	}
 	if user.webhook || state.user.as_ref().is_some_and(|own| own.id == user.id) {
+		// A webhook's id is not a user id, so only the own account gets the copy row.
+		if !user.webhook {
+			ui.separator();
+			copy_ids(ui, state, user, place);
+		}
 		return;
 	}
 	let dm = state
@@ -273,7 +280,8 @@ pub(super) fn contents(
 	if ui
 		.add_enabled(
 			state.can_open_user_dm(user)
-				&& enabled && !state.demo
+				&& enabled
+				&& !state.demo
 				&& voice_available(ui)
 				&& state
 					.voice
@@ -309,7 +317,8 @@ pub(super) fn contents(
 		if ui
 			.add_enabled(
 				enabled
-					&& reachable && state.friends_known()
+					&& reachable
+					&& state.friends_known()
 					&& state.friend_requests_known()
 					&& friend_action.is_some(),
 				egui::Button::new(crate::i18n::translate(label)),
@@ -421,6 +430,7 @@ pub(super) fn contents(
 			"user-menu-contents-no-open-direct-message-with-this-user",
 		));
 	}
+	crate::extensions_ui::context_menu_bottom(ui, &targets);
 	ui.separator();
 	if let Some(ignore) = crate::profiles::ignore_button(ui, state, user, enabled) {
 		*action = Some(ignore);
@@ -453,6 +463,34 @@ pub(super) fn contents(
 		.and_then(|id| state.channel(id).and_then(|channel| channel.guild))
 	{
 		moderation_menu(ui, state, guild, user, action);
+	}
+	ui.separator();
+	copy_ids(ui, state, user, place);
+}
+
+/// Copies the user's ID and, on a one-to-one DM row, that DM's own channel ID.
+fn copy_ids(ui: &mut egui::Ui, state: &State, user: &User, place: Place) {
+	if ui
+		.button(crate::i18n::translate(
+			"server-admin-member-menu-copy-user-id",
+		))
+		.clicked()
+	{
+		ui.ctx().copy_text(user.id.to_string());
+		ui.close();
+	}
+	if let Place::Conversation(id) = place
+		&& state
+			.channel(id)
+			.is_some_and(|channel| channel.guild.is_none() && channel.kind == 1)
+		&& ui
+			.button(crate::i18n::translate(
+				"channel-menu-context-copy-channel-id",
+			))
+			.clicked()
+	{
+		ui.ctx().copy_text(id.to_string());
+		ui.close();
 	}
 }
 
@@ -832,7 +870,7 @@ mod tests {
 					deafened: true,
 					participants: vec![],
 					camera: false,
-					watching: None,
+					watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 					error: None,
 					reconnecting: None,
 				});
@@ -906,6 +944,7 @@ mod tests {
 			let mut view = crate::MessagingUi::default();
 			let mut state = test_support::demo_state();
 			let selected = state.selected;
+			let copied = std::cell::RefCell::new(Vec::<String>::new());
 			let render = |view: &mut crate::MessagingUi, state: &mut State, events| {
 				let mut commands = vec![];
 				let mut output = ctx.run_ui(
@@ -927,6 +966,11 @@ mod tests {
 					},
 				);
 				output.textures_delta.clear();
+				for command in &output.platform_output.commands {
+					if let egui::OutputCommand::CopyText(value) = command {
+						copied.borrow_mut().push(value.clone());
+					}
+				}
 				let mut text = vec![];
 				for shape in output.shapes {
 					labels(&shape.shape, &mut text);
@@ -945,6 +989,34 @@ mod tests {
 			} else {
 				name.center()
 			};
+			let dm_user = state.channel(model::Id(22)).unwrap().recipients[0].id;
+			// A DM row copies the DM's own channel ID next to the user's ID, never the open chat.
+			for (label, expected) in [
+				("Copy Channel ID", model::Id(22)),
+				("Copy User ID", dm_user),
+			] {
+				for pressed in [true, false] {
+					render(
+						&mut view,
+						&mut state,
+						pointer(pos, PointerButton::Secondary, pressed),
+					);
+				}
+				let (_, text) = render(&mut view, &mut state, vec![]);
+				let at = text.iter().find(|(s, _)| s == label).unwrap().1.center();
+				for pressed in [true, false] {
+					render(
+						&mut view,
+						&mut state,
+						pointer(at, PointerButton::Primary, pressed),
+					);
+				}
+				assert_eq!(
+					copied.borrow_mut().drain(..).collect::<Vec<_>>(),
+					[expected.to_string()]
+				);
+				render(&mut view, &mut state, vec![]);
+			}
 			for pressed in [true, false] {
 				let (commands, _) = render(
 					&mut view,

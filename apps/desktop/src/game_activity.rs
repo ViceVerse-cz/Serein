@@ -440,6 +440,7 @@ fn display_activity(activity: &Activity) -> model::RichActivity {
 		name: activity.name.trim().to_owned(),
 		details: text(&activity.details),
 		state: text(&activity.state),
+		large_text: assets.and_then(|assets| text(&assets.large_text)),
 		image: primary,
 		small_image,
 		ends_at: activity.timestamps.as_ref().and_then(|timestamps| {
@@ -462,6 +463,7 @@ pub fn demo_activity() -> model::RichActivity {
 		name: "osu!".into(),
 		details: Some("Playing a synthetic beatmap".into()),
 		state: Some("Solo".into()),
+		large_text: None,
 		image: None,
 		small_image: None,
 		ends_at: None,

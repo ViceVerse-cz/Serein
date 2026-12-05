@@ -383,7 +383,8 @@ pub(super) fn origin(
 			let trailing = time
 				.as_deref()
 				.map_or(0.0, |time| width("•") + width(time) + 2.0 * gap)
-				+ 12.0 + gap;
+				+ 12.0
+				+ gap;
 			ui.scope(|ui| {
 				ui.set_max_width((ui.available_width() - trailing).max(0.0));
 				ui.add(text(name).truncate());

@@ -189,11 +189,14 @@ impl SearchUi {
 		if self.viewing.is_some_and(|(message, _)| !on_page(message)) {
 			self.viewing = None;
 		}
+		// Idle Wayland/Fcitx emits empty preedits; only real composition or its dismissal
+		// counts, so an idle event cannot silently block Enter/navigation.
 		self.ime_frame = self.composing;
+		let real_ime = ctx.input(|i| i.events.iter().any(crate::ime_updates_text));
+		self.ime_frame |= real_ime;
 		ctx.input(|i| {
 			for event in &i.events {
 				if let egui::Event::Ime(event) = event {
-					self.ime_frame = true;
 					self.composing =
 						matches!(event, egui::ImeEvent::Preedit { text,.. } if !text.is_empty());
 				}
@@ -877,10 +880,11 @@ impl SearchUi {
 			&& !area.response.rect.contains(
 				ctx.input(|i| i.pointer.interact_pos())
 					.unwrap_or(area.response.rect.center()),
-			) && !anchor.contains(
-			ctx.input(|i| i.pointer.interact_pos())
-				.unwrap_or(anchor.center()),
-		);
+			)
+			&& !anchor.contains(
+				ctx.input(|i| i.pointer.interact_pos())
+					.unwrap_or(anchor.center()),
+			);
 		// A result's menu and its submenus may extend past the popout; pressing an entry there
 		// must reach the menu instead of closing the popout under it.
 		if clicked_outside && !viewing && !egui::Popup::is_any_open(&ctx) {
@@ -1252,8 +1256,7 @@ impl SearchUi {
 							);
 						}
 						let mut previous = None;
-						for index in 0..page.hits.len() {
-							let hit = &page.hits[index];
+						for hit in &page.hits {
 							// Consecutive hits from one channel share its heading, as in Discord.
 							if previous != Some(hit.channel) {
 								if previous.is_some() {
@@ -1629,32 +1632,17 @@ impl SearchUi {
 		let readable = text != model::PREVIEW_LIMIT_NOTICE;
 		popup.show(|ui| {
 			ui.set_min_width(160.0);
-			if readable && !self.extension_actions.is_empty() {
-				let mut chosen = None;
-				ui.menu_button(
-					crate::i18n::translate("timeline-message-actions-extensions"),
-					|ui| {
-						for action in self.extension_actions.iter() {
-							if ui.button(&action.label).clicked() {
-								chosen = Some(action.clone());
-								ui.close();
-							}
-						}
-					},
-				);
-				if let Some(action) = chosen {
-					self.extension_request = Some((
-						action,
-						text.clone(),
-						crate::extensions_ui::MessageTarget {
-							channel: hit.channel,
-							message: hit.id,
-							author: hit.author.id,
-						},
-					));
-				}
-				ui.separator();
-			}
+			let actions = if readable {
+				self.extension_actions.clone()
+			} else {
+				Default::default()
+			};
+			let mut chosen = crate::extensions_ui::message_menu_group(ui, &actions);
+			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+				ui,
+				&actions,
+				extensions::Placement::Top,
+			));
 			// The selection Copy is offered only for a selection made in this result's text.
 			if readable
 				&& crate::select::has_selection_in(ui.ctx(), response.rect)
@@ -1673,6 +1661,17 @@ impl SearchUi {
 				ui.ctx().copy_text(text.clone());
 				ui.close();
 			}
+			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+				ui,
+				&actions,
+				extensions::Placement::AfterCopy,
+			));
+			// Result cards have no hover toolbar, so its plugin buttons become entries here.
+			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+				ui,
+				&actions,
+				extensions::Placement::Toolbar,
+			));
 			if let Some(link) = state
 				.channel(hit.channel)
 				.and_then(|channel| crate::markdown::discord_url(channel, Some(hit.id)))
@@ -1693,6 +1692,28 @@ impl SearchUi {
 			{
 				ui.ctx().copy_text(hit.id.to_string());
 				ui.close();
+			}
+			if actions
+				.iter()
+				.any(|action| action.slot == Some(extensions::Placement::Bottom))
+			{
+				ui.separator();
+				chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+					ui,
+					&actions,
+					extensions::Placement::Bottom,
+				));
+			}
+			if let Some(action) = chosen {
+				self.extension_request = Some((
+					action,
+					text.clone(),
+					crate::extensions_ui::MessageTarget {
+						channel: hit.channel,
+						message: hit.id,
+						author: hit.author.id,
+					},
+				));
 			}
 		});
 	}
@@ -1913,6 +1934,7 @@ impl SearchUi {
 												avatars,
 												&mut self.opening,
 												media.download,
+												media.audio,
 												profile,
 												state,
 												crate::design::MessageCardSurface::Opaque,
@@ -2507,6 +2529,7 @@ mod tests {
 				selected: Some(Id(1)),
 				channels: vec![model::Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(1),
 					guild: None,
@@ -2817,6 +2840,7 @@ mod tests {
 			};
 			state.channels.push(model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -2843,6 +2867,11 @@ mod tests {
 			for frame in 0..3 {
 				let mut events = Vec::new();
 				if frame == 2 {
+					// Idle Wayland preedits arrive between frames; they must not block Enter.
+					events.push(egui::Event::Ime(egui::ImeEvent::Preedit {
+						text: String::new(),
+						active_range_chars: None,
+					}));
 					if ime {
 						events.push(egui::Event::Ime(egui::ImeEvent::Commit("語".into())));
 					}
@@ -2890,6 +2919,7 @@ mod tests {
 	fn search_results_resolve_payload_mentions_and_queue_unknown_channels() {
 		let channel = model::Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(1),
 			guild: Some(Id(10)),

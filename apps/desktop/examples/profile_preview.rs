@@ -20,6 +20,7 @@ struct Preview {
 	smoke: bool,
 	messaging: ui::MessagingUi,
 	state: client_core::State,
+	server_profiles: std::collections::BTreeMap<model::Id, model::UserProfile>,
 	output: PathBuf,
 	thumbnail: bool,
 	proxy_artwork: bool,
@@ -128,6 +129,30 @@ impl eframe::App for Preview {
 				client_core::Command::ServerAction { action, request } => {
 					server_settings_demo::execute_action(&mut self.state, action, request)
 				}
+				client_core::Command::EditServerProfile {
+					user,
+					guild,
+					request,
+					changes,
+				} => client_core::Event::ServerProfileEdited {
+					user,
+					guild,
+					request,
+					result: self
+						.state
+						.user
+						.as_ref()
+						.filter(|own| own.id == user && self.state.guild(guild).is_some())
+						.map(|own| {
+							ui::edit_synthetic_server_profile(
+								&mut self.server_profiles,
+								own,
+								guild,
+								changes,
+							)
+						})
+						.unwrap_or(Err(client_core::auth::Failure::Protocol)),
+				},
 				client_core::Command::ChannelAction {
 					guild,
 					channel,
@@ -341,6 +366,36 @@ fn prime_profile(state: &mut client_core::State) {
 	}
 }
 
+fn prime_server_profile(state: &mut client_core::State, guild: model::Id) {
+	state
+		.permissions
+		.replace(test_support::permission_snapshot(state))
+		.expect("valid synthetic server profile permissions");
+	if let Some(client_core::Command::EditServerProfile {
+		user,
+		guild,
+		request,
+		..
+	}) = state.load_own_server_profile(guild)
+	{
+		let mut profile = ui::synthetic_own_server_profile(state.user.as_ref().unwrap(), guild);
+		if let Some(server) = profile.guild.as_mut() {
+			server.nick = Some("Server Alias".into());
+			server.pronouns = "they / them".into();
+			server.bio = "Customizing how I appear in this server.".into();
+		}
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::ServerProfileEdited {
+				user,
+				guild,
+				request,
+				result: Ok(Box::new(profile)),
+			},
+		});
+	}
+}
+
 /// Role ids for the profile-card fixture, in snowflake order rather than hierarchy.
 fn profile_card_role_ids() -> Vec<model::Id> {
 	vec![
@@ -402,6 +457,7 @@ fn prime_activities(state: &mut client_core::State, proxy_artwork: bool) {
 			name: name.into(),
 			details: details.map(Into::into),
 			state: state.map(Into::into),
+			large_text: None,
 			image: None,
 			small_image: None,
 			ends_at: None,
@@ -633,7 +689,7 @@ fn extension_fixture(
 		.map(std::fs::read)
 		.transpose()?;
 	let bytes: &[u8] = match id {
-		"custom-rpc" | "api-proxy" => external
+		"custom-rpc" => external
 			.as_deref()
 			.ok_or("Set SEREIN_PREVIEW_PACKAGE to the external plugin package")?,
 		"serein-ocean" => {
@@ -672,8 +728,6 @@ fn extension_fixture(
 	let invocation = extensions::Invocation {
 		action: if id == "custom-rpc" {
 			"preview"
-		} else if id == "api-proxy" {
-			"open"
 		} else {
 			"activate"
 		}
@@ -849,6 +903,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	if !matches!(
 		page.as_str(),
 		"profile"
+			| "server-profile"
 			| "stickers"
 			| "slash-commands"
 			| "slash-command-search"
@@ -869,7 +924,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "storage"
 			| "updates"
 			| "general"
-			| "chat" | "language"
+			| "chat"
+			| "language"
 			| "notifications"
 			| "keybinds"
 			| "extensions"
@@ -883,7 +939,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "server-invites"
 			| "server-integrations"
 			| "server-audit-log"
-			| "forum" | "forum-post"
+			| "forum"
+			| "forum-post"
 			| "forum-gallery"
 			| "forum-settings"
 			| "friends"
@@ -919,6 +976,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	let name_colors = args.iter().any(|arg| arg == "--name-colors");
 	// --voice-roles shows the offline voice fixture with colored roles on its participants.
 	let voice_roles = args.iter().any(|arg| arg == "--voice-roles");
+	// --voice-ptt shows the same fixture holding push-to-talk, so the local speaking ring
+	// the desktop poll derives renders offline. Synthetic state; no transport or device.
+	let voice_ptt = args.iter().any(|arg| arg == "--voice-ptt");
 	// `--click=X,Y` presses the primary button there; `--manage-roles` makes you the owner.
 	let click = value("--click=")
 		.map(|at| {
@@ -930,6 +990,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	let close_settings = toolbar_hover.is_some()
 		|| name_colors
 		|| voice_roles
+		|| voice_ptt
 		|| args.iter().any(|arg| arg == "--close-settings");
 	let forum_tags: Vec<_> = value("--tags=")
 		.map(|list| {
@@ -1005,7 +1066,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			if toolbar_hover.is_some() || close_settings {
 				state = test_support::chat_demo_state();
 			}
-			if voice_roles {
+			if voice_roles || voice_ptt {
 				state = test_support::voice_demo_state();
 				prime_voice_roles(&mut state);
 			}
@@ -1107,6 +1168,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 				}
 				prime_profile(&mut state);
 			}
+			if page == "server-profile" {
+				if let Some(own) = state.user.as_mut() {
+					style_name(own);
+				}
+				prime_profile(&mut state);
+				prime_server_profile(&mut state, model::Id(10));
+			}
 			if page == "member-tags" {
 				let mut user = test_support::message(1, model::Id(20)).author;
 				style_name(&mut user);
@@ -1198,6 +1266,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			messaging.startup_available = platform::startup::available();
 			messaging.startup_enabled = args.iter().any(|arg| arg == "--startup-enabled");
 			messaging.startup_minimized = args.iter().any(|arg| arg == "--startup-minimized");
+			if voice_ptt {
+				messaging.voice_push_to_talk = true;
+				messaging.voice_ptt_active = true;
+				// Mirror the desktop poll's push-to-talk presentation so the fixture lights
+				// the local ring only while an eligible transmission is open. The derivation
+				// itself is verified offline by the desktop voice poll test.
+				if let Some(call) = &state.voice.active
+					&& matches!(
+						call.phase,
+						client_core::voice::Phase::Connected | client_core::voice::Phase::Waiting
+					)
+					&& !call.muted
+					&& !call.deafened
+					&& !call.server_muted
+					&& !call.server_deafened
+					&& state.can_speak(call.channel)
+					&& let Some(own) = state.user.as_ref()
+				{
+					messaging.voice_speaking.push(own.id);
+				}
+			}
 			if page == "friends" {
 				messaging.preview_friends_tab(&friends_tab);
 			} else if page == "forum" {
@@ -1216,9 +1305,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			} else if matches!(
 				page.as_str(),
 				"member-tags"
-					| "dm-tags" | "dm-intro"
+					| "dm-tags"
+					| "dm-intro"
 					| "channel-intro"
-					| "post-intro" | "markdown"
+					| "post-intro"
+					| "markdown"
 					| "channel-links"
 					| "channel-link-replies"
 					| "embeds"
@@ -1386,7 +1477,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					ui::design::apply(&cc.egui_ctx);
 				}
 				if let Some(output) = result {
-					if matches!(package.manifest.id.as_str(), "custom-rpc" | "api-proxy") {
+					if package.manifest.id == "custom-rpc" {
 						messaging.extensions.set_entries(vec![ui::ExtensionEntry {
 							description: package.manifest.name.clone(),
 							preview: None,
@@ -1421,7 +1512,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 						});
 					}
 				}
-			} else if page.starts_with("server") {
+			} else if page.starts_with("server") && page != "server-profile" {
 				server_settings_demo::open(&mut state, &mut messaging);
 				if page == "server-engagement" {
 					messaging.preview_server_engagement();
@@ -1553,11 +1644,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					messaging.toasts.push(level, text);
 				}
 			}
+			let mut server_profiles = std::collections::BTreeMap::new();
+			if let Some(profile) = state.own_server_profile.data.as_ref()
+				&& let Some(guild) = profile.guild.as_ref().map(|g| g.guild)
+			{
+				server_profiles.insert(guild, profile.clone());
+			}
 			Ok(Box::new(Preview {
 				interactive,
 				smoke,
 				messaging,
 				state,
+				server_profiles,
 				output,
 				thumbnail,
 				proxy_artwork,

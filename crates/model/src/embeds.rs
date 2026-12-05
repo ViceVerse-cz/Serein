@@ -53,6 +53,7 @@ pub struct Embed {
 	pub image: Option<EmbedMedia>,
 	pub thumbnail: Option<EmbedMedia>,
 	pub video: Option<EmbedMedia>,
+	pub audio: Option<EmbedMedia>,
 	pub limited: bool,
 }
 fn string_bytes(value: &Option<String>) -> usize {
@@ -96,13 +97,14 @@ impl Embed {
 				.sum::<usize>()
 			+ self.footer.as_ref().map_or(0, |f| {
 				f.text.capacity() + f.icon.as_ref().map_or(0, EmbedMedia::bytes)
-			}) + self.fields.capacity() * size_of::<EmbedField>()
+			})
+			+ self.fields.capacity() * size_of::<EmbedField>()
 			+ self
 				.fields
 				.iter()
 				.map(|f| f.name.capacity() + f.value.capacity())
 				.sum::<usize>()
-			+ [&self.image, &self.thumbnail, &self.video]
+			+ [&self.image, &self.thumbnail, &self.video, &self.audio]
 				.into_iter()
 				.flatten()
 				.map(EmbedMedia::bytes)
@@ -125,10 +127,11 @@ impl Embed {
 				.all(EmbedAuthor::valid)
 			&& self.footer.as_ref().is_none_or(|f| {
 				f.text.len() <= 8192 && f.icon.as_ref().is_none_or(EmbedMedia::valid)
-			}) && [&self.image, &self.thumbnail, &self.video]
-			.into_iter()
-			.flatten()
-			.all(EmbedMedia::valid)
+			})
+			&& [&self.image, &self.thumbnail, &self.video, &self.audio]
+				.into_iter()
+				.flatten()
+				.all(EmbedMedia::valid)
 	}
 }
 impl Embed {

@@ -97,6 +97,14 @@ impl State {
 	pub fn clear_cached_history(&mut self) {
 		self.resident = Windows::default();
 	}
+	/// Updates or clears `user`'s cached author nickname across dormant windows in `guild`.
+	pub(crate) fn refresh_resident_author_nick(&mut self, guild: Id, user: Id, nick: Option<&str>) {
+		for entry in &mut self.resident.entries {
+			if entry.identity.guild == Some(guild) {
+				entry.timeline.set_author_nick(user, nick);
+			}
+		}
+	}
 	/// Number of dormant windows, excluding the active timeline.
 	pub fn resident_window_count(&self) -> usize {
 		self.resident.entries.len()
@@ -104,9 +112,8 @@ impl State {
 	/// Inspect an eligible dormant window without changing the active conversation.
 	pub(crate) fn resident_timeline(&self, channel: Id) -> Option<&Timeline> {
 		let current = self
-			.channels
-			.iter()
-			.find(|entry| entry.id == channel && entry.supports_text())?;
+			.channel(channel)
+			.filter(|entry| entry.supports_text())?;
 		if self.archived_thread == Some(channel) || !self.can_read_history(channel) {
 			return None;
 		}
@@ -166,11 +173,12 @@ impl State {
 	pub(crate) fn prune_resident(&mut self) {
 		let mut entries = std::mem::take(&mut self.resident.entries);
 		entries.retain(|entry| {
-			self.archived_thread != Some(entry.identity.id)
-				&& self.can_read_history(entry.identity.id)
-				&& self.channels.iter().any(|channel| {
+			let id = entry.identity.id;
+			self.archived_thread != Some(id)
+				&& self.channel(id).is_some_and(|channel| {
 					channel.supports_text() && Identity::from(channel) == entry.identity
 				})
+				&& self.can_read_history(id)
 		});
 		self.resident.entries = entries;
 	}
@@ -197,9 +205,8 @@ impl State {
 	/// The page is speculative, so anything unexpected drops it rather than failing the session.
 	pub(crate) fn park_preloaded(&mut self, channel: Id, mut messages: Vec<Message>) {
 		let Some(identity) = self
-			.channels
-			.iter()
-			.find(|entry| entry.id == channel && entry.supports_text())
+			.channel(channel)
+			.filter(|entry| entry.supports_text())
 			.map(Identity::from)
 		else {
 			return;
@@ -233,7 +240,8 @@ impl State {
 			.entries
 			.iter()
 			.filter(|entry| entry.speculative)
-			.count() >= MAX_SPECULATIVE
+			.count()
+			>= MAX_SPECULATIVE
 		{
 			self.evict_resident(true);
 		}
@@ -267,27 +275,22 @@ impl State {
 			.map(|entry| Trusted {
 				older_exhausted: entry.older_exhausted,
 			});
-		let previous = self.selected.and_then(|id| {
-			self.channels
-				.iter()
-				.find(|entry| entry.id == id)
-				.map(Identity::from)
-		});
-		let eligible = previous.is_some_and(|identity| {
-			self.search_target.is_none()
-				&& !self.history_targeted
-				&& self.archived_thread != Some(identity.id)
-				&& self.freshness == Freshness::Fresh
-				&& self.can_read_history(identity.id)
-				&& self
-					.channels
-					.iter()
-					.any(|entry| entry.id == identity.id && entry.supports_text())
-				&& self.timeline.row_count() != 0
-		});
+		let previous = self
+			.selected
+			.and_then(|id| self.channel(id))
+			.filter(|entry| {
+				self.search_target.is_none()
+					&& !self.history_targeted
+					&& self.archived_thread != Some(entry.id)
+					&& self.freshness == Freshness::Fresh
+					&& entry.supports_text()
+					&& self.can_read_history(entry.id)
+					&& self.timeline.row_count() != 0
+			})
+			.map(Identity::from);
 		let mut timeline = std::mem::take(&mut self.timeline);
 		timeline.cancel_page();
-		if let Some(identity) = previous.filter(|_| eligible) {
+		if let Some(identity) = previous {
 			if identity.id == channel {
 				self.timeline = timeline;
 			} else {
@@ -445,6 +448,7 @@ mod tests {
 			channels: (1..=MAX_WINDOWS as u64 + 2)
 				.map(|id| Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: None,
@@ -852,6 +856,7 @@ mod tests {
 			for event in [
 				Event::ChannelChanged(model::ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					id: Id(1),

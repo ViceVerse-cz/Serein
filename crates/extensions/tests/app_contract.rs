@@ -56,6 +56,9 @@ fn sdk_manifests_round_trip_all_capabilities_and_surfaces_through_host_validatio
 		Capability::MessageDetails,
 		Capability::Relationships,
 		Capability::ExternalNavigation,
+		Capability::LocalMessages,
+		Capability::MessageAlternatives,
+		Capability::ComposerStatus,
 	]);
 	manifest.actions = [
 		Surface::Message,
@@ -64,6 +67,7 @@ fn sdk_manifests_round_trip_all_capabilities_and_surfaces_through_host_validatio
 		Surface::Activation,
 		Surface::MessageEvent,
 		Surface::AppEvent,
+		Surface::Draft,
 	]
 	.into_iter()
 	.enumerate()
@@ -71,6 +75,12 @@ fn sdk_manifests_round_trip_all_capabilities_and_surfaces_through_host_validatio
 		id: format!("action-{index}"),
 		label: "Example".into(),
 		surface,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	})
 	.collect();
 	manifest.validate().unwrap();
@@ -119,8 +129,132 @@ fn test_manifest(capabilities: Vec<Capability>) -> Manifest {
 			id: "run".into(),
 			label: "Run".into(),
 			surface: Surface::Panel,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
 		}],
 	}
+}
+
+/// A typed preview uses the unchanged output wire and needs a foreground grant.
+#[test]
+fn local_message_preview_requires_consent_and_foreground() {
+	let mut manifest = test_manifest(vec![Capability::LocalMessages]);
+	let invocation = Invocation {
+		action: "run".into(),
+		..Default::default()
+	};
+	let mut preview = sdk::LocalMessageOutput::<sdk::Output> {
+		output: sdk::Output::default(),
+		local_message: Some(sdk::LocalMessage {
+			channel_id: String::new(),
+			content: "synthetic preview".into(),
+		}),
+	};
+	let encode = |preview: &sdk::LocalMessageOutput| -> Output {
+		serde_json::from_value(serde_json::to_value(preview).unwrap()).unwrap()
+	};
+	let output = encode(&preview);
+	output.validate(&manifest, &invocation).unwrap();
+	assert_eq!(output.local_message.as_ref().unwrap().channel_id, "");
+	assert!(
+		output
+			.validate(&test_manifest(vec![]), &invocation)
+			.is_err()
+	);
+	manifest.actions[0].surface = Surface::MessageEvent;
+	assert!(output.validate(&manifest, &invocation).is_err());
+	manifest.actions[0].surface = Surface::Panel;
+	preview.local_message.as_mut().unwrap().content = "x".repeat(sdk::MAX_LOCAL_MESSAGE_BYTES + 1);
+	assert!(matches!(
+		encode(&preview).validate(&manifest, &invocation),
+		Err(Error::Limit)
+	));
+}
+
+#[test]
+fn message_alternatives_and_shown_require_the_same_grant() {
+	let mut manifest = test_manifest(vec![
+		Capability::MessageEvents,
+		Capability::MessageAlternatives,
+	]);
+	manifest.actions[0].surface = Surface::MessageEvent;
+	let input = Invocation {
+		action: "run".into(),
+		message_event: Some(Box::new(MessageEvent {
+			kind: MessageEventKind::Shown,
+			channel_id: "10".into(),
+			message_id: "20".into(),
+			author_id: Some("30".into()),
+			content: Some("Original".into()),
+		})),
+		..Default::default()
+	};
+	let item = sdk::MessageAlternative {
+		channel_id: "10".into(),
+		message_id: "20".into(),
+		text: "Alternative".into(),
+		note: "Synthetic translation".into(),
+		show: true,
+	};
+	let wire = sdk::MessageAlternativesOutput {
+		output: sdk::Output::default(),
+		alternatives: vec![item],
+	};
+	let mut output: Output = serde_json::from_value(serde_json::to_value(wire).unwrap()).unwrap();
+	input.validate(&manifest).unwrap();
+	output.validate(&manifest, &input).unwrap();
+	let original = output.alternatives[0].clone();
+	output.alternatives.resize(MAX_ALTERNATIVES + 1, original);
+	assert!(output.validate(&manifest, &input).is_err());
+	output.alternatives.truncate(1);
+	output.alternatives[0].message_id = "21".into();
+	assert!(matches!(
+		output.validate(&manifest, &input),
+		Err(Error::Invalid)
+	));
+	output.alternatives[0].message_id = "20".into();
+	manifest
+		.capabilities
+		.retain(|cap| *cap != Capability::MessageAlternatives);
+	assert!(input.validate(&manifest).is_err());
+	assert!(output.validate(&manifest, &input).is_err());
+}
+
+/// The draft surface requires both grants and cannot turn passive status into a host action.
+#[test]
+fn composer_status_uses_a_read_only_granted_draft_hook() {
+	let mut manifest = test_manifest(vec![Capability::Composer, Capability::ComposerStatus]);
+	manifest.actions[0].surface = Surface::Draft;
+	manifest.validate().unwrap();
+	let input = Invocation {
+		action: "run".into(),
+		composer: Some("synthetic draft".into()),
+		hook: Some(Hook::Draft),
+		..Default::default()
+	};
+	input.validate(&manifest).unwrap();
+	let sdk_input: sdk::HookInvocation =
+		serde_json::from_value(serde_json::to_value(&input).unwrap()).unwrap();
+	assert_eq!(sdk_input.hook, Some(sdk::Hook::Draft));
+	assert_eq!(
+		sdk_input.invocation.composer.as_deref(),
+		Some("synthetic draft")
+	);
+	let wire = sdk::ComposerStatusOutput {
+		composer_status: Some("15 characters".into()),
+	};
+	let mut output: Output = serde_json::from_value(serde_json::to_value(wire).unwrap()).unwrap();
+	output.validate(&manifest, &input).unwrap();
+	output.replacement = Some("must not replace".into());
+	assert!(output.validate(&manifest, &input).is_err());
+	manifest
+		.capabilities
+		.retain(|cap| *cap != Capability::ComposerStatus);
+	assert!(manifest.validate().is_err());
 }
 
 fn snapshot() -> AppSnapshot {
@@ -605,6 +739,12 @@ fn app_events_are_unique_granted_and_have_no_direct_conversation_context() {
 		id: "second".into(),
 		label: "Second".into(),
 		surface: Surface::AppEvent,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	});
 	assert!(manifest.validate().is_err());
 	manifest.actions.pop();
@@ -906,26 +1046,48 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 		serde_json::from_value(serde_json::json!({"action":"run"})).unwrap();
 	assert!(old.host.is_none());
 	let caps = HostInfo::current().capabilities.to_vec();
-	// Connection plugins cannot combine account grants or reactive surfaces.
-	let mut supported = test_manifest(
-		caps.iter()
-			.copied()
-			.filter(|cap| *cap != Capability::ApiProxy)
-			.collect(),
-	);
+	let mut supported = test_manifest(caps.clone());
 	supported.actions.push(Action {
 		id: "events".into(),
 		label: "Events".into(),
 		surface: Surface::AppEvent,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	});
 	supported.validate().unwrap();
 	assert!(host.supports("rich_presence"));
-	assert!(host.supports("api_proxy"));
-	assert_eq!(caps.len(), 58);
+	// The retired REST proxy capability and output are rejected, so installed copies cannot route.
+	assert!(!host.supports("api_proxy"));
+	assert!(serde_json::from_str::<Capability>(r#""api_proxy""#).is_err());
+	assert!(serde_json::from_str::<Output>(r#"{"api_proxy":{"mode":"direct"}}"#).is_err());
+	// A catalog cached before the removal still lists the plugin; the other entries survive.
+	let mut catalog: serde_json::Value =
+		serde_json::from_str(include_str!("../../../extensions/catalog.json")).unwrap();
+	let entries = catalog["entries"].as_array_mut().unwrap();
+	let total = entries.len();
+	let mut retired = entries[0].clone();
+	retired["manifest"]["id"] = "api-proxy".into();
+	retired["manifest"]["capabilities"] = serde_json::json!(["api_proxy", "storage"]);
+	entries.push(retired);
+	let parsed = parse_catalog(&serde_json::to_vec(&catalog).unwrap()).unwrap();
+	assert_eq!(parsed.entries.len(), total);
+	assert!(host.supports("local_messages"));
+	assert!(host.supports("background_effects"));
+	assert!(host.supports("message_alternatives"));
+	assert!(host.supports("composer_status"));
 	assert_eq!(HostInfo::current().app_events.len(), 21);
-	assert_eq!(std::collections::BTreeSet::from_iter(caps).len(), 58);
+	assert_eq!(
+		caps.iter().collect::<std::collections::BTreeSet<_>>().len(),
+		caps.len()
+	);
 }
 
+/// Checks that every app action round-trips between the SDK and the host, needs its capability,
+/// and is accepted only as one proposal from a foreground action.
 #[test]
 fn app_actions_round_trip_and_require_foreground_granted_confirmation() {
 	let actions = [
@@ -952,6 +1114,7 @@ fn app_actions_round_trip_and_require_foreground_granted_confirmation() {
 		r#"{"type":"set_channel_mute","channel_id":"2","duration_seconds":3600}"#,
 		r#"{"type":"set_channel_notifications","channel_id":"2","level":2}"#,
 		r#"{"type":"set_guild_hide_muted","guild_id":"4","hide":true}"#,
+		r#"{"type":"set_server_notifications","guild_id":"4","level":1,"muted":null,"suppress_everyone":true,"suppress_roles":true}"#,
 		r#"{"type":"create_channel","guild_id":"4","name":"general","kind":"text"}"#,
 		r#"{"type":"create_category","guild_id":"4","name":"Topics"}"#,
 		r#"{"type":"duplicate_channel","channel_id":"2","name":"general-copy"}"#,
@@ -1175,6 +1338,12 @@ fn tracked_actions_and_extended_inputs_preserve_v1_wire_compatibility() {
 		id: "events".into(),
 		label: "Events".into(),
 		surface: Surface::AppEvent,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	});
 	manifest.validate().unwrap();
 	let effect = HostEffect::TrackedAppAction {

@@ -137,6 +137,35 @@ impl Candidate {
 	}
 }
 
+/// Returns the current, public text of an ordinary message in the active timeline.
+pub fn loaded_text(state: &State, id: Id) -> Option<&Message> {
+	let message = state.timeline.get(id)?;
+	(state.selected == Some(message.channel)
+		&& public(message)
+		&& !state.timeline.is_deleted(id)
+		&& matches!(message.kind, 0 | 19)
+		&& !message.forwarded
+		&& message.author.id.0 != 0
+		&& !message.content.is_empty()
+		&& message.content.len() <= MAX_EVENT_CONTENT_BYTES)
+		.then_some(message)
+}
+
+/// Reports a visible loaded text message without exposing private responses.
+pub fn shown(state: &State, id: Id) -> Option<MessageEvent> {
+	if !available(state) {
+		return None;
+	}
+	let message = loaded_text(state, id)?;
+	Some(MessageEvent {
+		kind: MessageEventKind::Shown,
+		channel_id: message.channel.to_string(),
+		message_id: id.to_string(),
+		author_id: Some(message.author.id.to_string()),
+		content: Some(message.content.clone()),
+	})
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;

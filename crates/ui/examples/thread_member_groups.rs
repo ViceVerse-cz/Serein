@@ -65,6 +65,7 @@ fn main() {
 						name: "Spotify".into(),
 						details: Some("Synthetic track".into()),
 						state: Some("Synthetic artist".into()),
+						large_text: None,
 						image: None,
 						small_image: None,
 						started_at: None,

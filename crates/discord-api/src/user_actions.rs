@@ -89,7 +89,8 @@ impl DiscordApi {
 			|| channel.guild.is_some()
 			|| channel.kind != 3
 			|| channel.recipients.len() > client_core::user_actions::MAX_GROUP_RECIPIENTS
-			|| !named || channel.recipients.iter().any(|entry| entry.webhook)
+			|| !named
+			|| channel.recipients.iter().any(|entry| entry.webhook)
 		{
 			return Err(Failure::Ambiguous);
 		}

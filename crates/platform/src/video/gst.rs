@@ -128,6 +128,7 @@ impl Decoder {
 				.build(),
 		);
 		let decodebin = make("decodebin")?;
+		skip_nvidia_decoders(&decodebin);
 		pipeline
 			.add_many([appsrc.upcast_ref::<gst::Element>(), &decodebin])
 			.map_err(|_| UNSUPPORTED)?;
@@ -382,6 +383,28 @@ fn make(name: &str) -> Result<gst::Element, &'static str> {
 	gst::ElementFactory::make(name)
 		.build()
 		.map_err(|_| UNSUPPORTED)
+}
+
+fn skips_decoder(factory: &gst::ElementFactory) -> bool {
+	factory.has_type(gst::ElementFactoryType::DECODER)
+		&& factory
+			.plugin_name()
+			.is_some_and(|plugin| plugin == "nvcodec")
+}
+
+fn skip_nvidia_decoders(decodebin: &gst::Element) {
+	let Some(results) = gst::glib::Type::from_name("GstAutoplugSelectResult")
+		.and_then(gst::glib::EnumClass::with_type)
+	else {
+		return;
+	};
+	decodebin.connect("autoplug-select", false, move |args| {
+		let skip = args
+			.get(3)
+			.and_then(|value| value.get::<gst::ElementFactory>().ok())
+			.is_some_and(|factory| skips_decoder(&factory));
+		results.to_value_by_nick(if skip { "skip" } else { "try" })
+	});
 }
 
 /// Create, add and link a branch behind a freshly exposed decodebin pad.
@@ -811,6 +834,34 @@ mod tests {
 		assert!(
 			dropped.load(Ordering::Acquire),
 			"dropped decoder leaked its pipeline"
+		);
+	}
+
+	#[test]
+	fn attachments_decode_without_nvidia_hardware_decoders() {
+		gst::init().unwrap();
+		if let Some(factory) = gst::ElementFactory::find("nvh264dec") {
+			assert!(skips_decoder(&factory));
+		}
+		let mut decoder = Decoder::open(Box::new(std::io::Cursor::new(FIXTURE))).unwrap();
+		let started = std::time::Instant::now();
+		while !matches!(decoder.poll_video().unwrap(), Poll::Ready(Some(_))) {
+			assert!(started.elapsed().as_secs() < 20, "no H.264 picture decoded");
+			std::thread::sleep(std::time::Duration::from_millis(1));
+		}
+		let mut decoders = Vec::new();
+		let mut elements = decoder.pipeline.iterate_recurse();
+		while let Ok(Some(element)) = elements.next() {
+			if let Some(factory) = element.factory()
+				&& factory.has_type(gst::ElementFactoryType::DECODER)
+			{
+				decoders.push(factory.name().to_string());
+			}
+		}
+		assert!(!decoders.is_empty());
+		assert!(
+			decoders.iter().all(|name| !name.starts_with("nv")),
+			"{decoders:?}"
 		);
 	}
 

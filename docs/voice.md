@@ -34,7 +34,9 @@ unofficial and live-unverified. The offline debug check is
 The Audio menu provides saved Microphone gain and Speaker volume controls from 0% to
 200%, initially 100%. Reset levels restores both to 100%. Changes apply to the active call
 without reopening devices and survive restart/logout through device preferences. Demo edits
-remain session-only. Zero silences that signal; values above 100% boost and may clip.
+remain session-only. Zero silences that signal; values above 100% boost. Microphone gain
+above 100% may clip. Speaker volume is applied to call and stream audio before the playback
+limiter described below; the microphone test applies it on the audio worker.
 These are software levels, not system mixer settings or automatic gain control. Existing mute,
 deafen, push-to-talk, permission and encrypted-readiness gates continue taking precedence.
 Opening settings or changing a level never starts a call or opens a microphone.
@@ -47,8 +49,17 @@ the received signal. Screen-share audio has its own mix and is unaffected. Overr
 in device preferences and restored before the first UI frame,
 so they carry across calls, device changes, restart and logout. Demo edits remain session-only.
 At most 64 custom levels are retained; a full table replaces its first retained entry.
-Nothing is sent to Discord. Boosting may clip; physical listening and
-native slider interaction remain unverified.
+Nothing is sent to Discord. User and stream volume follow the curve of Discord's
+`@discordapp/perceptual` package: 0–100% spans −50 to 0 dB and 100–200% adds up to +6 dB, so
+200% is about twice the amplitude and 50% is −25 dB. Volume changes glide across one 20 ms
+frame instead of stepping. Boosted or simultaneous voices may sum past full scale, so the mixed
+call and stream frame passes a peak limiter instead of a per-sample clamp: it looks 1 ms ahead,
+keeps every sample under −0.2 dBFS, interpolates gain within each 1 ms block, recovers over
+about 80 ms and fades the delayed millisecond out when playback stops. Each frame records who
+owns that delayed millisecond, so when a watched stream rekeys, playback drops only that stream's
+samples and keeps call audio. Turning stream volume to 0% fades the playing frame out before
+the stream stops. Signals that stay below the ceiling pass unchanged apart from the 1 ms delay. Physical listening and native slider
+interaction remain unverified.
 
 Guild voice participant menus also offer **Server mute / Server unmute**, **Move to**,
 and **Disconnect** when the account has the corresponding channel permissions.
@@ -60,7 +71,7 @@ existing single outstanding administration request and bounded REST response. Fa
 remain visible in the status bar. Live participant state continues to come from Gateway
 events; offline fixtures simulate those events locally. Live moderation remains unverified.
 
-Device-free tests cover gain, clipping, invalid PCM, independent live changes and gates. Actual
+Device-free tests cover gain, limiting, volume ramps, invalid PCM, independent live changes and gates. Actual
 gain perception, microphone/speaker hardware, native slider interaction and callback latency
 remain unverified. Owner-controlled live checks should include 0/100/200% on each control,
 Reset levels, mute/deafen/PTT precedence and changing devices while custom levels are selected.
@@ -235,6 +246,11 @@ Actual stream failure still uses bounded recovery and creates a replacement host
 This addresses a device-restart path consistent with issue #569's repeated audio
 resets; the reporter's Linux/PipeWire call still requires a live retest.
 
+A call that never opened audio retries its devices for about six seconds before it
+reports a failure, so a device that is briefly invalidated — a headset reconnecting, a
+monitor waking — no longer ends the call. The retry window is measured on the worker
+itself: interface wake-ups for unrelated settings cannot shorten it.
+
 A voice-server crash (WebSocket close 4015) uses the existing two-attempt resume budget,
 retaining the UDP connection, acknowledged signaling cursor and encrypted group. Terminal
 closes, including 4014, still require an explicit new call. Bounded proposals arriving before
@@ -264,6 +280,10 @@ SPEAK prepares input under the current encryption and mute/PTT gates; mute/PTT a
 reopen devices. Lost VIEW_CHANNEL drops the stored roster and hides participant rows, including
 when no call is active; late updates cannot repopulate an inaccessible channel.
 
+
+For both Go Live sending and viewing, UDP discovery retries on the same socket
+at most once per second while waiting for a reply. The handshake retains its
+eight-second discovery deadline.
 
 ## Stream lag and viewer timeouts (October 3, 2026)
 
@@ -304,6 +324,11 @@ choosing a converted format solely by enumeration order. Speaker-open errors
 distinguish busy, disconnected, unsupported-format and permission failures when
 the audio backend identifies them. This fast local change still needs a retry on
 an affected Windows device; it does not establish that every reported failure is fixed.
+
+Call UDP discovery resends the request on the same socket once per second while
+waiting for a reply. It stops on the first valid response or at the existing
+eight-second discovery deadline. The optional diagnostic log records when the
+voice transport is ready and the specific error if its unconfirmed negotiation fails.
 
 Call progress distinguishes requesting allocation, connecting to the voice server, checking the
 UDP network path, securing audio, and opening audio devices. Negotiation errors identify the
@@ -431,11 +456,18 @@ The offline echo example also checks alternating two-frame/no-frame arrivals
 and mute/stall flushing; physical cutout resolution still needs a listening check.
 
 Speaking indicators use post-processing outgoing microphone audio and each remote
-participant's decoded playout audio. Local activity follows the configured sensitivity,
-or −70 dBFS for an open microphone; remote activity retains its display-only −45 dBFS
-threshold. Both hold for 200 ms. These detect sound, not speech. Activity snapshots
-contain at most 64 IDs (512 bytes), update at most ten times per second, and replace
-the previous value rather than queueing UI events. Mute, deafen, permission and call
+participant's decoded playout audio. In Voice Activity mode, local activity follows the
+configured sensitivity, or −70 dBFS for an open microphone; remote activity retains its
+display-only −45 dBFS threshold. Both hold for 200 ms. These detect sound, not speech.
+While Push to Talk is held and the microphone is eligible to transmit, the local indicator
+also lights immediately, even in silence, like the official client. It follows the
+effective transmission state, so the existing release delay keeps it lit until
+transmission ends and mute, deafen, server mute/deafen, missing SPEAK, push-to-mute, an
+unavailable microphone or an inactive call keep it off. This is local presentation only:
+it generates no synthetic audio and changes no outgoing speaking notification, which
+already reflects transmission; remote participant indicators stay audio-based. Activity
+snapshots contain at most 64 IDs (512 bytes), update at most ten times per second, and
+replace the previous value rather than queueing UI events. Mute, deafen, permission and call
 lifecycle gates hide ineligible activity, including while alone.
 
 ## Input profiles and noise suppression
@@ -503,7 +535,7 @@ In a connected call, select **Share your screen**, choose a display/window, then
 
 Starting this device's share plays Discord's screen-share cue. Selecting **Stop sharing** plays the stop cue. Ending the share by leaving the call or logging out does not. The single screen-share sound switch governs both cues.
 
-Like Discord, the quality row offers every choice, smallest first: 480p (854×480), 720p (1280×720), 1080p (1920×1080), 1440p (2560×1440), 2160p (3840×2160), and Source. A preset is an upper bound: a source that fits inside it keeps its native size, rounded down to even pixels, and is never upscaled; a larger source is scaled into the preset. Source is the native size, limited to 3840×2160. The Linux portal picks its display only after Share, so the choice is sent as a bound and the capture worker narrows it to the picked stream's pixel size. The portal's optional `size` is only a first guess, because it is in logical coordinates and xdg-desktop-portal-hyprland omits it; the `pipewiresrc` negotiated caps decide, and the worker reopens the same encoder at the fitted size. A shared window that is resized is re-fitted once its new size holds for 500 ms, so a smaller window is not upscaled. An encoder that fails on the provisional bound before the size is known is retried at the fitted size rather than skipped. Other sources of unknown size (the macOS picker, the whole X11 desktop) keep 1080p, 720p, and 480p without Source. Frame rate is 15, 30, or 60. 90 and 120 appear only when that monitor's refresh rate is at least 90 Hz or 120 Hz. Windows reads the refresh rate with the current display mode. macOS and the Linux portal do not report it, so those paths keep 15/30/60.
+Like Discord, the quality row offers every choice, smallest first: 480p (854×480), 720p (1280×720), 1080p (1920×1080), 1440p (2560×1440), 2160p (3840×2160), and Source. A preset is an upper bound: a source that fits inside it keeps its native size, rounded down to even pixels, and is never upscaled; a larger source is scaled into the preset. Source is the native size, limited to 3840×2160. The Linux portal picks its display only after Share, so the choice is sent as a bound and the capture worker narrows it to the picked stream's pixel size. The portal's optional `size` is only a first guess, because it is in logical coordinates and xdg-desktop-portal-hyprland omits it; the `pipewiresrc` negotiated caps decide, and the worker reopens the same encoder at the fitted size. A shared window that is resized is re-fitted once its new size holds for 500 ms, so a smaller window is not upscaled. An encoder that fails on the provisional bound before the size is known is retried at the fitted size rather than skipped. Other sources of unknown size (the macOS picker, the X11 desktop without XRandR) keep 1080p, 720p, and 480p without Source. Frame rate is 15, 30, or 60. 90 and 120 appear only when that monitor's refresh rate is at least 90 Hz or 120 Hz. Windows reads the refresh rate with the current display mode. macOS and the Linux portal do not report it, so those paths keep 15/30/60.
 
 Target bitrate is 2 Mbps at 480p, 4 Mbps at 720p, and 8 Mbps at 1080p for 15 and 30 fps. 60 fps doubles that, 90 fps triples it, and 120 fps quadruples it, with a ceiling of 16 Mbps. Above 1080p the 8 Mbps base scales with pixel count, up to 12 Mbps before the frame-rate multiplier; 2160p uses a 16 Mbps base. Encoder support for these sizes depends on the installed hardware and plugins, and the software fallback costs substantially more CPU.
 
@@ -533,7 +565,7 @@ setting in the share dialog and the diagnostic log records the reason. The Windo
 permission applies to the exact executable path, so a build run from a new folder can be
 refused even when an installed copy was already allowed.
 
-Source discovery alone does not start streaming. Closing or minimizing a selected source may pause frames or end capture, according to the native API. The initial Windows adapter accepts source dimensions up to 3840×2160. Changes to screen-server metadata, lost video permission, leaving the call and logout stop sharing. The sender never starts itself after reconnection.
+Source discovery alone does not start streaming. Closing or minimizing a selected source may pause frames or end capture, according to the native API. Windows accepts source dimensions up to 7680×4320 and scales a picture over the 3840×2160 sharing budget into the selected quality as it captures it, so a display above 4K, a window spanning two displays, or a 4K window whose border and title bar push its rectangle past the budget still shares. Changes to screen-server metadata, lost video permission, leaving the call and logout stop sharing. The sender never starts itself after reconnection.
 
 Windows capture requests border removal when the native `IsBorderRequired` API is
 supported (Windows 11), and keeps the system's default border on Windows 10 builds
@@ -582,9 +614,11 @@ GPU buffers stay native where driver/plugin
 negotiation permits; zero-copy is not guaranteed, especially across GPUs. Local preview
 matches the shared picture size and the chosen frame rate. It pauses when the window is unfocused, minimized, or showing another channel, and the tile then shows a paused-preview message. Focusing that window again shows the retained frame without waiting for another capture event.
 The system picker requires a ScreenCast-capable portal backend. Native X11 sessions
-also offer an explicit “Entire X11 desktop · all monitors · no portal” source using
-GStreamer's `ximagesrc` (Good plugins). This shares the whole desktop, not an individual
-window; cancelling or failing the portal never selects it automatically. The existing
+also offer each monitor reported by XRandR, plus all monitors together, using
+GStreamer's `ximagesrc` (Good plugins) cropped to the monitor. Without XRandR the only
+choice is “Entire X11 desktop · all monitors · no portal”. These share a monitor or the
+whole desktop, not an individual window, and skip the NVENC mode that shares a GL
+picture with the preview; cancelling or failing the portal never selects it automatically. The existing
 7680×4320 source caps and bounded encoding/preview queues apply. Native X11 capture
 remains unverified. AV1/H.265 sending is not included.
 
@@ -619,11 +653,13 @@ and audio remain included. macOS retains ScreenCaptureKit's current-process excl
 
 Linux captures individual playback streams through PulseAudio's per-stream monitor API,
 also implemented by PipeWire's PulseAudio server. It excludes Serein and streams whose
-application identity cannot be established; it never falls back to a whole-output monitor
-or microphone. The ScreenCast portal grants video only; audio uses the existing desktop
-audio access, including Flatpak's PulseAudio socket permission. A separate bounded worker
-handles discovery, capture and mixing outside video encoding and rendering. No applications
-are moved between outputs and no virtual device is installed.
+application identity cannot be established. A PipeWire-proxied stream reports the daemon as
+its process, so Serein's own CPAL playback is recognised by the process ID in its client
+name. It never falls back to a whole-output monitor or microphone. The ScreenCast portal
+grants video only; audio uses the existing desktop audio access, including Flatpak's
+PulseAudio socket permission. A separate bounded worker handles discovery, capture and
+mixing outside video encoding and rendering. No applications are moved between outputs and
+no virtual device is installed.
 
 Windows uses native process loopback. Sharing a window captures only that window's
 application; Store app windows belong to ApplicationFrameHost, so they capture like a screen
@@ -718,7 +754,9 @@ the local camera preview for an established call; new camera activation still re
 connected Gateway. Demo mode never requests camera or microphone access.
 
 An explicitly started screen share also shows a separate local tile while alone.
-The worker retains at most one RGBA preview at the captured size, up to 3840×2160
+The worker retains at most one RGBA preview at the captured picture size, which is the
+source size unless the source is over the 3840×2160 budget and is scaled into the selected
+quality, up to 3840×2160
 (33,177,600 bytes), updated at the chosen frame rate while the preview is showing, plus the bounded UI
 texture and upload copy. Color conversion runs on the capture worker and does not
 shrink the picture. Native raw-frame limits still apply; encoding and network

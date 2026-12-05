@@ -192,7 +192,8 @@ impl State {
 		})
 	}
 	pub fn presence_for(&self, user: Id) -> Option<&MemberPresence> {
-		if !self.gateway_connected || !self.known_presence_user(user) {
+		// A saved startup copy shows last known statuses until READY replaces them.
+		if !(self.gateway_connected || self.cached_startup) || !self.known_presence_user(user) {
 			return None;
 		}
 		self.direct_presences.iter().find(|p| p.user == user)
@@ -224,6 +225,16 @@ impl State {
 	fn apply_presence(&mut self, updates: &[Update], shared: bool) {
 		if !self.gateway_connected {
 			return;
+		}
+		// A live presence replaces a saved status whole, rather than merging into it.
+		if !self.saved_presences.is_empty() {
+			for update in updates {
+				if self.saved_presences.remove(&update.user) {
+					self.direct_presences
+						.retain(|presence| presence.user != update.user);
+					self.direct_presence_bytes = None;
+				}
+			}
 		}
 		if updates.len() > 100 {
 			self.direct_presence_lossy = true;
@@ -422,6 +433,7 @@ impl State {
 		}
 	}
 	pub(crate) fn clear_direct_presences(&mut self) {
+		self.saved_presences.clear();
 		if self.direct_presences.iter().any(online) {
 			self.direct_presence_epoch = self.direct_presence_epoch.wrapping_add(1);
 		}
@@ -441,7 +453,8 @@ impl State {
 			|| !self.can_view(channel)
 			|| !self.channels.iter().any(|known| {
 				known.id == channel && known.guild == Some(guild) && known.supports_text()
-			}) || updates.len() > 100
+			})
+			|| updates.len() > 100
 			|| updates.iter().enumerate().any(|(index, update)| {
 				!update.valid()
 					|| updates[..index]
@@ -540,6 +553,7 @@ mod tests {
 			}],
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: Some(Id(10)),
@@ -634,6 +648,7 @@ mod tests {
 			name: "osu!".into(),
 			details: Some("Playing a map".into()),
 			state: None,
+			large_text: None,
 			image: None,
 			small_image: None,
 			ends_at: None,
@@ -1034,7 +1049,8 @@ mod tests {
 						_ => None,
 					})
 					.map(Member::bytes)
-					.sum::<usize>() <= 128 * 1024
+					.sum::<usize>()
+					<= 128 * 1024
 			);
 		}
 		{
@@ -1381,6 +1397,7 @@ mod tests {
 			name: "Synthetic game".into(),
 			details: Some("In a match".into()),
 			state: None,
+			large_text: None,
 			image: None,
 			small_image: None,
 			ends_at: None,
@@ -1466,7 +1483,8 @@ mod tests {
 					.direct_presences
 					.iter()
 					.map(MemberPresence::heap_bytes)
-					.sum::<usize>() + state.direct_presences.capacity() * size_of::<MemberPresence>()
+					.sum::<usize>()
+					+ state.direct_presences.capacity() * size_of::<MemberPresence>()
 					<= MAX_DIRECT_PRESENCE_BYTES
 			);
 			assert!(state.presence_for(Id(2)).is_none());
@@ -1504,6 +1522,7 @@ mod tests {
 			name: "\u{1f642}".repeat(128),
 			details: Some("\u{1f642}".repeat(128)),
 			state: Some("\u{1f642}".repeat(128)),
+			large_text: None,
 			..activity()
 		};
 		let large = direct_update(

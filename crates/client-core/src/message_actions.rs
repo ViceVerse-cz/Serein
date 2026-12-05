@@ -185,7 +185,8 @@ impl State {
 				.pins
 				.values()
 				.filter(|p| p.pending)
-				.count() >= 8
+				.count()
+				>= 8
 		{
 			self.status = "Wait for the previous pin action to finish";
 			return None;

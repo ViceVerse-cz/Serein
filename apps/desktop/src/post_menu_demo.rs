@@ -51,6 +51,7 @@ pub fn check_sidebar() {
 			threads: vec![post.clone()],
 			more: true,
 			previews: vec![],
+			pinned: vec![],
 		}),
 	);
 	assert!(sidebar.posts.error.is_none());
@@ -69,6 +70,7 @@ pub fn check_sidebar() {
 			threads: vec![],
 			more: false,
 			previews: vec![],
+			pinned: vec![],
 		}),
 	);
 	assert!(sidebar.request_sidebar_forum_posts(post.guild).is_none());
@@ -252,7 +254,7 @@ pub fn check() {
 		.latest
 		.as_ref()
 		.unwrap();
-	let author_id = latest_summary.author_id;
+	let author_id = latest_summary.user.id;
 	let webhook = latest_summary.webhook;
 	let author_roles = latest_summary.roles.clone();
 	assert_eq!(
@@ -329,7 +331,17 @@ pub fn check() {
 		latest: Some(model::forum::Latest {
 			id: latest,
 			channel: post.id,
-			author_id: Id(987654321),
+			user: model::User {
+				kind: Default::default(),
+				webhook: false,
+				id: Id(987654321),
+				name: "Synthetic".into(),
+				username: None,
+				avatar: None,
+				discriminator: 0,
+				primary_guild: None,
+				cosmetics: None,
+			},
 			author: "Synthetic".into(),
 			roles: vec![],
 			webhook: false,

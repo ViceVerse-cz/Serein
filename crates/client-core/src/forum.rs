@@ -25,7 +25,12 @@ pub struct Posts {
 	summary_request: u64,
 	summary_pending: Option<u64>,
 	// At most 200 starter previews, bounded like the summaries they sit beside.
-	previews: std::collections::BTreeMap<Id, model::forum::Starter>,
+	pub(crate) previews: std::collections::BTreeMap<Id, model::forum::Starter>,
+	/// The one in-flight toggle of a post card's reaction: post, request and the list before it.
+	pub(crate) reaction_write: Option<(Id, u64, Vec<model::Reaction>)>,
+	// At most 200 posts whose pin the gateway reported while a page was loading. That pin is
+	// newer than the page, so the page must not overwrite it.
+	pub(crate) pin_updates: std::collections::BTreeSet<Id>,
 	pub parent: Option<Id>,
 	pub request: u64,
 	pub loading: bool,
@@ -44,6 +49,7 @@ impl Posts {
 		self.summaries.clear();
 		self.summary_pending = None;
 		self.previews.clear();
+		self.reaction_write = None;
 	}
 
 	/// Remember what a post card shows of its starter; fixtures seed theirs the same way.
@@ -239,15 +245,26 @@ impl State {
 			.is_some_and(|c| c.guild.is_some() && matches!(c.kind, 15 | 16))
 	}
 
-	/// Loaded posts of a forum: active threads the gateway delivered, newest activity first.
+	/// Loaded posts of a forum: active threads the gateway delivered, pinned posts first,
+	/// then newest activity first.
 	pub fn forum_posts(&self, parent: Id) -> Vec<&Channel> {
 		let mut posts: Vec<_> = self
 			.channels
 			.iter()
 			.filter(|c| c.parent_id == Some(parent) && matches!(c.kind, 11 | 12))
 			.collect();
-		posts.sort_by_key(|c| std::cmp::Reverse(c.last_message.unwrap_or(c.id)));
+		posts.sort_by_key(|c| {
+			(
+				!self.post_pinned(c.id),
+				std::cmp::Reverse(c.last_message.unwrap_or(c.id)),
+			)
+		});
 		posts
+	}
+
+	/// Pinned to the top of its forum, whatever the list's sort order.
+	pub fn post_pinned(&self, post: Id) -> bool {
+		self.thread_info.get(&post).is_some_and(|info| info.pinned)
 	}
 
 	/// Is one post unread on its card? An opened post follows its own read row. A post the
@@ -431,6 +448,7 @@ impl State {
 		self.posts.parent = Some(parent);
 		self.posts.loading = true;
 		self.posts.error = None;
+		self.posts.pin_updates.clear();
 		if !more {
 			self.posts.loaded = 0;
 			self.posts.more = false;
@@ -495,7 +513,13 @@ impl State {
 		}
 		// Every returned row advances the offset, even one this state already knew.
 		let returned = page.threads.len();
+		let pinned = page.pinned;
+		let pin_updates = std::mem::take(&mut self.posts.pin_updates);
 		for post in page.threads {
+			// Each row states its flags, so a post missing from `pinned` was unpinned. A pin
+			// the gateway reported during this request is newer and wins.
+			let pin =
+				(!pin_updates.contains(&post.id)).then_some((post.id, pinned.contains(&post.id)));
 			if let Some(index) = self.channel_index(post.id) {
 				let existing = &self.channels[index];
 				if existing.parent_id == Some(parent) && existing.guild == Some(guild) {
@@ -516,6 +540,9 @@ impl State {
 					existing.name = post.name;
 					existing.tags = post.tags;
 					self.set_navigation_bytes(bytes);
+					if let Some((id, value)) = pin {
+						self.thread_info.entry(id).or_default().pinned = value;
+					}
 				}
 				continue;
 			}
@@ -530,6 +557,9 @@ impl State {
 			}
 			self.channels.push(post);
 			self.invalidate_navigation();
+			if let Some((id, value)) = pin {
+				self.thread_info.entry(id).or_default().pinned = value;
+			}
 		}
 		self.posts.loaded = self.posts.loaded.saturating_add(returned);
 		self.posts.fetched = true;
@@ -683,6 +713,7 @@ mod tests {
 	fn channel(id: u64, parent: Option<Id>, kind: u8) -> Channel {
 		Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: Some(Id(1)),
@@ -784,6 +815,119 @@ mod tests {
 	}
 
 	#[test]
+	fn card_reaction_toggles_at_once_and_restores_when_discord_rejects_it() {
+		use crate::reactions::{Command as ReactionCommand, Event as ReactionEvent};
+		let mut state = state();
+		state.selected = Some(Id(20));
+		let emoji = model::ReactionEmoji {
+			id: None,
+			name: Some("👍".into()),
+		};
+		state.posts.remember_preview(
+			Id(21),
+			model::forum::Starter {
+				image: None,
+				reactions: vec![model::Reaction {
+					emoji: emoji.clone(),
+					count: 2,
+					me: false,
+					me_burst: false,
+				}],
+			},
+		);
+		let shown = |state: &State| {
+			let reaction = state.post_reaction(state.channel(Id(21)).unwrap()).unwrap();
+			(reaction.count, reaction.me)
+		};
+		let delta = |user, add| {
+			Event::Reactions(ReactionEvent::Delta {
+				channel: Id(21),
+				message: Id(21),
+				user: Id(user),
+				emoji: emoji.clone(),
+				add,
+				burst: false,
+			})
+		};
+		let apply = |state: &mut State, event| {
+			state.apply(Envelope {
+				generation: state.generation,
+				event,
+			})
+		};
+		let Some(Command::Reactions(ReactionCommand::Set {
+			channel: Id(21),
+			message: Id(21),
+			add: true,
+			request,
+			..
+		})) = state.toggle_post_reaction(Id(21))
+		else {
+			panic!("the starter message of the post is reacted to");
+		};
+		assert_eq!(shown(&state), (3, true));
+		assert!(
+			!state.can_toggle_post_reaction(state.channel(Id(21)).unwrap()),
+			"one write at a time"
+		);
+		// Our own echo is not counted twice; someone else's reaction still is.
+		apply(&mut state, delta(2, true));
+		apply(&mut state, delta(9, true));
+		assert_eq!(shown(&state), (4, true));
+		apply(
+			&mut state,
+			Event::Reactions(ReactionEvent::Written {
+				channel: Id(21),
+				message: Id(21),
+				request,
+				result: Err(crate::auth::Failure::Forbidden),
+			}),
+		);
+		assert_eq!(
+			shown(&state),
+			(4, true),
+			"the echo proved the add landed, so rejection restores that"
+		);
+		let mut state = self::state();
+		state.posts.remember_preview(
+			Id(21),
+			model::forum::Starter {
+				image: None,
+				reactions: vec![model::Reaction {
+					emoji: emoji.clone(),
+					count: 1,
+					me: true,
+					me_burst: false,
+				}],
+			},
+		);
+		let Some(Command::Reactions(ReactionCommand::Set {
+			add: false,
+			request,
+			..
+		})) = state.toggle_post_reaction(Id(21))
+		else {
+			panic!("an own reaction is removed");
+		};
+		assert!(
+			state
+				.post_reaction(state.channel(Id(21)).unwrap())
+				.is_none()
+		);
+		apply(
+			&mut state,
+			Event::Reactions(ReactionEvent::Written {
+				channel: Id(21),
+				message: Id(21),
+				request,
+				result: Err(crate::auth::Failure::Network),
+			}),
+		);
+		assert_eq!(shown(&state), (1, true), "a rejected removal comes back");
+		assert!(state.can_toggle_post_reaction(state.channel(Id(21)).unwrap()));
+	}
+
+	#[test]
 	fn an_empty_first_forum_page_is_not_refetched_every_frame() {
 		let mut state = state();
 		state.request_forum_posts(Id(20), false).unwrap();
@@ -795,6 +939,7 @@ mod tests {
 				threads: Vec::new(),
 				more: false,
 				previews: Vec::new(),
+				pinned: Vec::new(),
 			}),
 		);
 		assert!(state.request_forum_posts(Id(20), false).is_none());
@@ -817,6 +962,7 @@ mod tests {
 					threads: vec![channel(21, Some(Id(20)), 11)],
 					more: true,
 					previews: Vec::new(),
+					pinned: Vec::new(),
 				}),
 			);
 			assert!(matches!(
@@ -858,6 +1004,7 @@ mod tests {
 				threads: vec![post],
 				more: false,
 				previews: Vec::new(),
+				pinned: Vec::new(),
 			}),
 		);
 		assert_eq!(state.navigation_bytes(), expected);
@@ -880,6 +1027,7 @@ mod tests {
 				threads: vec![post],
 				more: true,
 				previews: Vec::new(),
+				pinned: Vec::new(),
 			}),
 		);
 		assert!(state.channel(Id(21)) == Some(&original));
@@ -914,20 +1062,37 @@ mod tests {
 					.collect(),
 				more,
 				previews: Vec::new(),
+				pinned: Vec::new(),
 			};
 			// A stale reply for another request is ignored.
 			state.apply_forum_posts(Id(20), request.wrapping_sub(1), Ok(page(&[30], false)));
 			assert!(state.channels.iter().all(|c| c.id != Id(30)));
-			state.apply_forum_posts(Id(20), request, Ok(page(&[23, 21], true)));
+			// A pinned post leads the list even though its activity is the oldest.
+			let mut first = page(&[23, 21], true);
+			first.pinned = vec![Id(21)];
+			state.apply_forum_posts(Id(20), request, Ok(first));
 			let posts: Vec<_> = state.forum_posts(Id(20)).iter().map(|c| c.id).collect();
-			assert_eq!(posts, vec![Id(22), Id(23), Id(21)]);
+			assert_eq!(posts, vec![Id(21), Id(22), Id(23)]);
 			assert_eq!(state.posts.loaded, 2);
 			let Some(Command::ForumPosts { offset: 2, .. }) =
 				state.request_forum_posts(Id(20), true)
 			else {
 				panic!("the next page continues from the loaded count");
 			};
-			state.apply_forum_posts(Id(20), state.posts.request, Ok(page(&[], false)));
+			// The gateway pins post 23 while this page is in flight. The page is older, so it
+			// must not undo that pin. Post 21, listed again without the flag, was unpinned.
+			state.apply_thread_changes(
+				Some(Id(1)),
+				vec![model::threads::Change {
+					id: Id(23),
+					member: model::Patch::Absent,
+					meta: None,
+					pinned: Some(true),
+				}],
+			);
+			state.apply_forum_posts(Id(20), state.posts.request, Ok(page(&[21, 23], false)));
+			let posts: Vec<_> = state.forum_posts(Id(20)).iter().map(|c| c.id).collect();
+			assert_eq!(posts, vec![Id(23), Id(22), Id(21)]);
 			assert!(!state.posts.more && state.posts.error.is_none());
 			assert!(state.request_forum_posts(Id(20), true).is_none());
 			// A page scoped to another parent or guild never reaches navigation.

@@ -68,6 +68,7 @@ impl Activity {
 			name: "Spotify".into(),
 			details: Some(self.details.clone()),
 			state: Some(self.state.clone()),
+			large_text: self.assets.large_text.clone(),
 			image: self.assets.large_image.as_deref().and_then(image),
 			small_image: None,
 			started_at: self.timestamps.start,

@@ -10,6 +10,7 @@ section-customization = Tùy chỉnh
 page-account = Tài khoản của tôi
 page-profile = Hồ sơ
 page-general = Cài đặt chung
+page-network = Mạng
 page-appearance = Giao diện
 page-chat = Trò chuyện
 page-messaging-permissions = Quyền nhắn tin
@@ -24,6 +25,7 @@ page-themes = Chủ đề giao diện
 description-account = Tài khoản Discord đã đăng nhập trên thiết bị này.
 description-profile = Chọn cách bạn xuất hiện trên Discord.
 description-general = Hoạt động khởi động, cửa sổ và đồ họa trên thiết bị này.
+description-network = Proxy và vượt DPI cho các kết nối riêng của Serein trên thiết bị này.
 description-appearance = Chủ đề, màu sắc, hiệu ứng cửa sổ và bố cục.
 description-chat = Cách hoạt động của tin nhắn, phương tiện, liên kết và thao tác cuộn.
 description-messaging-permissions = Kiểm soát ai có thể liên hệ với bạn và cách lọc tin nhắn.
@@ -96,6 +98,12 @@ your-account = Tài khoản của bạn
 reconnecting = Đang kết nối lại…
 hide-chat = Ẩn trò chuyện
 show-chat = Hiển thị cuộc trò chuyện
+guild-folders-mentions-above = Chuyển đến lượt nhắc chưa đọc ở phía trên
+guild-folders-mentions-below = Chuyển đến lượt nhắc chưa đọc ở phía dưới
+settings-text-sizes = Cỡ chữ
+settings-text-size-chat = Tin nhắn trò chuyện
+settings-text-size-channels = Danh sách kênh
+settings-text-size-members = Danh sách thành viên
 search-conversation = Tìm kiếm cuộc trò chuyện này
 show-member-list = Hiển thị danh sách thành viên
 pinned-messages = Tin nhắn được ghim
@@ -967,6 +975,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = Hoà
 # Context: card_body
 extensions-ui-card-body-open-tool = Mở công cụ
 # Context: card_body
+extensions-ui-card-body-ungrouped = Hiện các mục không theo nhóm
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Đặt các mục của trình cắm trực tiếp trong menu, thanh công cụ tin nhắn và thanh soạn thảo, thay vì nhóm theo tên trong Tiện ích mở rộng hoặc Công cụ.
+# Context: settings
+extensions-ui-plugin-bar-left = Đặt nút soạn thảo của trình cắm bên trái
+# Context: card_body
 extensions-ui-card-body-plugin = Trình cắm
 # Context: card_body
 extensions-ui-card-body-remove = Xóa
@@ -982,8 +996,6 @@ extensions-ui-card-body-update = cập nhật
 extensions-ui-composer-menu-tools = Công cụ
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Cho phép mọi quyền được liệt kê tiếp tục.
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Cho phép tiện ích mở rộng này
 # Context: consent_modal
 extensions-ui-consent-modal-by = bởi
 # Context: consent_modal
@@ -1015,8 +1027,6 @@ extensions-ui-details-modal-capabilities = Khả năng
 # Context: details_modal
 extensions-ui-details-modal-disable = Tắt tiện ích mở rộng
 # Context: details_modal
-extensions-ui-details-modal-enable-to-use-tools = Kích hoạt tiện ích mở rộng này để sử dụng các cài đặt và công cụ của nó.
-# Context: details_modal
 extensions-ui-details-modal-license = Giấy phép
 # Context: details_modal
 extensions-ui-details-modal-no-capabilities = Không có khả năng được yêu cầu.
@@ -1033,22 +1043,63 @@ extensions-ui-details-modal-review-enable = Xem lại và kích hoạt
 # Context: details_modal
 extensions-ui-details-modal-retry-cleanup = Thử lại việc dọn dẹp
 # Context: details_modal
-extensions-ui-details-modal-settings-and-tools = Cài đặt & công cụ
-# Context: details_modal
 extensions-ui-details-modal-version = Phiên bản
+# Context: plugin catalog
+extensions-ui-section-available = Có sẵn
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = Sao chép mã emoji
+# Context: reverse_image_search tweak
+attachments-search-image-with = Tìm hình ảnh bằng
+# Context: plugin settings
+extensions-ui-settings-title = Cài đặt { $name }
+# Context: plugin settings
+extensions-ui-settings-open = Cài đặt
+# Context: plugin settings
+extensions-ui-settings-loading = Đang tải cài đặt…
+# Context: plugin settings
+extensions-ui-settings-failed = Không thể tải các cài đặt này.
+# Context: plugin settings
+extensions-ui-settings-retry = Thử lại
+# Context: plugin settings
+extensions-ui-settings-placement = Vị trí
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = Đã cho phép { $granted }/{ $total }
+# Context: plugin catalog
+extensions-ui-status-disabled = Chưa bật
+# Context: plugin catalog
+extensions-ui-details-modal-information = Thông tin
+# Context: plugin catalog
+extensions-ui-details-modal-size = Kích thước tải xuống
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = Mã nguồn
+# Context: plugin catalog
+extensions-ui-tag-appearance = Giao diện
+# Context: plugin catalog
+extensions-ui-tag-voice = Thoại
+# Context: plugin catalog
+extensions-ui-tag-messages = Tin nhắn
+# Context: plugin catalog
+extensions-ui-tag-composer = Khung soạn tin
+# Context: plugin catalog
+extensions-ui-tag-servers = Máy chủ
+# Context: plugin catalog
+extensions-ui-tag-friends = Bạn bè
+# Context: plugin catalog
+extensions-ui-tag-notifications = Thông báo
+# Context: plugin catalog
+extensions-ui-tag-activity = Hoạt động
+# Context: plugin catalog
+extensions-ui-tag-network = Mạng
+# Context: plugin catalog
+extensions-ui-tag-menus = Menu
+# Context: plugin catalog
+extensions-ui-tag-utility = Tiện ích
 # Context: preview_image
 extensions-ui-preview-image-preview = Xem trước
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Xem bản xem trước
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Đóng bản xem trước
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Bản xem trước của người sáng tạo
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Ví dụ về giao diện tin nhắn đã xóa
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Việc chọn tác phẩm nghệ thuật sẽ gửi nó dưới dạng tệp đính kèm hình ảnh.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Biểu tượng cảm xúc và nhãn dán không có sẵn sẽ quay trở lại tệp đính kèm hình ảnh.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Chưa có tiện ích mở rộng nào
 # Context: settings
@@ -1089,8 +1140,6 @@ extensions-ui-theme-preview-bar-theme-preview = Xem trước chủ đề
 extensions-ui-toolbar-checking-for-packages-and-updates = Kiểm tra các gói và cập nhật
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Xóa tìm kiếm
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Loại bỏ
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Nhập chủ đề…
 # Context: toolbar
@@ -2154,14 +2203,36 @@ profile-edit-show-saved-in-preview = Đã lưu trong bản xem trước
 profile-edit-show-saving-profile = Đang lưu hồ sơ…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = Bạn có những thay đổi chưa được lưu.
+# Context: server_profile
+profile-edit-scope-main = Hồ sơ chính
+profile-edit-scope-server = Hồ sơ theo máy chủ
+profile-edit-server-choose-server = Chọn máy chủ
+profile-edit-server-no-servers = Chưa có máy chủ nào
+profile-edit-server-no-servers-detail = Tham gia một máy chủ để tùy chỉnh hồ sơ theo máy chủ.
+profile-edit-server-nickname = Biệt danh máy chủ
+profile-edit-server-nickname-hint = Để trống để dùng tên hiển thị của bạn.
+profile-edit-server-nickname-no-permission = Bạn không có quyền đổi biệt danh trong máy chủ này.
+profile-edit-server-picture = Ảnh đại diện máy chủ
+profile-edit-server-picture-remove-hint = Ảnh đại diện máy chủ sẽ quay về ảnh chính khi bạn lưu.
+profile-edit-server-pronouns-hint = Để trống để dùng đại từ nhân xưng ở hồ sơ chính.
+profile-edit-server-about-me-hint = Để trống để dùng phần Giới thiệu về tôi chính.
+profile-edit-server-nitro-hint = Ảnh đại diện, đại từ và Giới thiệu riêng theo máy chủ có thể yêu cầu Nitro trên Discord.
+profile-edit-server-loading = Đang tải hồ sơ máy chủ…
+profile-edit-server-reload = Tải lại hồ sơ máy chủ
+profile-edit-server-saving = Đang lưu hồ sơ máy chủ…
+profile-edit-server-saved = Đã lưu hồ sơ máy chủ
+profile-edit-server-reconnect = Kết nối lại để lưu hồ sơ máy chủ của bạn.
+profile-edit-server-invalid = Kiểm tra giới hạn ký tự và xóa ký tự điều khiển. Biệt danh không thể chỉ chứa khoảng trắng.
+profile-edit-server-discard-title = Hủy các thay đổi hồ sơ máy chủ chưa lưu?
+profile-edit-server-discard-detail = Chuyển máy chủ sẽ hủy các chỉnh sửa chưa lưu ở máy chủ hiện tại.
+profile-edit-server-discard-confirm = Hủy & chuyển
+profile-edit-server-discard-cancel = Tiếp tục chỉnh sửa
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
 profiles-activity-card-activity-options = Tùy chọn hoạt động
 # Context: activity_card
 profiles-activity-card-copy-activity = Sao chép hoạt động
-# Context: activity_card
-profiles-activity-card-listening-to-spotify = Nghe Spotify
 # Context: activity_row
 profiles-activity-row-show = Hiển thị
 # Context: activity_verb
@@ -2201,6 +2272,8 @@ profiles-more-menu-copy-webhook-id = Sao chép ID webhook
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Chỉnh sửa biệt danh bạn bè
 # Context: more_menu
+profiles-more-menu-edit-main-profile = Chỉnh sửa hồ sơ chính
+# Context: more_menu
 profiles-more-menu-mute = Tắt thông báo
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Tắt tiếng thông báo của tin nhắn trực tiếp này cho đến khi bạn bật tiếng nó.
@@ -2227,6 +2300,8 @@ profiles-show-about-me = GIỚI THIỆU VỀ TÔI
 profiles-show-copy-webhook-id = Sao chép ID webhook
 # Context: show
 profiles-show-edit-profile = Chỉnh sửa hồ sơ
+# Context: show
+profiles-show-edit-server-profile = Chỉnh sửa hồ sơ máy chủ
 # Context: show
 profiles-show-loading-profile = Đang tải hồ sơ…
 # Context: show
@@ -2302,11 +2377,11 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages = Ẩn tin nhắn của người dùng bị chặn
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-blocked-messages-description = Ẩn các tác giả bị chặn khỏi các hàng trò chuyện hiển thị trên thiết bị này. Tin nhắn vẫn ở trên Discord và trạng thái chưa đọc/đã đọc không thay đổi.
+reading-chat-reading-settings-hide-blocked-messages-description = Theo mặc định, tin nhắn của người dùng bị chặn được thu gọn thành một hàng "Tin nhắn bị chặn". Bật tùy chọn này để xóa hẳn các hàng đó trên thiết bị này. Tin nhắn vẫn ở trên Discord và trạng thái chưa đọc/đã đọc không thay đổi.
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-ignored-messages = Đồng thời ẩn tin nhắn của người dùng bị bỏ qua
 # Context: chat_reading_settings
-reading-chat-reading-settings-hide-ignored-messages-description = Bao gồm các tác giả bị bỏ qua trong bộ lọc cục bộ. Trạng thái mối quan hệ không xác định không bao giờ ẩn tin nhắn.
+reading-chat-reading-settings-hide-ignored-messages-description = Xóa hẳn cả tin nhắn của người dùng bị bỏ qua thay vì thu gọn thành hàng "Tin nhắn bị bỏ qua". Trạng thái mối quan hệ không xác định không bao giờ ẩn hoặc thu gọn tin nhắn.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Liên kết
 # Context: chat_reading_settings
@@ -3140,6 +3215,7 @@ server-menu-header-reconnect-to-manage-this-server = Kết nối lại để qu�
 server-menu-header-server-menu = Trình đơn máy chủ
 # Context: leave_item
 server-menu-leave-item-leave-server = Rời khỏi máy chủ
+server-menu-copy-id-item-copy-server-id = Sao chép ID máy chủ
 # Context: read_item
 server-menu-read-item-mark-as-read = Đánh dấu là đã đọc
 # Context: all_read_item
@@ -3219,6 +3295,7 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = Q
     @everyone · áp dụng cho tất cả thành viên máy chủ
 # Context: list
 server-roles-list-delete-role = Xóa vai trò
+server-roles-list-copy-role-id = Sao chép ID vai trò
 # Context: list
 server-roles-list-edit-role = Chỉnh sửa vai trò
 # Context: list
@@ -4662,6 +4739,18 @@ lib-composer-onboarding-rules-pending = Chấp nhận các quy tắc của máy 
 lib-composer-onboarding-incomplete = Kết thúc việc tham gia máy chủ này để mở khóa nhiều kênh hơn.
 # Context: composer
 lib-composer-onboarding-complete = Hoàn thành quá trình giới thiệu
+# Context: composer
+lib-composer-no-permission = Bạn không có quyền gửi tin nhắn trong kênh này.
+# Context: composer
+lib-composer-timed-out = Bạn đang bị hạn chế tạm thời và không thể gửi tin nhắn trong máy chủ này cho đến khi hết hạn.
+# Context: composer
+lib-composer-verify-phone = Tài khoản Discord của bạn phải có số điện thoại đã xác minh thì mới gửi được tin nhắn trong máy chủ này.
+# Context: composer
+lib-composer-verify-email = Bạn phải xác minh email thì mới gửi được tin nhắn trong máy chủ này.
+# Context: composer
+lib-composer-account-age = Tài khoản của bạn phải đăng ký Discord ít nhất { $minutes } phút thì mới gửi được tin nhắn trong máy chủ này.
+# Context: composer
+lib-composer-member-age = Bạn phải là thành viên ít nhất { $minutes } phút thì mới gửi được tin nhắn trong máy chủ này.
 profiles-message-placeholder = Tin nhắn @{ $user }
 profiles-message-send = Gửi tin nhắn
 profiles-message-open-chat = Mở trò chuyện
@@ -5023,6 +5112,11 @@ text-menu-cut = Cắt
 text-menu-copy = Sao chép
 text-menu-paste = Dán
 text-menu-select-all = Chọn tất cả
+spelling-no-suggestions = Không có gợi ý chính tả
+spelling-add-to-dictionary = Thêm vào từ điển
+spelling-check-spelling = Kiểm tra chính tả
+spelling-languages = Ngôn ngữ
+spelling-unavailable = Không khả dụng (bỏ chọn rồi chọn lại để thử lại)
 # Context: media_box
 forum-composer-attached-files = { $count ->
     [one] { $count } tệp đính kèm
@@ -5276,3 +5370,87 @@ group-add-title = Thêm bạn vào tin nhắn trực tiếp
 group-add-subtitle = Chọn một người bạn để thêm vào nhóm này.
 group-add-full = Nhóm này đã đạt giới hạn 10 người.
 group-add-confirm = Thêm bạn
+
+## Settings > Network
+network-mode-group = Kết nối
+network-mode-label = Tuyến
+network-mode-direct = Trực tiếp
+network-mode-direct-description = Kết nối không qua proxy. Các biến môi trường proxy sẽ bị bỏ qua.
+network-mode-system = Proxy hệ thống
+network-mode-system-description = Dùng các biến môi trường HTTP_PROXY, HTTPS_PROXY và ALL_PROXY. Không hỗ trợ tệp PAC.
+network-mode-auto = Tự động
+network-mode-auto-description = Khi khởi động, thử kết nối trực tiếp, sau đó vượt DPI, rồi đến proxy Cloudflare WARP đang chạy sẵn.
+network-mode-dpi = Vượt DPI
+network-mode-dpi-description = Tách TLS ClientHello và phân giải tên miền qua HTTPS, chỉ bên trong Serein. Không cần driver hay quyền quản trị.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = Dùng chế độ proxy cục bộ của WARP. Bạn cần tự chuyển WARP sang chế độ proxy; Serein không bao giờ thay đổi nó.
+network-mode-custom = Proxy tùy chỉnh
+network-mode-custom-description = Dùng proxy SOCKS5 hoặc HTTP(S).
+network-auto-group = Kiểm tra tự động
+network-auto-status = Trạng thái
+network-auto-recheck-action = Kiểm tra lại
+network-probe-idle = Chưa kiểm tra.
+network-probe-checking = Đang kiểm tra cách kết nối tới Discord…
+network-probe-direct = Đã kết nối trực tiếp.
+network-probe-dpi = Đã kết nối bằng vượt DPI (phân mảnh { $size } B).
+network-probe-warp = Đã kết nối qua Cloudflare WARP.
+network-probe-failed = Lần kiểm tra không kết nối được tới Discord bằng tuyến nào. Serein giữ tuyến đang dùng, hoặc Trực tiếp nếu chưa có tuyến nào.
+network-dpi-group = Vượt DPI
+network-dpi-split = Tách TLS ClientHello
+network-dpi-split-description = Gửi lần bắt tay TLS đầu tiên thành hai bản ghi và phân đoạn TCP. Cách này có thể vượt qua một số bộ lọc SNI nhưng không ẩn tên máy chủ.
+network-dpi-chunk = Kích thước phân mảnh đầu
+network-dpi-chunk-description = Số byte trong phân mảnh đầu, từ 1 đến 64. 2 B dùng được với hầu hết nhà mạng.
+network-doh-enabled = DNS qua HTTPS
+network-doh-description = Phân giải tên miền qua HTTPS được mã hóa thay vì DNS của nhà mạng.
+network-doh-url = Máy chủ DNS qua HTTPS
+network-doh-url-description = Để trống để dùng Cloudflare (1.1.1.1).
+network-proxy-group = Proxy
+network-proxy-url = Địa chỉ proxy
+network-warp-url-description = Để trống để dùng địa chỉ mặc định của WARP, socks5h://127.0.0.1:40000.
+network-proxy-url-description = socks5h://, socks5://, http:// hoặc https:// kèm máy chủ và cổng. Nhập tên người dùng và mật khẩu bên dưới.
+network-auth-group = Xác thực proxy
+network-auth-username = Tên người dùng
+network-auth-password = Mật khẩu
+network-auth-save = Lưu thông tin xác thực
+network-auth-remove = Xóa thông tin xác thực
+network-auth-plain-http = Proxy http:// nhận mật khẩu ở dạng không mã hóa. Dùng https:// để mã hóa.
+network-auth-apply-first = Hãy áp dụng địa chỉ proxy trước khi lưu thông tin xác thực.
+network-auth-ready = Thông tin xác thực đã được lưu trong kho thông tin xác thực của hệ thống.
+network-auth-store-unavailable = Kho thông tin xác thực của hệ thống không khả dụng. Các yêu cầu qua proxy bị tạm dừng cho đến khi kho hoạt động hoặc bạn xóa thông tin xác thực.
+network-auth-store-failed = Không thể cập nhật kho thông tin xác thực của hệ thống. Các yêu cầu qua proxy bị tạm dừng; hãy thử lại.
+network-auth-demo = Chế độ demo không đọc hoặc lưu thông tin xác thực.
+network-auth-busy = Hãy đợi thay đổi thông tin xác thực hiện tại hoàn tất.
+network-auth-invalid = Dùng tên người dùng từ 1 đến 256 byte, không có dấu hai chấm, và mật khẩu tối đa 1024 byte; cả hai đều không được chứa ký tự điều khiển. SOCKS5 cho phép tối đa 255 byte cho mỗi mục và yêu cầu mật khẩu.
+network-apply = Áp dụng
+network-revert = Hoàn tác
+network-isolation-note = Chỉ các kết nối riêng của Serein dùng tuyến này. Các ứng dụng khác và cài đặt mạng của hệ thống không bị thay đổi. Âm thanh và video trong cuộc gọi vẫn dùng UDP trực tiếp.
+network-error-too-long = Địa chỉ quá dài.
+network-error-chunk = Kích thước phân mảnh phải từ 1 đến 64 byte.
+network-error-proxy-missing = Nhập địa chỉ proxy.
+network-error-proxy-invalid = Nhập địa chỉ proxy dạng socks5h://127.0.0.1:1080, không kèm đường dẫn hay thông tin xác thực.
+network-error-proxy-scheme = Dùng socks5://, socks5h://, http:// hoặc https://.
+network-error-proxy-port = Cổng phải từ 1 đến 65535.
+network-error-doh = Máy chủ DNS qua HTTPS phải bắt đầu bằng https://.
+network-error-saved = Cài đặt mạng đã lưu không hợp lệ. Các yêu cầu tới Discord bị tạm dừng cho đến khi bạn áp dụng cài đặt mới.
+network-error-relay = Serein không thể khởi động bộ chuyển tiếp proxy cục bộ và đang thử lại. Các yêu cầu tới Discord sẽ thất bại cho đến khi nó khởi động; chọn Trực tiếp để kết nối không qua nó.
+network-captcha-unavailable = Tuyến mạng chưa dùng được nên trang xác minh chưa được mở. Hãy kiểm tra cài đặt Mạng rồi thử lại.
+
+server-privacy-title = Cài đặt quyền riêng tư
+server-privacy-dms = Tin nhắn trực tiếp
+server-privacy-dms-detail = Cho phép các thành viên khác trong máy chủ này nhắn tin trực tiếp
+server-privacy-requests = Yêu cầu tin nhắn
+server-privacy-requests-detail = Lọc tin nhắn từ những thành viên máy chủ mà bạn có thể không quen.
+server-privacy-activity = Chia sẻ hoạt động của tôi
+server-privacy-activity-detail = Chia sẻ thông tin hoạt động từ trò chơi và ứng dụng được kết nối mà tôi dùng, bao gồm thời điểm và cách tôi tương tác.
+server-privacy-joining = Tham gia hoạt động
+server-privacy-joining-detail = Cho phép người dùng tham gia hoạt động của bạn trong máy chủ này.
+server-privacy-done = Xong
+
+# Context: folded_messages
+timeline-folded-blocked-messages = { $count } tin nhắn bị chặn
+# Context: folded_messages
+timeline-folded-ignored-messages = { $count } tin nhắn bị bỏ qua
+# Context: folded_messages
+timeline-folded-messages-show = Hiện tin nhắn
+# Context: folded_messages
+timeline-folded-messages-hide = Ẩn tin nhắn

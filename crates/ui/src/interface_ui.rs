@@ -467,10 +467,11 @@ impl MessagingUi {
 				&& let Some(channel) = join
 				&& self.extensions.entries.iter().any(|entry| {
 					entry.manifest.id == plugin
-						&& entry.enabled && entry
-						.manifest
-						.capabilities
-						.contains(&extensions::Capability::VoiceConnect)
+						&& entry.enabled
+						&& entry
+							.manifest
+							.capabilities
+							.contains(&extensions::Capability::VoiceConnect)
 				}) {
 				self.voice_join = Some(channel.id);
 			}
@@ -667,6 +668,7 @@ mod tests {
 			member_list_id: None,
 			message_count: None,
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			tags: None,
 		}
@@ -724,11 +726,23 @@ mod tests {
 						id: "activate".into(),
 						label: "Activate".into(),
 						surface: Surface::Activation,
+						icon: None,
+						placement: None,
+						menu: None,
+						toggle: false,
+						icon_on: None,
+						needs_draft: false,
 					},
 					extensions::Action {
 						id: extensions::INTERFACE_CLICK_ACTION.into(),
 						label: "Interface row".into(),
 						surface: Surface::Panel,
+						icon: None,
+						placement: None,
+						menu: None,
+						toggle: false,
+						icon_on: None,
+						needs_draft: false,
 					},
 				],
 			},
@@ -1472,6 +1486,18 @@ mod tests {
 			"the stage gives way to the chat: {texts:?}"
 		);
 		assert!(shown(&texts, "Room"), "tree still listed: {texts:?}");
+		// Escape works in the plugin's chat window as in the usual layout.
+		client.frame(
+			&mut state,
+			vec![egui::Event::Key {
+				key: egui::Key::Escape,
+				physical_key: None,
+				pressed: true,
+				repeat: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		);
+		assert_eq!(client.view.timeline.present_requested, Some(Id(20)));
 		// An unknown channel shows nothing in the window and raises no error.
 		client
 			.view

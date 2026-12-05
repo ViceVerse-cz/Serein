@@ -209,13 +209,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  deploy:
+  upload-pages:
     needs: assemble
     if: inputs.deploy == true
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     permissions:
       pages: write
       id-token: write
@@ -227,6 +224,23 @@ jobs:
       - uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: site
+
+  deploy:
+    needs: upload-pages
+    if: inputs.deploy == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
       - name: Deploy signed repositories to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5.0.1
+        with:
+          timeout: 600000
+          error_count: 10
+          reporting_interval: 5000

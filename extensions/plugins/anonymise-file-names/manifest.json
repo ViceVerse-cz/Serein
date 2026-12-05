@@ -1,0 +1,20 @@
+{
+  "api_version": 1,
+  "id": "anonymise-file-names",
+  "name": "Anonymise File Names",
+  "version": "1.0.0",
+  "author": "Serein contributors",
+  "license": "MIT OR Apache-2.0",
+  "source": "https://github.com/ViceVerse-cz/Serein",
+  "kind": "plugin",
+  "capabilities": [
+    "interface_tweaks"
+  ],
+  "actions": [
+    {
+      "id": "activate",
+      "label": "Rename files I attach",
+      "surface": "activation"
+    }
+  ]
+}
