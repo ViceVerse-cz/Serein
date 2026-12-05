@@ -5476,3 +5476,5 @@ stage-invited-badge = 발언 초대를 받음
 stage-accept-invite = 수락하고 발언하기
 # Context: stage
 stage-decline-invite = 거절
+# Context: stage
+stage-audience-more = 외 { $count }명

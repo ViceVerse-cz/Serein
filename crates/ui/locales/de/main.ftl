@@ -5459,3 +5459,5 @@ stage-invited-badge = Zum Sprechen eingeladen
 stage-accept-invite = Annehmen und sprechen
 # Context: stage
 stage-decline-invite = Ablehnen
+# Context: stage
+stage-audience-more = +{ $count } weitere

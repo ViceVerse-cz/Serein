@@ -5512,3 +5512,5 @@ stage-invited-badge = Được mời phát biểu
 stage-accept-invite = Chấp nhận và phát biểu
 # Context: stage
 stage-decline-invite = Từ chối
+# Context: stage
+stage-audience-more = +{ $count } người khác

@@ -5468,3 +5468,5 @@ stage-invited-badge = 已受邀發言
 stage-accept-invite = 接受並發言
 # Context: stage
 stage-decline-invite = 拒絕
+# Context: stage
+stage-audience-more = 還有 { $count } 人

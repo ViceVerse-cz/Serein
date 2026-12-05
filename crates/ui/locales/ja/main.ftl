@@ -5438,3 +5438,5 @@ stage-invited-badge = 発言に招待されました
 stage-accept-invite = 承認して発言
 # Context: stage
 stage-decline-invite = 辞退
+# Context: stage
+stage-audience-more = 他 { $count } 人

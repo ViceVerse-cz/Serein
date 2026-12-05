@@ -5532,3 +5532,5 @@ stage-invited-badge = Invited to speak
 stage-accept-invite = Accept & Speak
 # Context: stage
 stage-decline-invite = Decline
+# Context: stage
+stage-audience-more = +{ $count } more

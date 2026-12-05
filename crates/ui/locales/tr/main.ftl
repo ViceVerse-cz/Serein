@@ -5437,3 +5437,5 @@ stage-invited-badge = Konuşmaya davet edildi
 stage-accept-invite = Kabul Et ve Konuş
 # Context: stage
 stage-decline-invite = Reddet
+# Context: stage
+stage-audience-more = +{ $count } kişi daha

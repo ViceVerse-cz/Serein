@@ -5484,3 +5484,5 @@ stage-invited-badge = Pozván k mluvení
 stage-accept-invite = Přijmout a mluvit
 # Context: stage
 stage-decline-invite = Odmítnout
+# Context: stage
+stage-audience-more = +{ $count } dalších
