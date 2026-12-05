@@ -43,6 +43,7 @@ async fn login_metadata(
 			.map(|g| g["channels"].as_array().map_or(0, Vec::len))
 			.sum();
 		let state = std::sync::Mutex::new(client_core::State::default());
+		let (client_finished, terminal_observed) = tokio::sync::oneshot::channel();
 		let server = async {
 			let (stream, _) = listener.accept().await.unwrap();
 			let mut socket = accept_async(stream).await.unwrap();
@@ -84,50 +85,57 @@ async fn login_metadata(
 				}
 			}
 			socket
-				.close(Some(CloseFrame {
+				.send(Frame::Close(Some(CloseFrame {
 					code: CloseCode::Library(4004),
 					reason: "synthetic stop".into(),
-				}))
+				})))
 				.await
 				.unwrap();
+			// Retain TCP until the terminal close is consumed, even if a heartbeat races it.
+			terminal_observed.await.unwrap();
 		};
-		let client = run_inner(
-			Arc::new(
-				SessionSecret::from_owner_input("synthetic-large-login-secret".into()).unwrap(),
-			),
-			"wss://gateway.discord.gg/".into(),
-			watch::channel(None).1,
-			mpsc::channel(1).1,
-			None,
-			|event| {
-				let mut state = state.lock().unwrap();
-				let startup = matches!(&event, Event::Startup(_));
-				if let Event::Startup(snapshot) = &event {
-					assert_eq!(snapshot.guilds.len(), expected_guilds);
-					assert_eq!(snapshot.channels.len(), expected_channels);
-					assert_eq!(snapshot.warnings, warnings);
-					ready.store(true, Ordering::Relaxed);
-				}
-				let generation = state.generation;
-				state.apply(client_core::Envelope { generation, event });
-				if startup {
-					assert_eq!(
-						state.auth,
-						client_core::auth::AuthState::Authenticated,
-						"{}",
-						state.status
-					);
-					assert_eq!(state.channels.len(), expected_channels);
-					assert_eq!(state.guilds.len(), expected_guilds);
-					assert_eq!(state.startup_warnings, warnings);
-					for channel in &state.channels {
-						assert!(state.can_read_history(channel.id));
+		let client = async {
+			let result = run_inner(
+				Arc::new(
+					SessionSecret::from_owner_input("synthetic-large-login-secret".into()).unwrap(),
+				),
+				"wss://gateway.discord.gg/".into(),
+				watch::channel(None).1,
+				mpsc::channel(1).1,
+				None,
+				|event| {
+					let mut state = state.lock().unwrap();
+					let startup = matches!(&event, Event::Startup(_));
+					if let Event::Startup(snapshot) = &event {
+						assert_eq!(snapshot.guilds.len(), expected_guilds);
+						assert_eq!(snapshot.channels.len(), expected_channels);
+						assert_eq!(snapshot.warnings, warnings);
+						ready.store(true, Ordering::Relaxed);
 					}
-				}
-				Ok(())
-			},
-			Some(&endpoint),
-		);
+					let generation = state.generation;
+					state.apply(client_core::Envelope { generation, event });
+					if startup {
+						assert_eq!(
+							state.auth,
+							client_core::auth::AuthState::Authenticated,
+							"{}",
+							state.status
+						);
+						assert_eq!(state.channels.len(), expected_channels);
+						assert_eq!(state.guilds.len(), expected_guilds);
+						assert_eq!(state.startup_warnings, warnings);
+						for channel in &state.channels {
+							assert!(state.can_read_history(channel.id));
+						}
+					}
+					Ok(())
+				},
+				Some(&endpoint),
+			)
+			.await;
+			let _ = client_finished.send(());
+			result
+		};
 		let ((), result) = tokio::join!(server, client);
 		assert_eq!(
 			result,
