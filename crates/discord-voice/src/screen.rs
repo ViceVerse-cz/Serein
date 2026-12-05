@@ -148,6 +148,19 @@ pub struct Worker {
 
 pub type ChangeResult = Result<(), Cow<'static, str>>;
 
+/// Commit capture or quality settings only after the replacement encoder is available.
+#[cfg(any(target_os = "windows", test))]
+fn install_live_encoder<T>(
+	current: &mut Option<T>,
+	replacement: Result<T, &'static str>,
+	apply: impl FnOnce(),
+) -> ChangeResult {
+	let replacement = replacement?;
+	apply();
+	*current = Some(replacement);
+	Ok(())
+}
+
 #[cfg(target_os = "windows")]
 struct Change {
 	settings: Settings,
@@ -534,16 +547,23 @@ fn encode_loop(
 				if stop.load(Ordering::Acquire) || send.is_closed() {
 					break;
 				}
-				let result = result.map(|prepared| {
-					// Once the old capture stops, discard any audio already queued by it.
-					drop(std::mem::replace(&mut native, prepared.session));
-					audio_epoch.fetch_add(1, Ordering::AcqRel);
-					native.start_audio();
-					settings = change.request.settings;
-					latest_frame = None;
-					encoding = None;
-					keyframe.store(true, Ordering::Release);
-					first_frame = Some(prepared.first_frame);
+				let result = result.and_then(|prepared| {
+					let chosen = change.request.settings;
+					let replacement = ScreenEncoder::prepare_live_change(
+						chosen,
+						encoder_bitrate(&bitrate, chosen),
+						Some(&prepared.first_frame),
+					);
+					install_live_encoder(&mut encoding, replacement, || {
+						// Once the old capture stops, discard any audio already queued by it.
+						drop(std::mem::replace(&mut native, prepared.session));
+						audio_epoch.fetch_add(1, Ordering::AcqRel);
+						native.start_audio();
+						settings = chosen;
+						latest_frame = None;
+						keyframe.store(true, Ordering::Release);
+						first_frame = Some(prepared.first_frame);
+					})
 				});
 				let _ = change.request.reply.try_send(result);
 				wake();
@@ -559,13 +579,22 @@ fn encode_loop(
 					));
 					wake();
 				} else if request.settings.source == settings.source {
-					if request.settings != settings {
-						settings = request.settings;
-						native.set_quality(settings);
-						encoding = None;
-						keyframe.store(true, Ordering::Release);
-					}
-					let _ = request.reply.try_send(Ok(()));
+					let chosen = request.settings;
+					let result = if chosen == settings {
+						Ok(())
+					} else {
+						let replacement = ScreenEncoder::prepare_live_change(
+							chosen,
+							encoder_bitrate(&bitrate, chosen),
+							latest_frame.as_ref(),
+						);
+						install_live_encoder(&mut encoding, replacement, || {
+							settings = chosen;
+							native.set_quality(chosen);
+							keyframe.store(true, Ordering::Release);
+						})
+					};
+					let _ = request.reply.try_send(result);
 					wake();
 				} else {
 					source_change = SourceChange::start(
@@ -671,9 +700,7 @@ fn encode_loop(
 		if send.capacity() == 0 {
 			continue;
 		}
-		let target = bitrate
-			.load(Ordering::Acquire)
-			.clamp(250_000, settings.bit_rate());
+		let target = encoder_bitrate(&bitrate, settings);
 		if encoding.is_none() {
 			encoding = Some(ScreenEncoder::new(settings, target)?);
 		}
@@ -731,6 +758,13 @@ fn encode_loop(
 	Ok(())
 }
 
+#[cfg(not(target_os = "linux"))]
+fn encoder_bitrate(bitrate: &AtomicU32, settings: Settings) -> u32 {
+	bitrate
+		.load(Ordering::Acquire)
+		.clamp(250_000, settings.bit_rate())
+}
+
 #[cfg(any(test, not(target_os = "linux")))]
 fn retain_screen_frame(
 	latest: &mut Option<RawFrame>,
@@ -762,6 +796,21 @@ struct ScreenEncoder {
 
 #[cfg(not(target_os = "linux"))]
 impl ScreenEncoder {
+	#[cfg(target_os = "windows")]
+	fn prepare_live_change(
+		settings: Settings,
+		bitrate: u32,
+		frame: Option<&RawFrame>,
+	) -> Result<Self, &'static str> {
+		let mut encoder = Self::new(settings, bitrate)?;
+		if let Some(frame) = frame {
+			// OpenH264 initializes at the first picture size. Try it before retiring the
+			// current encoder, then request a fresh keyframe for the transport.
+			encoder.encode(frame, true)?;
+		}
+		Ok(encoder)
+	}
+
 	fn new(settings: Settings, bitrate: u32) -> Result<Self, &'static str> {
 		let config = crate::video_encode::Config {
 			width: settings.width,
@@ -1048,6 +1097,26 @@ fn fit_frame(frame: RawFrame, width: u32, height: u32) -> Result<Vec<u8>, &'stat
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn failed_live_encoder_keeps_the_current_capture_and_allows_retry() {
+		let mut source = SourceId::Display(1);
+		let mut active = Some("display encoder");
+		let switch_to_window = || source = SourceId::Window(2);
+		let result =
+			install_live_encoder(&mut active, Err("Encoder unavailable"), switch_to_window);
+
+		assert_eq!(result.unwrap_err(), "Encoder unavailable");
+		assert_eq!(source, SourceId::Display(1));
+		assert_eq!(active, Some("display encoder"));
+
+		install_live_encoder(&mut active, Ok("window encoder"), || {
+			source = SourceId::Window(2)
+		})
+		.unwrap();
+		assert_eq!(source, SourceId::Window(2));
+		assert_eq!(active, Some("window encoder"));
+	}
 
 	#[test]
 	fn own_cpal_client_name_carries_the_owning_process_id() {
