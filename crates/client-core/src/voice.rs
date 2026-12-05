@@ -1679,6 +1679,7 @@ impl ClientState {
 		if call.channel != channel
 			|| !matches!(call.phase, Phase::Connected | Phase::Waiting)
 			|| !self.is_stage_channel(channel)
+			|| !self.can_view(channel)
 			|| !call.stage_invited()
 		{
 			return None;
@@ -1699,6 +1700,7 @@ impl ClientState {
 		if call.channel != channel
 			|| !matches!(call.phase, Phase::Connected | Phase::Waiting)
 			|| !self.is_stage_channel(channel)
+			|| !self.can_view(channel)
 			|| !call.stage_invited()
 		{
 			return None;
@@ -3690,6 +3692,34 @@ mod tests {
 			request: decline_req,
 			result: Ok(None),
 		});
+
+		// Revoking VIEW_CHANNEL blocks invite acceptance and decline while keeping the call
+		// leaveable.
+		let mut hidden_invite = stage_state(p::CONNECT);
+		hidden_invite.voice.active = Some(Call {
+			channel: Id(38),
+			guild: Some(Id(10)),
+			connected_at: None,
+			channel_started_at: None,
+			server_muted: false,
+			server_deafened: false,
+			request: 1,
+			phase: Phase::Connected,
+			muted: false,
+			deafened: false,
+			participants: Vec::new(),
+			camera: false,
+			watching: [None; MAX_WATCHED_STREAMS],
+			error: None,
+			reconnecting: None,
+			suppressed: false,
+			request_to_speak: true,
+		});
+		assert!(hidden_invite.voice.active.as_ref().unwrap().stage_invited());
+		assert!(!hidden_invite.can_view(Id(38)));
+		assert!(hidden_invite.accept_stage_invite(Id(38)).is_none());
+		assert!(hidden_invite.decline_stage_invite(Id(38)).is_none());
+		assert!(hidden_invite.leave_call().is_some());
 
 		// Confirmed speaker (`suppressed = false`, `request_to_speak = false`): speaking, camera
 		// and stream become allowed, and the user's unmuted preference stays in sync.

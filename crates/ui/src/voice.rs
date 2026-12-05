@@ -2141,6 +2141,7 @@ impl MessagingUi {
 		let connected = matches!(phase, Phase::Connected | Phase::Waiting);
 		let stage_actions_enabled = connected
 			&& voice_toggles
+			&& state.can_view(channel)
 			&& !state.voice.stage_pending
 			&& (state.demo || (state.gateway_connected && state.auth == AuthState::Authenticated));
 		let can_raise = stage_actions_enabled && (raised || state.can_request_to_speak(channel));
@@ -2297,128 +2298,146 @@ impl MessagingUi {
 						ui.horizontal_centered(|ui| match mode {
 							AudienceBarMode::Full => {
 								ui.spacing_mut().item_spacing.x = 6.0;
-								deafen_clicked = control(
+								deafen_clicked = stage_control(
 									ui,
+									"deafen",
 									deaf_icon,
 									40.0,
 									voice_toggles,
 									if deafened { colors.danger } else { STAGE_TEXT },
 									deaf_key,
-									deaf_key,
 								)
 								.clicked();
 								if invited {
 									accept_invite = ui
-										.add_enabled(
-											stage_actions_enabled,
-											egui::Button::new(
-												RichText::new(&accept_label)
-													.color(egui::Color32::WHITE)
-													.size(13.0),
+										.push_id("stage-accept", |ui| {
+											ui.add_enabled(
+												stage_actions_enabled,
+												egui::Button::new(
+													RichText::new(&accept_label)
+														.color(egui::Color32::WHITE)
+														.size(13.0),
+												)
+												.fill(colors.positive)
+												.corner_radius(8)
+												.min_size(egui::vec2(0.0, 34.0)),
 											)
-											.fill(colors.positive)
-											.corner_radius(8)
-											.min_size(egui::vec2(0.0, 34.0)),
-										)
-										.clicked();
+											.clicked()
+										})
+										.inner;
 									decline_invite = ui
-										.add_enabled(
-											stage_actions_enabled,
-											egui::Button::new(
-												RichText::new(&decline_label)
-													.color(STAGE_TEXT)
-													.size(13.0),
+										.push_id("stage-decline", |ui| {
+											ui.add_enabled(
+												stage_actions_enabled,
+												egui::Button::new(
+													RichText::new(&decline_label)
+														.color(STAGE_TEXT)
+														.size(13.0),
+												)
+												.fill(TILE_FILL)
+												.corner_radius(8)
+												.min_size(egui::vec2(0.0, 34.0)),
 											)
-											.fill(TILE_FILL)
-											.corner_radius(8)
-											.min_size(egui::vec2(0.0, 34.0)),
-										)
-										.clicked();
+											.clicked()
+										})
+										.inner;
 								} else {
-									let hand_btn = ui.add_enabled(
-										can_raise,
-										egui::Button::new(
-											RichText::new(&hand_label)
-												.color(if raised {
-													egui::Color32::WHITE
+									toggle_hand = ui
+										.push_id("stage-hand", |ui| {
+											ui.add_enabled(
+												can_raise,
+												egui::Button::new(
+													RichText::new(&hand_label)
+														.color(if raised {
+															egui::Color32::WHITE
+														} else {
+															STAGE_TEXT
+														})
+														.size(13.0),
+												)
+												.fill(if raised {
+													colors.accent
 												} else {
-													STAGE_TEXT
+													TILE_FILL
 												})
-												.size(13.0),
-										)
-										.fill(if raised { colors.accent } else { TILE_FILL })
-										.corner_radius(8)
-										.min_size(egui::vec2(0.0, 34.0)),
-									);
-									toggle_hand = hand_btn.clicked();
-									if can_speak_self {
-										let speak_btn = ui.add_enabled(
-											can_speak_self,
-											egui::Button::new(
-												RichText::new(&speak_label)
-													.color(egui::Color32::WHITE)
-													.size(13.0),
+												.corner_radius(8)
+												.min_size(egui::vec2(0.0, 34.0)),
 											)
-											.fill(colors.positive)
-											.corner_radius(8)
-											.min_size(egui::vec2(0.0, 34.0)),
-										);
-										speak_self = speak_btn.clicked();
+											.clicked()
+										})
+										.inner;
+									if can_speak_self {
+										speak_self = ui
+											.push_id("stage-speak", |ui| {
+												ui.add_enabled(
+													can_speak_self,
+													egui::Button::new(
+														RichText::new(&speak_label)
+															.color(egui::Color32::WHITE)
+															.size(13.0),
+													)
+													.fill(colors.positive)
+													.corner_radius(8)
+													.min_size(egui::vec2(0.0, 34.0)),
+												)
+												.clicked()
+											})
+											.inner;
 									}
 								}
 							}
 							AudienceBarMode::CompactIcons => {
 								ui.spacing_mut().item_spacing.x = COMPACT_INNER_GAP;
-								deafen_clicked = control(
+								deafen_clicked = stage_control(
 									ui,
+									"deafen",
 									deaf_icon,
 									COMPACT_BTN_W,
 									voice_toggles,
 									if deafened { colors.danger } else { STAGE_TEXT },
 									deaf_key,
-									deaf_key,
 								)
 								.clicked();
 								if invited {
-									accept_invite = control(
+									accept_invite = stage_control(
 										ui,
+										"accept",
 										crate::icons::Icon::Check,
 										COMPACT_BTN_W,
 										stage_actions_enabled,
 										colors.positive,
 										"stage-accept-invite",
-										"stage-accept-invite",
 									)
 									.clicked();
-									decline_invite = control(
+									decline_invite = stage_control(
 										ui,
+										"decline",
 										crate::icons::Icon::Close,
 										COMPACT_BTN_W,
 										stage_actions_enabled,
 										STAGE_TEXT,
 										"stage-decline-invite",
-										"stage-decline-invite",
 									)
 									.clicked();
 								} else {
-									toggle_hand = control(
+									toggle_hand = stage_control(
 										ui,
+										"hand",
 										crate::icons::Icon::ArrowUp,
 										COMPACT_BTN_W,
 										can_raise,
 										if raised { colors.accent } else { STAGE_TEXT },
 										hand_key,
-										hand_key,
 									)
 									.clicked();
 									if can_speak_self {
-										speak_self = control(
+										speak_self = stage_control(
 											ui,
+											"speak",
 											crate::icons::Icon::Microphone,
 											COMPACT_BTN_W,
 											can_speak_self,
 											colors.positive,
-											"stage-speak-on-stage",
 											"stage-speak-on-stage",
 										)
 										.clicked();
@@ -2426,67 +2445,84 @@ impl MessagingUi {
 								}
 							}
 							AudienceBarMode::OverflowMenu => {
-								let more = control(
+								let more = stage_control(
 									ui,
+									"more",
 									crate::icons::Icon::More,
 									OVERFLOW_BTN_W,
 									true,
 									STAGE_TEXT,
-									"friends-more",
 									"friends-more",
 								);
 								egui::Popup::menu(&more)
 									.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 									.show(|ui| {
 										if ui
-											.add_enabled(
-												voice_toggles,
-												egui::Button::new(crate::i18n::translate(deaf_key)),
-											)
-											.clicked()
+											.push_id("stage-deafen", |ui| {
+												ui.add_enabled(
+													voice_toggles,
+													egui::Button::new(crate::i18n::translate(
+														deaf_key,
+													)),
+												)
+												.clicked()
+											})
+											.inner
 										{
 											deafen_clicked = true;
 											ui.close();
 										}
 										if invited {
 											if ui
-												.add_enabled(
-													stage_actions_enabled,
-													egui::Button::new(&accept_label),
-												)
-												.clicked()
+												.push_id("stage-accept", |ui| {
+													ui.add_enabled(
+														stage_actions_enabled,
+														egui::Button::new(&accept_label),
+													)
+													.clicked()
+												})
+												.inner
 											{
 												accept_invite = true;
 												ui.close();
 											}
 											if ui
-												.add_enabled(
-													stage_actions_enabled,
-													egui::Button::new(&decline_label),
-												)
-												.clicked()
+												.push_id("stage-decline", |ui| {
+													ui.add_enabled(
+														stage_actions_enabled,
+														egui::Button::new(&decline_label),
+													)
+													.clicked()
+												})
+												.inner
 											{
 												decline_invite = true;
 												ui.close();
 											}
 										} else {
 											if ui
-												.add_enabled(
-													can_raise,
-													egui::Button::new(&hand_label),
-												)
-												.clicked()
+												.push_id("stage-hand", |ui| {
+													ui.add_enabled(
+														can_raise,
+														egui::Button::new(&hand_label),
+													)
+													.clicked()
+												})
+												.inner
 											{
 												toggle_hand = true;
 												ui.close();
 											}
 											if can_speak_self
 												&& ui
-													.add_enabled(
-														can_speak_self,
-														egui::Button::new(&speak_label),
-													)
-													.clicked()
+													.push_id("stage-speak", |ui| {
+														ui.add_enabled(
+															can_speak_self,
+															egui::Button::new(&speak_label),
+														)
+														.clicked()
+													})
+													.inner
 											{
 												speak_self = true;
 												ui.close();
@@ -6400,6 +6436,47 @@ fn control(
 			egui::Sense::hover()
 		},
 	);
+	paint_control(ui, rect, &response, icon, width, enabled, color);
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
+	response.on_hover_text(hint)
+}
+
+/// Like [`control`], with an explicit action ID so swapping controls in a slot mid-press
+/// cannot fire the replacement action on pointer release.
+fn stage_control(
+	ui: &mut egui::Ui,
+	id_salt: &str,
+	icon: crate::icons::Icon,
+	width: f32,
+	enabled: bool,
+	color: egui::Color32,
+	label: &str,
+) -> egui::Response {
+	let label = crate::i18n::translate_if_key(label);
+	let (_, rect) = ui.allocate_space(egui::vec2(width, CONTROL_HEIGHT));
+	let response = ui.interact(
+		rect,
+		ui.scope_id().with(("stage-control", id_salt)),
+		if enabled {
+			egui::Sense::click()
+		} else {
+			egui::Sense::hover()
+		},
+	);
+	paint_control(ui, rect, &response, icon, width, enabled, color);
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
+	response.on_hover_text(label)
+}
+
+fn paint_control(
+	ui: &egui::Ui,
+	rect: egui::Rect,
+	response: &egui::Response,
+	icon: crate::icons::Icon,
+	width: f32,
+	enabled: bool,
+	color: egui::Color32,
+) {
 	if enabled && (response.hovered() || response.has_focus()) {
 		ui.painter()
 			.rect_filled(rect.shrink(4.0), 8, egui::Color32::from_white_alpha(28));
@@ -6415,8 +6492,6 @@ fn control(
 			STAGE_MUTED.gamma_multiply(0.45)
 		},
 	);
-	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
-	response.on_hover_text(hint)
 }
 
 fn fullscreen_control(ui: &mut egui::Ui, color: egui::Color32) -> egui::Response {
