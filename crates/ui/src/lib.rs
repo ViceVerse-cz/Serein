@@ -6542,6 +6542,19 @@ impl MessagingUi {
 		if !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
 			return;
 		}
+		if self.composer_escape_frame.is_some()
+			&& !self.upload_busy
+			&& self.remove_attachment_index.is_none()
+			&& let Some(index) = self
+				.attachment_files
+				.len()
+				.checked_sub(1)
+				.or_else(|| self.attachment.as_ref().map(|_| 0))
+		{
+			self.remove_attachment_index = Some(index);
+			ctx.request_repaint();
+			return;
+		}
 		// The acknowledgement goes out next frame through the banner's own hand-off.
 		if self.timeline.escape_to_present(state).is_some() {
 			ctx.request_repaint();
@@ -11683,6 +11696,36 @@ mod composer_tests {
 			ctx.memory(|memory| memory.focused().is_none()),
 			"the retained profile keeps focus instead of the destination composer"
 		);
+	}
+
+	#[test]
+	fn escape_removes_the_last_staged_attachment_and_keeps_the_draft() {
+		let ctx = egui::Context::default();
+		let mut state = edit_state();
+		let mut view = MessagingUi {
+			conversation_shown: state.selected,
+			attachment_files: vec![("first.txt".into(), 1), ("second.txt".into(), 2)],
+			..Default::default()
+		};
+		let draft = state.drafts.clone();
+		let escape = |view: &mut MessagingUi, state: &mut State| {
+			ctx.run_ui(
+				egui::RawInput {
+					events: vec![edit_key(egui::Key::Escape)],
+					..Default::default()
+				},
+				|_| view.escape_to_present(&ctx, state, false),
+			)
+			.drop_without_applying_deltas();
+		};
+		escape(&mut view, &mut state);
+		assert_eq!(view.remove_attachment_index, None);
+		let composer = egui::Id::unique("test-composer");
+		view.composer_escape_frame = Some(composer);
+		view.focus_prev_frame = Some(composer);
+		escape(&mut view, &mut state);
+		assert_eq!(view.remove_attachment_index, Some(1));
+		assert_eq!(state.drafts, draft);
 	}
 
 	#[test]

@@ -7152,14 +7152,7 @@ impl eframe::App for Desktop {
 		}
 		// Offline fixtures may stage a synthetic attachment without any upload selection.
 		if !self.state.demo || self.uploads.selection().is_some() {
-			self.messaging.attachment = self
-				.uploads
-				.selection()
-				.map(|(name, size)| (name.to_owned(), size));
-			self.messaging.attachment_previews = self.uploads.previews();
-			self.messaging.attachment_files = self.uploads.files();
-			self.messaging.attachment_keys = self.uploads.selection_keys();
-			self.messaging.attachment_spoilers = self.uploads.spoilers();
+			self.uploads.sync_tray(&mut self.messaging);
 		}
 		// Validate identity before any decode request after navigation or selection changes.
 		self.messaging.validate_attachment_view(&self.state);
@@ -7566,13 +7559,8 @@ impl eframe::App for Desktop {
 				self.uploads.set_spoiler(key, spoiler);
 			}
 			if let Some(index) = self.messaging.remove_attachment_index.take() {
-				self.uploads.remove_at(index);
-				if self.state.demo {
-					self.messaging.attachment = None;
-					self.messaging.attachment_files.clear();
-					self.messaging.attachment_previews.clear();
-					self.messaging.attachment_spoilers.clear();
-				}
+				self.uploads
+					.remove_from_tray(index, &mut self.messaging, self.state.demo);
 			}
 			if std::mem::take(&mut self.messaging.remove_attachment_requested) {
 				self.uploads.remove();
