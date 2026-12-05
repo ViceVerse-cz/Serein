@@ -30,10 +30,12 @@ mod video;
 // The shared screen module reaches the platform encoders' keyframe check through this path.
 #[cfg(target_os = "linux")]
 #[path = "../src/video_av1.rs"]
-mod video_av1;
+pub(crate) mod video_av1;
 #[cfg(target_os = "linux")]
 #[path = "../src/video_codec.rs"]
 mod video_codec;
+#[cfg(target_os = "linux")]
+pub use video_codec::Codec as StreamCodec;
 #[cfg(target_os = "linux")]
 #[path = "../src/video_encode.rs"]
 mod video_encode;
@@ -148,11 +150,26 @@ fn main() {
 	if std::env::args().any(|arg| arg == "--nvenc-exit") {
 		return nvenc_exit();
 	}
-	let mode = if std::env::args().any(|arg| arg == "--legacy-vaapi") {
+	let av1_requested = std::env::args().any(|arg| arg == "--av1");
+	let mode = if av1_requested {
+		let copy_first = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
+			desktop
+				.split(':')
+				.any(|name| name.eq_ignore_ascii_case("COSMIC"))
+		});
+		if copy_first {
+			Mode::Av1VaCopy
+		} else {
+			Mode::Av1Va
+		}
+	} else if std::env::args().any(|arg| arg == "--legacy-vaapi") {
 		Mode::VaLegacy
 	} else {
 		Mode::Software
 	};
+	if av1_requested {
+		println!("Running {}.", mode.label());
+	}
 	let runtime = tokio::runtime::Builder::new_current_thread()
 		.enable_all()
 		.build()
@@ -208,13 +225,41 @@ fn main() {
 		let deadline = Instant::now() + Duration::from_secs(5);
 		let mut encoded = 0;
 		let mut last_pts = None;
-		let mut decoder = openh264::decoder::Decoder::new().unwrap();
+		let mut decoder = if mode == Mode::VaLegacy {
+			Some(openh264::decoder::Decoder::new().unwrap())
+		} else {
+			None
+		};
 		while Instant::now() < deadline && encoded < 5 {
 			assert!(!pipeline.failed());
 			if let Some(sample) = pipeline.frames.try_pull_sample(gst::ClockTime::ZERO) {
 				let pts = sample.buffer().unwrap().pts().expect("frame timestamp");
 				assert!(last_pts.is_none_or(|last| pts > last), "frames must keep advancing");
 				last_pts = Some(pts);
+				if matches!(mode, Mode::Av1Va | Mode::Av1VaCopy) {
+					let buffer = sample.buffer().expect("AV1 encoded buffer");
+					let data = buffer.map_readable().expect("AV1 encoded data");
+					let info = video_av1::inspect(&data).expect("AV1 temporal unit metadata");
+					// av1parse derives coded dimensions from the AV1 sequence header.
+					let structure = sample
+						.caps()
+						.and_then(|caps| caps.structure(0))
+						.expect("AV1 parser caps must expose coded dimensions");
+					let width = structure.get::<i32>("width").expect("AV1 coded width");
+					let height = structure.get::<i32>("height").expect("AV1 coded height");
+					assert!(width > 0 && height > 0);
+					println!(
+						"{} frame {}: coded size {}x{}, keyframe={}, sequence_header={}",
+						mode.label(),
+						encoded + 1,
+						width,
+						height,
+						info.keyframe,
+						info.sequence,
+					);
+					encoded += 1;
+					continue;
+				}
 				if mode == Mode::VaLegacy {
 					let buffer = sample.buffer().unwrap();
 					let data = buffer.map_readable().unwrap();
@@ -224,7 +269,12 @@ fn main() {
 						assert!(video_receive::is_keyframe(&data));
 						assert!(video_receive::has_parameter_sets(&data));
 					}
-					let picture = decoder.decode(&data).unwrap().expect("decodable legacy H.264");
+					let picture = decoder
+						.as_mut()
+						.expect("Legacy H.264 decoder")
+						.decode(&data)
+						.unwrap()
+						.expect("decodable legacy H.264");
 					use openh264::formats::YUVSource;
 					assert_eq!(picture.dimensions(), (1280, 720));
 					encoded += 1;
