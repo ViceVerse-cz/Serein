@@ -438,6 +438,7 @@ async fn exchange(rekey_timeout: bool) {
 			last_video = next_video().await;
 		}
 		let settings = Settings {
+			source: SourceId::Window(2),
 			width: 160,
 			height: 120,
 			fps: 15,

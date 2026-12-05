@@ -143,7 +143,97 @@ pub struct Worker {
 	preview_visible: Arc<AtomicBool>,
 	captured: Arc<AtomicBool>,
 	#[cfg(target_os = "windows")]
-	quality: tokio::sync::watch::Sender<Settings>,
+	updates: mpsc::SyncSender<Change>,
+}
+
+pub type ChangeResult = Result<(), Cow<'static, str>>;
+
+#[cfg(target_os = "windows")]
+struct Change {
+	settings: Settings,
+	reply: mpsc::SyncSender<ChangeResult>,
+}
+
+#[cfg(target_os = "windows")]
+struct PreparedSource {
+	session: capture::Session,
+	first_frame: RawFrame,
+}
+
+#[cfg(target_os = "windows")]
+struct SourceChange {
+	request: Change,
+	cancel: Arc<AtomicBool>,
+	deadline: Instant,
+	task: Option<std::thread::JoinHandle<Result<PreparedSource, Cow<'static, str>>>>,
+}
+
+#[cfg(target_os = "windows")]
+impl SourceChange {
+	fn start(
+		request: Change,
+		audio: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
+		ready: Arc<AtomicBool>,
+		audio_epoch: Arc<AtomicU64>,
+	) -> Option<Self> {
+		let cancel = Arc::new(AtomicBool::new(false));
+		let worker_cancel = cancel.clone();
+		let settings = request.settings;
+		let deadline = Instant::now() + Duration::from_secs(15);
+		let task = std::thread::Builder::new()
+			.name("screen-source".into())
+			.spawn(move || {
+				let session = capture::Session::start(
+					settings,
+					audio,
+					ready,
+					audio_epoch,
+					worker_cancel.clone(),
+					false,
+				)?;
+				while !worker_cancel.load(Ordering::Acquire) && Instant::now() < deadline {
+					if let Some(error) = session.failure() {
+						return Err(error);
+					}
+					match session.frame(Duration::from_millis(100)) {
+						Ok(first_frame) => {
+							validate_frame(&first_frame)?;
+							return Ok(PreparedSource {
+								session,
+								first_frame,
+							});
+						}
+						Err(mpsc::RecvTimeoutError::Timeout) => {}
+						Err(mpsc::RecvTimeoutError::Disconnected) => break,
+					}
+				}
+				Err("No frames arrived from the selected source".into())
+			});
+		match task {
+			Ok(task) => Some(Self {
+				request,
+				cancel,
+				deadline,
+				task: Some(task),
+			}),
+			Err(_) => {
+				let _ = request
+					.reply
+					.try_send(Err("Could not start the selected source".into()));
+				None
+			}
+		}
+	}
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for SourceChange {
+	fn drop(&mut self) {
+		self.cancel.store(true, Ordering::Release);
+		if let Some(task) = self.task.take() {
+			let _ = task.join();
+		}
+	}
 }
 
 impl Worker {
@@ -184,7 +274,7 @@ impl Worker {
 		let (worker_stop, worker_ready, worker_keyframe) =
 			(stop.clone(), ready.clone(), keyframe.clone());
 		#[cfg(target_os = "windows")]
-		let (quality, worker_quality) = tokio::sync::watch::channel(settings);
+		let (updates, worker_updates) = mpsc::sync_channel(1);
 		let teardown = crate::teardown::Thread::start();
 		std::thread::Builder::new()
 			.name("screen-encoder".into())
@@ -215,7 +305,7 @@ impl Worker {
 				let result = encode_loop(
 					settings,
 					#[cfg(target_os = "windows")]
-					worker_quality,
+					worker_updates,
 					worker_stop,
 					worker_ready,
 					worker_keyframe,
@@ -252,7 +342,7 @@ impl Worker {
 				preview_visible,
 				captured,
 				#[cfg(target_os = "windows")]
-				quality,
+				updates,
 			},
 			Video {
 				settings,
@@ -267,21 +357,27 @@ impl Worker {
 		))
 	}
 
-	pub fn update_quality(&self, width: u32, height: u32, fps: u32) -> bool {
+	pub fn reconfigure(
+		&self,
+		settings: Settings,
+	) -> Result<mpsc::Receiver<ChangeResult>, &'static str> {
 		#[cfg(target_os = "windows")]
 		{
-			let settings = Settings {
-				width,
-				height,
-				fps,
-				..*self.quality.borrow()
-			};
-			settings.valid() && self.quality.send(settings).is_ok()
+			if !settings.valid()
+				|| !matches!(settings.source, SourceId::Display(_) | SourceId::Window(_))
+			{
+				return Err("Invalid screen share settings");
+			}
+			let (reply, result) = mpsc::sync_channel(1);
+			self.updates
+				.try_send(Change { settings, reply })
+				.map_err(|_| "Could not update the current screen share")?;
+			Ok(result)
 		}
 		#[cfg(not(target_os = "windows"))]
 		{
-			let _ = (width, height, fps);
-			false
+			let _ = settings;
+			Err("Changing a live share is unavailable on this platform")
 		}
 	}
 
@@ -350,7 +446,7 @@ fn capped_bitrate(preset: u32, kbps: Option<&str>) -> u32 {
 #[allow(clippy::too_many_arguments)] // Media outputs of one explicitly started capture.
 fn encode_loop(
 	settings: Settings,
-	#[cfg(target_os = "windows")] mut quality: tokio::sync::watch::Receiver<Settings>,
+	#[cfg(target_os = "windows")] updates: mpsc::Receiver<Change>,
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
 	keyframe: Arc<AtomicBool>,
@@ -367,21 +463,18 @@ fn encode_loop(
 		return Ok(());
 	}
 	let origin = Instant::now();
+	#[cfg(not(target_os = "windows"))]
 	let (raw_send, raw) = mpsc::sync_channel(1);
+	#[cfg(not(target_os = "windows"))]
 	let capture_stop = Arc::new(AtomicBool::new(false));
 	#[cfg(target_os = "windows")]
-	let raw_pending = Arc::new(AtomicBool::new(false));
-	#[cfg(target_os = "windows")]
-	let _native = capture::Capture::start(
+	let mut native = capture::Session::start(
 		settings,
-		quality.clone(),
-		raw_send,
-		audio,
-		capture_stop.clone(),
+		audio.clone(),
 		ready.clone(),
-		audio_epoch,
-		raw_pending.clone(),
+		audio_epoch.clone(),
 		stop.clone(),
+		true,
 	)?;
 	// The worker's stop also reaches a pending macOS picker, so call teardown closes it now.
 	#[cfg(not(target_os = "windows"))]
@@ -397,6 +490,8 @@ fn encode_loop(
 	let mut encoding = None;
 	#[cfg(target_os = "windows")]
 	let mut settings = settings;
+	#[cfg(target_os = "windows")]
+	let mut source_change: Option<SourceChange> = None;
 	let mut first_frame_deadline = Some(Instant::now() + Duration::from_secs(15));
 	#[cfg(not(target_os = "windows"))]
 	let mut next_frame = Instant::now();
@@ -407,18 +502,102 @@ fn encode_loop(
 
 	while !stop.load(Ordering::Acquire) && !send.is_closed() {
 		#[cfg(target_os = "windows")]
-		if _native.failed() {
-			return Err(_native.failure());
-		}
-		if capture_stop.load(Ordering::Acquire) {
-			return Err("The selected screen or window stopped sharing".into());
-		}
-		let frame = match raw.recv_timeout(Duration::from_millis(100)) {
-			Ok(frame) => {
-				#[cfg(target_os = "windows")]
-				raw_pending.store(false, Ordering::Release);
-				Some(frame)
+		let incoming = {
+			let mut first_frame = None;
+			if let Some(change) = &source_change
+				&& Instant::now() >= change.deadline
+				&& change.task.as_ref().is_some_and(|task| !task.is_finished())
+			{
+				change.cancel.store(true, Ordering::Release);
 			}
+			if source_change
+				.as_ref()
+				.and_then(|change| change.task.as_ref())
+				.is_some_and(std::thread::JoinHandle::is_finished)
+			{
+				let mut change = source_change.take().expect("completed source change");
+				let result = change
+					.task
+					.take()
+					.expect("source change task")
+					.join()
+					.unwrap_or_else(|_| Err("The screen source worker stopped".into()))
+					.and_then(|prepared| match prepared.session.failure() {
+						Some(error) => Err(error),
+						None => Ok(prepared),
+					});
+				let result = if change.cancel.load(Ordering::Acquire) {
+					Err("The new screen source did not start in time".into())
+				} else {
+					result
+				};
+				if stop.load(Ordering::Acquire) || send.is_closed() {
+					break;
+				}
+				let result = result.map(|prepared| {
+					// Once the old capture stops, discard any audio already queued by it.
+					drop(std::mem::replace(&mut native, prepared.session));
+					audio_epoch.fetch_add(1, Ordering::AcqRel);
+					native.start_audio();
+					settings = change.request.settings;
+					latest_frame = None;
+					encoding = None;
+					keyframe.store(true, Ordering::Release);
+					first_frame = Some(prepared.first_frame);
+				});
+				let _ = change.request.reply.try_send(result);
+				wake();
+			}
+			if source_change.is_none()
+				&& let Ok(request) = updates.try_recv()
+			{
+				if request.settings.audio != settings.audio
+					|| request.settings.cursor != settings.cursor
+				{
+					let _ = request.reply.try_send(Err(
+						"The live share's audio and cursor settings are fixed".into(),
+					));
+					wake();
+				} else if request.settings.source == settings.source {
+					if request.settings != settings {
+						settings = request.settings;
+						native.set_quality(settings);
+						encoding = None;
+						keyframe.store(true, Ordering::Release);
+					}
+					let _ = request.reply.try_send(Ok(()));
+					wake();
+				} else {
+					source_change = SourceChange::start(
+						request,
+						audio.clone(),
+						ready.clone(),
+						audio_epoch.clone(),
+					);
+					wake();
+				}
+			}
+			if let Some(frame) = first_frame {
+				Ok(frame)
+			} else if let Some(error) = native.failure() {
+				if source_change.is_none() {
+					return Err(error);
+				}
+				std::thread::sleep(Duration::from_millis(20));
+				Err(mpsc::RecvTimeoutError::Timeout)
+			} else {
+				native.frame(Duration::from_millis(100))
+			}
+		};
+		#[cfg(not(target_os = "windows"))]
+		let incoming = {
+			if capture_stop.load(Ordering::Acquire) {
+				return Err("The selected screen or window stopped sharing".into());
+			}
+			raw.recv_timeout(Duration::from_millis(100))
+		};
+		let frame = match incoming {
+			Ok(frame) => Some(frame),
 			Err(_) if stop.load(Ordering::Acquire) || send.is_closed() => break,
 			Err(mpsc::RecvTimeoutError::Timeout)
 				if first_frame_deadline.is_none_or(|deadline| Instant::now() < deadline) =>
@@ -436,15 +615,6 @@ fn encode_loop(
 			break;
 		}
 		let now = Instant::now();
-		#[cfg(target_os = "windows")]
-		{
-			let chosen = *quality.borrow_and_update();
-			if chosen != settings {
-				settings = chosen;
-				encoding = None;
-				keyframe.store(true, Ordering::Release);
-			}
-		}
 		let visible = preview_visible.load(Ordering::Acquire);
 		let resumed = visible && !preview_shown;
 		preview_shown = visible;
@@ -556,6 +726,7 @@ fn encode_loop(
 			keyframe.store(true, Ordering::Release);
 		}
 	}
+	#[cfg(not(target_os = "windows"))]
 	capture_stop.store(true, Ordering::Release);
 	Ok(())
 }
@@ -933,15 +1104,6 @@ mod tests {
 		})
 		.unwrap();
 		assert_eq!(preview.as_raw(), &[3, 2, 1, 255, 6, 5, 4, 255]);
-		#[cfg(target_os = "windows")]
-		let (quality, changes) = tokio::sync::watch::channel(Settings {
-			source: SourceId::Window(1),
-			width: 1920,
-			height: 1080,
-			fps: 60,
-			cursor: false,
-			audio: true,
-		});
 		let worker = Worker {
 			stop: Arc::new(AtomicBool::new(false)),
 			ready: Arc::new(AtomicBool::new(false)),
@@ -952,20 +1114,8 @@ mod tests {
 			preview_visible: Arc::new(AtomicBool::new(true)),
 			captured: Arc::new(AtomicBool::new(false)),
 			#[cfg(target_os = "windows")]
-			quality,
+			updates: mpsc::sync_channel(1).0,
 		};
-		#[cfg(target_os = "windows")]
-		{
-			assert!(worker.update_quality(1280, 720, 30));
-			assert!(!worker.update_quality(1281, 720, 30));
-			let settings = *changes.borrow();
-			assert_eq!(
-				(settings.width, settings.height, settings.fps),
-				(1280, 720, 30)
-			);
-			assert_eq!(settings.source, SourceId::Window(1));
-			assert!(settings.audio && !settings.cursor);
-		}
 		assert!(worker.take_preview().is_some());
 		assert!(worker.take_preview().is_none());
 		assert!(!worker.ready.load(Ordering::Acquire));

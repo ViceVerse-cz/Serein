@@ -64,6 +64,10 @@ struct Live {
 	worker: Worker,
 	task: JoinHandle<()>,
 	events: watch::Receiver<Option<Notice>>,
+	change: Option<(
+		Settings,
+		mpsc::Receiver<discord_voice::screen::ChangeResult>,
+	)>,
 }
 struct Closing {
 	context: Context,
@@ -343,7 +347,13 @@ impl Screen {
 								.iter()
 								.any(|source| source.id == *selected)
 						})
-						.or_else(|| ui.screen.sources.first().map(|source| source.id));
+						.or_else(|| {
+							if ui.screen.sharing {
+								None
+							} else {
+								ui.screen.sources.first().map(|source| source.id)
+							}
+						});
 					self.status = if ui.screen.sources.is_empty() {
 						"No shareable screens or windows were found".into()
 					} else if cfg!(target_os = "linux") {
@@ -438,13 +448,21 @@ impl Screen {
 						self.toast = Some((ui::design::Level::Error, self.status.clone()));
 					}
 				}
-				ui::screen::Request::UpdateQuality { width, height, fps } => {
-					if let Some(live) = &self.live
+				ui::screen::Request::Reconfigure(settings) => {
+					if let Some(live) = &mut self.live
 						&& ui.screen.context == call_context
 						&& live.worker.captured()
-						&& live.worker.update_quality(width, height, fps)
+						&& live.change.is_none()
 					{
-						ui.screen.quality_changed(height, fps);
+						match live.worker.reconfigure(settings) {
+							Ok(result) => live.change = Some((settings, result)),
+							Err(error) => {
+								ui.screen.finish_settings_change(None);
+								self.toast = Some((ui::design::Level::Warning, error.into()));
+							}
+						}
+					} else {
+						ui.screen.finish_settings_change(None);
 					}
 				}
 				ui::screen::Request::Stop => {
@@ -480,6 +498,23 @@ impl Screen {
 
 		let mut failure: Option<Cow<'static, str>> = None;
 		if let Some(live) = &mut self.live {
+			if let Some((settings, result)) = &live.change {
+				match result.try_recv() {
+					Err(mpsc::TryRecvError::Empty) => {}
+					result => {
+						match result.unwrap_or_else(|_| {
+							Err("Screen share stopped before applying settings".into())
+						}) {
+							Ok(()) => ui.screen.finish_settings_change(Some(*settings)),
+							Err(error) => {
+								ui.screen.finish_settings_change(None);
+								self.toast = Some((ui::design::Level::Warning, error));
+							}
+						}
+						live.change = None;
+					}
+				}
+			}
 			match *live.events.borrow_and_update() {
 				Some(Notice::Status(status)) => self.status = status.into(),
 				Some(Notice::Failed(error)) => failure = Some(error.into()),
@@ -657,6 +692,7 @@ impl Screen {
 			worker,
 			task,
 			events,
+			change: None,
 		});
 		Ok(())
 	}

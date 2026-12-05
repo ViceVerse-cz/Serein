@@ -489,9 +489,10 @@ impl Watch {
 				match *live.events.borrow_and_update() {
 					Some(Notice::Status(status)) => {
 						self.status = status;
-						live.first_picture_deadline = (status == WAITING_FOR_VIDEO
-							&& view.texture.is_none())
-						.then(|| Instant::now() + FIRST_PICTURE_TIMEOUT);
+						if status == WAITING_FOR_VIDEO && view.texture.is_none() {
+							live.first_picture_deadline
+								.get_or_insert_with(|| Instant::now() + FIRST_PICTURE_TIMEOUT);
+						}
 					}
 					Some(Notice::Failed(error)) => {
 						self.ended = Some((ui::design::Level::Warning, error));
@@ -848,9 +849,21 @@ mod tests {
 				.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None)
 				.is_none()
 		);
-		let deadline = &mut watch.live.as_mut().unwrap().first_picture_deadline;
+		let deadline = watch.live.as_ref().unwrap().first_picture_deadline;
 		assert!(deadline.is_some());
-		*deadline = Some(Instant::now());
+		for status in ["Securing the stream", WAITING_FOR_VIDEO] {
+			send.send_replace(Some(Notice::Status(status)));
+			assert!(
+				watch
+					.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None)
+					.is_none()
+			);
+			assert_eq!(
+				watch.live.as_ref().unwrap().first_picture_deadline,
+				deadline
+			);
+		}
+		watch.live.as_mut().unwrap().first_picture_deadline = Some(Instant::now());
 		assert!(
 			watch
 				.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None)

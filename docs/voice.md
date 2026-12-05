@@ -704,7 +704,7 @@ Use two clients with headphones, enable audio on the sender, play another app an
 from the viewer: the app should be audible without the viewer's voice returning in the
 stream. Repeat while starting/stopping apps, changing outputs, rekeying and stopping sharing.
 
-On Windows, the gear on the active stream opens Stream Settings. Applying a resolution or frame rate changes encoder quality on the existing stream. The new quality is announced before its first keyframe, using the same RTC session and RTP clock. Discord interoperability for the live change still needs an owner-controlled call.
+On Windows, the gear on the active stream opens Stream Settings. Select a different display or window, resolution, or frame rate and apply the change on the existing stream. The previous source continues while the new capture opens. The switch waits for a video frame before replacing the capture, flushes queued system audio, and sends a keyframe while keeping the same RTC session and RTP clock. If the new capture cannot start, the stream keeps its previous source. Discord interoperability for the live change still needs an owner-controlled call.
 
 When a watched stream is secured but supplies no displayable picture within 30 seconds, the viewer ends that watch and frees its slot for another attempt.
 

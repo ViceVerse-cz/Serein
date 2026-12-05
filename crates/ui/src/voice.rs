@@ -4372,7 +4372,7 @@ impl MessagingUi {
 		let title = share.title.as_deref().unwrap_or("Your screen");
 		let quality = format!("{}p {}FPS", share.height, share.fps);
 		let mut stop = false;
-		let mut edit_quality = false;
+		let mut edit_settings = false;
 		egui::Frame::new()
 			.inner_margin(egui::Margin::same(8))
 			.show(ui, |ui| {
@@ -4397,13 +4397,17 @@ impl MessagingUi {
 						)
 						.clicked();
 						if cfg!(target_os = "windows") {
-							edit_quality = crate::icons::button(
-								ui,
-								crate::icons::Icon::Gear,
-								32.0,
-								&crate::i18n::translate("screen-live-stream-settings"),
-							)
-							.clicked();
+							edit_settings = ui
+								.add_enabled_ui(!self.screen.applying_settings(), |ui| {
+									crate::icons::button(
+										ui,
+										crate::icons::Icon::Gear,
+										32.0,
+										&crate::i18n::translate("screen-live-stream-settings"),
+									)
+								})
+								.inner
+								.clicked();
 						}
 						ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
 							ui.vertical(|ui| {
@@ -4429,8 +4433,8 @@ impl MessagingUi {
 			});
 		if stop {
 			self.screen.launch(state);
-		} else if edit_quality {
-			self.screen.edit_quality();
+		} else if edit_settings {
+			self.screen.edit_settings();
 		}
 		true
 	}

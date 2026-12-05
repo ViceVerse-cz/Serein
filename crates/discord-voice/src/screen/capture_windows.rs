@@ -236,6 +236,7 @@ impl Capture {
 		audio: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
 		stop: Arc<AtomicBool>,
 		ready: Arc<AtomicBool>,
+		audio_active: Arc<AtomicBool>,
 		audio_epoch: Arc<AtomicU64>,
 		pending: Arc<AtomicBool>,
 		// The worker's cancellation: a stopped share gives up a pending consent wait.
@@ -274,7 +275,13 @@ impl Capture {
 					.into_iter()
 					.find(|window| window_id(window) == id)
 					.ok_or("Selected window is no longer available")?;
-				window_process = window.process_id().ok();
+				if audio.is_some() {
+					window_process = Some(
+						window
+							.process_id()
+							.map_err(|_| "Could not identify the window's audio source")?,
+					);
+				}
 				start_item(
 					settings,
 					quality,
@@ -293,6 +300,7 @@ impl Capture {
 				send,
 				stop,
 				ready,
+				audio_active,
 				audio_epoch,
 				window_process,
 			)?);
@@ -313,6 +321,86 @@ impl Capture {
 			),
 			audio::Audio::failure,
 		)
+	}
+}
+
+/// A Windows capture with its own frame mailbox and audio admission flag.
+pub(in crate::screen) struct Session {
+	native: Capture,
+	frames: std::sync::mpsc::Receiver<RawFrame>,
+	stop: Arc<AtomicBool>,
+	pending: Arc<AtomicBool>,
+	audio_active: Arc<AtomicBool>,
+	quality: tokio::sync::watch::Sender<CaptureSettings>,
+}
+
+impl Session {
+	pub(in crate::screen) fn start(
+		settings: CaptureSettings,
+		audio: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
+		ready: Arc<AtomicBool>,
+		audio_epoch: Arc<AtomicU64>,
+		cancel: Arc<AtomicBool>,
+		active: bool,
+	) -> Result<Self, Cow<'static, str>> {
+		let (send, frames) = std::sync::mpsc::sync_channel(1);
+		let stop = Arc::new(AtomicBool::new(false));
+		let pending = Arc::new(AtomicBool::new(false));
+		let audio_active = Arc::new(AtomicBool::new(active));
+		let (quality, capture_quality) = tokio::sync::watch::channel(settings);
+		let native = Capture::start(
+			settings,
+			capture_quality,
+			send,
+			audio,
+			stop.clone(),
+			ready,
+			audio_active.clone(),
+			audio_epoch,
+			pending.clone(),
+			cancel,
+		)?;
+		Ok(Self {
+			native,
+			frames,
+			stop,
+			pending,
+			audio_active,
+			quality,
+		})
+	}
+
+	pub(in crate::screen) fn failure(&self) -> Option<Cow<'static, str>> {
+		if self.native.failed() {
+			Some(self.native.failure())
+		} else if self.stop.load(Ordering::Acquire) {
+			Some("The selected screen or window stopped sharing".into())
+		} else {
+			None
+		}
+	}
+
+	pub(in crate::screen) fn frame(
+		&self,
+		timeout: Duration,
+	) -> Result<RawFrame, std::sync::mpsc::RecvTimeoutError> {
+		let frame = self.frames.recv_timeout(timeout)?;
+		self.pending.store(false, Ordering::Release);
+		Ok(frame)
+	}
+
+	pub(in crate::screen) fn set_quality(&self, settings: CaptureSettings) {
+		self.quality.send_replace(settings);
+	}
+
+	pub(in crate::screen) fn start_audio(&self) {
+		self.audio_active.store(true, Ordering::Release);
+	}
+}
+
+impl Drop for Session {
+	fn drop(&mut self) {
+		self.stop.store(true, Ordering::Release);
 	}
 }
 
