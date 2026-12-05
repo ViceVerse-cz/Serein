@@ -3843,6 +3843,7 @@ impl State {
 					self.freshness = Freshness::Stale;
 				}
 				self.voice.roster.clear();
+				self.voice.own_stage_participant = None;
 				self.voice.stage_instances.clear();
 				self.voice.stage_pending = false;
 				self.voice.stage_request = 0;
