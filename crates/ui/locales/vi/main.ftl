@@ -2419,6 +2419,10 @@ reading-layout-settings-layout = Bố cục
 # Context: layout_settings
 reading-layout-settings-reset-layout = Đặt lại bố cục
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Cột biểu tượng máy chủ bên trái danh sách kênh. Phím tắt Bật/tắt danh sách máy chủ cũng chuyển đổi nó.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Hiện danh sách máy chủ
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = Hiển thị mọi người trong máy chủ
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = Hiển thị mọi người trong tin nhắn trực tiếp
