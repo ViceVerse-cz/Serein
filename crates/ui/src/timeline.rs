@@ -2644,17 +2644,25 @@ fn show_system(
 const MARK_READ_QUEUE: usize = 4;
 
 impl TimelineView {
-	pub(super) fn show_fullscreen_video(&mut self, ctx: &egui::Context, state: &State) -> bool {
+	/// `search_previews` are the message shells of the current search page, which draw the
+	/// same media as the chat for results from other channels or outside the timeline.
+	pub(super) fn show_fullscreen_video(
+		&mut self,
+		ctx: &egui::Context,
+		state: &State,
+		search_previews: &std::collections::HashMap<Id, Message>,
+	) -> bool {
 		if self.video.is_fullscreen() {
 			// Runs before the timeline lays out, so the tweak is read directly.
 			let hide_blocked =
 				crate::interface_tweaks::on(ctx, extensions::InterfaceTweak::HiddenBlockedMessages);
+			let origin = self.video.origin;
 			let current = self
 				.video
 				.active
 				.as_ref()
 				.and_then(|(channel, id, attachment)| {
-					state
+					let in_timeline = state
 						.timeline
 						.get(*id)
 						.or_else(|| {
@@ -2665,11 +2673,17 @@ impl TimelineView {
 								.find(|message| message.id == *id)
 						})
 						.filter(|message| {
+							let revealed = self
+								.revealed
+								.get(id)
+								.is_some_and(|reveal| reveal.media && reveal.matches(message));
 							state.selected == Some(*channel)
 								&& !(hide_blocked
 									&& state.user_blocked(message.author.id) == Some(true))
 								&& message.channel == *channel
-								&& message.attachments.contains(attachment)
+								&& crate::video::shown_in(message, attachment, origin, revealed)
+								// An embed's file name comes from its link, not a Discord
+								// spoiler; the card's own consent was checked above.
 								&& (self.component_viewing
 									== Some((
 										message.id,
@@ -2678,12 +2692,28 @@ impl TimelineView {
 											&message.attachments,
 										))
 										.value(),
-									))
+									)) || origin == crate::video::VideoOrigin::Embed
 									|| !crate::embeds::attachment_spoiler(attachment)
-									|| self.revealed.get(id).is_some_and(|reveal| {
-										reveal.media && reveal.matches(message)
-									}))
+									|| revealed)
+						});
+					// A search card shows a hit's media only while the hit is on the current page,
+					// without spoiler media, and not once the hit's message changed outside the
+					// open channel: while fullscreen no pass drops its shell, so the check
+					// refuses the page's stale or cleared copy itself.
+					let in_search = || {
+						search_previews.get(id).filter(|message| {
+							state
+								.search
+								.as_ref()
+								.and_then(|view| view.page.as_ref())
+								.is_some_and(|page| page.hits.iter().any(|hit| hit.id == *id))
+								&& !state.search_stale.contains(id)
+								&& !crate::embeds::has_media_spoilers(message)
+								&& crate::video::shown_in(message, attachment, origin, false)
 						})
+					};
+					in_timeline
+						.or_else(in_search)
 						.map(|message| (message, attachment.clone()))
 				});
 			if let Some((message, attachment)) = current {
@@ -2880,10 +2910,12 @@ impl TimelineView {
 			(avatars, profile),
 			upload,
 			&mut scroll,
+			&Default::default(),
 		);
 	}
 
-	/// Render the message timeline within the active scroll session.
+	/// Render the message timeline within the active scroll session. `search_previews` are the
+	/// search page's message shells, which may draw a video the open channel's timeline lacks.
 	#[allow(clippy::too_many_arguments)]
 	pub fn show_with_scroll(
 		&mut self,
@@ -2897,6 +2929,7 @@ impl TimelineView {
 		),
 		upload: Option<&crate::pending::Upload>,
 		session: &mut crate::scroll::Session,
+		search_previews: &HashMap<Id, Message>,
 	) {
 		let width = ui.available_width();
 		// Escape's request is for this paint only; a loading or hidden view drops it.
@@ -4717,6 +4750,7 @@ impl TimelineView {
 													&mut self.opening,
 													&mut self.download,
 													&mut self.audio,
+													&mut self.video,
 													profile,
 													state,
 													crate::design::MessageCardSurface::Conversation,
@@ -6158,7 +6192,9 @@ impl TimelineView {
 			self.embed_viewing = None;
 			self.viewing = Some((message_id, attachment_id));
 		}
-		self.show_fullscreen_video(ui.ctx(), state);
+		// The search pane draws before this pass in the same frame, so a fullscreen its card
+		// just started must be found among the page's previews, not in the open channel.
+		self.show_fullscreen_video(ui.ctx(), state, search_previews);
 		if let Some((message, media)) = self.download.embed_view_request.take()
 			&& let Some(source) = display_message(state, message)
 		{
@@ -6338,6 +6374,7 @@ pub fn debug_unread_navigation_check(state: &mut State) {
 						),
 						None,
 						&mut crate::scroll::Session::default(),
+						&Default::default(),
 					);
 				},
 			)
@@ -11651,6 +11688,7 @@ mod tests {
 					&mut None,
 					&mut crate::attachments::DownloadUi::default(),
 					&mut crate::audio::AudioUi::default(),
+					&mut crate::video::VideoUi::default(),
 					&mut profile,
 					&State {
 						demo: true,
@@ -12322,6 +12360,7 @@ impl crate::MessagingUi {
 						),
 						None,
 						&mut scroll,
+						&Default::default(),
 					);
 				},
 			);

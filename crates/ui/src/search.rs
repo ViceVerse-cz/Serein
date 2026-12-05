@@ -37,7 +37,8 @@ pub struct SearchUi {
 	history: Vec<String>,
 	formats: crate::markdown::FormatCache,
 	/// Bounded message shells for the current page so the chat media renderers can draw hits.
-	previews: std::collections::HashMap<Id, model::Message>,
+	/// Read by the timeline's fullscreen video check: a hit may not be in the open channel.
+	pub(super) previews: std::collections::HashMap<Id, model::Message>,
 	/// Attachment viewer open on a result: (message, attachment).
 	viewing: Option<(Id, Id)>,
 	pub opening: Option<String>,
@@ -185,7 +186,8 @@ impl SearchUi {
 			self.query = filters::display(&self.query, state, &mut self.labels);
 		}
 		self.formats.retain(on_page);
-		self.previews.retain(|id, _| on_page(*id));
+		let stale = |id: &Id| state.search_stale.contains(id);
+		self.previews.retain(|id, _| on_page(*id) && !stale(id));
 		if self.viewing.is_some_and(|(message, _)| !on_page(message)) {
 			self.viewing = None;
 		}
@@ -1897,7 +1899,10 @@ impl SearchUi {
 								if hit.attachments.is_empty() && hit.embeds.is_empty() {
 									self.previews.remove(&hit.id);
 								}
-								if !hit.attachments.is_empty() || !hit.embeds.is_empty() {
+								// A hit whose message changed outside the open channel keeps its text only.
+								if !state.search_stale.contains(&hit.id)
+									&& (!hit.attachments.is_empty() || !hit.embeds.is_empty())
+								{
 									ui.add_space(4.0);
 									self.shell(hit);
 									let preview = &self.previews[&hit.id];
@@ -1935,6 +1940,7 @@ impl SearchUi {
 												&mut self.opening,
 												media.download,
 												media.audio,
+												media.video,
 												profile,
 												state,
 												crate::design::MessageCardSurface::Opaque,
@@ -3015,5 +3021,123 @@ mod tests {
 			"a changed search excerpt without the source must restore its action: {text}"
 		);
 		assert_eq!(view.channel_reference_load, Some(Id(99)));
+	}
+
+	/// A hit whose message changed outside the open channel is stale: the page keeps its text
+	/// but neither keeps nor rebuilds its media shell, so nothing plays it from the page.
+	#[test]
+	fn a_stale_search_hit_keeps_its_text_but_loses_its_media_shell() {
+		let make_hit = || model::SearchHit {
+			id: Id(1 << 22),
+			channel: Id(1),
+			author: model::User {
+				kind: model::AccountKind::Human,
+				webhook: false,
+				id: Id(42),
+				name: "Synthetic".into(),
+				avatar: None,
+				discriminator: 0,
+				username: None,
+				primary_guild: None,
+				cosmetics: None,
+			},
+			mentions: vec![],
+			excerpt: "Synthetic clip".into(),
+			attachments: vec![],
+			embeds: vec![model::Embed {
+				kind: "video".into(),
+				video: Some(model::EmbedMedia {
+					url: Some("https://example.org/clip.mp4".into()),
+					proxy_url: Some(
+						"https://images-ext-1.discordapp.net/external/synthetic/https/example.org/clip.mp4".into(),
+					),
+					..Default::default()
+				}),
+				..Default::default()
+			}],
+			forwarded: false,
+			forward_origin: None,
+		};
+		let hit = make_hit();
+		let mut state = State {
+			demo: true,
+			auth: client_core::auth::AuthState::Authenticated,
+			gateway_connected: true,
+			freshness: model::Freshness::Fresh,
+			selected: Some(Id(1)),
+			channels: vec![model::Channel {
+				user_limit: None,
+				bitrate: None,
+				slowmode: 0,
+				id: Id(1),
+				guild: None,
+				parent_id: None,
+				position: 0,
+				name: "Synthetic".into(),
+				kind: 1,
+				recipients: vec![],
+				member_list_id: None,
+				tags: None,
+				message_count: None,
+				icon: None,
+				last_message: None,
+			}],
+			search_stale: vec![hit.id],
+			search: Some(client_core::search::SearchView {
+				pins: false,
+				channel: Id(1),
+				guild: None,
+				query: "Synthetic".into(),
+				before: None,
+				oldest: false,
+				offset: 0,
+				total: Some(1),
+				pin_before: None,
+				request: 1,
+				loading: false,
+				error: None,
+				page: Some(model::SearchPage {
+					hits: vec![make_hit()],
+					total: 1,
+					partial: false,
+					pin_cursor: None,
+				}),
+			}),
+			..State::default()
+		};
+		let ctx = egui::Context::default();
+		let mut view = SearchUi {
+			open: true,
+			channel: Some(Id(1)),
+			..SearchUi::default()
+		};
+		view.shell(&hit);
+		assert!(view.previews.contains_key(&hit.id));
+		ctx.run_ui(Default::default(), |ui| {
+			view.sync(ui.ctx(), &mut state, &mut Vec::new(), false);
+		})
+		.drop_without_applying_deltas();
+		assert!(!view.previews.contains_key(&hit.id));
+		ctx.run_ui(Default::default(), |ui| {
+			view.result_card(
+				ui,
+				&state,
+				&hit,
+				"",
+				&mut crate::avatars::Avatars::default(),
+				&mut MediaUi {
+					download: &mut crate::attachments::DownloadUi::default(),
+					audio: &mut crate::audio::AudioUi::default(),
+					video: &mut crate::video::VideoUi::default(),
+				},
+				&mut crate::profiles::ProfileSession::default(),
+				&mut None,
+			);
+		})
+		.drop_without_applying_deltas();
+		assert!(
+			!view.previews.contains_key(&hit.id),
+			"a stale hit must not rebuild its media shell"
+		);
 	}
 }

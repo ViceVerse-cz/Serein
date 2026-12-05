@@ -4,6 +4,9 @@ use crate::{
 };
 use model::{Freshness, Id, SearchPage};
 
+/// Off-channel changes kept while a search response is in flight.
+const MAX_SEARCH_CHANGES: usize = 256;
+
 pub struct SearchView {
 	pub pins: bool,
 	/// Conversation the search was started from; results route back to it.
@@ -66,6 +69,8 @@ impl State {
 		}
 		self.search_request = self.search_request.wrapping_add(1);
 		self.archives = None;
+		// Markers count from the request: the response may predate any later change.
+		self.search_stale.clear();
 		self.search = Some(SearchView {
 			pins: false,
 			channel,
@@ -107,6 +112,7 @@ impl State {
 		let guild = view.guild;
 		self.search_request = self.search_request.wrapping_add(1);
 		self.archives = None;
+		self.search_stale.clear();
 		let view = self.search.as_mut()?;
 		view.offset = offset;
 		view.request = self.search_request;
@@ -145,6 +151,7 @@ impl State {
 		let channel = self.selected?;
 		self.search_request = self.search_request.wrapping_add(1);
 		self.archives = None;
+		self.search_stale.clear();
 		self.search = Some(SearchView {
 			pins: true,
 			channel,
@@ -170,6 +177,7 @@ impl State {
 		self.search_request = self.search_request.wrapping_add(1);
 		self.search = None;
 		self.archives = None;
+		self.search_stale.clear();
 		Command::CancelSearch
 	}
 	pub fn apply_search(&mut self, channel: Id, request: u64, result: Result<Outcome, Failure>) {
@@ -197,13 +205,14 @@ impl State {
 		};
 		view.loading = false;
 		let scope = view.guild.is_none().then_some(channel);
-		match result {
+		let accepted = match result {
 			Ok(Outcome::Page(page))
 				if !view.pins && page.valid(scope, view.before, view.oldest) =>
 			{
 				view.total = Some(page.total);
 				view.page = Some(page);
 				view.error = None;
+				true
 			}
 			Ok(Outcome::Pins(page))
 				if view.pins
@@ -217,12 +226,54 @@ impl State {
 					.reconcile_pins(channel, &page, view.pin_before.is_none());
 				view.page = Some(page);
 				view.error = None;
+				true
 			}
 			Ok(Outcome::Indexing) if !view.pins => {
-				view.error = Some("Discord is indexing this conversation. Try Search again later.")
+				view.error = Some("Discord is indexing this conversation. Try Search again later.");
+				false
 			}
-			Ok(_) => view.error = Some("Message results were invalid or too large"),
-			Err(f) => view.error = Some(f.label()),
+			Ok(_) => {
+				view.error = Some("Message results were invalid or too large");
+				false
+			}
+			Err(f) => {
+				view.error = Some(f.label());
+				false
+			}
+		};
+		// The response may predate changes recorded while it was in flight: its hits among
+		// them stay stale, and markers for messages it does not hold are dropped.
+		if accepted && let Some(page) = self.search.as_ref().and_then(|view| view.page.as_ref()) {
+			self.search_stale
+				.retain(|id| page.hits.iter().any(|hit| hit.id == *id));
+		}
+	}
+	/// Records messages changed outside the open channel. No loaded timeline holds them, so
+	/// nothing refreshes a search hit's page shell: the page keeps its text and drops its media.
+	/// While a response is in flight, which messages it holds is unknown, so every change is
+	/// kept until it arrives; past [`MAX_SEARCH_CHANGES`] the response is refused instead.
+	pub(crate) fn mark_search_changed(&mut self, ids: &[Id]) {
+		let Some(view) = self.search.as_mut() else {
+			return;
+		};
+		for id in ids {
+			if self.search_stale.contains(id) {
+				continue;
+			}
+			if view.loading {
+				if self.search_stale.len() >= MAX_SEARCH_CHANGES {
+					view.loading = false;
+					view.error = Some("Messages changed during this search. Try Search again.");
+					return;
+				}
+			} else if !view
+				.page
+				.as_ref()
+				.is_some_and(|page| page.hits.iter().any(|hit| hit.id == *id))
+			{
+				continue;
+			}
+			self.search_stale.push(*id);
 		}
 	}
 	/// Server-wide results stay valid while the selection remains in the searched server.
@@ -255,10 +306,13 @@ impl State {
 			return self.open_target_window(message);
 		}
 		let guild = view.guild?;
-		// Opening another channel clears search; keep the results beside it like Discord does.
+		// Opening another channel clears search; keep the results beside it like Discord does,
+		// stale markers included, so the page keeps refusing the media of changed hits.
 		let view = self.search.take();
+		let stale = std::mem::take(&mut self.search_stale);
 		let result = self.open_chat_link(Some(guild), channel, Some(message));
 		self.search = view;
+		self.search_stale = stale;
 		result.unwrap_or_else(|status| {
 			self.status = status;
 			None

@@ -855,6 +855,10 @@ pub struct State {
 	pub thread_previews: thread_previews::Previews,
 	pub search: Option<search::SearchView>,
 	pub search_request: u64,
+	/// Hits on the current search page whose message was edited or deleted outside the open
+	/// channel. No loaded timeline holds them, so nothing refreshes their page shell: the page
+	/// keeps their text, but their media is no longer played from the page.
+	pub search_stale: Vec<Id>,
 	pub gifs: gifs::Gifs,
 	pub emoji_frecency: emoji_frecency::EmojiFrecency,
 	/// A pin changed in this channel; the pins view should be reloaded once.
@@ -1119,6 +1123,7 @@ impl Default for State {
 			thread_previews: Default::default(),
 			search: None,
 			search_request: 0,
+			search_stale: Vec::new(),
 			gifs: gifs::Gifs::default(),
 			emoji_frecency: emoji_frecency::EmojiFrecency::default(),
 			pins_changed: None,
@@ -3042,6 +3047,20 @@ impl State {
 			|| matches!(&envelope.event,Event::Delete{channel,..}|Event::DeleteBulk{channel,..} if Some(*channel)==self.selected)
 		{
 			self.clear_search();
+		}
+		// A hit outside the open channel is in no loaded timeline, so its page shell cannot be
+		// refreshed once its message changes: the page keeps the text and drops the media.
+		match &envelope.event {
+			Event::Patch(patch) if Some(patch.channel) != self.selected => {
+				self.mark_search_changed(&[patch.id]);
+			}
+			Event::Delete { channel, id } if Some(*channel) != self.selected => {
+				self.mark_search_changed(&[*id]);
+			}
+			Event::DeleteBulk { channel, ids } if Some(*channel) != self.selected => {
+				self.mark_search_changed(ids);
+			}
+			_ => {}
 		}
 		let previous_channel = self.selected;
 		let previous_tail = matches!(
