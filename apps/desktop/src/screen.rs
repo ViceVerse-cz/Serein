@@ -128,6 +128,15 @@ impl Screen {
 			.or_else(|| self.closing.as_ref().map(|closing| closing.context))
 	}
 
+	/// The live settings dialog has no status line, and the transport status replaces ours on
+	/// the same poll, so a discovery failure during a share needs a toast.
+	fn discovery_failed(&mut self, sharing: bool, message: &'static str) {
+		self.status = message.into();
+		if sharing {
+			self.toast = Some((ui::design::Level::Warning, message.into()));
+		}
+	}
+
 	/// Stops sharing because something went wrong, and says so once.
 	fn fail(&mut self, message: impl Into<Cow<'static, str>>) {
 		let message = message.into();
@@ -317,7 +326,10 @@ impl Screen {
 							receive,
 						})
 					}
-					Err(_) => self.status = "Could not start screen source discovery".into(),
+					Err(_) => self.discovery_failed(
+						ui.screen.sharing,
+						"Could not start screen source discovery",
+					),
 				}
 			} else if !ui.screen.supported {
 				self.status = "Screen sharing is unavailable on this platform".into();
@@ -365,11 +377,11 @@ impl Screen {
 					self.source_scan = None;
 				}
 				Ok(Err(error)) => {
-					self.status = error.into();
+					self.discovery_failed(ui.screen.sharing, error);
 					self.source_scan = None;
 				}
 				Err(mpsc::TryRecvError::Disconnected) => {
-					self.status = "Screen source discovery stopped".into();
+					self.discovery_failed(ui.screen.sharing, "Screen source discovery stopped");
 					self.source_scan = None;
 				}
 				Err(mpsc::TryRecvError::Empty) => {}
@@ -463,6 +475,10 @@ impl Screen {
 						}
 					} else {
 						ui.screen.finish_settings_change(None);
+						self.toast = Some((
+							ui::design::Level::Warning,
+							"Could not apply stream settings; the share is unchanged".into(),
+						));
 					}
 				}
 				ui::screen::Request::Stop => {
@@ -792,6 +808,18 @@ mod tests {
 			)),
 			started: Instant::now(),
 		}
+	}
+
+	#[test]
+	fn discovery_failure_warns_only_during_a_share() {
+		let mut screen = Screen::default();
+		screen.discovery_failed(false, "Synthetic discovery failure");
+		assert!(screen.toast.is_none());
+		screen.discovery_failed(true, "Synthetic discovery failure");
+		assert!(matches!(
+			screen.toast,
+			Some((ui::design::Level::Warning, ref message)) if message == "Synthetic discovery failure"
+		));
 	}
 
 	#[test]
