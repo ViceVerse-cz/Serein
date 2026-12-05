@@ -182,6 +182,12 @@ impl KeybindAction {
 			Self::PushToTalk | Self::PushToMute | Self::ToggleMute | Self::ToggleDeafen
 		)
 	}
+
+	/// `Tab` moves focus before a focused widget reads it unless the widget locks the key, so
+	/// an action consumed from ordinary key events cannot use it.
+	pub const fn reserves_tab(self) -> bool {
+		matches!(self, Self::InsertNewLine)
+	}
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -445,15 +451,19 @@ impl Keybinds {
 	}
 
 	pub fn is_valid(&self) -> bool {
-		KeybindAction::ALL.into_iter().all(|action| {
-			let chord = self.chord(action);
-			chord.is_valid() || (chord.key.is_empty() && chord.modifiers == 0)
-		}) && self.custom.len() <= MAX_CUSTOM_BINDINGS
-			&& self.custom.iter().all(|binding| {
-				// A row the user added but has not recorded yet is not an invalid preference.
-				binding.chord.is_valid()
-					|| (binding.chord.key.is_empty() && binding.chord.modifiers == 0)
-			})
+		let usable = |action: KeybindAction, chord: &KeyChord| {
+			// An unassigned row, or one the user added but has not recorded yet, is valid.
+			(chord.is_valid() || (chord.key.is_empty() && chord.modifiers == 0))
+				&& !(action.reserves_tab() && chord.key == "Tab")
+		};
+		KeybindAction::ALL
+			.into_iter()
+			.all(|action| usable(action, self.chord(action)))
+			&& self.custom.len() <= MAX_CUSTOM_BINDINGS
+			&& self
+				.custom
+				.iter()
+				.all(|binding| usable(binding.action, &binding.chord))
 	}
 }
 
@@ -530,5 +540,16 @@ mod tests {
 			})
 			.collect();
 		assert!(!bindings.is_valid());
+	}
+
+	#[test]
+	fn newline_rejects_tab_which_focus_takes_first() {
+		let mut bindings = Keybinds {
+			insert_new_line: KeyChord::new("Tab", 0),
+			..Default::default()
+		};
+		assert!(!bindings.is_valid());
+		bindings.insert_new_line = KeyChord::new("Enter", SHIFT);
+		assert!(bindings.is_valid());
 	}
 }
