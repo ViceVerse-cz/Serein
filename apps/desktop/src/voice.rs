@@ -34,7 +34,7 @@ fn permission_mutes_microphone(
 /// the same check the live path passes to `set_input_enabled`.
 fn microphone_muted(state: &State, call: &voice::Call, ui: &ui::MessagingUi) -> bool {
 	call.muted
-		|| call.suppressed
+		|| call.stage_listen_only()
 		|| permission_mutes_microphone(
 			state,
 			call.channel,
@@ -3804,7 +3804,18 @@ mod tests {
 			state.voice.active.as_ref().unwrap(),
 			&ui
 		));
-		state.voice.active.as_mut().unwrap().suppressed = false;
+		// Pending speaker invitation keeps microphone muted until accepted.
+		{
+			let call = state.voice.active.as_mut().unwrap();
+			call.suppressed = false;
+			call.request_to_speak = true;
+		}
+		assert!(microphone_muted(
+			&state,
+			state.voice.active.as_ref().unwrap(),
+			&ui
+		));
+		state.voice.active.as_mut().unwrap().request_to_speak = false;
 		assert!(!microphone_muted(
 			&state,
 			state.voice.active.as_ref().unwrap(),

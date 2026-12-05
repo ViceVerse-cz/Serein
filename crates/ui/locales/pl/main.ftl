@@ -5474,3 +5474,9 @@ stage-leave-quietly = Opuść po cichu
 stage-requested-badge = Podniesiona ręka
 # Context: stage
 stage-view-channel = Pokaż kanał podium
+# Context: stage
+stage-invited-badge = Zaproszono do zabrania głosu
+# Context: stage
+stage-accept-invite = Zaakceptuj i mów
+# Context: stage
+stage-decline-invite = Odrzuć

@@ -5432,3 +5432,9 @@ stage-leave-quietly = 静かに退出
 stage-requested-badge = 挙手中
 # Context: stage
 stage-view-channel = ステージチャンネルを表示
+# Context: stage
+stage-invited-badge = 発言に招待されました
+# Context: stage
+stage-accept-invite = 承認して発言
+# Context: stage
+stage-decline-invite = 辞退

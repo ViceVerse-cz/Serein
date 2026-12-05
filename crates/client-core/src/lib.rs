@@ -3831,6 +3831,7 @@ impl State {
 				self.voice.roster.clear();
 				self.voice.stage_instances.clear();
 				self.voice.stage_pending = false;
+				self.voice.stage_request = 0;
 				self.voice.stage_ending = None;
 				self.voice.stage_error = None;
 				self.voice.preview = None;

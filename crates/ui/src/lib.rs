@@ -6133,16 +6133,16 @@ impl MessagingUi {
 		if let Some(command) = state.continue_mark_all_read() {
 			commands.push(command);
 		}
-		let selected_voice = state
-			.selected
-			.and_then(|id| state.channel(id))
-			.is_some_and(model::Channel::is_guild_voice);
-		let selected_forum = state.selected.is_some_and(|id| state.is_forum(id));
 		if let Some(id) = state.posting.created.take()
 			&& let Some(command) = state.select(id)
 		{
 			commands.push(command);
 		}
+		let selected_voice = state
+			.selected
+			.and_then(|id| state.channel(id))
+			.is_some_and(model::Channel::is_guild_voice);
+		let selected_forum = state.selected.is_some_and(|id| state.is_forum(id));
 		let wide_members = ui.available_width() >= 720.0;
 		if !settings_open
 			&& !self.switcher_frame

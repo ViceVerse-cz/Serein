@@ -4563,7 +4563,7 @@ impl Desktop {
 							});
 							let p = existing.unwrap_or(client_core::voice::Participant {
 								user,
-								muted: cur_suppressed,
+								muted: false,
 								deafened: false,
 								server_muted: false,
 								server_deafened: false,
@@ -4572,7 +4572,7 @@ impl Desktop {
 								suppressed: cur_suppressed,
 								request_to_speak: cur_rts,
 							});
-							let rts = if cur_suppressed { cur_rts } else { false };
+							let rts = if suppress.is_some() { false } else { cur_rts };
 							self.state.apply_voice(VoiceEvent::State {
 								guild: Some(guild),
 								member: None,
@@ -4583,10 +4583,10 @@ impl Desktop {
 								user,
 								session: None,
 								negotiation_revision: None,
-								muted: p.muted || cur_suppressed,
+								muted: p.muted,
 								deafened: p.deafened,
-								video: p.video && !cur_suppressed,
-								streaming: p.streaming && !cur_suppressed,
+								video: p.video && !cur_suppressed && !rts,
+								streaming: p.streaming && !cur_suppressed && !rts,
 								suppressed: cur_suppressed,
 								request_to_speak: rts,
 							});
@@ -4615,6 +4615,9 @@ impl Desktop {
 								.cloned()
 							{
 								let p = entry.participant;
+								// Inviting a human listener (`suppress = false`) produces a
+								// pending invitation (`request_to_speak = true`) until accepted.
+								let request_to_speak = !suppress;
 								self.state.apply_voice(VoiceEvent::State {
 									guild: Some(guild),
 									member: entry.member.map(Box::new),
@@ -4625,12 +4628,12 @@ impl Desktop {
 									user,
 									session: None,
 									negotiation_revision: None,
-									muted: p.muted || suppress,
+									muted: p.muted,
 									deafened: p.deafened,
-									video: p.video && !suppress,
-									streaming: p.streaming && !suppress,
+									video: p.video && !suppress && !request_to_speak,
+									streaming: p.streaming && !suppress && !request_to_speak,
 									suppressed: suppress,
-									request_to_speak: false,
+									request_to_speak,
 								});
 							}
 							Event::Voice(VoiceEvent::StageActionResult {

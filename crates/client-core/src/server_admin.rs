@@ -976,6 +976,13 @@ impl State {
 						.cloned()
 				{
 					let participant = entry.participant;
+					let (suppressed, request_to_speak) = match change {
+						VoiceChange::Move(Some(to)) if *to != *channel => {
+							(self.is_stage_channel(*to), false)
+						}
+						VoiceChange::Move(None) => (false, false),
+						_ => (participant.suppressed, participant.request_to_speak),
+					};
 					self.apply_voice(crate::voice::Event::State {
 						guild: Some(event.guild),
 						user,
@@ -992,8 +999,8 @@ impl State {
 						deafened: participant.deafened,
 						video: participant.video,
 						streaming: participant.streaming,
-						suppressed: participant.suppressed,
-						request_to_speak: participant.request_to_speak,
+						suppressed,
+						request_to_speak,
 						member: entry.member.map(Box::new),
 						request: None,
 						session: None,

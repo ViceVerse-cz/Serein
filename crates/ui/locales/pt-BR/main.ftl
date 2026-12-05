@@ -5453,3 +5453,9 @@ stage-leave-quietly = Sair discretamente
 stage-requested-badge = Mão levantada
 # Context: stage
 stage-view-channel = Ver canal de palco
+# Context: stage
+stage-invited-badge = Convidado para falar
+# Context: stage
+stage-accept-invite = Aceitar e falar
+# Context: stage
+stage-decline-invite = Recusar

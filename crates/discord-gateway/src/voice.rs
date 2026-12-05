@@ -219,31 +219,39 @@ impl Calls {
 			participants,
 		})
 	}
-	pub(super) fn stage_snapshot(&self, guild: &mut GuildDto) -> Event {
+	pub(super) fn stage_snapshot(&self, guild: &mut GuildDto) -> (Event, bool) {
 		let mut instances = Vec::new();
 		let mut bytes = 0;
+		let mut skipped = false;
 		for dto in std::mem::take(&mut guild.stage_instances) {
 			if self.allowed.get(&dto.channel_id) != Some(&Some(guild.id)) {
+				skipped = true;
 				continue;
 			}
 			let Some(inst) = dto.into_model() else {
+				skipped = true;
 				continue;
 			};
 			if inst.guild_id != guild.id || !inst.valid() {
+				skipped = true;
 				continue;
 			}
 			if instances.len() >= model::MAX_STAGE_INSTANCES
 				|| bytes + inst.bytes() > model::MAX_STAGE_INSTANCES_BYTES
 			{
+				skipped = true;
 				break;
 			}
 			bytes += inst.bytes();
 			instances.push(inst);
 		}
-		Event::Voice(voice::Event::StageSnapshot {
-			guild: Some(guild.id),
-			instances,
-		})
+		(
+			Event::Voice(voice::Event::StageSnapshot {
+				guild: Some(guild.id),
+				instances,
+			}),
+			skipped,
+		)
 	}
 	pub(super) fn passive(
 		&mut self,
@@ -3120,6 +3128,21 @@ mod tests {
 				server_muted: false,
 				..
 			})
+		));
+
+		// READY stage_snapshot reports semantically discarded rows (e.g. blank topic) while retaining valid rows.
+		let mut guild: GuildDto = serde_json::from_str(
+			r#"{"id":"10","properties":{"name":"Guild"},"channels":[],"stage_instances":[{"id":"8","guild_id":"10","channel_id":"38","topic":"   ","privacy_level":2},{"id":"9","guild_id":"10","channel_id":"38","topic":"Good","privacy_level":null}]}"#,
+		)
+		.unwrap();
+		let (snapshot, skipped) = calls.stage_snapshot(&mut guild);
+		assert!(skipped, "invalid Stage row must set startup warning flag");
+		assert!(matches!(
+			snapshot,
+			Event::Voice(voice::Event::StageSnapshot {
+				guild: Some(Id(10)),
+				instances
+			}) if instances.len() == 1 && instances[0].topic == "Good"
 		));
 	}
 }

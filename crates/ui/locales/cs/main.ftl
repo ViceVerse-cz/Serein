@@ -5478,3 +5478,9 @@ stage-leave-quietly = Tiše odejít
 stage-requested-badge = Zvednutá ruka
 # Context: stage
 stage-view-channel = Zobrazit pódium
+# Context: stage
+stage-invited-badge = Pozván k mluvení
+# Context: stage
+stage-accept-invite = Přijmout a mluvit
+# Context: stage
+stage-decline-invite = Odmítnout

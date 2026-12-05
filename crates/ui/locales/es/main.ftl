@@ -5427,7 +5427,7 @@ stage-cancel = Cancelar
 # Context: stage
 stage-join = Unirse al escenario
 # Context: stage
-stage-join-hint = Únete para escuchar. Levanta la mano para pedir la palabra.
+stage-join-hint = Únase para escuchar. Levante la mano para pedir la palabra.
 # Context: stage
 stage-speakers-count = Oradores · { $count }
 # Context: stage
@@ -5456,3 +5456,9 @@ stage-leave-quietly = Salir en silencio
 stage-requested-badge = Mano levantada
 # Context: stage
 stage-view-channel = Ver canal de escenario
+# Context: stage
+stage-invited-badge = Invitado a hablar
+# Context: stage
+stage-accept-invite = Aceptar y hablar
+# Context: stage
+stage-decline-invite = Rechazar

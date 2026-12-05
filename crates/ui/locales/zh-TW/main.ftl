@@ -5462,3 +5462,9 @@ stage-leave-quietly = 悄悄離開
 stage-requested-badge = 已舉手
 # Context: stage
 stage-view-channel = 查看舞台頻道
+# Context: stage
+stage-invited-badge = 已受邀發言
+# Context: stage
+stage-accept-invite = 接受並發言
+# Context: stage
+stage-decline-invite = 拒絕

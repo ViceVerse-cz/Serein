@@ -5431,3 +5431,9 @@ stage-leave-quietly = Sessizce ayrıl
 stage-requested-badge = El kaldırıldı
 # Context: stage
 stage-view-channel = Sahne kanalını görüntüle
+# Context: stage
+stage-invited-badge = Konuşmaya davet edildi
+# Context: stage
+stage-accept-invite = Kabul Et ve Konuş
+# Context: stage
+stage-decline-invite = Reddet

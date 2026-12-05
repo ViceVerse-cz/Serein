@@ -25,12 +25,18 @@ pub struct WatchedStream {
 	pub status: &'static str,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StageTopicEdit {
+	Start,
+	Edit(Id),
+}
+
 #[derive(Default)]
 pub(crate) struct StageUiState {
 	pub(crate) channel: Option<Id>,
-	pub(crate) editing_topic: bool,
+	pub(crate) editing_topic: Option<StageTopicEdit>,
 	pub(crate) topic_draft: String,
-	pub(crate) confirm_end: bool,
+	pub(crate) confirm_end: Option<Id>,
 	pub(crate) moderation: Option<(Id, Id, Id, bool)>,
 }
 
@@ -375,6 +381,14 @@ impl MessagingUi {
 								self.stage_ui.moderation = Some((guild, channel, user, true));
 								ui.close();
 							}
+						} else if entry.participant.stage_invited() {
+							if ui
+								.button(crate::i18n::translate("stage-dismiss-request"))
+								.clicked()
+							{
+								self.stage_ui.moderation = Some((guild, channel, user, true));
+								ui.close();
+							}
 						} else if ui
 							.button(crate::i18n::translate("stage-move-to-audience"))
 							.clicked()
@@ -596,7 +610,7 @@ impl MessagingUi {
 		);
 		let locked = voice_channel_locked(state, channel);
 		let stage = channel.is_stage();
-		let stage_instance = stage
+		let stage_instance = (stage && viewable)
 			.then(|| state.voice.stage_instance(channel.id))
 			.flatten();
 		let icon = if locked {
@@ -1437,18 +1451,29 @@ impl MessagingUi {
 			.voice
 			.active
 			.as_ref()
-			.filter(|call| call.channel == channel && call.phase != Phase::Failed)
-			.map(|call| (call.suppressed, call.error));
-		let connected = active.is_some();
-		let suppressed = active.is_none_or(|(suppressed, _)| suppressed);
-		let call_error = active.and_then(|(_, error)| error);
+			.filter(|call| call.channel == channel)
+			.map(|call| (call.phase, call.stage_listen_only(), call.error));
+		let has_call = active.is_some();
+		let live_call = active.is_some_and(|(phase, _, _)| phase != Phase::Failed);
+		let listen_only =
+			active.is_none_or(|(phase, listen_only, _)| phase == Phase::Failed || listen_only);
+		let call_error = active.and_then(|(_, _, error)| error);
 		let guild = state.channel(channel).and_then(|c| c.guild);
 		let channel_name = state
 			.channel(channel)
 			.map_or_else(String::new, |c| c.name.clone());
 		let instance = state.voice.stage_instance(channel).cloned();
-		if instance.is_none() {
-			self.stage_ui.confirm_end = false;
+		let current_instance_id = instance.as_ref().map(|inst| inst.id);
+		if self.stage_ui.confirm_end != current_instance_id {
+			self.stage_ui.confirm_end = None;
+		}
+		let editor_stale = match self.stage_ui.editing_topic {
+			Some(StageTopicEdit::Start) => current_instance_id.is_some(),
+			Some(StageTopicEdit::Edit(id)) => current_instance_id != Some(id),
+			None => false,
+		};
+		if editor_stale {
+			self.stage_ui.editing_topic = None;
 		}
 		let is_moderator = state.is_stage_moderator(channel);
 		let can_manage_speakers = state.can_manage_stage_speakers(channel);
@@ -1458,7 +1483,7 @@ impl MessagingUi {
 		let stage = ui.available_rect_before_wrap();
 		ui.painter().rect_filled(stage, 0, STAGE_FILL);
 		let (rect, _) = ui.allocate_exact_size(stage.size(), egui::Sense::hover());
-		let notices = self.stage_notices(state, channel, connected);
+		let notices = self.stage_notices(state, channel, has_call);
 		let bottom = CONTROL_HEIGHT + 2.0 * STAGE_MARGIN;
 		let body = egui::Rect::from_min_max(
 			rect.left_top() + egui::vec2(STAGE_MARGIN, STAGE_MARGIN),
@@ -1528,8 +1553,8 @@ impl MessagingUi {
 					}
 					ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 						ui.spacing_mut().item_spacing.x = 6.0;
-						if connected
-							&& !suppressed
+						if live_call
+							&& !listen_only
 							&& ui
 								.add_enabled(
 									stage_actions_enabled,
@@ -1542,9 +1567,9 @@ impl MessagingUi {
 						{
 							commands.push(command);
 						}
-						if is_moderator && !self.stage_ui.editing_topic {
+						if is_moderator && self.stage_ui.editing_topic.is_none() {
 							if let Some(inst) = &instance {
-								if self.stage_ui.confirm_end {
+								if self.stage_ui.confirm_end == Some(inst.id) {
 									if ui
 										.add_enabled(
 											stage_actions_enabled,
@@ -1558,13 +1583,18 @@ impl MessagingUi {
 										)
 										.clicked()
 									{
-										self.stage_ui.confirm_end = false;
-										if let Some(command) = state.end_stage(channel) {
+										let confirmed_id = self.stage_ui.confirm_end.take();
+										if state
+											.voice
+											.stage_instance(channel)
+											.is_some_and(|cur| Some(cur.id) == confirmed_id)
+											&& let Some(command) = state.end_stage(channel)
+										{
 											commands.push(command);
 										}
 									}
 									if ui.button(crate::i18n::translate("stage-cancel")).clicked() {
-										self.stage_ui.confirm_end = false;
+										self.stage_ui.confirm_end = None;
 									}
 								} else {
 									if ui
@@ -1574,7 +1604,7 @@ impl MessagingUi {
 										)
 										.clicked()
 									{
-										self.stage_ui.confirm_end = true;
+										self.stage_ui.confirm_end = Some(inst.id);
 									}
 									if ui
 										.add_enabled(
@@ -1585,7 +1615,8 @@ impl MessagingUi {
 										)
 										.clicked()
 									{
-										self.stage_ui.editing_topic = true;
+										self.stage_ui.editing_topic =
+											Some(StageTopicEdit::Edit(inst.id));
 										self.stage_ui.topic_draft = inst.topic.clone();
 									}
 								}
@@ -1600,26 +1631,25 @@ impl MessagingUi {
 								)
 								.clicked()
 							{
-								self.stage_ui.editing_topic = true;
+								self.stage_ui.editing_topic = Some(StageTopicEdit::Start);
 								self.stage_ui.topic_draft.clear();
 							}
 						}
 					});
 				});
-				if is_moderator && self.stage_ui.editing_topic {
+				if is_moderator && let Some(edit_mode) = self.stage_ui.editing_topic {
 					ui.add_space(8.0);
 					ui.horizontal(|ui| {
 						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 							ui.spacing_mut().item_spacing.x = 6.0;
 							if ui.button(crate::i18n::translate("stage-cancel")).clicked() {
-								self.stage_ui.editing_topic = false;
+								self.stage_ui.editing_topic = None;
 							}
 							let topic_valid =
 								model::valid_stage_topic(self.stage_ui.topic_draft.trim());
-							let submit_key = if instance.is_some() {
-								"stage-save-topic"
-							} else {
-								"stage-start"
+							let submit_key = match edit_mode {
+								StageTopicEdit::Edit(_) => "stage-save-topic",
+								StageTopicEdit::Start => "stage-start",
 							};
 							if ui
 								.add_enabled(
@@ -1629,12 +1659,24 @@ impl MessagingUi {
 								.clicked()
 							{
 								let draft = self.stage_ui.topic_draft.clone();
-								self.stage_ui.editing_topic = false;
-								if let Some(command) = if instance.is_some() {
-									state.update_stage_topic(channel, draft)
-								} else {
-									state.start_stage(channel, draft)
-								} {
+								self.stage_ui.editing_topic = None;
+								let command = match edit_mode {
+									StageTopicEdit::Edit(id)
+										if state
+											.voice
+											.stage_instance(channel)
+											.is_some_and(|cur| cur.id == id) =>
+									{
+										state.update_stage_topic(channel, draft)
+									}
+									StageTopicEdit::Start
+										if state.voice.stage_instance(channel).is_none() =>
+									{
+										state.start_stage(channel, draft)
+									}
+									_ => None,
+								};
+								if let Some(command) = command {
 									commands.push(command);
 								}
 							}
@@ -1656,7 +1698,7 @@ impl MessagingUi {
 		let mut audience = Vec::new();
 		for entry in entries {
 			let shown = shown_participant(state, &entry);
-			if !shown.suppressed {
+			if shown.stage_speaker() {
 				speakers.push(entry);
 			} else if shown.request_to_speak {
 				requests.push(entry);
@@ -1691,25 +1733,66 @@ impl MessagingUi {
 							);
 						});
 				} else {
-					let cols = if ui.available_width() >= 660.0 {
+					let avail_w = ui.available_width().max(1.0);
+					let tile_count = self.stage_tiles(state, channel, &speakers).len().max(1);
+					let cols = if avail_w >= 660.0 {
 						3
-					} else if ui.available_width() >= 420.0 {
+					} else if avail_w >= 420.0 {
 						2
 					} else {
 						1
 					};
-					let rows = speakers.len().div_ceil(cols).max(1) as f32;
-					let grid_h = (rows * 176.0).clamp(176.0, 360.0);
-					let (grid_rect, _) = ui.allocate_exact_size(
-						egui::vec2(ui.available_width(), grid_h),
-						egui::Sense::hover(),
-					);
-					let mut speaker_ui = ui.new_child(
-						egui::UiBuilder::new()
-							.max_rect(grid_rect)
-							.layout(egui::Layout::top_down(egui::Align::Min)),
-					);
-					self.participant_tiles(&mut speaker_ui, state, channel, &speakers, false);
+					let col_w = ((avail_w - TILE_GAP * (cols - 1) as f32) / cols as f32).max(24.0);
+					let row_h = (col_w * 9.0 / 16.0).clamp(80.0, 176.0);
+					let rows = tile_count.div_ceil(cols).max(1) as f32;
+					let grid_h = (rows * row_h + TILE_GAP * (rows - 1.0)).max(176.0);
+					let (_, fit_size) = best_fit(tile_count, egui::vec2(avail_w, grid_h), 620.0);
+					if fit_size.x >= 24.0 && fit_size.y >= 24.0 {
+						let (grid_rect, _) = ui
+							.allocate_exact_size(egui::vec2(avail_w, grid_h), egui::Sense::hover());
+						let mut speaker_ui = ui.new_child(
+							egui::UiBuilder::new()
+								.max_rect(grid_rect)
+								.layout(egui::Layout::top_down(egui::Align::Min)),
+						);
+						self.participant_tiles(&mut speaker_ui, state, channel, &speakers, false);
+					} else {
+						for entry in &speakers {
+							let (user, name) = resolve_member(state, entry);
+							let name = name.to_owned();
+							let user_ref = user.cloned();
+							let resp = egui::Frame::new()
+								.fill(PILL_FILL)
+								.corner_radius(8)
+								.inner_margin(egui::Margin::symmetric(8, 6))
+								.show(ui, |ui| {
+									ui.horizontal(|ui| {
+										ui.spacing_mut().item_spacing.x = 6.0;
+										match user_ref.as_ref() {
+											Some(u) => {
+												self.avatars.show_quiet(ui, u, 22.0, state.demo);
+											}
+											None => {
+												let (r, _) = ui.allocate_exact_size(
+													egui::Vec2::splat(22.0),
+													egui::Sense::hover(),
+												);
+												design::paint_avatar(ui, &name, 22.0, r);
+											}
+										}
+										ui.add(
+											egui::Label::new(
+												RichText::new(&name).size(12.5).color(STAGE_TEXT),
+											)
+											.truncate(),
+										);
+									});
+								})
+								.response
+								.interact(egui::Sense::click());
+							self.voice_participant_menu(&resp, state, entry);
+						}
+					}
 				}
 
 				if !requests.is_empty() {
@@ -1717,6 +1800,7 @@ impl MessagingUi {
 					ui.label(design::semibold(ui, &requests_heading, 12.0).color(STAGE_MUTED));
 					ui.add_space(6.0);
 					for entry in &requests {
+						let entry_invited = shown_participant(state, entry).stage_invited();
 						let (user, name) = resolve_member(state, entry);
 						let name = name.to_owned();
 						let user_ref = user.cloned();
@@ -1740,17 +1824,24 @@ impl MessagingUi {
 										}
 									}
 									ui.label(design::medium(ui, &name, 13.5).color(STAGE_TEXT));
+									let badge_color = if entry_invited {
+										colors.positive
+									} else {
+										colors.accent
+									};
 									crate::icons::inline(
 										ui,
 										crate::icons::Icon::ArrowUp,
 										14.0,
-										colors.accent,
+										badge_color,
 									);
 									ui.label(
-										RichText::new(crate::i18n::translate(
-											"stage-requested-badge",
-										))
-										.color(colors.accent)
+										RichText::new(crate::i18n::translate(if entry_invited {
+											"stage-invited-badge"
+										} else {
+											"stage-requested-badge"
+										}))
+										.color(badge_color)
 										.size(12.0),
 									);
 									if can_manage_speakers
@@ -1781,18 +1872,21 @@ impl MessagingUi {
 														) {
 													commands.push(command);
 												}
-												if ui
-													.add_enabled(
-														stage_actions_enabled,
-														egui::Button::new(
-															RichText::new(crate::i18n::translate(
-																"stage-invite-to-speak",
-															))
-															.color(egui::Color32::WHITE),
+												if !entry_invited
+													&& ui
+														.add_enabled(
+															stage_actions_enabled,
+															egui::Button::new(
+																RichText::new(
+																	crate::i18n::translate(
+																		"stage-invite-to-speak",
+																	),
+																)
+																.color(egui::Color32::WHITE),
+															)
+															.fill(colors.positive),
 														)
-														.fill(colors.positive),
-													)
-													.clicked()
+														.clicked()
 													&& let Some(guild) = guild
 													&& let Some(command) = state
 														.moderate_stage_speaker(
@@ -1871,8 +1965,8 @@ impl MessagingUi {
 		let mut bar_ui = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(
 			egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
 		));
-		if connected {
-			if suppressed {
+		if has_call {
+			if listen_only {
 				self.stage_audience_controls(&mut bar_ui, state, channel, commands);
 			} else {
 				self.call_controls(&mut bar_ui, state, channel, commands);
@@ -1897,7 +1991,8 @@ impl MessagingUi {
 			return;
 		};
 		let phase = call.phase;
-		let raised = call.request_to_speak;
+		let invited = phase != Phase::Failed && call.stage_invited();
+		let raised = call.suppressed && call.request_to_speak;
 		let deafened = self.voice_deafened;
 		let controls = self.controls_enabled(state);
 		let voice_toggles = controls || state.demo;
@@ -1911,32 +2006,53 @@ impl MessagingUi {
 		} else {
 			"stage-leave-quietly"
 		});
+		let accept_label = crate::i18n::translate("stage-accept-invite");
+		let decline_label = crate::i18n::translate("stage-decline-invite");
 		let hand_label = crate::i18n::translate(if raised {
 			"stage-lower-hand"
 		} else {
 			"stage-raise-hand"
 		});
 		let speak_label = crate::i18n::translate("stage-speak-on-stage");
+		let mut accept_invite = false;
+		let mut decline_invite = false;
 		let mut toggle_hand = false;
 		let mut speak_self = false;
 		let mut deafen_clicked = false;
 		let mut leave = false;
 
 		let font = egui::FontId::new(13.0, design::medium_family(ui.ctx()));
-		let hand_w = ui
-			.painter()
-			.layout_no_wrap(hand_label.clone(), font.clone(), STAGE_TEXT)
-			.size()
-			.x
-			+ 24.0;
-		let speak_w = if can_speak_self {
-			ui.painter()
-				.layout_no_wrap(speak_label.clone(), font.clone(), STAGE_TEXT)
+		let pill_w = if invited {
+			let accept_w = ui
+				.painter()
+				.layout_no_wrap(accept_label.clone(), font.clone(), STAGE_TEXT)
 				.size()
 				.x
-				+ 24.0
+				+ 24.0;
+			let decline_w = ui
+				.painter()
+				.layout_no_wrap(decline_label.clone(), font.clone(), STAGE_TEXT)
+				.size()
+				.x
+				+ 24.0;
+			16.0 + 40.0 + 6.0 + accept_w + 6.0 + decline_w
 		} else {
-			0.0
+			let hand_w = ui
+				.painter()
+				.layout_no_wrap(hand_label.clone(), font.clone(), STAGE_TEXT)
+				.size()
+				.x
+				+ 24.0;
+			let speak_w = if can_speak_self {
+				ui.painter()
+					.layout_no_wrap(speak_label.clone(), font.clone(), STAGE_TEXT)
+					.size()
+					.x
+					+ 24.0
+			} else {
+				0.0
+			};
+			16.0 + 40.0 + 6.0 + hand_w + if can_speak_self { 6.0 + speak_w } else { 0.0 }
 		};
 		let leave_w = ui
 			.painter()
@@ -1944,7 +2060,6 @@ impl MessagingUi {
 			.size()
 			.x
 			+ 28.0;
-		let pill_w = 16.0 + 40.0 + 6.0 + hand_w + if can_speak_self { 6.0 + speak_w } else { 0.0 };
 		let total_w =
 			(pill_w + BAR_GAP + leave_w).min((bar.width() - 2.0 * STAGE_MARGIN).max(160.0));
 		let left = (bar.center().x - total_w * 0.5).max(bar.left() + STAGE_MARGIN);
@@ -1975,7 +2090,11 @@ impl MessagingUi {
 						} else {
 							crate::icons::Icon::Headphones
 						};
-						let deaf_label = if deafened { "Undeafen" } else { "Deafen" };
+						let deaf_label = if deafened {
+							"voice-mute-toggle-undeafen"
+						} else {
+							"voice-mute-toggle-deafen"
+						};
 						deafen_clicked = control(
 							ui,
 							deaf_icon,
@@ -1986,35 +2105,62 @@ impl MessagingUi {
 							deaf_label,
 						)
 						.clicked();
-						let hand_btn = ui.add_enabled(
-							can_raise,
-							egui::Button::new(
-								RichText::new(&hand_label)
-									.color(if raised {
-										egui::Color32::WHITE
-									} else {
-										STAGE_TEXT
-									})
-									.size(13.0),
-							)
-							.fill(if raised { colors.accent } else { TILE_FILL })
-							.corner_radius(8)
-							.min_size(egui::vec2(0.0, 34.0)),
-						);
-						toggle_hand = hand_btn.clicked();
-						if can_speak_self {
-							let speak_btn = ui.add_enabled(
-								can_speak_self,
+						if invited {
+							accept_invite = ui
+								.add_enabled(
+									stage_actions_enabled,
+									egui::Button::new(
+										RichText::new(&accept_label)
+											.color(egui::Color32::WHITE)
+											.size(13.0),
+									)
+									.fill(colors.positive)
+									.corner_radius(8)
+									.min_size(egui::vec2(0.0, 34.0)),
+								)
+								.clicked();
+							decline_invite = ui
+								.add_enabled(
+									stage_actions_enabled,
+									egui::Button::new(
+										RichText::new(&decline_label).color(STAGE_TEXT).size(13.0),
+									)
+									.fill(TILE_FILL)
+									.corner_radius(8)
+									.min_size(egui::vec2(0.0, 34.0)),
+								)
+								.clicked();
+						} else {
+							let hand_btn = ui.add_enabled(
+								can_raise,
 								egui::Button::new(
-									RichText::new(&speak_label)
-										.color(egui::Color32::WHITE)
+									RichText::new(&hand_label)
+										.color(if raised {
+											egui::Color32::WHITE
+										} else {
+											STAGE_TEXT
+										})
 										.size(13.0),
 								)
-								.fill(colors.positive)
+								.fill(if raised { colors.accent } else { TILE_FILL })
 								.corner_radius(8)
 								.min_size(egui::vec2(0.0, 34.0)),
 							);
-							speak_self = speak_btn.clicked();
+							toggle_hand = hand_btn.clicked();
+							if can_speak_self {
+								let speak_btn = ui.add_enabled(
+									can_speak_self,
+									egui::Button::new(
+										RichText::new(&speak_label)
+											.color(egui::Color32::WHITE)
+											.size(13.0),
+									)
+									.fill(colors.positive)
+									.corner_radius(8)
+									.min_size(egui::vec2(0.0, 34.0)),
+								);
+								speak_self = speak_btn.clicked();
+							}
 						}
 					});
 				});
@@ -2041,6 +2187,12 @@ impl MessagingUi {
 			if let Some(command) = state.set_call_mute(muted, deafened) {
 				commands.push(command);
 			}
+		}
+		if accept_invite && let Some(command) = state.accept_stage_invite(channel) {
+			commands.push(command);
+		}
+		if decline_invite && let Some(command) = state.decline_stage_invite(channel) {
+			commands.push(command);
 		}
 		if toggle_hand && let Some(command) = state.request_to_speak(channel, !raised) {
 			commands.push(command);
@@ -4355,11 +4507,12 @@ impl MessagingUi {
 			));
 		};
 		let channel = call.channel;
+		let call_muted = call.muted;
 		let can_speak = state.can_speak(channel);
 		let active = if deafen {
 			self.voice_deafened
 		} else {
-			self.voice_muted || self.voice_deafened || !can_speak
+			self.voice_muted || call_muted || self.voice_deafened || !can_speak
 		};
 		// A momentary push-to-mute stays neutral unless mute/deafen is latched.
 		let ptm = !deafen && !active && self.voice_ptm_active;
@@ -4411,7 +4564,13 @@ impl MessagingUi {
 				}),
 			));
 		if response.clicked() {
-			let (muted, deafened) = self.toggle_voice(deafen);
+			let (muted, deafened) =
+				if !deafen && call_muted && !self.voice_muted && !self.voice_deafened {
+					self.queue_voice_toggle_cue(false, false);
+					(false, false)
+				} else {
+					self.toggle_voice(deafen)
+				};
 			if let Some(command) = state.set_call_mute(muted, deafened) {
 				commands.push(command);
 			}
@@ -4437,8 +4596,9 @@ impl MessagingUi {
 			&& state.can_camera(channel)
 			&& matches!(phase, Phase::Connected | Phase::Waiting);
 		let can_speak = state.can_speak(channel);
+		let call_muted = call.muted;
 		let deafened = self.voice_deafened;
-		let muted = self.voice_muted || deafened || !can_speak;
+		let muted = self.voice_muted || call_muted || deafened || !can_speak;
 		let controls = self.controls_enabled(state);
 		let voice_toggles = controls || state.demo;
 		let focused = self.voice_focus.is_some();
@@ -4740,7 +4900,13 @@ impl MessagingUi {
 		// Each toggle reads the newest choice, so two in one frame never undo each other.
 		for (clicked, deafen) in [(mute_clicked, false), (deafen_clicked, true)] {
 			if clicked {
-				let (muted, deafened) = self.toggle_voice(deafen);
+				let (muted, deafened) =
+					if !deafen && call_muted && !self.voice_muted && !self.voice_deafened {
+						self.queue_voice_toggle_cue(false, false);
+						(false, false)
+					} else {
+						self.toggle_voice(deafen)
+					};
 				if let Some(command) = state.set_call_mute(muted, deafened) {
 					commands.push(command);
 				}
@@ -4756,7 +4922,7 @@ impl MessagingUi {
 			.voice
 			.active
 			.as_ref()
-			.is_some_and(|call| call.suppressed);
+			.is_some_and(client_core::voice::Call::stage_listen_only);
 		let enabled = self.screen.busy
 			|| (state.demo && !suppressed)
 			|| (self.screen.supported
@@ -5182,7 +5348,7 @@ impl MessagingUi {
 		let channel_id = call.channel;
 		let guild_id = call.guild;
 		let camera = call.camera;
-		let suppressed = call.suppressed;
+		let suppressed = call.stage_listen_only();
 		let connected = matches!(phase, Phase::Connected | Phase::Waiting);
 		let error = call.error;
 		let reconnecting = call.reconnecting;

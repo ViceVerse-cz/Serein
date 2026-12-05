@@ -5424,7 +5424,7 @@ stage-cancel = Abbrechen
 # Context: stage
 stage-join = Bühne beitreten
 # Context: stage
-stage-join-hint = Zum Zuhören beitreten. Hebe die Hand, um um das Wort zu bitten.
+stage-join-hint = Zum Zuhören beitreten. Heben Sie die Hand, um um das Wort zu bitten.
 # Context: stage
 stage-speakers-count = Redner · { $count }
 # Context: stage
@@ -5453,3 +5453,9 @@ stage-leave-quietly = Leise verlassen
 stage-requested-badge = Hand gehoben
 # Context: stage
 stage-view-channel = Bühnenkanal anzeigen
+# Context: stage
+stage-invited-badge = Zum Sprechen eingeladen
+# Context: stage
+stage-accept-invite = Annehmen und sprechen
+# Context: stage
+stage-decline-invite = Ablehnen

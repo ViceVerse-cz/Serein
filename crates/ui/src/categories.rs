@@ -726,7 +726,10 @@ impl MessagingUi {
 			let mut rows = Vec::with_capacity(channel_rows.len() + state.voice.roster.len());
 			for row in channel_rows {
 				let channel = match &row {
-					Row::Channel(channel, _, _) if channel.is_guild_voice() => {
+					Row::Channel(channel, _, _)
+						if channel.is_guild_voice()
+							&& (!channel.is_stage() || state.can_view(channel.id)) =>
+					{
 						Some((channel.id, channel.is_stage()))
 					}
 					_ => None,
@@ -741,7 +744,7 @@ impl MessagingUi {
 							.into_iter()
 							.filter(|entry| {
 								!stage
-									|| !entry.participant.suppressed
+									|| entry.participant.stage_speaker()
 									|| Some(entry.participant.user) == own
 									|| entry.participant.request_to_speak
 							})

@@ -5526,3 +5526,9 @@ stage-leave-quietly = Leave quietly
 stage-requested-badge = Hand raised
 # Context: stage
 stage-view-channel = View Stage channel
+# Context: stage
+stage-invited-badge = Invited to speak
+# Context: stage
+stage-accept-invite = Accept & Speak
+# Context: stage
+stage-decline-invite = Decline

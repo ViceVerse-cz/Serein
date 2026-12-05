@@ -811,7 +811,7 @@ impl State {
 				&& self.voice.active.as_ref().is_some_and(|call| {
 					call.channel == channel
 						&& call.phase != crate::voice::Phase::Failed
-						&& !call.suppressed
+						&& call.stage_speaker()
 						&& !call.server_muted
 				});
 		}

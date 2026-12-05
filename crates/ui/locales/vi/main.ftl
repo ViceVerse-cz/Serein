@@ -5506,3 +5506,9 @@ stage-leave-quietly = Rời đi lặng lẽ
 stage-requested-badge = Đã giơ tay
 # Context: stage
 stage-view-channel = Xem kênh sân khấu
+# Context: stage
+stage-invited-badge = Được mời phát biểu
+# Context: stage
+stage-accept-invite = Chấp nhận và phát biểu
+# Context: stage
+stage-decline-invite = Từ chối

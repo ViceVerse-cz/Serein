@@ -2267,13 +2267,18 @@ async fn run_session(
 													participants.push(row);
 												}
 											}
-											if !guild.stage_instances.is_empty()
-												&& let Event::Voice(client_core::voice::Event::StageSnapshot { instances: rows, .. }) = calls.stage_snapshot(guild)
-											{
-												for row in rows {
-													if stage_instances.len() >= model::MAX_STAGE_INSTANCES || stage_bytes + row.bytes() > model::MAX_STAGE_INSTANCES_BYTES { break; }
-													stage_bytes += row.bytes();
-													stage_instances.push(row);
+											if !guild.stage_instances.is_empty() {
+												let (event, skipped) = calls.stage_snapshot(guild);
+												warnings.entries |= skipped;
+												if let Event::Voice(client_core::voice::Event::StageSnapshot { instances: rows, .. }) = event {
+													for row in rows {
+														if stage_instances.len() >= model::MAX_STAGE_INSTANCES || stage_bytes + row.bytes() > model::MAX_STAGE_INSTANCES_BYTES {
+															warnings.entries = true;
+															break;
+														}
+														stage_bytes += row.bytes();
+														stage_instances.push(row);
+													}
 												}
 											}
 										}
@@ -2570,7 +2575,7 @@ async fn run_session(
 										let update=channel_events::update(packet.d.get().as_bytes(),&mut inbox)?;
 										if let Some(channel)=update.restored {channel_events::admit_call(&channel,&known_guilds,&mut calls);emit(Event::ChannelRestored(channel))?;}
 										if let Event::Unavailable(id)=&update.event {calls.invalidate(*id);}
-										if let Event::ChannelChanged(patch)=&update.event && let model::Patch::Value(kind)=patch.kind && !matches!(kind,1..=3) {calls.invalidate(patch.id);}
+										if let Event::ChannelChanged(patch)=&update.event && let model::Patch::Value(kind)=patch.kind && !matches!(kind,1..=3 | 13) {calls.invalidate(patch.id);}
 										emit(update.event)?;
 										if let Some((channel, pending)) = update.message_request {
 											emit(Event::UserAction(client_core::user_actions::Event::MessageRequest { channel, pending }))?;
@@ -2621,7 +2626,8 @@ async fn run_session(
 											emit(event)?;
 										}
 										emit(calls.snapshot(&mut guild, false))?;
-										emit(calls.stage_snapshot(&mut guild))?;
+										let (stage_event, _) = calls.stage_snapshot(&mut guild);
+										emit(stage_event)?;
 										if let Some(stickers) = guild.stickers { emit(Event::GuildStickers { guild: guild.id, stickers: discord_protocol::stickers::guild_catalog(stickers.0, guild.id).map_err(|_| Failure::Protocol)? })?; }
 										if let Some(emojis) = guild.emojis { emit(Event::GuildEmojis { guild: guild.id, emojis: emojis.0 })?; }
 									}

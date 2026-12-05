@@ -5495,3 +5495,9 @@ stage-leave-quietly = Тихо выйти
 stage-requested-badge = Рука поднята
 # Context: stage
 stage-view-channel = Открыть канал трибуны
+# Context: stage
+stage-invited-badge = Приглашён выступить
+# Context: stage
+stage-accept-invite = Принять и выступить
+# Context: stage
+stage-decline-invite = Отклонить

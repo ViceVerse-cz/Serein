@@ -2498,6 +2498,10 @@ const fn default_stage_privacy() -> u8 {
 	model::STAGE_PRIVACY_GUILD_ONLY
 }
 
+fn null_default_stage_privacy<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+	Option::<u8>::deserialize(d).map(|value| value.unwrap_or(model::STAGE_PRIVACY_GUILD_ONLY))
+}
+
 #[derive(Deserialize)]
 pub struct StageInstanceDto {
 	pub id: Id,
@@ -2507,7 +2511,7 @@ pub struct StageInstanceDto {
 	pub topic: String,
 	#[serde(
 		default = "default_stage_privacy",
-		deserialize_with = "lossy::null_default"
+		deserialize_with = "null_default_stage_privacy"
 	)]
 	pub privacy_level: u8,
 }
@@ -2596,6 +2600,13 @@ mod stage_tests {
 		assert_eq!(ok.channel_id, Id(38));
 		assert_eq!(ok.topic, "Town Hall Q&A");
 		assert_eq!(ok.privacy_level, 2);
+
+		// Explicit null privacy_level falls back to guild-only (2), matching omitted field.
+		let null_privacy = decode_stage_instance(
+			br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"Town Hall","privacy_level":null}"#,
+		)
+		.unwrap();
+		assert_eq!(null_privacy.privacy_level, model::STAGE_PRIVACY_GUILD_ONLY);
 
 		// Empty, oversized, control-character, zero-id, and >4096-byte inputs are rejected.
 		assert!(

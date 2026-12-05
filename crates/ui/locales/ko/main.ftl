@@ -5470,3 +5470,9 @@ stage-leave-quietly = 조용히 나가기
 stage-requested-badge = 손을 듦
 # Context: stage
 stage-view-channel = 스테이지 채널 보기
+# Context: stage
+stage-invited-badge = 발언 초대를 받음
+# Context: stage
+stage-accept-invite = 수락하고 발언하기
+# Context: stage
+stage-decline-invite = 거절
