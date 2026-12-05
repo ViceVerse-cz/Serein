@@ -176,19 +176,17 @@ impl KeybindAction {
 		}
 	}
 
-	/// Actions that may stay unassigned, stored as an empty key.
-	pub const fn is_optional(self) -> bool {
-		matches!(
-			self,
-			Self::PushToMute | Self::CopyIssueDiagnostics | Self::OpenEmojiPicker
-		)
-	}
-
 	pub const fn is_global(self) -> bool {
 		matches!(
 			self,
 			Self::PushToTalk | Self::PushToMute | Self::ToggleMute | Self::ToggleDeafen
 		)
+	}
+
+	/// `Tab` moves focus before a focused widget reads it unless the widget locks the key, so
+	/// an action consumed from ordinary key events cannot use it.
+	pub const fn reserves_tab(self) -> bool {
+		matches!(self, Self::InsertNewLine)
 	}
 }
 
@@ -228,7 +226,7 @@ pub struct Keybinds {
 	pub push_to_mute: KeyChord,
 	pub toggle_mute: KeyChord,
 	pub toggle_deafen: KeyChord,
-	/// Unassigned by default; the empty key is valid only for optional actions.
+	/// Unassigned by default.
 	pub copy_issue_diagnostics: KeyChord,
 	/// How long push-to-talk keeps transmitting after its key is released, so the end of a
 	/// word is not cut off. Clamped to [`MAX_PUSH_TO_TALK_RELEASE_MS`] where it is used.
@@ -453,16 +451,19 @@ impl Keybinds {
 	}
 
 	pub fn is_valid(&self) -> bool {
-		KeybindAction::ALL.into_iter().all(|action| {
-			let chord = self.chord(action);
-			chord.is_valid()
-				|| (action.is_optional() && chord.key.is_empty() && chord.modifiers == 0)
-		}) && self.custom.len() <= MAX_CUSTOM_BINDINGS
-			&& self.custom.iter().all(|binding| {
-				// A row the user added but has not recorded yet is not an invalid preference.
-				binding.chord.is_valid()
-					|| (binding.chord.key.is_empty() && binding.chord.modifiers == 0)
-			})
+		let usable = |action: KeybindAction, chord: &KeyChord| {
+			// An unassigned row, or one the user added but has not recorded yet, is valid.
+			(chord.is_valid() || (chord.key.is_empty() && chord.modifiers == 0))
+				&& !(action.reserves_tab() && chord.key == "Tab")
+		};
+		KeybindAction::ALL
+			.into_iter()
+			.all(|action| usable(action, self.chord(action)))
+			&& self.custom.len() <= MAX_CUSTOM_BINDINGS
+			&& self
+				.custom
+				.iter()
+				.all(|binding| usable(binding.action, &binding.chord))
 	}
 }
 
@@ -470,7 +471,7 @@ impl Keybinds {
 mod tests {
 	use super::*;
 	#[test]
-	fn diagnostics_is_optional_without_relaxing_other_binding_validation() {
+	fn builtin_bindings_can_be_unassigned_without_relaxing_chord_validation() {
 		let mut bindings = Keybinds::default();
 		assert!(bindings.is_valid());
 		assert!(bindings.copy_issue_diagnostics.key.is_empty());
@@ -483,6 +484,9 @@ mod tests {
 		bindings.copy_issue_diagnostics = KeyChord::new("D", CTRL | SHIFT);
 		assert!(bindings.is_valid());
 		bindings.send_message = KeyChord::new("", 0);
+		assert!(bindings.is_valid());
+		assert!(!bindings.send_message.is_valid());
+		bindings.send_message.modifiers = CTRL;
 		assert!(!bindings.is_valid());
 	}
 
@@ -536,5 +540,16 @@ mod tests {
 			})
 			.collect();
 		assert!(!bindings.is_valid());
+	}
+
+	#[test]
+	fn newline_rejects_tab_which_focus_takes_first() {
+		let mut bindings = Keybinds {
+			insert_new_line: KeyChord::new("Tab", 0),
+			..Default::default()
+		};
+		assert!(!bindings.is_valid());
+		bindings.insert_new_line = KeyChord::new("Enter", SHIFT);
+		assert!(bindings.is_valid());
 	}
 }

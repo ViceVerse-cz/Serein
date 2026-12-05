@@ -4476,10 +4476,11 @@ impl MessagingUi {
 			None
 		};
 		let demo = state.demo;
-		let enter = keyboard_enabled
+		let composer_shortcuts = keyboard_enabled
 			&& !self.ime_active
 			&& !ime_this_frame
-			&& ctx.memory(|m| m.has_focus(composer_id))
+			&& ctx.memory(|m| m.has_focus(composer_id));
+		let enter = composer_shortcuts
 			&& ctx.input_mut(|i| {
 				self.keybinds
 					.chords(model::KeybindAction::SendMessage)
@@ -4509,6 +4510,13 @@ impl MessagingUi {
 		let can_create_poll =
 			!editing_here && self.slash_commands.active.is_none() && state.can_create_poll(channel);
 		let application_command = !editing_here && self.slash_commands.active.is_some();
+		if composer_shortcuts && !application_command {
+			// Claim exact chords before formatting and editing shortcuts match modifiers loosely.
+			// The Send press, if any, was consumed above, so only other newline events remain.
+			ctx.input_mut(|input| {
+				crate::keybinds::rewrite_newline_shortcuts(input, &self.keybinds);
+			});
+		}
 		let can_send = if let Some((edit_channel, message)) = editing_key {
 			state.freshness == Freshness::Fresh
 				&& state.can_edit(edit_channel, message)
@@ -4853,7 +4861,8 @@ impl MessagingUi {
                             rich_layout.select_deleted_inline(ctx, composer_id);
                         }
                         let selection = text_menu::selection_for_menu(ctx, composer_id);
-                        let char_limit = max_content + if editing_here { 0 } else { model::message_options::PREFIX_ALLOWANCE };
+						let char_limit = max_content
+							+ if editing_here { 0 } else { model::message_options::PREFIX_ALLOWANCE };
                         if keyboard_enabled && !self.ime_active && !ime_this_frame {
                             composer_text::paste_link_on_selection(ctx, composer_id, draft, char_limit);
                         }
@@ -4928,6 +4937,7 @@ impl MessagingUi {
                                         ..Default::default()
                                     })
                                     .char_limit(char_limit)
+                                    .return_key(None)
                                     .desired_rows(1)
                                     .desired_width(f32::INFINITY)
                                     // Horizontal layouts reserve the interaction height, including around icons.
@@ -11975,6 +11985,193 @@ mod composer_tests {
 				);
 			}
 		}
+	}
+
+	#[test]
+	fn composer_unbound_return_and_custom_newline_preserve_text_input() {
+		let ctx = egui::Context::default();
+		let mut state = edit_state();
+		let channel = state.selected.unwrap();
+		state.drafts.insert(channel, "draft".into());
+		let mut view = MessagingUi::default();
+		view.keybinds.custom.push(model::CustomBinding {
+			action: model::KeybindAction::InsertNewLine,
+			chord: model::KeyChord::new("L", model::keybinds::CTRL),
+		});
+		view.keybinds.custom.push(model::CustomBinding {
+			action: model::KeybindAction::InsertNewLine,
+			chord: model::KeyChord::new("J", 0),
+		});
+		let mut commands = vec![];
+		let mut editor = egui::Id::NULL;
+		ctx.run_ui(Default::default(), |ui| {
+			editor = ui.make_persistent_id("message-input");
+			view.composer(ui, &mut state, channel, &ctx, &mut commands);
+		})
+		.drop_without_applying_deltas();
+		ctx.memory_mut(|memory| memory.request_focus(editor));
+		let key = |key, modifiers| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers,
+		};
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![
+				key(egui::Key::Enter, egui::Modifiers::SHIFT),
+				egui::Event::Text(" after".into()),
+			],
+		);
+		assert_eq!(
+			state.drafts[&channel], "draft\n after",
+			"Default Shift+Enter precedes following text in the same frame"
+		);
+		view.keybinds.insert_new_line = model::KeyChord::new("", 0);
+
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![key(egui::Key::Enter, egui::Modifiers::SHIFT)],
+		);
+		assert_eq!(
+			state.drafts[&channel], "draft\n after",
+			"Unbound Shift+Enter is inert"
+		);
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![egui::Event::Text(" typed".into())],
+		);
+		assert!(ctx.memory(|memory| memory.has_focus(editor)));
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![egui::Event::Paste(" pasted\ntext".into())],
+		);
+		let clipboard = view
+			.attachment_paste_requested
+			.take()
+			.expect("ordinary paste enters the clipboard worker");
+		assert_eq!(clipboard.target, editor);
+		let pasted = clipboard.text.expect("clipboard text is retained");
+		view.upload_busy = false;
+		view.pasted_text = Some((channel, editor, pasted));
+		edit_frame(&ctx, &mut view, &mut state, vec![]);
+		let text = state.drafts[&channel].clone();
+		assert_eq!(text, "draft\n after typed pasted\ntext");
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![key(
+				egui::Key::L,
+				egui::Modifiers::CTRL | egui::Modifiers::SHIFT,
+			)],
+		);
+		assert_eq!(state.drafts[&channel], text, "Chord matching is exact");
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![key(egui::Key::L, egui::Modifiers::CTRL)],
+		);
+		assert_eq!(state.drafts[&channel], format!("{text}\n"));
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![
+				key(egui::Key::J, egui::Modifiers::NONE),
+				egui::Event::Text("j".into()),
+				key(egui::Key::K, egui::Modifiers::NONE),
+				egui::Event::Text("k".into()),
+			],
+		);
+		assert_eq!(
+			state.drafts[&channel],
+			format!("{text}\n\nk"),
+			"A newline binding suppresses only its companion text and keeps later text ordered"
+		);
+		view.keybinds.custom.push(model::CustomBinding {
+			action: model::KeybindAction::InsertNewLine,
+			chord: model::KeyChord::new("B", model::keybinds::PRIMARY | model::keybinds::SHIFT),
+		});
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![key(
+				egui::Key::B,
+				egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+			)],
+		);
+		assert_eq!(
+			state.drafts[&channel],
+			format!("{text}\n\nk\n"),
+			"The exact newline chord takes precedence over a permissive Bold match"
+		);
+		// A Send press in the same frame does not swallow the other newline events.
+		let before_send = state.drafts[&channel].clone();
+		let commands = edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![
+				key(egui::Key::J, egui::Modifiers::NONE),
+				key(egui::Key::Enter, egui::Modifiers::NONE),
+			],
+		);
+		let sent = commands
+			.iter()
+			.find_map(|command| match command {
+				Command::Send { content, .. } => Some(content.clone()),
+				_ => None,
+			})
+			.expect("The Send press still sends");
+		assert_eq!(
+			sent,
+			format!("{before_send}\n"),
+			"The newline press beside Send is rewritten, not skipped"
+		);
+		// A held key auto-repeats; each repeat must not insert another newline.
+		state.drafts.insert(channel, "held".into());
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![
+				key(egui::Key::J, egui::Modifiers::NONE),
+				egui::Event::Text("j".into()),
+				{
+					let mut repeat = key(egui::Key::J, egui::Modifiers::NONE);
+					if let egui::Event::Key { repeat: flag, .. } = &mut repeat {
+						*flag = true;
+					}
+					repeat
+				},
+				egui::Event::Text("j".into()),
+			],
+		);
+		assert_eq!(
+			state.drafts[&channel]
+				.chars()
+				.filter(|c| *c == '\n')
+				.count(),
+			1,
+			"A held key inserts one newline"
+		);
+		assert_eq!(
+			state.drafts[&channel].replace('\n', ""),
+			"held",
+			"A repeat's text is suppressed with its newline"
+		);
 	}
 
 	#[test]

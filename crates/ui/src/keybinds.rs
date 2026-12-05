@@ -319,7 +319,9 @@ fn capture(ui: &mut egui::Ui, bindings: &mut Keybinds, capturing: &mut Option<Ca
 			} if !is_side_key(key) => {
 				if key == Key::Escape {
 					cancelled = true;
-				} else if let Some(name) = key_name(key) {
+				} else if let Some(name) = key_name(key)
+					&& !(action.is_some_and(KeybindAction::reserves_tab) && key == Key::Tab)
+				{
 					captured = Some(KeyChord::new(name, modifier_bits(modifiers)));
 				}
 				// A key with no binding name is ignored, and later events still update side
@@ -401,11 +403,74 @@ fn section(
 	design::group(ui, title, |ui| {
 		design::hint(ui, description);
 		ui.add_space(4.0);
+		let controls_width = row_controls_width(ui);
 		for (index, action) in actions.iter().copied().enumerate() {
 			if index > 0 {
 				design::card_divider(ui);
 			}
-			row(ui, action, bindings, capturing);
+			row(ui, action, bindings, capturing, controls_width);
+		}
+	});
+}
+
+fn clear_row_edit_state(
+	ui: &mut egui::Ui,
+	capturing: &mut Option<CaptureTarget>,
+	target: CaptureTarget,
+) {
+	if *capturing == Some(target) {
+		*capturing = None;
+	}
+	ui.data_mut(|data| {
+		data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
+	});
+}
+
+fn row_controls_width(ui: &egui::Ui) -> f32 {
+	let font = egui::FontId::new(13.0, design::medium_family(ui.ctx()));
+	let text_action_width = |key: &str| {
+		ui.painter()
+			.layout_no_wrap(
+				crate::i18n::translate(key),
+				font.clone(),
+				ui.visuals().text_color(),
+			)
+			.size()
+			.x
+			+ 12.0
+	};
+	text_action_width("keybinds-row-reset")
+		+ 152.0
+		+ text_action_width("keybinds-row-unbind")
+		+ 2.0 * ui.spacing().item_spacing.x
+}
+
+fn row_controls(
+	ui: &mut egui::Ui,
+	action: KeybindAction,
+	bindings: &mut Keybinds,
+	capturing: &mut Option<CaptureTarget>,
+	active: bool,
+	blink_factor: f32,
+) {
+	let target = CaptureTarget::BuiltIn(action);
+	ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+		if design::text_action(ui, &crate::i18n::translate("keybinds-row-reset")).clicked() {
+			*bindings.chord_mut(action) = Keybinds::default().chord(action).clone();
+			clear_row_edit_state(ui, capturing, target);
+		}
+		if shortcut_button(ui, bindings.chord(action), active, blink_factor).clicked() {
+			*capturing = Some(target);
+			ui.data_mut(|data| {
+				data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
+				data.insert_temp(capture_started_id(), CaptureStarted);
+			});
+		}
+		if !bindings.chord(action).key.is_empty()
+			&& design::text_action(ui, &crate::i18n::translate("keybinds-row-unbind")).clicked()
+		{
+			*bindings.chord_mut(action) = KeyChord::new("", 0);
+			clear_row_edit_state(ui, capturing, target);
 		}
 	});
 }
@@ -415,53 +480,78 @@ fn row(
 	action: KeybindAction,
 	bindings: &mut Keybinds,
 	capturing: &mut Option<CaptureTarget>,
+	controls_width: f32,
 ) {
 	let colors = design::palette(ui);
 	let target = CaptureTarget::BuiltIn(action);
 	let active = *capturing == Some(target);
 	let (blink_factor, fade_alpha, conflict_text) = conflict_visual(ui, target);
 
-	ui.horizontal(|ui| {
-		ui.set_min_height(46.0);
-		ui.allocate_ui_with_layout(
-			egui::vec2((ui.available_width() - 210.0).max(0.0), 46.0),
-			egui::Layout::left_to_right(egui::Align::Center),
-			|ui| {
-				ui.label(action.label());
-				if action.is_global() && bindings.global_enabled {
-					ui.label(
-						RichText::new(crate::i18n::translate("keybinds-row-global"))
-							.size(10.0)
-							.color(colors.accent),
-					);
-				}
-				side_needs_global_hint(ui, action, bindings.chord(action), bindings.global_enabled);
-				if let Some(msg) = &conflict_text {
-					let text_color = colors.danger.gamma_multiply(fade_alpha);
-					ui.add_space(6.0);
-					ui.label(RichText::new(msg).size(11.0).color(text_color));
-				}
-			},
-		);
-		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-			if design::text_action(ui, &crate::i18n::translate("keybinds-row-reset")).clicked() {
-				*bindings.chord_mut(action) = Keybinds::default().chord(action).clone();
-				if *capturing == Some(target) {
-					*capturing = None;
-				}
-				ui.data_mut(|data| {
-					data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
-				});
+	let available_width = ui.available_width();
+	let action_label = ui.painter().layout_no_wrap(
+		action.label().to_owned(),
+		egui::TextStyle::Body.resolve(ui.style()),
+		ui.visuals().text_color(),
+	);
+	let compact = available_width < 460.0
+		|| available_width < controls_width + action_label.size().x + ui.spacing().item_spacing.x;
+
+	let render_label_and_notices = |ui: &mut egui::Ui, bindings: &Keybinds, compact: bool| {
+		let chord = bindings.chord(action);
+		let global_enabled = bindings.global_enabled;
+		let label = |ui: &mut egui::Ui| {
+			if compact {
+				ui.add(egui::Label::new(action.label()).wrap());
+			} else {
+				ui.add(egui::Label::new(action_label.clone()));
 			}
-			if shortcut_button(ui, bindings.chord(action), active, blink_factor).clicked() {
-				*capturing = Some(target);
-				ui.data_mut(|data| {
-					data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
-					data.insert_temp(capture_started_id(), CaptureStarted);
-				});
+			if action.is_global() && global_enabled {
+				ui.label(
+					RichText::new(crate::i18n::translate("keybinds-row-global"))
+						.size(10.0)
+						.color(colors.accent),
+				);
 			}
+		};
+		if compact {
+			ui.horizontal(label);
+		} else {
+			label(ui);
+		}
+
+		side_needs_global_hint(ui, action, chord, global_enabled);
+		if let Some(msg) = conflict_text.as_deref() {
+			if !compact {
+				ui.add_space(6.0);
+			}
+			let text_color = colors.danger.gamma_multiply(fade_alpha);
+			ui.label(RichText::new(msg).size(11.0).color(text_color));
+		}
+	};
+
+	if compact {
+		ui.vertical(|ui| {
+			render_label_and_notices(ui, bindings, true);
+			ui.allocate_ui_with_layout(
+				egui::vec2(ui.available_width(), 34.0),
+				egui::Layout::right_to_left(egui::Align::Center),
+				|ui| row_controls(ui, action, bindings, capturing, active, blink_factor),
+			);
 		});
-	});
+	} else {
+		ui.horizontal(|ui| {
+			ui.set_min_height(46.0);
+			ui.allocate_ui_with_layout(
+				egui::vec2(
+					available_width - controls_width - ui.spacing().item_spacing.x,
+					46.0,
+				),
+				egui::Layout::left_to_right(egui::Align::Center),
+				|ui| render_label_and_notices(ui, bindings, false),
+			);
+			row_controls(ui, action, bindings, capturing, active, blink_factor);
+		});
+	}
 }
 
 /// Lone side modifiers are read only by the global key poller.
@@ -706,19 +796,93 @@ pub(crate) fn pressed(input: &mut InputState, chord: &KeyChord) -> bool {
 }
 
 pub(crate) fn pressed_exact(input: &mut InputState, chord: &KeyChord) -> bool {
+	pressed_in(input, chord)
+		&& match button_from_name(&chord.key) {
+			Some(button) => consume_button(input, button, |_| true),
+			None => key_name_to_egui(&chord.key)
+				.is_some_and(|key| input.consume_key(egui_modifiers(chord.modifiers), key)),
+		}
+}
+
+/// Whether an exact press of `chord` is in this frame's events, without consuming it.
+pub(crate) fn pressed_in(input: &InputState, chord: &KeyChord) -> bool {
 	if let Some(button) = button_from_name(&chord.key) {
-		return consume_button(input, button, |modifiers| {
-			modifier_bits(modifiers) == chord.modifiers
+		return input.events.iter().any(|event| {
+			matches!(event, Event::PointerButton { button: event_button, pressed: true, modifiers, .. }
+				if *event_button == button && modifier_bits(*modifiers) == chord.modifiers)
 		});
 	}
 	let Some(key) = key_name_to_egui(&chord.key) else {
 		return false;
 	};
-	let matched = input.events.iter().any(|event| {
+	input.events.iter().any(|event| {
 		matches!(event, Event::Key { key: event_key, pressed: true, repeat: false, modifiers, .. }
 			if *event_key == key && modifier_bits(*modifiers) == chord.modifiers)
+	})
+}
+
+// Printable keys have one-byte symbols, except these named or non-ASCII key symbols.
+fn key_can_generate_text(key: Key) -> bool {
+	matches!(
+		key,
+		Key::Space | Key::Minus | Key::Quote | Key::IntlBackslash
+	) || key.symbol_or_name().len() == 1
+}
+
+pub(crate) fn rewrite_newline_shortcuts(input: &mut InputState, bindings: &Keybinds) {
+	let mut suppress_text = false;
+	input.events.retain_mut(|event| {
+		if suppress_text {
+			suppress_text = false;
+			if matches!(event, Event::Text(_)) {
+				return false;
+			}
+		}
+
+		// egui-winit appends a printable Event::Text immediately after Event::Key in the same
+		// on_keyboard_input branch; only that adjacent, possible companion text is suppressed.
+		let (matched, suppress_companion) = match event {
+			Event::Key {
+				key,
+				pressed: true,
+				repeat,
+				modifiers,
+				..
+			} => {
+				let bound = bindings.chords(KeybindAction::InsertNewLine).any(|chord| {
+					chord.modifiers == modifier_bits(*modifiers)
+						&& key_name_to_egui(&chord.key) == Some(*key)
+				});
+				let companion = bound
+					&& key_can_generate_text(*key)
+					&& !modifiers.ctrl
+					&& !modifiers.command
+					&& !modifiers.mac_cmd;
+				// A held key repeats: its text is still the shortcut's, but one press inserts
+				// one newline.
+				(!*repeat && bound, companion)
+			}
+			Event::PointerButton {
+				button,
+				pressed: true,
+				modifiers,
+				..
+			} => {
+				let matched = bindings.chords(KeybindAction::InsertNewLine).any(|chord| {
+					chord.modifiers == modifier_bits(*modifiers)
+						&& button_from_name(&chord.key) == Some(*button)
+				});
+				(matched, false)
+			}
+			_ => (false, false),
+		};
+
+		if matched {
+			*event = Event::Paste("\n".to_owned());
+		}
+		suppress_text = suppress_companion;
+		true
 	});
-	matched && input.consume_key(egui_modifiers(chord.modifiers), key)
 }
 
 /// Removes this frame's presses of `button` when one matches, like `consume_key`.
@@ -790,6 +954,28 @@ fn shortcut_button(
 ) -> egui::Response {
 	let colors = design::palette(ui);
 	let (rect, response) = ui.allocate_exact_size(egui::vec2(152.0, 34.0), egui::Sense::click());
+	let key_parts = if active || chord.key.is_empty() {
+		None
+	} else {
+		Some(chord_parts(chord))
+	};
+	response.widget_info(|| {
+		let accessible_label = if active {
+			crate::i18n::translate("keybinds-shortcut-button-recording")
+		} else if chord.key.is_empty() {
+			crate::i18n::translate("keybinds-shortcut-button-unassigned")
+		} else {
+			let parts = key_parts
+				.as_ref()
+				.expect("assigned shortcuts have key parts");
+			format!(
+				"{}: {}",
+				crate::i18n::translate("keybinds-shortcut-button-assigned"),
+				parts.join(" + ")
+			)
+		};
+		egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &accessible_label)
+	});
 	let fill = if active {
 		colors.accent.gamma_multiply(0.18)
 	} else if blink > 0.0 {
@@ -818,7 +1004,7 @@ fn shortcut_button(
 		ui.painter().text(
 			rect.center(),
 			egui::Align2::CENTER_CENTER,
-			"Press keys…",
+			crate::i18n::translate("keybinds-shortcut-label-recording"),
 			egui::FontId::new(12.0, design::medium_family(ui.ctx())),
 			colors.text_strong,
 		);
@@ -826,7 +1012,11 @@ fn shortcut_button(
 	}
 
 	let font = egui::FontId::new(11.0, design::medium_family(ui.ctx()));
-	let labels = chord_parts(chord);
+	let labels = if let Some(parts) = key_parts {
+		parts
+	} else {
+		vec![crate::i18n::translate("keybinds-shortcut-label-unassigned")]
+	};
 	let widths: Vec<f32> = labels
 		.iter()
 		.map(|label| {
