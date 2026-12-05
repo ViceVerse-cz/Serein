@@ -38,11 +38,31 @@ impl DiscordApi {
 				})?;
 			return body.is_empty().then_some(None).ok_or(Failure::Ambiguous);
 		}
+		// Documented route (Remove Group DM Recipient); normal-account acceptance is unverified.
+		if let Action::RemoveRecipient { user, .. } = action {
+			let body = self
+				.request_with_content(
+					Method::DELETE,
+					&format!("/channels/{channel}/recipients/{user}"),
+					None,
+					1024,
+					Extras::default(),
+				)
+				.await
+				.map_err(|failure| {
+					if failure == Failure::Capacity {
+						Failure::Ambiguous
+					} else {
+						failure
+					}
+				})?;
+			return body.is_empty().then_some(None).ok_or(Failure::Ambiguous);
+		}
 		let leaving = matches!(action, Action::Leave(_));
 		let renaming = matches!(&action, Action::Edit { name: Some(_), .. });
 		let payload = match action {
 			Action::Leave(_) => None,
-			Action::AddRecipient { .. } => unreachable!(),
+			Action::AddRecipient { .. } | Action::RemoveRecipient { .. } => unreachable!(),
 			Action::Edit { name, icon, .. } => {
 				let mut body = serde_json::json!({});
 				if let Some(name) = name {
@@ -233,7 +253,33 @@ mod tests {
 				"{}",
 				false,
 			),
+			(
+				Action::RemoveRecipient {
+					channel: Id(10),
+					user: Id(22),
+				},
+				"DELETE",
+				None,
+				204,
+				"",
+				true,
+			),
+			(
+				Action::RemoveRecipient {
+					channel: Id(10),
+					user: Id(22),
+				},
+				"DELETE",
+				None,
+				403,
+				"{}",
+				false,
+			),
 		] {
+			let recipient_route = matches!(
+				action,
+				Action::AddRecipient { .. } | Action::RemoveRecipient { .. }
+			);
 			let server = async {
 				let (mut socket, _) = listener.accept().await.unwrap();
 				let mut bytes = Vec::new();
@@ -266,6 +312,10 @@ mod tests {
 										&& value == "eyJsb2NhdGlvbiI6IkFkZCBGcmllbmRzIHRvIERNIn0="
 								})
 							}));
+						} else if recipient_route {
+							assert!(headers.starts_with(&format!(
+								"{method} /channels/10/recipients/22 HTTP/1.1\r\n"
+							)));
 						} else {
 							assert!(
 								headers.starts_with(&format!("{method} /channels/10 HTTP/1.1\r\n"))

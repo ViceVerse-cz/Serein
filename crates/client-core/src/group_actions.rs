@@ -14,6 +14,11 @@ pub enum Action {
 		channel: Id,
 		user: Id,
 	},
+	/// Removes another member; the owner's own account leaves through `Leave`.
+	RemoveRecipient {
+		channel: Id,
+		user: Id,
+	},
 	Edit {
 		channel: Id,
 		name: Option<String>,
@@ -26,14 +31,15 @@ impl Action {
 		match self {
 			Self::Leave(channel)
 			| Self::Edit { channel, .. }
-			| Self::AddRecipient { channel, .. } => *channel,
+			| Self::AddRecipient { channel, .. }
+			| Self::RemoveRecipient { channel, .. } => *channel,
 		}
 	}
 	pub fn valid(&self) -> bool {
 		self.channel().0 != 0
 			&& match self {
 				Self::Leave(_) => true,
-				Self::AddRecipient { user, .. } => user.0 != 0,
+				Self::AddRecipient { user, .. } | Self::RemoveRecipient { user, .. } => user.0 != 0,
 				Self::Edit { name, icon, .. } => {
 					(name.is_some() || !matches!(icon, Patch::Absent))
 						&& name.as_ref().is_none_or(|name| {
@@ -72,6 +78,7 @@ enum PendingKind {
 	Leave,
 	Edit { renaming: bool },
 	AddRecipient(Id),
+	RemoveRecipient(Id),
 }
 
 #[derive(Clone, Copy)]
@@ -163,6 +170,21 @@ impl State {
 		}
 		self.request_group_action(Action::AddRecipient { channel, user })
 	}
+	/// Removes `user` from this group. Only a current member other than the signed-in account
+	/// qualifies; whether the account may remove people is decided by Discord.
+	pub fn remove_group_recipient(&mut self, channel: Id, user: Id) -> Option<Command> {
+		let owner = self.user.as_ref()?.id;
+		if self.selected != Some(channel)
+			|| user == owner
+			|| !self.channel(channel).is_some_and(|group| {
+				group.guild.is_none()
+					&& group.kind == 3
+					&& group.recipients.iter().any(|member| member.id == user)
+			}) {
+			return None;
+		}
+		self.request_group_action(Action::RemoveRecipient { channel, user })
+	}
 	pub fn leave_group_reason(&self, channel: Id) -> Option<&'static str> {
 		if !self.is_group_dm(channel) {
 			return Some("Group is no longer available");
@@ -225,6 +247,7 @@ impl State {
 					renaming: name.is_some(),
 				},
 				Action::AddRecipient { user, .. } => PendingKind::AddRecipient(*user),
+				Action::RemoveRecipient { user, .. } => PendingKind::RemoveRecipient(*user),
 			},
 			observed: false,
 		});
@@ -253,8 +276,11 @@ impl State {
 	pub(crate) fn observe_group_recipient(&mut self, channel: Id, user: Id) {
 		if let Some(pending) = &mut self.group_actions.pending
 			&& pending.channel == channel
-			&& matches!(pending.kind, PendingKind::AddRecipient(target) if target == user)
-		{
+			&& matches!(
+				pending.kind,
+				PendingKind::AddRecipient(target) | PendingKind::RemoveRecipient(target)
+					if target == user
+			) {
 			pending.observed = true;
 		}
 	}
@@ -319,6 +345,19 @@ impl State {
 					return Ok(());
 				}
 				"Request completed; latest group members shown"
+			}
+			(Ok(_), PendingKind::RemoveRecipient(user)) => {
+				// Without the gateway's removal event, the confirmed write is applied here.
+				if !pending.observed
+					&& let Some(group) = self
+						.channels
+						.iter_mut()
+						.find(|c| c.id == channel && c.kind == 3 && c.guild.is_none())
+				{
+					group.recipients.retain(|member| member.id != user);
+					self.invalidate_navigation();
+				}
+				"Member removed"
 			}
 			(Ok(_), _) if pending.observed => "Request completed; latest group settings shown",
 			(Ok(Some(patch)), _) => {
@@ -655,5 +694,54 @@ mod tests {
 			}),
 		});
 		assert_eq!(state.group_action_completed(Id(10), request), None);
+	}
+
+	#[test]
+	fn removing_a_member_needs_a_current_member_and_applies_only_a_confirmed_write() {
+		let mut state = state();
+		let make_user = |id| model::User {
+			id: Id(id),
+			name: format!("Synthetic {id}"),
+			avatar: None,
+			webhook: false,
+			kind: Default::default(),
+			discriminator: 0,
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+		};
+		let owner = make_user(1);
+		let member = make_user(2);
+		let stranger = make_user(3);
+		state.user = Some(owner.clone());
+		state.channels[0].recipients = vec![owner.clone(), member.clone()];
+		// The signed-in account leaves through Leave, and only members of the open group qualify.
+		assert!(state.remove_group_recipient(Id(10), owner.id).is_none());
+		assert!(state.remove_group_recipient(Id(10), stranger.id).is_none());
+		state.selected = Some(Id(11));
+		assert!(state.remove_group_recipient(Id(10), member.id).is_none());
+		state.selected = Some(Id(10));
+		// A rejected write leaves the roster as it was.
+		let remove = state.remove_group_recipient(Id(10), member.id).unwrap();
+		finish(&mut state, remove, Err(Failure::Forbidden));
+		assert!(
+			state
+				.channel(Id(10))
+				.unwrap()
+				.recipients
+				.iter()
+				.any(|user| user.id == member.id)
+		);
+		// A confirmed write removes the member locally when the gateway has not yet said so.
+		let remove = state.remove_group_recipient(Id(10), member.id).unwrap();
+		finish(&mut state, remove, Ok(None));
+		assert!(
+			!state
+				.channel(Id(10))
+				.unwrap()
+				.recipients
+				.iter()
+				.any(|user| user.id == member.id)
+		);
 	}
 }
