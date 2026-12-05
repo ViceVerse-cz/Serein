@@ -191,6 +191,49 @@ impl State {
 					.parent_id
 					.is_some_and(|parent| self.opted_in(guild, parent)))
 	}
+	/// Diagnostics for "a temporary voice room is missing": whether a guild voice channel is
+	/// visible and listed, logged once its permission overwrites are stored. Only fixed labels and
+	/// booleans are logged, never its name or ID. Other channel kinds are skipped.
+	pub(crate) fn record_voice_visibility(&self, id: Id) {
+		let Some(channel) = self
+			.channel(id)
+			.filter(|c| c.kind == 2 && c.guild.is_some())
+		else {
+			return;
+		};
+		// Without the channel's overwrites, `permission` answers from the role base alone, so the
+		// view result is reported only once they have arrived.
+		let overwrites_known = self
+			.permissions
+			.channels
+			.get(&id)
+			.is_some_and(|channel| channel.overwrites.is_some());
+		let view = match self.permission(id, model::permissions::VIEW_CHANNEL) {
+			Some(allowed) if overwrites_known => {
+				if allowed {
+					"view allowed"
+				} else {
+					"view denied"
+				}
+			}
+			_ => "view unknown",
+		};
+		let opt_in = channel
+			.guild
+			.and_then(|guild| self.channel_list_opt_in(guild))
+			.unwrap_or(false);
+		diagnostics::record_fields(
+			diagnostics::Category::Call,
+			diagnostics::Level::Info,
+			"voice channel received",
+			&[
+				("opt_in", opt_in.into()),
+				("followed", self.channel_followed(channel).into()),
+				("listed", self.channel_listed(channel).into()),
+				("view", view.into()),
+			],
+		);
+	}
 	pub fn channel_list_pending(&self) -> bool {
 		self.channel_list.pending.is_some()
 	}
