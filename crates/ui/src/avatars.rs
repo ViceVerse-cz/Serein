@@ -2639,6 +2639,7 @@ mod tests {
 					crate::markdown::Formatted::parse(text).show_with_images(
 						ui,
 						&mut None,
+						&mut None,
 						&[],
 						None,
 						&mut crate::profiles::ProfileSession::default(),

@@ -1933,6 +1933,7 @@ impl SearchUi {
 												&mut self.formats,
 												avatars,
 												&mut self.opening,
+												&mut self.channel_reference,
 												media.download,
 												media.audio,
 												profile,
