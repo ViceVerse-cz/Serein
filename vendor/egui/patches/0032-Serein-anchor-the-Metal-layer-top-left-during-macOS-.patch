@@ -9,8 +9,8 @@ bounds while a window edge is dragged, so the content wobbles. Anchor it to the 
 instead; the layer's contents are flipped in an AppKit view, where that is kCAGravityBottomLeft.
 ---
  crates/egui-wgpu/Cargo.toml   |  5 ++++-
- crates/egui-wgpu/src/winit.rs | 17 +++++++++++++++++
- 2 files changed, 21 insertions(+), 1 deletion(-)
+ crates/egui-wgpu/src/winit.rs | 20 ++++++++++++++++++++
+ 2 files changed, 24 insertions(+), 1 deletion(-)
 
 diff --git a/crates/egui-wgpu/Cargo.toml b/crates/egui-wgpu/Cargo.toml
 index 44db5a6..cbb9305 100644
@@ -33,13 +33,15 @@ index 44db5a6..cbb9305 100644
 +[target.'cfg(target_os = "macos")'.dependencies]
 +objc2-quartz-core = { version = "0.3.2", default-features = false, optional = true, features = ["std", "CALayer", "CAMetalLayer"] }
 diff --git a/crates/egui-wgpu/src/winit.rs b/crates/egui-wgpu/src/winit.rs
-index f97822e..4b7d645 100644
+index f97822e..709d96d 100644
 --- a/crates/egui-wgpu/src/winit.rs
 +++ b/crates/egui-wgpu/src/winit.rs
-@@ -568,6 +568,23 @@ impl Painter {
+@@ -568,8 +568,26 @@
          state.update_present_with_transaction();
  
          #[cfg(all(target_os = "macos", feature = "macos-window-resize-jitter-fix"))]
+-        if let Some(render_state) = &self.render_state {
+-            Self::configure_surface(state, render_state, &self.config.surface);
 +        {
 +            // SAFETY: `as_hal::<Metal>()` returns `None` unless this surface is backed by wgpu's
 +            // Metal backend.
@@ -56,7 +58,10 @@ index f97822e..4b7d645 100644
 +                    });
 +                }
 +            }
-+        }
-         if let Some(render_state) = &self.render_state {
-             Self::configure_surface(state, render_state, &self.config.surface);
++
++            if let Some(render_state) = &self.render_state {
++                Self::configure_surface(state, render_state, &self.config.surface);
++            }
          }
+     }
+ 

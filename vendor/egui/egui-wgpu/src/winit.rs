@@ -584,9 +584,10 @@ impl Painter {
                     });
                 }
             }
-        }
-        if let Some(render_state) = &self.render_state {
-            Self::configure_surface(state, render_state, &self.config.surface);
+
+            if let Some(render_state) = &self.render_state {
+                Self::configure_surface(state, render_state, &self.config.surface);
+            }
         }
     }
 
