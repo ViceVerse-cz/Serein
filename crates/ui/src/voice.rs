@@ -2167,47 +2167,96 @@ impl MessagingUi {
 		let mut leave = false;
 
 		let font = egui::FontId::new(13.0, design::medium_family(ui.ctx()));
-		let pill_w = if invited {
+		let full_pill_w = if invited {
 			let accept_w = ui
 				.painter()
 				.layout_no_wrap(accept_label.clone(), font.clone(), STAGE_TEXT)
 				.size()
 				.x
-				+ 24.0;
+				+ 28.0;
 			let decline_w = ui
 				.painter()
 				.layout_no_wrap(decline_label.clone(), font.clone(), STAGE_TEXT)
 				.size()
 				.x
-				+ 24.0;
-			16.0 + 40.0 + 6.0 + accept_w + 6.0 + decline_w
+				+ 28.0;
+			18.0 + 40.0 + 6.0 + accept_w + 6.0 + decline_w
 		} else {
 			let hand_w = ui
 				.painter()
 				.layout_no_wrap(hand_label.clone(), font.clone(), STAGE_TEXT)
 				.size()
 				.x
-				+ 24.0;
+				+ 28.0;
 			let speak_w = if can_speak_self {
 				ui.painter()
 					.layout_no_wrap(speak_label.clone(), font.clone(), STAGE_TEXT)
 					.size()
 					.x
-					+ 24.0
+					+ 28.0
 			} else {
 				0.0
 			};
-			16.0 + 40.0 + 6.0 + hand_w + if can_speak_self { 6.0 + speak_w } else { 0.0 }
+			18.0 + 40.0 + 6.0 + hand_w + if can_speak_self { 6.0 + speak_w } else { 0.0 }
 		};
 		let leave_w = ui
 			.painter()
 			.layout_no_wrap(leave_label.clone(), font, STAGE_TEXT)
 			.size()
 			.x
-			+ 28.0;
-		let total_w =
-			(pill_w + BAR_GAP + leave_w).min((bar.width() - 2.0 * STAGE_MARGIN).max(160.0));
-		let left = (bar.center().x - total_w * 0.5).max(bar.left() + STAGE_MARGIN);
+			+ 32.0;
+		const COMPACT_BTN_W: f32 = 32.0;
+		const COMPACT_INNER_GAP: f32 = 2.0;
+		const COMPACT_PILL_PAD: f32 = 10.0;
+		const COMPACT_BAR_GAP: f32 = 6.0;
+		const COMPACT_LEAVE_W: f32 = 40.0;
+		const OVERFLOW_BTN_W: f32 = 40.0;
+
+		#[derive(Clone, Copy, PartialEq, Eq)]
+		enum AudienceBarMode {
+			Full,
+			CompactIcons,
+			OverflowMenu,
+			LeaveOnly,
+		}
+
+		let avail_w = (bar.width() - 2.0 * STAGE_MARGIN).max(0.0);
+		let full_total_w = full_pill_w + BAR_GAP + leave_w;
+		let compact_count = if invited || can_speak_self { 3 } else { 2 };
+		let compact_pill_w = COMPACT_PILL_PAD
+			+ compact_count as f32 * COMPACT_BTN_W
+			+ (compact_count - 1) as f32 * COMPACT_INNER_GAP;
+		let compact_total_w = compact_pill_w + COMPACT_BAR_GAP + COMPACT_LEAVE_W;
+		let overflow_total_w =
+			COMPACT_PILL_PAD + OVERFLOW_BTN_W + COMPACT_BAR_GAP + COMPACT_LEAVE_W;
+		// Reserve space for Leave before placing secondary controls; fall back from full text to
+		// compact icons, an overflow menu, or Leave alone so narrow panes never clip actions.
+		let (mode, total_w, bar_gap) = if full_total_w <= avail_w {
+			(AudienceBarMode::Full, full_total_w, BAR_GAP)
+		} else if compact_total_w <= avail_w {
+			(
+				AudienceBarMode::CompactIcons,
+				compact_total_w,
+				COMPACT_BAR_GAP,
+			)
+		} else if overflow_total_w <= avail_w {
+			(
+				AudienceBarMode::OverflowMenu,
+				overflow_total_w,
+				COMPACT_BAR_GAP,
+			)
+		} else {
+			(
+				AudienceBarMode::LeaveOnly,
+				COMPACT_LEAVE_W.min(bar.width().max(24.0)),
+				0.0,
+			)
+		};
+		let left = if mode == AudienceBarMode::LeaveOnly {
+			(bar.center().x - total_w * 0.5).max(bar.left())
+		} else {
+			(bar.center().x - total_w * 0.5).max(bar.left() + STAGE_MARGIN)
+		};
 		let mut row = ui.new_child(
 			egui::UiBuilder::new()
 				.max_rect(egui::Rect::from_min_size(
@@ -2216,116 +2265,294 @@ impl MessagingUi {
 				))
 				.layout(egui::Layout::left_to_right(egui::Align::Center)),
 		);
+		let deaf_icon = if deafened {
+			crate::icons::Icon::HeadphonesSlash
+		} else {
+			crate::icons::Icon::Headphones
+		};
+		let deaf_key = if deafened {
+			"voice-mute-toggle-undeafen"
+		} else {
+			"voice-mute-toggle-deafen"
+		};
+		let hand_key = if raised {
+			"stage-lower-hand"
+		} else {
+			"stage-raise-hand"
+		};
 		row.horizontal_centered(|ui| {
-			ui.spacing_mut().item_spacing.x = BAR_GAP;
-			egui::Frame::new()
-				.fill(PILL_FILL)
-				.stroke(egui::Stroke::new(
-					1.0,
-					PILL_FILL.blend(egui::Color32::from_white_alpha(18)),
-				))
-				.corner_radius(12)
-				.inner_margin(egui::Margin::symmetric(8, 0))
-				.show(ui, |ui| {
-					ui.set_height(CONTROL_HEIGHT);
-					ui.horizontal_centered(|ui| {
-						ui.spacing_mut().item_spacing.x = 6.0;
-						let deaf_icon = if deafened {
-							crate::icons::Icon::HeadphonesSlash
-						} else {
-							crate::icons::Icon::Headphones
-						};
-						let deaf_label = if deafened {
-							"voice-mute-toggle-undeafen"
-						} else {
-							"voice-mute-toggle-deafen"
-						};
-						deafen_clicked = control(
-							ui,
-							deaf_icon,
-							40.0,
-							voice_toggles,
-							if deafened { colors.danger } else { STAGE_TEXT },
-							deaf_label,
-							deaf_label,
-						)
-						.clicked();
-						if invited {
-							accept_invite = ui
-								.add_enabled(
-									stage_actions_enabled,
-									egui::Button::new(
-										RichText::new(&accept_label)
-											.color(egui::Color32::WHITE)
-											.size(13.0),
-									)
-									.fill(colors.positive)
-									.corner_radius(8)
-									.min_size(egui::vec2(0.0, 34.0)),
-								)
-								.clicked();
-							decline_invite = ui
-								.add_enabled(
-									stage_actions_enabled,
-									egui::Button::new(
-										RichText::new(&decline_label).color(STAGE_TEXT).size(13.0),
-									)
-									.fill(TILE_FILL)
-									.corner_radius(8)
-									.min_size(egui::vec2(0.0, 34.0)),
-								)
-								.clicked();
-						} else {
-							let hand_btn = ui.add_enabled(
-								can_raise,
-								egui::Button::new(
-									RichText::new(&hand_label)
-										.color(if raised {
-											egui::Color32::WHITE
-										} else {
-											STAGE_TEXT
-										})
-										.size(13.0),
-								)
-								.fill(if raised { colors.accent } else { TILE_FILL })
-								.corner_radius(8)
-								.min_size(egui::vec2(0.0, 34.0)),
-							);
-							toggle_hand = hand_btn.clicked();
-							if can_speak_self {
-								let speak_btn = ui.add_enabled(
-									can_speak_self,
-									egui::Button::new(
-										RichText::new(&speak_label)
-											.color(egui::Color32::WHITE)
-											.size(13.0),
-									)
-									.fill(colors.positive)
-									.corner_radius(8)
-									.min_size(egui::vec2(0.0, 34.0)),
-								);
-								speak_self = speak_btn.clicked();
-							}
-						}
-					});
-				});
-
-			let hang_up = ui
-				.add_enabled(
-					!state.demo,
-					egui::Button::new(
-						RichText::new(&leave_label)
-							.color(egui::Color32::WHITE)
-							.size(13.0),
-					)
-					.fill(colors.danger)
+			ui.spacing_mut().item_spacing.x = bar_gap;
+			if mode != AudienceBarMode::LeaveOnly {
+				let pill_margin = if mode == AudienceBarMode::Full { 8 } else { 4 };
+				egui::Frame::new()
+					.fill(PILL_FILL)
+					.stroke(egui::Stroke::new(
+						1.0,
+						PILL_FILL.blend(egui::Color32::from_white_alpha(18)),
+					))
 					.corner_radius(12)
-					.min_size(egui::vec2(0.0, CONTROL_HEIGHT)),
-				)
-				.on_disabled_hover_text(crate::i18n::translate(
-					"voice-call-controls-leaving-is-unavailable-in-the-offline-preview",
-				));
-			leave = hang_up.clicked();
+					.inner_margin(egui::Margin::symmetric(pill_margin, 0))
+					.show(ui, |ui| {
+						ui.set_height(CONTROL_HEIGHT);
+						ui.horizontal_centered(|ui| match mode {
+							AudienceBarMode::Full => {
+								ui.spacing_mut().item_spacing.x = 6.0;
+								deafen_clicked = control(
+									ui,
+									deaf_icon,
+									40.0,
+									voice_toggles,
+									if deafened { colors.danger } else { STAGE_TEXT },
+									deaf_key,
+									deaf_key,
+								)
+								.clicked();
+								if invited {
+									accept_invite = ui
+										.add_enabled(
+											stage_actions_enabled,
+											egui::Button::new(
+												RichText::new(&accept_label)
+													.color(egui::Color32::WHITE)
+													.size(13.0),
+											)
+											.fill(colors.positive)
+											.corner_radius(8)
+											.min_size(egui::vec2(0.0, 34.0)),
+										)
+										.clicked();
+									decline_invite = ui
+										.add_enabled(
+											stage_actions_enabled,
+											egui::Button::new(
+												RichText::new(&decline_label)
+													.color(STAGE_TEXT)
+													.size(13.0),
+											)
+											.fill(TILE_FILL)
+											.corner_radius(8)
+											.min_size(egui::vec2(0.0, 34.0)),
+										)
+										.clicked();
+								} else {
+									let hand_btn = ui.add_enabled(
+										can_raise,
+										egui::Button::new(
+											RichText::new(&hand_label)
+												.color(if raised {
+													egui::Color32::WHITE
+												} else {
+													STAGE_TEXT
+												})
+												.size(13.0),
+										)
+										.fill(if raised { colors.accent } else { TILE_FILL })
+										.corner_radius(8)
+										.min_size(egui::vec2(0.0, 34.0)),
+									);
+									toggle_hand = hand_btn.clicked();
+									if can_speak_self {
+										let speak_btn = ui.add_enabled(
+											can_speak_self,
+											egui::Button::new(
+												RichText::new(&speak_label)
+													.color(egui::Color32::WHITE)
+													.size(13.0),
+											)
+											.fill(colors.positive)
+											.corner_radius(8)
+											.min_size(egui::vec2(0.0, 34.0)),
+										);
+										speak_self = speak_btn.clicked();
+									}
+								}
+							}
+							AudienceBarMode::CompactIcons => {
+								ui.spacing_mut().item_spacing.x = COMPACT_INNER_GAP;
+								deafen_clicked = control(
+									ui,
+									deaf_icon,
+									COMPACT_BTN_W,
+									voice_toggles,
+									if deafened { colors.danger } else { STAGE_TEXT },
+									deaf_key,
+									deaf_key,
+								)
+								.clicked();
+								if invited {
+									accept_invite = control(
+										ui,
+										crate::icons::Icon::Check,
+										COMPACT_BTN_W,
+										stage_actions_enabled,
+										colors.positive,
+										"stage-accept-invite",
+										"stage-accept-invite",
+									)
+									.clicked();
+									decline_invite = control(
+										ui,
+										crate::icons::Icon::Close,
+										COMPACT_BTN_W,
+										stage_actions_enabled,
+										STAGE_TEXT,
+										"stage-decline-invite",
+										"stage-decline-invite",
+									)
+									.clicked();
+								} else {
+									toggle_hand = control(
+										ui,
+										crate::icons::Icon::ArrowUp,
+										COMPACT_BTN_W,
+										can_raise,
+										if raised { colors.accent } else { STAGE_TEXT },
+										hand_key,
+										hand_key,
+									)
+									.clicked();
+									if can_speak_self {
+										speak_self = control(
+											ui,
+											crate::icons::Icon::Microphone,
+											COMPACT_BTN_W,
+											can_speak_self,
+											colors.positive,
+											"stage-speak-on-stage",
+											"stage-speak-on-stage",
+										)
+										.clicked();
+									}
+								}
+							}
+							AudienceBarMode::OverflowMenu => {
+								let more = control(
+									ui,
+									crate::icons::Icon::More,
+									OVERFLOW_BTN_W,
+									true,
+									STAGE_TEXT,
+									"friends-more",
+									"friends-more",
+								);
+								egui::Popup::menu(&more)
+									.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+									.show(|ui| {
+										if ui
+											.add_enabled(
+												voice_toggles,
+												egui::Button::new(crate::i18n::translate(deaf_key)),
+											)
+											.clicked()
+										{
+											deafen_clicked = true;
+											ui.close();
+										}
+										if invited {
+											if ui
+												.add_enabled(
+													stage_actions_enabled,
+													egui::Button::new(&accept_label),
+												)
+												.clicked()
+											{
+												accept_invite = true;
+												ui.close();
+											}
+											if ui
+												.add_enabled(
+													stage_actions_enabled,
+													egui::Button::new(&decline_label),
+												)
+												.clicked()
+											{
+												decline_invite = true;
+												ui.close();
+											}
+										} else {
+											if ui
+												.add_enabled(
+													can_raise,
+													egui::Button::new(&hand_label),
+												)
+												.clicked()
+											{
+												toggle_hand = true;
+												ui.close();
+											}
+											if can_speak_self
+												&& ui
+													.add_enabled(
+														can_speak_self,
+														egui::Button::new(&speak_label),
+													)
+													.clicked()
+											{
+												speak_self = true;
+												ui.close();
+											}
+										}
+									});
+							}
+							AudienceBarMode::LeaveOnly => {}
+						});
+					});
+			}
+
+			if mode == AudienceBarMode::Full {
+				let hang_up = ui
+					.add_enabled(
+						!state.demo,
+						egui::Button::new(
+							RichText::new(&leave_label)
+								.color(egui::Color32::WHITE)
+								.size(13.0),
+						)
+						.fill(colors.danger)
+						.corner_radius(12)
+						.min_size(egui::vec2(0.0, CONTROL_HEIGHT)),
+					)
+					.on_disabled_hover_text(crate::i18n::translate(
+						"voice-call-controls-leaving-is-unavailable-in-the-offline-preview",
+					));
+				leave = hang_up.clicked();
+			} else {
+				let leave_btn_w = COMPACT_LEAVE_W.min(bar.width().max(24.0));
+				let enabled = !state.demo;
+				let (rect, response) = ui.allocate_exact_size(
+					egui::vec2(leave_btn_w, CONTROL_HEIGHT),
+					if enabled {
+						egui::Sense::click()
+					} else {
+						egui::Sense::hover()
+					},
+				);
+				let fill = if !enabled {
+					colors.danger.gamma_multiply(0.45)
+				} else if response.hovered() || response.has_focus() {
+					colors.danger.gamma_multiply(0.85)
+				} else {
+					colors.danger
+				};
+				ui.painter().rect_filled(rect, 12, fill);
+				crate::icons::paint(
+					ui.painter(),
+					crate::icons::Icon::HangUp,
+					egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(20.0)),
+					egui::Color32::WHITE,
+				);
+				response.widget_info(|| {
+					egui::WidgetInfo::labeled(egui::Role::Button, enabled, &leave_label)
+				});
+				let response = response.on_hover_text(if enabled {
+					leave_label.clone()
+				} else {
+					crate::i18n::translate(
+						"voice-call-controls-leaving-is-unavailable-in-the-offline-preview",
+					)
+				});
+				leave = enabled && response.clicked();
+			}
 		});
 		if deafen_clicked {
 			let (muted, deafened) = self.toggle_voice(true);
