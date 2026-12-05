@@ -1106,6 +1106,17 @@ impl MessagingUi {
 	pub fn preview_full_profile(&mut self, user: model::User) {
 		self.profile.open_full(user);
 	}
+	/// Fixture-only entry point: opens a profile card and its anchored server tag info popout.
+	#[cfg(any(test, feature = "demo"))]
+	pub fn preview_guild_tag(
+		&mut self,
+		user: model::User,
+		tag: model::ClanTag,
+		anchor: egui::Rect,
+	) {
+		self.profile.command_open(user);
+		self.profile.preview_guild_tag(tag, anchor);
+	}
 	/// Fixture-only entry point: opens the emoji popout as if the composer button was clicked.
 	/// Fixture-only entry point: stage a synthetic attachment as if it had been selected.
 	/// Repeated calls build up a batch, like choosing several files.
@@ -2491,6 +2502,7 @@ impl MessagingUi {
 									})
 									.flatten();
 								let text_color = if online { colors.text } else { colors.muted };
+								let mut tag_clicked = false;
 								let mut show_name = |ui: &mut egui::Ui| {
 									ui.allocate_ui_with_layout(
 										egui::vec2(
@@ -2533,12 +2545,15 @@ impl MessagingUi {
 												},
 											);
 											if let Some(tag) = server_tag {
-												profiles::server_tag(
+												let tag_resp = profiles::server_tag(
 													ui,
 													tag,
 													&mut self.avatars,
 													state.demo,
 												);
+												if self.profile.guild_tag_click(&tag_resp, tag) {
+													tag_clicked = true;
+												}
 											}
 										},
 									);
@@ -2602,7 +2617,7 @@ impl MessagingUi {
 									// open composer instead of opening their profile.
 									self.pending_mention = Some(member.user.id);
 									ui.ctx().request_repaint();
-								} else {
+								} else if !tag_clicked {
 									self.profile.person_click(
 										ui,
 										&response,
@@ -5522,6 +5537,9 @@ impl MessagingUi {
 					commands.push(command);
 				}
 			}
+			profiles::Action::GuildTag { tag, anchor } => {
+				self.profile.open_guild_tag(tag, anchor);
+			}
 			profiles::Action::SendMessage { user, content } => {
 				self.open_user_direct(state, user, user_direct::Intent::Send(content), commands);
 			}
@@ -5821,9 +5839,16 @@ impl MessagingUi {
 			}
 			ui.disable();
 		}
+		// An open image viewer owns Escape; it runs later this frame.
+		if self.profile.guild_tag_open()
+			&& self.profile_image.is_none()
+			&& ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+		{
+			self.profile.close_guild_tag();
+			state.clear_guild_tag();
+		}
 		if self.server_settings.is_open() {
 			self.extensions.stop_theme_preview(&ctx);
-			// An open image viewer owns Escape; it runs later this frame.
 			if self.profile.open_user().is_some()
 				&& self.profile_image.is_none()
 				&& ctx
@@ -7211,8 +7236,9 @@ impl MessagingUi {
 			let anchor = self.profile.anchor_or_place(&ctx, user.id);
 			self.profile.ingest_opener_rect(&ctx);
 			self.profile.calls_blocked = self.calls_unavailable(state);
-			// The viewer opens over the card and closing it returns here.
-			self.profile.viewer_open = self.profile_image.is_some();
+			// The viewer and server tag popout open over the card and closing them returns here.
+			self.profile.viewer_open =
+				self.profile_image.is_some() || self.profile.guild_tag_open();
 			let action = profiles::show_with_session(
 				ui,
 				&user,
@@ -7235,6 +7261,51 @@ impl MessagingUi {
 			}
 		} else {
 			self.profile_link = None;
+		}
+
+		if let Some(tag) = self.profile.guild_tag_target().cloned() {
+			if state
+				.guild_tag
+				.as_ref()
+				.is_none_or(|view| view.tag.guild != tag.guild)
+				&& let Some(command) = state.request_guild_tag(tag.clone())
+			{
+				commands.push(command);
+			}
+			if let Some(action) = profiles::show_guild_tag(
+				ui,
+				state,
+				&mut self.avatars,
+				&mut self.profile,
+				self.profile_image.is_some(),
+			) {
+				match action {
+					profiles::GuildTagAction::Close => {
+						self.profile.close_guild_tag();
+						state.clear_guild_tag();
+					}
+					profiles::GuildTagAction::Retry => {
+						state.guild_tag_cache.clear();
+						if let Some(command) = state.request_guild_tag(tag) {
+							commands.push(command);
+						}
+					}
+					profiles::GuildTagAction::OpenServer(guild) => {
+						self.profile.close_guild_tag();
+						state.clear_guild_tag();
+						self.profile.close();
+						if state.guild(guild).is_some() && self.server_settings.navigate_away(state)
+						{
+							self.guild = Some(guild);
+							if let Some(command) = state.select_guild(guild) {
+								commands.push(command);
+							}
+						}
+					}
+				}
+			}
+		} else if state.guild_tag.is_some() {
+			state.clear_guild_tag();
 		}
 
 		if let Some(image) = &self.profile_image

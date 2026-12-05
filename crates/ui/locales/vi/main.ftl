@@ -5454,3 +5454,11 @@ timeline-folded-ignored-messages = { $count } tin nhắn bị bỏ qua
 timeline-folded-messages-show = Hiện tin nhắn
 # Context: folded_messages
 timeline-folded-messages-hide = Ẩn tin nhắn
+
+guild-tag-loading = Đang tải thông tin máy chủ…
+guild-tag-open-server = Mở máy chủ
+guild-tag-retry = Thử lại
+guild-tag-online = { $count } trực tuyến
+guild-tag-members = Thành viên: { $count }
+guild-tag-close = Đóng thông tin máy chủ
+guild-tag-click-hint = Nhấp để xem thông tin máy chủ

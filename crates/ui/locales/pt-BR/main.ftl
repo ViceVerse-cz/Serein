@@ -5401,3 +5401,11 @@ timeline-folded-messages-hide =
         [one] Ocultar mensagem
        *[other] Ocultar mensagens
     }
+
+guild-tag-loading = Carregando informações do servidor…
+guild-tag-open-server = Abrir servidor
+guild-tag-retry = Tentar novamente
+guild-tag-online = { $count } online
+guild-tag-members = Membros: { $count }
+guild-tag-close = Fechar informações do servidor
+guild-tag-click-hint = Clique para ver informações do servidor

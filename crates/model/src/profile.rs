@@ -342,6 +342,55 @@ impl ClanTag {
 			.map(|hash| format!("clan-{}-{hash}", self.guild))
 	}
 }
+pub const MAX_GUILD_TAG_PROFILE_BYTES: usize = 16 * 1024;
+/// Bounded read-only server summary returned by `GET /guilds/{guild}/profile` (unofficial).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuildTagProfile {
+	pub guild: Id,
+	pub name: String,
+	pub icon: Option<String>,
+	pub banner: Option<String>,
+	pub brand_color: Option<u32>,
+	pub description: String,
+	pub tag: Option<String>,
+	pub badge: Option<String>,
+	pub member_count: Option<u64>,
+	pub online_count: Option<u64>,
+	pub traits: Vec<crate::server_settings::Trait>,
+}
+impl GuildTagProfile {
+	pub fn bytes(&self) -> usize {
+		size_of::<Self>()
+			+ self.name.capacity()
+			+ bytes(&self.icon)
+			+ bytes(&self.banner)
+			+ self.description.capacity()
+			+ bytes(&self.tag)
+			+ bytes(&self.badge)
+			+ self.traits.capacity() * size_of::<crate::server_settings::Trait>()
+			+ self
+				.traits
+				.iter()
+				.map(|t| t.label.capacity() + bytes(&t.emoji))
+				.sum::<usize>()
+	}
+	pub fn valid(&self) -> bool {
+		self.guild.0 != 0
+			&& self.bytes() <= MAX_GUILD_TAG_PROFILE_BYTES
+			&& !self.name.trim().is_empty()
+			&& valid_profile_text(&self.name, 100, false)
+			&& valid_profile_text(&self.description, 1024, true)
+			&& self.icon.as_deref().is_none_or(valid_avatar_hash)
+			&& self.banner.as_deref().is_none_or(valid_avatar_hash)
+			&& self.brand_color.is_none_or(|c| c <= 0xff_ffff)
+			&& self.tag.as_deref().is_none_or(|t| {
+				!t.is_empty() && t.chars().count() <= 4 && valid_profile_text(t, 4, false)
+			})
+			&& self.badge.as_deref().is_none_or(valid_avatar_hash)
+			&& self.traits.len() <= 5
+			&& self.traits.iter().all(crate::server_settings::Trait::valid)
+	}
+}
 #[derive(Clone)]
 pub struct ProfileConnection {
 	pub kind: String,

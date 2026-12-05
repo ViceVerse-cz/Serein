@@ -5426,3 +5426,11 @@ timeline-folded-messages-hide =
         [one] Skrýt zprávu
        *[other] Skrýt zprávy
     }
+
+guild-tag-loading = Načítání informací o serveru…
+guild-tag-open-server = Otevřít server
+guild-tag-retry = Zkusit znovu
+guild-tag-online = { $count } online
+guild-tag-members = Členové: { $count }
+guild-tag-close = Zavřít informace o serveru
+guild-tag-click-hint = Kliknutím zobrazíte informace o serveru

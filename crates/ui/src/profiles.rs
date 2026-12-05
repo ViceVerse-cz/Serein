@@ -259,24 +259,39 @@ pub(crate) fn server_tag(
 	demo: bool,
 ) -> egui::Response {
 	let colors = design::palette(ui);
-	egui::Frame::new()
+	let mut frame = egui::Frame::new()
 		.fill(colors.raised)
 		.corner_radius(4)
 		.inner_margin(egui::Margin::symmetric(4, 1))
-		.show(ui, |ui| {
-			ui.spacing_mut().item_spacing.x = 3.0;
-			if tag.badge.is_some() {
-				avatars.show_icon(ui, tag.badge_key(), 10.0, demo, "Server tag badge");
-			}
-			ui.add(egui::Label::new(RichText::new(&tag.tag).size(10.0).strong()).selectable(false));
-		})
-		.response
-		.on_hover_text(format!(
-			"{} · {} {}",
-			crate::i18n::translate("profiles-server-tag-server-tag"),
-			crate::i18n::translate("profiles-server-tag-server"),
-			tag.guild
-		))
+		.begin(ui);
+	{
+		let ui = &mut frame.content_ui;
+		ui.spacing_mut().item_spacing.x = 3.0;
+		if tag.badge.is_some() {
+			avatars.show_icon(ui, tag.badge_key(), 10.0, demo, "Server tag badge");
+		}
+		ui.add(egui::Label::new(RichText::new(&tag.tag).size(10.0).strong()).selectable(false));
+	}
+	let response = frame.allocate_space(ui).interact(egui::Sense::click());
+	record_guild_tag_opener(ui, &response);
+	if response.hovered() || response.has_focus() {
+		frame.frame.fill = colors.hover;
+	}
+	frame.paint(ui);
+	response.widget_info(|| {
+		egui::WidgetInfo::labeled(
+			egui::Role::Button,
+			true,
+			format!(
+				"{} {}",
+				crate::i18n::translate("profiles-server-tag-server-tag"),
+				tag.tag
+			),
+		)
+	});
+	response
+		.on_hover_cursor(egui::CursorIcon::PointingHand)
+		.on_hover_text(crate::i18n::translate("guild-tag-click-hint"))
 }
 
 pub enum Action {
@@ -284,6 +299,11 @@ pub enum Action {
 	EditServer(Id),
 	Close,
 	Retry,
+	/// Open the anchored server tag info popout for a clicked guild tag.
+	GuildTag {
+		tag: model::ClanTag,
+		anchor: Rect,
+	},
 	/// Explicitly submitted text from the profile footer; the DM may need creating first.
 	SendMessage {
 		user: User,
@@ -907,23 +927,42 @@ fn clan_chip(
 	avatars: &mut Avatars,
 	clan: &model::ClanTag,
 	demo: bool,
-) {
-	egui::Frame::new()
+) -> egui::Response {
+	let mut frame = egui::Frame::new()
 		.fill(theme.chip)
 		.corner_radius(6)
 		.inner_margin(egui::Margin::symmetric(6, 2))
-		.show(ui, |ui| {
-			ui.spacing_mut().item_spacing.x = 4.0;
-			avatars.show_icon(ui, clan.badge_key(), 14.0, demo, "Server tag badge");
-			ui.add(egui::Label::new(RichText::new(&clan.tag).size(12.0).strong()).extend());
-		})
-		.response
-		.on_hover_text(format!(
-			"{} · {} {}",
-			crate::i18n::translate("profiles-show-server-tag"),
-			crate::i18n::translate("profiles-show-server"),
-			clan.guild
-		));
+		.begin(ui);
+	{
+		let ui = &mut frame.content_ui;
+		ui.spacing_mut().item_spacing.x = 4.0;
+		avatars.show_icon(ui, clan.badge_key(), 14.0, demo, "Server tag badge");
+		ui.add(
+			egui::Label::new(RichText::new(&clan.tag).size(12.0).strong())
+				.selectable(false)
+				.extend(),
+		);
+	}
+	let response = frame.allocate_space(ui).interact(egui::Sense::click());
+	record_guild_tag_opener(ui, &response);
+	if response.hovered() || response.has_focus() {
+		frame.frame.fill = theme.chip_hover;
+	}
+	frame.paint(ui);
+	response.widget_info(|| {
+		egui::WidgetInfo::labeled(
+			egui::Role::Button,
+			true,
+			format!(
+				"{} {}",
+				crate::i18n::translate("profiles-show-server-tag"),
+				clan.tag
+			),
+		)
+	});
+	response
+		.on_hover_cursor(egui::CursorIcon::PointingHand)
+		.on_hover_text(crate::i18n::translate("guild-tag-click-hint"))
 }
 /// Discord's official support request form. No supported in-app reporting API is used.
 const REPORT_URL: &str = "https://support.discord.com/hc/en-us/requests/new";
@@ -3099,6 +3138,17 @@ pub(crate) fn profile_opener_id() -> egui::Id {
 	egui::Id::unique("serein-profile-opener")
 }
 
+fn guild_tag_opener_id() -> egui::Id {
+	egui::Id::unique("serein-guild-tag-opener")
+}
+
+fn record_guild_tag_opener(ui: &egui::Ui, response: &egui::Response) {
+	if response.contains_pointer() {
+		let pass = ui.ctx().cumulative_pass_nr();
+		ui.data_mut(|data| data.insert_temp(guild_tag_opener_id(), (pass, response.rect)));
+	}
+}
+
 #[derive(Default)]
 pub struct ProfileSession {
 	/// This account's own custom status, which presence updates never carry for itself.
@@ -3130,6 +3180,21 @@ pub struct ProfileSession {
 	hovered: Option<(Id, bool)>,
 	/// Badge customize menu and directory over the open card.
 	badges: crate::badges::BadgePanels,
+	/// Anchored server tag info popout opened by clicking a guild tag chip.
+	guild_tag: Option<GuildTagOpen>,
+}
+
+#[derive(Clone)]
+struct GuildTagOpen {
+	tag: model::ClanTag,
+	anchor: Rect,
+	opened_this_frame: bool,
+}
+
+pub enum GuildTagAction {
+	Close,
+	Retry,
+	OpenServer(Id),
 }
 
 pub enum ProfileEffect {
@@ -3312,6 +3377,52 @@ impl ProfileSession {
 			self.pending.push(ProfileEffect::ClearCore);
 		}
 		self.hide();
+	}
+
+	pub fn guild_tag_open(&self) -> bool {
+		self.guild_tag.is_some()
+	}
+
+	pub fn guild_tag_target(&self) -> Option<&model::ClanTag> {
+		self.guild_tag.as_ref().map(|open| &open.tag)
+	}
+
+	pub fn open_guild_tag(&mut self, tag: model::ClanTag, anchor: Rect) {
+		if self
+			.guild_tag
+			.as_ref()
+			.is_some_and(|open| open.tag.guild == tag.guild)
+		{
+			self.guild_tag = None;
+			return;
+		}
+		self.guild_tag = Some(GuildTagOpen {
+			tag,
+			anchor,
+			opened_this_frame: true,
+		});
+	}
+
+	pub fn guild_tag_click(&mut self, response: &egui::Response, tag: &model::ClanTag) -> bool {
+		if response.clicked() {
+			self.open_guild_tag(tag.clone(), response.rect);
+			return true;
+		}
+		false
+	}
+
+	pub fn close_guild_tag(&mut self) {
+		self.guild_tag = None;
+	}
+
+	/// Fixture-only: opens the anchored server tag popout for synthetic preview captures.
+	#[cfg(any(test, feature = "demo"))]
+	pub fn preview_guild_tag(&mut self, tag: model::ClanTag, anchor: Rect) {
+		self.guild_tag = Some(GuildTagOpen {
+			tag,
+			anchor,
+			opened_this_frame: false,
+		});
 	}
 
 	/// Fixture-only: opens a badge menu over `user`'s card using the synthetic catalog.
@@ -4299,7 +4410,13 @@ fn card_view(
 								},
 							);
 							if let Some(clan) = clan.filter(|_| !full) {
-								clan_chip(ui, &theme, avatars, clan, state.demo);
+								let chip = clan_chip(ui, &theme, avatars, clan, state.demo);
+								if chip.clicked() {
+									action = Some(Action::GuildTag {
+										tag: clan.clone(),
+										anchor: chip.rect,
+									});
+								}
 							}
 						});
 						let mut identity = Vec::new();
@@ -4334,7 +4451,13 @@ fn card_view(
 									.selectable(true),
 								);
 								if let Some(clan) = clan {
-									clan_chip(ui, &theme, avatars, clan, state.demo);
+									let chip = clan_chip(ui, &theme, avatars, clan, state.demo);
+									if chip.clicked() {
+										action = Some(Action::GuildTag {
+											tag: clan.clone(),
+											anchor: chip.rect,
+										});
+									}
 								}
 								for badge in &icon_badges {
 									let response = crate::badges::badge_icon(
@@ -5378,6 +5501,393 @@ fn synthetic_frame() -> model::ProfileFrame {
 			staple(9204, model::FrameAnchor::Bottom),
 		],
 	}
+}
+
+/// Anchored server tag info popout rendered above the workspace and any open profile card.
+pub fn show_guild_tag(
+	ui: &mut egui::Ui,
+	state: &State,
+	avatars: &mut Avatars,
+	session: &mut ProfileSession,
+	viewer_open: bool,
+) -> Option<GuildTagAction> {
+	let open = session.guild_tag.as_mut()?;
+	let opened_this_frame = std::mem::replace(&mut open.opened_this_frame, false);
+	let tag = open.tag.clone();
+	let anchor = open.anchor;
+
+	let colors = design::palette(ui);
+	let viewport = ui.ctx().content_rect();
+	let bounds = viewport.shrink(12.0);
+	let width = 300.0_f32.min(bounds.width().max(220.0));
+	let mut pos = if anchor.right() + 8.0 + width <= bounds.right() {
+		pos2(anchor.right() + 8.0, anchor.top())
+	} else if anchor.left() - 8.0 - width >= bounds.left() {
+		pos2(anchor.left() - 8.0 - width, anchor.top())
+	} else {
+		pos2(
+			anchor
+				.left()
+				.clamp(bounds.left(), (bounds.right() - width).max(bounds.left())),
+			anchor.bottom() + 6.0,
+		)
+	};
+	pos.y = pos
+		.y
+		.clamp(bounds.top(), (bounds.bottom() - 180.0).max(bounds.top()));
+
+	if !opened_this_frame
+		&& !viewer_open
+		&& ui
+			.ctx()
+			.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+	{
+		return Some(GuildTagAction::Close);
+	}
+
+	let view = state
+		.guild_tag
+		.as_ref()
+		.filter(|view| view.tag.guild == tag.guild);
+	let data = view.and_then(|view| view.data.as_ref());
+	let known_guild = state.guild(tag.guild);
+	let guild_name = data
+		.map(|d| d.name.as_str())
+		.or_else(|| known_guild.map(|g| g.name.as_str()))
+		.map(str::to_owned)
+		.unwrap_or_else(|| {
+			format!(
+				"{} {}",
+				crate::i18n::translate("profiles-show-server-2"),
+				tag.guild
+			)
+		});
+	let stub = known_guild.cloned().unwrap_or_else(|| model::Guild {
+		default_message_notifications: None,
+		stickers: None,
+		emojis: None,
+		id: tag.guild,
+		name: guild_name.clone(),
+		icon: data.and_then(|d| d.icon.clone()),
+		banner: data.and_then(|d| d.banner.clone()),
+	});
+	let banner_color = data
+		.and_then(|d| d.brand_color)
+		.map(|rgb| {
+			Color32::from_rgb(
+				((rgb >> 16) & 0xff) as u8,
+				((rgb >> 8) & 0xff) as u8,
+				(rgb & 0xff) as u8,
+			)
+		})
+		.unwrap_or_else(|| colors.accent.linear_multiply(0.45));
+
+	let mut action = None;
+	let area = egui::Area::new(egui::Id::unique("guild-tag-popout"))
+		.order(egui::Order::Foreground)
+		.fixed_pos(pos)
+		.constrain_to(bounds)
+		.show(ui.ctx(), |ui| {
+			egui::Frame::new()
+				.fill(colors.sidebar)
+				.stroke(Stroke::new(1.0, colors.border))
+				.corner_radius(12)
+				.shadow(egui::Shadow {
+					offset: [0, 6],
+					blur: 18,
+					spread: 0,
+					color: Color32::from_black_alpha(96),
+				})
+				.inner_margin(0)
+				.show(ui, |ui| {
+					ui.set_width(width);
+					ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+
+					// Header banner band
+					let (banner_rect, _) =
+						ui.allocate_exact_size(vec2(width, 64.0), egui::Sense::hover());
+					ui.painter().rect_filled(
+						banner_rect,
+						CornerRadius {
+							nw: 12,
+							ne: 12,
+							sw: 0,
+							se: 0,
+						},
+						banner_color,
+					);
+					// Top-right close button over banner
+					let close_rect = Rect::from_center_size(
+						pos2(banner_rect.right() - 18.0, banner_rect.top() + 18.0),
+						Vec2::splat(24.0),
+					);
+					ui.painter().circle_filled(
+						close_rect.center(),
+						12.0,
+						Color32::from_black_alpha(90),
+					);
+					let mut close_ui = ui.new_child(UiBuilder::new().max_rect(close_rect).layout(
+						egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+					));
+					if icons::button(
+						&mut close_ui,
+						Icon::Close,
+						22.0,
+						&crate::i18n::translate("guild-tag-close"),
+					)
+					.clicked()
+					{
+						action = Some(GuildTagAction::Close);
+					}
+
+					// Overlapping rounded guild icon
+					let icon_rect = Rect::from_min_size(
+						pos2(banner_rect.left() + 14.0, banner_rect.bottom() - 24.0),
+						Vec2::splat(48.0),
+					);
+					ui.painter()
+						.rect_filled(icon_rect.expand(4.0), 14, colors.sidebar);
+					avatars.paint_guild(ui, &stub, icon_rect, state.demo, 12);
+
+					// Body
+					egui::Frame::new()
+						.inner_margin(egui::Margin {
+							left: 14,
+							right: 14,
+							top: 28,
+							bottom: 14,
+						})
+						.show(ui, |ui| {
+							ui.set_width(width - 28.0);
+							ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+
+							// Server name + tag chip
+							ui.horizontal(|ui| {
+								ui.spacing_mut().item_spacing.x = 6.0;
+								let display_tag =
+									data.and_then(|d| d.tag.as_deref()).unwrap_or(&tag.tag);
+								let chip_reserve = ui
+									.painter()
+									.layout_no_wrap(
+										display_tag.to_owned(),
+										egui::FontId::proportional(11.0),
+										colors.text,
+									)
+									.size()
+									.x
+									+ 26.0;
+								ui.allocate_ui_with_layout(
+									vec2((ui.available_width() - chip_reserve).max(60.0), 22.0),
+									egui::Layout::left_to_right(egui::Align::Center),
+									|ui| {
+										ui.add(
+											egui::Label::new(design::semibold(
+												ui,
+												&guild_name,
+												16.0,
+											))
+											.truncate()
+											.selectable(true),
+										)
+										.on_hover_text(&guild_name);
+									},
+								);
+								egui::Frame::new()
+									.fill(colors.raised)
+									.corner_radius(5)
+									.inner_margin(egui::Margin::symmetric(5, 2))
+									.show(ui, |ui| {
+										ui.spacing_mut().item_spacing.x = 4.0;
+										let badge_tag = model::ClanTag {
+											guild: tag.guild,
+											tag: display_tag.to_owned(),
+											badge: data
+												.and_then(|d| d.badge.clone())
+												.or_else(|| tag.badge.clone()),
+										};
+										if badge_tag.badge.is_some() {
+											avatars.show_icon(
+												ui,
+												badge_tag.badge_key(),
+												12.0,
+												state.demo,
+												"Server tag badge",
+											);
+										}
+										ui.add(
+											egui::Label::new(
+												RichText::new(display_tag).size(11.0).strong(),
+											)
+											.selectable(false),
+										);
+									});
+							});
+
+							// Online & member counts
+							if let Some(data) = data
+								&& (data.online_count.is_some() || data.member_count.is_some())
+							{
+								ui.horizontal_wrapped(|ui| {
+									ui.spacing_mut().item_spacing = vec2(10.0, 4.0);
+									if let Some(online) = data.online_count {
+										ui.horizontal(|ui| {
+											ui.spacing_mut().item_spacing.x = 5.0;
+											let (dot, _) = ui.allocate_exact_size(
+												Vec2::splat(8.0),
+												egui::Sense::hover(),
+											);
+											ui.painter().circle_filled(
+												dot.center(),
+												4.0,
+												colors.positive,
+											);
+											let count = crate::i18n::format_number(online);
+											ui.label(
+												RichText::new(crate::i18n::translate_args(
+													"guild-tag-online",
+													&[("count", count.as_str())],
+												))
+												.size(12.0)
+												.color(colors.muted),
+											);
+										});
+									}
+									if let Some(members) = data.member_count {
+										ui.horizontal(|ui| {
+											ui.spacing_mut().item_spacing.x = 5.0;
+											let (dot, _) = ui.allocate_exact_size(
+												Vec2::splat(8.0),
+												egui::Sense::hover(),
+											);
+											ui.painter().circle_filled(
+												dot.center(),
+												4.0,
+												colors.muted,
+											);
+											let count = crate::i18n::format_number(members);
+											ui.label(
+												RichText::new(crate::i18n::translate_args(
+													"guild-tag-members",
+													&[("count", count.as_str())],
+												))
+												.size(12.0)
+												.color(colors.muted),
+											);
+										});
+									}
+								});
+							}
+
+							// Loading / error / description & traits (scrollable so long descriptions
+							// never push the close control or Open server button off-screen).
+							egui::ScrollArea::vertical()
+								.id_salt("guild-tag-body")
+								.max_height((bounds.height() - 210.0).max(120.0))
+								.show(ui, |ui| {
+									ui.set_width(ui.available_width());
+									if view.is_some_and(|v| v.loading) && data.is_none() {
+										ui.horizontal(|ui| {
+											ui.spinner();
+											ui.label(
+												RichText::new(crate::i18n::translate(
+													"guild-tag-loading",
+												))
+												.size(12.5)
+												.color(colors.muted),
+											);
+										});
+									} else if let Some(error) = view.and_then(|v| v.error) {
+										ui.label(
+											RichText::new(error).size(12.5).color(colors.muted),
+										);
+										if ui
+											.button(crate::i18n::translate("guild-tag-retry"))
+											.clicked()
+										{
+											action = Some(GuildTagAction::Retry);
+										}
+									} else if let Some(data) = data {
+										if !data.description.is_empty() {
+											ui.add(
+												egui::Label::new(
+													RichText::new(&data.description)
+														.size(13.0)
+														.color(colors.muted),
+												)
+												.wrap()
+												.selectable(true),
+											);
+										}
+										if !data.traits.is_empty() {
+											ui.horizontal_wrapped(|ui| {
+												ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+												for item in &data.traits {
+													let text = match &item.emoji {
+														Some(emoji) if !emoji.is_empty() => {
+															format!("{emoji} {}", item.label)
+														}
+														_ => item.label.clone(),
+													};
+													egui::Frame::new()
+														.fill(colors.raised)
+														.corner_radius(6)
+														.inner_margin(egui::Margin::symmetric(7, 3))
+														.show(ui, |ui| {
+															ui.label(
+																RichText::new(text)
+																	.size(11.5)
+																	.color(colors.text),
+															);
+														});
+												}
+											});
+										}
+									}
+								});
+
+							if known_guild.is_some() {
+								ui.add_space(4.0);
+								let open_button = egui::Button::new(
+									RichText::new(crate::i18n::translate("guild-tag-open-server"))
+										.strong()
+										.color(Color32::WHITE),
+								)
+								.fill(colors.accent)
+								.corner_radius(6)
+								.min_size(vec2(ui.available_width(), 32.0));
+								if ui
+									.vertical_centered_justified(|ui| {
+										ui.add(open_button)
+											.on_hover_cursor(egui::CursorIcon::PointingHand)
+									})
+									.inner
+									.clicked()
+								{
+									action = Some(GuildTagAction::OpenServer(tag.guild));
+								}
+							}
+						});
+				});
+		});
+
+	let pass = ui.ctx().cumulative_pass_nr();
+	let opener = ui
+		.ctx()
+		.data(|data| data.get_temp::<(u64, Rect)>(guild_tag_opener_id()))
+		.filter(|(recorded_pass, _)| *recorded_pass == pass)
+		.map(|(_, rect)| rect);
+	if action.is_none()
+		&& !opened_this_frame
+		&& !viewer_open
+		&& ui.ctx().input(|i| {
+			i.pointer.any_pressed()
+				&& i.pointer.interact_pos().is_some_and(|p| {
+					!area.response.rect.contains(p) && !opener.is_some_and(|rect| rect.contains(p))
+				})
+		}) {
+		action = Some(GuildTagAction::Close);
+	}
+	action
 }
 
 #[cfg(test)]

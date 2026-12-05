@@ -116,6 +116,39 @@ impl eframe::App for Preview {
 						result: Ok(settings),
 					}
 				}
+				client_core::Command::GuildTagProfile { guild, request } => {
+					let known = self.state.guild(guild);
+					client_core::Event::GuildTagProfile {
+						guild,
+						request,
+						result: Ok(Box::new(model::GuildTagProfile {
+							guild,
+							name: known
+								.map(|g| g.name.clone())
+								.unwrap_or_else(|| "Serein Community".into()),
+							icon: known.and_then(|g| g.icon.clone()),
+							banner: known.and_then(|g| g.banner.clone()),
+							brand_color: Some(0x5865F2),
+							description:
+								"Native Rust desktop client community with synthetic demo data."
+									.into(),
+							tag: Some("SRN".into()),
+							badge: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+							member_count: Some(1_240),
+							online_count: Some(318),
+							traits: vec![
+								model::server_settings::Trait {
+									label: "Rust".into(),
+									emoji: Some("🦀".into()),
+								},
+								model::server_settings::Trait {
+									label: "Design".into(),
+									emoji: Some("🎨".into()),
+								},
+							],
+						})),
+					}
+				}
 				client_core::Command::ServerAdmin {
 					guild,
 					request,
@@ -909,6 +942,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "slash-command-search"
 			| "slash-command-options"
 			| "profile-card"
+			| "guild-tag"
 			| "collectibles"
 			| "member-tags"
 			| "markdown"
@@ -1387,7 +1421,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 				} else {
 					messaging.preview_profile_popout(user);
 				}
-			} else if page == "profile-card" {
+			} else if page == "profile-card" || page == "guild-tag" {
 				state.demo = false;
 				state.gateway_connected = true;
 				state.selected = Some(model::Id(20));
@@ -1469,7 +1503,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					});
 					state.clear_profile();
 				}
-				messaging.preview_profile(user);
+				if page == "guild-tag" {
+					let tag = model::ClanTag {
+						guild: model::Id(10),
+						tag: "SRN".into(),
+						badge: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+					};
+					state.auth = client_core::auth::AuthState::Authenticated;
+					messaging.preview_guild_tag(
+						user,
+						tag,
+						egui::Rect::from_min_size(egui::pos2(770.0, 315.0), egui::vec2(52.0, 22.0)),
+					);
+				} else {
+					messaging.preview_profile(user);
+				}
 			} else if let Some((package, invocation, result)) = fixture {
 				prime_extension_chat(&mut state);
 				if let Some(theme) = package.theme.as_ref() {
