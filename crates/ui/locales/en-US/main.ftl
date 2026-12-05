@@ -2462,6 +2462,8 @@ screen-show-cancel = Cancel
 screen-show-choose-what-people-in-this-call-can-see = Choose what people in this call can see.
 # Context: show
 screen-show-share-screen = Share Screen
+screen-live-stream-settings = Stream Settings
+screen-live-apply = Apply
 # Context: show
 screen-show-share-your-screen = Share your screen
 # Context: source_list

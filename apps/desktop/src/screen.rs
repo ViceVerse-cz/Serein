@@ -64,6 +64,10 @@ struct Live {
 	worker: Worker,
 	task: JoinHandle<()>,
 	events: watch::Receiver<Option<Notice>>,
+	change: Option<(
+		Settings,
+		mpsc::Receiver<discord_voice::screen::ChangeResult>,
+	)>,
 }
 struct Closing {
 	context: Context,
@@ -122,6 +126,15 @@ impl Screen {
 			.map(|pending| pending.context)
 			.or_else(|| self.live.as_ref().map(|live| live.context))
 			.or_else(|| self.closing.as_ref().map(|closing| closing.context))
+	}
+
+	/// The live settings dialog has no status line, and the transport status replaces ours on
+	/// the same poll, so a discovery failure during a share needs a toast.
+	fn discovery_failed(&mut self, sharing: bool, message: &'static str) {
+		self.status = message.into();
+		if sharing {
+			self.toast = Some((ui::design::Level::Warning, message.into()));
+		}
 	}
 
 	/// Stops sharing because something went wrong, and says so once.
@@ -313,7 +326,10 @@ impl Screen {
 							receive,
 						})
 					}
-					Err(_) => self.status = "Could not start screen source discovery".into(),
+					Err(_) => self.discovery_failed(
+						ui.screen.sharing,
+						"Could not start screen source discovery",
+					),
 				}
 			} else if !ui.screen.supported {
 				self.status = "Screen sharing is unavailable on this platform".into();
@@ -343,7 +359,13 @@ impl Screen {
 								.iter()
 								.any(|source| source.id == *selected)
 						})
-						.or_else(|| ui.screen.sources.first().map(|source| source.id));
+						.or_else(|| {
+							if ui.screen.sharing {
+								None
+							} else {
+								ui.screen.sources.first().map(|source| source.id)
+							}
+						});
 					self.status = if ui.screen.sources.is_empty() {
 						"No shareable screens or windows were found".into()
 					} else if cfg!(target_os = "linux") {
@@ -355,11 +377,11 @@ impl Screen {
 					self.source_scan = None;
 				}
 				Ok(Err(error)) => {
-					self.status = error.into();
+					self.discovery_failed(ui.screen.sharing, error);
 					self.source_scan = None;
 				}
 				Err(mpsc::TryRecvError::Disconnected) => {
-					self.status = "Screen source discovery stopped".into();
+					self.discovery_failed(ui.screen.sharing, "Screen source discovery stopped");
 					self.source_scan = None;
 				}
 				Err(mpsc::TryRecvError::Empty) => {}
@@ -438,6 +460,27 @@ impl Screen {
 						self.toast = Some((ui::design::Level::Error, self.status.clone()));
 					}
 				}
+				ui::screen::Request::Reconfigure(settings) => {
+					if let Some(live) = &mut self.live
+						&& ui.screen.context == call_context
+						&& live.worker.captured()
+						&& live.change.is_none()
+					{
+						match live.worker.reconfigure(settings) {
+							Ok(result) => live.change = Some((settings, result)),
+							Err(error) => {
+								ui.screen.finish_settings_change(None);
+								self.toast = Some((ui::design::Level::Warning, error.into()));
+							}
+						}
+					} else {
+						ui.screen.finish_settings_change(None);
+						self.toast = Some((
+							ui::design::Level::Warning,
+							"Could not apply stream settings; the share is unchanged".into(),
+						));
+					}
+				}
 				ui::screen::Request::Stop => {
 					// Discord cues the end of this device's own share, like its start.
 					let cue = model::notification_preferences::Sound::ScreenShareOff;
@@ -471,6 +514,23 @@ impl Screen {
 
 		let mut failure: Option<Cow<'static, str>> = None;
 		if let Some(live) = &mut self.live {
+			if let Some((settings, result)) = &live.change {
+				match result.try_recv() {
+					Err(mpsc::TryRecvError::Empty) => {}
+					result => {
+						match result.unwrap_or_else(|_| {
+							Err("Screen share stopped before applying settings".into())
+						}) {
+							Ok(()) => ui.screen.finish_settings_change(Some(*settings)),
+							Err(error) => {
+								ui.screen.finish_settings_change(None);
+								self.toast = Some((ui::design::Level::Warning, error));
+							}
+						}
+						live.change = None;
+					}
+				}
+			}
 			match *live.events.borrow_and_update() {
 				Some(Notice::Status(status)) => self.status = status.into(),
 				Some(Notice::Failed(error)) => failure = Some(error.into()),
@@ -648,6 +708,7 @@ impl Screen {
 			worker,
 			task,
 			events,
+			change: None,
 		});
 		Ok(())
 	}
@@ -747,6 +808,18 @@ mod tests {
 			)),
 			started: Instant::now(),
 		}
+	}
+
+	#[test]
+	fn discovery_failure_warns_only_during_a_share() {
+		let mut screen = Screen::default();
+		screen.discovery_failed(false, "Synthetic discovery failure");
+		assert!(screen.toast.is_none());
+		screen.discovery_failed(true, "Synthetic discovery failure");
+		assert!(matches!(
+			screen.toast,
+			Some((ui::design::Level::Warning, ref message)) if message == "Synthetic discovery failure"
+		));
 	}
 
 	#[test]

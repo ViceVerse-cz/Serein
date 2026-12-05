@@ -2411,6 +2411,8 @@ screen-show-cancel = Zrušit
 screen-show-choose-what-people-in-this-call-can-see = Vyberte, co mohou lidé v tomto hovoru vidět.
 # Context: show
 screen-show-share-screen = Sdílet obrazovku
+screen-live-stream-settings = Nastavení streamu
+screen-live-apply = Použít
 # Context: show
 screen-show-share-your-screen = Sdílejte svou obrazovku
 # Context: source_list

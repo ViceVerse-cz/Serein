@@ -2330,6 +2330,8 @@ screen-show-cancel = Anuluj
 screen-show-choose-what-people-in-this-call-can-see = Wybierz, co zobaczą uczestnicy rozmowy.
 # Context: show
 screen-show-share-screen = Udostępnij ekran
+screen-live-stream-settings = Ustawienia transmisji
+screen-live-apply = Zastosuj
 # Context: show
 screen-show-share-your-screen = Udostępnij swój ekran
 # Context: source_list

@@ -4349,7 +4349,7 @@ impl MessagingUi {
 	}
 
 	/// Discord's live strip above "Voice Connected" while this device's own share is
-	/// capturing: source, chosen quality and a stop control. Returns whether it drew.
+	/// capturing: source, chosen quality and stream controls. Returns whether it drew.
 	pub(super) fn voice_stream_section(&mut self, ui: &mut egui::Ui, state: &State) -> bool {
 		let Some(call) = state
 			.voice
@@ -4372,6 +4372,7 @@ impl MessagingUi {
 		let title = share.title.as_deref().unwrap_or("Your screen");
 		let quality = format!("{}p {}FPS", share.height, share.fps);
 		let mut stop = false;
+		let mut edit_settings = false;
 		egui::Frame::new()
 			.inner_margin(egui::Margin::same(8))
 			.show(ui, |ui| {
@@ -4395,6 +4396,19 @@ impl MessagingUi {
 							"Stop streaming",
 						)
 						.clicked();
+						if cfg!(target_os = "windows") {
+							edit_settings = ui
+								.add_enabled_ui(!self.screen.applying_settings(), |ui| {
+									crate::icons::button(
+										ui,
+										crate::icons::Icon::Gear,
+										32.0,
+										&crate::i18n::translate("screen-live-stream-settings"),
+									)
+								})
+								.inner
+								.clicked();
+						}
 						ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
 							ui.vertical(|ui| {
 								ui.spacing_mut().item_spacing.y = 0.0;
@@ -4419,6 +4433,8 @@ impl MessagingUi {
 			});
 		if stop {
 			self.screen.launch(state);
+		} else if edit_settings {
+			self.screen.edit_settings();
 		}
 		true
 	}
