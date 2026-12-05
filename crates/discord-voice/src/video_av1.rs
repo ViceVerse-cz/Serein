@@ -573,5 +573,6 @@ mod tests {
 		let repeat = [0x1a, 1, 0x88];
 		assert!(inspect(&repeat).is_some());
 		assert!(validate_encoded(&repeat, repeat.len()).is_none());
+		assert!(crate::video_codec::Codec::Av1.bounded_parameters(&repeat));
 	}
 }
