@@ -166,6 +166,22 @@ pub fn supported() -> bool {
 	))
 }
 
+/// Whether this platform can encode AV1.
+pub(crate) fn av1_encode_probe() -> bool {
+	#[cfg(target_os = "linux")]
+	{
+		crate::StreamCodec::available_av1_encode() && gstreamer::probe_av1()
+	}
+	#[cfg(target_os = "windows")]
+	{
+		crate::video_encode::windows::probe_av1_cached()
+	}
+	#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+	{
+		false
+	}
+}
+
 pub fn sources() -> Result<Vec<Source>, &'static str> {
 	#[cfg(target_os = "linux")]
 	{

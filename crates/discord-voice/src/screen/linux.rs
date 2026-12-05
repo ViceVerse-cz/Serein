@@ -349,9 +349,8 @@ pub(super) fn run(
 		return Err("That monitor moved or was disconnected. Pick it again.");
 	}
 	gst::init().map_err(|_| "GStreamer is unavailable")?;
-	let av1_available = codes.requested_codec == crate::StreamCodec::Av1
-		&& crate::StreamCodec::available_av1_encode()
-		&& capture::probe_av1();
+	let av1_available =
+		codes.requested_codec == crate::StreamCodec::Av1 && crate::screen::av1_encode_probe();
 	let mut av1_disabled = codes.av1_failed.load(Ordering::Acquire);
 	if codes.requested_codec == crate::StreamCodec::Av1 && !av1_available {
 		av1_disabled = true;

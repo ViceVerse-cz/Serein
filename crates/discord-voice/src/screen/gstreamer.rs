@@ -5,7 +5,7 @@ use gst::prelude::*;
 use gstreamer_app as app;
 use gstreamer_video::{self as video, VideoFrameExt};
 use std::sync::{
-	Arc,
+	Arc, Condvar, LazyLock, Mutex,
 	atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::time::{Duration, Instant};
@@ -409,6 +409,22 @@ impl Drop for ProbePipeline {
 	}
 }
 
+#[derive(Default)]
+struct ProbeState {
+	started: bool,
+	result: Option<bool>,
+}
+
+struct ProbeCoordinator {
+	state: Mutex<ProbeState>,
+	completed: Condvar,
+}
+
+static AV1_PROBE: LazyLock<ProbeCoordinator> = LazyLock::new(|| ProbeCoordinator {
+	state: Mutex::new(ProbeState::default()),
+	completed: Condvar::new(),
+});
+
 /// Test whether the installed VA-API AV1 encoder produces a sequence header without
 /// waiting on a live source or an unbounded state transition.
 pub(super) fn probe_av1() -> bool {
@@ -416,7 +432,68 @@ pub(super) fn probe_av1() -> bool {
 }
 
 fn probe_av1_inner() -> bool {
-	if gst::init().is_err() {
+	let deadline = Instant::now() + Duration::from_secs(2);
+	let coordinator = &*AV1_PROBE;
+	let mut state = coordinator
+		.state
+		.lock()
+		.unwrap_or_else(|poisoned| poisoned.into_inner());
+	if let Some(result) = state.result {
+		return result;
+	}
+	if !state.started {
+		if Instant::now() >= deadline {
+			return false;
+		}
+		state.started = true;
+		let worker_coordinator = coordinator;
+		let spawned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			std::thread::Builder::new()
+				.name("av1-probe".to_owned())
+				.spawn(move || {
+					let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+						probe_av1_worker(deadline)
+					}))
+					.unwrap_or(false);
+					let mut state = worker_coordinator
+						.state
+						.lock()
+						.unwrap_or_else(|poisoned| poisoned.into_inner());
+					if state.result.is_none() {
+						state.result = Some(result && Instant::now() < deadline);
+						worker_coordinator.completed.notify_all();
+					}
+				})
+		}));
+		match spawned {
+			Ok(Ok(_)) => {}
+			Ok(Err(_)) | Err(_) => {
+				state.result = Some(false);
+				coordinator.completed.notify_all();
+			}
+		}
+	}
+	loop {
+		if let Some(result) = state.result {
+			return result;
+		}
+		let remaining = deadline.saturating_duration_since(Instant::now());
+		if remaining.is_zero() {
+			return false;
+		}
+		let (next_state, timeout) = coordinator
+			.completed
+			.wait_timeout(state, remaining)
+			.unwrap_or_else(|poisoned| poisoned.into_inner());
+		state = next_state;
+		if timeout.timed_out() && state.result.is_none() {
+			return false;
+		}
+	}
+}
+
+fn probe_av1_worker(deadline: Instant) -> bool {
+	if Instant::now() >= deadline || gst::init().is_err() {
 		return false;
 	}
 	let description = "videotestsrc num-buffers=3 ! \
@@ -441,7 +518,7 @@ fn probe_av1_inner() -> bool {
 	if pipeline.0.set_state(gst::State::Playing).is_err() {
 		return false;
 	}
-	let deadline = Instant::now() + Duration::from_secs(2);
+	let mut accepted = false;
 	for _ in 0..3 {
 		let remaining = deadline.saturating_duration_since(Instant::now());
 		if remaining.is_zero() {
@@ -460,10 +537,12 @@ fn probe_av1_inner() -> bool {
 		if starts_with_sequence_header(&data)
 			&& crate::video_av1::inspect(&data).is_some_and(|info| info.sequence)
 		{
-			return true;
+			accepted = true;
+			break;
 		}
 	}
-	false
+	drop(pipeline);
+	accepted
 }
 
 fn starts_with_sequence_header(mut data: &[u8]) -> bool {
