@@ -861,6 +861,8 @@ pub fn voice_demo_state() -> State {
 			server_deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		},
 		member: Some(Member {
 			roles: vec![],
@@ -907,6 +909,8 @@ pub fn voice_demo_state() -> State {
 			.collect(),
 		error: None,
 		reconnecting: None,
+		suppressed: false,
+		request_to_speak: false,
 	});
 	state.select(Id(25));
 	load_page(&mut state, None);
@@ -928,6 +932,8 @@ pub fn call_demo_state() -> State {
 		server_deafened: false,
 		video: false,
 		streaming: false,
+		suppressed: false,
+		request_to_speak: false,
 	};
 	state.voice.active = Some(Call {
 		camera: false,
@@ -945,6 +951,8 @@ pub fn call_demo_state() -> State {
 		participants: vec![participant(1, false), participant(2, true)],
 		error: None,
 		reconnecting: None,
+		suppressed: false,
+		request_to_speak: false,
 	});
 	state.status = "Offline call fixture · no microphone or network access";
 	state
@@ -1459,6 +1467,7 @@ pub fn permission_snapshot(state: &State) -> model::permissions::Snapshot {
 		| p::CONNECT
 		| p::SPEAK
 		| p::USE_VAD
+		| p::REQUEST_TO_SPEAK
 		| p::CHANGE_NICKNAME
 		| p::MANAGE_THREADS
 		| p::CREATE_PUBLIC_THREADS

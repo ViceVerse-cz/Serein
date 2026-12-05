@@ -4527,6 +4527,165 @@ impl Desktop {
 				| Command::CancelProfile
 				| Command::CancelSearch
 				| Command::Prefetch(_) => return,
+				Command::Stage(cmd) => {
+					use client_core::voice::{Event as VoiceEvent, StageCommand};
+					let request = cmd.request();
+					match cmd {
+						StageCommand::SelfVoiceState {
+							guild,
+							channel,
+							suppress,
+							request_to_speak,
+							..
+						} => {
+							let Some(user) = self.state.user.as_ref().map(|u| u.id) else {
+								return;
+							};
+							let call = self.state.voice.active.as_ref();
+							let existing = self
+								.state
+								.voice
+								.roster
+								.iter()
+								.find(|e| {
+									e.guild == guild
+										&& e.channel == channel
+										&& e.participant.user == user
+								})
+								.map(|e| e.participant);
+							let cur_suppressed = suppress.unwrap_or_else(|| {
+								call.map_or(existing.is_none_or(|p| p.suppressed), |c| c.suppressed)
+							});
+							let cur_rts = request_to_speak.unwrap_or_else(|| {
+								call.map_or(existing.is_some_and(|p| p.request_to_speak), |c| {
+									c.request_to_speak
+								})
+							});
+							let p = existing.unwrap_or(client_core::voice::Participant {
+								user,
+								muted: cur_suppressed,
+								deafened: false,
+								server_muted: false,
+								server_deafened: false,
+								video: false,
+								streaming: false,
+								suppressed: cur_suppressed,
+								request_to_speak: cur_rts,
+							});
+							let rts = if cur_suppressed { cur_rts } else { false };
+							self.state.apply_voice(VoiceEvent::State {
+								guild: Some(guild),
+								member: None,
+								server_muted: p.server_muted,
+								server_deafened: p.server_deafened,
+								request: call.map(|c| c.request),
+								channel: Some(channel),
+								user,
+								session: None,
+								negotiation_revision: None,
+								muted: p.muted || cur_suppressed,
+								deafened: p.deafened,
+								video: p.video && !cur_suppressed,
+								streaming: p.streaming && !cur_suppressed,
+								suppressed: cur_suppressed,
+								request_to_speak: rts,
+							});
+							Event::Voice(VoiceEvent::StageActionResult {
+								request,
+								result: Ok(None),
+							})
+						}
+						StageCommand::ModerateSpeaker {
+							guild,
+							channel,
+							user,
+							suppress,
+							..
+						} => {
+							if let Some(entry) = self
+								.state
+								.voice
+								.roster
+								.iter()
+								.find(|e| {
+									e.guild == guild
+										&& e.channel == channel
+										&& e.participant.user == user
+								})
+								.cloned()
+							{
+								let p = entry.participant;
+								self.state.apply_voice(VoiceEvent::State {
+									guild: Some(guild),
+									member: entry.member.map(Box::new),
+									server_muted: p.server_muted,
+									server_deafened: p.server_deafened,
+									request: None,
+									channel: Some(channel),
+									user,
+									session: None,
+									negotiation_revision: None,
+									muted: p.muted || suppress,
+									deafened: p.deafened,
+									video: p.video && !suppress,
+									streaming: p.streaming && !suppress,
+									suppressed: suppress,
+									request_to_speak: false,
+								});
+							}
+							Event::Voice(VoiceEvent::StageActionResult {
+								request,
+								result: Ok(None),
+							})
+						}
+						StageCommand::Start {
+							guild,
+							channel,
+							topic,
+							..
+						} => {
+							self.synthetic_id += 1;
+							Event::Voice(VoiceEvent::StageActionResult {
+								request,
+								result: Ok(Some(model::StageInstance {
+									id: model::Id(self.synthetic_id),
+									guild_id: guild,
+									channel_id: channel,
+									topic,
+									privacy_level: model::STAGE_PRIVACY_GUILD_ONLY,
+								})),
+							})
+						}
+						StageCommand::UpdateTopic {
+							guild,
+							channel,
+							topic,
+							..
+						} => {
+							let id = self.state.voice.stage_instance(channel).map_or_else(
+								|| {
+									self.synthetic_id += 1;
+									model::Id(self.synthetic_id)
+								},
+								|inst| inst.id,
+							);
+							Event::Voice(VoiceEvent::StageActionResult {
+								request,
+								result: Ok(Some(model::StageInstance {
+									id,
+									guild_id: guild,
+									channel_id: channel,
+									topic,
+									privacy_level: model::STAGE_PRIVACY_GUILD_ONLY,
+								})),
+							})
+						}
+						StageCommand::End { .. } => Event::Voice(VoiceEvent::StageActionResult {
+							request,
+							result: Ok(None),
+						}),
+					}
+				}
 				Command::ThreadStarter {
 					thread,
 					parent,

@@ -403,7 +403,7 @@ categories-paint-shelf-rule-media-loaded-posts = Medien · geladene Beiträge
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Server-Sprachkanal
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Bühnenkanal · nicht implementiert
+categories-paint-shelf-rule-stage-channel = Bühnenkanal
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Textkanal
 # Context: paint_shelf_rule
@@ -5401,3 +5401,55 @@ timeline-folded-messages-hide =
         [one] Nachricht ausblenden
        *[other] Nachrichten ausblenden
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = LIVE
+# Context: stage
+stage-no-active-instance = Kein aktives Bühnenthema
+# Context: stage
+stage-topic-placeholder = Worum geht es auf dieser Bühne?
+# Context: stage
+stage-start = Bühne starten
+# Context: stage
+stage-edit-topic = Thema bearbeiten
+# Context: stage
+stage-save-topic = Speichern
+# Context: stage
+stage-end = Bühne beenden
+# Context: stage
+stage-confirm-end = Beenden bestätigen
+# Context: stage
+stage-cancel = Abbrechen
+# Context: stage
+stage-join = Bühne beitreten
+# Context: stage
+stage-join-hint = Zum Zuhören beitreten. Hebe die Hand, um um das Wort zu bitten.
+# Context: stage
+stage-speakers-count = Redner · { $count }
+# Context: stage
+stage-requests-count = Wortmeldungen · { $count }
+# Context: stage
+stage-audience-count = Publikum · { $count }
+# Context: stage
+stage-no-speakers = Noch keine Redner auf der Bühne
+# Context: stage
+stage-no-audience = Noch keine Zuhörer im Publikum
+# Context: stage
+stage-raise-hand = Hand heben
+# Context: stage
+stage-lower-hand = Hand senken
+# Context: stage
+stage-speak-on-stage = Auf der Bühne sprechen
+# Context: stage
+stage-move-to-audience = Ins Publikum verschieben
+# Context: stage
+stage-invite-to-speak = Zum Sprechen einladen
+# Context: stage
+stage-dismiss-request = Ablehnen
+# Context: stage
+stage-leave-quietly = Leise verlassen
+# Context: stage
+stage-requested-badge = Hand gehoben
+# Context: stage
+stage-view-channel = Bühnenkanal anzeigen

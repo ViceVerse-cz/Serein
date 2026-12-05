@@ -536,7 +536,7 @@ fn native_join<'a>(
 	let channel = Id(channel_id.parse().ok()?);
 	state
 		.channel(channel)
-		.filter(|known| known.kind == 2 && state.can_view(channel))
+		.filter(|known| known.is_guild_voice() && state.can_view(channel))
 }
 
 /// A tree row's egui id. Actionable rows are keyed by plugin and row id, so focus stays on

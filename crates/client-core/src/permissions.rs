@@ -806,6 +806,15 @@ impl State {
 			&& self.permission(channel, p::ATTACH_FILES) == Some(true)
 	}
 	pub fn can_speak(&self, channel: Id) -> bool {
+		if self.is_stage_channel(channel) {
+			return self.has_voice_access(channel)
+				&& self.voice.active.as_ref().is_some_and(|call| {
+					call.channel == channel
+						&& call.phase != crate::voice::Phase::Failed
+						&& !call.suppressed
+						&& !call.server_muted
+				});
+		}
 		// A call Discord moved here needs neither VIEW_CHANNEL nor CONNECT to keep talking.
 		let bits = if self.placed_in(channel) {
 			p::SPEAK

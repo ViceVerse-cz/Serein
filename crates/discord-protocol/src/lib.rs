@@ -665,6 +665,8 @@ pub struct GuildDto {
 	pub voice_states: Vec<VoiceStateDto>,
 	#[serde(default)]
 	pub members: Vec<VoiceMemberDto>,
+	#[serde(default)]
+	pub stage_instances: Vec<StageInstanceDto>,
 }
 impl GuildDto {
 	pub fn default_notification_level(&self) -> Option<u8> {
@@ -2423,6 +2425,8 @@ pub struct VoiceStateDto {
 	#[serde(default, deserialize_with = "lossy::null_default")]
 	pub self_stream: bool,
 	#[serde(default)]
+	pub request_to_speak_timestamp: Option<String>,
+	#[serde(default)]
 	pub member: Option<VoiceMemberDto>,
 }
 #[derive(Deserialize)]
@@ -2488,4 +2492,166 @@ pub struct PassiveVoiceUpdate {
 	pub removed_voice_states: Vec<Id>,
 	#[serde(default)]
 	pub updated_members: Vec<VoiceMemberDto>,
+}
+
+const fn default_stage_privacy() -> u8 {
+	model::STAGE_PRIVACY_GUILD_ONLY
+}
+
+#[derive(Deserialize)]
+pub struct StageInstanceDto {
+	pub id: Id,
+	pub guild_id: Id,
+	pub channel_id: Id,
+	#[serde(default, deserialize_with = "lossy::null_default")]
+	pub topic: String,
+	#[serde(
+		default = "default_stage_privacy",
+		deserialize_with = "lossy::null_default"
+	)]
+	pub privacy_level: u8,
+}
+
+impl StageInstanceDto {
+	pub fn into_model(self) -> Option<model::StageInstance> {
+		let instance = model::StageInstance {
+			id: self.id,
+			guild_id: self.guild_id,
+			channel_id: self.channel_id,
+			topic: self.topic.trim().to_owned(),
+			privacy_level: self.privacy_level,
+		};
+		instance.valid().then_some(instance)
+	}
+}
+
+#[derive(Deserialize)]
+pub struct StageInstanceDeleteDto {
+	pub guild_id: Id,
+	pub channel_id: Id,
+}
+
+pub fn decode_stage_instance(bytes: &[u8]) -> Result<model::StageInstance, DecodeError> {
+	if bytes.len() > 4096 {
+		return Err(DecodeError);
+	}
+	let dto: StageInstanceDto = serde_json::from_slice(bytes).map_err(|_| DecodeError)?;
+	dto.into_model().ok_or(DecodeError)
+}
+
+pub fn stage_self_voice_state_body(
+	channel: Id,
+	suppress: Option<bool>,
+	request_to_speak: Option<bool>,
+	now_millis: i64,
+) -> Result<serde_json::Value, DecodeError> {
+	let mut map = serde_json::Map::new();
+	map.insert(
+		"channel_id".to_owned(),
+		serde_json::Value::String(channel.to_string()),
+	);
+	if let Some(suppress) = suppress {
+		map.insert("suppress".to_owned(), serde_json::Value::Bool(suppress));
+	}
+	match request_to_speak {
+		Some(true) => {
+			let nanos = i128::from(now_millis)
+				.checked_mul(1_000_000)
+				.ok_or(DecodeError)?;
+			let stamp = time::OffsetDateTime::from_unix_timestamp_nanos(nanos)
+				.ok()
+				.and_then(|dt| {
+					dt.format(&time::format_description::well_known::Rfc3339)
+						.ok()
+				})
+				.ok_or(DecodeError)?;
+			map.insert(
+				"request_to_speak_timestamp".to_owned(),
+				serde_json::Value::String(stamp),
+			);
+		}
+		Some(false) => {
+			map.insert(
+				"request_to_speak_timestamp".to_owned(),
+				serde_json::Value::Null,
+			);
+		}
+		None => {}
+	}
+	Ok(serde_json::Value::Object(map))
+}
+
+#[cfg(test)]
+mod stage_tests {
+	use super::*;
+
+	#[test]
+	fn stage_instance_and_voice_state_decode_with_strict_bounds() {
+		let ok = decode_stage_instance(
+			br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"  Town Hall Q&A  ","privacy_level":2}"#,
+		)
+		.unwrap();
+		assert_eq!(ok.id, Id(9));
+		assert_eq!(ok.guild_id, Id(10));
+		assert_eq!(ok.channel_id, Id(38));
+		assert_eq!(ok.topic, "Town Hall Q&A");
+		assert_eq!(ok.privacy_level, 2);
+
+		// Empty, oversized, control-character, zero-id, and >4096-byte inputs are rejected.
+		assert!(
+			decode_stage_instance(br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"   "}"#)
+				.is_err()
+		);
+		let long_topic = "x".repeat(model::MAX_STAGE_TOPIC_CHARS + 1);
+		assert!(
+			decode_stage_instance(
+				format!(r#"{{"id":"9","guild_id":"10","channel_id":"38","topic":"{long_topic}"}}"#)
+					.as_bytes()
+			)
+			.is_err()
+		);
+		assert!(
+			decode_stage_instance(
+				br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"bad\ntopic"}"#
+			)
+			.is_err()
+		);
+		assert!(
+			decode_stage_instance(br#"{"id":"0","guild_id":"10","channel_id":"38","topic":"ok"}"#)
+				.is_err()
+		);
+		let oversized = vec![b' '; 4097];
+		assert!(decode_stage_instance(&oversized).is_err());
+
+		let vs_null: VoiceStateDto = decode(
+			br#"{"guild_id":"10","channel_id":"38","user_id":"2","suppress":true,"request_to_speak_timestamp":null}"#,
+		)
+		.unwrap();
+		assert!(vs_null.suppress);
+		assert!(vs_null.request_to_speak_timestamp.is_none());
+
+		let vs_raised: VoiceStateDto = decode(
+			br#"{"guild_id":"10","channel_id":"38","user_id":"2","suppress":true,"request_to_speak_timestamp":"2026-12-05T00:00:00.000Z"}"#,
+		)
+		.unwrap();
+		assert!(vs_raised.suppress);
+		assert_eq!(
+			vs_raised.request_to_speak_timestamp.as_deref(),
+			Some("2026-12-05T00:00:00.000Z")
+		);
+
+		assert_eq!(
+			stage_self_voice_state_body(Id(38), Some(false), None, 1_700_000_000_000).unwrap(),
+			serde_json::json!({"channel_id": "38", "suppress": false})
+		);
+		assert_eq!(
+			stage_self_voice_state_body(Id(38), None, Some(true), 1_700_000_000_000).unwrap(),
+			serde_json::json!({"channel_id": "38", "request_to_speak_timestamp": "2023-11-14T22:13:20Z"})
+		);
+		assert_eq!(
+			stage_self_voice_state_body(Id(38), None, Some(false), 1_700_000_000_000).unwrap(),
+			serde_json::json!({"channel_id": "38", "request_to_speak_timestamp": null})
+		);
+		assert!(stage_self_voice_state_body(Id(38), None, Some(true), i64::MAX).is_err());
+	}
 }

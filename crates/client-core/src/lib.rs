@@ -301,6 +301,7 @@ pub enum Command {
 		changes: Option<model::ServerProfileEdit>,
 	},
 	Voice(voice::Command),
+	Stage(voice::StageCommand),
 	Members {
 		thread: bool,
 		guild: Option<Id>,
@@ -1204,7 +1205,7 @@ impl Default for State {
 /// Channels the conversation pane can present: text, voice, and forum containers.
 pub fn navigable(channel: &Channel) -> bool {
 	channel.supports_text()
-		|| channel.kind == 2
+		|| channel.is_guild_voice()
 		|| (channel.guild.is_some() && matches!(channel.kind, 15 | 16))
 }
 impl State {
@@ -1405,8 +1406,8 @@ impl State {
 				self.channels
 					.iter()
 					.filter(|c| c.guild == Some(guild) && available(c.id))
-					// Prefer ordinary text/forum channels over threads or voice on first visit.
-					.min_by_key(|c| (matches!(c.kind, 2 | 10..=12), c.position, c.id))
+					// Prefer ordinary text/forum channels over threads, voice, or stages on first visit.
+					.min_by_key(|c| (matches!(c.kind, 2 | 10..=13), c.position, c.id))
 					.map(|c| c.id)
 			})
 	}
@@ -2670,6 +2671,15 @@ impl State {
 			return;
 		}
 
+		if let Command::Stage(cmd) = command {
+			self.apply_voice(voice::Event::StageActionResult {
+				request: cmd.request(),
+				result: Err(auth::Failure::ProtocolAt(
+					"Stage action was not queued; try again",
+				)),
+			});
+			return;
+		}
 		if let Command::Voice(control) = command {
 			match control {
 				voice::Command::RingRecipient {
@@ -3137,6 +3147,11 @@ impl State {
 					if guild.is_none() {
 						*guild = actual;
 					}
+				}
+				if let permissions::Event::UnavailableGuild(guild) = &event {
+					self.voice
+						.stage_instances
+						.retain(|inst| inst.guild_id != *guild);
 				}
 				self.server_admin.permissions_changed(&event);
 				self.update_permissions(event)
@@ -3814,6 +3829,10 @@ impl State {
 					self.freshness = Freshness::Stale;
 				}
 				self.voice.roster.clear();
+				self.voice.stage_instances.clear();
+				self.voice.stage_pending = false;
+				self.voice.stage_ending = None;
+				self.voice.stage_error = None;
 				self.voice.preview = None;
 				self.voice.dm_calls.clear();
 				self.voice.dm_participants.clear();
@@ -6809,6 +6828,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			},
 		});
 		apply(&mut state, Event::Unavailable(Id(1)));

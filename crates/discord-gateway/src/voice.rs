@@ -219,6 +219,32 @@ impl Calls {
 			participants,
 		})
 	}
+	pub(super) fn stage_snapshot(&self, guild: &mut GuildDto) -> Event {
+		let mut instances = Vec::new();
+		let mut bytes = 0;
+		for dto in std::mem::take(&mut guild.stage_instances) {
+			if self.allowed.get(&dto.channel_id) != Some(&Some(guild.id)) {
+				continue;
+			}
+			let Some(inst) = dto.into_model() else {
+				continue;
+			};
+			if inst.guild_id != guild.id || !inst.valid() {
+				continue;
+			}
+			if instances.len() >= model::MAX_STAGE_INSTANCES
+				|| bytes + inst.bytes() > model::MAX_STAGE_INSTANCES_BYTES
+			{
+				break;
+			}
+			bytes += inst.bytes();
+			instances.push(inst);
+		}
+		Event::Voice(voice::Event::StageSnapshot {
+			guild: Some(guild.id),
+			instances,
+		})
+	}
 	pub(super) fn passive(
 		&mut self,
 		mut update: discord_protocol::PassiveVoiceUpdate,
@@ -257,6 +283,7 @@ impl Calls {
 					mute: false,
 					deaf: false,
 					suppress: false,
+					request_to_speak_timestamp: None,
 					self_video: false,
 					self_stream: false,
 				},
@@ -727,6 +754,23 @@ impl Calls {
 					.and_then(|deleted| deletion_reason(deleted.reason.as_deref()));
 				self.emit_watch(index, screen::Event::Deleted { reason }, emit)?;
 			}
+			"STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" => {
+				let inst =
+					discord_protocol::decode_stage_instance(data).map_err(|_| Failure::Protocol)?;
+				if self.allowed.get(&inst.channel_id) == Some(&Some(inst.guild_id)) {
+					emit(Event::Voice(voice::Event::StageUpsert(inst)))?;
+				}
+			}
+			"STAGE_INSTANCE_DELETE" => {
+				let deleted: discord_protocol::StageInstanceDeleteDto =
+					decode(data).map_err(|_| Failure::Protocol)?;
+				if self.allowed.get(&deleted.channel_id) == Some(&Some(deleted.guild_id)) {
+					emit(Event::Voice(voice::Event::StageDelete {
+						guild: deleted.guild_id,
+						channel: deleted.channel_id,
+					}))?;
+				}
+			}
 			_ => {}
 		}
 		Ok(())
@@ -876,6 +920,23 @@ impl Calls {
 					stream_request: stream.stream_request,
 					event: screen::Event::Deleted { reason },
 				}))?;
+			}
+			"STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" => {
+				let inst =
+					discord_protocol::decode_stage_instance(data).map_err(|_| Failure::Protocol)?;
+				if self.allowed.get(&inst.channel_id) == Some(&Some(inst.guild_id)) {
+					emit(Event::Voice(voice::Event::StageUpsert(inst)))?;
+				}
+			}
+			"STAGE_INSTANCE_DELETE" => {
+				let deleted: discord_protocol::StageInstanceDeleteDto =
+					decode(data).map_err(|_| Failure::Protocol)?;
+				if self.allowed.get(&deleted.channel_id) == Some(&Some(deleted.guild_id)) {
+					emit(Event::Voice(voice::Event::StageDelete {
+						guild: deleted.guild_id,
+						channel: deleted.channel_id,
+					}))?;
+				}
 			}
 			_ => {}
 		}
@@ -1048,6 +1109,8 @@ impl Calls {
 			server_deafened: participant.server_deafened,
 			video: participant.video,
 			streaming: participant.streaming,
+			suppressed: participant.suppressed,
+			request_to_speak: participant.request_to_speak,
 		}))?;
 		if own && self.active.is_some() && !matches_active {
 			self.active = None;
@@ -1193,6 +1256,23 @@ impl Calls {
 					endpoint: server.endpoint,
 				}))?;
 			}
+			"STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" => {
+				let inst =
+					discord_protocol::decode_stage_instance(data).map_err(|_| Failure::Protocol)?;
+				if self.allowed.get(&inst.channel_id) == Some(&Some(inst.guild_id)) {
+					emit(Event::Voice(voice::Event::StageUpsert(inst)))?;
+				}
+			}
+			"STAGE_INSTANCE_DELETE" => {
+				let deleted: discord_protocol::StageInstanceDeleteDto =
+					decode(data).map_err(|_| Failure::Protocol)?;
+				if self.allowed.get(&deleted.channel_id) == Some(&Some(deleted.guild_id)) {
+					emit(Event::Voice(voice::Event::StageDelete {
+						guild: deleted.guild_id,
+						channel: deleted.channel_id,
+					}))?;
+				}
+			}
 			_ => {}
 		}
 		Ok(())
@@ -1203,10 +1283,15 @@ fn participant(state: &VoiceStateDto) -> Participant {
 		user: state.user_id,
 		muted: state.self_mute || state.mute || state.suppress || state.self_deaf || state.deaf,
 		deafened: state.self_deaf || state.deaf,
-		server_muted: state.mute || state.suppress,
+		server_muted: state.mute,
 		server_deafened: state.deaf,
 		video: state.self_video,
 		streaming: state.self_stream,
+		suppressed: state.suppress,
+		request_to_speak: state
+			.request_to_speak_timestamp
+			.as_deref()
+			.is_some_and(|stamp| !stamp.is_empty()),
 	}
 }
 
@@ -2465,7 +2550,8 @@ mod tests {
 				events.lock().unwrap()[2],
 				Event::Voice(voice::Event::State {
 					request: Some(5),
-					server_muted: true,
+					server_muted: false,
+					suppressed: true,
 					muted: true,
 					..
 				})
@@ -2957,5 +3043,83 @@ mod tests {
 			events.lock().unwrap().is_empty(),
 			"a creation needs the joined call"
 		);
+	}
+
+	#[test]
+	fn stage_gateway_events_propagate_instances_and_voice_state() {
+		let mut calls = Calls::default();
+		calls.allowed.insert(Id(38), Some(Id(10)));
+		let events = Mutex::new(Vec::new());
+		let emit = |event| {
+			events.lock().unwrap().push(event);
+			Ok(())
+		};
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_CREATE",
+				br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"Roadmap Q&A","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_UPDATE",
+				br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"Updated Q&A","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_DELETE",
+				br#"{"guild_id":"10","channel_id":"38"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		// Ignored for disallowed/unknown channels.
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_CREATE",
+				br#"{"id":"10","guild_id":"10","channel_id":"999","topic":"Hidden","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"VOICE_STATE_UPDATE",
+				br#"{"guild_id":"10","channel_id":"38","user_id":"2","suppress":true,"request_to_speak_timestamp":"2026-12-05T00:00:00Z"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		let log = events.lock().unwrap();
+		assert_eq!(log.len(), 4);
+		assert!(matches!(
+			&log[0],
+			Event::Voice(voice::Event::StageUpsert(inst)) if inst.topic == "Roadmap Q&A"
+		));
+		assert!(matches!(
+			&log[1],
+			Event::Voice(voice::Event::StageUpsert(inst)) if inst.topic == "Updated Q&A"
+		));
+		assert!(matches!(
+			&log[2],
+			Event::Voice(voice::Event::StageDelete {
+				guild: Id(10),
+				channel: Id(38)
+			})
+		));
+		assert!(matches!(
+			&log[3],
+			Event::Voice(voice::Event::State {
+				suppressed: true,
+				request_to_speak: true,
+				server_muted: false,
+				..
+			})
+		));
 	}
 }

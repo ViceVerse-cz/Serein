@@ -404,7 +404,7 @@ categories-paint-shelf-rule-media-loaded-posts = Медиа · загружен�
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Голосовой канал сервера
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Канал трибуны · не реализовано
+categories-paint-shelf-rule-stage-channel = Канал трибуны
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Текстовый канал
 # Context: paint_shelf_rule
@@ -5443,3 +5443,55 @@ timeline-folded-messages-hide =
         [one] Скрыть сообщение
        *[other] Скрыть сообщения
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = В ЭФИРЕ
+# Context: stage
+stage-no-active-instance = Нет активной темы трибуны
+# Context: stage
+stage-topic-placeholder = О чём эта трибуна?
+# Context: stage
+stage-start = Открыть трибуну
+# Context: stage
+stage-edit-topic = Изменить тему
+# Context: stage
+stage-save-topic = Сохранить
+# Context: stage
+stage-end = Закрыть трибуну
+# Context: stage
+stage-confirm-end = Подтвердить закрытие
+# Context: stage
+stage-cancel = Отмена
+# Context: stage
+stage-join = Присоединиться к трибуне
+# Context: stage
+stage-join-hint = Войдите, чтобы слушать. Поднимите руку, чтобы попросить слово.
+# Context: stage
+stage-speakers-count = Выступающие · { $count }
+# Context: stage
+stage-requests-count = Запросы на выступление · { $count }
+# Context: stage
+stage-audience-count = Зрители · { $count }
+# Context: stage
+stage-no-speakers = Выступающих пока нет
+# Context: stage
+stage-no-audience = Слушателей пока нет
+# Context: stage
+stage-raise-hand = Поднять руку
+# Context: stage
+stage-lower-hand = Опустить руку
+# Context: stage
+stage-speak-on-stage = Выступить на трибуне
+# Context: stage
+stage-move-to-audience = Переместить в зрители
+# Context: stage
+stage-invite-to-speak = Пригласить выступить
+# Context: stage
+stage-dismiss-request = Отклонить
+# Context: stage
+stage-leave-quietly = Тихо выйти
+# Context: stage
+stage-requested-badge = Рука поднята
+# Context: stage
+stage-view-channel = Открыть канал трибуны

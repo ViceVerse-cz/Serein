@@ -104,7 +104,7 @@ impl State {
 			})
 			|| !self
 				.channel(channel)
-				.is_some_and(|source| source.guild == Some(guild) && source.kind == 2)
+				.is_some_and(|source| source.guild == Some(guild) && source.is_guild_voice())
 			|| !self.can_view(channel)
 		{
 			return false;
@@ -117,9 +117,9 @@ impl State {
 			&& match change {
 				VoiceChange::Move(Some(to)) => {
 					to != channel
-						&& self
-							.channel(to)
-							.is_some_and(|target| target.guild == Some(guild) && target.kind == 2)
+						&& self.channel(to).is_some_and(|target| {
+							target.guild == Some(guild) && target.is_guild_voice()
+						})
 						&& self.can_view(to)
 						&& self.permission(to, p::CONNECT) == Some(true)
 				}
@@ -992,6 +992,8 @@ impl State {
 						deafened: participant.deafened,
 						video: participant.video,
 						streaming: participant.streaming,
+						suppressed: participant.suppressed,
+						request_to_speak: participant.request_to_speak,
 						member: entry.member.map(Box::new),
 						request: None,
 						session: None,

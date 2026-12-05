@@ -25,6 +25,15 @@ pub struct WatchedStream {
 	pub status: &'static str,
 }
 
+#[derive(Default)]
+pub(crate) struct StageUiState {
+	pub(crate) channel: Option<Id>,
+	pub(crate) editing_topic: bool,
+	pub(crate) topic_draft: String,
+	pub(crate) confirm_end: bool,
+	pub(crate) moderation: Option<(Id, Id, Id, bool)>,
+}
+
 pub(super) enum WatchRequest {
 	Start(Id),
 	Stop(Id),
@@ -342,6 +351,40 @@ impl MessagingUi {
 					ui.separator();
 				}
 				let (guild, channel, user) = (entry.guild, entry.channel, entry.participant.user);
+				if state.is_stage_channel(channel)
+					&& state.can_manage_stage_speakers(channel)
+					&& state.user.as_ref().is_some_and(|own| own.id != user)
+				{
+					let enabled = !state.voice.stage_pending
+						&& (state.demo
+							|| (state.gateway_connected && state.auth == AuthState::Authenticated));
+					ui.add_enabled_ui(enabled, |ui| {
+						if entry.participant.suppressed {
+							if ui
+								.button(crate::i18n::translate("stage-invite-to-speak"))
+								.clicked()
+							{
+								self.stage_ui.moderation = Some((guild, channel, user, false));
+								ui.close();
+							}
+							if entry.participant.request_to_speak
+								&& ui
+									.button(crate::i18n::translate("stage-dismiss-request"))
+									.clicked()
+							{
+								self.stage_ui.moderation = Some((guild, channel, user, true));
+								ui.close();
+							}
+						} else if ui
+							.button(crate::i18n::translate("stage-move-to-audience"))
+							.clicked()
+						{
+							self.stage_ui.moderation = Some((guild, channel, user, true));
+							ui.close();
+						}
+					});
+					ui.separator();
+				}
 				let can_move =
 					state.can_moderate_voice(guild, channel, user, VoiceChange::Move(None));
 				let muted = entry.participant.server_muted;
@@ -372,7 +415,7 @@ impl MessagingUi {
 									.show(ui, |ui| {
 										for target in state.channels.iter().filter(|target| {
 											target.guild == Some(guild)
-												&& target.kind == 2
+												&& target.is_guild_voice()
 												&& target.id != channel
 										}) {
 											let change = VoiceChange::Move(Some(target.id));
@@ -552,8 +595,14 @@ impl MessagingUi {
 			egui::Vec2::splat(20.0),
 		);
 		let locked = voice_channel_locked(state, channel);
+		let stage = channel.is_stage();
+		let stage_instance = stage
+			.then(|| state.voice.stage_instance(channel.id))
+			.flatten();
 		let icon = if locked {
 			crate::icons::Icon::Lock
+		} else if stage {
+			crate::icons::Icon::Megaphone
 		} else {
 			crate::icons::Icon::Speaker
 		};
@@ -604,9 +653,20 @@ impl MessagingUi {
 		let limit_width = if occupancy.is_some() { 56.0 } else { 0.0 };
 		let elapsed_width = if elapsed.is_some() { 64.0 } else { 0.0 };
 		let badge_width = if count > 0 { 34.0 } else { 0.0 };
-		let name_width =
-			(row.width() - 40.0 - limit_width - elapsed_width - badge_width - marks - chat_width)
-				.max(10.0);
+		let live_dot_width = if stage_instance.is_some() && !locked {
+			14.0
+		} else {
+			0.0
+		};
+		let name_width = (row.width()
+			- 40.0
+			- limit_width
+			- elapsed_width
+			- badge_width
+			- live_dot_width
+			- marks
+			- chat_width)
+			.max(10.0);
 		let mut name_job = egui::text::LayoutJob::simple_singleline(
 			channel.name.clone(),
 			egui::FontId::new(
@@ -658,6 +718,17 @@ impl MessagingUi {
 				},
 			);
 		}
+		if stage_instance.is_some() && !locked {
+			ui.painter().circle_filled(
+				row.right_center()
+					- egui::vec2(
+						10.0 + marks + chat_width + limit_width + elapsed_width + badge_width,
+						0.0,
+					),
+				4.0,
+				colors.positive,
+			);
+		}
 		if elapsed.is_some() && ui.is_rect_visible(response.rect) {
 			ui.ctx()
 				.request_repaint_after(std::time::Duration::from_secs(1));
@@ -670,7 +741,11 @@ impl MessagingUi {
 				format!(
 					"{} {}{}{}{}{}{}; {} {}",
 					channel.name,
-					crate::i18n::translate("voice-voice-channel-button-voice-channel"),
+					crate::i18n::translate(if stage {
+						"categories-paint-shelf-rule-stage-channel"
+					} else {
+						"voice-voice-channel-button-voice-channel"
+					}),
 					occupancy.map_or(String::new(), |(people, limit)| format!(
 						", {people}/{limit}"
 					)),
@@ -698,10 +773,20 @@ impl MessagingUi {
 				),
 			)
 		});
+		let topic_suffix = stage_instance
+			.map(|inst| format!(" · {}", inst.topic))
+			.unwrap_or_default();
+		let action_label = if stage {
+			crate::i18n::translate("stage-view-channel")
+		} else {
+			"View voice channel".to_owned()
+		};
 		let response = response.on_hover_text_with(|| {
 			format!(
-				"{} · View voice channel{}{}{}{}",
+				"{} · {}{}{}{}{}{}",
 				channel.name,
+				action_label,
+				topic_suffix,
 				occupancy.map_or(String::new(), |(people, limit)| format!(
 					" · {people} of {limit} people"
 				)),
@@ -843,6 +928,14 @@ impl MessagingUi {
 					}
 					if entry.participant.streaming {
 						live_badge(ui);
+					}
+					if state.is_stage_channel(entry.channel) && shown.request_to_speak {
+						status_icon(
+							ui,
+							crate::icons::Icon::ArrowUp,
+							colors.accent,
+							"stage-requested-badge",
+						);
 					}
 					ui.allocate_ui_with_layout(
 						egui::vec2(ui.available_width(), 28.0),
@@ -1224,6 +1317,10 @@ impl MessagingUi {
 		channel: Id,
 		commands: &mut Vec<Command>,
 	) {
+		if state.is_stage_channel(channel) {
+			self.stage_channel(ui, state, channel, commands);
+			return;
+		}
 		let connected = state
 			.voice
 			.active
@@ -1319,6 +1416,640 @@ impl MessagingUi {
 				ui.add_space((ui.available_width() - 160.0).max(0.0) * 0.5);
 				self.call_button(ui, state, channel, commands);
 			});
+		}
+	}
+
+	fn stage_channel(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		channel: Id,
+		commands: &mut Vec<Command>,
+	) {
+		let colors = design::palette(ui);
+		if self.stage_ui.channel != Some(channel) {
+			self.stage_ui = StageUiState {
+				channel: Some(channel),
+				..Default::default()
+			};
+		}
+		let active = state
+			.voice
+			.active
+			.as_ref()
+			.filter(|call| call.channel == channel && call.phase != Phase::Failed)
+			.map(|call| (call.suppressed, call.error));
+		let connected = active.is_some();
+		let suppressed = active.is_none_or(|(suppressed, _)| suppressed);
+		let call_error = active.and_then(|(_, error)| error);
+		let guild = state.channel(channel).and_then(|c| c.guild);
+		let channel_name = state
+			.channel(channel)
+			.map_or_else(String::new, |c| c.name.clone());
+		let instance = state.voice.stage_instance(channel).cloned();
+		if instance.is_none() {
+			self.stage_ui.confirm_end = false;
+		}
+		let is_moderator = state.is_stage_moderator(channel);
+		let can_manage_speakers = state.can_manage_stage_speakers(channel);
+		let stage_actions_enabled = !state.voice.stage_pending
+			&& (state.demo || (state.gateway_connected && state.auth == AuthState::Authenticated));
+
+		let stage = ui.available_rect_before_wrap();
+		ui.painter().rect_filled(stage, 0, STAGE_FILL);
+		let (rect, _) = ui.allocate_exact_size(stage.size(), egui::Sense::hover());
+		let notices = self.stage_notices(state, channel, connected);
+		let bottom = CONTROL_HEIGHT + 2.0 * STAGE_MARGIN;
+		let body = egui::Rect::from_min_max(
+			rect.left_top() + egui::vec2(STAGE_MARGIN, STAGE_MARGIN),
+			egui::pos2(rect.right() - STAGE_MARGIN, rect.bottom() - bottom),
+		);
+		let mut body_ui = ui.new_child(
+			egui::UiBuilder::new()
+				.max_rect(body)
+				.layout(egui::Layout::top_down(egui::Align::Min)),
+		);
+		body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
+		stage_notices(&mut body_ui, &notices);
+		call_failure(&mut body_ui, call_error, STAGE_TEXT);
+		if let Some(error) = state.voice.stage_error {
+			egui::Frame::new()
+				.fill(colors.danger.gamma_multiply(0.18))
+				.stroke(egui::Stroke::new(1.0, colors.danger.gamma_multiply(0.5)))
+				.corner_radius(8)
+				.inner_margin(egui::Margin::symmetric(12, 8))
+				.show(&mut body_ui, |ui| {
+					ui.label(RichText::new(error).color(STAGE_TEXT).size(13.0));
+				});
+			body_ui.add_space(8.0);
+		}
+
+		// Top Stage Banner: LIVE status + topic + moderator / step-down actions.
+		egui::Frame::new()
+			.fill(PILL_FILL)
+			.stroke(egui::Stroke::new(
+				1.0,
+				PILL_FILL.blend(egui::Color32::from_white_alpha(20)),
+			))
+			.corner_radius(10)
+			.inner_margin(egui::Margin::symmetric(14, 10))
+			.show(&mut body_ui, |ui| {
+				ui.horizontal(|ui| {
+					ui.spacing_mut().item_spacing.x = 8.0;
+					if let Some(inst) = &instance {
+						let live_text = crate::i18n::translate("stage-live-badge");
+						let pill = egui::Frame::new()
+							.fill(colors.positive)
+							.corner_radius(4)
+							.inner_margin(egui::Margin::symmetric(6, 2));
+						pill.show(ui, |ui| {
+							ui.label(
+								design::semibold(ui, &live_text, 11.0).color(egui::Color32::WHITE),
+							);
+						});
+						crate::icons::inline(ui, crate::icons::Icon::Megaphone, 18.0, STAGE_TEXT);
+						ui.add(
+							egui::Label::new(
+								design::semibold(ui, &inst.topic, 15.0).color(STAGE_TEXT),
+							)
+							.wrap(),
+						);
+					} else {
+						crate::icons::inline(ui, crate::icons::Icon::Megaphone, 18.0, STAGE_MUTED);
+						ui.label(design::semibold(ui, &channel_name, 15.0).color(STAGE_TEXT));
+						ui.label(
+							RichText::new(format!(
+								"· {}",
+								crate::i18n::translate("stage-no-active-instance")
+							))
+							.color(STAGE_MUTED)
+							.size(13.0),
+						);
+					}
+					ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+						ui.spacing_mut().item_spacing.x = 6.0;
+						if connected
+							&& !suppressed
+							&& ui
+								.add_enabled(
+									stage_actions_enabled,
+									egui::Button::new(crate::i18n::translate(
+										"stage-move-to-audience",
+									)),
+								)
+								.clicked()
+							&& let Some(command) = state.set_self_stage_suppressed(channel, true)
+						{
+							commands.push(command);
+						}
+						if is_moderator && !self.stage_ui.editing_topic {
+							if let Some(inst) = &instance {
+								if self.stage_ui.confirm_end {
+									if ui
+										.add_enabled(
+											stage_actions_enabled,
+											egui::Button::new(
+												RichText::new(crate::i18n::translate(
+													"stage-confirm-end",
+												))
+												.color(egui::Color32::WHITE),
+											)
+											.fill(colors.danger),
+										)
+										.clicked()
+									{
+										self.stage_ui.confirm_end = false;
+										if let Some(command) = state.end_stage(channel) {
+											commands.push(command);
+										}
+									}
+									if ui.button(crate::i18n::translate("stage-cancel")).clicked() {
+										self.stage_ui.confirm_end = false;
+									}
+								} else {
+									if ui
+										.add_enabled(
+											stage_actions_enabled,
+											egui::Button::new(crate::i18n::translate("stage-end")),
+										)
+										.clicked()
+									{
+										self.stage_ui.confirm_end = true;
+									}
+									if ui
+										.add_enabled(
+											stage_actions_enabled,
+											egui::Button::new(crate::i18n::translate(
+												"stage-edit-topic",
+											)),
+										)
+										.clicked()
+									{
+										self.stage_ui.editing_topic = true;
+										self.stage_ui.topic_draft = inst.topic.clone();
+									}
+								}
+							} else if ui
+								.add_enabled(
+									stage_actions_enabled,
+									egui::Button::new(
+										RichText::new(crate::i18n::translate("stage-start"))
+											.color(egui::Color32::WHITE),
+									)
+									.fill(colors.accent),
+								)
+								.clicked()
+							{
+								self.stage_ui.editing_topic = true;
+								self.stage_ui.topic_draft.clear();
+							}
+						}
+					});
+				});
+				if is_moderator && self.stage_ui.editing_topic {
+					ui.add_space(8.0);
+					ui.horizontal(|ui| {
+						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+							ui.spacing_mut().item_spacing.x = 6.0;
+							if ui.button(crate::i18n::translate("stage-cancel")).clicked() {
+								self.stage_ui.editing_topic = false;
+							}
+							let topic_valid =
+								model::valid_stage_topic(self.stage_ui.topic_draft.trim());
+							let submit_key = if instance.is_some() {
+								"stage-save-topic"
+							} else {
+								"stage-start"
+							};
+							if ui
+								.add_enabled(
+									stage_actions_enabled && topic_valid,
+									egui::Button::new(crate::i18n::translate(submit_key)),
+								)
+								.clicked()
+							{
+								let draft = self.stage_ui.topic_draft.clone();
+								self.stage_ui.editing_topic = false;
+								if let Some(command) = if instance.is_some() {
+									state.update_stage_topic(channel, draft)
+								} else {
+									state.start_stage(channel, draft)
+								} {
+									commands.push(command);
+								}
+							}
+							ui.add(
+								egui::TextEdit::singleline(&mut self.stage_ui.topic_draft)
+									.char_limit(model::MAX_STAGE_TOPIC_CHARS)
+									.hint_text(crate::i18n::translate("stage-topic-placeholder"))
+									.desired_width(ui.available_width()),
+							);
+						});
+					});
+				}
+			});
+
+		body_ui.add_space(12.0);
+		let entries = stage_participants(state, channel);
+		let mut speakers = Vec::new();
+		let mut requests = Vec::new();
+		let mut audience = Vec::new();
+		for entry in entries {
+			let shown = shown_participant(state, &entry);
+			if !shown.suppressed {
+				speakers.push(entry);
+			} else if shown.request_to_speak {
+				requests.push(entry);
+			} else {
+				audience.push(entry);
+			}
+		}
+
+		let speakers_heading =
+			crate::i18n::translate_count("stage-speakers-count", speakers.len(), &[]);
+		let requests_heading =
+			crate::i18n::translate_count("stage-requests-count", requests.len(), &[]);
+		let audience_heading =
+			crate::i18n::translate_count("stage-audience-count", audience.len(), &[]);
+
+		egui::ScrollArea::vertical()
+			.id_salt(("stage-body-scroll", channel))
+			.auto_shrink([false, false])
+			.show(&mut body_ui, |ui| {
+				ui.label(design::semibold(ui, &speakers_heading, 12.0).color(STAGE_MUTED));
+				ui.add_space(6.0);
+				if speakers.is_empty() {
+					egui::Frame::new()
+						.fill(PILL_FILL)
+						.corner_radius(8)
+						.inner_margin(egui::Margin::symmetric(14, 14))
+						.show(ui, |ui| {
+							ui.label(
+								RichText::new(crate::i18n::translate("stage-no-speakers"))
+									.color(STAGE_MUTED)
+									.size(13.0),
+							);
+						});
+				} else {
+					let cols = if ui.available_width() >= 660.0 {
+						3
+					} else if ui.available_width() >= 420.0 {
+						2
+					} else {
+						1
+					};
+					let rows = speakers.len().div_ceil(cols).max(1) as f32;
+					let grid_h = (rows * 176.0).clamp(176.0, 360.0);
+					let (grid_rect, _) = ui.allocate_exact_size(
+						egui::vec2(ui.available_width(), grid_h),
+						egui::Sense::hover(),
+					);
+					let mut speaker_ui = ui.new_child(
+						egui::UiBuilder::new()
+							.max_rect(grid_rect)
+							.layout(egui::Layout::top_down(egui::Align::Min)),
+					);
+					self.participant_tiles(&mut speaker_ui, state, channel, &speakers, false);
+				}
+
+				if !requests.is_empty() {
+					ui.add_space(16.0);
+					ui.label(design::semibold(ui, &requests_heading, 12.0).color(STAGE_MUTED));
+					ui.add_space(6.0);
+					for entry in &requests {
+						let (user, name) = resolve_member(state, entry);
+						let name = name.to_owned();
+						let user_ref = user.cloned();
+						egui::Frame::new()
+							.fill(PILL_FILL)
+							.corner_radius(8)
+							.inner_margin(egui::Margin::symmetric(10, 6))
+							.show(ui, |ui| {
+								ui.horizontal(|ui| {
+									ui.spacing_mut().item_spacing.x = 8.0;
+									match user_ref.as_ref() {
+										Some(u) => {
+											self.avatars.show_quiet(ui, u, 28.0, state.demo);
+										}
+										None => {
+											let (r, _) = ui.allocate_exact_size(
+												egui::Vec2::splat(28.0),
+												egui::Sense::hover(),
+											);
+											design::paint_avatar(ui, &name, 28.0, r);
+										}
+									}
+									ui.label(design::medium(ui, &name, 13.5).color(STAGE_TEXT));
+									crate::icons::inline(
+										ui,
+										crate::icons::Icon::ArrowUp,
+										14.0,
+										colors.accent,
+									);
+									ui.label(
+										RichText::new(crate::i18n::translate(
+											"stage-requested-badge",
+										))
+										.color(colors.accent)
+										.size(12.0),
+									);
+									if can_manage_speakers
+										&& state
+											.user
+											.as_ref()
+											.is_some_and(|own| own.id != entry.participant.user)
+									{
+										ui.with_layout(
+											egui::Layout::right_to_left(egui::Align::Center),
+											|ui| {
+												ui.spacing_mut().item_spacing.x = 6.0;
+												if ui
+													.add_enabled(
+														stage_actions_enabled,
+														egui::Button::new(crate::i18n::translate(
+															"stage-dismiss-request",
+														)),
+													)
+													.clicked()
+													&& let Some(guild) = guild
+													&& let Some(command) = state
+														.moderate_stage_speaker(
+															guild,
+															channel,
+															entry.participant.user,
+															true,
+														) {
+													commands.push(command);
+												}
+												if ui
+													.add_enabled(
+														stage_actions_enabled,
+														egui::Button::new(
+															RichText::new(crate::i18n::translate(
+																"stage-invite-to-speak",
+															))
+															.color(egui::Color32::WHITE),
+														)
+														.fill(colors.positive),
+													)
+													.clicked()
+													&& let Some(guild) = guild
+													&& let Some(command) = state
+														.moderate_stage_speaker(
+															guild,
+															channel,
+															entry.participant.user,
+															false,
+														) {
+													commands.push(command);
+												}
+											},
+										);
+									}
+								});
+							});
+						ui.add_space(4.0);
+					}
+				}
+
+				ui.add_space(16.0);
+				ui.label(design::semibold(ui, &audience_heading, 12.0).color(STAGE_MUTED));
+				ui.add_space(6.0);
+				if audience.is_empty() {
+					ui.label(
+						RichText::new(crate::i18n::translate("stage-no-audience"))
+							.color(STAGE_MUTED)
+							.size(13.0),
+					);
+				} else {
+					ui.horizontal_wrapped(|ui| {
+						ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+						for entry in &audience {
+							let (user, name) = resolve_member(state, entry);
+							let name = name.to_owned();
+							let user_ref = user.cloned();
+							let resp = egui::Frame::new()
+								.fill(PILL_FILL)
+								.corner_radius(16)
+								.inner_margin(egui::Margin::symmetric(8, 5))
+								.show(ui, |ui| {
+									ui.horizontal(|ui| {
+										ui.spacing_mut().item_spacing.x = 6.0;
+										match user_ref.as_ref() {
+											Some(u) => {
+												self.avatars.show_quiet(ui, u, 22.0, state.demo);
+											}
+											None => {
+												let (r, _) = ui.allocate_exact_size(
+													egui::Vec2::splat(22.0),
+													egui::Sense::hover(),
+												);
+												design::paint_avatar(ui, &name, 22.0, r);
+											}
+										}
+										ui.add(
+											egui::Label::new(
+												RichText::new(&name).size(12.5).color(STAGE_TEXT),
+											)
+											.truncate(),
+										);
+									});
+								})
+								.response
+								.interact(egui::Sense::click());
+							self.voice_participant_menu(&resp, state, entry);
+						}
+					});
+				}
+			});
+
+		self.apply_watch_request(state);
+		let bar = egui::Rect::from_min_max(
+			egui::pos2(rect.left(), rect.bottom() - bottom),
+			rect.right_bottom(),
+		);
+		let mut bar_ui = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(
+			egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+		));
+		if connected {
+			if suppressed {
+				self.stage_audience_controls(&mut bar_ui, state, channel, commands);
+			} else {
+				self.call_controls(&mut bar_ui, state, channel, commands);
+			}
+		} else {
+			bar_ui.horizontal_centered(|ui| {
+				ui.add_space((ui.available_width() - 160.0).max(0.0) * 0.5);
+				self.call_button(ui, state, channel, commands);
+			});
+		}
+	}
+
+	fn stage_audience_controls(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		channel: Id,
+		commands: &mut Vec<Command>,
+	) {
+		let colors = design::palette(ui);
+		let Some(call) = state.voice.active.as_ref() else {
+			return;
+		};
+		let phase = call.phase;
+		let raised = call.request_to_speak;
+		let deafened = self.voice_deafened;
+		let controls = self.controls_enabled(state);
+		let voice_toggles = controls || state.demo;
+		let connected = matches!(phase, Phase::Connected | Phase::Waiting);
+		let stage_actions_enabled = connected && voice_toggles && !state.voice.stage_pending;
+		let can_raise = stage_actions_enabled && (raised || state.can_request_to_speak(channel));
+		let can_speak_self = stage_actions_enabled && state.can_manage_stage_speakers(channel);
+		let bar = ui.max_rect();
+		let leave_label = crate::i18n::translate(if phase == Phase::Failed {
+			"voice-call-controls-dismiss-call"
+		} else {
+			"stage-leave-quietly"
+		});
+		let hand_label = crate::i18n::translate(if raised {
+			"stage-lower-hand"
+		} else {
+			"stage-raise-hand"
+		});
+		let speak_label = crate::i18n::translate("stage-speak-on-stage");
+		let mut toggle_hand = false;
+		let mut speak_self = false;
+		let mut deafen_clicked = false;
+		let mut leave = false;
+
+		let font = egui::FontId::new(13.0, design::medium_family(ui.ctx()));
+		let hand_w = ui
+			.painter()
+			.layout_no_wrap(hand_label.clone(), font.clone(), STAGE_TEXT)
+			.size()
+			.x
+			+ 24.0;
+		let speak_w = if can_speak_self {
+			ui.painter()
+				.layout_no_wrap(speak_label.clone(), font.clone(), STAGE_TEXT)
+				.size()
+				.x
+				+ 24.0
+		} else {
+			0.0
+		};
+		let leave_w = ui
+			.painter()
+			.layout_no_wrap(leave_label.clone(), font, STAGE_TEXT)
+			.size()
+			.x
+			+ 28.0;
+		let pill_w = 16.0 + 40.0 + 6.0 + hand_w + if can_speak_self { 6.0 + speak_w } else { 0.0 };
+		let total_w =
+			(pill_w + BAR_GAP + leave_w).min((bar.width() - 2.0 * STAGE_MARGIN).max(160.0));
+		let left = (bar.center().x - total_w * 0.5).max(bar.left() + STAGE_MARGIN);
+		let mut row = ui.new_child(
+			egui::UiBuilder::new()
+				.max_rect(egui::Rect::from_min_size(
+					egui::pos2(left, bar.center().y - CONTROL_HEIGHT * 0.5),
+					egui::vec2(total_w, CONTROL_HEIGHT),
+				))
+				.layout(egui::Layout::left_to_right(egui::Align::Center)),
+		);
+		row.horizontal_centered(|ui| {
+			ui.spacing_mut().item_spacing.x = BAR_GAP;
+			egui::Frame::new()
+				.fill(PILL_FILL)
+				.stroke(egui::Stroke::new(
+					1.0,
+					PILL_FILL.blend(egui::Color32::from_white_alpha(18)),
+				))
+				.corner_radius(12)
+				.inner_margin(egui::Margin::symmetric(8, 0))
+				.show(ui, |ui| {
+					ui.set_height(CONTROL_HEIGHT);
+					ui.horizontal_centered(|ui| {
+						ui.spacing_mut().item_spacing.x = 6.0;
+						let deaf_icon = if deafened {
+							crate::icons::Icon::HeadphonesSlash
+						} else {
+							crate::icons::Icon::Headphones
+						};
+						let deaf_label = if deafened { "Undeafen" } else { "Deafen" };
+						deafen_clicked = control(
+							ui,
+							deaf_icon,
+							40.0,
+							voice_toggles,
+							if deafened { colors.danger } else { STAGE_TEXT },
+							deaf_label,
+							deaf_label,
+						)
+						.clicked();
+						let hand_btn = ui.add_enabled(
+							can_raise,
+							egui::Button::new(
+								RichText::new(&hand_label)
+									.color(if raised {
+										egui::Color32::WHITE
+									} else {
+										STAGE_TEXT
+									})
+									.size(13.0),
+							)
+							.fill(if raised { colors.accent } else { TILE_FILL })
+							.corner_radius(8)
+							.min_size(egui::vec2(0.0, 34.0)),
+						);
+						toggle_hand = hand_btn.clicked();
+						if can_speak_self {
+							let speak_btn = ui.add_enabled(
+								can_speak_self,
+								egui::Button::new(
+									RichText::new(&speak_label)
+										.color(egui::Color32::WHITE)
+										.size(13.0),
+								)
+								.fill(colors.positive)
+								.corner_radius(8)
+								.min_size(egui::vec2(0.0, 34.0)),
+							);
+							speak_self = speak_btn.clicked();
+						}
+					});
+				});
+
+			let hang_up = ui
+				.add_enabled(
+					!state.demo,
+					egui::Button::new(
+						RichText::new(&leave_label)
+							.color(egui::Color32::WHITE)
+							.size(13.0),
+					)
+					.fill(colors.danger)
+					.corner_radius(12)
+					.min_size(egui::vec2(0.0, CONTROL_HEIGHT)),
+				)
+				.on_disabled_hover_text(crate::i18n::translate(
+					"voice-call-controls-leaving-is-unavailable-in-the-offline-preview",
+				));
+			leave = hang_up.clicked();
+		});
+		if deafen_clicked {
+			let (muted, deafened) = self.toggle_voice(true);
+			if let Some(command) = state.set_call_mute(muted, deafened) {
+				commands.push(command);
+			}
+		}
+		if toggle_hand && let Some(command) = state.request_to_speak(channel, !raised) {
+			commands.push(command);
+		}
+		if speak_self && let Some(command) = state.set_self_stage_suppressed(channel, false) {
+			commands.push(command);
+		}
+		if leave && let Some(command) = state.leave_call() {
+			commands.push(command);
 		}
 	}
 
@@ -2324,6 +3055,8 @@ impl MessagingUi {
 			deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		assert!(
 			!stage_participants(&state, channel)
@@ -2614,8 +3347,11 @@ impl MessagingUi {
 		let guild = state
 			.channels
 			.iter()
-			.any(|c| c.id == channel && c.kind == 2);
-		let label = if guild {
+			.any(|c| c.id == channel && c.is_guild_voice());
+		let stage = state.is_stage_channel(channel);
+		let label = if stage {
+			"stage-join"
+		} else if guild {
 			"Join Voice"
 		} else if incoming {
 			"Answer call"
@@ -2624,7 +3360,9 @@ impl MessagingUi {
 		} else {
 			"Start voice call"
 		};
-		let hint = unavailable.unwrap_or(if state.can_speak(channel) {
+		let hint = unavailable.unwrap_or(if stage {
+			"stage-join-hint"
+		} else if state.can_speak(channel) {
 			"Join audio. Your microphone starts after the call is secured."
 		} else {
 			"Join to listen. Speaking is unavailable in this channel."
@@ -4014,8 +4752,13 @@ impl MessagingUi {
 	}
 
 	fn screen_share_control(&mut self, ui: &mut egui::Ui, state: &State) {
+		let suppressed = state
+			.voice
+			.active
+			.as_ref()
+			.is_some_and(|call| call.suppressed);
 		let enabled = self.screen.busy
-			|| state.demo
+			|| (state.demo && !suppressed)
 			|| (self.screen.supported
 				&& state.voice.active.as_ref().is_some_and(|call| {
 					matches!(call.phase, Phase::Connected | Phase::Waiting)
@@ -4439,6 +5182,7 @@ impl MessagingUi {
 		let channel_id = call.channel;
 		let guild_id = call.guild;
 		let camera = call.camera;
+		let suppressed = call.suppressed;
 		let connected = matches!(phase, Phase::Connected | Phase::Waiting);
 		let error = call.error;
 		let reconnecting = call.reconnecting;
@@ -4590,9 +5334,10 @@ impl MessagingUi {
 					&& state.can_camera(channel_id)
 					&& matches!(phase, Phase::Connected | Phase::Waiting);
 				let can_share = self.screen.busy
-					|| state.demo || (self.screen.supported
-					&& matches!(phase, Phase::Connected | Phase::Waiting)
-					&& state.can_stream(channel_id));
+					|| (state.demo && !suppressed)
+					|| (self.screen.supported
+						&& matches!(phase, Phase::Connected | Phase::Waiting)
+						&& state.can_stream(channel_id));
 				let processing = !state.demo && self.voice_available;
 				let mut camera_clicked = false;
 				let mut share_clicked = false;
@@ -5241,6 +5986,8 @@ fn stage_participants(state: &State, channel: Id) -> Vec<RosterEntry> {
 						server_deafened: false,
 						video: false,
 						streaming: false,
+						suppressed: false,
+						request_to_speak: false,
 					},
 				});
 			}
@@ -5268,6 +6015,8 @@ fn stage_participants(state: &State, channel: Id) -> Vec<RosterEntry> {
 						server_deafened: call.server_deafened,
 						video: call.camera,
 						streaming: false,
+						suppressed: call.suppressed,
+						request_to_speak: call.request_to_speak,
 					},
 					member: None,
 				},
@@ -5295,6 +6044,8 @@ pub(super) fn shown_participant(state: &State, entry: &RosterEntry) -> Participa
 		participant.muted = call.self_muted();
 		participant.server_muted |= call.server_muted;
 		participant.server_deafened |= call.server_deafened;
+		participant.suppressed = call.suppressed;
+		participant.request_to_speak = call.request_to_speak;
 	}
 	participant
 }
@@ -5667,6 +6418,8 @@ mod tests {
 					server_deafened: false,
 					video: false,
 					streaming: false,
+					suppressed: false,
+					request_to_speak: false,
 				},
 				member: None,
 			}));
@@ -6761,6 +7514,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: true,
+				suppressed: false,
+				request_to_speak: false,
 			},
 			member: None,
 		}];
@@ -6845,6 +7600,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: true,
+				suppressed: false,
+				request_to_speak: false,
 			},
 			member: None,
 		}];
@@ -6916,6 +7673,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: true,
+				suppressed: false,
+				request_to_speak: false,
 			},
 			member: None,
 		}];
@@ -7044,6 +7803,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: true,
+				suppressed: false,
+				request_to_speak: false,
 			},
 			member: None,
 		};

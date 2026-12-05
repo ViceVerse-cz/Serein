@@ -410,7 +410,7 @@ categories-paint-shelf-rule-media-loaded-posts = Phương tiện · bài viết 
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Kênh thoại máy chủ
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Kênh sân khấu · chưa được triển khai
+categories-paint-shelf-rule-stage-channel = Kênh sân khấu
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Kênh văn bản
 # Context: paint_shelf_rule
@@ -5454,3 +5454,55 @@ timeline-folded-ignored-messages = { $count } tin nhắn bị bỏ qua
 timeline-folded-messages-show = Hiện tin nhắn
 # Context: folded_messages
 timeline-folded-messages-hide = Ẩn tin nhắn
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = TRỰC TIẾP
+# Context: stage
+stage-no-active-instance = Chưa có chủ đề sân khấu đang diễn ra
+# Context: stage
+stage-topic-placeholder = Sân khấu này nói về chủ đề gì?
+# Context: stage
+stage-start = Bắt đầu sân khấu
+# Context: stage
+stage-edit-topic = Sửa chủ đề
+# Context: stage
+stage-save-topic = Lưu
+# Context: stage
+stage-end = Kết thúc sân khấu
+# Context: stage
+stage-confirm-end = Xác nhận kết thúc
+# Context: stage
+stage-cancel = Hủy
+# Context: stage
+stage-join = Tham gia sân khấu
+# Context: stage
+stage-join-hint = Tham gia để nghe. Giơ tay để xin phát biểu.
+# Context: stage
+stage-speakers-count = Diễn giả · { $count }
+# Context: stage
+stage-requests-count = Yêu cầu phát biểu · { $count }
+# Context: stage
+stage-audience-count = Khán giả · { $count }
+# Context: stage
+stage-no-speakers = Chưa có diễn giả nào trên sân khấu
+# Context: stage
+stage-no-audience = Chưa có thính giả nào trong khán đài
+# Context: stage
+stage-raise-hand = Giơ tay
+# Context: stage
+stage-lower-hand = Hạ tay
+# Context: stage
+stage-speak-on-stage = Phát biểu trên sân khấu
+# Context: stage
+stage-move-to-audience = Chuyển xuống khán giả
+# Context: stage
+stage-invite-to-speak = Mời phát biểu
+# Context: stage
+stage-dismiss-request = Từ chối
+# Context: stage
+stage-leave-quietly = Rời đi lặng lẽ
+# Context: stage
+stage-requested-badge = Đã giơ tay
+# Context: stage
+stage-view-channel = Xem kênh sân khấu

@@ -404,7 +404,7 @@ categories-paint-shelf-rule-media-loaded-posts = Medya · yüklenen gönderiler
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Sunucu ses kanalı
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Sahne kanalı · uygulanmadı
+categories-paint-shelf-rule-stage-channel = Sahne kanalı
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Metin kanalı
 # Context: paint_shelf_rule
@@ -5379,3 +5379,55 @@ timeline-folded-messages-hide =
         [one] Mesajı gizle
        *[other] Mesajları gizle
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = CANLI
+# Context: stage
+stage-no-active-instance = Etkin sahne konusu yok
+# Context: stage
+stage-topic-placeholder = Bu sahne ne hakkında?
+# Context: stage
+stage-start = Sahneyi başlat
+# Context: stage
+stage-edit-topic = Konuyu düzenle
+# Context: stage
+stage-save-topic = Kaydet
+# Context: stage
+stage-end = Sahneyi sonlandır
+# Context: stage
+stage-confirm-end = Sonlandırmayı onayla
+# Context: stage
+stage-cancel = İptal
+# Context: stage
+stage-join = Sahneye katıl
+# Context: stage
+stage-join-hint = Dinlemek için katıl. Konuşma isteği göndermek için el kaldır.
+# Context: stage
+stage-speakers-count = Konuşmacılar · { $count }
+# Context: stage
+stage-requests-count = Konuşma istekleri · { $count }
+# Context: stage
+stage-audience-count = Dinleyiciler · { $count }
+# Context: stage
+stage-no-speakers = Henüz sahnede konuşmacı yok
+# Context: stage
+stage-no-audience = Henüz dinleyici yok
+# Context: stage
+stage-raise-hand = El kaldır
+# Context: stage
+stage-lower-hand = Eli indir
+# Context: stage
+stage-speak-on-stage = Sahnede konuş
+# Context: stage
+stage-move-to-audience = Dinleyicilere taşı
+# Context: stage
+stage-invite-to-speak = Konuşmaya davet et
+# Context: stage
+stage-dismiss-request = Reddet
+# Context: stage
+stage-leave-quietly = Sessizce ayrıl
+# Context: stage
+stage-requested-badge = El kaldırıldı
+# Context: stage
+stage-view-channel = Sahne kanalını görüntüle

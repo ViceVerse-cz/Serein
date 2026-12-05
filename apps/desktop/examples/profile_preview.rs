@@ -909,6 +909,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "slash-command-search"
 			| "slash-command-options"
 			| "profile-card"
+			| "stage-channel"
 			| "collectibles"
 			| "member-tags"
 			| "markdown"
@@ -1246,6 +1247,115 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 				state.gateway_connected = true;
 				state.auth = client_core::auth::AuthState::Authenticated;
 				let _ = state.select(model::Id(26));
+			} else if page == "stage-channel" {
+				use client_core::voice::{Call, Participant, Phase, RosterEntry};
+				use model::permissions as p;
+				use std::time::{Duration, Instant};
+
+				state.channels.push(model::Channel {
+					user_limit: None,
+					bitrate: None,
+					slowmode: 0,
+					id: model::Id(38),
+					guild: Some(model::Id(10)),
+					parent_id: Some(model::Id(24)),
+					position: 3,
+					name: "town-hall".into(),
+					kind: 13,
+					recipients: vec![],
+					icon: None,
+					member_list_id: None,
+					tags: None,
+					message_count: None,
+					last_message: None,
+				});
+				state.invalidate_navigation();
+				let mut snapshot = test_support::permission_snapshot(&state);
+				for guild in &mut snapshot.guilds {
+					if let Some(roles) = &mut guild.roles {
+						for role in roles {
+							role.bits |= p::MUTE_MEMBERS | p::MOVE_MEMBERS | p::STREAM;
+						}
+					}
+				}
+				state
+					.permissions
+					.replace(snapshot)
+					.expect("valid synthetic stage permissions");
+				state.voice.stage_instances.push(model::StageInstance {
+					id: model::Id(500),
+					guild_id: model::Id(10),
+					channel_id: model::Id(38),
+					topic: "Release 0.9 Q&A & Roadmap".into(),
+					privacy_level: model::STAGE_PRIVACY_GUILD_ONLY,
+				});
+				let entry = |id, name: &str, muted, suppressed, request_to_speak| RosterEntry {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					participant: Participant {
+						user: model::Id(id),
+						muted,
+						deafened: false,
+						server_muted: false,
+						server_deafened: false,
+						video: false,
+						streaming: false,
+						suppressed,
+						request_to_speak,
+					},
+					member: Some(model::Member {
+						roles: vec![],
+						user: model::User {
+							id: model::Id(id),
+							name: name.into(),
+							avatar: None,
+							webhook: false,
+							kind: Default::default(),
+							discriminator: 0,
+							username: None,
+							primary_guild: None,
+							cosmetics: None,
+						},
+						nick: None,
+						status: None,
+						custom_status: None,
+						activities: vec![],
+						clients: model::ClientPlatforms::default(),
+					}),
+				};
+				state.voice.roster = vec![
+					entry(2, "Robin", false, false, false),
+					entry(3, "Fern", false, false, false),
+					entry(4, "Ash", true, false, false),
+					entry(5, "Wren", true, true, true),
+					entry(6, "Moss", true, true, true),
+					entry(1, "You (synthetic)", true, true, false),
+					entry(7, "Lark", true, true, false),
+					entry(8, "Cedar", true, true, false),
+					entry(9, "Rowan", true, true, false),
+					entry(11, "Kestrel", true, true, false),
+					entry(12, "Briar", true, true, false),
+				];
+				state.voice.active = Some(Call {
+					channel: model::Id(38),
+					guild: Some(model::Id(10)),
+					connected_at: Some(Instant::now() - Duration::from_secs(742)),
+					channel_started_at: Some(Instant::now() - Duration::from_secs(742)),
+					server_muted: false,
+					server_deafened: false,
+					request: 0,
+					phase: Phase::Connected,
+					muted: true,
+					deafened: false,
+					camera: false,
+					watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
+					participants: state.voice.roster.iter().map(|r| r.participant).collect(),
+					error: None,
+					reconnecting: None,
+					suppressed: true,
+					request_to_speak: false,
+				});
+				let _ = state.select(model::Id(38));
 			}
 			let mut messaging = ui::MessagingUi::default();
 			if styled {
@@ -1302,6 +1412,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					&[model::Id(2603)],
 					Some("Faster startup on older phones"),
 				);
+			} else if page == "stage-channel" {
+				messaging.voice_speaking.push(model::Id(2));
 			} else if matches!(
 				page.as_str(),
 				"member-tags"
@@ -1313,6 +1425,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					| "channel-links"
 					| "channel-link-replies"
 					| "embeds"
+					| "stage-channel"
 			) {
 				// State is primed above; the normal offline messaging surface renders the list.
 			} else if page == "slash-commands" {

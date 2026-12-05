@@ -34,6 +34,7 @@ fn permission_mutes_microphone(
 /// the same check the live path passes to `set_input_enabled`.
 fn microphone_muted(state: &State, call: &voice::Call, ui: &ui::MessagingUi) -> bool {
 	call.muted
+		|| call.suppressed
 		|| permission_mutes_microphone(
 			state,
 			call.channel,
@@ -1453,11 +1454,23 @@ impl Voice {
 				// Waiting alone still joins voice, but its audio devices may not be open yet.
 				let ready =
 					devices_ready && matches!(call.phase, Phase::Connected | Phase::Waiting);
+				let cue_participants: Vec<_>;
+				let participants_for_cues = if state.is_stage_channel(call.channel) {
+					cue_participants = call
+						.participants
+						.iter()
+						.copied()
+						.filter(|participant| !participant.suppressed)
+						.collect();
+					&cue_participants[..]
+				} else {
+					&call.participants[..]
+				};
 				if let Some(cue) = live.cues.poll(
 					ready,
 					state.gateway_connected,
 					live.user,
-					&call.participants,
+					participants_for_cues,
 				) && ui.notification_options.allows(cue)
 				{
 					ui.notification_preview = Some(cue);
@@ -2339,6 +2352,8 @@ pub fn debug_call_cues_check() {
 		server_deafened: false,
 		video: false,
 		streaming: false,
+		suppressed: false,
+		request_to_speak: false,
 	};
 	let owner = participant(1);
 	let peer = participant(2);
@@ -3534,6 +3549,8 @@ mod tests {
 					deafened: false,
 					video: false,
 					streaming: false,
+					suppressed: false,
+					request_to_speak: false,
 				})
 			};
 			let server = || {
@@ -3707,6 +3724,8 @@ mod tests {
 				deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			})
 		};
 		assert!(
@@ -3743,5 +3762,53 @@ mod tests {
 		assert!(manager.live.is_none());
 		manager.stop();
 		assert!(manager.pending.is_none());
+	}
+
+	#[test]
+	fn stage_suppressed_listener_keeps_microphone_muted() {
+		let mut state = test_support::voice_demo_state();
+		state.channels.push(model::Channel {
+			user_limit: None,
+			bitrate: None,
+			slowmode: 0,
+			id: Id(38),
+			guild: Some(Id(10)),
+			kind: 13,
+			name: "town-hall".into(),
+			last_message: None,
+			parent_id: None,
+			position: 2,
+			recipients: vec![],
+			icon: None,
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+		});
+		state.invalidate_navigation();
+		state
+			.permissions
+			.replace(test_support::permission_snapshot(&state))
+			.unwrap();
+		{
+			let call = state.voice.active.as_mut().unwrap();
+			call.channel = Id(38);
+			call.muted = false;
+			call.server_muted = false;
+			call.deafened = false;
+			call.server_deafened = false;
+			call.suppressed = true;
+		}
+		let ui = ui::MessagingUi::default();
+		assert!(microphone_muted(
+			&state,
+			state.voice.active.as_ref().unwrap(),
+			&ui
+		));
+		state.voice.active.as_mut().unwrap().suppressed = false;
+		assert!(!microphone_muted(
+			&state,
+			state.voice.active.as_ref().unwrap(),
+			&ui
+		));
 	}
 }

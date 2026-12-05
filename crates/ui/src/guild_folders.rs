@@ -1729,6 +1729,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			},
 			member: None,
 		}];
@@ -1786,6 +1788,8 @@ mod tests {
 			watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 			error: None,
 			reconnecting: None,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		let shapes_with_own_call = run_render(&mut view, &mut state);
 		let has_voice_badge = shapes_with_own_call.iter().any(|shape| match &shape.shape {

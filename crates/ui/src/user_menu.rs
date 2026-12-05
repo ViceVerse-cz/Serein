@@ -873,6 +873,8 @@ mod tests {
 					watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 					error: None,
 					reconnecting: None,
+					suppressed: false,
+					request_to_speak: false,
 				});
 				assert_eq!(
 					click_menu_action(&state, &user, "Start a Call", light, keyboard, true),
