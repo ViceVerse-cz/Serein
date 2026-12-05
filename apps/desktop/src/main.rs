@@ -1452,6 +1452,11 @@ fn wants_cached_history(state: &State, channel: model::Id, request: u64) -> bool
 			.iter()
 			.any(|c| c.id == channel && c.supports_text())
 }
+/// On macOS the menu bar icon follows "Keep in menu bar" and also appears during a call, where it
+/// carries the mute and deafen controls. Other platforms keep the tray icon registered.
+fn tray_icon_wanted(macos: bool, keep_in_bar: bool, in_call: bool) -> bool {
+	!macos || keep_in_bar || in_call
+}
 impl Desktop {
 	/// Shows the selected conversation's cached window while its recent page loads.
 	fn load_cached_history(&mut self) {
@@ -3392,7 +3397,12 @@ impl Desktop {
 			self.tray_setting.failed = !accepted && !self.fixture_only && !self.state.demo;
 			self.cache_pending += usize::from(accepted);
 		}
-		if self.tray_error.is_some() {
+		let wanted = tray_icon_wanted(
+			cfg!(target_os = "macos"),
+			self.tray_setting.enabled,
+			self.state.voice.active.is_some(),
+		);
+		if self.tray_error.is_some() || !wanted {
 			self.tray = None;
 		} else if self.tray.is_none() {
 			let wake = ctx.clone();
