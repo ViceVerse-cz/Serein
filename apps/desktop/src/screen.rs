@@ -222,6 +222,19 @@ impl Screen {
 					self.fail("Discord omitted the screen-share token");
 					return;
 				};
+				// Shape only, never the host or token: enough to tell a scheme, path or query apart.
+				diagnostics::record_fields(
+					diagnostics::Category::Voice,
+					diagnostics::Level::Info,
+					"screen server received",
+					&[
+						("len", endpoint.len().into()),
+						("has_scheme", endpoint.contains("://").into()),
+						("has_slash", endpoint.contains('/').into()),
+						("has_query", endpoint.contains('?').into()),
+						("discord_media", endpoint.contains(".discord.media").into()),
+					],
+				);
 				pending.server = Some((token, endpoint));
 			}
 			screen::Event::Deleted { reason } => {
