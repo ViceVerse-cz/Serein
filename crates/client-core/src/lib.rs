@@ -3514,6 +3514,8 @@ impl State {
 				{
 					self.clear_archives();
 				}
+				let channel_id = channel.id;
+				let channel_is_stage = channel.is_stage();
 				if let Some(index) = old {
 					if self.archived_thread == Some(channel.id)
 						&& self.channels[index].guild == channel.guild
@@ -3547,6 +3549,18 @@ impl State {
 						.set(Some(self.channel_stamp()));
 				}
 				self.set_navigation_bytes(navigation_bytes);
+				if let Some(call) = &mut self.voice.active
+					&& call.channel == channel_id
+				{
+					if channel_is_stage {
+						if call.stage_listen_only() {
+							call.camera = false;
+						}
+					} else {
+						call.suppressed = false;
+						call.request_to_speak = false;
+					}
+				}
 				Ok(())
 			}
 			Event::ChannelChanged(patch) | Event::ThreadChanged { patch, .. } => {
@@ -3833,6 +3847,8 @@ impl State {
 				self.voice.stage_pending = false;
 				self.voice.stage_request = 0;
 				self.voice.stage_ending = None;
+				self.voice.stage_write_target = None;
+				self.voice.stage_write_superseded = false;
 				self.voice.stage_error = None;
 				self.voice.preview = None;
 				self.voice.dm_calls.clear();

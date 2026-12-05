@@ -3426,7 +3426,7 @@ impl Desktop {
 					.voice
 					.active
 					.as_ref()
-					.is_some_and(|c| c.muted || c.server_muted);
+					.is_some_and(|c| c.muted || c.server_muted || c.stage_listen_only());
 			let speaking = self
 				.state
 				.user
@@ -4616,8 +4616,33 @@ impl Desktop {
 							{
 								let p = entry.participant;
 								// Inviting a human listener (`suppress = false`) produces a
-								// pending invitation (`request_to_speak = true`) until accepted.
-								let request_to_speak = !suppress;
+								// pending invitation (`request_to_speak = true`) until accepted;
+								// bots become speakers immediately with no request timestamp.
+								let is_human = entry
+									.member
+									.as_ref()
+									.map(|member| member.user.kind)
+									.or_else(|| {
+										self.state
+											.members
+											.as_ref()
+											.filter(|list| list.guild == Some(guild))
+											.and_then(|list| {
+												list.slots
+													.iter()
+													.flatten()
+													.filter_map(|slot| match slot {
+														model::MemberSlot::Person(member) => {
+															Some(member)
+														}
+														_ => None,
+													})
+													.find(|member| member.user.id == user)
+													.map(|member| member.user.kind)
+											})
+									})
+									.is_none_or(|kind| kind == model::AccountKind::Human);
+								let request_to_speak = !suppress && is_human;
 								self.state.apply_voice(VoiceEvent::State {
 									guild: Some(guild),
 									member: entry.member.map(Box::new),

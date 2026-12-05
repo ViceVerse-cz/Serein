@@ -762,23 +762,6 @@ impl Calls {
 					.and_then(|deleted| deletion_reason(deleted.reason.as_deref()));
 				self.emit_watch(index, screen::Event::Deleted { reason }, emit)?;
 			}
-			"STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" => {
-				let inst =
-					discord_protocol::decode_stage_instance(data).map_err(|_| Failure::Protocol)?;
-				if self.allowed.get(&inst.channel_id) == Some(&Some(inst.guild_id)) {
-					emit(Event::Voice(voice::Event::StageUpsert(inst)))?;
-				}
-			}
-			"STAGE_INSTANCE_DELETE" => {
-				let deleted: discord_protocol::StageInstanceDeleteDto =
-					decode(data).map_err(|_| Failure::Protocol)?;
-				if self.allowed.get(&deleted.channel_id) == Some(&Some(deleted.guild_id)) {
-					emit(Event::Voice(voice::Event::StageDelete {
-						guild: deleted.guild_id,
-						channel: deleted.channel_id,
-					}))?;
-				}
-			}
 			_ => {}
 		}
 		Ok(())
@@ -928,23 +911,6 @@ impl Calls {
 					stream_request: stream.stream_request,
 					event: screen::Event::Deleted { reason },
 				}))?;
-			}
-			"STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" => {
-				let inst =
-					discord_protocol::decode_stage_instance(data).map_err(|_| Failure::Protocol)?;
-				if self.allowed.get(&inst.channel_id) == Some(&Some(inst.guild_id)) {
-					emit(Event::Voice(voice::Event::StageUpsert(inst)))?;
-				}
-			}
-			"STAGE_INSTANCE_DELETE" => {
-				let deleted: discord_protocol::StageInstanceDeleteDto =
-					decode(data).map_err(|_| Failure::Protocol)?;
-				if self.allowed.get(&deleted.channel_id) == Some(&Some(deleted.guild_id)) {
-					emit(Event::Voice(voice::Event::StageDelete {
-						guild: deleted.guild_id,
-						channel: deleted.channel_id,
-					}))?;
-				}
 			}
 			_ => {}
 		}
@@ -1265,16 +1231,16 @@ impl Calls {
 				}))?;
 			}
 			"STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" => {
-				let inst =
-					discord_protocol::decode_stage_instance(data).map_err(|_| Failure::Protocol)?;
-				if self.allowed.get(&inst.channel_id) == Some(&Some(inst.guild_id)) {
+				if let Ok(inst) = discord_protocol::decode_stage_instance(data)
+					&& self.allowed.get(&inst.channel_id) == Some(&Some(inst.guild_id))
+				{
 					emit(Event::Voice(voice::Event::StageUpsert(inst)))?;
 				}
 			}
 			"STAGE_INSTANCE_DELETE" => {
-				let deleted: discord_protocol::StageInstanceDeleteDto =
-					decode(data).map_err(|_| Failure::Protocol)?;
-				if self.allowed.get(&deleted.channel_id) == Some(&Some(deleted.guild_id)) {
+				if let Ok(deleted) = decode::<discord_protocol::StageInstanceDeleteDto>(data)
+					&& self.allowed.get(&deleted.channel_id) == Some(&Some(deleted.guild_id))
+				{
 					emit(Event::Voice(voice::Event::StageDelete {
 						guild: deleted.guild_id,
 						channel: deleted.channel_id,
@@ -3086,11 +3052,27 @@ mod tests {
 				&emit,
 			)
 			.unwrap();
-		// Ignored for disallowed/unknown channels.
+		// Ignored for disallowed/unknown channels and malformed optional payloads (no session reset).
 		calls
 			.dispatch(
 				"STAGE_INSTANCE_CREATE",
 				br#"{"id":"10","guild_id":"10","channel_id":"999","topic":"Hidden","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_CREATE",
+				br#"{"id":"10","guild_id":"10","channel_id":"38","topic":"   ","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_DELETE",
+				br#"{"guild_id":"bad"}"#,
 				Some(Id(1)),
 				&emit,
 			)

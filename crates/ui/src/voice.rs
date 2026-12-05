@@ -944,12 +944,12 @@ impl MessagingUi {
 						live_badge(ui);
 					}
 					if state.is_stage_channel(entry.channel) && shown.request_to_speak {
-						status_icon(
-							ui,
-							crate::icons::Icon::ArrowUp,
-							colors.accent,
-							"stage-requested-badge",
-						);
+						let (color, key) = if shown.stage_invited() {
+							(colors.positive, "stage-invited-badge")
+						} else {
+							(colors.accent, "stage-requested-badge")
+						};
+						status_icon(ui, crate::icons::Icon::ArrowUp, color, key);
 					}
 					ui.allocate_ui_with_layout(
 						egui::vec2(ui.available_width(), 28.0),
@@ -1458,6 +1458,47 @@ impl MessagingUi {
 		let listen_only =
 			active.is_none_or(|(phase, listen_only, _)| phase == Phase::Failed || listen_only);
 		let call_error = active.and_then(|(_, _, error)| error);
+		if !state.can_view(channel) {
+			self.stage_ui.confirm_end = None;
+			self.stage_ui.editing_topic = None;
+			let stage = ui.available_rect_before_wrap();
+			ui.painter().rect_filled(stage, 0, STAGE_FILL);
+			let (rect, _) = ui.allocate_exact_size(stage.size(), egui::Sense::hover());
+			let bottom = CONTROL_HEIGHT + 2.0 * STAGE_MARGIN;
+			let body = egui::Rect::from_min_max(
+				rect.left_top() + egui::vec2(STAGE_MARGIN, STAGE_MARGIN),
+				egui::pos2(rect.right() - STAGE_MARGIN, rect.bottom() - bottom),
+			);
+			let mut body_ui = ui.new_child(
+				egui::UiBuilder::new()
+					.max_rect(body)
+					.layout(egui::Layout::top_down(egui::Align::Min)),
+			);
+			body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
+			call_failure(&mut body_ui, call_error, STAGE_TEXT);
+			body_ui.centered_and_justified(|ui| {
+				ui.label(
+					RichText::new(crate::i18n::translate("profiles-in-voice-unavailable"))
+						.color(STAGE_MUTED)
+						.size(14.0),
+				);
+			});
+			if has_call {
+				let bar = egui::Rect::from_min_max(
+					egui::pos2(rect.left(), rect.bottom() - bottom),
+					rect.right_bottom(),
+				);
+				let mut bar_ui = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(
+					egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+				));
+				if listen_only {
+					self.stage_audience_controls(&mut bar_ui, state, channel, commands);
+				} else {
+					self.call_controls(&mut bar_ui, state, channel, commands);
+				}
+			}
+			return;
+		}
 		let guild = state.channel(channel).and_then(|c| c.guild);
 		let channel_name = state
 			.channel(channel)
@@ -1747,7 +1788,9 @@ impl MessagingUi {
 					let rows = tile_count.div_ceil(cols).max(1) as f32;
 					let grid_h = (rows * row_h + TILE_GAP * (rows - 1.0)).max(176.0);
 					let (_, fit_size) = best_fit(tile_count, egui::vec2(avail_w, grid_h), 620.0);
-					if fit_size.x >= 24.0 && fit_size.y >= 24.0 {
+					// Tiles shorter than 132pt enter compact mode and omit name badges; use named
+					// speaker rows instead so every speaker remains identifiable at narrow widths.
+					if fit_size.x >= 24.0 && fit_size.y >= 132.0 {
 						let (grid_rect, _) = ui
 							.allocate_exact_size(egui::vec2(avail_w, grid_h), egui::Sense::hover());
 						let mut speaker_ui = ui.new_child(
@@ -1997,7 +2040,10 @@ impl MessagingUi {
 		let controls = self.controls_enabled(state);
 		let voice_toggles = controls || state.demo;
 		let connected = matches!(phase, Phase::Connected | Phase::Waiting);
-		let stage_actions_enabled = connected && voice_toggles && !state.voice.stage_pending;
+		let stage_actions_enabled = connected
+			&& voice_toggles
+			&& !state.voice.stage_pending
+			&& (state.demo || (state.gateway_connected && state.auth == AuthState::Authenticated));
 		let can_raise = stage_actions_enabled && (raised || state.can_request_to_speak(channel));
 		let can_speak_self = stage_actions_enabled && state.can_manage_stage_speakers(channel);
 		let bar = ui.max_rect();

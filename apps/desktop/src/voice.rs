@@ -230,6 +230,7 @@ struct CallCues {
 	streamers: Option<[u64; voice::MAX_PARTICIPANTS]>,
 }
 impl CallCues {
+	#[cfg(any(test, all(debug_assertions, feature = "demo")))]
 	fn poll(
 		&mut self,
 		ready: bool,
@@ -237,12 +238,22 @@ impl CallCues {
 		owner: Id,
 		participants: &[voice::Participant],
 	) -> Option<Sound> {
+		self.poll_with_policy(ready, gateway_connected, owner, participants, false)
+	}
+	fn poll_with_policy(
+		&mut self,
+		ready: bool,
+		gateway_connected: bool,
+		owner: Id,
+		participants: &[voice::Participant],
+		suppress_membership: bool,
+	) -> Option<Sound> {
 		let joined = !self.joined && ready;
 		self.joined |= ready;
 		if !self.joined {
 			return None;
 		}
-		let cue = joined.then_some(Sound::UserJoin);
+		let cue = (!suppress_membership && joined).then_some(Sound::UserJoin);
 		if !gateway_connected {
 			self.peers = None;
 			return cue;
@@ -276,19 +287,24 @@ impl CallCues {
 			})
 			.then_some(Sound::ScreenShareOn);
 		// ponytail: membership scans are capped at 64 IDs; no per-frame set allocation.
-		let membership_cue = self.peers.replace(peers).and_then(|previous| {
-			if previous
-				.iter()
-				.any(|user| *user != 0 && !peers.contains(user))
-			{
-				Some(Sound::UserLeave)
-			} else {
-				peers
+		let previous_peers = self.peers.replace(peers);
+		let membership_cue = if suppress_membership {
+			None
+		} else {
+			previous_peers.and_then(|previous| {
+				if previous
 					.iter()
-					.any(|user| *user != 0 && !previous.contains(user))
-					.then_some(Sound::UserJoin)
-			}
-		});
+					.any(|user| *user != 0 && !peers.contains(user))
+				{
+					Some(Sound::UserLeave)
+				} else {
+					peers
+						.iter()
+						.any(|user| *user != 0 && !previous.contains(user))
+						.then_some(Sound::UserJoin)
+				}
+			})
+		};
 		cue.or(stream_cue).or(membership_cue)
 	}
 }
@@ -1454,23 +1470,12 @@ impl Voice {
 				// Waiting alone still joins voice, but its audio devices may not be open yet.
 				let ready =
 					devices_ready && matches!(call.phase, Phase::Connected | Phase::Waiting);
-				let cue_participants: Vec<_>;
-				let participants_for_cues = if state.is_stage_channel(call.channel) {
-					cue_participants = call
-						.participants
-						.iter()
-						.copied()
-						.filter(|participant| !participant.suppressed)
-						.collect();
-					&cue_participants[..]
-				} else {
-					&call.participants[..]
-				};
-				if let Some(cue) = live.cues.poll(
+				if let Some(cue) = live.cues.poll_with_policy(
 					ready,
 					state.gateway_connected,
 					live.user,
-					participants_for_cues,
+					&call.participants,
+					state.is_stage_channel(call.channel),
 				) && ui.notification_options.allows(cue)
 				{
 					ui.notification_preview = Some(cue);
@@ -3821,5 +3826,42 @@ mod tests {
 			state.voice.active.as_ref().unwrap(),
 			&ui
 		));
+
+		// Stage call cues suppress initial join and membership join/leave sounds while keeping
+		// screen-share cues active.
+		let mut cues = CallCues::default();
+		let owner = voice::Participant {
+			user: Id(1),
+			muted: false,
+			deafened: false,
+			server_muted: false,
+			server_deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: true,
+			request_to_speak: false,
+		};
+		let mut peer = voice::Participant {
+			user: Id(2),
+			suppressed: false,
+			..owner
+		};
+		assert_eq!(
+			cues.poll_with_policy(true, true, Id(1), &[owner], true),
+			None
+		);
+		assert_eq!(
+			cues.poll_with_policy(true, true, Id(1), &[owner, peer], true),
+			None
+		);
+		peer.streaming = true;
+		assert_eq!(
+			cues.poll_with_policy(true, true, Id(1), &[owner, peer], true),
+			Some(Sound::ScreenShareOn)
+		);
+		assert_eq!(
+			cues.poll_with_policy(true, true, Id(1), &[owner], true),
+			None
+		);
 	}
 }

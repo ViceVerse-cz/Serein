@@ -254,7 +254,9 @@ pub struct State {
 	pub stage_instances: Vec<model::StageInstance>,
 	pub stage_pending: bool,
 	pub stage_request: u64,
-	pub(crate) stage_ending: Option<Id>,
+	pub(crate) stage_ending: Option<(Id, Id)>,
+	pub(crate) stage_write_target: Option<Id>,
+	pub(crate) stage_write_superseded: bool,
 	pub stage_error: Option<&'static str>,
 }
 impl State {
@@ -1059,7 +1061,7 @@ impl ClientState {
 				request,
 			} => {
 				let own = self.user.as_ref().map(|u| u.id);
-				let stage = self.is_stage_channel(channel);
+				let channel_kind = self.channel(channel).map(model::Channel::is_stage);
 				let participants = self.collect_guild_participants(channel);
 				if let Some(call) = &mut self.voice.active
 					&& call.channel == from
@@ -1074,13 +1076,22 @@ impl ClientState {
 					// unless the new channel starts this account in the Stage audience.
 					call.camera = false;
 					call.watching = [None; MAX_WATCHED_STREAMS];
-					if stage {
-						let own_participant = participants.iter().find(|p| Some(p.user) == own);
-						call.suppressed = own_participant.is_none_or(|p| p.suppressed);
-						call.request_to_speak = own_participant.is_some_and(|p| p.request_to_speak);
-					} else {
-						call.suppressed = false;
-						call.request_to_speak = false;
+					match channel_kind {
+						Some(true) => {
+							let own_participant = participants.iter().find(|p| Some(p.user) == own);
+							call.suppressed = own_participant.is_none_or(|p| p.suppressed);
+							call.request_to_speak =
+								own_participant.is_some_and(|p| p.request_to_speak);
+						}
+						// Keep input blocked until destination channel metadata arrives.
+						None => {
+							call.suppressed = true;
+							call.request_to_speak = false;
+						}
+						Some(false) => {
+							call.suppressed = false;
+							call.request_to_speak = false;
+						}
 					}
 					call.participants = participants;
 				}
@@ -1348,7 +1359,11 @@ impl ClientState {
 					self.voice.preview = None;
 				}
 				let call_channel = self.voice.active.as_ref().map(|call| call.channel);
-				let stage = call_channel.is_some_and(|ch| self.is_stage_channel(ch));
+				let call_channel_kind = call_channel
+					.and_then(|ch| self.channel(ch))
+					.map(model::Channel::is_stage);
+				let stage = call_channel_kind == Some(true);
+				let known_non_stage = call_channel_kind == Some(false);
 				let own_id = self.user.as_ref().map(|u| u.id);
 				let Some(call) = &mut self.voice.active else {
 					return;
@@ -1371,15 +1386,17 @@ impl ClientState {
 				if own_id == Some(user) {
 					call.server_muted = server_muted;
 					call.server_deafened = server_deafened;
-					if stage {
+					if known_non_stage {
+						call.suppressed = false;
+						call.request_to_speak = false;
+					} else {
+						// Preserve own Stage flags both for known Stage channels and while
+						// destination channel metadata has not arrived yet.
 						call.suppressed = suppressed;
 						call.request_to_speak = request_to_speak;
 						if call.stage_listen_only() {
 							call.camera = false;
 						}
-					} else {
-						call.suppressed = false;
-						call.request_to_speak = false;
 					}
 				}
 				let previous_streaming = call
@@ -1507,6 +1524,12 @@ impl ClientState {
 				}
 			}
 			Event::StageSnapshot { guild, instances } => {
+				if self.voice.stage_pending
+					&& let Some(target) = self.voice.stage_write_target
+					&& (guild.is_none() || self.channel(target).and_then(|c| c.guild) == guild)
+				{
+					self.voice.stage_write_superseded = true;
+				}
 				match guild {
 					Some(guild) => self
 						.voice
@@ -1521,8 +1544,18 @@ impl ClientState {
 					self.upsert_stage_instance(inst);
 				}
 			}
-			Event::StageUpsert(inst) => self.upsert_stage_instance(inst),
+			Event::StageUpsert(inst) => {
+				if self.voice.stage_pending
+					&& self.voice.stage_write_target == Some(inst.channel_id)
+				{
+					self.voice.stage_write_superseded = true;
+				}
+				self.upsert_stage_instance(inst);
+			}
 			Event::StageDelete { guild, channel } => {
+				if self.voice.stage_pending && self.voice.stage_write_target == Some(channel) {
+					self.voice.stage_write_superseded = true;
+				}
 				self.voice
 					.stage_instances
 					.retain(|inst| inst.guild_id != guild || inst.channel_id != channel);
@@ -1533,17 +1566,21 @@ impl ClientState {
 				}
 				self.voice.stage_pending = false;
 				let ending = self.voice.stage_ending.take();
+				let superseded = std::mem::take(&mut self.voice.stage_write_superseded);
+				self.voice.stage_write_target = None;
 				match result {
 					Ok(Some(inst)) => {
 						self.voice.stage_error = None;
-						self.upsert_stage_instance(inst);
+						if !superseded {
+							self.upsert_stage_instance(inst);
+						}
 					}
 					Ok(None) => {
 						self.voice.stage_error = None;
-						if let Some(channel) = ending {
+						if let Some((channel, inst_id)) = ending {
 							self.voice
 								.stage_instances
-								.retain(|inst| inst.channel_id != channel);
+								.retain(|inst| inst.channel_id != channel || inst.id != inst_id);
 						}
 					}
 					Err(failure) => {
@@ -1603,6 +1640,8 @@ impl ClientState {
 		self.voice.stage_pending = true;
 		self.voice.stage_request = request;
 		self.voice.stage_ending = None;
+		self.voice.stage_write_target = None;
+		self.voice.stage_write_superseded = false;
 		self.voice.stage_error = None;
 		Some(request)
 	}
@@ -1631,7 +1670,9 @@ impl ClientState {
 			request_to_speak: Some(raise),
 		}))
 	}
-	/// Accept a moderator's pending invitation to speak on Stage.
+	/// Accept a moderator's pending invitation to speak on Stage by clearing the invite
+	/// timestamp while already unsuppressed (avoids sending `suppress: false`, which Discord
+	/// documents as requiring `MUTE_MEMBERS`). Live server behavior remains unverified.
 	pub fn accept_stage_invite(&mut self, channel: Id) -> Option<crate::Command> {
 		let call = self.voice.active.as_ref()?;
 		let guild = call.guild?;
@@ -1647,8 +1688,8 @@ impl ClientState {
 			guild,
 			channel,
 			request,
-			suppress: Some(false),
-			request_to_speak: None,
+			suppress: None,
+			request_to_speak: Some(false),
 		}))
 	}
 	/// Decline a moderator's pending invitation to speak and stay in the Stage audience.
@@ -1735,6 +1776,7 @@ impl ClientState {
 			return None;
 		}
 		let request = self.next_stage_request()?;
+		self.voice.stage_write_target = Some(channel);
 		Some(crate::Command::Stage(StageCommand::Start {
 			guild,
 			channel,
@@ -1752,6 +1794,7 @@ impl ClientState {
 			return None;
 		}
 		let request = self.next_stage_request()?;
+		self.voice.stage_write_target = Some(channel);
 		Some(crate::Command::Stage(StageCommand::UpdateTopic {
 			guild,
 			channel,
@@ -1760,12 +1803,13 @@ impl ClientState {
 		}))
 	}
 	pub fn end_stage(&mut self, channel: Id) -> Option<crate::Command> {
-		if !self.is_stage_moderator(channel) || self.voice.stage_instance(channel).is_none() {
+		if !self.is_stage_moderator(channel) {
 			return None;
 		}
+		let inst_id = self.voice.stage_instance(channel)?.id;
 		let guild = self.channel(channel)?.guild?;
 		let request = self.next_stage_request()?;
-		self.voice.stage_ending = Some(channel);
+		self.voice.stage_ending = Some((channel, inst_id));
 		Some(crate::Command::Stage(StageCommand::End {
 			guild,
 			channel,
@@ -1836,6 +1880,25 @@ impl ClientState {
 		}
 		out
 	}
+	fn stage_roster_eviction_rank(
+		entry: &RosterEntry,
+		own: Option<Id>,
+		active_channel: Option<Id>,
+	) -> u8 {
+		if Some(entry.participant.user) == own {
+			return 0;
+		}
+		let active = active_channel == Some(entry.channel);
+		if entry.participant.stage_speaker() {
+			if active { 1 } else { 3 }
+		} else if entry.participant.request_to_speak {
+			if active { 2 } else { 4 }
+		} else if active {
+			5
+		} else {
+			6
+		}
+	}
 	fn update_roster(&mut self, entry: RosterEntry) -> bool {
 		if !self
 			.channels
@@ -1847,19 +1910,46 @@ impl ClientState {
 		self.voice
 			.roster
 			.retain(|r| r.guild != entry.guild || r.participant.user != entry.participant.user);
-		if self.voice.roster.len() >= MAX_ROSTER
-			|| self
+		let incoming_stage = self.is_stage_channel(entry.channel);
+		let own = self.user.as_ref().map(|u| u.id);
+		let active_channel = self.voice.active.as_ref().map(|call| call.channel);
+		let incoming_rank = if incoming_stage {
+			Self::stage_roster_eviction_rank(&entry, own, active_channel)
+		} else {
+			0
+		};
+		let mut roster_bytes: usize = self.voice.roster.iter().map(RosterEntry::bytes).sum();
+		while self.voice.roster.len() >= MAX_ROSTER
+			|| roster_bytes + entry.bytes() > MAX_ROSTER_BYTES
+		{
+			// Evict the lowest-priority Stage entry (strictly lower priority than incoming;
+			// regular voice entries may evict any non-own Stage entry to avoid dropping calls).
+			let victim = self
 				.voice
 				.roster
 				.iter()
-				.map(RosterEntry::bytes)
-				.sum::<usize>()
-				+ entry.bytes()
-				> MAX_ROSTER_BYTES
-		{
-			self.disconnect_voice("Voice roster exceeds safe capacity; reconnect to refresh");
-			self.status = "Voice roster exceeds safe capacity; reconnect to refresh";
-			return false;
+				.enumerate()
+				.filter_map(|(idx, existing)| {
+					if !self.is_stage_channel(existing.channel) {
+						return None;
+					}
+					let rank = Self::stage_roster_eviction_rank(existing, own, active_channel);
+					(rank > incoming_rank).then_some((idx, rank))
+				})
+				.max_by_key(|&(_, rank)| rank)
+				.map(|(idx, _)| idx);
+			if let Some(idx) = victim {
+				let removed = self.voice.roster.remove(idx);
+				roster_bytes = roster_bytes.saturating_sub(removed.bytes());
+			} else if incoming_stage {
+				// Large Stages can exceed MAX_ROSTER occupants; omit lower-priority additions
+				// instead of disconnecting the active call while preserving memory bounds.
+				return true;
+			} else {
+				self.disconnect_voice("Voice roster exceeds safe capacity; reconnect to refresh");
+				self.status = "Voice roster exceeds safe capacity; reconnect to refresh";
+				return false;
+			}
 		}
 		self.voice.roster.push(entry);
 		true
@@ -1953,6 +2043,8 @@ impl ClientState {
 		self.voice.stage_pending = false;
 		self.voice.stage_request = 0;
 		self.voice.stage_ending = None;
+		self.voice.stage_write_target = None;
+		self.voice.stage_write_superseded = false;
 		self.voice.stage_error = None;
 		self.voice.preview = None;
 		self.voice.incoming = None;
@@ -3581,8 +3673,8 @@ mod tests {
 		assert!(!state.can_stream(Id(38)));
 		let Some(crate::Command::Stage(StageCommand::SelfVoiceState {
 			request: accept_req,
-			suppress: Some(false),
-			request_to_speak: None,
+			suppress: None,
+			request_to_speak: Some(false),
 			..
 		})) = state.accept_stage_invite(Id(38))
 		else {
@@ -3649,6 +3741,54 @@ mod tests {
 		assert!(!call.camera);
 		assert!(!state.can_speak(Id(38)));
 		assert!(!state.can_camera(Id(38)));
+
+		// Moving into an unknown Stage channel before its channel metadata arrives keeps
+		// suppression active when the Stage channel metadata later arrives.
+		state.apply_voice(Event::Moved {
+			from: Id(38),
+			channel: Id(39),
+			request,
+		});
+		assert!(state.voice.active.as_ref().unwrap().suppressed);
+		state.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(request),
+			channel: Some(Id(39)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: true,
+			request_to_speak: false,
+		});
+		state.apply(Envelope {
+			generation: state.generation,
+			event: CoreEvent::ChannelCreated(Channel {
+				id: Id(39),
+				guild: Some(Id(10)),
+				kind: 13,
+				name: "late-stage".into(),
+				user_limit: None,
+				bitrate: None,
+				slowmode: 0,
+				last_message: None,
+				parent_id: None,
+				position: 2,
+				recipients: vec![],
+				icon: None,
+				member_list_id: None,
+				tags: None,
+				message_count: None,
+			}),
+		});
+		assert!(state.voice.active.as_ref().unwrap().suppressed);
+		assert!(!state.can_speak(Id(39)));
 	}
 
 	#[test]
@@ -3816,6 +3956,66 @@ mod tests {
 				.any(|p| p.user == Id(8888) && p.request_to_speak),
 			"waiting hand-raiser must fill slot when speakers drop to audience"
 		);
+
+		// Filling the shared MAX_ROSTER (4096) with Stage audience members must keep the active
+		// call alive and within bounds instead of disconnecting voice.
+		let mut giant = stage_state(p::VIEW_CHANNEL | p::CONNECT);
+		let Some(crate::Command::Voice(Command::Join {
+			request: giant_req, ..
+		})) = giant.start_call(Id(38), false)
+		else {
+			panic!("expected stage join");
+		};
+		giant.apply_voice(Event::Progress {
+			channel: Id(38),
+			request: giant_req,
+			phase: Phase::Connected,
+		});
+		giant.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(giant_req),
+			channel: Some(Id(38)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: true,
+			request_to_speak: false,
+		});
+		for i in 0..(MAX_ROSTER as u64 + 10) {
+			giant.apply_voice(Event::State {
+				guild: Some(Id(10)),
+				member: None,
+				server_muted: false,
+				server_deafened: false,
+				request: None,
+				channel: Some(Id(38)),
+				user: Id(10_000 + i),
+				session: None,
+				negotiation_revision: None,
+				muted: false,
+				deafened: false,
+				video: false,
+				streaming: false,
+				suppressed: true,
+				request_to_speak: false,
+			});
+		}
+		assert_eq!(giant.voice.roster.len(), MAX_ROSTER);
+		assert_eq!(giant.voice.active.as_ref().unwrap().phase, Phase::Connected);
+		assert!(
+			giant
+				.voice
+				.roster
+				.iter()
+				.any(|r| r.participant.user == Id(1))
+		);
 	}
 
 	#[test]
@@ -3877,6 +4077,53 @@ mod tests {
 			})),
 		});
 		assert_eq!(state.voice.stage_instance(Id(38)), Some(&fresh));
+
+		// A newer Gateway topic update arriving while UpdateTopic is in flight supersedes the
+		// older REST response, and a pending End bound to an old instance ID preserves a new one.
+		let Some(crate::Command::Stage(StageCommand::UpdateTopic {
+			request: edit_req, ..
+		})) = state.update_stage_topic(Id(38), "My Edit".into())
+		else {
+			panic!("expected UpdateTopic command");
+		};
+		let gw_newer = model::StageInstance {
+			id: Id(501),
+			topic: "Gateway Newer Topic".into(),
+			..inst.clone()
+		};
+		state.apply_voice(Event::StageUpsert(gw_newer.clone()));
+		state.apply_voice(Event::StageActionResult {
+			request: edit_req,
+			result: Ok(Some(model::StageInstance {
+				id: Id(501),
+				topic: "My Edit".into(),
+				..inst.clone()
+			})),
+		});
+		assert!(!state.voice.stage_pending);
+		assert_eq!(state.voice.stage_instance(Id(38)), Some(&gw_newer));
+
+		let Some(crate::Command::Stage(StageCommand::End {
+			request: end_req, ..
+		})) = state.end_stage(Id(38))
+		else {
+			panic!("expected End command");
+		};
+		let replacement = model::StageInstance {
+			id: Id(502),
+			topic: "Replacement Stage".into(),
+			..inst.clone()
+		};
+		state.apply_voice(Event::StageDelete {
+			guild: Id(10),
+			channel: Id(38),
+		});
+		state.apply_voice(Event::StageUpsert(replacement.clone()));
+		state.apply_voice(Event::StageActionResult {
+			request: end_req,
+			result: Ok(None),
+		});
+		assert_eq!(state.voice.stage_instance(Id(38)), Some(&replacement));
 
 		state.apply_voice(Event::StageDelete {
 			guild: Id(10),
