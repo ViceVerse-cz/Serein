@@ -747,12 +747,13 @@ impl MediaLibrary {
 		if motion == Motion::Still {
 			slot.forget(motion, size);
 		}
-		if slot.wants_blur || slot.blurred.is_some() {
+		if slot.wants_blur && slot.blurred.is_none() {
 			slot.blurred = Some(ctx.load_texture(
 				"spoiler-blur",
 				blur_for_spoiler(&image),
 				egui::TextureOptions::LINEAR,
 			));
+			slot.wants_blur = false;
 		}
 		let texture = ctx.load_texture("service-image", image, egui::TextureOptions::LINEAR);
 		self.clock += 1;
@@ -1541,12 +1542,7 @@ impl Avatars {
 		};
 		let pass = ui.ctx().cumulative_pass_nr();
 		self.media.sweep(pass);
-		if let Some(blurred) = self
-			.media
-			.slots
-			.get(&source)
-			.and_then(|slot| slot.blurred.clone())
-		{
+		if let Some(blurred) = self.media.slot(&source).blurred.clone() {
 			paint_texture(ui, &blurred, rect, radius, cover, Color32::WHITE);
 			return true;
 		}
@@ -1564,12 +1560,7 @@ impl Avatars {
 		#[cfg(any(test, feature = "demo"))]
 		if demo {
 			self.media.accept_demo(ui.ctx(), &rendition);
-			if let Some(blurred) = self
-				.media
-				.slots
-				.get(&source)
-				.and_then(|slot| slot.blurred.clone())
-			{
+			if let Some(blurred) = self.media.slot(&source).blurred.clone() {
 				paint_texture(ui, &blurred, rect, radius, cover, Color32::WHITE);
 				return true;
 			}
@@ -1581,13 +1572,19 @@ impl Avatars {
 			Some(Attempt::Failed(at)) => now.saturating_duration_since(at) >= RETRY,
 			None => true,
 		};
-		if !demo && should_request && self.requests.len() < REQUESTS {
+		if !demo
+			&& (!self.viewport_pending.is_empty()
+				|| matches!(attempt, Some(Attempt::Pending))
+				|| should_request)
+		{
 			let key = rendition.key();
 			self.touch_viewport_pending(&key);
-			self.request_viewport_key(key);
-			self.media
-				.slot(&source)
-				.record(Motion::Still, size, Attempt::Pending);
+			if should_request && self.requests.len() < REQUESTS {
+				self.request_viewport_key(key);
+				self.media
+					.slot(&source)
+					.record(Motion::Still, size, Attempt::Pending);
+			}
 		}
 		false
 	}

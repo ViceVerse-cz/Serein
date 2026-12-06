@@ -2957,6 +2957,8 @@ impl TimelineView {
 				hide_blocked_messages: self.hide_blocked_messages,
 				hide_ignored_messages: self.hide_ignored_messages,
 				hide_server_tags: self.hide_server_tags,
+				spoiler_media_style: self.spoiler_media_style,
+				applied_spoiler_media_style: self.spoiler_media_style,
 				instant_scrolling: self.instant_scrolling,
 				suppressed_deleted_highlight: std::mem::take(
 					&mut self.suppressed_deleted_highlight,
@@ -4809,6 +4811,8 @@ impl TimelineView {
 															download: &mut self.download,
 															audio: &mut self.audio,
 															video: &mut self.video,
+															blur_spoilers: self.spoiler_media_style
+																== model::SpoilerMediaStyle::Blur,
 														},
 													)
 												});
@@ -11829,6 +11833,22 @@ mod tests {
 				.iter()
 				.all(|key| !key.starts_with("media:")),
 			"Hidden attachments must not request media in button mode; the visible author avatar is independent"
+		);
+		// Switching channels in Button mode must keep Button mode on the very first frame.
+		let previous_channel = state.selected;
+		state.selected = Some(Id(999));
+		render(&mut view, &mut state, &mut images);
+		assert_eq!(view.spoiler_media_style, model::SpoilerMediaStyle::Button);
+		state.selected = previous_channel;
+		let after_switch = render(&mut view, &mut state, &mut images);
+		assert_eq!(view.spoiler_media_style, model::SpoilerMediaStyle::Button);
+		assert!(after_switch.contains("Reveal spoiler media"));
+		assert!(
+			images
+				.take_requests()
+				.iter()
+				.all(|key| !key.starts_with("media:")),
+			"Switching channels in button mode must not leak a blur-mode media request"
 		);
 		// Blur mode (default): spoilered images render inline with a SPOILER pill, never leak
 		// their filename, never open the viewer before reveal, and request only a tiny blurred

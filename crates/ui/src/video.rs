@@ -43,10 +43,10 @@ pub enum VideoCommand {
 	Volume(f32),
 	Stop,
 }
-/// Decoded video poster frame and its tiny blurred spoiler variant.
+/// Decoded video poster frame and its optional tiny blurred spoiler variant.
 pub(crate) struct Poster {
 	texture: egui::TextureHandle,
-	blurred: egui::TextureHandle,
+	blurred: Option<egui::TextureHandle>,
 	bytes: usize,
 }
 pub struct VideoUi {
@@ -76,6 +76,8 @@ pub struct VideoUi {
 	poster_bytes: usize,
 	/// Attachments already asked (or answered) for a poster; no retry until eviction.
 	pub(crate) poster_seen: HashSet<Id>,
+	/// Video attachments that requested a blurred spoiler poster.
+	spoiler_posters: HashSet<Id>,
 	/// Idle attachments awaiting one decoded poster. Drained by the desktop each
 	/// frame through its own queue so poster work never consumes the single
 	/// playback command slot (and a later click cannot strand a request).
@@ -110,6 +112,7 @@ impl Default for VideoUi {
 			poster_order: VecDeque::new(),
 			poster_bytes: 0,
 			poster_seen: HashSet::new(),
+			spoiler_posters: HashSet::new(),
 			poster_queue: Vec::new(),
 			controls_focused: false,
 			position_shown: false,
@@ -306,7 +309,13 @@ impl VideoUi {
 			self.evict_poster(&oldest);
 		}
 		let image = egui::ColorImage::new([width, height], video_pixels(rgba).to_vec());
-		let blurred = crate::avatars::blur_for_spoiler(&image);
+		let blurred = self.spoiler_posters.contains(&id).then(|| {
+			ctx.load_texture(
+				"inline-video-poster-blur",
+				crate::avatars::blur_for_spoiler(&image),
+				egui::TextureOptions::LINEAR,
+			)
+		});
 		self.posters.insert(
 			id,
 			Poster {
@@ -315,11 +324,7 @@ impl VideoUi {
 					image,
 					egui::TextureOptions::LINEAR,
 				),
-				blurred: ctx.load_texture(
-					"inline-video-poster-blur",
-					blurred,
-					egui::TextureOptions::LINEAR,
-				),
+				blurred,
 				bytes,
 			},
 		);
@@ -334,6 +339,7 @@ impl VideoUi {
 			self.poster_bytes = self.poster_bytes.saturating_sub(poster.bytes);
 			self.poster_order.retain(|queued| queued != id);
 			self.poster_seen.remove(id);
+			self.spoiler_posters.remove(id);
 		}
 	}
 	/// Marks one cached poster as recently used so repeat views keep it.
@@ -360,17 +366,18 @@ impl VideoUi {
 		if ui.is_rect_visible(stage) {
 			let painter = ui.painter().with_clip_rect(stage);
 			painter.rect_filled(stage, CORNER, egui::Color32::BLACK);
-			if let Some(poster) = self.posters.get(&attachment.id) {
-				let poster_size = poster.blurred.resolution_vec2();
+			if let Some(blurred) = self
+				.posters
+				.get(&attachment.id)
+				.and_then(|poster| poster.blurred.as_ref())
+			{
+				let poster_size = blurred.resolution_vec2();
 				if poster_size.x > 0.0 && poster_size.y > 0.0 {
 					let scale = (stage.width() / poster_size.x).min(stage.height() / poster_size.y);
 					let rect = egui::Rect::from_center_size(stage.center(), poster_size * scale);
-					egui::Image::new(egui::load::SizedTexture::new(
-						poster.blurred.id(),
-						rect.size(),
-					))
-					.corner_radius(CORNER)
-					.paint_at(ui, rect);
+					egui::Image::new(egui::load::SizedTexture::new(blurred.id(), rect.size()))
+						.corner_radius(CORNER)
+						.paint_at(ui, rect);
 					self.touch_poster(&attachment.id);
 				}
 			} else if !self.poster_seen.contains(&attachment.id)
@@ -381,6 +388,11 @@ impl VideoUi {
 					.iter()
 					.any(|queued| queued.id == attachment.id)
 			{
+				if self.spoiler_posters.len() >= POSTER_SEEN_MAX {
+					let posters = &self.posters;
+					self.spoiler_posters.retain(|id| posters.contains_key(id));
+				}
+				self.spoiler_posters.insert(attachment.id);
 				self.poster_queue.push(attachment.clone());
 			}
 			crate::attachments::paint_spoiler_overlay(
