@@ -327,6 +327,7 @@ attachments-open-original-open-original = Mở bản gốc…
 attachments-mark-spoiler = Đánh dấu tệp đính kèm là nội dung tiết lộ
 attachments-remove-spoiler = Bỏ đánh dấu nội dung tiết lộ
 attachments-spoiler-label = Nội dung tiết lộ
+attachments-reveal-spoiler-hint = Nhấp để hiện nội dung ẩn
 attachments-pending-card-remove-attachment = Xóa tệp đính kèm
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Không thể xem trước kích thước đầy đủ
@@ -2375,6 +2376,8 @@ reading-chat-reading-settings-hide-image-and-gif-links = Ẩn liên kết hình 
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Ẩn các liên kết độc lập khi bản xem trước hình ảnh hoặc GIF của chúng được hiển thị.
 # Context: chat_reading_settings
+reading-chat-reading-settings-blur-spoiler-media = Làm mờ ảnh và video ẩn
+reading-chat-reading-settings-blur-spoiler-media-description = Hiển thị ảnh và video đánh dấu spoiler dưới dạng bản xem trước bị làm mờ thay vì nút hiện.
 reading-chat-reading-settings-hide-blocked-messages = Ẩn tin nhắn của người dùng bị chặn
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages-description = Theo mặc định, tin nhắn của người dùng bị chặn được thu gọn thành một hàng "Tin nhắn bị chặn". Bật tùy chọn này để xóa hẳn các hàng đó trên thiết bị này. Tin nhắn vẫn ở trên Discord và trạng thái chưa đọc/đã đọc không thay đổi.

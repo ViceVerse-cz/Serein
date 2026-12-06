@@ -327,6 +327,7 @@ attachments-open-original-open-original = 打开原始文件…
 attachments-mark-spoiler = 将附件标记为剧透
 attachments-remove-spoiler = 取消附件剧透标记
 attachments-spoiler-label = 剧透
+attachments-reveal-spoiler-hint = 点击显示剧透内容
 attachments-pending-card-remove-attachment = 移除附件
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = 无法显示原尺寸预览
@@ -2336,6 +2337,8 @@ reading-chat-reading-settings-confirm-before-opening-links = 开启链接前先�
 reading-chat-reading-settings-hide-image-and-gif-links = 隐藏图片与 GIF 链接
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = 已显示图片或 GIF 预览时，隐藏独立链接。
+reading-chat-reading-settings-blur-spoiler-media = 模糊显示剧透媒体
+reading-chat-reading-settings-blur-spoiler-media-description = 将标记为剧透的图片和视频显示为模糊预览，而不是隐藏在显示按钮后。
 reading-chat-reading-settings-hide-blocked-messages = 隐藏已屏蔽用户的消息
 reading-chat-reading-settings-hide-blocked-messages-description = 默认情况下，已屏蔽用户的消息会折叠为一行“已屏蔽的消息”。开启后，此设备上将完全移除这些行。消息仍保留在 Discord 上，已读/未读状态也不会改变。
 reading-chat-reading-settings-hide-ignored-messages = 同时隐藏已忽略用户的消息

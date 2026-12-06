@@ -1174,6 +1174,7 @@ fn show_media(
 			demo,
 			&mut surface,
 			card_surface,
+			None,
 		);
 		surface.finish(ui);
 		if *media_ui.viewing != previous_view

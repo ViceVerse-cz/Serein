@@ -43,6 +43,12 @@ pub enum VideoCommand {
 	Volume(f32),
 	Stop,
 }
+/// Decoded video poster frame and its tiny blurred spoiler variant.
+pub(crate) struct Poster {
+	texture: egui::TextureHandle,
+	blurred: egui::TextureHandle,
+	bytes: usize,
+}
 pub struct VideoUi {
 	pub active: Option<(Id, Id, Attachment)>,
 	pub state: VideoState,
@@ -63,7 +69,7 @@ pub struct VideoUi {
 	shade: Option<egui::TextureHandle>,
 	/// Decoded first frames by attachment id, painted on idle stages instead of
 	/// black. Byte-bounded below; Discord ships no video placeholders to reuse.
-	pub(crate) posters: HashMap<Id, (egui::TextureHandle, usize)>,
+	pub(crate) posters: HashMap<Id, Poster>,
 	/// Oldest-first poster insertion order for budget eviction.
 	poster_order: VecDeque<Id>,
 	/// Live poster bytes against [`POSTER_BUDGET`].
@@ -300,12 +306,22 @@ impl VideoUi {
 			self.evict_poster(&oldest);
 		}
 		let image = egui::ColorImage::new([width, height], video_pixels(rgba).to_vec());
+		let blurred = crate::avatars::blur_for_spoiler(&image);
 		self.posters.insert(
 			id,
-			(
-				ctx.load_texture("inline-video-poster", image, egui::TextureOptions::LINEAR),
+			Poster {
+				texture: ctx.load_texture(
+					"inline-video-poster",
+					image,
+					egui::TextureOptions::LINEAR,
+				),
+				blurred: ctx.load_texture(
+					"inline-video-poster-blur",
+					blurred,
+					egui::TextureOptions::LINEAR,
+				),
 				bytes,
-			),
+			},
 		);
 		self.poster_order.push_back(id);
 		self.poster_bytes += bytes;
@@ -314,8 +330,8 @@ impl VideoUi {
 	}
 	/// Drops one cached poster and its retry guard, freeing its budget share.
 	fn evict_poster(&mut self, id: &Id) {
-		if let Some((_, bytes)) = self.posters.remove(id) {
-			self.poster_bytes = self.poster_bytes.saturating_sub(bytes);
+		if let Some(poster) = self.posters.remove(id) {
+			self.poster_bytes = self.poster_bytes.saturating_sub(poster.bytes);
 			self.poster_order.retain(|queued| queued != id);
 			self.poster_seen.remove(id);
 		}
@@ -334,6 +350,53 @@ impl VideoUi {
 			self.poster_seen.retain(|seen| posters.contains_key(seen));
 		}
 		self.poster_seen.insert(id);
+	}
+	/// Shows a concealed spoiler video at its normal stage size with a blurred poster
+	/// and click-to-reveal overlay, without exposing playback controls or starting decode.
+	pub fn show_spoiler(&mut self, ui: &mut egui::Ui, attachment: &Attachment) -> egui::Response {
+		let width = ui.available_width().clamp(1.0, MAX_WIDTH);
+		let size = stage_size(attachment, width);
+		let (stage, response) = ui.allocate_exact_size(size, egui::Sense::click());
+		if ui.is_rect_visible(stage) {
+			let painter = ui.painter().with_clip_rect(stage);
+			painter.rect_filled(stage, CORNER, egui::Color32::BLACK);
+			if let Some(poster) = self.posters.get(&attachment.id) {
+				let poster_size = poster.blurred.resolution_vec2();
+				if poster_size.x > 0.0 && poster_size.y > 0.0 {
+					let scale = (stage.width() / poster_size.x).min(stage.height() / poster_size.y);
+					let rect = egui::Rect::from_center_size(stage.center(), poster_size * scale);
+					egui::Image::new(egui::load::SizedTexture::new(
+						poster.blurred.id(),
+						rect.size(),
+					))
+					.corner_radius(CORNER)
+					.paint_at(ui, rect);
+					self.touch_poster(&attachment.id);
+				}
+			} else if !self.poster_seen.contains(&attachment.id)
+				&& attachment.size > 0
+				&& attachment.size <= 100 * 1024 * 1024
+				&& !self
+					.poster_queue
+					.iter()
+					.any(|queued| queued.id == attachment.id)
+			{
+				self.poster_queue.push(attachment.clone());
+			}
+			crate::attachments::paint_spoiler_overlay(
+				ui,
+				stage,
+				CORNER,
+				response.hovered() || response.has_focus(),
+			);
+		}
+		let hint = crate::i18n::translate("attachments-reveal-spoiler-hint");
+		response.widget_info(|| {
+			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), hint.clone())
+		});
+		response
+			.on_hover_cursor(egui::CursorIcon::PointingHand)
+			.on_hover_text(hint)
 	}
 	pub fn show(
 		&mut self,
@@ -383,17 +446,20 @@ impl VideoUi {
 		let painter = ui.painter().with_clip_rect(stage);
 		painter.rect_filled(stage, CORNER, egui::Color32::BLACK);
 		if self.texture.as_ref().filter(|_| active).is_none() {
-			if let Some((poster, _)) = self.posters.get(&attachment.id) {
-				let size = poster.resolution_vec2();
+			if let Some(poster) = self.posters.get(&attachment.id) {
+				let size = poster.texture.resolution_vec2();
 				if size.x > 0.0 && size.y > 0.0 {
 					// Contain, like playback: the decoded aspect can differ
 					// from the attachment metadata, and cover would paint
 					// outside the allocated stage over nearby content.
 					let scale = (stage.width() / size.x).min(stage.height() / size.y);
 					let rect = egui::Rect::from_center_size(stage.center(), size * scale);
-					egui::Image::new(egui::load::SizedTexture::new(poster.id(), rect.size()))
-						.corner_radius(CORNER)
-						.paint_at(ui, rect);
+					egui::Image::new(egui::load::SizedTexture::new(
+						poster.texture.id(),
+						rect.size(),
+					))
+					.corner_radius(CORNER)
+					.paint_at(ui, rect);
 					self.touch_poster(&attachment.id);
 				}
 			} else if state == VideoState::Idle

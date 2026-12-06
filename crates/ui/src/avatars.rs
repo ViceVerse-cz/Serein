@@ -11,7 +11,7 @@ use std::{
 	time::{Duration, Instant},
 };
 
-pub(crate) use media::{Quality, Surface};
+pub(crate) use media::{Quality, Surface, blur_for_spoiler};
 
 pub type GifFrames = Vec<(Duration, std::sync::Arc<ColorImage>)>;
 const ANIMATIONS: usize = 128;
