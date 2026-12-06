@@ -2149,6 +2149,7 @@ impl Desktop {
 				client_core::network_bypass::publish(
 					client_core::network_bypass::Route::Unavailable,
 					false,
+					None,
 				);
 			}
 		}

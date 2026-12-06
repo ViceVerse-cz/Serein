@@ -302,6 +302,26 @@ For both Go Live sending and viewing, UDP discovery retries on the same socket
 at most once per second while waiting for a reply. The handshake retains its
 eight-second discovery deadline.
 
+## Voice media through a SOCKS5 proxy (December 7, 2026)
+
+When Settings > Network routes Serein through a SOCKS5 proxy (Custom Proxy or
+Cloudflare WARP), voice and stream media now follow it. The TCP paths had taken
+the loopback relay's HTTP CONNECT tunnels since #1287, but those cannot carry
+UDP, so RTP and DTLS stayed direct and still exposed the local address.
+
+The media path now opens its own RFC 1928 UDP ASSOCIATE association with the
+same proxy and credentials, naming the voice server's endpoint so restrictive
+relays can limit the association to Discord. Datagrams carry the standard SOCKS5
+UDP header and are de-framed on receive; the TCP control connection is held open
+for the association's lifetime, and dropping it releases the association.
+
+A proxy whose relay rejects UDP ASSOCIATE (reply code 7) fails the call with an
+explicit error instead of silently leaking a direct path, matching the routing
+rule that a proxy mode must not fall back to direct dialing. HTTP(S) proxies and
+the DPI bypass cannot carry UDP at all, so those routes keep binding media
+directly, exactly as before. Switching settings mid-call keeps the association a
+call already holds, like every other established connection.
+
 ## Stream lag and viewer timeouts (October 3, 2026)
 
 Discord identifies error 2012 as a [video viewer timeout](https://support.discord.com/hc/en-us/articles/30952914470807-Discord-Audio-and-Video-Error-Codes-Troubleshooting-Guide),
