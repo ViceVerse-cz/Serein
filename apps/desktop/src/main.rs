@@ -683,6 +683,48 @@ fn demo_accent() -> Option<[u8; 3]> {
 		.flatten()
 		.map(|value| [(value >> 16) as u8, (value >> 8) as u8, value as u8])
 }
+/// `--demo-plugin-interface`: a synthetic layout a granted `interface_ui` plugin could return
+/// over the fixture, a server tree beside its chat window above the native control row. No
+/// plugin runs; the rows are inert.
+#[cfg(feature = "demo")]
+fn demo_plugin_interface() -> ui::PluginInterface {
+	use ::extensions::{
+		InterfaceControl, InterfaceIcon, InterfaceNode, InterfaceUi, InterfaceWindow,
+	};
+	let row = |id: &str, indent, icon, text: &str| InterfaceNode {
+		id: id.into(),
+		indent,
+		icon: Some(icon),
+		text: text.into(),
+		badge: None,
+		emphasis: indent == 0,
+		selected: id == "channel:20",
+		tint: None,
+		native: None,
+	};
+	ui::PluginInterface {
+		plugin: "demo-interface".into(),
+		tree: InterfaceUi {
+			nodes: vec![
+				row("server:10", 0, InterfaceIcon::Server, "Synthetic workspace"),
+				row("channel:20", 1, InterfaceIcon::Hash, "getting-started"),
+				row("channel:21", 1, InterfaceIcon::Hash, "long-form"),
+				row("channel:26", 1, InterfaceIcon::Hash, "ideas"),
+				row("channel:25", 1, InterfaceIcon::Speaker, "hangout"),
+			],
+			window: Some(InterfaceWindow::Chat {
+				channel_id: "20".into(),
+			}),
+			controls: vec![
+				InterfaceControl::Mute,
+				InterfaceControl::Deafen,
+				InterfaceControl::Friends,
+				InterfaceControl::Settings,
+			],
+			..Default::default()
+		},
+	}
+}
 /// Offline updater flow and settings rendering; never opens an account or installs a package.
 #[cfg(feature = "demo")]
 fn demo_check_updates() {
@@ -2327,6 +2369,10 @@ impl Desktop {
 			}) {
 			// `--demo-settings` or `--demo-settings=account` etc.
 			messaging.preview_settings(&page);
+		}
+		#[cfg(feature = "demo")]
+		if demo && std::env::args().any(|arg| arg == "--demo-plugin-interface") {
+			messaging.set_plugin_interface(Some(demo_plugin_interface()));
 		}
 		#[cfg(feature = "demo")]
 		if let Some(color) = demo_accent() {
