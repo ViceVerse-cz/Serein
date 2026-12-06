@@ -1,6 +1,25 @@
 # Discord compatibility — checked 2026-09-10
 
-## Composer spell checking (November 10, 2026)
+## Saved startup copy (December 4, 2026)
+
+**Unofficial; recorded official-client traffic and offline checks only. Serein has not been
+run against Discord with this change.** Discord's native client (Phoenix) shows a local SQLite
+copy of the account before its Gateway connects (binary strings only, unverified). The owner's
+official macOS client was recorded across two reloads and two full relaunches: every connect
+sent opcode 2 Identify with `client_state: {"guild_versions": {}}` and no other keys, never a
+RESUME, and received a full READY of about 2.6 MB each time (all guilds `data_mode: "full"`,
+version as a top-level integer). The partial-guild path (`guild_versions`, `partial_updates`,
+`initial_guild_id`) exists only in web-bundle code that desktop does not use, so Serein keeps
+sending an empty `guild_versions` and a fresh Identify on every launch.
+
+- Serein now shows the account's last known navigation from local storage while connecting
+  (see the storage policy). Nothing about it is sent; the live READY replaces it.
+- A restored login reads its account ID from the token's first segment (unofficial layout)
+  to pick that copy and the remembered status. With a remembered status, Identify is sent
+  without first waiting for the settings read, as account switching already did; the desktop
+  client also identifies from its early fast-connect script before its main bundle loads.
+  READY still decides the account; the hint never checks it.
+
 
 Discord's desktop client inherits Chromium's spell checker. It underlines misspelled words,
 and the text menu offers corrections, "Add to Dictionary", a switch and the checked
@@ -2855,38 +2874,12 @@ parameters, invalid origins/IDs and oversized metadata/files remain rejected.
 Offline regression tests cover admission only. Actual decoding and the issue's
 separate high-CPU playback report remain unverified and are not fixed here.
 
-## Optional REST API proxy plugin (preview)
+## Network routing
 
-The API Proxy community plugin can select an HTTP/HTTPS CONNECT proxy
-for Serein's Discord REST requests, including native account validation, Gateway
-URL discovery and public application metadata. It is a connection-scoped plugin:
-its narrow grant allows configuration before sign-in and exposes no account data,
-Discord credentials, sockets or general network API to WebAssembly.
-
-Manual URL mode preserves destination TLS validation and never retries directly if
-the proxy fails. Automatic mode uses the process proxy environment and `NO_PROXY`;
-it is not OS PAC discovery. Proxy credentials in URLs are rejected and must not be
-stored in plugin data. Configuration changes replace the REST pool for subsequent
-requests; a request already started finishes on its previous route.
-
-The message Gateway WebSocket, voice signaling/media, calls, screen sharing,
-CDN downloads/uploads, updater, extension catalog and login/verification webviews
-remain on their existing routes. This REST-only plugin does not make Discord fully
-reachable where those endpoints are also blocked. Owner-controlled live use and
-cross-platform proxy interoperability remain unverified.
-
-HTTP Basic proxy authentication uses the host-managed Proxy authentication section
-in the plugin panel. Apply the manual URL first, then Save credentials. Only credentials
-for the exact normalized proxy origin are attached to its HTTP/CONNECT requests.
-Credentials are bounded, masked, excluded from Wasm/plugin storage and persisted only
-in the OS credential store. Remove saved credentials explicitly to erase them; Direct
-and plugin disable stop using them but retain the OS entry. Automatic mode still rejects
-credential-bearing environment URLs. Live authentication remains unverified.
-
-HTTP Basic credentials on an HTTP proxy cross an unencrypted proxy connection,
-even when Discord destination TLS is preserved. The credential form displays
-this warning for HTTP endpoints; HTTPS proxies encrypt the proxy connection.
-
+The former API Proxy extension capability has been removed; installed copies can no
+longer route traffic. Proxy and DPI-bypass routing are a native device-local setting
+under Settings > Network; proxy credentials stay in the OS credential store under the
+existing `<account>.api-proxy` entry. Live proxy interoperability remains unverified.
 
 ## Native polls (September 30, 2026)
 

@@ -704,7 +704,6 @@ struct PreviewImage {
 }
 #[derive(Default)]
 pub struct ExtensionUi {
-	pub proxy_auth: crate::proxy_auth::Form,
 	pub active_theme: Option<String>,
 	pub entries: Vec<ExtensionEntry>,
 	/// The plugin whose settings dialog is open.
@@ -4053,12 +4052,10 @@ impl ExtensionUi {
 			}
 		}
 		let Some(mut result) = self.result.take() else {
-			self.proxy_auth.clear_draft();
 			self.settings_shell(ctx, state);
 			return None;
 		};
 		if !result.context.is_current(state) {
-			self.proxy_auth.clear_draft();
 			self.notify(
 				design::Level::Warning,
 				"Result discarded because the conversation or draft changed.",
@@ -4081,13 +4078,6 @@ impl ExtensionUi {
 					.capabilities
 					.contains(&Capability::RichPresence)
 		});
-		let proxy = self.entries.iter().any(|entry| {
-			entry.manifest.id == result.id
-				&& entry.manifest.capabilities.contains(&Capability::ApiProxy)
-		});
-		if !proxy {
-			self.proxy_auth.clear_draft();
-		}
 		let mut close = false;
 		// Inside a plugin's settings dialog the same panel renders with its pages as tabs and
 		// Serein's own placement option below.
@@ -4174,14 +4164,6 @@ impl ExtensionUi {
 					return;
 				}
 				render_elements(ui, &result.output.panel, &mut result.values, &mut action);
-				if proxy {
-					ui.separator();
-					self.proxy_auth.show(
-						ui,
-						result.values.get("url").map_or("", String::as_str),
-						result.values.get("mode").is_some_and(|mode| mode == "URL"),
-					);
-				}
 				if settings.is_some() && groupable {
 					self.placement_section(ui, &colors, &result.id);
 				}
@@ -4249,13 +4231,10 @@ impl ExtensionUi {
 		if let Some(page) = settings {
 			if close || response.close {
 				self.settings_view = None;
-				self.proxy_auth.clear_draft();
 			} else if let Some(choice) = page_choice {
-				self.proxy_auth.clear_draft();
 				self.load_settings_page(ctx, state, choice);
 			} else if applied {
 				// An applied change reloads the page so it shows what is now in effect.
-				self.proxy_auth.clear_draft();
 				if let Some(page) = page {
 					self.load_settings_page(ctx, state, page);
 				}
@@ -4266,8 +4245,6 @@ impl ExtensionUi {
 		}
 		if !close && !response.close && !applied {
 			self.result = Some(result);
-		} else {
-			self.proxy_auth.clear_draft();
 		}
 		confirmed
 	}
@@ -5059,10 +5036,7 @@ fn plugin_tags(manifest: &Manifest) -> Vec<&'static str> {
 			]),
 		),
 		("extensions-ui-tag-activity", has(&[C::RichPresence])),
-		(
-			"extensions-ui-tag-network",
-			has(&[C::ApiProxy, C::ExternalNavigation]),
-		),
+		("extensions-ui-tag-network", has(&[C::ExternalNavigation])),
 		(
 			"extensions-ui-tag-menus",
 			has(&[C::ContextMenus]) || surface(Surface::is_context_menu),
@@ -5115,9 +5089,6 @@ fn detail_section(
 /// User-facing description of what granting a capability allows.
 fn capability_label(capability: Capability) -> &'static str {
 	match capability {
-		Capability::ApiProxy => {
-			"Route the Discord REST API through a proxy across accounts (not calls or media)"
-		}
 		Capability::RichPresence => "Publish custom activity while activity sharing is enabled",
 		Capability::ImageSharing => "Enable explicit emoji and sticker image attachment selection",
 		Capability::Appearance => "Customize app colors, typography and control styling",

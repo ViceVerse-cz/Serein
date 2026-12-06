@@ -124,6 +124,8 @@ impl State {
 		self.close_after_show = true;
 		self.show(ctx);
 	}
+	/// Clears a pending quit; the app no longer cancels one, `tools/tray-debug` resets with it.
+	#[allow(dead_code)]
 	pub fn cancel_quit(&mut self) {
 		self.exiting = false;
 		self.close_after_show = false;

@@ -686,7 +686,7 @@ pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
 	})
 }
 
-fn copy_link(ui: &mut egui::Ui, url: &str) {
+pub(crate) fn copy_link(ui: &mut egui::Ui, url: &str) {
 	if ui
 		.button(crate::i18n::translate("attachments-media-menu-copy-link"))
 		.clicked()

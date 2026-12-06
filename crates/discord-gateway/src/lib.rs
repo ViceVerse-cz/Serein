@@ -2234,6 +2234,7 @@ async fn run_session(
 											.filter(|token| token.expose() != secret.expose());
 										let permissions = envelope.permissions().map_err(|_| diagnosed(emit, Failure::ProtocolAt("Gateway login: invalid permission metadata"), ready::diagnose(packet.d.get().as_bytes())))?;
 										let gates = envelope.onboarding();
+										let account_gate = envelope.user.account_gate();
 										let guild_presences = envelope.guild_presences();
 										let (mut ready, mut warnings) = envelope.navigation().map_err(|_| diagnosed(emit, Failure::ProtocolAt("Gateway login: invalid READY guild or channel metadata"), ready::diagnose(packet.d.get().as_bytes())))?;
 										owner_id=Some(ready.user.id);
@@ -2304,6 +2305,7 @@ async fn run_session(
 										was_ready = true;
 										*established = true;
 										emit(Event::Onboarding(client_core::onboarding::Event::Gates { snapshot: true, gates }))?;
+										emit(Event::Onboarding(client_core::onboarding::Event::Account(account_gate)))?;
 
 										let nicknames = ready.relationships.as_ref().map(|s| s.nicknames());
 										let spam_requests = ready.relationships.as_ref().map(|s| s.spam_incoming_ids());
@@ -2323,6 +2325,9 @@ async fn run_session(
 										// After Startup, like the direct bootstrap: a full batch flushed earlier would be dropped.
 										for presences in guild_presences { shared_presence.friends(presences, Instant::now(), &emit)?; }
 										if let Some(guilds) = ready.merged_presences.as_ref().and_then(|m| m.guilds.as_deref()) { shared_presence.guilds(guilds, Instant::now(), &emit)?; }
+										// READY's statuses replace the ones shown before it at once, not a batch later.
+										if let Some(event) = direct_presence.take() { emit(event)?; }
+										if let Some(event) = shared_presence.take() { emit(event)?; }
 										if !participants.is_empty() { emit(Event::Voice(client_core::voice::Event::Snapshot { partial: false, guild: None, participants }))?; }
 										state.failures = 0;
 										ready_at = Some(Instant::now());
@@ -2349,6 +2354,9 @@ async fn run_session(
 										if let Some(guilds) = extra.merged_presences.as_ref().and_then(|m| m.guilds.as_deref()) {
 											shared_presence.guilds(guilds, Instant::now(), &emit)?;
 										}
+										if let Some(event) = direct_presence.take() { emit(event)?; }
+										if let Some(event) = shared_presence.take() { emit(event)?; }
+										emit(Event::PresenceBootstrapped)?;
 										direct_presence.bootstrap_users.clear();
 										shared_presence.bootstrap_users.clear();
 										if let Some(owner)=owner_id {
@@ -2461,6 +2469,7 @@ async fn run_session(
 									"USER_UPDATE" => {
 										let user: discord_protocol::UserDto = decode(packet.d.get().as_bytes()).map_err(|_| Failure::ProtocolAt("Invalid user update"))?;
 										emit(Event::StickerEntitlement { user: user.id, premium_type: user.premium_type.clone() })?;
+										emit(Event::Onboarding(client_core::onboarding::Event::Account(user.account_gate())))?;
 										let profile = discord_protocol::relationships::friend(user).map_err(|_| Failure::ProtocolAt("Invalid user update"))?;
 										emit(Event::UserAction(client_core::user_actions::Event::FriendProfile(profile)))?;
 									}
@@ -3571,6 +3580,11 @@ mod tests {
 								assert!(snapshot);
 								assert!(gates.is_empty());
 								"onboarding"
+							}
+							// The synthetic READY user names neither, so both stay unknown.
+							Event::Onboarding(client_core::onboarding::Event::Account(account)) => {
+								assert_eq!(account, Default::default());
+								return Ok(());
 							}
 							Event::UserAction(client_core::user_actions::Event::FriendsSince {
 								entries,

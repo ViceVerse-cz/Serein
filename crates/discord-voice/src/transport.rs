@@ -58,7 +58,11 @@ fn negotiation_timeout(
 }
 
 fn endpoint(raw: &str) -> Result<String, &'static str> {
-	if raw.len() > 256
+	let raw = raw.trim();
+	let raw = raw.strip_prefix("wss://").unwrap_or(raw);
+	let raw = raw.strip_suffix('/').unwrap_or(raw);
+	if raw.is_empty()
+		|| raw.len() > 256
 		|| raw.contains('/')
 		|| raw.contains('@')
 		|| raw.contains('?')
@@ -2838,7 +2842,12 @@ mod tests {
 	#[test]
 	fn validated_endpoints_discovery_and_real_opus() {
 		assert!(endpoint("voice-1.discord.media:443").is_ok());
+		assert_eq!(
+			endpoint("wss://voice-1.discord.media:443/").as_deref(),
+			Ok("wss://voice-1.discord.media/?v=8")
+		);
 		for bad in [
+			"",
 			"127.0.0.1",
 			"voice.discord.media.evil.test",
 			"voice.discord.media/path",

@@ -54,6 +54,7 @@ dependencies = [
  "getrandom",
  "iana-time-zone",
  "model",
+ "serde",
  "session-cache",
  "sys-locale",
  "thiserror",

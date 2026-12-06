@@ -18,8 +18,10 @@ pub use keybinds::{CustomBinding, KeyChord, KeybindAction, Keybinds};
 pub mod forum;
 pub mod gifs;
 mod graphics;
+pub mod network_bypass;
 pub mod threads;
 pub use graphics::{GpuPreference, GraphicsApi};
+pub use network_bypass::{NetworkBypass, NetworkBypassMode};
 mod time_format;
 pub use time_format::TimeFormat;
 pub mod guild_folders;
@@ -332,7 +334,7 @@ impl InvitePreview {
 			+ self.voice_channel.as_ref().map_or(0, String::capacity)
 	}
 }
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Guild {
 	/// Service default: 0 = all messages, 1 = mentions; absent/invalid stays unknown.
 	pub default_message_notifications: Option<u8>,
@@ -375,7 +377,7 @@ pub struct GuildPatch {
 	pub icon: Patch<String>,
 	pub banner: Patch<String>,
 }
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channel {
 	/// Group DM icon hash; absent for groups using the default icon.
 	pub icon: Option<String>,

@@ -11,6 +11,8 @@ pub mod game_mentions;
 pub mod gifs;
 pub mod guild_creation;
 pub mod guild_folders;
+#[cfg(feature = "transport")]
+pub mod network_bypass;
 pub mod permissions;
 pub mod stickers;
 pub use permissions::ChannelAccess;
@@ -45,6 +47,7 @@ pub mod server_integrations;
 pub mod server_roles;
 pub mod server_settings;
 pub mod slowmode;
+pub mod startup_cache;
 pub mod thread_previews;
 mod thread_starter;
 mod threads;
@@ -404,6 +407,7 @@ impl Startup {
 			data: self,
 			permissions,
 			bytes,
+			cached: false,
 		})
 	}
 	/// Bytes retained by this event for the bounded capacity budget.
@@ -427,6 +431,8 @@ pub struct PreparedStartup {
 	data: Startup,
 	permissions: permissions::Permissions,
 	bytes: usize,
+	/// Read from the local startup copy rather than received from the Gateway.
+	cached: bool,
 }
 impl PreparedStartup {
 	pub fn data(&self) -> &Startup {
@@ -679,6 +685,9 @@ pub enum Event {
 	DirectPresence(Vec<presence::Update>),
 	/// Guild-scoped presence for DM recipients who are not friends.
 	SharedGuildPresence(Vec<presence::Update>),
+	/// READY and its supplement delivered every direct and shared presence they carry; anyone
+	/// still shown from the startup copy without one is offline.
+	PresenceBootstrapped,
 	MemberPresence {
 		guild: Id,
 		channel: Id,
@@ -949,6 +958,10 @@ pub struct State {
 	pub history_pending: bool,
 	pub older_exhausted: bool,
 	pub gateway_connected: bool,
+	/// The account shown came from the local startup copy and awaits its live READY.
+	pub cached_startup: bool,
+	/// Statuses shown from the startup copy that no live presence has confirmed yet.
+	pub saved_presences: BTreeSet<Id>,
 	pub revision: u64,
 	pub demo: bool,
 	#[doc(hidden)]
@@ -1180,6 +1193,8 @@ impl Default for State {
 			history_pending: false,
 			older_exhausted: false,
 			gateway_connected: false,
+			cached_startup: false,
+			saved_presences: BTreeSet::new(),
 			revision: 0,
 			demo: false,
 			trail: Trail::default(),
@@ -1276,6 +1291,16 @@ impl State {
 		index.get(&id).and_then(|index| self.guilds.get(*index))
 	}
 
+	/// READY named another account than the saved copy on screen. Nothing was sent for the
+	/// copy, so leave its conversation and let READY replace the rest as a first start.
+	fn forget_cached_startup(&mut self) {
+		if self.selected.is_some() {
+			self.arrived_home();
+		}
+		self.timeline.clear();
+		self.user = None;
+		self.cached_startup = false;
+	}
 	pub fn logout(&mut self) {
 		let generation = self.generation.wrapping_add(1);
 		*self = Self {
@@ -2771,6 +2796,27 @@ impl State {
 				self.status = "Account startup exceeds safe capacity";
 				return;
 			}
+			let cached = startup.cached;
+			if cached
+				&& (self.auth != auth::AuthState::Authenticating
+					|| self.user.is_some()
+					|| self.cached_startup)
+			{
+				// Only a session still waiting for its first READY may show the saved copy.
+				return;
+			}
+			if !cached
+				&& self.cached_startup
+				&& self
+					.user
+					.as_ref()
+					.is_some_and(|shown| shown.id != startup.user.id)
+			{
+				self.forget_cached_startup();
+			}
+			// The live READY's own relationship, gate and presence events follow it; until they
+			// arrive, the saved ones stay on screen instead of flashing empty.
+			let carried = (!cached && self.cached_startup).then(|| self.saved_account_state());
 			let PreparedStartup {
 				data,
 				permissions: prepared,
@@ -2812,6 +2858,16 @@ impl State {
 			}
 			let _ =
 				self.apply_notification_preferences(notifications::Event::Presence(session_dnd));
+			self.cached_startup = cached;
+			if let Some(carried) = carried {
+				self.restore_saved_account_state(carried);
+			}
+			if cached {
+				// Shown, not connected: actions that need the Gateway stay blocked until READY.
+				self.gateway_connected = false;
+				self.status = "Connecting to Discord…";
+				return;
+			}
 			self.apply(Envelope {
 				generation: envelope.generation,
 				event: Event::StartupWarnings(warnings),
@@ -2872,6 +2928,10 @@ impl State {
 			} else {
 				self.direct_presence_lossy = true;
 			}
+			return;
+		}
+		if matches!(envelope.event, Event::PresenceBootstrapped) {
+			self.settle_saved_presences();
 			return;
 		}
 		if let Event::SharedGuildPresence(updates) = &envelope.event {
@@ -3616,6 +3676,7 @@ impl State {
 			Event::MemberPresence { .. }
 			| Event::DirectPresence(_)
 			| Event::SharedGuildPresence(_)
+			| Event::PresenceBootstrapped
 			| Event::TypingSent(_) => {
 				unreachable!("presence handled before timeline revision")
 			}
