@@ -1583,7 +1583,8 @@ pub fn code_demo_state() -> State {
 	state
 }
 
-/// Offline video attachment. Desktop substitutes its generated MOV fixture only in --demo.
+/// Offline video attachment and video link embed. Desktop substitutes its generated MOV
+/// fixture for both only in --demo.
 pub fn video_demo_state() -> State {
 	let mut state = chat_demo_state();
 	state.timeline.clear();
