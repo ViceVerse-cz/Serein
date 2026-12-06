@@ -65,6 +65,7 @@ fn link(
 	if let Some(target) = target {
 		response
 			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, ui.is_enabled(), label));
+		response.context_menu(|ui| crate::markdown::copy_link(ui, &target));
 		if response
 			.on_hover_text(crate::i18n::translate("embeds-link-open-link"))
 			.clicked()
@@ -1210,6 +1211,8 @@ pub fn show(
 												url,
 											)
 										});
+										response
+											.context_menu(|ui| crate::markdown::copy_link(ui, url));
 										if response
 											.on_hover_text(url)
 											.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1704,7 +1707,7 @@ mod tests {
 	}
 
 	#[test]
-	fn untitled_card_source_author_and_provider_dispatch_their_own_urls() {
+	fn untitled_card_source_author_and_provider_open_and_copy_their_own_urls() {
 		for footer in [true, false] {
 			let source_label = crate::i18n::translate("embeds-link-open-link");
 			for (label, url) in [
@@ -1737,7 +1740,7 @@ mod tests {
 					..Default::default()
 				}];
 				let ctx = egui::Context::default();
-				let mut opening = None;
+				let opening = std::cell::RefCell::new(None);
 				let mut cache = FormatCache::default();
 				let mut images = Avatars::default();
 				let mut frame = |events| {
@@ -1756,7 +1759,7 @@ mod tests {
 								&message,
 								&mut cache,
 								&mut images,
-								&mut opening,
+								&mut opening.borrow_mut(),
 								&mut DownloadUi::default(),
 								&mut crate::audio::AudioUi::default(),
 								&mut crate::profiles::ProfileSession::default(),
@@ -1788,7 +1791,54 @@ mod tests {
 					])
 					.drop_without_applying_deltas();
 				}
-				assert_eq!(opening.as_deref(), Some(url), "{label}, footer={footer}");
+				assert_eq!(
+					opening.borrow().as_deref(),
+					Some(url),
+					"{label}, footer={footer}"
+				);
+				// Right-click offers the same URL to copy, without opening it.
+				opening.replace(None);
+				for pressed in [true, false] {
+					frame(vec![
+						egui::Event::PointerMoved(pos),
+						egui::Event::PointerButton {
+							pos,
+							button: egui::PointerButton::Secondary,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					])
+					.drop_without_applying_deltas();
+				}
+				let copy_label = crate::i18n::translate("attachments-media-menu-copy-link");
+				let output = frame(vec![]);
+				let copy = output
+					.shapes
+					.iter()
+					.find_map(|shape| text_bounds(&shape.shape, &copy_label))
+					.unwrap_or_else(|| panic!("no copy action for {label}, footer={footer}"))
+					.center();
+				output.drop_without_applying_deltas();
+				let mut copied = None;
+				for pressed in [true, false] {
+					let output = frame(vec![
+						egui::Event::PointerMoved(copy),
+						egui::Event::PointerButton {
+							pos: copy,
+							button: egui::PointerButton::Primary,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					]);
+					for command in &output.platform_output.commands {
+						if let egui::OutputCommand::CopyText(text) = command {
+							copied = Some(text.clone());
+						}
+					}
+					output.drop_without_applying_deltas();
+				}
+				assert_eq!(copied.as_deref(), Some(url), "{label}, footer={footer}");
+				assert!(opening.borrow().is_none(), "{label}, footer={footer}");
 			}
 		}
 	}
@@ -2233,6 +2283,7 @@ fn author_name(
 				egui::Stroke::new(1.0, color),
 			);
 		}
+		response.context_menu(|ui| crate::markdown::copy_link(ui, &url));
 		if response
 			.on_hover_cursor(egui::CursorIcon::PointingHand)
 			.clicked()
