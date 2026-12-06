@@ -18,3 +18,8 @@ sits between the headphones and the settings gear, and the microphone and headph
 left. One click replaces the tree and the `getting-started` window with the Friends page at full
 width, keeps the control row at the bottom, and turns the Friends icon from the muted
 (148, 148, 156) of the other controls to (237, 237, 239) while the page is open.
+
+The changed captures are from `856f41be`. A recapture at `d7d58cfa`, which adds the call bar
+above the Friends page, matches them pixel for pixel on the Friends page and differs in the
+plugin layout only by the composer caret's blink phase; the fixture has no active or incoming
+call, so the call bar draws nothing.
