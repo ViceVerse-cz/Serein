@@ -78,6 +78,8 @@ pub struct VideoUi {
 	pub(crate) poster_seen: HashSet<Id>,
 	/// Video attachments that requested a blurred spoiler poster.
 	spoiler_posters: HashSet<Id>,
+	/// Video attachments whose spoiler blur upgrade failed; no retry until eviction.
+	spoiler_blur_failed: HashSet<Id>,
 	/// Idle attachments awaiting one decoded poster. Drained by the desktop each
 	/// frame through its own queue so poster work never consumes the single
 	/// playback command slot (and a later click cannot strand a request).
@@ -113,6 +115,7 @@ impl Default for VideoUi {
 			poster_bytes: 0,
 			poster_seen: HashSet::new(),
 			spoiler_posters: HashSet::new(),
+			spoiler_blur_failed: HashSet::new(),
 			poster_queue: Vec::new(),
 			controls_focused: false,
 			position_shown: false,
@@ -334,6 +337,7 @@ impl VideoUi {
 		self.poster_seen.insert(id);
 		if want_blur {
 			self.spoiler_posters.insert(id);
+			self.spoiler_blur_failed.remove(&id);
 		}
 		true
 	}
@@ -344,6 +348,7 @@ impl VideoUi {
 			self.poster_order.retain(|queued| queued != id);
 			self.poster_seen.remove(id);
 			self.spoiler_posters.remove(id);
+			self.spoiler_blur_failed.remove(id);
 		}
 	}
 	/// Marks one cached poster as recently used so repeat views keep it.
@@ -360,6 +365,14 @@ impl VideoUi {
 			self.poster_seen.retain(|seen| posters.contains_key(seen));
 		}
 		self.poster_seen.insert(id);
+		if self.spoiler_posters.contains(&id) {
+			if self.spoiler_blur_failed.len() >= POSTER_SEEN_MAX {
+				let posters = &self.posters;
+				self.spoiler_blur_failed
+					.retain(|seen| posters.contains_key(seen));
+			}
+			self.spoiler_blur_failed.insert(id);
+		}
 	}
 	/// Shows a concealed spoiler video at its normal stage size with a blurred poster
 	/// and click-to-reveal overlay, without exposing playback controls or starting decode.
@@ -389,7 +402,7 @@ impl VideoUi {
 					.posters
 					.get(&attachment.id)
 					.is_some_and(|poster| poster.blurred.is_none())
-					&& !self.spoiler_posters.contains(&attachment.id);
+					&& !self.spoiler_blur_failed.contains(&attachment.id);
 				if (!self.poster_seen.contains(&attachment.id) || needs_blur_upgrade)
 					&& attachment.size > 0
 					&& attachment.size <= 100 * 1024 * 1024
@@ -1423,6 +1436,10 @@ mod tests {
 			});
 			output.drop_without_applying_deltas();
 		};
+		show_spoiler(&mut video);
+		assert_eq!(video.poster_queue.len(), 1);
+		// If desktop admission drops the upgrade (queue full), a later pass can retry.
+		video.poster_queue.clear();
 		show_spoiler(&mut video);
 		assert_eq!(video.poster_queue.len(), 1);
 		assert!(video.accept_poster(&ctx, Id(3), 2, 1, &[9, 9, 9, 255, 1, 1, 1, 255]));
