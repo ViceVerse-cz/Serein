@@ -300,6 +300,7 @@ impl VideoUi {
 			return false;
 		}
 		let bytes = rgba.len();
+		let want_blur = self.spoiler_posters.contains(&id);
 		// Reinserting refreshes recency; eviction below drops textures (GPU freed).
 		self.evict_poster(&id);
 		while self.poster_bytes + bytes > POSTER_BUDGET || self.posters.len() >= POSTER_MAX {
@@ -309,7 +310,7 @@ impl VideoUi {
 			self.evict_poster(&oldest);
 		}
 		let image = egui::ColorImage::new([width, height], video_pixels(rgba).to_vec());
-		let blurred = self.spoiler_posters.contains(&id).then(|| {
+		let blurred = want_blur.then(|| {
 			ctx.load_texture(
 				"inline-video-poster-blur",
 				crate::avatars::blur_for_spoiler(&image),
@@ -331,6 +332,9 @@ impl VideoUi {
 		self.poster_order.push_back(id);
 		self.poster_bytes += bytes;
 		self.poster_seen.insert(id);
+		if want_blur {
+			self.spoiler_posters.insert(id);
+		}
 		true
 	}
 	/// Drops one cached poster and its retry guard, freeing its budget share.
@@ -380,20 +384,27 @@ impl VideoUi {
 						.paint_at(ui, rect);
 					self.touch_poster(&attachment.id);
 				}
-			} else if !self.poster_seen.contains(&attachment.id)
-				&& attachment.size > 0
-				&& attachment.size <= 100 * 1024 * 1024
-				&& !self
-					.poster_queue
-					.iter()
-					.any(|queued| queued.id == attachment.id)
-			{
-				if self.spoiler_posters.len() >= POSTER_SEEN_MAX {
-					let posters = &self.posters;
-					self.spoiler_posters.retain(|id| posters.contains_key(id));
+			} else {
+				let needs_blur_upgrade = self
+					.posters
+					.get(&attachment.id)
+					.is_some_and(|poster| poster.blurred.is_none())
+					&& !self.spoiler_posters.contains(&attachment.id);
+				if (!self.poster_seen.contains(&attachment.id) || needs_blur_upgrade)
+					&& attachment.size > 0
+					&& attachment.size <= 100 * 1024 * 1024
+					&& !self
+						.poster_queue
+						.iter()
+						.any(|queued| queued.id == attachment.id)
+				{
+					if self.spoiler_posters.len() >= POSTER_SEEN_MAX {
+						let posters = &self.posters;
+						self.spoiler_posters.retain(|id| posters.contains_key(id));
+					}
+					self.spoiler_posters.insert(attachment.id);
+					self.poster_queue.push(attachment.clone());
 				}
-				self.spoiler_posters.insert(attachment.id);
-				self.poster_queue.push(attachment.clone());
 			}
 			crate::attachments::paint_spoiler_overlay(
 				ui,
@@ -484,6 +495,13 @@ impl VideoUi {
 					.iter()
 					.any(|queued| queued.id == attachment.id)
 			{
+				if crate::embeds::attachment_spoiler(attachment) {
+					if self.spoiler_posters.len() >= POSTER_SEEN_MAX {
+						let posters = &self.posters;
+						self.spoiler_posters.retain(|id| posters.contains_key(id));
+					}
+					self.spoiler_posters.insert(attachment.id);
+				}
 				// Queued, not commanded: playback clicks keep the command slot.
 				self.poster_queue.push(attachment.clone());
 			}
@@ -1391,9 +1409,27 @@ mod tests {
 		assert!(video.accept_poster(&ctx, Id(3), 2, 1, &[9, 9, 9, 255, 1, 1, 1, 255]));
 		assert_eq!(video.posters.len(), 1);
 		assert_eq!(video.poster_bytes, 8);
+		assert!(video.posters[&Id(3)].blurred.is_none());
 		show(&mut video);
 		assert!(video.command.is_none());
 		assert_eq!(video.posters.len(), 1);
+		// Concealing a sharp-only cached poster requests one blur upgrade and then reuses it.
+		video.poster_queue.clear();
+		let show_spoiler = |video: &mut VideoUi| {
+			let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+				egui::CentralPanel::default().show(ui, |ui| {
+					let _ = video.show_spoiler(ui, &attachment);
+				});
+			});
+			output.drop_without_applying_deltas();
+		};
+		show_spoiler(&mut video);
+		assert_eq!(video.poster_queue.len(), 1);
+		assert!(video.accept_poster(&ctx, Id(3), 2, 1, &[9, 9, 9, 255, 1, 1, 1, 255]));
+		assert!(video.posters[&Id(3)].blurred.is_some());
+		video.poster_queue.clear();
+		show_spoiler(&mut video);
+		assert!(video.poster_queue.is_empty());
 		// Budget eviction drops the oldest texture and its retry guard together.
 		let big = vec![7; 1920 * 1080 * 4];
 		assert!(video.accept_poster(&ctx, Id(4), 1920, 1080, &big));
