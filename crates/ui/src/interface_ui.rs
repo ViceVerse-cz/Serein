@@ -133,6 +133,9 @@ impl MessagingUi {
 		egui::CentralPanel::default()
 			.frame(window_frame(ui))
 			.show(ui, |ui| {
+				// As above the usual Friends page and conversations: the incoming-call banner,
+				// and an open DM's call stage with its camera and screen controls.
+				self.call_bar(ui, state, commands, None);
 				if state.selected.is_none() {
 					self.friends_page(ui, state, commands);
 				} else {
@@ -1642,10 +1645,11 @@ mod tests {
 	}
 
 	/// The Friends control swaps the plugin's tree and window for the client's own Friends
-	/// page and back. A direct message opened there stays while the plugin restates the same
-	/// window, and closing the page reopens the plugin's chat. A switched window or a dropped
-	/// control closes the page, and the chat reopens even when the control goes away before
-	/// the page has drawn once.
+	/// page and back, keeping the native call bar so an incoming call can be answered there.
+	/// A direct message opened there stays while the plugin restates the same window, and
+	/// closing the page reopens the plugin's chat. A switched window or a dropped control
+	/// closes the page, and the chat reopens even when the control goes away before the page
+	/// has drawn once.
 	#[test]
 	fn friends_control_swaps_the_layout_for_the_friends_page() {
 		use extensions::{InterfaceControl, InterfaceWindow};
@@ -1712,6 +1716,13 @@ mod tests {
 			!shown(&texts, &plugin_chat),
 			"and so does the plugin's chat: {texts:?}"
 		);
+		state.voice.incoming = Some(Id(40));
+		let (_, names) = client.frame(&mut state, vec![]);
+		assert!(
+			names.iter().any(|(name, _)| name == "Answer"),
+			"an incoming call can be answered on the page: {names:?}"
+		);
+		state.voice.incoming = None;
 		// A direct message opened there stays while the plugin restates the same window.
 		let _ = state.select(Id(40));
 		let mut restated = layout(chat(), vec![InterfaceControl::Friends]).unwrap();
