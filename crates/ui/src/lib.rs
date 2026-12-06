@@ -646,6 +646,9 @@ pub struct MessagingUi {
 	plugin_interface: Option<std::sync::Arc<interface_ui::PluginInterface>>,
 	/// The chat window channel the plugin interface last opened through selection.
 	interface_chat: Option<Id>,
+	/// The Friends control shows the client's Friends page in place of the plugin layout's
+	/// tree and window.
+	interface_home: bool,
 	pub voice_inputs: Vec<(String, String)>,
 	pub voice_outputs: Vec<(String, String)>,
 	pub voice_input: Option<String>,
@@ -5620,6 +5623,23 @@ impl MessagingUi {
 	/// Replaces the interface a granted plugin asked to show in place of the main panes;
 	/// `None` restores the normal layout.
 	pub fn set_plugin_interface(&mut self, interface: Option<interface_ui::PluginInterface>) {
+		// The Friends page stands in for the plugin's tree and window only while the same
+		// plugin keeps offering its control for the same window: a switched or closed window
+		// (a double-clicked channel, a joined call) takes the pane back, and an interface that
+		// drops the control, or another plugin's, must not leave the user on a page they can no
+		// longer close.
+		self.interface_home &= self
+			.plugin_interface
+			.as_deref()
+			.zip(interface.as_ref())
+			.is_some_and(|(previous, next)| {
+				previous.plugin == next.plugin
+					&& previous.tree.window == next.tree.window
+					&& next
+						.tree
+						.controls
+						.contains(&extensions::InterfaceControl::Friends)
+			});
 		if interface.is_none() {
 			self.interface_chat = None;
 		}
