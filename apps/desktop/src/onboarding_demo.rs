@@ -97,9 +97,11 @@ pub fn open(state: &mut State) {
 					verification: true,
 					onboarding: true,
 				}),
+				level: None,
 				member: Some(MemberGate {
 					pending: true,
 					flags: 0,
+					joined_at: None,
 				}),
 			}],
 		}),

@@ -1645,11 +1645,43 @@ impl Avatars {
 		size: f32,
 		demo: bool,
 	) -> egui::Response {
+		self.profile_avatar(ui, profile, size, demo, true)
+	}
+	pub fn show_profile_avatar_plain(
+		&mut self,
+		ui: &mut egui::Ui,
+		profile: &model::UserProfile,
+		size: f32,
+		demo: bool,
+	) -> egui::Response {
+		self.profile_avatar(ui, profile, size, demo, false)
+	}
+	fn profile_avatar(
+		&mut self,
+		ui: &mut egui::Ui,
+		profile: &model::UserProfile,
+		size: f32,
+		demo: bool,
+		clickable: bool,
+	) -> egui::Response {
 		if profile.guild.as_ref().is_none_or(|g| g.avatar.is_none()) {
-			return self.show(ui, &profile.user, size, demo);
+			return if clickable {
+				self.show(ui, &profile.user, size, demo)
+			} else {
+				self.show_plain(ui, &profile.user, size, demo)
+			};
 		}
-		let (_, response) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
-		let response = response.on_hover_text(&profile.user.name);
+		let sense = if clickable {
+			egui::Sense::click()
+		} else {
+			egui::Sense::hover()
+		};
+		let (_, response) = ui.allocate_exact_size(egui::Vec2::splat(size), sense);
+		let response = if clickable {
+			response.on_hover_text(&profile.user.name)
+		} else {
+			response
+		};
 		if ui.is_rect_visible(response.rect) {
 			let key = profile.avatar_key();
 			#[cfg(any(test, feature = "demo"))]

@@ -37,8 +37,7 @@ importing the package again and starts with fresh extension settings. Serein
 never deletes the creator's Git repository, the user's imported original, or an
 exported theme/image source.
 
-Plugin grants and data belong to the signed-in account, except the narrow
-`api_proxy` connection plugin described below. Logout invalidates
+Plugin grants and data belong to the signed-in account. Logout invalidates
 plugin results, drains bounded in-flight work and clears that account's extension data. Theme selection is a device
 preference. There is no periodic background polling or automatic package update.
 
@@ -127,7 +126,7 @@ Unknown API versions and invalid packages are rejected before installation.
 
 Each capability is independent and requires user consent. An update requests
 renewed consent; adding a read grant does not grant commands. The SDK currently
-supports 62 capabilities, with at most 64 distinct declarations per manifest.
+supports 61 capabilities, with at most 64 distinct declarations per manifest.
 `external_navigation` and `style.icon_size` are Preview APIs from PR #937, not yet released.
 
 > **Preview SDK — PR #411, not yet released.** `channel_control`,
@@ -141,7 +140,6 @@ supports 62 capabilities, with at most 64 distinct declarations per manifest.
 | `composer` | Read the current draft and propose replacement | A `composer` action; replacement requires Apply |
 | `composer_status` | Preview: read the draft after typing pauses and show short status text beside the composer | Needs `composer` and one `draft` action; at most 64 bytes of single-line text; cannot change the draft, send, store or propose actions; results for an old draft, channel or account are discarded |
 | `storage` | Read/replace one opaque local UTF-8 value | Per-account/plugin; 1 MiB disk limit and 256 KiB invocation budget |
-| `api_proxy` | Configure the Discord REST API HTTP/HTTPS proxy | Preview; device-wide, available before login; only `storage` may accompany this grant; no account data, Gateway, CDN or calls |
 | `rich_presence` | Contribute one bounded custom activity and restore it during activation | Preview; explicit panel/activation actions only; separate activity-sharing preference; revoked on disable/account change |
 | `deleted_messages` | Enable host retention of already-loaded deleted messages | Activation only; bounded session memory, no deleted text sent to Wasm |
 | `image_sharing` | Legacy compatibility capability | Activation output still validates, but emoji/sticker image fallback is now built in and cannot be controlled by a plugin |
@@ -525,30 +523,8 @@ fixtures and browse the embedded starter catalog/previews but cannot download a
 catalog, preview or package. `Ctrl+Shift+F12` resets a
 community theme if its colors make controls difficult to read.
 
-## API proxy plugin (preview)
+## Network routing
 
-The optional API Proxy plugin uses the native extension panel to select Direct,
-Automatic (environment variables), or a custom HTTP/HTTPS proxy origin. An explicit Apply action changes
-REST routing and saves its configuration with the separately granted `storage`
-capability. No calls, voice sockets, Gateway WebSockets, CDN/media fetches or
-external extension downloads are proxied by this capability.
-
-This is a connection plugin, available in Settings > Extensions before login.
-Consent applies across accounts on this device. Its package and bounded local
-storage live in `extensions/proxy-plugins`, survive account switching/logout, and
-are removed when explicitly disabled. Other plugins keep their account isolation.
-A manifest requesting `api_proxy` must be a plugin with only `api_proxy` and
-optional `storage`, and only panel/activation actions. It receives no account data,
-tokens or requests and has no networking API.
-
-Custom proxy origins must use HTTP or HTTPS, have a host, and be at most 2048 bytes.
-Credentials, paths beyond `/`, queries and fragments are rejected. Serein can attach HTTP Basic proxy credentials from its host-managed masked form
-and OS credential store. Credentials are never passed to Wasm or saved in plugin data.
-SOCKS and PAC are unsupported. REST requests keep TLS certificate verification.
-A failed configured proxy has no direct fallback. Invalid plugin configuration
-blocks initial API routing; reload/handler errors retain the previous valid route
-until the plugin is repaired or explicitly disabled.
-
-Automatic reads `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and their lowercase
-equivalents, respecting `NO_PROXY`. With none configured it connects directly.
-OS/browser proxy settings and PAC discovery are unsupported.
+Extensions cannot route Discord traffic. Proxy and DPI-bypass routing are a native
+device-local setting under Settings > Network; proxy credentials stay in the OS
+credential store under the existing `<account>.api-proxy` entry.

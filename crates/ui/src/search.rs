@@ -189,11 +189,14 @@ impl SearchUi {
 		if self.viewing.is_some_and(|(message, _)| !on_page(message)) {
 			self.viewing = None;
 		}
+		// Idle Wayland/Fcitx emits empty preedits; only real composition or its dismissal
+		// counts, so an idle event cannot silently block Enter/navigation.
 		self.ime_frame = self.composing;
+		let real_ime = ctx.input(|i| i.events.iter().any(crate::ime_updates_text));
+		self.ime_frame |= real_ime;
 		ctx.input(|i| {
 			for event in &i.events {
 				if let egui::Event::Ime(event) = event {
-					self.ime_frame = true;
 					self.composing =
 						matches!(event, egui::ImeEvent::Preedit { text,.. } if !text.is_empty());
 				}
@@ -2865,6 +2868,11 @@ mod tests {
 			for frame in 0..3 {
 				let mut events = Vec::new();
 				if frame == 2 {
+					// Idle Wayland preedits arrive between frames; they must not block Enter.
+					events.push(egui::Event::Ime(egui::ImeEvent::Preedit {
+						text: String::new(),
+						active_range_chars: None,
+					}));
 					if ime {
 						events.push(egui::Event::Ime(egui::ImeEvent::Commit("語".into())));
 					}

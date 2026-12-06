@@ -20,6 +20,7 @@ struct Preview {
 	smoke: bool,
 	messaging: ui::MessagingUi,
 	state: client_core::State,
+	server_profiles: std::collections::BTreeMap<model::Id, model::UserProfile>,
 	output: PathBuf,
 	thumbnail: bool,
 	proxy_artwork: bool,
@@ -128,6 +129,30 @@ impl eframe::App for Preview {
 				client_core::Command::ServerAction { action, request } => {
 					server_settings_demo::execute_action(&mut self.state, action, request)
 				}
+				client_core::Command::EditServerProfile {
+					user,
+					guild,
+					request,
+					changes,
+				} => client_core::Event::ServerProfileEdited {
+					user,
+					guild,
+					request,
+					result: self
+						.state
+						.user
+						.as_ref()
+						.filter(|own| own.id == user && self.state.guild(guild).is_some())
+						.map(|own| {
+							ui::edit_synthetic_server_profile(
+								&mut self.server_profiles,
+								own,
+								guild,
+								changes,
+							)
+						})
+						.unwrap_or(Err(client_core::auth::Failure::Protocol)),
+				},
 				client_core::Command::ChannelAction {
 					guild,
 					channel,
@@ -334,6 +359,36 @@ fn prime_profile(state: &mut client_core::State) {
 			generation: state.generation,
 			event: client_core::Event::ProfileEdited {
 				user,
+				request,
+				result: Ok(Box::new(profile)),
+			},
+		});
+	}
+}
+
+fn prime_server_profile(state: &mut client_core::State, guild: model::Id) {
+	state
+		.permissions
+		.replace(test_support::permission_snapshot(state))
+		.expect("valid synthetic server profile permissions");
+	if let Some(client_core::Command::EditServerProfile {
+		user,
+		guild,
+		request,
+		..
+	}) = state.load_own_server_profile(guild)
+	{
+		let mut profile = ui::synthetic_own_server_profile(state.user.as_ref().unwrap(), guild);
+		if let Some(server) = profile.guild.as_mut() {
+			server.nick = Some("Server Alias".into());
+			server.pronouns = "they / them".into();
+			server.bio = "Customizing how I appear in this server.".into();
+		}
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::ServerProfileEdited {
+				user,
+				guild,
 				request,
 				result: Ok(Box::new(profile)),
 			},
@@ -634,7 +689,7 @@ fn extension_fixture(
 		.map(std::fs::read)
 		.transpose()?;
 	let bytes: &[u8] = match id {
-		"custom-rpc" | "api-proxy" => external
+		"custom-rpc" => external
 			.as_deref()
 			.ok_or("Set SEREIN_PREVIEW_PACKAGE to the external plugin package")?,
 		"serein-ocean" => {
@@ -673,8 +728,6 @@ fn extension_fixture(
 	let invocation = extensions::Invocation {
 		action: if id == "custom-rpc" {
 			"preview"
-		} else if id == "api-proxy" {
-			"open"
 		} else {
 			"activate"
 		}
@@ -850,6 +903,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	if !matches!(
 		page.as_str(),
 		"profile"
+			| "server-profile"
 			| "stickers"
 			| "slash-commands"
 			| "slash-command-search"
@@ -1113,6 +1167,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					style_name(own);
 				}
 				prime_profile(&mut state);
+			}
+			if page == "server-profile" {
+				if let Some(own) = state.user.as_mut() {
+					style_name(own);
+				}
+				prime_profile(&mut state);
+				prime_server_profile(&mut state, model::Id(10));
 			}
 			if page == "member-tags" {
 				let mut user = test_support::message(1, model::Id(20)).author;
@@ -1416,7 +1477,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					ui::design::apply(&cc.egui_ctx);
 				}
 				if let Some(output) = result {
-					if matches!(package.manifest.id.as_str(), "custom-rpc" | "api-proxy") {
+					if package.manifest.id == "custom-rpc" {
 						messaging.extensions.set_entries(vec![ui::ExtensionEntry {
 							description: package.manifest.name.clone(),
 							preview: None,
@@ -1451,7 +1512,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 						});
 					}
 				}
-			} else if page.starts_with("server") {
+			} else if page.starts_with("server") && page != "server-profile" {
 				server_settings_demo::open(&mut state, &mut messaging);
 				if page == "server-engagement" {
 					messaging.preview_server_engagement();
@@ -1583,11 +1644,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					messaging.toasts.push(level, text);
 				}
 			}
+			let mut server_profiles = std::collections::BTreeMap::new();
+			if let Some(profile) = state.own_server_profile.data.as_ref()
+				&& let Some(guild) = profile.guild.as_ref().map(|g| g.guild)
+			{
+				server_profiles.insert(guild, profile.clone());
+			}
 			Ok(Box::new(Preview {
 				interactive,
 				smoke,
 				messaging,
 				state,
+				server_profiles,
 				output,
 				thumbnail,
 				proxy_artwork,

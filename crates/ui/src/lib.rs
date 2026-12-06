@@ -99,6 +99,50 @@ mod timestamp_picker;
 pub fn synthetic_own_profile(user: &model::User) -> model::UserProfile {
 	profiles::synthetic(user, None)
 }
+/// Synthetic per-server profile used exclusively by the desktop's offline command adapter.
+#[cfg(any(test, feature = "demo"))]
+pub fn synthetic_own_server_profile(user: &model::User, guild: model::Id) -> model::UserProfile {
+	profiles::synthetic(user, Some(guild))
+}
+/// Applies synthetic per-server profile edits in memory for offline demo and preview fixtures.
+#[cfg(any(test, feature = "demo"))]
+pub fn edit_synthetic_server_profile(
+	profiles: &mut std::collections::BTreeMap<model::Id, model::UserProfile>,
+	own: &model::User,
+	guild: model::Id,
+	changes: Option<model::ServerProfileEdit>,
+) -> Result<Box<model::UserProfile>, client_core::auth::Failure> {
+	let mut profile = profiles
+		.get(&guild)
+		.cloned()
+		.unwrap_or_else(|| synthetic_own_server_profile(own, guild));
+	if let Some(changes) = changes {
+		if !changes.valid() {
+			return Err(client_core::auth::Failure::Capacity);
+		}
+		let Some(server) = profile.guild.as_mut() else {
+			return Err(client_core::auth::Failure::Protocol);
+		};
+		if let Some(nick) = changes.nick {
+			server.nick = nick;
+		}
+		if let Some(bio) = changes.bio {
+			server.bio = bio;
+		}
+		if let Some(pronouns) = changes.pronouns {
+			server.pronouns = pronouns;
+		}
+		if let Some(avatar) = changes.avatar {
+			// Synthetic hash: the fixture never uploads or fetches images.
+			server.avatar = avatar.map(|_| "0123456789abcdef0123456789abcdef".to_owned());
+		}
+	}
+	if profiles.len() >= 64 && !profiles.contains_key(&guild) {
+		profiles.pop_first();
+	}
+	profiles.insert(guild, profile.clone());
+	Ok(Box::new(profile))
+}
 mod contact_editor;
 pub mod dialog;
 mod join_server;
@@ -161,6 +205,18 @@ pub use voice::{
 };
 mod voice_latency;
 pub use voice_latency::VoiceLatency;
+
+/// Whether an IME event actually changes text. Wayland/Fcitx emits empty preedits while idle;
+/// dismissing a composition still counts so shortcuts can be replayed once it ends.
+fn ime_updates_text(event: &egui::Event) -> bool {
+	match event {
+		egui::Event::Ime(egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text)) => {
+			!text.is_empty()
+		}
+		egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
+		_ => false,
+	}
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct VoiceGain {
@@ -426,6 +482,19 @@ pub struct MessagingUi {
 	pub steady_refresh_prompted: bool,
 	/// Adapter currently in use, shown next to the preference for bug reports.
 	pub gpu_adapter: String,
+	/// Applied device-local proxy and DPI bypass settings; saved with app preferences.
+	pub network_bypass: model::NetworkBypass,
+	/// Settings > Network edits these until Apply.
+	pub network_draft: model::NetworkBypass,
+	/// Set by Apply; the desktop validates the draft and applies it.
+	pub network_apply: bool,
+	/// Fluent ID of why the last Apply was rejected or routing is unavailable.
+	pub network_error: Option<&'static str>,
+	/// Latest Auto check.
+	pub network_probe: Option<model::network_bypass::Probe>,
+	/// Set by "Check again".
+	pub network_recheck: bool,
+	pub network_auth: crate::proxy_auth::Form,
 	pub reading_status: &'static str,
 	pub reading_save_requested: bool,
 	pub minimize_to_tray: bool,
@@ -712,6 +781,29 @@ fn server_order(state: &State) -> Vec<Id> {
 		.filter(|id| !foldered.contains(id))
 		.chain(foldered.iter().copied())
 		.collect()
+}
+
+/// Discord's notice in place of the composer for a server-level hold.
+fn composer_block_text(block: client_core::onboarding::ComposeBlock) -> String {
+	use client_core::onboarding::ComposeBlock as B;
+	let minutes =
+		|key, minutes: i64| crate::i18n::translate_args(key, &[("minutes", &minutes.to_string())]);
+	match block {
+		B::Timeout { .. } => crate::i18n::translate("lib-composer-timed-out"),
+		B::Phone => crate::i18n::translate("lib-composer-verify-phone"),
+		B::Email => crate::i18n::translate("lib-composer-verify-email"),
+		B::AccountAge { .. } => minutes("lib-composer-account-age", B::ACCOUNT_AGE_MINUTES),
+		B::MemberAge { .. } => minutes("lib-composer-member-age", B::MEMBER_AGE_MINUTES),
+	}
+}
+/// `HH:MM:SS` like Discord's timer; hours keep counting past a day for long timeouts.
+fn countdown(seconds: i64) -> String {
+	format!(
+		"{:02}:{:02}:{:02}",
+		seconds / 3600,
+		seconds / 60 % 60,
+		seconds % 60
+	)
 }
 
 /// Context strip (reply/edit) drawn as the rounded top of the composer block.
@@ -2675,12 +2767,8 @@ impl MessagingUi {
 						let find = ui
 							.add_enabled_ui(
 								!self.ime_active
-									&& !ctx.input(|input| {
-										input
-											.events
-											.iter()
-											.any(|event| matches!(event, egui::Event::Ime(_)))
-									}),
+									&& !ctx
+										.input(|input| input.events.iter().any(ime_updates_text)),
 								|ui| {
 									// The label centres itself, so without vertical padding the
 									// button is exactly `side` tall, like the Friends square.
@@ -2912,7 +3000,7 @@ impl MessagingUi {
 					&& !state.gateway_connected
 				{
 					let first = !self.shows_update_banner();
-					self.reconnecting_banner(ui, first);
+					self.reconnecting_banner(ui, first, state.cached_startup);
 					divider(ui);
 				}
 				if in_call {
@@ -3842,15 +3930,6 @@ impl MessagingUi {
 			&& !self.switcher_frame
 			&& !self.switcher.is_open()
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none());
-		fn ime_updates_text(event: &egui::Event) -> bool {
-			match event {
-				egui::Event::Ime(
-					egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text),
-				) => !text.is_empty(),
-				egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
-				_ => false,
-			}
-		}
 		if keyboard_enabled
 			&& self.editing.is_none()
 			&& !self.ime_active
@@ -3957,17 +4036,45 @@ impl MessagingUi {
 				.show(ui, |ui| {
 					// The frame otherwise shrinks to the hint; span the composer row instead.
 					ui.set_min_width(ui.available_width());
-					let hint = "You don't have permission to send messages in this channel.";
+					let block = state.compose_block(channel);
+					let hint = block.map_or_else(
+						|| crate::i18n::translate("lib-composer-no-permission"),
+						composer_block_text,
+					);
+					let remaining = block.and_then(|block| block.remaining());
+					if remaining.is_some() {
+						// The countdown ticks, and the composer returns once it reaches zero.
+						ctx.request_repaint_after(std::time::Duration::from_secs(1));
+					}
 					ui.allocate_ui_with_layout(
 						egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
-						egui::Layout::left_to_right(egui::Align::Center),
+						egui::Layout::right_to_left(egui::Align::Center),
 						|ui| {
 							ui.add_space(4.0);
-							ui.add(
-								egui::Label::new(egui::RichText::new(hint).color(colors.muted))
-									.truncate(),
-							)
-							.on_hover_text(hint);
+							if let Some(seconds) = remaining {
+								ui.label(
+									egui::RichText::new(countdown(seconds))
+										.color(colors.muted)
+										.monospace(),
+								);
+								ui.add_space(8.0);
+							}
+							ui.with_layout(
+								egui::Layout::left_to_right(egui::Align::Center),
+								|ui| {
+									ui.add_space(4.0);
+									// A specific reason is Discord's bright notice; the generic
+									// permission hint stays a muted placeholder.
+									let text = if block.is_some() {
+										let size = egui::TextStyle::Body.resolve(ui.style()).size;
+										design::medium(ui, hint.as_str(), size).color(colors.text)
+									} else {
+										egui::RichText::new(hint.as_str()).color(colors.muted)
+									};
+									ui.add(egui::Label::new(text).truncate())
+										.on_hover_text(hint.as_str());
+								},
+							);
 						},
 					);
 				});
@@ -5375,7 +5482,11 @@ impl MessagingUi {
 			}
 			profiles::Action::Edit => {
 				self.profile.close();
-				self.preview_settings("profile");
+				self.open_profile_settings(None);
+			}
+			profiles::Action::EditServer(guild) => {
+				self.profile.close();
+				self.open_profile_settings(Some(guild));
 			}
 			profiles::Action::Profile(next) => {
 				self.profile.navigate(next);
@@ -5453,21 +5564,32 @@ impl MessagingUi {
 		self.profile_link = None;
 		#[cfg(any(test, feature = "demo"))]
 		if state.demo {
+			let data = match profile_guild {
+				Some(guild) => state
+					.own_server_profile
+					.data
+					.as_ref()
+					.filter(|data| {
+						data.user.id == user.id
+							&& data.guild.as_ref().is_some_and(|g| g.guild == guild)
+					})
+					.cloned()
+					.unwrap_or_else(|| profiles::synthetic(user, Some(guild))),
+				None => state
+					.own_profile
+					.data
+					.as_ref()
+					.filter(|data| data.user.id == user.id)
+					.cloned()
+					.unwrap_or_else(|| profiles::synthetic(user, None)),
+			};
 			state.profile = Some(client_core::profile::ProfileView {
 				user: user.id,
 				guild: profile_guild,
 				request: 0,
 				loading: false,
 				error: None,
-				data: Some(
-					state
-						.own_profile
-						.data
-						.as_ref()
-						.filter(|data| data.user.id == user.id)
-						.cloned()
-						.unwrap_or_else(|| profiles::synthetic(user, profile_guild)),
-				),
+				data: Some(data),
 			});
 		}
 		if !state.demo
@@ -5584,13 +5706,7 @@ impl MessagingUi {
 		if self.keybind_capture.is_none()
 			&& !self.ime_active
 			&& diagnostics_chords.iter().any(&diagnostics_allowed)
-			&& ui.input(|input| {
-				input.focused
-					&& !input
-						.events
-						.iter()
-						.any(|event| matches!(event, egui::Event::Ime(_)))
-			})
+			&& ui.input(|input| input.focused && !input.events.iter().any(ime_updates_text))
 			&& ui.input_mut(|input| {
 				diagnostics_chords
 					.iter()
@@ -5781,13 +5897,7 @@ impl MessagingUi {
 		if !settings_open
 			&& !self.switcher.is_open()
 			&& !self.ime_active
-			&& ctx.input(|input| {
-				input.focused
-					&& !input
-						.events
-						.iter()
-						.any(|event| matches!(event, egui::Event::Ime(_)))
-			})
+			&& ctx.input(|input| input.focused && !input.events.iter().any(ime_updates_text))
 			&& ctx.input_mut(|input| {
 				self.keybinds
 					.chords(model::KeybindAction::SwitchConversation)
@@ -6039,16 +6149,7 @@ impl MessagingUi {
 			&& state.can_search()
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none())
 			&& !egui::Popup::is_any_open(&ctx)
-			&& ctx.input(|input| {
-				input.focused
-					&& !input.events.iter().any(|event| match event {
-						egui::Event::Ime(
-							egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text),
-						) => !text.is_empty(),
-						egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
-						_ => false,
-					})
-			})
+			&& ctx.input(|input| input.focused && !input.events.iter().any(ime_updates_text))
 			&& ctx.input_mut(|input| {
 				self.keybinds
 					.chords(model::KeybindAction::SearchConversation)
@@ -6373,7 +6474,7 @@ impl MessagingUi {
 						channel,
 						&mut commands,
 						(&mut self.scroll, &mut staged, &mut self.avatars),
-						(&mut self.channel_menu, view),
+						(&mut self.channel_menu, view, &mut self.profile),
 					);
 					if let Some(index) = toggle_spoiler {
 						self.toggle_attachment_spoiler(index, files.len());
@@ -7289,6 +7390,34 @@ fn profile_note(
 mod composer_tests {
 	use super::*;
 	use client_core::MAX_CONTENT;
+
+	#[test]
+	fn idle_ime_events_do_not_count_as_composition() {
+		let idle = [
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: None,
+			}),
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: Some(0..0),
+			}),
+			egui::Event::Ime(egui::ImeEvent::Commit(String::new())),
+		];
+		assert!(idle.iter().all(|event| !ime_updates_text(event)));
+		let real = [
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: "Ž".into(),
+				active_range_chars: None,
+			}),
+			egui::Event::Ime(egui::ImeEvent::Commit("Ž".into())),
+			egui::Event::Ime(egui::ImeEvent::DeleteSurrounding {
+				before_chars: 1,
+				after_chars: 0,
+			}),
+		];
+		assert!(real.iter().all(ime_updates_text));
+	}
 
 	#[test]
 	fn clearing_an_account_preserves_device_level_preferences() {

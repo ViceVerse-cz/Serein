@@ -7,7 +7,8 @@ use crate::{
 use model::{
 	Id,
 	onboarding::{
-		COMPLETED_ONBOARDING, Features, Form, GuildGate, MemberGate, Outcome, Submission,
+		AccountGate, COMPLETED_ONBOARDING, Features, Form, GuildGate, MemberGate, Outcome,
+		Submission,
 	},
 };
 use std::collections::BTreeMap;
@@ -28,6 +29,8 @@ pub enum Event {
 		snapshot: bool,
 		gates: Vec<GuildGate>,
 	},
+	/// READY and USER_UPDATE: unknown parts keep their old value.
+	Account(AccountGate),
 	Loaded {
 		guild: Id,
 		request: u64,
@@ -44,19 +47,22 @@ impl Event {
 		match self {
 			Self::Gates { gates, .. } => gates.capacity() * size_of::<GuildGate>(),
 			Self::Loaded { result, .. } => result.as_ref().map_or(0, |form| form.bytes()),
-			Self::Submitted { .. } => 0,
+			Self::Account(_) | Self::Submitted { .. } => 0,
 		}
 	}
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Gate {
 	pub features: Features,
+	/// Discord's `verification_level`; 0 when none or unknown.
+	pub level: u8,
 	pub member: Option<MemberGate>,
 }
 impl Gate {
 	fn relevant(&self) -> bool {
 		self.features.verification
 			|| self.features.onboarding
+			|| self.level > 0
 			|| self.member.is_some_and(|m| m.pending)
 	}
 }
@@ -76,14 +82,66 @@ pub struct Flow {
 pub struct Onboarding {
 	pub gates: BTreeMap<Id, Gate>,
 	pub flow: Option<Flow>,
+	pub account: AccountGate,
 	/// A server joined in this session whose gate is still being discovered.
 	watch: Option<Id>,
 	sequence: u64,
 }
 
+/// Why Discord holds this account back from talking in a server, beyond channel permissions.
+/// Deadlines are UTC Unix seconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComposeBlock {
+	Timeout { until: i64 },
+	Phone,
+	Email,
+	AccountAge { until: i64 },
+	MemberAge { until: i64 },
+}
+impl ComposeBlock {
+	pub const ACCOUNT_AGE_MINUTES: i64 = 5;
+	pub const MEMBER_AGE_MINUTES: i64 = 10;
+	/// Seconds left on a timed hold; None when it has no deadline or has ended.
+	pub fn remaining(self) -> Option<i64> {
+		match self {
+			Self::Timeout { until } | Self::AccountAge { until } | Self::MemberAge { until } => {
+				Some(until.saturating_sub(State::permission_time()))
+			}
+			Self::Phone | Self::Email => None,
+		}
+		.filter(|seconds| *seconds > 0)
+	}
+}
+
 impl State {
 	fn gate(&self, guild: Id) -> Option<&Gate> {
 		self.onboarding.gates.get(&guild)
+	}
+	/// Discord's server verification level (unofficial client behaviour): the owner and members
+	/// with any role bypass it. Only known facts block; unknown ones never do.
+	pub(crate) fn verification_block(&self, guild: Id, now: i64) -> Option<ComposeBlock> {
+		let gate = self.gate(guild).filter(|g| g.level > 0)?;
+		let user = self.user.as_ref()?.id;
+		let permissions = self.permissions.guilds.get(&guild)?;
+		let member = permissions.member.as_ref()?;
+		if permissions.owner == Some(user) || !member.roles.is_empty() {
+			return None;
+		}
+		let account = self.onboarding.account;
+		if gate.level >= 4 {
+			if account.phone == Some(false) {
+				return Some(ComposeBlock::Phone);
+			}
+		} else if account.email_verified == Some(false) {
+			return Some(ComposeBlock::Email);
+		}
+		let created = model::threads::snowflake_ms(user).div_euclid(1000);
+		let until = created + ComposeBlock::ACCOUNT_AGE_MINUTES * 60;
+		if gate.level >= 2 && now < until {
+			return Some(ComposeBlock::AccountAge { until });
+		}
+		let until = gate.member?.joined_at? + ComposeBlock::MEMBER_AGE_MINUTES * 60;
+		(gate.level >= 3 && now < until).then_some(ComposeBlock::MemberAge { until })
 	}
 	/// Discord still holds this member behind the server rules; they can read but not talk.
 	pub fn verification_pending(&self, guild: Id) -> bool {
@@ -301,7 +359,13 @@ impl State {
 					if let Some(features) = update.features {
 						gate.features = features;
 					}
-					if let Some(member) = update.member {
+					if let Some(level) = update.level {
+						gate.level = level;
+					}
+					if let Some(mut member) = update.member {
+						member.joined_at = member
+							.joined_at
+							.or(gate.member.and_then(|old| old.joined_at));
 						gate.member = Some(member);
 					}
 					if !gate.relevant() {
@@ -312,6 +376,11 @@ impl State {
 					return Err("Onboarding gates exceed capacity");
 				}
 				self.reconcile_onboarding();
+			}
+			Event::Account(update) => {
+				let account = &mut self.onboarding.account;
+				account.email_verified = update.email_verified.or(account.email_verified);
+				account.phone = update.phone.or(account.phone);
 			}
 			Event::Loaded {
 				guild,
@@ -450,9 +519,11 @@ mod tests {
 						verification: true,
 						onboarding: false,
 					}),
+					level: None,
 					member: Some(MemberGate {
 						pending: true,
 						flags: 0,
+						joined_at: None,
 					}),
 				}],
 			})
@@ -510,9 +581,11 @@ mod tests {
 						verification: false,
 						onboarding: true,
 					}),
+					level: None,
 					member: Some(MemberGate {
 						pending: false,
 						flags: COMPLETED_ONBOARDING,
+						joined_at: None,
 					}),
 				}],
 			})

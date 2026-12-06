@@ -10,6 +10,7 @@ section-customization = カスタマイズ
 page-account = マイアカウント
 page-profile = プロフィール
 page-general = 一般
+page-network = ネットワーク
 page-appearance = 外観
 page-chat = チャット
 page-messaging-permissions = メッセージの権限
@@ -24,6 +25,7 @@ page-themes = テーマ
 description-account = このデバイスにログインしているDiscordアカウント。
 description-profile = Discordでのプロフィールの表示を設定します。
 description-general = 起動、ウィンドウ、グラフィックスの動作を設定します。
+description-network = このデバイスで Serein 自身の接続に使うプロキシと DPI 回避を設定します。
 description-appearance = テーマ、色、ウィンドウ効果、レイアウト。
 description-chat = メッセージ、メディア、リンク、スクロールの動作。
 description-messaging-permissions = 誰があなたに連絡できるか、メッセージをどう振り分けるかを設定します。
@@ -979,7 +981,7 @@ extensions-ui-consent-modal-enable-this-theme = このテーマを有効にす�
 # Context: consent_modal
 extensions-ui-consent-modal-everything-it-may-touch-is-listed-below = 接触する可能性のあるものはすべて以下にリストされています。
 # Context: consent_modal
-extensions-ui-consent-modal-no-access-to-conversations-or-composer-text = 会話や作曲者のテキストにはアクセスできません。
+extensions-ui-consent-modal-no-access-to-conversations-or-composer-text = 会話や入力欄のテキストにはアクセスできません。
 # Context: consent_modal
 extensions-ui-consent-modal-reviewed = レビュー済み
 # Context: consent_modal
@@ -1013,7 +1015,7 @@ extensions-ui-show-result-extension-error = 拡張エラー
 # Context: show_result
 extensions-ui-show-result-proposed-app-action = 提案されたアプリのアクション
 # Context: show_result
-extensions-ui-show-result-proposed-composer-text = 提案された作曲家テキスト
+extensions-ui-show-result-proposed-composer-text = 入力欄に提案されたテキスト
 # Context: show_result
 extensions-ui-show-result-review-the-result-app-actions-and-draft-changes-need-your = 結果を確認します。アプリの操作と下書きの変更には承認が必要です。
 # Context: theme_preview_bar
@@ -1839,7 +1841,7 @@ pending-show-check-the-conversation-before-sending-again = 再度送信する前
 # Context: show
 pending-show-dismiss = 閉じる
 # Context: show
-pending-show-restore-to-composer = コンポーザーに復元
+pending-show-restore-to-composer = 入力欄に戻す
 # Context: show
 pending-show-you = あなた
 # Context: upload_strip
@@ -2078,6 +2080,30 @@ profile-edit-show-saved-in-preview = プレビューに保存されました
 profile-edit-show-saving-profile = プロファイルを保存中…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = 未保存の変更があります。
+# Context: server_profile
+profile-edit-scope-main = メインプロフィール
+profile-edit-scope-server = サーバーごとのプロフィール
+profile-edit-server-choose-server = サーバーを選択
+profile-edit-server-no-servers = サーバーがありません
+profile-edit-server-no-servers-detail = サーバーに参加すると、サーバーごとのプロフィールを設定できます。
+profile-edit-server-nickname = サーバーニックネーム
+profile-edit-server-nickname-hint = 空白のままにすると表示名が使われます。
+profile-edit-server-nickname-no-permission = このサーバーでニックネームを変更する権限がありません。
+profile-edit-server-picture = サーバーアバター
+profile-edit-server-picture-remove-hint = 保存するとサーバーアバターはメインのプロフィール画像に戻ります。
+profile-edit-server-pronouns-hint = 空白のままにするとメインプロフィールの代名詞が使われます。
+profile-edit-server-about-me-hint = 空白のままにするとメインの自己紹介が使われます。
+profile-edit-server-nitro-hint = サーバーごとのアバター、代名詞、自己紹介は Discord で Nitro が必要な場合があります。
+profile-edit-server-loading = サーバープロフィールを読み込んでいます…
+profile-edit-server-reload = サーバープロフィールを再読み込み
+profile-edit-server-saving = サーバープロフィールを保存中…
+profile-edit-server-saved = サーバープロフィールが保存されました
+profile-edit-server-reconnect = サーバープロフィールを保存するには再接続してください。
+profile-edit-server-invalid = 文字数制限を確認し、制御文字を削除してください。ニックネームはスペースのみにできません。
+profile-edit-server-discard-title = 未保存のサーバープロフィール変更を破棄しますか？
+profile-edit-server-discard-detail = サーバーを切り替えると、現在のサーバーでの未保存の編集が失われます。
+profile-edit-server-discard-confirm = 破棄して切り替え
+profile-edit-server-discard-cancel = 編集を続ける
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2121,7 +2147,9 @@ profiles-show-note-only-you = あなただけに表示されます
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Webhook ID をコピーする
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = フレンドのニックネームを編集する
+profiles-more-menu-edit-friend-nickname = フレンドのニックネームを編集
+# Context: more_menu
+profiles-more-menu-edit-main-profile = メインプロフィールを編集する
 # Context: more_menu
 profiles-more-menu-mute = ミュート
 # Context: more_menu
@@ -2149,6 +2177,8 @@ profiles-show-about-me = 自己紹介
 profiles-show-copy-webhook-id = Webhook ID をコピーする
 # Context: show
 profiles-show-edit-profile = プロフィールの編集
+# Context: show
+profiles-show-edit-server-profile = サーバープロフィールを編集
 # Context: show
 profiles-show-loading-profile = プロファイルを読み込み中…
 # Context: show
@@ -4500,6 +4530,18 @@ lib-composer-onboarding-rules-pending = チャットを始めるには、この�
 lib-composer-onboarding-incomplete = 参加を完了すると、さらにチャンネルが開放されます。
 # Context: composer
 lib-composer-onboarding-complete = オンボーディングを完了
+# Context: composer
+lib-composer-no-permission = このチャンネルでメッセージを送信する権限がありません。
+# Context: composer
+lib-composer-timed-out = タイムアウト中のため、終了するまでこのサーバーでメッセージを送信できません。
+# Context: composer
+lib-composer-verify-phone = このサーバーでメッセージを送信するには、Discordアカウントで電話番号の認証が必要です。
+# Context: composer
+lib-composer-verify-email = このサーバーでメッセージを送信するには、メールアドレスの認証が必要です。
+# Context: composer
+lib-composer-account-age = このサーバーでメッセージを送信するには、Discordに登録してから{ $minutes }分以上経過している必要があります。
+# Context: composer
+lib-composer-member-age = このサーバーでメッセージを送信するには、メンバーになってから{ $minutes }分以上経過している必要があります。
 profiles-message-placeholder = @{ $user } にメッセージ
 profiles-message-send = メッセージを送信
 profiles-message-open-chat = チャットを開く
@@ -5193,12 +5235,6 @@ rich-presence-enable-sharing = 設定 > 登録済みのゲームでアクティ�
 rich-presence-party = パーティー: { $current } / { $max }
 rich-presence-timer-elapsed = 開始からの経過時間です。編集を適用してもタイマーは維持されます。
 rich-presence-timer-local-day = タイマーは現地時間の午前 0 時に開始します。
-proxy-auth-title = プロキシ認証
-proxy-auth-detail = 認証情報は Serein の OS 認証情報ストアに保存され、プラグインと共有されることはありません。認証情報を保存する前にプロキシ URL を適用してください。
-proxy-auth-http-warning = HTTP プロキシ認証は暗号化されていません。プロキシへの接続を監視できる人は誰でもこの認証情報を取得できます。暗号化された認証には HTTPS プロキシを使用してください。
-proxy-auth-save = 認証情報を保存
-proxy-auth-choose-url-mode = プロキシ認証を設定するには URL モードを選択してください。
-proxy-auth-remove = 保存した認証情報を削除
 attachments-gallery-previous = 前へ (←)
 attachments-gallery-next = 次へ (→)
 search-jump = ジャンプ
@@ -5250,6 +5286,69 @@ keybind-action-toggle-mute = ミュートを切り替え
 keybind-action-toggle-deafen = スピーカーミュートを切り替え
 keybind-action-copy-issue-diagnostics = 不具合診断情報をコピー
 
+## Settings > Network
+network-mode-group = 接続
+network-mode-label = 経路
+network-mode-direct = 直接
+network-mode-direct-description = プロキシを使わずに接続します。プロキシの環境変数は無視されます。
+network-mode-system = システムプロキシ
+network-mode-system-description = 環境変数 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY を使用します。PAC ファイルには対応していません。
+network-mode-auto = 自動
+network-mode-auto-description = 起動時に直接接続、DPI 回避、実行中の Cloudflare WARP プロキシの順に試します。
+network-mode-dpi = DPI 回避
+network-mode-dpi-description = TLS ClientHello を分割し、HTTPS で名前解決します。Serein 内だけで動作し、ドライバーや管理者権限は不要です。
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = WARP のローカルプロキシモードを使用します。WARP のプロキシモードはご自身で設定してください。Serein が変更することはありません。
+network-mode-custom = カスタムプロキシ
+network-mode-custom-description = SOCKS5 または HTTP(S) プロキシを使用します。
+network-auto-group = 自動チェック
+network-auto-status = 状態
+network-auto-recheck-action = 再チェック
+network-probe-idle = まだチェックしていません。
+network-probe-checking = Discord への接続方法を確認しています…
+network-probe-direct = 直接接続しました。
+network-probe-dpi = DPI 回避で接続しました（{ $size } B のフラグメント）。
+network-probe-warp = Cloudflare WARP 経由で接続しました。
+network-probe-failed = 確認ではどの経路でも Discord に接続できませんでした。Serein はそれまでの経路を使い続けます（なければ「直接」）。
+network-dpi-group = DPI 回避
+network-dpi-split = TLS ClientHello を分割
+network-dpi-split-description = 最初の TLS ハンドシェイクを 2 つのレコードと TCP セグメントに分けて送信します。一部の SNI フィルターを回避できる場合がありますが、サーバー名は隠せません。
+network-dpi-chunk = 最初のフラグメントのサイズ
+network-dpi-chunk-description = 最初のフラグメントのバイト数（1〜64）。多くのプロバイダーでは 2 B で動作します。
+network-doh-enabled = DNS over HTTPS
+network-doh-description = プロバイダーの DNS の代わりに、暗号化された HTTPS で名前解決します。
+network-doh-url = DNS over HTTPS サーバー
+network-doh-url-description = 空欄にすると Cloudflare (1.1.1.1) を使用します。
+network-proxy-group = プロキシ
+network-proxy-url = プロキシアドレス
+network-warp-url-description = 空欄にすると WARP の既定値 socks5h://127.0.0.1:40000 を使用します。
+network-proxy-url-description = ホストとポートを含む socks5h://、socks5://、http://、https:// のアドレス。ユーザー名とパスワードは下で入力します。
+network-auth-group = プロキシ認証
+network-auth-username = ユーザー名
+network-auth-password = パスワード
+network-auth-save = 認証情報を保存
+network-auth-remove = 認証情報を削除
+network-auth-plain-http = http:// プロキシにはパスワードが暗号化されずに送信されます。暗号化するには https:// を使用してください。
+network-auth-apply-first = 認証情報を保存する前にプロキシアドレスを適用してください。
+network-auth-ready = 認証情報はシステムの資格情報ストアに保存されています。
+network-auth-store-unavailable = システムの資格情報ストアを利用できません。ストアが使えるようになるか認証情報を削除するまで、プロキシ経由のリクエストは一時停止されます。
+network-auth-store-failed = システムの資格情報ストアを更新できませんでした。プロキシ経由のリクエストは一時停止中です。もう一度お試しください。
+network-auth-demo = デモモードでは認証情報の読み込みや保存は行いません。
+network-auth-busy = 現在の認証情報の変更が完了するまでお待ちください。
+network-auth-invalid = ユーザー名はコロンを含まない 1〜256 バイト、パスワードは 1024 バイト以内にしてください。制御文字は使用できません。SOCKS5 ではそれぞれ 255 バイトまでで、パスワードが必須です。
+network-apply = 適用
+network-revert = 元に戻す
+network-isolation-note = この経路を使うのは Serein 自身の接続だけです。他のアプリやシステムのネットワーク設定は変更されません。音声とビデオのメディアは引き続き直接 UDP で送受信されます。
+network-error-too-long = アドレスが長すぎます。
+network-error-chunk = フラグメントサイズは 1〜64 バイトにしてください。
+network-error-proxy-missing = プロキシアドレスを入力してください。
+network-error-proxy-invalid = socks5h://127.0.0.1:1080 のような形式で、パスや認証情報を含めずにプロキシアドレスを入力してください。
+network-error-proxy-scheme = socks5://、socks5h://、http://、https:// のいずれかを使用してください。
+network-error-proxy-port = ポートは 1〜65535 にしてください。
+network-error-doh = DNS over HTTPS サーバーは https:// で始まる必要があります。
+network-error-saved = 保存されたネットワーク設定が無効です。新しい設定を適用するまで Discord へのリクエストは一時停止されます。
+network-error-relay = Serein のローカルプロキシリレーを開始できず、再試行しています。開始されるまで Discord へのリクエストは失敗します。リレーなしで接続するには「直接」を選択してください。
+network-captcha-unavailable = ネットワーク経路がまだ使用できないため、認証ページを開きませんでした。「ネットワーク」設定を確認してから、もう一度お試しください。
 # Context: folded_messages
 timeline-folded-blocked-messages = ブロックしたメッセージ{ $count }件
 # Context: folded_messages
@@ -5394,7 +5493,6 @@ pending-preparing-upload = アップロードを準備中…
 timeline-new-messages-divider = 新着メッセージ
 timeline-message-label = { $name } のメッセージ。Tab キーで操作を表示します。
 timeline-message-label-mentioned = { $name } のメッセージ。あなたへのメンションを含みます。Tab キーで操作を表示します。
-extensions-capability-api-proxy = アカウント全体で Discord REST API をプロキシ経由で送信する (通話とメディアを除く)
 extensions-capability-rich-presence = アクティビティの共有が有効なときにカスタムアクティビティを公開する
 extensions-capability-image-sharing = 絵文字とステッカーの画像を添付ファイルとして明示的に選択できるようにする
 extensions-capability-appearance = アプリの色、文字、コントロールのスタイルをカスタマイズする

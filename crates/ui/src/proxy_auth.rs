@@ -1,4 +1,5 @@
-//! Host-owned proxy credentials; never added to plugin form values.
+//! Proxy credentials for Settings > Network; saved only in the OS credential store.
+use crate::design;
 use zeroize::{Zeroize, Zeroizing};
 
 pub struct Request {
@@ -10,8 +11,11 @@ pub struct Form {
 	username: Zeroizing<String>,
 	password: Zeroizing<String>,
 	pub request: Option<Request>,
-	pub status: String,
+	/// Fluent message ID of the last credential operation.
+	pub status: Option<&'static str>,
 	pub busy: bool,
+	/// Credentials are saved for the applied proxy.
+	pub saved: bool,
 }
 impl Form {
 	pub fn clear_draft(&mut self) {
@@ -25,53 +29,46 @@ impl Form {
 		});
 	}
 
-	pub fn show(&mut self, ui: &mut egui::Ui, endpoint: &str, manual: bool) {
-		ui.collapsing(crate::i18n::translate("proxy-auth-title"), |ui| {
-			ui.label(crate::i18n::translate("proxy-auth-detail"));
-			ui.add_enabled_ui(manual && !self.busy, |ui| {
-				if url::Url::parse(endpoint).is_ok_and(|url| url.scheme() == "http") {
-					ui.label(crate::i18n::translate("proxy-auth-http-warning"));
-				}
-				credential_input(
-					ui,
-					&crate::i18n::translate("friends-username"),
-					&mut self.username,
-					false,
-					256,
-				);
-				credential_input(
-					ui,
-					&crate::i18n::translate("native-login-password"),
-					&mut self.password,
-					true,
-					1024,
-				);
-				ui.horizontal(|ui| {
-					if ui
-						.button(crate::i18n::translate("proxy-auth-save"))
-						.clicked()
-					{
-						self.queue_save(endpoint);
-					}
-					if ui
-						.button(crate::i18n::translate("proxy-auth-remove"))
-						.clicked()
-					{
-						self.clear_draft();
-						self.request = Some(Request {
-							endpoint: endpoint.into(),
-							credentials: None,
-						});
-					}
-				});
+	/// `endpoint` is the applied proxy; editing is off until the typed URL has been applied.
+	pub fn show(&mut self, ui: &mut egui::Ui, endpoint: Option<&str>) {
+		let enabled = endpoint.is_some() && !self.busy;
+		if endpoint.is_some_and(|url| url.starts_with("http://")) {
+			design::hint(ui, "network-auth-plain-http");
+		}
+		ui.add_enabled_ui(enabled, |ui| {
+			design::row(ui, "network-auth-username", None, |ui| {
+				credential_input(ui, "network-auth-username", &mut self.username, false, 256);
 			});
-			if !manual {
-				ui.label(crate::i18n::translate("proxy-auth-choose-url-mode"));
-			}
-			if !self.status.is_empty() {
-				ui.label(&self.status);
-			}
+			design::row(ui, "network-auth-password", None, |ui| {
+				credential_input(ui, "network-auth-password", &mut self.password, true, 1024);
+			});
+			ui.horizontal(|ui| {
+				let save = crate::i18n::translate("network-auth-save");
+				if design::button(ui, &save, design::ButtonKind::Outline).clicked()
+					&& let Some(endpoint) = endpoint
+				{
+					self.queue_save(endpoint);
+				}
+				// Also offered after a failed load, so a broken entry can always be cleared.
+				let remove = crate::i18n::translate("network-auth-remove");
+				if design::button(ui, &remove, design::ButtonKind::Neutral).clicked()
+					&& let Some(endpoint) = endpoint
+				{
+					self.clear_draft();
+					self.request = Some(Request {
+						endpoint: endpoint.into(),
+						credentials: None,
+					});
+				}
+			});
 		});
+		if endpoint.is_none() {
+			design::hint(ui, "network-auth-apply-first");
+		} else if let Some(status) = self.status {
+			design::hint(ui, status);
+		} else if self.saved {
+			design::hint(ui, "network-auth-ready");
+		}
 	}
 }
 
@@ -82,18 +79,20 @@ fn credential_input(
 	password: bool,
 	limit: usize,
 ) -> egui::Id {
-	let label = ui.label(label);
 	let mut edit = egui::TextEdit::singleline(&mut **value)
 		.align(egui::Align2::LEFT_CENTER)
 		.id_salt(("host-proxy-credential", password))
 		.password(password)
 		.char_limit(limit)
+		.desired_width(ui.available_width().min(260.0))
 		.show(ui);
 	// Password masking still records raw text in egui's persistent undo history.
 	edit.state.clear_undoer();
 	edit.state.store(ui.ctx(), edit.response.id);
 	let id = edit.response.id;
-	edit.response.response.labelled_by(label.id);
+	edit.response.response.widget_info(|| {
+		egui::WidgetInfo::labeled(egui::Role::TextInput, true, crate::i18n::translate(label))
+	});
 	id
 }
 #[cfg(test)]
@@ -125,7 +124,13 @@ mod tests {
 		let mut password = Zeroizing::new("synthetic-password".into());
 		let mut id = None;
 		let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-			id = Some(credential_input(ui, "Password", &mut password, true, 1024));
+			id = Some(credential_input(
+				ui,
+				"network-auth-password",
+				&mut password,
+				true,
+				1024,
+			));
 		});
 		output.textures_delta.clear();
 		password.zeroize();

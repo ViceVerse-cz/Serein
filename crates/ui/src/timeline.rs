@@ -1538,6 +1538,11 @@ impl RowGrouping {
 			&& previous.is_some_and(|previous| {
 				previous.author.id == message.author.id
 					&& previous.author.account_label() == message.author.account_label()
+					// One webhook posts for many senders (PluralKit, bridges), so its ID alone
+					// does not name the sender: the shown name and avatar do.
+					&& (!message.author.webhook
+						|| (previous.author.name == message.author.name
+							&& previous.author.avatar == message.author.avatar))
 					&& (previous.author.kind == model::AccountKind::VerifiedBot)
 						== (message.author.kind == model::AccountKind::VerifiedBot)
 					&& message.reply_to.is_none()
@@ -3192,7 +3197,7 @@ impl TimelineView {
 						.sum::<f32>();
 					let compact_notice = compact_system_notice(m.kind);
 					let base = if compact_notice {
-						MESSAGE_LINE + 8.0
+						MESSAGE_LINE + 14.0
 					} else {
 						58.0
 					};
@@ -3848,18 +3853,21 @@ impl TimelineView {
 					let mut reaction_menu = false;
 					// A double-click away from text, links and media uses the selected reaction preset.
 					let mut double_click = None;
+					// Join and boost notices get a little air so a run of them stays readable.
+					let notice_air = if compact_notice { 3 } else { 0 };
 					let row = egui::Frame::NONE
 						.inner_margin(egui::Margin {
 							left: 16,
 							right: 16,
-							top: if self.compact_messages {
-								3
-							} else if compact {
-								1
-							} else {
-								2
-							},
-							bottom: 1,
+							top: notice_air
+								+ if self.compact_messages {
+									3
+								} else if compact {
+									1
+								} else {
+									2
+								},
+							bottom: 1 + notice_air,
 						})
 						.show(ui, |ui| {
 							let mut surface =
@@ -8562,6 +8570,20 @@ mod tests {
 		}));
 		assert_ne!(original_key, layout_key(&next));
 		next.author.primary_guild = None;
+		// A proxy webhook keeps one ID for every sender, so only name and avatar tell them apart.
+		first.author.webhook = true;
+		next.author.webhook = true;
+		assert!(grouped(Some(&first), &next, None));
+		next.author.name = "Another proxied sender".into();
+		assert!(!grouped(Some(&first), &next, None));
+		next.author.name = first.author.name.clone();
+		next.author.avatar = Some("another-proxied-avatar".into());
+		assert!(!grouped(Some(&first), &next, None));
+		first.author.webhook = false;
+		next.author.webhook = false;
+		// A person's name or avatar change never splits their own run.
+		assert!(grouped(Some(&first), &next, None));
+		next.author.avatar = first.author.avatar.clone();
 		next.edited = true;
 		assert!(grouped(Some(&first), &next, None));
 		next.edited = false;
