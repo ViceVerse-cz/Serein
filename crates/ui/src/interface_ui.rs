@@ -120,10 +120,10 @@ impl MessagingUi {
 
 	/// The Friends control's pane in place of the tree and window: the client's own Friends
 	/// page, full width, since the plugin's slim window leaves no room for a tree beside it.
-	/// A friend opened there selects its direct message, which then shows in the same pane, and
-	/// a selected server voice channel (a friend's profile Join) shows its stage, as in the
-	/// usual layout. The control row stays, so the toggle and the call controls remain
-	/// reachable.
+	/// A friend opened there selects its direct message, which then shows in the same pane. A
+	/// server voice channel shows its stage, with the call's controls, while its call is in
+	/// progress (a friend's profile Join), and its text otherwise (a followed chat link). The
+	/// control row stays, so the toggle and the call controls remain reachable.
 	fn interface_friends_pane(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -144,10 +144,14 @@ impl MessagingUi {
 				if let Some(channel) = ringing {
 					self.open_once_started(state, None, channel, commands);
 				}
+				// The server voice channel of the call in progress shows its stage: the plugin's
+				// own row may carry no call controls. Its text stays for any other.
+				let call = state.voice.active.as_ref().map(|call| call.channel);
 				match state.selected {
 					None => self.friends_page(ui, state, commands),
 					Some(channel)
-						if state.can_view(channel)
+						if call == Some(channel)
+							&& state.can_view(channel)
 							&& state.channel(channel).is_some_and(|known| known.kind == 2) =>
 					{
 						self.voice_channel(ui, state, channel, commands);
@@ -1660,10 +1664,11 @@ mod tests {
 	/// The Friends control swaps the plugin's tree and window for the client's own Friends
 	/// page and back, keeping the native call bar: an incoming call answered there opens its
 	/// conversation, whose stage carries the call's controls, and a server voice channel joined
-	/// from a friend's profile shows its stage. A direct message opened there stays while the
-	/// plugin restates the same window, and closing the page reopens the plugin's chat. A
-	/// switched window or a dropped control closes the page, and the chat reopens even when the
-	/// control goes away before the page has drawn once.
+	/// from a friend's profile shows its stage, while one a chat link opens outside its call
+	/// keeps its text. A direct message opened there stays while the plugin restates the same
+	/// window, and closing the page reopens the plugin's chat. A switched window or a dropped
+	/// control closes the page, and the chat reopens even when the control goes away before
+	/// the page has drawn once.
 	#[test]
 	fn friends_control_swaps_the_layout_for_the_friends_page() {
 		use extensions::{InterfaceControl, InterfaceWindow};
@@ -1763,7 +1768,15 @@ mod tests {
 			names.iter().any(|(name, _)| *name == hang_up),
 			"its stage offers the call's controls: {names:?}"
 		);
+		// Outside its call, the voice channel a chat link in a DM opens keeps its text.
 		state.voice.active = None;
+		let _ = state.select(Id(40));
+		let _ = state.open_chat_link(Some(Id(10)), Id(30), None).unwrap();
+		assert_eq!(state.selected, Some(Id(30)), "the link opens the channel");
+		let (texts, _) = client.frame(&mut state, vec![]);
+		let voice_chat =
+			crate::i18n::translate_args("composer-placeholder-channel", &[("channel", "Lobby")]);
+		assert!(shown(&texts, &voice_chat), "its text shows: {texts:?}");
 		state.demo = true;
 		// A direct message opened there stays while the plugin restates the same window.
 		let _ = state.select(Id(40));
