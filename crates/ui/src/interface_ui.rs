@@ -120,8 +120,10 @@ impl MessagingUi {
 
 	/// The Friends control's pane in place of the tree and window: the client's own Friends
 	/// page, full width, since the plugin's slim window leaves no room for a tree beside it.
-	/// A friend opened there selects its direct message, which then shows in the same pane.
-	/// The control row stays, so the toggle and the call controls remain reachable.
+	/// A friend opened there selects its direct message, which then shows in the same pane, and
+	/// a selected server voice channel (a friend's profile Join) shows its stage, as in the
+	/// usual layout. The control row stays, so the toggle and the call controls remain
+	/// reachable.
 	fn interface_friends_pane(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -142,10 +144,15 @@ impl MessagingUi {
 				if let Some(channel) = ringing {
 					self.open_once_started(state, None, channel, commands);
 				}
-				if state.selected.is_none() {
-					self.friends_page(ui, state, commands);
-				} else {
-					self.interface_conversation(ui, state, commands);
+				match state.selected {
+					None => self.friends_page(ui, state, commands),
+					Some(channel)
+						if state.can_view(channel)
+							&& state.channel(channel).is_some_and(|known| known.kind == 2) =>
+					{
+						self.voice_channel(ui, state, channel, commands);
+					}
+					Some(_) => self.interface_conversation(ui, state, commands),
 				}
 			});
 	}
@@ -1652,10 +1659,11 @@ mod tests {
 
 	/// The Friends control swaps the plugin's tree and window for the client's own Friends
 	/// page and back, keeping the native call bar: an incoming call answered there opens its
-	/// conversation, whose stage carries the call's controls. A direct message opened there
-	/// stays while the plugin restates the same window, and closing the page reopens the
-	/// plugin's chat. A switched window or a dropped control closes the page, and the chat
-	/// reopens even when the control goes away before the page has drawn once.
+	/// conversation, whose stage carries the call's controls, and a server voice channel joined
+	/// from a friend's profile shows its stage. A direct message opened there stays while the
+	/// plugin restates the same window, and closing the page reopens the plugin's chat. A
+	/// switched window or a dropped control closes the page, and the chat reopens even when the
+	/// control goes away before the page has drawn once.
 	#[test]
 	fn friends_control_swaps_the_layout_for_the_friends_page() {
 		use extensions::{InterfaceControl, InterfaceWindow};
@@ -1737,6 +1745,19 @@ mod tests {
 		);
 		assert_eq!(state.selected, Some(Id(40)), "its conversation opens");
 		let hang_up = crate::i18n::translate("voice-call-controls-disconnect");
+		let (_, names) = client.frame(&mut state, vec![]);
+		assert!(
+			names.iter().any(|(name, _)| *name == hang_up),
+			"its stage offers the call's controls: {names:?}"
+		);
+		state.voice.active = None;
+		// A friend's profile Join of a server voice channel shows that channel's stage.
+		let mut joined = Vec::new();
+		client
+			.view
+			.join_from_profile(&mut state, Id(10), Id(30), &mut joined)
+			.unwrap();
+		assert_eq!(state.selected, Some(Id(30)), "the joined channel opens");
 		let (_, names) = client.frame(&mut state, vec![]);
 		assert!(
 			names.iter().any(|(name, _)| *name == hang_up),
