@@ -280,8 +280,11 @@ impl ApplicationDelegate {
         // -> Don't go back into the event handler when our callstack originates from there
         if !self.ivars().event_handler.in_use() {
             // Serein: this direct dispatch delivers the pending redraw now, so `cleared` must
-            // not deliver it a second time.
-            self.ivars().pending_redraw.borrow_mut().retain(|id| *id != window_id);
+            // not deliver it a second time. Without a handler the event is dropped here, so the
+            // entry stays queued for the next pump.
+            if self.ivars().event_handler.ready() {
+                self.ivars().pending_redraw.borrow_mut().retain(|id| *id != window_id);
+            }
 
             self.handle_event(Event::WindowEvent {
                 window_id: RootWindowId(window_id),

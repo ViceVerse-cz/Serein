@@ -18,7 +18,9 @@ in the same transaction as the size:
 - the view's `layerContentsRedrawPolicy` is `NSViewLayerContentsRedrawDuringViewResize`, so AppKit
   runs that display pass during live resize;
 - `handle_redraw` drops the window from the run loop's pending redraws when it dispatches
-  directly, so `cleared` does not emit the same `RedrawRequested` again.
+  directly and a handler is ready, so `cleared` does not emit the same `RedrawRequested`
+  again. With no handler installed the event is dropped anyway, so the entry stays queued for
+  the next pump.
 
 It works together with egui patch 0032 (`vendor/egui/SEREIN-PATCH.md`), which anchors the Metal
 layer's contents to the top left. Other platforms are unchanged.
