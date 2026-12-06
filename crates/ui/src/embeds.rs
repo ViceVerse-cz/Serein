@@ -192,15 +192,22 @@ fn proxied_name(proxy: &str) -> &str {
 		.map_or(name, |end| &name[..end])
 }
 
+/// Poll results render as a dedicated card next to their system row, never as an embed card.
+fn is_poll_result(embed: &Embed) -> bool {
+	embed.kind == "poll_result"
+}
+
 /// A link embed's video file as inline-player media, streamed through Discord's media
 /// proxy. GIF videos keep their looping preview, and hosted players (YouTube and the
 /// like) have no proxied video file, so they keep the browser link. The proxied path must
 /// name a container the native decoders open.
 /// The id is derived from the proxied URL, stable across frames and distinct per video.
-/// The card draws an inline picture or an audio player in place of the stage, so those
-/// embeds have no video attachment here either.
+/// Poll results, and cards that draw an inline picture or an audio player, show no stage, so
+/// those embeds have no video attachment here either. The player's "Open original…" takes
+/// over the card's browser link, so its URL is the linked page, or else the video's own.
 pub(crate) fn video_attachment(embed: &Embed) -> Option<model::Attachment> {
-	if inline_image(embed).is_some()
+	if is_poll_result(embed)
+		|| inline_image(embed).is_some()
 		|| soundcloud_track(embed)
 			.or_else(|| audio_link(embed))
 			.is_some()
@@ -237,7 +244,10 @@ pub(crate) fn video_attachment(embed: &Embed) -> Option<model::Attachment> {
 		description: None,
 		content_type: None,
 		size: 0,
-		media: video.clone(),
+		media: model::EmbedMedia {
+			url: embed.url.clone().or_else(|| video.url.clone()),
+			..video.clone()
+		},
 		spoiler: false,
 		duration_ms: None,
 		waveform: Vec::new(),
@@ -888,8 +898,7 @@ pub fn show(
 		let count = gallery_len(&message.embeds[index..]);
 		let group = &message.embeds[index..index + count];
 		let embed = &group[0];
-		// Poll results render as a dedicated card next to their system row.
-		if embed.kind == "poll_result" {
+		if is_poll_result(embed) {
 			index += count;
 			continue;
 		}
@@ -1556,11 +1565,22 @@ mod tests {
 		let (requests, posters) = render(&embed);
 		assert_eq!(posters, [(player, crate::video::VideoOrigin::Embed)]);
 		assert!(!requests.iter().any(|request| request.ends_with("clip.mp4")));
+		// The player's "Open original…" replaces the card's browser link, so a clip without its
+		// own URL still opens the linked page.
+		let mut bare = embed.clone();
+		bare.video.as_mut().unwrap().url = None;
+		assert_eq!(video_attachment(&bare).unwrap().media.url, embed.url);
 		// A GIF video keeps its looping preview.
 		embed.kind = "gifv".into();
 		assert!(video_attachment(&embed).is_none());
 		embed.kind = "video".into();
-		// An inline picture or an audio player takes the card, so its clip is no player.
+		// A poll result is its own card, and an inline picture or an audio player takes the
+		// card, so none of their clips is a player.
+		let poll = Embed {
+			kind: "poll_result".into(),
+			..embed.clone()
+		};
+		assert!(video_attachment(&poll).is_none());
 		let picture = Embed {
 			kind: "image".into(),
 			thumbnail: Some(model::EmbedMedia::default()),

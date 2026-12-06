@@ -3171,8 +3171,9 @@ redirect-free range reader as attachments. Embeds carry no byte size, so the fir
 report the same total. A server that ignores ranges plays only a file within one 256 KiB chunk.
 GIF videos (`gifv`) keep their looping preview, and hosted players (YouTube and similar) or proxied
 paths without a video extension keep the browser link. Idle stages decode a first-frame poster as
-attachments do. Embed videos have no Download action; "Open original…" opens the video's own URL
-through the link confirmation. Range support on Discord's external media proxy is unverified: checks
+attachments do. Embed videos have no Download action; their "Open original…" replaces the card's
+"Open video…" link and opens the same target, the embed's link or else the video's own URL, through
+the link confirmation. Range support on Discord's external media proxy is unverified: checks
 used synthetic embeds and a loopback server, not a live payload. Reddit's MP4s may be fragmented;
 the macOS demuxer rejects fragmented MP4, so such clips may fail there while Windows and Linux hand
 them to the system decoders (unverified on a real Reddit file).
