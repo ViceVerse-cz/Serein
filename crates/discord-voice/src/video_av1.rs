@@ -27,7 +27,7 @@ fn size(mut value: usize, out: &mut Vec<u8>) {
 }
 fn header(obu: &[u8]) -> Option<usize> {
 	let &h = obu.first()?;
-	if h & 0x81 != 0 || matches!((h >> 3) & 15, 0 | 8) {
+	if h & 0x81 != 0 || (h >> 3) & 15 == 0 {
 		return None;
 	}
 	if h & 4 != 0 {
@@ -42,6 +42,9 @@ fn header(obu: &[u8]) -> Option<usize> {
 }
 fn body(obu: &[u8]) -> Option<(usize, &[u8])> {
 	let h = header(obu)?;
+	if (obu[0] >> 3) & 15 == 8 {
+		return None;
+	}
 	if obu[0] & 2 == 0 {
 		return Some((h, &obu[h..]));
 	}
@@ -141,7 +144,13 @@ impl Fragments {
 	}
 }
 
-fn obus(mut data: &[u8], mut visit: impl FnMut(u8, &[u8]) -> Option<()>) -> Option<()> {
+fn obus<'a>(
+	mut data: &'a [u8],
+	mut visit: impl FnMut(u8, &'a [u8], &'a [u8], &'a [u8]) -> Option<()>,
+) -> Option<()> {
+	if data.len() > MAX_FRAME_BYTES {
+		return None;
+	}
 	let mut count = 0;
 	while !data.is_empty() {
 		count += 1;
@@ -155,31 +164,133 @@ fn obus(mut data: &[u8], mut visit: impl FnMut(u8, &[u8]) -> Option<()>) -> Opti
 			(data.len() - h, 0)
 		};
 		let end = h.checked_add(n)?.checked_add(len)?;
-		visit((data[0] >> 3) & 15, data.get(h + n..end)?)?;
+		let kind = (data[0] >> 3) & 15;
+		let header = data.get(..h)?;
+		let payload = data.get(h + n..end)?;
+		let obu = data.get(..end)?;
+		visit(kind, header, payload, obu)?;
 		data = data.get(end..)?;
 	}
 	(count > 0).then_some(())
+}
+
+/// Remove OBUs that DAVE discards, preserving the exact bytes of every retained OBU.
+pub(super) fn strip_dave_obus(data: &[u8]) -> Option<Vec<u8>> {
+	if data.len() > MAX_FRAME_BYTES {
+		return None;
+	}
+	let mut filtered = Vec::with_capacity(data.len());
+	let mut first = true;
+	obus(data, |kind, _, _, obu| {
+		if kind == 2 && !first {
+			return None;
+		}
+		if !matches!(kind, 2 | 8 | 15) {
+			filtered.extend_from_slice(obu);
+		}
+		first = false;
+		Some(())
+	})?;
+	(!filtered.is_empty()).then_some(filtered)
+}
+/// A borrowed OBU with its size field removed for AOM RTP packetization.
+pub(crate) struct Element<'a> {
+	pub kind: u8,
+	pub header: u8,
+	pub extension: Option<u8>,
+	pub payload: &'a [u8],
+}
+impl Element<'_> {
+	pub(crate) fn byte_len(&self) -> usize {
+		1 + usize::from(self.extension.is_some()) + self.payload.len()
+	}
+}
+
+/// Parse one bounded temporal unit into size-less OBU elements for RTP sending.
+pub(crate) fn send_elements(data: &[u8]) -> Option<Vec<Element<'_>>> {
+	let mut elements = Vec::new();
+	obus(data, |kind, header, payload, _| {
+		if matches!(kind, 2 | 8 | 15) {
+			return Some(());
+		}
+		elements.push(Element {
+			kind,
+			header: header[0] & !2,
+			extension: header.get(1).copied(),
+			payload,
+		});
+		Some(())
+	})?;
+	(!elements.is_empty()).then_some(elements)
 }
 #[derive(Default)]
 pub(super) struct Info {
 	pub keyframe: bool,
 	pub sequence: bool,
 }
+
 pub(super) fn inspect(data: &[u8]) -> Option<Info> {
+	inspect_obus(data, false)
+}
+
+fn inspect_obus(data: &[u8], encoded_output: bool) -> Option<Info> {
 	let mut info = Info::default();
 	let mut reduced = false;
-	obus(data, |kind, payload| {
+	let mut first = true;
+	let mut delimiter = false;
+	let mut first_media_is_sequence = false;
+	let mut media_seen = false;
+	let mut frame_seen = false;
+	obus(data, |kind, _, payload, _| {
+		if kind == 8 || (encoded_output && kind == 5) {
+			return None;
+		}
+		if encoded_output && kind == 2 {
+			if delimiter || !first {
+				return None;
+			}
+			delimiter = true;
+		}
 		if kind == 1 {
 			reduced = sequence(payload)?;
 			info.sequence = true;
 		}
 		if matches!(kind, 3 | 6) {
+			// Encoder output must carry a complete frame header, not only the
+			// show_existing_frame bit: a one-byte repeat header is legal on the wire.
+			if encoded_output && payload.len() < 2 {
+				return None;
+			}
+			frame_seen = true;
 			info.keyframe |= reduced || payload.first().is_some_and(|b| b & 0xf0 == 0x10);
+		}
+		if encoded_output {
+			if !matches!(kind, 2 | 8 | 15) && !media_seen {
+				first_media_is_sequence = kind == 1;
+				media_seen = true;
+			}
+			first = false;
 		}
 		Some(())
 	})?;
+	if encoded_output
+		&& (!frame_seen || (info.keyframe && (!info.sequence || !first_media_is_sequence)))
+	{
+		return None;
+	}
 	Some(info)
 }
+
+/// Validate the bounded AV1 temporal unit returned by a screen encoder before queuing it.
+/// The transport strips a leading temporal delimiter and padding; metadata OBUs are not sent.
+#[cfg_attr(not(any(test, target_os = "windows")), expect(dead_code))]
+pub(super) fn validate_encoded(data: &[u8], max_bytes: usize) -> Option<Info> {
+	if data.len() > max_bytes {
+		return None;
+	}
+	inspect_obus(data, true)
+}
+
 /// GStreamer's TU-aligned obu-stream needs a temporal delimiter, omitted by RTP,
 /// and explicit sizes, including on the final plaintext OBU. Normalize after DAVE.
 pub(super) fn normalize(mut data: &[u8]) -> Option<Vec<u8>> {
@@ -415,5 +526,53 @@ mod tests {
 		for end in 0..valid.len() - 1 {
 			assert!(sequence(&valid[..end]).is_none());
 		}
+	}
+	#[test]
+	fn encoded_output_requires_bounded_metadata_free_keyframes_with_sequence_headers() {
+		let sequence = reduced(320, 240, false);
+		let mut valid = vec![0x0a];
+		size(sequence.len(), &mut valid);
+		valid.extend_from_slice(&sequence);
+		valid.extend_from_slice(&[0x32, 2, 0x10, 0x00]);
+		let mut sequence_only = vec![0x0a];
+		size(sequence.len(), &mut sequence_only);
+		sequence_only.extend_from_slice(&sequence);
+		assert!(validate_encoded(&sequence_only, sequence_only.len()).is_none());
+
+		let info = validate_encoded(&valid, valid.len()).unwrap();
+		assert!(info.keyframe && info.sequence);
+
+		let mut transport_stripped = vec![0x12, 0];
+		transport_stripped.extend_from_slice(&valid);
+		transport_stripped.extend_from_slice(&[0x7a, 1, 0]);
+		assert!(validate_encoded(&transport_stripped, transport_stripped.len()).is_some());
+
+		assert!(validate_encoded(&valid, valid.len() - 1).is_none());
+		assert!(validate_encoded(&[0x32, 1, 0x10], 16).is_none());
+		// An empty frame OBU is rejected even after a valid sequence header.
+		let mut empty_frame = sequence_only;
+		empty_frame.extend_from_slice(&[0x32, 0]);
+		assert!(validate_encoded(&empty_frame, empty_frame.len()).is_none());
+		let mut metadata = valid.clone();
+		metadata.extend_from_slice(&[0x2a, 1, 0]);
+		assert!(validate_encoded(&metadata, metadata.len()).is_none());
+		assert!(validate_encoded(&[0x32, 4, 0x10], 16).is_none());
+		// A keyframe's sequence header must come first, and an inter frame needs none.
+		let mut late_sequence = vec![0x32, 2, 0x10, 0x00];
+		late_sequence.extend_from_slice(&valid);
+		assert!(validate_encoded(&late_sequence, late_sequence.len()).is_none());
+		let inter = [0x32, 2, 0x30, 0x00];
+		let info = validate_encoded(&inter, inter.len()).unwrap();
+		assert!(!info.keyframe && !info.sequence);
+	}
+
+	#[test]
+	fn receive_inspect_accepts_a_one_byte_show_existing_frame_header() {
+		// OBU_FRAME_HEADER with show_existing_frame=1, frame_to_show_map_idx=0, trailing bit:
+		// a legal one-byte repeat header that OBU_FRAME may not carry.
+		let repeat = [0x1a, 1, 0x88];
+		assert!(inspect(&repeat).is_some());
+		assert!(validate_encoded(&repeat, repeat.len()).is_none());
+		assert!(crate::video_codec::Codec::Av1.bounded_parameters(&repeat));
 	}
 }

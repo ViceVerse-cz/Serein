@@ -1,8 +1,9 @@
-//! Platform hardware H.264 encoders shared by screen sharing and the camera.
+//! Platform hardware video encoders shared by screen sharing and the camera.
 //!
 //! Media Foundation on Windows and VideoToolbox on macOS; Linux encodes inside its GStreamer
-//! pipelines instead. Every backend is optional: callers keep an openh264 encoder for the
-//! machines and formats the hardware refuses, and fall back mid-stream when one fails.
+//! pipelines instead. Windows AV1 reuses the Media Foundation MFT path rather than adding an
+//! FFmpeg/AMF native dependency. Every backend is optional: callers keep an openh264 encoder for
+//! the machines and formats the hardware refuses, and fall back mid-stream when one fails.
 
 #[cfg(target_os = "macos")]
 #[path = "video_encode_macos.rs"]

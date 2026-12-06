@@ -998,7 +998,9 @@ The [AOM RTP v1.0.0 format](https://aomediacodec.github.io/av1-rtp-spec/v1.0.0.h
 handles bounded aggregation/fragmentation, exact DAVE framing and post-authentication
 sequence/surface validation. Native normalization supports the installed GStreamer parser
 and decoder. Main-profile, single spatial-layer 8/10-bit 4:2:0 reception is supported;
-unsupported capabilities retain HEVC/H.264 fallback. Windows/macOS and sending remain H.264.
+unsupported capabilities retain HEVC/H.264 fallback. AV1 reception remains Linux-only; macOS
+sending and Windows/macOS camera sessions remain H.264. Windows Go Live AV1 sending is an
+opt-in, probe-gated path described below.
 The source/codec-change, repair, DAVE and queue gates described above still apply.
 Tests cover encrypted AV1 RTX through actual routing, DAVE and timed playout, malformed
 length/header/fragment states and allocation bounds. A synthetic Linux 1440p60 native
@@ -1011,7 +1013,8 @@ or estimator is added.
 
 Linux viewers can negotiate receive-only H.265 when the installed GStreamer parser,
 HEVC decoder and bounded native pipeline initialize; H.264 remains offered as fallback.
-Windows/macOS viewers, camera sessions and stream encoders still use H.264. HEVC uses
+Windows/macOS viewers and camera sessions use H.264; Windows Go Live AV1 sending is an opt-in,
+probe-gated exception described below. HEVC uses
 [RFC 7798](https://www.rfc-editor.org/rfc/rfc7798.html) single-layer/no-DONL packetization,
 existing authenticated RTX repair and DAVE decryption. Negotiation/session updates are
 unofficial, following the public native receiver and discord.py-self implementations
@@ -1168,8 +1171,25 @@ approved session. No source, restore token, pixel buffer or stream is persisted.
 Native X11 now offers an explicitly selected whole-desktop source through GStreamer
 `ximagesrc`, reusing the bounded encoder/preview pipeline without a portal. It requires
 GStreamer Good and never activates after portal cancellation or failure. Individual
-X11 window selection and native/live validation remain outstanding. AV1/H.265 sending
-remains unsupported.
+X11 window selection and native/live validation remain outstanding. Linux AV1 sending is
+an explicit opt-in at share start with `SEREIN_STREAM_CODEC=av1`; without it, Serein
+offers only H.264 and skips the AV1 probe. With opt-in, AV1 is offered only after a
+bounded runtime encode probe succeeds; installed GStreamer elements alone are
+insufficient, and H.264 is the fallback if it does not. If the encoder fails, Serein
+announces AV1 `encode:false` with op 14; if AV1 remains selected, it waits up to five
+seconds for Discord to switch and does not end a share already sending H.264. H.265
+sending remains unsupported. The AV1 wire format is still being verified against other
+clients; this protocol extension is unofficial, and real AMD VA-API encoding plus playback in
+official Discord viewers remain unverified.
+Windows Go Live AV1 sending is also opt-in: a bounded synthetic 320×240 NV12 probe must
+successfully encode through the hardware Media Foundation MFT selected by `MFVideoFormat_AV1`
+before AV1 is offered. Probe failure keeps the H.264-only offer. AV1 output is inspected before
+queueing; an encoder failure or malformed output triggers AV1 withdrawal with op 14 and falls
+back through Media Foundation H.264 to OpenH264. Media Foundation reuses the existing bounded
+Windows MFT pipeline without an AMF/FFmpeg dependency. Synthetic output validation and any
+compile-level checks do not establish AMD Windows hardware behavior; actual AMD AV1 encoding,
+VCN4 padded coded sizes and official Discord viewer playback remain unverified.
+
 The offline debug example does not establish native Linux capture, hardware acceleration,
 measured performance, packaging or live Discord interoperability.
 
