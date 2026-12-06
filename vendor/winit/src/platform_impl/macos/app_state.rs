@@ -281,9 +281,11 @@ impl ApplicationDelegate {
         if !self.ivars().event_handler.in_use() {
             // Serein: this direct dispatch delivers the pending redraw now, so `cleared` must
             // not deliver it a second time. Without a handler the event is dropped here, so the
-            // entry stays queued for the next pump.
+            // window is queued for the next pump instead.
             if self.ivars().event_handler.ready() {
                 self.ivars().pending_redraw.borrow_mut().retain(|id| *id != window_id);
+            } else {
+                self.queue_redraw(window_id);
             }
 
             self.handle_event(Event::WindowEvent {

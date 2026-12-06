@@ -19,7 +19,7 @@ in the same transaction as the size:
   runs that display pass during live resize;
 - `handle_redraw` drops the window from the run loop's pending redraws when it dispatches
   directly and a handler is ready, so `cleared` does not emit the same `RedrawRequested`
-  again. With no handler installed the event is dropped anyway, so the entry stays queued for
+  again. With no handler installed the direct event is dropped, so the window is queued for
   the next pump.
 
 It works together with egui patch 0032 (`vendor/egui/SEREIN-PATCH.md`), which anchors the Metal
