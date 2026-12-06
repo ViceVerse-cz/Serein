@@ -134,8 +134,21 @@ impl MessagingUi {
 			.frame(window_frame(ui))
 			.show(ui, |ui| {
 				// As above the usual Friends page and conversations: the incoming-call banner,
-				// and an open DM's call stage with its camera and screen controls.
+				// and an open DM's call stage with its camera, screen and hang-up controls.
+				let ringing = state.voice.incoming;
 				self.call_bar(ui, state, commands, None);
+				// The stage shows only beside its own conversation, and the plugin's row may
+				// carry no call controls, so a call answered here opens its conversation.
+				if let Some(channel) = ringing
+					&& state.selected != Some(channel)
+					&& state
+						.voice
+						.active
+						.as_ref()
+						.is_some_and(|call| call.channel == channel)
+				{
+					commands.extend(state.select(channel));
+				}
 				if state.selected.is_none() {
 					self.friends_page(ui, state, commands);
 				} else {
@@ -1645,11 +1658,11 @@ mod tests {
 	}
 
 	/// The Friends control swaps the plugin's tree and window for the client's own Friends
-	/// page and back, keeping the native call bar so an incoming call can be answered there.
-	/// A direct message opened there stays while the plugin restates the same window, and
-	/// closing the page reopens the plugin's chat. A switched window or a dropped control
-	/// closes the page, and the chat reopens even when the control goes away before the page
-	/// has drawn once.
+	/// page and back, keeping the native call bar: an incoming call answered there opens its
+	/// conversation, whose stage carries the call's controls. A direct message opened there
+	/// stays while the plugin restates the same window, and closing the page reopens the
+	/// plugin's chat. A switched window or a dropped control closes the page, and the chat
+	/// reopens even when the control goes away before the page has drawn once.
 	#[test]
 	fn friends_control_swaps_the_layout_for_the_friends_page() {
 		use extensions::{InterfaceControl, InterfaceWindow};
@@ -1684,14 +1697,14 @@ mod tests {
 		let shown = |texts: &[(String, egui::Pos2)], needle: &str| {
 			texts.iter().any(|(text, _)| text.contains(needle))
 		};
-		// Clicks the Friends control; the click frame is the last one drawn.
-		let toggle = |client: &mut Client, state: &mut State| {
+		// Clicks the control with that accessible name; the click frame is the last one drawn.
+		let click = |client: &mut Client, state: &mut State, label: &str| {
 			let (_, names) = client.frame(state, vec![]);
 			let pos = names
 				.iter()
-				.find(|(name, _)| *name == friends)
+				.find(|(name, _)| name == label)
 				.map(|(_, bounds)| bounds.center())
-				.expect("friends control");
+				.unwrap_or_else(|| panic!("{label} control: {names:?}"));
 			client.frame(state, vec![egui::Event::PointerMoved(pos)]);
 			for pressed in [true, false] {
 				client.frame(
@@ -1705,6 +1718,7 @@ mod tests {
 				);
 			}
 		};
+		let toggle = |client: &mut Client, state: &mut State| click(client, state, &friends);
 		let mut client = Client::new(layout(chat(), vec![InterfaceControl::Friends]));
 		client.frame(&mut state, vec![]);
 		toggle(&mut client, &mut state);
@@ -1716,13 +1730,27 @@ mod tests {
 			!shown(&texts, &plugin_chat),
 			"and so does the plugin's chat: {texts:?}"
 		);
+		// An incoming call shows on the page; answering it opens the call's conversation.
+		state.demo = false;
+		state.auth = client_core::auth::AuthState::Authenticated;
+		state.gateway_connected = true;
+		client.view.voice_available = true;
 		state.voice.incoming = Some(Id(40));
+		click(&mut client, &mut state, "Answer");
+		assert_eq!(
+			state.voice.active.as_ref().map(|call| call.channel),
+			Some(Id(40)),
+			"the call is answered"
+		);
+		assert_eq!(state.selected, Some(Id(40)), "its conversation opens");
+		let hang_up = crate::i18n::translate("voice-call-controls-disconnect");
 		let (_, names) = client.frame(&mut state, vec![]);
 		assert!(
-			names.iter().any(|(name, _)| name == "Answer"),
-			"an incoming call can be answered on the page: {names:?}"
+			names.iter().any(|(name, _)| *name == hang_up),
+			"its stage offers the call's controls: {names:?}"
 		);
-		state.voice.incoming = None;
+		state.voice.active = None;
+		state.demo = true;
 		// A direct message opened there stays while the plugin restates the same window.
 		let _ = state.select(Id(40));
 		let mut restated = layout(chat(), vec![InterfaceControl::Friends]).unwrap();
