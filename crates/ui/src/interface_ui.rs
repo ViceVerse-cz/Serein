@@ -137,17 +137,10 @@ impl MessagingUi {
 				// and an open DM's call stage with its camera, screen and hang-up controls.
 				let ringing = state.voice.incoming;
 				self.call_bar(ui, state, commands, None);
-				// The stage shows only beside its own conversation, and the plugin's row may
-				// carry no call controls, so a call answered here opens its conversation.
-				if let Some(channel) = ringing
-					&& state.selected != Some(channel)
-					&& state
-						.voice
-						.active
-						.as_ref()
-						.is_some_and(|call| call.channel == channel)
-				{
-					commands.extend(state.select(channel));
+				// A call answered here opens its conversation once it starts, so its stage, with
+				// the call's controls, shows: the plugin's own row may carry none.
+				if let Some(channel) = ringing {
+					self.open_once_started(state, None, channel, commands);
 				}
 				if state.selected.is_none() {
 					self.friends_page(ui, state, commands);
