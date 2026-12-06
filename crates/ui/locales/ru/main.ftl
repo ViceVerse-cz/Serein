@@ -328,6 +328,7 @@ attachments-open-original-open-original = Открыть оригинал…
 attachments-mark-spoiler = Пометить вложение как спойлер
 attachments-remove-spoiler = Снять пометку спойлера
 attachments-spoiler-label = Спойлер
+attachments-reveal-spoiler-hint = Нажмите, чтобы показать спойлер
 attachments-pending-card-remove-attachment = Удалить вложение
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Полноразмерный просмотр недоступен
@@ -2342,6 +2343,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Подтвержд�
 reading-chat-reading-settings-hide-image-and-gif-links = Скрывать ссылки на изображения и GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Скрывать отдельные ссылки, когда показано превью их изображения или GIF.
+reading-chat-reading-settings-blur-spoiler-media = Размывать медиа со спойлером
+reading-chat-reading-settings-blur-spoiler-media-description = Показывать изображения и видео со спойлером как размытый предпросмотр вместо кнопки показа.
 reading-chat-reading-settings-hide-blocked-messages = Скрывать сообщения заблокированных пользователей
 reading-chat-reading-settings-hide-blocked-messages-description = По умолчанию сообщения заблокированных пользователей свёрнуты в строку «Заблокированные сообщения». Включите, чтобы полностью убрать эти строки на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
 reading-chat-reading-settings-hide-ignored-messages = Скрывать также сообщения игнорируемых пользователей

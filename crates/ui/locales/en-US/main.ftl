@@ -327,6 +327,7 @@ attachments-open-original-open-original = Open original…
 attachments-mark-spoiler = Mark attachment as spoiler
 attachments-remove-spoiler = Remove attachment spoiler
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Click to reveal spoiler
 attachments-pending-card-remove-attachment = Remove attachment
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Full-size preview unavailable
@@ -2369,6 +2370,8 @@ reading-chat-reading-settings-hide-image-and-gif-links = Hide image and GIF link
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Hide standalone links when their image or GIF preview is shown.
 # Context: chat_reading_settings
+reading-chat-reading-settings-blur-spoiler-media = Blur spoiler media
+reading-chat-reading-settings-blur-spoiler-media-description = Show spoilered images and videos as blurred previews instead of a reveal button.
 reading-chat-reading-settings-hide-blocked-messages = Hide blocked users' messages
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages-description = Blocked users' messages fold into a "Blocked Messages" row by default. Turn this on to remove those rows entirely on this device. Messages stay on Discord, and unread/read state does not change.

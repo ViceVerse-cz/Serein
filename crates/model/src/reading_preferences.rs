@@ -7,6 +7,17 @@ pub struct TextSizes {
 	pub members: u8,
 }
 
+/// How concealed spoiler images and videos appear in chat before the reader reveals them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpoilerMediaStyle {
+	/// Classic Discord style: show spoilered images and videos inline as blurred previews.
+	#[default]
+	Blur,
+	/// Hide spoilered media behind a reveal button without fetching previews.
+	Button,
+}
+
 impl Default for TextSizes {
 	fn default() -> Self {
 		Self {

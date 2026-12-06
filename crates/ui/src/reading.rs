@@ -143,6 +143,22 @@ impl MessagingUi {
 				&mut value.hide_media_links,
 			);
 			design::card_divider(ui);
+			let mut blur_spoilers = self.spoiler_media_style == model::SpoilerMediaStyle::Blur;
+			if design::switch(
+				ui,
+				"reading-chat-reading-settings-blur-spoiler-media",
+				Some("reading-chat-reading-settings-blur-spoiler-media-description"),
+				&mut blur_spoilers,
+			)
+			.changed()
+			{
+				self.spoiler_media_style = if blur_spoilers {
+					model::SpoilerMediaStyle::Blur
+				} else {
+					model::SpoilerMediaStyle::Button
+				};
+			}
+			design::card_divider(ui);
 			design::switch(
 				ui,
 				"reading-chat-reading-settings-hide-blocked-messages",
@@ -258,6 +274,7 @@ impl MessagingUi {
 			self.hide_blocked_messages = false;
 			self.hide_ignored_messages = false;
 			self.hide_chat_server_tags = false;
+			self.spoiler_media_style = model::SpoilerMediaStyle::default();
 			value.compact_messages = defaults.compact_messages;
 			value.double_click_reaction_enabled = defaults.double_click_reaction_enabled;
 			value.double_click_reaction = defaults.double_click_reaction;

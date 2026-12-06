@@ -43,6 +43,12 @@ pub enum VideoCommand {
 	Volume(f32),
 	Stop,
 }
+/// Decoded video poster frame and its optional tiny blurred spoiler variant.
+pub(crate) struct Poster {
+	texture: egui::TextureHandle,
+	blurred: Option<egui::TextureHandle>,
+	bytes: usize,
+}
 pub struct VideoUi {
 	pub active: Option<(Id, Id, Attachment)>,
 	pub state: VideoState,
@@ -63,13 +69,17 @@ pub struct VideoUi {
 	shade: Option<egui::TextureHandle>,
 	/// Decoded first frames by attachment id, painted on idle stages instead of
 	/// black. Byte-bounded below; Discord ships no video placeholders to reuse.
-	pub(crate) posters: HashMap<Id, (egui::TextureHandle, usize)>,
+	pub(crate) posters: HashMap<Id, Poster>,
 	/// Oldest-first poster insertion order for budget eviction.
 	poster_order: VecDeque<Id>,
 	/// Live poster bytes against [`POSTER_BUDGET`].
 	poster_bytes: usize,
 	/// Attachments already asked (or answered) for a poster; no retry until eviction.
 	pub(crate) poster_seen: HashSet<Id>,
+	/// Video attachments that requested a blurred spoiler poster.
+	spoiler_posters: HashSet<Id>,
+	/// Video attachments whose spoiler blur upgrade failed; no retry until eviction.
+	spoiler_blur_failed: HashSet<Id>,
 	/// Idle attachments awaiting one decoded poster. Drained by the desktop each
 	/// frame through its own queue so poster work never consumes the single
 	/// playback command slot (and a later click cannot strand a request).
@@ -104,6 +114,8 @@ impl Default for VideoUi {
 			poster_order: VecDeque::new(),
 			poster_bytes: 0,
 			poster_seen: HashSet::new(),
+			spoiler_posters: HashSet::new(),
+			spoiler_blur_failed: HashSet::new(),
 			poster_queue: Vec::new(),
 			controls_focused: false,
 			position_shown: false,
@@ -291,6 +303,7 @@ impl VideoUi {
 			return false;
 		}
 		let bytes = rgba.len();
+		let want_blur = self.spoiler_posters.contains(&id);
 		// Reinserting refreshes recency; eviction below drops textures (GPU freed).
 		self.evict_poster(&id);
 		while self.poster_bytes + bytes > POSTER_BUDGET || self.posters.len() >= POSTER_MAX {
@@ -300,24 +313,42 @@ impl VideoUi {
 			self.evict_poster(&oldest);
 		}
 		let image = egui::ColorImage::new([width, height], video_pixels(rgba).to_vec());
+		let blurred = want_blur.then(|| {
+			ctx.load_texture(
+				"inline-video-poster-blur",
+				crate::avatars::blur_for_spoiler(&image),
+				egui::TextureOptions::LINEAR,
+			)
+		});
 		self.posters.insert(
 			id,
-			(
-				ctx.load_texture("inline-video-poster", image, egui::TextureOptions::LINEAR),
+			Poster {
+				texture: ctx.load_texture(
+					"inline-video-poster",
+					image,
+					egui::TextureOptions::LINEAR,
+				),
+				blurred,
 				bytes,
-			),
+			},
 		);
 		self.poster_order.push_back(id);
 		self.poster_bytes += bytes;
 		self.poster_seen.insert(id);
+		if want_blur {
+			self.spoiler_posters.insert(id);
+			self.spoiler_blur_failed.remove(&id);
+		}
 		true
 	}
 	/// Drops one cached poster and its retry guard, freeing its budget share.
 	fn evict_poster(&mut self, id: &Id) {
-		if let Some((_, bytes)) = self.posters.remove(id) {
-			self.poster_bytes = self.poster_bytes.saturating_sub(bytes);
+		if let Some(poster) = self.posters.remove(id) {
+			self.poster_bytes = self.poster_bytes.saturating_sub(poster.bytes);
 			self.poster_order.retain(|queued| queued != id);
 			self.poster_seen.remove(id);
+			self.spoiler_posters.remove(id);
+			self.spoiler_blur_failed.remove(id);
 		}
 	}
 	/// Marks one cached poster as recently used so repeat views keep it.
@@ -334,6 +365,74 @@ impl VideoUi {
 			self.poster_seen.retain(|seen| posters.contains_key(seen));
 		}
 		self.poster_seen.insert(id);
+		if self.spoiler_posters.contains(&id) {
+			if self.spoiler_blur_failed.len() >= POSTER_SEEN_MAX {
+				let posters = &self.posters;
+				self.spoiler_blur_failed
+					.retain(|seen| posters.contains_key(seen));
+			}
+			self.spoiler_blur_failed.insert(id);
+		}
+	}
+	/// Shows a concealed spoiler video at its normal stage size with a blurred poster
+	/// and click-to-reveal overlay, without exposing playback controls or starting decode.
+	pub fn show_spoiler(&mut self, ui: &mut egui::Ui, attachment: &Attachment) -> egui::Response {
+		let width = ui.available_width().clamp(1.0, MAX_WIDTH);
+		let size = stage_size(attachment, width);
+		let (stage, response) = ui.allocate_exact_size(size, egui::Sense::click());
+		if ui.is_rect_visible(stage) {
+			let painter = ui.painter().with_clip_rect(stage);
+			painter.rect_filled(stage, CORNER, egui::Color32::BLACK);
+			if let Some(blurred) = self
+				.posters
+				.get(&attachment.id)
+				.and_then(|poster| poster.blurred.as_ref())
+			{
+				let poster_size = blurred.resolution_vec2();
+				if poster_size.x > 0.0 && poster_size.y > 0.0 {
+					let scale = (stage.width() / poster_size.x).min(stage.height() / poster_size.y);
+					let rect = egui::Rect::from_center_size(stage.center(), poster_size * scale);
+					egui::Image::new(egui::load::SizedTexture::new(blurred.id(), rect.size()))
+						.corner_radius(CORNER)
+						.paint_at(ui, rect);
+					self.touch_poster(&attachment.id);
+				}
+			} else {
+				let needs_blur_upgrade = self
+					.posters
+					.get(&attachment.id)
+					.is_some_and(|poster| poster.blurred.is_none())
+					&& !self.spoiler_blur_failed.contains(&attachment.id);
+				if (!self.poster_seen.contains(&attachment.id) || needs_blur_upgrade)
+					&& attachment.size > 0
+					&& attachment.size <= 100 * 1024 * 1024
+					&& !self
+						.poster_queue
+						.iter()
+						.any(|queued| queued.id == attachment.id)
+				{
+					if self.spoiler_posters.len() >= POSTER_SEEN_MAX {
+						let posters = &self.posters;
+						self.spoiler_posters.retain(|id| posters.contains_key(id));
+					}
+					self.spoiler_posters.insert(attachment.id);
+					self.poster_queue.push(attachment.clone());
+				}
+			}
+			crate::attachments::paint_spoiler_overlay(
+				ui,
+				stage,
+				CORNER,
+				response.hovered() || response.has_focus(),
+			);
+		}
+		let hint = crate::i18n::translate("attachments-reveal-spoiler-hint");
+		response.widget_info(|| {
+			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), hint.clone())
+		});
+		response
+			.on_hover_cursor(egui::CursorIcon::PointingHand)
+			.on_hover_text(hint)
 	}
 	pub fn show(
 		&mut self,
@@ -383,17 +482,20 @@ impl VideoUi {
 		let painter = ui.painter().with_clip_rect(stage);
 		painter.rect_filled(stage, CORNER, egui::Color32::BLACK);
 		if self.texture.as_ref().filter(|_| active).is_none() {
-			if let Some((poster, _)) = self.posters.get(&attachment.id) {
-				let size = poster.resolution_vec2();
+			if let Some(poster) = self.posters.get(&attachment.id) {
+				let size = poster.texture.resolution_vec2();
 				if size.x > 0.0 && size.y > 0.0 {
 					// Contain, like playback: the decoded aspect can differ
 					// from the attachment metadata, and cover would paint
 					// outside the allocated stage over nearby content.
 					let scale = (stage.width() / size.x).min(stage.height() / size.y);
 					let rect = egui::Rect::from_center_size(stage.center(), size * scale);
-					egui::Image::new(egui::load::SizedTexture::new(poster.id(), rect.size()))
-						.corner_radius(CORNER)
-						.paint_at(ui, rect);
+					egui::Image::new(egui::load::SizedTexture::new(
+						poster.texture.id(),
+						rect.size(),
+					))
+					.corner_radius(CORNER)
+					.paint_at(ui, rect);
 					self.touch_poster(&attachment.id);
 				}
 			} else if state == VideoState::Idle
@@ -406,6 +508,13 @@ impl VideoUi {
 					.iter()
 					.any(|queued| queued.id == attachment.id)
 			{
+				if crate::embeds::attachment_spoiler(attachment) {
+					if self.spoiler_posters.len() >= POSTER_SEEN_MAX {
+						let posters = &self.posters;
+						self.spoiler_posters.retain(|id| posters.contains_key(id));
+					}
+					self.spoiler_posters.insert(attachment.id);
+				}
 				// Queued, not commanded: playback clicks keep the command slot.
 				self.poster_queue.push(attachment.clone());
 			}
@@ -1313,9 +1422,31 @@ mod tests {
 		assert!(video.accept_poster(&ctx, Id(3), 2, 1, &[9, 9, 9, 255, 1, 1, 1, 255]));
 		assert_eq!(video.posters.len(), 1);
 		assert_eq!(video.poster_bytes, 8);
+		assert!(video.posters[&Id(3)].blurred.is_none());
 		show(&mut video);
 		assert!(video.command.is_none());
 		assert_eq!(video.posters.len(), 1);
+		// Concealing a sharp-only cached poster requests one blur upgrade and then reuses it.
+		video.poster_queue.clear();
+		let show_spoiler = |video: &mut VideoUi| {
+			let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+				egui::CentralPanel::default().show(ui, |ui| {
+					let _ = video.show_spoiler(ui, &attachment);
+				});
+			});
+			output.drop_without_applying_deltas();
+		};
+		show_spoiler(&mut video);
+		assert_eq!(video.poster_queue.len(), 1);
+		// If desktop admission drops the upgrade (queue full), a later pass can retry.
+		video.poster_queue.clear();
+		show_spoiler(&mut video);
+		assert_eq!(video.poster_queue.len(), 1);
+		assert!(video.accept_poster(&ctx, Id(3), 2, 1, &[9, 9, 9, 255, 1, 1, 1, 255]));
+		assert!(video.posters[&Id(3)].blurred.is_some());
+		video.poster_queue.clear();
+		show_spoiler(&mut video);
+		assert!(video.poster_queue.is_empty());
 		// Budget eviction drops the oldest texture and its retry guard together.
 		let big = vec![7; 1920 * 1080 * 4];
 		assert!(video.accept_poster(&ctx, Id(4), 1920, 1080, &big));
