@@ -611,6 +611,14 @@ mod tests {
 	}
 
 	#[test]
+	fn russian_typing_verb_is_singular_only_for_one_typist() {
+		set_current(Language::Russian);
+		// CLDR `one` also covers 21 and 31, which are groups that need the plural verb.
+		assert_eq!(translate_count("typing-verb", 1, &[]), " печатает…");
+		assert_eq!(translate_count("typing-verb", 21, &[]), " печатают…");
+	}
+
+	#[test]
 	fn keeps_only_the_last_requested_catalog_loaded() {
 		ACTIVE_BUNDLE.with_borrow_mut(|active| *active = None);
 		assert_eq!(Language::English.text("page-general"), "General");

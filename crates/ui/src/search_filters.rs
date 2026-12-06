@@ -407,18 +407,18 @@ pub fn wire(query: &str, state: &State, labels: &Labels) -> Result<String, &'sta
 		let next = match key {
 			"from" | "mentions" => user_id(value, state, labels)
 				.map(|id| format!("{key}:{id}"))
-				.ok_or("Choose a user from the suggestions.")?,
+				.ok_or("search-filters-error-choose-user")?,
 			"in" if guild(state).is_some() => channel_id(value, state, labels)
 				.map(|id| format!("in:{id}"))
-				.ok_or("Choose a channel from the suggestions.")?,
+				.ok_or("search-filters-error-choose-channel")?,
 			"before" | "after" => date_picker::parse_date(value)
 				.and_then(date_picker::day_start)
 				.map(|id| format!("{key}_id:{id}"))
-				.ok_or("Enter dates as YYYY-MM-DD, after January 1, 2015.")?,
+				.ok_or("search-filters-error-date")?,
 			"during" => date_picker::parse_date(value)
 				.and_then(date_picker::during_bounds)
 				.map(|(after, before)| format!("after_id:{after} before_id:{before}"))
-				.ok_or("Enter dates as YYYY-MM-DD, after January 1, 2015.")?,
+				.ok_or("search-filters-error-date")?,
 			_ => token.to_owned(),
 		};
 		changed |= next != token;
@@ -858,7 +858,7 @@ impl Draft {
 					ui.visuals_mut().widgets.inactive.weak_bg_fill = colors.base;
 					ui.visuals_mut().widgets.inactive.bg_stroke =
 						egui::Stroke::new(1.0, colors.border);
-					heading(ui, "From", "Sent by any of the selected users");
+					heading(ui, "search-filter-from", "search-filter-from-help");
 					user_picker(
 						ui,
 						&mut self.query,
@@ -870,11 +870,11 @@ impl Draft {
 					);
 					ui.add_space(22.0);
 					if !channels.is_empty() {
-						heading(ui, "In", "Sent in any of the selected channels");
+						heading(ui, "search-filter-in", "search-filter-in-help");
 						channel_picker(ui, state, &mut self.query, &mut self.in_search, &channels);
 						ui.add_space(22.0);
 					}
-					heading(ui, "Has", "Includes any of the selected types of data");
+					heading(ui, "search-filter-has", "search-filter-has-help");
 					choices(
 						ui,
 						&mut self.query,
@@ -891,7 +891,7 @@ impl Draft {
 						true,
 					);
 					ui.add_space(22.0);
-					heading(ui, "Mentions", "Mentions any of the selected users");
+					heading(ui, "search-filter-mentions", "search-filter-mentions-help");
 					user_picker(
 						ui,
 						&mut self.query,
@@ -909,8 +909,8 @@ impl Draft {
 					ui.add_space(22.0);
 					heading(
 						ui,
-						"Author Type",
-						"Sent by any of the selected types of author",
+						"search-filter-author-type",
+						"search-filter-author-type-help",
 					);
 					choices(
 						ui,
@@ -925,7 +925,7 @@ impl Draft {
 						true,
 					);
 					ui.add_space(22.0);
-					heading(ui, "Pinned", "If the message is pinned or not");
+					heading(ui, "search-filter-pinned", "search-filter-pinned-help");
 					choices(
 						ui,
 						&mut self.query,

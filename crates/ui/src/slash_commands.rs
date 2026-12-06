@@ -48,7 +48,7 @@ pub(super) struct Menu {
 	channel: Option<Id>,
 	generation: u64,
 	query: Option<String>,
-	stamp: (u64, bool, usize, bool, bool, bool),
+	stamp: (u64, bool, usize, bool, bool, bool, crate::i18n::Language),
 	filter: Filter,
 	items: Vec<Pick>,
 	applications: std::collections::BTreeSet<Id>,
@@ -211,6 +211,8 @@ impl Menu {
 			state.can_compose(channel),
 			state.can_request_application_commands(channel),
 			state.can_view(channel),
+			// Rows cache translated built-in text, so a language switch must rebuild them.
+			crate::i18n::current(),
 		);
 		if self.query == query && self.stamp == stamp {
 			return;
@@ -240,8 +242,9 @@ impl Menu {
 		let mut top = Top::new();
 		if matches!(self.filter, Filter::All | Filter::Builtins) {
 			for entry in slash_builtin::ALL {
+				let description = crate::i18n::translate(entry.description);
 				if entry.command.available(state, channel)
-					&& let Some(tier) = relevance(entry.name, entry.description, "", query)
+					&& let Some(tier) = relevance(entry.name, &description, "", query)
 					&& top.wants(tier)
 				{
 					top.push(
@@ -250,8 +253,8 @@ impl Menu {
 							id: None,
 							path: Vec::new(),
 							name: entry.name.into(),
-							description: entry.description.into(),
-							application: "Built-In".into(),
+							description,
+							application: crate::i18n::translate("slash-commands-built-in"),
 							application_id: None,
 							icon: None,
 						},
@@ -375,7 +378,7 @@ impl Menu {
 	pub fn accept(&mut self, pick: Pick, draft: &mut String, remaining: usize) -> Option<usize> {
 		let completion = format!("/{} ", pick.name);
 		if completion.capacity() > remaining.saturating_add(draft.capacity()) {
-			self.error = Some("Free some draft space before choosing a command.");
+			self.error = Some("slash-commands-error-free-draft-space");
 			return None;
 		}
 		*draft = completion;
@@ -491,9 +494,9 @@ impl Menu {
 						egui::vec2(body.available_width(), HEADING),
 						egui::Sense::hover(),
 					);
-					let title = format!(
-						"Commands matching /{}",
-						self.query.as_deref().unwrap_or_default()
+					let title = crate::i18n::translate_args(
+						"slash-commands-matching",
+						&[("query", self.query.as_deref().unwrap_or_default())],
 					)
 					.to_uppercase();
 					let mut label = body.new_child(egui::UiBuilder::new().max_rect(
@@ -559,7 +562,7 @@ impl Menu {
 					Filter::All,
 					filter,
 					None,
-					"All commands",
+					&crate::i18n::translate("slash-commands-all-commands"),
 					avatars,
 					state.demo,
 				)
@@ -601,7 +604,7 @@ impl Menu {
 							Filter::Builtins,
 							filter,
 							None,
-							"Built-In",
+							&crate::i18n::translate("slash-commands-built-in"),
 							avatars,
 							state.demo,
 						)
@@ -735,8 +738,9 @@ impl Menu {
 		{
 			self.retry = true;
 		}
+		let hint = crate::i18n::translate_if_key(hint);
 		body.add(
-			egui::Label::new(egui::RichText::new(hint).size(12.0).color(colors.danger)).truncate(),
+			egui::Label::new(egui::RichText::new(&hint).size(12.0).color(colors.danger)).truncate(),
 		)
 		.on_hover_text(hint);
 	}
@@ -935,7 +939,9 @@ impl Menu {
 								.map_or_else(
 									|| {
 										if value.is_empty() {
-											"Choose…".chars().count()
+											crate::i18n::translate("slash-commands-argument-choose")
+												.chars()
+												.count()
 										} else {
 											value.chars().count()
 										}
@@ -944,7 +950,11 @@ impl Menu {
 								)
 								+ 3
 						} else if matches!(option.kind, 6..=9) {
-							value.chars().count().max("ID or choose…".chars().count()) + 3
+							value.chars().count().max(
+								crate::i18n::translate("slash-commands-argument-id-or-choose")
+									.chars()
+									.count(),
+							) + 3
 						} else {
 							value.chars().count()
 						};
@@ -1115,28 +1125,32 @@ impl Menu {
 				.and_then(|(_, value)| option.problem(value))
 		});
 		let error = error.filter(|_| problem.is_none());
+		// Only Serein's own fallbacks are catalog keys; application text is shown as sent.
+		let waiting = crate::i18n::translate("slash-commands-waiting-for-application");
+		let attachments = crate::i18n::translate(
+			"slash-commands-argument-attachment-arguments-are-not-supported-yet",
+		);
+		let unavailable = crate::i18n::translate("slash-commands-unavailable-arguments-kept");
+		let error_text = error.map(crate::i18n::translate_if_key);
 		let (detail, color) = if let Some(problem) = problem.as_deref() {
 			(problem, colors.danger)
-		} else if let Some(error) = error {
+		} else if let Some(error) = error_text.as_deref() {
 			(error, colors.danger)
 		} else if state.interactions.busy() {
-			("Waiting for the application…", colors.muted)
+			(waiting.as_str(), colors.muted)
 		} else if option.is_some_and(|option| option.kind == 11) {
-			(
-				"Attachment arguments are not supported yet.",
-				colors.warning,
-			)
+			(attachments.as_str(), colors.warning)
 		} else {
 			(
 				option
 					.map(|option| option.description.as_str())
 					.or_else(|| command.map(|command| command.description.as_str()))
-					.unwrap_or("This command is unavailable. Your arguments are kept."),
+					.unwrap_or(&unavailable),
 				colors.muted,
 			)
 		};
 		let detail = if error.is_none() && option.is_some_and(|option| !option.required) {
-			format!("{detail} · Optional")
+			crate::i18n::translate_args("slash-commands-optional-detail", &[("detail", detail)])
 		} else {
 			detail.to_owned()
 		};
@@ -1282,7 +1296,7 @@ fn empty_row(ui: &mut egui::Ui) {
 	ui.painter().text(
 		rect.center(),
 		egui::Align2::CENTER_CENTER,
-		"No commands match",
+		crate::i18n::translate("slash-commands-no-commands-match"),
 		egui::FontId::proportional(14.0),
 		design::palette(ui).muted,
 	);

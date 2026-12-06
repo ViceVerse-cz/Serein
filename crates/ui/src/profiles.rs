@@ -266,7 +266,13 @@ pub(crate) fn server_tag(
 		.show(ui, |ui| {
 			ui.spacing_mut().item_spacing.x = 3.0;
 			if tag.badge.is_some() {
-				avatars.show_icon(ui, tag.badge_key(), 10.0, demo, "Server tag badge");
+				avatars.show_icon(
+					ui,
+					tag.badge_key(),
+					10.0,
+					demo,
+					&crate::i18n::translate("profiles-server-tag-badge"),
+				);
 			}
 			ui.add(egui::Label::new(RichText::new(&tag.tag).size(10.0).strong()).selectable(false));
 		})
@@ -392,7 +398,10 @@ pub(crate) fn activity_card(
 						Some(image.key()),
 						64.0,
 						demo,
-						&format!("{} activity artwork", activity.name),
+						&crate::i18n::translate_args(
+							"profiles-activity-artwork",
+							&[("name", &activity.name)],
+						),
 					);
 					if let Some(caption) = &activity.large_text {
 						artwork = artwork.on_hover_text(caption);
@@ -404,7 +413,13 @@ pub(crate) fn activity_card(
 						);
 						ui.painter().circle_filled(rect.center(), 14.0, fill);
 						ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-							avatars.show_icon(ui, Some(badge.key()), 24.0, demo, "Activity badge");
+							avatars.show_icon(
+								ui,
+								Some(badge.key()),
+								24.0,
+								demo,
+								&crate::i18n::translate("profiles-activity-badge"),
+							);
 						});
 					}
 				} else if spotify {
@@ -824,9 +839,9 @@ fn activity_row(
 
 fn activity_timer(start: Option<u64>, end: Option<u64>, now: u64) -> Option<String> {
 	match end {
-		Some(end) => {
-			activity_elapsed(0, end.saturating_sub(now)).map(|time| format!("{time} remaining"))
-		}
+		Some(end) => activity_elapsed(0, end.saturating_sub(now)).map(|time| {
+			crate::i18n::translate_args("profiles-activity-remaining", &[("time", &time)])
+		}),
 		None => start.and_then(|start| activity_elapsed(start, now)),
 	}
 }
@@ -914,7 +929,13 @@ fn clan_chip(
 		.inner_margin(egui::Margin::symmetric(6, 2))
 		.show(ui, |ui| {
 			ui.spacing_mut().item_spacing.x = 4.0;
-			avatars.show_icon(ui, clan.badge_key(), 14.0, demo, "Server tag badge");
+			avatars.show_icon(
+				ui,
+				clan.badge_key(),
+				14.0,
+				demo,
+				&crate::i18n::translate("profiles-server-tag-badge"),
+			);
 			ui.add(egui::Label::new(RichText::new(&clan.tag).size(12.0).strong()).extend());
 		})
 		.response
@@ -2706,10 +2727,9 @@ fn board_game(
 	theme: &Theme,
 ) {
 	// Names normally arrive with the board; an unresolved entry still needs a stable label.
-	let name = game
-		.name
-		.clone()
-		.unwrap_or_else(|| format!("Game {}", game.id));
+	let name = game.name.clone().unwrap_or_else(|| {
+		crate::i18n::translate_args("profiles-game-fallback", &[("id", &game.id.to_string())])
+	});
 	ui.horizontal(|ui| {
 		ui.spacing_mut().item_spacing.x = 16.0;
 		let cover = avatars.show_cover(ui, game.cover_key(), BOARD_COVER, demo, &name);
@@ -4319,7 +4339,7 @@ fn card_view(
 								identity.push(pronouns.to_owned());
 							}
 						} else if user.webhook {
-							identity.push("Webhook".into());
+							identity.push(crate::i18n::translate("profiles-webhook"));
 						} else {
 							identity.push(user.name.clone());
 						}
@@ -4905,7 +4925,7 @@ fn card_view(
 					Vec2::splat(28.0),
 				);
 				ui.scope_builder(UiBuilder::new().max_rect(close_rect), |ui| {
-					close = icons::button(ui, Icon::Close, 28.0, "Close").clicked();
+					close = icons::button(ui, Icon::Close, 28.0, "profiles-close").clicked();
 				});
 				ui.add_space(4.0);
 				egui::ScrollArea::vertical()
