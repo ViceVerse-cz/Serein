@@ -478,15 +478,21 @@ fn probe_av1_inner() -> bool {
 			return result;
 		}
 		let remaining = deadline.saturating_duration_since(Instant::now());
-		if remaining.is_zero() {
-			return false;
-		}
-		let (next_state, timeout) = coordinator
-			.completed
-			.wait_timeout(state, remaining)
-			.unwrap_or_else(|poisoned| poisoned.into_inner());
-		state = next_state;
-		if timeout.timed_out() && state.result.is_none() {
+		let timed_out = if remaining.is_zero() {
+			true
+		} else {
+			let (next_state, timeout) = coordinator
+				.completed
+				.wait_timeout(state, remaining)
+				.unwrap_or_else(|poisoned| poisoned.into_inner());
+			state = next_state;
+			timeout.timed_out() && state.result.is_none()
+		};
+		if timed_out {
+			// One cached failure for every caller: later shares must not wait again,
+			// and a late success must not replace it.
+			state.result = Some(false);
+			coordinator.completed.notify_all();
 			return false;
 		}
 	}
