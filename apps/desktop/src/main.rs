@@ -4437,7 +4437,9 @@ impl Desktop {
 					use model::Patch;
 					let channel = action.channel();
 					let patch = match action {
-						Action::Leave(_) | Action::AddRecipient { .. } => None,
+						Action::Leave(_)
+						| Action::AddRecipient { .. }
+						| Action::RemoveRecipient { .. } => None,
 						Action::Edit { name, icon, .. } => Some(model::ChannelPatch {
 							user_limit: Patch::Absent,
 							bitrate: Patch::Absent,

@@ -4088,6 +4088,7 @@ user-menu-contents-add-note = メモを追加
 user-menu-contents-block = ブロック
 # Context: contents
 user-menu-contents-close-dm = DMを閉じる
+user-menu-contents-remove-from-group = グループから削除
 # Context: contents
 user-menu-contents-edit-friend-nickname = フレンドのニックネームを編集する
 # Context: contents

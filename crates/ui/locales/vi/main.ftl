@@ -4262,6 +4262,7 @@ user-menu-contents-add-note = Thêm ghi chú
 user-menu-contents-block = Chặn
 # Context: contents
 user-menu-contents-close-dm = Đóng tin nhắn trực tiếp
+user-menu-contents-remove-from-group = Xóa khỏi nhóm
 # Context: contents
 user-menu-contents-edit-friend-nickname = Chỉnh sửa biệt danh bạn bè
 # Context: contents

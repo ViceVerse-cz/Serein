@@ -4197,6 +4197,7 @@ user-menu-contents-add-note = Not Ekle
 user-menu-contents-block = Engellemek
 # Context: contents
 user-menu-contents-close-dm = DM'yi kapat
+user-menu-contents-remove-from-group = Gruptan Çıkar
 # Context: contents
 user-menu-contents-edit-friend-nickname = Arkadaşın Takma Adını Düzenle
 # Context: contents

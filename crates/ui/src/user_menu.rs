@@ -59,6 +59,11 @@ pub enum Action {
 		assigned: bool,
 	},
 	Shortcut(Intent),
+	/// Removes another member from the open group DM.
+	RemoveFromGroup {
+		channel: model::Id,
+		user: model::Id,
+	},
 	/// Opens the timeout, kick or ban confirmation for a server member.
 	Moderate {
 		guild: model::Id,
@@ -84,6 +89,7 @@ pub(super) fn prepare(action: Action, state: &mut State) -> Option<Command> {
 		Action::AddFriend(user) => state.add_profile_friend(user.id),
 		Action::AcceptFriend(user) => state.resolve_friend_request(user, true),
 		Action::CloseDm(channel) => state.close_dm(channel),
+		Action::RemoveFromGroup { channel, user } => state.remove_group_recipient(channel, user),
 		Action::Block { user, blocked } => state.set_user_blocked(user, blocked),
 		Action::Ignore { user, ignored } => state.set_user_ignored(user, ignored),
 		Action::Mute { channel, muted } => state.set_dm_muted(channel, muted),
@@ -457,6 +463,34 @@ pub(super) fn contents(
 		ui.close();
 	}
 	crate::profiles::report_button(ui, user);
+	// A member of the open group; Discord decides whether this account may remove them.
+	if let Some(group) = place
+		.channel(state)
+		.filter(|id| state.selected == Some(*id))
+		.and_then(|id| state.channel(id))
+		.filter(|group| {
+			group.guild.is_none()
+				&& group.kind == 3
+				&& group.recipients.iter().any(|member| member.id == user.id)
+		})
+		&& ui
+			.add_enabled(
+				enabled && !state.group_action_pending(),
+				egui::Button::new(
+					egui::RichText::new(crate::i18n::translate(
+						"user-menu-contents-remove-from-group",
+					))
+					.color(colors.danger),
+				),
+			)
+			.clicked()
+	{
+		*action = Some(Action::RemoveFromGroup {
+			channel: group.id,
+			user: user.id,
+		});
+		ui.close();
+	}
 	// The row's own server: a DM or friends row never moderates in the selected server.
 	if let Some(guild) = place
 		.channel(state)
