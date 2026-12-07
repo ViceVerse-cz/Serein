@@ -5,19 +5,23 @@
 //! There is no TCP port, so a web page or another computer cannot connect. It is read-only:
 //! state stays in memory and nothing is sent to Discord.
 //!
-//! The key is made the first time the API is switched on and is kept only in memory: it
-//! lasts until the app closes, through any number of off and on switches.
+//! The key is kept in the OS credential store, and device preferences keep its [`key_id`].
+//! A stored key is used only when the preferences name it, so every doubtful case (a reset
+//! the store refused, a write that landed late, preferences that could not be read) ends
+//! with a new key instead of an old one coming back.
 
 use client_core::State;
 use client_core::voice::{Call, Participant, Phase};
 use diagnostics::{Category, Level};
 use hmac::{Hmac, Mac};
 use model::Id;
+use platform::CredentialError;
 use platform::game_activity::{Listener, Stream, private_endpoint};
 use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
 use sha2::Sha256;
 use std::{
+	future::Future,
 	io,
 	sync::{
 		Arc, Mutex, PoisonError,
@@ -30,7 +34,7 @@ use tokio::{
 	sync::{Notify, mpsc, watch},
 	task::JoinSet,
 };
-use ui::{LocalApiState, LocalApiStatus};
+use ui::{LocalApiKey, LocalApiState, LocalApiStatus};
 use zeroize::Zeroizing;
 
 /// `\\.\pipe\serein-api` on Windows, `serein-api.sock` in the runtime directory elsewhere.
@@ -352,6 +356,15 @@ fn fresh_key() -> Key {
 	Arc::new(Zeroizing::new(random_hex()))
 }
 
+/// Names a key without revealing it: 64 bits of an HMAC under the key itself. Device
+/// preferences keep this, never the key.
+fn key_id(key: &str) -> String {
+	let mut mac =
+		Hmac::<Sha256>::new_from_slice(key.as_bytes()).expect("HMAC accepts any key length");
+	mac.update(b"serein-local-api key id");
+	hex(&mac.finalize().into_bytes()[..8])
+}
+
 /// HMAC-SHA256 over both nonces. `role` keeps a client's proof from being replayed as the
 /// server's, and the fresh server nonce keeps an old proof from opening a new connection.
 fn mac(key: &str, role: &str, server: &str, client: &str) -> Hmac<Sha256> {
@@ -650,9 +663,173 @@ impl Drop for Seat {
 	}
 }
 
+/// Where the key is kept between runs: the OS credential store, or a stand-in in tests.
+/// Every call is bounded by the implementation, so a stalled provider cannot hold the
+/// listener or the app's exit.
+trait KeyStore: Send + Sync + 'static {
+	fn load(
+		&self,
+	) -> impl Future<Output = Result<Option<Zeroizing<String>>, CredentialError>> + Send;
+	fn save(&self, key: &str) -> impl Future<Output = Result<(), CredentialError>> + Send;
+	fn forget(&self) -> impl Future<Output = Result<(), CredentialError>> + Send;
+}
+
+struct OsStore;
+
+impl KeyStore for OsStore {
+	async fn load(&self) -> Result<Option<Zeroizing<String>>, CredentialError> {
+		platform::local_api_key::load().await
+	}
+	async fn save(&self, key: &str) -> Result<(), CredentialError> {
+		platform::local_api_key::save(key).await
+	}
+	async fn forget(&self) -> Result<(), CredentialError> {
+		platform::local_api_key::forget().await
+	}
+}
+
+/// The key in force and what the credential store is confirmed to hold. It outlives the
+/// listener, so switching the API off and on never changes a key that could not be saved.
+struct Keys<S> {
+	/// `None` for the fixture, which never touches the credential store.
+	store: Option<S>,
+	key: Option<Key>,
+	/// The [`key_id`] device preferences should hold: that of the key the store is confirmed
+	/// to hold, or nothing. Only a stored key they name is ever loaded.
+	named: Option<String>,
+	/// The store holds exactly `key`.
+	saved: bool,
+	/// The store could be neither written nor cleared, so it may still hold an earlier key.
+	stale: bool,
+	/// The store may hold a key that nothing here replaced: it held one when it last
+	/// answered, or the preferences that would have named it could not be read.
+	held: bool,
+	/// Store writes attempted, so the desktop saves `named` again after each one.
+	writes: u32,
+}
+
+impl<S: KeyStore> Keys<S> {
+	fn new(store: Option<S>) -> Self {
+		Self {
+			store,
+			key: None,
+			named: None,
+			saved: false,
+			stale: false,
+			held: false,
+			writes: 0,
+		}
+	}
+
+	fn status(&self) -> LocalApiKey {
+		if self.key.is_none() {
+			LocalApiKey::Pending
+		} else if self.saved {
+			LocalApiKey::Saved
+		} else if self.stale {
+			LocalApiKey::Stale
+		} else {
+			LocalApiKey::SessionOnly
+		}
+	}
+
+	/// Adds what is known about the key. It is reported whether the listener is on or off,
+	/// because device preferences follow it and must stop naming a key that was reset.
+	fn describe(&self, status: LocalApiStatus) -> LocalApiStatus {
+		LocalApiStatus {
+			key: self.status(),
+			key_id: self.named.clone(),
+			key_writes: self.writes,
+			..status
+		}
+	}
+
+	/// The key to serve with: the one already in force, else the stored one if `named` (the
+	/// ID device preferences hold) names it, else a new one.
+	async fn open(&mut self, named: Option<String>) -> Key {
+		match (self.key.clone(), self.saved, self.named.is_some()) {
+			(Some(key), true, _) => return key,
+			// An earlier write failed; switching on again is another chance.
+			(Some(key), false, false) => {
+				self.persist().await;
+				return key;
+			}
+			// The store did not answer last time: ask again for the key that is still named.
+			(Some(_), false, true) => {}
+			(None, ..) => self.named = named,
+		}
+		if let (Some(store), Some(id)) = (&self.store, &self.named) {
+			match store.load().await {
+				Ok(Some(key)) if key_id(&key) == *id => {
+					(self.saved, self.held) = (true, true);
+					return self.key.insert(Arc::new(key)).clone();
+				}
+				// Absent, or a key the preferences do not name: replaced below.
+				Ok(found) => self.held = found.is_some(),
+				// Unreadable for now. It may hold the named key, which nobody reset, so it is
+				// left alone and this run uses a key of its own until the store answers.
+				Err(_) => {
+					self.held = true;
+					return self.key.get_or_insert_with(fresh_key).clone();
+				}
+			}
+		}
+		let key = self.replace();
+		self.persist().await;
+		key
+	}
+
+	/// Puts a new key in force at once, and stops naming any stored key: once device
+	/// preferences are saved, nothing the store holds or receives late can be loaded.
+	fn replace(&mut self) -> Key {
+		self.saved = false;
+		self.named = None;
+		self.stale = self.store.is_some();
+		self.key.insert(fresh_key()).clone()
+	}
+
+	/// Saves the key in force and names it, or failing that removes whatever the store holds.
+	/// A write that is refused, never confirmed, or cut short by switching the API off leaves
+	/// no key named.
+	async fn persist(&mut self) {
+		let (Some(store), Some(key)) = (&self.store, &self.key) else {
+			return;
+		};
+		self.writes = self.writes.wrapping_add(1);
+		(self.saved, self.named, self.stale) = (false, None, true);
+		match store.save(key).await {
+			Ok(()) => {
+				self.named = Some(key_id(key));
+				(self.saved, self.stale, self.held) = (true, false, true);
+			}
+			// No store is running. One that held a key earlier still holds it when it returns.
+			Err(CredentialError::NoStore) => self.stale = self.held,
+			Err(_) => {
+				self.held = store.forget().await.is_err();
+				self.stale = self.held;
+			}
+		}
+	}
+}
+
+/// Waits for `work` unless the owner switches the API off first, so a slow credential
+/// store never delays turning it off. `session` is the switch-on being served.
+async fn until_off<T>(
+	enabled: &mut watch::Receiver<u64>,
+	session: u64,
+	work: impl Future<Output = T>,
+) -> Option<T> {
+	tokio::select! {
+		done = work => Some(done),
+		_ = enabled.wait_for(|now| *now != session) => None,
+	}
+}
+
 /// The listener's side of the channels [`LocalApi`] holds.
 struct Link {
 	enabled: watch::Receiver<u64>,
+	/// The [`key_id`] device preferences hold; `None` when they hold none or were not read.
+	named: watch::Receiver<Option<String>>,
 	reset: mpsc::Receiver<()>,
 	status: watch::Sender<LocalApiStatus>,
 	key: watch::Sender<Option<Key>>,
@@ -674,23 +851,24 @@ impl Link {
 	}
 }
 
-async fn supervise(endpoint: String, mut link: Link) {
-	// The key outlives the listener, so switching the API off and on serves the same one.
-	let mut key = None;
-	// Off: nothing is bound.
+async fn supervise<S: KeyStore>(endpoint: String, store: Option<S>, doubt: bool, mut link: Link) {
+	let mut keys = Keys::new(store);
+	keys.held = doubt;
+	// Off: nothing is bound. The key stays in memory so switching on again serves the same one.
 	while let Ok(session) = link
 		.enabled
 		.wait_for(|session| !session.is_multiple_of(2))
 		.await
 		.map(|session| *session)
 	{
-		let running = listen(&endpoint, session, &mut key, &mut link).await;
-		// A reset the switch overtook still takes the old key out of force.
+		let running = listen(&endpoint, session, &mut keys, &mut link).await;
+		// A reset the switch overtook still takes the old key out of force and out of the
+		// preferences; the store is written at the next switch-on.
 		if link.reset.try_recv().is_ok() {
-			key = Some(fresh_key());
+			keys.replace();
 		}
 		link.key.send_replace(None);
-		link.report(LocalApiStatus::default());
+		link.report(keys.describe(LocalApiStatus::default()));
 		if !running {
 			return;
 		}
@@ -706,6 +884,7 @@ fn serving(listening: bool, address: &str, roster: &Roster) -> LocalApiStatus {
 		},
 		endpoint: address.to_owned(),
 		clients: roster.names(),
+		..LocalApiStatus::default()
 	}
 }
 
@@ -718,14 +897,22 @@ async fn accept(listener: &mut Option<Listener>) -> io::Result<Stream> {
 
 /// Serves the switch-on numbered `session` until the owner turns the API off. Returns false
 /// once the app itself is closing.
-async fn listen(endpoint: &str, session: u64, kept: &mut Option<Key>, link: &mut Link) -> bool {
+async fn listen<S: KeyStore>(
+	endpoint: &str,
+	session: u64,
+	keys: &mut Keys<S>,
+	link: &mut Link,
+) -> bool {
 	let mut address = private_endpoint(endpoint).unwrap_or_default();
-	link.report(LocalApiStatus {
+	link.report(keys.describe(LocalApiStatus {
 		state: LocalApiState::Starting,
 		endpoint: address.clone(),
 		..LocalApiStatus::default()
-	});
-	let mut key = kept.get_or_insert_with(fresh_key).clone();
+	}));
+	let named = link.named.borrow().clone();
+	let Some(mut key) = until_off(&mut link.enabled, session, keys.open(named)).await else {
+		return true;
+	};
 	link.key.send_replace(Some(key.clone()));
 	link.shared.refused.store(false, Ordering::Relaxed);
 	let roster = Arc::new(Roster::default());
@@ -745,15 +932,29 @@ async fn listen(endpoint: &str, session: u64, kept: &mut Option<Key>, link: &mut
 			address = bound.address();
 			listener = Some(bound);
 		}
-		link.report(serving(listener.is_some(), &address, &roster));
+		link.report(keys.describe(serving(listener.is_some(), &address, &roster)));
 		tokio::select! {
 			// In order: a reset that arrives together with the switch-off is not left behind.
 			biased;
 			Some(()) = link.reset.recv() => {
-				key = kept.insert(fresh_key()).clone();
+				key = keys.replace();
 				link.key.send_replace(Some(key.clone()));
-				// Every connected app proved the old key.
+				// Every connected app proved the old key. They go before the credential store
+				// is touched, so a slow provider cannot keep them connected.
 				clients.shutdown().await;
+				// Reported before the store is asked, so device preferences stop naming the
+				// old key even if the app closes or the API is switched off while a slow
+				// provider is still thinking.
+				link.report(LocalApiStatus {
+					key: LocalApiKey::Saving,
+					..keys.describe(serving(listener.is_some(), &address, &roster))
+				});
+				if until_off(&mut link.enabled, session, keys.persist()).await.is_none() {
+					break;
+				}
+				if keys.status() == LocalApiKey::Stale {
+					diagnostics::record(Category::App, Level::Warn, "local api key reset not stored");
+				}
 			}
 			changed = link.enabled.changed() => {
 				if changed.is_err() {
@@ -791,6 +992,7 @@ async fn listen(endpoint: &str, session: u64, kept: &mut Option<Key>, link: &mut
 /// The UI thread's handle. Dropping it closes the endpoint and every connection.
 pub struct LocalApi {
 	enabled: watch::Sender<u64>,
+	named: watch::Sender<Option<String>>,
 	snapshot: watch::Sender<Arc<Snapshot>>,
 	reset: mpsc::Sender<()>,
 	status: watch::Receiver<LocalApiStatus>,
@@ -800,22 +1002,36 @@ pub struct LocalApi {
 
 impl LocalApi {
 	/// Starts idle: nothing is bound until [`Self::publish`] is told the owner enabled it.
-	pub fn start(handle: &tokio::runtime::Handle, wake: impl Fn() + Send + Sync + 'static) -> Self {
-		Self::spawn(handle, ENDPOINT.into(), wake)
+	/// `store` keeps the key in the OS credential store; without it the key lasts until the
+	/// app closes. `preferences_read` is false when device preferences could not be read:
+	/// they may name a stored key, so a reset the store does not take is reported as one
+	/// that may not hold.
+	pub fn start(
+		handle: &tokio::runtime::Handle,
+		store: bool,
+		preferences_read: bool,
+		wake: impl Fn() + Send + Sync + 'static,
+	) -> Self {
+		let store = store.then_some(OsStore);
+		Self::spawn(handle, ENDPOINT.into(), store, !preferences_read, wake)
 	}
 
-	fn spawn(
+	fn spawn<S: KeyStore>(
 		handle: &tokio::runtime::Handle,
 		endpoint: String,
+		store: Option<S>,
+		doubt: bool,
 		wake: impl Fn() + Send + Sync + 'static,
 	) -> Self {
 		let (enabled, enabled_rx) = watch::channel(0);
+		let (named, named_rx) = watch::channel(None);
 		let (snapshot, snapshots) = watch::channel(Arc::new(Snapshot::default()));
 		let (reset, reset_rx) = mpsc::channel(1);
 		let (status_tx, status) = watch::channel(LocalApiStatus::default());
 		let (key_tx, key) = watch::channel(None);
 		let link = Link {
 			enabled: enabled_rx.clone(),
+			named: named_rx,
 			reset: reset_rx,
 			status: status_tx,
 			key: key_tx,
@@ -828,17 +1044,28 @@ impl LocalApi {
 		};
 		Self {
 			enabled,
+			named,
 			snapshot,
 			reset,
 			status,
 			key,
-			task: handle.spawn(supervise(endpoint, link)),
+			task: handle.spawn(supervise(endpoint, store, doubt, link)),
 		}
 	}
 
 	/// Follows the owner's switch. While it is on, `capture` supplies the newest view and
 	/// clients hear about it only if it changed; while it is off, nothing is captured.
-	pub fn publish(&self, enabled: bool, capture: impl FnOnce() -> Snapshot) {
+	/// `key_id` is the one device preferences hold; pass `None` when they hold none or could
+	/// not be read, and the stored key is then replaced instead of loaded.
+	pub fn publish(&self, enabled: bool, key_id: Option<&str>, capture: impl FnOnce() -> Snapshot) {
+		// Before the switch, so the listener sees it when the switch wakes it.
+		self.named.send_if_modified(|current| {
+			let changed = current.as_deref() != key_id;
+			if changed {
+				*current = key_id.map(str::to_owned);
+			}
+			changed
+		});
 		let switch = |session: &mut u64| {
 			let flip = session.is_multiple_of(2) == enabled;
 			*session += u64::from(flip);
@@ -866,7 +1093,8 @@ impl LocalApi {
 		self.status.borrow()
 	}
 
-	/// The access key, for the owner's Copy button. `None` while the API is off.
+	/// The access key, for the owner's Copy button. `None` while the API is off and until
+	/// the listener has loaded it.
 	pub fn key(&self) -> Option<Zeroizing<String>> {
 		self.key.borrow().as_deref().cloned()
 	}
@@ -1253,6 +1481,246 @@ mod tests {
 		assert_eq!(Snapshot::capture(&state, &ui), Snapshot::default());
 	}
 
+	/// A credential store that can be made to refuse reads, writes or deletions, or to take
+	/// a write only after its caller has stopped waiting.
+	#[derive(Default)]
+	struct Vault {
+		entry: Mutex<Option<String>>,
+		refuse_load: AtomicBool,
+		refuse_save: AtomicBool,
+		refuse_forget: AtomicBool,
+		save_lands_late: AtomicBool,
+		/// No provider is running, as on a Linux session without a secret service.
+		absent: AtomicBool,
+		/// Writes never answer, like a provider waiting for its owner.
+		stall: AtomicBool,
+	}
+
+	impl KeyStore for Arc<Vault> {
+		async fn load(&self) -> Result<Option<Zeroizing<String>>, CredentialError> {
+			if self.refuse_load.load(Ordering::SeqCst) {
+				return Err(CredentialError::Unavailable);
+			}
+			Ok(self.entry.lock().unwrap().clone().map(Zeroizing::new))
+		}
+		async fn save(&self, key: &str) -> Result<(), CredentialError> {
+			if self.stall.load(Ordering::SeqCst) {
+				std::future::pending::<()>().await;
+			}
+			if self.absent.load(Ordering::SeqCst) {
+				return Err(CredentialError::NoStore);
+			}
+			if self.refuse_save.load(Ordering::SeqCst) {
+				return Err(CredentialError::Unavailable);
+			}
+			*self.entry.lock().unwrap() = Some(key.to_owned());
+			if self.save_lands_late.load(Ordering::SeqCst) {
+				return Err(CredentialError::TimedOut);
+			}
+			Ok(())
+		}
+		async fn forget(&self) -> Result<(), CredentialError> {
+			if self.refuse_forget.load(Ordering::SeqCst) {
+				return Err(CredentialError::TimedOut);
+			}
+			*self.entry.lock().unwrap() = None;
+			Ok(())
+		}
+	}
+
+	#[tokio::test]
+	async fn a_stored_key_is_used_only_while_preferences_name_it() {
+		let vault = Arc::new(Vault::default());
+		*vault.entry.lock().unwrap() = Some(KEY.into());
+		let saved = |vault: &Vault| vault.entry.lock().unwrap().clone();
+		let launch = || Keys::new(Some(vault.clone()));
+		let mut keys = launch();
+		assert_eq!(keys.open(Some(key_id(KEY))).await.as_str(), KEY);
+		assert_eq!(keys.status(), LocalApiKey::Saved);
+
+		// Preferences that name another key, or none because they could not be read, do not
+		// load it. It is replaced, and the replacement is the one named from then on.
+		for named in [Some(key_id(&"f".repeat(64))), None] {
+			*vault.entry.lock().unwrap() = Some(KEY.into());
+			let mut keys = launch();
+			let key = keys.open(named).await;
+			assert_ne!(key.as_str(), KEY);
+			assert_eq!(saved(&vault).as_deref(), Some(key.as_str()));
+			assert_eq!(keys.named, Some(key_id(&key)));
+		}
+
+		// A reset the store takes in no form: neither the replacement nor a deletion.
+		let mut keys = launch();
+		let before = keys.open(Some(key_id(&saved(&vault).unwrap()))).await;
+		vault.refuse_save.store(true, Ordering::SeqCst);
+		vault.refuse_forget.store(true, Ordering::SeqCst);
+		let replaced = keys.replace();
+		// No key is named from the moment of the reset, before the store is even asked.
+		assert_eq!(keys.named, None);
+		keys.persist().await;
+		assert_eq!((keys.status(), &keys.named), (LocalApiKey::Stale, &None));
+		assert_eq!(saved(&vault).as_deref(), Some(before.as_str()));
+		// Switching off and on keeps the replacement and tries the store again.
+		assert_eq!(keys.open(None).await, replaced);
+		assert_eq!(keys.writes, 2);
+		// The next launch is told no key is named, so the old one still in the store is not
+		// loaded. It is replaced now that the store works again.
+		vault.refuse_save.store(false, Ordering::SeqCst);
+		let mut next = launch();
+		let key = next.open(None).await;
+		assert!(key != before && key != replaced);
+		assert_eq!(next.status(), LocalApiKey::Saved);
+
+		// A store that refuses the replacement but allows the deletion is left empty.
+		vault.refuse_save.store(true, Ordering::SeqCst);
+		vault.refuse_forget.store(false, Ordering::SeqCst);
+		next.replace();
+		next.persist().await;
+		assert_eq!(
+			(next.status(), &next.named),
+			(LocalApiKey::SessionOnly, &None)
+		);
+		assert_eq!(saved(&vault), None);
+
+		// A save that outlives its deadline still lands, but is never named: the next launch
+		// does not load a key Settings called unsaved.
+		let vault = Arc::new(Vault::default());
+		vault.save_lands_late.store(true, Ordering::SeqCst);
+		vault.refuse_forget.store(true, Ordering::SeqCst);
+		let mut keys = Keys::new(Some(vault.clone()));
+		let first = keys.open(None).await;
+		assert_eq!(saved(&vault).as_deref(), Some(first.as_str()));
+		assert_eq!((keys.status(), &keys.named), (LocalApiKey::Stale, &None));
+
+		// A store that cannot be read may hold the named key, which nobody reset. It is left
+		// alone and stays named, so it is used again once the store answers.
+		let vault = Arc::new(Vault::default());
+		*vault.entry.lock().unwrap() = Some(KEY.into());
+		vault.refuse_load.store(true, Ordering::SeqCst);
+		let mut keys = Keys::new(Some(vault.clone()));
+		assert_ne!(keys.open(Some(key_id(KEY))).await.as_str(), KEY);
+		assert_eq!(
+			(keys.status(), &keys.named),
+			(LocalApiKey::SessionOnly, &Some(key_id(KEY)))
+		);
+		assert_eq!((saved(&vault).as_deref(), keys.writes), (Some(KEY), 0));
+		vault.refuse_load.store(false, Ordering::SeqCst);
+		assert_eq!(keys.open(None).await.as_str(), KEY);
+		assert_eq!(keys.status(), LocalApiKey::Saved);
+
+		// The provider goes away and the owner resets. The entry cannot be cleared and will
+		// be back with the provider, so this is the failed reset Settings warns about, not
+		// the quiet session key of a computer that never had a store.
+		vault.absent.store(true, Ordering::SeqCst);
+		keys.replace();
+		keys.persist().await;
+		assert_eq!((keys.status(), &keys.named), (LocalApiKey::Stale, &None));
+		let mut keys = Keys::new(Some(vault.clone()));
+		keys.open(None).await;
+		assert_eq!(keys.status(), LocalApiKey::SessionOnly);
+		// Unless the preferences could not be read: they may name the absent provider's entry.
+		let mut keys = Keys::new(Some(vault.clone()));
+		keys.held = true;
+		keys.open(None).await;
+		assert_eq!(keys.status(), LocalApiKey::Stale);
+	}
+
+	#[tokio::test]
+	async fn a_reset_cut_short_by_switching_off_still_unnames_the_old_key() {
+		// Short, as in the endpoint test below.
+		let name = format!("sa-{:x}", getrandom::u64().unwrap());
+		let vault = Arc::new(Vault::default());
+		*vault.entry.lock().unwrap() = Some(KEY.into());
+		let runtime = tokio::runtime::Handle::current();
+		let api = LocalApi::spawn(&runtime, name, Some(vault.clone()), false, || {});
+		let mut status = api.status.clone();
+		let named = key_id(KEY);
+		api.publish(true, Some(&named), room);
+		timeout(
+			WAIT,
+			status.wait_for(|status| status.key == LocalApiKey::Saved),
+		)
+		.await
+		.expect("the named key loads")
+		.unwrap();
+		assert_eq!(api.status().key_id.as_ref(), Some(&named));
+
+		// The store stops answering. The owner resets the key, then switches the API off
+		// before the store has said anything.
+		vault.stall.store(true, Ordering::SeqCst);
+		api.reset_key();
+		timeout(
+			WAIT,
+			status.wait_for(|status| status.key == LocalApiKey::Saving && status.key_id.is_none()),
+		)
+		.await
+		.expect("the old key stops being named before the store answers")
+		.unwrap();
+		api.publish(false, Some(&named), room);
+		timeout(
+			WAIT,
+			status.wait_for(|status| status.state == LocalApiState::Off),
+		)
+		.await
+		.expect("the listener stops")
+		.unwrap();
+
+		// The old key is still in the store, so the report that no key is named has to
+		// outlive the listener: the desktop saves it to device preferences from here.
+		assert_eq!(
+			(api.status().key, api.status().key_id.clone()),
+			(LocalApiKey::Stale, None)
+		);
+		assert_eq!(vault.entry.lock().unwrap().as_deref(), Some(KEY));
+
+		// The store recovers and the next switch-on replaces the entry. Switching off again
+		// still reports the saved key's name, so preferences follow that too.
+		vault.stall.store(false, Ordering::SeqCst);
+		api.publish(true, None, room);
+		timeout(
+			WAIT,
+			status.wait_for(|status| status.key == LocalApiKey::Saved),
+		)
+		.await
+		.expect("the replacement is saved")
+		.unwrap();
+		api.publish(false, None, room);
+		timeout(
+			WAIT,
+			status.wait_for(|status| status.state == LocalApiState::Off),
+		)
+		.await
+		.expect("the listener stops")
+		.unwrap();
+		let stored = vault.entry.lock().unwrap().clone().unwrap();
+		assert_ne!(stored, KEY);
+		let named = key_id(&stored);
+		assert_eq!(
+			(api.status().key, api.status().key_id.clone()),
+			(LocalApiKey::Saved, Some(named.clone()))
+		);
+
+		// A reset and a switch-off that reach the listener together: the reset is not lost.
+		api.publish(true, Some(&named), room);
+		timeout(
+			WAIT,
+			status.wait_for(|status| status.state == LocalApiState::Listening),
+		)
+		.await
+		.expect("the listener starts")
+		.unwrap();
+		api.reset_key();
+		api.publish(false, Some(&named), room);
+		timeout(
+			WAIT,
+			status.wait_for(|status| status.state == LocalApiState::Off),
+		)
+		.await
+		.expect("the listener stops")
+		.unwrap();
+		assert_ne!(api.status().key_id.as_ref(), Some(&named));
+	}
+
 	#[test]
 	fn a_call_over_the_limit_lists_the_owner_and_the_lowest_ids() {
 		let (mut state, ui) = signed_in();
@@ -1304,13 +1772,13 @@ mod tests {
 		let name = format!("sa-{:x}", getrandom::u64().unwrap());
 		let endpoint = private_endpoint(&name).unwrap();
 		let runtime = tokio::runtime::Handle::current();
-		let api = LocalApi::spawn(&runtime, name, || {});
+		let api = LocalApi::spawn(&runtime, name, None::<OsStore>, false, || {});
 		let mut status = api.status.clone();
 		let mut keys = api.key.clone();
 		// Off by default: nothing is bound until the owner enables it.
 		assert!(open(&endpoint).await.is_err());
 
-		api.publish(true, room);
+		api.publish(true, None, room);
 		timeout(
 			WAIT,
 			status.wait_for(|status| status.state == LocalApiState::Listening),
@@ -1356,7 +1824,7 @@ mod tests {
 		);
 
 		// Switching off hangs up; a subscriber is not told the owner signed out first.
-		api.publish(false, room);
+		api.publish(false, None, room);
 		closed(&mut client).await;
 		timeout(
 			WAIT,
@@ -1376,9 +1844,9 @@ mod tests {
 		.await
 		.expect("the endpoint is gone");
 
-		// Switching back on serves the same key: it lasts until the app closes, not until
-		// the next toggle.
-		api.publish(true, room);
+		// Switching back on serves the same key: one that was never saved lasts until the
+		// app closes, not until the next toggle.
+		api.publish(true, None, room);
 		timeout(
 			WAIT,
 			status.wait_for(|status| status.state == LocalApiState::Listening),
@@ -1395,8 +1863,8 @@ mod tests {
 			.await
 			.expect("the app is listed again")
 			.unwrap();
-		api.publish(false, room);
-		api.publish(true, room);
+		api.publish(false, None, room);
+		api.publish(true, None, room);
 		closed(&mut client).await;
 		timeout(
 			WAIT,
@@ -1410,7 +1878,7 @@ mod tests {
 
 		// A reset and a switch-off that reach the listener together: the reset is not lost.
 		api.reset_key();
-		api.publish(false, room);
+		api.publish(false, None, room);
 		timeout(
 			WAIT,
 			status.wait_for(|status| status.state == LocalApiState::Off),
@@ -1418,7 +1886,7 @@ mod tests {
 		.await
 		.expect("the listener stops again")
 		.unwrap();
-		api.publish(true, room);
+		api.publish(true, None, room);
 		timeout(
 			WAIT,
 			status.wait_for(|status| status.state == LocalApiState::Listening),

@@ -9,20 +9,44 @@ pipe on Windows, or `serein-api.sock` in the runtime directory elsewhere. No TCP
 opened. Turning the preference off closes the address and every connection. The API is
 read-only.
 
-The access key is 32 random bytes as hex. It is made when the API is first switched on,
-lives only in process memory, including while the API is switched off, and is gone when
-the app closes. It is never written to SQLite, preferences, logs, plain files or the
-credential store. Copying the key hands it to the OS clipboard, whose retention,
-clipboard history and sync included, is outside Serein's control.
+The access key is 32 random bytes as hex, stored as one OS credential-store entry
+(`discord-session.local-api`, or `discord-session.development.local-api` in development
+builds) and never in SQLite,
+preferences, logs or plain files. One device preference, `local_api_key_id`, holds 16 hex
+characters derived from the key with HMAC-SHA256. It names the key the store was last
+confirmed to hold and cannot be turned back into it. The entry is read only when that
+preference names it. When the preference is empty, could not be read or names another
+key, the entry is replaced with a new key instead. If no credential store accepts the
+key, it lives in process memory until the app closes, including while the API is switched
+off, and no key is named.
+
+**Reset key** stops naming the old key and overwrites the entry, or deletes it when the
+new key cannot be saved. Either write alone keeps the old key from being loaded again.
+That holds from the moment the first of them is on disk, not from the click. The
+preference goes through the bounded storage queue to SQLite (WAL, `synchronous=NORMAL`).
+Neither write is awaited when the app closes. If the process exits or is killed before
+either write lands, or power is lost before the
+preference commit reaches the disk while the store was not updated, the old entry and the
+preference naming it both survive, and the old key is loaded at the next launch. If both
+writes fail while the app keeps running, Settings warns that the old key could work again
+after a restart, and each further reset or switch-on retries both.
+
+Every credential-store call runs on one ordered worker with a five-second limit, and a
+call whose caller gave up while it was queued is skipped. A write that passes its limit
+may still land later; it is never named, so it is not loaded. The `--demo` fixture never
+reads or writes the entry or the preference. Copying the key hands it to the OS
+clipboard, whose retention, clipboard history and sync included, is outside Serein's
+control.
 
 Everything else stays in process memory and is dropped when the listener stops: one
 shared view of the signed-in account's ID, name and avatar hash, the call's channel and
 server IDs and at most 64 call members (64-character names), and up to eight
 connections, each with a request buffer of about 5 KiB, one outgoing buffer under
 100 KiB, the view it last sent, and a 32-character app name. There is no per-client
-event backlog. Diagnostics records three fixed lines: listening, stopped and
-the first client refused for a wrong key after each switch-on. Other refusals, such as
-an oversized frame or a handshake that timed out, are not recorded.
+event backlog. Diagnostics records four fixed lines: listening, stopped, the
+first client refused for a wrong key after each switch-on, and a key reset the store
+did not take. Other refusals, such as an oversized frame or a handshake that timed
+out, are not recorded.
 
 ## Startup snapshot (December 4, 2026)
 

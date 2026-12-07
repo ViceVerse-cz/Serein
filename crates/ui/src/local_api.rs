@@ -15,6 +15,22 @@ pub enum LocalApiState {
 	Unavailable,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LocalApiKey {
+	#[default]
+	Pending,
+	/// A new key is in force and the credential store has not answered yet.
+	Saving,
+	/// Kept in the OS credential store.
+	Saved,
+	/// No credential store took it, so it lasts until Serein closes.
+	SessionOnly,
+	/// Like `SessionOnly`, and the credential store could not be cleared either, so it may
+	/// still hold an earlier key. Device preferences no longer name that key, so it is not
+	/// loaded once they are saved.
+	Stale,
+}
+
 /// What the desktop's listener reports.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LocalApiStatus {
@@ -23,6 +39,12 @@ pub struct LocalApiStatus {
 	pub endpoint: String,
 	/// The name each connected app gave itself; empty when it gave none.
 	pub clients: Vec<String>,
+	pub key: LocalApiKey,
+	/// Names the key the credential store is confirmed to hold, without revealing it. The
+	/// desktop keeps it in device preferences; meaningless while `key` is `Pending`.
+	pub key_id: Option<String>,
+	/// Credential-store writes attempted so far; each is a reason to save `key_id` again.
+	pub key_writes: u32,
 }
 
 /// A key action for the desktop, which holds the key.
@@ -45,6 +67,16 @@ impl MessagingUi {
 			design::card_divider(ui);
 			if self.local_api {
 				self.local_api_connection(ui);
+				design::card_divider(ui);
+			}
+			// A reset holds across a restart once either the credential store or the device
+			// preferences are written. Here neither was, so the owner is told.
+			if self.local_api_status.key == LocalApiKey::Stale && self.updates_save_failed {
+				design::notice(
+					ui,
+					design::Level::Warning,
+					&translate("settings-local-api-revocation-unsaved"),
+				);
 				design::card_divider(ui);
 			}
 			design::hint(ui, "settings-local-api-security-detail");
@@ -118,9 +150,17 @@ impl MessagingUi {
 		design::row(
 			ui,
 			"settings-local-api-key",
-			Some("settings-local-api-key-session"),
+			Some(match status.key {
+				LocalApiKey::SessionOnly => "settings-local-api-key-session",
+				LocalApiKey::Stale => "settings-local-api-key-revoked",
+				LocalApiKey::Pending | LocalApiKey::Saving | LocalApiKey::Saved => {
+					"settings-local-api-key-description"
+				}
+			}),
 			|ui| {
-				let ready = !matches!(status.state, LocalApiState::Off | LocalApiState::Starting);
+				// While the listener is asking the credential store there is no key to copy.
+				let ready = status.key != LocalApiKey::Pending
+					&& !matches!(status.state, LocalApiState::Off | LocalApiState::Starting);
 				ui.add_enabled_ui(ready, |ui| {
 					let label = copy_label(true, "settings-local-api-copy-key");
 					if design::button(ui, &label, design::ButtonKind::Outline).clicked() {

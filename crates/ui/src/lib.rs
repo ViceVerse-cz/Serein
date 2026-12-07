@@ -64,7 +64,7 @@ mod emoticons;
 pub mod fonts;
 pub mod i18n;
 mod local_api;
-pub use local_api::{LocalApiRequest, LocalApiState, LocalApiStatus};
+pub use local_api::{LocalApiKey, LocalApiRequest, LocalApiState, LocalApiStatus};
 #[cfg(all(debug_assertions, feature = "demo"))]
 pub fn debug_channel_creation(state: client_core::State) {
 	channel_menu::debug_creation(state);
@@ -723,6 +723,7 @@ pub struct MessagingUi {
 	/// Release channel and version shown in the title bar.
 	pub build: design::Build,
 	pub updates: updates::Updates,
+	/// Device preferences could not be saved; shown by the update and local API settings.
 	pub updates_save_failed: bool,
 	/// The owner's diagnostic log level; the desktop host applies and persists it.
 	pub diagnostics_log: diagnostics::Level,

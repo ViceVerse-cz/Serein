@@ -5272,13 +5272,19 @@ settings-local-api-endpoint = Adresa
 # Context: local_api_settings
 settings-local-api-key = Přístupový klíč
 # Context: local_api_settings
+settings-local-api-key-description = Aplikace prokazují, že tento klíč mají, aniž by ho odesílaly. Zacházejte s ním jako s heslem. Obnovením se odpojí všechny aplikace.
+# Context: local_api_settings
 settings-local-api-key-session = Tento klíč není uložen v systémové klíčence, takže platí jen do zavření Sereinu. Obnovením se odpojí všechny aplikace.
+# Context: local_api_settings
+settings-local-api-key-revoked = Systémovou klíčenku se nepodařilo aktualizovat, takže klíč v ní uložený se ignoruje a tento platí jen do zavření Sereinu. Chcete-li to zkusit znovu, vypněte a zapněte API nebo klíč znovu obnovte.
 # Context: local_api_settings
 settings-local-api-copy-key = Kopírovat klíč
 # Context: local_api_settings
 settings-local-api-reset-key = Obnovit klíč
 # Context: local_api_settings
 settings-local-api-security-detail = Připojit se mohou jen programy spuštěné pod vaším uživatelem na tomto počítači, a to jen s přístupovým klíčem. Webové stránky a jiná zařízení se připojit nemohou. Aplikace nikdy nedostanou vaše přihlášení, zprávy ani zvuk.
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = Serein zatím nemohl uložit obnovení klíče v tomto zařízení, takže po restartu by starý klíč mohl znovu fungovat.
 
 # Context: moderation
 moderation-menu-timeout = Oddechový čas pro { $name }

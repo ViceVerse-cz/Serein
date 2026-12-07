@@ -5192,13 +5192,19 @@ settings-local-api-endpoint = 주소
 # Context: local_api_settings
 settings-local-api-key = 액세스 키
 # Context: local_api_settings
+settings-local-api-key-description = 앱은 이 키를 보내지 않고도 키를 가지고 있음을 증명합니다. 비밀번호처럼 다루세요. 재설정하면 모든 앱의 연결이 끊어집니다.
+# Context: local_api_settings
 settings-local-api-key-session = 이 키는 시스템 키링에 저장되지 않아 Serein을 닫을 때까지만 유효합니다. 재설정하면 모든 앱의 연결이 끊어집니다.
+# Context: local_api_settings
+settings-local-api-key-revoked = 시스템 키링을 업데이트할 수 없어 그곳에 저장된 키는 무시되며, 이 키는 Serein을 닫을 때까지만 유효합니다. 다시 시도하려면 API를 껐다가 다시 켜거나 키를 다시 재설정하세요.
 # Context: local_api_settings
 settings-local-api-copy-key = 키 복사
 # Context: local_api_settings
 settings-local-api-reset-key = 키 재설정
 # Context: local_api_settings
 settings-local-api-security-detail = 이 컴퓨터에서 내 사용자 계정으로 실행 중인 프로그램만 액세스 키를 사용해 연결할 수 있습니다. 웹 페이지나 다른 기기에서는 연결할 수 없습니다. 앱은 로그인 정보, 메시지 또는 오디오를 받지 않습니다.
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = 이 기기에 재설정을 아직 저장하지 못해 다시 시작한 후 이전 키가 다시 작동할 수 있습니다.
 
 # Context: moderation
 moderation-menu-timeout = { $name } 님 타임아웃

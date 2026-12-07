@@ -5289,13 +5289,19 @@ settings-local-api-endpoint = Адрес
 # Context: local_api_settings
 settings-local-api-key = Ключ доступа
 # Context: local_api_settings
+settings-local-api-key-description = Приложения доказывают, что знают этот ключ, не передавая его. Обращайтесь с ним как с паролем. Сброс отключает все приложения.
+# Context: local_api_settings
 settings-local-api-key-session = Этот ключ не сохранен в системном хранилище ключей, поэтому действует только до закрытия Serein. Сброс отключает все приложения.
+# Context: local_api_settings
+settings-local-api-key-revoked = Не удалось обновить системное хранилище ключей, поэтому сохраненный там ключ игнорируется, а этот действует только до закрытия Serein. Выключите и снова включите API или сбросьте ключ еще раз, чтобы повторить попытку.
 # Context: local_api_settings
 settings-local-api-copy-key = Копировать ключ
 # Context: local_api_settings
 settings-local-api-reset-key = Сбросить ключ
 # Context: local_api_settings
 settings-local-api-security-detail = Подключаться могут только программы, запущенные от вашего имени на этом компьютере, и только с ключом доступа. Веб-страницы и другие устройства не могут подключиться. Приложения никогда не получают ваши данные для входа, сообщения или звук.
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = Serein пока не удалось сохранить сброс на этом устройстве, поэтому после перезапуска старый ключ может снова заработать.
 
 # Context: moderation
 moderation-menu-timeout = Тайм-аут для { $name }

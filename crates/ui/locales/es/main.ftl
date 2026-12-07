@@ -5266,13 +5266,19 @@ settings-local-api-endpoint = Dirección
 # Context: local_api_settings
 settings-local-api-key = Clave de acceso
 # Context: local_api_settings
+settings-local-api-key-description = Las apps demuestran que tienen esta clave sin enviarla. Trátela como una contraseña. Al restablecerla se desconectan todas las apps.
+# Context: local_api_settings
 settings-local-api-key-session = Esta clave no está guardada en un llavero del sistema, así que solo dura hasta que cierre Serein. Al restablecerla se desconectan todas las apps.
+# Context: local_api_settings
+settings-local-api-key-revoked = No se pudo actualizar el llavero del sistema, así que la clave guardada allí se ignora y esta solo dura hasta que cierre Serein. Desactive y vuelva a activar la API, o restablezca la clave de nuevo, para reintentarlo.
 # Context: local_api_settings
 settings-local-api-copy-key = Copiar clave
 # Context: local_api_settings
 settings-local-api-reset-key = Restablecer clave
 # Context: local_api_settings
 settings-local-api-security-detail = Solo pueden conectarse los programas que se ejecutan con su usuario en este equipo, y solo con la clave de acceso. Las páginas web y otros dispositivos no pueden acceder. Las apps nunca reciben su inicio de sesión, sus mensajes ni su audio.
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = Serein aún no pudo guardar el restablecimiento en este dispositivo, así que la clave anterior podría volver a funcionar tras reiniciar.
 
 # Context: moderation
 moderation-menu-timeout = Aislar temporalmente a { $name }

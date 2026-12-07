@@ -170,6 +170,11 @@ pub struct AppPreferences {
 	pub time_format: model::TimeFormat,
 	/// Owner opt-in: serve the local API; older preferences deserialize with it off.
 	pub local_api: bool,
+	/// Names the local API key the credential store was last confirmed to hold: 16 hex
+	/// characters derived from the key, never the key. A stored key is used only when it
+	/// matches, so a reset or an unread row never brings an earlier key back. Empty in older
+	/// preferences.
+	pub local_api_key_id: String,
 	/// Owner opt-in diagnostic log; older preferences deserialize with logging off.
 	pub diagnostics_log: diagnostics::Level,
 	/// First-run setup finished or skipped; absent in older preferences, so existing installs
@@ -237,6 +242,7 @@ impl Default for AppPreferences {
 			image_cache: Default::default(),
 			time_format: Default::default(),
 			local_api: false,
+			local_api_key_id: String::new(),
 			diagnostics_log: diagnostics::Level::Off,
 			setup_done: false,
 			network_bypass: Default::default(),
@@ -266,6 +272,7 @@ impl AppPreferences {
 			&& self.user_volumes.len() <= 64
 			&& self.user_volumes.iter().all(|(_, volume)| *volume <= 200)
 			&& self.muted_users.len() <= 64
+			&& self.local_api_key_id.len() <= 16
 			&& self.grouped_plugins.len() <= 64
 			&& self
 				.grouped_plugins

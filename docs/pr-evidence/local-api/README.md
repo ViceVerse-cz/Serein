@@ -1,18 +1,40 @@
 # Local API evidence
 
 Baseline: `5835bac7529ca692f6946b76421455216bfe4459` (`origin/main` when this was
-measured), built from an untouched separate worktree. The candidate is this PR on that
-same commit. Both use the pinned Rust 1.100.1 MSVC toolchain and the lockfile. No
-account, Discord connection, microphone or live media was used; every client below is a
-synthetic script on the same computer.
+measured), built from an untouched separate worktree. The candidate is the read-only
+local API, the step below this one in the stack, on that same commit. Both use the pinned
+Rust 1.100.1 MSVC toolchain and the lockfile. No account, Discord connection, microphone
+or live media was used; every client below is a synthetic script on the same computer.
 
-The PR was then rebased onto `5777f076` (14 commits later). The full check, the client
-checks below and the three `after` screenshots were repeated on the rebased code.
-`before.png`, the package sizes and the idle samples were not: they compare the two
-builds on the earlier commit.
+The stack was then rebased onto `5777f076` (14 commits later). For the step below, the
+full check, the client checks and the three `after` screenshots were repeated on the
+rebased code. `before.png`, the package sizes and the idle samples were not: they
+compare the two builds on the earlier commit.
 
 Environment: Windows 11 Pro 10.0.26300, Intel Core i9-14900KS, 95.7 GiB RAM, NVIDIA RTX PRO
 6000, display scale 1.0.
+
+## What this step adds, and what was not repeated
+
+This step keeps the access key in the OS credential store and names it in device
+preferences. The `--demo` fixture never reads or writes either, so its screens and its
+behavior over the pipe are the same as in the step below: the key row still says the key
+is not saved. The screenshots, client checks and measurements in this file were
+therefore taken on the step below and were **not repeated** on this one.
+
+What was checked for this step:
+
+- The key lifecycle is covered by unit tests with a store double: a stored key is loaded
+  only while preferences name it; a reset whose store write is refused, lands late or is
+  cut short by switching off; a store that cannot be read; a provider that goes away;
+  and preferences that could not be read.
+- The store functions themselves (save, overwrite, load, forget, forget again, and a
+  refused non-key) were run once against the Windows Credential Manager on the
+  development entry, with a temporary test that is not part of this change. Nothing was
+  left in the store.
+
+Not run: the whole path with a signed-in account, a real store and saved preferences;
+any Linux or macOS keyring; a release package of this step.
 
 ## Why
 
@@ -65,7 +87,7 @@ accessibility tree.
 | **Reset key** with a client connected | The client is disconnected, the old key gets `unauthorized`, the new key is accepted |
 | **Enable the local API** switched off | The connection closes and the pipe no longer exists |
 
-These were run on this PR's final, rebased code. The idle samples below were taken
+These were run on the final, rebased code of the step below. The idle samples below were taken
 earlier, before review fixes to the hang-up ordering and to the characters removed from
 app names.
 

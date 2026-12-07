@@ -5263,13 +5263,19 @@ settings-local-api-endpoint = Adresse
 # Context: local_api_settings
 settings-local-api-key = Zugriffsschlüssel
 # Context: local_api_settings
+settings-local-api-key-description = Apps weisen nach, dass sie diesen Schlüssel kennen, ohne ihn zu senden. Behandeln Sie ihn wie ein Passwort. Beim Zurücksetzen werden alle Apps getrennt.
+# Context: local_api_settings
 settings-local-api-key-session = Dieser Schlüssel ist in keinem Systemschlüsselbund gespeichert und gilt daher nur, bis Serein geschlossen wird. Beim Zurücksetzen werden alle Apps getrennt.
+# Context: local_api_settings
+settings-local-api-key-revoked = Der Systemschlüsselbund konnte nicht aktualisiert werden. Der dort gespeicherte Schlüssel wird ignoriert, und dieser gilt nur, bis Serein geschlossen wird. Schalten Sie die API aus und wieder ein oder setzen Sie den Schlüssel erneut zurück, um es noch einmal zu versuchen.
 # Context: local_api_settings
 settings-local-api-copy-key = Schlüssel kopieren
 # Context: local_api_settings
 settings-local-api-reset-key = Schlüssel zurücksetzen
 # Context: local_api_settings
 settings-local-api-security-detail = Nur Programme, die unter Ihrem Benutzerkonto auf diesem Computer laufen, können sich verbinden, und nur mit dem Zugriffsschlüssel. Webseiten und andere Geräte erreichen die API nicht. Apps erhalten niemals Ihre Anmeldung, Nachrichten oder Audio.
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = Serein konnte das Zurücksetzen auf diesem Gerät noch nicht speichern, daher könnte der alte Schlüssel nach einem Neustart wieder funktionieren.
 
 # Context: moderation
 moderation-menu-timeout = Timeout für { $name }

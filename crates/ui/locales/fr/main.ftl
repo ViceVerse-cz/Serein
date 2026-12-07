@@ -5263,13 +5263,19 @@ settings-local-api-endpoint = Adresse
 # Context: local_api_settings
 settings-local-api-key = Clé d'accès
 # Context: local_api_settings
+settings-local-api-key-description = Les applications prouvent qu'elles détiennent cette clé sans l'envoyer. Traitez-la comme un mot de passe. La réinitialiser déconnecte toutes les applications.
+# Context: local_api_settings
 settings-local-api-key-session = Cette clé n'est pas enregistrée dans un trousseau système : elle ne dure que jusqu'à la fermeture de Serein. La réinitialiser déconnecte toutes les applications.
+# Context: local_api_settings
+settings-local-api-key-revoked = Le trousseau système n'a pas pu être mis à jour : la clé qui y est enregistrée est ignorée et celle-ci ne dure que jusqu'à la fermeture de Serein. Désactivez puis réactivez l'API, ou réinitialisez de nouveau la clé, pour réessayer.
 # Context: local_api_settings
 settings-local-api-copy-key = Copier la clé
 # Context: local_api_settings
 settings-local-api-reset-key = Réinitialiser la clé
 # Context: local_api_settings
 settings-local-api-security-detail = Seuls les programmes exécutés sous votre compte sur cet ordinateur peuvent se connecter, et uniquement avec la clé d'accès. Les pages web et les autres appareils n'y ont pas accès. Les applications ne reçoivent jamais vos identifiants, vos messages ni votre audio.
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = Serein n’a pas encore pu enregistrer la réinitialisation sur cet appareil : l’ancienne clé pourrait de nouveau fonctionner après un redémarrage.
 
 # Context: moderation
 moderation-menu-timeout = Exclure temporairement { $name }

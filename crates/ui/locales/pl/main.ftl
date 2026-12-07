@@ -5001,13 +5001,19 @@ settings-local-api-endpoint = Adres
 # Context: local_api_settings
 settings-local-api-key = Klucz dostępu
 # Context: local_api_settings
+settings-local-api-key-description = Aplikacje dowodzą, że mają ten klucz, bez wysyłania go. Traktuj go jak hasło. Zresetowanie rozłącza wszystkie aplikacje.
+# Context: local_api_settings
 settings-local-api-key-session = Ten klucz nie jest zapisany w systemowym pęku kluczy, więc działa tylko do zamknięcia Serein. Zresetowanie rozłącza wszystkie aplikacje.
+# Context: local_api_settings
+settings-local-api-key-revoked = Nie udało się zaktualizować systemowego pęku kluczy, więc zapisany tam klucz jest ignorowany, a ten działa tylko do zamknięcia Serein. Wyłącz i włącz API albo zresetuj klucz ponownie, aby spróbować jeszcze raz.
 # Context: local_api_settings
 settings-local-api-copy-key = Kopiuj klucz
 # Context: local_api_settings
 settings-local-api-reset-key = Zresetuj klucz
 # Context: local_api_settings
 settings-local-api-security-detail = Połączyć mogą się tylko programy uruchomione na Twoim koncie użytkownika na tym komputerze i tylko z kluczem dostępu. Strony internetowe i inne urządzenia nie mają do niego dostępu. Aplikacje nigdy nie otrzymują Twoich danych logowania, wiadomości ani dźwięku.
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = Serein nie mógł jeszcze zapisać resetu na tym urządzeniu, więc po ponownym uruchomieniu stary klucz mógłby znowu działać.
 
 # Context: moderation
 moderation-menu-timeout = Wyślij { $name } na przerwę

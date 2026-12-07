@@ -2798,7 +2798,8 @@ impl Desktop {
 			// Offline messaging permissions settle in client-core without a command.
 			state.messaging_permissions.pending = true;
 		}
-		let local_api = local_api::LocalApi::start(runtime.handle(), {
+		// The fixture never touches the credential store, so its access key lasts one run.
+		let local_api = local_api::LocalApi::start(runtime.handle(), !demo, app_settings.loaded, {
 			let ctx = cc.egui_ctx.clone();
 			move || ctx.request_repaint()
 		});
@@ -5563,12 +5564,31 @@ impl Desktop {
 	}
 	/// Hands local API clients the newest view. Nothing is captured while the API is off.
 	fn publish_local_api(&mut self) {
-		self.local_api.publish(self.messaging.local_api, || {
+		// Preferences that could not be read name no key, so the stored one is not loaded.
+		let named = Some(self.app_settings.current.local_api_key_id.as_str())
+			.filter(|id| self.app_settings.loaded && !id.is_empty());
+		self.local_api.publish(self.messaging.local_api, named, || {
 			local_api::Snapshot::capture(&self.state, &self.messaging)
 		});
 		let status = self.local_api.status();
+		let (key, id) = (status.key, status.key_id.clone().unwrap_or_default());
+		let wrote = status.key_writes != self.messaging.local_api_status.key_writes;
 		if *status != self.messaging.local_api_status {
 			self.messaging.local_api_status = status.clone();
+		}
+		drop(status);
+		if key == ui::LocalApiKey::Pending || self.fixture_only || self.state.demo {
+			return;
+		}
+		// Device preferences name the key the credential store is confirmed to hold, and only
+		// the listener knows which that is. A name an earlier save failed to store is sent
+		// again after each store write, so resetting once more retries both.
+		let saved = &mut self.app_settings;
+		if saved.current.local_api_key_id != id || (wrote && saved.state.failed) {
+			saved.current.local_api_key_id = id;
+			saved.state.dirty = true;
+			// Saved here, not left to the UI pass: a hidden window does not run one.
+			self.save_app_preferences();
 		}
 	}
 	fn poll_voice(&mut self, ctx: &egui::Context) {
@@ -5627,6 +5647,11 @@ impl Desktop {
 				cache::Outcome::AppPreferencesSaved(result) => {
 					self.app_settings.state.saving = false;
 					self.app_settings.state.failed = result.is_err();
+					// The local API changes preferences while the window may be hidden in the
+					// tray. One made while this save ran is sent now, not at the next UI pass.
+					if result.is_ok() {
+						self.save_app_preferences();
+					}
 					continue;
 				}
 				cache::Outcome::MinimizeToTray(result) => {

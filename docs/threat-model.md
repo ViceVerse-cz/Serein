@@ -25,14 +25,18 @@ user, never a TCP port, so web pages, other users and other machines cannot reac
 A client must prove a 256-bit access key by HMAC challenge-response, and Serein proves
 the key back, so a program that takes the address first learns nothing it can replay.
 The proof is per connection and later frames are not signed, so a program already running
-as the owner can relay a handshake and then read or alter the traffic; like reading
-Serein's memory, that is same-user malware and is not defended against.
-The key lives only in process memory and lasts until the app closes. Clients see only
+as the owner can relay a handshake and then read or alter the traffic; like reading the
+credential store, that is same-user malware and is not defended against.
+The key stays in the OS credential store, and device preferences hold an ID derived from
+it; a stored key is loaded only while the preferences name it, so a reset, an unconfirmed
+store write or unreadable preferences all end with a new key. A reset becomes permanent
+when either the preferences or the store is written, and a crash before that leaves the
+old key valid. Clients see only
 the signed-in account's identity and the current call: its channel and server IDs, its
 members, their voice flags and this device's volume and mute for each. Credentials,
 messages, audio and other servers are never exposed. The API is read-only. Frames, connections,
 handshake time and queues are bounded. Not addressed: software already running as the
-same user, which can read process memory, and an app the owner
+same user, which can read the credential store or process memory, and an app the owner
 gave the key to misusing what it is allowed to see.
 
 Protect session credentials, private messages, draft integrity, account isolation and platform permissions. Trust Discord as the service endpoint, but validate transport origins, lengths and response shapes. Server authorization is authoritative.

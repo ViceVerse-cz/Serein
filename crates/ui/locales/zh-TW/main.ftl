@@ -5276,13 +5276,19 @@ settings-local-api-endpoint = 位址
 # Context: local_api_settings
 settings-local-api-key = 存取金鑰
 # Context: local_api_settings
+settings-local-api-key-description = 應用程式不需傳送金鑰即可證明自己持有它。請像對待密碼一樣保管。重設後所有應用程式都會中斷連線。
+# Context: local_api_settings
 settings-local-api-key-session = 此金鑰未儲存到系統鑰匙圈，因此僅在 Serein 關閉前有效。重設後所有應用程式都會中斷連線。
+# Context: local_api_settings
+settings-local-api-key-revoked = 無法更新系統鑰匙圈，因此其中儲存的金鑰會被忽略，而此金鑰僅在 Serein 關閉前有效。若要重試，請關閉再開啟 API，或再次重設金鑰。
 # Context: local_api_settings
 settings-local-api-copy-key = 複製金鑰
 # Context: local_api_settings
 settings-local-api-reset-key = 重設金鑰
 # Context: local_api_settings
 settings-local-api-security-detail = 只有在這台電腦上以你的使用者身分執行的程式才能連線，而且必須持有存取金鑰。網頁和其他裝置無法存取。應用程式永遠不會收到你的登入憑證、訊息或音訊。
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = Serein 尚未能在此裝置上儲存重設，因此重新啟動後舊金鑰可能會再次生效。
 
 # Context: moderation
 moderation-menu-timeout = 將 { $name } 禁言

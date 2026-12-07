@@ -4978,13 +4978,19 @@ settings-local-api-endpoint = アドレス
 # Context: local_api_settings
 settings-local-api-key = アクセスキー
 # Context: local_api_settings
+settings-local-api-key-description = アプリはこのキーを送信せずに、持っていることを証明します。パスワードと同じように扱ってください。リセットするとすべてのアプリが切断されます。
+# Context: local_api_settings
 settings-local-api-key-session = このキーはシステムのキーリングに保存されていないため、Serein を閉じるまでしか有効ではありません。リセットするとすべてのアプリが切断されます。
+# Context: local_api_settings
+settings-local-api-key-revoked = システムのキーリングを更新できなかったため、そこに保存されているキーは無視され、このキーは Serein を閉じるまでしか有効ではありません。再試行するには、API をオフにしてからオンにするか、もう一度キーをリセットしてください。
 # Context: local_api_settings
 settings-local-api-copy-key = キーをコピー
 # Context: local_api_settings
 settings-local-api-reset-key = キーをリセット
 # Context: local_api_settings
 settings-local-api-security-detail = 接続できるのは、このコンピューター上であなたのユーザーとして実行されているプログラムだけで、アクセスキーも必要です。ウェブページや他のデバイスからは接続できません。アプリがログイン情報、メッセージ、音声を受け取ることはありません。
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = このデバイスにリセットをまだ保存できていないため、再起動後に古いキーが再び使える可能性があります。
 
 # Context: moderation
 moderation-menu-timeout = { $name }をタイムアウト

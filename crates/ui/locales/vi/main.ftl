@@ -5549,10 +5549,16 @@ settings-local-api-endpoint = Địa chỉ
 # Context: local_api_settings
 settings-local-api-key = Khóa truy cập
 # Context: local_api_settings
+settings-local-api-key-description = Ứng dụng chứng minh mình có khóa này mà không gửi nó đi. Hãy coi nó như mật khẩu. Đặt lại khóa sẽ ngắt kết nối mọi ứng dụng.
+# Context: local_api_settings
 settings-local-api-key-session = Khóa này không được lưu trong chuỗi khóa hệ thống nên chỉ tồn tại đến khi Serein đóng. Đặt lại khóa sẽ ngắt kết nối mọi ứng dụng.
+# Context: local_api_settings
+settings-local-api-key-revoked = Không thể cập nhật chuỗi khóa hệ thống, nên khóa lưu ở đó bị bỏ qua và khóa này chỉ tồn tại đến khi Serein đóng. Hãy tắt rồi bật lại API, hoặc đặt lại lần nữa, để thử lại.
 # Context: local_api_settings
 settings-local-api-copy-key = Sao chép khóa
 # Context: local_api_settings
 settings-local-api-reset-key = Đặt lại khóa
 # Context: local_api_settings
 settings-local-api-security-detail = Chỉ các chương trình chạy dưới tài khoản của bạn trên máy tính này mới kết nối được, và chỉ khi có khóa truy cập. Trang web và thiết bị khác không thể truy cập. Ứng dụng không bao giờ nhận được thông tin đăng nhập, tin nhắn hay âm thanh của bạn.
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = Serein chưa thể lưu việc đặt lại trên thiết bị này, nên khóa cũ có thể hoạt động trở lại sau khi khởi động lại.

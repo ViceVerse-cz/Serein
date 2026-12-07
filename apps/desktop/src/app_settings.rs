@@ -94,6 +94,8 @@ impl Settings {
 			image_cache: ui.image_cache,
 			time_format: ui.time_format,
 			local_api: ui.local_api,
+			// Set by the desktop from the listener, like the window geometry above.
+			local_api_key_id: self.current.local_api_key_id.clone(),
 			diagnostics_log: ui.diagnostics_log,
 			setup_done: !ui.setup_pending,
 			network_bypass: ui.network_bypass.clone(),

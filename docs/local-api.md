@@ -22,7 +22,7 @@ Who can do what:
 | Another user account on this computer | Cannot connect. It can take the address before Serein does, which leaves the API **Unavailable** and gives it nothing from Serein. What such a pipe can do to a client that opens it is under [For client authors on Windows](#for-client-authors-on-windows). |
 | A program running as the owner, without the key | Can open the address. Nothing about the session is sent before the key is proven. It can occupy the eight connections, each for up to about eleven seconds, which keeps other apps out and shows it nothing. |
 | A program the owner gave the key to | Reads the state listed under [Topics](#topics) and changes nothing. Removed by **Reset key**. |
-| Malware already running as the owner | Not stopped. It can read Serein's memory, or sit between an app and Serein (see [Limits](#the-access-key)). |
+| Malware already running as the owner | Not stopped. It can read the credential store or Serein's memory, or sit between an app and Serein (see [Limits](#the-access-key)). |
 
 | Layer | What it does |
 | --- | --- |
@@ -36,27 +36,54 @@ Who can do what:
 
 ### The access key
 
-The key is made the first time the API is switched on and is kept only in memory. It
-lasts until Serein closes, through any number of off and on switches, and the next launch
-makes a new one, so an app needs the key again after every restart. Nothing about it is
-written to disk.
+The key is kept in the OS credential store. This device's preferences keep a 16-character
+ID derived from it (HMAC-SHA256 under the key, truncated), which names the key without
+revealing it. **A stored key is loaded only when the preferences name it.** Every doubtful
+case therefore ends with a new key, never with an old one coming back:
 
-**Reset key** puts a new key in force at once and disconnects every app. Switching the
-API off in the same instant does not undo it.
+- Preferences that could not be read, or that name another key: the stored key is
+  replaced.
+- A store write that is refused, or that passes its five-second limit and may still land
+  later: that key is not named, so the next launch does not load it. Settings says the key
+  is not saved and lasts until Serein closes, through any number of off and on switches.
+- A store that cannot be read is left untouched, since it may hold the named key, which
+  nobody reset. Serein uses a key of its own until the store answers; switching the API
+  off and on asks it again.
+
+**Reset key** puts a new key in force at once and disconnects every app before anything
+is stored. Two independent writes then make the reset permanent, and either one is
+enough: the preferences stop naming the old key, and the store's entry is overwritten, or
+deleted if the new key cannot be saved. Switching the API off during a slow reset, even
+in the same instant, does not stop the first of these.
 
 Limits:
 
+- The reset is permanent once the first of those writes is on disk. That follows the
+  click by a moment that was not measured, and Serein does not wait for it when it
+  closes. If it is closed or killed, or the computer loses power, before that, the old
+  key is valid again at the next launch. After a crash that follows a reset, reset again.
+- If both writes are refused, Settings warns that the old key could work again after a
+  restart. Resetting again, or switching the API off and on, retries both. A storage
+  worker that has stopped answering altogether is not detected.
+- Only the Windows Credential Manager was exercised. What a locked or prompting keyring
+  on Linux or macOS answers is untested: if it reports no entry instead of an error, the
+  stored key is replaced, which costs the apps their key but never brings an old one
+  back.
 - The key is proven once per connection, and the frames that follow are not signed. A
   program already running as the owner that places itself between an app and Serein can
-  pass the handshake along and then read or change what follows. Such a program can
-  read the key from Serein's memory just as easily, so this is the malware row above,
-  not a way around the key for anyone else.
+  pass the handshake along and then read or change what follows. On Windows and Linux
+  such a program can read the key from the credential store just as easily; where a
+  keychain asks the owner first, as macOS may (untested), the relay is the easier
+  route. Either way this is the malware row above, not a way around the key for anyone
+  else.
 - Unproven connections count toward the eight. One is dropped after the five-second
   handshake limit plus the time it takes to deliver the refusal: at most five more
   seconds to write it and one to let the peer hang up. A program running as the owner
   can keep the API busy this way without the key; it cannot read or change anything.
 - **Copy key** puts the key on the OS clipboard. Clipboard history and clipboard sync,
   where the owner has them on, may keep it.
+- Every credential-store call is limited to five seconds, so a provider that stops
+  answering cannot keep the API on, keep old apps connected or hold up closing Serein.
 - The name an app gives itself is whatever it sent. Any app holding the key can use any
   name.
 
@@ -268,4 +295,5 @@ socket.on("data", (chunk) => {
 ```
 
 A build with the `demo` feature can serve synthetic data to develop against:
-`--demo --demo-local-api` turns the API on and `--demo-voice` adds a call.
+`--demo --demo-local-api` turns the API on and `--demo-voice` adds a call. In the demo
+the access key is not saved and changes every launch.
