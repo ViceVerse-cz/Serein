@@ -45,8 +45,8 @@ entry is written again at the next reset or switch-on.
 
 A switch-off whose preference save fails removes the entry the preference names, from
 the instance that has owned the address, and a refused removal is asked again with each
-retry. A quit before the switch-off is on disk removes it too, and waits up to two
-seconds for the store. If a removal succeeded, a restart in that state finds the
+retry. A quit before the switch-off is on disk removes it too, along with an entry a
+save still under way names with the API on, and waits up to two seconds for the store. If a removal succeeded, a restart in that state finds the
 preference still on and no entry, and makes a new key. If the store refused them all,
 or did not answer within the two seconds at exit, the old key is loaded; Settings warns
 about a refusal while the app runs, but nothing is shown for one at exit. The entry is
