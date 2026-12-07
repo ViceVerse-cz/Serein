@@ -37,6 +37,19 @@ struct WatchAttempt {
 	created: Option<(Id, Id)>,
 }
 
+/// How long a voice server that came before its move may still be replayed for the move. It
+/// matches the desktop's wait for a move after a server change.
+const EARLY_SERVER: std::time::Duration = std::time::Duration::from_secs(2);
+const EARLY_SERVERS: usize = 4;
+
+struct EarlyServer {
+	at: Instant,
+	/// The channel Discord named for it; guild updates usually name none.
+	channel: Option<Id>,
+	token: Secret,
+	endpoint: Option<String>,
+}
+
 #[derive(Default)]
 pub(super) struct Calls {
 	pub(super) allowed: BTreeMap<Id, Option<Id>>,
@@ -48,6 +61,11 @@ pub(super) struct Calls {
 	session_confirmed: bool,
 	negotiation_revision: u64,
 	negotiation_server: Option<(Secret, Option<String>)>,
+	/// Voice servers that came for the confirmed session and may belong to a move Discord has
+	/// not reported yet: an admin move can name its new server first (unverified order). One
+	/// per named channel plus one named for none, at most [`EARLY_SERVERS`]. A move within
+	/// [`EARLY_SERVER`] takes the one named for its channel, else the unnamed one.
+	early_servers: Vec<EarlyServer>,
 	muted: bool,
 	deafened: bool,
 	camera: bool,
@@ -85,6 +103,7 @@ impl Calls {
 		self.active_guild = None;
 		self.active_session = None;
 		self.negotiation_server = None;
+		self.early_servers.clear();
 		self.session_confirmed = false;
 		self.muted = false;
 		self.deafened = false;
@@ -106,6 +125,7 @@ impl Calls {
 			self.active_guild = None;
 			self.active_session = None;
 			self.negotiation_server = None;
+			self.early_servers.clear();
 			self.session_confirmed = false;
 			self.stream = None;
 			self.watches.clear();
@@ -302,6 +322,15 @@ impl Calls {
 		}
 		Ok(())
 	}
+	/// Replaces the early server kept for the same channel; the oldest goes when full.
+	fn keep_early_server(&mut self, server: EarlyServer) {
+		self.early_servers
+			.retain(|kept| kept.channel != server.channel);
+		if self.early_servers.len() == EARLY_SERVERS {
+			self.early_servers.remove(0);
+		}
+		self.early_servers.push(server);
+	}
 	pub(super) fn confirm_session(
 		&mut self,
 		channel: Id,
@@ -320,10 +349,7 @@ impl Calls {
 			return None;
 		}
 		self.session_confirmed = true;
-		// Clear stored credentials: a later VOICE_SERVER_UPDATE is a fresh negotiation, not the
-		// same one being confirmed.  The Moved handler uses this to detect the race where the new
-		// server update arrives before the state update.
-		self.negotiation_server = None;
+		self.early_servers.clear();
 		Some(Event::Voice(voice::Event::SessionConfirmed {
 			channel,
 			request,
@@ -371,6 +397,7 @@ impl Calls {
 				self.active_guild = guild;
 				self.active_session = None;
 				self.negotiation_server = None;
+				self.early_servers.clear();
 				self.session_confirmed = false;
 				self.muted = mute || deaf;
 				self.deafened = deaf;
@@ -383,6 +410,7 @@ impl Calls {
 					self.active_guild = None;
 					self.active_session = None;
 					self.negotiation_server = None;
+					self.early_servers.clear();
 					self.session_confirmed = false;
 					self.stream = None;
 					self.watches.clear();
@@ -408,6 +436,7 @@ impl Calls {
 					.filter(|_| self.session_confirmed);
 				self.session_confirmed = false;
 				self.negotiation_server = None;
+				self.early_servers.clear();
 				self.departing_guild = self.active_guild;
 				self.departure_deadline = Some(Instant::now() + Duration::from_secs(10));
 				self.stream = None;
@@ -1016,18 +1045,32 @@ impl Calls {
 				channel,
 				request,
 			}))?;
-			// If VOICE_SERVER_UPDATE arrived before this VOICE_STATE_UPDATE (a race that
-			// can happen when Discord moves a session into a locked channel), the Server
-			// event was emitted with the old channel label.  Re-emit it now under the new
-			// channel so the follow-move pending can receive its credentials.
-			if let Some((stored_token, stored_endpoint)) = &self.negotiation_server {
-				let token = Secret::new(stored_token.expose().to_owned())?;
+			// The move's voice server came first and went out under the old channel; name it
+			// again for the new one so the client restarts media there.
+			let early = std::mem::take(&mut self.early_servers)
+				.into_iter()
+				.filter(|early| early.at.elapsed() < EARLY_SERVER)
+				.filter(|early| early.channel.is_none_or(|named| named == channel))
+				.max_by_key(|early| early.channel.is_some());
+			if let Some(early) = early {
+				if self
+					.negotiation_server
+					.as_ref()
+					.is_none_or(|(old, endpoint)| {
+						old.expose() != early.token.expose() || *endpoint != early.endpoint
+					}) {
+					self.negotiation_revision = self.negotiation_revision.wrapping_add(1);
+					self.negotiation_server = Some((
+						Secret::new(early.token.expose().to_owned())?,
+						early.endpoint.clone(),
+					));
+				}
 				emit(Event::Voice(voice::Event::Server {
 					request,
 					channel,
 					negotiation_revision: Some(self.negotiation_revision),
-					token: Some(token),
-					endpoint: stored_endpoint.clone(),
+					token: Some(early.token),
+					endpoint: early.endpoint,
 				}))?;
 			}
 		}
@@ -1064,6 +1107,7 @@ impl Calls {
 			self.active_guild = None;
 			self.active_session = None;
 			self.negotiation_server = None;
+			self.early_servers.clear();
 			self.session_confirmed = false;
 			self.stream = None;
 			self.watches.clear();
@@ -1109,6 +1153,7 @@ impl Calls {
 			self.active_guild = None;
 			self.active_session = None;
 			self.negotiation_server = None;
+			self.early_servers.clear();
 			self.session_confirmed = false;
 			self.stream = None;
 			self.watches.clear();
@@ -1150,6 +1195,7 @@ impl Calls {
 						self.active_guild = None;
 						self.active_session = None;
 						self.negotiation_server = None;
+						self.early_servers.clear();
 						self.session_confirmed = false;
 						self.stream = None;
 						self.watches.clear();
@@ -1228,6 +1274,19 @@ impl Calls {
 					return Err(Failure::Capacity);
 				}
 				let token = Secret::new(token.to_string())?;
+				// A server named for another channel of this guild is not this call's: keep it
+				// only for a move there.
+				if server.channel_id.is_some_and(|named| named != channel) {
+					if self.session_confirmed {
+						self.keep_early_server(EarlyServer {
+							at: Instant::now(),
+							channel: server.channel_id,
+							token,
+							endpoint: server.endpoint,
+						});
+					}
+					return Ok(());
+				}
 				if self
 					.negotiation_server
 					.as_ref()
@@ -1239,6 +1298,15 @@ impl Calls {
 						Secret::new(token.expose().to_owned())?,
 						server.endpoint.clone(),
 					));
+					// Named for no channel, it may still be a move's new server.
+					if self.session_confirmed && server.channel_id.is_none() {
+						self.keep_early_server(EarlyServer {
+							at: Instant::now(),
+							channel: None,
+							token: Secret::new(token.expose().to_owned())?,
+							endpoint: server.endpoint.clone(),
+						});
+					}
 				}
 				emit(Event::Voice(voice::Event::Server {
 					request,
@@ -2446,29 +2514,45 @@ mod tests {
 
 	#[test]
 	fn server_update_before_state_update_is_reissued_with_the_new_channel_on_move() {
-		// VOICE_SERVER_UPDATE can arrive before VOICE_STATE_UPDATE during an admin-initiated move.
-		// When that happens the first Server event carries the old channel label; the gateway must
-		// re-emit it under the new channel after the Moved event so the follow-move pending gets
-		// its credentials instead of timing out.
+		// An admin move can name its new voice server before it reports the move (unverified
+		// order). That Server event still carries the old channel, so the move names it again
+		// under the new channel; nothing older or named for another channel is replayed.
+		fn send(calls: &mut Calls, kind: &str, body: serde_json::Value) -> Vec<Event> {
+			let events = Mutex::new(Vec::new());
+			let emit = |event| {
+				events.lock().unwrap().push(event);
+				Ok(())
+			};
+			let body = serde_json::to_vec(&body).unwrap();
+			calls.dispatch(kind, &body, Some(Id(1)), &emit).unwrap();
+			events.into_inner().unwrap()
+		}
+		fn confirm(calls: &mut Calls) {
+			confirm_transport(calls, &|_| Ok(()));
+		}
+		let server_events = |events: &[Event]| {
+			events
+				.iter()
+				.filter_map(|event| match event {
+					Event::Voice(voice::Event::Server {
+						channel,
+						token,
+						endpoint,
+						..
+					}) => Some((
+						*channel,
+						token.as_ref().map(|token| token.expose().to_owned()),
+						endpoint.clone(),
+					)),
+					_ => None,
+				})
+				.collect::<Vec<_>>()
+		};
+		let state = |channel| json!({"guild_id":Id(10),"channel_id":Id(channel),"user_id":Id(1),"session_id":"local"});
+		// Documented guild payload: no channel_id.
+		let server = json!({"guild_id":Id(10),"token":"move-token","endpoint":"new.discord.media"});
 		let mut calls = Calls::default();
 		calls.allowed.insert(Id(20), Some(Id(10)));
-		let events = Mutex::new(Vec::new());
-		let emit = |event| {
-			events.lock().unwrap().push(event);
-			Ok(())
-		};
-		let state_update = |channel: u64, session: &str| {
-			serde_json::to_vec(
-				&json!({"guild_id":Id(10),"channel_id":Id(channel),"user_id":Id(1),"session_id":session}),
-			)
-			.unwrap()
-		};
-		let server_update = |channel: u64| {
-			serde_json::to_vec(
-				&json!({"guild_id":Id(10),"channel_id":Id(channel),"token":"move-token","endpoint":"new.discord.media"}),
-			)
-			.unwrap()
-		};
 		calls
 			.packet(Command::Join {
 				channel: Id(20),
@@ -2478,57 +2562,23 @@ mod tests {
 				deaf: false,
 			})
 			.unwrap();
-		calls
-			.dispatch(
-				"VOICE_STATE_UPDATE",
-				&state_update(20, "local"),
-				Some(Id(1)),
-				&emit,
-			)
-			.unwrap();
-		confirm_transport(&mut calls, &emit);
-		events.lock().unwrap().clear();
-		// Race: VOICE_SERVER_UPDATE for the new channel arrives before VOICE_STATE_UPDATE.
-		calls
-			.dispatch(
-				"VOICE_SERVER_UPDATE",
-				&server_update(21),
-				Some(Id(1)),
-				&emit,
-			)
-			.unwrap();
-		// Server event emitted with old channel label (self.active is still Id(20)).
+		send(&mut calls, "VOICE_STATE_UPDATE", state(20));
+		confirm(&mut calls);
+		// The new server comes first and still goes out under the old channel.
+		let early = send(&mut calls, "VOICE_SERVER_UPDATE", server.clone());
+		assert_eq!(server_events(&early)[0].0, Id(20));
+		// A same-channel update in between (a mute echo) keeps it for the move.
+		send(&mut calls, "VOICE_STATE_UPDATE", state(20));
+		let moved = send(&mut calls, "VOICE_STATE_UPDATE", state(21));
 		assert!(matches!(
-			events.lock().unwrap()[..],
-			[Event::Voice(voice::Event::Server {
-				channel: Id(20),
-				..
-			})]
-		));
-		events.lock().unwrap().clear();
-		// VOICE_STATE_UPDATE for the move arrives; Id(21) is not in allowed yet.
-		calls
-			.dispatch(
-				"VOICE_STATE_UPDATE",
-				&state_update(21, "local"),
-				Some(Id(1)),
-				&emit,
-			)
-			.unwrap();
-		assert_eq!(calls.active, Some((Id(21), 5)));
-		// Moved must be followed by a Server re-emit with the new channel.
-		assert!(matches!(
-			events.lock().unwrap()[..],
+			moved[..],
 			[
 				Event::Voice(voice::Event::Moved {
 					from: Id(20),
 					channel: Id(21),
 					request: 5
 				}),
-				Event::Voice(voice::Event::Server {
-					channel: Id(21),
-					..
-				}),
+				Event::Voice(voice::Event::Server { .. }),
 				Event::Voice(voice::Event::State {
 					channel: Some(Id(21)),
 					request: Some(5),
@@ -2536,6 +2586,65 @@ mod tests {
 				})
 			]
 		));
+		assert_eq!(
+			server_events(&moved),
+			[(
+				Id(21),
+				Some("move-token".to_owned()),
+				Some("new.discord.media".to_owned())
+			)]
+		);
+		assert_eq!(calls.active, Some((Id(21), 5)));
+		// A move reported first never replays the server it is leaving.
+		confirm(&mut calls);
+		let moved = send(&mut calls, "VOICE_STATE_UPDATE", state(20));
+		assert!(matches!(moved[0], Event::Voice(voice::Event::Moved { .. })));
+		assert!(server_events(&moved).is_empty());
+		// Nor a server Discord named for the channel being left.
+		confirm(&mut calls);
+		let mut named = server;
+		named["channel_id"] = json!(Id(20));
+		named["token"] = json!("failover-token");
+		send(&mut calls, "VOICE_SERVER_UPDATE", named.clone());
+		let moved = send(&mut calls, "VOICE_STATE_UPDATE", state(21));
+		assert!(matches!(moved[0], Event::Voice(voice::Event::Moved { .. })));
+		assert!(server_events(&moved).is_empty());
+		// A server named for the move's target never reaches the current channel: it waits
+		// for the move and then carries it.
+		confirm(&mut calls);
+		let revision = calls.negotiation_revision;
+		named["token"] = json!("target-token");
+		assert!(send(&mut calls, "VOICE_SERVER_UPDATE", named.clone()).is_empty());
+		assert_eq!(calls.negotiation_revision, revision);
+		let moved = send(&mut calls, "VOICE_STATE_UPDATE", state(20));
+		assert_eq!(
+			server_events(&moved),
+			[(
+				Id(20),
+				Some("target-token".to_owned()),
+				Some("new.discord.media".to_owned())
+			)]
+		);
+		assert_ne!(calls.negotiation_revision, revision);
+		// The next move's server, then a late update still naming the channel left behind:
+		// neither touches this channel, and the move takes its own.
+		let revision = calls.negotiation_revision;
+		named["channel_id"] = json!(Id(22));
+		named["token"] = json!("next-token");
+		assert!(send(&mut calls, "VOICE_SERVER_UPDATE", named.clone()).is_empty());
+		named["channel_id"] = json!(Id(21));
+		named["token"] = json!("late-token");
+		assert!(send(&mut calls, "VOICE_SERVER_UPDATE", named).is_empty());
+		assert_eq!(calls.negotiation_revision, revision);
+		let moved = send(&mut calls, "VOICE_STATE_UPDATE", state(22));
+		assert_eq!(
+			server_events(&moved),
+			[(
+				Id(22),
+				Some("next-token".to_owned()),
+				Some("new.discord.media".to_owned())
+			)]
+		);
 	}
 
 	#[test]
