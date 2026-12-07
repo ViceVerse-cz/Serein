@@ -13,13 +13,22 @@ any change.
 The access key is 32 random bytes as hex, stored as one OS credential-store entry
 (`discord-session.local-api`, or `discord-session.development.local-api` in development
 builds) and never in SQLite,
-preferences, logs or plain files. One device preference, `local_api_key_id`, holds 16 hex
+preferences, logs or plain files. A data root chosen with `SEREIN_DATA_DIR` uses an entry
+of its own, the same name followed by a dot and 16 hex characters of the SHA-256 of that
+value as given; deleting the directory does not remove the entry, which the OS credential
+manager lists under `cz.viceverse.serein`. On Windows the entry is written with
+machine-local persistence, not the roaming default, because the preference that names it
+does not roam. One device preference, `local_api_key_id`, holds 16 hex
 characters derived from the key with HMAC-SHA256. It names the key the store was last
 confirmed to hold and cannot be turned back into it. The entry is read only when that
 preference names it. When the preference is empty, could not be read or names another
 key, the entry is replaced with a new key instead. If no credential store accepts the
 key, it lives in process memory until the app closes, including while the API is switched
-off, and no key is named.
+off, and no key is named. The entry is read only by the instance that owns the address,
+after it has bound it. An instance that was refused the address twice, a second apart,
+reads nothing and starts with a new key, since another instance may have reset the key
+meanwhile; one that saved the key itself reads the entry at each switch-on and replaces
+the key if the entry no longer matches.
 
 **Reset key** stops naming the old key and overwrites the entry, or deletes it when the
 new key cannot be saved. Either write alone keeps the old key from being loaded again.
@@ -30,7 +39,14 @@ either write lands, or power is lost before the
 preference commit reaches the disk while the store was not updated, the old entry and the
 preference naming it both survive, and the old key is loaded at the next launch. If both
 writes fail while the app keeps running, Settings warns that the old key could work again
-after a restart, and each further reset or switch-on retries both.
+after a restart. A failed save of the switch or of `local_api_key_id` is repeated every
+five seconds while the app runs, from the logic pass, so also with the window hidden. The
+entry is written again at the next reset or switch-on.
+
+A switch-off whose preference save fails removes the entry until the save lands. A
+restart in that state finds the preference still on and no entry, and makes a new key.
+A key the entry holds while the preference could not be made to name it is replaced at
+the next launch; Settings says so.
 
 Every credential-store call runs on one ordered worker with a five-second limit, and a
 call whose caller gave up while it was queued is skipped. A write that passes its limit

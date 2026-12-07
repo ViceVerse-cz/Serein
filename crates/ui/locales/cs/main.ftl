@@ -5281,6 +5281,7 @@ settings-local-api-key-description = Aplikace prokazují, že tento klíč mají
 settings-local-api-key-session = Tento klíč není uložen v systémové klíčence, takže platí jen do zavření Sereinu. Obnovením se odpojí všechny aplikace.
 # Context: local_api_settings
 settings-local-api-key-revoked = Systémovou klíčenku se nepodařilo aktualizovat, takže klíč v ní uložený se ignoruje a tento platí jen do zavření Sereinu. Chcete-li to zkusit znovu, vypněte a zapněte API nebo klíč znovu obnovte.
+settings-local-api-key-unrecorded = Tento klíč je v systémové klíčence, ale Sereinu se to zatím nepodařilo zaznamenat v tomto zařízení. Dokud se to nepodaří, klíč by se při příštím spuštění Sereinu nahradil. Serein to zkouší dál.
 # Context: local_api_settings
 settings-local-api-copy-key = Kopírovat klíč
 # Context: local_api_settings

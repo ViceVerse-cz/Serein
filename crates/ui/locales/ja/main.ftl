@@ -4987,6 +4987,7 @@ settings-local-api-key-description = アプリはこのキーを送信せずに�
 settings-local-api-key-session = このキーはシステムのキーリングに保存されていないため、Serein を閉じるまでしか有効ではありません。リセットするとすべてのアプリが切断されます。
 # Context: local_api_settings
 settings-local-api-key-revoked = システムのキーリングを更新できなかったため、そこに保存されているキーは無視され、このキーは Serein を閉じるまでしか有効ではありません。再試行するには、API をオフにしてからオンにするか、もう一度キーをリセットしてください。
+settings-local-api-key-unrecorded = このキーはシステムのキーリングに保存されていますが、Serein はそのことをこのデバイスにまだ記録できていません。記録できるまでは、次回 Serein を起動したときにキーが置き換えられます。Serein は記録を試み続けます。
 # Context: local_api_settings
 settings-local-api-copy-key = キーをコピー
 # Context: local_api_settings

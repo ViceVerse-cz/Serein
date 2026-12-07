@@ -51,12 +51,31 @@ case therefore ends with a new key, never with an old one coming back:
 - A store that cannot be read is left untouched, since it may hold the named key, which
   nobody reset. Serein uses a key of its own until the store answers; switching the API
   off and on asks it again.
+- A key that is in the store but that the preferences could not be made to name: the
+  next launch replaces it. Settings says so while that is the case, and Serein repeats
+  the save every five seconds while it runs.
+- Two copies of Serein running at once, which macOS allows and Linux allows when the
+  single-instance claim fails: only the copy that owns the endpoint reads or writes the
+  stored key, and it reads it after taking the endpoint. A copy that was refused the
+  endpoint twice, a second apart, starts with a new key when it does get it, because the
+  other copy may have reset the key in between. A copy that saved the key itself checks
+  at every switch-on that the store still holds it.
 
 **Reset key** puts a new key in force at once and disconnects every app before anything
 is stored. Two independent writes then make the reset permanent, and either one is
 enough: the preferences stop naming the old key, and the store's entry is overwritten, or
-deleted if the new key cannot be saved. Switching the API off during a slow reset, even
-in the same instant, does not stop the first of these.
+deleted if the new key cannot be saved. The listener accepts connections with the new key
+while the store is asked. Switching the API off during a slow reset, even in the same
+instant, does not stop the first of the two writes.
+
+**Switching the API off** is saved to device preferences like any setting. If that save
+fails, Serein repeats it every five seconds while it runs and removes the stored key in
+the meantime. If the app then closes with the switch-off still unsaved, the API is on
+again at the next launch, but with a new key that no app holds.
+
+On Windows the entry is written as local to the machine, so it does not roam with a
+domain profile while the preference that names it stays behind. A data root chosen with
+`SEREIN_DATA_DIR` has an entry of its own.
 
 Limits:
 
@@ -65,8 +84,15 @@ Limits:
   closes. If it is closed or killed, or the computer loses power, before that, the old
   key is valid again at the next launch. After a crash that follows a reset, reset again.
 - If both writes are refused, Settings warns that the old key could work again after a
-  restart. Resetting again, or switching the API off and on, retries both. A storage
-  worker that has stopped answering altogether is not detected.
+  restart. The preference is tried again every five seconds while Serein runs, and the
+  store when the key is reset again or the API is switched off and on. A storage worker
+  that has stopped answering altogether is not detected.
+- A second copy of Serein that never owned the endpoint still saves its own preferences,
+  with the key ID it read when it started. If the owning copy's reset was refused by the
+  store in both forms, that save names the old key again, and it is loaded at the next
+  launch. Run one copy of Serein per data root.
+- A switch-off whose save fails and whose stored key cannot be removed either leaves the
+  API on, with the same key, at the next launch.
 - Only the Windows Credential Manager was exercised. What a locked or prompting keyring
   on Linux or macOS answers is untested: if it reports no entry instead of an error, the
   stored key is replaced, which costs the apps their key but never brings an old one

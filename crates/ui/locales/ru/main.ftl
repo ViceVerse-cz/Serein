@@ -5298,6 +5298,7 @@ settings-local-api-key-description = Приложения доказывают, 
 settings-local-api-key-session = Этот ключ не сохранен в системном хранилище ключей, поэтому действует только до закрытия Serein. Сброс отключает все приложения.
 # Context: local_api_settings
 settings-local-api-key-revoked = Не удалось обновить системное хранилище ключей, поэтому сохраненный там ключ игнорируется, а этот действует только до закрытия Serein. Выключите и снова включите API или сбросьте ключ еще раз, чтобы повторить попытку.
+settings-local-api-key-unrecorded = Этот ключ находится в системном хранилище ключей, но Serein пока не смог записать это на данном устройстве. Пока это не удастся, ключ будет заменен при следующем запуске Serein. Serein продолжает попытки.
 # Context: local_api_settings
 settings-local-api-copy-key = Копировать ключ
 # Context: local_api_settings

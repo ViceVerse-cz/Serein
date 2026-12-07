@@ -952,6 +952,41 @@ mod tests {
 	}
 
 	#[test]
+	fn the_local_api_is_behind_until_the_save_that_carried_its_values_succeeds() {
+		let (send, _commands) = mpsc::sync_channel(16);
+		let (_, receive) = mpsc::sync_channel(16);
+		let cache = Cache {
+			send,
+			receive,
+			budget: Arc::new(Budget::default()),
+			history: Arc::new(HistorySafety::default()),
+		};
+		let mut settings = crate::app_settings::Settings::from_preferences(Ok(
+			local_store::AppPreferences::default(),
+		));
+		assert_eq!(settings.local_api_behind(), None);
+		let change = |settings: &mut crate::app_settings::Settings, on: bool| {
+			settings.current.local_api = on;
+			settings.state.dirty = true;
+		};
+		// Switched on, and the save fails: the disk still says off.
+		change(&mut settings, true);
+		assert!(settings.save(Some(&cache), 0));
+		settings.saved(false);
+		assert_eq!(settings.local_api_behind(), Some((false, "")));
+		// The retry is under way when the owner switches off again. Its success puts "on" on
+		// the disk, which is not what is in force: a restart would serve the stored key.
+		settings.state.dirty = true;
+		assert!(settings.save(Some(&cache), 0));
+		change(&mut settings, false);
+		settings.saved(true);
+		assert_eq!(settings.local_api_behind(), Some((true, "")));
+		assert!(settings.save(Some(&cache), 0));
+		settings.saved(true);
+		assert_eq!(settings.local_api_behind(), None);
+	}
+
+	#[test]
 	fn minimize_to_tray_results_are_independent_of_account_history() {
 		let safety = HistorySafety::default();
 		safety.fail();

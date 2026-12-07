@@ -5272,6 +5272,7 @@ settings-local-api-key-description = Les applications prouvent qu'elles détienn
 settings-local-api-key-session = Cette clé n'est pas enregistrée dans un trousseau système : elle ne dure que jusqu'à la fermeture de Serein. La réinitialiser déconnecte toutes les applications.
 # Context: local_api_settings
 settings-local-api-key-revoked = Le trousseau système n'a pas pu être mis à jour : la clé qui y est enregistrée est ignorée et celle-ci ne dure que jusqu'à la fermeture de Serein. Désactivez puis réactivez l'API, ou réinitialisez de nouveau la clé, pour réessayer.
+settings-local-api-key-unrecorded = Cette clé est dans le trousseau système, mais Serein n'a pas encore pu l'enregistrer sur cet appareil. Tant que ce n'est pas fait, la clé serait remplacée au prochain démarrage de Serein. Serein continue d'essayer.
 # Context: local_api_settings
 settings-local-api-copy-key = Copier la clé
 # Context: local_api_settings

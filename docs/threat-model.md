@@ -31,7 +31,9 @@ The key stays in the OS credential store, and device preferences hold an ID deri
 it; a stored key is loaded only while the preferences name it, so a reset, an unconfirmed
 store write or unreadable preferences all end with a new key. A reset becomes permanent
 when either the preferences or the store is written, and a crash before that leaves the
-old key valid. Clients see only
+old key valid. A switch-off that cannot be saved removes the stored key instead. Only the
+instance that owns the address reads or writes the stored key; a second instance that
+never owned it can still save a stale key ID over a reset the store refused. Clients see only
 the signed-in account's identity and the current call: its channel and server IDs, its
 members, their voice flags and this device's volume and mute for each. Credentials,
 messages, audio and other servers are never exposed. Voice changes need a second owner
