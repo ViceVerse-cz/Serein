@@ -12281,6 +12281,18 @@ mod composer_tests {
 			state.drafts[&channel], "kept",
 			"A held bound key deletes nothing"
 		);
+		// The clipboard paste owns Alt+V, so it is not accepted as a newline binding: the
+		// press pastes and inserts no newline.
+		state.drafts.insert(channel, "alt".into());
+		view.keybinds.insert_new_line = model::KeyChord::new("V", model::keybinds::ALT);
+		assert!(!view.keybinds.is_valid());
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![key(egui::Key::V, egui::Modifiers::ALT)],
+		);
+		assert_eq!(state.drafts[&channel], "alt");
 	}
 
 	#[test]

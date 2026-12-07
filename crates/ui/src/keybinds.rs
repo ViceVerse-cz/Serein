@@ -321,8 +321,9 @@ fn capture(ui: &mut egui::Ui, bindings: &mut Keybinds, capturing: &mut Option<Ca
 				if key == Key::Escape {
 					cancelled = true;
 				} else if let Some(name) = key_name(key)
-					&& !(action.is_some_and(KeybindAction::reserves_tab) && key == Key::Tab)
-				{
+					&& !action.is_some_and(|action| {
+						action.keys_reserved(&KeyChord::new(name, modifier_bits(modifiers)))
+					}) {
 					captured = Some(KeyChord::new(name, modifier_bits(modifiers)));
 				}
 				// A key with no binding name is ignored, and later events still update side
@@ -668,12 +669,12 @@ fn custom_row(
 							);
 						}
 					});
-				// A lone side modifier only works on voice actions, and Tab only where focus
-				// does not take it first.
+				// A lone side modifier only works on voice actions, and a key the action
+				// cannot receive is cleared.
 				let binding = &mut bindings.custom[index];
 				if (!binding.action.is_global()
 					&& model::keybinds::is_side_modifier(&binding.chord.key))
-					|| (binding.action.reserves_tab() && binding.chord.key == "Tab")
+					|| binding.action.keys_reserved(&binding.chord)
 				{
 					binding.chord = KeyChord::new("", 0);
 				}

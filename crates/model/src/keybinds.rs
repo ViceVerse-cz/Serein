@@ -43,7 +43,7 @@ impl KeyChord {
 	/// Valid as saved, and usable for `action`. An empty chord is an unassigned row.
 	fn is_usable(&self, action: KeybindAction) -> bool {
 		let unassigned = self.key.is_empty() && self.modifiers == 0;
-		(self.is_valid() || unassigned) && !(action.reserves_tab() && self.key == "Tab")
+		(self.is_valid() || unassigned) && !action.keys_reserved(self)
 	}
 }
 
@@ -192,10 +192,11 @@ impl KeybindAction {
 		)
 	}
 
-	/// `Tab` moves focus before a focused widget reads it unless the widget locks the key, so
-	/// an action consumed from ordinary key events cannot use it.
-	pub const fn reserves_tab(self) -> bool {
-		matches!(self, Self::InsertNewLine)
+	/// Whether something else claims `chord` before this action reads it: `Tab` moves focus
+	/// unless the widget locks it, and the composer's clipboard paste takes Alt+V first.
+	pub fn keys_reserved(self, chord: &KeyChord) -> bool {
+		self == Self::InsertNewLine
+			&& (chord.key == "Tab" || (chord.key == "V" && chord.modifiers == ALT))
 	}
 }
 
@@ -631,7 +632,7 @@ mod tests {
 			custom: vec![
 				CustomBinding {
 					action: KeybindAction::InsertNewLine,
-					chord: KeyChord::new("Tab", 0),
+					chord: KeyChord::new("V", ALT),
 				},
 				CustomBinding {
 					action: KeybindAction::ShowShortcuts,
@@ -648,8 +649,8 @@ mod tests {
 		assert!(repaired.is_valid());
 		assert!(repaired.insert_new_line.key.is_empty());
 		assert_eq!(repaired.switch_conversation, KeyChord::new("K", PRIMARY));
-		// Every row stays; Tab stays for actions that do not reserve it, and an unrecorded
-		// row is untouched.
+		// Every row stays; a key that is still usable elsewhere stays, and an unrecorded row
+		// is untouched.
 		assert_eq!(repaired.custom.len(), 3);
 		assert_eq!(repaired.custom[0].chord, KeyChord::new("", 0));
 		assert_eq!(repaired.custom[1].action, KeybindAction::ShowShortcuts);
