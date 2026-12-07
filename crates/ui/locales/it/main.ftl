@@ -5268,7 +5268,8 @@ settings-local-api-key-description = Le app dimostrano di avere questa chiave se
 settings-local-api-key-session = Questa chiave non è salvata in un portachiavi di sistema, quindi dura solo fino alla chiusura di Serein. Reimpostandola tutte le app vengono scollegate.
 # Context: local_api_settings
 settings-local-api-key-revoked = Non è stato possibile aggiornare il portachiavi di sistema, quindi la chiave salvata lì viene ignorata e questa dura solo fino alla chiusura di Serein. Disattiva e riattiva l'API, oppure reimposta di nuovo la chiave, per riprovare.
-settings-local-api-key-unrecorded = Questa chiave è nel portachiavi di sistema, ma Serein non è ancora riuscito a registrarlo su questo dispositivo. Finché non ci riesce, la chiave verrebbe sostituita al prossimo avvio di Serein. Serein continua a riprovare.
+# Context: local_api_settings
+settings-local-api-key-unrecorded = Questa chiave è nel portachiavi di sistema, ma Serein non è ancora riuscito a registrarlo su questo dispositivo. Finché non ci riesce, la chiave verrebbe sostituita al prossimo avvio di Serein.
 # Context: local_api_settings
 settings-local-api-copy-key = Copia chiave
 # Context: local_api_settings

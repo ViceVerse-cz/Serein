@@ -5006,7 +5006,8 @@ settings-local-api-key-description = Aplikacje dowodzą, że mają ten klucz, be
 settings-local-api-key-session = Ten klucz nie jest zapisany w systemowym pęku kluczy, więc działa tylko do zamknięcia Serein. Zresetowanie rozłącza wszystkie aplikacje.
 # Context: local_api_settings
 settings-local-api-key-revoked = Nie udało się zaktualizować systemowego pęku kluczy, więc zapisany tam klucz jest ignorowany, a ten działa tylko do zamknięcia Serein. Wyłącz i włącz API albo zresetuj klucz ponownie, aby spróbować jeszcze raz.
-settings-local-api-key-unrecorded = Ten klucz jest w systemowym pęku kluczy, ale Serein nie zdołał jeszcze zapisać tego na tym urządzeniu. Dopóki to się nie uda, klucz zostałby zastąpiony przy następnym uruchomieniu Serein. Serein próbuje dalej.
+# Context: local_api_settings
+settings-local-api-key-unrecorded = Ten klucz jest w systemowym pęku kluczy, ale Serein nie zdołał jeszcze zapisać tego na tym urządzeniu. Dopóki to się nie uda, klucz zostałby zastąpiony przy następnym uruchomieniu Serein.
 # Context: local_api_settings
 settings-local-api-copy-key = Kopiuj klucz
 # Context: local_api_settings

@@ -687,12 +687,22 @@ impl OsStore {
 	/// own preferences, so it gets its own entry: one entry shared by two roots would be
 	/// replaced by each in turn, since neither's preferences name the other's key.
 	fn for_data_root() -> Self {
-		let scope = std::env::var_os("SEREIN_DATA_DIR").map_or_else(String::new, |root| {
-			use sha2::Digest;
-			hex(&Sha256::digest(root.as_encoded_bytes())[..8])
+		let scope = std::env::var_os("SEREIN_DATA_DIR").map_or_else(String::new, |given| {
+			let root = local_store::data_dir().unwrap_or_else(|_| given.into());
+			data_root_scope(&root)
 		});
 		Self { scope }
 	}
+}
+
+/// Names a data root by the directory it is, not by how it was spelled: a trailing
+/// separator, a link or other letter case opens the same preferences, and must not select
+/// another entry and with it a new key.
+fn data_root_scope(root: &std::path::Path) -> String {
+	use sha2::Digest;
+	// A directory that does not exist yet cannot be resolved; its spelling is tidied.
+	let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.components().collect());
+	hex(&Sha256::digest(root.as_os_str().as_encoded_bytes())[..8])
 }
 
 impl KeyStore for OsStore {
@@ -1781,6 +1791,20 @@ mod tests {
 		keys.held = true;
 		keys.start(None).await;
 		assert_eq!(keys.status(), LocalApiKey::Stale);
+	}
+
+	#[test]
+	fn one_data_root_has_one_credential_entry_however_it_is_spelled() {
+		let root = std::env::temp_dir();
+		let scope = data_root_scope(&root);
+		let mut spelled = root.clone().into_os_string();
+		spelled.push(std::path::MAIN_SEPARATOR_STR);
+		assert_eq!(data_root_scope(spelled.as_ref()), scope);
+		assert_eq!(data_root_scope(&root.join(".")), scope);
+		// Also for a root that is still to be created, and another root is another entry.
+		let new = root.join(format!("serein-absent-{:x}", getrandom::u64().unwrap()));
+		assert_eq!(data_root_scope(&new.join(".")), data_root_scope(&new));
+		assert_ne!(data_root_scope(&new), scope);
 	}
 
 	#[tokio::test]

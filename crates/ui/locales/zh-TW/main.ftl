@@ -5281,7 +5281,8 @@ settings-local-api-key-description = 應用程式不需傳送金鑰即可證明�
 settings-local-api-key-session = 此金鑰未儲存到系統鑰匙圈，因此僅在 Serein 關閉前有效。重設後所有應用程式都會中斷連線。
 # Context: local_api_settings
 settings-local-api-key-revoked = 無法更新系統鑰匙圈，因此其中儲存的金鑰會被忽略，而此金鑰僅在 Serein 關閉前有效。若要重試，請關閉再開啟 API，或再次重設金鑰。
-settings-local-api-key-unrecorded = 此金鑰已儲存在系統鑰匙圈中，但 Serein 尚未能在此裝置上記錄這一點。在記錄成功之前，下次啟動 Serein 時金鑰會被取代。Serein 會繼續重試。
+# Context: local_api_settings
+settings-local-api-key-unrecorded = 此金鑰已儲存在系統鑰匙圈中，但 Serein 尚未能在此裝置上記錄這一點。在記錄成功之前，下次啟動 Serein 時金鑰會被取代。
 # Context: local_api_settings
 settings-local-api-copy-key = 複製金鑰
 # Context: local_api_settings
