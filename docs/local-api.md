@@ -41,7 +41,8 @@ Who can do what:
 The key is kept in the OS credential store. This device's preferences keep a 16-character
 ID derived from it (HMAC-SHA256 under the key, truncated), which names the key without
 revealing it. **A stored key is loaded only when the preferences name it.** Every doubtful
-case therefore ends with a new key, never with an old one coming back:
+case therefore ends with a new key, never with a key that was reset or replaced coming
+back:
 
 - Preferences that could not be read, or that name another key: the stored key is
   replaced.

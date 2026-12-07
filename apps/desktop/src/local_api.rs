@@ -1017,6 +1017,9 @@ struct Keys<S> {
 	/// The store may hold a key that nothing here replaced: it held one when it last
 	/// answered, or the preferences that would have named it could not be read.
 	held: bool,
+	/// This copy of Serein has had the endpoint in this run, so the stored key is its own
+	/// to read, write and remove. True from the bind on, before any key is in force.
+	owned: bool,
 }
 
 impl<S: KeyStore> Keys<S> {
@@ -1029,6 +1032,7 @@ impl<S: KeyStore> Keys<S> {
 			saving: false,
 			stale: false,
 			held: false,
+			owned: false,
 		}
 	}
 
@@ -1065,6 +1069,8 @@ impl<S: KeyStore> Keys<S> {
 	/// another copy of Serein, which may have reset the key since this one read its
 	/// preferences, so neither the key held here nor the name read before is believed.
 	async fn open(&mut self, named: Option<String>, trusted: bool) -> Key {
+		// Before the store is asked: switching off can cut that read short.
+		self.owned = true;
 		if !trusted {
 			(self.key, self.named, self.saved) = (None, None, false);
 		} else if self.key.is_none() {
@@ -1145,9 +1151,9 @@ impl<S: KeyStore> Keys<S> {
 	/// restart then finds no key that any app holds. The key stays in force in memory, so
 	/// switching on again in this run serves it and saves it again.
 	async fn withdraw(&mut self) {
-		// A copy that has not owned the endpoint in this run has no key in force, and the
-		// stored one belongs to the copy that is serving it.
-		let (Some(store), Some(_)) = (self.store.clone(), &self.key) else {
+		// For a copy that has not had the endpoint in this run, the stored key belongs to
+		// the copy that is serving it.
+		let Some(store) = self.store.clone().filter(|_| self.owned) else {
 			return;
 		};
 		self.held = store.forget().await.is_err();
@@ -2059,6 +2065,8 @@ mod tests {
 		absent: AtomicBool,
 		/// Writes never answer, like a provider waiting for its owner.
 		stall: AtomicBool,
+		/// Reads never answer either.
+		stall_load: AtomicBool,
 		saves: std::sync::atomic::AtomicUsize,
 	}
 
@@ -2080,6 +2088,9 @@ mod tests {
 
 	impl KeyStore for Arc<Vault> {
 		async fn load(&self) -> Result<Option<Zeroizing<String>>, CredentialError> {
+			if self.stall_load.load(Ordering::SeqCst) {
+				std::future::pending::<()>().await;
+			}
 			if self.refuse_load.load(Ordering::SeqCst) {
 				return Err(CredentialError::Unavailable);
 			}
@@ -2250,6 +2261,17 @@ mod tests {
 		// The stored key is the first copy's, which is serving it, and is left alone.
 		Keys::new(Some(vault.clone())).withdraw().await;
 		assert_eq!(saved(&vault).as_deref(), Some(next.as_str()));
+
+		// A copy that took the endpoint and was switched off while its first read of the
+		// store was still out has no key yet. It is the owner all the same, and the key the
+		// preferences name is its to remove.
+		let mut cut = Keys::new(Some(vault.clone()));
+		vault.stall_load.store(true, Ordering::SeqCst);
+		let read = cut.open(Some(key_id(&next)), true);
+		assert!(timeout(Duration::ZERO, read).await.is_err());
+		vault.stall_load.store(false, Ordering::SeqCst);
+		cut.withdraw().await;
+		assert_eq!(saved(&vault), None);
 	}
 
 	#[tokio::test]
