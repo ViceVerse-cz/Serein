@@ -318,9 +318,14 @@ on-by-default minimize-to-tray preference. The preference controls window Close:
 when enabled and registration is available, Close hides the window; otherwise
 Close follows ordinary exit checks. Turning the preference off or losing the
 tray host restores a hidden window. Normal taskbar/Dock minimizing is unchanged.
-On native Wayland under niri or Sway, which have no minimize and no hiding IPC Serein uses,
-Close exits through the same checks instead and the custom title bar has no Minimize button
-(user-reported on niri; no niri or Sway session has verified the fix).
+On native Wayland under Sway, which has no minimize and no hiding IPC Serein uses, Close
+exits through the same checks instead and the custom title bar has no Minimize button. niri
+has no minimize either, so the button stays hidden there, but Close parks the window on the
+empty bottom workspace of its output through niri's IPC socket and Show moves it back to
+the focused workspace. That workspace is an ordinary one: the window shows in workspace
+indicators and can be reached by switching to it, after which it counts as visible again
+and Close parks it once more (single-output niri 26.04 checked by the contributor; multiple
+outputs and a full tray round trip in a release build are unverified).
 Show restores the window, and Quit follows the existing unsaved-work and download
 checks.
 

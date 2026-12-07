@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -12,34 +13,57 @@ const TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
 /// niri replies with one JSON line; window and workspace lists stay far below this.
 const REPLY_LIMIT: u64 = 4 * 1024 * 1024;
 
+/// Hide and show requests go to one worker in order, so a Show can never be overtaken by an
+/// earlier Hide. Clones share the worker.
 #[derive(Clone, Debug)]
-pub struct Niri(PathBuf);
+pub struct Niri(Sender<Request>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Request {
+	Hide,
+	Show,
+}
 
 impl Niri {
 	pub fn detect() -> Option<Self> {
 		let socket = PathBuf::from(std::env::var_os("NIRI_SOCKET")?);
-		socket.exists().then_some(Self(socket))
+		if !socket.exists() {
+			return None;
+		}
+		let (send, receive) = std::sync::mpsc::channel();
+		// Local socket traffic stays off the render thread; a stalled compositor must not stall the UI.
+		std::thread::Builder::new()
+			.name("niri-hider".into())
+			.spawn(move || {
+				while let Ok(first) = receive.recv() {
+					let result = match latest(first, &receive) {
+						Request::Hide => park(&socket, std::process::id()),
+						Request::Show => restore(&socket, std::process::id()),
+					};
+					if let Err(error) = result {
+						eprintln!("niri window hiding failed: {error}");
+					}
+				}
+			})
+			.ok()?;
+		Some(Self(send))
 	}
 
 	/// Moves this process's windows to the bottom workspace of their output without focusing it.
 	pub fn hide(&self) {
-		self.run(|socket| park(socket, std::process::id()));
+		let _ = self.0.send(Request::Hide);
 	}
 
 	/// Brings this process's windows to the focused workspace and focuses them.
 	pub fn show(&self) {
-		self.run(|socket| restore(socket, std::process::id()));
+		let _ = self.0.send(Request::Show);
 	}
+}
 
-	fn run(&self, command: impl FnOnce(&Path) -> Result<()> + Send + 'static) {
-		let socket = self.0.clone();
-		// Local socket traffic stays off the render thread; a stalled compositor must not stall the UI.
-		std::thread::spawn(move || {
-			if let Err(error) = command(&socket) {
-				eprintln!("niri window hiding failed: {error}");
-			}
-		});
-	}
+/// Requests that queued up while the worker was busy collapse to the newest one: only the
+/// final hidden or shown state matters.
+fn latest(first: Request, queue: &Receiver<Request>) -> Request {
+	queue.try_iter().last().unwrap_or(first)
 }
 
 fn park(socket: &Path, pid: u32) -> Result<()> {
@@ -56,7 +80,10 @@ fn park(socket: &Path, pid: u32) -> Result<()> {
 			.iter()
 			.filter(|ws| &ws["output"] == output)
 			.max_by_key(|ws| ws["idx"].as_u64())
+			.filter(|ws| ws["is_active"].as_bool() != Some(true))
 			.and_then(|ws| ws["id"].as_u64());
+		// An output showing its bottom workspace is not showing this window's, so the window
+		// is already out of sight there; moving it in would put it on screen.
 		if let Some(bottom) = bottom
 			&& bottom != workspace
 		{
@@ -161,9 +188,9 @@ mod tests {
 
 	fn workspaces() -> Value {
 		json!({ "Ok": { "Workspaces": [
-			{ "id": 1, "idx": 1, "output": "eDP-1", "is_focused": true },
-			{ "id": 2, "idx": 2, "output": "eDP-1", "is_focused": false },
-			{ "id": 3, "idx": 1, "output": "HDMI-A-1", "is_focused": false },
+			{ "id": 1, "idx": 1, "output": "eDP-1", "is_focused": true, "is_active": true },
+			{ "id": 2, "idx": 2, "output": "eDP-1", "is_focused": false, "is_active": false },
+			{ "id": 3, "idx": 1, "output": "HDMI-A-1", "is_focused": false, "is_active": true },
 		] } })
 	}
 
@@ -188,6 +215,20 @@ mod tests {
 				"window_id": 7, "reference": { "Id": 2 }, "focus": false,
 			} } })
 		);
+	}
+
+	#[test]
+	fn park_leaves_a_window_whose_output_shows_its_bottom_workspace() {
+		// The window sits on workspace 1 while eDP-1 shows its empty bottom workspace 2.
+		let shown_bottom = json!({ "Ok": { "Workspaces": [
+			{ "id": 1, "idx": 1, "output": "eDP-1", "is_focused": false, "is_active": false },
+			{ "id": 2, "idx": 2, "output": "eDP-1", "is_focused": true, "is_active": true },
+		] } });
+		let (path, server) = serve("shown-bottom", vec![windows(1), shown_bottom]);
+		park(&path, 42).unwrap();
+		let received = server.join().unwrap();
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(received.len(), 2, "no move is sent: {received:?}");
 	}
 
 	#[test]

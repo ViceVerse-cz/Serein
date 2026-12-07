@@ -42,6 +42,9 @@ impl Hider {
 	pub fn minimize(&self) -> bool {
 		false
 	}
+	pub fn parks_in_reach(&self) -> bool {
+		false
+	}
 }
 
 #[cfg(target_os = "linux")]
@@ -60,6 +63,12 @@ impl Hider {
 			.or_else(|| niri::Niri::detect().map(Backend::Niri))
 			.or_else(|| kwin::KWin::detect().map(Backend::KWin))?;
 		Some(Self { backend })
+	}
+
+	/// A parked window stays on an ordinary workspace the user can switch to (niri), so it
+	/// may be on screen again without [`Hider::show`].
+	pub fn parks_in_reach(&self) -> bool {
+		matches!(self.backend, Backend::Niri(_))
 	}
 
 	/// KWin's scripting interface is probed in the background and may be denied (Flatpak).
