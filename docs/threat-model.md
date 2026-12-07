@@ -38,14 +38,15 @@ the signed-in account's identity and the current call: its channel and server ID
 members, their voice flags and this device's volume and mute for each. Credentials,
 messages, audio and other servers are never exposed. Voice changes need a second owner
 opt-in, are limited to the owner's mute and deafen and the playback of people already in
-the call, are bound to the session and call they were accepted for, and are applied on
-the UI thread under the rules of the owner's own controls. Frames, connections,
+the call, must name the session and room the app decided them on, are dropped if that or
+the app's key no longer stands when they are applied, and are applied on the UI thread
+under the rules of the owner's own controls. What they make Serein tell Discord is paced. Frames, connections,
 handshake time and queues are bounded. Not addressed: software already running as the
 same user, which can read the credential store or process memory, and an app the owner
 gave the key to misusing what it is allowed to see or change. With voice control on, that
 includes turning the owner's microphone on in a call they have joined, leaving them
-unmuted for the next call they join, and changing settings as often as it likes; it
-cannot join or start a call.
+unmuted for the next call they join, and changing settings as often as the queue allows;
+it cannot join or start a call.
 
 Protect session credentials, private messages, draft integrity, account isolation and platform permissions. Trust Discord as the service endpoint, but validate transport origins, lengths and response shapes. Server authorization is authoritative.
 

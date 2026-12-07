@@ -102,20 +102,30 @@ fn optional_id(id: u64) -> Option<String> {
 	(id != 0).then(|| id.to_string())
 }
 
-/// The session and call a view describes. A voice change is accepted for one scope and
-/// dropped if the owner has moved on by the time it is applied.
+/// The session and room a view describes. A voice change names the scope its client was
+/// looking at. It is refused if that is not the newest one, and dropped if the owner has
+/// moved on by the time it is applied.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Scope {
 	generation: u64,
-	/// The active call's request number; `None` while not in a call.
-	call: Option<u64>,
+	/// The active call's request number and channel; `None` while not in a call. Being
+	/// moved to another channel keeps the request number, so both are needed.
+	call: Option<(u64, u64)>,
 }
 
 impl Scope {
 	fn of(state: &State) -> Self {
 		Self {
 			generation: state.generation,
-			call: active_call(state).map(|call| call.request),
+			call: active_call(state).map(|call| (call.request, call.channel.0)),
+		}
+	}
+
+	/// What a client echoes. It only has to differ whenever the scope does.
+	fn token(&self) -> String {
+		match self.call {
+			Some((request, channel)) => format!("{:x}.{request:x}.{channel:x}", self.generation),
+			None => format!("{:x}", self.generation),
 		}
 	}
 }
@@ -128,12 +138,93 @@ fn signed_in(state: &State) -> Option<&model::User> {
 }
 
 /// A failed call reads as no call, so a client drops its room instead of keeping a stale one.
-fn active_call(state: &State) -> Option<&Call> {
+pub fn active_call(state: &State) -> Option<&Call> {
 	state
 		.voice
 		.active
 		.as_ref()
 		.filter(|call| call.phase != Phase::Failed)
+}
+
+/// Whether an app may unmute the owner: wherever the owner's own button could. A failed
+/// call bars nothing, because clients are shown it as no call.
+fn may_unmute(state: &State) -> bool {
+	state.demo || active_call(state).is_none_or(|call| state.can_speak(call.channel))
+}
+
+/// The part of a mute and deafen change an app asked for that is carried out. In a live
+/// call the microphone and the speakers are opened only together with the message that
+/// tells Discord, so `tell` is asked whether that can go out now. If it cannot, because
+/// the Gateway is away or the pace is used up, the opening is not taken at all: none is
+/// kept to be carried out later, when the owner may have moved on or cut the app off.
+/// Closing is always taken.
+pub fn admit(
+	state: &State,
+	(mute, deaf): (Option<bool>, Option<bool>),
+	tell: impl FnOnce() -> bool,
+) -> (Option<bool>, Option<bool>) {
+	let mute = mute.filter(|mute| *mute || may_unmute(state));
+	let opens = mute == Some(false) || deaf == Some(false);
+	if opens && active_call(state).is_some() && (call_untold(state) || !tell()) {
+		return (mute.filter(|mute| *mute), deaf.filter(|deaf| *deaf));
+	}
+	(mute, deaf)
+}
+
+/// In a call whose mute and deafen Discord cannot be told about right now, as while the
+/// Gateway reconnects. The call's media may still be running.
+pub fn call_untold(state: &State) -> bool {
+	!state.demo && active_call(state).is_some_and(|call| !state.can_call(call.channel))
+}
+
+/// Closes the live call's microphone or speakers at once for a change an app asked for,
+/// whatever the Gateway is doing: the call's media may be running while it reconnects, and
+/// these flags are what gate it. Nothing is opened here. Returns whether Discord is still
+/// to be told.
+pub fn silence(state: &mut State, muted: bool, deafened: bool) -> bool {
+	let live = |call: &&mut Call| call.phase != Phase::Failed;
+	let Some(call) = state.voice.active.as_mut().filter(live) else {
+		return false;
+	};
+	let was = (call.muted, call.deafened);
+	call.muted |= muted;
+	call.deafened |= deafened;
+	was != (muted, deafened)
+}
+
+/// Paces what local API clients make Serein tell Discord. Discord documents a limit of 120
+/// Gateway messages a minute for a client, shared with everything else Serein sends, and
+/// the voice task's own queue holds eight. An app that flips mute in a loop must not use
+/// up either: a burst of five, then one every two seconds.
+pub struct Budget {
+	left: u8,
+	since: std::time::Instant,
+}
+
+impl Budget {
+	const BURST: u8 = 5;
+	pub const REFILL: Duration = Duration::from_secs(2);
+
+	pub fn new(now: std::time::Instant) -> Self {
+		Self {
+			left: Self::BURST,
+			since: now,
+		}
+	}
+
+	/// Takes one send, if one is left.
+	pub fn take(&mut self, now: std::time::Instant) -> bool {
+		let earned = now.saturating_duration_since(self.since).as_secs() / Self::REFILL.as_secs();
+		if earned >= u64::from(Self::BURST - self.left) {
+			(self.left, self.since) = (Self::BURST, now);
+		} else {
+			self.left += earned as u8;
+			self.since += Self::REFILL * earned as u32;
+		}
+		let granted = self.left > 0;
+		self.left -= u8::from(granted);
+		granted
+	}
 }
 
 /// Everything the API may show. Nothing else in the session can be read through it.
@@ -207,6 +298,7 @@ impl Snapshot {
 	fn voice(&self) -> Value {
 		json!({
 			"connected": self.channel_id != 0,
+			"scope": self.scope.token(),
 			"channel_id": optional_id(self.channel_id),
 			"guild_id": optional_id(self.guild_id),
 			"mute": self.mute,
@@ -269,10 +361,19 @@ fn bounded_name(value: &str) -> String {
 	value.chars().take(NAME_CHARS).collect()
 }
 
-/// A voice change a client asked for, stamped with the view it was accepted against.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a connection was let in under: the key it proved and the switch-on that accepted
+/// it. A change it queued is applied only while both still stand.
+#[derive(Clone)]
+struct Grant {
+	key: Key,
+	session: u64,
+}
+
+/// A voice change a client asked for, stamped with the view it was accepted against and
+/// the grant of the connection that asked.
 pub struct Change {
 	scope: Scope,
+	grant: Grant,
 	pub command: Command,
 }
 
@@ -345,7 +446,9 @@ fn diff(old: &Snapshot, new: &Snapshot, topics: u8, out: &mut Vec<u8>) {
 		return;
 	}
 	let voice = |kind: &str, data: Value| event(Topic::Voice, kind, data);
-	if (old.channel_id, old.guild_id) != (new.channel_id, new.guild_id) {
+	// A new scope is a new state even in the same room, as after leaving and joining again:
+	// the client needs the scope to ask for changes.
+	if old.scope != new.scope || (old.channel_id, old.guild_id) != (new.channel_id, new.guild_id) {
 		push(out, &voice("state", new.voice()));
 		return;
 	}
@@ -482,6 +585,8 @@ struct Shared {
 	enabled: watch::Receiver<u64>,
 	snapshots: watch::Receiver<Arc<Snapshot>>,
 	commands: mpsc::Sender<Change>,
+	/// The switch-on the listener is serving, for [`Grant`].
+	session: u64,
 	wake: Wake,
 	/// A wrong key was already logged since the API was switched on.
 	refused: Arc<AtomicBool>,
@@ -597,7 +702,10 @@ where
 			return refuse(&mut reader, &mut writer, code).await;
 		}
 	};
-	drop(key);
+	let grant = Grant {
+		key,
+		session: shared.session,
+	};
 	// The state this client has been told about, and the topics it follows.
 	let mut seen = Arc::new(Snapshot::default());
 	let mut topics = 0u8;
@@ -633,7 +741,7 @@ where
 			let Ok(request) = serde_json::from_slice::<Value>(&frame) else {
 				return refuse(&mut reader, &mut writer, "bad_frame").await;
 			};
-			respond(&request, &seen, &mut topics, &shared, &mut out);
+			respond(&request, &seen, &mut topics, (&shared, &grant), &mut out);
 		}
 		if !out.is_empty() && !send(&mut writer, &out).await {
 			return;
@@ -641,7 +749,13 @@ where
 	}
 }
 
-fn respond(request: &Value, state: &Snapshot, topics: &mut u8, shared: &Shared, out: &mut Vec<u8>) {
+fn respond(
+	request: &Value,
+	state: &Snapshot,
+	topics: &mut u8,
+	asker: (&Shared, &Grant),
+	out: &mut Vec<u8>,
+) {
 	let id = match request.get("id") {
 		Some(id @ (Value::Number(_) | Value::String(_))) => id.clone(),
 		_ => Value::Null,
@@ -664,7 +778,7 @@ fn respond(request: &Value, state: &Snapshot, topics: &mut u8, shared: &Shared, 
 			Value::Null
 		}),
 		"get" => requested_topics(request).map(states),
-		"call" => call(request, state, shared).map(|()| Value::Null),
+		"call" => call(request, state, asker).map(|()| Value::Null),
 		_ => Err("unknown_op"),
 	};
 	push(
@@ -693,7 +807,11 @@ fn requested_topics(request: &Value) -> Result<u8, &'static str> {
 
 /// Queues one voice change for the UI thread. The result only says it was accepted; the
 /// change itself arrives as events.
-fn call(request: &Value, state: &Snapshot, shared: &Shared) -> Result<(), &'static str> {
+fn call(
+	request: &Value,
+	state: &Snapshot,
+	(shared, grant): (&Shared, &Grant),
+) -> Result<(), &'static str> {
 	let method = request.get("method").and_then(Value::as_str).unwrap_or("");
 	if !matches!(method, "voice.set_self" | "voice.set_user") {
 		return Err("unknown_method");
@@ -711,6 +829,11 @@ fn call(request: &Value, state: &Snapshot, shared: &Shared) -> Result<(), &'stat
 		Some(_) => Err("bad_request"),
 	};
 	let mute = flag("mute")?;
+	// The client says which view it acted on. `state` is the newest one, and its events may
+	// still be on their way to a client that asked while looking at the one before: without
+	// this, an unmute meant for one room would be accepted for the next.
+	let scope = params.get("scope").and_then(Value::as_str);
+	let current = scope.ok_or("bad_request")? == state.scope.token();
 	let command = if method == "voice.set_self" {
 		let deaf = flag("deaf")?;
 		if mute.is_none() && deaf.is_none() {
@@ -732,6 +855,9 @@ fn call(request: &Value, state: &Snapshot, shared: &Shared) -> Result<(), &'stat
 		if volume.is_none() && mute.is_none() {
 			return Err("bad_request");
 		}
+		if !current {
+			return Err("stale");
+		}
 		// Only someone else in the current call: a client cannot fill the saved volume table
 		// with people the owner never heard.
 		if id == own.id || !state.members.iter().any(|member| member.user_id == id) {
@@ -739,8 +865,12 @@ fn call(request: &Value, state: &Snapshot, shared: &Shared) -> Result<(), &'stat
 		}
 		Command::User { id, volume, mute }
 	};
+	if !current {
+		return Err("stale");
+	}
 	let change = Change {
 		scope: state.scope,
+		grant: grant.clone(),
 		command,
 	};
 	match shared.commands.try_send(change) {
@@ -1133,6 +1263,7 @@ async fn listen<S: KeyStore>(
 		..LocalApiStatus::default()
 	}));
 	link.shared.refused.store(false, Ordering::Relaxed);
+	link.shared.session = session;
 	let roster = Arc::new(Roster::default());
 	let mut clients = JoinSet::new();
 	let mut listener = None;
@@ -1242,6 +1373,8 @@ pub struct LocalApi {
 	withdraw: mpsc::Sender<()>,
 	status: watch::Receiver<LocalApiStatus>,
 	key: watch::Receiver<Option<Key>>,
+	/// The key the owner last reset, out of force here before the listener replaces it.
+	revoked: Option<Key>,
 	task: tokio::task::JoinHandle<()>,
 }
 
@@ -1287,6 +1420,7 @@ impl LocalApi {
 				enabled: enabled_rx,
 				snapshots,
 				commands: commands_tx,
+				session: 0,
 				wake: Arc::new(wake),
 				refused: Arc::default(),
 			},
@@ -1300,6 +1434,7 @@ impl LocalApi {
 			withdraw,
 			status,
 			key,
+			revoked: None,
 			task: handle.spawn(supervise(endpoint, store, doubt, link)),
 		}
 	}
@@ -1340,9 +1475,22 @@ impl LocalApi {
 		self.enabled.send_if_modified(switch);
 	}
 
-	/// The next voice change a client asked for. Check [`Change::still_applies`] first.
+	/// The next voice change from a connection whose grant still stands: its key is the one
+	/// in force and the API has not been switched off since. One queued by an app the owner
+	/// has since cut off is discarded. Check [`Change::still_applies`] as well.
 	pub fn poll(&mut self) -> Option<Change> {
-		self.commands.try_recv().ok()
+		loop {
+			let change = self.commands.try_recv().ok()?;
+			let is = |key: &Option<Key>| {
+				(key.as_ref()).is_some_and(|key| Arc::ptr_eq(key, &change.grant.key))
+			};
+			let stands = change.grant.session == *self.enabled.borrow()
+				&& is(&self.key.borrow())
+				&& !is(&self.revoked);
+			if stands {
+				return Some(change);
+			}
+		}
 	}
 
 	pub fn status(&self) -> watch::Ref<'_, LocalApiStatus> {
@@ -1356,7 +1504,9 @@ impl LocalApi {
 	}
 
 	/// Replaces the key and disconnects every app. A reset already queued covers this one.
-	pub fn reset_key(&self) {
+	pub fn reset_key(&mut self) {
+		// Out of force for changes already queued, before the listener gets to replace it.
+		self.revoked = self.key.borrow().clone();
 		let _ = self.reset.try_send(());
 	}
 
@@ -1539,6 +1689,7 @@ mod tests {
 					enabled: watch::channel(1).1,
 					snapshots: receiver,
 					commands: sender,
+					session: 1,
 					wake: Arc::new(|| {}),
 					refused: Arc::default(),
 				},
@@ -1673,7 +1824,15 @@ mod tests {
 	async fn control_is_a_second_opt_in_and_reaches_only_call_members() {
 		let mut rig = Rig::new(room());
 		let mut client = rig.signed_in().await;
-		let mut ask = async |method: &str, params: Value| {
+		let seen = Scope {
+			generation: 3,
+			call: Some((1, 50)),
+		};
+		// Echoes the scope of the room the client saw, unless the request names one itself.
+		let mut ask = async |method: &str, mut params: Value| {
+			if let Some(fields) = params.as_object_mut() {
+				fields.entry("scope").or_insert(seen.token().into());
+			}
 			write(
 				&mut client,
 				json!({ "op": "call", "method": method, "params": params }),
@@ -1690,8 +1849,8 @@ mod tests {
 		assert!(rig.commands.try_recv().is_err());
 
 		let mut allowed = room();
-		allowed.control = true;
-		rig.snapshots.send_replace(Arc::new(allowed));
+		(allowed.control, allowed.scope) = (true, seen);
+		rig.snapshots.send_replace(Arc::new(allowed.clone()));
 		assert_eq!(ask("voice.set_self", json!({ "mute": true })).await, "ok");
 		assert_eq!(
 			rig.commands.try_recv().unwrap().command,
@@ -1717,17 +1876,39 @@ mod tests {
 			(json!({ "user_id": "20", "mute": "yes" }), "bad_request"),
 			(json!({ "user_id": "20" }), "bad_request"),
 			(json!({ "user_id": 20, "mute": true }), "bad_request"),
+			// A change has to say which view it was decided on.
+			(
+				json!({ "user_id": "20", "mute": true, "scope": null }),
+				"bad_request",
+			),
 		] {
 			assert_eq!(ask("voice.set_user", params).await, error);
 		}
 		assert_eq!(ask("voice.kick", Value::Null).await, "unknown_method");
 		assert!(rig.commands.try_recv().is_err());
 
+		// The owner is moved to another room in the same call. The server's newest view is
+		// the new room, but a client that asked while still looking at the old one is not
+		// unmuting the owner there.
+		let mut moved = allowed;
+		(moved.channel_id, moved.scope.call) = (51, Some((1, 51)));
+		let there = moved.scope.token();
+		rig.snapshots.send_replace(Arc::new(moved));
+		assert_eq!(
+			ask("voice.set_self", json!({ "mute": false })).await,
+			"stale"
+		);
+		assert!(rig.commands.try_recv().is_err());
+		let unmute = json!({ "mute": false, "scope": there });
+		assert_eq!(ask("voice.set_self", unmute).await, "ok");
+		assert!(rig.commands.try_recv().is_ok());
+
 		// The queue is bounded: with nothing draining it, one change too many is refused.
+		let deafen = json!({ "deaf": true, "scope": there });
 		for _ in 0..4 {
-			assert_eq!(ask("voice.set_self", json!({ "deaf": true })).await, "ok");
+			assert_eq!(ask("voice.set_self", deafen.clone()).await, "ok");
 		}
-		assert_eq!(ask("voice.set_self", json!({ "deaf": true })).await, "busy");
+		assert_eq!(ask("voice.set_self", deafen).await, "busy");
 	}
 
 	#[tokio::test]
@@ -1812,8 +1993,13 @@ mod tests {
 	fn a_queued_change_is_dropped_once_the_call_or_the_person_is_gone() {
 		let (mut state, ui) = signed_in();
 		let scope = Snapshot::capture(&state, &ui).scope;
+		let grant = Grant {
+			key: Arc::new(Zeroizing::new(KEY.to_owned())),
+			session: 1,
+		};
 		let unmute = Change {
 			scope,
+			grant: grant.clone(),
 			command: Command::SelfVoice {
 				mute: Some(false),
 				deaf: None,
@@ -1821,6 +2007,7 @@ mod tests {
 		};
 		let ada = Change {
 			scope,
+			grant,
 			command: Command::User {
 				id: 20,
 				volume: Some(150),
@@ -1837,6 +2024,13 @@ mod tests {
 		state.voice.active.as_mut().unwrap().request = 2;
 		assert!(!unmute.still_applies(&state));
 		state.voice.active.as_mut().unwrap().request = 1;
+		assert!(unmute.still_applies(&state));
+
+		// Being moved to another room keeps the call's request number. It is still not the
+		// room the client saw.
+		state.voice.active.as_mut().unwrap().channel = Id(51);
+		assert!(!unmute.still_applies(&state));
+		state.voice.active.as_mut().unwrap().channel = Id(50);
 		assert!(unmute.still_applies(&state));
 
 		// Neither is another session, nor no call at all.
@@ -2056,7 +2250,7 @@ mod tests {
 		let vault = Arc::new(Vault::default());
 		*vault.entry.lock().unwrap() = Some(KEY.into());
 		let runtime = tokio::runtime::Handle::current();
-		let api = LocalApi::spawn(&runtime, name, Some(vault.clone()), false, || {});
+		let mut api = LocalApi::spawn(&runtime, name, Some(vault.clone()), false, || {});
 		let mut status = api.status.clone();
 		let named = key_id(KEY);
 		api.publish(true, Some(&named), room);
@@ -2178,6 +2372,71 @@ mod tests {
 	}
 
 	#[test]
+	fn an_app_opens_the_microphone_only_where_and_when_the_owner_could() {
+		let (mut state, _) = signed_in();
+		let unmute = (Some(false), None);
+		// In a call an opening is taken only if Discord can be told at once. One that is
+		// paced out is not kept for later; the closing half of the same request is taken.
+		assert_eq!(admit(&state, unmute, || true), unmute);
+		assert_eq!(admit(&state, unmute, || false), (None, None));
+		let mixed = (Some(true), Some(false));
+		assert_eq!(admit(&state, mixed, || false), (Some(true), None));
+		assert_eq!(
+			admit(&state, (Some(true), None), || unreachable!()).0,
+			Some(true)
+		);
+
+		// A real session: nothing here grants SPEAK in channel 50, and its Gateway is away.
+		state.demo = false;
+		assert_eq!(admit(&state, unmute, || unreachable!()), (None, None));
+		let undeafen = (None, Some(false));
+		assert_eq!(admit(&state, undeafen, || unreachable!()), (None, None));
+		// The same call once it has failed is shown to clients as no call, and it bars
+		// nothing: an unmute then is the owner's saved choice for the next call.
+		state.voice.active.as_mut().unwrap().phase = Phase::Failed;
+		assert_eq!(admit(&state, unmute, || unreachable!()), unmute);
+	}
+
+	#[test]
+	fn a_mute_closes_the_microphone_while_discord_cannot_be_told() {
+		let (mut state, _) = signed_in();
+		// A real session whose Gateway is away: the call's own mute refuses to change.
+		state.demo = false;
+		let flags = |state: &State| {
+			let call = state.voice.active.as_ref().unwrap();
+			(call.muted, call.deafened)
+		};
+		assert!(call_untold(&state));
+		assert!(state.set_call_mute(true, false).is_none());
+		assert_eq!(flags(&state), (false, false));
+
+		assert!(silence(&mut state, true, false));
+		assert_eq!(flags(&state), (true, false));
+		// Nothing is opened here: that happens only together with telling Discord.
+		assert!(silence(&mut state, false, false));
+		assert_eq!(flags(&state), (true, false));
+		// Once Discord has the same flags there is nothing left to tell.
+		assert!(!silence(&mut state, true, false));
+	}
+
+	#[test]
+	fn a_loop_of_changes_reaches_discord_as_a_burst_and_then_a_trickle() {
+		let start = Instant::now();
+		let mut budget = Budget::new(start);
+		let granted = |budget: &mut Budget, at: Duration| budget.take(start + at);
+		let burst = (0..8).filter(|_| granted(&mut budget, Duration::ZERO));
+		assert_eq!(burst.count(), 5);
+		// One more every two seconds, and no more than that.
+		assert!(!granted(&mut budget, Duration::from_millis(1900)));
+		assert!(granted(&mut budget, Duration::from_secs(2)));
+		assert!(!granted(&mut budget, Duration::from_secs(3)));
+		assert!(granted(&mut budget, Duration::from_secs(4)));
+		// A long quiet spell earns back the burst, not more.
+		let later = Duration::from_secs(3600);
+		assert_eq!((0..8).filter(|_| granted(&mut budget, later)).count(), 5);
+	}
+
+	#[test]
 	fn unmuting_while_deafened_undeafens() {
 		let mut ui = ui::MessagingUi::default();
 		ui.voice_deafened = true;
@@ -2224,13 +2483,17 @@ mod tests {
 		let name = format!("sa-{:x}", getrandom::u64().unwrap());
 		let endpoint = private_endpoint(&name).unwrap();
 		let runtime = tokio::runtime::Handle::current();
-		let api = LocalApi::spawn(&runtime, name, None::<OsStore>, false, || {});
+		let mut api = LocalApi::spawn(&runtime, name, None::<OsStore>, false, || {});
 		let mut status = api.status.clone();
 		let mut keys = api.key.clone();
 		// Off by default: nothing is bound until the owner enables it.
 		assert!(open(&endpoint).await.is_err());
 
-		api.publish(true, None, room);
+		let controlled = || Snapshot {
+			control: true,
+			..room()
+		};
+		api.publish(true, None, controlled);
 		timeout(
 			WAIT,
 			status.wait_for(|status| status.state == LocalApiState::Listening),
@@ -2246,7 +2509,20 @@ mod tests {
 			.expect("the app is listed")
 			.unwrap();
 
+		// A change the app has queued is handed over while its key stands. One still waiting
+		// when the owner resets the key is not, even before the listener has replaced the
+		// key and hung the app up.
+		let mute = json!({
+			"op": "call", "method": "voice.set_self",
+			"params": { "mute": true, "scope": room().scope.token() },
+		});
+		for _ in 0..2 {
+			write(&mut client, mute.clone()).await;
+			assert_eq!(read(&mut client).await["ok"], true);
+		}
+		assert!(api.poll().is_some());
 		api.reset_key();
+		assert!(api.poll().is_none());
 		closed(&mut client).await;
 		let second = timeout(
 			WAIT,

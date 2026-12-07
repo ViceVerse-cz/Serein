@@ -1199,6 +1199,9 @@ struct Desktop {
 	local_api_retry: Option<std::time::Instant>,
 	/// The stored key was removed for a switch-off that could not be saved.
 	local_api_withdrawn: bool,
+	/// A local API client changed the call's mute or deafen and Discord is still to be told.
+	local_api_voice_untold: bool,
+	local_api_voice_budget: local_api::Budget,
 	runtime: tokio::runtime::Runtime,
 	store: Option<credentials::Store>,
 	cache: Option<cache::Cache>,
@@ -2941,6 +2944,8 @@ impl Desktop {
 			local_api,
 			local_api_retry: None,
 			local_api_withdrawn: false,
+			local_api_voice_untold: false,
+			local_api_voice_budget: local_api::Budget::new(std::time::Instant::now()),
 			runtime,
 			store,
 			cache,
@@ -5559,9 +5564,24 @@ impl Desktop {
 			}
 		}
 	}
-	/// Applies the voice changes local API clients asked for, and the owner's key actions.
+	/// Carries out the owner's key actions, then the voice changes local API clients asked for.
 	fn drain_local_api(&mut self, ctx: &egui::Context) {
+		// First: a reset takes the changes still waiting from the old key's apps with it.
+		match self.messaging.local_api_request.take() {
+			Some(ui::LocalApiRequest::CopyKey) => {
+				if let Some(key) = self.local_api.key() {
+					ctx.copy_text(key.as_str().to_owned());
+				}
+			}
+			Some(ui::LocalApiRequest::ResetKey) => self.local_api.reset_key(),
+			None => {}
+		}
 		let mut applied = false;
+		let before = (self.messaging.voice_muted, self.messaging.voice_deafened);
+		let mut own = None;
+		// Whether this pass may open the microphone or the speakers of a live call.
+		let mut opening = None;
+		let now = std::time::Instant::now();
 		for _ in 0..32 {
 			let Some(change) = self.local_api.poll() else {
 				break;
@@ -5575,27 +5595,16 @@ impl Desktop {
 			}
 			match change.command {
 				local_api::Command::SelfVoice { mute, deaf } => {
-					// The owner's own button is disabled where they may not speak, so an app
-					// cannot unmute there either.
-					let barred = !self.state.demo
-						&& self
-							.state
-							.voice
-							.active
-							.as_ref()
-							.is_some_and(|call| !self.state.can_speak(call.channel));
-					let mute = mute.filter(|mute| *mute || !barred);
+					// An opening is taken only if Discord can be told of it in this pass, which
+					// costs one place in the pace: asked at most once a pass.
+					let told =
+						|| *opening.get_or_insert_with(|| self.local_api_voice_budget.take(now));
+					let (mute, deaf) = local_api::admit(&self.state, (mute, deaf), told);
 					if mute.is_none() && deaf.is_none() {
 						continue;
 					}
 					applied = true;
-					let (muted, deafened) = self.messaging.apply_local_api_self_voice(mute, deaf);
-					if let Some(command) = self.state.set_call_mute(muted, deafened)
-						&& !self.state.demo
-						&& !self.fixture_only
-					{
-						self.command(command);
-					}
+					own = Some(self.messaging.apply_local_api_self_voice(mute, deaf));
 				}
 				local_api::Command::User { id, volume, mute } => {
 					applied = true;
@@ -5604,20 +5613,60 @@ impl Desktop {
 				}
 			}
 		}
+		// The whole batch is one change to the call and one sound, however many requests
+		// it held.
+		if own.is_some() {
+			self.messaging.cue_local_api_self_voice(before);
+		}
+		if opening == Some(true) {
+			// An opening was taken, along with its place in the pace: the call changes and
+			// Discord is told in this pass. Nothing is ever left waiting to open later, when
+			// the owner may have moved on or cut the app off.
+			self.local_api_voice_untold = false;
+			self.send_call_mute();
+		} else {
+			if let Some((muted, deafened)) = own {
+				self.local_api_voice_untold |= local_api::silence(&mut self.state, muted, deafened);
+			}
+			self.tell_local_api_voice(ctx);
+		}
 		if applied {
 			// Preferences are otherwise saved by the UI pass, which a window hidden in the
 			// tray does not run; these changes arrive without anyone looking at the window.
 			self.save_app_preferences();
 		}
-		match self.messaging.local_api_request.take() {
-			Some(ui::LocalApiRequest::CopyKey) => {
-				if let Some(key) = self.local_api.key() {
-					ctx.copy_text(key.as_str().to_owned());
-				}
-			}
-			Some(ui::LocalApiRequest::ResetKey) => self.local_api.reset_key(),
-			None => {}
+	}
+	/// Puts the owner's mute and deafen as they stand into the call and tells Discord, as
+	/// their own button does.
+	fn send_call_mute(&mut self) {
+		let (muted, deafened) = (self.messaging.voice_muted, self.messaging.voice_deafened);
+		if let Some(command) = self.state.set_call_mute(muted, deafened)
+			&& !self.state.demo
+			&& !self.fixture_only
+		{
+			self.command(command);
 		}
+	}
+	/// Tells Discord after a local API change closed the microphone or the speakers here,
+	/// which was done at once. This is paced, so an app cannot spend Serein's Gateway
+	/// allowance or fill the voice task's queue, and it waits while the Gateway is away. No
+	/// app's opening waits here: those are told in the pass that takes them.
+	fn tell_local_api_voice(&mut self, ctx: &egui::Context) {
+		if !self.local_api_voice_untold {
+			return;
+		}
+		if local_api::active_call(&self.state).is_none() {
+			self.local_api_voice_untold = false;
+			return;
+		}
+		if local_api::call_untold(&self.state)
+			|| !self.local_api_voice_budget.take(std::time::Instant::now())
+		{
+			ctx.request_repaint_after(local_api::Budget::REFILL);
+			return;
+		}
+		self.local_api_voice_untold = false;
+		self.send_call_mute();
 	}
 	/// Hands local API clients the newest view. Nothing is captured while the API is off.
 	fn publish_local_api(&mut self, ctx: &egui::Context) {

@@ -286,14 +286,14 @@ impl MessagingUi {
 	/// Absolute mute and deafen from a local API client, with the rules of
 	/// [`Self::toggle_voice`]: deafening keeps the microphone choice underneath, and unmuting
 	/// while deafened also undeafens. Omitted fields keep the current choice. Returns the
-	/// resulting pair so the desktop can push it into the active call.
+	/// resulting pair so the desktop can push it into the active call. Silent: the desktop
+	/// applies a batch and then asks for one cue with [`Self::cue_local_api_self_voice`].
 	pub fn apply_local_api_self_voice(
 		&mut self,
 		mute: Option<bool>,
 		deaf: Option<bool>,
 	) -> (bool, bool) {
-		let before = (self.voice_muted, self.voice_deafened);
-		let mut after = before;
+		let mut after = (self.voice_muted, self.voice_deafened);
 		if let Some(deaf) = deaf {
 			after.1 = deaf;
 		}
@@ -304,12 +304,18 @@ impl MessagingUi {
 			}
 		}
 		(self.voice_muted, self.voice_deafened) = after;
+		after
+	}
+
+	/// The one toggle sound for a batch of local API changes that began at `before`, however
+	/// many requests it held.
+	pub fn cue_local_api_self_voice(&mut self, before: (bool, bool)) {
+		let after = (self.voice_muted, self.voice_deafened);
 		if after.1 != before.1 {
 			self.queue_voice_toggle_cue(true, after.1);
 		} else if after.0 != before.0 {
 			self.queue_voice_toggle_cue(false, after.0);
 		}
-		after
 	}
 
 	/// One person's playback on this device from a local API client. Volume is a percent,

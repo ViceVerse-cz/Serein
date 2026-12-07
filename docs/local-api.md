@@ -200,7 +200,7 @@ A request may carry an `id` (a number or string) that the answer repeats.
 | `{"op":"subscribe","id":1,"topics":["voice"]}` | The current state of each named topic in `data`; events follow as it changes. |
 | `{"op":"get","id":2,"topics":["session","voice"]}` | The same state, without subscribing. |
 | `{"op":"unsubscribe","id":3,"topics":["voice"]}` | Stops that topic's events. |
-| `{"op":"call","id":4,"method":"voice.set_self","params":{"mute":true}}` | Accepts or refuses a voice change. |
+| `{"op":"call","id":4,"method":"voice.set_self","params":{"mute":true,"scope":"3.1.32"}}` | Accepts or refuses a voice change. |
 
 Answers are `{"op":"result","id":1,"ok":true,"data":{...}}` or
 `{"op":"result","id":1,"ok":false,"error":"<code>"}`.
@@ -211,6 +211,7 @@ Answers are `{"op":"result","id":1,"ok":true,"data":{...}}` or
 | `unknown_op` | `op` is missing or is not part of this version. |
 | `unknown_topic`, `unknown_method` | The name is not part of this version. |
 | `forbidden` | The owner has not allowed apps to control voice. |
+| `stale` | The `scope` is not that of the newest `voice` state. Read the state again before deciding. |
 | `unknown_user` | The person is not someone else in the current call. |
 | `unavailable` | Nobody is signed in. |
 | `busy` | Too many changes are waiting; try again. |
@@ -234,13 +235,18 @@ connection closes.
 ### `voice`
 
 ```json
-{ "connected": true, "channel_id": "50", "guild_id": null,
+{ "connected": true, "scope": "3.1.32", "channel_id": "50", "guild_id": null,
   "mute": false, "deaf": false,
   "members": [
     { "user_id": "20", "name": "Ada", "avatar": null, "volume": 100,
       "muted": false, "self_mute": true, "self_deaf": false, "speaking": false }
   ] }
 ```
+
+`scope` names the account and the room this state describes. Treat it as opaque text: it
+changes whenever the owner signs in or out, joins, leaves or is moved to another room,
+and a [voice change](#voice-control) has to repeat it. A new scope always arrives as a
+`state` event, also when the room is the same one joined again.
 
 `mute` and `deaf` are the owner's own choice; deafened always reads as muted. A mute or
 deafen a server moderator applied to the owner, and the owner sitting in a Stage
@@ -283,8 +289,15 @@ result itself arrives as events.
 
 | Method | Params | Effect |
 | --- | --- | --- |
-| `voice.set_self` | `mute` and/or `deaf` (booleans) | Mutes, unmutes, deafens or undeafens the owner, in or out of a call. Unmuting while deafened also undeafens, as in Discord. |
-| `voice.set_user` | `user_id` (a string), with `volume` (0–200) and/or `mute` | Sets one other call member's playback on this device. A volume outside the range is clamped. |
+| `voice.set_self` | `scope`, with `mute` and/or `deaf` (booleans) | Mutes, unmutes, deafens or undeafens the owner, in or out of a call. Unmuting while deafened also undeafens, as in Discord. |
+| `voice.set_user` | `scope` and `user_id` (strings), with `volume` (0–200) and/or `mute` | Sets one other call member's playback on this device. A volume outside the range is clamped. |
+
+**Every change repeats the `scope` of the `voice` state it was decided on.** Serein
+compares it with its own newest state and answers `stale` when they differ, so a request
+sent while the owner was being moved, or was leaving one call for another, does not land
+in a room the app never saw. Read `voice` with `get` or `subscribe` first; a subscriber
+already has the new state by the time it reads `stale`, since events are sent before the
+answer.
 
 **Unmuting is real.** In a call, `{"mute":false}` turns the owner's microphone on. Out of
 a call it changes the saved choice, so the next call the owner joins starts unmuted.
@@ -292,16 +305,38 @@ Where the owner is not allowed to speak, an unmute is ignored, as the owner's ow
 is disabled there. Neither method starts, joins or leaves a call, and neither changes
 which microphone is used or the microphone permission.
 
+In a call, an unmute or undeafen is carried out only together with the message that
+tells Discord. If that message cannot go out right away, the request is ignored: nothing
+is kept to open the microphone later. That is the case while Serein has lost its
+connection to Discord, and when an app has used up the pace described below. The `voice`
+state then keeps reading muted, and the app may ask again.
+
+A mute or deafen always closes the microphone or the speakers on this computer at once,
+also while the connection to Discord is away (the call's audio can keep running then),
+and is reported to Discord when it can be. Until the connection is back, the owner's own
+mute and deafen buttons do not change the call either, so what an app closed then stays
+closed until Serein can tell Discord the owner's choice.
+
 Per-person volume and mute are device preferences and are not sent to Discord. Serein
 remembers 64 per-person volumes and 64 local mutes. A 65th volume replaces the one
 stored first; a 65th mute is not applied. Both limits are shared with the owner's own
-slider and menu. Each change that takes effect is saved, and nothing limits how often an
-app may ask beyond the queue of 32.
+slider and menu. Each change that takes effect is saved.
 
-A change is accepted for the call the client was looking at and is applied a moment
-later. If the owner has left that call, joined another, switched account or withdrawn
-control by then, or the person has left, the change is dropped silently rather than
-landing somewhere else. Treat the events, not `ok`, as the result.
+An app may ask as often as the queue of 32 allows. The changes that arrive together are
+applied as one: the call takes their combined result and one toggle sound plays. Discord
+is then told the owner's mute and deafen at most five times in a row and once every two
+seconds after that, always with the newest values, so an app that toggles in a loop
+cannot use up the messages Serein may send to Discord or end the call. A mute or deafen
+that has to wait its turn has already closed the microphone or the speakers. An unmute
+or undeafen with no turn left is ignored, as above; an app that unmutes and mutes for
+each thing the owner says can do so about once every four seconds.
+
+A change is accepted for the room the client was looking at and is applied a moment
+later. If by then the owner has left that call, joined another, been moved, switched
+account or withdrawn control, or the person has left, the change is dropped silently
+rather than landing somewhere else. So is a change from an app whose key has been reset
+or that was connected before the API was last switched off, even if it was accepted
+first. Treat the events, not `ok`, as the result.
 
 A Serein without voice control answers `call` with `unknown_op` and has no `control`
 field in `session`.
