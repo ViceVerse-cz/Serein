@@ -19,8 +19,10 @@ Environment: Windows 11 Pro 10.0.26300, Intel Core i9-14900KS, 95.7 GiB RAM, NVI
 This step keeps the access key in the OS credential store and names it in device
 preferences. The `--demo` fixture never reads or writes either, so its screens and its
 behavior over the pipe are the same as in the step below: the key row still says the key
-is not saved. The screenshots, client checks and measurements in this file were
-therefore taken on the step below and were **not repeated** on this one.
+is not saved. The screenshots, client checks and the measurements under
+[Measurements](#measurements) were therefore taken on the step below and were **not
+repeated** on this one. This step's own measurements are under
+[Measured for this step](#measured-for-this-step).
 
 What was checked for this step:
 
@@ -42,7 +44,37 @@ What was checked for this step:
 Not run: the whole path with a signed-in account, a real store and saved preferences;
 two copies of Serein at once; a preference save that fails in a running app (the retry,
 the Settings line and the removal are wired in `main.rs` and have no test); any Linux or
-macOS keyring; a release package of this step.
+macOS keyring.
+
+### Measured for this step
+
+On `7f7621d6`, same machine.
+
+- Release package, `cargo xtask package`, against `main` at `5777f076` packaged the
+  same way. This includes the read-only step below.
+
+  | | Baseline | This step | Delta |
+  | --- | --- | --- | --- |
+  | `serein.exe` | 115,252,224 B | 115,604,480 B | +352,256 B (+0.31%) |
+  | `dist/` payload, 238 files | 120,352,193 B | 120,704,709 B | +352,516 B (+0.29%) |
+
+- Credential-store calls through `platform::local_api_key` against the Windows
+  Credential Manager, under a throwaway entry, with a temporary test that is not part of
+  this change: one warm-up round, then 20 rounds of save, load and remove.
+
+  | Call | Median | p90 | Max |
+  | --- | --- | --- | --- |
+  | Save | 13.3 ms | 15.8 ms | 16.5 ms |
+  | Load | 11.7 ms | 13.1 ms | 13.2 ms |
+  | Remove | 0.74 ms | 1.0 ms | 1.1 ms |
+
+  The entry was gone afterwards. These calls run on the credential worker, never on the
+  UI thread, and only at a switch-on, a reset, or a switch-off that could not be saved.
+  Nothing in this step runs while the API idles, so the idle and latency figures below
+  were not repeated.
+
+Not measured: the preference save, which is the existing device-preference write that
+every setting uses; Linux and macOS keyrings.
 
 ## Why
 
