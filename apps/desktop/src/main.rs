@@ -5380,15 +5380,26 @@ impl Desktop {
 			self.state.status = "Offline fixture · action affected synthetic RAM only";
 			return;
 		}
-		if let Some(connection) = &self.connection {
-			let voice = matches!(command, Command::Voice(_));
-			match connection.commands.try_send(command) {
-				Ok(()) if voice => self.voice_sent = Some(std::time::Instant::now()),
-				Ok(()) => {}
-				Err(error) => self.state.command_rejected(error.into_inner()),
-			}
-		} else {
+		self.transmit(command);
+	}
+	/// Hands a command to the transport. Returns whether it took it.
+	fn transmit(&mut self, command: Command) -> bool {
+		let Some(connection) = &self.connection else {
 			self.state.command_rejected(command);
+			return false;
+		};
+		let voice = matches!(command, Command::Voice(_));
+		match connection.commands.try_send(command) {
+			Ok(()) => {
+				if voice {
+					self.voice_sent = Some(std::time::Instant::now());
+				}
+				true
+			}
+			Err(error) => {
+				self.state.command_rejected(error.into_inner());
+				false
+			}
 		}
 	}
 }
@@ -5641,7 +5652,17 @@ impl Desktop {
 			// Discord is told in this pass. Nothing is ever left waiting to open later, when
 			// the owner may have moved on or cut the app off.
 			self.local_api_voice_untold = false;
-			self.send_call_mute();
+			if !self.send_call_mute() {
+				// The transport refused it after all, as when its task has just ended. What the
+				// batch opened closes again in this pass, before the call's media hears of it;
+				// what it closed stays closed, and Discord is told once it can be.
+				self.messaging.voice_muted |= before.0;
+				self.messaging.voice_deafened |= before.1;
+				let (muted, deafened) = (self.messaging.voice_muted, self.messaging.voice_deafened);
+				local_api::silence(&mut self.state, muted, deafened);
+				self.local_api_voice_untold = true;
+				ctx.request_repaint_after(local_api::Budget::REFILL);
+			}
 		} else {
 			if let Some((muted, deafened)) = own {
 				self.local_api_voice_untold |= local_api::silence(&mut self.state, muted, deafened);
@@ -5655,21 +5676,22 @@ impl Desktop {
 		}
 	}
 	/// Whether the transport's queue has a place for a command, or none is needed offline.
-	/// Only this thread fills it, so a place seen here is still there when this pass sends.
+	/// Only this thread fills it, so a place seen here is still there when this pass sends;
+	/// a transport whose task ends in between refuses it, which the sender handles.
 	fn command_room(&self) -> bool {
 		self.state.demo
 			|| self.fixture_only
-			|| (self.connection.as_ref()).is_some_and(|c| c.commands.capacity() > 0)
+			|| (self.connection.as_ref())
+				.is_some_and(|c| c.commands.capacity() > 0 && !c.commands.is_closed())
 	}
 	/// Puts the owner's mute and deafen as they stand into the call and tells Discord, as
-	/// their own button does.
-	fn send_call_mute(&mut self) {
+	/// their own button does. Returns whether the transport took the update, or none was
+	/// needed.
+	fn send_call_mute(&mut self) -> bool {
 		let (muted, deafened) = (self.messaging.voice_muted, self.messaging.voice_deafened);
-		if let Some(command) = self.state.set_call_mute(muted, deafened)
-			&& !self.state.demo
-			&& !self.fixture_only
-		{
-			self.command(command);
+		match self.state.set_call_mute(muted, deafened) {
+			Some(command) if !self.state.demo && !self.fixture_only => self.transmit(command),
+			_ => true,
 		}
 	}
 	/// Tells Discord after a local API change closed the microphone or the speakers here,
@@ -5691,8 +5713,11 @@ impl Desktop {
 			ctx.request_repaint_after(local_api::Budget::REFILL);
 			return;
 		}
-		self.local_api_voice_untold = false;
-		self.send_call_mute();
+		// A closing the transport refuses stays waiting for the same call.
+		self.local_api_voice_untold = !self.send_call_mute();
+		if self.local_api_voice_untold {
+			ctx.request_repaint_after(local_api::Budget::REFILL);
+		}
 	}
 	/// Hands local API clients the newest view. Nothing is captured while the API is off.
 	fn publish_local_api(&mut self, ctx: &egui::Context) {
