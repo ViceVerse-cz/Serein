@@ -7,8 +7,10 @@ fixes of all three steps. Both use the pinned Rust 1.100.1 MSVC toolchain and th
 lockfile. No account, Discord connection, microphone or live media was used; every
 client below is a synthetic script on the same computer.
 
-Everything in this file was taken again on that code, and `before.png` on the baseline.
-Only `motivation.png` is older.
+The screenshots, the client checks and the idle and latency figures were taken on
+`aefbbeec`, and `before.png` on the baseline. The package size and the credential-store
+timings are from later commits, marked where they appear; the review fixes in between
+add no work while the API idles. Only `motivation.png` is older.
 
 Environment: Windows 11 Pro 10.0.26300, Intel Core i9-14900KS, 95.7 GiB RAM, NVIDIA RTX PRO
 6000, display scale 1.0.
@@ -88,21 +90,36 @@ The whole path with a signed-in account, a real store and saved preferences was 
 
 ## Measurements
 
-All on the final code of the stack (`aefbbeec`, the commit before the one that carries this
-file) against the baseline above.
+All against the baseline above.
 
 ### Package size
 
-`cargo xtask package`, release profile, both builds.
+`cargo xtask package`, release profile, both builds; the full stack on `309eabcb`.
 
 | | Baseline | Full stack | Delta |
 | --- | --- | --- | --- |
-| `serein.exe` | 115,252,224 B | 115,631,616 B | +379,392 B (+0.33%) |
-| `dist/` payload, 238 files | 120,352,193 B | 120,731,873 B | +379,680 B (+0.32%) |
+| `serein.exe` | 115,252,224 B | 115,710,976 B | +458,752 B (+0.40%) |
+| `dist/` payload, 238 files | 120,352,193 B | 120,811,233 B | +459,040 B (+0.38%) |
+
+### Credential store
+
+On `7f7621d6` (key storage), through `platform::local_api_key` against the Windows
+Credential Manager, under a throwaway entry, with a temporary test that is not part of
+this change: one warm-up round, then 20 rounds of save, load and remove.
+
+| Call | Median | p90 | Max |
+| --- | --- | --- | --- |
+| Save | 13.3 ms | 15.8 ms | 16.5 ms |
+| Load | 11.7 ms | 13.1 ms | 13.2 ms |
+| Remove | 0.74 ms | 1.0 ms | 1.1 ms |
+
+The entry was gone afterwards. These calls run on the credential worker, never on the UI
+thread, and only at a switch-on, a reset, a switch-off that could not be saved, or a
+quit before a switch-off is on disk.
 
 ### Idle process and request latency
 
-These use the debug demo builds above, not release binaries, at 1280 × 900 with the
+On `aefbbeec`. These use the debug demo builds above, not release binaries, at 1280 × 900 with the
 fixture's three-member call (`--demo --demo-voice`). Each row is a 12-second warmup and
 three runs of 20 one-second samples. CPU is the process's processor time over elapsed
 time (100% is one core); memory is the middle of the three runs' median working set and
