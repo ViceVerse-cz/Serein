@@ -5245,6 +5245,10 @@ settings-local-api-enable = Lokale API aktivieren
 # Context: local_api_settings
 settings-local-api-enable-description = Apps auf diesem Computer, die Ihren Zugriffsschlüssel kennen, sehen, welches Konto angemeldet ist und wer in Ihrem Anruf ist. Aus, bis Sie es einschalten.
 # Context: local_api_settings
+settings-local-api-control = Apps dürfen die Sprache steuern
+# Context: local_api_settings
+settings-local-api-control-description = Verbundene Apps können Sie außerdem stumm- oder taubschalten, beides wieder aufheben und die Lautstärke sowie die lokale Stummschaltung jeder Person auf diesem Gerät ändern. Das Aufheben der Stummschaltung in einem Anruf schaltet Ihr Mikrofon ein.
+# Context: local_api_settings
 settings-local-api-starting = Wird gestartet …
 # Context: local_api_settings
 settings-local-api-listening = Bereit

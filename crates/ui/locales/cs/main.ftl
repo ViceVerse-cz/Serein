@@ -5254,6 +5254,10 @@ settings-local-api-enable = Zapnout místní API
 # Context: local_api_settings
 settings-local-api-enable-description = Aplikace na tomto počítači, které mají váš přístupový klíč, vidí, který účet je přihlášen a kdo je ve vašem hovoru. Vypnuto, dokud to nezapnete.
 # Context: local_api_settings
+settings-local-api-control = Povolit aplikacím ovládat hlas
+# Context: local_api_settings
+settings-local-api-control-description = Připojené aplikace vás také mohou ztlumit nebo vám vypnout zvuk, obojí zase zrušit, a měnit hlasitost a místní ztlumení každé osoby na tomto zařízení. Zrušení ztlumení během hovoru zapne váš mikrofon.
+# Context: local_api_settings
 settings-local-api-starting = Spouští se…
 # Context: local_api_settings
 settings-local-api-listening = Naslouchá

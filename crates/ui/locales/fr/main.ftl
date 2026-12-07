@@ -5245,6 +5245,10 @@ settings-local-api-enable = Activer l'API locale
 # Context: local_api_settings
 settings-local-api-enable-description = Les applications de cet ordinateur qui détiennent votre clé d'accès peuvent voir quel compte est connecté et qui participe à votre appel. Désactivée tant que vous ne l'activez pas.
 # Context: local_api_settings
+settings-local-api-control = Autoriser les applications à contrôler la voix
+# Context: local_api_settings
+settings-local-api-control-description = Les applications connectées peuvent aussi vous rendre muet ou sourd, annuler l'un et l'autre, et modifier le volume et la sourdine locale de chaque personne sur cet appareil. Annuler la mise en sourdine pendant un appel réactive votre micro.
+# Context: local_api_settings
 settings-local-api-starting = Démarrage…
 # Context: local_api_settings
 settings-local-api-listening = À l'écoute

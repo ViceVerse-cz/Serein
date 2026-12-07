@@ -6,8 +6,9 @@ Only with the owner's **Enable the local API** device preference (off by default
 for preferences saved before it existed), the desktop process serves
 [the local API](local-api.md) on one private address: the `\\.\pipe\serein-api` named
 pipe on Windows, or `serein-api.sock` in the runtime directory elsewhere. No TCP port is
-opened. Turning the preference off closes the address and every connection. The API is
-read-only.
+opened. Turning the preference off closes the address and every connection. A second
+preference, **Allow apps to control voice**, is also off by default and is required for
+any change.
 
 The access key is 32 random bytes as hex, stored as one OS credential-store entry
 (`discord-session.local-api`, or `discord-session.development.local-api` in development
@@ -40,13 +41,18 @@ control.
 
 Everything else stays in process memory and is dropped when the listener stops: one
 shared view of the signed-in account's ID, name and avatar hash, the call's channel and
-server IDs and at most 64 call members (64-character names), and up to eight
-connections, each with a request buffer of about 5 KiB, one outgoing buffer under
-100 KiB, the view it last sent, and a 32-character app name. There is no per-client
-event backlog. Diagnostics records four fixed lines: listening, stopped, the
-first client refused for a wrong key after each switch-on, and a key reset the store
-did not take. Other refusals, such as an oversized frame or a handshake that timed
-out, are not recorded.
+server IDs and at most 64 call members (64-character names), up to eight connections,
+each with a request buffer of about 5 KiB, one outgoing buffer under 100 KiB, the view
+it last sent, and a 32-character app name. A queue of 32 pending voice changes lives
+with the app, not the listener, and is emptied by the next logic pass. There is no
+per-client event backlog. Diagnostics records four fixed lines: listening, stopped, the
+first client refused for a wrong key after each switch-on, and a key reset the store did
+not take. Other refusals, such as an oversized frame or a handshake that timed out, are
+not recorded.
+Per-person volumes and local mutes changed through the API use the existing bounded
+device-preference fields, and only for people still in the call the change was accepted
+for. The owner's mute and deafen changed through the API are the same saved choice the
+owner's buttons set.
 
 ## Startup snapshot (December 4, 2026)
 

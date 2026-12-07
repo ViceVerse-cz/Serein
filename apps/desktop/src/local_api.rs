@@ -2,8 +2,9 @@
 //!
 //! A program that holds the owner's access key opens a pipe or socket only this OS user can
 //! reach, proves the key without sending it, and is then pushed session and call state.
-//! There is no TCP port, so a web page or another computer cannot connect. It is read-only:
-//! state stays in memory and nothing is sent to Discord.
+//! Changing voice needs a second opt-in. There is no TCP port, so a web page or another
+//! computer cannot connect. State stays in memory, and nothing reaches Discord except the
+//! mute and deafen an active call already reports.
 //!
 //! The key is kept in the OS credential store, and device preferences keep its [`key_id`].
 //! A stored key is used only when the preferences name it, so every doubtful case (a reset
@@ -98,6 +99,24 @@ fn optional_id(id: u64) -> Option<String> {
 	(id != 0).then(|| id.to_string())
 }
 
+/// The session and call a view describes. A voice change is accepted for one scope and
+/// dropped if the owner has moved on by the time it is applied.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Scope {
+	generation: u64,
+	/// The active call's request number; `None` while not in a call.
+	call: Option<u64>,
+}
+
+impl Scope {
+	fn of(state: &State) -> Self {
+		Self {
+			generation: state.generation,
+			call: active_call(state).map(|call| call.request),
+		}
+	}
+}
+
 fn signed_in(state: &State) -> Option<&model::User> {
 	state
 		.user
@@ -117,7 +136,11 @@ fn active_call(state: &State) -> Option<&Call> {
 /// Everything the API may show. Nothing else in the session can be read through it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Snapshot {
+	/// Never sent; stamps the changes a client asks for while looking at this view.
+	scope: Scope,
 	user: Option<Identity>,
+	/// The owner's second opt-in: clients may change voice.
+	control: bool,
 	mute: bool,
 	deaf: bool,
 	/// Zero while not in a call.
@@ -159,11 +182,13 @@ impl Snapshot {
 			members.sort_by_key(|member| member.user_id);
 		}
 		Self {
+			scope: Scope::of(state),
 			user: Some(Identity {
 				id: own.id.0,
 				name: bounded_name(&own.name),
 				avatar: avatar_hash(own),
 			}),
+			control: ui.local_api_control,
 			mute,
 			deaf,
 			channel_id: call.map_or(0, |call| call.channel.0),
@@ -173,7 +198,7 @@ impl Snapshot {
 	}
 
 	fn session(&self) -> Value {
-		json!({ "signed_in": self.user.is_some(), "user": self.user })
+		json!({ "signed_in": self.user.is_some(), "user": self.user, "control": self.control })
 	}
 
 	fn voice(&self) -> Value {
@@ -241,6 +266,41 @@ fn bounded_name(value: &str) -> String {
 	value.chars().take(NAME_CHARS).collect()
 }
 
+/// A voice change a client asked for, stamped with the view it was accepted against.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+	scope: Scope,
+	pub command: Command,
+}
+
+impl Change {
+	/// The queue is drained on a later frame. A change must not land in the next call, in
+	/// another session, or on someone who has left since the client asked.
+	pub fn still_applies(&self, state: &State) -> bool {
+		signed_in(state).is_some()
+			&& self.scope == Scope::of(state)
+			&& match self.command {
+				Command::SelfVoice { .. } => true,
+				Command::User { id, .. } => active_call(state)
+					.is_some_and(|call| call.participants.iter().any(|person| person.user.0 == id)),
+			}
+	}
+}
+
+/// What a [`Change`] does; the UI thread applies it. Volume is a percent, 0–200.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+	SelfVoice {
+		mute: Option<bool>,
+		deaf: Option<bool>,
+	},
+	User {
+		id: u64,
+		volume: Option<u16>,
+		mute: Option<bool>,
+	},
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Topic {
 	Session = 1,
@@ -275,7 +335,7 @@ fn event(topic: Topic, kind: &str, data: Value) -> Value {
 /// Frames that take a subscriber of `topics` from `old` to `new`. A client that fell behind
 /// gets the difference to the newest state, so nothing queues up behind a slow reader.
 fn diff(old: &Snapshot, new: &Snapshot, topics: u8, out: &mut Vec<u8>) {
-	if topics & Topic::Session as u8 != 0 && old.user != new.user {
+	if topics & Topic::Session as u8 != 0 && (old.user != new.user || old.control != new.control) {
 		push(out, &event(Topic::Session, "state", new.session()));
 	}
 	if topics & Topic::Voice as u8 == 0 {
@@ -418,6 +478,7 @@ struct Shared {
 	/// under an earlier value knows it was switched off since, even when it is on again.
 	enabled: watch::Receiver<u64>,
 	snapshots: watch::Receiver<Arc<Snapshot>>,
+	commands: mpsc::Sender<Change>,
 	wake: Wake,
 	/// A wrong key was already logged since the API was switched on.
 	refused: Arc<AtomicBool>,
@@ -569,7 +630,7 @@ where
 			let Ok(request) = serde_json::from_slice::<Value>(&frame) else {
 				return refuse(&mut reader, &mut writer, "bad_frame").await;
 			};
-			respond(&request, &seen, &mut topics, &mut out);
+			respond(&request, &seen, &mut topics, &shared, &mut out);
 		}
 		if !out.is_empty() && !send(&mut writer, &out).await {
 			return;
@@ -577,7 +638,7 @@ where
 	}
 }
 
-fn respond(request: &Value, state: &Snapshot, topics: &mut u8, out: &mut Vec<u8>) {
+fn respond(request: &Value, state: &Snapshot, topics: &mut u8, shared: &Shared, out: &mut Vec<u8>) {
 	let id = match request.get("id") {
 		Some(id @ (Value::Number(_) | Value::String(_))) => id.clone(),
 		_ => Value::Null,
@@ -600,6 +661,7 @@ fn respond(request: &Value, state: &Snapshot, topics: &mut u8, out: &mut Vec<u8>
 			Value::Null
 		}),
 		"get" => requested_topics(request).map(states),
+		"call" => call(request, state, shared).map(|()| Value::Null),
 		_ => Err("unknown_op"),
 	};
 	push(
@@ -624,6 +686,74 @@ fn requested_topics(request: &Value) -> Result<u8, &'static str> {
 			.map(|topic| mask | topic as u8)
 			.ok_or("unknown_topic")
 	})
+}
+
+/// Queues one voice change for the UI thread. The result only says it was accepted; the
+/// change itself arrives as events.
+fn call(request: &Value, state: &Snapshot, shared: &Shared) -> Result<(), &'static str> {
+	let method = request.get("method").and_then(Value::as_str).unwrap_or("");
+	if !matches!(method, "voice.set_self" | "voice.set_user") {
+		return Err("unknown_method");
+	}
+	let Some(own) = &state.user else {
+		return Err("unavailable");
+	};
+	if !state.control {
+		return Err("forbidden");
+	}
+	let params = request.get("params").unwrap_or(&Value::Null);
+	let flag = |name: &str| match params.get(name) {
+		None | Some(Value::Null) => Ok(None),
+		Some(Value::Bool(value)) => Ok(Some(*value)),
+		Some(_) => Err("bad_request"),
+	};
+	let mute = flag("mute")?;
+	let command = if method == "voice.set_self" {
+		let deaf = flag("deaf")?;
+		if mute.is_none() && deaf.is_none() {
+			return Err("bad_request");
+		}
+		Command::SelfVoice { mute, deaf }
+	} else {
+		// Text only, as IDs are sent: a JSON number would lose digits in most clients.
+		let id: u64 = params
+			.get("user_id")
+			.and_then(Value::as_str)
+			.filter(|text| text.bytes().all(|byte| byte.is_ascii_digit()))
+			.and_then(|text| text.parse().ok())
+			.ok_or("bad_request")?;
+		let volume = match params.get("volume") {
+			None | Some(Value::Null) => None,
+			Some(value) => Some(percent(value).ok_or("bad_request")?),
+		};
+		if volume.is_none() && mute.is_none() {
+			return Err("bad_request");
+		}
+		// Only someone else in the current call: a client cannot fill the saved volume table
+		// with people the owner never heard.
+		if id == own.id || !state.members.iter().any(|member| member.user_id == id) {
+			return Err("unknown_user");
+		}
+		Command::User { id, volume, mute }
+	};
+	let change = Change {
+		scope: state.scope,
+		command,
+	};
+	match shared.commands.try_send(change) {
+		Ok(()) => {
+			(shared.wake)();
+			Ok(())
+		}
+		Err(mpsc::error::TrySendError::Full(_)) => Err("busy"),
+		Err(mpsc::error::TrySendError::Closed(_)) => Err("unavailable"),
+	}
+}
+
+/// A dial may overshoot, so a finite number is clamped to the slider's range.
+fn percent(value: &Value) -> Option<u16> {
+	let number = value.as_f64().filter(|number| number.is_finite())?;
+	Some(number.round().clamp(0.0, 200.0) as u16)
 }
 
 /// Names of the apps that proved the key, for the settings page.
@@ -994,6 +1124,7 @@ pub struct LocalApi {
 	enabled: watch::Sender<u64>,
 	named: watch::Sender<Option<String>>,
 	snapshot: watch::Sender<Arc<Snapshot>>,
+	commands: mpsc::Receiver<Change>,
 	reset: mpsc::Sender<()>,
 	status: watch::Receiver<LocalApiStatus>,
 	key: watch::Receiver<Option<Key>>,
@@ -1026,6 +1157,7 @@ impl LocalApi {
 		let (enabled, enabled_rx) = watch::channel(0);
 		let (named, named_rx) = watch::channel(None);
 		let (snapshot, snapshots) = watch::channel(Arc::new(Snapshot::default()));
+		let (commands_tx, commands) = mpsc::channel(32);
 		let (reset, reset_rx) = mpsc::channel(1);
 		let (status_tx, status) = watch::channel(LocalApiStatus::default());
 		let (key_tx, key) = watch::channel(None);
@@ -1038,6 +1170,7 @@ impl LocalApi {
 			shared: Shared {
 				enabled: enabled_rx,
 				snapshots,
+				commands: commands_tx,
 				wake: Arc::new(wake),
 				refused: Arc::default(),
 			},
@@ -1046,6 +1179,7 @@ impl LocalApi {
 			enabled,
 			named,
 			snapshot,
+			commands,
 			reset,
 			status,
 			key,
@@ -1087,6 +1221,11 @@ impl LocalApi {
 		});
 		// After the view, so the first app to connect never reads an empty one.
 		self.enabled.send_if_modified(switch);
+	}
+
+	/// The next voice change a client asked for. Check [`Change::still_applies`] first.
+	pub fn poll(&mut self) -> Option<Change> {
+		self.commands.try_recv().ok()
 	}
 
 	pub fn status(&self) -> watch::Ref<'_, LocalApiStatus> {
@@ -1262,17 +1401,21 @@ mod tests {
 
 	struct Rig {
 		snapshots: watch::Sender<Arc<Snapshot>>,
+		commands: mpsc::Receiver<Change>,
 		shared: Shared,
 	}
 
 	impl Rig {
 		fn new(snapshot: Snapshot) -> Self {
 			let (snapshots, receiver) = watch::channel(Arc::new(snapshot));
+			let (sender, commands) = mpsc::channel(4);
 			Self {
 				snapshots,
+				commands,
 				shared: Shared {
 					enabled: watch::channel(1).1,
 					snapshots: receiver,
+					commands: sender,
 					wake: Arc::new(|| {}),
 					refused: Arc::default(),
 				},
@@ -1404,6 +1547,67 @@ mod tests {
 	}
 
 	#[tokio::test]
+	async fn control_is_a_second_opt_in_and_reaches_only_call_members() {
+		let mut rig = Rig::new(room());
+		let mut client = rig.signed_in().await;
+		let mut ask = async |method: &str, params: Value| {
+			write(
+				&mut client,
+				json!({ "op": "call", "method": method, "params": params }),
+			)
+			.await;
+			let answer = read(&mut client).await;
+			answer["error"].as_str().unwrap_or("ok").to_owned()
+		};
+
+		assert_eq!(
+			ask("voice.set_self", json!({ "mute": true })).await,
+			"forbidden"
+		);
+		assert!(rig.commands.try_recv().is_err());
+
+		let mut allowed = room();
+		allowed.control = true;
+		rig.snapshots.send_replace(Arc::new(allowed));
+		assert_eq!(ask("voice.set_self", json!({ "mute": true })).await, "ok");
+		assert_eq!(
+			rig.commands.try_recv().unwrap().command,
+			Command::SelfVoice {
+				mute: Some(true),
+				deaf: None
+			}
+		);
+		// A dial past the end of the slider is clamped rather than refused.
+		let loud = json!({ "user_id": "20", "volume": 250.4 });
+		assert_eq!(ask("voice.set_user", loud).await, "ok");
+		assert_eq!(
+			rig.commands.try_recv().unwrap().command,
+			Command::User {
+				id: 20,
+				volume: Some(200),
+				mute: None
+			}
+		);
+		for (params, error) in [
+			(json!({ "user_id": "99", "mute": true }), "unknown_user"),
+			(json!({ "user_id": "10", "mute": true }), "unknown_user"),
+			(json!({ "user_id": "20", "mute": "yes" }), "bad_request"),
+			(json!({ "user_id": "20" }), "bad_request"),
+			(json!({ "user_id": 20, "mute": true }), "bad_request"),
+		] {
+			assert_eq!(ask("voice.set_user", params).await, error);
+		}
+		assert_eq!(ask("voice.kick", Value::Null).await, "unknown_method");
+		assert!(rig.commands.try_recv().is_err());
+
+		// The queue is bounded: with nothing draining it, one change too many is refused.
+		for _ in 0..4 {
+			assert_eq!(ask("voice.set_self", json!({ "deaf": true })).await, "ok");
+		}
+		assert_eq!(ask("voice.set_self", json!({ "deaf": true })).await, "busy");
+	}
+
+	#[tokio::test]
 	async fn an_oversized_or_malformed_frame_ends_the_connection() {
 		let rig = Rig::new(room());
 		for frame in [
@@ -1479,6 +1683,45 @@ mod tests {
 		// A real session that has expired shows nothing, the account included.
 		(state.demo, state.auth) = (false, client_core::auth::AuthState::Expired);
 		assert_eq!(Snapshot::capture(&state, &ui), Snapshot::default());
+	}
+
+	#[test]
+	fn a_queued_change_is_dropped_once_the_call_or_the_person_is_gone() {
+		let (mut state, ui) = signed_in();
+		let scope = Snapshot::capture(&state, &ui).scope;
+		let unmute = Change {
+			scope,
+			command: Command::SelfVoice {
+				mute: Some(false),
+				deaf: None,
+			},
+		};
+		let ada = Change {
+			scope,
+			command: Command::User {
+				id: 20,
+				volume: Some(150),
+				mute: None,
+			},
+		};
+		assert!(unmute.still_applies(&state) && ada.still_applies(&state));
+
+		// Ada leaves: her change is dropped, the owner's own still applies.
+		state.voice.active.as_mut().unwrap().participants.pop();
+		assert!(unmute.still_applies(&state) && !ada.still_applies(&state));
+
+		// A new call, even in the same channel, is not the call the client saw.
+		state.voice.active.as_mut().unwrap().request = 2;
+		assert!(!unmute.still_applies(&state));
+		state.voice.active.as_mut().unwrap().request = 1;
+		assert!(unmute.still_applies(&state));
+
+		// Neither is another session, nor no call at all.
+		state.generation += 1;
+		assert!(!unmute.still_applies(&state));
+		state.generation -= 1;
+		state.voice.active = None;
+		assert!(!unmute.still_applies(&state));
 	}
 
 	/// A credential store that can be made to refuse reads, writes or deletions, or to take
@@ -1745,6 +1988,28 @@ mod tests {
 		let snapshot = Snapshot::capture(&state, &ui);
 		assert!(snapshot.mute && snapshot.deaf);
 		assert!(snapshot.members[0].self_mute);
+	}
+
+	#[test]
+	fn unmuting_while_deafened_undeafens() {
+		let mut ui = ui::MessagingUi::default();
+		ui.voice_deafened = true;
+		assert_eq!(
+			ui.apply_local_api_self_voice(Some(false), None),
+			(false, false)
+		);
+		// Undeafening alone restores the microphone choice kept underneath.
+		ui.voice_muted = true;
+		ui.voice_deafened = true;
+		assert_eq!(
+			ui.apply_local_api_self_voice(None, Some(false)),
+			(true, false)
+		);
+		// Asking for both at once keeps the deafen it asked for.
+		assert_eq!(
+			ui.apply_local_api_self_voice(Some(false), Some(true)),
+			(false, true)
+		);
 	}
 
 	#[cfg(windows)]

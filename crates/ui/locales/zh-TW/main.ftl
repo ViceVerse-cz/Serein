@@ -5258,6 +5258,10 @@ settings-local-api-enable = 啟用本機 API
 # Context: local_api_settings
 settings-local-api-enable-description = 這台電腦上持有存取金鑰的應用程式可以看到登入的帳號以及通話中的成員。在你開啟之前保持關閉。
 # Context: local_api_settings
+settings-local-api-control = 允許應用程式控制語音
+# Context: local_api_settings
+settings-local-api-control-description = 已連線的應用程式還可以將你靜音或拒聽，也可以取消靜音或拒聽，並變更這台裝置上每個人的音量和本機靜音。在通話中取消靜音會開啟你的麥克風。
+# Context: local_api_settings
 settings-local-api-starting = 正在啟動…
 # Context: local_api_settings
 settings-local-api-listening = 正在監聽

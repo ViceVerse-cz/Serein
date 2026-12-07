@@ -1,8 +1,10 @@
 # Local API
 
 The local API lets another program on the same computer, such as a Stream Deck plugin, a
-status light or a script, read what Serein is doing. It is read-only. It is Serein's own
-protocol, version 1. It does not talk to Discord and is not Discord's RPC.
+status light or a script, read what Serein is doing and, if the owner allows it, change
+voice settings. It is Serein's own protocol, version 1, and is not Discord's RPC. A
+client never talks to Discord through it; when a client mutes or deafens the owner in a
+call, Serein sends that as its own voice state, as it does for the owner's button.
 
 It is off by default. The owner turns it on in **Settings → Data & Privacy → Local API**,
 which also shows the address, the access key actions and the apps that are connected.
@@ -21,7 +23,7 @@ Who can do what:
 | A web page, another computer, anything on the network | Cannot connect. There is no TCP or UDP port. |
 | Another user account on this computer | Cannot connect. It can take the address before Serein does, which leaves the API **Unavailable** and gives it nothing from Serein. What such a pipe can do to a client that opens it is under [For client authors on Windows](#for-client-authors-on-windows). |
 | A program running as the owner, without the key | Can open the address. Nothing about the session is sent before the key is proven. It can occupy the eight connections, each for up to about eleven seconds, which keeps other apps out and shows it nothing. |
-| A program the owner gave the key to | Reads the state listed under [Topics](#topics) and changes nothing. Removed by **Reset key**. |
+| A program the owner gave the key to | Reads the state listed under [Topics](#topics). Changes voice only if the second switch is on. Removed by **Reset key**. |
 | Malware already running as the owner | Not stopped. It can read the credential store or Serein's memory, or sit between an app and Serein (see [Limits](#the-access-key)). |
 
 | Layer | What it does |
@@ -31,8 +33,8 @@ Who can do what:
 | Same user only | The pipe's access list names only the current Windows user and refuses remote clients. The socket has mode `0600` and each peer's user ID is checked. Its directory must be owned by the user or root and not writable by others; the one exception is a root-owned sticky directory such as the `/tmp` fallback, where another user could claim the name first and leave the API **Unavailable**, but still could not connect to it or pose as Serein. |
 | Access key | A random 256-bit key. A client proves it holds the key with HMAC-SHA256; the key itself never crosses the connection. Serein proves it too, so a program that merely took the address cannot pass as Serein. |
 | Least data | Clients get the signed-in account's ID, name and avatar hash, and the current call: its channel and server IDs, each member's ID, name, avatar hash, mute, deafen and speaking flags, and the volume and mute this device applies to them. Never the login, messages, audio or any other server or channel. |
-| Read-only | No request changes anything in Serein or on Discord. |
-| Bounds | Eight connections, 4 KiB requests, a five-second handshake, 64 call members, and no per-client queue. |
+| Control is separate | Changing mute, deafen or a person's playback needs a second switch, **Allow apps to control voice**. |
+| Bounds | Eight connections, 4 KiB requests, a five-second handshake, 64 call members, 32 waiting voice changes, and no per-client queue. |
 
 ### The access key
 
@@ -172,15 +174,20 @@ A request may carry an `id` (a number or string) that the answer repeats.
 | `{"op":"subscribe","id":1,"topics":["voice"]}` | The current state of each named topic in `data`; events follow as it changes. |
 | `{"op":"get","id":2,"topics":["session","voice"]}` | The same state, without subscribing. |
 | `{"op":"unsubscribe","id":3,"topics":["voice"]}` | Stops that topic's events. |
+| `{"op":"call","id":4,"method":"voice.set_self","params":{"mute":true}}` | Accepts or refuses a voice change. |
 
 Answers are `{"op":"result","id":1,"ok":true,"data":{...}}` or
 `{"op":"result","id":1,"ok":false,"error":"<code>"}`.
 
 | Error | Meaning |
 | --- | --- |
-| `bad_request` | `topics` is missing, empty or not a list. |
+| `bad_request` | `topics` is missing, empty or not a list, or a `call` has a missing or wrongly typed field. |
 | `unknown_op` | `op` is missing or is not part of this version. |
-| `unknown_topic` | A topic is not a name from this version. |
+| `unknown_topic`, `unknown_method` | The name is not part of this version. |
+| `forbidden` | The owner has not allowed apps to control voice. |
+| `unknown_user` | The person is not someone else in the current call. |
+| `unavailable` | Nobody is signed in. |
+| `busy` | Too many changes are waiting; try again. |
 
 A frame that is too long or is not JSON gets `{"op":"error","code":"bad_frame"}` and the
 connection closes.
@@ -190,11 +197,11 @@ connection closes.
 ### `session`
 
 ```json
-{ "signed_in": true,
+{ "signed_in": true, "control": false,
   "user": { "id": "10", "name": "Mina", "avatar": null } }
 ```
 
-`user` is `null` when signed out.
+`control` is whether `call` requests are allowed. `user` is `null` when signed out.
 `avatar` is Discord's avatar hash or `null`. Any change sends the whole object again as a
 `state` event.
 
@@ -242,6 +249,36 @@ A client that reads slowly is not sent a backlog. It receives the difference bet
 last state it was told about and the newest one, so short-lived changes in between may be
 skipped but the state it ends up with is always current. A client that stops reading is
 disconnected once a frame has waited five seconds to be written.
+
+## Voice control
+
+These need **Allow apps to control voice**. `ok` means the change was accepted; the
+result itself arrives as events.
+
+| Method | Params | Effect |
+| --- | --- | --- |
+| `voice.set_self` | `mute` and/or `deaf` (booleans) | Mutes, unmutes, deafens or undeafens the owner, in or out of a call. Unmuting while deafened also undeafens, as in Discord. |
+| `voice.set_user` | `user_id` (a string), with `volume` (0–200) and/or `mute` | Sets one other call member's playback on this device. A volume outside the range is clamped. |
+
+**Unmuting is real.** In a call, `{"mute":false}` turns the owner's microphone on. Out of
+a call it changes the saved choice, so the next call the owner joins starts unmuted.
+Where the owner is not allowed to speak, an unmute is ignored, as the owner's own button
+is disabled there. Neither method starts, joins or leaves a call, and neither changes
+which microphone is used or the microphone permission.
+
+Per-person volume and mute are device preferences and are not sent to Discord. Serein
+remembers 64 per-person volumes and 64 local mutes. A 65th volume replaces the one
+stored first; a 65th mute is not applied. Both limits are shared with the owner's own
+slider and menu. Each change that takes effect is saved, and nothing limits how often an
+app may ask beyond the queue of 32.
+
+A change is accepted for the call the client was looking at and is applied a moment
+later. If the owner has left that call, joined another, switched account or withdrawn
+control by then, or the person has left, the change is dropped silently rather than
+landing somewhere else. Treat the events, not `ok`, as the result.
+
+A Serein without voice control answers `call` with `unknown_op` and has no `control`
+field in `session`.
 
 ## Example (Node.js)
 
@@ -295,5 +332,6 @@ socket.on("data", (chunk) => {
 ```
 
 A build with the `demo` feature can serve synthetic data to develop against:
-`--demo --demo-local-api` turns the API on and `--demo-voice` adds a call. In the demo
-the access key is not saved and changes every launch.
+`--demo --demo-local-api` turns the API on, `--demo-local-api=control` also allows voice
+control, and `--demo-voice` adds a call. In the demo the access key is not saved and
+changes every launch.

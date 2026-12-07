@@ -5245,6 +5245,10 @@ settings-local-api-enable = Attiva l'API locale
 # Context: local_api_settings
 settings-local-api-enable-description = Le app di questo computer che hanno la tua chiave di accesso possono vedere quale account è connesso e chi partecipa alla tua chiamata. Disattivata finché non la attivi.
 # Context: local_api_settings
+settings-local-api-control = Consenti alle app di controllare la voce
+# Context: local_api_settings
+settings-local-api-control-description = Le app collegate possono anche silenziarti o escluderti l'audio, annullare entrambe le cose e cambiare il volume e il silenziamento locale di ogni persona su questo dispositivo. Togliere il silenziamento durante una chiamata riattiva il tuo microfono.
+# Context: local_api_settings
 settings-local-api-starting = Avvio…
 # Context: local_api_settings
 settings-local-api-listening = In ascolto

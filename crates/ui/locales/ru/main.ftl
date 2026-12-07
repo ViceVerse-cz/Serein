@@ -5271,6 +5271,10 @@ settings-local-api-enable = Включить локальный API
 # Context: local_api_settings
 settings-local-api-enable-description = Приложения на этом компьютере, у которых есть ваш ключ доступа, видят, какая учетная запись используется и кто участвует в вашем звонке. Выключено, пока вы не включите.
 # Context: local_api_settings
+settings-local-api-control = Разрешить приложениям управлять голосом
+# Context: local_api_settings
+settings-local-api-control-description = Подключенные приложения также могут отключать и включать ваш микрофон и звук и менять громкость и локальное заглушение каждого участника на этом устройстве. Включение микрофона во время звонка делает вас слышимым.
+# Context: local_api_settings
 settings-local-api-starting = Запуск…
 # Context: local_api_settings
 settings-local-api-listening = Ожидание подключений

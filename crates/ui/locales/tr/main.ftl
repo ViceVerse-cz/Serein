@@ -5231,6 +5231,10 @@ settings-local-api-enable = Yerel API'yi etkinleştir
 # Context: local_api_settings
 settings-local-api-enable-description = Bu bilgisayarda erişim anahtarınıza sahip uygulamalar hangi hesabın oturum açtığını ve aramanızda kimlerin olduğunu görebilir. Siz açana kadar kapalıdır.
 # Context: local_api_settings
+settings-local-api-control = Uygulamaların sesi kontrol etmesine izin ver
+# Context: local_api_settings
+settings-local-api-control-description = Bağlı uygulamalar ayrıca sizi susturabilir veya sağırlaştırabilir, bunları geri alabilir ve bu cihazda her kişinin ses düzeyini ve yerel susturmasını değiştirebilir. Arama sırasında susturmayı kaldırmak mikrofonunuzu açar.
+# Context: local_api_settings
 settings-local-api-starting = Başlatılıyor…
 # Context: local_api_settings
 settings-local-api-listening = Dinleniyor

@@ -5248,6 +5248,10 @@ settings-local-api-enable = Activar la API local
 # Context: local_api_settings
 settings-local-api-enable-description = Las apps de este equipo que tengan su clave de acceso pueden ver qué cuenta ha iniciado sesión y quién está en su llamada. Desactivada hasta que la active.
 # Context: local_api_settings
+settings-local-api-control = Permitir que las apps controlen la voz
+# Context: local_api_settings
+settings-local-api-control-description = Las apps conectadas también pueden silenciarle o ensordecerle, deshacer ambas cosas y cambiar el volumen y el silencio local de cada persona en este dispositivo. Quitar el silencio durante una llamada activa su micrófono.
+# Context: local_api_settings
 settings-local-api-starting = Iniciando…
 # Context: local_api_settings
 settings-local-api-listening = Escuchando

@@ -4983,6 +4983,10 @@ settings-local-api-enable = Włącz lokalne API
 # Context: local_api_settings
 settings-local-api-enable-description = Aplikacje na tym komputerze, które mają Twój klucz dostępu, widzą, które konto jest zalogowane i kto uczestniczy w Twojej rozmowie. Wyłączone, dopóki tego nie włączysz.
 # Context: local_api_settings
+settings-local-api-control = Pozwól aplikacjom sterować głosem
+# Context: local_api_settings
+settings-local-api-control-description = Połączone aplikacje mogą też wyciszać i wygłuszać Ciebie, cofać jedno i drugie oraz zmieniać głośność i lokalne wyciszenie każdej osoby na tym urządzeniu. Cofnięcie wyciszenia podczas rozmowy włącza Twój mikrofon.
+# Context: local_api_settings
 settings-local-api-starting = Uruchamianie…
 # Context: local_api_settings
 settings-local-api-listening = Nasłuchiwanie

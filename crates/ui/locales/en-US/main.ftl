@@ -5316,6 +5316,10 @@ settings-local-api-enable = Enable the local API
 # Context: local_api_settings
 settings-local-api-enable-description = Apps on this computer that hold your access key can see which account is signed in and who is in your call. Off until you turn it on.
 # Context: local_api_settings
+settings-local-api-control = Allow apps to control voice
+# Context: local_api_settings
+settings-local-api-control-description = Connected apps can also mute, unmute, deafen and undeafen you, and change each person's volume and local mute on this device. Unmuting in a call turns your microphone on.
+# Context: local_api_settings
 settings-local-api-starting = Starting…
 # Context: local_api_settings
 settings-local-api-listening = Listening

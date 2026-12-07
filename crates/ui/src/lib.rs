@@ -458,6 +458,8 @@ pub struct MessagingUi {
 	pub time_format: model::TimeFormat,
 	/// Owner opt-in: serve the local API to apps on this computer that hold the access key.
 	pub local_api: bool,
+	/// Second opt-in: those apps may also mute, deafen and set per-person playback.
+	pub local_api_control: bool,
 	/// What the desktop's listener reports, for the settings page.
 	pub local_api_status: LocalApiStatus,
 	/// A key action the owner asked for; the desktop consumes it.

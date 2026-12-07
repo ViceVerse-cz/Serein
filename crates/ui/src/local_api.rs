@@ -55,7 +55,7 @@ pub enum LocalApiRequest {
 }
 
 impl MessagingUi {
-	/// The Data & Privacy group: the opt-in, then the connection details while it is on.
+	/// The Data & Privacy group: both opt-ins, then the connection details while it is on.
 	pub(crate) fn local_api_settings(&mut self, ui: &mut egui::Ui) {
 		design::group(ui, "settings-local-api", |ui| {
 			design::switch(
@@ -64,6 +64,15 @@ impl MessagingUi {
 				Some("settings-local-api-enable-description"),
 				&mut self.local_api,
 			);
+			design::card_divider(ui);
+			ui.add_enabled_ui(self.local_api, |ui| {
+				design::switch(
+					ui,
+					"settings-local-api-control",
+					Some("settings-local-api-control-description"),
+					&mut self.local_api_control,
+				);
+			});
 			design::card_divider(ui);
 			if self.local_api {
 				self.local_api_connection(ui);

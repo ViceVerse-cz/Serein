@@ -2393,9 +2393,12 @@ impl Desktop {
 				model::voice_settings::NoiseSuppression::DeepFilterNet;
 		}
 		#[cfg(feature = "demo")]
-		if demo && std::env::args().any(|arg| arg == "--demo-local-api") {
-			// Serves the fixture to local clients.
-			messaging.local_api = true;
+		if demo {
+			// `--demo-local-api` serves the fixture to local clients; `=control` also lets them
+			// change its voice state.
+			let control = std::env::args().any(|arg| arg == "--demo-local-api=control");
+			messaging.local_api = control || std::env::args().any(|arg| arg == "--demo-local-api");
+			messaging.local_api_control = control;
 		}
 		#[cfg(feature = "demo")]
 		if demo
@@ -5550,8 +5553,56 @@ impl Desktop {
 			}
 		}
 	}
-	/// Carries out the owner's key actions from the settings page.
+	/// Applies the voice changes local API clients asked for, and the owner's key actions.
 	fn drain_local_api(&mut self, ctx: &egui::Context) {
+		let mut applied = false;
+		for _ in 0..32 {
+			let Some(change) = self.local_api.poll() else {
+				break;
+			};
+			// A change queued just before the owner withdrew control, left the call or
+			// switched account is dropped, as is one for a person who has since left.
+			if !(self.messaging.local_api && self.messaging.local_api_control)
+				|| !change.still_applies(&self.state)
+			{
+				continue;
+			}
+			match change.command {
+				local_api::Command::SelfVoice { mute, deaf } => {
+					// The owner's own button is disabled where they may not speak, so an app
+					// cannot unmute there either.
+					let barred = !self.state.demo
+						&& self
+							.state
+							.voice
+							.active
+							.as_ref()
+							.is_some_and(|call| !self.state.can_speak(call.channel));
+					let mute = mute.filter(|mute| *mute || !barred);
+					if mute.is_none() && deaf.is_none() {
+						continue;
+					}
+					applied = true;
+					let (muted, deafened) = self.messaging.apply_local_api_self_voice(mute, deaf);
+					if let Some(command) = self.state.set_call_mute(muted, deafened)
+						&& !self.state.demo
+						&& !self.fixture_only
+					{
+						self.command(command);
+					}
+				}
+				local_api::Command::User { id, volume, mute } => {
+					applied = true;
+					self.messaging
+						.apply_local_api_user(model::Id(id), volume, mute);
+				}
+			}
+		}
+		if applied {
+			// Preferences are otherwise saved by the UI pass, which a window hidden in the
+			// tray does not run; these changes arrive without anyone looking at the window.
+			self.save_app_preferences();
+		}
 		match self.messaging.local_api_request.take() {
 			Some(ui::LocalApiRequest::CopyKey) => {
 				if let Some(key) = self.local_api.key() {
@@ -5647,7 +5698,7 @@ impl Desktop {
 				cache::Outcome::AppPreferencesSaved(result) => {
 					self.app_settings.state.saving = false;
 					self.app_settings.state.failed = result.is_err();
-					// The local API changes preferences while the window may be hidden in the
+					// A local API client can change volumes while the window is hidden in the
 					// tray. One made while this save ran is sent now, not at the next UI pass.
 					if result.is_ok() {
 						self.save_app_preferences();
