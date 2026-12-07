@@ -96,15 +96,15 @@ calls.
 
 ### Package size
 
-`cargo xtask package`, release profile, both builds; the full stack on `758f6fde`. The
+`cargo xtask package`, release profile, both builds; the full stack on `ee3b543a`. The
 compressed size is the whole `dist/` folder zipped by Windows PowerShell 5.1's
 `Compress-Archive -CompressionLevel Optimal`, both the same way.
 
 | | Baseline | Full stack | Delta |
 | --- | --- | --- | --- |
-| `serein.exe` | 115,252,224 B | 115,711,488 B | +459,264 B (+0.40%) |
-| `dist/` payload, 238 files | 120,352,193 B | 120,811,745 B | +459,552 B (+0.38%) |
-| `dist/` zipped | 66,583,637 B | 66,754,130 B | +170,493 B (+0.26%) |
+| `serein.exe` | 115,252,224 B | 115,719,680 B | +467,456 B (+0.41%) |
+| `dist/` payload, 238 files | 120,352,193 B | 120,819,937 B | +467,744 B (+0.39%) |
+| `dist/` zipped | 66,583,637 B | 66,755,909 B | +172,272 B (+0.26%) |
 
 ### Credential store
 
