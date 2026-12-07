@@ -443,6 +443,10 @@ fn probe_av1_inner() -> bool {
 	}
 	if !state.started {
 		if Instant::now() >= deadline {
+			// Cache the failure like the waiting loop does: a later caller must not start the
+			// probe after this one already reported AV1 unavailable.
+			state.result = Some(false);
+			coordinator.completed.notify_all();
 			return false;
 		}
 		state.started = true;
