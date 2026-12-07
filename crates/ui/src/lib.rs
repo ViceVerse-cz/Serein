@@ -1671,6 +1671,7 @@ impl MessagingUi {
 			hide_ignored_messages: self.hide_ignored_messages,
 			hide_chat_server_tags: self.hide_chat_server_tags,
 			spoiler_media_style: self.spoiler_media_style,
+			thin_dark_text: self.thin_dark_text,
 			startup_enabled: self.startup_enabled,
 			startup_minimized: self.startup_minimized,
 			startup_available: self.startup_available,
@@ -5695,12 +5696,17 @@ impl MessagingUi {
 		}
 		self.conversation_shown = None;
 	}
+	/// Gives the saved thin-text choice to the dark style; runs on the sign-in screen too.
+	fn sync_thin_dark_text(&self, ctx: &egui::Context) {
+		if design::set_thin_dark_text(self.thin_dark_text) {
+			design::apply(ctx);
+		}
+	}
+
 	fn show_frame(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
-		if design::set_thin_dark_text(self.thin_dark_text) {
-			design::apply(ui.ctx());
-		}
+		self.sync_thin_dark_text(ui.ctx());
 		rtl::scope(
 			ui.ctx(),
 			state.generation,
@@ -7499,9 +7505,11 @@ mod composer_tests {
 			diagnostics_log_path: Some("local-log".into()),
 			hide_blocked_messages: true,
 			hide_ignored_messages: true,
+			thin_dark_text: true,
 			..Default::default()
 		};
 		ui.clear();
+		assert!(ui.thin_dark_text);
 		assert_eq!(ui.diagnostics_log, diagnostics::Level::Info);
 		assert_eq!(ui.diagnostics_log_path.as_deref(), Some("local-log"));
 		// Account filters are device preferences; clearing one account must not turn them off.

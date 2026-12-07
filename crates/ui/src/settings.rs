@@ -156,7 +156,7 @@ impl Page {
 				"network bypass proxy socks socks5 socks5h http https authentication password goodbyedpi dpi sni fragmentation cloudflare warp doh dns environment system"
 			}
 			Self::Appearance => {
-				"appearance customization font typography import ttf otf primary accent hex window effects transparency blur gradient names cosmetics decorations theme dark light system mode zoom scale layout sidebar width people members member list reset colour color preset"
+				"appearance customization font typography import ttf otf primary accent hex window effects transparency blur gradient names cosmetics decorations theme dark light system mode zoom scale layout sidebar width people members member list reset colour color preset text size thin thinner bold heavy weight rendering"
 			}
 			Self::Chat => {
 				"chat messages media reading animate animated gifs autoplay hide image links spoiler spoilers blur blurred reveal confirm confirmation external browser smooth scrolling scroll speed motion trackpad wheel hidden channels channel list reset emoji emojis nitro fake suggestions autocomplete locked emoticons chat box automatically convert"
@@ -311,6 +311,7 @@ impl MessagingUi {
 	}
 	/// Draws the settings modal over the sign-in screen while it is open.
 	pub fn show_sign_in_settings(&mut self, ctx: &egui::Context, state: &mut State) {
+		self.sync_thin_dark_text(ctx);
 		if !self.settings.open {
 			return;
 		}
