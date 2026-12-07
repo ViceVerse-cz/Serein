@@ -551,7 +551,7 @@ pub(crate) fn show_subset(
 				&ctx,
 				crate::folded_media::Kind::Attachment,
 				message.id,
-				crate::folded_media::Item::Attachment(a.id),
+				|| crate::folded_media::Item::Attachment(a.id),
 			)
 	};
 	let inline_image = |a: &Attachment| a.is_image() && !folded(a);
@@ -669,7 +669,15 @@ pub(crate) fn show_subset(
 			for attachment in group {
 				ui.push_id(("attachment", attachment.id), |ui| {
 					if folded(attachment) {
-						file_card(ui, attachment, download, demo, surface, card_surface);
+						// An unrevealed spoiler keeps its name and download hidden; opening hands
+						// it to the usual spoiler reveal.
+						let concealed = spoiler_reveals.as_deref().is_some_and(|revealed| {
+							crate::embeds::attachment_spoiler(attachment)
+								&& !revealed.contains(&attachment.id)
+						});
+						if !concealed {
+							file_card(ui, attachment, download, demo, surface, card_surface);
+						}
 						let open = crate::folded_media::open_button(
 							ui,
 							message.id,

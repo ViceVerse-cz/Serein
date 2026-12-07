@@ -2328,7 +2328,7 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 reading-chat-reading-settings-blur-spoiler-media = Rozmazat média se spoilerem
 reading-chat-reading-settings-blur-spoiler-media-description = Zobrazit obrázky a videa označená jako spoiler jako rozmazané náhledy místo tlačítka pro odkrytí.
 reading-chat-reading-settings-show-link-previews = Zobrazovat náhledy odkazů
-reading-chat-reading-settings-show-link-previews-description = Zobrazovat karty pro odkazované stránky. Když je vypnuto, každý odkaz má řádek a náhled se načte až po jeho otevření.
+reading-chat-reading-settings-show-link-previews-description = Zobrazovat karty pro odkazované stránky. Když je vypnuto, každý odkaz s náhledem má řádek a náhled se načte až po jeho otevření.
 reading-chat-reading-settings-show-linked-media = Zobrazovat média odeslaná jako odkaz
 reading-chat-reading-settings-show-linked-media-description = Zobrazovat obrázky, GIFy, videa a zvuk odeslané jako odkaz. Když je vypnuto, nic se nestahuje, dokud je neotevřete.
 reading-chat-reading-settings-show-attachment-media = Zobrazovat nahrané obrázky a videa

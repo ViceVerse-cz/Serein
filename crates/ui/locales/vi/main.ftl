@@ -2379,7 +2379,7 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 reading-chat-reading-settings-blur-spoiler-media = Làm mờ ảnh và video ẩn
 reading-chat-reading-settings-blur-spoiler-media-description = Hiển thị ảnh và video đánh dấu spoiler dưới dạng bản xem trước bị làm mờ thay vì nút hiện.
 reading-chat-reading-settings-show-link-previews = Hiển thị bản xem trước liên kết
-reading-chat-reading-settings-show-link-previews-description = Hiển thị thẻ cho các trang được liên kết. Khi tắt, mỗi liên kết hiện một dòng và chỉ tải bản xem trước khi bạn mở.
+reading-chat-reading-settings-show-link-previews-description = Hiển thị thẻ cho các trang được liên kết. Khi tắt, mỗi liên kết có bản xem trước hiện một dòng và chỉ tải bản xem trước khi bạn mở.
 reading-chat-reading-settings-show-linked-media = Hiển thị phương tiện gửi dưới dạng liên kết
 reading-chat-reading-settings-show-linked-media-description = Hiển thị ảnh, GIF, video và âm thanh gửi dưới dạng liên kết. Khi tắt, không tải gì cho đến khi bạn mở.
 reading-chat-reading-settings-show-attachment-media = Hiển thị ảnh và video đã tải lên

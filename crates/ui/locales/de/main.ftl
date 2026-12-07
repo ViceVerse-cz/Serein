@@ -2318,7 +2318,7 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 reading-chat-reading-settings-blur-spoiler-media = Spoiler-Medien weichzeichnen
 reading-chat-reading-settings-blur-spoiler-media-description = Als Spoiler markierte Bilder und Videos als weichgezeichnete Vorschau statt einer Schaltfläche anzeigen.
 reading-chat-reading-settings-show-link-previews = Linkvorschauen anzeigen
-reading-chat-reading-settings-show-link-previews-description = Karten für verlinkte Seiten anzeigen. Wenn aus, erhält jeder Link eine Zeile, deren Vorschau erst beim Öffnen geladen wird.
+reading-chat-reading-settings-show-link-previews-description = Karten für verlinkte Seiten anzeigen. Wenn aus, erhält jeder Link mit Vorschau eine Zeile, deren Vorschau erst beim Öffnen geladen wird.
 reading-chat-reading-settings-show-linked-media = Als Link gepostete Medien anzeigen
 reading-chat-reading-settings-show-linked-media-description = Bilder, GIFs, Videos und Audiodateien anzeigen, die als Link gepostet wurden. Wenn aus, wird nichts heruntergeladen, bis Sie sie öffnen.
 reading-chat-reading-settings-show-attachment-media = Hochgeladene Bilder und Videos anzeigen

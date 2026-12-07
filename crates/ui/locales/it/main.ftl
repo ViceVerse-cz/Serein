@@ -2318,7 +2318,7 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 reading-chat-reading-settings-blur-spoiler-media = Sfoca i contenuti multimediali con spoiler
 reading-chat-reading-settings-blur-spoiler-media-description = Mostra immagini e video contrassegnati come spoiler come anteprime sfocate invece di un pulsante.
 reading-chat-reading-settings-show-link-previews = Mostra anteprime dei link
-reading-chat-reading-settings-show-link-previews-description = Mostra schede per le pagine collegate. Se disattivato, ogni link mostra una riga che carica l’anteprima solo quando la apri.
+reading-chat-reading-settings-show-link-previews-description = Mostra schede per le pagine collegate. Se disattivato, ogni link con anteprima mostra una riga che la carica solo quando la apri.
 reading-chat-reading-settings-show-linked-media = Mostra contenuti multimediali pubblicati come link
 reading-chat-reading-settings-show-linked-media-description = Mostra immagini, GIF, video e audio pubblicati come link. Se disattivato, non viene scaricato nulla finché non li apri.
 reading-chat-reading-settings-show-attachment-media = Mostra immagini e video caricati

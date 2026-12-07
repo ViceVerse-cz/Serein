@@ -2340,7 +2340,7 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 reading-chat-reading-settings-blur-spoiler-media = 模糊显示剧透媒体
 reading-chat-reading-settings-blur-spoiler-media-description = 将标记为剧透的图片和视频显示为模糊预览，而不是隐藏在显示按钮后。
 reading-chat-reading-settings-show-link-previews = 显示链接预览
-reading-chat-reading-settings-show-link-previews-description = 为链接的页面显示卡片。关闭后，每个链接显示为一行，只有在你打开时才加载预览。
+reading-chat-reading-settings-show-link-previews-description = 为链接的页面显示卡片。关闭后，每个有预览的链接显示为一行，只有在你打开时才加载预览。
 reading-chat-reading-settings-show-linked-media = 显示以链接发布的媒体
 reading-chat-reading-settings-show-linked-media-description = 显示以链接发布的图片、GIF、视频和音频。关闭后，在你打开之前不会下载任何内容。
 reading-chat-reading-settings-show-attachment-media = 显示上传的图片和视频

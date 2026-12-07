@@ -2318,7 +2318,7 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 reading-chat-reading-settings-blur-spoiler-media = Flouter les médias sous spoiler
 reading-chat-reading-settings-blur-spoiler-media-description = Afficher les images et vidéos marquées comme spoiler en aperçu flouté au lieu d’un bouton.
 reading-chat-reading-settings-show-link-previews = Afficher les aperçus de liens
-reading-chat-reading-settings-show-link-previews-description = Afficher une carte pour les pages liées. Désactivé, chaque lien affiche une ligne dont l’aperçu ne se charge que si vous l’ouvrez.
+reading-chat-reading-settings-show-link-previews-description = Afficher une carte pour les pages liées. Désactivé, chaque lien qui a un aperçu affiche une ligne, et l’aperçu ne se charge que si vous l’ouvrez.
 reading-chat-reading-settings-show-linked-media = Afficher les médias postés en lien
 reading-chat-reading-settings-show-linked-media-description = Afficher les images, GIF, vidéos et fichiers audio postés sous forme de lien. Désactivé, rien n’est téléchargé tant que vous ne les ouvrez pas.
 reading-chat-reading-settings-show-attachment-media = Afficher les images et vidéos envoyées

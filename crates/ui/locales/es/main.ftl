@@ -2318,7 +2318,7 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 reading-chat-reading-settings-blur-spoiler-media = Desenfocar archivos multimedia con spoiler
 reading-chat-reading-settings-blur-spoiler-media-description = Mostrar imágenes y videos marcados como spoiler con vista previa desenfocada en lugar de un botón.
 reading-chat-reading-settings-show-link-previews = Mostrar vistas previas de enlaces
-reading-chat-reading-settings-show-link-previews-description = Mostrar tarjetas para las páginas enlazadas. Si está desactivado, cada enlace muestra una fila que carga su vista previa solo al abrirla.
+reading-chat-reading-settings-show-link-previews-description = Mostrar tarjetas para las páginas enlazadas. Si está desactivado, cada enlace con vista previa muestra una fila que la carga solo al abrirla.
 reading-chat-reading-settings-show-linked-media = Mostrar multimedia publicada como enlace
 reading-chat-reading-settings-show-linked-media-description = Mostrar imágenes, GIF, videos y audio publicados como enlace. Si está desactivado, no se descarga nada hasta que lo abras.
 reading-chat-reading-settings-show-attachment-media = Mostrar imágenes y videos subidos

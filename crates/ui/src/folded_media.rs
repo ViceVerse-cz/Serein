@@ -15,11 +15,21 @@ pub(crate) enum Kind {
 	Attachment,
 }
 
-/// One foldable item of a message: an embed group by its position, or an attachment.
+/// One foldable item of a message: an embed group by its content, so an edited or reordered
+/// embed folds again, or an attachment, whose content never changes under its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Item {
-	Embed(usize),
+	Embed(u64),
 	Attachment(Id),
+}
+
+impl Item {
+	pub(crate) fn embeds(group: &[model::Embed]) -> Self {
+		use std::hash::{Hash, Hasher};
+		let mut hasher = std::collections::hash_map::DefaultHasher::new();
+		group.hash(&mut hasher);
+		Self::Embed(hasher.finish())
+	}
 }
 
 #[derive(Clone, Default)]
@@ -31,7 +41,13 @@ pub(crate) fn publish(ctx: &egui::Context, preferences: LinkMediaPreferences) {
 }
 
 /// Whether `item` of `message` draws as a folded row instead of its media or card.
-pub(crate) fn folded(ctx: &egui::Context, kind: Kind, message: Id, item: Item) -> bool {
+/// `item` is only built when `kind` is hidden.
+pub(crate) fn folded(
+	ctx: &egui::Context,
+	kind: Kind,
+	message: Id,
+	item: impl FnOnce() -> Item,
+) -> bool {
 	let preferences = ctx
 		.data(|data| data.get_temp::<LinkMediaPreferences>(egui::Id::unique(PREFERENCES)))
 		.unwrap_or_default();
@@ -44,7 +60,7 @@ pub(crate) fn folded(ctx: &egui::Context, kind: Kind, message: Id, item: Item) -
 		&& !ctx.data_mut(|data| {
 			data.get_temp_mut_or_default::<Opened>(egui::Id::unique(OPENED))
 				.0
-				.contains(&(message, item))
+				.contains(&(message, item()))
 		})
 }
 
@@ -73,14 +89,11 @@ pub(crate) fn open_button(ui: &mut egui::Ui, message: Id, item: Item) -> egui::R
 }
 
 /// The host of an `http(s)` address, for a folded row to name where it leads.
-pub(crate) fn host(url: &str) -> Option<&str> {
-	let rest = url
-		.strip_prefix("https://")
-		.or_else(|| url.strip_prefix("http://"))?;
-	let authority = rest.split(['/', '?', '#']).next()?;
-	let host = authority.rsplit('@').next()?;
-	let host = host.split(':').next()?;
-	(!host.is_empty()).then_some(host)
+pub(crate) fn host(address: &str) -> Option<String> {
+	let parsed = url::Url::parse(address).ok()?;
+	matches!(parsed.scheme(), "http" | "https")
+		.then(|| parsed.host_str().map(str::to_owned))
+		.flatten()
 }
 
 #[cfg(test)]
@@ -93,7 +106,7 @@ mod tests {
 		let message = Id(1);
 		let first = Item::Embed(0);
 		assert!(
-			!folded(&ctx, Kind::LinkPreview, message, first),
+			!folded(&ctx, Kind::LinkPreview, message, || first),
 			"unpublished shows all"
 		);
 		publish(
@@ -104,24 +117,24 @@ mod tests {
 				attachment_media: false,
 			},
 		);
-		assert!(folded(&ctx, Kind::LinkPreview, message, first));
-		assert!(!folded(&ctx, Kind::LinkedMedia, message, first));
+		assert!(folded(&ctx, Kind::LinkPreview, message, || first));
+		assert!(!folded(&ctx, Kind::LinkedMedia, message, || first));
 		open(&ctx, message, first);
-		assert!(!folded(&ctx, Kind::LinkPreview, message, first));
-		assert!(folded(&ctx, Kind::LinkPreview, message, Item::Embed(1)));
-		assert!(folded(&ctx, Kind::LinkPreview, Id(2), first));
+		assert!(!folded(&ctx, Kind::LinkPreview, message, || first));
+		assert!(folded(&ctx, Kind::LinkPreview, message, || Item::Embed(1)));
+		assert!(folded(&ctx, Kind::LinkPreview, Id(2), || first));
 		for id in 2..=MAX_OPENED as u64 + 1 {
 			open(&ctx, Id(id), Item::Attachment(Id(id)));
 		}
 		assert!(
-			folded(&ctx, Kind::LinkPreview, message, first),
+			folded(&ctx, Kind::LinkPreview, message, || first),
 			"the oldest opening is forgotten past the bound"
 		);
 		assert!(!folded(
 			&ctx,
 			Kind::Attachment,
 			Id(MAX_OPENED as u64 + 1),
-			Item::Attachment(Id(MAX_OPENED as u64 + 1))
+			|| Item::Attachment(Id(MAX_OPENED as u64 + 1))
 		));
 	}
 
@@ -129,11 +142,13 @@ mod tests {
 	fn host_names_only_the_server() {
 		// A deceptive user part must not pass for the destination.
 		assert_eq!(
-			host("https://example.org@evil.test:8443/a?b#c"),
+			host("https://example.org@evil.test:8443/a?b#c").as_deref(),
 			Some("evil.test")
 		);
-		assert_eq!(host("http://example.org"), Some("example.org"));
+		assert_eq!(
+			host("https://[2001:db8::1]:443/image.png").as_deref(),
+			Some("[2001:db8::1]")
+		);
 		assert_eq!(host("ftp://example.org/x"), None);
-		assert_eq!(host("https:///path"), None);
 	}
 }

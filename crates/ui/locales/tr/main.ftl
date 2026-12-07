@@ -2319,7 +2319,7 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 reading-chat-reading-settings-blur-spoiler-media = Spoiler medyalarını bulanıklaştır
 reading-chat-reading-settings-blur-spoiler-media-description = Spoiler olarak işaretlenen görsel ve videoları düğme yerine bulanık önizleme olarak gösterir.
 reading-chat-reading-settings-show-link-previews = Bağlantı önizlemelerini göster
-reading-chat-reading-settings-show-link-previews-description = Bağlantı verilen sayfalar için kart gösterir. Kapalıyken her bağlantı bir satır olarak görünür ve önizleme yalnızca açtığınızda yüklenir.
+reading-chat-reading-settings-show-link-previews-description = Bağlantı verilen sayfalar için kart gösterir. Kapalıyken önizlemesi olan her bağlantı bir satır olarak görünür ve önizleme yalnızca açtığınızda yüklenir.
 reading-chat-reading-settings-show-linked-media = Bağlantı olarak paylaşılan medyayı göster
 reading-chat-reading-settings-show-linked-media-description = Bağlantı olarak paylaşılan görselleri, GIF'leri, videoları ve sesleri gösterir. Kapalıyken siz açana kadar hiçbir şey indirilmez.
 reading-chat-reading-settings-show-attachment-media = Yüklenen görselleri ve videoları göster

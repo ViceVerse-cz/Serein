@@ -2346,7 +2346,7 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 reading-chat-reading-settings-blur-spoiler-media = Размывать медиа со спойлером
 reading-chat-reading-settings-blur-spoiler-media-description = Показывать изображения и видео со спойлером как размытый предпросмотр вместо кнопки показа.
 reading-chat-reading-settings-show-link-previews = Показывать превью ссылок
-reading-chat-reading-settings-show-link-previews-description = Показывать карточки для страниц по ссылкам. Если выключено, у каждой ссылки будет строка, а превью загрузится, только когда вы его откроете.
+reading-chat-reading-settings-show-link-previews-description = Показывать карточки для страниц по ссылкам. Если выключено, у каждой ссылки с превью будет строка, а превью загрузится, только когда вы его откроете.
 reading-chat-reading-settings-show-linked-media = Показывать медиа, отправленные ссылкой
 reading-chat-reading-settings-show-linked-media-description = Показывать изображения, GIF, видео и аудио, отправленные ссылкой. Если выключено, ничего не загружается, пока вы их не откроете.
 reading-chat-reading-settings-show-attachment-media = Показывать загруженные изображения и видео

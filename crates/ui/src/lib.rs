@@ -5859,6 +5859,8 @@ impl MessagingUi {
 		self.extensions.begin_theme_editor_frame();
 		if self.settings.open {
 			self.show_settings(&ctx, state, &mut commands);
+			// Messages drawn after settings this frame must not load what a switch just hid.
+			folded_media::publish(&ctx, self.link_media);
 			if self.extensions.previewing_theme() {
 				self.settings.open = false;
 			}
