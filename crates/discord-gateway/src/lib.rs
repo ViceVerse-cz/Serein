@@ -4913,5 +4913,8 @@ mod member_tests {
 #[cfg(debug_assertions)]
 pub use member_search::debug_check as debug_member_search_check;
 
+/// A voice state update that follows the last one sent within this window is held back to
+/// its end and combined with any others.
+pub use voice::STATE_COALESCE as VOICE_STATE_COALESCE;
 #[cfg(debug_assertions)]
 pub use voice::debug_voice_state_retry_check;

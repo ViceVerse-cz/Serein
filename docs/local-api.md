@@ -264,8 +264,9 @@ connection closes.
 
 `scope` names the account and the room this state describes. Treat it as opaque text: it
 changes whenever the owner signs in or out, joins, leaves or is moved to another room,
-and a [voice change](#voice-control) has to repeat it. A new scope always arrives as a
-`state` event, also when the room is the same one joined again or moved back to.
+and a [voice change](#voice-control) has to repeat it. The newest scope always arrives as
+a `state` event, also when the room is the same one joined again or moved back to; a
+client that reads slowly may miss the ones in between, as described below.
 
 `mute` and `deaf` are the owner's own choice; deafened always reads as muted. A mute or
 deafen a server moderator applied to the owner, and the owner sitting in a Stage
@@ -328,8 +329,11 @@ which microphone is used or the microphone permission.
 In a call, an unmute or undeafen is carried out only together with the message that
 tells Discord. If that message cannot go out right away, the request is ignored: nothing
 is kept to open the microphone later. That is the case while Serein has lost its
-connection to Discord, and when an app has used up the pace described below. The `voice`
-state then keeps reading muted, and the app may ask again.
+connection to Discord, when an app has used up the pace described below, and for a
+quarter of a second after Serein last sent Discord anything about the call, for the
+owner or an app: a voice state that follows another that closely is held back and
+combined with the next. The `voice` state then keeps reading muted, and the app may ask
+again.
 
 A mute or deafen always closes the microphone or the speakers on this computer at once,
 also while the connection to Discord is away (the call's audio can keep running then),

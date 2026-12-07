@@ -995,6 +995,17 @@ mod tests {
 		assert!(settings.save(Some(&cache), 0));
 		settings.saved(true);
 		assert_eq!(settings.local_api_behind(), None);
+		// So is the voice-control switch: a failed save of it is repeated like the others.
+		settings.current.local_api_control = true;
+		settings.state.dirty = true;
+		assert!(settings.save(Some(&cache), 0));
+		settings.saved(false);
+		let id = "b".repeat(16);
+		assert_eq!(settings.local_api_behind(), Some((false, id.as_str())));
+		settings.state.dirty = true;
+		assert!(settings.save(Some(&cache), 0));
+		settings.saved(true);
+		assert_eq!(settings.local_api_behind(), None);
 	}
 
 	#[test]

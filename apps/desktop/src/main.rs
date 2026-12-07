@@ -1202,6 +1202,8 @@ struct Desktop {
 	/// A local API client changed the call's mute or deafen and Discord is still to be told.
 	local_api_voice_untold: bool,
 	local_api_voice_budget: local_api::Budget,
+	/// When a voice command was last handed to the transport.
+	voice_sent: Option<std::time::Instant>,
 	runtime: tokio::runtime::Runtime,
 	store: Option<credentials::Store>,
 	cache: Option<cache::Cache>,
@@ -2946,6 +2948,7 @@ impl Desktop {
 			local_api_withdrawn: false,
 			local_api_voice_untold: false,
 			local_api_voice_budget: local_api::Budget::new(std::time::Instant::now()),
+			voice_sent: None,
 			runtime,
 			store,
 			cache,
@@ -5378,8 +5381,11 @@ impl Desktop {
 			return;
 		}
 		if let Some(connection) = &self.connection {
-			if let Err(error) = connection.commands.try_send(command) {
-				self.state.command_rejected(error.into_inner());
+			let voice = matches!(command, Command::Voice(_));
+			match connection.commands.try_send(command) {
+				Ok(()) if voice => self.voice_sent = Some(std::time::Instant::now()),
+				Ok(()) => {}
+				Err(error) => self.state.command_rejected(error.into_inner()),
 			}
 		} else {
 			self.state.command_rejected(command);
@@ -5582,6 +5588,14 @@ impl Desktop {
 		// Whether this pass may open the microphone or the speakers of a live call.
 		let mut opening = None;
 		let now = std::time::Instant::now();
+		// It also has to go out at once: the transport takes it, and the Gateway does not hold
+		// it back to combine it with an update it sent a moment before. A held-back update
+		// goes out at most one window after the command before it, so twice that since the
+		// last voice command, whoever sent it, is enough.
+		let prompt = self.command_room()
+			&& self.voice_sent.is_none_or(|at| {
+				now.saturating_duration_since(at) >= discord_gateway::VOICE_STATE_COALESCE * 2
+			});
 		for _ in 0..32 {
 			let Some(change) = self.local_api.poll() else {
 				break;
@@ -5597,8 +5611,10 @@ impl Desktop {
 				local_api::Command::SelfVoice { mute, deaf } => {
 					// An opening is taken only if Discord can be told of it in this pass, which
 					// costs one place in the pace: asked at most once a pass.
-					let told =
-						|| *opening.get_or_insert_with(|| self.local_api_voice_budget.take(now));
+					let told = || {
+						*opening
+							.get_or_insert_with(|| prompt && self.local_api_voice_budget.take(now))
+					};
 					let (mute, deaf) = local_api::admit(&self.state, (mute, deaf), told);
 					if mute.is_none() && deaf.is_none() {
 						continue;
@@ -5636,6 +5652,13 @@ impl Desktop {
 			self.save_app_preferences();
 		}
 	}
+	/// Whether the transport's queue has a place for a command, or none is needed offline.
+	/// Only this thread fills it, so a place seen here is still there when this pass sends.
+	fn command_room(&self) -> bool {
+		self.state.demo
+			|| self.fixture_only
+			|| (self.connection.as_ref()).is_some_and(|c| c.commands.capacity() > 0)
+	}
 	/// Puts the owner's mute and deafen as they stand into the call and tells Discord, as
 	/// their own button does.
 	fn send_call_mute(&mut self) {
@@ -5660,6 +5683,7 @@ impl Desktop {
 			return;
 		}
 		if local_api::call_untold(&self.state)
+			|| !self.command_room()
 			|| !self.local_api_voice_budget.take(std::time::Instant::now())
 		{
 			ctx.request_repaint_after(local_api::Budget::REFILL);
@@ -5713,7 +5737,7 @@ impl Desktop {
 		// A reset the store refused holds across a restart once the disk names no key. Other
 		// preference saves failing later do not undo that.
 		self.messaging.local_api_revocation_unsaved = key == ui::LocalApiKey::Stale
-			&& (saved.local_api_on_disk.as_ref()).is_some_and(|(_, id)| !id.is_empty());
+			&& (saved.local_api_on_disk.as_ref()).is_some_and(|(_, id, _)| !id.is_empty());
 		let behind = saved.local_api_behind().map(|(on, id)| (on, id.to_owned()));
 		let Some((on_disk, id_on_disk)) = behind else {
 			self.local_api_retry = None;
@@ -6957,7 +6981,7 @@ impl eframe::App for Desktop {
 		if !self.fixture_only
 			&& !self.state.demo
 			&& !self.messaging.local_api
-			&& let Some((true, on_disk)) = &self.app_settings.local_api_on_disk
+			&& let Some((true, on_disk, _)) = &self.app_settings.local_api_on_disk
 		{
 			let named = Some(self.app_settings.current.local_api_key_id.as_str())
 				.filter(|id| self.app_settings.loaded && !id.is_empty());

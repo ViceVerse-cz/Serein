@@ -8,11 +8,12 @@ pub struct Settings {
 	pub current: AppPreferences,
 	pub loaded: bool,
 	pub state: crate::toggle_setting::Settings,
-	/// The local API switch and key ID that are on disk: read at launch, then replaced by
-	/// each save that succeeded. `None` when the preferences could not be read.
-	pub local_api_on_disk: Option<(bool, String)>,
-	/// The same two values in the save now under way.
-	pub local_api_sent: Option<(bool, String)>,
+	/// The local API switch, key ID and voice-control switch that are on disk: read at
+	/// launch, then replaced by each save that succeeded. `None` when the preferences could
+	/// not be read.
+	pub local_api_on_disk: Option<(bool, String, bool)>,
+	/// The same values in the save now under way.
+	pub local_api_sent: Option<(bool, String, bool)>,
 }
 
 impl Settings {
@@ -26,21 +27,24 @@ impl Settings {
 		settings.local_api_on_disk = settings.loaded.then(|| settings.local_api());
 		settings
 	}
-	fn local_api(&self) -> (bool, String) {
+	fn local_api(&self) -> (bool, String, bool) {
 		(
 			self.current.local_api,
 			self.current.local_api_key_id.clone(),
+			self.current.local_api_control,
 		)
 	}
-	/// The local API switch and key ID on disk, when they are not what is in force. A
-	/// stored key is loaded at launch only if the disk says the API is on and names it, so
-	/// the local API keeps trying until these agree.
+	/// The local API switch and key ID on disk, when they or the voice-control switch are
+	/// not what is in force. A stored key is loaded at launch only if the disk says the API
+	/// is on and names it, and voice control comes back as the disk has it, so the local API
+	/// keeps trying until these agree.
 	pub fn local_api_behind(&self) -> Option<(bool, &str)> {
-		let (on, id) = self.local_api_on_disk.as_ref()?;
-		((*on, id.as_str())
+		let (on, id, control) = self.local_api_on_disk.as_ref()?;
+		((*on, id.as_str(), *control)
 			!= (
 				self.current.local_api,
 				self.current.local_api_key_id.as_str(),
+				self.current.local_api_control,
 			))
 			.then_some((*on, id.as_str()))
 	}

@@ -17,7 +17,7 @@ use tokio_tungstenite::tungstenite::Message as Frame;
 use zeroize::Zeroizing;
 
 /// Rapid mute/deafen toggles inside this window collapse into one voice state update.
-const STATE_COALESCE: Duration = Duration::from_millis(120);
+pub const STATE_COALESCE: Duration = Duration::from_millis(120);
 
 struct StreamAttempt {
 	channel: Id,

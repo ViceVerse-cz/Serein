@@ -1904,34 +1904,45 @@ mod tests {
 	async fn control_is_a_second_opt_in_and_reaches_only_call_members() {
 		let mut rig = Rig::new(room());
 		let mut client = rig.signed_in().await;
-		let seen = Scope {
-			generation: 3,
-			call: Some((1, 50, 0)),
-		};
-		// Echoes the scope of the room the client saw, unless the request names one itself.
-		let mut ask = async |method: &str, mut params: Value| {
+		// The scope a client repeats is the one the protocol gave it.
+		async fn scope(client: &mut tokio::io::DuplexStream) -> Value {
+			write(client, json!({ "op": "get", "id": 1, "topics": ["voice"] })).await;
+			let scope = read(client).await["data"]["voice"]["scope"].clone();
+			assert!(scope.is_string(), "every voice state carries its scope");
+			scope
+		}
+		// Repeats `seen`, unless the request names a scope itself.
+		async fn ask(
+			client: &mut tokio::io::DuplexStream,
+			seen: &Value,
+			method: &str,
+			mut params: Value,
+		) -> String {
 			if let Some(fields) = params.as_object_mut() {
-				fields.entry("scope").or_insert(seen.token().into());
+				fields.entry("scope").or_insert(seen.clone());
 			}
 			write(
-				&mut client,
+				client,
 				json!({ "op": "call", "method": method, "params": params }),
 			)
 			.await;
-			let answer = read(&mut client).await;
+			let answer = read(client).await;
 			answer["error"].as_str().unwrap_or("ok").to_owned()
-		};
+		}
 
+		let seen = scope(&mut client).await;
+		let mute = json!({ "mute": true });
 		assert_eq!(
-			ask("voice.set_self", json!({ "mute": true })).await,
+			ask(&mut client, &seen, "voice.set_self", mute.clone()).await,
 			"forbidden"
 		);
 		assert!(rig.commands.try_recv().is_err());
 
 		let mut allowed = room();
-		(allowed.control, allowed.scope) = (true, seen);
+		allowed.control = true;
 		rig.snapshots.send_replace(Arc::new(allowed.clone()));
-		assert_eq!(ask("voice.set_self", json!({ "mute": true })).await, "ok");
+		let seen = scope(&mut client).await;
+		assert_eq!(ask(&mut client, &seen, "voice.set_self", mute).await, "ok");
 		assert_eq!(
 			rig.commands.try_recv().unwrap().command,
 			Command::SelfVoice {
@@ -1941,7 +1952,7 @@ mod tests {
 		);
 		// A dial past the end of the slider is clamped rather than refused.
 		let loud = json!({ "user_id": "20", "volume": 250.4 });
-		assert_eq!(ask("voice.set_user", loud).await, "ok");
+		assert_eq!(ask(&mut client, &seen, "voice.set_user", loud).await, "ok");
 		assert_eq!(
 			rig.commands.try_recv().unwrap().command,
 			Command::User {
@@ -1962,9 +1973,15 @@ mod tests {
 				"bad_request",
 			),
 		] {
-			assert_eq!(ask("voice.set_user", params).await, error);
+			assert_eq!(
+				ask(&mut client, &seen, "voice.set_user", params).await,
+				error
+			);
 		}
-		assert_eq!(ask("voice.kick", Value::Null).await, "unknown_method");
+		assert_eq!(
+			ask(&mut client, &seen, "voice.kick", Value::Null).await,
+			"unknown_method"
+		);
 		assert!(rig.commands.try_recv().is_err());
 
 		// The owner is moved to another room in the same call. The server's newest view is
@@ -1972,23 +1989,33 @@ mod tests {
 		// unmuting the owner there.
 		let mut moved = allowed;
 		(moved.channel_id, moved.scope.call) = (51, Some((1, 51, 1)));
-		let there = moved.scope.token();
 		rig.snapshots.send_replace(Arc::new(moved));
+		let unmute = json!({ "mute": false });
 		assert_eq!(
-			ask("voice.set_self", json!({ "mute": false })).await,
+			ask(&mut client, &seen, "voice.set_self", unmute.clone()).await,
 			"stale"
 		);
 		assert!(rig.commands.try_recv().is_err());
-		let unmute = json!({ "mute": false, "scope": there });
-		assert_eq!(ask("voice.set_self", unmute).await, "ok");
+		let there = scope(&mut client).await;
+		assert_ne!(there, seen);
+		assert_eq!(
+			ask(&mut client, &there, "voice.set_self", unmute).await,
+			"ok"
+		);
 		assert!(rig.commands.try_recv().is_ok());
 
 		// The queue is bounded: with nothing draining it, one change too many is refused.
-		let deafen = json!({ "deaf": true, "scope": there });
+		let deafen = json!({ "deaf": true });
 		for _ in 0..4 {
-			assert_eq!(ask("voice.set_self", deafen.clone()).await, "ok");
+			assert_eq!(
+				ask(&mut client, &there, "voice.set_self", deafen.clone()).await,
+				"ok"
+			);
 		}
-		assert_eq!(ask("voice.set_self", deafen).await, "busy");
+		assert_eq!(
+			ask(&mut client, &there, "voice.set_self", deafen).await,
+			"busy"
+		);
 	}
 
 	#[tokio::test]
