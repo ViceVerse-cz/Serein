@@ -39,6 +39,12 @@ impl KeyChord {
 			&& self.key.bytes().all(|byte| byte.is_ascii_alphanumeric())
 			&& self.modifiers & !(PRIMARY | SHIFT | ALT | CTRL) == 0
 	}
+
+	/// Valid as saved, and usable for `action`. An empty chord is an unassigned row.
+	fn is_usable(&self, action: KeybindAction) -> bool {
+		let unassigned = self.key.is_empty() && self.modifiers == 0;
+		(self.is_valid() || unassigned) && !(action.reserves_tab() && self.key == "Tab")
+	}
 }
 
 /// Mouse buttons a binding may use. Left and right click stay reserved for ordinary pointing.
@@ -503,19 +509,31 @@ impl Keybinds {
 	}
 
 	pub fn is_valid(&self) -> bool {
-		let usable = |action: KeybindAction, chord: &KeyChord| {
-			// An unassigned row, or one the user added but has not recorded yet, is valid.
-			(chord.is_valid() || (chord.key.is_empty() && chord.modifiers == 0))
-				&& !(action.reserves_tab() && chord.key == "Tab")
-		};
 		KeybindAction::ALL
 			.into_iter()
-			.all(|action| usable(action, self.chord(action)))
+			.all(|action| self.chord(action).is_usable(action))
 			&& self.custom.len() <= MAX_CUSTOM_BINDINGS
 			&& self
 				.custom
 				.iter()
-				.all(|binding| usable(binding.action, &binding.chord))
+				.all(|binding| binding.chord.is_usable(binding.action))
+	}
+
+	/// Makes a loaded preference valid by unassigning rows the user cannot use, such as a
+	/// legacy `Tab` newline, instead of rejecting every other saved setting with it.
+	pub fn repaired(mut self) -> Self {
+		for binding in &mut self.custom {
+			if !binding.chord.is_usable(binding.action) {
+				binding.chord = KeyChord::new("", 0);
+			}
+		}
+		for action in KeybindAction::ALL {
+			let chord = self.chord_mut(action);
+			if !chord.is_usable(action) {
+				*chord = KeyChord::new("", 0);
+			}
+		}
+		self
 	}
 }
 
@@ -603,5 +621,39 @@ mod tests {
 		assert!(!bindings.is_valid());
 		bindings.insert_new_line = KeyChord::new("Enter", SHIFT);
 		assert!(bindings.is_valid());
+	}
+
+	#[test]
+	fn repair_unassigns_only_unusable_rows() {
+		let bindings = Keybinds {
+			insert_new_line: KeyChord::new("Tab", 0),
+			switch_conversation: KeyChord::new("K", PRIMARY),
+			custom: vec![
+				CustomBinding {
+					action: KeybindAction::InsertNewLine,
+					chord: KeyChord::new("Tab", 0),
+				},
+				CustomBinding {
+					action: KeybindAction::ShowShortcuts,
+					chord: KeyChord::new("Tab", 0),
+				},
+				CustomBinding {
+					action: KeybindAction::Bold,
+					chord: KeyChord::new("", 0),
+				},
+			],
+			..Default::default()
+		};
+		let repaired = bindings.repaired();
+		assert!(repaired.is_valid());
+		assert!(repaired.insert_new_line.key.is_empty());
+		assert_eq!(repaired.switch_conversation, KeyChord::new("K", PRIMARY));
+		// Every row stays; Tab stays for actions that do not reserve it, and an unrecorded
+		// row is untouched.
+		assert_eq!(repaired.custom.len(), 3);
+		assert_eq!(repaired.custom[0].chord, KeyChord::new("", 0));
+		assert_eq!(repaired.custom[1].action, KeybindAction::ShowShortcuts);
+		assert_eq!(repaired.custom[1].chord, KeyChord::new("Tab", 0));
+		assert_eq!(repaired.custom[2].chord, KeyChord::new("", 0));
 	}
 }

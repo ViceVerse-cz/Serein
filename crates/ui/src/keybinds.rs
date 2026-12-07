@@ -668,10 +668,12 @@ fn custom_row(
 							);
 						}
 					});
-				// A lone side modifier only works on voice actions.
+				// A lone side modifier only works on voice actions, and Tab only where focus
+				// does not take it first.
 				let binding = &mut bindings.custom[index];
-				if !binding.action.is_global()
-					&& model::keybinds::is_side_modifier(&binding.chord.key)
+				if (!binding.action.is_global()
+					&& model::keybinds::is_side_modifier(&binding.chord.key))
+					|| (binding.action.reserves_tab() && binding.chord.key == "Tab")
 				{
 					binding.chord = KeyChord::new("", 0);
 				}
@@ -839,49 +841,46 @@ pub(crate) fn rewrite_newline_shortcuts(input: &mut InputState, bindings: &Keybi
 				return false;
 			}
 		}
-
 		// egui-winit appends a printable Event::Text immediately after Event::Key in the same
 		// on_keyboard_input branch; only that adjacent, possible companion text is suppressed.
-		let (matched, suppress_companion) = match event {
-			Event::Key {
-				key,
-				pressed: true,
-				repeat,
-				modifiers,
-				..
-			} => {
-				let bound = bindings.chords(KeybindAction::InsertNewLine).any(|chord| {
-					chord.modifiers == modifier_bits(*modifiers)
-						&& key_name_to_egui(&chord.key) == Some(*key)
-				});
-				let companion = bound
-					&& key_can_generate_text(*key)
+		if let Event::Key {
+			key,
+			pressed: true,
+			repeat,
+			modifiers,
+			..
+		} = event
+		{
+			let bound = bindings.chords(KeybindAction::InsertNewLine).any(|chord| {
+				chord.modifiers == modifier_bits(*modifiers)
+					&& key_name_to_egui(&chord.key) == Some(*key)
+			});
+			if bound {
+				suppress_text = key_can_generate_text(*key)
 					&& !modifiers.ctrl
 					&& !modifiers.command
 					&& !modifiers.mac_cmd;
-				// A held key repeats: its text is still the shortcut's, but one press inserts
-				// one newline.
-				(!*repeat && bound, companion)
+				if *repeat {
+					// A held key: the repeat belongs to the shortcut, so the editor must not
+					// see it (Backspace would delete the newline), and it adds no newline.
+					return false;
+				}
+				*event = Event::Paste("\n".to_owned());
+				return true;
 			}
-			Event::PointerButton {
-				button,
-				pressed: true,
-				modifiers,
-				..
-			} => {
-				let matched = bindings.chords(KeybindAction::InsertNewLine).any(|chord| {
-					chord.modifiers == modifier_bits(*modifiers)
-						&& button_from_name(&chord.key) == Some(*button)
-				});
-				(matched, false)
-			}
-			_ => (false, false),
-		};
-
-		if matched {
+		}
+		if let Event::PointerButton {
+			button,
+			pressed: true,
+			modifiers,
+			..
+		} = event
+			&& bindings.chords(KeybindAction::InsertNewLine).any(|chord| {
+				chord.modifiers == modifier_bits(*modifiers)
+					&& button_from_name(&chord.key) == Some(*button)
+			}) {
 			*event = Event::Paste("\n".to_owned());
 		}
-		suppress_text = suppress_companion;
 		true
 	});
 }

@@ -4501,6 +4501,26 @@ impl MessagingUi {
 			&& !self.ime_active
 			&& !ime_this_frame
 			&& ctx.memory(|m| m.has_focus(composer_id));
+		// Tab moves focus before a focused widget reads it, so a newline bound to Tab must lock
+		// it here; the rewrite below turns it into the newline.
+		let newline_on_tab = composer_shortcuts
+			&& self
+				.keybinds
+				.chords(model::KeybindAction::InsertNewLine)
+				.any(|chord| chord.key == "Tab");
+		if newline_on_tab {
+			ctx.memory_mut(|m| {
+				m.set_focus_lock_filter(
+					composer_id,
+					egui::EventFilter {
+						tab: true,
+						horizontal_arrows: true,
+						vertical_arrows: true,
+						escape: editing_here,
+					},
+				)
+			});
+		}
 		let enter = composer_shortcuts
 			&& ctx.input_mut(|i| {
 				self.keybinds
@@ -4532,8 +4552,8 @@ impl MessagingUi {
 			!editing_here && self.slash_commands.active.is_none() && state.can_create_poll(channel);
 		let application_command = !editing_here && self.slash_commands.active.is_some();
 		if composer_shortcuts && !application_command {
-			// Claim exact chords before formatting and editing shortcuts match modifiers loosely.
-			// The Send press, if any, was consumed above, so only other newline events remain.
+			// Claim exact chords before formatting and editing shortcuts match modifiers loosely;
+			// bound repeats are dropped here too, so a held key cannot act twice.
 			ctx.input_mut(|input| {
 				crate::keybinds::rewrite_newline_shortcuts(input, &self.keybinds);
 			});
@@ -12239,6 +12259,27 @@ mod composer_tests {
 			state.drafts[&channel].replace('\n', ""),
 			"held",
 			"A repeat's text is suppressed with its newline"
+		);
+		// A repeat of a bound key is the shortcut's, not the editor's: held Backspace must not
+		// delete the newline it just inserted.
+		state.drafts.insert(channel, "kept".into());
+		view.keybinds.insert_new_line = model::KeyChord::new("Backspace", 0);
+		ctx.input_mut(|i| i.keys_down.insert(egui::Key::Backspace));
+		edit_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![{
+				let mut repeat = key(egui::Key::Backspace, egui::Modifiers::NONE);
+				if let egui::Event::Key { repeat: flag, .. } = &mut repeat {
+					*flag = true;
+				}
+				repeat
+			}],
+		);
+		assert_eq!(
+			state.drafts[&channel], "kept",
+			"A held bound key deletes nothing"
 		);
 	}
 
