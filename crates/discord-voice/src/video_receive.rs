@@ -88,6 +88,8 @@ pub(crate) struct Encoded {
 	pub user: u64,
 	pub data: Vec<u8>,
 	pub keyframe: bool,
+	/// Clockwise display turn the sender's camera reported for this picture.
+	pub rotation: u16,
 }
 
 enum Decode {
@@ -335,6 +337,8 @@ struct Source {
 	/// Forward original-sequence progress; duplicates/old RTX must not steal recovery.
 	activity: Option<(u16, Instant)>,
 	last_pli: Option<Instant>,
+	/// The latest CVO turn; senders repeat it on keyframes and changes, so it persists.
+	rotation: u16,
 }
 
 #[derive(Default)]
@@ -365,6 +369,7 @@ pub(crate) struct Received {
 	pub user: u64,
 	pub source: u32,
 	pub timestamp: u32,
+	pub rotation: u16,
 	pub data: Vec<u8>,
 }
 impl Receivers {
@@ -470,6 +475,12 @@ impl Receivers {
 		Some((*media, sequence))
 	}
 	/// A dropped or undecodable picture invalidates every later prediction until an IDR.
+	/// Record an authenticated orientation for an announced source.
+	pub fn orient(&mut self, ssrc: u32, rotation: u16) {
+		if let Some((_, _, source)) = self.sources.iter_mut().find(|(s, _, _)| *s == ssrc) {
+			source.rotation = rotation;
+		}
+	}
 	pub fn require_keyframe(&mut self, user: u64) {
 		if !self.awaiting_keyframe.contains(&user) {
 			self.awaiting_keyframe.push(user);
@@ -555,6 +566,7 @@ impl Receivers {
 	}
 	/// Queue RTP and return the first ready access unit. Call `pop` afterwards: filling
 	/// one hole can release several pictures, including later RTP timestamps.
+	#[allow(dead_code)] // Called by unit tests and the standalone stream_playback example.
 	pub fn push(
 		&mut self,
 		ssrc: u32,
@@ -611,9 +623,11 @@ impl Receivers {
 		self.pop_timed_at(now)
 	}
 	/// Also called on transport ticks so a missing packet cannot hold video forever.
+	#[allow(dead_code)] // Called by unit tests and the standalone stream_playback example.
 	pub fn pop(&mut self) -> Option<(u64, Vec<u8>)> {
 		self.pop_at(Instant::now())
 	}
+	#[allow(dead_code)] // Called by unit tests and the standalone stream_playback example.
 	fn pop_at(&mut self, now: Instant) -> Option<(u64, Vec<u8>)> {
 		self.pop_timed_at(now).map(|frame| (frame.user, frame.data))
 	}
@@ -651,6 +665,7 @@ impl Receivers {
 			let lost = std::mem::take(&mut source.assembler.lost);
 			let timestamp = source.assembler.timestamp;
 			let codec = source.codec.unwrap_or_default();
+			let rotation = source.rotation;
 			self.stats.repaired += std::mem::take(&mut source.window.repaired);
 			self.stats.repair_expired += std::mem::take(&mut source.window.expired_packets);
 			self.stats.repair_late += std::mem::take(&mut source.window.late_packets);
@@ -671,6 +686,7 @@ impl Receivers {
 					user,
 					source: ssrc,
 					timestamp,
+					rotation,
 					data: frame,
 				});
 			}
@@ -890,10 +906,11 @@ fn record_decode_time(counters: &DecoderCounters, elapsed: std::time::Duration) 
 #[derive(Default)]
 struct Timings {
 	active: bool,
-	pending: std::collections::VecDeque<(u64, Instant, Option<crate::Presentation>)>,
+	/// Tag, submission time, presentation and the input's CVO turn.
+	pending: std::collections::VecDeque<(u64, Instant, Option<crate::Presentation>, u16)>,
 }
 impl Timings {
-	fn insert(&mut self, tag: u64, presentation: Option<crate::Presentation>) {
+	fn insert(&mut self, tag: u64, presentation: Option<crate::Presentation>, rotation: u16) {
 		let now = Instant::now();
 		self.active = true;
 		// Native decoders may hold a picture until the next input, even on a sparse
@@ -901,15 +918,19 @@ impl Timings {
 		if self.pending.len() == 16 {
 			self.pending.pop_front();
 		}
-		self.pending.push_back((tag, now, presentation));
+		self.pending.push_back((tag, now, presentation, rotation));
 	}
-	fn take(&mut self, tag: u64) -> Option<(Option<crate::Presentation>, std::time::Duration)> {
+	/// A decoder may release a picture after later inputs; it keeps its own input's turn.
+	fn take(
+		&mut self,
+		tag: u64,
+	) -> Option<(Option<crate::Presentation>, std::time::Duration, u16)> {
 		if !self.active {
-			return Some((None, std::time::Duration::ZERO));
+			return Some((None, std::time::Duration::ZERO, 0));
 		}
-		let index = self.pending.iter().position(|(id, _, _)| *id == tag)?;
-		let (_, at, stamp) = self.pending.remove(index)?;
-		Some((stamp, at.elapsed()))
+		let index = self.pending.iter().position(|(id, ..)| *id == tag)?;
+		let (_, at, stamp, rotation) = self.pending.remove(index)?;
+		Some((stamp, at.elapsed(), rotation))
 	}
 }
 enum Backend {
@@ -949,7 +970,7 @@ impl Backend {
 			let counters = counters.clone();
 			let lifetime = lifetime.clone();
 			let deliver: platform::video::TimedLiveSink = Box::new(move |frame, tag| {
-				let Some((presentation, elapsed)) = timings
+				let Some((presentation, elapsed, rotation)) = timings
 					.lock()
 					.ok()
 					.and_then(|mut timings| timings.take(tag))
@@ -966,7 +987,10 @@ impl Backend {
 					sink(RemoteFrame {
 						presentation,
 						user,
-						picture: frame,
+						picture: platform::video::Picture {
+							rotation: (frame.rotation + rotation) % 360,
+							..frame
+						},
 					});
 				}
 			});
@@ -1268,7 +1292,7 @@ impl Worker {
 			&& decoder
 				.timing
 				.lock()
-				.map(|mut timing| timing.insert(serial, presentation))
+				.map(|mut timing| timing.insert(serial, presentation, frame.rotation))
 				.is_err()
 		{
 			participant.mark_broken(user, lost);
@@ -1310,7 +1334,7 @@ impl Worker {
 		}
 		counters.sizes.record(width, height);
 		counters.pictures.fetch_add(1, Ordering::Relaxed);
-		let (presentation, elapsed) = decoder
+		let (presentation, elapsed, rotation) = decoder
 			.timing
 			.lock()
 			.ok()
@@ -1318,7 +1342,7 @@ impl Worker {
 				let tag = timing.pending.front()?.0;
 				timing.take(tag)
 			})
-			.unwrap_or((None, std::time::Duration::ZERO));
+			.unwrap_or((None, std::time::Duration::ZERO, frame.rotation));
 		record_decode_time(counters, elapsed);
 		(self.sink)(RemoteFrame {
 			presentation,
@@ -1328,7 +1352,7 @@ impl Worker {
 				height,
 				layout: platform::video::Layout::I420,
 				color: platform::video::Color::WEBRTC,
-				rotation: 0,
+				rotation,
 				data: scratch,
 			},
 		});
@@ -1353,17 +1377,19 @@ mod tests {
 		let mut timings = Timings::default();
 		let now = Instant::now();
 		let stamp = crate::Presentation::new(now);
-		timings.insert(1, Some(stamp));
+		timings.insert(1, Some(stamp), 90);
 		// Simulate a decoder holding a picture until the next sparse input, without
 		// sleeping or treating the test runner's speed as a performance assertion.
 		timings.pending.front_mut().unwrap().1 = now - Duration::from_secs(1);
 		timings.insert(
 			2,
 			Some(crate::Presentation::new(now + Duration::from_secs(1))),
+			0,
 		);
-		assert_eq!(timings.take(1).unwrap().0.unwrap().at, now);
+		let late = timings.take(1).unwrap();
+		assert_eq!((late.0.unwrap().at, late.2), (now, 90));
 		for tag in 3..=18 {
-			timings.insert(tag, None);
+			timings.insert(tag, None, 0);
 		}
 		assert_eq!(timings.pending.len(), 16);
 		assert!(
@@ -1422,7 +1448,8 @@ mod tests {
 						codec: Codec::H264,
 						user: 7,
 						keyframe: index == 0,
-						data
+						data,
+						rotation: 0,
 					},
 					Some(crate::Presentation::new(
 						now + Duration::from_millis(index as u64 * 20)
@@ -1559,7 +1586,8 @@ mod tests {
 						codec: crate::video_codec::Codec::H264,
 						user,
 						data: data.to_vec(),
-						keyframe: true
+						keyframe: true,
+						rotation: 0,
 					}
 				)
 				.unwrap()
@@ -1585,7 +1613,8 @@ mod tests {
 							codec: crate::video_codec::Codec::H264,
 							user: 7,
 							data: data.clone(),
-							keyframe: true
+							keyframe: true,
+							rotation: 0,
 						}
 					)
 					.unwrap()
@@ -1600,7 +1629,8 @@ mod tests {
 							codec: crate::video_codec::Codec::H264,
 							user: 7,
 							data: data.clone(),
-							keyframe: true
+							keyframe: true,
+							rotation: 0,
 						}
 					)
 					.unwrap()
@@ -1658,7 +1688,8 @@ mod tests {
 					codec: crate::video_codec::Codec::H264,
 					user: 1,
 					data: data.clone(),
-					keyframe: true
+					keyframe: true,
+					rotation: 0,
 				}
 			)
 			.unwrap()
@@ -1673,7 +1704,8 @@ mod tests {
 						codec: crate::video_codec::Codec::H264,
 						user: 7,
 						data: data.clone(),
-						keyframe: true
+						keyframe: true,
+						rotation: 0,
 					}
 				)
 				.unwrap()
@@ -1688,7 +1720,8 @@ mod tests {
 					codec: crate::video_codec::Codec::H264,
 					user: 7,
 					data: data.clone(),
-					keyframe: true
+					keyframe: true,
+					rotation: 0,
 				}
 			)
 			.unwrap()
@@ -1702,6 +1735,7 @@ mod tests {
 				user: 7,
 				data: data.clone(),
 				keyframe: true,
+				rotation: 0,
 			},
 		)
 		.unwrap()
@@ -1729,7 +1763,8 @@ mod tests {
 					codec: crate::video_codec::Codec::H264,
 					user: 7,
 					data: vec![0],
-					keyframe: true
+					keyframe: true,
+					rotation: 0,
 				}
 			)
 			.unwrap()
@@ -1762,7 +1797,8 @@ mod tests {
 					codec: crate::video_codec::Codec::H264,
 					user: 8,
 					data: vec![0],
-					keyframe: true
+					keyframe: true,
+					rotation: 0,
 				}
 			)
 			.unwrap()
@@ -2050,9 +2086,12 @@ mod tests {
 		);
 	}
 	#[test]
-	fn completed_pictures_retain_their_source_timestamp_after_cross_picture_repair() {
+	fn completed_pictures_retain_their_source_timing_and_orientation_after_repair() {
 		let mut receivers = Receivers::default();
 		receivers.announce(7, 700).unwrap();
+		// The keyframe's CVO persists into later pictures; unannounced sources are ignored.
+		receivers.orient(700, 90);
+		receivers.orient(999, 180);
 		assert!(
 			receivers
 				.push_timed(700, 1, u32::MAX - 2999, false, &[0x7c, 0x85, 1])
@@ -2063,12 +2102,20 @@ mod tests {
 			.push_timed(700, 2, u32::MAX - 2999, true, &[0x7c, 0x45, 2])
 			.unwrap();
 		assert_eq!(
-			(repaired.user, repaired.source, repaired.timestamp),
-			(7, 700, u32::MAX - 2999)
+			(
+				repaired.user,
+				repaired.source,
+				repaired.timestamp,
+				repaired.rotation
+			),
+			(7, 700, u32::MAX - 2999, 90)
 		);
 		assert_eq!(repaired.data, [0, 0, 0, 1, 0x65, 1, 2]);
 		let next = receivers.pop_timed().unwrap();
-		assert_eq!((next.user, next.source, next.timestamp), (7, 700, 0));
+		assert_eq!(
+			(next.user, next.source, next.timestamp, next.rotation),
+			(7, 700, 0, 90)
+		);
 	}
 	#[test]
 	fn empty_keepalives_between_fragments_preserve_the_picture_and_reference_chain() {
@@ -2463,6 +2510,7 @@ mod tests {
 					user: 1,
 					data: vec![0, 0, 0, 1, 0x65, 1, 2, 3],
 					keyframe: true,
+					rotation: 0,
 				},
 			)
 			.unwrap()

@@ -816,7 +816,8 @@ async fn run_inner(
 						   let Some(decoder)=&decoder else{continue;};
 						   if !dave.ready {metrics.video(Video::NotReady,1);continue;}
 						   if receivers.has_source(rtp.ssrc) {receive_reports.receive(rtp.ssrc,rtp.sequence,rtp.timestamp,Instant::now().into_std());}
-						   let first=receivers.push(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload);
+						   if let Some(rotation)=rtp.rotation {receivers.orient(rtp.ssrc,rotation);}
+						   let first=receivers.push_timed(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload);
 						   receive_video(&mut receivers,decoder,&mut dave,&mut metrics,first)?;
 						   continue;
 					   }
@@ -1155,16 +1156,18 @@ fn decrypt_video(
 	receivers: &mut Receivers,
 	dave: &mut Dave,
 	metrics: &mut crate::diagnostics::Metrics,
-	user: u64,
-	codec: Codec,
-	frame: Vec<u8>,
+	received: &crate::video_receive::Received,
 ) -> Option<Encoded> {
+	let (user, codec) = (received.user, received.codec);
 	if !dave.contains(user) {
 		metrics.video(Video::NotReady, 1);
 		return None;
 	}
 	let start = metrics.start();
-	let Ok(data) = dave.session.decrypt(user, davey::MediaType::VIDEO, &frame) else {
+	let Ok(data) = dave
+		.session
+		.decrypt(user, davey::MediaType::VIDEO, &received.data)
+	else {
 		receivers.require_keyframe(user);
 		metrics.video(Video::DecryptFailed, 1);
 		return None;
@@ -1196,6 +1199,7 @@ fn decrypt_video(
 		user,
 		data,
 		keyframe,
+		rotation: received.rotation,
 	})
 }
 
@@ -1205,10 +1209,11 @@ fn receive_video(
 	decoder: &DecoderQueue,
 	dave: &mut Dave,
 	metrics: &mut crate::diagnostics::Metrics,
-	mut first: Option<(u64, Vec<u8>)>,
+	mut first: Option<crate::video_receive::Received>,
 ) -> Result<(), &'static str> {
-	while let Some((user, frame)) = first.take().or_else(|| receivers.pop()) {
-		let Some(frame) = decrypt_video(receivers, dave, metrics, user, Codec::H264, frame) else {
+	while let Some(received) = first.take().or_else(|| receivers.pop_timed()) {
+		let user = received.user;
+		let Some(frame) = decrypt_video(receivers, dave, metrics, &received) else {
 			continue;
 		};
 		if !offer(decoder, frame)? {
@@ -1228,14 +1233,7 @@ fn receive_stream_video(
 	mut first: Option<crate::video_receive::Received>,
 ) {
 	while let Some(received) = first.take().or_else(|| receivers.pop_timed()) {
-		let Some(frame) = decrypt_video(
-			receivers,
-			dave,
-			metrics,
-			received.user,
-			received.codec,
-			received.data,
-		) else {
+		let Some(frame) = decrypt_video(receivers, dave, metrics, &received) else {
 			continue;
 		};
 		let timed = crate::video_playout::Timed {
@@ -1902,6 +1900,7 @@ async fn run_stream_inner(
 				let Some((rtp,changed))=stream_video_packet(&mut receivers,&mut metrics,hevc,av1,rtp) else{continue;};
 				if let Some(user)=changed {playout.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}}
 				if video.is_none() && receivers.has_source(rtp.ssrc) {receive_reports.receive(rtp.ssrc,rtp.sequence,rtp.timestamp,Instant::now().into_std());}
+				if let Some(rotation)=rtp.rotation {receivers.orient(rtp.ssrc,rotation);}
 				let first=receivers.push_timed(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload);
 				receive_stream_video(&mut receivers,&mut playout,&mut sync,&mut dave,&mut metrics,first);
 			},
@@ -2089,6 +2088,7 @@ mod tests {
 			marker,
 			timestamp: 900,
 			transport_sequence: None,
+			rotation: None,
 			payload: payload.to_vec(),
 		};
 		let mut push = |receivers: &mut Receivers, rtp, hevc| {

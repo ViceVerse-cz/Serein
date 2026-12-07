@@ -896,6 +896,20 @@ Native limits, platform requirements and the owner-operated validation gate are 
 and recording remain unsupported. This section supersedes older camera-exclusion
 statements in the historical voice/screen-sharing notes below.
 
+## Remote video orientation — December 7, 2026
+
+Received camera and stream video previously ignored the sender's orientation, so phone video
+arrived sideways or upside down. The receiver now reads the RFC 8285 one-byte
+`urn:3gpp:video-orientation` (CVO) element and turns each decoded picture clockwise by its
+R1R0 quarter turns. Camera and flip bits are ignored, as in libwebrtc. Discord does not
+negotiate extension IDs with native clients. ID 4 is libwebrtc's default for CVO; the
+transport-wide sequence's native ID 5 matches the same default table. Treat the mapping as
+unofficial and live-unverified. Only authenticated extension bytes are read. A repeated or
+wrongly sized element is ignored, and malformed framing discards every element. Senders
+repeat the value on keyframes and changes, so each source keeps its latest turn. Hardware
+and software decoders apply the turn of the input that produced each picture. Synthetic
+wire and reassembly tests cover this; no live phone call has been observed.
+
 ## Incoming stream quality and recovery — October 22, 2026
 
 Watched streams send authenticated RFC 3550 reception reports once per second, using
