@@ -5494,19 +5494,6 @@ impl TimelineView {
 									egui::Stroke::new(1.0, colors.border),
 								);
 							}
-							if !shift
-								&& translate
-								&& action_button(
-									&mut toolbar,
-									crate::icons::Icon::Globe,
-									"timeline-message-actions-translate",
-								)
-								.clicked()
-								&& let Some((url, truncated)) = translation_url(message)
-							{
-								self.truncated_translation = truncated.then(|| url.clone());
-								self.browser_opening = Some(url);
-							}
 							if let Some((anchor, trigger)) = crate::reactions::add_button(
 								&mut toolbar,
 								react,
@@ -5559,6 +5546,19 @@ impl TimelineView {
 									.clicked()
 							{
 								selected_reply = Some(id);
+							}
+							if !shift
+								&& translate
+								&& action_button(
+									&mut toolbar,
+									crate::icons::Icon::Globe,
+									"timeline-message-actions-translate",
+								)
+								.clicked()
+								&& let Some((url, truncated)) = translation_url(message)
+							{
+								self.truncated_translation = truncated.then(|| url.clone());
+								self.browser_opening = Some(url);
 							}
 							// Plugin buttons placed in the toolbar, after Reply as in Discord.
 							for action in self
@@ -8997,8 +8997,8 @@ mod tests {
 		assert_eq!(view.reaction.take(), Some((id, Some(rocket.clone()))));
 		assert_eq!(view.quick_reaction_used.take(), Some("🚀"));
 
-		// Translate follows the three quick reactions and precedes Add Reaction.
-		for events in click(toolbar.left_center() + egui::vec2(104.0, 0.0), none) {
+		// Translate follows Reply (after the quick reactions and Add Reaction).
+		for events in click(toolbar.right_center() - egui::vec2(44.0, 0.0), none) {
 			render(&mut view, &mut state, events, none);
 		}
 		let translate = view.browser_opening.take().expect("translation proposal");
