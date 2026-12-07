@@ -2120,6 +2120,11 @@ fn message_actions(
 	let (own, can_reply, can_edit, can_delete) = actions;
 	let (can_pin, pinned, pin_request) = pin;
 	let (can_thread, thread_request) = thread;
+	let copy_selection = crate::select::menu_copy(
+		popup.ctx(),
+		popup.get_id(),
+		crate::select::has_selection(popup.ctx()),
+	);
 	popup.show(|ui| {
 		ui.set_min_width(160.0);
 		let target = crate::extensions_ui::MessageTarget {
@@ -2133,7 +2138,7 @@ fn message_actions(
 			extension_actions,
 			extensions::Placement::Top,
 		));
-		if crate::select::menu_copy(ui, crate::select::has_selection(ui.ctx()))
+		if copy_selection
 			&& ui
 				.button(crate::i18n::translate("timeline-message-actions-copy"))
 				.clicked()
