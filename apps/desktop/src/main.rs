@@ -1195,8 +1195,8 @@ struct Desktop {
 	avatar_cleanup: Option<std::sync::mpsc::Receiver<Result<(), &'static str>>>,
 	voice: voice::Voice,
 	local_api: local_api::LocalApi,
-	/// Set while a save of the local API's switch or key ID has failed: when to try again.
-	local_api_retry: Option<std::time::Instant>,
+	/// Repeats a save of the local API's switch or key ID that the disk is behind on.
+	local_api_retry: local_api::SaveRetry,
 	/// The stored key was removed for a switch-off that could not be saved.
 	local_api_withdrawn: bool,
 	/// A local API client changed the call's mute or deafen and Discord is still to be told.
@@ -2944,7 +2944,7 @@ impl Desktop {
 			avatar_clear_account: None,
 			voice: voice::Voice::default(),
 			local_api,
-			local_api_retry: None,
+			local_api_retry: local_api::SaveRetry::default(),
 			local_api_withdrawn: false,
 			local_api_voice_untold: false,
 			local_api_voice_budget: local_api::Budget::new(std::time::Instant::now()),
@@ -5742,7 +5742,7 @@ impl Desktop {
 			&& (saved.local_api_on_disk.as_ref()).is_some_and(|(_, id, _)| !id.is_empty());
 		let behind = saved.local_api_behind().map(|(on, id)| (on, id.to_owned()));
 		let Some((on_disk, id_on_disk)) = behind else {
-			self.local_api_retry = None;
+			self.local_api_retry.caught_up();
 			self.messaging.local_api_key_unrecorded = false;
 			return;
 		};
@@ -5750,26 +5750,17 @@ impl Desktop {
 		// the disk, so the write is made from here (a window hidden in the tray runs no UI
 		// pass) and a failed one is repeated until it lands.
 		let now = std::time::Instant::now();
-		if saved.state.saving {
-		} else if saved.state.dirty {
+		let pass = (self.local_api_retry).pass(now, saved.state.saving, saved.state.dirty);
+		if pass.save {
+			saved.state.dirty = true;
 			self.save_app_preferences();
-			// Refused before it was sent, as with a full storage queue. It is tried again on
-			// every pass, and until it is taken it is a failing save like any other.
-			if self.app_settings.state.dirty {
-				self.local_api_retry
-					.get_or_insert(now + local_api::SAVE_RETRY);
-			}
-		} else if self.local_api_retry.is_none_or(|at| at <= now) {
-			// A save failed. The first time only notes it; after that each one is a retry.
-			if self.local_api_retry.is_some() {
-				saved.state.dirty = true;
-				self.save_app_preferences();
-				// So is a removal of the stored key that the credential store refused.
-				self.local_api_withdrawn &= key != ui::LocalApiKey::Stale;
-			}
-			self.local_api_retry = Some(now + local_api::SAVE_RETRY);
 		}
-		let failing = self.local_api_retry.is_some();
+		self.local_api_retry
+			.settle(now, self.app_settings.state.saving);
+		// So is a removal of the stored key that the credential store refused, even while the
+		// storage queue keeps the save from being sent.
+		self.local_api_withdrawn &= !(pass.withdraw && key == ui::LocalApiKey::Stale);
+		let failing = self.local_api_retry.failing();
 		if failing {
 			ctx.request_repaint_after(local_api::SAVE_RETRY);
 		}
@@ -6977,32 +6968,36 @@ impl eframe::App for Desktop {
 		{
 			let _ = store.save_startup(snapshot.account(), &data);
 		}
-		// Nor is a switch-off of the local API, which may not be on disk yet: the next launch
-		// would serve the key apps hold. The disk may say on as last saved, or once a save
-		// still under way lands. Each key those name is removed instead, as for a save that
-		// failed, and the exit waits a bounded time for the store.
-		let saved = &self.app_settings;
-		let mut on_disk = [&saved.local_api_on_disk, &saved.local_api_sent]
-			.into_iter()
-			.flatten()
-			.filter(|(on, _, _)| *on)
-			.map(|(_, id, _)| id.as_str())
-			.collect::<Vec<_>>();
-		on_disk.dedup();
-		if !self.fixture_only
-			&& !self.state.demo
-			&& !self.messaging.local_api
-			&& !on_disk.is_empty()
-		{
-			let named = Some(saved.current.local_api_key_id.as_str())
-				.filter(|id| saved.loaded && !id.is_empty());
-			self.local_api
-				.publish(false, named, local_api::Snapshot::default);
-			self.local_api.withdraw_keys_before_exit(
-				&self.runtime,
-				&on_disk,
-				std::time::Duration::from_secs(2),
-			);
+		// Nor is a switch-off of the local API or of its voice control, which may not be on
+		// disk yet: the next launch would serve the key apps hold, or let them change the call
+		// again. A save still under way lands first and the preferences in force are written
+		// after it, within a second. If the disk may still say the API is on after that, as
+		// last saved or once a save still under way lands, each key it names is removed
+		// instead, as for a save that failed, and the exit waits a bounded time for the store.
+		// Voice control alone removes no key, which would cut off apps that only read.
+		let api_off =
+			!self.messaging.local_api && !self.app_settings.local_api_keys_on_disk().is_empty();
+		let control_off =
+			!self.messaging.local_api_control && self.app_settings.local_api_control_on_disk();
+		if !self.fixture_only && !self.state.demo && (api_off || control_off) {
+			self.app_settings.observe(&self.messaging);
+			if let Some(cache) = &self.cache {
+				let deadline = std::time::Instant::now() + Duration::from_secs(1);
+				(self.app_settings).save_before_exit(cache, self.state.generation, deadline);
+			}
+			let saved = &self.app_settings;
+			let on_disk = saved.local_api_keys_on_disk();
+			if api_off && !on_disk.is_empty() {
+				let named = Some(saved.current.local_api_key_id.as_str())
+					.filter(|id| saved.loaded && !id.is_empty());
+				self.local_api
+					.publish(false, named, local_api::Snapshot::default);
+				self.local_api.withdraw_keys_before_exit(
+					&self.runtime,
+					&on_disk,
+					Duration::from_secs(2),
+				);
+			}
 		}
 		diagnostics::flush(std::time::Duration::from_millis(500));
 		// Later launches start a new client instead of waking this one while it shuts down.
