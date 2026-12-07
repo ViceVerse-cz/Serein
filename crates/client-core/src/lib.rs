@@ -3138,8 +3138,17 @@ impl State {
 						*guild = actual;
 					}
 				}
+				// A channel's overwrites are stored by this update, so the voice probe reads them here.
+				let probe = match &event {
+					permissions::Event::Channel { channel, .. } => Some(*channel),
+					_ => None,
+				};
 				self.server_admin.permissions_changed(&event);
-				self.update_permissions(event)
+				let result = self.update_permissions(event);
+				if let Some(id) = probe {
+					self.record_voice_visibility(id);
+				}
+				result
 			}
 			Event::Archives {
 				parent,
