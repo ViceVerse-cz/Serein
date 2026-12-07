@@ -1,6 +1,4 @@
 //! One explicit inline player; native decoding and network reads stay on one lazy worker.
-#[cfg(target_os = "macos")]
-mod fallback;
 mod output;
 mod source;
 use crate::gpu_video::Wake;
@@ -417,7 +415,7 @@ fn decode_poster(job: &PosterJob, runtime: &tokio::runtime::Handle) -> Option<(u
 		runtime.clone(),
 	)
 	.ok()?;
-	let mut decoder = platform::video::Decoder::open(source).ok()?;
+	let mut decoder = platform::video::open(source).ok()?;
 	// Backends that signal `Pending` (Linux GStreamer) need waiting, not a poll
 	// count: give the first frame a bounded ten seconds, then mark it failed.
 	let deadline = Instant::now() + Duration::from_secs(10);
@@ -499,7 +497,7 @@ fn play(
 	runtime: &tokio::runtime::Handle,
 	wake: &Wake,
 ) -> Result<(), &'static str> {
-	use platform::video::Decoder;
+	use platform::video::Lane;
 	let session = &request.session;
 	let source = source::source(
 		request.url.clone(),
@@ -507,12 +505,21 @@ fn play(
 		session.cancelled.clone(),
 		runtime.clone(),
 	)?;
-	let result = Decoder::open(source).and_then(|decoder| play_decoded(decoder, session, wake));
-	#[cfg(target_os = "macos")]
+	// The probe picks the system or the owned lane, and an attachment the system lane
+	// refuses at open has already been handed to the owned lane by the time this returns.
+	let mut lane = Lane::Owned;
+	let result = platform::video::open(source).and_then(|decoder| {
+		lane = decoder.lane();
+		play_decoded(decoder, session, wake)
+	});
 	let result = match result {
-		Err(error) if fallback::eligible(error) && !session.cancelled.load(Ordering::Acquire) => {
-			// Native codecs can fail on the first packet or later in the movie, not just
-			// while opening it. Retry conversion once, after releasing the old decoder
+		Err(error)
+			if lane == Lane::System
+				&& platform::video::recoverable(error)
+				&& !session.cancelled.load(Ordering::Acquire) =>
+		{
+			// System decoders can fail on the first packet or later in the movie, not just
+			// while opening it. Retry once on the owned lane, after releasing the old decoder
 			// and audio output, and resume from the last displayed position.
 			let resume = if let Ok(mut update) = session.update.lock() {
 				update.state = VideoState::Loading;
@@ -527,8 +534,9 @@ fn play(
 				session.cancelled.clone(),
 				runtime.clone(),
 			)?;
-			let decoder = fallback::open(source, &session.cancelled)?;
-			// A seek made during conversion takes precedence over automatic resumption.
+			// The system lane's own reason is the better report when both lanes refuse.
+			let decoder = platform::video::open_owned(source).map_err(|_| error)?;
+			// A seek made meanwhile takes precedence over automatic resumption.
 			let _ = session.seek.compare_exchange(
 				u64::MAX,
 				(resume * 1000.) as u64,

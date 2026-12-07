@@ -518,19 +518,59 @@ Codec profiles, hardware capabilities, the 100 MiB encoded attachment limit and 
 duration limit still apply. Supporting a source does not promise native-resolution rendering
 or a particular frame rate. Live screen sharing has its separate existing limits.
 
-## Additional macOS attachment codecs
+## Attachment video lanes
 
-WebM, MOV and MP4 codecs unavailable in the native inline decoder can use an installed
-FFmpeg from `/opt/homebrew/bin`, `/usr/local/bin`, or `/usr/bin`. Nothing is installed
-automatically. The helper must include H.264 (`libx264`) and AAC encoding; converted
-video plays through the existing native controls. Conversion may take up to two
-minutes before playback and is limited to 100 MiB input/output, the same bounded playback surface and two hours.
-Native format failures during opening or playback retry conversion once, resuming at
-the last displayed position. A decoder that cannot produce a bounded native picture can also use this
-downscaling path. AAC track timestamps need not use the audio sample rate
-as their timescale. Missing FFmpeg or conversion failures appear in the video card. Linux and Windows
-continue to use their installed native codecs. This optional fallback is not bundled
-in release packages; actual codec coverage depends on the local FFmpeg build.
+Before any decoder is created, a header probe reads the container header and codec
+configuration through the same bounded range reader: container (MP4/M4V, QuickTime, WebM,
+Matroska; Ogg, AVI, MPEG-TS and FLV are recognised and refused), video codec with profile,
+bit depth, chroma format, transfer function and Dolby Vision profile, audio codec, size and
+duration. It reads the MP4 `moov` (at most 32 MiB) or the EBML header, Info and Tracks (at
+most 1 MiB each) and no media. The probe then routes the attachment to one of two lanes or
+to a specific message in the video card:
+
+* **System lane**: the operating system's decoder. macOS: the bounded MP4/MOV demuxer with
+  VideoToolbox (H.264, HEVC) and AAC. Windows: Media Foundation, when `MFTEnumEx` lists a
+  video decoder for the codec. Linux: GStreamer `decodebin`, when the registry holds a
+  decoder for the codec other than the skipped NVIDIA ones.
+* **Owned lane**: Serein's own bounded MP4 and WebM/Matroska demuxers with bundled decoders.
+  AV1 uses rav1d (the Rust port of dav1d; at most four threads, 10-bit pictures reduced to
+  8-bit, film grain applied) and H.264 uses OpenH264 (8-bit 4:2:0 only) on every platform.
+  On macOS the owned lane also uses VideoToolbox for H.264, HEVC, VP9 (its supplemental
+  decoder) and, where the Mac decodes AV1 in hardware, AV1; those pictures stay on the
+  IOSurface like the system lane's. Audio is AAC, Vorbis, FLAC, MP3 and ALAC through
+  Symphonia, Opus through libopus with its pre-skip removed, and PCM in Matroska; mono or
+  stereo only.
+
+Routing: macOS sends MP4/MOV to the system lane, except AV1 on a Mac without hardware AV1,
+and sends WebM/Matroska to the owned lane; VP8 is refused (no VP8 decoder is bundled).
+Windows and Linux keep every codec their system decodes on the system lane; without a
+system decoder, AV1 and 8-bit H.264 go to the owned lane, and HEVC, VP9 and VP8 are refused
+with a message naming what to install (HEVC Video Extensions or VP9 Video Extensions from
+the Microsoft Store; the GStreamer plugin on Linux). Dolby Vision profile 5 (from the MP4
+sample entry or a Matroska block-addition mapping) and 10-bit or 4:2:2/4:4:4 H.264 without
+a system decoder are refused by name; AV1 coded as RGB (identity matrix) is refused by the
+owned lane. A system lane that refuses the format,
+codec or stream, at open or later during playback, is retried once on the owned lane when
+that lane decodes the codec, resuming at the last displayed position. Inside the owned lane,
+a VideoToolbox session that opens but refuses the first packets of an AV1 or H.264 track
+is replaced by rav1d or OpenH264 before any picture is shown. Nothing is installed,
+downloaded or converted, and no external helper process runs; the earlier optional FFmpeg
+transcode on macOS is removed.
+
+Software decoders accept sources up to twice the playback surface in pixels and average
+them down by a whole factor; larger sources are refused. MP4 PCM, AC-3/E-AC-3 and
+multichannel audio are not decoded by the owned lane, which then reports the attachment as
+unsupported rather than playing it silently. Edit lists are not applied.
+
+Verification: offline with synthetic fixtures on macOS (Apple silicon): probe, routing
+policy for all three systems, WebM demuxing including malformed input, VP9 and AV1 through
+VideoToolbox, AV1 through rav1d and H.264 through OpenH264 compared picture by picture
+with VideoToolbox, Opus and AAC timing, seeking, and the open-time handover to the owned
+lane. The Linux build and the rav1d/OpenH264 paths are exercised in a container without a
+display. The Windows decoder check and Windows routing are compiled by CI only and
+unverified at runtime; Windows on ARM builds rav1d without assembly. No attachment from
+Discord was played, and software AV1 speed at high resolutions is unmeasured.
+
 Windows passes MPEG-4/MOV and WebM/Matroska attachments to Media Foundation, and Linux passes them to GStreamer's `decodebin`; a recognized container can still fail when its video or audio codec is not installed.
 Linux attachment playback skips NVIDIA's `nvcodec` decoders, which outrank `avdec_h264`; several
 inline videos starting together hung the NVIDIA driver and froze the X11 desktop on a GTX 750 Ti
