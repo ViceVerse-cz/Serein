@@ -77,8 +77,37 @@ pub(crate) fn show(
 	}
 	let mut paste = false;
 	let mut changed = false;
-	response.context_menu(|ui| {
-		let ctx = ui.ctx().clone();
+	let ctx = response.ctx.clone();
+	let popup = egui::Popup::default_response_id(response);
+	let caret = popup.with("caret");
+	// The Menu key, or Shift+F10 where there is none, opens the menu at the caret.
+	let mut keyboard = response.has_focus()
+		&& !egui::Popup::is_id_open(&ctx, popup)
+		&& ctx.input_mut(|input| {
+			input.consume_key(egui::Modifiers::NONE, egui::Key::Menu)
+				|| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10)
+		});
+	if keyboard {
+		let at = ctx
+			.output(|output| output.ime.map(|ime| ime.cursor_rect.left_bottom()))
+			.unwrap_or(response.rect.left_bottom());
+		ctx.data_mut(|data| data.insert_temp(caret, at));
+		egui::Popup::open_id(&ctx, popup);
+	} else if response.secondary_clicked() || !egui::Popup::is_id_open(&ctx, popup) {
+		ctx.data_mut(|data| data.remove_temp::<egui::Pos2>(caret));
+	}
+	// Escape closes the menu and drops focus; give it back to the field.
+	if egui::Popup::is_id_open(&ctx, popup)
+		&& ctx.input(|input| input.key_pressed(egui::Key::Escape))
+	{
+		ctx.data_mut(|data| data.insert_temp(refocus_id(id), true));
+	}
+	let menu = egui::Popup::context_menu(response);
+	let menu = match ctx.data(|data| data.get_temp::<egui::Pos2>(caret)) {
+		Some(at) => menu.at_position(at),
+		None => menu,
+	};
+	menu.show(|ui| {
 		let mut state = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
 		let selected = state
 			.cursor
@@ -89,14 +118,19 @@ pub(crate) fn show(
 			})
 			.filter(|range| !range.is_empty());
 		// The glyph follows the row's text colour, so it dims when disabled.
-		let item = |ui: &mut egui::Ui, icon: Icon, key: &str, enabled: bool| {
+		let mut item = |ui: &mut egui::Ui, icon: Icon, key: &str, enabled: bool| {
 			let button = egui::Button::new((
 				egui::Atom::paint(egui::Vec2::splat(16.0), move |ui, args| {
 					icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
 				}),
 				crate::i18n::translate(key),
 			));
-			ui.add_enabled(enabled, button).clicked()
+			let response = ui.add_enabled(enabled, button);
+			// Opened from the keyboard: focus the first usable row so arrows and Enter work.
+			if enabled && std::mem::take(&mut keyboard) {
+				response.request_focus();
+			}
+			response.clicked()
 		};
 		let refocus = |ui: &mut egui::Ui| {
 			ctx.memory_mut(|memory| memory.request_focus(id));

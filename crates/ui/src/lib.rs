@@ -7553,6 +7553,29 @@ mod composer_tests {
 			.memory(|memory| memory.focused())
 			.expect("composer focused");
 		let rect = ctx.read_response(composer).unwrap().rect;
+		let key = |key| {
+			[true, false]
+				.map(|pressed| egui::Event::Key {
+					key,
+					physical_key: None,
+					pressed,
+					repeat: false,
+					modifiers: Default::default(),
+				})
+				.to_vec()
+		};
+		// The Menu key opens the same menu with a row focused; Escape hands focus back.
+		frame(&mut view, &mut state, key(egui::Key::Menu));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		assert_ne!(ctx.memory(|memory| memory.focused()), Some(composer));
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
 		frame(
 			&mut view,
 			&mut state,
