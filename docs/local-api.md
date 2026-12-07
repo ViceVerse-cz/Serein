@@ -19,7 +19,7 @@ Who can do what:
 | Who | Result |
 | --- | --- |
 | A web page, another computer, anything on the network | Cannot connect. There is no TCP or UDP port. |
-| Another user account on this computer | Cannot connect. It can take the address before Serein does, which leaves the API **Unavailable** and gives it nothing. |
+| Another user account on this computer | Cannot connect. It can take the address before Serein does, which leaves the API **Unavailable** and gives it nothing from Serein. What such a pipe can do to a client that opens it is under [For client authors on Windows](#for-client-authors-on-windows). |
 | A program running as the owner, without the key | Can open the address. Nothing about the session is sent before the key is proven. It can occupy the eight connections, each for up to about eleven seconds, which keeps other apps out and shows it nothing. |
 | A program the owner gave the key to | Reads the state listed under [Topics](#topics) and changes nothing. Removed by **Reset key**. |
 | Malware already running as the owner | Not stopped. It can read Serein's memory, or sit between an app and Serein (see [Limits](#the-access-key)). |
@@ -66,10 +66,20 @@ Give the key only to apps you trust.
 
 A pipe name that is free can be created by any program, including one running as another
 user while Serein is closed. Serein never joins such a pipe. A client that connects to one
-gets no valid `ready` proof, so check the proof before trusting anything. As with any
-named pipe, open it without letting the server act as you: pass
-`SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION` to `CreateFile`, or the equivalent in
-your runtime.
+gets no valid `ready` proof, so check the proof before trusting anything it sends.
+
+The proof arrives after the pipe is open, so it does not limit what a pipe's server can do
+to its client. Unless the client restricts it, a server may act as the user who connected.
+Windows documents that this needs the impersonate privilege, which services and
+administrators hold and ordinary accounts do not. Open the pipe with
+`SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION` in `CreateFile`, or your runtime's
+equivalent, such as `TokenImpersonationLevel.Identification` in .NET or
+`security_qos_flags` in Rust.
+
+Node.js cannot: `net.connect` opens the pipe with no such flags and offers no option for
+them, so the [example](#example-nodejs) below connects at Windows' default level. That is
+acceptable where the computer's other accounts and services are trusted. Where they are
+not, open the pipe from native code.
 
 ## Address
 
@@ -192,10 +202,14 @@ Events arrive as `{"op":"event","topic":"voice","type":"<type>","data":{...}}`:
 | --- | --- | --- |
 | `state` | The whole object | Joining, leaving or moving to another call |
 | `self` | `{ "mute", "deaf" }` | The owner's mute or deafen changed |
-| `member_join` | A member | Someone joined |
-| `member_update` | A member | Their name, avatar, volume or mute flags changed |
-| `member_leave` | `{ "user_id" }` | Someone left |
-| `speaking` | `{ "user_id", "speaking" }` | Someone started or stopped speaking |
+| `member_join` | A member | Someone entered `members` |
+| `member_update` | A member | Their name, avatar, volume or mute flags changed. It carries the whole member, `speaking` included: replace the one you hold |
+| `member_leave` | `{ "user_id" }` | Someone left `members` |
+| `speaking` | `{ "user_id", "speaking" }` | Someone started or stopped speaking and nothing else about them changed |
+
+Member events describe `members`, not the call. In a call over 64 people, someone with a
+lower ID who joins pushes the highest listed ID out: that person gets a `member_leave`
+and is still in the call.
 
 A client that reads slowly is not sent a backlog. It receives the difference between the
 last state it was told about and the newest one, so short-lived changes in between may be
@@ -204,12 +218,17 @@ disconnected once a frame has waited five seconds to be written.
 
 ## Example (Node.js)
 
+On Windows this example cannot limit what the pipe's server may do as the connecting
+user; see [For client authors on Windows](#for-client-authors-on-windows).
+
 ```js
 const net = require("node:net");
 const crypto = require("node:crypto");
 
 const KEY = process.env.SEREIN_API_KEY; // copied from Settings → Data & Privacy → Local API
-const socket = net.connect(String.raw`\\.\pipe\serein-api`);
+// The address Settings shows: this pipe on Windows, the socket's full path elsewhere.
+const ADDRESS = process.env.SEREIN_API_ADDRESS ?? String.raw`\\.\pipe\serein-api`;
+const socket = net.connect(ADDRESS);
 const proof = (role, hello, mine) =>
   crypto.createHmac("sha256", KEY)
     .update(`serein-local-api/1 ${role} ${hello} ${mine}`).digest("hex");
@@ -220,7 +239,7 @@ const send = (message) => {
   socket.write(Buffer.concat([head, body]));
 };
 
-let buffered = Buffer.alloc(0), hello, mine;
+let buffered = Buffer.alloc(0), hello, mine, proven = false;
 socket.on("data", (chunk) => {
   buffered = Buffer.concat([buffered, chunk]);
   while (buffered.length >= 4 && buffered.length >= 4 + buffered.readUInt32LE(0)) {
@@ -237,9 +256,12 @@ socket.on("data", (chunk) => {
       if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
         return socket.destroy(); // not Serein
       }
+      proven = true;
       send({ op: "subscribe", id: 1, topics: ["session", "voice"] });
-    } else {
+    } else if (proven) {
       console.log(message);
+    } else {
+      return socket.destroy(); // refused, or not Serein: nothing is trusted before the proof
     }
   }
 });

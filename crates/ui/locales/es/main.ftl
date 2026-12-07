@@ -5246,7 +5246,7 @@ settings-local-api = API local
 # Context: local_api_settings
 settings-local-api-enable = Activar la API local
 # Context: local_api_settings
-settings-local-api-enable-description = Las apps de este equipo que tengan tu clave de acceso pueden ver qué cuenta ha iniciado sesión y quién está en tu llamada. Desactivada hasta que la actives.
+settings-local-api-enable-description = Las apps de este equipo que tengan su clave de acceso pueden ver qué cuenta ha iniciado sesión y quién está en su llamada. Desactivada hasta que la active.
 # Context: local_api_settings
 settings-local-api-starting = Iniciando…
 # Context: local_api_settings
@@ -5266,13 +5266,13 @@ settings-local-api-endpoint = Dirección
 # Context: local_api_settings
 settings-local-api-key = Clave de acceso
 # Context: local_api_settings
-settings-local-api-key-session = Esta clave no está guardada en un llavero del sistema, así que solo dura hasta que cierres Serein. Al restablecerla se desconectan todas las apps.
+settings-local-api-key-session = Esta clave no está guardada en un llavero del sistema, así que solo dura hasta que cierre Serein. Al restablecerla se desconectan todas las apps.
 # Context: local_api_settings
 settings-local-api-copy-key = Copiar clave
 # Context: local_api_settings
 settings-local-api-reset-key = Restablecer clave
 # Context: local_api_settings
-settings-local-api-security-detail = Solo pueden conectarse los programas que se ejecutan con tu usuario en este equipo, y solo con la clave de acceso. Las páginas web y otros dispositivos no pueden acceder. Las apps nunca reciben tu inicio de sesión, tus mensajes ni tu audio.
+settings-local-api-security-detail = Solo pueden conectarse los programas que se ejecutan con su usuario en este equipo, y solo con la clave de acceso. Las páginas web y otros dispositivos no pueden acceder. Las apps nunca reciben su inicio de sesión, sus mensajes ni su audio.
 
 # Context: moderation
 moderation-menu-timeout = Aislar temporalmente a { $name }

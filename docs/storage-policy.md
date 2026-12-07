@@ -21,7 +21,8 @@ server IDs and at most 64 call members (64-character names), and up to eight
 connections, each with a request buffer of about 5 KiB, one outgoing buffer under
 100 KiB, the view it last sent, and a 32-character app name. There is no per-client
 event backlog. Diagnostics records three fixed lines: listening, stopped and
-the first refused client after each switch-on.
+the first client refused for a wrong key after each switch-on. Other refusals, such as
+an oversized frame or a handshake that timed out, are not recorded.
 
 ## Startup snapshot (December 4, 2026)
 

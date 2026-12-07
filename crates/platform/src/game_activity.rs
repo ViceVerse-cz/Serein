@@ -90,10 +90,23 @@ mod native {
 			})
 		}
 
+		/// The pipe name clients open.
+		pub fn address(&self) -> String {
+			self.name.clone()
+		}
+
 		pub async fn accept(&mut self) -> io::Result<Stream> {
 			self.server.0.connect().await?;
 			// Keep this owned instance alive while reserving the next one: no name-hijack gap.
-			let next = create_pipe(&self.name, &self.dacl, false)?;
+			let next = match create_pipe(&self.name, &self.dacl, false) {
+				Ok(next) => next,
+				Err(error) => {
+					// This instance already has a peer and could not take another until it is
+					// disconnected, so a later accept would fail for good.
+					let _ = self.server.0.disconnect();
+					return Err(error);
+				}
+			};
 			Ok(std::mem::replace(&mut self.server, next))
 		}
 	}
@@ -359,6 +372,11 @@ mod native {
 			// The socket is not accepted before chmod; peer credentials also gate every client.
 			fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
 			Ok(owned)
+		}
+
+		/// The socket path clients open.
+		pub fn address(&self) -> String {
+			self.path.to_string_lossy().into_owned()
 		}
 
 		pub async fn accept(&mut self) -> io::Result<Stream> {

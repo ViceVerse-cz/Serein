@@ -401,7 +401,9 @@ impl Input {
 /// What each connection shares with the UI thread.
 #[derive(Clone)]
 struct Shared {
-	enabled: watch::Receiver<bool>,
+	/// Odd while the owner has the API on. Every switch adds one, so a listener that started
+	/// under an earlier value knows it was switched off since, even when it is on again.
+	enabled: watch::Receiver<u64>,
 	snapshots: watch::Receiver<Arc<Snapshot>>,
 	wake: Wake,
 	/// A wrong key was already logged since the API was switched on.
@@ -544,7 +546,7 @@ where
 		// Switching the API off empties the view. That is a hang-up, not a sign-out, also for
 		// a request that arrives in the same moment. The switch is read after the view: it is
 		// cleared first, so an emptied view is never read with the switch still on.
-		if !*shared.enabled.borrow() {
+		if shared.enabled.borrow().is_multiple_of(2) {
 			return;
 		}
 		// Events first, so an answer never describes a state older than one already sent.
@@ -650,7 +652,7 @@ impl Drop for Seat {
 
 /// The listener's side of the channels [`LocalApi`] holds.
 struct Link {
-	enabled: watch::Receiver<bool>,
+	enabled: watch::Receiver<u64>,
 	reset: mpsc::Receiver<()>,
 	status: watch::Sender<LocalApiStatus>,
 	key: watch::Sender<Option<Key>>,
@@ -676,8 +678,13 @@ async fn supervise(endpoint: String, mut link: Link) {
 	// The key outlives the listener, so switching the API off and on serves the same one.
 	let mut key = None;
 	// Off: nothing is bound.
-	while link.enabled.wait_for(|enabled| *enabled).await.is_ok() {
-		let running = listen(&endpoint, &mut key, &mut link).await;
+	while let Ok(session) = link
+		.enabled
+		.wait_for(|session| !session.is_multiple_of(2))
+		.await
+		.map(|session| *session)
+	{
+		let running = listen(&endpoint, session, &mut key, &mut link).await;
 		// A reset the switch overtook still takes the old key out of force.
 		if link.reset.try_recv().is_ok() {
 			key = Some(fresh_key());
@@ -709,9 +716,10 @@ async fn accept(listener: &mut Option<Listener>) -> io::Result<Stream> {
 	}
 }
 
-/// Serves until the owner turns the API off. Returns false once the app itself is closing.
-async fn listen(endpoint: &str, kept: &mut Option<Key>, link: &mut Link) -> bool {
-	let address = private_endpoint(endpoint).unwrap_or_default();
+/// Serves the switch-on numbered `session` until the owner turns the API off. Returns false
+/// once the app itself is closing.
+async fn listen(endpoint: &str, session: u64, kept: &mut Option<Key>, link: &mut Link) -> bool {
+	let mut address = private_endpoint(endpoint).unwrap_or_default();
 	link.report(LocalApiStatus {
 		state: LocalApiState::Starting,
 		endpoint: address.clone(),
@@ -733,6 +741,8 @@ async fn listen(endpoint: &str, kept: &mut Option<Key>, link: &mut Link) -> bool
 			&& let Ok(bound) = Listener::bind_private(endpoint)
 		{
 			diagnostics::record(Category::App, Level::Info, "local api listening");
+			// What was bound, in case the runtime directory appeared or moved since.
+			address = bound.address();
 			listener = Some(bound);
 		}
 		link.report(serving(listener.is_some(), &address, &roster));
@@ -749,7 +759,9 @@ async fn listen(endpoint: &str, kept: &mut Option<Key>, link: &mut Link) -> bool
 				if changed.is_err() {
 					return false;
 				}
-				if !*link.enabled.borrow() {
+				// Any other value is a switch-off, also when the owner switched back on
+				// before this was polled: apps connected before it are hung up either way.
+				if *link.enabled.borrow_and_update() != session {
 					break;
 				}
 			}
@@ -778,7 +790,7 @@ async fn listen(endpoint: &str, kept: &mut Option<Key>, link: &mut Link) -> bool
 
 /// The UI thread's handle. Dropping it closes the endpoint and every connection.
 pub struct LocalApi {
-	enabled: watch::Sender<bool>,
+	enabled: watch::Sender<u64>,
 	snapshot: watch::Sender<Arc<Snapshot>>,
 	reset: mpsc::Sender<()>,
 	status: watch::Receiver<LocalApiStatus>,
@@ -797,7 +809,7 @@ impl LocalApi {
 		endpoint: String,
 		wake: impl Fn() + Send + Sync + 'static,
 	) -> Self {
-		let (enabled, enabled_rx) = watch::channel(false);
+		let (enabled, enabled_rx) = watch::channel(0);
 		let (snapshot, snapshots) = watch::channel(Arc::new(Snapshot::default()));
 		let (reset, reset_rx) = mpsc::channel(1);
 		let (status_tx, status) = watch::channel(LocalApiStatus::default());
@@ -827,7 +839,11 @@ impl LocalApi {
 	/// Follows the owner's switch. While it is on, `capture` supplies the newest view and
 	/// clients hear about it only if it changed; while it is off, nothing is captured.
 	pub fn publish(&self, enabled: bool, capture: impl FnOnce() -> Snapshot) {
-		let switch = |current: &mut bool| std::mem::replace(current, enabled) != enabled;
+		let switch = |session: &mut u64| {
+			let flip = session.is_multiple_of(2) == enabled;
+			*session += u64::from(flip);
+			flip
+		};
 		if !enabled {
 			if self.enabled.send_if_modified(switch) {
 				self.snapshot.send_replace(Arc::default());
@@ -1027,7 +1043,7 @@ mod tests {
 			Self {
 				snapshots,
 				shared: Shared {
-					enabled: watch::channel(true).1,
+					enabled: watch::channel(1).1,
 					snapshots: receiver,
 					wake: Arc::new(|| {}),
 					refused: Arc::default(),
@@ -1284,11 +1300,8 @@ mod tests {
 
 	#[tokio::test]
 	async fn the_endpoint_follows_the_switch_and_a_key_reset_disconnects_everyone() {
-		let name = format!(
-			"serein-api-test-{}-{}",
-			std::process::id(),
-			getrandom::u64().unwrap()
-		);
+		// Short: a socket path holds about 100 bytes and macOS's temporary directory is long.
+		let name = format!("sa-{:x}", getrandom::u64().unwrap());
 		let endpoint = private_endpoint(&name).unwrap();
 		let runtime = tokio::runtime::Handle::current();
 		let api = LocalApi::spawn(&runtime, name, || {});
@@ -1374,6 +1387,26 @@ mod tests {
 		.expect("the endpoint binds again")
 		.unwrap();
 		assert_eq!(api.key().unwrap(), second);
+
+		// Off and on again before the listener looks: an app connected before is still hung up.
+		let mut client = open(&endpoint).await.unwrap();
+		assert_eq!(authenticate(&mut client, &second).await["op"], "ready");
+		timeout(WAIT, status.wait_for(|status| status.clients == ["Deck"]))
+			.await
+			.expect("the app is listed again")
+			.unwrap();
+		api.publish(false, room);
+		api.publish(true, room);
+		closed(&mut client).await;
+		timeout(
+			WAIT,
+			status.wait_for(|status| {
+				status.state == LocalApiState::Listening && status.clients.is_empty()
+			}),
+		)
+		.await
+		.expect("the endpoint serves again")
+		.unwrap();
 
 		// A reset and a switch-off that reach the listener together: the reset is not lost.
 		api.reset_key();

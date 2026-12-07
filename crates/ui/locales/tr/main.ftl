@@ -5255,7 +5255,7 @@ settings-local-api-copy-key = Anahtarı kopyala
 # Context: local_api_settings
 settings-local-api-reset-key = Anahtarı sıfırla
 # Context: local_api_settings
-settings-local-api-security-detail = Yalnızca bu bilgisayarda sizin kullanıcınızla çalışan programlar ve yalnızca erişim anahtarıyla bağlanabilir. Web sayfaları ve diğer cihazlar erişemez. Uygulamalar oturum bilgilerinizi, mesajlarınızı veya sesinizi asla almaz.
+settings-local-api-security-detail = Yalnızca bu bilgisayarda sizin kullanıcınızla çalışan programlar ve yalnızca erişim anahtarıyla bağlanabilir. Web sayfaları ve diğer cihazlar erişemez. Uygulamalar oturum açma bilgilerinizi, mesajlarınızı veya sesinizi asla almaz.
 
 # Context: moderation
 moderation-menu-timeout = { $name } için zaman aşımı
