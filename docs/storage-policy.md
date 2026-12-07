@@ -44,13 +44,16 @@ entry is written again at the next reset or switch-on.
 
 A switch-off whose preference save fails removes the entry the preference names, from
 the instance that has owned the address, and a refused removal is asked again with each
-retry. A quit before the switch-off is on disk removes it too, along with an entry a
-save still under way names with the API on, and waits up to two seconds for the store. If a removal succeeded, a restart in that state finds the
-preference still on and no entry, and makes a new key. If the store refused them all,
-or did not answer within the two seconds at exit, the old key is loaded; Settings warns
-about a refusal while the app runs, but nothing is shown for one at exit. The entry is
-not restored when the save lands; it is written again at the next switch-on of the same
-run.
+retry, also while the storage queue refuses the save. A quit before the switch-off is on
+disk waits up to a second for a save under way to land and for the switch-off to be
+written after it. If that does not land either, the quit removes the entry, along with
+one a save still under way names with the API on, and waits up to two seconds for the
+store. If a removal succeeded, a restart in that state finds the preference still on and
+no entry, and makes a new key. If the store refused them all, or did not answer within
+the two seconds at exit, the old key is loaded; Settings warns about a refusal while the
+app runs, but nothing is shown for one at exit. The entry is not restored when the save
+lands; it is written again at the next switch-on of the same run. An entry that cannot
+be read is removed although it may be another instance's, since it may be the named one.
 A key the entry holds while the preference could not be made to name it is replaced at
 the next launch; Settings says so.
 

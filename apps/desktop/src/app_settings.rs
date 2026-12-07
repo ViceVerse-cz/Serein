@@ -53,6 +53,46 @@ impl Settings {
 			self.local_api_on_disk = sent;
 		}
 	}
+	/// The key IDs a restart could load: those the disk names with the API on, as last saved
+	/// or once the save under way lands.
+	pub fn local_api_keys_on_disk(&self) -> Vec<&str> {
+		let mut ids = [&self.local_api_on_disk, &self.local_api_sent]
+			.into_iter()
+			.flatten()
+			.filter(|(on, _)| *on)
+			.map(|(_, id)| id.as_str())
+			.collect::<Vec<_>>();
+		ids.dedup();
+		ids
+	}
+	/// At exit, where the storage worker is not joined: lets the save under way land, then
+	/// writes the preferences in force after it, waiting until `deadline` at most. Other
+	/// storage results that arrive meanwhile are dropped.
+	pub fn save_before_exit(
+		&mut self,
+		cache: &crate::cache::Cache,
+		generation: u64,
+		deadline: std::time::Instant,
+	) {
+		let mut sent = false;
+		while self.state.saving || !sent {
+			if !self.state.saving {
+				self.state.dirty = true;
+				if !self.save(Some(cache), generation) {
+					return;
+				}
+				sent = true;
+			}
+			let wait = deadline.saturating_duration_since(std::time::Instant::now());
+			match cache.receive.recv_timeout(wait) {
+				Ok((_, crate::cache::Outcome::AppPreferencesSaved(result), _)) => {
+					self.saved(result.is_ok());
+				}
+				Ok(_) => {}
+				Err(_) => return,
+			}
+		}
+	}
 	pub fn save(&mut self, cache: Option<&crate::cache::Cache>, generation: u64) -> bool {
 		// Never replace an unread preference row with startup defaults after a read failure.
 		if !self.loaded {

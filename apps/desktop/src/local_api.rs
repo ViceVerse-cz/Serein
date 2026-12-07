@@ -54,6 +54,49 @@ const RETRY: Duration = Duration::from_secs(1);
 /// How often the desktop repeats a failed save of the switch or the key ID.
 pub const SAVE_RETRY: Duration = Duration::from_secs(5);
 
+/// Paces the desktop's repeats of a save of the switch or the key ID that the disk is
+/// behind on, and with them of a removal of the stored key that the store refused.
+#[derive(Default)]
+pub struct SaveRetry(Option<std::time::Instant>);
+
+/// What one pass does while the disk is behind.
+#[derive(Debug, PartialEq, Eq)]
+pub struct SavePass {
+	/// Send the preferences now.
+	pub save: bool,
+	/// Ask the store again for a removal it refused.
+	pub withdraw: bool,
+}
+
+impl SaveRetry {
+	/// Whether a save failed, or was refused before it was sent, since the disk caught up.
+	pub fn failing(&self) -> bool {
+		self.0.is_some()
+	}
+	pub fn caught_up(&mut self) {
+		self.0 = None;
+	}
+	/// A save refused before it was sent, as by a full storage queue, goes again on every
+	/// pass, and one that failed at each retry. A refused removal is asked again at each
+	/// retry, whatever became of the save.
+	pub fn pass(&mut self, now: std::time::Instant, saving: bool, dirty: bool) -> SavePass {
+		let due = self.0.is_some_and(|at| at <= now);
+		if due {
+			self.0 = Some(now + SAVE_RETRY);
+		}
+		SavePass {
+			save: !saving && (dirty || due),
+			withdraw: due,
+		}
+	}
+	/// After the pass: with no save under way, the one the disk is behind on is failing.
+	pub fn settle(&mut self, now: std::time::Instant, saving: bool) {
+		if !saving {
+			self.0.get_or_insert(now + SAVE_RETRY);
+		}
+	}
+}
+
 type Key = Arc<Zeroizing<String>>;
 type Wake = Arc<dyn Fn() + Send + Sync>;
 
@@ -1957,6 +2000,36 @@ mod tests {
 		vault.refuse_forget.store(false, Ordering::SeqCst);
 		cut.withdraw(&key_id(&next)).await;
 		assert_eq!((saved(&vault), cut.status()), (None, LocalApiKey::Pending));
+	}
+
+	#[test]
+	fn a_refused_removal_is_asked_again_while_the_storage_queue_refuses_the_save() {
+		let start = std::time::Instant::now();
+		let mut retry = SaveRetry::default();
+		// The storage queue refuses the save on every pass, so it stays unsent.
+		let refused = |retry: &mut SaveRetry, at| {
+			let pass = retry.pass(at, false, true);
+			assert!(pass.save);
+			retry.settle(at, false);
+			pass.withdraw
+		};
+		assert!(!refused(&mut retry, start));
+		assert!(!refused(&mut retry, start + SAVE_RETRY / 2));
+		assert!(refused(&mut retry, start + SAVE_RETRY));
+		assert!(!refused(&mut retry, start + SAVE_RETRY * 3 / 2));
+		assert!(refused(&mut retry, start + SAVE_RETRY * 2));
+		// Taken at last, the save is under way: no second one is sent, and the removal is
+		// still asked again at the next retry.
+		let at = start + SAVE_RETRY * 3;
+		assert_eq!(
+			retry.pass(at, true, false),
+			SavePass {
+				save: false,
+				withdraw: true
+			}
+		);
+		retry.settle(at, true);
+		assert!(retry.failing());
 	}
 
 	#[test]

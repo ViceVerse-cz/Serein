@@ -69,18 +69,21 @@ while the store is asked. Switching the API off during a slow reset, even in the
 instant, does not stop the first of the two writes.
 
 **Switching the API off** is saved to device preferences like any setting. If that save
-fails, Serein repeats it every five seconds while it runs and removes the stored key,
-asking the store again with each retry if it refuses. If Serein quits before the save is
-on disk, it removes the stored key then, waiting up to two seconds for the store. If the
-app closes with the switch-off still unsaved, the API is on again at the next launch,
-but with a new key that no app holds, unless the store refused every removal or did not
+fails, or the storage queue refuses it, Serein repeats it every five seconds while it
+runs and removes the stored key, asking the store again with each retry if it refuses.
+If Serein quits before the save is on disk, it waits up to a second for a save still
+under way to land and for the switch-off to be written after it. If that does not land
+either, it removes the stored key, waiting up to two seconds for the store. If the app
+closes with the switch-off still unsaved, the API is on again at the next launch, but
+with a new key that no app holds, unless the store refused every removal or did not
 answer within those two seconds. A refusal while Serein runs is shown in Settings; one
 at exit is not. The removed key is not put back when the save does land: it is stored
 again when the API is next switched on in the same run, and otherwise the next
 switch-on makes a new key. Only the key the preferences on disk name is removed, and at
 exit also the one a save still under way names, since those are the only ones a restart
-could load; a key another copy of Serein stored after this one let go of the endpoint is
-left alone. Serein holds the endpoint
+could load. A key another copy of Serein stored after this one let go of the endpoint is
+left alone, unless the store cannot be read: a key that cannot be read may be the named
+one, so it is removed. Serein holds the endpoint
 while it reads and clears the store, when the endpoint is free, so no other copy stores a
 key in between; a copy switched on meanwhile is refused the endpoint as by any other
 holder, and starts with a new key if that lasts past its retry a second later. When
