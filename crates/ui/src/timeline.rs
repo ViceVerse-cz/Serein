@@ -13427,6 +13427,28 @@ mod tests {
 				.all(|key| !key.starts_with("media:")),
 			"Hidden attachments must not request media in button mode; the visible author avatar is independent"
 		);
+		// Folded uploads still keep an unrevealed spoiler's name and download hidden, also in
+		// blur mode, where each spoiler is concealed on its own.
+		view.spoiler_media_style = model::SpoilerMediaStyle::Blur;
+		crate::folded_media::publish(
+			&ctx,
+			model::LinkMediaPreferences {
+				attachment_media: false,
+				..Default::default()
+			},
+		);
+		render(&mut view, &mut state, &mut images);
+		let folded = render(&mut view, &mut state, &mut images);
+		assert!(!folded.contains("SPOILER_hidden.png") && !folded.contains("Download"));
+		assert!(folded.contains("Show preview"), "{folded}");
+		assert!(
+			images
+				.take_requests()
+				.iter()
+				.all(|key| !key.starts_with("media:"))
+		);
+		crate::folded_media::publish(&ctx, model::LinkMediaPreferences::default());
+		view.spoiler_media_style = model::SpoilerMediaStyle::Button;
 		// Switching channels in Button mode must keep Button mode on the very first frame.
 		let previous_channel = state.selected;
 		state.selected = Some(Id(999));
@@ -14062,7 +14084,7 @@ mod tests {
 			linked_media: false,
 			attachment_media: false,
 		};
-		let mut render = |events: Vec<egui::Event>| {
+		let mut render = |state: &mut State, events: Vec<egui::Event>| {
 			let output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
@@ -14076,7 +14098,7 @@ mod tests {
 					crate::folded_media::publish(ui.ctx(), hidden);
 					view.show(
 						ui,
-						&mut state,
+						state,
 						&mut None,
 						&mut None,
 						(&mut images, &mut crate::profiles::ProfileSession::default()),
@@ -14102,8 +14124,26 @@ mod tests {
 			output.drop_without_applying_deltas();
 			(labels, images.take_requests())
 		};
-		render(Vec::new());
-		let (labels, requests) = render(Vec::new());
+		let click = |pos: egui::Pos2| {
+			vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: Default::default(),
+				},
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed: false,
+					modifiers: Default::default(),
+				},
+			]
+		};
+		let (_, mut requests) = render(&mut state, Vec::new());
+		let (labels, second) = render(&mut state, Vec::new());
+		requests.extend(second);
 		let text = |labels: &[(String, egui::Rect)], wanted: &str| {
 			labels.iter().any(|(text, _)| text.contains(wanted))
 		};
@@ -14123,24 +14163,10 @@ mod tests {
 		);
 		// Attachments draw before embeds, so the first row is the upload.
 		let open = buttons[0].center();
-		let (_, mut requests) = render(vec![
-			egui::Event::PointerMoved(open),
-			egui::Event::PointerButton {
-				pos: open,
-				button: egui::PointerButton::Primary,
-				pressed: true,
-				modifiers: Default::default(),
-			},
-			egui::Event::PointerButton {
-				pos: open,
-				button: egui::PointerButton::Primary,
-				pressed: false,
-				modifiers: Default::default(),
-			},
-		]);
-		let (_, next) = render(Vec::new());
+		let (_, mut requests) = render(&mut state, click(open));
+		let (_, next) = render(&mut state, Vec::new());
 		requests.extend(next);
-		let (labels, last) = render(Vec::new());
+		let (labels, last) = render(&mut state, Vec::new());
 		requests.extend(last);
 		assert_eq!(
 			labels
@@ -14156,6 +14182,40 @@ mod tests {
 		assert!(
 			!media.is_empty() && media.iter().all(|key| key.contains("/attachments/2/7/")),
 			"only the opened upload loads: {requests:?}"
+		);
+		// An opening belongs to the embed the reader saw: a replaced link folds again.
+		let buttons: Vec<egui::Rect> = labels
+			.iter()
+			.filter(|(text, _)| text == "Show preview")
+			.map(|(_, rect)| *rect)
+			.collect();
+		render(&mut state, click(buttons[0].center()));
+		let (labels, _) = render(&mut state, Vec::new());
+		assert_eq!(
+			labels
+				.iter()
+				.filter(|(text, _)| text == "Show preview")
+				.count(),
+			1
+		);
+		message.embeds[0].url = Some("https://example.org/dog.png".into());
+		message.embeds[0].thumbnail = Some(external("dog.png"));
+		state.timeline.insert(message, true, false).unwrap();
+		state.revision += 1;
+		let (_, mut requests) = render(&mut state, Vec::new());
+		let (labels, last) = render(&mut state, Vec::new());
+		requests.extend(last);
+		assert_eq!(
+			labels
+				.iter()
+				.filter(|(text, _)| text == "Show preview")
+				.count(),
+			2,
+			"{labels:?}"
+		);
+		assert!(
+			requests.iter().all(|key| !key.contains("dog.png")),
+			"a replaced embed must not inherit the opening: {requests:?}"
 		);
 	}
 }
