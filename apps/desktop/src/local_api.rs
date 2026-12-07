@@ -1576,14 +1576,28 @@ impl LocalApi {
 		let _ = self.withdraw.try_send((on_disk.to_owned(), done));
 	}
 
-	/// [`Self::withdraw_key`] for an exit, which does not wait for anything else: done once
-	/// the store has answered. A removal already queued is carried out first. It is carried
-	/// out only while the API is off.
-	pub async fn withdraw_key_now(&self, on_disk: &str) {
-		let (done, answered) = oneshot::channel();
-		if self.withdraw.send((on_disk.to_owned(), done)).await.is_ok() {
-			let _ = answered.await;
-		}
+	/// [`Self::withdraw_key`] for an exit, which does not wait for anything else, from a
+	/// thread outside `runtime`: removes the stored key if it is one `on_disk` names, and
+	/// returns once the store has answered or `limit` has passed. A removal already queued
+	/// is carried out first. It is carried out only while the API is off.
+	pub fn withdraw_keys_before_exit(
+		&self,
+		runtime: &tokio::runtime::Runtime,
+		on_disk: &[&str],
+		limit: Duration,
+	) {
+		// The timer is made inside the runtime: the calling thread has none of its own.
+		let _ = runtime.block_on(async {
+			tokio::time::timeout(limit, async {
+				for id in on_disk {
+					let (done, answered) = oneshot::channel();
+					if self.withdraw.send(((*id).to_owned(), done)).await.is_ok() {
+						let _ = answered.await;
+					}
+				}
+			})
+			.await
+		});
 	}
 }
 
@@ -2416,28 +2430,30 @@ mod tests {
 		assert_eq!((saved(&vault), cut.status()), (None, LocalApiKey::Pending));
 	}
 
-	#[tokio::test]
-	async fn a_switch_off_at_exit_removes_the_stored_key_before_the_exit_goes_on() {
+	#[test]
+	fn a_switch_off_at_exit_removes_the_stored_key_before_the_exit_goes_on() {
+		// As at exit: the caller is a thread of its own, outside the runtime.
+		let runtime = tokio::runtime::Builder::new_multi_thread()
+			.enable_all()
+			.build()
+			.unwrap();
 		let name = format!("sx-{:x}", getrandom::u64().unwrap());
 		let vault = Arc::new(Vault::default());
 		*vault.entry.lock().unwrap() = Some(KEY.into());
-		let runtime = tokio::runtime::Handle::current();
-		let api = LocalApi::spawn(&runtime, name, Some(vault.clone()), false, || {});
+		let api = LocalApi::spawn(runtime.handle(), name, Some(vault.clone()), false, || {});
 		let mut status = api.status.clone();
 		let named = key_id(KEY);
 		api.publish(true, Some(&named), room);
-		timeout(
-			WAIT,
-			status.wait_for(|status| status.key == LocalApiKey::Saved),
-		)
-		.await
-		.expect("the named key loads")
-		.unwrap();
+		let loaded = runtime.block_on(async {
+			let loaded = status.wait_for(|status| status.key == LocalApiKey::Saved);
+			timeout(WAIT, loaded).await.map(|loaded| loaded.is_ok())
+		});
+		assert_eq!(loaded, Ok(true), "the named key loads");
 		// The owner switches off and quits before the preferences on disk say so.
 		api.publish(false, Some(&named), room);
-		timeout(WAIT, api.withdraw_key_now(&named))
-			.await
-			.expect("the store answers");
+		// Of the IDs the disk may name, only the stored key's own removes it.
+		let other = "0".repeat(16);
+		api.withdraw_keys_before_exit(&runtime, &[other.as_str(), named.as_str()], WAIT);
 		assert_eq!(vault.entry.lock().unwrap().as_deref(), None);
 	}
 

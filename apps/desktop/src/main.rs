@@ -6978,21 +6978,31 @@ impl eframe::App for Desktop {
 			let _ = store.save_startup(snapshot.account(), &data);
 		}
 		// Nor is a switch-off of the local API, which may not be on disk yet: the next launch
-		// would serve the key apps hold. The stored key the disk names is removed instead, as
-		// for a save that failed, and the exit waits a bounded time for the store.
+		// would serve the key apps hold. The disk may say on as last saved, or once a save
+		// still under way lands. Each key those name is removed instead, as for a save that
+		// failed, and the exit waits a bounded time for the store.
+		let saved = &self.app_settings;
+		let mut on_disk = [&saved.local_api_on_disk, &saved.local_api_sent]
+			.into_iter()
+			.flatten()
+			.filter(|(on, _, _)| *on)
+			.map(|(_, id, _)| id.as_str())
+			.collect::<Vec<_>>();
+		on_disk.dedup();
 		if !self.fixture_only
 			&& !self.state.demo
 			&& !self.messaging.local_api
-			&& let Some((true, on_disk, _)) = &self.app_settings.local_api_on_disk
+			&& !on_disk.is_empty()
 		{
-			let named = Some(self.app_settings.current.local_api_key_id.as_str())
-				.filter(|id| self.app_settings.loaded && !id.is_empty());
+			let named = Some(saved.current.local_api_key_id.as_str())
+				.filter(|id| saved.loaded && !id.is_empty());
 			self.local_api
 				.publish(false, named, local_api::Snapshot::default);
-			let _ = self.runtime.block_on(tokio::time::timeout(
+			self.local_api.withdraw_keys_before_exit(
+				&self.runtime,
+				&on_disk,
 				std::time::Duration::from_secs(2),
-				self.local_api.withdraw_key_now(on_disk),
-			));
+			);
 		}
 		diagnostics::flush(std::time::Duration::from_millis(500));
 		// Later launches start a new client instead of waking this one while it shuts down.
