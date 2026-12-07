@@ -34,7 +34,9 @@ pub mod server_integrations;
 pub mod server_invites;
 pub mod server_roles;
 pub mod server_settings;
-pub use reading_preferences::{ReadingPreferences, SpoilerMediaStyle, TextSizes};
+pub use reading_preferences::{
+	LinkMediaPreferences, ReadingPreferences, SpoilerMediaStyle, TextSizes,
+};
 mod composer_tweaks;
 pub use composer_tweaks::{
 	MAX_TEXT_REPLACE_FIND_CHARS, MAX_TEXT_REPLACE_REPLACEMENT_CHARS, MAX_TEXT_REPLACE_RULES,
