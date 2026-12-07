@@ -50,16 +50,16 @@ macOS keyring.
 
 Same machine.
 
-- Release package, `cargo xtask package`, on `fabb363e`, the last code change of this
+- Release package, `cargo xtask package`, on `80720d20`, the last code change of this
   step, against `main` at `5777f076` packaged the same way. This includes the read-only
   step below. The compressed size is the whole `dist/` folder zipped by Windows
   PowerShell 5.1's `Compress-Archive -CompressionLevel Optimal`, both the same way.
 
   | | Baseline | This step | Delta |
   | --- | --- | --- | --- |
-  | `serein.exe` | 115,252,224 B | 115,636,736 B | +384,512 B (+0.33%) |
-  | `dist/` payload, 238 files | 120,352,193 B | 120,736,965 B | +384,772 B (+0.32%) |
-  | `dist/` zipped | 66,583,637 B | 66,742,445 B | +158,808 B (+0.24%) |
+  | `serein.exe` | 115,252,224 B | 115,644,928 B | +392,704 B (+0.34%) |
+  | `dist/` payload, 238 files | 120,352,193 B | 120,745,157 B | +392,964 B (+0.33%) |
+  | `dist/` zipped | 66,583,637 B | 66,746,371 B | +162,734 B (+0.24%) |
 
 - Credential-store calls on `7f7621d6`, through `platform::local_api_key` against the
   Windows Credential Manager, under a throwaway entry, with a temporary test that is not
