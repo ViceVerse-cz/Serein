@@ -69,7 +69,7 @@ impl MessagingUi {
 			}
 			// A reset holds across a restart once either the credential store or the device
 			// preferences are written. Here neither was, so the owner is told.
-			if self.local_api_status.key == LocalApiKey::Stale && self.updates_save_failed {
+			if self.local_api_revocation_unsaved {
 				design::notice(
 					ui,
 					design::Level::Warning,

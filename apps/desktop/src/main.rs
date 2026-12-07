@@ -5589,6 +5589,8 @@ impl Desktop {
 		// nothing will name a key the store took: the next launch replaces it.
 		if !self.app_settings.loaded {
 			self.messaging.local_api_key_unrecorded = key == ui::LocalApiKey::Saved;
+			// What the disk names is unknown, so a reset the store refused may not hold.
+			self.messaging.local_api_revocation_unsaved = key == ui::LocalApiKey::Stale;
 			return;
 		}
 		// Device preferences name the key the credential store is confirmed to hold, and only
@@ -5601,6 +5603,10 @@ impl Desktop {
 		if self.messaging.local_api {
 			self.local_api_withdrawn = false;
 		}
+		// A reset the store refused holds across a restart once the disk names no key. Other
+		// preference saves failing later do not undo that.
+		self.messaging.local_api_revocation_unsaved = key == ui::LocalApiKey::Stale
+			&& (saved.local_api_on_disk.as_ref()).is_some_and(|(_, id)| !id.is_empty());
 		let behind = saved
 			.local_api_behind()
 			.map(|(on, id)| (on, id == saved.current.local_api_key_id));
