@@ -151,14 +151,18 @@ impl MessagingUi {
 			"settings-local-api-key",
 			Some(match status.key {
 				LocalApiKey::SessionOnly => "settings-local-api-key-session",
-				LocalApiKey::Stale => "settings-local-api-key-revoked",
+				// Until the endpoint is this instance's, no key is in force to describe.
+				LocalApiKey::Stale if status.state == LocalApiState::Listening => {
+					"settings-local-api-key-revoked"
+				}
 				// In the keyring, but the next launch only loads a key the preferences name.
 				LocalApiKey::Saved if self.local_api_key_unrecorded => {
 					"settings-local-api-key-unrecorded"
 				}
-				LocalApiKey::Pending | LocalApiKey::Saving | LocalApiKey::Saved => {
-					"settings-local-api-key-description"
-				}
+				LocalApiKey::Pending
+				| LocalApiKey::Saving
+				| LocalApiKey::Saved
+				| LocalApiKey::Stale => "settings-local-api-key-description",
 			}),
 			|ui| {
 				// There is a key to copy only once the endpoint is this instance's: the

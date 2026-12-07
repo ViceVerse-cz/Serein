@@ -350,7 +350,7 @@ fn resolve_data_dir(configured: Option<OsString>, default: Option<PathBuf>) -> R
 }
 
 /// Keeps source-build data persistent but separate from installed Serein data.
-fn default_data_dir() -> Option<PathBuf> {
+pub fn default_data_dir() -> Option<PathBuf> {
 	#[cfg(feature = "development-data")]
 	{
 		dirs::data_local_dir().map(|root| root.join("serein-development"))

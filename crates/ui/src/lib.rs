@@ -463,8 +463,8 @@ pub struct MessagingUi {
 	/// The keyring holds the key, but device preferences could not be made to name it, so
 	/// the next launch would replace it.
 	pub local_api_key_unrecorded: bool,
-	/// A reset reached neither the keyring nor the device preferences on disk, so the
-	/// earlier key could work again after a restart.
+	/// A reset or a switch-off reached neither the keyring nor the device preferences on
+	/// disk, so the key apps were given could work again after a restart.
 	pub local_api_revocation_unsaved: bool,
 	/// A key action the owner asked for; the desktop consumes it.
 	pub local_api_request: Option<LocalApiRequest>,

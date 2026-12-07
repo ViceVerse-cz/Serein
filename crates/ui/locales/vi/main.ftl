@@ -5563,4 +5563,4 @@ settings-local-api-reset-key = Đặt lại khóa
 # Context: local_api_settings
 settings-local-api-security-detail = Chỉ các chương trình chạy dưới tài khoản của bạn trên máy tính này mới kết nối được, và chỉ khi có khóa truy cập. Trang web và thiết bị khác không thể truy cập. Ứng dụng không bao giờ nhận được thông tin đăng nhập, tin nhắn hay âm thanh của bạn.
 # Context: local_api_settings
-settings-local-api-revocation-unsaved = Serein chưa thể lưu việc đặt lại trên thiết bị này, nên khóa cũ có thể hoạt động trở lại sau khi khởi động lại.
+settings-local-api-revocation-unsaved = Serein chưa thể lưu thay đổi này trên thiết bị này, nên sau khi khởi động lại, các ứng dụng có thể kết nối lại bằng khóa mà chúng đang có.
