@@ -55,8 +55,9 @@ pub(super) struct CallSwitch {
 	generation: u64,
 	confirmed_at: Option<std::time::Instant>,
 	audio: Option<(bool, bool)>,
-	/// Server whose voice channel opens once the switch starts the join (a profile's Join).
-	open: Option<Id>,
+	/// Opens the call's channel once the switch starts the join: a profile's Join opens its
+	/// voice channel, and a call answered on a plugin's Friends page its conversation.
+	open: bool,
 }
 
 /// One roster entry as the client shows it; see [`MessagingUi::voice_roster`].
@@ -3753,7 +3754,7 @@ impl MessagingUi {
 				generation: state.generation,
 				confirmed_at: None,
 				audio,
-				open: None,
+				open: false,
 			});
 			if skip_dialog && let Some(command) = state.leave_call() {
 				self.voice_switch
@@ -3785,32 +3786,46 @@ impl MessagingUi {
 		commands: &mut Vec<Command>,
 	) -> Result<(), String> {
 		self.request_call_audio(state, channel, false, None, commands)?;
+		self.open_once_started(state, Some(guild), channel, commands);
+		Ok(())
+	}
+
+	/// Opens the channel of a requested call once it starts: at once when it already has, or
+	/// when the switch it waits on starts it. A DM call answered on a plugin's Friends page
+	/// opens its conversation this way, as that layout's control row may carry no call
+	/// controls and the stage shows only beside its own conversation.
+	pub(super) fn open_once_started(
+		&mut self,
+		state: &mut State,
+		guild: Option<Id>,
+		channel: Id,
+		commands: &mut Vec<Command>,
+	) {
 		if let Some(switch) = self
 			.voice_switch
 			.as_mut()
 			.filter(|switch| switch.channel == channel)
 		{
-			switch.open = Some(guild);
+			switch.open = true;
 		} else if state
 			.voice
 			.active
 			.as_ref()
 			.is_some_and(|call| call.channel == channel)
 		{
-			self.open_voice_channel(state, guild, channel, commands);
+			self.open_call_channel(state, guild, channel, commands);
 		}
-		Ok(())
 	}
 
-	fn open_voice_channel(
+	fn open_call_channel(
 		&mut self,
 		state: &mut State,
-		guild: Id,
+		guild: Option<Id>,
 		channel: Id,
 		commands: &mut Vec<Command>,
 	) {
 		if self.server_settings.navigate_away(state) {
-			self.guild = Some(guild);
+			self.guild = guild;
 			if let Some(command) = state.select(channel) {
 				commands.push(command);
 			}
@@ -3851,8 +3866,9 @@ impl MessagingUi {
 							self.voice_deafened = deafened;
 						}
 						commands.push(command);
-						if let Some(guild) = switch.open {
-							self.open_voice_channel(state, guild, switch.channel, commands);
+						if switch.open {
+							let guild = state.channel(switch.channel).and_then(|known| known.guild);
+							self.open_call_channel(state, guild, switch.channel, commands);
 						}
 					}
 					// The room filled while the old call ended: say why nothing joined.
@@ -7124,6 +7140,44 @@ mod tests {
 			}))
 		));
 		assert_eq!((view.guild, state.selected), (Some(Id(10)), Some(Id(25))));
+	}
+
+	/// A DM call answered on a plugin's Friends page while another call is live opens its
+	/// conversation, outside any server, only once the switch starts it.
+	#[test]
+	fn answered_call_opens_its_conversation_once_a_switch_starts_it() {
+		let mut state = test_support::call_demo_state();
+		state.demo = false;
+		state.gateway_connected = true;
+		// The fixture's live call is the DM with Robin; the group DM rings, and is answered
+		// from the Friends page with nothing selected.
+		let dm = Id(29);
+		state.open_home();
+		state.voice.incoming = Some(dm);
+		let mut view = MessagingUi {
+			voice_available: true,
+			voice_switch_ready: true,
+			guild: Some(Id(10)),
+			..Default::default()
+		};
+		let mut commands = Vec::new();
+		view.request_call(&mut state, dm, false, &mut commands);
+		view.open_once_started(&mut state, None, dm, &mut commands);
+		assert!(commands.is_empty(), "the live call asks first");
+		assert_ne!(state.selected, Some(dm), "nothing opens before the switch");
+		let origin = view.voice_switch.as_ref().unwrap().from;
+		assert!(state.leave_call().is_some());
+		view.voice_switch.as_mut().unwrap().confirmed_at = Some(std::time::Instant::now());
+		state.apply_voice(client_core::voice::Event::Departed {
+			channel: origin.0,
+			request: origin.1,
+		});
+		view.show_call_switch(&egui::Context::default(), &mut state, &mut commands);
+		assert_eq!(
+			state.voice.active.as_ref().map(|call| call.channel),
+			Some(dm)
+		);
+		assert_eq!((view.guild, state.selected), (None, Some(dm)));
 	}
 
 	#[test]
