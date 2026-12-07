@@ -44,7 +44,8 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 	}
 	let options = ctx.options(|options| options.input_options);
 	let key = egui::Id::unique(TOUCHPAD_STATE_KEY);
-	let (time, page_height, dt) = ctx.input(|i| (i.time, i.viewport_rect().height(), i.stable_dt));
+	let (time, viewport, dt) = ctx.input(|i| (i.time, i.viewport_rect().size(), i.stable_dt));
+	let page_height = viewport.y;
 	let mut state: TouchpadState = ctx.data(|d| d.get_temp(key)).unwrap_or_default();
 	// Every path reads the frame's wheel events once, so the latch sees each event exactly once.
 	let latch_key = egui::Id::unique(WHEEL_LATCH_KEY);
@@ -52,7 +53,7 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 	let mut latch = before;
 	let (incoming, paged, zoomed, zooming, cancelled) = ctx.input(|input| {
 		let (incoming, paged, zoom) =
-			instant_wheel_delta(&input.raw.events, options, page_height, time, &mut latch);
+			instant_wheel_delta(&input.raw.events, options, viewport, time, &mut latch);
 		let zooming = zoom == Some(true)
 			|| (latch.touch.is_some() && latch.modifiers.matches_any(options.zoom_modifier));
 		let cancelled = input.raw.events.iter().any(|event| {
@@ -345,7 +346,7 @@ pub fn drop_queued_swipe(ctx: &egui::Context) {
 fn instant_wheel_delta(
 	events: &[egui::Event],
 	options: egui::InputOptions,
-	page_height: f32,
+	viewport: egui::Vec2,
 	time: f64,
 	latch: &mut WheelLatch,
 ) -> (egui::Vec2, egui::Vec2, Option<bool>) {
@@ -431,10 +432,9 @@ fn instant_wheel_delta(
 			egui::MouseWheelUnit::Point => (*delta, egui::Vec2::ZERO),
 			egui::MouseWheelUnit::Line => {
 				let full = options.line_scroll_speed * *delta;
-				let page = egui::Vec2::splat(page_height);
-				(full, full - full.clamp(-page, page))
+				(full, full - full.clamp(-viewport, viewport))
 			}
-			egui::MouseWheelUnit::Page => (page_height * *delta, egui::Vec2::ZERO),
+			egui::MouseWheelUnit::Page => (viewport.y * *delta, egui::Vec2::ZERO),
 		};
 		let horizontal = modifiers.matches_any(options.horizontal_scroll_modifier);
 		let vertical = modifiers.matches_any(options.vertical_scroll_modifier);
@@ -1362,22 +1362,28 @@ mod tests {
 			rest.y
 		);
 
-		// A free-spinning wheel right after a swipe scrolls at most a page, as in egui.
+		// A free-spinning wheel right after a swipe scrolls at most a page on each axis, as in
+		// egui: the window's height down and its width across.
 		let ctx = egui::Context::default();
 		crate::design::apply(&ctx);
 		run(&ctx, 0.1, vec![wheel(0.5, egui::MouseWheelSource::Unknown)]);
 		let mut spun = run(
 			&ctx,
 			0.1 + 1.0 / 60.0,
-			vec![wheel(20.0, egui::MouseWheelSource::Wheel)],
+			vec![egui::Event::MouseWheel {
+				unit: egui::MouseWheelUnit::Line,
+				delta: egui::vec2(20.0, 20.0),
+				modifiers: egui::Modifiers::NONE,
+				phase: egui::TouchPhase::Move,
+				source: egui::MouseWheelSource::Wheel,
+			}],
 		);
 		for frame in 2..120 {
 			spun += run(&ctx, 0.1 + f64::from(frame) / 60.0, vec![]);
 		}
 		assert!(
-			(spun.y - 600.0).abs() < 1.0,
-			"a 20-line spin after a swipe moved {}, not one 600pt page",
-			spun.y
+			(spun.x - 900.0).abs() < 1.0 && (spun.y - 600.0).abs() < 1.0,
+			"a 20-line spin after a swipe moved {spun:?}, not one 900x600pt page"
 		);
 
 		// A touchpad gesture's end in the same batch does not make a mouse notch a swipe.
