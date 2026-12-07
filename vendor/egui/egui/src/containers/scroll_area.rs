@@ -108,6 +108,15 @@ pub struct WheelConsumer {
 
     /// The [`Context::cumulative_frame_nr`] of the frame it took the input in.
     pub frame: u64,
+
+    /// For each axis, whether the area could still scroll toward a smaller offset (up or
+    /// left) after taking the input. A wheel toward an edge the area has reached passes to an
+    /// enclosing scroll area instead.
+    pub can_scroll_back: Vec2b,
+
+    /// For each axis, whether the area could still scroll toward a larger offset (down or
+    /// right) after taking the input.
+    pub can_scroll_forward: Vec2b,
 }
 
 impl WheelConsumer {
@@ -1465,6 +1474,14 @@ impl Prepared {
                             id,
                             rect: outer_rect,
                             frame: ui.ctx().cumulative_frame_nr(),
+                            can_scroll_back: Vec2b::new(
+                                direction_enabled[0] && 0.0 < state.offset.x,
+                                direction_enabled[1] && 0.0 < state.offset.y,
+                            ),
+                            can_scroll_forward: Vec2b::new(
+                                direction_enabled[0] && state.offset.x < max_offset.x,
+                                direction_enabled[1] && state.offset.y < max_offset.y,
+                            ),
                         }
                         .store(ui.ctx());
 

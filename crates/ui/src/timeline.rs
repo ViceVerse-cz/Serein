@@ -3591,10 +3591,16 @@ impl TimelineView {
 			offset = Some(live_edge_offset);
 		}
 		// An embed under the pointer that took the last wheel input is scrolling itself, so the
-		// glide goes on beneath it.
+		// glide goes on beneath it. An embed already at its edge in this wheel's direction
+		// passes the wheel to the timeline, which must then hold the glide.
 		let embed_scrolling =
 			egui::scroll_area::WheelConsumer::load(ui.ctx()).is_some_and(|taker| {
-				taker.frame + 1 >= ui.ctx().cumulative_frame_nr()
+				let room = if wheel.y > 0.0 {
+					taker.can_scroll_back.y
+				} else {
+					taker.can_scroll_forward.y
+				};
+				room && taker.frame + 1 >= ui.ctx().cumulative_frame_nr()
 					&& Some(taker.id) != self.scroll_id
 					&& ui
 						.input(|input| input.pointer.hover_pos())
@@ -14012,12 +14018,14 @@ mod tests {
 		let mut avatars = crate::avatars::Avatars::default();
 		let mut frame_number = 0;
 		let pointer = egui::pos2(300.0, 300.0);
+		// Notches, unless a check switches to points.
+		let wheel_unit = std::cell::Cell::new(egui::MouseWheelUnit::Line);
 		let mut frame = |view: &mut TimelineView, state: &mut State, lines: f32| {
 			frame_number += 1;
 			let mut events = vec![egui::Event::PointerMoved(pointer)];
 			if lines != 0.0 {
 				events.push(egui::Event::MouseWheel {
-					unit: egui::MouseWheelUnit::Line,
+					unit: wheel_unit.get(),
 					delta: egui::vec2(0.0, lines),
 					modifiers: egui::Modifiers::NONE,
 					phase: egui::TouchPhase::Move,
@@ -14118,6 +14126,40 @@ mod tests {
 			glided > start + 50.0,
 			"the glide held at {start} while the embed took the wheel, now at {glided}"
 		);
+		// Once the embed reaches its top it passes the next wheel up to the timeline. The
+		// glide holds where it is shown, so that wheel never leaves the reader farther down.
+		// Small point wheels arrive whole, without a smoothing backlog.
+		view.present_scroll = None;
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[index].0, away - top));
+		view.revision = u64::MAX;
+		let start = frame(&mut view, &mut state, 0.0);
+		wheel_unit.set(egui::MouseWheelUnit::Point);
+		let embed_at_top = |timeline: Option<egui::Id>| {
+			egui::scroll_area::WheelConsumer::load(&ctx)
+				.is_some_and(|taker| Some(taker.id) != timeline && !taker.can_scroll_back.y)
+		};
+		let mut held = start;
+		for _ in 0..40 {
+			held = frame(&mut view, &mut state, 20.0);
+			if embed_at_top(view.scroll_id) {
+				break;
+			}
+		}
+		assert!(
+			embed_at_top(view.scroll_id) && (held - start).abs() < 0.5,
+			"the embed should take wheels up to its top, timeline moved {start} to {held}"
+		);
+		view.left_live_edge = false;
+		view.target_browsing = false;
+		view.present_scroll = Some((held, 0.0));
+		let cancelled_at = frame(&mut view, &mut state, 5.0);
+		assert!(
+			view.present_scroll.is_none() && !view.following && cancelled_at < held,
+			"a wheel up past the embed's top moved the glide from {held} to {cancelled_at}"
+		);
+		wheel_unit.set(egui::MouseWheelUnit::Line);
 		// While following at the live edge, an upward wheel consumed by the embed must not
 		// stop following even if a layout clamp lowers the timeline offset on the same frame.
 		view.present_scroll = None;
