@@ -215,7 +215,7 @@ Answers are `{"op":"result","id":1,"ok":true,"data":{...}}` or
 | `unknown_topic`, `unknown_method` | The name is not part of this version. |
 | `forbidden` | The owner has not allowed apps to control voice. |
 | `stale` | The `scope` is not that of the newest `voice` state. Read the state again before deciding. |
-| `unknown_user` | The person is not someone else in the current call. |
+| `unknown_user` | The person is not someone else listed in `members`. |
 | `unavailable` | Nobody is signed in. |
 | `busy` | Too many changes are waiting; try again. |
 
@@ -249,7 +249,8 @@ connection closes.
 `scope` names the account and the room this state describes. Treat it as opaque text: it
 changes whenever the owner signs in or out, joins, leaves or is moved to another room,
 and a [voice change](#voice-control) has to repeat it. A new scope always arrives as a
-`state` event, also when the room is the same one joined again.
+`state` event, also when the room is the same one joined again. Being moved away and
+back within one call gives the first room's scope again.
 
 `mute` and `deaf` are the owner's own choice; deafened always reads as muted. A mute or
 deafen a server moderator applied to the owner, and the owner sitting in a Stage
@@ -293,7 +294,7 @@ result itself arrives as events.
 | Method | Params | Effect |
 | --- | --- | --- |
 | `voice.set_self` | `scope`, with `mute` and/or `deaf` (booleans) | Mutes, unmutes, deafens or undeafens the owner, in or out of a call. Unmuting while deafened also undeafens, as in Discord. |
-| `voice.set_user` | `scope` and `user_id` (strings), with `volume` (0–200) and/or `mute` | Sets one other call member's playback on this device. A volume outside the range is clamped. |
+| `voice.set_user` | `scope` and `user_id` (strings), with `volume` (0–200) and/or `mute` | Sets one other call member's playback on this device. A volume outside the range is clamped. Only people listed in `members` can be set, so in a call over 64 people the rest get `unknown_user`. |
 
 **Every change repeats the `scope` of the `voice` state it was decided on.** Serein
 compares it with its own newest state and answers `stale` when they differ, so a request

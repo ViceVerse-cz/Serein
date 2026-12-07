@@ -730,8 +730,10 @@ where
 		let latest = shared.snapshots.borrow_and_update().clone();
 		// Switching the API off empties the view. That is a hang-up, not a sign-out, also for
 		// a request that arrives in the same moment. The switch is read after the view: it is
-		// cleared first, so an emptied view is never read with the switch still on.
-		if shared.enabled.borrow().is_multiple_of(2) {
+		// cleared first, so an emptied view is never read with the switch still on. A switch
+		// back on is another session: this connection is not served by it either, also in
+		// the moment before the listener has hung it up.
+		if *shared.enabled.borrow() != shared.session {
 			return;
 		}
 		// Events first, so an answer never describes a state older than one already sent.
@@ -1636,13 +1638,14 @@ mod tests {
 	}
 
 	async fn read(stream: &mut (impl AsyncRead + Unpin)) -> Value {
-		let mut header = [0u8; 4];
-		timeout(WAIT, stream.read_exact(&mut header))
-			.await
-			.expect("a frame arrives")
-			.unwrap();
-		let mut body = vec![0; u32::from_le_bytes(header) as usize];
-		stream.read_exact(&mut body).await.unwrap();
+		let frame = async {
+			let mut header = [0u8; 4];
+			stream.read_exact(&mut header).await.unwrap();
+			let mut body = vec![0; u32::from_le_bytes(header) as usize];
+			stream.read_exact(&mut body).await.unwrap();
+			body
+		};
+		let body = timeout(WAIT, frame).await.expect("a frame arrives");
 		serde_json::from_slice(&body).unwrap()
 	}
 

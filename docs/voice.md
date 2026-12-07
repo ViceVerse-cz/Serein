@@ -64,8 +64,8 @@ interaction remain unverified.
 With **Settings → Data & Privacy → Local API** enabled (off by default), a program
 holding the owner's access key can read the call's members, speaking and mute state.
 Only if **Allow apps to control voice** is also on (a separate switch, off by default)
-can it set the same per-person levels and local mutes, plus this client's mute and
-deafen, for people in the current call only. Mute and deafen follow Discord's
+can it set the same per-person levels and local mutes, for people in the current call
+only, and this client's own mute and deafen, in or out of a call. Mute and deafen follow Discord's
 rules: deafened reads as muted, and unmuting while deafened also undeafens. It can
 unmute the owner, which in a call turns the microphone on; it cannot start, join or
 leave a call. Each change names the room it was decided on and is refused or dropped once

@@ -5273,7 +5273,7 @@ settings-local-api-enable-description = Приложения на этом ко�
 # Context: local_api_settings
 settings-local-api-control = Разрешить приложениям управлять голосом
 # Context: local_api_settings
-settings-local-api-control-description = Подключенные приложения также могут отключать и включать ваш микрофон и звук и менять громкость и локальное заглушение каждого участника на этом устройстве. Включение микрофона во время звонка делает вас слышимым.
+settings-local-api-control-description = Подключенные приложения также могут отключать и включать ваш микрофон и звук и менять громкость и локальное заглушение каждого участника на этом устройстве. Если приложение включит микрофон во время звонка, он действительно включится.
 # Context: local_api_settings
 settings-local-api-starting = Запуск…
 # Context: local_api_settings
