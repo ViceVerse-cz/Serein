@@ -1,5 +1,28 @@
 # Local storage policy and audit
 
+## Local API (December 7, 2026)
+
+Only with the owner's **Enable the local API** device preference (off by default, and off
+for preferences saved before it existed), the desktop process serves
+[the local API](local-api.md) on one private address: the `\\.\pipe\serein-api` named
+pipe on Windows, or `serein-api.sock` in the runtime directory elsewhere. No TCP port is
+opened. Turning the preference off closes the address and every connection. The API is
+read-only.
+
+The access key is 32 random bytes as hex. It is made when the API is first switched on,
+lives only in process memory, including while the API is switched off, and is gone when
+the app closes. It is never written to SQLite, preferences, logs, plain files or the
+credential store. Copying the key hands it to the OS clipboard, whose retention,
+clipboard history and sync included, is outside Serein's control.
+
+Everything else stays in process memory and is dropped when the listener stops: one
+shared view of the signed-in account's ID, name and avatar hash, the call's channel and
+server IDs and at most 64 call members (64-character names), and up to eight
+connections, each with a request buffer of about 5 KiB, one outgoing buffer under
+100 KiB, the view it last sent, and a 32-character app name. There is no per-client
+event backlog. Diagnostics records three fixed lines: listening, stopped and
+the first refused client after each switch-on.
+
 ## Startup snapshot (December 4, 2026)
 
 A saved login now opens the account's last known state while the Gateway connects, instead

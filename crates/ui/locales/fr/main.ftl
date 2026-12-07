@@ -5238,6 +5238,39 @@ timestamp-style-full = Date et heure complètes
 timestamp-style-relative = Temps relatif
 timestamp-style-short-date-time = Date courte et heure
 timestamp-style-short-date-seconds = Date courte et heure avec secondes
+# Context: local_api_settings
+settings-local-api = API locale
+# Context: local_api_settings
+settings-local-api-enable = Activer l'API locale
+# Context: local_api_settings
+settings-local-api-enable-description = Les applications de cet ordinateur qui détiennent votre clé d'accès peuvent voir quel compte est connecté et qui participe à votre appel. Désactivée tant que vous ne l'activez pas.
+# Context: local_api_settings
+settings-local-api-starting = Démarrage…
+# Context: local_api_settings
+settings-local-api-listening = À l'écoute
+# Context: local_api_settings
+settings-local-api-unavailable = Indisponible
+# Context: local_api_settings
+settings-local-api-unavailable-detail = Un autre programme utilise cette adresse, ou le système l'a refusée. Serein continue d'essayer.
+# Context: local_api_settings
+settings-local-api-no-apps = Aucune application connectée.
+# Context: local_api_settings
+settings-local-api-connected = Connectées : { $apps }
+# Context: local_api_settings
+settings-local-api-unnamed-app = Application sans nom
+# Context: local_api_settings
+settings-local-api-endpoint = Adresse
+# Context: local_api_settings
+settings-local-api-key = Clé d'accès
+# Context: local_api_settings
+settings-local-api-key-session = Cette clé n'est pas enregistrée dans un trousseau système : elle ne dure que jusqu'à la fermeture de Serein. La réinitialiser déconnecte toutes les applications.
+# Context: local_api_settings
+settings-local-api-copy-key = Copier la clé
+# Context: local_api_settings
+settings-local-api-reset-key = Réinitialiser la clé
+# Context: local_api_settings
+settings-local-api-security-detail = Seuls les programmes exécutés sous votre compte sur cet ordinateur peuvent se connecter, et uniquement avec la clé d'accès. Les pages web et les autres appareils n'y ont pas accès. Les applications ne reçoivent jamais vos identifiants, vos messages ni votre audio.
+
 # Context: moderation
 moderation-menu-timeout = Exclure temporairement { $name }
 # Context: moderation
