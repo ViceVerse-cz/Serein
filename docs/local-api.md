@@ -71,9 +71,11 @@ while the store is asked. Switching the API off during a slow reset, even in the
 instant, does not stop the first of the two writes.
 
 **Switching the API off** is saved to device preferences like any setting. If that save
-fails, Serein repeats it every five seconds while it runs and removes the stored key. If
-the app then closes with the switch-off still unsaved, the API is on again at the next
-launch, but with a new key that no app holds. The removed key is not put back when the
+fails, Serein repeats it every five seconds while it runs and removes the stored key,
+asking the store again with each retry if it refuses. If Serein quits before the save is
+on disk, it removes the stored key then, waiting up to two seconds for the store. If the
+app closes with the switch-off still unsaved, the API is on again at the next launch,
+but with a new key that no app holds, unless the store refused every removal. The removed key is not put back when the
 save does land: it is stored again when the API is next switched on in the same run, and
 otherwise the next switch-on makes a new key. Only the key the preferences on disk name
 is removed, since it is the only one a restart would load; a key another copy of Serein
@@ -88,6 +90,10 @@ endpoint removes nothing.
 On Windows the entry is written as local to the machine, so it does not roam with a
 domain profile while the preference that names it stays behind. A data root chosen with
 `SEREIN_DATA_DIR` has an entry of its own.
+
+The offline preview that a build with the `demo` feature opens from the sign-in screen
+keeps the API off, since it runs beside the real credential store. A `--demo` launch
+never uses the store.
 
 Limits:
 

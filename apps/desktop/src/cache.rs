@@ -984,6 +984,17 @@ mod tests {
 		assert!(settings.save(Some(&cache), 0));
 		settings.saved(true);
 		assert_eq!(settings.local_api_behind(), None);
+		// A new key ID with the switch unchanged: the disk names the old one until the save
+		// that carried the new one succeeds.
+		settings.current.local_api_key_id = "b".repeat(16);
+		settings.state.dirty = true;
+		assert!(settings.save(Some(&cache), 0));
+		settings.saved(false);
+		assert_eq!(settings.local_api_behind(), Some((false, "")));
+		settings.state.dirty = true;
+		assert!(settings.save(Some(&cache), 0));
+		settings.saved(true);
+		assert_eq!(settings.local_api_behind(), None);
 	}
 
 	#[test]
