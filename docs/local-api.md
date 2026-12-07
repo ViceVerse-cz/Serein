@@ -57,7 +57,8 @@ back:
   the save every five seconds while it runs.
 - Two copies of Serein running at once, which macOS allows and Linux allows when the
   single-instance claim fails: only the copy that owns the endpoint reads or writes the
-  stored key, and it reads it after taking the endpoint. A copy that was refused the
+  stored key, and it reads it after taking the endpoint. The one exception is the removal
+  for a switch-off that could not be saved, below. A copy that was refused the
   endpoint twice, a second apart, starts with a new key when it does get it, because the
   other copy may have reset the key in between. A copy that saved the key itself checks
   at every switch-on that the store still holds it.
@@ -77,8 +78,12 @@ save does land: it is stored again when the API is next switched on in the same 
 otherwise the next switch-on makes a new key. Only the key the preferences on disk name
 is removed, since it is the only one a restart would load; a key another copy of Serein
 stored after this one let go of the endpoint is left alone. Serein holds the endpoint
-while it reads and clears the store, when the endpoint is free. A copy of Serein that has
-not owned the endpoint removes nothing.
+while it reads and clears the store, when the endpoint is free, so no other copy stores a
+key in between; a copy switched on meanwhile is refused the endpoint as by any other
+holder, and starts with a new key if that lasts past its retry a second later. When
+another copy holds the endpoint, the removal goes ahead without it, and a key that copy
+stores in that same moment could be removed. A copy of Serein that has not owned the endpoint removes
+nothing.
 
 On Windows the entry is written as local to the machine, so it does not roam with a
 domain profile while the preference that names it stays behind. A data root chosen with

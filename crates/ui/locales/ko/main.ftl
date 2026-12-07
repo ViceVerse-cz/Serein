@@ -5210,7 +5210,7 @@ settings-local-api-reset-key = 키 재설정
 # Context: local_api_settings
 settings-local-api-security-detail = 이 컴퓨터에서 내 사용자 계정으로 실행 중인 프로그램만 액세스 키를 사용해 연결할 수 있습니다. 웹 페이지나 다른 기기에서는 연결할 수 없습니다. 앱은 로그인 정보, 메시지 또는 오디오를 받지 않습니다.
 # Context: local_api_settings
-settings-local-api-revocation-unsaved = 이 기기에 재설정을 아직 저장하지 못해 다시 시작한 후 이전 키가 다시 작동할 수 있습니다.
+settings-local-api-revocation-unsaved = 이 변경 사항을 아직 이 기기에 저장하지 못해, 다시 시작한 후 앱이 이미 가진 키로 다시 연결할 수 있습니다.
 
 # Context: moderation
 moderation-menu-timeout = { $name } 님 타임아웃

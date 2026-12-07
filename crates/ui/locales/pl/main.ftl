@@ -5019,7 +5019,7 @@ settings-local-api-reset-key = Zresetuj klucz
 # Context: local_api_settings
 settings-local-api-security-detail = Połączyć mogą się tylko programy uruchomione na Twoim koncie użytkownika na tym komputerze i tylko z kluczem dostępu. Strony internetowe i inne urządzenia nie mają do niego dostępu. Aplikacje nigdy nie otrzymują Twoich danych logowania, wiadomości ani dźwięku.
 # Context: local_api_settings
-settings-local-api-revocation-unsaved = Serein nie mógł jeszcze zapisać resetu na tym urządzeniu, więc po ponownym uruchomieniu stary klucz mógłby znowu działać.
+settings-local-api-revocation-unsaved = Serein nie mógł jeszcze zapisać tej zmiany na tym urządzeniu, więc po ponownym uruchomieniu aplikacje mogłyby znowu połączyć się kluczem, który już mają.
 
 # Context: moderation
 moderation-menu-timeout = Wyślij { $name } na przerwę

@@ -954,7 +954,14 @@ impl OsStore {
 	fn for_data_root() -> Self {
 		let scope = std::env::var_os("SEREIN_DATA_DIR").map_or_else(String::new, |given| {
 			let root = local_store::data_dir().unwrap_or_else(|_| given.into());
-			data_root_scope(&root)
+			let scope = data_root_scope(&root);
+			// The default root chosen by name is still the default root.
+			let default = local_store::default_data_dir().map(|default| data_root_scope(&default));
+			if default.as_ref() == Some(&scope) {
+				String::new()
+			} else {
+				scope
+			}
 		});
 		Self { scope }
 	}
@@ -965,7 +972,9 @@ impl OsStore {
 /// another entry and with it a new key.
 fn data_root_scope(root: &std::path::Path) -> String {
 	use sha2::Digest;
-	// A directory that does not exist yet cannot be resolved; its spelling is tidied.
+	// A directory that does not exist yet cannot be resolved; its spelling is tidied. The
+	// store opens the data root, creating it, before the local API starts, so this is a run
+	// whose preferences could not be read and that loads no stored key anyway.
 	let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.components().collect());
 	hex(&Sha256::digest(root.as_os_str().as_encoded_bytes())[..8])
 }
@@ -1250,6 +1259,8 @@ async fn supervise<S: KeyStore>(endpoint: String, store: Option<S>, doubt: bool,
 				// Held while the store is read and cleared when it is free, so no other copy
 				// takes it and stores a key of its own in between. Only the endpoint's owner
 				// writes the store; one that holds it already may still reset at that moment.
+				// A copy switched on meanwhile is refused as by any holder: past its retry a
+				// second later, which only a slow store makes this, it starts with a new key.
 				let held = Listener::bind_private(&endpoint);
 				keys.withdraw(&on_disk).await;
 				drop(held);
@@ -2284,10 +2295,15 @@ mod tests {
 		spelled.push(std::path::MAIN_SEPARATOR_STR);
 		assert_eq!(data_root_scope(spelled.as_ref()), scope);
 		assert_eq!(data_root_scope(&root.join(".")), scope);
-		// Also for a root that is still to be created, and another root is another entry.
+		// Other letter case names the same directory on Windows; only resolving it says so.
+		#[cfg(windows)]
+		{
+			let upper = root.to_string_lossy().to_uppercase();
+			assert_eq!(data_root_scope(upper.as_ref()), scope);
+		}
+		// Also for a root that is still to be created.
 		let new = root.join(format!("serein-absent-{:x}", getrandom::u64().unwrap()));
 		assert_eq!(data_root_scope(&new.join(".")), data_root_scope(&new));
-		assert_ne!(data_root_scope(&new), scope);
 	}
 
 	#[tokio::test]

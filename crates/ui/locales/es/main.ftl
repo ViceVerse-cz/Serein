@@ -5284,7 +5284,7 @@ settings-local-api-reset-key = Restablecer clave
 # Context: local_api_settings
 settings-local-api-security-detail = Solo pueden conectarse los programas que se ejecutan con su usuario en este equipo, y solo con la clave de acceso. Las páginas web y otros dispositivos no pueden acceder. Las apps nunca reciben su inicio de sesión, sus mensajes ni su audio.
 # Context: local_api_settings
-settings-local-api-revocation-unsaved = Serein aún no pudo guardar el restablecimiento en este dispositivo, así que la clave anterior podría volver a funcionar tras reiniciar.
+settings-local-api-revocation-unsaved = Serein aún no pudo guardar este cambio en este dispositivo, así que tras reiniciar las apps podrían volver a conectarse con la clave que ya tienen.
 
 # Context: moderation
 moderation-menu-timeout = Aislar temporalmente a { $name }
