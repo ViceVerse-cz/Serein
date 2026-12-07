@@ -193,10 +193,14 @@ impl KeybindAction {
 	}
 
 	/// Whether something else claims `chord` before this action reads it: `Tab` moves focus
-	/// unless the widget locks it, and the composer's clipboard paste takes Alt+V first.
+	/// unless the widget locks it, and the composer's clipboard paste takes any unshifted V
+	/// with Ctrl, Alt or the platform primary first.
 	pub fn keys_reserved(self, chord: &KeyChord) -> bool {
 		self == Self::InsertNewLine
-			&& (chord.key == "Tab" || (chord.key == "V" && chord.modifiers == ALT))
+			&& (chord.key == "Tab"
+				|| (chord.key == "V"
+					&& chord.modifiers & SHIFT == 0
+					&& chord.modifiers & (PRIMARY | CTRL | ALT) != 0))
 	}
 }
 
@@ -621,6 +625,13 @@ mod tests {
 		};
 		assert!(!bindings.is_valid());
 		bindings.insert_new_line = KeyChord::new("Enter", SHIFT);
+		assert!(bindings.is_valid());
+		// Paste claims unshifted V with Ctrl, Alt or the primary, alone or combined.
+		for modifiers in [PRIMARY, CTRL, ALT, PRIMARY | ALT, CTRL | ALT] {
+			bindings.insert_new_line = KeyChord::new("V", modifiers);
+			assert!(!bindings.is_valid(), "V with {modifiers}");
+		}
+		bindings.insert_new_line = KeyChord::new("V", SHIFT | ALT);
 		assert!(bindings.is_valid());
 	}
 
