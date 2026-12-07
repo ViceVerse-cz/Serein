@@ -48,19 +48,23 @@ macOS keyring.
 
 ### Measured for this step
 
-On `7f7621d6`, same machine.
+Same machine.
 
-- Release package, `cargo xtask package`, against `main` at `5777f076` packaged the
-  same way. This includes the read-only step below.
+- Release package, `cargo xtask package`, on `fabb363e`, the last code change of this
+  step, against `main` at `5777f076` packaged the same way. This includes the read-only
+  step below. The compressed size is the whole `dist/` folder zipped by Windows
+  PowerShell 5.1's `Compress-Archive -CompressionLevel Optimal`, both the same way.
 
   | | Baseline | This step | Delta |
   | --- | --- | --- | --- |
-  | `serein.exe` | 115,252,224 B | 115,604,480 B | +352,256 B (+0.31%) |
-  | `dist/` payload, 238 files | 120,352,193 B | 120,704,709 B | +352,516 B (+0.29%) |
+  | `serein.exe` | 115,252,224 B | 115,636,736 B | +384,512 B (+0.33%) |
+  | `dist/` payload, 238 files | 120,352,193 B | 120,736,965 B | +384,772 B (+0.32%) |
+  | `dist/` zipped | 66,583,637 B | 66,742,445 B | +158,808 B (+0.24%) |
 
-- Credential-store calls through `platform::local_api_key` against the Windows
-  Credential Manager, under a throwaway entry, with a temporary test that is not part of
-  this change: one warm-up round, then 20 rounds of save, load and remove.
+- Credential-store calls on `7f7621d6`, through `platform::local_api_key` against the
+  Windows Credential Manager, under a throwaway entry, with a temporary test that is not
+  part of this change: one warm-up round, then 20 rounds of save, load and remove. The
+  later commits do not change these calls.
 
   | Call | Median | p90 | Max |
   | --- | --- | --- | --- |
@@ -69,7 +73,8 @@ On `7f7621d6`, same machine.
   | Remove | 0.74 ms | 1.0 ms | 1.1 ms |
 
   The entry was gone afterwards. These calls run on the credential worker, never on the
-  UI thread, and only at a switch-on, a reset, or a switch-off that could not be saved.
+  UI thread, and only at a switch-on, a reset, a switch-off that could not be saved, or
+  a quit before a switch-off is on disk, which waits at most two seconds for them.
   Nothing in this step runs while the API idles, so the idle and latency figures below
   were not repeated.
 
