@@ -1044,6 +1044,57 @@ mod tests {
 	}
 
 	#[test]
+	fn wheel_record_reports_room_after_stick_to_end() {
+		// A sideways wheel on the frame new rows push a bottom-stuck area down: the area ends
+		// the frame at its new bottom, so it has no room left to scroll down.
+		let ctx = egui::Context::default();
+		let frame = |time: f64, rows: usize, events: Vec<egui::Event>| {
+			let raw = egui::RawInput {
+				time: Some(time),
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(400.0, 300.0),
+				)),
+				events,
+				..Default::default()
+			};
+			ctx.run_ui(raw, |ui| {
+				ScrollArea::both().stick_to_bottom(true).show(ui, |ui| {
+					for row in 0..rows {
+						ui.add(egui::Label::new(format!("{row} {}", "wide ".repeat(40))).extend());
+					}
+				});
+			})
+			.drop_without_applying_deltas();
+		};
+		let at = egui::Event::PointerMoved(egui::pos2(200.0, 150.0));
+		for step in 0..3 {
+			frame(f64::from(step) / 60.0, 40, vec![at.clone()]);
+		}
+		frame(
+			3.0 / 60.0,
+			60,
+			vec![
+				at,
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(-30.0, 0.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Wheel,
+				},
+			],
+		);
+		let taker = egui::scroll_area::WheelConsumer::load(&ctx).expect("the area took the wheel");
+		assert!(
+			taker.frame == ctx.cumulative_frame_nr() - 1
+				&& !taker.can_scroll_forward.y
+				&& taker.can_scroll_back.y,
+			"room after sticking to the new bottom: {taker:?}"
+		);
+	}
+
+	#[test]
 	fn notched_mouse_wheel_uses_smooth_scroll_when_enabled() {
 		let ctx = egui::Context::default();
 		crate::design::apply(&ctx);

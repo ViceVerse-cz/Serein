@@ -1470,20 +1470,6 @@ impl Prepared {
                                 input.smooth_scroll_delta[d] = 0.0;
                             }
                         });
-                        WheelConsumer {
-                            id,
-                            rect: outer_rect,
-                            frame: ui.ctx().cumulative_frame_nr(),
-                            can_scroll_back: Vec2b::new(
-                                direction_enabled[0] && 0.0 < state.offset.x,
-                                direction_enabled[1] && 0.0 < state.offset.y,
-                            ),
-                            can_scroll_forward: Vec2b::new(
-                                direction_enabled[0] && state.offset.x < max_offset.x,
-                                direction_enabled[1] && state.offset.y < max_offset.y,
-                            ),
-                        }
-                        .store(ui.ctx());
 
                         state.scroll_stuck_to_end[d] = false;
                         state.offset_target[d] = None;
@@ -1792,6 +1778,25 @@ impl Prepared {
             }
         }
         state.max_offset = available_offset;
+
+        // Record the room left after this frame's final offset: stick-to-end and the clamp
+        // above can still move it after the wheel was taken.
+        if is_wheel_scrolling {
+            WheelConsumer {
+                id,
+                rect: outer_rect,
+                frame: ui.ctx().cumulative_frame_nr(),
+                can_scroll_back: Vec2b::new(
+                    direction_enabled[0] && 0.0 < state.offset.x,
+                    direction_enabled[1] && 0.0 < state.offset.y,
+                ),
+                can_scroll_forward: Vec2b::new(
+                    direction_enabled[0] && state.offset.x < available_offset.x,
+                    direction_enabled[1] && state.offset.y < available_offset.y,
+                ),
+            }
+            .store(ui.ctx());
+        }
 
         let suppress_stuck_recompute = Vec2b::new(
             had_explicit_scroll_adjustment[0] && state.offset_target[0].is_some(),
