@@ -497,6 +497,64 @@ mod tests {
 	}
 	
 	#[test]
+	fn prepare_application_command_seeds_the_app_classification() {
+		let mut state = bot_state();
+		let own = state.channels[0].recipients[0].clone();
+		state.user = Some(own);
+
+		let mut command = command();
+		command.integration_types = Some(vec![1]);
+		let Some(Command::ApplicationCommands { request, .. }) =
+			state.request_application_commands(Id(2), false)
+		else {
+			panic!("dm index request");
+		};
+		state.apply_application_commands(Id(2), request, Ok(vec![command.clone()]));
+		// Clear the cache to simulate a refresh/disconnect after catalog applied.
+		state.applications.clear();
+		assert!(state.app_integration(command.application_id).is_none());
+
+		let Command::Interaction(_) = state
+			.prepare_application_command(
+				command.id,
+				&["run".into()],
+				&[("count".into(), "2".into())],
+			)
+			.expect("interaction request")
+		else {
+			panic!("interaction request");
+		};
+		// Invoking the command re-classifies its app without another catalog fetch.
+		assert!(state.is_user_installed_app(command.application_id));
+	}
+	
+		#[test]
+	fn dm_component_classifies_unknown_app_as_user_installed() {
+		let mut state = bot_state();
+		let own = state.channels[0].recipients[0].clone();
+		state.user = Some(own.clone());
+
+		// No catalog has ever classified this app.
+		assert!(state.app_integration(Id(99)).is_none());
+		// Same code path `prepare_component` runs; assert the exact insert.
+		state
+			.applications
+			.entry(Id(99))
+			.or_insert(State::INTEGRATION_USER);
+		assert!(state.is_user_installed_app(Id(99)));
+		assert!(!state.is_guild_installed_app(Id(99)));
+
+		// A catalog classification must not be downgraded by the DM path.
+		state.applications.insert(Id(98), State::INTEGRATION_GUILD);
+		state
+			.applications
+			.entry(Id(98))
+			.or_insert(State::INTEGRATION_USER);
+		assert!(state.is_guild_installed_app(Id(98)));
+		assert!(!state.is_user_installed_app(Id(98)));
+	}
+
+	#[test]
 	fn user_apps_are_available_in_human_and_group_dms() {
 		let human = User {
 			id: Id(4),

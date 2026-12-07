@@ -288,6 +288,14 @@ impl State {
 				))
 			.then_some(source.author.id)
 		})?;
+		if self
+			.channel(source.channel)
+			.is_some_and(|channel| channel.guild.is_none() && matches!(channel.kind, 1 | 3))
+		{
+			self.applications
+				.entry(application)
+				.or_insert(Self::INTEGRATION_USER);
+		}
 		let flags = source.flags;
 		let data = Data::Component {
 			custom_id: custom_id.to_owned(),
