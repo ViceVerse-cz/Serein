@@ -411,7 +411,7 @@ categories-paint-shelf-rule-media-loaded-posts = 미디어 · 불러온 게시�
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = 서버 음성 채널
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = 스테이지 채널 · 미구현
+categories-paint-shelf-rule-stage-channel = 스테이지 채널
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = 텍스트 채널
 # Context: paint_shelf_rule
@@ -2316,7 +2316,7 @@ reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 아바타 없이 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다. 끄면 GIF에 마우스를 올리거나 열었을 때 재생됩니다.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = 넓은 창에서 채널 및 대화 목록의 너비입니다.
 # Context: layout_settings
@@ -2327,6 +2327,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = 창이 �
 reading-layout-settings-layout = 레이아웃
 # Context: layout_settings
 reading-layout-settings-reset-layout = 레이아웃 초기화
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = 채널 목록 왼쪽의 서버 아이콘 열입니다. 서버 목록 전환 단축키로도 바꿀 수 있습니다.
+# Context: layout_settings
+reading-layout-settings-show-server-list = 서버 목록 표시
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = 서버에 참여자 표시
 # Context: layout_settings
@@ -2377,6 +2381,8 @@ screen-show-cancel = 취소
 screen-show-choose-what-people-in-this-call-can-see = 통화 참여자에게 보여줄 내용을 선택하세요.
 # Context: show
 screen-show-share-screen = 화면 공유
+screen-live-stream-settings = 스트림 설정
+screen-live-apply = 적용
 # Context: show
 screen-show-share-your-screen = 화면 공유하기
 # Context: source_list
@@ -5421,3 +5427,63 @@ timeline-folded-ignored-messages = 무시한 메시지 { $count }개
 timeline-folded-messages-show = 메시지 보기
 # Context: folded_messages
 timeline-folded-messages-hide = 메시지 숨기기
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = 라이브
+# Context: stage
+stage-no-active-instance = 진행 중인 스테이지 주제가 없습니다
+# Context: stage
+stage-topic-placeholder = 이 스테이지의 주제는 무엇인가요?
+# Context: stage
+stage-start = 스테이지 시작
+# Context: stage
+stage-edit-topic = 주제 수정
+# Context: stage
+stage-save-topic = 저장
+# Context: stage
+stage-end = 스테이지 종료
+# Context: stage
+stage-confirm-end = 종료 확인
+# Context: stage
+stage-cancel = 취소
+# Context: stage
+stage-join = 스테이지 참가
+# Context: stage
+stage-join-hint = 청중으로 참여합니다. 발언하려면 손을 들어 요청하세요.
+# Context: stage
+stage-speakers-count = 발언자 · { $count }
+# Context: stage
+stage-requests-count = 발언 요청 · { $count }
+# Context: stage
+stage-audience-count = 청중 · { $count }
+# Context: stage
+stage-no-speakers = 아직 스테이지에 발언자가 없습니다
+# Context: stage
+stage-no-audience = 아직 청중이 없습니다
+# Context: stage
+stage-raise-hand = 손 들기
+# Context: stage
+stage-lower-hand = 손 내리기
+# Context: stage
+stage-speak-on-stage = 스테이지에서 말하기
+# Context: stage
+stage-move-to-audience = 청중으로 이동
+# Context: stage
+stage-invite-to-speak = 발언권 초대
+# Context: stage
+stage-dismiss-request = 거절
+# Context: stage
+stage-leave-quietly = 조용히 나가기
+# Context: stage
+stage-requested-badge = 손을 듦
+# Context: stage
+stage-view-channel = 스테이지 채널 보기
+# Context: stage
+stage-invited-badge = 발언 초대를 받음
+# Context: stage
+stage-accept-invite = 수락하고 발언하기
+# Context: stage
+stage-decline-invite = 거절
+# Context: stage
+stage-audience-more = 외 { $count }명

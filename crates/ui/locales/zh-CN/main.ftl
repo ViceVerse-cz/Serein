@@ -405,7 +405,7 @@ categories-paint-shelf-rule-media-loaded-posts = 媒体 · 已加载帖子
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = 服务器语音频道
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = 舞台频道 · 尚未实现
+categories-paint-shelf-rule-stage-channel = 舞台频道
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = 文字频道
 # Context: paint_shelf_rule
@@ -2365,7 +2365,7 @@ reading-chat-reading-settings-compact-message-spacing = 紧凑消息
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁且不用头像，消息与分隔线间距更紧。
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = 画面中可见的 GIF 会自动播放。
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = 画面中可见的 GIF 会自动播放。关闭后，将鼠标悬停在 GIF 上或打开它时才会播放。
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = 窗口宽敞时频道与对话清单的宽度。
 # Context: layout_settings
@@ -2376,6 +2376,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = 窗口够
 reading-layout-settings-layout = 版面
 # Context: layout_settings
 reading-layout-settings-reset-layout = 重置版面设置
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = 频道列表左侧的服务器图标栏。“切换服务器列表”快捷键也可以切换它。
+# Context: layout_settings
+reading-layout-settings-show-server-list = 显示服务器列表
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = 在服务器显示成员清单
 # Context: layout_settings
@@ -2426,6 +2430,8 @@ screen-show-cancel = 取消
 screen-show-choose-what-people-in-this-call-can-see = 选择这个通话中其他人能看到什么。
 # Context: show
 screen-show-share-screen = 分享画面
+screen-live-stream-settings = 直播设置
+screen-live-apply = 应用
 # Context: show
 screen-show-share-your-screen = 分享你的画面
 # Context: source_list
@@ -5413,3 +5419,63 @@ timeline-folded-ignored-messages = { $count } 条已忽略的消息
 timeline-folded-messages-show = 显示消息
 # Context: folded_messages
 timeline-folded-messages-hide = 隐藏消息
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = 直播中
+# Context: stage
+stage-no-active-instance = 当前没有进行中的舞台主题
+# Context: stage
+stage-topic-placeholder = 这场舞台的主题是什么？
+# Context: stage
+stage-start = 开启舞台
+# Context: stage
+stage-edit-topic = 编辑主题
+# Context: stage
+stage-save-topic = 保存
+# Context: stage
+stage-end = 结束舞台
+# Context: stage
+stage-confirm-end = 确认结束
+# Context: stage
+stage-cancel = 取消
+# Context: stage
+stage-join = 加入舞台
+# Context: stage
+stage-join-hint = 以听众身份加入舞台。点击举手可申请发言。
+# Context: stage
+stage-speakers-count = 发言者 · { $count }
+# Context: stage
+stage-requests-count = 发言申请 · { $count }
+# Context: stage
+stage-audience-count = 听众 · { $count }
+# Context: stage
+stage-no-speakers = 暂时还没有发言者
+# Context: stage
+stage-no-audience = 暂时还没有听众
+# Context: stage
+stage-raise-hand = 举手
+# Context: stage
+stage-lower-hand = 放下手
+# Context: stage
+stage-speak-on-stage = 上台发言
+# Context: stage
+stage-move-to-audience = 移至听众区
+# Context: stage
+stage-invite-to-speak = 邀请发言
+# Context: stage
+stage-dismiss-request = 忽略
+# Context: stage
+stage-leave-quietly = 悄悄离开
+# Context: stage
+stage-requested-badge = 已举手
+# Context: stage
+stage-view-channel = 查看舞台频道
+# Context: stage
+stage-invited-badge = 已受邀发言
+# Context: stage
+stage-accept-invite = 接受并发言
+# Context: stage
+stage-decline-invite = 拒绝
+# Context: stage
+stage-audience-more = 还有 { $count } 人

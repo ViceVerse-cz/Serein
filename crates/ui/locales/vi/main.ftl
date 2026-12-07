@@ -411,7 +411,7 @@ categories-paint-shelf-rule-media-loaded-posts = Phương tiện · bài viết 
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Kênh thoại máy chủ
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Kênh sân khấu · chưa được triển khai
+categories-paint-shelf-rule-stage-channel = Kênh sân khấu
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Kênh văn bản
 # Context: paint_shelf_rule
@@ -2410,7 +2410,7 @@ reading-chat-reading-settings-compact-message-spacing = Tin nhắn nhỏ gọn
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn không có hình đại diện, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF trò chuyện hiển thị tự động phát.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF trò chuyện hiển thị tự động phát. Khi tắt, GIF sẽ phát khi bạn di chuột lên hoặc mở nó.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Chiều rộng danh sách kênh và cuộc hội thoại trong cửa sổ rộng.
 # Context: layout_settings
@@ -2421,6 +2421,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Giữ dan
 reading-layout-settings-layout = Bố cục
 # Context: layout_settings
 reading-layout-settings-reset-layout = Đặt lại bố cục
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Cột biểu tượng máy chủ bên trái danh sách kênh. Phím tắt Bật/tắt danh sách máy chủ cũng chuyển đổi nó.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Hiện danh sách máy chủ
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Hiển thị mọi người trong máy chủ
 # Context: layout_settings
@@ -2471,6 +2475,8 @@ screen-show-cancel = Hủy bỏ
 screen-show-choose-what-people-in-this-call-can-see = Chọn những gì mọi người trong cuộc gọi này có thể nhìn thấy.
 # Context: show
 screen-show-share-screen = Chia sẻ màn hình
+screen-live-stream-settings = Cài đặt buổi phát
+screen-live-apply = Áp dụng
 # Context: show
 screen-show-share-your-screen = Chia sẻ màn hình của bạn
 # Context: source_list
@@ -5457,3 +5463,63 @@ timeline-folded-ignored-messages = { $count } tin nhắn bị bỏ qua
 timeline-folded-messages-show = Hiện tin nhắn
 # Context: folded_messages
 timeline-folded-messages-hide = Ẩn tin nhắn
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = TRỰC TIẾP
+# Context: stage
+stage-no-active-instance = Chưa có chủ đề sân khấu đang diễn ra
+# Context: stage
+stage-topic-placeholder = Sân khấu này nói về chủ đề gì?
+# Context: stage
+stage-start = Bắt đầu sân khấu
+# Context: stage
+stage-edit-topic = Sửa chủ đề
+# Context: stage
+stage-save-topic = Lưu
+# Context: stage
+stage-end = Kết thúc sân khấu
+# Context: stage
+stage-confirm-end = Xác nhận kết thúc
+# Context: stage
+stage-cancel = Hủy
+# Context: stage
+stage-join = Tham gia sân khấu
+# Context: stage
+stage-join-hint = Tham gia để nghe. Giơ tay để xin phát biểu.
+# Context: stage
+stage-speakers-count = Diễn giả · { $count }
+# Context: stage
+stage-requests-count = Yêu cầu phát biểu · { $count }
+# Context: stage
+stage-audience-count = Khán giả · { $count }
+# Context: stage
+stage-no-speakers = Chưa có diễn giả nào trên sân khấu
+# Context: stage
+stage-no-audience = Chưa có thính giả nào trong khán đài
+# Context: stage
+stage-raise-hand = Giơ tay
+# Context: stage
+stage-lower-hand = Hạ tay
+# Context: stage
+stage-speak-on-stage = Phát biểu trên sân khấu
+# Context: stage
+stage-move-to-audience = Chuyển xuống khán giả
+# Context: stage
+stage-invite-to-speak = Mời phát biểu
+# Context: stage
+stage-dismiss-request = Từ chối
+# Context: stage
+stage-leave-quietly = Rời đi lặng lẽ
+# Context: stage
+stage-requested-badge = Đã giơ tay
+# Context: stage
+stage-view-channel = Xem kênh sân khấu
+# Context: stage
+stage-invited-badge = Được mời phát biểu
+# Context: stage
+stage-accept-invite = Chấp nhận và phát biểu
+# Context: stage
+stage-decline-invite = Từ chối
+# Context: stage
+stage-audience-more = +{ $count } người khác

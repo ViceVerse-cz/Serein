@@ -672,8 +672,15 @@ pub(crate) fn show_subset(
 								revealed.push(attachment.id);
 							}
 						} else {
-							let response =
-								video.show(ui, message, attachment, download, opening, demo);
+							let response = video.show(
+								ui,
+								message,
+								attachment,
+								crate::video::VideoOrigin::Attachment,
+								download,
+								opening,
+								demo,
+							);
 							surface.keep(&response);
 							media_context_menu(&response, attachment, download, opening, demo);
 						}

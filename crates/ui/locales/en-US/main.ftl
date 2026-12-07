@@ -411,7 +411,7 @@ categories-paint-shelf-rule-media-loaded-posts = Media · loaded posts
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Server voice channel
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Stage channel · not implemented
+categories-paint-shelf-rule-stage-channel = Stage channel
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Text channel
 # Context: paint_shelf_rule
@@ -2404,7 +2404,7 @@ reading-chat-reading-settings-compact-message-spacing = Compact messages
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Show names beside messages without avatars, with tighter message and divider spacing.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Visible chat GIFs play automatically.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Visible chat GIFs play automatically. When off, a GIF plays while you hover over it or open it.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Channel and conversation list width in wide windows.
 # Context: layout_settings
@@ -2415,6 +2415,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Keep the 
 reading-layout-settings-layout = Layout
 # Context: layout_settings
 reading-layout-settings-reset-layout = Reset layout
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = The column of server icons left of the channel list. The Toggle Server List shortcut also switches it.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Show server list
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Show People in servers
 # Context: layout_settings
@@ -2465,6 +2469,8 @@ screen-show-cancel = Cancel
 screen-show-choose-what-people-in-this-call-can-see = Choose what people in this call can see.
 # Context: show
 screen-show-share-screen = Share Screen
+screen-live-stream-settings = Stream Settings
+screen-live-apply = Apply
 # Context: show
 screen-show-share-your-screen = Share your screen
 # Context: source_list
@@ -5477,3 +5483,63 @@ timeline-folded-messages-hide =
         [one] Hide message
        *[other] Hide messages
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = LIVE
+# Context: stage
+stage-no-active-instance = No active Stage topic
+# Context: stage
+stage-topic-placeholder = What is this Stage about?
+# Context: stage
+stage-start = Start Stage
+# Context: stage
+stage-edit-topic = Edit topic
+# Context: stage
+stage-save-topic = Save
+# Context: stage
+stage-end = End Stage
+# Context: stage
+stage-confirm-end = Confirm end
+# Context: stage
+stage-cancel = Cancel
+# Context: stage
+stage-join = Join Stage
+# Context: stage
+stage-join-hint = Join Stage to listen. Raise your hand to request to speak.
+# Context: stage
+stage-speakers-count = Speakers · { $count }
+# Context: stage
+stage-requests-count = Requests to speak · { $count }
+# Context: stage
+stage-audience-count = Audience · { $count }
+# Context: stage
+stage-no-speakers = No speakers on stage yet
+# Context: stage
+stage-no-audience = No listeners in the audience yet
+# Context: stage
+stage-raise-hand = Raise hand
+# Context: stage
+stage-lower-hand = Lower hand
+# Context: stage
+stage-speak-on-stage = Speak on Stage
+# Context: stage
+stage-move-to-audience = Move to audience
+# Context: stage
+stage-invite-to-speak = Invite to speak
+# Context: stage
+stage-dismiss-request = Dismiss
+# Context: stage
+stage-leave-quietly = Leave quietly
+# Context: stage
+stage-requested-badge = Hand raised
+# Context: stage
+stage-view-channel = View Stage channel
+# Context: stage
+stage-invited-badge = Invited to speak
+# Context: stage
+stage-accept-invite = Accept & Speak
+# Context: stage
+stage-decline-invite = Decline
+# Context: stage
+stage-audience-more = +{ $count } more

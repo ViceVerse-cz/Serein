@@ -1115,6 +1115,11 @@ fn fetchable_clip(url: &str) -> bool {
 		|| model::valid_gif_video_source(url)
 }
 
+/// Service dimensions of `media`, when it reports both.
+fn native_size(media: &model::EmbedMedia) -> Option<[u32; 2]> {
+	(media.width > 0 && media.height > 0).then(|| [media.width.min(16384), media.height.min(16384)])
+}
+
 fn pick(media: &model::EmbedMedia, animate: bool) -> Option<(&str, bool)> {
 	fn path(url: &str) -> &str {
 		url.split('?').next().unwrap_or(url)
@@ -1372,7 +1377,7 @@ impl Avatars {
 			..Default::default()
 		};
 		!matches!(
-			self.paint_media(ui, &media, rect, native, demo, Surface::Tile),
+			self.paint_media(ui, &media, None, rect, native, demo, Surface::Tile),
 			Quality::Placeholder { .. }
 		)
 	}
@@ -1422,14 +1427,28 @@ impl Avatars {
 		demo: bool,
 		surface: Surface,
 	) -> Shown {
+		self.show_media_with(ui, media, None, max_size, demo, surface)
+	}
+
+	/// Like `show_media`, with `motion` naming separate media that plays the same picture,
+	/// such as a GIF embed's clip behind its poster. With Animate GIFs off, a hovered or
+	/// opened picture plays from `motion` (or from `media` itself when `None`).
+	pub(crate) fn show_media_with(
+		&mut self,
+		ui: &mut egui::Ui,
+		media: &model::EmbedMedia,
+		motion: Option<&model::EmbedMedia>,
+		max_size: egui::Vec2,
+		demo: bool,
+		surface: Surface,
+	) -> Shown {
 		let viewer = surface == Surface::Viewer;
 		let bound = surface.point_limit();
 		let max_size = egui::vec2(
 			max_size.x.min(ui.available_width()).clamp(1.0, bound),
 			max_size.y.clamp(1.0, bound),
 		);
-		let native = (media.width > 0 && media.height > 0)
-			.then(|| [media.width.min(16384), media.height.min(16384)]);
+		let native = native_size(media);
 		let original = self
 			.media_dimensions(media)
 			.map_or(egui::vec2(320.0, 180.0), |[width, height]| {
@@ -1449,7 +1468,7 @@ impl Avatars {
 		};
 		let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
 		let quality = if ui.is_rect_visible(rect) {
-			self.paint_media(ui, media, rect, native, demo, surface)
+			self.paint_media(ui, media, motion, rect, native, demo, surface)
 		} else {
 			Quality::Placeholder { failed: false }
 		};
@@ -1589,10 +1608,12 @@ impl Avatars {
 		false
 	}
 
+	#[allow(clippy::too_many_arguments)]
 	fn paint_media(
 		&mut self,
 		ui: &mut egui::Ui,
 		media: &model::EmbedMedia,
+		motion: Option<&model::EmbedMedia>,
 		rect: egui::Rect,
 		native: Option<[u32; 2]>,
 		demo: bool,
@@ -1613,13 +1634,23 @@ impl Avatars {
 		let pass = ui.ctx().cumulative_pass_nr();
 		self.media.sweep(pass);
 		let ppp = ui.ctx().pixels_per_point();
-		let needed = match native {
-			Some([width, height]) => {
-				let (width, height) = (width as f32, height as f32);
-				let (x, y) = (rect.width() / width, rect.height() / height);
-				width.max(height) * if cover { x.max(y) } else { x.min(y) } * ppp
+		let size_for = |native: Option<[u32; 2]>, heic: bool| {
+			if viewer && (heic || native.is_none()) {
+				// Use the maximum existing rendition instead of treating a thumbnail as native size.
+				return Size::Longest(Edge::for_target(4096.0, None));
 			}
-			None => rect.size().max_elem() * ppp,
+			let needed = match native {
+				Some([width, height]) => {
+					let (width, height) = (width as f32, height as f32);
+					let (x, y) = (rect.width() / width, rect.height() / height);
+					width.max(height) * if cover { x.max(y) } else { x.min(y) } * ppp
+				}
+				None => rect.size().max_elem() * ppp,
+			};
+			Size::new(
+				Edge::for_target(needed, native.map(|[width, height]| width.max(height))),
+				native,
+			)
 		};
 		let heic = source
 			.as_str()
@@ -1629,15 +1660,7 @@ impl Avatars {
 			.is_some_and(|(_, ext)| {
 				ext.eq_ignore_ascii_case("heic") || ext.eq_ignore_ascii_case("heif")
 			});
-		let size = if viewer && (heic || native.is_none()) {
-			// Use the maximum existing rendition instead of treating a thumbnail as native size.
-			Size::Longest(Edge::for_target(4096.0, None))
-		} else {
-			Size::new(
-				Edge::for_target(needed, native.map(|[width, height]| width.max(height))),
-				native,
-			)
-		};
+		let size = size_for(native, heic);
 		let lane = surface.lane();
 		self.media.viewer_painted |= viewer;
 		let (want, choice) = self
@@ -1650,7 +1673,8 @@ impl Avatars {
 		} else {
 			choice
 		};
-		let playing = self.animate_gifs && ui.ctx().input(|input| input.focused);
+		let focused = ui.ctx().input(|input| input.focused);
+		let playing = self.animate_gifs && focused;
 		// A shown still waits for playback before asking for frames, so an unfocused window
 		// does not decode frames that would only be released again unplayed.
 		let deferred = want.motion == Motion::Animated && !playing && choice.base.is_some();
@@ -1670,6 +1694,45 @@ impl Avatars {
 					.record(want.motion, want.size, Attempt::Pending);
 			}
 		}
+		// With Animate GIFs off, a hovered or opened GIF plays its animated rendition. The
+		// still above stays exactly as it was and is painted until the frames arrive.
+		let wanted = !self.animate_gifs
+			&& !demo
+			&& focused
+			&& match surface {
+				Surface::Inline | Surface::Banner => ui.rect_contains_pointer(rect),
+				Surface::Viewer => true,
+				Surface::Tile => false,
+			};
+		let alt = wanted
+			.then(|| pick(motion.unwrap_or(media), true))
+			.flatten()
+			.filter(|(_, may_animate)| *may_animate)
+			.and_then(|(raw, _)| self.media.source(raw))
+			.map(|source| {
+				let native = motion.map_or(native, native_size);
+				self.media
+					.want(&source, true, size_for(native, false), lane, now)
+			})
+			.filter(|(rendition, _)| rendition.motion == Motion::Animated);
+		if let Some((rendition, alt_choice)) = &alt {
+			let key = rendition.key();
+			if !viewer {
+				self.touch_viewport_pending(&key);
+			}
+			if alt_choice.request && self.requests.len() < REQUESTS {
+				if viewer {
+					self.requests.push(key);
+				} else {
+					self.request_viewport_key(key);
+				}
+				self.media.slot(&rendition.source).record(
+					Motion::Animated,
+					rendition.size,
+					Attempt::Pending,
+				);
+			}
+		}
 		self.sync_pass(pass);
 		let paint_only = self.paint_only;
 		let mut next_delay: Option<Duration> = None;
@@ -1682,13 +1745,33 @@ impl Avatars {
 			}
 			tex
 		};
-		let base = choice.base.and_then(&mut texture);
-		let fade = choice
+		let mut base = choice.base.and_then(&mut texture);
+		let mut fade = choice
 			.fade
 			.and_then(|(index, progress)| Some((texture(index)?, progress)));
+		let mut quality = choice.quality;
+		if let Some((rendition, alt_choice)) = &alt {
+			// Painted every pass, so the viewer keeps the entry its frames arrive into.
+			let shown = alt_choice.base.and_then(|index| {
+				let (texture, delay) =
+					self.media
+						.texture(&rendition.source, index, ui.ctx(), true, paint_only, lane);
+				if let Some(delay) = delay {
+					next_delay = Some(next_delay.map_or(delay, |cur| cur.min(delay)));
+				}
+				texture
+			});
+			if (alt_choice.quality == Quality::Full || base.is_none())
+				&& let Some(shown) = shown
+			{
+				base = Some(shown);
+				fade = None;
+				quality = alt_choice.quality;
+			}
+		}
 		self.record_paint_only_delay(next_delay);
 		let loading = matches!(
-			choice.quality,
+			quality,
 			Quality::Upgrading | Quality::Placeholder { failed: false }
 		);
 		let dim = match fade {
@@ -1707,7 +1790,7 @@ impl Avatars {
 			)),
 			None if surface == Surface::Tile => None,
 			None => {
-				let failed = choice.quality == Quality::Placeholder { failed: true };
+				let failed = quality == Quality::Placeholder { failed: true };
 				match self.paint_stand_in(ui, media, rect, radius, cover, demo, failed) {
 					StandIn::ThumbHash => Some(rect),
 					StandIn::Label => None,
@@ -1735,7 +1818,7 @@ impl Avatars {
 			);
 			ui.ctx().request_repaint();
 		}
-		choice.quality
+		quality
 	}
 
 	#[allow(clippy::too_many_arguments)]

@@ -65,6 +65,7 @@ fn link(
 	if let Some(target) = target {
 		response
 			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, ui.is_enabled(), label));
+		response.context_menu(|ui| crate::markdown::copy_link(ui, &target));
 		if response
 			.on_hover_text(crate::i18n::translate("embeds-link-open-link"))
 			.clicked()
@@ -172,7 +173,7 @@ fn inline_image(embed: &Embed) -> Option<&model::EmbedMedia> {
 
 /// A link that resolves to a hosted clip arrives as a video embed without a poster
 /// image. Discord draws the clip itself there, so the card shows its frames instead of
-/// an empty page; playback still opens in the browser through the card's video line.
+/// an empty page; without a proxied file to play, playback opens in the browser.
 fn clip_media(embed: &Embed) -> Option<&model::EmbedMedia> {
 	let clip = embed.video.as_ref()?;
 	(embed.image.is_none()
@@ -190,6 +191,68 @@ fn proxied_name(proxy: &str) -> &str {
 		.windows(3)
 		.position(|window| window.eq_ignore_ascii_case(b"%3f"))
 		.map_or(name, |end| &name[..end])
+}
+
+/// Poll results render as a dedicated card next to their system row, never as an embed card.
+fn is_poll_result(embed: &Embed) -> bool {
+	embed.kind == "poll_result"
+}
+
+/// A link embed's video file as inline-player media, streamed through Discord's media
+/// proxy. GIF videos keep their looping preview, and hosted players (YouTube and the
+/// like) have no proxied video file, so they keep the browser link. The proxied path must
+/// name a container the native decoders open.
+/// The id is derived from the proxied URL, stable across frames and distinct per video.
+/// Poll results, and cards that draw an inline picture or an audio player, show no stage, so
+/// those embeds have no video attachment here either. The player's "Open original…" takes
+/// over the card's browser link, so its URL is the linked page, or else the video's own.
+pub(crate) fn video_attachment(embed: &Embed) -> Option<model::Attachment> {
+	if is_poll_result(embed)
+		|| inline_image(embed).is_some()
+		|| soundcloud_track(embed)
+			.or_else(|| audio_link(embed))
+			.is_some()
+	{
+		return None;
+	}
+	let video = embed.video.as_ref()?;
+	let proxy = video.proxy_url.as_deref().filter(|proxy| {
+		proxied_name(proxy)
+			.rsplit_once('.')
+			.is_some_and(|(_, extension)| {
+				["mp4", "mov", "m4v", "webm", "mkv"]
+					.iter()
+					.any(|kind| extension.eq_ignore_ascii_case(kind))
+			})
+	})?;
+	let mut hasher = DefaultHasher::new();
+	proxy.hash(&mut hasher);
+	let filename = video
+		.url
+		.as_deref()
+		.unwrap_or(proxy)
+		.split(['?', '#'])
+		.next()
+		.and_then(|path| path.rsplit('/').next())
+		.filter(|name| !name.is_empty())
+		.map_or_else(
+			|| "video".to_owned(),
+			|name| name.chars().take(128).collect(),
+		);
+	Some(model::Attachment {
+		id: model::Id(hasher.finish()),
+		filename,
+		description: None,
+		content_type: None,
+		size: 0,
+		media: model::EmbedMedia {
+			url: embed.url.clone().or_else(|| video.url.clone()),
+			..video.clone()
+		},
+		spoiler: false,
+		duration_ms: None,
+		waveform: Vec::new(),
+	})
 }
 
 /// An audio file named by a link. Discord sends a direct link to an audio file as an `audio`
@@ -806,6 +869,7 @@ fn audio_embed_player(
 	});
 }
 
+/// `video` plays link-embed videos in the card; without it they keep the browser link.
 #[allow(clippy::too_many_arguments)]
 pub fn show(
 	ui: &mut egui::Ui,
@@ -815,6 +879,7 @@ pub fn show(
 	opening: &mut Option<String>,
 	download: &mut DownloadUi,
 	audio: &mut crate::audio::AudioUi,
+	mut video: Option<&mut crate::video::VideoUi>,
 	profile: &mut crate::profiles::ProfileSession,
 	state: &client_core::State,
 	card_surface: crate::design::MessageCardSurface,
@@ -834,8 +899,7 @@ pub fn show(
 		let count = gallery_len(&message.embeds[index..]);
 		let group = &message.embeds[index..index + count];
 		let embed = &group[0];
-		// Poll results render as a dedicated card next to their system row.
-		if embed.kind == "poll_result" {
+		if is_poll_result(embed) {
 			index += count;
 			continue;
 		}
@@ -946,12 +1010,18 @@ pub fn show(
 						.auto_shrink([false, true])
 						.show(ui, |ui| {
 							let part = 1 + index as u16 * 64;
-							let large = large_thumbnail(embed).filter(|_| count == 1);
+							let playable =
+								video_attachment(embed).filter(|_| count == 1 && video.is_some());
+							let large =
+								large_thumbnail(embed).filter(|_| count == 1 && playable.is_none());
 							// A played card's artwork is its player's face, whatever its size.
 							let artwork =
 								large.or_else(|| track.as_ref().and(embed.thumbnail.as_ref()));
 							let thumbnail = embed.thumbnail.as_ref().filter(|_| {
-								track.is_none() && large.is_none() && ui.available_width() >= 300.0
+								playable.is_none()
+									&& track.is_none()
+									&& large.is_none()
+									&& ui.available_width() >= 300.0
 							});
 							let body_width = (ui.available_width()
 								- if thumbnail.is_some() { 96.0 } else { 0.0 })
@@ -1104,6 +1174,18 @@ pub fn show(
 									ui, message, embed, clip, artwork, images, audio, download,
 									opening, demo,
 								);
+							} else if let (Some(attachment), Some(video)) =
+								(&playable, video.as_deref_mut())
+							{
+								video.show(
+									ui,
+									message,
+									attachment,
+									crate::video::VideoOrigin::Embed,
+									download,
+									opening,
+									demo,
+								);
 							} else if let Some(image) = embed.image.as_ref().or(large) {
 								image_preview(
 									ui,
@@ -1120,7 +1202,8 @@ pub fn show(
 							} else if let Some(clip) = clip_media(embed) {
 								clip_preview(ui, clip, images, demo);
 							}
-							if track.is_none()
+							if playable.is_none()
+								&& track.is_none()
 								&& thumbnail.is_none()
 								&& large.is_none()
 								&& let Some(image) = &embed.thumbnail
@@ -1135,7 +1218,8 @@ pub fn show(
 									demo,
 								);
 							}
-							if track.is_none()
+							if playable.is_none()
+								&& track.is_none()
 								&& (embed.video.is_some()
 									|| matches!(embed.kind.as_str(), "video" | "gifv"))
 							{
@@ -1210,6 +1294,8 @@ pub fn show(
 												url,
 											)
 										});
+										response
+											.context_menu(|ui| crate::markdown::copy_link(ui, url));
 										if response
 											.on_hover_text(url)
 											.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1264,6 +1350,7 @@ pub fn estimated_height(embeds: &[Embed]) -> f32 {
 	while index < embeds.len() {
 		let count = gallery_len(&embeds[index..]);
 		let e = &embeds[index];
+		let video = video_attachment(e).filter(|_| count == 1);
 		let track = soundcloud_track(e)
 			.or_else(|| audio_link(e))
 			.filter(|_| count == 1);
@@ -1271,6 +1358,8 @@ pub fn estimated_height(embeds: &[Embed]) -> f32 {
 			gallery_rect(count, count - 1, 456.0).bottom()
 		} else if track.is_some() {
 			crate::avatars::media::MEDIA_MAX_HEIGHT + TRACK_PLAYER_HEIGHT
+		} else if let Some(video) = &video {
+			crate::video::estimated_height(video, 456.0)
 		} else if e.image.is_some() || large_thumbnail(e).is_some() || clip_media(e).is_some() {
 			200.0
 		} else {
@@ -1330,7 +1419,8 @@ pub fn estimated_height(embeds: &[Embed]) -> f32 {
 				0.0
 			};
 			let text = 24.0 + lines * 20.0 + gap + 6.0;
-			let thumb = if e.thumbnail.is_some() && large_thumbnail(e).is_none() {
+			let thumb = if e.thumbnail.is_some() && large_thumbnail(e).is_none() && video.is_none()
+			{
 				114.0
 			} else {
 				0.0
@@ -1399,6 +1489,7 @@ mod tests {
 					&mut None,
 					&mut DownloadUi::default(),
 					&mut crate::audio::AudioUi::default(),
+					None,
 					&mut crate::profiles::ProfileSession::default(),
 					&state,
 					crate::design::MessageCardSurface::Conversation,
@@ -1420,9 +1511,10 @@ mod tests {
 		output.drop_without_applying_deltas();
 	}
 
-	/// A link that resolves to a hosted clip carries no poster; the card paints the clip.
+	/// A link that resolves to a hosted clip carries no poster. Discord's proxied file plays
+	/// in the card; without one the card paints the clip's frames.
 	#[test]
-	fn a_video_card_without_a_poster_shows_its_clip() {
+	fn a_video_card_without_a_poster_plays_or_shows_its_clip() {
 		let mut embed = Embed {
 			kind: "video".into(),
 			url: Some("https://example.org/reels/synthetic/".into()),
@@ -1440,34 +1532,101 @@ mod tests {
 		};
 		let clip = clip_media(&embed).expect("the clip is the card's media");
 		assert_eq!((clip.width, clip.height), (640, 1136));
-		// The card asks the media worker for the clip through Discord's proxy.
-		let mut message = test_support::message(1, model::Id(2));
-		message.content = embed.url.clone().unwrap();
-		message.embeds = vec![embed.clone()];
-		let mut images = Avatars::default();
-		egui::Context::default()
-			.run_ui(egui::RawInput::default(), |ui| {
-				show(
-					ui,
-					&message,
-					&mut FormatCache::default(),
-					&mut images,
-					&mut None,
-					&mut DownloadUi::default(),
-					&mut crate::audio::AudioUi::default(),
-					&mut crate::profiles::ProfileSession::default(),
-					&client_core::State::default(),
-					crate::design::MessageCardSurface::Conversation,
-					false,
-				);
-			})
-			.drop_without_applying_deltas();
-		let proxied = clip.proxy_url.as_deref().unwrap();
+		let render = |embed: &Embed| {
+			let mut message = test_support::message(1, model::Id(2));
+			message.content = embed.url.clone().unwrap();
+			message.embeds = vec![embed.clone()];
+			let mut images = Avatars::default();
+			let mut video = crate::video::VideoUi::default();
+			egui::Context::default()
+				.run_ui(egui::RawInput::default(), |ui| {
+					show(
+						ui,
+						&message,
+						&mut FormatCache::default(),
+						&mut images,
+						&mut None,
+						&mut DownloadUi::default(),
+						&mut crate::audio::AudioUi::default(),
+						Some(&mut video),
+						&mut crate::profiles::ProfileSession::default(),
+						&client_core::State::default(),
+						crate::design::MessageCardSurface::Conversation,
+						false,
+					);
+				})
+				.drop_without_applying_deltas();
+			(
+				images.take_requests(),
+				std::mem::take(&mut video.poster_queue),
+			)
+		};
+		// The proxied file is the card's player: one idle poster request, no image fetch.
+		let player = video_attachment(&embed).expect("a proxied file plays inline");
+		assert_eq!((player.media.width, player.media.height), (640, 1136));
+		assert_eq!(player.filename, "clip.mp4");
+		let (requests, posters) = render(&embed);
+		assert_eq!(posters, [(player, crate::video::VideoOrigin::Embed)]);
+		assert!(!requests.iter().any(|request| request.ends_with("clip.mp4")));
+		// The player's "Open original…" replaces the card's browser link, so a clip without its
+		// own URL still opens the linked page.
+		let mut bare = embed.clone();
+		bare.video.as_mut().unwrap().url = None;
+		assert_eq!(video_attachment(&bare).unwrap().media.url, embed.url);
+		// A GIF video keeps its looping preview.
+		embed.kind = "gifv".into();
+		assert!(video_attachment(&embed).is_none());
+		embed.kind = "video".into();
+		// A poll result is its own card, and an inline picture or an audio player takes the
+		// card, so none of their clips is a player.
+		let poll = Embed {
+			kind: "poll_result".into(),
+			..embed.clone()
+		};
+		assert!(video_attachment(&poll).is_none());
+		let picture = Embed {
+			kind: "image".into(),
+			thumbnail: Some(model::EmbedMedia::default()),
+			..embed.clone()
+		};
+		assert!(video_attachment(&picture).is_none());
+		let track = Embed {
+			audio: Some(model::EmbedMedia {
+				proxy_url: Some(
+					"https://media.discordapp.net/external/synthetic/https/example.org/track.mp3"
+						.into(),
+				),
+				..Default::default()
+			}),
+			..embed.clone()
+		};
+		assert!(video_attachment(&track).is_none());
+		// A proxied hosted player page is not a file the decoders open; WebM is.
+		let proxied = |path: &str| {
+			let mut embed = embed.clone();
+			embed.video.as_mut().unwrap().proxy_url = Some(format!(
+				"https://images-ext-1.discordapp.net/external/synthetic/https/{path}"
+			));
+			video_attachment(&embed).is_some()
+		};
+		assert!(!proxied("www.youtube.com/embed/synthetic"));
+		assert!(proxied("example.org/clip.WebM?tag=1"));
+		// The source query encoded in its own segment or after the name, as Reddit links carry.
+		assert!(proxied(
+			"%3Fm%3DDASHPlaylist.mpd%26v%3D1/https/packaged-media.example/abc/pb/m2-res_1080p.mp4"
+		));
+		assert!(proxied(
+			"packaged-media.example/abc/pb/m2-res_1080p.mp4%3Fm%3DDASHPlaylist.mpd%26v%3D1"
+		));
+		// Without a proxied file the card asks the media worker for the clip's frames.
+		embed.video.as_mut().unwrap().proxy_url = None;
+		assert!(video_attachment(&embed).is_none());
+		let (requests, posters) = render(&embed);
+		assert!(posters.is_empty());
 		assert!(
-			images
-				.take_requests()
+			requests
 				.iter()
-				.any(|request| request.starts_with("media:") && request.ends_with(proxied))
+				.any(|request| request.starts_with("media:") && request.ends_with("clip.mp4"))
 		);
 		// A card with a picture keeps its poster or bot thumbnail instead.
 		embed.thumbnail = Some(model::EmbedMedia {
@@ -1540,6 +1699,7 @@ mod tests {
 					&mut None,
 					&mut DownloadUi::default(),
 					&mut crate::audio::AudioUi::default(),
+					None,
 					&mut crate::profiles::ProfileSession::default(),
 					&client_core::State::default(),
 					crate::design::MessageCardSurface::Conversation,
@@ -1704,7 +1864,7 @@ mod tests {
 	}
 
 	#[test]
-	fn untitled_card_source_author_and_provider_dispatch_their_own_urls() {
+	fn untitled_card_source_author_and_provider_open_and_copy_their_own_urls() {
 		for footer in [true, false] {
 			let source_label = crate::i18n::translate("embeds-link-open-link");
 			for (label, url) in [
@@ -1737,7 +1897,7 @@ mod tests {
 					..Default::default()
 				}];
 				let ctx = egui::Context::default();
-				let mut opening = None;
+				let opening = std::cell::RefCell::new(None);
 				let mut cache = FormatCache::default();
 				let mut images = Avatars::default();
 				let mut frame = |events| {
@@ -1756,9 +1916,10 @@ mod tests {
 								&message,
 								&mut cache,
 								&mut images,
-								&mut opening,
+								&mut opening.borrow_mut(),
 								&mut DownloadUi::default(),
 								&mut crate::audio::AudioUi::default(),
+								None,
 								&mut crate::profiles::ProfileSession::default(),
 								&client_core::State::default(),
 								crate::design::MessageCardSurface::Conversation,
@@ -1788,7 +1949,54 @@ mod tests {
 					])
 					.drop_without_applying_deltas();
 				}
-				assert_eq!(opening.as_deref(), Some(url), "{label}, footer={footer}");
+				assert_eq!(
+					opening.borrow().as_deref(),
+					Some(url),
+					"{label}, footer={footer}"
+				);
+				// Right-click offers the same URL to copy, without opening it.
+				opening.replace(None);
+				for pressed in [true, false] {
+					frame(vec![
+						egui::Event::PointerMoved(pos),
+						egui::Event::PointerButton {
+							pos,
+							button: egui::PointerButton::Secondary,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					])
+					.drop_without_applying_deltas();
+				}
+				let copy_label = crate::i18n::translate("attachments-media-menu-copy-link");
+				let output = frame(vec![]);
+				let copy = output
+					.shapes
+					.iter()
+					.find_map(|shape| text_bounds(&shape.shape, &copy_label))
+					.unwrap_or_else(|| panic!("no copy action for {label}, footer={footer}"))
+					.center();
+				output.drop_without_applying_deltas();
+				let mut copied = None;
+				for pressed in [true, false] {
+					let output = frame(vec![
+						egui::Event::PointerMoved(copy),
+						egui::Event::PointerButton {
+							pos: copy,
+							button: egui::PointerButton::Primary,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					]);
+					for command in &output.platform_output.commands {
+						if let egui::OutputCommand::CopyText(text) = command {
+							copied = Some(text.clone());
+						}
+					}
+					output.drop_without_applying_deltas();
+				}
+				assert_eq!(copied.as_deref(), Some(url), "{label}, footer={footer}");
+				assert!(opening.borrow().is_none(), "{label}, footer={footer}");
 			}
 		}
 	}
@@ -1852,6 +2060,7 @@ mod tests {
 									&mut opening,
 									&mut download,
 									&mut crate::audio::AudioUi::default(),
+									None,
 									&mut profile,
 									&client_core::State::default(),
 									crate::design::MessageCardSurface::Conversation,
@@ -2233,6 +2442,7 @@ fn author_name(
 				egui::Stroke::new(1.0, color),
 			);
 		}
+		response.context_menu(|ui| crate::markdown::copy_link(ui, &url));
 		if response
 			.on_hover_cursor(egui::CursorIcon::PointingHand)
 			.clicked()

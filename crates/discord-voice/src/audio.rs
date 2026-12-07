@@ -1,7 +1,7 @@
 //! Device I/O starts only for an explicit call or a user-started local microphone preview.
 //! CPAL callbacks use preallocated lock-free rings; codecs and channels stay off them.
 use crate::Frame;
-use crate::diagnostics::{Metrics, Scope, Stage};
+use crate::diagnostics::{CaptureError, CaptureEvent, Metrics, Scope, Stage};
 mod echo;
 use model::voice_settings::{NoiseSuppression, Processing, VoiceProcessing};
 #[cfg(target_os = "macos")]
@@ -81,6 +81,8 @@ pub struct Gate {
 	suppression_fell_back: AtomicBool,
 	diagnostics: bool,
 	output_gaps: [AtomicU64; 2],
+	/// Fatal capture errors by backend kind, drained into the diagnostics report.
+	input_errors: [AtomicU64; crate::diagnostics::CAPTURE_ERROR_SLOTS],
 }
 impl Default for Gate {
 	fn default() -> Self {
@@ -108,6 +110,7 @@ impl Default for Gate {
 			suppression_fell_back: AtomicBool::new(false),
 			diagnostics: crate::diagnostics::enabled(),
 			output_gaps: std::array::from_fn(|_| AtomicU64::new(0)),
+			input_errors: std::array::from_fn(|_| AtomicU64::new(0)),
 		}
 	}
 }
@@ -226,6 +229,16 @@ impl Audio {
 				'audio: while !worker_gate.stopped.load(Ordering::Acquire) {
 					let revision = worker_gate.revision.load(Ordering::Acquire);
 					let current = selected.borrow_and_update().clone();
+					// Drain before any path can continue, so a failing device keeps its
+					// backend kinds even while the worker only retries.
+					if worker_gate.diagnostics {
+						metrics.capture_errors(
+							worker_gate
+								.input_errors
+								.each_ref()
+								.map(|value| value.swap(0, Ordering::Relaxed)),
+						);
+					}
 					if last_selection.as_ref() != Some(&current) {
 						last_selection = Some(current.clone());
 						recovery_attempts = 0;
@@ -240,6 +253,7 @@ impl Audio {
 						.as_ref()
 						.is_some_and(|(opened, _)| *opened != revision)
 					{
+						metrics.capture_event(CaptureEvent::Revision);
 						streams = None;
 					}
 					if let Some((_, active)) = &streams
@@ -248,6 +262,7 @@ impl Audio {
 						next_default_check = Instant::now() + Duration::from_secs(1);
 						if active.default_changed(&current) {
 							worker_gate.revision.fetch_add(1, Ordering::AcqRel);
+							metrics.capture_event(CaptureEvent::DefaultChanged);
 							streams = None;
 							continue;
 						}
@@ -284,30 +299,43 @@ impl Audio {
 						}
 						let next = revision + 1;
 						recovery_attempts += 1;
+						metrics.capture_event(CaptureEvent::DeviceError);
 						streams = None;
 						if recovery_attempts >= MAX_RECOVERY_ATTEMPTS {
 							worker_gate.devices_missing.store(true, Ordering::Release);
 							recovery_attempts = 0;
 							emit(Ok(())); // Wake the interface for the unavailable-audio state.
-							wait_recovery(&worker_gate, next, RECOVERY_PATIENCE);
+							wait_recovery(&worker_gate, next, RECOVERY_PATIENCE, || {
+								metrics.publish()
+							});
 						} else {
-							wait_recovery(&worker_gate, next, RECOVERY_DELAY);
+							wait_recovery(&worker_gate, next, RECOVERY_DELAY, || metrics.publish());
 						}
 						continue;
 					}
 					if streams.is_none() {
-						match Streams::open_with_fallback(
+						let mut discarded = 0;
+						let opened = Streams::open_with_fallback(
 							&current,
 							worker_gate.clone(),
 							revision,
 							recovery_attempts > 0,
 							&mut rebuild_devices_for_input,
-						) {
+							&mut discarded,
+						);
+						metrics.capture_events(CaptureEvent::MicrophoneDiscarded, discarded);
+						match opened {
 							Ok(value) => {
 								if !worker_gate.acknowledge(revision) {
+									// The call moved on, so this pair is dropped with its
+									// microphone already open.
+									if value._input.is_some() {
+										metrics.capture_event(CaptureEvent::MicrophoneDiscarded);
+									}
 									continue;
 								}
 								streams = Some((revision, value));
+								metrics.capture_event(CaptureEvent::Opened);
 								worker_gate.echo_reset.store(true, Ordering::Release);
 								worker_gate.devices_missing.store(false, Ordering::Release);
 								worker_gate.opened.store(true, Ordering::Release);
@@ -316,6 +344,7 @@ impl Audio {
 								emit(Ok(()));
 							}
 							Err(error) => {
+								metrics.capture_event(CaptureEvent::OpenFailed);
 								if worker_gate.revision.load(Ordering::Acquire) != revision
 									|| !worker_gate.ready.load(Ordering::Acquire)
 								{
@@ -327,12 +356,19 @@ impl Audio {
 									worker_gate.devices_missing.store(true, Ordering::Release);
 									recovery_attempts = 0;
 									emit(Ok(()));
-									wait_recovery(&worker_gate, revision, RECOVERY_PATIENCE);
+									wait_recovery(
+										&worker_gate,
+										revision,
+										RECOVERY_PATIENCE,
+										|| metrics.publish(),
+									);
 									continue;
 								}
 								if recovery_attempts < MAX_RECOVERY_ATTEMPTS {
 									recovery_attempts += 1;
-									wait_recovery(&worker_gate, revision, RECOVERY_DELAY);
+									wait_recovery(&worker_gate, revision, RECOVERY_DELAY, || {
+										metrics.publish()
+									});
 									continue;
 								}
 								emit(Err(error));
@@ -346,23 +382,14 @@ impl Audio {
 					let callbacks = worker_gate.input_callbacks.load(Ordering::Acquire);
 					if callbacks != active.input_callbacks {
 						active.input_callbacks = callbacks;
-						active.input_activity = Instant::now();
 						heard_microphone(
 							&mut rebuild_devices_for_input,
 							active.input_opened.elapsed(),
-							worker_gate.input_failed_revision.load(Ordering::Acquire) == revision,
+							microphone_failed(&worker_gate, revision),
 						);
 					}
-					if active._input.is_some()
-						&& active.input_activity.elapsed() >= Duration::from_secs(5)
-					{
-						worker_gate
-							.input_failed_revision
-							.fetch_max(revision, Ordering::AcqRel);
-					}
-					if worker_gate.input_failed_revision.load(Ordering::Acquire) == revision
-						&& active._input.is_some()
-					{
+					if microphone_retired(&worker_gate, revision, active._input.is_some()) {
+						metrics.capture_event(CaptureEvent::MicrophoneError);
 						active._input = None;
 						active.input_id = None;
 						next_input_retry = Instant::now() + Duration::from_secs(2);
@@ -385,8 +412,14 @@ impl Audio {
 							// The next iteration retires the pair for the new revision.
 							MicrophoneRetry::ReopenDevices => continue,
 							MicrophoneRetry::ReopenInput(input) => {
-								if active.try_reopen_input(&input, &worker_gate, revision) {
-									emit(Ok(()));
+								match active.try_reopen_input(&input, &worker_gate, revision) {
+									Some(healthy) => {
+										metrics.capture_event(CaptureEvent::Opened);
+										if healthy {
+											emit(Ok(()));
+										}
+									}
+									None => metrics.capture_event(CaptureEvent::OpenFailed),
 								}
 							}
 							MicrophoneRetry::Missing => {}
@@ -513,7 +546,20 @@ impl Audio {
 					std::thread::park_timeout(Duration::from_millis(5));
 				}
 				worker_gate.stopped.store(true, Ordering::Release);
+				if streams.is_some() {
+					metrics.capture_event(CaptureEvent::CallEnded);
+				}
 				drop(streams);
+				// The final attempt can fail without another loop pass, so drain once more
+				// before the report is flushed on drop.
+				if worker_gate.diagnostics {
+					metrics.capture_errors(
+						worker_gate
+							.input_errors
+							.each_ref()
+							.map(|value| value.swap(0, Ordering::Relaxed)),
+					);
+				}
 				let _ = finished.send(());
 			})
 			.map_err(|_| "Could not start audio device worker")?;
@@ -647,12 +693,23 @@ const RECOVERY_DELAY: Duration = Duration::from_millis(250);
 /// How long a live call waits between attempts while its devices stay away.
 const RECOVERY_PATIENCE: Duration = Duration::from_secs(5);
 
+/// Longest a recovery wait sleeps before letting the worker publish a due report.
+const RECOVERY_TICK: Duration = Duration::from_secs(1);
+
 /// Waits out a recovery delay. The interface wakes this worker for unrelated reasons, so a bare
 /// park would collapse the retry window to one frame; only a call change ends the wait early.
-fn wait_recovery(gate: &Gate, revision: u64, delay: Duration) {
-	wait_recovery_with(delay, Instant::now, std::thread::park_timeout, || {
-		gate.stopped.load(Ordering::Acquire) || gate.revision.load(Ordering::Acquire) != revision
-	});
+/// The wait is sliced so a report that comes due during it is still published on time.
+fn wait_recovery(gate: &Gate, revision: u64, delay: Duration, tick: impl FnMut()) {
+	wait_recovery_with(
+		delay,
+		Instant::now,
+		std::thread::park_timeout,
+		|| {
+			gate.stopped.load(Ordering::Acquire)
+				|| gate.revision.load(Ordering::Acquire) != revision
+		},
+		tick,
+	);
 }
 
 fn wait_recovery_with(
@@ -660,6 +717,7 @@ fn wait_recovery_with(
 	now: impl Fn() -> Instant,
 	park: impl Fn(Duration),
 	changed: impl Fn() -> bool,
+	mut tick: impl FnMut(),
 ) {
 	let deadline = now() + delay;
 	loop {
@@ -667,12 +725,24 @@ fn wait_recovery_with(
 		if remaining.is_zero() || changed() {
 			return;
 		}
-		park(remaining);
+		tick();
+		park(remaining.min(RECOVERY_TICK));
 	}
 }
 
 /// How long a microphone must stay open before its loss may rebuild the stream pair.
 const MICROPHONE_SETTLED: Duration = Duration::from_secs(5);
+
+/// Only the device retires its own stream. A backend may stop delivering capture callbacks
+/// without the device being gone, so a gap in the callbacks is never evidence of failure.
+fn microphone_failed(gate: &Gate, revision: u64) -> bool {
+	gate.input_failed_revision.load(Ordering::Acquire) == revision
+}
+
+/// Whether the worker must retire the open microphone. A closed one is left alone.
+fn microphone_retired(gate: &Gate, revision: u64, input_open: bool) -> bool {
+	input_open && microphone_failed(gate, revision)
+}
 
 enum MicrophoneRetry<T> {
 	Missing,
@@ -737,7 +807,6 @@ struct Streams {
 	processing: Processing,
 	input_gate: crate::activity::InputGate,
 	input_callbacks: u64,
-	input_activity: Instant,
 	input_opened: Instant,
 	_input: Option<cpal::Stream>,
 	_output: cpal::Stream,
@@ -755,6 +824,7 @@ impl Streams {
 		revision: u64,
 		prefer_default: bool,
 		rebuild_devices: &mut bool,
+		discarded: &mut u64,
 	) -> Result<Self, &'static str> {
 		let mut candidates = [
 			settings.clone(),
@@ -773,9 +843,21 @@ impl Streams {
 				continue;
 			}
 			attempted.push(candidate.clone());
-			match Self::open(&candidate, gate.clone(), revision, rebuild_devices) {
+			let mut microphone_opened = false;
+			match Self::open(
+				&candidate,
+				gate.clone(),
+				revision,
+				rebuild_devices,
+				&mut microphone_opened,
+			) {
 				Ok(streams) => return Ok(streams),
-				Err(error) => last_error = error,
+				Err(error) => {
+					// A failed attempt that had already opened the microphone dropped it
+					// again, which is a capture close of its own.
+					*discarded = discarded.saturating_add(u64::from(microphone_opened));
+					last_error = error;
+				}
 			}
 			if gate.stopped.load(Ordering::Acquire)
 				|| !gate.ready.load(Ordering::Acquire)
@@ -804,6 +886,7 @@ impl Streams {
 		gate: Arc<Gate>,
 		revision: u64,
 		rebuild_devices: &mut bool,
+		microphone_opened: &mut bool,
 	) -> Result<Self, &'static str> {
 		if gate.stopped.load(Ordering::Acquire)
 			|| !gate.ready.load(Ordering::Acquire)
@@ -820,7 +903,10 @@ impl Streams {
 				|| choose(&host, settings.input.as_deref(), true),
 				|input| open_input_stream(&host, &input, &gate, revision),
 			) {
-				Ok((stream, read, id)) => (Some(stream), read, id),
+				Ok((stream, read, id)) => {
+					*microphone_opened = true;
+					(Some(stream), read, id)
+				}
 				Err(_) => (None, rtrb::RingBuffer::new(8).1, None),
 			}
 		} else {
@@ -874,7 +960,6 @@ impl Streams {
 		Ok(Self {
 			host,
 			input_callbacks: gate.input_callbacks.load(Ordering::Acquire),
-			input_activity: Instant::now(),
 			input_opened: Instant::now(),
 			_input: input_stream,
 			_output: output_stream,
@@ -887,7 +972,14 @@ impl Streams {
 			input_id,
 		})
 	}
-	fn try_reopen_input(&mut self, input: &cpal::Device, gate: &Arc<Gate>, revision: u64) -> bool {
+	/// Reopens the microphone alone. `None` means the stream did not open; `Some(healthy)`
+	/// means it did, and `healthy` is false when it already reported a fatal error.
+	fn try_reopen_input(
+		&mut self,
+		input: &cpal::Device,
+		gate: &Arc<Gate>,
+		revision: u64,
+	) -> Option<bool> {
 		match gate.reopen_input(revision, || {
 			open_input_stream(&self.host, input, gate, revision)
 		}) {
@@ -896,12 +988,11 @@ impl Streams {
 				self.input = input_read;
 				self.input_id = id;
 				self.input_callbacks = gate.input_callbacks.load(Ordering::Acquire);
-				self.input_activity = Instant::now();
 				self.input_opened = Instant::now();
 				gate.echo_reset.store(true, Ordering::Release);
-				gate.input_failed_revision.load(Ordering::Acquire) != revision
+				Some(gate.input_failed_revision.load(Ordering::Acquire) != revision)
 			}
-			Err(_) => false,
+			Err(_) => None,
 		}
 	}
 }
@@ -1042,6 +1133,10 @@ where
 			},
 			move |error| {
 				if is_fatal_error(&error) {
+					if failure.diagnostics {
+						let slot = CaptureError::from_kind(error.kind()) as usize;
+						failure.input_errors[slot].fetch_add(1, Ordering::Relaxed);
+					}
 					failure
 						.input_failed_revision
 						.fetch_max(revision, Ordering::AcqRel);
@@ -1555,10 +1650,33 @@ mod tests {
 	}
 
 	#[test]
+	fn a_quiet_microphone_is_not_a_failed_one() {
+		let audio = audio_without_devices();
+		audio.set_ready(true);
+		let revision = audio.gate.revision.load(Ordering::Acquire);
+		assert!(audio.gate.acknowledge(revision));
+		// The worker retires an open microphone only when the device reported a fatal error.
+		// A stream that stays open and delivers nothing for as long as the call lasts is
+		// kept: a backend may stop delivering callbacks without the device being gone.
+		assert!(!microphone_retired(&audio.gate, revision, true));
+		assert!(!audio.microphone_unavailable());
+		audio
+			.gate
+			.input_failed_revision
+			.fetch_max(revision, Ordering::AcqRel);
+		assert!(microphone_retired(&audio.gate, revision, true));
+		// A closed microphone is not retired again, and a failure belongs to the call
+		// revision that saw it.
+		assert!(!microphone_retired(&audio.gate, revision, false));
+		assert!(!microphone_retired(&audio.gate, revision + 1, true));
+	}
+
+	#[test]
 	fn recovery_wait_survives_unrelated_wake_ups() {
 		let start = Instant::now();
 		let elapsed = std::cell::Cell::new(Duration::ZERO);
 		let parks = std::cell::Cell::new(0u32);
+		let ticks = std::cell::Cell::new(0u32);
 		wait_recovery_with(
 			Duration::from_millis(250),
 			|| start + elapsed.get(),
@@ -1568,18 +1686,40 @@ mod tests {
 				elapsed.set(elapsed.get() + Duration::from_millis(16).min(requested));
 			},
 			|| false,
+			|| ticks.set(ticks.get() + 1),
 		);
 		assert!(elapsed.get() >= Duration::from_millis(250));
 		assert!(parks.get() > 1);
+		assert_eq!(ticks.get(), parks.get());
+		// A long wait is sliced, so a report that comes due during it is still published.
+		let parks = std::cell::Cell::new(0u32);
+		let longest = std::cell::Cell::new(Duration::ZERO);
+		let elapsed = std::cell::Cell::new(Duration::ZERO);
+		wait_recovery_with(
+			Duration::from_secs(5),
+			|| start + elapsed.get(),
+			|requested| {
+				parks.set(parks.get() + 1);
+				longest.set(longest.get().max(requested));
+				elapsed.set(elapsed.get() + requested);
+			},
+			|| false,
+			|| {},
+		);
+		assert!(elapsed.get() >= Duration::from_secs(5));
+		assert!(longest.get() <= RECOVERY_TICK);
 		// A call change ends the wait instead of holding the worker for the full delay.
 		let parks = std::cell::Cell::new(0u32);
+		let ticks = std::cell::Cell::new(0u32);
 		wait_recovery_with(
 			Duration::from_secs(5),
 			|| start,
 			|_| parks.set(parks.get() + 1),
 			|| true,
+			|| ticks.set(ticks.get() + 1),
 		);
 		assert_eq!(parks.get(), 0);
+		assert_eq!(ticks.get(), 0);
 	}
 
 	#[test]

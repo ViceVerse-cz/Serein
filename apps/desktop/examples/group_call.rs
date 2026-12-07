@@ -12,6 +12,8 @@ fn participant(user: Id) -> voice::Participant {
 		server_deafened: false,
 		video: false,
 		streaming: false,
+		suppressed: false,
+		request_to_speak: false,
 	}
 }
 

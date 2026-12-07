@@ -65,6 +65,7 @@ impl Settings {
 			message_requests_collapsed: ui.message_requests_collapsed,
 			hide_window_decorations: ui.hide_window_decorations,
 			custom_title_bar: ui.custom_title_bar,
+			show_server_list: !ui.hide_server_list,
 			gpu_preference: ui.gpu_preference,
 			graphics_api: ui.graphics_api,
 			steady_refresh_rate: ui.steady_refresh_rate,
@@ -130,6 +131,7 @@ impl Settings {
 		ui.message_requests_collapsed = value.message_requests_collapsed;
 		ui.hide_window_decorations = value.hide_window_decorations;
 		ui.custom_title_bar = value.custom_title_bar;
+		ui.hide_server_list = !value.show_server_list;
 		ui.gpu_preference = value.gpu_preference;
 		ui.graphics_api = value.graphics_api;
 		ui.steady_refresh_rate = value.steady_refresh_rate;
@@ -781,6 +783,28 @@ mod tests {
 		ui.message_requests_collapsed = false;
 		settings.observe(&ui);
 		assert!(!settings.current.message_requests_collapsed);
+		assert!(settings.state.dirty);
+	}
+
+	#[test]
+	fn hidden_server_list_restores_and_tracks_user_changes() {
+		let mut settings = Settings {
+			loaded: true,
+			..Default::default()
+		};
+		// The UI keeps the inverse, so a default `MessagingUi` shows the rail.
+		let mut ui = ui::MessagingUi::default();
+		settings.apply(&mut ui);
+		assert!(!ui.hide_server_list);
+		settings.current.show_server_list = false;
+		settings.apply(&mut ui);
+		assert!(ui.hide_server_list);
+		settings.observe(&ui);
+		assert!(!settings.state.dirty);
+
+		ui.hide_server_list = false;
+		settings.observe(&ui);
+		assert!(settings.current.show_server_list);
 		assert!(settings.state.dirty);
 	}
 
