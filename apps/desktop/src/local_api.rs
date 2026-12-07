@@ -1854,7 +1854,7 @@ mod tests {
 		// Other letter case names the same directory on Windows; only resolving it says so.
 		#[cfg(windows)]
 		{
-			let upper = root.to_string_lossy().to_uppercase();
+			let upper = root.to_string_lossy().to_ascii_uppercase();
 			assert_eq!(data_root_scope(upper.as_ref()), scope);
 		}
 		// Also for a root that is still to be created.

@@ -80,8 +80,8 @@ while it reads and clears the store, when the endpoint is free, so no other copy
 key in between; a copy switched on meanwhile is refused the endpoint as by any other
 holder, and starts with a new key if that lasts past its retry a second later. When
 another copy holds the endpoint, the removal goes ahead without it, and a key that copy
-stores in that same moment could be removed. A copy of Serein that has not owned the endpoint removes
-nothing.
+stores in that same moment could be removed. A copy of Serein that has not owned the
+endpoint removes nothing.
 
 On Windows the entry is written as local to the machine, so it does not roam with a
 domain profile while the preference that names it stays behind. A data root chosen with
