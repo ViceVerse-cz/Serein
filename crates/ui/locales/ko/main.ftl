@@ -4151,6 +4151,7 @@ user-menu-contents-add-note = 메모 추가
 user-menu-contents-block = 차단
 # Context: contents
 user-menu-contents-close-dm = DM 닫기
+user-menu-contents-remove-from-group = 그룹에서 제거
 # Context: contents
 user-menu-contents-edit-friend-nickname = 친구 별명 편집
 # Context: contents

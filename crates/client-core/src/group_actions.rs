@@ -273,14 +273,16 @@ impl State {
 			pending.observed = true;
 		}
 	}
-	pub(crate) fn observe_group_recipient(&mut self, channel: Id, user: Id) {
+	/// Marks a pending add or remove of `user` as already reported by the gateway. Only an
+	/// event of the same kind counts: a late add must not cancel a confirmed removal.
+	pub(crate) fn observe_group_recipient(&mut self, channel: Id, user: Id, added: bool) {
 		if let Some(pending) = &mut self.group_actions.pending
 			&& pending.channel == channel
-			&& matches!(
-				pending.kind,
-				PendingKind::AddRecipient(target) | PendingKind::RemoveRecipient(target)
-					if target == user
-			) {
+			&& match pending.kind {
+				PendingKind::AddRecipient(target) => added && target == user,
+				PendingKind::RemoveRecipient(target) => !added && target == user,
+				_ => false,
+			} {
 			pending.observed = true;
 		}
 	}
@@ -348,13 +350,8 @@ impl State {
 			}
 			(Ok(_), PendingKind::RemoveRecipient(user)) => {
 				// Without the gateway's removal event, the confirmed write is applied here.
-				if !pending.observed
-					&& let Some(group) = self
-						.channels
-						.iter_mut()
-						.find(|c| c.id == channel && c.kind == 3 && c.guild.is_none())
-				{
-					group.recipients.retain(|member| member.id != user);
+				if !pending.observed && self.is_group_dm(channel) {
+					self.remove_dm_recipient(channel, user);
 					self.invalidate_navigation();
 				}
 				"Member removed"
@@ -732,8 +729,17 @@ mod tests {
 				.iter()
 				.any(|user| user.id == member.id)
 		);
-		// A confirmed write removes the member locally when the gateway has not yet said so.
+		// A confirmed write removes the member locally when the gateway has not yet said so,
+		// with the rest of their group state. A late add event for them is not that removal.
+		state.voice.dm_ringing.push((Id(10), vec![member.id]));
 		let remove = state.remove_group_recipient(Id(10), member.id).unwrap();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: CoreEvent::RecipientAdded {
+				channel: Id(10),
+				user: member.clone(),
+			},
+		});
 		finish(&mut state, remove, Ok(None));
 		assert!(
 			!state
@@ -743,5 +749,6 @@ mod tests {
 				.iter()
 				.any(|user| user.id == member.id)
 		);
+		assert_eq!(state.voice.dm_ringing, [(Id(10), vec![])]);
 	}
 }

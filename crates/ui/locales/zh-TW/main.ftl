@@ -4226,6 +4226,7 @@ user-menu-contents-add-note = 新增備註
 user-menu-contents-block = 封鎖
 # Context: contents
 user-menu-contents-close-dm = 關閉私訊
+user-menu-contents-remove-from-group = 從群組中移除
 # Context: contents
 user-menu-contents-edit-friend-nickname = 編輯朋友暱稱
 # Context: contents

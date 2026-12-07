@@ -1702,6 +1702,36 @@ impl State {
 			.filter(|current| current == &next_id)
 	}
 
+	/// Drops another member from a DM group with their call, ringing and member-list rows,
+	/// as the gateway's removal does. A confirmed removal applies the same.
+	pub(crate) fn remove_dm_recipient(&mut self, channel: Id, user: Id) {
+		let Some(index) = self
+			.channel_index(channel)
+			.filter(|&index| self.channels[index].guild.is_none())
+		else {
+			return;
+		};
+		self.channels[index].recipients.retain(|u| u.id != user);
+		for (id, participants) in &mut self.voice.dm_participants {
+			if *id == channel {
+				participants.retain(|p| p.user != user);
+			}
+		}
+		for (id, ringing) in &mut self.voice.dm_ringing {
+			if *id == channel {
+				ringing.retain(|id| *id != user);
+			}
+		}
+		if let Some(call) = &mut self.voice.active
+			&& call.channel == channel
+		{
+			call.participants.retain(|p| p.user != user);
+			call.unwatch(user);
+		}
+		if self.selected == Some(channel) && self.members.is_some() {
+			let _ = self.request_members();
+		}
+	}
 	pub(crate) fn apply_dm_recipient_added(&mut self, channel: Id, user: User) -> bool {
 		let Some(index) = self
 			.channel_index(channel)
@@ -3651,14 +3681,14 @@ impl State {
 				Ok(())
 			}
 			Event::RecipientAdded { channel, user } => {
-				self.observe_group_recipient(channel, user.id);
+				self.observe_group_recipient(channel, user.id, true);
 				if !self.apply_dm_recipient_added(channel, user) {
 					return;
 				}
 				Ok(())
 			}
 			Event::RecipientRemoved { channel, user } => {
-				self.observe_group_recipient(channel, user);
+				self.observe_group_recipient(channel, user, false);
 				if self.user.as_ref().is_some_and(|u| u.id == user) {
 					self.end_voice_channel(channel);
 					self.read_state.forget(channel);
@@ -3674,32 +3704,7 @@ impl State {
 					}
 					return;
 				}
-				if let Some(index) = self
-					.channel_index(channel)
-					.filter(|&index| self.channels[index].guild.is_none())
-				{
-					let c = &mut self.channels[index];
-					c.recipients.retain(|u| u.id != user);
-					for (id, participants) in &mut self.voice.dm_participants {
-						if *id == channel {
-							participants.retain(|p| p.user != user);
-						}
-					}
-					for (id, ringing) in &mut self.voice.dm_ringing {
-						if *id == channel {
-							ringing.retain(|id| *id != user);
-						}
-					}
-					if let Some(call) = &mut self.voice.active
-						&& call.channel == channel
-					{
-						call.participants.retain(|p| p.user != user);
-						call.unwatch(user);
-					}
-					if self.selected == Some(channel) && self.members.is_some() {
-						let _ = self.request_members();
-					}
-				}
+				self.remove_dm_recipient(channel, user);
 				Ok(())
 			}
 			Event::MemberPresence { .. }

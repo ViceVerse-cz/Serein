@@ -4203,6 +4203,7 @@ user-menu-contents-add-note = Notiz hinzufügen
 user-menu-contents-block = Block
 # Context: contents
 user-menu-contents-close-dm = DM schließen
+user-menu-contents-remove-from-group = Aus Gruppe entfernen
 # Context: contents
 user-menu-contents-edit-friend-nickname = Spitzname des Freundes bearbeiten
 # Context: contents
