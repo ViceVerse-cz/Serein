@@ -7257,4 +7257,110 @@ mod tests {
 		session.open_guild_tag(second, anchor);
 		assert_eq!(session.guild_tag_target(), None);
 	}
+
+	#[test]
+	fn scrolled_guild_tag_opener_dismisses_at_old_anchor_and_toggles_at_moved_rect() {
+		let ctx = egui::Context::default();
+		let state = test_support::demo_state();
+		let mut avatars = Avatars::default();
+		let mut session = ProfileSession::default();
+		let tag = model::ClanTag {
+			guild: Id(42),
+			tag: "SRN".into(),
+			badge: None,
+		};
+		let screen = Rect::from_min_size(Pos2::ZERO, vec2(900.0, 600.0));
+		let slot_a = Rect::from_min_size(pos2(24.0, 24.0), vec2(120.0, 28.0));
+		let slot_b = Rect::from_min_size(pos2(24.0, 260.0), vec2(120.0, 28.0));
+
+		let mut run_frame = |slot: Rect, events: Vec<egui::Event>, session: &mut ProfileSession| {
+			let mut opener_rect = Rect::NOTHING;
+			let mut opener_clicked = false;
+			let mut popout_action = None;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(screen),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					ui.scope_builder(UiBuilder::new().max_rect(slot), |ui| {
+						let response = server_tag(ui, &tag, &mut avatars, true);
+						opener_rect = response.rect;
+						opener_clicked = response.clicked();
+					});
+					popout_action = show_guild_tag(ui, &state, &mut avatars, session, false);
+				},
+			);
+			output.drop_without_applying_deltas();
+			(opener_rect, opener_clicked, popout_action)
+		};
+
+		// Open anchored at the initial chip rect and consume the opening frame.
+		let (rect_a, _, _) = run_frame(slot_a, Vec::new(), &mut session);
+		session.open_guild_tag(tag.clone(), rect_a);
+		let (_, _, action) = run_frame(slot_a, Vec::new(), &mut session);
+		assert!(action.is_none());
+
+		// After scrolling the opener to slot_b, pressing the stale rect_a must dismiss.
+		let (rect_b, _, action) = run_frame(
+			slot_b,
+			vec![
+				egui::Event::PointerMoved(rect_a.center()),
+				egui::Event::PointerButton {
+					pos: rect_a.center(),
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+			&mut session,
+		);
+		assert!(matches!(action, Some(GuildTagAction::Close)));
+		let _ = run_frame(
+			slot_b,
+			vec![egui::Event::PointerButton {
+				pos: rect_a.center(),
+				button: egui::PointerButton::Primary,
+				pressed: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+			&mut session,
+		);
+
+		// Re-open anchored at rect_a, move pointer over moved rect_b, then press+release:
+		// press must not outside-dismiss, and release must toggle the popout closed.
+		session.close_guild_tag();
+		session.open_guild_tag(tag.clone(), rect_a);
+		let _ = run_frame(
+			slot_b,
+			vec![egui::Event::PointerMoved(rect_b.center())],
+			&mut session,
+		);
+		let (_, _, press_action) = run_frame(
+			slot_b,
+			vec![egui::Event::PointerButton {
+				pos: rect_b.center(),
+				button: egui::PointerButton::Primary,
+				pressed: true,
+				modifiers: egui::Modifiers::NONE,
+			}],
+			&mut session,
+		);
+		assert!(press_action.is_none());
+		let (_, clicked, release_action) = run_frame(
+			slot_b,
+			vec![egui::Event::PointerButton {
+				pos: rect_b.center(),
+				button: egui::PointerButton::Primary,
+				pressed: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+			&mut session,
+		);
+		assert!(release_action.is_none());
+		assert!(clicked);
+		session.open_guild_tag(tag, rect_b);
+		assert_eq!(session.guild_tag_target(), None);
+	}
 }
