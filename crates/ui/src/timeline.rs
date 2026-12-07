@@ -5360,6 +5360,7 @@ impl TimelineView {
 							} else {
 								(if react { 4 } else { 1 })
 									+ 2
+									+ usize::from(state.can_forward(id))
 									+ usize::from(translate)
 									+ usize::from(own)
 							} + plugin_buttons;
@@ -5501,7 +5502,6 @@ impl TimelineView {
 							) {
 								self.reaction_picker = Some((id, anchor, trigger));
 							}
-							let can_reply = state.can_send(message.channel) && !message.ephemeral;
 							let can_edit =
 								!message.unsupported && state.can_edit(message.channel, id);
 							if own
@@ -5519,20 +5519,7 @@ impl TimelineView {
 								*editing = Some((message.channel, id, message.content.clone()));
 								self.edit_started = true;
 							}
-							if shift
-								&& toolbar
-									.add_enabled_ui(state.can_forward(id), |ui| {
-										action_button(
-											ui,
-											crate::icons::Icon::Forward,
-											"timeline-message-actions-forward",
-										)
-									})
-									.inner
-									.clicked()
-							{
-								self.forward_request = Some(id);
-							}
+							let can_reply = state.can_send(message.channel) && !message.ephemeral;
 							if !shift
 								&& toolbar
 									.add_enabled_ui(can_reply, |ui| {
@@ -5546,6 +5533,20 @@ impl TimelineView {
 									.clicked()
 							{
 								selected_reply = Some(id);
+							}
+							if !shift
+								&& toolbar
+									.add_enabled_ui(state.can_forward(id), |ui| {
+										action_button(
+											ui,
+											crate::icons::Icon::Forward,
+											"timeline-message-actions-forward",
+										)
+									})
+									.inner
+									.clicked()
+							{
+								self.forward_request = Some(id);
 							}
 							if !shift
 								&& translate
@@ -8985,7 +8986,7 @@ mod tests {
 			none,
 		);
 		let toolbar = view.toolbar.unwrap().1;
-		assert_eq!(toolbar.width(), 240.0);
+		assert_eq!(toolbar.width(), 270.0);
 		// The first quick reaction toggles through the shared reaction path.
 		for events in click(toolbar.left_center() + egui::vec2(14.0, 0.0), none) {
 			render(&mut view, &mut state, events, none);
@@ -8997,7 +8998,7 @@ mod tests {
 		assert_eq!(view.reaction.take(), Some((id, Some(rocket.clone()))));
 		assert_eq!(view.quick_reaction_used.take(), Some("🚀"));
 
-		// Translate follows Reply (after the quick reactions and Add Reaction).
+		// Translate follows Reply and Forward (after Add Reaction).
 		for events in click(toolbar.right_center() - egui::vec2(44.0, 0.0), none) {
 			render(&mut view, &mut state, events, none);
 		}
