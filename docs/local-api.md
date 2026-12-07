@@ -77,9 +77,10 @@ but with a new key that no app holds, unless the store refused every removal or 
 answer within those two seconds. A refusal while Serein runs is shown in Settings; one
 at exit is not. The removed key is not put back when the save does land: it is stored
 again when the API is next switched on in the same run, and otherwise the next
-switch-on makes a new key. Only the key the preferences on disk name
-is removed, since it is the only one a restart would load; a key another copy of Serein
-stored after this one let go of the endpoint is left alone. Serein holds the endpoint
+switch-on makes a new key. Only the key the preferences on disk name is removed, and at
+exit also the one a save still under way names, since those are the only ones a restart
+could load; a key another copy of Serein stored after this one let go of the endpoint is
+left alone. Serein holds the endpoint
 while it reads and clears the store, when the endpoint is free, so no other copy stores a
 key in between; a copy switched on meanwhile is refused the endpoint as by any other
 holder, and starts with a new key if that lasts past its retry a second later. When
