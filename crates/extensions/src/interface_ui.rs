@@ -134,7 +134,8 @@ pub struct InterfaceDockItem {
 }
 
 /// A native control the plugin places at the right of the bottom control row. The host
-/// draws and handles each one exactly as its account card does; nothing reaches Wasm.
+/// draws and handles each one itself, the call and settings buttons exactly as its account
+/// card does; nothing reaches Wasm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InterfaceControl {
@@ -144,6 +145,9 @@ pub enum InterfaceControl {
 	Mute,
 	/// Toggle your headphones.
 	Deafen,
+	/// Toggle the client's own Friends page in place of the tree and window; a direct
+	/// message opened there shows in the same pane.
+	Friends,
 	/// Open the client's settings.
 	Settings,
 }

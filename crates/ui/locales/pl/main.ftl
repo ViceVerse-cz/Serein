@@ -322,6 +322,7 @@ attachments-open-original-open-original = Otwórz oryginał…
 attachments-mark-spoiler = Oznacz załącznik jako spoiler
 attachments-remove-spoiler = Usuń oznaczenie spoilera
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Kliknij, aby odkryć spoiler
 attachments-pending-card-remove-attachment = Usuń załącznik
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Podgląd w pełnym rozmiarze jest niedostępny
@@ -391,7 +392,7 @@ categories-paint-shelf-rule-media-loaded-posts = Media · wczytane posty
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Kanał głosowy serwera
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Kanał podium · brak obsługi
+categories-paint-shelf-rule-stage-channel = Kanał podium
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Kanał tekstowy
 # Context: paint_shelf_rule
@@ -2269,7 +2270,7 @@ reading-chat-reading-settings-compact-message-spacing = Zwięzły widok wiadomo�
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Wyświetlaj nazwy obok wiadomości bez awatarów i ogranicz odstępy między wiadomościami oraz separatorami.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF-y widoczne na czacie odtwarzają się automatycznie.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF-y widoczne na czacie odtwarzają się automatycznie. Po wyłączeniu GIF odtwarza się, gdy najedziesz na niego kursorem lub go otworzysz.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Szerokość listy kanałów i rozmów w szerokich oknach.
 # Context: layout_settings
@@ -2280,6 +2281,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Lista cz�
 reading-layout-settings-layout = Układ
 # Context: layout_settings
 reading-layout-settings-reset-layout = Zresetuj układ
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Kolumna ikon serwerów po lewej stronie listy kanałów. Skrót Przełącz listę serwerów też ją przełącza.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Pokaż listę serwerów
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Pokaż listę członków na serwerach
 # Context: layout_settings
@@ -2330,6 +2335,8 @@ screen-show-cancel = Anuluj
 screen-show-choose-what-people-in-this-call-can-see = Wybierz, co zobaczą uczestnicy rozmowy.
 # Context: show
 screen-show-share-screen = Udostępnij ekran
+screen-live-stream-settings = Ustawienia transmisji
+screen-live-apply = Zastosuj
 # Context: show
 screen-show-share-your-screen = Udostępnij swój ekran
 # Context: source_list
@@ -5135,6 +5142,8 @@ invites-show-no-one-in-voice = Obecnie nikt nie jest na kanale głosowym
 invites-show-in-voice = Na kanale głosowym: { $count }
 invites-show-members-see-voice = Tylko członkowie serwera mogą zobaczyć uczestników kanału głosowego
 invites-show-established = Utworzono { $date }
+reading-chat-reading-settings-blur-spoiler-media = Rozmywaj multimedia ze spoilerem
+reading-chat-reading-settings-blur-spoiler-media-description = Pokazuj obrazy i filmy oznaczone jako spoiler jako rozmyte podglądy zamiast przycisku odkrywania.
 reading-chat-reading-settings-hide-blocked-messages = Ukrywaj wiadomości zablokowanych użytkowników
 reading-chat-reading-settings-hide-blocked-messages-description = Domyślnie wiadomości zablokowanych osób są zwinięte w wiersz „Zablokowane wiadomości”. Włącz, aby całkowicie usunąć te wiersze na tym urządzeniu. Wiadomości pozostaną na Discordzie i zachowają oznaczenia przeczytania.
 reading-chat-reading-settings-hide-ignored-messages = Ukrywaj również wiadomości ignorowanych użytkowników
@@ -5422,3 +5431,63 @@ timeline-folded-messages-hide =
         [one] Ukryj wiadomość
        *[other] Ukryj wiadomości
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = NA ŻYWO
+# Context: stage
+stage-no-active-instance = Brak aktywnego tematu podium
+# Context: stage
+stage-topic-placeholder = O czym jest to podium?
+# Context: stage
+stage-start = Uruchom podium
+# Context: stage
+stage-edit-topic = Edytuj temat
+# Context: stage
+stage-save-topic = Zapisz
+# Context: stage
+stage-end = Zakończ podium
+# Context: stage
+stage-confirm-end = Potwierdź koniec
+# Context: stage
+stage-cancel = Anuluj
+# Context: stage
+stage-join = Dołącz do podium
+# Context: stage
+stage-join-hint = Dołącz, aby słuchać. Podnieś rękę, aby poprosić o głos.
+# Context: stage
+stage-speakers-count = Mówcy · { $count }
+# Context: stage
+stage-requests-count = Prośby o głos · { $count }
+# Context: stage
+stage-audience-count = Publiczność · { $count }
+# Context: stage
+stage-no-speakers = Na podium nie ma jeszcze mówców
+# Context: stage
+stage-no-audience = Brak słuchaczy na widowni
+# Context: stage
+stage-raise-hand = Podnieś rękę
+# Context: stage
+stage-lower-hand = Opuść rękę
+# Context: stage
+stage-speak-on-stage = Mów na podium
+# Context: stage
+stage-move-to-audience = Przenieś na widownię
+# Context: stage
+stage-invite-to-speak = Zaproś do głosu
+# Context: stage
+stage-dismiss-request = Odrzuć
+# Context: stage
+stage-leave-quietly = Opuść po cichu
+# Context: stage
+stage-requested-badge = Podniesiona ręka
+# Context: stage
+stage-view-channel = Pokaż kanał podium
+# Context: stage
+stage-invited-badge = Zaproszono do zabrania głosu
+# Context: stage
+stage-accept-invite = Zaakceptuj i mów
+# Context: stage
+stage-decline-invite = Odrzuć
+# Context: stage
+stage-audience-more = +{ $count } więcej

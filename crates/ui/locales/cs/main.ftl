@@ -327,6 +327,7 @@ attachments-open-original-open-original = Otevřít originál…
 attachments-mark-spoiler = Označit přílohu jako spoiler
 attachments-remove-spoiler = Zrušit označení spoileru
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Kliknutím odkryjete spoiler
 attachments-pending-card-remove-attachment = Odstraňte přílohu
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Náhled v plné velikosti není k dispozici
@@ -410,7 +411,7 @@ categories-paint-shelf-rule-media-loaded-posts = Média · načtené příspěvk
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Hlasový kanál serveru
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Pódium · není implementováno
+categories-paint-shelf-rule-stage-channel = Pódium
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Textový kanál
 # Context: paint_shelf_rule
@@ -2324,6 +2325,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Před otevřením o
 reading-chat-reading-settings-hide-image-and-gif-links = Skrýt odkazy na obrázky a GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Skrýt samostatné odkazy, když se zobrazí jejich obrázek nebo náhled GIF.
+reading-chat-reading-settings-blur-spoiler-media = Rozmazat média se spoilerem
+reading-chat-reading-settings-blur-spoiler-media-description = Zobrazit obrázky a videa označená jako spoiler jako rozmazané náhledy místo tlačítka pro odkrytí.
 reading-chat-reading-settings-hide-blocked-messages = Skrýt zprávy blokovaných uživatelů
 reading-chat-reading-settings-hide-blocked-messages-description = Zprávy blokovaných uživatelů se ve výchozím stavu sbalí do řádku „Blokované zprávy“. Po zapnutí se tyto řádky na tomto zařízení úplně odstraní. Zprávy na Discordu zůstanou a stav přečtení se nezmění.
 reading-chat-reading-settings-hide-ignored-messages = Skrýt také zprávy ignorovaných uživatelů
@@ -2350,7 +2353,7 @@ reading-chat-reading-settings-compact-message-spacing = Kompaktní zprávy
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv bez avatarů, s menšími mezerami mezi zprávami a oddělovači.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky. Když je to vypnuté, GIF se přehraje, když na něj najedete myší nebo ho otevřete.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Šířka seznamu kanálů a konverzací v širokých oknech.
 # Context: layout_settings
@@ -2361,6 +2364,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Seznam č
 reading-layout-settings-layout = Rozložení
 # Context: layout_settings
 reading-layout-settings-reset-layout = Obnovit rozložení
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Sloupec ikon serverů vlevo od seznamu kanálů. Přepnout ho jde i zkratkou Přepnout seznam serverů.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Zobrazit seznam serverů
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Zobrazit lidi na serverech
 # Context: layout_settings
@@ -2411,6 +2418,8 @@ screen-show-cancel = Zrušit
 screen-show-choose-what-people-in-this-call-can-see = Vyberte, co mohou lidé v tomto hovoru vidět.
 # Context: show
 screen-show-share-screen = Sdílet obrazovku
+screen-live-stream-settings = Nastavení streamu
+screen-live-apply = Použít
 # Context: show
 screen-show-share-your-screen = Sdílejte svou obrazovku
 # Context: source_list
@@ -5426,3 +5435,63 @@ timeline-folded-messages-hide =
         [one] Skrýt zprávu
        *[other] Skrýt zprávy
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = ŽIVĚ
+# Context: stage
+stage-no-active-instance = Žádné aktivní téma pódia
+# Context: stage
+stage-topic-placeholder = O čem toto pódium je?
+# Context: stage
+stage-start = Spustit pódium
+# Context: stage
+stage-edit-topic = Upravit téma
+# Context: stage
+stage-save-topic = Uložit
+# Context: stage
+stage-end = Ukončit pódium
+# Context: stage
+stage-confirm-end = Potvrdit ukončení
+# Context: stage
+stage-cancel = Zrušit
+# Context: stage
+stage-join = Připojit se k pódiu
+# Context: stage
+stage-join-hint = Připojte se jako posluchač. Chcete-li mluvit, zvedněte ruku.
+# Context: stage
+stage-speakers-count = Řečníci · { $count }
+# Context: stage
+stage-requests-count = Žádosti o slovo · { $count }
+# Context: stage
+stage-audience-count = Publikum · { $count }
+# Context: stage
+stage-no-speakers = Na pódiu zatím nejsou žádní řečníci
+# Context: stage
+stage-no-audience = V publiku zatím nejsou žádní posluchači
+# Context: stage
+stage-raise-hand = Zvednout ruku
+# Context: stage
+stage-lower-hand = Sklopit ruku
+# Context: stage
+stage-speak-on-stage = Mluvit na pódiu
+# Context: stage
+stage-move-to-audience = Přesunout do publika
+# Context: stage
+stage-invite-to-speak = Pozvat k mikrofonu
+# Context: stage
+stage-dismiss-request = Odmítnout
+# Context: stage
+stage-leave-quietly = Tiše odejít
+# Context: stage
+stage-requested-badge = Zvednutá ruka
+# Context: stage
+stage-view-channel = Zobrazit pódium
+# Context: stage
+stage-invited-badge = Pozván k mluvení
+# Context: stage
+stage-accept-invite = Přijmout a mluvit
+# Context: stage
+stage-decline-invite = Odmítnout
+# Context: stage
+stage-audience-more = +{ $count } dalších

@@ -686,7 +686,7 @@ pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
 	})
 }
 
-fn copy_link(ui: &mut egui::Ui, url: &str) {
+pub(crate) fn copy_link(ui: &mut egui::Ui, url: &str) {
 	if ui
 		.button(crate::i18n::translate("attachments-media-menu-copy-link"))
 		.clicked()
@@ -1705,6 +1705,7 @@ impl Formatted {
 		self.show_with_images(
 			ui,
 			opening,
+			&mut None,
 			users,
 			None,
 			profile,
@@ -1717,6 +1718,7 @@ impl Formatted {
 		&self,
 		ui: &mut egui::Ui,
 		opening: &mut Option<String>,
+		channel: &mut Option<Id>,
 		users: &[model::User],
 		source: Option<&crate::mentions::MentionSource<'_>>,
 		profile: &mut crate::profiles::ProfileSession,
@@ -1732,7 +1734,7 @@ impl Formatted {
 			users,
 			source,
 			profile,
-			(&[], &mut None, guilds, &[]),
+			(&[], channel, guilds, &[]),
 			(images, demo, &mut revealed),
 			&mut surface,
 			card_surface,

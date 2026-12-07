@@ -143,9 +143,16 @@ For the owner-controlled live gate, leave the peer connected in a private DM cal
 DM in Serein, wait for the banner, then explicitly Join. Verify no new ring, actual two-way
 audio, leaving/rejoining while the peer stays, and disappearance after the peer ends the call.
 
-Mute/deafen, saved input/output selection and focused V push-to-talk are implemented. Remappable voice bindings with a modifier use global native registration when supported; single keys and mouse buttons are watched without being registered on Windows, macOS and X11 (see [platform support](platform-support.md)), and fall back to focused input on Wayland or when neither is available. Push to Talk keeps transmitting for a release delay after the key is let go: 20 ms by default, 0–2,000 ms, matching Discord; while DeepFilterNet runs it adds 20 ms for that suppressor's longer delay (see below). Settings → Keybinds offers **Enable global keybinds**, saved on this device and enabled by default. Turning it off unregisters global voice shortcuts; mute, deafen and push-to-talk still work while Serein is focused, with the existing text-entry guards. While Serein is focused, push-to-talk is disabled while text entry has focus. Push to Mute is unassigned by default; once bound, holding it mutes the microphone during a call and releasing it restores the previous state, and it registers globally like push-to-talk. Voice and other remappable actions can also use mouse 3, 4 or 5, optionally with modifiers; left and right click cancel recording instead. With global keybinds enabled, voice actions can also use a lone Left or Right Ctrl, Shift or Alt (Option on macOS), recorded when the key is released alone; Ctrl+K still records as a combo. A bound mouse button no longer starts middle-click autoscroll or back/forward navigation. Mouse bindings work while Serein is focused on every platform and, with global keybinds enabled, are polled globally on Windows and macOS; X11 polls only the middle button, and the Wayland portal has no global mouse-button registration. The Keybinds page also lists up to 32 **Custom bindings** that add extra chords to any action, including the four global voice actions. A chord may belong to only one binding, so recording a key or mouse button that is already taken is refused. Devices are initialized only following an explicit call with authenticated empty-room waiting or encrypted readiness, or an explicit local microphone test; no microphone test runs at startup. Acoustic echo cancellation follows the selected input profile; see below for its limits. A microphone that fails to open or start, reports a fatal callback error, or delivers no audio callbacks for five seconds is disabled with a visible warning. The call and speaker playback remain connected, and the client periodically retries microphone setup in the background while selecting another input immediately retries. Transient buffer discontinuities and non-fatal stream glitches do not disable the microphone. Ordinary silence does not trigger the warning. Selected speaker failures can fall back to the default output; an unusable output can still fail the call.
+Mute/deafen, saved input/output selection and focused V push-to-talk are implemented. Remappable voice bindings with a modifier use global native registration when supported; single keys and mouse buttons are watched without being registered on Windows, macOS and X11 (see [platform support](platform-support.md)), and fall back to focused input on Wayland or when neither is available. Push to Talk keeps transmitting for a release delay after the key is let go: 20 ms by default, 0–2,000 ms, matching Discord; while DeepFilterNet runs it adds 20 ms for that suppressor's longer delay (see below). Settings → Keybinds offers **Enable global keybinds**, saved on this device and enabled by default. Turning it off unregisters global voice shortcuts; mute, deafen and push-to-talk still work while Serein is focused, with the existing text-entry guards. While Serein is focused, push-to-talk is disabled while text entry has focus. Push to Mute is unassigned by default; once bound, holding it mutes the microphone during a call and releasing it restores the previous state, and it registers globally like push-to-talk. Voice and other remappable actions can also use mouse 3, 4 or 5, optionally with modifiers; left and right click cancel recording instead. With global keybinds enabled, voice actions can also use a lone Left or Right Ctrl, Shift or Alt (Option on macOS), recorded when the key is released alone; Ctrl+K still records as a combo. A bound mouse button no longer starts middle-click autoscroll or back/forward navigation. Mouse bindings work while Serein is focused on every platform and, with global keybinds enabled, are polled globally on Windows and macOS; X11 polls only the middle button, and the Wayland portal has no global mouse-button registration. The Keybinds page also lists up to 32 **Custom bindings** that add extra chords to any action, including the four global voice actions. A chord may belong to only one binding, so recording a key or mouse button that is already taken is refused. Devices are initialized only following an explicit call with authenticated empty-room waiting or encrypted readiness, or an explicit local microphone test; no microphone test runs at startup. Acoustic echo cancellation follows the selected input profile; see below for its limits. A microphone that fails to open or start, or reports a fatal callback error, is disabled with a visible warning. The call and speaker playback remain connected, and the client periodically retries microphone setup in the background while selecting another input immediately retries. Transient buffer discontinuities and non-fatal stream glitches do not disable the microphone. Ordinary silence never does either: a microphone that is open but delivers no callbacks stays open. Selected speaker failures can fall back to the default output; an unusable output can still fail the call.
 
 One-to-one DM calls accept only their expected peer. Group DM and server calls support up to 64 total participants, with independent bounded decoder/jitter state and mixed mono playback. Only DAVE version 1 is accepted; encryption downgrades and group identities outside the authenticated participant roster fail closed. Stage channels and recording are unsupported. Outgoing screen sharing and macOS camera support is described below. Voice WebSocket resumption has a finite retry budget; an established call can then attempt bounded rejoining after media failure. A resumable main Gateway disconnect preserves the call; a fresh Gateway session invalidates it. Exhausted recovery requires an explicit new call. Voice credentials, ephemeral DAVE identities and audio stay in bounded session memory. The displayed privacy code applies to the current group epoch; identities are not remembered across calls. Comparing codes does not establish long-term identity verification or text-message encryption.
+
+Gateway-provided voice endpoints are bounded to 256 bytes after trimming. The transport accepts
+bare authorities, `wss://` URLs and scheme-relative authorities, preserving any WebSocket path
+before adding protocol version 8. The parsed host must remain a subdomain of `discord.media`;
+insecure schemes, user information, supplied queries/fragments, backslashes and embedded ASCII
+whitespace/control characters are rejected. This is parser compatibility, not evidence that a
+particular allocation or live call succeeded.
 
 ## Group DM calls
 
@@ -250,6 +257,16 @@ A call that never opened audio retries its devices for about six seconds before 
 reports a failure, so a device that is briefly invalidated — a headset reconnecting, a
 monitor waking — no longer ends the call. The retry window is measured on the worker
 itself: interface wake-ups for unrelated settings cannot shorten it.
+
+A capture stream is retired only by the device itself. A backend may stop delivering
+capture callbacks without the device being gone, so a gap in the callbacks never closes
+the stream. Real loss arrives through the backend's error callback
+(`DeviceNotAvailable`, `StreamInvalidated`), which still reopens the device. Measured on
+Windows 11 26H2 with cpal 0.18.2, `Host::default_input_device()` plus `Device::id()`
+raises no capability-access entry, while opening and dropping a capture stream within a
+few milliseconds does. The one-second default-device poll therefore does not blink the
+microphone privacy indicator and stays, because the PulseAudio backend does not follow
+the system default on its own.
 
 A voice-server crash (WebSocket close 4015) uses the existing two-attempt resume budget,
 retaining the UDP connection, acknowledged signaling cursor and encrypted group. Terminal
@@ -357,7 +374,8 @@ a terminal failure; copy the failed-call reason as well when troubleshooting.
 failure and checks that subsequent cleanup/progress events retain its original reason.
 
 Set `SEREIN_VOICE_DIAGNOSTICS=1` before launching Serein to get aggregate voice
-timings on stderr every five seconds and a best-effort final summary on teardown.
+timings on stderr every five seconds and a best-effort final summary on teardown. A
+recovery wait is sliced so a report that comes due during it is still published on time.
 `StreamSend` reports the active screen encoder; `Transport` reports camera encoding
 and call video decoding; `StreamReceive` reports its own video decoding. Values are
 `hardware`, `software`, `mixed` for simultaneously active backends, or `unknown`
@@ -394,6 +412,18 @@ Sonora echo-processing crates, RNNoise (`nnnoiseless` and its FFT chain), DeepFi
 while keeping application code unoptimized and debuggable; release builds remain the reference for overall performance. Rebuild and
 restart to apply this change. Compare speaking, muted and noise-suppression-on/off windows to narrow
 the cause; UI frame diagnostics help identify excessive rendering separately.
+
+Audio reports also carry `capture:` counters for every capture-stream transition, so a
+blinking Windows microphone indicator can be traced to its cause instead of a guess:
+`opened` (a pair or a microphone-only reopen), `call_ended`, `revision` (device selection,
+readiness or permission changed), `default_changed`, `device_error` (a device reported a
+fatal error and the pair was rebuilt), `microphone_error` (the microphone alone was
+retired), `open_failed` (a pair or microphone-only attempt failed) and
+`microphone_discarded` (a failed attempt had already opened the microphone and dropped it
+again). `capture_errors:` splits
+the fatal backend kinds into `not_available`, `invalidated`, `busy` and `other`. A window
+without transitions omits both sections. The counters are fixed-size; no device name,
+path or media enters the report.
 
 Logging is off by default. Fixed numeric reports go through an eight-slot queue to a
 separate writer; media workers never wait for stderr. Output stops after 8,192 reports
@@ -703,6 +733,10 @@ require owner-controlled tests; synthetic samples do not establish those outcome
 Use two clients with headphones, enable audio on the sender, play another app and speak
 from the viewer: the app should be audible without the viewer's voice returning in the
 stream. Repeat while starting/stopping apps, changing outputs, rekeying and stopping sharing.
+
+On Windows, the gear on the active stream opens Stream Settings. Select a different display or window, resolution, or frame rate and apply the change on the existing stream. The previous source continues while the new capture opens. The switch waits for a video frame and a replacement encoder before committing, flushes queued system audio, and sends a keyframe while keeping the same RTC session and RTP clock. If capture or encoder setup fails, the stream keeps its previous source and settings. Discord interoperability for the live change still needs an owner-controlled call.
+
+If no displayable picture arrives within 30 seconds of a watched stream first becoming secured, the viewer ends that watch and frees its slot for another attempt. Rekeying preserves the original deadline.
 
 The native demo (`cargo run --locked -p serein -- --demo --demo-voice`) exposes a synthetic picker without OS source discovery or capture. Live screen sharing requires the same owner-controlled login gate as voice testing. See [compatibility and limits](discord-compatibility.md#outgoing-screen-sharing--september-11-2026).
 

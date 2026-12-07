@@ -205,6 +205,35 @@ pub(crate) fn spoiler_cover(ui: &egui::Ui, rect: Rect) {
 	);
 }
 
+/// Paints the classic Discord-style dark scrim and centered "SPOILER" pill over blurred media.
+pub(crate) fn paint_spoiler_overlay(ui: &egui::Ui, rect: Rect, radius: u8, hovered: bool) {
+	let scrim = if hovered {
+		egui::Color32::from_black_alpha(64)
+	} else {
+		egui::Color32::from_black_alpha(96)
+	};
+	let painter = ui.painter().with_clip_rect(rect);
+	painter.rect_filled(rect, radius, scrim);
+
+	let label = crate::i18n::translate("attachments-spoiler-label").to_uppercase();
+	let font = egui::FontId::new(12.5, design::semibold_family(ui.ctx()));
+	let galley = painter.layout_no_wrap(label, font, egui::Color32::WHITE);
+	let pad = egui::vec2(14.0, 6.0);
+	let pill_size = (galley.size() + pad * 2.0).min(rect.size());
+	let pill_rect = Rect::from_center_size(rect.center(), pill_size);
+	let pill_fill = if hovered {
+		egui::Color32::from_black_alpha(220)
+	} else {
+		egui::Color32::from_black_alpha(185)
+	};
+	painter.rect_filled(pill_rect, pill_size.y * 0.5, pill_fill);
+	painter.galley(
+		pill_rect.center() - galley.size() * 0.5,
+		galley,
+		egui::Color32::WHITE,
+	);
+}
+
 /// Card for a file that will be uploaded with the next message.
 pub fn pending_card(
 	ui: &mut egui::Ui,
@@ -494,6 +523,7 @@ pub fn show(
 		demo,
 		surface,
 		card_surface,
+		None,
 	);
 }
 
@@ -511,6 +541,7 @@ pub(crate) fn show_subset(
 	demo: bool,
 	surface: &mut crate::select::Surface,
 	card_surface: design::MessageCardSurface,
+	mut spoiler_reveals: Option<&mut Vec<Id>>,
 ) {
 	for group in attachments.chunk_by(|a, b| a.is_image() == b.is_image()) {
 		if group[0].is_image() {
@@ -521,6 +552,33 @@ pub(crate) fn show_subset(
 					ui.horizontal_top(|ui| {
 						for attachment in row {
 							ui.push_id(("attachment", attachment.id), |ui| {
+								let concealed =
+									spoiler_reveals.as_deref().is_some_and(|revealed| {
+										crate::embeds::attachment_spoiler(attachment)
+											&& !revealed.contains(&attachment.id)
+									});
+								if concealed {
+									let response = images.show_spoiler_media(
+										ui,
+										&attachment.media,
+										artwork_size(attachment, size),
+										demo,
+										if columns == 3 {
+											Surface::Banner
+										} else {
+											Surface::Inline
+										},
+									);
+									surface.keep(&response);
+									if response.clicked()
+										&& let Some(revealed) = spoiler_reveals.as_deref_mut()
+										&& !revealed.contains(&attachment.id)
+										&& revealed.len() < model::MAX_ATTACHMENTS
+									{
+										revealed.push(attachment.id);
+									}
+									return;
+								}
 								let image = images
 									.show_media(
 										ui,
@@ -599,9 +657,33 @@ pub(crate) fn show_subset(
 			for attachment in group {
 				ui.push_id(("attachment", attachment.id), |ui| {
 					if attachment.is_video() {
-						let response = video.show(ui, message, attachment, download, opening, demo);
-						surface.keep(&response);
-						media_context_menu(&response, attachment, download, opening, demo);
+						let concealed = spoiler_reveals.as_deref().is_some_and(|revealed| {
+							crate::embeds::attachment_spoiler(attachment)
+								&& !revealed.contains(&attachment.id)
+						});
+						if concealed {
+							let response = video.show_spoiler(ui, attachment);
+							surface.keep(&response);
+							if response.clicked()
+								&& let Some(revealed) = spoiler_reveals.as_deref_mut()
+								&& !revealed.contains(&attachment.id)
+								&& revealed.len() < model::MAX_ATTACHMENTS
+							{
+								revealed.push(attachment.id);
+							}
+						} else {
+							let response = video.show(
+								ui,
+								message,
+								attachment,
+								crate::video::VideoOrigin::Attachment,
+								download,
+								opening,
+								demo,
+							);
+							surface.keep(&response);
+							media_context_menu(&response, attachment, download, opening, demo);
+						}
 					} else if attachment.is_audio() {
 						let response = audio.show(
 							ui,

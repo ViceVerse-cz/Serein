@@ -145,6 +145,9 @@ fn dispatch_label(name: &str) -> &'static str {
 		"VOICE_CHANNEL_START_TIME_UPDATE",
 		"VOICE_STATE_UPDATE",
 		"VOICE_SERVER_UPDATE",
+		"STAGE_INSTANCE_CREATE",
+		"STAGE_INSTANCE_UPDATE",
+		"STAGE_INSTANCE_DELETE",
 		"STREAM_CREATE",
 		"STREAM_SERVER_UPDATE",
 		"STREAM_UPDATE",
@@ -2252,13 +2255,30 @@ async fn run_session(
 										known_guilds=channel_events::ready_calls(&ready,&mut calls)?;
 										let mut participants = Vec::new();
 										let mut roster_bytes = 0;
+										let mut stage_instances = Vec::new();
+										let mut stage_bytes = 0;
 										for guild in &mut ready.guilds {
-											if guild.voice_states.is_empty() { continue; }
-											if let Event::Voice(client_core::voice::Event::Snapshot { participants: rows, .. }) = calls.snapshot(guild, false) {
+											if !guild.voice_states.is_empty()
+												&& let Event::Voice(client_core::voice::Event::Snapshot { participants: rows, .. }) = calls.snapshot(guild, false)
+											{
 												for row in rows {
 													if participants.len() == client_core::voice::MAX_ROSTER || roster_bytes + row.bytes() > client_core::voice::MAX_ROSTER_BYTES { break; }
 													roster_bytes += row.bytes();
 													participants.push(row);
+												}
+											}
+											if !guild.stage_instances.is_empty() {
+												let (event, skipped) = calls.stage_snapshot(guild);
+												warnings.entries |= skipped;
+												if let Event::Voice(client_core::voice::Event::StageSnapshot { instances: rows, .. }) = event {
+													for row in rows {
+														if stage_instances.len() >= model::MAX_STAGE_INSTANCES || stage_bytes + row.bytes() > model::MAX_STAGE_INSTANCES_BYTES {
+															warnings.entries = true;
+															break;
+														}
+														stage_bytes += row.bytes();
+														stage_instances.push(row);
+													}
 												}
 											}
 										}
@@ -2285,7 +2305,7 @@ async fn run_session(
 										shared_presence.bootstrap_users=channels.iter().filter(|c|c.guild.is_none() && matches!(c.kind,1|3)).flat_map(|c|c.recipients.iter().map(|u|u.id)).filter(|id|!friends.as_ref().into_iter().flatten().any(|(u,_)|u.id==*id)).take(client_core::presence::MAX_DIRECT_PRESENCES).collect();
 										for (user,_) in friends.iter().flatten() { shared_presence.set_friend(user.id,true); }
 										for user in channels.iter().filter(|c|c.guild.is_none() && matches!(c.kind,1|3)).flat_map(|c|&c.recipients) { shared_presence.add_recipient(user.id); }
-										calls.allowed=channels.iter().filter(|c|(c.guild.is_none() && channel_events::private_call(c.kind,c.recipients.len())) || (c.guild.is_some() && c.kind==2)).map(|c|(c.id,c.guild)).collect();
+										calls.allowed=channels.iter().filter(|c|(c.guild.is_none() && channel_events::private_call(c.kind,c.recipients.len())) || (c.guild.is_some() && c.is_guild_voice())).map(|c|(c.id,c.guild)).collect();
 										if was_ready { emit(Event::Resync)?; }
 										emit(Event::Interaction(client_core::interactions::Event::Session(state.session.clone().ok_or(Failure::Protocol)?)))?;
 										let notifications = ready.user_guild_settings.take().map(|snapshot| {
@@ -2329,6 +2349,7 @@ async fn run_session(
 										if let Some(event) = direct_presence.take() { emit(event)?; }
 										if let Some(event) = shared_presence.take() { emit(event)?; }
 										if !participants.is_empty() { emit(Event::Voice(client_core::voice::Event::Snapshot { partial: false, guild: None, participants }))?; }
+										if !stage_instances.is_empty() { emit(Event::Voice(client_core::voice::Event::StageSnapshot { guild: None, instances: stage_instances }))?; }
 										state.failures = 0;
 										ready_at = Some(Instant::now());
 										// As recorded, the client names its heartbeat session to the new
@@ -2381,7 +2402,7 @@ async fn run_session(
 										calls.users.clear();
 									}
 									"RESUMED" => { emit(Event::Interaction(client_core::interactions::Event::Session(state.session.clone().ok_or(Failure::Protocol)?)))?; emit(Event::Resumed)?; state.failures = 0; ready_at = Some(Instant::now()); },
-									"CALL_CREATE" | "CALL_UPDATE" | "CALL_DELETE" | "CHANNEL_INFO" | "VOICE_CHANNEL_START_TIME_UPDATE" | "VOICE_STATE_UPDATE" | "VOICE_SERVER_UPDATE" | "STREAM_CREATE" | "STREAM_SERVER_UPDATE" | "STREAM_UPDATE" | "STREAM_DELETE" => calls.dispatch(packet.t.as_deref().unwrap_or(""),packet.d.get().as_bytes(),owner_id,&emit)?,
+									"CALL_CREATE" | "CALL_UPDATE" | "CALL_DELETE" | "CHANNEL_INFO" | "VOICE_CHANNEL_START_TIME_UPDATE" | "VOICE_STATE_UPDATE" | "VOICE_SERVER_UPDATE" | "STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" | "STAGE_INSTANCE_DELETE" | "STREAM_CREATE" | "STREAM_SERVER_UPDATE" | "STREAM_UPDATE" | "STREAM_DELETE" => calls.dispatch(packet.t.as_deref().unwrap_or(""),packet.d.get().as_bytes(),owner_id,&emit)?,
 									"THREAD_MEMBER_LIST_UPDATE" => {
 										if let Some(active) = &mut active_members {
 											match active.thread_update(packet.d.get().as_bytes()) {
@@ -2554,7 +2575,7 @@ async fn run_session(
 										let update=channel_events::update(packet.d.get().as_bytes(),&mut inbox)?;
 										if let Some(channel)=update.restored {channel_events::admit_call(&channel,&known_guilds,&mut calls);emit(Event::ChannelRestored(channel))?;}
 										if let Event::Unavailable(id)=&update.event {calls.invalidate(*id);}
-										if let Event::ChannelChanged(patch)=&update.event && let model::Patch::Value(kind)=patch.kind && !matches!(kind,1..=3) {calls.invalidate(patch.id);}
+										if let Event::ChannelChanged(patch)=&update.event && let model::Patch::Value(kind)=patch.kind && !matches!(kind,1..=3 | 13) {calls.invalidate(patch.id);}
 										emit(update.event)?;
 										if let Some((channel, pending)) = update.message_request {
 											emit(Event::UserAction(client_core::user_actions::Event::MessageRequest { channel, pending }))?;
@@ -2605,6 +2626,8 @@ async fn run_session(
 											emit(event)?;
 										}
 										emit(calls.snapshot(&mut guild, false))?;
+										let (stage_event, _) = calls.stage_snapshot(&mut guild);
+										emit(stage_event)?;
 										if let Some(stickers) = guild.stickers { emit(Event::GuildStickers { guild: guild.id, stickers: discord_protocol::stickers::guild_catalog(stickers.0, guild.id).map_err(|_| Failure::Protocol)? })?; }
 										if let Some(emojis) = guild.emojis { emit(Event::GuildEmojis { guild: guild.id, emojis: emojis.0 })?; }
 									}

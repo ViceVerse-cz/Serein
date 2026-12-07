@@ -36,15 +36,33 @@ pub enum VideoState {
 	Ended,
 	Failed(&'static str),
 }
+/// Where the played video comes from; the desktop admits its URL accordingly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VideoOrigin {
+	/// A message attachment on Discord's CDN, of known byte size.
+	Attachment,
+	/// A link embed's video file through Discord's media proxy; its byte size is learned
+	/// from the first range response.
+	Embed,
+}
 pub enum VideoCommand {
+	/// Plays [`VideoUi::active`] from [`VideoUi::origin`].
 	Play(Attachment),
 	Pause(bool),
 	Seek(f64),
 	Volume(f32),
 	Stop,
 }
+/// Decoded video poster frame and its optional tiny blurred spoiler variant.
+pub(crate) struct Poster {
+	texture: egui::TextureHandle,
+	blurred: Option<egui::TextureHandle>,
+	bytes: usize,
+}
 pub struct VideoUi {
 	pub active: Option<(Id, Id, Attachment)>,
+	/// Origin of [`Self::active`]; the desktop admits a played URL by it.
+	pub origin: VideoOrigin,
 	pub state: VideoState,
 	pub position: f64,
 	pub duration: f64,
@@ -63,17 +81,21 @@ pub struct VideoUi {
 	shade: Option<egui::TextureHandle>,
 	/// Decoded first frames by attachment id, painted on idle stages instead of
 	/// black. Byte-bounded below; Discord ships no video placeholders to reuse.
-	pub(crate) posters: HashMap<Id, (egui::TextureHandle, usize)>,
+	pub(crate) posters: HashMap<Id, Poster>,
 	/// Oldest-first poster insertion order for budget eviction.
 	poster_order: VecDeque<Id>,
 	/// Live poster bytes against [`POSTER_BUDGET`].
 	poster_bytes: usize,
 	/// Attachments already asked (or answered) for a poster; no retry until eviction.
 	pub(crate) poster_seen: HashSet<Id>,
+	/// Video attachments that requested a blurred spoiler poster.
+	spoiler_posters: HashSet<Id>,
+	/// Video attachments whose spoiler blur upgrade failed; no retry until eviction.
+	spoiler_blur_failed: HashSet<Id>,
 	/// Idle attachments awaiting one decoded poster. Drained by the desktop each
 	/// frame through its own queue so poster work never consumes the single
 	/// playback command slot (and a later click cannot strand a request).
-	pub poster_queue: Vec<Attachment>,
+	pub poster_queue: Vec<(Attachment, VideoOrigin)>,
 	/// Keyboard focus rested on an overlay control last frame, so keep the overlay visible.
 	controls_focused: bool,
 	/// The seek bar and timestamp were drawn this pass. While they are hidden a playing
@@ -90,6 +112,7 @@ impl Default for VideoUi {
 	fn default() -> Self {
 		Self {
 			active: None,
+			origin: VideoOrigin::Attachment,
 			state: VideoState::Idle,
 			position: 0.0,
 			duration: 0.0,
@@ -104,6 +127,8 @@ impl Default for VideoUi {
 			poster_order: VecDeque::new(),
 			poster_bytes: 0,
 			poster_seen: HashSet::new(),
+			spoiler_posters: HashSet::new(),
+			spoiler_blur_failed: HashSet::new(),
 			poster_queue: Vec::new(),
 			controls_focused: false,
 			position_shown: false,
@@ -167,11 +192,21 @@ impl VideoUi {
 			.show(ctx, |ui| {
 				ui.set_min_size(screen.size());
 				ui.set_max_size(screen.size());
-				let response =
-					self.show_player(ui, message, attachment, true, download, opening, demo);
-				crate::attachments::media_context_menu(
-					&response, attachment, download, opening, demo,
+				let response = self.show_player(
+					ui,
+					message,
+					attachment,
+					self.origin,
+					true,
+					download,
+					opening,
+					demo,
 				);
+				if self.origin == VideoOrigin::Attachment {
+					crate::attachments::media_context_menu(
+						&response, attachment, download, opening, demo,
+					);
+				}
 			});
 		// The shared link confirmation is drawn before the timeline. Leave the video
 		// overlay when opening an original so that confirmation remains visible.
@@ -236,7 +271,13 @@ impl VideoUi {
 		self.texture = Some(texture);
 		true
 	}
-	fn toggle(&mut self, message: &Message, attachment: &Attachment, state: VideoState) {
+	fn toggle(
+		&mut self,
+		message: &Message,
+		attachment: &Attachment,
+		origin: VideoOrigin,
+		state: VideoState,
+	) {
 		self.command = Some(match state {
 			VideoState::Loading => {
 				self.stop();
@@ -246,6 +287,7 @@ impl VideoUi {
 			VideoState::Paused => VideoCommand::Pause(false),
 			_ => {
 				self.active = Some((message.channel, message.id, attachment.clone()));
+				self.origin = origin;
 				self.texture = None;
 				self.managed = None;
 				self.frame = None;
@@ -291,6 +333,7 @@ impl VideoUi {
 			return false;
 		}
 		let bytes = rgba.len();
+		let want_blur = self.spoiler_posters.contains(&id);
 		// Reinserting refreshes recency; eviction below drops textures (GPU freed).
 		self.evict_poster(&id);
 		while self.poster_bytes + bytes > POSTER_BUDGET || self.posters.len() >= POSTER_MAX {
@@ -300,24 +343,42 @@ impl VideoUi {
 			self.evict_poster(&oldest);
 		}
 		let image = egui::ColorImage::new([width, height], video_pixels(rgba).to_vec());
+		let blurred = want_blur.then(|| {
+			ctx.load_texture(
+				"inline-video-poster-blur",
+				crate::avatars::blur_for_spoiler(&image),
+				egui::TextureOptions::LINEAR,
+			)
+		});
 		self.posters.insert(
 			id,
-			(
-				ctx.load_texture("inline-video-poster", image, egui::TextureOptions::LINEAR),
+			Poster {
+				texture: ctx.load_texture(
+					"inline-video-poster",
+					image,
+					egui::TextureOptions::LINEAR,
+				),
+				blurred,
 				bytes,
-			),
+			},
 		);
 		self.poster_order.push_back(id);
 		self.poster_bytes += bytes;
 		self.poster_seen.insert(id);
+		if want_blur {
+			self.spoiler_posters.insert(id);
+			self.spoiler_blur_failed.remove(&id);
+		}
 		true
 	}
 	/// Drops one cached poster and its retry guard, freeing its budget share.
 	fn evict_poster(&mut self, id: &Id) {
-		if let Some((_, bytes)) = self.posters.remove(id) {
-			self.poster_bytes = self.poster_bytes.saturating_sub(bytes);
+		if let Some(poster) = self.posters.remove(id) {
+			self.poster_bytes = self.poster_bytes.saturating_sub(poster.bytes);
 			self.poster_order.retain(|queued| queued != id);
 			self.poster_seen.remove(id);
+			self.spoiler_posters.remove(id);
+			self.spoiler_blur_failed.remove(id);
 		}
 	}
 	/// Marks one cached poster as recently used so repeat views keep it.
@@ -334,17 +395,90 @@ impl VideoUi {
 			self.poster_seen.retain(|seen| posters.contains_key(seen));
 		}
 		self.poster_seen.insert(id);
+		if self.spoiler_posters.contains(&id) {
+			if self.spoiler_blur_failed.len() >= POSTER_SEEN_MAX {
+				let posters = &self.posters;
+				self.spoiler_blur_failed
+					.retain(|seen| posters.contains_key(seen));
+			}
+			self.spoiler_blur_failed.insert(id);
+		}
 	}
+	/// Shows a concealed spoiler video at its normal stage size with a blurred poster
+	/// and click-to-reveal overlay, without exposing playback controls or starting decode.
+	pub fn show_spoiler(&mut self, ui: &mut egui::Ui, attachment: &Attachment) -> egui::Response {
+		let width = ui.available_width().clamp(1.0, MAX_WIDTH);
+		let size = stage_size(attachment, width);
+		let (stage, response) = ui.allocate_exact_size(size, egui::Sense::click());
+		if ui.is_rect_visible(stage) {
+			let painter = ui.painter().with_clip_rect(stage);
+			painter.rect_filled(stage, CORNER, egui::Color32::BLACK);
+			if let Some(blurred) = self
+				.posters
+				.get(&attachment.id)
+				.and_then(|poster| poster.blurred.as_ref())
+			{
+				let poster_size = blurred.resolution_vec2();
+				if poster_size.x > 0.0 && poster_size.y > 0.0 {
+					let scale = (stage.width() / poster_size.x).min(stage.height() / poster_size.y);
+					let rect = egui::Rect::from_center_size(stage.center(), poster_size * scale);
+					egui::Image::new(egui::load::SizedTexture::new(blurred.id(), rect.size()))
+						.corner_radius(CORNER)
+						.paint_at(ui, rect);
+					self.touch_poster(&attachment.id);
+				}
+			} else {
+				let needs_blur_upgrade = self
+					.posters
+					.get(&attachment.id)
+					.is_some_and(|poster| poster.blurred.is_none())
+					&& !self.spoiler_blur_failed.contains(&attachment.id);
+				if (!self.poster_seen.contains(&attachment.id) || needs_blur_upgrade)
+					&& attachment.size > 0
+					&& attachment.size <= 100 * 1024 * 1024
+					&& !self
+						.poster_queue
+						.iter()
+						.any(|(queued, _)| queued.id == attachment.id)
+				{
+					if self.spoiler_posters.len() >= POSTER_SEEN_MAX {
+						let posters = &self.posters;
+						self.spoiler_posters.retain(|id| posters.contains_key(id));
+					}
+					self.spoiler_posters.insert(attachment.id);
+					self.poster_queue
+						.push((attachment.clone(), VideoOrigin::Attachment));
+				}
+			}
+			crate::attachments::paint_spoiler_overlay(
+				ui,
+				stage,
+				CORNER,
+				response.hovered() || response.has_focus(),
+			);
+		}
+		let hint = crate::i18n::translate("attachments-reveal-spoiler-hint");
+		response.widget_info(|| {
+			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), hint.clone())
+		});
+		response
+			.on_hover_cursor(egui::CursorIcon::PointingHand)
+			.on_hover_text(hint)
+	}
+	#[allow(clippy::too_many_arguments)]
 	pub fn show(
 		&mut self,
 		ui: &mut egui::Ui,
 		message: &Message,
 		attachment: &Attachment,
+		origin: VideoOrigin,
 		download: &mut crate::DownloadUi,
 		opening: &mut Option<String>,
 		demo: bool,
 	) -> egui::Response {
-		self.show_player(ui, message, attachment, false, download, opening, demo)
+		self.show_player(
+			ui, message, attachment, origin, false, download, opening, demo,
+		)
 	}
 	#[allow(clippy::too_many_arguments)]
 	fn show_player(
@@ -352,15 +486,17 @@ impl VideoUi {
 		ui: &mut egui::Ui,
 		message: &Message,
 		attachment: &Attachment,
+		origin: VideoOrigin,
 		fullscreen: bool,
 		download: &mut crate::DownloadUi,
 		opening: &mut Option<String>,
 		demo: bool,
 	) -> egui::Response {
 		let colors = crate::design::palette(ui);
-		let active = self.active.as_ref().is_some_and(|(channel, id, file)| {
-			*channel == message.channel && *id == message.id && file == attachment
-		});
+		let active = self.origin == origin
+			&& self.active.as_ref().is_some_and(|(channel, id, file)| {
+				*channel == message.channel && *id == message.id && file == attachment
+			});
 		let state = if active { self.state } else { VideoState::Idle };
 		let width = ui.available_width().clamp(1.0, MAX_WIDTH);
 		let size = if fullscreen {
@@ -383,31 +519,42 @@ impl VideoUi {
 		let painter = ui.painter().with_clip_rect(stage);
 		painter.rect_filled(stage, CORNER, egui::Color32::BLACK);
 		if self.texture.as_ref().filter(|_| active).is_none() {
-			if let Some((poster, _)) = self.posters.get(&attachment.id) {
-				let size = poster.resolution_vec2();
+			if let Some(poster) = self.posters.get(&attachment.id) {
+				let size = poster.texture.resolution_vec2();
 				if size.x > 0.0 && size.y > 0.0 {
 					// Contain, like playback: the decoded aspect can differ
 					// from the attachment metadata, and cover would paint
 					// outside the allocated stage over nearby content.
 					let scale = (stage.width() / size.x).min(stage.height() / size.y);
 					let rect = egui::Rect::from_center_size(stage.center(), size * scale);
-					egui::Image::new(egui::load::SizedTexture::new(poster.id(), rect.size()))
-						.corner_radius(CORNER)
-						.paint_at(ui, rect);
+					egui::Image::new(egui::load::SizedTexture::new(
+						poster.texture.id(),
+						rect.size(),
+					))
+					.corner_radius(CORNER)
+					.paint_at(ui, rect);
 					self.touch_poster(&attachment.id);
 				}
 			} else if state == VideoState::Idle
 				&& !self.poster_seen.contains(&attachment.id)
-				&& attachment.size > 0
-				&& attachment.size <= 100 * 1024 * 1024
+				// Embed videos learn their size from the first range response.
+				&& (origin == VideoOrigin::Embed
+					|| (attachment.size > 0 && attachment.size <= 100 * 1024 * 1024))
 				&& ui.is_rect_visible(stage)
 				&& !self
 					.poster_queue
 					.iter()
-					.any(|queued| queued.id == attachment.id)
+					.any(|(queued, _)| queued.id == attachment.id)
 			{
+				if crate::embeds::attachment_spoiler(attachment) {
+					if self.spoiler_posters.len() >= POSTER_SEEN_MAX {
+						let posters = &self.posters;
+						self.spoiler_posters.retain(|id| posters.contains_key(id));
+					}
+					self.spoiler_posters.insert(attachment.id);
+				}
 				// Queued, not commanded: playback clicks keep the command slot.
-				self.poster_queue.push(attachment.clone());
+				self.poster_queue.push((attachment.clone(), origin));
 			}
 		}
 		if let Some(texture) = self.texture.filter(|_| active) {
@@ -554,7 +701,7 @@ impl VideoUi {
 			painter.galley(badge.min + egui::vec2(6.0, 3.0), galley, white);
 		}
 		if action.clicked() {
-			self.toggle(message, attachment, state);
+			self.toggle(message, attachment, origin, state);
 		}
 		response = action | response;
 		let mut controls_focused = false;
@@ -657,7 +804,7 @@ impl VideoUi {
 			);
 			controls_focused |= play.has_focus();
 			if play.clicked() {
-				self.toggle(message, attachment, state);
+				self.toggle(message, attachment, origin, state);
 			}
 			response |= play;
 			let muted = self.volume <= 0.0;
@@ -799,25 +946,28 @@ impl VideoUi {
 				.layout(egui::Layout::right_to_left(egui::Align::Min)),
 			|ui| {
 				ui.spacing_mut().item_spacing.x = 6.0;
-				let idle = !demo && !download.busy();
-				if ui
-					.add_enabled_ui(idle, |ui| {
-						crate::attachments::glass_button(
-							ui,
-							crate::icons::Icon::Download,
-							28.0,
-							"Download",
-						)
-					})
-					.inner
-					.on_disabled_hover_text(crate::i18n::translate_if_key(if demo {
-						"video-show-player-downloads-are-disabled-for-synthetic-attachments"
-					} else {
-						"video-show-player-a-download-is-already-active"
-					}))
-					.clicked()
-				{
-					download.request = Some(attachment.clone());
+				// Embed videos have no attachment to save; "Open original…" covers them.
+				if origin == VideoOrigin::Attachment {
+					let idle = !demo && !download.busy();
+					if ui
+						.add_enabled_ui(idle, |ui| {
+							crate::attachments::glass_button(
+								ui,
+								crate::icons::Icon::Download,
+								28.0,
+								"Download",
+							)
+						})
+						.inner
+						.on_disabled_hover_text(crate::i18n::translate_if_key(if demo {
+							"video-show-player-downloads-are-disabled-for-synthetic-attachments"
+						} else {
+							"video-show-player-a-download-is-already-active"
+						}))
+						.clicked()
+					{
+						download.request = Some(attachment.clone());
+					}
 				}
 				if let Some(url) = attachment
 					.media
@@ -844,7 +994,9 @@ impl VideoUi {
 				egui::StrokeKind::Inside,
 			);
 		}
+		// Recomputed: a click this pass may have started this stage.
 		if ui.is_rect_visible(stage)
+			&& self.origin == origin
 			&& self.active.as_ref().is_some_and(|(channel, id, file)| {
 				*channel == message.channel && *id == message.id && file == attachment
 			}) {
@@ -856,6 +1008,21 @@ impl VideoUi {
 impl Drop for VideoUi {
 	fn drop(&mut self) {
 		self.exit_fullscreen();
+	}
+}
+/// Whether `message`'s card draws the stage for `attachment` from `origin`, spoiler consent
+/// aside: one of its attachments, or the clip of one of its shown link embeds.
+pub(crate) fn holds(message: &Message, attachment: &Attachment, origin: VideoOrigin) -> bool {
+	match origin {
+		VideoOrigin::Attachment => message.attachments.contains(attachment),
+		VideoOrigin::Embed => {
+			!message.embeds_suppressed
+				&& message
+					.embeds
+					.iter()
+					.filter_map(crate::embeds::video_attachment)
+					.any(|video| video == *attachment)
+		}
 	}
 }
 fn stage_size(attachment: &Attachment, width: f32) -> egui::Vec2 {
@@ -1283,6 +1450,7 @@ mod tests {
 						ui,
 						&message,
 						&attachment,
+						VideoOrigin::Attachment,
 						&mut crate::attachments::DownloadUi::default(),
 						&mut None,
 						false,
@@ -1295,7 +1463,10 @@ mod tests {
 		// One queued poster request, still idle: playback never starts on its own,
 		// and the playback command slot stays free for clicks.
 		assert_eq!(video.poster_queue.len(), 1);
-		assert_eq!(video.poster_queue[0], attachment);
+		assert_eq!(
+			video.poster_queue[0],
+			(attachment.clone(), VideoOrigin::Attachment)
+		);
 		assert!(video.command.is_none() && video.active.is_none());
 		// Draining (as the desktop does each frame) retries while unresolved;
 		// the desktop pending set absorbs the duplicates.
@@ -1313,9 +1484,31 @@ mod tests {
 		assert!(video.accept_poster(&ctx, Id(3), 2, 1, &[9, 9, 9, 255, 1, 1, 1, 255]));
 		assert_eq!(video.posters.len(), 1);
 		assert_eq!(video.poster_bytes, 8);
+		assert!(video.posters[&Id(3)].blurred.is_none());
 		show(&mut video);
 		assert!(video.command.is_none());
 		assert_eq!(video.posters.len(), 1);
+		// Concealing a sharp-only cached poster requests one blur upgrade and then reuses it.
+		video.poster_queue.clear();
+		let show_spoiler = |video: &mut VideoUi| {
+			let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+				egui::CentralPanel::default().show(ui, |ui| {
+					let _ = video.show_spoiler(ui, &attachment);
+				});
+			});
+			output.drop_without_applying_deltas();
+		};
+		show_spoiler(&mut video);
+		assert_eq!(video.poster_queue.len(), 1);
+		// If desktop admission drops the upgrade (queue full), a later pass can retry.
+		video.poster_queue.clear();
+		show_spoiler(&mut video);
+		assert_eq!(video.poster_queue.len(), 1);
+		assert!(video.accept_poster(&ctx, Id(3), 2, 1, &[9, 9, 9, 255, 1, 1, 1, 255]));
+		assert!(video.posters[&Id(3)].blurred.is_some());
+		video.poster_queue.clear();
+		show_spoiler(&mut video);
+		assert!(video.poster_queue.is_empty());
 		// Budget eviction drops the oldest texture and its retry guard together.
 		let big = vec![7; 1920 * 1080 * 4];
 		assert!(video.accept_poster(&ctx, Id(4), 1920, 1080, &big));
@@ -1326,5 +1519,109 @@ mod tests {
 		assert!(!video.posters.contains_key(&Id(4)));
 		assert!(!video.poster_seen.contains(&Id(3)));
 		assert!(video.poster_bytes <= POSTER_BUDGET);
+	}
+
+	/// Fullscreen keeps a stage only with its card's spoiler consent. An embed's file name comes
+	/// from its link, so an embed clip named like a spoiler keeps its stage, but stops once the
+	/// card's text gains spoiler marks without a reveal; a spoiler-named attachment still waits
+	/// for the reveal.
+	#[test]
+	fn fullscreen_keeps_the_spoiler_consent_of_its_card() {
+		let embed = model::Embed {
+			kind: "video".into(),
+			video: Some(model::EmbedMedia {
+				url: Some("https://example.org/SPOILER_clip.mp4".into()),
+				proxy_url: Some(
+					"https://images-ext-1.discordapp.net/external/synthetic/https/example.org/SPOILER_clip.mp4".into(),
+				),
+				..Default::default()
+			}),
+			..Default::default()
+		};
+		let clip = Attachment {
+			id: Id(3),
+			filename: "SPOILER_clip.MOV".into(),
+			description: None,
+			content_type: Some("application/octet-stream".into()),
+			size: 128,
+			media: model::EmbedMedia::default(),
+			spoiler: false,
+			duration_ms: None,
+			waveform: Vec::new(),
+		};
+		let mut message = test_support::message(1, Id(2));
+		message.attachments = vec![clip.clone()];
+		message.embeds = vec![embed.clone()];
+		let stage = crate::embeds::video_attachment(&embed).unwrap();
+		assert!(crate::embeds::attachment_spoiler(&stage));
+		assert!(crate::embeds::attachment_spoiler(&clip));
+		let mut state = client_core::State {
+			selected: Some(message.channel),
+			..Default::default()
+		};
+		state.user = Some(message.author.clone());
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = crate::timeline::TimelineView::default();
+		let pass = |view: &mut crate::timeline::TimelineView, state: &mut client_core::State| {
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show_with_scroll(
+						ui,
+						state,
+						&mut None,
+						&mut None,
+						(
+							&mut crate::avatars::Avatars::default(),
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+						&mut crate::scroll::Session::default(),
+					);
+				},
+			)
+			.drop_without_applying_deltas();
+		};
+		let (channel, id) = (message.channel, message.id);
+		let start = |view: &mut crate::timeline::TimelineView,
+		             attachment: &Attachment,
+		             origin: VideoOrigin| {
+			view.video.active = Some((channel, id, attachment.clone()));
+			view.video.origin = origin;
+			view.video.fullscreen = Some((ctx.clone(), false, egui::Id::unique("synthetic")));
+		};
+		// The channel is already open; the pass that adopts a channel resets the view.
+		pass(&mut view, &mut state);
+		start(&mut view, &stage, VideoOrigin::Embed);
+		pass(&mut view, &mut state);
+		assert!(
+			view.video.is_fullscreen(),
+			"an embed clip stays on its card's consent"
+		);
+		start(&mut view, &clip, VideoOrigin::Attachment);
+		pass(&mut view, &mut state);
+		assert!(
+			!view.video.is_fullscreen(),
+			"a spoiler-named attachment waits for the reveal"
+		);
+		message.embeds[0].title = Some("||Synthetic|| clip".into());
+		state.timeline.insert(message, false, false).unwrap();
+		start(&mut view, &stage, VideoOrigin::Embed);
+		pass(&mut view, &mut state);
+		assert!(
+			!view.video.is_fullscreen(),
+			"spoiler-marked card text waits for the reveal"
+		);
 	}
 }

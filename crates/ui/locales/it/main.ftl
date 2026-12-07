@@ -327,6 +327,7 @@ attachments-open-original-open-original = Apri originale...
 attachments-mark-spoiler = Contrassegna l’allegato come spoiler
 attachments-remove-spoiler = Rimuovi il contrassegno spoiler
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Fai clic per mostrare lo spoiler
 attachments-pending-card-remove-attachment = Rimuovi l'allegato
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Anteprima a grandezza intera non disponibile
@@ -403,7 +404,7 @@ categories-paint-shelf-rule-media-loaded-posts = Media · post caricati
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Canale vocale del server
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Canale Stage · non implementato
+categories-paint-shelf-rule-stage-channel = Canale Stage
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Canale di testo
 # Context: paint_shelf_rule
@@ -2314,6 +2315,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Conferma prima di a
 reading-chat-reading-settings-hide-image-and-gif-links = Nascondi collegamenti a immagini e GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Nascondi i collegamenti autonomi quando viene mostrata l'immagine o l'anteprima GIF.
+reading-chat-reading-settings-blur-spoiler-media = Sfoca i contenuti multimediali con spoiler
+reading-chat-reading-settings-blur-spoiler-media-description = Mostra immagini e video contrassegnati come spoiler come anteprime sfocate invece di un pulsante.
 reading-chat-reading-settings-hide-blocked-messages = Nascondi i messaggi degli utenti bloccati
 reading-chat-reading-settings-hide-blocked-messages-description = Per impostazione predefinita, i messaggi degli utenti bloccati vengono raggruppati in una riga "Messaggi bloccati". Attiva questa opzione per rimuovere del tutto quelle righe su questo dispositivo. I messaggi restano su Discord e lo stato letto/non letto non cambia.
 reading-chat-reading-settings-hide-ignored-messages = Nascondi anche i messaggi degli utenti ignorati
@@ -2340,7 +2343,7 @@ reading-chat-reading-settings-compact-message-spacing = Spaziatura compatta dei 
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Spazi ridotti tra i gruppi di messaggi mostrano più messaggi sullo schermo.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Le GIF di chat visibili vengono riprodotte automaticamente.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Le GIF di chat visibili vengono riprodotte automaticamente. Se è disattivato, una GIF si riproduce quando ci passi sopra con il puntatore o la apri.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Larghezza dell'elenco dei canali e delle conversazioni in finestre ampie.
 # Context: layout_settings
@@ -2351,6 +2354,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Mantiene 
 reading-layout-settings-layout = Disposizione
 # Context: layout_settings
 reading-layout-settings-reset-layout = Ripristina layout
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = La colonna di icone dei server a sinistra dell'elenco dei canali. Anche la scorciatoia Mostra/nascondi elenco server la attiva o disattiva.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Mostra elenco server
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Mostra le persone nei server
 # Context: layout_settings
@@ -2401,6 +2408,8 @@ screen-show-cancel = Cancellare
 screen-show-choose-what-people-in-this-call-can-see = Scegli cosa possono vedere le persone in questa chiamata.
 # Context: show
 screen-show-share-screen = Condividi schermo
+screen-live-stream-settings = Impostazioni della trasmissione
+screen-live-apply = Applica
 # Context: show
 screen-show-share-your-screen = Condividi il tuo schermo
 # Context: source_list
@@ -5401,3 +5410,63 @@ timeline-folded-messages-hide =
         [one] Nascondi messaggio
        *[other] Nascondi messaggi
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = DAL VIVO
+# Context: stage
+stage-no-active-instance = Nessun argomento Stage attivo
+# Context: stage
+stage-topic-placeholder = Di cosa tratta questo Stage?
+# Context: stage
+stage-start = Avvia Stage
+# Context: stage
+stage-edit-topic = Modifica argomento
+# Context: stage
+stage-save-topic = Salva
+# Context: stage
+stage-end = Termina Stage
+# Context: stage
+stage-confirm-end = Conferma chiusura
+# Context: stage
+stage-cancel = Annulla
+# Context: stage
+stage-join = Entra nello Stage
+# Context: stage
+stage-join-hint = Entra per ascoltare. Alza la mano per chiedere di parlare.
+# Context: stage
+stage-speakers-count = Relatori · { $count }
+# Context: stage
+stage-requests-count = Richieste di parlare · { $count }
+# Context: stage
+stage-audience-count = Pubblico · { $count }
+# Context: stage
+stage-no-speakers = Ancora nessun relatore sul palco
+# Context: stage
+stage-no-audience = Ancora nessun ascoltatore nel pubblico
+# Context: stage
+stage-raise-hand = Alza la mano
+# Context: stage
+stage-lower-hand = Abbassa la mano
+# Context: stage
+stage-speak-on-stage = Parla sul palco
+# Context: stage
+stage-move-to-audience = Sposta tra il pubblico
+# Context: stage
+stage-invite-to-speak = Invita a parlare
+# Context: stage
+stage-dismiss-request = Ignora
+# Context: stage
+stage-leave-quietly = Esci in silenzio
+# Context: stage
+stage-requested-badge = Mano alzata
+# Context: stage
+stage-view-channel = Visualizza canale Stage
+# Context: stage
+stage-invited-badge = Invitato a parlare
+# Context: stage
+stage-accept-invite = Accetta e parla
+# Context: stage
+stage-decline-invite = Rifiuta
+# Context: stage
+stage-audience-more = +{ $count } altri
