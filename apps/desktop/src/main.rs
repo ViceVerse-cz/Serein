@@ -5591,7 +5591,9 @@ impl Desktop {
 		// It also has to go out at once: the transport takes it, and the Gateway does not hold
 		// it back to combine it with an update it sent a moment before. A held-back update
 		// goes out at most one window after the command before it, so twice that since the
-		// last voice command, whoever sent it, is enough.
+		// last voice command, whoever sent it, is enough. Not counted: a state the Gateway
+		// sends again by itself after resuming, which can still delay Discord's news of an
+		// opening by up to one window.
 		let prompt = self.command_room()
 			&& self.voice_sent.is_none_or(|at| {
 				now.saturating_duration_since(at) >= discord_gateway::VOICE_STATE_COALESCE * 2

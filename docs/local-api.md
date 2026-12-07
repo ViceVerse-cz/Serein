@@ -333,7 +333,8 @@ connection to Discord, when an app has used up the pace described below, and for
 quarter of a second after Serein last sent Discord anything about the call, for the
 owner or an app: a voice state that follows another that closely is held back and
 combined with the next. The `voice` state then keeps reading muted, and the app may ask
-again.
+again. Just after Serein reconnects to Discord, the message can still follow the unmute
+by up to an eighth of a second.
 
 A mute or deafen always closes the microphone or the speakers on this computer at once,
 also while the connection to Discord is away (the call's audio can keep running then),
