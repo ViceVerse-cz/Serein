@@ -4962,7 +4962,7 @@ impl MessagingUi {
                                 } else {
                                     // Visual-order drafts move glyphs away from their chars.
                                     self.spelling.paint(ui, &output, draft);
-                                    self.spelling.track_pointer(ctx, composer_id, &output, draft);
+                                    self.spelling.track_menu_target(ctx, composer_id, &output, draft);
                                 }
                                 output
                             }).inner;
@@ -8275,9 +8275,14 @@ mod composer_tests {
 				spelling::Dictionary::new("SET UTF-8\n", "2\nhello\nworld\n").unwrap(),
 			),
 		);
+		view.refocus_composer = true;
 		let mut red = 0;
 		for _ in 0..3 {
-			let mut output = ctx.run_ui(Default::default(), |ui| {
+			let input = egui::RawInput {
+				focused: true,
+				..Default::default()
+			};
+			let mut output = ctx.run_ui(input, |ui| {
 				view.composer(ui, &mut state, Id(10), &ctx, &mut vec![]);
 			});
 			output.textures_delta.clear();
@@ -8289,6 +8294,52 @@ mod composer_tests {
 				.count();
 		}
 		assert_eq!(red, 1, "one squiggle under \"helo\"");
+		// The Menu key corrects the word at the caret: its first suggestion takes focus.
+		let composer = ctx
+			.memory(|memory| memory.focused())
+			.expect("composer focused");
+		let mut editor = egui::TextEdit::load_state(&ctx, composer).unwrap();
+		editor
+			.cursor
+			.set_char_range(Some(egui::text::CCursorRange::one(
+				egui::text::CCursor::new(2),
+			)));
+		editor.store(&ctx, composer);
+		for key in [
+			Some(egui::Key::Menu),
+			None,
+			Some(egui::Key::Enter),
+			None,
+			None,
+		] {
+			let events = key
+				.into_iter()
+				.flat_map(|key| {
+					[true, false].map(|pressed| egui::Event::Key {
+						key,
+						physical_key: None,
+						pressed,
+						repeat: false,
+						modifiers: Default::default(),
+					})
+				})
+				.collect();
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					events,
+					focused: true,
+					..Default::default()
+				},
+				|ui| {
+					view.composer(ui, &mut state, Id(10), &ctx, &mut vec![]);
+				},
+			);
+			output.textures_delta.clear();
+		}
+		assert_eq!(
+			state.drafts.get(&Id(10)).map(String::as_str),
+			Some("hello world ")
+		);
 		// Logging out keeps the device's spelling settings and dictionaries.
 		view.clear();
 		assert_eq!(view.spelling.misspelled("helo world ", None).len(), 1);

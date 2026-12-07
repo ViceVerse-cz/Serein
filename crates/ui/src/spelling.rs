@@ -440,25 +440,39 @@ impl Spelling {
 		}
 	}
 
-	/// Remembers the misspelled word under a secondary click, which the text menu then corrects.
-	pub(crate) fn track_pointer(
+	/// Remembers the misspelled word under a secondary click, or under the caret when the menu
+	/// key opens the text menu, which the menu then corrects.
+	pub(crate) fn track_menu_target(
 		&mut self,
 		ctx: &egui::Context,
 		id: egui::Id,
 		output: &egui::text_edit::TextEditOutput,
 		text: &str,
 	) {
-		if !ctx.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary)) {
+		let keyboard = output.response.has_focus() && ctx.input(crate::text_menu::menu_key_pressed);
+		if !keyboard
+			&& !ctx.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary))
+		{
 			return;
 		}
 		self.target = None;
-		if !output.response.hovered() || !self.active() {
+		if !self.active() {
 			return;
 		}
-		let Some(pointer) = ctx.input(|input| input.pointer.interact_pos()) else {
-			return;
+		let cursor = if keyboard {
+			let Some(range) = output.cursor_range else {
+				return;
+			};
+			range.primary
+		} else {
+			let Some(pointer) = ctx
+				.input(|input| input.pointer.interact_pos())
+				.filter(|_| output.response.hovered())
+			else {
+				return;
+			};
+			output.galley.cursor_from_pos(pointer - output.galley_pos)
 		};
-		let cursor = output.galley.cursor_from_pos(pointer - output.galley_pos);
 		let index = byte(text, cursor.index.0);
 		let Some(range) = self
 			.misspelled(text, None)
@@ -494,6 +508,7 @@ impl Spelling {
 		ui: &mut egui::Ui,
 		id: egui::Id,
 		text: &str,
+		focus: &mut bool,
 		correction_fits: impl Fn(&Range<usize>, &str) -> bool,
 	) -> Option<(Range<usize>, String)> {
 		if !self.loaded {
@@ -511,34 +526,29 @@ impl Spelling {
 				);
 			}
 			for suggestion in &target.suggestions {
-				if ui
-					.add_enabled(
-						correction_fits(&target.range, suggestion),
-						egui::Button::new(suggestion),
-					)
-					.clicked()
-				{
+				let fits = correction_fits(&target.range, suggestion);
+				let row = ui.add_enabled(fits, egui::Button::new(suggestion));
+				crate::text_menu::focus_first(&row, fits, focus);
+				if row.clicked() {
 					replace = Some((target.range.clone(), suggestion.clone()));
 					ui.close();
 				}
 			}
 			ui.separator();
-			if ui
-				.button(crate::i18n::translate("spelling-add-to-dictionary"))
-				.clicked()
-			{
+			let add = ui.button(crate::i18n::translate("spelling-add-to-dictionary"));
+			crate::text_menu::focus_first(&add, true, focus);
+			if add.clicked() {
 				self.add_word(&target.word);
 				ui.close();
 			}
 		}
 		let mut enabled = self.settings.enabled;
-		if ui
-			.checkbox(
-				&mut enabled,
-				crate::i18n::translate("spelling-check-spelling"),
-			)
-			.changed()
-		{
+		let check = ui.checkbox(
+			&mut enabled,
+			crate::i18n::translate("spelling-check-spelling"),
+		);
+		crate::text_menu::focus_first(&check, true, focus);
+		if check.changed() {
 			self.set_enabled(enabled);
 		}
 		ui.menu_button(crate::i18n::translate("spelling-languages"), |ui| {
