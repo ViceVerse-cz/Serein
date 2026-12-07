@@ -246,8 +246,14 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 		// Smoothing spreads one gesture across frames, so the queue is bounded.
 		// With smoothing off the whole event is delivered below and must not be clipped.
 		if preferences.smooth_scrolling {
-			let max_backlog = (page_height * 2.0).clamp(1200.0, 2400.0);
-			if state.accumulator.length() > max_backlog {
+			let bound = |extent: f32| (extent * 2.0).clamp(1200.0, 2400.0);
+			let max_backlog = bound(page_height);
+			if state.notch {
+				// Notches already hold each axis to its own page, so bound each axis by its
+				// own extent too: a wide spin must not shorten the vertical movement.
+				let max = egui::vec2(bound(viewport.x), max_backlog);
+				state.accumulator = state.accumulator.clamp(-max, max);
+			} else if state.accumulator.length() > max_backlog {
 				state.accumulator = state.accumulator.normalized() * max_backlog;
 			}
 		}
@@ -1278,7 +1284,7 @@ mod tests {
 				time: Some(time),
 				screen_rect: Some(egui::Rect::from_min_size(
 					egui::Pos2::ZERO,
-					egui::vec2(900.0, 600.0),
+					egui::vec2(1200.0, 600.0),
 				)),
 				events,
 				..Default::default()
@@ -1382,8 +1388,8 @@ mod tests {
 			spun += run(&ctx, 0.1 + f64::from(frame) / 60.0, vec![]);
 		}
 		assert!(
-			(spun.x - 900.0).abs() < 1.0 && (spun.y - 600.0).abs() < 1.0,
-			"a 20-line spin after a swipe moved {spun:?}, not one 900x600pt page"
+			(spun.x - 1200.0).abs() < 1.0 && (spun.y - 600.0).abs() < 1.0,
+			"a 20-line spin after a swipe moved {spun:?}, not one 1200x600pt page"
 		);
 
 		// A touchpad gesture's end in the same batch does not make a mouse notch a swipe.
