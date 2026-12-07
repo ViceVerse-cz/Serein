@@ -5201,7 +5201,8 @@ settings-local-api-key-description = 앱은 이 키를 보내지 않고도 키�
 settings-local-api-key-session = 이 키는 시스템 키링에 저장되지 않아 Serein을 닫을 때까지만 유효합니다. 재설정하면 모든 앱의 연결이 끊어집니다.
 # Context: local_api_settings
 settings-local-api-key-revoked = 시스템 키링을 업데이트할 수 없어 그곳에 저장된 키는 무시되며, 이 키는 Serein을 닫을 때까지만 유효합니다. 다시 시도하려면 API를 껐다가 다시 켜거나 키를 다시 재설정하세요.
-settings-local-api-key-unrecorded = 이 키는 시스템 키링에 저장되어 있지만, Serein이 아직 이 기기에 그 사실을 기록하지 못했습니다. 기록될 때까지는 다음에 Serein을 시작할 때 키가 교체됩니다. Serein이 계속 다시 시도합니다.
+# Context: local_api_settings
+settings-local-api-key-unrecorded = 이 키는 시스템 키링에 저장되어 있지만, Serein이 아직 이 기기에 그 사실을 기록하지 못했습니다. 기록될 때까지는 다음에 Serein을 시작할 때 키가 교체됩니다.
 # Context: local_api_settings
 settings-local-api-copy-key = 키 복사
 # Context: local_api_settings

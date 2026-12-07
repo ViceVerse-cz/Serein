@@ -5258,7 +5258,8 @@ settings-local-api-key-description = Uygulamalar bu anahtara sahip olduklarını
 settings-local-api-key-session = Bu anahtar bir sistem anahtarlığına kaydedilmediğinden yalnızca Serein kapanana kadar geçerlidir. Sıfırlamak tüm uygulamaların bağlantısını keser.
 # Context: local_api_settings
 settings-local-api-key-revoked = Sistem anahtarlığı güncellenemedi; bu yüzden orada kayıtlı anahtar yok sayılıyor ve bu anahtar yalnızca Serein kapanana kadar geçerli. Yeniden denemek için API'yi kapatıp açın veya anahtarı tekrar sıfırlayın.
-settings-local-api-key-unrecorded = Bu anahtar sistem anahtarlığında, ancak Serein bunu henüz bu cihaza kaydedemedi. Kaydedene kadar anahtar, Serein bir sonraki açılışında değiştirilir. Serein denemeyi sürdürüyor.
+# Context: local_api_settings
+settings-local-api-key-unrecorded = Bu anahtar sistem anahtarlığında, ancak Serein bunu henüz bu cihaza kaydedemedi. Kaydedene kadar anahtar, Serein bir sonraki açılışında değiştirilir.
 # Context: local_api_settings
 settings-local-api-copy-key = Anahtarı kopyala
 # Context: local_api_settings

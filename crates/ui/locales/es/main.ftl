@@ -5275,7 +5275,8 @@ settings-local-api-key-description = Las apps demuestran que tienen esta clave s
 settings-local-api-key-session = Esta clave no está guardada en un llavero del sistema, así que solo dura hasta que cierre Serein. Al restablecerla se desconectan todas las apps.
 # Context: local_api_settings
 settings-local-api-key-revoked = No se pudo actualizar el llavero del sistema, así que la clave guardada allí se ignora y esta solo dura hasta que cierre Serein. Desactive y vuelva a activar la API, o restablezca la clave de nuevo, para reintentarlo.
-settings-local-api-key-unrecorded = Esta clave está en el llavero del sistema, pero Serein aún no ha podido registrarlo en este dispositivo. Hasta que lo consiga, la clave se reemplazaría la próxima vez que se inicie Serein. Serein sigue intentándolo.
+# Context: local_api_settings
+settings-local-api-key-unrecorded = Esta clave está en el llavero del sistema, pero Serein aún no ha podido registrarlo en este dispositivo. Hasta que lo consiga, la clave se reemplazaría la próxima vez que se inicie Serein.
 # Context: local_api_settings
 settings-local-api-copy-key = Copiar clave
 # Context: local_api_settings

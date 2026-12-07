@@ -5558,7 +5558,8 @@ settings-local-api-key-description = Ứng dụng chứng minh mình có khóa n
 settings-local-api-key-session = Khóa này không được lưu trong chuỗi khóa hệ thống nên chỉ tồn tại đến khi Serein đóng. Đặt lại khóa sẽ ngắt kết nối mọi ứng dụng.
 # Context: local_api_settings
 settings-local-api-key-revoked = Không thể cập nhật chuỗi khóa hệ thống, nên khóa lưu ở đó bị bỏ qua và khóa này chỉ tồn tại đến khi Serein đóng. Hãy tắt rồi bật lại API, hoặc đặt lại lần nữa, để thử lại.
-settings-local-api-key-unrecorded = Khóa này nằm trong chuỗi khóa hệ thống, nhưng Serein chưa ghi lại được điều đó trên thiết bị này. Cho đến khi ghi được, khóa sẽ bị thay thế vào lần khởi động Serein tiếp theo. Serein vẫn đang thử lại.
+# Context: local_api_settings
+settings-local-api-key-unrecorded = Khóa này nằm trong chuỗi khóa hệ thống, nhưng Serein chưa ghi lại được điều đó trên thiết bị này. Cho đến khi ghi được, khóa sẽ bị thay thế vào lần khởi động Serein tiếp theo.
 # Context: local_api_settings
 settings-local-api-copy-key = Sao chép khóa
 # Context: local_api_settings

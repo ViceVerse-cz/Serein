@@ -5707,10 +5707,8 @@ impl Desktop {
 		// preference saves failing later do not undo that.
 		self.messaging.local_api_revocation_unsaved = key == ui::LocalApiKey::Stale
 			&& (saved.local_api_on_disk.as_ref()).is_some_and(|(_, id)| !id.is_empty());
-		let behind = saved
-			.local_api_behind()
-			.map(|(on, id)| (on, id == saved.current.local_api_key_id));
-		let Some((on_disk, named_on_disk)) = behind else {
+		let behind = saved.local_api_behind().map(|(on, id)| (on, id.to_owned()));
+		let Some((on_disk, id_on_disk)) = behind else {
 			self.local_api_retry = None;
 			self.messaging.local_api_key_unrecorded = false;
 			return;
@@ -5740,13 +5738,14 @@ impl Desktop {
 		if failing {
 			ctx.request_repaint_after(local_api::SAVE_RETRY);
 		}
-		self.messaging.local_api_key_unrecorded =
-			failing && key == ui::LocalApiKey::Saved && !named_on_disk;
+		self.messaging.local_api_key_unrecorded = failing
+			&& key == ui::LocalApiKey::Saved
+			&& id_on_disk != self.app_settings.current.local_api_key_id;
 		// The owner switched the API off and the disk still says on. Until that is saved, the
-		// stored key is removed instead, so a restart cannot serve a key any app holds.
+		// stored key it names is removed instead, so a restart cannot serve a key any app holds.
 		if failing && on_disk && !self.messaging.local_api && !self.local_api_withdrawn {
 			self.local_api_withdrawn = true;
-			self.local_api.withdraw_key();
+			self.local_api.withdraw_key(&id_on_disk);
 		}
 	}
 	fn poll_voice(&mut self, ctx: &egui::Context) {

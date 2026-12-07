@@ -27,7 +27,8 @@ pub enum LocalApiKey {
 	SessionOnly,
 	/// Like `SessionOnly`, and the credential store could not be cleared either, so it may
 	/// still hold an earlier key. Device preferences no longer name that key, so it is not
-	/// loaded once they are saved.
+	/// loaded once they are saved. Also reported with no key in force, for a switch-off that
+	/// could not remove the stored key.
 	Stale,
 }
 
