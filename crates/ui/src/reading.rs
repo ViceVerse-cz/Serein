@@ -3,6 +3,17 @@ use egui::containers::panel::PanelState;
 use model::ReadingPreferences;
 
 impl MessagingUi {
+	/// Shows or hides the server rail, from the setting, its shortcut or Reset layout.
+	pub(super) fn set_server_list_hidden(&mut self, hidden: bool) {
+		self.hide_server_list = hidden;
+	}
+
+	/// Whether the rail is hidden this frame. The folder settings dialog is drawn with the rail,
+	/// so an open one keeps the rail until it closes; the rail then hides by itself.
+	pub(super) fn server_list_hidden(&self) -> bool {
+		self.hide_server_list && !self.folder_editor_open()
+	}
+
 	pub fn apply_reading_preferences(&mut self, ctx: &egui::Context, value: ReadingPreferences) {
 		if !value.is_valid() {
 			return;
@@ -78,6 +89,7 @@ impl MessagingUi {
 			"reading-layout-settings-layout",
 			"reading-layout-settings-reset-layout",
 		);
+		let mut show_servers = !self.hide_server_list;
 		design::card(ui, |ui| {
 			self.zoom_row(ui, &mut value);
 			ui.add_space(10.0);
@@ -103,8 +115,19 @@ impl MessagingUi {
 				Some("reading-layout-settings-keep-the-member-list-open-in-direct-messages"),
 				&mut value.show_members_dms,
 			);
+			design::card_divider(ui);
+			design::switch(
+				ui,
+				"reading-layout-settings-show-server-list",
+				Some("reading-layout-settings-server-icons-left-of-the-channel-list"),
+				&mut show_servers,
+			);
 		});
+		if show_servers == self.hide_server_list {
+			self.set_server_list_hidden(!show_servers);
+		}
 		if reset {
+			self.set_server_list_hidden(false);
 			let defaults = ReadingPreferences::default();
 			value.zoom_percent = defaults.zoom_percent;
 			value.sidebar_width = defaults.sidebar_width;
@@ -438,6 +461,8 @@ mod tests {
 			);
 		}
 		assert!(!view.reading_preferences.smooth_scrolling);
+		// Reset layout also brings back a hidden server list.
+		view.hide_server_list = true;
 		for _ in 0..2 {
 			for label in ["Reset layout", "Reset chat"] {
 				let found = frame(&mut view, vec![]);
@@ -463,6 +488,7 @@ mod tests {
 				}
 			}
 			assert_eq!(view.reading_preferences, ReadingPreferences::default());
+			assert!(!view.hide_server_list);
 			assert!(
 				std::mem::take(&mut view.reading_save_requested),
 				"Even an already-default reset overrides a pending startup load"

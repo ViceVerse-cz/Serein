@@ -2352,6 +2352,10 @@ reading-layout-settings-layout = Disposizione
 # Context: layout_settings
 reading-layout-settings-reset-layout = Ripristina layout
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = La colonna di icone dei server a sinistra dell'elenco dei canali. Anche la scorciatoia Mostra/nascondi elenco server la attiva o disattiva.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Mostra elenco server
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = Mostra le persone nei server
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = Mostra le persone nei messaggi diretti

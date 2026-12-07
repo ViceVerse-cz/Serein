@@ -2352,6 +2352,10 @@ reading-layout-settings-layout = Disposição
 # Context: layout_settings
 reading-layout-settings-reset-layout = Redefinir layout
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = A coluna de ícones de servidores à esquerda da lista de canais. O atalho Alternar lista de servidores também a alterna.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Mostrar lista de servidores
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = Mostrar pessoas nos servidores
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = Mostrar pessoas em mensagens diretas

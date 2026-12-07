@@ -2282,6 +2282,10 @@ reading-layout-settings-layout = レイアウト
 # Context: layout_settings
 reading-layout-settings-reset-layout = レイアウトをリセットする
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = チャンネルリストの左にあるサーバーアイコンの列です。「サーバーリストの切り替え」ショートカットでも切り替えられます。
+# Context: layout_settings
+reading-layout-settings-show-server-list = サーバーリストを表示
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = サーバーでメンバーを表示
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = ダイレクトメッセージでメンバーを表示

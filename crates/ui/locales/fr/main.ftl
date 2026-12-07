@@ -2352,6 +2352,10 @@ reading-layout-settings-layout = Mise en page
 # Context: layout_settings
 reading-layout-settings-reset-layout = Réinitialiser la mise en page
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = La colonne d'icônes de serveurs à gauche de la liste des salons. Le raccourci Afficher/masquer la liste des serveurs la bascule aussi.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Afficher la liste des serveurs
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = Afficher les personnes sur les serveurs
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = Afficher les personnes dans les messages privés

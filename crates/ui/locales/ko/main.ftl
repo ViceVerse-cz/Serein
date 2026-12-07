@@ -2327,6 +2327,10 @@ reading-layout-settings-layout = 레이아웃
 # Context: layout_settings
 reading-layout-settings-reset-layout = 레이아웃 초기화
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = 채널 목록 왼쪽의 서버 아이콘 열입니다. 서버 목록 전환 단축키로도 바꿀 수 있습니다.
+# Context: layout_settings
+reading-layout-settings-show-server-list = 서버 목록 표시
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = 서버에 참여자 표시
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = 다이렉트 메시지에 참여자 표시

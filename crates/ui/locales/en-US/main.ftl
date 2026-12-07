@@ -2413,6 +2413,10 @@ reading-layout-settings-layout = Layout
 # Context: layout_settings
 reading-layout-settings-reset-layout = Reset layout
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = The column of server icons left of the channel list. The Toggle Server List shortcut also switches it.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Show server list
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = Show People in servers
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = Show People in direct messages

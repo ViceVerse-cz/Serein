@@ -2362,6 +2362,10 @@ reading-layout-settings-layout = Rozložení
 # Context: layout_settings
 reading-layout-settings-reset-layout = Obnovit rozložení
 # Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Sloupec ikon serverů vlevo od seznamu kanálů. Přepnout ho jde i zkratkou Přepnout seznam serverů.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Zobrazit seznam serverů
+# Context: layout_settings
 reading-layout-settings-show-people-in-servers = Zobrazit lidi na serverech
 # Context: layout_settings
 reading-layout-settings-show-people-in-direct-messages = Zobrazit lidi v přímých zprávách
