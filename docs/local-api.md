@@ -72,8 +72,11 @@ fails, Serein repeats it every five seconds while it runs and removes the stored
 the app then closes with the switch-off still unsaved, the API is on again at the next
 launch, but with a new key that no app holds. The removed key is not put back when the
 save does land: it is stored again when the API is next switched on in the same run, and
-otherwise the next switch-on makes a new key. A copy of Serein that has not owned the
-endpoint removes nothing.
+otherwise the next switch-on makes a new key. Only the key the preferences on disk name
+is removed, since it is the only one a restart would load; a key another copy of Serein
+stored after this one let go of the endpoint is left alone. Serein holds the endpoint
+while it reads and clears the store, when the endpoint is free. A copy of Serein that has
+not owned the endpoint removes nothing.
 
 On Windows the entry is written as local to the machine, so it does not roam with a
 domain profile while the preference that names it stays behind. A data root chosen with
@@ -94,7 +97,8 @@ Limits:
   store in both forms, that save names the old key again, and it is loaded at the next
   launch. Run one copy of Serein per data root.
 - A switch-off whose save fails and whose stored key cannot be removed either leaves the
-  API on, with the same key, at the next launch.
+  API on, with the same key, at the next launch. Settings warns about it, also when the
+  switch-off came before the stored key was first read.
 - Only the Windows Credential Manager was exercised. What a locked or prompting keyring
   on Linux or macOS answers is untested: if it reports no entry instead of an error, the
   stored key is replaced, which costs the apps their key but never brings an old one
