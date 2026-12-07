@@ -1037,6 +1037,7 @@ const STREAM_AUDIO_PENDING: usize = STREAM_AUDIO_FRAME * 5;
 struct StreamAudio {
 	encoder: Encoder,
 	pending: Vec<f32>,
+	epoch: u64,
 	speaking: bool,
 	last_tick: Instant,
 }
@@ -1054,8 +1055,9 @@ impl StreamAudio {
 	) -> Option<[f32; STREAM_AUDIO_FRAME]> {
 		let enabled = secure && now.duration_since(self.last_tick) < Duration::from_millis(100);
 		self.last_tick = now;
-		if !enabled {
+		if !enabled || self.epoch != epoch {
 			self.clear();
+			self.epoch = epoch;
 		}
 		// Snapshot the queue length: a busy capture producer cannot starve signaling.
 		for _ in 0..source.len().min(source.max_capacity()) {
@@ -1087,8 +1089,13 @@ impl StreamAudio {
 	}
 }
 
-fn soundshare_announcement(audio: &mut Option<StreamAudio>, ssrc: u32) -> Option<Value> {
+fn soundshare_announcement(
+	audio: &mut Option<StreamAudio>,
+	ssrc: u32,
+	epoch: u64,
+) -> Option<Value> {
 	let audio = audio.as_mut()?;
+	audio.epoch = epoch;
 	audio.speaking = true;
 	Some(json!({"op":5,"d":{"speaking":2,"delay":0,"ssrc":ssrc}}))
 }
@@ -1342,6 +1349,25 @@ fn invalidate_stream(video: &mut Option<crate::screen::Video>, audio: &mut Optio
 	}
 }
 
+fn screen_video_announcement(
+	video: &crate::screen::Video,
+	audio: u32,
+	ssrc: u32,
+	rtx: u32,
+) -> Value {
+	json!({
+		"op": 12,
+		"d": {
+			"audio_ssrc": audio, "video_ssrc": ssrc, "rtx_ssrc": rtx,
+			"streams": [{
+				"type": "video", "rid": "100", "ssrc": ssrc, "active": true, "quality": 100,
+				"rtx_ssrc": rtx, "max_bitrate": video.max_bitrate, "max_framerate": video.settings.fps,
+				"max_resolution": {"type": "fixed", "width": video.settings.width, "height": video.settings.height}
+			}]
+		}
+	})
+}
+
 /// Send one unofficial Discord Go Live H.264 stream on its own voice gateway.
 ///
 /// `credentials.guild` is the stream RTC server ID and `credentials.channel` is
@@ -1442,6 +1468,7 @@ async fn run_stream_inner(
 			Some(StreamAudio {
 				encoder,
 				pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
+				epoch: 0,
 				speaking: false,
 				last_tick: Instant::now(),
 			})
@@ -1651,9 +1678,8 @@ async fn run_stream_inner(
 				if secure && !announced {
 					invalidate_stream(&mut video, &mut share_audio);
 					if let Some(video)=&video {
-						if let Some(event)=soundshare_announcement(&mut share_audio,audio_ssrc) {json_send(&mut ws,event).await?;}
-						let streams=json!([{"type":"video","rid":"100","ssrc":video_ssrc,"active":true,"quality":100,"rtx_ssrc":rtx_ssrc,"max_bitrate":video.max_bitrate,"max_framerate":video.settings.fps,"max_resolution":{"type":"fixed","width":video.settings.width,"height":video.settings.height}}]);
-						json_send(&mut ws,json!({"op":12,"d":{"audio_ssrc":audio_ssrc,"video_ssrc":video_ssrc,"rtx_ssrc":rtx_ssrc,"streams":streams}})).await?;
+						if let Some(event)=soundshare_announcement(&mut share_audio,audio_ssrc,video.audio_epoch.load(Ordering::Acquire)) {json_send(&mut ws,event).await?;}
+						json_send(&mut ws,screen_video_announcement(video,audio_ssrc,video_ssrc,rtx_ssrc)).await?;
 						awaiting_keyframe=true;video.keyframe.store(true, Ordering::Release); video.ready.store(true, Ordering::Release);
 					} else {
 						json_send(&mut ws,json!({"op":12,"d":{"audio_ssrc":audio_ssrc,"video_ssrc":0,"rtx_ssrc":0,"streams":[]}})).await?;
@@ -1785,6 +1811,17 @@ async fn run_stream_inner(
 				if frame.data.len()>2*1024*1024 {return Err("Encoded stream frame exceeds the sharing limit");}
 				let secure=announced&&dave.ready&&dave.session.is_ready()&&!dave.transitioning()&&encryption.is_some()&&!discovering&&video.as_ref().is_some_and(|video|video.ready.load(Ordering::Acquire));
 				if !secure {awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);continue;}
+				if let Some(video)=&mut video && let Some(settings)=frame.settings && settings!=video.settings {
+					// Keep the same socket, RTP clock and encryption session. Only a keyframe can
+					// start the new picture size, and repairs for the old size are now obsolete.
+					if !frame.keyframe {video.keyframe.store(true,Ordering::Release);continue;}
+					history.clear();
+					video.settings=settings;
+					video.max_bitrate=crate::screen::maximum_bitrate(settings);
+					rate.set_maximum(video.max_bitrate);
+					video.bitrate.store(rate.target,Ordering::Release);
+					json_send(&mut ws,screen_video_announcement(video,audio_ssrc,video_ssrc,rtx_ssrc)).await?;
+				}
 				if awaiting_keyframe && !frame.keyframe {continue;}
 				let start=metrics.start();
 				let normalized=crate::video_sps::normalize(&frame.data)?;
@@ -2684,6 +2721,7 @@ mod tests {
 		let mut shared = StreamAudio {
 			encoder: Encoder::new(48_000, Channels::Stereo, Application::Audio).unwrap(),
 			pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
+			epoch: 0,
 			speaking: true,
 			last_tick: start,
 		};
@@ -2752,10 +2790,30 @@ mod tests {
 		assert!(shared.pending.is_empty());
 		assert!(receive.is_empty());
 		assert!(!shared.speaking);
+		let before_switch = start + Duration::from_millis(200);
+		enqueue(vec![0.75; STREAM_AUDIO_FRAME / 2]);
+		assert!(shared.next(&mut receive, 0, true, before_switch).is_none());
+		enqueue(vec![0.5; STREAM_AUDIO_FRAME]);
+		send.try_send(crate::screen::AudioChunk {
+			samples: vec![-0.25; STREAM_AUDIO_FRAME],
+			epoch: 1,
+		})
+		.unwrap();
+		assert_eq!(
+			shared
+				.next(
+					&mut receive,
+					1,
+					true,
+					before_switch + Duration::from_millis(10)
+				)
+				.unwrap(),
+			[-0.25; STREAM_AUDIO_FRAME],
+		);
 		enqueue(vec![0.75; STREAM_AUDIO_FRAME]);
 		assert!(
 			shared
-				.next(&mut receive, 0, false, start + Duration::from_millis(200))
+				.next(&mut receive, 1, false, start + Duration::from_millis(220))
 				.is_none()
 		);
 		assert!(receive.is_empty());
@@ -2828,10 +2886,11 @@ mod tests {
 			let mut audio = Some(StreamAudio {
 				encoder: Encoder::new(48_000, Channels::Stereo, Application::Audio).unwrap(),
 				pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
+				epoch: 0,
 				speaking: false,
 				last_tick: Instant::now(),
 			});
-			let event = soundshare_announcement(&mut audio, 42).unwrap();
+			let event = soundshare_announcement(&mut audio, 42, 0).unwrap();
 			assert_eq!(
 				event,
 				json!({"op":5,"d":{"speaking":2,"delay":0,"ssrc":42}})

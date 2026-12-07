@@ -2376,6 +2376,8 @@ screen-show-cancel = 취소
 screen-show-choose-what-people-in-this-call-can-see = 통화 참여자에게 보여줄 내용을 선택하세요.
 # Context: show
 screen-show-share-screen = 화면 공유
+screen-live-stream-settings = 스트림 설정
+screen-live-apply = 적용
 # Context: show
 screen-show-share-your-screen = 화면 공유하기
 # Context: source_list

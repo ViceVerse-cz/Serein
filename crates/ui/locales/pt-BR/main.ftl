@@ -2401,6 +2401,8 @@ screen-show-cancel = Cancelar
 screen-show-choose-what-people-in-this-call-can-see = Escolha o que as pessoas nesta chamada podem ver.
 # Context: show
 screen-show-share-screen = Compartilhar tela
+screen-live-stream-settings = Configurações da transmissão
+screen-live-apply = Aplicar
 # Context: show
 screen-show-share-your-screen = Compartilhe sua tela
 # Context: source_list

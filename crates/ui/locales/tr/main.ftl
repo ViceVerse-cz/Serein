@@ -2402,6 +2402,8 @@ screen-show-cancel = İptal etmek
 screen-show-choose-what-people-in-this-call-can-see = Bu görüşmedeki kişilerin neler görebileceğini seçin.
 # Context: show
 screen-show-share-screen = Ekranı Paylaş
+screen-live-stream-settings = Yayın Ayarları
+screen-live-apply = Uygula
 # Context: show
 screen-show-share-your-screen = Ekranınızı paylaşın
 # Context: source_list

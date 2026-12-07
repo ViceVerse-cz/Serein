@@ -704,6 +704,10 @@ Use two clients with headphones, enable audio on the sender, play another app an
 from the viewer: the app should be audible without the viewer's voice returning in the
 stream. Repeat while starting/stopping apps, changing outputs, rekeying and stopping sharing.
 
+On Windows, the gear on the active stream opens Stream Settings. Select a different display or window, resolution, or frame rate and apply the change on the existing stream. The previous source continues while the new capture opens. The switch waits for a video frame and a replacement encoder before committing, flushes queued system audio, and sends a keyframe while keeping the same RTC session and RTP clock. If capture or encoder setup fails, the stream keeps its previous source and settings. Discord interoperability for the live change still needs an owner-controlled call.
+
+If no displayable picture arrives within 30 seconds of a watched stream first becoming secured, the viewer ends that watch and frees its slot for another attempt. Rekeying preserves the original deadline.
+
 The native demo (`cargo run --locked -p serein -- --demo --demo-voice`) exposes a synthetic picker without OS source discovery or capture. Live screen sharing requires the same owner-controlled login gate as voice testing. See [compatibility and limits](discord-compatibility.md#outgoing-screen-sharing--september-11-2026).
 
 ## Camera in calls (macOS, Windows and Linux)
