@@ -165,7 +165,9 @@ impl ForumUi {
 		{
 			self.draft = None;
 		}
+		// An open menu, such as a field's text menu, takes Escape first.
 		if self.draft.is_some()
+			&& !egui::Popup::is_any_open(ui.ctx())
 			&& ui
 				.ctx()
 				.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -2764,13 +2766,15 @@ mod tests {
 		let render = |forum: &mut ForumUi,
 		              state: &mut client_core::State,
 		              commands: &mut Vec<Command>,
-		              scratch: &mut Scratch| {
+		              scratch: &mut Scratch,
+		              events: Vec<egui::Event>| {
 			let output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,
 						egui::vec2(720.0, 640.0),
 					)),
+					events,
 					..Default::default()
 				},
 				|ui| {
@@ -2804,10 +2808,31 @@ mod tests {
 			);
 			output.drop_without_applying_deltas();
 		};
-		render(&mut forum, &mut state, &mut commands, &mut scratch);
+		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 		forum.start_draft("Roadmap ideas".into());
-		render(&mut forum, &mut state, &mut commands, &mut scratch);
+		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 		assert!(commands.is_empty(), "rendering never posts by itself");
+		// Escape closes a title menu opened from the keyboard and keeps the draft.
+		ctx.memory_mut(|memory| memory.request_focus(title_id()));
+		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
+		for key in [egui::Key::Menu, egui::Key::Escape] {
+			let press = egui::Event::Key {
+				key,
+				physical_key: None,
+				pressed: true,
+				repeat: false,
+				modifiers: Default::default(),
+			};
+			render(
+				&mut forum,
+				&mut state,
+				&mut commands,
+				&mut scratch,
+				vec![press],
+			);
+		}
+		assert!(!egui::Popup::is_any_open(&ctx));
+		assert!(forum.draft.is_some(), "the menu took Escape");
 		// An image without text is still a post; Discord accepts an empty starter body.
 		let draft = forum.draft.as_ref().expect("composer stays open");
 		let command = state
