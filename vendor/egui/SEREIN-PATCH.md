@@ -54,7 +54,7 @@ were renumbered.
 | 0032 | Serein | `egui-wgpu` | Surface sizes are clamped to the adapter's max texture dimension, so a bogus resize extent cannot panic `Surface::configure`. |
 | 0033 | Serein | `egui-wgpu` | Allows `unreachable_code` in the two surface constructors whose `Some(TopmostVisual)` arm is unreachable without the Windows `windows-present-above-child-windows` feature (upstream #9055), so newer rustc builds without warnings. |
 | 0034 | Serein | `egui` | Submenu hover tests the button's clipped `interact_rect` instead of its unclipped `rect`, so a row scrolled out of a height-bounded menu cannot open its submenu. |
-| 0035 | Serein | `egui` | `scroll_area::WheelConsumer::load` returns the id, outer rect and frame of the scroll area that last took mouse-wheel input. Serein's touchpad queue keeps the rest of a fast swipe with that area and drops it when the pointer leaves the area or another area takes a step. Remove when upstream exposes the wheel consumer. |
+| 0035 | Serein | `egui` | `scroll_area::WheelConsumer::load` returns the id, outer rect and frame of the scroll area that last took mouse-wheel input, and whether it still has room to scroll each way. Serein's touchpad queue keeps the rest of a fast swipe with that area and drops it when the pointer leaves the area or another area takes a step. Jump to Present keeps gliding beneath an embed only while the embed has room to take the wheel. Remove when upstream exposes the wheel consumer. |
 
 ## Serein patch: RTL shaping metadata
 

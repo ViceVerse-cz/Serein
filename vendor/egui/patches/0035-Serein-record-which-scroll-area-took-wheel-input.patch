@@ -4,16 +4,18 @@ Date: Wed, 2 Dec 2026 12:00:00 +0100
 Subject: [PATCH] Serein: record which scroll area took wheel input
 
 `scroll_area::WheelConsumer::load` returns the id, outer rect and frame of
-the scroll area that most recently consumed mouse-wheel input. An app that
-queues wheel movement across frames can keep the rest of it with the area
-that took it, and drop it when another area takes a step.
+the scroll area that most recently consumed mouse-wheel input, and on each
+axis whether it still has room to scroll either way. An app that queues
+wheel movement across frames can keep the rest of it with the area that
+took it, and drop it when another area takes a step. It can also tell
+whether the next wheel will stay with that area or pass to its parent.
 
 ---
 diff --git a/crates/egui/src/containers/scroll_area.rs b/crates/egui/src/containers/scroll_area.rs
-index 1792b5c5..e2148474 100644
+index 1792b5c5..d3f069d4 100644
 --- a/crates/egui/src/containers/scroll_area.rs
 +++ b/crates/egui/src/containers/scroll_area.rs
-@@ -94,6 +94,36 @@ impl Default for State {
+@@ -94,6 +94,45 @@ impl Default for State {
      }
  }
  
@@ -30,6 +32,15 @@ index 1792b5c5..e2148474 100644
 +
 +    /// The [`Context::cumulative_frame_nr`] of the frame it took the input in.
 +    pub frame: u64,
++
++    /// For each axis, whether the area could still scroll toward a smaller offset (up or
++    /// left) after taking the input. A wheel toward an edge the area has reached passes to an
++    /// enclosing scroll area instead.
++    pub can_scroll_back: Vec2b,
++
++    /// For each axis, whether the area could still scroll toward a larger offset (down or
++    /// right) after taking the input.
++    pub can_scroll_forward: Vec2b,
 +}
 +
 +impl WheelConsumer {
@@ -50,7 +61,7 @@ index 1792b5c5..e2148474 100644
  impl State {
      pub fn load(ctx: &Context, id: Id) -> Option<Self> {
          ctx.data_mut(|d| d.get_persisted(id))
-@@ -1383,6 +1413,12 @@ impl Prepared {
+@@ -1383,6 +1422,20 @@ impl Prepared {
                                  input.smooth_scroll_delta[d] = 0.0;
                              }
                          });
@@ -58,6 +69,14 @@ index 1792b5c5..e2148474 100644
 +                            id,
 +                            rect: outer_rect,
 +                            frame: ui.ctx().cumulative_frame_nr(),
++                            can_scroll_back: Vec2b::new(
++                                direction_enabled[0] && 0.0 < state.offset.x,
++                                direction_enabled[1] && 0.0 < state.offset.y,
++                            ),
++                            can_scroll_forward: Vec2b::new(
++                                direction_enabled[0] && state.offset.x < max_offset.x,
++                                direction_enabled[1] && state.offset.y < max_offset.y,
++                            ),
 +                        }
 +                        .store(ui.ctx());
  
