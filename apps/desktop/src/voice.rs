@@ -3750,6 +3750,8 @@ mod tests {
 		state.gateway_connected = true;
 		state.start_call(Id(25), false).unwrap();
 		let request = state.voice.active.as_ref().unwrap().request;
+		// A new manager: the old one may still be closing the previous call's audio devices.
+		let mut manager = Voice::default();
 		manager.begin(&state, false).unwrap();
 		let pending = manager.pending.take().unwrap();
 		manager.live = Some(established_live(&runtime, pending, request));

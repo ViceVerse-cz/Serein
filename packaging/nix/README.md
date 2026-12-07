@@ -1,7 +1,7 @@
 # Nix package
 
 The flake exposes `serein` (also the default package) and a development shell for
-`x86_64-linux`, `aarch64-darwin` and `x86_64-darwin`. Build on the matching host:
+`x86_64-linux` and `aarch64-darwin` (Nixpkgs 26.11 dropped `x86_64-darwin`). Build on the matching host:
 
 ```sh
 nix build .#serein

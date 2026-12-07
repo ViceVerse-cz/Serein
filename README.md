@@ -48,7 +48,7 @@ Pre-compiled releases for macOS, Linux, and Windows are published on GitHub [Rel
 | Platform | Format | Architectures | Details |
 |---|---|---|---|
 | **Windows** | `-Setup.exe`, `.zip` | `x86_64`, `aarch64` | Per-user NSIS installer (recommended) or standalone portable archive |
-| **macOS** | Homebrew Cask, `.zip`, Nix flake | Apple Silicon (`aarch64`), Intel (`x86_64`) | Signed and notarized `.app` bundle; the Nix build is unsigned |
+| **macOS** | Homebrew Cask, `.zip`, Nix flake (Apple Silicon) | Apple Silicon (`aarch64`), Intel (`x86_64`) | Signed and notarized `.app` bundle; the Nix build is unsigned |
 | **Linux** | Flatpak (recommended), Repositories (`apt`, `dnf`, `zypper`, `pacman`), Gentoo ebuild, Nix flake, `.AppImage` | `x86_64` | Flatpak with automatic updates; signed package repositories; portable AppImage |
 
 ---
@@ -109,7 +109,7 @@ Use `net-im/serein-bin` in the keyword file and emerge command to install the pr
 
 Nix installs are updated through Nix, not the in-app updater. On macOS the build produces an unsigned, non-notarized `Serein.app`. See the [Nix package guide](packaging/nix/README.md) for the development shell and details.
 
-The repository flake builds Serein from source for `x86_64-linux`, `aarch64-darwin` and `x86_64-darwin`:
+The repository flake builds Serein from source for `x86_64-linux` and `aarch64-darwin` (Nixpkgs dropped Intel macOS):
 
 ```sh
 nix run github:ViceVerse-cz/Serein#serein
