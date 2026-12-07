@@ -327,6 +327,7 @@ attachments-open-original-open-original = 開啟原始檔案…
 attachments-mark-spoiler = 將附件標記為暴雷內容
 attachments-remove-spoiler = 取消附件的暴雷標記
 attachments-spoiler-label = 暴雷內容
+attachments-reveal-spoiler-hint = 點擊顯示劇透內容
 attachments-pending-card-remove-attachment = 移除附件
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = 無法顯示原尺寸預覽
@@ -2336,6 +2337,8 @@ reading-chat-reading-settings-confirm-before-opening-links = 開啟連結前先�
 reading-chat-reading-settings-hide-image-and-gif-links = 隱藏圖片與 GIF 連結
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = 已顯示圖片或 GIF 預覽時，隱藏獨立連結。
+reading-chat-reading-settings-blur-spoiler-media = 模糊顯示劇透媒體
+reading-chat-reading-settings-blur-spoiler-media-description = 將標記為劇透的圖片與影片顯示為模糊預覽，而不是隱藏在顯示按鈕後。
 reading-chat-reading-settings-hide-blocked-messages = 隱藏已封鎖使用者的訊息
 reading-chat-reading-settings-hide-blocked-messages-description = 已封鎖使用者的訊息預設會收合成一列「已封鎖的訊息」。開啟後，這台裝置會完全移除這些列。訊息仍保留在 Discord 上，已讀／未讀狀態也不會改變。
 reading-chat-reading-settings-hide-ignored-messages = 也隱藏已忽略使用者的訊息

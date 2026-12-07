@@ -106,6 +106,8 @@ pub struct AppPreferences {
 	pub hide_ignored_messages: bool,
 	/// Leave server tags out of message headers; older preferences keep them shown.
 	pub hide_chat_server_tags: bool,
+	/// How concealed spoiler images and videos appear in chat; older preferences use blurred previews.
+	pub spoiler_media_style: model::SpoilerMediaStyle,
 	/// Request a conversation's page while the pointer rests on it. Off unless the owner turns
 	/// it on: the official client makes no such requests. A saved value is kept as it is.
 	pub preload_on_hover: bool,
@@ -198,6 +200,7 @@ impl Default for AppPreferences {
 			hide_blocked_messages: false,
 			hide_ignored_messages: false,
 			hide_chat_server_tags: false,
+			spoiler_media_style: model::SpoilerMediaStyle::default(),
 			preload_on_hover: false,
 			auto_idle: true,
 			hide_title_bar: false,
@@ -2489,6 +2492,7 @@ mod tests {
 		assert!(!legacy.hide_blocked_messages && !legacy.hide_ignored_messages);
 		// Preferences saved before the chat switch existed keep server tags in messages.
 		assert!(!legacy.hide_chat_server_tags);
+		assert_eq!(legacy.spoiler_media_style, model::SpoilerMediaStyle::Blur);
 		assert!(!legacy.setup_done);
 		// Older preferences leave every plugin's entries where the plugin placed them.
 		assert!(legacy.grouped_plugins.is_empty() && !legacy.plugin_bar_left);
@@ -2562,6 +2566,7 @@ mod tests {
 			},
 			hide_blocked_messages: true,
 			hide_ignored_messages: true,
+			spoiler_media_style: model::SpoilerMediaStyle::Button,
 			voice_noise_suppression: true,
 			voice_processing: Some(model::voice_settings::VoiceProcessing::from_legacy(true)),
 			voice_muted: true,

@@ -323,6 +323,7 @@ attachments-open-original-open-original = オリジナルを開く…
 attachments-mark-spoiler = 添付ファイルをネタバレとしてマーク
 attachments-remove-spoiler = ネタバレ指定を解除
 attachments-spoiler-label = ネタバレ
+attachments-reveal-spoiler-hint = クリックしてスポイラーを表示
 attachments-pending-card-remove-attachment = 添付ファイルを削除する
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = フルサイズのプレビューを表示できません
@@ -5158,6 +5159,8 @@ invites-show-in-voice = ボイスチャンネルに { $count } 人参加中
 invites-show-members-see-voice = ボイスチャンネルの参加者はサーバーメンバーのみ確認できます
 invites-show-established = 開設日：{ $date }
 keybinds-side-modifier-needs-global = このキーを使用するには、グローバルキーバインドを有効にしてください。
+reading-chat-reading-settings-blur-spoiler-media = スポイラーメディアをぼかす
+reading-chat-reading-settings-blur-spoiler-media-description = スポイラー付きの画像や動画をボタンではなくぼかしたプレビューとして表示します。
 reading-chat-reading-settings-hide-blocked-messages = ブロックしたユーザーのメッセージを非表示にする
 reading-chat-reading-settings-hide-blocked-messages-description = 通常、ブロックしたユーザーのメッセージは「ブロックしたメッセージ」の行に折りたたまれます。有効にすると、このデバイスではその行も表示されなくなります。Discord上のメッセージや既読・未読の状態は変わりません。
 reading-chat-reading-settings-hide-ignored-messages = 無視したユーザーのメッセージも非表示にする

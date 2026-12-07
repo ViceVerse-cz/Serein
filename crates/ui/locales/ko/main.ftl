@@ -327,6 +327,7 @@ attachments-open-original-open-original = 원본 열기…
 attachments-mark-spoiler = 첨부 파일을 스포일러로 표시
 attachments-remove-spoiler = 첨부 파일의 스포일러 표시 해제
 attachments-spoiler-label = 스포일러
+attachments-reveal-spoiler-hint = 클릭하여 스포일러 보기
 attachments-pending-card-remove-attachment = 첨부 파일 제거
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = 전체 크기 미리보기를 사용할 수 없음
@@ -5276,6 +5277,8 @@ extensions-ui-tag-menus = 메뉴
 extensions-ui-tag-utility = 유틸리티
 
 # Context: reading_chat
+reading-chat-reading-settings-blur-spoiler-media = 스포일러 미디어 흐리게 표시
+reading-chat-reading-settings-blur-spoiler-media-description = 스포일러로 표시된 이미지와 동영상을 버튼 대신 흐린 미리보기로 표시합니다.
 reading-chat-reading-settings-hide-blocked-messages = 차단한 사용자의 메시지 숨기기
 # Context: reading_chat
 reading-chat-reading-settings-hide-blocked-messages-description = 차단한 사용자의 메시지는 기본적으로 "차단한 메시지" 행으로 접힙니다. 이 옵션을 켜면 이 기기에서 해당 행을 완전히 없앱니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.

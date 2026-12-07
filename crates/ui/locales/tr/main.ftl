@@ -328,6 +328,7 @@ attachments-open-original-open-original = Orijinali aç…
 attachments-mark-spoiler = Eki spoiler olarak işaretle
 attachments-remove-spoiler = Spoiler işaretini kaldır
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Spoilerı göstermek için tıklayın
 attachments-pending-card-remove-attachment = Eki kaldır
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Tam boyutlu önizleme kullanılamıyor
@@ -2315,6 +2316,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Bağlantıları aç
 reading-chat-reading-settings-hide-image-and-gif-links = Resim ve GIF bağlantılarını gizle
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Resimleri veya GIF önizlemesi gösterildiğinde bağımsız bağlantıları gizleyin.
+reading-chat-reading-settings-blur-spoiler-media = Spoiler medyalarını bulanıklaştır
+reading-chat-reading-settings-blur-spoiler-media-description = Spoiler olarak işaretlenen görsel ve videoları düğme yerine bulanık önizleme olarak gösterir.
 reading-chat-reading-settings-hide-blocked-messages = Engellenen kullanıcıların mesajlarını gizle
 reading-chat-reading-settings-hide-blocked-messages-description = Engellenen kullanıcıların mesajları varsayılan olarak "Engellenen mesajlar" satırında katlanır. Bu satırları bu cihazda tamamen kaldırmak için bunu açın. Mesajlar Discord'da kalır ve okundu/okunmadı durumu değişmez.
 reading-chat-reading-settings-hide-ignored-messages = Yok sayılan kullanıcıların mesajlarını da gizle

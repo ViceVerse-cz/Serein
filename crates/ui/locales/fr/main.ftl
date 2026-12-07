@@ -327,6 +327,7 @@ attachments-open-original-open-original = Ouvrir l'original…
 attachments-mark-spoiler = Marquer la pièce jointe comme spoiler
 attachments-remove-spoiler = Retirer le marquage spoiler
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Cliquez pour afficher le spoiler
 attachments-pending-card-remove-attachment = Supprimer la pièce jointe
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Aperçu en taille réelle indisponible
@@ -2314,6 +2315,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Confirmez avant d'o
 reading-chat-reading-settings-hide-image-and-gif-links = Masquer les liens image et GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Masquez les liens autonomes lorsque leur image ou leur aperçu GIF est affiché.
+reading-chat-reading-settings-blur-spoiler-media = Flouter les médias sous spoiler
+reading-chat-reading-settings-blur-spoiler-media-description = Afficher les images et vidéos marquées comme spoiler en aperçu flouté au lieu d’un bouton.
 reading-chat-reading-settings-hide-blocked-messages = Masquer les messages des utilisateurs bloqués
 reading-chat-reading-settings-hide-blocked-messages-description = Par défaut, les messages des utilisateurs bloqués sont regroupés dans une ligne « Messages bloqués ». Activez cette option pour supprimer entièrement ces lignes sur cet appareil. Les messages restent sur Discord et l'état lu/non lu ne change pas.
 reading-chat-reading-settings-hide-ignored-messages = Masquer aussi les messages des utilisateurs ignorés

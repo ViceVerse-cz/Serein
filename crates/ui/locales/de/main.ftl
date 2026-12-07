@@ -327,6 +327,7 @@ attachments-open-original-open-original = Original öffnen…
 attachments-mark-spoiler = Anhang als Spoiler markieren
 attachments-remove-spoiler = Spoilermarkierung entfernen
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Klicken, um Spoiler anzuzeigen
 attachments-pending-card-remove-attachment = Anhang entfernen
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Vorschau in voller Größe nicht verfügbar
@@ -2314,6 +2315,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Bestätigen Sie die
 reading-chat-reading-settings-hide-image-and-gif-links = Bild- und GIF-Links ausblenden
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Blenden Sie eigenständige Links aus, wenn deren Bild- oder GIF-Vorschau angezeigt wird.
+reading-chat-reading-settings-blur-spoiler-media = Spoiler-Medien weichzeichnen
+reading-chat-reading-settings-blur-spoiler-media-description = Als Spoiler markierte Bilder und Videos als weichgezeichnete Vorschau statt einer Schaltfläche anzeigen.
 reading-chat-reading-settings-hide-blocked-messages = Nachrichten blockierter Benutzer ausblenden
 reading-chat-reading-settings-hide-blocked-messages-description = Nachrichten blockierter Benutzer werden standardmäßig in einer Zeile „Blockierte Nachrichten“ zusammengefasst. Aktivieren Sie diese Option, um diese Zeilen auf diesem Gerät vollständig zu entfernen. Die Nachrichten bleiben auf Discord, und der Gelesen-Status ändert sich nicht.
 reading-chat-reading-settings-hide-ignored-messages = Auch Nachrichten ignorierter Benutzer ausblenden

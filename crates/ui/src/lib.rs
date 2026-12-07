@@ -439,6 +439,8 @@ pub struct MessagingUi {
 	pub hide_ignored_messages: bool,
 	/// Server tags stay in profiles and lists; this only leaves them out of message headers.
 	pub hide_chat_server_tags: bool,
+	/// How concealed spoiler images and videos appear in chat before the reader reveals them.
+	pub spoiler_media_style: model::SpoilerMediaStyle,
 	pub show_hidden_channels: bool,
 	pub text_sizes: model::TextSizes,
 	/// Folds the home list's message requests away; the device preference restores it.
@@ -1663,6 +1665,7 @@ impl MessagingUi {
 			hide_blocked_messages: self.hide_blocked_messages,
 			hide_ignored_messages: self.hide_ignored_messages,
 			hide_chat_server_tags: self.hide_chat_server_tags,
+			spoiler_media_style: self.spoiler_media_style,
 			startup_enabled: self.startup_enabled,
 			startup_minimized: self.startup_minimized,
 			startup_available: self.startup_available,
@@ -6683,6 +6686,7 @@ impl MessagingUi {
 				self.timeline.hide_ignored_messages = self.hide_ignored_messages;
 				self.timeline.hide_server_tags =
 					self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
+				self.timeline.spoiler_media_style = self.spoiler_media_style;
 				self.timeline.compact_messages = self.reading_preferences.compact_messages;
 				self.timeline.double_click_reaction = self
 					.reading_preferences
