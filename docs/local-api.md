@@ -349,9 +349,10 @@ by up to an eighth of a second.
 The message is handed to Serein's connection to Discord in the same pass. If the
 connection refuses it, as when it has just closed, the unmute or undeafen is undone in
 that pass, before the call's audio changes. Past that hand-off, Discord hears of it as
-of the owner's own button: a connection whose writes stall holds the message for up to
-five seconds before it is replaced, and one whose queue for call messages is full stops,
-and the call's audio stops with it.
+of the owner's own button: a write that stalls is given up after five seconds, and
+Discord hears of the change only once Serein has reconnected and sent it again. A
+connection whose queue for call messages is full stops, and the call's audio stops with
+it.
 
 A mute or deafen always closes the microphone or the speakers on this computer at once,
 also while the connection to Discord is away (the call's audio can keep running then),

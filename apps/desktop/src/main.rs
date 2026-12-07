@@ -5642,11 +5642,6 @@ impl Desktop {
 				}
 			}
 		}
-		// The whole batch is one change to the call and one sound, however many requests
-		// it held.
-		if own.is_some() {
-			self.messaging.cue_local_api_self_voice(before);
-		}
 		if opening == Some(true) {
 			// An opening was taken, along with its place in the pace: the call changes and
 			// Discord is told in this pass. Nothing is ever left waiting to open later, when
@@ -5668,6 +5663,11 @@ impl Desktop {
 				self.local_api_voice_untold |= local_api::silence(&mut self.state, muted, deafened);
 			}
 			self.tell_local_api_voice(ctx);
+		}
+		// The whole batch is one change to the call and one sound, however many requests
+		// it held, for what it left in force: an opening undone above makes none.
+		if own.is_some() {
+			self.messaging.cue_local_api_self_voice(before);
 		}
 		if applied {
 			// Preferences are otherwise saved by the UI pass, which a window hidden in the
