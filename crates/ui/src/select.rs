@@ -433,6 +433,10 @@ struct Pointer {
 	/// tell whether the active selection belongs to the item it was opened on.
 	selection_start: Option<egui::Pos2>,
 	selection_secondary: bool,
+	/// A menu opened with a Copy row: copy the selection into `cached` next pass.
+	fill: bool,
+	/// The latest pass showed selected text, not just the empty selection a click leaves.
+	text_shown: bool,
 	#[cfg(target_os = "macos")]
 	control_primary: bool,
 }
@@ -556,6 +560,15 @@ impl egui::Plugin for Pointer {
 		if secondary_release || !input.focused {
 			self.selection_secondary = false;
 		}
+		if std::mem::take(&mut self.fill)
+			&& !input
+				.events
+				.iter()
+				.any(|event| matches!(event, Event::Copy))
+		{
+			input.events.push(Event::Copy);
+			self.silent = true;
+		}
 	}
 
 	fn output_hook(&mut self, ctx: &egui::Context, output: &mut FullOutput) {
@@ -583,6 +596,11 @@ impl egui::Plugin for Pointer {
 				.retain(|command| !matches!(command, egui::OutputCommand::CopyText(_)));
 		}
 		self.silent = false;
+		self.text_shown = ctx
+			.plugin::<LabelSelectionState>()
+			.lock()
+			.selection_rect()
+			.is_positive();
 		if output.platform_output.cursor_icon == CursorIcon::Text && !hovering_edit(ctx) {
 			output.platform_output.cursor_icon = CursorIcon::Default;
 		}
@@ -693,6 +711,39 @@ pub fn has_selection_in(ctx: &egui::Context, rect: Rect) -> bool {
 			.plugin_opt::<Pointer>()
 			.and_then(|plugin| plugin.lock().selection_start)
 			.is_some_and(|start| rect.contains(start))
+}
+
+/// Whether the menu drawn in `ui` shows its selection Copy row, for a selection the caller
+/// `offered` that has text in it. Decided when the menu opens and kept while it stays open:
+/// pressing any row clears the selection, and a Copy row vanishing mid-click would move the
+/// next row under the pointer (#1366). The selection is copied into the cache [`request_copy`]
+/// reads as the menu opens, so the row copies it, not earlier text, after the press.
+pub(crate) fn menu_copy(ui: &egui::Ui, offered: bool) -> bool {
+	let ctx = ui.ctx();
+	let key = ui.scope_id().with("selection-copy");
+	let pass = ctx.cumulative_pass_nr();
+	let kept = ui
+		.data(|data| data.get_temp::<(u64, bool)>(key))
+		// Drawn in the previous pass, so the menu has stayed open.
+		.filter(|(last, _)| last + 1 >= pass)
+		.map(|(_, shown)| shown);
+	let shown = kept.unwrap_or_else(|| {
+		let shown = offered
+			&& (ctx
+				.plugin_opt::<Pointer>()
+				.is_some_and(|plugin| plugin.lock().text_shown)
+				|| ctx.plugin_or_default::<mapped::Selection>().lock().active());
+		if shown && let Some(plugin) = ctx.plugin_opt::<Pointer>() {
+			let mut pointer = plugin.lock();
+			pointer.cached = String::new();
+			pointer.fill = true;
+			drop(pointer);
+			ctx.request_repaint();
+		}
+		shown
+	});
+	ui.data_mut(|data| data.insert_temp(key, (pass, shown)));
+	shown
 }
 
 /// Wheel-like scroll for this frame, positive upwards, while a selection that began in `area`

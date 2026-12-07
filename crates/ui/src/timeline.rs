@@ -2133,7 +2133,7 @@ fn message_actions(
 			extension_actions,
 			extensions::Placement::Top,
 		));
-		if crate::select::has_selection(ui.ctx())
+		if crate::select::menu_copy(ui, crate::select::has_selection(ui.ctx()))
 			&& ui
 				.button(crate::i18n::translate("timeline-message-actions-copy"))
 				.clicked()
@@ -7616,6 +7616,163 @@ mod tests {
 		}
 	}
 
+	fn click<T>(frame: &mut impl FnMut(Vec<egui::Event>) -> T, pos: egui::Pos2) {
+		for pressed in [true, false] {
+			frame(vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]);
+		}
+	}
+
+	/// Drag across all of a label's text to select it.
+	fn select_text<T>(frame: &mut impl FnMut(Vec<egui::Event>) -> T, text: egui::Rect) {
+		let button = |pos, pressed| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		let (start, end) = (
+			text.left_center() + egui::vec2(1.0, 0.0),
+			text.right_center(),
+		);
+		frame(vec![egui::Event::PointerMoved(start), button(start, true)]);
+		frame(vec![egui::Event::PointerMoved(text.center())]);
+		frame(vec![egui::Event::PointerMoved(end), button(end, false)]);
+		frame(vec![]);
+	}
+
+	#[test]
+	fn message_menu_copy_takes_the_current_selection() {
+		type Labels = Vec<(String, egui::Rect)>;
+		fn collect(shape: &egui::Shape, labels: &mut Labels) {
+			match shape {
+				egui::Shape::Text(text) => {
+					labels.push((text.galley.job.text.clone(), text.visual_bounding_rect()))
+				}
+				egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| collect(shape, labels)),
+				_ => {}
+			}
+		}
+		fn open(frame: &mut impl FnMut(Vec<egui::Event>) -> (Labels, Vec<String>)) -> Labels {
+			for key in [egui::Key::Tab, egui::Key::Enter] {
+				frame(vec![egui::Event::Key {
+					key,
+					physical_key: None,
+					pressed: true,
+					repeat: false,
+					modifiers: egui::Modifiers::NONE,
+				}]);
+			}
+			frame(vec![]);
+			frame(vec![]).0
+		}
+		fn row(labels: &Labels, name: &str) -> Option<egui::Pos2> {
+			labels
+				.iter()
+				.find(|(label, _)| label == name)
+				.map(|(_, rect)| rect.center())
+		}
+		let ctx = egui::Context::default();
+		crate::select::install(&ctx);
+		let message = text_message(1);
+		let mut copied = vec![];
+		let mut frame = |events: Vec<egui::Event>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					events,
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(320.0, 400.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					ui.label("selected words");
+					let menu = action_button(ui, crate::icons::Icon::More, "More");
+					message_actions(
+						egui::Popup::menu(&menu),
+						(&message, None, &[], &mut None),
+						(true, true, true, true),
+						(None, None, &mut None),
+						(&mut None, &mut false),
+						&mut None,
+						(false, false, &mut None),
+						(false, &mut None),
+						(false, &mut None),
+						None,
+					)
+				},
+			);
+			let mut labels = vec![];
+			for shape in &output.shapes {
+				collect(&shape.shape, &mut labels);
+			}
+			let copies = output
+				.platform_output
+				.commands
+				.iter()
+				.filter_map(|command| match command {
+					egui::OutputCommand::CopyText(text) => Some(text.clone()),
+					_ => None,
+				})
+				.collect();
+			output.drop_without_applying_deltas();
+			(labels, copies)
+		};
+		frame(vec![]);
+		let (labels, _) = frame(vec![]);
+		let text = labels
+			.iter()
+			.find(|(label, _)| label == "selected words")
+			.unwrap()
+			.1;
+		// Copy message leaves its text in the cache the selection's Copy reads.
+		let labels = open(&mut frame);
+		click(&mut frame, row(&labels, "Copy message").unwrap());
+		// A click on text leaves an empty selection, which has nothing to copy.
+		click(&mut frame, text.center());
+		assert!(crate::select::has_selection(&ctx));
+		let labels = open(&mut frame);
+		assert!(row(&labels, "Copy").is_none());
+		frame(vec![egui::Event::Key {
+			key: egui::Key::Escape,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::NONE,
+		}]);
+		select_text(&mut frame, text);
+		let labels = open(&mut frame);
+		let copy = row(&labels, "Copy").expect("selected text offers Copy");
+		for pressed in [true, false] {
+			copied.extend(
+				frame(vec![
+					egui::Event::PointerMoved(copy),
+					egui::Event::PointerButton {
+						pos: copy,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				])
+				.1,
+			);
+		}
+		assert_eq!(
+			copied,
+			["selected words"],
+			"not the earlier Copy message text"
+		);
+	}
+
 	#[test]
 	fn message_menu_allows_authorized_delete_without_exposing_other_authors_edit() {
 		fn collect(shape: &egui::Shape, labels: &mut Vec<(String, egui::Rect)>) {
@@ -7633,6 +7790,7 @@ mod tests {
 		}
 		for (own, can_delete) in [(false, true), (false, false), (true, false)] {
 			let ctx = egui::Context::default();
+			crate::select::install(&ctx);
 			let message = text_message(1);
 			let mut thread_request = None;
 			let mut editing = None;
@@ -7651,6 +7809,7 @@ mod tests {
 						..Default::default()
 					},
 					|ui| {
+						ui.label("selectable text");
 						let menu = action_button(ui, crate::icons::Icon::More, "More");
 						message_actions(
 							egui::Popup::menu(&menu),
@@ -7683,9 +7842,14 @@ mod tests {
 				output.drop_without_applying_deltas();
 				labels
 			};
-			for _ in 0..2 {
-				frame(vec![]);
-			}
+			frame(vec![]);
+			let labels = frame(vec![]);
+			// Selected text gives the menu a Copy row above the rest (#1366).
+			let (_, text) = labels
+				.iter()
+				.find(|(label, _)| label == "selectable text")
+				.unwrap();
+			select_text(&mut frame, *text);
 			// The real More button is keyboard reachable and opens the native egui menu.
 			for key in [egui::Key::Tab, egui::Key::Enter] {
 				frame(vec![egui::Event::Key {
@@ -7698,6 +7862,7 @@ mod tests {
 			}
 			frame(vec![]);
 			let labels = frame(vec![]);
+			assert!(labels.iter().any(|(label, _)| label == "Copy"));
 			assert!(labels.iter().any(|(label, _)| label == "Copy message"));
 			assert_eq!(
 				labels
@@ -7717,18 +7882,8 @@ mod tests {
 				delete
 			};
 			if let Some((_, rect)) = action {
-				let pos = rect.center();
-				for pressed in [true, false] {
-					frame(vec![
-						egui::Event::PointerMoved(pos),
-						egui::Event::PointerButton {
-							pos,
-							button: egui::PointerButton::Primary,
-							pressed,
-							modifiers: egui::Modifiers::NONE,
-						},
-					]);
-				}
+				// Pressing a menu row clears the selection; the rows must not move under the pointer.
+				click(&mut frame, rect.center());
 			}
 			assert!(reply.is_none());
 			assert_eq!(
