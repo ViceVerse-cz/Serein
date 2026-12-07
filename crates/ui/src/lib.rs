@@ -467,6 +467,8 @@ pub struct MessagingUi {
 	pub spoiler_media_style: model::SpoilerMediaStyle,
 	pub show_hidden_channels: bool,
 	pub text_sizes: model::TextSizes,
+	/// Thinner light-on-dark text; see [`design::set_thin_dark_text`].
+	pub thin_dark_text: bool,
 	/// Folds the home list's message requests away; the device preference restores it.
 	pub message_requests_collapsed: bool,
 	/// Custom emoji that need Nitro stay out of `:` suggestions and are locked in pickers.
@@ -6155,6 +6157,9 @@ impl MessagingUi {
 		crate::text_menu::begin_frame(ui.ctx(), focused);
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
+		if design::set_thin_dark_text(self.thin_dark_text) {
+			design::apply(ui.ctx());
+		}
 		rtl::scope(
 			ui.ctx(),
 			state.generation,

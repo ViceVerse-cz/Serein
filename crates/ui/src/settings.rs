@@ -1354,6 +1354,13 @@ impl MessagingUi {
 				}
 				design::slider_row(ui, label, None, size, model::TextSizes::RANGE, "%");
 			}
+			design::card_divider(ui);
+			design::switch(
+				ui,
+				"settings-thin-dark-text",
+				Some("settings-thin-dark-text-description"),
+				&mut self.thin_dark_text,
+			);
 		});
 		design::group(
 			ui,
