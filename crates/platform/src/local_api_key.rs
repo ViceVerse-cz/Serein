@@ -5,7 +5,10 @@
 //! caller five seconds, not the listener or the app's exit. A call whose caller gave up
 //! while it was still queued is skipped, so a key that has since been reset is not written
 //! late.
-use crate::{ACCOUNT, CredentialError, entry, forget_entry};
+//!
+//! `scope` separates data roots: empty for the default root, else 16 hex characters the
+//! desktop derives from the `SEREIN_DATA_DIR` it was given.
+use crate::{ACCOUNT, CredentialError, forget_entry};
 use std::sync::{
 	Arc, OnceLock,
 	atomic::{AtomicBool, Ordering},
@@ -75,25 +78,44 @@ fn valid(key: &str) -> bool {
 			.bytes()
 			.all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
-fn name() -> String {
-	format!("{ACCOUNT}.local-api")
+fn name(scope: &str) -> String {
+	if scope.is_empty() {
+		format!("{ACCOUNT}.local-api")
+	} else {
+		format!("{ACCOUNT}.local-api.{scope}")
+	}
+}
+/// The ID that names the key is in this device's preferences, so the key must not travel
+/// without it. Windows credentials roam with a domain profile by default; this one is
+/// written as local to the machine.
+fn entry(name: &str) -> Result<keyring_core::Entry, CredentialError> {
+	#[cfg(not(target_os = "windows"))]
+	return crate::entry(name);
+	#[cfg(target_os = "windows")]
+	{
+		crate::credential_store()?;
+		let local = std::collections::HashMap::from([("persistence", "local")]);
+		keyring_core::Entry::new_with_modifiers(crate::SERVICE, name, &local)
+			.map_err(|_| CredentialError::Unavailable)
+	}
 }
 /// The saved key. An entry that is not a key reads as absent, so the caller replaces it.
-pub async fn load() -> Result<Option<Zeroizing<String>>, CredentialError> {
-	request(|| match entry(&name())?.get_password() {
+pub async fn load(scope: &str) -> Result<Option<Zeroizing<String>>, CredentialError> {
+	let name = name(scope);
+	request(move || match entry(&name)?.get_password() {
 		Ok(value) => Ok(Some(Zeroizing::new(value)).filter(|key| valid(key))),
 		Err(keyring_core::Error::NoEntry) => Ok(None),
 		Err(_) => Err(CredentialError::Unavailable),
 	})
 	.await
 }
-pub async fn save(key: &str) -> Result<(), CredentialError> {
+pub async fn save(scope: &str, key: &str) -> Result<(), CredentialError> {
 	if !valid(key) {
 		return Err(CredentialError::Invalid);
 	}
-	let key = Zeroizing::new(key.to_owned());
+	let (name, key) = (name(scope), Zeroizing::new(key.to_owned()));
 	request(move || {
-		entry(&name())?
+		entry(&name)?
 			.set_password(&key)
 			.map(|()| None)
 			.map_err(|_| CredentialError::Unavailable)
@@ -101,8 +123,9 @@ pub async fn save(key: &str) -> Result<(), CredentialError> {
 	.await
 	.map(|_| ())
 }
-pub async fn forget() -> Result<(), CredentialError> {
-	request(|| forget_entry(&name()).map(|()| None))
+pub async fn forget(scope: &str) -> Result<(), CredentialError> {
+	let name = name(scope);
+	request(move || forget_entry(&name).map(|()| None))
 		.await
 		.map(|_| ())
 }

@@ -43,8 +43,6 @@ pub struct LocalApiStatus {
 	/// Names the key the credential store is confirmed to hold, without revealing it. The
 	/// desktop keeps it in device preferences; meaningless while `key` is `Pending`.
 	pub key_id: Option<String>,
-	/// Credential-store writes attempted so far; each is a reason to save `key_id` again.
-	pub key_writes: u32,
 }
 
 /// A key action for the desktop, which holds the key.
@@ -153,14 +151,19 @@ impl MessagingUi {
 			Some(match status.key {
 				LocalApiKey::SessionOnly => "settings-local-api-key-session",
 				LocalApiKey::Stale => "settings-local-api-key-revoked",
+				// In the keyring, but the next launch only loads a key the preferences name.
+				LocalApiKey::Saved if self.local_api_key_unrecorded => {
+					"settings-local-api-key-unrecorded"
+				}
 				LocalApiKey::Pending | LocalApiKey::Saving | LocalApiKey::Saved => {
 					"settings-local-api-key-description"
 				}
 			}),
 			|ui| {
-				// While the listener is asking the credential store there is no key to copy.
-				let ready = status.key != LocalApiKey::Pending
-					&& !matches!(status.state, LocalApiState::Off | LocalApiState::Starting);
+				// There is a key to copy only once the endpoint is this instance's: the
+				// stored key is not read before.
+				let ready =
+					status.key != LocalApiKey::Pending && status.state == LocalApiState::Listening;
 				ui.add_enabled_ui(ready, |ui| {
 					let label = copy_label(true, "settings-local-api-copy-key");
 					if design::button(ui, &label, design::ButtonKind::Outline).clicked() {

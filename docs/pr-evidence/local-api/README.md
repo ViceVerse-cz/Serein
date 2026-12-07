@@ -27,14 +27,22 @@ What was checked for this step:
 - The key lifecycle is covered by unit tests with a store double: a stored key is loaded
   only while preferences name it; a reset whose store write is refused, lands late or is
   cut short by switching off; a store that cannot be read; a provider that goes away;
-  and preferences that could not be read.
+  preferences that could not be read; a key another copy of Serein may have reset; a
+  stored key replaced from elsewhere; and the removal of the stored key for a switch-off
+  that could not be saved.
+- Over a real pipe with a store double that never answers: after **Reset key** an app
+  connects with the new key while the store is still being asked.
+- The record of what the disk holds for the switch and the key ID follows the save that
+  carried the values, not the values in force when it finished.
 - The store functions themselves (save, overwrite, load, forget, forget again, and a
-  refused non-key) were run once against the Windows Credential Manager on the
-  development entry, with a temporary test that is not part of this change. Nothing was
-  left in the store.
+  refused non-key) were run against the Windows Credential Manager under a throwaway
+  scoped entry name, with a temporary test that is not part of this change. The entry
+  read back as machine-local, and nothing was left in the store.
 
 Not run: the whole path with a signed-in account, a real store and saved preferences;
-any Linux or macOS keyring; a release package of this step.
+two copies of Serein at once; a preference save that fails in a running app (the retry,
+the Settings line and the removal are wired in `main.rs` and have no test); any Linux or
+macOS keyring; a release package of this step.
 
 ## Why
 

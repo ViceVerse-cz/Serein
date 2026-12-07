@@ -460,6 +460,9 @@ pub struct MessagingUi {
 	pub local_api: bool,
 	/// What the desktop's listener reports, for the settings page.
 	pub local_api_status: LocalApiStatus,
+	/// The keyring holds the key, but device preferences could not be made to name it, so
+	/// the next launch would replace it.
+	pub local_api_key_unrecorded: bool,
 	/// A key action the owner asked for; the desktop consumes it.
 	pub local_api_request: Option<LocalApiRequest>,
 	/// Which Copy button (`true` for the key) reads "Copied", and until when.

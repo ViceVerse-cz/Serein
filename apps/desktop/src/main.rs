@@ -1195,6 +1195,10 @@ struct Desktop {
 	avatar_cleanup: Option<std::sync::mpsc::Receiver<Result<(), &'static str>>>,
 	voice: voice::Voice,
 	local_api: local_api::LocalApi,
+	/// Set while a save of the local API's switch or key ID has failed: when to try again.
+	local_api_retry: Option<std::time::Instant>,
+	/// The stored key was removed for a switch-off that could not be saved.
+	local_api_withdrawn: bool,
 	runtime: tokio::runtime::Runtime,
 	store: Option<credentials::Store>,
 	cache: Option<cache::Cache>,
@@ -2932,6 +2936,8 @@ impl Desktop {
 			avatar_clear_account: None,
 			voice: voice::Voice::default(),
 			local_api,
+			local_api_retry: None,
+			local_api_withdrawn: false,
 			runtime,
 			store,
 			cache,
@@ -5563,7 +5569,7 @@ impl Desktop {
 		}
 	}
 	/// Hands local API clients the newest view. Nothing is captured while the API is off.
-	fn publish_local_api(&mut self) {
+	fn publish_local_api(&mut self, ctx: &egui::Context) {
 		// Preferences that could not be read name no key, so the stored one is not loaded.
 		let named = Some(self.app_settings.current.local_api_key_id.as_str())
 			.filter(|id| self.app_settings.loaded && !id.is_empty());
@@ -5572,23 +5578,58 @@ impl Desktop {
 		});
 		let status = self.local_api.status();
 		let (key, id) = (status.key, status.key_id.clone().unwrap_or_default());
-		let wrote = status.key_writes != self.messaging.local_api_status.key_writes;
 		if *status != self.messaging.local_api_status {
 			self.messaging.local_api_status = status.clone();
 		}
 		drop(status);
-		if key == ui::LocalApiKey::Pending || self.fixture_only || self.state.demo {
+		// Unread preferences are never written, so there is nothing to keep in step.
+		if self.fixture_only || self.state.demo || !self.app_settings.loaded {
 			return;
 		}
 		// Device preferences name the key the credential store is confirmed to hold, and only
-		// the listener knows which that is. A name an earlier save failed to store is sent
-		// again after each store write, so resetting once more retries both.
+		// the listener knows which that is.
 		let saved = &mut self.app_settings;
-		if saved.current.local_api_key_id != id || (wrote && saved.state.failed) {
+		if key != ui::LocalApiKey::Pending && saved.current.local_api_key_id != id {
 			saved.current.local_api_key_id = id;
 			saved.state.dirty = true;
-			// Saved here, not left to the UI pass: a hidden window does not run one.
+		}
+		if self.messaging.local_api {
+			self.local_api_withdrawn = false;
+		}
+		let behind = saved
+			.local_api_behind()
+			.map(|(on, id)| (on, id == saved.current.local_api_key_id));
+		let Some((on_disk, named_on_disk)) = behind else {
+			self.local_api_retry = None;
+			self.messaging.local_api_key_unrecorded = false;
+			return;
+		};
+		// The disk does not yet hold the switch and key ID in force. The next launch goes by
+		// the disk, so the write is made from here (a window hidden in the tray runs no UI
+		// pass) and a failed one is repeated until it lands.
+		let now = std::time::Instant::now();
+		if saved.state.saving {
+		} else if saved.state.dirty {
 			self.save_app_preferences();
+		} else if self.local_api_retry.is_none_or(|at| at <= now) {
+			// A save failed. The first time only notes it; after that each one is a retry.
+			if self.local_api_retry.is_some() {
+				saved.state.dirty = true;
+				self.save_app_preferences();
+			}
+			self.local_api_retry = Some(now + local_api::SAVE_RETRY);
+		}
+		let failing = self.local_api_retry.is_some();
+		if failing {
+			ctx.request_repaint_after(local_api::SAVE_RETRY);
+		}
+		self.messaging.local_api_key_unrecorded =
+			failing && key == ui::LocalApiKey::Saved && !named_on_disk;
+		// The owner switched the API off and the disk still says on. Until that is saved, the
+		// stored key is removed instead, so a restart cannot serve a key any app holds.
+		if failing && on_disk && !self.messaging.local_api && !self.local_api_withdrawn {
+			self.local_api_withdrawn = true;
+			self.local_api.withdraw_key();
 		}
 	}
 	fn poll_voice(&mut self, ctx: &egui::Context) {
@@ -5645,13 +5686,11 @@ impl Desktop {
 					continue;
 				}
 				cache::Outcome::AppPreferencesSaved(result) => {
-					self.app_settings.state.saving = false;
-					self.app_settings.state.failed = result.is_err();
+					self.app_settings.saved(result.is_ok());
 					// The local API changes preferences while the window may be hidden in the
-					// tray. One made while this save ran is sent now, not at the next UI pass.
-					if result.is_ok() {
-						self.save_app_preferences();
-					}
+					// tray. One made while this save ran is sent now, whichever way that save
+					// went, not at the next UI pass.
+					self.save_app_preferences();
 					continue;
 				}
 				cache::Outcome::MinimizeToTray(result) => {
@@ -7258,7 +7297,7 @@ impl eframe::App for Desktop {
 		} else {
 			self.voice.stop();
 		}
-		self.publish_local_api();
+		self.publish_local_api(ctx);
 		self.sync_tray(ctx);
 		if self.state.voice.active.is_some() {
 			// Speaking, notices, remote video, devices, hotkeys and deadlines each wake the UI
