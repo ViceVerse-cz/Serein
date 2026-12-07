@@ -521,6 +521,12 @@ impl Message {
 		system_messages::describe(self)
 	}
 
+	pub fn invoked_by(&self, user: Id) -> bool {
+		self.interaction
+			.as_ref()
+			.is_some_and(|interaction| interaction.user.id == user)
+	}
+
 	/// Whether the service, not a user, generated this message.
 	pub fn is_system(&self) -> bool {
 		system_messages::is_system(self.kind)
@@ -1235,5 +1241,73 @@ mod notification_metadata_tests {
 		assert!(!valid_mention_roles(&vec![Id(1), Id(1)]));
 		assert!(!valid_mention_roles(&(1..=101).map(Id).collect()));
 		assert!(!valid_mention_roles(&Vec::with_capacity(101)));
+	}
+}
+
+
+#[cfg(test)]
+mod interaction_delete_tests {
+	use super::*;
+
+	fn user(id: u64) -> User {
+		User {
+			id: Id(id),
+			name: "Synthetic".into(),
+			kind: AccountKind::Human,
+			webhook: false,
+			avatar: None,
+			discriminator: 0,
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+		}
+	}
+
+	fn response(interaction: Option<Interaction>) -> Message {
+		Message {
+			poll: None,
+			sticker_items: vec![],
+			flags: 0,
+			ephemeral: false,
+			components: vec![],
+			application_id: Some(Id(3)),
+			reactions: None,
+			id: Id(30),
+			channel: Id(2),
+			author: user(3),
+			author_roles: vec![],
+			author_nick: None,
+			content: "Synthetic response".into(),
+			mentions: vec![],
+			mention_roles: vec![],
+			mention_everyone: false,
+			suppress_notifications: false,
+			edited: false,
+			edited_at: None,
+			revision: 0,
+			nonce: None,
+			reply_to: None,
+			kind: 20,
+			reply_deleted: false,
+			forwarded: false,
+			forward_origin: None,
+			interaction: interaction.map(Box::new),
+			unsupported: false,
+			extra_content: Default::default(),
+			embeds: vec![],
+			embeds_suppressed: false,
+			attachments: vec![],
+		}
+	}
+
+	#[test]
+	fn only_the_invoker_may_delete_an_interaction_response() {
+		assert!(!response(None).invoked_by(Id(2)));
+		let invoked = response(Some(Interaction {
+			user: user(2),
+			command: "sample".into(),
+		}));
+		assert!(invoked.invoked_by(Id(2)));
+		assert!(!invoked.invoked_by(Id(9)));
 	}
 }

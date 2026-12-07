@@ -76,22 +76,49 @@ impl DiscordApi {
 		if channel.0 == 0 || guild.is_some_and(|id| id.0 == 0) {
 			return Err(Failure::Protocol);
 		}
-		let path = guild.map_or_else(
-			|| format!("/channels/{channel}/application-command-index"),
-			|guild| format!("/guilds/{guild}/application-command-index"),
-		);
-		let bytes = self
-			.request_limited(wreq::Method::GET, &path, None, discord_protocol::MAX_WIRE)
-			.await
-			.map_err(|failure| match failure {
-				Failure::Capacity => {
-					Failure::ProtocolAt("Application commands exceed the catalog limit")
+		// Guild channels need both indexes: `/guilds/{id}/...` holds commands from
+		// apps installed *in the guild* (integration type 0), while
+		// `/users/@me/...` holds commands from apps the *account* installed
+		// (integration type 1). Every DM kind only uses the account index.
+		let mut paths = Vec::with_capacity(2);
+		if let Some(guild_id) = guild {
+			paths.push(format!("/guilds/{guild_id}/application-command-index"));
+		}
+		paths.push("/users/@me/application-command-index".to_owned());
+
+		let mut commands = Vec::new();
+		let mut seen = std::collections::BTreeSet::new();
+		for path in paths {
+			let bytes = self
+				.request_limited(wreq::Method::GET, &path, None, discord_protocol::MAX_WIRE)
+				.await
+				.map_err(|failure| match failure {
+					Failure::Capacity => {
+						Failure::ProtocolAt("Application commands exceed the catalog limit")
+					}
+					failure => failure,
+				})?;
+			let decoded = discord_protocol::application_commands::decode(&bytes, guild).map_err(
+				|_| {
+					Failure::ProtocolAt(
+						"Application commands are unsupported or exceed the catalog limit",
+					)
+				},
+			)?;
+			for command in decoded {
+				if seen.insert(command.id) {
+					commands.push(command);
 				}
-				failure => failure,
-			})?;
-		discord_protocol::application_commands::decode(&bytes, guild).map_err(|_| {
-			Failure::ProtocolAt("Application commands are unsupported or exceed the catalog limit")
-		})
+			}
+		}
+		if commands.iter().map(|c| c.bytes()).sum::<usize>()
+			> model::application_commands::MAX_CATALOG_BYTES
+		{
+			return Err(Failure::ProtocolAt(
+				"Application commands exceed the catalog limit",
+			));
+		}
+		Ok(commands)
 	}
 	pub fn interaction_session(
 		&self,
@@ -249,7 +276,7 @@ mod tests {
 				.unwrap();
 			let server =
 				tokio::spawn(async move {
-					for step in 0..3 {
+					for step in 0..4 {
 						let (mut socket, _) = listener.accept().await.unwrap();
 						let mut bytes = Vec::new();
 						let (header_end, length) = loop {
@@ -275,7 +302,7 @@ mod tests {
 						};
 						let headers = std::str::from_utf8(&bytes[..header_end]).unwrap();
 						assert!(headers.contains("SYNTHETIC_SLASH_TOKEN"));
-						if step == 2 {
+						if step == 3 {
 							assert!(headers.starts_with(
 								"GET /guilds/20/application-command-index HTTP/1.1\r\n"
 							));
@@ -291,55 +318,67 @@ mod tests {
 								.unwrap();
 							continue;
 						}
-						let (status, response) = if step == 0 {
-							assert!(headers.starts_with(
-								"GET /guilds/20/application-command-index HTTP/1.1\r\n"
-							));
-							("200 OK", index.as_str())
-						} else {
-							assert!(headers.starts_with("POST /interactions HTTP/1.1\r\n"));
-							let body: Value =
-								serde_json::from_slice(&bytes[header_end..header_end + length])
-									.unwrap();
-							assert_eq!(body["type"], 2);
-							assert_eq!(body["application_id"], "12");
-							assert_eq!(body["guild_id"], "20");
-							assert_eq!(body["channel_id"], "21");
-							assert_eq!(body["session_id"], "synthetic-session");
-							assert_eq!(body["nonce"], "123");
-							assert_eq!(body["data"]["type"], 1);
-							assert_eq!(body["data"]["id"], "10");
-							assert_eq!(body["data"]["version"], "11");
-							assert_eq!(body["data"]["name"], "inspect");
-							assert!(body["data"].get("guild_id").is_none());
-							assert!(body.get("message_id").is_none());
-							assert!(
-								body["data"]["application_command"]
-									.get("application_name")
-									.is_none()
-							);
-							assert!(
-								body["data"]["application_command"]
-									.get("application_icon")
-									.is_none()
-							);
-							for metadata in [
-								"default_member_permissions",
-								"permissions",
-								"application_permissions",
-							] {
-								assert!(
-									body["data"]["application_command"].get(metadata).is_none()
-								);
+						let (status, response) = match step {
+							0 => {
+								assert!(headers.starts_with(
+									"GET /guilds/20/application-command-index HTTP/1.1\r\n"
+								));
+								("200 OK", index.as_str())
 							}
-							assert_eq!(body["data"]["attachments"], json!([]));
-							assert_eq!(
-								body["data"]["options"],
-								json!([{"type":2,"name":"utility","options":[
-							{"type":1,"name":"member","options":[{"type":3,"name":"label","value":"Hello"},
-							{"type":5,"name":"private","value":false},{"type":6,"name":"user","value":"55"}]}]}])
-							);
-							("204 No Content", "")
+							1 => {
+								assert!(headers.starts_with(
+									"GET /users/@me/application-command-index HTTP/1.1\r\n"
+								));
+								(
+									"200 OK",
+									"{\"application_commands\":[],\"applications\":[]}",
+								)
+							}
+							_ => {
+								assert!(headers.starts_with("POST /interactions HTTP/1.1\r\n"));
+								let body: Value =
+									serde_json::from_slice(&bytes[header_end..header_end + length])
+										.unwrap();
+								assert_eq!(body["type"], 2);
+								assert_eq!(body["application_id"], "12");
+								assert_eq!(body["guild_id"], "20");
+								assert_eq!(body["channel_id"], "21");
+								assert_eq!(body["session_id"], "synthetic-session");
+								assert_eq!(body["nonce"], "123");
+								assert_eq!(body["data"]["type"], 1);
+								assert_eq!(body["data"]["id"], "10");
+								assert_eq!(body["data"]["version"], "11");
+								assert_eq!(body["data"]["name"], "inspect");
+								assert!(body["data"].get("guild_id").is_none());
+								assert!(body.get("message_id").is_none());
+								assert!(
+									body["data"]["application_command"]
+										.get("application_name")
+										.is_none()
+								);
+								assert!(
+									body["data"]["application_command"]
+										.get("application_icon")
+										.is_none()
+								);
+								for metadata in [
+									"default_member_permissions",
+									"permissions",
+									"application_permissions",
+								] {
+									assert!(
+										body["data"]["application_command"].get(metadata).is_none()
+									);
+								}
+								assert_eq!(body["data"]["attachments"], json!([]));
+								assert_eq!(
+									body["data"]["options"],
+									json!([{"type":2,"name":"utility","options":[
+								{"type":1,"name":"member","options":[{"type":3,"name":"label","value":"Hello"},
+								{"type":5,"name":"private","value":false},{"type":6,"name":"user","value":"55"}]}]}])
+								);
+								("204 No Content", "")
+							}
 						};
 						socket
 							.write_all(
