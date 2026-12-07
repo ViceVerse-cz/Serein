@@ -4235,6 +4235,7 @@ user-menu-contents-add-note = Добавить заметку
 user-menu-contents-block = Заблокировать
 # Context: contents
 user-menu-contents-close-dm = Закрыть ЛС
+user-menu-contents-remove-from-group = Удалить из группы
 # Context: contents
 user-menu-contents-edit-friend-nickname = Изменить никнейм друга
 # Context: contents

@@ -4096,6 +4096,7 @@ user-menu-contents-add-note = Dodaj notatkę
 user-menu-contents-block = Zablokuj
 # Context: contents
 user-menu-contents-close-dm = Zamknij rozmowę
+user-menu-contents-remove-from-group = Usuń z grupy
 # Context: contents
 user-menu-contents-edit-friend-nickname = Edytuj pseudonim znajomego
 # Context: contents

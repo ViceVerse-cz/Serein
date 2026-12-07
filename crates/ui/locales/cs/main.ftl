@@ -4217,6 +4217,7 @@ user-menu-contents-add-note = Přidat poznámku
 user-menu-contents-block = Blok
 # Context: contents
 user-menu-contents-close-dm = Zavřít DM
+user-menu-contents-remove-from-group = Odebrat ze skupiny
 # Context: contents
 user-menu-contents-edit-friend-nickname = Upravit přezdívku přítele
 # Context: contents
