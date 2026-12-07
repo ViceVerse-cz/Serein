@@ -106,6 +106,8 @@ pub struct AppPreferences {
 	pub hide_ignored_messages: bool,
 	/// Leave server tags out of message headers; older preferences keep them shown.
 	pub hide_chat_server_tags: bool,
+	/// How concealed spoiler images and videos appear in chat; older preferences use blurred previews.
+	pub spoiler_media_style: model::SpoilerMediaStyle,
 	/// Request a conversation's page while the pointer rests on it. Off unless the owner turns
 	/// it on: the official client makes no such requests. A saved value is kept as it is.
 	pub preload_on_hover: bool,
@@ -119,6 +121,9 @@ pub struct AppPreferences {
 	/// Linux: replace the system title bar with Serein's own GTK 4 style header bar.
 	/// On by default, including for saved preferences from before the setting existed.
 	pub custom_title_bar: bool,
+	/// Show the server icon column. On by default, including for saved preferences from
+	/// before the setting existed.
+	pub show_server_list: bool,
 	pub primary_color: Option<[u8; 3]>,
 	pub transparency_blur: bool,
 	pub transparency: u8,
@@ -195,12 +200,14 @@ impl Default for AppPreferences {
 			hide_blocked_messages: false,
 			hide_ignored_messages: false,
 			hide_chat_server_tags: false,
+			spoiler_media_style: model::SpoilerMediaStyle::default(),
 			preload_on_hover: false,
 			auto_idle: true,
 			hide_title_bar: false,
 			message_requests_collapsed: false,
 			hide_window_decorations: false,
 			custom_title_bar: true,
+			show_server_list: true,
 			primary_color: None,
 			transparency_blur: false,
 			transparency: 15,
@@ -2460,10 +2467,32 @@ mod tests {
 			serde_json::from_str(r#"{"voice_noise_suppression":true}"#).unwrap();
 		assert!(legacy.voice_processing.is_none());
 		assert!(legacy.voice_noise_suppression);
+		assert!(
+			legacy.show_server_list,
+			"older preferences keep the server list"
+		);
+		// A shortcut added later takes its default only if the saved profile left it free.
+		let toggle = model::Keybinds::default().toggle_server_list;
+		let saved = |previous: &model::KeyChord| {
+			let json = format!(
+				r#"{{"keybinds":{{"previous_channel":{{"key":"{}","modifiers":{}}}}}}}"#,
+				previous.key, previous.modifiers
+			);
+			serde_json::from_str::<AppPreferences>(&json)
+				.unwrap()
+				.keybinds
+		};
+		let free = saved(&model::Keybinds::default().previous_channel);
+		assert_eq!(free.toggle_server_list, toggle);
+		let taken = saved(&toggle);
+		assert_eq!(taken.previous_channel, toggle, "the saved choice is kept");
+		assert!(taken.toggle_server_list.key.is_empty() && taken.toggle_server_list.modifiers == 0);
+		assert!(taken.is_valid());
 		assert_eq!(legacy.text_sizes, model::TextSizes::default());
 		assert!(!legacy.hide_blocked_messages && !legacy.hide_ignored_messages);
 		// Preferences saved before the chat switch existed keep server tags in messages.
 		assert!(!legacy.hide_chat_server_tags);
+		assert_eq!(legacy.spoiler_media_style, model::SpoilerMediaStyle::Blur);
 		assert!(!legacy.setup_done);
 		// Older preferences leave every plugin's entries where the plugin placed them.
 		assert!(legacy.grouped_plugins.is_empty() && !legacy.plugin_bar_left);
@@ -2537,6 +2566,7 @@ mod tests {
 			},
 			hide_blocked_messages: true,
 			hide_ignored_messages: true,
+			spoiler_media_style: model::SpoilerMediaStyle::Button,
 			voice_noise_suppression: true,
 			voice_processing: Some(model::voice_settings::VoiceProcessing::from_legacy(true)),
 			voice_muted: true,

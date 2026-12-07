@@ -7,8 +7,8 @@ use crate::{
 use model::{
 	Id,
 	onboarding::{
-		AccountGate, COMPLETED_ONBOARDING, Features, Form, GuildGate, MemberGate, Outcome,
-		Submission,
+		AccountGate, BYPASSES_VERIFICATION, COMPLETED_ONBOARDING, Features, Form, GuildGate,
+		MemberGate, Outcome, Submission,
 	},
 };
 use std::collections::BTreeMap;
@@ -117,10 +117,17 @@ impl State {
 	fn gate(&self, guild: Id) -> Option<&Gate> {
 		self.onboarding.gates.get(&guild)
 	}
-	/// Discord's server verification level (unofficial client behaviour): the owner and members
-	/// with any role bypass it. Only known facts block; unknown ones never do.
+	/// Discord's server verification level (unofficial client behaviour): the owner, members
+	/// with any role and members a moderator flagged with `BYPASSES_VERIFICATION` bypass it. Only known facts block; unknown ones never do.
 	pub(crate) fn verification_block(&self, guild: Id, now: i64) -> Option<ComposeBlock> {
 		let gate = self.gate(guild).filter(|g| g.level > 0)?;
+		// A moderator's documented bypass flag lifts the level even without a role.
+		if gate
+			.member
+			.is_some_and(|member| member.flags & BYPASSES_VERIFICATION != 0)
+		{
+			return None;
+		}
 		let user = self.user.as_ref()?.id;
 		let permissions = self.permissions.guilds.get(&guild)?;
 		let member = permissions.member.as_ref()?;

@@ -328,6 +328,7 @@ attachments-open-original-open-original = Открыть оригинал…
 attachments-mark-spoiler = Пометить вложение как спойлер
 attachments-remove-spoiler = Снять пометку спойлера
 attachments-spoiler-label = Спойлер
+attachments-reveal-spoiler-hint = Нажмите, чтобы показать спойлер
 attachments-pending-card-remove-attachment = Удалить вложение
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Полноразмерный просмотр недоступен
@@ -404,7 +405,7 @@ categories-paint-shelf-rule-media-loaded-posts = Медиа · загружен�
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Голосовой канал сервера
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Канал трибуны · не реализовано
+categories-paint-shelf-rule-stage-channel = Канал трибуны
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Текстовый канал
 # Context: paint_shelf_rule
@@ -2342,6 +2343,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Подтвержд�
 reading-chat-reading-settings-hide-image-and-gif-links = Скрывать ссылки на изображения и GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Скрывать отдельные ссылки, когда показано превью их изображения или GIF.
+reading-chat-reading-settings-blur-spoiler-media = Размывать медиа со спойлером
+reading-chat-reading-settings-blur-spoiler-media-description = Показывать изображения и видео со спойлером как размытый предпросмотр вместо кнопки показа.
 reading-chat-reading-settings-hide-blocked-messages = Скрывать сообщения заблокированных пользователей
 reading-chat-reading-settings-hide-blocked-messages-description = По умолчанию сообщения заблокированных пользователей свёрнуты в строку «Заблокированные сообщения». Включите, чтобы полностью убрать эти строки на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
 reading-chat-reading-settings-hide-ignored-messages = Скрывать также сообщения игнорируемых пользователей
@@ -2368,7 +2371,7 @@ reading-chat-reading-settings-compact-message-spacing = Компактные с�
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Имена рядом с сообщениями без аватаров, с более плотными интервалами между сообщениями и разделителями.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Видимые GIF в чате воспроизводятся автоматически.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Видимые GIF в чате воспроизводятся автоматически. Если выключено, GIF воспроизводится при наведении курсора или при открытии.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Ширина списка каналов и разговоров в широких окнах.
 # Context: layout_settings
@@ -2379,6 +2382,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Держ�
 reading-layout-settings-layout = Макет
 # Context: layout_settings
 reading-layout-settings-reset-layout = Сбросить макет
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Столбец значков серверов слева от списка каналов. Сочетание клавиш «Показать/скрыть список серверов» тоже переключает его.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Показывать список серверов
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Показывать участников на серверах
 # Context: layout_settings
@@ -2429,6 +2436,8 @@ screen-show-cancel = Отмена
 screen-show-choose-what-people-in-this-call-can-see = Выберите, что увидят участники этого звонка.
 # Context: show
 screen-show-share-screen = Поделиться экраном
+screen-live-stream-settings = Настройки трансляции
+screen-live-apply = Применить
 # Context: show
 screen-show-share-your-screen = Показать свой экран
 # Context: source_list
@@ -5443,3 +5452,63 @@ timeline-folded-messages-hide =
         [one] Скрыть сообщение
        *[other] Скрыть сообщения
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = В ЭФИРЕ
+# Context: stage
+stage-no-active-instance = Нет активной темы трибуны
+# Context: stage
+stage-topic-placeholder = О чём эта трибуна?
+# Context: stage
+stage-start = Открыть трибуну
+# Context: stage
+stage-edit-topic = Изменить тему
+# Context: stage
+stage-save-topic = Сохранить
+# Context: stage
+stage-end = Закрыть трибуну
+# Context: stage
+stage-confirm-end = Подтвердить закрытие
+# Context: stage
+stage-cancel = Отмена
+# Context: stage
+stage-join = Присоединиться к трибуне
+# Context: stage
+stage-join-hint = Войдите, чтобы слушать. Поднимите руку, чтобы попросить слово.
+# Context: stage
+stage-speakers-count = Выступающие · { $count }
+# Context: stage
+stage-requests-count = Запросы на выступление · { $count }
+# Context: stage
+stage-audience-count = Зрители · { $count }
+# Context: stage
+stage-no-speakers = Выступающих пока нет
+# Context: stage
+stage-no-audience = Слушателей пока нет
+# Context: stage
+stage-raise-hand = Поднять руку
+# Context: stage
+stage-lower-hand = Опустить руку
+# Context: stage
+stage-speak-on-stage = Выступить на трибуне
+# Context: stage
+stage-move-to-audience = Переместить в зрители
+# Context: stage
+stage-invite-to-speak = Пригласить выступить
+# Context: stage
+stage-dismiss-request = Отклонить
+# Context: stage
+stage-leave-quietly = Тихо выйти
+# Context: stage
+stage-requested-badge = Рука поднята
+# Context: stage
+stage-view-channel = Открыть канал трибуны
+# Context: stage
+stage-invited-badge = Приглашён выступить
+# Context: stage
+stage-accept-invite = Принять и выступить
+# Context: stage
+stage-decline-invite = Отклонить
+# Context: stage
+stage-audience-more = Ещё { $count }

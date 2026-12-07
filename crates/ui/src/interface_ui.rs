@@ -58,7 +58,8 @@ fn tint(
 impl MessagingUi {
 	/// The client surface between the title bar and the overlays while a plugin interface is
 	/// active: the tree pane, with the host's call stage or a conversation beside it when the
-	/// plugin asked for one. Stands in for the navigation, conversation and member panes.
+	/// plugin asked for one, or the Friends page in place of both while the Friends control is
+	/// on. Stands in for the navigation, conversation and member panes.
 	pub(super) fn show_plugin_interface(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -69,6 +70,12 @@ impl MessagingUi {
 		// The member pane is replaced too, so its subscription closes as when the pane hides.
 		if state.members.is_some() {
 			commands.push(state.close_members());
+		}
+		if self.interface_home {
+			self.interface_friends_pane(ui, state, commands, interface);
+			// A call stage in its conversation raises watch requests too, applied after it.
+			self.apply_stream_preview_watch(state, commands);
+			return;
 		}
 		let pane = egui::Frame::new()
 			.fill(design::section_surface(
@@ -94,15 +101,8 @@ impl MessagingUi {
 				.show(ui, |ui| {
 					self.plugin_interface_pane(ui, state, commands, interface)
 				});
-			let frame = egui::Frame::new()
-				.fill(design::section_surface(
-					ui,
-					design::window_palette(ui).chat,
-					design::ImageSection::MessageList,
-				))
-				.inner_margin(0);
 			egui::CentralPanel::default()
-				.frame(frame)
+				.frame(window_frame(ui))
 				.show(ui, |ui| match window {
 					extensions::InterfaceWindow::Call => self.interface_call(ui, state, commands),
 					extensions::InterfaceWindow::Chat { .. } => {
@@ -116,6 +116,49 @@ impl MessagingUi {
 		}
 		// The stage raises watch requests that apply after the panes, as beside the channel list.
 		self.apply_stream_preview_watch(state, commands);
+	}
+
+	/// The Friends control's pane in place of the tree and window: the client's own Friends
+	/// page, full width, since the plugin's slim window leaves no room for a tree beside it.
+	/// A friend opened there selects its direct message, which then shows in the same pane. A
+	/// server voice channel shows its stage, with the call's controls, while its call is in
+	/// progress (a friend's profile Join), and its text otherwise (a followed chat link). The
+	/// control row stays, so the toggle and the call controls remain reachable.
+	fn interface_friends_pane(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		commands: &mut Vec<Command>,
+		interface: &PluginInterface,
+	) {
+		self.interface_control_row(ui, state, commands, interface);
+		egui::CentralPanel::default()
+			.frame(window_frame(ui))
+			.show(ui, |ui| {
+				// As above the usual Friends page and conversations: the incoming-call banner,
+				// and an open DM's call stage with its camera, screen and hang-up controls.
+				let ringing = state.voice.incoming;
+				self.call_bar(ui, state, commands, None);
+				// A call answered here opens its conversation once it starts, so its stage, with
+				// the call's controls, shows: the plugin's own row may carry none.
+				if let Some(channel) = ringing {
+					self.open_once_started(state, None, channel, commands);
+				}
+				// The server voice channel of the call in progress shows its stage: the plugin's
+				// own row may carry no call controls. Its text stays for any other.
+				let call = state.voice.active.as_ref().map(|call| call.channel);
+				match state.selected {
+					None => self.friends_page(ui, state, commands),
+					Some(channel)
+						if call == Some(channel)
+							&& state.can_view(channel)
+							&& state.channel(channel).is_some_and(|known| known.kind == 2) =>
+					{
+						self.voice_channel(ui, state, channel, commands);
+					}
+					Some(_) => self.interface_conversation(ui, state, commands),
+				}
+			});
 	}
 
 	/// Opens the chat window's channel through the usual selection path, once per requested
@@ -184,6 +227,17 @@ impl MessagingUi {
 		if chat.is_none() || self.interface_chat != chat {
 			return;
 		}
+		self.interface_conversation(ui, state, commands);
+	}
+
+	/// The selected conversation as in the usual layout; nothing for an inaccessible or
+	/// non-text selection.
+	fn interface_conversation(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		commands: &mut Vec<Command>,
+	) {
 		let Some(channel) = state.selected.filter(|channel| {
 			state.can_view(*channel)
 				&& state
@@ -203,22 +257,33 @@ impl MessagingUi {
 		commands: &mut Vec<Command>,
 		interface: &PluginInterface,
 	) {
+		self.interface_control_row(ui, state, commands, interface);
+		self.interface_tree(ui, state, interface);
+		// A double-clicked native join row runs the channel list's own join path.
+		self.apply_voice_join(state, commands);
+	}
+
+	/// The bottom control row: the plugin's dock, then its native controls at the right.
+	fn interface_control_row(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		commands: &mut Vec<Command>,
+		interface: &PluginInterface,
+	) {
 		egui::Panel::bottom("plugin-interface-controls")
 			.show_separator_line(!design::has_window_background(ui))
 			.frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 4)))
 			.show(ui, |ui| {
 				self.interface_controls(ui, state, commands, interface)
 			});
-		self.interface_tree(ui, state, interface);
-		// A double-clicked native join row runs the channel list's own join path.
-		self.apply_voice_join(state, commands);
 	}
 
 	/// The plugin's chosen native controls, left to right, at the right of the bottom row:
-	/// the account card's own buttons, sending the same commands. Settings is appended when
-	/// missing, so the user can always reach the extension settings and turn the plugin off;
-	/// Disconnect shows only during a call. Every control is as tall as Settings, so the row
-	/// keeps its height whatever the plugin lists.
+	/// the account card's own buttons, sending the same commands, and the Friends toggle.
+	/// Settings is appended when missing, so the user can always reach the extension settings
+	/// and turn the plugin off; Disconnect shows only during a call. Every control is as tall
+	/// as Settings, so the row keeps its height whatever the plugin lists.
 	fn interface_controls(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -262,10 +327,28 @@ impl MessagingUi {
 						self.mute_toggle_with_settings(ui, state, commands, false)
 					}
 					InterfaceControl::Disconnect => self.interface_disconnect(ui, state, commands),
+					InterfaceControl::Friends => self.interface_friends(ui, state),
 				}
 			}
 			self.interface_dock(ui, state, interface);
 		});
+	}
+
+	/// The Friends control: toggles the client's own Friends page in place of the plugin's
+	/// tree and window, opening it as the rail's Friends button does, so the title bar and
+	/// pane agree with the page.
+	fn interface_friends(&mut self, ui: &mut egui::Ui, state: &mut State) {
+		let label = crate::i18n::translate("friends");
+		if !icons::toggle(ui, icons::Icon::People, 32.0, self.interface_home, &label).clicked() {
+			return;
+		}
+		self.interface_home = !self.interface_home;
+		if self.interface_home {
+			state.open_home();
+			self.guild = None;
+			// Home deselected the plugin's chat, so its window reopens it once the page closes.
+			self.interface_chat = None;
+		}
 	}
 
 	/// The account card's hang-up button for the active call, or its dismiss button once the
@@ -525,6 +608,17 @@ impl MessagingUi {
 	}
 }
 
+/// The surface behind the native window: the conversation pane's own.
+fn window_frame(ui: &egui::Ui) -> egui::Frame {
+	egui::Frame::new()
+		.fill(design::section_surface(
+			ui,
+			design::window_palette(ui).chat,
+			design::ImageSection::MessageList,
+		))
+		.inner_margin(0)
+}
+
 /// The loaded, viewable voice channel a row's native join names, if any.
 fn native_join<'a>(
 	state: &'a State,
@@ -536,7 +630,7 @@ fn native_join<'a>(
 	let channel = Id(channel_id.parse().ok()?);
 	state
 		.channel(channel)
-		.filter(|known| known.kind == 2 && state.can_view(channel))
+		.filter(|known| known.is_guild_voice() && state.can_view(channel))
 }
 
 /// A tree row's egui id. Actionable rows are keyed by plugin and row id, so focus stays on
@@ -1565,5 +1659,176 @@ mod tests {
 			"no chat without a window: {texts:?}"
 		);
 		assert!(shown(&texts, "Room"), "tree listed: {texts:?}");
+	}
+
+	/// The Friends control swaps the plugin's tree and window for the client's own Friends
+	/// page and back, keeping the native call bar: an incoming call answered there opens its
+	/// conversation, whose stage carries the call's controls, and a server voice channel joined
+	/// from a friend's profile shows its stage, while one a chat link opens outside its call
+	/// keeps its text. A direct message opened there stays while the plugin restates the same
+	/// window, and closing the page reopens the plugin's chat. A switched window or a dropped
+	/// control closes the page, and the chat reopens even when the control goes away before
+	/// the page has drawn once.
+	#[test]
+	fn friends_control_swaps_the_layout_for_the_friends_page() {
+		use extensions::{InterfaceControl, InterfaceWindow};
+		let mut state = one_server();
+		let mut dm = channel(40, 1, "Robin");
+		dm.guild = None;
+		dm.recipients = vec![user(2, "Robin")];
+		state.channels.push(dm);
+		state
+			.permissions
+			.replace(test_support::permission_snapshot(&state))
+			.unwrap();
+		state.invalidate_navigation();
+		let chat = || {
+			Some(InterfaceWindow::Chat {
+				channel_id: "20".into(),
+			})
+		};
+		let layout = |window, controls| {
+			let mut layout = interface(vec![node("channel:30", "Lobby")], window);
+			layout.tree.controls = controls;
+			Some(layout)
+		};
+		let friends = crate::i18n::translate("friends");
+		let page = crate::i18n::translate("friends-add");
+		let plugin_chat = crate::i18n::translate_args(
+			"composer-placeholder-channel",
+			&[("channel", "plans-and-notes")],
+		);
+		let direct =
+			crate::i18n::translate_args("composer-placeholder-direct", &[("name", "Robin")]);
+		let shown = |texts: &[(String, egui::Pos2)], needle: &str| {
+			texts.iter().any(|(text, _)| text.contains(needle))
+		};
+		// Clicks the control with that accessible name; the click frame is the last one drawn.
+		let click = |client: &mut Client, state: &mut State, label: &str| {
+			let (_, names) = client.frame(state, vec![]);
+			let pos = names
+				.iter()
+				.find(|(name, _)| name == label)
+				.map(|(_, bounds)| bounds.center())
+				.unwrap_or_else(|| panic!("{label} control: {names:?}"));
+			client.frame(state, vec![egui::Event::PointerMoved(pos)]);
+			for pressed in [true, false] {
+				client.frame(
+					state,
+					vec![egui::Event::PointerButton {
+						pos,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					}],
+				);
+			}
+		};
+		let toggle = |client: &mut Client, state: &mut State| click(client, state, &friends);
+		let mut client = Client::new(layout(chat(), vec![InterfaceControl::Friends]));
+		client.frame(&mut state, vec![]);
+		toggle(&mut client, &mut state);
+		client.frame(&mut state, vec![]);
+		let (texts, _) = client.frame(&mut state, vec![]);
+		assert!(shown(&texts, &page), "the Friends page shows: {texts:?}");
+		assert!(!shown(&texts, "Lobby"), "the tree gives way: {texts:?}");
+		assert!(
+			!shown(&texts, &plugin_chat),
+			"and so does the plugin's chat: {texts:?}"
+		);
+		// An incoming call shows on the page; answering it opens the call's conversation.
+		state.demo = false;
+		state.auth = client_core::auth::AuthState::Authenticated;
+		state.gateway_connected = true;
+		client.view.voice_available = true;
+		state.voice.incoming = Some(Id(40));
+		click(&mut client, &mut state, "Answer");
+		assert_eq!(
+			state.voice.active.as_ref().map(|call| call.channel),
+			Some(Id(40)),
+			"the call is answered"
+		);
+		assert_eq!(state.selected, Some(Id(40)), "its conversation opens");
+		let hang_up = crate::i18n::translate("voice-call-controls-disconnect");
+		let (_, names) = client.frame(&mut state, vec![]);
+		assert!(
+			names.iter().any(|(name, _)| *name == hang_up),
+			"its stage offers the call's controls: {names:?}"
+		);
+		state.voice.active = None;
+		// A friend's profile Join of a server voice channel shows that channel's stage.
+		let mut joined = Vec::new();
+		client
+			.view
+			.join_from_profile(&mut state, Id(10), Id(30), &mut joined)
+			.unwrap();
+		assert_eq!(state.selected, Some(Id(30)), "the joined channel opens");
+		let (_, names) = client.frame(&mut state, vec![]);
+		assert!(
+			names.iter().any(|(name, _)| *name == hang_up),
+			"its stage offers the call's controls: {names:?}"
+		);
+		// Outside its call, the voice channel a chat link in a DM opens keeps its text.
+		state.voice.active = None;
+		let _ = state.select(Id(40));
+		let _ = state.open_chat_link(Some(Id(10)), Id(30), None).unwrap();
+		assert_eq!(state.selected, Some(Id(30)), "the link opens the channel");
+		let (texts, _) = client.frame(&mut state, vec![]);
+		let voice_chat =
+			crate::i18n::translate_args("composer-placeholder-channel", &[("channel", "Lobby")]);
+		assert!(shown(&texts, &voice_chat), "its text shows: {texts:?}");
+		state.demo = true;
+		// A direct message opened there stays while the plugin restates the same window.
+		let _ = state.select(Id(40));
+		let mut restated = layout(chat(), vec![InterfaceControl::Friends]).unwrap();
+		restated.tree.nodes.push(node("channel:31", "Stage"));
+		client.view.set_plugin_interface(Some(restated));
+		client.frame(&mut state, vec![]);
+		let (texts, _) = client.frame(&mut state, vec![]);
+		assert_eq!(state.selected, Some(Id(40)), "the direct message stays");
+		assert!(
+			shown(&texts, &direct),
+			"the direct message shows: {texts:?}"
+		);
+		// Closing the page brings the tree back and reopens the plugin's chat.
+		toggle(&mut client, &mut state);
+		client.frame(&mut state, vec![]);
+		let (texts, _) = client.frame(&mut state, vec![]);
+		assert_eq!(state.selected, Some(Id(20)), "the plugin's chat reopens");
+		assert!(
+			shown(&texts, &plugin_chat),
+			"the plugin's chat shows: {texts:?}"
+		);
+		assert!(shown(&texts, "Stage"), "the tree is back: {texts:?}");
+		// A plugin that switches its window takes the pane back.
+		toggle(&mut client, &mut state);
+		client
+			.view
+			.set_plugin_interface(layout(None, vec![InterfaceControl::Friends]));
+		client.frame(&mut state, vec![]);
+		let (texts, _) = client.frame(&mut state, vec![]);
+		assert!(
+			!shown(&texts, &page),
+			"the window closed the page: {texts:?}"
+		);
+		assert!(shown(&texts, "Lobby"), "the tree returns: {texts:?}");
+		// An interface that drops the control closes the page too, even before it has drawn,
+		// and the chat window reopens the plugin's chat.
+		client
+			.view
+			.set_plugin_interface(layout(chat(), vec![InterfaceControl::Friends]));
+		toggle(&mut client, &mut state);
+		client.view.set_plugin_interface(layout(chat(), Vec::new()));
+		client.frame(&mut state, vec![]);
+		let (texts, _) = client.frame(&mut state, vec![]);
+		assert!(
+			!shown(&texts, &page),
+			"the dropped control closed the page: {texts:?}"
+		);
+		assert_eq!(state.selected, Some(Id(20)), "the plugin's chat reopens");
+		assert!(
+			shown(&texts, &plugin_chat),
+			"the plugin's chat shows: {texts:?}"
+		);
 	}
 }

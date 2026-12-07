@@ -1,5 +1,17 @@
 # Discord compatibility — checked 2026-09-10
 
+## Stage channels (December 5, 2026)
+
+**Documented Discord APIs only; live Discord Stage sessions remain unverified (verified with offline synthetic fixtures, bounded protocol/core tests, and mock HTTP/Gateway servers only).**
+
+- **Channels and navigation.** Guild Stage channels (`type == 13`, `GUILD_STAGE_VOICE`) are admitted alongside regular voice channels (`type == 2`) in Gateway call allowlists (`calls.allowed`), channel navigation, quick switcher, moderation move targets, and text-in-voice chat (`supports_text()`). Stage channels are excluded from guild AFK channel selectors.
+- **Stage instances and Gateway state.** Serein handles `stage_instances` snapshots during `READY` and `GUILD_CREATE` as well as incremental `STAGE_INSTANCE_CREATE`, `STAGE_INSTANCE_UPDATE`, and `STAGE_INSTANCE_DELETE` dispatches. Retained instances are scoped to admitted visible guild Stage channels and bounded to `MAX_STAGE_INSTANCES` (256 entries), `MAX_STAGE_INSTANCES_BYTES` (64 KiB), and non-empty single-line topics up to `MAX_STAGE_TOPIC_CHARS` (120 characters). `VoiceStateDto` separates `mute` (`server_muted`) from Stage audience `suppress` (`suppressed`) and decodes `request_to_speak_timestamp` (`request_to_speak`), retaining up to `MAX_STAGE_PARTICIPANTS` (512) participants per active Stage call while prioritizing speakers, the local user, and active hand-raises.
+- **REST controls and suppression safety.** Documented Stage REST writes run single-shot without automatic write retries:
+  - `PATCH /guilds/{guild}/voice-states/@me`: raises or lowers the local user's hand (`request_to_speak_timestamp` formatted as RFC 3339 or `null`), accepts a pending speaker invitation by clearing `request_to_speak_timestamp: null` while unsuppressed (unverified on live user accounts), declines a pending invitation or steps down to Audience (`suppress: true`), and allows users with `MUTE_MEMBERS` to move themselves onto Stage (`suppress: false`).
+  - `PATCH /guilds/{guild}/voice-states/{user}`: lets users with `MUTE_MEMBERS` invite listeners to speak (`suppress: false`), move speakers to Audience (`suppress: true`), or dismiss hand-raises / invitations.
+  - `POST /stage-instances`, `PATCH /stage-instances/{channel}`, and `DELETE /stage-instances/{channel}`: Stage Moderator (`VIEW_CHANNEL`, `MANAGE_CHANNELS`, `MUTE_MEMBERS`, `MOVE_MEMBERS`) controls to start (`privacy_level: 2`), update topic, and end live Stages.
+- **Audio/video enforcement.** Joining a Stage starts suppressed in the audience while keeping the user's mute preference separate from suppression. While listen-only (`suppressed == true` or a pending invitation `suppressed == false && request_to_speak == true`), `can_speak`, `can_camera`, `has_stream_access`, and desktop `microphone_muted` strictly block microphone transmission, camera activation, and screen sharing; returning to Audience immediately turns local camera off.
+
 ## Saved startup copy (December 4, 2026)
 
 **Unofficial; recorded official-client traffic and offline checks only. Serein has not been
@@ -349,6 +361,12 @@ A gifv embed with an allowed MP4, MOV, or M4V URL fetches that file and plays th
 A WebM URL stays on the poster or GIF path, because this decoder does not read WebM.
 If the clip does not decode to at least two frames, the embed falls back to its GIF or poster.
 Live acceptance of the proxy query is unverified.
+
+With Animate GIFs off, a picture shows the same still as before and plays like the official client's
+"Automatically play GIFs" off state: while the pointer rests on it in a focused window, and while it
+is open in the viewer, the animated rendition (or the gifv clip) is requested beside the still and
+replaces it once frames arrive. Moving away shows the still again; unplayed frames are released after
+five seconds, and a request the pointer left behind is cancelled after three frames.
 
 ## Slash commands - September 22, 2026
 
@@ -3150,12 +3168,36 @@ pass exercised the picker but not live group creation.
 A link whose page answers with a clip arrives as a video embed that carries the clip and no poster
 image; the reported kkinstagram.com reels are one example, and Discord draws the clip itself there.
 Such a card now paints the clip in its own media area, using the clip's first frame when animation is
-off, instead of showing the video hint on an otherwise empty card. Playback still opens in the browser.
+off, instead of showing the video hint on an otherwise empty card. Without a proxied clip, playback
+still opens in the browser; with one, the card plays it inline (next section).
 
 The clip's own host is normally not a source this client fetches. When the payload carries Discord's
 media proxy beside the clip, that proxied URL is the one requested, and the still is decoded from the
 clip instead of asking the image proxy for a webp of a video. Issue #820 supplied screenshots and the
 offline embeds preview, not a live payload, so that link's exact wire shape stays unverified.
+
+## Inline playback of link-embed videos — November 27, 2026
+
+A link embed whose [`video`](https://docs.discord.com/developers/resources/message#embed-object-embed-video-structure)
+carries a `proxy_url` naming an MP4, MOV, M4V, WebM or MKV file (for example a Reddit
+`packaged-media.redd.it` MP4) now plays in the card's inline player instead of offering only
+"Open video…".
+The player requests only that Discord media-proxy URL (`images-ext-*.discordapp.net/external/…`, or
+`media.discordapp.net/attachments/…`), never the third-party origin, with the same credential-free,
+redirect-free range reader as attachments. Embeds carry no byte size, so the first range response's
+`Content-Range` total supplies it, bounded by the existing 100 MiB preview limit; later ranges must
+report the same total. A server that ignores ranges plays only a file within one 256 KiB chunk.
+GIF videos (`gifv`) keep their looping preview, and hosted players (YouTube and similar) or proxied
+paths without a video extension keep the browser link. Idle stages decode a first-frame poster as
+attachments do. Embed videos have no Download action; their "Open original…" replaces the card's
+"Open video…" link and opens the same target, the embed's link or else the video's own URL, through
+the link confirmation. Range support on Discord's external media proxy is unverified: checks
+used synthetic embeds and a loopback server, not a live payload. Reddit's MP4s may be fragmented;
+the macOS demuxer rejects fragmented MP4, so such clips may fail there while Windows and Linux hand
+them to the system decoders (unverified on a real Reddit file).
+
+Search results keep the preview and the "Open video…" link: a result page is a snapshot that edits
+and deletions in other channels do not refresh, so it does not play these videos.
 
 ## SoundCloud link embeds — November 27, 2026
 
