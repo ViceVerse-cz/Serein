@@ -12,6 +12,8 @@ fn participant(user: Id) -> voice::Participant {
 		server_deafened: false,
 		video: false,
 		streaming: false,
+		suppressed: false,
+		request_to_speak: false,
 	}
 }
 
@@ -138,7 +140,15 @@ fn main() {
 			user: Id(900),
 		},
 	});
-	assert!(state.voice.active.as_ref().unwrap().watching.is_none());
+	assert!(
+		state
+			.voice
+			.active
+			.as_ref()
+			.unwrap()
+			.primary_watched_stream()
+			.is_none()
+	);
 	assert!(
 		!state
 			.voice

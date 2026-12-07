@@ -11,6 +11,7 @@ fn state() -> State {
 		selected: Some(Id(10)),
 		channels: vec![model::Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(10),
 			guild: None,
@@ -180,6 +181,55 @@ fn click(
 		);
 	}
 	commands
+}
+
+#[test]
+fn server_list_shortcut_works_while_typing_and_keeps_the_saved_width() {
+	let ctx = egui::Context::default();
+	let mut state = state();
+	let mut view = MessagingUi::default();
+	let toggle = key(
+		egui::Key::S,
+		egui::Modifiers {
+			shift: !cfg!(target_os = "macos"),
+			alt: cfg!(target_os = "macos"),
+			..primary()
+		},
+	);
+	// Hiding the rail widens the list by the rail's width, but the saved width stays the same.
+	for saved in [240, 190] {
+		view.reading_preferences.sidebar_width = saved;
+		for _ in 0..3 {
+			frame(&ctx, &mut view, &mut state, vec![], false, false);
+		}
+		frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![egui::Event::Text("Draft".into())],
+			false,
+			false,
+		);
+		for hidden in [true, false] {
+			frame(
+				&ctx,
+				&mut view,
+				&mut state,
+				vec![toggle.clone()],
+				false,
+				false,
+			);
+			assert_eq!(view.hide_server_list, hidden);
+			for _ in 0..3 {
+				frame(&ctx, &mut view, &mut state, vec![], false, false);
+			}
+			assert_eq!(
+				view.reading_preferences.sidebar_width, saved,
+				"showing or hiding the rail never rewrites the saved width"
+			);
+		}
+		assert_eq!(state.drafts.remove(&Id(10)).as_deref(), Some("Draft"));
+	}
 }
 
 #[test]
@@ -519,8 +569,15 @@ fn result_context_menu_copies_and_offers_plugin_message_actions() {
 	page(&mut state, 1);
 	let plugin = crate::extensions_ui::MenuAction {
 		plugin: "synthetic.words".into(),
+		plugin_name: "Synthetic".into(),
 		action: "count".into(),
-		label: "Synthetic · Count words".into(),
+		label: "Count words".into(),
+		icon: None,
+		slot: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	};
 	view.search.extension_actions = std::sync::Arc::new(vec![plugin.clone()]);
 	let mut labels = Vec::new();
@@ -588,6 +645,22 @@ fn result_context_menu_copies_and_offers_plugin_message_actions() {
 	let mut events = vec![egui::Event::PointerMoved(submenu)];
 	events.extend(press(egui::PointerButton::Primary, submenu));
 	let mut labels = pane_frame(&ctx, &mut view, &mut state, events).0;
+	// Grouped plugins sit under their own name inside "Extensions".
+	for _ in 0..3 {
+		if labels.iter().any(|(text, _)| *text == plugin.plugin_name) {
+			break;
+		}
+		labels = pane_frame(&ctx, &mut view, &mut state, vec![]).0;
+	}
+	let group = labels
+		.iter()
+		.find(|(text, _)| *text == plugin.plugin_name)
+		.expect("plugin listed by name")
+		.1
+		.center();
+	let mut events = vec![egui::Event::PointerMoved(group)];
+	events.extend(press(egui::PointerButton::Primary, group));
+	labels = pane_frame(&ctx, &mut view, &mut state, events).0;
 	for _ in 0..3 {
 		if labels.iter().any(|(text, _)| *text == plugin.label) {
 			break;
@@ -655,8 +728,15 @@ fn result_menu_withholds_text_actions_for_the_preview_notice() {
 	page_with(&mut state, 1, model::PREVIEW_LIMIT_NOTICE);
 	view.search.extension_actions = std::sync::Arc::new(vec![crate::extensions_ui::MenuAction {
 		plugin: "synthetic.words".into(),
+		plugin_name: "Synthetic".into(),
 		action: "count".into(),
-		label: "Synthetic · Count words".into(),
+		label: "Count words".into(),
+		icon: None,
+		slot: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
 	}]);
 	let mut labels = Vec::new();
 	for _ in 0..3 {

@@ -30,8 +30,92 @@ const HELD: usize = 4;
 const ATTEMPTS: usize = 8;
 const FADE: Duration = Duration::from_millis(150);
 const DIM: f32 = 48.0;
+const SPOILER_BLUR_EDGE: usize = 24;
 // Keep recent scroll-back cheap without retaining a day's inline image textures.
 const IDLE_TEXTURES: Duration = Duration::from_secs(60);
+
+/// Downscales an image to a tiny bounded grid and runs two separable box-blur passes so
+/// GPU bilinear filtering presents a smooth, unrecognizable blurred spoiler preview.
+pub(crate) fn blur_for_spoiler(image: &ColorImage) -> ColorImage {
+	let [src_w, src_h] = image.resolution();
+	if src_w == 0 || src_h == 0 {
+		return ColorImage::filled([1, 1], Color32::TRANSPARENT);
+	}
+	let (dst_w, dst_h) = fit_edge(src_w as u32, src_h as u32, SPOILER_BLUR_EDGE as u32);
+	let (dst_w, dst_h) = (dst_w as usize, dst_h as usize);
+	let src = image.pixels();
+	let mut pixels = vec![Color32::TRANSPARENT; dst_w * dst_h];
+	for y in 0..dst_h {
+		let y0 = y * src_h / dst_h;
+		let y1 = ((y + 1) * src_h / dst_h).max(y0 + 1).min(src_h);
+		for x in 0..dst_w {
+			let x0 = x * src_w / dst_w;
+			let x1 = ((x + 1) * src_w / dst_w).max(x0 + 1).min(src_w);
+			let (mut r, mut g, mut b, mut a, mut count) = (0u64, 0u64, 0u64, 0u64, 0u64);
+			for sy in y0..y1 {
+				let row = sy * src_w;
+				for sx in x0..x1 {
+					let [pr, pg, pb, pa] = src[row + sx].to_array();
+					r += u64::from(pr);
+					g += u64::from(pg);
+					b += u64::from(pb);
+					a += u64::from(pa);
+					count += 1;
+				}
+			}
+			let count = count.max(1);
+			pixels[y * dst_w + x] = Color32::from_rgba_premultiplied(
+				(r / count) as u8,
+				(g / count) as u8,
+				(b / count) as u8,
+				(a / count) as u8,
+			);
+		}
+	}
+	let mut scratch = vec![Color32::TRANSPARENT; dst_w * dst_h];
+	for _ in 0..2 {
+		for y in 0..dst_h {
+			let row = y * dst_w;
+			for x in 0..dst_w {
+				let (mut r, mut g, mut b, mut a) = (0u32, 0u32, 0u32, 0u32);
+				for dx in -2isize..=2 {
+					let sx = (x as isize + dx).clamp(0, dst_w as isize - 1) as usize;
+					let [pr, pg, pb, pa] = pixels[row + sx].to_array();
+					r += u32::from(pr);
+					g += u32::from(pg);
+					b += u32::from(pb);
+					a += u32::from(pa);
+				}
+				scratch[row + x] = Color32::from_rgba_premultiplied(
+					(r / 5) as u8,
+					(g / 5) as u8,
+					(b / 5) as u8,
+					(a / 5) as u8,
+				);
+			}
+		}
+		for y in 0..dst_h {
+			for x in 0..dst_w {
+				let (mut r, mut g, mut b, mut a) = (0u32, 0u32, 0u32, 0u32);
+				for dy in -2isize..=2 {
+					let sy = (y as isize + dy).clamp(0, dst_h as isize - 1) as usize;
+					let [pr, pg, pb, pa] = scratch[sy * dst_w + x].to_array();
+					r += u32::from(pr);
+					g += u32::from(pg);
+					b += u32::from(pb);
+					a += u32::from(pa);
+				}
+				pixels[y * dst_w + x] = Color32::from_rgba_premultiplied(
+					(r / 5) as u8,
+					(g / 5) as u8,
+					(b / 5) as u8,
+					(a / 5) as u8,
+				);
+			}
+		}
+	}
+	ColorImage::new([dst_w, dst_h], pixels)
+}
 
 /// Scale `width`×`height` so the longer side is at most `edge`, never upscaling.
 pub fn fit_edge(width: u32, height: u32, edge: u32) -> (u32, u32) {
@@ -344,6 +428,10 @@ struct Slot {
 	/// The decoded media had more than one frame, so it is a clip even when no frames
 	/// are held right now. Kept across animation toggles, unlike `learned`.
 	animated: bool,
+	/// Whether a spoiler preview has asked for a tiny blurred texture of this source.
+	wants_blur: bool,
+	/// Tiny (<=24px) blurred texture painted for concealed spoiler images without ThumbHash.
+	blurred: Option<TextureHandle>,
 	used: u64,
 }
 
@@ -610,6 +698,14 @@ impl MediaLibrary {
 		freed
 	}
 
+	pub(super) fn cancel_pending(&mut self, rendition: Rendition) {
+		if let Some(slot) = self.slots.get_mut(&rendition.source)
+			&& slot.pending(rendition.motion, rendition.size)
+		{
+			slot.forget(rendition.motion, rendition.size);
+		}
+	}
+
 	pub(super) fn accept_still(
 		&mut self,
 		ctx: &egui::Context,
@@ -650,6 +746,14 @@ impl MediaLibrary {
 		};
 		if motion == Motion::Still {
 			slot.forget(motion, size);
+		}
+		if slot.wants_blur && slot.blurred.is_none() {
+			slot.blurred = Some(ctx.load_texture(
+				"spoiler-blur",
+				blur_for_spoiler(&image),
+				egui::TextureOptions::LINEAR,
+			));
+			slot.wants_blur = false;
 		}
 		let texture = ctx.load_texture("service-image", image, egui::TextureOptions::LINEAR);
 		self.clock += 1;
@@ -1011,6 +1115,11 @@ fn fetchable_clip(url: &str) -> bool {
 		|| model::valid_gif_video_source(url)
 }
 
+/// Service dimensions of `media`, when it reports both.
+fn native_size(media: &model::EmbedMedia) -> Option<[u32; 2]> {
+	(media.width > 0 && media.height > 0).then(|| [media.width.min(16384), media.height.min(16384)])
+}
+
 fn pick(media: &model::EmbedMedia, animate: bool) -> Option<(&str, bool)> {
 	fn path(url: &str) -> &str {
 		url.split('?').next().unwrap_or(url)
@@ -1268,7 +1377,7 @@ impl Avatars {
 			..Default::default()
 		};
 		!matches!(
-			self.paint_media(ui, &media, rect, native, demo, Surface::Tile),
+			self.paint_media(ui, &media, None, rect, native, demo, Surface::Tile),
 			Quality::Placeholder { .. }
 		)
 	}
@@ -1318,7 +1427,71 @@ impl Avatars {
 		demo: bool,
 		surface: Surface,
 	) -> Shown {
+		self.show_media_with(ui, media, None, max_size, demo, surface)
+	}
+
+	/// Like `show_media`, with `motion` naming separate media that plays the same picture,
+	/// such as a GIF embed's clip behind its poster. With Animate GIFs off, a hovered or
+	/// opened picture plays from `motion` (or from `media` itself when `None`).
+	pub(crate) fn show_media_with(
+		&mut self,
+		ui: &mut egui::Ui,
+		media: &model::EmbedMedia,
+		motion: Option<&model::EmbedMedia>,
+		max_size: egui::Vec2,
+		demo: bool,
+		surface: Surface,
+	) -> Shown {
 		let viewer = surface == Surface::Viewer;
+		let bound = surface.point_limit();
+		let max_size = egui::vec2(
+			max_size.x.min(ui.available_width()).clamp(1.0, bound),
+			max_size.y.clamp(1.0, bound),
+		);
+		let native = native_size(media);
+		let original = self
+			.media_dimensions(media)
+			.map_or(egui::vec2(320.0, 180.0), |[width, height]| {
+				egui::vec2(width as f32, height as f32)
+			});
+		let scale = (max_size.x / original.x).min(max_size.y / original.y).min(
+			if surface.allows_upscale() || native.is_none() {
+				f32::INFINITY
+			} else {
+				1.0
+			},
+		);
+		let size = if surface.covers() {
+			max_size
+		} else {
+			(original * scale).max(egui::vec2(1.0, 1.0))
+		};
+		let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+		let quality = if ui.is_rect_visible(rect) {
+			self.paint_media(ui, media, motion, rect, native, demo, surface)
+		} else {
+			Quality::Placeholder { failed: false }
+		};
+		let label = if viewer && quality == Quality::Upgrading {
+			"Embedded image, loading full quality"
+		} else {
+			"Embedded image"
+		};
+		response
+			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, ui.is_enabled(), label));
+		Shown { response, quality }
+	}
+
+	/// Renders a concealed spoiler image at its normal inline size using a blurred preview
+	/// (ThumbHash when present, otherwise a tiny blurred still) and a click-to-reveal overlay.
+	pub(crate) fn show_spoiler_media(
+		&mut self,
+		ui: &mut egui::Ui,
+		media: &model::EmbedMedia,
+		max_size: egui::Vec2,
+		demo: bool,
+		surface: Surface,
+	) -> egui::Response {
 		let bound = surface.point_limit();
 		let max_size = egui::vec2(
 			max_size.x.min(ui.available_width()).clamp(1.0, bound),
@@ -1343,26 +1516,104 @@ impl Avatars {
 		} else {
 			(original * scale).max(egui::vec2(1.0, 1.0))
 		};
-		let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-		let quality = if ui.is_rect_visible(rect) {
-			self.paint_media(ui, media, rect, native, demo, surface)
-		} else {
-			Quality::Placeholder { failed: false }
-		};
-		let label = if viewer && quality == Quality::Upgrading {
-			"Embedded image, loading full quality"
-		} else {
-			"Embedded image"
-		};
+		let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+		if ui.is_rect_visible(rect) {
+			let cover = surface.covers();
+			let radius = if cover { 8 } else { 5 };
+			let painted = self.paint_placeholder(ui, &media.placeholder, rect, radius, cover)
+				|| self.paint_blurred_source(ui, media, rect, native, radius, cover, demo);
+			if !painted {
+				let colors = crate::design::palette(ui);
+				ui.painter().rect_filled(rect, radius, colors.canvas);
+			}
+			crate::attachments::paint_spoiler_overlay(
+				ui,
+				rect,
+				radius,
+				response.hovered() || response.has_focus(),
+			);
+		}
+		let hint = crate::i18n::translate("attachments-reveal-spoiler-hint");
+		response.widget_info(|| {
+			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), hint.clone())
+		});
 		response
-			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, ui.is_enabled(), label));
-		Shown { response, quality }
+			.on_hover_cursor(egui::CursorIcon::PointingHand)
+			.on_hover_text(hint)
 	}
 
+	#[allow(clippy::too_many_arguments)]
+	fn paint_blurred_source(
+		&mut self,
+		ui: &mut egui::Ui,
+		media: &model::EmbedMedia,
+		rect: egui::Rect,
+		native: Option<[u32; 2]>,
+		radius: u8,
+		cover: bool,
+		demo: bool,
+	) -> bool {
+		let Some((raw, _)) = pick(media, false) else {
+			return false;
+		};
+		let Some(source) = self.media.source(raw) else {
+			return false;
+		};
+		let pass = ui.ctx().cumulative_pass_nr();
+		self.media.sweep(pass);
+		if let Some(blurred) = self.media.slot(&source).blurred.clone() {
+			paint_texture(ui, &blurred, rect, radius, cover, Color32::WHITE);
+			return true;
+		}
+		let size = Size::new(
+			Edge::for_target(64.0, native.map(|[width, height]| width.max(height))),
+			native,
+		);
+		let rendition = Rendition {
+			source: source.clone(),
+			motion: Motion::Still,
+			size,
+			lane: Lane::Inline,
+		};
+		self.media.slot(&source).wants_blur = true;
+		#[cfg(any(test, feature = "demo"))]
+		if demo {
+			self.media.accept_demo(ui.ctx(), &rendition);
+			if let Some(blurred) = self.media.slot(&source).blurred.clone() {
+				paint_texture(ui, &blurred, rect, radius, cover, Color32::WHITE);
+				return true;
+			}
+		}
+		let now = Instant::now();
+		let attempt = self.media.slot(&source).attempt(Motion::Still, size);
+		let should_request = match attempt {
+			Some(Attempt::Pending | Attempt::Rejected) => false,
+			Some(Attempt::Failed(at)) => now.saturating_duration_since(at) >= RETRY,
+			None => true,
+		};
+		if !demo
+			&& (!self.viewport_pending.is_empty()
+				|| matches!(attempt, Some(Attempt::Pending))
+				|| should_request)
+		{
+			let key = rendition.key();
+			self.touch_viewport_pending(&key);
+			if should_request && self.requests.len() < REQUESTS {
+				self.request_viewport_key(key);
+				self.media
+					.slot(&source)
+					.record(Motion::Still, size, Attempt::Pending);
+			}
+		}
+		false
+	}
+
+	#[allow(clippy::too_many_arguments)]
 	fn paint_media(
 		&mut self,
 		ui: &mut egui::Ui,
 		media: &model::EmbedMedia,
+		motion: Option<&model::EmbedMedia>,
 		rect: egui::Rect,
 		native: Option<[u32; 2]>,
 		demo: bool,
@@ -1383,13 +1634,23 @@ impl Avatars {
 		let pass = ui.ctx().cumulative_pass_nr();
 		self.media.sweep(pass);
 		let ppp = ui.ctx().pixels_per_point();
-		let needed = match native {
-			Some([width, height]) => {
-				let (width, height) = (width as f32, height as f32);
-				let (x, y) = (rect.width() / width, rect.height() / height);
-				width.max(height) * if cover { x.max(y) } else { x.min(y) } * ppp
+		let size_for = |native: Option<[u32; 2]>, heic: bool| {
+			if viewer && (heic || native.is_none()) {
+				// Use the maximum existing rendition instead of treating a thumbnail as native size.
+				return Size::Longest(Edge::for_target(4096.0, None));
 			}
-			None => rect.size().max_elem() * ppp,
+			let needed = match native {
+				Some([width, height]) => {
+					let (width, height) = (width as f32, height as f32);
+					let (x, y) = (rect.width() / width, rect.height() / height);
+					width.max(height) * if cover { x.max(y) } else { x.min(y) } * ppp
+				}
+				None => rect.size().max_elem() * ppp,
+			};
+			Size::new(
+				Edge::for_target(needed, native.map(|[width, height]| width.max(height))),
+				native,
+			)
 		};
 		let heic = source
 			.as_str()
@@ -1399,15 +1660,7 @@ impl Avatars {
 			.is_some_and(|(_, ext)| {
 				ext.eq_ignore_ascii_case("heic") || ext.eq_ignore_ascii_case("heif")
 			});
-		let size = if viewer && (heic || native.is_none()) {
-			// Use the maximum existing rendition instead of treating a thumbnail as native size.
-			Size::Longest(Edge::for_target(4096.0, None))
-		} else {
-			Size::new(
-				Edge::for_target(needed, native.map(|[width, height]| width.max(height))),
-				native,
-			)
-		};
+		let size = size_for(native, heic);
 		let lane = surface.lane();
 		self.media.viewer_painted |= viewer;
 		let (want, choice) = self
@@ -1420,15 +1673,65 @@ impl Avatars {
 		} else {
 			choice
 		};
-		let playing = self.animate_gifs && ui.ctx().input(|input| input.focused);
+		let focused = ui.ctx().input(|input| input.focused);
+		let playing = self.animate_gifs && focused;
 		// A shown still waits for playback before asking for frames, so an unfocused window
 		// does not decode frames that would only be released again unplayed.
 		let deferred = want.motion == Motion::Animated && !playing && choice.base.is_some();
-		if choice.request && !deferred && !demo && self.requests.len() < REQUESTS {
-			self.requests.push(want.key());
-			self.media
-				.slot(&source)
-				.record(want.motion, want.size, Attempt::Pending);
+		if !self.viewport_pending.is_empty() || (choice.request && !deferred && !demo) {
+			let key = want.key();
+			if surface != Surface::Viewer {
+				self.touch_viewport_pending(&key);
+			}
+			if choice.request && !deferred && !demo && self.requests.len() < REQUESTS {
+				if surface == Surface::Viewer {
+					self.requests.push(key);
+				} else {
+					self.request_viewport_key(key);
+				}
+				self.media
+					.slot(&source)
+					.record(want.motion, want.size, Attempt::Pending);
+			}
+		}
+		// With Animate GIFs off, a hovered or opened GIF plays its animated rendition. The
+		// still above stays exactly as it was and is painted until the frames arrive.
+		let wanted = !self.animate_gifs
+			&& !demo
+			&& focused
+			&& match surface {
+				Surface::Inline | Surface::Banner => ui.rect_contains_pointer(rect),
+				Surface::Viewer => true,
+				Surface::Tile => false,
+			};
+		let alt = wanted
+			.then(|| pick(motion.unwrap_or(media), true))
+			.flatten()
+			.filter(|(_, may_animate)| *may_animate)
+			.and_then(|(raw, _)| self.media.source(raw))
+			.map(|source| {
+				let native = motion.map_or(native, native_size);
+				self.media
+					.want(&source, true, size_for(native, false), lane, now)
+			})
+			.filter(|(rendition, _)| rendition.motion == Motion::Animated);
+		if let Some((rendition, alt_choice)) = &alt {
+			let key = rendition.key();
+			if !viewer {
+				self.touch_viewport_pending(&key);
+			}
+			if alt_choice.request && self.requests.len() < REQUESTS {
+				if viewer {
+					self.requests.push(key);
+				} else {
+					self.request_viewport_key(key);
+				}
+				self.media.slot(&rendition.source).record(
+					Motion::Animated,
+					rendition.size,
+					Attempt::Pending,
+				);
+			}
 		}
 		self.sync_pass(pass);
 		let paint_only = self.paint_only;
@@ -1442,13 +1745,33 @@ impl Avatars {
 			}
 			tex
 		};
-		let base = choice.base.and_then(&mut texture);
-		let fade = choice
+		let mut base = choice.base.and_then(&mut texture);
+		let mut fade = choice
 			.fade
 			.and_then(|(index, progress)| Some((texture(index)?, progress)));
+		let mut quality = choice.quality;
+		if let Some((rendition, alt_choice)) = &alt {
+			// Painted every pass, so the viewer keeps the entry its frames arrive into.
+			let shown = alt_choice.base.and_then(|index| {
+				let (texture, delay) =
+					self.media
+						.texture(&rendition.source, index, ui.ctx(), true, paint_only, lane);
+				if let Some(delay) = delay {
+					next_delay = Some(next_delay.map_or(delay, |cur| cur.min(delay)));
+				}
+				texture
+			});
+			if (alt_choice.quality == Quality::Full || base.is_none())
+				&& let Some(shown) = shown
+			{
+				base = Some(shown);
+				fade = None;
+				quality = alt_choice.quality;
+			}
+		}
 		self.record_paint_only_delay(next_delay);
 		let loading = matches!(
-			choice.quality,
+			quality,
 			Quality::Upgrading | Quality::Placeholder { failed: false }
 		);
 		let dim = match fade {
@@ -1467,7 +1790,7 @@ impl Avatars {
 			)),
 			None if surface == Surface::Tile => None,
 			None => {
-				let failed = choice.quality == Quality::Placeholder { failed: true };
+				let failed = quality == Quality::Placeholder { failed: true };
 				match self.paint_stand_in(ui, media, rect, radius, cover, demo, failed) {
 					StandIn::ThumbHash => Some(rect),
 					StandIn::Label => None,
@@ -1495,7 +1818,7 @@ impl Avatars {
 			);
 			ui.ctx().request_repaint();
 		}
-		choice.quality
+		quality
 	}
 
 	#[allow(clippy::too_many_arguments)]
@@ -1603,4 +1926,19 @@ pub fn debug_heic_layout_check() {
 	assert_eq!(images.media_dimensions(&media), Some([1024, 768]));
 	let rect = frame(&mut images, Surface::Viewer);
 	assert!((rect.width() / rect.height() - 4.0 / 3.0).abs() < 0.01);
+}
+
+#[test]
+fn blur_for_spoiler_bounds_dimensions_and_softens_sharp_edges() {
+	let mut image = ColorImage::filled([128, 64], Color32::BLACK);
+	for y in 0..64 {
+		for x in 64..128 {
+			image.pixels_mut()[y * 128 + x] = Color32::WHITE;
+		}
+	}
+	let blurred = blur_for_spoiler(&image);
+	assert_eq!(blurred.resolution(), [24, 12]);
+	// The sharp black/white boundary at the middle must blend into intermediate grays.
+	let center = blurred.pixels()[6 * 24 + 12];
+	assert!(center.r() > 40 && center.r() < 215, "center={center:?}");
 }

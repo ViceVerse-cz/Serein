@@ -11,6 +11,53 @@ use model::{
 };
 use std::collections::BTreeSet;
 
+fn mention_jump(
+	ui: &mut egui::Ui,
+	viewport: egui::Rect,
+	destination: egui::Rect,
+	above: bool,
+) -> bool {
+	let height = 20.0;
+	let y = if above {
+		viewport.top() + height / 2.0
+	} else {
+		viewport.bottom() - height / 2.0
+	};
+	let rect = egui::Rect::from_center_size(
+		egui::pos2(destination.center().x, y),
+		egui::vec2(RAIL_TILE, height),
+	);
+	let response = ui.interact(
+		rect,
+		ui.make_persistent_id(("rail-mentions", above)),
+		Sense::click(),
+	);
+	let label = crate::i18n::translate(if above {
+		"guild-folders-mentions-above"
+	} else {
+		"guild-folders-mentions-below"
+	});
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+	let colors = design::palette(ui);
+	let fill = if response.hovered() || response.has_focus() {
+		colors.danger.lerp_to_gamma(Color32::BLACK, 0.15)
+	} else {
+		colors.danger
+	};
+	ui.painter().rect_filled(rect, 8, fill);
+	icons::paint(
+		ui.painter(),
+		if above {
+			Icon::ArrowUp
+		} else {
+			Icon::ArrowDown
+		},
+		egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(14.0)),
+		Color32::WHITE,
+	);
+	response.on_hover_text(label).clicked()
+}
+
 #[derive(Default)]
 pub(super) struct FolderUi {
 	expanded: BTreeSet<u64>,
@@ -20,6 +67,7 @@ pub(super) struct FolderUi {
 	generation: u64,
 	key: Option<(u64, u64)>,
 	rows: Box<[Row]>,
+	mention_destination: Option<Id>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Item {
@@ -364,6 +412,23 @@ impl MessagingUi {
 			});
 	}
 
+	pub(super) fn folder_editor_open(&self) -> bool {
+		self.folder_ui.editor.is_some()
+	}
+
+	/// Loads the account's server folders when they are missing or Discord reported a change.
+	/// Runs with the rail hidden too, because Previous/Next Server follow the folder order.
+	pub(super) fn request_guild_folders(&self, state: &mut State, commands: &mut Vec<Command>) {
+		// A change reported by Discord also retries after an earlier failure.
+		if (state.folders_stale || (state.guild_folders.is_none() && state.folders_error.is_none()))
+			&& !state.folders_pending
+			&& (state.gateway_connected || state.demo)
+			&& let Some(command) = state.load_guild_folders()
+		{
+			commands.push(command);
+		}
+	}
+
 	/// Draws the server rail with its folders, drag-and-drop ordering and each server's context
 	/// menu, including plugin server actions.
 	pub(super) fn server_folders(
@@ -379,14 +444,7 @@ impl MessagingUi {
 				..Default::default()
 			};
 		}
-		// A change reported by Discord also retries after an earlier failure.
-		if (state.folders_stale || (state.guild_folders.is_none() && state.folders_error.is_none()))
-			&& !state.folders_pending
-			&& (state.gateway_connected || state.demo)
-			&& let Some(command) = state.load_guild_folders()
-		{
-			commands.push(command);
-		}
+		self.request_guild_folders(state, commands);
 		// Quicker than the rail hover easing so opening a folder never feels sluggish.
 		let motion = rail_motion(ui) * 0.6;
 		let closing = self.folder_ui.closing.len();
@@ -415,6 +473,10 @@ impl MessagingUi {
 		// The latest folder row's openness, and the clipped child `Ui` its servers slide out of.
 		let mut openness = (0, 1.0);
 		let mut reveal: Option<(u64, egui::Ui, f32, f32)> = None;
+		let viewport = ui.clip_rect();
+		let mut mentions_above = None;
+		let mut mentions_below = None;
+		let mention_destination = self.folder_ui.mention_destination.take();
 		for index in 0..self.folder_ui.rows.len() {
 			let (item, group) = self.folder_ui.rows[index];
 			if let Item::Folder(id) = item {
@@ -473,6 +535,8 @@ impl MessagingUi {
 				Some((_, child, _, _)) => child,
 				None => &mut *ui,
 			};
+			let mut mentioned_server = None;
+			let mut collapsed_folder = None;
 			let row = target.push_id(
 				match item {
 					Item::Server(id) => (0, id.0),
@@ -496,6 +560,7 @@ impl MessagingUi {
 								state.demo,
 							);
 							let (unread, count) = self.rail_cache.guild_badge(id);
+							mentioned_server = (count > 0).then_some(id);
 							rail_indicator(
 								ui,
 								response.id,
@@ -575,6 +640,18 @@ impl MessagingUi {
 							let count = folder.guild_ids.iter().fold(0u32, |sum, g| {
 								sum.saturating_add(self.rail_cache.guild_badge(*g).1)
 							});
+							if !open && count > 0 {
+								collapsed_folder = Some(id);
+								let mut eligible = folder.guild_ids.iter().copied().filter(|id| {
+									state.guild(*id).is_some()
+										&& self.rail_cache.guild_badge(*id).1 > 0
+								});
+								mentioned_server = if rect.bottom() <= viewport.top() {
+									eligible.next_back()
+								} else {
+									eligible.next()
+								};
+							}
 							// Always tracked so the pill shrinks away when the folder opens.
 							rail_indicator(
 								ui,
@@ -653,10 +730,17 @@ impl MessagingUi {
 							ui.separator();
 							let settings = self.server_menu.settings_item(ui, state, id);
 							let notifications = self.server_menu.notifications_item(ui, state, id);
+							let privacy = self.server_menu.privacy_item(ui, state, id);
 							let leave = self.server_menu.leave_item(ui, state, id);
-							if settings || notifications || leave {
+							if settings || notifications || privacy || leave {
 								self.guild = Some(id);
 							}
+							crate::extensions_ui::context_menu_bottom(
+								ui,
+								&[extensions::MenuTarget::Server {
+									guild_id: id.to_string(),
+								}],
+							);
 							ui.separator();
 						}
 						if let Item::Folder(id) = item {
@@ -762,6 +846,25 @@ impl MessagingUi {
 			} else {
 				drop_rows.push((item, row_rect));
 			}
+			if let Item::Server(id) = item
+				&& Some(id) == mention_destination
+			{
+				if reveal.is_some() {
+					self.folder_ui.mention_destination = Some(id);
+				} else {
+					ui.scroll_to_rect(row_rect, Some(egui::Align::Center));
+				}
+			}
+			if let Some(server) = mentioned_server
+				&& parent.is_none_or(|id| self.folder_ui.expanded.contains(&id))
+			{
+				let rect = row.response.rect;
+				if rect.bottom() <= viewport.top() {
+					mentions_above = Some((rect, collapsed_folder, server));
+				} else if rect.top() >= viewport.bottom() && mentions_below.is_none() {
+					mentions_below = Some((rect, collapsed_folder, server));
+				}
+			}
 			if let Some((_, shape, rect, fill)) = &mut background
 				&& row_rect.is_positive()
 			{
@@ -774,6 +877,28 @@ impl MessagingUi {
 		}
 		if let Some(reveal) = reveal {
 			finish_reveal(ui, reveal);
+		}
+		if viewport.height() >= 46.0 {
+			for (above, destination) in [(true, mentions_above), (false, mentions_below)] {
+				if let Some((rect, folder, server)) = destination
+					&& mention_jump(ui, viewport, rect, above)
+				{
+					ui.scroll_to_rect(rect, Some(egui::Align::Center));
+					if let Some(folder) = folder {
+						self.folder_ui.toggle(
+							folder,
+							crate::interface_tweaks::on(
+								ui.ctx(),
+								extensions::InterfaceTweak::SingleOpenFolder,
+							),
+						);
+						self.expanded_folders =
+							self.folder_ui.expanded.iter().copied().take(256).collect();
+						self.folder_ui.mention_destination = Some(server);
+						ui.ctx().request_repaint();
+					}
+				}
+			}
 		}
 		if enabled
 			&& let Some(source) = egui::DragAndDrop::payload::<Item>(ui.ctx())
@@ -947,7 +1072,8 @@ impl MessagingUi {
 								*id,
 								name.clone(),
 								((color[0] as u32) << 16)
-									| ((color[1] as u32) << 8) | color[2] as u32,
+									| ((color[1] as u32) << 8)
+									| color[2] as u32,
 							));
 							close = true;
 						}
@@ -1028,11 +1154,24 @@ mod tests {
 		assert_eq!(folders.closing, [1, 2, 3].into());
 	}
 
+	/// The folder settings dialog is drawn with the rail, so hiding the rail waits for it.
+	#[test]
+	fn an_open_folder_dialog_keeps_the_server_list_until_it_closes() {
+		let mut view = MessagingUi::default();
+		view.folder_ui.editor = Some((7, "Synthetic folder".into(), [1, 2, 3]));
+		view.set_server_list_hidden(true);
+		assert!(view.hide_server_list, "the choice is kept");
+		assert!(!view.server_list_hidden());
+		view.folder_ui.editor = None;
+		assert!(view.server_list_hidden());
+	}
+
 	fn readable_guild_state() -> State {
 		let mut state = test_support::demo_state();
 		test_support::seed_demo_folder_mosaic(&mut state);
 		state.channels.push(Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(111),
 			guild: Some(Id(11)),
@@ -1083,6 +1222,121 @@ mod tests {
 			dm.last_message = Some(Id(500));
 		}
 		state
+	}
+
+	#[test]
+	fn offscreen_mention_shortcut_reveals_the_mentioned_server_in_a_folder() {
+		for (above, destination) in [(false, Id(10)), (true, Id(11))] {
+			let mut state = readable_guild_state();
+			state.guild_folders = Some(Settings {
+				folders: vec![Folder {
+					id: Some(7),
+					guild_ids: vec![Id(10), Id(11)],
+					..standalone(Id(11))
+				}],
+				..Default::default()
+			});
+			state
+				.apply_read_state(ReadEvent::Snapshot {
+					entries: Some(vec![(Id(20), Some(Id(1)), 2), (Id(111), Some(Id(1)), 2)]),
+					version: None,
+					partial: false,
+				})
+				.unwrap();
+			let mut view = MessagingUi::default();
+			view.rail_cache.sync(&state);
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			let label = crate::i18n::translate(if above {
+				"guild-folders-mentions-above"
+			} else {
+				"guild-folders-mentions-below"
+			});
+			let server_name = format!("Server {}", state.guild(destination).unwrap().name);
+			let mut time = 0.0;
+			let mut frame = |events, initialize| {
+				let mut viewport = egui::Rect::NOTHING;
+				let output = ctx.run_ui(
+					egui::RawInput {
+						events,
+						time: Some(time),
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(80.0, 85.0),
+						)),
+						..Default::default()
+					},
+					|ui| {
+						let mut scroll = egui::ScrollArea::vertical().animated(false);
+						if initialize && above {
+							scroll = scroll.vertical_scroll_offset(350.0);
+						}
+						viewport = scroll
+							.show(ui, |ui| {
+								ui.add_space(160.0);
+								view.server_folders(ui, &mut state, &mut Vec::new());
+								ui.add_space(350.0);
+							})
+							.inner_rect;
+					},
+				);
+				time += 0.1;
+				let mut destination_visible = false;
+				let button = output
+					.platform_output
+					.accesskit_update
+					.as_ref()
+					.and_then(|update| {
+						let mut button = None;
+						for (_, node) in &update.nodes {
+							if let Some(bounds) = node.bounds() {
+								let rect = egui::Rect::from_min_max(
+									egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+									egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+								);
+								if node.label() == Some(label.as_str()) {
+									button = Some(rect.center());
+								} else if node.label() == Some(server_name.as_str()) {
+									destination_visible = viewport.contains_rect(rect);
+								}
+							}
+						}
+						button
+					});
+				output.drop_without_applying_deltas();
+				(
+					button,
+					destination_visible,
+					view.folder_ui.mention_destination,
+				)
+			};
+			let button = frame(vec![], true)
+				.0
+				.expect("the off-screen folder offers a jump");
+			let mut pending = None;
+			for pressed in [true, false] {
+				pending = frame(
+					vec![
+						egui::Event::PointerMoved(button),
+						egui::Event::PointerButton {
+							pos: button,
+							button: egui::PointerButton::Primary,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					],
+					false,
+				)
+				.2;
+			}
+			assert_eq!(pending, Some(destination));
+			assert!(
+				(0..10).any(|_| frame(vec![], false).1),
+				"jump must scroll the destination into view"
+			);
+			assert!(view.folder_ui.expanded.contains(&7));
+			assert!(view.folder_ui.mention_destination.is_none());
+		}
 	}
 
 	#[test]
@@ -1497,6 +1751,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			},
 			member: None,
 		}];
@@ -1551,9 +1807,11 @@ mod tests {
 			deafened: false,
 			participants: vec![],
 			camera: false,
-			watching: None,
+			watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 			error: None,
 			reconnecting: None,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		let shapes_with_own_call = run_render(&mut view, &mut state);
 		let has_voice_badge = shapes_with_own_call.iter().any(|shape| match &shape.shape {

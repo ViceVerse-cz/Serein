@@ -120,9 +120,8 @@ fn image_share_source(
 }
 
 async fn download_image_share(url: &str, cancelled: &AtomicBool) -> Result<Vec<u8>, &'static str> {
-	let client = wreq::Client::builder()
+	let client = client_core::fingerprint::client_builder()
 		.https_only(true)
-		.no_proxy()
 		.redirect(wreq::redirect::Policy::none())
 		.timeout(std::time::Duration::from_secs(15))
 		.connect_timeout(std::time::Duration::from_secs(5))
@@ -325,6 +324,19 @@ fn compact_artwork(
 	}
 	Ok(output)
 }
+/// Ten random lowercase letters and digits for an anonymised file name.
+fn random_stem() -> String {
+	const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+	let mut random = [0u8; 10];
+	if getrandom::fill(&mut random).is_err() {
+		// Without system randomness the name still must not reveal the original.
+		return "attachment".into();
+	}
+	random
+		.iter()
+		.map(|byte| char::from(ALPHABET[usize::from(*byte) % ALPHABET.len()]))
+		.collect()
+}
 fn previewable(filename: &str) -> bool {
 	filename.rsplit_once('.').is_some_and(|(_, extension)| {
 		matches!(
@@ -453,6 +465,8 @@ struct ExternalUploading {
 }
 #[derive(Default)]
 pub struct Uploads {
+	/// Rename files to random names as they are attached (`anonymous_upload_names`).
+	pub anonymise_names: bool,
 	external: Option<ExternalUploading>,
 	public_result: Option<Result<String, model::public_upload::Error>>,
 	image_draft: Option<String>,
@@ -1116,7 +1130,14 @@ impl Uploads {
 			context.request_repaint_after(std::time::Duration::from_millis(100));
 		}
 	}
-	fn push(&mut self, source: Source, preview: Option<egui::ColorImage>) -> u64 {
+	fn push(&mut self, mut source: Source, preview: Option<egui::ColorImage>) -> u64 {
+		// Emoji and sticker artwork names are Serein's own, never the user's.
+		let artwork = ["emoji-", "sticker-"]
+			.iter()
+			.any(|prefix| source.filename().starts_with(prefix));
+		if self.anonymise_names && !artwork {
+			source.anonymise(&random_stem());
+		}
 		let key = self.next_key;
 		self.next_key += 1;
 		self.selected.push(Chosen {
@@ -2057,6 +2078,7 @@ mod tests {
 		let (send, result) = mpsc::sync_channel(1);
 		let cancelled = Arc::new(AtomicBool::new(false));
 		let mut uploads = Uploads {
+			anonymise_names: false,
 			external: None,
 			public_result: None,
 			image_draft: None,

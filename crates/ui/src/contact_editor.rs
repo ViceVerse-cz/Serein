@@ -53,7 +53,8 @@ impl ContactEditor {
 		}
 		let busy = state.user_action_pending();
 		if !self.loaded
-			&& !busy && state.user_action_status().is_none()
+			&& !busy
+			&& state.user_action_status().is_none()
 			&& let Some(note) = state.user_note(user.id)
 		{
 			self.draft = note.to_owned();
@@ -99,7 +100,8 @@ impl ContactEditor {
 							"contact-editor-show-retry",
 							crate::dialog::Action::Neutral,
 						)
-						.clicked() && let Some(command) = state.load_user_note(user.id)
+						.clicked()
+							&& let Some(command) = state.load_user_note(user.id)
 						{
 							commands.push(command);
 						}
@@ -165,7 +167,8 @@ impl ContactEditor {
 								)
 							})
 							.inner
-							.clicked() && let Some(command) = state.load_user_note(user.id)
+							.clicked()
+						&& let Some(command) = state.load_user_note(user.id)
 					{
 						commands.push(command);
 					}

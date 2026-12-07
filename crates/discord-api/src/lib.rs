@@ -22,9 +22,6 @@ mod profile_edit;
 mod restrictions;
 #[cfg(debug_assertions)]
 pub use profile_edit::debug_profile_board_request_check;
-pub mod proxy;
-#[cfg(test)]
-mod proxy_tests;
 pub mod rpc;
 mod server_actions;
 mod server_admin;
@@ -63,6 +60,10 @@ const READ_RATE_LIMIT_RETRIES: u8 = 2;
 const MAX_READ_RATE_LIMIT_WAIT: Duration = Duration::from_secs(10);
 /// v9, as the desktop client calls it (observed 2026-11-19), not the bot API's v10.
 const API_ORIGIN: &str = "https://discord.com/api/v9";
+/// A 429 without a readable penalty (a block page or a body without `retry_after`). Not
+/// `RateLimited`, so a message is not resent automatically into an unexplained block.
+pub(crate) const BLOCKED_FOR_NOW: &str =
+	"Discord is limiting requests from this client. Wait a minute and try again.";
 /// One thread channel, or one message, stays far below this documented read budget.
 const THREAD_PREVIEW_BYTES: usize = 64 * 1024;
 
@@ -110,9 +111,8 @@ pub fn api_base() -> &'static str {
 pub struct DiscordApi {
 	interaction_session: std::sync::Mutex<Option<zeroize::Zeroizing<String>>>,
 	ack_token: Mutex<zeroize::Zeroizing<Option<String>>>,
-	client: Client,
 	proxy: Mutex<ProxyState>,
-	upload_client: tokio::sync::OnceCell<Client>,
+	upload_client: std::sync::Mutex<client_core::network_bypass::RoutedClient>,
 	/// At most one attachment send waits on a user-solved challenge.
 	upload_verification: std::sync::Mutex<Option<upload::Waiting>>,
 	secret: Arc<SessionSecret>,
@@ -131,39 +131,37 @@ pub struct DiscordApi {
 	#[cfg(test)]
 	timeout_clock: std::sync::Mutex<Option<std::sync::Arc<dyn Fn() -> i64 + Send + Sync>>>,
 }
+/// Discord REST follows Serein's published route and waits while it is not ready, so a
+/// credentialed proxy never races ahead on a connection without its credentials.
 struct ProxyState {
-	receiver: tokio::sync::watch::Receiver<Option<proxy::ApiProxy>>,
-	cached: Option<(proxy::ApiProxy, Client)>,
+	receiver: tokio::sync::watch::Receiver<Arc<client_core::network_bypass::Snapshot>>,
+	client: client_core::network_bypass::RoutedClient,
 }
 
 impl ProxyState {
-	/// The client for the configured route, waiting until a route is configured.
-	async fn client(&mut self, direct: &Client) -> Result<Client, Failure> {
-		let route = loop {
-			let current = self.receiver.borrow_and_update().clone();
-			if let Some(route) = current {
-				break route;
+	fn new() -> Self {
+		Self {
+			receiver: client_core::network_bypass::subscribe(),
+			client: client_core::network_bypass::RoutedClient::default(),
+		}
+	}
+	fn ready(&self) -> bool {
+		self.receiver.borrow().ready
+	}
+	/// The client for the published route, waiting until the route is ready.
+	async fn client(&mut self) -> Result<Client, Failure> {
+		// Build from the very snapshot that was ready, not a later one.
+		let snapshot = loop {
+			let snapshot = self.receiver.borrow_and_update().clone();
+			if snapshot.ready {
+				break snapshot;
 			}
-			self.cached = None;
 			self.receiver
 				.changed()
 				.await
-				.map_err(|_| Failure::ProtocolAt("API proxy configuration unavailable"))?;
+				.map_err(|_| Failure::ProtocolAt("Network route unavailable"))?;
 		};
-		if let Some((previous, client)) = &self.cached
-			&& previous == &route
-		{
-			return Ok(client.clone());
-		}
-		// Drop the old route first: invalid configuration must never reuse a direct connection.
-		self.cached = None;
-		let client = if route == proxy::ApiProxy::Direct {
-			direct.clone()
-		} else {
-			api_client(&route)?
-		};
-		self.cached = Some((route, client.clone()));
-		Ok(client)
+		self.client.get_for(&snapshot, api_client)
 	}
 }
 /// Asks Discord for this device's installation ID and keeps it. Best effort and bounded.
@@ -213,12 +211,10 @@ const MAX_APP_PAGE: usize = 1024 * 1024;
 /// (the number moved by about 1,300 in a day). The desktop client gets its own from this
 /// document; the request carries a page load's headers and no credential. A cold start's
 /// exact headers are unverified: the recording was a reload. Best effort and bounded.
-async fn read_build_number(route: &proxy::ApiProxy) {
+async fn read_build_number() {
 	static READ: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 	READ.get_or_init(|| async {
 		// Tests stay offline and keep the built-in number.
-		#[cfg(test)]
-		let _ = route;
 		#[cfg(not(test))]
 		{
 			let fetch = async {
@@ -226,9 +222,7 @@ async fn read_build_number(route: &proxy::ApiProxy) {
 					.redirect(wreq::redirect::Policy::none())
 					.retry(wreq::retry::Policy::never())
 					.cookie_provider(device::store().clone());
-				let response = route
-					.client_builder(builder)
-					.ok()?
+				let response = client_core::network_bypass::apply_to_builder(builder)
 					.build()
 					.ok()?
 					.get(APP_PAGE)
@@ -282,11 +276,10 @@ async fn read_build_number(route: &proxy::ApiProxy) {
 }
 /// Learns the current web build before a session's REST client is built and its Gateway
 /// identifies, so both report it from their first request; see [`read_build_number`].
-pub async fn ensure_build_number(routes: &tokio::sync::watch::Receiver<Option<proxy::ApiProxy>>) {
-	// Without a route yet the read could only wait; a later session makes it instead.
-	let route = routes.borrow().clone();
-	if let Some(route) = route {
-		read_build_number(&route).await;
+pub async fn ensure_build_number() {
+	// Without a ready route the read could only wait; a later session makes it instead.
+	if client_core::network_bypass::current().ready {
+		read_build_number().await;
 	}
 }
 /// Puts the identity as it is now on `request`. A client's default headers hold it as it was
@@ -468,7 +461,7 @@ pub(crate) fn browser_transport(builder: wreq::ClientBuilder) -> wreq::ClientBui
 		.emulation(client_core::fingerprint::emulation())
 		.user_agent(client_core::fingerprint::user_agent())
 }
-fn api_client(route: &proxy::ApiProxy) -> Result<Client, Failure> {
+fn api_client(route: &client_core::network_bypass::Route) -> Result<Client, Failure> {
 	let builder = browser_transport(Client::builder())
 		.redirect(wreq::redirect::Policy::none())
 		// Keep writes single-attempt, including attachment slot allocation.
@@ -477,39 +470,23 @@ fn api_client(route: &proxy::ApiProxy) -> Result<Client, Failure> {
 		.connect_timeout(Duration::from_secs(10))
 		.default_headers(fingerprint_headers()?)
 		.cookie_provider(device::store().clone());
-	route
-		.client_builder(builder)
-		.map_err(Failure::ProtocolAt)?
+	client_core::network_bypass::apply_route(builder, route)
 		.build()
-		.map_err(|_| Failure::ProtocolAt("API proxy connection unavailable"))
+		.map_err(|_| Failure::ProtocolAt("Network route unavailable"))
 }
 /// How long a profile card waits for its optional board-game names and collectible artwork;
 /// a card without them is still complete, so it opens rather than waiting on a slow read.
 /// Matches the badge catalog wait it runs beside, so it adds no latency of its own.
 const PROFILE_EXTRAS: Duration = Duration::from_secs(2);
 impl DiscordApi {
+	/// Requests follow Serein's published network route and wait while it is not ready.
 	pub fn new(secret: Arc<SessionSecret>) -> Result<Self, Failure> {
-		Self::with_proxy(
-			secret,
-			tokio::sync::watch::channel(Some(proxy::ApiProxy::Direct)).1,
-		)
-	}
-	/// None waits for extension configuration; requests never race ahead using a direct route.
-	pub fn with_proxy(
-		secret: Arc<SessionSecret>,
-		receiver: tokio::sync::watch::Receiver<Option<proxy::ApiProxy>>,
-	) -> Result<Self, Failure> {
-		let client = api_client(&proxy::ApiProxy::Direct)?;
 		Ok(Self {
 			interaction_session: std::sync::Mutex::new(None),
-			upload_client: tokio::sync::OnceCell::new(),
+			upload_client: std::sync::Mutex::default(),
 			upload_verification: std::sync::Mutex::new(None),
 			ack_token: Mutex::new(zeroize::Zeroizing::new(None)),
-			client,
-			proxy: Mutex::new(ProxyState {
-				receiver,
-				cached: None,
-			}),
+			proxy: Mutex::new(ProxyState::new()),
 			secret,
 			cooldown: Mutex::new(Instant::now()),
 			admission: admission::Admission::default(),
@@ -534,7 +511,7 @@ impl DiscordApi {
 		static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 		// Without a route yet the request could only wait; a later connection asks instead.
 		if client_core::fingerprint::installation_id().is_some()
-			|| self.proxy.lock().await.receiver.borrow().is_none()
+			|| !self.proxy.lock().await.ready()
 			|| ASKED.swap(true, std::sync::atomic::Ordering::Relaxed)
 		{
 			return;
@@ -549,14 +526,19 @@ impl DiscordApi {
 	}
 	/// Credential-free client snapshot for Discord REST; authorization is added per request.
 	pub async fn rest_client(&self) -> Result<Client, Failure> {
-		self.proxy.lock().await.client(&self.client).await
+		self.proxy.lock().await.client().await
 	}
-	async fn block_response(&self, retry_after: Option<f64>) -> Failure {
+	/// A block page or unreadable 429 holds every request for at least a minute. A 429 is a
+	/// documented transient rate limit, so only a 403 block ends authenticated traffic.
+	async fn block_response(&self, status: StatusCode, retry_after: Option<f64>) -> Failure {
 		let delay = safe_delay(retry_after)
 			.unwrap_or(Duration::from_secs(60))
 			.max(Duration::from_secs(60));
 		let mut next = self.cooldown.lock().await;
 		*next = (*next).max(Instant::now() + delay);
+		if status == StatusCode::TOO_MANY_REQUESTS {
+			return Failure::ProtocolAt(BLOCKED_FOR_NOW);
+		}
 		self.stop_with(Failure::ServiceBlocked);
 		Failure::ServiceBlocked
 	}
@@ -956,7 +938,9 @@ impl DiscordApi {
 					status,
 					StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS
 				) {
-				return Err(self.block_response(retry_header.or(reset)).await);
+				return Err(self
+					.block_response(status, usable_delay([retry_header, reset]))
+					.await);
 			}
 			if exhausted && status != StatusCode::TOO_MANY_REQUESTS {
 				admission.hold(safe_delay(reset)?);
@@ -966,7 +950,9 @@ impl DiscordApi {
 				.is_some_and(|n| n > max_bytes as u64)
 			{
 				if status == StatusCode::TOO_MANY_REQUESTS {
-					return Err(self.block_response(retry_header.or(reset)).await);
+					return Err(self
+						.block_response(status, usable_delay([retry_header, reset]))
+						.await);
 				}
 				return Err(Failure::Capacity);
 			}
@@ -986,7 +972,9 @@ impl DiscordApi {
 				})? {
 				if bytes.len() + chunk.len() > max_bytes {
 					if status == StatusCode::TOO_MANY_REQUESTS {
-						return Err(self.block_response(retry_header.or(reset)).await);
+						return Err(self
+							.block_response(status, usable_delay([retry_header, reset]))
+							.await);
 					}
 					return Err(Failure::Capacity);
 				}
@@ -1045,16 +1033,10 @@ impl DiscordApi {
 					self.stop_with(Failure::Challenged);
 					return Err(Failure::Challenged);
 				}
-				if error.code == Some(40333)
-					|| (status == StatusCode::TOO_MANY_REQUESTS
-						&& !error
-							.retry_after
-							.is_some_and(|s| s.is_finite() && s > 0.0 && s <= 86400.0))
-				{
-					return Err(self.block_response(retry_header.or(reset)).await);
-				}
 				// Scoped restriction codes hold back the relevant writes and never reach
-				// the automatic resend of a rate-limited message.
+				// the automatic resend of a rate-limited message. They run before the
+				// malformed-429 check so a 429 without `retry_after` still keeps its route hold.
+				let readable_penalty = usable_delay([error.retry_after]).is_some();
 				let restricted = self
 					.restrictions
 					.lock()
@@ -1062,12 +1044,25 @@ impl DiscordApi {
 					.rejected(&method, path, error.code, error.retry_after, Instant::now());
 				if let Some(failure) = restricted {
 					if status == StatusCode::TOO_MANY_REQUESTS {
-						let delay = safe_delay(error.retry_after.or(retry_header).or(reset))
-							.unwrap_or(Duration::from_secs(60));
+						let delay =
+							safe_delay(usable_delay([error.retry_after, retry_header, reset]))
+								.unwrap_or(Duration::from_secs(60));
+						// Without a readable penalty, hold as long as any malformed 429.
+						let delay = if readable_penalty {
+							delay
+						} else {
+							delay.max(Duration::from_secs(60))
+						};
 						let mut next = self.cooldown.lock().await;
 						*next = (*next).max(Instant::now() + delay);
 					}
 					return Err(failure);
+				}
+				if error.code == Some(40333)
+					|| (status == StatusCode::TOO_MANY_REQUESTS && !readable_penalty)
+				{
+					let retry_after = usable_delay([error.retry_after, retry_header, reset]);
+					return Err(self.block_response(status, retry_after).await);
 				}
 
 				if status == StatusCode::TOO_MANY_REQUESTS {
@@ -1098,6 +1093,16 @@ impl DiscordApi {
 					return Err(Failure::ProtocolAt(
 						client_core::channel_actions::THREAD_ALREADY_OPENED,
 					));
+				}
+				// Documented content filter codes; the official client explains these inline.
+				match error.code {
+					Some(200000 | 200001) => {
+						return Err(Failure::ProtocolAt(client_core::AUTOMOD_BLOCKED));
+					}
+					Some(240000) => {
+						return Err(Failure::ProtocolAt(client_core::HARMFUL_LINK_BLOCKED));
+					}
+					_ => {}
 				}
 				return Err(if status == StatusCode::FORBIDDEN {
 					Failure::Forbidden
@@ -2011,6 +2016,24 @@ impl DiscordApi {
 				request,
 				result: self.edit_profile(user, changes).await,
 			},
+			Command::EditServerProfile {
+				user,
+				guild,
+				request,
+				changes,
+			} => Event::ServerProfileEdited {
+				user,
+				guild,
+				request,
+				result: self.edit_server_profile(user, guild, changes).await,
+			},
+			Command::Stage(cmd) => {
+				let request = cmd.request();
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request,
+					result: self.stage_command(cmd).await,
+				})
+			}
 			Command::CancelProfile => Event::Failure(Failure::Protocol),
 			Command::MemberSearch(_) | Command::Voice(_) | Command::Members { .. } => {
 				Event::Failure(Failure::Protocol)
@@ -2574,6 +2597,168 @@ impl DiscordApi {
 	}
 }
 impl DiscordApi {
+	async fn stage_command(
+		&self,
+		command: client_core::voice::StageCommand,
+	) -> Result<Option<model::StageInstance>, Failure> {
+		use client_core::voice::StageCommand;
+		let write_failure = |failure| {
+			if failure == Failure::Capacity {
+				Failure::Ambiguous
+			} else {
+				failure
+			}
+		};
+		match command {
+			StageCommand::SelfVoiceState {
+				guild,
+				channel,
+				suppress,
+				request_to_speak,
+				..
+			} => {
+				if guild.0 == 0 || channel.0 == 0 {
+					return Err(Failure::Protocol);
+				}
+				#[cfg(test)]
+				let clock = self
+					.timeout_clock
+					.lock()
+					.map_err(|_| Failure::Protocol)?
+					.clone();
+				let mut prepare = move || {
+					#[cfg(test)]
+					let now = clock
+						.as_ref()
+						.map(|clock| clock())
+						.unwrap_or_else(sample_unix_millis);
+					#[cfg(not(test))]
+					let now = sample_unix_millis();
+					discord_protocol::stage_self_voice_state_body(
+						channel,
+						suppress,
+						request_to_speak,
+						now,
+					)
+					.map_err(|_| Failure::Protocol)
+				};
+				let bytes = self
+					.request_prepared(
+						Method::PATCH,
+						&format!("/guilds/{guild}/voice-states/@me"),
+						&mut prepare,
+						4096,
+					)
+					.await
+					.map_err(write_failure)?;
+				if !bytes.is_empty() {
+					return Err(Failure::Ambiguous);
+				}
+				Ok(None)
+			}
+			StageCommand::ModerateSpeaker {
+				guild,
+				channel,
+				user,
+				suppress,
+				..
+			} => {
+				if guild.0 == 0 || channel.0 == 0 || user.0 == 0 {
+					return Err(Failure::Protocol);
+				}
+				let bytes = self
+					.request_limited(
+						Method::PATCH,
+						&format!("/guilds/{guild}/voice-states/{user}"),
+						Some(serde_json::json!({
+							"channel_id": channel.to_string(),
+							"suppress": suppress,
+						})),
+						4096,
+					)
+					.await
+					.map_err(write_failure)?;
+				if !bytes.is_empty() {
+					return Err(Failure::Ambiguous);
+				}
+				Ok(None)
+			}
+			StageCommand::Start {
+				guild,
+				channel,
+				topic,
+				..
+			} => {
+				if guild.0 == 0 || channel.0 == 0 || !model::valid_stage_topic(&topic) {
+					return Err(Failure::Protocol);
+				}
+				let bytes = self
+					.request_limited(
+						Method::POST,
+						"/stage-instances",
+						Some(serde_json::json!({
+							"channel_id": channel.to_string(),
+							"topic": topic,
+							"privacy_level": model::STAGE_PRIVACY_GUILD_ONLY,
+						})),
+						8192,
+					)
+					.await
+					.map_err(write_failure)?;
+				let inst = discord_protocol::decode_stage_instance(&bytes)
+					.map_err(|_| Failure::Ambiguous)?;
+				if inst.guild_id != guild || inst.channel_id != channel {
+					return Err(Failure::Ambiguous);
+				}
+				Ok(Some(inst))
+			}
+			StageCommand::UpdateTopic {
+				guild,
+				channel,
+				topic,
+				..
+			} => {
+				if guild.0 == 0 || channel.0 == 0 || !model::valid_stage_topic(&topic) {
+					return Err(Failure::Protocol);
+				}
+				let bytes = self
+					.request_limited(
+						Method::PATCH,
+						&format!("/stage-instances/{channel}"),
+						Some(serde_json::json!({ "topic": topic })),
+						8192,
+					)
+					.await
+					.map_err(write_failure)?;
+				let inst = discord_protocol::decode_stage_instance(&bytes)
+					.map_err(|_| Failure::Ambiguous)?;
+				if inst.guild_id != guild || inst.channel_id != channel {
+					return Err(Failure::Ambiguous);
+				}
+				Ok(Some(inst))
+			}
+			StageCommand::End { guild, channel, .. } => {
+				if guild.0 == 0 || channel.0 == 0 {
+					return Err(Failure::Protocol);
+				}
+				let bytes = self
+					.request_limited(
+						Method::DELETE,
+						&format!("/stage-instances/{channel}"),
+						None,
+						4096,
+					)
+					.await
+					.map_err(write_failure)?;
+				if !bytes.is_empty() {
+					return Err(Failure::Ambiguous);
+				}
+				Ok(None)
+			}
+		}
+	}
+}
+impl DiscordApi {
 	/// Documented forum post creation: one thread with its starter message. Never auto-retried.
 	pub(crate) async fn create_post(
 		&self,
@@ -2662,6 +2847,13 @@ fn reaction_users_path(
 		path.push_str(&format!("&after={after}"));
 	}
 	Some(path)
+}
+/// The first service delay that is a real wait, so an invalid field cannot hide a usable one.
+fn usable_delay<const N: usize>(candidates: [Option<f64>; N]) -> Option<f64> {
+	candidates
+		.into_iter()
+		.flatten()
+		.find(|seconds| seconds.is_finite() && *seconds > 0.0 && *seconds <= 86400.0)
 }
 fn safe_delay(seconds: Option<f64>) -> Result<Duration, Failure> {
 	let seconds = seconds.unwrap_or(1.0);
@@ -3341,13 +3533,14 @@ mod tests {
 						request,
 						older,
 						messages,
-					} = api.execute(Command::History {
-						channel: Id(1),
-						before,
-						after,
-						request: 7,
-					})
-					.await
+					} = api
+						.execute(Command::History {
+							channel: Id(1),
+							before,
+							after,
+							request: 7,
+						})
+						.await
 					else {
 						panic!("expected bounded history page");
 					};
@@ -3441,14 +3634,15 @@ mod tests {
 						message,
 						request: actual,
 						result,
-					}) = api.execute(Command::MarkRead {
-						channel: Id(1),
-						message: Id(2),
-						request,
-						manual: false,
-						mention_count: None,
-					})
-					.await
+					}) = api
+						.execute(Command::MarkRead {
+							channel: Id(1),
+							message: Id(2),
+							request,
+							manual: false,
+							mention_count: None,
+						})
+						.await
 					else {
 						panic!()
 					};
@@ -4139,7 +4333,7 @@ mod tests {
 		assert_eq!(server.await.unwrap(), [true, true]);
 	}
 	#[tokio::test]
-	async fn oversized_blocks_stop_before_capacity_can_hide_them() {
+	async fn oversized_blocks_are_not_mistaken_for_capacity() {
 		for (status, kind, chunked) in [
 			("403 Forbidden", "text/html", false),
 			("429 Too Many Requests", "application/json", false),
@@ -4170,6 +4364,7 @@ mod tests {
 				);
 				let _ = socket.write_all(response.as_bytes()).await;
 			});
+			let blocked = status.starts_with("403");
 			assert_eq!(
 				api.request_with_content(
 					Method::POST,
@@ -4179,9 +4374,18 @@ mod tests {
 					Extras::default()
 				)
 				.await,
-				Err(Failure::ServiceBlocked)
+				Err(if blocked {
+					Failure::ServiceBlocked
+				} else {
+					Failure::ProtocolAt(BLOCKED_FOR_NOW)
+				})
 			);
-			assert_eq!(api.stop_reason(), Some(Failure::ServiceBlocked));
+			// Only a 403 block ends the session; an oversized 429 is held out as a cooldown.
+			assert_eq!(
+				api.stop_reason(),
+				blocked.then_some(Failure::ServiceBlocked)
+			);
+			assert!(*api.cooldown.lock().await > Instant::now() + Duration::from_secs(30));
 			server.await.unwrap();
 		}
 	}
@@ -4328,6 +4532,11 @@ mod tests {
 		for (status, content_type, block_body) in [
 			("429 Too Many Requests", "text/html", "<html>blocked</html>"),
 			("429 Too Many Requests", "application/json", "{}"),
+			(
+				"429 Too Many Requests",
+				"application/json",
+				r#"{"code":40333,"retry_after":120}"#,
+			),
 			("403 Forbidden", "text/html", "<html>blocked</html>"),
 			("403 Forbidden", "application/json", r#"{"code":40333}"#),
 		] {
@@ -4375,24 +4584,42 @@ mod tests {
 			)
 			.await
 			.unwrap();
+			// A 429 is a transient limit: the session stays up, but the message is not resent
+			// automatically and the cooldown still holds every request. A 403 block page ends it.
+			let failure = if status.starts_with("429") {
+				Failure::ProtocolAt(BLOCKED_FOR_NOW)
+			} else {
+				Failure::ServiceBlocked
+			};
 			assert!(matches!(
 				event,
 				Event::SendResult {
-					result: Err(Failure::ServiceBlocked),
+					result: Err(f),
 					..
-				}
+				} if f == failure
 			));
-			assert!(*api.cooldown.lock().await > Instant::now() + Duration::from_secs(30));
-			assert!(api.stopped());
-			assert_eq!(api.stop_reason(), Some(Failure::ServiceBlocked));
-			// The second read fails locally, without releasing queued traffic.
-			assert_eq!(read(&api).await, Err(Failure::ServiceBlocked));
+			// A readable body penalty longer than the floor is honoured, not cut to a minute.
+			let floor = if block_body.contains("120") { 100 } else { 30 };
+			assert!(*api.cooldown.lock().await > Instant::now() + Duration::from_secs(floor));
+			assert_eq!(
+				api.stop_reason(),
+				(failure == Failure::ServiceBlocked).then_some(failure)
+			);
+			if failure == Failure::ServiceBlocked {
+				// The second read fails locally, without releasing queued traffic.
+				assert_eq!(read(&api).await, Err(Failure::ServiceBlocked));
+			}
 			server.abort();
 			assert!(requests.recv().await.is_some());
 			assert!(requests.recv().await.is_none(), "a block page was retried");
 		}
 		assert!(safe_delay(Some(f64::NAN)).is_err());
 		assert!(safe_delay(Some(-1.0)).is_err());
+		// A zero, negative or non-finite field must not hide a later usable wait.
+		assert_eq!(
+			usable_delay([Some(0.0), Some(-1.0), Some(f64::NAN), Some(120.0)]),
+			Some(120.0)
+		);
 	}
 
 	#[tokio::test]
@@ -4512,5 +4739,255 @@ mod mention_tests {
 			super::allowed_mentions("@here", None),
 			serde_json::json!({"parse":["everyone"],"users":[],"roles":[],"replied_user":false})
 		);
+	}
+}
+#[cfg(test)]
+mod stage_tests {
+	use super::*;
+	use client_core::voice::StageCommand;
+	use std::{sync::Arc, time::Duration};
+	use tokio::{
+		io::{AsyncReadExt, AsyncWriteExt},
+		net::TcpListener,
+	};
+
+	#[tokio::test]
+	async fn stage_rest_commands_route_encode_and_decode_stage_responses() {
+		tokio::time::timeout(Duration::from_secs(10), async {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_STAGE_REST_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			*api.timeout_clock.lock().unwrap() = Some(Arc::new(|| 1_700_000_000_000));
+
+			let server = tokio::spawn(async move {
+				let mut captured = Vec::new();
+				let responses = [
+					("204 No Content", ""),
+					("204 No Content", ""),
+					(
+						"200 OK",
+						r#"{"id":"9","guild_id":"10","channel_id":"38","topic":"Roadmap Q&A","privacy_level":2}"#,
+					),
+					(
+						"200 OK",
+						r#"{"id":"9","guild_id":"10","channel_id":"38","topic":"New Topic","privacy_level":2}"#,
+					),
+					("204 No Content", ""),
+				];
+				for (status, resp_body) in responses {
+					let (mut socket, _) = listener.accept().await.unwrap();
+					let mut buf = Vec::new();
+					loop {
+						let mut chunk = [0; 2048];
+						let n = socket.read(&mut chunk).await.unwrap();
+						assert!(n > 0);
+						buf.extend_from_slice(&chunk[..n]);
+						if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+							let headers = String::from_utf8_lossy(&buf[..end]);
+							let content_len = headers
+								.lines()
+								.find_map(|line| {
+									let (k, v) = line.split_once(':')?;
+									k.eq_ignore_ascii_case("content-length")
+										.then(|| v.trim().parse::<usize>().ok())?
+								})
+								.unwrap_or(0);
+							while buf.len() < end + 4 + content_len {
+								let n = socket.read(&mut chunk).await.unwrap();
+								assert!(n > 0);
+								buf.extend_from_slice(&chunk[..n]);
+							}
+							let head = buf[..end]
+								.split(|b| *b == b'\r')
+								.next()
+								.map(|s| String::from_utf8_lossy(s).into_owned())
+								.unwrap();
+							let body =
+								String::from_utf8(buf[end + 4..end + 4 + content_len].to_vec())
+									.unwrap();
+							captured.push((head, body));
+							break;
+						}
+					}
+					let extra = if resp_body.is_empty() {
+						""
+					} else {
+						"Content-Type: application/json\r\n"
+					};
+					let reply = format!(
+						"HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+						resp_body.len()
+					);
+					socket.write_all(reply.as_bytes()).await.unwrap();
+				}
+				captured
+			});
+
+			let r1 = api
+				.execute(Command::Stage(StageCommand::SelfVoiceState {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					request: 1,
+					suppress: None,
+					request_to_speak: Some(true),
+				}))
+				.await;
+			assert!(matches!(
+				r1,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 1,
+					result: Ok(None),
+				})
+			));
+
+			let r2 = api
+				.execute(Command::Stage(StageCommand::ModerateSpeaker {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					user: model::Id(42),
+					request: 2,
+					suppress: false,
+				}))
+				.await;
+			assert!(matches!(
+				r2,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 2,
+					result: Ok(None),
+				})
+			));
+
+			let r3 = api
+				.execute(Command::Stage(StageCommand::Start {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					request: 3,
+					topic: "Roadmap Q&A".into(),
+				}))
+				.await;
+			assert!(matches!(
+				r3,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 3,
+					result: Ok(Some(ref inst)),
+				}) if inst.topic == "Roadmap Q&A"
+			));
+
+			let r4 = api
+				.execute(Command::Stage(StageCommand::UpdateTopic {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					request: 4,
+					topic: "New Topic".into(),
+				}))
+				.await;
+			assert!(matches!(
+				r4,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 4,
+					result: Ok(Some(ref inst)),
+				}) if inst.topic == "New Topic"
+			));
+
+			let r5 = api
+				.execute(Command::Stage(StageCommand::End {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					request: 5,
+				}))
+				.await;
+			assert!(matches!(
+				r5,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 5,
+					result: Ok(None),
+				})
+			));
+
+			let captured = server.await.unwrap();
+			assert!(
+				captured[0]
+					.0
+					.starts_with("PATCH /guilds/10/voice-states/@me ")
+			);
+			assert_eq!(
+				serde_json::from_str::<serde_json::Value>(&captured[0].1).unwrap(),
+				serde_json::json!({
+					"channel_id": "38",
+					"request_to_speak_timestamp": "2023-11-14T22:13:20Z"
+				})
+			);
+			assert!(
+				captured[1]
+					.0
+					.starts_with("PATCH /guilds/10/voice-states/42 ")
+			);
+			assert_eq!(
+				serde_json::from_str::<serde_json::Value>(&captured[1].1).unwrap(),
+				serde_json::json!({"channel_id": "38", "suppress": false})
+			);
+			assert!(captured[2].0.starts_with("POST /stage-instances "));
+			assert_eq!(
+				serde_json::from_str::<serde_json::Value>(&captured[2].1).unwrap(),
+				serde_json::json!({
+					"channel_id": "38",
+					"topic": "Roadmap Q&A",
+					"privacy_level": 2
+				})
+			);
+			assert!(captured[3].0.starts_with("PATCH /stage-instances/38 "));
+			assert_eq!(
+				serde_json::from_str::<serde_json::Value>(&captured[3].1).unwrap(),
+				serde_json::json!({"topic": "New Topic"})
+			);
+			assert!(captured[4].0.starts_with("DELETE /stage-instances/38 "));
+			assert!(captured[4].1.is_empty());
+		})
+		.await
+		.unwrap();
+	}
+
+	#[tokio::test]
+	async fn stage_rest_maps_403_without_destroying_session() {
+		tokio::time::timeout(Duration::from_secs(10), async {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_STAGE_403_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			let server = tokio::spawn(async move {
+				let (mut socket, _) = listener.accept().await.unwrap();
+				let mut req = [0; 2048];
+				assert!(socket.read(&mut req).await.unwrap() > 0);
+				let body = r#"{"message":"Missing Permissions","code":50013}"#;
+				let reply = format!(
+					"HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+					body.len()
+				);
+				socket.write_all(reply.as_bytes()).await.unwrap();
+			});
+			let event = api
+				.execute(Command::Stage(StageCommand::Start {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					request: 9,
+					topic: "Unauthorized".into(),
+				}))
+				.await;
+			server.await.unwrap();
+			assert!(matches!(
+				event,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 9,
+					result: Err(Failure::Forbidden),
+				})
+			));
+		})
+		.await
+		.unwrap();
 	}
 }

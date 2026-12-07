@@ -1017,13 +1017,18 @@ dependencies = [
 name = "client-core"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "getrandom 0.4.3",
  "iana-time-zone",
  "model",
+ "serde",
+ "serde_json",
  "session-cache",
  "sys-locale",
  "thiserror 2.0.21",
+ "tokio",
  "tokio-tungstenite",
+ "url",
  "wreq",
  "wreq-util",
  "zeroize",
@@ -1659,6 +1664,7 @@ dependencies = [
  "windows-core 0.61.2",
  "windows-future 0.2.1",
  "wreq",
+ "x11-dl",
  "zbus",
  "zeroize",
 ]
@@ -3165,6 +3171,8 @@ version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
 dependencies = [
+ "allocator-api2",
+ "equivalent",
  "foldhash 0.1.5",
 ]
 
@@ -5331,9 +5339,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"
@@ -6194,7 +6202,7 @@ dependencies = [
  "num",
  "once_cell",
  "serde",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "zbus",
 ]
 
@@ -6378,6 +6386,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "symphonia",
+ "sys-locale",
  "test-support",
  "time",
  "tokio",
@@ -6396,7 +6405,6 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "url",
 ]
 
 [[package]]
@@ -6439,9 +6447,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.2"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -6738,6 +6746,16 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 7.0.8",
+]
+
+[[package]]
+name = "spellbook"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
+dependencies = [
+ "foldhash 0.2.0",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -7638,14 +7656,18 @@ dependencies = [
  "image",
  "model",
  "pulldown-cmark",
+ "resvg",
  "ruzstd",
  "skrifa",
+ "spellbook",
  "sys-locale",
  "test-support",
  "time",
  "unicode-bidi",
+ "unicode-general-category",
  "unicode-segmentation",
  "url",
+ "whatlang",
  "zeroize",
 ]
 
@@ -8483,6 +8505,15 @@ dependencies = [
  "raw-window-handle",
  "static_assertions",
  "web-sys",
+]
+
+[[package]]
+name = "whatlang"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5e8f38b596e2a359b755342473520a99421e43658548c79489ee221b728c107"
+dependencies = [
+ "hashbrown 0.15.5",
 ]
 
 [[package]]

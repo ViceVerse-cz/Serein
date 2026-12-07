@@ -74,7 +74,8 @@ pub(super) fn track_url(value: &str) -> Option<url::Url> {
 	let track = path.next() == Some("tracks")
 		&& path.next().is_some_and(|id| {
 			!id.is_empty() && id.len() <= 20 && id.bytes().all(|b| b.is_ascii_digit())
-		}) && path.next().is_none();
+		})
+		&& path.next().is_none();
 	(track
 		&& url.scheme() == "https"
 		&& url.host_str() == Some("api.soundcloud.com")
@@ -106,9 +107,8 @@ fn allowed(url: &url::Url) -> bool {
 }
 
 fn client() -> Result<wreq::Client, Failure> {
-	wreq::Client::builder()
+	client_core::fingerprint::client_builder()
 		.https_only(true)
-		.no_proxy()
 		.redirect(wreq::redirect::Policy::none())
 		.user_agent(USER_AGENT)
 		.timeout(TIMEOUT)

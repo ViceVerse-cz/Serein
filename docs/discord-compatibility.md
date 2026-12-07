@@ -1,5 +1,46 @@
 # Discord compatibility — checked 2026-09-10
 
+## Stage channels (December 5, 2026)
+
+**Documented Discord APIs only; live Discord Stage sessions remain unverified (verified with offline synthetic fixtures, bounded protocol/core tests, and mock HTTP/Gateway servers only).**
+
+- **Channels and navigation.** Guild Stage channels (`type == 13`, `GUILD_STAGE_VOICE`) are admitted alongside regular voice channels (`type == 2`) in Gateway call allowlists (`calls.allowed`), channel navigation, quick switcher, moderation move targets, and text-in-voice chat (`supports_text()`). Stage channels are excluded from guild AFK channel selectors.
+- **Stage instances and Gateway state.** Serein handles `stage_instances` snapshots during `READY` and `GUILD_CREATE` as well as incremental `STAGE_INSTANCE_CREATE`, `STAGE_INSTANCE_UPDATE`, and `STAGE_INSTANCE_DELETE` dispatches. Retained instances are scoped to admitted visible guild Stage channels and bounded to `MAX_STAGE_INSTANCES` (256 entries), `MAX_STAGE_INSTANCES_BYTES` (64 KiB), and non-empty single-line topics up to `MAX_STAGE_TOPIC_CHARS` (120 characters). `VoiceStateDto` separates `mute` (`server_muted`) from Stage audience `suppress` (`suppressed`) and decodes `request_to_speak_timestamp` (`request_to_speak`), retaining up to `MAX_STAGE_PARTICIPANTS` (512) participants per active Stage call while prioritizing speakers, the local user, and active hand-raises.
+- **REST controls and suppression safety.** Documented Stage REST writes run single-shot without automatic write retries:
+  - `PATCH /guilds/{guild}/voice-states/@me`: raises or lowers the local user's hand (`request_to_speak_timestamp` formatted as RFC 3339 or `null`), accepts a pending speaker invitation by clearing `request_to_speak_timestamp: null` while unsuppressed (unverified on live user accounts), declines a pending invitation or steps down to Audience (`suppress: true`), and allows users with `MUTE_MEMBERS` to move themselves onto Stage (`suppress: false`).
+  - `PATCH /guilds/{guild}/voice-states/{user}`: lets users with `MUTE_MEMBERS` invite listeners to speak (`suppress: false`), move speakers to Audience (`suppress: true`), or dismiss hand-raises / invitations.
+  - `POST /stage-instances`, `PATCH /stage-instances/{channel}`, and `DELETE /stage-instances/{channel}`: Stage Moderator (`VIEW_CHANNEL`, `MANAGE_CHANNELS`, `MUTE_MEMBERS`, `MOVE_MEMBERS`) controls to start (`privacy_level: 2`), update topic, and end live Stages.
+- **Audio/video enforcement.** Joining a Stage starts suppressed in the audience while keeping the user's mute preference separate from suppression. While listen-only (`suppressed == true` or a pending invitation `suppressed == false && request_to_speak == true`), `can_speak`, `can_camera`, `has_stream_access`, and desktop `microphone_muted` strictly block microphone transmission, camera activation, and screen sharing; returning to Audience immediately turns local camera off.
+
+## Saved startup copy (December 4, 2026)
+
+**Unofficial; recorded official-client traffic and offline checks only. Serein has not been
+run against Discord with this change.** Discord's native client (Phoenix) shows a local SQLite
+copy of the account before its Gateway connects (binary strings only, unverified). The owner's
+official macOS client was recorded across two reloads and two full relaunches: every connect
+sent opcode 2 Identify with `client_state: {"guild_versions": {}}` and no other keys, never a
+RESUME, and received a full READY of about 2.6 MB each time (all guilds `data_mode: "full"`,
+version as a top-level integer). The partial-guild path (`guild_versions`, `partial_updates`,
+`initial_guild_id`) exists only in web-bundle code that desktop does not use, so Serein keeps
+sending an empty `guild_versions` and a fresh Identify on every launch.
+
+- Serein now shows the account's last known navigation from local storage while connecting
+  (see the storage policy). Nothing about it is sent; the live READY replaces it.
+- A restored login reads its account ID from the token's first segment (unofficial layout)
+  to pick that copy and the remembered status. With a remembered status, Identify is sent
+  without first waiting for the settings read, as account switching already did; the desktop
+  client also identifies from its early fast-connect script before its main bundle loads.
+  READY still decides the account; the hint never checks it.
+
+
+Discord's desktop client inherits Chromium's spell checker. It underlines misspelled words,
+and the text menu offers corrections, "Add to Dictionary", a switch and the checked
+languages. Serein reproduces this locally in the composer with Hunspell dictionaries
+(`spellbook`). The system language and English are checked by default. The language being
+written is detected from the draft (`whatlang`), and its dictionary is loaded as well, so
+bilingual drafts are checked in both languages. Nothing is sent to Discord; the personal
+dictionary is not synchronized with the official client's.
+
 ## Game mentions (October 14, 2026)
 
 The native composer offers `@game`, a searchable game catalog and application references
@@ -320,6 +361,12 @@ A gifv embed with an allowed MP4, MOV, or M4V URL fetches that file and plays th
 A WebM URL stays on the poster or GIF path, because this decoder does not read WebM.
 If the clip does not decode to at least two frames, the embed falls back to its GIF or poster.
 Live acceptance of the proxy query is unverified.
+
+With Animate GIFs off, a picture shows the same still as before and plays like the official client's
+"Automatically play GIFs" off state: while the pointer rests on it in a focused window, and while it
+is open in the viewer, the animated rendition (or the gifv clip) is requested beside the still and
+replaces it once frames arrive. Moving away shows the still again; unplayed frames are released after
+five seconds, and a request the pointer left behind is cancelled after three frames.
 
 ## Slash commands - September 22, 2026
 
@@ -816,6 +863,18 @@ was read or changed. Avatar/banner uploads, username, guild profiles and securit
 settings remain outside this editor. Sources, limits and reproduction are in
 in-app profile settings.
 
+## Per-server profile editing — December 3, 2026
+
+The profile settings page now offers **Main Profile** and **Per-server Profiles**
+scopes with a server selector, and clicking **Edit server profile** on your own
+server profile card jumps straight to that server's editor. Member overrides
+(`nick` when `CHANGE_NICKNAME` is granted, and per-server `avatar` PNG data URI)
+use `PATCH /guilds/{guild}/members/@me`, while server profile metadata
+(`bio`, `pronouns`) uses the unofficial normal-user `PATCH /guilds/{guild}/profile/@me`
+route, followed by readback verification on `GET /users/{user}/profile?...&guild_id={guild}`.
+Per-server avatars, pronouns, and bios may require Nitro on Discord; mock HTTP and
+reducer/UI tests pass, while live Discord server-profile writes remain unverified.
+
 ## Outgoing camera capture — September 12, 2026
 
 The existing camera sender now accepts native capture on Windows (Media Foundation and DirectShow)
@@ -1070,9 +1129,13 @@ already requests periodic PipeWire keepalive frames. Subsequent sender RTX/rate 
 and incoming packet repair are described above; those changes do not establish universal
 native/live video quality.
 
-Watched streams have a session-only 0–200% audio volume and mute control, independent
-of participant voice levels. The stream/call audio bridge retains at most eight 20 ms
-frames and starts with 40 ms of scheduling headroom; stalls still clear delayed output.
+Up to two shares from the connected call can be watched together. Each watch negotiates a
+separate receive-only connection. Ending one releases only its own connection and tile.
+The session-only 0–200% volume and mute apply to both watched streams independently of
+participant voice levels. Each stream/call audio bridge retains at most eight 20 ms frames
+and starts with 40 ms of scheduling headroom. Each stream gets its own playback-clock
+feedback from the shared device output. Simultaneous watching is verified with synthetic
+events and media fixtures.
 Decoder input is bounded to 16 pictures and 16 MiB, with a 150 ms age limit and keyframe
 recovery. The October 22 receiver also uses authenticated sender reports and an OS device-time
 estimate for A/V scheduling, with bounds described in `voice.md`. This does not establish
@@ -1196,11 +1259,21 @@ Unknown relationship/settings state is distinguished from false. One write is pe
 rejections, disconnects and ambiguous outcomes remain visible without automatic retries.
 Gateway updates take precedence over late HTTP confirmations. Notification suppression reuses
 the existing account settings and rejects alerts from known blocked authors. Existing timeline
-content is retained. By default the native blocked-message presentation is unchanged; an explicit
-device-local Chat preference can omit known blocked authors from visible main/thread-starter rows,
-with a second option for known ignored authors. Unknown relationship state does not hide a row,
-and filtering does not mark messages read or mutate relationships. This local presentation filter
-is not Discord's collapsed blocked-group implementation or a service-side moderation change.
+content is retained. By default the timeline folds each run of consecutive messages from known
+blocked authors into one "N Blocked Messages" row with a Show/Hide action, and known ignored
+authors into an equivalent "N Ignored Messages" row; replies quoting a known blocked author's
+message read "Blocked message". An explicit device-local Chat preference instead omits known
+blocked authors from visible main/thread-starter rows, with a second option for known ignored
+authors. Unknown relationship state never folds or hides a row, and neither folding nor filtering
+marks messages read or mutates relationships.
+
+Folded rows (2026-12-01): **unofficial, observed behaviour of the official client, not a
+documented contract and not live-verified here.** Discord groups consecutive blocked authors'
+messages into one collapsed row that expands in place, and shows "Blocked message" in reply
+previews regardless of any setting. Serein ends a run at a day or unread divider so both stay
+visible, keeps opened runs only for the current channel visit (at most 64), and opens a run when
+a jump targets one of its messages. Whether Discord's ignore feature also replaces reply previews
+is unverified, so replies to ignored authors still preview normally. No endpoint is involved.
 Offline reducer, decoder and local HTTP tests cover these actions; normal-user acceptance,
 cross-device behavior and native interaction remain live-unverified. No accounts were accessed.
 
@@ -1958,7 +2031,9 @@ from an already-running Discord instance. Enable sharing before launching the ga
 Discord client may win the game's connection. Games without IPC integration remain unsupported.
 
 Supported: v1 handshake/READY, SET_ACTIVITY, null or omitted clear, PING/PONG, disconnect cleanup,
-name/application ID, activity type, details/state, timestamps and registered large/small artwork.
+name/application ID, activity type, status display type (which of name/state/details the member
+list shows; values other than 0-2 are dropped), details/state, timestamps and registered
+large/small artwork.
 The newest active game's update wins, with fallback to another connected game when it clears.
 Other RPC commands return correlated errors without disconnecting games that subscribe to join
 events. Join/spectate actions, secrets, buttons, party actions and game-provided URLs are omitted.
@@ -2817,38 +2892,12 @@ parameters, invalid origins/IDs and oversized metadata/files remain rejected.
 Offline regression tests cover admission only. Actual decoding and the issue's
 separate high-CPU playback report remain unverified and are not fixed here.
 
-## Optional REST API proxy plugin (preview)
+## Network routing
 
-The API Proxy community plugin can select an HTTP/HTTPS CONNECT proxy
-for Serein's Discord REST requests, including native account validation, Gateway
-URL discovery and public application metadata. It is a connection-scoped plugin:
-its narrow grant allows configuration before sign-in and exposes no account data,
-Discord credentials, sockets or general network API to WebAssembly.
-
-Manual URL mode preserves destination TLS validation and never retries directly if
-the proxy fails. Automatic mode uses the process proxy environment and `NO_PROXY`;
-it is not OS PAC discovery. Proxy credentials in URLs are rejected and must not be
-stored in plugin data. Configuration changes replace the REST pool for subsequent
-requests; a request already started finishes on its previous route.
-
-The message Gateway WebSocket, voice signaling/media, calls, screen sharing,
-CDN downloads/uploads, updater, extension catalog and login/verification webviews
-remain on their existing routes. This REST-only plugin does not make Discord fully
-reachable where those endpoints are also blocked. Owner-controlled live use and
-cross-platform proxy interoperability remain unverified.
-
-HTTP Basic proxy authentication uses the host-managed Proxy authentication section
-in the plugin panel. Apply the manual URL first, then Save credentials. Only credentials
-for the exact normalized proxy origin are attached to its HTTP/CONNECT requests.
-Credentials are bounded, masked, excluded from Wasm/plugin storage and persisted only
-in the OS credential store. Remove saved credentials explicitly to erase them; Direct
-and plugin disable stop using them but retain the OS entry. Automatic mode still rejects
-credential-bearing environment URLs. Live authentication remains unverified.
-
-HTTP Basic credentials on an HTTP proxy cross an unencrypted proxy connection,
-even when Discord destination TLS is preserved. The credential form displays
-this warning for HTTP endpoints; HTTPS proxies encrypt the proxy connection.
-
+The former API Proxy extension capability has been removed; installed copies can no
+longer route traffic. Proxy and DPI-bypass routing are a native device-local setting
+under Settings > Network; proxy credentials stay in the OS credential store under the
+existing `<account>.api-proxy` entry. Live proxy interoperability remains unverified.
 
 ## Native polls (September 30, 2026)
 
@@ -3119,12 +3168,36 @@ pass exercised the picker but not live group creation.
 A link whose page answers with a clip arrives as a video embed that carries the clip and no poster
 image; the reported kkinstagram.com reels are one example, and Discord draws the clip itself there.
 Such a card now paints the clip in its own media area, using the clip's first frame when animation is
-off, instead of showing the video hint on an otherwise empty card. Playback still opens in the browser.
+off, instead of showing the video hint on an otherwise empty card. Without a proxied clip, playback
+still opens in the browser; with one, the card plays it inline (next section).
 
 The clip's own host is normally not a source this client fetches. When the payload carries Discord's
 media proxy beside the clip, that proxied URL is the one requested, and the still is decoded from the
 clip instead of asking the image proxy for a webp of a video. Issue #820 supplied screenshots and the
 offline embeds preview, not a live payload, so that link's exact wire shape stays unverified.
+
+## Inline playback of link-embed videos — November 27, 2026
+
+A link embed whose [`video`](https://docs.discord.com/developers/resources/message#embed-object-embed-video-structure)
+carries a `proxy_url` naming an MP4, MOV, M4V, WebM or MKV file (for example a Reddit
+`packaged-media.redd.it` MP4) now plays in the card's inline player instead of offering only
+"Open video…".
+The player requests only that Discord media-proxy URL (`images-ext-*.discordapp.net/external/…`, or
+`media.discordapp.net/attachments/…`), never the third-party origin, with the same credential-free,
+redirect-free range reader as attachments. Embeds carry no byte size, so the first range response's
+`Content-Range` total supplies it, bounded by the existing 100 MiB preview limit; later ranges must
+report the same total. A server that ignores ranges plays only a file within one 256 KiB chunk.
+GIF videos (`gifv`) keep their looping preview, and hosted players (YouTube and similar) or proxied
+paths without a video extension keep the browser link. Idle stages decode a first-frame poster as
+attachments do. Embed videos have no Download action; their "Open original…" replaces the card's
+"Open video…" link and opens the same target, the embed's link or else the video's own URL, through
+the link confirmation. Range support on Discord's external media proxy is unverified: checks
+used synthetic embeds and a loopback server, not a live payload. Reddit's MP4s may be fragmented;
+the macOS demuxer rejects fragmented MP4, so such clips may fail there while Windows and Linux hand
+them to the system decoders (unverified on a real Reddit file).
+
+Search results keep the preview and the "Open video…" link: a result page is a snapshot that edits
+and deletions in other channels do not refresh, so it does not play these videos.
 
 ## SoundCloud link embeds — November 27, 2026
 

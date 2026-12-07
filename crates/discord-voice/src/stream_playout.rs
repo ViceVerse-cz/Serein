@@ -1,12 +1,52 @@
 //! Bridge stream/call ticks without cutting PCM during ordinary scheduling bursts.
 use crate::PlaybackFrame;
+use client_core::voice::MAX_WATCHED_STREAMS;
 use std::{collections::VecDeque, sync::mpsc::Receiver};
+
+pub(crate) type Sources = [Option<Receiver<PlaybackFrame>>; MAX_WATCHED_STREAMS];
+
+#[derive(Default)]
+pub(crate) struct Bridges([Playout; MAX_WATCHED_STREAMS]);
+
+impl Bridges {
+	pub fn frames<'a>(
+		&'a mut self,
+		sources: &'a Sources,
+		volume: u16,
+		stalled: bool,
+	) -> impl Iterator<Item = PlaybackFrame> + 'a {
+		self.0
+			.iter_mut()
+			.zip(sources)
+			.filter_map(move |(playout, source)| {
+				playout.next(source.as_ref()?, volume, true, stalled)
+			})
+	}
+
+	pub fn clear(&mut self, sources: &Sources) {
+		for (playout, source) in self.0.iter_mut().zip(sources) {
+			if let Some(source) = source {
+				let _ = playout.next(source, 0, false, false);
+			}
+		}
+	}
+
+	pub fn take_stats(&mut self) -> [u64; 2] {
+		self.0
+			.iter_mut()
+			.map(Playout::take_stats)
+			.fold([0, 0], |[drops, underruns], [d, u]| {
+				[drops + d, underruns + u]
+			})
+	}
+}
 
 #[derive(Default)]
 pub(crate) struct Playout {
 	pending: VecDeque<PlaybackFrame>,
 	started: bool,
 	stats: [u64; 2],
+	gain: crate::limiter::Ramp,
 }
 impl Playout {
 	pub fn take_stats(&mut self) -> [u64; 2] {
@@ -31,9 +71,16 @@ impl Playout {
 			}
 			self.pending.push_back(frame);
 		}
-		if !enabled || stalled || volume == 0 {
+		// Turning the volume to zero fades the playing frame out first; the next tick
+		// flushes. Disabled or stalled playback flushes at once.
+		let muted = volume == 0 && self.gain.is_silent();
+		if !enabled || stalled || muted {
 			self.pending.clear();
 			self.started = false;
+			// After a fade to zero, keep the gain there so raising the volume fades in.
+			if !muted {
+				self.gain.reset();
+			}
 			return None;
 		}
 		// A queued stream may have been stopped, switched or rekeyed since arrival.
@@ -49,17 +96,17 @@ impl Playout {
 		let Some(mut frame) = self.pending.pop_front() else {
 			self.stats[1] += u64::from(self.started);
 			self.started = false;
+			self.gain.reset();
 			return None;
 		};
 		self.started = true;
-		let gain = f32::from(volume.min(200)) / 100.0;
 		for sample in &mut frame.samples {
-			*sample = if sample.is_finite() {
-				(*sample * gain).clamp(-1.0, 1.0)
-			} else {
-				0.0
-			};
+			if !sample.is_finite() {
+				*sample = 0.0;
+			}
 		}
+		self.gain
+			.apply(&mut frame.samples, crate::limiter::gain(volume));
 		Some(frame)
 	}
 }
@@ -77,6 +124,8 @@ mod tests {
 				samples: [0.8; 960],
 				presentation: Some(clock.stamp(std::time::Instant::now())),
 				mixed: false,
+				second_presentation: None,
+				lead: crate::presentation::Lead::Same,
 			})
 			.unwrap();
 		}
@@ -93,6 +142,17 @@ mod tests {
 			playout.next(&receive, 100, true, false).unwrap().samples[0],
 			0.2
 		);
+		// Muting a playing stream fades it across one frame before it stops, and
+		// unmuting fades it back in.
+		let fade = playout.next(&receive, 0, true, false).unwrap().samples;
+		assert!(fade[0] > 0.19 && fade[959] == 0.0);
+		send.send([0.2; 960].into()).unwrap();
+		assert!(playout.next(&receive, 0, true, false).is_none());
+		for _ in 0..3 {
+			send.send([0.2; 960].into()).unwrap();
+		}
+		let back = playout.next(&receive, 100, true, false).unwrap().samples;
+		assert!(back[0] < 0.01 && back[959] == 0.2);
 	}
 	#[test]
 	fn scheduler_bursts_preserve_sample_order_and_a_continuous_output_cadence() {

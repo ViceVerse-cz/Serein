@@ -1,5 +1,49 @@
 # Performance findings
 
+## Message text selection exposed to macOS accessibility — November 30, 2026
+
+Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,
+using the pinned Rust 1.99.1 and `Cargo.lock`, each revision from its own worktree.
+
+Both standard voice-enabled packages were built with `cargo xtask package` (Xcode 27.2) and
+passed `codesign --verify --strict`. Package sizes sum regular files; the ZIP uses
+`ditto -c -k --sequesterRsrc` on `dist`. Every packaged file has the same size in both revisions.
+
+| Package metric | Baseline | After | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 87,812,160 B | 87,812,160 B | 0 B |
+| Installed application bundle | 94,052,787 B | 94,052,787 B | 0 B |
+| Full package payload | 94,125,296 B | 94,125,296 B | 0 B |
+| ZIP archive | 61,455,868 B | 61,455,535 B | −333 B (−0.001%) |
+
+Process samples used release `--no-default-features --features demo` builds of both revisions (wgpu
+on Metal, a 1120 × 760 window on a 2560 × 1440 165 Hz display at 1× scale, empty `SEREIN_DATA_DIR`).
+Each run launched `--demo`, waited 20 s, scrolled `#getting-started` up 10 lines, waited 5 s,
+drag-selected "short synthetic" in "A short synthetic message." with a foreground Cua Driver drag,
+waited 10 s, then sampled 30 s idle. `ps` sampled RSS and cumulative CPU time at 1 s intervals
+(68–70 samples per run, 27–28 in the idle window), plus `footprint` at the end of each run.
+AccessKit-on runs first set `AXManualAccessibility` and walked the AX tree with a Swift probe, and
+walked it again after the selection; only the change reported `AXSelectedText`. Three runs per
+revision and mode, alternating order. No child processes were started.
+
+| Process metric (3 runs each) | Baseline | After |
+| --- | ---: | ---: |
+| Idle CPU, AccessKit off | 1.27–1.45% | 0.03–1.43% |
+| Idle CPU, AccessKit on | 0.00–1.39% | 1.36–1.46% |
+| CPU time, scroll to idle, AccessKit off | 1.00–1.13 s | 0.96–1.44 s |
+| CPU time, probe, scroll, select and probe, AccessKit on | 1.24–1.31 s | 1.24–1.34 s |
+| Settled RSS (idle median), AccessKit off | 128.2–128.4 MiB | 127.2–127.7 MiB |
+| Settled RSS (idle median), AccessKit on | 143.7–161.2 MiB | 143.3–144.2 MiB |
+| Peak RSS, AccessKit off | 146.4–146.9 MiB | 145.5–147.9 MiB |
+| Peak RSS, AccessKit on | 145.4–161.4 MiB | 147.5–158.7 MiB |
+| `phys_footprint` at end / peak, AccessKit off | 69–71 / 96–97 MB | 66–71 / 95–101 MB |
+| `phys_footprint` at end / peak, AccessKit on | 74–77 / 95–101 MB | 73–75 / 97–104 MB |
+
+The idle ranges overlap; there is no measurable difference. Idle CPU is the composer caret
+repainting while the window keeps key focus. In one baseline AccessKit-on run and one
+after AccessKit-off run the window was not key after the drag, so nothing repainted (about 0%);
+the baseline run also settled 17 MiB higher. Frame time and startup latency were not measured.
+
 ## Conversation navigation, timeline layout, and screen conversion — November 27, 2026
 
 Compared with `e5fe9f0b` on macOS 15.8.3 (24H241), Apple M2, 16 GiB RAM, using the
@@ -487,8 +531,9 @@ alignment padding, with a separate visible-pixel check. Native frame copies shar
 live validator; inline attachment playback retains its 1080p bound. No sender preset,
 encoded access-unit limit, packet repair bound, timing rule or dependency changes.
 
-The watched UI retains at most eight pending decoded pictures and 128 MiB including the
-latest picture, allocated on demand. Eight packed UHD YUV pictures plus the latest one
+Each watched stream retains at most eight pending decoded pictures and 128 MiB including the
+latest picture, allocated on demand. With two streams the decoded UI queues are bounded to
+256 MiB in total. Eight packed UHD YUV pictures plus the latest one per stream
 fit; ordinary 720p/1080p use does not allocate the ceiling. Regression coverage exercises
 UHD YUV presentation/item pressure, RGBA byte pressure, HEVC crop/padding rejection and
 GStreamer sample copying before allocation. These are component bounds, excluding
@@ -2304,3 +2349,31 @@ seek latency while a track or a proxied audio file streams, and other platforms.
 in use for other work when the change was rebased onto `main`, so an idle sample there would
 not have been comparable, and the earlier samples were taken against a different base with one
 card fewer in the scene.
+
+## Link-embed video player — December 6, 2026
+
+A video link embed with a proxied MP4/MOV/M4V/WebM/MKV file now draws the inline player, which
+decodes one first-frame poster while the stage is visible, instead of a preview image and a
+browser link. Baseline `c69fd445` (`main` `76df5f69` plus the synthetic embed fixture) and a local
+build of the feature commit (`12a27f9b`, not pushed; the pushed commit only drops playback in
+search results, which this scene does not show), Rust 1.100.1, Windows 11 on a Ryzen 5 7600X with
+32 GB RAM, release builds with `--features demo`, thin LTO and 16 codegen units.
+`--demo --demo-video` shows the attachment and the embed, idle, nothing playing. After a 20 s
+warmup, 20 s of process CPU time sampled once a second, alternating builds three times.
+Percentages are of one core; memory is the process working set, settled being the mean of the
+last five samples. Other builds were running on the host during the samples.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| Idle process CPU | 0.31 / 0.15 / 0.08% | 0.31 / 0.23 / 0.00% |
+| Peak working set | 237.7 / 232.9 / 239.7 MiB | 247.6 / 249.2 / 248.9 MiB |
+| Settled working set | 217.9 / 215.0 / 220.6 MiB | 219.7 / 218.2 / 219.3 MiB |
+
+Idle CPU is within noise. Peak memory is 9–16 MiB higher, in line with the embed's stage decoding
+a first-frame poster at startup as the attachment's stage already does; settled memory differs by
+−1 to +3 MiB. The demo plays the bundled fixture, so Discord's media proxy and a real embed video
+were not measured.
+
+`cargo xtask package` of the same revision (shipped fat-LTO profile, no demo): `serein.exe`
+114,535,424 bytes and the `dist` folder 119,635,393 bytes (66,392,801 bytes as a deflate zip).
+`main` was not packaged for comparison.

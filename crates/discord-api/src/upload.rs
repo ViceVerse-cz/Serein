@@ -207,6 +207,29 @@ impl Source {
 	pub fn set_spoiler(&mut self, spoiler: bool) {
 		self.spoiler = Some(spoiler);
 	}
+	/// Replaces the name with `stem` (ASCII letters and digits) while keeping a short
+	/// alphanumeric extension and the spoiler state, so the original name is never sent.
+	pub fn anonymise(&mut self, stem: &str) {
+		if stem.is_empty() || stem.len() > 32 || !stem.bytes().all(|b| b.is_ascii_alphanumeric()) {
+			return;
+		}
+		let spoiler = self.spoiler();
+		let extension = self
+			.filename
+			.rsplit_once('.')
+			.map(|(_, extension)| extension)
+			.filter(|extension| {
+				(1..=10).contains(&extension.len())
+					&& extension.bytes().all(|b| b.is_ascii_alphanumeric())
+			});
+		// Spoilers travel as the `SPOILER_` name prefix, so a spoilered file keeps it.
+		let prefix = if spoiler { "SPOILER_" } else { "" };
+		self.filename = match extension {
+			Some(extension) => format!("{prefix}{stem}.{extension}"),
+			None => format!("{prefix}{stem}"),
+		};
+		self.spoiler = Some(spoiler);
+	}
 	fn outgoing_filename(&self) -> &str {
 		if self.spoiler == Some(false) {
 			let name = self.filename.trim_start_matches("SPOILER_");
@@ -684,22 +707,26 @@ impl DiscordApi {
 		if let Some(failure) = self.stop_reason() {
 			return Err(failure);
 		}
+		// Each send uses the route published at send time, like REST.
 		let client = self
 			.upload_client
-			.get_or_try_init(|| async {
-				crate::browser_transport(wreq::Client::builder())
-					.redirect(wreq::redirect::Policy::none())
-					.retry(wreq::retry::Policy::never())
-					.no_proxy()
-					.connect_timeout(Duration::from_secs(10))
-					.read_timeout(Duration::from_secs(30))
-					.timeout(Duration::from_secs(300))
-					.pool_max_idle_per_host(1)
-					.pool_idle_timeout(Duration::from_secs(30))
-					.build()
-					.map_err(|_| Failure::Network)
-			})
-			.await?;
+			.lock()
+			.map_err(|_| Failure::Network)?
+			.get(|route| {
+				client_core::network_bypass::apply_route(
+					crate::browser_transport(wreq::Client::builder()),
+					route,
+				)
+				.redirect(wreq::redirect::Policy::none())
+				.retry(wreq::retry::Policy::never())
+				.connect_timeout(Duration::from_secs(10))
+				.read_timeout(Duration::from_secs(30))
+				.timeout(Duration::from_secs(300))
+				.pool_max_idle_per_host(1)
+				.pool_idle_timeout(Duration::from_secs(30))
+				.build()
+				.map_err(|_| Failure::Network)
+			})?;
 		let total = source.size();
 		progress.send_replace(Status::Uploading {
 			sent: completed,
@@ -856,6 +883,25 @@ async fn cancelled(cancel: &mut watch::Receiver<bool>) {
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn anonymised_names_keep_only_the_extension_and_spoiler() {
+		let mut source = super::Source::pasted_png(vec![1]).unwrap();
+		source.filename = "SPOILER_holiday-alice.final.JPEG".into();
+		source.anonymise("k3j9x0q2ab");
+		assert_eq!(source.filename(), "SPOILER_k3j9x0q2ab.JPEG");
+		assert!(source.spoiler());
+		source.filename = "no extension here".into();
+		source.spoiler = Some(false);
+		source.anonymise("k3j9x0q2ab");
+		assert_eq!(source.outgoing_filename(), "k3j9x0q2ab");
+		source.filename = "secret.tar.gz/../x".into();
+		source.anonymise("bad stem!");
+		assert_eq!(
+			source.filename(),
+			"secret.tar.gz/../x",
+			"an invalid stem changes nothing"
+		);
+	}
 	#[test]
 	fn image_sources_only_accept_bounded_generated_raster_names() {
 		for name in ["emoji-7.gif", "sticker-8.png"] {
@@ -1159,6 +1205,7 @@ mod tests {
 						tags: None,
 						message_count: None,
 						user_limit: None,
+						bitrate: None,
 						slowmode: 0,
 					}],
 					selected: Some(model::Id(1)),

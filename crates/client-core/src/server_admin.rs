@@ -101,9 +101,10 @@ impl State {
 		if !self.user.as_ref().is_some_and(|own| own.id != user)
 			|| !self.voice.roster.iter().any(|entry| {
 				entry.guild == guild && entry.channel == channel && entry.participant.user == user
-			}) || !self
-			.channel(channel)
-			.is_some_and(|source| source.guild == Some(guild) && source.kind == 2)
+			})
+			|| !self
+				.channel(channel)
+				.is_some_and(|source| source.guild == Some(guild) && source.is_guild_voice())
 			|| !self.can_view(channel)
 		{
 			return false;
@@ -116,9 +117,9 @@ impl State {
 			&& match change {
 				VoiceChange::Move(Some(to)) => {
 					to != channel
-						&& self
-							.channel(to)
-							.is_some_and(|target| target.guild == Some(guild) && target.kind == 2)
+						&& self.channel(to).is_some_and(|target| {
+							target.guild == Some(guild) && target.is_guild_voice()
+						})
 						&& self.can_view(to)
 						&& self.permission(to, p::CONNECT) == Some(true)
 				}
@@ -937,7 +938,8 @@ impl State {
 						row.member_count = None;
 					}
 					if self.server_admin.member_role_filter == Some(*role)
-						&& !assigned && let Some(page) = &mut self.server_admin.members
+						&& !assigned
+						&& let Some(page) = &mut self.server_admin.members
 					{
 						let before = page.items.len();
 						page.items.retain(|row| row.user.id != member.user.id);
@@ -974,6 +976,24 @@ impl State {
 						.cloned()
 				{
 					let participant = entry.participant;
+					let (suppressed, request_to_speak, video, streaming) = match change {
+						VoiceChange::Move(Some(to)) if *to != *channel => {
+							let stage = self.is_stage_channel(*to);
+							(
+								stage,
+								false,
+								participant.video && !stage,
+								participant.streaming && !stage,
+							)
+						}
+						VoiceChange::Move(None) => (false, false, false, false),
+						_ => (
+							participant.suppressed,
+							participant.request_to_speak,
+							participant.video,
+							participant.streaming,
+						),
+					};
 					self.apply_voice(crate::voice::Event::State {
 						guild: Some(event.guild),
 						user,
@@ -988,8 +1008,10 @@ impl State {
 						server_deafened: participant.server_deafened,
 						muted: participant.muted,
 						deafened: participant.deafened,
-						video: participant.video,
-						streaming: participant.streaming,
+						video,
+						streaming,
+						suppressed,
+						request_to_speak,
 						member: entry.member.map(Box::new),
 						request: None,
 						session: None,

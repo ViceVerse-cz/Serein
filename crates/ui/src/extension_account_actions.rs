@@ -77,7 +77,8 @@ impl MessagingUi {
 				if command.is_none()
 					&& !selected.is_some_and(|channel| {
 						channel.guild.is_none()
-							&& channel.kind == 1 && channel.recipients.len() == 1
+							&& channel.kind == 1
+							&& channel.recipients.len() == 1
 							&& channel.recipients[0].id == user
 					}) {
 					return Err("Opening this direct conversation is no longer available".into());
@@ -272,7 +273,7 @@ impl MessagingUi {
 					.voice
 					.active
 					.as_ref()
-					.is_none_or(|call| call.watching.is_none())
+					.is_none_or(|call| call.primary_watched_stream().is_none())
 				{
 					return Err("There is no watched stream".into());
 				}
@@ -337,20 +338,20 @@ impl MessagingUi {
 				self.screen.request = Some(crate::screen::Request::Stop);
 			}
 			AppAction::WatchStream { user_id } => {
-				state
-					.watch_stream(id(&user_id)?)
-					.ok_or("This stream is no longer available")?;
+				if !self.start_watching(state, id(&user_id)?) {
+					return Err("This stream is no longer available".into());
+				}
 			}
 			AppAction::StopWatching => {
-				if state
+				let Some(streamer) = state
 					.voice
 					.active
 					.as_ref()
-					.is_none_or(|call| call.watching.is_none())
-				{
+					.and_then(client_core::voice::Call::primary_watched_stream)
+				else {
 					return Err("There is no watched stream".into());
-				}
-				state.stop_watching();
+				};
+				state.stop_watching(streamer);
 			}
 			AppAction::DeclineCall { channel_id } => {
 				if state.voice.incoming != Some(id(&channel_id)?) {

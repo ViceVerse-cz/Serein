@@ -64,7 +64,7 @@ pub(super) struct Calls {
 	/// late acknowledgement ends the old call and never the new one.
 	superseded: Option<(Id, u64, Option<Id>)>,
 	stream: Option<StreamAttempt>,
-	watch: Option<WatchAttempt>,
+	watches: Vec<WatchAttempt>,
 	// Optional metadata, retained until READY_SUPPLEMENTAL or reset within the roster budget.
 	// Overflow leaves participants using the existing user-ID fallback.
 	pub(super) users: BTreeMap<Id, User>,
@@ -96,7 +96,7 @@ impl Calls {
 		self.departure_deadline = None;
 		self.superseded = None;
 		self.stream = None;
-		self.watch = None;
+		self.watches.clear();
 		self.users.clear();
 	}
 	pub(super) fn invalidate(&mut self, channel: Id) {
@@ -108,7 +108,7 @@ impl Calls {
 			self.negotiation_server = None;
 			self.session_confirmed = false;
 			self.stream = None;
-			self.watch = None;
+			self.watches.clear();
 			self.camera = false;
 		}
 	}
@@ -219,6 +219,40 @@ impl Calls {
 			participants,
 		})
 	}
+	pub(super) fn stage_snapshot(&self, guild: &mut GuildDto) -> (Event, bool) {
+		let mut instances = Vec::new();
+		let mut bytes = 0;
+		let mut skipped = false;
+		for dto in std::mem::take(&mut guild.stage_instances) {
+			if self.allowed.get(&dto.channel_id) != Some(&Some(guild.id)) {
+				skipped = true;
+				continue;
+			}
+			let Some(inst) = dto.into_model() else {
+				skipped = true;
+				continue;
+			};
+			if inst.guild_id != guild.id || !inst.valid() {
+				skipped = true;
+				continue;
+			}
+			if instances.len() >= model::MAX_STAGE_INSTANCES
+				|| bytes + inst.bytes() > model::MAX_STAGE_INSTANCES_BYTES
+			{
+				skipped = true;
+				break;
+			}
+			bytes += inst.bytes();
+			instances.push(inst);
+		}
+		(
+			Event::Voice(voice::Event::StageSnapshot {
+				guild: Some(guild.id),
+				instances,
+			}),
+			skipped,
+		)
+	}
 	pub(super) fn passive(
 		&mut self,
 		mut update: discord_protocol::PassiveVoiceUpdate,
@@ -257,6 +291,7 @@ impl Calls {
 					mute: false,
 					deaf: false,
 					suppress: false,
+					request_to_speak_timestamp: None,
 					self_video: false,
 					self_stream: false,
 				},
@@ -332,7 +367,7 @@ impl Calls {
 				self.departing_session = None;
 				self.active = Some((channel, request));
 				self.stream = None;
-				self.watch = None;
+				self.watches.clear();
 				self.active_guild = guild;
 				self.active_session = None;
 				self.negotiation_server = None;
@@ -350,7 +385,7 @@ impl Calls {
 					self.negotiation_server = None;
 					self.session_confirmed = false;
 					self.stream = None;
-					self.watch = None;
+					self.watches.clear();
 					self.camera = false;
 				}
 				return Ok(None);
@@ -376,7 +411,7 @@ impl Calls {
 				self.departing_guild = self.active_guild;
 				self.departure_deadline = Some(Instant::now() + Duration::from_secs(10));
 				self.stream = None;
-				self.watch = None;
+				self.watches.clear();
 				self.muted = true;
 				self.deafened = true;
 				self.camera = false;
@@ -532,12 +567,14 @@ impl Calls {
 				stream_request,
 				streamer,
 			} => {
-				// Re-requesting the same stream replaces a stale attempt; a different one
-				// requires stopping first, which the viewer always sends.
-				if self
-					.watch
-					.as_ref()
-					.is_some_and(|watch| watch.streamer != streamer)
+				let existing = self
+					.watches
+					.iter()
+					.position(|watch| watch.streamer == streamer);
+				if (existing.is_none() && self.watches.len() >= voice::MAX_WATCHED_STREAMS)
+					|| self.watches.iter().any(|watch| {
+						watch.streamer != streamer && watch.stream_request == stream_request
+					})
 					|| self.active != Some((channel, request))
 					|| self.allowed.get(&channel) != Some(&self.active_guild)
 					|| streamer.0 == 0
@@ -550,14 +587,19 @@ impl Calls {
 					|guild| format!("guild:{guild}:{channel}:{streamer}"),
 				);
 				let packet = json!({"op":20,"d":{"stream_key":key}});
-				self.watch = Some(WatchAttempt {
+				let watch = WatchAttempt {
 					channel,
 					request,
 					stream_request,
 					streamer,
 					key,
 					created: None,
-				});
+				};
+				if let Some(index) = existing {
+					self.watches[index] = watch;
+				} else {
+					self.watches.push(watch);
+				}
 				Ok(Some(Frame::Text(packet.to_string().into())))
 			}
 			Command::StopWatching {
@@ -565,16 +607,13 @@ impl Calls {
 				request,
 				stream_request,
 			} => {
-				let Some(watch) = &self.watch else {
+				let Some(index) = self.watches.iter().position(|watch| {
+					(watch.channel, watch.request, watch.stream_request)
+						== (channel, request, stream_request)
+				}) else {
 					return Ok(None);
 				};
-				if (watch.channel, watch.request, watch.stream_request)
-					!= (channel, request, stream_request)
-				{
-					return Ok(None);
-				}
-				// Viewers leave with the same opcode; later events for the key are ignored.
-				let key = self.watch.take().map(|watch| watch.key);
+				let key = self.watches.remove(index).key;
 				Ok(Some(Frame::Text(
 					json!({"op":19,"d":{"stream_key":key}}).to_string().into(),
 				)))
@@ -621,11 +660,16 @@ impl Calls {
 	/// Emit a watch outcome. A failure also releases the slot so the viewer can retry.
 	fn emit_watch(
 		&mut self,
+		index: usize,
 		event: screen::Event,
 		emit: &impl Fn(Event) -> Result<(), Failure>,
 	) -> Result<(), Failure> {
-		let failed = matches!(event, screen::Event::Failed(_));
-		if let Some(watch) = &self.watch {
+		let ended = matches!(
+			event,
+			screen::Event::Failed(_) | screen::Event::Deleted { .. }
+		);
+		{
+			let watch = &self.watches[index];
 			emit(Event::Voice(voice::Event::Watch {
 				channel: watch.channel,
 				request: watch.request,
@@ -634,13 +678,14 @@ impl Calls {
 				event,
 			}))?;
 		}
-		if failed {
-			self.watch = None;
+		if ended {
+			self.watches.remove(index);
 		}
 		Ok(())
 	}
 	fn watch_dispatch(
 		&mut self,
+		index: usize,
 		kind: &str,
 		data: &[u8],
 		emit: &impl Fn(Event) -> Result<(), Failure>,
@@ -649,6 +694,7 @@ impl Calls {
 			"STREAM_CREATE" => {
 				let Ok(created) = decode::<stream::Created>(data) else {
 					return self.emit_watch(
+						index,
 						screen::Event::Failed("Discord sent invalid stream setup"),
 						emit,
 					);
@@ -657,15 +703,17 @@ impl Calls {
 					created.rtc_server_id,
 					created.rtc_channel_id.unwrap_or(created.rtc_server_id),
 				);
-				match self.watch.as_ref().and_then(|watch| watch.created) {
+				match self.watches[index].created {
 					Some(previous) if previous != ids => self.emit_watch(
+						index,
 						screen::Event::Failed("Discord changed the stream connection identity"),
 						emit,
 					)?,
 					Some(_) => {}
 					None => {
-						self.watch.as_mut().unwrap().created = Some(ids);
+						self.watches[index].created = Some(ids);
 						self.emit_watch(
+							index,
 							screen::Event::Created {
 								rtc_server: ids.0,
 								rtc_channel: ids.1,
@@ -678,6 +726,7 @@ impl Calls {
 			"STREAM_SERVER_UPDATE" => {
 				let Ok(mut server) = decode::<stream::ServerUpdate>(data) else {
 					return self.emit_watch(
+						index,
 						screen::Event::Failed("Discord sent invalid stream server data"),
 						emit,
 					);
@@ -689,6 +738,7 @@ impl Calls {
 						.is_some_and(|endpoint| endpoint.len() > 512)
 				{
 					return self.emit_watch(
+						index,
 						screen::Event::Failed("Discord sent oversized stream server data"),
 						emit,
 					);
@@ -696,11 +746,13 @@ impl Calls {
 				let token = Zeroizing::new(std::mem::take(&mut server.token));
 				let Ok(token) = Secret::new(token.to_string()) else {
 					return self.emit_watch(
+						index,
 						screen::Event::Failed("Discord sent invalid stream server data"),
 						emit,
 					);
 				};
 				self.emit_watch(
+					index,
 					screen::Event::Server {
 						token: Some(token),
 						endpoint: server.endpoint,
@@ -712,8 +764,7 @@ impl Calls {
 				let reason = decode::<stream::Deleted>(data)
 					.ok()
 					.and_then(|deleted| deletion_reason(deleted.reason.as_deref()));
-				self.emit_watch(screen::Event::Deleted { reason }, emit)?;
-				self.watch = None;
+				self.emit_watch(index, screen::Event::Deleted { reason }, emit)?;
 			}
 			_ => {}
 		}
@@ -746,26 +797,24 @@ impl Calls {
 				streaming: kind == "STREAM_CREATE",
 			}))?;
 		}
-		if let Some(watch) = &self.watch
-			&& (self.active != Some((watch.channel, watch.request))
-				|| self.allowed.get(&watch.channel) != Some(&self.active_guild))
-		{
-			self.watch = None;
-		}
+		self.watches.retain(|watch| {
+			self.active == Some((watch.channel, watch.request))
+				&& self.allowed.get(&watch.channel) == Some(&self.active_guild)
+		});
 		if key.stream_key.len() <= 128
-			&& self
-				.watch
-				.as_ref()
-				.is_some_and(|watch| watch.key == key.stream_key)
+			&& let Some(index) = self
+				.watches
+				.iter()
+				.position(|watch| watch.key == key.stream_key)
 		{
-			return self.watch_dispatch(kind, data, emit);
+			return self.watch_dispatch(index, kind, data, emit);
 		}
 		if let Some(stream) = &self.stream
 			&& (self.active != Some((stream.channel, stream.request))
 				|| self.allowed.get(&stream.channel) != Some(&self.active_guild))
 		{
 			self.stream = None;
-			self.watch = None;
+			self.watches.clear();
 			return Ok(());
 		}
 		if key.stream_key.len() > 128
@@ -959,7 +1008,7 @@ impl Calls {
 			}) {
 			self.active = Some((channel, request));
 			self.stream = None;
-			self.watch = None;
+			self.watches.clear();
 			self.camera = false;
 			matches_active = true;
 			emit(Event::Voice(voice::Event::Moved {
@@ -1017,7 +1066,7 @@ impl Calls {
 			self.negotiation_server = None;
 			self.session_confirmed = false;
 			self.stream = None;
-			self.watch = None;
+			self.watches.clear();
 			self.camera = false;
 			emit(Event::Voice(voice::Event::TakenOver { channel, request }))?;
 		} else if let Some(session) = &secret
@@ -1052,6 +1101,8 @@ impl Calls {
 			server_deafened: participant.server_deafened,
 			video: participant.video,
 			streaming: participant.streaming,
+			suppressed: participant.suppressed,
+			request_to_speak: participant.request_to_speak,
 		}))?;
 		if own && self.active.is_some() && !matches_active {
 			self.active = None;
@@ -1060,7 +1111,7 @@ impl Calls {
 			self.negotiation_server = None;
 			self.session_confirmed = false;
 			self.stream = None;
-			self.watch = None;
+			self.watches.clear();
 			self.camera = false;
 		}
 		Ok(())
@@ -1101,7 +1152,7 @@ impl Calls {
 						self.negotiation_server = None;
 						self.session_confirmed = false;
 						self.stream = None;
-						self.watch = None;
+						self.watches.clear();
 						self.camera = false;
 					}
 					emit(Event::Voice(voice::Event::Deleted {
@@ -1197,6 +1248,23 @@ impl Calls {
 					endpoint: server.endpoint,
 				}))?;
 			}
+			"STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" => {
+				if let Ok(inst) = discord_protocol::decode_stage_instance(data)
+					&& self.allowed.get(&inst.channel_id) == Some(&Some(inst.guild_id))
+				{
+					emit(Event::Voice(voice::Event::StageUpsert(inst)))?;
+				}
+			}
+			"STAGE_INSTANCE_DELETE" => {
+				if let Ok(deleted) = decode::<discord_protocol::StageInstanceDeleteDto>(data)
+					&& self.allowed.get(&deleted.channel_id) == Some(&Some(deleted.guild_id))
+				{
+					emit(Event::Voice(voice::Event::StageDelete {
+						guild: deleted.guild_id,
+						channel: deleted.channel_id,
+					}))?;
+				}
+			}
 			_ => {}
 		}
 		Ok(())
@@ -1207,10 +1275,15 @@ fn participant(state: &VoiceStateDto) -> Participant {
 		user: state.user_id,
 		muted: state.self_mute || state.mute || state.suppress || state.self_deaf || state.deaf,
 		deafened: state.self_deaf || state.deaf,
-		server_muted: state.mute || state.suppress,
+		server_muted: state.mute,
 		server_deafened: state.deaf,
 		video: state.self_video,
 		streaming: state.self_stream,
+		suppressed: state.suppress,
+		request_to_speak: state
+			.request_to_speak_timestamp
+			.as_deref()
+			.is_some_and(|stamp| !stamp.is_empty()),
 	}
 }
 
@@ -1294,6 +1367,8 @@ mod tests {
 				avatar_decoration_data: None,
 				collectibles: None,
 				display_name_styles: None,
+				verified: None,
+				phone: model::Patch::Absent,
 				clan: None,
 				id: Id(id),
 				username: name.into(),
@@ -1316,7 +1391,8 @@ mod tests {
 					.users
 					.values()
 					.map(|u| size_of::<User>() + u.heap_bytes())
-					.sum::<usize>() <= voice::MAX_ROSTER_BYTES
+					.sum::<usize>()
+					<= voice::MAX_ROSTER_BYTES
 			);
 			let mut users: Vec<_> = (0..5000).map(|_| user(1, &long)).collect();
 			users.push(user(0, "Invalid"));
@@ -2560,7 +2636,8 @@ mod tests {
 				events.lock().unwrap()[2],
 				Event::Voice(voice::Event::State {
 					request: Some(5),
-					server_muted: true,
+					server_muted: false,
+					suppressed: true,
 					muted: true,
 					..
 				})
@@ -2701,6 +2778,88 @@ mod tests {
 				}))
 			));
 		}
+	}
+
+	#[test]
+	fn two_stream_watches_route_setup_and_teardown_by_stream_key() {
+		let mut calls = Calls::default();
+		let owner = Some(Id(1));
+		let channel = Id(20);
+		calls.allowed.insert(channel, Some(Id(10)));
+		calls
+			.packet(Command::Join {
+				channel,
+				request: 7,
+				ring: false,
+				mute: false,
+				deaf: false,
+			})
+			.unwrap();
+		let watch = |streamer, stream_request| Command::WatchStream {
+			channel,
+			request: 7,
+			streamer: Id(streamer),
+			stream_request,
+		};
+		for (streamer, request) in [(2, 8), (3, 9)] {
+			if streamer == 3 {
+				assert!(matches!(
+					calls.stream_packet(watch(streamer, 8), owner),
+					Err(Failure::Forbidden)
+				));
+			}
+			assert!(
+				calls
+					.stream_packet(watch(streamer, request), owner)
+					.unwrap()
+					.is_some()
+			);
+		}
+		assert!(matches!(
+			calls.stream_packet(watch(4, 10), owner),
+			Err(Failure::Forbidden)
+		));
+		let events = Mutex::new(Vec::new());
+		let emit = |event| {
+			events.lock().unwrap().push(event);
+			Ok(())
+		};
+		for (streamer, rtc) in [(3, 30), (2, 40)] {
+			let setup = json!({"stream_key": format!("guild:10:20:{streamer}"), "rtc_server_id": rtc.to_string()}).to_string();
+			calls
+				.dispatch("STREAM_CREATE", setup.as_bytes(), owner, &emit)
+				.unwrap();
+		}
+		let events = events.lock().unwrap();
+		for (event, (user, request, rtc)) in events.iter().zip([(3, 9, 30), (2, 8, 40)]) {
+			assert!(matches!(event, Event::Voice(voice::Event::Watch {
+				streamer, stream_request, event: screen::Event::Created { rtc_server, .. }, ..
+			}) if (*streamer, *stream_request, *rtc_server) == (Id(user), request, Id(rtc))));
+		}
+		assert_eq!(events.len(), 2);
+		drop(events);
+
+		let stop = |stream_request| Command::StopWatching {
+			channel,
+			request: 7,
+			stream_request,
+		};
+		let Some(Frame::Text(packet)) = calls.stream_packet(stop(8), owner).unwrap() else {
+			panic!("expected stop packet");
+		};
+		let packet: serde_json::Value = serde_json::from_str(&packet).unwrap();
+		assert_eq!(packet["d"]["stream_key"], "guild:10:20:2");
+		assert!(calls.stream_packet(watch(4, 10), owner).unwrap().is_some());
+		calls
+			.dispatch(
+				"STREAM_DELETE",
+				br#"{"stream_key":"guild:10:20:3"}"#,
+				owner,
+				&emit,
+			)
+			.unwrap();
+		assert!(calls.stream_packet(stop(9), owner).unwrap().is_none());
+		assert!(calls.stream_packet(stop(10), owner).unwrap().is_some());
 	}
 
 	#[test]
@@ -2970,5 +3129,114 @@ mod tests {
 			events.lock().unwrap().is_empty(),
 			"a creation needs the joined call"
 		);
+	}
+
+	#[test]
+	fn stage_gateway_events_propagate_instances_and_voice_state() {
+		let mut calls = Calls::default();
+		calls.allowed.insert(Id(38), Some(Id(10)));
+		let events = Mutex::new(Vec::new());
+		let emit = |event| {
+			events.lock().unwrap().push(event);
+			Ok(())
+		};
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_CREATE",
+				br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"Roadmap Q&A","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_UPDATE",
+				br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"Updated Q&A","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_DELETE",
+				br#"{"guild_id":"10","channel_id":"38"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		// Ignored for disallowed/unknown channels and malformed optional payloads (no session reset).
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_CREATE",
+				br#"{"id":"10","guild_id":"10","channel_id":"999","topic":"Hidden","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_CREATE",
+				br#"{"id":"10","guild_id":"10","channel_id":"38","topic":"   ","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_DELETE",
+				br#"{"guild_id":"bad"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"VOICE_STATE_UPDATE",
+				br#"{"guild_id":"10","channel_id":"38","user_id":"2","suppress":true,"request_to_speak_timestamp":"2026-12-05T00:00:00Z"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		let log = events.lock().unwrap();
+		assert_eq!(log.len(), 4);
+		assert!(matches!(
+			&log[0],
+			Event::Voice(voice::Event::StageUpsert(inst)) if inst.topic == "Roadmap Q&A"
+		));
+		assert!(matches!(
+			&log[1],
+			Event::Voice(voice::Event::StageUpsert(inst)) if inst.topic == "Updated Q&A"
+		));
+		assert!(matches!(
+			&log[2],
+			Event::Voice(voice::Event::StageDelete {
+				guild: Id(10),
+				channel: Id(38)
+			})
+		));
+		assert!(matches!(
+			&log[3],
+			Event::Voice(voice::Event::State {
+				suppressed: true,
+				request_to_speak: true,
+				server_muted: false,
+				..
+			})
+		));
+
+		// READY stage_snapshot reports semantically discarded rows (e.g. blank topic) while retaining valid rows.
+		let mut guild: GuildDto = serde_json::from_str(
+			r#"{"id":"10","properties":{"name":"Guild"},"channels":[],"stage_instances":[{"id":"8","guild_id":"10","channel_id":"38","topic":"   ","privacy_level":2},{"id":"9","guild_id":"10","channel_id":"38","topic":"Good","privacy_level":null}]}"#,
+		)
+		.unwrap();
+		let (snapshot, skipped) = calls.stage_snapshot(&mut guild);
+		assert!(skipped, "invalid Stage row must set startup warning flag");
+		assert!(matches!(
+			snapshot,
+			Event::Voice(voice::Event::StageSnapshot {
+				guild: Some(Id(10)),
+				instances
+			}) if instances.len() == 1 && instances[0].topic == "Good"
+		));
 	}
 }

@@ -613,7 +613,7 @@ fn kind_label(kind: u8) -> &'static str {
 		3 => "categories-paint-shelf-rule-group-direct-message",
 		5 => "categories-paint-shelf-rule-announcement-channel",
 		10..=12 => "categories-paint-shelf-rule-thread",
-		13 => "categories-paint-shelf-rule-stage-channel-not-implemented",
+		13 => "categories-paint-shelf-rule-stage-channel",
 		14 => "categories-paint-shelf-rule-directory-not-implemented",
 		15 => "categories-paint-shelf-rule-forum-loaded-posts",
 		16 => "categories-paint-shelf-rule-media-loaded-posts",
@@ -726,12 +726,30 @@ impl MessagingUi {
 			let mut rows = Vec::with_capacity(channel_rows.len() + state.voice.roster.len());
 			for row in channel_rows {
 				let channel = match &row {
-					Row::Channel(channel, _, _) if channel.kind == 2 => Some(channel.id),
+					Row::Channel(channel, _, _)
+						if channel.is_guild_voice()
+							&& (!channel.is_stage() || state.can_view(channel.id)) =>
+					{
+						Some((channel.id, channel.is_stage()))
+					}
 					_ => None,
 				};
 				rows.push(row);
-				if let Some(entries) = channel.and_then(|id| participants.remove(&id)) {
-					rows.extend(entries.into_iter().map(Row::Participant));
+				if let Some((id, stage)) = channel
+					&& let Some(entries) = participants.remove(&id)
+				{
+					let own = state.user.as_ref().map(|user| user.id);
+					rows.extend(
+						entries
+							.into_iter()
+							.filter(|entry| {
+								!stage
+									|| entry.participant.stage_speaker()
+									|| Some(entry.participant.user) == own
+									|| entry.participant.request_to_speak
+							})
+							.map(Row::Participant),
+					);
 				}
 			}
 			// Rosters lift their channels out of the tree, so each id appears once.
@@ -1002,11 +1020,12 @@ impl MessagingUi {
 								&& slot == Slot::Roster(Shortcut::Pinned)
 								&& state.can_view(channel.id);
 							let draggable = slot == Slot::Tree
-								&& !nested && !state.channel_action_pending()
+								&& !nested
+								&& !state.channel_action_pending()
 								&& state.can_manage_channel(channel.id);
 							let active = state.selected == Some(channel.id);
-							if channel.kind == 2 {
-								let response = ui
+							if channel.is_guild_voice() {
+								let (response, open_chat) = ui
 									.push_id(slot, |ui| {
 										self.voice_channel_button(
 											ui, state, channel, active, draggable,
@@ -1019,6 +1038,40 @@ impl MessagingUi {
 									response.dnd_set_drag_payload(ChannelDrag(channel.id));
 								}
 								if let Some(source) =
+									response.dnd_hover_payload::<crate::voice::VoiceDrag>()
+									&& let Some(user) = state.user.as_ref()
+									&& user.id == source.2
+									&& source.1 != channel.id
+									&& channel.guild == Some(source.0)
+									&& state.voice.active.as_ref().is_some_and(|call| {
+										call.guild == Some(source.0) && call.channel == source.1
+									}) {
+									let unavailable = self.call_unavailable(state, channel.id);
+									ui.painter().rect_stroke(
+										response.rect.shrink(1.0),
+										6,
+										(
+											2.0,
+											if unavailable.is_some() {
+												colors.danger
+											} else {
+												colors.positive
+											},
+										),
+										egui::StrokeKind::Inside,
+									);
+									if response
+										.dnd_release_payload::<crate::voice::VoiceDrag>()
+										.is_some()
+									{
+										if let Some(reason) = unavailable {
+											self.toasts.push(design::Level::Error, reason);
+										} else {
+											self.voice_join = Some(channel.id);
+											selected = Some(channel.id);
+										}
+									}
+								} else if let Some(source) =
 									response.dnd_hover_payload::<crate::voice::VoiceDrag>()
 									&& state.can_moderate_voice(
 										source.0,
@@ -1064,10 +1117,14 @@ impl MessagingUi {
 									),
 								);
 								self.preload.conversation(&response, || Some(channel.id));
-								if response.clicked() {
+								if open_chat {
+									self.voice_chat_open = true;
+									self.focus_switched_composer = true;
+									selected = Some(channel.id);
+								} else if response.clicked() {
 									selected = Some(channel.id);
 								}
-								if response.double_clicked() {
+								if !open_chat && response.double_clicked() {
 									self.voice_join = Some(channel.id);
 								}
 								paint_shelf_rule(
@@ -1156,8 +1213,10 @@ impl MessagingUi {
 									crate::design::row_highlight(ui, colors.hover, 1.0),
 								);
 							}
-							if dm_list
-								&& channel.kind == 1 && let Some(user) = channel.recipients.first()
+							if active
+								&& dm_list
+								&& channel.kind == 1
+								&& let Some(user) = channel.recipients.first()
 							{
 								self.avatars.paint_nameplate(
 									ui,
@@ -1218,7 +1277,8 @@ impl MessagingUi {
 									30.0
 								} else {
 									0.0
-								} + channel_marks::trailing(access);
+								}
+								+ channel_marks::trailing(access);
 							let content = egui::Rect::from_min_max(
 								egui::pos2(highlight.left() + 8.0, row.top()),
 								egui::pos2(row.right() - 8.0 - trailing, row.bottom()),
@@ -1313,8 +1373,7 @@ impl MessagingUi {
 								}
 							} else if !nested {
 								let icon = match channel.kind {
-									13 => crate::icons::Icon::Speaker,
-									5 => crate::icons::Icon::Megaphone,
+									5 | 13 => crate::icons::Icon::Megaphone,
 									15 | 16 => crate::icons::Icon::Forum,
 									10..=12 => crate::icons::Icon::Thread,
 									_ => crate::icons::Icon::Hash,
@@ -1593,7 +1652,8 @@ impl MessagingUi {
 								selected = Some(channel.id);
 							}
 							if !enabled
-								&& response.clicked() && let Some(url) = external
+								&& response.clicked()
+								&& let Some(url) = external
 							{
 								self.timeline.browser_opening = Some(url);
 							}
@@ -2079,6 +2139,7 @@ mod tests {
 	fn channel(id: u64, kind: u8, position: i32, parent_id: Option<Id>) -> Channel {
 		Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			last_message: None,
 			id: Id(id),
@@ -2512,7 +2573,7 @@ mod tests {
 				icon: None,
 				emojis: None,
 			}],
-			channels: vec![channel(9, 13, 0, None)],
+			channels: vec![channel(9, 14, 0, None)],
 			demo: true,
 			..State::default()
 		};
@@ -2916,7 +2977,8 @@ mod tests {
 				});
 				let pill = rects.iter().any(|(rect, fill)| {
 					*fill == colors.text_strong
-						&& near(*rect) && rect.width() <= 6.0
+						&& near(*rect)
+						&& rect.width() <= 6.0
 						&& rect.height() <= 12.0
 				});
 				let label = labels.iter().find(|label| label.contains(name)).cloned();
@@ -2984,9 +3046,11 @@ mod tests {
 			deafened: false,
 			participants: vec![],
 			camera: false,
-			watching: None,
+			watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 			error: None,
 			reconnecting: None,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		let (_, voice) = paint(&mut state, &mut view);
 		expect(
@@ -3192,6 +3256,9 @@ mod tests {
 			..Default::default()
 		};
 		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let chat_label = view.language.text("show-chat");
+		let chat_position = std::cell::Cell::new(None);
 		let mut time = 0.0;
 		// Returns the channel row picked, call commands and row positions after one frame.
 		let mut frame = |view: &mut MessagingUi, state: &mut State, step, events| {
@@ -3209,6 +3276,23 @@ mod tests {
 				},
 				|ui| picked = view.channel_list(ui, state),
 			);
+			if let Some(bounds) =
+				output
+					.platform_output
+					.accesskit_update
+					.as_ref()
+					.and_then(|update| {
+						update.nodes.iter().find_map(|(_, node)| {
+							(node.label() == Some(chat_label.as_str()))
+								.then(|| node.bounds())
+								.flatten()
+						})
+					}) {
+				chat_position.set(Some(egui::pos2(
+					((bounds.x0 + bounds.x1) / 2.0) as f32,
+					((bounds.y0 + bounds.y1) / 2.0) as f32,
+				)));
+			}
 			let mut rows = BTreeMap::new();
 			for clipped in &output.shapes {
 				walk(&clipped.shape, &mut rows);
@@ -3218,6 +3302,39 @@ mod tests {
 			view.apply_voice_join(state, &mut commands);
 			(picked, commands, rows)
 		};
+		let (_, _, rows) = frame(&mut view, &mut state, 0.05, vec![]);
+		assert!(chat_position.get().is_none());
+		frame(
+			&mut view,
+			&mut state,
+			0.05,
+			vec![egui::Event::PointerMoved(rows["Quiet room"])],
+		);
+		let chat = chat_position
+			.get()
+			.expect("hover exposes the voice chat shortcut");
+		frame(
+			&mut view,
+			&mut state,
+			0.05,
+			vec![egui::Event::PointerMoved(chat)],
+		);
+		for pressed in [true, false] {
+			let (picked, commands, _) = frame(
+				&mut view,
+				&mut state,
+				0.05,
+				vec![egui::Event::PointerButton {
+					pos: chat,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				}],
+			);
+			assert_eq!(picked, (!pressed).then_some(Id(37)));
+			assert!(commands.is_empty() && view.voice_switch.is_none());
+		}
+		assert!(view.voice_chat_open);
 		let mut click = |view: &mut MessagingUi, state: &mut State, name: &str, times| {
 			// Separate scenarios fall outside egui's double-click window.
 			let (_, _, rows) = frame(view, state, 1.0, vec![]);

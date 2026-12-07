@@ -58,20 +58,38 @@ fn negotiation_timeout(
 }
 
 fn endpoint(raw: &str) -> Result<String, &'static str> {
-	if raw.len() > 256
-		|| raw.contains('/')
+	let raw = raw.trim();
+	if raw.is_empty()
+		|| raw.len() > 256
+		|| raw
+			.bytes()
+			.any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
 		|| raw.contains('@')
 		|| raw.contains('?')
 		|| raw.contains('#')
+		|| raw.contains('\\')
 	{
 		return Err("Invalid Discord voice endpoint");
 	}
-	let url = url::Url::parse(&format!("wss://{raw}/?v=8"))
-		.map_err(|_| "Invalid Discord voice endpoint")?;
+	// Preserve routing paths when adding the protocol version. Validate the parsed
+	// host rather than treating every slash as an invalid authority.
+	let address = if raw.contains("://") {
+		raw.to_owned()
+	} else if raw.starts_with("//") {
+		format!("wss:{raw}")
+	} else {
+		format!("wss://{raw}")
+	};
+	let mut url = url::Url::parse(&address).map_err(|_| "Invalid Discord voice endpoint")?;
 	let host = url.host_str().ok_or("Missing Discord voice host")?;
-	if !host.ends_with(".discord.media") || url.username() != "" || url.password().is_some() {
+	if url.scheme() != "wss"
+		|| !host.ends_with(".discord.media")
+		|| url.username() != ""
+		|| url.password().is_some()
+	{
 		return Err("Voice endpoint is outside Discord media");
 	}
+	url.set_query(Some("v=8"));
 	Ok(url.into())
 }
 fn public_ip(ip: IpAddr) -> bool {
@@ -362,7 +380,7 @@ pub async fn run(
 		controls,
 		camera,
 		remote_video,
-		stream_audio,
+		[stream_audio, None],
 		emit,
 		Identity::generate(),
 	)
@@ -377,7 +395,7 @@ pub async fn run_with_identity(
 	controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
 	remote_video: Option<VideoSink>,
-	stream_audio: Option<Receiver<crate::PlaybackFrame>>,
+	stream_audio: crate::stream_playout::Sources,
 	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
 	identity: Arc<Identity>,
 ) -> Result<(), &'static str> {
@@ -407,7 +425,7 @@ async fn run_inner(
 	mut controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
 	remote_video: Option<VideoSink>,
-	stream_audio: Option<Receiver<crate::PlaybackFrame>>,
+	stream_audio: crate::stream_playout::Sources,
 	emit: impl Fn(Status) -> Result<(), ()>,
 	identity: Arc<Identity>,
 	url: String,
@@ -468,7 +486,8 @@ async fn run_inner(
 	let mut video_tick = tokio::time::interval(Duration::from_millis(2));
 	video_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 	let mut mixer = crate::mixer::Mixer::default();
-	let mut stream_playout = crate::stream_playout::Playout::default();
+	let mut stream_playout = crate::stream_playout::Bridges::default();
+	let mut output = crate::limiter::Output::default();
 	let mut seq_ack: i64 = -1;
 	let mut heartbeat_ms: Option<u64> = None;
 	let mut heartbeat_at = Instant::now();
@@ -485,20 +504,16 @@ async fn run_inner(
 	let mut heard = false;
 	let mut speaking = false;
 	let mut silence = 0u8;
-	// Capture stays mono; each mono frame is sent as dual-mono stereo Opus at the
-	// maximum 510 kb/s constant-bitrate Music profile (1,275-byte 20 ms packets,
-	// about 528 kb/s on the wire with RTP/DAVE/transport overhead).
+	// Capture stays mono. The default follows the channel bitrate with VBR and in-band FEC,
+	// as Discord's client does; Maximum sends dual-mono stereo at 510 kb/s CBR (1,275-byte
+	// 20 ms packets, about 528 kb/s on the wire with RTP/DAVE/transport overhead).
 	let mut encoder = Encoder::new(48_000, Channels::Stereo, Application::Audio)
 		.map_err(|_| "Opus encoder initialization failed")?;
-	encoder
-		.set_bitrate(Bitrate::Bits(510_000))
-		.map_err(|_| "Opus bitrate configuration failed")?;
-	encoder
-		.set_vbr(false)
-		.map_err(|_| "Opus VBR configuration failed")?;
-	encoder
-		.set_vbr_constraint(false)
-		.map_err(|_| "Opus VBR constraint configuration failed")?;
+	let mut microphone = {
+		let control = *controls.borrow();
+		crate::microphone::Encoding::new(control.microphone, control.channel_bitrate)
+	};
+	microphone.apply(&mut encoder)?;
 	// Capture is 32-bit float; the source carries at least 24 significant bits.
 	encoder
 		.set_lsb_depth(24)
@@ -507,20 +522,8 @@ async fn run_inner(
 		.set_complexity(10)
 		.map_err(|_| "Opus complexity configuration failed")?;
 	encoder
-		.set_signal(opus2::Signal::Music)
-		.map_err(|_| "Opus signal configuration failed")?;
-	encoder
-		.set_force_channels(Some(Channels::Stereo))
-		.map_err(|_| "Opus stereo configuration failed")?;
-	encoder
 		.set_max_bandwidth(opus2::Bandwidth::Fullband)
 		.map_err(|_| "Opus bandwidth configuration failed")?;
-	encoder
-		.set_inband_fec(false)
-		.map_err(|_| "Opus FEC configuration failed")?;
-	encoder
-		.set_packet_loss_perc(0)
-		.map_err(|_| "Opus packet-loss configuration failed")?;
 	encoder
 		.set_dtx(false)
 		.map_err(|_| "Opus DTX configuration failed")?;
@@ -675,6 +678,8 @@ async fn run_inner(
 						   for media in requests {let (header,body)=pli(ssrc,media);udp_failures.send(socket,&crypto.seal_rtcp(&header,&body)?,"Voice RTCP send failed")?;}
 					   }
 					   let control=*controls.borrow();
+					   let wanted=crate::microphone::Encoding::new(control.microphone,control.channel_bitrate);
+					   if wanted!=microphone {wanted.apply(&mut encoder)?;microphone=wanted;}
 					   let camera_enabled=enabled && video.available() && control.camera!=0;
 					   let camera_changed=video.generation!=control.camera;
 					   if !camera_enabled || camera_changed {video.restart();}
@@ -752,15 +757,16 @@ async fn run_inner(
 					   timestamp=timestamp.wrapping_add(960);
 					   let mut drops = 0;
 					   if enabled && !control.deafened {
-						   if stalled {mixer.clear();}
+						   if stalled {mixer.clear();output.reset();}
 						   let start = metrics.start();
 						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes);
-		let extra=stream_audio.as_ref().and_then(|aux|stream_playout.next(aux,control.stream_volume,true,stalled));
-		let frame=crate::PlaybackFrame::mix(frame,extra);
+		let extra=stream_playout.frames(&stream_audio,control.stream_volume,stalled);
+		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
+		let frame=output.process(crate::PlaybackFrame::mix(frame,extra),control.output_volume);
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
 						   if let Some(frame)=frame {drops = u64::from(playback.try_send(frame).is_err());}
 						   if !heard && remote_audio {heard=true;emit(Status::RemoteAudio).map_err(|_|"Call interface closed")?;}
-					   } else {mixer.clear();if let Some(aux)=&stream_audio {let _=stream_playout.next(aux,0,false,false);}}
+					   } else {mixer.clear();output.reset();stream_playout.clear(&stream_audio);}
 					   let [bridge_drops,bridge_underruns]=stream_playout.take_stats();
 					   metrics.stream_audio([0,0,0,0,0,0,0,0,bridge_drops,bridge_underruns]);
 					   metrics.poll(false, drops, stalled, 0);
@@ -1045,6 +1051,7 @@ const STREAM_AUDIO_PENDING: usize = STREAM_AUDIO_FRAME * 5;
 struct StreamAudio {
 	encoder: Encoder,
 	pending: Vec<f32>,
+	epoch: u64,
 	speaking: bool,
 	last_tick: Instant,
 }
@@ -1062,8 +1069,9 @@ impl StreamAudio {
 	) -> Option<[f32; STREAM_AUDIO_FRAME]> {
 		let enabled = secure && now.duration_since(self.last_tick) < Duration::from_millis(100);
 		self.last_tick = now;
-		if !enabled {
+		if !enabled || self.epoch != epoch {
 			self.clear();
+			self.epoch = epoch;
 		}
 		// Snapshot the queue length: a busy capture producer cannot starve signaling.
 		for _ in 0..source.len().min(source.max_capacity()) {
@@ -1095,8 +1103,13 @@ impl StreamAudio {
 	}
 }
 
-fn soundshare_announcement(audio: &mut Option<StreamAudio>, ssrc: u32) -> Option<Value> {
+fn soundshare_announcement(
+	audio: &mut Option<StreamAudio>,
+	ssrc: u32,
+	epoch: u64,
+) -> Option<Value> {
 	let audio = audio.as_mut()?;
+	audio.epoch = epoch;
 	audio.speaking = true;
 	Some(json!({"op":5,"d":{"speaking":2,"delay":0,"ssrc":ssrc}}))
 }
@@ -1350,6 +1363,25 @@ fn invalidate_stream(video: &mut Option<crate::screen::Video>, audio: &mut Optio
 	}
 }
 
+fn screen_video_announcement(
+	video: &crate::screen::Video,
+	audio: u32,
+	ssrc: u32,
+	rtx: u32,
+) -> Value {
+	json!({
+		"op": 12,
+		"d": {
+			"audio_ssrc": audio, "video_ssrc": ssrc, "rtx_ssrc": rtx,
+			"streams": [{
+				"type": "video", "rid": "100", "ssrc": ssrc, "active": true, "quality": 100,
+				"rtx_ssrc": rtx, "max_bitrate": video.max_bitrate, "max_framerate": video.settings.fps,
+				"max_resolution": {"type": "fixed", "width": video.settings.width, "height": video.settings.height}
+			}]
+		}
+	})
+}
+
 /// Send one unofficial Discord Go Live H.264 stream on its own voice gateway.
 ///
 /// `credentials.guild` is the stream RTC server ID and `credentials.channel` is
@@ -1450,6 +1482,7 @@ async fn run_stream_inner(
 			Some(StreamAudio {
 				encoder,
 				pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
+				epoch: 0,
 				speaking: false,
 				last_tick: Instant::now(),
 			})
@@ -1659,9 +1692,8 @@ async fn run_stream_inner(
 				if secure && !announced {
 					invalidate_stream(&mut video, &mut share_audio);
 					if let Some(video)=&video {
-						if let Some(event)=soundshare_announcement(&mut share_audio,audio_ssrc) {json_send(&mut ws,event).await?;}
-						let streams=json!([{"type":"video","rid":"100","ssrc":video_ssrc,"active":true,"quality":100,"rtx_ssrc":rtx_ssrc,"max_bitrate":video.max_bitrate,"max_framerate":video.settings.fps,"max_resolution":{"type":"fixed","width":video.settings.width,"height":video.settings.height}}]);
-						json_send(&mut ws,json!({"op":12,"d":{"audio_ssrc":audio_ssrc,"video_ssrc":video_ssrc,"rtx_ssrc":rtx_ssrc,"streams":streams}})).await?;
+						if let Some(event)=soundshare_announcement(&mut share_audio,audio_ssrc,video.audio_epoch.load(Ordering::Acquire)) {json_send(&mut ws,event).await?;}
+						json_send(&mut ws,screen_video_announcement(video,audio_ssrc,video_ssrc,rtx_ssrc)).await?;
 						awaiting_keyframe=true;video.keyframe.store(true, Ordering::Release); video.ready.store(true, Ordering::Release);
 					} else {
 						json_send(&mut ws,json!({"op":12,"d":{"audio_ssrc":audio_ssrc,"video_ssrc":0,"rtx_ssrc":0,"streams":[]}})).await?;
@@ -1793,6 +1825,17 @@ async fn run_stream_inner(
 				if frame.data.len()>2*1024*1024 {return Err("Encoded stream frame exceeds the sharing limit");}
 				let secure=announced&&dave.ready&&dave.session.is_ready()&&!dave.transitioning()&&encryption.is_some()&&!discovering&&video.as_ref().is_some_and(|video|video.ready.load(Ordering::Acquire));
 				if !secure {awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);continue;}
+				if let Some(video)=&mut video && let Some(settings)=frame.settings && settings!=video.settings {
+					// Keep the same socket, RTP clock and encryption session. Only a keyframe can
+					// start the new picture size, and repairs for the old size are now obsolete.
+					if !frame.keyframe {video.keyframe.store(true,Ordering::Release);continue;}
+					history.clear();
+					video.settings=settings;
+					video.max_bitrate=crate::screen::maximum_bitrate(settings);
+					rate.set_maximum(video.max_bitrate);
+					video.bitrate.store(rate.target,Ordering::Release);
+					json_send(&mut ws,screen_video_announcement(video,audio_ssrc,video_ssrc,rtx_ssrc)).await?;
+				}
 				if awaiting_keyframe && !frame.keyframe {continue;}
 				let start=metrics.start();
 				let normalized=crate::video_sps::normalize(&frame.data)?;
@@ -2692,6 +2735,7 @@ mod tests {
 		let mut shared = StreamAudio {
 			encoder: Encoder::new(48_000, Channels::Stereo, Application::Audio).unwrap(),
 			pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
+			epoch: 0,
 			speaking: true,
 			last_tick: start,
 		};
@@ -2760,10 +2804,30 @@ mod tests {
 		assert!(shared.pending.is_empty());
 		assert!(receive.is_empty());
 		assert!(!shared.speaking);
+		let before_switch = start + Duration::from_millis(200);
+		enqueue(vec![0.75; STREAM_AUDIO_FRAME / 2]);
+		assert!(shared.next(&mut receive, 0, true, before_switch).is_none());
+		enqueue(vec![0.5; STREAM_AUDIO_FRAME]);
+		send.try_send(crate::screen::AudioChunk {
+			samples: vec![-0.25; STREAM_AUDIO_FRAME],
+			epoch: 1,
+		})
+		.unwrap();
+		assert_eq!(
+			shared
+				.next(
+					&mut receive,
+					1,
+					true,
+					before_switch + Duration::from_millis(10)
+				)
+				.unwrap(),
+			[-0.25; STREAM_AUDIO_FRAME],
+		);
 		enqueue(vec![0.75; STREAM_AUDIO_FRAME]);
 		assert!(
 			shared
-				.next(&mut receive, 0, false, start + Duration::from_millis(200))
+				.next(&mut receive, 1, false, start + Duration::from_millis(220))
 				.is_none()
 		);
 		assert!(receive.is_empty());
@@ -2836,10 +2900,11 @@ mod tests {
 			let mut audio = Some(StreamAudio {
 				encoder: Encoder::new(48_000, Channels::Stereo, Application::Audio).unwrap(),
 				pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
+				epoch: 0,
 				speaking: false,
 				last_tick: Instant::now(),
 			});
-			let event = soundshare_announcement(&mut audio, 42).unwrap();
+			let event = soundshare_announcement(&mut audio, 42, 0).unwrap();
 			assert_eq!(
 				event,
 				json!({"op":5,"d":{"speaking":2,"delay":0,"ssrc":42}})
@@ -2850,15 +2915,39 @@ mod tests {
 	#[test]
 	fn validated_endpoints_discovery_and_real_opus() {
 		assert!(endpoint("voice-1.discord.media:443").is_ok());
+		assert_eq!(
+			endpoint("wss://voice-1.discord.media:443/").as_deref(),
+			Ok("wss://voice-1.discord.media/?v=8")
+		);
+		assert_eq!(
+			endpoint("rtc.discord.media:443/synthetic-room-path").as_deref(),
+			Ok("wss://rtc.discord.media/synthetic-room-path?v=8")
+		);
+		assert_eq!(
+			endpoint("//voice-1.discord.media:443/").as_deref(),
+			Ok("wss://voice-1.discord.media/?v=8")
+		);
+		assert_eq!(
+			endpoint("wss://voice-1.discord.media:8443/voice%2Fsession").as_deref(),
+			Ok("wss://voice-1.discord.media:8443/voice%2Fsession?v=8")
+		);
 		for bad in [
+			"",
 			"127.0.0.1",
 			"voice.discord.media.evil.test",
-			"voice.discord.media/path",
+			"evil.test/voice.discord.media",
+			"//voice.discord.media.evil.test/voice",
+			"ws://voice.discord.media/voice",
+			"https://voice.discord.media/voice",
+			"voice.dis\ncord.media/voice",
+			"voice.discord.media\\voice",
 			"token@voice.discord.media",
 			"voice.discord.media?token=x",
+			"voice.discord.media/voice#fragment",
 		] {
 			assert!(endpoint(bad).is_err());
 		}
+		assert!(endpoint(&format!("voice.discord.media/{}", "a".repeat(256))).is_err());
 		assert!(!public_ip("127.0.0.1".parse().unwrap()));
 		assert!(!public_ip("192.168.1.1".parse().unwrap()));
 		let mut reply = [0; 74];
@@ -2906,6 +2995,14 @@ mod tests {
 		use tokio::net::TcpListener;
 		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 		let address = listener.local_addr().unwrap();
+		let mut routed =
+			url::Url::parse(&endpoint("rtc.discord.media:443/synthetic-room-path").unwrap())
+				.unwrap();
+		// Redirect only the synthetic socket's authority to loopback. Keep the
+		// production normalizer's path/query through both Identify and Resume.
+		routed.set_scheme("ws").unwrap();
+		routed.set_host(Some("127.0.0.1")).unwrap();
+		routed.set_port(Some(address.port())).unwrap();
 		let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
 		let port = udp.local_addr().unwrap().port();
 		let (done_tx, done_rx) = tokio::sync::oneshot::channel();
@@ -2914,8 +3011,17 @@ mod tests {
 		let (heard_tx, heard_rx) = tokio::sync::oneshot::channel();
 		let (resumed_tx, resumed_rx) = tokio::sync::oneshot::channel();
 		let server = tokio::spawn(async move {
+			#[allow(clippy::result_large_err)] // Tungstenite fixes this callback's error response type.
+			let check_route = |request: &tokio_tungstenite::tungstenite::handshake::server::Request,
+			                   response: tokio_tungstenite::tungstenite::handshake::server::Response| {
+				assert_eq!(request.uri().path(), "/synthetic-room-path");
+				assert_eq!(request.uri().query(), Some("v=8"));
+				Ok(response)
+			};
 			let (tcp, _) = listener.accept().await.unwrap();
-			let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+			let mut ws = tokio_tungstenite::accept_hdr_async(tcp, check_route)
+				.await
+				.unwrap();
 			let identify = ws.next().await.unwrap().unwrap().into_text().unwrap();
 			let identify: Value = serde_json::from_str(&identify).unwrap();
 			assert_eq!(identify["op"], 0);
@@ -3134,12 +3240,21 @@ mod tests {
 				.session
 				.decrypt(1, davey::MediaType::AUDIO, &ciphertext)
 				.unwrap();
-			// Retain upstream's stereo CBR microphone wire format through this integration.
-			assert_eq!(
-				opus2::packet::get_nb_channels(&encoded).unwrap(),
-				Channels::Stereo
-			);
-			assert_eq!(encoded.len(), 1275);
+			// Guild calls here choose Maximum: upstream's stereo CBR wire format. DM calls use
+			// the default, which follows the 64 kb/s DM bitrate with mono VBR packets.
+			if guild {
+				assert_eq!(
+					opus2::packet::get_nb_channels(&encoded).unwrap(),
+					Channels::Stereo
+				);
+				assert_eq!(encoded.len(), 1275);
+			} else {
+				assert_eq!(
+					opus2::packet::get_nb_channels(&encoded).unwrap(),
+					Channels::Mono
+				);
+				assert!(encoded.len() < 1275);
+			}
 			let mut decoder = Decoder::new(48_000, Channels::Mono).unwrap();
 			let mut out = [0.0; 960];
 			assert_eq!(
@@ -3176,7 +3291,9 @@ mod tests {
 			}
 			drop(ws);
 			let (tcp, _) = listener.accept().await.unwrap();
-			let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+			let mut ws = tokio_tungstenite::accept_hdr_async(tcp, check_route)
+				.await
+				.unwrap();
 			let resume: Value =
 				serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
 			assert_eq!(resume["op"], 7);
@@ -3230,7 +3347,14 @@ mod tests {
 		let (capture_tx, capture) = std::sync::mpsc::sync_channel(8);
 		capture_tx.try_send([0.25; 960]).unwrap();
 		let (playback, playback_rx) = std::sync::mpsc::sync_channel(8);
-		let (control_tx, control_rx) = watch::channel(Controls::default());
+		let (control_tx, control_rx) = watch::channel(Controls {
+			microphone: if guild {
+				model::voice_settings::MicrophoneQuality::Maximum
+			} else {
+				model::voice_settings::MicrophoneQuality::Channel
+			},
+			..Controls::default()
+		});
 		let (_camera_tx, camera_rx) = std::sync::mpsc::sync_channel(1);
 		let (status_tx, mut status_rx) = tokio::sync::mpsc::channel(8);
 		let (latency_tx, latency_rx) = std::sync::mpsc::sync_channel(8);
@@ -3241,16 +3365,17 @@ mod tests {
 			control_rx,
 			Some(camera_rx),
 			None,
-			None,
+			[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
 			move |status| match status {
 				Status::Latency(sample) => latency_tx.try_send(sample).map_err(|_| ()),
 				status => status_tx.try_send(status).map_err(|_| ()),
 			},
 			Identity::generate(),
-			format!("ws://{address}"),
+			routed.into(),
 			true,
 		));
-		let pcm = timeout(Duration::from_secs(10), async {
+		// Loaded macOS release runners took ~9 s for the guild case; 10 s was too tight.
+		let pcm = timeout(Duration::from_secs(30), async {
 			assert!(matches!(
 				status_rx.recv().await.unwrap(),
 				Status::Connecting
@@ -3504,7 +3629,7 @@ mod tests {
 			control_rx,
 			Some(camera_rx),
 			None,
-			None,
+			[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
 			move |status| status_tx.try_send(status).map_err(|_| ()),
 			Identity::generate(),
 			format!("ws://{address}"),

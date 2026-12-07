@@ -529,7 +529,8 @@ pub fn has_window_background(ui: &egui::Ui) -> bool {
 			palettes[usize::from(ui.visuals().dark_mode)]
 				.background
 				.unwrap_or_default()
-				.target == extensions::BackgroundTarget::Window
+				.target
+				== extensions::BackgroundTarget::Window
 		})
 }
 
@@ -2382,7 +2383,8 @@ pub fn build_badge(ui: &mut egui::Ui, build: Build) -> Option<egui::Response> {
 	const GLYPH: f32 = 12.0;
 	let width = PAD
 		+ GLYPH
-		+ 5.0 + title.size().x
+		+ 5.0
+		+ title.size().x
 		+ version.as_ref().map_or(0.0, |v| 13.0 + v.size().x)
 		+ PAD;
 	let (rect, response) = ui.allocate_exact_size(egui::vec2(width, HEIGHT), egui::Sense::hover());
@@ -2911,7 +2913,8 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<
 			ui.painter()
 				.layout_no_wrap(label.clone(), font.clone(), p.text)
 				.size()
-				.x + 28.0
+				.x
+				+ 28.0
 		})
 		.collect();
 	let height = 32.0;

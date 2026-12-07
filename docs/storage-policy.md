@@ -1,6 +1,36 @@
 # Local storage policy and audit
 
-## Discord device state (November 13, 2026)
+## Startup snapshot (December 4, 2026)
+
+A saved login now opens the account's last known state while the Gateway connects, instead
+of a loading screen. The copy holds what READY would deliver for the interface: the account's
+own user, servers (with emoji and sticker metadata), channels and DM recipients, permission
+roles and overwrites, read cursors and mention counts, notification settings, joined-thread
+metadata, relationships (friends, requests and ignored users with their usernames, blocks,
+friend nicknames and dates), message-request and spam lists, the server folder layout,
+verification gates, and friends' and DM recipients' last status and custom status. It holds no
+message content, activities, token or session ID. Discord's native client keeps a comparable
+store (guilds, channels, read states, settings, users, relationships; binary strings only).
+
+- Storage: one `startup_snapshots` row per account in the existing local database, encoded
+  JSON of at most 16 MiB (enforced by the table, the writer and the reader). A copy whose
+  decoded size exceeds 32 MiB, or whose account differs from the saved login's, is ignored;
+  accounts above those bounds simply start with the loading screen.
+- Writes: 15 seconds after each live READY, every 10 minutes while connected, when switching
+  away from the account, and synchronously at exit. A copy is written only from a session
+  that a live READY confirmed, and only while history writes are allowed.
+- Removal: logout deletes it with the account's other data; history cleanup (including the
+  cleanup that follows lost channel access) deletes it with the cached messages, and the next
+  save writes the current navigation.
+- While the copy is shown, the account is treated as reconnecting: read acknowledgements,
+  drafts, GIF favorites and saved-login writes wait for READY, the server folders are read
+  again from Discord once connected, and the banner reads "Connecting to Discord". Saved
+  statuses and unread markers are shown until READY replaces them. At READY the saved
+  relationships and gates stay on screen until READY's own events replace them, and each saved
+  status stays until that person's live presence arrives; any not confirmed once
+  READY_SUPPLEMENTAL is processed are dropped as offline, so the friends list does not flash. READY for a different
+  account discards the copy and its channel preferences. A copy in an older format is ignored.
+
 
 REST now keeps the cookies Discord sets, as a browser profile does, so each launch is the same
 device instead of a new one with no history. A new account was asked to verify a phone number
@@ -17,6 +47,29 @@ after solving a captcha in Serein; the cause is unverified. Yapfast and SakuraCo
   through a newly created temporary file, synced and renamed. Larger or unreadable files are ignored.
 - Lifetime: the file is device state, not a credential, and survives logout like a browser's
   device cookies. Deleting it makes the next launch a new device. The account token is never written to it.
+
+## Composer spell checking (November 10, 2026)
+
+`spelling.json` in the application data directory stores the switch, the chosen dictionary
+codes, the codes the user unchecked and the personal dictionary: at most 10,000 words of
+64 bytes each, and a 1 MiB file. Larger or malformed files are ignored, and invalid codes are
+dropped on read. Writes go through a `.partial` file and a rename.
+
+Downloaded dictionaries are cached as `dictionaries/<code>.aff` and `.dic` in the same
+directory, at most 16 MiB per file and 64 MiB for the whole directory (at most 256 entries
+are examined). After each download the least recently used pairs (by the `.dic` file's
+modification time, refreshed when a cached pair is loaded) and leftover `.partial` files are
+deleted until the cache fits; the pair just downloaded is kept. Only codes from the fixed
+table are downloaded, from LibreOffice/dictionaries at a pinned commit, without redirects.
+System Hunspell dictionaries are read in place and never copied. Loaded dictionaries stay in
+memory while their language is checked: the chosen languages plus at most 2 detected in
+written text that the user did not choose; beyond that the least recently written detected
+dictionary is released in the UI and in the background worker and loaded again when its
+language is written again. Unchecking a language releases it in both places. While spell
+checking is turned off no dictionary is loaded, downloaded or kept; turning it on loads the
+chosen ones again.
+The UI caches one list of misspelled ranges for the current draft. Draft text is never
+written to the spelling files or sent anywhere.
 
 ## Logical RTL message layout (November 9, 2026)
 
@@ -892,6 +945,7 @@ The owner explicitly withdrew the no-storage policy on 2026-09-09. Local files, 
 | Automatic emoticon conversion | Boolean in the existing device-wide `app_preferences` singleton; defaults off, including older saved preferences | Retained across restart/logout; converts standalone emoticons on message send/edit; demo changes remain in memory |
 | Preload on hover | Boolean in the existing device-wide `app_preferences` singleton; defaults off (the official client sends no such requests); a value already saved is kept, and preferences saved before the setting existed read as off | Retained across restart/logout; off stops conversation, profile and GIF picker preloads; demo never preloads conversations or profiles |
 | Collapsed message requests | Boolean in the existing device-wide `app_preferences` singleton; defaults open, including older saved preferences | Retained across restart/logout; only the home list section folds, pending requests remain accessible from its header |
+| Show server list | Boolean `show_server_list` in the existing device-wide `app_preferences` singleton; defaults on, including older saved preferences | Retained across restart/logout; off hides the server icon column, and Toggle Server List or Reset layout shows it again; the column keeps its width and the saved sidebar width is not changed; demo changes remain in memory |
 | Steady refresh rate | Boolean in the existing device-wide `app_preferences` singleton; defaults off, including older saved preferences | Retained across restart/logout; applies immediately; demo changes remain in memory |
 | Steady refresh rate offer answered | Boolean in the existing device-wide `app_preferences` singleton; defaults unanswered, including older saved preferences | Retained across restart/logout; set by either answer to the one-time G-SYNC offer or by turning the setting on; unreadable preferences count as answered; demo changes remain in memory |
 | Authentication page | Wry incognito on Windows/macOS; ephemeral WebKit6 NetworkSession on Linux, destroyed on token handoff/cancel/timeout | Platform engine teardown; OS artifacts not promised erased |
@@ -1050,11 +1104,11 @@ queues. Unknown sequences and explicit text-presentation selectors remain font t
 GIF search and trending results retain at most eight session-memory pages / 768 KiB for ten
 minutes. Reopening a fresh query reuses its page without a REST request; least-recently-used
 pages are evicted first and logout clears the cache. This cache is account-session scoped and
-is not written to SQLite. GIF favorites remain account-isolated SQLite metadata, capped at 100
+is not written to SQLite. GIF favorites remain account-isolated SQLite metadata, capped at 2,048
 entries, with each GIF limited to 2 KiB of allocated metadata; their validated image previews reuse the account image disk cache described above and
 are removed by the same clear-cache/logout paths.
 
-GIF favorite synchronization retains one account-scoped request and at most one 2-KiB star change. A fresh REST read accepts at most 6 MiB of JSON/base64; the complete raw favorite subtree is limited to 512 KiB, 2,048 entries, and 4 KiB per wire entry. Unsafe/truncated/duplicate or over-budget catalogs cannot be patched. The raw subtree exists only in the worker during the request, never in SQLite or rendering. At most 100 safe remote favorites (192 KiB admitted allocated projection) reach the UI. Merging the retained local fallback reserves its distinct entries before filling remote slots and keeps the existing 100-item and 2-KiB-per-item bounds; up to 100 prior remote URL keys, each at most 512 bytes, distinguish server removals from pre-existing local favorites. Until the initial local-cache read completes, up to 100 additional removed URL keys prevent delayed cache data from undoing an observed removal; overflow skips that late merge rather than retaining more history. Saves preserve all unseen raw entries and unknown metadata. A dedicated abortable worker keeps settings HTTP away from rendering and message writes; session generation and request matching reject stale results. Terminal session failures and accepted READY clear pending reads/writes and disable synchronization until a fresh read; retained account-local metadata and the monotonic request counter survive same-account reconnect. Interrupted star writes are never replayed. An initial cache arriving after an explicit star or removal-history overflow is conservatively skipped to avoid undoing user actions. There is no polling or automatic write retry. Video source metadata may be cached but never requests an image preview; logout clears synchronization state and the existing account cache.
+GIF favorite synchronization retains one account-scoped request and at most one 2-KiB star change. A fresh REST read accepts at most 6 MiB of JSON/base64; the complete raw favorite subtree is limited to 512 KiB, 2,048 entries, and 4 KiB per wire entry. Unsafe/truncated/duplicate or over-budget catalogs cannot be patched. The raw subtree exists only in the worker during the request, never in SQLite or rendering. At most 2,048 safe remote favorites (4 MiB admitted allocated projection) reach the UI, so a plain refresh no longer cuts off older favorites at a hundred. Merging the retained local fallback reserves its distinct entries before filling remote slots and keeps the existing 2,048-item and 2-KiB-per-item bounds; up to 2,048 prior remote URL keys, each at most 512 bytes, distinguish server removals from pre-existing local favorites. Until the initial local-cache read completes, up to 2,048 additional removed URL keys prevent delayed cache data from undoing an observed removal; overflow skips that late merge rather than retaining more history. Saves preserve all unseen raw entries and unknown metadata. A dedicated abortable worker keeps settings HTTP away from rendering and message writes; session generation and request matching reject stale results. Terminal session failures and accepted READY clear pending reads/writes and disable synchronization until a fresh read; retained account-local metadata and the monotonic request counter survive same-account reconnect. Interrupted star writes are never replayed. An initial cache arriving after an explicit star or removal-history overflow is conservatively skipped to avoid undoing user actions. There is no polling or automatic write retry. Video source metadata may be cached but never requests an image preview; logout clears synchronization state and the existing account cache.
 
 Custom server emoji catalogs live only in session navigation memory: at most 1,000 entries
 and 256 KiB allocated data per server, including names and role lists, within the shared
@@ -1939,40 +1993,16 @@ to existing bounded navigation/settings records. Channel overrides stay in the
 existing count/byte budgets. Logout and session invalidation clear the editor's
 scope and discard pending results from old generations.
 
-## Connection-scoped API proxy plugin (preview)
+## Network routing
 
-Only a plugin granted `api_proxy` (and optionally `storage`) uses the global
-`extensions/proxy-plugins` directory. These plugins have no account snapshot,
-message, file or networking grants and may run before authentication. Account
-plugins retain their existing account isolation; account logout does not erase a
-connection plugin. Explicit disable removes its package/data using the existing
-bounded cleanup path and restores the remaining selected route or Direct.
-
-One validated mode and at most 2,048 UTF-8 bytes of credential-free endpoint
-configuration are coalesced in a watch channel. The API task caches the current
-client pool and snapshots it for new requests; it never builds clients while
-rendering. Already-started requests can finish using the prior route, including
-across a configuration change. Global plugin package, invocation, storage and
-queue budgets remain the existing extension limits. Invalid initial configuration
-blocks REST routing rather than quietly using Direct; runtime failures retain
-an already selected route until repaired or explicitly disabled.
-
-Automatic mode reads bounded validated HTTP/HTTPS proxy environment values,
-including `NO_PROXY` selection. These values are never supplied to plugins,
-written to plugin data or included in errors. URL credentials are unsupported.
-The Gateway, media/CDN, updater, extension downloads, webviews and voice transport
-keep their existing routing. No new network listener or telemetry is introduced.
-
-Proxy authentication uses one device-wide, profile-scoped OS credential entry,
-containing one exact normalized HTTP/HTTPS origin, username (1-256 bytes without
-a colon), and password (0-1024 bytes), with no control characters. No plaintext
-fallback exists. Drafts and active secret fields use zeroizing containers with
-redacted debug output; transport shares their ownership without per-frame secret copies.
-Credential IO runs on a bounded single blocking job outside rendering. Clear the entry
-with Remove saved credentials; Direct/disable retain it without using it. Loading errors
-pause configured manual routing, rather than sending credentials to another endpoint.
-The plugin receives no proxy username/password fields. Demo neither reads nor writes
-proxy credentials.
+Extensions cannot route traffic; the former `api_proxy` capability is rejected like
+any unknown capability. Proxy and DPI-bypass routing are a native device-local setting
+under Settings > Network, saved with the app preferences (addresses only, at most
+2048 bytes each). On first start Serein reads the former plugin's saved route from
+`extensions/proxy-plugins/api-proxy/data.json` (at most 8 KiB) into that setting when it
+is still Direct, then deletes `extensions/proxy-plugins`. Proxy credentials stay in the
+OS credential store under the existing `<account>.api-proxy` entry, with no plaintext
+fallback. The DPI bypass keeps at most 256 DNS-over-HTTPS answers in memory.
 
 Accepting Save or Remove pauses new REST client acquisition immediately, before
 the credential-store job completes. A failed deletion leaves routing paused; it
@@ -2126,7 +2156,7 @@ access loss and target state changes retire obsolete work without an optimistic
 state or additional failure/retry queue.
 
 GIF stars in attachment and gallery widgets retain a per-frame copy of at most
-100 admitted favorite URL keys (512 bytes each) and one at-most-2-KiB pending GIF
+2,048 admitted favorite URL keys (512 bytes each) and one at-most-2-KiB pending GIF
 action in the account UI. Account reset clears both. Wire URL metadata is bounded
 by its enclosing 4-KiB entry rather than an additional 1-KiB string restriction;
 the native projection retains its existing URL and allocated-byte limits.

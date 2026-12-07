@@ -20,6 +20,7 @@ struct Preview {
 	smoke: bool,
 	messaging: ui::MessagingUi,
 	state: client_core::State,
+	server_profiles: std::collections::BTreeMap<model::Id, model::UserProfile>,
 	output: PathBuf,
 	thumbnail: bool,
 	proxy_artwork: bool,
@@ -128,6 +129,30 @@ impl eframe::App for Preview {
 				client_core::Command::ServerAction { action, request } => {
 					server_settings_demo::execute_action(&mut self.state, action, request)
 				}
+				client_core::Command::EditServerProfile {
+					user,
+					guild,
+					request,
+					changes,
+				} => client_core::Event::ServerProfileEdited {
+					user,
+					guild,
+					request,
+					result: self
+						.state
+						.user
+						.as_ref()
+						.filter(|own| own.id == user && self.state.guild(guild).is_some())
+						.map(|own| {
+							ui::edit_synthetic_server_profile(
+								&mut self.server_profiles,
+								own,
+								guild,
+								changes,
+							)
+						})
+						.unwrap_or(Err(client_core::auth::Failure::Protocol)),
+				},
 				client_core::Command::ChannelAction {
 					guild,
 					channel,
@@ -143,6 +168,186 @@ impl eframe::App for Preview {
 						)),
 					},
 				),
+				client_core::Command::Stage(stage_cmd) => {
+					use client_core::voice::{Event as VoiceEvent, StageCommand};
+					let request = stage_cmd.request();
+					match stage_cmd {
+						StageCommand::SelfVoiceState {
+							guild,
+							channel,
+							suppress,
+							request_to_speak,
+							..
+						} => {
+							if let Some(user) = self.state.user.as_ref().map(|u| u.id) {
+								let call = self
+									.state
+									.voice
+									.active
+									.as_ref()
+									.filter(|c| c.channel == channel);
+								let existing = self
+									.state
+									.voice
+									.roster
+									.iter()
+									.find(|e| {
+										e.guild == guild
+											&& e.channel == channel
+											&& e.participant.user == user
+									})
+									.map(|e| e.participant);
+								let cur_suppressed = suppress.unwrap_or_else(|| {
+									call.map_or(existing.is_none_or(|p| p.suppressed), |c| {
+										c.suppressed
+									})
+								});
+								let cur_rts = request_to_speak.unwrap_or_else(|| {
+									call.map_or(existing.is_some_and(|p| p.request_to_speak), |c| {
+										c.request_to_speak
+									})
+								});
+								let rts = if suppress.is_some() { false } else { cur_rts };
+								let p = existing.unwrap_or(client_core::voice::Participant {
+									user,
+									muted: false,
+									deafened: false,
+									server_muted: false,
+									server_deafened: false,
+									video: false,
+									streaming: false,
+									suppressed: cur_suppressed,
+									request_to_speak: rts,
+								});
+								self.state.apply_voice(VoiceEvent::State {
+									guild: Some(guild),
+									member: None,
+									server_muted: p.server_muted,
+									server_deafened: p.server_deafened,
+									request: call.map(|c| c.request),
+									channel: Some(channel),
+									user,
+									session: None,
+									negotiation_revision: None,
+									muted: p.muted,
+									deafened: p.deafened,
+									video: p.video && !cur_suppressed && !rts,
+									streaming: p.streaming && !cur_suppressed && !rts,
+									suppressed: cur_suppressed,
+									request_to_speak: rts,
+								});
+							}
+							client_core::Event::Voice(VoiceEvent::StageActionResult {
+								request,
+								result: Ok(None),
+							})
+						}
+						StageCommand::ModerateSpeaker {
+							guild,
+							channel,
+							user,
+							suppress,
+							..
+						} => {
+							if let Some(entry) = self
+								.state
+								.voice
+								.roster
+								.iter()
+								.find(|e| {
+									e.guild == guild
+										&& e.channel == channel
+										&& e.participant.user == user
+								})
+								.cloned()
+							{
+								let p = entry.participant;
+								let is_human = entry
+									.member
+									.as_ref()
+									.map(|member| member.user.kind)
+									.or_else(|| {
+										self.state
+											.members
+											.as_ref()
+											.filter(|list| list.guild == Some(guild))
+											.and_then(|list| {
+												list.slots
+													.iter()
+													.flatten()
+													.filter_map(|slot| match slot {
+														model::MemberSlot::Person(member) => {
+															Some(member)
+														}
+														_ => None,
+													})
+													.find(|member| member.user.id == user)
+													.map(|member| member.user.kind)
+											})
+									})
+									.is_none_or(|kind| kind == model::AccountKind::Human);
+								let request_to_speak = !suppress && is_human;
+								self.state.apply_voice(VoiceEvent::State {
+									guild: Some(guild),
+									member: entry.member.map(Box::new),
+									server_muted: p.server_muted,
+									server_deafened: p.server_deafened,
+									request: None,
+									channel: Some(channel),
+									user,
+									session: None,
+									negotiation_revision: None,
+									muted: p.muted,
+									deafened: p.deafened,
+									video: p.video && !suppress && !request_to_speak,
+									streaming: p.streaming && !suppress && !request_to_speak,
+									suppressed: suppress,
+									request_to_speak,
+								});
+							}
+							client_core::Event::Voice(VoiceEvent::StageActionResult {
+								request,
+								result: Ok(None),
+							})
+						}
+						StageCommand::Start {
+							guild,
+							channel,
+							topic,
+							..
+						}
+						| StageCommand::UpdateTopic {
+							guild,
+							channel,
+							topic,
+							..
+						} => {
+							let id = self
+								.state
+								.voice
+								.stage_instance(channel)
+								.map_or(model::Id(channel.0.saturating_add(10_000)), |inst| {
+									inst.id
+								});
+							client_core::Event::Voice(VoiceEvent::StageActionResult {
+								request,
+								result: Ok(Some(model::StageInstance {
+									id,
+									guild_id: guild,
+									channel_id: channel,
+									topic,
+									privacy_level: model::STAGE_PRIVACY_GUILD_ONLY,
+								})),
+							})
+						}
+						StageCommand::End { .. } => {
+							client_core::Event::Voice(VoiceEvent::StageActionResult {
+								request,
+								result: Ok(None),
+							})
+						}
+					}
+				}
 				_ => continue,
 			};
 			self.state.apply(client_core::Envelope {
@@ -334,6 +539,36 @@ fn prime_profile(state: &mut client_core::State) {
 			generation: state.generation,
 			event: client_core::Event::ProfileEdited {
 				user,
+				request,
+				result: Ok(Box::new(profile)),
+			},
+		});
+	}
+}
+
+fn prime_server_profile(state: &mut client_core::State, guild: model::Id) {
+	state
+		.permissions
+		.replace(test_support::permission_snapshot(state))
+		.expect("valid synthetic server profile permissions");
+	if let Some(client_core::Command::EditServerProfile {
+		user,
+		guild,
+		request,
+		..
+	}) = state.load_own_server_profile(guild)
+	{
+		let mut profile = ui::synthetic_own_server_profile(state.user.as_ref().unwrap(), guild);
+		if let Some(server) = profile.guild.as_mut() {
+			server.nick = Some("Server Alias".into());
+			server.pronouns = "they / them".into();
+			server.bio = "Customizing how I appear in this server.".into();
+		}
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::ServerProfileEdited {
+				user,
+				guild,
 				request,
 				result: Ok(Box::new(profile)),
 			},
@@ -634,7 +869,7 @@ fn extension_fixture(
 		.map(std::fs::read)
 		.transpose()?;
 	let bytes: &[u8] = match id {
-		"custom-rpc" | "api-proxy" => external
+		"custom-rpc" => external
 			.as_deref()
 			.ok_or("Set SEREIN_PREVIEW_PACKAGE to the external plugin package")?,
 		"serein-ocean" => {
@@ -673,8 +908,6 @@ fn extension_fixture(
 	let invocation = extensions::Invocation {
 		action: if id == "custom-rpc" {
 			"preview"
-		} else if id == "api-proxy" {
-			"open"
 		} else {
 			"activate"
 		}
@@ -837,7 +1070,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	let args: Vec<_> = std::env::args().skip(1).collect();
 	let value = |prefix: &str| args.iter().find_map(|arg| arg.strip_prefix(prefix));
 	if !args.iter().any(|arg| arg == "--demo") {
-		return Err("Usage: profile_preview --demo [--output=PATH.png | --smoke | --interactive] [--page=stickers|slash-commands|slash-command-search|slash-command-options|profile|markdown|embeds|channel-links|channel-link-replies|profile-card|collectibles|member-tags|dm-tags|account|appearance|storage|updates|general|chat|language|notifications|keybinds|extensions|server|server-engagement|server-safety|server-emoji|server-stickers|server-members|server-roles|server-invites|server-integrations|server-audit-log] [--command=help|weather] [--themes] [--extension=ID] [--thumbnail] [--proxy-artwork] [--width=1120] [--height=760] [--scroll=PIXELS] [--toolbar-hover=normal|shift] [--close-settings] [--name-colors] [--voice-roles] [--keybinds-custom] [--keybinds-side] [--light] [--toasts] [--compact] [--transparency=0..100]".into());
+		return Err("Usage: profile_preview --demo [--output=PATH.png | --smoke | --interactive] [--page=stickers|slash-commands|slash-command-search|slash-command-options|stage-channel|profile|markdown|embeds|channel-links|channel-link-replies|profile-card|collectibles|member-tags|dm-tags|account|appearance|storage|updates|general|chat|language|notifications|keybinds|extensions|server|server-engagement|server-safety|server-emoji|server-stickers|server-members|server-roles|server-invites|server-integrations|server-audit-log] [--command=help|weather] [--themes] [--extension=ID] [--thumbnail] [--proxy-artwork] [--width=1120] [--height=760] [--scroll=PIXELS] [--toolbar-hover=normal|shift] [--close-settings] [--name-colors] [--voice-roles] [--keybinds-custom] [--keybinds-side] [--light] [--toasts] [--compact] [--transparency=0..100]".into());
 	}
 	let smoke = args.iter().any(|arg| arg == "--smoke");
 	let interactive = args.iter().any(|arg| arg == "--interactive");
@@ -850,11 +1083,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	if !matches!(
 		page.as_str(),
 		"profile"
+			| "server-profile"
 			| "stickers"
 			| "slash-commands"
 			| "slash-command-search"
 			| "slash-command-options"
 			| "profile-card"
+			| "stage-channel"
 			| "collectibles"
 			| "member-tags"
 			| "markdown"
@@ -870,7 +1105,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "storage"
 			| "updates"
 			| "general"
-			| "chat" | "language"
+			| "chat"
+			| "language"
 			| "notifications"
 			| "keybinds"
 			| "extensions"
@@ -884,12 +1120,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "server-invites"
 			| "server-integrations"
 			| "server-audit-log"
-			| "forum" | "forum-post"
+			| "forum"
+			| "forum-post"
 			| "forum-gallery"
 			| "forum-settings"
 			| "friends"
 	) {
-		return Err("Page must be profile, markdown, embeds, channel-links, channel-link-replies, profile-card, collectibles, member-tags, dm-tags, account, appearance, storage, general, chat, language, notifications, keybinds, extensions, slash-commands, slash-command-search, slash-command-options, server, server-engagement, server-safety, server-emoji, server-stickers, server-members, server-roles, server-invites, server-integrations or server-audit-log".into());
+		return Err("Page must be profile, markdown, embeds, channel-links, channel-link-replies, profile-card, collectibles, member-tags, dm-tags, account, appearance, storage, general, chat, language, notifications, keybinds, extensions, slash-commands, slash-command-search, slash-command-options, stage-channel, server, server-engagement, server-safety, server-emoji, server-stickers, server-members, server-roles, server-invites, server-integrations or server-audit-log".into());
 	}
 	let slash_command = value("--command=").unwrap_or("help").to_owned();
 	if !matches!(slash_command.as_str(), "help" | "weather") {
@@ -920,6 +1157,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	let name_colors = args.iter().any(|arg| arg == "--name-colors");
 	// --voice-roles shows the offline voice fixture with colored roles on its participants.
 	let voice_roles = args.iter().any(|arg| arg == "--voice-roles");
+	// --voice-ptt shows the same fixture holding push-to-talk, so the local speaking ring
+	// the desktop poll derives renders offline. Synthetic state; no transport or device.
+	let voice_ptt = args.iter().any(|arg| arg == "--voice-ptt");
 	// `--click=X,Y` presses the primary button there; `--manage-roles` makes you the owner.
 	let click = value("--click=")
 		.map(|at| {
@@ -931,6 +1171,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	let close_settings = toolbar_hover.is_some()
 		|| name_colors
 		|| voice_roles
+		|| voice_ptt
 		|| args.iter().any(|arg| arg == "--close-settings");
 	let forum_tags: Vec<_> = value("--tags=")
 		.map(|list| {
@@ -1006,7 +1247,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			if toolbar_hover.is_some() || close_settings {
 				state = test_support::chat_demo_state();
 			}
-			if voice_roles {
+			if voice_roles || voice_ptt {
 				state = test_support::voice_demo_state();
 				prime_voice_roles(&mut state);
 			}
@@ -1108,6 +1349,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 				}
 				prime_profile(&mut state);
 			}
+			if page == "server-profile" {
+				if let Some(own) = state.user.as_mut() {
+					style_name(own);
+				}
+				prime_profile(&mut state);
+				prime_server_profile(&mut state, model::Id(10));
+			}
 			if page == "member-tags" {
 				let mut user = test_support::message(1, model::Id(20)).author;
 				style_name(&mut user);
@@ -1179,6 +1427,115 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 				state.gateway_connected = true;
 				state.auth = client_core::auth::AuthState::Authenticated;
 				let _ = state.select(model::Id(26));
+			} else if page == "stage-channel" {
+				use client_core::voice::{Call, Participant, Phase, RosterEntry};
+				use model::permissions as p;
+				use std::time::{Duration, Instant};
+
+				state.channels.push(model::Channel {
+					user_limit: None,
+					bitrate: None,
+					slowmode: 0,
+					id: model::Id(38),
+					guild: Some(model::Id(10)),
+					parent_id: Some(model::Id(24)),
+					position: 3,
+					name: "town-hall".into(),
+					kind: 13,
+					recipients: vec![],
+					icon: None,
+					member_list_id: None,
+					tags: None,
+					message_count: None,
+					last_message: None,
+				});
+				state.invalidate_navigation();
+				let mut snapshot = test_support::permission_snapshot(&state);
+				for guild in &mut snapshot.guilds {
+					if let Some(roles) = &mut guild.roles {
+						for role in roles {
+							role.bits |= p::MUTE_MEMBERS | p::MOVE_MEMBERS | p::STREAM;
+						}
+					}
+				}
+				state
+					.permissions
+					.replace(snapshot)
+					.expect("valid synthetic stage permissions");
+				state.voice.stage_instances.push(model::StageInstance {
+					id: model::Id(500),
+					guild_id: model::Id(10),
+					channel_id: model::Id(38),
+					topic: "Release 0.9 Q&A & Roadmap".into(),
+					privacy_level: model::STAGE_PRIVACY_GUILD_ONLY,
+				});
+				let entry = |id, name: &str, muted, suppressed, request_to_speak| RosterEntry {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					participant: Participant {
+						user: model::Id(id),
+						muted,
+						deafened: false,
+						server_muted: false,
+						server_deafened: false,
+						video: false,
+						streaming: false,
+						suppressed,
+						request_to_speak,
+					},
+					member: Some(model::Member {
+						roles: vec![],
+						user: model::User {
+							id: model::Id(id),
+							name: name.into(),
+							avatar: None,
+							webhook: false,
+							kind: Default::default(),
+							discriminator: 0,
+							username: None,
+							primary_guild: None,
+							cosmetics: None,
+						},
+						nick: None,
+						status: None,
+						custom_status: None,
+						activities: vec![],
+						clients: model::ClientPlatforms::default(),
+					}),
+				};
+				state.voice.roster = vec![
+					entry(2, "Robin", false, false, false),
+					entry(3, "Fern", false, false, false),
+					entry(4, "Ash", true, false, false),
+					entry(5, "Wren", true, true, true),
+					entry(6, "Moss", true, true, true),
+					entry(1, "You (synthetic)", true, true, false),
+					entry(7, "Lark", true, true, false),
+					entry(8, "Cedar", true, true, false),
+					entry(9, "Rowan", true, true, false),
+					entry(11, "Kestrel", true, true, false),
+					entry(12, "Briar", true, true, false),
+				];
+				state.voice.active = Some(Call {
+					channel: model::Id(38),
+					guild: Some(model::Id(10)),
+					connected_at: Some(Instant::now() - Duration::from_secs(742)),
+					channel_started_at: Some(Instant::now() - Duration::from_secs(742)),
+					server_muted: false,
+					server_deafened: false,
+					request: 0,
+					phase: Phase::Connected,
+					muted: true,
+					deafened: false,
+					camera: false,
+					watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
+					participants: state.voice.roster.iter().map(|r| r.participant).collect(),
+					error: None,
+					reconnecting: None,
+					suppressed: true,
+					request_to_speak: false,
+				});
+				let _ = state.select(model::Id(38));
 			}
 			let mut messaging = ui::MessagingUi::default();
 			if styled {
@@ -1199,6 +1556,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			messaging.startup_available = platform::startup::available();
 			messaging.startup_enabled = args.iter().any(|arg| arg == "--startup-enabled");
 			messaging.startup_minimized = args.iter().any(|arg| arg == "--startup-minimized");
+			if voice_ptt {
+				messaging.voice_push_to_talk = true;
+				messaging.voice_ptt_active = true;
+				// Mirror the desktop poll's push-to-talk presentation so the fixture lights
+				// the local ring only while an eligible transmission is open. The derivation
+				// itself is verified offline by the desktop voice poll test.
+				if let Some(call) = &state.voice.active
+					&& matches!(
+						call.phase,
+						client_core::voice::Phase::Connected | client_core::voice::Phase::Waiting
+					)
+					&& !call.muted
+					&& !call.deafened
+					&& !call.server_muted
+					&& !call.server_deafened
+					&& state.can_speak(call.channel)
+					&& let Some(own) = state.user.as_ref()
+				{
+					messaging.voice_speaking.push(own.id);
+				}
+			}
 			if page == "friends" {
 				messaging.preview_friends_tab(&friends_tab);
 			} else if page == "forum" {
@@ -1214,15 +1592,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					&[model::Id(2603)],
 					Some("Faster startup on older phones"),
 				);
+			} else if page == "stage-channel" {
+				messaging.voice_speaking.push(model::Id(2));
 			} else if matches!(
 				page.as_str(),
 				"member-tags"
-					| "dm-tags" | "dm-intro"
+					| "dm-tags"
+					| "dm-intro"
 					| "channel-intro"
-					| "post-intro" | "markdown"
+					| "post-intro"
+					| "markdown"
 					| "channel-links"
 					| "channel-link-replies"
 					| "embeds"
+					| "stage-channel"
 			) {
 				// State is primed above; the normal offline messaging surface renders the list.
 			} else if page == "slash-commands" {
@@ -1387,7 +1770,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					ui::design::apply(&cc.egui_ctx);
 				}
 				if let Some(output) = result {
-					if matches!(package.manifest.id.as_str(), "custom-rpc" | "api-proxy") {
+					if package.manifest.id == "custom-rpc" {
 						messaging.extensions.set_entries(vec![ui::ExtensionEntry {
 							description: package.manifest.name.clone(),
 							preview: None,
@@ -1422,7 +1805,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 						});
 					}
 				}
-			} else if page.starts_with("server") {
+			} else if page.starts_with("server") && page != "server-profile" {
 				server_settings_demo::open(&mut state, &mut messaging);
 				if page == "server-engagement" {
 					messaging.preview_server_engagement();
@@ -1554,11 +1937,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					messaging.toasts.push(level, text);
 				}
 			}
+			let mut server_profiles = std::collections::BTreeMap::new();
+			if let Some(profile) = state.own_server_profile.data.as_ref()
+				&& let Some(guild) = profile.guild.as_ref().map(|g| g.guild)
+			{
+				server_profiles.insert(guild, profile.clone());
+			}
 			Ok(Box::new(Preview {
 				interactive,
 				smoke,
 				messaging,
 				state,
+				server_profiles,
 				output,
 				thumbnail,
 				proxy_artwork,

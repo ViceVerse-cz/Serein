@@ -10,6 +10,7 @@ section-customization = 사용자 지정
 page-account = 내 계정
 page-profile = 프로필
 page-general = 일반
+page-network = 네트워크
 page-appearance = 외관
 page-chat = 채팅
 page-messaging-permissions = 메시지 권한
@@ -24,6 +25,7 @@ page-themes = 테마
 description-account = 이 기기에 로그인한 Discord 계정입니다.
 description-profile = Discord에서 표시할 내 모습을 설정하세요.
 description-general = 이 기기의 시작, 창, 그래픽 동작을 설정합니다.
+description-network = 이 기기에서 Serein 자체 연결에 사용할 프록시와 DPI 우회를 설정합니다.
 description-appearance = 테마, 색상, 창 효과, 레이아웃을 설정합니다.
 description-chat = 메시지, 미디어, 링크, 스크롤 동작을 설정합니다.
 description-messaging-permissions = 연락할 수 있는 사람과 메시지 필터링 방식을 설정합니다.
@@ -96,6 +98,8 @@ your-account = 내 계정
 reconnecting = 다시 연결 중…
 hide-chat = 채팅 숨기기
 show-chat = 채팅 표시
+guild-folders-mentions-above = 위쪽의 읽지 않은 멘션으로 이동
+guild-folders-mentions-below = 아래쪽의 읽지 않은 멘션으로 이동
 settings-text-sizes = 글자 크기
 settings-text-size-chat = 채팅 메시지
 settings-text-size-channels = 채널 목록
@@ -323,6 +327,7 @@ attachments-open-original-open-original = 원본 열기…
 attachments-mark-spoiler = 첨부 파일을 스포일러로 표시
 attachments-remove-spoiler = 첨부 파일의 스포일러 표시 해제
 attachments-spoiler-label = 스포일러
+attachments-reveal-spoiler-hint = 클릭하여 스포일러 보기
 attachments-pending-card-remove-attachment = 첨부 파일 제거
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = 전체 크기 미리보기를 사용할 수 없음
@@ -406,7 +411,7 @@ categories-paint-shelf-rule-media-loaded-posts = 미디어 · 불러온 게시�
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = 서버 음성 채널
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = 스테이지 채널 · 미구현
+categories-paint-shelf-rule-stage-channel = 스테이지 채널
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = 텍스트 채널
 # Context: paint_shelf_rule
@@ -969,6 +974,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = 이 
 # Context: card_body
 extensions-ui-card-body-open-tool = 도구 열기
 # Context: card_body
+extensions-ui-card-body-ungrouped = 항목을 그룹화하지 않고 표시
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = 이 플러그인의 항목을 확장 기능이나 도구 아래에 묶지 않고 메뉴, 메시지 도구 모음, 작성 도구 모음에 직접 표시합니다.
+# Context: settings
+extensions-ui-plugin-bar-left = 플러그인 작성 버튼을 왼쪽에 표시
+# Context: card_body
 extensions-ui-card-body-plugin = 플러그인
 # Context: card_body
 extensions-ui-card-body-remove = 제거
@@ -984,8 +995,6 @@ extensions-ui-card-body-update = 업데이트
 extensions-ui-composer-menu-tools = 도구
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = 계속하려면 나열된 모든 권한을 허용하세요.
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = 이 확장 기능에 허용할 권한
 # Context: consent_modal
 extensions-ui-consent-modal-by = 제작자
 # Context: consent_modal
@@ -1014,15 +1023,6 @@ extensions-ui-consent-modal-view-source = 소스 보기
 extensions-ui-preview-image-preview = 미리보기
 # Context: preview_image
 extensions-ui-preview-image-view-preview = 미리보기 보기
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = 미리보기 닫기
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = 제작자 미리보기
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = 삭제된 메시지 표시 예시
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = 그림을 선택하면 이미지 첨부 파일로 전송됩니다.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = 사용할 수 없는 이모지와 스티커는 이미지 첨부 파일로 전송됩니다.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = 아직 확장 기능이 없습니다
 # Context: settings
@@ -1063,8 +1063,6 @@ extensions-ui-theme-preview-bar-theme-preview = 테마 미리보기
 extensions-ui-toolbar-checking-for-packages-and-updates = 패키지 및 업데이트 확인 중
 # Context: toolbar
 extensions-ui-toolbar-clear-search = 검색 지우기
-# Context: toolbar
-extensions-ui-toolbar-dismiss = 닫기
 # Context: toolbar
 extensions-ui-toolbar-import-theme = 테마 가져오기…
 # Context: toolbar
@@ -2122,6 +2120,30 @@ profile-edit-show-saved-in-preview = 미리보기에 저장됨
 profile-edit-show-saving-profile = 프로필 저장 중…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = 저장하지 않은 변경 사항이 있습니다.
+# Context: server_profile
+profile-edit-scope-main = 기본 프로필
+profile-edit-scope-server = 서버별 프로필
+profile-edit-server-choose-server = 서버 선택
+profile-edit-server-no-servers = 아직 서버가 없습니다
+profile-edit-server-no-servers-detail = 서버별 프로필을 꾸미려면 서버에 참가하세요.
+profile-edit-server-nickname = 서버 별명
+profile-edit-server-nickname-hint = 비워 두면 표시 이름을 사용합니다.
+profile-edit-server-nickname-no-permission = 이 서버에서 별명을 변경할 권한이 없습니다.
+profile-edit-server-picture = 서버 아바타
+profile-edit-server-picture-remove-hint = 저장하면 서버 아바타가 기본 프로필 사진으로 돌아갑니다.
+profile-edit-server-pronouns-hint = 비워 두면 기본 프로필 대명사를 사용합니다.
+profile-edit-server-about-me-hint = 비워 두면 기본 내 소개를 사용합니다.
+profile-edit-server-nitro-hint = 서버별 아바타, 대명사 및 내 소개는 Discord에서 Nitro가 필요할 수 있습니다.
+profile-edit-server-loading = 서버 프로필 불러오는 중…
+profile-edit-server-reload = 서버 프로필 새로고침
+profile-edit-server-saving = 서버 프로필 저장 중…
+profile-edit-server-saved = 서버 프로필 저장됨
+profile-edit-server-reconnect = 서버 프로필을 저장하려면 다시 연결하세요.
+profile-edit-server-invalid = 글자 수 제한을 확인하고 제어 문자를 제거하세요. 별명은 공백만으로 구성할 수 없습니다.
+profile-edit-server-discard-title = 저장하지 않은 서버 프로필 변경 사항을 버릴까요?
+profile-edit-server-discard-detail = 서버를 전환하면 현재 서버의 저장하지 않은 편집 내용이 사라집니다.
+profile-edit-server-discard-confirm = 버리고 전환
+profile-edit-server-discard-cancel = 계속 편집
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2167,6 +2189,8 @@ profiles-more-menu-copy-webhook-id = 웹후크 ID 복사
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = 친구 별명 편집
 # Context: more_menu
+profiles-more-menu-edit-main-profile = 기본 프로필 편집
+# Context: more_menu
 profiles-more-menu-mute = 알림 끄기
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = 다시 켤 때까지 이 다이렉트 메시지의 알림을 끕니다.
@@ -2193,6 +2217,8 @@ profiles-show-about-me = 내 소개
 profiles-show-copy-webhook-id = 웹후크 ID 복사
 # Context: show
 profiles-show-edit-profile = 프로필 편집
+# Context: show
+profiles-show-edit-server-profile = 서버 프로필 편집
 # Context: show
 profiles-show-loading-profile = 프로필 불러오는 중…
 # Context: show
@@ -2290,7 +2316,7 @@ reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 아바타 없이 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다. 끄면 GIF에 마우스를 올리거나 열었을 때 재생됩니다.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = 넓은 창에서 채널 및 대화 목록의 너비입니다.
 # Context: layout_settings
@@ -2301,6 +2327,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = 창이 �
 reading-layout-settings-layout = 레이아웃
 # Context: layout_settings
 reading-layout-settings-reset-layout = 레이아웃 초기화
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = 채널 목록 왼쪽의 서버 아이콘 열입니다. 서버 목록 전환 단축키로도 바꿀 수 있습니다.
+# Context: layout_settings
+reading-layout-settings-show-server-list = 서버 목록 표시
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = 서버에 참여자 표시
 # Context: layout_settings
@@ -2351,6 +2381,8 @@ screen-show-cancel = 취소
 screen-show-choose-what-people-in-this-call-can-see = 통화 참여자에게 보여줄 내용을 선택하세요.
 # Context: show
 screen-show-share-screen = 화면 공유
+screen-live-stream-settings = 스트림 설정
+screen-live-apply = 적용
 # Context: show
 screen-show-share-your-screen = 화면 공유하기
 # Context: source_list
@@ -4119,6 +4151,7 @@ user-menu-contents-add-note = 메모 추가
 user-menu-contents-block = 차단
 # Context: contents
 user-menu-contents-close-dm = DM 닫기
+user-menu-contents-remove-from-group = 그룹에서 제거
 # Context: contents
 user-menu-contents-edit-friend-nickname = 친구 별명 편집
 # Context: contents
@@ -4597,6 +4630,18 @@ lib-composer-onboarding-rules-pending = 채팅을 시작하려면 이 서버의 
 lib-composer-onboarding-incomplete = 더 많은 채널을 이용하려면 이 서버의 참가 절차를 완료하세요.
 # Context: composer
 lib-composer-onboarding-complete = 온보딩 완료
+# Context: composer
+lib-composer-no-permission = 이 채널에서 메시지를 보낼 권한이 없습니다.
+# Context: composer
+lib-composer-timed-out = 타임아웃 상태이므로 끝날 때까지 이 서버에서 메시지를 보낼 수 없습니다.
+# Context: composer
+lib-composer-verify-phone = 이 서버에서 메시지를 보내려면 Discord 계정에 인증된 전화번호가 있어야 합니다.
+# Context: composer
+lib-composer-verify-email = 이 서버에서 메시지를 보내려면 이메일을 인증해야 합니다.
+# Context: composer
+lib-composer-account-age = 이 서버에서 메시지를 보내려면 Discord에 가입한 지 { $minutes }분 이상 지나야 합니다.
+# Context: composer
+lib-composer-member-age = 이 서버에서 메시지를 보내려면 멤버가 된 지 { $minutes }분 이상 지나야 합니다.
 profiles-message-placeholder = @{ $user }에게 메시지 보내기
 profiles-message-send = 메시지 보내기
 profiles-message-open-chat = 채팅 열기
@@ -4954,6 +4999,11 @@ text-menu-cut = 잘라내기
 text-menu-copy = 복사
 text-menu-paste = 붙여넣기
 text-menu-select-all = 모두 선택
+spelling-no-suggestions = 맞춤법 제안 없음
+spelling-add-to-dictionary = 사전에 추가
+spelling-check-spelling = 맞춤법 검사
+spelling-languages = 언어
+spelling-unavailable = 사용할 수 없음 (선택을 해제한 후 다시 선택하여 재시도)
 # Context: media_box
 forum-composer-attached-files = 첨부 파일 { $count }개
 forum-composer-remove-file = { $file } 제거
@@ -5157,8 +5207,6 @@ extensions-ui-details-modal-capabilities = 권한
 # Context: extensions_ui
 extensions-ui-details-modal-disable = 확장 비활성화
 # Context: extensions_ui
-extensions-ui-details-modal-enable-to-use-tools = 이 확장의 설정과 도구를 사용하려면 활성화하세요.
-# Context: extensions_ui
 extensions-ui-details-modal-license = 라이선스
 # Context: extensions_ui
 extensions-ui-details-modal-no-capabilities = 요청한 권한이 없습니다.
@@ -5175,18 +5223,70 @@ extensions-ui-details-modal-retry-cleanup = 정리 다시 시도
 # Context: extensions_ui
 extensions-ui-details-modal-review-enable = 검토 후 활성화
 # Context: extensions_ui
-extensions-ui-details-modal-settings-and-tools = 설정 및 도구
-# Context: extensions_ui
 extensions-ui-details-modal-version = 버전
+# Context: plugin catalog
+extensions-ui-section-available = 사용 가능
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = 이모지 마크업 복사
+# Context: reverse_image_search tweak
+attachments-search-image-with = 이미지 검색
+# Context: plugin settings
+extensions-ui-settings-title = { $name } 설정
+# Context: plugin settings
+extensions-ui-settings-open = 설정
+# Context: plugin settings
+extensions-ui-settings-loading = 설정을 불러오는 중…
+# Context: plugin settings
+extensions-ui-settings-failed = 이 설정을 불러올 수 없습니다.
+# Context: plugin settings
+extensions-ui-settings-retry = 다시 시도
+# Context: plugin settings
+extensions-ui-settings-placement = 배치
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = { $total }개 중 { $granted }개 허용됨
+# Context: plugin catalog
+extensions-ui-status-disabled = 사용 안 함
+# Context: plugin catalog
+extensions-ui-details-modal-information = 정보
+# Context: plugin catalog
+extensions-ui-details-modal-size = 다운로드 크기
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = 소스 코드
+# Context: plugin catalog
+extensions-ui-tag-appearance = 모양
+# Context: plugin catalog
+extensions-ui-tag-voice = 음성
+# Context: plugin catalog
+extensions-ui-tag-messages = 메시지
+# Context: plugin catalog
+extensions-ui-tag-composer = 작성창
+# Context: plugin catalog
+extensions-ui-tag-servers = 서버
+# Context: plugin catalog
+extensions-ui-tag-friends = 친구
+# Context: plugin catalog
+extensions-ui-tag-notifications = 알림
+# Context: plugin catalog
+extensions-ui-tag-activity = 활동
+# Context: plugin catalog
+extensions-ui-tag-network = 네트워크
+# Context: plugin catalog
+extensions-ui-tag-menus = 메뉴
+# Context: plugin catalog
+extensions-ui-tag-utility = 유틸리티
 
 # Context: reading_chat
+reading-chat-reading-settings-blur-spoiler-media = 스포일러 미디어 흐리게 표시
+reading-chat-reading-settings-blur-spoiler-media-description = 스포일러로 표시된 이미지와 동영상을 버튼 대신 흐린 미리보기로 표시합니다.
 reading-chat-reading-settings-hide-blocked-messages = 차단한 사용자의 메시지 숨기기
 # Context: reading_chat
-reading-chat-reading-settings-hide-blocked-messages-description = 이 기기의 채팅 행에서 차단한 작성자의 메시지를 숨깁니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.
+reading-chat-reading-settings-hide-blocked-messages-description = 차단한 사용자의 메시지는 기본적으로 "차단한 메시지" 행으로 접힙니다. 이 옵션을 켜면 이 기기에서 해당 행을 완전히 없앱니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.
 # Context: reading_chat
 reading-chat-reading-settings-hide-ignored-messages = 무시한 사용자의 메시지도 숨기기
 # Context: reading_chat
-reading-chat-reading-settings-hide-ignored-messages-description = 무시한 작성자도 로컬 필터에 포함합니다. 관계 상태를 알 수 없으면 메시지를 숨기지 않습니다.
+reading-chat-reading-settings-hide-ignored-messages-description = 무시한 사용자의 메시지도 "무시한 메시지" 행으로 접지 않고 완전히 없앱니다. 관계 상태를 알 수 없으면 메시지를 숨기거나 접지 않습니다.
 
 
 # Native sign-in form (email, password, MFA and QR code).
@@ -5244,3 +5344,147 @@ group-add-title = DM에 친구 추가
 group-add-subtitle = 이 그룹에 추가할 친구를 선택하세요.
 group-add-full = 이 그룹은 최대 인원인 10명에 도달했습니다.
 group-add-confirm = 친구 추가
+
+## Settings > Network
+network-mode-group = 연결
+network-mode-label = 경로
+network-mode-direct = 직접 연결
+network-mode-direct-description = 프록시 없이 연결합니다. 프록시 환경 변수는 무시됩니다.
+network-mode-system = 시스템 프록시
+network-mode-system-description = HTTP_PROXY, HTTPS_PROXY, ALL_PROXY 환경 변수를 사용합니다. PAC 파일은 지원하지 않습니다.
+network-mode-auto = 자동
+network-mode-auto-description = 시작할 때 직접 연결, DPI 우회, 이미 실행 중인 Cloudflare WARP 프록시 순서로 시도합니다.
+network-mode-dpi = DPI 우회
+network-mode-dpi-description = TLS ClientHello를 분할하고 HTTPS로 이름을 확인합니다. Serein 안에서만 동작하며 드라이버나 관리자 권한이 필요 없습니다.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = WARP의 로컬 프록시 모드를 사용합니다. WARP를 직접 프록시 모드로 설정하세요. Serein은 이를 변경하지 않습니다.
+network-mode-custom = 사용자 지정 프록시
+network-mode-custom-description = SOCKS5 또는 HTTP(S) 프록시를 사용합니다.
+network-auto-group = 자동 확인
+network-auto-status = 상태
+network-auto-recheck-action = 다시 확인
+network-probe-idle = 아직 확인하지 않았습니다.
+network-probe-checking = Discord 연결 방법을 확인하는 중…
+network-probe-direct = 직접 연결되었습니다.
+network-probe-dpi = DPI 우회로 연결되었습니다({ $size } B 조각).
+network-probe-warp = Cloudflare WARP를 통해 연결되었습니다.
+network-probe-failed = 확인 중 어떤 경로로도 Discord에 연결하지 못했습니다. Serein은 사용 중이던 경로를 유지하며, 없으면 직접 연결을 사용합니다.
+network-dpi-group = DPI 우회
+network-dpi-split = TLS ClientHello 분할
+network-dpi-split-description = 첫 TLS 핸드셰이크를 두 개의 레코드와 TCP 세그먼트로 나눠 보냅니다. 일부 SNI 필터를 우회할 수 있지만 서버 이름을 숨기지는 않습니다.
+network-dpi-chunk = 첫 조각 크기
+network-dpi-chunk-description = 첫 조각의 바이트 수(1~64)입니다. 대부분의 통신사에서는 2 B로 동작합니다.
+network-doh-enabled = DNS over HTTPS
+network-doh-description = 통신사 DNS 대신 암호화된 HTTPS로 이름을 확인합니다.
+network-doh-url = DNS over HTTPS 서버
+network-doh-url-description = 비워 두면 Cloudflare(1.1.1.1)를 사용합니다.
+network-proxy-group = 프록시
+network-proxy-url = 프록시 주소
+network-warp-url-description = 비워 두면 WARP 기본값인 socks5h://127.0.0.1:40000을 사용합니다.
+network-proxy-url-description = 호스트와 포트가 포함된 socks5h://, socks5://, http:// 또는 https:// 주소입니다. 사용자명과 비밀번호는 아래에 입력하세요.
+network-auth-group = 프록시 인증
+network-auth-username = 사용자명
+network-auth-password = 비밀번호
+network-auth-save = 자격 증명 저장
+network-auth-remove = 자격 증명 삭제
+network-auth-plain-http = http:// 프록시는 비밀번호를 암호화하지 않은 채로 받습니다. 암호화하려면 https://를 사용하세요.
+network-auth-apply-first = 자격 증명을 저장하기 전에 프록시 주소를 적용하세요.
+network-auth-ready = 자격 증명이 시스템 자격 증명 저장소에 저장되어 있습니다.
+network-auth-store-unavailable = 시스템 자격 증명 저장소를 사용할 수 없습니다. 저장소가 작동하거나 자격 증명을 삭제할 때까지 프록시 요청이 일시 중지됩니다.
+network-auth-store-failed = 시스템 자격 증명 저장소를 업데이트하지 못했습니다. 프록시 요청이 일시 중지되었습니다. 다시 시도하세요.
+network-auth-demo = 데모 모드에서는 자격 증명을 읽거나 저장하지 않습니다.
+network-auth-busy = 진행 중인 자격 증명 변경이 끝날 때까지 기다려 주세요.
+network-auth-invalid = 사용자명은 콜론 없이 1~256바이트, 비밀번호는 1024바이트 이하로 입력하고 제어 문자는 사용하지 마세요. SOCKS5는 각각 최대 255바이트까지 허용하며 비밀번호가 필요합니다.
+network-apply = 적용
+network-revert = 되돌리기
+network-isolation-note = 이 경로는 Serein 자체 연결에만 사용됩니다. 다른 앱과 시스템 네트워크 설정은 바뀌지 않습니다. 음성 및 비디오 미디어는 계속 직접 UDP를 사용합니다.
+network-error-too-long = 주소가 너무 깁니다.
+network-error-chunk = 조각 크기는 1~64바이트여야 합니다.
+network-error-proxy-missing = 프록시 주소를 입력하세요.
+network-error-proxy-invalid = 경로나 자격 증명 없이 socks5h://127.0.0.1:1080 같은 형식으로 프록시 주소를 입력하세요.
+network-error-proxy-scheme = socks5://, socks5h://, http:// 또는 https://를 사용하세요.
+network-error-proxy-port = 포트는 1~65535 사이여야 합니다.
+network-error-doh = DNS over HTTPS 서버는 https://로 시작해야 합니다.
+network-error-saved = 저장된 네트워크 설정이 올바르지 않습니다. 새 설정을 적용할 때까지 Discord 요청이 일시 중지됩니다.
+network-error-relay = Serein이 로컬 프록시 릴레이를 시작하지 못해 계속 재시도하고 있습니다. 시작될 때까지 Discord 요청은 실패합니다. 릴레이 없이 연결하려면 직접 연결을 선택하세요.
+network-captcha-unavailable = 네트워크 경로를 아직 사용할 수 없어 인증 페이지를 열지 않았습니다. 네트워크 설정을 확인한 뒤 다시 시도하세요.
+
+server-privacy-title = 개인정보 보호 설정
+server-privacy-dms = 다이렉트 메시지
+server-privacy-dms-detail = 이 서버의 다른 멤버가 DM을 보낼 수 있도록 허용
+server-privacy-requests = 메시지 요청
+server-privacy-requests-detail = 모를 수도 있는 서버 멤버의 메시지를 필터링합니다.
+server-privacy-activity = 내 활동 공유
+server-privacy-activity-detail = 내가 사용하는 게임과 연결된 앱의 활동 정보(언제, 어떻게 참여하는지 포함)를 공유합니다.
+server-privacy-joining = 활동 참가
+server-privacy-joining-detail = 이 서버의 사용자가 내 활동에 참가할 수 있도록 허용합니다.
+server-privacy-done = 완료
+
+# Context: folded_messages
+timeline-folded-blocked-messages = 차단한 메시지 { $count }개
+# Context: folded_messages
+timeline-folded-ignored-messages = 무시한 메시지 { $count }개
+# Context: folded_messages
+timeline-folded-messages-show = 메시지 보기
+# Context: folded_messages
+timeline-folded-messages-hide = 메시지 숨기기
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = 라이브
+# Context: stage
+stage-no-active-instance = 진행 중인 스테이지 주제가 없습니다
+# Context: stage
+stage-topic-placeholder = 이 스테이지의 주제는 무엇인가요?
+# Context: stage
+stage-start = 스테이지 시작
+# Context: stage
+stage-edit-topic = 주제 수정
+# Context: stage
+stage-save-topic = 저장
+# Context: stage
+stage-end = 스테이지 종료
+# Context: stage
+stage-confirm-end = 종료 확인
+# Context: stage
+stage-cancel = 취소
+# Context: stage
+stage-join = 스테이지 참가
+# Context: stage
+stage-join-hint = 청중으로 참여합니다. 발언하려면 손을 들어 요청하세요.
+# Context: stage
+stage-speakers-count = 발언자 · { $count }
+# Context: stage
+stage-requests-count = 발언 요청 · { $count }
+# Context: stage
+stage-audience-count = 청중 · { $count }
+# Context: stage
+stage-no-speakers = 아직 스테이지에 발언자가 없습니다
+# Context: stage
+stage-no-audience = 아직 청중이 없습니다
+# Context: stage
+stage-raise-hand = 손 들기
+# Context: stage
+stage-lower-hand = 손 내리기
+# Context: stage
+stage-speak-on-stage = 스테이지에서 말하기
+# Context: stage
+stage-move-to-audience = 청중으로 이동
+# Context: stage
+stage-invite-to-speak = 발언권 초대
+# Context: stage
+stage-dismiss-request = 거절
+# Context: stage
+stage-leave-quietly = 조용히 나가기
+# Context: stage
+stage-requested-badge = 손을 듦
+# Context: stage
+stage-view-channel = 스테이지 채널 보기
+# Context: stage
+stage-invited-badge = 발언 초대를 받음
+# Context: stage
+stage-accept-invite = 수락하고 발언하기
+# Context: stage
+stage-decline-invite = 거절
+# Context: stage
+stage-audience-more = 외 { $count }명

@@ -131,6 +131,32 @@ pub(crate) fn starters() -> Result<Vec<Starter>, String> {
 		),
 		#[cfg(any(test, feature = "demo"))]
 		(
+			include_bytes!("../../../extensions/plugins/packages/clear-urls.serein-extension"),
+			"Automatically removes tracking elements from URLs you send. Available on all platforms.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
+			include_bytes!(
+				"../../../extensions/plugins/packages/copy-emoji-markdown.serein-extension"
+			),
+			"Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
+			include_bytes!(
+				"../../../extensions/plugins/packages/anonymise-file-names.serein-extension"
+			),
+			"Gives files you attach a random name so the original file name is never sent. Available on all platforms.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
+			include_bytes!(
+				"../../../extensions/plugins/packages/reverse-image-search.serein-extension"
+			),
+			"Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.",
+		),
+		#[cfg(any(test, feature = "demo"))]
+		(
 			include_bytes!("../../../extensions/themes/ocean.serein-extension"),
 			"Deep blue surfaces with a bright ocean accent.",
 		),
@@ -198,13 +224,14 @@ pub(crate) fn starters() -> Result<Vec<Starter>, String> {
 #[cfg(feature = "demo")]
 pub fn demo_check_examples() -> Result<bool, String> {
 	let starters = starters()?;
-	if starters.len() != 10
+	if starters.len() != 14
 		|| starters
 			.iter()
 			.filter(|entry| entry.theme.is_some())
-			.count() != 9
+			.count()
+			!= 9
 	{
-		return Err("Expected one starter plugin and nine themes".into());
+		return Err("Expected five starter plugins and nine themes".into());
 	}
 	let gate = Gate {
 		epoch: 0,
@@ -241,8 +268,13 @@ pub fn demo_check_examples() -> Result<bool, String> {
 			return Err(error);
 		}
 		if manifest.kind == ExtensionKind::Plugin {
+			let tweak = |tweak| summary.interface_tweaks == [tweak];
 			let ok = match manifest.id.as_str() {
 				"message-delete-protector" => summary.preserve_deleted_messages,
+				"clear-urls" => tweak(extensions::InterfaceTweak::CleanOutgoingLinks),
+				"copy-emoji-markdown" => tweak(extensions::InterfaceTweak::CopyEmojiMarkup),
+				"anonymise-file-names" => tweak(extensions::InterfaceTweak::AnonymousUploadNames),
+				"reverse-image-search" => tweak(extensions::InterfaceTweak::ReverseImageSearch),
 				_ => false,
 			};
 			if !ok {
@@ -251,7 +283,11 @@ pub fn demo_check_examples() -> Result<bool, String> {
 			activated = true;
 			stored.grants.clear();
 			let denied = stored.summary(&gate, None, true);
-			if denied.preserve_deleted_messages || denied.image_sharing || denied.error.is_none() {
+			if denied.preserve_deleted_messages
+				|| denied.image_sharing
+				|| !denied.interface_tweaks.is_empty()
+				|| denied.error.is_none()
+			{
 				return Err("Plugin activation must require explicit permission".into());
 			}
 		} else if summary.preserve_deleted_messages
@@ -324,7 +360,6 @@ pub struct InstalledExtension {
 	pub preserve_deleted_messages: bool,
 	pub image_sharing: bool,
 	pub rich_presence: Option<Box<extensions::CustomRichPresence>>,
-	pub api_proxy: Option<extensions::ApiProxyConfig>,
 	/// Interface tweaks the granted activation action switched on.
 	pub interface_tweaks: Vec<extensions::InterfaceTweak>,
 	/// Interface tree the granted plugin last returned, replacing the main panes while set.
@@ -600,10 +635,6 @@ impl Stored {
 			sha256: self.sha256.clone(),
 			download_bytes: self.download_bytes,
 			image_sharing: result.as_ref().is_ok_and(|output| output.image_sharing),
-			api_proxy: result
-				.as_ref()
-				.ok()
-				.and_then(|output| output.api_proxy.clone()),
 			rich_presence: result
 				.as_ref()
 				.ok()
@@ -691,7 +722,8 @@ fn validate_job(job: &Job) -> Result<(), String> {
 							.iter()
 							.map(|(key, value)| key.len().saturating_add(value.len()))
 							.sum::<usize>(),
-					) > 256 * 1024
+					)
+					> 256 * 1024
 			{
 				return Err("Plugin input exceeds 256 KiB".into());
 			}
@@ -877,14 +909,18 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			{
 				return Err("Installed plugin identity changed".into());
 			}
-			if is_proxy(&stored.package.manifest) != account.is_empty() {
-				return Err("Plugin connection scope changed".into());
-			}
 			if invocation.selected_message.is_some()
 				&& !stored.grants.contains(&Capability::SelectedMessage)
 				|| invocation.composer.is_some() && !stored.grants.contains(&Capability::Composer)
+				|| invocation.hook == Some(extensions::Hook::Draft)
+					&& !(stored.grants.contains(&Capability::Composer)
+						&& stored.grants.contains(&Capability::ComposerStatus))
 				|| invocation.message_event.is_some()
 					&& !stored.grants.contains(&Capability::MessageEvents)
+				|| invocation.message_event.as_ref().is_some_and(|event| {
+					event.kind == extensions::MessageEventKind::Shown
+						&& !stored.grants.contains(&Capability::MessageAlternatives)
+				})
 				|| invocation.app_event.is_some() && !stored.grants.contains(&Capability::AppEvents)
 				|| invocation.menu_target.is_some()
 					&& !stored.grants.contains(&Capability::ContextMenus)
@@ -913,9 +949,6 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			let mut output =
 				extensions::invoke(&stored.package, &invocation).map_err(|e| e.to_string())?;
 			gate.check()?;
-			if output.api_proxy.is_some() && !stored.grants.contains(&Capability::ApiProxy) {
-				return Err("API proxy access was not granted".into());
-			}
 			if output.rich_presence.is_some() && !stored.grants.contains(&Capability::RichPresence)
 			{
 				return Err("Rich presence access was not granted".into());
@@ -934,6 +967,21 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			if output.local_message.is_some() && !stored.grants.contains(&Capability::LocalMessages)
 			{
 				return Err("Local message previews were not granted".into());
+			}
+			if !output.background_effects.is_empty()
+				&& !stored.grants.contains(&Capability::BackgroundEffects)
+			{
+				return Err("Background changes were not granted".into());
+			}
+			if !output.alternatives.is_empty()
+				&& !stored.grants.contains(&Capability::MessageAlternatives)
+			{
+				return Err("Message alternatives were not granted".into());
+			}
+			if output.composer_status.is_some()
+				&& !stored.grants.contains(&Capability::ComposerStatus)
+			{
+				return Err("Composer status was not granted".into());
 			}
 			if let Some(data) = output.storage.take() {
 				if !stored.grants.contains(&Capability::Storage) || data.len() > MAX_STORAGE {
@@ -1049,7 +1097,6 @@ fn install_stored(
 		return Err("Account extension cleanup is incomplete; reopen Extensions to retry".into());
 	}
 	if stored.package.manifest.kind == ExtensionKind::Plugin
-		&& !is_proxy(&stored.package.manifest)
 		&& !parent.exists()
 		&& count_directories(&root.join("accounts"), MAX_ACCOUNTS * 4 + 1)? >= MAX_ACCOUNTS
 	{
@@ -1105,18 +1152,12 @@ fn validate_grants(manifest: &Manifest, grants: &[Capability]) -> Result<(), Str
 	Ok(())
 }
 
-fn is_proxy(manifest: &Manifest) -> bool {
-	manifest.capabilities.contains(&Capability::ApiProxy)
-}
 fn manifest_scope(
 	root: &Path,
 	manifest: &Manifest,
 	account: Option<&str>,
 ) -> Result<PathBuf, String> {
 	manifest.validate().map_err(|error| error.to_string())?;
-	if is_proxy(manifest) {
-		return Ok(root.join("proxy-plugins"));
-	}
 	if manifest.kind == ExtensionKind::Plugin && account.is_none() {
 		return Err("Select an account before enabling plugins".into());
 	}
@@ -1128,7 +1169,7 @@ fn scope(root: &Path, kind: ExtensionKind, account: Option<&str>) -> Result<Path
 		ExtensionKind::Theme => Ok(root.join("themes")),
 		ExtensionKind::Plugin => match account {
 			Some(account) => Ok(root.join("accounts").join(account_key(account)?)),
-			None => Ok(root.join("proxy-plugins")),
+			None => Err("Select an account before enabling plugins".into()),
 		},
 	}
 }
@@ -1155,10 +1196,7 @@ fn load(
 	gate: &Gate,
 ) -> Result<Vec<InstalledExtension>, String> {
 	cleanup(&root.join("accounts"), MAX_ACCOUNTS * 4 + 1, gate)?;
-	let mut scopes = vec![
-		(root.join("themes"), ExtensionKind::Theme),
-		(root.join("proxy-plugins"), ExtensionKind::Plugin),
-	];
+	let mut scopes = vec![(root.join("themes"), ExtensionKind::Theme)];
 	if let Some(account) = account {
 		scopes.push((
 			scope(root, ExtensionKind::Plugin, Some(account))?,
@@ -1208,11 +1246,7 @@ fn load(
 							"Extension is disabled; cleanup needs retrying".into()
 						}));
 					}
-					if stored.package.manifest.id != id
-						|| stored.package.manifest.kind != kind
-						|| is_proxy(&stored.package.manifest)
-							!= (parent == root.join("proxy-plugins"))
-					{
+					if stored.package.manifest.id != id || stored.package.manifest.kind != kind {
 						return Err("Installed extension identity changed".into());
 					}
 					Ok(stored)
@@ -1259,11 +1293,7 @@ fn load(
 							license: "Unknown".into(),
 							source: "https://github.com/ViceVerse-cz/rustcord".into(),
 							kind,
-							capabilities: if parent == root.join("proxy-plugins") {
-								vec![Capability::ApiProxy]
-							} else {
-								Vec::new()
-							},
+							capabilities: Vec::new(),
 							actions: Vec::new(),
 						},
 						theme: None,
@@ -1274,7 +1304,6 @@ fn load(
 						preserve_deleted_messages: false,
 						image_sharing: false,
 						rich_presence: None,
-						api_proxy: None,
 						interface_tweaks: Vec::new(),
 						interface_ui: None,
 						start_screen: None,
@@ -1808,7 +1837,8 @@ fn public_ip(ip: IpAddr) -> bool {
 				&& !ip.is_broadcast()
 				&& !ip.is_documentation()
 				&& !ip.is_multicast()
-				&& a != 0 && a < 240
+				&& a != 0
+				&& a < 240
 				&& !(a == 100 && (64..=127).contains(&b))
 				&& !(a == 198 && (b == 18 || b == 19))
 				&& !(a == 192 && b == 0)
@@ -2011,78 +2041,6 @@ mod tests {
 				..Default::default()
 			},
 		}
-	}
-
-	#[test]
-	fn proxy_plugins_are_prelogin_global_and_survive_account_logout() {
-		let profile = Profile::new();
-		let root = profile.0.join("extensions");
-		let mut package = extensions::parse_package(include_bytes!(
-			"../../../examples/extensions/packages/message-counter.serein-extension"
-		))
-		.unwrap();
-		assert!(manifest_scope(&root, &package.manifest, None).is_err());
-		package.manifest.id = "api-proxy".into();
-		package.manifest.capabilities = vec![Capability::ApiProxy, Capability::Storage];
-		package.manifest.actions = vec![extensions::Action {
-			id: "settings".into(),
-			label: "Settings".into(),
-			surface: Surface::Panel,
-		}];
-		let installed = enable(
-			&root,
-			source(&profile, &package),
-			package.manifest.capabilities.clone(),
-			None,
-			&gate(),
-		)
-		.unwrap();
-		assert!(installed.error.is_none());
-		let directory = root.join("proxy-plugins/api-proxy");
-		assert!(directory.join("package.json").exists());
-		for account in [None, Some("one"), Some("two")] {
-			assert!(
-				load(&root, account, &gate())
-					.unwrap()
-					.iter()
-					.any(|entry| entry.manifest.id == "api-proxy")
-			);
-		}
-		assert!(
-			run(
-				&root,
-				Job::Invoke {
-					id: "api-proxy".into(),
-					account: "one".into(),
-					invocation: Invocation {
-						action: "settings".into(),
-						..Default::default()
-					}
-				},
-				&gate()
-			)
-			.is_err()
-		);
-		run(
-			&root,
-			Job::Logout {
-				account: "one".into(),
-			},
-			&gate(),
-		)
-		.unwrap();
-		assert!(directory.exists());
-		run(
-			&root,
-			Job::Disable {
-				id: "api-proxy".into(),
-				kind: ExtensionKind::Plugin,
-				account: None,
-			},
-			&gate(),
-		)
-		.unwrap();
-		assert!(!directory.exists());
 	}
 
 	#[test]
@@ -2510,10 +2468,7 @@ mod tests {
 		cleanup(&second, MAX_SCOPE_ENTRIES, &gate()).unwrap();
 		assert!(!second.join("plugin").exists());
 		assert!(!second.join("orphan.partial").exists());
-		assert_eq!(
-			scope(&root, ExtensionKind::Plugin, None).unwrap(),
-			root.join("proxy-plugins")
-		);
+		assert!(scope(&root, ExtensionKind::Plugin, None).is_err());
 		assert!(disable(&second, "../outside", &gate()).is_err());
 	}
 

@@ -59,6 +59,11 @@ pub enum Action {
 		assigned: bool,
 	},
 	Shortcut(Intent),
+	/// Removes another member from the open group DM.
+	RemoveFromGroup {
+		channel: model::Id,
+		user: model::Id,
+	},
 	/// Opens the timeout, kick or ban confirmation for a server member.
 	Moderate {
 		guild: model::Id,
@@ -84,6 +89,7 @@ pub(super) fn prepare(action: Action, state: &mut State) -> Option<Command> {
 		Action::AddFriend(user) => state.add_profile_friend(user.id),
 		Action::AcceptFriend(user) => state.resolve_friend_request(user, true),
 		Action::CloseDm(channel) => state.close_dm(channel),
+		Action::RemoveFromGroup { channel, user } => state.remove_group_recipient(channel, user),
 		Action::Block { user, blocked } => state.set_user_blocked(user, blocked),
 		Action::Ignore { user, ignored } => state.set_user_ignored(user, ignored),
 		Action::Mute { channel, muted } => state.set_dm_muted(channel, muted),
@@ -193,13 +199,14 @@ pub(super) fn contents(
 	let colors = crate::design::palette(ui);
 	ui.set_min_width(200.0);
 	ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
+	let mut targets = Vec::new();
 	if !user.webhook {
 		let channel = place.channel(state).and_then(|id| state.channel(id));
-		let mut targets = vec![extensions::MenuTarget::User {
+		targets.push(extensions::MenuTarget::User {
 			user_id: user.id.to_string(),
 			guild_id: channel.and_then(|c| c.guild).map(|g| g.to_string()),
 			channel_id: channel.map(|c| c.id.to_string()),
-		}];
+		});
 		if let Place::Conversation(_) = place
 			&& let Some(dm) = channel.filter(|c| c.guild.is_none() && c.kind == 1)
 		{
@@ -230,9 +237,10 @@ pub(super) fn contents(
 			state
 				.channel(id)
 				.is_some_and(|channel| channel.supports_text())
-		}) && ui
-		.button(crate::i18n::translate("user-menu-contents-mention"))
-		.clicked()
+		})
+		&& ui
+			.button(crate::i18n::translate("user-menu-contents-mention"))
+			.clicked()
 	{
 		*action = Some(Action::Mention(user.clone()));
 		ui.close();
@@ -278,7 +286,8 @@ pub(super) fn contents(
 	if ui
 		.add_enabled(
 			state.can_open_user_dm(user)
-				&& enabled && !state.demo
+				&& enabled
+				&& !state.demo
 				&& voice_available(ui)
 				&& state
 					.voice
@@ -314,7 +323,8 @@ pub(super) fn contents(
 		if ui
 			.add_enabled(
 				enabled
-					&& reachable && state.friends_known()
+					&& reachable
+					&& state.friends_known()
 					&& state.friend_requests_known()
 					&& friend_action.is_some(),
 				egui::Button::new(crate::i18n::translate(label)),
@@ -426,6 +436,7 @@ pub(super) fn contents(
 			"user-menu-contents-no-open-direct-message-with-this-user",
 		));
 	}
+	crate::extensions_ui::context_menu_bottom(ui, &targets);
 	ui.separator();
 	if let Some(ignore) = crate::profiles::ignore_button(ui, state, user, enabled) {
 		*action = Some(ignore);
@@ -452,6 +463,34 @@ pub(super) fn contents(
 		ui.close();
 	}
 	crate::profiles::report_button(ui, user);
+	// A member of the open group; Discord decides whether this account may remove them.
+	if let Some(group) = place
+		.channel(state)
+		.filter(|id| state.selected == Some(*id))
+		.and_then(|id| state.channel(id))
+		.filter(|group| {
+			group.guild.is_none()
+				&& group.kind == 3
+				&& group.recipients.iter().any(|member| member.id == user.id)
+		})
+		&& ui
+			.add_enabled(
+				enabled && !state.group_action_pending(),
+				egui::Button::new(
+					egui::RichText::new(crate::i18n::translate(
+						"user-menu-contents-remove-from-group",
+					))
+					.color(colors.danger),
+				),
+			)
+			.clicked()
+	{
+		*action = Some(Action::RemoveFromGroup {
+			channel: group.id,
+			user: user.id,
+		});
+		ui.close();
+	}
 	// The row's own server: a DM or friends row never moderates in the selected server.
 	if let Some(guild) = place
 		.channel(state)
@@ -865,9 +904,11 @@ mod tests {
 					deafened: true,
 					participants: vec![],
 					camera: false,
-					watching: None,
+					watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 					error: None,
 					reconnecting: None,
+					suppressed: false,
+					request_to_speak: false,
 				});
 				assert_eq!(
 					click_menu_action(&state, &user, "Start a Call", light, keyboard, true),

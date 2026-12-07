@@ -116,7 +116,7 @@ requests are honored; native X11/Wayland verification of this toggle remains pen
 
 | Platform | Build/runtime requirements | Status |
 |---|---|---|
-| macOS | Rust 1.99.1, Xcode command-line tools, CMake; Metal/wgpu, system WKWebView, Keychain | Local arm64 build and native synthetic window tested on macOS 27.0 beta, Apple M1 Pro / 16 GiB |
+| macOS | Rust 1.100.1, Xcode command-line tools, CMake; Metal/wgpu, system WKWebView, Keychain | Local arm64 build and native synthetic window tested on macOS 27.0 beta, Apple M1 Pro / 16 GiB |
 | Windows | Rust MSVC toolchain, Visual Studio C++ build tools, CMake, Git, LLVM (libclang), NASM on x64, system graphics drivers, WebView2 Runtime 101+ (current supported runtime recommended), Credential Manager | Local x64 checks and unsigned release packaging on Windows 11 build 26200; synthetic process/window startup passed. Visual interaction, InPrivate behavior, IME and accessibility unverified |
 | Linux | Rust, C/C++ compiler, CMake, Git, libclang, binutils, pkg-config, GTK >=4.10, WebKitGTK 6.0, fontconfig, libxkbcommon, X11/Wayland development packages, Vulkan-compatible GPU/driver, Secret Service session bus/keyring | Ubuntu 26.04 x64 / WSL2 text and voice releases and Debian package smoke passed; X11/Wayland rendering and login window unverified |
 
@@ -318,9 +318,14 @@ on-by-default minimize-to-tray preference. The preference controls window Close:
 when enabled and registration is available, Close hides the window; otherwise
 Close follows ordinary exit checks. Turning the preference off or losing the
 tray host restores a hidden window. Normal taskbar/Dock minimizing is unchanged.
-On native Wayland under niri or Sway, which have no minimize and no hiding IPC Serein uses,
-Close exits through the same checks instead and the custom title bar has no Minimize button
-(user-reported on niri; no niri or Sway session has verified the fix).
+On native Wayland under Sway, which has no minimize and no hiding IPC Serein uses, Close
+exits through the same checks instead and the custom title bar has no Minimize button. niri
+has no minimize either, so the button stays hidden there, but Close parks the window on the
+empty bottom workspace of its output through niri's IPC socket and Show moves it back to
+the focused workspace. That workspace is an ordinary one: the window shows in workspace
+indicators and can be reached by switching to it, after which it counts as visible again
+and Close parks it once more (single-output niri 26.04 checked by the contributor; multiple
+outputs and a full tray round trip in a release build are unverified).
 Show restores the window, and Quit follows the existing unsaved-work and download
 checks.
 
@@ -475,10 +480,16 @@ it does not require `vaapipostproc`. Check availability with
 `va` plugin alone does not provide this legacy element. Driver compatibility still
 requires an actual encode test; `vainfo` only advertises capabilities.
 
-Native X11 sessions can instead explicitly select “Entire X11 desktop · all monitors ·
-no portal”. This uses `ximagesrc` from GStreamer Good, already a native package
-dependency, and shares the whole desktop. No direct capture starts after a failed or
+Native X11 sessions can instead pick a single monitor, listed from XRandR, or all
+monitors together. This uses `ximagesrc` from GStreamer Good, already a native package
+dependency, cropped to the chosen monitor. Without XRandR only “Entire X11 desktop ·
+all monitors · no portal” is offered. No direct capture starts after a failed or
 cancelled portal request. X11 capture and live delivery remain unverified.
+The GNOME 51 Flatpak runtime ships GStreamer Good without `ximagesrc`, so the Flatpak
+builds only that element from the matching gst-plugins-good release into
+`/app/lib/gstreamer-1.0`. This matters on KDE Plasma X11, where the KDE portal
+backend offers no ScreenCast and the direct source is the only working path. Keep the
+pinned release in step with the runtime's GStreamer minor version when it changes.
 
 Optional Linux stream audio uses native `libpulse` per-application monitoring on
 PulseAudio or PipeWire's PulseAudio server. Source builds need the libpulse development

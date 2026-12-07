@@ -15,7 +15,6 @@ impl HostInfo {
 			api_version: crate::API_VERSION,
 			sdk_revision: 1,
 			capabilities: &[
-				Capability::ApiProxy,
 				Capability::RichPresence,
 				Capability::ActionFeedback,
 				Capability::DataQueries,
@@ -74,6 +73,9 @@ impl HostInfo {
 				Capability::InterfaceUi,
 				Capability::StartScreen,
 				Capability::LocalMessages,
+				Capability::BackgroundEffects,
+				Capability::MessageAlternatives,
+				Capability::ComposerStatus,
 			],
 			app_events: &[
 				AppEventKind::Ready,

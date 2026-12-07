@@ -55,14 +55,15 @@ pub(crate) fn user_in_voice(state: &State, user: Id) -> bool {
 					.iter()
 					.any(|participant| participant.user == user)
 					&& state.can_view(channel)
-			}) || state.voice.active.as_ref().is_some_and(|call| {
-			call.guild.is_none()
-				&& call
-					.participants
-					.iter()
-					.any(|participant| participant.user == user)
-				&& state.can_view(call.channel)
-		}))
+			})
+			|| state.voice.active.as_ref().is_some_and(|call| {
+				call.guild.is_none()
+					&& call
+						.participants
+						.iter()
+						.any(|participant| participant.user == user)
+					&& state.can_view(call.channel)
+			}))
 }
 
 /// The server voice channel someone is in, for the profile's "In voice" card.
@@ -280,6 +281,7 @@ pub(crate) fn server_tag(
 
 pub enum Action {
 	Edit,
+	EditServer(Id),
 	Close,
 	Retry,
 	/// Explicitly submitted text from the profile footer; the DM may need creating first.
@@ -1143,6 +1145,7 @@ fn more_menu(
 	state: &State,
 	user: &User,
 	dm_channel: Option<Id>,
+	profile_guild: Option<Id>,
 	full: &mut bool,
 ) -> Option<Action> {
 	let colors = design::palette(ui);
@@ -1171,6 +1174,28 @@ fn more_menu(
 		copy_username_button(ui, state, user);
 	}
 	if user.webhook || own_profile {
+		if own_profile {
+			ui.separator();
+			if let Some(guild) = profile_guild
+				&& ui
+					.button(crate::i18n::translate("profiles-show-edit-server-profile"))
+					.clicked()
+			{
+				action = Some(Action::EditServer(guild));
+				ui.close();
+			}
+			if ui
+				.button(crate::i18n::translate(if profile_guild.is_some() {
+					"profiles-more-menu-edit-main-profile"
+				} else {
+					"profiles-show-edit-profile"
+				}))
+				.clicked()
+			{
+				action = Some(Action::Edit);
+				ui.close();
+			}
+		}
 		if !user.webhook {
 			ui.separator();
 			copy_user_id_button(ui, user);
@@ -2485,7 +2510,8 @@ pub(crate) fn role_chips(
 					theme.text,
 				)
 				.size()
-				.x + 25.0)
+				.x
+				+ 25.0)
 				.min(max_width)
 		})
 		.collect();
@@ -2637,7 +2663,8 @@ pub(crate) fn role_chips(
 				.painter()
 				.layout_no_wrap("+".into(), egui::FontId::proportional(12.0), theme.text)
 				.size()
-				.y + 6.0;
+				.y
+				+ 6.0;
 			let (rect, response) =
 				ui.allocate_exact_size(vec2(add_width, height), egui::Sense::click());
 			let fill = if response.hovered() || response.has_focus() {
@@ -3090,6 +3117,9 @@ pub struct ProfileSession {
 	message_draft: String,
 	message_pending: bool,
 	message_ime: bool,
+	/// A newly opened card puts the caret in its message field once it can take input, so
+	/// clicking someone lets you type a direct message straight away.
+	message_autofocus: bool,
 	/// Last laid-out composer height, so the scrollable details leave room for it.
 	message_height: f32,
 	bio_identity: Option<egui::Id>,
@@ -3115,6 +3145,7 @@ impl ProfileSession {
 		self.message_draft = String::new();
 		self.message_pending = false;
 		self.message_ime = false;
+		self.message_autofocus = true;
 		self.bio_identity = None;
 		self.bio_revealed = 0;
 	}
@@ -3340,18 +3371,19 @@ fn message_input(
 ) -> Option<Action> {
 	let id = egui::Id::unique(("profile-message-input", state.generation, user.id));
 	let enabled = state.can_open_user_dm(user) && !session.message_pending;
+	// Waits for a frame without a click: egui hands focus back on any click outside the
+	// field, which would include the one that opened the card.
+	if session.message_autofocus && enabled {
+		if ui.input(|input| input.pointer.any_pressed() || input.pointer.any_click()) {
+			ui.ctx().request_repaint();
+		} else {
+			session.message_autofocus = false;
+			ui.ctx().memory_mut(|memory| memory.request_focus(id));
+		}
+	}
 	let focused = ui.ctx().memory(|memory| memory.has_focus(id));
 	let ime_this_frame = session.message_ime
-		|| (focused
-			&& ui.input(|input| {
-				input.events.iter().any(|event| match event {
-					egui::Event::Ime(
-						egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text),
-					) => !text.is_empty(),
-					egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
-					_ => false,
-				})
-			}));
+		|| (focused && ui.input(|input| input.events.iter().any(crate::ime_updates_text)));
 	if focused || session.message_ime {
 		ui.input(|input| {
 			for event in &input.events {
@@ -3381,14 +3413,15 @@ fn message_input(
 					}
 				)
 			})
-		}) && ui.input(|input| {
-		input.events.iter().any(|event| {
-			matches!(event, egui::Event::Key {
+		})
+		&& ui.input(|input| {
+			input.events.iter().any(|event| {
+				matches!(event, egui::Event::Key {
 					key: egui::Key::Enter, pressed: true, repeat: false, modifiers, ..
 				} if modifiers.is_none())
+			})
 		})
-	}) && ui
-		.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+		&& ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
 		&& enabled;
 	let placeholder =
 		crate::i18n::translate_args("profiles-message-placeholder", &[("user", &user.name)]);
@@ -3964,8 +3997,14 @@ fn card_view(
 				|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
 					let more = header_circle(ui, Icon::More, "profiles-show-more", true);
+					let menu_guild = data
+						.and_then(|d| d.guild.as_ref().map(|g| g.guild))
+						.or_else(|| view.and_then(|v| v.guild))
+						.filter(|guild| state.guild(*guild).is_some());
 					egui::Popup::menu(&more).id(menu_id).show(|ui| {
-						if let Some(picked) = more_menu(ui, state, user, dm_channel, &mut expand) {
+						if let Some(picked) =
+							more_menu(ui, state, user, dm_channel, menu_guild, &mut expand)
+						{
 							action = Some(picked);
 						}
 					});
@@ -4240,7 +4279,8 @@ fn card_view(
 									theme.text,
 								)
 								.size()
-								.x + 38.0
+								.x
+								+ 38.0
 						});
 						ui.horizontal(|ui| {
 							ui.spacing_mut().item_spacing.x = 8.0;
@@ -4253,7 +4293,7 @@ fn card_view(
 								|ui| {
 									// Like Discord, the profile name stays neutral (roles show as
 									// chips) unless the account wears a Nitro name style.
-									let name = crate::name_styles::label(
+									crate::name_styles::label(
 										ui,
 										crate::name_styles::style(
 											data.map_or(user, |data| &data.user),
@@ -4266,23 +4306,10 @@ fn card_view(
 										None,
 										if full { theme.card } else { theme.panel },
 										theme.text,
-										if full || user.webhook {
-											egui::Sense::hover()
-										} else {
-											egui::Sense::click()
-										},
+										egui::Sense::hover(),
+										true,
 										true,
 									);
-									if !full
-										&& !user.webhook && name
-										.on_hover_cursor(egui::CursorIcon::PointingHand)
-										.on_hover_text(crate::i18n::translate(
-											"profiles-view-full-profile",
-										))
-										.clicked()
-									{
-										expand = true;
-									}
 								},
 							);
 							if let Some(clan) = clan.filter(|_| !full) {
@@ -4314,7 +4341,12 @@ fn card_view(
 							// Username, pronouns, server tag and badges share one wrapping row.
 							ui.horizontal_wrapped(|ui| {
 								ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-								ui.label(RichText::new(identity.join(" • ")).size(15.0));
+								ui.add(
+									egui::Label::new(
+										RichText::new(identity.join(" • ")).size(15.0),
+									)
+									.selectable(true),
+								);
 								if let Some(clan) = clan {
 									clan_chip(ui, &theme, avatars, clan, state.demo);
 								}
@@ -4346,7 +4378,8 @@ fn card_view(
 										.size(14.0)
 										.color(theme.muted),
 								)
-								.truncate(),
+								.truncate()
+								.selectable(true),
 							);
 							if thought.is_some() && (!icon_badges.is_empty() || manage_badges) {
 								ui.horizontal_wrapped(|ui| {
@@ -4401,10 +4434,19 @@ fn card_view(
 								}
 								let more =
 									square_action(ui, &theme, Icon::More, "profiles-show-more");
+								let menu_guild = data
+									.and_then(|d| d.guild.as_ref().map(|g| g.guild))
+									.or_else(|| view.and_then(|v| v.guild))
+									.filter(|guild| state.guild(*guild).is_some());
 								egui::Popup::menu(&more).id(menu_id).show(|ui| {
-									if let Some(picked) =
-										more_menu(ui, state, user, dm_channel, &mut expand)
-									{
+									if let Some(picked) = more_menu(
+										ui,
+										state,
+										user,
+										dm_channel,
+										menu_guild,
+										&mut expand,
+									) {
 										action = Some(picked);
 									}
 								});
@@ -4430,8 +4472,9 @@ fn card_view(
 						}
 						if let Some(data) = data.filter(|data| {
 							!full
-								&& !own && (!data.mutual_guilds.is_empty()
-								|| !data.mutual_friends.is_empty())
+								&& !own
+								&& (!data.mutual_guilds.is_empty()
+									|| !data.mutual_friends.is_empty())
 						}) {
 							ui.add_space(4.0);
 							// Wrap: translated labels (e.g. Czech) can outgrow the fixed card width.
@@ -4710,7 +4753,8 @@ fn card_view(
 									}
 									// Discord keeps the private note at the bottom of the profile.
 									if !own
-										&& !user.webhook && !data.private
+										&& !user.webhook
+										&& !data.private
 										&& !crate::interface_tweaks::on(
 											ui.ctx(),
 											extensions::InterfaceTweak::HiddenProfileNotes,
@@ -4773,11 +4817,20 @@ fn card_view(
 				// draws its own below the scrolling content.
 				if docked {
 				} else if state.user.as_ref().is_some_and(|own| own.id == user.id) {
+					let edit_guild = data
+						.and_then(|d| d.guild.as_ref().map(|g| g.guild))
+						.or_else(|| view.and_then(|v| v.guild))
+						.filter(|guild| state.guild(*guild).is_some());
+					let label = crate::i18n::translate(if edit_guild.is_some() {
+						"profiles-show-edit-server-profile"
+					} else {
+						"profiles-show-edit-profile"
+					});
 					if ui
 						.add_sized(
 							[ui.available_width(), 32.0],
 							egui::Button::new(
-								RichText::new(crate::i18n::translate("profiles-show-edit-profile"))
+								RichText::new(label)
 									.family(design::ink_family(
 										ui,
 										design::Weight::Medium,
@@ -4792,7 +4845,7 @@ fn card_view(
 						)
 						.clicked()
 					{
-						action = Some(Action::Edit);
+						action = Some(edit_guild.map_or(Action::Edit, Action::EditServer));
 					}
 				} else if message_target && !full {
 					if let Some(submitted) = message_input(ui, user, state, session, &theme) {
@@ -5660,6 +5713,46 @@ mod tests {
 		));
 		assert_eq!(session.message_draft, "keep this unsent");
 		assert!(!session.message_pending);
+	}
+
+	#[test]
+	fn profile_message_input_takes_focus_after_the_opening_click_only_once() {
+		let state = test_support::demo_state();
+		let mut user = test_support::message(1, Id(22)).author;
+		user.id = Id(991);
+		assert!(state.can_open_user_dm(&user));
+		let mut session = ProfileSession::default();
+		session.reconcile_card_input(state.generation, user.id);
+		let ctx = egui::Context::default();
+		let id = egui::Id::unique(("profile-message-input", state.generation, user.id));
+		let elsewhere = egui::pos2(390.0, 190.0);
+		let button = |pressed| {
+			vec![
+				egui::Event::PointerMoved(elsewhere),
+				egui::Event::PointerButton {
+					pos: elsewhere,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]
+		};
+		let frame = |session: &mut ProfileSession, events| {
+			ctx.run_ui(input(vec2(400.0, 200.0), events), |ui| {
+				let theme = Theme::new(&design::palette(ui), None);
+				message_input(ui, &user, &state, session, &theme);
+			})
+			.drop_without_applying_deltas();
+			ctx.memory(|memory| memory.has_focus(id))
+		};
+		// The press and release that opened the card would hand a fresh focus straight back.
+		assert!(!frame(&mut session, button(true)));
+		assert!(!frame(&mut session, button(false)));
+		assert!(frame(&mut session, vec![]));
+		// Clicking away keeps the caret out; the card does not grab it again.
+		frame(&mut session, button(true));
+		frame(&mut session, button(false));
+		assert!(!frame(&mut session, vec![]));
 	}
 
 	#[test]

@@ -1,6 +1,7 @@
 //! Discord's explicit role/overwrite calculation. Action prerequisites remain with callers.
 //! Reference: https://docs.discord.com/developers/topics/permissions
 use crate::Id;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const SEND_POLLS: u128 = 1 << 49;
@@ -34,6 +35,7 @@ pub const MOVE_MEMBERS: u128 = 1 << 24;
 pub const USE_VAD: u128 = 1 << 25;
 pub const MANAGE_WEBHOOKS: u128 = 1 << 29;
 pub const MANAGE_ROLES: u128 = 1 << 28;
+pub const REQUEST_TO_SPEAK: u128 = 1 << 32;
 pub const MANAGE_THREADS: u128 = 1 << 34;
 pub const CREATE_PUBLIC_THREADS: u128 = 1 << 35;
 pub const CREATE_PRIVATE_THREADS: u128 = 1 << 36;
@@ -47,7 +49,7 @@ pub const MAX_ROLES: usize = 512;
 pub const MAX_MEMBER_ROLES: usize = 512;
 pub const MAX_OVERWRITES: usize = 1000;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Role {
 	pub id: Id,
 	pub bits: u128,
@@ -79,7 +81,7 @@ impl Role {
 		size_of::<Self>() + self.name.capacity()
 	}
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Overwrite {
 	pub id: Id,
 	pub kind: u8,
@@ -165,27 +167,27 @@ fn murmur3(bytes: &[u8]) -> u32 {
 	hash ^ (hash >> 16)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Member {
 	pub roles: Vec<Id>,
 	/// UTC Unix seconds; None represents an explicitly absent timeout.
 	pub timeout_until: Option<i64>,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Guild {
 	pub id: Id,
 	pub owner: Option<Id>,
 	pub roles: Option<Vec<Role>>,
 	pub member: Option<Member>,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channel {
 	pub id: Id,
 	pub guild: Id,
 	/// None is unknown metadata; Some(empty) is a known channel with no overwrites.
 	pub overwrites: Option<Vec<Overwrite>>,
 }
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
 	pub guilds: Vec<Guild>,
 	pub channels: Vec<Channel>,
@@ -202,10 +204,11 @@ impl Guild {
 			+ self.roles.as_ref().map_or(0, |roles| {
 				roles.capacity() * size_of::<Role>()
 					+ roles.iter().map(|role| role.name.capacity()).sum::<usize>()
-			}) + self
-			.member
-			.as_ref()
-			.map_or(0, |member| member.bytes() - size_of::<Member>())
+			})
+			+ self
+				.member
+				.as_ref()
+				.map_or(0, |member| member.bytes() - size_of::<Member>())
 	}
 }
 impl Channel {
@@ -362,7 +365,8 @@ mod tests {
 					id: Id(1),
 					bits: VIEW_CHANNEL
 						| READ_MESSAGE_HISTORY
-						| SEND_MESSAGES | ATTACH_FILES
+						| SEND_MESSAGES
+						| ATTACH_FILES
 						| (1 << 100),
 				},
 				Role {
@@ -427,7 +431,8 @@ mod tests {
 		let expected = VIEW_CHANNEL
 			| READ_MESSAGE_HISTORY
 			| ATTACH_FILES
-			| SPEAK | ADD_REACTIONS
+			| SPEAK
+			| ADD_REACTIONS
 			| SEND_MESSAGES_IN_THREADS
 			| (1 << 100);
 		assert_eq!(

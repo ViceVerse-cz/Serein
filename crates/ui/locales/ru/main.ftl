@@ -10,6 +10,7 @@ section-customization = Кастомизация
 page-account = Аккаунт
 page-profile = Профиль
 page-general = Общие
+page-network = Сеть
 page-appearance = Оформление
 page-chat = Чат
 page-messaging-permissions = Разрешения на сообщения
@@ -24,6 +25,7 @@ page-themes = Темы
 description-account = Учётная запись Discord, в которую выполнен вход на этом устройстве.
 description-profile = Выберите, как вы будете выглядеть в Discord.
 description-general = Запуск, поведение окон и графики на этом устройстве.
+description-network = Прокси и обход DPI для собственных подключений Serein на этом устройстве.
 description-appearance = Тема, цвета, оконные эффекты и макет.
 description-chat = Как ведут себя сообщения, медиа, ссылки и прокрутка.
 description-messaging-permissions = Кто может с вами связаться и как фильтруются сообщения.
@@ -96,6 +98,8 @@ your-account = Ваш аккаунт
 reconnecting = Повторное подключение…
 hide-chat = Скрыть чат
 show-chat = Показать чат
+guild-folders-mentions-above = Перейти к непрочитанным упоминаниям выше
+guild-folders-mentions-below = Перейти к непрочитанным упоминаниям ниже
 settings-text-sizes = Размер текста
 settings-text-size-chat = Сообщения чата
 settings-text-size-channels = Список каналов
@@ -324,6 +328,7 @@ attachments-open-original-open-original = Открыть оригинал…
 attachments-mark-spoiler = Пометить вложение как спойлер
 attachments-remove-spoiler = Снять пометку спойлера
 attachments-spoiler-label = Спойлер
+attachments-reveal-spoiler-hint = Нажмите, чтобы показать спойлер
 attachments-pending-card-remove-attachment = Удалить вложение
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Полноразмерный просмотр недоступен
@@ -400,7 +405,7 @@ categories-paint-shelf-rule-media-loaded-posts = Медиа · загружен�
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Голосовой канал сервера
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Канал трибуны · не реализовано
+categories-paint-shelf-rule-stage-channel = Канал трибуны
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Текстовый канал
 # Context: paint_shelf_rule
@@ -960,6 +965,12 @@ extensions-ui-card-body-finish-removing-this-extension-and-its-local-data = За
 # Context: card_body
 extensions-ui-card-body-open-tool = Открыть инструмент
 # Context: card_body
+extensions-ui-card-body-ungrouped = Показывать пункты отдельно
+# Context: card_body
+extensions-ui-card-body-ungrouped-hint = Размещать пункты этого плагина прямо в меню, панели сообщения и строке ввода, а не под его именем в Extensions или Tools.
+# Context: settings
+extensions-ui-plugin-bar-left = Кнопки плагинов слева
+# Context: card_body
 extensions-ui-card-body-plugin = Плагин
 # Context: card_body
 extensions-ui-card-body-remove = Удалить
@@ -975,8 +986,6 @@ extensions-ui-card-body-update = Обновить
 extensions-ui-composer-menu-tools = Инструменты
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Чтобы продолжить, предоставьте все перечисленные разрешения.
-# Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Разрешить этому расширению
 # Context: consent_modal
 extensions-ui-consent-modal-by = от
 # Context: consent_modal
@@ -1004,7 +1013,6 @@ extensions-ui-consent-modal-view-source = Открыть исходный код
 extensions-ui-details-modal-author = Автор
 extensions-ui-details-modal-capabilities = Возможности
 extensions-ui-details-modal-disable = Отключить расширение
-extensions-ui-details-modal-enable-to-use-tools = Включите расширение, чтобы пользоваться его настройками и инструментами.
 extensions-ui-details-modal-license = Лицензия
 extensions-ui-details-modal-no-capabilities = Возможности не запрошены.
 extensions-ui-details-modal-no-description = Описание отсутствует.
@@ -1013,21 +1021,63 @@ extensions-ui-details-modal-package-information-and-native-tools = Сведен�
 extensions-ui-details-modal-plugin-id = ID плагина
 extensions-ui-details-modal-review-enable = Проверить и включить
 extensions-ui-details-modal-retry-cleanup = Повторить очистку
-extensions-ui-details-modal-settings-and-tools = Настройки и инструменты
 extensions-ui-details-modal-version = Версия
+# Context: plugin catalog
+extensions-ui-section-available = Доступные
+# Context: copy_emoji_markup tweak
+emoji-copy-markup = Копировать разметку эмодзи
+# Context: reverse_image_search tweak
+attachments-search-image-with = Найти изображение в
+# Context: plugin settings
+extensions-ui-settings-title = Настройки { $name }
+# Context: plugin settings
+extensions-ui-settings-open = Настройки
+# Context: plugin settings
+extensions-ui-settings-loading = Загрузка настроек…
+# Context: plugin settings
+extensions-ui-settings-failed = Не удалось загрузить эти настройки.
+# Context: plugin settings
+extensions-ui-settings-retry = Повторить
+# Context: plugin settings
+extensions-ui-settings-placement = Размещение
+# Context: consent_modal
+extensions-ui-consent-modal-allowed-count = Разрешено { $granted } из { $total }
+# Context: plugin catalog
+extensions-ui-status-disabled = Не включено
+# Context: plugin catalog
+extensions-ui-details-modal-information = Информация
+# Context: plugin catalog
+extensions-ui-details-modal-size = Размер загрузки
+# Context: plugin catalog
+extensions-ui-details-modal-checksum = SHA-256
+# Context: plugin catalog
+extensions-ui-details-modal-source = Исходный код
+# Context: plugin catalog
+extensions-ui-tag-appearance = Внешний вид
+# Context: plugin catalog
+extensions-ui-tag-voice = Голос
+# Context: plugin catalog
+extensions-ui-tag-messages = Сообщения
+# Context: plugin catalog
+extensions-ui-tag-composer = Поле ввода
+# Context: plugin catalog
+extensions-ui-tag-servers = Серверы
+# Context: plugin catalog
+extensions-ui-tag-friends = Друзья
+# Context: plugin catalog
+extensions-ui-tag-notifications = Уведомления
+# Context: plugin catalog
+extensions-ui-tag-activity = Активность
+# Context: plugin catalog
+extensions-ui-tag-network = Сеть
+# Context: plugin catalog
+extensions-ui-tag-menus = Меню
+# Context: plugin catalog
+extensions-ui-tag-utility = Утилиты
 # Context: preview_image
 extensions-ui-preview-image-preview = Предпросмотр
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Открыть предпросмотр
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Закрыть предпросмотр
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Предпросмотр для автора
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Пример отображения удалённого сообщения
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Выбранное изображение отправляется как вложение.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Недоступные эмодзи и стикеры отправляются как вложения с изображениями.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Расширений пока нет
 # Context: settings
@@ -1068,8 +1118,6 @@ extensions-ui-theme-preview-bar-theme-preview = Предпросмотр тем�
 extensions-ui-toolbar-checking-for-packages-and-updates = Проверка пакетов и обновлений
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Очистить поиск
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Закрыть
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Импортировать тему…
 # Context: toolbar
@@ -2124,6 +2172,30 @@ profile-edit-show-saved-in-preview = Сохранено в предпросмо�
 profile-edit-show-saving-profile = Сохранение профиля…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = У вас есть несохранённые изменения.
+# Context: server_profile
+profile-edit-scope-main = Основной профиль
+profile-edit-scope-server = Профили серверов
+profile-edit-server-choose-server = Выберите сервер
+profile-edit-server-no-servers = Пока нет серверов
+profile-edit-server-no-servers-detail = Присоединитесь к серверу, чтобы настроить профиль для него.
+profile-edit-server-nickname = Никнейм на сервере
+profile-edit-server-nickname-hint = Оставьте поле пустым, чтобы использовать отображаемое имя.
+profile-edit-server-nickname-no-permission = У вас нет прав на изменение никнейма на этом сервере.
+profile-edit-server-picture = Аватар на сервере
+profile-edit-server-picture-remove-hint = При сохранении аватар на сервере вернётся к основному.
+profile-edit-server-pronouns-hint = Оставьте поле пустым, чтобы использовать местоимения основного профиля.
+profile-edit-server-about-me-hint = Оставьте поле пустым, чтобы использовать основное описание «Обо мне».
+profile-edit-server-nitro-hint = Аватар, местоимения и раздел «Обо мне» для отдельного сервера могут требовать Nitro в Discord.
+profile-edit-server-loading = Загрузка профиля сервера…
+profile-edit-server-reload = Обновить профиль сервера
+profile-edit-server-saving = Сохранение профиля сервера…
+profile-edit-server-saved = Профиль сервера сохранён
+profile-edit-server-reconnect = Подключитесь повторно, чтобы сохранить профиль сервера.
+profile-edit-server-invalid = Проверьте ограничения длины и удалите управляющие символы. Никнейм не может состоять только из пробелов.
+profile-edit-server-discard-title = Отменить несохранённые изменения профиля сервера?
+profile-edit-server-discard-detail = Переключение сервера удалит несохранённые правки для текущего сервера.
+profile-edit-server-discard-confirm = Отменить и переключить
+profile-edit-server-discard-cancel = Продолжить редактирование
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2169,6 +2241,8 @@ profiles-more-menu-copy-webhook-id = Копировать ID вебхука
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Изменить никнейм друга
 # Context: more_menu
+profiles-more-menu-edit-main-profile = Изменить основной профиль
+# Context: more_menu
 profiles-more-menu-mute = Заглушить
 # Context: more_menu
 profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Отключить уведомления этого личного чата, пока вы не включите их снова.
@@ -2195,6 +2269,8 @@ profiles-show-about-me = О ПОЛЬЗОВАТЕЛЕ
 profiles-show-copy-webhook-id = Копировать ID вебхука
 # Context: show
 profiles-show-edit-profile = Изменить профиль
+# Context: show
+profiles-show-edit-server-profile = Изменить профиль сервера
 # Context: show
 profiles-show-loading-profile = Загрузка профиля…
 # Context: show
@@ -2267,10 +2343,12 @@ reading-chat-reading-settings-confirm-before-opening-links = Подтвержд�
 reading-chat-reading-settings-hide-image-and-gif-links = Скрывать ссылки на изображения и GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Скрывать отдельные ссылки, когда показано превью их изображения или GIF.
+reading-chat-reading-settings-blur-spoiler-media = Размывать медиа со спойлером
+reading-chat-reading-settings-blur-spoiler-media-description = Показывать изображения и видео со спойлером как размытый предпросмотр вместо кнопки показа.
 reading-chat-reading-settings-hide-blocked-messages = Скрывать сообщения заблокированных пользователей
-reading-chat-reading-settings-hide-blocked-messages-description = Скрывать в чате сообщения заблокированных авторов на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
+reading-chat-reading-settings-hide-blocked-messages-description = По умолчанию сообщения заблокированных пользователей свёрнуты в строку «Заблокированные сообщения». Включите, чтобы полностью убрать эти строки на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
 reading-chat-reading-settings-hide-ignored-messages = Скрывать также сообщения игнорируемых пользователей
-reading-chat-reading-settings-hide-ignored-messages-description = Добавить игнорируемых авторов в локальный фильтр. Если статус отношений неизвестен, сообщение никогда не скрывается.
+reading-chat-reading-settings-hide-ignored-messages-description = Также полностью убирать сообщения игнорируемых пользователей вместо сворачивания в строку «Игнорируемые сообщения». Если статус отношений неизвестен, сообщение не скрывается и не сворачивается.
 # Context: chat_reading_settings
 reading-chat-reading-settings-links = Ссылки
 # Context: chat_reading_settings
@@ -2293,7 +2371,7 @@ reading-chat-reading-settings-compact-message-spacing = Компактные с�
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Имена рядом с сообщениями без аватаров, с более плотными интервалами между сообщениями и разделителями.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Видимые GIF в чате воспроизводятся автоматически.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Видимые GIF в чате воспроизводятся автоматически. Если выключено, GIF воспроизводится при наведении курсора или при открытии.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Ширина списка каналов и разговоров в широких окнах.
 # Context: layout_settings
@@ -2304,6 +2382,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Держ�
 reading-layout-settings-layout = Макет
 # Context: layout_settings
 reading-layout-settings-reset-layout = Сбросить макет
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Столбец значков серверов слева от списка каналов. Сочетание клавиш «Показать/скрыть список серверов» тоже переключает его.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Показывать список серверов
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Показывать участников на серверах
 # Context: layout_settings
@@ -2354,6 +2436,8 @@ screen-show-cancel = Отмена
 screen-show-choose-what-people-in-this-call-can-see = Выберите, что увидят участники этого звонка.
 # Context: show
 screen-show-share-screen = Поделиться экраном
+screen-live-stream-settings = Настройки трансляции
+screen-live-apply = Применить
 # Context: show
 screen-show-share-your-screen = Показать свой экран
 # Context: source_list
@@ -4151,6 +4235,7 @@ user-menu-contents-add-note = Добавить заметку
 user-menu-contents-block = Заблокировать
 # Context: contents
 user-menu-contents-close-dm = Закрыть ЛС
+user-menu-contents-remove-from-group = Удалить из группы
 # Context: contents
 user-menu-contents-edit-friend-nickname = Изменить никнейм друга
 # Context: contents
@@ -4641,6 +4726,18 @@ lib-composer-onboarding-rules-pending = Примите правила серве
 lib-composer-onboarding-incomplete = Завершите вступление, чтобы открыть больше каналов.
 # Context: composer
 lib-composer-onboarding-complete = Завершить знакомство с сервером
+# Context: composer
+lib-composer-no-permission = У вас нет прав на отправку сообщений в этом канале.
+# Context: composer
+lib-composer-timed-out = Вы получили тайм-аут и не можете отправлять сообщения на этом сервере, пока он не закончится.
+# Context: composer
+lib-composer-verify-phone = Чтобы отправлять сообщения на этом сервере, к вашей учётной записи Discord должен быть привязан подтверждённый телефон.
+# Context: composer
+lib-composer-verify-email = Чтобы отправлять сообщения на этом сервере, подтвердите свою электронную почту.
+# Context: composer
+lib-composer-account-age = Чтобы отправлять сообщения на этом сервере, ваша учётная запись должна быть зарегистрирована в Discord не менее { $minutes } минут.
+# Context: composer
+lib-composer-member-age = Чтобы отправлять сообщения на этом сервере, нужно быть участником не менее { $minutes } минут.
 profiles-message-placeholder = Написать @{ $user }
 profiles-message-send = Отправить сообщение
 profiles-message-open-chat = Открыть чат
@@ -5001,6 +5098,15 @@ text-menu-cut = Вырезать
 text-menu-copy = Копировать
 text-menu-paste = Вставить
 text-menu-select-all = Выделить всё
+# Context: text_menu
+spelling-no-suggestions = Нет вариантов
+# Context: text_menu
+spelling-add-to-dictionary = Добавить в словарь
+# Context: text_menu
+spelling-check-spelling = Проверка орфографии
+# Context: text_menu
+spelling-languages = Языки
+spelling-unavailable = Недоступно (снимите и снова поставьте отметку, чтобы повторить)
 # Context: media_box
 forum-composer-attached-files = Прикреплённые файлы: { $count }
 forum-composer-remove-file = Удалить { $file }
@@ -5243,3 +5349,167 @@ group-add-title = Добавить друзей в ЛС
 group-add-subtitle = Выберите друга, которого нужно добавить в эту группу.
 group-add-full = Эта группа достигла лимита в 10 человек.
 group-add-confirm = Добавить друга
+
+## Settings > Network
+network-mode-group = Подключение
+network-mode-label = Маршрут
+network-mode-direct = Напрямую
+network-mode-direct-description = Подключение без прокси. Переменные окружения прокси игнорируются.
+network-mode-system = Системный прокси
+network-mode-system-description = Использует переменные окружения HTTP_PROXY, HTTPS_PROXY и ALL_PROXY. Файлы PAC не поддерживаются.
+network-mode-auto = Автоматически
+network-mode-auto-description = При запуске пробует прямое подключение, затем обход DPI, затем уже запущенный прокси Cloudflare WARP.
+network-mode-dpi = Обход DPI
+network-mode-dpi-description = Разделяет TLS ClientHello и разрешает имена через HTTPS, только внутри Serein. Драйверы и права администратора не нужны.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = Использует локальный режим прокси WARP. Переключите WARP в режим прокси сами; Serein его никогда не меняет.
+network-mode-custom = Свой прокси
+network-mode-custom-description = Использует прокси SOCKS5 или HTTP(S).
+network-auto-group = Автоматическая проверка
+network-auto-status = Состояние
+network-auto-recheck-action = Проверить снова
+network-probe-idle = Ещё не проверено.
+network-probe-checking = Проверяем, как подключиться к Discord…
+network-probe-direct = Подключено напрямую.
+network-probe-dpi = Подключено с обходом DPI (фрагменты по { $size } B).
+network-probe-warp = Подключено через Cloudflare WARP.
+network-probe-failed = Проверке не удалось подключиться к Discord ни по одному маршруту. Serein сохраняет прежний маршрут, а если его не было — «Напрямую».
+network-dpi-group = Обход DPI
+network-dpi-split = Разделять TLS ClientHello
+network-dpi-split-description = Отправляет первое TLS-рукопожатие двумя записями и сегментами TCP. Это может обойти некоторые фильтры SNI, но не скрывает имя сервера.
+network-dpi-chunk = Размер первого фрагмента
+network-dpi-chunk-description = Число байт в первом фрагменте, от 1 до 64. У большинства провайдеров работает 2 B.
+network-doh-enabled = DNS через HTTPS
+network-doh-description = Разрешает имена через зашифрованный HTTPS вместо DNS вашего провайдера.
+network-doh-url = Сервер DNS через HTTPS
+network-doh-url-description = Оставьте пустым, чтобы использовать Cloudflare (1.1.1.1).
+network-proxy-group = Прокси
+network-proxy-url = Адрес прокси
+network-warp-url-description = Оставьте пустым для адреса WARP по умолчанию: socks5h://127.0.0.1:40000.
+network-proxy-url-description = socks5h://, socks5://, http:// или https:// с хостом и портом. Имя пользователя и пароль укажите ниже.
+network-auth-group = Аутентификация прокси
+network-auth-username = Имя пользователя
+network-auth-password = Пароль
+network-auth-save = Сохранить учётные данные
+network-auth-remove = Удалить учётные данные
+network-auth-plain-http = Прокси http:// получает пароль в незашифрованном виде. Используйте https://, чтобы зашифровать его.
+network-auth-apply-first = Примените адрес прокси, прежде чем сохранять учётные данные.
+network-auth-ready = Учётные данные сохранены в системном хранилище учётных данных.
+network-auth-store-unavailable = Системное хранилище учётных данных недоступно. Запросы через прокси приостановлены, пока оно не заработает или пока вы не удалите учётные данные.
+network-auth-store-failed = Не удалось обновить системное хранилище учётных данных. Запросы через прокси приостановлены; повторите попытку.
+network-auth-demo = В демо-режиме учётные данные не читаются и не сохраняются.
+network-auth-busy = Дождитесь завершения текущего изменения учётных данных.
+network-auth-invalid = Имя пользователя должно занимать от 1 до 256 байт и не содержать двоеточия, пароль — не более 1024 байт; управляющие символы не допускаются. SOCKS5 допускает не более 255 байт для каждого и требует пароль.
+network-apply = Применить
+network-revert = Отменить
+network-isolation-note = Этот маршрут используют только собственные подключения Serein. Другие приложения и сетевые настройки системы не меняются. Голос и видео по-прежнему идут напрямую по UDP.
+network-error-too-long = Адрес слишком длинный.
+network-error-chunk = Размер фрагмента должен быть от 1 до 64 байт.
+network-error-proxy-missing = Введите адрес прокси.
+network-error-proxy-invalid = Введите адрес прокси вида socks5h://127.0.0.1:1080 без пути и учётных данных.
+network-error-proxy-scheme = Используйте socks5://, socks5h://, http:// или https://.
+network-error-proxy-port = Порт должен быть от 1 до 65535.
+network-error-doh = Адрес сервера DNS через HTTPS должен начинаться с https://.
+network-error-saved = Сохранённые сетевые настройки недействительны. Запросы к Discord приостановлены, пока вы не примените новые настройки.
+network-error-relay = Serein не удалось запустить локальный прокси-ретранслятор, попытки продолжаются. До запуска запросы к Discord завершаются ошибкой; выберите «Напрямую», чтобы подключаться без него.
+network-captcha-unavailable = Сетевой маршрут пока недоступен, поэтому страница проверки не открыта. Проверьте настройки раздела «Сеть» и повторите попытку.
+
+server-privacy-title = Настройки конфиденциальности
+server-privacy-dms = Личные сообщения
+server-privacy-dms-detail = Разрешить личные сообщения от других участников этого сервера
+server-privacy-requests = Запросы на переписку
+server-privacy-requests-detail = Фильтровать сообщения от участников сервера, которых вы можете не знать.
+server-privacy-activity = Делиться моей активностью
+server-privacy-activity-detail = Делиться информацией об активности в играх и подключённых приложениях, включая то, когда и как я ими пользуюсь.
+server-privacy-joining = Присоединение к активности
+server-privacy-joining-detail = Разрешить пользователям присоединяться к вашей активности на этом сервере.
+server-privacy-done = Готово
+
+# Context: folded_messages
+timeline-folded-blocked-messages =
+    { $count ->
+        [one] { $count } заблокированное сообщение
+        [few] { $count } заблокированных сообщения
+        [many] { $count } заблокированных сообщений
+       *[other] { $count } заблокированного сообщения
+    }
+# Context: folded_messages
+timeline-folded-ignored-messages =
+    { $count ->
+        [one] { $count } игнорируемое сообщение
+        [few] { $count } игнорируемых сообщения
+        [many] { $count } игнорируемых сообщений
+       *[other] { $count } игнорируемого сообщения
+    }
+# Context: folded_messages
+timeline-folded-messages-show =
+    { $count ->
+        [one] Показать сообщение
+       *[other] Показать сообщения
+    }
+# Context: folded_messages
+timeline-folded-messages-hide =
+    { $count ->
+        [one] Скрыть сообщение
+       *[other] Скрыть сообщения
+    }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = В ЭФИРЕ
+# Context: stage
+stage-no-active-instance = Нет активной темы трибуны
+# Context: stage
+stage-topic-placeholder = О чём эта трибуна?
+# Context: stage
+stage-start = Открыть трибуну
+# Context: stage
+stage-edit-topic = Изменить тему
+# Context: stage
+stage-save-topic = Сохранить
+# Context: stage
+stage-end = Закрыть трибуну
+# Context: stage
+stage-confirm-end = Подтвердить закрытие
+# Context: stage
+stage-cancel = Отмена
+# Context: stage
+stage-join = Присоединиться к трибуне
+# Context: stage
+stage-join-hint = Войдите, чтобы слушать. Поднимите руку, чтобы попросить слово.
+# Context: stage
+stage-speakers-count = Выступающие · { $count }
+# Context: stage
+stage-requests-count = Запросы на выступление · { $count }
+# Context: stage
+stage-audience-count = Зрители · { $count }
+# Context: stage
+stage-no-speakers = Выступающих пока нет
+# Context: stage
+stage-no-audience = Слушателей пока нет
+# Context: stage
+stage-raise-hand = Поднять руку
+# Context: stage
+stage-lower-hand = Опустить руку
+# Context: stage
+stage-speak-on-stage = Выступить на трибуне
+# Context: stage
+stage-move-to-audience = Переместить в зрители
+# Context: stage
+stage-invite-to-speak = Пригласить выступить
+# Context: stage
+stage-dismiss-request = Отклонить
+# Context: stage
+stage-leave-quietly = Тихо выйти
+# Context: stage
+stage-requested-badge = Рука поднята
+# Context: stage
+stage-view-channel = Открыть канал трибуны
+# Context: stage
+stage-invited-badge = Приглашён выступить
+# Context: stage
+stage-accept-invite = Принять и выступить
+# Context: stage
+stage-decline-invite = Отклонить
+# Context: stage
+stage-audience-more = Ещё { $count }
