@@ -449,7 +449,7 @@ impl Spelling {
 		output: &egui::text_edit::TextEditOutput,
 		text: &str,
 	) {
-		let keyboard = output.response.has_focus() && ctx.input(crate::text_menu::menu_key_pressed);
+		let keyboard = crate::text_menu::opens_from_keyboard(&output.response);
 		if !keyboard
 			&& !ctx.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary))
 		{

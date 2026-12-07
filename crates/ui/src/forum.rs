@@ -165,11 +165,13 @@ impl ForumUi {
 		{
 			self.draft = None;
 		}
-		// An open menu, such as a field's text menu, takes Escape first, even one the Menu key
-		// opens later this frame.
+		// An open menu takes Escape first, and so does a field whose menu key was pressed in the
+		// same frame.
 		if self.draft.is_some()
 			&& !egui::Popup::is_any_open(ui.ctx())
-			&& !ui.ctx().input(crate::text_menu::menu_key_pressed)
+			&& ![title_id(), body_id()]
+				.into_iter()
+				.any(|id| crate::text_menu::takes_escape(ui.ctx(), id))
 			&& ui
 				.ctx()
 				.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))

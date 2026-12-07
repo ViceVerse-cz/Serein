@@ -4746,7 +4746,9 @@ impl MessagingUi {
                             && !ime_this_frame
                             && ctx.memory(|m| {
                                 m.has_focus(composer_id) || m.had_focus_last_frame(composer_id)
-                            });
+                            })
+                            // The field's text menu takes Escape before the reply or edit does.
+                            && !text_menu::takes_escape(ctx, composer_id);
                         self.composer_escape_frame = composer_escape.then_some(composer_id);
                         cancel_edit |= editing_here
                             && composer_escape
@@ -7576,6 +7578,46 @@ mod composer_tests {
 			"{labels:?}"
 		);
 		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		// While the menu is open, or opening in the same frame, Escape closes it and keeps
+		// the reply; only a later Escape cancels the reply.
+		state.reply = Some(client_core::Reply::to(Id(20)));
+		frame(&mut view, &mut state, vec![]);
+		let replying = ctx.read_response(composer).unwrap().rect;
+		// egui hit-tests a click against the pointer's previous position, so move it first.
+		frame(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(replying.center())],
+		);
+		frame(
+			&mut view,
+			&mut state,
+			click(replying.center(), egui::PointerButton::Secondary),
+		);
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		for escape in [
+			key(egui::Key::Escape),
+			[key(egui::Key::Menu), key(egui::Key::Escape)].concat(),
+		] {
+			frame(&mut view, &mut state, escape);
+			let labels = frame(&mut view, &mut state, vec![]);
+			assert!(
+				!labels.iter().any(|(text, _)| text == "Paste"),
+				"{labels:?}"
+			);
+			assert!(state.reply.is_some(), "the menu took Escape");
+		}
+		ctx.memory_mut(|memory| memory.request_focus(composer));
+		frame(&mut view, &mut state, vec![]);
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		assert!(state.reply.is_none());
+		frame(&mut view, &mut state, vec![]);
+		frame(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(rect.center())],
+		);
 		frame(
 			&mut view,
 			&mut state,

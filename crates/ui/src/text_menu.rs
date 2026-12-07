@@ -45,6 +45,21 @@ pub(crate) fn menu_key_pressed(input: &egui::InputState) -> bool {
 	})
 }
 
+/// Whether the menu key opens the text menu of the field `response` this frame.
+pub(crate) fn opens_from_keyboard(response: &egui::Response) -> bool {
+	response.has_focus() && !response.context_menu_opened() && response.ctx.input(menu_key_pressed)
+}
+
+/// Whether the text menu of edit `id` takes this frame's Escape: it is open, or the menu key
+/// was pressed for the field this frame. Escape handlers that run before the field is shown
+/// check this. egui drops focus on Escape before the app runs, hence last frame's focus.
+pub(crate) fn takes_escape(ctx: &egui::Context, id: egui::Id) -> bool {
+	ctx.read_response(id)
+		.is_some_and(|response| response.context_menu_opened())
+		|| (ctx.memory(|memory| memory.has_focus(id) || memory.had_focus_last_frame(id))
+			&& ctx.input(menu_key_pressed))
+}
+
 /// Focuses the first enabled row of a menu opened from the keyboard, so arrows and Enter work.
 /// Pass `enabled` explicitly: a new popup's sizing pass reports every row as disabled.
 pub(crate) fn focus_first(row: &egui::Response, enabled: bool, pending: &mut bool) {
@@ -96,9 +111,7 @@ pub(crate) fn show(
 	let ctx = response.ctx.clone();
 	let popup = egui::Popup::default_response_id(response);
 	let caret = popup.with("caret");
-	let mut keyboard = response.has_focus()
-		&& !egui::Popup::is_id_open(&ctx, popup)
-		&& ctx.input(menu_key_pressed);
+	let mut keyboard = opens_from_keyboard(response);
 	if keyboard {
 		ctx.input_mut(|input| {
 			input.consume_key(egui::Modifiers::NONE, egui::Key::Menu);
