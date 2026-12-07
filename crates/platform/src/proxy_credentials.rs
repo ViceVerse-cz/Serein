@@ -1,4 +1,4 @@
-//! Proxy passwords live only in the OS credential store, never plugin storage.
+//! Proxy passwords for Settings > Network live only in the OS credential store.
 use crate::{ACCOUNT, CredentialError, entry, forget_entry};
 use zeroize::Zeroizing;
 
@@ -14,15 +14,8 @@ impl std::fmt::Debug for Credentials {
 }
 impl Credentials {
 	pub fn validate(&self) -> Result<(), CredentialError> {
-		let url = url::Url::parse(&self.endpoint).map_err(|_| CredentialError::Invalid)?;
-		if self.endpoint.len() > 2048
-			|| !matches!(url.scheme(), "http" | "https")
-			|| url.host_str().is_none()
-			|| !url.username().is_empty()
-			|| url.password().is_some()
-			|| url.path() != "/"
-			|| url.query().is_some()
-			|| url.fragment().is_some()
+		// Older entries from the API Proxy plugin spell the same endpoint as `http://host/`.
+		if model::network_bypass::parse_proxy_url(&self.endpoint).is_err()
 			|| self.username.is_empty()
 			|| self.username.len() > 256
 			|| self.password.len() > 1024

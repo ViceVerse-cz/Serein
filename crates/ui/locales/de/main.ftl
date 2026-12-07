@@ -10,6 +10,7 @@ section-customization = Anpassung
 page-account = Mein Konto
 page-profile = Profil
 page-general = Allgemein
+page-network = Netzwerk
 page-appearance = Aussehen
 page-chat = Chatten
 page-messaging-permissions = Nachrichtenberechtigungen
@@ -24,6 +25,7 @@ page-themes = Themen
 description-account = Das Discord-Konto hat sich auf diesem Gerät angemeldet.
 description-profile = Wählen Sie, wie Sie auf Discord erscheinen.
 description-general = Start-, Fenster- und Grafikverhalten auf diesem Gerät.
+description-network = Proxy und DPI-Umgehung für Sereins eigene Verbindungen auf diesem Gerät.
 description-appearance = Thema, Farben, Fenstereffekte und Layout.
 description-chat = Wie sich Nachrichten, Medien, Links und Scrollen verhalten.
 description-messaging-permissions = Steuern Sie, wer Sie kontaktieren kann und wie Nachrichten gefiltert werden.
@@ -325,6 +327,7 @@ attachments-open-original-open-original = Original öffnen…
 attachments-mark-spoiler = Anhang als Spoiler markieren
 attachments-remove-spoiler = Spoilermarkierung entfernen
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Klicken, um Spoiler anzuzeigen
 attachments-pending-card-remove-attachment = Anhang entfernen
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Vorschau in voller Größe nicht verfügbar
@@ -401,7 +404,7 @@ categories-paint-shelf-rule-media-loaded-posts = Medien · geladene Beiträge
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Server-Sprachkanal
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Bühnenkanal · nicht implementiert
+categories-paint-shelf-rule-stage-channel = Bühnenkanal
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Textkanal
 # Context: paint_shelf_rule
@@ -2312,6 +2315,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Bestätigen Sie die
 reading-chat-reading-settings-hide-image-and-gif-links = Bild- und GIF-Links ausblenden
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Blenden Sie eigenständige Links aus, wenn deren Bild- oder GIF-Vorschau angezeigt wird.
+reading-chat-reading-settings-blur-spoiler-media = Spoiler-Medien weichzeichnen
+reading-chat-reading-settings-blur-spoiler-media-description = Als Spoiler markierte Bilder und Videos als weichgezeichnete Vorschau statt einer Schaltfläche anzeigen.
 reading-chat-reading-settings-hide-blocked-messages = Nachrichten blockierter Benutzer ausblenden
 reading-chat-reading-settings-hide-blocked-messages-description = Nachrichten blockierter Benutzer werden standardmäßig in einer Zeile „Blockierte Nachrichten“ zusammengefasst. Aktivieren Sie diese Option, um diese Zeilen auf diesem Gerät vollständig zu entfernen. Die Nachrichten bleiben auf Discord, und der Gelesen-Status ändert sich nicht.
 reading-chat-reading-settings-hide-ignored-messages = Auch Nachrichten ignorierter Benutzer ausblenden
@@ -2338,7 +2343,7 @@ reading-chat-reading-settings-compact-message-spacing = Kompakter Nachrichtenabs
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Kleinere Abstände zwischen Nachrichtengruppen zeigen mehr Nachrichten auf dem Bildschirm.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Sichtbare Chat-GIFs werden automatisch abgespielt.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Sichtbare Chat-GIFs werden automatisch abgespielt. Wenn das aus ist, spielt ein GIF, solange Sie mit der Maus darauf zeigen oder es öffnen.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Breite der Kanal- und Konversationsliste in breiten Fenstern.
 # Context: layout_settings
@@ -2349,6 +2354,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Die Mitgl
 reading-layout-settings-layout = Layout
 # Context: layout_settings
 reading-layout-settings-reset-layout = Layout zurücksetzen
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Die Spalte mit Server-Symbolen links neben der Kanalliste. Das Tastenkürzel „Serverliste umschalten“ schaltet sie ebenfalls.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Serverliste anzeigen
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Personen auf Servern anzeigen
 # Context: layout_settings
@@ -2399,6 +2408,8 @@ screen-show-cancel = Stornieren
 screen-show-choose-what-people-in-this-call-can-see = Wählen Sie aus, was die Teilnehmer dieses Anrufs sehen können.
 # Context: show
 screen-show-share-screen = Bildschirm teilen
+screen-live-stream-settings = Stream-Einstellungen
+screen-live-apply = Anwenden
 # Context: show
 screen-show-share-your-screen = Teilen Sie Ihren Bildschirm
 # Context: source_list
@@ -4192,6 +4203,7 @@ user-menu-contents-add-note = Notiz hinzufügen
 user-menu-contents-block = Block
 # Context: contents
 user-menu-contents-close-dm = DM schließen
+user-menu-contents-remove-from-group = Aus Gruppe entfernen
 # Context: contents
 user-menu-contents-edit-friend-nickname = Spitzname des Freundes bearbeiten
 # Context: contents
@@ -4687,6 +4699,18 @@ lib-composer-onboarding-rules-pending = Akzeptiere die Regeln dieses Servers, um
 lib-composer-onboarding-incomplete = Schließe den Beitritt ab, um weitere Kanäle freizuschalten.
 # Context: composer
 lib-composer-onboarding-complete = Einführung abschließen
+# Context: composer
+lib-composer-no-permission = Du hast keine Berechtigung, in diesem Kanal Nachrichten zu senden.
+# Context: composer
+lib-composer-timed-out = Du hast ein Timeout und kannst auf diesem Server erst nach dessen Ablauf Nachrichten senden.
+# Context: composer
+lib-composer-verify-phone = Du brauchst eine verifizierte Telefonnummer in deinem Discord-Konto, um auf diesem Server Nachrichten zu senden.
+# Context: composer
+lib-composer-verify-email = Du musst deine E-Mail-Adresse verifizieren, um auf diesem Server Nachrichten zu senden.
+# Context: composer
+lib-composer-account-age = Dein Konto muss seit mindestens { $minutes } Minuten bei Discord registriert sein, um auf diesem Server Nachrichten zu senden.
+# Context: composer
+lib-composer-member-age = Du musst seit mindestens { $minutes } Minuten Mitglied sein, um auf diesem Server Nachrichten zu senden.
 profiles-message-placeholder = Nachricht an @{ $user }
 profiles-message-send = Nachricht senden
 profiles-message-open-chat = Chat öffnen
@@ -5300,6 +5324,69 @@ group-add-subtitle = Wähle einen Freund aus, der zu dieser Gruppe hinzugefügt 
 group-add-full = Diese Gruppe hat das Limit von 10 Personen erreicht.
 group-add-confirm = Freund hinzufügen
 
+## Settings > Network
+network-mode-group = Verbindung
+network-mode-label = Route
+network-mode-direct = Direkt
+network-mode-direct-description = Verbindet ohne Proxy. Proxy-Umgebungsvariablen werden ignoriert.
+network-mode-system = System-Proxy
+network-mode-system-description = Verwendet die Umgebungsvariablen HTTP_PROXY, HTTPS_PROXY und ALL_PROXY. PAC-Dateien werden nicht unterstützt.
+network-mode-auto = Automatisch
+network-mode-auto-description = Versucht beim Start zuerst eine direkte Verbindung, dann die DPI-Umgehung und dann einen bereits laufenden Proxy von Cloudflare WARP.
+network-mode-dpi = DPI-Umgehung
+network-mode-dpi-description = Teilt das TLS ClientHello auf und löst Namen über HTTPS auf, nur innerhalb von Serein. Keine Treiber oder Administratorrechte nötig.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = Verwendet den lokalen Proxy-Modus von WARP. Stellen Sie WARP selbst auf den Proxy-Modus um; Serein ändert ihn nie.
+network-mode-custom = Eigener Proxy
+network-mode-custom-description = Verwendet einen SOCKS5- oder HTTP(S)-Proxy.
+network-auto-group = Automatische Prüfung
+network-auto-status = Status
+network-auto-recheck-action = Erneut prüfen
+network-probe-idle = Noch nicht geprüft.
+network-probe-checking = Prüfe, wie Discord erreichbar ist…
+network-probe-direct = Direkt verbunden.
+network-probe-dpi = Mit DPI-Umgehung verbunden ({ $size }-B-Fragmente).
+network-probe-warp = Über Cloudflare WARP verbunden.
+network-probe-failed = Die Prüfung hat Discord über keine Route erreicht. Serein behält die bisherige Route bei, sonst Direkt.
+network-dpi-group = DPI-Umgehung
+network-dpi-split = TLS ClientHello aufteilen
+network-dpi-split-description = Sendet den ersten TLS-Handshake in zwei Records und TCP-Segmenten. Das kann manche SNI-Filter umgehen, verbirgt den Servernamen aber nicht.
+network-dpi-chunk = Größe des ersten Fragments
+network-dpi-chunk-description = Bytes im ersten Fragment, 1 bis 64. 2 B funktioniert bei den meisten Anbietern.
+network-doh-enabled = DNS über HTTPS
+network-doh-description = Löst Namen über verschlüsseltes HTTPS statt über das DNS Ihres Anbieters auf.
+network-doh-url = DNS-über-HTTPS-Server
+network-doh-url-description = Leer lassen, um Cloudflare (1.1.1.1) zu verwenden.
+network-proxy-group = Proxy
+network-proxy-url = Proxy-Adresse
+network-warp-url-description = Leer lassen für die WARP-Standardadresse socks5h://127.0.0.1:40000.
+network-proxy-url-description = socks5h://, socks5://, http:// oder https:// mit Host und Port. Benutzername und Passwort geben Sie unten ein.
+network-auth-group = Proxy-Authentifizierung
+network-auth-username = Benutzername
+network-auth-password = Passwort
+network-auth-save = Anmeldedaten speichern
+network-auth-remove = Anmeldedaten entfernen
+network-auth-plain-http = Ein http://-Proxy erhält das Passwort unverschlüsselt. Verwenden Sie https://, um es zu verschlüsseln.
+network-auth-apply-first = Wenden Sie die Proxy-Adresse an, bevor Sie Anmeldedaten speichern.
+network-auth-ready = Die Anmeldedaten sind im Anmeldeinformationsspeicher Ihres Systems gespeichert.
+network-auth-store-unavailable = Der Anmeldeinformationsspeicher des Systems ist nicht verfügbar. Proxy-Anfragen sind pausiert, bis er wieder funktioniert oder Sie die Anmeldedaten entfernen.
+network-auth-store-failed = Der Anmeldeinformationsspeicher des Systems konnte nicht aktualisiert werden. Proxy-Anfragen sind pausiert; versuchen Sie es erneut.
+network-auth-demo = Im Demomodus werden keine Anmeldedaten gelesen oder gespeichert.
+network-auth-busy = Warten Sie, bis die aktuelle Änderung der Anmeldedaten abgeschlossen ist.
+network-auth-invalid = Verwenden Sie einen Benutzernamen mit 1 bis 256 Bytes ohne Doppelpunkt und ein Passwort mit bis zu 1024 Bytes, jeweils ohne Steuerzeichen. SOCKS5 erlaubt jeweils höchstens 255 Bytes und erfordert ein Passwort.
+network-apply = Anwenden
+network-revert = Verwerfen
+network-isolation-note = Nur Sereins eigene Verbindungen nutzen diese Route. Andere Apps und die Netzwerkeinstellungen Ihres Systems bleiben unverändert. Sprach- und Videodaten laufen weiterhin direkt über UDP.
+network-error-too-long = Die Adresse ist zu lang.
+network-error-chunk = Die Fragmentgröße muss zwischen 1 und 64 Bytes liegen.
+network-error-proxy-missing = Geben Sie eine Proxy-Adresse ein.
+network-error-proxy-invalid = Geben Sie eine Proxy-Adresse wie socks5h://127.0.0.1:1080 ein, ohne Pfad oder Anmeldedaten.
+network-error-proxy-scheme = Verwenden Sie socks5://, socks5h://, http:// oder https://.
+network-error-proxy-port = Der Port muss zwischen 1 und 65535 liegen.
+network-error-doh = Der DNS-über-HTTPS-Server muss mit https:// beginnen.
+network-error-saved = Die gespeicherten Netzwerkeinstellungen sind ungültig. Discord-Anfragen sind pausiert, bis Sie neue Einstellungen anwenden.
+network-error-relay = Serein konnte sein lokales Proxy-Relay nicht starten und versucht es weiter. Bis dahin schlagen Discord-Anfragen fehl; wählen Sie Direkt, um ohne Relay zu verbinden.
+network-captcha-unavailable = Die Netzwerkroute ist noch nicht nutzbar, daher wurde die Verifizierungsseite nicht geöffnet. Prüfen Sie die Netzwerk-Einstellungen und versuchen Sie es erneut.
 # Context: folded_messages
 timeline-folded-blocked-messages =
     { $count ->
@@ -5324,6 +5411,66 @@ timeline-folded-messages-hide =
         [one] Nachricht ausblenden
        *[other] Nachrichten ausblenden
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = LIVE
+# Context: stage
+stage-no-active-instance = Kein aktives Bühnenthema
+# Context: stage
+stage-topic-placeholder = Worum geht es auf dieser Bühne?
+# Context: stage
+stage-start = Bühne starten
+# Context: stage
+stage-edit-topic = Thema bearbeiten
+# Context: stage
+stage-save-topic = Speichern
+# Context: stage
+stage-end = Bühne beenden
+# Context: stage
+stage-confirm-end = Beenden bestätigen
+# Context: stage
+stage-cancel = Abbrechen
+# Context: stage
+stage-join = Bühne beitreten
+# Context: stage
+stage-join-hint = Zum Zuhören beitreten. Heben Sie die Hand, um um das Wort zu bitten.
+# Context: stage
+stage-speakers-count = Redner · { $count }
+# Context: stage
+stage-requests-count = Wortmeldungen · { $count }
+# Context: stage
+stage-audience-count = Publikum · { $count }
+# Context: stage
+stage-no-speakers = Noch keine Redner auf der Bühne
+# Context: stage
+stage-no-audience = Noch keine Zuhörer im Publikum
+# Context: stage
+stage-raise-hand = Hand heben
+# Context: stage
+stage-lower-hand = Hand senken
+# Context: stage
+stage-speak-on-stage = Auf der Bühne sprechen
+# Context: stage
+stage-move-to-audience = Ins Publikum verschieben
+# Context: stage
+stage-invite-to-speak = Zum Sprechen einladen
+# Context: stage
+stage-dismiss-request = Ablehnen
+# Context: stage
+stage-leave-quietly = Leise verlassen
+# Context: stage
+stage-requested-badge = Hand gehoben
+# Context: stage
+stage-view-channel = Bühnenkanal anzeigen
+# Context: stage
+stage-invited-badge = Zum Sprechen eingeladen
+# Context: stage
+stage-accept-invite = Annehmen und sprechen
+# Context: stage
+stage-decline-invite = Ablehnen
+# Context: stage
+stage-audience-more = +{ $count } weitere
 
 guild-tag-loading = Serverinformationen werden geladen…
 guild-tag-open-server = Server öffnen

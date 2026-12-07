@@ -10,6 +10,7 @@ section-customization = Кастомизация
 page-account = Аккаунт
 page-profile = Профиль
 page-general = Общие
+page-network = Сеть
 page-appearance = Оформление
 page-chat = Чат
 page-messaging-permissions = Разрешения на сообщения
@@ -24,6 +25,7 @@ page-themes = Темы
 description-account = Учётная запись Discord, в которую выполнен вход на этом устройстве.
 description-profile = Выберите, как вы будете выглядеть в Discord.
 description-general = Запуск, поведение окон и графики на этом устройстве.
+description-network = Прокси и обход DPI для собственных подключений Serein на этом устройстве.
 description-appearance = Тема, цвета, оконные эффекты и макет.
 description-chat = Как ведут себя сообщения, медиа, ссылки и прокрутка.
 description-messaging-permissions = Кто может с вами связаться и как фильтруются сообщения.
@@ -326,6 +328,7 @@ attachments-open-original-open-original = Открыть оригинал…
 attachments-mark-spoiler = Пометить вложение как спойлер
 attachments-remove-spoiler = Снять пометку спойлера
 attachments-spoiler-label = Спойлер
+attachments-reveal-spoiler-hint = Нажмите, чтобы показать спойлер
 attachments-pending-card-remove-attachment = Удалить вложение
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Полноразмерный просмотр недоступен
@@ -402,7 +405,7 @@ categories-paint-shelf-rule-media-loaded-posts = Медиа · загружен�
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Голосовой канал сервера
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Канал трибуны · не реализовано
+categories-paint-shelf-rule-stage-channel = Канал трибуны
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Текстовый канал
 # Context: paint_shelf_rule
@@ -2340,6 +2343,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Подтвержд�
 reading-chat-reading-settings-hide-image-and-gif-links = Скрывать ссылки на изображения и GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Скрывать отдельные ссылки, когда показано превью их изображения или GIF.
+reading-chat-reading-settings-blur-spoiler-media = Размывать медиа со спойлером
+reading-chat-reading-settings-blur-spoiler-media-description = Показывать изображения и видео со спойлером как размытый предпросмотр вместо кнопки показа.
 reading-chat-reading-settings-hide-blocked-messages = Скрывать сообщения заблокированных пользователей
 reading-chat-reading-settings-hide-blocked-messages-description = По умолчанию сообщения заблокированных пользователей свёрнуты в строку «Заблокированные сообщения». Включите, чтобы полностью убрать эти строки на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
 reading-chat-reading-settings-hide-ignored-messages = Скрывать также сообщения игнорируемых пользователей
@@ -2366,7 +2371,7 @@ reading-chat-reading-settings-compact-message-spacing = Компактные с�
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Имена рядом с сообщениями без аватаров, с более плотными интервалами между сообщениями и разделителями.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Видимые GIF в чате воспроизводятся автоматически.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Видимые GIF в чате воспроизводятся автоматически. Если выключено, GIF воспроизводится при наведении курсора или при открытии.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Ширина списка каналов и разговоров в широких окнах.
 # Context: layout_settings
@@ -2377,6 +2382,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Держ�
 reading-layout-settings-layout = Макет
 # Context: layout_settings
 reading-layout-settings-reset-layout = Сбросить макет
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Столбец значков серверов слева от списка каналов. Сочетание клавиш «Показать/скрыть список серверов» тоже переключает его.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Показывать список серверов
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Показывать участников на серверах
 # Context: layout_settings
@@ -2427,6 +2436,8 @@ screen-show-cancel = Отмена
 screen-show-choose-what-people-in-this-call-can-see = Выберите, что увидят участники этого звонка.
 # Context: show
 screen-show-share-screen = Поделиться экраном
+screen-live-stream-settings = Настройки трансляции
+screen-live-apply = Применить
 # Context: show
 screen-show-share-your-screen = Показать свой экран
 # Context: source_list
@@ -4224,6 +4235,7 @@ user-menu-contents-add-note = Добавить заметку
 user-menu-contents-block = Заблокировать
 # Context: contents
 user-menu-contents-close-dm = Закрыть ЛС
+user-menu-contents-remove-from-group = Удалить из группы
 # Context: contents
 user-menu-contents-edit-friend-nickname = Изменить никнейм друга
 # Context: contents
@@ -4714,6 +4726,18 @@ lib-composer-onboarding-rules-pending = Примите правила серве
 lib-composer-onboarding-incomplete = Завершите вступление, чтобы открыть больше каналов.
 # Context: composer
 lib-composer-onboarding-complete = Завершить знакомство с сервером
+# Context: composer
+lib-composer-no-permission = У вас нет прав на отправку сообщений в этом канале.
+# Context: composer
+lib-composer-timed-out = Вы получили тайм-аут и не можете отправлять сообщения на этом сервере, пока он не закончится.
+# Context: composer
+lib-composer-verify-phone = Чтобы отправлять сообщения на этом сервере, к вашей учётной записи Discord должен быть привязан подтверждённый телефон.
+# Context: composer
+lib-composer-verify-email = Чтобы отправлять сообщения на этом сервере, подтвердите свою электронную почту.
+# Context: composer
+lib-composer-account-age = Чтобы отправлять сообщения на этом сервере, ваша учётная запись должна быть зарегистрирована в Discord не менее { $minutes } минут.
+# Context: composer
+lib-composer-member-age = Чтобы отправлять сообщения на этом сервере, нужно быть участником не менее { $minutes } минут.
 profiles-message-placeholder = Написать @{ $user }
 profiles-message-send = Отправить сообщение
 profiles-message-open-chat = Открыть чат
@@ -5325,6 +5349,71 @@ group-add-title = Добавить друзей в ЛС
 group-add-subtitle = Выберите друга, которого нужно добавить в эту группу.
 group-add-full = Эта группа достигла лимита в 10 человек.
 group-add-confirm = Добавить друга
+
+## Settings > Network
+network-mode-group = Подключение
+network-mode-label = Маршрут
+network-mode-direct = Напрямую
+network-mode-direct-description = Подключение без прокси. Переменные окружения прокси игнорируются.
+network-mode-system = Системный прокси
+network-mode-system-description = Использует переменные окружения HTTP_PROXY, HTTPS_PROXY и ALL_PROXY. Файлы PAC не поддерживаются.
+network-mode-auto = Автоматически
+network-mode-auto-description = При запуске пробует прямое подключение, затем обход DPI, затем уже запущенный прокси Cloudflare WARP.
+network-mode-dpi = Обход DPI
+network-mode-dpi-description = Разделяет TLS ClientHello и разрешает имена через HTTPS, только внутри Serein. Драйверы и права администратора не нужны.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = Использует локальный режим прокси WARP. Переключите WARP в режим прокси сами; Serein его никогда не меняет.
+network-mode-custom = Свой прокси
+network-mode-custom-description = Использует прокси SOCKS5 или HTTP(S).
+network-auto-group = Автоматическая проверка
+network-auto-status = Состояние
+network-auto-recheck-action = Проверить снова
+network-probe-idle = Ещё не проверено.
+network-probe-checking = Проверяем, как подключиться к Discord…
+network-probe-direct = Подключено напрямую.
+network-probe-dpi = Подключено с обходом DPI (фрагменты по { $size } B).
+network-probe-warp = Подключено через Cloudflare WARP.
+network-probe-failed = Проверке не удалось подключиться к Discord ни по одному маршруту. Serein сохраняет прежний маршрут, а если его не было — «Напрямую».
+network-dpi-group = Обход DPI
+network-dpi-split = Разделять TLS ClientHello
+network-dpi-split-description = Отправляет первое TLS-рукопожатие двумя записями и сегментами TCP. Это может обойти некоторые фильтры SNI, но не скрывает имя сервера.
+network-dpi-chunk = Размер первого фрагмента
+network-dpi-chunk-description = Число байт в первом фрагменте, от 1 до 64. У большинства провайдеров работает 2 B.
+network-doh-enabled = DNS через HTTPS
+network-doh-description = Разрешает имена через зашифрованный HTTPS вместо DNS вашего провайдера.
+network-doh-url = Сервер DNS через HTTPS
+network-doh-url-description = Оставьте пустым, чтобы использовать Cloudflare (1.1.1.1).
+network-proxy-group = Прокси
+network-proxy-url = Адрес прокси
+network-warp-url-description = Оставьте пустым для адреса WARP по умолчанию: socks5h://127.0.0.1:40000.
+network-proxy-url-description = socks5h://, socks5://, http:// или https:// с хостом и портом. Имя пользователя и пароль укажите ниже.
+network-auth-group = Аутентификация прокси
+network-auth-username = Имя пользователя
+network-auth-password = Пароль
+network-auth-save = Сохранить учётные данные
+network-auth-remove = Удалить учётные данные
+network-auth-plain-http = Прокси http:// получает пароль в незашифрованном виде. Используйте https://, чтобы зашифровать его.
+network-auth-apply-first = Примените адрес прокси, прежде чем сохранять учётные данные.
+network-auth-ready = Учётные данные сохранены в системном хранилище учётных данных.
+network-auth-store-unavailable = Системное хранилище учётных данных недоступно. Запросы через прокси приостановлены, пока оно не заработает или пока вы не удалите учётные данные.
+network-auth-store-failed = Не удалось обновить системное хранилище учётных данных. Запросы через прокси приостановлены; повторите попытку.
+network-auth-demo = В демо-режиме учётные данные не читаются и не сохраняются.
+network-auth-busy = Дождитесь завершения текущего изменения учётных данных.
+network-auth-invalid = Имя пользователя должно занимать от 1 до 256 байт и не содержать двоеточия, пароль — не более 1024 байт; управляющие символы не допускаются. SOCKS5 допускает не более 255 байт для каждого и требует пароль.
+network-apply = Применить
+network-revert = Отменить
+network-isolation-note = Этот маршрут используют только собственные подключения Serein. Другие приложения и сетевые настройки системы не меняются. Голос и видео по-прежнему идут напрямую по UDP.
+network-error-too-long = Адрес слишком длинный.
+network-error-chunk = Размер фрагмента должен быть от 1 до 64 байт.
+network-error-proxy-missing = Введите адрес прокси.
+network-error-proxy-invalid = Введите адрес прокси вида socks5h://127.0.0.1:1080 без пути и учётных данных.
+network-error-proxy-scheme = Используйте socks5://, socks5h://, http:// или https://.
+network-error-proxy-port = Порт должен быть от 1 до 65535.
+network-error-doh = Адрес сервера DNS через HTTPS должен начинаться с https://.
+network-error-saved = Сохранённые сетевые настройки недействительны. Запросы к Discord приостановлены, пока вы не примените новые настройки.
+network-error-relay = Serein не удалось запустить локальный прокси-ретранслятор, попытки продолжаются. До запуска запросы к Discord завершаются ошибкой; выберите «Напрямую», чтобы подключаться без него.
+network-captcha-unavailable = Сетевой маршрут пока недоступен, поэтому страница проверки не открыта. Проверьте настройки раздела «Сеть» и повторите попытку.
+
 server-privacy-title = Настройки конфиденциальности
 server-privacy-dms = Личные сообщения
 server-privacy-dms-detail = Разрешить личные сообщения от других участников этого сервера
@@ -5364,6 +5453,66 @@ timeline-folded-messages-hide =
         [one] Скрыть сообщение
        *[other] Скрыть сообщения
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = В ЭФИРЕ
+# Context: stage
+stage-no-active-instance = Нет активной темы трибуны
+# Context: stage
+stage-topic-placeholder = О чём эта трибуна?
+# Context: stage
+stage-start = Открыть трибуну
+# Context: stage
+stage-edit-topic = Изменить тему
+# Context: stage
+stage-save-topic = Сохранить
+# Context: stage
+stage-end = Закрыть трибуну
+# Context: stage
+stage-confirm-end = Подтвердить закрытие
+# Context: stage
+stage-cancel = Отмена
+# Context: stage
+stage-join = Присоединиться к трибуне
+# Context: stage
+stage-join-hint = Войдите, чтобы слушать. Поднимите руку, чтобы попросить слово.
+# Context: stage
+stage-speakers-count = Выступающие · { $count }
+# Context: stage
+stage-requests-count = Запросы на выступление · { $count }
+# Context: stage
+stage-audience-count = Зрители · { $count }
+# Context: stage
+stage-no-speakers = Выступающих пока нет
+# Context: stage
+stage-no-audience = Слушателей пока нет
+# Context: stage
+stage-raise-hand = Поднять руку
+# Context: stage
+stage-lower-hand = Опустить руку
+# Context: stage
+stage-speak-on-stage = Выступить на трибуне
+# Context: stage
+stage-move-to-audience = Переместить в зрители
+# Context: stage
+stage-invite-to-speak = Пригласить выступить
+# Context: stage
+stage-dismiss-request = Отклонить
+# Context: stage
+stage-leave-quietly = Тихо выйти
+# Context: stage
+stage-requested-badge = Рука поднята
+# Context: stage
+stage-view-channel = Открыть канал трибуны
+# Context: stage
+stage-invited-badge = Приглашён выступить
+# Context: stage
+stage-accept-invite = Принять и выступить
+# Context: stage
+stage-decline-invite = Отклонить
+# Context: stage
+stage-audience-more = Ещё { $count }
 
 guild-tag-loading = Загрузка информации о сервере…
 guild-tag-open-server = Открыть сервер

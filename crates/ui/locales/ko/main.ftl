@@ -10,6 +10,7 @@ section-customization = 사용자 지정
 page-account = 내 계정
 page-profile = 프로필
 page-general = 일반
+page-network = 네트워크
 page-appearance = 외관
 page-chat = 채팅
 page-messaging-permissions = 메시지 권한
@@ -24,6 +25,7 @@ page-themes = 테마
 description-account = 이 기기에 로그인한 Discord 계정입니다.
 description-profile = Discord에서 표시할 내 모습을 설정하세요.
 description-general = 이 기기의 시작, 창, 그래픽 동작을 설정합니다.
+description-network = 이 기기에서 Serein 자체 연결에 사용할 프록시와 DPI 우회를 설정합니다.
 description-appearance = 테마, 색상, 창 효과, 레이아웃을 설정합니다.
 description-chat = 메시지, 미디어, 링크, 스크롤 동작을 설정합니다.
 description-messaging-permissions = 연락할 수 있는 사람과 메시지 필터링 방식을 설정합니다.
@@ -325,6 +327,7 @@ attachments-open-original-open-original = 원본 열기…
 attachments-mark-spoiler = 첨부 파일을 스포일러로 표시
 attachments-remove-spoiler = 첨부 파일의 스포일러 표시 해제
 attachments-spoiler-label = 스포일러
+attachments-reveal-spoiler-hint = 클릭하여 스포일러 보기
 attachments-pending-card-remove-attachment = 첨부 파일 제거
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = 전체 크기 미리보기를 사용할 수 없음
@@ -408,7 +411,7 @@ categories-paint-shelf-rule-media-loaded-posts = 미디어 · 불러온 게시�
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = 서버 음성 채널
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = 스테이지 채널 · 미구현
+categories-paint-shelf-rule-stage-channel = 스테이지 채널
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = 텍스트 채널
 # Context: paint_shelf_rule
@@ -2313,7 +2316,7 @@ reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 아바타 없이 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다. 끄면 GIF에 마우스를 올리거나 열었을 때 재생됩니다.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = 넓은 창에서 채널 및 대화 목록의 너비입니다.
 # Context: layout_settings
@@ -2324,6 +2327,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = 창이 �
 reading-layout-settings-layout = 레이아웃
 # Context: layout_settings
 reading-layout-settings-reset-layout = 레이아웃 초기화
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = 채널 목록 왼쪽의 서버 아이콘 열입니다. 서버 목록 전환 단축키로도 바꿀 수 있습니다.
+# Context: layout_settings
+reading-layout-settings-show-server-list = 서버 목록 표시
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = 서버에 참여자 표시
 # Context: layout_settings
@@ -2374,6 +2381,8 @@ screen-show-cancel = 취소
 screen-show-choose-what-people-in-this-call-can-see = 통화 참여자에게 보여줄 내용을 선택하세요.
 # Context: show
 screen-show-share-screen = 화면 공유
+screen-live-stream-settings = 스트림 설정
+screen-live-apply = 적용
 # Context: show
 screen-show-share-your-screen = 화면 공유하기
 # Context: source_list
@@ -4142,6 +4151,7 @@ user-menu-contents-add-note = 메모 추가
 user-menu-contents-block = 차단
 # Context: contents
 user-menu-contents-close-dm = DM 닫기
+user-menu-contents-remove-from-group = 그룹에서 제거
 # Context: contents
 user-menu-contents-edit-friend-nickname = 친구 별명 편집
 # Context: contents
@@ -4620,6 +4630,18 @@ lib-composer-onboarding-rules-pending = 채팅을 시작하려면 이 서버의 
 lib-composer-onboarding-incomplete = 더 많은 채널을 이용하려면 이 서버의 참가 절차를 완료하세요.
 # Context: composer
 lib-composer-onboarding-complete = 온보딩 완료
+# Context: composer
+lib-composer-no-permission = 이 채널에서 메시지를 보낼 권한이 없습니다.
+# Context: composer
+lib-composer-timed-out = 타임아웃 상태이므로 끝날 때까지 이 서버에서 메시지를 보낼 수 없습니다.
+# Context: composer
+lib-composer-verify-phone = 이 서버에서 메시지를 보내려면 Discord 계정에 인증된 전화번호가 있어야 합니다.
+# Context: composer
+lib-composer-verify-email = 이 서버에서 메시지를 보내려면 이메일을 인증해야 합니다.
+# Context: composer
+lib-composer-account-age = 이 서버에서 메시지를 보내려면 Discord에 가입한 지 { $minutes }분 이상 지나야 합니다.
+# Context: composer
+lib-composer-member-age = 이 서버에서 메시지를 보내려면 멤버가 된 지 { $minutes }분 이상 지나야 합니다.
 profiles-message-placeholder = @{ $user }에게 메시지 보내기
 profiles-message-send = 메시지 보내기
 profiles-message-open-chat = 채팅 열기
@@ -5256,6 +5278,8 @@ extensions-ui-tag-menus = 메뉴
 extensions-ui-tag-utility = 유틸리티
 
 # Context: reading_chat
+reading-chat-reading-settings-blur-spoiler-media = 스포일러 미디어 흐리게 표시
+reading-chat-reading-settings-blur-spoiler-media-description = 스포일러로 표시된 이미지와 동영상을 버튼 대신 흐린 미리보기로 표시합니다.
 reading-chat-reading-settings-hide-blocked-messages = 차단한 사용자의 메시지 숨기기
 # Context: reading_chat
 reading-chat-reading-settings-hide-blocked-messages-description = 차단한 사용자의 메시지는 기본적으로 "차단한 메시지" 행으로 접힙니다. 이 옵션을 켜면 이 기기에서 해당 행을 완전히 없앱니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.
@@ -5320,6 +5344,71 @@ group-add-title = DM에 친구 추가
 group-add-subtitle = 이 그룹에 추가할 친구를 선택하세요.
 group-add-full = 이 그룹은 최대 인원인 10명에 도달했습니다.
 group-add-confirm = 친구 추가
+
+## Settings > Network
+network-mode-group = 연결
+network-mode-label = 경로
+network-mode-direct = 직접 연결
+network-mode-direct-description = 프록시 없이 연결합니다. 프록시 환경 변수는 무시됩니다.
+network-mode-system = 시스템 프록시
+network-mode-system-description = HTTP_PROXY, HTTPS_PROXY, ALL_PROXY 환경 변수를 사용합니다. PAC 파일은 지원하지 않습니다.
+network-mode-auto = 자동
+network-mode-auto-description = 시작할 때 직접 연결, DPI 우회, 이미 실행 중인 Cloudflare WARP 프록시 순서로 시도합니다.
+network-mode-dpi = DPI 우회
+network-mode-dpi-description = TLS ClientHello를 분할하고 HTTPS로 이름을 확인합니다. Serein 안에서만 동작하며 드라이버나 관리자 권한이 필요 없습니다.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = WARP의 로컬 프록시 모드를 사용합니다. WARP를 직접 프록시 모드로 설정하세요. Serein은 이를 변경하지 않습니다.
+network-mode-custom = 사용자 지정 프록시
+network-mode-custom-description = SOCKS5 또는 HTTP(S) 프록시를 사용합니다.
+network-auto-group = 자동 확인
+network-auto-status = 상태
+network-auto-recheck-action = 다시 확인
+network-probe-idle = 아직 확인하지 않았습니다.
+network-probe-checking = Discord 연결 방법을 확인하는 중…
+network-probe-direct = 직접 연결되었습니다.
+network-probe-dpi = DPI 우회로 연결되었습니다({ $size } B 조각).
+network-probe-warp = Cloudflare WARP를 통해 연결되었습니다.
+network-probe-failed = 확인 중 어떤 경로로도 Discord에 연결하지 못했습니다. Serein은 사용 중이던 경로를 유지하며, 없으면 직접 연결을 사용합니다.
+network-dpi-group = DPI 우회
+network-dpi-split = TLS ClientHello 분할
+network-dpi-split-description = 첫 TLS 핸드셰이크를 두 개의 레코드와 TCP 세그먼트로 나눠 보냅니다. 일부 SNI 필터를 우회할 수 있지만 서버 이름을 숨기지는 않습니다.
+network-dpi-chunk = 첫 조각 크기
+network-dpi-chunk-description = 첫 조각의 바이트 수(1~64)입니다. 대부분의 통신사에서는 2 B로 동작합니다.
+network-doh-enabled = DNS over HTTPS
+network-doh-description = 통신사 DNS 대신 암호화된 HTTPS로 이름을 확인합니다.
+network-doh-url = DNS over HTTPS 서버
+network-doh-url-description = 비워 두면 Cloudflare(1.1.1.1)를 사용합니다.
+network-proxy-group = 프록시
+network-proxy-url = 프록시 주소
+network-warp-url-description = 비워 두면 WARP 기본값인 socks5h://127.0.0.1:40000을 사용합니다.
+network-proxy-url-description = 호스트와 포트가 포함된 socks5h://, socks5://, http:// 또는 https:// 주소입니다. 사용자명과 비밀번호는 아래에 입력하세요.
+network-auth-group = 프록시 인증
+network-auth-username = 사용자명
+network-auth-password = 비밀번호
+network-auth-save = 자격 증명 저장
+network-auth-remove = 자격 증명 삭제
+network-auth-plain-http = http:// 프록시는 비밀번호를 암호화하지 않은 채로 받습니다. 암호화하려면 https://를 사용하세요.
+network-auth-apply-first = 자격 증명을 저장하기 전에 프록시 주소를 적용하세요.
+network-auth-ready = 자격 증명이 시스템 자격 증명 저장소에 저장되어 있습니다.
+network-auth-store-unavailable = 시스템 자격 증명 저장소를 사용할 수 없습니다. 저장소가 작동하거나 자격 증명을 삭제할 때까지 프록시 요청이 일시 중지됩니다.
+network-auth-store-failed = 시스템 자격 증명 저장소를 업데이트하지 못했습니다. 프록시 요청이 일시 중지되었습니다. 다시 시도하세요.
+network-auth-demo = 데모 모드에서는 자격 증명을 읽거나 저장하지 않습니다.
+network-auth-busy = 진행 중인 자격 증명 변경이 끝날 때까지 기다려 주세요.
+network-auth-invalid = 사용자명은 콜론 없이 1~256바이트, 비밀번호는 1024바이트 이하로 입력하고 제어 문자는 사용하지 마세요. SOCKS5는 각각 최대 255바이트까지 허용하며 비밀번호가 필요합니다.
+network-apply = 적용
+network-revert = 되돌리기
+network-isolation-note = 이 경로는 Serein 자체 연결에만 사용됩니다. 다른 앱과 시스템 네트워크 설정은 바뀌지 않습니다. 음성 및 비디오 미디어는 계속 직접 UDP를 사용합니다.
+network-error-too-long = 주소가 너무 깁니다.
+network-error-chunk = 조각 크기는 1~64바이트여야 합니다.
+network-error-proxy-missing = 프록시 주소를 입력하세요.
+network-error-proxy-invalid = 경로나 자격 증명 없이 socks5h://127.0.0.1:1080 같은 형식으로 프록시 주소를 입력하세요.
+network-error-proxy-scheme = socks5://, socks5h://, http:// 또는 https://를 사용하세요.
+network-error-proxy-port = 포트는 1~65535 사이여야 합니다.
+network-error-doh = DNS over HTTPS 서버는 https://로 시작해야 합니다.
+network-error-saved = 저장된 네트워크 설정이 올바르지 않습니다. 새 설정을 적용할 때까지 Discord 요청이 일시 중지됩니다.
+network-error-relay = Serein이 로컬 프록시 릴레이를 시작하지 못해 계속 재시도하고 있습니다. 시작될 때까지 Discord 요청은 실패합니다. 릴레이 없이 연결하려면 직접 연결을 선택하세요.
+network-captcha-unavailable = 네트워크 경로를 아직 사용할 수 없어 인증 페이지를 열지 않았습니다. 네트워크 설정을 확인한 뒤 다시 시도하세요.
+
 server-privacy-title = 개인정보 보호 설정
 server-privacy-dms = 다이렉트 메시지
 server-privacy-dms-detail = 이 서버의 다른 멤버가 DM을 보낼 수 있도록 허용
@@ -5339,6 +5428,66 @@ timeline-folded-ignored-messages = 무시한 메시지 { $count }개
 timeline-folded-messages-show = 메시지 보기
 # Context: folded_messages
 timeline-folded-messages-hide = 메시지 숨기기
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = 라이브
+# Context: stage
+stage-no-active-instance = 진행 중인 스테이지 주제가 없습니다
+# Context: stage
+stage-topic-placeholder = 이 스테이지의 주제는 무엇인가요?
+# Context: stage
+stage-start = 스테이지 시작
+# Context: stage
+stage-edit-topic = 주제 수정
+# Context: stage
+stage-save-topic = 저장
+# Context: stage
+stage-end = 스테이지 종료
+# Context: stage
+stage-confirm-end = 종료 확인
+# Context: stage
+stage-cancel = 취소
+# Context: stage
+stage-join = 스테이지 참가
+# Context: stage
+stage-join-hint = 청중으로 참여합니다. 발언하려면 손을 들어 요청하세요.
+# Context: stage
+stage-speakers-count = 발언자 · { $count }
+# Context: stage
+stage-requests-count = 발언 요청 · { $count }
+# Context: stage
+stage-audience-count = 청중 · { $count }
+# Context: stage
+stage-no-speakers = 아직 스테이지에 발언자가 없습니다
+# Context: stage
+stage-no-audience = 아직 청중이 없습니다
+# Context: stage
+stage-raise-hand = 손 들기
+# Context: stage
+stage-lower-hand = 손 내리기
+# Context: stage
+stage-speak-on-stage = 스테이지에서 말하기
+# Context: stage
+stage-move-to-audience = 청중으로 이동
+# Context: stage
+stage-invite-to-speak = 발언권 초대
+# Context: stage
+stage-dismiss-request = 거절
+# Context: stage
+stage-leave-quietly = 조용히 나가기
+# Context: stage
+stage-requested-badge = 손을 듦
+# Context: stage
+stage-view-channel = 스테이지 채널 보기
+# Context: stage
+stage-invited-badge = 발언 초대를 받음
+# Context: stage
+stage-accept-invite = 수락하고 발언하기
+# Context: stage
+stage-decline-invite = 거절
+# Context: stage
+stage-audience-more = 외 { $count }명
 
 guild-tag-loading = 서버 정보 불러오는 중…
 guild-tag-open-server = 서버 열기

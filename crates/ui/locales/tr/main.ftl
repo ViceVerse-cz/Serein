@@ -10,6 +10,7 @@ section-customization = Özelleştirme
 page-account = Hesabım
 page-profile = Profil
 page-general = Genel
+page-network = Ağ
 page-appearance = Dış görünüş
 page-chat = Sohbet
 page-messaging-permissions = Mesajlaşma İzinleri
@@ -24,6 +25,7 @@ page-themes = Temalar
 description-account = Bu cihazda Discord hesabıyla oturum açıldı.
 description-profile = Discord'da nasıl görüneceğinizi seçin.
 description-general = Bu cihazdaki başlatma, pencere ve grafik davranışı.
+description-network = Bu cihazda Serein'in kendi bağlantıları için vekil sunucu ve DPI aşma.
 description-appearance = Tema, renkler, pencere efektleri ve düzen.
 description-chat = Mesajların, medyanın, bağlantıların ve kaydırmanın nasıl davrandığı.
 description-messaging-permissions = Sizinle kimlerin iletişim kurabileceğini ve mesajların nasıl filtreleneceğini kontrol edin.
@@ -326,6 +328,7 @@ attachments-open-original-open-original = Orijinali aç…
 attachments-mark-spoiler = Eki spoiler olarak işaretle
 attachments-remove-spoiler = Spoiler işaretini kaldır
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Spoilerı göstermek için tıklayın
 attachments-pending-card-remove-attachment = Eki kaldır
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Tam boyutlu önizleme kullanılamıyor
@@ -402,7 +405,7 @@ categories-paint-shelf-rule-media-loaded-posts = Medya · yüklenen gönderiler
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Sunucu ses kanalı
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Sahne kanalı · uygulanmadı
+categories-paint-shelf-rule-stage-channel = Sahne kanalı
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Metin kanalı
 # Context: paint_shelf_rule
@@ -2313,6 +2316,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Bağlantıları aç
 reading-chat-reading-settings-hide-image-and-gif-links = Resim ve GIF bağlantılarını gizle
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Resimleri veya GIF önizlemesi gösterildiğinde bağımsız bağlantıları gizleyin.
+reading-chat-reading-settings-blur-spoiler-media = Spoiler medyalarını bulanıklaştır
+reading-chat-reading-settings-blur-spoiler-media-description = Spoiler olarak işaretlenen görsel ve videoları düğme yerine bulanık önizleme olarak gösterir.
 reading-chat-reading-settings-hide-blocked-messages = Engellenen kullanıcıların mesajlarını gizle
 reading-chat-reading-settings-hide-blocked-messages-description = Engellenen kullanıcıların mesajları varsayılan olarak "Engellenen mesajlar" satırında katlanır. Bu satırları bu cihazda tamamen kaldırmak için bunu açın. Mesajlar Discord'da kalır ve okundu/okunmadı durumu değişmez.
 reading-chat-reading-settings-hide-ignored-messages = Yok sayılan kullanıcıların mesajlarını da gizle
@@ -2339,7 +2344,7 @@ reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Mesaj grupları arasındaki daha dar boşluklar ekrana daha fazla mesaj sığdırır.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Görünür sohbet GIF'leri otomatik olarak oynatılır.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Görünür sohbet GIF'leri otomatik olarak oynatılır. Kapalıyken bir GIF, imleci üzerine getirdiğinizde veya açtığınızda oynatılır.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Geniş pencerelerde kanal ve konuşma listesi genişliği.
 # Context: layout_settings
@@ -2350,6 +2355,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Pencere y
 reading-layout-settings-layout = Düzen
 # Context: layout_settings
 reading-layout-settings-reset-layout = Düzeni sıfırla
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Kanal listesinin solundaki sunucu simgeleri sütunu. Sunucu Listesini Aç/Kapat kısayolu da bunu değiştirir.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Sunucu listesini göster
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Sunucularda kişileri göster
 # Context: layout_settings
@@ -2400,6 +2409,8 @@ screen-show-cancel = İptal etmek
 screen-show-choose-what-people-in-this-call-can-see = Bu görüşmedeki kişilerin neler görebileceğini seçin.
 # Context: show
 screen-show-share-screen = Ekranı Paylaş
+screen-live-stream-settings = Yayın Ayarları
+screen-live-apply = Uygula
 # Context: show
 screen-show-share-your-screen = Ekranınızı paylaşın
 # Context: source_list
@@ -4186,6 +4197,7 @@ user-menu-contents-add-note = Not Ekle
 user-menu-contents-block = Engellemek
 # Context: contents
 user-menu-contents-close-dm = DM'yi kapat
+user-menu-contents-remove-from-group = Gruptan Çıkar
 # Context: contents
 user-menu-contents-edit-friend-nickname = Arkadaşın Takma Adını Düzenle
 # Context: contents
@@ -4673,6 +4685,18 @@ lib-composer-onboarding-rules-pending = Sohbete başlamak için bu sunucunun kur
 lib-composer-onboarding-incomplete = Daha fazla kanalın kilidini açmak için sunucuya katılımı tamamla.
 # Context: composer
 lib-composer-onboarding-complete = Tanıtımı tamamla
+# Context: composer
+lib-composer-no-permission = Bu kanalda mesaj gönderme iznin yok.
+# Context: composer
+lib-composer-timed-out = Zaman aşımındasın ve sona erene kadar bu sunucuda mesaj gönderemezsin.
+# Context: composer
+lib-composer-verify-phone = Bu sunucuda mesaj gönderebilmek için Discord hesabında doğrulanmış bir telefon olmalı.
+# Context: composer
+lib-composer-verify-email = Bu sunucuda mesaj gönderebilmek için e-postanı doğrulamalısın.
+# Context: composer
+lib-composer-account-age = Bu sunucuda mesaj gönderebilmek için hesabının en az { $minutes } dakikadır Discord'a kayıtlı olması gerekir.
+# Context: composer
+lib-composer-member-age = Bu sunucuda mesaj gönderebilmek için en az { $minutes } dakikadır üye olmalısın.
 profiles-message-placeholder = @{ $user } kullanıcısına mesaj
 profiles-message-send = Mesaj gönder
 profiles-message-open-chat = Sohbeti aç
@@ -5286,6 +5310,69 @@ group-add-subtitle = Bu gruba eklemek için bir arkadaş seç.
 group-add-full = Bu grup 10 kişilik sınıra ulaştı.
 group-add-confirm = Arkadaş Ekle
 
+## Settings > Network
+network-mode-group = Bağlantı
+network-mode-label = Yönlendirme
+network-mode-direct = Doğrudan
+network-mode-direct-description = Vekil sunucu olmadan bağlanır. Vekil sunucu ortam değişkenleri yok sayılır.
+network-mode-system = Sistem vekil sunucusu
+network-mode-system-description = HTTP_PROXY, HTTPS_PROXY ve ALL_PROXY ortam değişkenlerini kullanır. PAC dosyaları desteklenmez.
+network-mode-auto = Otomatik
+network-mode-auto-description = Başlangıçta önce doğrudan bağlantıyı, sonra DPI aşmayı, ardından zaten çalışan bir Cloudflare WARP vekil sunucusunu dener.
+network-mode-dpi = DPI aşma
+network-mode-dpi-description = TLS ClientHello'yu böler ve adları HTTPS üzerinden çözer; yalnızca Serein içinde çalışır. Sürücü veya yönetici izni gerekmez.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = WARP'ın yerel vekil sunucu modunu kullanır. WARP'ı vekil sunucu moduna kendiniz alın; Serein bunu asla değiştirmez.
+network-mode-custom = Özel vekil sunucu
+network-mode-custom-description = SOCKS5 veya HTTP(S) vekil sunucusu kullanır.
+network-auto-group = Otomatik denetim
+network-auto-status = Durum
+network-auto-recheck-action = Yeniden denetle
+network-probe-idle = Henüz denetlenmedi.
+network-probe-checking = Discord'a nasıl ulaşılacağı denetleniyor…
+network-probe-direct = Doğrudan bağlanıldı.
+network-probe-dpi = DPI aşma ile bağlanıldı ({ $size } B parçalar).
+network-probe-warp = Cloudflare WARP üzerinden bağlanıldı.
+network-probe-failed = Denetim Discord'a hiçbir yönlendirmeyle ulaşamadı. Serein kullandığı yönlendirmeyi korur, hiç yoksa Doğrudan'ı kullanır.
+network-dpi-group = DPI aşma
+network-dpi-split = TLS ClientHello'yu böl
+network-dpi-split-description = İlk TLS el sıkışmasını iki kayıt ve TCP segmenti halinde gönderir. Bu bazı SNI filtrelerini aşabilir ancak sunucu adını gizlemez.
+network-dpi-chunk = İlk parça boyutu
+network-dpi-chunk-description = İlk parçadaki bayt sayısı, 1 ile 64 arası. Çoğu sağlayıcıda 2 B işe yarar.
+network-doh-enabled = HTTPS üzerinden DNS
+network-doh-description = Adları sağlayıcınızın DNS'i yerine şifreli HTTPS üzerinden çözer.
+network-doh-url = HTTPS üzerinden DNS sunucusu
+network-doh-url-description = Cloudflare (1.1.1.1) kullanmak için boş bırakın.
+network-proxy-group = Vekil sunucu
+network-proxy-url = Vekil sunucu adresi
+network-warp-url-description = WARP varsayılanı olan socks5h://127.0.0.1:40000 için boş bırakın.
+network-proxy-url-description = Ana bilgisayar ve bağlantı noktası içeren socks5h://, socks5://, http:// veya https:// adresi. Kullanıcı adı ve şifreyi aşağıya ekleyin.
+network-auth-group = Vekil sunucu kimlik doğrulaması
+network-auth-username = Kullanıcı adı
+network-auth-password = Şifre
+network-auth-save = Kimlik bilgilerini kaydet
+network-auth-remove = Kimlik bilgilerini kaldır
+network-auth-plain-http = Bir http:// vekil sunucusu şifreyi açık metin olarak alır. Şifrelemek için https:// kullanın.
+network-auth-apply-first = Kimlik bilgilerini kaydetmeden önce vekil sunucu adresini uygulayın.
+network-auth-ready = Kimlik bilgileri sisteminizin kimlik bilgileri deposuna kaydedildi.
+network-auth-store-unavailable = Sistemin kimlik bilgileri deposu kullanılamıyor. Depo çalışana veya kimlik bilgilerini kaldırana kadar vekil sunucu istekleri duraklatıldı.
+network-auth-store-failed = Sistemin kimlik bilgileri deposu güncellenemedi. Vekil sunucu istekleri duraklatıldı; yeniden deneyin.
+network-auth-demo = Demo modu kimlik bilgilerini okumaz veya kaydetmez.
+network-auth-busy = Devam eden kimlik bilgisi değişikliğinin bitmesini bekleyin.
+network-auth-invalid = İki nokta üst üste içermeyen 1 ile 256 bayt arası bir kullanıcı adı ve en fazla 1024 baytlık bir şifre kullanın; kontrol karakteri kullanmayın. SOCKS5 her biri için en fazla 255 bayta izin verir ve şifre gerektirir.
+network-apply = Uygula
+network-revert = Geri al
+network-isolation-note = Bu yönlendirmeyi yalnızca Serein'in kendi bağlantıları kullanır. Diğer uygulamalar ve sistem ağ ayarlarınız değişmez. Ses ve video medyası doğrudan UDP kullanmaya devam eder.
+network-error-too-long = Adres çok uzun.
+network-error-chunk = Parça boyutu 1 ile 64 bayt arasında olmalıdır.
+network-error-proxy-missing = Bir vekil sunucu adresi girin.
+network-error-proxy-invalid = socks5h://127.0.0.1:1080 gibi, yol veya kimlik bilgisi içermeyen bir vekil sunucu adresi girin.
+network-error-proxy-scheme = socks5://, socks5h://, http:// veya https:// kullanın.
+network-error-proxy-port = Bağlantı noktası 1 ile 65535 arasında olmalıdır.
+network-error-doh = HTTPS üzerinden DNS sunucusu https:// ile başlamalıdır.
+network-error-saved = Kaydedilen ağ ayarları geçersiz. Yeni ayarları uygulayana kadar Discord istekleri duraklatıldı.
+network-error-relay = Serein yerel vekil sunucu aktarıcısını başlatamadı ve yeniden deniyor. Başlayana kadar Discord istekleri başarısız olur; aktarıcı olmadan bağlanmak için Doğrudan'ı seçin.
+network-captcha-unavailable = Ağ yönlendirmesi henüz kullanılamıyor, bu yüzden doğrulama sayfası açılmadı. Ağ ayarlarını kontrol edip yeniden deneyin.
 # Context: folded_messages
 timeline-folded-blocked-messages = { $count } engellenen mesaj
 # Context: folded_messages
@@ -5302,6 +5389,66 @@ timeline-folded-messages-hide =
         [one] Mesajı gizle
        *[other] Mesajları gizle
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = CANLI
+# Context: stage
+stage-no-active-instance = Etkin sahne konusu yok
+# Context: stage
+stage-topic-placeholder = Bu sahne ne hakkında?
+# Context: stage
+stage-start = Sahneyi başlat
+# Context: stage
+stage-edit-topic = Konuyu düzenle
+# Context: stage
+stage-save-topic = Kaydet
+# Context: stage
+stage-end = Sahneyi sonlandır
+# Context: stage
+stage-confirm-end = Sonlandırmayı onayla
+# Context: stage
+stage-cancel = İptal
+# Context: stage
+stage-join = Sahneye katıl
+# Context: stage
+stage-join-hint = Dinlemek için katıl. Konuşma isteği göndermek için el kaldır.
+# Context: stage
+stage-speakers-count = Konuşmacılar · { $count }
+# Context: stage
+stage-requests-count = Konuşma istekleri · { $count }
+# Context: stage
+stage-audience-count = Dinleyiciler · { $count }
+# Context: stage
+stage-no-speakers = Henüz sahnede konuşmacı yok
+# Context: stage
+stage-no-audience = Henüz dinleyici yok
+# Context: stage
+stage-raise-hand = El kaldır
+# Context: stage
+stage-lower-hand = Eli indir
+# Context: stage
+stage-speak-on-stage = Sahnede konuş
+# Context: stage
+stage-move-to-audience = Dinleyicilere taşı
+# Context: stage
+stage-invite-to-speak = Konuşmaya davet et
+# Context: stage
+stage-dismiss-request = Reddet
+# Context: stage
+stage-leave-quietly = Sessizce ayrıl
+# Context: stage
+stage-requested-badge = El kaldırıldı
+# Context: stage
+stage-view-channel = Sahne kanalını görüntüle
+# Context: stage
+stage-invited-badge = Konuşmaya davet edildi
+# Context: stage
+stage-accept-invite = Kabul Et ve Konuş
+# Context: stage
+stage-decline-invite = Reddet
+# Context: stage
+stage-audience-more = +{ $count } kişi daha
 
 guild-tag-loading = Sunucu bilgileri yükleniyor…
 guild-tag-open-server = Sunucuyu aç

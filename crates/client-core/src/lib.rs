@@ -11,6 +11,8 @@ pub mod game_mentions;
 pub mod gifs;
 pub mod guild_creation;
 pub mod guild_folders;
+#[cfg(feature = "transport")]
+pub mod network_bypass;
 pub mod permissions;
 pub mod stickers;
 pub use permissions::ChannelAccess;
@@ -45,6 +47,7 @@ pub mod server_integrations;
 pub mod server_roles;
 pub mod server_settings;
 pub mod slowmode;
+pub mod startup_cache;
 pub mod thread_previews;
 mod thread_starter;
 mod threads;
@@ -303,6 +306,7 @@ pub enum Command {
 		changes: Option<model::ServerProfileEdit>,
 	},
 	Voice(voice::Command),
+	Stage(voice::StageCommand),
 	Members {
 		thread: bool,
 		guild: Option<Id>,
@@ -409,6 +413,7 @@ impl Startup {
 			data: self,
 			permissions,
 			bytes,
+			cached: false,
 		})
 	}
 	/// Bytes retained by this event for the bounded capacity budget.
@@ -432,6 +437,8 @@ pub struct PreparedStartup {
 	data: Startup,
 	permissions: permissions::Permissions,
 	bytes: usize,
+	/// Read from the local startup copy rather than received from the Gateway.
+	cached: bool,
 }
 impl PreparedStartup {
 	pub fn data(&self) -> &Startup {
@@ -689,6 +696,9 @@ pub enum Event {
 	DirectPresence(Vec<presence::Update>),
 	/// Guild-scoped presence for DM recipients who are not friends.
 	SharedGuildPresence(Vec<presence::Update>),
+	/// READY and its supplement delivered every direct and shared presence they carry; anyone
+	/// still shown from the startup copy without one is offline.
+	PresenceBootstrapped,
 	MemberPresence {
 		guild: Id,
 		channel: Id,
@@ -962,6 +972,10 @@ pub struct State {
 	pub history_pending: bool,
 	pub older_exhausted: bool,
 	pub gateway_connected: bool,
+	/// The account shown came from the local startup copy and awaits its live READY.
+	pub cached_startup: bool,
+	/// Statuses shown from the startup copy that no live presence has confirmed yet.
+	pub saved_presences: BTreeSet<Id>,
 	pub revision: u64,
 	pub demo: bool,
 	#[doc(hidden)]
@@ -1196,6 +1210,8 @@ impl Default for State {
 			history_pending: false,
 			older_exhausted: false,
 			gateway_connected: false,
+			cached_startup: false,
+			saved_presences: BTreeSet::new(),
 			revision: 0,
 			demo: false,
 			trail: Trail::default(),
@@ -1205,7 +1221,7 @@ impl Default for State {
 /// Channels the conversation pane can present: text, voice, and forum containers.
 pub fn navigable(channel: &Channel) -> bool {
 	channel.supports_text()
-		|| channel.kind == 2
+		|| channel.is_guild_voice()
 		|| (channel.guild.is_some() && matches!(channel.kind, 15 | 16))
 }
 impl State {
@@ -1292,6 +1308,16 @@ impl State {
 		index.get(&id).and_then(|index| self.guilds.get(*index))
 	}
 
+	/// READY named another account than the saved copy on screen. Nothing was sent for the
+	/// copy, so leave its conversation and let READY replace the rest as a first start.
+	fn forget_cached_startup(&mut self) {
+		if self.selected.is_some() {
+			self.arrived_home();
+		}
+		self.timeline.clear();
+		self.user = None;
+		self.cached_startup = false;
+	}
 	pub fn logout(&mut self) {
 		let generation = self.generation.wrapping_add(1);
 		*self = Self {
@@ -1396,8 +1422,8 @@ impl State {
 				self.channels
 					.iter()
 					.filter(|c| c.guild == Some(guild) && available(c.id))
-					// Prefer ordinary text/forum channels over threads or voice on first visit.
-					.min_by_key(|c| (matches!(c.kind, 2 | 10..=12), c.position, c.id))
+					// Prefer ordinary text/forum channels over threads, voice, or stages on first visit.
+					.min_by_key(|c| (matches!(c.kind, 2 | 10..=13), c.position, c.id))
 					.map(|c| c.id)
 			})
 	}
@@ -1692,6 +1718,36 @@ impl State {
 			.filter(|current| current == &next_id)
 	}
 
+	/// Drops another member from a DM group with their call, ringing and member-list rows,
+	/// as the gateway's removal does. A confirmed removal applies the same.
+	pub(crate) fn remove_dm_recipient(&mut self, channel: Id, user: Id) {
+		let Some(index) = self
+			.channel_index(channel)
+			.filter(|&index| self.channels[index].guild.is_none())
+		else {
+			return;
+		};
+		self.channels[index].recipients.retain(|u| u.id != user);
+		for (id, participants) in &mut self.voice.dm_participants {
+			if *id == channel {
+				participants.retain(|p| p.user != user);
+			}
+		}
+		for (id, ringing) in &mut self.voice.dm_ringing {
+			if *id == channel {
+				ringing.retain(|id| *id != user);
+			}
+		}
+		if let Some(call) = &mut self.voice.active
+			&& call.channel == channel
+		{
+			call.participants.retain(|p| p.user != user);
+			call.unwatch(user);
+		}
+		if self.selected == Some(channel) && self.members.is_some() {
+			let _ = self.request_members();
+		}
+	}
 	pub(crate) fn apply_dm_recipient_added(&mut self, channel: Id, user: User) -> bool {
 		let Some(index) = self
 			.channel_index(channel)
@@ -2665,6 +2721,15 @@ impl State {
 			return;
 		}
 
+		if let Command::Stage(cmd) = command {
+			self.apply_voice(voice::Event::StageActionResult {
+				request: cmd.request(),
+				result: Err(auth::Failure::ProtocolAt(
+					"Stage action was not queued; try again",
+				)),
+			});
+			return;
+		}
 		if let Command::Voice(control) = command {
 			match control {
 				voice::Command::RingRecipient {
@@ -2791,6 +2856,27 @@ impl State {
 				self.status = "Account startup exceeds safe capacity";
 				return;
 			}
+			let cached = startup.cached;
+			if cached
+				&& (self.auth != auth::AuthState::Authenticating
+					|| self.user.is_some()
+					|| self.cached_startup)
+			{
+				// Only a session still waiting for its first READY may show the saved copy.
+				return;
+			}
+			if !cached
+				&& self.cached_startup
+				&& self
+					.user
+					.as_ref()
+					.is_some_and(|shown| shown.id != startup.user.id)
+			{
+				self.forget_cached_startup();
+			}
+			// The live READY's own relationship, gate and presence events follow it; until they
+			// arrive, the saved ones stay on screen instead of flashing empty.
+			let carried = (!cached && self.cached_startup).then(|| self.saved_account_state());
 			let PreparedStartup {
 				data,
 				permissions: prepared,
@@ -2832,6 +2918,16 @@ impl State {
 			}
 			let _ =
 				self.apply_notification_preferences(notifications::Event::Presence(session_dnd));
+			self.cached_startup = cached;
+			if let Some(carried) = carried {
+				self.restore_saved_account_state(carried);
+			}
+			if cached {
+				// Shown, not connected: actions that need the Gateway stay blocked until READY.
+				self.gateway_connected = false;
+				self.status = "Connecting to Discord…";
+				return;
+			}
 			self.apply(Envelope {
 				generation: envelope.generation,
 				event: Event::StartupWarnings(warnings),
@@ -2892,6 +2988,10 @@ impl State {
 			} else {
 				self.direct_presence_lossy = true;
 			}
+			return;
+		}
+		if matches!(envelope.event, Event::PresenceBootstrapped) {
+			self.settle_saved_presences();
 			return;
 		}
 		if let Event::SharedGuildPresence(updates) = &envelope.event {
@@ -3097,6 +3197,11 @@ impl State {
 					if guild.is_none() {
 						*guild = actual;
 					}
+				}
+				if let permissions::Event::UnavailableGuild(guild) = &event {
+					self.voice
+						.stage_instances
+						.retain(|inst| inst.guild_id != *guild);
 				}
 				self.server_admin.permissions_changed(&event);
 				self.update_permissions(event)
@@ -3467,6 +3572,8 @@ impl State {
 				{
 					self.clear_archives();
 				}
+				let channel_id = channel.id;
+				let channel_is_stage = channel.is_stage();
 				if let Some(index) = old {
 					if self.archived_thread == Some(channel.id)
 						&& self.channels[index].guild == channel.guild
@@ -3500,6 +3607,18 @@ impl State {
 						.set(Some(self.channel_stamp()));
 				}
 				self.set_navigation_bytes(navigation_bytes);
+				if let Some(call) = &mut self.voice.active
+					&& call.channel == channel_id
+				{
+					if channel_is_stage {
+						if call.stage_listen_only() {
+							call.camera = false;
+						}
+					} else {
+						call.suppressed = false;
+						call.request_to_speak = false;
+					}
+				}
 				Ok(())
 			}
 			Event::ChannelChanged(patch) | Event::ThreadChanged { patch, .. } => {
@@ -3590,14 +3709,14 @@ impl State {
 				Ok(())
 			}
 			Event::RecipientAdded { channel, user } => {
-				self.observe_group_recipient(channel, user.id);
+				self.observe_group_recipient(channel, user.id, true);
 				if !self.apply_dm_recipient_added(channel, user) {
 					return;
 				}
 				Ok(())
 			}
 			Event::RecipientRemoved { channel, user } => {
-				self.observe_group_recipient(channel, user);
+				self.observe_group_recipient(channel, user, false);
 				if self.user.as_ref().is_some_and(|u| u.id == user) {
 					self.end_voice_channel(channel);
 					self.read_state.forget(channel);
@@ -3613,37 +3732,13 @@ impl State {
 					}
 					return;
 				}
-				if let Some(index) = self
-					.channel_index(channel)
-					.filter(|&index| self.channels[index].guild.is_none())
-				{
-					let c = &mut self.channels[index];
-					c.recipients.retain(|u| u.id != user);
-					for (id, participants) in &mut self.voice.dm_participants {
-						if *id == channel {
-							participants.retain(|p| p.user != user);
-						}
-					}
-					for (id, ringing) in &mut self.voice.dm_ringing {
-						if *id == channel {
-							ringing.retain(|id| *id != user);
-						}
-					}
-					if let Some(call) = &mut self.voice.active
-						&& call.channel == channel
-					{
-						call.participants.retain(|p| p.user != user);
-						call.unwatch(user);
-					}
-					if self.selected == Some(channel) && self.members.is_some() {
-						let _ = self.request_members();
-					}
-				}
+				self.remove_dm_recipient(channel, user);
 				Ok(())
 			}
 			Event::MemberPresence { .. }
 			| Event::DirectPresence(_)
 			| Event::SharedGuildPresence(_)
+			| Event::PresenceBootstrapped
 			| Event::TypingSent(_) => {
 				unreachable!("presence handled before timeline revision")
 			}
@@ -3781,6 +3876,14 @@ impl State {
 					self.freshness = Freshness::Stale;
 				}
 				self.voice.roster.clear();
+				self.voice.own_stage_participant = None;
+				self.voice.stage_instances.clear();
+				self.voice.stage_pending = false;
+				self.voice.stage_request = 0;
+				self.voice.stage_ending = None;
+				self.voice.stage_write_target = None;
+				self.voice.stage_write_superseded = false;
+				self.voice.stage_error = None;
 				self.voice.preview = None;
 				self.voice.dm_calls.clear();
 				self.voice.dm_participants.clear();
@@ -6782,6 +6885,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			},
 		});
 		apply(&mut state, Event::Unavailable(Id(1)));

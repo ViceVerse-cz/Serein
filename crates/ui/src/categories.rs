@@ -613,7 +613,7 @@ fn kind_label(kind: u8) -> &'static str {
 		3 => "categories-paint-shelf-rule-group-direct-message",
 		5 => "categories-paint-shelf-rule-announcement-channel",
 		10..=12 => "categories-paint-shelf-rule-thread",
-		13 => "categories-paint-shelf-rule-stage-channel-not-implemented",
+		13 => "categories-paint-shelf-rule-stage-channel",
 		14 => "categories-paint-shelf-rule-directory-not-implemented",
 		15 => "categories-paint-shelf-rule-forum-loaded-posts",
 		16 => "categories-paint-shelf-rule-media-loaded-posts",
@@ -726,12 +726,30 @@ impl MessagingUi {
 			let mut rows = Vec::with_capacity(channel_rows.len() + state.voice.roster.len());
 			for row in channel_rows {
 				let channel = match &row {
-					Row::Channel(channel, _, _) if channel.kind == 2 => Some(channel.id),
+					Row::Channel(channel, _, _)
+						if channel.is_guild_voice()
+							&& (!channel.is_stage() || state.can_view(channel.id)) =>
+					{
+						Some((channel.id, channel.is_stage()))
+					}
 					_ => None,
 				};
 				rows.push(row);
-				if let Some(entries) = channel.and_then(|id| participants.remove(&id)) {
-					rows.extend(entries.into_iter().map(Row::Participant));
+				if let Some((id, stage)) = channel
+					&& let Some(entries) = participants.remove(&id)
+				{
+					let own = state.user.as_ref().map(|user| user.id);
+					rows.extend(
+						entries
+							.into_iter()
+							.filter(|entry| {
+								!stage
+									|| entry.participant.stage_speaker()
+									|| Some(entry.participant.user) == own
+									|| entry.participant.request_to_speak
+							})
+							.map(Row::Participant),
+					);
 				}
 			}
 			// Rosters lift their channels out of the tree, so each id appears once.
@@ -1006,7 +1024,7 @@ impl MessagingUi {
 								&& !state.channel_action_pending()
 								&& state.can_manage_channel(channel.id);
 							let active = state.selected == Some(channel.id);
-							if channel.kind == 2 {
+							if channel.is_guild_voice() {
 								let (response, open_chat) = ui
 									.push_id(slot, |ui| {
 										self.voice_channel_button(
@@ -1355,8 +1373,7 @@ impl MessagingUi {
 								}
 							} else if !nested {
 								let icon = match channel.kind {
-									13 => crate::icons::Icon::Speaker,
-									5 => crate::icons::Icon::Megaphone,
+									5 | 13 => crate::icons::Icon::Megaphone,
 									15 | 16 => crate::icons::Icon::Forum,
 									10..=12 => crate::icons::Icon::Thread,
 									_ => crate::icons::Icon::Hash,
@@ -2560,7 +2577,7 @@ mod tests {
 				icon: None,
 				emojis: None,
 			}],
-			channels: vec![channel(9, 13, 0, None)],
+			channels: vec![channel(9, 14, 0, None)],
 			demo: true,
 			..State::default()
 		};
@@ -3036,6 +3053,8 @@ mod tests {
 			watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 			error: None,
 			reconnecting: None,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		let (_, voice) = paint(&mut state, &mut view);
 		expect(

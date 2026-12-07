@@ -10,6 +10,7 @@ section-customization = Přizpůsobení
 page-account = Můj účet
 page-profile = Profil
 page-general = Obecné
+page-network = Síť
 page-appearance = Vzhled
 page-chat = Chat
 page-messaging-permissions = Oprávnění zpráv
@@ -24,6 +25,7 @@ page-themes = Motivy
 description-account = Účet Discord přihlášený na tomto zařízení.
 description-profile = Zvolte, jak se zobrazujete na Discordu.
 description-general = Spouštění, okno a grafika na tomto zařízení.
+description-network = Proxy a obcházení DPI pro vlastní připojení Sereinu v tomto zařízení.
 description-appearance = Motiv, barvy, efekty okna a rozvržení.
 description-chat = Chování zpráv, médií, odkazů a posouvání.
 description-messaging-permissions = Určete, kdo vás může kontaktovat a jak se filtrují zprávy.
@@ -325,6 +327,7 @@ attachments-open-original-open-original = Otevřít originál…
 attachments-mark-spoiler = Označit přílohu jako spoiler
 attachments-remove-spoiler = Zrušit označení spoileru
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Kliknutím odkryjete spoiler
 attachments-pending-card-remove-attachment = Odstraňte přílohu
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Náhled v plné velikosti není k dispozici
@@ -408,7 +411,7 @@ categories-paint-shelf-rule-media-loaded-posts = Média · načtené příspěvk
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Hlasový kanál serveru
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Pódium · není implementováno
+categories-paint-shelf-rule-stage-channel = Pódium
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Textový kanál
 # Context: paint_shelf_rule
@@ -2322,6 +2325,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Před otevřením o
 reading-chat-reading-settings-hide-image-and-gif-links = Skrýt odkazy na obrázky a GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Skrýt samostatné odkazy, když se zobrazí jejich obrázek nebo náhled GIF.
+reading-chat-reading-settings-blur-spoiler-media = Rozmazat média se spoilerem
+reading-chat-reading-settings-blur-spoiler-media-description = Zobrazit obrázky a videa označená jako spoiler jako rozmazané náhledy místo tlačítka pro odkrytí.
 reading-chat-reading-settings-hide-blocked-messages = Skrýt zprávy blokovaných uživatelů
 reading-chat-reading-settings-hide-blocked-messages-description = Zprávy blokovaných uživatelů se ve výchozím stavu sbalí do řádku „Blokované zprávy“. Po zapnutí se tyto řádky na tomto zařízení úplně odstraní. Zprávy na Discordu zůstanou a stav přečtení se nezmění.
 reading-chat-reading-settings-hide-ignored-messages = Skrýt také zprávy ignorovaných uživatelů
@@ -2348,7 +2353,7 @@ reading-chat-reading-settings-compact-message-spacing = Kompaktní zprávy
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv bez avatarů, s menšími mezerami mezi zprávami a oddělovači.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky. Když je to vypnuté, GIF se přehraje, když na něj najedete myší nebo ho otevřete.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Šířka seznamu kanálů a konverzací v širokých oknech.
 # Context: layout_settings
@@ -2359,6 +2364,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Seznam č
 reading-layout-settings-layout = Rozložení
 # Context: layout_settings
 reading-layout-settings-reset-layout = Obnovit rozložení
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Sloupec ikon serverů vlevo od seznamu kanálů. Přepnout ho jde i zkratkou Přepnout seznam serverů.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Zobrazit seznam serverů
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Zobrazit lidi na serverech
 # Context: layout_settings
@@ -2409,6 +2418,8 @@ screen-show-cancel = Zrušit
 screen-show-choose-what-people-in-this-call-can-see = Vyberte, co mohou lidé v tomto hovoru vidět.
 # Context: show
 screen-show-share-screen = Sdílet obrazovku
+screen-live-stream-settings = Nastavení streamu
+screen-live-apply = Použít
 # Context: show
 screen-show-share-your-screen = Sdílejte svou obrazovku
 # Context: source_list
@@ -4206,6 +4217,7 @@ user-menu-contents-add-note = Přidat poznámku
 user-menu-contents-block = Blok
 # Context: contents
 user-menu-contents-close-dm = Zavřít DM
+user-menu-contents-remove-from-group = Odebrat ze skupiny
 # Context: contents
 user-menu-contents-edit-friend-nickname = Upravit přezdívku přítele
 # Context: contents
@@ -4693,6 +4705,18 @@ lib-composer-onboarding-rules-pending = Přijmi pravidla tohoto serveru, abys mo
 lib-composer-onboarding-incomplete = Dokonči připojení k serveru a odemkni další kanály.
 # Context: composer
 lib-composer-onboarding-complete = Dokončit uvítání
+# Context: composer
+lib-composer-no-permission = Nemáš oprávnění posílat zprávy v tomto kanálu.
+# Context: composer
+lib-composer-timed-out = Máš časový limit a do jeho konce nemůžeš na tomto serveru posílat zprávy.
+# Context: composer
+lib-composer-verify-phone = Než budeš moct na tomto serveru posílat zprávy, musíš mít u účtu Discord ověřený telefon.
+# Context: composer
+lib-composer-verify-email = Než budeš moct na tomto serveru posílat zprávy, musíš ověřit svůj e-mail.
+# Context: composer
+lib-composer-account-age = Aby šlo na tomto serveru posílat zprávy, musí být tvůj účet na Discordu registrovaný alespoň { $minutes } minut.
+# Context: composer
+lib-composer-member-age = Aby šlo na tomto serveru posílat zprávy, musíš být členem alespoň { $minutes } minut.
 profiles-message-placeholder = Zpráva pro @{ $user }
 profiles-message-send = Odeslat zprávu
 profiles-message-open-chat = Otevřít chat
@@ -5308,6 +5332,71 @@ group-add-title = Přidat přátele do soukromé konverzace
 group-add-subtitle = Vyberte přítele, kterého chcete přidat do této skupiny.
 group-add-full = Tato skupina dosáhla limitu 10 osob.
 group-add-confirm = Přidat přítele
+
+## Settings > Network
+network-mode-group = Připojení
+network-mode-label = Trasa
+network-mode-direct = Přímo
+network-mode-direct-description = Připojení bez proxy. Proměnné prostředí pro proxy se ignorují.
+network-mode-system = Systémová proxy
+network-mode-system-description = Použije proměnné prostředí HTTP_PROXY, HTTPS_PROXY a ALL_PROXY. Soubory PAC nejsou podporovány.
+network-mode-auto = Automaticky
+network-mode-auto-description = Při spuštění zkusí přímé připojení, potom obcházení DPI a nakonec už spuštěnou proxy Cloudflare WARP.
+network-mode-dpi = Obcházení DPI
+network-mode-dpi-description = Rozdělí TLS ClientHello a překládá názvy přes HTTPS, jen uvnitř Sereinu. Nepotřebuje ovladače ani administrátorská práva.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = Použije místní režim proxy aplikace WARP. Režim proxy ve WARP nastavte sami; Serein ho nikdy nemění.
+network-mode-custom = Vlastní proxy
+network-mode-custom-description = Použije proxy SOCKS5 nebo HTTP(S).
+network-auto-group = Automatická kontrola
+network-auto-status = Stav
+network-auto-recheck-action = Zkontrolovat znovu
+network-probe-idle = Zatím nezkontrolováno.
+network-probe-checking = Zjišťuje se, jak se připojit k Discordu…
+network-probe-direct = Připojeno přímo.
+network-probe-dpi = Připojeno s obcházením DPI (fragmenty { $size } B).
+network-probe-warp = Připojeno přes Cloudflare WARP.
+network-probe-failed = Kontrola nedosáhla na Discord žádnou trasou. Serein ponechá dosavadní trasu, nebo Přímo, pokud žádná nebyla.
+network-dpi-group = Obcházení DPI
+network-dpi-split = Rozdělit TLS ClientHello
+network-dpi-split-description = Odešle první TLS handshake ve dvou záznamech a segmentech TCP. Může tak projít některými filtry SNI, název serveru ale neskryje.
+network-dpi-chunk = Velikost prvního fragmentu
+network-dpi-chunk-description = Počet bajtů v prvním fragmentu, 1 až 64. U většiny poskytovatelů funguje 2 B.
+network-doh-enabled = DNS přes HTTPS
+network-doh-description = Překládá názvy přes šifrované HTTPS místo DNS vašeho poskytovatele.
+network-doh-url = Server DNS přes HTTPS
+network-doh-url-description = Ponechte prázdné pro Cloudflare (1.1.1.1).
+network-proxy-group = Proxy
+network-proxy-url = Adresa proxy
+network-warp-url-description = Ponechte prázdné pro výchozí adresu WARP, socks5h://127.0.0.1:40000.
+network-proxy-url-description = socks5h://, socks5://, http:// nebo https:// s hostitelem a portem. Uživatelské jméno a heslo zadejte níže.
+network-auth-group = Ověření proxy
+network-auth-username = Uživatelské jméno
+network-auth-password = Heslo
+network-auth-save = Uložit přihlašovací údaje
+network-auth-remove = Odebrat přihlašovací údaje
+network-auth-plain-http = Proxy http:// dostane heslo nešifrované. Pro šifrování použijte https://.
+network-auth-apply-first = Před uložením přihlašovacích údajů použijte adresu proxy.
+network-auth-ready = Přihlašovací údaje jsou uložené v systémovém úložišti pověření.
+network-auth-store-unavailable = Systémové úložiště pověření není dostupné. Požadavky přes proxy jsou pozastavené, dokud nezačne fungovat nebo dokud přihlašovací údaje neodeberete.
+network-auth-store-failed = Systémové úložiště pověření se nepodařilo aktualizovat. Požadavky přes proxy jsou pozastavené; zkuste to znovu.
+network-auth-demo = Ukázkový režim přihlašovací údaje nečte ani neukládá.
+network-auth-busy = Počkejte, až se dokončí aktuální změna přihlašovacích údajů.
+network-auth-invalid = Použijte uživatelské jméno o délce 1 až 256 bajtů bez dvojtečky a heslo do 1024 bajtů, obojí bez řídicích znaků. SOCKS5 povoluje u každého nejvýše 255 bajtů a vyžaduje heslo.
+network-apply = Použít
+network-revert = Vrátit změny
+network-isolation-note = Tuto trasu používají jen vlastní připojení Sereinu. Ostatní aplikace ani systémová nastavení sítě se nemění. Hlasová a video data dál používají přímé UDP.
+network-error-too-long = Adresa je příliš dlouhá.
+network-error-chunk = Velikost fragmentu musí být 1 až 64 bajtů.
+network-error-proxy-missing = Zadejte adresu proxy.
+network-error-proxy-invalid = Zadejte adresu proxy ve tvaru socks5h://127.0.0.1:1080, bez cesty a přihlašovacích údajů.
+network-error-proxy-scheme = Použijte socks5://, socks5h://, http:// nebo https://.
+network-error-proxy-port = Port musí být 1 až 65535.
+network-error-doh = Server DNS přes HTTPS musí začínat na https://.
+network-error-saved = Uložená nastavení sítě jsou neplatná. Požadavky na Discord jsou pozastavené, dokud nepoužijete nová nastavení.
+network-error-relay = Serein nemohl spustit místní přeposílání přes proxy a zkouší to znovu. Požadavky na Discord do té doby selžou; pro připojení bez něj zvolte Přímo.
+network-captcha-unavailable = Síťová trasa zatím není použitelná, proto se ověřovací stránka neotevřela. Zkontrolujte nastavení Síť a zkuste to znovu.
+
 server-privacy-title = Nastavení soukromí
 server-privacy-dms = Přímé zprávy
 server-privacy-dms-detail = Povolit přímé zprávy od ostatních členů tohoto serveru
@@ -5347,6 +5436,66 @@ timeline-folded-messages-hide =
         [one] Skrýt zprávu
        *[other] Skrýt zprávy
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = ŽIVĚ
+# Context: stage
+stage-no-active-instance = Žádné aktivní téma pódia
+# Context: stage
+stage-topic-placeholder = O čem toto pódium je?
+# Context: stage
+stage-start = Spustit pódium
+# Context: stage
+stage-edit-topic = Upravit téma
+# Context: stage
+stage-save-topic = Uložit
+# Context: stage
+stage-end = Ukončit pódium
+# Context: stage
+stage-confirm-end = Potvrdit ukončení
+# Context: stage
+stage-cancel = Zrušit
+# Context: stage
+stage-join = Připojit se k pódiu
+# Context: stage
+stage-join-hint = Připojte se jako posluchač. Chcete-li mluvit, zvedněte ruku.
+# Context: stage
+stage-speakers-count = Řečníci · { $count }
+# Context: stage
+stage-requests-count = Žádosti o slovo · { $count }
+# Context: stage
+stage-audience-count = Publikum · { $count }
+# Context: stage
+stage-no-speakers = Na pódiu zatím nejsou žádní řečníci
+# Context: stage
+stage-no-audience = V publiku zatím nejsou žádní posluchači
+# Context: stage
+stage-raise-hand = Zvednout ruku
+# Context: stage
+stage-lower-hand = Sklopit ruku
+# Context: stage
+stage-speak-on-stage = Mluvit na pódiu
+# Context: stage
+stage-move-to-audience = Přesunout do publika
+# Context: stage
+stage-invite-to-speak = Pozvat k mikrofonu
+# Context: stage
+stage-dismiss-request = Odmítnout
+# Context: stage
+stage-leave-quietly = Tiše odejít
+# Context: stage
+stage-requested-badge = Zvednutá ruka
+# Context: stage
+stage-view-channel = Zobrazit pódium
+# Context: stage
+stage-invited-badge = Pozván k mluvení
+# Context: stage
+stage-accept-invite = Přijmout a mluvit
+# Context: stage
+stage-decline-invite = Odmítnout
+# Context: stage
+stage-audience-more = +{ $count } dalších
 
 guild-tag-loading = Načítání informací o serveru…
 guild-tag-open-server = Otevřít server

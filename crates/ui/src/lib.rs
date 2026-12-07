@@ -9,7 +9,7 @@ mod forwarding;
 mod role_names;
 pub use audio::{AudioCommand, AudioOrigin, AudioState, AudioUi};
 mod video;
-pub use video::{VideoCommand, VideoState, VideoUi};
+pub use video::{VideoCommand, VideoOrigin, VideoState, VideoUi};
 mod attachments;
 pub mod external_upload;
 pub use attachments::DownloadUi;
@@ -205,6 +205,18 @@ pub use voice::{
 };
 mod voice_latency;
 pub use voice_latency::VoiceLatency;
+
+/// Whether an IME event actually changes text. Wayland/Fcitx emits empty preedits while idle;
+/// dismissing a composition still counts so shortcuts can be replayed once it ends.
+fn ime_updates_text(event: &egui::Event) -> bool {
+	match event {
+		egui::Event::Ime(egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text)) => {
+			!text.is_empty()
+		}
+		egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
+		_ => false,
+	}
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct VoiceGain {
@@ -414,6 +426,9 @@ pub struct MessagingUi {
 	user_action: Option<user_menu::Action>,
 	/// A context menu role change is in flight; its failure becomes a toast.
 	menu_role_change: bool,
+	/// A context menu group member removal in flight, by group and request; its failure
+	/// becomes a toast.
+	menu_group_removal: Option<(Id, u64)>,
 	pending_mention: Option<Id>,
 	contact_editor: contact_editor::ContactEditor,
 	moderation: moderation::Moderation,
@@ -427,6 +442,8 @@ pub struct MessagingUi {
 	pub hide_ignored_messages: bool,
 	/// Server tags stay in profiles and lists; this only leaves them out of message headers.
 	pub hide_chat_server_tags: bool,
+	/// How concealed spoiler images and videos appear in chat before the reader reveals them.
+	pub spoiler_media_style: model::SpoilerMediaStyle,
 	pub show_hidden_channels: bool,
 	pub text_sizes: model::TextSizes,
 	/// Folds the home list's message requests away; the device preference restores it.
@@ -451,6 +468,9 @@ pub struct MessagingUi {
 	pub native_title_bar_required: bool,
 	pub hide_window_decorations: bool,
 	pub custom_title_bar: bool,
+	/// Hides the server icon column left of the channel list. Stored inverted on disk as
+	/// `show_server_list`, so a default `MessagingUi` shows the rail.
+	pub hide_server_list: bool,
 	pub custom_font: fonts::Settings,
 	/// Which GPU renders the window; the running adapter only changes on restart.
 	pub gpu_preference: model::GpuPreference,
@@ -470,6 +490,19 @@ pub struct MessagingUi {
 	pub steady_refresh_prompted: bool,
 	/// Adapter currently in use, shown next to the preference for bug reports.
 	pub gpu_adapter: String,
+	/// Applied device-local proxy and DPI bypass settings; saved with app preferences.
+	pub network_bypass: model::NetworkBypass,
+	/// Settings > Network edits these until Apply.
+	pub network_draft: model::NetworkBypass,
+	/// Set by Apply; the desktop validates the draft and applies it.
+	pub network_apply: bool,
+	/// Fluent ID of why the last Apply was rejected or routing is unavailable.
+	pub network_error: Option<&'static str>,
+	/// Latest Auto check.
+	pub network_probe: Option<model::network_bypass::Probe>,
+	/// Set by "Check again".
+	pub network_recheck: bool,
+	pub network_auth: crate::proxy_auth::Form,
 	pub reading_status: &'static str,
 	pub reading_save_requested: bool,
 	pub minimize_to_tray: bool,
@@ -608,6 +641,7 @@ pub struct MessagingUi {
 	voice_chrome_hidden: f32,
 	/// Session-only visibility of the selected guild voice channel's chat.
 	pub voice_chat_open: bool,
+	pub(crate) stage_ui: voice::StageUiState,
 	watch_request: Option<voice::WatchRequest>,
 	ring_request: Option<(Id, u64, Id, bool)>,
 	voice_moderation: Option<(Id, Id, Id, model::server_admin::VoiceChange)>,
@@ -621,6 +655,9 @@ pub struct MessagingUi {
 	plugin_interface: Option<std::sync::Arc<interface_ui::PluginInterface>>,
 	/// The chat window channel the plugin interface last opened through selection.
 	interface_chat: Option<Id>,
+	/// The Friends control shows the client's Friends page in place of the plugin layout's
+	/// tree and window.
+	interface_home: bool,
 	pub voice_inputs: Vec<(String, String)>,
 	pub voice_outputs: Vec<(String, String)>,
 	pub voice_input: Option<String>,
@@ -756,6 +793,29 @@ fn server_order(state: &State) -> Vec<Id> {
 		.filter(|id| !foldered.contains(id))
 		.chain(foldered.iter().copied())
 		.collect()
+}
+
+/// Discord's notice in place of the composer for a server-level hold.
+fn composer_block_text(block: client_core::onboarding::ComposeBlock) -> String {
+	use client_core::onboarding::ComposeBlock as B;
+	let minutes =
+		|key, minutes: i64| crate::i18n::translate_args(key, &[("minutes", &minutes.to_string())]);
+	match block {
+		B::Timeout { .. } => crate::i18n::translate("lib-composer-timed-out"),
+		B::Phone => crate::i18n::translate("lib-composer-verify-phone"),
+		B::Email => crate::i18n::translate("lib-composer-verify-email"),
+		B::AccountAge { .. } => minutes("lib-composer-account-age", B::ACCOUNT_AGE_MINUTES),
+		B::MemberAge { .. } => minutes("lib-composer-member-age", B::MEMBER_AGE_MINUTES),
+	}
+}
+/// `HH:MM:SS` like Discord's timer; hours keep counting past a day for long timeouts.
+fn countdown(seconds: i64) -> String {
+	format!(
+		"{:02}:{:02}:{:02}",
+		seconds / 3600,
+		seconds / 60 % 60,
+		seconds % 60
+	)
 }
 
 /// Context strip (reply/edit) drawn as the rounded top of the composer block.
@@ -1619,6 +1679,7 @@ impl MessagingUi {
 			hide_blocked_messages: self.hide_blocked_messages,
 			hide_ignored_messages: self.hide_ignored_messages,
 			hide_chat_server_tags: self.hide_chat_server_tags,
+			spoiler_media_style: self.spoiler_media_style,
 			startup_enabled: self.startup_enabled,
 			startup_minimized: self.startup_minimized,
 			startup_available: self.startup_available,
@@ -2029,7 +2090,7 @@ impl MessagingUi {
 		commands: &mut Vec<Command>,
 	) {
 		use model::KeybindAction as Action;
-		const ACTIONS: [Action; 12] = [
+		const ACTIONS: [Action; 13] = [
 			Action::NavigateBack,
 			Action::NavigateForward,
 			Action::PreviousChannel,
@@ -2038,6 +2099,7 @@ impl MessagingUi {
 			Action::NextUnreadChannel,
 			Action::PreviousServer,
 			Action::NextServer,
+			Action::ToggleServerList,
 			Action::MarkChannelRead,
 			Action::OpenEmojiPicker,
 			Action::OpenGifPicker,
@@ -2085,6 +2147,10 @@ impl MessagingUi {
 					.step(state.selected, action == Action::NextUnreadChannel, |id| {
 						reachable(id) && state.unread(id) == Some(true)
 					})
+			}
+			Action::ToggleServerList => {
+				self.set_server_list_hidden(!self.hide_server_list);
+				None
 			}
 			Action::PreviousServer | Action::NextServer => {
 				let order = server_order(state);
@@ -2699,6 +2765,9 @@ impl MessagingUi {
 				));
 				ui.horizontal_centered(|ui| {
 					if let Some(guild) = self.guild {
+						if self.server_list_hidden() {
+							self.home_button(ui, state, commands, on_banner);
+						}
 						self.server_menu.header(ui, state, guild, title, on_banner);
 						return;
 					}
@@ -2734,12 +2803,8 @@ impl MessagingUi {
 						let find = ui
 							.add_enabled_ui(
 								!self.ime_active
-									&& !ctx.input(|input| {
-										input
-											.events
-											.iter()
-											.any(|event| matches!(event, egui::Event::Ime(_)))
-									}),
+									&& !ctx
+										.input(|input| input.events.iter().any(ime_updates_text)),
 								|ui| {
 									// The label centres itself, so without vertical padding the
 									// button is exactly `side` tall, like the Friends square.
@@ -2971,7 +3036,7 @@ impl MessagingUi {
 					&& !state.gateway_connected
 				{
 					let first = !self.shows_update_banner();
-					self.reconnecting_banner(ui, first);
+					self.reconnecting_banner(ui, first, state.cached_startup);
 					divider(ui);
 				}
 				if in_call {
@@ -3333,8 +3398,8 @@ impl MessagingUi {
 				}
 				Some(c) => {
 					let icon = match c.kind {
-						2 | 13 => icons::Icon::Speaker,
-						5 => icons::Icon::Megaphone,
+						2 => icons::Icon::Speaker,
+						5 | 13 => icons::Icon::Megaphone,
 						15 | 16 => icons::Icon::Forum,
 						10..=12 => icons::Icon::Thread,
 						_ => icons::Icon::Hash,
@@ -3901,15 +3966,6 @@ impl MessagingUi {
 			&& !self.switcher_frame
 			&& !self.switcher.is_open()
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none());
-		fn ime_updates_text(event: &egui::Event) -> bool {
-			match event {
-				egui::Event::Ime(
-					egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text),
-				) => !text.is_empty(),
-				egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
-				_ => false,
-			}
-		}
 		if keyboard_enabled
 			&& self.editing.is_none()
 			&& !self.ime_active
@@ -4016,17 +4072,45 @@ impl MessagingUi {
 				.show(ui, |ui| {
 					// The frame otherwise shrinks to the hint; span the composer row instead.
 					ui.set_min_width(ui.available_width());
-					let hint = "You don't have permission to send messages in this channel.";
+					let block = state.compose_block(channel);
+					let hint = block.map_or_else(
+						|| crate::i18n::translate("lib-composer-no-permission"),
+						composer_block_text,
+					);
+					let remaining = block.and_then(|block| block.remaining());
+					if remaining.is_some() {
+						// The countdown ticks, and the composer returns once it reaches zero.
+						ctx.request_repaint_after(std::time::Duration::from_secs(1));
+					}
 					ui.allocate_ui_with_layout(
 						egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
-						egui::Layout::left_to_right(egui::Align::Center),
+						egui::Layout::right_to_left(egui::Align::Center),
 						|ui| {
 							ui.add_space(4.0);
-							ui.add(
-								egui::Label::new(egui::RichText::new(hint).color(colors.muted))
-									.truncate(),
-							)
-							.on_hover_text(hint);
+							if let Some(seconds) = remaining {
+								ui.label(
+									egui::RichText::new(countdown(seconds))
+										.color(colors.muted)
+										.monospace(),
+								);
+								ui.add_space(8.0);
+							}
+							ui.with_layout(
+								egui::Layout::left_to_right(egui::Align::Center),
+								|ui| {
+									ui.add_space(4.0);
+									// A specific reason is Discord's bright notice; the generic
+									// permission hint stays a muted placeholder.
+									let text = if block.is_some() {
+										let size = egui::TextStyle::Body.resolve(ui.style()).size;
+										design::medium(ui, hint.as_str(), size).color(colors.text)
+									} else {
+										egui::RichText::new(hint.as_str()).color(colors.muted)
+									};
+									ui.add(egui::Label::new(text).truncate())
+										.on_hover_text(hint.as_str());
+								},
+							);
 						},
 					);
 				});
@@ -5575,6 +5659,23 @@ impl MessagingUi {
 	/// Replaces the interface a granted plugin asked to show in place of the main panes;
 	/// `None` restores the normal layout.
 	pub fn set_plugin_interface(&mut self, interface: Option<interface_ui::PluginInterface>) {
+		// The Friends page stands in for the plugin's tree and window only while the same
+		// plugin keeps offering its control for the same window: a switched or closed window
+		// (a double-clicked channel, a joined call) takes the pane back, and an interface that
+		// drops the control, or another plugin's, must not leave the user on a page they can no
+		// longer close.
+		self.interface_home &= self
+			.plugin_interface
+			.as_deref()
+			.zip(interface.as_ref())
+			.is_some_and(|(previous, next)| {
+				previous.plugin == next.plugin
+					&& previous.tree.window == next.tree.window
+					&& next
+						.tree
+						.controls
+						.contains(&extensions::InterfaceControl::Friends)
+			});
 		if interface.is_none() {
 			self.interface_chat = None;
 		}
@@ -5661,13 +5762,7 @@ impl MessagingUi {
 		if self.keybind_capture.is_none()
 			&& !self.ime_active
 			&& diagnostics_chords.iter().any(&diagnostics_allowed)
-			&& ui.input(|input| {
-				input.focused
-					&& !input
-						.events
-						.iter()
-						.any(|event| matches!(event, egui::Event::Ime(_)))
-			})
+			&& ui.input(|input| input.focused && !input.events.iter().any(ime_updates_text))
 			&& ui.input_mut(|input| {
 				diagnostics_chords
 					.iter()
@@ -5865,13 +5960,7 @@ impl MessagingUi {
 		if !settings_open
 			&& !self.switcher.is_open()
 			&& !self.ime_active
-			&& ctx.input(|input| {
-				input.focused
-					&& !input
-						.events
-						.iter()
-						.any(|event| matches!(event, egui::Event::Ime(_)))
-			})
+			&& ctx.input(|input| input.focused && !input.events.iter().any(ime_updates_text))
 			&& ctx.input_mut(|input| {
 				self.keybinds
 					.chords(model::KeybindAction::SwitchConversation)
@@ -5977,6 +6066,9 @@ impl MessagingUi {
 		}
 		// Server rail and channel list share one resizable column so the account card can
 		// span both, like Discord's bottom-left user pill.
+		// A hidden rail gives its width to the list: the column, and the account card that spans
+		// it, keep their width, and the saved list width means the same in both states.
+		let hidden = self.server_list_hidden();
 		let rail = notifications::RAIL_WIDTH;
 		let sidebar_max = self.prepare_reading_sidebar(ui, "navigation", rail);
 		// See-through chrome paints each section once; a shared column coat would stack under
@@ -6026,11 +6118,17 @@ impl MessagingUi {
 							}),
 					)
 					.show(ui, |ui| self.account_card(ui, state, &mut commands));
-				self.notification_rail(ui, state, &mut commands);
+				if hidden {
+					// Previous/Next Server still follow the folder order the rail would load.
+					self.request_guild_folders(state, &mut commands);
+				} else {
+					self.notification_rail(ui, state, &mut commands);
+				}
 				// The lists sit on their own rounded surface beside the rail, above the card.
 				let lists = ui.available_rect_before_wrap();
 				// A window image continues the lists into the card strip, so only it stays square.
-				let rounded = !design::has_window_background(ui);
+				// Without the rail the lists start at the window edge, which is square too.
+				let rounded = !hidden && !design::has_window_background(ui);
 				let fill = design::section_surface(
 					ui,
 					background.sidebar,
@@ -6106,16 +6204,16 @@ impl MessagingUi {
 		if let Some(command) = state.continue_mark_all_read() {
 			commands.push(command);
 		}
-		let selected_voice = state
-			.selected
-			.and_then(|id| state.channel(id))
-			.is_some_and(|c| c.kind == 2);
-		let selected_forum = state.selected.is_some_and(|id| state.is_forum(id));
 		if let Some(id) = state.posting.created.take()
 			&& let Some(command) = state.select(id)
 		{
 			commands.push(command);
 		}
+		let selected_voice = state
+			.selected
+			.and_then(|id| state.channel(id))
+			.is_some_and(model::Channel::is_guild_voice);
+		let selected_forum = state.selected.is_some_and(|id| state.is_forum(id));
 		let wide_members = ui.available_width() >= 720.0;
 		if !settings_open
 			&& !self.switcher_frame
@@ -6123,16 +6221,7 @@ impl MessagingUi {
 			&& state.can_search()
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none())
 			&& !egui::Popup::is_any_open(&ctx)
-			&& ctx.input(|input| {
-				input.focused
-					&& !input.events.iter().any(|event| match event {
-						egui::Event::Ime(
-							egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text),
-						) => !text.is_empty(),
-						egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { .. }) => true,
-						_ => false,
-					})
-			})
+			&& ctx.input(|input| input.focused && !input.events.iter().any(ime_updates_text))
 			&& ctx.input_mut(|input| {
 				self.keybinds
 					.chords(model::KeybindAction::SearchConversation)
@@ -6457,7 +6546,7 @@ impl MessagingUi {
 						channel,
 						&mut commands,
 						(&mut self.scroll, &mut staged, &mut self.avatars),
-						(&mut self.channel_menu, view),
+						(&mut self.channel_menu, view, &mut self.profile),
 					);
 					if let Some(index) = toggle_spoiler {
 						self.toggle_attachment_spoiler(index, files.len());
@@ -6625,6 +6714,7 @@ impl MessagingUi {
 				self.timeline.hide_ignored_messages = self.hide_ignored_messages;
 				self.timeline.hide_server_tags =
 					self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
+				self.timeline.spoiler_media_style = self.spoiler_media_style;
 				self.timeline.compact_messages = self.reading_preferences.compact_messages;
 				self.timeline.double_click_reaction = self
 					.reading_preferences
@@ -7128,6 +7218,14 @@ impl MessagingUi {
 				state.close_server_admin();
 			}
 		}
+		if let Some((channel, request)) = self.menu_group_removal
+			&& let Some(success) = state.group_action_completed(channel, request)
+		{
+			self.menu_group_removal = None;
+			if !success && let Some(status) = state.group_action_status(channel) {
+				self.toasts.push(design::Level::Error, status);
+			}
+		}
 		if let Some(action) = self.user_action.take().or(self.timeline.user_action.take()) {
 			let role_change = matches!(action, user_menu::Action::SetRole { .. });
 			let command = match action {
@@ -7167,6 +7265,13 @@ impl MessagingUi {
 			};
 			if let Some(command) = command {
 				self.menu_role_change |= role_change;
+				if let Command::GroupAction {
+					action: client_core::group_actions::Action::RemoveRecipient { channel, .. },
+					request,
+				} = &command
+				{
+					self.menu_group_removal = Some((*channel, *request));
+				}
 				commands.push(command);
 			}
 		}
@@ -7340,6 +7445,11 @@ impl MessagingUi {
 			) {
 			commands.push(command);
 		}
+		if let Some((guild, channel, user, suppress)) = self.stage_ui.moderation.take()
+			&& let Some(command) = state.moderate_stage_speaker(guild, channel, user, suppress)
+		{
+			commands.push(command);
+		}
 		self.verification.show(&ctx, state);
 		// Discord's notice for a rate-limited send; the messages stay queued and go out on their own.
 		if state.send_throttled {
@@ -7416,6 +7526,34 @@ fn profile_note(
 mod composer_tests {
 	use super::*;
 	use client_core::MAX_CONTENT;
+
+	#[test]
+	fn idle_ime_events_do_not_count_as_composition() {
+		let idle = [
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: None,
+			}),
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: Some(0..0),
+			}),
+			egui::Event::Ime(egui::ImeEvent::Commit(String::new())),
+		];
+		assert!(idle.iter().all(|event| !ime_updates_text(event)));
+		let real = [
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: "Ž".into(),
+				active_range_chars: None,
+			}),
+			egui::Event::Ime(egui::ImeEvent::Commit("Ž".into())),
+			egui::Event::Ime(egui::ImeEvent::DeleteSurrounding {
+				before_chars: 1,
+				after_chars: 0,
+			}),
+		];
+		assert!(real.iter().all(ime_updates_text));
+	}
 
 	#[test]
 	fn clearing_an_account_preserves_device_level_preferences() {
@@ -12294,6 +12432,8 @@ pub fn debug_member_voice_status_check(mut state: State, mut private: State) {
 			server_deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		}]),
 	});
 	private.demo = true;
@@ -12629,6 +12769,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 				view.composer(ui, state, channel, &ctx, &mut commands);
 				markdown::Formatted::parse(&mixed).show_with_images(
 					ui,
+					&mut None,
 					&mut None,
 					&[],
 					None,
