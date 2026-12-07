@@ -5280,6 +5280,14 @@ extensions-ui-tag-utility = 유틸리티
 # Context: reading_chat
 reading-chat-reading-settings-blur-spoiler-media = 스포일러 미디어 흐리게 표시
 reading-chat-reading-settings-blur-spoiler-media-description = 스포일러로 표시된 이미지와 동영상을 버튼 대신 흐린 미리보기로 표시합니다.
+reading-chat-reading-settings-show-link-previews = 링크 미리보기 표시
+reading-chat-reading-settings-show-link-previews-description = 링크된 페이지의 카드를 표시합니다. 끄면 각 링크가 한 줄로 표시되고 열 때만 미리보기를 불러옵니다.
+reading-chat-reading-settings-show-linked-media = 링크로 게시된 미디어 표시
+reading-chat-reading-settings-show-linked-media-description = 링크로 게시된 이미지, GIF, 동영상, 오디오를 표시합니다. 끄면 열기 전까지 아무것도 다운로드하지 않습니다.
+reading-chat-reading-settings-show-attachment-media = 업로드된 이미지와 동영상 표시
+reading-chat-reading-settings-show-attachment-media-description = Discord에 업로드된 이미지와 동영상을 표시합니다. 끄면 파일로 표시되며 열기 전까지 아무것도 다운로드하지 않습니다.
+folded-media-show-preview = 미리보기 표시
+folded-media-link-preview = 링크 미리보기
 reading-chat-reading-settings-hide-blocked-messages = 차단한 사용자의 메시지 숨기기
 # Context: reading_chat
 reading-chat-reading-settings-hide-blocked-messages-description = 차단한 사용자의 메시지는 기본적으로 "차단한 메시지" 행으로 접힙니다. 이 옵션을 켜면 이 기기에서 해당 행을 완전히 없앱니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.

@@ -181,6 +181,27 @@ impl MessagingUi {
 					model::SpoilerMediaStyle::Button
 				};
 			}
+			// Hidden kinds fold into rows that download nothing until opened one at a time.
+			for (key, description, value) in [
+				(
+					"reading-chat-reading-settings-show-link-previews",
+					"reading-chat-reading-settings-show-link-previews-description",
+					&mut self.link_media.link_previews,
+				),
+				(
+					"reading-chat-reading-settings-show-linked-media",
+					"reading-chat-reading-settings-show-linked-media-description",
+					&mut self.link_media.linked_media,
+				),
+				(
+					"reading-chat-reading-settings-show-attachment-media",
+					"reading-chat-reading-settings-show-attachment-media-description",
+					&mut self.link_media.attachment_media,
+				),
+			] {
+				design::card_divider(ui);
+				design::switch(ui, key, Some(description), value);
+			}
 			design::card_divider(ui);
 			design::switch(
 				ui,
@@ -298,6 +319,7 @@ impl MessagingUi {
 			self.hide_ignored_messages = false;
 			self.hide_chat_server_tags = false;
 			self.spoiler_media_style = model::SpoilerMediaStyle::default();
+			self.link_media = model::LinkMediaPreferences::default();
 			value.compact_messages = defaults.compact_messages;
 			value.double_click_reaction_enabled = defaults.double_click_reaction_enabled;
 			value.double_click_reaction = defaults.double_click_reaction;

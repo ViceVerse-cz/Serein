@@ -46,6 +46,7 @@ mod extension_admin_actions;
 mod extension_app;
 mod extension_server_actions;
 mod extensions_ui;
+mod folded_media;
 mod interface_tweaks;
 mod interface_ui;
 mod new_message;
@@ -444,6 +445,8 @@ pub struct MessagingUi {
 	pub hide_chat_server_tags: bool,
 	/// How concealed spoiler images and videos appear in chat before the reader reveals them.
 	pub spoiler_media_style: model::SpoilerMediaStyle,
+	/// Which link previews and media draw by themselves; hidden ones fold until opened.
+	pub link_media: model::LinkMediaPreferences,
 	pub show_hidden_channels: bool,
 	pub text_sizes: model::TextSizes,
 	/// Folds the home list's message requests away; the device preference restores it.
@@ -1669,6 +1672,7 @@ impl MessagingUi {
 			hide_ignored_messages: self.hide_ignored_messages,
 			hide_chat_server_tags: self.hide_chat_server_tags,
 			spoiler_media_style: self.spoiler_media_style,
+			link_media: self.link_media,
 			startup_enabled: self.startup_enabled,
 			startup_minimized: self.startup_minimized,
 			startup_available: self.startup_available,
@@ -5696,6 +5700,7 @@ impl MessagingUi {
 	fn show_frame(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
+		folded_media::publish(ui.ctx(), self.link_media);
 		rtl::scope(
 			ui.ctx(),
 			state.generation,
@@ -6690,6 +6695,7 @@ impl MessagingUi {
 				self.timeline.hide_server_tags =
 					self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
 				self.timeline.spoiler_media_style = self.spoiler_media_style;
+				self.timeline.link_media = self.link_media;
 				self.timeline.compact_messages = self.reading_preferences.compact_messages;
 				self.timeline.double_click_reaction = self
 					.reading_preferences

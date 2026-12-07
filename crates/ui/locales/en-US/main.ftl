@@ -2372,6 +2372,14 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 # Context: chat_reading_settings
 reading-chat-reading-settings-blur-spoiler-media = Blur spoiler media
 reading-chat-reading-settings-blur-spoiler-media-description = Show spoilered images and videos as blurred previews instead of a reveal button.
+reading-chat-reading-settings-show-link-previews = Show link previews
+reading-chat-reading-settings-show-link-previews-description = Show cards for linked pages. When off, each link gets a row that loads its preview only when you open it.
+reading-chat-reading-settings-show-linked-media = Show media posted as links
+reading-chat-reading-settings-show-linked-media-description = Show images, GIFs, videos and audio posted as links. When off, nothing is downloaded until you open it.
+reading-chat-reading-settings-show-attachment-media = Show uploaded images and videos
+reading-chat-reading-settings-show-attachment-media-description = Show images and videos uploaded to Discord. When off, they appear as file cards and nothing is downloaded until you open them.
+folded-media-show-preview = Show preview
+folded-media-link-preview = Link preview
 reading-chat-reading-settings-hide-blocked-messages = Hide blocked users' messages
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages-description = Blocked users' messages fold into a "Blocked Messages" row by default. Turn this on to remove those rows entirely on this device. Messages stay on Discord, and unread/read state does not change.

@@ -363,6 +363,94 @@ fn gallery_len(embeds: &[Embed]) -> usize {
 		.count()
 }
 
+/// The position of each drawn embed group's first embed: one card or one gallery.
+fn group_starts(embeds: &[Embed]) -> impl Iterator<Item = usize> + '_ {
+	let mut index = 0;
+	std::iter::from_fn(move || {
+		(index < embeds.len()).then(|| {
+			let start = index;
+			index += gallery_len(&embeds[start..]);
+			start
+		})
+	})
+}
+
+/// Media posted as a link: the image, GIF, video or audio file is the content itself. Other
+/// embeds, including hosted players such as YouTube, preview a linked page.
+fn linked_media(embed: &Embed) -> bool {
+	inline_image(embed).is_some()
+		|| audio_link(embed).is_some()
+		|| (embed.kind == "video" && video_attachment(embed).is_some())
+}
+
+fn fold_kind(embed: &Embed) -> crate::folded_media::Kind {
+	if linked_media(embed) {
+		crate::folded_media::Kind::LinkedMedia
+	} else {
+		crate::folded_media::Kind::LinkPreview
+	}
+}
+
+/// Whether linked media of `message` is folded, so the links naming it stay in its text.
+pub(crate) fn linked_media_folded(ctx: &egui::Context, message: &Message) -> bool {
+	!message.embeds_suppressed
+		&& group_starts(&message.embeds).any(|index| {
+			linked_media(&message.embeds[index])
+				&& crate::folded_media::folded(
+					ctx,
+					crate::folded_media::Kind::LinkedMedia,
+					message.id,
+					crate::folded_media::Item::Embed(index),
+				)
+		})
+}
+
+/// A folded embed: what it names and where it leads, with the button that draws it. The link
+/// opens through the same confirmation as any other; nothing of the embed is downloaded.
+fn folded_row(ui: &mut egui::Ui, message: &Message, index: usize, opening: &mut Option<String>) {
+	let embed = &message.embeds[index];
+	let target = embed
+		.url
+		.as_deref()
+		.or_else(|| inline_image(embed).and_then(|media| media.url.as_deref()));
+	let host = target.and_then(crate::folded_media::host);
+	let named = |name: &str| !name.trim().is_empty();
+	let file = target
+		.and_then(|url| url.split(['?', '#']).next())
+		.filter(|path| host.is_some_and(|host| !path.ends_with(host)))
+		.and_then(|path| path.rsplit('/').next())
+		.filter(|name| named(name));
+	let label = embed
+		.title
+		.as_deref()
+		.filter(|title| named(title))
+		.or_else(|| {
+			[&embed.provider, &embed.author]
+				.into_iter()
+				.flatten()
+				.map(|author| author.name.as_str())
+				.find(|name| named(name))
+		})
+		.or(file.filter(|_| linked_media(embed)))
+		.or(host)
+		.map_or_else(
+			|| crate::i18n::translate("folded-media-link-preview"),
+			|label| label.chars().take(256).collect(),
+		);
+	ui.horizontal_wrapped(|ui| {
+		link(ui, &label, target, opening, false);
+		if let Some(host) = host.filter(|host| *host != label) {
+			ui.label(
+				RichText::new(host)
+					.small()
+					.color(crate::design::palette(ui).muted),
+			);
+		}
+		crate::folded_media::open_button(ui, message.id, crate::folded_media::Item::Embed(index));
+	});
+	ui.add_space(6.0);
+}
+
 fn gallery_rect(count: usize, index: usize, width: f32) -> egui::Rect {
 	let gap = 4.0_f32.min(width / 4.0);
 	if count >= 5 && width >= 300.0 {
@@ -903,6 +991,18 @@ pub fn show(
 		let group = &message.embeds[index..index + count];
 		let embed = &group[0];
 		if is_poll_result(embed) {
+			index += count;
+			continue;
+		}
+		if crate::folded_media::folded(
+			ui.ctx(),
+			fold_kind(embed),
+			message.id,
+			crate::folded_media::Item::Embed(index),
+		) {
+			ui.push_id(("embed", index), |ui| {
+				folded_row(ui, message, index, opening);
+			});
 			index += count;
 			continue;
 		}
