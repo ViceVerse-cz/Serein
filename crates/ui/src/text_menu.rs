@@ -125,11 +125,16 @@ pub(crate) fn show(
 	} else if response.secondary_clicked() || !egui::Popup::is_id_open(&ctx, popup) {
 		ctx.data_mut(|data| data.remove_temp::<egui::Pos2>(caret));
 	}
-	// Escape closes the menu and drops focus; give it back to the field.
-	if egui::Popup::is_id_open(&ctx, popup)
-		&& ctx.input(|input| input.key_pressed(egui::Key::Escape))
-	{
+	// Escape closes the menu and drops focus; give it back to the field. Menu and Escape in one
+	// frame open no menu, but egui has already dropped the focus too.
+	let escape = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+	if escape && egui::Popup::is_id_open(&ctx, popup) {
 		ctx.data_mut(|data| data.insert_temp(refocus_id(id), true));
+	} else if escape
+		&& ctx.input(menu_key_pressed)
+		&& ctx.memory(|memory| memory.had_focus_last_frame(id))
+	{
+		ctx.memory_mut(|memory| memory.request_focus(id));
 	}
 	let menu = egui::Popup::context_menu(response);
 	let menu = match ctx.data(|data| data.get_temp::<egui::Pos2>(caret)) {
@@ -171,6 +176,11 @@ pub(crate) fn show(
 				.cursor
 				.set_char_range(Some(CCursorRange::one(CCursor::new(caret))));
 			state.clone().store(&ctx, id);
+			refocus(ui);
+			return;
+		}
+		// A spelling row that closes the menu without an edit, such as Add to dictionary.
+		if ui.will_parent_close() {
 			refocus(ui);
 			return;
 		}

@@ -7608,8 +7608,8 @@ mod composer_tests {
 			);
 			assert!(state.reply.is_some(), "the menu took Escape");
 		}
-		ctx.memory_mut(|memory| memory.request_focus(composer));
-		frame(&mut view, &mut state, vec![]);
+		// The field kept its focus, so the next Escape is the reply's.
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
 		frame(&mut view, &mut state, key(egui::Key::Escape));
 		assert!(state.reply.is_none());
 		frame(&mut view, &mut state, vec![]);
@@ -8336,52 +8336,65 @@ mod composer_tests {
 				.count();
 		}
 		assert_eq!(red, 1, "one squiggle under \"helo\"");
-		// The Menu key corrects the word at the caret: its first suggestion takes focus.
+		// The Menu key corrects the word at the caret: its first suggestion takes focus. A
+		// word with no suggestion focuses Add to dictionary, which hands focus back too.
 		let composer = ctx
 			.memory(|memory| memory.focused())
 			.expect("composer focused");
-		let mut editor = egui::TextEdit::load_state(&ctx, composer).unwrap();
-		editor
-			.cursor
-			.set_char_range(Some(egui::text::CCursorRange::one(
-				egui::text::CCursor::new(2),
-			)));
-		editor.store(&ctx, composer);
-		for key in [
-			Some(egui::Key::Menu),
-			None,
-			Some(egui::Key::Enter),
-			None,
-			None,
+		for (draft, caret, expected) in [
+			("helo world ", 2, "hello world "),
+			("hello qxzv ", 8, "hello qxzv "),
 		] {
-			let events = key
-				.into_iter()
-				.flat_map(|key| {
-					[true, false].map(|pressed| egui::Event::Key {
-						key,
-						physical_key: None,
-						pressed,
-						repeat: false,
-						modifiers: Default::default(),
+			state.drafts.insert(Id(10), draft.into());
+			let mut editor = egui::TextEdit::load_state(&ctx, composer).unwrap();
+			editor
+				.cursor
+				.set_char_range(Some(egui::text::CCursorRange::one(
+					egui::text::CCursor::new(caret),
+				)));
+			editor.store(&ctx, composer);
+			for key in [
+				Some(egui::Key::Menu),
+				None,
+				Some(egui::Key::Enter),
+				None,
+				None,
+			] {
+				let events = key
+					.into_iter()
+					.flat_map(|key| {
+						[true, false].map(|pressed| egui::Event::Key {
+							key,
+							physical_key: None,
+							pressed,
+							repeat: false,
+							modifiers: Default::default(),
+						})
 					})
-				})
-				.collect();
-			let mut output = ctx.run_ui(
-				egui::RawInput {
-					events,
-					focused: true,
-					..Default::default()
-				},
-				|ui| {
-					view.composer(ui, &mut state, Id(10), &ctx, &mut vec![]);
-				},
+					.collect();
+				let mut output = ctx.run_ui(
+					egui::RawInput {
+						events,
+						focused: true,
+						..Default::default()
+					},
+					|ui| {
+						view.composer(ui, &mut state, Id(10), &ctx, &mut vec![]);
+					},
+				);
+				output.textures_delta.clear();
+			}
+			assert_eq!(
+				state.drafts.get(&Id(10)).map(String::as_str),
+				Some(expected)
 			);
-			output.textures_delta.clear();
+			assert_eq!(
+				ctx.memory(|memory| memory.focused()),
+				Some(composer),
+				"{draft}"
+			);
 		}
-		assert_eq!(
-			state.drafts.get(&Id(10)).map(String::as_str),
-			Some("hello world ")
-		);
+		assert!(view.spelling.misspelled("qxzv", None).is_empty());
 		// Logging out keeps the device's spelling settings and dictionaries.
 		view.clear();
 		assert_eq!(view.spelling.misspelled("helo world ", None).len(), 1);

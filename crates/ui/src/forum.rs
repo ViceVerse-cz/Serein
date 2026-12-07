@@ -2816,8 +2816,8 @@ mod tests {
 		forum.start_draft("Roadmap ideas".into());
 		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 		assert!(commands.is_empty(), "rendering never posts by itself");
-		// Escape closes a title menu opened from the keyboard and keeps the draft, also when
-		// both keys land in one frame, as during a stall.
+		// Escape closes a title menu opened from the keyboard and keeps the draft and the
+		// title's focus, also when both keys land in one frame, as during a stall.
 		let press = |key| egui::Event::Key {
 			key,
 			physical_key: None,
@@ -2834,8 +2834,10 @@ mod tests {
 			for events in frames {
 				render(&mut forum, &mut state, &mut commands, &mut scratch, events);
 			}
+			render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 			assert!(!egui::Popup::is_any_open(&ctx));
 			assert!(forum.draft.is_some(), "the menu took Escape");
+			assert_eq!(ctx.memory(|memory| memory.focused()), Some(title_id()));
 		}
 		// An image without text is still a post; Discord accepts an empty starter body.
 		let draft = forum.draft.as_ref().expect("composer stays open");
