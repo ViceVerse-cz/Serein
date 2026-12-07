@@ -184,6 +184,55 @@ fn click(
 }
 
 #[test]
+fn server_list_shortcut_works_while_typing_and_keeps_the_saved_width() {
+	let ctx = egui::Context::default();
+	let mut state = state();
+	let mut view = MessagingUi::default();
+	let toggle = key(
+		egui::Key::S,
+		egui::Modifiers {
+			shift: !cfg!(target_os = "macos"),
+			alt: cfg!(target_os = "macos"),
+			..primary()
+		},
+	);
+	// Hiding the rail widens the list by the rail's width, but the saved width stays the same.
+	for saved in [240, 190] {
+		view.reading_preferences.sidebar_width = saved;
+		for _ in 0..3 {
+			frame(&ctx, &mut view, &mut state, vec![], false, false);
+		}
+		frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![egui::Event::Text("Draft".into())],
+			false,
+			false,
+		);
+		for hidden in [true, false] {
+			frame(
+				&ctx,
+				&mut view,
+				&mut state,
+				vec![toggle.clone()],
+				false,
+				false,
+			);
+			assert_eq!(view.hide_server_list, hidden);
+			for _ in 0..3 {
+				frame(&ctx, &mut view, &mut state, vec![], false, false);
+			}
+			assert_eq!(
+				view.reading_preferences.sidebar_width, saved,
+				"showing or hiding the rail never rewrites the saved width"
+			);
+		}
+		assert_eq!(state.drafts.remove(&Id(10)).as_deref(), Some("Draft"));
+	}
+}
+
+#[test]
 fn conversation_search_shortcut_focuses_from_composer_and_preserves_results() {
 	let ctx = egui::Context::default();
 	let mut state = state();

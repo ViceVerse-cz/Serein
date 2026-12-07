@@ -403,7 +403,7 @@ categories-paint-shelf-rule-media-loaded-posts = Medien · geladene Beiträge
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Server-Sprachkanal
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Bühnenkanal · nicht implementiert
+categories-paint-shelf-rule-stage-channel = Bühnenkanal
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Textkanal
 # Context: paint_shelf_rule
@@ -2340,7 +2340,7 @@ reading-chat-reading-settings-compact-message-spacing = Kompakter Nachrichtenabs
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Kleinere Abstände zwischen Nachrichtengruppen zeigen mehr Nachrichten auf dem Bildschirm.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Sichtbare Chat-GIFs werden automatisch abgespielt.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Sichtbare Chat-GIFs werden automatisch abgespielt. Wenn das aus ist, spielt ein GIF, solange Sie mit der Maus darauf zeigen oder es öffnen.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Breite der Kanal- und Konversationsliste in breiten Fenstern.
 # Context: layout_settings
@@ -2351,6 +2351,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Die Mitgl
 reading-layout-settings-layout = Layout
 # Context: layout_settings
 reading-layout-settings-reset-layout = Layout zurücksetzen
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Die Spalte mit Server-Symbolen links neben der Kanalliste. Das Tastenkürzel „Serverliste umschalten“ schaltet sie ebenfalls.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Serverliste anzeigen
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Personen auf Servern anzeigen
 # Context: layout_settings
@@ -2401,6 +2405,8 @@ screen-show-cancel = Stornieren
 screen-show-choose-what-people-in-this-call-can-see = Wählen Sie aus, was die Teilnehmer dieses Anrufs sehen können.
 # Context: show
 screen-show-share-screen = Bildschirm teilen
+screen-live-stream-settings = Stream-Einstellungen
+screen-live-apply = Anwenden
 # Context: show
 screen-show-share-your-screen = Teilen Sie Ihren Bildschirm
 # Context: source_list
@@ -5401,3 +5407,63 @@ timeline-folded-messages-hide =
         [one] Nachricht ausblenden
        *[other] Nachrichten ausblenden
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = LIVE
+# Context: stage
+stage-no-active-instance = Kein aktives Bühnenthema
+# Context: stage
+stage-topic-placeholder = Worum geht es auf dieser Bühne?
+# Context: stage
+stage-start = Bühne starten
+# Context: stage
+stage-edit-topic = Thema bearbeiten
+# Context: stage
+stage-save-topic = Speichern
+# Context: stage
+stage-end = Bühne beenden
+# Context: stage
+stage-confirm-end = Beenden bestätigen
+# Context: stage
+stage-cancel = Abbrechen
+# Context: stage
+stage-join = Bühne beitreten
+# Context: stage
+stage-join-hint = Zum Zuhören beitreten. Heben Sie die Hand, um um das Wort zu bitten.
+# Context: stage
+stage-speakers-count = Redner · { $count }
+# Context: stage
+stage-requests-count = Wortmeldungen · { $count }
+# Context: stage
+stage-audience-count = Publikum · { $count }
+# Context: stage
+stage-no-speakers = Noch keine Redner auf der Bühne
+# Context: stage
+stage-no-audience = Noch keine Zuhörer im Publikum
+# Context: stage
+stage-raise-hand = Hand heben
+# Context: stage
+stage-lower-hand = Hand senken
+# Context: stage
+stage-speak-on-stage = Auf der Bühne sprechen
+# Context: stage
+stage-move-to-audience = Ins Publikum verschieben
+# Context: stage
+stage-invite-to-speak = Zum Sprechen einladen
+# Context: stage
+stage-dismiss-request = Ablehnen
+# Context: stage
+stage-leave-quietly = Leise verlassen
+# Context: stage
+stage-requested-badge = Hand gehoben
+# Context: stage
+stage-view-channel = Bühnenkanal anzeigen
+# Context: stage
+stage-invited-badge = Zum Sprechen eingeladen
+# Context: stage
+stage-accept-invite = Annehmen und sprechen
+# Context: stage
+stage-decline-invite = Ablehnen
+# Context: stage
+stage-audience-more = +{ $count } weitere

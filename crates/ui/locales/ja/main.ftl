@@ -392,7 +392,7 @@ categories-paint-shelf-rule-media-loaded-posts = メディア · 読み込まれ
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = サーバー音声チャネル
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = ステージチャンネル・未実装
+categories-paint-shelf-rule-stage-channel = ステージチャンネル
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = テキストチャンネル
 # Context: paint_shelf_rule
@@ -2270,7 +2270,7 @@ reading-chat-reading-settings-compact-message-spacing = メッセージの間隔
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = メッセージグループ間の間隔を狭めて、より多くのメッセージを表示します。
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = 表示されるチャット GIF は自動的に再生されます。
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = 表示されるチャット GIF は自動的に再生されます。オフの場合は、GIF にカーソルを合わせるか開いたときに再生されます。
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = ワイド ウィンドウでのチャネルと会話リストの幅。
 # Context: layout_settings
@@ -2281,6 +2281,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = ウィン
 reading-layout-settings-layout = レイアウト
 # Context: layout_settings
 reading-layout-settings-reset-layout = レイアウトをリセットする
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = チャンネルリストの左にあるサーバーアイコンの列です。「サーバーリストの切り替え」ショートカットでも切り替えられます。
+# Context: layout_settings
+reading-layout-settings-show-server-list = サーバーリストを表示
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = サーバーでメンバーを表示
 # Context: layout_settings
@@ -2331,6 +2335,8 @@ screen-show-cancel = キャンセル
 screen-show-choose-what-people-in-this-call-can-see = この通話に参加している人に表示できる内容を選択します。
 # Context: show
 screen-show-share-screen = 画面共有
+screen-live-stream-settings = 配信設定
+screen-live-apply = 適用
 # Context: show
 screen-show-share-your-screen = 画面を共有する
 # Context: source_list
@@ -5380,3 +5386,63 @@ native-login-about-risk = Sereinのような非公式クライアントの利用
 native-login-about-storage = メッセージや下書きはこのデバイスにキャッシュされます。ログイン情報はOSの資格情報ストアに保存されます。
 native-login-web-detail = Discordのログインページを一時ウィンドウで開きます。セキュリティキーやパスキーを利用する場合に必要です。
 native-login-web-open = Discordのログインページを開く
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = ライブ
+# Context: stage
+stage-no-active-instance = アクティブなステージトピックがありません
+# Context: stage
+stage-topic-placeholder = このステージのトピックは？
+# Context: stage
+stage-start = ステージを開始
+# Context: stage
+stage-edit-topic = トピックを編集
+# Context: stage
+stage-save-topic = 保存
+# Context: stage
+stage-end = ステージを終了
+# Context: stage
+stage-confirm-end = 終了を確認
+# Context: stage
+stage-cancel = キャンセル
+# Context: stage
+stage-join = ステージに参加
+# Context: stage
+stage-join-hint = リスナーとして参加します。発言するには挙手してください。
+# Context: stage
+stage-speakers-count = スピーカー · { $count }
+# Context: stage
+stage-requests-count = 発言リクエスト · { $count }
+# Context: stage
+stage-audience-count = オーディエンス · { $count }
+# Context: stage
+stage-no-speakers = まだスピーカーはいません
+# Context: stage
+stage-no-audience = まだリスナーはいません
+# Context: stage
+stage-raise-hand = 挙手する
+# Context: stage
+stage-lower-hand = 手を下ろす
+# Context: stage
+stage-speak-on-stage = ステージで話す
+# Context: stage
+stage-move-to-audience = オーディエンスへ移動
+# Context: stage
+stage-invite-to-speak = スピーカーに招待
+# Context: stage
+stage-dismiss-request = 却下
+# Context: stage
+stage-leave-quietly = 静かに退出
+# Context: stage
+stage-requested-badge = 挙手中
+# Context: stage
+stage-view-channel = ステージチャンネルを表示
+# Context: stage
+stage-invited-badge = 発言に招待されました
+# Context: stage
+stage-accept-invite = 承認して発言
+# Context: stage
+stage-decline-invite = 辞退
+# Context: stage
+stage-audience-more = 他 { $count } 人

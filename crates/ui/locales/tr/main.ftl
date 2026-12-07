@@ -404,7 +404,7 @@ categories-paint-shelf-rule-media-loaded-posts = Medya · yüklenen gönderiler
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Sunucu ses kanalı
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Sahne kanalı · uygulanmadı
+categories-paint-shelf-rule-stage-channel = Sahne kanalı
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Metin kanalı
 # Context: paint_shelf_rule
@@ -2341,7 +2341,7 @@ reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Mesaj grupları arasındaki daha dar boşluklar ekrana daha fazla mesaj sığdırır.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Görünür sohbet GIF'leri otomatik olarak oynatılır.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Görünür sohbet GIF'leri otomatik olarak oynatılır. Kapalıyken bir GIF, imleci üzerine getirdiğinizde veya açtığınızda oynatılır.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Geniş pencerelerde kanal ve konuşma listesi genişliği.
 # Context: layout_settings
@@ -2352,6 +2352,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Pencere y
 reading-layout-settings-layout = Düzen
 # Context: layout_settings
 reading-layout-settings-reset-layout = Düzeni sıfırla
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Kanal listesinin solundaki sunucu simgeleri sütunu. Sunucu Listesini Aç/Kapat kısayolu da bunu değiştirir.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Sunucu listesini göster
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Sunucularda kişileri göster
 # Context: layout_settings
@@ -2402,6 +2406,8 @@ screen-show-cancel = İptal etmek
 screen-show-choose-what-people-in-this-call-can-see = Bu görüşmedeki kişilerin neler görebileceğini seçin.
 # Context: show
 screen-show-share-screen = Ekranı Paylaş
+screen-live-stream-settings = Yayın Ayarları
+screen-live-apply = Uygula
 # Context: show
 screen-show-share-your-screen = Ekranınızı paylaşın
 # Context: source_list
@@ -5379,3 +5385,63 @@ timeline-folded-messages-hide =
         [one] Mesajı gizle
        *[other] Mesajları gizle
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = CANLI
+# Context: stage
+stage-no-active-instance = Etkin sahne konusu yok
+# Context: stage
+stage-topic-placeholder = Bu sahne ne hakkında?
+# Context: stage
+stage-start = Sahneyi başlat
+# Context: stage
+stage-edit-topic = Konuyu düzenle
+# Context: stage
+stage-save-topic = Kaydet
+# Context: stage
+stage-end = Sahneyi sonlandır
+# Context: stage
+stage-confirm-end = Sonlandırmayı onayla
+# Context: stage
+stage-cancel = İptal
+# Context: stage
+stage-join = Sahneye katıl
+# Context: stage
+stage-join-hint = Dinlemek için katıl. Konuşma isteği göndermek için el kaldır.
+# Context: stage
+stage-speakers-count = Konuşmacılar · { $count }
+# Context: stage
+stage-requests-count = Konuşma istekleri · { $count }
+# Context: stage
+stage-audience-count = Dinleyiciler · { $count }
+# Context: stage
+stage-no-speakers = Henüz sahnede konuşmacı yok
+# Context: stage
+stage-no-audience = Henüz dinleyici yok
+# Context: stage
+stage-raise-hand = El kaldır
+# Context: stage
+stage-lower-hand = Eli indir
+# Context: stage
+stage-speak-on-stage = Sahnede konuş
+# Context: stage
+stage-move-to-audience = Dinleyicilere taşı
+# Context: stage
+stage-invite-to-speak = Konuşmaya davet et
+# Context: stage
+stage-dismiss-request = Reddet
+# Context: stage
+stage-leave-quietly = Sessizce ayrıl
+# Context: stage
+stage-requested-badge = El kaldırıldı
+# Context: stage
+stage-view-channel = Sahne kanalını görüntüle
+# Context: stage
+stage-invited-badge = Konuşmaya davet edildi
+# Context: stage
+stage-accept-invite = Kabul Et ve Konuş
+# Context: stage
+stage-decline-invite = Reddet
+# Context: stage
+stage-audience-more = +{ $count } kişi daha

@@ -1994,6 +1994,8 @@ impl SearchUi {
 												&mut self.channel_reference,
 												media.download,
 												media.audio,
+												// Link-embed videos keep their browser link in results.
+												None,
 												profile,
 												state,
 												crate::design::MessageCardSurface::Opaque,

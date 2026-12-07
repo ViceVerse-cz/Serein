@@ -403,7 +403,7 @@ categories-paint-shelf-rule-media-loaded-posts = Médias · messages chargés
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Canal vocal du serveur
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Canal de scène · non implémenté
+categories-paint-shelf-rule-stage-channel = Canal de scène
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Canal de texte
 # Context: paint_shelf_rule
@@ -2340,7 +2340,7 @@ reading-chat-reading-settings-compact-message-spacing = Espacement compact des m
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Des écarts réduits entre les groupes de messages affichent plus de messages à l'écran.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Les GIF de chat visibles sont lus automatiquement.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Les GIF de chat visibles sont lus automatiquement. Si c'est désactivé, un GIF est lu quand vous le survolez ou l'ouvrez.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Largeur de la liste des chaînes et des conversations dans de larges fenêtres.
 # Context: layout_settings
@@ -2351,6 +2351,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Garde la 
 reading-layout-settings-layout = Mise en page
 # Context: layout_settings
 reading-layout-settings-reset-layout = Réinitialiser la mise en page
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = La colonne d'icônes de serveurs à gauche de la liste des salons. Le raccourci Afficher/masquer la liste des serveurs la bascule aussi.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Afficher la liste des serveurs
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Afficher les personnes sur les serveurs
 # Context: layout_settings
@@ -2401,6 +2405,8 @@ screen-show-cancel = Annuler
 screen-show-choose-what-people-in-this-call-can-see = Choisissez ce que les personnes participant à cet appel peuvent voir.
 # Context: show
 screen-show-share-screen = Partager l'écran
+screen-live-stream-settings = Paramètres du stream
+screen-live-apply = Appliquer
 # Context: show
 screen-show-share-your-screen = Partagez votre écran
 # Context: source_list
@@ -5401,3 +5407,63 @@ timeline-folded-messages-hide =
         [one] Masquer le message
        *[other] Masquer les messages
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = EN DIRECT
+# Context: stage
+stage-no-active-instance = Aucun sujet de scène actif
+# Context: stage
+stage-topic-placeholder = Quel est le sujet de cette scène ?
+# Context: stage
+stage-start = Démarrer la scène
+# Context: stage
+stage-edit-topic = Modifier le sujet
+# Context: stage
+stage-save-topic = Enregistrer
+# Context: stage
+stage-end = Terminer la scène
+# Context: stage
+stage-confirm-end = Confirmer la fin
+# Context: stage
+stage-cancel = Annuler
+# Context: stage
+stage-join = Rejoindre la scène
+# Context: stage
+stage-join-hint = Rejoignez la scène pour écouter. Levez la main pour demander la parole.
+# Context: stage
+stage-speakers-count = Intervenants · { $count }
+# Context: stage
+stage-requests-count = Demandes de parole · { $count }
+# Context: stage
+stage-audience-count = Public · { $count }
+# Context: stage
+stage-no-speakers = Aucun intervenant sur scène pour l'instant
+# Context: stage
+stage-no-audience = Aucun auditeur dans le public pour l'instant
+# Context: stage
+stage-raise-hand = Lever la main
+# Context: stage
+stage-lower-hand = Baisser la main
+# Context: stage
+stage-speak-on-stage = Parler sur scène
+# Context: stage
+stage-move-to-audience = Déplacer dans le public
+# Context: stage
+stage-invite-to-speak = Inviter à parler
+# Context: stage
+stage-dismiss-request = Ignorer
+# Context: stage
+stage-leave-quietly = Quitter discrètement
+# Context: stage
+stage-requested-badge = Main levée
+# Context: stage
+stage-view-channel = Afficher le canal de scène
+# Context: stage
+stage-invited-badge = Invité à parler
+# Context: stage
+stage-accept-invite = Accepter et parler
+# Context: stage
+stage-decline-invite = Refuser
+# Context: stage
+stage-audience-more = +{ $count } autres

@@ -2649,6 +2649,7 @@ impl TimelineView {
 			// Runs before the timeline lays out, so the tweak is read directly.
 			let hide_blocked =
 				crate::interface_tweaks::on(ctx, extensions::InterfaceTweak::HiddenBlockedMessages);
+			let origin = self.video.origin;
 			let current = self
 				.video
 				.active
@@ -2669,20 +2670,8 @@ impl TimelineView {
 								&& !(hide_blocked
 									&& state.user_blocked(message.author.id) == Some(true))
 								&& message.channel == *channel
-								&& message.attachments.contains(attachment)
-								&& (self.component_viewing
-									== Some((
-										message.id,
-										egui::Id::unique((
-											&message.components,
-											&message.attachments,
-										))
-										.value(),
-									))
-									|| !crate::embeds::attachment_spoiler(attachment)
-									|| self.revealed.get(id).is_some_and(|reveal| {
-										reveal.media && reveal.matches(message)
-									}))
+								&& crate::video::holds(message, attachment, origin)
+								&& self.fullscreen_consent(message, attachment, origin)
 						})
 						.map(|message| (message, attachment.clone()))
 				});
@@ -2701,6 +2690,32 @@ impl TimelineView {
 			}
 		}
 		false
+	}
+
+	/// Whether the card still shows the fullscreen stage's media: revealed, or not a spoiler. An
+	/// embed's file name comes from its link, not a Discord spoiler, so an embed stage follows its
+	/// card's spoiler-marked text and the file-name rule stays with attachments.
+	fn fullscreen_consent(
+		&self,
+		message: &Message,
+		attachment: &model::Attachment,
+		origin: crate::video::VideoOrigin,
+	) -> bool {
+		self.revealed
+			.get(&message.id)
+			.is_some_and(|reveal| reveal.media && reveal.matches(message))
+			|| match origin {
+				crate::video::VideoOrigin::Embed => !crate::embeds::has_embed_spoilers(message),
+				crate::video::VideoOrigin::Attachment => {
+					!crate::embeds::attachment_spoiler(attachment)
+						|| self.component_viewing
+							== Some((
+								message.id,
+								egui::Id::unique((&message.components, &message.attachments))
+									.value(),
+							))
+				}
+			}
 	}
 
 	/// Fixture-only: open the media viewer on one attachment.
@@ -4718,6 +4733,7 @@ impl TimelineView {
 													&mut self.channel_reference,
 													&mut self.download,
 													&mut self.audio,
+													Some(&mut self.video),
 													profile,
 													state,
 													crate::design::MessageCardSurface::Conversation,
@@ -11653,6 +11669,7 @@ mod tests {
 					&mut None,
 					&mut crate::attachments::DownloadUi::default(),
 					&mut crate::audio::AudioUi::default(),
+					None,
 					&mut profile,
 					&State {
 						demo: true,
