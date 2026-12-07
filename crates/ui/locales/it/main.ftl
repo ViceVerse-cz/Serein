@@ -5247,7 +5247,7 @@ settings-local-api-enable-description = Le app di questo computer che hanno la t
 # Context: local_api_settings
 settings-local-api-control = Consenti alle app di controllare la voce
 # Context: local_api_settings
-settings-local-api-control-description = Le app collegate possono anche silenziarti o escluderti l'audio, annullare entrambe le cose e cambiare il volume e il silenziamento locale di ogni persona su questo dispositivo. Togliere il silenziamento durante una chiamata riattiva il tuo microfono.
+settings-local-api-control-description = Le app collegate possono anche silenziarti o escluderti l'audio, annullare entrambe le cose e cambiare il volume e il silenziamento locale di ogni persona su questo dispositivo. Togliere il silenziamento durante una chiamata può riattivare il tuo microfono.
 # Context: local_api_settings
 settings-local-api-starting = Avvio…
 # Context: local_api_settings

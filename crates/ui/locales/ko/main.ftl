@@ -5176,7 +5176,7 @@ settings-local-api-enable-description = 액세스 키를 가진 이 컴퓨터의
 # Context: local_api_settings
 settings-local-api-control = 앱의 음성 제어 허용
 # Context: local_api_settings
-settings-local-api-control-description = 연결된 앱이 나를 음소거하거나 듣기 차단하고 이를 해제할 수 있으며, 이 기기에서 각 참가자의 음량과 로컬 음소거도 변경할 수 있습니다. 통화 중에 음소거를 해제하면 마이크가 켜집니다.
+settings-local-api-control-description = 연결된 앱이 나를 음소거하거나 듣기 차단하고 이를 해제할 수 있으며, 이 기기에서 각 참가자의 음량과 로컬 음소거도 변경할 수 있습니다. 통화 중에 음소거를 해제하면 마이크가 켜질 수 있습니다.
 # Context: local_api_settings
 settings-local-api-starting = 시작하는 중…
 # Context: local_api_settings

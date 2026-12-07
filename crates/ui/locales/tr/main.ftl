@@ -5233,7 +5233,7 @@ settings-local-api-enable-description = Bu bilgisayarda erişim anahtarınıza s
 # Context: local_api_settings
 settings-local-api-control = Uygulamaların sesi kontrol etmesine izin ver
 # Context: local_api_settings
-settings-local-api-control-description = Bağlı uygulamalar ayrıca sizi susturabilir veya sağırlaştırabilir, bunları geri alabilir ve bu cihazda her kişinin ses düzeyini ve yerel susturmasını değiştirebilir. Arama sırasında susturmayı kaldırmak mikrofonunuzu açar.
+settings-local-api-control-description = Bağlı uygulamalar ayrıca sizi susturabilir veya sağırlaştırabilir, bunları geri alabilir ve bu cihazda her kişinin ses düzeyini ve yerel susturmasını değiştirebilir. Arama sırasında susturmayı kaldırmak mikrofonunuzu açabilir.
 # Context: local_api_settings
 settings-local-api-starting = Başlatılıyor…
 # Context: local_api_settings

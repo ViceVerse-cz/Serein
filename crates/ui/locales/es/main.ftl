@@ -5250,7 +5250,7 @@ settings-local-api-enable-description = Las apps de este equipo que tengan su cl
 # Context: local_api_settings
 settings-local-api-control = Permitir que las apps controlen la voz
 # Context: local_api_settings
-settings-local-api-control-description = Las apps conectadas también pueden silenciarle o ensordecerle, deshacer ambas cosas y cambiar el volumen y el silencio local de cada persona en este dispositivo. Quitar el silencio durante una llamada activa su micrófono.
+settings-local-api-control-description = Las apps conectadas también pueden silenciarle o ensordecerle, deshacer ambas cosas y cambiar el volumen y el silencio local de cada persona en este dispositivo. Quitar el silencio durante una llamada puede activar su micrófono.
 # Context: local_api_settings
 settings-local-api-starting = Iniciando…
 # Context: local_api_settings

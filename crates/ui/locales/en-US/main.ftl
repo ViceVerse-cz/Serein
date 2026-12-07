@@ -5318,7 +5318,7 @@ settings-local-api-enable-description = Apps on this computer that hold your acc
 # Context: local_api_settings
 settings-local-api-control = Allow apps to control voice
 # Context: local_api_settings
-settings-local-api-control-description = Connected apps can also mute, unmute, deafen and undeafen you, and change each person's volume and local mute on this device. Unmuting in a call turns your microphone on.
+settings-local-api-control-description = Connected apps can also mute, unmute, deafen and undeafen you, and change each person's volume and local mute on this device. Unmuting in a call can turn your microphone on.
 # Context: local_api_settings
 settings-local-api-starting = Starting…
 # Context: local_api_settings

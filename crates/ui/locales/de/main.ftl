@@ -5247,7 +5247,7 @@ settings-local-api-enable-description = Apps auf diesem Computer, die Ihren Zugr
 # Context: local_api_settings
 settings-local-api-control = Apps dürfen die Sprache steuern
 # Context: local_api_settings
-settings-local-api-control-description = Verbundene Apps können Sie außerdem stumm- oder taubschalten, beides wieder aufheben und die Lautstärke sowie die lokale Stummschaltung jeder Person auf diesem Gerät ändern. Das Aufheben der Stummschaltung in einem Anruf schaltet Ihr Mikrofon ein.
+settings-local-api-control-description = Verbundene Apps können Sie außerdem stumm- oder taubschalten, beides wieder aufheben und die Lautstärke sowie die lokale Stummschaltung jeder Person auf diesem Gerät ändern. Das Aufheben der Stummschaltung in einem Anruf kann Ihr Mikrofon einschalten.
 # Context: local_api_settings
 settings-local-api-starting = Wird gestartet …
 # Context: local_api_settings

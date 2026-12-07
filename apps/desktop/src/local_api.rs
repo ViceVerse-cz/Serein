@@ -108,23 +108,26 @@ fn optional_id(id: u64) -> Option<String> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Scope {
 	generation: u64,
-	/// The active call's request number and channel; `None` while not in a call. Being
-	/// moved to another channel keeps the request number, so both are needed.
-	call: Option<(u64, u64)>,
+	/// The active call's request number, channel and Discord's moves so far; `None` while
+	/// not in a call. Being moved keeps the request number, and a move back gives the first
+	/// channel again, so the move count is needed too.
+	call: Option<(u64, u64, u64)>,
 }
 
 impl Scope {
 	fn of(state: &State) -> Self {
 		Self {
 			generation: state.generation,
-			call: active_call(state).map(|call| (call.request, call.channel.0)),
+			call: active_call(state).map(|call| (call.request, call.channel.0, state.voice.moves)),
 		}
 	}
 
 	/// What a client echoes. It only has to differ whenever the scope does.
 	fn token(&self) -> String {
 		match self.call {
-			Some((request, channel)) => format!("{:x}.{request:x}.{channel:x}", self.generation),
+			Some((request, channel, moves)) => {
+				format!("{:x}.{request:x}.{channel:x}.{moves:x}", self.generation)
+			}
 			None => format!("{:x}", self.generation),
 		}
 	}
@@ -1879,7 +1882,7 @@ mod tests {
 		let mut client = rig.signed_in().await;
 		let seen = Scope {
 			generation: 3,
-			call: Some((1, 50)),
+			call: Some((1, 50, 0)),
 		};
 		// Echoes the scope of the room the client saw, unless the request names one itself.
 		let mut ask = async |method: &str, mut params: Value| {
@@ -1944,7 +1947,7 @@ mod tests {
 		// the new room, but a client that asked while still looking at the old one is not
 		// unmuting the owner there.
 		let mut moved = allowed;
-		(moved.channel_id, moved.scope.call) = (51, Some((1, 51)));
+		(moved.channel_id, moved.scope.call) = (51, Some((1, 51, 1)));
 		let there = moved.scope.token();
 		rig.snapshots.send_replace(Arc::new(moved));
 		assert_eq!(
@@ -2079,18 +2082,26 @@ mod tests {
 		state.voice.active.as_mut().unwrap().request = 1;
 		assert!(unmute.still_applies(&state));
 
-		// Being moved to another room keeps the call's request number. It is still not the
-		// room the client saw.
-		state.voice.active.as_mut().unwrap().channel = Id(51);
-		assert!(!unmute.still_applies(&state));
-		state.voice.active.as_mut().unwrap().channel = Id(50);
-		assert!(unmute.still_applies(&state));
-
 		// Neither is another session, nor no call at all.
 		state.generation += 1;
 		assert!(!unmute.still_applies(&state));
 		state.generation -= 1;
-		state.voice.active = None;
+		let call = state.voice.active.take();
+		assert!(!unmute.still_applies(&state));
+		state.voice.active = call;
+		assert!(unmute.still_applies(&state));
+
+		// Being moved to another room keeps the call's request number. It is still not the
+		// room the client saw, and nor is that room after a move back to it.
+		let moved = |from, channel| client_core::voice::Event::Moved {
+			from: Id(from),
+			channel: Id(channel),
+			request: 1,
+		};
+		state.apply_voice(moved(50, 51));
+		assert!(!unmute.still_applies(&state));
+		state.apply_voice(moved(51, 50));
+		assert_eq!(state.voice.active.as_ref().unwrap().channel, Id(50));
 		assert!(!unmute.still_applies(&state));
 	}
 

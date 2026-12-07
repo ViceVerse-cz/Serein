@@ -5247,7 +5247,7 @@ settings-local-api-enable-description = Les applications de cet ordinateur qui d
 # Context: local_api_settings
 settings-local-api-control = Autoriser les applications à contrôler la voix
 # Context: local_api_settings
-settings-local-api-control-description = Les applications connectées peuvent aussi vous rendre muet ou sourd, annuler l'un et l'autre, et modifier le volume et la sourdine locale de chaque personne sur cet appareil. Annuler la mise en sourdine pendant un appel réactive votre micro.
+settings-local-api-control-description = Les applications connectées peuvent aussi vous rendre muet ou sourd, annuler l'un et l'autre, et modifier le volume et la sourdine locale de chaque personne sur cet appareil. Annuler la mise en sourdine pendant un appel peut réactiver votre micro.
 # Context: local_api_settings
 settings-local-api-starting = Démarrage…
 # Context: local_api_settings

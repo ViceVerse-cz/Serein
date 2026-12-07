@@ -5533,7 +5533,7 @@ settings-local-api-enable-description = Các ứng dụng trên máy tính này 
 # Context: local_api_settings
 settings-local-api-control = Cho phép ứng dụng điều khiển thoại
 # Context: local_api_settings
-settings-local-api-control-description = Các ứng dụng đã kết nối cũng có thể tắt hoặc bật lại tiếng và tắt hoặc bật lại nghe của bạn, đồng thời thay đổi âm lượng cũng như trạng thái tắt tiếng cục bộ của từng người trên thiết bị này. Bật lại tiếng trong cuộc gọi sẽ mở micrô của bạn.
+settings-local-api-control-description = Các ứng dụng đã kết nối cũng có thể tắt hoặc bật lại tiếng và tắt hoặc bật lại nghe của bạn, đồng thời thay đổi âm lượng cũng như trạng thái tắt tiếng cục bộ của từng người trên thiết bị này. Bật lại tiếng trong cuộc gọi có thể mở micrô của bạn.
 # Context: local_api_settings
 settings-local-api-starting = Đang khởi động…
 # Context: local_api_settings

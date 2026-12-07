@@ -5260,7 +5260,7 @@ settings-local-api-enable-description = 这台电脑上持有访问密钥的应�
 # Context: local_api_settings
 settings-local-api-control = 允许应用控制语音
 # Context: local_api_settings
-settings-local-api-control-description = 已连接的应用还可以将你静音或拒听，也可以取消静音或拒听，并更改这台设备上每个人的音量和本地静音。在通话中取消静音会打开你的麦克风。
+settings-local-api-control-description = 已连接的应用还可以将你静音或拒听，也可以取消静音或拒听，并更改这台设备上每个人的音量和本地静音。在通话中取消静音可能会打开你的麦克风。
 # Context: local_api_settings
 settings-local-api-starting = 正在启动…
 # Context: local_api_settings

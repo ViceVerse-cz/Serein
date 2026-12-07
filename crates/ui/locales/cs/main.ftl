@@ -5256,7 +5256,7 @@ settings-local-api-enable-description = Aplikace na tomto počítači, které ma
 # Context: local_api_settings
 settings-local-api-control = Povolit aplikacím ovládat hlas
 # Context: local_api_settings
-settings-local-api-control-description = Připojené aplikace vás také mohou ztlumit nebo vám vypnout zvuk, obojí zase zrušit, a měnit hlasitost a místní ztlumení každé osoby na tomto zařízení. Zrušení ztlumení během hovoru zapne váš mikrofon.
+settings-local-api-control-description = Připojené aplikace vás také mohou ztlumit nebo vám vypnout zvuk, obojí zase zrušit, a měnit hlasitost a místní ztlumení každé osoby na tomto zařízení. Zrušení ztlumení během hovoru může zapnout váš mikrofon.
 # Context: local_api_settings
 settings-local-api-starting = Spouští se…
 # Context: local_api_settings

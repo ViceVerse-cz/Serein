@@ -4962,7 +4962,7 @@ settings-local-api-enable-description = アクセスキーを持つこのコン�
 # Context: local_api_settings
 settings-local-api-control = アプリによる音声の操作を許可
 # Context: local_api_settings
-settings-local-api-control-description = 接続中のアプリは、あなたのミュートやスピーカーミュートのオン・オフ、このデバイスでの各参加者の音量とローカルミュートも変更できます。通話中にミュートを解除すると、マイクがオンになります。
+settings-local-api-control-description = 接続中のアプリは、あなたのミュートやスピーカーミュートのオン・オフ、このデバイスでの各参加者の音量とローカルミュートも変更できます。通話中にミュートを解除すると、マイクがオンになることがあります。
 # Context: local_api_settings
 settings-local-api-starting = 起動中…
 # Context: local_api_settings

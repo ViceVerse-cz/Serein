@@ -208,7 +208,7 @@ A request may carry an `id` (a number or string) that the answer repeats.
 | `{"op":"subscribe","id":1,"topics":["voice"]}` | The current state of each named topic in `data`; events follow as it changes. |
 | `{"op":"get","id":2,"topics":["session","voice"]}` | The same state, without subscribing. |
 | `{"op":"unsubscribe","id":3,"topics":["voice"]}` | Stops that topic's events. |
-| `{"op":"call","id":4,"method":"voice.set_self","params":{"mute":true,"scope":"3.1.32"}}` | Accepts or refuses a voice change. |
+| `{"op":"call","id":4,"method":"voice.set_self","params":{"mute":true,"scope":"3.1.32.0"}}` | Accepts or refuses a voice change. |
 
 Answers are `{"op":"result","id":1,"ok":true,"data":{...}}` or
 `{"op":"result","id":1,"ok":false,"error":"<code>"}`.
@@ -243,7 +243,7 @@ connection closes.
 ### `voice`
 
 ```json
-{ "connected": true, "scope": "3.1.32", "channel_id": "50", "guild_id": null,
+{ "connected": true, "scope": "3.1.32.0", "channel_id": "50", "guild_id": null,
   "mute": false, "deaf": false,
   "members": [
     { "user_id": "20", "name": "Ada", "avatar": null, "volume": 100,
@@ -254,8 +254,7 @@ connection closes.
 `scope` names the account and the room this state describes. Treat it as opaque text: it
 changes whenever the owner signs in or out, joins, leaves or is moved to another room,
 and a [voice change](#voice-control) has to repeat it. A new scope always arrives as a
-`state` event, also when the room is the same one joined again. Being moved away and
-back within one call gives the first room's scope again.
+`state` event, also when the room is the same one joined again or moved back to.
 
 `mute` and `deaf` are the owner's own choice; deafened always reads as muted. A mute or
 deafen a server moderator applied to the owner, and the owner sitting in a Stage
@@ -308,8 +307,9 @@ in a room the app never saw. Read `voice` with `get` or `subscribe` first; a sub
 already has the new state by the time it reads `stale`, since events are sent before the
 answer.
 
-**Unmuting is real.** In a call, `{"mute":false}` turns the owner's microphone on. Out of
-a call it changes the saved choice, so the next call the owner joins starts unmuted.
+**Unmuting is real.** In a call, `{"mute":false}` turns the owner's microphone on, or,
+with push-to-talk, lets it transmit while the owner holds the key. Out of a call it
+changes the saved choice, so the next call the owner joins starts unmuted.
 Where the owner is not allowed to speak, an unmute is ignored, as the owner's own button
 is disabled there. Neither method starts, joins or leaves a call, and neither changes
 which microphone is used or the microphone permission.
