@@ -207,6 +207,8 @@ pub struct State {
 	pub(crate) dm_calls: Vec<Id>,
 	/// Last reported members of each known DM call, so answering or joining shows them at once.
 	pub(crate) dm_participants: Vec<(Id, Vec<Participant>)>,
+	/// Streams announced in the active private call before their participants arrived.
+	pending_dm_streams: Vec<Id>,
 	/// Service-confirmed ringing, at most 64 calls with 64 recipient IDs each.
 	pub(crate) dm_ringing: Vec<(Id, Vec<Id>)>,
 	pub ring_error: Option<(Id, u64, &'static str)>,
@@ -709,6 +711,7 @@ impl ClientState {
 		// A join puts this account back in the channel; an older departure must not outlive it.
 		self.voice.departed = None;
 		self.voice.abandoned = None;
+		self.voice.pending_dm_streams.clear();
 		self.voice.active = Some(Call {
 			channel,
 			guild,
@@ -781,6 +784,7 @@ impl ClientState {
 	pub fn leave_call(&mut self) -> Option<crate::Command> {
 		self.voice.outgoing = None;
 		let call = self.voice.active.take()?;
+		self.voice.pending_dm_streams.clear();
 		self.voice.ring_error = None;
 		self.voice.departed = None;
 		Some(crate::Command::Voice(Command::Leave {
@@ -906,6 +910,7 @@ impl ClientState {
 				{
 					self.voice.ring_error = None;
 					self.voice.active = None;
+					self.voice.pending_dm_streams.clear();
 					self.voice.outgoing = None;
 					self.voice.departed = Some((channel, request));
 					self.status = "This device's call session was replaced";
@@ -1074,6 +1079,18 @@ impl ClientState {
 					if let Some(call) = &mut self.voice.active
 						&& call.channel == channel
 					{
+						for participant in &mut participants {
+							participant.streaming |=
+								self.voice.pending_dm_streams.contains(&participant.user)
+									|| call.participants.iter().any(|previous| {
+										previous.user == participant.user && previous.streaming
+									});
+						}
+						self.voice.pending_dm_streams.retain(|user| {
+							!participants
+								.iter()
+								.any(|participant| participant.user == *user)
+						});
 						if self.user.as_ref().is_some_and(|own| {
 							participants
 								.iter()
@@ -1121,7 +1138,7 @@ impl ClientState {
 				streaming,
 				..
 			} => {
-				let participant = Participant {
+				let mut participant = Participant {
 					user,
 					muted,
 					deafened,
@@ -1168,10 +1185,14 @@ impl ClientState {
 								.find(|participant| participant.user == user)
 						})
 						.is_some_and(|participant| participant.streaming);
-					let participant = Participant {
-						streaming: participant.streaming || known_streaming,
-						..participant
-					};
+					let pending_stream =
+						self.voice.active.as_ref().is_some_and(|call| {
+							call.guild.is_none() && channel == Some(call.channel)
+						}) && self.voice.pending_dm_streams.contains(&user);
+					self.voice
+						.pending_dm_streams
+						.retain(|pending| *pending != user);
+					participant.streaming |= known_streaming || pending_stream;
 					// DM voice states arrive whether or not this device has joined; keep the
 					// known call membership current so a later join shows everyone.
 					for (id, participants) in &mut self.voice.dm_participants {
@@ -1208,6 +1229,7 @@ impl ClientState {
 					}
 					if channel != Some(call.channel) || guild != call.guild {
 						self.voice.outgoing = None;
+						self.voice.pending_dm_streams.clear();
 						if call.phase != Phase::Failed {
 							self.voice.active = None;
 						}
@@ -1254,8 +1276,11 @@ impl ClientState {
 				streaming,
 			} => {
 				// A stream key is the only live signal a private call gives for its participants.
+				let known_member = self.dm_call_participant(channel, user);
 				if let Some(call) = &mut self.voice.active
 					&& call.channel == channel
+					&& call.guild.is_none()
+					&& call.phase != Phase::Failed
 				{
 					if let Some(participant) = call
 						.participants
@@ -1263,8 +1288,17 @@ impl ClientState {
 						.find(|participant| participant.user == user)
 					{
 						participant.streaming = streaming;
+					} else if streaming
+						&& known_member
+						&& self.voice.pending_dm_streams.len() < MAX_PARTICIPANTS
+						&& !self.voice.pending_dm_streams.contains(&user)
+					{
+						self.voice.pending_dm_streams.push(user);
 					}
 					if !streaming {
+						self.voice
+							.pending_dm_streams
+							.retain(|pending| *pending != user);
 						call.unwatch(user);
 					}
 				}
@@ -1298,6 +1332,9 @@ impl ClientState {
 					if matches!(phase, Phase::Connected | Phase::Failed) {
 						self.voice.outgoing = None;
 					}
+					if phase == Phase::Failed {
+						self.voice.pending_dm_streams.clear();
+					}
 					if matches!(phase, Phase::Connected | Phase::Waiting)
 						&& call.connected_at.is_none()
 					{
@@ -1327,6 +1364,7 @@ impl ClientState {
 					&& call.request == request
 				{
 					self.voice.outgoing = None;
+					self.voice.pending_dm_streams.clear();
 					call.phase = Phase::Failed;
 					call.camera = false;
 					call.watching = [None; MAX_WATCHED_STREAMS];
@@ -1441,12 +1479,14 @@ impl ClientState {
 			.is_some_and(|c| c.channel == channel && c.phase != Phase::Failed)
 		{
 			self.voice.active = None;
+			self.voice.pending_dm_streams.clear();
 		}
 	}
 	pub fn disconnect_voice(&mut self, reason: &'static str) {
 		self.voice.outgoing = None;
 		self.voice.dm_calls.clear();
 		self.voice.dm_participants.clear();
+		self.voice.pending_dm_streams.clear();
 		self.voice.dm_ringing.clear();
 		self.voice.ring_error = None;
 		self.voice.roster.clear();
@@ -2815,6 +2855,61 @@ mod tests {
 			state.voice.active.as_ref().unwrap().watching,
 			[None, Some(Id(4))]
 		);
+	}
+
+	#[test]
+	fn a_private_stream_announced_before_the_roster_can_be_watched() {
+		for (snapshot, stopped) in [(true, false), (false, false), (true, true)] {
+			let mut state = dm_state();
+			state.start_call(Id(2), false).unwrap();
+			state.voice.active.as_mut().unwrap().phase = Phase::Connected;
+			state.apply_voice(Event::ParticipantStream {
+				channel: Id(2),
+				user: Id(3),
+				streaming: true,
+			});
+			if stopped {
+				state.apply_voice(Event::ParticipantStream {
+					channel: Id(2),
+					user: Id(3),
+					streaming: false,
+				});
+			}
+			let peer = Participant {
+				user: Id(3),
+				muted: false,
+				deafened: false,
+				server_muted: false,
+				server_deafened: false,
+				video: false,
+				streaming: false,
+			};
+			state.apply_voice(if snapshot {
+				Event::Call {
+					channel: Id(2),
+					ringing: None,
+					participants: Some(vec![peer]),
+					unavailable: false,
+				}
+			} else {
+				Event::State {
+					guild: None,
+					member: None,
+					server_muted: false,
+					server_deafened: false,
+					request: None,
+					channel: Some(Id(2)),
+					user: Id(3),
+					session: None,
+					negotiation_revision: None,
+					muted: false,
+					deafened: false,
+					video: false,
+					streaming: false,
+				}
+			});
+			assert_eq!(state.watch_stream(Id(3)), (!stopped).then_some(()));
+		}
 	}
 
 	#[test]

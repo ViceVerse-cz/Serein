@@ -1,5 +1,43 @@
 # Performance findings
 
+## Reused Windows screen color-conversion workers — December 2, 2026
+
+At Source quality and 120 fps, each picture has an 8.33 ms frame interval. The screen
+encoder previously started and joined scoped OS threads for the BGRA conversion of each
+picture. The Windows path now keeps up to three workers per active screen encoder and
+converts the last band on the encoder thread.
+
+A local release-mode probe drove `ScreenEncoder::encode` at 120 fps with synthetic
+2560×1440 BGRA pictures and the NVIDIA H.264 Media Foundation transform. The input was
+a fixed RGB gradient with a moving stripe, the encoder used Serein's regular bitrate
+target, and the media timer guard was held for the run. Each variant ran three times
+in alternating order, with 24 warm-up and 240 measured pictures per run. Timings cover
+BGRA-to-NV12 conversion and hardware encode. The machine was a Windows 11 x64 build
+26300 system with a Ryzen 7 9800X3D, 32 GiB RAM and an RTX 5080. Both variants used Rust
+1.100.1, the pinned lockfile, and the same release profile overrides (ThinLTO, 16
+codegen units). The comparison started from `59925a0f` with the same local stream
+recovery changes in both variants.
+
+To reproduce the workload, initialize the BGRA lanes at `(x, y)` with `x / 8`, `y / 5`,
+`(x / 8) ^ (y / 5)` (truncated to bytes), and `255`. Before encoding frame `i`, fill the
+72-pixel strip starting at `(13 * i + y) % (width - 72)` in each row `40..760` with the
+byte `i`. Submit frames on an absolute `i / 120` second schedule, force the first IDR,
+and record wall-clock time immediately around `ScreenEncoder::encode`.
+
+| Metric | Baseline | Reused workers | Delta |
+| --- | ---: | ---: | ---: |
+| Median run p50, conversion and encode | 6.438 ms | 6.128 ms | −0.310 ms |
+| Median run p95, conversion and encode | 7.555 ms | 7.190 ms | −0.365 ms |
+| Median run p99, conversion and encode | 7.698 ms | 7.594 ms | −0.104 ms |
+| Windows executable | 122,648,064 B | 122,668,544 B | +20,480 B |
+| Portable payload (regular files) | 127,748,033 B | 127,768,513 B | +20,480 B |
+| Portable ZIP (.NET optimal compression) | 70,395,444 B | 70,411,218 B | +15,774 B |
+
+All three paired runs stayed within the frame interval on both variants. An earlier baseline
+run had 15 of 240 pictures over the interval. These measurements cover the encoding worker.
+Capture, network delivery, receiver presentation, CPU use and RSS were unmeasured. The
+reporter confirmed that the local build removed the visible stutter in their live stream.
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,

@@ -1650,6 +1650,7 @@ dependencies = [
  "openmls_rust_crypto",
  "opus2",
  "platform",
+ "rayon",
  "rtrb",
  "screencapturekit",
  "serde_json",
