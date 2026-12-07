@@ -69,9 +69,9 @@ only, and this client's own mute and deafen, in or out of a call. Mute and deafe
 Discord's rules: deafened reads as muted, and unmuting while deafened also undeafens. It
 can unmute the owner, which in a call can turn the microphone on (push-to-talk still
 waits for its key); it cannot start, join or leave a call. Each change names the room it
-was decided on and is refused or dropped once the owner has moved on. Changes that arrive together are applied as one, and the mute and
-deafen they make Serein report to Discord are paced: five in a row, then one every two
-seconds. A mute or deafen closes the microphone or speakers here at once, also while the
+was decided on and is refused or dropped once the owner has moved on. Changes that
+arrive together are applied as one, and the mute and deafen they make Serein report to
+Discord are paced: five in a row, then one every two seconds. A mute or deafen closes the microphone or speakers here at once, also while the
 Gateway is away. An unmute or undeafen in a call is carried out only if Discord can be
 told in the same moment, and is ignored otherwise. See [the local API](local-api.md).
 
