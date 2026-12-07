@@ -6872,15 +6872,11 @@ impl eframe::App for Desktop {
 				.filter(|id| saved.loaded && !id.is_empty());
 			self.local_api
 				.publish(false, named, local_api::Snapshot::default);
-			// The timer is made inside the runtime: this thread has none of its own.
-			let _ = self.runtime.block_on(async {
-				tokio::time::timeout(std::time::Duration::from_secs(2), async {
-					for id in on_disk {
-						self.local_api.withdraw_key_now(id).await;
-					}
-				})
-				.await
-			});
+			self.local_api.withdraw_keys_before_exit(
+				&self.runtime,
+				&on_disk,
+				std::time::Duration::from_secs(2),
+			);
 		}
 		diagnostics::flush(std::time::Duration::from_millis(500));
 		// Later launches start a new client instead of waking this one while it shuts down.
