@@ -876,6 +876,8 @@ mod tests {
 			reconnecting: None,
 			camera: false,
 			watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
+			suppressed: false,
+			request_to_speak: false,
 		});
 		let mut screen = Screen {
 			pending: Some(Pending {

@@ -633,6 +633,7 @@ pub struct MessagingUi {
 	voice_chrome_hidden: f32,
 	/// Session-only visibility of the selected guild voice channel's chat.
 	pub voice_chat_open: bool,
+	pub(crate) stage_ui: voice::StageUiState,
 	watch_request: Option<voice::WatchRequest>,
 	ring_request: Option<(Id, u64, Id, bool)>,
 	voice_moderation: Option<(Id, Id, Id, model::server_admin::VoiceChange)>,
@@ -3362,8 +3363,8 @@ impl MessagingUi {
 				}
 				Some(c) => {
 					let icon = match c.kind {
-						2 | 13 => icons::Icon::Speaker,
-						5 => icons::Icon::Megaphone,
+						2 => icons::Icon::Speaker,
+						5 | 13 => icons::Icon::Megaphone,
 						15 | 16 => icons::Icon::Forum,
 						10..=12 => icons::Icon::Thread,
 						_ => icons::Icon::Hash,
@@ -6132,16 +6133,16 @@ impl MessagingUi {
 		if let Some(command) = state.continue_mark_all_read() {
 			commands.push(command);
 		}
-		let selected_voice = state
-			.selected
-			.and_then(|id| state.channel(id))
-			.is_some_and(|c| c.kind == 2);
-		let selected_forum = state.selected.is_some_and(|id| state.is_forum(id));
 		if let Some(id) = state.posting.created.take()
 			&& let Some(command) = state.select(id)
 		{
 			commands.push(command);
 		}
+		let selected_voice = state
+			.selected
+			.and_then(|id| state.channel(id))
+			.is_some_and(model::Channel::is_guild_voice);
+		let selected_forum = state.selected.is_some_and(|id| state.is_forum(id));
 		let wide_members = ui.available_width() >= 720.0;
 		if !settings_open
 			&& !self.switcher_frame
@@ -7312,6 +7313,11 @@ impl MessagingUi {
 					change,
 				},
 			) {
+			commands.push(command);
+		}
+		if let Some((guild, channel, user, suppress)) = self.stage_ui.moderation.take()
+			&& let Some(command) = state.moderate_stage_speaker(guild, channel, user, suppress)
+		{
 			commands.push(command);
 		}
 		self.verification.show(&ctx, state);
@@ -12296,6 +12302,8 @@ pub fn debug_member_voice_status_check(mut state: State, mut private: State) {
 			server_deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		}]),
 	});
 	private.demo = true;
