@@ -1,16 +1,14 @@
 # Local API evidence
 
-Baseline: `5835bac7529ca692f6946b76421455216bfe4459` (`origin/main` when this was
-measured), built from an untouched separate worktree. The candidate is the whole stack
-on that same commit: the read-only local API, key storage and voice control. Both use
-the pinned Rust 1.100.1 MSVC toolchain and the lockfile. No account, Discord connection,
-microphone or live media was used; every client below is a synthetic script on the same
-computer.
+Baseline: `5777f0766e3111553452043ce60632da9de7eb08`, the `main` commit the stack is
+based on, built from an untouched separate worktree. The candidate is the whole stack on
+that commit: the read-only local API, key storage and voice control, with the review
+fixes of all three steps. Both use the pinned Rust 1.100.1 MSVC toolchain and the
+lockfile. No account, Discord connection, microphone or live media was used; every
+client below is a synthetic script on the same computer.
 
-The stack was then rebased onto `5777f076` (14 commits later). For this step only the
-full check was repeated on the rebased code. Every screenshot, client check and
-measurement in this file is from before the rebase and is to be taken again when this
-step is opened for review.
+Everything in this file was taken again on that code, and `before.png` on the baseline.
+Only `motivation.png` is older.
 
 Environment: Windows 11 Pro 10.0.26300, Intel Core i9-14900KS, 95.7 GiB RAM, NVIDIA RTX PRO
 6000, display scale 1.0.
@@ -60,31 +58,38 @@ window's accessibility tree.
 | Silent client | `timeout` after five seconds |
 | Right key | `ready`, and Serein's proof verified by the client |
 | `subscribe` to `session` and `voice` | The fixture's account and its three call members; no token, email or message fields |
-| `voice.set_self` | Accepted, then a `self` event with the new mute state |
+| `voice.set_self` with the state's `scope` | Accepted, then a `self` event with the new mute state |
 | `voice.set_user` volume 150 for a call member | Accepted, then `member_update` with `volume: 150` |
 | `voice.set_user` for an ID not in the call, and for the owner | `unknown_user` |
 | Unknown method | `unknown_method` |
+| `voice.set_self` without a `scope` | `bad_request` |
+| `voice.set_self` with another scope | `stale` |
+| 40 `voice.set_self` toggles written at once | 32 accepted, 8 `busy`; the state afterwards is the last accepted one |
 | Connected app | Listed by name in the group while connected |
 | **Reset key** with a client connected | The client is disconnected, the old key gets `unauthorized`, the new key is accepted |
 | **Enable the local API** switched off | The connection closes and the pipe no longer exists |
 
-Control switched off (`forbidden`), the queue limit (`busy`) and a change outliving its
-call are covered by unit tests, not by this script. The rule that ignores an unmute where
-the owner may not speak has no test: the fixture has no such channel.
+The fixture cannot move the owner, lose its Gateway or fail a call, and it sends nothing
+to Discord. These are covered by unit tests, not by this script: control switched off
+(`forbidden`); a request made while the owner was being moved (`stale`); a queued change
+dropped after a move, after the call ended or after the person left; a queued change
+discarded once its key is reset; the pacing of what Discord is told; a mute closing the
+microphone while Discord cannot be told; and a failed call not barring an unmute. How
+the desktop loop puts these together (one application per pass, the paced send, the
+order of reset and drain) has no test.
 
 The fixture never uses the credential store or the device preference. The key lifecycle,
 including a reset whose writes fail, land late or are cut short, is covered by unit tests
 with a store double. Separately, the store functions themselves (save, overwrite, load,
-forget, forget again, and a refused non-key) were run once against the Windows Credential
-Manager on the development entry with a temporary test that is not part of this change.
+forget, forget again, and a refused non-key) were run against the Windows Credential
+Manager under a throwaway scoped entry name, with a temporary test that is not part of
+this change; the entry read back as machine-local and nothing was left in the store.
 The whole path with a signed-in account, a real store and saved preferences was not run.
 
 ## Measurements
 
-The package and idle rows were measured on the full stack one build before the last
-review fixes (text, a stricter `user_id`, the unmute rule and tests) and were not
-repeated. The client checks and the latency figure are from the build after those
-fixes, one four-line ordering change in the hang-up path before the final commit.
+All on the final code of the stack (`aefbbeec`, the commit before the one that carries this
+file) against the baseline above.
 
 ### Package size
 
@@ -92,31 +97,32 @@ fixes, one four-line ordering change in the hang-up path before the final commit
 
 | | Baseline | Full stack | Delta |
 | --- | --- | --- | --- |
-| `serein.exe` | 114,802,688 B | 115,139,584 B | +336,896 B (+0.29%) |
-| `dist/` payload, 238 files | 119,902,657 B | 120,239,841 B | +337,184 B (+0.28%) |
+| `serein.exe` | 115,252,224 B | 115,631,616 B | +379,392 B (+0.33%) |
+| `dist/` payload, 238 files | 120,352,193 B | 120,731,873 B | +379,680 B (+0.32%) |
 
 ### Idle process and request latency
 
 These use the debug demo builds above, not release binaries, at 1280 × 900 with the
 fixture's three-member call (`--demo --demo-voice`). Each row is a 12-second warmup and
 three runs of 20 one-second samples. CPU is the process's processor time over elapsed
-time (100% is one core); memory is the median working set and private bytes.
+time (100% is one core); memory is the middle of the three runs' median working set and
+private bytes.
 
 | Scenario | CPU per run | Working set | Private bytes |
 | --- | --- | --- | --- |
-| Baseline | 0.8%, 1.1%, 2.5% | 359.9 MiB | 419.8 MiB |
-| Candidate, API off (default) | 11.5%, 3.9%, 0.8% | 361.0 MiB | 420.9 MiB |
-| Candidate, API on, one subscribed client, settings open | 1.2%, 1.1%, 1.4% | 365.7 MiB | 422.6 MiB |
-| Baseline, repeated last | 0.8%, 1.3%, 1.1% | 361.1 MiB | 422.7 MiB |
+| Baseline | 0.4%, 1.1%, 1.1% | 359.5 MiB | 421.0 MiB |
+| Candidate, API off (default) | 0.7%, 0.7%, 0.7% | 360.1 MiB | 419.5 MiB |
+| Candidate, API on, one subscribed client, settings open | 1.0%, 0.9%, 0.8% | 357.8 MiB | 414.1 MiB |
+| Baseline, repeated last | 0.8%, 0.8%, 1.2% | 359.5 MiB | 421.8 MiB |
 
-Idle CPU on this machine wanders between about 1% and 12% from run to run, baseline
-included in earlier sessions, so the 11.5% run is noise this method cannot separate from
-a cost. With the API on and a client subscribed the process stayed at the baseline's
-level. The third row also has the settings page open, which the others do not.
+No row can be told apart from the baseline's own spread. Idle CPU on this machine has
+wandered between about 1% and 12% from run to run in earlier sessions, baseline included,
+so these twelve runs do not rule out a small cost. The third row also has the settings
+page open, which the others do not.
 
 Request latency, debug build: a `get` of the `voice` topic, 2,000 requests after 200
 warmup requests on one connection, timed by the client around write and read: median
-63 µs, p99 191 µs, max 338 µs.
+73 µs, p99 275 µs, max 734 µs.
 
 This is a debug build on one machine with uncontrolled background load, including the
 client's own overhead. It is not a release figure, a throughput figure or a measurement
