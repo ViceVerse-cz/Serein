@@ -165,9 +165,11 @@ impl ForumUi {
 		{
 			self.draft = None;
 		}
-		// An open menu, such as a field's text menu, takes Escape first.
+		// An open menu, such as a field's text menu, takes Escape first, even one the Menu key
+		// opens later this frame.
 		if self.draft.is_some()
 			&& !egui::Popup::is_any_open(ui.ctx())
+			&& !ui.ctx().input(crate::text_menu::menu_key_pressed)
 			&& ui
 				.ctx()
 				.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -2812,27 +2814,27 @@ mod tests {
 		forum.start_draft("Roadmap ideas".into());
 		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 		assert!(commands.is_empty(), "rendering never posts by itself");
-		// Escape closes a title menu opened from the keyboard and keeps the draft.
-		ctx.memory_mut(|memory| memory.request_focus(title_id()));
-		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
-		for key in [egui::Key::Menu, egui::Key::Escape] {
-			let press = egui::Event::Key {
-				key,
-				physical_key: None,
-				pressed: true,
-				repeat: false,
-				modifiers: Default::default(),
-			};
-			render(
-				&mut forum,
-				&mut state,
-				&mut commands,
-				&mut scratch,
-				vec![press],
-			);
+		// Escape closes a title menu opened from the keyboard and keeps the draft, also when
+		// both keys land in one frame, as during a stall.
+		let press = |key| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: Default::default(),
+		};
+		for frames in [
+			vec![vec![press(egui::Key::Menu)], vec![press(egui::Key::Escape)]],
+			vec![vec![press(egui::Key::Menu), press(egui::Key::Escape)]],
+		] {
+			ctx.memory_mut(|memory| memory.request_focus(title_id()));
+			render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
+			for events in frames {
+				render(&mut forum, &mut state, &mut commands, &mut scratch, events);
+			}
+			assert!(!egui::Popup::is_any_open(&ctx));
+			assert!(forum.draft.is_some(), "the menu took Escape");
 		}
-		assert!(!egui::Popup::is_any_open(&ctx));
-		assert!(forum.draft.is_some(), "the menu took Escape");
 		// An image without text is still a post; Discord accepts an empty starter body.
 		let draft = forum.draft.as_ref().expect("composer stays open");
 		let command = state
