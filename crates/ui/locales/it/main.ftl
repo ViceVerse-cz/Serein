@@ -2340,7 +2340,7 @@ reading-chat-reading-settings-compact-message-spacing = Spaziatura compatta dei 
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Spazi ridotti tra i gruppi di messaggi mostrano più messaggi sullo schermo.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Le GIF di chat visibili vengono riprodotte automaticamente.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Le GIF di chat visibili vengono riprodotte automaticamente. Se è disattivato, una GIF si riproduce quando ci passi sopra con il puntatore o la apri.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Larghezza dell'elenco dei canali e delle conversazioni in finestre ampie.
 # Context: layout_settings
