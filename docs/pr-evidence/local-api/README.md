@@ -90,7 +90,9 @@ The whole path with a signed-in account, a real store and saved preferences was 
 
 ## Measurements
 
-All against the baseline above.
+Package size and idle process figures are against the baseline above. The
+credential-store timings are for this change alone, since the baseline makes no such
+calls.
 
 ### Package size
 
