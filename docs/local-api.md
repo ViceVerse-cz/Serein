@@ -69,9 +69,12 @@ while the store is asked. Switching the API off during a slow reset, even in the
 instant, does not stop the first of the two writes.
 
 **Switching the API off** is saved to device preferences like any setting. If that save
-fails, Serein repeats it every five seconds while it runs and removes the stored key in
-the meantime. If the app then closes with the switch-off still unsaved, the API is on
-again at the next launch, but with a new key that no app holds.
+fails, Serein repeats it every five seconds while it runs and removes the stored key. If
+the app then closes with the switch-off still unsaved, the API is on again at the next
+launch, but with a new key that no app holds. The removed key is not put back when the
+save does land: it is stored again when the API is next switched on in the same run, and
+otherwise the next switch-on makes a new key. A copy of Serein that has not owned the
+endpoint removes nothing.
 
 On Windows the entry is written as local to the machine, so it does not roam with a
 domain profile while the preference that names it stays behind. A data root chosen with

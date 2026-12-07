@@ -5682,8 +5682,13 @@ impl Desktop {
 			self.messaging.local_api_status = status.clone();
 		}
 		drop(status);
-		// Unread preferences are never written, so there is nothing to keep in step.
-		if self.fixture_only || self.state.demo || !self.app_settings.loaded {
+		if self.fixture_only || self.state.demo {
+			return;
+		}
+		// Unread preferences are never written, so there is nothing to keep in step, and
+		// nothing will name a key the store took: the next launch replaces it.
+		if !self.app_settings.loaded {
+			self.messaging.local_api_key_unrecorded = key == ui::LocalApiKey::Saved;
 			return;
 		}
 		// Device preferences name the key the credential store is confirmed to hold, and only
@@ -5711,6 +5716,12 @@ impl Desktop {
 		if saved.state.saving {
 		} else if saved.state.dirty {
 			self.save_app_preferences();
+			// Refused before it was sent, as with a full storage queue. It is tried again on
+			// every pass, and until it is taken it is a failing save like any other.
+			if self.app_settings.state.dirty {
+				self.local_api_retry
+					.get_or_insert(now + local_api::SAVE_RETRY);
+			}
 		} else if self.local_api_retry.is_none_or(|at| at <= now) {
 			// A save failed. The first time only notes it; after that each one is a retry.
 			if self.local_api_retry.is_some() {

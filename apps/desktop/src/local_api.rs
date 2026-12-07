@@ -1143,7 +1143,9 @@ impl<S: KeyStore> Keys<S> {
 	/// restart then finds no key that any app holds. The key stays in force in memory, so
 	/// switching on again in this run serves it and saves it again.
 	async fn withdraw(&mut self) {
-		let Some(store) = self.store.clone() else {
+		// A copy that has not owned the endpoint in this run has no key in force, and the
+		// stored one belongs to the copy that is serving it.
+		let (Some(store), Some(_)) = (self.store.clone(), &self.key) else {
 			return;
 		};
 		self.held = store.forget().await.is_err();
@@ -2240,6 +2242,11 @@ mod tests {
 			(saved(&vault).as_deref(), keys.status()),
 			(Some(next.as_str()), LocalApiKey::Saved)
 		);
+
+		// A second copy of Serein that never got the endpoint has the same failed switch-off.
+		// The stored key is the first copy's, which is serving it, and is left alone.
+		Keys::new(Some(vault.clone())).withdraw().await;
+		assert_eq!(saved(&vault).as_deref(), Some(next.as_str()));
 	}
 
 	#[tokio::test]
