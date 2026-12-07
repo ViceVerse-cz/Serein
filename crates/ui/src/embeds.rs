@@ -1861,7 +1861,7 @@ mod tests {
 								&mut cache,
 								&mut images,
 								&mut opening.borrow_mut(),
-                &mut None,
+								&mut None,
 								&mut DownloadUi::default(),
 								&mut crate::audio::AudioUi::default(),
 								&mut crate::profiles::ProfileSession::default(),
