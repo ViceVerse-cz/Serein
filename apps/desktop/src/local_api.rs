@@ -32,7 +32,7 @@ use std::{
 };
 use tokio::{
 	io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
-	sync::{Notify, mpsc, watch},
+	sync::{Notify, mpsc, oneshot, watch},
 	task::JoinSet,
 };
 use ui::{LocalApiKey, LocalApiState, LocalApiStatus};
@@ -958,8 +958,8 @@ struct Link {
 	named: watch::Receiver<Option<String>>,
 	reset: mpsc::Receiver<()>,
 	/// The owner's switch-off could not be saved, with the key ID the disk still names; see
-	/// [`Keys::withdraw`].
-	withdraw: mpsc::Receiver<String>,
+	/// [`Keys::withdraw`]. The sender is told once the store has answered.
+	withdraw: mpsc::Receiver<(String, oneshot::Sender<()>)>,
 	status: watch::Sender<LocalApiStatus>,
 	key: watch::Sender<Option<Key>>,
 	shared: Shared,
@@ -988,13 +988,13 @@ async fn supervise<S: KeyStore>(endpoint: String, store: Option<S>, doubt: bool,
 		let on = tokio::select! {
 			// First, so a withdrawal asked for while off is not overtaken by switching on.
 			biased;
-			Some(on_disk) = link.withdraw.recv() => Err(on_disk),
+			Some(withdrawal) = link.withdraw.recv() => Err(withdrawal),
 			on = link.enabled.wait_for(|session| !session.is_multiple_of(2)) => {
 				Ok(on.map(|session| *session))
 			}
 		};
 		let session = match on {
-			Err(on_disk) => {
+			Err((on_disk, done)) => {
 				// Held while the store is read and cleared when it is free, so no other copy
 				// takes it and stores a key of its own in between. Only the endpoint's owner
 				// writes the store; one that holds it already may still reset at that moment.
@@ -1004,6 +1004,8 @@ async fn supervise<S: KeyStore>(endpoint: String, store: Option<S>, doubt: bool,
 				keys.withdraw(&on_disk).await;
 				drop(held);
 				link.report(keys.describe(LocalApiStatus::default()));
+				// An exit waiting for this may go on.
+				let _ = done.send(());
 				continue;
 			}
 			Ok(Ok(session)) => session,
@@ -1164,7 +1166,7 @@ pub struct LocalApi {
 	named: watch::Sender<Option<String>>,
 	snapshot: watch::Sender<Arc<Snapshot>>,
 	reset: mpsc::Sender<()>,
-	withdraw: mpsc::Sender<String>,
+	withdraw: mpsc::Sender<(String, oneshot::Sender<()>)>,
 	status: watch::Receiver<LocalApiStatus>,
 	key: watch::Receiver<Option<Key>>,
 	task: tokio::task::JoinHandle<()>,
@@ -1282,7 +1284,18 @@ impl LocalApi {
 	/// could not record. `on_disk` is the key ID they still hold; only that key is removed.
 	/// One already queued covers this one.
 	pub fn withdraw_key(&self, on_disk: &str) {
-		let _ = self.withdraw.try_send(on_disk.to_owned());
+		let (done, _) = oneshot::channel();
+		let _ = self.withdraw.try_send((on_disk.to_owned(), done));
+	}
+
+	/// [`Self::withdraw_key`] for an exit, which does not wait for anything else: done once
+	/// the store has answered. A removal already queued is carried out first. It is carried
+	/// out only while the API is off.
+	pub async fn withdraw_key_now(&self, on_disk: &str) {
+		let (done, answered) = oneshot::channel();
+		if self.withdraw.send((on_disk.to_owned(), done)).await.is_ok() {
+			let _ = answered.await;
+		}
 	}
 }
 
@@ -1930,6 +1943,31 @@ mod tests {
 		vault.refuse_forget.store(false, Ordering::SeqCst);
 		cut.withdraw(&key_id(&next)).await;
 		assert_eq!((saved(&vault), cut.status()), (None, LocalApiKey::Pending));
+	}
+
+	#[tokio::test]
+	async fn a_switch_off_at_exit_removes_the_stored_key_before_the_exit_goes_on() {
+		let name = format!("sx-{:x}", getrandom::u64().unwrap());
+		let vault = Arc::new(Vault::default());
+		*vault.entry.lock().unwrap() = Some(KEY.into());
+		let runtime = tokio::runtime::Handle::current();
+		let api = LocalApi::spawn(&runtime, name, Some(vault.clone()), false, || {});
+		let mut status = api.status.clone();
+		let named = key_id(KEY);
+		api.publish(true, Some(&named), room);
+		timeout(
+			WAIT,
+			status.wait_for(|status| status.key == LocalApiKey::Saved),
+		)
+		.await
+		.expect("the named key loads")
+		.unwrap();
+		// The owner switches off and quits before the preferences on disk say so.
+		api.publish(false, Some(&named), room);
+		timeout(WAIT, api.withdraw_key_now(&named))
+			.await
+			.expect("the store answers");
+		assert_eq!(vault.entry.lock().unwrap().as_deref(), None);
 	}
 
 	#[tokio::test]

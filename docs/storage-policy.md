@@ -42,10 +42,13 @@ after a restart. A failed save of the switch or of `local_api_key_id` is repeate
 five seconds while the app runs, from the logic pass, so also with the window hidden. The
 entry is written again at the next reset or switch-on.
 
-A switch-off whose preference save fails removes the entry, from the instance that has
-owned the address. A restart in that state finds the preference still on and no entry,
-and makes a new key. The entry is not restored when the save lands; it is written again
-at the next switch-on of the same run.
+A switch-off whose preference save fails removes the entry the preference names, from
+the instance that has owned the address, and a refused removal is asked again with each
+retry. A quit before the switch-off is on disk removes it too, and waits up to two
+seconds for the store. If a removal succeeded, a restart in that state finds the
+preference still on and no entry, and makes a new key; if the store refused them all,
+the old key is loaded, which Settings warned about. The entry is not restored when the
+save lands; it is written again at the next switch-on of the same run.
 A key the entry holds while the preference could not be made to name it is replaced at
 the next launch; Settings says so.
 

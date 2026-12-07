@@ -5570,6 +5570,13 @@ impl Desktop {
 	}
 	/// Hands local API clients the newest view. Nothing is captured while the API is off.
 	fn publish_local_api(&mut self, ctx: &egui::Context) {
+		// The offline preview opened from the sign-in screen runs beside the real credential
+		// store, which it must not serve, fill or reset, so the API stays off there. A
+		// `--demo` launch has no store.
+		if self.state.demo && !self.fixture_only && self.messaging.local_api {
+			self.messaging.local_api = false;
+			self.state.status = "The local API is unavailable in the offline preview";
+		}
 		// Preferences that could not be read name no key, so the stored one is not loaded.
 		let named = Some(self.app_settings.current.local_api_key_id.as_str())
 			.filter(|id| self.app_settings.loaded && !id.is_empty());
@@ -5631,6 +5638,8 @@ impl Desktop {
 			if self.local_api_retry.is_some() {
 				saved.state.dirty = true;
 				self.save_app_preferences();
+				// So is a removal of the stored key that the credential store refused.
+				self.local_api_withdrawn &= key != ui::LocalApiKey::Stale;
 			}
 			self.local_api_retry = Some(now + local_api::SAVE_RETRY);
 		}
@@ -6841,6 +6850,23 @@ impl eframe::App for Desktop {
 			&& let Ok(mut store) = local_store::LocalStore::open_default()
 		{
 			let _ = store.save_startup(snapshot.account(), &data);
+		}
+		// Nor is a switch-off of the local API, which may not be on disk yet: the next launch
+		// would serve the key apps hold. The stored key the disk names is removed instead, as
+		// for a save that failed, and the exit waits a bounded time for the store.
+		if !self.fixture_only
+			&& !self.state.demo
+			&& !self.messaging.local_api
+			&& let Some((true, on_disk)) = &self.app_settings.local_api_on_disk
+		{
+			let named = Some(self.app_settings.current.local_api_key_id.as_str())
+				.filter(|id| self.app_settings.loaded && !id.is_empty());
+			self.local_api
+				.publish(false, named, local_api::Snapshot::default);
+			let _ = self.runtime.block_on(tokio::time::timeout(
+				std::time::Duration::from_secs(2),
+				self.local_api.withdraw_key_now(on_disk),
+			));
 		}
 		diagnostics::flush(std::time::Duration::from_millis(500));
 		// Later launches start a new client instead of waking this one while it shuts down.
