@@ -363,24 +363,27 @@ fn gallery_len(embeds: &[Embed]) -> usize {
 		.count()
 }
 
-/// Each drawn embed group: one card or one gallery.
-fn groups(embeds: &[Embed]) -> impl Iterator<Item = &[Embed]> + '_ {
+/// Each drawn embed group, with its position: one card or one gallery.
+fn groups(embeds: &[Embed]) -> impl Iterator<Item = (usize, &[Embed])> + '_ {
 	let mut index = 0;
 	std::iter::from_fn(move || {
 		(index < embeds.len()).then(|| {
 			let start = index;
 			index += gallery_len(&embeds[start..]);
-			&embeds[start..index]
+			(start, &embeds[start..index])
 		})
 	})
 }
 
-/// Media posted as a link: the image, GIF, video or audio file is the content itself. Other
-/// embeds, including hosted players such as YouTube, preview a linked page.
+/// Media posted as a link: the image, GIF, video or audio the card draws is the content itself,
+/// including a SoundCloud track Serein streams. Other embeds, including hosted players such as
+/// YouTube that draw a thumbnail, preview a linked page.
 fn linked_media(embed: &Embed) -> bool {
 	inline_image(embed).is_some()
 		|| audio_link(embed).is_some()
-		|| (embed.kind == "video" && video_attachment(embed).is_some())
+		|| soundcloud_track(embed).is_some()
+		|| (embed.kind == "video"
+			&& (video_attachment(embed).is_some() || clip_media(embed).is_some()))
 }
 
 fn fold_kind(embed: &Embed) -> crate::folded_media::Kind {
@@ -394,20 +397,25 @@ fn fold_kind(embed: &Embed) -> crate::folded_media::Kind {
 /// Whether linked media of `message` is folded, so the links naming it stay in its text.
 pub(crate) fn linked_media_folded(ctx: &egui::Context, message: &Message) -> bool {
 	!message.embeds_suppressed
-		&& groups(&message.embeds).any(|group| {
+		&& groups(&message.embeds).any(|(index, group)| {
 			linked_media(&group[0])
 				&& crate::folded_media::folded(
 					ctx,
 					crate::folded_media::Kind::LinkedMedia,
 					message.id,
-					|| crate::folded_media::Item::embeds(group),
+					|| crate::folded_media::Item::embeds(index, group),
 				)
 		})
 }
 
 /// A folded embed: what it names and where it leads, with the button that draws it. The link
 /// opens through the same confirmation as any other; nothing of the embed is downloaded.
-fn folded_row(ui: &mut egui::Ui, message: &Message, group: &[Embed], opening: &mut Option<String>) {
+fn folded_row(
+	ui: &mut egui::Ui,
+	message: &Message,
+	(index, group): (usize, &[Embed]),
+	opening: &mut Option<String>,
+) {
 	let embed = &group[0];
 	let target = embed
 		.url
@@ -449,7 +457,11 @@ fn folded_row(ui: &mut egui::Ui, message: &Message, group: &[Embed], opening: &m
 					.color(crate::design::palette(ui).muted),
 			);
 		}
-		crate::folded_media::open_button(ui, message.id, crate::folded_media::Item::embeds(group));
+		crate::folded_media::open_button(
+			ui,
+			message.id,
+			crate::folded_media::Item::embeds(index, group),
+		);
 	});
 	ui.add_space(6.0);
 }
@@ -998,10 +1010,10 @@ pub fn show(
 			continue;
 		}
 		if crate::folded_media::folded(ui.ctx(), fold_kind(embed), message.id, || {
-			crate::folded_media::Item::embeds(group)
+			crate::folded_media::Item::embeds(index, group)
 		}) {
 			ui.push_id(("embed", index), |ui| {
-				folded_row(ui, message, group, opening);
+				folded_row(ui, message, (index, group), opening);
 			});
 			index += count;
 			continue;
@@ -1925,6 +1937,37 @@ mod tests {
 			.collect();
 		assert_eq!(edges.len(), 1, "one artwork request at image size");
 		assert!(edges[0] >= 300, "{}", edges[0]);
+	}
+
+	/// Everything Serein plays or draws from the linked file itself follows the linked-media
+	/// switch; a hosted player that draws a page thumbnail stays a link preview.
+	#[test]
+	fn linked_media_covers_every_played_or_drawn_file() {
+		let media = |url: &str| {
+			Some(model::EmbedMedia {
+				url: Some(url.into()),
+				..Default::default()
+			})
+		};
+		let soundcloud = model::Embed {
+			kind: "rich".into(),
+			video: media(
+				"https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F1",
+			),
+			..Default::default()
+		};
+		let bare_video = model::Embed {
+			kind: "video".into(),
+			video: media("https://example.org/clip.mp4"),
+			..Default::default()
+		};
+		let hosted_player = model::Embed {
+			kind: "video".into(),
+			thumbnail: media("https://example.org/thumbnail.jpg"),
+			..bare_video.clone()
+		};
+		assert!(linked_media(&soundcloud) && linked_media(&bare_video));
+		assert!(!linked_media(&hosted_player));
 	}
 
 	#[test]

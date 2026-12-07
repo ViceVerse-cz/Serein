@@ -15,8 +15,9 @@ pub(crate) enum Kind {
 	Attachment,
 }
 
-/// One foldable item of a message: an embed group by its content, so an edited or reordered
-/// embed folds again, or an attachment, whose content never changes under its id.
+/// One foldable item of a message: an embed group by its position and content, so an edited or
+/// reordered embed folds again and identical cards open apart, or an attachment, whose content
+/// never changes under its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Item {
 	Embed(u64),
@@ -24,10 +25,10 @@ pub(crate) enum Item {
 }
 
 impl Item {
-	pub(crate) fn embeds(group: &[model::Embed]) -> Self {
+	pub(crate) fn embeds(position: usize, group: &[model::Embed]) -> Self {
 		use std::hash::{Hash, Hasher};
 		let mut hasher = std::collections::hash_map::DefaultHasher::new();
-		group.hash(&mut hasher);
+		(position, group).hash(&mut hasher);
 		Self::Embed(hasher.finish())
 	}
 }
