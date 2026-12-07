@@ -169,23 +169,29 @@ impl GuildTagCache {
 			.map(|entry| size_of::<CachedGuildTag>() + entry.data.bytes())
 			.sum()
 	}
-	pub fn len(&self) -> usize {
-		self.entries.len()
-	}
-	pub fn is_empty(&self) -> bool {
-		self.entries.is_empty()
-	}
 	pub fn clear(&mut self) {
 		self.entries.clear();
 		self.entries.shrink_to_fit();
 	}
 }
 
+/// Typed failure reason for the server tag info popout; localized by the UI.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuildTagError {
+	Unavailable,
+	Disconnected,
+	InvalidResponse,
+	Capacity,
+	Forbidden,
+	RateLimited,
+	Network,
+}
+
 pub struct GuildTagView {
 	pub tag: model::ClanTag,
 	pub request: u64,
 	pub loading: bool,
-	pub error: Option<&'static str>,
+	pub error: Option<GuildTagError>,
 	pub data: Option<model::GuildTagProfile>,
 }
 
@@ -1038,7 +1044,7 @@ impl State {
 				tag,
 				request: self.guild_tag_request,
 				loading: false,
-				error: Some("Server info is unavailable for this tag"),
+				error: Some(GuildTagError::Unavailable),
 				data: None,
 			});
 			return None;
@@ -1060,7 +1066,7 @@ impl State {
 			tag,
 			request: self.guild_tag_request,
 			loading: allowed,
-			error: (!allowed).then_some("Server info unavailable while disconnected"),
+			error: (!allowed).then_some(GuildTagError::Disconnected),
 			data: None,
 		});
 		allowed.then_some(Command::GuildTagProfile {
@@ -1101,14 +1107,17 @@ impl State {
 				self.guild_tag_cache.insert(guild, data, Instant::now());
 			}
 			Ok(_) => {
-				view.error = Some("Server info response was invalid or too large");
+				view.error = Some(GuildTagError::InvalidResponse);
 				view.data = None;
 			}
 			Err(failure) => {
-				view.error = Some(if failure == Failure::Capacity {
-					"Server info request or response exceeded safe capacity"
-				} else {
-					failure.label()
+				view.error = Some(match failure {
+					Failure::Capacity | Failure::CapacityAt(_) => GuildTagError::Capacity,
+					Failure::Forbidden => GuildTagError::Forbidden,
+					Failure::RateLimited => GuildTagError::RateLimited,
+					Failure::Network | Failure::Ambiguous => GuildTagError::Network,
+					Failure::Protocol | Failure::ProtocolAt(_) => GuildTagError::InvalidResponse,
+					_ => GuildTagError::Unavailable,
 				});
 				view.data = None;
 			}
@@ -2440,10 +2449,10 @@ mod tests {
 		let view = state.guild_tag.as_ref().unwrap();
 		assert!(!view.loading);
 		assert_eq!(view.data.as_ref().unwrap().name, "Serein Guild");
-		assert_eq!(state.guild_tag_cache.len(), 1);
+		assert_eq!(state.guild_tag_cache.entries.len(), 1);
 
 		// Subsequent click serves from cache without sending a new command.
-		assert!(state.request_guild_tag(tag).is_none());
+		assert!(state.request_guild_tag(tag.clone()).is_none());
 		assert_eq!(
 			state
 				.guild_tag
@@ -2455,6 +2464,59 @@ mod tests {
 				.name,
 			"Serein Guild"
 		);
+
+		// Invalid tag, disconnected session, invalid payload, and transport failures map to typed errors.
+		assert!(
+			state
+				.request_guild_tag(model::ClanTag {
+					guild: Id(0),
+					tag: "ZERO".into(),
+					badge: None,
+				})
+				.is_none()
+		);
+		assert_eq!(
+			state.guild_tag.as_ref().unwrap().error,
+			Some(GuildTagError::Unavailable)
+		);
+
+		state.guild_tag_cache.clear();
+		state.gateway_connected = false;
+		assert!(state.request_guild_tag(tag.clone()).is_none());
+		assert_eq!(
+			state.guild_tag.as_ref().unwrap().error,
+			Some(GuildTagError::Disconnected)
+		);
+
+		state.gateway_connected = true;
+		for (result, expected) in [
+			(
+				Ok(Box::new(model::GuildTagProfile {
+					guild: Id(99),
+					..*data("Wrong Guild")
+				})),
+				GuildTagError::InvalidResponse,
+			),
+			(Err(Failure::Capacity), GuildTagError::Capacity),
+			(Err(Failure::Forbidden), GuildTagError::Forbidden),
+			(Err(Failure::RateLimited), GuildTagError::RateLimited),
+			(Err(Failure::Network), GuildTagError::Network),
+		] {
+			let Some(Command::GuildTagProfile { request, .. }) =
+				state.request_guild_tag(tag.clone())
+			else {
+				panic!("expected GuildTagProfile command");
+			};
+			state.apply(Envelope {
+				generation: state.generation,
+				event: Event::GuildTagProfile {
+					guild: Id(42),
+					request,
+					result,
+				},
+			});
+			assert_eq!(state.guild_tag.as_ref().unwrap().error, Some(expected));
+		}
 
 		state.clear_guild_tag();
 		assert!(state.guild_tag.is_none());

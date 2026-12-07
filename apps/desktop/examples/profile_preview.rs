@@ -117,36 +117,13 @@ impl eframe::App for Preview {
 					}
 				}
 				client_core::Command::GuildTagProfile { guild, request } => {
-					let known = self.state.guild(guild);
 					client_core::Event::GuildTagProfile {
 						guild,
 						request,
-						result: Ok(Box::new(model::GuildTagProfile {
+						result: Ok(Box::new(test_support::guild_tag_profile(
 							guild,
-							name: known
-								.map(|g| g.name.clone())
-								.unwrap_or_else(|| "Serein Community".into()),
-							icon: known.and_then(|g| g.icon.clone()),
-							banner: known.and_then(|g| g.banner.clone()),
-							brand_color: Some(0x5865F2),
-							description:
-								"Native Rust desktop client community with synthetic demo data."
-									.into(),
-							tag: Some("SRN".into()),
-							badge: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
-							member_count: Some(1_240),
-							online_count: Some(318),
-							traits: vec![
-								model::server_settings::Trait {
-									label: "Rust".into(),
-									emoji: Some("🦀".into()),
-								},
-								model::server_settings::Trait {
-									label: "Design".into(),
-									emoji: Some("🎨".into()),
-								},
-							],
-						})),
+							self.state.guild(guild),
+						))),
 					}
 				}
 				client_core::Command::ServerAdmin {

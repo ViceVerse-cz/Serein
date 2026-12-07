@@ -3388,11 +3388,7 @@ impl ProfileSession {
 	}
 
 	pub fn open_guild_tag(&mut self, tag: model::ClanTag, anchor: Rect) {
-		if self
-			.guild_tag
-			.as_ref()
-			.is_some_and(|open| open.tag.guild == tag.guild)
-		{
+		if self.guild_tag.as_ref().is_some_and(|open| open.tag == tag) {
 			self.guild_tag = None;
 			return;
 		}
@@ -5512,6 +5508,19 @@ fn synthetic_frame() -> model::ProfileFrame {
 	}
 }
 
+fn guild_tag_error_key(error: client_core::profile::GuildTagError) -> &'static str {
+	use client_core::profile::GuildTagError;
+	match error {
+		GuildTagError::Unavailable => "guild-tag-error-unavailable",
+		GuildTagError::Disconnected => "guild-tag-error-disconnected",
+		GuildTagError::InvalidResponse => "guild-tag-error-invalid",
+		GuildTagError::Capacity => "guild-tag-error-capacity",
+		GuildTagError::Forbidden => "guild-tag-error-forbidden",
+		GuildTagError::RateLimited => "guild-tag-error-rate-limited",
+		GuildTagError::Network => "guild-tag-error-network",
+	}
+}
+
 /// Anchored server tag info popout rendered above the workspace and any open profile card.
 pub fn show_guild_tag(
 	ui: &mut egui::Ui,
@@ -5554,10 +5563,7 @@ pub fn show_guild_tag(
 		return Some(GuildTagAction::Close);
 	}
 
-	let view = state
-		.guild_tag
-		.as_ref()
-		.filter(|view| view.tag.guild == tag.guild);
+	let view = state.guild_tag.as_ref().filter(|view| view.tag == tag);
 	let data = view.and_then(|view| view.data.as_ref());
 	let known_guild = state.guild(tag.guild);
 	let guild_name = data
@@ -5750,11 +5756,11 @@ pub fn show_guild_tag(
 												4.0,
 												colors.positive,
 											);
-											let count = crate::i18n::format_number(online);
 											ui.label(
-												RichText::new(crate::i18n::translate_args(
+												RichText::new(crate::i18n::translate_count(
 													"guild-tag-online",
-													&[("count", count.as_str())],
+													usize::try_from(online).unwrap_or(usize::MAX),
+													&[],
 												))
 												.size(12.0)
 												.color(colors.muted),
@@ -5773,11 +5779,11 @@ pub fn show_guild_tag(
 												4.0,
 												colors.muted,
 											);
-											let count = crate::i18n::format_number(members);
 											ui.label(
-												RichText::new(crate::i18n::translate_args(
+												RichText::new(crate::i18n::translate_count(
 													"guild-tag-members",
-													&[("count", count.as_str())],
+													usize::try_from(members).unwrap_or(usize::MAX),
+													&[],
 												))
 												.size(12.0)
 												.color(colors.muted),
@@ -5807,7 +5813,11 @@ pub fn show_guild_tag(
 										});
 									} else if let Some(error) = view.and_then(|v| v.error) {
 										ui.label(
-											RichText::new(error).size(12.5).color(colors.muted),
+											RichText::new(crate::i18n::translate(
+												guild_tag_error_key(error),
+											))
+											.size(12.5)
+											.color(colors.muted),
 										);
 										if ui
 											.button(crate::i18n::translate("guild-tag-retry"))
@@ -7179,5 +7189,27 @@ mod tests {
 			output.drop_without_applying_deltas();
 		}
 		assert!(matches!(clicked_action, Some(Action::Server(Id(901)))));
+	}
+
+	#[test]
+	fn opening_distinct_guild_tags_in_same_guild_replaces_target_instead_of_toggling() {
+		let mut session = ProfileSession::default();
+		let anchor = Rect::from_min_size(pos2(10.0, 20.0), vec2(40.0, 20.0));
+		let first = model::ClanTag {
+			guild: Id(42),
+			tag: "SRN".into(),
+			badge: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+		};
+		let second = model::ClanTag {
+			guild: Id(42),
+			tag: "ALT".into(),
+			badge: Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into()),
+		};
+		session.open_guild_tag(first.clone(), anchor);
+		assert_eq!(session.guild_tag_target(), Some(&first));
+		session.open_guild_tag(second.clone(), anchor);
+		assert_eq!(session.guild_tag_target(), Some(&second));
+		session.open_guild_tag(second, anchor);
+		assert_eq!(session.guild_tag_target(), None);
 	}
 }

@@ -7222,10 +7222,7 @@ impl MessagingUi {
 		}
 
 		if let Some(tag) = self.profile.guild_tag_target().cloned() {
-			if state
-				.guild_tag
-				.as_ref()
-				.is_none_or(|view| view.tag.guild != tag.guild)
+			if state.guild_tag.as_ref().is_none_or(|view| view.tag != tag)
 				&& let Some(command) = state.request_guild_tag(tag.clone())
 			{
 				commands.push(command);

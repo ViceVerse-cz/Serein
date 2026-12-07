@@ -4811,53 +4811,14 @@ impl Desktop {
 					request,
 					result: Err(Failure::Protocol),
 				},
-				Command::GuildTagProfile { guild, request } => {
-					let known = self.state.guild(guild);
-					let (name, tag, description, traits) = if let Some(known) = known {
-						(
-							known.name.clone(),
-							Some("SRN".into()),
-							"Native Rust desktop client community with synthetic demo data.".into(),
-							vec![
-								model::server_settings::Trait {
-									label: "Rust".into(),
-									emoji: Some("🦀".into()),
-								},
-								model::server_settings::Trait {
-									label: "Design".into(),
-									emoji: Some("🎨".into()),
-								},
-							],
-						)
-					} else {
-						(
-							format!("Synthetic Tag Server {guild}"),
-							Some("SPDY".into()),
-							"Public server tag fixture shown when clicking a guild tag.".into(),
-							vec![model::server_settings::Trait {
-								label: "Community".into(),
-								emoji: Some("✨".into()),
-							}],
-						)
-					};
-					Event::GuildTagProfile {
+				Command::GuildTagProfile { guild, request } => Event::GuildTagProfile {
+					guild,
+					request,
+					result: Ok(Box::new(test_support::guild_tag_profile(
 						guild,
-						request,
-						result: Ok(Box::new(model::GuildTagProfile {
-							guild,
-							name,
-							icon: known.and_then(|g| g.icon.clone()),
-							banner: known.and_then(|g| g.banner.clone()),
-							brand_color: Some(0x5865F2),
-							description,
-							tag,
-							badge: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
-							member_count: Some(1_240),
-							online_count: Some(318),
-							traits,
-						})),
-					}
-				}
+						self.state.guild(guild),
+					))),
+				},
 				Command::StreamPreview {
 					guild,
 					channel,

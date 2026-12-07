@@ -311,29 +311,6 @@ pub fn translate_count(key: &str, count: usize, values: &[(&'static str, &str)])
 	current().text_with_count(key, Some(count), values)
 }
 
-/// Formats an integer with the grouping separator for the active interface language.
-pub fn format_number(count: u64) -> String {
-	let separator = match current().resolved() {
-		Language::German
-		| Language::Spanish
-		| Language::Italian
-		| Language::PortugueseBrazil
-		| Language::Turkish
-		| Language::Vietnamese => '.',
-		Language::French | Language::Czech | Language::Polish | Language::Russian => '\u{00a0}',
-		_ => ',',
-	};
-	let raw = count.to_string();
-	let mut out = String::with_capacity(raw.len() + raw.len() / 3);
-	for (i, ch) in raw.chars().rev().enumerate() {
-		if i > 0 && i % 3 == 0 {
-			out.push(separator);
-		}
-		out.push(ch);
-	}
-	out.chars().rev().collect()
-}
-
 /// Like [`translate_args`], or `None` when the catalog lacks the key.
 pub fn try_translate_args(key: &str, values: &[(&'static str, String)]) -> Option<String> {
 	let mut args = FluentArgs::with_capacity(values.len());
