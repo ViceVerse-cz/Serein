@@ -222,6 +222,14 @@ impl Media {
 			Self::Socks { socket, .. } => socket.recv(packet).await,
 		}
 	}
+	/// The association-loss error when the proxy has ended a SOCKS association, so
+	/// datagrams can no longer move; direct sockets never end on their own.
+	fn association_lost(&self) -> Option<&'static str> {
+		match self {
+			Self::Direct(_) => None,
+			Self::Socks { socket, .. } => socket.control_closed(),
+		}
+	}
 }
 /// Receive errors that describe one lost or rejected datagram rather than a dead socket.
 fn transient_receive(error: &std::io::Error) -> bool {
@@ -671,6 +679,7 @@ async fn run_inner(
 				   },
 				   _=tick.tick()=>{
 					   let now=Instant::now();
+					   if let Some(error)=udp.as_ref().and_then(Media::association_lost) {return Err(error);}
 					   if deadline.is_some_and(|d|now>=d) {return Err(negotiation_timeout(heartbeat_ms.is_some(),udp.is_some(),encryption.is_some(),&dave,resuming));}
 					   if discovering && now>=discovery_deadline {return Err("Discord voice UDP discovery timed out; check the network firewall");}
 					   if discovering && now>=next_discovery_probe && let Some(socket)=&udp {
@@ -931,7 +940,9 @@ async fn run_inner(
 									   if !public_ip(address) && !(cfg!(test) && local_test && address.is_loopback()){return Err("Voice server advertised a nonpublic address");}
 									   let port=u16::try_from(number(data,"port")?).ok().filter(|p|*p>0).ok_or("Invalid voice server port")?;
 									   if !data["modes"].as_array().is_some_and(|m|m.iter().any(|m|m.as_str()==Some(MODE))){return Err("Required voice transport encryption is unavailable");}
-									   let socks=client_core::network_bypass::current().socks_udp.clone();
+									   let snapshot=client_core::network_bypass::current();
+									   if snapshot.route==client_core::network_bypass::Route::Unavailable {return Err("Voice media route is unavailable; check Settings > Network");}
+									   let socks=snapshot.socks_udp.clone();
 									   let socket=Media::connect(SocketAddr::new(address,port),socks.as_ref(),"Could not bind voice UDP socket","Could not connect voice UDP socket").await?;
 									   socket.send(&discovery_probe(ssrc)).await.map_err(|_|"Voice UDP discovery failed")?;
 									   let now=Instant::now();
@@ -1718,6 +1729,7 @@ async fn run_stream_inner(
 			},
 			_=tick.tick()=>{
 				let now=Instant::now();
+				if let Some(error)=udp.as_ref().and_then(Media::association_lost) {return Err(error);}
 				history.expire(now);
 				if deadline.is_some_and(|at| now>=at) {return Err(negotiation_timeout(heartbeat_ms.is_some(),udp.is_some(),encryption.is_some(),&dave,false));}
 				if discovering && now>=discovery_deadline {return Err("Discord stream UDP discovery timed out");}
@@ -1995,7 +2007,9 @@ async fn run_stream_inner(
 								if !public_ip(address) && !(cfg!(test) && local_test && address.is_loopback()){return Err("Stream server advertised a nonpublic address");}
 								let port=u16::try_from(number(data,"port")?).ok().filter(|port|*port>0).ok_or("Invalid stream server port")?;
 								if !data["modes"].as_array().is_some_and(|m|m.iter().any(|mode|mode.as_str()==Some(MODE))){return Err("Required stream transport encryption is unavailable");}
-								let socks=client_core::network_bypass::current().socks_udp.clone();
+								let snapshot=client_core::network_bypass::current();
+								if snapshot.route==client_core::network_bypass::Route::Unavailable {return Err("Stream media route is unavailable; check Settings > Network");}
+								let socks=snapshot.socks_udp.clone();
 								let socket=Media::connect(SocketAddr::new(address,port),socks.as_ref(),"Could not bind stream UDP socket","Could not connect stream UDP socket").await?;
 								discovery_probe[..4].copy_from_slice(&[0,1,0,70]);
 								discovery_probe[4..8].copy_from_slice(&audio_ssrc.to_be_bytes());

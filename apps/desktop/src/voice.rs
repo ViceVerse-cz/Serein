@@ -1657,7 +1657,13 @@ impl Voice {
 			self.stop();
 			self.pending = Some(pending);
 			// Only new service credentials can retry. Do not hang up another client's candidate.
-			state.status = "Waiting for current voice connection details";
+			// A proxy without UDP ASSOCIATE refuses every retry the same way, so the
+			// status names it instead of the generic waiting text.
+			state.status = if reason == client_core::network_bypass::NO_UDP_ASSOCIATE {
+				reason
+			} else {
+				"Waiting for current voice connection details"
+			};
 			ctx.request_repaint_after(Duration::from_millis(50));
 			return None;
 		}

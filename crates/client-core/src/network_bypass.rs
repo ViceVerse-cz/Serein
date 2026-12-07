@@ -859,8 +859,11 @@ async fn negotiate_socks5_method(
 /// A reply address; CONNECT discards it, UDP ASSOCIATE needs the relay's own.
 enum SocksReplyAddress {
 	Ip(SocketAddr),
-	/// ATYP 3 carries a name some proxies echo back; it cannot name the relay socket.
-	Domain,
+	/// Some relays name the relay socket with a hostname; it resolves like any target.
+	Domain {
+		host: String,
+		port: u16,
+	},
 }
 
 async fn read_socks5_reply_address(
@@ -903,7 +906,13 @@ async fn read_socks5_reply_address(
 				.read_exact(&mut bytes)
 				.await
 				.map_err(|_| "SOCKS5 reply truncated")?;
-			Ok(SocksReplyAddress::Domain)
+			let (name, port) = bytes.split_at(usize::from(len[0]));
+			let host = String::from_utf8(name.to_vec())
+				.map_err(|_| "SOCKS5 relay address is not valid UTF-8")?;
+			Ok(SocksReplyAddress::Domain {
+				host,
+				port: u16::from_be_bytes([port[0], port[1]]),
+			})
 		}
 		_ => Err("Unsupported SOCKS5 address type"),
 	}
@@ -976,11 +985,16 @@ async fn connect_socks5(
 	Ok(stream)
 }
 
+/// The proxy carries no UDP at all (RFC 1928 reply code 7): media cannot use it, and
+/// retrying with fresh credentials cannot help. Surfaced while a failed candidate waits.
+pub const NO_UDP_ASSOCIATE: &str =
+	"SOCKS5 proxy does not support UDP ASSOCIATE; voice media cannot use this proxy";
+
 /// Maps an RFC 1928 UDP ASSOCIATE rejection to a message users can act on. Code 7 means the
 /// proxy (or its chain) does not carry UDP at all; media must not fall back to going direct.
 fn associate_rejection(code: u8) -> &'static str {
 	match code {
-		0x07 => "SOCKS5 proxy does not support UDP ASSOCIATE; voice media cannot use this proxy",
+		0x07 => NO_UDP_ASSOCIATE,
 		0x01 => "SOCKS5 UDP ASSOCIATE failed: general SOCKS server failure",
 		0x02 => "SOCKS5 UDP ASSOCIATE is not allowed by the proxy ruleset",
 		0x03 => "SOCKS5 UDP ASSOCIATE failed: network unreachable",
@@ -1048,16 +1062,19 @@ pub fn parse_udp_datagram(frame: &[u8]) -> Result<(SocketAddr, usize), &'static 
 /// An RFC 1928 section 7 UDP ASSOCIATE relay socket. The TCP control connection stays open
 /// for the association's lifetime, so this type owns it; dropping the socket releases the
 /// association. Datagrams are framed with the SOCKS5 header on send and de-framed on
-/// receive, so callers keep their ordinary send/recv shape. The staging buffer is reused
-/// because the voice transport loop is single-task; a poisoned lock is recovered from,
-/// since every frame overwrites the buffer from the start.
+/// receive, so callers keep their ordinary send/recv shape. The staging buffers are
+/// reused because the voice transport loop is single-task; a poisoned lock is recovered
+/// from, since every frame overwrites its buffer from the start.
 pub struct SocksUdpSocket {
-	/// Never read; the association ends when this control connection is dropped, so the
-	/// socket holds it open for its own lifetime. Tests assert it stays established.
-	#[cfg_attr(not(test), allow(dead_code))]
+	/// The association lives as long as this control connection: dropping the socket
+	/// releases it, and `control_closed` watches the proxy ending it early.
 	control: TcpStream,
 	udp: tokio::net::UdpSocket,
+	/// The voice server's endpoint that datagrams go to and `recv` accepts.
+	peer: SocketAddr,
 	staging: Mutex<Vec<u8>>,
+	/// The receive staging buffer, taken out of the lock for the awaited read.
+	rx: Mutex<Vec<u8>>,
 }
 impl std::fmt::Debug for SocksUdpSocket {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1067,10 +1084,28 @@ impl std::fmt::Debug for SocksUdpSocket {
 
 impl SocksUdpSocket {
 	/// Associates `endpoint`'s UDP relay and binds a matching local socket. `peer` names
-	/// the endpoint the caller will send datagrams to: servers may restrict the
-	/// association to it, permissive servers ignore it. `bind_failed` describes the
-	/// local bind failure in the caller's flow.
+	/// the voice server's endpoint that datagrams go to and the only source `recv`
+	/// accepts; the ASSOCIATE request itself advertises 0.0.0.0:0, because a fresh media
+	/// socket does not know its own source yet. `bind_failed` describes the local bind
+	/// failure in the caller's flow. The whole setup shares the TCP paths'
+	/// CONNECT_TIMEOUT, so a stalled proxy reports a SOCKS-specific timeout.
 	pub async fn associate(
+		endpoint: &ProxyEndpoint,
+		credentials: Option<&Credentials>,
+		peer: SocketAddr,
+		bind_failed: &'static str,
+	) -> Result<Self, &'static str> {
+		tokio::time::timeout(
+			CONNECT_TIMEOUT,
+			Self::setup(endpoint, credentials, peer, bind_failed),
+		)
+		.await
+		.map_err(|_| "SOCKS5 UDP ASSOCIATE handshake timed out")
+		.flatten()
+	}
+
+	/// The RFC 1928 UDP ASSOCIATE handshake and relay bind.
+	async fn setup(
 		endpoint: &ProxyEndpoint,
 		credentials: Option<&Credentials>,
 		peer: SocketAddr,
@@ -1082,9 +1117,12 @@ impl SocksUdpSocket {
 			.map_err(|_| "SOCKS5 proxy connection failed")?;
 		let _ = control.set_nodelay(true);
 		negotiate_socks5_method(&mut control, credentials).await?;
-		let mut request = Vec::with_capacity(4 + UDP_DATAGRAM_HEADER_MAX);
-		request.extend_from_slice(&[0x05, 0x03, 0x00]);
-		push_socks5_address(&mut request, peer);
+		let mut request = Vec::with_capacity(10);
+		// RFC 1928 section 7: the request address names the client's expected UDP source,
+		// which a fresh media socket does not know, so it advertises 0.0.0.0:0. Restrictive
+		// relays lock the association to the first datagram's source instead, and the
+		// Discord server still names every datagram's destination header.
+		request.extend_from_slice(&[0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0]);
 		control
 			.write_all(&request)
 			.await
@@ -1100,26 +1138,41 @@ impl SocksUdpSocket {
 		if head[1] != 0x00 {
 			return Err(associate_rejection(head[1]));
 		}
-		let bound = match read_socks5_reply_address(&mut control, head[3]).await? {
-			SocksReplyAddress::Ip(addr) => addr,
-			// The relay socket must be a numeric address to send datagrams to.
-			SocksReplyAddress::Domain => {
-				return Err("SOCKS5 UDP relay did not name a usable address");
+		let relay = match read_socks5_reply_address(&mut control, head[3]).await? {
+			SocksReplyAddress::Ip(addr) => {
+				if addr.port() == 0 {
+					return Err("SOCKS5 UDP relay port missing");
+				}
+				// A proxy may leave BND.ADDR unspecified, meaning the address the control
+				// connection arrived from.
+				let unspecified = match addr.ip() {
+					IpAddr::V4(ip) => ip.is_unspecified(),
+					IpAddr::V6(ip) => ip.is_unspecified(),
+				};
+				if unspecified {
+					SocketAddr::new(
+						control
+							.peer_addr()
+							.map_err(|_| "SOCKS5 UDP relay unavailable")?
+							.ip(),
+						addr.port(),
+					)
+				} else {
+					addr
+				}
+			}
+			// The relay socket must be usable from here: resolve a named one like any target.
+			SocksReplyAddress::Domain { host, port } => {
+				if port == 0 {
+					return Err("SOCKS5 UDP relay port missing");
+				}
+				tokio::net::lookup_host((host.as_str(), port))
+					.await
+					.map_err(|_| "SOCKS5 UDP relay address did not resolve")?
+					.next()
+					.ok_or("SOCKS5 UDP relay address did not resolve")?
 			}
 		};
-		if bound.port() == 0 {
-			return Err("SOCKS5 UDP relay port missing");
-		}
-		// RFC 959: BND.ADDR may be unspecified, meaning the address the control
-		// connection arrived from.
-		let relay_ip = match bound.ip() {
-			IpAddr::V4(ip) if ip.is_unspecified() => control
-				.peer_addr()
-				.map_err(|_| "SOCKS5 UDP relay unavailable")?
-				.ip(),
-			ip => ip,
-		};
-		let relay = SocketAddr::new(relay_ip, bound.port());
 		let udp = tokio::net::UdpSocket::bind(match relay {
 			SocketAddr::V4(_) => "0.0.0.0:0",
 			SocketAddr::V6(_) => "[::]:0",
@@ -1130,8 +1183,26 @@ impl SocksUdpSocket {
 		Ok(Self {
 			control,
 			udp,
+			peer,
 			staging: Mutex::new(Vec::with_capacity(UDP_DATAGRAM_HEADER_MAX + 128)),
+			rx: Mutex::new(Vec::new()),
 		})
+	}
+
+	/// Returns an association-lost error once the proxy has ended the association by
+	/// closing or failing the control connection; datagrams can keep "succeeding" after
+	/// that, so the media loop checks this on its tick. `None` keeps the call going.
+	pub fn control_closed(&self) -> Option<&'static str> {
+		let mut scratch = [0u8; 64];
+		let closed = "SOCKS5 proxy closed the UDP media association";
+		match self.control.try_read(&mut scratch) {
+			// EOF or a failed connection ends the association; RFC 1928 defines no
+			// control-channel traffic, so stray bytes are ignored.
+			Ok(0) => Some(closed),
+			Ok(_) => None,
+			Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => None,
+			Err(_) => Some(closed),
+		}
 	}
 
 	/// The frame for `destination`, built in the reused staging buffer.
@@ -1163,18 +1234,46 @@ impl SocksUdpSocket {
 		self.udp.send(&frame).await
 	}
 
-	/// Receives the next datagram's payload, de-framed. Datagrams the relay sent with a
-	/// fragmented, malformed or name-addressed header are skipped: losing one datagram
-	/// never ends a call, and the next read carries a fresh header.
+	/// Receives the next datagram's payload, de-framed. Datagrams with a fragmented,
+	/// malformed or name-addressed header, and datagrams naming a source other than the
+	/// voice server, are skipped: losing one datagram never ends a call, and the next
+	/// read carries a fresh header. The frame is read into a reused buffer sized for
+	/// the caller's maximum payload plus the framing, so a full-size payload is never
+	/// truncated by the caller's buffer; the buffer is taken out of the lock for the
+	/// awaited read, since no lock is held across it.
 	pub async fn recv(&self, packet: &mut [u8]) -> std::io::Result<usize> {
+		let wanted = packet.len() + UDP_DATAGRAM_HEADER_MAX;
+		let mut frame = {
+			let mut rx = self
+				.rx
+				.lock()
+				.unwrap_or_else(|poisoned| poisoned.into_inner());
+			if rx.len() < wanted {
+				rx.resize(wanted, 0);
+			}
+			std::mem::take(&mut *rx)
+		};
+		let result = self.recv_frame(packet, &mut frame).await;
+		*self
+			.rx
+			.lock()
+			.unwrap_or_else(|poisoned| poisoned.into_inner()) = frame;
+		result
+	}
+
+	/// The receive loop proper, on a frame buffer owned by the caller.
+	async fn recv_frame(&self, packet: &mut [u8], frame: &mut [u8]) -> std::io::Result<usize> {
 		loop {
-			let length = self.udp.recv(packet).await?;
-			match parse_udp_datagram(&packet[..length]) {
-				Ok((_, header)) => {
-					packet.copy_within(header..length, 0);
-					return Ok(length - header);
+			let length = self.udp.recv(frame).await?;
+			match parse_udp_datagram(&frame[..length]) {
+				Ok((source, header)) if source == self.peer => {
+					let payload = (length - header).min(packet.len());
+					packet[..payload].copy_from_slice(&frame[header..header + payload]);
+					return Ok(payload);
 				}
-				Err(_) => continue,
+				// A foreign source, which a direct route's connected socket would have
+				// dropped in the kernel, or a malformed header: skip and keep reading.
+				_ => continue,
 			}
 		}
 	}
@@ -1582,25 +1681,27 @@ mod tests {
 			let greeting = control.read(&mut buffer).await.unwrap();
 			assert_eq!(&buffer[..greeting], &[0x05, 0x01, 0x00]);
 			control.write_all(&[0x05, 0x00]).await.unwrap();
-			// ASSOCIATE: verify the command and the expected peer it carries.
+			// ASSOCIATE: the request advertises the client's unknown source as
+			// 0.0.0.0:0, per RFC 1928 section 7.
 			let request = control.read(&mut buffer).await.unwrap();
 			assert_eq!(
 				&buffer[..request],
-				&[0x05, 0x03, 0x00, 0x01, 192, 0, 2, 55, 0x30, 0x39]
+				&[0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0]
 			);
 			control
 				.write_all(&[0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1])
 				.await
 				.unwrap();
 			control.write_all(&relay_port.to_be_bytes()).await.unwrap();
-			// Echo every datagram, re-framed with the sender's own address.
+			// Echo every datagram, re-framed as coming from the voice server the
+			// datagrams were addressed to, like a real relay's forwarded datagram.
 			loop {
 				let mut frame = [0u8; 4096];
 				let (length, sender) = relay.recv_from(&mut frame).await.unwrap();
 				let (peer, header) = parse_udp_datagram(&frame[..length]).unwrap();
 				assert_eq!(peer, SocketAddr::from(([192, 0, 2, 55], 0x3039)));
 				let mut reply = Vec::new();
-				push_udp_datagram_header(&mut reply, sender);
+				push_udp_datagram_header(&mut reply, peer);
 				reply.extend_from_slice(&frame[header..length]);
 				relay.send_to(&reply, sender).await.unwrap();
 			}
@@ -1630,7 +1731,7 @@ mod tests {
 			.unwrap();
 		assert_eq!(&packet[..length], payload);
 		// The control connection outlives datagrams; the association stays open.
-		assert!(socket.control.peer_addr().is_ok());
+		assert!(socket.control_closed().is_none());
 	}
 
 	#[tokio::test]
@@ -1659,9 +1760,169 @@ mod tests {
 		)
 		.await
 		.unwrap_err();
+		assert_eq!(error, NO_UDP_ASSOCIATE);
+	}
+
+	#[tokio::test]
+	async fn stalled_associate_reply_reports_a_socks_timeout() {
+		// A proxy that answers the greeting but never the ASSOCIATE request.
+		let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+		let port = listener.local_addr().unwrap().port();
+		tokio::spawn(async move {
+			let (mut control, _) = listener.accept().await.unwrap();
+			let mut buffer = [0u8; 64];
+			let _ = control.read(&mut buffer).await.unwrap();
+			control.write_all(&[0x05, 0x00]).await.unwrap();
+			let _ = control.read(&mut buffer).await.unwrap();
+			tokio::time::sleep(Duration::from_secs(3600)).await;
+		});
+		let endpoint =
+			model::network_bypass::parse_proxy_url(&format!("socks5h://127.0.0.1:{port}")).unwrap();
+		tokio::time::pause();
+		let result = SocksUdpSocket::associate(
+			&endpoint,
+			None,
+			SocketAddr::from(([192, 0, 2, 55], 1234)),
+			"bind failed",
+		)
+		.await;
 		assert_eq!(
-			error,
-			"SOCKS5 proxy does not support UDP ASSOCIATE; voice media cannot use this proxy"
+			result.err(),
+			Some("SOCKS5 UDP ASSOCIATE handshake timed out")
 		);
+	}
+
+	#[tokio::test]
+	async fn socks_udp_associate_notices_a_closed_control_connection() {
+		// A relay that completes the handshake and immediately ends the association:
+		// datagrams would keep "succeeding" while the relay is gone.
+		let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+		let port = listener.local_addr().unwrap().port();
+		let relay = tokio::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
+			.await
+			.unwrap();
+		let relay_port = relay.local_addr().unwrap().port();
+		tokio::spawn(async move {
+			let (mut control, _) = listener.accept().await.unwrap();
+			let mut buffer = [0u8; 64];
+			let _ = control.read(&mut buffer).await.unwrap();
+			control.write_all(&[0x05, 0x00]).await.unwrap();
+			let _ = control.read(&mut buffer).await.unwrap();
+			control
+				.write_all(&[0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1])
+				.await
+				.unwrap();
+			control.write_all(&relay_port.to_be_bytes()).await.unwrap();
+			drop(control);
+		});
+		let endpoint =
+			model::network_bypass::parse_proxy_url(&format!("socks5h://127.0.0.1:{port}")).unwrap();
+		let socket = SocksUdpSocket::associate(
+			&endpoint,
+			None,
+			SocketAddr::from(([192, 0, 2, 55], 1234)),
+			"bind failed",
+		)
+		.await
+		.unwrap();
+		for _ in 0..200 {
+			if socket.control_closed().is_some() {
+				return;
+			}
+			tokio::time::sleep(Duration::from_millis(10)).await;
+		}
+		panic!("the closed control connection was never noticed");
+	}
+
+	#[tokio::test]
+	async fn socks_udp_associate_resolves_a_domain_relay() {
+		// A relay that names itself with a hostname instead of an address.
+		let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+		let port = listener.local_addr().unwrap().port();
+		let relay = tokio::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
+			.await
+			.unwrap();
+		let relay_port = relay.local_addr().unwrap().port();
+		tokio::spawn(async move {
+			let (mut control, _) = listener.accept().await.unwrap();
+			let mut buffer = [0u8; 64];
+			let _ = control.read(&mut buffer).await.unwrap();
+			control.write_all(&[0x05, 0x00]).await.unwrap();
+			let _ = control.read(&mut buffer).await.unwrap();
+			// BND.ADDR of ATYP 3 names the relay socket.
+			let host = relay.local_addr().unwrap().ip().to_string();
+			let mut bound = vec![0x05, 0x00, 0x00, 0x03, host.len() as u8];
+			bound.extend_from_slice(host.as_bytes());
+			control.write_all(&bound).await.unwrap();
+			control.write_all(&relay_port.to_be_bytes()).await.unwrap();
+			let mut frame = [0u8; 4096];
+			let (length, sender) = relay.recv_from(&mut frame).await.unwrap();
+			let (_, header) = parse_udp_datagram(&frame[..length]).unwrap();
+			let mut reply = Vec::new();
+			push_udp_datagram_header(&mut reply, SocketAddr::from(([192, 0, 2, 55], 0x3039)));
+			reply.extend_from_slice(&frame[header..length]);
+			relay.send_to(&reply, sender).await.unwrap();
+		});
+		let endpoint =
+			model::network_bypass::parse_proxy_url(&format!("socks5h://127.0.0.1:{port}")).unwrap();
+		let peer = SocketAddr::from(([192, 0, 2, 55], 0x3039));
+		let socket = SocksUdpSocket::associate(&endpoint, None, peer, "bind failed")
+			.await
+			.unwrap();
+		socket.send(peer, b"payload").await.unwrap();
+		let mut packet = [0u8; 128];
+		let length = tokio::time::timeout(Duration::from_secs(5), socket.recv(&mut packet))
+			.await
+			.unwrap()
+			.unwrap();
+		assert_eq!(&packet[..length], b"payload");
+	}
+
+	#[tokio::test]
+	async fn socks_udp_recv_skips_foreign_sources() {
+		// A relay forwarding one frame that claims another origin: the connected socket
+		// of a direct route would never have delivered it either.
+		let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+		let port = listener.local_addr().unwrap().port();
+		let relay = tokio::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
+			.await
+			.unwrap();
+		let relay_port = relay.local_addr().unwrap().port();
+		tokio::spawn(async move {
+			let (mut control, _) = listener.accept().await.unwrap();
+			let mut buffer = [0u8; 64];
+			let _ = control.read(&mut buffer).await.unwrap();
+			control.write_all(&[0x05, 0x00]).await.unwrap();
+			let _ = control.read(&mut buffer).await.unwrap();
+			control
+				.write_all(&[0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1])
+				.await
+				.unwrap();
+			control.write_all(&relay_port.to_be_bytes()).await.unwrap();
+			let mut frame = [0u8; 4096];
+			let (length, sender) = relay.recv_from(&mut frame).await.unwrap();
+			let (_, header) = parse_udp_datagram(&frame[..length]).unwrap();
+			let mut forged = Vec::new();
+			push_udp_datagram_header(&mut forged, SocketAddr::from(([203, 0, 113, 9], 9999)));
+			forged.extend_from_slice(b"spoofed");
+			relay.send_to(&forged, sender).await.unwrap();
+			let mut reply = Vec::new();
+			push_udp_datagram_header(&mut reply, SocketAddr::from(([192, 0, 2, 55], 0x3039)));
+			reply.extend_from_slice(&frame[header..length]);
+			relay.send_to(&reply, sender).await.unwrap();
+		});
+		let endpoint =
+			model::network_bypass::parse_proxy_url(&format!("socks5h://127.0.0.1:{port}")).unwrap();
+		let peer = SocketAddr::from(([192, 0, 2, 55], 0x3039));
+		let socket = SocksUdpSocket::associate(&endpoint, None, peer, "bind failed")
+			.await
+			.unwrap();
+		socket.send(peer, b"payload").await.unwrap();
+		let mut packet = [0u8; 128];
+		let length = tokio::time::timeout(Duration::from_secs(5), socket.recv(&mut packet))
+			.await
+			.unwrap()
+			.unwrap();
+		assert_eq!(&packet[..length], b"payload");
 	}
 }
