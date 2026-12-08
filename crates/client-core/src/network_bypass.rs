@@ -1006,6 +1006,13 @@ fn associate_rejection(code: u8) -> &'static str {
 	}
 }
 
+/// Whether a media-path error names the SOCKS5 proxy: every error the SOCKS paths
+/// produce names SOCKS5, and no direct-route error does. Callers use it to surface
+/// the actionable proxy reason instead of a generic waiting text.
+pub fn is_socks_error(error: &str) -> bool {
+	error.contains("SOCKS5")
+}
+
 /// RFC 1928 UDP datagram header (RSV, FRAG, ATYP, DST.ADDR, DST.PORT) before the payload.
 const UDP_DATAGRAM_HEADER_MAX: usize = 4 + 16 + 2;
 
@@ -1079,6 +1086,33 @@ pub struct SocksUdpSocket {
 impl std::fmt::Debug for SocksUdpSocket {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		f.write_str("SocksUdpSocket([redacted])")
+	}
+}
+
+/// The receive staging buffer handed back to the socket when the guard drops. The media
+/// loop re-selects between the read and its timers, so a read future being cancelled
+/// mid-await is routine; the guard returns the buffer to its reuse slot even then,
+/// instead of losing it and re-allocating on the next call.
+struct StagedFrame<'a> {
+	rx: &'a Mutex<Vec<u8>>,
+	frame: Option<Vec<u8>>,
+}
+impl StagedFrame<'_> {
+	fn frame(&mut self) -> &mut [u8] {
+		self.frame
+			.as_mut()
+			.expect("frame kept until drop")
+			.as_mut_slice()
+	}
+}
+impl Drop for StagedFrame<'_> {
+	fn drop(&mut self) {
+		if let Some(frame) = self.frame.take() {
+			*self
+				.rx
+				.lock()
+				.unwrap_or_else(|poisoned| poisoned.into_inner()) = frame;
+		}
 	}
 }
 
@@ -1240,10 +1274,11 @@ impl SocksUdpSocket {
 	/// read carries a fresh header. The frame is read into a reused buffer sized for
 	/// the caller's maximum payload plus the framing, so a full-size payload is never
 	/// truncated by the caller's buffer; the buffer is taken out of the lock for the
-	/// awaited read, since no lock is held across it.
+	/// awaited read, since no lock is held across it, and the [`StagedFrame`] guard
+	/// returns it to the reuse slot even when the read is cancelled.
 	pub async fn recv(&self, packet: &mut [u8]) -> std::io::Result<usize> {
 		let wanted = packet.len() + UDP_DATAGRAM_HEADER_MAX;
-		let mut frame = {
+		let mut staged = {
 			let mut rx = self
 				.rx
 				.lock()
@@ -1251,13 +1286,13 @@ impl SocksUdpSocket {
 			if rx.len() < wanted {
 				rx.resize(wanted, 0);
 			}
-			std::mem::take(&mut *rx)
+			StagedFrame {
+				rx: &self.rx,
+				frame: Some(std::mem::take(&mut *rx)),
+			}
 		};
-		let result = self.recv_frame(packet, &mut frame).await;
-		*self
-			.rx
-			.lock()
-			.unwrap_or_else(|poisoned| poisoned.into_inner()) = frame;
+		let result = self.recv_frame(packet, staged.frame()).await;
+		drop(staged);
 		result
 	}
 
@@ -1761,6 +1796,21 @@ mod tests {
 		.await
 		.unwrap_err();
 		assert_eq!(error, NO_UDP_ASSOCIATE);
+	}
+
+	#[test]
+	fn socks_errors_are_named_by_the_helper() {
+		for error in [
+			NO_UDP_ASSOCIATE,
+			"SOCKS5 UDP ASSOCIATE is not allowed by the proxy ruleset",
+			"SOCKS5 UDP ASSOCIATE handshake timed out",
+			"Invalid SOCKS5 version",
+		] {
+			assert!(is_socks_error(error));
+		}
+		for error in ["Could not bind voice UDP socket", "bind failed"] {
+			assert!(!is_socks_error(error));
+		}
 	}
 
 	#[tokio::test]

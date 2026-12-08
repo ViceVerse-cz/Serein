@@ -119,6 +119,10 @@ struct Pending {
 	server: Option<(Secret, String)>,
 	started: Instant,
 	failed_candidate: bool,
+	/// The actionable SOCKS setup failure this candidate waits behind: the call card
+	/// shows it while the candidate waits, and the deadline reports it instead of the
+	/// generic join text. Cleared whenever new credentials restart the wait.
+	failure: Option<&'static str>,
 }
 impl Pending {
 	fn confirm_transport(&self, revision: u64) -> Option<Command> {
@@ -394,6 +398,9 @@ const MOVE_WINDOW: Duration = Duration::from_secs(10);
 /// order); the close counts as a removal only once this has passed without one.
 const MOVE_GRACE: Duration = Duration::from_secs(2);
 const SERVER_CHANGED: &str = "Voice server changed; start a new encrypted call";
+/// The generic deadline message when a negotiation waits out and no SOCKS setup failure
+/// is stored on the candidate.
+const JOIN_TIMEOUT_MESSAGE: &str = "Discord did not answer the voice join within 30 seconds; the account may still be in the channel";
 /// Shown while a live call has no audio device; the call itself stays connected.
 const AUDIO_UNAVAILABLE: &str =
 	"Audio devices are unavailable; the call stays connected while they come back";
@@ -591,6 +598,7 @@ impl Voice {
 			server: None,
 			started: Instant::now(),
 			failed_candidate: false,
+			failure: None,
 		});
 		note(
 			Level::Info,
@@ -663,6 +671,7 @@ impl Voice {
 				pending.server = None;
 				pending.negotiation_revision = None;
 				pending.failed_candidate = false;
+				pending.failure = None;
 				pending.started = Instant::now();
 			}
 			return None;
@@ -833,6 +842,7 @@ impl Voice {
 		let changed = pending.changed(event);
 		if changed {
 			pending.failed_candidate = false;
+			pending.failure = None;
 		}
 		match event {
 			voice::Event::State {
@@ -919,6 +929,7 @@ impl Voice {
 			server: None,
 			started: Instant::now(),
 			failed_candidate: false,
+			failure: None,
 		};
 		note(Level::Info, "following channel move", &[]);
 		self.stop();
@@ -1280,10 +1291,7 @@ impl Voice {
 						("redial", pending.failed_candidate.into()),
 					],
 				);
-				return self.fail_or_rejoin(
-                    state,
-                    "Discord did not answer the voice join within 30 seconds; the account may still be in the channel",
-                );
+				return self.fail_or_rejoin(state, pending.failure.unwrap_or(JOIN_TIMEOUT_MESSAGE));
 			}
 			ctx.request_repaint_after(
 				Duration::from_secs(30).saturating_sub(pending.started.elapsed()),
@@ -1654,12 +1662,24 @@ impl Voice {
 			);
 			let mut pending = self.live.as_mut().unwrap().negotiation.take().unwrap();
 			pending.failed_candidate = true;
+			let socks_failure = client_core::network_bypass::is_socks_error(reason);
+			pending.failure = socks_failure.then_some(reason);
 			self.stop();
+			// The call card renders the call's own error, not the global status: keep the
+			// proxy reason on the card while the candidate waits. A later attempt clears it
+			// when its transport reports progress, and the deadline below reports the same
+			// reason instead of the generic join text.
+			if socks_failure
+				&& let Some(call) = state.voice.active.as_mut().filter(|call| {
+					(call.channel, call.request) == (pending.channel, pending.request)
+				}) {
+				call.error = Some(reason);
+			}
 			self.pending = Some(pending);
 			// Only new service credentials can retry. Do not hang up another client's candidate.
-			// A proxy without UDP ASSOCIATE refuses every retry the same way, so the
-			// status names it instead of the generic waiting text.
-			state.status = if reason == client_core::network_bypass::NO_UDP_ASSOCIATE {
+			// Any SOCKS5 setup failure keeps its actionable reason on the status instead of
+			// the generic waiting text, like a proxy without UDP ASSOCIATE does.
+			state.status = if socks_failure {
 				reason
 			} else {
 				"Waiting for current voice connection details"
@@ -3737,6 +3757,7 @@ mod tests {
 			server: None,
 			started: Instant::now(),
 			failed_candidate: false,
+			failure: None,
 		};
 		manager.live = Some(established_live(&runtime, pending, request));
 		assert!(
