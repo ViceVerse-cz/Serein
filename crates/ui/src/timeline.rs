@@ -14240,8 +14240,10 @@ mod tests {
 		let reflows = view.reflow_frames;
 		let after_clamp = frame(&mut view, &mut state, 1.0);
 		assert!(
-			view.reflow_frames > reflows && after_clamp < live + 99.0,
-			"the stale height should clamp the offset, at {after_clamp} from {live}"
+			view.reflow_frames > reflows
+				&& (after_clamp - live).abs() < 1.0
+				&& embed_took(view.scroll_id).is_some(),
+			"the 100-point stale height should clamp back to {live}, at {after_clamp}, with the embed taking the wheel"
 		);
 		assert!(
 			view.following && !view.left_live_edge,
