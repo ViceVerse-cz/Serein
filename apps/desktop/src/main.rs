@@ -3494,6 +3494,7 @@ impl Desktop {
 				platform::tray::VoiceState::Unmuted
 			};
 			tray.set_voice_state(voice_state);
+			tray.set_light_background(self.system_theme.dark() == Some(false));
 			tray.set_menu(&platform::tray::Menu {
 				account: self
 					.state
