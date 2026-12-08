@@ -29,6 +29,7 @@ const CANONICAL: usize = 4096;
 const HELD: usize = 4;
 const ATTEMPTS: usize = 8;
 const FADE: Duration = Duration::from_millis(150);
+const CROWDED_RETRY: Duration = Duration::from_secs(30);
 const DIM: f32 = 48.0;
 const SPOILER_BLUR_EDGE: usize = 24;
 // Keep recent scroll-back cheap without retaining a day's inline image textures.
@@ -363,6 +364,9 @@ enum Attempt {
 	Pending,
 	Failed(Instant),
 	Rejected,
+	/// Frames arrived while every other animation in the pool was on screen; the still plays
+	/// in their place until a retry finds room.
+	Crowded(Instant),
 }
 
 enum Pixels {
@@ -537,6 +541,9 @@ fn choose(slot: &Slot, motion: Motion, size: Size, now: Instant) -> Choice {
 		Some(Attempt::Pending) => (false, false),
 		Some(Attempt::Rejected) => (true, false),
 		Some(Attempt::Failed(at)) if now.saturating_duration_since(at) < RETRY => (true, false),
+		Some(Attempt::Crowded(at)) if now.saturating_duration_since(at) < CROWDED_RETRY => {
+			(false, false)
+		}
 		_ => (false, true),
 	};
 	Choice {
@@ -880,9 +887,11 @@ impl MediaLibrary {
 
 	fn evict(&mut self, pool: Pool, keep: (&Source, Motion, Size)) {
 		let (byte_limit, count_limit) = pool.limits();
+		let mut demoted = false;
 		loop {
 			let (mut bytes, mut count) = (0, 0);
-			let mut oldest: Option<(u64, &Source, usize)> = None;
+			// Offscreen first: paint order alone makes the top of the screen look oldest.
+			let mut oldest: Option<((bool, u64), &Source, usize)> = None;
 			for (source, slot) in &self.slots {
 				for (index, held) in slot.held.iter().enumerate() {
 					if held.pool() != pool {
@@ -891,21 +900,53 @@ impl MediaLibrary {
 					bytes += held.bytes();
 					count += 1;
 					let kept = source == keep.0 && held.motion == keep.1 && held.size == keep.2;
-					if !kept && oldest.is_none_or(|(used, ..)| held.used < used) {
-						oldest = Some((held.used, source, index));
+					let rank = (
+						held.painted_pass.saturating_add(1) >= self.swept_pass,
+						held.used,
+					);
+					if !kept && oldest.is_none_or(|(oldest, ..)| rank < oldest) {
+						oldest = Some((rank, source, index));
 					}
 				}
 			}
 			if bytes <= byte_limit && count <= count_limit {
-				return;
+				break;
 			}
-			let Some((_, source, index)) = oldest else {
-				return;
+			let target = match oldest {
+				Some(((visible, _), source, index)) if pool != Pool::Frames || !visible => {
+					Some((source.clone(), index))
+				}
+				// Every other animation is on screen, so the newcomer waits as a still.
+				_ if pool == Pool::Frames => self
+					.slots
+					.get(keep.0)
+					.and_then(|slot| slot.index(keep.1, keep.2))
+					.filter(|&index| self.slots[keep.0].held[index].pool() == pool)
+					.map(|index| (keep.0.clone(), index)),
+				_ => None,
 			};
-			let source = source.clone();
-			if let Some(slot) = self.slots.get_mut(&source) {
+			let Some((source, index)) = target else {
+				break;
+			};
+			let Some(slot) = self.slots.get_mut(&source) else {
+				break;
+			};
+			if pool != Pool::Frames {
 				slot.held.remove(index);
+				continue;
 			}
+			// Dropping frames keeps the still, so a GIF never falls back to its placeholder.
+			let held = &mut slot.held[index];
+			if let Pixels::Playing { still, .. } = &held.pixels {
+				held.pixels = Pixels::Still(still.clone());
+			}
+			if source == *keep.0 {
+				slot.record(keep.1, keep.2, Attempt::Crowded(Instant::now()));
+			}
+			demoted = true;
+		}
+		if demoted {
+			self.evict(Pool::Stills, keep);
 		}
 	}
 
@@ -1329,6 +1370,86 @@ mod retention_tests {
 		);
 	}
 
+	/// More visible GIFs than the frame pool holds kept evicting each other whole, so the
+	/// earliest painted (top of the chat) dropped to the placeholder and reloaded in a loop.
+	#[test]
+	fn a_full_frame_pool_keeps_every_visible_gif_on_screen() {
+		let ctx = egui::Context::default();
+		let mut library = MediaLibrary::default();
+		let size = Size::Exact {
+			width: 64,
+			height: 64,
+		};
+		let play = |library: &mut MediaLibrary, index: usize| {
+			let source = library
+				.source(&format!(
+					"https://cdn.discordapp.com/attachments/1/{index}/card.gif"
+				))
+				.unwrap();
+			let (rendition, _) = library.want(&source, true, size, Lane::Inline, Instant::now());
+			assert_eq!(rendition.motion, Motion::Animated);
+			library
+				.slot(&source)
+				.record(rendition.motion, size, Attempt::Pending);
+			let frame = || Arc::new(ColorImage::filled([64, 64], Color32::WHITE));
+			assert!(library.accept_still(&ctx, rendition.clone(), Some((*frame()).clone())));
+			library.accept_frames(
+				rendition.clone(),
+				vec![
+					(Duration::from_millis(100), frame()),
+					(Duration::from_millis(100), frame()),
+				],
+			);
+			rendition
+		};
+		let cards: Vec<_> = (0..=INLINE_ANIMATIONS)
+			.map(|index| play(&mut library, index))
+			.collect();
+		let playing = |library: &MediaLibrary| {
+			cards
+				.iter()
+				.filter(|card| library.find(card).is_some_and(Held::playing))
+				.count()
+		};
+		for card in &cards {
+			assert!(
+				library.texture_id(card).is_some(),
+				"No visible GIF loses its still"
+			);
+			let (_, choice) = library.want(&card.source, true, size, Lane::Inline, Instant::now());
+			assert!(choice.base.is_some());
+			assert!(
+				!choice.request,
+				"A crowded GIF does not decode again at once"
+			);
+		}
+		assert_eq!(playing(&library), INLINE_ANIMATIONS);
+
+		// Scrolling the first card away lets the crowded one play once it retries.
+		library.swept_pass = 10;
+		for card in &cards[1..] {
+			library.slots.get_mut(&card.source).unwrap().held[0].painted_pass = 10;
+		}
+		let crowded = cards.last().unwrap();
+		library
+			.slot(&crowded.source)
+			.record(Motion::Animated, size, Attempt::Pending);
+		let frame = || Arc::new(ColorImage::filled([64, 64], Color32::WHITE));
+		library.accept_frames(
+			crowded.clone(),
+			vec![
+				(Duration::from_millis(100), frame()),
+				(Duration::from_millis(100), frame()),
+			],
+		);
+		assert!(library.find(crowded).is_some_and(Held::playing));
+		assert!(!library.find(&cards[0]).is_some_and(Held::playing));
+		assert!(
+			library.texture_id(&cards[0]).is_some(),
+			"The offscreen GIF keeps its still"
+		);
+	}
+
 	#[test]
 	#[ignore = "release retained-texture workload; no window, network or account"]
 	fn still_memory_workload() {
@@ -1589,6 +1710,7 @@ impl Avatars {
 		let should_request = match attempt {
 			Some(Attempt::Pending | Attempt::Rejected) => false,
 			Some(Attempt::Failed(at)) => now.saturating_duration_since(at) >= RETRY,
+			Some(Attempt::Crowded(at)) => now.saturating_duration_since(at) >= CROWDED_RETRY,
 			None => true,
 		};
 		if !demo
