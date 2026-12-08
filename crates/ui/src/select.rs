@@ -723,22 +723,20 @@ pub fn has_selection_in(ctx: &egui::Context, rect: Rect) -> bool {
 /// clears the selection, and a Copy row vanishing mid-click would move the next row under the
 /// pointer (#1366).
 pub(crate) fn menu_copy(ctx: &egui::Context, menu: Id, offered: bool) -> bool {
-	let key = menu.with("selection-copy");
+	// All menus share one kept answer. It is the latest menu's and stays while that menu is open.
+	let key = Id::unique("menu-selection-copy");
+	let kept = ctx.data(|data| data.get_temp::<(Id, bool)>(key));
 	if Popup::is_id_open(ctx, menu) {
-		return ctx.data(|data| data.get_temp::<bool>(key)).unwrap_or(false);
+		return kept == Some((menu, true));
 	}
 	let shown = offered
 		&& (ctx
 			.plugin_opt::<Pointer>()
 			.is_some_and(|plugin| plugin.lock().text_shown)
 			|| ctx.plugin_or_default::<mapped::Selection>().lock().active());
-	ctx.data_mut(|data| {
-		if shown {
-			data.insert_temp(key, true);
-		} else {
-			data.remove::<bool>(key);
-		}
-	});
+	if !kept.is_some_and(|(open, _)| Popup::is_id_open(ctx, open)) {
+		ctx.data_mut(|data| data.insert_temp(key, (menu, shown)));
+	}
 	shown
 }
 
@@ -1177,7 +1175,8 @@ mod tests {
 	}
 
 	/// A menu's selection Copy row copies chat text, which an open menu stops registering, and a
-	/// menu reopened after Escape cleared the selection has no Copy row (#1366).
+	/// menu reopened after Escape cleared the selection has no Copy row (#1366). Text selected
+	/// with Ctrl+A offers it too, and menus keep one answer between them, not one per row.
 	#[test]
 	fn menu_copy_takes_the_settled_selection_and_forgets_a_closed_menu() {
 		let ctx = egui::Context::default();
@@ -1210,6 +1209,8 @@ mod tests {
 				}
 				let _ = ui.button("Other");
 			});
+			// A later row without the selection must not change the open menu's answer.
+			super::menu_copy(ui.ctx(), Id::unique("later-row"), false);
 			let mut surface = Surface::new(ui, "menu-copy");
 			let (pos, galley, response) = egui::Label::new(text).selectable(false).layout_in_ui(ui);
 			positions.set((
@@ -1275,6 +1276,39 @@ mod tests {
 		frame(Vec::new());
 		frame(Vec::new());
 		assert!(copy_at.get().is_none(), "no Copy row without a selection");
+		frame(vec![Event::Key {
+			key: egui::Key::Escape,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: Default::default(),
+		}]);
+
+		// Ctrl+A turns a click's empty selection into selected text; a menu opened on the next
+		// pass offers Copy.
+		for pressed in [true, false] {
+			frame(press(from, pressed));
+		}
+		frame(vec![Event::Key {
+			key: egui::Key::A,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::COMMAND,
+		}]);
+		open.set(true);
+		frame(Vec::new());
+		frame(Vec::new());
+		assert!(copy_at.get().is_some(), "Ctrl+A selected text offers Copy");
+		let entries = ctx.data(|data| data.len());
+		for row in 0..64 {
+			super::menu_copy(&ctx, Id::unique(("row", row)), true);
+		}
+		assert_eq!(
+			ctx.data(|data| data.len()),
+			entries,
+			"no answer kept per row"
+		);
 	}
 
 	/// macOS text services read `AXSelectedText` only from the focused label node that holds

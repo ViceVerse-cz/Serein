@@ -1245,8 +1245,16 @@ impl ViewportLabelSelectionState {
         if let Some(mut cursor_range) = cursor_state.range(galley) {
             let galley_rect = global_from_galley * Rect::from_min_size(Pos2::ZERO, galley.size());
             self.selection_bbox_this_frame |= galley_rect;
+
+            if let Some(selection) = &self.selection
+                && selection.primary.widget_id == response.id
+                && process_selection_key_events(ui.ctx(), galley, response.id, &mut cursor_range)
+            {
+                // The keyboard changed the selection, so forget any double- or triple-clicked word/line:
+                self.granular_drag = None;
+            }
             if !cursor_range.is_empty() {
-                // The selected text: its own width on one row, the rows it spans otherwise.
+                // Read after the keys above, so a Ctrl+A selection counts in this pass.
                 let [min, max] = cursor_range.sorted_cursors();
                 let (start, end) = (galley.pos_from_cursor(min), galley.pos_from_cursor(max));
                 let x = if start.top() == end.top() {
@@ -1256,14 +1264,6 @@ impl ViewportLabelSelectionState {
                 };
                 let rows = Rect::from_x_y_ranges(x, start.top()..=end.bottom());
                 self.shown_rect |= (global_from_galley * rows).intersect(ui.clip_rect());
-            }
-
-            if let Some(selection) = &self.selection
-                && selection.primary.widget_id == response.id
-                && process_selection_key_events(ui.ctx(), galley, response.id, &mut cursor_range)
-            {
-                // The keyboard changed the selection, so forget any double- or triple-clicked word/line:
-                self.granular_drag = None;
             }
 
             if got_copy_event(ui.ctx()) || self.report_selection {
