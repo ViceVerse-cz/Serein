@@ -1272,6 +1272,21 @@ impl Voice {
 			self.pending = None;
 			return None;
 		}
+		// observe cannot write the card, so an invalidation only clears
+		// `pending.failure` there; poll retires the retired candidate's card
+		// error here. A candidate that still holds its failure keeps its
+		// reason on the card, and a failed call keeps its terminal error for
+		// the "Call failed" render.
+		if let Some(pending) = self
+			.pending
+			.as_ref()
+			.filter(|pending| pending.failure.is_none())
+			&& let Some(call) = state.voice.active.as_mut().filter(|call| {
+				call.phase != Phase::Failed
+					&& (call.channel, call.request) == (pending.channel, pending.request)
+			}) {
+			call.error = None;
+		}
 		if let Some(pending) = self.pending.as_ref().or_else(|| {
 			self.live
 				.as_ref()
@@ -3792,6 +3807,31 @@ mod tests {
 		assert_eq!(manager.observe(&state, &mut dropped), Some(SERVER_CHANGED));
 	}
 
+	#[test]
+	fn poll_retires_an_invalidated_candidates_card_error_and_keeps_a_current_one() {
+		let runtime = Runtime::new().unwrap();
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		state.gateway_connected = true;
+		state.start_call(Id(25), false).unwrap();
+		let mut manager = Voice::default();
+		manager.begin(&state, false).unwrap();
+		let reason = "SOCKS5 UDP ASSOCIATE rejected by the proxy";
+		let card = state.voice.active.as_mut().unwrap();
+		card.error = Some(reason);
+		// The waiting candidate still owns its failure: poll must not touch
+		// the card's reason, the deadline reports the same reason at the end.
+		manager.pending.as_mut().unwrap().failure = Some(reason);
+		let mut ui = ui::MessagingUi::default();
+		let ctx = egui::Context::default();
+		assert!(manager.poll(&runtime, &mut state, &mut ui, &ctx).is_none());
+		assert_eq!(state.voice.active.as_ref().unwrap().error, Some(reason));
+		// Once the candidate is invalidated (observe cleared pending.failure),
+		// the retired reason must not outlive it on the card.
+		manager.pending.as_mut().unwrap().failure = None;
+		assert!(manager.poll(&runtime, &mut state, &mut ui, &ctx).is_none());
+		assert_eq!(state.voice.active.as_ref().unwrap().error, None);
+	}
 	#[test]
 	fn takeover_join_reconciles_both_credential_orders_and_rejects_stale_transport_readiness() {
 		for server_first in [false, true] {
