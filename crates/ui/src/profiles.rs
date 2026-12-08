@@ -5540,9 +5540,11 @@ pub fn show_guild_tag(
 	let anchor = open.anchor;
 
 	let colors = design::palette(ui);
-	let viewport = ui.ctx().content_rect();
-	let bounds = viewport.shrink(12.0);
+	let bounds = ui.ctx().content_rect().shrink(12.0);
 	let width = 300.0_f32.min(bounds.width().max(220.0));
+	// Popout chrome height: banner (64) + body margins/padding (~42) + name row (22)
+	// + button (32) + spacing. Used to bound both position and scroll height.
+	const CHROME: f32 = 64.0 + 42.0 + 22.0 + 32.0 + 12.0;
 	let mut pos = if anchor.right() + 8.0 + width <= bounds.right() {
 		pos2(anchor.right() + 8.0, anchor.top())
 	} else if anchor.left() - 8.0 - width >= bounds.left() {
@@ -5555,9 +5557,8 @@ pub fn show_guild_tag(
 			anchor.bottom() + 6.0,
 		)
 	};
-	pos.y = pos
-		.y
-		.clamp(bounds.top(), (bounds.bottom() - 180.0).max(bounds.top()));
+	let max_top = (bounds.bottom() - CHROME).max(bounds.top());
+	pos.y = pos.y.clamp(bounds.top(), max_top);
 
 	if !opened_this_frame
 		&& !viewer_open
@@ -5761,10 +5762,11 @@ pub fn show_guild_tag(
 												4.0,
 												colors.positive,
 											);
+											let shown = online.min(u64::from(u32::MAX));
 											ui.label(
 												RichText::new(crate::i18n::translate_count(
 													"guild-tag-online",
-													usize::try_from(online).unwrap_or(usize::MAX),
+													usize::try_from(shown).unwrap_or(usize::MAX),
 													&[],
 												))
 												.size(12.0)
@@ -5784,10 +5786,11 @@ pub fn show_guild_tag(
 												4.0,
 												colors.muted,
 											);
+											let shown = members.min(u64::from(u32::MAX));
 											ui.label(
 												RichText::new(crate::i18n::translate_count(
 													"guild-tag-members",
-													usize::try_from(members).unwrap_or(usize::MAX),
+													usize::try_from(shown).unwrap_or(usize::MAX),
 													&[],
 												))
 												.size(12.0)
@@ -5802,7 +5805,7 @@ pub fn show_guild_tag(
 							// never push the close control or Open server button off-screen).
 							egui::ScrollArea::vertical()
 								.id_salt("guild-tag-body")
-								.max_height((bounds.height() - 210.0).max(120.0))
+								.max_height((bounds.height() - CHROME).clamp(80.0, 320.0))
 								.show(ui, |ui| {
 									ui.set_width(ui.available_width());
 									if view.is_some_and(|v| v.loading) && data.is_none() {

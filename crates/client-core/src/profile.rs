@@ -135,7 +135,8 @@ pub struct GuildTagCache {
 	entries: VecDeque<CachedGuildTag>,
 }
 struct CachedGuildTag {
-	guild: Id,
+	/// Full clan tag this entry serves; distinct tags in the same guild are distinct entries.
+	tag: model::ClanTag,
 	fetched: Instant,
 	data: model::GuildTagProfile,
 }
@@ -145,17 +146,17 @@ impl CachedGuildTag {
 	}
 }
 impl GuildTagCache {
-	fn get(&mut self, guild: Id, now: Instant) -> Option<&model::GuildTagProfile> {
+	fn get(&mut self, tag: &model::ClanTag, now: Instant) -> Option<&model::GuildTagProfile> {
 		self.entries.retain(|entry| entry.fresh(now));
 		self.entries
 			.iter()
-			.find(|entry| entry.guild == guild)
+			.find(|entry| entry.tag == *tag)
 			.map(|entry| &entry.data)
 	}
-	fn insert(&mut self, guild: Id, data: model::GuildTagProfile, now: Instant) {
-		self.entries.retain(|entry| entry.guild != guild);
+	fn insert(&mut self, tag: &model::ClanTag, data: model::GuildTagProfile, now: Instant) {
+		self.entries.retain(|entry| entry.tag != *tag);
 		self.entries.push_back(CachedGuildTag {
-			guild,
+			tag: tag.clone(),
 			fetched: now,
 			data,
 		});
@@ -1049,7 +1050,7 @@ impl State {
 			});
 			return None;
 		}
-		if let Some(data) = self.guild_tag_cache.get(tag.guild, now) {
+		if let Some(data) = self.guild_tag_cache.get(&tag, now) {
 			self.guild_tag = Some(GuildTagView {
 				tag,
 				request: self.guild_tag_request,
@@ -1094,7 +1095,8 @@ impl State {
 		let Some(view) = self
 			.guild_tag
 			.as_mut()
-			.filter(|v| v.tag.guild == guild && v.request == request)
+			.filter(|v| v.tag.guild == guild)
+			.filter(|v| v.request == request)
 		else {
 			return;
 		};
@@ -1104,7 +1106,8 @@ impl State {
 				view.error = None;
 				view.data = Some(*data);
 				let data = view.data.clone().expect("stored guild tag profile");
-				self.guild_tag_cache.insert(guild, data, Instant::now());
+				let tag = view.tag.clone();
+				self.guild_tag_cache.insert(&tag, data, Instant::now());
 			}
 			Ok(_) => {
 				view.error = Some(GuildTagError::InvalidResponse);

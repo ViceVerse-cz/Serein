@@ -174,6 +174,11 @@ pub fn decode_guild_tag_profile(
 		})
 		.filter(|t| !t.is_empty());
 	dto.traits.items.sort_by_key(|item| item.position);
+	// The DTO allows 5 entries, but the trait Vec is unbounded by type; enforce it here
+	// so an over-cap wire payload cannot exceed the popout's bounded trait list.
+	if dto.traits.items.len() > 5 {
+		return Err(DecodeError);
+	}
 	let traits: Vec<_> = dto
 		.traits
 		.items
@@ -971,5 +976,20 @@ mod tests {
 		assert_eq!(guild_profile.traits[1].label, "Rust");
 		assert!(decode_guild_tag_profile(Id(42), br#"{"id":"99","name":"Wrong"}"#).is_err());
 		assert!(decode_guild_tag_profile(Id(42), br#"{"id":"42","name":"   "}"#).is_err());
+		// Implausible or inconsistent member counts are rejected.
+		assert!(
+			decode_guild_tag_profile(
+				Id(42),
+				r#"{"id":"42","name":"G","online_count":99999999,"member_count":150}"#.as_bytes()
+			)
+			.is_err()
+		);
+		assert!(
+			decode_guild_tag_profile(
+				Id(42),
+				r#"{"id":"42","name":"G","member_count":20000000}"#.as_bytes()
+			)
+			.is_err()
+		);
 	}
 }

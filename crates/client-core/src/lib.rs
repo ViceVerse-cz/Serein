@@ -4931,6 +4931,7 @@ impl Event {
 				Self::Profile { result, .. }
 				| Self::ProfileEdited { result, .. }
 				| Self::ServerProfileEdited { result, .. } => result.as_ref().map_or(0, |p| p.bytes()),
+				Self::GuildTagProfile { result, .. } => result.as_ref().map_or(0, |p| p.bytes()),
 				Self::StreamPreview { result, .. } => result.as_ref().map_or(0, String::capacity),
 				Self::BadgeSettings { result, .. } => result
 					.as_ref()

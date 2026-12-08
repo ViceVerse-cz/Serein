@@ -343,6 +343,8 @@ impl ClanTag {
 	}
 }
 pub const MAX_GUILD_TAG_PROFILE_BYTES: usize = 16 * 1024;
+/// Largest plausible guild member count; larger wire values are rejected.
+pub const MAX_GUILD_TAG_MEMBER_COUNT: u64 = 10_000_000;
 /// Bounded read-only server summary returned by `GET /guilds/{guild}/profile` (unofficial).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuildTagProfile {
@@ -388,6 +390,15 @@ impl GuildTagProfile {
 			})
 			&& self.badge.as_deref().is_none_or(valid_avatar_hash)
 			&& self.traits.len() <= 5
+			&& self
+				.member_count
+				.is_none_or(|n| n <= MAX_GUILD_TAG_MEMBER_COUNT)
+			&& self
+				.online_count
+				.is_none_or(|n| n <= MAX_GUILD_TAG_MEMBER_COUNT)
+			&& self
+				.online_count
+				.is_none_or(|o| self.member_count.is_none_or(|m| o <= m))
 			&& self.traits.iter().all(crate::server_settings::Trait::valid)
 	}
 }
