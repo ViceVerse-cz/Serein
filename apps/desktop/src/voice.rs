@@ -1032,6 +1032,14 @@ impl Voice {
 			departed: false,
 			departure_confirmed: false,
 		});
+		// The retired candidate owned the card's error: retire it with the candidate, or
+		// exhausting the retries reports the stale reason instead of the join timeout (the
+		// Failed event only fills an empty slot). Failed calls keep their own error.
+		if let Some(call) = state.voice.active.as_mut().filter(|call| {
+			call.phase != Phase::Failed && (call.channel, call.request) == (channel, request)
+		}) {
+			call.error = None;
+		}
 		// Discord keeps this account in the channel meanwhile; the next attempt leaves it first.
 		state.reconnect_call(request, attempt, message);
 		None
@@ -3864,6 +3872,55 @@ mod tests {
 		let call = state.voice.active.as_ref().unwrap();
 		assert_eq!(call.phase, Phase::Failed);
 		assert_eq!(call.error, Some(message));
+	}
+	#[test]
+	fn rejoin_scheduling_retires_the_failed_candidates_card_error() {
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		state.gateway_connected = true;
+		state.start_call(Id(22), false).unwrap();
+		let mut manager = Voice::default();
+		manager.begin(&state, false).unwrap();
+		let reason = "SOCKS5 UDP ASSOCIATE rejected by the proxy";
+		let pending = manager.pending.as_mut().unwrap();
+		pending.session = Some(Secret::new("synthetic-session".into()).unwrap());
+		pending.server = Some((
+			Secret::new("synthetic-token".into()).unwrap(),
+			"synthetic.discord.media".into(),
+		));
+		pending.negotiation_revision = Some(1);
+		pending.failure = Some(reason);
+		state.voice.active.as_mut().unwrap().phase = Phase::Securing;
+		state.voice.active.as_mut().unwrap().error = Some(reason);
+		// The joined call's media dropped and its replacement candidate parked with
+		// the SOCKS failure on the card; scheduling the next rejoin retires that
+		// candidate, and the card error it owned goes with it.
+		manager.rejoin = Some(Rejoin {
+			generation: state.generation,
+			channel: Id(22),
+			attempt: 1,
+			at: None,
+			recovered: None,
+			camera: false,
+			departed: false,
+			departure_confirmed: false,
+		});
+		assert!(manager.fail_or_rejoin(&mut state, reason).is_none());
+		let call = state.voice.active.as_ref().unwrap();
+		assert_eq!(call.error, None);
+		assert_eq!(manager.rejoin.as_ref().unwrap().attempt, 2);
+		assert_eq!(call.reconnecting, Some((2, reason)));
+		// Once the attempts are spent the fresh terminal reason fills the retired slot
+		// instead of the stale SOCKS one, because the Failed event only inserts into it.
+		manager.rejoin.as_mut().unwrap().attempt = voice::MAX_REJOIN_ATTEMPTS;
+		assert!(
+			manager
+				.fail_or_rejoin(&mut state, JOIN_TIMEOUT_MESSAGE)
+				.is_some()
+		);
+		let call = state.voice.active.as_ref().unwrap();
+		assert_eq!(call.phase, Phase::Failed);
+		assert_eq!(call.error, Some(JOIN_TIMEOUT_MESSAGE));
 	}
 	#[test]
 	fn takeover_join_reconciles_both_credential_orders_and_rejects_stale_transport_readiness() {
