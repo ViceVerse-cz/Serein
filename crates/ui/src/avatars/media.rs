@@ -900,8 +900,10 @@ impl MediaLibrary {
 					bytes += held.bytes();
 					count += 1;
 					let kept = source == keep.0 && held.motion == keep.1 && held.size == keep.2;
+					// A newcomer's other size of the same picture is replaced first, so a sharper
+					// rendition after a resize never waits behind the blurrier one it supersedes.
 					let rank = (
-						held.painted_pass.saturating_add(1) >= self.swept_pass,
+						source != keep.0 && held.painted_pass.saturating_add(1) >= self.swept_pass,
 						held.used,
 					);
 					if !kept && oldest.is_none_or(|(oldest, ..)| rank < oldest) {
@@ -1023,6 +1025,16 @@ impl MediaLibrary {
 		(true, next)
 	}
 	pub(super) fn next_release(&self) -> Option<Instant> {
+		let now = Instant::now();
+		// A crowded GIF retries on a pass, so an otherwise idle window wakes for it too.
+		let retries = self
+			.slots
+			.values()
+			.flat_map(|slot| &slot.attempts)
+			.filter_map(|(.., attempt)| match attempt {
+				Attempt::Crowded(at) => Some(*at + CROWDED_RETRY).filter(|retry| *retry > now),
+				_ => None,
+			});
 		self.slots
 			.values()
 			.flat_map(|slot| &slot.held)
@@ -1033,6 +1045,7 @@ impl MediaLibrary {
 				}
 				Pixels::Still(_) => held.painted + IDLE_TEXTURES,
 			})
+			.chain(retries)
 			.min()
 	}
 
@@ -1424,6 +1437,23 @@ mod retention_tests {
 			);
 		}
 		assert_eq!(playing(&library), INLINE_ANIMATIONS);
+		let retry =
+			match library.slots[&cards.last().unwrap().source].attempt(Motion::Animated, size) {
+				Some(Attempt::Crowded(at)) => at + CROWDED_RETRY,
+				_ => panic!("the newcomer waits as crowded"),
+			};
+		let later = Instant::now() + IDLE_TEXTURES * 10;
+		for held in library.slots.values_mut().flat_map(|slot| &mut slot.held) {
+			held.painted = later;
+			if let Pixels::Playing { animation, .. } = &mut held.pixels {
+				animation.played = later;
+			}
+		}
+		assert_eq!(
+			library.next_release(),
+			Some(retry),
+			"An idle window wakes for the crowded retry"
+		);
 
 		// Scrolling the first card away lets the crowded one play once it retries.
 		library.swept_pass = 10;
@@ -1447,6 +1477,38 @@ mod retention_tests {
 		assert!(
 			library.texture_id(&cards[0]).is_some(),
 			"The offscreen GIF keeps its still"
+		);
+
+		// A sharper size of a visible GIF replaces its own blurrier size, not a neighbour.
+		let resized = Size::Exact {
+			width: 128,
+			height: 128,
+		};
+		let (sharp, _) = library.want(
+			&cards[2].source,
+			true,
+			resized,
+			Lane::Inline,
+			Instant::now(),
+		);
+		library
+			.slot(&cards[2].source)
+			.record(Motion::Animated, resized, Attempt::Pending);
+		let big = || Arc::new(ColorImage::filled([128, 128], Color32::WHITE));
+		assert!(library.accept_still(&ctx, sharp.clone(), Some((*big()).clone())));
+		library.accept_frames(
+			sharp.clone(),
+			vec![
+				(Duration::from_millis(100), big()),
+				(Duration::from_millis(100), big()),
+			],
+		);
+		assert!(library.find(&sharp).is_some_and(Held::playing));
+		assert!(!library.find(&cards[2]).is_some_and(Held::playing));
+		assert!(
+			cards[3..]
+				.iter()
+				.all(|card| library.find(card).is_some_and(Held::playing))
 		);
 	}
 
