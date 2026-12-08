@@ -168,6 +168,8 @@ pub struct AppPreferences {
 	pub image_cache: model::CachePreferences,
 	/// Clock style for message times; older preferences follow the language.
 	pub time_format: model::TimeFormat,
+	/// Owner opt-in: serve the local API; older preferences deserialize with it off.
+	pub local_api: bool,
 	/// Owner opt-in diagnostic log; older preferences deserialize with logging off.
 	pub diagnostics_log: diagnostics::Level,
 	/// First-run setup finished or skipped; absent in older preferences, so existing installs
@@ -234,6 +236,7 @@ impl Default for AppPreferences {
 			cosmetics: Default::default(),
 			image_cache: Default::default(),
 			time_format: Default::default(),
+			local_api: false,
 			diagnostics_log: diagnostics::Level::Off,
 			setup_done: false,
 			network_bypass: Default::default(),

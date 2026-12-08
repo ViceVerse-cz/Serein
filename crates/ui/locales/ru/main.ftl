@@ -5265,6 +5265,39 @@ timestamp-style-full = Полные дата и время
 timestamp-style-relative = Относительное время
 timestamp-style-short-date-time = Короткие дата и время
 timestamp-style-short-date-seconds = Короткие дата и время с секундами
+# Context: local_api_settings
+settings-local-api = Локальный API
+# Context: local_api_settings
+settings-local-api-enable = Включить локальный API
+# Context: local_api_settings
+settings-local-api-enable-description = Приложения на этом компьютере, у которых есть ваш ключ доступа, видят, какая учетная запись используется и кто участвует в вашем звонке. Выключено, пока вы не включите.
+# Context: local_api_settings
+settings-local-api-starting = Запуск…
+# Context: local_api_settings
+settings-local-api-listening = Ожидание подключений
+# Context: local_api_settings
+settings-local-api-unavailable = Недоступно
+# Context: local_api_settings
+settings-local-api-unavailable-detail = Этот адрес использует другая программа, или система отклонила его. Serein продолжает попытки.
+# Context: local_api_settings
+settings-local-api-no-apps = Нет подключенных приложений.
+# Context: local_api_settings
+settings-local-api-connected = Подключены: { $apps }
+# Context: local_api_settings
+settings-local-api-unnamed-app = Приложение без имени
+# Context: local_api_settings
+settings-local-api-endpoint = Адрес
+# Context: local_api_settings
+settings-local-api-key = Ключ доступа
+# Context: local_api_settings
+settings-local-api-key-session = Этот ключ не сохранен в системном хранилище ключей, поэтому действует только до закрытия Serein. Сброс отключает все приложения.
+# Context: local_api_settings
+settings-local-api-copy-key = Копировать ключ
+# Context: local_api_settings
+settings-local-api-reset-key = Сбросить ключ
+# Context: local_api_settings
+settings-local-api-security-detail = Подключаться могут только программы, запущенные от вашего имени на этом компьютере, и только с ключом доступа. Веб-страницы и другие устройства не могут подключиться. Приложения никогда не получают ваши данные для входа, сообщения или звук.
+
 # Context: moderation
 moderation-menu-timeout = Тайм-аут для { $name }
 # Context: moderation

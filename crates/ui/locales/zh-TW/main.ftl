@@ -5252,6 +5252,39 @@ timestamp-style-full = 完整日期與時間
 timestamp-style-relative = 相對時間
 timestamp-style-short-date-time = 簡短日期與時間
 timestamp-style-short-date-seconds = 簡短日期與含秒數的時間
+# Context: local_api_settings
+settings-local-api = 本機 API
+# Context: local_api_settings
+settings-local-api-enable = 啟用本機 API
+# Context: local_api_settings
+settings-local-api-enable-description = 這台電腦上持有存取金鑰的應用程式可以看到登入的帳號以及通話中的成員。在你開啟之前保持關閉。
+# Context: local_api_settings
+settings-local-api-starting = 正在啟動…
+# Context: local_api_settings
+settings-local-api-listening = 正在監聽
+# Context: local_api_settings
+settings-local-api-unavailable = 無法使用
+# Context: local_api_settings
+settings-local-api-unavailable-detail = 另一個程式正在使用此位址，或系統拒絕了它。Serein 會繼續嘗試。
+# Context: local_api_settings
+settings-local-api-no-apps = 沒有已連線的應用程式。
+# Context: local_api_settings
+settings-local-api-connected = 已連線：{ $apps }
+# Context: local_api_settings
+settings-local-api-unnamed-app = 未命名的應用程式
+# Context: local_api_settings
+settings-local-api-endpoint = 位址
+# Context: local_api_settings
+settings-local-api-key = 存取金鑰
+# Context: local_api_settings
+settings-local-api-key-session = 此金鑰未儲存到系統鑰匙圈，因此僅在 Serein 關閉前有效。重設後所有應用程式都會中斷連線。
+# Context: local_api_settings
+settings-local-api-copy-key = 複製金鑰
+# Context: local_api_settings
+settings-local-api-reset-key = 重設金鑰
+# Context: local_api_settings
+settings-local-api-security-detail = 只有在這台電腦上以你的使用者身分執行的程式才能連線，而且必須持有存取金鑰。網頁和其他裝置無法存取。應用程式永遠不會收到你的登入憑證、訊息或音訊。
+
 # Context: moderation
 moderation-menu-timeout = 將 { $name } 禁言
 # Context: moderation

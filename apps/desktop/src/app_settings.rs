@@ -93,6 +93,7 @@ impl Settings {
 			cosmetics: ui.cosmetics,
 			image_cache: ui.image_cache,
 			time_format: ui.time_format,
+			local_api: ui.local_api,
 			diagnostics_log: ui.diagnostics_log,
 			setup_done: !ui.setup_pending,
 			network_bypass: ui.network_bypass.clone(),
@@ -160,6 +161,7 @@ impl Settings {
 		ui.cosmetics = value.cosmetics;
 		ui.image_cache = value.image_cache;
 		ui.time_format = value.time_format;
+		ui.local_api = value.local_api;
 		ui.diagnostics_log = value.diagnostics_log;
 		ui.network_bypass = value.network_bypass.clone();
 		ui.network_draft = value.network_bypass.clone();
