@@ -17,7 +17,20 @@ pub struct Controls {
 }
 pub struct Output {
 	pub producer: rtrb::Producer<[f32; 2]>,
-	_stream: cpal::Stream,
+	_stream: Option<cpal::Stream>,
+}
+#[cfg(test)]
+impl Output {
+	pub fn stub(capacity: usize) -> (Self, rtrb::Consumer<[f32; 2]>) {
+		let (producer, consumer) = rtrb::RingBuffer::new(capacity);
+		(
+			Self {
+				producer,
+				_stream: None,
+			},
+			consumer,
+		)
+	}
 }
 struct Playback {
 	frames: rtrb::Consumer<[f32; 2]>,
@@ -142,7 +155,7 @@ pub fn open(rate: u32, controls: Controls) -> Result<Output, &'static str> {
 	stream.play().map_err(|_| "Could not start audio output")?;
 	Ok(Output {
 		producer,
-		_stream: stream,
+		_stream: Some(stream),
 	})
 }
 fn output<T: cpal::SizedSample + cpal::FromSample<f32>>(
