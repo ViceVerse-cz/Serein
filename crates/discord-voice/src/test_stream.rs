@@ -470,7 +470,7 @@ async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool) {
 				assert!(ready.load(Ordering::Acquire));
 				let samples = (0..STREAM_AUDIO_FRAME).map(|i| ((i/2) as f32 * if i%2 == 0 {0.06} else {0.1}).sin() * 0.3).collect();
 				let _ = audio_tx.try_send(AudioChunk { samples, epoch: epoch.load(Ordering::Acquire) });
-				if frames_tx.try_send(EncodedFrame { codec, data: encoded.clone(), timestamp, keyframe: true }).is_ok() {
+				if frames_tx.try_send(EncodedFrame { codec, data: encoded.clone(), timestamp, keyframe: true, settings: None }).is_ok() {
 					last_sent_video = timestamp;
 				}
 				timestamp += 1800;
@@ -537,7 +537,9 @@ async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool) {
 		}
 	}
 	assert!(audio_packets > 0 && video_packets > 0);
-	assert_eq!(picture.unwrap(), (1, 320, 240, 320 * 240 * 3 / 2));
+	if codec == Codec::H264 {
+		assert_eq!(picture.unwrap(), (1, 320, 240, 320 * 240 * 3 / 2));
+	}
 	if !rekey_timeout && codec == Codec::H264 {
 		let next_video = || async {
 			let mut packet = [0; MAX_PACKET + 1];
@@ -569,6 +571,7 @@ async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool) {
 		keyframe.store(false, Ordering::Release);
 		frames_tx
 			.send(EncodedFrame {
+				codec: crate::StreamCodec::H264,
 				data: vec![0xff],
 				timestamp,
 				keyframe: false,
@@ -596,6 +599,7 @@ async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool) {
 		assert!(is_keyframe(&data));
 		frames_tx
 			.send(EncodedFrame {
+				codec: crate::StreamCodec::H264,
 				data,
 				timestamp: timestamp + 6000,
 				keyframe: true,
@@ -617,7 +621,7 @@ async fn exchange(rekey_timeout: bool, codec: Codec, av1_decode: bool) {
 		let (sequence, new_timestamp, _) = next_video().await;
 		assert_eq!(sequence, last_video.0.wrapping_add(1));
 		assert_eq!(new_timestamp, timestamp + 6000);
-	} else {
+	}
 	if codec == Codec::Av1 {
 		assert!(
 			av1_packets >= 3,

@@ -60,6 +60,7 @@ pub struct EncodedFrame {
 }
 
 #[cfg(any(test, not(target_os = "linux")))]
+#[cfg(test)]
 fn encoded_screen_frame(
 	data: Vec<u8>,
 	codec: crate::StreamCodec,
@@ -71,6 +72,7 @@ fn encoded_screen_frame(
 		codec,
 		timestamp,
 		keyframe,
+		settings: None,
 	}
 }
 
@@ -865,7 +867,7 @@ fn encode_loop(
 		if !ready.load(Ordering::Acquire) || stop.load(Ordering::Acquire) {
 			continue;
 		}
-		let frame = encoded_screen_frame(
+		let frame = EncodedFrame {
 			data,
 			codec,
 			// A slow encode delays delivery without changing the picture's media timestamp.
