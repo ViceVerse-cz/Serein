@@ -20,6 +20,8 @@ pub(super) struct Packet {
 	pub sequence: u16,
 	pub timestamp: u32,
 	pub marker: bool,
+	/// The packet's CVO turn, applied only once the window releases it in order.
+	pub rotation: Option<u16>,
 	pub payload: Vec<u8>,
 }
 
@@ -69,11 +71,23 @@ impl Window {
 		self.repair_age = Some(self.repair_age.unwrap_or(REPAIR_AGE).max(budget));
 	}
 	/// Returns true when a resource/discontinuity bound forces reference-chain recovery.
+	#[cfg(test)]
 	pub fn push(
 		&mut self,
 		sequence: u16,
 		timestamp: u32,
 		marker: bool,
+		payload: &[u8],
+		now: Instant,
+	) -> bool {
+		self.push_rotated(sequence, timestamp, marker, None, payload, now)
+	}
+	pub fn push_rotated(
+		&mut self,
+		sequence: u16,
+		timestamp: u32,
+		marker: bool,
+		rotation: Option<u16>,
 		payload: &[u8],
 		now: Instant,
 	) -> bool {
@@ -136,6 +150,7 @@ impl Window {
 				sequence,
 				timestamp,
 				marker,
+				rotation,
 				payload: payload.to_vec(),
 			},
 		);

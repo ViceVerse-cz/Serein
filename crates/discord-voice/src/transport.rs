@@ -816,8 +816,7 @@ async fn run_inner(
 						   let Some(decoder)=&decoder else{continue;};
 						   if !dave.ready {metrics.video(Video::NotReady,1);continue;}
 						   if receivers.has_source(rtp.ssrc) {receive_reports.receive(rtp.ssrc,rtp.sequence,rtp.timestamp,Instant::now().into_std());}
-						   if let Some(rotation)=rtp.rotation {receivers.orient(rtp.ssrc,rotation);}
-						   let first=receivers.push_timed(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload);
+						   let first=receivers.push_timed(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,rtp.rotation,&rtp.payload);
 						   receive_video(&mut receivers,decoder,&mut dave,&mut metrics,first)?;
 						   continue;
 					   }
@@ -1900,8 +1899,7 @@ async fn run_stream_inner(
 				let Some((rtp,changed))=stream_video_packet(&mut receivers,&mut metrics,hevc,av1,rtp) else{continue;};
 				if let Some(user)=changed {playout.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}}
 				if video.is_none() && receivers.has_source(rtp.ssrc) {receive_reports.receive(rtp.ssrc,rtp.sequence,rtp.timestamp,Instant::now().into_std());}
-				if let Some(rotation)=rtp.rotation {receivers.orient(rtp.ssrc,rotation);}
-				let first=receivers.push_timed(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload);
+				let first=receivers.push_timed(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,rtp.rotation,&rtp.payload);
 				receive_stream_video(&mut receivers,&mut playout,&mut sync,&mut dave,&mut metrics,first);
 			},
 			event=ws.next()=>{
@@ -2098,6 +2096,7 @@ mod tests {
 					rtp.sequence,
 					rtp.timestamp,
 					rtp.marker,
+					None,
 					&rtp.payload,
 				);
 				(changed, frame)
@@ -2350,7 +2349,7 @@ mod tests {
 		assert_eq!(changed, None);
 		let (ssrc, seq) = (rtp.ssrc, rtp.sequence);
 		let received = receivers
-			.push_timed(ssrc, seq, rtp.timestamp, false, &rtp.payload)
+			.push_timed(ssrc, seq, rtp.timestamp, false, None, &rtp.payload)
 			.unwrap();
 		assert_eq!(received.codec, Codec::H265);
 		assert_eq!(received.data, encrypted);
@@ -2424,6 +2423,7 @@ mod tests {
 						rtp.sequence,
 						rtp.timestamp,
 						rtp.marker,
+						None,
 						&rtp.payload
 					)
 					.is_none()
@@ -2446,6 +2446,7 @@ mod tests {
 				rtp.sequence,
 				rtp.timestamp,
 				rtp.marker,
+				None,
 				&rtp.payload,
 			)
 			.unwrap();

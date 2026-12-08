@@ -88,7 +88,7 @@ pub(crate) struct Encoded {
 	pub user: u64,
 	pub data: Vec<u8>,
 	pub keyframe: bool,
-	/// Clockwise display turn the sender's camera reported for this picture.
+	/// The source's CVO turn after this picture's own packets, in sequence order.
 	pub rotation: u16,
 }
 
@@ -337,7 +337,8 @@ struct Source {
 	/// Forward original-sequence progress; duplicates/old RTX must not steal recovery.
 	activity: Option<(u16, Instant)>,
 	last_pli: Option<Instant>,
-	/// The latest CVO turn; senders repeat it on keyframes and changes, so it persists.
+	/// The last CVO turn released in sequence order. libwebrtc senders tag only keyframes,
+	/// changes and non-zero turns (unverified for Discord), so untagged pictures keep it.
 	rotation: u16,
 }
 
@@ -475,12 +476,6 @@ impl Receivers {
 		Some((*media, sequence))
 	}
 	/// A dropped or undecodable picture invalidates every later prediction until an IDR.
-	/// Record an authenticated orientation for an announced source.
-	pub fn orient(&mut self, ssrc: u32, rotation: u16) {
-		if let Some((_, _, source)) = self.sources.iter_mut().find(|(s, _, _)| *s == ssrc) {
-			source.rotation = rotation;
-		}
-	}
 	pub fn require_keyframe(&mut self, user: u64) {
 		if !self.awaiting_keyframe.contains(&user) {
 			self.awaiting_keyframe.push(user);
@@ -564,9 +559,7 @@ impl Receivers {
 		}
 		!self.awaiting_keyframe.contains(&user)
 	}
-	/// Queue RTP and return the first ready access unit. Call `pop` afterwards: filling
-	/// one hole can release several pictures, including later RTP timestamps.
-	#[allow(dead_code)] // Called by unit tests and the standalone stream_playback example.
+	#[allow(dead_code)] // Untimed wrapper for unit tests and the standalone examples.
 	pub fn push(
 		&mut self,
 		ssrc: u32,
@@ -575,15 +568,18 @@ impl Receivers {
 		marker: bool,
 		payload: &[u8],
 	) -> Option<(u64, Vec<u8>)> {
-		self.push_timed(ssrc, sequence, timestamp, marker, payload)
+		self.push_timed(ssrc, sequence, timestamp, marker, None, payload)
 			.map(|frame| (frame.user, frame.data))
 	}
+	/// Queue RTP and return the first ready access unit. Call `pop_timed` afterwards:
+	/// filling one hole can release several pictures, including later RTP timestamps.
 	pub fn push_timed(
 		&mut self,
 		ssrc: u32,
 		sequence: u16,
 		timestamp: u32,
 		marker: bool,
+		rotation: Option<u16>,
 		payload: &[u8],
 	) -> Option<Received> {
 		let Some((_, _, source)) = self.sources.iter_mut().find(|(s, _, _)| *s == ssrc) else {
@@ -613,7 +609,7 @@ impl Receivers {
 		}
 		if source
 			.window
-			.push(sequence, timestamp, marker, payload, now)
+			.push_rotated(sequence, timestamp, marker, rotation, payload, now)
 		{
 			source.assembler = Assembler {
 				lost: true,
@@ -622,15 +618,15 @@ impl Receivers {
 		}
 		self.pop_timed_at(now)
 	}
-	/// Also called on transport ticks so a missing packet cannot hold video forever.
-	#[allow(dead_code)] // Called by unit tests and the standalone stream_playback example.
+	#[cfg(test)]
 	pub fn pop(&mut self) -> Option<(u64, Vec<u8>)> {
 		self.pop_at(Instant::now())
 	}
-	#[allow(dead_code)] // Called by unit tests and the standalone stream_playback example.
+	#[cfg(test)]
 	fn pop_at(&mut self, now: Instant) -> Option<(u64, Vec<u8>)> {
 		self.pop_timed_at(now).map(|frame| (frame.user, frame.data))
 	}
+	/// Also called on transport ticks so a missing packet cannot hold video forever.
 	pub fn pop_timed(&mut self) -> Option<Received> {
 		self.pop_timed_at(Instant::now())
 	}
@@ -651,6 +647,10 @@ impl Receivers {
 				let Some(packet) = packet else {
 					break;
 				};
+				// In sequence order, so a late or resent packet cannot restore an old turn.
+				if let Some(rotation) = packet.rotation {
+					source.rotation = rotation;
+				}
 				source.assembler.codec = source.codec.unwrap_or_default();
 				frame = source.assembler.push(
 					packet.sequence,
@@ -1433,7 +1433,12 @@ mod tests {
 		let worker = std::thread::spawn(move || {
 			decode_loop(
 				receive,
-				Arc::new(move |frame| output.lock().unwrap().push(frame.presentation.unwrap().at)),
+				Arc::new(move |frame| {
+					output
+						.lock()
+						.unwrap()
+						.push((frame.presentation.unwrap().at, frame.picture.rotation))
+				}),
 				Arc::default(),
 				counters,
 				false,
@@ -1449,7 +1454,7 @@ mod tests {
 						user: 7,
 						keyframe: index == 0,
 						data,
-						rotation: 0,
+						rotation: index as u16 * 90,
 					},
 					Some(crate::Presentation::new(
 						now + Duration::from_millis(index as u64 * 20)
@@ -1461,10 +1466,11 @@ mod tests {
 		}
 		assert_eq!(
 			*seen.lock().unwrap(),
+			// The parameter-only input's turn (90) must not shift later pictures either.
 			[
-				now,
-				now + Duration::from_millis(40),
-				now + Duration::from_millis(60)
+				(now, 0),
+				(now + Duration::from_millis(40), 180),
+				(now + Duration::from_millis(60), 270)
 			]
 		);
 		assert_eq!(queue.counters.errors.load(Ordering::Relaxed), 0);
@@ -2089,17 +2095,20 @@ mod tests {
 	fn completed_pictures_retain_their_source_timing_and_orientation_after_repair() {
 		let mut receivers = Receivers::default();
 		receivers.announce(7, 700).unwrap();
-		// The keyframe's CVO persists into later pictures; unannounced sources are ignored.
-		receivers.orient(700, 90);
-		receivers.orient(999, 180);
 		assert!(
 			receivers
-				.push_timed(700, 1, u32::MAX - 2999, false, &[0x7c, 0x85, 1])
+				.push_timed(700, 1, u32::MAX - 2999, false, None, &[0x7c, 0x85, 1])
 				.is_none()
 		);
-		assert!(receivers.push_timed(700, 3, 0, true, &[0x41, 3]).is_none());
+		// The next picture turns upright before the earlier picture's resent tail, still
+		// tagged with the old turn, arrives. Each picture keeps its own turn.
+		assert!(
+			receivers
+				.push_timed(700, 3, 0, true, Some(0), &[0x41, 3])
+				.is_none()
+		);
 		let repaired = receivers
-			.push_timed(700, 2, u32::MAX - 2999, true, &[0x7c, 0x45, 2])
+			.push_timed(700, 2, u32::MAX - 2999, true, Some(90), &[0x7c, 0x45, 2])
 			.unwrap();
 		assert_eq!(
 			(
@@ -2114,8 +2123,18 @@ mod tests {
 		let next = receivers.pop_timed().unwrap();
 		assert_eq!(
 			(next.user, next.source, next.timestamp, next.rotation),
-			(7, 700, 0, 90)
+			(7, 700, 0, 0)
 		);
+		// A duplicate resend cannot restore the old turn for untagged later pictures.
+		assert!(
+			receivers
+				.push_timed(700, 2, u32::MAX - 2999, true, Some(90), &[0x7c, 0x45, 2])
+				.is_none()
+		);
+		let later = receivers
+			.push_timed(700, 4, 3000, true, None, &[0x41, 4])
+			.unwrap();
+		assert_eq!(later.rotation, 0);
 	}
 	#[test]
 	fn empty_keepalives_between_fragments_preserve_the_picture_and_reference_chain() {

@@ -899,16 +899,18 @@ statements in the historical voice/screen-sharing notes below.
 ## Remote video orientation — December 7, 2026
 
 Received camera and stream video previously ignored the sender's orientation, so phone video
-arrived sideways or upside down. The receiver now reads the RFC 8285 one-byte
-`urn:3gpp:video-orientation` (CVO) element and turns each decoded picture clockwise by its
-R1R0 quarter turns. Camera and flip bits are ignored, as in libwebrtc. Discord does not
-negotiate extension IDs with native clients. ID 4 is libwebrtc's default for CVO; the
-transport-wide sequence's native ID 5 matches the same default table. Treat the mapping as
-unofficial and live-unverified. Only authenticated extension bytes are read. A repeated or
-wrongly sized element is ignored, and malformed framing discards every element. Senders
-repeat the value on keyframes and changes, so each source keeps its latest turn. Hardware
-and software decoders apply the turn of the input that produced each picture. Synthetic
-wire and reassembly tests cover this; no live phone call has been observed.
+arrived sideways or upside down. The receiver now reads an RFC 8285 one-byte element as
+`urn:3gpp:video-orientation` (CVO) and turns each decoded picture clockwise by its R1R0
+quarter turns. Camera and flip bits are ignored, as in libwebrtc. Serein assumes element ID 4
+for CVO. That is unverified: Serein has no observed extension mapping for native video. The
+assumption sits beside the unofficial native transport-wide sequence ID 5. Only authenticated
+extension bytes are read. A repeated or wrongly sized element is ignored, and malformed
+framing discards every element. libwebrtc senders tag keyframes, changes and non-zero turns,
+so an untagged picture keeps its source's last turn. Tags apply only as the reorder window
+releases packets in sequence order, so late, duplicate or resent packets cannot restore an
+older turn. Hardware decoders match each picture's turn by input tag; the software decoder
+uses its picture FIFO. Synthetic wire, reassembly and decoder tests cover this; no live
+phone call has been observed.
 
 ## Incoming stream quality and recovery — October 22, 2026
 

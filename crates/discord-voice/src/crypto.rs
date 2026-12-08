@@ -46,7 +46,8 @@ pub struct Rtp {
 	pub payload_type: u8,
 	/// Discord's unofficial extension 5, only after transport authentication.
 	pub transport_sequence: Option<u16>,
-	/// Clockwise display turn from the sender's camera orientation (CVO) extension.
+	/// Clockwise turn from one-byte extension 4, assumed to be CVO (unverified for
+	/// Discord), only after transport authentication.
 	pub rotation: Option<u16>,
 	pub payload: Vec<u8>,
 }
@@ -330,7 +331,7 @@ impl Encryption {
 	}
 	/// Malformed element framing discards every value; a repeated or wrongly sized element
 	/// discards only its own. ID 5 is Discord's unofficial transport-wide sequence. ID 4 is
-	/// libwebrtc's default `urn:3gpp:video-orientation` ID, unverified for Discord.
+	/// assumed to be `urn:3gpp:video-orientation`; that mapping is unverified.
 	fn extensions(mut bytes: &[u8]) -> Extensions {
 		let (mut sequence, mut orientation) = (None, None);
 		while let Some((&header, rest)) = bytes.split_first() {
@@ -1052,15 +1053,18 @@ mod tests {
 			Encryption::extensions(&[0, 0x51, 0, 7, 0xf0]).transport_sequence,
 			Some(7)
 		);
-		// CVO keeps only R1R0; camera and flip bits do not change the quarter turn.
-		for (extension, rotation) in [
-			(&[0x40, 0x01][..], Some(90)),
-			(&[0x51, 0, 7, 0x40, 0x0e], Some(180)),
-			(&[0x41, 0, 1], None),
-			(&[0x40, 1, 0x40, 1], None),
-			(&[0x40, 1, 0x2f], None),
+		// CVO keeps only R1R0. A bad element discards only itself; bad framing discards all.
+		for (extension, sequence, rotation) in [
+			(&[0x51, 0, 7, 0x40, 0x0e][..], Some(7), Some(180)),
+			(&[0x51, 0, 7, 0x41, 0, 1], Some(7), None),
+			(&[0x40, 1, 0x40, 1], None, None),
+			(&[0x51, 0, 7, 0x40, 1, 0x2f], None, None),
 		] {
-			assert_eq!(Encryption::extensions(extension).rotation, rotation);
+			let parsed = Encryption::extensions(extension);
+			assert_eq!(
+				(parsed.transport_sequence, parsed.rotation),
+				(sequence, rotation)
+			);
 		}
 		crypto.counter = u32::MAX;
 		assert!(crypto.seal(&header, b"x").is_err());
