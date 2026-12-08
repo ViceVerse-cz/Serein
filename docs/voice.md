@@ -61,6 +61,10 @@ samples and keeps call audio. Turning stream volume to 0% fades the playing fram
 the stream stops. Signals that stay below the ceiling pass unchanged apart from the 1 ms delay. Physical listening and native slider
 interaction remain unverified.
 
+With **Settings → Data & Privacy → Local API** enabled (off by default), a program
+holding the owner's access key can read the call's members, speaking and mute state.
+It cannot change anything. See [the local API](local-api.md).
+
 Guild voice participant menus also offer **Server mute / Server unmute**, **Move to**,
 and **Disconnect** when the account has the corresponding channel permissions.
 Sidebar participants can be dragged onto another available voice channel; the Move to

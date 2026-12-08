@@ -35,6 +35,7 @@ mod gpu;
 mod gpu_video;
 mod group_icon;
 mod interaction_uploads;
+mod local_api;
 mod native_login;
 mod network;
 mod notification_runtime;
@@ -1193,6 +1194,11 @@ struct Desktop {
 	avatar_clear_account: Option<model::Id>,
 	avatar_cleanup: Option<std::sync::mpsc::Receiver<Result<(), &'static str>>>,
 	voice: voice::Voice,
+	local_api: local_api::LocalApi,
+	/// Repeats a save of the local API's switch or key ID that the disk is behind on.
+	local_api_retry: local_api::SaveRetry,
+	/// The stored key was removed for a switch-off that could not be saved.
+	local_api_withdrawn: bool,
 	runtime: tokio::runtime::Runtime,
 	store: Option<credentials::Store>,
 	cache: Option<cache::Cache>,
@@ -2391,6 +2397,11 @@ impl Desktop {
 				model::voice_settings::NoiseSuppression::DeepFilterNet;
 		}
 		#[cfg(feature = "demo")]
+		if demo && std::env::args().any(|arg| arg == "--demo-local-api") {
+			// Serves the fixture to local clients.
+			messaging.local_api = true;
+		}
+		#[cfg(feature = "demo")]
 		if demo
 			&& let Some(tab) = std::env::args().find_map(|arg| {
 				arg.strip_prefix("--demo-theme-maker")
@@ -2791,6 +2802,11 @@ impl Desktop {
 			// Offline messaging permissions settle in client-core without a command.
 			state.messaging_permissions.pending = true;
 		}
+		// The fixture never touches the credential store, so its access key lasts one run.
+		let local_api = local_api::LocalApi::start(runtime.handle(), !demo, app_settings.loaded, {
+			let ctx = cc.egui_ctx.clone();
+			move || ctx.request_repaint()
+		});
 		let mut hotkeys = platform::hotkeys::Hotkeys::new({
 			let ctx = cc.egui_ctx.clone();
 			move || ctx.request_repaint()
@@ -2919,6 +2935,9 @@ impl Desktop {
 			avatar_start_failed: false,
 			avatar_clear_account: None,
 			voice: voice::Voice::default(),
+			local_api,
+			local_api_retry: local_api::SaveRetry::default(),
+			local_api_withdrawn: false,
 			runtime,
 			store,
 			cache,
@@ -5539,6 +5558,98 @@ impl Desktop {
 			}
 		}
 	}
+	/// Carries out the owner's key actions from the settings page.
+	fn drain_local_api(&mut self, ctx: &egui::Context) {
+		match self.messaging.local_api_request.take() {
+			Some(ui::LocalApiRequest::CopyKey) => {
+				if let Some(key) = self.local_api.key() {
+					ctx.copy_text(key.as_str().to_owned());
+				}
+			}
+			Some(ui::LocalApiRequest::ResetKey) => self.local_api.reset_key(),
+			None => {}
+		}
+	}
+	/// Hands local API clients the newest view. Nothing is captured while the API is off.
+	fn publish_local_api(&mut self, ctx: &egui::Context) {
+		// The offline preview opened from the sign-in screen runs beside the real credential
+		// store, which it must not serve, fill or reset, so the API stays off there. A
+		// `--demo` launch has no store.
+		if self.state.demo && !self.fixture_only && self.messaging.local_api {
+			self.messaging.local_api = false;
+			self.state.status = "The local API is unavailable in the offline preview";
+		}
+		// Preferences that could not be read name no key, so the stored one is not loaded.
+		let named = Some(self.app_settings.current.local_api_key_id.as_str())
+			.filter(|id| self.app_settings.loaded && !id.is_empty());
+		self.local_api.publish(self.messaging.local_api, named, || {
+			local_api::Snapshot::capture(&self.state, &self.messaging)
+		});
+		let status = self.local_api.status();
+		let (key, id) = (status.key, status.key_id.clone().unwrap_or_default());
+		if *status != self.messaging.local_api_status {
+			self.messaging.local_api_status = status.clone();
+		}
+		drop(status);
+		if self.fixture_only || self.state.demo {
+			return;
+		}
+		// Unread preferences are never written, so there is nothing to keep in step, and
+		// nothing will name a key the store took: the next launch replaces it.
+		if !self.app_settings.loaded {
+			self.messaging.local_api_key_unrecorded = key == ui::LocalApiKey::Saved;
+			// What the disk names is unknown, so a reset the store refused may not hold.
+			self.messaging.local_api_revocation_unsaved = key == ui::LocalApiKey::Stale;
+			return;
+		}
+		// Device preferences name the key the credential store is confirmed to hold, and only
+		// the listener knows which that is.
+		let saved = &mut self.app_settings;
+		if key != ui::LocalApiKey::Pending && saved.current.local_api_key_id != id {
+			saved.current.local_api_key_id = id;
+			saved.state.dirty = true;
+		}
+		if self.messaging.local_api {
+			self.local_api_withdrawn = false;
+		}
+		// A reset the store refused holds across a restart once the disk names no key. Other
+		// preference saves failing later do not undo that.
+		self.messaging.local_api_revocation_unsaved = key == ui::LocalApiKey::Stale
+			&& (saved.local_api_on_disk.as_ref()).is_some_and(|(_, id)| !id.is_empty());
+		let behind = saved.local_api_behind().map(|(on, id)| (on, id.to_owned()));
+		let Some((on_disk, id_on_disk)) = behind else {
+			self.local_api_retry.caught_up();
+			self.messaging.local_api_key_unrecorded = false;
+			return;
+		};
+		// The disk does not yet hold the switch and key ID in force. The next launch goes by
+		// the disk, so the write is made from here (a window hidden in the tray runs no UI
+		// pass) and a failed one is repeated until it lands.
+		let now = std::time::Instant::now();
+		let pass = (self.local_api_retry).pass(now, saved.state.saving, saved.state.dirty);
+		if pass.save {
+			saved.state.dirty = true;
+			self.save_app_preferences();
+		}
+		self.local_api_retry
+			.settle(now, self.app_settings.state.saving);
+		// So is a removal of the stored key that the credential store refused, even while the
+		// storage queue keeps the save from being sent.
+		self.local_api_withdrawn &= !(pass.withdraw && key == ui::LocalApiKey::Stale);
+		let failing = self.local_api_retry.failing();
+		if failing {
+			ctx.request_repaint_after(local_api::SAVE_RETRY);
+		}
+		self.messaging.local_api_key_unrecorded = failing
+			&& key == ui::LocalApiKey::Saved
+			&& id_on_disk != self.app_settings.current.local_api_key_id;
+		// The owner switched the API off and the disk still says on. Until that is saved, the
+		// stored key it names is removed instead, so a restart cannot serve a key any app holds.
+		if failing && on_disk && !self.messaging.local_api && !self.local_api_withdrawn {
+			self.local_api_withdrawn = true;
+			self.local_api.withdraw_key(&id_on_disk);
+		}
+	}
 	fn poll_voice(&mut self, ctx: &egui::Context) {
 		if let Some(command) =
 			self.voice
@@ -5593,8 +5704,11 @@ impl Desktop {
 					continue;
 				}
 				cache::Outcome::AppPreferencesSaved(result) => {
-					self.app_settings.state.saving = false;
-					self.app_settings.state.failed = result.is_err();
+					self.app_settings.saved(result.is_ok());
+					// The local API changes preferences while the window may be hidden in the
+					// tray. One made while this save ran is sent now, whichever way that save
+					// went, not at the next UI pass.
+					self.save_app_preferences();
 					continue;
 				}
 				cache::Outcome::MinimizeToTray(result) => {
@@ -6730,6 +6844,35 @@ impl eframe::App for Desktop {
 		{
 			let _ = store.save_startup(snapshot.account(), &data);
 		}
+		// Nor is a switch-off of the local API, which may not be on disk yet: the next launch
+		// would serve the key apps hold. A save still under way lands first and the switch-off
+		// is written after it, within a second. If the disk may still say on after that, as
+		// last saved or once a save still under way lands, each key it names is removed
+		// instead, as for a save that failed, and the exit waits a bounded time for the store.
+		if !self.fixture_only
+			&& !self.state.demo
+			&& !self.messaging.local_api
+			&& !self.app_settings.local_api_keys_on_disk().is_empty()
+		{
+			self.app_settings.observe(&self.messaging);
+			if let Some(cache) = &self.cache {
+				let deadline = std::time::Instant::now() + Duration::from_secs(1);
+				(self.app_settings).save_before_exit(cache, self.state.generation, deadline);
+			}
+			let saved = &self.app_settings;
+			let on_disk = saved.local_api_keys_on_disk();
+			if !on_disk.is_empty() {
+				let named = Some(saved.current.local_api_key_id.as_str())
+					.filter(|id| saved.loaded && !id.is_empty());
+				self.local_api
+					.publish(false, named, local_api::Snapshot::default);
+				self.local_api.withdraw_keys_before_exit(
+					&self.runtime,
+					&on_disk,
+					Duration::from_secs(2),
+				);
+			}
+		}
 		diagnostics::flush(std::time::Duration::from_millis(500));
 		// Later launches start a new client instead of waking this one while it shuts down.
 		self.instance.release();
@@ -7195,11 +7338,13 @@ impl eframe::App for Desktop {
 		);
 		self.messaging.voice_ptm_active = self.state.voice.active.is_some()
 			&& (self.messaging.push_to_mute_down(ctx) || self.hotkeys.push_to_mute_down());
+		self.drain_local_api(ctx);
 		if self.state.auth == AuthState::Authenticated || self.state.demo {
 			self.poll_voice(ctx);
 		} else {
 			self.voice.stop();
 		}
+		self.publish_local_api(ctx);
 		self.sync_tray(ctx);
 		if self.state.voice.active.is_some() {
 			// Speaking, notices, remote video, devices, hotkeys and deadlines each wake the UI

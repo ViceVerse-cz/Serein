@@ -5225,6 +5225,47 @@ timestamp-style-full = Tam tarih ve saat
 timestamp-style-relative = Göreli zaman
 timestamp-style-short-date-time = Kısa tarih ve saat
 timestamp-style-short-date-seconds = Kısa tarih ve saniyeli saat
+# Context: local_api_settings
+settings-local-api = Yerel API
+# Context: local_api_settings
+settings-local-api-enable = Yerel API'yi etkinleştir
+# Context: local_api_settings
+settings-local-api-enable-description = Bu bilgisayarda erişim anahtarınıza sahip uygulamalar hangi hesabın oturum açtığını ve aramanızda kimlerin olduğunu görebilir. Siz açana kadar kapalıdır.
+# Context: local_api_settings
+settings-local-api-starting = Başlatılıyor…
+# Context: local_api_settings
+settings-local-api-listening = Dinleniyor
+# Context: local_api_settings
+settings-local-api-unavailable = Kullanılamıyor
+# Context: local_api_settings
+settings-local-api-unavailable-detail = Başka bir program bu adresi kullanıyor veya sistem adresi reddetti. Serein denemeye devam ediyor.
+# Context: local_api_settings
+settings-local-api-no-apps = Bağlı uygulama yok.
+# Context: local_api_settings
+settings-local-api-connected = Bağlı: { $apps }
+# Context: local_api_settings
+settings-local-api-unnamed-app = Adsız uygulama
+# Context: local_api_settings
+settings-local-api-endpoint = Adres
+# Context: local_api_settings
+settings-local-api-key = Erişim anahtarı
+# Context: local_api_settings
+settings-local-api-key-description = Uygulamalar bu anahtara sahip olduklarını anahtarı göndermeden kanıtlar. Onu bir parola gibi koruyun. Sıfırlamak tüm uygulamaların bağlantısını keser.
+# Context: local_api_settings
+settings-local-api-key-session = Bu anahtar bir sistem anahtarlığına kaydedilmediğinden yalnızca Serein kapanana kadar geçerlidir. Sıfırlamak tüm uygulamaların bağlantısını keser.
+# Context: local_api_settings
+settings-local-api-key-revoked = Sistem anahtarlığı güncellenemedi; bu yüzden orada kayıtlı anahtar yok sayılıyor ve bu anahtar yalnızca Serein kapanana kadar geçerli. Yeniden denemek için API'yi kapatıp açın veya anahtarı tekrar sıfırlayın.
+# Context: local_api_settings
+settings-local-api-key-unrecorded = Bu anahtar sistem anahtarlığında, ancak Serein bunu henüz bu cihaza kaydedemedi. Kaydedene kadar anahtar, Serein bir sonraki açılışında değiştirilir.
+# Context: local_api_settings
+settings-local-api-copy-key = Anahtarı kopyala
+# Context: local_api_settings
+settings-local-api-reset-key = Anahtarı sıfırla
+# Context: local_api_settings
+settings-local-api-security-detail = Yalnızca bu bilgisayarda sizin kullanıcınızla çalışan programlar ve yalnızca erişim anahtarıyla bağlanabilir. Web sayfaları ve diğer cihazlar erişemez. Uygulamalar oturum açma bilgilerinizi, mesajlarınızı veya sesinizi asla almaz.
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = Serein bu değişikliği bu cihaza henüz kaydedemedi; bu yüzden yeniden başlatmadan sonra uygulamalar ellerindeki anahtarla yeniden bağlanabilir.
+
 # Context: moderation
 moderation-menu-timeout = { $name } için zaman aşımı
 # Context: moderation

@@ -5239,6 +5239,47 @@ timestamp-style-full = Data e ora complete
 timestamp-style-relative = Tempo relativo
 timestamp-style-short-date-time = Data breve e ora
 timestamp-style-short-date-seconds = Data breve e ora con secondi
+# Context: local_api_settings
+settings-local-api = API locale
+# Context: local_api_settings
+settings-local-api-enable = Attiva l'API locale
+# Context: local_api_settings
+settings-local-api-enable-description = Le app di questo computer che hanno la tua chiave di accesso possono vedere quale account è connesso e chi partecipa alla tua chiamata. Disattivata finché non la attivi.
+# Context: local_api_settings
+settings-local-api-starting = Avvio…
+# Context: local_api_settings
+settings-local-api-listening = In ascolto
+# Context: local_api_settings
+settings-local-api-unavailable = Non disponibile
+# Context: local_api_settings
+settings-local-api-unavailable-detail = Un altro programma sta usando questo indirizzo oppure il sistema lo ha rifiutato. Serein continua a riprovare.
+# Context: local_api_settings
+settings-local-api-no-apps = Nessuna app collegata.
+# Context: local_api_settings
+settings-local-api-connected = Collegate: { $apps }
+# Context: local_api_settings
+settings-local-api-unnamed-app = App senza nome
+# Context: local_api_settings
+settings-local-api-endpoint = Indirizzo
+# Context: local_api_settings
+settings-local-api-key = Chiave di accesso
+# Context: local_api_settings
+settings-local-api-key-description = Le app dimostrano di avere questa chiave senza inviarla. Trattala come una password. Reimpostandola tutte le app vengono scollegate.
+# Context: local_api_settings
+settings-local-api-key-session = Questa chiave non è salvata in un portachiavi di sistema, quindi dura solo fino alla chiusura di Serein. Reimpostandola tutte le app vengono scollegate.
+# Context: local_api_settings
+settings-local-api-key-revoked = Non è stato possibile aggiornare il portachiavi di sistema, quindi la chiave salvata lì viene ignorata e questa dura solo fino alla chiusura di Serein. Disattiva e riattiva l'API, oppure reimposta di nuovo la chiave, per riprovare.
+# Context: local_api_settings
+settings-local-api-key-unrecorded = Questa chiave è nel portachiavi di sistema, ma Serein non è ancora riuscito a registrarlo su questo dispositivo. Finché non ci riesce, la chiave verrebbe sostituita al prossimo avvio di Serein.
+# Context: local_api_settings
+settings-local-api-copy-key = Copia chiave
+# Context: local_api_settings
+settings-local-api-reset-key = Reimposta chiave
+# Context: local_api_settings
+settings-local-api-security-detail = Possono collegarsi solo i programmi eseguiti con il tuo utente su questo computer, e solo con la chiave di accesso. Le pagine web e gli altri dispositivi non possono raggiungerla. Le app non ricevono mai il tuo accesso, i tuoi messaggi o il tuo audio.
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = Serein non è ancora riuscito a salvare questa modifica su questo dispositivo, quindi dopo un riavvio le app potrebbero riconnettersi con la chiave che hanno già.
+
 # Context: moderation
 moderation-menu-timeout = Metti in timeout { $name }
 # Context: moderation

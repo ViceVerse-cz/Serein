@@ -1,5 +1,79 @@
 # Local storage policy and audit
 
+## Local API (December 7, 2026)
+
+Only with the owner's **Enable the local API** device preference (off by default, and off
+for preferences saved before it existed), the desktop process serves
+[the local API](local-api.md) on one private address: the `\\.\pipe\serein-api` named
+pipe on Windows, or `serein-api.sock` in the runtime directory elsewhere. No TCP port is
+opened. Turning the preference off closes the address and every connection. The API is
+read-only.
+
+The access key is 32 random bytes as hex, stored as one OS credential-store entry
+(`discord-session.local-api`, or `discord-session.development.local-api` in development
+builds) and never in SQLite,
+preferences, logs or plain files. A data root chosen with `SEREIN_DATA_DIR` uses an entry
+of its own, the same name followed by a dot and 16 hex characters of the SHA-256 of that
+value as given; deleting the directory does not remove the entry, which the OS credential
+manager lists under `cz.viceverse.serein`. On Windows the entry is written with
+machine-local persistence, not the roaming default, because the preference that names it
+does not roam. One device preference, `local_api_key_id`, holds 16 hex
+characters derived from the key with HMAC-SHA256. It names the key the store was last
+confirmed to hold and cannot be turned back into it. The entry is read only when that
+preference names it. When the preference is empty, could not be read or names another
+key, the entry is replaced with a new key instead. If no credential store accepts the
+key, it lives in process memory until the app closes, including while the API is switched
+off, and no key is named. The entry is read only by the instance that owns the address,
+after it has bound it. An instance that was refused the address twice, a second apart,
+reads nothing and starts with a new key, since another instance may have reset the key
+meanwhile; one that saved the key itself reads the entry at each switch-on and replaces
+the key if the entry no longer matches.
+
+**Reset key** stops naming the old key and overwrites the entry, or deletes it when the
+new key cannot be saved. Either write alone keeps the old key from being loaded again.
+That holds from the moment the first of them is on disk, not from the click. The
+preference goes through the bounded storage queue to SQLite (WAL, `synchronous=NORMAL`).
+Neither write is awaited when the app closes. If the process exits or is killed before
+either write lands, or power is lost before the
+preference commit reaches the disk while the store was not updated, the old entry and the
+preference naming it both survive, and the old key is loaded at the next launch. If both
+writes fail while the app keeps running, Settings warns that the old key could work again
+after a restart. A failed save of the switch or of `local_api_key_id` is repeated every
+five seconds while the app runs, from the logic pass, so also with the window hidden. The
+entry is written again at the next reset or switch-on.
+
+A switch-off whose preference save fails removes the entry the preference names, from
+the instance that has owned the address, and a refused removal is asked again with each
+retry, also while the storage queue refuses the save. A quit before the switch-off is on
+disk waits up to a second for a save under way to land and for the switch-off to be
+written after it. If that does not land either, the quit removes the entry, along with
+one a save still under way names with the API on, and waits up to two seconds for the
+store. If a removal succeeded, a restart in that state finds the preference still on and
+no entry, and makes a new key. If the store refused them all, or did not answer within
+the two seconds at exit, the old key is loaded; Settings warns about a refusal while the
+app runs, but nothing is shown for one at exit. The entry is not restored when the save
+lands; it is written again at the next switch-on of the same run. An entry that cannot
+be read is removed although it may be another instance's, since it may be the named one.
+A key the entry holds while the preference could not be made to name it is replaced at
+the next launch; Settings says so.
+
+Every credential-store call runs on one ordered worker with a five-second limit, and a
+call whose caller gave up while it was queued is skipped. A write that passes its limit
+may still land later; it is never named, so it is not loaded. The `--demo` fixture never
+reads or writes the entry or the preference. Copying the key hands it to the OS
+clipboard, whose retention, clipboard history and sync included, is outside Serein's
+control.
+
+Everything else stays in process memory and is dropped when the listener stops: one
+shared view of the signed-in account's ID, name and avatar hash, the call's channel and
+server IDs and at most 64 call members (64-character names), and up to eight
+connections, each with a request buffer of about 5 KiB, one outgoing buffer under
+100 KiB, the view it last sent, and a 32-character app name. There is no per-client
+event backlog. Diagnostics records four fixed lines: listening, stopped, the
+first client refused for a wrong key after each switch-on, and a key reset the store
+did not take. Other refusals, such as an oversized frame or a handshake that timed
+out, are not recorded.
+
 ## Startup snapshot (December 4, 2026)
 
 A saved login now opens the account's last known state while the Gateway connects, instead

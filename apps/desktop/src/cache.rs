@@ -952,6 +952,99 @@ mod tests {
 	}
 
 	#[test]
+	fn the_local_api_is_behind_until_the_save_that_carried_its_values_succeeds() {
+		let (send, _commands) = mpsc::sync_channel(16);
+		let (_, receive) = mpsc::sync_channel(16);
+		let cache = Cache {
+			send,
+			receive,
+			budget: Arc::new(Budget::default()),
+			history: Arc::new(HistorySafety::default()),
+		};
+		let mut settings = crate::app_settings::Settings::from_preferences(Ok(
+			local_store::AppPreferences::default(),
+		));
+		assert_eq!(settings.local_api_behind(), None);
+		let change = |settings: &mut crate::app_settings::Settings, on: bool| {
+			settings.current.local_api = on;
+			settings.state.dirty = true;
+		};
+		// Switched on, and the save fails: the disk still says off.
+		change(&mut settings, true);
+		assert!(settings.save(Some(&cache), 0));
+		settings.saved(false);
+		assert_eq!(settings.local_api_behind(), Some((false, "")));
+		// The retry is under way when the owner switches off again. Its success puts "on" on
+		// the disk, which is not what is in force: a restart would serve the stored key.
+		settings.state.dirty = true;
+		assert!(settings.save(Some(&cache), 0));
+		change(&mut settings, false);
+		settings.saved(true);
+		assert_eq!(settings.local_api_behind(), Some((true, "")));
+		assert!(settings.save(Some(&cache), 0));
+		settings.saved(true);
+		assert_eq!(settings.local_api_behind(), None);
+		// A new key ID with the switch unchanged: the disk names the old one until the save
+		// that carried the new one succeeds.
+		settings.current.local_api_key_id = "b".repeat(16);
+		settings.state.dirty = true;
+		assert!(settings.save(Some(&cache), 0));
+		settings.saved(false);
+		assert_eq!(settings.local_api_behind(), Some((false, "")));
+		settings.state.dirty = true;
+		assert!(settings.save(Some(&cache), 0));
+		settings.saved(true);
+		assert_eq!(settings.local_api_behind(), None);
+	}
+
+	#[test]
+	fn a_quit_during_the_save_of_a_switch_on_ends_with_the_switch_off_on_disk() {
+		let (send, commands) = mpsc::sync_channel(16);
+		let (outcomes, receive) = mpsc::sync_channel(16);
+		let cache = Cache {
+			send,
+			receive,
+			budget: Arc::new(Budget::default()),
+			history: Arc::new(HistorySafety::default()),
+		};
+		let key = "a".repeat(16);
+		let mut settings =
+			crate::app_settings::Settings::from_preferences(Ok(local_store::AppPreferences {
+				local_api_key_id: key.clone(),
+				..Default::default()
+			}));
+		// Switched on, and that save is under way when the owner switches off and quits. Once
+		// it lands, a restart could load the key.
+		settings.current.local_api = true;
+		settings.state.dirty = true;
+		assert!(settings.save(Some(&cache), 0));
+		settings.current.local_api = false;
+		assert_eq!(settings.local_api_keys_on_disk(), [key.as_str()]);
+		// The storage worker answers each save in turn.
+		let worker = std::thread::spawn(move || {
+			let mut written = Vec::new();
+			while let Ok((generation, _, _, Operation::SaveAppPreferences(value), reservation)) =
+				commands.recv()
+			{
+				written.push(value.local_api);
+				let _ = outcomes.send((
+					generation,
+					Outcome::AppPreferencesSaved(Ok(())),
+					reservation,
+				));
+			}
+			written
+		});
+		let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+		settings.save_before_exit(&cache, 0, deadline);
+		assert!(settings.local_api_keys_on_disk().is_empty());
+		assert_eq!(settings.local_api_behind(), None);
+		drop(cache);
+		// The switch-on landed first and the switch-off after it.
+		assert_eq!(worker.join().unwrap(), [true, false]);
+	}
+
+	#[test]
 	fn minimize_to_tray_results_are_independent_of_account_history() {
 		let safety = HistorySafety::default();
 		safety.fail();
