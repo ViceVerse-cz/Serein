@@ -257,6 +257,9 @@ pub struct State {
 	/// Increments each time the active call enters a pending Stage speaker invitation so UI
 	/// controls can distinguish a replaced invitation from the one pressed earlier.
 	pub stage_invite_generation: u64,
+	/// Counts Discord's moves of the active call to another channel, so something decided
+	/// for one room is not taken for a later return to it.
+	pub moves: u64,
 	/// Latest local Stage participant state retained outside the shared roster so server-side
 	/// suppression/invite updates still apply when `MAX_ROSTER` or `MAX_ROSTER_BYTES` is full.
 	pub(crate) own_stage_participant: Option<(Id, Id, Participant)>,
@@ -1080,6 +1083,7 @@ impl ClientState {
 				{
 					call.channel = channel;
 					self.voice.placed = Some((channel, request));
+					self.voice.moves = self.voice.moves.wrapping_add(1);
 					call.channel_started_at = None;
 					// Video belongs to the channel left behind; the microphone choice stays
 					// unless the new channel starts this account in the Stage audience.

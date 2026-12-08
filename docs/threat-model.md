@@ -19,6 +19,37 @@ release. Catalog review and hashes do not eliminate host/runtime vulnerabilities
 or protect against a compromised catalog maintainer. Local extension data is
 unencrypted; same-user filesystem tampering is outside the Wasm sandbox.
 
+The opt-in [local API](local-api.md) adds a boundary with other programs on the same
+computer. It listens only on a named pipe or Unix socket restricted to the current OS
+user, never a TCP port, so web pages, other users and other machines cannot reach it.
+A client must prove a 256-bit access key by HMAC challenge-response, and Serein proves
+the key back, so a program that takes the address first learns nothing it can replay.
+The proof is per connection and later frames are not signed, so a program already running
+as the owner can relay a handshake and then read or alter the traffic; like reading the
+credential store, that is same-user malware and is not defended against.
+The key stays in the OS credential store, and device preferences hold an ID derived from
+it; a stored key is loaded only while the preferences name it, so a reset, an unconfirmed
+store write or unreadable preferences all end with a new key. A reset becomes permanent
+when either the preferences or the store is written, and a crash before that leaves the
+old key valid. A switch-off that cannot be saved, or is not yet saved when the app quits,
+removes the stored key instead; if the store refuses that as well, the next launch loads
+the old key, and Settings warns while the app runs. Only the
+instance that owns the address reads or writes the stored key; a second instance that
+never owned it can still save a stale key ID over a reset the store refused. Clients see only
+the signed-in account's identity and the current call: its channel and server IDs, its
+members, their voice flags and this device's volume and mute for each. Credentials,
+messages, audio and other servers are never exposed. Voice changes need a second owner
+opt-in, are limited to the owner's mute and deafen and the playback of people already in
+the call, must name the session and room the app decided them on, are dropped if that or
+the app's key no longer stands when they are applied, and are applied on the UI thread
+under the rules of the owner's own controls. What they make Serein tell Discord is paced. Frames, connections,
+handshake time and queues are bounded. Not addressed: software already running as the
+same user, which can read the credential store or process memory, and an app the owner
+gave the key to misusing what it is allowed to see or change. With voice control on, that
+includes turning the owner's microphone on in a call they have joined, leaving them
+unmuted for the next call they join, and changing settings as often as the queue allows;
+it cannot join or start a call.
+
 Protect session credentials, private messages, draft integrity, account isolation and platform permissions. Trust Discord as the service endpoint, but validate transport origins, lengths and response shapes. Server authorization is authoritative.
 
 Credentials are non-serializable, non-Clone, redacted, zeroized in owned Rust buffers where practical, and saved through the OS credential store by default. The explicit Storage opt-in permits bounded unencrypted login files when an OS save fails; see [storage policy](storage-policy.md). Same-user software, administrators and backups can read those files. Temporary copies exist inside HTTP/WebSocket/JS/platform engines; no universal memory-erasure claim is made. A password is never entered into a Rust form. The login bridge is limited to its own newly-created Discord webview and never searches other apps or profiles.

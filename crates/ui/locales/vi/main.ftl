@@ -5524,3 +5524,48 @@ stage-accept-invite = Chấp nhận và phát biểu
 stage-decline-invite = Từ chối
 # Context: stage
 stage-audience-more = +{ $count } người khác
+
+## crates/ui/src/local_api.rs# Context: local_api_settings
+settings-local-api = API cục bộ
+# Context: local_api_settings
+settings-local-api-enable = Bật API cục bộ
+# Context: local_api_settings
+settings-local-api-enable-description = Các ứng dụng trên máy tính này có khóa truy cập của bạn có thể thấy tài khoản nào đang đăng nhập và ai đang trong cuộc gọi của bạn. Tắt cho đến khi bạn bật.
+# Context: local_api_settings
+settings-local-api-control = Cho phép ứng dụng điều khiển thoại
+# Context: local_api_settings
+settings-local-api-control-description = Các ứng dụng đã kết nối cũng có thể tắt hoặc bật lại tiếng và tắt hoặc bật lại nghe của bạn, đồng thời thay đổi âm lượng cũng như trạng thái tắt tiếng cục bộ của từng người trên thiết bị này. Bật lại tiếng trong cuộc gọi có thể mở micrô của bạn.
+# Context: local_api_settings
+settings-local-api-starting = Đang khởi động…
+# Context: local_api_settings
+settings-local-api-listening = Đang lắng nghe
+# Context: local_api_settings
+settings-local-api-unavailable = Không khả dụng
+# Context: local_api_settings
+settings-local-api-unavailable-detail = Một chương trình khác đang dùng địa chỉ này, hoặc hệ thống đã từ chối. Serein sẽ tiếp tục thử.
+# Context: local_api_settings
+settings-local-api-no-apps = Chưa có ứng dụng nào kết nối.
+# Context: local_api_settings
+settings-local-api-connected = Đã kết nối: { $apps }
+# Context: local_api_settings
+settings-local-api-unnamed-app = Ứng dụng không tên
+# Context: local_api_settings
+settings-local-api-endpoint = Địa chỉ
+# Context: local_api_settings
+settings-local-api-key = Khóa truy cập
+# Context: local_api_settings
+settings-local-api-key-description = Ứng dụng chứng minh mình có khóa này mà không gửi nó đi. Hãy coi nó như mật khẩu. Đặt lại khóa sẽ ngắt kết nối mọi ứng dụng.
+# Context: local_api_settings
+settings-local-api-key-session = Khóa này không được lưu trong chuỗi khóa hệ thống nên chỉ tồn tại đến khi Serein đóng. Đặt lại khóa sẽ ngắt kết nối mọi ứng dụng.
+# Context: local_api_settings
+settings-local-api-key-revoked = Không thể cập nhật chuỗi khóa hệ thống, nên khóa lưu ở đó bị bỏ qua và khóa này chỉ tồn tại đến khi Serein đóng. Hãy tắt rồi bật lại API, hoặc đặt lại lần nữa, để thử lại.
+# Context: local_api_settings
+settings-local-api-key-unrecorded = Khóa này nằm trong chuỗi khóa hệ thống, nhưng Serein chưa ghi lại được điều đó trên thiết bị này. Cho đến khi ghi được, khóa sẽ bị thay thế vào lần khởi động Serein tiếp theo.
+# Context: local_api_settings
+settings-local-api-copy-key = Sao chép khóa
+# Context: local_api_settings
+settings-local-api-reset-key = Đặt lại khóa
+# Context: local_api_settings
+settings-local-api-security-detail = Chỉ các chương trình chạy dưới tài khoản của bạn trên máy tính này mới kết nối được, và chỉ khi có khóa truy cập. Trang web và thiết bị khác không thể truy cập. Ứng dụng không bao giờ nhận được thông tin đăng nhập, tin nhắn hay âm thanh của bạn.
+# Context: local_api_settings
+settings-local-api-revocation-unsaved = Serein chưa thể lưu thay đổi này trên thiết bị này, nên sau khi khởi động lại, các ứng dụng có thể kết nối lại bằng khóa mà chúng đang có.

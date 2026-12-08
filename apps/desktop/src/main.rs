@@ -35,6 +35,7 @@ mod gpu;
 mod gpu_video;
 mod group_icon;
 mod interaction_uploads;
+mod local_api;
 mod native_login;
 mod network;
 mod notification_runtime;
@@ -1193,6 +1194,16 @@ struct Desktop {
 	avatar_clear_account: Option<model::Id>,
 	avatar_cleanup: Option<std::sync::mpsc::Receiver<Result<(), &'static str>>>,
 	voice: voice::Voice,
+	local_api: local_api::LocalApi,
+	/// Repeats a save of the local API's switch or key ID that the disk is behind on.
+	local_api_retry: local_api::SaveRetry,
+	/// The stored key was removed for a switch-off that could not be saved.
+	local_api_withdrawn: bool,
+	/// A local API client changed the call's mute or deafen and Discord is still to be told.
+	local_api_voice_untold: bool,
+	local_api_voice_budget: local_api::Budget,
+	/// When a voice command was last handed to the transport.
+	voice_sent: Option<std::time::Instant>,
 	runtime: tokio::runtime::Runtime,
 	store: Option<credentials::Store>,
 	cache: Option<cache::Cache>,
@@ -2391,6 +2402,14 @@ impl Desktop {
 				model::voice_settings::NoiseSuppression::DeepFilterNet;
 		}
 		#[cfg(feature = "demo")]
+		if demo {
+			// `--demo-local-api` serves the fixture to local clients; `=control` also lets them
+			// change its voice state.
+			let control = std::env::args().any(|arg| arg == "--demo-local-api=control");
+			messaging.local_api = control || std::env::args().any(|arg| arg == "--demo-local-api");
+			messaging.local_api_control = control;
+		}
+		#[cfg(feature = "demo")]
 		if demo
 			&& let Some(tab) = std::env::args().find_map(|arg| {
 				arg.strip_prefix("--demo-theme-maker")
@@ -2791,6 +2810,11 @@ impl Desktop {
 			// Offline messaging permissions settle in client-core without a command.
 			state.messaging_permissions.pending = true;
 		}
+		// The fixture never touches the credential store, so its access key lasts one run.
+		let local_api = local_api::LocalApi::start(runtime.handle(), !demo, app_settings.loaded, {
+			let ctx = cc.egui_ctx.clone();
+			move || ctx.request_repaint()
+		});
 		let mut hotkeys = platform::hotkeys::Hotkeys::new({
 			let ctx = cc.egui_ctx.clone();
 			move || ctx.request_repaint()
@@ -2919,6 +2943,12 @@ impl Desktop {
 			avatar_start_failed: false,
 			avatar_clear_account: None,
 			voice: voice::Voice::default(),
+			local_api,
+			local_api_retry: local_api::SaveRetry::default(),
+			local_api_withdrawn: false,
+			local_api_voice_untold: false,
+			local_api_voice_budget: local_api::Budget::new(std::time::Instant::now()),
+			voice_sent: None,
 			runtime,
 			store,
 			cache,
@@ -5352,12 +5382,26 @@ impl Desktop {
 			self.state.status = "Offline fixture · action affected synthetic RAM only";
 			return;
 		}
-		if let Some(connection) = &self.connection {
-			if let Err(error) = connection.commands.try_send(command) {
-				self.state.command_rejected(error.into_inner());
-			}
-		} else {
+		self.transmit(command);
+	}
+	/// Hands a command to the transport. Returns whether it took it.
+	fn transmit(&mut self, command: Command) -> bool {
+		let Some(connection) = &self.connection else {
 			self.state.command_rejected(command);
+			return false;
+		};
+		let voice = matches!(command, Command::Voice(_));
+		match connection.commands.try_send(command) {
+			Ok(()) => {
+				if voice {
+					self.voice_sent = Some(std::time::Instant::now());
+				}
+				true
+			}
+			Err(error) => {
+				self.state.command_rejected(error.into_inner());
+				false
+			}
 		}
 	}
 }
@@ -5539,6 +5583,224 @@ impl Desktop {
 			}
 		}
 	}
+	/// Carries out the owner's key actions, then the voice changes local API clients asked for.
+	fn drain_local_api(&mut self, ctx: &egui::Context) {
+		// First: a reset takes the changes still waiting from the old key's apps with it.
+		match self.messaging.local_api_request.take() {
+			Some(ui::LocalApiRequest::CopyKey) => {
+				if let Some(key) = self.local_api.key() {
+					ctx.copy_text(key.as_str().to_owned());
+				}
+			}
+			Some(ui::LocalApiRequest::ResetKey) => self.local_api.reset_key(),
+			None => {}
+		}
+		let mut applied = false;
+		let before = (self.messaging.voice_muted, self.messaging.voice_deafened);
+		let mut own = None;
+		// Whether this pass may open the microphone or the speakers of a live call.
+		let mut opening = None;
+		let now = std::time::Instant::now();
+		// It also has to go out at once: the transport takes it, and the Gateway does not hold
+		// it back to combine it with an update it sent a moment before. A held-back update
+		// goes out at most one window after the command before it, so twice that since the
+		// last voice command, whoever sent it, is enough. Not counted: a state the Gateway
+		// sends again by itself after resuming, which can still delay Discord's news of an
+		// opening by up to one window.
+		let prompt = self.command_room()
+			&& self.voice_sent.is_none_or(|at| {
+				now.saturating_duration_since(at) >= discord_gateway::VOICE_STATE_COALESCE * 2
+			});
+		for _ in 0..32 {
+			let Some(change) = self.local_api.poll() else {
+				break;
+			};
+			// A change queued just before the owner withdrew control, left the call or
+			// switched account is dropped, as is one for a person who has since left.
+			if !(self.messaging.local_api && self.messaging.local_api_control)
+				|| !change.still_applies(&self.state)
+			{
+				continue;
+			}
+			match change.command {
+				local_api::Command::SelfVoice { mute, deaf } => {
+					// An opening is taken only if Discord can be told of it in this pass, which
+					// costs one place in the pace: asked at most once a pass.
+					let told = || {
+						*opening
+							.get_or_insert_with(|| prompt && self.local_api_voice_budget.take(now))
+					};
+					let (mute, deaf) = local_api::admit(&self.state, (mute, deaf), told);
+					if mute.is_none() && deaf.is_none() {
+						continue;
+					}
+					applied = true;
+					own = Some(self.messaging.apply_local_api_self_voice(mute, deaf));
+				}
+				local_api::Command::User { id, volume, mute } => {
+					applied = true;
+					self.messaging
+						.apply_local_api_user(model::Id(id), volume, mute);
+				}
+			}
+		}
+		if opening == Some(true) {
+			// An opening was taken, along with its place in the pace: the call changes and
+			// Discord is told in this pass. Nothing is ever left waiting to open later, when
+			// the owner may have moved on or cut the app off.
+			self.local_api_voice_untold = false;
+			if !self.send_call_mute() {
+				// The transport refused it after all, as when its task has just ended. What the
+				// batch opened closes again in this pass, before the call's media hears of it;
+				// what it closed stays closed, and Discord is told once it can be.
+				self.messaging.voice_muted |= before.0;
+				self.messaging.voice_deafened |= before.1;
+				let (muted, deafened) = (self.messaging.voice_muted, self.messaging.voice_deafened);
+				local_api::silence(&mut self.state, muted, deafened);
+				self.local_api_voice_untold = true;
+				ctx.request_repaint_after(local_api::Budget::REFILL);
+			}
+		} else {
+			if let Some((muted, deafened)) = own {
+				self.local_api_voice_untold |= local_api::silence(&mut self.state, muted, deafened);
+			}
+			self.tell_local_api_voice(ctx);
+		}
+		// The whole batch is one change to the call and one sound, however many requests
+		// it held, for what it left in force: an opening undone above makes none.
+		if own.is_some() {
+			self.messaging.cue_local_api_self_voice(before);
+		}
+		if applied {
+			// Preferences are otherwise saved by the UI pass, which a window hidden in the
+			// tray does not run; these changes arrive without anyone looking at the window.
+			self.save_app_preferences();
+		}
+	}
+	/// Whether the transport's queue has a place for a command, or none is needed offline.
+	/// Only this thread fills it, so a place seen here is still there when this pass sends;
+	/// a transport whose task ends in between refuses it, which the sender handles.
+	fn command_room(&self) -> bool {
+		self.state.demo
+			|| self.fixture_only
+			|| (self.connection.as_ref())
+				.is_some_and(|c| c.commands.capacity() > 0 && !c.commands.is_closed())
+	}
+	/// Puts the owner's mute and deafen as they stand into the call and tells Discord, as
+	/// their own button does. Returns whether the transport took the update, or none was
+	/// needed.
+	fn send_call_mute(&mut self) -> bool {
+		let (muted, deafened) = (self.messaging.voice_muted, self.messaging.voice_deafened);
+		match self.state.set_call_mute(muted, deafened) {
+			Some(command) if !self.state.demo && !self.fixture_only => self.transmit(command),
+			_ => true,
+		}
+	}
+	/// Tells Discord after a local API change closed the microphone or the speakers here,
+	/// which was done at once. This is paced, so an app cannot spend Serein's Gateway
+	/// allowance or fill the voice task's queue, and it waits while the Gateway is away. No
+	/// app's opening waits here: those are told in the pass that takes them.
+	fn tell_local_api_voice(&mut self, ctx: &egui::Context) {
+		if !self.local_api_voice_untold {
+			return;
+		}
+		if local_api::active_call(&self.state).is_none() {
+			self.local_api_voice_untold = false;
+			return;
+		}
+		if local_api::call_untold(&self.state)
+			|| !self.command_room()
+			|| !self.local_api_voice_budget.take(std::time::Instant::now())
+		{
+			ctx.request_repaint_after(local_api::Budget::REFILL);
+			return;
+		}
+		// A closing the transport refuses stays waiting for the same call.
+		self.local_api_voice_untold = !self.send_call_mute();
+		if self.local_api_voice_untold {
+			ctx.request_repaint_after(local_api::Budget::REFILL);
+		}
+	}
+	/// Hands local API clients the newest view. Nothing is captured while the API is off.
+	fn publish_local_api(&mut self, ctx: &egui::Context) {
+		// The offline preview opened from the sign-in screen runs beside the real credential
+		// store, which it must not serve, fill or reset, so the API stays off there. A
+		// `--demo` launch has no store.
+		if self.state.demo && !self.fixture_only && self.messaging.local_api {
+			self.messaging.local_api = false;
+			self.state.status = "The local API is unavailable in the offline preview";
+		}
+		// Preferences that could not be read name no key, so the stored one is not loaded.
+		let named = Some(self.app_settings.current.local_api_key_id.as_str())
+			.filter(|id| self.app_settings.loaded && !id.is_empty());
+		self.local_api.publish(self.messaging.local_api, named, || {
+			local_api::Snapshot::capture(&self.state, &self.messaging)
+		});
+		let status = self.local_api.status();
+		let (key, id) = (status.key, status.key_id.clone().unwrap_or_default());
+		if *status != self.messaging.local_api_status {
+			self.messaging.local_api_status = status.clone();
+		}
+		drop(status);
+		if self.fixture_only || self.state.demo {
+			return;
+		}
+		// Unread preferences are never written, so there is nothing to keep in step, and
+		// nothing will name a key the store took: the next launch replaces it.
+		if !self.app_settings.loaded {
+			self.messaging.local_api_key_unrecorded = key == ui::LocalApiKey::Saved;
+			// What the disk names is unknown, so a reset the store refused may not hold.
+			self.messaging.local_api_revocation_unsaved = key == ui::LocalApiKey::Stale;
+			return;
+		}
+		// Device preferences name the key the credential store is confirmed to hold, and only
+		// the listener knows which that is.
+		let saved = &mut self.app_settings;
+		if key != ui::LocalApiKey::Pending && saved.current.local_api_key_id != id {
+			saved.current.local_api_key_id = id;
+			saved.state.dirty = true;
+		}
+		if self.messaging.local_api {
+			self.local_api_withdrawn = false;
+		}
+		// A reset the store refused holds across a restart once the disk names no key. Other
+		// preference saves failing later do not undo that.
+		self.messaging.local_api_revocation_unsaved = key == ui::LocalApiKey::Stale
+			&& (saved.local_api_on_disk.as_ref()).is_some_and(|(_, id, _)| !id.is_empty());
+		let behind = saved.local_api_behind().map(|(on, id)| (on, id.to_owned()));
+		let Some((on_disk, id_on_disk)) = behind else {
+			self.local_api_retry.caught_up();
+			self.messaging.local_api_key_unrecorded = false;
+			return;
+		};
+		// The disk does not yet hold the switch and key ID in force. The next launch goes by
+		// the disk, so the write is made from here (a window hidden in the tray runs no UI
+		// pass) and a failed one is repeated until it lands.
+		let now = std::time::Instant::now();
+		let pass = (self.local_api_retry).pass(now, saved.state.saving, saved.state.dirty);
+		if pass.save {
+			saved.state.dirty = true;
+			self.save_app_preferences();
+		}
+		self.local_api_retry
+			.settle(now, self.app_settings.state.saving);
+		// So is a removal of the stored key that the credential store refused, even while the
+		// storage queue keeps the save from being sent.
+		self.local_api_withdrawn &= !(pass.withdraw && key == ui::LocalApiKey::Stale);
+		let failing = self.local_api_retry.failing();
+		if failing {
+			ctx.request_repaint_after(local_api::SAVE_RETRY);
+		}
+		self.messaging.local_api_key_unrecorded = failing
+			&& key == ui::LocalApiKey::Saved
+			&& id_on_disk != self.app_settings.current.local_api_key_id;
+		// The owner switched the API off and the disk still says on. Until that is saved, the
+		// stored key it names is removed instead, so a restart cannot serve a key any app holds.
+		if failing && on_disk && !self.messaging.local_api && !self.local_api_withdrawn {
+			self.local_api_withdrawn = true;
+			self.local_api.withdraw_key(&id_on_disk);
+		}
+	}
 	fn poll_voice(&mut self, ctx: &egui::Context) {
 		if let Some(command) =
 			self.voice
@@ -5593,8 +5855,11 @@ impl Desktop {
 					continue;
 				}
 				cache::Outcome::AppPreferencesSaved(result) => {
-					self.app_settings.state.saving = false;
-					self.app_settings.state.failed = result.is_err();
+					self.app_settings.saved(result.is_ok());
+					// The local API changes preferences while the window may be hidden in the
+					// tray. One made while this save ran is sent now, whichever way that save
+					// went, not at the next UI pass.
+					self.save_app_preferences();
 					continue;
 				}
 				cache::Outcome::MinimizeToTray(result) => {
@@ -6730,6 +6995,37 @@ impl eframe::App for Desktop {
 		{
 			let _ = store.save_startup(snapshot.account(), &data);
 		}
+		// Nor is a switch-off of the local API or of its voice control, which may not be on
+		// disk yet: the next launch would serve the key apps hold, or let them change the call
+		// again. A save still under way lands first and the preferences in force are written
+		// after it, within a second. If the disk may still say the API is on after that, as
+		// last saved or once a save still under way lands, each key it names is removed
+		// instead, as for a save that failed, and the exit waits a bounded time for the store.
+		// Voice control alone removes no key, which would cut off apps that only read.
+		let api_off =
+			!self.messaging.local_api && !self.app_settings.local_api_keys_on_disk().is_empty();
+		let control_off =
+			!self.messaging.local_api_control && self.app_settings.local_api_control_on_disk();
+		if !self.fixture_only && !self.state.demo && (api_off || control_off) {
+			self.app_settings.observe(&self.messaging);
+			if let Some(cache) = &self.cache {
+				let deadline = std::time::Instant::now() + Duration::from_secs(1);
+				(self.app_settings).save_before_exit(cache, self.state.generation, deadline);
+			}
+			let saved = &self.app_settings;
+			let on_disk = saved.local_api_keys_on_disk();
+			if api_off && !on_disk.is_empty() {
+				let named = Some(saved.current.local_api_key_id.as_str())
+					.filter(|id| saved.loaded && !id.is_empty());
+				self.local_api
+					.publish(false, named, local_api::Snapshot::default);
+				self.local_api.withdraw_keys_before_exit(
+					&self.runtime,
+					&on_disk,
+					Duration::from_secs(2),
+				);
+			}
+		}
 		diagnostics::flush(std::time::Duration::from_millis(500));
 		// Later launches start a new client instead of waking this one while it shuts down.
 		self.instance.release();
@@ -7195,11 +7491,13 @@ impl eframe::App for Desktop {
 		);
 		self.messaging.voice_ptm_active = self.state.voice.active.is_some()
 			&& (self.messaging.push_to_mute_down(ctx) || self.hotkeys.push_to_mute_down());
+		self.drain_local_api(ctx);
 		if self.state.auth == AuthState::Authenticated || self.state.demo {
 			self.poll_voice(ctx);
 		} else {
 			self.voice.stop();
 		}
+		self.publish_local_api(ctx);
 		self.sync_tray(ctx);
 		if self.state.voice.active.is_some() {
 			// Speaking, notices, remote video, devices, hotkeys and deadlines each wake the UI

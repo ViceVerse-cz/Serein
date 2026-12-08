@@ -168,6 +168,15 @@ pub struct AppPreferences {
 	pub image_cache: model::CachePreferences,
 	/// Clock style for message times; older preferences follow the language.
 	pub time_format: model::TimeFormat,
+	/// Owner opt-in: serve the local API; older preferences deserialize with it off.
+	pub local_api: bool,
+	/// Second opt-in: local API clients may change voice; off in older preferences.
+	pub local_api_control: bool,
+	/// Names the local API key the credential store was last confirmed to hold: 16 hex
+	/// characters derived from the key, never the key. A stored key is used only when it
+	/// matches, so a reset or an unread row never brings an earlier key back. Empty in older
+	/// preferences.
+	pub local_api_key_id: String,
 	/// Owner opt-in diagnostic log; older preferences deserialize with logging off.
 	pub diagnostics_log: diagnostics::Level,
 	/// First-run setup finished or skipped; absent in older preferences, so existing installs
@@ -234,6 +243,9 @@ impl Default for AppPreferences {
 			cosmetics: Default::default(),
 			image_cache: Default::default(),
 			time_format: Default::default(),
+			local_api: false,
+			local_api_control: false,
+			local_api_key_id: String::new(),
 			diagnostics_log: diagnostics::Level::Off,
 			setup_done: false,
 			network_bypass: Default::default(),
@@ -263,6 +275,7 @@ impl AppPreferences {
 			&& self.user_volumes.len() <= 64
 			&& self.user_volumes.iter().all(|(_, volume)| *volume <= 200)
 			&& self.muted_users.len() <= 64
+			&& self.local_api_key_id.len() <= 16
 			&& self.grouped_plugins.len() <= 64
 			&& self
 				.grouped_plugins
@@ -340,7 +353,7 @@ fn resolve_data_dir(configured: Option<OsString>, default: Option<PathBuf>) -> R
 }
 
 /// Keeps source-build data persistent but separate from installed Serein data.
-fn default_data_dir() -> Option<PathBuf> {
+pub fn default_data_dir() -> Option<PathBuf> {
 	#[cfg(feature = "development-data")]
 	{
 		dirs::data_local_dir().map(|root| root.join("serein-development"))

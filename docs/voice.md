@@ -61,6 +61,21 @@ samples and keeps call audio. Turning stream volume to 0% fades the playing fram
 the stream stops. Signals that stay below the ceiling pass unchanged apart from the 1 ms delay. Physical listening and native slider
 interaction remain unverified.
 
+With **Settings → Data & Privacy → Local API** enabled (off by default), a program
+holding the owner's access key can read the call's members, speaking and mute state.
+Only if **Allow apps to control voice** is also on (a separate switch, off by default)
+can it set the same per-person levels and local mutes, for people in the current call
+only, and this client's own mute and deafen, in or out of a call. Mute and deafen follow
+Discord's rules: deafened reads as muted, and unmuting while deafened also undeafens. It
+can unmute the owner, which in a call can turn the microphone on (push-to-talk still
+waits for its key); it cannot start, join or leave a call. Each change names the room it
+was decided on and is refused or dropped once the owner has moved on. Changes that
+arrive together are applied as one, and the mute and deafen they make Serein report to
+Discord are paced: five in a row, then one every two seconds. A mute or deafen closes
+the microphone or speakers here at once, also while the Gateway is away. An unmute or
+undeafen in a call is carried out only if Discord can be told in the same moment, and is
+ignored otherwise. See [the local API](local-api.md).
+
 Guild voice participant menus also offer **Server mute / Server unmute**, **Move to**,
 and **Disconnect** when the account has the corresponding channel permissions.
 Sidebar participants can be dragged onto another available voice channel; the Move to

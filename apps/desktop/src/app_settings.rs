@@ -8,6 +8,12 @@ pub struct Settings {
 	pub current: AppPreferences,
 	pub loaded: bool,
 	pub state: crate::toggle_setting::Settings,
+	/// The local API switch, key ID and voice-control switch that are on disk: read at
+	/// launch, then replaced by each save that succeeded. `None` when the preferences could
+	/// not be read.
+	pub local_api_on_disk: Option<(bool, String, bool)>,
+	/// The same values in the save now under way.
+	pub local_api_sent: Option<(bool, String, bool)>,
 }
 
 impl Settings {
@@ -18,7 +24,86 @@ impl Settings {
 			..Self::default()
 		};
 		settings.state.failed = !settings.loaded;
+		settings.local_api_on_disk = settings.loaded.then(|| settings.local_api());
 		settings
+	}
+	fn local_api(&self) -> (bool, String, bool) {
+		(
+			self.current.local_api,
+			self.current.local_api_key_id.clone(),
+			self.current.local_api_control,
+		)
+	}
+	/// The local API switch and key ID on disk, when they or the voice-control switch are
+	/// not what is in force. A stored key is loaded at launch only if the disk says the API
+	/// is on and names it, and voice control comes back as the disk has it, so the local API
+	/// keeps trying until these agree.
+	pub fn local_api_behind(&self) -> Option<(bool, &str)> {
+		let (on, id, control) = self.local_api_on_disk.as_ref()?;
+		((*on, id.as_str(), *control)
+			!= (
+				self.current.local_api,
+				self.current.local_api_key_id.as_str(),
+				self.current.local_api_control,
+			))
+			.then_some((*on, id.as_str()))
+	}
+	/// Takes the result of the save under way.
+	pub fn saved(&mut self, ok: bool) {
+		self.state.saving = false;
+		self.state.failed = !ok;
+		let sent = self.local_api_sent.take();
+		if ok && sent.is_some() {
+			self.local_api_on_disk = sent;
+		}
+	}
+	/// The key IDs a restart could load: those the disk names with the API on, as last saved
+	/// or once the save under way lands.
+	pub fn local_api_keys_on_disk(&self) -> Vec<&str> {
+		let mut ids = [&self.local_api_on_disk, &self.local_api_sent]
+			.into_iter()
+			.flatten()
+			.filter(|(on, _, _)| *on)
+			.map(|(_, id, _)| id.as_str())
+			.collect::<Vec<_>>();
+		ids.dedup();
+		ids
+	}
+	/// Whether a restart could let apps change the call: the disk says so with the API on,
+	/// as last saved or once the save under way lands.
+	pub fn local_api_control_on_disk(&self) -> bool {
+		[&self.local_api_on_disk, &self.local_api_sent]
+			.into_iter()
+			.flatten()
+			.any(|(on, _, control)| *on && *control)
+	}
+	/// At exit, where the storage worker is not joined: lets the save under way land, then
+	/// writes the preferences in force after it, waiting until `deadline` at most. Other
+	/// storage results that arrive meanwhile are dropped.
+	pub fn save_before_exit(
+		&mut self,
+		cache: &crate::cache::Cache,
+		generation: u64,
+		deadline: std::time::Instant,
+	) {
+		let mut sent = false;
+		while self.state.saving || !sent {
+			if !self.state.saving {
+				self.state.dirty = true;
+				if !self.save(Some(cache), generation) {
+					return;
+				}
+				sent = true;
+			}
+			let wait = deadline.saturating_duration_since(std::time::Instant::now());
+			match cache.receive.recv_timeout(wait) {
+				Ok((_, crate::cache::Outcome::AppPreferencesSaved(result), _)) => {
+					self.saved(result.is_ok());
+				}
+				Ok(_) => {}
+				Err(_) => return,
+			}
+		}
 	}
 	pub fn save(&mut self, cache: Option<&crate::cache::Cache>, generation: u64) -> bool {
 		// Never replace an unread preference row with startup defaults after a read failure.
@@ -40,6 +125,7 @@ impl Settings {
 		self.state.dirty = !accepted;
 		self.state.saving = accepted;
 		self.state.failed = !accepted;
+		self.local_api_sent = accepted.then(|| self.local_api());
 		accepted
 	}
 	/// Marks changed, valid device preferences for asynchronous persistence.
@@ -93,6 +179,10 @@ impl Settings {
 			cosmetics: ui.cosmetics,
 			image_cache: ui.image_cache,
 			time_format: ui.time_format,
+			local_api: ui.local_api,
+			local_api_control: ui.local_api_control,
+			// Set by the desktop from the listener, like the window geometry above.
+			local_api_key_id: self.current.local_api_key_id.clone(),
 			diagnostics_log: ui.diagnostics_log,
 			setup_done: !ui.setup_pending,
 			network_bypass: ui.network_bypass.clone(),
@@ -160,6 +250,8 @@ impl Settings {
 		ui.cosmetics = value.cosmetics;
 		ui.image_cache = value.image_cache;
 		ui.time_format = value.time_format;
+		ui.local_api = value.local_api;
+		ui.local_api_control = value.local_api_control;
 		ui.diagnostics_log = value.diagnostics_log;
 		ui.network_bypass = value.network_bypass.clone();
 		ui.network_draft = value.network_bypass.clone();
