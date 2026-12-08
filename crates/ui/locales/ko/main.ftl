@@ -323,6 +323,26 @@ attachments-media-menu-save-video-as = 동영상을 다른 이름으로 저장�
 attachments-media-menu-unavailable-for-synthetic-attachments = 테스트용 첨부 파일에는 사용할 수 없습니다
 # Context: open_original
 attachments-open-original-open-original = 원본 열기…
+# Context: text_preview
+attachments-text-preview-button = 미리 보기
+# Context: text_preview
+attachments-text-preview-hint = 이 파일을 여기에서 미리 보기 · 최대 512KiB
+# Context: text_preview
+attachments-text-preview-loading = 미리 보기를 불러오는 중…
+# Context: text_preview
+attachments-text-preview-failed = 미리 보기를 사용할 수 없음
+# Context: text_preview
+attachments-text-preview-rendered = 렌더링
+# Context: text_preview
+attachments-text-preview-source = 소스
+# Context: text_preview
+attachments-text-preview-copy = 텍스트 복사
+# Context: text_preview
+attachments-text-preview-close = 닫기
+# Context: text_preview
+attachments-text-preview-truncated = 이 파일의 앞부분만 표시합니다
+# Context: text_preview
+attachments-text-preview-synthetic = 합성 미리 보기 · 오프라인 데모 콘텐츠
 # Context: pending_card
 attachments-mark-spoiler = 첨부 파일을 스포일러로 표시
 attachments-remove-spoiler = 첨부 파일의 스포일러 표시 해제

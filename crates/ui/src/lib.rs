@@ -181,6 +181,7 @@ mod slowmode;
 pub mod spelling;
 mod switcher;
 mod text_menu;
+mod text_preview;
 mod thumbhash;
 #[cfg(feature = "demo")]
 pub use polls::debug_poll_check;
@@ -241,6 +242,8 @@ pub struct AttachmentPaste {
 /// its file size: 64 MiB for each RGBA copy, the composer thumbnail's decode budget, which
 /// fits a 5K screenshot. Larger images attach as files.
 pub const MAX_PASTE_PIXELS: usize = 16 * 1024 * 1024;
+/// Largest attachment the in-app text/Markdown preview fetches.
+pub const TEXT_PREVIEW_MAX_BYTES: u64 = text_preview::MAX_BYTES;
 pub const PASTE_PIXELS_EXCEEDED: &str =
 	"Paste an image with at most 16 million pixels, or attach it as a file";
 

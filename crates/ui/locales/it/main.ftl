@@ -323,6 +323,26 @@ attachments-media-menu-save-video-as = Salva video come...
 attachments-media-menu-unavailable-for-synthetic-attachments = Non disponibile per gli allegati sintetici
 # Context: open_original
 attachments-open-original-open-original = Apri originale...
+# Context: text_preview
+attachments-text-preview-button = Anteprima
+# Context: text_preview
+attachments-text-preview-hint = Mostra l’anteprima di questo file qui · fino a 512 KiB
+# Context: text_preview
+attachments-text-preview-loading = Caricamento anteprima…
+# Context: text_preview
+attachments-text-preview-failed = Anteprima non disponibile
+# Context: text_preview
+attachments-text-preview-rendered = Renderizzato
+# Context: text_preview
+attachments-text-preview-source = Sorgente
+# Context: text_preview
+attachments-text-preview-copy = Copia testo
+# Context: text_preview
+attachments-text-preview-close = Chiudi
+# Context: text_preview
+attachments-text-preview-truncated = Viene mostrato solo l’inizio di questo file
+# Context: text_preview
+attachments-text-preview-synthetic = Anteprima sintetica · contenuto demo offline
 # Context: pending_card
 attachments-mark-spoiler = Contrassegna l’allegato come spoiler
 attachments-remove-spoiler = Rimuovi il contrassegno spoiler

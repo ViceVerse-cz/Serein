@@ -158,6 +158,13 @@ struct BidiRow {
 	rtl: bool,
 }
 
+/// Where `TextEdit` puts galley coordinate (0, 0) on screen. It paints a galley at
+/// `galley_pos - rect.left()`, so anything the composer draws or hit-tests over the text must
+/// use the same origin, or it lands beside the glyphs whenever the galley does not start at x=0.
+fn galley_origin(output: &egui::text_edit::TextEditOutput) -> egui::Vec2 {
+	output.galley_pos.to_vec2() - egui::vec2(output.galley.rect.left(), 0.0)
+}
+
 /// True when `text` has right-to-left letters, so the composer lays it out in visual order.
 pub(crate) fn has_rtl(text: &str) -> bool {
 	text.chars().any(|chr| {
@@ -471,7 +478,7 @@ impl Layout {
 			let position = output
 				.galley
 				.pos_from_cursor(cursor)
-				.translate(output.galley_pos.to_vec2());
+				.translate(galley_origin(output));
 			let rect = egui::Rect::from_min_size(
 				position.min,
 				egui::vec2(inline.width, position.height()),
@@ -734,7 +741,14 @@ fn reorder(
 		}
 	}
 	let galley_mut = Arc::make_mut(galley);
-	galley_mut.rect = rows.iter().fold(egui::Rect::NOTHING, |rect, placed| {
+	// Keep the editor's full width in the galley: TextEdit sizes and aligns the galley by its
+	// rect, so a lone right-aligned row would otherwise be pulled back to the left edge.
+	let anchor = if width.is_finite() && directions.iter().any(|rtl| *rtl) {
+		egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(width, 0.0))
+	} else {
+		egui::Rect::NOTHING
+	};
+	galley_mut.rect = rows.iter().fold(anchor, |rect, placed| {
 		rect.union(egui::Rect::from_min_size(placed.pos, placed.row.size))
 	});
 	galley_mut.mesh_bounds = rows.iter().fold(egui::Rect::NOTHING, |rect, placed| {
@@ -944,7 +958,7 @@ impl Layout {
 			self.bidi_gesture = None;
 			return;
 		};
-		let index = bidi.index_at((pointer - output.galley_pos).to_pos2());
+		let index = bidi.index_at(pointer - galley_origin(output));
 		let text = output.galley.job.text.as_str();
 		let (pressed, shift) = ctx.input(|i| (i.pointer.primary_pressed(), i.modifiers.shift));
 		if response.triple_clicked() {
@@ -1005,7 +1019,7 @@ impl Layout {
 		let Some(range) = output.cursor_range else {
 			return;
 		};
-		let origin = output.galley_pos.to_vec2();
+		let origin = galley_origin(output);
 		let clip = output.text_clip_rect.intersect(ui.clip_rect());
 		let visuals = ui.visuals();
 		let [min, max] = range.sorted_cursors();
@@ -1151,6 +1165,13 @@ mod tests {
 				rtl_paragraph,
 				"only RTL paragraphs align right"
 			);
+			// TextEdit paints at `galley_pos - rect.left()`; a right-aligned row must not move
+			// that origin, or the bidi caret, selection and pointer land beside the glyphs.
+			assert_eq!(
+				galley.rect.left(),
+				0.0,
+				"galley origin stays at the left edge"
+			);
 			let x = |index: usize| bidi.caret(index).unwrap().1;
 			let len = text.chars().count();
 			if rtl_paragraph {
@@ -1273,7 +1294,7 @@ mod tests {
 					layout.bidi_pointer(&mut output, ui.ctx());
 					// Inside the first word "مرحبا", between its second and third letters.
 					let (row, x) = layout.bidi.as_ref().unwrap().caret(2).unwrap();
-					point.set(egui::pos2(x, row.center().y) + output.galley_pos.to_vec2());
+					point.set(egui::pos2(x, row.center().y) + galley_origin(&output));
 				},
 			)
 			.drop_without_applying_deltas();

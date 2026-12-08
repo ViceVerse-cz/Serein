@@ -323,6 +323,26 @@ attachments-media-menu-save-video-as = Lưu video dưới dạng…
 attachments-media-menu-unavailable-for-synthetic-attachments = Không có sẵn cho các tệp đính kèm tổng hợp
 # Context: open_original
 attachments-open-original-open-original = Mở bản gốc…
+# Context: text_preview
+attachments-text-preview-button = Xem trước
+# Context: text_preview
+attachments-text-preview-hint = Xem trước tệp này tại đây · tối đa 512 KiB
+# Context: text_preview
+attachments-text-preview-loading = Đang tải bản xem trước…
+# Context: text_preview
+attachments-text-preview-failed = Không thể xem trước
+# Context: text_preview
+attachments-text-preview-rendered = Đã hiển thị
+# Context: text_preview
+attachments-text-preview-source = Mã nguồn
+# Context: text_preview
+attachments-text-preview-copy = Sao chép văn bản
+# Context: text_preview
+attachments-text-preview-close = Đóng
+# Context: text_preview
+attachments-text-preview-truncated = Chỉ hiển thị phần đầu của tệp này
+# Context: text_preview
+attachments-text-preview-synthetic = Bản xem trước tổng hợp · nội dung demo ngoại tuyến
 # Context: pending_card
 attachments-mark-spoiler = Đánh dấu tệp đính kèm là nội dung tiết lộ
 attachments-remove-spoiler = Bỏ đánh dấu nội dung tiết lộ

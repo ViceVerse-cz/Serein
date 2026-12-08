@@ -319,6 +319,26 @@ attachments-media-menu-save-video-as = ビデオに名前を付けて保存…
 attachments-media-menu-unavailable-for-synthetic-attachments = 合成アタッチメントには使用できません
 # Context: open_original
 attachments-open-original-open-original = オリジナルを開く…
+# Context: text_preview
+attachments-text-preview-button = プレビュー
+# Context: text_preview
+attachments-text-preview-hint = このファイルをここでプレビュー · 最大 512 KiB
+# Context: text_preview
+attachments-text-preview-loading = プレビューを読み込み中…
+# Context: text_preview
+attachments-text-preview-failed = プレビューを利用できません
+# Context: text_preview
+attachments-text-preview-rendered = レンダリング
+# Context: text_preview
+attachments-text-preview-source = ソース
+# Context: text_preview
+attachments-text-preview-copy = テキストをコピー
+# Context: text_preview
+attachments-text-preview-close = 閉じる
+# Context: text_preview
+attachments-text-preview-truncated = このファイルの先頭部分のみを表示しています
+# Context: text_preview
+attachments-text-preview-synthetic = 合成プレビュー · オフラインのデモ内容
 # Context: pending_card
 attachments-mark-spoiler = 添付ファイルをネタバレとしてマーク
 attachments-remove-spoiler = ネタバレ指定を解除

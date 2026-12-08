@@ -323,6 +323,26 @@ attachments-media-menu-save-video-as = 影片另存新檔…
 attachments-media-menu-unavailable-for-synthetic-attachments = 合成附件無法使用此功能
 # Context: open_original
 attachments-open-original-open-original = 開啟原始檔案…
+# Context: text_preview
+attachments-text-preview-button = 預覽
+# Context: text_preview
+attachments-text-preview-hint = 在此預覽此檔案 · 最大 512 KiB
+# Context: text_preview
+attachments-text-preview-loading = 正在載入預覽…
+# Context: text_preview
+attachments-text-preview-failed = 無法預覽
+# Context: text_preview
+attachments-text-preview-rendered = 轉譯
+# Context: text_preview
+attachments-text-preview-source = 原始碼
+# Context: text_preview
+attachments-text-preview-copy = 複製文字
+# Context: text_preview
+attachments-text-preview-close = 關閉
+# Context: text_preview
+attachments-text-preview-truncated = 僅顯示此檔案的開頭部分
+# Context: text_preview
+attachments-text-preview-synthetic = 合成預覽 · 離線示範內容
 # Context: pending_card
 attachments-mark-spoiler = 將附件標記為暴雷內容
 attachments-remove-spoiler = 取消附件的暴雷標記

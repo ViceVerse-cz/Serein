@@ -63,6 +63,7 @@ mod spelling;
 mod spotify;
 mod startup;
 mod sticker_upload;
+mod text_preview;
 mod toggle_setting;
 mod tray_window;
 mod updater;
@@ -1147,6 +1148,7 @@ struct Desktop {
 	rpc_invite_seen: u64,
 	pointer: pointer::Pointer,
 	downloads: downloads::Downloads,
+	text_previews: text_preview::TextPreviews,
 	audio: audio::Audio,
 	/// Whether the last ui pass found the playing audio's card in the timeline. Only
 	/// that audio is revalidated against the timeline; search and pin cards play
@@ -2868,6 +2870,7 @@ impl Desktop {
 			rpc_invite_seen: 0,
 			pointer: pointer::Pointer::default(),
 			downloads: downloads::Downloads::default(),
+			text_previews: text_preview::TextPreviews::default(),
 			audio: audio::Audio::default(),
 			audio_in_timeline: false,
 			video: video::Video::default(),
@@ -7890,6 +7893,28 @@ impl eframe::App for Desktop {
 					self.window.clone(),
 				) {
 				self.state.status = error;
+			}
+			if let Some(attachment) = self.messaging.downloads().text_preview_request.take()
+				&& !self.state.demo
+				&& !self.fixture_only
+			{
+				let id = attachment.id;
+				if let Err(error) =
+					self.text_previews
+						.start(attachment, self.runtime.handle(), &ctx)
+				{
+					self.messaging
+						.downloads()
+						.finish_text_preview(id, Err(error.to_owned()));
+				}
+			}
+			if self.text_previews.active().is_some()
+				&& self.messaging.downloads().text_preview_open() != self.text_previews.active()
+			{
+				self.text_previews.cancel();
+			}
+			if let Some((id, result)) = self.text_previews.poll() {
+				self.messaging.downloads().finish_text_preview(id, result);
 			}
 			if let Some(attachment) = self.messaging.downloads().copy_request.take()
 				&& !self.state.demo
