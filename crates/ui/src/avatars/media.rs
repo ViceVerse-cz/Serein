@@ -618,6 +618,10 @@ impl MediaLibrary {
 			Motion::Still
 		};
 		let mut choice = choose(slot, motion, size, now);
+		// Crowding is an inline-pool verdict; the viewer plays from its own budget.
+		if lane == Lane::Viewer && matches!(slot.attempt(motion, size), Some(Attempt::Crowded(_))) {
+			choice.request = true;
+		}
 		if motion == Motion::Animated && choice.base.is_none() {
 			choice.base = choose(slot, Motion::Still, size, now).base;
 			if choice.base.is_some() {
@@ -801,7 +805,7 @@ impl MediaLibrary {
 				pool
 			}
 		};
-		self.evict(pool, (&source, motion, size));
+		self.evict(pool, (&source, motion, size), false);
 		true
 	}
 
@@ -882,10 +886,11 @@ impl MediaLibrary {
 		};
 		held.arrived = now;
 		let pool = held.pool();
-		self.evict(pool, (&source, motion, size));
+		// Frames the viewer asked for are admitted; a visible inline GIF steps down to its still.
+		self.evict(pool, (&source, motion, size), lane == Lane::Viewer);
 	}
 
-	fn evict(&mut self, pool: Pool, keep: (&Source, Motion, Size)) {
+	fn evict(&mut self, pool: Pool, keep: (&Source, Motion, Size), admit: bool) {
 		let (byte_limit, count_limit) = pool.limits();
 		let mut demoted = false;
 		loop {
@@ -915,7 +920,9 @@ impl MediaLibrary {
 				break;
 			}
 			let target = match oldest {
-				Some(((visible, _), source, index)) if pool != Pool::Frames || !visible => {
+				Some(((visible, _), source, index))
+					if pool != Pool::Frames || !visible || admit =>
+				{
 					Some((source.clone(), index))
 				}
 				// Every other animation is on screen, so the newcomer waits as a still.
@@ -948,7 +955,7 @@ impl MediaLibrary {
 			demoted = true;
 		}
 		if demoted {
-			self.evict(Pool::Stills, keep);
+			self.evict(Pool::Stills, keep, false);
 		}
 	}
 
@@ -1510,6 +1517,27 @@ mod retention_tests {
 				.iter()
 				.all(|card| library.find(card).is_some_and(Held::playing))
 		);
+
+		// Opening a crowded GIF in the viewer plays it at once, from the shared rendition.
+		let opened = play(&mut library, 1000);
+		assert!(!library.find(&opened).is_some_and(Held::playing));
+		let (viewer, choice) =
+			library.want(&opened.source, true, size, Lane::Viewer, Instant::now());
+		assert!(
+			choice.request,
+			"Inline crowding does not hold the viewer back"
+		);
+		library
+			.slot(&opened.source)
+			.record(Motion::Animated, size, Attempt::Pending);
+		library.accept_frames(
+			viewer.clone(),
+			vec![
+				(Duration::from_millis(100), frame()),
+				(Duration::from_millis(100), frame()),
+			],
+		);
+		assert!(library.find(&viewer).is_some_and(Held::playing));
 	}
 
 	#[test]
