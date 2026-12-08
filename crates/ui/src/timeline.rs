@@ -6106,19 +6106,28 @@ impl TimelineView {
 			&& user_scroll == 0.0
 			&& !dragged
 			&& crate::select::has_selection(ui.ctx());
-		if user_scrolled_up || dragged_away || selection_scrolled_up {
+		// An animated reveal moves the offset only on later frames, after the key event is
+		// gone, so a key that moves a selection up stops a glide when pressed. Layout
+		// corrections during a glide can look like a selection scroll, so a scroll alone
+		// does not stop it.
+		let selection_key_up = self.present_scroll.is_some()
+			&& crate::select::has_selection(ui.ctx())
+			&& ui.input(|input| {
+				input.events.iter().any(|event| {
+					matches!(
+						event,
+						egui::Event::Key {
+							key: egui::Key::ArrowUp | egui::Key::PageUp | egui::Key::Home,
+							pressed: true,
+							..
+						}
+					)
+				})
+			});
+		if user_scrolled_up || dragged_away || selection_scrolled_up || selection_key_up {
 			self.left_live_edge = true;
 		}
-		// Layout corrections during a glide can look like a selection scroll, so only one
-		// that a key press drove cancels the glide.
-		let key_selection_scrolled_up = selection_scrolled_up
-			&& ui.input(|input| {
-				input
-					.events
-					.iter()
-					.any(|event| matches!(event, egui::Event::Key { pressed: true, .. }))
-			});
-		if dragged_away || key_selection_scrolled_up {
+		if dragged_away || selection_key_up {
 			// A glide in flight would pull the reader back down from the place they moved
 			// to. A wheel cancels it above.
 			self.present_scroll = None;
@@ -6128,7 +6137,11 @@ impl TimelineView {
 		}
 		self.following = !self.target_browsing
 			&& (whole_conversation_visible
-				|| (was_following && !user_scrolled_up && !dragged_away && !selection_scrolled_up)
+				|| (was_following
+					&& !user_scrolled_up
+					&& !dragged_away
+					&& !selection_scrolled_up
+					&& !selection_key_up)
 				|| self.present_scroll.is_some()
 				|| (at_bottom && !self.left_live_edge));
 		// A Present glide follows before it arrives. Messages below it are not seen until it
@@ -11866,10 +11879,9 @@ mod tests {
 		frame(&mut view, vec![]);
 		assert!(view.present_scroll.is_some() && view.following);
 		let gliding = view.scroll_offset;
-		for _ in 0..6 {
-			frame(&mut view, vec![arrow(true)]);
-			frame(&mut view, vec![arrow(false)]);
-		}
+		// One press: an animated reveal moves the offset only after the key frame.
+		frame(&mut view, vec![arrow(true)]);
+		frame(&mut view, vec![arrow(false)]);
 		for _ in 0..30 {
 			offset = frame(&mut view, vec![]).0;
 		}
