@@ -654,6 +654,12 @@ where
 		} else {
 			None
 		};
+		#[cfg(target_os = "windows")]
+		if decoder.set_audio_enabled(output.is_some())? && output.is_some() && seeking {
+			// Audio was re-enabled after a seek ran with it deselected; re-seek so
+			// Media Foundation starts both tracks at `target`.
+			decoder.seek(target)?;
+		}
 		let mut frames = VecDeque::new();
 		let mut seek_preview = None;
 		let mut pending_audio: Option<(Vec<[f32; 2]>, usize)> = None;
@@ -687,7 +693,10 @@ where
 				// Audio device disconnected mid-playback; keep video running on the wall clock.
 				output = None;
 				pending_audio = None;
+				#[cfg(target_os = "windows")]
+				decoder.set_audio_enabled(false)?;
 				last_tick = Instant::now();
+				last_progress = last_tick;
 			}
 			let now = Instant::now();
 			let elapsed = now.duration_since(last_tick).as_secs_f64();
@@ -1040,6 +1049,55 @@ mod playback_tests {
 		});
 		assert_eq!(result, Ok(()));
 		assert_eq!(opens, 2);
+		let update = session.update.lock().unwrap();
+		assert_eq!(update.state, VideoState::Ended);
+		assert!(update.frame.is_some());
+		assert!(update.position >= 2.6, "position was {}", update.position);
+	}
+
+	#[test]
+	fn seek_recovers_audio_when_output_becomes_available() {
+		let decoder = open_fixture();
+		let session = Session::new(1.0);
+		session.seek.store(2_500, Ordering::Release);
+		let ctx = eframe::egui::Context::default();
+		let wake = Wake::new(&ctx, None);
+		let mut opens = 0;
+		let consumed = Arc::new(AtomicU64::new(0));
+		let mut drain = None;
+		let result = play_decoded_with_audio(decoder, &session, &wake, |_, controls| {
+			opens += 1;
+			if opens == 1 {
+				Err("No audio output device")
+			} else {
+				let (output, mut consumer) = output::Output::stub(48_000);
+				let consumed = consumed.clone();
+				drain = Some(std::thread::spawn(move || {
+					let started = std::time::Instant::now();
+					while started.elapsed() < std::time::Duration::from_secs(10) {
+						let mut popped = 0_u64;
+						while consumer.pop().is_ok() {
+							popped += 1;
+						}
+						if popped > 0 {
+							controls.position.fetch_add(popped, Ordering::Release);
+							consumed.fetch_add(popped, Ordering::Release);
+						} else if consumer.is_abandoned() {
+							break;
+						} else {
+							std::thread::sleep(std::time::Duration::from_millis(2));
+						}
+					}
+				}));
+				Ok(output)
+			}
+		});
+		if let Some(handle) = drain {
+			handle.join().unwrap();
+		}
+		assert_eq!(result, Ok(()));
+		assert_eq!(opens, 2);
+		assert!(consumed.load(Ordering::Acquire) > 0);
 		let update = session.update.lock().unwrap();
 		assert_eq!(update.state, VideoState::Ended);
 		assert!(update.frame.is_some());
