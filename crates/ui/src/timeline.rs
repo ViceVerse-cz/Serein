@@ -3625,8 +3625,28 @@ impl TimelineView {
 									.contains(pos)
 						})
 			});
+		// An animated reveal moves the offset only on later frames, after the key event is
+		// gone, so a key that moves a selection up stops a glide when pressed, from where it
+		// is shown. Layout corrections during a glide can look like a selection scroll, so a
+		// scroll alone does not stop it.
+		let selection_key_up = self.present_scroll.is_some()
+			&& crate::select::has_selection(ui.ctx())
+			&& ui.input(|input| {
+				input.events.iter().any(|event| {
+					matches!(
+						event,
+						egui::Event::Key {
+							key: egui::Key::ArrowUp | egui::Key::PageUp | egui::Key::Home,
+							pressed: true,
+							..
+						}
+					)
+				})
+			});
 		// Jump to present glides back to the live edge instead of teleporting there.
-		if fresh_wheel && !embed_scrolling && self.present_scroll.is_some() {
+		if selection_key_up {
+			offset = Some(self.scroll_offset);
+		} else if fresh_wheel && !embed_scrolling && self.present_scroll.is_some() {
 			// Whether this wheel reaches the timeline is known only after layout. Hold the
 			// glide where it is shown, so a wheel that cancels it moves from that place.
 			offset = Some(self.scroll_offset);
@@ -6106,24 +6126,6 @@ impl TimelineView {
 			&& user_scroll == 0.0
 			&& !dragged
 			&& crate::select::has_selection(ui.ctx());
-		// An animated reveal moves the offset only on later frames, after the key event is
-		// gone, so a key that moves a selection up stops a glide when pressed. Layout
-		// corrections during a glide can look like a selection scroll, so a scroll alone
-		// does not stop it.
-		let selection_key_up = self.present_scroll.is_some()
-			&& crate::select::has_selection(ui.ctx())
-			&& ui.input(|input| {
-				input.events.iter().any(|event| {
-					matches!(
-						event,
-						egui::Event::Key {
-							key: egui::Key::ArrowUp | egui::Key::PageUp | egui::Key::Home,
-							pressed: true,
-							..
-						}
-					)
-				})
-			});
 		if user_scrolled_up || dragged_away || selection_scrolled_up || selection_key_up {
 			self.left_live_edge = true;
 		}
@@ -11880,7 +11882,11 @@ mod tests {
 		assert!(view.present_scroll.is_some() && view.following);
 		let gliding = view.scroll_offset;
 		// One press: an animated reveal moves the offset only after the key frame.
-		frame(&mut view, vec![arrow(true)]);
+		let pressed = frame(&mut view, vec![arrow(true)]).0;
+		assert!(
+			pressed <= gliding + 0.5,
+			"the press frame still took a glide step, {gliding} to {pressed}"
+		);
 		frame(&mut view, vec![arrow(false)]);
 		for _ in 0..30 {
 			offset = frame(&mut view, vec![]).0;
