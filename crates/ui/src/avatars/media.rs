@@ -949,7 +949,7 @@ impl MediaLibrary {
 			if let Pixels::Playing { still, .. } = &held.pixels {
 				held.pixels = Pixels::Still(still.clone());
 			}
-			if source == *keep.0 {
+			if source == *keep.0 && held.motion == keep.1 && held.size == keep.2 {
 				slot.record(keep.1, keep.2, Attempt::Crowded(Instant::now()));
 			}
 			demoted = true;
@@ -1512,6 +1512,17 @@ mod retention_tests {
 		);
 		assert!(library.find(&sharp).is_some_and(Held::playing));
 		assert!(!library.find(&cards[2]).is_some_and(Held::playing));
+		let (_, choice) = library.want(
+			&cards[2].source,
+			true,
+			resized,
+			Lane::Viewer,
+			Instant::now(),
+		);
+		assert!(
+			!choice.request,
+			"The playing resized GIF is not marked crowded"
+		);
 		assert!(
 			cards[3..]
 				.iter()
