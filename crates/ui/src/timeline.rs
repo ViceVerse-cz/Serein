@@ -6109,10 +6109,18 @@ impl TimelineView {
 		if user_scrolled_up || dragged_away || selection_scrolled_up {
 			self.left_live_edge = true;
 		}
-		if dragged_away {
-			// A glide in flight would pull the reader back down from the dragged place. A
-			// wheel cancels it above. Layout corrections during a glide can look like a
-			// selection scroll, so that does not cancel it.
+		// Layout corrections during a glide can look like a selection scroll, so only one
+		// that a key press drove cancels the glide.
+		let key_selection_scrolled_up = selection_scrolled_up
+			&& ui.input(|input| {
+				input
+					.events
+					.iter()
+					.any(|event| matches!(event, egui::Event::Key { pressed: true, .. }))
+			});
+		if dragged_away || key_selection_scrolled_up {
+			// A glide in flight would pull the reader back down from the place they moved
+			// to. A wheel cancels it above.
 			self.present_scroll = None;
 		}
 		if (scrolled_toward_bottom && !dragged_away) || (timeline_scrolled_down && at_bottom) {
@@ -11832,6 +11840,42 @@ mod tests {
 		assert!(
 			offset < live_edge - 8.0,
 			"selection scroll stayed at the live edge: {offset} vs {live_edge}"
+		);
+		// A selection scroll up during a Present glide cancels it where the reader moved.
+		let (_, labels) = frame(&mut view, vec![]);
+		let body = labels
+			.iter()
+			.filter(|(text, rect)| text.contains("Synthetic text") && rect.min.y < 80.0)
+			.min_by(|(_, a), (_, b)| a.min.y.total_cmp(&b.min.y))
+			.map(|(_, rect)| *rect)
+			.expect("a message body near the top of the timeline");
+		let pos = egui::pos2(body.center().x.clamp(40.0, 700.0), body.center().y.max(8.0));
+		let click = |pressed| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		frame(&mut view, vec![egui::Event::PointerMoved(pos), click(true)]);
+		frame(
+			&mut view,
+			vec![egui::Event::PointerMoved(pos), click(false)],
+		);
+		view.left_live_edge = false;
+		view.present_scroll = Some((view.scroll_offset, 0.0));
+		frame(&mut view, vec![]);
+		assert!(view.present_scroll.is_some() && view.following);
+		let gliding = view.scroll_offset;
+		for _ in 0..6 {
+			frame(&mut view, vec![arrow(true)]);
+			frame(&mut view, vec![arrow(false)]);
+		}
+		for _ in 0..30 {
+			offset = frame(&mut view, vec![]).0;
+		}
+		assert!(
+			view.present_scroll.is_none() && !view.following && offset < gliding,
+			"the glide pulled a keyboard selection from {gliding} down to {offset}"
 		);
 	}
 
