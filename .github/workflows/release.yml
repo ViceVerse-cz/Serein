@@ -86,7 +86,9 @@ jobs:
       matrix:
         os: [macos-latest, macos-26-intel, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    # GitHub's Intel macOS runners are slow and vary widely: the whole job took 86 minutes on
+    # one run, and the offline checks alone took 89 on another.
+    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 180 || 90 }}
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
       VERSION: ${{ needs.prepare.outputs.version }}
