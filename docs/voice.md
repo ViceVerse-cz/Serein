@@ -310,8 +310,9 @@ the loopback relay's HTTP CONNECT tunnels since #1287, but those cannot carry
 UDP, so RTP and DTLS stayed direct and still exposed the local address.
 
 The media path now opens its own RFC 1928 UDP ASSOCIATE association with the
-same proxy and credentials. The request advertises the client's expected UDP
-source as 0.0.0.0:0, which a fresh media socket does not know yet, while every
+same proxy and credentials. The request names the voice server's endpoint as its
+destination, so a restrictive relay can limit the association to Discord while a
+permissive relay ignores it, and every
 datagram carries the standard SOCKS5 UDP header naming the Discord server as its
 destination. Received datagrams are de-framed and accepted only from that
 server's endpoint; anything else is skipped. The TCP control connection is held

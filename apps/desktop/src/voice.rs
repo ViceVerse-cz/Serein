@@ -620,7 +620,7 @@ impl Voice {
 		Ok(())
 	}
 	/// Take negotiation secrets before reducing the UI event. Nothing is persisted.
-	pub fn observe(&mut self, state: &State, event: &mut Event) -> Option<&'static str> {
+	pub fn observe(&mut self, state: &mut State, event: &mut Event) -> Option<&'static str> {
 		self.screen.observe(state, event);
 		for watch in &mut self.watches {
 			watch.observe(state, event);
@@ -673,6 +673,14 @@ impl Voice {
 				pending.failed_candidate = false;
 				pending.failure = None;
 				pending.started = Instant::now();
+				// The invalidated candidate owned the card's error: retire it at once, before
+				// another event in this batch fails the call and the failed card keeps the
+				// stale reason instead of the real one. Failed calls keep their own error.
+				if let Some(call) = state.voice.active.as_mut().filter(|call| {
+					call.phase != Phase::Failed && (call.channel, call.request) == (*from, *request)
+				}) {
+					call.error = None;
+				}
 			}
 			return None;
 		}
@@ -841,8 +849,17 @@ impl Voice {
 		}
 		let changed = pending.changed(event);
 		if changed {
+			// The invalidated candidate owned the card's error: retire it at once, before
+			// another event in this batch fails the call and the failed card keeps the
+			// stale reason instead of the real one. Failed calls keep their own error.
 			pending.failed_candidate = false;
 			pending.failure = None;
+			if let Some(call) = state.voice.active.as_mut().filter(|call| {
+				call.phase != Phase::Failed
+					&& (call.channel, call.request) == (pending.channel, pending.request)
+			}) {
+				call.error = None;
+			}
 		}
 		match event {
 			voice::Event::State {
@@ -1271,21 +1288,6 @@ impl Voice {
 			rejoin.at = Some(Instant::now());
 			self.pending = None;
 			return None;
-		}
-		// observe cannot write the card, so an invalidation only clears
-		// `pending.failure` there; poll retires the retired candidate's card
-		// error here. A candidate that still holds its failure keeps its
-		// reason on the card, and a failed call keeps its terminal error for
-		// the "Call failed" render.
-		if let Some(pending) = self
-			.pending
-			.as_ref()
-			.filter(|pending| pending.failure.is_none())
-			&& let Some(call) = state.voice.active.as_mut().filter(|call| {
-				call.phase != Phase::Failed
-					&& (call.channel, call.request) == (pending.channel, pending.request)
-			}) {
-			call.error = None;
 		}
 		if let Some(pending) = self.pending.as_ref().or_else(|| {
 			self.live
@@ -3073,13 +3075,13 @@ mod tests {
 			channel: Id(25),
 			request: request + 1,
 		});
-		assert!(manager.observe(&state, &mut stale).is_none());
+		assert!(manager.observe(&mut state, &mut stale).is_none());
 		assert!(!manager.rejoin.as_ref().unwrap().departure_confirmed);
 		let mut event = Event::Voice(voice::Event::Departed {
 			channel: Id(25),
 			request,
 		});
-		assert!(manager.observe(&state, &mut event).is_none());
+		assert!(manager.observe(&mut state, &mut event).is_none());
 		let rejoin = manager.rejoin.as_ref().unwrap();
 		assert!(
 			rejoin.departed && rejoin.departure_confirmed,
@@ -3371,13 +3373,13 @@ mod tests {
 			channel: Id(22),
 			request: request + 1,
 		});
-		assert!(manager.observe(&state, &mut stale).is_none());
+		assert!(manager.observe(&mut state, &mut stale).is_none());
 		assert!(manager.pending.is_some());
 		let mut event = Event::Voice(voice::Event::TakenOver {
 			channel: Id(22),
 			request,
 		});
-		assert!(manager.observe(&state, &mut event).is_none());
+		assert!(manager.observe(&mut state, &mut event).is_none());
 		assert!(manager.pending.is_none());
 		let Event::Voice(event) = event else {
 			unreachable!()
@@ -3426,7 +3428,7 @@ mod tests {
 		] {
 			assert!(
 				manager
-					.observe(&state, &mut failure(channel, attempt, revision))
+					.observe(&mut state, &mut failure(channel, attempt, revision))
 					.is_none()
 			);
 			assert_eq!(manager.pending.as_ref().unwrap().started, started);
@@ -3441,7 +3443,7 @@ mod tests {
 			state.voice.active.as_mut().unwrap().phase = phase;
 			assert!(
 				manager
-					.observe(&state, &mut failure(Id(22), request, 2))
+					.observe(&mut state, &mut failure(Id(22), request, 2))
 					.is_none()
 			);
 		}
@@ -3454,28 +3456,28 @@ mod tests {
 			state.voice.active.as_mut().unwrap().phase = phase;
 			assert!(
 				manager
-					.observe(&state, &mut failure(Id(22), request, 2))
+					.observe(&mut state, &mut failure(Id(22), request, 2))
 					.is_some()
 			);
 		}
 		manager.pending.as_mut().unwrap().generation += 1;
 		assert!(
 			manager
-				.observe(&state, &mut failure(Id(22), request, 2))
+				.observe(&mut state, &mut failure(Id(22), request, 2))
 				.is_none()
 		);
 		manager.pending.as_mut().unwrap().generation = state.generation;
 		manager.pending.as_mut().unwrap().failed_candidate = true;
 		assert!(
 			manager
-				.observe(&state, &mut failure(Id(22), request, 2))
+				.observe(&mut state, &mut failure(Id(22), request, 2))
 				.is_none()
 		);
 		manager.pending.as_mut().unwrap().failed_candidate = false;
 		manager.pending.as_mut().unwrap().started = Instant::now() - Duration::from_secs(31);
 		assert!(
 			manager
-				.observe(&state, &mut failure(Id(22), request, 2))
+				.observe(&mut state, &mut failure(Id(22), request, 2))
 				.is_none()
 		);
 		manager.pending.as_mut().unwrap().started = started;
@@ -3487,7 +3489,7 @@ mod tests {
 		});
 		assert_eq!(state.voice.active.as_ref().unwrap().phase, Phase::Securing);
 		let error = manager
-			.observe(&state, &mut failure(Id(22), request, 2))
+			.observe(&mut state, &mut failure(Id(22), request, 2))
 			.unwrap();
 		assert!(
 			matches!(manager.fail(&mut state, error), Some(Command::Voice(voice::Command::AbandonSession { channel: Id(22), request: attempt })) if attempt == request)
@@ -3498,7 +3500,7 @@ mod tests {
 		assert!(manager.pending.is_none() && manager.live.is_none());
 		assert!(
 			manager
-				.observe(&state, &mut failure(Id(22), request, 2))
+				.observe(&mut state, &mut failure(Id(22), request, 2))
 				.is_none()
 		);
 	}
@@ -3600,11 +3602,11 @@ mod tests {
 				message: "Call confirmation was not sent; the voice queue is full",
 			})
 		};
-		assert!(manager.observe(&state, &mut failure(1)).is_none());
+		assert!(manager.observe(&mut state, &mut failure(1)).is_none());
 		assert!(manager.pending.is_none() && manager.live.is_some());
 		assert!(!transport.is_finished());
 		assert!(!manager.live.as_ref().unwrap().audio.is_stopped());
-		let error = manager.observe(&state, &mut failure(2)).unwrap();
+		let error = manager.observe(&mut state, &mut failure(2)).unwrap();
 		assert!(matches!(
 			manager.fail(&mut state, error),
 			Some(Command::Voice(voice::Command::AbandonSession {
@@ -3701,7 +3703,7 @@ mod tests {
 		// old channel, and the move follows.
 		assert!(
 			manager
-				.observe(&state, &mut server(Id(25), "moved", moved))
+				.observe(&mut state, &mut server(Id(25), "moved", moved))
 				.is_none()
 		);
 		assert!(manager.live.is_some(), "the call waits for the move");
@@ -3710,7 +3712,7 @@ mod tests {
 			channel: Id(37),
 			request,
 		});
-		assert!(manager.observe(&state, &mut event).is_none());
+		assert!(manager.observe(&mut state, &mut event).is_none());
 		let Event::Voice(event) = event else {
 			unreachable!()
 		};
@@ -3719,7 +3721,7 @@ mod tests {
 		// The gateway names the server again for the new channel, and media follows the move.
 		assert!(
 			manager
-				.observe(&state, &mut server(Id(37), "moved", moved))
+				.observe(&mut state, &mut server(Id(37), "moved", moved))
 				.is_none()
 		);
 		assert!(manager.live.is_none());
@@ -3777,7 +3779,7 @@ mod tests {
 		manager.live = Some(established_live(&runtime, pending, request));
 		assert!(
 			manager
-				.observe(&state, &mut server(Id(37), "next", moved))
+				.observe(&mut state, &mut server(Id(37), "next", moved))
 				.is_none()
 		);
 		let _ = manager.poll(&runtime, &mut state, &mut ui, &ctx);
@@ -3804,33 +3806,64 @@ mod tests {
 			token: Some(Secret::new("next".into()).unwrap()),
 			endpoint: None,
 		});
-		assert_eq!(manager.observe(&state, &mut dropped), Some(SERVER_CHANGED));
+		assert_eq!(
+			manager.observe(&mut state, &mut dropped),
+			Some(SERVER_CHANGED)
+		);
 	}
 
 	#[test]
-	fn poll_retires_an_invalidated_candidates_card_error_and_keeps_a_current_one() {
-		let runtime = Runtime::new().unwrap();
+	fn observe_retires_an_invalidated_candidates_card_error_before_a_later_failure() {
 		let mut state = test_support::demo_state();
 		state.demo = false;
 		state.gateway_connected = true;
-		state.start_call(Id(25), false).unwrap();
+		state.start_call(Id(22), false).unwrap();
+		let request = state.voice.active.as_ref().unwrap().request;
 		let mut manager = Voice::default();
 		manager.begin(&state, false).unwrap();
 		let reason = "SOCKS5 UDP ASSOCIATE rejected by the proxy";
-		let card = state.voice.active.as_mut().unwrap();
-		card.error = Some(reason);
-		// The waiting candidate still owns its failure: poll must not touch
-		// the card's reason, the deadline reports the same reason at the end.
-		manager.pending.as_mut().unwrap().failure = Some(reason);
-		let mut ui = ui::MessagingUi::default();
-		let ctx = egui::Context::default();
-		assert!(manager.poll(&runtime, &mut state, &mut ui, &ctx).is_none());
-		assert_eq!(state.voice.active.as_ref().unwrap().error, Some(reason));
-		// Once the candidate is invalidated (observe cleared pending.failure),
-		// the retired reason must not outlive it on the card.
-		manager.pending.as_mut().unwrap().failure = None;
-		assert!(manager.poll(&runtime, &mut state, &mut ui, &ctx).is_none());
+		let pending = manager.pending.as_mut().unwrap();
+		pending.session = Some(Secret::new("synthetic-session".into()).unwrap());
+		pending.server = Some((
+			Secret::new("synthetic-token".into()).unwrap(),
+			"synthetic.discord.media".into(),
+		));
+		pending.negotiation_revision = Some(1);
+		pending.failure = Some(reason);
+		state.voice.active.as_mut().unwrap().phase = Phase::Securing;
+		state.voice.active.as_mut().unwrap().error = Some(reason);
+		// A changed candidate invalidates the parked one: observe retires the card
+		// error immediately, before any later event in the same batch can fail the
+		// call and get_or_insert would keep the stale reason on the terminal card.
+		let mut changed = Event::Voice(voice::Event::Server {
+			request,
+			channel: Id(22),
+			negotiation_revision: Some(2),
+			token: Some(Secret::new("renewed-token".into()).unwrap()),
+			endpoint: Some("renewed.discord.media".into()),
+		});
+		assert!(manager.observe(&mut state, &mut changed).is_none());
+		assert_eq!(manager.pending.as_ref().unwrap().failure, None);
 		assert_eq!(state.voice.active.as_ref().unwrap().error, None);
+		// A gateway resync between candidates passes through observe too; it must
+		// not fail anything or resurrect the retired reason.
+		let mut resync = Event::Resync;
+		assert!(manager.observe(&mut state, &mut resync).is_none());
+		// The confirmation report a resync produces (voice signaling offline) can
+		// arrive before the next poll: the call fails, and the card reports that
+		// reason instead of the retired SOCKS one.
+		let message = "Call confirmation was not sent; voice signaling is disconnected";
+		let mut report = Event::Voice(voice::Event::SessionConfirmationFailed {
+			channel: Id(22),
+			request,
+			revision: 2,
+			message,
+		});
+		assert_eq!(manager.observe(&mut state, &mut report), Some(message));
+		assert!(manager.fail_or_rejoin(&mut state, message).is_some());
+		let call = state.voice.active.as_ref().unwrap();
+		assert_eq!(call.phase, Phase::Failed);
+		assert_eq!(call.error, Some(message));
 	}
 	#[test]
 	fn takeover_join_reconciles_both_credential_orders_and_rejects_stale_transport_readiness() {
@@ -3871,25 +3904,25 @@ mod tests {
 				})
 			};
 			if server_first {
-				assert!(manager.observe(&state, &mut server()).is_none());
+				assert!(manager.observe(&mut state, &mut server()).is_none());
 			}
 			assert!(
 				manager
-					.observe(&state, &mut session("existing-client", 1))
+					.observe(&mut state, &mut session("existing-client", 1))
 					.is_none()
 			);
 			if !server_first {
-				assert!(manager.observe(&state, &mut server()).is_none());
+				assert!(manager.observe(&mut state, &mut server()).is_none());
 			}
 			// An attempted but unconfirmed old candidate failed; duplicates must not retry it.
 			manager.pending.as_mut().unwrap().failed_candidate = true;
 			assert!(
 				manager
-					.observe(&state, &mut session("existing-client", 1))
+					.observe(&mut state, &mut session("existing-client", 1))
 					.is_none()
 			);
 			assert!(manager.pending.as_ref().unwrap().failed_candidate);
-			assert!(manager.observe(&state, &mut server()).is_none());
+			assert!(manager.observe(&mut state, &mut server()).is_none());
 			assert!(manager.pending.as_ref().unwrap().failed_candidate);
 			assert!(manager.pending.as_ref().unwrap().changed(
 				match &session("local-candidate", 2) {
@@ -3899,7 +3932,7 @@ mod tests {
 			));
 			assert!(
 				manager
-					.observe(&state, &mut session("local-candidate", 2))
+					.observe(&mut state, &mut session("local-candidate", 2))
 					.is_none()
 			);
 			let pending = manager.pending.as_ref().unwrap();
@@ -3934,7 +3967,7 @@ mod tests {
 			assert!(
 				manager
 					.observe(
-						&state,
+						&mut state,
 						&mut Event::Voice(voice::Event::SessionConfirmed {
 							channel: Id(22),
 							request,
@@ -4006,7 +4039,7 @@ mod tests {
 			endpoint: Some("synthetic.discord.media".into()),
 			negotiation_revision: Some(1),
 		});
-		assert!(manager.observe(&state, &mut stale).is_none());
+		assert!(manager.observe(&mut state, &mut stale).is_none());
 		assert!(manager.pending.as_ref().unwrap().server.is_none());
 		let mut server = Event::Voice(voice::Event::Server {
 			channel: Id(22),
@@ -4015,7 +4048,7 @@ mod tests {
 			endpoint: Some("synthetic.discord.media".into()),
 			negotiation_revision: Some(1),
 		});
-		assert!(manager.observe(&state, &mut server).is_none());
+		assert!(manager.observe(&mut state, &mut server).is_none());
 		assert!(manager.pending.as_ref().unwrap().server.is_some());
 		let session = |user, id: &str| {
 			Event::Voice(voice::Event::State {
@@ -4038,18 +4071,18 @@ mod tests {
 		};
 		assert!(
 			manager
-				.observe(&state, &mut session(2, "other-session"))
+				.observe(&mut state, &mut session(2, "other-session"))
 				.is_none()
 		);
 		assert!(manager.pending.as_ref().unwrap().session.is_none());
 		assert!(
 			manager
-				.observe(&state, &mut session(1, "synthetic-session"))
+				.observe(&mut state, &mut session(1, "synthetic-session"))
 				.is_none()
 		);
 		assert!(
 			manager
-				.observe(&state, &mut session(1, "changed-session"))
+				.observe(&mut state, &mut session(1, "changed-session"))
 				.is_none()
 		);
 		assert_eq!(

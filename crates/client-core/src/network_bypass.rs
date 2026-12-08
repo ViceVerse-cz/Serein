@@ -1119,8 +1119,8 @@ impl Drop for StagedFrame<'_> {
 impl SocksUdpSocket {
 	/// Associates `endpoint`'s UDP relay and binds a matching local socket. `peer` names
 	/// the voice server's endpoint that datagrams go to and the only source `recv`
-	/// accepts; the ASSOCIATE request itself advertises 0.0.0.0:0, because a fresh media
-	/// socket does not know its own source yet. `bind_failed` describes the local bind
+	/// accepts; the ASSOCIATE request names that endpoint as its destination, so a
+	/// restrictive relay can limit the association to Discord. `bind_failed` describes
 	/// failure in the caller's flow. The whole setup shares the TCP paths'
 	/// CONNECT_TIMEOUT, so a stalled proxy reports a SOCKS-specific timeout.
 	pub async fn associate(
@@ -1151,12 +1151,13 @@ impl SocksUdpSocket {
 			.map_err(|_| "SOCKS5 proxy connection failed")?;
 		let _ = control.set_nodelay(true);
 		negotiate_socks5_method(&mut control, credentials).await?;
-		let mut request = Vec::with_capacity(10);
-		// RFC 1928 section 7: the request address names the client's expected UDP source,
-		// which a fresh media socket does not know, so it advertises 0.0.0.0:0. Restrictive
-		// relays lock the association to the first datagram's source instead, and the
-		// Discord server still names every datagram's destination header.
-		request.extend_from_slice(&[0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0]);
+		let mut request = Vec::with_capacity(23);
+		// RFC 1928 section 7: DST.ADDR/DST.PORT name where the client sends its datagrams,
+		// so the request names the voice server's endpoint and a restrictive relay can
+		// limit the association to Discord while a permissive relay ignores it. The
+		// datagrams frame the same endpoint, and recv only accepts that source (#1399).
+		request.extend_from_slice(&[0x05, 0x03, 0x00]);
+		push_socks5_address(&mut request, peer);
 		control
 			.write_all(&request)
 			.await
@@ -1716,12 +1717,12 @@ mod tests {
 			let greeting = control.read(&mut buffer).await.unwrap();
 			assert_eq!(&buffer[..greeting], &[0x05, 0x01, 0x00]);
 			control.write_all(&[0x05, 0x00]).await.unwrap();
-			// ASSOCIATE: the request advertises the client's unknown source as
-			// 0.0.0.0:0, per RFC 1928 section 7.
+			// ASSOCIATE: the request names the voice server endpoint as DST.ADDR/DST.PORT,
+			// per RFC 1928 section 7, so a restrictive relay can limit it to Discord.
 			let request = control.read(&mut buffer).await.unwrap();
 			assert_eq!(
 				&buffer[..request],
-				&[0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0]
+				&[0x05, 0x03, 0x00, 0x01, 192, 0, 2, 55, 0x30, 0x39]
 			);
 			control
 				.write_all(&[0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1])

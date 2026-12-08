@@ -5995,7 +5995,7 @@ impl Desktop {
 				_ => {}
 			}
 			let takeover_notice = voice::takeover_notice(&self.state, &event.event);
-			let voice_failure = self.voice.observe(&self.state, &mut event.event);
+			let voice_failure = self.voice.observe(&mut self.state, &mut event.event);
 			let ready = event.event.ready_navigation().is_some();
 			let resumed = matches!(event.event, Event::Resumed);
 			if (ready || resumed)
