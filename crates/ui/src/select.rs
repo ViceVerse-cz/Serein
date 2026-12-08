@@ -276,7 +276,9 @@ impl Surface {
 		});
 		let over_reserved =
 			pointer.is_some_and(|pos| self.holes.iter().any(|hole| hole.rect.contains(pos)));
-		let menu_open = Popup::is_any_open(ui.ctx());
+		// A right-click on the selection asks it to copy on the same pass, so text still answers
+		// on the pass that menu opens.
+		let menu_open = Popup::is_any_open(ui.ctx()) && !open_menu(ui.ctx());
 		let holes: Vec<Rect> = self.holes.iter().map(|hole| hole.rect).collect();
 		// Count runs and embeds whether shown or not, so each keeps its order out of view.
 		let mut order = self.order;
@@ -1196,7 +1198,11 @@ mod tests {
 				PopupAnchor::Position(Pos2::new(20.0, 100.0)),
 				LayerId::new(Order::Foreground, menu),
 			)
-			.open_memory(open.take().then_some(egui::SetOpenCommand::Bool(true)))
+			// Search opens its menu on the pass of the right-click, before drawing its text.
+			.open_memory(
+				(open.take() || super::open_menu(ui.ctx()))
+					.then_some(egui::SetOpenCommand::Bool(true)),
+			)
 			.kind(egui::PopupKind::Menu)
 			.show(|ui| {
 				if copy {
@@ -1244,9 +1250,20 @@ mod tests {
 		for events in drag.clone() {
 			frame(events);
 		}
-		open.set(true);
-		// A popup's first pass only measures it.
-		frame(Vec::new());
+		// A right-click on the selection clears the cached text and asks the selection to copy
+		// it again on the same pass.
+		let middle = from + (to - from) / 2.0;
+		for pressed in [true, false] {
+			frame(vec![
+				Event::PointerMoved(middle),
+				Event::PointerButton {
+					pos: middle,
+					button: PointerButton::Secondary,
+					pressed,
+					modifiers: Default::default(),
+				},
+			]);
+		}
 		frame(Vec::new());
 		let copy = copy_at.get().expect("selected text offers Copy");
 		let copied: Vec<String> = [true, false]
