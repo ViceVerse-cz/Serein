@@ -908,10 +908,11 @@ impl MessagingUi {
 	}
 
 	/// Feed the frame's middle button before `show`. Never fed means never pressed.
-	/// A bound middle button, or autoscroll turned off for paste, does not start autoscroll.
+	/// A bound middle button, or autoscroll turned off for paste, cancels any active
+	/// drive instead of stranding it latched with no press left to stop it.
 	pub fn middle_button(&mut self, middle: scroll::Middle) {
 		if self.button_claimed(egui::PointerButton::Middle) || self.middle_click_pastes() {
-			self.scroll.middle(scroll::Middle::default());
+			self.scroll.cancel();
 		} else {
 			self.scroll.middle(middle);
 		}

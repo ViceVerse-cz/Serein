@@ -151,6 +151,13 @@ impl Session {
 		!matches!(self.drive, Drive::Idle)
 	}
 
+	/// End any drive now, dropping this frame's middle button too: feeding an empty
+	/// button instead would latch a held drive that no later press can stop.
+	pub fn cancel(&mut self) {
+		self.idle();
+		self.middle = Middle::default();
+	}
+
 	/// Call once per frame after `middle` and before the app's scroll areas run. A press that no
 	/// `bind` claims drives the egui scroll area under its origin, as Chromium's autoscroll does
 	/// for any scrollable element; see `clear_if_unbound`.
@@ -616,5 +623,21 @@ mod tests {
 			[true; 2],
 		);
 		assert!(session.tracking(), "a released click stays latched");
+	}
+
+	#[test]
+	fn cancelling_a_latched_drive_ends_it() {
+		let mut session = Session::default();
+		let origin = pos2(100.0, 100.0);
+		// A released click latches, the state turning autoscroll off used to strand.
+		session.middle(Middle {
+			pressed: Some(origin),
+			down: false,
+		});
+		session.start(origin, anywhere());
+		assert!(session.tracking(), "a released click stays latched");
+		session.cancel();
+		assert!(!session.tracking());
+		assert!(!session.holding());
 	}
 }
