@@ -1834,6 +1834,15 @@ impl Avatars {
 	) -> StandIn {
 		let colors = crate::design::palette(ui);
 		if self.paint_placeholder(ui, &media.placeholder, rect, radius, cover) {
+			if failed && !demo {
+				ui.painter().text(
+					rect.right_top() + egui::vec2(-4.0, 3.0),
+					egui::Align2::RIGHT_TOP,
+					"!",
+					egui::FontId::proportional(11.0),
+					colors.muted,
+				);
+			}
 			return StandIn::ThumbHash;
 		}
 		ui.painter().rect_filled(rect, 5, colors.canvas);

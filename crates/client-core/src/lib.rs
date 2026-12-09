@@ -4617,6 +4617,15 @@ impl State {
 			return;
 		}
 		if let Some(nonce) = &message.nonce {
+			// The gateway echo can win the race against SendResult; starting
+			// slowmode here keeps the cooldown even when correlation then fails.
+			let queued = self
+				.pending
+				.iter()
+				.any(|p| p.nonce == *nonce && p.channel == message.channel);
+			if queued {
+				self.start_slowmode(message.channel);
+			}
 			if let Some(sticker) = self
 				.pending
 				.iter()

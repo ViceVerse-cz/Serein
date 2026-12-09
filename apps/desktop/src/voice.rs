@@ -2254,7 +2254,13 @@ impl Voice {
 							return Ok(());
 						}
 					};
-					status.try_send(notice).map_err(|_| ())?;
+					match status.try_send(notice) {
+						Ok(()) => {}
+						// A full status queue means the UI is behind, not gone:
+						// drop this notice instead of ending the call.
+						Err(std::sync::mpsc::TrySendError::Full(_)) => {}
+						Err(std::sync::mpsc::TrySendError::Disconnected(_)) => return Err(()),
+					}
 					status_wake.request_repaint();
 					Ok(())
 				},

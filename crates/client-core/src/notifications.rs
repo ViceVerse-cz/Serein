@@ -135,8 +135,10 @@ impl Activity {
 		// The service count includes messages after this ACK. Avoid counting those twice.
 		if let Some(count) = count {
 			self.counts.insert(channel, count);
-			for (c, _, _, covered, _) in &mut self.observed {
-				if *c == channel {
+			for (c, id, _, covered, _) in &mut self.observed {
+				// Only rows the ACK actually covers join the service baseline;
+				// later rows stay observed so they are not lost either way.
+				if *c == channel && message.is_some_and(|read| *id <= read) {
 					*covered = true;
 				}
 			}

@@ -907,6 +907,7 @@ async fn run_inner(
 									   if dave.connect(&ids)? {
 										   if was_ready {
 											   dave.ready=true;
+											   deadline=Some(Instant::now()+Duration::from_secs(30));
 										   } else {
 											   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);
 											   deadline=Some(Instant::now()+Duration::from_secs(90));
@@ -932,7 +933,7 @@ async fn run_inner(
 										   } else if was_ready {
 											   // The remaining members still share the current epoch until the removal commit.
 											   dave.ready=true;
-											   deadline=None;
+											   deadline=Some(Instant::now()+Duration::from_secs(30));
 										   } else if was_group_member {
 											   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);
 											   deadline=Some(Instant::now()+Duration::from_secs(30));
@@ -967,7 +968,7 @@ async fn run_inner(
 								   24=>{
 									   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);
 									   if number(data,"protocol_version")?!=1 {return Err("Unsupported DAVE protocol version; call stopped");}
-									   if number(data,"epoch")?==1 {capture_reset=true;dave.reinitialize()?;deadline=Some(Instant::now()+Duration::from_secs(30));send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;}
+									   if number(data,"epoch")?==1 {capture_reset=true;dave.reinitialize()?;deadline=Some(Instant::now()+Duration::from_secs(30));send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;} else { deadline=Some(Instant::now()+Duration::from_secs(30)); }
 								   },
 								   9=>{
 									   if !resuming{return Err("Unexpected voice resumption");}

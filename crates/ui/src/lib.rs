@@ -735,6 +735,9 @@ pub struct MessagingUi {
 	editing: Option<(Id, Id, String)>,
 	composer_edit: Option<(Id, Id)>,
 	edit_sent: Option<SubmittedEdit>,
+	/// An in-flight edit the user cancelled with Escape; its later failure must
+	/// not resurrect the editor from the failed-edit queue.
+	cancelled_edit: Option<(Id, Id)>,
 	deleting: Option<(Id, Id)>,
 	ime_active: bool,
 	/// The composer's widget id this frame while it holds focus and could take Escape; the
@@ -4374,6 +4377,9 @@ impl MessagingUi {
 							&& !i.modifiers.ctrl
 							&& text.chars().any(|c| !c.is_control() && !c.is_whitespace())
 					}
+					egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
+						text.chars().any(|c| !c.is_control() && !c.is_whitespace())
+					}
 					_ => false,
 				})
 			});
@@ -5191,6 +5197,9 @@ impl MessagingUi {
 		if editing_here {
 			self.editing = if cancel_edit { None } else { editing };
 			if cancel_edit {
+				if self.edit_sent.is_some() {
+					self.cancelled_edit = editing_key;
+				}
 				self.edit_sent = None;
 			}
 		}
@@ -5817,9 +5826,13 @@ impl MessagingUi {
 				.position(|(channel, _, _)| Some(*channel) == state.selected)
 		{
 			let (channel, message, content) = state.message_actions.failed_edits.remove(index);
-			self.editing = Some((channel, message, content));
-			self.edit_modified = Some((channel, message, true));
-			self.edit_sent = None;
+			if self.cancelled_edit == Some((channel, message)) {
+				self.cancelled_edit = None;
+			} else {
+				self.editing = Some((channel, message, content));
+				self.edit_modified = Some((channel, message, true));
+				self.edit_sent = None;
+			}
 		}
 
 		if self
