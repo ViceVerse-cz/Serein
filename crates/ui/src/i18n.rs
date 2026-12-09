@@ -683,7 +683,9 @@ mod tests {
 				.contains("999")
 		);
 		for (language, expected_small, expected_large) in [
-			// One representative per grouping-separator class (comma, dot, NBSP).
+			// One representative per grouping-separator class (comma, dot, NBSP);
+			// locales sharing an arm are not pinned individually — the arm
+			// assignment in Language::load is the source of truth.
 			(Language::English, "1,240", "1,234,567"),
 			(Language::German, "1.240", "1.234.567"),
 			(Language::French, "1\u{00a0}240", "1\u{00a0}234\u{00a0}567"),

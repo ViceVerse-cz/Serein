@@ -346,6 +346,8 @@ pub const MAX_GUILD_TAG_PROFILE_BYTES: usize = 16 * 1024;
 /// Largest plausible guild member count; larger wire values are rejected.
 pub const MAX_GUILD_TAG_MEMBER_COUNT: u64 = 10_000_000;
 /// Bounded read-only server summary returned by `GET /guilds/{guild}/profile` (unofficial).
+/// Banner artwork is deliberately not retained: the popout paints the brand
+/// color and guild icon, and any guild banner remains available on `Guild`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuildTagProfile {
 	pub guild: Id,
