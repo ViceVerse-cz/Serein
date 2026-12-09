@@ -5574,15 +5574,22 @@ pub fn show_guild_tag(
 				tag.guild
 			)
 		});
-	let stub = known_guild.cloned().unwrap_or_else(|| model::Guild {
-		default_message_notifications: None,
-		stickers: None,
-		emojis: None,
-		id: tag.guild,
-		name: guild_name.clone(),
-		icon: data.and_then(|d| d.icon.clone()),
-		banner: None,
-	});
+	let fallback;
+	let stub = match known_guild {
+		Some(guild) => guild,
+		None => {
+			fallback = model::Guild {
+				default_message_notifications: None,
+				stickers: None,
+				emojis: None,
+				id: tag.guild,
+				name: guild_name.clone(),
+				icon: data.and_then(|d| d.icon.clone()),
+				banner: None,
+			};
+			&fallback
+		}
+	};
 	let banner_color = data
 		.and_then(|d| d.brand_color)
 		.map(|rgb| {
@@ -5659,7 +5666,7 @@ pub fn show_guild_tag(
 					);
 					ui.painter()
 						.rect_filled(icon_rect.expand(4.0), 14, colors.sidebar);
-					avatars.paint_guild(ui, &stub, icon_rect, state.demo, 12);
+					avatars.paint_guild(ui, stub, icon_rect, state.demo, 12);
 
 					// Body
 					egui::Frame::new()
@@ -5800,16 +5807,29 @@ pub fn show_guild_tag(
 								.show(ui, |ui| {
 									ui.set_width(ui.available_width());
 									if view.is_some_and(|v| v.loading) && data.is_none() {
-										ui.horizontal(|ui| {
-											ui.spinner();
-											ui.label(
-												RichText::new(crate::i18n::translate(
-													"guild-tag-loading",
-												))
-												.size(12.5)
-												.color(colors.muted),
-											);
-										});
+										crate::skeleton::custom(
+											ui,
+											&crate::i18n::translate("guild-tag-loading"),
+											vec2(ui.available_width(), 44.0),
+											|painter, rect, fill| {
+												for (index, top) in
+													[0.0, 17.0, 34.0].into_iter().enumerate()
+												{
+													crate::skeleton::bar(
+														painter,
+														fill,
+														pos2(rect.left(), rect.top() + top),
+														vec2(
+															rect.width()
+																* crate::skeleton::width_factor(
+																	index,
+																),
+															10.0,
+														),
+													);
+												}
+											},
+										);
 									} else if let Some(error) = view.and_then(|v| v.error) {
 										ui.label(
 											RichText::new(crate::i18n::translate(
@@ -5868,7 +5888,7 @@ pub fn show_guild_tag(
 								let open_button = egui::Button::new(
 									RichText::new(crate::i18n::translate("guild-tag-open-server"))
 										.strong()
-										.color(Color32::WHITE),
+										.color(colors.accent_text),
 								)
 								.fill(colors.accent)
 								.corner_radius(6)
