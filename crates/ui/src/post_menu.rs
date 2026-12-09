@@ -29,6 +29,8 @@ pub(super) struct PostMenu {
 	editor: Option<Editor>,
 	feedback: Option<Id>,
 	failure: Option<Id>,
+	/// A post whose tag change is in flight; its details reload if the change cleared them.
+	retagged: Option<Id>,
 	generation: u64,
 }
 
@@ -192,8 +194,8 @@ impl PostMenu {
 				{
 					intent = Some(Intent::Edit);
 				}
-				if let Some(tags) = tags_menu(ui, state, post, available) {
-					intent = Some(Intent::Write(Action::PostTags(tags)));
+				if let Some((tag, on)) = tags_menu(ui, state, post.id, available) {
+					intent = Some(Intent::Write(Action::PostTag(tag, on)));
 				}
 				if row(ui, "post-menu-context-copy-link", true, false).clicked() {
 					if let Some(guild) = post.guild {
@@ -343,7 +345,7 @@ impl PostMenu {
 				}
 				if let Some(intent) = intent {
 					// Tags change one at a time, so the menu stays open for the next toggle.
-					if !matches!(intent, Intent::Write(Action::PostTags(_))) {
+					if !matches!(intent, Intent::Write(Action::PostTag(..))) {
 						ui.close();
 					}
 					self.requested = Some((post.id, intent));
@@ -367,6 +369,14 @@ impl PostMenu {
 				..Self::default()
 			};
 			return;
+		}
+		if let Some(id) = self.retagged
+			&& !state.channel_action_pending()
+		{
+			self.retagged = None;
+			if state.post_details(id).is_none() && state.channel_action_succeeded(id) {
+				self.load = Some(id);
+			}
 		}
 		if let Some(id) = self.load
 			&& !state.channel_action_pending()
@@ -393,10 +403,14 @@ impl PostMenu {
 				Intent::Write(action) => {
 					let on_fail = matches!(
 						action,
-						Action::PostMute(_) | Action::PostNotifications(_) | Action::PostTags(_)
+						Action::PostMute(_) | Action::PostNotifications(_) | Action::PostTag(..)
 					);
+					let retag = matches!(action, Action::PostTag(..));
 					if let Some(command) = state.request_channel_action(id, action) {
 						commands.push(command);
+						if retag {
+							self.retagged = Some(id);
+						}
 						if on_fail {
 							self.failure = Some(id);
 						} else {
@@ -599,29 +613,16 @@ impl PostMenu {
 	}
 }
 
-/// Toggles the tags a forum offers on one of its posts; returns the new set picked this frame.
-fn tags_menu(
-	ui: &mut egui::Ui,
-	state: &State,
-	post: &model::Channel,
-	available: bool,
-) -> Option<Vec<Id>> {
-	let forum = post.parent_id?;
+/// Toggles the tags a forum offers on one of its posts; returns the tag toggled this frame.
+fn tags_menu(ui: &mut egui::Ui, state: &State, post: Id, available: bool) -> Option<(Id, bool)> {
+	// Archived cards hand over a page copy; the live channel has the latest tags.
+	let channel = state.channel(post)?;
+	let forum = channel.parent_id?;
 	let offered = state.forum_tags(forum);
-	if offered.is_empty() || !state.is_forum_post(post.id) || !state.can_edit_post(post.id) {
+	if offered.is_empty() || !state.is_forum_post(post) || !state.can_edit_post(post) {
 		return None;
 	}
-	// A tag the forum no longer offers is dropped, since Discord accepts only offered tags.
-	let applied: Vec<Id> = post
-		.tags
-		.as_deref()
-		.map_or(&[][..], |tags| &tags.applied)
-		.iter()
-		.copied()
-		.filter(|id| offered.iter().any(|tag| tag.id == *id))
-		.collect();
-	let full = applied.len() >= model::forum::MAX_APPLIED_TAGS;
-	let required = state.forum_requires_tag(forum);
+	let applied: &[Id] = channel.tags.as_deref().map_or(&[], |tags| &tags.applied);
 	let mut picked = None;
 	// Stays open while tags are toggled, like the member roles menu.
 	egui::containers::menu::SubMenuButton::new(crate::i18n::translate(
@@ -638,13 +639,7 @@ fn tags_menu(
 			.show(ui, |ui| {
 				for tag in offered {
 					let on = applied.contains(&tag.id);
-					let allowed = available
-						&& state.can_apply_tag(forum, tag)
-						&& if on {
-							!(required && applied.len() == 1)
-						} else {
-							!full
-						};
+					let allowed = available && state.can_toggle_post_tag(post, tag.id, !on);
 					let label = match (&tag.emoji_id, &tag.emoji_name) {
 						(None, Some(emoji)) => format!("{emoji} {}", tag.name),
 						_ => tag.name.clone(),
@@ -660,13 +655,7 @@ fn tags_menu(
 						response
 					};
 					if response.clicked() {
-						let mut next = applied.clone();
-						if on {
-							next.retain(|id| *id != tag.id);
-						} else {
-							next.push(tag.id);
-						}
-						picked = Some(next);
+						picked = Some((tag.id, !on));
 					}
 				}
 			});

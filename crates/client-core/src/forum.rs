@@ -143,9 +143,9 @@ impl State {
 		!tag.moderated || self.permission(forum, p::MANAGE_THREADS) == Some(true)
 	}
 
-	/// Whether `tags` may become a post's applied tags: each is offered by its forum, and a
-	/// moderated tag is added or removed only with Manage Threads.
-	pub fn can_set_post_tags(&self, post: Id, tags: &[Id]) -> bool {
+	/// Whether one tag may be added to or removed from a post: the forum offers it, a
+	/// moderated tag needs Manage Threads either way, and the known limits hold.
+	pub fn can_toggle_post_tag(&self, post: Id, tag: Id, on: bool) -> bool {
 		let Some(channel) = self.channel(post).filter(|_| self.is_forum_post(post)) else {
 			return false;
 		};
@@ -153,18 +153,22 @@ impl State {
 			return false;
 		};
 		let offered = self.forum_tags(forum);
-		let applied = channel
-			.tags
-			.as_deref()
-			.map_or(&[][..], |tags| tags.applied.as_slice());
+		let Some(tag) = offered.iter().find(|t| t.id == tag) else {
+			return false;
+		};
+		let applied = channel.tags.as_deref().map_or(0, |tags| {
+			tags.applied
+				.iter()
+				.filter(|id| offered.iter().any(|t| t.id == **id))
+				.count()
+		});
 		self.can_edit_post(post)
-			&& tags
-				.iter()
-				.all(|id| offered.iter().any(|tag| tag.id == *id))
-			&& offered
-				.iter()
-				.filter(|tag| tags.contains(&tag.id) != applied.contains(&tag.id))
-				.all(|tag| self.can_apply_tag(forum, tag))
+			&& self.can_apply_tag(forum, tag)
+			&& if on {
+				applied < model::forum::MAX_APPLIED_TAGS
+			} else {
+				!(self.forum_requires_tag(forum) && applied <= 1)
+			}
 	}
 
 	pub fn post_summary(&self, channel: Id) -> Option<&model::forum::Summary> {

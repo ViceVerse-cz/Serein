@@ -597,14 +597,16 @@ state, so the next menu opening reloads those details. The single retained owner
 requires current View Channel access before enabling edits. Synthetic regressions cover
 rename echoes, a later conflicting name and revoked access; live behavior remains unverified.
 
-The **Edit Tags** submenu toggles one tag at a time and replaces a post's applied tags with
-`PATCH /channels/{id}` and `applied_tags` (documented, at most 5). The Forum Tag Object
-documents that a moderated tag is added or removed only with Manage Threads, so such tags are
-locked either way without it. Which users may change `applied_tags` at all is undocumented;
-the menu offers it to the post owner and Manage Threads, like title editing (unverified).
-REQUIRE_TAG is documented for creation only; the menu still keeps the last tag in such a
-forum. Tags the forum no longer offers are dropped on the next toggle. Completion requires
-the refreshed post's tag set to match the request. Live behavior remains unverified.
+The **Edit Tags** submenu toggles one tag at a time. The client reads the post and its forum,
+applies the toggle to the post's current `applied_tags` and sends the result with
+`PATCH /channels/{id}` (documented, at most 5), so a tag added elsewhere since the menu loaded
+is kept and tags the forum no longer offers are dropped. The Forum Tag Object documents that a
+moderated tag is added or removed only with Manage Threads. Which users may change
+`applied_tags` at all is undocumented; the menu offers it to the post owner and Manage Threads,
+like title editing (unverified). REQUIRE_TAG is documented for creation only; the menu still
+keeps the last tag in such a forum. Completion requires the refreshed post to reflect the
+toggle. A read between the GET and the PATCH can still race another editor. Live behavior
+remains unverified.
 
 ## Group DM calling — September 15, 2026
 
