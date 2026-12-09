@@ -403,6 +403,9 @@ struct Held {
 	painted: Instant,
 	used: u64,
 	painted_pass: u64,
+	/// The last pass the viewer painted this rendition; it keeps viewer frames in the viewer
+	/// pool while the chat behind it paints the same rendition.
+	viewer_pass: u64,
 }
 
 impl Held {
@@ -663,8 +666,13 @@ impl MediaLibrary {
 		held.used = self.clock;
 		held.painted = Instant::now();
 		held.painted_pass = pass;
-		if lane == Lane::Inline {
+		let mut returned = None;
+		if lane == Lane::Viewer {
+			held.viewer_pass = pass;
+		} else if held.viewer_pass.saturating_add(1) < pass && held.lane == Lane::Viewer {
+			// The viewer closed over a rendition the chat still shows; the chat takes it back.
 			held.lane = Lane::Inline;
+			returned = Some((held.motion, held.size, held.pool()));
 		}
 		let result = match &mut held.pixels {
 			Pixels::Still(still) => (Some(still.clone()), None),
@@ -679,6 +687,9 @@ impl MediaLibrary {
 		};
 		if result.1.is_some() && !self.active_animations.contains(source) {
 			self.active_animations.push(source.clone());
+		}
+		if let Some((motion, size, pool)) = returned {
+			self.evict(pool, (source, motion, size));
 		}
 		result
 	}
@@ -802,13 +813,14 @@ impl MediaLibrary {
 					painted: Instant::now(),
 					used,
 					painted_pass: self.swept_pass,
+					viewer_pass: 0,
 				};
 				let pool = held.pool();
 				slot.held.push(held);
 				pool
 			}
 		};
-		self.evict(pool, (&source, motion, size), false);
+		self.evict(pool, (&source, motion, size));
 		true
 	}
 
@@ -819,6 +831,7 @@ impl MediaLibrary {
 			size,
 			lane,
 		} = rendition;
+		let swept = self.swept_pass;
 		let Some(slot) = self.slots.get_mut(&source) else {
 			return;
 		};
@@ -888,12 +901,16 @@ impl MediaLibrary {
 			},
 		};
 		held.arrived = now;
+		// Frames the viewer asked for count against its budget, even when the chat shares them.
+		if lane == Lane::Viewer {
+			held.lane = Lane::Viewer;
+			held.viewer_pass = swept;
+		}
 		let pool = held.pool();
-		// Frames the viewer asked for are admitted; a visible inline GIF steps down to its still.
-		self.evict(pool, (&source, motion, size), lane == Lane::Viewer);
+		self.evict(pool, (&source, motion, size));
 	}
 
-	fn evict(&mut self, pool: Pool, keep: (&Source, Motion, Size), admit: bool) {
+	fn evict(&mut self, pool: Pool, keep: (&Source, Motion, Size)) {
 		let (byte_limit, count_limit) = pool.limits();
 		let mut demoted = false;
 		loop {
@@ -923,9 +940,7 @@ impl MediaLibrary {
 				break;
 			}
 			let target = match oldest {
-				Some(((visible, _), source, index))
-					if pool != Pool::Frames || !visible || admit =>
-				{
+				Some(((visible, _), source, index)) if pool != Pool::Frames || !visible => {
 					Some((source.clone(), index))
 				}
 				// Every other animation is on screen, so the newcomer waits as a still.
@@ -958,7 +973,7 @@ impl MediaLibrary {
 			demoted = true;
 		}
 		if demoted {
-			self.evict(Pool::Stills, keep, false);
+			self.evict(Pool::Stills, keep);
 		}
 	}
 
@@ -1555,6 +1570,7 @@ mod retention_tests {
 		library
 			.slot(&opened.source)
 			.record(Motion::Animated, size, Attempt::Pending);
+		let before = playing(&library);
 		library.accept_frames(
 			viewer.clone(),
 			vec![
@@ -1562,7 +1578,36 @@ mod retention_tests {
 				(Duration::from_millis(100), frame()),
 			],
 		);
-		assert!(library.find(&viewer).is_some_and(Held::playing));
+		let held = library.find(&viewer).unwrap();
+		assert!(held.playing());
+		assert!(
+			held.pool() == Pool::Viewer,
+			"The viewer plays from its own budget"
+		);
+		assert_eq!(
+			playing(&library),
+			before,
+			"No chat GIF stops for the viewer"
+		);
+
+		// Once the viewer stops painting it, the chat takes it back within the frame budget.
+		while ctx.cumulative_pass_nr() <= library.swept_pass + 1 {
+			ctx.run_ui(egui::RawInput::default(), |_| {})
+				.textures_delta
+				.clear();
+		}
+		let index = library.slots[&opened.source]
+			.index(Motion::Animated, size)
+			.unwrap();
+		drop(library.texture(&opened.source, index, &ctx, true, false, Lane::Inline));
+		assert!(library.find(&viewer).unwrap().lane == Lane::Inline);
+		let frames = library
+			.slots
+			.values()
+			.flat_map(|slot| &slot.held)
+			.filter(|held| held.pool() == Pool::Frames)
+			.count();
+		assert!(frames <= INLINE_ANIMATIONS);
 	}
 
 	#[test]
