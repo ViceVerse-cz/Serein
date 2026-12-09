@@ -3969,9 +3969,13 @@ impl MessagingUi {
 		if closed_here || (had_edit && self.editing.is_none()) {
 			egui::text_edit::TextEditState::default()
 				.store(ctx, ui.make_persistent_id("message-edit"));
-			ui.weak(crate::i18n::translate(
-				"lib-composer-message-deleted-the-unchanged-edit-was-closed",
-			));
+			// A one-frame label is unreadable; the toast outlives this frame.
+			self.toasts.push(
+				design::Level::Warning,
+				crate::i18n::translate(
+					"lib-composer-message-deleted-the-unchanged-edit-was-closed",
+				),
+			);
 			ctx.request_repaint();
 			return;
 		}
