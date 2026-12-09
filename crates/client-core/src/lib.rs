@@ -4012,7 +4012,7 @@ impl State {
 							.and_then(|current| current.reactions.clone());
 					}
 				}
-				self.older_exhausted = if older {
+				let exhausted = if older {
 					// A short page of older messages is the conversation's start.
 					messages.len() < 50
 				} else if let Some(after) = self.history_after {
@@ -4030,10 +4030,13 @@ impl State {
 					self.newer_may_have_more = messages.len() == 50;
 				}
 				let jump = self.history_after.is_some() && self.timeline.is_empty();
-				if self.older_exhausted {
-					self.timeline.mark_start_loaded();
-				}
 				let r = self.timeline.finish_page(messages, older);
+				if r.is_ok() {
+					self.older_exhausted = exhausted;
+					if exhausted {
+						self.timeline.mark_start_loaded();
+					}
+				}
 				if r.is_ok() && jump {
 					self.search_target = self.timeline.iter().next().map(|m| m.id);
 					if self.search_target.is_none() {

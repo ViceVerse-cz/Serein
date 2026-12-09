@@ -776,12 +776,19 @@ impl LocalStore {
             "SELECT CASE WHEN length(CAST(value AS BLOB))<=16384 THEN value ELSE NULL END FROM app_preferences WHERE singleton=1",
             [], |row| row.get(0)).optional()?;
 		let value: AppPreferences = match value {
-			Some(value) => serde_json::from_str(&value).map_err(|_| StoreError::Incompatible)?,
+			Some(value) => match serde_json::from_str(&value) {
+				Ok(value) if value.is_valid() => value,
+				// Quarantine-and-reset: a corrupt singleton must not lock
+				// preference persistence forever (same self-heal as oversize).
+				_ => {
+					let _ = self
+						.0
+						.execute("DELETE FROM app_preferences WHERE singleton=1", []);
+					AppPreferences::default()
+				}
+			},
 			None => AppPreferences::default(),
 		};
-		if !value.is_valid() {
-			return Err(StoreError::Incompatible);
-		}
 		Ok(value)
 	}
 	/// One device-local font, atomically replaced; account logout leaves it intact.
@@ -1090,6 +1097,14 @@ impl LocalStore {
 		existing: &[Message],
 		start: bool,
 	) -> Result<()> {
+		// Ephemeral/flag-64 rows are never persisted; filter them here instead
+		// of rejecting the whole window (and retrying it forever).
+		let persistable: Vec<&Message> = messages
+			.iter()
+			.copied()
+			.filter(|m| !m.ephemeral && m.flags & 64 == 0)
+			.collect();
+		let messages: &[&Message] = &persistable;
 		if messages.len() > 500
 			|| messages
 				.iter()
@@ -1313,7 +1328,7 @@ impl LocalStore {
 		}
 		transaction.commit()?;
 		if deleted {
-			self.0.execute_batch("PRAGMA incremental_vacuum(64);")?;
+			let _ = self.0.execute_batch("PRAGMA incremental_vacuum(64);");
 		}
 		Ok(())
 	}
@@ -1338,6 +1353,7 @@ impl LocalStore {
 		let mut messages = Vec::new();
 		let mut bytes = 0;
 		while let Some(row) = rows.next()? {
+			let parsed: Result<Message> = (|| {
 			let mut account_kind = match row.get_ref(17)? {
 				rusqlite::types::ValueRef::Integer(0) => model::AccountKind::Human,
 				rusqlite::types::ValueRef::Integer(1) => model::AccountKind::Bot,
@@ -1569,6 +1585,14 @@ impl LocalStore {
 			{
 				return Err(StoreError::Incompatible);
 			}
+				Ok(message)
+			})();
+			let message = match parsed {
+				Ok(message) => message,
+				// One corrupt row no longer wedges the whole channel: skip it
+				// (counts toward nothing) and keep the rest of the window.
+				Err(_) => continue,
+			};
 			bytes += message.bytes();
 			if bytes > MAX_WINDOW_BYTES {
 				return Err(StoreError::Capacity);
@@ -1665,8 +1689,8 @@ impl LocalStore {
 			[account.to_string()],
 		)?;
 		transaction.commit()?;
-		self.0
-			.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(64);")?;
+		let _ = self.0
+			.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(64);");
 		Ok(())
 	}
 	pub fn delete_messages(&mut self, account: Id, channel: Id, ids: &[Id]) -> Result<()> {
@@ -1686,8 +1710,8 @@ impl LocalStore {
 			}
 		}
 		transaction.commit()?;
-		self.0
-			.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(64);")?;
+		let _ = self.0
+			.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(64);");
 		Ok(())
 	}
 	/// Saved GIF favorites for one account, newest first. Rejected rows are skipped.
@@ -1854,8 +1878,8 @@ impl LocalStore {
 			)?;
 		}
 		transaction.commit()?;
-		self.0
-			.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(64);")?;
+		let _ = self.0
+			.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(64);");
 		Ok(())
 	}
 }

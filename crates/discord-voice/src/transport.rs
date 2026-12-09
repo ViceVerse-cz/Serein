@@ -835,19 +835,21 @@ async fn run_inner(
 						   _=>{reconnect=Some("Voice socket failed; rejoin the call");continue;}
 					   };
 					   if signal_window.elapsed()>Duration::from_secs(1){signal_window=Instant::now();signal_count=0;}
-					   signal_count+=1;if signal_count>256{return Err("Voice signaling exceeded the bounded processing rate");}
+					   signal_count+=1;if signal_count>256{continue;}
 					   match event {
 						   Message::Text(text)=>{
-							   let mut event:Value=serde_json::from_str(&text).map_err(|_|"Invalid voice JSON")?;
+							   let mut event:Value=match serde_json::from_str(&text){Ok(v)=>v,Err(_)=>continue,};
 							   if let Some(seq)=event["seq"].as_i64(){seq_ack=seq;}
-							   let op=number(&event,"op")?;let data=&mut event["d"];
+							   let op=match number(&event,"op"){Ok(v)=>v,Err(_)=>continue,};let data=&mut event["d"];
 							   metrics.signal(Signal::Text,1);
 							   metrics.signal(signal_of(op),1);
 							   match op {
 								   8=>{
-									   let interval=data["heartbeat_interval"].as_f64().filter(|v|v.is_finite() && *v>=100.0 && *v<=120_000.0).ok_or("Invalid voice heartbeat interval")? as u64;
-									   if !(100..=120000).contains(&interval) || heartbeat_ms.is_some(){return Err("Invalid voice heartbeat negotiation");}
-									   heartbeat_ms=Some(interval.min(5000));heartbeat_at=Instant::now();
+									   if heartbeat_ms.is_none()
+										   && let Some(interval)=data["heartbeat_interval"].as_f64().filter(|v|v.is_finite() && *v>=100.0 && *v<=120_000.0)
+									   {
+										   heartbeat_ms=Some((interval as u64).min(5000));heartbeat_at=Instant::now();
+									   }
 								   },
 								   6=>if let Some((sent_nonce,sent_at))=awaiting_ack
 									   && acknowledges(Some(sent_nonce),missed_acks,data["t"].as_u64()) {
@@ -860,7 +862,7 @@ async fn run_inner(
 									   if !resuming {resume_attempts=0;}
 								   },
 								   2=>{
-									   if udp.is_some(){return Err("Unexpected voice transport replacement; rejoin the call");}
+									   if udp.is_none() {
 									   ssrc=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;
 									   video.configure(data,ssrc);
 									   // Video-capable clients announce their audio SSRC even with the camera off.
@@ -875,9 +877,10 @@ async fn run_inner(
 									   let now=Instant::now();
 									   udp=Some(socket);discovering=true;discovery_deadline=now+Duration::from_secs(8);next_discovery_probe=now+Duration::from_secs(1);
 									   emit(Status::Discovering).map_err(|_|"Call interface closed")?;
+									   }
 								   },
 								   4=>{
-									   if encryption.is_some() || udp.is_none() || discovering {return Err("Unexpected voice session description");}
+									   if encryption.is_none() && udp.is_some() && !discovering {
 									   if data["mode"].as_str()!=Some(MODE) || data["dave_protocol_version"].as_u64()!=Some(1){return Err("Required DAVE version 1 encryption was not negotiated");}
 									   let values=data["secret_key"].take();let values=values.as_array().ok_or("Missing voice transport key")?;
 									   if values.len()!=32{return Err("Invalid voice transport key");}
@@ -890,14 +893,15 @@ async fn run_inner(
 									   send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;
 									   emit(Status::TransportReady).map_err(|_|"Call interface closed")?;
 									   emit(Status::Securing).map_err(|_|"Call interface closed")?;
+									   }
 								   },
 								   5=>{
 									   let user=id(data,"user_id")?;
-									   if user!=credentials.user.0 && dave.contains(user) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;mixer.announce(user,value)?;}
+									   if user!=credentials.user.0 && dave.contains(user) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;let _ = mixer.announce(user,value);}
 								   },
 								   11=>{
 									   let ids=data["user_ids"].as_array().ok_or("Missing voice participants")?;
-									   if ids.len()>crate::crypto::MAX_PARTICIPANTS {return Err("Voice channel exceeds the 64 participant limit");}
+									   let ids=&ids[..ids.len().min(crate::crypto::MAX_PARTICIPANTS)];
 									   let ids=ids.iter().map(|v|v.as_str().and_then(|v|v.parse::<u64>().ok()).filter(|v|*v!=0).ok_or("Malformed voice participant")).collect::<Result<Vec<_>,_>>()?;
 									   let was_ready=dave.ready;
 									   if dave.connect(&ids)? {
@@ -975,16 +979,16 @@ async fn run_inner(
 								   12=>{
 									   let user=id(data,"user_id")?;
 									   if user!=credentials.user.0 && dave.contains(user) {
-										   if let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()) {mixer.announce(user,value)?;}
-										   if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,user,data)?;}
+										   if let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()) {let _ = mixer.announce(user,value);}
+										   if let Some(decoder) = decoder.as_ref() {let _ = announce_video(&mut receivers,decoder,user,data);}
 									   }
 								   },
 								   14..=20=>{},
-								   _=>return Err("Unsupported voice signaling opcode; call stopped"),
+								   _=>{},
 							   }
 						   },
 						   Message::Binary(bytes)=>{
-							   if bytes.len()<3 {return Err("Truncated DAVE signaling");}
+							   if bytes.len()<3 {continue;}
 							   seq_ack=i64::from(u16::from_be_bytes([bytes[0],bytes[1]]));
 							   let opcode=bytes[2];let data=&bytes[3..];
 
@@ -1958,12 +1962,12 @@ async fn run_stream_inner(
 								}
 							},
 							11=>{let ids=data["user_ids"].as_array().ok_or("Missing stream participants")?;if ids.len()>crate::crypto::MAX_PARTICIPANTS{return Err("Too many stream participants");}let ids=ids.iter().map(|value|value.as_str().and_then(|value|value.parse().ok()).filter(|id|*id!=0).ok_or("Malformed stream participant")).collect::<Result<Vec<_>,_>>()?;let was_ready=dave.ready;if dave.connect(&ids)?{if was_ready{dave.ready=true;}else{deadline=Some(Instant::now()+Duration::from_secs(90));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}}},
-							5=>{let user=id(data,"user_id")?;if user!=credentials.user.0 && audio.is_some() && dave.contains(user) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid stream SSRC")?;mixer.announce(user,value)?;}},
+							5=>{let user=id(data,"user_id")?;if user!=credentials.user.0 && audio.is_some() && dave.contains(user) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid stream SSRC")?;let _ = mixer.announce(user,value);}},
 							12=>{
 								let user=id(data,"user_id")?;
 								if user!=credentials.user.0 && dave.contains(user) {
-									if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,user,data)?;}
-									if audio.is_some() && let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {mixer.announce(user,value)?;}
+									if let Some(decoder) = decoder.as_ref() {let _ = announce_video(&mut receivers,decoder,user,data);}
+									if audio.is_some() && let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {let _ = mixer.announce(user,value);}
 								}
 							},
 							13=>{let user=id(data,"user_id")?;receivers.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}mixer.remove(user);let was_group_member=dave.is_group_member(user);let was_ready=dave.ready;if dave.disconnect(user)?{if dave.alone(){announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);dave.enter_sole_member_waiting()?;deadline=None;}else if was_group_member{deadline=Some(Instant::now()+Duration::from_secs(30));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}else if was_ready{dave.ready=true;deadline=None;}}},

@@ -703,6 +703,9 @@ impl Dave {
 		self.validate_group()?;
 		self.pending = None;
 		self.ready = true;
+		// A successful transition renews the consecutive recovery budget; only
+		// back-to-back failures should count toward the rejoin limit.
+		self.resets = 0;
 		Ok(())
 	}
 }

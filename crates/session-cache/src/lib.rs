@@ -422,14 +422,19 @@ impl Timeline {
 				keep
 			});
 		}
+		let mut result = Ok(());
 		for item in items {
-			self.insert(item, false, older)?;
+			if let Err(e) = self.insert(item, false, older) {
+				result = Err(e);
+				break;
+			}
 		}
+		// Always leave the loading state, even when a row failed mid-page.
 		self.loading = false;
 		self.changed.clear();
 		self.patches.clear();
 		self.patch_bytes = 0;
-		Ok(())
+		result
 	}
 	pub fn patch(&mut self, patch: MessagePatch) -> Result<(), &'static str> {
 		if self.deleted.contains(&patch.id) {
