@@ -503,7 +503,12 @@ fn probe_av1_inner() -> bool {
 }
 
 fn probe_av1_worker(deadline: Instant) -> bool {
-	if Instant::now() >= deadline || gst::init().is_err() {
+	// The factory lookup initializes GStreamer, so it runs here under the deadline too.
+	if Instant::now() >= deadline
+		|| gst::init().is_err()
+		|| gst::ElementFactory::find("vaav1enc").is_none()
+		|| gst::ElementFactory::find("av1parse").is_none()
+	{
 		return false;
 	}
 	let description = "videotestsrc num-buffers=3 ! \

@@ -393,10 +393,84 @@ impl Encoder {
 	}
 }
 
+#[derive(Default)]
+struct ProbeState {
+	started: bool,
+	result: Option<bool>,
+}
+
+struct ProbeCoordinator {
+	state: std::sync::Mutex<ProbeState>,
+	completed: std::sync::Condvar,
+}
+
 pub(crate) fn probe_av1_cached() -> bool {
-	static AVAILABLE: std::sync::LazyLock<bool> =
-		std::sync::LazyLock::new(|| std::panic::catch_unwind(Encoder::probe_av1).unwrap_or(false));
-	*AVAILABLE
+	static PROBE: std::sync::LazyLock<ProbeCoordinator> =
+		std::sync::LazyLock::new(|| ProbeCoordinator {
+			state: std::sync::Mutex::new(ProbeState::default()),
+			completed: std::sync::Condvar::new(),
+		});
+	let deadline = Instant::now() + Duration::from_secs(2);
+	let coordinator = &*PROBE;
+	let mut state = coordinator
+		.state
+		.lock()
+		.unwrap_or_else(|poisoned| poisoned.into_inner());
+	if let Some(result) = state.result {
+		return result;
+	}
+	if !state.started {
+		if Instant::now() >= deadline {
+			// Cache the failure: a later caller must not start the probe after this one
+			// already reported AV1 unavailable.
+			state.result = Some(false);
+			coordinator.completed.notify_all();
+			return false;
+		}
+		state.started = true;
+		let worker = coordinator;
+		let spawned = std::thread::Builder::new()
+			.name("av1-probe".to_owned())
+			.spawn(move || {
+				// The whole probe, including native initialization and teardown, runs here,
+				// so a stall cannot hold the caller's thread.
+				let result = std::panic::catch_unwind(Encoder::probe_av1).unwrap_or(false);
+				let mut state = worker
+					.state
+					.lock()
+					.unwrap_or_else(|poisoned| poisoned.into_inner());
+				if state.result.is_none() {
+					state.result = Some(result && Instant::now() < deadline);
+					worker.completed.notify_all();
+				}
+			});
+		if spawned.is_err() {
+			state.result = Some(false);
+			coordinator.completed.notify_all();
+		}
+	}
+	loop {
+		if let Some(result) = state.result {
+			return result;
+		}
+		let remaining = deadline.saturating_duration_since(Instant::now());
+		let timed_out = if remaining.is_zero() {
+			true
+		} else {
+			let (next, timeout) = coordinator
+				.completed
+				.wait_timeout(state, remaining)
+				.unwrap_or_else(|poisoned| poisoned.into_inner());
+			state = next;
+			timeout.timed_out() && state.result.is_none()
+		};
+		if timed_out {
+			// One cached failure for every caller, and a late success cannot replace it.
+			state.result = Some(false);
+			coordinator.completed.notify_all();
+			return false;
+		}
+	}
 }
 
 /// Seconds between periodic keyframes. Screen sharing (the only Main-profile caller) keeps a

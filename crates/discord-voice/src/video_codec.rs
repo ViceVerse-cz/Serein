@@ -54,24 +54,6 @@ impl Codec {
 		#[cfg(not(target_os = "linux"))]
 		false
 	}
-	/// Whether an AV1 encoder can be used. Linux checks installed GStreamer elements;
-	/// other platforms return false.
-	pub fn available_av1_encode() -> bool {
-		#[cfg(target_os = "linux")]
-		{
-			static AVAILABLE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-				std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-					::gstreamer::init().is_ok()
-						&& ::gstreamer::ElementFactory::find("vaav1enc").is_some()
-						&& ::gstreamer::ElementFactory::find("av1parse").is_some()
-				}))
-				.unwrap_or(false)
-			});
-			*AVAILABLE
-		}
-		#[cfg(not(target_os = "linux"))]
-		false
-	}
 	pub fn is_keyframe(self, frame: &[u8]) -> bool {
 		if self == Self::Av1 {
 			return crate::video_av1::inspect(frame).is_some_and(|info| info.keyframe);

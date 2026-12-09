@@ -170,11 +170,11 @@ pub fn supported() -> bool {
 	))
 }
 
-/// Whether this platform can encode AV1.
+/// Whether this platform can encode AV1. Each platform's probe runs under its own deadline.
 pub(crate) fn av1_encode_probe() -> bool {
 	#[cfg(target_os = "linux")]
 	{
-		crate::StreamCodec::available_av1_encode() && gstreamer::probe_av1()
+		gstreamer::probe_av1()
 	}
 	#[cfg(target_os = "windows")]
 	{
@@ -653,16 +653,20 @@ fn encode_loop(
 						&codec_state,
 						codec_state.negotiated_codec(),
 					);
-					install_live_encoder(&mut encoding, replacement, || {
-						// Once the old capture stops, discard any audio already queued by it.
-						drop(std::mem::replace(&mut native, prepared.session));
-						audio_epoch.fetch_add(1, Ordering::AcqRel);
-						native.start_audio();
-						settings = chosen;
-						latest_frame = None;
-						keyframe.store(true, Ordering::Release);
-						first_frame = Some(prepared.first_frame);
-					})
+					install_live_encoder(
+						&mut encoding,
+						replacement.map(ScreenEncoder::installed),
+						|| {
+							// Once the old capture stops, discard any audio already queued by it.
+							drop(std::mem::replace(&mut native, prepared.session));
+							audio_epoch.fetch_add(1, Ordering::AcqRel);
+							native.start_audio();
+							settings = chosen;
+							latest_frame = None;
+							keyframe.store(true, Ordering::Release);
+							first_frame = Some(prepared.first_frame);
+						},
+					)
 				});
 				let _ = change.request.reply.try_send(result);
 				wake();
@@ -689,11 +693,15 @@ fn encode_loop(
 							&codec_state,
 							codec_state.negotiated_codec(),
 						);
-						install_live_encoder(&mut encoding, replacement, || {
-							settings = chosen;
-							native.set_quality(chosen);
-							keyframe.store(true, Ordering::Release);
-						})
+						install_live_encoder(
+							&mut encoding,
+							replacement.map(ScreenEncoder::installed),
+							|| {
+								settings = chosen;
+								native.set_quality(chosen);
+								keyframe.store(true, Ordering::Release);
+							},
+						)
 					};
 					let _ = request.reply.try_send(result);
 					wake();
@@ -922,6 +930,10 @@ struct ScreenEncoder {
 	negotiated_codec: crate::StreamCodec,
 	settings: Settings,
 	bitrate: u32,
+	/// Built for a live change, not yet installed: it must not withdraw the running share's
+	/// AV1 before it replaces the encoder. Only Windows has a live codec withdrawal.
+	#[cfg(target_os = "windows")]
+	provisional: bool,
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -935,12 +947,21 @@ impl ScreenEncoder {
 		negotiated_codec: crate::StreamCodec,
 	) -> Result<Self, &'static str> {
 		let mut encoder = Self::new(settings, bitrate, codec_state, negotiated_codec)?;
+		encoder.provisional = true;
 		if let Some(frame) = frame {
 			// OpenH264 initializes at the first picture size. Try it before retiring the
 			// current encoder, then request a fresh keyframe for the transport.
 			encoder.encode(frame, true)?;
 		}
 		Ok(encoder)
+	}
+
+	/// Reports a failed live change once it is installed: the running encoder is gone, so
+	/// the transport must withdraw AV1. A provisional encoder reports nothing until then.
+	#[cfg(target_os = "windows")]
+	fn installed(mut self) -> Self {
+		self.provisional = false;
+		self
 	}
 
 	fn new(
@@ -1020,6 +1041,8 @@ impl ScreenEncoder {
 			negotiated_codec,
 			settings,
 			bitrate,
+			#[cfg(target_os = "windows")]
+			provisional: false,
 		})
 	}
 }
@@ -1105,7 +1128,9 @@ impl ScreenEncoder {
 			self.hardware = None;
 			self.diagnostics.set(None);
 			if self.output_codec == crate::StreamCodec::Av1 {
-				self.codec_state.av1_failed.store(true, Ordering::Release);
+				if !self.provisional {
+					self.codec_state.av1_failed.store(true, Ordering::Release);
+				}
 				self.output_codec = crate::StreamCodec::H264;
 				let config = crate::video_encode::Config {
 					width: self.settings.width,
