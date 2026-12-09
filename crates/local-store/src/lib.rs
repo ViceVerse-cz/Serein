@@ -63,16 +63,16 @@ fn same_cached_message(old: &Message, live: &Message) -> bool {
 			_ => false,
 		}
 		&& old.reactions == live.reactions
-		&& old.forward_origin
+		&& old.forward_origin.as_ref()
 			== if live.forwarded
 				&& live
 					.forward_origin
 					.as_ref()
 					.is_some_and(model::ForwardOrigin::valid)
 			{
-				&live.forward_origin
+				live.forward_origin.as_ref()
 			} else {
-				&None
+				None
 			}
 }
 
