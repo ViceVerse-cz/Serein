@@ -109,21 +109,22 @@ impl Timeline {
 			if message.author.id != user || message.author.webhook {
 				continue;
 			}
-			let next_roles =
-				(!roles.is_empty() && message.author_roles != roles).then(|| roles.to_vec());
-			let next_nick = nick.filter(|n| !n.is_empty()).and_then(|n| {
-				(message.author_nick.as_deref() != Some(n))
-					.then(|| n.chars().take(128).collect::<String>())
-			});
-			if next_roles.is_none() && next_nick.is_none() {
+			// Callers pass authoritative live membership: empty roles and a
+			// missing nick clear stale values instead of leaving them forever.
+			// (History fills go through keep_author_membership instead.)
+			let next_roles = (message.author_roles != roles).then(|| roles.to_vec());
+			let next_nick = nick.map(|n| n.chars().take(128).collect::<String>());
+			if next_roles.is_none()
+				&& next_nick.as_deref() == message.author_nick.as_deref()
+			{
 				continue;
 			}
 			let before = message.bytes();
 			if let Some(roles) = next_roles {
 				message.author_roles = roles;
 			}
-			if let Some(nick) = next_nick {
-				message.author_nick = Some(nick);
+			if next_nick.as_deref() != message.author_nick.as_deref() {
+				message.author_nick = next_nick;
 			}
 			self.bytes = self
 				.bytes
