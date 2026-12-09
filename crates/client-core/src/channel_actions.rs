@@ -1009,14 +1009,14 @@ impl State {
 				details,
 			}) => {
 				if observed
-					&& matches!(action, Action::PostRename(_))
 					&& self.is_thread_channel(channel)
 					&& self.can_view(channel)
-					&& self
-						.channel(channel)
-						.is_some_and(|c| c.name == updated.name)
-				{
-					// The name confirms the rename, but a same-name update can change other details.
+					&& self.channel(channel).is_some_and(|c| match &action {
+						Action::PostRename(_) => c.name == updated.name,
+						Action::PostTags(_) => same_tags(c, &updated),
+						_ => false,
+					}) {
+					// The echo confirms the edit, but the same update can change other details.
 					self.channel_actions.post = None;
 				} else if self.is_thread_channel(channel) && self.can_view(channel) && !observed {
 					let renamed = self
@@ -1290,6 +1290,17 @@ impl State {
 		Ok(())
 	}
 }
+/// Whether two posts carry the same applied tags, in any order.
+fn same_tags(a: &model::Channel, b: &model::Channel) -> bool {
+	let applied = |c: &model::Channel| {
+		c.tags
+			.as_deref()
+			.map_or(Vec::new(), |tags| tags.applied.clone())
+	};
+	let (a, b) = (applied(a), applied(b));
+	a.len() == b.len() && a.iter().all(|id| b.contains(id))
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -1688,13 +1699,47 @@ mod tests {
 			&mut state,
 			request,
 			Ok(Outcome::Post {
-				channel: Box::new(thread),
+				channel: Box::new(thread.clone()),
 				details,
 			}),
 		);
 		assert!(state.channel_action_succeeded(Id(4)));
 		let post = state.channel(Id(4)).unwrap();
 		assert_eq!(post.tags.as_ref().unwrap().applied, vec![Id(11), Id(12)]);
+		// Discord's echo of the edit may arrive first; the matching response is still success.
+		let request = state
+			.request_channel_action(Id(4), Action::PostTags(vec![Id(11)]))
+			.unwrap();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: CoreEvent::ThreadChanged {
+				guild: Id(2),
+				patch: model::ChannelPatch {
+					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
+					slowmode: Patch::Absent,
+					id: Id(4),
+					name: Patch::Absent,
+					icon: Patch::Absent,
+					last_message: Patch::Absent,
+					parent_id: Patch::Value(Id(3)),
+					position: Patch::Absent,
+					kind: Patch::Value(11),
+					message_count: Patch::Absent,
+					tags: Patch::Value(applied(&[11]).unwrap()),
+				},
+			},
+		});
+		thread.tags = applied(&[11]);
+		finish(
+			&mut state,
+			request,
+			Ok(Outcome::Post {
+				channel: Box::new(thread),
+				details,
+			}),
+		);
+		assert!(state.channel_action_succeeded(Id(4)));
 	}
 
 	/// Discord echoes this client's own rename as a thread update, often before the response.

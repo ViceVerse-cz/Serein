@@ -342,8 +342,11 @@ impl PostMenu {
 					}
 				}
 				if let Some(intent) = intent {
+					// Tags change one at a time, so the menu stays open for the next toggle.
+					if !matches!(intent, Intent::Write(Action::PostTags(_))) {
+						ui.close();
+					}
 					self.requested = Some((post.id, intent));
-					ui.close();
 				}
 			});
 		if shown.is_none() && self.opened == Some(id) {
