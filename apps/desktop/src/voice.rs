@@ -184,6 +184,11 @@ enum Notice {
 	DeviceReady,
 	RemoteAudio,
 }
+impl Notice {
+	fn is_progress(&self) -> bool {
+		matches!(self, Notice::Progress(_))
+	}
+}
 struct Live {
 	generation: u64,
 	channel: Id,
@@ -2119,7 +2124,7 @@ impl Voice {
 			std::array::from_fn(|_| mpsc::sync_channel(8));
 		let stream_audio = [send_a, send_b];
 		let (playback, playback_receive) = mpsc::sync_channel(8);
-		let (send, events) = mpsc::sync_channel(8);
+		let (send, events) = mpsc::sync_channel(64);
 		let failure = Arc::new(OnceLock::new());
 		let audio_failure = failure.clone();
 		let (speaking, speakers) = watch::channel([0; 64]);
@@ -2254,12 +2259,22 @@ impl Voice {
 							return Ok(());
 						}
 					};
-					match status.try_send(notice) {
-						Ok(()) => {}
-						// A full status queue means the UI is behind, not gone:
-						// drop this notice instead of ending the call.
-						Err(std::sync::mpsc::TrySendError::Full(_)) => {}
-						Err(std::sync::mpsc::TrySendError::Disconnected(_)) => return Err(()),
+					// A full queue means the UI is behind, not gone. Progress
+					// notices are droppable; state-changing notices (Ready and
+					// friends) retry briefly so a busy UI cannot lose them.
+					let mut notice = Some(notice);
+					for _ in 0..50 {
+						match status.try_send(notice.take().unwrap()) {
+							Ok(()) => break,
+							Err(std::sync::mpsc::TrySendError::Full(returned)) => {
+								if returned.is_progress() {
+									break;
+								}
+								notice = Some(returned);
+								std::thread::park_timeout(std::time::Duration::from_millis(2));
+							}
+							Err(std::sync::mpsc::TrySendError::Disconnected(_)) => return Err(()),
+						}
 					}
 					status_wake.request_repaint();
 					Ok(())

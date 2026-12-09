@@ -756,7 +756,7 @@ impl Menu {
 					.collect::<Vec<_>>();
 				for role in known_roles(state, channel)
 					.iter()
-					.filter(|role| Some(role.id) != guild && !role.managed)
+					.filter(|role| Some(role.id) != guild)
 				{
 					if let Some(rank) = rank(&query, &role.name, role.id) {
 						ranked.push((

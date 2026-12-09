@@ -77,9 +77,15 @@ impl Timeline {
 		let next_nick = nick
 			.filter(|n| !n.is_empty())
 			.map(|n| n.chars().take(128).collect::<String>());
-		if self.loading && self.pending_nick.len() < 64 {
-			// The in-flight page may still carry the old nickname.
-			self.pending_nick.insert(user, next_nick.clone());
+		if self.loading {
+			// The in-flight page may still carry the old nickname. Replacements
+			// always land; the cap only bounds distinct users.
+			if self.pending_nick.len() < 64 || self.pending_nick.contains_key(&user) {
+				self.pending_nick.insert(user, next_nick.clone());
+			}
+			if let Some((_, nick)) = self.pending_membership.get_mut(&user) {
+				nick.clone_from(&next_nick);
+			}
 		}
 		let mut any = false;
 		for message in self.messages.values_mut().flatten() {
@@ -104,9 +110,14 @@ impl Timeline {
 		any
 	}
 	pub fn apply_author_membership(&mut self, user: Id, roles: &[Id], nick: Option<&str>) -> bool {
-		if self.loading && self.pending_membership.len() < 64 {
+		if self.loading
+			&& (self.pending_membership.len() < 64 || self.pending_membership.contains_key(&user))
+		{
 			self.pending_membership
 				.insert(user, (roles.to_vec(), nick.map(str::to_owned)));
+			if self.pending_nick.len() < 64 || self.pending_nick.contains_key(&user) {
+				self.pending_nick.insert(user, nick.map(str::to_owned));
+			}
 		}
 		if user.0 == 0 {
 			return false;

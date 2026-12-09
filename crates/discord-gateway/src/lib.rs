@@ -2409,7 +2409,7 @@ async fn run_session(
 											Ok(()) => {}
 											// Malformed server voice data drops this event only;
 											// it must never end the gateway session.
-											Err(e @ (Failure::Protocol | Failure::ProtocolAt(_) | Failure::Capacity | Failure::CapacityAt(_))) => {
+											Err(e @ (Failure::Protocol | Failure::ProtocolAt(_) | Failure::Capacity)) => {
 												let _ = e;
 												gateway_diagnostics.record("voice dispatch rejected");
 											}
@@ -2551,7 +2551,7 @@ async fn run_session(
 													Ok(()) => {}
 													// Payload rejection drops this update only;
 													// sink failures still stop signaling.
-													Err(e @ (Failure::Protocol | Failure::ProtocolAt(_) | Failure::Capacity | Failure::CapacityAt(_))) => {
+													Err(e @ (Failure::Protocol | Failure::ProtocolAt(_) | Failure::Capacity)) => {
 														let _ = e;
 														gateway_diagnostics.record("passive voice update rejected");
 													}
@@ -2636,15 +2636,18 @@ async fn run_session(
 										let permissions=owner_id.map(|owner|permissions::guild(packet.d.get().as_bytes(),owner)).transpose().map_err(|_|Failure::ProtocolAt("Gateway guild refresh: invalid permission metadata"))?;
 										let mut guild: GuildDto = decode_gateway(packet.d.get().as_bytes()).map_err(|_| Failure::ProtocolAt("Gateway guild refresh: unsupported guild payload"))?;
 										if guild.channels.len() + calls.allowed.len() > MAX_NAV { return Err(Failure::Capacity); }
+										let unavailable = guild.unavailable;
 										let name: String = guild.properties.as_ref().and_then(|p| match &p.name { model::Patch::Value(name) => Some(name), _ => None }).unwrap_or(&guild.name).chars().take(128).collect();
 										let icon = guild.properties.as_ref().and_then(|p| match &p.icon { model::Patch::Value(icon) => Some(icon.clone()), _ => None }).or_else(|| guild.icon.clone()).filter(|h| model::valid_avatar_hash(h));
 										let banner = guild.properties.as_ref().and_then(|p| match &p.banner { model::Patch::Value(banner) => Some(banner.clone()), _ => None }).or_else(|| guild.banner.clone()).filter(|h| model::valid_avatar_hash(h));
-										if !known_guilds.contains(&guild.id) {
+										if !unavailable && !known_guilds.contains(&guild.id) {
 											if known_guilds.len() >= MAX_NAV { return Err(Failure::Capacity); }
 											known_guilds.insert(guild.id);
 											emit(Event::GuildJoined(model::Guild { banner: banner.clone(), default_message_notifications: guild.default_notification_level(), id: guild.id, name: name.clone(), icon: icon.clone(), stickers: None, emojis: None }))?;
 										}
-									emit(Event::GuildChanged(model::GuildPatch { banner: banner.map_or(model::Patch::Null, model::Patch::Value), id: guild.id, name: model::Patch::Value(name), icon: icon.map_or(model::Patch::Null, model::Patch::Value), default_message_notifications: guild.default_notification_patch() }))?;
+									if !unavailable {
+										emit(Event::GuildChanged(model::GuildPatch { banner: banner.map_or(model::Patch::Null, model::Patch::Value), id: guild.id, name: model::Patch::Value(name), icon: icon.map_or(model::Patch::Null, model::Patch::Value), default_message_notifications: guild.default_notification_patch() }))?;
+									}
 
 										if let Some(permissions)=permissions {emit(Event::Permissions(client_core::permissions::Event::Snapshot(permissions)))?;}
 										if let Some(gate)=owner_id.and_then(|owner|onboarding::guild(packet.d.get().as_bytes(),owner)) {emit(Event::Onboarding(client_core::onboarding::Event::Gates { snapshot: false, gates: vec![gate] }))?;}

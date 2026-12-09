@@ -907,7 +907,9 @@ async fn run_inner(
 									   if dave.connect(&ids)? {
 										   if was_ready {
 											   dave.ready=true;
-											   deadline=Some(Instant::now()+Duration::from_secs(30));
+											   if dave.transitioning() {
+												   deadline=Some(Instant::now()+Duration::from_secs(30));
+											   }
 										   } else {
 											   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);
 											   deadline=Some(Instant::now()+Duration::from_secs(90));
