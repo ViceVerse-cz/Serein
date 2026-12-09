@@ -479,6 +479,56 @@ impl State {
 		self.user.as_ref().filter(|own| own.id == user)?;
 		Some(&self.permissions.guilds.get(&guild)?.member.as_ref()?.roles)
 	}
+	/// Assignments from the open profile view for this guild, if it shows this member.
+	pub(crate) fn profile_member_roles(&self, guild: Id, user: Id) -> Option<&[Id]> {
+		self.profile
+			.as_ref()
+			.filter(|view| view.user == user && view.guild == Some(guild))
+			.and_then(|view| view.data.as_ref())
+			.and_then(|data| data.guild.as_ref())
+			.filter(|member| member.guild == guild)
+			.map(|member| member.roles.as_slice())
+	}
+	/// Assignments from live sources only (own permissions, member lists, member
+	/// search), excluding the fetched profile and the settings page. Moderation
+	/// checks layer the settings page next, then the profile.
+	pub(crate) fn member_roles_live(&self, guild: Id, user: Id) -> Option<&[Id]> {
+		if let Some(roles) = self.own_roles_in_guild(guild, user) {
+			return Some(roles);
+		}
+		if let Some(channel) = self.selected
+			&& let Some(roles) = self.live_member_roles(guild, channel, user)
+		{
+			return Some(roles);
+		}
+		if let Some(roles) = self
+			.members
+			.as_ref()
+			.filter(|list| list.guild == Some(guild))
+			.and_then(|list| {
+				list.slots
+					.iter()
+					.flatten()
+					.filter_map(|slot| match slot {
+						model::MemberSlot::Person(m) => Some(m),
+						_ => None,
+					})
+					.find(|member| member.user.id == user)
+					.map(|member| member.roles.as_slice())
+			})
+		{
+			return Some(roles);
+		}
+		for view in &self.member_search {
+			if let Some(request) = &view.request
+				&& request.guild == guild
+				&& let Some(member) = view.rows.iter().find(|member| member.user.id == user)
+			{
+				return Some(member.roles.as_slice());
+			}
+		}
+		None
+	}
 	/// The member's current assignments from any loaded source for the guild: own
 	/// permissions, the live list in any channel, the open profile, member search
 	/// rows, or the settings member page. Live rows win over the fetched profile so
@@ -511,15 +561,7 @@ impl State {
 		{
 			return Some(roles);
 		}
-		if let Some(roles) = self
-			.profile
-			.as_ref()
-			.filter(|view| view.user == user && view.guild == Some(guild))
-			.and_then(|view| view.data.as_ref())
-			.and_then(|data| data.guild.as_ref())
-			.filter(|member| member.guild == guild)
-			.map(|member| member.roles.as_slice())
-		{
+		if let Some(roles) = self.profile_member_roles(guild, user) {
 			return Some(roles);
 		}
 		for view in &self.member_search {

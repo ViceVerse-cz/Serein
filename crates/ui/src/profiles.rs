@@ -3760,7 +3760,7 @@ fn biography(
 				.find(|channel| channel.guild == Some(guild))
 				.map(|channel| channel.id)
 		})
-		.or(state.selected);
+		.or_else(|| if guild.is_none() { state.selected } else { None });
 	let source = channel.map(|channel| crate::mentions::MentionSource { state, channel });
 	let roles: &[model::permissions::Role] = match guild {
 		Some(guild) => state.guild_roles(guild).unwrap_or(&[]),

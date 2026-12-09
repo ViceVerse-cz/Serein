@@ -347,10 +347,15 @@ impl State {
 	}
 	/// A member's roles from the settings member page, else the open channel's live rows.
 	fn loaded_member_roles(&self, guild: Id, user: Id) -> Option<&[Id]> {
-		self.live_member_role_ids(guild, user).or_else(|| {
-			self.admin_member(guild, user)
-				.map(|member| member.roles.as_slice())
-		})
+		// Live sources first, then the settings page, then the fetched profile:
+		// a stale open profile must not override fresher settings-page roles
+		// when deciding whether the member can be moderated.
+		self.member_roles_live(guild, user)
+			.or_else(|| {
+				self.admin_member(guild, user)
+					.map(|member| member.roles.as_slice())
+			})
+			.or_else(|| self.profile_member_roles(guild, user))
 	}
 	/// Kick, ban and timeout need the permission and a loaded member you outrank. A member
 	/// whose roles are not loaded is refused, since their rank is unknown here.
