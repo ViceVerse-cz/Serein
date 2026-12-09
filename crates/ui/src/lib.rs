@@ -4777,16 +4777,15 @@ impl MessagingUi {
                         }
                         // The text edit would cut a middle-click paste at the limit without a word,
                         // so text that can be attached goes the Ctrl+V way, as `message.txt`.
-                        // Elsewhere the edit keeps it where the click landed, cut as Ctrl+V cuts it.
+                        // Elsewhere the edit keeps it, normalized, where the click landed.
                         // Pasting is never allowed while editing, so the limit has the prefix room.
                         if paste_allowed
-                            && can_attach
-                            && state.freshness != Freshness::Unavailable
                             && let Some(text) = composer_text::take_oversized_middle_paste(
                                 ctx,
                                 composer_id,
                                 draft,
                                 max_content + model::message_options::PREFIX_ALLOWANCE,
+                                can_attach && state.freshness != Freshness::Unavailable,
                             )
                         {
                             self.request_paste(state, AttachmentPaste { target: composer_id, text: Some(text), image: None, selection: true });
@@ -7769,6 +7768,13 @@ mod composer_tests {
 				.iter()
 				.any(|command| matches!(command, Command::Send { .. } | Command::Edit { .. }))
 		);
+		// Attach-less pastes stay in the edit but still normalize CRLF, or CRs eat the limit.
+		state.drafts.insert(channel, String::new());
+		frame(&mut view, &mut state, middle("y\r\n".repeat(limit / 2)));
+		assert!(view.attachment_paste_requested.is_none());
+		let draft = &state.drafts[&channel];
+		assert_eq!(draft.matches("y\n").count(), limit / 2, "{draft:?}");
+		assert!(!draft.contains('\r'));
 	}
 
 	#[test]
