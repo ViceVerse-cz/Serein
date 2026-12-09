@@ -33,7 +33,10 @@ pub struct Timeline {
 	replace: bool,
 	preserve_deleted_messages: bool,
 	/// Nickname set while a page was loading; applied to that page's rows of `user`.
-	pending_nick: Option<(Id, Option<String>)>,
+	pending_nick: std::collections::BTreeMap<Id, Option<String>>,
+	/// Authoritative membership recorded while a page loads; applied over the
+	/// page rows so live clears are not undone by stale history.
+	pending_membership: std::collections::BTreeMap<Id, (Vec<Id>, Option<String>)>,
 }
 impl Timeline {
 	pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Message> {
@@ -75,8 +78,14 @@ impl Timeline {
 			.filter(|n| !n.is_empty())
 			.map(|n| n.chars().take(128).collect::<String>());
 		if self.loading {
-			// The in-flight page may still carry the old nickname.
-			self.pending_nick = Some((user, next_nick.clone()));
+			// The in-flight page may still carry the old nickname. Replacements
+			// always land; the cap only bounds distinct users.
+			if self.pending_nick.len() < 64 || self.pending_nick.contains_key(&user) {
+				self.pending_nick.insert(user, next_nick.clone());
+			}
+			if let Some((_, nick)) = self.pending_membership.get_mut(&user) {
+				nick.clone_from(&next_nick);
+			}
 		}
 		let mut any = false;
 		for message in self.messages.values_mut().flatten() {
@@ -101,6 +110,15 @@ impl Timeline {
 		any
 	}
 	pub fn apply_author_membership(&mut self, user: Id, roles: &[Id], nick: Option<&str>) -> bool {
+		if self.loading
+			&& (self.pending_membership.len() < 64 || self.pending_membership.contains_key(&user))
+		{
+			self.pending_membership
+				.insert(user, (roles.to_vec(), nick.map(str::to_owned)));
+			if self.pending_nick.len() < 64 || self.pending_nick.contains_key(&user) {
+				self.pending_nick.insert(user, nick.map(str::to_owned));
+			}
+		}
 		if user.0 == 0 {
 			return false;
 		}
@@ -226,7 +244,8 @@ impl Timeline {
 		self.changed.clear();
 		self.patches.clear();
 		self.patch_bytes = 0;
-		self.pending_nick = None;
+		self.pending_nick.clear();
+		self.pending_membership.clear();
 	}
 	pub fn begin_append(&mut self) {
 		self.retain_older = false;
@@ -235,7 +254,8 @@ impl Timeline {
 		self.changed.clear();
 		self.patches.clear();
 		self.patch_bytes = 0;
-		self.pending_nick = None;
+		self.pending_nick.clear();
+		self.pending_membership.clear();
 	}
 	pub fn cancel_page(&mut self) {
 		// Failure stops reconciliation, but preserves the window the user is reading.
@@ -244,7 +264,8 @@ impl Timeline {
 		self.changed.clear();
 		self.patches.clear();
 		self.patch_bytes = 0;
-		self.pending_nick = None;
+		self.pending_nick.clear();
+		self.pending_membership.clear();
 	}
 	fn remember(&mut self, id: Id) -> Result<(), &'static str> {
 		if self.loading {
@@ -393,7 +414,7 @@ impl Timeline {
 		older: bool,
 	) -> Result<(), &'static str> {
 		self.retain_older = older;
-		if let Some((user, nick)) = self.pending_nick.take() {
+		for (user, nick) in std::mem::take(&mut self.pending_nick) {
 			for item in items
 				.iter_mut()
 				.filter(|item| item.author.id == user && !item.author.webhook)
@@ -409,6 +430,15 @@ impl Timeline {
 					&previous.author_roles,
 					previous.author_nick.as_deref(),
 				);
+			}
+		}
+		for (user, (roles, nick)) in std::mem::take(&mut self.pending_membership) {
+			for item in items
+				.iter_mut()
+				.filter(|item| item.author.id == user && !item.author.webhook)
+			{
+				item.author_roles.clone_from(&roles);
+				item.author_nick.clone_from(&nick);
 			}
 		}
 		if self.replace {
