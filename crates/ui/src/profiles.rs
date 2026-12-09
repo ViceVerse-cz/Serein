@@ -3733,15 +3733,35 @@ fn biography(
 	}
 	let mut linked = ProfileSession::default();
 	let mut surface = crate::select::Surface::new(ui, "profile-bio");
-	let roles: &[model::permissions::Role] = match state.selected {
-		Some(channel) => crate::mentions::known_roles(state, channel),
-		None => &[],
+	// Scope resolution to a channel in the profile's guild when one is loaded, so
+	// guild bios resolve roles/users even when viewed from another guild or DM.
+	let guild = state
+		.profile
+		.as_ref()
+		.filter(|view| view.user == user)
+		.and_then(|view| view.guild);
+	let channel = guild
+		.and_then(|guild| {
+			state
+				.channels
+				.iter()
+				.find(|channel| channel.guild == Some(guild))
+				.map(|channel| channel.id)
+		})
+		.or(state.selected);
+	let source = channel.map(|channel| crate::mentions::MentionSource { state, channel });
+	let roles: &[model::permissions::Role] = match guild {
+		Some(guild) => state.guild_roles(guild).unwrap_or(&[]),
+		None => match channel {
+			Some(channel) => crate::mentions::known_roles(state, channel),
+			None => &[],
+		},
 	};
 	formatted.get(user, bio).show_references(
 		ui,
 		opening,
 		&[],
-		None,
+		source.as_ref(),
 		&mut linked,
 		(&[], &mut None, &state.guilds, roles),
 		(avatars, state.demo, &mut session.bio_revealed),

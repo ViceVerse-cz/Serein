@@ -1012,6 +1012,16 @@ impl MemberChunks {
 		}
 	}
 
+	pub(crate) fn set_member_roles(&mut self, user: Id, roles: &[Id]) {
+		for slot in self.chunks.values_mut().flatten().flatten() {
+			if let MemberSlot::Person(member) = slot
+				&& member.user.id == user
+			{
+				member.roles = roles.to_vec();
+			}
+		}
+	}
+
 	fn slot(&self, index: usize) -> Option<&MemberSlot> {
 		let start = (index / MEMBER_CHUNK) * MEMBER_CHUNK;
 		self.chunks.get(&start)?.get(index - start)?.as_ref()
