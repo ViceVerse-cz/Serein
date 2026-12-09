@@ -2151,9 +2151,8 @@ async fn run_stream_inner(
 								if encryption.is_some()||udp.is_none()||discovering{return Err("Unexpected stream session description");}
 								let offered=offered_snapshot.as_ref().ok_or("Missing stream codec offer")?;
 								let codec=if video.is_some() {
-									let candidate=stream_codec(data,offered,true);
-									if candidate.is_none() {tracing::warn!(requested=?data["video_codec"].as_str().and_then(Codec::from_name),retained=?send_codec,"Discord selected an unoffered outgoing stream codec; retaining the current codec");}
-									let (next,changed)=negotiated_sender_codec(send_codec,candidate);
+									let next=stream_codec(data,offered,true).ok_or("Discord selected an unoffered outgoing stream codec")?;
+									let (next,changed)=negotiated_sender_codec(send_codec,Some(next));
 									if changed && switch_send_codec(video.as_ref(),&mut send_codec,next,&mut awaiting_keyframe,&mut outgoing,&mut history,&mut outgoing_keyframe) {
 										av1_withdrawal_deadline=None;
 										metrics.video(Video::CodecSwitches,1);
