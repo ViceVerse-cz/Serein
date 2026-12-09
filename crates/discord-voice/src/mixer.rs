@@ -2,6 +2,8 @@
 use crate::{Frame, crypto::MAX_PARTICIPANTS, jitter::Jitter};
 use opus2::{Channels, Decoder};
 
+pub(crate) const DECODER_BUDGET_EXCEEDED: &str = "Voice decoder budget exceeded";
+
 struct Speaker {
 	user: u64,
 	ssrc: u32,
@@ -35,7 +37,7 @@ impl Mixer {
 		}
 		self.remove(user);
 		if self.speakers.len() >= MAX_PARTICIPANTS - 1 {
-			return Err("Voice decoder budget exceeded");
+			return Err(DECODER_BUDGET_EXCEEDED);
 		}
 		self.speakers.push(Speaker {
 			user,
