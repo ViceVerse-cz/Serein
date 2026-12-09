@@ -950,6 +950,8 @@ emoji-picker-show-insert-an-emoji = Chèn biểu tượng cảm xúc
 emoji-picker-show-reaction-add-reaction = Thêm phản ứng
 # Context: show
 emoji-picker-show-send-a-gif = Gửi ảnh GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Gửi một nhãn dán
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Chọn biểu tượng cảm xúc
 # Context: unicode_button_with

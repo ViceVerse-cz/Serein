@@ -940,6 +940,8 @@ emoji-picker-show-insert-an-emoji = Вставить эмодзи
 emoji-picker-show-reaction-add-reaction = Добавить реакцию
 # Context: show
 emoji-picker-show-send-a-gif = Отправить GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Отправить стикер
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Выбрать эмодзи
 # Context: unicode_button_with

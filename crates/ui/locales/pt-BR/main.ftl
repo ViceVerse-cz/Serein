@@ -939,6 +939,8 @@ emoji-picker-show-insert-an-emoji = Insira um emoji
 emoji-picker-show-reaction-add-reaction = Adicionar reação
 # Context: show
 emoji-picker-show-send-a-gif = Envie um GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Envie um adesivo
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Escolha emoji
 # Context: unicode_button_with
