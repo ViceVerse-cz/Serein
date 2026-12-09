@@ -137,7 +137,7 @@ pub enum Icon {
 
 impl Icon {
 	/// Canonical atlas cells; Forward reuses the mirrored Reply cell.
-	pub const ALL: [Icon; 111] = [
+	pub const ALL: [Icon; 112] = [
 		Icon::ChevronDown,
 		Icon::ChevronRight,
 		Icon::Gear,
