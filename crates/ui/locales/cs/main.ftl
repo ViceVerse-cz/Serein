@@ -2351,6 +2351,10 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Vypnuto, prot
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Plynulé rolování
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Posouvání prostředním tlačítkem
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Stiskněte kolečko myši a pohybem ukazatele posouvejte. Když je vypnuto, prostřední tlačítko v Linuxu vloží vybraný text, pokud ho nepoužívá žádná zkratka.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompaktní zprávy
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv bez avatarů, s menšími mezerami mezi zprávami a oddělovači.

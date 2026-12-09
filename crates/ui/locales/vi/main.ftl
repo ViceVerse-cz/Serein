@@ -2408,6 +2408,10 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Đã tắt v�
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Cuộn mượt mà
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Cuộn bằng nút giữa
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Nhấn con lăn chuột rồi di chuyển con trỏ để cuộn. Khi tắt, trên Linux nhấp chuột giữa sẽ dán văn bản đã chọn, trừ khi nút giữa được gán phím tắt.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Tin nhắn nhỏ gọn
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn không có hình đại diện, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.

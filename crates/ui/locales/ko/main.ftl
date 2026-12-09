@@ -2314,6 +2314,10 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = 외관 › �
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = 부드러운 스크롤
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 가운데 클릭 스크롤
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = 마우스 휠을 누른 채 포인터를 움직이면 스크롤합니다. 끄면 Linux에서 가운데 클릭으로 선택한 텍스트를 붙여 넣습니다. 가운데 버튼에 단축키를 지정한 경우는 제외합니다.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 아바타 없이 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.

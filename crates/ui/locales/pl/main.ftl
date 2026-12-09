@@ -2268,6 +2268,10 @@ reading-chat-reading-settings-scrolling-speed = Szybkość przewijania
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Płynne przewijanie
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Przewijanie środkowym przyciskiem
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Wciśnij kółko myszy i przesuwaj wskaźnik, aby przewijać. Gdy wyłączone, w Linuksie środkowy przycisk wkleja zaznaczony tekst, chyba że używa go jakiś skrót.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Zwięzły widok wiadomości
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Wyświetlaj nazwy obok wiadomości bez awatarów i ogranicz odstępy między wiadomościami oraz separatorami.

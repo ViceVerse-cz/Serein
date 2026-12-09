@@ -2341,6 +2341,10 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Deaktiviert, 
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Reibungsloses Scrollen
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Scrollen per Mittelklick
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Mausrad drücken und den Zeiger bewegen, um zu scrollen. Wenn aus, fügt ein Mittelklick unter Linux markierten Text ein, sofern keine Tastenkombination die mittlere Taste nutzt.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompakter Nachrichtenabstand
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Kleinere Abstände zwischen Nachrichtengruppen zeigen mehr Nachrichten auf dem Bildschirm.
