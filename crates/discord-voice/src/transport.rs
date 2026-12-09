@@ -35,6 +35,18 @@ type Socket = WebSocketStream<wreq::Upgraded>;
 /// Time a sole member gives the roster announcement before waiting for a peer.
 const PEER_GRACE: Duration = Duration::from_millis(500);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MediaSecurity {
+	Negotiating,
+	Dave,
+	StageTransportOnly,
+}
+impl MediaSecurity {
+	fn is_transport_only(self) -> bool {
+		self == Self::StageTransportOnly
+	}
+}
+
 fn negotiation_timeout(
 	hello: bool,
 	transport: bool,
@@ -461,6 +473,10 @@ async fn run_inner(
 		identity,
 	)?;
 	let mut encryption: Option<Encryption> = None;
+	let stage_allowed =
+		credentials.stage && credentials.guild.is_some() && credentials.peer.is_none();
+	let mut security = MediaSecurity::Negotiating;
+	let mut stage_participant_overflow = false;
 	// The roster message normally follows the session key within milliseconds; only after
 	// this grace does a sole member conclude nobody else is in the call.
 	let mut secured_at: Option<Instant> = None;
@@ -563,7 +579,12 @@ async fn run_inner(
 			waiting_announced = false;
 			capture_reset = true;
 			emit(Status::Latency(None)).map_err(|_| "Call interface closed")?;
-			emit(Status::Securing).map_err(|_| "Call interface closed")?;
+			emit(if security.is_transport_only() {
+				Status::Connecting
+			} else {
+				Status::Securing
+			})
+			.map_err(|_| "Call interface closed")?;
 			deadline = Some(Instant::now() + Duration::from_secs(30));
 			heartbeat_ms = None;
 			awaiting_ack = None;
@@ -587,7 +608,7 @@ async fn run_inner(
 				   changed=controls.changed()=>{ if changed.is_err(){return Ok(());} },
 				   _=video_tick.tick(), if !video.is_empty()=>{
 					   let generation=controls.borrow().camera;
-					   if !dave.ready || resuming || generation==0 || generation!=video.generation {video.clear();}
+					   if (!security.is_transport_only() && !dave.ready) || encryption.is_none() || resuming || generation==0 || generation!=video.generation {video.clear();}
 					   else if let Some(socket)=&udp {
 						   // Three packets per tick keep a 720p keyframe to a fraction of a second.
 						   for _ in 0..3 {
@@ -631,18 +652,20 @@ async fn run_inner(
 						   json_send(&mut ws,json!({"op":3,"d":{"t":heartbeat_nonce,"seq_ack":seq_ack}})).await?;
 						   awaiting_ack=Some((heartbeat_nonce,sent_at));heartbeat_at=now+Duration::from_millis(interval);
 					   }
-					   if secured_at.is_some_and(|at| now>=at+PEER_GRACE) && !discovering && !resuming && dave.should_wait_for_peer() {dave.enter_sole_member_waiting()?;}
-					   let enabled=dave.ready && encryption.is_some() && !discovering && !resuming;
-					   let waiting=dave.waiting && encryption.is_some() && !discovering && !resuming;
-					   if (!enabled && ready_announced) || (!waiting && waiting_announced) {ready_announced=false;waiting_announced=false;emit(Status::Securing).map_err(|_|"Call interface closed")?;}
+					   let transport_only=security.is_transport_only();
+					   if !transport_only && secured_at.is_some_and(|at| now>=at+PEER_GRACE) && !discovering && !resuming && dave.should_wait_for_peer() {dave.enter_sole_member_waiting()?;}
+					   let enabled=(transport_only || dave.ready) && encryption.is_some() && !discovering && !resuming;
+					   let waiting=!transport_only && dave.waiting && encryption.is_some() && !discovering && !resuming;
+					   if (!enabled && ready_announced) || (!waiting && waiting_announced) {ready_announced=false;waiting_announced=false;emit(if transport_only {Status::Connecting} else {Status::Securing}).map_err(|_|"Call interface closed")?;}
 					   if waiting && !waiting_announced {deadline=None;waiting_announced=true;emit(Status::WaitingForPeer).map_err(|_|"Call interface closed")?;}
 					   if !waiting {waiting_announced=false;}
 					   if enabled && !ready_announced {
 						   deadline=None;ready_announced=true;
-						   emit(Status::Ready{privacy_code:dave.session.voice_privacy_code().unwrap_or_default().into()}).map_err(|_|"Call interface closed")?;
+						   let privacy_code=(!transport_only).then(||dave.session.voice_privacy_code().unwrap_or_default().into());
+						   emit(Status::Ready{privacy_code}).map_err(|_|"Call interface closed")?;
 					   }
 					   if enabled && let Some(decoder)=&decoder {
-						   receive_video(&mut receivers,decoder,&mut dave,&mut metrics,None)?;
+						   receive_video(&mut receivers,decoder,(!transport_only).then_some(&mut dave),&mut metrics,None)?;
 					   }
 					   if enabled && let Some(crypto)=encryption.as_mut() && let Some(socket)=&udp {
 						   for (header,body) in receivers.nacks(ssrc,now.into_std()) {
@@ -711,8 +734,12 @@ async fn run_inner(
 							   video.announced=true;
 						   }
 						   let normalized=crate::video_sps::normalize(&frame.data)?;
-						   let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE camera encryption failed")?;
-						   video.packetize(&encrypted,frame.timestamp,encryption.as_mut().ok_or("Missing camera transport key")?)?;
+						   if transport_only {
+							   video.packetize(&normalized,frame.timestamp,encryption.as_mut().ok_or("Missing camera transport key")?)?;
+						   } else {
+							   let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE camera encryption failed")?;
+							   video.packetize(&encrypted,frame.timestamp,encryption.as_mut().ok_or("Missing camera transport key")?)?;
+						   }
 					   }
 					   // Preserve ordinary callback batches. Only a real stall (four packet
 					   // intervals) discards queued speech; mute/security gates always flush.
@@ -744,7 +771,11 @@ async fn run_inner(
 							   }
 							   soft_clip.apply(&mut stereo);
 							   let length=encoder.encode_float(&stereo,&mut encoded).map_err(|_|"Opus encoding failed")?;
-							   dave.session.encrypt_opus(&encoded[..length]).map_err(|_|"DAVE audio encryption failed")?.into_owned()
+							   if transport_only {
+								   encoded[..length].to_vec()
+							   } else {
+								   dave.session.encrypt_opus(&encoded[..length]).map_err(|_|"DAVE audio encryption failed")?.into_owned()
+							   }
 						   } else {silence-=1;davey::OPUS_SILENCE_PACKET.to_vec()};
 						   let mut header=[0;12];header[0]=0x80;header[1]=120;header[2..4].copy_from_slice(&sequence.to_be_bytes());header[4..8].copy_from_slice(&timestamp.to_be_bytes());header[8..12].copy_from_slice(&ssrc.to_be_bytes());
 						   let wire=encryption.as_mut().ok_or("Missing voice transport key")?.seal(&header,&data)?;
@@ -804,7 +835,9 @@ async fn run_inner(
 					   }
 					   let start = metrics.start();
 					   let Some(mut rtp)=crypto.open(&packet[..length]) else{metrics.video(Video::OpenFailed,1);continue;};
-					   if dave.ready && decoder.is_some() && let Some(sequence)=rtp.transport_sequence {
+					   let transport_only=security.is_transport_only();
+					   let media_ready=transport_only || dave.ready;
+					   if media_ready && decoder.is_some() && let Some(sequence)=rtp.transport_sequence {
 						   transport_feedback.receive(sequence,Instant::now().into_std());
 						   metrics.video(Video::TwccReceived,1);
 					   }
@@ -814,17 +847,22 @@ async fn run_inner(
 					   if rtp.payload_type==101 {
 						   metrics.video(Video::Packets,1);
 						   let Some(decoder)=&decoder else{continue;};
-						   if !dave.ready {metrics.video(Video::NotReady,1);continue;}
+						   if !media_ready {metrics.video(Video::NotReady,1);continue;}
 						   if receivers.has_source(rtp.ssrc) {receive_reports.receive(rtp.ssrc,rtp.sequence,rtp.timestamp,Instant::now().into_std());}
 						   let first=receivers.push(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload);
-						   receive_video(&mut receivers,decoder,&mut dave,&mut metrics,first)?;
+						   receive_video(&mut receivers,decoder,(!transport_only).then_some(&mut dave),&mut metrics,first)?;
 						   continue;
 					   }
 					   if rtp.payload_type!=120 {continue;}
 					   let (source,seq,frame)=(rtp.ssrc,rtp.sequence,rtp.payload);
 					   let Some(user)=mixer.user(source) else{continue;};
-					   if !dave.ready || !dave.contains(user) || controls.borrow().deafened {continue;}
-					   let Ok(opus)=dave.session.decrypt(user,davey::MediaType::AUDIO,&frame) else{continue;};
+					   if !media_ready || (!transport_only && !dave.contains(user)) || controls.borrow().deafened {continue;}
+					   let opus=if transport_only {
+						   frame
+					   } else {
+						   let Ok(opus)=dave.session.decrypt(user,davey::MediaType::AUDIO,&frame) else{continue;};
+						   opus
+					   };
 					   mixer.push(source,seq,opus);
 					   metrics.finish(crate::diagnostics::Stage::Receive, start);
 				   },
@@ -878,7 +916,15 @@ async fn run_inner(
 								   },
 								   4=>{
 									   if encryption.is_some() || udp.is_none() || discovering {return Err("Unexpected voice session description");}
-									   if data["mode"].as_str()!=Some(MODE) || data["dave_protocol_version"].as_u64()!=Some(1){return Err("Required DAVE version 1 encryption was not negotiated");}
+									   if data["mode"].as_str()!=Some(MODE){return Err(if stage_allowed {"Required voice transport encryption was not negotiated"} else {"Required DAVE version 1 encryption was not negotiated"});}
+									   security=match data["dave_protocol_version"].as_u64() {
+										   Some(1)=>{
+											   if stage_participant_overflow {return Err(client_core::voice::CALL_FULL);}
+											   MediaSecurity::Dave
+										   },
+										   Some(0) if stage_allowed=>MediaSecurity::StageTransportOnly,
+										   _=>return Err("Required DAVE version 1 encryption was not negotiated"),
+									   };
 									   let values=data["secret_key"].take();let values=values.as_array().ok_or("Missing voice transport key")?;
 									   if values.len()!=32{return Err("Invalid voice transport key");}
 									   let mut key=Zeroizing::new([0;32]);for (out,v) in key.iter_mut().zip(values){*out=v.as_u64().and_then(|v|u8::try_from(v).ok()).ok_or("Invalid voice transport key")?;}
@@ -887,20 +933,46 @@ async fn run_inner(
 									   json_send(&mut ws,json!({"op":5,"d":{"speaking":0,"delay":0,"ssrc":ssrc}})).await?;
 									   video.negotiated=h264_negotiated(data);
 									   if camera.is_some(){emit(Status::CameraAvailable(video.available())).map_err(|_|"Call interface closed")?;}
-									   send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;
+									   if !security.is_transport_only() {
+										   send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;
+									   }
 									   emit(Status::TransportReady).map_err(|_|"Call interface closed")?;
-									   emit(Status::Securing).map_err(|_|"Call interface closed")?;
+									   if !security.is_transport_only() {
+										   emit(Status::Securing).map_err(|_|"Call interface closed")?;
+									   }
 								   },
 								   5=>{
 									   let user=id(data,"user_id")?;
-									   if user!=credentials.user.0 && dave.contains(user) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;mixer.announce(user,value)?;}
+									   let allow_unlisted=security.is_transport_only() || (stage_allowed && stage_participant_overflow);
+									   if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;if value!=0 {mixer.announce(user,value)?;}}
 								   },
 								   11=>{
+									   if security.is_transport_only()
+										   || (stage_allowed
+											   && security==MediaSecurity::Negotiating
+											   && stage_participant_overflow)
+									   {
+										   continue;
+									   }
 									   let ids=data["user_ids"].as_array().ok_or("Missing voice participants")?;
-									   if ids.len()>crate::crypto::MAX_PARTICIPANTS {return Err("Voice channel exceeds the 64 participant limit");}
+									   if ids.len()>crate::crypto::MAX_PARTICIPANTS {
+										   if stage_allowed && security==MediaSecurity::Negotiating {
+											   stage_participant_overflow=true;
+											   continue;
+										   }
+										   return Err(client_core::voice::CALL_FULL);
+									   }
 									   let ids=ids.iter().map(|v|v.as_str().and_then(|v|v.parse::<u64>().ok()).filter(|v|*v!=0).ok_or("Malformed voice participant")).collect::<Result<Vec<_>,_>>()?;
 									   let was_ready=dave.ready;
-									   if dave.connect(&ids)? {
+									   let connected=match dave.connect(&ids) {
+										   Ok(changed)=>changed,
+										   Err(client_core::voice::CALL_FULL) if stage_allowed && security==MediaSecurity::Negotiating=>{
+											   stage_participant_overflow=true;
+											   continue;
+										   },
+										   Err(error)=>return Err(error),
+									   };
+									   if connected {
 										   if was_ready {
 											   dave.ready=true;
 										   } else {
@@ -913,9 +985,16 @@ async fn run_inner(
 								   },
 								   13=>{
 									   let user=id(data,"user_id")?;mixer.remove(user);receivers.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}
+									   if security.is_transport_only() {
+										   if user==credentials.user.0 {return Err("Discord removed this device from the call");}
+										   continue;
+									   }
 									   let was_group_member=dave.is_group_member(user);
 									   let was_ready=dave.ready;
 									   if dave.disconnect(user)? {
+										   if security==MediaSecurity::Negotiating {
+											   continue;
+										   }
 										   if dave.alone() {
 											   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);
 											   capture_reset=true;
@@ -938,6 +1017,7 @@ async fn run_inner(
 									   }
 								   },
 								   21=>{
+									   if security.is_transport_only() {return Err("Unexpected DAVE signaling in transport-only Stage session");}
 									   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);
 									   if number(data,"protocol_version")?!=1 {return Err("Discord requested a voice encryption downgrade; call stopped");}
 									   capture_reset=true;
@@ -959,8 +1039,12 @@ async fn run_inner(
 										   json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;
 									   }
 								   },
-								   22=>{restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);dave.execute(transition(data)?)?;},
+								   22=>{
+									   if security.is_transport_only() {return Err("Unexpected DAVE signaling in transport-only Stage session");}
+									   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);dave.execute(transition(data)?)?;
+								   },
 								   24=>{
+									   if security.is_transport_only() {return Err("Unexpected DAVE signaling in transport-only Stage session");}
 									   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);
 									   if number(data,"protocol_version")?!=1 {return Err("Unsupported DAVE protocol version; call stopped");}
 									   if number(data,"epoch")?==1 {capture_reset=true;dave.reinitialize()?;deadline=Some(Instant::now()+Duration::from_secs(30));send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;}
@@ -974,8 +1058,9 @@ async fn run_inner(
 								   },
 								   12=>{
 									   let user=id(data,"user_id")?;
-									   if user!=credentials.user.0 && dave.contains(user) {
-										   if let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()) {mixer.announce(user,value)?;}
+									   let allow_unlisted=security.is_transport_only() || (stage_allowed && stage_participant_overflow);
+									   if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {
+										   if let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {mixer.announce(user,value)?;}
 										   if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,user,data)?;}
 									   }
 								   },
@@ -984,6 +1069,7 @@ async fn run_inner(
 							   }
 						   },
 						   Message::Binary(bytes)=>{
+							   if security.is_transport_only() {return Err("Unexpected DAVE signaling in transport-only Stage session");}
 							   if bytes.len()<3 {return Err("Truncated DAVE signaling");}
 							   seq_ack=i64::from(u16::from_be_bytes([bytes[0],bytes[1]]));
 							   let opcode=bytes[2];let data=&bytes[3..];
@@ -1150,24 +1236,30 @@ const SINK_WANTS_INTERVAL: Duration = Duration::from_secs(5);
 const SINK_WANTS_STALLED_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Validate a complete picture before either immediate camera decoding or watched-video
-/// pacing. DAVE and prediction-chain gates apply before plaintext enters the bounded queue.
+/// pacing. DAVE (when negotiated) and prediction-chain gates apply before plaintext enters
+/// the bounded queue.
 fn decrypt_video(
 	receivers: &mut Receivers,
-	dave: &mut Dave,
+	dave: Option<&mut Dave>,
 	metrics: &mut crate::diagnostics::Metrics,
 	user: u64,
 	codec: Codec,
 	frame: Vec<u8>,
 ) -> Option<Encoded> {
-	if !dave.contains(user) {
-		metrics.video(Video::NotReady, 1);
-		return None;
-	}
 	let start = metrics.start();
-	let Ok(data) = dave.session.decrypt(user, davey::MediaType::VIDEO, &frame) else {
-		receivers.require_keyframe(user);
-		metrics.video(Video::DecryptFailed, 1);
-		return None;
+	let data = if let Some(dave) = dave {
+		if !dave.contains(user) {
+			metrics.video(Video::NotReady, 1);
+			return None;
+		}
+		let Ok(data) = dave.session.decrypt(user, davey::MediaType::VIDEO, &frame) else {
+			receivers.require_keyframe(user);
+			metrics.video(Video::DecryptFailed, 1);
+			return None;
+		};
+		data
+	} else {
+		frame
 	};
 	metrics.video(Video::EncodedBytes, data.len() as u64);
 	metrics.video(
@@ -1203,12 +1295,19 @@ fn decrypt_video(
 fn receive_video(
 	receivers: &mut Receivers,
 	decoder: &DecoderQueue,
-	dave: &mut Dave,
+	mut dave: Option<&mut Dave>,
 	metrics: &mut crate::diagnostics::Metrics,
 	mut first: Option<(u64, Vec<u8>)>,
 ) -> Result<(), &'static str> {
 	while let Some((user, frame)) = first.take().or_else(|| receivers.pop()) {
-		let Some(frame) = decrypt_video(receivers, dave, metrics, user, Codec::H264, frame) else {
+		let Some(frame) = decrypt_video(
+			receivers,
+			dave.as_deref_mut(),
+			metrics,
+			user,
+			Codec::H264,
+			frame,
+		) else {
 			continue;
 		};
 		if !offer(decoder, frame)? {
@@ -1223,14 +1322,14 @@ fn receive_stream_video(
 	receivers: &mut Receivers,
 	playout: &mut crate::video_playout::Playout,
 	sync: &mut crate::stream_sync::Sync,
-	dave: &mut Dave,
+	mut dave: Option<&mut Dave>,
 	metrics: &mut crate::diagnostics::Metrics,
 	mut first: Option<crate::video_receive::Received>,
 ) {
 	while let Some(received) = first.take().or_else(|| receivers.pop_timed()) {
 		let Some(frame) = decrypt_video(
 			receivers,
-			dave,
+			dave.as_deref_mut(),
 			metrics,
 			received.user,
 			received.codec,
@@ -1535,6 +1634,10 @@ async fn run_stream_inner(
 		identity,
 	)?;
 	let mut encryption: Option<Encryption> = None;
+	let stage_allowed =
+		credentials.stage && credentials.guild.is_some() && credentials.peer.is_none();
+	let mut security = MediaSecurity::Negotiating;
+	let mut stage_participant_overflow = false;
 	let mut secured_at: Option<Instant> = None;
 	let mut udp: Option<UdpSocket> = None;
 	let mut next_udp_ping = Instant::now();
@@ -1577,10 +1680,11 @@ async fn run_stream_inner(
 	loop {
 		// A transition must discard the rest of an access unit encrypted with the old
 		// epoch before any further packet is sent, including between paced batches.
+		let transport_only = security.is_transport_only();
+		let dave_ready =
+			transport_only || (dave.ready && !dave.transitioning() && dave.session.is_ready());
 		if !announced
-			|| !dave.ready
-			|| dave.transitioning()
-			|| !dave.session.is_ready()
+			|| !dave_ready
 			|| video
 				.as_ref()
 				.is_none_or(|video| !video.ready.load(Ordering::Acquire))
@@ -1589,7 +1693,7 @@ async fn run_stream_inner(
 			history.clear();
 			outgoing_keyframe = false;
 		}
-		if !announced || !dave.ready || dave.transitioning() || !dave.session.is_ready() {
+		if !announced || !dave_ready {
 			mixer.clear();
 			sync.clear();
 			if playout.clear() {
@@ -1630,7 +1734,10 @@ async fn run_stream_inner(
 				}
 				metrics.finish(crate::diagnostics::Stage::VideoSend,start);
 				if outgoing.is_empty() && outgoing_keyframe {
-					if awaiting_keyframe {emit(Status::Ready{privacy_code:dave.session.voice_privacy_code().unwrap_or_default().into()}).map_err(|_|"Stream interface closed")?;}
+					if awaiting_keyframe {
+						let privacy_code = (!security.is_transport_only()).then(|| dave.session.voice_privacy_code().unwrap_or_default().into());
+						emit(Status::Ready{privacy_code}).map_err(|_|"Stream interface closed")?;
+					}
 					awaiting_keyframe=false;
 				}
 			},
@@ -1638,14 +1745,16 @@ async fn run_stream_inner(
 				Some(deadline)=>tokio::time::sleep_until(Instant::from_std(deadline)).await,
 				None=>std::future::pending().await,
 			}}=>{
-				if !announced || !dave.ready || dave.transitioning() || encryption.is_none() {
+				let transport_only=security.is_transport_only();
+				if !announced || (!transport_only && (!dave.ready || dave.transitioning())) || encryption.is_none() {
 					if playout.clear() {receivers.require_all_keyframes();}
 					continue;
 				}
 				match playout.pop_timed(std::time::Instant::now()) {
-					Ok(Some((frame,presentation)))=>{
+					Ok(Some((frame,presentation))) => {
 						let user=frame.user;
-						if !dave.contains(user) {playout.clear();continue;}
+						if !transport_only && !dave.contains(user) {playout.clear();continue;}
+						if !receivers.has_user(user) {playout.remove(user);continue;}
 						if let Some(decoder)=&decoder && !crate::video_receive::offer_timed(decoder,frame,presentation)? {
 							playout.clear();receivers.require_keyframe(user);metrics.video(Video::QueueFull,1);
 						}
@@ -1676,14 +1785,15 @@ async fn run_stream_inner(
 					json_send(&mut ws,json!({"op":3,"d":{"t":heartbeat_nonce,"seq_ack":seq_ack}})).await?;
 					awaiting_ack=Some(heartbeat_nonce); heartbeat_at=now+Duration::from_millis(interval);
 				}
-				if secured_at.is_some_and(|at| now>=at+PEER_GRACE) && !discovering && dave.should_wait_for_peer() {dave.enter_sole_member_waiting()?;}
-				let waiting=dave.waiting && !dave.transitioning() && encryption.is_some() && !discovering;
+				let transport_only=security.is_transport_only();
+				if !transport_only && secured_at.is_some_and(|at| now>=at+PEER_GRACE) && !discovering && dave.should_wait_for_peer() {dave.enter_sole_member_waiting()?;}
+				let waiting=!transport_only && dave.waiting && !dave.transitioning() && encryption.is_some() && !discovering;
 				if waiting {deadline=None;}
 				if waiting!=waiting_announced {
 					emit(if waiting {Status::WaitingForPeer} else {Status::Securing}).map_err(|_|"Stream interface closed")?;
 					waiting_announced=waiting;
 				}
-				let secure=dave.ready&&dave.session.is_ready()&&!dave.transitioning()&&encryption.is_some()&&!discovering;
+				let secure=(transport_only || (dave.ready && dave.session.is_ready() && !dave.transitioning())) && encryption.is_some() && !discovering;
 				// A rekey can begin after initial readiness cleared the allocation deadline.
 				if !secure && !waiting {deadline.get_or_insert(now+Duration::from_secs(30));}
 				if secure && let Some(video)=&video && let Some(target)=rate.tick(now) {
@@ -1701,11 +1811,12 @@ async fn run_stream_inner(
 						json_send(&mut ws,json!({"op":15,"d":{"any":100}})).await?;
 						metrics.signal(Signal::SinkWantsSent,1);
 						next_sink_wants=now+SINK_WANTS_INTERVAL;
-						emit(Status::Ready{privacy_code:dave.session.voice_privacy_code().unwrap_or_default().into()}).map_err(|_|"Stream interface closed")?;
+						let privacy_code=(!transport_only).then(||dave.session.voice_privacy_code().unwrap_or_default().into());
+						emit(Status::Ready{privacy_code}).map_err(|_|"Stream interface closed")?;
 					}
 					announced=true; deadline=None;
 				}
-				if !secure && announced {announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);emit(Status::Securing).map_err(|_|"Stream interface closed")?;}
+				if !secure && announced {announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);emit(if transport_only {Status::Connecting} else {Status::Securing}).map_err(|_|"Stream interface closed")?;}
 				metrics.stream_state([
 					encryption.is_some() && !discovering, dave.ready, dave.session.is_ready(),
 					dave.transitioning(), waiting, announced,
@@ -1731,11 +1842,11 @@ async fn run_stream_inner(
 					} else {mixer.clear();sync.clear();}
 				}
 				if !secure { sync.clear(); }
-				sync.retain(|user,source,rate| dave.contains(user) && if rate==48_000 {
+				sync.retain(|user,source,rate| (transport_only || dave.contains(user)) && if rate==48_000 {
 					mixer.user(source)==Some(user)
 				} else { receivers.owner(source)==Some(user) });
 				if secure && decoder.is_some() {
-					receive_stream_video(&mut receivers,&mut playout,&mut sync,&mut dave,&mut metrics,None);
+					receive_stream_video(&mut receivers,&mut playout,&mut sync,(!transport_only).then_some(&mut dave),&mut metrics,None);
 				} else if playout.clear() { receivers.require_all_keyframes(); }
 				let [decoded,concealed,errors,rebufferings,up,down,buffer,target]=mixer.take_stats();
 				metrics.stream_audio([decoded,concealed,errors,rebufferings,up,down,buffer,target,0,0]);
@@ -1809,7 +1920,11 @@ async fn run_stream_inner(
 					}
 					let start=metrics.start();
 					let length=shared.encoder.encode_float(&frame,&mut audio_encoded).map_err(|_|"Stream audio encoding failed")?;
-					let data=dave.session.encrypt_opus(&audio_encoded[..length]).map_err(|_|"DAVE stream audio encryption failed")?.into_owned();
+					let data=if transport_only {
+						audio_encoded[..length].to_vec()
+					} else {
+						dave.session.encrypt_opus(&audio_encoded[..length]).map_err(|_|"DAVE stream audio encryption failed")?.into_owned()
+					};
 					let mut header=[0;12];header[0]=0x80;header[1]=120;header[2..4].copy_from_slice(&audio_sequence.to_be_bytes());header[4..8].copy_from_slice(&audio_timestamp.to_be_bytes());header[8..12].copy_from_slice(&audio_ssrc.to_be_bytes());
 					let crypto=encryption.as_mut().ok_or("Missing stream transport key")?;
 					let socket=udp.as_ref().ok_or("Missing stream UDP socket")?;
@@ -1823,7 +1938,8 @@ async fn run_stream_inner(
 			frame=async {match video.as_mut() {Some(video)=>video.frames.recv().await,None=>std::future::pending().await}}, if outgoing.is_empty()=>{
 				let Some(frame)=frame else {return Ok(());};
 				if frame.data.len()>2*1024*1024 {return Err("Encoded stream frame exceeds the sharing limit");}
-				let secure=announced&&dave.ready&&dave.session.is_ready()&&!dave.transitioning()&&encryption.is_some()&&!discovering&&video.as_ref().is_some_and(|video|video.ready.load(Ordering::Acquire));
+				let transport_only=security.is_transport_only();
+				let secure=announced && (transport_only || (dave.ready && dave.session.is_ready() && !dave.transitioning())) && encryption.is_some() && !discovering && video.as_ref().is_some_and(|video|video.ready.load(Ordering::Acquire));
 				if !secure {awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);continue;}
 				if let Some(video)=&mut video && let Some(settings)=frame.settings && settings!=video.settings {
 					// Keep the same socket, RTP clock and encryption session. Only a keyframe can
@@ -1839,8 +1955,12 @@ async fn run_stream_inner(
 				if awaiting_keyframe && !frame.keyframe {continue;}
 				let start=metrics.start();
 				let normalized=crate::video_sps::normalize(&frame.data)?;
-				let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE H264 encryption failed")?;
-				let packets=crate::video::packetize(&encrypted,&mut sequence,frame.timestamp,video_ssrc)?;
+				let packets=if transport_only {
+					crate::video::packetize(&normalized,&mut sequence,frame.timestamp,video_ssrc)?
+				} else {
+					let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE H264 encryption failed")?;
+					crate::video::packetize(&encrypted,&mut sequence,frame.timestamp,video_ssrc)?
+				};
 				outgoing.queue(packets,Instant::now());
 				outgoing_keyframe=frame.keyframe;
 				metrics.finish(crate::diagnostics::Stage::VideoSend,start);
@@ -1856,8 +1976,9 @@ async fn run_stream_inner(
 				}
 				if length>MAX_PACKET {continue;}
 				let Some(crypto)=&encryption else {continue;};
+				let transport_only=security.is_transport_only();
 				if let Some(video)=&video && let Some(feedback)=crypto.feedback(&packet[..length],video_ssrc) {
-					if announced && dave.ready && !dave.transitioning() && video.ready.load(Ordering::Acquire) {
+					if announced && (transport_only || (dave.ready && !dave.transitioning())) && video.ready.load(Ordering::Acquire) {
 						let now=Instant::now();
 						rate.observe(feedback.loss,feedback.bitrate);
 						let missing=if rtx_ssrc!=0 {history.request(&feedback.nacks,now)} else {!feedback.nacks.is_empty()};
@@ -1874,8 +1995,8 @@ async fn run_stream_inner(
 					continue;
 				}
 				let Some(rtp)=crypto.open(&packet[..length]) else {metrics.video(Video::OpenFailed,1);continue;};
-				if !dave.ready {if rtp.payload_type!=120 {metrics.video(Video::NotReady,1);}continue;}
-				if video.is_none() && announced && !dave.transitioning() {
+				if !transport_only && !dave.ready {if rtp.payload_type!=120 {metrics.video(Video::NotReady,1);}continue;}
+				if video.is_none() && announced && (transport_only || !dave.transitioning()) {
 					if let Some(sequence)=rtp.transport_sequence {
 						transport_feedback.receive(sequence,received_at);
 						metrics.video(Video::TwccReceived,1);
@@ -1891,9 +2012,14 @@ async fn run_stream_inner(
 				if rtp.payload_type==120 {
 					if audio.is_none() {continue;}
 					let Some(user)=mixer.user(rtp.ssrc) else {continue;};
-					if !dave.contains(user) {continue;}
+					if !transport_only && !dave.contains(user) {continue;}
 					let start=metrics.start();
-					let Ok(opus)=dave.session.decrypt(user,davey::MediaType::AUDIO,&rtp.payload) else {metrics.poll(false,1,false,0);continue;};
+					let opus=if transport_only {
+						rtp.payload
+					} else {
+						let Ok(opus)=dave.session.decrypt(user,davey::MediaType::AUDIO,&rtp.payload) else {metrics.poll(false,1,false,0);continue;};
+						opus
+					};
 					metrics.finish(crate::diagnostics::Stage::Receive,start);
 					mixer.push(rtp.ssrc,rtp.sequence,rtp.timestamp,opus,&mut sync,Instant::now().into_std());
 					continue;
@@ -1903,7 +2029,7 @@ async fn run_stream_inner(
 				if let Some(user)=changed {playout.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}}
 				if video.is_none() && receivers.has_source(rtp.ssrc) {receive_reports.receive(rtp.ssrc,rtp.sequence,rtp.timestamp,Instant::now().into_std());}
 				let first=receivers.push_timed(rtp.ssrc,rtp.sequence,rtp.timestamp,rtp.marker,&rtp.payload);
-				receive_stream_video(&mut receivers,&mut playout,&mut sync,&mut dave,&mut metrics,first);
+				receive_stream_video(&mut receivers,&mut playout,&mut sync,(!transport_only).then_some(&mut dave),&mut metrics,first);
 			},
 			event=ws.next()=>{
 				let Some(Ok(event))=event else {return Err("Discord stream socket failed");};
@@ -1944,11 +2070,26 @@ async fn run_stream_inner(
 							4=>{
 								if encryption.is_some()||udp.is_none()||discovering{return Err("Unexpected stream session description");}
 								let codec=stream_codec(data,hevc,av1).ok_or("Discord selected an unavailable stream codec")?;
-								if data["mode"].as_str()!=Some(MODE)||data["dave_protocol_version"].as_u64()!=Some(1){return Err("Discord did not negotiate encrypted stream media");}
+								if data["mode"].as_str()!=Some(MODE){return Err("Discord did not negotiate encrypted stream media");}
+								security=match data["dave_protocol_version"].as_u64() {
+									Some(1)=>{
+										if stage_participant_overflow {return Err("Too many stream participants");}
+										MediaSecurity::Dave
+									},
+									Some(0) if stage_allowed=>MediaSecurity::StageTransportOnly,
+									_=>return Err("Discord did not negotiate encrypted stream media"),
+								};
 								metrics.video(match codec {Codec::H265=>Video::SessionH265,Codec::Av1=>Video::SessionAv1,Codec::H264=>Video::SessionH264},1);
 								let values=data["secret_key"].take();let values=values.as_array().ok_or("Missing stream transport key")?;if values.len()!=32{return Err("Invalid stream transport key");}
 								let mut key=Zeroizing::new([0;32]);for(out,value)in key.iter_mut().zip(values){*out=value.as_u64().and_then(|value|u8::try_from(value).ok()).ok_or("Invalid stream transport key")?;}
-								encryption=Some(Encryption::new(&key));secured_at=Some(Instant::now());send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;metrics.signal(Signal::KeyPackageSent,1);emit(Status::TransportReady).map_err(|_|"Stream interface closed")?;emit(Status::Securing).map_err(|_|"Stream interface closed")?;
+								encryption=Some(Encryption::new(&key));secured_at=Some(Instant::now());
+								if !security.is_transport_only() {
+									send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;metrics.signal(Signal::KeyPackageSent,1);
+								}
+								emit(Status::TransportReady).map_err(|_|"Stream interface closed")?;
+								if !security.is_transport_only() {
+									emit(Status::Securing).map_err(|_|"Stream interface closed")?;
+								}
 							},
 							14=>{
 								if encryption.is_none() {return Err("Stream codec update preceded session description");}
@@ -1957,26 +2098,81 @@ async fn run_stream_inner(
 									metrics.video(match codec {Codec::H265=>Video::SessionH265,Codec::Av1=>Video::SessionAv1,Codec::H264=>Video::SessionH264},1);
 								}
 							},
-							11=>{let ids=data["user_ids"].as_array().ok_or("Missing stream participants")?;if ids.len()>crate::crypto::MAX_PARTICIPANTS{return Err("Too many stream participants");}let ids=ids.iter().map(|value|value.as_str().and_then(|value|value.parse().ok()).filter(|id|*id!=0).ok_or("Malformed stream participant")).collect::<Result<Vec<_>,_>>()?;let was_ready=dave.ready;if dave.connect(&ids)?{if was_ready{dave.ready=true;}else{deadline=Some(Instant::now()+Duration::from_secs(90));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}}},
-							5=>{let user=id(data,"user_id")?;if user!=credentials.user.0 && audio.is_some() && dave.contains(user) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid stream SSRC")?;mixer.announce(user,value)?;}},
+							11=>{
+								if security.is_transport_only()
+									|| (stage_allowed
+										&& security==MediaSecurity::Negotiating
+										&& stage_participant_overflow)
+								{
+									continue;
+								}
+								let ids=data["user_ids"].as_array().ok_or("Missing stream participants")?;
+								if ids.len()>crate::crypto::MAX_PARTICIPANTS {
+									if stage_allowed && security==MediaSecurity::Negotiating {
+										stage_participant_overflow=true;
+										continue;
+									}
+									return Err("Too many stream participants");
+								}
+								let ids=ids.iter().map(|value|value.as_str().and_then(|value|value.parse().ok()).filter(|id|*id!=0).ok_or("Malformed stream participant")).collect::<Result<Vec<_>,_>>()?;
+								let was_ready=dave.ready;
+								let connected=match dave.connect(&ids) {
+									Ok(changed)=>changed,
+									Err(client_core::voice::CALL_FULL) if stage_allowed && security==MediaSecurity::Negotiating=>{
+										stage_participant_overflow=true;
+										continue;
+									},
+									Err(error)=>return Err(error),
+								};
+								if connected{if was_ready{dave.ready=true;}else{deadline=Some(Instant::now()+Duration::from_secs(90));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}}
+							},
+							5=>{let user=id(data,"user_id")?;let allow_unlisted=security.is_transport_only() || (stage_allowed && stage_participant_overflow);if user!=credentials.user.0 && audio.is_some() && (allow_unlisted || dave.contains(user)) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid stream SSRC")?;if value!=0 {mixer.announce(user,value)?;}}},
 							12=>{
 								let user=id(data,"user_id")?;
-								if user!=credentials.user.0 && dave.contains(user) {
-									if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,user,data)?;}
+								let allow_unlisted=security.is_transport_only() || (stage_allowed && stage_participant_overflow);
+								if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {
+									if let Some(decoder) = decoder.as_ref() {
+										announce_video(&mut receivers,decoder,user,data)?;
+										if !receivers.has_user(user) {playout.remove(user);}
+									}
 									if audio.is_some() && let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {mixer.announce(user,value)?;}
 								}
 							},
-							13=>{let user=id(data,"user_id")?;receivers.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}mixer.remove(user);let was_group_member=dave.is_group_member(user);let was_ready=dave.ready;if dave.disconnect(user)?{if dave.alone(){announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);dave.enter_sole_member_waiting()?;deadline=None;}else if was_group_member{deadline=Some(Instant::now()+Duration::from_secs(30));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}else if was_ready{dave.ready=true;deadline=None;}}},
-							21=>{if number(data,"protocol_version")?!=1{return Err("Discord requested a stream encryption downgrade");}announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);let id=transition(data)?;dave.prepare_protocol(id);if id==0{if dave.session.is_ready(){dave.execute(0)?;}else if dave.alone(){dave.enter_sole_member_waiting()?;deadline=None;}else{dave.pending_protocol=None;dave.ready=false;}}else{json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;}},
-							22=>{dave.execute(transition(data)?)?;},
-							24=>{if number(data,"protocol_version")?!=1{return Err("Unsupported stream DAVE version");}
-							if number(data,"epoch")?==1{announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);dave.reinitialize()?;send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;}},
+							13=>{
+								let user=id(data,"user_id")?;receivers.remove(user);playout.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}mixer.remove(user);
+								if security.is_transport_only() {
+									if user==credentials.user.0 {return Err("Discord removed this device from the call");}
+									continue;
+								}
+								let was_group_member=dave.is_group_member(user);let was_ready=dave.ready;
+								if dave.disconnect(user)? {
+									if security==MediaSecurity::Negotiating {continue;}
+									if dave.alone(){announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);dave.enter_sole_member_waiting()?;deadline=None;}else if was_group_member{deadline=Some(Instant::now()+Duration::from_secs(30));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}else if was_ready{dave.ready=true;deadline=None;}
+								}
+							},
+							21=>{
+								if security.is_transport_only() {return Err("Unexpected stream DAVE signaling in transport-only Stage session");}
+								if number(data,"protocol_version")?!=1{return Err("Discord requested a stream encryption downgrade");}announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);let id=transition(data)?;dave.prepare_protocol(id);if id==0{if dave.session.is_ready(){dave.execute(0)?;}else if dave.alone(){dave.enter_sole_member_waiting()?;deadline=None;}else{dave.pending_protocol=None;dave.ready=false;}}else{json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;}
+							},
+							22=>{
+								if security.is_transport_only() {return Err("Unexpected stream DAVE signaling in transport-only Stage session");}
+								dave.execute(transition(data)?)?;
+							},
+							24=>{
+								if security.is_transport_only() {return Err("Unexpected stream DAVE signaling in transport-only Stage session");}
+								if number(data,"protocol_version")?!=1{return Err("Unsupported stream DAVE version");}
+								if number(data,"epoch")?==1{announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);dave.reinitialize()?;send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;}
+							},
 							// Watching a stream receives signaling the sender never does; unknown
 							// opcodes are ignored under the bounded rate above, never fatal.
 							_=>{},
 						}
 					},
-					Message::Binary(bytes)=>{if bytes.len()<3{return Err("Truncated stream DAVE signaling");}seq_ack=i64::from(u16::from_be_bytes([bytes[0],bytes[1]]));metrics.signal(Signal::Binary,1);metrics.signal(match bytes[2]{25=>Signal::ExternalSender,27=>Signal::Proposals,29|30=>Signal::Commit,_=>Signal::Other},1);match bytes[2]{25=>dave.session.set_external_sender(&bytes[3..]).map_err(|_|"Stream DAVE external sender validation failed")?,27=>if let Some(response)=dave.proposals(&bytes[3..])?{send(&mut ws,Message::Binary(response.into())).await?;},29|30=>{announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);match dave.group_changed(bytes[2],&bytes[3..]){Ok(id)=>if id!=0{json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;metrics.signal(Signal::TransitionReadySent,1);},Err(_)=>{if bytes.len()<5{return Err("Truncated stream DAVE transition");}let id=u16::from_be_bytes([bytes[3],bytes[4]]);json_send(&mut ws,json!({"op":31,"d":{"transition_id":id}})).await?;dave.reset()?;send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;metrics.signal(Signal::KeyPackageSent,1);}}},_=>return Err("Unsupported stream DAVE opcode")}},
+					Message::Binary(bytes)=>{
+						if security.is_transport_only() {return Err("Unexpected stream DAVE signaling in transport-only Stage session");}
+						if bytes.len()<3 {return Err("Truncated stream DAVE signaling");}
+						seq_ack=i64::from(u16::from_be_bytes([bytes[0],bytes[1]]));metrics.signal(Signal::Binary,1);metrics.signal(match bytes[2]{25=>Signal::ExternalSender,27=>Signal::Proposals,29|30=>Signal::Commit,_=>Signal::Other},1);match bytes[2]{25=>dave.session.set_external_sender(&bytes[3..]).map_err(|_|"Stream DAVE external sender validation failed")?,27=>if let Some(response)=dave.proposals(&bytes[3..])?{send(&mut ws,Message::Binary(response.into())).await?;},29|30=>{announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);match dave.group_changed(bytes[2],&bytes[3..]){Ok(id)=>if id!=0{json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;metrics.signal(Signal::TransitionReadySent,1);},Err(_)=>{if bytes.len()<5{return Err("Truncated stream DAVE transition");}let id=u16::from_be_bytes([bytes[3],bytes[4]]);json_send(&mut ws,json!({"op":31,"d":{"transition_id":id}})).await?;dave.reset()?;send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;metrics.signal(Signal::KeyPackageSent,1);}}},_=>return Err("Unsupported stream DAVE opcode")}
+					},
 					Message::Ping(data)=>send(&mut ws,Message::Pong(data)).await?, Message::Close(_)=>return Err("Discord stream connection closed"), _=>{}
 				}
 			}
@@ -2360,7 +2556,7 @@ mod tests {
 			&mut receivers,
 			&mut playout,
 			&mut sync,
-			&mut bob,
+			Some(&mut bob),
 			&mut metrics,
 			Some(received),
 		);
@@ -2455,7 +2651,7 @@ mod tests {
 			&mut receivers,
 			&mut playout,
 			&mut sync,
-			&mut bob,
+			Some(&mut bob),
 			&mut metrics,
 			Some(received),
 		);
@@ -2981,15 +3177,19 @@ mod tests {
 	}
 	#[tokio::test]
 	async fn local_voice_websocket_udp_dave_and_opus_exchange() {
-		local_voice_exchange(false, 4014).await;
+		local_voice_exchange(false, false, 4014).await;
 	}
 	#[tokio::test]
 	async fn local_guild_voice_waiting_mixed_audio_and_resume() {
 		for code in [4014, 4021] {
-			local_voice_exchange(true, code).await;
+			local_voice_exchange(true, false, code).await;
 		}
 	}
-	async fn local_voice_exchange(guild: bool, terminal_code: u16) {
+	#[tokio::test]
+	async fn local_stage_voice_negotiating_dave_v1_completes_e2ee() {
+		local_voice_exchange(true, true, 4014).await;
+	}
+	async fn local_voice_exchange(guild: bool, stage: bool, terminal_code: u16) {
 		use client_core::voice::Secret;
 		use model::Id;
 		use tokio::net::TcpListener;
@@ -3339,6 +3539,7 @@ mod tests {
 			user: Id(1),
 			peer: (!guild).then_some(Id(2)),
 			guild: guild.then_some(Id(30)),
+			stage,
 			session: Secret::new("synthetic-session".into()).unwrap(),
 			token: Secret::new("synthetic-token".into()).unwrap(),
 			endpoint: "not-used-in-test".into(),
@@ -3403,7 +3604,8 @@ mod tests {
 			loop {
 				tokio::select! {
 					status = status_rx.recv() => match status.unwrap() {
-						Status::Ready { .. } => {
+						Status::Ready { privacy_code } => {
+							assert!(privacy_code.is_some());
 							ready += 1;
 							if ready == 2 {
 								// Discard first-session playback before allowing the peer's new frame.
@@ -3612,6 +3814,7 @@ mod tests {
 			user: Id(1),
 			peer: Some(Id(2)),
 			guild: None,
+			stage: false,
 			session: Secret::new("synthetic-session".into()).unwrap(),
 			token: Secret::new("synthetic-token".into()).unwrap(),
 			endpoint: "not-used-in-test".into(),
@@ -3663,6 +3866,534 @@ mod tests {
 		let res = task.await.unwrap();
 		assert!(res.is_ok());
 		server.await.unwrap();
+	}
+
+	#[tokio::test]
+	async fn local_stage_voice_transport_encryption_without_dave_exchanges_audio_and_resumes() {
+		use client_core::voice::Secret;
+		use model::Id;
+		use tokio::net::TcpListener;
+		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let address = listener.local_addr().unwrap();
+		let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+		let port = udp.local_addr().unwrap().port();
+		let (captured_tx, mut captured_rx) = tokio::sync::oneshot::channel();
+		let (fenced_tx, mut fenced_rx) = tokio::sync::oneshot::channel();
+		let (heard_tx, heard_rx) = tokio::sync::oneshot::channel();
+		let (resumed_tx, resumed_rx) = tokio::sync::oneshot::channel();
+		let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+		let server = tokio::spawn(async move {
+			let (tcp, _) = listener.accept().await.unwrap();
+			let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+			let identify: Value =
+				serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+			assert_eq!(identify["op"], 0);
+			assert_eq!(identify["d"]["max_dave_protocol_version"], 1);
+			ws.send(Message::Text(
+				json!({"op":8,"d":{"heartbeat_interval":5000}})
+					.to_string()
+					.into(),
+			))
+			.await
+			.unwrap();
+			ws.send(Message::Text(
+				json!({"op":2,"d":{"ssrc":42,"ip":"127.0.0.1","port":port,"modes":[MODE]}})
+					.to_string()
+					.into(),
+			))
+			.await
+			.unwrap();
+			let mut probe = [0; 4096];
+			let (n, client) = udp.recv_from(&mut probe).await.unwrap();
+			assert_eq!(n, 74);
+			probe[..4].copy_from_slice(&[0, 2, 0, 70]);
+			probe[8..17].copy_from_slice(b"127.0.0.1");
+			probe[72..74].copy_from_slice(&client.port().to_be_bytes());
+			udp.send_to(&probe[..74], client).await.unwrap();
+			loop {
+				let event: Value =
+					serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap())
+						.unwrap();
+				if event["op"] == 3 {
+					ws.send(Message::Text(
+						json!({"op":6,"d":{"t":event["d"]["t"]}}).to_string().into(),
+					))
+					.await
+					.unwrap();
+					continue;
+				}
+				if event["op"] == 12 {
+					continue;
+				}
+				assert_eq!(event["op"], 1);
+				break;
+			}
+			// Large Stage audience announced before Session Description must not trip the 64-user DAVE cap.
+			// Pre-Op-4 peer departure leaving client alone must not crash before Op 4 selects transport-only.
+			for msg in [
+				json!({"op":11,"d":{"user_ids":["200"]}}),
+				json!({"op":13,"d":{"user_id":"200"}}),
+			] {
+				ws.send(Message::Text(msg.to_string().into()))
+					.await
+					.unwrap();
+			}
+			let audience: Vec<String> = (1..=80).map(|id| id.to_string()).collect();
+			ws.send(Message::Text(
+				json!({"op":11,"seq":1,"d":{"user_ids":audience}})
+					.to_string()
+					.into(),
+			))
+			.await
+			.unwrap();
+			// Speaker SSRC announced before Op 4 after >64 Stage audience overflow must be preserved.
+			ws.send(Message::Text(
+				json!({"op":5,"d":{"user_id":"2","ssrc":43,"speaking":1}})
+					.to_string()
+					.into(),
+			))
+			.await
+			.unwrap();
+			ws.send(Message::Text(
+				json!({"op":4,"seq":2,"d":{"mode":MODE,"secret_key":vec![7;32],"dave_protocol_version":0}})
+					.to_string()
+					.into(),
+			))
+			.await
+			.unwrap();
+			let more_audience: Vec<String> = (1..=90).map(|id| id.to_string()).collect();
+			ws.send(Message::Text(
+				json!({"op":11,"seq":3,"d":{"user_ids":more_audience}})
+					.to_string()
+					.into(),
+			))
+			.await
+			.unwrap();
+			// Fence signaling with a Ping so any erroneously sent Op 26 KeyPackage arrives first.
+			ws.send(Message::Ping(b"no-dave".to_vec().into()))
+				.await
+				.unwrap();
+			let mut audio_announced = false;
+			loop {
+				match ws.next().await.unwrap().unwrap() {
+					Message::Binary(_) => {
+						panic!("Stage transport-only session must not send Op 26 KeyPackage")
+					}
+					Message::Pong(data) if data.as_ref() == b"no-dave" => break,
+					Message::Text(text) => {
+						let value: Value = serde_json::from_str(&text).unwrap();
+						if value["op"] == 5 {
+							assert_eq!(value["d"]["speaking"], 0);
+							assert_eq!(value["d"]["ssrc"], 42);
+							audio_announced = true;
+						} else if value["op"] == 3 {
+							ws.send(Message::Text(
+								json!({"op":6,"d":{"t":value["d"]["t"]}}).to_string().into(),
+							))
+							.await
+							.unwrap();
+						}
+					}
+					other => panic!("unexpected Stage client frame: {other:?}"),
+				}
+			}
+			assert!(audio_announced);
+			fenced_tx.send(()).unwrap();
+			// Zero audio_ssrc announcements from multiple listeners must not collide; speaker 2's pre-Op-4 SSRC 43 remains active.
+			for msg in [
+				json!({"op":12,"seq":4,"d":{"user_id":"3","audio_ssrc":0,"video_ssrc":0}}),
+				json!({"op":12,"seq":5,"d":{"user_id":"4","audio_ssrc":0,"video_ssrc":0}}),
+				json!({"op":13,"seq":7,"d":{"user_id":"99"}}),
+			] {
+				ws.send(Message::Text(msg.to_string().into()))
+					.await
+					.unwrap();
+			}
+			ws.send(Message::Ping(b"mapped".to_vec().into()))
+				.await
+				.unwrap();
+			loop {
+				if matches!(ws.next().await.unwrap().unwrap(), Message::Pong(data) if data.as_ref() == b"mapped")
+				{
+					break;
+				}
+			}
+			let mut transport = Encryption::new(&[7; 32]);
+			let mut encoder = Encoder::new(48_000, Channels::Mono, Application::Voip).unwrap();
+			let input: Frame = std::array::from_fn(|i| (i as f32 * 0.05).sin() * 0.25);
+			let mut encoded = [0; 1275];
+			let length = encoder.encode_float(&input, &mut encoded).unwrap();
+			let mut header = [0x80, 120, 0, 1, 0, 0, 3, 192, 0, 0, 0, 43];
+			let packet = transport.seal(&header, &encoded[..length]).unwrap();
+			udp.send_to(&packet, client).await.unwrap();
+			let mut decoder = Decoder::new(48_000, Channels::Mono).unwrap();
+			loop {
+				let (n, _) = receive_media(&udp, &mut probe).await;
+				let rtp = transport.open(&probe[..n]).unwrap();
+				assert_eq!(rtp.ssrc, 42);
+				if rtp.payload == davey::OPUS_SILENCE_PACKET {
+					continue;
+				}
+				let mut pcm = [0.0; 960];
+				assert_eq!(
+					decoder.decode_float(&rtp.payload, &mut pcm, false).unwrap(),
+					960
+				);
+				assert!(pcm.iter().any(|s| s.abs() > 0.01));
+				captured_tx.send(()).unwrap();
+				break;
+			}
+			heard_rx.await.unwrap();
+			ws.send(Message::Close(Some(
+				tokio_tungstenite::tungstenite::protocol::CloseFrame {
+					code: 4015.into(),
+					reason: "synthetic stage server restart".into(),
+				},
+			)))
+			.await
+			.unwrap();
+			drop(ws);
+			let (tcp, _) = listener.accept().await.unwrap();
+			let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+			let resume: Value =
+				serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+			assert_eq!(resume["op"], 7);
+			assert_eq!(resume["d"]["seq_ack"], 7);
+			ws.send(Message::Text(
+				json!({"op":8,"d":{"heartbeat_interval":5000}})
+					.to_string()
+					.into(),
+			))
+			.await
+			.unwrap();
+			ws.send(Message::Text(json!({"op":9,"d":null}).to_string().into()))
+				.await
+				.unwrap();
+			resumed_rx.await.unwrap();
+			header[3] = 2;
+			let packet = transport.seal(&header, &encoded[..length]).unwrap();
+			udp.send_to(&packet, client).await.unwrap();
+			done_rx.await.unwrap();
+			ws.send(Message::Text(
+				json!({"op":13,"d":{"user_id":"1"}}).to_string().into(),
+			))
+			.await
+			.unwrap();
+			while let Some(Ok(_)) = ws.next().await {}
+		});
+		let credentials = VoiceConnection {
+			channel: Id(3),
+			user: Id(1),
+			peer: None,
+			guild: Some(Id(30)),
+			stage: true,
+			session: Secret::new("synthetic-session".into()).unwrap(),
+			token: Secret::new("synthetic-token".into()).unwrap(),
+			endpoint: "not-used-in-test".into(),
+			request: 1,
+		};
+		let (capture_tx, capture) = std::sync::mpsc::sync_channel(8);
+		let (playback, playback_rx) = std::sync::mpsc::sync_channel(8);
+		let (_control_tx, control_rx) = watch::channel(Controls::default());
+		let (status_tx, mut status_rx) = tokio::sync::mpsc::channel(16);
+		let task = tokio::spawn(run_inner(
+			credentials,
+			capture,
+			playback,
+			control_rx,
+			None,
+			None,
+			[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
+			move |status| status_tx.try_send(status).map_err(|_| ()),
+			Identity::generate(),
+			format!("ws://{address}"),
+			true,
+		));
+		let pcm = timeout(Duration::from_secs(15), async {
+			let mut ready = 0;
+			let mut fenced = false;
+			let mut heard = false;
+			let mut captured = false;
+			let mut resumed_pcm = None;
+			let mut heard_tx = Some(heard_tx);
+			let mut resumed_tx = Some(resumed_tx);
+			let mut capture_tick = tokio::time::interval(Duration::from_millis(20));
+			capture_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+			loop {
+				tokio::select! {
+					status = status_rx.recv() => match status.unwrap() {
+						Status::Ready { privacy_code } => {
+							assert_eq!(privacy_code, None);
+							ready += 1;
+							if ready == 2 {
+								for _ in 0..8 {
+									if playback_rx.try_recv().is_err() { break; }
+								}
+								resumed_tx.take().unwrap().send(()).unwrap();
+							}
+						}
+						Status::WaitingForPeer => panic!("Stage transport-only session must not wait for DAVE peer"),
+						Status::RemoteAudio => {
+							heard = true;
+							if let Some(sender) = heard_tx.take() { sender.send(()).unwrap(); }
+						}
+						_ => {}
+					},
+					result = &mut fenced_rx, if !fenced => {
+						result.unwrap();
+						fenced = true;
+					},
+					result = &mut captured_rx, if !captured => {
+						result.unwrap();
+						captured = true;
+					},
+					_ = capture_tick.tick(), if ready > 0 && fenced => {
+						if !captured {
+							let _ = capture_tx.try_send(std::array::from_fn(|i| (i as f32 * 0.06).sin() * 0.3));
+						}
+						if ready == 2 {
+							resumed_pcm = playback_rx.try_recv().ok();
+						}
+					}
+				}
+				if ready == 2
+					&& heard
+					&& captured
+					&& let Some(pcm) = resumed_pcm.take()
+				{
+					break pcm;
+				}
+			}
+		})
+		.await
+		.unwrap();
+		assert!(pcm.samples.iter().any(|s| s.abs() > 0.01));
+		done_tx.send(()).unwrap();
+		assert_eq!(
+			timeout(Duration::from_secs(5), task)
+				.await
+				.unwrap()
+				.unwrap(),
+			Err("Discord removed this device from the call")
+		);
+		server.await.unwrap();
+	}
+
+	#[tokio::test]
+	async fn stage_and_non_stage_fail_closed_on_invalid_dave_negotiation() {
+		use client_core::voice::Secret;
+		use model::Id;
+		use tokio::net::TcpListener;
+		enum PostOp4 {
+			None,
+			DowngradeOp21,
+			UnexpectedOp21,
+			UnexpectedBinaryOp25,
+		}
+		for (stage, dm, overflow_batches, mode, op4_version, post_op4, expected) in [
+			(
+				false,
+				false,
+				0u8,
+				MODE,
+				0u64,
+				PostOp4::None,
+				"Required DAVE version 1 encryption was not negotiated",
+			),
+			(
+				true,
+				true,
+				0,
+				MODE,
+				0,
+				PostOp4::None,
+				"Required DAVE version 1 encryption was not negotiated",
+			),
+			(
+				true,
+				false,
+				0,
+				"xsalsa20_poly1305",
+				0,
+				PostOp4::None,
+				"Required voice transport encryption was not negotiated",
+			),
+			(
+				true,
+				false,
+				0,
+				MODE,
+				2,
+				PostOp4::None,
+				"Required DAVE version 1 encryption was not negotiated",
+			),
+			(
+				true,
+				false,
+				1,
+				MODE,
+				1,
+				PostOp4::None,
+				client_core::voice::CALL_FULL,
+			),
+			(
+				true,
+				false,
+				2,
+				MODE,
+				1,
+				PostOp4::None,
+				client_core::voice::CALL_FULL,
+			),
+			(
+				true,
+				false,
+				0,
+				MODE,
+				1,
+				PostOp4::DowngradeOp21,
+				"Discord requested a voice encryption downgrade; call stopped",
+			),
+			(
+				true,
+				false,
+				0,
+				MODE,
+				0,
+				PostOp4::UnexpectedOp21,
+				"Unexpected DAVE signaling in transport-only Stage session",
+			),
+			(
+				true,
+				false,
+				0,
+				MODE,
+				0,
+				PostOp4::UnexpectedBinaryOp25,
+				"Unexpected DAVE signaling in transport-only Stage session",
+			),
+		] {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let address = listener.local_addr().unwrap();
+			let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+			let port = udp.local_addr().unwrap().port();
+			let server = tokio::spawn(async move {
+				let (tcp, _) = listener.accept().await.unwrap();
+				let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+				let _identify = ws.next().await.unwrap().unwrap();
+				ws.send(Message::Text(
+					json!({"op":8,"d":{"heartbeat_interval":5000}})
+						.to_string()
+						.into(),
+				))
+				.await
+				.unwrap();
+				ws.send(Message::Text(
+					json!({"op":2,"d":{"ssrc":42,"ip":"127.0.0.1","port":port,"modes":[MODE]}})
+						.to_string()
+						.into(),
+				))
+				.await
+				.unwrap();
+				let mut probe = [0; 4096];
+				let (n, client) = udp.recv_from(&mut probe).await.unwrap();
+				assert_eq!(n, 74);
+				probe[..4].copy_from_slice(&[0, 2, 0, 70]);
+				probe[8..17].copy_from_slice(b"127.0.0.1");
+				probe[72..74].copy_from_slice(&client.port().to_be_bytes());
+				udp.send_to(&probe[..74], client).await.unwrap();
+				loop {
+					let event: Value =
+						serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap())
+							.unwrap();
+					if event["op"] == 1 {
+						break;
+					}
+				}
+				if overflow_batches == 1 {
+					let audience: Vec<String> = (1..=70).map(|id| id.to_string()).collect();
+					ws.send(Message::Text(
+						json!({"op":11,"d":{"user_ids":audience}})
+							.to_string()
+							.into(),
+					))
+					.await
+					.unwrap();
+				} else if overflow_batches == 2 {
+					for range in [1u64..=40, 41..=70] {
+						let batch: Vec<String> = range.map(|id| id.to_string()).collect();
+						ws.send(Message::Text(
+							json!({"op":11,"d":{"user_ids":batch}}).to_string().into(),
+						))
+						.await
+						.unwrap();
+					}
+				}
+				ws.send(Message::Text(
+					json!({"op":4,"d":{"mode":mode,"secret_key":vec![7;32],"dave_protocol_version":op4_version}})
+						.to_string()
+						.into(),
+				))
+				.await
+				.unwrap();
+				match post_op4 {
+					PostOp4::None => {}
+					PostOp4::DowngradeOp21 | PostOp4::UnexpectedOp21 => {
+						ws.send(Message::Text(
+							json!({"op":21,"d":{"protocol_version":0,"transition_id":1}})
+								.to_string()
+								.into(),
+						))
+						.await
+						.unwrap();
+					}
+					PostOp4::UnexpectedBinaryOp25 => {
+						ws.send(Message::Binary(vec![0, 1, 25, 0].into()))
+							.await
+							.unwrap();
+					}
+				}
+				while let Some(Ok(_)) = ws.next().await {}
+			});
+			let credentials = VoiceConnection {
+				channel: Id(3),
+				user: Id(1),
+				peer: dm.then_some(Id(2)),
+				guild: (!dm).then_some(Id(30)),
+				stage,
+				session: Secret::new("synthetic-session".into()).unwrap(),
+				token: Secret::new("synthetic-token".into()).unwrap(),
+				endpoint: "not-used-in-test".into(),
+				request: 1,
+			};
+			let (_capture_tx, capture) = std::sync::mpsc::sync_channel(8);
+			let (playback, _playback_rx) = std::sync::mpsc::sync_channel(8);
+			let (_control_tx, control_rx) = watch::channel(Controls::default());
+			let result = timeout(
+				Duration::from_secs(5),
+				run_inner(
+					credentials,
+					capture,
+					playback,
+					control_rx,
+					None,
+					None,
+					[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
+					|_| Ok(()),
+					Identity::generate(),
+					format!("ws://{address}"),
+					true,
+				),
+			)
+			.await
+			.unwrap();
+			assert_eq!(
+				result,
+				Err(expected),
+				"stage={stage} dm={dm} overflow={overflow_batches} mode={mode} v={op4_version}"
+			);
+			server.await.unwrap();
+		}
 	}
 }
 

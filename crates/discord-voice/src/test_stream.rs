@@ -91,11 +91,16 @@ async fn connect(
 }
 
 fn credentials(user: u64) -> VoiceConnection {
+	credentials_for(user, false)
+}
+
+fn credentials_for(user: u64, stage: bool) -> VoiceConnection {
 	VoiceConnection {
 		channel: Id(3),
 		guild: Some(Id(4)),
+		stage,
 		user: Id(user),
-		peer: Some(Id(3 - user)),
+		peer: (!stage).then_some(Id(3 - user)),
 		session: Secret::new("synthetic-session".into()).unwrap(),
 		token: Secret::new("synthetic-token".into()).unwrap(),
 		endpoint: "voice.discord.media".into(),
@@ -560,4 +565,509 @@ async fn exchange(rekey_timeout: bool) {
 		viewer.await.unwrap(),
 		Err("Discord stream connection closed")
 	);
+}
+
+async fn connect_transport_only(
+	listener: &TcpListener,
+	user: u64,
+	dave_version: u64,
+) -> (TestSocket, UdpSocket, SocketAddr) {
+	let (tcp, _) = listener.accept().await.unwrap();
+	let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+	let identify = message(&mut ws).await;
+	let identify: Value = serde_json::from_str(identify.to_text().unwrap()).unwrap();
+	assert_eq!(identify["op"], 0);
+	assert_eq!(identify["d"]["user_id"], user.to_string());
+	assert_eq!(identify["d"]["max_dave_protocol_version"], 1);
+	let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+	event(&mut ws, json!({"op":8,"d":{"heartbeat_interval":5000}})).await;
+	event(
+		&mut ws,
+		json!({"op":2,"d":{"ssrc":40+user,"ip":"127.0.0.1","port":udp.local_addr().unwrap().port(),"modes":[MODE],"streams":[{"ssrc":50+user}]}}),
+	)
+	.await;
+	let mut probe = [0; 74];
+	let (length, client) = udp.recv_from(&mut probe).await.unwrap();
+	assert_eq!(length, 74);
+	probe[..4].copy_from_slice(&[0, 2, 0, 70]);
+	probe[8..17].copy_from_slice(b"127.0.0.1");
+	probe[72..].copy_from_slice(&client.port().to_be_bytes());
+	udp.send_to(&probe, client).await.unwrap();
+	let selected = message(&mut ws).await;
+	let selected: Value = serde_json::from_str(selected.to_text().unwrap()).unwrap();
+	assert_eq!(selected["op"], 1);
+	event(&mut ws, json!({"op":11,"d":{"user_ids":["200"]}})).await;
+	event(&mut ws, json!({"op":13,"d":{"user_id":"200"}})).await;
+	let audience: Vec<String> = (1..=80).map(|id| id.to_string()).collect();
+	event(&mut ws, json!({"op":11,"d":{"user_ids":audience}})).await;
+	event(
+		&mut ws,
+		json!({"op":4,"d":{"mode":MODE,"secret_key":vec![7;32],"dave_protocol_version":dave_version,"video_codec":"H264"}}),
+	)
+	.await;
+	(ws, udp, client)
+}
+
+#[tokio::test]
+async fn local_stage_stream_sender_and_viewer_deliver_audio_and_video_without_dave() {
+	timeout(Duration::from_secs(15), async {
+		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let url = format!("ws://{}", listener.local_addr().unwrap());
+		let (frames_tx, frames) = tokio::sync::mpsc::channel(3);
+		let (audio_tx, audio) = tokio::sync::mpsc::channel(4);
+		let ready = Arc::new(AtomicBool::new(false));
+		let keyframe = Arc::new(AtomicBool::new(true));
+		let epoch = Arc::new(AtomicU64::new(0));
+		let settings = Settings {
+			source: SourceId::Display(1),
+			width: 320,
+			height: 240,
+			fps: 30,
+			cursor: false,
+			audio: true,
+		};
+		let video = Video {
+			settings,
+			max_bitrate: 1_000_000,
+			frames,
+			ready: ready.clone(),
+			keyframe: keyframe.clone(),
+			bitrate: Arc::new(std::sync::atomic::AtomicU32::new(1_000_000)),
+			audio: Some(audio),
+			audio_epoch: epoch.clone(),
+		};
+		let (sender_ready_tx, mut sender_ready_rx) = tokio::sync::mpsc::channel(4);
+		let sender_url = url.clone();
+		let sender = tokio::spawn(async move {
+			run_stream_inner(
+				credentials_for(1, true),
+				Identity::generate(),
+				Some(video),
+				None,
+				None,
+				move |status| {
+					if let Status::Ready { privacy_code } = status {
+						let _ = sender_ready_tx.try_send(privacy_code);
+					}
+					Ok(())
+				},
+				sender_url,
+				true,
+			)
+			.await
+		});
+		let (mut send_ws, send_udp, send_addr) = timeout(
+			Duration::from_secs(5),
+			connect_transport_only(&listener, 1, 0),
+		)
+		.await
+		.expect("Stage sender handshake timed out");
+		let (playback_tx, playback_rx) = std::sync::mpsc::sync_channel(8);
+		let (picture_tx, picture_rx) = std::sync::mpsc::sync_channel(1);
+		let (viewer_ready_tx, mut viewer_ready_rx) = tokio::sync::mpsc::channel(4);
+		let sink: VideoSink = Arc::new(move |frame| {
+			let picture = frame.picture;
+			let _ = picture_tx.try_send((
+				frame.user,
+				picture.width,
+				picture.height,
+				picture.data.len(),
+			));
+		});
+		let viewer = tokio::spawn(async move {
+			run_stream_inner(
+				credentials_for(2, true),
+				Identity::generate(),
+				None,
+				Some(sink),
+				Some(playback_tx),
+				move |status| {
+					if let Status::Ready { privacy_code } = status {
+						let _ = viewer_ready_tx.try_send(privacy_code);
+					}
+					Ok(())
+				},
+				url,
+				true,
+			)
+			.await
+		});
+		let (mut view_ws, view_udp, view_addr) = timeout(
+			Duration::from_secs(5),
+			connect_transport_only(&listener, 2, 0),
+		)
+		.await
+		.expect("Stage viewer handshake timed out");
+		let mut soundshare = false;
+		timeout(Duration::from_secs(5), async {
+			loop {
+				let announcement = message(&mut send_ws).await;
+				assert!(!matches!(announcement, Message::Binary(_)), "Stage stream sender must not send Op 26");
+				let mut value: Value = serde_json::from_str(announcement.to_text().unwrap()).unwrap();
+				if value["op"] == 5 {
+					soundshare = true;
+				} else {
+					assert_eq!(value["op"], 12);
+					assert!(soundshare);
+					value["d"]["user_id"] = json!("1");
+					event(&mut view_ws, value).await;
+					break;
+				}
+			}
+			let receiver = message(&mut view_ws).await;
+			assert!(!matches!(receiver, Message::Binary(_)), "Stage stream viewer must not send Op 26");
+			let subscription = message(&mut view_ws).await;
+			assert!(!matches!(subscription, Message::Binary(_)));
+			view_ws.send(Message::Ping(b"mapped".to_vec().into())).await.unwrap();
+			assert!(matches!(message(&mut view_ws).await, Message::Pong(data) if data.as_ref() == b"mapped"));
+			assert_eq!(viewer_ready_rx.recv().await, Some(None));
+		})
+		.await
+		.expect("Stage stream signaling fence timed out");
+		let mut encoder = openh264::encoder::Encoder::with_api_config(
+			openh264::OpenH264API::from_source(),
+			openh264::encoder::EncoderConfig::new(),
+		)
+		.unwrap();
+		let source = openh264::formats::YUVBuffer::new(320, 240);
+		let mut encoded = Vec::new();
+		encoder.encode(&source).unwrap().write_vec(&mut encoded);
+		assert!(is_keyframe(&encoded));
+		let mut tick = tokio::time::interval(Duration::from_millis(20));
+		tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+		let transport = Encryption::new(&[7; 32]);
+		let mut packet = [0; MAX_PACKET + 1];
+		let mut timestamp = 0;
+		let mut heard = false;
+		let mut picture = None;
+		let mut audio_packets = 0u32;
+		let mut video_packets = 0u32;
+		timeout(Duration::from_secs(12), async {
+			loop {
+				tokio::select! {
+					_ = tick.tick() => {
+						let samples = (0..STREAM_AUDIO_FRAME).map(|i| ((i/2) as f32 * if i%2 == 0 {0.06} else {0.1}).sin() * 0.3).collect();
+						let _ = audio_tx.try_send(AudioChunk { samples, epoch: epoch.load(Ordering::Acquire) });
+						let _ = frames_tx.try_send(EncodedFrame { data: encoded.clone(), timestamp, keyframe: true, settings: Some(settings) });
+						timestamp += 1800;
+						while let Ok(frame) = playback_rx.try_recv() {
+							heard |= frame.samples.iter().any(|sample| sample.abs() > 0.01);
+						}
+						if let Ok(frame) = picture_rx.try_recv() {
+							picture = Some(frame);
+						}
+						if heard && picture.is_some() { break; }
+					}
+					result = send_udp.recv_from(&mut packet) => {
+						let (length, address) = result.unwrap();
+						assert_eq!(address, send_addr);
+						if length == 8 { continue; }
+						let rtp = transport.open(&packet[..length]).expect("Authenticated Stage stream RTP");
+						match rtp.payload_type {
+							120 => audio_packets += 1,
+							101 => video_packets += 1,
+							_ => {}
+						}
+						view_udp.send_to(&packet[..length], view_addr).await.unwrap();
+					}
+					_ = message(&mut send_ws) => {}
+					_ = message(&mut view_ws) => {}
+				}
+			}
+		})
+		.await
+		.unwrap_or_else(|_| panic!("Stage media loop timed out: heard={heard}, picture={picture:?}, audio={audio_packets}, video={video_packets}"));
+		assert!(audio_packets > 0 && video_packets > 0);
+		assert_eq!(picture.unwrap(), (1, 320, 240, 320 * 240 * 3 / 2));
+		assert_eq!(
+			timeout(Duration::from_secs(5), sender_ready_rx.recv())
+				.await
+				.expect("Stage sender Ready timed out"),
+			Some(None)
+		);
+		send_ws.close(None).await.unwrap();
+		view_ws.close(None).await.unwrap();
+		assert_eq!(sender.await.unwrap(), Err("Discord stream connection closed"));
+		assert_eq!(viewer.await.unwrap(), Err("Discord stream connection closed"));
+	})
+	.await
+	.expect("Stage transport-only Go Live exchange timed out");
+}
+
+#[tokio::test]
+async fn non_stage_stream_still_rejects_dave_version_zero() {
+	let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+	let url = format!("ws://{}", listener.local_addr().unwrap());
+	let viewer = tokio::spawn(async move {
+		run_stream_inner(
+			credentials_for(2, false),
+			Identity::generate(),
+			None,
+			None,
+			None,
+			|_| Ok(()),
+			url,
+			true,
+		)
+		.await
+	});
+	let (tcp, _) = listener.accept().await.unwrap();
+	let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+	let _identify = message(&mut ws).await;
+	let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+	event(&mut ws, json!({"op":8,"d":{"heartbeat_interval":5000}})).await;
+	event(
+		&mut ws,
+		json!({"op":2,"d":{"ssrc":42,"ip":"127.0.0.1","port":udp.local_addr().unwrap().port(),"modes":[MODE]}}),
+	)
+	.await;
+	let mut probe = [0; 74];
+	let (length, client) = udp.recv_from(&mut probe).await.unwrap();
+	assert_eq!(length, 74);
+	probe[..4].copy_from_slice(&[0, 2, 0, 70]);
+	probe[8..17].copy_from_slice(b"127.0.0.1");
+	probe[72..].copy_from_slice(&client.port().to_be_bytes());
+	udp.send_to(&probe, client).await.unwrap();
+	let _selected = message(&mut ws).await;
+	event(
+		&mut ws,
+		json!({"op":4,"d":{"mode":MODE,"secret_key":vec![7;32],"dave_protocol_version":0,"video_codec":"H264"}}),
+	)
+	.await;
+	assert_eq!(
+		timeout(Duration::from_secs(5), viewer)
+			.await
+			.unwrap()
+			.unwrap(),
+		Err("Discord did not negotiate encrypted stream media")
+	);
+
+	// Stage transport-only stream sessions must still fail closed on unexpected DAVE frames.
+	let stage_url = format!("ws://{}", listener.local_addr().unwrap());
+	let stage_viewer = tokio::spawn(async move {
+		run_stream_inner(
+			credentials_for(2, true),
+			Identity::generate(),
+			None,
+			None,
+			None,
+			|_| Ok(()),
+			stage_url,
+			true,
+		)
+		.await
+	});
+	let (mut stage_ws, _udp, _addr) = connect_transport_only(&listener, 2, 0).await;
+	stage_ws
+		.send(Message::Binary(vec![0, 1, 25, 0].into()))
+		.await
+		.unwrap();
+	assert_eq!(
+		timeout(Duration::from_secs(5), stage_viewer)
+			.await
+			.unwrap()
+			.unwrap(),
+		Err("Unexpected stream DAVE signaling in transport-only Stage session")
+	);
+}
+
+#[tokio::test]
+async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_self_disconnect() {
+	let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+	// 1. Pre-Op-4 >64 participant overflow must still fail closed when Op 4 selects DAVE v1.
+	{
+		let url = format!("ws://{}", listener.local_addr().unwrap());
+		let viewer = tokio::spawn(async move {
+			run_stream_inner(
+				credentials_for(2, true),
+				Identity::generate(),
+				None,
+				None,
+				None,
+				|_| Ok(()),
+				url,
+				true,
+			)
+			.await
+		});
+		let (tcp, _) = listener.accept().await.unwrap();
+		let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+		let _identify = message(&mut ws).await;
+		let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+		event(&mut ws, json!({"op":8,"d":{"heartbeat_interval":5000}})).await;
+		event(
+			&mut ws,
+			json!({"op":2,"d":{"ssrc":42,"ip":"127.0.0.1","port":udp.local_addr().unwrap().port(),"modes":[MODE]}}),
+		)
+		.await;
+		let mut probe = [0; 74];
+		let (length, client) = udp.recv_from(&mut probe).await.unwrap();
+		assert_eq!(length, 74);
+		probe[..4].copy_from_slice(&[0, 2, 0, 70]);
+		probe[8..17].copy_from_slice(b"127.0.0.1");
+		probe[72..].copy_from_slice(&client.port().to_be_bytes());
+		udp.send_to(&probe, client).await.unwrap();
+		let _selected = message(&mut ws).await;
+		let audience: Vec<String> = (1..=80).map(|id| id.to_string()).collect();
+		event(&mut ws, json!({"op":11,"d":{"user_ids":audience}})).await;
+		event(&mut ws, json!({"op":11,"d":{"user_ids":["99"]}})).await;
+		event(
+			&mut ws,
+			json!({"op":4,"d":{"mode":MODE,"secret_key":vec![7;32],"dave_protocol_version":1,"video_codec":"H264"}}),
+		)
+		.await;
+		assert_eq!(
+			timeout(Duration::from_secs(5), viewer)
+				.await
+				.unwrap()
+				.unwrap(),
+			Err("Too many stream participants")
+		);
+	}
+	// 2. Stage streams must still reject non-MODE transport ciphers.
+	{
+		let url = format!("ws://{}", listener.local_addr().unwrap());
+		let viewer = tokio::spawn(async move {
+			run_stream_inner(
+				credentials_for(2, true),
+				Identity::generate(),
+				None,
+				None,
+				None,
+				|_| Ok(()),
+				url,
+				true,
+			)
+			.await
+		});
+		let (tcp, _) = listener.accept().await.unwrap();
+		let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+		let _identify = message(&mut ws).await;
+		let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+		event(&mut ws, json!({"op":8,"d":{"heartbeat_interval":5000}})).await;
+		event(
+			&mut ws,
+			json!({"op":2,"d":{"ssrc":42,"ip":"127.0.0.1","port":udp.local_addr().unwrap().port(),"modes":[MODE]}}),
+		)
+		.await;
+		let mut probe = [0; 74];
+		let (length, client) = udp.recv_from(&mut probe).await.unwrap();
+		assert_eq!(length, 74);
+		probe[..4].copy_from_slice(&[0, 2, 0, 70]);
+		probe[8..17].copy_from_slice(b"127.0.0.1");
+		probe[72..].copy_from_slice(&client.port().to_be_bytes());
+		udp.send_to(&probe, client).await.unwrap();
+		let _selected = message(&mut ws).await;
+		event(
+			&mut ws,
+			json!({"op":4,"d":{"mode":"aead_aes256_gcm_rtpsize","secret_key":vec![7;32],"dave_protocol_version":0,"video_codec":"H264"}}),
+		)
+		.await;
+		assert_eq!(
+			timeout(Duration::from_secs(5), viewer)
+				.await
+				.unwrap()
+				.unwrap(),
+			Err("Discord did not negotiate encrypted stream media")
+		);
+	}
+	// 3. Stage streams negotiating DAVE v1 must reject a mid-stream Op 21 downgrade.
+	{
+		let url = format!("ws://{}", listener.local_addr().unwrap());
+		let viewer = tokio::spawn(async move {
+			run_stream_inner(
+				credentials_for(2, true),
+				Identity::generate(),
+				None,
+				None,
+				None,
+				|_| Ok(()),
+				url,
+				true,
+			)
+			.await
+		});
+		let (tcp, _) = listener.accept().await.unwrap();
+		let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+		let _identify = message(&mut ws).await;
+		let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+		event(&mut ws, json!({"op":8,"d":{"heartbeat_interval":5000}})).await;
+		event(
+			&mut ws,
+			json!({"op":2,"d":{"ssrc":42,"ip":"127.0.0.1","port":udp.local_addr().unwrap().port(),"modes":[MODE]}}),
+		)
+		.await;
+		let mut probe = [0; 74];
+		let (length, client) = udp.recv_from(&mut probe).await.unwrap();
+		assert_eq!(length, 74);
+		probe[..4].copy_from_slice(&[0, 2, 0, 70]);
+		probe[8..17].copy_from_slice(b"127.0.0.1");
+		probe[72..].copy_from_slice(&client.port().to_be_bytes());
+		udp.send_to(&probe, client).await.unwrap();
+		let _selected = message(&mut ws).await;
+		event(
+			&mut ws,
+			json!({"op":4,"d":{"mode":MODE,"secret_key":vec![7;32],"dave_protocol_version":1,"video_codec":"H264"}}),
+		)
+		.await;
+		let _key_package = message(&mut ws).await;
+		event(
+			&mut ws,
+			json!({"op":21,"d":{"protocol_version":0,"transition_id":1}}),
+		)
+		.await;
+		assert_eq!(
+			timeout(Duration::from_secs(5), viewer)
+				.await
+				.unwrap()
+				.unwrap(),
+			Err("Discord requested a stream encryption downgrade")
+		);
+	}
+	// 4. Transport-only Stage stream Op 13 removes remote streamer cleanly and fails on self.
+	{
+		let url = format!("ws://{}", listener.local_addr().unwrap());
+		let (picture_tx, picture_rx) = std::sync::mpsc::sync_channel(4);
+		let sink: VideoSink = Arc::new(move |frame| {
+			let _ = picture_tx.try_send(frame.user);
+		});
+		let viewer = tokio::spawn(async move {
+			run_stream_inner(
+				credentials_for(2, true),
+				Identity::generate(),
+				None,
+				Some(sink),
+				None,
+				|_| Ok(()),
+				url,
+				true,
+			)
+			.await
+		});
+		let (mut ws, _udp, _addr) = connect_transport_only(&listener, 2, 0).await;
+		event(
+			&mut ws,
+			json!({"op":12,"d":{"user_id":"1","audio_ssrc":42,"video_ssrc":43,"rtx_ssrc":44,"streams":[{"type":"video","ssrc":43,"rtx_ssrc":44}]}}),
+		)
+		.await;
+		event(&mut ws, json!({"op":13,"d":{"user_id":"1"}})).await;
+		ws.send(Message::Ping(b"after-leave".to_vec().into()))
+			.await
+			.unwrap();
+		loop {
+			if matches!(message(&mut ws).await, Message::Pong(data) if data.as_ref() == b"after-leave")
+			{
+				break;
+			}
+		}
+		assert!(picture_rx.try_recv().is_err());
+		event(&mut ws, json!({"op":13,"d":{"user_id":"2"}})).await;
+		assert_eq!(
+			timeout(Duration::from_secs(5), viewer)
+				.await
+				.unwrap()
+				.unwrap(),
+			Err("Discord removed this device from the call")
+		);
+	}
 }
