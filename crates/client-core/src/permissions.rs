@@ -474,18 +474,9 @@ impl State {
 		self.user.as_ref().filter(|own| own.id == user)?;
 		Some(&self.permissions.guilds.get(&guild)?.member.as_ref()?.roles)
 	}
-	/// A role by ID in any loaded guild, newest guild order first.
-	pub fn role_by_id(&self, id: Id) -> Option<&p::Role> {
-		self.permissions
-			.guilds
-			.values()
-			.filter_map(|guild| guild.roles.as_deref())
-			.flatten()
-			.find(|role| role.id == id)
-	}
 	/// The member's current assignments from any loaded source for the guild: own
-	/// permissions, the live list in any channel, member search rows, the settings
-	/// member page, or the open profile. Live rows win over the fetched profile so
+	/// permissions, the live list in any channel, the open profile, member search
+	/// rows, or the settings member page. Live rows win over the fetched profile so
 	/// role removals show immediately; the profile is the fallback when the member
 	/// is not in any loaded list (for example in a private channel).
 	pub(crate) fn member_roles_anywhere(&self, guild: Id, user: Id) -> Option<&[Id]> {
@@ -515,6 +506,17 @@ impl State {
 		{
 			return Some(roles);
 		}
+		if let Some(roles) = self
+			.profile
+			.as_ref()
+			.filter(|view| view.user == user && view.guild == Some(guild))
+			.and_then(|view| view.data.as_ref())
+			.and_then(|data| data.guild.as_ref())
+			.filter(|member| member.guild == guild)
+			.map(|member| member.roles.as_slice())
+		{
+			return Some(roles);
+		}
 		for view in &self.member_search {
 			if let Some(request) = &view.request
 				&& request.guild == guild
@@ -532,13 +534,7 @@ impl State {
 		{
 			return Some(member.roles.as_slice());
 		}
-		self.profile
-			.as_ref()
-			.filter(|view| view.user == user && view.guild == Some(guild))
-			.and_then(|view| view.data.as_ref())
-			.and_then(|data| data.guild.as_ref())
-			.filter(|member| member.guild == guild)
-			.map(|member| member.roles.as_slice())
+		None
 	}
 	/// Prefer current member assignments over the fetched profile, including role removals.
 	pub fn profile_role_ids<'a>(&'a self, user: Id, member: &'a model::GuildProfile) -> &'a [Id] {

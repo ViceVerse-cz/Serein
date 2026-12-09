@@ -347,9 +347,10 @@ impl State {
 	}
 	/// A member's roles from the settings member page, else the open channel's live rows.
 	fn loaded_member_roles(&self, guild: Id, user: Id) -> Option<&[Id]> {
-		self.admin_member(guild, user)
-			.map(|member| member.roles.as_slice())
-			.or_else(|| self.live_member_role_ids(guild, user))
+		self.live_member_role_ids(guild, user).or_else(|| {
+			self.admin_member(guild, user)
+				.map(|member| member.roles.as_slice())
+		})
 	}
 	/// Kick, ban and timeout need the permission and a loaded member you outrank. A member
 	/// whose roles are not loaded is refused, since their rank is unknown here.
@@ -671,6 +672,12 @@ impl State {
 					}
 					_ => false,
 				}
+			} else if let Action::SetRole { user, role, .. } = action {
+				// Role toggles need MANAGE_ROLES (checked per role), not the
+				// MANAGE_GUILD required to open the member settings page.
+				!self.can_edit_member_role(event.guild, *user, *role)
+			} else if let Action::SetNickname { user, .. } = action {
+				!self.can_edit_guild_nickname(event.guild, *user)
 			} else if let Some(permission) = moderation_permission(action) {
 				!self.guild_permission(event.guild, permission)
 			} else {
@@ -975,10 +982,23 @@ impl State {
 							}
 						}
 					}
+					if self
+						.members
+						.as_ref()
+						.is_some_and(|list| list.guild == Some(event.guild))
+					{
+						self.member_chunks.set_member_roles(uid, &roles);
+					}
 					for view in &mut self.member_search {
-						for row in &mut view.rows {
-							if row.user.id == uid {
-								row.roles.clone_from(&roles);
+						if view
+							.request
+							.as_ref()
+							.is_some_and(|request| request.guild == event.guild)
+						{
+							for row in &mut view.rows {
+								if row.user.id == uid {
+									row.roles.clone_from(&roles);
+								}
 							}
 						}
 					}

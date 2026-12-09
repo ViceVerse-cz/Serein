@@ -166,9 +166,10 @@ pub fn known_roles(state: &State, channel: Id) -> &[model::permissions::Role] {
 		.and_then(|guild| state.guild_roles(guild))
 		.unwrap_or(&[])
 }
-/// A role by ID: the channel's guild first, then any loaded guild. Embeds and bot
-/// messages often arrive where no role slice was supplied, so lookups must not
-/// depend on the caller passing one.
+/// A role by ID in the channel's guild. Embeds and bot messages often arrive
+/// where no role slice was supplied, so lookups must not depend on the caller
+/// passing one; other guilds are deliberately not searched, so a crafted
+/// mention cannot borrow another server's role name or colour.
 pub fn resolve_role<'a>(
 	state: &'a State,
 	channel: Option<Id>,
@@ -182,7 +183,6 @@ pub fn resolve_role<'a>(
 				.and_then(|guild| state.guild_roles(guild))
 		})
 		.and_then(|roles| roles.iter().find(|role| role.id == id))
-		.or_else(|| state.role_by_id(id))
 }
 pub fn known_users(state: &State, channel: Id) -> Vec<User> {
 	known_users_with_search(state, channel, searched_members(state, channel, None))
