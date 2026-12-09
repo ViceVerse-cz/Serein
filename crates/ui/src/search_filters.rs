@@ -118,15 +118,15 @@ pub fn users(state: &State) -> Vec<&User> {
 	for (user, loaded_member) in state
 		.user
 		.iter()
+		.map(|user| (user, false))
 		.chain(
 			state
 				.channels
 				.iter()
 				.filter(|c| Some(c.id) == state.selected)
-				.flat_map(|c| &c.recipients),
+				.flat_map(|c| &c.recipients)
+				.map(|user| (user, false)),
 		)
-		.chain(state.timeline.iter().map(|m| &m.author))
-		.map(|user| (user, false))
 		.chain(state.members.iter().flat_map(|list| {
 			list.slots
 				.iter()
@@ -137,6 +137,7 @@ pub fn users(state: &State) -> Vec<&User> {
 				})
 				.map(|member| (&member.user, true))
 		}))
+		.chain(state.timeline.iter().map(|m| (&m.author, false)))
 		.take(1500)
 	{
 		if let Some(entry) = users.get_mut(&user.id) {
@@ -171,9 +172,9 @@ pub fn channels(state: &State) -> Vec<&Channel> {
 				&& channel.supports_text()
 				&& state.can_read_history(channel.id)
 		})
-		.take(500)
 		.collect();
 	channels.sort_by_key(|channel| (Some(channel.id) != state.selected, channel.position));
+	channels.truncate(500);
 	channels
 }
 
@@ -366,10 +367,13 @@ fn user_id(value: &str, state: &State, labels: &Labels) -> Option<Id> {
 			if value.starts_with('@') {
 				return None;
 			}
-			users
-				.into_iter()
-				.find(|user| label(&user.name).to_lowercase() == value)
-				.map(|user| user.id)
+			let normalized = label(&value);
+			let mut exact_name = users.iter().filter(|user| {
+				label(&user.name).to_lowercase() == normalized
+					|| user.name.to_lowercase() == value
+			});
+			let first = exact_name.next()?;
+			exact_name.next().is_none().then_some(first.id)
 		})
 }
 
@@ -386,7 +390,7 @@ fn channel_id(value: &str, state: &State, labels: &Labels) -> Option<Id> {
 			})
 		})
 		.or_else(|| {
-			let value = value.to_lowercase();
+			let value = label(&value.to_lowercase());
 			channels(state)
 				.into_iter()
 				.find(|channel| label(&channel.name).to_lowercase() == value)
@@ -397,11 +401,16 @@ fn channel_id(value: &str, state: &State, labels: &Labels) -> Option<Id> {
 
 /// The query Discord receives: readable labels and dates become IDs.
 pub fn wire(query: &str, state: &State, labels: &Labels) -> Result<String, &'static str> {
+
 	let mut changed = false;
 	let mut tokens = Vec::new();
-	for token in query.split_whitespace() {
+	for (token, quoted) in model::search_tokens(query) {
+		if quoted {
+			tokens.push(token);
+			continue;
+		}
 		let Some((key, value)) = token.split_once(':') else {
-			tokens.push(token.to_owned());
+			tokens.push(token);
 			continue;
 		};
 		let next = match key {
@@ -419,7 +428,7 @@ pub fn wire(query: &str, state: &State, labels: &Labels) -> Result<String, &'sta
 				.and_then(date_picker::during_bounds)
 				.map(|(after, before)| format!("after_id:{after} before_id:{before}"))
 				.ok_or("Enter dates as YYYY-MM-DD, after January 1, 2015.")?,
-			_ => token.to_owned(),
+			_ => token.clone(),
 		};
 		changed |= next != token;
 		tokens.push(next);
