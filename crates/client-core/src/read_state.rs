@@ -468,7 +468,7 @@ impl State {
 			.map(|_| self.loaded_private_unreads(channel, Some(after)))
 	}
 	fn loaded_private_unreads(&self, channel: Id, after: Option<Id>) -> u32 {
-		const RECIPIENT_REMOVE: u8 = 8;
+		const RECIPIENT_REMOVE: u8 = 2;
 		let count = self
 			.timeline
 			.iter()
@@ -1207,7 +1207,7 @@ mod navigation_tests {
 					state.timeline.insert(message(498), false, false).unwrap();
 					state.timeline.insert(message(499), false, false).unwrap();
 					let mut removed = message(501);
-					removed.kind = 8;
+					removed.kind = 2;
 					state.timeline.insert(removed, false, false).unwrap();
 					assert_eq!(state.unread_count(Id(1)), 0);
 					let Command::MarkRead {

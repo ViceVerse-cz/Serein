@@ -41,7 +41,7 @@ impl NativeInput {
 		let action = self
 			.state
 			.lock()
-			.expect("native hotkey state poisoned")
+			.unwrap_or_else(|p| p.into_inner())
 			.registered
 			.iter()
 			.find(|(id, _)| *id == event.id())
@@ -53,7 +53,7 @@ impl NativeInput {
 
 	/// Folds one press or release of key `id` and wakes the host.
 	fn apply(&self, id: u32, action: KeybindAction, pressed: bool) {
-		let mut state = self.state.lock().expect("native hotkey state poisoned");
+		let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
 		let handled = match (action, pressed) {
 			(KeybindAction::PushToTalk | KeybindAction::PushToMute, _) => {
 				state.held.retain(|(held, _)| *held != id);
@@ -79,14 +79,14 @@ impl NativeInput {
 	}
 
 	fn clear(&self) {
-		*self.state.lock().expect("native hotkey state poisoned") = NativeState::default();
+		*self.state.lock().unwrap_or_else(|p| p.into_inner()) = NativeState::default();
 	}
 
 	/// Releases keys at or above `first`, which a stopped source can no longer release.
 	fn release_from(&self, first: u32) {
 		self.state
 			.lock()
-			.expect("native hotkey state poisoned")
+			.unwrap_or_else(|p| p.into_inner())
 			.held
 			.retain(|(id, _)| *id < first);
 	}
@@ -94,7 +94,7 @@ impl NativeInput {
 	fn register(&self, id: u32, action: KeybindAction) {
 		self.state
 			.lock()
-			.expect("native hotkey state poisoned")
+			.unwrap_or_else(|p| p.into_inner())
 			.registered
 			.push((id, action));
 	}
@@ -104,7 +104,7 @@ impl NativeInput {
 			&mut self
 				.state
 				.lock()
-				.expect("native hotkey state poisoned")
+				.unwrap_or_else(|p| p.into_inner())
 				.pending_toggles,
 		)
 	}
@@ -113,7 +113,7 @@ impl NativeInput {
 	fn push_down(&self, action: KeybindAction) -> bool {
 		self.state
 			.lock()
-			.expect("native hotkey state poisoned")
+			.unwrap_or_else(|p| p.into_inner())
 			.held
 			.iter()
 			.any(|(_, held)| *held == action)
@@ -304,7 +304,7 @@ impl Hotkeys {
 					Ok(true)
 				);
 				registered.store(0, Ordering::Relaxed);
-				chords.lock().expect("portal chords poisoned").clear();
+				chords.lock().unwrap_or_else(|p| p.into_inner()).clear();
 				ptt_held.store(0, Ordering::Relaxed);
 				ptm_held.store(0, Ordering::Relaxed);
 				if !no_shortcuts {
@@ -431,7 +431,7 @@ impl Hotkeys {
 		return self
 			.portal_chords
 			.lock()
-			.expect("portal chords poisoned")
+			.unwrap_or_else(|p| p.into_inner())
 			.iter()
 			.any(|(registered, current)| *registered == action && current == chord);
 		#[cfg(not(target_os = "linux"))]
@@ -617,7 +617,7 @@ async fn portal(
 			})
 	});
 	registered.store(mask, Ordering::Relaxed);
-	*chords.lock().expect("portal chords poisoned") = response
+	*chords.lock().unwrap_or_else(|p| p.into_inner()) = response
 		.shortcuts()
 		.iter()
 		.filter_map(|shortcut| ids.iter().find(|(id, ..)| id.as_str() == shortcut.id()))

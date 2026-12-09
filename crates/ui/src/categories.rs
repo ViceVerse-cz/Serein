@@ -705,8 +705,7 @@ impl MessagingUi {
 				channel_rows.retain(|row| match row {
 					Row::Channel(_, _, true) => parent_kept,
 					Row::Channel(channel, ..) => {
-						parent_kept = focus == Some(Some(channel.id))
-							|| state.guild_channel_muted(channel.id) != Some(true);
+						parent_kept = focus == Some(Some(channel.id)) || !state.muted_for_guild_rail(channel);
 						parent_kept
 					}
 					_ => true,

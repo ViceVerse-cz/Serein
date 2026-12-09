@@ -719,13 +719,18 @@ pub(crate) fn show_subset(
 // Shared with height estimation so compact artwork does not leave a gallery-sized gap.
 pub(crate) fn artwork_edge(filename: &str) -> Option<f32> {
 	let (stem, extension) = filename.rsplit_once('.')?;
-	if !matches!(extension, "png" | "gif") {
+	if !extension.eq_ignore_ascii_case("png") && !extension.eq_ignore_ascii_case("gif") {
 		return None;
 	}
-	let (id, edge) = if let Some(id) = stem.strip_prefix("emoji-") {
+	let prefixed = |prefix: &str| {
+		stem.get(..prefix.len())
+			.filter(|head| head.eq_ignore_ascii_case(prefix))
+			.map(|_| &stem[prefix.len()..])
+	};
+	let (id, edge) = if let Some(id) = prefixed("emoji-") {
 		(id, 48.0_f32)
 	} else {
-		(stem.strip_prefix("sticker-")?, 160.0_f32)
+		(prefixed("sticker-")?, 160.0_f32)
 	};
 	(!id.is_empty()
 		&& id.bytes().all(|b| b.is_ascii_digit())
@@ -930,10 +935,10 @@ fn media_menu(
 					|ui| {
 						for (name, search) in IMAGE_SEARCH {
 							if ui.button(*name).clicked() {
-								ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
+								*opening = Some(format!(
 									"{search}{}",
 									query_component(&url)
-								)));
+								));
 								ui.close();
 							}
 						}
@@ -1015,9 +1020,10 @@ fn download_button(
 	download: &mut DownloadUi,
 	demo: bool,
 ) -> egui::Response {
+	let downloadable = attachment.size > 0 && attachment.size <= 100 * 1024 * 1024;
 	let response = ui
 		.add_enabled(
-			!demo && !download.busy(),
+			!demo && !download.busy() && downloadable,
 			egui::Button::new(crate::i18n::translate(
 				"attachments-download-button-download",
 			)),

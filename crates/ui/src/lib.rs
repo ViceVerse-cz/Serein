@@ -4284,7 +4284,7 @@ impl MessagingUi {
 		}
 		let full = state.draft_bytes() >= MAX_DRAFT_BYTES
 			|| (!state.drafts.contains_key(&channel) && state.drafts.len() >= 64);
-		if full && !editing_here {
+		if full && !editing_here && !state.drafts.contains_key(&channel) {
 			ui.label(crate::i18n::translate(
 				"lib-ime-updates-text-draft-budget-full-clear-an-existing-draft-to-continue",
 			));

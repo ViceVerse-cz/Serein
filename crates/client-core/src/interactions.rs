@@ -16,6 +16,17 @@ pub struct Request {
 	pub message_flags: u64,
 	pub data: Data,
 }
+fn focused_string(options: &[model::application_commands::Argument]) -> bool {
+	options.iter().any(|option| {
+		(option.focused
+			&& matches!(
+				option.value,
+				Some(model::application_commands::Value::String(_))
+			))
+			|| focused_string(&option.options)
+	})
+}
+
 impl Request {
 	pub fn valid(&self) -> bool {
 		if let Data::Autocomplete { command, options } = &self.data {
@@ -34,13 +45,7 @@ impl Request {
 				&& command.valid()
 				&& !options.is_empty()
 				&& options.len() <= 25
-				&& options.iter().any(|option| {
-					option.focused
-						&& matches!(
-							option.value,
-							Some(model::application_commands::Value::String(_))
-						)
-				});
+				&& focused_string(&options);
 		}
 		self.application_id.0 != 0
 			&& self.channel_id.0 != 0

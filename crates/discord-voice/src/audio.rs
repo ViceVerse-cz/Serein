@@ -51,6 +51,15 @@ pub fn devices() -> Result<DeviceList, &'static str> {
 	}
 	Ok(list)
 }
+/// Sets the stopped flag on drop, including panic unwinding, so a dead worker
+/// never reports as a live call.
+struct StoppedGuard<'a>(&'a AtomicBool);
+impl Drop for StoppedGuard<'_> {
+	fn drop(&mut self) {
+		self.0.store(true, Ordering::Release);
+	}
+}
+
 pub struct Gate {
 	pub ready: AtomicBool,
 	pub muted: AtomicBool,
@@ -211,6 +220,7 @@ impl Audio {
 		let thread = std::thread::Builder::new()
 			.name("voice-audio".into())
 			.spawn(move || {
+				let _stopped_guard = StoppedGuard(&worker_gate.stopped);
 				let mut metrics = Metrics::new(Scope::Audio);
 				let mut streams: Option<(u64, Streams)> = None;
 				let mut echo = echo::Echo::new();

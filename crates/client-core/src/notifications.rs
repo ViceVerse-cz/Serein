@@ -75,6 +75,15 @@ impl Activity {
 		self.notifications.retain(|n| n.channel != channel);
 	}
 	pub(crate) fn delete(&mut self, channel: Id, message: Id) {
+		// A covered row contributed to the service baseline; deleting it must
+		// subtract that contribution or the badge shows a phantom until the
+		// next gateway ACK.
+		let proven = self.observed.iter().any(|(c, id, _, covered, service_mention)| {
+			*c == channel && *id == message && *covered && *service_mention
+		});
+		if proven && let Some(count) = self.counts.get_mut(&channel) {
+			*count = count.saturating_sub(1);
+		}
 		self.observed
 			.retain(|(c, id, ..)| (*c, *id) != (channel, message));
 		self.notifications

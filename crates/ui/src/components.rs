@@ -1154,7 +1154,7 @@ fn show_media(
 			attachment.id,
 		))
 		.value();
-		if attachment.spoiler && !revealed.contains(&reveal_id) {
+		if crate::embeds::attachment_spoiler(attachment) && !revealed.contains(&reveal_id) {
 			if media_ui.blur_spoilers && (attachment.is_image() || attachment.is_video()) {
 				let mut comp_revealed = Vec::new();
 				let mut surface =
@@ -1177,7 +1177,7 @@ fn show_media(
 				surface.finish(ui);
 				if comp_revealed.contains(&attachment.id) {
 					if revealed.len() >= 256 {
-						revealed.clear();
+						revealed.pop_first();
 					}
 					revealed.insert(reveal_id);
 				}
@@ -1190,7 +1190,7 @@ fn show_media(
 				.clicked()
 			{
 				if revealed.len() >= 256 {
-					revealed.clear();
+					revealed.pop_first();
 				}
 				revealed.insert(reveal_id);
 			}
