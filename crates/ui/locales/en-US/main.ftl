@@ -300,7 +300,7 @@ archives-thread-card-started-by = Started by
 # Context: download_button
 attachments-download-button-a-download-is-already-active = A download is already active
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Choose where to save this file · up to 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Choose where to save this file · up to 1 GiB
 # Context: download_button
 attachments-download-button-download = Download
 # Context: download_button
@@ -1191,7 +1191,7 @@ forum-archive-footer-older-archived-posts = Older archived posts
 # Context: archive_footer
 forum-archive-footer-retry = Retry
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Add images or files. Up to 10 files and 500 MB total; account limits may be lower.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Add images or files. Up to 10 files and 1 GB total; account limits may be lower.
 # Context: composer
 forum-composer-add-images-to-this-post = Add images to this post
 # Context: composer
@@ -1721,7 +1721,7 @@ lib-ime-updates-text-cancel-edit = Cancel edit
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Cancel reply
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Choose, drop, or paste files (Ctrl/Cmd/Option+V). Up to 10 files and 500 MB total; account limits may be lower. Send starts the upload.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Choose, drop, or paste files (Ctrl/Cmd/Option+V). Up to 10 files and 1 GB total; account limits may be lower. Send starts the upload.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Clear this draft
 # Context: ime_updates_text
@@ -1755,7 +1755,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = The original message was deleted
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Up to 10 files · 500 MB max · Account limit applies
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Up to 10 files · 1 GB max · Account limit applies
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = View original
 # Context: ime_updates_text

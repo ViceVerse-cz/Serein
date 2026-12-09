@@ -4165,7 +4165,7 @@ impl MessagingUi {
 					ui.add_space(6.0);
 					ui.label(
 						egui::RichText::new(crate::i18n::translate_if_key(if available {
-							"lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies"
+							"lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies"
 						} else {
 							"lib-ime-updates-text-return-to-an-available-conversation-after-the-current-operation-finishes"
 						}))

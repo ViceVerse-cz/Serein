@@ -300,7 +300,7 @@ archives-thread-card-started-by = Begonnen von
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Ein Download ist bereits aktiv
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Wählen Sie, wo diese Datei gespeichert werden soll · bis zu 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Wählen Sie, wo diese Datei gespeichert werden soll · bis zu 1 GiB
 # Context: download_button
 attachments-download-button-download = Herunterladen
 # Context: download_button
@@ -1142,7 +1142,7 @@ forum-archive-footer-older-archived-posts = Ältere archivierte Beiträge
 # Context: archive_footer
 forum-archive-footer-retry = Wiederholen
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Fügen Sie Bilder oder Dateien hinzu. Bis zu 10 Dateien und insgesamt 500 MB; Die Kontolimits können niedriger sein.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Fügen Sie Bilder oder Dateien hinzu. Bis zu 10 Dateien und insgesamt 1 GB; Die Kontolimits können niedriger sein.
 # Context: composer
 forum-composer-add-images-to-this-post = Fügen Sie diesem Beitrag Bilder hinzu
 # Context: composer
@@ -1672,7 +1672,7 @@ lib-ime-updates-text-cancel-edit = Bearbeitung abbrechen
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Antwort abbrechen
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Dateien auswählen, ablegen oder einfügen (Strg/Befehl/Wahl+V). Bis zu 10 Dateien und insgesamt 500 MB; Die Kontolimits können niedriger sein. Senden startet den Upload.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Dateien auswählen, ablegen oder einfügen (Strg/Befehl/Wahl+V). Bis zu 10 Dateien und insgesamt 1 GB; Die Kontolimits können niedriger sein. Senden startet den Upload.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Löschen Sie diesen Entwurf
 # Context: ime_updates_text
@@ -1706,7 +1706,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Die ursprüngliche Nachricht wurde gelöscht
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Bis zu 10 Dateien · 500 MB max. · Es gilt ein Kontolimit
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Bis zu 10 Dateien · 1 GB max. · Es gilt ein Kontolimit
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Original ansehen
 # Context: ime_updates_text

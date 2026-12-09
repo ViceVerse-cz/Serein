@@ -300,7 +300,7 @@ archives-thread-card-started-by = 시작한 사람
 # Context: download_button
 attachments-download-button-a-download-is-already-active = 이미 다운로드가 진행 중입니다
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = 이 파일을 저장할 위치 선택 · 최대 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = 이 파일을 저장할 위치 선택 · 최대 1 GiB
 # Context: download_button
 attachments-download-button-download = 다운로드
 # Context: download_button
@@ -1113,7 +1113,7 @@ forum-archive-footer-older-archived-posts = 이전 보관 게시물
 # Context: archive_footer
 forum-archive-footer-retry = 다시 시도
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = 이미지나 파일을 추가하세요. 최대 10개, 총 500 MB까지 가능하며 계정 한도는 더 낮을 수 있습니다.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = 이미지나 파일을 추가하세요. 최대 10개, 총 1 GB까지 가능하며 계정 한도는 더 낮을 수 있습니다.
 # Context: composer
 forum-composer-add-images-to-this-post = 이 게시물에 이미지 추가
 # Context: composer
@@ -1643,7 +1643,7 @@ lib-ime-updates-text-cancel-edit = 편집 취소
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 답장 취소
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 파일을 선택하거나 끌어놓거나 붙여넣으세요(Ctrl/Cmd/Option+V). 최대 10개, 총 500 MB까지 가능하며 계정 한도는 더 낮을 수 있습니다. 보내기를 누르면 업로드가 시작됩니다.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 파일을 선택하거나 끌어놓거나 붙여넣으세요(Ctrl/Cmd/Option+V). 최대 10개, 총 1 GB까지 가능하며 계정 한도는 더 낮을 수 있습니다. 보내기를 누르면 업로드가 시작됩니다.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 작성 중인 메시지 지우기
 # Context: ime_updates_text
@@ -1677,7 +1677,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 원본 메시지가 삭제되었습니다
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 최대 10개 파일 · 최대 500 MB · 계정 한도 적용
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 최대 10개 파일 · 최대 1 GB · 계정 한도 적용
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 원본 보기
 # Context: ime_updates_text

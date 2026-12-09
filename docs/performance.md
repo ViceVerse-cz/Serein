@@ -1652,7 +1652,7 @@ The same change set also avoids work that was not benchmarked, so no speedup is 
 permission decisions are no longer discarded when an event leaves the guild and channel records
 equal or when an unrelated channel is removed, notification/read-state lookups use the indexed
 channel map instead of a linear scan, and the composer thumbnail reads at most 64 MiB (the decode
-allocation limit) instead of up to the 500 MB upload limit plus a second copy.
+allocation limit) instead of up to the 1 GB upload limit plus a second copy.
 
 Standard no-default-features macOS packages built from both revisions: executable 68,509,584 B in
 both, installed app 74,547,919 B in both, `ditto` ZIP 48,179,547 vs 48,179,867 B (+320 B).

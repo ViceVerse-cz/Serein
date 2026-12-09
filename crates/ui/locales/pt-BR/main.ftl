@@ -300,7 +300,7 @@ archives-thread-card-started-by = Iniciado por
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Um download já está ativo
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Escolha onde salvar este arquivo · até 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Escolha onde salvar este arquivo · até 1 GiB
 # Context: download_button
 attachments-download-button-download = Download
 # Context: download_button
@@ -1142,7 +1142,7 @@ forum-archive-footer-older-archived-posts = Postagens arquivadas mais antigas
 # Context: archive_footer
 forum-archive-footer-retry = Tentar novamente
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Adicione imagens ou arquivos. Até 10 arquivos e 500 MB no total; os limites da conta podem ser mais baixos.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Adicione imagens ou arquivos. Até 10 arquivos e 1 GB no total; os limites da conta podem ser mais baixos.
 # Context: composer
 forum-composer-add-images-to-this-post = Adicione imagens a esta postagem
 # Context: composer
@@ -1672,7 +1672,7 @@ lib-ime-updates-text-cancel-edit = Cancelar edição
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Cancelar resposta
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Escolha, solte ou cole arquivos (Ctrl/Cmd/Option+V). Até 10 arquivos e 500 MB no total; os limites da conta podem ser mais baixos. Enviar inicia o upload.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Escolha, solte ou cole arquivos (Ctrl/Cmd/Option+V). Até 10 arquivos e 1 GB no total; os limites da conta podem ser mais baixos. Enviar inicia o upload.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Limpar este rascunho
 # Context: ime_updates_text
@@ -1706,7 +1706,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = A mensagem original foi excluída
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Até 10 arquivos · Máximo de 500 MB · Aplica-se limite de conta
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Até 10 arquivos · Máximo de 1 GB · Aplica-se limite de conta
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Ver original
 # Context: ime_updates_text

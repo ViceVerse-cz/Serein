@@ -300,7 +300,7 @@ archives-thread-card-started-by = Bắt đầu bởi
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Tải xuống đã hoạt động
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Chọn nơi lưu tệp này · tối đa 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Chọn nơi lưu tệp này · tối đa 1 GiB
 # Context: download_button
 attachments-download-button-download = Tải xuống
 # Context: download_button
@@ -1191,7 +1191,7 @@ forum-archive-footer-older-archived-posts = Bài viết lưu trữ cũ hơn
 # Context: archive_footer
 forum-archive-footer-retry = Thử lại
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Thêm hình ảnh hoặc tập tin. Tối đa 10 tệp và tổng dung lượng 500 MB; giới hạn tài khoản có thể thấp hơn.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Thêm hình ảnh hoặc tập tin. Tối đa 10 tệp và tổng dung lượng 1 GB; giới hạn tài khoản có thể thấp hơn.
 # Context: composer
 forum-composer-add-images-to-this-post = Thêm hình ảnh vào bài viết này
 # Context: composer
@@ -1721,7 +1721,7 @@ lib-ime-updates-text-cancel-edit = Hủy chỉnh sửa
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Hủy trả lời
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Chọn, thả hoặc dán tệp (Ctrl/Cmd/Option+V). Tối đa 10 tệp và tổng dung lượng 500 MB; giới hạn tài khoản có thể thấp hơn. Gửi bắt đầu tải lên.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Chọn, thả hoặc dán tệp (Ctrl/Cmd/Option+V). Tối đa 10 tệp và tổng dung lượng 1 GB; giới hạn tài khoản có thể thấp hơn. Gửi bắt đầu tải lên.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Xóa bản nháp này
 # Context: ime_updates_text
@@ -1755,7 +1755,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Tin nhắn gốc đã bị xóa
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Tối đa 10 tệp · Tối đa 500 MB · Áp dụng giới hạn tài khoản
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Tối đa 10 tệp · Tối đa 1 GB · Áp dụng giới hạn tài khoản
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Xem bản gốc
 # Context: ime_updates_text
