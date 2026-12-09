@@ -2245,15 +2245,19 @@ mod tests {
 		assert!(state.can_view(Id(4)));
 		assert!(!state.can_view(Id(7)));
 		assert!(
-			rows(
-				&state,
-				Scope::Guild(Id(100)),
-				&Roster::default(),
-				&BTreeSet::new(),
-				false,
-				false,
-			)
-			.is_empty()
+			matches!(
+				rows(
+					&state,
+					Scope::Guild(Id(100)),
+					&Roster::default(),
+					&BTreeSet::new(),
+					false,
+					false,
+				)
+				.as_slice(),
+				[Row::Category(_, 0)]
+			),
+			"viewable category with no visible children stays listed"
 		);
 		assert_eq!(
 			rows(
@@ -2270,15 +2274,19 @@ mod tests {
 		// Obfuscated children may be omitted from navigation entirely.
 		state.channels.retain(|c| c.id != Id(7));
 		assert!(
-			rows(
-				&state,
-				Scope::Guild(Id(100)),
-				&Roster::default(),
-				&BTreeSet::new(),
-				false,
-				false,
-			)
-			.is_empty()
+			matches!(
+				rows(
+					&state,
+					Scope::Guild(Id(100)),
+					&Roster::default(),
+					&BTreeSet::new(),
+					false,
+					false,
+				)
+				.as_slice(),
+				[Row::Category(_, 0)]
+			),
+			"viewable empty category stays listed"
 		);
 		assert_eq!(
 			rows(
