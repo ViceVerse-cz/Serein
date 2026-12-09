@@ -311,6 +311,231 @@ fn bare_url(word: &str) -> Option<&str> {
 	.then_some(target)
 }
 
+/// Byte ranges of bare URLs, excluding wrapping punctuation, so emphasis normalization never
+/// reorders spaces around an asterisk that belongs to a URL.
+fn bare_url_ranges(input: &str) -> Vec<std::ops::Range<usize>> {
+	let mut ranges = Vec::new();
+	let mut start = 0;
+	for (at, chr) in input
+		.char_indices()
+		.chain(std::iter::once((input.len(), ' ')))
+	{
+		if !chr.is_whitespace() {
+			continue;
+		}
+		if let Some(range) = bare_url_in(&input[start..at], start) {
+			ranges.push(range);
+		}
+		start = at + chr.len_utf8();
+	}
+	ranges
+}
+
+/// The byte range of a bare URL inside one whitespace-delimited word. Markup characters stay in
+/// the range because they belong to the URL; only wrapping punctuation is trimmed.
+fn bare_url_in(word: &str, base: usize) -> Option<std::ops::Range<usize>> {
+	let lower = word.to_ascii_lowercase();
+	let scheme = lower.find("https://").or_else(|| lower.find("http://"))?;
+	let mut end = word.len();
+	while let Some(last) = word[..end].chars().next_back() {
+		if last.is_ascii_punctuation() && !matches!(last, '/' | '*' | '_' | '~' | '&') {
+			end -= last.len_utf8();
+		} else {
+			break;
+		}
+	}
+	Some(base + scheme..base + end)
+}
+
+/// Discord's simple-markdown closes `*...*` even when a space precedes the closing run, and
+/// treats `**- item**` as a bold bullet. CommonMark rejects both. Move the delimiters and
+/// spaces without changing the byte length, so parser ranges still map to the original source.
+/// Code spans, links and bare URLs stay inert.
+fn normalize_discord_inline(input: &str) -> std::borrow::Cow<'_, str> {
+	if !input.contains('*') {
+		return std::borrow::Cow::Borrowed(input);
+	}
+	let mut inert = Vec::new();
+	for (count, (event, range)) in Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
+		.into_offset_iter()
+		.enumerate()
+	{
+		if count >= MAX_EVENTS {
+			return std::borrow::Cow::Borrowed(input);
+		}
+		if matches!(
+			event,
+			Event::Start(Tag::Link { .. } | Tag::Image { .. } | Tag::CodeBlock(_))
+				| Event::Code(_)
+				| Event::Html(_)
+				| Event::InlineHtml(_)
+		) {
+			inert.push(range);
+		}
+	}
+	let urls = bare_url_ranges(input);
+	let skip = |at: usize| {
+		inert.iter().any(|range| range.contains(&at))
+			|| urls.iter().any(|range| range.contains(&at))
+	};
+	let mut output = input.as_bytes().to_vec();
+	let mut changed = false;
+
+	// Move the opening `**` of `**- item**` behind the list marker, leaving `- **item**`.
+	let mut line_start = 0;
+	loop {
+		let line_end = input[line_start..]
+			.find('\n')
+			.map_or(input.len(), |line_end| line_start + line_end);
+		let line = &input[line_start..line_end];
+		let indent = line.len() - line.trim_start_matches(' ').len();
+		if indent <= 3 {
+			let at = line_start + indent;
+			let rest = &input[at..line_end];
+			if !skip(at)
+				&& !skip(at + 1)
+				&& let Some(after) = rest.strip_prefix("**")
+				&& let Some(marker) = after.as_bytes().first().copied()
+				&& matches!(marker, b'-' | b'+' | b'*')
+			{
+				let after_marker = &after[1..];
+				let spaces =
+					after_marker.len() - after_marker.trim_start_matches([' ', '\t']).len();
+				if spaces > 0 {
+					let prefix_len = 3 + spaces;
+					let search = at + prefix_len;
+					let close =
+						input[search..line_end]
+							.match_indices("**")
+							.find_map(|(offset, _)| {
+								let close = search + offset;
+								(!escaped(input, close)
+									&& !inert
+										.iter()
+										.any(|r| r.contains(&close) || r.contains(&(close + 1)))
+									&& !urls.iter().any(|r| {
+										(r.contains(&close) || r.contains(&(close + 1)))
+											&& r.end != close + 2
+									}))
+								.then_some(close)
+							});
+					if close.is_some() {
+						let mut moved = Vec::with_capacity(prefix_len);
+						moved.push(marker);
+						moved.extend_from_slice(&input.as_bytes()[at + 3..at + prefix_len]);
+						moved.extend_from_slice(b"**");
+						output[at..at + prefix_len].copy_from_slice(&moved);
+						changed = true;
+					}
+				}
+			}
+		}
+		if line_end == input.len() {
+			break;
+		}
+		line_start = line_end + 1;
+	}
+
+	// Pair asterisk runs the way Discord does, accepting a closing run after spaces when the
+	// next character cannot continue the text (end, punctuation or an emoji token). Scan the
+	// normalized bytes, because the bullet pass may have moved an opening `**`.
+	let scan = String::from_utf8(output.clone()).expect("ASCII delimiter moves preserve UTF-8");
+	let mut open: Vec<(usize, usize)> = Vec::new();
+	let mut at = 0;
+	while at < scan.len() {
+		if scan.as_bytes()[at] == b'\n' {
+			// Reset unmatched openers across blank lines so inline pairing never crosses blocks.
+			let mut next_line = at + 1;
+			while next_line < scan.len() && matches!(scan.as_bytes()[next_line], b' ' | b'\t') {
+				next_line += 1;
+			}
+			if next_line < scan.len() && scan.as_bytes()[next_line] == b'\n' {
+				open.clear();
+			}
+			at += 1;
+			continue;
+		}
+		if scan.as_bytes()[at] != b'*' {
+			at += scan[at..].chars().next().map_or(1, char::len_utf8);
+			continue;
+		}
+		let start = at;
+		let mut end = at;
+		while end < scan.len() && scan.as_bytes()[end] == b'*' {
+			end += 1;
+		}
+		at = end;
+		let in_inert = inert.iter().any(|range| range.contains(&start));
+		let url_suffix = urls.iter().any(|range| range.end == end);
+		let in_url = urls.iter().any(|range| range.contains(&start)) && !url_suffix;
+		if in_inert || in_url || escaped(&scan, start) {
+			continue;
+		}
+		let prev = scan[..start].chars().next_back();
+		let next = scan[end..].chars().next();
+		let prev_space = prev.is_none_or(char::is_whitespace);
+		let next_space = next.is_none_or(char::is_whitespace);
+		let length = end - start;
+		let can_open = !url_suffix
+			&& !next_space
+			&& prev.is_none_or(|chr| chr.is_whitespace() || (!chr.is_alphanumeric() && chr != '_'));
+		if !prev_space {
+			if let Some(index) = open.iter().rposition(|(_, len)| *len == length) {
+				open.truncate(index);
+			} else if can_open {
+				open.push((start, length));
+			}
+			continue;
+		}
+		let closes_after_space = next.is_none()
+|| next.is_some_and(|chr| !chr.is_whitespace() && !chr.is_alphanumeric() && chr != '_')
+// Trailing spaces after a closer still end the line, as Discord accepts.
+|| (next.is_some_and(char::is_whitespace)
+&& scan[end..]
+.split('\n')
+.next()
+.is_some_and(|rest| rest.trim().is_empty()));
+		if closes_after_space && let Some(index) = open.iter().rposition(|(_, len)| *len == length)
+		{
+			open.truncate(index);
+			let mut space_start = start;
+			while space_start > 0 {
+				let Some(space) = scan[..space_start].chars().next_back() else {
+					break;
+				};
+				if !matches!(space, ' ' | '\t') {
+					break;
+				}
+				space_start -= space.len_utf8();
+			}
+			// Never pull a closer into a bare URL; the link would absorb the delimiter. Mentions
+			// and other inert spans before the spaces must not block a legitimate closer.
+			if space_start == start
+				|| escaped(&scan, space_start)
+				|| (space_start > 0 && urls.iter().any(|range| range.contains(&(space_start - 1))))
+			{
+				continue;
+			}
+			let stars = output[start..end].to_vec();
+			let spaces = output[space_start..start].to_vec();
+			output[space_start..space_start + length].copy_from_slice(&stars);
+			output[space_start + length..end].copy_from_slice(&spaces);
+			changed = true;
+			continue;
+		}
+		if can_open {
+			open.push((start, length));
+		}
+	}
+	if changed {
+		std::borrow::Cow::Owned(
+			String::from_utf8(output).expect("ASCII delimiter moves preserve UTF-8"),
+		)
+	} else {
+		std::borrow::Cow::Borrowed(input)
+	}
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct Style {
 	strong: bool,
@@ -1073,6 +1298,7 @@ impl Formatted {
 		// Discord closes a fence at the end of any line (` ```js\ncode``` `); CommonMark needs
 		// the closing fence on its own line. Only inserted newlines differ from the source.
 		let normalized = normalize_fences(&source[..end]);
+		let normalized = normalize_discord_inline(&normalized);
 		let normalized = escape_bare_quotes(&normalized);
 		let input: &str = &normalized;
 		let mut output = Self {
@@ -3960,6 +4186,70 @@ mod tests {
 		};
 		assert_eq!(compact_gaps("## Summary\n\n- First item"), 1);
 		assert_eq!(compact_gaps("**Bold intro**\n\n- First item"), 0);
+	}
+
+	#[test]
+	fn discord_closes_spaced_emphasis_and_bold_bullets() {
+		let parsed = Formatted::parse(
+			"<a:vote_yes9:947619355024293968> ***Some text ***<a:vote_yes9:947619355024293968>",
+		);
+		assert!(
+			parsed
+				.spans
+				.iter()
+				.any(|(text, style)| { text == "Some text" && style.strong && style.italic })
+		);
+		assert!(!parsed.spans.iter().any(|(text, _)| text.contains("***")));
+
+		let parsed = Formatted::parse("*italic *");
+		assert!(
+			parsed
+				.spans
+				.iter()
+				.any(|(text, style)| text == "italic" && style.italic)
+		);
+		assert_eq!(
+			parsed
+				.spans
+				.iter()
+				.map(|(text, _)| text.as_str())
+				.collect::<String>(),
+			"italic"
+		);
+
+		let parsed = Formatted::parse("**- List item**");
+		assert_eq!(
+			parsed
+				.spans
+				.iter()
+				.map(|(text, _)| text.as_str())
+				.collect::<String>(),
+			"• List item"
+		);
+		assert!(
+			parsed
+				.spans
+				.iter()
+				.any(|(text, style)| text == "List item" && style.strong)
+		);
+		assert!(
+			parsed
+				.spans
+				.iter()
+				.any(|(text, style)| text == "• " && style.list_marker)
+		);
+
+		// A bare URL keeps its asterisks: only real emphasis outside the URL is normalized.
+		let parsed = Formatted::parse("https://example.com/a*b *");
+		assert_eq!(
+			parsed
+				.spans
+				.iter()
+				.map(|(text, _)| text.as_str())
+				.collect::<String>(),
+			"https://example.com/a*b *"
+		);
+		assert!(parsed.spans.iter().all(|(_, style)| !style.italic));
 	}
 
 	#[test]
