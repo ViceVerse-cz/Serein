@@ -993,10 +993,9 @@ impl Backend {
 					sink(RemoteFrame {
 						presentation,
 						user,
-						picture: platform::video::Picture {
-							rotation: (frame.rotation + rotation) % 360,
-							..frame
-						},
+						// The sender's CVO turn is authoritative, as in libwebrtc. Live decoders
+						// report coded orientation, never a display turn, so it replaces theirs.
+						picture: platform::video::Picture { rotation, ..frame },
 					});
 				}
 			});
