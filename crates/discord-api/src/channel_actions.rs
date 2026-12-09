@@ -123,6 +123,14 @@ fn toggled_tags(
 	if tags.len() > model::forum::MAX_APPLIED_TAGS {
 		return Err(Failure::ProtocolAt("A post can have at most 5 tags"));
 	}
+	// REQUIRE_TAG, read fresh: another editor may have removed the other tags meanwhile.
+	if tags.is_empty()
+		&& forum["flags"]
+			.as_u64()
+			.is_some_and(|flags| flags & 1 << 4 != 0)
+	{
+		return Err(Failure::ProtocolAt("This forum requires a tag"));
+	}
 	Ok(tags)
 }
 
@@ -1052,7 +1060,7 @@ mod tests {
 		payload
 	}
 	/// A toggle applies to the post's current tags, so a tag added elsewhere since the menu
-	/// loaded survives, and tags the forum retired are dropped.
+	/// loaded survives, tags the forum retired are dropped, and a required tag is never removed last.
 	#[test]
 	fn a_tag_toggle_keeps_newer_tags_and_drops_retired_ones() {
 		let forum = json!({"available_tags": [{"id": "1"}, {"id": "2"}, {"id": "3"}, {"id": "x"}]});
@@ -1085,6 +1093,12 @@ mod tests {
 			vec![Id(2)]
 		);
 		assert!(toggled_tags(&post(&[1]), &forum, Id(9), true).is_err());
+		let required = json!({"flags": 16, "available_tags": [{"id": "1"}, {"id": "2"}]});
+		assert_eq!(
+			toggled_tags(&post(&[1, 2]), &required, Id(1), false).unwrap(),
+			vec![Id(2)]
+		);
+		assert!(toggled_tags(&post(&[1]), &required, Id(1), false).is_err());
 		let many = json!({"available_tags": (1..=6).map(|id| json!({"id": id.to_string()})).collect::<Vec<_>>()});
 		assert!(toggled_tags(&post(&[1, 2, 3, 4, 5]), &many, Id(6), true).is_err());
 	}

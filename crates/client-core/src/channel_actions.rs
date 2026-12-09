@@ -1053,12 +1053,12 @@ impl State {
 						} else if let Some(index) =
 							page.threads.iter().position(|c| c.id == channel)
 						{
-							if page.bytes() - page.threads[index].name.capacity()
-								+ updated.name.len()
-								<= model::archives::MAX_BYTES
-							{
-								page.threads[index].name = updated.name.clone();
-							} else {
+							// Archived cards and tag filters read this row, so it follows the
+							// confirmed name and tags within the page's byte budget.
+							let row = &mut page.threads[index];
+							row.name = updated.name.clone();
+							row.tags = updated.tags.clone();
+							if page.bytes() > model::archives::MAX_BYTES {
 								view.page = None;
 							}
 						}
@@ -1732,6 +1732,48 @@ mod tests {
 		);
 		let post = state.channel(Id(4)).unwrap();
 		assert_eq!(post.tags.as_ref().unwrap().applied, vec![Id(11)]);
+
+		// An archived post's card and the tag filter read its archive row, which follows too.
+		let mut archived = state.channel(Id(4)).unwrap().clone();
+		state.auth = crate::auth::AuthState::Authenticated;
+		state.gateway_connected = true;
+		let guild = state.permissions.guilds.get_mut(&Id(2)).unwrap();
+		guild.roles.as_mut().unwrap()[0].bits |= model::permissions::READ_MESSAGE_HISTORY;
+		state.permissions.clear_cache();
+		assert!(state.can_archive(Id(3), model::archives::Kind::Public));
+		state.archives = Some(crate::archives::View {
+			parent: Id(3),
+			guild: Id(2),
+			kind: model::archives::Kind::Public,
+			before: None,
+			request: 0,
+			loading: false,
+			error: None,
+			page: Some(model::archives::Page {
+				threads: vec![archived.clone()],
+				next: None,
+			}),
+		});
+		let request = state
+			.request_channel_action(Id(4), Action::PostTag(Id(12), true))
+			.unwrap();
+		archived.tags = applied(&[11, 12]);
+		finish(
+			&mut state,
+			request,
+			Ok(Outcome::Post {
+				channel: Box::new(archived),
+				details: PostDetails {
+					archived: true,
+					..details
+				},
+			}),
+		);
+		let page = state.archives.as_ref().unwrap().page.as_ref().unwrap();
+		assert_eq!(
+			page.threads[0].tags.as_ref().unwrap().applied,
+			vec![Id(11), Id(12)]
+		);
 	}
 
 	/// Discord echoes this client's own rename as a thread update, often before the response.

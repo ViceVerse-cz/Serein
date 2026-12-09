@@ -603,8 +603,8 @@ applies the toggle to the post's current `applied_tags` and sends the result wit
 is kept and tags the forum no longer offers are dropped. The Forum Tag Object documents that a
 moderated tag is added or removed only with Manage Threads. Which users may change
 `applied_tags` at all is undocumented; the menu offers it to the post owner and Manage Threads,
-like title editing (unverified). REQUIRE_TAG is documented for creation only; the menu still
-keeps the last tag in such a forum. Completion requires the refreshed post to reflect the
+like title editing (unverified). REQUIRE_TAG is documented for creation only; the menu and the
+write, which reads the forum's flags fresh, still keep the last tag in such a forum. Completion requires the refreshed post to reflect the
 toggle. A read between the GET and the PATCH can still race another editor. Live behavior
 remains unverified.
 
