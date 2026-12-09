@@ -951,6 +951,8 @@ emoji-picker-show-insert-an-emoji = 이모지 삽입
 emoji-picker-show-reaction-add-reaction = 반응 추가
 # Context: show
 emoji-picker-show-send-a-gif = GIF 보내기
+# Context: show
+emoji-picker-show-send-a-sticker = 스티커 보내기
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 이모지 선택
 # Context: unicode_button_with

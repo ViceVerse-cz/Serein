@@ -923,6 +923,8 @@ emoji-picker-show-insert-an-emoji = 絵文字を挿入する
 emoji-picker-show-reaction-add-reaction = リアクションを追加
 # Context: show
 emoji-picker-show-send-a-gif = GIFを送信する
+# Context: show
+emoji-picker-show-send-a-sticker = ステッカーを送信する
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 絵文字を選択してください
 # Context: unicode_button_with
