@@ -568,6 +568,8 @@ pub(crate) struct MediaLibrary {
 	clock: u64,
 	swept_pass: u64,
 	viewer_painted: bool,
+	/// Renditions the chat took back from the viewer this frame, rebalanced at its end.
+	returned: Vec<(Source, Motion, Size)>,
 	active_animations: Vec<Source>,
 }
 
@@ -672,7 +674,7 @@ impl MediaLibrary {
 		} else if held.viewer_pass.saturating_add(1) < pass && held.lane == Lane::Viewer {
 			// The viewer closed over a rendition the chat still shows; the chat takes it back.
 			held.lane = Lane::Inline;
-			returned = Some((held.motion, held.size, held.pool()));
+			returned = Some((held.motion, held.size));
 		}
 		let result = match &mut held.pixels {
 			Pixels::Still(still) => (Some(still.clone()), None),
@@ -688,8 +690,8 @@ impl MediaLibrary {
 		if result.1.is_some() && !self.active_animations.contains(source) {
 			self.active_animations.push(source.clone());
 		}
-		if let Some((motion, size, pool)) = returned {
-			self.evict(pool, (source, motion, size));
+		if let Some((motion, size)) = returned {
+			self.returned.push((source.clone(), motion, size));
 		}
 		result
 	}
@@ -980,7 +982,7 @@ impl MediaLibrary {
 	/// Once per frame after painting: a closed viewer releases its full-size pixels at once.
 	pub(super) fn end_frame(&mut self) -> usize {
 		let mut freed = 0usize;
-		let mut returned = Vec::new();
+		let mut returned = std::mem::take(&mut self.returned);
 		if !std::mem::take(&mut self.viewer_painted) {
 			for (source, slot) in &mut self.slots {
 				slot.held.retain_mut(|held| {
@@ -989,7 +991,7 @@ impl MediaLibrary {
 					} else if held.painted_pass > held.viewer_pass {
 						// The chat painted it after the viewer did, so it stays on screen.
 						held.lane = Lane::Inline;
-						returned.push((source.clone(), held.motion, held.size, held.pool()));
+						returned.push((source.clone(), held.motion, held.size));
 						true
 					} else {
 						freed = freed.saturating_add(held.bytes());
@@ -998,8 +1000,15 @@ impl MediaLibrary {
 				});
 			}
 		}
-		for (source, motion, size, pool) in returned {
-			self.evict(pool, (&source, motion, size));
+		// Rebalanced only now, so no eviction shifts the indices a paint is still using.
+		for (source, motion, size) in returned {
+			let pool = self
+				.slots
+				.get(&source)
+				.and_then(|slot| Some(slot.held[slot.index(motion, size)?].pool()));
+			if let Some(pool) = pool {
+				self.evict(pool, (&source, motion, size));
+			}
 		}
 		freed
 	}
@@ -1626,6 +1635,7 @@ mod retention_tests {
 			.index(Motion::Animated, size)
 			.unwrap();
 		drop(library.texture(&opened.source, index, &ctx, true, false, Lane::Inline));
+		library.end_frame();
 		assert!(library.find(&viewer).unwrap().lane == Lane::Inline);
 		let frames = library
 			.slots
