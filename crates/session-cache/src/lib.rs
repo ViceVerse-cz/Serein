@@ -37,6 +37,9 @@ pub struct Timeline {
 	/// Authoritative membership recorded while a page loads; applied over the
 	/// page rows so live clears are not undone by stale history.
 	pending_membership: std::collections::BTreeMap<Id, (Vec<Id>, Option<String>)>,
+	/// A pending update did not fit its bounded map during a page load; the
+	/// page must fail visibly instead of completing with stale author data.
+	pending_overflow: bool,
 }
 impl Timeline {
 	pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Message> {
@@ -80,11 +83,17 @@ impl Timeline {
 		if self.loading {
 			// The in-flight page may still carry the old nickname. Replacements
 			// always land; the cap only bounds distinct users.
-			if self.pending_nick.len() < 256 || self.pending_nick.contains_key(&user) {
+			let recorded = self.pending_nick.len() < 256
+				|| self.pending_nick.contains_key(&user);
+			if recorded {
 				self.pending_nick.insert(user, next_nick.clone());
 			}
-			if let Some((_, nick)) = self.pending_membership.get_mut(&user) {
+			let in_membership = self.pending_membership.get_mut(&user);
+			if let Some((_, nick)) = &mut in_membership {
 				nick.clone_from(&next_nick);
+			}
+			if !recorded && in_membership.is_none() {
+				self.pending_overflow = true;
 			}
 		}
 		let mut any = false;
@@ -110,13 +119,17 @@ impl Timeline {
 		any
 	}
 	pub fn apply_author_membership(&mut self, user: Id, roles: &[Id], nick: Option<&str>) -> bool {
-		if self.loading
-			&& (self.pending_membership.len() < 256 || self.pending_membership.contains_key(&user))
-		{
-			self.pending_membership
-				.insert(user, (roles.to_vec(), nick.map(str::to_owned)));
-			if self.pending_nick.len() < 256 || self.pending_nick.contains_key(&user) {
-				self.pending_nick.insert(user, nick.map(str::to_owned));
+		if self.loading {
+			if self.pending_membership.len() < 256
+				|| self.pending_membership.contains_key(&user)
+			{
+				self.pending_membership
+					.insert(user, (roles.to_vec(), nick.map(str::to_owned)));
+				if self.pending_nick.len() < 256 || self.pending_nick.contains_key(&user) {
+					self.pending_nick.insert(user, nick.map(str::to_owned));
+				}
+			} else {
+				self.pending_overflow = true;
 			}
 		}
 		if user.0 == 0 {
@@ -233,6 +246,21 @@ impl Timeline {
 			+ tree_bytes::<Id>(self.changed.len())
 			+ tree_bytes::<Id>(self.deleted.len())
 			+ tree_bytes::<(Id, MessagePatch)>(self.patches.len())
+			+ tree_bytes::<(Id, Option<String>)>(self.pending_nick.len())
+			+ self
+				.pending_nick
+				.values()
+				.map(|nick| nick.as_ref().map_or(0, String::capacity))
+				.sum::<usize>()
+			+ tree_bytes::<(Id, (Vec<Id>, Option<String>))>(self.pending_membership.len())
+			+ self
+				.pending_membership
+				.values()
+				.map(|(roles, nick)| {
+					roles.capacity() * size_of::<Id>()
+						+ nick.as_ref().map_or(0, String::capacity)
+				})
+				.sum::<usize>()
 			+ self.patch_bytes
 			- self.patches.len() * size_of::<MessagePatch>()
 	}
@@ -246,6 +274,7 @@ impl Timeline {
 		self.patch_bytes = 0;
 		self.pending_nick.clear();
 		self.pending_membership.clear();
+		self.pending_overflow = false;
 	}
 	pub fn begin_append(&mut self) {
 		self.retain_older = false;
@@ -256,6 +285,7 @@ impl Timeline {
 		self.patch_bytes = 0;
 		self.pending_nick.clear();
 		self.pending_membership.clear();
+		self.pending_overflow = false;
 	}
 	pub fn cancel_page(&mut self) {
 		// Failure stops reconciliation, but preserves the window the user is reading.
@@ -266,6 +296,7 @@ impl Timeline {
 		self.patch_bytes = 0;
 		self.pending_nick.clear();
 		self.pending_membership.clear();
+		self.pending_overflow = false;
 	}
 	fn remember(&mut self, id: Id) -> Result<(), &'static str> {
 		if self.loading {
@@ -414,6 +445,16 @@ impl Timeline {
 		older: bool,
 	) -> Result<(), &'static str> {
 		self.retain_older = older;
+		if self.pending_overflow {
+			self.pending_overflow = false;
+			self.pending_nick.clear();
+			self.pending_membership.clear();
+			self.loading = false;
+			self.changed.clear();
+			self.patches.clear();
+			self.patch_bytes = 0;
+			return Err("History page superseded by membership updates; retry");
+		}
 		for (user, nick) in std::mem::take(&mut self.pending_nick) {
 			for item in items
 				.iter_mut()
