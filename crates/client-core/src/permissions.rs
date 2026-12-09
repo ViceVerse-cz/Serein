@@ -151,14 +151,18 @@ impl Permissions {
 		bits
 	}
 	pub fn bytes(&self) -> usize {
+		self.metadata_bytes() + self.cache.borrow().len() * DECISION_BYTES
+	}
+	/// Metadata size without cached decisions; admission must not depend on
+	/// how warm the decision cache currently is.
+	fn metadata_bytes(&self) -> usize {
 		self.guilds.values().map(p::Guild::bytes).sum::<usize>()
 			+ self.channels.values().map(p::Channel::bytes).sum::<usize>()
 			+ (self.guilds.len() + self.channels.len()) * 64
-			+ self.cache.borrow().len() * DECISION_BYTES
 	}
 	fn valid(&self) -> bool {
 		self.guilds.len() + self.channels.len() <= crate::MAX_NAV
-			&& self.bytes() + MIN_DECISIONS * DECISION_BYTES <= MAX_BYTES
+			&& self.metadata_bytes() + MIN_DECISIONS * DECISION_BYTES <= MAX_BYTES
 			&& self
 				.guilds
 				.values()
@@ -396,7 +400,7 @@ impl Permissions {
 		if !next.valid() {
 			return Err("Permission metadata exceeds safe capacity");
 		}
-		next.decision_limit = (MAX_BYTES.saturating_sub(next.bytes()) / DECISION_BYTES)
+		next.decision_limit = (MAX_BYTES.saturating_sub(next.metadata_bytes()) / DECISION_BYTES)
 			.clamp(MIN_DECISIONS, MAX_DECISIONS);
 		Ok(())
 	}
