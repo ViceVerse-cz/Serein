@@ -88,11 +88,12 @@ impl ProfileCache {
 			.find(|entry| entry.user == user && entry.guild.is_none() && entry.fresh(now))
 			.map(|entry| &entry.data)
 	}
-	/// Updates every cached view of `user` in place, restarting their TTL.
-	pub(crate) fn update(&mut self, user: Id, now: Instant, change: impl Fn(&mut UserProfile)) {
+	/// Updates every cached view of `user` in place. Fetch age is preserved:
+	/// partial changes (badge catalogue, one guild's roles) must not make a
+	/// stale snapshot fresh again.
+	pub(crate) fn update(&mut self, user: Id, change: impl Fn(&mut UserProfile)) {
 		for entry in self.entries.iter_mut().filter(|entry| entry.user == user) {
 			change(&mut entry.data);
-			entry.fetched = now;
 		}
 	}
 	/// Drops every cached view of `user`, such as after a friendship changes what they share.
@@ -350,7 +351,7 @@ impl State {
 		if let Some(data) = self.own_profile.data.as_mut() {
 			apply(data);
 		}
-		self.profile_cache.update(own, Instant::now(), apply);
+		self.profile_cache.update(own, apply);
 	}
 
 	pub fn can_save_own_profile(&self) -> bool {

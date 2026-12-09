@@ -204,7 +204,12 @@ impl State {
 			premium_type: self.premium_type,
 			user,
 			guilds: self.guilds.clone(),
-			channels: self.channels.clone(),
+			channels: self
+				.channels
+				.iter()
+				.filter(|channel| Some(channel.id) != self.archived_thread)
+				.cloned()
+				.collect(),
 			permissions: model::permissions::Snapshot {
 				guilds: self.permissions.guilds.values().cloned().collect(),
 				channels: self.permissions.channels.values().cloned().collect(),

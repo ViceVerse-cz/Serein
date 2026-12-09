@@ -4296,12 +4296,16 @@ impl Desktop {
 						&request.data,
 						client_core::interactions::Data::Autocomplete { .. }
 					) {
-						return Event::Interaction(
-							client_core::interactions::Event::Autocomplete {
-								nonce: request.nonce,
-								result: Ok(Vec::new()),
-							},
-						);
+						self.state.apply(Envelope {
+							generation: self.state.generation,
+							event: Event::Interaction(
+								client_core::interactions::Event::Autocomplete {
+									nonce: request.nonce,
+									result: Ok(Vec::new()),
+								},
+							),
+						});
+						return;
 					}
 					if std::env::args().any(|arg| arg == "--demo-components") {
 						self.state.apply(Envelope {

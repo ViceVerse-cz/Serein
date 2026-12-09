@@ -186,6 +186,10 @@ pub fn active_token(query: &str) -> Option<(usize, &'static str, &str)> {
 	for key in ["from", "mentions", "in", "has"] {
 		let prefix = format!("{key}:");
 		if let Some(start) = query.rfind(&prefix) {
+			// A filter-looking token inside quotes is phrase content, not a filter.
+			if query[..start].matches('"').count() % 2 == 1 {
+				continue;
+			}
 			if start > 0 && !query[..start].ends_with(char::is_whitespace) {
 				continue;
 			}
@@ -428,7 +432,7 @@ pub fn wire(query: &str, state: &State, labels: &Labels) -> Result<String, &'sta
 	let mut tokens = Vec::new();
 	for (token, quoted) in model::search_tokens(query) {
 		if quoted {
-			tokens.push(token);
+			tokens.push(format!("\"{token}\""));
 			continue;
 		}
 		let Some((key, value)) = token.split_once(':') else {

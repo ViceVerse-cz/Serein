@@ -953,7 +953,7 @@ impl State {
 					// profile and menus read from, instead of waiting for a gateway
 					// list update that may never arrive for this member.
 					let (uid, roles) = (member.user.id, member.roles.clone());
-					self.profile_cache.update(uid, std::time::Instant::now(), |data| {
+					self.profile_cache.update(uid, |data| {
 						if let Some(guild) = data.guild.as_mut()
 							&& guild.guild == event.guild
 						{

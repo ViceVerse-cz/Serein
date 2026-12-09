@@ -16,27 +16,36 @@ pub fn valid_search_query(query: &str) -> bool {
 /// Bounded query tokens shared by the UI, offline demo and HTTP adapter.
 pub type SearchTerms = (String, Vec<(&'static str, String)>);
 
-/// Split a query on whitespace outside double quotes. The flag marks quoted
-/// tokens, which always search as content (never as `key:value` filters), so
-/// `"from:123"` stays a literal phrase and `from:"John Smith"` stays one value.
+/// Split a query on whitespace outside double quotes. The flag marks tokens
+/// that were quoted as a whole: they always search as content (never as
+/// `key:value` filters), so `"from:123"` stays a literal phrase while
+/// `from:"John Smith"` stays one filter token with a spaced value.
 pub fn search_tokens(query: &str) -> Vec<(String, bool)> {
 	let mut tokens = Vec::new();
 	let mut current = String::new();
 	let mut quoted = false;
+	let mut started = false;
 	let mut in_quotes = false;
 	for chr in query.chars() {
 		match chr {
 			'"' => {
+				if !started {
+					quoted = true;
+				}
+				started = true;
 				in_quotes = !in_quotes;
-				quoted = true;
 			}
 			chr if chr.is_whitespace() && !in_quotes => {
 				if !current.is_empty() {
 					tokens.push((std::mem::take(&mut current), quoted));
 				}
 				quoted = false;
+				started = false;
 			}
-			chr => current.push(chr),
+			chr => {
+				started = true;
+				current.push(chr);
+			}
 		}
 	}
 	if !current.is_empty() {
@@ -53,7 +62,8 @@ pub fn search_terms(query: &str) -> Result<SearchTerms, &'static str> {
 	let mut filters = Vec::new();
 	for (token, quoted) in search_tokens(query) {
 		if quoted {
-			content.push(token);
+			// Preserve phrase syntax for the HTTP adapter.
+			content.push(format!("\"{token}\""));
 			continue;
 		}
 		let Some((key, value)) = token.split_once(':') else {

@@ -279,10 +279,11 @@ pub fn effective(
 	let mut role_deny = 0;
 	let mut own = None;
 	for overwrite in overwrites {
+		// Role overwrites naming roles outside the guild map are ignored (stale
+		// deletion races); a held role missing above already returned None.
 		if overwrite.id.0 == 0
 			|| overwrite.kind > 1
 			|| !seen.insert((overwrite.kind, overwrite.id))
-			|| (overwrite.kind == 0 && !role_bits.contains_key(&overwrite.id))
 		{
 			return None;
 		}
@@ -586,15 +587,24 @@ mod tests {
 				kind: 2,
 				..overwrite
 			}],
-			vec![Overwrite {
-				id: Id(42),
-				..overwrite
-			}],
 			vec![overwrite; 2],
 			vec![overwrite; MAX_OVERWRITES + 1],
 		] {
 			assert_eq!(effective(&valid, Id(7), Some(&invalid), 0), None);
 		}
+		assert!(
+			effective(
+				&valid,
+				Id(7),
+				Some(&[Overwrite {
+					id: Id(42),
+					..overwrite
+				}]),
+				0
+			)
+			.is_some(),
+			"overwrites for unknown roles are ignored, not fatal"
+		);
 		let mut snapshot = Snapshot {
 			guilds: vec![valid],
 			channels: vec![Channel {

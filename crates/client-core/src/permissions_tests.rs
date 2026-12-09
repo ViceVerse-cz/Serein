@@ -1785,8 +1785,8 @@ fn member_requests_survive_guild_hydration_and_follow_current_permissions() {
 		});
 		assert_eq!(
 			state.message_author_color(&chat),
-			Some(0x112233),
-			"empty live membership keeps the message snapshot"
+			None,
+			"empty live membership is authoritative (last role removed)"
 		);
 		state.members = Some(crate::MemberList {
 			guild: Some(Id(10)),

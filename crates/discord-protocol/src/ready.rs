@@ -458,10 +458,10 @@ impl<'de> Deserialize<'de> for Guilds {
 pub struct PassiveEnvelope<'a> {
 	#[serde(default)]
 	guild_id: Option<model::Id>,
-	#[serde(default)]
-	updated_voice_states: Vec<crate::VoiceStateDto>,
-	#[serde(default)]
-	removed_voice_states: Vec<model::Id>,
+	#[serde(default = "empty_array", borrow)]
+	updated_voice_states: &'a RawValue,
+	#[serde(default = "empty_array", borrow)]
+	removed_voice_states: &'a RawValue,
 	#[serde(default, deserialize_with = "read_state::account_entries")]
 	updated_channels: Vec<read_state::LatestChannel>,
 	#[serde(default = "empty_array", borrow)]
@@ -490,8 +490,8 @@ impl PassiveEnvelope<'_> {
 	pub fn voice(self) -> Result<crate::PassiveVoiceUpdate, DecodeError> {
 		Ok(crate::PassiveVoiceUpdate {
 			guild_id: self.guild_id,
-			updated_voice_states: self.updated_voice_states,
-			removed_voice_states: self.removed_voice_states,
+			updated_voice_states: crate::decode(self.updated_voice_states.get().as_bytes())?,
+			removed_voice_states: crate::decode(self.removed_voice_states.get().as_bytes())?,
 			updated_members: crate::decode(self.updated_members.get().as_bytes())?,
 			updated_channels: self.updated_channels,
 		})

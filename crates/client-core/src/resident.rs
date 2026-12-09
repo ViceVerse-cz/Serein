@@ -104,6 +104,7 @@ impl State {
 				entry.timeline.set_author_nick(user, nick);
 			}
 		}
+		self.enforce_resident_budget();
 	}
 	/// Number of dormant windows, excluding the active timeline.
 	pub fn resident_window_count(&self) -> usize {

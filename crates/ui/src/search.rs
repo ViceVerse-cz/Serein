@@ -2375,14 +2375,14 @@ mod tests {
 		let labels = SearchUi::default().labels;
 		for query in ["alan", "@alan", "Alan_Turing", "42"] {
 			assert_eq!(
-				super::wire(query, &state, &labels).unwrap(),
+				filters::wire(query, &state, &labels).unwrap(),
 				"from:42",
 				"bare query {query}"
 			);
 		}
 		for query in ["from:alan", "from:Alan_Turing", "from:42"] {
 			assert_eq!(
-				super::wire(query, &state, &labels).unwrap(),
+				filters::wire(query, &state, &labels).unwrap(),
 				"from:42",
 				"filter query {query}"
 			);

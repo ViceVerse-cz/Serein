@@ -1626,7 +1626,7 @@ impl Avatars {
 			.and_then(|(raw, may_animate)| Some((self.media.source(raw)?, may_animate)))
 		else {
 			if surface != Surface::Tile {
-				self.paint_stand_in(ui, media, rect, radius, cover, demo, false);
+				self.paint_stand_in(ui, media, rect, radius, cover, demo, true);
 			}
 			return Quality::Placeholder { failed: true };
 		};

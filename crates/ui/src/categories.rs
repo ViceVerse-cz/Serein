@@ -2244,15 +2244,19 @@ mod tests {
 		assert!(state.can_view(Id(4)));
 		assert!(!state.can_view(Id(7)));
 		assert!(
-			rows(
-				&state,
-				Scope::Guild(Id(100)),
-				&Roster::default(),
-				&BTreeSet::new(),
-				false,
-				false,
-			)
-			.is_empty()
+			matches!(
+				rows(
+					&state,
+					Scope::Guild(Id(100)),
+					&Roster::default(),
+					&BTreeSet::new(),
+					false,
+					false,
+				)
+				.as_slice(),
+				[Row::Category(_, 0)]
+			),
+			"viewable category with no visible children stays listed"
 		);
 		assert_eq!(
 			rows(
@@ -2269,15 +2273,19 @@ mod tests {
 		// Obfuscated children may be omitted from navigation entirely.
 		state.channels.retain(|c| c.id != Id(7));
 		assert!(
-			rows(
-				&state,
-				Scope::Guild(Id(100)),
-				&Roster::default(),
-				&BTreeSet::new(),
-				false,
-				false,
-			)
-			.is_empty()
+			matches!(
+				rows(
+					&state,
+					Scope::Guild(Id(100)),
+					&Roster::default(),
+					&BTreeSet::new(),
+					false,
+					false,
+				)
+				.as_slice(),
+				[Row::Category(_, 0)]
+			),
+			"viewable empty category stays listed"
 		);
 		assert_eq!(
 			rows(
@@ -2891,7 +2899,7 @@ mod tests {
 		state.permissions.channels.remove(&Id(20));
 		state.permissions.clear_cache();
 		assert!(!state.can_view(Id(20)) && state.can_view(Id(23)));
-		let rows = rows(
+		let listed = rows(
 			&state,
 			Scope::Guild(Id(10)),
 			&Roster::default(),
@@ -2900,14 +2908,14 @@ mod tests {
 			false,
 		);
 		assert!(
-			rows.iter().any(|row| matches!(row, Row::Category(c, _) if c.id == Id(23))),
+			listed.iter().any(|row| matches!(row, Row::Category(c, _) if c.id == Id(23))),
 			"viewable empty category must stay listed"
 		);
 		// Without view access to the category itself it stays hidden.
 		state.permissions.channels.remove(&Id(23));
 		state.permissions.clear_cache();
 		assert!(!state.can_view(Id(23)));
-		let rows = rows(
+		let unlisted = rows(
 			&state,
 			Scope::Guild(Id(10)),
 			&Roster::default(),
@@ -2916,7 +2924,7 @@ mod tests {
 			false,
 		);
 		assert!(
-			!rows.iter().any(|row| matches!(row, Row::Category(c, _) if c.id == Id(23))),
+			!unlisted.iter().any(|row| matches!(row, Row::Category(c, _) if c.id == Id(23))),
 			"unviewable empty category must stay hidden"
 		);
 	}

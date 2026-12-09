@@ -63,7 +63,17 @@ fn same_cached_message(old: &Message, live: &Message) -> bool {
 			_ => false,
 		}
 		&& old.reactions == live.reactions
-		&& old.forward_origin == live.forward_origin
+		&& old.forward_origin
+			== if live.forwarded
+				&& live
+					.forward_origin
+					.as_ref()
+					.is_some_and(model::ForwardOrigin::valid)
+			{
+				&live.forward_origin
+			} else {
+				&None
+			}
 }
 
 fn parse_author_roles(raw: &str) -> std::result::Result<Vec<Id>, StoreError> {
@@ -1637,12 +1647,17 @@ impl LocalStore {
 		let mut drafts = BTreeMap::new();
 		let mut bytes = 0;
 		for row in rows {
-			let (id, content) = row?;
-			bytes += content.len();
-			if bytes > 2 * 1024 * 1024 || content.len() > 8192 {
-				return Err(StoreError::Capacity);
+			let Ok((id, content)) = row else { continue };
+			if content.len() > 8192 {
+				continue;
 			}
-			drafts.insert(id.parse().map_err(|_| StoreError::Incompatible)?, content);
+			bytes += content.len();
+			if bytes > 2 * 1024 * 1024 {
+				break;
+			}
+			if let Ok(id) = id.parse() {
+				drafts.insert(id, content);
+			}
 		}
 		Ok(drafts)
 	}
@@ -1779,7 +1794,7 @@ impl LocalStore {
 	/// offer — a damaged ID or avatar written outside this client — cannot hide a real one.
 	fn ordered_accounts(&self) -> Result<(Vec<model::SavedAccount>, Vec<String>)> {
 		let mut query = self.0.prepare(
-			"SELECT account,name,display,avatar,discriminator,has_token FROM accounts ORDER BY touched DESC,account",
+			"SELECT account,name,display,avatar,discriminator,has_token FROM accounts ORDER BY touched DESC,account LIMIT 512",
 		)?;
 		let mut rows = query.query([])?;
 		let mut accounts = Vec::new();

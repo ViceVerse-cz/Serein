@@ -3968,17 +3968,23 @@ impl MessagingUi {
 		self.clear_inactive_composer_undo(ctx, state.generation, Some(channel));
 		let had_edit = self.editing.is_some();
 		self.reconcile_edit(state);
-		let closed_here = self.edit_closed_channel.take() == Some(channel);
+		let closed_here = self.edit_closed_channel == Some(channel);
+		if closed_here {
+			self.edit_closed_channel = None;
+		}
 		if closed_here || (had_edit && self.editing.is_none()) {
 			egui::text_edit::TextEditState::default()
 				.store(ctx, ui.make_persistent_id("message-edit"));
 			// A one-frame label is unreadable; the toast outlives this frame.
-			self.toasts.push(
-				design::Level::Warning,
-				crate::i18n::translate(
-					"lib-composer-message-deleted-the-unchanged-edit-was-closed",
-				),
-			);
+			// Only a confirmed deletion toasts, not eviction or cancellation.
+			if closed_here {
+				self.toasts.push(
+					design::Level::Warning,
+					crate::i18n::translate(
+						"lib-composer-message-deleted-the-unchanged-edit-was-closed",
+					),
+				);
+			}
 			ctx.request_repaint();
 			return;
 		}

@@ -289,17 +289,28 @@ mod tests {
 			matches!(&updates[0].activities, Patch::Value(a) if a.len()==1 && a[0].name=="Synthetic game")
 		);
 		assert!(pending.take().is_none());
+		let mut flushed_users = 0;
 		for id in 1..1000 {
 			let bytes = format!(
 				r#"{{"user":{{"id":"{id}"}},"activities":[{{"type":0,"name":"Synthetic"}}]}}"#
 			);
-			pending.push(
+			if let Some(event) = pending.push(
 				discord_protocol::presence::decode(bytes.as_bytes()).unwrap(),
 				now,
-			);
+			) {
+				assert!(event.bytes() <= MAX_MEMBER_PRESENCE_BYTES);
+				let Event::DirectPresence(updates) = event else {
+					panic!()
+				};
+				flushed_users += updates.len();
+			}
 		}
-		assert_eq!(pending.updates.len(), 100);
-		assert!(pending.take().unwrap().bytes() <= MAX_MEMBER_PRESENCE_BYTES);
+		assert_eq!(flushed_users, 900);
+		assert_eq!(pending.updates.len(), 99);
+		let Event::DirectPresence(rest) = pending.take().unwrap() else {
+			panic!()
+		};
+		assert_eq!(rest.len(), 99);
 		for wire in [
             br#"{"user":{"id":"3"},"status":"online","activities":[{"type":0,"name":"Old activity"}]}"#.as_slice(),
             br#"{"user":{"id":"3"},"status":"offline"}"#,
