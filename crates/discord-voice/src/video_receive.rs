@@ -914,7 +914,10 @@ struct Timings {
 	active: bool,
 	/// Tag, submission time, presentation and the input's CVO turn.
 	pending: std::collections::VecDeque<(u64, Instant, Option<crate::Presentation>, u16)>,
+	/// The latest submitted turn: the one fallback for a picture without its own entry.
+	latest: u16,
 }
+type Timed = (Option<crate::Presentation>, std::time::Duration, u16);
 impl Timings {
 	fn insert(&mut self, tag: u64, presentation: Option<crate::Presentation>, rotation: u16) {
 		let now = Instant::now();
@@ -925,18 +928,25 @@ impl Timings {
 			self.pending.pop_front();
 		}
 		self.pending.push_back((tag, now, presentation, rotation));
+		self.latest = rotation;
 	}
 	/// A decoder may release a picture after later inputs; it keeps its own input's turn.
-	fn take(
-		&mut self,
-		tag: u64,
-	) -> Option<(Option<crate::Presentation>, std::time::Duration, u16)> {
+	fn take(&mut self, tag: u64) -> Option<Timed> {
 		if !self.active {
-			return Some((None, std::time::Duration::ZERO, 0));
+			return Some(self.untimed());
 		}
 		let index = self.pending.iter().position(|(id, ..)| *id == tag)?;
 		let (_, at, stamp, rotation) = self.pending.remove(index)?;
 		Some((stamp, at.elapsed(), rotation))
+	}
+	/// The software decoder's pictures leave in submission order: take the oldest entry.
+	fn take_next(&mut self) -> Timed {
+		let next = self.pending.front().map(|(tag, ..)| *tag);
+		next.and_then(|tag| self.take(tag))
+			.unwrap_or_else(|| self.untimed())
+	}
+	fn untimed(&self) -> Timed {
+		(None, std::time::Duration::ZERO, self.latest)
 	}
 }
 enum Backend {
@@ -1343,10 +1353,8 @@ impl Worker {
 			.timing
 			.lock()
 			.ok()
-			.and_then(|mut timing| {
-				let tag = timing.pending.front()?.0;
-				timing.take(tag)
-			})
+			.map(|mut timing| timing.take_next())
+			// Unreachable: a poisoned lock stops the input before decoding.
 			.unwrap_or((None, std::time::Duration::ZERO, frame.rotation));
 		record_decode_time(counters, elapsed);
 		(self.sink)(RemoteFrame {
@@ -1406,6 +1414,14 @@ mod tests {
 			timings.take(18).is_none(),
 			"duplicate output must not be delivered"
 		);
+		// Both untimed fallbacks use the latest submitted turn, never another default.
+		let mut timings = Timings::default();
+		assert_eq!(timings.take(5).unwrap().2, 0);
+		timings.insert(1, None, 90);
+		timings.insert(2, None, 180);
+		assert_eq!(timings.take_next().2, 90);
+		assert_eq!(timings.take_next().2, 180);
+		assert_eq!(timings.take_next().2, 180);
 	}
 
 	#[test]
