@@ -14,6 +14,17 @@ pub struct Event {
 	pub result: Result<Outcome, Failure>,
 }
 
+/// Per-source role baselines captured for one queued SetRole request.
+pub(crate) struct RoleFanoutBaseline {
+	pub guild: Id,
+	pub user: Id,
+	pub cache: Option<Vec<Id>>,
+	pub view: Option<Vec<Id>>,
+	pub listed: Option<Vec<Id>>,
+	pub chunked: Option<Vec<Id>>,
+	pub searched: [Option<Vec<Id>>; 2],
+}
+
 #[derive(Default)]
 pub struct View {
 	webhook_url: Option<model::server_integrations::WebhookUrl>,
@@ -41,9 +52,10 @@ pub struct View {
 	sequence: u64,
 	action: Option<Action>,
 	prune_days: Option<u8>,
-	/// Member roles captured when a SetRole request was queued, used to avoid
-	/// overwriting newer gateway membership with the REST response.
-	membership_at_request: Option<(Id, Id, Vec<Id>)>,
+	/// Per-source member roles captured when a SetRole request was queued, used
+	/// to avoid overwriting newer gateway membership with the REST response.
+	/// Sources legitimately diverge, so each is compared to its own baseline.
+	membership_at_request: Option<RoleFanoutBaseline>,
 }
 impl View {
 	pub(crate) fn revoke_audit_access(&mut self) {
@@ -611,9 +623,7 @@ impl State {
 			self.server_admin.member_role_filter = *role;
 		}
 		self.server_admin.membership_at_request = match &action {
-			Action::SetRole { user, .. } => self
-				.member_roles_anywhere(guild, *user)
-				.map(|roles| (guild, *user, roles.to_vec())),
+			Action::SetRole { user, .. } => Some(self.role_fanout_baseline(guild, *user)),
 			_ => None,
 		};
 		self.server_admin.webhook_url = None;
