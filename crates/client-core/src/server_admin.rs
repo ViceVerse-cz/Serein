@@ -41,6 +41,9 @@ pub struct View {
 	sequence: u64,
 	action: Option<Action>,
 	prune_days: Option<u8>,
+	/// Member roles captured when a SetRole request was queued, used to avoid
+	/// overwriting newer gateway membership with the REST response.
+	membership_at_request: Option<(Id, Id, Vec<Id>)>,
 }
 impl View {
 	pub(crate) fn revoke_audit_access(&mut self) {
@@ -557,6 +560,12 @@ impl State {
 			self.server_admin.query = query.clone();
 			self.server_admin.member_role_filter = *role;
 		}
+		self.server_admin.membership_at_request = match &action {
+			Action::SetRole { user, .. } => self
+				.member_roles_anywhere(guild, *user)
+				.map(|roles| (guild, *user, roles.to_vec())),
+			_ => None,
+		};
 		self.server_admin.webhook_url = None;
 		self.server_admin.guild = Some(guild);
 		self.server_admin.sequence = self.server_admin.sequence.wrapping_add(1);
@@ -649,6 +658,7 @@ impl State {
 			return Ok(());
 		}
 		let action = self.server_admin.action.take();
+		let membership_at_request = self.server_admin.membership_at_request.take();
 		self.server_admin.pending = false;
 		self.server_admin.saving = false;
 		if action.as_ref().is_none_or(|action| {
@@ -901,6 +911,24 @@ impl State {
 				self.server_admin.stickers = Some(page);
 			}
 			Outcome::Members(page) => {
+				// Refresh retained search rows from the settings page so they
+				// cannot outrank newer assignments in later lookups.
+				for item in &page.items {
+					for view in &mut self.member_search {
+						if view
+							.request
+							.as_ref()
+							.is_some_and(|request| request.guild == event.guild)
+						{
+							for row in &mut view.rows {
+								if row.user.id == item.user.id {
+									row.roles.clone_from(&item.roles);
+									row.nick.clone_from(&item.nick);
+								}
+							}
+						}
+					}
+				}
 				if let Some(enabled) = page.show_in_channel_list {
 					if self.server_members_shortcuts.len() < 4000
 						|| self.server_members_shortcuts.contains_key(&event.guild)
@@ -958,9 +986,25 @@ impl State {
 					// profile and menus read from, instead of waiting for a gateway
 					// list update that may never arrive for this member.
 					let (uid, roles) = (member.user.id, member.roles.clone());
+					// Skip sources that moved past both the queued snapshot and
+					// this result: a newer gateway update already won there.
+					let expected = match &membership_at_request {
+						Some((guild, user, snapshot))
+							if *guild == event.guild && *user == uid =>
+						{
+							Some(snapshot.as_slice())
+						}
+						_ => None,
+					};
+					let current_ok = |current: &[Id]| {
+						expected.is_none()
+							|| current == expected.unwrap()
+							|| current == roles.as_slice()
+					};
 					self.profile_cache.update(uid, |data| {
 						if let Some(guild) = data.guild.as_mut()
 							&& guild.guild == event.guild
+							&& current_ok(&guild.roles)
 						{
 							guild.roles.clone_from(&roles);
 						}
@@ -973,6 +1017,7 @@ impl State {
 							.as_mut()
 							.and_then(|data| data.guild.as_mut())
 						&& guild.guild == event.guild
+						&& current_ok(&guild.roles)
 					{
 						guild.roles.clone_from(&roles);
 					}
@@ -982,6 +1027,7 @@ impl State {
 						for slot in list.slots.iter_mut().flatten() {
 							if let model::MemberSlot::Person(row) = slot
 								&& row.user.id == uid
+								&& current_ok(&row.roles)
 							{
 								row.roles.clone_from(&roles);
 							}
@@ -992,7 +1038,8 @@ impl State {
 						.as_ref()
 						.is_some_and(|list| list.guild == Some(event.guild))
 					{
-						self.member_chunks.set_member_roles(uid, &roles);
+						self.member_chunks
+							.set_member_roles(uid, expected, &roles);
 					}
 					for view in &mut self.member_search {
 						if view
@@ -1001,7 +1048,7 @@ impl State {
 							.is_some_and(|request| request.guild == event.guild)
 						{
 							for row in &mut view.rows {
-								if row.user.id == uid {
+								if row.user.id == uid && current_ok(&row.roles) {
 									row.roles.clone_from(&roles);
 								}
 							}

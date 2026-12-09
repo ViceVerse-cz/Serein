@@ -95,6 +95,9 @@ impl ProfileCache {
 		for entry in self.entries.iter_mut().filter(|entry| entry.user == user) {
 			change(&mut entry.data);
 		}
+		while self.entries.len() > CACHE_ENTRIES || self.bytes() > CACHE_BYTES {
+			self.entries.pop_front();
+		}
 	}
 	/// Drops every cached view of `user`, such as after a friendship changes what they share.
 	pub(crate) fn forget(&mut self, user: Id) {

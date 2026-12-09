@@ -1012,10 +1012,13 @@ impl MemberChunks {
 		}
 	}
 
-	pub(crate) fn set_member_roles(&mut self, user: Id, roles: &[Id]) {
+	pub(crate) fn set_member_roles(&mut self, user: Id, expected: Option<&[Id]>, roles: &[Id]) {
 		for slot in self.chunks.values_mut().flatten().flatten() {
 			if let MemberSlot::Person(member) = slot
 				&& member.user.id == user
+				&& (expected.is_none()
+					|| member.roles.as_slice() == expected.unwrap()
+					|| member.roles.as_slice() == roles)
 			{
 				member.roles = roles.to_vec();
 			}
@@ -3798,13 +3801,17 @@ impl State {
 					}
 				} else {
 					let kept_ranges = self.members.as_ref().map(|m| m.ranges.clone());
-					for slot in list.slots.iter().flatten() {
-						if let MemberSlot::Person(member) = slot {
-							self.timeline.apply_author_membership(
-								member.user.id,
-								&member.roles,
-								member.nick.as_deref(),
-							);
+					// Stale snapshots (rejected updates) must not clear newer
+					// author details with their older membership values.
+					if list.freshness == Freshness::Fresh {
+						for slot in list.slots.iter().flatten() {
+							if let MemberSlot::Person(member) = slot {
+								self.timeline.apply_author_membership(
+									member.user.id,
+									&member.roles,
+									member.nick.as_deref(),
+								);
+							}
 						}
 					}
 					let mut list = list;
