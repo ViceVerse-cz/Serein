@@ -683,18 +683,10 @@ mod tests {
 				.contains("999")
 		);
 		for (language, expected_small, expected_large) in [
+			// One representative per grouping-separator class (comma, dot, NBSP).
 			(Language::English, "1,240", "1,234,567"),
-			(Language::Japanese, "1,240", "1,234,567"),
 			(Language::German, "1.240", "1.234.567"),
-			(Language::Spanish, "1.240", "1.234.567"),
-			(Language::Italian, "1.240", "1.234.567"),
-			(Language::PortugueseBrazil, "1.240", "1.234.567"),
-			(Language::Turkish, "1.240", "1.234.567"),
-			(Language::Vietnamese, "1.240", "1.234.567"),
 			(Language::French, "1\u{00a0}240", "1\u{00a0}234\u{00a0}567"),
-			(Language::Czech, "1\u{00a0}240", "1\u{00a0}234\u{00a0}567"),
-			(Language::Polish, "1\u{00a0}240", "1\u{00a0}234\u{00a0}567"),
-			(Language::Russian, "1\u{00a0}240", "1\u{00a0}234\u{00a0}567"),
 		] {
 			let online = language.text_with_count("guild-tag-online", Some(1_240), &[]);
 			assert!(

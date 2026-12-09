@@ -2420,7 +2420,6 @@ mod tests {
 				guild: Id(42),
 				name: name.into(),
 				icon: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
-				banner: None,
 				brand_color: Some(0x5865F2),
 				description: "Native client community".into(),
 				tag: Some("SRN".into()),

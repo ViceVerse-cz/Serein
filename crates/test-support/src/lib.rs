@@ -36,7 +36,6 @@ pub fn guild_tag_profile(guild: Id, known: Option<&Guild>) -> GuildTagProfile {
 		guild,
 		name,
 		icon: known.and_then(|g| g.icon.clone()),
-		banner: known.and_then(|g| g.banner.clone()),
 		brand_color: Some(0x5865F2),
 		description,
 		tag,

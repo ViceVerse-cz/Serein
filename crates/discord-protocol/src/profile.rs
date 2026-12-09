@@ -100,8 +100,6 @@ struct GuildTagProfileDto {
 	#[serde(default)]
 	icon_hash: Option<String>,
 	#[serde(default)]
-	custom_banner_hash: Option<String>,
-	#[serde(default)]
 	brand_color_primary: Option<String>,
 	#[serde(default)]
 	description: Option<String>,
@@ -210,7 +208,6 @@ pub fn decode_guild_tag_profile(
 		guild,
 		name,
 		icon: hash(dto.icon_hash),
-		banner: hash(dto.custom_banner_hash),
 		brand_color,
 		description,
 		tag,
@@ -965,7 +962,7 @@ mod tests {
 
 		let guild_profile = decode_guild_tag_profile(
 			Id(42),
-			r##"{"id":"42","name":"Serein Guild","icon_hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","custom_banner_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","brand_color_primary":"#5865f2","description":"Native Rust client","tag":"SRN","badge_hash":"cccccccccccccccccccccccccccccccc","member_count":1200,"online_count":340,"traits":[{"label":"Rust","emoji_name":"🦀","position":1},{"label":"Chat","position":0},{"label":"   ","position":2}]}"##.as_bytes(),
+			r##"{"id":"42","name":"Serein Guild","icon_hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","brand_color_primary":"#5865f2","description":"Native Rust client","tag":"SRN","badge_hash":"cccccccccccccccccccccccccccccccc","member_count":1200,"online_count":340,"traits":[{"label":"Rust","emoji_name":"🦀","position":1},{"label":"Chat","position":0},{"label":"   ","position":2}]}"##.as_bytes(),
 		)
 		.unwrap();
 		assert_eq!(guild_profile.name, "Serein Guild");

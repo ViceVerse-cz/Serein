@@ -5560,15 +5560,6 @@ pub fn show_guild_tag(
 	let max_top = (bounds.bottom() - CHROME).max(bounds.top());
 	pos.y = pos.y.clamp(bounds.top(), max_top);
 
-	if !opened_this_frame
-		&& !viewer_open
-		&& ui
-			.ctx()
-			.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-	{
-		return Some(GuildTagAction::Close);
-	}
-
 	let view = state.guild_tag.as_ref().filter(|view| view.tag == tag);
 	let data = view.and_then(|view| view.data.as_ref());
 	let known_guild = state.guild(tag.guild);
@@ -5590,7 +5581,7 @@ pub fn show_guild_tag(
 		id: tag.guild,
 		name: guild_name.clone(),
 		icon: data.and_then(|d| d.icon.clone()),
-		banner: data.and_then(|d| d.banner.clone()),
+		banner: None,
 	});
 	let banner_color = data
 		.and_then(|d| d.brand_color)
