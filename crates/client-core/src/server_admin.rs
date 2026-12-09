@@ -1057,17 +1057,31 @@ impl State {
 						current == roles.as_slice()
 							|| base.is_some_and(|base| current == base.as_slice())
 					};
-					self.profile_cache.update(uid, |data| {
-						if let Some(guild) = data.guild.as_mut()
-							&& guild.guild == event.guild
-							&& current_ok(
-								baseline.and_then(|base| base.cache.as_ref()),
-								&guild.roles,
-							)
-						{
-							guild.roles.clone_from(&roles);
-						}
-					});
+					// A cache entry absent at request time that loaded stale
+					// roles meanwhile is invalidated (next open refetches)
+					// rather than kept or blindly overwritten.
+					let cache_absent = baseline.is_some_and(|base| base.cache.is_none());
+					let cache_stale = cache_absent
+						&& self
+							.profile_cache
+							.roles_of(uid, event.guild)
+							.is_some_and(|current| current != roles.as_slice());
+					if cache_stale {
+						self.profile_cache.invalidate(uid, event.guild);
+					} else {
+						self.profile_cache.update(uid, |data| {
+							if let Some(guild) = data.guild.as_mut()
+								&& guild.guild == event.guild
+								&& (cache_absent
+									|| current_ok(
+										baseline.and_then(|base| base.cache.as_ref()),
+										&guild.roles,
+									))
+							{
+								guild.roles.clone_from(&roles);
+							}
+						});
+					}
 					if let Some(view) = self.profile.as_mut()
 						&& view.user == uid
 						&& view.guild == Some(event.guild)
@@ -1076,7 +1090,11 @@ impl State {
 							.as_mut()
 							.and_then(|data| data.guild.as_mut())
 						&& guild.guild == event.guild
-						&& current_ok(baseline.and_then(|base| base.view.as_ref()), &guild.roles)
+						&& (baseline.is_some_and(|base| base.view.is_none())
+							|| current_ok(
+								baseline.and_then(|base| base.view.as_ref()),
+								&guild.roles,
+							))
 					{
 						guild.roles.clone_from(&roles);
 					}

@@ -97,6 +97,11 @@ impl ProfileCache {
 			.filter(|member| member.guild == guild)
 			.map(|member| member.roles.as_slice())
 	}
+	/// Drops cached views of `user` for `guild` so the next open refetches.
+	pub(crate) fn invalidate(&mut self, user: Id, guild: Id) {
+		self.entries
+			.retain(|entry| !(entry.user == user && entry.guild == Some(guild)));
+	}
 	/// Updates every cached view of `user` in place. Fetch age is preserved:
 	/// partial changes (badge catalogue, one guild's roles) must not make a
 	/// stale snapshot fresh again.
