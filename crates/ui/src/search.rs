@@ -313,7 +313,17 @@ impl SearchUi {
 		Ok(query)
 	}
 	fn submit(&mut self, state: &mut State, commands: &mut Vec<Command>) {
+		let typed = self.query.trim().to_owned();
 		if let Ok(query) = self.wire(state) {
+			// A bare identifier became an author filter; keep the typed name in the field.
+			if !typed.contains(':')
+				&& !typed.chars().any(char::is_whitespace)
+				&& let Some(id) = query
+					.strip_prefix("from:")
+					.and_then(|value| value.parse::<u64>().ok())
+			{
+				self.labels.remember("user", &typed, Id(id), &query);
+			}
 			self.search(state, commands, query);
 		}
 	}
@@ -2353,6 +2363,32 @@ fn channel_heading(ui: &mut egui::Ui, state: &State, channel: &model::Channel) {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[test]
+	fn an_exact_username_display_name_or_id_finds_the_author() {
+		let channel = model::Id(20);
+		let mut state = State::default();
+		let mut message = test_support::message(1001, channel);
+		message.author.id = model::Id(42);
+		message.author.username = Some("alan".into());
+		message.author.name = "Alan Turing".into();
+		state.timeline.insert(message, true, false).unwrap();
+		let labels = SearchUi::default().labels;
+		for query in ["alan", "@alan", "Alan_Turing", "42"] {
+			assert_eq!(
+				super::wire(query, &state, &labels).unwrap(),
+				"from:42",
+				"bare query {query}"
+			);
+		}
+		for query in ["from:alan", "from:Alan_Turing", "from:42"] {
+			assert_eq!(
+				super::wire(query, &state, &labels).unwrap(),
+				"from:42",
+				"filter query {query}"
+			);
+		}
+	}
+
 
 	#[test]
 	fn conversation_shortcut_prefills_channel_and_focuses_query_without_searching() {

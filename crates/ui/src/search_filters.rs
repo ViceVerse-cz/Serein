@@ -113,7 +113,8 @@ pub struct Draft {
 	error: Option<&'static str>,
 }
 
-pub fn users(state: &State) -> Vec<&User> {
+/// Every loaded user, including members outside the first suggestions page.
+pub fn all_users(state: &State) -> Vec<&User> {
 	let mut users = std::collections::BTreeMap::<Id, &User>::new();
 	for (user, loaded_member) in state
 		.user
@@ -137,18 +138,20 @@ pub fn users(state: &State) -> Vec<&User> {
 				})
 				.map(|member| (&member.user, true))
 		}))
-		.chain(state.timeline.iter().map(|m| (&m.author, false)))
-		.take(1500)
-	{
+		.chain(state.timeline.iter().map(|m| (&m.author, false))) {
 		if let Some(entry) = users.get_mut(&user.id) {
 			if user.username.is_some() && (loaded_member || entry.username.is_none()) {
 				*entry = user;
 			}
-		} else if users.len() < 100 {
+		} else if users.len() < 5000 {
 			users.insert(user.id, user);
 		}
 	}
 	users.into_values().collect()
+}
+
+pub fn users(state: &State) -> Vec<&User> {
+	all_users(state).into_iter().take(100).collect()
 }
 
 /// Server whose channels a search spans; direct messages have none.
@@ -355,8 +358,8 @@ fn user_id(value: &str, state: &State, labels: &Labels) -> Option<Id> {
 		.or_else(|| labels.id("user", value))
 		.or_else(|| {
 			let value = value.to_lowercase();
-			let users = users(state);
 			let username = value.trim_start_matches('@');
+			let users = all_users(state);
 			let mut exact = users
 				.iter()
 				.filter(|user| exact_username_match(user, username));
@@ -375,6 +378,17 @@ fn user_id(value: &str, state: &State, labels: &Labels) -> Option<Id> {
 			let first = exact_name.next()?;
 			exact_name.next().is_none().then_some(first.id)
 		})
+}
+
+/// A bare identifier typed as the whole query resolves to its author, like Discord's `from:`.
+fn bare_user_id(query: &str, state: &State, labels: &Labels) -> Option<Id> {
+	if let Ok(id) = query.parse::<u64>() {
+		return all_users(state)
+			.iter()
+			.any(|user| user.id.0 == id)
+			.then_some(Id(id));
+	}
+	user_id(query, state, labels)
 }
 
 fn channel_id(value: &str, state: &State, labels: &Labels) -> Option<Id> {
@@ -401,7 +415,15 @@ fn channel_id(value: &str, state: &State, labels: &Labels) -> Option<Id> {
 
 /// The query Discord receives: readable labels and dates become IDs.
 pub fn wire(query: &str, state: &State, labels: &Labels) -> Result<String, &'static str> {
-
+	let trimmed = query.trim();
+	if !trimmed.is_empty()
+		&& !trimmed.contains(':')
+		&& !trimmed.contains('"')
+		&& !trimmed.chars().any(char::is_whitespace)
+		&& let Some(id) = bare_user_id(trimmed, state, labels)
+	{
+		return Ok(format!("from:{id}"));
+	}
 	let mut changed = false;
 	let mut tokens = Vec::new();
 	for (token, quoted) in model::search_tokens(query) {
