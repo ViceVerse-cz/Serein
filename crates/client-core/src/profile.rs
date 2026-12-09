@@ -29,12 +29,13 @@ struct CachedProfile {
 }
 impl CachedProfile {
 	fn fresh(&self, now: Instant) -> bool {
-		let incomplete = self
-			.data
-			.board
-			.iter()
-			.flatten()
-			.any(|widget| widget.games.iter().any(|game| game.name.is_none()));
+		let incomplete = self.data.limited
+			|| self
+				.data
+				.board
+				.iter()
+				.flatten()
+				.any(|widget| widget.games.iter().any(|game| game.name.is_none()));
 		let ttl = if incomplete {
 			INCOMPLETE_TTL
 		} else {
@@ -46,10 +47,14 @@ impl CachedProfile {
 impl ProfileCache {
 	fn get(&mut self, user: Id, guild: Option<Id>, now: Instant) -> Option<&UserProfile> {
 		self.entries.retain(|entry| entry.fresh(now));
-		self.entries
+		let index = self
+			.entries
 			.iter()
-			.find(|entry| entry.user == user && entry.guild == guild)
-			.map(|entry| &entry.data)
+			.position(|entry| entry.user == user && entry.guild == guild)?;
+		// Touch on hit: eviction is FIFO, so recently used profiles stay warm.
+		let entry = self.entries.remove(index)?;
+		self.entries.push_back(entry);
+		self.entries.back().map(|entry| &entry.data)
 	}
 	fn insert(&mut self, user: Id, guild: Option<Id>, data: UserProfile, now: Instant) {
 		self.entries
@@ -83,10 +88,11 @@ impl ProfileCache {
 			.find(|entry| entry.user == user && entry.guild.is_none() && entry.fresh(now))
 			.map(|entry| &entry.data)
 	}
-	/// Updates every cached view of `user` in place.
-	pub(crate) fn update(&mut self, user: Id, change: impl Fn(&mut UserProfile)) {
+	/// Updates every cached view of `user` in place, restarting their TTL.
+	pub(crate) fn update(&mut self, user: Id, now: Instant, change: impl Fn(&mut UserProfile)) {
 		for entry in self.entries.iter_mut().filter(|entry| entry.user == user) {
 			change(&mut entry.data);
+			entry.fetched = now;
 		}
 	}
 	/// Drops every cached view of `user`, such as after a friendship changes what they share.
@@ -344,7 +350,7 @@ impl State {
 		if let Some(data) = self.own_profile.data.as_mut() {
 			apply(data);
 		}
-		self.profile_cache.update(own, apply);
+		self.profile_cache.update(own, Instant::now(), apply);
 	}
 
 	pub fn can_save_own_profile(&self) -> bool {

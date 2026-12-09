@@ -137,7 +137,7 @@ impl Permissions {
 		// warm instead of clearing them all on every miss.
 		if !cache.contains_key(&key) {
 			while cache.len() >= self.decision_limit.max(MIN_DECISIONS) {
-				cache.pop_last();
+				cache.pop_first();
 			}
 		}
 		cache.insert(
@@ -154,6 +154,7 @@ impl Permissions {
 		self.guilds.values().map(p::Guild::bytes).sum::<usize>()
 			+ self.channels.values().map(p::Channel::bytes).sum::<usize>()
 			+ (self.guilds.len() + self.channels.len()) * 64
+			+ self.cache.borrow().len() * DECISION_BYTES
 	}
 	fn valid(&self) -> bool {
 		self.guilds.len() + self.channels.len() <= crate::MAX_NAV
@@ -620,8 +621,9 @@ impl State {
 		self.display_roles(guild, roles).1.map(p::Role::colors)
 	}
 	fn live_author_roles(&self, guild: Id, channel: Id, user: Id) -> Option<&[Id]> {
+		// Found-but-empty is authoritative (last role removed): callers fall
+		// back to the message's stale roles only when this returns None.
 		self.live_member_roles(guild, channel, user)
-			.filter(|roles| !roles.is_empty())
 	}
 	pub(crate) fn live_member_roles(&self, guild: Id, channel: Id, user: Id) -> Option<&[Id]> {
 		let member = self
