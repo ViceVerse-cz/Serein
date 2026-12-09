@@ -318,18 +318,11 @@ impl State {
 				.any(|role| role.cmp_hierarchy(current_role).is_gt())
 		})
 	}
-	/// Your own assignments, or a member row in the selected channel's live list or search.
+	/// Your own assignments, or the member's assignments from any loaded source for
+	/// the guild (live list, member search, settings page, or the open profile), so
+	/// role editing works from any channel, not only where the member is listed.
 	fn live_member_role_ids(&self, guild: Id, user: Id) -> Option<&[Id]> {
-		if self.user.as_ref().is_some_and(|own| own.id == user) {
-			return self
-				.permissions
-				.guilds
-				.get(&guild)?
-				.member
-				.as_ref()
-				.map(|own| own.roles.as_slice());
-		}
-		self.live_member_roles(guild, self.selected?, user)
+		self.member_roles_anywhere(guild, user)
 	}
 	/// Roles you may toggle on a live member, highest first, paired with whether they hold it.
 	pub fn member_menu_roles(&self, guild: Id, user: Id) -> Vec<(&p::Role, bool)> {
@@ -946,6 +939,48 @@ impl State {
 						page.total = page
 							.total
 							.saturating_sub((before - page.items.len()) as u64);
+					}
+				}
+				if matches!(action, Some(Action::SetRole { .. })) {
+					// The REST result is authoritative: reflect it everywhere the
+					// profile and menus read from, instead of waiting for a gateway
+					// list update that may never arrive for this member.
+					let (uid, roles) = (member.user.id, member.roles.clone());
+					self.profile_cache.update(uid, |data| {
+						if let Some(guild) = data.guild.as_mut()
+							&& guild.guild == event.guild
+						{
+							guild.roles.clone_from(&roles);
+						}
+					});
+					if let Some(view) = self.profile.as_mut()
+						&& view.user == uid
+						&& view.guild == Some(event.guild)
+						&& let Some(guild) = view
+							.data
+							.as_mut()
+							.and_then(|data| data.guild.as_mut())
+						&& guild.guild == event.guild
+					{
+						guild.roles.clone_from(&roles);
+					}
+					if let Some(list) = self.members.as_mut()
+						&& list.guild == Some(event.guild)
+					{
+						for slot in list.slots.iter_mut().flatten() {
+							if let model::MemberSlot::Person(row) = slot
+								&& row.user.id == uid
+							{
+								row.roles.clone_from(&roles);
+							}
+						}
+					}
+					for view in &mut self.member_search {
+						for row in &mut view.rows {
+							if row.user.id == uid {
+								row.roles.clone_from(&roles);
+							}
+						}
 					}
 				}
 				if let Some(row) = self.server_admin.members.as_mut().and_then(|page| {
