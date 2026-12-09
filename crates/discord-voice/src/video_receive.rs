@@ -403,10 +403,11 @@ impl Receivers {
 			return Err(());
 		}
 		let user = *user;
-		// The sender's camera turn survives its codec; only retiring the source clears it.
+		// The sender's camera turn, including one still queued, survives its codec; only
+		// retiring the source clears it.
 		*source = Source {
 			codec: Some(codec),
-			rotation: source.rotation,
+			rotation: source.window.latest_rotation().unwrap_or(source.rotation),
 			..Source::default()
 		};
 		self.require_keyframe(user);
@@ -609,10 +610,13 @@ impl Receivers {
 				source.activity = Some((sequence, now));
 			}
 		}
+		let queued = source.window.latest_rotation();
 		if source
 			.window
 			.push_rotated(sequence, timestamp, marker, rotation, payload, now)
 		{
+			// A reset drops queued packets; keep the newest turn they carried.
+			source.rotation = queued.unwrap_or(source.rotation);
 			source.assembler = Assembler {
 				lost: true,
 				..Assembler::default()
@@ -2137,6 +2141,16 @@ mod tests {
 			.push_timed(700, 4, 3000, true, None, &[0x41, 4])
 			.unwrap();
 		assert_eq!(later.rotation, 0);
+		// A window reset drops a queued turn's picture but not the turn itself.
+		assert!(
+			receivers
+				.push_timed(700, 6, 6000, true, Some(270), &[0x41, 6])
+				.is_none()
+		);
+		let recovered = receivers
+			.push_timed(700, 700, 9000, true, None, &[0x65, 7])
+			.unwrap();
+		assert_eq!(recovered.rotation, 270);
 	}
 	#[test]
 	fn empty_keepalives_between_fragments_preserve_the_picture_and_reference_chain() {

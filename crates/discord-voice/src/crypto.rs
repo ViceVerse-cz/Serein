@@ -337,13 +337,16 @@ impl Encryption {
 		while let Some((&header, rest)) = bytes.split_first() {
 			bytes = rest;
 			let id = header >> 4;
-			if id == 0 {
+			// RFC 8285: a zero byte is padding; ID 0 with a length, or ID 15, ends parsing
+			// and only earlier elements count.
+			if header == 0 {
 				continue;
 			}
-			if id == 15 {
+			if id == 0 || id == 15 {
 				break;
 			}
 			let length = usize::from(header & 15) + 1;
+			// The RFC is silent on overruns; a truncated block drives no feedback or turn.
 			let Some((value, rest)) = bytes.split_at_checked(length) else {
 				return Extensions::default();
 			};
@@ -1056,6 +1059,9 @@ mod tests {
 		// CVO keeps only R1R0. A bad element discards only itself; bad framing discards all.
 		for (extension, sequence, rotation) in [
 			(&[0x51, 0, 7, 0x40, 0x0e][..], Some(7), Some(180)),
+			(&[0x40, 1], None, Some(90)),
+			(&[0x51, 0, 7, 0x51, 0, 9, 0x40, 2], None, Some(180)),
+			(&[0x51, 0, 7, 0x01, 0x40, 1], Some(7), None),
 			(&[0x51, 0, 7, 0x41, 0, 1], Some(7), None),
 			(&[0x40, 1, 0x40, 1], None, None),
 			(&[0x51, 0, 7, 0x40, 1, 0x2f], None, None),

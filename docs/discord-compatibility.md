@@ -907,23 +907,37 @@ Native limits, platform requirements and the owner-operated validation gate are 
 and recording remain unsupported. This section supersedes older camera-exclusion
 statements in the historical voice/screen-sharing notes below.
 
-## Remote video orientation — December 7, 2026
+## Remote video orientation — December 7–9, 2026
 
 Received camera and stream video previously ignored the sender's orientation, so phone video
 arrived sideways or upside down. The receiver now reads an RFC 8285 one-byte element as
 `urn:3gpp:video-orientation` (CVO) and turns each decoded picture clockwise by its R1R0
-quarter turns. Camera and flip bits are ignored, as in libwebrtc. Serein assumes element ID 4
-for CVO; it has no observed extension mapping for native video (see the live result below).
-The assumption sits beside the unofficial native transport-wide sequence ID 5. Only authenticated
-extension bytes are read. A repeated or wrongly sized element is ignored, and malformed
-framing discards every element. libwebrtc senders tag keyframes, changes and non-zero turns,
-so an untagged picture keeps its source's last turn. Tags apply only as the reorder window
-releases packets in sequence order, so late, duplicate or resent packets cannot restore an
-older turn. Hardware decoders match each picture's turn by input tag; the software decoder
-uses its picture FIFO. Synthetic wire, reassembly and decoder tests cover this. December 9,
-2026: in an owner-run Windows call, a phone participant's camera video displayed upright in
-portrait and landscape, including after the phone turned. That supports the ID 4 mapping
-for that sender; other platforms, senders and stream sources remain live-unverified.
+quarter turns. The camera (C) and flip (F) bits are ignored, as in libwebrtc. Serein
+assumes element ID 4 for CVO. That mapping is unofficial: Serein has no captured native
+extension map. A reviewer reports community clients using the same ID, and the live
+result below supports it for one sender. It sits beside the unofficial transport-wide
+sequence ID 5.
+
+Only authenticated extension bytes are read. Zero bytes are padding. Following RFC 8285,
+ID 0 with a non-zero length, or ID 15, ends parsing, and earlier elements still count. An
+element that overruns the block discards every element: the RFC does not cover overruns,
+and the existing transport-feedback rule already rejects truncated blocks. A repeated or
+wrongly sized element discards only itself.
+
+libwebrtc senders tag keyframes, orientation changes and every frame with a non-zero turn.
+A libwebrtc receiver treats an untagged frame as upright. Serein instead keeps the source's
+last turn, so a sender that tags only keyframes and changes still displays correctly. The
+cost is that, if a tag is lost, the old turn lasts until the next tagged picture. Tags apply
+only as the reorder window releases packets in sequence order. Late, duplicate or resent
+packets cannot restore an older turn. A window reset or codec switch drops queued
+pictures but keeps the newest turn they carried. Hardware decoders match each picture's
+turn by input tag; the software decoder uses its picture FIFO. Synthetic wire, reassembly
+and software-decoder tests cover this. The asynchronous hardware path has no test with a
+non-zero turn.
+
+December 9, 2026: in an owner-run Windows call, a phone participant's camera video
+displayed upright in portrait and landscape, including after the phone turned. Other
+platforms, senders and Go Live streams, including phone screen share, remain live-unverified.
 
 ## Incoming stream quality and recovery — October 22, 2026
 
