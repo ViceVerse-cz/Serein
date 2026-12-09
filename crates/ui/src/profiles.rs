@@ -3733,13 +3733,17 @@ fn biography(
 	}
 	let mut linked = ProfileSession::default();
 	let mut surface = crate::select::Surface::new(ui, "profile-bio");
+	let roles: &[model::permissions::Role] = match state.selected {
+		Some(channel) => crate::mentions::known_roles(state, channel),
+		None => &[],
+	};
 	formatted.get(user, bio).show_references(
 		ui,
 		opening,
 		&[],
 		None,
 		&mut linked,
-		(&[], &mut None, &state.guilds, &[]),
+		(&[], &mut None, &state.guilds, roles),
 		(avatars, state.demo, &mut session.bio_revealed),
 		&mut surface,
 		crate::design::MessageCardSurface::Opaque,
