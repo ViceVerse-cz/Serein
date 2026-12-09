@@ -2931,6 +2931,7 @@ impl MessagingUi {
 						outline.extend([seen.right_top(), seen.right_bottom(), seen.left_bottom()]);
 						let mut mesh = egui::Mesh::with_texture(texture.id());
 						let mut scrim = egui::Mesh::default();
+						let level = (255.0 * fade) as u8;
 						for pos in std::iter::once(seen.center()).chain(outline) {
 							let at = (pos - frame.min) / frame.size();
 							let shade = 150.0 / 255.0
@@ -2940,10 +2941,10 @@ impl MessagingUi {
 								pos,
 								uv: uv.min + at * uv.size(),
 								color: egui::Color32::from_rgba_premultiplied(
-									255,
-									255,
-									255,
-									(255.0 * fade) as u8,
+									level,
+									level,
+									level,
+									level,
 								),
 							});
 							scrim.vertices.push(egui::epaint::Vertex {
