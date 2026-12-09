@@ -1399,19 +1399,21 @@ mod tests {
 			Some(crate::Presentation::new(now + Duration::from_secs(1))),
 			0,
 		);
+		// Out of submission order, each output still finds its own entry by tag.
+		assert_eq!(timings.take(2).unwrap().2, 0);
 		let late = timings.take(1).unwrap();
 		assert_eq!((late.0.unwrap().at, late.2), (now, 90));
-		for tag in 3..=18 {
+		for tag in 3..=19 {
 			timings.insert(tag, None, 0);
 		}
 		assert_eq!(timings.pending.len(), 16);
 		assert!(
-			timings.take(2).is_none(),
+			timings.take(3).is_none(),
 			"evicted outputs must not become untimed pictures"
 		);
-		assert!(timings.take(18).is_some());
+		assert!(timings.take(19).is_some());
 		assert!(
-			timings.take(18).is_none(),
+			timings.take(19).is_none(),
 			"duplicate output must not be delivered"
 		);
 		// Both untimed fallbacks use the latest submitted turn, never another default.
