@@ -46,8 +46,8 @@ pub struct Rtp {
 	pub payload_type: u8,
 	/// Discord's unofficial extension 5, only after transport authentication.
 	pub transport_sequence: Option<u16>,
-	/// Clockwise turn from one-byte extension 4, assumed to be CVO (unverified for
-	/// Discord), only after transport authentication.
+	/// Clockwise turn from Discord's unofficial, community-documented native extension 4
+	/// (CVO), only after transport authentication.
 	pub rotation: Option<u16>,
 	pub payload: Vec<u8>,
 }
@@ -329,9 +329,9 @@ impl Encryption {
 			payload: frame,
 		})
 	}
-	/// Malformed element framing discards every value; a repeated or wrongly sized element
-	/// discards only its own. ID 5 is Discord's unofficial transport-wide sequence. ID 4 is
-	/// assumed to be `urn:3gpp:video-orientation`; that mapping is unverified.
+	/// An overrunning element discards every value; ID 0 with a length or ID 15 stops
+	/// parsing; a repeated or wrongly sized element discards only its own. ID 5 is Discord's unofficial transport-wide sequence. ID 4 is
+	/// the community-documented native `urn:3gpp:video-orientation` ID, also unofficial.
 	fn extensions(mut bytes: &[u8]) -> Extensions {
 		let (mut sequence, mut orientation) = (None, None);
 		while let Some((&header, rest)) = bytes.split_first() {
