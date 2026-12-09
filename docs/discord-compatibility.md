@@ -913,15 +913,17 @@ Received camera and stream video previously ignored the sender's orientation, so
 arrived sideways or upside down. The receiver now reads an RFC 8285 one-byte element as
 `urn:3gpp:video-orientation` (CVO) and turns each decoded picture clockwise by its R1R0
 quarter turns. Camera and flip bits are ignored, as in libwebrtc. Serein assumes element ID 4
-for CVO. That is unverified: Serein has no observed extension mapping for native video. The
-assumption sits beside the unofficial native transport-wide sequence ID 5. Only authenticated
+for CVO; it has no observed extension mapping for native video (see the live result below).
+The assumption sits beside the unofficial native transport-wide sequence ID 5. Only authenticated
 extension bytes are read. A repeated or wrongly sized element is ignored, and malformed
 framing discards every element. libwebrtc senders tag keyframes, changes and non-zero turns,
 so an untagged picture keeps its source's last turn. Tags apply only as the reorder window
 releases packets in sequence order, so late, duplicate or resent packets cannot restore an
 older turn. Hardware decoders match each picture's turn by input tag; the software decoder
-uses its picture FIFO. Synthetic wire, reassembly and decoder tests cover this; no live
-phone call has been observed.
+uses its picture FIFO. Synthetic wire, reassembly and decoder tests cover this. December 9,
+2026: in an owner-run Windows call, a phone participant's camera video displayed upright in
+portrait and landscape, including after the phone turned. That supports the ID 4 mapping
+for that sender; other platforms, senders and stream sources remain live-unverified.
 
 ## Incoming stream quality and recovery — October 22, 2026
 
