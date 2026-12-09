@@ -1,7 +1,7 @@
 //! Embedded application translations. Discord content and protocol locale stay untouched.
 use fluent_templates::{
 	FluentBundle, LanguageIdentifier,
-	fluent_bundle::{FluentArgs, FluentResource},
+	fluent_bundle::{FluentArgs, FluentResource, FluentValue, types::FluentNumberStyle},
 };
 #[cfg(not(test))]
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -212,6 +212,18 @@ impl Language {
 		let resource = FluentResource::try_new(language.source().to_owned())
 			.unwrap_or_else(|(_, errors)| panic!("invalid Fluent catalog: {errors:?}"));
 		let mut bundle = FluentBundle::new_concurrent(vec![language.identifier().clone()]);
+		bundle.set_formatter(Some(match language {
+			Self::German
+			| Self::Spanish
+			| Self::Italian
+			| Self::PortugueseBrazil
+			| Self::Turkish
+			| Self::Vietnamese => |value, _| format_grouped_number(value, '.'),
+			Self::French | Self::Czech | Self::Polish | Self::Russian => {
+				|value, _| format_grouped_number(value, '\u{00a0}')
+			}
+			_ => |value, _| format_grouped_number(value, ','),
+		}));
 		bundle
 			.add_resource(resource)
 			.unwrap_or_else(|errors| panic!("invalid Fluent messages: {errors:?}"));
@@ -360,6 +372,40 @@ pub(crate) fn current() -> Language {
 		.into_iter()
 		.find(|language| *language as u8 == value)
 		.unwrap_or_default()
+}
+
+fn format_grouped_number(value: &FluentValue<'_>, separator: char) -> Option<String> {
+	let FluentValue::Number(number) = value else {
+		return None;
+	};
+	if !number.options.use_grouping
+		|| number.options.style != FluentNumberStyle::Decimal
+		|| !number.value.is_finite()
+		|| number.value.fract() != 0.0
+		|| number.options.minimum_fraction_digits.is_some()
+		|| number.options.minimum_integer_digits.is_some()
+	{
+		return None;
+	}
+	let raw = number.as_string();
+	let (sign, digits) = raw
+		.strip_prefix('-')
+		.map_or(("", raw.as_ref()), |rest| ("-", rest));
+	if digits.len() < 4 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+		return None;
+	}
+	let mut out = String::with_capacity(sign.len() + digits.len() + (digits.len() - 1) / 3);
+	out.push_str(sign);
+	let head = match digits.len() % 3 {
+		0 => 3,
+		rem => rem,
+	};
+	out.push_str(&digits[..head]);
+	for chunk in digits.as_bytes()[head..].chunks(3) {
+		out.push(separator);
+		out.push_str(std::str::from_utf8(chunk).expect("ASCII digits"));
+	}
+	Some(out)
 }
 
 fn language_from_tag(tag: &str) -> Language {
@@ -627,5 +673,39 @@ mod tests {
 				Some(Language::Czech)
 			);
 		});
+	}
+
+	#[test]
+	fn formats_grouped_counts_per_locale_while_preserving_plural_selection() {
+		assert!(
+			Language::English
+				.text_with_count("guild-tag-online", Some(999), &[])
+				.contains("999")
+		);
+		for (language, expected_small, expected_large) in [
+			// One representative per grouping-separator class (comma, dot, NBSP);
+			// locales sharing an arm are not pinned individually — the arm
+			// assignment in Language::load is the source of truth.
+			(Language::English, "1,240", "1,234,567"),
+			(Language::German, "1.240", "1.234.567"),
+			(Language::French, "1\u{00a0}240", "1\u{00a0}234\u{00a0}567"),
+		] {
+			let online = language.text_with_count("guild-tag-online", Some(1_240), &[]);
+			assert!(
+				online.contains(expected_small),
+				"{language:?} expected {expected_small:?} in {online:?}"
+			);
+			let members = language.text_with_count("guild-tag-members", Some(1_234_567), &[]);
+			assert!(
+				members.contains(expected_large),
+				"{language:?} expected {expected_large:?} in {members:?}"
+			);
+		}
+		let one =
+			Language::English.text_with_count("timeline-folded-blocked-messages", Some(1), &[]);
+		let many =
+			Language::English.text_with_count("timeline-folded-blocked-messages", Some(1_240), &[]);
+		assert!(one.contains("Blocked Message") && !one.contains("Messages"));
+		assert!(many.contains("1,240") && many.contains("Blocked Messages"));
 	}
 }

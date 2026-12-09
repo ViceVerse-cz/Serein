@@ -92,6 +92,135 @@ pub fn decode_server_profile_ack(bytes: &[u8], guild: Id) -> Result<(), DecodeEr
 	}
 	Ok(())
 }
+
+#[derive(Deserialize)]
+struct GuildTagProfileDto {
+	id: Id,
+	name: String,
+	#[serde(default)]
+	icon_hash: Option<String>,
+	#[serde(default)]
+	brand_color_primary: Option<String>,
+	#[serde(default)]
+	description: Option<String>,
+	#[serde(default)]
+	tag: Option<String>,
+	#[serde(default)]
+	badge_hash: Option<String>,
+	#[serde(default)]
+	member_count: Option<u64>,
+	#[serde(default)]
+	online_count: Option<u64>,
+	#[serde(default)]
+	traits: Small<GuildTagTraitDto, 5>,
+}
+#[derive(Deserialize)]
+struct GuildTagTraitDto {
+	#[serde(default)]
+	label: String,
+	#[serde(default)]
+	emoji_name: Option<String>,
+	#[serde(default)]
+	position: u8,
+}
+
+/// Decodes a read-only `GET /guilds/{guild}/profile` response (unofficial) for guild tag info.
+pub fn decode_guild_tag_profile(
+	guild: Id,
+	bytes: &[u8],
+) -> Result<model::GuildTagProfile, DecodeError> {
+	if guild.0 == 0 || bytes.len() > MAX_PROFILE_WIRE {
+		return Err(DecodeError);
+	}
+	let mut dto: GuildTagProfileDto = crate::decode(bytes)?;
+	if dto.id != guild {
+		return Err(DecodeError);
+	}
+	let name: String = dto
+		.name
+		.chars()
+		.filter(|c| !c.is_control())
+		.take(100)
+		.collect::<String>()
+		.trim()
+		.to_owned();
+	if name.is_empty() {
+		return Err(DecodeError);
+	}
+	let brand_color = dto.brand_color_primary.as_deref().and_then(|color| {
+		let hex = color.strip_prefix('#')?;
+		(hex.len() == 6)
+			.then(|| u32::from_str_radix(hex, 16).ok())
+			.flatten()
+	});
+	let description: String = dto
+		.description
+		.unwrap_or_default()
+		.chars()
+		.filter(|c| !c.is_control() || *c == '\n')
+		.take(1024)
+		.collect::<String>()
+		.trim()
+		.to_owned();
+	let tag = dto
+		.tag
+		.map(|t| {
+			t.chars()
+				.filter(|c| !c.is_control())
+				.take(4)
+				.collect::<String>()
+		})
+		.filter(|t| !t.is_empty());
+	dto.traits.items.sort_by_key(|item| item.position);
+	// The DTO allows 5 entries, but the trait Vec is unbounded by type; enforce it here
+	// so an over-cap wire payload cannot exceed the popout's bounded trait list.
+	if dto.traits.items.len() > 5 {
+		return Err(DecodeError);
+	}
+	let traits: Vec<_> = dto
+		.traits
+		.items
+		.into_iter()
+		.take(5)
+		.filter_map(|item| {
+			let label = item
+				.label
+				.chars()
+				.filter(|c| !c.is_control())
+				.take(100)
+				.collect::<String>()
+				.trim()
+				.to_owned();
+			let emoji = item
+				.emoji_name
+				.map(|e| {
+					e.chars()
+						.filter(|c| !c.is_control())
+						.take(32)
+						.collect::<String>()
+				})
+				.filter(|e| !e.is_empty());
+			let t = model::server_settings::Trait { label, emoji };
+			t.valid().then_some(t)
+		})
+		.collect();
+	let profile = model::GuildTagProfile {
+		guild,
+		name,
+		icon: hash(dto.icon_hash),
+		brand_color,
+		description,
+		tag,
+		badge: hash(dto.badge_hash),
+		member_count: dto.member_count,
+		online_count: dto.online_count,
+		traits,
+	};
+	if !profile.valid() {
+		return Err(DecodeError);
+	}
+	Ok(profile)
+}
 #[derive(Deserialize)]
 struct ProfileDto {
 	user: ProfileUser,
@@ -830,5 +959,34 @@ mod tests {
 		assert!(decode_server_member_ack(br#"{"user":{"id":"2","username":"n"}}"#, Id(1)).is_err());
 		assert!(decode_server_profile_ack(br#"{"guild_id":"2","bio":"x"}"#, Id(2)).is_ok());
 		assert!(decode_server_profile_ack(br#"{"guild_id":"3","bio":"x"}"#, Id(2)).is_err());
+
+		let guild_profile = decode_guild_tag_profile(
+			Id(42),
+			r##"{"id":"42","name":"Serein Guild","icon_hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","brand_color_primary":"#5865f2","description":"Native Rust client","tag":"SRN","badge_hash":"cccccccccccccccccccccccccccccccc","member_count":1200,"online_count":340,"traits":[{"label":"Rust","emoji_name":"🦀","position":1},{"label":"Chat","position":0},{"label":"   ","position":2}]}"##.as_bytes(),
+		)
+		.unwrap();
+		assert_eq!(guild_profile.name, "Serein Guild");
+		assert_eq!(guild_profile.brand_color, Some(0x5865f2));
+		assert_eq!(guild_profile.tag.as_deref(), Some("SRN"));
+		assert_eq!(guild_profile.traits.len(), 2);
+		assert_eq!(guild_profile.traits[0].label, "Chat");
+		assert_eq!(guild_profile.traits[1].label, "Rust");
+		assert!(decode_guild_tag_profile(Id(42), br#"{"id":"99","name":"Wrong"}"#).is_err());
+		assert!(decode_guild_tag_profile(Id(42), br#"{"id":"42","name":"   "}"#).is_err());
+		// Implausible or inconsistent member counts are rejected.
+		assert!(
+			decode_guild_tag_profile(
+				Id(42),
+				r#"{"id":"42","name":"G","online_count":99999999,"member_count":150}"#.as_bytes()
+			)
+			.is_err()
+		);
+		assert!(
+			decode_guild_tag_profile(
+				Id(42),
+				r#"{"id":"42","name":"G","member_count":20000000}"#.as_bytes()
+			)
+			.is_err()
+		);
 	}
 }

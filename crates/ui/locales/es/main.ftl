@@ -5474,3 +5474,18 @@ stage-accept-invite = Aceptar y hablar
 stage-decline-invite = Rechazar
 # Context: stage
 stage-audience-more = +{ $count } más
+
+guild-tag-loading = Cargando información del servidor…
+guild-tag-open-server = Abrir servidor
+guild-tag-retry = Reintentar
+guild-tag-online = { $count } en línea
+guild-tag-members = Miembros: { $count }
+guild-tag-close = Cerrar información del servidor
+guild-tag-click-hint = Haz clic para ver la información del servidor
+guild-tag-error-unavailable = La información del servidor no está disponible para esta etiqueta.
+guild-tag-error-disconnected = La información del servidor no está disponible sin conexión.
+guild-tag-error-invalid = La respuesta de información del servidor no es válida o es demasiado grande.
+guild-tag-error-capacity = La solicitud o respuesta de información del servidor superó el límite seguro.
+guild-tag-error-forbidden = Permiso denegado.
+guild-tag-error-rate-limited = Límite de solicitudes alcanzado. Espera un momento e inténtalo de nuevo.
+guild-tag-error-network = Error de conexión.

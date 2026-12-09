@@ -875,6 +875,17 @@ route, followed by readback verification on `GET /users/{user}/profile?...&guild
 Per-server avatars, pronouns, and bios may require Nitro on Discord; mock HTTP and
 reducer/UI tests pass, while live Discord server-profile writes remain unverified.
 
+## Guild tag info popout — December 4, 2026
+
+Clicking a user's guild/server tag (`primary_guild`) in their profile card (compact
+popout, full modal, or docked DM panel), chat timeline, member list, or DM list opens
+an anchored server info popout. Server details (name, icon hash, brand color,
+description, tag/badge, online and member counts, and up to 5 traits) are read on demand
+via the unofficial normal-session `GET /guilds/{guild}/profile` route (bounded by
+`MAX_PROFILE_WIRE` and cached in RAM up to 16 entries / 64 KiB / 5 min TTL, cleared on
+session reset). Protocol, reducer, and synthetic demo checks pass; live Discord reads
+remain unverified.
+
 ## Outgoing camera capture — September 12, 2026
 
 The existing camera sender now accepts native capture on Windows (Media Foundation and DirectShow)
@@ -2665,9 +2676,11 @@ applications resolves to none. Discord itself detects some of these games by unk
 (unverified); Serein still cannot detect them from a process alone. Matching compares path suffixes longest-first, plus `.app` bundle
 components for macOS entries; an executable-name index keeps a full sweep at roughly 6 ms for
 900 processes instead of ~920 ms for a linear scan. Processes are enumerated read-only through
-`/proc` on Linux, `ps` on macOS and `tasklist` plus a limited-query image-path read on Windows
-(a bare image name such as `gh.exe` otherwise matches an unrelated game): executable paths only, never
-arguments, environment, memory or another user's processes. Detection is polled every ten
+`/proc` on Linux, `ps` on macOS and native WTS enumeration plus a limited-query
+`QueryFullProcessImageNameW` image-path read on Windows, excluding the services session
+(session 0) (a bare image name such as `gh.exe` otherwise matches an unrelated game): image names
+and, where this user may query them, full paths; never arguments, environment, memory or open
+files. Detection is polled every ten
 seconds while sharing is on, keeps a running match stable rather than flapping between two
 matches, and always loses to a connected client, which knows more than a process name.
 

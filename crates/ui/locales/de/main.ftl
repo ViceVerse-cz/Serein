@@ -5471,3 +5471,18 @@ stage-accept-invite = Annehmen und sprechen
 stage-decline-invite = Ablehnen
 # Context: stage
 stage-audience-more = +{ $count } weitere
+
+guild-tag-loading = Serverinformationen werden geladen…
+guild-tag-open-server = Server öffnen
+guild-tag-retry = Erneut versuchen
+guild-tag-online = { $count } online
+guild-tag-members = Mitglieder: { $count }
+guild-tag-close = Serverinformationen schließen
+guild-tag-click-hint = Klicken, um Serverinformationen anzuzeigen
+guild-tag-error-unavailable = Serverinformationen sind für dieses Tag nicht verfügbar.
+guild-tag-error-disconnected = Serverinformationen sind im getrennten Zustand nicht verfügbar.
+guild-tag-error-invalid = Die Antwort mit den Serverinformationen war ungültig oder zu groß.
+guild-tag-error-capacity = Anfrage oder Antwort zu den Serverinformationen hat die sichere Kapazität überschritten.
+guild-tag-error-forbidden = Zugriff verweigert.
+guild-tag-error-rate-limited = Ratenlimit erreicht. Warte einen Moment und versuche es erneut.
+guild-tag-error-network = Verbindung fehlgeschlagen.
