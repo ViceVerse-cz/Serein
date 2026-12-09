@@ -641,6 +641,8 @@ mod channel_tests {
 #[derive(Deserialize)]
 pub struct GuildDto {
 	#[serde(default)]
+	pub unavailable: bool,
+	#[serde(default)]
 	pub default_message_notifications: Patch<u8>,
 	#[serde(default)]
 	pub stickers: Option<stickers::Catalog>,

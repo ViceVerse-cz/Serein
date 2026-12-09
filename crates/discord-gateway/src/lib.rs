@@ -1347,17 +1347,21 @@ impl ActiveMembers {
 					}
 				}
 			}
-			if !capped
-				&& (row.status != resolved.status
-					|| row.custom_status != resolved.custom_status
-					|| row.activities != resolved.activities
-					|| row.clients != resolved.clients)
+			if row.status != resolved.status
+				|| row.custom_status != resolved.custom_status
+				|| row.activities != resolved.activities
+				|| row.clients != resolved.clients
 			{
 				row.status = resolved.status.clone();
 				row.custom_status = resolved.custom_status.clone();
 				row.activities = resolved.activities.clone();
 				row.clients = resolved.clients;
 				changed = true;
+				if capped {
+					// Too many distinct users this window for the bounded
+					// presence batch: carry the change in the full snapshot.
+					avatar_changed = true;
+				}
 			}
 		}
 		if avatar_changed {
@@ -2300,9 +2304,9 @@ async fn run_session(
 										warnings.entries |= ready.skipped;
 										let (read_entries,read_version,partial)=ready.read_state.take().map_or((None,None,false),|snapshot|(Some(snapshot.entries.into_iter().filter(|e|e.kind==0).map(|e|(e.id,e.last_message_id,e.mention_count)).collect()),snapshot.version,snapshot.partial));
 										if guilds.len() + channels.len() > MAX_NAV { return Err(Failure::CapacityAt("Account navigation exceeds 131,072 entries; connection stopped")); }
-										direct_presence.bootstrap_users=friends.as_ref().into_iter().flatten().map(|(u,_)|u.id).chain(channels.iter().filter(|c|c.guild.is_none() && matches!(c.kind,1|3)).flat_map(|c|c.recipients.iter().map(|u|u.id))).take(client_core::presence::MAX_DIRECT_PRESENCES).collect();
+										direct_presence.bootstrap_users=friends.as_ref().into_iter().flatten().map(|(u,_)|u.id).chain(channels.iter().filter(|c|c.guild.is_none() && matches!(c.kind,1|3)).flat_map(|c|c.recipients.iter().map(|u|u.id))).collect();
 										// DM recipients who are not friends are reported only through shared guilds.
-										shared_presence.bootstrap_users=channels.iter().filter(|c|c.guild.is_none() && matches!(c.kind,1|3)).flat_map(|c|c.recipients.iter().map(|u|u.id)).filter(|id|!friends.as_ref().into_iter().flatten().any(|(u,_)|u.id==*id)).take(client_core::presence::MAX_DIRECT_PRESENCES).collect();
+										shared_presence.bootstrap_users=channels.iter().filter(|c|c.guild.is_none() && matches!(c.kind,1|3)).flat_map(|c|c.recipients.iter().map(|u|u.id)).filter(|id|!friends.as_ref().into_iter().flatten().any(|(u,_)|u.id==*id)).collect();
 										for (user,_) in friends.iter().flatten() { shared_presence.set_friend(user.id,true); }
 										for user in channels.iter().filter(|c|c.guild.is_none() && matches!(c.kind,1|3)).flat_map(|c|&c.recipients) { shared_presence.add_recipient(user.id); }
 										calls.allowed=channels.iter().filter(|c|(c.guild.is_none() && channel_events::private_call(c.kind,c.recipients.len())) || (c.guild.is_some() && c.is_guild_voice())).map(|c|(c.id,c.guild)).collect();
@@ -2447,9 +2451,9 @@ async fn run_session(
 									}
 									"PRESENCE_UPDATE" => {
 										if let Ok(update)=discord_protocol::presence::decode(packet.d.get().as_bytes()) {
-											if update.guild.is_none() { direct_presence.push(update,Instant::now()); }
+											if update.guild.is_none() { if let Some(event)=direct_presence.push(update,Instant::now()) { emit(event)?; } }
 											else {
-												shared_presence.push(update.clone(),Instant::now());
+												if let Some(event)=shared_presence.push(update.clone(),Instant::now()) { emit(event)?; }
 												if let Some(active)=&mut active_members && active.synced { active.presence(update,Instant::now()); }
 											}
 										}
@@ -2527,10 +2531,19 @@ async fn run_session(
 										if let Some(owner)=owner_id && let Some((guild,roles,timeout_until))=envelope.permissions(owner).map_err(|_|Failure::Protocol)? {
 											emit(Event::Permissions(client_core::permissions::Event::Member {guild,roles,timeout_until}))?;
 										}
-										let mut update = envelope.voice().map_err(|_|Failure::Protocol)?;
-										let latest = std::mem::take(&mut update.updated_channels);
-										calls.passive(update,owner_id,&emit)?;
-										emit(Event::ReadState(client_core::read_state::Event::Latest(latest.into_iter().map(|c|(c.id,c.last_message_id)).collect())))?;
+										// Read state is independent of the voice half: deliver
+										// it even if voice decoding fails, instead of losing
+										// unread badges to an unrelated malformed field.
+										let latest = envelope.latest_channels();
+										emit(Event::ReadState(client_core::read_state::Event::Latest(latest)))?;
+										match envelope.voice() {
+											Ok(update) => {
+												if calls.passive(update,owner_id,&emit).is_err() {
+													gateway_diagnostics.record("passive voice update rejected");
+												}
+											}
+											Err(_) => gateway_diagnostics.record("passive voice update rejected"),
+										}
 									}
 									"MESSAGE_POLL_VOTE_ADD" | "MESSAGE_POLL_VOTE_REMOVE" => {
 										let vote: discord_protocol::polls::Vote = decode(packet.d.get().as_bytes()).map_err(|_| Failure::Protocol)?;
@@ -2546,7 +2559,12 @@ async fn run_session(
 										for event in reaction_batch(packet.d.get().as_bytes(), packet.s.is_some())? { emit(Event::Reactions(event))?; }
 									}
 									"MESSAGE_DELETE" => { let d: Deleted = decode(packet.d.get().as_bytes()).map_err(|_| Failure::Protocol)?; emit(Event::Delete { channel:d.channel_id, id:d.id })?; }
-									"MESSAGE_DELETE_BULK" => { let d: BulkDeleted = decode(packet.d.get().as_bytes()).map_err(|_| Failure::Protocol)?; if d.ids.len() > 100 { return Err(Failure::Capacity); } emit(Event::DeleteBulk { channel:d.channel_id, ids: d.ids })?; }
+									"MESSAGE_DELETE_BULK" => {
+										let d: BulkDeleted = decode(packet.d.get().as_bytes()).map_err(|_| Failure::Protocol)?;
+										for ids in d.ids.chunks(100) {
+											emit(Event::DeleteBulk { channel:d.channel_id, ids: ids.to_vec() })?;
+										}
+									}
 									// Only the auth-session hash changed; revocation arrives as HTTP 401 or close 4004.
 									"AUTH_SESSION_CHANGE" => {}
 									"CHANNEL_DELETE" => { let c: ChannelDto = decode(packet.d.get().as_bytes()).map_err(|_| Failure::Protocol)?; inbox.forget(c.id); calls.invalidate(c.id); emit(Event::Unavailable(c.id))?; }
@@ -2602,15 +2620,15 @@ async fn run_session(
 										let permissions=owner_id.map(|owner|permissions::guild(packet.d.get().as_bytes(),owner)).transpose().map_err(|_|Failure::ProtocolAt("Gateway guild refresh: invalid permission metadata"))?;
 										let mut guild: GuildDto = decode_gateway(packet.d.get().as_bytes()).map_err(|_| Failure::ProtocolAt("Gateway guild refresh: unsupported guild payload"))?;
 										if guild.channels.len() + calls.allowed.len() > MAX_NAV { return Err(Failure::Capacity); }
+										let name: String = guild.properties.as_ref().and_then(|p| match &p.name { model::Patch::Value(name) => Some(name), _ => None }).unwrap_or(&guild.name).chars().take(128).collect();
+										let icon = guild.properties.as_ref().and_then(|p| match &p.icon { model::Patch::Value(icon) => Some(icon.clone()), _ => None }).or_else(|| guild.icon.clone()).filter(|h| model::valid_avatar_hash(h));
+										let banner = guild.properties.as_ref().and_then(|p| match &p.banner { model::Patch::Value(banner) => Some(banner.clone()), _ => None }).or_else(|| guild.banner.clone()).filter(|h| model::valid_avatar_hash(h));
 										if !known_guilds.contains(&guild.id) {
 											if known_guilds.len() >= MAX_NAV { return Err(Failure::Capacity); }
 											known_guilds.insert(guild.id);
-											let name = guild.properties.as_ref().and_then(|p| match &p.name { model::Patch::Value(name) => Some(name), _ => None }).unwrap_or(&guild.name).chars().take(128).collect();
-											let icon = guild.properties.as_ref().and_then(|p| match &p.icon { model::Patch::Value(icon) => Some(icon.clone()), _ => None }).or_else(|| guild.icon.clone()).filter(|h| model::valid_avatar_hash(h));
-											let banner = guild.properties.as_ref().and_then(|p| match &p.banner { model::Patch::Value(banner) => Some(banner.clone()), _ => None }).or_else(|| guild.banner.clone()).filter(|h| model::valid_avatar_hash(h));
-											emit(Event::GuildJoined(model::Guild { banner, default_message_notifications: guild.default_notification_level(), id: guild.id, name, icon, stickers: None, emojis: None }))?;
+											emit(Event::GuildJoined(model::Guild { banner: banner.clone(), default_message_notifications: guild.default_notification_level(), id: guild.id, name: name.clone(), icon: icon.clone(), stickers: None, emojis: None }))?;
 										}
-									emit(Event::GuildChanged(model::GuildPatch { banner: model::Patch::Absent, id: guild.id, name: model::Patch::Absent, icon: model::Patch::Absent, default_message_notifications: guild.default_notification_patch() }))?;
+									emit(Event::GuildChanged(model::GuildPatch { banner: banner.map_or(model::Patch::Null, model::Patch::Value), id: guild.id, name: model::Patch::Value(name), icon: icon.map_or(model::Patch::Null, model::Patch::Value), default_message_notifications: guild.default_notification_patch() }))?;
 
 										if let Some(permissions)=permissions {emit(Event::Permissions(client_core::permissions::Event::Snapshot(permissions)))?;}
 										if let Some(gate)=owner_id.and_then(|owner|onboarding::guild(packet.d.get().as_bytes(),owner)) {emit(Event::Onboarding(client_core::onboarding::Event::Gates { snapshot: false, gates: vec![gate] }))?;}
@@ -2645,11 +2663,18 @@ async fn run_session(
 									}
 									"GUILD_DELETE" => {
 										let guild: GuildDto = decode(packet.d.get().as_bytes()).map_err(|_| Failure::Protocol)?;
-										let removed: Vec<_> = calls.allowed.iter().filter_map(|(channel, id)| (*id == Some(guild.id)).then_some(*channel)).collect();
-										for channel in removed { calls.invalidate(channel); emit(Event::Unavailable(channel))?; }
-										emit(Event::GuildStickers { guild: guild.id, stickers: Vec::new() })?;
-										emit(Event::GuildEmojis { guild: guild.id, emojis: Vec::new() })?;
-										emit(Event::Permissions(client_core::permissions::Event::UnavailableGuild(guild.id)))?;
+										if guild.unavailable {
+											// Temporary outage: keep guild, catalogs and
+											// permissions until the follow-up GUILD_CREATE.
+											gateway_diagnostics.record("guild unavailable");
+										} else {
+											known_guilds.remove(&guild.id);
+											let removed: Vec<_> = calls.allowed.iter().filter_map(|(channel, id)| (*id == Some(guild.id)).then_some(*channel)).collect();
+											for channel in removed { calls.invalidate(channel); emit(Event::Unavailable(channel))?; }
+											emit(Event::GuildStickers { guild: guild.id, stickers: Vec::new() })?;
+											emit(Event::GuildEmojis { guild: guild.id, emojis: Vec::new() })?;
+											emit(Event::Permissions(client_core::permissions::Event::UnavailableGuild(guild.id)))?;
+										}
 									}
 									"GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" => {
 										let (guild,role)=permissions::role(packet.d.get().as_bytes()).map_err(|_|Failure::Protocol)?;

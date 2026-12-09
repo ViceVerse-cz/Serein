@@ -473,6 +473,13 @@ pub fn passive(bytes: &[u8]) -> Result<PassiveEnvelope<'_>, DecodeError> {
 	serde_json::from_slice(bytes).map_err(|_| DecodeError)
 }
 impl PassiveEnvelope<'_> {
+	/// Read-state entries, available without decoding the voice half.
+	pub fn latest_channels(&self) -> Vec<(model::Id, model::Patch<model::Id>)> {
+		self.updated_channels
+			.iter()
+			.map(|channel| (channel.id, channel.last_message_id.clone()))
+			.collect()
+	}
 	pub fn permissions(
 		&self,
 		user: model::Id,

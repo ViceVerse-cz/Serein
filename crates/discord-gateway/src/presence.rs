@@ -31,16 +31,27 @@ impl Pending {
 			..Self::default()
 		}
 	}
-	pub fn push(&mut self, update: PresenceUpdate, now: Instant) {
+	pub fn push(&mut self, update: PresenceUpdate, now: Instant) -> Option<Event> {
 		// Guild-scoped presence is not authoritative for a user's global/DM presence; it is
 		// batched separately as a fallback for DM recipients Discord reports no other way.
 		if update.guild.is_some() != self.shared
 			|| (self.shared
 				&& (!self.recipients.contains(&update.user) || self.friends.contains(&update.user)))
 		{
-			return;
+			return None;
 		}
+		// Flush-and-continue when the bounded batch is full, mirroring friends():
+		// dropping the 101st distinct user would freeze their status until their
+		// next change.
+		let flushed = if (self.updates.len() >= 100 && !self.updates.contains_key(&update.user))
+			|| self.bytes > 96 * 1024
+		{
+			self.take()
+		} else {
+			None
+		};
 		self.insert(update, now);
+		flushed
 	}
 	pub fn add_recipient(&mut self, user: Id) {
 		if self.recipients.len() < MAX_SHARED_USERS {
