@@ -1987,6 +1987,8 @@ post-menu-context-delete-thread = 스레드 삭제
 # Context: context
 post-menu-context-edit-post = 게시물 편집
 # Context: context
+post-menu-context-edit-tags = 태그 편집
+# Context: context
 post-menu-context-edit-thread = 스레드 편집
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = 즐겨찾기는 이 기기에 저장됩니다.

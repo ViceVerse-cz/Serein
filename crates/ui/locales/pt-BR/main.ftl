@@ -2014,6 +2014,8 @@ post-menu-context-delete-thread = Excluir tópico
 # Context: context
 post-menu-context-edit-post = Editar postagem
 # Context: context
+post-menu-context-edit-tags = Editar tags
+# Context: context
 post-menu-context-edit-thread = Editar tópico
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = Os favoritos são salvos neste dispositivo.

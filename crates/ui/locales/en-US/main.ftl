@@ -2065,6 +2065,8 @@ post-menu-context-delete-thread = Delete Thread
 # Context: context
 post-menu-context-edit-post = Edit Post
 # Context: context
+post-menu-context-edit-tags = Edit Tags
+# Context: context
 post-menu-context-edit-thread = Edit Thread
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = Favorites are saved on this device.

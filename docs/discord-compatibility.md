@@ -597,6 +597,15 @@ state, so the next menu opening reloads those details. The single retained owner
 requires current View Channel access before enabling edits. Synthetic regressions cover
 rename echoes, a later conflicting name and revoked access; live behavior remains unverified.
 
+The **Edit Tags** submenu toggles one tag at a time and replaces a post's applied tags with
+`PATCH /channels/{id}` and `applied_tags` (documented, at most 5). The Forum Tag Object
+documents that a moderated tag is added or removed only with Manage Threads, so such tags are
+locked either way without it. Which users may change `applied_tags` at all is undocumented;
+the menu offers it to the post owner and Manage Threads, like title editing (unverified).
+REQUIRE_TAG is documented for creation only; the menu still keeps the last tag in such a
+forum. Tags the forum no longer offers are dropped on the next toggle. Completion requires
+the refreshed post's tag set to match the request. Live behavior remains unverified.
+
 ## Group DM calling — September 15, 2026
 
 Group conversations now share one-to-one call discovery, ringing, Answer/Decline/Join,

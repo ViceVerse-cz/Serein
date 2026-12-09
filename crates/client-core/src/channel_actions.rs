@@ -162,6 +162,8 @@ pub enum Action {
 	PostArchive(bool),
 	PostLock(bool),
 	PostRename(String),
+	/// Replaces a forum post's applied tags.
+	PostTags(Vec<Id>),
 	PostPin(bool),
 	PostMute(Mute),
 	PostNotifications(u8),
@@ -222,6 +224,14 @@ impl Action {
 				matches!(seconds, 900 | 3600 | 10800 | 28800 | 86400)
 			}
 			Self::Notifications(level) | Self::PostNotifications(level) => *level <= 3,
+			Self::PostTags(tags) => {
+				tags.len() <= model::forum::MAX_APPLIED_TAGS
+					&& tags.capacity() <= 16
+					&& tags
+						.iter()
+						.enumerate()
+						.all(|(i, id)| id.0 != 0 && !tags[..i].contains(id))
+			}
 			_ => true,
 		}
 	}
@@ -625,6 +635,7 @@ impl State {
 							})
 					}
 					Action::PostRename(_) => self.can_edit_post(channel),
+					Action::PostTags(tags) => self.can_set_post_tags(channel, tags),
 					Action::CreateThread { message, .. } => {
 						self.can_create_thread(channel)
 							&& message.is_none_or(|id| {
@@ -891,6 +902,7 @@ impl State {
 					| Action::PostArchive(_)
 					| Action::PostLock(_)
 					| Action::PostRename(_)
+					| Action::PostTags(_)
 					| Action::PostPin(_)
 					| Action::PostMute(_)
 					| Action::PostNotifications(_),
@@ -914,6 +926,14 @@ impl State {
 							Action::PostLock(value) => details.locked == *value,
 							Action::PostPin(value) => details.pinned == *value,
 							Action::PostRename(value) => target.name == *value,
+							Action::PostTags(value) => {
+								let applied = target
+									.tags
+									.as_deref()
+									.map_or(&[][..], |tags| tags.applied.as_slice());
+								applied.len() == value.len()
+									&& value.iter().all(|id| applied.contains(id))
+							}
 							Action::PostMute(value) => details.muted == (*value != Mute::Unmute),
 							Action::PostNotifications(value) => details.level == *value,
 							_ => true,
@@ -999,10 +1019,14 @@ impl State {
 					// The name confirms the rename, but a same-name update can change other details.
 					self.channel_actions.post = None;
 				} else if self.is_thread_channel(channel) && self.can_view(channel) && !observed {
-					if self
+					let renamed = self
 						.channel(channel)
-						.is_some_and(|c| c.name != updated.name)
-					{
+						.is_some_and(|c| c.name != updated.name);
+					let retagged = matches!(action, Action::PostTags(_))
+						&& self
+							.channel(channel)
+							.is_some_and(|c| c.tags != updated.tags);
+					if renamed || retagged {
 						self.apply(crate::Envelope {
 							generation: self.generation,
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
@@ -1010,14 +1034,22 @@ impl State {
 								bitrate: Patch::Absent,
 								slowmode: Patch::Absent,
 								id: channel,
-								name: Patch::Value(updated.name.clone()),
+								name: if renamed {
+									Patch::Value(updated.name.clone())
+								} else {
+									Patch::Absent
+								},
 								icon: Patch::Absent,
 								last_message: Patch::Absent,
 								parent_id: Patch::Absent,
 								position: Patch::Absent,
 								kind: Patch::Absent,
 								message_count: Patch::Absent,
-								tags: Patch::Absent,
+								tags: match &updated.tags {
+									_ if !retagged => Patch::Absent,
+									Some(tags) => Patch::Value(tags.clone()),
+									None => Patch::Null,
+								},
 							}),
 						});
 					}
@@ -1593,6 +1625,76 @@ mod tests {
 				.request_channel_action(Id(4), Action::PostRename("Renamed".into()))
 				.is_none()
 		);
+	}
+
+	/// A post owner without Manage Threads edits plain tags but not moderated or foreign ones,
+	/// and a response whose tags differ from the request is not taken as success.
+	#[test]
+	fn a_post_owner_edits_only_the_tags_they_may_apply() {
+		let (mut state, mut thread, details) = owned_post();
+		let tag = |id, moderated| model::forum::Tag {
+			id: Id(id),
+			name: format!("tag {id}"),
+			moderated,
+			emoji_id: None,
+			emoji_name: None,
+		};
+		let forum = state.channels.iter_mut().find(|c| c.id == Id(3)).unwrap();
+		forum.kind = 15;
+		forum.tags = Some(Box::new(model::forum::Tags {
+			available: vec![tag(10, false), tag(11, true), tag(12, false)],
+			..Default::default()
+		}));
+		let applied = |ids: &[u64]| {
+			Some(Box::new(model::forum::Tags {
+				applied: ids.iter().copied().map(Id).collect(),
+				..Default::default()
+			}))
+		};
+		state
+			.channels
+			.iter_mut()
+			.find(|c| c.id == Id(4))
+			.unwrap()
+			.tags = applied(&[10, 11]);
+		state.permissions.clear_cache();
+		assert!(state.is_forum_post(Id(4)));
+		for refused in [vec![Id(10)], vec![Id(11), Id(13)], vec![Id(10), Id(10)]] {
+			assert!(
+				state
+					.request_channel_action(Id(4), Action::PostTags(refused.clone()))
+					.is_none(),
+				"{refused:?}"
+			);
+		}
+		let request = state
+			.request_channel_action(Id(4), Action::PostTags(vec![Id(12), Id(11)]))
+			.expect("swapping a plain tag keeps the moderated one");
+		thread.tags = applied(&[11, 10]);
+		finish(
+			&mut state,
+			request,
+			Ok(Outcome::Post {
+				channel: Box::new(thread.clone()),
+				details,
+			}),
+		);
+		assert!(!state.channel_action_succeeded(Id(4)));
+		let request = state
+			.request_channel_action(Id(4), Action::PostTags(vec![Id(12), Id(11)]))
+			.unwrap();
+		thread.tags = applied(&[11, 12]);
+		finish(
+			&mut state,
+			request,
+			Ok(Outcome::Post {
+				channel: Box::new(thread),
+				details,
+			}),
+		);
+		assert!(state.channel_action_succeeded(Id(4)));
+		let post = state.channel(Id(4)).unwrap();
+		assert_eq!(post.tags.as_ref().unwrap().applied, vec![Id(11), Id(12)]);
 	}
 
 	/// Discord echoes this client's own rename as a thread update, often before the response.

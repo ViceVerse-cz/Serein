@@ -192,6 +192,9 @@ impl PostMenu {
 				{
 					intent = Some(Intent::Edit);
 				}
+				if let Some(tags) = tags_menu(ui, state, post, available) {
+					intent = Some(Intent::Write(Action::PostTags(tags)));
+				}
 				if row(ui, "post-menu-context-copy-link", true, false).clicked() {
 					if let Some(guild) = post.guild {
 						ui.ctx()
@@ -385,8 +388,10 @@ impl PostMenu {
 					}
 				}
 				Intent::Write(action) => {
-					let on_fail =
-						matches!(action, Action::PostMute(_) | Action::PostNotifications(_));
+					let on_fail = matches!(
+						action,
+						Action::PostMute(_) | Action::PostNotifications(_) | Action::PostTags(_)
+					);
 					if let Some(command) = state.request_channel_action(id, action) {
 						commands.push(command);
 						if on_fail {
@@ -589,6 +594,81 @@ impl PostMenu {
 			self.editor = None;
 		}
 	}
+}
+
+/// Toggles the tags a forum offers on one of its posts; returns the new set picked this frame.
+fn tags_menu(
+	ui: &mut egui::Ui,
+	state: &State,
+	post: &model::Channel,
+	available: bool,
+) -> Option<Vec<Id>> {
+	let forum = post.parent_id?;
+	let offered = state.forum_tags(forum);
+	if offered.is_empty() || !state.is_forum_post(post.id) || !state.can_edit_post(post.id) {
+		return None;
+	}
+	// A tag the forum no longer offers is dropped, since Discord accepts only offered tags.
+	let applied: Vec<Id> = post
+		.tags
+		.as_deref()
+		.map_or(&[][..], |tags| &tags.applied)
+		.iter()
+		.copied()
+		.filter(|id| offered.iter().any(|tag| tag.id == *id))
+		.collect();
+	let full = applied.len() >= model::forum::MAX_APPLIED_TAGS;
+	let required = state.forum_requires_tag(forum);
+	let mut picked = None;
+	// Stays open while tags are toggled, like the member roles menu.
+	egui::containers::menu::SubMenuButton::new(crate::i18n::translate(
+		"post-menu-context-edit-tags",
+	))
+	.config(
+		egui::containers::menu::MenuConfig::find(ui)
+			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+	)
+	.ui(ui, |ui| {
+		ui.set_min_width(180.0);
+		egui::ScrollArea::vertical()
+			.max_height(320.0)
+			.show(ui, |ui| {
+				for tag in offered {
+					let on = applied.contains(&tag.id);
+					let allowed = available
+						&& state.can_apply_tag(forum, tag)
+						&& if on {
+							!(required && applied.len() == 1)
+						} else {
+							!full
+						};
+					let label = match (&tag.emoji_id, &tag.emoji_name) {
+						(None, Some(emoji)) => format!("{emoji} {}", tag.name),
+						_ => tag.name.clone(),
+					};
+					let mut checked = on;
+					let response =
+						ui.add_enabled(allowed, egui::Checkbox::new(&mut checked, label));
+					let response = if tag.moderated && !state.can_apply_tag(forum, tag) {
+						response.on_disabled_hover_text(crate::i18n::translate(
+							"forum-post-tags-only-moderators-can-apply-this-tag",
+						))
+					} else {
+						response
+					};
+					if response.clicked() {
+						let mut next = applied.clone();
+						if on {
+							next.retain(|id| *id != tag.id);
+						} else {
+							next.push(tag.id);
+						}
+						picked = Some(next);
+					}
+				}
+			});
+	});
+	picked
 }
 
 /// "Post" inside a forum, "Thread" anywhere else; both use the same bounded channel actions.

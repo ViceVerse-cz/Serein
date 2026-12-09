@@ -490,6 +490,7 @@ impl DiscordApi {
 				| Action::PostArchive(_)
 				| Action::PostLock(_)
 				| Action::PostRename(_)
+				| Action::PostTags(_)
 				| Action::PostPin(_)
 				| Action::PostMute(_)
 				| Action::PostNotifications(_)
@@ -775,6 +776,11 @@ impl DiscordApi {
 				(Method::PATCH, path.clone(), Some(json!({"locked":locked})))
 			}
 			Action::PostRename(name) => (Method::PATCH, path.clone(), Some(json!({"name":name}))),
+			Action::PostTags(tags) => (
+				Method::PATCH,
+				path.clone(),
+				Some(json!({"applied_tags":tags})),
+			),
 			Action::PostPin(pinned) => {
 				let flags = source
 					.get("flags")

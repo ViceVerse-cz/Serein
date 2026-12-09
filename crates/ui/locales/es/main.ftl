@@ -2014,6 +2014,8 @@ post-menu-context-delete-thread = Eliminar hilo
 # Context: context
 post-menu-context-edit-post = Editar publicación
 # Context: context
+post-menu-context-edit-tags = Editar etiquetas
+# Context: context
 post-menu-context-edit-thread = Editar hilo
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = Los favoritos se guardan en este dispositivo.

@@ -2039,6 +2039,8 @@ post-menu-context-delete-thread = Удалить ветку
 # Context: context
 post-menu-context-edit-post = Изменить публикацию
 # Context: context
+post-menu-context-edit-tags = Изменить теги
+# Context: context
 post-menu-context-edit-thread = Изменить ветку
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = Избранное сохраняется на этом устройстве.

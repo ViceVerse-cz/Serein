@@ -143,6 +143,30 @@ impl State {
 		!tag.moderated || self.permission(forum, p::MANAGE_THREADS) == Some(true)
 	}
 
+	/// Whether `tags` may become a post's applied tags: each is offered by its forum, and a
+	/// moderated tag is added or removed only with Manage Threads.
+	pub fn can_set_post_tags(&self, post: Id, tags: &[Id]) -> bool {
+		let Some(channel) = self.channel(post).filter(|_| self.is_forum_post(post)) else {
+			return false;
+		};
+		let Some(forum) = channel.parent_id else {
+			return false;
+		};
+		let offered = self.forum_tags(forum);
+		let applied = channel
+			.tags
+			.as_deref()
+			.map_or(&[][..], |tags| tags.applied.as_slice());
+		self.can_edit_post(post)
+			&& tags
+				.iter()
+				.all(|id| offered.iter().any(|tag| tag.id == *id))
+			&& offered
+				.iter()
+				.filter(|tag| tags.contains(&tag.id) != applied.contains(&tag.id))
+				.all(|tag| self.can_apply_tag(forum, tag))
+	}
+
 	pub fn post_summary(&self, channel: Id) -> Option<&model::forum::Summary> {
 		if !self.gateway_connected || !self.can_read_history(channel) {
 			return None;

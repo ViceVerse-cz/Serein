@@ -2021,6 +2021,8 @@ post-menu-context-delete-thread = 刪除討論串
 # Context: context
 post-menu-context-edit-post = 編輯貼文
 # Context: context
+post-menu-context-edit-tags = 編輯標籤
+# Context: context
 post-menu-context-edit-thread = 編輯討論串
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = 最愛會儲存在這台裝置上。
