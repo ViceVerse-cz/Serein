@@ -2941,10 +2941,7 @@ impl MessagingUi {
 								pos,
 								uv: uv.min + at * uv.size(),
 								color: egui::Color32::from_rgba_premultiplied(
-									level,
-									level,
-									level,
-									level,
+									level, level, level, level,
 								),
 							});
 							scrim.vertices.push(egui::epaint::Vertex {
