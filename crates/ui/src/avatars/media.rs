@@ -1870,6 +1870,14 @@ impl Avatars {
 				egui::FontId::proportional(11.0),
 				colors.muted,
 			);
+		} else if failed && !demo {
+			ui.painter().text(
+				rect.center(),
+				egui::Align2::CENTER_CENTER,
+				"!",
+				egui::FontId::proportional(11.0),
+				colors.muted,
+			);
 		}
 		StandIn::Label
 	}
