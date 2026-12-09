@@ -980,10 +980,16 @@ impl MediaLibrary {
 	/// Once per frame after painting: a closed viewer releases its full-size pixels at once.
 	pub(super) fn end_frame(&mut self) -> usize {
 		let mut freed = 0usize;
+		let mut returned = Vec::new();
 		if !std::mem::take(&mut self.viewer_painted) {
-			for slot in self.slots.values_mut() {
-				slot.held.retain(|held| {
+			for (source, slot) in &mut self.slots {
+				slot.held.retain_mut(|held| {
 					if held.lane == Lane::Inline {
+						true
+					} else if held.painted_pass > held.viewer_pass {
+						// The chat painted it after the viewer did, so it stays on screen.
+						held.lane = Lane::Inline;
+						returned.push((source.clone(), held.motion, held.size, held.pool()));
 						true
 					} else {
 						freed = freed.saturating_add(held.bytes());
@@ -991,6 +997,9 @@ impl MediaLibrary {
 					}
 				});
 			}
+		}
+		for (source, motion, size, pool) in returned {
+			self.evict(pool, (&source, motion, size));
 		}
 		freed
 	}
@@ -1589,6 +1598,23 @@ mod retention_tests {
 			before,
 			"No chat GIF stops for the viewer"
 		);
+
+		// Closing the viewer while the chat paints the same rendition keeps it on screen.
+		while ctx.cumulative_pass_nr() <= library.swept_pass {
+			ctx.run_ui(egui::RawInput::default(), |_| {})
+				.textures_delta
+				.clear();
+		}
+		let index = library.slots[&opened.source]
+			.index(Motion::Animated, size)
+			.unwrap();
+		drop(library.texture(&opened.source, index, &ctx, true, false, Lane::Inline));
+		library.end_frame();
+		assert!(
+			library.texture_id(&viewer).is_some(),
+			"Closing the viewer does not drop a GIF the chat still shows"
+		);
+		assert!(library.find(&viewer).unwrap().lane == Lane::Inline);
 
 		// Once the viewer stops painting it, the chat takes it back within the frame budget.
 		while ctx.cumulative_pass_nr() <= library.swept_pass + 1 {
