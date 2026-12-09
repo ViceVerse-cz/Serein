@@ -10,6 +10,7 @@ section-customization = 个人化
 page-account = 我的账号
 page-profile = 个人资料
 page-general = 一般
+page-network = 网络
 page-appearance = 外观
 page-chat = 聊天
 page-messaging-permissions = 消息权限
@@ -24,6 +25,7 @@ page-themes = 主题
 description-account = 这台设备上登入的 Discord 账号。
 description-profile = 设置你在 Discord 各界面的呈现方式。
 description-general = 这台设备的开机启动、窗口与图形行为。
+description-network = 这台设备上 Serein 自身连接所用的代理与 DPI 绕过。
 description-appearance = 主题、色彩、窗口效果与布局。
 description-chat = 消息、媒体、链接与滚动的行为。
 description-messaging-permissions = 控制谁能联系你、消息如何过滤。
@@ -325,6 +327,7 @@ attachments-open-original-open-original = 打开原始文件…
 attachments-mark-spoiler = 将附件标记为剧透
 attachments-remove-spoiler = 取消附件剧透标记
 attachments-spoiler-label = 剧透
+attachments-reveal-spoiler-hint = 点击显示剧透内容
 attachments-pending-card-remove-attachment = 移除附件
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = 无法显示原尺寸预览
@@ -402,7 +405,7 @@ categories-paint-shelf-rule-media-loaded-posts = 媒体 · 已加载帖子
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = 服务器语音频道
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = 舞台频道 · 尚未实现
+categories-paint-shelf-rule-stage-channel = 舞台频道
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = 文字频道
 # Context: paint_shelf_rule
@@ -945,6 +948,8 @@ emoji-picker-show-insert-an-emoji = 插入表情符号
 emoji-picker-show-reaction-add-reaction = 加入反应
 # Context: show
 emoji-picker-show-send-a-gif = 传送 GIF
+# Context: show
+emoji-picker-show-send-a-sticker = 传送贴纸
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 选择表情符号
 # Context: unicode_button_with
@@ -2334,6 +2339,8 @@ reading-chat-reading-settings-confirm-before-opening-links = 开启链接前先�
 reading-chat-reading-settings-hide-image-and-gif-links = 隐藏图片与 GIF 链接
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = 已显示图片或 GIF 预览时，隐藏独立链接。
+reading-chat-reading-settings-blur-spoiler-media = 模糊显示剧透媒体
+reading-chat-reading-settings-blur-spoiler-media-description = 将标记为剧透的图片和视频显示为模糊预览，而不是隐藏在显示按钮后。
 reading-chat-reading-settings-hide-blocked-messages = 隐藏已屏蔽用户的消息
 reading-chat-reading-settings-hide-blocked-messages-description = 默认情况下，已屏蔽用户的消息会折叠为一行“已屏蔽的消息”。开启后，此设备上将完全移除这些行。消息仍保留在 Discord 上，已读/未读状态也不会改变。
 reading-chat-reading-settings-hide-ignored-messages = 同时隐藏已忽略用户的消息
@@ -2364,7 +2371,7 @@ reading-chat-reading-settings-compact-message-spacing = 紧凑消息
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁且不用头像，消息与分隔线间距更紧。
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = 画面中可见的 GIF 会自动播放。
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = 画面中可见的 GIF 会自动播放。关闭后，将鼠标悬停在 GIF 上或打开它时才会播放。
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = 窗口宽敞时频道与对话清单的宽度。
 # Context: layout_settings
@@ -2375,6 +2382,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = 窗口够
 reading-layout-settings-layout = 版面
 # Context: layout_settings
 reading-layout-settings-reset-layout = 重置版面设置
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = 频道列表左侧的服务器图标栏。“切换服务器列表”快捷键也可以切换它。
+# Context: layout_settings
+reading-layout-settings-show-server-list = 显示服务器列表
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = 在服务器显示成员清单
 # Context: layout_settings
@@ -2425,6 +2436,8 @@ screen-show-cancel = 取消
 screen-show-choose-what-people-in-this-call-can-see = 选择这个通话中其他人能看到什么。
 # Context: show
 screen-show-share-screen = 分享画面
+screen-live-stream-settings = 直播设置
+screen-live-apply = 应用
 # Context: show
 screen-show-share-your-screen = 分享你的画面
 # Context: source_list
@@ -4219,6 +4232,7 @@ user-menu-contents-add-note = 添加备注
 user-menu-contents-block = 屏蔽
 # Context: contents
 user-menu-contents-close-dm = 关闭私信
+user-menu-contents-remove-from-group = 从群组中移除
 # Context: contents
 user-menu-contents-edit-friend-nickname = 编辑好友昵称
 # Context: contents
@@ -4702,6 +4716,18 @@ lib-composer-onboarding-rules-pending = 同意这个服务器的规则后才能�
 lib-composer-onboarding-incomplete = 完成加入这个服务器，才能解锁更多频道。
 # Context: composer
 lib-composer-onboarding-complete = 完成新手引导
+# Context: composer
+lib-composer-no-permission = 你没有在此频道发送消息的权限。
+# Context: composer
+lib-composer-timed-out = 你已被禁言，禁言结束前无法在此服务器发送消息。
+# Context: composer
+lib-composer-verify-phone = 你的 Discord 账号需要验证手机号码，才能在此服务器发送消息。
+# Context: composer
+lib-composer-verify-email = 你需要验证邮箱，才能在此服务器发送消息。
+# Context: composer
+lib-composer-account-age = 你的账号需要在 Discord 注册至少 { $minutes } 分钟，才能在此服务器发送消息。
+# Context: composer
+lib-composer-member-age = 你需要成为成员至少 { $minutes } 分钟，才能在此服务器发送消息。
 profiles-message-placeholder = 发送消息给 @{ $user }
 profiles-message-send = 发送消息
 profiles-message-open-chat = 打开聊天
@@ -5316,6 +5342,71 @@ group-add-title = 添加朋友到私信
 group-add-subtitle = 选择要添加到此群组的朋友。
 group-add-full = 此群组已达到 10 人上限。
 group-add-confirm = 添加朋友
+
+## Settings > Network
+network-mode-group = 连接
+network-mode-label = 路由
+network-mode-direct = 直连
+network-mode-direct-description = 不经代理直接连接，并忽略代理环境变量。
+network-mode-system = 系统代理
+network-mode-system-description = 使用 HTTP_PROXY、HTTPS_PROXY 和 ALL_PROXY 环境变量。不支持 PAC 文件。
+network-mode-auto = 自动
+network-mode-auto-description = 启动时依次尝试直连、DPI 绕过，以及已在运行的 Cloudflare WARP 代理。
+network-mode-dpi = DPI 绕过
+network-mode-dpi-description = 拆分 TLS ClientHello 并通过 HTTPS 解析域名，仅在 Serein 内生效。无需驱动或管理员权限。
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = 使用 WARP 的本地代理模式。请自行将 WARP 切换到代理模式；Serein 不会更改它。
+network-mode-custom = 自定义代理
+network-mode-custom-description = 使用 SOCKS5 或 HTTP(S) 代理。
+network-auto-group = 自动检测
+network-auto-status = 状态
+network-auto-recheck-action = 重新检测
+network-probe-idle = 尚未检测。
+network-probe-checking = 正在检测连接 Discord 的方式…
+network-probe-direct = 已直连。
+network-probe-dpi = 已通过 DPI 绕过连接（{ $size } B 分片）。
+network-probe-warp = 已通过 Cloudflare WARP 连接。
+network-probe-failed = 检查未能通过任何路由连接 Discord。Serein 会保留正在使用的路由；若没有，则使用“直连”。
+network-dpi-group = DPI 绕过
+network-dpi-split = 拆分 TLS ClientHello
+network-dpi-split-description = 将首次 TLS 握手拆成两个记录和 TCP 分段发送。这可能绕过部分 SNI 过滤，但不会隐藏服务器名称。
+network-dpi-chunk = 首个分片大小
+network-dpi-chunk-description = 首个分片的字节数，范围为 1 到 64。2 B 适用于大多数运营商。
+network-doh-enabled = DNS over HTTPS
+network-doh-description = 通过加密的 HTTPS 解析域名，而不使用运营商的 DNS。
+network-doh-url = DNS over HTTPS 服务器
+network-doh-url-description = 留空则使用 Cloudflare (1.1.1.1)。
+network-proxy-group = 代理
+network-proxy-url = 代理地址
+network-warp-url-description = 留空则使用 WARP 默认地址 socks5h://127.0.0.1:40000。
+network-proxy-url-description = 包含主机和端口的 socks5h://、socks5://、http:// 或 https:// 地址。用户名称和密码请在下方填写。
+network-auth-group = 代理身份验证
+network-auth-username = 用户名称
+network-auth-password = 密码
+network-auth-save = 保存凭据
+network-auth-remove = 移除凭据
+network-auth-plain-http = http:// 代理会以明文接收密码。请使用 https:// 加密。
+network-auth-apply-first = 请先应用代理地址，再保存凭据。
+network-auth-ready = 凭据已保存在系统的凭据库中。
+network-auth-store-unavailable = 系统凭据库不可用。在其恢复正常或你移除凭据之前，代理请求将暂停。
+network-auth-store-failed = 无法更新系统凭据库。代理请求已暂停，请重试。
+network-auth-demo = 演示模式不会读取或保存凭据。
+network-auth-busy = 请等待当前的凭据更改完成。
+network-auth-invalid = 用户名称需为 1 到 256 字节且不含冒号，密码不超过 1024 字节，且均不能包含控制字符。SOCKS5 要求两者各不超过 255 字节，且必须设置密码。
+network-apply = 应用
+network-revert = 还原
+network-isolation-note = 只有 Serein 自身的连接会使用此路由，不会更改其他应用或系统网络设置。语音和视频媒体仍直接使用 UDP。
+network-error-too-long = 地址过长。
+network-error-chunk = 分片大小必须介于 1 到 64 字节之间。
+network-error-proxy-missing = 请输入代理地址。
+network-error-proxy-invalid = 请输入类似 socks5h://127.0.0.1:1080 的代理地址，不要包含路径或凭据。
+network-error-proxy-scheme = 请使用 socks5://、socks5h://、http:// 或 https://。
+network-error-proxy-port = 端口必须介于 1 到 65535 之间。
+network-error-doh = DNS over HTTPS 服务器必须以 https:// 开头。
+network-error-saved = 已保存的网络设置无效。在你应用新设置之前，Discord 请求将暂停。
+network-error-relay = Serein 无法启动本地代理中继，正在重试。在其启动前，Discord 请求会失败；选择“直连”可不经中继连接。
+network-captcha-unavailable = 网络路由暂不可用，因此未打开验证页面。请检查“网络”设置后重试。
+
 server-privacy-title = 隐私设置
 server-privacy-dms = 私信
 server-privacy-dms-detail = 允许此服务器中的其他成员向你发送私信
@@ -5335,3 +5426,78 @@ timeline-folded-ignored-messages = { $count } 条已忽略的消息
 timeline-folded-messages-show = 显示消息
 # Context: folded_messages
 timeline-folded-messages-hide = 隐藏消息
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = 直播中
+# Context: stage
+stage-no-active-instance = 当前没有进行中的舞台主题
+# Context: stage
+stage-topic-placeholder = 这场舞台的主题是什么？
+# Context: stage
+stage-start = 开启舞台
+# Context: stage
+stage-edit-topic = 编辑主题
+# Context: stage
+stage-save-topic = 保存
+# Context: stage
+stage-end = 结束舞台
+# Context: stage
+stage-confirm-end = 确认结束
+# Context: stage
+stage-cancel = 取消
+# Context: stage
+stage-join = 加入舞台
+# Context: stage
+stage-join-hint = 以听众身份加入舞台。点击举手可申请发言。
+# Context: stage
+stage-speakers-count = 发言者 · { $count }
+# Context: stage
+stage-requests-count = 发言申请 · { $count }
+# Context: stage
+stage-audience-count = 听众 · { $count }
+# Context: stage
+stage-no-speakers = 暂时还没有发言者
+# Context: stage
+stage-no-audience = 暂时还没有听众
+# Context: stage
+stage-raise-hand = 举手
+# Context: stage
+stage-lower-hand = 放下手
+# Context: stage
+stage-speak-on-stage = 上台发言
+# Context: stage
+stage-move-to-audience = 移至听众区
+# Context: stage
+stage-invite-to-speak = 邀请发言
+# Context: stage
+stage-dismiss-request = 忽略
+# Context: stage
+stage-leave-quietly = 悄悄离开
+# Context: stage
+stage-requested-badge = 已举手
+# Context: stage
+stage-view-channel = 查看舞台频道
+# Context: stage
+stage-invited-badge = 已受邀发言
+# Context: stage
+stage-accept-invite = 接受并发言
+# Context: stage
+stage-decline-invite = 拒绝
+# Context: stage
+stage-audience-more = 还有 { $count } 人
+
+guild-tag-loading = 正在加载服务器信息…
+guild-tag-open-server = 打开服务器
+guild-tag-retry = 重试
+guild-tag-online = { $count } 人在线
+guild-tag-members = 成员：{ $count }
+guild-tag-close = 关闭服务器信息
+guild-tag-click-hint = 点击查看服务器信息
+guild-tag-error-unavailable = 无法获取此标签的服务器信息。
+guild-tag-error-disconnected = 断开连接时无法获取服务器信息。
+guild-tag-error-invalid = 服务器信息响应无效或过大。
+guild-tag-error-capacity = 服务器信息请求或响应超出了安全容量限制。
+guild-tag-error-forbidden = 权限不足。
+guild-tag-error-rate-limited = 请求过于频繁，请稍后再试。
+guild-tag-error-network = 连接失败。

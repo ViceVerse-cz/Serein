@@ -198,8 +198,7 @@ impl Downloads {
 					let Some(path) = path else {
 						return Err("Cancelled");
 					};
-					let client = wreq::Client::builder()
-						.no_proxy()
+					let client = client_core::fingerprint::client_builder()
 						.redirect(wreq::redirect::Policy::none())
 						.connect_timeout(Duration::from_secs(15))
 						.read_timeout(Duration::from_secs(30))

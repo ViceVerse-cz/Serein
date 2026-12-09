@@ -775,10 +775,29 @@ impl State {
 					p::SEND_MESSAGES
 				};
 				self.permission(channel, p::VIEW_CHANNEL | send) == Some(true)
-					&& !c
-						.guild
-						.is_some_and(|guild| self.verification_pending(guild))
+					&& !c.guild.is_some_and(|guild| {
+						self.verification_pending(guild)
+							|| self
+								.verification_block(guild, Self::permission_time())
+								.is_some()
+					})
 			})
+	}
+	/// The specific reason a visible text channel's composer is unavailable, when known.
+	pub fn compose_block(&self, channel: Id) -> Option<crate::onboarding::ComposeBlock> {
+		let guild = self.channel(channel).filter(|c| c.supports_text())?.guild?;
+		let now = Self::permission_time();
+		if self.timed_out(channel) {
+			let until = self
+				.permissions
+				.guilds
+				.get(&guild)?
+				.member
+				.as_ref()?
+				.timeout_until?;
+			return Some(crate::onboarding::ComposeBlock::Timeout { until });
+		}
+		self.verification_block(guild, now)
 	}
 
 	pub fn can_attach(&self, channel: Id) -> bool {
@@ -787,6 +806,15 @@ impl State {
 			&& self.permission(channel, p::ATTACH_FILES) == Some(true)
 	}
 	pub fn can_speak(&self, channel: Id) -> bool {
+		if self.is_stage_channel(channel) {
+			return self.has_voice_access(channel)
+				&& self.voice.active.as_ref().is_some_and(|call| {
+					call.channel == channel
+						&& call.phase != crate::voice::Phase::Failed
+						&& call.stage_speaker()
+						&& !call.server_muted
+				});
+		}
 		// A call Discord moved here needs neither VIEW_CHANNEL nor CONNECT to keep talking.
 		let bits = if self.placed_in(channel) {
 			p::SPEAK
@@ -922,7 +950,7 @@ impl State {
 		(!add || existing || self.permission(channel, p::ADD_REACTIONS) == Some(true))
 			&& (!add || !self.timed_out(channel))
 	}
-	fn timed_out(&self, channel: Id) -> bool {
+	pub(crate) fn timed_out(&self, channel: Id) -> bool {
 		self.channel(channel)
 			.and_then(|c| c.guild)
 			.and_then(|guild| self.permissions.guilds.get(&guild))

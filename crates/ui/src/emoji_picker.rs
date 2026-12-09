@@ -765,7 +765,7 @@ impl Picker {
 			)
 		});
 		if let Some(Pick::React(message, emoji)) =
-			self.popup(ui, state, channel, avatars, commands, &trigger, None)
+			self.popup(ui, state, channel, avatars, commands, &trigger, None, None)
 			&& let Some(command) = state.prepare_reaction(message, emoji)
 		{
 			commands.push(command);
@@ -811,7 +811,16 @@ impl Picker {
 		}
 		// The emoji tab never requests GIFs or stickers, so no command can be produced.
 		let mut commands = Vec::new();
-		match self.popup(ui, state, channel, avatars, &mut commands, trigger, None) {
+		match self.popup(
+			ui,
+			state,
+			channel,
+			avatars,
+			&mut commands,
+			trigger,
+			None,
+			None,
+		) {
 			Some(Pick::Choose(emoji)) => Some(emoji),
 			_ => None,
 		}
@@ -1057,6 +1066,13 @@ impl Picker {
 			self.open && self.tab == Tab::Emoji,
 			&crate::i18n::translate("emoji-picker-show-insert-an-emoji"),
 		);
+		let sticker_trigger = crate::icons::toggle(
+			ui,
+			crate::icons::Icon::Sticker,
+			28.0,
+			self.open && self.tab == Tab::Stickers,
+			&crate::i18n::translate("emoji-picker-show-send-a-sticker"),
+		);
 		let gif_trigger = crate::icons::toggle(
 			ui,
 			crate::icons::Icon::Gif,
@@ -1064,7 +1080,11 @@ impl Picker {
 			self.open && self.tab == Tab::Gifs,
 			&crate::i18n::translate("emoji-picker-show-send-a-gif"),
 		);
-		for (response, tab) in [(&trigger, Tab::Emoji), (&gif_trigger, Tab::Gifs)] {
+		for (response, tab) in [
+			(&trigger, Tab::Emoji),
+			(&sticker_trigger, Tab::Stickers),
+			(&gif_trigger, Tab::Gifs),
+		] {
 			if response.clicked() {
 				if self.open && self.tab == tab {
 					self.open = false;
@@ -1096,6 +1116,7 @@ impl Picker {
 			commands,
 			&trigger,
 			Some(&gif_trigger),
+			Some(&sticker_trigger),
 		)
 	}
 
@@ -1109,6 +1130,7 @@ impl Picker {
 		commands: &mut Vec<Command>,
 		trigger: &egui::Response,
 		gif_trigger: Option<&egui::Response>,
+		sticker_trigger: Option<&egui::Response>,
 	) -> Option<Pick> {
 		if ui.is_enabled()
 			&& ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -1958,6 +1980,12 @@ impl Picker {
 											);
 										});
 									} else {
+										crate::icons::inline(
+											ui,
+											crate::icons::Icon::Sticker,
+											28.0,
+											colors.muted,
+										);
 										ui.add(
 											egui::Label::new(crate::i18n::translate(
 												"emoji-picker-popup-hover-a-sticker-to-preview-it",
@@ -2090,6 +2118,7 @@ impl Picker {
 					!area.response.rect.contains(pos)
 						&& !trigger.rect.contains(pos)
 						&& gif_trigger.is_none_or(|trigger| !trigger.rect.contains(pos))
+						&& sticker_trigger.is_none_or(|trigger| !trigger.rect.contains(pos))
 				})
 		});
 		// Shift keeps the popout open for another emoji or reaction, like Discord.

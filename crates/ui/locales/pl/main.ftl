@@ -10,6 +10,7 @@ section-customization = Personalizacja
 page-account = Moje konto
 page-profile = Profil
 page-general = Ogólne
+page-network = Sieć
 page-appearance = Wygląd
 page-chat = Czat
 page-messaging-permissions = Uprawnienia wiadomości
@@ -24,6 +25,7 @@ page-themes = Motywy
 description-account = Konto Discord używane na tym urządzeniu.
 description-profile = Dostosuj wygląd swojego profilu na Discordzie.
 description-general = Uruchamianie aplikacji, zachowanie okien i ustawienia grafiki.
+description-network = Proxy i omijanie DPI dla własnych połączeń Sereina na tym urządzeniu.
 description-appearance = Motyw, kolory, efekty okien i układ.
 description-chat = Ustawienia wiadomości, multimediów, linków i przewijania.
 description-messaging-permissions = Kontroluj, kto może się z Tobą kontaktować i w jaki sposób wiadomości są filtrowane.
@@ -320,6 +322,7 @@ attachments-open-original-open-original = Otwórz oryginał…
 attachments-mark-spoiler = Oznacz załącznik jako spoiler
 attachments-remove-spoiler = Usuń oznaczenie spoilera
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Kliknij, aby odkryć spoiler
 attachments-pending-card-remove-attachment = Usuń załącznik
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Podgląd w pełnym rozmiarze jest niedostępny
@@ -389,7 +392,7 @@ categories-paint-shelf-rule-media-loaded-posts = Media · wczytane posty
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Kanał głosowy serwera
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Kanał podium · brak obsługi
+categories-paint-shelf-rule-stage-channel = Kanał podium
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Kanał tekstowy
 # Context: paint_shelf_rule
@@ -923,6 +926,8 @@ emoji-picker-show-insert-an-emoji = Wstaw emoji
 emoji-picker-show-reaction-add-reaction = Dodaj reakcję
 # Context: show
 emoji-picker-show-send-a-gif = Wyślij GIF-a
+# Context: show
+emoji-picker-show-send-a-sticker = Wyślij naklejkę
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Wybierz emoji
 # Context: unicode_button_with
@@ -2271,7 +2276,7 @@ reading-chat-reading-settings-compact-message-spacing = Zwięzły widok wiadomo�
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Wyświetlaj nazwy obok wiadomości bez awatarów i ogranicz odstępy między wiadomościami oraz separatorami.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF-y widoczne na czacie odtwarzają się automatycznie.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF-y widoczne na czacie odtwarzają się automatycznie. Po wyłączeniu GIF odtwarza się, gdy najedziesz na niego kursorem lub go otworzysz.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Szerokość listy kanałów i rozmów w szerokich oknach.
 # Context: layout_settings
@@ -2282,6 +2287,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Lista cz�
 reading-layout-settings-layout = Układ
 # Context: layout_settings
 reading-layout-settings-reset-layout = Zresetuj układ
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Kolumna ikon serwerów po lewej stronie listy kanałów. Skrót Przełącz listę serwerów też ją przełącza.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Pokaż listę serwerów
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Pokaż listę członków na serwerach
 # Context: layout_settings
@@ -2332,6 +2341,8 @@ screen-show-cancel = Anuluj
 screen-show-choose-what-people-in-this-call-can-see = Wybierz, co zobaczą uczestnicy rozmowy.
 # Context: show
 screen-show-share-screen = Udostępnij ekran
+screen-live-stream-settings = Ustawienia transmisji
+screen-live-apply = Zastosuj
 # Context: show
 screen-show-share-your-screen = Udostępnij swój ekran
 # Context: source_list
@@ -4091,6 +4102,7 @@ user-menu-contents-add-note = Dodaj notatkę
 user-menu-contents-block = Zablokuj
 # Context: contents
 user-menu-contents-close-dm = Zamknij rozmowę
+user-menu-contents-remove-from-group = Usuń z grupy
 # Context: contents
 user-menu-contents-edit-friend-nickname = Edytuj pseudonim znajomego
 # Context: contents
@@ -4548,6 +4560,18 @@ lib-composer-onboarding-rules-pending = Zaakceptuj zasady tego serwera, aby zacz
 lib-composer-onboarding-incomplete = Dokończ dołączanie do serwera, aby odblokować więcej kanałów.
 # Context: composer
 lib-composer-onboarding-complete = Dokończ dołączanie
+# Context: composer
+lib-composer-no-permission = Nie masz uprawnień do wysyłania wiadomości na tym kanale.
+# Context: composer
+lib-composer-timed-out = Masz przerwę i do jej końca nie możesz wysyłać wiadomości na tym serwerze.
+# Context: composer
+lib-composer-verify-phone = Aby wysyłać wiadomości na tym serwerze, musisz mieć zweryfikowany telefon na koncie Discord.
+# Context: composer
+lib-composer-verify-email = Aby wysyłać wiadomości na tym serwerze, musisz zweryfikować swój e-mail.
+# Context: composer
+lib-composer-account-age = Aby wysyłać wiadomości na tym serwerze, twoje konto musi być zarejestrowane na Discordzie od co najmniej { $minutes } minut.
+# Context: composer
+lib-composer-member-age = Aby wysyłać wiadomości na tym serwerze, musisz być członkiem od co najmniej { $minutes } minut.
 profiles-message-placeholder = Napisz do @{ $user }
 profiles-message-send = Wyślij wiadomość
 profiles-message-open-chat = Otwórz czat
@@ -4999,6 +5023,69 @@ group-add-subtitle = Wybierz znajomego, którego chcesz dodać do tej grupy.
 group-add-full = Ta grupa osiągnęła limit 10 osób.
 group-add-confirm = Dodaj znajomego
 
+## Settings > Network
+network-mode-group = Połączenie
+network-mode-label = Trasa
+network-mode-direct = Bezpośrednio
+network-mode-direct-description = Połączenie bez proxy. Zmienne środowiskowe proxy są ignorowane.
+network-mode-system = Proxy systemowe
+network-mode-system-description = Używa zmiennych środowiskowych HTTP_PROXY, HTTPS_PROXY i ALL_PROXY. Pliki PAC nie są obsługiwane.
+network-mode-auto = Automatycznie
+network-mode-auto-description = Przy uruchomieniu próbuje połączenia bezpośredniego, potem omijania DPI, a na końcu już działającego proxy Cloudflare WARP.
+network-mode-dpi = Omijanie DPI
+network-mode-dpi-description = Dzieli TLS ClientHello i rozwiązuje nazwy przez HTTPS, tylko w Sereinie. Nie wymaga sterowników ani uprawnień administratora.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = Używa lokalnego trybu proxy WARP. Przełącz WARP w tryb proxy samodzielnie; Serein nigdy go nie zmienia.
+network-mode-custom = Własne proxy
+network-mode-custom-description = Używa proxy SOCKS5 lub HTTP(S).
+network-auto-group = Automatyczne sprawdzanie
+network-auto-status = Stan
+network-auto-recheck-action = Sprawdź ponownie
+network-probe-idle = Jeszcze nie sprawdzono.
+network-probe-checking = Sprawdzanie, jak połączyć się z Discordem…
+network-probe-direct = Połączono bezpośrednio.
+network-probe-dpi = Połączono z omijaniem DPI (fragmenty po { $size } B).
+network-probe-warp = Połączono przez Cloudflare WARP.
+network-probe-failed = Sprawdzenie nie dotarło do Discorda żadną trasą. Serein zachowuje dotychczasową trasę, a jeśli jej nie było — Bezpośrednio.
+network-dpi-group = Omijanie DPI
+network-dpi-split = Dziel TLS ClientHello
+network-dpi-split-description = Wysyła pierwszy handshake TLS w dwóch rekordach i segmentach TCP. Może to ominąć niektóre filtry SNI, ale nie ukrywa nazwy serwera.
+network-dpi-chunk = Rozmiar pierwszego fragmentu
+network-dpi-chunk-description = Liczba bajtów w pierwszym fragmencie, od 1 do 64. U większości dostawców działa 2 B.
+network-doh-enabled = DNS przez HTTPS
+network-doh-description = Rozwiązuje nazwy przez szyfrowane HTTPS zamiast przez DNS dostawcy internetu.
+network-doh-url = Serwer DNS przez HTTPS
+network-doh-url-description = Zostaw puste, aby użyć Cloudflare (1.1.1.1).
+network-proxy-group = Proxy
+network-proxy-url = Adres proxy
+network-warp-url-description = Zostaw puste, aby użyć domyślnego adresu WARP: socks5h://127.0.0.1:40000.
+network-proxy-url-description = socks5h://, socks5://, http:// lub https:// z hostem i portem. Nazwę użytkownika i hasło podaj poniżej.
+network-auth-group = Uwierzytelnianie proxy
+network-auth-username = Nazwa użytkownika
+network-auth-password = Hasło
+network-auth-save = Zapisz dane logowania
+network-auth-remove = Usuń dane logowania
+network-auth-plain-http = Proxy http:// otrzymuje hasło bez szyfrowania. Użyj https://, aby je zaszyfrować.
+network-auth-apply-first = Zastosuj adres proxy przed zapisaniem danych logowania.
+network-auth-ready = Dane logowania są zapisane w systemowym magazynie poświadczeń.
+network-auth-store-unavailable = Systemowy magazyn poświadczeń jest niedostępny. Żądania przez proxy są wstrzymane, dopóki magazyn nie zacznie działać lub nie usuniesz danych logowania.
+network-auth-store-failed = Nie udało się zaktualizować systemowego magazynu poświadczeń. Żądania przez proxy są wstrzymane; spróbuj ponownie.
+network-auth-demo = Tryb demonstracyjny nie odczytuje ani nie zapisuje danych logowania.
+network-auth-busy = Poczekaj na zakończenie bieżącej zmiany danych logowania.
+network-auth-invalid = Użyj nazwy użytkownika o długości od 1 do 256 bajtów bez dwukropka i hasła do 1024 bajtów, bez znaków sterujących. SOCKS5 dopuszcza maksymalnie 255 bajtów dla każdego z nich i wymaga hasła.
+network-apply = Zastosuj
+network-revert = Cofnij zmiany
+network-isolation-note = Z tej trasy korzystają tylko własne połączenia Sereina. Inne aplikacje i systemowe ustawienia sieci nie są zmieniane. Dźwięk i obraz rozmów nadal korzystają z bezpośredniego UDP.
+network-error-too-long = Adres jest za długi.
+network-error-chunk = Rozmiar fragmentu musi wynosić od 1 do 64 bajtów.
+network-error-proxy-missing = Wprowadź adres proxy.
+network-error-proxy-invalid = Wprowadź adres proxy w formacie socks5h://127.0.0.1:1080, bez ścieżki i danych logowania.
+network-error-proxy-scheme = Użyj socks5://, socks5h://, http:// lub https://.
+network-error-proxy-port = Port musi mieć wartość od 1 do 65535.
+network-error-doh = Adres serwera DNS przez HTTPS musi zaczynać się od https://.
+network-error-saved = Zapisane ustawienia sieci są nieprawidłowe. Żądania do Discorda są wstrzymane, dopóki nie zastosujesz nowych ustawień.
+network-error-relay = Serein nie mógł uruchomić lokalnego przekaźnika proxy i ponawia próby. Do tego czasu żądania do Discorda kończą się błędem; wybierz Bezpośrednio, aby łączyć się bez niego.
+network-captcha-unavailable = Trasa sieciowa nie jest jeszcze gotowa, więc strona weryfikacji nie została otwarta. Sprawdź ustawienia Sieć i spróbuj ponownie.
 general-graphics-api = API grafiki
 general-graphics-api-description = Zmiana zacznie obowiązywać po ponownym uruchomieniu Serein. Jeśli wybrany interfejs API nie może wyświetlić tego okna, zostanie użyty tryb automatyczny.
 general-graphics-api-env-override = Zmienna WGPU_BACKEND określa interfejs API dla bieżącego uruchomienia. Usuń tę zmienną środowiskową, aby korzystać z tego ustawienia.
@@ -5062,6 +5149,8 @@ invites-show-no-one-in-voice = Obecnie nikt nie jest na kanale głosowym
 invites-show-in-voice = Na kanale głosowym: { $count }
 invites-show-members-see-voice = Tylko członkowie serwera mogą zobaczyć uczestników kanału głosowego
 invites-show-established = Utworzono { $date }
+reading-chat-reading-settings-blur-spoiler-media = Rozmywaj multimedia ze spoilerem
+reading-chat-reading-settings-blur-spoiler-media-description = Pokazuj obrazy i filmy oznaczone jako spoiler jako rozmyte podglądy zamiast przycisku odkrywania.
 reading-chat-reading-settings-hide-blocked-messages = Ukrywaj wiadomości zablokowanych użytkowników
 reading-chat-reading-settings-hide-blocked-messages-description = Domyślnie wiadomości zablokowanych osób są zwinięte w wiersz „Zablokowane wiadomości”. Włącz, aby całkowicie usunąć te wiersze na tym urządzeniu. Wiadomości pozostaną na Discordzie i zachowają oznaczenia przeczytania.
 reading-chat-reading-settings-hide-ignored-messages = Ukrywaj również wiadomości ignorowanych użytkowników
@@ -5349,3 +5438,78 @@ timeline-folded-messages-hide =
         [one] Ukryj wiadomość
        *[other] Ukryj wiadomości
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = NA ŻYWO
+# Context: stage
+stage-no-active-instance = Brak aktywnego tematu podium
+# Context: stage
+stage-topic-placeholder = O czym jest to podium?
+# Context: stage
+stage-start = Uruchom podium
+# Context: stage
+stage-edit-topic = Edytuj temat
+# Context: stage
+stage-save-topic = Zapisz
+# Context: stage
+stage-end = Zakończ podium
+# Context: stage
+stage-confirm-end = Potwierdź koniec
+# Context: stage
+stage-cancel = Anuluj
+# Context: stage
+stage-join = Dołącz do podium
+# Context: stage
+stage-join-hint = Dołącz, aby słuchać. Podnieś rękę, aby poprosić o głos.
+# Context: stage
+stage-speakers-count = Mówcy · { $count }
+# Context: stage
+stage-requests-count = Prośby o głos · { $count }
+# Context: stage
+stage-audience-count = Publiczność · { $count }
+# Context: stage
+stage-no-speakers = Na podium nie ma jeszcze mówców
+# Context: stage
+stage-no-audience = Brak słuchaczy na widowni
+# Context: stage
+stage-raise-hand = Podnieś rękę
+# Context: stage
+stage-lower-hand = Opuść rękę
+# Context: stage
+stage-speak-on-stage = Mów na podium
+# Context: stage
+stage-move-to-audience = Przenieś na widownię
+# Context: stage
+stage-invite-to-speak = Zaproś do głosu
+# Context: stage
+stage-dismiss-request = Odrzuć
+# Context: stage
+stage-leave-quietly = Opuść po cichu
+# Context: stage
+stage-requested-badge = Podniesiona ręka
+# Context: stage
+stage-view-channel = Pokaż kanał podium
+# Context: stage
+stage-invited-badge = Zaproszono do zabrania głosu
+# Context: stage
+stage-accept-invite = Zaakceptuj i mów
+# Context: stage
+stage-decline-invite = Odrzuć
+# Context: stage
+stage-audience-more = +{ $count } więcej
+
+guild-tag-loading = Wczytywanie informacji o serwerze…
+guild-tag-open-server = Otwórz serwer
+guild-tag-retry = Ponów
+guild-tag-online = { $count } online
+guild-tag-members = Członkowie: { $count }
+guild-tag-close = Zamknij informacje o serwerze
+guild-tag-click-hint = Kliknij, aby zobaczyć informacje o serwerze
+guild-tag-error-unavailable = Informacje o serwerze są niedostępne dla tego tagu.
+guild-tag-error-disconnected = Informacje o serwerze są niedostępne w trybie rozłączonym.
+guild-tag-error-invalid = Odpowiedź z informacjami o serwerze jest nieprawidłowa lub zbyt duża.
+guild-tag-error-capacity = Żądanie lub odpowiedź z informacjami o serwerze przekroczyły bezpieczny limit.
+guild-tag-error-forbidden = Brak uprawnień.
+guild-tag-error-rate-limited = Przekroczono limit żądań. Poczekaj chwilę i spróbuj ponownie.
+guild-tag-error-network = Połączenie nie powiodło się.

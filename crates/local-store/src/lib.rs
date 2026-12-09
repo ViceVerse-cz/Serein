@@ -12,6 +12,8 @@ use std::{
 const MAX_MEDIA_JSON: usize = 256 * 1024;
 const MAX_WINDOW_BYTES: usize = 4 * 1024 * 1024;
 const NATIVE_SCHEMA: u32 = 29;
+/// Largest encoded startup snapshot kept per account.
+pub const MAX_STARTUP_BYTES: usize = 16 * 1024 * 1024;
 const READABLE_SCHEMA: u32 = 29;
 #[derive(serde::Deserialize)]
 struct CachedMentions(#[serde(deserialize_with = "model::deserialize_mentions")] Vec<User>);
@@ -104,6 +106,8 @@ pub struct AppPreferences {
 	pub hide_ignored_messages: bool,
 	/// Leave server tags out of message headers; older preferences keep them shown.
 	pub hide_chat_server_tags: bool,
+	/// How concealed spoiler images and videos appear in chat; older preferences use blurred previews.
+	pub spoiler_media_style: model::SpoilerMediaStyle,
 	/// Request a conversation's page while the pointer rests on it. Off unless the owner turns
 	/// it on: the official client makes no such requests. A saved value is kept as it is.
 	pub preload_on_hover: bool,
@@ -117,6 +121,9 @@ pub struct AppPreferences {
 	/// Linux: replace the system title bar with Serein's own GTK 4 style header bar.
 	/// On by default, including for saved preferences from before the setting existed.
 	pub custom_title_bar: bool,
+	/// Show the server icon column. On by default, including for saved preferences from
+	/// before the setting existed.
+	pub show_server_list: bool,
 	pub primary_color: Option<[u8; 3]>,
 	pub transparency_blur: bool,
 	pub transparency: u8,
@@ -166,6 +173,10 @@ pub struct AppPreferences {
 	/// First-run setup finished or skipped; absent in older preferences, so existing installs
 	/// see it once too.
 	pub setup_done: bool,
+	/// Settings > Network: device-local proxy and DPI bypass routing. Absent in older
+	/// preferences, which therefore stay Direct. Proxy credentials live in the OS store.
+	#[serde(default)]
+	pub network_bypass: model::NetworkBypass,
 	/// Plugin IDs whose menu, toolbar and composer entries stay grouped under the plugin's name
 	/// instead of where the plugin placed them; absent in older preferences, so every plugin
 	/// starts ungrouped. At most 64 IDs.
@@ -189,12 +200,14 @@ impl Default for AppPreferences {
 			hide_blocked_messages: false,
 			hide_ignored_messages: false,
 			hide_chat_server_tags: false,
+			spoiler_media_style: model::SpoilerMediaStyle::default(),
 			preload_on_hover: false,
 			auto_idle: true,
 			hide_title_bar: false,
 			message_requests_collapsed: false,
 			hide_window_decorations: false,
 			custom_title_bar: true,
+			show_server_list: true,
 			primary_color: None,
 			transparency_blur: false,
 			transparency: 15,
@@ -223,6 +236,7 @@ impl Default for AppPreferences {
 			time_format: Default::default(),
 			diagnostics_log: diagnostics::Level::Off,
 			setup_done: false,
+			network_bypass: Default::default(),
 			grouped_plugins: Vec::new(),
 			plugin_bar_left: false,
 		}
@@ -257,6 +271,10 @@ impl AppPreferences {
 			&& self.keybinds.is_valid()
 			&& self.image_cache.is_valid()
 			&& self.text_sizes.is_valid()
+			// Bounded only: an unusable saved route is reported in Settings > Network and
+			// pauses Discord requests, without discarding every other preference.
+			&& self.network_bypass.proxy_url.len() <= model::network_bypass::MAX_URL_LEN
+			&& self.network_bypass.doh_url.len() <= model::network_bypass::MAX_URL_LEN
 			&& [&self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))
@@ -639,6 +657,10 @@ impl LocalStore {
                 discriminator INTEGER NOT NULL CHECK(typeof(discriminator)='integer' AND discriminator BETWEEN 0 AND 9999),
                 touched INTEGER NOT NULL CHECK(typeof(touched)='integer'),
                 has_token INTEGER NOT NULL DEFAULT 0 CHECK(typeof(has_token)='integer' AND has_token IN (0,1))
+            );
+            CREATE TABLE IF NOT EXISTS startup_snapshots(
+                account TEXT PRIMARY KEY NOT NULL,
+                data BLOB NOT NULL CHECK(typeof(data)='blob' AND length(data) BETWEEN 1 AND 16777216)
             );")?;
 		let has_token_column: bool = transaction.query_row(
 			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('accounts') WHERE name='has_token')",
@@ -1610,8 +1632,36 @@ impl LocalStore {
 		}
 		Ok(drafts)
 	}
+	/// Replaces the account's encoded startup snapshot; the caller owns its format.
+	pub fn save_startup(&mut self, account: Id, data: &[u8]) -> Result<()> {
+		if account.0 == 0 || data.is_empty() || data.len() > MAX_STARTUP_BYTES {
+			return Err(StoreError::Capacity);
+		}
+		self.0.execute(
+			"INSERT INTO startup_snapshots(account,data) VALUES(?1,?2) ON CONFLICT(account) DO UPDATE SET data=excluded.data",
+			params![account.to_string(), data],
+		)?;
+		Ok(())
+	}
+	/// The account's encoded startup snapshot, if one was saved.
+	pub fn load_startup(&self, account: Id) -> Result<Option<Vec<u8>>> {
+		let data: Option<Vec<u8>> = self
+			.0
+			.query_row(
+				"SELECT data FROM startup_snapshots WHERE account=?1 AND length(data)<=?2",
+				params![account.to_string(), MAX_STARTUP_BYTES as i64],
+				|row| row.get(0),
+			)
+			.optional()?;
+		Ok(data)
+	}
 	pub fn clear_history(&mut self, account: Id) -> Result<()> {
 		let transaction = self.0.transaction()?;
+		// Navigation names are history too: drop the startup copy with the messages.
+		transaction.execute(
+			"DELETE FROM startup_snapshots WHERE account=?1",
+			[account.to_string()],
+		)?;
 		transaction.execute(
 			"DELETE FROM messages WHERE account=?1",
 			[account.to_string()],
@@ -1805,6 +1855,7 @@ impl LocalStore {
 			"gif_favorites",
 			"channel_preferences",
 			"account_presence",
+			"startup_snapshots",
 			"accounts",
 		] {
 			transaction.execute(
@@ -2125,6 +2176,47 @@ mod tests {
 		let _ = std::fs::remove_file(&path);
 	}
 	#[test]
+	fn startup_snapshot_is_bounded_per_account_and_removed_with_history_and_logout() {
+		use super::{Id, LocalStore, MAX_STARTUP_BYTES, StoreError};
+		let path =
+			std::env::temp_dir().join(format!("serein-startup-{}.sqlite", std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		let mut store = LocalStore::open(&path).unwrap();
+		store.save_startup(Id(1), b"one").unwrap();
+		store.save_startup(Id(2), b"two").unwrap();
+		store.save_startup(Id(1), b"newer").unwrap();
+		assert_eq!(
+			store.load_startup(Id(1)).unwrap().as_deref(),
+			Some(&b"newer"[..])
+		);
+		assert_eq!(
+			store.save_startup(Id(1), &vec![0; MAX_STARTUP_BYTES + 1]),
+			Err(StoreError::Capacity)
+		);
+		assert_eq!(store.save_startup(Id(1), b""), Err(StoreError::Capacity));
+		// A row written past the bound outside this client is never read back.
+		store
+			.0
+			.execute_batch("DROP TABLE startup_snapshots; CREATE TABLE startup_snapshots(account TEXT PRIMARY KEY NOT NULL, data BLOB NOT NULL);")
+			.unwrap();
+		store
+			.0
+			.execute(
+				"INSERT INTO startup_snapshots VALUES('3',zeroblob(?1))",
+				[MAX_STARTUP_BYTES as i64 + 1],
+			)
+			.unwrap();
+		assert_eq!(store.load_startup(Id(3)).unwrap(), None);
+		store.save_startup(Id(1), b"one").unwrap();
+		store.save_startup(Id(2), b"two").unwrap();
+		store.clear_history(Id(1)).unwrap();
+		assert_eq!(store.load_startup(Id(1)).unwrap(), None);
+		store.forget_account(Id(2)).unwrap();
+		assert_eq!(store.load_startup(Id(2)).unwrap(), None);
+		drop(store);
+		let _ = std::fs::remove_file(&path);
+	}
+	#[test]
 	fn roster_upgrade_keeps_existing_accounts_switchable_without_rewriting_their_entries() {
 		use super::{Id, LocalStore};
 		let path = std::env::temp_dir().join(format!(
@@ -2385,10 +2477,32 @@ mod tests {
 			serde_json::from_str(r#"{"voice_noise_suppression":true}"#).unwrap();
 		assert!(legacy.voice_processing.is_none());
 		assert!(legacy.voice_noise_suppression);
+		assert!(
+			legacy.show_server_list,
+			"older preferences keep the server list"
+		);
+		// A shortcut added later takes its default only if the saved profile left it free.
+		let toggle = model::Keybinds::default().toggle_server_list;
+		let saved = |previous: &model::KeyChord| {
+			let json = format!(
+				r#"{{"keybinds":{{"previous_channel":{{"key":"{}","modifiers":{}}}}}}}"#,
+				previous.key, previous.modifiers
+			);
+			serde_json::from_str::<AppPreferences>(&json)
+				.unwrap()
+				.keybinds
+		};
+		let free = saved(&model::Keybinds::default().previous_channel);
+		assert_eq!(free.toggle_server_list, toggle);
+		let taken = saved(&toggle);
+		assert_eq!(taken.previous_channel, toggle, "the saved choice is kept");
+		assert!(taken.toggle_server_list.key.is_empty() && taken.toggle_server_list.modifiers == 0);
+		assert!(taken.is_valid());
 		assert_eq!(legacy.text_sizes, model::TextSizes::default());
 		assert!(!legacy.hide_blocked_messages && !legacy.hide_ignored_messages);
 		// Preferences saved before the chat switch existed keep server tags in messages.
 		assert!(!legacy.hide_chat_server_tags);
+		assert_eq!(legacy.spoiler_media_style, model::SpoilerMediaStyle::Blur);
 		assert!(!legacy.setup_done);
 		// Older preferences leave every plugin's entries where the plugin placed them.
 		assert!(legacy.grouped_plugins.is_empty() && !legacy.plugin_bar_left);
@@ -2462,6 +2576,7 @@ mod tests {
 			},
 			hide_blocked_messages: true,
 			hide_ignored_messages: true,
+			spoiler_media_style: model::SpoilerMediaStyle::Button,
 			voice_noise_suppression: true,
 			voice_processing: Some(model::voice_settings::VoiceProcessing::from_legacy(true)),
 			voice_muted: true,
