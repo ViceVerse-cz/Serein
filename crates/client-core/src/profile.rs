@@ -88,6 +88,15 @@ impl ProfileCache {
 			.find(|entry| entry.user == user && entry.guild.is_none() && entry.fresh(now))
 			.map(|entry| &entry.data)
 	}
+	/// Cached guild roles for `user`, used as a writeback baseline.
+	pub(crate) fn roles_of(&self, user: Id, guild: Id) -> Option<&[Id]> {
+		self.entries
+			.iter()
+			.find(|entry| entry.user == user && entry.guild == Some(guild))
+			.and_then(|entry| entry.data.guild.as_ref())
+			.filter(|member| member.guild == guild)
+			.map(|member| member.roles.as_slice())
+	}
 	/// Updates every cached view of `user` in place. Fetch age is preserved:
 	/// partial changes (badge catalogue, one guild's roles) must not make a
 	/// stale snapshot fresh again.

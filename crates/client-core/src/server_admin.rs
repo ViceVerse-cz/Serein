@@ -493,6 +493,56 @@ impl State {
 			Action::ShowMembers { .. } => self.can_show_members_in_channel_list(guild),
 		}
 	}
+	/// Capture each fanout source's roles for one queued SetRole request.
+	fn role_fanout_baseline(&self, guild: Id, user: Id) -> RoleFanoutBaseline {
+		let searched = std::array::from_fn(|slot| {
+			self.member_search[slot]
+				.request
+				.as_ref()
+				.filter(|request| request.guild == guild)
+				.and_then(|_| {
+					self.member_search[slot]
+						.rows
+						.iter()
+						.find(|row| row.user.id == user)
+						.map(|row| row.roles.clone())
+				})
+		});
+		RoleFanoutBaseline {
+			guild,
+			user,
+			cache: self
+				.profile_cache
+				.roles_of(user, guild)
+				.map(|roles| roles.to_vec()),
+			view: self
+				.profile
+				.as_ref()
+				.filter(|view| view.user == user && view.guild == Some(guild))
+				.and_then(|view| view.data.as_ref())
+				.and_then(|data| data.guild.as_ref())
+				.filter(|member| member.guild == guild)
+				.map(|member| member.roles.clone()),
+			listed: self
+				.members
+				.as_ref()
+				.filter(|list| list.guild == Some(guild))
+				.and_then(|list| {
+					list.slots
+						.iter()
+						.flatten()
+						.filter_map(|slot| match slot {
+							model::MemberSlot::Person(member) => Some(member),
+							_ => None,
+						})
+						.find(|member| member.user.id == user)
+						.map(|member| member.roles.clone())
+				}),
+			chunked: self.member_chunks.roles_of(user).map(|roles| roles.to_vec()),
+			searched,
+		}
+	}
+
 	pub fn request_server_admin(&mut self, guild: Id, mut action: Action) -> Option<Command> {
 		match &mut action {
 			Action::Roles(action) => action.normalize(),
@@ -988,23 +1038,22 @@ impl State {
 					let (uid, roles) = (member.user.id, member.roles.clone());
 					// Skip sources that moved past both the queued snapshot and
 					// this result: a newer gateway update already won there.
-					let expected = match &membership_at_request {
-						Some((guild, user, snapshot))
-							if *guild == event.guild && *user == uid =>
-						{
-							Some(snapshot.as_slice())
-						}
-						_ => None,
-					};
-					let current_ok = |current: &[Id]| {
-						expected.is_none()
-							|| current == expected.unwrap()
-							|| current == roles.as_slice()
+					let baseline = membership_at_request
+						.as_ref()
+						.filter(|base| base.guild == event.guild && base.user == uid);
+					// Sources legitimately diverge from each other, so each is
+					// compared to its own queued baseline, not a global snapshot.
+					let current_ok = |base: Option<&Vec<Id>>, current: &[Id]| {
+						current == roles.as_slice()
+							|| base.is_some_and(|base| current == base.as_slice())
 					};
 					self.profile_cache.update(uid, |data| {
 						if let Some(guild) = data.guild.as_mut()
 							&& guild.guild == event.guild
-							&& current_ok(&guild.roles)
+							&& current_ok(
+								baseline.and_then(|base| base.cache.as_ref()),
+								&guild.roles,
+							)
 						{
 							guild.roles.clone_from(&roles);
 						}
@@ -1017,7 +1066,7 @@ impl State {
 							.as_mut()
 							.and_then(|data| data.guild.as_mut())
 						&& guild.guild == event.guild
-						&& current_ok(&guild.roles)
+						&& current_ok(baseline.and_then(|base| base.view.as_ref()), &guild.roles)
 					{
 						guild.roles.clone_from(&roles);
 					}
@@ -1027,7 +1076,10 @@ impl State {
 						for slot in list.slots.iter_mut().flatten() {
 							if let model::MemberSlot::Person(row) = slot
 								&& row.user.id == uid
-								&& current_ok(&row.roles)
+								&& current_ok(
+									baseline.and_then(|base| base.listed.as_ref()),
+									&row.roles,
+								)
 							{
 								row.roles.clone_from(&roles);
 							}
@@ -1038,17 +1090,26 @@ impl State {
 						.as_ref()
 						.is_some_and(|list| list.guild == Some(event.guild))
 					{
-						self.member_chunks
-							.set_member_roles(uid, expected, &roles);
+						self.member_chunks.set_member_roles(
+							uid,
+							baseline.and_then(|base| base.chunked.as_deref()),
+							&roles,
+						);
 					}
-					for view in &mut self.member_search {
+					for (slot, view) in self.member_search.iter_mut().enumerate() {
 						if view
 							.request
 							.as_ref()
 							.is_some_and(|request| request.guild == event.guild)
 						{
 							for row in &mut view.rows {
-								if row.user.id == uid && current_ok(&row.roles) {
+								if row.user.id == uid
+									&& current_ok(
+										baseline
+											.and_then(|base| base.searched[slot].as_ref()),
+										&row.roles,
+									)
+								{
 									row.roles.clone_from(&roles);
 								}
 							}
