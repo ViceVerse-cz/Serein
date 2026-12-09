@@ -776,7 +776,7 @@ impl LocalStore {
             "SELECT CASE WHEN length(CAST(value AS BLOB))<=16384 THEN value ELSE NULL END FROM app_preferences WHERE singleton=1",
             [], |row| row.get(0)).optional()?;
 		let value: AppPreferences = match value {
-			Some(value) => match serde_json::from_str(&value) {
+			Some(value) => match serde_json::from_str::<AppPreferences>(&value) {
 				Ok(value) if value.is_valid() => value,
 				// Quarantine-and-reset: a corrupt singleton must not lock
 				// preference persistence forever (same self-heal as oversize).
