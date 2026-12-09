@@ -88,7 +88,7 @@ impl Timeline {
 			if recorded {
 				self.pending_nick.insert(user, next_nick.clone());
 			}
-			let in_membership = self.pending_membership.get_mut(&user);
+			let mut in_membership = self.pending_membership.get_mut(&user);
 			if let Some((_, nick)) = &mut in_membership {
 				nick.clone_from(&next_nick);
 			}
