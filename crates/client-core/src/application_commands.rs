@@ -600,6 +600,7 @@ mod tests {
 						name: "text".into(),
 						value: Some(schema::Value::String(String::new())),
 						options: Vec::new(),
+						focused: false,
 					}],
 				}
 				.valid()
@@ -743,5 +744,44 @@ mod tests {
 			"sibling channels share the guild index"
 		);
 		assert!(state.request_application_commands(Id(3), true).is_some());
+	}
+
+	#[test]
+	fn autocomplete_has_its_own_slot_and_applies_choices() {
+		let mut state = bot_state();
+		state.application_commands.commands.push(command());
+		let path = vec!["run".to_owned()];
+		let request = state
+			.prepare_autocomplete(Id(4), &path, "count", "Tw")
+			.expect("autocomplete request");
+		assert!(
+			!state.interactions.busy(),
+			"typing must not block submission"
+		);
+		let crate::Command::Interaction(request) = request else {
+			panic!("autocomplete is an interaction");
+		};
+		let crate::interactions::Data::Autocomplete { options, .. } = &request.data else {
+			panic!("autocomplete data");
+		};
+		assert!(options[0].options[0].focused);
+		let _ = state.apply_interaction(crate::interactions::Event::Autocomplete {
+			nonce: request.nonce.clone(),
+			result: Ok(vec![schema::Choice {
+				name: "Two".into(),
+				value: schema::Value::Integer(2),
+			}]),
+		});
+		assert_eq!(
+			state.interactions.autocomplete.choices("count", "Tw").len(),
+			1
+		);
+		assert!(
+			state
+				.interactions
+				.autocomplete
+				.choices("count", "other")
+				.is_empty()
+		);
 	}
 }

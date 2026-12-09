@@ -145,6 +145,8 @@ pub struct Argument {
 	pub value: Option<Value>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub options: Vec<Argument>,
+	#[serde(default, skip_serializing_if = "is_false")]
+	pub focused: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -465,6 +467,44 @@ impl Command {
 		}
 		Ok(options)
 	}
+	/// Options for an autocomplete interaction: only the option being typed is focused.
+	pub fn autocomplete_arguments(
+		&self,
+		path: &[String],
+		focused: &str,
+		value: &str,
+	) -> Result<Vec<Argument>, &'static str> {
+		if !self.valid() || !name(focused) || value.len() > 6000 {
+			return Err("Invalid autocomplete request");
+		}
+		let option = self
+			.options_at(path)?
+			.iter()
+			.find(|option| option.name == focused)
+			.ok_or("Unknown autocomplete option")?;
+		let mut options = vec![Argument {
+			kind: option.kind,
+			name: focused.to_owned(),
+			value: Some(Value::String(value.to_owned())),
+			options: Vec::new(),
+			focused: true,
+		}];
+		for depth in (0..path.len()).rev() {
+			let mut branch = &self.options;
+			for part in &path[..depth] {
+				branch = &branch.iter().find(|o| o.name == *part).unwrap().options;
+			}
+			let selected = branch.iter().find(|o| o.name == path[depth]).unwrap();
+			options = vec![Argument {
+				kind: selected.kind,
+				name: selected.name.clone(),
+				value: None,
+				options,
+				focused: false,
+			}];
+		}
+		Ok(options)
+	}
 	pub fn invocation(
 		&self,
 		path: &[String],
@@ -499,6 +539,7 @@ impl Command {
 				name: option.name.clone(),
 				value: Some(option.parse(value)?),
 				options: Vec::new(),
+				focused: false,
 			});
 		}
 		for depth in (0..path.len()).rev() {
@@ -512,6 +553,7 @@ impl Command {
 				name: selected.name.clone(),
 				value: None,
 				options,
+				focused: false,
 			}];
 		}
 		let invocation = Invocation {

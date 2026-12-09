@@ -2343,10 +2343,18 @@ impl State {
 			_ => {}
 		}
 		if let Command::Interaction(request) = command {
-			let _ = self.apply_interaction(interactions::Event::Submitted {
-				nonce: request.nonce,
-				result: Err(auth::Failure::Network),
-			});
+			let event = if matches!(&request.data, interactions::Data::Autocomplete { .. }) {
+				interactions::Event::Autocomplete {
+					nonce: request.nonce,
+					result: Err(auth::Failure::Network),
+				}
+			} else {
+				interactions::Event::Submitted {
+					nonce: request.nonce,
+					result: Err(auth::Failure::Network),
+				}
+			};
+			let _ = self.apply_interaction(event);
 			return;
 		}
 		if let Command::MemberSearch(request) = command {

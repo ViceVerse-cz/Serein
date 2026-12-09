@@ -156,6 +156,8 @@ impl DiscordApi {
 					json!({"id":id,"custom_id":custom_id,"components":components}),
 				)
 			}
+			// Autocomplete uses its own transport method and never reaches here.
+			Data::Autocomplete { .. } => return Err(Failure::Protocol),
 		};
 		if let Some(attachments) = attachments {
 			if kind != 5 {
@@ -184,6 +186,75 @@ impl DiscordApi {
 			.await
 			.map(|_| ())
 	}
+	fn parse_choices(bytes: &[u8]) -> Result<Vec<model::application_commands::Choice>, Failure> {
+		if bytes.len() > 16 * 1024 {
+			return Err(Failure::ProtocolAt(
+				"Autocomplete choices exceed the catalog limit",
+			));
+		}
+		let choices: Vec<model::application_commands::Choice> = serde_json::from_slice(bytes)
+			.map_err(|_| {
+				Failure::ProtocolAt("Autocomplete choices are unsupported or malformed")
+			})?;
+		if choices.len() > 25
+			|| choices.iter().any(|choice| {
+				choice.name.is_empty()
+					|| choice.name.chars().count() > 100
+					|| match &choice.value {
+						model::application_commands::Value::String(value) => value.len() > 6000,
+						_ => false,
+					}
+			}) {
+			return Err(Failure::ProtocolAt("Autocomplete choice is out of bounds"));
+		}
+		Ok(choices)
+	}
+
+	/// Autocomplete answers arrive directly in the POST response, not as gateway events.
+	pub(crate) async fn autocomplete(
+		&self,
+		request: &Request,
+	) -> Result<Vec<model::application_commands::Choice>, Failure> {
+		if !request.valid() {
+			return Err(Failure::ProtocolAt(
+				"Invalid autocomplete request; nothing was sent",
+			));
+		}
+		let session = self
+			.interaction_session
+			.lock()
+			.map_err(|_| Failure::Protocol)?
+			.clone()
+			.ok_or(Failure::ProtocolAt(
+				"Autocomplete unavailable while reconnecting",
+			))?;
+		let data = match &request.data {
+			Data::Autocomplete { command, options } => {
+				let mut data = json!({"type":1,"id":command.id,"version":command.version,
+					"name":command.name,"options":options,"attachments":[]});
+				if let Some(guild) = command.guild_id {
+					data["guild_id"] = json!(guild);
+				}
+				data
+			}
+			_ => return Err(Failure::Protocol),
+		};
+		let mut body = json!({"type":4,"application_id":request.application_id,"channel_id":request.channel_id,"session_id":session.as_str(),"nonce":request.nonce,"data":data});
+		if let Some(guild) = request.guild_id {
+			body["guild_id"] = json!(guild);
+		}
+		if serde_json::to_vec(&body)
+			.map_err(|_| Failure::Protocol)?
+			.len()
+			> 256 * 1024
+		{
+			return Err(Failure::ProtocolAt("Autocomplete request is too large"));
+		}
+		let bytes = self
+			.request_limited(wreq::Method::POST, "/interactions", Some(body), 64 * 1024)
+			.await?;
+		Self::parse_choices(&bytes)
+	}
 }
 
 pub(crate) fn valid_file_types(request: &Request, sources: &[crate::upload::Source]) -> bool {
@@ -211,6 +282,27 @@ pub(crate) fn valid_file_types(request: &Request, sources: &[crate::upload::Sour
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn autocomplete_choices_are_bounded_and_typed() {
+		let choices = DiscordApi::parse_choices(
+			br#"[{"name":"Moderators","value":"42"},{"name":"Bots","value":"43"}]"#,
+		)
+		.unwrap();
+		assert_eq!(choices.len(), 2);
+		assert_eq!(
+			choices[0].value,
+			model::application_commands::Value::String("42".into())
+		);
+		assert!(DiscordApi::parse_choices(br#"[{"name":"","value":"1"}]"#).is_err());
+		assert!(DiscordApi::parse_choices(b"not json").is_err());
+		let too_many = (0..26)
+			.map(|n| format!(r#"{{"name":"r{n}","value":"{n}"}}"#))
+			.collect::<Vec<_>>()
+			.join(",");
+		assert!(DiscordApi::parse_choices(format!("[{too_many}]").as_bytes()).is_err());
+	}
+
 	#[tokio::test]
 	async fn slash_catalog_and_submission_use_typed_bounded_account_transport() {
 		use client_core::{Command, Event, auth::SessionSecret};
@@ -398,6 +490,7 @@ mod tests {
 				name: name.into(),
 				value: Some(value),
 				options: vec![],
+				focused: false,
 			};
 			let invocation = Invocation {
 				command,
@@ -414,7 +507,9 @@ mod tests {
 							value(5, "private", ArgumentValue::Boolean(false)),
 							value(6, "user", ArgumentValue::String("55".into())),
 						],
+						focused: false,
 					}],
+					focused: false,
 				}],
 			};
 			let request = Request {

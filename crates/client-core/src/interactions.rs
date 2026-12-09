@@ -18,6 +18,30 @@ pub struct Request {
 }
 impl Request {
 	pub fn valid(&self) -> bool {
+		if let Data::Autocomplete { command, options } = &self.data {
+			return self.application_id.0 != 0
+				&& self.channel_id.0 != 0
+				&& self.guild_id.is_none_or(|id| id.0 != 0)
+				&& self.nonce.len() <= 32
+				&& !self.nonce.is_empty()
+				&& self.nonce.bytes().all(|b| b.is_ascii_digit())
+				&& self.message_id.is_none()
+				&& self.message_flags == 0
+				&& self.application_id == command.application_id
+				&& command
+					.guild_id
+					.is_none_or(|guild| Some(guild) == self.guild_id)
+				&& command.valid()
+				&& !options.is_empty()
+				&& options.len() <= 25
+				&& options.iter().any(|option| {
+					option.focused
+						&& matches!(
+							option.value,
+							Some(model::application_commands::Value::String(_))
+						)
+				});
+		}
 		self.application_id.0 != 0
 			&& self.channel_id.0 != 0
 			&& self.guild_id.is_none_or(|id| id.0 != 0)
@@ -59,6 +83,8 @@ impl Request {
 						&& components.len() <= 5
 						&& model::valid_components(components)
 				}
+				// Autocomplete is handled by the early return above.
+				Data::Autocomplete { .. } => false,
 			}
 	}
 }
@@ -75,6 +101,10 @@ pub enum Data {
 		id: Id,
 		custom_id: String,
 		components: Vec<Component>,
+	},
+	Autocomplete {
+		command: Box<model::application_commands::Command>,
+		options: Vec<model::application_commands::Argument>,
 	},
 }
 #[derive(Clone)]
@@ -101,6 +131,10 @@ pub enum Event {
 		nonce: String,
 		modal: Box<Modal>,
 	},
+	Autocomplete {
+		nonce: String,
+		result: Result<Vec<model::application_commands::Choice>, Failure>,
+	},
 	Ephemeral(Box<Message>),
 }
 impl Event {
@@ -116,6 +150,23 @@ impl Event {
 					+ modal.custom_id.capacity()
 					+ model::component_bytes(&modal.components)
 			}
+			Self::Autocomplete { nonce, result } => {
+				nonce.capacity()
+					+ result.as_ref().map_or(0, |choices| {
+						choices
+							.iter()
+							.map(|choice| {
+								choice.name.capacity()
+									+ match &choice.value {
+										model::application_commands::Value::String(value) => {
+											value.capacity()
+										}
+										_ => 32,
+									}
+							})
+							.sum()
+					})
+			}
 			Self::Ephemeral(m) => m.bytes(),
 		}
 	}
@@ -128,10 +179,68 @@ pub struct Pending {
 	pub deadline: Instant,
 	modal: bool,
 }
+/// The latest autocomplete exchange. It is separate from the one-in-flight submit state so
+/// typing never blocks or cancels a command submission.
+#[derive(Default)]
+pub struct Autocomplete {
+	pub nonce: String,
+	pub option: String,
+	pub value: String,
+	pub choices: Vec<model::application_commands::Choice>,
+	pub error: Option<&'static str>,
+	pending: bool,
+	deadline: Option<Instant>,
+}
+impl Autocomplete {
+	pub fn begin(&mut self, nonce: String, option: String, value: String) {
+		self.nonce = nonce;
+		self.option = option;
+		self.value = value;
+		self.choices.clear();
+		self.error = None;
+		self.pending = true;
+		self.deadline = Some(Instant::now() + Duration::from_secs(5));
+	}
+	pub fn finish(
+		&mut self,
+		nonce: &str,
+		result: Result<Vec<model::application_commands::Choice>, Failure>,
+	) {
+		if !self.pending || self.nonce != nonce {
+			return;
+		}
+		self.pending = false;
+		self.deadline = None;
+		match result {
+			Ok(choices) => self.choices = choices,
+			Err(failure) => {
+				self.choices.clear();
+				self.error = Some(failure.label());
+			}
+		}
+	}
+	pub fn expire(&mut self, now: Instant) {
+		if self.pending && self.deadline.is_some_and(|deadline| now >= deadline) {
+			self.pending = false;
+			self.deadline = None;
+			self.error = Some("Autocomplete took too long");
+		}
+	}
+	/// Choices for the exact option and typed value that produced them.
+	pub fn choices(&self, option: &str, value: &str) -> &[model::application_commands::Choice] {
+		if !self.pending && self.option == option && self.value == value {
+			&self.choices
+		} else {
+			&[]
+		}
+	}
+}
+
 #[derive(Default)]
 pub struct Interactions {
 	pub pending: Option<Pending>,
 	pub modal: Option<Modal>,
+	pub autocomplete: Autocomplete,
 	pub error: Option<&'static str>,
 	pub ephemeral: Vec<Message>,
 	sequence: u64,
@@ -148,6 +257,7 @@ impl Interactions {
 		self.completed = None;
 		self.modal = None;
 		self.modal_channel = None;
+		self.autocomplete = Autocomplete::default();
 		self.ephemeral.clear();
 		self.error = None;
 	}
@@ -296,6 +406,57 @@ impl State {
 		};
 		self.begin_interaction(application, Some(message), flags, data)
 	}
+	/// Ask the application for choices for one option being typed. No submit slot is taken.
+	pub fn prepare_autocomplete(
+		&mut self,
+		command_id: Id,
+		path: &[String],
+		option: &str,
+		value: &str,
+	) -> Option<Command> {
+		if !self.interactions_allowed()
+			|| option.is_empty()
+			|| value.is_empty()
+			|| value.len() > 6000
+		{
+			return None;
+		}
+		let command = self
+			.application_commands
+			.commands
+			.iter()
+			.find(|command| command.id == command_id)?
+			.clone();
+		let options = command.autocomplete_arguments(path, option, value).ok()?;
+		let channel_id = self.selected?;
+		let guild_id = self.channel(channel_id)?.guild;
+		let application_id = command.application_id;
+		self.interactions.sequence = self.interactions.sequence.wrapping_add(1);
+		let request = self.interactions.sequence;
+		let nonce = crate::fingerprint::nonce(
+			SystemTime::now()
+				.duration_since(UNIX_EPOCH)
+				.unwrap_or_default()
+				.as_millis(),
+			request,
+		);
+		self.interactions
+			.autocomplete
+			.begin(nonce.clone(), option.to_owned(), value.to_owned());
+		Some(Command::Interaction(Request {
+			request,
+			nonce,
+			application_id,
+			channel_id,
+			guild_id,
+			message_id: None,
+			message_flags: 0,
+			data: Data::Autocomplete {
+				command: Box::new(command),
+				options,
+			},
+		}))
+	}
 	pub(crate) fn begin_interaction(
 		&mut self,
 		application_id: Id,
@@ -434,6 +595,7 @@ impl State {
 	/// Clears interaction state once interactions are disallowed, keeping only local ephemeral previews,
 	/// and drops pending or completed interactions past their deadline, reporting a timeout error.
 	pub fn expire_interaction(&mut self, now: Instant) {
+		self.interactions.autocomplete.expire(now);
 		if !self.interactions_allowed()
 			&& (self.interactions.busy()
 				|| self.interactions.modal.is_some()
@@ -478,6 +640,10 @@ impl State {
 		}
 		match event {
 			Event::Session(_) => {}
+			Event::Autocomplete { nonce, result } => {
+				self.interactions.autocomplete.finish(&nonce, result);
+				return Ok(());
+			}
 			Event::Ephemeral(message) => {
 				if !message.ephemeral
 					|| Some(message.channel) != self.selected

@@ -4292,6 +4292,17 @@ impl Desktop {
 						slash_demo::respond(&mut self.state, request);
 						return;
 					}
+					if matches!(
+						&request.data,
+						client_core::interactions::Data::Autocomplete { .. }
+					) {
+						return Event::Interaction(
+							client_core::interactions::Event::Autocomplete {
+								nonce: request.nonce,
+								result: Ok(Vec::new()),
+							},
+						);
+					}
 					if std::env::args().any(|arg| arg == "--demo-components") {
 						self.state.apply(Envelope {
 							generation: self.state.generation,

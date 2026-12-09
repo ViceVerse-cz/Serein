@@ -1392,10 +1392,20 @@ impl DiscordApi {
 				result: self.application_commands(channel, guild).await,
 			},
 			Command::Interaction(request) => {
-				Event::Interaction(client_core::interactions::Event::Submitted {
-					result: self.interaction(&request, None).await,
-					nonce: request.nonce,
-				})
+				if matches!(
+					&request.data,
+					client_core::interactions::Data::Autocomplete { .. }
+				) {
+					Event::Interaction(client_core::interactions::Event::Autocomplete {
+						result: self.autocomplete(&request).await,
+						nonce: request.nonce,
+					})
+				} else {
+					Event::Interaction(client_core::interactions::Event::Submitted {
+						result: self.interaction(&request, None).await,
+						nonce: request.nonce,
+					})
+				}
 			}
 			Command::MessagingPermissions { request, change } => Event::MessagingPermissions {
 				request,
