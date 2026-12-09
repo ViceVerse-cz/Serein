@@ -912,11 +912,14 @@ statements in the historical voice/screen-sharing notes below.
 Received camera and stream video previously ignored the sender's orientation, so phone video
 arrived sideways or upside down. The receiver now reads an RFC 8285 one-byte element as
 `urn:3gpp:video-orientation` (CVO) and turns each decoded picture clockwise by its R1R0
-quarter turns. The camera (C) and flip (F) bits are ignored, as in libwebrtc. Serein
-assumes element ID 4 for CVO. That mapping is unofficial: Serein has no captured native
-extension map. A reviewer reports community clients using the same ID, and the live
-result below supports it for one sender. It sits beside the unofficial transport-wide
-sequence ID 5.
+quarter turns. The camera (C) and flip (F) bits are ignored, as in libwebrtc. Element
+ID 4 is a community-documented native mapping, live-confirmed for one phone sender, and
+still unofficial. The
+[community native extension table](https://docs.discord.food/topics/voice-connections)
+lists 4 as CVO beside ID 5 (transport-wide sequence) and ID 9 (speaking), which Serein
+already relies on. The Yapfast and discord-native-voice clients reportedly use the same ID.
+Serein has no packet capture of it. WebRTC sessions number extensions from their SDP
+instead: that table's example maps CVO to 13. This native ID does not apply there.
 
 Only authenticated extension bytes are read. Zero bytes are padding. Following RFC 8285,
 ID 0 with a non-zero length, or ID 15, ends parsing, and earlier elements still count. An
