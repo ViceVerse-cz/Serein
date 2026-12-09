@@ -5480,3 +5480,18 @@ stage-accept-invite = 接受并发言
 stage-decline-invite = 拒绝
 # Context: stage
 stage-audience-more = 还有 { $count } 人
+
+guild-tag-loading = 正在加载服务器信息…
+guild-tag-open-server = 打开服务器
+guild-tag-retry = 重试
+guild-tag-online = { $count } 人在线
+guild-tag-members = 成员：{ $count }
+guild-tag-close = 关闭服务器信息
+guild-tag-click-hint = 点击查看服务器信息
+guild-tag-error-unavailable = 无法获取此标签的服务器信息。
+guild-tag-error-disconnected = 断开连接时无法获取服务器信息。
+guild-tag-error-invalid = 服务器信息响应无效或过大。
+guild-tag-error-capacity = 服务器信息请求或响应超出了安全容量限制。
+guild-tag-error-forbidden = 权限不足。
+guild-tag-error-rate-limited = 请求过于频繁，请稍后再试。
+guild-tag-error-network = 连接失败。

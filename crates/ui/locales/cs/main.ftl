@@ -5496,3 +5496,18 @@ stage-accept-invite = Přijmout a mluvit
 stage-decline-invite = Odmítnout
 # Context: stage
 stage-audience-more = +{ $count } dalších
+
+guild-tag-loading = Načítání informací o serveru…
+guild-tag-open-server = Otevřít server
+guild-tag-retry = Zkusit znovu
+guild-tag-online = { $count } online
+guild-tag-members = Členové: { $count }
+guild-tag-close = Zavřít informace o serveru
+guild-tag-click-hint = Kliknutím zobrazíte informace o serveru
+guild-tag-error-unavailable = Informace o serveru nejsou pro tento štítek dostupné.
+guild-tag-error-disconnected = Informace o serveru nejsou dostupné bez připojení.
+guild-tag-error-invalid = Odpověď s informacemi o serveru je neplatná nebo příliš velká.
+guild-tag-error-capacity = Požadavek nebo odpověď s informacemi o serveru překročily bezpečnou kapacitu.
+guild-tag-error-forbidden = Přístup odepřen.
+guild-tag-error-rate-limited = Překročen limit požadavků. Chvíli počkejte a zkuste to znovu.
+guild-tag-error-network = Připojení se nezdařilo.

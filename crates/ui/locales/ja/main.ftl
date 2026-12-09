@@ -5450,3 +5450,18 @@ stage-accept-invite = 承認して発言
 stage-decline-invite = 辞退
 # Context: stage
 stage-audience-more = 他 { $count } 人
+
+guild-tag-loading = サーバー情報を読み込み中…
+guild-tag-open-server = サーバーを開く
+guild-tag-retry = 再試行
+guild-tag-online = { $count } 人オンライン
+guild-tag-members = メンバー: { $count }
+guild-tag-close = サーバー情報を閉じる
+guild-tag-click-hint = クリックしてサーバー情報を表示
+guild-tag-error-unavailable = このタグのサーバー情報は利用できません。
+guild-tag-error-disconnected = 切断中はサーバー情報を表示できません。
+guild-tag-error-invalid = サーバー情報の応答が無効か大きすぎます。
+guild-tag-error-capacity = サーバー情報のリクエストまたは応答が安全な上限を超えました。
+guild-tag-error-forbidden = 権限がありません。
+guild-tag-error-rate-limited = レート制限中です。しばらく待ってから再試行してください。
+guild-tag-error-network = 接続に失敗しました。

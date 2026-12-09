@@ -875,6 +875,17 @@ route, followed by readback verification on `GET /users/{user}/profile?...&guild
 Per-server avatars, pronouns, and bios may require Nitro on Discord; mock HTTP and
 reducer/UI tests pass, while live Discord server-profile writes remain unverified.
 
+## Guild tag info popout — December 4, 2026
+
+Clicking a user's guild/server tag (`primary_guild`) in their profile card (compact
+popout, full modal, or docked DM panel), chat timeline, member list, or DM list opens
+an anchored server info popout. Server details (name, icon hash, brand color,
+description, tag/badge, online and member counts, and up to 5 traits) are read on demand
+via the unofficial normal-session `GET /guilds/{guild}/profile` route (bounded by
+`MAX_PROFILE_WIRE` and cached in RAM up to 16 entries / 64 KiB / 5 min TTL, cleared on
+session reset). Protocol, reducer, and synthetic demo checks pass; live Discord reads
+remain unverified.
+
 ## Outgoing camera capture — September 12, 2026
 
 The existing camera sender now accepts native capture on Windows (Media Foundation and DirectShow)

@@ -5513,3 +5513,18 @@ stage-accept-invite = Принять и выступить
 stage-decline-invite = Отклонить
 # Context: stage
 stage-audience-more = Ещё { $count }
+
+guild-tag-loading = Загрузка информации о сервере…
+guild-tag-open-server = Открыть сервер
+guild-tag-retry = Повторить
+guild-tag-online = { $count } в сети
+guild-tag-members = Участников: { $count }
+guild-tag-close = Закрыть информацию о сервере
+guild-tag-click-hint = Нажмите, чтобы посмотреть информацию о сервере
+guild-tag-error-unavailable = Информация о сервере недоступна для этого тега.
+guild-tag-error-disconnected = Информация о сервере недоступна без подключения.
+guild-tag-error-invalid = Ответ с информацией о сервере некорректен или слишком велик.
+guild-tag-error-capacity = Запрос или ответ с информацией о сервере превысили безопасный лимит.
+guild-tag-error-forbidden = Доступ запрещён.
+guild-tag-error-rate-limited = Превышен лимит запросов. Подождите немного и повторите попытку.
+guild-tag-error-network = Ошибка подключения.

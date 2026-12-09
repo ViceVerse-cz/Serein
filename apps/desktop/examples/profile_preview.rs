@@ -116,6 +116,16 @@ impl eframe::App for Preview {
 						result: Ok(settings),
 					}
 				}
+				client_core::Command::GuildTagProfile { guild, request } => {
+					client_core::Event::GuildTagProfile {
+						guild,
+						request,
+						result: Ok(Box::new(test_support::guild_tag_profile(
+							guild,
+							self.state.guild(guild),
+						))),
+					}
+				}
 				client_core::Command::ServerAdmin {
 					guild,
 					request,
@@ -1089,6 +1099,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "slash-command-search"
 			| "slash-command-options"
 			| "profile-card"
+			| "guild-tag"
 			| "stage-channel"
 			| "collectibles"
 			| "member-tags"
@@ -1680,7 +1691,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 				} else {
 					messaging.preview_profile_popout(user);
 				}
-			} else if page == "profile-card" {
+			} else if page == "profile-card" || page == "guild-tag" {
 				state.demo = false;
 				state.gateway_connected = true;
 				state.selected = Some(model::Id(20));
@@ -1762,7 +1773,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					});
 					state.clear_profile();
 				}
-				messaging.preview_profile(user);
+				if page == "guild-tag" {
+					let tag = model::ClanTag {
+						guild: model::Id(10),
+						tag: "SRN".into(),
+						badge: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+					};
+					state.auth = client_core::auth::AuthState::Authenticated;
+					messaging.preview_guild_tag(
+						user,
+						tag,
+						egui::Rect::from_min_size(egui::pos2(770.0, 315.0), egui::vec2(52.0, 22.0)),
+					);
+				} else {
+					messaging.preview_profile(user);
+				}
 			} else if let Some((package, invocation, result)) = fixture {
 				prime_extension_chat(&mut state);
 				if let Some(theme) = package.theme.as_ref() {

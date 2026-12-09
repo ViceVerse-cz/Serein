@@ -1671,6 +1671,7 @@ fn demo_fetch(command: &Command) -> bool {
 		| Command::ThreadPreview { .. }
 		| Command::Gifs { .. }
 		| Command::Profile { .. }
+		| Command::GuildTagProfile { .. }
 		| Command::StreamPreview { .. }
 		| Command::Members { .. }
 		| Command::History { .. } => true,
@@ -5096,6 +5097,14 @@ impl Desktop {
 					guild,
 					request,
 					result: Err(Failure::Protocol),
+				},
+				Command::GuildTagProfile { guild, request } => Event::GuildTagProfile {
+					guild,
+					request,
+					result: Ok(Box::new(test_support::guild_tag_profile(
+						guild,
+						self.state.guild(guild),
+					))),
 				},
 				Command::StreamPreview {
 					guild,
