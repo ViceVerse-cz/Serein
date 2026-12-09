@@ -4611,12 +4611,15 @@ impl MessagingUi {
                         let direct = can_attach
                             && self.interface_tweak_on(extensions::InterfaceTweak::DirectUploadButton);
                         let pointer_upload = direct && attach.clicked_by(egui::PointerButton::Primary);
-                        if pointer_upload {
+                        let double_upload = !direct
+                            && can_attach
+                            && attach.double_clicked();
+                        if pointer_upload || double_upload {
                             self.attach_requested = true;
                         }
-                        let menu = if direct {
+                        let menu = if direct || double_upload {
                             egui::Popup::menu(&attach).open_memory(
-                                if pointer_upload {
+                                if pointer_upload || double_upload {
                                     Some(egui::SetOpenCommand::Bool(false))
                                 } else if attach.secondary_clicked() || attach.clicked() {
                                     Some(egui::SetOpenCommand::Bool(true))
@@ -11771,12 +11774,14 @@ mod composer_tests {
 	#[test]
 	fn direct_upload_button_chooses_files_and_preserves_the_add_menu() {
 		use egui::PointerButton::{Primary, Secondary};
-		for (direct, button, key, expected) in [
-			(false, Some(Primary), None, (false, true)),
-			(true, Some(Primary), None, (true, false)),
-			(true, Some(Secondary), None, (false, true)),
-			(true, None, Some(egui::Key::Enter), (false, true)),
-			(true, None, Some(egui::Key::Space), (false, true)),
+		for (direct, clicks, button, key, expected) in [
+			(false, 1, Some(Primary), None, (false, true)),
+			(false, 2, Some(Primary), None, (true, false)),
+			(true, 1, Some(Primary), None, (true, false)),
+			(true, 2, Some(Primary), None, (true, false)),
+			(true, 1, Some(Secondary), None, (false, true)),
+			(true, 1, None, Some(egui::Key::Enter), (false, true)),
+			(true, 1, None, Some(egui::Key::Space), (false, true)),
 		] {
 			let ctx = egui::Context::default();
 			ctx.enable_accesskit();
@@ -11817,17 +11822,19 @@ mod composer_tests {
 				((bounds.y0 + bounds.y1) / 2.0) as f32,
 			);
 			if let Some(button) = button {
-				for pressed in [true, false] {
-					frame(vec![
-						egui::Event::PointerMoved(pos),
-						egui::Event::PointerButton {
-							pos,
-							button,
-							pressed,
-							modifiers: egui::Modifiers::NONE,
-						},
-					])
-					.drop_without_applying_deltas();
+				for _ in 0..clicks {
+					for pressed in [true, false] {
+						frame(vec![
+							egui::Event::PointerMoved(pos),
+							egui::Event::PointerButton {
+								pos,
+								button,
+								pressed,
+								modifiers: egui::Modifiers::NONE,
+							},
+						])
+						.drop_without_applying_deltas();
+					}
 				}
 			} else {
 				use egui::accesskit::{Action, ActionRequest, TreeId};
@@ -11860,7 +11867,7 @@ mod composer_tests {
 			assert_eq!(
 				(view.attach_requested, egui::Popup::is_any_open(&ctx)),
 				expected,
-				"tweak enabled: {direct}, button: {button:?}, key: {key:?}",
+				"tweak enabled: {direct}, clicks: {clicks}, button: {button:?}, key: {key:?}",
 			);
 		}
 	}
