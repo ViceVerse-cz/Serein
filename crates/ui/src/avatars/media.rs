@@ -619,7 +619,10 @@ impl MediaLibrary {
 		};
 		let mut choice = choose(slot, motion, size, now);
 		// Crowding is an inline-pool verdict; the viewer plays from its own budget.
-		if lane == Lane::Viewer && matches!(slot.attempt(motion, size), Some(Attempt::Crowded(_))) {
+		if lane == Lane::Viewer
+			&& choice.quality != Quality::Full
+			&& matches!(slot.attempt(motion, size), Some(Attempt::Crowded(_)))
+		{
 			choice.request = true;
 		}
 		if motion == Motion::Animated && choice.base.is_none() {
@@ -1522,6 +1525,17 @@ mod retention_tests {
 		assert!(
 			!choice.request,
 			"The playing resized GIF is not marked crowded"
+		);
+		// A stale crowded marker on the smaller size must not re-decode what the larger one covers.
+		library.slot(&cards[2].source).record(
+			Motion::Animated,
+			size,
+			Attempt::Crowded(Instant::now()),
+		);
+		let (_, choice) = library.want(&cards[2].source, true, size, Lane::Viewer, Instant::now());
+		assert!(
+			!choice.request,
+			"A playing larger rendition already satisfies the viewer"
 		);
 		assert!(
 			cards[3..]
