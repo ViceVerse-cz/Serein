@@ -2096,7 +2096,7 @@ mod tests {
 					rtp.sequence,
 					rtp.timestamp,
 					rtp.marker,
-					None,
+					rtp.rotation,
 					&rtp.payload,
 				);
 				(changed, frame)
@@ -2113,12 +2113,10 @@ mod tests {
 			.1
 			.is_none()
 		);
-		let (changed, frame) = push(
-			&mut receivers,
-			packet(103, 700, 100, true, &[38, 1, 7]),
-			true,
-		)
-		.unwrap();
+		// The first HEVC picture carries a turn; untagged pictures after a codec switch keep it.
+		let mut turned = packet(103, 700, 100, true, &[38, 1, 7]);
+		turned.rotation = Some(90);
+		let (changed, frame) = push(&mut receivers, turned, true).unwrap();
 		let frame = frame.unwrap();
 		assert_eq!(
 			(changed, frame.codec, frame.user, frame.data),
@@ -2139,7 +2137,11 @@ mod tests {
 			true,
 		)
 		.unwrap();
-		assert_eq!((changed, frame.unwrap().codec), (Some(7), Codec::H264));
+		let frame = frame.unwrap();
+		assert_eq!(
+			(changed, frame.codec, frame.rotation),
+			(Some(7), Codec::H264, 90)
+		);
 		let frame = push(
 			&mut receivers,
 			packet(101, 800, 11, true, &[124, 0x45, 2]),

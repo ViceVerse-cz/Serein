@@ -403,8 +403,10 @@ impl Receivers {
 			return Err(());
 		}
 		let user = *user;
+		// The sender's camera turn survives its codec; only retiring the source clears it.
 		*source = Source {
 			codec: Some(codec),
+			rotation: source.rotation,
 			..Source::default()
 		};
 		self.require_keyframe(user);
