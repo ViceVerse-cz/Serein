@@ -340,6 +340,9 @@ struct Source {
 	/// The last CVO turn released in sequence order. libwebrtc senders tag only keyframes,
 	/// changes and non-zero turns (unverified for Discord), so untagged pictures keep it.
 	rotation: u16,
+	/// A dropped queued turn and its sequence, applied once output reaches that sequence so
+	/// an older packet released by a reset keeps the turn before it.
+	deferred: Option<(u16, u16)>,
 }
 
 #[derive(Default)]
@@ -407,7 +410,12 @@ impl Receivers {
 		// retiring the source clears it.
 		*source = Source {
 			codec: Some(codec),
-			rotation: source.window.latest_rotation().unwrap_or(source.rotation),
+			// The switching packet follows every queued or deferred one, so their turn applies now.
+			rotation: source
+				.window
+				.latest_rotation()
+				.or(source.deferred)
+				.map_or(source.rotation, |(_, rotation)| rotation),
 			..Source::default()
 		};
 		self.require_keyframe(user);
@@ -615,8 +623,9 @@ impl Receivers {
 			.window
 			.push_rotated(sequence, timestamp, marker, rotation, payload, now)
 		{
-			// A reset drops queued packets; keep the newest turn they carried.
-			source.rotation = queued.unwrap_or(source.rotation);
+			// A reset drops queued packets; keep the newest turn they carried until output
+			// reaches its sequence.
+			source.deferred = queued.or(source.deferred);
 			source.assembler = Assembler {
 				lost: true,
 				..Assembler::default()
@@ -654,6 +663,12 @@ impl Receivers {
 					break;
 				};
 				// In sequence order, so a late or resent packet cannot restore an old turn.
+				if let Some((sequence, rotation)) = source.deferred
+					&& packet.sequence.wrapping_sub(sequence) < 32768
+				{
+					source.rotation = rotation;
+					source.deferred = None;
+				}
 				if let Some(rotation) = packet.rotation {
 					source.rotation = rotation;
 				}
@@ -2168,6 +2183,32 @@ mod tests {
 			.push_timed(700, 700, 9000, true, None, &[0x65, 7])
 			.unwrap();
 		assert_eq!(recovered.rotation, 270);
+		// A byte-limit reset releases the withheld older packet: the newer queued turn
+		// waits until output reaches its own sequence.
+		let turned = receivers
+			.push_timed(700, 701, 12000, true, Some(90), &[0x41, 8])
+			.unwrap();
+		assert_eq!(turned.rotation, 90);
+		let fill = [0x41; 1166];
+		for sequence in 703..=1151 {
+			let rotation = (sequence == 1151).then_some(0);
+			assert!(
+				receivers
+					.push_timed(700, sequence, 15000, false, rotation, &fill)
+					.is_none()
+			);
+		}
+		let mut keyframe = [0; 1166];
+		keyframe[0] = 0x65;
+		let withheld = receivers
+			.push_timed(700, 702, 12000, true, None, &keyframe)
+			.unwrap();
+		assert_eq!(withheld.rotation, 90);
+		// The dropped run is unrecoverable; a forward reset passes the queued turn.
+		let reached = receivers
+			.push_timed(700, 1700, 18000, true, None, &[0x65, 9])
+			.unwrap();
+		assert_eq!(reached.rotation, 0);
 	}
 	#[test]
 	fn empty_keepalives_between_fragments_preserve_the_picture_and_reference_chain() {

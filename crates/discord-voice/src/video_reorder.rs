@@ -71,12 +71,13 @@ impl Window {
 		self.repair_age = Some(self.repair_age.unwrap_or(REPAIR_AGE).max(budget));
 	}
 	/// Returns true when a resource/discontinuity bound forces reference-chain recovery.
-	/// The newest CVO turn among queued packets, which a reset or codec switch drops.
-	pub fn latest_rotation(&self) -> Option<u16> {
+	/// The sequence and CVO turn of the newest tagged queued packet, which a reset or
+	/// codec switch drops.
+	pub fn latest_rotation(&self) -> Option<(u16, u16)> {
 		self.packets
 			.values()
 			.rev()
-			.find_map(|packet| packet.rotation)
+			.find_map(|packet| Some((packet.sequence, packet.rotation?)))
 	}
 	#[cfg(test)]
 	pub fn push(

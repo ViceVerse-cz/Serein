@@ -924,16 +924,19 @@ instead: that table's example maps CVO to 13. This native ID does not apply ther
 Only authenticated extension bytes are read. Zero bytes are padding. Following RFC 8285,
 ID 0 with a non-zero length, or ID 15, ends parsing, and earlier elements still count. An
 element that overruns the block discards every element: the RFC does not cover overruns,
-and the existing transport-feedback rule already rejects truncated blocks. A repeated or
-wrongly sized element discards only itself.
+and the existing transport-feedback rule already rejects truncated blocks. A repeated ID
+discards every occurrence of that ID, the first included. A wrongly sized element discards
+only itself. Other IDs stay usable in both cases.
 
 libwebrtc senders tag keyframes, orientation changes and every frame with a non-zero turn.
 A libwebrtc receiver treats an untagged frame as upright. Serein instead keeps the source's
 last turn, so a sender that tags only keyframes and changes still displays correctly. The
 cost is that, if a tag is lost, the old turn lasts until the next tagged picture. Tags apply
 only as the reorder window releases packets in sequence order. Late, duplicate or resent
-packets cannot restore an older turn. A window reset or codec switch drops queued
-pictures but keeps the newest turn they carried. Hardware decoders match each picture's
+packets cannot restore an older turn. A window reset drops queued pictures but keeps
+the newest turn they carried, applied once output reaches that turn's sequence, so an older
+packet the reset releases keeps the turn before it. A codec switch applies that turn at
+once, since the switching packet follows every queued one. Hardware decoders match each picture's
 turn by input tag; the software decoder uses its picture FIFO. Synthetic wire, reassembly
 and software-decoder tests cover this. The asynchronous hardware path has no test with a
 non-zero turn.

@@ -330,8 +330,10 @@ impl Encryption {
 		})
 	}
 	/// An overrunning element discards every value; ID 0 with a length or ID 15 stops
-	/// parsing; a repeated or wrongly sized element discards only its own. ID 5 is Discord's unofficial transport-wide sequence. ID 4 is
-	/// the community-documented native `urn:3gpp:video-orientation` ID, also unofficial.
+	/// parsing; a repeated ID discards all its occurrences and a wrongly sized element
+	/// only itself, leaving other IDs usable. ID 5 is Discord's unofficial transport-wide
+	/// sequence. ID 4 is the community-documented native `urn:3gpp:video-orientation` ID,
+	/// also unofficial.
 	fn extensions(mut bytes: &[u8]) -> Extensions {
 		let (mut sequence, mut orientation) = (None, None);
 		while let Some((&header, rest)) = bytes.split_first() {
