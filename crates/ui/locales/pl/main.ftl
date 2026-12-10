@@ -6034,6 +6034,7 @@ extensions-capability-voice-control = Proponowanie wyciszenia mikrofonu lub słu
 extensions-capability-app-events = Odbieranie zdarzeń cyklu życia i nawigacji aplikacji, gdy włączone
 extensions-capability-deleted-messages = Przechowywanie wczytanych usuniętych wiadomości w pamięci sesji, gdy włączone
 extensions-capability-external-navigation = Proponowanie otwarcia zewnętrznego linku HTTPS w przeglądarce do zatwierdzenia
+extensions-capability-network = Wysyłanie zapytań sieciowych do stron wymienionych przez tę wtyczkę wraz z dowolnymi danymi, do których przyznano jej dostęp (nigdy z moimi danymi logowania)
 extension-app-on = włączone
 extension-app-off = wyłączone
 extension-app-none = brak

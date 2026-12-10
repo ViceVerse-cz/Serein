@@ -5525,6 +5525,7 @@ extensions-capability-voice-control = 承認が必要な通話のミュート、
 extensions-capability-app-events = 有効な間、アプリのライフサイクルと画面移動のイベントを受け取る
 extensions-capability-deleted-messages = 有効な間、読み込み済みの削除されたメッセージをセッションのメモリに保持する
 extensions-capability-external-navigation = 承認が必要な外部 HTTPS リンクをブラウザで開くことを提案する
+extensions-capability-network = このプラグインが指定するサイトに、許可されたデータを含めてウェブリクエストを送信する（ログイン情報は送信しない）
 extension-app-on = オン
 extension-app-off = オフ
 extension-app-none = なし

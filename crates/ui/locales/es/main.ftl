@@ -5979,6 +5979,7 @@ extensions-capability-voice-control = Proponer silenciar o ensordecer la llamada
 extensions-capability-app-events = Recibir eventos del ciclo de vida y de navegación de la aplicación mientras esté activado
 extensions-capability-deleted-messages = Conservar los mensajes eliminados cargados en la memoria de la sesión mientras esté activado
 extensions-capability-external-navigation = Proponer abrir un enlace HTTPS externo en el navegador para su aprobación
+extensions-capability-network = Enviar solicitudes web a los sitios que este complemento indica, con cualquier dato al que se le haya concedido acceso (nunca mis datos de inicio de sesión)
 extension-app-on = activado
 extension-app-off = desactivado
 extension-app-none = ninguno

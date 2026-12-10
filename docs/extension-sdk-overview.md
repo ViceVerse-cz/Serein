@@ -28,7 +28,8 @@ or [action reference](extension-sdk-actions.md#outputs-and-host-actions).
    App-changing proposals wait for the user to choose **Apply**. The Wasm instance
    is discarded; saved plugin state uses the separately granted storage field.
 
-There is no persistent plugin process, network connection or render callback.
+There is no persistent plugin process, open connection or render callback. A
+`network` plugin's web request runs in Serein, which re-runs the action with the response.
 Reading a snapshot uses data Serein already has; it does not fetch missing data.
 See [runtime limits](extensions.md#resource-and-privacy-limits) for the bounded
 worker and [storage](extension-sdk-actions.md#storage-is-one-value-not-a-filesystem)
@@ -45,6 +46,7 @@ for state that survives invocations.
 | Format the current draft | [Composer input](extension-sdk-reference.md#common-input-fields) and [replacement output](extension-sdk-actions.md#every-output-field) | `composer` and a `composer` action |
 | Open a conversation or native settings page | [Navigation actions](extension-sdk-actions.md#open-conversations-profiles-and-search) | `navigation`; read grants remain separate |
 | Open a reviewed external HTTPS URL in the browser | [External navigation (Preview)](extension-sdk-actions.md#open-an-external-https-url-preview) | `external_navigation`; exact URL and native Apply/link confirmation required |
+| Call a web API, such as a translation or AI service | [Web requests (Preview)](extension-sdk-actions.md#web-requests-preview) | `network` plus exact `network_hosts`; the response re-runs the action |
 | Change scrolling or sound preferences | [Reading settings](extension-sdk-actions.md#change-local-reading-settings) and [notification settings](extension-sdk-actions.md#change-device-local-notification-settings) | `local_settings` or `notification_settings`; each change requires Apply |
 | Send/edit messages, react, or manage threads | [App actions](extension-sdk-actions.md#app-actions) | Separate write grants; native permissions and Apply |
 | Manage channels, server settings, roles or members | [Channel/server actions](extension-sdk-actions.md#channels-conversations-and-servers) and [roles/moderation](extension-sdk-actions.md#roles-and-moderation) | `channel_control`, `server_control`, `role_control` or `moderation_control`; native permissions and Apply |
@@ -57,7 +59,8 @@ for state that survives invocations.
 | Animate an appearance while enabled | [Scheduled ticks](../examples/extensions/README.md#scheduled-appearance-ticks) | One preview `tick` action and `appearance` |
 
 For all names and consent rules, see the [capability reference](extensions.md#capability-reference).
-No SDK capability gives a plugin credentials, unrestricted files or a network API.
+No SDK capability gives a plugin credentials, unrestricted files or unrestricted
+network access; `network` reaches only the exact hosts the manifest declares.
 The preview `rich_presence` capability lets an explicit panel action or activation
 contribute a bounded activity while the user's activity-sharing preference permits
 publication. A plugin can restore its saved active configuration on account load;

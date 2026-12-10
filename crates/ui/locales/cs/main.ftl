@@ -6020,6 +6020,7 @@ extensions-capability-voice-control = Navrhovat ztlumení mikrofonu či zvuku v 
 extensions-capability-app-events = Přijímat události životního cyklu a navigace aplikace, dokud je zapnuto
 extensions-capability-deleted-messages = Uchovávat načtené smazané zprávy v paměti relace, dokud je zapnuto
 extensions-capability-external-navigation = Navrhovat otevření externího odkazu HTTPS v prohlížeči ke schválení
+extensions-capability-network = Odesílat webové požadavky na weby, které tento plugin uvádí, s jakýmikoli daty, která mu byla zpřístupněna (nikdy s mými přihlašovacími údaji)
 extension-app-on = zapnuto
 extension-app-off = vypnuto
 extension-app-none = žádné

@@ -5918,6 +5918,7 @@ extensions-capability-voice-control = 提議通話靜音/關掉喇叭、離開�
 extensions-capability-app-events = 啟用時接收應用程式生命週期與導覽事件
 extensions-capability-deleted-messages = 啟用時在工作階段記憶體中保留已載入的已刪除訊息
 extensions-capability-external-navigation = 提議在瀏覽器中開啟外部 HTTPS 連結以供核准
+extensions-capability-network = 向此擴充功能列出的網站傳送網路請求，並附帶授予它的任何資料（絕不包括我的登入資訊）
 extension-app-on = 開
 extension-app-off = 關
 extension-app-none = 無

@@ -5974,6 +5974,7 @@ extensions-capability-voice-control = Stumm-/Taubschalten im Anruf, Verlassen od
 extensions-capability-app-events = App-Lebenszyklus- und Navigationsereignisse empfangen, solange aktiviert
 extensions-capability-deleted-messages = Geladene gelöschte Nachrichten im Sitzungsspeicher behalten, solange aktiviert
 extensions-capability-external-navigation = Öffnen eines externen HTTPS-Links im Browser zur Bestätigung vorschlagen
+extensions-capability-network = Webanfragen an die von diesem Plugin aufgeführten Seiten mit beliebigen Daten senden, auf die es Zugriff hat (nie meine Anmeldedaten)
 extension-app-on = an
 extension-app-off = aus
 extension-app-none = keine

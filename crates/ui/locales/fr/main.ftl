@@ -5984,6 +5984,7 @@ extensions-capability-voice-control = Proposer de couper le micro ou le son de l
 extensions-capability-app-events = Recevoir les événements de cycle de vie et de navigation de l'application tant que c'est activé
 extensions-capability-deleted-messages = Garder les messages supprimés chargés en mémoire de session tant que c'est activé
 extensions-capability-external-navigation = Proposer l'ouverture d'un lien HTTPS externe dans le navigateur à approuver
+extensions-capability-network = Envoyer des requêtes web aux sites listés par ce plugin, avec toute donnée à laquelle il a accès (jamais mes identifiants de connexion)
 extension-app-on = activé
 extension-app-off = désactivé
 extension-app-none = aucun

@@ -5965,6 +5965,7 @@ extensions-capability-voice-control = Đề xuất tắt mic/tắt âm trong cu�
 extensions-capability-app-events = Nhận sự kiện vòng đời ứng dụng và điều hướng khi được bật
 extensions-capability-deleted-messages = Giữ tin nhắn đã xóa đã tải trong bộ nhớ phiên khi được bật
 extensions-capability-external-navigation = Đề xuất mở liên kết HTTPS bên ngoài trong trình duyệt để phê duyệt
+extensions-capability-network = Gửi yêu cầu web đến các trang mà plugin này liệt kê, kèm mọi dữ liệu được cấp cho nó (không bao giờ gửi thông tin đăng nhập của tôi)
 extension-app-on = bật
 extension-app-off = tắt
 extension-app-none = không có

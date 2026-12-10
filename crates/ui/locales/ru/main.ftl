@@ -6045,6 +6045,7 @@ extensions-capability-voice-control = Предлагать отключение 
 extensions-capability-app-events = Получать события жизненного цикла приложения и навигации, пока включено
 extensions-capability-deleted-messages = Хранить загруженные удалённые сообщения в памяти сеанса, пока включено
 extensions-capability-external-navigation = Предлагать открытие внешней HTTPS-ссылки в браузере на подтверждение
+extensions-capability-network = Отправлять веб-запросы на сайты, указанные этим плагином, с любыми предоставленными ему данными (мои данные для входа никогда не отправляются)
 extension-app-on = вкл.
 extension-app-off = выкл.
 extension-app-none = нет

@@ -6049,6 +6049,7 @@ extensions-capability-voice-control = Propose call mute/deafen, leaving or watch
 extensions-capability-app-events = Receive app lifecycle and navigation events while enabled
 extensions-capability-deleted-messages = Keep loaded deleted messages in session memory while enabled
 extensions-capability-external-navigation = Propose opening an external HTTPS link in the browser for approval
+extensions-capability-network = Send web requests to the sites this plugin lists, with any data granted to it (never my login)
 extension-app-on = on
 extension-app-off = off
 extension-app-none = none

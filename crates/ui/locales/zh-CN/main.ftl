@@ -5918,6 +5918,7 @@ extensions-capability-voice-control = 提议通话静音/关掉扬声器、离�
 extensions-capability-app-events = 启用时接收应用生命周期和导航事件
 extensions-capability-deleted-messages = 启用时在会话内存中保留已加载的已删除消息
 extensions-capability-external-navigation = 提议在浏览器中打开外部 HTTPS 链接以供批准
+extensions-capability-network = 向此扩展列出的网站发送网络请求，并附带授予它的任何数据（绝不包括我的登录信息）
 extension-app-on = 开
 extension-app-off = 关
 extension-app-none = 无

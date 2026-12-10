@@ -5890,6 +5890,7 @@ extensions-capability-voice-control = Onay için aramada susturma/sağırlaştı
 extensions-capability-app-events = Etkinken uygulama yaşam döngüsü ve gezinme olaylarını al
 extensions-capability-deleted-messages = Etkinken yüklenmiş silinmiş mesajları oturum belleğinde tut
 extensions-capability-external-navigation = Onay için harici bir HTTPS bağlantısını tarayıcıda açmayı öner
+extensions-capability-network = Bu eklentinin listelediği sitelere, ona verilen verilerle web istekleri gönder (oturum bilgilerim asla gönderilmez)
 extension-app-on = açık
 extension-app-off = kapalı
 extension-app-none = yok

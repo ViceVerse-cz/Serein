@@ -5972,6 +5972,7 @@ extensions-capability-voice-control = Proporre di silenziare microfono o audio d
 extensions-capability-app-events = Ricevere eventi del ciclo di vita e di navigazione dell'app mentre è attivo
 extensions-capability-deleted-messages = Conservare i messaggi eliminati caricati nella memoria della sessione mentre è attivo
 extensions-capability-external-navigation = Proporre l'apertura di un link HTTPS esterno nel browser da approvare
+extensions-capability-network = Inviare richieste web ai siti elencati da questo plugin, con qualsiasi dato a cui gli è stato concesso l'accesso (mai le mie credenziali)
 extension-app-on = attivo
 extension-app-off = disattivo
 extension-app-none = nessuno

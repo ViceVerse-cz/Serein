@@ -104,6 +104,9 @@ pub enum Capability {
 	MessageAlternatives,
 	/// Show short status text beside the composer in response to draft changes.
 	ComposerStatus,
+	/// Send HTTPS requests to the host names a [`crate::NetworkManifest`] declares; each
+	/// response re-runs the requesting action. Preview.
+	Network,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
