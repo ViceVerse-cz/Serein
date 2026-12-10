@@ -659,7 +659,7 @@ struct SettingsView {
 	id: String,
 	page: Option<String>,
 	loading: bool,
-	/// Counts page loads, so a response to an earlier load of the same page is told apart.
+	/// The current page load's number, so a response to an earlier load is told apart.
 	load: u64,
 	failed: bool,
 }
@@ -710,6 +710,8 @@ pub struct ExtensionUi {
 	pub entries: Vec<ExtensionEntry>,
 	/// The plugin whose settings dialog is open.
 	settings_view: Option<SettingsView>,
+	/// Numbers every settings page load, across dialogs, so no two loads share a number.
+	settings_loads: u64,
 	/// A settings dialog asked for by a card or the details dialog, opened next frame.
 	pending_settings: Option<String>,
 	/// Outcomes waiting to be shown as toasts, oldest first; see [`Self::notify`].
@@ -1532,9 +1534,10 @@ impl ExtensionUi {
 		self.invoke_panel(ctx, state, id, page.clone());
 		let started = self.requests.len() > queued;
 		if let Some(view) = self.settings_view.as_mut() {
+			self.settings_loads += 1;
 			view.page = Some(page);
 			view.loading = started;
-			view.load += 1;
+			view.load = self.settings_loads;
 			view.failed = !started;
 		}
 	}
@@ -1855,11 +1858,12 @@ impl ExtensionUi {
 			view.loading = false;
 		}
 	}
-	/// The load plugin `id`'s settings dialog waits for when it is loading page `action`.
-	pub fn settings_load(&self, id: &str, action: &str) -> Option<u64> {
+	/// The current page load of plugin `id`'s open settings dialog. Buttons on that page share
+	/// it, and it stays valid after the page shows output, so responses still due reach it.
+	pub fn settings_load(&self, id: &str) -> Option<u64> {
 		self.settings_view
 			.as_ref()
-			.filter(|view| view.id == id && view.loading && view.page.as_deref() == Some(action))
+			.filter(|view| view.id == id && view.page.is_some())
 			.map(|view| view.load)
 	}
 	/// Whether a result window or loading settings page of plugin `id` is open.

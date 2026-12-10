@@ -36,6 +36,10 @@ const MAX_SCOPE_RECOVERY_ENTRIES: usize = 2 * MAX_SCOPE_ENTRIES + 2;
 const MAX_ACCOUNTS: usize = 8;
 const MAX_QUEUE: usize = 4;
 
+/// Why a web response's run did not happen: the original input and freshly loaded storage no
+/// longer fit beside even a `too_large` result. The plugin did nothing wrong, so it stays enabled.
+pub(crate) const RESPONSE_DID_NOT_FIT: &str = "The web response could not be delivered: the action's input and stored data no longer fit in 256 KiB.";
+
 pub(crate) fn trim_extended_input(invocation: &mut Invocation, limit: usize) -> bool {
 	let fits = |invocation: &Invocation| {
 		serde_json::to_vec(invocation).is_ok_and(|wire| wire.len() <= limit)
@@ -969,7 +973,12 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 				&mut invocation,
 				extensions::MAX_IO_BYTES.saturating_sub(host),
 			) {
-				return Err("Plugin input exceeds 256 KiB".into());
+				return Err(if invocation.fetch_result.is_some() {
+					RESPONSE_DID_NOT_FIT
+				} else {
+					"Plugin input exceeds 256 KiB"
+				}
+				.into());
 			}
 			gate.check()?;
 			let mut output =
