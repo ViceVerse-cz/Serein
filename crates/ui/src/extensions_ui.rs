@@ -3831,7 +3831,7 @@ impl ExtensionUi {
 								);
 							}
 							let mut granted = consent.grants.contains(capability);
-							if permission_row(ui, colors, capability_label(*capability), &mut granted) {
+							if permission_row(ui, colors, &capability_label(*capability), &mut granted) {
 								if granted {
 									consent.grants.push(*capability);
 								} else {
@@ -5175,8 +5175,11 @@ fn detail_section(
 }
 
 /// User-facing description of what granting a capability allows.
-fn capability_label(capability: Capability) -> &'static str {
-	match capability {
+fn capability_label(capability: Capability) -> std::borrow::Cow<'static, str> {
+	if capability == Capability::Network {
+		return crate::i18n::translate("extensions-ui-permission-network").into();
+	}
+	std::borrow::Cow::Borrowed(match capability {
 		Capability::RichPresence => "Publish custom activity while activity sharing is enabled",
 		Capability::ImageSharing => "Enable explicit emoji and sticker image attachment selection",
 		Capability::Appearance => "Customize app colors, typography and control styling",
@@ -5288,10 +5291,9 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::ExternalNavigation => {
 			"Propose opening an external HTTPS link in the browser for approval"
 		}
-		Capability::Network => {
-			"Send web requests to the sites this plugin lists, with any data granted to it (never my login)"
-		}
-	}
+		// Translated above.
+		Capability::Network => "",
+	})
 }
 pub(crate) fn render_elements(
 	ui: &mut egui::Ui,
@@ -6806,7 +6808,7 @@ mod tests {
 					&mut extensions,
 					width,
 					&labels,
-					capability_label(Capability::Composer),
+					&capability_label(Capability::Composer),
 				);
 				let labels = frame(&ctx, &mut extensions, width, vec![]);
 				click(&ctx, &mut extensions, width, &labels, "Enable");
@@ -6840,7 +6842,7 @@ mod tests {
 					&mut extensions,
 					width,
 					&labels,
-					capability_label(Capability::Composer),
+					&capability_label(Capability::Composer),
 				);
 				let labels = frame(&ctx, &mut extensions, width, vec![]);
 				click(&ctx, &mut extensions, width, &labels, "Enable");

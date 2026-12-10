@@ -1107,6 +1107,10 @@ extensions-ui-toolbar-search-extensions = Estensioni di ricerca
 extensions-ui-toolbar-search-themes = Cerca temi
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Sto lavorando alla tua ultima azione
+# Context: permissions
+extensions-ui-permission-network = Inviare richieste web ai siti elencati da questo plugin, con qualsiasi dato a cui gli è stato concesso l'accesso (mai le mie credenziali)
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Impossibile consegnare la risposta web: l'input dell'azione e i dati salvati non rientrano più in 256 KiB.
 
 ## crates/ui/src/fonts.rs
 # Context: show

@@ -29,8 +29,8 @@ const MAX_REDIRECTS: usize = 4;
 /// A finished request for the plugin `id`, carrying what the caller stored with it.
 pub struct Finished<C> {
 	pub id: String,
-	/// The plugin action that asked for the request.
-	pub action: String,
+	/// What waits for the request: the asking action, and for a settings page its load.
+	pub group: String,
 	pub context: C,
 	pub result: FetchResult,
 }
@@ -44,8 +44,8 @@ struct Sent<C> {
 struct Plugin {
 	generation: u64,
 	running: usize,
-	/// Running requests by the action that asked for them.
-	actions: BTreeMap<String, usize>,
+	/// Running requests by the group waiting for them.
+	groups: BTreeMap<String, usize>,
 	cancel: watch::Sender<bool>,
 }
 
@@ -91,10 +91,10 @@ impl<C: Send + 'static> Fetcher<C> {
 				.get_mut(&sent.finished.id)
 				.is_some_and(|plugin| {
 					plugin.running -= 1;
-					if let Some(count) = plugin.actions.get_mut(&sent.finished.action) {
+					if let Some(count) = plugin.groups.get_mut(&sent.finished.group) {
 						*count -= 1;
 						if *count == 0 {
-							plugin.actions.remove(&sent.finished.action);
+							plugin.groups.remove(&sent.finished.group);
 						}
 					}
 					plugin.generation == sent.generation
@@ -120,7 +120,7 @@ impl<C: Send + 'static> Fetcher<C> {
 	pub fn start(
 		&mut self,
 		id: &str,
-		action: &str,
+		group: &str,
 		hosts: &[String],
 		requests: Vec<FetchRequest>,
 		mut context: impl FnMut() -> C,
@@ -149,7 +149,7 @@ impl<C: Send + 'static> Fetcher<C> {
 					};
 					let finished = Finished {
 						id: id.to_owned(),
-						action: action.to_owned(),
+						group: group.to_owned(),
 						context: context(),
 						result: failure(&request.request_id, error),
 					};
@@ -161,7 +161,7 @@ impl<C: Send + 'static> Fetcher<C> {
 			};
 			let finished = Finished {
 				id: id.to_owned(),
-				action: action.to_owned(),
+				group: group.to_owned(),
 				context: context(),
 				result: failure(&request.request_id, FetchError::Cancelled),
 			};
@@ -172,12 +172,12 @@ impl<C: Send + 'static> Fetcher<C> {
 				Plugin {
 					generation: *generations,
 					running: 0,
-					actions: BTreeMap::new(),
+					groups: BTreeMap::new(),
 					cancel: watch::channel(false).0,
 				}
 			});
 			plugin.running += 1;
-			*plugin.actions.entry(action.to_owned()).or_default() += 1;
+			*plugin.groups.entry(group.to_owned()).or_default() += 1;
 			let mut cancelled = plugin.cancel.subscribe();
 			let generation = plugin.generation;
 			let send = self.send.clone();
@@ -243,15 +243,20 @@ impl<C: Send + 'static> Fetcher<C> {
 		});
 	}
 
-	/// Whether plugin `id`'s `action` still has a request running or a result waiting.
-	pub fn owes(&self, id: &str, action: &str) -> bool {
+	/// Whether no request is running and no result waits for delivery.
+	pub fn is_idle(&self) -> bool {
+		self.held == 0 && self.ready.is_empty()
+	}
+
+	/// Whether plugin `id`'s `group` still has a request running or a result waiting.
+	pub fn owes(&self, id: &str, group: &str) -> bool {
 		self.plugins
 			.get(id)
-			.is_some_and(|plugin| plugin.actions.contains_key(action))
+			.is_some_and(|plugin| plugin.groups.contains_key(group))
 			|| self
 				.ready
 				.iter()
-				.any(|(finished, _)| finished.id == id && finished.action == action)
+				.any(|(finished, _)| finished.id == id && finished.group == group)
 	}
 
 	/// Stops every plugin's requests, as when the account changes, and returns the plugins
@@ -617,7 +622,7 @@ mod tests {
 			fetcher.start("other", "run", &[], urls(1), || (), wake.clone()),
 			0
 		);
-		// A waiting window counts only its own action's requests.
+		// A waiting window counts only its own group's requests.
 		assert!(fetcher.owes("busy", "run"));
 		assert!(!fetcher.owes("busy", "save"));
 		assert_eq!(fetcher.cancel_all(), ["busy", "other"]);

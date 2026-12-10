@@ -36,9 +36,49 @@ const MAX_SCOPE_RECOVERY_ENTRIES: usize = 2 * MAX_SCOPE_ENTRIES + 2;
 const MAX_ACCOUNTS: usize = 8;
 const MAX_QUEUE: usize = 4;
 
-/// Why a web response's run did not happen: the original input and freshly loaded storage no
-/// longer fit beside even a `too_large` result. The plugin did nothing wrong, so it stays enabled.
-pub(crate) const RESPONSE_DID_NOT_FIT: &str = "The web response could not be delivered: the action's input and stored data no longer fit in 256 KiB.";
+/// Marks the error of a web response's run that did not happen: the original input and freshly
+/// loaded storage no longer fit beside even a `too_large` result. The plugin did nothing wrong,
+/// so it stays enabled; the bridge shows `extensions-ui-web-response-did-not-fit` instead.
+pub(crate) const RESPONSE_DID_NOT_FIT: &str = "web response did not fit";
+
+/// Which optional snapshots a run's input left out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Omitted {
+	messaging_settings: bool,
+	guild_folders: bool,
+	queries: bool,
+}
+
+impl Omitted {
+	/// The snapshots `invocation` carries.
+	fn present(invocation: &Invocation) -> Self {
+		Self {
+			messaging_settings: invocation.messaging_settings.is_some(),
+			guild_folders: invocation.guild_folders.is_some(),
+			queries: invocation.queries.is_some(),
+		}
+	}
+	/// The snapshots of `before` that `after` lost.
+	fn lost(before: Self, after: Self) -> Self {
+		Self {
+			messaging_settings: before.messaging_settings && !after.messaging_settings,
+			guild_folders: before.guild_folders && !after.guild_folders,
+			queries: before.queries && !after.queries,
+		}
+	}
+	/// Leaves the same snapshots out of `invocation`, so a later run sees what this one saw.
+	pub fn apply(self, invocation: &mut Invocation) {
+		if self.messaging_settings {
+			invocation.messaging_settings = None;
+		}
+		if self.guild_folders {
+			invocation.guild_folders = None;
+		}
+		if self.queries {
+			invocation.queries = None;
+		}
+	}
+}
 
 pub(crate) fn trim_extended_input(invocation: &mut Invocation, limit: usize) -> bool {
 	let fits = |invocation: &Invocation| {
@@ -424,6 +464,8 @@ pub enum Event {
 	Invoked {
 		id: String,
 		output: Output,
+		/// Snapshots the worker left out of this run's input to make room for storage.
+		omitted: Omitted,
 	},
 	LoggedOut,
 }
@@ -969,6 +1011,7 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			// The runtime adds `,"host":` and the host description to the same input.
 			let host = serde_json::to_vec(&extensions::HostInfo::current())
 				.map_or(usize::MAX, |wire| wire.len() + r#","host":"#.len());
+			let snapshots = Omitted::present(&invocation);
 			if !trim_extended_input(
 				&mut invocation,
 				extensions::MAX_IO_BYTES.saturating_sub(host),
@@ -1027,7 +1070,12 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 				}
 				atomic_write(&directory.join("data.json"), data.as_bytes(), gate)?;
 			}
-			Ok(Event::Invoked { id, output })
+			let omitted = Omitted::lost(snapshots, Omitted::present(&invocation));
+			Ok(Event::Invoked {
+				id,
+				output,
+				omitted,
+			})
 		}
 		Job::Logout { account } => {
 			let directory = scope(root, ExtensionKind::Plugin, Some(&account))?;
@@ -1965,8 +2013,15 @@ mod tests {
 			})),
 			..Default::default()
 		};
+		let before = Omitted::present(&trimmed);
+		let mut retained = trimmed.clone();
 		assert!(trim_extended_input(&mut trimmed, extensions::MAX_IO_BYTES));
 		assert!(trimmed.guild_folders.is_none());
+		// The response's run is built from a copy the worker never trimmed; it loses the same.
+		let omitted = Omitted::lost(before, Omitted::present(&trimmed));
+		omitted.apply(&mut retained);
+		assert!(retained.guild_folders.is_none());
+		assert_eq!(Omitted::present(&retained), Omitted::present(&trimmed));
 		assert_eq!(trimmed.fetch_result.unwrap().body, "{}");
 		// A failure already reported keeps its reason.
 		let mut failed = Invocation {

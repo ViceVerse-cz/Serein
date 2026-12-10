@@ -1134,6 +1134,10 @@ extensions-ui-toolbar-search-extensions = Поиск расширений
 extensions-ui-toolbar-search-themes = Поиск тем
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Выполняется последнее действие
+# Context: permissions
+extensions-ui-permission-network = Отправлять веб-запросы на сайты, указанные этим плагином, с любыми предоставленными ему данными (мои данные для входа никогда не отправляются)
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Не удалось передать веб-ответ: входные данные действия и сохранённые данные больше не помещаются в 256 КиБ.
 
 ## crates/ui/src/fonts.rs
 # Context: show

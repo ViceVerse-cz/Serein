@@ -1118,6 +1118,10 @@ extensions-ui-toolbar-search-extensions = Vyhledat rozšíření
 extensions-ui-toolbar-search-themes = Vyhledat motivy
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Zpracovávám poslední akci
+# Context: permissions
+extensions-ui-permission-network = Odesílat webové požadavky na weby, které tento plugin uvádí, s jakýmikoli daty, která mu byla zpřístupněna (nikdy s mými přihlašovacími údaji)
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Webovou odpověď nelze doručit: vstup akce a uložená data se už nevejdou do 256 KiB.
 
 ## crates/ui/src/fonts.rs
 # Context: show

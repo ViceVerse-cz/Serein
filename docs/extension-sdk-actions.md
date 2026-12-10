@@ -1234,8 +1234,9 @@ Within about 20 seconds the host runs the **same action again** with the
 original input plus `fetch_result`. Only `storage` is read again, so it holds
 the latest saved value: with several requests, an earlier response's run may
 already have changed it, so tell responses apart by `request_id`. App data stays
-as the first run received it, except that `messaging_settings`, `guild_folders`
-and `queries` may be left out on either run to make room for storage.
+as the first run received it: `messaging_settings`, `guild_folders` or `queries`
+left out of the first run to make room for storage stay out, and the second run
+may leave out more of them for the same reason.
 That run returns the final result, for
 example a `replacement` that still waits for **Apply to Draft**; it cannot start
 more requests. `fetch_result` carries either `status` (100-599), `body` (UTF-8
@@ -1244,11 +1245,11 @@ absent, longer than 256 bytes or containing control characters), or an `error`:
 
 | `error` | Meaning |
 | --- | --- |
-| `unavailable` | The name lookup failed, the connection or exchange failed, or the status was outside 100-599. Always the result in the offline `--demo` app, which makes no requests. |
+| `unavailable` | The name lookup failed (as it does for a name that does not exist), the connection or exchange failed, or the status was outside 100-599. Always the result in the offline `--demo` app, which makes no requests. |
 | `timed_out` | No complete response within 20 seconds. |
 | `too_large` | The response exceeded 192 KiB, or did not fit the 256 KiB invocation beside the original input and freshly loaded storage. If the input and storage alone no longer fit, for example because the first run saved a lot, the action does not run again at all. |
 | `not_text` | The response was compressed or not UTF-8. |
-| `blocked` | An undeclared or non-public destination, a name with no addresses or more than 16, an invalid redirect, a `307`/`308` `POST` redirect to another host, or more than 4 redirects. |
+| `blocked` | An undeclared or non-public destination, a lookup that succeeded but returned no addresses or more than 16, an invalid redirect, a `307`/`308` `POST` redirect to another host, or more than 4 redirects. |
 | `cancelled` | 8 requests, or 4 of this plugin's, were already running or waiting. When 16 such answers already wait for delivery, further requests get no result. |
 
 ```json
@@ -1261,9 +1262,8 @@ absent, longer than 256 bytes or containing control characters), or an `error`:
 
 Every request gets exactly one result unless, before it is delivered, the plugin
 is disabled, replaced or removed, the account or the user's access changes, the
-conversation or draft the action ran on changes, the chosen message is deleted (an
-edit does not count, and a deletion is noticed only in the open conversation, not for
-a message chosen from search in another channel), the
+conversation or draft the action ran on changes, the chosen message is deleted (in
+any channel; an edit does not count), the
 user leaves the settings page that asked, or 16 immediate `cancelled` answers are
 already waiting. Then the result is discarded and the action does not run; a result
 window or settings page that was waiting says so. The second run also needs the

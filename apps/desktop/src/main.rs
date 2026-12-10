@@ -6097,6 +6097,17 @@ impl Desktop {
 			{
 				self.extensions.access_changed(&mut self.messaging);
 			}
+			if event.generation == self.state.generation {
+				match &event.event {
+					Event::Delete { channel, id } => self
+						.extensions
+						.messages_deleted(*channel, std::slice::from_ref(id)),
+					Event::DeleteBulk { channel, ids } => {
+						self.extensions.messages_deleted(*channel, ids)
+					}
+					_ => {}
+				}
+			}
 			log_session_event(&event.event);
 			if let Event::Startup(startup) = &event.event
 				&& self.state.cached_startup

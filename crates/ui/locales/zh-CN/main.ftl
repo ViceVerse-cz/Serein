@@ -1115,6 +1115,10 @@ extensions-ui-toolbar-search-extensions = 搜索扩展
 extensions-ui-toolbar-search-themes = 搜索主题
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = 正在处理你上次的动作
+# Context: permissions
+extensions-ui-permission-network = 向此扩展列出的网站发送网络请求，并附带授予它的任何数据（绝不包括我的登录信息）
+# Context: web requests
+extensions-ui-web-response-did-not-fit = 无法传递网络响应：操作的输入和已保存的数据已无法容纳在 256 KiB 内。
 
 ## crates/ui/src/fonts.rs
 # Context: show
