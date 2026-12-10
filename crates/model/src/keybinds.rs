@@ -39,6 +39,12 @@ impl KeyChord {
 			&& self.key.bytes().all(|byte| byte.is_ascii_alphanumeric())
 			&& self.modifiers & !(PRIMARY | SHIFT | ALT | CTRL) == 0
 	}
+
+	/// Valid as saved, and usable for `action`. An empty chord is an unassigned row.
+	fn is_usable(&self, action: KeybindAction) -> bool {
+		let unassigned = self.key.is_empty() && self.modifiers == 0;
+		(self.is_valid() || unassigned) && !action.keys_reserved(self)
+	}
 }
 
 /// Mouse buttons a binding may use. Left and right click stay reserved for ordinary pointing.
@@ -179,22 +185,22 @@ impl KeybindAction {
 		}
 	}
 
-	/// Actions that may stay unassigned, stored as an empty key.
-	pub const fn is_optional(self) -> bool {
-		matches!(
-			self,
-			Self::PushToMute
-				| Self::CopyIssueDiagnostics
-				| Self::OpenEmojiPicker
-				| Self::ToggleServerList
-		)
-	}
-
 	pub const fn is_global(self) -> bool {
 		matches!(
 			self,
 			Self::PushToTalk | Self::PushToMute | Self::ToggleMute | Self::ToggleDeafen
 		)
+	}
+
+	/// Whether something else claims `chord` before this action reads it: `Tab` moves focus
+	/// unless the widget locks it, and the composer's clipboard paste takes any unshifted V
+	/// with Ctrl, Alt or the platform primary first.
+	pub fn keys_reserved(self, chord: &KeyChord) -> bool {
+		self == Self::InsertNewLine
+			&& (chord.key == "Tab"
+				|| (chord.key == "V"
+					&& chord.modifiers & SHIFT == 0
+					&& chord.modifiers & (PRIMARY | CTRL | ALT) != 0))
 	}
 }
 
@@ -239,7 +245,7 @@ pub struct Keybinds {
 	pub push_to_mute: KeyChord,
 	pub toggle_mute: KeyChord,
 	pub toggle_deafen: KeyChord,
-	/// Unassigned by default; the empty key is valid only for optional actions.
+	/// Unassigned by default.
 	pub copy_issue_diagnostics: KeyChord,
 	/// How long push-to-talk keeps transmitting after its key is released, so the end of a
 	/// word is not cut off. Clamped to [`MAX_PUSH_TO_TALK_RELEASE_MS`] where it is used.
@@ -508,16 +514,31 @@ impl Keybinds {
 	}
 
 	pub fn is_valid(&self) -> bool {
-		KeybindAction::ALL.into_iter().all(|action| {
-			let chord = self.chord(action);
-			chord.is_valid()
-				|| (action.is_optional() && chord.key.is_empty() && chord.modifiers == 0)
-		}) && self.custom.len() <= MAX_CUSTOM_BINDINGS
-			&& self.custom.iter().all(|binding| {
-				// A row the user added but has not recorded yet is not an invalid preference.
-				binding.chord.is_valid()
-					|| (binding.chord.key.is_empty() && binding.chord.modifiers == 0)
-			})
+		KeybindAction::ALL
+			.into_iter()
+			.all(|action| self.chord(action).is_usable(action))
+			&& self.custom.len() <= MAX_CUSTOM_BINDINGS
+			&& self
+				.custom
+				.iter()
+				.all(|binding| binding.chord.is_usable(binding.action))
+	}
+
+	/// Makes a loaded preference valid by unassigning rows the user cannot use, such as a
+	/// legacy `Tab` newline, instead of rejecting every other saved setting with it.
+	pub fn repaired(mut self) -> Self {
+		for binding in &mut self.custom {
+			if !binding.chord.is_usable(binding.action) {
+				binding.chord = KeyChord::new("", 0);
+			}
+		}
+		for action in KeybindAction::ALL {
+			let chord = self.chord_mut(action);
+			if !chord.is_usable(action) {
+				*chord = KeyChord::new("", 0);
+			}
+		}
+		self
 	}
 }
 
@@ -525,7 +546,7 @@ impl Keybinds {
 mod tests {
 	use super::*;
 	#[test]
-	fn diagnostics_is_optional_without_relaxing_other_binding_validation() {
+	fn builtin_bindings_can_be_unassigned_without_relaxing_chord_validation() {
 		let mut bindings = Keybinds::default();
 		assert!(bindings.is_valid());
 		assert!(bindings.copy_issue_diagnostics.key.is_empty());
@@ -538,6 +559,9 @@ mod tests {
 		bindings.copy_issue_diagnostics = KeyChord::new("D", CTRL | SHIFT);
 		assert!(bindings.is_valid());
 		bindings.send_message = KeyChord::new("", 0);
+		assert!(bindings.is_valid());
+		assert!(!bindings.send_message.is_valid());
+		bindings.send_message.modifiers = CTRL;
 		assert!(!bindings.is_valid());
 	}
 
@@ -591,5 +615,57 @@ mod tests {
 			})
 			.collect();
 		assert!(!bindings.is_valid());
+	}
+
+	#[test]
+	fn newline_rejects_tab_which_focus_takes_first() {
+		let mut bindings = Keybinds {
+			insert_new_line: KeyChord::new("Tab", 0),
+			..Default::default()
+		};
+		assert!(!bindings.is_valid());
+		bindings.insert_new_line = KeyChord::new("Enter", SHIFT);
+		assert!(bindings.is_valid());
+		// Paste claims unshifted V with Ctrl, Alt or the primary, alone or combined.
+		for modifiers in [PRIMARY, CTRL, ALT, PRIMARY | ALT, CTRL | ALT] {
+			bindings.insert_new_line = KeyChord::new("V", modifiers);
+			assert!(!bindings.is_valid(), "V with {modifiers}");
+		}
+		bindings.insert_new_line = KeyChord::new("V", SHIFT | ALT);
+		assert!(bindings.is_valid());
+	}
+
+	#[test]
+	fn repair_unassigns_only_unusable_rows() {
+		let bindings = Keybinds {
+			insert_new_line: KeyChord::new("Tab", 0),
+			switch_conversation: KeyChord::new("K", PRIMARY),
+			custom: vec![
+				CustomBinding {
+					action: KeybindAction::InsertNewLine,
+					chord: KeyChord::new("V", ALT),
+				},
+				CustomBinding {
+					action: KeybindAction::ShowShortcuts,
+					chord: KeyChord::new("Tab", 0),
+				},
+				CustomBinding {
+					action: KeybindAction::Bold,
+					chord: KeyChord::new("", 0),
+				},
+			],
+			..Default::default()
+		};
+		let repaired = bindings.repaired();
+		assert!(repaired.is_valid());
+		assert!(repaired.insert_new_line.key.is_empty());
+		assert_eq!(repaired.switch_conversation, KeyChord::new("K", PRIMARY));
+		// Every row stays; a key that is still usable elsewhere stays, and an unrecorded row
+		// is untouched.
+		assert_eq!(repaired.custom.len(), 3);
+		assert_eq!(repaired.custom[0].chord, KeyChord::new("", 0));
+		assert_eq!(repaired.custom[1].action, KeybindAction::ShowShortcuts);
+		assert_eq!(repaired.custom[1].chord, KeyChord::new("Tab", 0));
+		assert_eq!(repaired.custom[2].chord, KeyChord::new("", 0));
 	}
 }

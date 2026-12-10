@@ -1643,6 +1643,18 @@ keybinds-row-global = GLOBAL
 keybinds-side-modifier-needs-global = Activa «Habilitar combinaciones de teclas globales» para usar esta tecla.
 # Context: row
 keybinds-row-reset = Reiniciar
+# Context: row
+keybinds-row-unbind = Desasignar
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = Atajo
+# Context: shortcut_button
+keybinds-shortcut-button-recording = Grabando atajo
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = Atajo sin asignar
+# Context: shortcut_button
+keybinds-shortcut-label-recording = Pulsa las teclas…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = Sin asignar
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Habilitar combinaciones de teclas globales
 # Context: show_voice

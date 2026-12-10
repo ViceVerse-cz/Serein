@@ -1579,6 +1579,18 @@ keybinds-custom-section-custom-bindings = Własne skróty
 keybinds-row-global = GLOBALNY
 # Context: row
 keybinds-row-reset = Przywróć domyślny
+# Context: row
+keybinds-row-unbind = Usuń przypisanie
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = Skrót
+# Context: shortcut_button
+keybinds-shortcut-button-recording = Nagrywanie skrótu
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = Nieprzypisany skrót
+# Context: shortcut_button
+keybinds-shortcut-label-recording = Naciśnij klawisze…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = Nie przypisano
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Włącz globalne skróty klawiszowe
 # Context: show_voice

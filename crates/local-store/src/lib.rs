@@ -782,10 +782,13 @@ impl LocalStore {
 		let value: Option<String> = self.0.query_row(
             "SELECT CASE WHEN length(CAST(value AS BLOB))<=16384 THEN value ELSE NULL END FROM app_preferences WHERE singleton=1",
             [], |row| row.get(0)).optional()?;
-		let value: AppPreferences = match value {
+		let mut value: AppPreferences = match value {
 			Some(value) => serde_json::from_str(&value).map_err(|_| StoreError::Incompatible)?,
 			None => AppPreferences::default(),
 		};
+		// A key this build cannot use (a legacy Tab newline) is unassigned on its own; the
+		// rest of the saved preferences still loads.
+		value.keybinds = value.keybinds.repaired();
 		if !value.is_valid() {
 			return Err(StoreError::Incompatible);
 		}
@@ -2469,6 +2472,47 @@ mod tests {
 		}
 		std::fs::remove_dir_all(root).unwrap();
 	}
+
+	#[test]
+	fn unassigned_builtin_keybind_persists_across_reopen() {
+		let root =
+			std::env::temp_dir().join(format!("serein-unassigned-keybinds-{}", std::process::id()));
+		std::fs::create_dir(&root).unwrap();
+		let path = root.join("preferences.sqlite3");
+		let custom = model::CustomBinding {
+			action: model::KeybindAction::Strikethrough,
+			chord: model::KeyChord::new("F8", 0),
+		};
+		let preferences = AppPreferences {
+			language: Some("cs".into()),
+			keybinds: model::Keybinds {
+				strikethrough: model::KeyChord::new("", 0),
+				custom: vec![custom.clone()],
+				..Default::default()
+			},
+			..Default::default()
+		};
+		{
+			let store = LocalStore::open(&path).unwrap();
+			store.save_app_preferences(&preferences).unwrap();
+		}
+
+		let store = LocalStore::open(&path).unwrap();
+		let restored = store.app_preferences().unwrap();
+		assert_eq!(restored.language, preferences.language);
+		assert_eq!(restored.keybinds.strikethrough, model::KeyChord::new("", 0));
+		assert_eq!(restored.keybinds.custom, vec![custom.clone()]);
+		assert_eq!(
+			restored
+				.keybinds
+				.chords(model::KeybindAction::Strikethrough)
+				.cloned()
+				.collect::<Vec<_>>(),
+			vec![custom.chord]
+		);
+		drop(store);
+		std::fs::remove_dir_all(root).unwrap();
+	}
 	#[test]
 	fn app_preferences_round_trip_and_reject_invalid_replacement() {
 		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
@@ -2560,6 +2604,34 @@ mod tests {
 			store.app_preferences().unwrap().keybinds.custom,
 			saved.keybinds.custom
 		);
+		// A build that allowed a Tab newline saved it; loading keeps every other setting and
+		// only unassigns that binding.
+		let mut legacy = saved.clone();
+		legacy.language = Some("cs".into());
+		legacy.keybinds.insert_new_line = model::KeyChord::new("Tab", 0);
+		legacy.keybinds.custom.push(model::CustomBinding {
+			action: model::KeybindAction::InsertNewLine,
+			chord: model::KeyChord::new("Tab", 0),
+		});
+		let raw = serde_json::to_string(&legacy).unwrap();
+		store
+			.0
+			.execute(
+				"INSERT INTO app_preferences VALUES(1,?1)
+				ON CONFLICT(singleton) DO UPDATE SET value=excluded.value",
+				[raw],
+			)
+			.unwrap();
+		let loaded = store.app_preferences().unwrap();
+		assert_eq!(loaded.language, Some("cs".into()));
+		assert!(loaded.keybinds.insert_new_line.key.is_empty());
+		assert_eq!(
+			loaded.keybinds.custom[0].action,
+			model::KeybindAction::ToggleDeafen
+		);
+		// The legacy row stays, unassigned, so the user can record another chord.
+		assert_eq!(loaded.keybinds.custom.len(), 2);
+		assert!(loaded.keybinds.custom[1].chord.key.is_empty());
 		let mut value = AppPreferences {
 			language: Some("cs".into()),
 			notifications_enabled: true,
