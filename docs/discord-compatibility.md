@@ -944,7 +944,8 @@ change the turn: a resent frame end may omit CVO that its original carries. libw
 tags only a frame's last packet, so untagged mid-frame packets do not split a run; that
 keeps a rotated sender's run of equal tags within the eight-entry bound. Discord's own
 senders' tag placement is unverified. A codec switch
-applies the newest queued or kept turn at once, since the switching packet follows them
+applies the newest queued or kept turn at once (a queued packet's own tag beats a kept turn at the same
+sequence), since the switching packet follows them
 all. Hardware decoders match each picture's
 turn by input tag; the software decoder uses its picture FIFO. Synthetic wire, reassembly
 and software-decoder tests cover this. The asynchronous hardware path has no test with a

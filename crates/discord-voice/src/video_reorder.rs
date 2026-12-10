@@ -82,13 +82,13 @@ impl Window {
 			.iter()
 			.rev()
 			.find_map(|(position, packet)| Some((*position, packet.rotation?)));
-		queued
+		// `max_by_key` keeps the last maximum: at a shared position the queued packet's own
+		// tag wins, as it does on ordered release.
+		self.turns
+			.last_key_value()
+			.map(|(position, turn)| (*position, *turn))
 			.into_iter()
-			.chain(
-				self.turns
-					.last_key_value()
-					.map(|(position, turn)| (*position, *turn)),
-			)
+			.chain(queued)
 			.max_by_key(|(position, _)| *position)
 			.map(|(_, turn)| turn)
 	}
@@ -512,5 +512,17 @@ mod tests {
 		assert_eq!(window.pop(later).0.unwrap().rotation, Some(270));
 		window.push(7, 3, true, &[1], now);
 		assert_eq!(window.pop(later).0.unwrap().rotation, Some(90));
+		// A codec switch takes a queued packet's own tag over a kept turn at its position.
+		let mut window = Window::default();
+		window.push(1, 1, true, &[1], now);
+		window.pop(now);
+		for sequence in 4..=131 {
+			let turn = (sequence == 5).then_some(90);
+			assert!(!window.push_rotated(sequence, 2, true, turn, &payload, now));
+		}
+		assert!(window.push(2, 2, true, &[1], now));
+		window.pop(now);
+		window.push_rotated(5, 2, true, Some(0), &[1], now);
+		assert_eq!(window.latest_rotation(), Some(0));
 	}
 }
