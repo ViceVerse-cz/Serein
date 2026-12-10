@@ -345,6 +345,15 @@ struct Source {
 	deferred: Option<(u16, u16)>,
 }
 
+/// The later of two saved `(sequence, turn)` pairs; a replayed older packet's turn must
+/// not replace a newer one.
+fn newer(queued: (u16, u16), deferred: Option<(u16, u16)>) -> (u16, u16) {
+	match deferred {
+		Some(deferred) if deferred.0.wrapping_sub(queued.0).wrapping_sub(1) < 32767 => deferred,
+		_ => queued,
+	}
+}
+
 #[derive(Default)]
 pub(crate) struct Receivers {
 	sources: Vec<(u32, u64, Source)>,
@@ -414,7 +423,9 @@ impl Receivers {
 			rotation: source
 				.window
 				.latest_rotation()
-				.or(source.deferred)
+				.map_or(source.deferred, |queued| {
+					Some(newer(queued, source.deferred))
+				})
 				.map_or(source.rotation, |(_, rotation)| rotation),
 			..Source::default()
 		};
@@ -625,7 +636,9 @@ impl Receivers {
 		{
 			// A reset drops queued packets; keep the newest turn they carried until output
 			// reaches its sequence.
-			source.deferred = queued.or(source.deferred);
+			source.deferred = queued.map_or(source.deferred, |queued| {
+				Some(newer(queued, source.deferred))
+			});
 			source.assembler = Assembler {
 				lost: true,
 				..Assembler::default()
@@ -2204,6 +2217,12 @@ mod tests {
 			.push_timed(700, 702, 12000, true, None, &keyframe)
 			.unwrap();
 		assert_eq!(withheld.rotation, 90);
+		// A replayed older packet queued after that reset cannot displace the newer turn.
+		assert!(
+			receivers
+				.push_timed(700, 704, 15000, false, Some(180), &fill)
+				.is_none()
+		);
 		// The dropped run is unrecoverable; a forward reset passes the queued turn.
 		let reached = receivers
 			.push_timed(700, 1700, 18000, true, None, &[0x65, 9])

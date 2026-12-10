@@ -935,7 +935,9 @@ cost is that, if a tag is lost, the old turn lasts until the next tagged picture
 only as the reorder window releases packets in sequence order. Late, duplicate or resent
 packets cannot restore an older turn. A window reset drops queued pictures but keeps
 the newest turn they carried, applied once output reaches that turn's sequence, so an older
-packet the reset releases keeps the turn before it. A codec switch applies that turn at
+packet the reset releases keeps the turn before it. When a saved turn meets a newly dropped
+one, at a later reset or a codec switch, the higher sequence wins, so a replayed older
+packet cannot displace a newer turn. A codec switch applies that turn at
 once, since the switching packet follows every queued one. Hardware decoders match each picture's
 turn by input tag; the software decoder uses its picture FIFO. Synthetic wire, reassembly
 and software-decoder tests cover this. The asynchronous hardware path has no test with a
