@@ -7,9 +7,12 @@ fn main() {
 	let store = local_store::LocalStore::open(std::path::Path::new(":memory:")).unwrap();
 	let mut preferences = local_store::AppPreferences::default();
 	preferences.keybinds.global_enabled = false;
+	let leave_voice = model::KeyChord::new("L", model::keybinds::PRIMARY | model::keybinds::SHIFT);
+	preferences.keybinds.leave_voice = leave_voice.clone();
 	store.save_app_preferences(&preferences).unwrap();
 	let mut view = ui::MessagingUi::default();
 	view.keybinds = store.app_preferences().unwrap().keybinds;
+	assert_eq!(view.keybinds.leave_voice, leave_voice);
 	assert!(!view.keybinds.global_enabled);
 
 	let runtime = tokio::runtime::Builder::new_current_thread()
@@ -21,10 +24,11 @@ fn main() {
 	let mut plain = model::Keybinds::default();
 	plain.toggle_mute.modifiers = 0;
 	plain.toggle_deafen.modifiers = 0;
+	plain.leave_voice = model::KeyChord::new("L", 0);
 	hotkeys.sync(&plain, false, &runtime);
 	hotkeys.sync(&view.keybinds, false, &runtime);
 	assert_eq!(hotkeys.global_toggle_mask(), 0);
-	assert_eq!(hotkeys.take_toggle_pending(), 0);
+	assert_eq!(hotkeys.take_voice_press_pending(), 0);
 	assert!(!hotkeys.push_to_talk_down());
 	assert!(hotkeys.status().contains("off"));
 
@@ -34,7 +38,7 @@ fn main() {
 		ctx.run_ui(
 			egui::RawInput {
 				focused,
-				events: [egui::Key::M, egui::Key::D, egui::Key::V]
+				events: [egui::Key::M, egui::Key::D, egui::Key::V, egui::Key::L]
 					.into_iter()
 					.map(|key| egui::Event::Key {
 						key,
@@ -51,7 +55,7 @@ fn main() {
 				assert_eq!(
 					view.voice_toggle_pressed(ui.ctx(), |action, chord| hotkeys
 						.is_global(action, chord)),
-					if focused { 3 } else { 0 }
+					if focused { 7 } else { 0 }
 				);
 				view.keybinds.push_to_talk.modifiers =
 					model::keybinds::PRIMARY | model::keybinds::SHIFT;
@@ -122,6 +126,6 @@ fn main() {
 		}
 	}
 	println!(
-		"Focused keybind check passed: saved preference, disabled global input, focused mute/deafen/PTT, media/browser/system keys and unfocused suppression."
+		"Focused keybind check passed: persisted Leave binding, disabled global input, focused mute/deafen/leave/PTT, media/browser/system keys and unfocused suppression."
 	);
 }
