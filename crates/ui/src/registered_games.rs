@@ -11,8 +11,25 @@ pub(super) struct Page {
 	adding: bool,
 	query: String,
 	selected: Option<String>,
-	/// Executable being renamed and its draft name.
-	editing: Option<(String, String)>,
+	editing: Option<Edit>,
+}
+
+/// Which list shows a name editor. The running game is in both, so the executable alone would
+/// open two editors on one draft that fight over focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Slot {
+	Current,
+	Added,
+}
+
+/// A rename in progress.
+struct Edit {
+	slot: Slot,
+	executable: String,
+	/// Name and application when the edit started.
+	name: String,
+	application: Option<model::Id>,
+	draft: String,
 }
 
 /// Rows past this stay reachable through the filter instead of one very long list.
@@ -39,7 +56,13 @@ impl MessagingUi {
 					self.game_icon(ui, game.application, &game.name, demo);
 					ui.vertical(|ui| {
 						ui.spacing_mut().item_spacing.y = 2.0;
-						self.editable_name(ui, &game.executable, &game.name, game.application);
+						self.editable_name(
+							ui,
+							Slot::Current,
+							&game.executable,
+							&game.name,
+							game.application,
+						);
 						ui.label(
 							RichText::new(tr("settings-activity-now-playing"))
 								.size(13.0)
@@ -145,7 +168,13 @@ impl MessagingUi {
 						if game.hidden {
 							ui.label(design::semibold(ui, &game.name, 16.0).color(p.muted));
 						} else {
-							self.editable_name(ui, &game.executable, &game.name, game.application);
+							self.editable_name(
+								ui,
+								Slot::Added,
+								&game.executable,
+								&game.name,
+								game.application,
+							);
 						}
 						let (detail, color) = if game.hidden {
 							(tr("settings-activity-hidden"), p.muted)
@@ -230,16 +259,20 @@ impl MessagingUi {
 	fn editable_name(
 		&mut self,
 		ui: &mut egui::Ui,
+		slot: Slot,
 		executable: &str,
 		name: &str,
 		application: Option<model::Id>,
 	) {
 		let p = design::palette(ui);
 		let editing = &mut self.settings.games.editing;
-		if let Some((target, draft)) = editing.as_mut().filter(|(target, _)| target == executable) {
+		if let Some(edit) = editing
+			.as_mut()
+			.filter(|edit| edit.slot == slot && edit.executable == executable)
+		{
 			let response = design::input(
 				ui,
-				egui::TextEdit::singleline(draft)
+				egui::TextEdit::singleline(&mut edit.draft)
 					.align(egui::Align2::LEFT_CENTER)
 					.char_limit(games::MAX_NAME)
 					.font(egui::FontId::new(15.0, design::medium_family(ui.ctx()))),
@@ -248,13 +281,10 @@ impl MessagingUi {
 				response.request_focus();
 			}
 			let cancel = ui.input(|i| i.key_pressed(egui::Key::Escape));
-			if response.lost_focus() || cancel {
-				let draft = clamp(draft);
-				let target = target.clone();
-				*editing = None;
-				if !cancel && games::valid_name(&draft) && draft != name {
-					rename(&mut self.registered_games, &target, draft, application);
-				}
+			if (response.lost_focus() || cancel)
+				&& let Some(edit) = editing.take().filter(|_| !cancel)
+			{
+				save(&mut self.registered_games, edit);
 			}
 			return;
 		}
@@ -274,7 +304,16 @@ impl MessagingUi {
 			icons::paint(ui.painter(), icons::Icon::Pencil, rect, p.muted);
 		}
 		if label.clicked() {
-			*editing = Some((executable.to_owned(), name.to_owned()));
+			if let Some(open) = editing.take() {
+				save(&mut self.registered_games, open);
+			}
+			*editing = Some(Edit {
+				slot,
+				executable: executable.to_owned(),
+				name: name.to_owned(),
+				application,
+				draft: name.to_owned(),
+			});
 		}
 	}
 
@@ -514,6 +553,14 @@ fn clamp(name: &str) -> String {
 	name.trim_end().to_owned()
 }
 
+/// Keeps a finished edit unless its draft is invalid or unchanged.
+fn save(list: &mut Vec<RegisteredGame>, edit: Edit) {
+	let name = clamp(&edit.draft);
+	if games::valid_name(&name) && name != edit.name {
+		rename(list, &edit.executable, name, edit.application);
+	}
+}
+
 fn rename(
 	list: &mut Vec<RegisteredGame>,
 	executable: &str,
@@ -567,5 +614,70 @@ mod tests {
 		assert!(list[0].hidden);
 		assert_eq!(list[0].name, "Renamed");
 		assert_eq!(clamp(&format!("  {}é ", "x".repeat(127))).len(), 127);
+	}
+
+	/// The running game is listed under Current Game and Added Games; both used to open an
+	/// editor on one draft and took focus from each other, so typing and Enter never reached it.
+	#[test]
+	fn renaming_the_running_game_saves_although_it_is_listed_twice() {
+		let executable = "opt/term/wezterm-gui";
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut view = MessagingUi {
+			registered_games: vec![RegisteredGame {
+				executable: executable.into(),
+				name: "wezterm-gui".into(),
+				application: None,
+				hidden: false,
+				last_played: Some(1_700_000_000_000),
+			}],
+			running_game: Some(games::RunningGame {
+				executable: executable.into(),
+				name: "wezterm-gui".into(),
+				application: None,
+				renamed: false,
+			}),
+			..MessagingUi::default()
+		};
+		view.settings.games.editing = Some(Edit {
+			slot: Slot::Added,
+			executable: executable.into(),
+			name: "wezterm-gui".into(),
+			application: None,
+			draft: "wezterm-gui".into(),
+		});
+		let frame = |view: &mut MessagingUi, events| {
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(800.0, 600.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| view.registered_games_settings(ui, true),
+			)
+			.drop_without_applying_deltas();
+		};
+		for _ in 0..3 {
+			frame(&mut view, vec![]);
+			assert!(view.settings.games.editing.is_some());
+			assert!(ctx.memory(|memory| memory.focused()).is_some());
+		}
+		frame(&mut view, vec![egui::Event::Text("x".into())]);
+		frame(
+			&mut view,
+			vec![egui::Event::Key {
+				key: egui::Key::Enter,
+				physical_key: None,
+				pressed: true,
+				repeat: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		);
+		assert!(view.settings.games.editing.is_none());
+		let name = &view.registered_games[0].name;
+		assert!(name.contains('x') && name.len() == "wezterm-gui".len() + 1);
 	}
 }
