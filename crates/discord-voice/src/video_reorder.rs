@@ -94,19 +94,24 @@ impl Window {
 	}
 	/// Keeps each turn change among packets a reset drops, so output that later reaches
 	/// their positions still turns there. Only the newest changes are kept. A repeated tag
-	/// is redundant only within a gapless run: a missing packet between two equal tags can
-	/// still arrive with another turn.
+	/// is redundant only within a gapless run with no turn kept from an earlier reset
+	/// between: a missing packet or that kept turn can still change it.
 	fn keep_turns(&mut self) {
-		let (mut previous, mut kept) = (None, None);
+		let (mut previous, mut kept) = (None, None::<(u64, u16)>);
 		for (&position, packet) in &self.packets {
 			if previous.is_some_and(|previous| position != previous + 1) {
 				kept = None;
 			}
 			previous = Some(position);
-			if let Some(turn) = packet.rotation
-				&& kept.replace(turn) != Some(turn)
-			{
+			let Some(turn) = packet.rotation else {
+				continue;
+			};
+			let redundant = kept.is_some_and(|(at, kept)| {
+				kept == turn && self.turns.range(at + 1..position).next().is_none()
+			});
+			if !redundant {
 				self.turns.insert(position, turn);
+				kept = Some((position, turn));
 			}
 		}
 		while self.turns.len() > MAX_TURNS {
@@ -452,5 +457,35 @@ mod tests {
 		assert!(window.push(1413, 3, true, &vec![1; MAX_PAYLOAD + 1], now));
 		assert_eq!(window.bytes, 0);
 		assert!(window.missing.is_empty());
+	}
+	#[test]
+	fn reset_turns_keep_every_change_output_can_still_reach() {
+		let now = Instant::now();
+		let later = now + MAX_REPAIR_AGE;
+		let mut window = Window::default();
+		window.push(1, 1, true, &[1], now);
+		window.pop(now);
+		let payload = vec![1; MAX_PAYLOAD];
+		let fill = |window: &mut Window, turns: &[(u16, u16)]| {
+			for sequence in 4..=131 {
+				let turn = turns
+					.iter()
+					.find(|(at, _)| *at == sequence)
+					.map(|(_, turn)| *turn);
+				assert!(!window.push_rotated(sequence, 2, true, turn, &payload, now));
+			}
+		};
+		// Each byte-limit reset releases a withheld older packet and keeps the dropped turns.
+		fill(&mut window, &[(4, 90), (5, 270)]);
+		assert!(window.push(2, 2, true, &[1], now));
+		assert_eq!(window.pop(now).0.unwrap().rotation, None);
+		// A resend without CVO cannot hide the kept 270 between two equal tags.
+		fill(&mut window, &[(4, 90), (6, 90)]);
+		assert!(window.push(3, 2, true, &[1], now));
+		assert_eq!(window.pop(now).0.unwrap().rotation, None);
+		window.push(7, 3, true, &[1], now);
+		let (packet, lost) = window.pop(later);
+		assert!(lost);
+		assert_eq!(packet.unwrap().rotation, Some(90));
 	}
 }
