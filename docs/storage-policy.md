@@ -2167,6 +2167,8 @@ Schema 29 adds a bounded boolean opt-in for double-click reactions, disabled for
 
 Middle-click autoscroll (schema 29, no version change) is one checked boolean in the same singleton. A missing row and a database from an older build both take this platform's default: off on Linux, where a middle click pastes the primary selection, and on elsewhere. Reset chat restores that default. Older binaries select their own columns and ignore it.
 
+`hide_nitro_emojis` in the device-wide `app_preferences` JSON singleton (no schema change) defaults to `true` for new installations and rows where the field is absent, keeping Nitro-only emoji out of `:` suggestions and locked in pickers until opted in; any previously saved `false` or `true` value is preserved on load.
+
 ## REST admission (November 12, 2026)
 
 Each authenticated REST adapter retains at most 128 route mappings and 128 admission
