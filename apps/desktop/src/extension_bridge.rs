@@ -3757,4 +3757,63 @@ mod tests {
 		bridge.messages_deleted(model::Id(7), &[model::Id(10)]);
 		assert!(!bridge.chosen_message_deleted(&input));
 	}
+
+	/// A chosen message deleted while the requesting run still works starts none of its
+	/// requests, so no response can rerun the action on it.
+	#[test]
+	fn deletion_before_requests_start_keeps_them_from_starting() {
+		let (mut bridge, state, _) = message_events_fixture();
+		let mut messaging = ui::MessagingUi::default();
+		bridge.entries(&mut messaging);
+		let ctx = egui::Context::default();
+		let id = bridge.installed[0].manifest.id.clone();
+		let invocation = Invocation {
+			action: "translate".into(),
+			selected_message_ref: Some(Box::new(extensions::SelectedMessageRef {
+				channel_id: "7".into(),
+				message_id: "9".into(),
+				author_id: "1".into(),
+				guild_id: None,
+			})),
+			..Default::default()
+		};
+		let context = ExtensionContext::capture(&state, false);
+		assert!(context.is_current(&state));
+		bridge.pending.insert(
+			1,
+			Pending {
+				catalog: false,
+				theme_save: false,
+				generation: state.generation,
+				cleanup: false,
+				reconcile: false,
+				preview: None,
+				invocation: Some((id.clone(), invocation.clone(), context.clone())),
+				tick: None,
+			},
+		);
+		// The message goes away in another channel before the run returns its requests.
+		bridge.messages_deleted(model::Id(7), &[model::Id(9)]);
+		bridge.pending.clear();
+		let mut output = extensions::Output {
+			fetches: vec![extensions::FetchRequest {
+				request_id: "r".into(),
+				method: extensions::FetchMethod::Get,
+				url: "https://example.org/".into(),
+				headers: std::collections::BTreeMap::new(),
+				body: None,
+			}],
+			..Default::default()
+		};
+		bridge.apply_invoked(
+			&ctx,
+			&state,
+			&mut messaging,
+			&id,
+			&mut output,
+			(invocation, context, None),
+		);
+		assert!(bridge.fetches.is_idle());
+		assert!(bridge.fetch_refs.is_empty());
+	}
 }

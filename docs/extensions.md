@@ -499,7 +499,7 @@ invocation input/output, panel complexity, queues and plugin storage.
 | Wasm call depth / interpreter stack | 128 calls / 256 KiB | Avoid deep recursion. |
 | Serialized input and output | 256 KiB each | Count UTF-8 and JSON escaping, including nested storage JSON. |
 | Manifest actions / capabilities | 16 / 64 distinct | Only the 62 supported capability names are currently accepted. |
-| Web requests (`network`) | 8 hosts / 4 per result / 8 held at once | 20-second timeout, 64 KiB request body, 192 KiB uncompressed UTF-8 response; a response that does not fit beside the input and stored data arrives as `too_large`, unless the input and stored data alone no longer fit, in which case the action does not run again. |
+| Web requests (`network`) | 8 hosts / 4 per result / 8 held at once | 20-second timeout, 64 KiB request body, 192 KiB uncompressed UTF-8 response; a response that does not fit beside the input and stored data arrives as `too_large`, unless the input and stored data alone no longer fit, in which case the action does not run again. A run whose saved data would leave no room for a `too_large` answer starts no requests and saves nothing. |
 | Panel | 64 elements / 8 row levels | Includes nested children; text and input values are at most 4 KiB each. |
 | Plugin storage on disk | 1 MiB | Its practical size must also fit the smaller invocation/output budget. |
 | App snapshot | 64 KiB | Individual lists have smaller budgets; see the [data reference](extension-sdk-reference.md#app-data). |

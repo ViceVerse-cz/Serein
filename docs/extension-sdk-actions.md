@@ -1267,7 +1267,9 @@ any channel; an edit does not count), the
 user leaves the settings page that asked, or 16 immediate `cancelled` answers are
 already waiting. Then the result is discarded and the action does not run; a result
 window or settings page that was waiting says so. The second run also needs the
-original input plus freshly loaded storage to fit in 256 KiB without the response.
+original input plus freshly loaded storage to fit in 256 KiB beside a `too_large`
+result. When the first run's saved storage already leaves no room for that, its
+requests don't start and its storage isn't saved; the plugin stays enabled.
 
 ```rust
 use serein_extension_sdk::{FetchRequest, NetworkInvocation, NetworkOutput, Output, serde_json};

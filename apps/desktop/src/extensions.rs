@@ -36,9 +36,10 @@ const MAX_SCOPE_RECOVERY_ENTRIES: usize = 2 * MAX_SCOPE_ENTRIES + 2;
 const MAX_ACCOUNTS: usize = 8;
 const MAX_QUEUE: usize = 4;
 
-/// Marks the error of a web response's run that did not happen: the original input and freshly
-/// loaded storage no longer fit beside even a `too_large` result. The plugin did nothing wrong,
-/// so it stays enabled; the bridge shows `extensions-ui-web-response-did-not-fit` instead.
+/// Marks a run whose web responses could not be delivered: the original input and the stored
+/// data no longer fit beside even a `too_large` result. Either the requesting run saved too much,
+/// and then neither its data nor its requests are kept, or the data grew before a response
+/// arrived. The plugin stays enabled; the bridge shows `extensions-ui-web-response-did-not-fit`.
 pub(crate) const RESPONSE_DID_NOT_FIT: &str = "web response did not fit";
 
 /// Which optional snapshots a run's input left out.
@@ -111,6 +112,30 @@ pub(crate) fn trim_extended_input(invocation: &mut Invocation, limit: usize) -> 
 	}
 	while !fits(invocation) && drop_snapshot(invocation) {}
 	fits(invocation)
+}
+
+/// Whether every request's answer can reach the plugin: the run that asked, with the storage it
+/// leaves behind, must still fit `limit` beside at least a `too_large` result for each request.
+pub(crate) fn results_fit(
+	invocation: &Invocation,
+	storage: Option<&str>,
+	fetches: &[extensions::FetchRequest],
+	limit: usize,
+) -> bool {
+	fetches.iter().all(|request| {
+		let mut probe = invocation.clone();
+		if let Some(storage) = storage {
+			probe.storage = Some(storage.to_owned());
+		}
+		probe.fetch_result = Some(Box::new(extensions::FetchResult {
+			request_id: request.request_id.clone(),
+			status: None,
+			content_type: None,
+			body: String::new(),
+			error: Some(extensions::FetchError::TooLarge),
+		}));
+		trim_extended_input(&mut probe, limit)
+	})
 }
 
 #[derive(Clone)]
@@ -1011,11 +1036,9 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			// The runtime adds `,"host":` and the host description to the same input.
 			let host = serde_json::to_vec(&extensions::HostInfo::current())
 				.map_or(usize::MAX, |wire| wire.len() + r#","host":"#.len());
+			let limit = extensions::MAX_IO_BYTES.saturating_sub(host);
 			let snapshots = Omitted::present(&invocation);
-			if !trim_extended_input(
-				&mut invocation,
-				extensions::MAX_IO_BYTES.saturating_sub(host),
-			) {
+			if !trim_extended_input(&mut invocation, limit) {
 				return Err(if invocation.fetch_result.is_some() {
 					RESPONSE_DID_NOT_FIT
 				} else {
@@ -1064,10 +1087,22 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			if !output.fetches.is_empty() && !stored.grants.contains(&Capability::Network) {
 				return Err("Network access was not granted".into());
 			}
+			if let Some(data) = &output.storage
+				&& (!stored.grants.contains(&Capability::Storage) || data.len() > MAX_STORAGE)
+			{
+				return Err("Plugin data exceeds its granted storage budget".into());
+			}
+			// Requests whose answers could never be delivered do not start, and the data that
+			// crowded them out is not saved.
+			if !results_fit(
+				&invocation,
+				output.storage.as_deref(),
+				&output.fetches,
+				limit,
+			) {
+				return Err(RESPONSE_DID_NOT_FIT.into());
+			}
 			if let Some(data) = output.storage.take() {
-				if !stored.grants.contains(&Capability::Storage) || data.len() > MAX_STORAGE {
-					return Err("Plugin data exceeds its granted storage budget".into());
-				}
 				atomic_write(&directory.join("data.json"), data.as_bytes(), gate)?;
 			}
 			let omitted = Omitted::lost(snapshots, Omitted::present(&invocation));
@@ -1965,6 +2000,48 @@ mod tests {
 
 	/// A web response that no longer fits once stored data is loaded reaches the plugin as
 	/// `too_large` instead of failing, and disabling, the plugin.
+	#[test]
+	fn requests_need_room_for_their_answers_beside_saved_data() {
+		let invocation = Invocation {
+			action: "run".into(),
+			..Default::default()
+		};
+		let fetches = [extensions::FetchRequest {
+			request_id: "r".into(),
+			method: extensions::FetchMethod::Get,
+			url: "https://example.org/".into(),
+			headers: std::collections::BTreeMap::new(),
+			body: None,
+		}];
+		let fits = |storage: &str| {
+			results_fit(
+				&invocation,
+				Some(storage),
+				&fetches,
+				extensions::MAX_IO_BYTES,
+			)
+		};
+		// The data alone fits the input, but not beside a `too_large` answer.
+		let mut probe = invocation.clone();
+		let mut storage = "s".repeat(extensions::MAX_IO_BYTES);
+		while {
+			probe.storage = Some(storage.clone());
+			!trim_extended_input(&mut probe, extensions::MAX_IO_BYTES)
+		} {
+			storage.pop();
+		}
+		assert!(!fits(&storage));
+		storage.truncate(storage.len() - 128);
+		assert!(fits(&storage));
+		// A run without requests saves whatever fits its own budget.
+		assert!(results_fit(
+			&invocation,
+			Some(&"s".repeat(extensions::MAX_IO_BYTES)),
+			&[],
+			extensions::MAX_IO_BYTES
+		));
+	}
+
 	#[test]
 	fn oversized_web_responses_arrive_as_too_large() {
 		let mut invocation = Invocation {
