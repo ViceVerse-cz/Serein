@@ -114,14 +114,43 @@ pub(crate) fn trim_extended_input(invocation: &mut Invocation, limit: usize) -> 
 	fits(invocation)
 }
 
+/// Every way a request can fail. An answer that does not fit becomes `too_large`, but an error
+/// is delivered as it is, so the plugin must have room for whichever is longest.
+const FETCH_ERRORS: [extensions::FetchError; 6] = [
+	extensions::FetchError::Unavailable,
+	extensions::FetchError::TimedOut,
+	extensions::FetchError::TooLarge,
+	extensions::FetchError::NotText,
+	extensions::FetchError::Blocked,
+	extensions::FetchError::Cancelled,
+];
+
+/// The error whose answer takes the most room.
+fn longest_fetch_error() -> extensions::FetchError {
+	// A new variant fails to compile here until it is listed in `FETCH_ERRORS`.
+	match extensions::FetchError::Unavailable {
+		extensions::FetchError::Unavailable
+		| extensions::FetchError::TimedOut
+		| extensions::FetchError::TooLarge
+		| extensions::FetchError::NotText
+		| extensions::FetchError::Blocked
+		| extensions::FetchError::Cancelled => {}
+	}
+	FETCH_ERRORS
+		.into_iter()
+		.max_by_key(|error| serde_json::to_vec(error).map_or(usize::MAX, |wire| wire.len()))
+		.unwrap_or(extensions::FetchError::Unavailable)
+}
+
 /// Whether every request's answer can reach the plugin: the run that asked, with the storage it
-/// leaves behind, must still fit `limit` beside at least a `too_large` result for each request.
+/// leaves behind, must still fit `limit` beside the longest error answer for each request.
 pub(crate) fn results_fit(
 	invocation: &Invocation,
 	storage: Option<&str>,
 	fetches: &[extensions::FetchRequest],
 	limit: usize,
 ) -> bool {
+	let error = longest_fetch_error();
 	fetches.iter().all(|request| {
 		let mut probe = invocation.clone();
 		if let Some(storage) = storage {
@@ -132,7 +161,7 @@ pub(crate) fn results_fit(
 			status: None,
 			content_type: None,
 			body: String::new(),
-			error: Some(extensions::FetchError::TooLarge),
+			error: Some(error),
 		}));
 		trim_extended_input(&mut probe, limit)
 	})
@@ -1092,8 +1121,8 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			{
 				return Err("Plugin data exceeds its granted storage budget".into());
 			}
-			// Requests whose answers could never be delivered do not start, and the data that
-			// crowded them out is not saved.
+			// Requests whose answers could never be delivered do not start, and the result that
+			// crowded them out is discarded whole, its storage included.
 			if !results_fit(
 				&invocation,
 				output.storage.as_deref(),
@@ -2031,7 +2060,28 @@ mod tests {
 			storage.pop();
 		}
 		assert!(!fits(&storage));
-		storage.truncate(storage.len() - 128);
+		// The most data that still fits beside a `too_large` answer leaves no room for the
+		// longer `unavailable` one, which the offline app and failed lookups deliver as it is.
+		let answer = |storage: &str, error| {
+			let mut probe = invocation.clone();
+			probe.storage = Some(storage.to_owned());
+			probe.fetch_result = Some(Box::new(extensions::FetchResult {
+				request_id: "r".into(),
+				status: None,
+				content_type: None,
+				body: String::new(),
+				error: Some(error),
+			}));
+			trim_extended_input(&mut probe, extensions::MAX_IO_BYTES)
+		};
+		while !answer(&storage, extensions::FetchError::TooLarge) {
+			storage.pop();
+		}
+		assert!(!answer(&storage, extensions::FetchError::Unavailable));
+		assert!(!fits(&storage));
+		assert_eq!(longest_fetch_error(), extensions::FetchError::Unavailable);
+		storage.truncate(storage.len() - 2);
+		assert!(answer(&storage, extensions::FetchError::Unavailable));
 		assert!(fits(&storage));
 		// A run without requests saves whatever fits its own budget.
 		assert!(results_fit(

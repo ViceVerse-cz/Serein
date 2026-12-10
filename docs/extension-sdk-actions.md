@@ -82,7 +82,7 @@ The Rust paths below are relative to `AppOutput`. When using the original
 | `preserve_deleted_messages` / `output.preserve_deleted_messages` | Boolean, default `false`; `deleted_messages` is required for `true`. | Only an `activation` action may enable host retention of already-loaded deleted messages. |
 | `image_sharing` / `output.image_sharing` | Boolean, default `false`; `image_sharing` is required for `true`. | Legacy compatibility field, validated only for an `activation` action with the grant. It no longer changes host behavior: emoji/sticker image fallback is built in. |
 | `effects` / `effects` | Array containing at most one `HostEffect`; its capability is checked separately. | The native result describes the action. It runs only after its **Apply** button is clicked and current access is rechecked. |
-| `fetches` / `NetworkOutput.fetches` | Array of at most 4 `FetchRequest` values with unique `request_id`s; `network` grant and a URL whose host is in `network_hosts`. | Preview. Only `panel`, `composer` and `message` results, and not a result that is itself delivering a response. The requests start at once; each response re-runs the action. The rest of the same result displays as usual. See [Web requests](#web-requests-preview). |
+| `fetches` / `NetworkOutput.fetches` | Array of at most 4 `FetchRequest` values with unique `request_id`s; `network` grant and a URL whose host is in `network_hosts`. | Preview. Only `panel`, `composer` and `message` results, and not a result that is itself delivering a response. The requests start at once; each response re-runs the action. The rest of the same result displays as usual, unless the input and the storage this result saves would leave no room for an error answer: then the whole result is discarded, nothing is saved or started, and the plugin stays enabled. See [Web requests](#web-requests-preview). |
 | `background_effects` / `BackgroundEffectsOutput.background_effects` | Array containing at most one `HostEffect::AppAction`; `background_effects` grant plus the action's own capability. | Only `message_event` and `app_event` results. The action must be `set_server_notifications`, `set_channel_mute`, `set_channel_notifications`, `set_guild_hide_muted` or `set_conversation_muted`; the host applies it on the next frame without an Apply button, rechecks the grant and current access, and drops it if the account or conversation changed. A change that leaves the known setting as it is (including muting an already muted channel or conversation) is skipped, so restating a setting on every event sends no request. At most 16 changes wait at once; more are dropped. A rejected or dropped change is reported in the extension status line. |
 
 `single_open_folder` (Preview) closes the other expanded server folders when toggling
@@ -1247,7 +1247,7 @@ absent, longer than 256 bytes or containing control characters), or an `error`:
 | --- | --- |
 | `unavailable` | The name lookup failed (as it does for a name that does not exist), the connection or exchange failed, or the status was outside 100-599. Always the result in the offline `--demo` app, which makes no requests. |
 | `timed_out` | No complete response within 20 seconds. |
-| `too_large` | The response exceeded 192 KiB, or did not fit the 256 KiB invocation beside the original input and freshly loaded storage. If the input and storage alone no longer fit, for example because the first run saved a lot, the action does not run again at all. |
+| `too_large` | The response exceeded 192 KiB, or did not fit the 256 KiB invocation beside the original input and freshly loaded storage. If the input and storage alone no longer fit, for example because the run delivering an earlier response saved more before this one arrived, the action does not run again at all. |
 | `not_text` | The response was compressed or not UTF-8. |
 | `blocked` | An undeclared or non-public destination, a lookup that succeeded but returned no addresses or more than 16, an invalid redirect, a `307`/`308` `POST` redirect to another host, or more than 4 redirects. |
 | `cancelled` | 8 requests, or 4 of this plugin's, were already running or waiting. When 16 such answers already wait for delivery, further requests get no result. |
@@ -1267,9 +1267,10 @@ any channel; an edit does not count), the
 user leaves the settings page that asked, or 16 immediate `cancelled` answers are
 already waiting. Then the result is discarded and the action does not run; a result
 window or settings page that was waiting says so. The second run also needs the
-original input plus freshly loaded storage to fit in 256 KiB beside a `too_large`
-result. When the first run's saved storage already leaves no room for that, its
-requests don't start and its storage isn't saved; the plugin stays enabled.
+original input plus freshly loaded storage to fit in 256 KiB beside the result.
+When the first run's input and saved storage would leave no room for even an error
+answer, its whole result is discarded: nothing is shown or saved and no request
+starts. The plugin stays enabled.
 
 ```rust
 use serein_extension_sdk::{FetchRequest, NetworkInvocation, NetworkOutput, Output, serde_json};
