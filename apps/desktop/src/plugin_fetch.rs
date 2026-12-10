@@ -355,6 +355,27 @@ fn hop_headers(
 	})
 }
 
+/// Lookups still running, including ones whose request already timed out or was cancelled:
+/// a system lookup cannot be stopped, so its permit is held until it returns.
+static LOOKUPS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(MAX_HELD);
+
+/// Resolves `host`, returning at most one address past [`MAX_ADDRESSES`].
+async fn lookup(host: String) -> Result<Vec<std::net::SocketAddr>, FetchError> {
+	let permit = LOOKUPS
+		.acquire()
+		.await
+		.map_err(|_| FetchError::Unavailable)?;
+	tokio::task::spawn_blocking(move || {
+		let _permit = permit;
+		std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), 443))
+			.map(|addresses| addresses.take(MAX_ADDRESSES + 1).collect())
+	})
+	.await
+	.ok()
+	.and_then(Result::ok)
+	.ok_or(FetchError::Unavailable)
+}
+
 async fn exchange(
 	request: &FetchRequest,
 	hosts: &[String],
@@ -370,11 +391,7 @@ async fn exchange(
 			.filter(|host| hosts.contains(host))
 			.ok_or(FetchError::Blocked)?;
 		same_host &= origin.as_deref() == Some(host.as_str());
-		let addresses: Vec<_> = tokio::net::lookup_host((host.as_str(), 443))
-			.await
-			.map_err(|_| FetchError::Unavailable)?
-			.take(MAX_ADDRESSES + 1)
-			.collect();
+		let addresses = lookup(host.clone()).await?;
 		// A longer answer is refused whole: every address must pass the check below.
 		if addresses.is_empty()
 			|| addresses.len() > MAX_ADDRESSES

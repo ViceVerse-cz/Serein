@@ -838,6 +838,21 @@ impl Bridge {
 				continue;
 			}
 			match outcome {
+				Err(error) if error == crate::extensions::RESPONSE_DID_NOT_FIT => {
+					// Only this response is lost; the plugin keeps working.
+					if pending
+						.as_ref()
+						.and_then(|pending| pending.invocation.as_ref())
+						.is_some_and(|(id, invocation, _)| {
+							messaging.extensions.awaits_result(id, &invocation.action)
+						}) {
+						messaging.extensions.report_error(error);
+					} else {
+						messaging
+							.extensions
+							.notify(ui::design::Level::Warning, error);
+					}
+				}
 				Err(error) => {
 					if let Some((id, invocation, context)) = pending
 						.as_ref()
@@ -1426,7 +1441,7 @@ impl Bridge {
 						context.channel = state.selected;
 					}
 					// Read now: the user may switch settings pages before the result arrives.
-					let from_settings = messaging.extensions.settings_load(&id, &invocation.action);
+					let from_settings = messaging.extensions.settings_load(&id);
 					let pending = Some((id.clone(), invocation.clone(), context));
 					if let Some(token) = self.submit_token(
 						Job::Invoke {
@@ -1440,10 +1455,7 @@ impl Bridge {
 						messaging,
 					) && let Some(load) = from_settings
 					{
-						let pending = &self.pending;
-						self.settings_jobs
-							.retain(|token, _| pending.contains_key(token));
-						self.settings_jobs.insert(token, load);
+						self.track_settings_job(token, load);
 					}
 				}
 				ExtensionRequest::ActionResult {
@@ -1579,16 +1591,20 @@ impl Bridge {
 				|| from_settings.is_some()
 					&& messaging
 						.extensions
-						.settings_load(&done.id, &invocation.action)
+						.settings_load(&done.id)
 						!= from_settings
 				|| !self
 					.installed
 					.iter()
 					.any(|entry| entry.manifest.id == done.id && entry.error.is_none())
 			{
-				if messaging
-					.extensions
-					.awaits_result(&done.id, &invocation.action)
+				// A response to an earlier settings page load leaves the current page alone.
+				let left_page = from_settings.is_some()
+					&& messaging.extensions.settings_load(&done.id) != from_settings;
+				if !left_page
+					&& messaging
+						.extensions
+						.awaits_result(&done.id, &invocation.action)
 				{
 					messaging.extensions.report_error(
 						"Result discarded because the conversation, draft or access changed."
@@ -1598,7 +1614,8 @@ impl Bridge {
 				continue;
 			}
 			invocation.fetch_result = Some(Box::new(done.result));
-			self.submit(
+			// The second run answers the same settings page load as the first.
+			if let Some(token) = self.submit_token(
 				Job::Invoke {
 					id: done.id.clone(),
 					account: account.clone(),
@@ -1608,7 +1625,10 @@ impl Bridge {
 				state.generation,
 				ctx,
 				messaging,
-			);
+			) && let Some(load) = from_settings
+			{
+				self.track_settings_job(token, load);
+			}
 		}
 		if !self.message_events.is_empty() {
 			let wait = self.message_event_at.map_or(Duration::ZERO, |at| {
@@ -1968,6 +1988,13 @@ impl Bridge {
 	) {
 		self.submit_token(job, invocation, generation, ctx, messaging);
 	}
+	/// Remembers that job `token` answers settings page load `load`.
+	fn track_settings_job(&mut self, token: u64, load: u64) {
+		let pending = &self.pending;
+		self.settings_jobs
+			.retain(|token, _| pending.contains_key(token));
+		self.settings_jobs.insert(token, load);
+	}
 	/// Submits a job and returns its token, or `None` when the host refused it.
 	fn submit_token(
 		&mut self,
@@ -2170,8 +2197,8 @@ impl Bridge {
 		// A run that only starts requests shows nothing yet. The response's run updates a
 		// result or settings page waiting for it, and otherwise shows nothing when empty.
 		// A run for an earlier load of a settings page leaves the newer load alone.
-		let stale_page = from_settings.is_some()
-			&& messaging.extensions.settings_load(id, &invocation.action) != from_settings;
+		let stale_page =
+			from_settings.is_some() && messaging.extensions.settings_load(id) != from_settings;
 		let awaited = invocation.fetch_result.is_some()
 			&& !stale_page
 			&& messaging.extensions.awaits_result(id, &invocation.action);

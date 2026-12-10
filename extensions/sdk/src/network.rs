@@ -2,8 +2,9 @@
 //!
 //! A request returns at once. Its [`FetchResult`] arrives later by running the same action
 //! again with the same input plus `fetch_result`; that run may not start more requests. A result
-//! is discarded when the plugin, account, access, or the conversation, draft or message the
-//! action ran on changes first, or when too many answers are already waiting.
+//! is discarded when the plugin, account, access, conversation or draft changes first, when the
+//! chosen message is deleted (an edit does not discard it), when the settings page that asked
+//! is left, or when too many answers are already waiting.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
