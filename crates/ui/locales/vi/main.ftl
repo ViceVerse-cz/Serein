@@ -1160,7 +1160,13 @@ extensions-ui-toolbar-working-on-your-last-action = Đang thực hiện hành đ
 # Context: permissions
 extensions-ui-permission-network = Gửi yêu cầu web đến các trang mà plugin này liệt kê, kèm mọi dữ liệu được cấp cho nó (không bao giờ gửi thông tin đăng nhập của tôi)
 # Context: web requests
-extensions-ui-web-response-did-not-fit = Không thể chuyển phản hồi web: dữ liệu đầu vào của thao tác và dữ liệu đã lưu không còn vừa trong 256 KiB.
+extensions-ui-web-response-did-not-fit = Không thể chuyển phản hồi web: dữ liệu đầu vào của thao tác, dữ liệu đã lưu và phản hồi không còn vừa chung trong 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Đã bỏ kết quả vì cuộc trò chuyện, bản nháp hoặc quyền truy cập đã thay đổi.
+# Context: web requests
+extensions-ui-web-requests-busy = Có quá nhiều yêu cầu web đang chờ. Hãy thử lại sau giây lát.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Đã bỏ kết quả vì tin nhắn đã bị xóa.
 
 ## crates/ui/src/fonts.rs
 # Context: show

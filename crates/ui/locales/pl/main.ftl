@@ -1057,7 +1057,13 @@ extensions-ui-toolbar-working-on-your-last-action = Trwa wykonywanie ostatniego 
 # Context: permissions
 extensions-ui-permission-network = Wysyłanie zapytań sieciowych do stron wymienionych przez tę wtyczkę wraz z dowolnymi danymi, do których przyznano jej dostęp (nigdy z moimi danymi logowania)
 # Context: web requests
-extensions-ui-web-response-did-not-fit = Nie udało się dostarczyć odpowiedzi z sieci: dane wejściowe akcji i zapisane dane nie mieszczą się już w 256 KiB.
+extensions-ui-web-response-did-not-fit = Nie udało się dostarczyć odpowiedzi z sieci: dane wejściowe akcji, zapisane dane i odpowiedź nie mieszczą się już razem w 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Wynik odrzucono, bo zmieniła się rozmowa, wersja robocza lub dostęp.
+# Context: web requests
+extensions-ui-web-requests-busy = Czeka zbyt wiele zapytań sieciowych. Spróbuj ponownie za chwilę.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Wynik odrzucono, bo wiadomość została usunięta.
 
 ## crates/ui/src/fonts.rs
 # Context: show

@@ -1054,7 +1054,13 @@ extensions-ui-toolbar-working-on-your-last-action = 最後のアクションに�
 # Context: permissions
 extensions-ui-permission-network = このプラグインが指定するサイトに、許可されたデータを含めてウェブリクエストを送信する（ログイン情報は送信しない）
 # Context: web requests
-extensions-ui-web-response-did-not-fit = ウェブの応答を渡せませんでした。操作の入力と保存データが 256 KiB に収まらなくなりました。
+extensions-ui-web-response-did-not-fit = ウェブの応答を渡せませんでした。操作の入力、保存データ、応答を合わせると 256 KiB に収まらなくなりました。
+# Context: web requests
+extensions-ui-result-discarded-access = 会話、下書き、またはアクセス権が変わったため、結果を破棄しました。
+# Context: web requests
+extensions-ui-web-requests-busy = 待機中のウェブリクエストが多すぎます。しばらくしてからもう一度お試しください。
+# Context: web requests
+extensions-ui-chosen-message-deleted = メッセージが削除されたため、結果を破棄しました。
 
 ## crates/ui/src/fonts.rs
 # Context: show

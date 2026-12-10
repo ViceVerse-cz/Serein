@@ -45,8 +45,6 @@ struct Transition {
 	duration: Duration,
 }
 
-/// Most deletions remembered while web requests are due.
-const MAX_DELETED_MESSAGES: usize = 1024;
 const TRANSITION_REPAINT_MS: u64 = 33;
 
 fn blend_theme(from: &extensions::Theme, to: &extensions::Theme, t: f64) -> extensions::Theme {
@@ -231,9 +229,13 @@ pub struct Bridge {
 	fetches: crate::plugin_fetch::Fetcher<(Invocation, ExtensionContext, Option<u64>)>,
 	/// Pending jobs that were running when access changed: their output may not start requests.
 	access_stale: std::collections::BTreeSet<u64>,
-	/// Messages deleted while requests were due, newest last, as (channel, message). Search can
-	/// choose a message outside the open conversation, whose timeline never records its deletion.
-	deleted_messages: std::collections::VecDeque<(model::Id, model::Id)>,
+	/// Chosen messages, as (channel, message) IDs, that outstanding work still runs on: running
+	/// requests per message. Search can choose a message outside the open conversation, whose
+	/// timeline never records its deletion, so the bridge watches deletions of these itself.
+	fetch_refs: BTreeMap<(String, String), usize>,
+	/// Watched chosen messages that were deleted. Kept until no work refers to them, never
+	/// evicted while it does.
+	deleted_messages: std::collections::BTreeSet<(String, String)>,
 	/// Pending jobs a plugin settings page started, with the page load they answer.
 	settings_jobs: BTreeMap<u64, u64>,
 }
@@ -348,32 +350,62 @@ impl Bridge {
 		}
 	}
 	/// Permission changes retire copied app data and proposals before any further delivery.
-	/// Notes deleted messages in any channel, so a response to an action on one is dropped.
+	/// Notes deleted messages in any channel, so work on one of them is dropped.
 	pub fn messages_deleted(&mut self, channel: model::Id, ids: &[model::Id]) {
-		// Only requests still due can deliver to a deleted message.
-		if self.fetches.is_idle() {
-			self.deleted_messages.clear();
-			return;
-		}
-		for &id in ids {
-			self.deleted_messages.push_back((channel, id));
-		}
-		// Requests end within 20 seconds; this keeps far more deletions than arrive meanwhile.
-		while self.deleted_messages.len() > MAX_DELETED_MESSAGES {
-			self.deleted_messages.pop_front();
+		self.forget_unwatched_deletions();
+		let channel = channel.to_string();
+		for id in ids {
+			let key = (channel.clone(), id.to_string());
+			if self.watches(&key) {
+				self.deleted_messages.insert(key);
+			}
 		}
 	}
-	/// Whether the message `input` ran on was deleted while its requests were due.
-	fn chosen_message_deleted(&self, input: &Invocation) -> bool {
-		input
-			.selected_message_ref
-			.as_ref()
-			.is_some_and(|reference| {
-				self.deleted_messages.iter().any(|(channel, id)| {
-					reference.channel_id == channel.to_string()
-						&& reference.message_id == id.to_string()
-				})
+	/// Whether a pending run or a running request still works on chosen message `key`.
+	fn watches(&self, key: &(String, String)) -> bool {
+		self.fetch_refs.contains_key(key)
+			|| self.pending.values().any(|pending| {
+				pending
+					.invocation
+					.as_ref()
+					.and_then(|(_, input, _)| chosen_key(input))
+					.is_some_and(|chosen| &chosen == key)
 			})
+	}
+	/// Drops deletion records no pending run or running request refers to any more.
+	fn forget_unwatched_deletions(&mut self) {
+		if self.fetches.is_idle() {
+			// Cancelled requests never report back, so an idle fetcher owes nothing.
+			self.fetch_refs.clear();
+		}
+		let deleted = std::mem::take(&mut self.deleted_messages);
+		self.deleted_messages = deleted
+			.into_iter()
+			.filter(|key| self.watches(key))
+			.collect();
+	}
+	/// Whether the message `input` ran on was deleted while work on it was outstanding.
+	fn chosen_message_deleted(&self, input: &Invocation) -> bool {
+		chosen_key(input).is_some_and(|key| self.deleted_messages.contains(&key))
+	}
+	/// Counts `count` more running requests on the chosen message of `input`.
+	fn watch_requests(&mut self, input: &Invocation, count: usize) {
+		if let Some(key) = chosen_key(input)
+			&& count > 0
+		{
+			*self.fetch_refs.entry(key).or_default() += count;
+		}
+	}
+	/// One request on the chosen message of `input` has reported back.
+	fn request_reported(&mut self, input: &Invocation) {
+		if let Some(key) = chosen_key(input)
+			&& let Some(count) = self.fetch_refs.get_mut(&key)
+		{
+			*count -= 1;
+			if *count == 0 {
+				self.fetch_refs.remove(&key);
+			}
+		}
 	}
 	pub fn access_changed(&mut self, messaging: &mut ui::MessagingUi) {
 		self.app_context_changed = true;
@@ -389,9 +421,9 @@ impl Bridge {
 				.map(|(token, _)| *token),
 		);
 		if owed.iter().any(|id| messaging.extensions.awaits_plugin(id)) {
-			messaging.extensions.report_error(
-				"Result discarded because the conversation, draft or access changed.".into(),
-			);
+			messaging
+				.extensions
+				.report_error(ui::i18n::translate("extensions-ui-result-discarded-access"));
 		}
 		self.message_events.clear();
 		let cancelling = self.pending.values().any(|pending| {
@@ -1149,10 +1181,9 @@ impl Bridge {
 					// A run that began under the old access never sends what it copied.
 					if access_stale && !output.fetches.is_empty() {
 						if messaging.extensions.awaits_plugin(&id) {
-							messaging.extensions.report_error(
-								"Result discarded because the conversation, draft or access changed."
-									.into(),
-							);
+							messaging.extensions.report_error(ui::i18n::translate(
+								"extensions-ui-result-discarded-access",
+							));
 						}
 						continue;
 					}
@@ -1623,13 +1654,15 @@ impl Bridge {
 			&& let Some(done) = self.fetches.next()
 		{
 			let (mut invocation, context, from_settings) = done.context;
+			let deleted = self.chosen_message_deleted(&invocation);
+			self.request_reported(&invocation);
 			// The copied app data or chosen message must still be what the user can see.
 			if self.disabled.contains(&done.id)
 				|| !context.is_current(state)
 				|| invocation.app.is_some() && !crate::extension_app::available(state)
 				|| invocation.selected_message_ref.is_some()
 					&& (!chosen_message_current(state, &invocation)
-						|| self.chosen_message_deleted(&invocation))
+						|| deleted)
 				// A settings page shows a response only while the same load still waits for it.
 				|| from_settings.is_some()
 					&& messaging
@@ -1649,10 +1682,9 @@ impl Bridge {
 						.extensions
 						.awaits_result(&done.id, &invocation.action)
 				{
-					messaging.extensions.report_error(
-						"Result discarded because the conversation, draft or access changed."
-							.into(),
-					);
+					messaging
+						.extensions
+						.report_error(ui::i18n::translate("extensions-ui-result-discarded-access"));
 				}
 				continue;
 			}
@@ -2253,22 +2285,33 @@ impl Bridge {
 		{
 			// Each response re-runs the requesting action with its original input and context.
 			let repaint = ctx.clone();
-			let admitted = self.fetches.start(
-				id,
-				&fetch_group(&invocation.action, from_settings),
-				&installed.manifest.network_hosts,
-				fetches,
-				|| (invocation.clone(), context.clone(), from_settings),
-				move || repaint.request_repaint(),
-			);
+			// The chosen message went away while this run worked; its requests would answer nothing.
+			let deleted = self.chosen_message_deleted(&invocation);
+			let admitted = if deleted {
+				0
+			} else {
+				self.fetches.start(
+					id,
+					&fetch_group(&invocation.action, from_settings),
+					&installed.manifest.network_hosts,
+					fetches,
+					|| (invocation.clone(), context.clone(), from_settings),
+					move || repaint.request_repaint(),
+				)
+			};
+			self.watch_requests(&invocation, admitted);
 			// Every request was dropped, so nothing will answer a page or window waiting here.
 			if admitted == 0 {
 				fetching = invocation.fetch_result.is_some() && !awaited;
 				if from_settings.is_some() || awaited {
 					dropped = true;
-					messaging.extensions.report_error(
-						"Too many web requests are waiting. Try again in a moment.".into(),
-					);
+					messaging
+						.extensions
+						.report_error(ui::i18n::translate(if deleted {
+							"extensions-ui-chosen-message-deleted"
+						} else {
+							"extensions-ui-web-requests-busy"
+						}));
 				}
 			}
 		}
@@ -2492,6 +2535,14 @@ fn shown_signature(event: &MessageEvent) -> Option<(model::Id, u64)> {
 		model::Id(event.message_id.parse().ok()?),
 		signature.finish(),
 	))
+}
+
+/// The (channel, message) IDs of the message a message action ran on.
+fn chosen_key(input: &Invocation) -> Option<(String, String)> {
+	input
+		.selected_message_ref
+		.as_ref()
+		.map(|reference| (reference.channel_id.clone(), reference.message_id.clone()))
 }
 
 /// The group a request's waiting window or page counts it in: the asking action, plus the
@@ -3669,17 +3720,41 @@ mod tests {
 			})),
 			..Default::default()
 		};
-		// With nothing due, deletions are not kept.
+		// No work runs on the message, so its deletion is not kept.
 		bridge.messages_deleted(model::Id(7), &[model::Id(9)]);
 		assert!(!bridge.chosen_message_deleted(&input));
-		bridge
-			.deleted_messages
-			.push_back((model::Id(7), model::Id(9)));
+		// A run on it is pending: the deletion is kept, also past any number of others,
+		// and a deletion in another channel with the same message ID does not count.
+		let context = ExtensionContext::panel(&State::default());
+		bridge.pending.insert(
+			1,
+			Pending {
+				catalog: false,
+				theme_save: false,
+				generation: 0,
+				cleanup: false,
+				reconcile: false,
+				preview: None,
+				invocation: Some(("translate".into(), input.clone(), context)),
+				tick: None,
+			},
+		);
+		bridge.messages_deleted(model::Id(8), &[model::Id(9)]);
+		assert!(!bridge.chosen_message_deleted(&input));
+		bridge.messages_deleted(model::Id(7), &[model::Id(9)]);
+		let others: Vec<_> = (100..2200).map(model::Id).collect();
+		bridge.messages_deleted(model::Id(7), &others);
 		assert!(bridge.chosen_message_deleted(&input));
-		bridge.deleted_messages.clear();
-		bridge
-			.deleted_messages
-			.push_back((model::Id(8), model::Id(9)));
+		assert_eq!(bridge.deleted_messages.len(), 1);
+		// Its requests keep the record after the run itself finishes.
+		bridge.pending.clear();
+		bridge.watch_requests(&input, 2);
+		bridge.request_reported(&input);
+		assert!(bridge.fetch_refs.contains_key(&("7".into(), "9".into())));
+		bridge.request_reported(&input);
+		assert!(bridge.fetch_refs.is_empty());
+		// Once nothing refers to it, the next deletion forgets it.
+		bridge.messages_deleted(model::Id(7), &[model::Id(10)]);
 		assert!(!bridge.chosen_message_deleted(&input));
 	}
 }

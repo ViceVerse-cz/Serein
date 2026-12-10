@@ -1118,7 +1118,13 @@ extensions-ui-toolbar-working-on-your-last-action = 正在處理你上次的動�
 # Context: permissions
 extensions-ui-permission-network = 向此擴充功能列出的網站傳送網路請求，並附帶授予它的任何資料（絕不包括我的登入資訊）
 # Context: web requests
-extensions-ui-web-response-did-not-fit = 無法傳遞網路回應：動作的輸入和已儲存的資料已無法容納在 256 KiB 內。
+extensions-ui-web-response-did-not-fit = 無法傳遞網路回應：動作的輸入、已儲存的資料和回應加在一起已無法容納在 256 KiB 內。
+# Context: web requests
+extensions-ui-result-discarded-access = 由於對話、草稿或存取權限已變更，結果已捨棄。
+# Context: web requests
+extensions-ui-web-requests-busy = 等待中的網路請求過多。請稍後再試。
+# Context: web requests
+extensions-ui-chosen-message-deleted = 由於訊息已被刪除，結果已捨棄。
 
 ## crates/ui/src/fonts.rs
 # Context: show

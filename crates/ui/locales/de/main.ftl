@@ -1110,7 +1110,13 @@ extensions-ui-toolbar-working-on-your-last-action = Arbeite an deiner letzten Ak
 # Context: permissions
 extensions-ui-permission-network = Webanfragen an die von diesem Plugin aufgeführten Seiten mit beliebigen Daten senden, auf die es Zugriff hat (nie meine Anmeldedaten)
 # Context: web requests
-extensions-ui-web-response-did-not-fit = Die Webantwort konnte nicht zugestellt werden: Die Eingabe der Aktion und die gespeicherten Daten passen nicht mehr in 256 KiB.
+extensions-ui-web-response-did-not-fit = Die Webantwort konnte nicht zugestellt werden: Die Eingabe der Aktion, die gespeicherten Daten und die Antwort passen zusammen nicht mehr in 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Ergebnis verworfen, weil sich Unterhaltung, Entwurf oder Zugriff geändert haben.
+# Context: web requests
+extensions-ui-web-requests-busy = Zu viele Webanfragen warten. Versuchen Sie es gleich noch einmal.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Ergebnis verworfen, weil die Nachricht gelöscht wurde.
 
 ## crates/ui/src/fonts.rs
 # Context: show

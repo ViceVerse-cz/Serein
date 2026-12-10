@@ -1110,7 +1110,13 @@ extensions-ui-toolbar-working-on-your-last-action = Trabalhando em sua última a
 # Context: permissions
 extensions-ui-permission-network = Enviar solicitações web aos sites que este plug-in lista, com quaisquer dados concedidos a ele (nunca meus dados de login)
 # Context: web requests
-extensions-ui-web-response-did-not-fit = Não foi possível entregar a resposta web: a entrada da ação e os dados salvos não cabem mais em 256 KiB.
+extensions-ui-web-response-did-not-fit = Não foi possível entregar a resposta web: a entrada da ação, os dados salvos e a resposta não cabem mais juntos em 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Resultado descartado porque a conversa, o rascunho ou o acesso mudou.
+# Context: web requests
+extensions-ui-web-requests-busy = Há solicitações web demais aguardando. Tente novamente em instantes.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Resultado descartado porque a mensagem foi excluída.
 
 ## crates/ui/src/fonts.rs
 # Context: show
