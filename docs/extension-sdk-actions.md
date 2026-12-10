@@ -1243,7 +1243,7 @@ absent, longer than 256 bytes or containing control characters), or an `error`:
 | --- | --- |
 | `unavailable` | The name did not resolve, the connection or exchange failed, or the status was outside 100-599. Always the result in the offline `--demo` app, which makes no requests. |
 | `timed_out` | No complete response within 20 seconds. |
-| `too_large` | The response exceeded 192 KiB, or did not fit the 256 KiB invocation beside the original input and stored data. |
+| `too_large` | The response exceeded 192 KiB, or did not fit the 256 KiB invocation beside the original input and freshly loaded storage. If the input and storage alone no longer fit, for example because the first run saved a lot, the action does not run again at all. |
 | `not_text` | The response was compressed or not UTF-8. |
 | `blocked` | An undeclared or non-public destination, an invalid redirect, a `307`/`308` `POST` redirect to another host, or more than 4 redirects. |
 | `cancelled` | 8 requests, or 4 of this plugin's, were already running or waiting. When 16 such answers already wait for delivery, further requests get no result. |
@@ -1258,9 +1258,11 @@ absent, longer than 256 bytes or containing control characters), or an `error`:
 
 Every request gets exactly one result unless, before it is delivered, the plugin
 is disabled, replaced or removed, the account or the user's access changes, the
-conversation, draft or chosen message the action ran on changes, or 16
-immediate `cancelled` answers are already waiting. Then the result is discarded
-and the action does not run.
+conversation or draft the action ran on changes, the chosen message is deleted, the
+user leaves the settings page that asked, or 16 immediate `cancelled` answers are
+already waiting. Then the result is discarded and the action does not run; a result
+window or settings page that was waiting says so. The second run also needs the
+original input plus freshly loaded storage to fit in 256 KiB without the response.
 
 ```rust
 use serein_extension_sdk::{FetchRequest, NetworkInvocation, NetworkOutput, Output, serde_json};

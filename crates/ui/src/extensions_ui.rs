@@ -659,6 +659,8 @@ struct SettingsView {
 	id: String,
 	page: Option<String>,
 	loading: bool,
+	/// Counts page loads, so a response to an earlier load of the same page is told apart.
+	load: u64,
 	failed: bool,
 }
 struct ResultPanel {
@@ -1513,6 +1515,7 @@ impl ExtensionUi {
 			id: id.into(),
 			page: None,
 			loading: false,
+			load: 0,
 			failed: false,
 		});
 		if let Some(page) = page {
@@ -1531,6 +1534,7 @@ impl ExtensionUi {
 		if let Some(view) = self.settings_view.as_mut() {
 			view.page = Some(page);
 			view.loading = started;
+			view.load += 1;
 			view.failed = !started;
 		}
 	}
@@ -1850,6 +1854,13 @@ impl ExtensionUi {
 		{
 			view.loading = false;
 		}
+	}
+	/// The load plugin `id`'s settings dialog waits for when it is loading page `action`.
+	pub fn settings_load(&self, id: &str, action: &str) -> Option<u64> {
+		self.settings_view
+			.as_ref()
+			.filter(|view| view.id == id && view.loading && view.page.as_deref() == Some(action))
+			.map(|view| view.load)
 	}
 	/// Whether a result window or loading settings page of plugin `id` is open.
 	pub fn awaits_plugin(&self, id: &str) -> bool {

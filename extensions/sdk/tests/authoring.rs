@@ -214,3 +214,12 @@ fn typed_event_dispatch_keeps_bounds_and_rejects_bad_json_before_the_handler() {
 		Err(Error::OutputTooLarge)
 	));
 }
+
+#[test]
+fn network_manifest_refuses_repeated_fields_like_the_app() {
+	type Manifest = serein_extension_sdk::NetworkManifest<serde_json::Value>;
+	let parsed: Manifest =
+		serde_json::from_str(r#"{"id":"a","network_hosts":["api.example.com"]}"#).unwrap();
+	assert_eq!(parsed.network_hosts, ["api.example.com"]);
+	assert!(serde_json::from_str::<Manifest>(r#"{"id":"a","id":"b"}"#).is_err());
+}

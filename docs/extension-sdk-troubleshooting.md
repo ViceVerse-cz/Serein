@@ -120,7 +120,7 @@ and [ABI exports](../examples/extensions/README.md#abi-version-1).
 | The action fails with `Output` or `OutputLimit` after returning `fetches` | A non-HTTPS URL, a reserved, repeated or malformed header, a `GET` body, a blank or repeated `request_id` (`Output`); more than 4 requests or an oversized URL, header, body or ID (`OutputLimit`) | Compare each `FetchRequest` with [Web requests](extension-sdk-actions.md#web-requests-preview). |
 | `fetch_result.error` is `blocked` | The address is private or local, a redirect left `network_hosts`, was a `307`/`308` `POST` to another host or was invalid, or there were more than 4 redirects | Request the final URL directly and declare every host the service redirects to. |
 | `fetch_result.error` is `not_text` or `too_large` | The service compressed the reply, sent bytes that are not UTF-8, or sent more than 192 KiB; or stored data left too little room | Ask the service for smaller, uncompressed JSON and keep saved storage small. |
-| The second run never happens | The plugin was disabled or replaced, the account or access changed, the conversation or draft changed, or the chosen message was edited or deleted meanwhile; or more than 16 requests were refused at once | Run the action again; discarded results are expected. |
+| The second run never happens | The plugin was disabled or replaced, the account or access changed, the conversation or draft changed, the chosen message was deleted, or a settings page that asked was left meanwhile; or more than 16 requests were refused at once | Run the action again; discarded results are expected. |
 
 ## Reproduce offline
 

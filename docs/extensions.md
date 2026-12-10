@@ -517,8 +517,9 @@ unchanged RSS reading alone does not mean an instance remains active.
 
 Plugin storage is ordinary local data, not encrypted by Serein. Do not use it
 for passwords or account credentials; an API key a `network` plugin keeps there
-is readable by anyone with access to the user's profile. No extension diagnostics or private invocation data are
-uploaded. Sandboxing and review reduce exposure but cannot prove absence of
+is readable by anyone with access to the user's profile. Serein uploads no extension diagnostics, and
+no private invocation data as diagnostics; a granted `network` plugin can still send the data it
+receives to its declared hosts. Sandboxing and review reduce exposure but cannot prove absence of
 bugs in the runtime or host; keep Serein updated.
 
 The buffer ABI is documented in the
