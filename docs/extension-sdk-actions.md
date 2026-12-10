@@ -1164,6 +1164,9 @@ account are discarded.
 
 ### Web requests (Preview)
 
+**Preview SDK — PR #1440, not yet released; older hosts reject the capability and
+`network_hosts`.**
+
 Grant `network` and list every host the plugin may reach in the manifest's
 `network_hosts`: exact lowercase DNS names such as `"api.example.com"`, at most
 8, no addresses, ports, wildcards or Discord domains (`discord.com`,

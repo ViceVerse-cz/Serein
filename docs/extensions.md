@@ -129,7 +129,7 @@ Each capability is independent and requires user consent. An update requests
 renewed consent; adding a read grant does not grant commands. The SDK currently
 supports 62 capabilities, with at most 64 distinct declarations per manifest.
 `external_navigation` and `style.icon_size` are Preview APIs from PR #937, not yet released.
-`network` and `network_hosts` are a Preview API from this pull request, not yet released.
+`network` and `network_hosts` are a Preview API from PR #1440, not yet released.
 
 > **Preview SDK — PR #411, not yet released.** `channel_control`,
 > `server_control`, `role_control`, `moderation_control` and `media_control`, plus
