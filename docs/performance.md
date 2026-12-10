@@ -1,5 +1,12 @@
 # Performance findings
 
+## Linux AV1 screen-share encoding — December 3, 2026
+
+No encode performance measurement was possible on this Apple-silicon development host,
+which has no VA-API or AMD GPU. Synthetic tests exercise packetization and negotiation
+only; they do not measure encode speed. A same-machine `vah264enc` versus `vaav1enc`
+comparison on AMD hardware is required before making any performance claim.
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,

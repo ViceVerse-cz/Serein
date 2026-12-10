@@ -5,9 +5,10 @@ use gst::prelude::*;
 use gstreamer_app as app;
 use gstreamer_video::{self as video, VideoFrameExt};
 use std::sync::{
-	Arc,
+	Arc, Condvar, LazyLock, Mutex,
 	atomic::{AtomicBool, AtomicU64, Ordering},
 };
+use std::time::{Duration, Instant};
 
 const INVALID: &str = "Screen capture returned an unsupported frame";
 const UNAVAILABLE: &str = "Screen capture or encoder is unavailable";
@@ -31,52 +32,82 @@ pub(super) enum Mode {
 	Nvidia,
 	NvidiaCopy,
 	Software,
+	Av1Va,
+	Av1VaCopy,
 }
 impl Mode {
-	pub(super) const ALL: [Self; 6] = [
+	#[cfg(test)]
+	pub(super) const ALL: [Self; 8] = [
 		Self::Va,
 		Self::VaCopy,
 		Self::VaLegacy,
 		Self::Nvidia,
 		Self::NvidiaCopy,
 		Self::Software,
+		Self::Av1Va,
+		Self::Av1VaCopy,
 	];
-	/// Attempt order for the installed GPU. When `copy_first` is set (COSMIC, whose portal
-	/// stops a stream that fails to negotiate), the vendor's copy-based mode goes first:
-	/// importing the portal's DMA-BUF straight into vapostproc or EGL fails on portals that
-	/// only offer tiled/compressed formats, while a CPU copy into the same encoder works.
-	pub(super) fn order(gpu: Gpu, copy_first: bool) -> [Self; 6] {
-		if !copy_first {
-			return Self::ALL;
+	/// Attempt order for the installed GPU. A codec change starts its modes from the
+	/// beginning; COSMIC starts with copy-based modes because its portal offers DMA-BUF only.
+	pub(super) fn order(
+		gpu: Gpu,
+		copy_first: bool,
+		av1_wanted: bool,
+		av1_failed: bool,
+	) -> [Self; 8] {
+		let h264 = if !copy_first {
+			[
+				Self::Va,
+				Self::VaCopy,
+				Self::VaLegacy,
+				Self::Nvidia,
+				Self::NvidiaCopy,
+				Self::Software,
+			]
+		} else {
+			match gpu {
+				// The compositor usually renders on the integrated GPU, so VA-API goes first
+				// even when a discrete NVIDIA card is present.
+				Gpu::Va => [
+					Self::VaCopy,
+					Self::Va,
+					Self::VaLegacy,
+					Self::Nvidia,
+					Self::NvidiaCopy,
+					Self::Software,
+				],
+				Gpu::Nvidia => [
+					Self::NvidiaCopy,
+					Self::Nvidia,
+					Self::VaCopy,
+					Self::Va,
+					Self::VaLegacy,
+					Self::Software,
+				],
+				Gpu::Other => [
+					Self::VaCopy,
+					Self::NvidiaCopy,
+					Self::Va,
+					Self::Nvidia,
+					Self::VaLegacy,
+					Self::Software,
+				],
+			}
+		};
+		let av1 = if copy_first {
+			[Self::Av1VaCopy, Self::Av1Va]
+		} else {
+			[Self::Av1Va, Self::Av1VaCopy]
+		};
+		let mut ordered = [Self::Va; 8];
+		if av1_wanted && !av1_failed {
+			ordered[..2].copy_from_slice(&av1);
+			ordered[2..].copy_from_slice(&h264);
+		} else {
+			ordered[..6].copy_from_slice(&h264);
+			ordered[6..].copy_from_slice(&av1);
 		}
-		match gpu {
-			// The compositor usually renders on the integrated GPU, so VA-API goes first even
-			// when a discrete NVIDIA card is present.
-			Gpu::Va => [
-				Self::VaCopy,
-				Self::Va,
-				Self::VaLegacy,
-				Self::Nvidia,
-				Self::NvidiaCopy,
-				Self::Software,
-			],
-			Gpu::Nvidia => [
-				Self::NvidiaCopy,
-				Self::Nvidia,
-				Self::VaCopy,
-				Self::Va,
-				Self::VaLegacy,
-				Self::Software,
-			],
-			Gpu::Other => [
-				Self::VaCopy,
-				Self::NvidiaCopy,
-				Self::Va,
-				Self::Nvidia,
-				Self::VaLegacy,
-				Self::Software,
-			],
-		}
+		ordered
 	}
 	pub(super) fn label(self) -> &'static str {
 		match self {
@@ -86,6 +117,14 @@ impl Mode {
 			Self::Nvidia => "H.264 · NVENC hardware encoding",
 			Self::NvidiaCopy => "H.264 · NVENC hardware encoding · CPU scaling",
 			Self::Software => "H.264 · software encoding (higher CPU use)",
+			Self::Av1Va => "AV1 · VA-API hardware encoding",
+			Self::Av1VaCopy => "AV1 · VA-API hardware encoding · CPU scaling",
+		}
+	}
+	pub(super) fn codec(self) -> crate::StreamCodec {
+		match self {
+			Self::Av1Va | Self::Av1VaCopy => crate::StreamCodec::Av1,
+			_ => crate::StreamCodec::H264,
 		}
 	}
 	pub(super) fn shares_gl_frames(self) -> bool {
@@ -95,15 +134,14 @@ impl Mode {
 	/// videoconvertscale only after GStreamer 1.29.2, and the GL mixer never does.
 	pub(super) fn applies_crop(self) -> bool {
 		match self {
-			Self::Va => true,
+			Self::Va | Self::Av1Va => true,
 			Self::Nvidia => false,
-			Self::VaCopy | Self::VaLegacy | Self::NvidiaCopy | Self::Software => {
+			Self::VaCopy | Self::VaLegacy | Self::NvidiaCopy | Self::Software | Self::Av1VaCopy => {
 				gst::version() >= (1, 29, 3, 0)
 			}
 		}
 	}
 }
-
 pub(super) struct Capture {
 	pipeline: gst::Pipeline,
 	pub frames: app::AppSink,
@@ -144,7 +182,7 @@ impl Capture {
 		);
 		let preview_size = format!("width={},height={}", settings.width, settings.height);
 		let (scale, preview_scale) = match mode {
-			Mode::Va => (
+			Mode::Va | Mode::Av1Va => (
 				format!(
 					"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=NV12,{size}"
 				),
@@ -162,7 +200,7 @@ impl Capture {
 			),
 			// ponytail: CPU scaling avoids mixing VAMemory and legacy VASurface buffers;
 			// add legacy GPU postprocessing only if measured scaling cost warrants it.
-			Mode::VaCopy | Mode::VaLegacy => (
+			Mode::VaCopy | Mode::VaLegacy | Mode::Av1VaCopy => (
 				format!("videoconvertscale add-borders=true ! video/x-raw,format=NV12,{size}"),
 				format!(
 					"videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{preview_size}"
@@ -186,6 +224,11 @@ impl Capture {
 				bitrate / 1000,
 				settings.fps * 2
 			),
+			Mode::Av1Va | Mode::Av1VaCopy => format!(
+				"vaav1enc name=encoder rate-control=cbr bitrate={} key-int-max={} hierarchical-level=1",
+				bitrate / 1000,
+				settings.fps * 2
+			),
 			Mode::Nvidia | Mode::NvidiaCopy => format!(
 				"nvh264enc name=encoder rc-mode=cbr bitrate={} gop-size={} bframes=0 rc-lookahead=0 zerolatency=true",
 				bitrate / 1000,
@@ -193,12 +236,14 @@ impl Capture {
 			),
 			Mode::Software => String::new(),
 		};
-		let encode = if mode == Mode::Software {
-			String::new()
-		} else {
-			format!(
+		let encode = match mode {
+			Mode::Software => String::new(),
+			Mode::Av1Va | Mode::Av1VaCopy => format!(
+				"{encoder} ! av1parse ! video/x-av1,stream-format=obu-stream,alignment=tu,parsed=true !"
+			),
+			_ => format!(
 				"{encoder} ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au,profile=constrained-baseline !"
-			)
+			),
 		};
 		// Raw queues discard stale pictures. The encoded sink blocks upstream instead of
 		// discarding reference pictures; pressure then reaches the raw queue.
@@ -357,6 +402,198 @@ impl Capture {
 		(width > 0 && height > 0).then_some((width, height))
 	}
 }
+struct ProbePipeline(gst::Pipeline);
+impl Drop for ProbePipeline {
+	fn drop(&mut self) {
+		let _ = self.0.set_state(gst::State::Null);
+	}
+}
+
+#[derive(Default)]
+struct ProbeState {
+	started: bool,
+	result: Option<bool>,
+}
+
+struct ProbeCoordinator {
+	state: Mutex<ProbeState>,
+	completed: Condvar,
+}
+
+static AV1_PROBE: LazyLock<ProbeCoordinator> = LazyLock::new(|| ProbeCoordinator {
+	state: Mutex::new(ProbeState::default()),
+	completed: Condvar::new(),
+});
+
+/// Test whether the installed VA-API AV1 encoder produces a sequence header without
+/// waiting on a live source or an unbounded state transition.
+pub(super) fn probe_av1() -> bool {
+	std::panic::catch_unwind(std::panic::AssertUnwindSafe(probe_av1_inner)).unwrap_or(false)
+}
+
+fn probe_av1_inner() -> bool {
+	let deadline = Instant::now() + Duration::from_secs(2);
+	let coordinator = &*AV1_PROBE;
+	let mut state = coordinator
+		.state
+		.lock()
+		.unwrap_or_else(|poisoned| poisoned.into_inner());
+	if let Some(result) = state.result {
+		return result;
+	}
+	if !state.started {
+		if Instant::now() >= deadline {
+			// Cache the failure like the waiting loop does: a later caller must not start the
+			// probe after this one already reported AV1 unavailable.
+			state.result = Some(false);
+			coordinator.completed.notify_all();
+			return false;
+		}
+		state.started = true;
+		let worker_coordinator = coordinator;
+		let spawned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			std::thread::Builder::new()
+				.name("av1-probe".to_owned())
+				.spawn(move || {
+					let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+						probe_av1_worker(deadline)
+					}))
+					.unwrap_or(false);
+					let mut state = worker_coordinator
+						.state
+						.lock()
+						.unwrap_or_else(|poisoned| poisoned.into_inner());
+					if state.result.is_none() {
+						state.result = Some(result && Instant::now() < deadline);
+						worker_coordinator.completed.notify_all();
+					}
+				})
+		}));
+		match spawned {
+			Ok(Ok(_)) => {}
+			Ok(Err(_)) | Err(_) => {
+				state.result = Some(false);
+				coordinator.completed.notify_all();
+			}
+		}
+	}
+	loop {
+		if let Some(result) = state.result {
+			return result;
+		}
+		let remaining = deadline.saturating_duration_since(Instant::now());
+		let timed_out = if remaining.is_zero() {
+			true
+		} else {
+			let (next_state, timeout) = coordinator
+				.completed
+				.wait_timeout(state, remaining)
+				.unwrap_or_else(|poisoned| poisoned.into_inner());
+			state = next_state;
+			timeout.timed_out() && state.result.is_none()
+		};
+		if timed_out {
+			// One cached failure for every caller: later shares must not wait again,
+			// and a late success must not replace it.
+			state.result = Some(false);
+			coordinator.completed.notify_all();
+			return false;
+		}
+	}
+}
+
+fn probe_av1_worker(deadline: Instant) -> bool {
+	// The factory lookup initializes GStreamer, so it runs here under the deadline too.
+	if Instant::now() >= deadline
+		|| gst::init().is_err()
+		|| gst::ElementFactory::find("vaav1enc").is_none()
+		|| gst::ElementFactory::find("av1parse").is_none()
+	{
+		return false;
+	}
+	let description = "videotestsrc num-buffers=3 ! \
+		video/x-raw,format=NV12,width=1280,height=720,framerate=30/1 ! \
+		vaav1enc rate-control=cbr bitrate=2000 key-int-max=2 hierarchical-level=1 ! av1parse ! \
+		video/x-av1,stream-format=obu-stream,alignment=tu ! \
+		appsink name=av1-probe max-buffers=2 sync=false";
+	let Ok(bin) = gst::parse::bin_from_description(description, true) else {
+		return false;
+	};
+	let Some(sink) = bin
+		.by_name("av1-probe")
+		.and_then(|element| element.downcast::<app::AppSink>().ok())
+	else {
+		return false;
+	};
+	let pipeline = gst::Pipeline::new();
+	if pipeline.add(&bin).is_err() {
+		return false;
+	}
+	let pipeline = ProbePipeline(pipeline);
+	if pipeline.0.set_state(gst::State::Playing).is_err() {
+		return false;
+	}
+	let mut accepted = false;
+	for _ in 0..3 {
+		let remaining = deadline.saturating_duration_since(Instant::now());
+		if remaining.is_zero() {
+			break;
+		}
+		let timeout = gst::ClockTime::from_nseconds(remaining.as_nanos() as u64);
+		let Some(sample) = sink.try_pull_sample(timeout) else {
+			break;
+		};
+		let Some(buffer) = sample.buffer() else {
+			continue;
+		};
+		let Ok(data) = buffer.map_readable() else {
+			continue;
+		};
+		if starts_with_sequence_header(&data)
+			&& crate::video_av1::inspect(&data).is_some_and(|info| info.sequence)
+		{
+			accepted = true;
+			break;
+		}
+	}
+	drop(pipeline);
+	accepted
+}
+
+fn starts_with_sequence_header(mut data: &[u8]) -> bool {
+	let Some((kind, end)) = first_obu(data) else {
+		return false;
+	};
+	if kind == 1 {
+		return true;
+	}
+	if kind != 2 {
+		return false;
+	}
+	data = &data[end..];
+	first_obu(data).is_some_and(|(kind, _)| kind == 1)
+}
+
+fn first_obu(data: &[u8]) -> Option<(u8, usize)> {
+	let &header = data.first()?;
+	let kind = (header >> 3) & 15;
+	if header & 0x81 != 0 || kind == 0 {
+		return None;
+	}
+	let header_len = 1 + usize::from(header & 4 != 0);
+	if header & 4 != 0 && data.get(1)? & 31 != 0 {
+		return None;
+	}
+	let (len, size_len) = if header & 2 != 0 {
+		crate::video_av1::leb(data.get(header_len..)?)?
+	} else {
+		(data.len().checked_sub(header_len)?, 0)
+	};
+	let end = header_len.checked_add(size_len)?.checked_add(len)?;
+	data.get(..end)?;
+	Some((kind, end))
+}
+
 fn sink(bin: &gst::Bin, name: &str) -> Result<app::AppSink, &'static str> {
 	bin.by_name(name)
 		.and_then(|element| element.downcast().ok())
@@ -591,19 +828,34 @@ mod tests {
 	/// desktops keep the zero-copy order that costs less CPU.
 	#[test]
 	fn the_first_attempt_matches_the_gpu() {
-		assert_eq!(Mode::order(Gpu::Va, true)[0], Mode::VaCopy);
-		assert_eq!(Mode::order(Gpu::Nvidia, true)[0], Mode::NvidiaCopy);
-		assert_eq!(Mode::order(Gpu::Other, true)[0], Mode::VaCopy);
-		assert_eq!(Mode::order(Gpu::Va, false)[0], Mode::Va);
+		assert_eq!(Mode::order(Gpu::Va, true, false, false)[0], Mode::VaCopy);
+		assert_eq!(
+			Mode::order(Gpu::Nvidia, true, false, false)[0],
+			Mode::NvidiaCopy
+		);
+		assert_eq!(Mode::order(Gpu::Other, true, false, false)[0], Mode::VaCopy);
+		assert_eq!(Mode::order(Gpu::Va, false, false, false)[0], Mode::Va);
 		for copy_first in [true, false] {
 			for gpu in [Gpu::Va, Gpu::Nvidia, Gpu::Other] {
-				let order = Mode::order(gpu, copy_first);
-				assert_eq!(order.last(), Some(&Mode::Software), "{gpu:?}");
+				let order = Mode::order(gpu, copy_first, false, false);
+				assert_eq!(order[5], Mode::Software, "{gpu:?}");
 				for mode in Mode::ALL {
 					assert!(order.contains(&mode), "{mode:?} missing for {gpu:?}");
 				}
 			}
 		}
+	}
+
+	#[test]
+	fn av1_order_leads_when_wanted_and_h264_leads_after_failure() {
+		let av1 = Mode::order(Gpu::Va, false, true, false);
+		assert_eq!(&av1[..2], &[Mode::Av1Va, Mode::Av1VaCopy]);
+		assert_eq!(&av1[2..], &Mode::order(Gpu::Va, false, false, false)[..6]);
+		let av1_copy_first = Mode::order(Gpu::Va, true, true, false);
+		assert_eq!(&av1_copy_first[..2], &[Mode::Av1VaCopy, Mode::Av1Va]);
+
+		let failed = Mode::order(Gpu::Va, true, true, true);
+		assert_eq!(&failed[..6], &Mode::order(Gpu::Va, true, false, false)[..6]);
 	}
 
 	/// The logged Hyprland format had no pixel aspect, and pipewiresrc's fixation of the

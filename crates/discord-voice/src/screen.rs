@@ -1,4 +1,4 @@
-//! Explicitly selected, memory-only screen capture and H.264 encoding.
+//! Explicitly selected, memory-only screen capture and H.264/opt-in AV1 encoding.
 pub use client_core::screen::{Settings, Source, SourceId};
 #[cfg(target_os = "linux")]
 #[path = "screen/audio_linux.rs"]
@@ -33,7 +33,7 @@ use openh264::{
 use std::borrow::Cow;
 use std::sync::{
 	Arc, Mutex,
-	atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+	atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering},
 	mpsc,
 };
 
@@ -51,11 +51,29 @@ pub struct RawFrame {
 }
 
 pub struct EncodedFrame {
+	pub codec: crate::StreamCodec,
 	pub data: Vec<u8>,
 	pub timestamp: u32,
 	pub keyframe: bool,
 	/// Settings of this picture when capture supports changing quality in place.
 	pub settings: Option<Settings>,
+}
+
+#[cfg(any(test, not(target_os = "linux")))]
+#[cfg(test)]
+fn encoded_screen_frame(
+	data: Vec<u8>,
+	codec: crate::StreamCodec,
+	timestamp: u32,
+	keyframe: bool,
+) -> EncodedFrame {
+	EncodedFrame {
+		data,
+		codec,
+		timestamp,
+		keyframe,
+		settings: None,
+	}
 }
 
 /// Longest system-audio chunk accepted from the OS: 100 ms of 48 kHz stereo.
@@ -94,11 +112,49 @@ pub struct Video {
 	pub frames: tokio::sync::mpsc::Receiver<EncodedFrame>,
 	pub ready: Arc<AtomicBool>,
 	pub keyframe: Arc<AtomicBool>,
+	/// Payload type of the codec currently negotiated for this outgoing stream.
+	pub codec: Arc<AtomicU8>,
+	/// Set when the active AV1 encoder fails and transport should withdraw AV1.
+	pub av1_failed: Arc<AtomicBool>,
+	/// Codec preference captured once when this share starts.
+	pub(crate) requested_codec: crate::StreamCodec,
 	/// Transport feedback target in bits per second, bounded by the selected quality.
 	pub bitrate: Arc<AtomicU32>,
 	/// Interleaved 48 kHz stereo system audio, present only when the share requested it.
 	pub audio: Option<tokio::sync::mpsc::Receiver<AudioChunk>>,
 	pub audio_epoch: Arc<AtomicU64>,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone)]
+struct WindowsCodecState {
+	codec: Arc<AtomicU8>,
+	av1_failed: Arc<AtomicBool>,
+	requested_codec: crate::StreamCodec,
+}
+
+#[cfg(target_os = "windows")]
+impl WindowsCodecState {
+	fn negotiated_codec(&self) -> crate::StreamCodec {
+		if self.codec.load(Ordering::Acquire) == crate::StreamCodec::Av1.payload() {
+			crate::StreamCodec::Av1
+		} else {
+			crate::StreamCodec::H264
+		}
+	}
+}
+
+#[cfg(any(test, target_os = "windows"))]
+fn av1_encoder_allowed(
+	requested: crate::StreamCodec,
+	negotiated: crate::StreamCodec,
+	probe_succeeded: bool,
+	failed: bool,
+) -> bool {
+	requested == crate::StreamCodec::Av1
+		&& negotiated == crate::StreamCodec::Av1
+		&& probe_succeeded
+		&& !failed
 }
 
 /// Whether this platform can capture system audio with the screen.
@@ -112,6 +168,22 @@ pub fn supported() -> bool {
 		target_os = "windows",
 		target_os = "linux"
 	))
+}
+
+/// Whether this platform can encode AV1. Each platform's probe runs under its own deadline.
+pub(crate) fn av1_encode_probe() -> bool {
+	#[cfg(target_os = "linux")]
+	{
+		gstreamer::probe_av1()
+	}
+	#[cfg(target_os = "windows")]
+	{
+		crate::video_encode::windows::probe_av1_cached()
+	}
+	#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+	{
+		false
+	}
 }
 
 pub fn sources() -> Result<Vec<Source>, &'static str> {
@@ -257,6 +329,8 @@ impl Worker {
 		if !settings.valid() || !supported() {
 			return Err("Screen sharing is unavailable for these settings or this platform");
 		}
+		let requested_codec =
+			crate::StreamCodec::requested(std::env::var("SEREIN_STREAM_CODEC").ok().as_deref());
 		let stop = Arc::new(AtomicBool::new(false));
 		let ready = Arc::new(AtomicBool::new(false));
 		let audio_epoch = Arc::new(AtomicU64::new(0));
@@ -286,6 +360,20 @@ impl Worker {
 		};
 		let (worker_stop, worker_ready, worker_keyframe) =
 			(stop.clone(), ready.clone(), keyframe.clone());
+		let codec = Arc::new(AtomicU8::new(crate::StreamCodec::H264.payload()));
+		let av1_failed = Arc::new(AtomicBool::new(false));
+		#[cfg(target_os = "windows")]
+		let worker_codec_state = WindowsCodecState {
+			codec: codec.clone(),
+			av1_failed: av1_failed.clone(),
+			requested_codec,
+		};
+		#[cfg(target_os = "linux")]
+		let worker_codes = linux::Codes {
+			codec: codec.clone(),
+			av1_failed: av1_failed.clone(),
+			requested_codec,
+		};
 		#[cfg(target_os = "windows")]
 		let (updates, worker_updates) = mpsc::sync_channel(1);
 		let teardown = crate::teardown::Thread::start();
@@ -303,6 +391,7 @@ impl Worker {
 					worker_stop,
 					worker_ready,
 					worker_keyframe,
+					worker_codes,
 					worker_bitrate,
 					send,
 					audio_send,
@@ -322,6 +411,8 @@ impl Worker {
 					worker_stop,
 					worker_ready,
 					worker_keyframe,
+					#[cfg(target_os = "windows")]
+					worker_codec_state,
 					worker_bitrate,
 					send,
 					audio_send,
@@ -363,6 +454,9 @@ impl Worker {
 				frames,
 				ready,
 				keyframe,
+				codec,
+				requested_codec,
+				av1_failed,
 				bitrate,
 				audio,
 				audio_epoch,
@@ -463,6 +557,7 @@ fn encode_loop(
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
 	keyframe: Arc<AtomicBool>,
+	#[cfg(target_os = "windows")] codec_state: WindowsCodecState,
 	bitrate: Arc<AtomicU32>,
 	send: tokio::sync::mpsc::Sender<EncodedFrame>,
 	audio: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
@@ -505,6 +600,8 @@ fn encode_loop(
 	let mut settings = settings;
 	#[cfg(target_os = "windows")]
 	let mut source_change: Option<SourceChange> = None;
+	#[cfg(target_os = "windows")]
+	let mut encoding_for = None;
 	let mut first_frame_deadline = Some(Instant::now() + Duration::from_secs(15));
 	#[cfg(not(target_os = "windows"))]
 	let mut next_frame = Instant::now();
@@ -553,17 +650,23 @@ fn encode_loop(
 						chosen,
 						encoder_bitrate(&bitrate, chosen),
 						Some(&prepared.first_frame),
+						&codec_state,
+						codec_state.negotiated_codec(),
 					);
-					install_live_encoder(&mut encoding, replacement, || {
-						// Once the old capture stops, discard any audio already queued by it.
-						drop(std::mem::replace(&mut native, prepared.session));
-						audio_epoch.fetch_add(1, Ordering::AcqRel);
-						native.start_audio();
-						settings = chosen;
-						latest_frame = None;
-						keyframe.store(true, Ordering::Release);
-						first_frame = Some(prepared.first_frame);
-					})
+					install_live_encoder(
+						&mut encoding,
+						replacement.map(ScreenEncoder::installed),
+						|| {
+							// Once the old capture stops, discard any audio already queued by it.
+							drop(std::mem::replace(&mut native, prepared.session));
+							audio_epoch.fetch_add(1, Ordering::AcqRel);
+							native.start_audio();
+							settings = chosen;
+							latest_frame = None;
+							keyframe.store(true, Ordering::Release);
+							first_frame = Some(prepared.first_frame);
+						},
+					)
 				});
 				let _ = change.request.reply.try_send(result);
 				wake();
@@ -587,12 +690,18 @@ fn encode_loop(
 							chosen,
 							encoder_bitrate(&bitrate, chosen),
 							latest_frame.as_ref(),
+							&codec_state,
+							codec_state.negotiated_codec(),
 						);
-						install_live_encoder(&mut encoding, replacement, || {
-							settings = chosen;
-							native.set_quality(chosen);
-							keyframe.store(true, Ordering::Release);
-						})
+						install_live_encoder(
+							&mut encoding,
+							replacement.map(ScreenEncoder::installed),
+							|| {
+								settings = chosen;
+								native.set_quality(chosen);
+								keyframe.store(true, Ordering::Release);
+							},
+						)
 					};
 					let _ = request.reply.try_send(result);
 					wake();
@@ -680,6 +789,10 @@ fn encode_loop(
 		// Local capture remains available while alone; only secure media is encoded or queued.
 		if !ready.load(Ordering::Acquire) {
 			encoding = None;
+			#[cfg(target_os = "windows")]
+			{
+				encoding_for = None;
+			}
 			keyframe.store(true, Ordering::Release);
 			continue;
 		}
@@ -701,8 +814,28 @@ fn encode_loop(
 			continue;
 		}
 		let target = encoder_bitrate(&bitrate, settings);
+		#[cfg(target_os = "windows")]
+		let encoder_codec = codec_state.negotiated_codec();
+		#[cfg(target_os = "windows")]
+		if encoding_for != Some(encoder_codec) {
+			encoding = None;
+			encoding_for = Some(encoder_codec);
+			keyframe.store(true, Ordering::Release);
+		}
 		if encoding.is_none() {
-			encoding = Some(ScreenEncoder::new(settings, target)?);
+			#[cfg(target_os = "windows")]
+			{
+				encoding = Some(ScreenEncoder::new(
+					settings,
+					target,
+					&codec_state,
+					encoder_codec,
+				)?);
+			}
+			#[cfg(target_os = "macos")]
+			{
+				encoding = Some(ScreenEncoder::new(settings, target)?);
+			}
 		}
 		if encoding
 			.as_mut()
@@ -729,7 +862,7 @@ fn encode_loop(
 			});
 		}
 		let force_keyframe = keyframe.swap(false, Ordering::AcqRel);
-		let (data, is_keyframe) = encoding.as_mut().expect("secure screen encoder").encode(
+		let (data, is_keyframe, codec) = encoding.as_mut().expect("secure screen encoder").encode(
 			latest_frame.as_ref().expect("latest screen frame"),
 			force_keyframe,
 		)?;
@@ -744,6 +877,7 @@ fn encode_loop(
 		}
 		let frame = EncodedFrame {
 			data,
+			codec,
 			// A slow encode delays delivery without changing the picture's media timestamp.
 			timestamp: (now.duration_since(origin).as_micros() * 90 / 1000) as u32,
 			keyframe: is_keyframe,
@@ -780,9 +914,8 @@ fn retain_screen_frame(
 	Ok(ready && latest.is_some() && (fresh || keyframe))
 }
 
-/// Screen encoder preferring the platform hardware H.264 encoder (Media Foundation on
-/// Windows, VideoToolbox on macOS) and falling back to openh264 when it is unavailable or
-/// fails mid-stream.
+/// Screen encoder preferring hardware Media Foundation H.264/AV1 on Windows and VideoToolbox
+/// H.264 on macOS, with OpenH264 as the H.264 fallback.
 #[cfg(not(target_os = "linux"))]
 struct ScreenEncoder {
 	diagnostics: crate::diagnostics::EncoderRegistration,
@@ -790,8 +923,17 @@ struct ScreenEncoder {
 	/// Reused I420 picture for openh264.
 	i420: Vec<u8>,
 	hardware: Option<crate::video_encode::hardware::Encoder>,
+	output_codec: crate::StreamCodec,
+	#[cfg(target_os = "windows")]
+	codec_state: WindowsCodecState,
+	#[cfg(target_os = "windows")]
+	negotiated_codec: crate::StreamCodec,
 	settings: Settings,
 	bitrate: u32,
+	/// Built for a live change, not yet installed: it must not withdraw the running share's
+	/// AV1 before it replaces the encoder. Only Windows has a live codec withdrawal.
+	#[cfg(target_os = "windows")]
+	provisional: bool,
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -801,8 +943,11 @@ impl ScreenEncoder {
 		settings: Settings,
 		bitrate: u32,
 		frame: Option<&RawFrame>,
+		codec_state: &WindowsCodecState,
+		negotiated_codec: crate::StreamCodec,
 	) -> Result<Self, &'static str> {
-		let mut encoder = Self::new(settings, bitrate)?;
+		let mut encoder = Self::new(settings, bitrate, codec_state, negotiated_codec)?;
+		encoder.provisional = true;
 		if let Some(frame) = frame {
 			// OpenH264 initializes at the first picture size. Try it before retiring the
 			// current encoder, then request a fresh keyframe for the transport.
@@ -811,7 +956,20 @@ impl ScreenEncoder {
 		Ok(encoder)
 	}
 
-	fn new(settings: Settings, bitrate: u32) -> Result<Self, &'static str> {
+	/// Reports a failed live change once it is installed: the running encoder is gone, so
+	/// the transport must withdraw AV1. A provisional encoder reports nothing until then.
+	#[cfg(target_os = "windows")]
+	fn installed(mut self) -> Self {
+		self.provisional = false;
+		self
+	}
+
+	fn new(
+		settings: Settings,
+		bitrate: u32,
+		#[cfg(target_os = "windows")] codec_state: &WindowsCodecState,
+		#[cfg(target_os = "windows")] negotiated_codec: crate::StreamCodec,
+	) -> Result<Self, &'static str> {
 		let config = crate::video_encode::Config {
 			width: settings.width,
 			height: settings.height,
@@ -826,8 +984,46 @@ impl ScreenEncoder {
 			crate::video_encode::SourceFormat::Bgra,
 		)
 		.ok();
+		#[cfg(target_os = "macos")]
+		let output_codec = crate::StreamCodec::H264;
 		#[cfg(target_os = "windows")]
-		let hardware = crate::video_encode::hardware::Encoder::new(config).ok();
+		let (hardware, output_codec) = {
+			let failed = codec_state.av1_failed.load(Ordering::Acquire);
+			let probe_succeeded = if codec_state.requested_codec == crate::StreamCodec::Av1
+				&& negotiated_codec == crate::StreamCodec::Av1
+				&& !failed
+			{
+				crate::video_encode::windows::probe_av1_cached()
+			} else {
+				false
+			};
+			let use_av1 = av1_encoder_allowed(
+				codec_state.requested_codec,
+				negotiated_codec,
+				probe_succeeded,
+				failed,
+			);
+			if negotiated_codec == crate::StreamCodec::Av1 && !use_av1 {
+				codec_state.av1_failed.store(true, Ordering::Release);
+			}
+			if use_av1 {
+				match crate::video_encode::hardware::Encoder::new_av1(config) {
+					Ok(encoder) => (Some(encoder), crate::StreamCodec::Av1),
+					Err(_) => {
+						codec_state.av1_failed.store(true, Ordering::Release);
+						(
+							crate::video_encode::hardware::Encoder::new(config).ok(),
+							crate::StreamCodec::H264,
+						)
+					}
+				}
+			} else {
+				(
+					crate::video_encode::hardware::Encoder::new(config).ok(),
+					crate::StreamCodec::H264,
+				)
+			}
+		};
 		let software = if hardware.is_none() {
 			Some(encoder(settings, bitrate)?)
 		} else {
@@ -838,11 +1034,21 @@ impl ScreenEncoder {
 			software,
 			i420: Vec::new(),
 			hardware,
+			output_codec,
+			#[cfg(target_os = "windows")]
+			codec_state: codec_state.clone(),
+			#[cfg(target_os = "windows")]
+			negotiated_codec,
 			settings,
 			bitrate,
+			#[cfg(target_os = "windows")]
+			provisional: false,
 		})
 	}
+}
 
+#[cfg(not(target_os = "linux"))]
+impl ScreenEncoder {
 	fn set_bitrate(&mut self, bitrate: u32) -> Result<bool, &'static str> {
 		if self.bitrate == bitrate {
 			return Ok(false);
@@ -867,7 +1073,13 @@ impl ScreenEncoder {
 			// Reopen native encoders that refuse a live rate change at the target rate.
 			// Release scarce hardware sessions before requesting their replacement.
 			self.hardware = None;
-			*self = Self::new(self.settings, bitrate)?;
+			let settings = self.settings;
+			#[cfg(target_os = "windows")]
+			let replacement =
+				Self::new(settings, bitrate, &self.codec_state, self.negotiated_codec)?;
+			#[cfg(target_os = "macos")]
+			let replacement = Self::new(settings, bitrate)?;
+			*self = replacement;
 		}
 		Ok(true)
 	}
@@ -876,22 +1088,68 @@ impl ScreenEncoder {
 		&mut self,
 		frame: &RawFrame,
 		force_keyframe: bool,
-	) -> Result<(Vec<u8>, bool), &'static str> {
+	) -> Result<(Vec<u8>, bool, crate::StreamCodec), &'static str> {
 		let (width, height) = (self.settings.width as usize, self.settings.height as usize);
 		let mut software_force = force_keyframe;
+		#[cfg(target_os = "macos")]
 		if let Some(hardware) = self.hardware.as_mut() {
-			#[cfg(target_os = "macos")]
-			let encoded = hardware.encode(&frame.data, (width, height), force_keyframe);
-			#[cfg(target_os = "windows")]
-			let encoded = hardware.encode_with(width * height * 3 / 2, force_keyframe, |picture| {
-				convert::bgra_to_yuv420(frame, width, height, convert::Chroma::Interleaved, picture)
-			});
-			if let Ok(encoded) = encoded {
-				return Ok(encoded);
+			if let Ok((data, keyframe)) =
+				hardware.encode(&frame.data, (width, height), force_keyframe)
+			{
+				return Ok((data, keyframe, self.output_codec));
 			}
-			// The viewer must restart from a keyframe once the software encoder takes over.
 			self.hardware = None;
 			self.diagnostics.set(None);
+			self.software = Some(encoder(self.settings, self.bitrate)?);
+			self.diagnostics.set(Some(false));
+			software_force = true;
+		}
+		#[cfg(target_os = "windows")]
+		if self.hardware.is_some() {
+			let encode_hardware = |hardware: &mut crate::video_encode::hardware::Encoder,
+			                       force_keyframe| {
+				hardware.encode_with(width * height * 3 / 2, force_keyframe, |picture| {
+					convert::bgra_to_yuv420(
+						frame,
+						width,
+						height,
+						convert::Chroma::Interleaved,
+						picture,
+					)
+				})
+			};
+			let encoded = encode_hardware(
+				self.hardware.as_mut().expect("hardware encoder"),
+				force_keyframe,
+			);
+			if let Ok((data, keyframe)) = encoded {
+				return Ok((data, keyframe, self.output_codec));
+			}
+			self.hardware = None;
+			self.diagnostics.set(None);
+			if self.output_codec == crate::StreamCodec::Av1 {
+				if !self.provisional {
+					self.codec_state.av1_failed.store(true, Ordering::Release);
+				}
+				self.output_codec = crate::StreamCodec::H264;
+				let config = crate::video_encode::Config {
+					width: self.settings.width,
+					height: self.settings.height,
+					fps: self.settings.fps,
+					bit_rate: self.bitrate,
+					max_bytes: MAX_ENCODED_BYTES,
+					profile: crate::video_encode::Profile::Main,
+				};
+				self.hardware = crate::video_encode::hardware::Encoder::new(config).ok();
+				if let Some(hardware) = self.hardware.as_mut()
+					&& let Ok((data, keyframe)) = encode_hardware(hardware, true)
+				{
+					self.diagnostics.set(Some(true));
+					return Ok((data, keyframe, crate::StreamCodec::H264));
+				}
+				self.hardware = None;
+			}
+			// The viewer must restart from a keyframe once OpenH264 takes over.
 			self.software = Some(encoder(self.settings, self.bitrate)?);
 			self.diagnostics.set(Some(false));
 			software_force = true;
@@ -906,7 +1164,7 @@ impl ScreenEncoder {
 		)?;
 		let (y, chroma) = self.i420.split_at(width * height);
 		let (u, v) = chroma.split_at(width * height / 4);
-		encode_yuv(
+		let (data, keyframe) = encode_yuv(
 			self.software.as_mut().expect("software screen encoder"),
 			&openh264::formats::YUVSlices::new(
 				(y, u, v),
@@ -914,7 +1172,8 @@ impl ScreenEncoder {
 				(width, width / 2, width / 2),
 			),
 			software_force,
-		)
+		)?;
+		Ok((data, keyframe, self.output_codec))
 	}
 }
 
@@ -1258,5 +1517,28 @@ mod tests {
 		i420_to_nv12(&[1, 2, 3, 4, 5, 6, 7, 8], &[9, 10], &[11, 12], &mut nv12).unwrap();
 		assert_eq!(nv12, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 10, 12]);
 		assert!(i420_to_nv12(&[0; 4], &[0; 2], &[0; 2], &mut [0; 8]).is_err());
+	}
+	#[test]
+	fn av1_screen_encoder_requires_request_probe_and_no_prior_failure() {
+		use crate::StreamCodec::{Av1, H264};
+
+		assert!(av1_encoder_allowed(Av1, Av1, true, false));
+		assert!(!av1_encoder_allowed(H264, Av1, true, false));
+		assert!(!av1_encoder_allowed(Av1, H264, true, false));
+		assert!(!av1_encoder_allowed(Av1, Av1, false, false));
+		assert!(!av1_encoder_allowed(Av1, Av1, true, true));
+	}
+
+	#[test]
+	fn screen_frames_keep_the_codec_of_the_encoder_output() {
+		let av1 = encoded_screen_frame(vec![1], crate::StreamCodec::Av1, 90, true);
+		assert_eq!(av1.codec, crate::StreamCodec::Av1);
+		assert_eq!(av1.data.as_slice(), &[1]);
+		assert!(av1.keyframe);
+
+		let fallback = encoded_screen_frame(vec![2], crate::StreamCodec::H264, 180, true);
+		assert_eq!(fallback.codec, crate::StreamCodec::H264);
+		assert_eq!(fallback.data.as_slice(), &[2]);
+		assert!(fallback.keyframe);
 	}
 }

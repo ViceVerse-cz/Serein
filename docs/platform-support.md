@@ -472,6 +472,14 @@ Native packages declare the PipeWire and Base runtime plugins; hardware codec av
 still depends on distribution packaging and drivers. The software fallback reuses bundled
 OpenH264. Flatpak needs compatible plugins/GPU access inside its runtime; no extra sandbox
 permission or host socket access is added. Native Linux validation remains pending.
+AV1 is an explicit Linux Go Live opt-in at share start: set `SEREIN_STREAM_CODEC=av1`.
+Without it, only H.264 is offered and the AV1 probe is skipped. With opt-in, AV1 is
+offered only if a bounded runtime probe successfully encodes through `vaav1enc` from
+the `va` plugin (`gst-plugin-va`, commonly packaged with GStreamer Bad) and parses via
+`av1parse` (`gst-plugins-bad`) on the available GPU; installed elements alone are not
+enough. If the probe fails, H.264 remains the fallback. H.265 sending is unsupported.
+The AV1 wire format is still being verified against other clients; real AMD VA-API
+encoding and official Discord viewer playback remain unverified.
 
 Niri portal capture normalizes frame timestamps at arrival before frame-rate filtering,
 including on Niri 26.04 where presentation timestamps remain constant. This preserves
@@ -506,6 +514,20 @@ exclude-Serein capture on build 20348+ (Windows 11 / Server 2022), and per-appli
 captures on older Windows 10 builds. Both exclude Serein's playback. Sharing a window captures
 only that window's application, as Discord does; sharing a screen captures other applications. There is no whole-output fallback. Hardware
 exclusion and receiving sound in an official client remain unverified.
+
+## Windows screen sharing
+
+Windows Go Live AV1 is an explicit `SEREIN_STREAM_CODEC=av1` opt-in. Only then does Serein
+probe the hardware Media Foundation MFT selected for `MFVideoFormat_AV1`, encoding a synthetic
+320×240 NV12 keyframe before AV1 is offered. Each MFT event wait is capped at 250 ms and the
+probe's encoded sample at 256 KiB. Without opt-in, the AV1 probe is skipped and only H.264 is
+offered. The existing Media Foundation path is reused instead of adding a separate FFmpeg/AMF
+native dependency; a failed probe or encode falls back through Media Foundation H.264 to bundled
+OpenH264.
+
+Only synthetic AV1 structure/output validation is available on this macOS implementation host.
+Actual AV1 encoding on AMD Windows hardware, VCN4 coded-size padding behavior, and playback in
+official Discord viewers remain unverified.
 
 ## High-resolution video attachments
 
