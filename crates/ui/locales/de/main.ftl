@@ -1157,7 +1157,13 @@ extensions-ui-toolbar-search-themes = Suchthemen
 extensions-ui-toolbar-working-on-your-last-action = Arbeite an deiner letzten Aktion
 # Context: permissions
 # Context: web requests
-extensions-ui-web-response-did-not-fit = Die Webantwort konnte nicht zugestellt werden: Die Eingabe der Aktion und die gespeicherten Daten passen nicht mehr in 256 KiB.
+extensions-ui-web-response-did-not-fit = Die Webantwort konnte nicht zugestellt werden: Die Eingabe der Aktion, die gespeicherten Daten und die Antwort passen zusammen nicht mehr in 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Ergebnis verworfen, weil sich Unterhaltung, Entwurf oder Zugriff geändert haben.
+# Context: web requests
+extensions-ui-web-requests-busy = Zu viele Webanfragen warten. Versuchen Sie es gleich noch einmal.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Ergebnis verworfen, weil die Nachricht gelöscht wurde.
 
 ## crates/ui/src/fonts.rs
 # Context: show

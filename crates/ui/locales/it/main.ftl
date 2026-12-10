@@ -1153,7 +1153,13 @@ extensions-ui-toolbar-search-themes = Cerca temi
 extensions-ui-toolbar-working-on-your-last-action = Sto lavorando alla tua ultima azione
 # Context: permissions
 # Context: web requests
-extensions-ui-web-response-did-not-fit = Impossibile consegnare la risposta web: l'input dell'azione e i dati salvati non rientrano più in 256 KiB.
+extensions-ui-web-response-did-not-fit = Impossibile consegnare la risposta web: l'input dell'azione, i dati salvati e la risposta non rientrano più insieme in 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Risultato scartato perché la conversazione, la bozza o l'accesso sono cambiati.
+# Context: web requests
+extensions-ui-web-requests-busy = Troppe richieste web in attesa. Riprova tra un momento.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Risultato scartato perché il messaggio è stato eliminato.
 
 ## crates/ui/src/fonts.rs
 # Context: show

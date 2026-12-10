@@ -1157,7 +1157,13 @@ extensions-ui-toolbar-search-themes = Thèmes de recherche
 extensions-ui-toolbar-working-on-your-last-action = Travailler sur votre dernière action
 # Context: permissions
 # Context: web requests
-extensions-ui-web-response-did-not-fit = La réponse web n'a pas pu être transmise : l'entrée de l'action et les données enregistrées ne tiennent plus dans 256 Kio.
+extensions-ui-web-response-did-not-fit = La réponse web n'a pas pu être transmise : l'entrée de l'action, les données enregistrées et la réponse ne tiennent plus ensemble dans 256 Kio.
+# Context: web requests
+extensions-ui-result-discarded-access = Résultat ignoré, car la conversation, le brouillon ou l'accès a changé.
+# Context: web requests
+extensions-ui-web-requests-busy = Trop de requêtes web sont en attente. Réessayez dans un instant.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Résultat ignoré, car le message a été supprimé.
 
 ## crates/ui/src/fonts.rs
 # Context: show
