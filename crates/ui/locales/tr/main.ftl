@@ -253,10 +253,26 @@ account-menu-label-4-hours = 4 saat
 account-menu-label-don-t-clear = Temizleme
 # Context: label
 account-menu-label-today = Bugün
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Rahatsız etmeyin sona erdi
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1 Saat İçin
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15 Dakika İçin
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24 Saat İçin
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3 Gün İçin
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8 Saat İçin
+# Context: presence_menu
+account-menu-presence-duration-forever = Sonsuza Kadar
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Çevrimdışı görüneceksiniz
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Masaüstü bildirimleri almayacaksınız
+# Context: presence_menu
+account-menu-presence-until = { $time } saatine kadar
 # Context: account_status_row
 account-menu-status-invisible = Görünmez
 

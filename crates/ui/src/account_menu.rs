@@ -105,6 +105,53 @@ impl ClearAfter {
 	}
 }
 
+/// Discord's Do Not Disturb durations in milliseconds; `None` keeps it until changed.
+const DND_DURATIONS: [(&str, Option<u64>); 6] = [
+	(
+		"account-menu-presence-duration-15-minutes",
+		Some(15 * 60_000),
+	),
+	("account-menu-presence-duration-1-hour", Some(60 * 60_000)),
+	(
+		"account-menu-presence-duration-8-hours",
+		Some(8 * 60 * 60_000),
+	),
+	(
+		"account-menu-presence-duration-24-hours",
+		Some(24 * 60 * 60_000),
+	),
+	(
+		"account-menu-presence-duration-3-days",
+		Some(3 * 24 * 60 * 60_000),
+	),
+	("account-menu-presence-duration-forever", None),
+];
+
+fn unix_now_ms() -> u64 {
+	u64::try_from(crate::local_time::now().unix_timestamp_nanos() / 1_000_000).unwrap_or_default()
+}
+
+/// When a timed status ends, for the line under its row. Only today and tomorrow are named:
+/// a bare clock time two or more days out would read as today.
+fn status_until(expires_ms: u64) -> Option<String> {
+	let at = crate::local_time::local(
+		time::OffsetDateTime::from_unix_timestamp(i64::try_from(expires_ms / 1000).ok()?).ok()?,
+	);
+	let clock = crate::local_time::clock(at);
+	let when = match (at.date() - crate::local_time::now().date()).whole_days() {
+		0 => clock,
+		1 => format!(
+			"{} {clock}",
+			crate::i18n::translate("account-menu-clears-at-tomorrow")
+		),
+		_ => return None,
+	};
+	Some(crate::i18n::translate_args(
+		"account-menu-presence-until",
+		&[("time", &when)],
+	))
+}
+
 impl AccountMenu {
 	/// Fixture-only: show the popout on the first frame of a demo capture.
 	#[cfg(any(test, feature = "demo"))]
@@ -133,6 +180,7 @@ impl MessagingUi {
 		}
 		self.own_presence_expires = presence.expires_at_ms;
 		self.own_presence.expires_at_ms = presence.expires_at_ms;
+		self.own_presence.status_expires_at_ms = presence.status_expires_at_ms;
 		self.own_presence.status = presence.status;
 		self.own_presence.custom_status = presence.custom_status;
 	}
@@ -638,12 +686,24 @@ impl MessagingUi {
 		ui.set_width(260.0_f32.min(ui.ctx().content_rect().width() - 48.0));
 		for status in PresenceStatus::ALL {
 			let label = crate::i18n::translate_if_key(presence_status_key(status));
-			let description = crate::i18n::translate_if_key(match status {
-				PresenceStatus::DoNotDisturb => {
-					"account-menu-presence-menu-you-will-not-receive-desktop-notifications"
-				}
-				PresenceStatus::Invisible => "account-menu-presence-menu-you-will-appear-offline",
-				_ => "",
+			let until =
+				if status == PresenceStatus::DoNotDisturb && self.own_presence.status == status {
+					self.own_presence
+						.status_expires_at_ms
+						.and_then(status_until)
+				} else {
+					None
+				};
+			let description = until.unwrap_or_else(|| {
+				crate::i18n::translate_if_key(match status {
+					PresenceStatus::DoNotDisturb => {
+						"account-menu-presence-menu-you-will-not-receive-desktop-notifications"
+					}
+					PresenceStatus::Invisible => {
+						"account-menu-presence-menu-you-will-appear-offline"
+					}
+					_ => "",
+				})
 			});
 			let height = if description.is_empty() { 40.0 } else { 62.0 };
 			let response = ui.add_sized(
@@ -685,15 +745,50 @@ impl MessagingUi {
 					.galley(egui::pos2(x, y + 22.0), galley, colors.muted);
 			}
 			if response.clicked() {
-				if self.own_presence.status != status {
-					self.own_presence.status = status;
-					self.own_presence_changed = true;
-				}
+				self.choose_status(status, None);
 				ui.close();
+			}
+			if status == PresenceStatus::DoNotDisturb {
+				let mut picked = None;
+				egui::containers::menu::SubMenu::new().show(ui, &response, |ui| {
+					ui.set_width(180.0);
+					for (key, duration) in DND_DURATIONS {
+						let row = ui.add_sized(
+							[ui.available_width(), 36.0],
+							egui::Button::new(())
+								.left_text(
+									design::medium(ui, crate::i18n::translate(key), 14.0)
+										.color(colors.text_strong),
+								)
+								.frame_when_inactive(false)
+								.corner_radius(6),
+						);
+						if row.clicked() {
+							picked = Some(duration);
+						}
+					}
+				});
+				if let Some(duration) = picked {
+					self.choose_status(status, duration);
+					ui.close();
+				}
 			}
 			if status == PresenceStatus::Online {
 				ui.separator();
 			}
+		}
+	}
+
+	/// Picks a status. Only a timed Do Not Disturb keeps an expiry, after which the host
+	/// returns the status to Online; every other choice clears it.
+	fn choose_status(&mut self, status: PresenceStatus, duration_ms: Option<u64>) {
+		let expires = duration_ms
+			.filter(|_| status == PresenceStatus::DoNotDisturb)
+			.map(|duration| unix_now_ms().saturating_add(duration));
+		if self.own_presence.status != status || self.own_presence.status_expires_at_ms != expires {
+			self.own_presence.status = status;
+			self.own_presence.status_expires_at_ms = expires;
+			self.own_presence_changed = true;
 		}
 	}
 
@@ -933,6 +1028,7 @@ impl MessagingUi {
 			status: self.own_presence.status,
 			custom_status: draft.clone(),
 			expires_at_ms: None,
+			status_expires_at_ms: None,
 		}
 		.valid();
 		let changed = draft != self.own_presence.custom_status
@@ -1281,6 +1377,62 @@ mod tests {
 					locate(&text, "Invisible"),
 				);
 				assert_eq!(view.own_presence.status, PresenceStatus::Invisible);
+				assert!(std::mem::take(&mut view.own_presence_changed));
+				view.account_menu.open = true;
+				for _ in 0..3 {
+					frame(&ctx, &mut view, &mut state, size, vec![]);
+				}
+				// Hovering Do Not Disturb offers durations; one sets a timed status.
+				let text = frame(&ctx, &mut view, &mut state, size, vec![]);
+				click(
+					&ctx,
+					&mut view,
+					&mut state,
+					size,
+					locate(&text, "Invisible"),
+				);
+				for _ in 0..3 {
+					frame(&ctx, &mut view, &mut state, size, vec![]);
+				}
+				let text = frame(&ctx, &mut view, &mut state, size, vec![]);
+				let hover = vec![Event::PointerMoved(locate(&text, "Do Not Disturb"))];
+				for _ in 0..3 {
+					frame(&ctx, &mut view, &mut state, size, hover.clone());
+				}
+				let text = frame(&ctx, &mut view, &mut state, size, hover);
+				let before = unix_now_ms();
+				click(
+					&ctx,
+					&mut view,
+					&mut state,
+					size,
+					locate(&text, "For 1 Hour"),
+				);
+				let after = unix_now_ms();
+				assert_eq!(view.own_presence.status, PresenceStatus::DoNotDisturb);
+				let expires = view.own_presence.status_expires_at_ms.unwrap();
+				assert!((before + 3_600_000..=after + 3_600_000).contains(&expires));
+				assert!(std::mem::take(&mut view.own_presence_changed));
+				// Any other status drops the expiry.
+				view.account_menu.open = true;
+				for _ in 0..3 {
+					frame(&ctx, &mut view, &mut state, size, vec![]);
+				}
+				let text = frame(&ctx, &mut view, &mut state, size, vec![]);
+				click(
+					&ctx,
+					&mut view,
+					&mut state,
+					size,
+					locate(&text, "Do Not Disturb"),
+				);
+				for _ in 0..3 {
+					frame(&ctx, &mut view, &mut state, size, vec![]);
+				}
+				let text = frame(&ctx, &mut view, &mut state, size, vec![]);
+				click(&ctx, &mut view, &mut state, size, locate(&text, "Online"));
+				assert_eq!(view.own_presence.status, PresenceStatus::Online);
+				assert_eq!(view.own_presence.status_expires_at_ms, None);
 				assert!(std::mem::take(&mut view.own_presence_changed));
 				view.account_menu.open = true;
 				for _ in 0..3 {

@@ -252,10 +252,26 @@ account-menu-label-4-hours = 4시간
 account-menu-label-don-t-clear = 지우지 않음
 # Context: label
 account-menu-label-today = 오늘
+# Context: expire_own_status
+account-menu-presence-dnd-ended = 다른 용무 중이 종료되었습니다
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1시간 동안
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15분 동안
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24시간 동안
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3일 동안
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8시간 동안
+# Context: presence_menu
+account-menu-presence-duration-forever = 무기한
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = 오프라인으로 표시됩니다
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = 데스크톱 알림을 받지 않습니다
+# Context: presence_menu
+account-menu-presence-until = { $time }까지
 # Context: account_status_row
 account-menu-status-invisible = 오프라인으로 표시
 

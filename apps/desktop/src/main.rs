@@ -3730,7 +3730,30 @@ impl Desktop {
 		}
 	}
 	/// A status with a "Clear after" deadline clears itself, then republishes like any edit.
+	/// A timed Do Not Disturb returns to Online the same way.
 	fn expire_own_status(&mut self, ctx: &egui::Context) {
+		let now = std::time::SystemTime::now()
+			.duration_since(std::time::UNIX_EPOCH)
+			.unwrap_or_default()
+			.as_millis()
+			.min(u128::from(u64::MAX)) as u64;
+		if let Some(expires) = self.messaging.own_presence.status_expires_at_ms {
+			if now < expires {
+				ctx.request_repaint_after(std::time::Duration::from_millis(
+					(expires - now).min(60_000),
+				));
+			} else {
+				self.messaging.own_presence_changed = true;
+				if self.messaging.own_presence.expire_status(now)
+					== Some(model::PresenceStatus::DoNotDisturb)
+				{
+					self.messaging.toasts.push(
+						ui::design::Level::Info,
+						ui::i18n::translate("account-menu-presence-dnd-ended"),
+					);
+				}
+			}
+		}
 		let Some(expires) = self.messaging.own_presence_expires else {
 			return;
 		};
@@ -3738,11 +3761,6 @@ impl Desktop {
 			self.messaging.own_presence_expires = None;
 			return;
 		}
-		let now = std::time::SystemTime::now()
-			.duration_since(std::time::UNIX_EPOCH)
-			.unwrap_or_default()
-			.as_millis()
-			.min(u128::from(u64::MAX)) as u64;
 		if now < expires {
 			// Wake once at the deadline; egui otherwise sleeps through it on an idle window.
 			ctx.request_repaint_after(std::time::Duration::from_millis(
