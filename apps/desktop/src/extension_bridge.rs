@@ -45,6 +45,8 @@ struct Transition {
 	duration: Duration,
 }
 
+/// Most deletions remembered while web requests are due.
+const MAX_DELETED_MESSAGES: usize = 1024;
 const TRANSITION_REPAINT_MS: u64 = 33;
 
 fn blend_theme(from: &extensions::Theme, to: &extensions::Theme, t: f64) -> extensions::Theme {
@@ -229,6 +231,9 @@ pub struct Bridge {
 	fetches: crate::plugin_fetch::Fetcher<(Invocation, ExtensionContext, Option<u64>)>,
 	/// Pending jobs that were running when access changed: their output may not start requests.
 	access_stale: std::collections::BTreeSet<u64>,
+	/// Messages deleted while requests were due, newest last, as (channel, message). Search can
+	/// choose a message outside the open conversation, whose timeline never records its deletion.
+	deleted_messages: std::collections::VecDeque<(model::Id, model::Id)>,
 	/// Pending jobs a plugin settings page started, with the page load they answer.
 	settings_jobs: BTreeMap<u64, u64>,
 }
@@ -343,6 +348,33 @@ impl Bridge {
 		}
 	}
 	/// Permission changes retire copied app data and proposals before any further delivery.
+	/// Notes deleted messages in any channel, so a response to an action on one is dropped.
+	pub fn messages_deleted(&mut self, channel: model::Id, ids: &[model::Id]) {
+		// Only requests still due can deliver to a deleted message.
+		if self.fetches.is_idle() {
+			self.deleted_messages.clear();
+			return;
+		}
+		for &id in ids {
+			self.deleted_messages.push_back((channel, id));
+		}
+		// Requests end within 20 seconds; this keeps far more deletions than arrive meanwhile.
+		while self.deleted_messages.len() > MAX_DELETED_MESSAGES {
+			self.deleted_messages.pop_front();
+		}
+	}
+	/// Whether the message `input` ran on was deleted while its requests were due.
+	fn chosen_message_deleted(&self, input: &Invocation) -> bool {
+		input
+			.selected_message_ref
+			.as_ref()
+			.is_some_and(|reference| {
+				self.deleted_messages.iter().any(|(channel, id)| {
+					reference.channel_id == channel.to_string()
+						&& reference.message_id == id.to_string()
+				})
+			})
+	}
 	pub fn access_changed(&mut self, messaging: &mut ui::MessagingUi) {
 		self.app_context_changed = true;
 		// A waiting web response holds text or app data copied under the old access.
@@ -840,17 +872,21 @@ impl Bridge {
 			match outcome {
 				Err(error) if error == crate::extensions::RESPONSE_DID_NOT_FIT => {
 					// Only this response is lost; the plugin keeps working.
+					let message = ui::i18n::translate("extensions-ui-web-response-did-not-fit");
+					// A response to an earlier settings page load leaves the current page alone.
 					if pending
 						.as_ref()
 						.and_then(|pending| pending.invocation.as_ref())
 						.is_some_and(|(id, invocation, _)| {
-							messaging.extensions.awaits_result(id, &invocation.action)
+							from_settings.is_none_or(|load| {
+								messaging.extensions.settings_load(id) == Some(load)
+							}) && messaging.extensions.awaits_result(id, &invocation.action)
 						}) {
-						messaging.extensions.report_error(error);
+						messaging.extensions.report_error(message);
 					} else {
 						messaging
 							.extensions
-							.notify(ui::design::Level::Warning, error);
+							.notify(ui::design::Level::Warning, message);
 					}
 				}
 				Err(error) => {
@@ -1067,7 +1103,7 @@ impl Bridge {
 						);
 					}
 				}
-				Ok(Event::Invoked { id, output })
+				Ok(Event::Invoked { id, output, .. })
 					if pending
 						.as_ref()
 						.is_some_and(|pending| pending.tick.as_deref() == Some(id.as_str())) =>
@@ -1105,7 +1141,11 @@ impl Bridge {
 						}
 					}
 				}
-				Ok(Event::Invoked { id, mut output }) => {
+				Ok(Event::Invoked {
+					id,
+					mut output,
+					omitted,
+				}) => {
 					// A run that began under the old access never sends what it copied.
 					if access_stale && !output.fetches.is_empty() {
 						if messaging.extensions.awaits_plugin(&id) {
@@ -1116,12 +1156,14 @@ impl Bridge {
 						}
 						continue;
 					}
-					if let Some((requested, invocation, context)) =
+					if let Some((requested, mut invocation, context)) =
 						pending.and_then(|p| p.invocation)
 						&& requested == id
 						&& !self.disabled.contains(&id)
 						&& self.installed.iter().any(|e| e.manifest.id == id)
 					{
+						// A response's run gets the input this run actually received.
+						omitted.apply(&mut invocation);
 						if context.is_current(state)
 							&& crate::extension_events::available(state)
 							&& alternative_origin_current(state, &invocation)
@@ -1586,7 +1628,8 @@ impl Bridge {
 				|| !context.is_current(state)
 				|| invocation.app.is_some() && !crate::extension_app::available(state)
 				|| invocation.selected_message_ref.is_some()
-					&& !chosen_message_current(state, &invocation)
+					&& (!chosen_message_current(state, &invocation)
+						|| self.chosen_message_deleted(&invocation))
 				// A settings page shows a response only while the same load still waits for it.
 				|| from_settings.is_some()
 					&& messaging
@@ -2212,7 +2255,7 @@ impl Bridge {
 			let repaint = ctx.clone();
 			let admitted = self.fetches.start(
 				id,
-				&invocation.action,
+				&fetch_group(&invocation.action, from_settings),
 				&installed.manifest.network_hosts,
 				fetches,
 				|| (invocation.clone(), context.clone(), from_settings),
@@ -2335,7 +2378,10 @@ impl Bridge {
 			output.panel.is_empty() && output.effects.is_empty() && output.replacement.is_none();
 		// A waiting result or settings page gets the response's result, unless the result is
 		// empty while more responses are due, or changed things in place: then its window closes.
-		let more_coming = awaited && self.fetches.owes(id, &invocation.action);
+		let more_coming = awaited
+			&& self
+				.fetches
+				.owes(id, &fetch_group(&invocation.action, from_settings));
 		if awaited && empty && in_place && !more_coming {
 			messaging.extensions.close_result(id, &invocation.action);
 		}
@@ -2448,9 +2494,17 @@ fn shown_signature(event: &MessageEvent) -> Option<(model::Id, u64)> {
 	))
 }
 
-/// Discards late results if their triggering message changed, was deleted or left scope.
-/// The message a message action ran on has not been deleted meanwhile. Actions also run from
-/// search results in other channels and on excerpts, so only a known deletion rejects one;
+/// The group a request's waiting window or page counts it in: the asking action, plus the
+/// settings page load, so an earlier load's request never keeps a newer load waiting.
+fn fetch_group(action: &str, settings_load: Option<u64>) -> String {
+	match settings_load {
+		Some(load) => format!("{action}#{load}"),
+		None => action.to_owned(),
+	}
+}
+
+/// The message a message action ran on has not been deleted in the open conversation
+/// meanwhile. Deletions elsewhere are checked by `Bridge::chosen_message_deleted`;
 /// alternatives are checked again against the loaded message before they apply.
 fn chosen_message_current(state: &State, input: &Invocation) -> bool {
 	input
@@ -2460,6 +2514,7 @@ fn chosen_message_current(state: &State, input: &Invocation) -> bool {
 		.is_some_and(|id| !state.timeline.is_deleted(model::Id(id)))
 }
 
+/// Discards late results if their triggering message changed, was deleted or left scope.
 fn alternative_origin_current(state: &State, input: &Invocation) -> bool {
 	let matches = || {
 		if let Some(event) = &input.message_event {
@@ -3600,5 +3655,31 @@ mod tests {
 		assert!(bridge.source_for(&id, &"a".repeat(64), true).is_none());
 		assert!(bridge.source_for(&id, &"b".repeat(64), false).is_none());
 		assert!(bridge.source_for(&id, &"d".repeat(64), true).is_none());
+	}
+
+	#[test]
+	fn responses_to_deleted_chosen_messages_are_known_in_any_channel() {
+		let mut bridge = Bridge::default();
+		let input = Invocation {
+			selected_message_ref: Some(Box::new(extensions::SelectedMessageRef {
+				channel_id: "7".into(),
+				message_id: "9".into(),
+				author_id: "1".into(),
+				guild_id: None,
+			})),
+			..Default::default()
+		};
+		// With nothing due, deletions are not kept.
+		bridge.messages_deleted(model::Id(7), &[model::Id(9)]);
+		assert!(!bridge.chosen_message_deleted(&input));
+		bridge
+			.deleted_messages
+			.push_back((model::Id(7), model::Id(9)));
+		assert!(bridge.chosen_message_deleted(&input));
+		bridge.deleted_messages.clear();
+		bridge
+			.deleted_messages
+			.push_back((model::Id(8), model::Id(9)));
+		assert!(!bridge.chosen_message_deleted(&input));
 	}
 }

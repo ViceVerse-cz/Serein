@@ -1155,6 +1155,9 @@ extensions-ui-toolbar-search-extensions = Rechercher des extensions
 extensions-ui-toolbar-search-themes = Thèmes de recherche
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Travailler sur votre dernière action
+# Context: permissions
+# Context: web requests
+extensions-ui-web-response-did-not-fit = La réponse web n'a pas pu être transmise : l'entrée de l'action et les données enregistrées ne tiennent plus dans 256 Kio.
 
 ## crates/ui/src/fonts.rs
 # Context: show

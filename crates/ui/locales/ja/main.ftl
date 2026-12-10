@@ -1095,6 +1095,9 @@ extensions-ui-toolbar-search-extensions = 検索拡張機能
 extensions-ui-toolbar-search-themes = テーマを検索する
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = 最後のアクションに取り組んでいます
+# Context: permissions
+# Context: web requests
+extensions-ui-web-response-did-not-fit = ウェブの応答を渡せませんでした。操作の入力と保存データが 256 KiB に収まらなくなりました。
 
 ## crates/ui/src/fonts.rs
 # Context: show

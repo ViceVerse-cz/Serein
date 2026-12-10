@@ -1123,6 +1123,9 @@ extensions-ui-toolbar-search-extensions = 확장 기능 검색
 extensions-ui-toolbar-search-themes = 테마 검색
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = 마지막 작업 처리 중
+# Context: permissions
+# Context: web requests
+extensions-ui-web-response-did-not-fit = 웹 응답을 전달할 수 없습니다. 작업 입력과 저장된 데이터가 더 이상 256 KiB 안에 들어가지 않습니다.
 
 ## crates/ui/src/fonts.rs
 # Context: show

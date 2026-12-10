@@ -1152,6 +1152,9 @@ extensions-ui-toolbar-search-extensions = Uzantıları ara
 extensions-ui-toolbar-search-themes = Temaları arayın
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Son eyleminiz üzerinde çalışıyorum
+# Context: permissions
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Web yanıtı iletilemedi: Eylemin girdisi ve kayıtlı veriler artık 256 KiB'a sığmıyor.
 
 ## crates/ui/src/fonts.rs
 # Context: show

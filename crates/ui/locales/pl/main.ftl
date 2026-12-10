@@ -1111,6 +1111,9 @@ extensions-ui-toolbar-search-extensions = Szukaj rozszerzeń
 extensions-ui-toolbar-search-themes = Wyszukaj motywy
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Trwa wykonywanie ostatniego polecenia
+# Context: permissions
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Nie udało się dostarczyć odpowiedzi z sieci: dane wejściowe akcji i zapisane dane nie mieszczą się już w 256 KiB.
 
 ## crates/ui/src/fonts.rs
 # Context: show
