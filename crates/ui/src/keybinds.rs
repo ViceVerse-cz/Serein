@@ -359,7 +359,16 @@ fn capture(ui: &mut egui::Ui, bindings: &mut Keybinds, capturing: &mut Option<Ca
 	} else if let Some(chord) = captured {
 		let (ignore_builtin, ignore_custom) = match target {
 			CaptureTarget::BuiltIn(action) => (Some(action), None),
-			CaptureTarget::Custom(index) => (None, Some(index)),
+			// A custom row may repeat its own action's in-app default, which is how a user adds
+			// a global bind on the same keys.
+			CaptureTarget::Custom(index) => (
+				bindings
+					.custom
+					.get(index)
+					.map(|binding| binding.action)
+					.filter(|action| action.is_global() && !bindings.builtin_is_global(*action)),
+				Some(index),
+			),
 		};
 		if let Some(other) = bindings.conflict(&chord, ignore_builtin, ignore_custom) {
 			let now = ui.input(|input| input.time);
@@ -429,7 +438,7 @@ fn row(
 			egui::Layout::left_to_right(egui::Align::Center),
 			|ui| {
 				ui.label(action.label());
-				if action.is_global() && bindings.global_enabled {
+				if bindings.builtin_is_global(action) && bindings.global_enabled {
 					ui.label(
 						RichText::new(crate::i18n::translate("keybinds-row-global"))
 							.size(10.0)
@@ -1180,6 +1189,40 @@ mod tests {
 
 		assert_eq!(capturing, None);
 		assert_eq!(bindings.chord(KeybindAction::ToggleDeafen), &deafen_before);
+
+		// Only a Toggle Mute row may repeat the in-app default, to add a global bind beside it.
+		bindings.custom = [
+			KeybindAction::ToggleDeafen,
+			KeybindAction::Bold,
+			KeybindAction::ToggleMute,
+		]
+		.map(|action| CustomBinding {
+			action,
+			chord: KeyChord::new("", 0),
+		})
+		.to_vec();
+		for index in 0..bindings.custom.len() {
+			let mut capturing = Some(CaptureTarget::Custom(index));
+			capture_frame(
+				&egui::Context::default(),
+				vec![Event::Key {
+					key: Key::M,
+					physical_key: None,
+					pressed: true,
+					repeat: false,
+					modifiers: egui_modifiers(mute_chord.modifiers),
+				}],
+				&mut bindings,
+				&mut capturing,
+			);
+			assert_eq!(capturing, None);
+		}
+		let recorded: Vec<bool> = bindings
+			.custom
+			.iter()
+			.map(|binding| binding.chord == mute_chord)
+			.collect();
+		assert_eq!(recorded, [false, false, true]);
 	}
 
 	fn press(button: egui::PointerButton) -> Event {

@@ -251,7 +251,7 @@ impl Hotkeys {
 				})
 				.flat_map(|action| {
 					keybinds
-						.chords(action)
+						.global_chords(action)
 						.cloned()
 						.map(move |chord| (action, chord))
 				})
