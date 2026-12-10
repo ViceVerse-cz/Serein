@@ -106,7 +106,7 @@ use std::{
 	os::fd::AsRawFd,
 	sync::{
 		Arc, Mutex,
-		atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+		atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering},
 	},
 	time::{Duration, Instant},
 };
@@ -272,12 +272,57 @@ pub(super) fn x11_source(
 	Ok(source)
 }
 
+pub(super) struct Codes {
+	pub(super) codec: Arc<AtomicU8>,
+	pub(super) av1_failed: Arc<AtomicBool>,
+}
+fn negotiated_codec(codes: &Codes) -> crate::StreamCodec {
+	if codes.codec.load(Ordering::Acquire) == crate::StreamCodec::Av1.payload() {
+		crate::StreamCodec::Av1
+	} else {
+		crate::StreamCodec::H264
+	}
+}
+
+fn disable_av1(
+	codes: &Codes,
+	disabled: &mut bool,
+	gpu: Gpu,
+	copy_first: bool,
+	modes: &mut [Mode; 8],
+	mode_index: &mut usize,
+) {
+	*disabled = true;
+	codes.av1_failed.store(true, Ordering::Release);
+	*modes = Mode::order(gpu, copy_first, false, true);
+	*mode_index = 0;
+}
+fn disable_av1_after_last_mode(
+	mode: Mode,
+	codes: &Codes,
+	disabled: &mut bool,
+	gpu: Gpu,
+	copy_first: bool,
+	modes: &mut [Mode; 8],
+	mode_index: &mut usize,
+) {
+	if mode.codec() == crate::StreamCodec::Av1
+		&& !modes
+			.get(*mode_index)
+			.is_some_and(|next| next.codec() == crate::StreamCodec::Av1)
+	{
+		disable_av1(codes, disabled, gpu, copy_first, modes, mode_index);
+	}
+}
+
 #[allow(clippy::too_many_arguments)] // The existing worker's bounded media outputs.
 pub(super) fn run(
 	settings: Settings,
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
 	keyframe: Arc<AtomicBool>,
+	codes: Codes,
+	probe_result: Option<tokio::sync::oneshot::Sender<bool>>,
 	bitrate: Arc<AtomicU32>,
 	send: tokio::sync::mpsc::Sender<EncodedFrame>,
 	audio_send: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
@@ -304,6 +349,15 @@ pub(super) fn run(
 		return Err("That monitor moved or was disconnected. Pick it again.");
 	}
 	gst::init().map_err(|_| "GStreamer is unavailable")?;
+	let mut av1_disabled = false;
+	let av1_available = if let Some(result) = probe_result {
+		let available = crate::StreamCodec::available_av1_encode() && capture::probe_av1();
+		av1_disabled = !available;
+		let _ = result.send(available);
+		available
+	} else {
+		false
+	};
 	// This runtime belongs to the existing media worker, never the render thread.
 	let runtime = tokio::runtime::Builder::new_current_thread()
 		.enable_all()
@@ -342,11 +396,45 @@ pub(super) fn run(
 					audio_linux::Worker::start(send, stop.clone(), ready.clone(), audio_epoch)
 				})
 				.transpose()?;
+			let gpu = gpu();
+			let copy_first = cosmic_session();
+			let mut ordered_codec = negotiated_codec(&codes);
 			let mut mode_index = 0;
-			let modes = Mode::order(gpu(), cosmic_session());
+			let mut modes = Mode::order(
+				gpu,
+				copy_first,
+				ordered_codec == crate::StreamCodec::Av1 && av1_available && !av1_disabled,
+				av1_disabled,
+			);
 			let mut noted_capture = false;
-			while let Some(&mode) = modes.get(mode_index) {
+			while mode_index < modes.len() {
+				if codes.av1_failed.load(Ordering::Acquire) && !av1_disabled {
+					av1_disabled = true;
+					modes = Mode::order(gpu, copy_first, false, true);
+					mode_index = 0;
+				}
+				let requested_codec = negotiated_codec(&codes);
+				if requested_codec != ordered_codec {
+					ordered_codec = requested_codec;
+					if ordered_codec == crate::StreamCodec::Av1 && av1_disabled {
+						codes.av1_failed.store(true, Ordering::Release);
+					}
+					modes = Mode::order(
+						gpu,
+						copy_first,
+						ordered_codec == crate::StreamCodec::Av1 && av1_available && !av1_disabled,
+						av1_disabled,
+					);
+					mode_index = 0;
+					keyframe.store(true, Ordering::Release);
+				}
+				let mode = modes[mode_index];
 				mode_index += 1;
+				if mode.codec() == crate::StreamCodec::Av1
+					&& (!av1_available || av1_disabled || ordered_codec != crate::StreamCodec::Av1)
+				{
+					continue;
+				}
 				if direct && mode.shares_gl_frames() {
 					continue;
 				}
@@ -405,6 +493,15 @@ pub(super) fn run(
 					move || capacity.capacity() > 0,
 				) else {
 					note("mode_unavailable", mode.label());
+					disable_av1_after_last_mode(
+						mode,
+						&codes,
+						&mut av1_disabled,
+						gpu,
+						copy_first,
+						&mut modes,
+						&mut mode_index,
+					);
 					continue;
 				};
 				note("mode", mode.label());
@@ -422,6 +519,7 @@ pub(super) fn run(
 				let mut first_frame = None;
 				let mut visible = true;
 				let mut first_preview = Some(Instant::now());
+				let mut cached_sequence_header = Vec::new();
 				let mut resized: Option<((u32, u32), Instant)> = None;
 				loop {
 					if stop.load(Ordering::Acquire) || send.is_closed() {
@@ -429,6 +527,48 @@ pub(super) fn run(
 					}
 					if portal.as_mut().is_some_and(Portal::is_closed) {
 						return Err("The desktop stopped screen sharing");
+					}
+					if mode.codec() == crate::StreamCodec::Av1
+						&& codes.av1_failed.load(Ordering::Acquire)
+						&& !av1_disabled
+					{
+						disable_av1(
+							&codes,
+							&mut av1_disabled,
+							gpu,
+							copy_first,
+							&mut modes,
+							&mut mode_index,
+						);
+						break;
+					}
+					let requested_codec = negotiated_codec(&codes);
+					if requested_codec != ordered_codec {
+						ordered_codec = requested_codec;
+						if ordered_codec == crate::StreamCodec::Av1 && av1_disabled {
+							codes.av1_failed.store(true, Ordering::Release);
+						}
+						av1_disabled |= codes.av1_failed.load(Ordering::Acquire);
+						modes = Mode::order(
+							gpu,
+							copy_first,
+							ordered_codec == crate::StreamCodec::Av1
+								&& av1_available
+								&& !av1_disabled,
+							av1_disabled,
+						);
+						mode_index = if mode.codec() == requested_codec {
+							modes
+								.iter()
+								.position(|candidate| *candidate == mode)
+								.map_or(0, |index| index + 1)
+						} else {
+							0
+						};
+						keyframe.store(true, Ordering::Release);
+						if mode.codec() != requested_codec {
+							break;
+						}
 					}
 					// Application audio is an extra, not the share itself. If its worker stops,
 					// keep sending video and say so, rather than ending the screen share.
@@ -485,6 +625,15 @@ pub(super) fn run(
 					}
 					if failed {
 						note("mode_failed", mode.label());
+						disable_av1_after_last_mode(
+							mode,
+							&codes,
+							&mut av1_disabled,
+							gpu,
+							copy_first,
+							&mut modes,
+							&mut mode_index,
+						);
 						break;
 					}
 					let target = bitrate
@@ -536,6 +685,15 @@ pub(super) fn run(
 					if first_preview
 						.is_some_and(|start: Instant| start.elapsed() > Duration::from_secs(15))
 					{
+						disable_av1_after_last_mode(
+							mode,
+							&codes,
+							&mut av1_disabled,
+							gpu,
+							copy_first,
+							&mut modes,
+							&mut mode_index,
+						);
 						break;
 					}
 					if !ready.load(Ordering::Acquire) {
@@ -598,6 +756,115 @@ pub(super) fn run(
 								)?;
 								metrics.finish(crate::diagnostics::Stage::Encode, start);
 								encoded
+							} else if mode.codec() == crate::StreamCodec::Av1 {
+								let Some(buffer) = sample.buffer() else {
+									disable_av1(
+										&codes,
+										&mut av1_disabled,
+										gpu,
+										copy_first,
+										&mut modes,
+										&mut mode_index,
+									);
+									break;
+								};
+								if buffer.size() > MAX_ENCODED_BYTES {
+									disable_av1(
+										&codes,
+										&mut av1_disabled,
+										gpu,
+										copy_first,
+										&mut modes,
+										&mut mode_index,
+									);
+									break;
+								}
+								let Ok(map) = buffer.map_readable() else {
+									disable_av1(
+										&codes,
+										&mut av1_disabled,
+										gpu,
+										copy_first,
+										&mut modes,
+										&mut mode_index,
+									);
+									break;
+								};
+								let Some(info) = crate::video_av1::inspect(&map) else {
+									disable_av1(
+										&codes,
+										&mut av1_disabled,
+										gpu,
+										copy_first,
+										&mut modes,
+										&mut mode_index,
+									);
+									break;
+								};
+								let Some((has_sequence, leading_sequence, header, obus)) =
+									av1_sequence_header(&map)
+								else {
+									disable_av1(
+										&codes,
+										&mut av1_disabled,
+										gpu,
+										copy_first,
+										&mut modes,
+										&mut mode_index,
+									);
+									break;
+								};
+								if info.sequence != has_sequence
+									|| (info.keyframe && has_sequence && !leading_sequence)
+								{
+									disable_av1(
+										&codes,
+										&mut av1_disabled,
+										gpu,
+										copy_first,
+										&mut modes,
+										&mut mode_index,
+									);
+									break;
+								}
+								if info.sequence {
+									cached_sequence_header.clear();
+									if let Some(header) = header {
+										cached_sequence_header.extend_from_slice(header);
+									}
+								}
+								let data = if info.keyframe && !info.sequence {
+									let Some(size) = map
+										.len()
+										.checked_add(cached_sequence_header.len())
+										.filter(|size| {
+											!cached_sequence_header.is_empty()
+												&& obus < 256
+												&& *size <= MAX_ENCODED_BYTES
+										})
+									else {
+										disable_av1(
+											&codes,
+											&mut av1_disabled,
+											gpu,
+											copy_first,
+											&mut modes,
+											&mut mode_index,
+										);
+										break;
+									};
+									let mut with_sequence = Vec::with_capacity(size);
+									let insert_at = av1_obu(&map)
+										.filter(|(kind, _)| *kind == 2)
+										.map_or(0, |(_, end)| end);
+									with_sequence.extend_from_slice(&map[..insert_at]);
+									with_sequence.extend_from_slice(&cached_sequence_header);
+									with_sequence.extend_from_slice(&map[insert_at..]);
+									with_sequence
+								} else {
+									map.to_vec()
+								};
+								(data, info.keyframe)
 							} else {
 								let buffer =
 									sample.buffer().ok_or("Screen encoder returned no buffer")?;
@@ -621,6 +888,7 @@ pub(super) fn run(
 							});
 							if !data.is_empty() && (!waiting_keyframe || is_keyframe) {
 								let frame = EncodedFrame {
+									codec: mode.codec(),
 									settings: None,
 									data,
 									keyframe: is_keyframe,
@@ -651,6 +919,15 @@ pub(super) fn run(
 						}
 						// Only startup has a frame deadline: an unchanged desktop can stop producing frames.
 						if waiting_keyframe && started.elapsed() > Duration::from_secs(15) {
+							disable_av1_after_last_mode(
+								mode,
+								&codes,
+								&mut av1_disabled,
+								gpu,
+								copy_first,
+								&mut modes,
+								&mut mode_index,
+							);
 							break;
 						}
 					}
@@ -705,6 +982,61 @@ pub(super) fn run(
 	})
 }
 
+const MAX_AV1_SEQUENCE_HEADER_BYTES: usize = 4 * 1024;
+
+fn av1_obu(data: &[u8]) -> Option<(u8, usize)> {
+	let &header = data.first()?;
+	let kind = (header >> 3) & 15;
+	if header & 0x81 != 0 || kind == 0 {
+		return None;
+	}
+	let header_len = 1 + usize::from(header & 4 != 0);
+	if header & 4 != 0 && data.get(1)? & 31 != 0 {
+		return None;
+	}
+	let (len, size_len) = if header & 2 != 0 {
+		crate::video_av1::leb(data.get(header_len..)?)?
+	} else {
+		(data.len().checked_sub(header_len)?, 0)
+	};
+	let end = header_len.checked_add(size_len)?.checked_add(len)?;
+	data.get(..end)?;
+	Some((kind, end))
+}
+/// Return the last complete sequence-header OBU, if it fits the cache bound, with
+/// whether a header exists, whether it leads, and the unit's OBU count. Inspect has
+/// already validated the temporal unit; this scan retains only the bounded original OBU.
+fn av1_sequence_header(mut data: &[u8]) -> Option<(bool, bool, Option<&[u8]>, usize)> {
+	let mut count = 0;
+	let mut first = true;
+	let mut first_kind = None;
+	let mut found = false;
+	let mut leading = false;
+	let mut cached = None;
+	while !data.is_empty() {
+		count += 1;
+		if count > 256 {
+			return None;
+		}
+		let (kind, end) = av1_obu(data)?;
+		if kind == 5 || (kind == 2 && !first) {
+			return None;
+		}
+		let obu = data.get(..end)?;
+		if kind == 1 {
+			found = true;
+			leading |= first || (count == 2 && first_kind == Some(2));
+			cached = (obu.len() <= MAX_AV1_SEQUENCE_HEADER_BYTES).then_some(obu);
+		}
+		if first {
+			first_kind = Some(kind);
+		}
+		data = data.get(end..)?;
+		first = false;
+	}
+	(count > 0).then_some((found, leading, cached, count))
+}
+
 /// How long a portal stream's new size must hold before the capture is re-fitted to it.
 const RESIZE_SETTLE: Duration = Duration::from_millis(500);
 
@@ -720,6 +1052,44 @@ fn negotiated_size(source: &gst::Element) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn first_av1_mode_failure_preserves_the_second_mode() {
+		let codes = Codes {
+			codec: Arc::new(AtomicU8::new(crate::StreamCodec::Av1.payload())),
+			av1_failed: Arc::new(AtomicBool::new(false)),
+		};
+		let mut disabled = false;
+		let mut modes = Mode::order(Gpu::Va, false, true, false);
+		let mut mode_index = 1;
+		disable_av1_after_last_mode(
+			Mode::Av1Va,
+			&codes,
+			&mut disabled,
+			Gpu::Va,
+			false,
+			&mut modes,
+			&mut mode_index,
+		);
+		assert_eq!(modes[mode_index], Mode::Av1VaCopy);
+		assert!(!disabled);
+		assert!(!codes.av1_failed.load(Ordering::Acquire));
+
+		mode_index = 2;
+		disable_av1_after_last_mode(
+			Mode::Av1VaCopy,
+			&codes,
+			&mut disabled,
+			Gpu::Va,
+			false,
+			&mut modes,
+			&mut mode_index,
+		);
+		assert!(disabled);
+		assert!(codes.av1_failed.load(Ordering::Acquire));
+		assert_eq!(mode_index, 0);
+		assert_eq!(modes[0], Mode::Va);
+	}
 
 	#[test]
 	fn mirrored_monitors_are_listed_once() {

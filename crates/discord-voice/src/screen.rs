@@ -1,4 +1,4 @@
-//! Explicitly selected, memory-only screen capture and H.264 encoding.
+//! Explicitly selected, memory-only screen capture and H.264/opt-in AV1 encoding.
 pub use client_core::screen::{Settings, Source, SourceId};
 #[cfg(target_os = "linux")]
 #[path = "screen/audio_linux.rs"]
@@ -33,7 +33,7 @@ use openh264::{
 use std::borrow::Cow;
 use std::sync::{
 	Arc, Mutex,
-	atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+	atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering},
 	mpsc,
 };
 
@@ -51,6 +51,7 @@ pub struct RawFrame {
 }
 
 pub struct EncodedFrame {
+	pub codec: crate::StreamCodec,
 	pub data: Vec<u8>,
 	pub timestamp: u32,
 	pub keyframe: bool,
@@ -94,6 +95,12 @@ pub struct Video {
 	pub frames: tokio::sync::mpsc::Receiver<EncodedFrame>,
 	pub ready: Arc<AtomicBool>,
 	pub keyframe: Arc<AtomicBool>,
+	/// Payload type of the codec currently negotiated for this outgoing stream.
+	pub codec: Arc<AtomicU8>,
+	/// Set when the active AV1 encoder fails and transport should withdraw AV1.
+	pub av1_failed: Arc<AtomicBool>,
+	/// Initial AV1 capability from the capture worker; absent without opt-in.
+	pub(crate) av1_probe: Option<tokio::sync::oneshot::Receiver<bool>>,
 	/// Transport feedback target in bits per second, bounded by the selected quality.
 	pub bitrate: Arc<AtomicU32>,
 	/// Interleaved 48 kHz stereo system audio, present only when the share requested it.
@@ -257,6 +264,18 @@ impl Worker {
 		if !settings.valid() || !supported() {
 			return Err("Screen sharing is unavailable for these settings or this platform");
 		}
+		#[cfg(target_os = "linux")]
+		let requested_codec =
+			crate::StreamCodec::requested(std::env::var("SEREIN_STREAM_CODEC").ok().as_deref());
+		#[cfg(target_os = "linux")]
+		let (probe_result, av1_probe) = if requested_codec == crate::StreamCodec::Av1 {
+			let (send, receive) = tokio::sync::oneshot::channel();
+			(Some(send), Some(receive))
+		} else {
+			(None, None)
+		};
+		#[cfg(not(target_os = "linux"))]
+		let av1_probe = None;
 		let stop = Arc::new(AtomicBool::new(false));
 		let ready = Arc::new(AtomicBool::new(false));
 		let audio_epoch = Arc::new(AtomicU64::new(0));
@@ -286,6 +305,13 @@ impl Worker {
 		};
 		let (worker_stop, worker_ready, worker_keyframe) =
 			(stop.clone(), ready.clone(), keyframe.clone());
+		let codec = Arc::new(AtomicU8::new(crate::StreamCodec::H264.payload()));
+		let av1_failed = Arc::new(AtomicBool::new(false));
+		#[cfg(target_os = "linux")]
+		let worker_codes = linux::Codes {
+			codec: codec.clone(),
+			av1_failed: av1_failed.clone(),
+		};
 		#[cfg(target_os = "windows")]
 		let (updates, worker_updates) = mpsc::sync_channel(1);
 		let teardown = crate::teardown::Thread::start();
@@ -303,6 +329,8 @@ impl Worker {
 					worker_stop,
 					worker_ready,
 					worker_keyframe,
+					worker_codes,
+					probe_result,
 					worker_bitrate,
 					send,
 					audio_send,
@@ -363,6 +391,9 @@ impl Worker {
 				frames,
 				ready,
 				keyframe,
+				codec,
+				av1_probe,
+				av1_failed,
 				bitrate,
 				audio,
 				audio_epoch,
@@ -744,6 +775,7 @@ fn encode_loop(
 		}
 		let frame = EncodedFrame {
 			data,
+			codec: crate::StreamCodec::H264,
 			// A slow encode delays delivery without changing the picture's media timestamp.
 			timestamp: (now.duration_since(origin).as_micros() * 90 / 1000) as u32,
 			keyframe: is_keyframe,
