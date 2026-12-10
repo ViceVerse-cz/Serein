@@ -136,6 +136,7 @@ fn test_manifest(capabilities: Vec<Capability>) -> Manifest {
 			icon_on: None,
 			needs_draft: false,
 		}],
+		network_hosts: Vec::new(),
 	}
 }
 
@@ -255,6 +256,184 @@ fn composer_status_uses_a_read_only_granted_draft_hook() {
 		.capabilities
 		.retain(|cap| *cap != Capability::ComposerStatus);
 	assert!(manifest.validate().is_err());
+}
+
+/// Web requests need the grant and a declared host, and a run that delivers a response can
+/// neither start more requests nor receive one without the grant.
+#[test]
+fn network_requests_need_the_grant_and_never_chain() {
+	let mut manifest = test_manifest(vec![Capability::Network]);
+	manifest.network_hosts = vec!["api.example.com".into()];
+	manifest.validate().unwrap();
+	let fetch = FetchRequest {
+		request_id: "ask".into(),
+		method: FetchMethod::Get,
+		url: "https://api.example.com/v1".into(),
+		headers: Default::default(),
+		body: None,
+	};
+	let run = Invocation {
+		action: "run".into(),
+		..Default::default()
+	};
+	let output = Output {
+		fetches: vec![fetch.clone()],
+		..Default::default()
+	};
+	output.validate(&manifest, &run).unwrap();
+	let response = Invocation {
+		fetch_result: Some(Box::new(FetchResult {
+			request_id: "ask".into(),
+			status: Some(200),
+			content_type: None,
+			body: "{}".into(),
+			error: None,
+		})),
+		..run.clone()
+	};
+	response.validate(&manifest).unwrap();
+	assert!(matches!(
+		output.validate(&manifest, &response),
+		Err(Error::Capability)
+	));
+	let undeclared = Output {
+		fetches: vec![FetchRequest {
+			url: "https://other.example.com/".into(),
+			..fetch.clone()
+		}],
+		..Default::default()
+	};
+	assert!(undeclared.validate(&manifest, &run).is_err());
+	let repeated = Output {
+		fetches: vec![fetch.clone(), fetch.clone()],
+		..Default::default()
+	};
+	assert!(repeated.validate(&manifest, &run).is_err());
+	let many = Output {
+		fetches: (0..=MAX_FETCHES)
+			.map(|index| FetchRequest {
+				request_id: format!("ask-{index}"),
+				..fetch.clone()
+			})
+			.collect(),
+		..Default::default()
+	};
+	assert!(matches!(many.validate(&manifest, &run), Err(Error::Limit)));
+	let long = Output {
+		fetches: vec![FetchRequest {
+			url: format!("https://api.example.com/{}", "a".repeat(4096)),
+			..fetch.clone()
+		}],
+		..Default::default()
+	};
+	assert!(matches!(long.validate(&manifest, &run), Err(Error::Limit)));
+	// Only actions the user starts may reach the network, never events or ticks.
+	let mut background = manifest.clone();
+	background.actions[0].surface = Surface::Tick;
+	assert!(background.validate().is_err());
+	assert!(output.validate(&background, &run).is_err());
+	assert!(response.validate(&background).is_err());
+	let ungranted = test_manifest(Vec::new());
+	assert!(output.validate(&ungranted, &run).is_err());
+	assert!(response.validate(&ungranted).is_err());
+}
+
+/// SDK network types read and write the host's wire, and existing manifests stay unchanged.
+#[test]
+fn sdk_network_types_share_the_host_wire() {
+	let wire = serde_json::json!({
+		"api_version": API_VERSION,
+		"id": "translate",
+		"name": "Translate",
+		"version": "1.0.0",
+		"author": "Serein",
+		"license": "MIT",
+		"source": "https://example.org/source",
+		"kind": "plugin",
+		"capabilities": ["network"],
+		"actions": [],
+		"network_hosts": ["api.example.com"]
+	});
+	let sdk_manifest: sdk::NetworkManifest = serde_json::from_value(wire.clone()).unwrap();
+	assert_eq!(sdk_manifest.network_hosts, ["api.example.com"]);
+	assert_eq!(serde_json::to_value(&sdk_manifest).unwrap(), wire);
+	let host: Manifest = serde_json::from_value(wire.clone()).unwrap();
+	assert_eq!(host.network_hosts, sdk_manifest.network_hosts);
+	let mut unknown = wire;
+	unknown["permissions"] = serde_json::json!([]);
+	assert!(serde_json::from_value::<sdk::NetworkManifest>(unknown).is_err());
+
+	let output = sdk::NetworkOutput {
+		output: sdk::Output::default(),
+		fetches: vec![
+			sdk::FetchRequest::post_json("ask", "https://api.example.com/v1", r#"{"q":"hi"}"#)
+				.header("Authorization", "Bearer key")
+				.header("content-type", "application/json; charset=utf-8"),
+		],
+	};
+	let host_output: Output =
+		serde_json::from_value(serde_json::to_value(&output).unwrap()).unwrap();
+	assert_eq!(host_output.fetches[0].method, FetchMethod::Post);
+	assert_eq!(
+		host_output.fetches[0].body.as_deref(),
+		Some(r#"{"q":"hi"}"#)
+	);
+	assert_eq!(host_output.fetches[0].headers.len(), 2);
+	assert_eq!(
+		host_output.fetches[0].headers["content-type"],
+		"application/json; charset=utf-8"
+	);
+
+	let input = Invocation {
+		action: "run".into(),
+		fetch_result: Some(Box::new(FetchResult {
+			request_id: "ask".into(),
+			status: Some(404),
+			content_type: Some("application/json".into()),
+			body: r#"{"q":"hi"}"#.into(),
+			error: None,
+		})),
+		..Default::default()
+	};
+	for (sdk_limit, host_limit) in [
+		(sdk::MAX_NETWORK_HOSTS, MAX_NETWORK_HOSTS),
+		(sdk::MAX_FETCHES, MAX_FETCHES),
+		(sdk::MAX_FETCH_HEADERS, MAX_FETCH_HEADERS),
+		(sdk::MAX_FETCH_BODY_BYTES, MAX_FETCH_BODY_BYTES),
+		(sdk::MAX_FETCH_RESPONSE_BYTES, MAX_FETCH_RESPONSE_BYTES),
+	] {
+		assert_eq!(sdk_limit, host_limit);
+	}
+	// A message tool keeps its own input type inside the network wrapper.
+	let on_message = Invocation {
+		selected_message: Some("colour".into()),
+		selected_message_ref: Some(Box::new(SelectedMessageRef {
+			channel_id: "2".into(),
+			message_id: "3".into(),
+			author_id: "1".into(),
+			guild_id: None,
+		})),
+		..input.clone()
+	};
+	let nested: sdk::NetworkInvocation<sdk::MessageActionInvocation> =
+		serde_json::from_value(serde_json::to_value(&on_message).unwrap()).unwrap();
+	assert_eq!(
+		nested.invocation.selected_message_ref.unwrap().message_id,
+		"3"
+	);
+	assert_eq!(nested.fetch_result.unwrap().status, Some(404));
+	let sdk_input: sdk::NetworkInvocation =
+		serde_json::from_value(serde_json::to_value(&input).unwrap()).unwrap();
+	let result = sdk_input.fetch_result.unwrap();
+	assert_eq!(result.json::<serde_json::Value>(), None);
+	assert_eq!(
+		sdk::FetchResult {
+			status: Some(200),
+			..result
+		}
+		.json::<serde_json::Value>(),
+		Some(serde_json::json!({ "q": "hi" }))
+	);
 }
 
 fn snapshot() -> AppSnapshot {
@@ -1058,6 +1237,7 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 		icon_on: None,
 		needs_draft: false,
 	});
+	supported.network_hosts = vec!["api.example.com".into()];
 	supported.validate().unwrap();
 	assert!(host.supports("rich_presence"));
 	// The retired REST proxy capability and output are rejected, so installed copies cannot route.
@@ -1079,6 +1259,7 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 	assert!(host.supports("background_effects"));
 	assert!(host.supports("message_alternatives"));
 	assert!(host.supports("composer_status"));
+	assert!(host.supports("network"));
 	assert_eq!(HostInfo::current().app_events.len(), 21);
 	assert_eq!(
 		caps.iter().collect::<std::collections::BTreeSet<_>>().len(),
@@ -1354,11 +1535,11 @@ fn tracked_actions_and_extended_inputs_preserve_v1_wire_compatibility() {
 	let input = Invocation {
 		action: "events".into(),
 		app_event: Some(AppEventKind::Context),
-		action_result: Some(ActionResult {
+		action_result: Some(Box::new(ActionResult {
 			request_id: "save-42".into(),
 			status: ActionResultStatus::Accepted,
 			code: ActionResultCode::Accepted,
-		}),
+		})),
 		..Default::default()
 	};
 	input.validate(&manifest).unwrap();

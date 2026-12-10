@@ -223,6 +223,8 @@ pub struct Bridge {
 	/// The interface last handed to the UI, so an unchanged tree is not re-published
 	/// (deep-copied) every frame.
 	published_interface: Option<ui::PluginInterface>,
+	/// Web requests of `network` plugins, each holding the requesting action's input.
+	fetches: crate::plugin_fetch::Fetcher<(Invocation, ExtensionContext)>,
 }
 impl Bridge {
 	fn tick_pending(&self, generation: u64, id: &str) -> bool {
@@ -337,6 +339,13 @@ impl Bridge {
 	/// Permission changes retire copied app data and proposals before any further delivery.
 	pub fn access_changed(&mut self, messaging: &mut ui::MessagingUi) {
 		self.app_context_changed = true;
+		// A waiting web response holds text or app data copied under the old access.
+		let owed = self.fetches.cancel_all();
+		if owed.iter().any(|id| messaging.extensions.awaits_plugin(id)) {
+			messaging.extensions.report_error(
+				"Result discarded because the conversation, draft or access changed.".into(),
+			);
+		}
 		self.message_events.clear();
 		let cancelling = self.pending.values().any(|pending| {
 			pending
@@ -635,6 +644,7 @@ impl Bridge {
 		self.theme_preview = None;
 		self.ticks.clear();
 		self.transitions.clear();
+		self.fetches.cancel_all();
 		self.pending.retain(|_, pending| pending.cleanup);
 		if let Some(host) = &mut self.host {
 			host.cancel();
@@ -678,6 +688,9 @@ impl Bridge {
 			.as_ref()
 			.filter(|_| state.demo || state.auth == client_core::auth::AuthState::Authenticated)
 			.map(|u| u.id.0.to_string());
+		// Before anything can start a web request or deliver a response.
+		self.fetches.offline = demo;
+		self.fetches.poll(runtime.handle());
 		if self.host.is_none() {
 			let root = if demo {
 				Some(std::env::temp_dir().join("serein-extension-demo"))
@@ -720,6 +733,8 @@ impl Bridge {
 			self.theme_preview = None;
 			self.ticks.clear();
 			self.transitions.clear();
+			// A new account scope never inherits the previous one's requests.
+			self.fetches.cancel_all();
 			self.imported = None;
 			self.start_screen_loaded = false;
 			self.installed.clear();
@@ -841,6 +856,7 @@ impl Bridge {
 					}
 					if let Some((id, _, _)) = pending.as_ref().and_then(|p| p.invocation.as_ref()) {
 						self.disabled.insert(id.clone());
+						self.fetches.cancel(id);
 						self.refresh_start_screen();
 						self.apply_theme(ctx);
 						self.entries(messaging);
@@ -891,6 +907,15 @@ impl Bridge {
 						messaging
 							.extensions
 							.notify(ui::design::Level::Error, error.clone());
+					}
+					for entry in &self.installed {
+						if !installed.iter().any(|loaded| {
+							loaded.manifest.id == entry.manifest.id
+								&& loaded.sha256 == entry.sha256
+								&& loaded.error.is_none()
+						}) {
+							self.fetches.cancel(&entry.manifest.id);
+						}
 					}
 					self.installed = installed;
 					messaging.extensions.reset_composer_toggles();
@@ -974,6 +999,7 @@ impl Bridge {
 					self.installed
 						.retain(|old| old.manifest.id != installed.manifest.id);
 					self.disabled.remove(&installed.manifest.id);
+					self.fetches.cancel(&installed.manifest.id);
 					self.installed.push(installed);
 					self.refresh_start_screen();
 					self.imported = None;
@@ -992,6 +1018,7 @@ impl Bridge {
 					});
 					self.installed.retain(|entry| entry.manifest.id != id);
 					self.disabled.remove(&id);
+					self.fetches.cancel(&id);
 					self.refresh_start_screen();
 					messaging.extensions.remove_runtime(&id);
 					self.apply_theme(ctx);
@@ -1322,6 +1349,7 @@ impl Bridge {
 						self.pending.retain(|_, pending| pending.cleanup);
 						messaging.extensions.remove_runtime(&id);
 						self.disabled.insert(id.clone());
+						self.fetches.cancel(&id);
 						self.refresh_start_screen();
 						self.apply_theme(ctx);
 						self.entries(messaging);
@@ -1497,6 +1525,50 @@ impl Bridge {
 				"Some plugin events were skipped because the event queue was full.",
 			);
 		}
+		// A web response runs before queued events; it waits in the fetcher, never dropped,
+		// until the plugin host is free. One whose conversation or draft changed is discarded
+		// without running the plugin.
+		while available
+			&& !self.host.as_ref().unwrap().busy()
+			&& let Some(account) = &account
+			&& let Some(done) = self.fetches.next()
+		{
+			let (mut invocation, context) = done.context;
+			// The copied app data or chosen message must still be what the user can see.
+			if self.disabled.contains(&done.id)
+				|| !context.is_current(state)
+				|| invocation.app.is_some() && !crate::extension_app::available(state)
+				|| invocation.selected_message_ref.is_some()
+					&& !chosen_message_current(state, &invocation)
+				|| !self
+					.installed
+					.iter()
+					.any(|entry| entry.manifest.id == done.id && entry.error.is_none())
+			{
+				if messaging
+					.extensions
+					.awaits_result(&done.id, &invocation.action)
+				{
+					messaging.extensions.report_error(
+						"Result discarded because the conversation, draft or access changed."
+							.into(),
+					);
+				}
+				continue;
+			}
+			invocation.fetch_result = Some(Box::new(done.result));
+			self.submit(
+				Job::Invoke {
+					id: done.id.clone(),
+					account: account.clone(),
+					invocation: invocation.clone(),
+				},
+				Some((done.id, invocation, context)),
+				state.generation,
+				ctx,
+				messaging,
+			);
+		}
 		if !self.message_events.is_empty() {
 			let wait = self.message_event_at.map_or(Duration::ZERO, |at| {
 				MESSAGE_EVENT_INTERVAL.saturating_sub(at.elapsed())
@@ -1534,7 +1606,7 @@ impl Bridge {
 						}
 						ReactiveEvent::ActionResult(result) => {
 							invocation.app_event = Some(AppEventKind::Context);
-							invocation.action_result = Some(result);
+							invocation.action_result = Some(Box::new(result));
 							let entry = self
 								.installed
 								.iter()
@@ -2038,6 +2110,26 @@ impl Bridge {
 			}
 			return;
 		}
+		let fetches = std::mem::take(&mut output.fetches);
+		// A run that only starts requests shows nothing yet. The response's run updates a
+		// result or settings page waiting for it, and otherwise shows nothing when empty.
+		let awaited = invocation.fetch_result.is_some()
+			&& messaging.extensions.awaits_result(id, &invocation.action);
+		let fetching = !fetches.is_empty() || invocation.fetch_result.is_some() && !awaited;
+		if !fetches.is_empty()
+			&& context.is_current(state)
+			&& let Some(installed) = self.installed.iter().find(|entry| entry.manifest.id == id)
+		{
+			// Each response re-runs the requesting action with its original input and context.
+			let repaint = ctx.clone();
+			self.fetches.start(
+				id,
+				&installed.manifest.network_hosts,
+				fetches,
+				|| (invocation.clone(), context.clone()),
+				move || repaint.request_repaint(),
+			);
+		}
 		if context.is_current(state)
 			&& let Some(appearance) = &output.appearance
 		{
@@ -2126,8 +2218,8 @@ impl Bridge {
 				}
 			}
 		}
-		// A row click, local preview, message alternative or composer toggle with nothing to review updates in
-		// place instead of opening the result window.
+		// A row click, local preview, message alternative, composer toggle or web request with nothing to
+		// review updates in place instead of opening the result window.
 		let is_toggle = self.installed.iter().any(|entry| {
 			entry.manifest.id == id
 				&& entry
@@ -2136,13 +2228,30 @@ impl Bridge {
 					.iter()
 					.any(|action| action.id == invocation.action && action.toggle)
 		});
-		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
+		let in_place = invocation.action == extensions::INTERFACE_CLICK_ACTION
 			|| output.local_message.is_some()
 			|| has_alternatives
-			|| is_toggle)
-			&& output.panel.is_empty()
-			&& output.effects.is_empty()
-			&& output.replacement.is_none();
+			|| is_toggle;
+		let empty =
+			output.panel.is_empty() && output.effects.is_empty() && output.replacement.is_none();
+		// A waiting result or settings page gets the response's result, unless the result is
+		// empty while more responses are due, or changed things in place: then its window closes.
+		let more_coming = awaited && self.fetches.owes(id);
+		// A settings page shows a late response only while that page still waits for it.
+		let unawaited_page = invocation.fetch_result.is_some()
+			&& !awaited
+			&& self.installed.iter().any(|entry| {
+				entry.manifest.id == id
+					&& entry.manifest.actions.iter().any(|action| {
+						action.id == invocation.action && action.surface == Surface::Panel
+					})
+			});
+		if awaited && empty && in_place && !more_coming {
+			messaging.extensions.close_result(id, &invocation.action);
+		}
+		let silent_result = empty
+			&& ((in_place || fetching) && !awaited || awaited && (in_place || more_coming))
+			|| unawaited_page;
 		if invocation.message_event.is_none() && invocation.app_event.is_none() && !silent_result {
 			messaging.extensions.present_output(
 				id.to_owned(),
@@ -2247,6 +2356,30 @@ fn shown_signature(event: &MessageEvent) -> Option<(model::Id, u64)> {
 }
 
 /// Discards late results if their triggering message changed, was deleted or left scope.
+/// The message a message action ran on is still shown in the selected channel, undeleted,
+/// with the text the plugin received. Unlike alternatives, any shown message qualifies.
+fn chosen_message_current(state: &State, input: &Invocation) -> bool {
+	let current = || {
+		let reference = input.selected_message_ref.as_ref()?;
+		let id = model::Id(reference.message_id.parse().ok()?);
+		let message = state.timeline.get(id).or_else(|| {
+			state
+				.interactions
+				.ephemeral
+				.iter()
+				.find(|message| message.id == id)
+		})?;
+		let text = input.selected_message.as_deref()?;
+		Some(
+			state.selected == Some(message.channel)
+				&& reference.channel_id == message.channel.to_string()
+				&& !state.timeline.is_deleted(id)
+				&& text == message.display_text(),
+		)
+	};
+	current().unwrap_or(false)
+}
+
 fn alternative_origin_current(state: &State, input: &Invocation) -> bool {
 	let matches = || {
 		if let Some(event) = &input.message_event {
@@ -2842,6 +2975,7 @@ mod tests {
 					needs_draft: false,
 				},
 			],
+			network_hosts: Vec::new(),
 		};
 		manifest
 			.validate()
@@ -2955,6 +3089,7 @@ mod tests {
 					needs_draft: false,
 				},
 			],
+			network_hosts: Vec::new(),
 		};
 		manifest.validate().unwrap();
 		let mut output: extensions::Output = serde_json::from_str(

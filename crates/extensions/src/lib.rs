@@ -27,6 +27,8 @@ mod start_screen;
 pub use start_screen::*;
 mod interface_ui;
 pub use interface_ui::*;
+mod network;
+pub use network::*;
 
 pub const API_VERSION: u32 = 1;
 pub const MAX_PACKAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -165,6 +167,9 @@ pub enum Capability {
 	MessageAlternatives,
 	/// Show short status text beside the composer in response to draft changes.
 	ComposerStatus,
+	/// Send HTTPS requests to the host names listed in the manifest's `network_hosts`; each
+	/// response re-runs the requesting action.
+	Network,
 }
 
 /// Host-defined interface behavior that a plugin may switch on for the whole client from
@@ -376,6 +381,9 @@ pub struct Manifest {
 	pub capabilities: Vec<Capability>,
 	#[serde(default)]
 	pub actions: Vec<Action>,
+	/// Exact HTTPS host names a `network` plugin may reach; no other host is reachable.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub network_hosts: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -585,8 +593,9 @@ pub struct Invocation {
 	pub app: Option<Box<AppSnapshot>>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub app_event: Option<AppEventKind>,
+	/// Boxed to keep `Invocation`, which host queues hold by value, small.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
-	pub action_result: Option<ActionResult>,
+	pub action_result: Option<Box<ActionResult>>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub queries: Option<Box<QuerySnapshot>>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -604,6 +613,10 @@ pub struct Invocation {
 	/// Absent for ordinary, user-invoked actions.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub hook: Option<Hook>,
+	/// The response to one of this plugin's `fetches`, delivered by running the requesting
+	/// action again with its original input.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub fetch_result: Option<Box<FetchResult>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -860,6 +873,10 @@ pub struct Output {
 	/// Preview status text beside the composer; empty clears it.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub composer_status: Option<String>,
+	/// HTTPS requests to the manifest's `network_hosts`. Requires `network`; panel, composer
+	/// and message actions only, and not from a run that is delivering a response.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub fetches: Vec<FetchRequest>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1091,7 +1108,19 @@ impl Manifest {
 		if self.kind == ExtensionKind::Plugin && self.actions.is_empty() {
 			return Err(Error::Invalid);
 		}
-		Ok(())
+		// `network` is useless without an action the user starts that may make requests.
+		if capabilities.contains(&Capability::Network)
+			&& !self
+				.actions
+				.iter()
+				.any(|action| fetch_surface(action.surface))
+		{
+			return Err(Error::Capability);
+		}
+		network::validate_hosts(
+			&self.network_hosts,
+			capabilities.contains(&Capability::Network),
+		)
 	}
 }
 
@@ -1476,8 +1505,25 @@ impl Invocation {
 		{
 			return Err(Error::Limit);
 		}
+		if let Some(result) = &self.fetch_result {
+			if !manifest.capabilities.contains(&Capability::Network)
+				|| !fetch_surface(action.surface)
+				|| self.hook.is_some()
+			{
+				return Err(Error::Capability);
+			}
+			result.validate()?;
+		}
 		Ok(())
 	}
+}
+
+/// Foreground, user-invoked surfaces whose actions may start web requests.
+fn fetch_surface(surface: Surface) -> bool {
+	matches!(
+		surface,
+		Surface::Panel | Surface::Composer | Surface::Message
+	)
 }
 
 impl Output {
@@ -1697,6 +1743,27 @@ impl Output {
 				.is_some_and(|s| s.len() > MAX_STORAGE_BYTES)
 		{
 			return Err(Error::Limit);
+		}
+		if !self.fetches.is_empty() {
+			// A run that delivers a response cannot start more, so one user action never
+			// turns into an unbounded chain of requests.
+			if !manifest.capabilities.contains(&Capability::Network)
+				|| !fetch_surface(surface)
+				|| input.hook.is_some()
+				|| input.fetch_result.is_some()
+			{
+				return Err(Error::Capability);
+			}
+			if self.fetches.len() > MAX_FETCHES {
+				return Err(Error::Limit);
+			}
+			let mut ids = BTreeSet::new();
+			for fetch in &self.fetches {
+				if !ids.insert(&fetch.request_id) {
+					return Err(Error::Invalid);
+				}
+				fetch.validate(&manifest.network_hosts)?;
+			}
 		}
 		let mut count = 0;
 		let mut ids = BTreeSet::new();

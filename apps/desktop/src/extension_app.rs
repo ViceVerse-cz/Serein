@@ -1446,6 +1446,7 @@ mod tests {
 				icon_on: None,
 				needs_draft: false,
 			}],
+			network_hosts: Vec::new(),
 		}
 	}
 
