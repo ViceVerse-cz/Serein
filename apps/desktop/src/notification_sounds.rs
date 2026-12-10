@@ -1,4 +1,14 @@
 //! One bounded, lazy audio worker. Bundled cues never interrupt attachment playback.
+//!
+//! The output stream is opened once and kept running with silence between cues instead of being
+//! recreated for every cue. Recreating it adds and removes a node in the system audio graph on each
+//! notification, which some PipeWire session managers misread as a device change and surface as a
+//! volume OSD. Pausing is not enough: the PipeWire ALSA plugin unexports a paused stream node, so
+//! the node has to stay active to keep the graph stable.
+//!
+//! On a single-open ALSA route, keeping the stream between cues can block attachment playback;
+//! shared backends (PulseAudio, PipeWire's ALSA plugin) open independent streams and are not
+//! affected.
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use model::notification_preferences::Sound;
 use std::{
@@ -6,7 +16,7 @@ use std::{
 	sync::{
 		Arc,
 		atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
-		mpsc::{self, SyncSender},
+		mpsc::{self, Receiver, SyncSender},
 	},
 	time::{Duration, Instant},
 };
@@ -43,54 +53,183 @@ impl Sounds {
 	}
 	pub fn play(&mut self, sound: Sound, volume: u8, ctx: &eframe::egui::Context) {
 		if self.send.is_none() {
-			let (send, receive) = mpsc::sync_channel::<(u64, Sound, u8)>(1);
+			// Buffers a burst: a superseded request is skipped without retiring the stream.
+			let (send, receive) = mpsc::sync_channel::<(u64, Sound, u8)>(2);
 			let generation = self.generation.clone();
 			let status = self.status.clone();
 			let context = ctx.clone();
 			if std::thread::Builder::new()
 				.name("serein-notification-audio".into())
 				.spawn(move || {
+					let mut player: Option<Player> = None;
 					while let Ok((request, sound, volume)) = receive.recv() {
 						if generation.load(Ordering::Acquire) != request {
+							// A newer request superseded this one. Keep the stream: the
+							// latest cue reuses it instead of rebuilding the node.
 							continue;
 						}
-						let finished = Arc::new(AtomicBool::new(false));
-						match open(
-							sound,
-							volume,
-							generation.clone(),
-							request,
-							status.clone(),
-							finished.clone(),
-						) {
-							Ok((stream, duration)) => {
-								let deadline = Instant::now() + duration + Duration::from_secs(2);
-								while !finished.load(Ordering::Acquire) && Instant::now() < deadline
-								{
-									if generation.load(Ordering::Acquire) != request {
-										break;
+						let mut current = player.take();
+						if current
+							.as_ref()
+							.is_some_and(|player| player.failed.load(Ordering::Acquire))
+						{
+							current = None;
+						}
+						if current.is_none() {
+							match Player::new(generation.clone()) {
+								Ok(created) => current = Some(created),
+								Err(()) => {
+									if generation.load(Ordering::Acquire) == request {
+										status.store(2, Ordering::Release);
 									}
-									std::thread::sleep(Duration::from_millis(20));
-								}
-								drop(stream);
-								if generation.load(Ordering::Acquire) == request {
-									let _ = status.compare_exchange(
-										1,
-										if finished.load(Ordering::Acquire) {
-											0
-										} else {
-											2
-										},
-										Ordering::AcqRel,
-										Ordering::Acquire,
-									);
+									context.request_repaint();
+									continue;
 								}
 							}
+						}
+						let audio = current.as_ref().expect("player created");
+						let sample_rate = audio.sample_rate;
+						audio.drain_returns();
+						let decoded = match samples(sound, sample_rate, &|| {
+							generation.load(Ordering::Acquire) == request
+						}) {
+							Ok(decoded) => decoded,
 							Err(()) => {
 								if generation.load(Ordering::Acquire) == request {
 									status.store(2, Ordering::Release);
 								}
+								player = current;
+								context.request_repaint();
+								continue;
 							}
+						};
+						let mut cue_len = decoded.len();
+						let finished = Arc::new(AtomicBool::new(false));
+						let cue = Cue {
+							samples: decoded,
+							gain: (f32::from(volume) / 100.0).clamp(0.0, 1.0),
+							request,
+							finished: finished.clone(),
+						};
+						// The callback takes a queued cue within one buffer period. A full slot
+						// means a cancelled cue was not consumed yet, so wait briefly for it
+						// instead of dropping this sound. A stream that never takes it is stalled
+						// and gets rebuilt so the cue still plays.
+						if let Err(mut cue) = queue(audio, cue, &|| {
+							generation.load(Ordering::Acquire) == request
+						}) {
+							if generation.load(Ordering::Acquire) != request {
+								// A newer request replaced this cue before it could be queued.
+								player = current;
+								context.request_repaint();
+								continue;
+							}
+							// Release the stalled stream before opening its replacement; a
+							// single-open device would otherwise fail the new open as busy.
+							drop(current.take());
+							if generation.load(Ordering::Acquire) != request {
+								// Sounds were disabled while the stalled stream was released.
+								context.request_repaint();
+								continue;
+							}
+							current = match Player::new(generation.clone()) {
+								Ok(fresh) => Some(fresh),
+								Err(()) => {
+									if generation.load(Ordering::Acquire) == request {
+										status.store(2, Ordering::Release);
+									}
+									player = None;
+									context.request_repaint();
+									continue;
+								}
+							};
+							if generation.load(Ordering::Acquire) != request {
+								// A newer request cancelled this cue while the replacement opened.
+								// Keep the new stream so the next cue reuses it.
+								player = current;
+								context.request_repaint();
+								continue;
+							}
+							let rebuilt_rate =
+								current.as_ref().expect("player created").sample_rate;
+							if rebuilt_rate != sample_rate {
+								// The rebuilt stream may run at a different rate; re-decode so the
+								// cue keeps its pitch instead of playing the old buffer slowly.
+								cue.samples = match samples(sound, rebuilt_rate, &|| {
+									generation.load(Ordering::Acquire) == request
+								}) {
+									Ok(decoded) => decoded,
+									Err(()) => {
+										if generation.load(Ordering::Acquire) == request {
+											status.store(2, Ordering::Release);
+										}
+										player = current;
+										context.request_repaint();
+										continue;
+									}
+								};
+								cue_len = cue.samples.len();
+							}
+							if generation.load(Ordering::Acquire) != request {
+								// The request was cancelled while the cue was re-decoded; keep the
+								// rebuilt stream for the next cue.
+								player = current;
+								context.request_repaint();
+								continue;
+							}
+							if current
+								.as_ref()
+								.expect("player created")
+								.cues
+								.try_send(cue)
+								.is_err()
+							{
+								if generation.load(Ordering::Acquire) == request {
+									status.store(2, Ordering::Release);
+								}
+								player = None;
+								context.request_repaint();
+								continue;
+							}
+						}
+						let audio = current.as_ref().expect("player created");
+						let duration =
+							Duration::from_secs_f64(cue_len as f64 / f64::from(audio.sample_rate));
+						let deadline = Instant::now() + duration + Duration::from_secs(2);
+						// A newer request silences the cue in the callback, so leave the wait as
+						// soon as it replaces this one instead of waiting for the cue deadline.
+						while !finished.load(Ordering::Acquire)
+							&& generation.load(Ordering::Acquire) == request
+							&& !audio.failed.load(Ordering::Acquire)
+							&& Instant::now() < deadline
+						{
+							std::thread::sleep(Duration::from_millis(20));
+						}
+						let completed = finished.load(Ordering::Acquire);
+						let failed = audio.failed.load(Ordering::Acquire);
+						let cancelled = generation.load(Ordering::Acquire) != request;
+						// A cue the callback never finished means the stream stalled; it could
+						// still be queued and play late. Mark it unrenderable and retire the
+						// stream before publishing failure so a resumed callback cannot render
+						// it. A cancelled cue is silenced and returned by the callback, so that
+						// stream is still safe to reuse.
+						let timed_out = !completed && !cancelled;
+						if timed_out {
+							finished.store(true, Ordering::Release);
+						}
+						// Drop a cue the callback returned, so its buffer is freed here instead
+						// of on the audio thread.
+						audio.drain_returns();
+						player = if failed || timed_out { None } else { current };
+						// Drop teardown gives a new request time to start; re-check so an older
+						// cue cannot publish its failure over that request's status.
+						if !cancelled && generation.load(Ordering::Acquire) == request {
+							let _ = status.compare_exchange(
+								1,
+								if completed && !failed { 0 } else { 2 },
+								Ordering::AcqRel,
+								Ordering::Acquire,
+							);
 						}
 						context.request_repaint();
 					}
@@ -192,86 +331,145 @@ fn samples(sound: Sound, rate: u32, current: &impl Fn() -> bool) -> Result<Vec<[
 		})
 		.collect())
 }
-fn open(
-	sound: Sound,
-	volume: u8,
-	generation: Arc<AtomicU64>,
+/// One decoded cue for the persistent output callback. The callback keeps rendering silence
+/// between cues; it only swaps the samples and request when a new cue arrives.
+struct Cue {
+	samples: Vec<[f32; 2]>,
+	gain: f32,
 	request: u64,
-	status: Arc<AtomicU8>,
 	finished: Arc<AtomicBool>,
-) -> Result<(cpal::Stream, Duration), ()> {
-	let device = cpal::default_host().default_output_device().ok_or(())?;
-	let supported = platform::audio::output_config(
-		&device,
-		platform::audio::OutputConfigPreference::Notification,
-	)
-	.map_err(|_| ())?;
-	let config = supported.config();
-	let samples = samples(sound, config.sample_rate, &|| {
-		generation.load(Ordering::Acquire) == request
-	})?;
-	let duration = Duration::from_secs_f64(samples.len() as f64 / f64::from(config.sample_rate));
-	let stream = match supported.sample_format() {
-		cpal::SampleFormat::F32 => output::<f32>(
-			&device,
-			config,
-			samples,
-			volume,
-			(generation, request),
-			status,
-			finished,
-		),
-		cpal::SampleFormat::I16 => output::<i16>(
-			&device,
-			config,
-			samples,
-			volume,
-			(generation, request),
-			status,
-			finished,
-		),
-		cpal::SampleFormat::I32 => output::<i32>(
-			&device,
-			config,
-			samples,
-			volume,
-			(generation, request),
-			status,
-			finished,
-		),
-		cpal::SampleFormat::U16 => output::<u16>(
-			&device,
-			config,
-			samples,
-			volume,
-			(generation, request),
-			status,
-			finished,
-		),
-		_ => return Err(()),
-	}
-	.map_err(|_| ())?;
-	stream.play().map_err(|_| ())?;
-	Ok((stream, duration))
 }
+
+/// The worker's cue slot and the callback's return slot, kept together so the regression test
+/// exercises the production capacities.
+fn cue_channels() -> (
+	SyncSender<Cue>,
+	Receiver<Cue>,
+	SyncSender<Cue>,
+	Receiver<Cue>,
+) {
+	let (cues, receive) = mpsc::sync_channel::<Cue>(1);
+	// An active cue, a received replacement, and a third cue in the slot can be returned together
+	// with a fourth the worker is still retrying, so leave room for four.
+	let (returned, returns) = mpsc::sync_channel::<Cue>(4);
+	(cues, receive, returned, returns)
+}
+
+/// The worker's output stream, reused for every cue. Keeping it open means notifications do not
+/// add and remove a stream node in the system audio graph; the stream renders silence between cues.
+struct Player {
+	// Held for its lifetime: dropping it removes the stream node.
+	_stream: cpal::Stream,
+	cues: SyncSender<Cue>,
+	// The callback hands a consumed cue back so its buffer is freed off the audio thread.
+	returns: Receiver<Cue>,
+	sample_rate: u32,
+	failed: Arc<AtomicBool>,
+}
+impl Player {
+	fn new(generation: Arc<AtomicU64>) -> Result<Self, ()> {
+		let host = cpal::default_host();
+		let device = host.default_output_device().ok_or(())?;
+		let supported = platform::audio::output_config(
+			&device,
+			platform::audio::OutputConfigPreference::Notification,
+		)
+		.map_err(|_| ())?;
+		// Bound PulseAudio's server buffer so a cue queued behind silence starts promptly.
+		let config = crate::audio::playback_config(host.id(), supported.config());
+		let (cues, receive, returned, returns) = cue_channels();
+		let failed = Arc::new(AtomicBool::new(false));
+		let stream = match supported.sample_format() {
+			cpal::SampleFormat::F32 => output::<f32>(
+				&device,
+				config,
+				receive,
+				returned,
+				generation,
+				failed.clone(),
+			),
+			cpal::SampleFormat::I16 => output::<i16>(
+				&device,
+				config,
+				receive,
+				returned,
+				generation,
+				failed.clone(),
+			),
+			cpal::SampleFormat::I32 => output::<i32>(
+				&device,
+				config,
+				receive,
+				returned,
+				generation,
+				failed.clone(),
+			),
+			cpal::SampleFormat::U16 => output::<u16>(
+				&device,
+				config,
+				receive,
+				returned,
+				generation,
+				failed.clone(),
+			),
+			_ => return Err(()),
+		}
+		.map_err(|_| ())?;
+		stream.play().map_err(|_| ())?;
+		Ok(Self {
+			_stream: stream,
+			cues,
+			returns,
+			sample_rate: config.sample_rate,
+			failed,
+		})
+	}
+	fn drain_returns(&self) {
+		while self.returns.try_recv().is_ok() {}
+	}
+}
+
+/// Queue a cue, briefly waiting for the callback to consume a cancelled one so a replacement
+/// sound is not dropped. Returns the cue back when the stream does not take it or has failed.
+fn queue(player: &Player, mut cue: Cue, current: &impl Fn() -> bool) -> Result<(), Cue> {
+	let deadline = Instant::now() + Duration::from_millis(250);
+	loop {
+		if !current() || player.failed.load(Ordering::Acquire) {
+			return Err(cue);
+		}
+		match player.cues.try_send(cue) {
+			Ok(()) => return Ok(()),
+			Err(mpsc::TrySendError::Disconnected(cue)) => return Err(cue),
+			Err(mpsc::TrySendError::Full(returned)) => {
+				if Instant::now() >= deadline {
+					return Err(returned);
+				}
+				cue = returned;
+				std::thread::sleep(Duration::from_millis(5));
+			}
+		}
+	}
+}
+
 fn output<T: cpal::SizedSample + cpal::FromSample<f32>>(
 	device: &cpal::Device,
 	config: cpal::StreamConfig,
-	samples: Vec<[f32; 2]>,
-	volume: u8,
-	(generation, request): (Arc<AtomicU64>, u64),
-	status: Arc<AtomicU8>,
-	finished: Arc<AtomicBool>,
+	cues: Receiver<Cue>,
+	returned: SyncSender<Cue>,
+	generation: Arc<AtomicU64>,
+	failed: Arc<AtomicBool>,
 ) -> Result<cpal::Stream, cpal::Error> {
-	let errors = generation.clone();
-	let failed = finished.clone();
 	device.build_output_stream(
 		config,
-		callback::<T>(config, samples, volume, generation, request, finished),
-		move |_| {
-			failed.store(true, Ordering::Release);
-			if errors.load(Ordering::Acquire) == request {
-				status.store(2, Ordering::Release);
+		callback::<T>(config, cues, returned, generation),
+		move |error| {
+			// The backend self-recovers from underruns and keeps a followed default device
+			// active, so only the remaining errors require rebuilding the stream.
+			if !matches!(
+				error.kind(),
+				cpal::ErrorKind::Xrun | cpal::ErrorKind::DeviceChanged
+			) {
+				failed.store(true, Ordering::Release);
 			}
 		},
 		None,
@@ -279,39 +477,58 @@ fn output<T: cpal::SizedSample + cpal::FromSample<f32>>(
 }
 fn callback<T: cpal::SizedSample + cpal::FromSample<f32>>(
 	config: cpal::StreamConfig,
-	samples: Vec<[f32; 2]>,
-	volume: u8,
+	cues: Receiver<Cue>,
+	returned: SyncSender<Cue>,
 	generation: Arc<AtomicU64>,
-	request: u64,
-	finished: Arc<AtomicBool>,
 ) -> impl FnMut(&mut [T], &cpal::OutputCallbackInfo) + Send + 'static {
+	let mut cue: Option<Cue> = None;
 	let mut position = 0;
 	let mut end = None;
-	let gain = (f32::from(volume) / 100.0).clamp(0.0, 1.0);
-	move |data: &mut [T], info| {
+	move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
+		if let Ok(next) = cues.try_recv() {
+			// Return a cue the next one replaces instead of dropping its buffer here.
+			if let Some(previous) = cue.take() {
+				previous.finished.store(true, Ordering::Release);
+				let _ = returned.try_send(previous);
+			}
+			cue = Some(next);
+			position = 0;
+			end = None;
+		}
 		data.fill(T::from_sample(0.0));
-		if generation.load(Ordering::Acquire) != request {
+		let Some(current) = cue.as_ref() else {
 			return;
-		}
+		};
 		let timestamp = info.timestamp();
-		if end.is_some_and(|end| timestamp.callback >= end) {
-			finished.store(true, Ordering::Release);
+		if generation.load(Ordering::Acquire) != current.request
+			|| current.finished.load(Ordering::Acquire)
+			|| end.is_some_and(|end| timestamp.callback >= end)
+		{
+			// The cue is done or replaced. Hand it back so the worker frees its buffer;
+			// the audio thread never deallocates cue samples.
+			if let Some(done) = cue.take() {
+				done.finished.store(true, Ordering::Release);
+				let _ = returned.try_send(done);
+			}
 			return;
 		}
+		let Some(cue) = cue.as_ref() else {
+			return;
+		};
 		for frame in data.chunks_exact_mut(usize::from(config.channels)) {
-			let Some(sample) = samples.get(position) else {
+			let Some(sample) = cue.samples.get(position).copied() else {
 				break;
 			};
 			if frame.len() == 1 {
-				frame[0] = T::from_sample((sample[0] + sample[1]) * 0.5 * gain);
+				frame[0] = T::from_sample((sample[0] + sample[1]) * 0.5 * cue.gain);
 			} else {
 				for (target, value) in frame.iter_mut().zip(sample) {
-					*target = T::from_sample(*value * gain);
+					*target = T::from_sample(value * cue.gain);
 				}
 			}
 			position += 1;
 		}
-		if position == samples.len() && end.is_none() {
+		if position == cue.samples.len() && end.is_none() {
 			// Wait until the final buffer reaches the device, including cold-start latency.
 			end = timestamp.playback.checked_add(Duration::from_secs_f64(
 				data.len() as f64 / f64::from(config.channels) / f64::from(config.sample_rate),
@@ -324,28 +541,29 @@ fn callback<T: cpal::SizedSample + cpal::FromSample<f32>>(
 mod tests {
 	use super::*;
 	#[test]
-	fn callback_drains_delayed_output_and_cancellation_is_request_local() {
+	fn callback_drains_delayed_output_and_reuses_the_stream_for_the_next_cue() {
 		let config = cpal::StreamConfig {
 			channels: 4,
 			sample_rate: 8000,
 			buffer_size: cpal::BufferSize::Default,
 		};
 		let generation = Arc::new(AtomicU64::new(1));
-		let finished = Arc::new(AtomicBool::new(false));
-		let mut render = callback(
-			config,
-			vec![[0.2, 0.4]; 2],
-			100,
-			generation.clone(),
-			1,
-			finished.clone(),
-		);
+		let (cues, receive, returned, returns) = cue_channels();
+		let mut render = callback(config, receive, returned, generation.clone());
 		let info = |callback_ms, playback_ms| {
 			cpal::OutputCallbackInfo::new(cpal::OutputStreamTimestamp {
 				callback: cpal::StreamInstant::from_millis(callback_ms),
 				playback: cpal::StreamInstant::from_millis(playback_ms),
 			})
 		};
+		let finished = Arc::new(AtomicBool::new(false));
+		cues.send(Cue {
+			samples: vec![[0.2, 0.4]; 2],
+			gain: 1.0,
+			request: 1,
+			finished: finished.clone(),
+		})
+		.unwrap();
 		let mut data = [1.0_f32; 8];
 		render(&mut data, &info(0, 1000));
 		assert_eq!(data, [0.2, 0.4, 0.0, 0.0, 0.2, 0.4, 0.0, 0.0]);
@@ -354,33 +572,113 @@ mod tests {
 		assert!(!finished.load(Ordering::Acquire));
 		render(&mut data, &info(1001, 2001));
 		assert!(finished.load(Ordering::Acquire));
+		assert_eq!(returns.try_recv().unwrap().samples, vec![[0.2, 0.4]; 2]);
 
+		// The same callback serves the next cue; the output stream is never rebuilt.
 		let next_finished = Arc::new(AtomicBool::new(false));
-		let mut next = callback(
-			cpal::StreamConfig {
-				channels: 1,
-				..config
-			},
-			vec![[0.2, 0.4]; 2],
-			100,
-			generation.clone(),
-			2,
-			next_finished.clone(),
-		);
 		generation.store(2, Ordering::Release);
-		let mut cancelled = callback(
-			config,
-			vec![[1.0, 1.0]; 2],
-			100,
-			generation.clone(),
-			1,
-			finished,
-		);
-		cancelled(&mut data, &info(2000, 3000));
+		cues.send(Cue {
+			samples: vec![[0.5, 0.5]; 2],
+			gain: 1.0,
+			request: 2,
+			finished: next_finished.clone(),
+		})
+		.unwrap();
+		render(&mut data, &info(2000, 3000));
+		assert_eq!(data, [0.5, 0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 0.0]);
+		render(&mut data, &info(3001, 4001));
+		assert!(next_finished.load(Ordering::Acquire));
+		assert_eq!(returns.try_recv().unwrap().samples, vec![[0.5, 0.5]; 2]);
+
+		// Cancellation stays request-local: a newer generation silences the cue in flight and
+		// reports it finished so the worker stops waiting.
+		let cancelled = Arc::new(AtomicBool::new(false));
+		generation.store(3, Ordering::Release);
+		cues.send(Cue {
+			samples: vec![[1.0, 1.0]; 4],
+			gain: 1.0,
+			request: 3,
+			finished: cancelled.clone(),
+		})
+		.unwrap();
+		render(&mut data, &info(4002, 5002));
+		assert_eq!(data, [1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
+		generation.store(4, Ordering::Release);
+		render(&mut data, &info(4010, 5010));
 		assert_eq!(data, [0.0; 8]);
-		assert!(!next_finished.load(Ordering::Acquire));
-		next(&mut data[..2], &info(2000, 3000));
-		assert_eq!(&data[..2], &[0.3, 0.3]);
+		assert!(cancelled.load(Ordering::Acquire));
+		assert_eq!(returns.try_recv().unwrap().samples, vec![[1.0, 1.0]; 4]);
+
+		// A replacement cue takes the render slot from an active cue; the replaced buffer is
+		// handed back rather than freed in the callback.
+		let replaced = Arc::new(AtomicBool::new(false));
+		let latest = Arc::new(AtomicBool::new(false));
+		generation.store(5, Ordering::Release);
+		cues.send(Cue {
+			samples: vec![[0.75, 0.75]; 4],
+			gain: 1.0,
+			request: 5,
+			finished: replaced.clone(),
+		})
+		.unwrap();
+		render(&mut data, &info(6000, 7000));
+		assert_eq!(data, [0.75, 0.75, 0.0, 0.0, 0.75, 0.75, 0.0, 0.0]);
+		generation.store(6, Ordering::Release);
+		cues.send(Cue {
+			samples: vec![[0.1, 0.1]; 2],
+			gain: 1.0,
+			request: 6,
+			finished: latest.clone(),
+		})
+		.unwrap();
+		render(&mut data, &info(6010, 7010));
+		assert_eq!(data, [0.1, 0.1, 0.0, 0.0, 0.1, 0.1, 0.0, 0.0]);
+		assert!(replaced.load(Ordering::Acquire));
+		assert_eq!(returns.try_recv().unwrap().samples, vec![[0.75, 0.75]; 4]);
+		render(&mut data, &info(7100, 8100));
+		assert!(latest.load(Ordering::Acquire));
+		assert_eq!(returns.try_recv().unwrap().samples, vec![[0.1, 0.1]; 2]);
+	}
+
+	#[test]
+	fn callback_returns_a_chain_of_displaced_cues_without_dropping_a_buffer() {
+		let config = cpal::StreamConfig {
+			channels: 2,
+			sample_rate: 8000,
+			buffer_size: cpal::BufferSize::Default,
+		};
+		let generation = Arc::new(AtomicU64::new(1));
+		let (cues, receive, returned, returns) = cue_channels();
+		let mut render = callback(config, receive, returned, generation.clone());
+		let info = |callback_ms, playback_ms| {
+			cpal::OutputCallbackInfo::new(cpal::OutputStreamTimestamp {
+				callback: cpal::StreamInstant::from_millis(callback_ms),
+				playback: cpal::StreamInstant::from_millis(playback_ms),
+			})
+		};
+		let mut data = [0.0_f32; 8];
+		// The worker can queue the next cue while earlier displaced cues are still undrained,
+		// so up to four buffers can be returned before the worker collects them.
+		for request in 1..=4_u64 {
+			generation.store(request, Ordering::Release);
+			cues.send(Cue {
+				samples: vec![[request as f32; 2]; 1],
+				gain: 1.0,
+				request,
+				finished: Arc::new(AtomicBool::new(false)),
+			})
+			.unwrap();
+			render(&mut data, &info(request * 10, request * 10 + 1000));
+		}
+		// Cancelling the active cue returns it as well, without a drain in between.
+		generation.store(5, Ordering::Release);
+		render(&mut data, &info(50, 1050));
+		for request in 1..=4_u64 {
+			assert_eq!(
+				returns.try_recv().unwrap().samples,
+				vec![[request as f32; 2]; 1]
+			);
+		}
 	}
 
 	#[test]
