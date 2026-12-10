@@ -1952,7 +1952,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					(ui::design::Level::Success, "Note saved"),
 					(
 						ui::design::Level::Warning,
-						"Attachments must total at most 500 MB; account limits may be lower",
+						"Attachments must total at most 1 GB; account limits may be lower",
 					),
 					(
 						ui::design::Level::Error,

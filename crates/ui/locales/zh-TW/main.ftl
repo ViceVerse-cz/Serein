@@ -300,7 +300,7 @@ archives-thread-card-started-by = 發起人
 # Context: download_button
 attachments-download-button-a-download-is-already-active = 已有下載進行中
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = 選擇這個檔案的儲存位置 · 上限 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = 選擇這個檔案的儲存位置 · 上限 1 GiB
 # Context: download_button
 attachments-download-button-download = 下載
 # Context: download_button
@@ -1149,7 +1149,7 @@ forum-archive-footer-older-archived-posts = 更早的封存文章
 # Context: archive_footer
 forum-archive-footer-retry = 重試
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = 加入圖片或檔案。最多 10 個、共 500 MB；帳號上限可能更低。
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = 加入圖片或檔案。最多 10 個、共 1 GB；帳號上限可能更低。
 # Context: composer
 forum-composer-add-images-to-this-post = 為這篇文章加入圖片
 # Context: composer
@@ -1679,7 +1679,7 @@ lib-ime-updates-text-cancel-edit = 取消編輯
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 取消回覆
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 選擇、拖曳或貼上檔案（Ctrl/Cmd/Option+V）。最多 10 個檔案、共 500 MB；帳戶限制可能更低。按傳送即開始上傳。
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 選擇、拖曳或貼上檔案（Ctrl/Cmd/Option+V）。最多 10 個檔案、共 1 GB；帳戶限制可能更低。按傳送即開始上傳。
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 清除這份草稿
 # Context: ime_updates_text
@@ -1713,7 +1713,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 原始訊息已刪除
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 最多 10 個檔案 · 上限 500 MB · 依帳戶限制
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 最多 10 個檔案 · 上限 1 GB · 依帳戶限制
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 檢視原始訊息
 # Context: ime_updates_text

@@ -40,7 +40,7 @@ impl Paste {
 								total += source.size();
 								if total > discord_api::upload::MAX_TOTAL_BYTES {
 									error = Some(
-										"Attachments must total at most 500 MB; account limits may be lower",
+										"Attachments must total at most 1 GB; account limits may be lower",
 									);
 									break;
 								}

@@ -1348,7 +1348,7 @@ impl State {
 	pub fn upload_limit(&self) -> u64 {
 		const MIB: u64 = 1024 * 1024;
 		match self.premium_type {
-			2 => 500 * MIB,
+			2 => 1024 * MIB,
 			1 | 3 => 50 * MIB,
 			_ => 20 * MIB,
 		}

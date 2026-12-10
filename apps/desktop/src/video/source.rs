@@ -10,12 +10,12 @@ use std::{
 };
 use tokio::runtime::Handle;
 
-const MAX_BYTES: usize = 100 * 1024 * 1024;
+const MAX_BYTES: usize = 1024 * 1024 * 1024;
 const CHUNK: usize = 256 * 1024;
 const CACHE_CHUNKS: usize = 8;
 const INVALID: &str = "Video download failed or changed; reload the conversation";
 const UNSUPPORTED: &str = "Video server does not support buffering; download to play externally";
-const TOO_LARGE: &str = "Video preview limit: 100 MiB";
+const TOO_LARGE: &str = "Video preview limit: 1 GiB";
 
 /// `expected` is the attachment's byte size; `None` (embed videos) learns it from the
 /// first range response, which stays cached as the first chunk.

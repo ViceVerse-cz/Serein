@@ -301,7 +301,7 @@ archives-thread-card-started-by = Автор:
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Скачивание уже идёт
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Выберите, где сохранить этот файл · до 100 МБ
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Выберите, где сохранить этот файл · до 1 ГБ
 # Context: download_button
 attachments-download-button-download = Скачать
 # Context: download_button
@@ -1167,7 +1167,7 @@ forum-archive-footer-older-archived-posts = Старые архивные пуб
 # Context: archive_footer
 forum-archive-footer-retry = Повторить
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Добавьте изображения или файлы. До 10 файлов общим объёмом 500 МБ; лимиты аккаунта могут быть ниже.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Добавьте изображения или файлы. До 10 файлов общим объёмом 1 ГБ; лимиты аккаунта могут быть ниже.
 # Context: composer
 forum-composer-add-images-to-this-post = Добавить изображения в эту публикацию
 # Context: composer
@@ -1697,7 +1697,7 @@ lib-ime-updates-text-cancel-edit = Отменить редактирование
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Отменить ответ
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Выберите, перетащите или вставьте файлы (Ctrl/Cmd/Option+V). До 10 файлов общим объёмом 500 МБ; лимиты аккаунта могут быть ниже. Загрузка начнётся при отправке.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Выберите, перетащите или вставьте файлы (Ctrl/Cmd/Option+V). До 10 файлов общим объёмом 1 ГБ; лимиты аккаунта могут быть ниже. Загрузка начнётся при отправке.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Очистить этот черновик
 # Context: ime_updates_text
@@ -1731,7 +1731,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Исходное сообщение было удалено
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = До 10 файлов · Не более 500 МБ · Действуют лимиты аккаунта
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = До 10 файлов · Не более 1 ГБ · Действуют лимиты аккаунта
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Открыть оригинал
 # Context: ime_updates_text
