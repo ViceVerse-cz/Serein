@@ -5859,7 +5859,9 @@ impl MessagingUi {
 		commands.extend(state.navigate_after_join());
 		// A chat link to an unloaded thread opens once its bounded channel read admits it.
 		commands.extend(state.resolve_pending_link());
-		if let Some(action) = self.poll_creator.show(ui.ctx(), state, &mut self.avatars)
+		if let Some(action) =
+			self.poll_creator
+				.show(ui.ctx(), state, &mut self.avatars, self.hide_nitro_emojis)
 			&& let Some(command) = state.prepare_poll(None, action)
 		{
 			commands.push(command);
