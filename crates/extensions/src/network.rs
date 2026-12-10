@@ -206,7 +206,9 @@ impl FetchRequest {
 		if self.request_id.trim().is_empty() {
 			return Err(Error::Invalid);
 		}
-		if self.url.len() > MAX_URL_BYTES {
+		// The limit holds for the URL as sent, after percent-encoding.
+		let sent = url::Url::parse(&self.url).map_or(self.url.len(), |url| url.as_str().len());
+		if self.url.len().max(sent) > MAX_URL_BYTES {
 			return Err(Error::Limit);
 		}
 		let host = https_host(&self.url).ok_or(Error::Invalid)?;

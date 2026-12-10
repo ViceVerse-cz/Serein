@@ -22,11 +22,15 @@ const MAX_HELD: usize = 8;
 /// `MAX_HELD` slots; past this, further requests get no answer.
 const MAX_ANSWERED: usize = MAX_HELD * 2;
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// Most DNS addresses a host may answer with; each one must be public.
+const MAX_ADDRESSES: usize = 16;
 const MAX_REDIRECTS: usize = 4;
 
 /// A finished request for the plugin `id`, carrying what the caller stored with it.
 pub struct Finished<C> {
 	pub id: String,
+	/// The plugin action that asked for the request.
+	pub action: String,
 	pub context: C,
 	pub result: FetchResult,
 }
@@ -40,6 +44,8 @@ struct Sent<C> {
 struct Plugin {
 	generation: u64,
 	running: usize,
+	/// Running requests by the action that asked for them.
+	actions: BTreeMap<String, usize>,
 	cancel: watch::Sender<bool>,
 }
 
@@ -85,6 +91,12 @@ impl<C: Send + 'static> Fetcher<C> {
 				.get_mut(&sent.finished.id)
 				.is_some_and(|plugin| {
 					plugin.running -= 1;
+					if let Some(count) = plugin.actions.get_mut(&sent.finished.action) {
+						*count -= 1;
+						if *count == 0 {
+							plugin.actions.remove(&sent.finished.action);
+						}
+					}
 					plugin.generation == sent.generation
 				});
 			if self
@@ -103,15 +115,18 @@ impl<C: Send + 'static> Fetcher<C> {
 	}
 
 	/// Starts `requests` for plugin `id`; each yields exactly one result from [`Fetcher::next`]
-	/// unless the plugin is cancelled first. `context` is built once per request.
+	/// unless the plugin is cancelled first. `context` is built once per request. Returns how
+	/// many requests will get a result; the rest were dropped because too many answers wait.
 	pub fn start(
 		&mut self,
 		id: &str,
+		action: &str,
 		hosts: &[String],
 		requests: Vec<FetchRequest>,
 		mut context: impl FnMut() -> C,
 		wake: impl Fn() + Clone + Send + 'static,
-	) {
+	) -> usize {
+		let mut admitted = 0;
 		for request in requests {
 			// One slow plugin cannot take every slot.
 			let mine = self.plugins.get(id).map_or(0, |plugin| plugin.running)
@@ -134,16 +149,19 @@ impl<C: Send + 'static> Fetcher<C> {
 					};
 					let finished = Finished {
 						id: id.to_owned(),
+						action: action.to_owned(),
 						context: context(),
 						result: failure(&request.request_id, error),
 					};
 					self.ready.push_back((finished, false));
+					admitted += 1;
 					wake();
 				}
 				continue;
 			};
 			let finished = Finished {
 				id: id.to_owned(),
+				action: action.to_owned(),
 				context: context(),
 				result: failure(&request.request_id, FetchError::Cancelled),
 			};
@@ -154,10 +172,12 @@ impl<C: Send + 'static> Fetcher<C> {
 				Plugin {
 					generation: *generations,
 					running: 0,
+					actions: BTreeMap::new(),
 					cancel: watch::channel(false).0,
 				}
 			});
 			plugin.running += 1;
+			*plugin.actions.entry(action.to_owned()).or_default() += 1;
 			let mut cancelled = plugin.cancel.subscribe();
 			let generation = plugin.generation;
 			let send = self.send.clone();
@@ -200,7 +220,9 @@ impl<C: Send + 'static> Fetcher<C> {
 				}
 				drop(deliver);
 			});
+			admitted += 1;
 		}
+		admitted
 	}
 
 	/// Stops plugin `id`'s requests and discards results it has not received yet.
@@ -221,12 +243,15 @@ impl<C: Send + 'static> Fetcher<C> {
 		});
 	}
 
-	/// Whether plugin `id` still has a request running or a result waiting for delivery.
-	pub fn owes(&self, id: &str) -> bool {
+	/// Whether plugin `id`'s `action` still has a request running or a result waiting.
+	pub fn owes(&self, id: &str, action: &str) -> bool {
 		self.plugins
 			.get(id)
-			.is_some_and(|plugin| plugin.running > 0)
-			|| self.ready.iter().any(|(finished, _)| finished.id == id)
+			.is_some_and(|plugin| plugin.actions.contains_key(action))
+			|| self
+				.ready
+				.iter()
+				.any(|(finished, _)| finished.id == id && finished.action == action)
 	}
 
 	/// Stops every plugin's requests, as when the account changes, and returns the plugins
@@ -348,9 +373,11 @@ async fn exchange(
 		let addresses: Vec<_> = tokio::net::lookup_host((host.as_str(), 443))
 			.await
 			.map_err(|_| FetchError::Unavailable)?
-			.take(16)
+			.take(MAX_ADDRESSES + 1)
 			.collect();
+		// A longer answer is refused whole: every address must pass the check below.
 		if addresses.is_empty()
+			|| addresses.len() > MAX_ADDRESSES
 			|| addresses
 				.iter()
 				.any(|address| !crate::extensions::public_ip(address.ip()))
@@ -550,13 +577,14 @@ mod tests {
 		};
 		fetcher.start(
 			"busy",
+			"run",
 			&[],
 			urls(extensions::MAX_FETCHES + 1),
 			|| (),
 			wake.clone(),
 		);
 		assert_eq!(fetcher.held, extensions::MAX_FETCHES);
-		fetcher.start("other", &[], urls(MAX_HELD), || (), wake.clone());
+		fetcher.start("other", "run", &[], urls(MAX_HELD), || (), wake.clone());
 		assert_eq!(fetcher.held, MAX_HELD);
 		let answered: Vec<_> = fetcher
 			.ready
@@ -564,9 +592,20 @@ mod tests {
 			.map(|(done, _)| done.id.as_str())
 			.collect();
 		assert_eq!(answered, ["busy", "other", "other", "other", "other"]);
+		// Past the answer limit, requests are dropped and the caller learns it.
+		let room = MAX_ANSWERED - answered.len();
+		let admitted = fetcher.start("other", "run", &[], urls(room + 1), || (), wake.clone());
+		assert_eq!(admitted, room);
+		assert_eq!(
+			fetcher.start("other", "run", &[], urls(1), || (), wake.clone()),
+			0
+		);
+		// A waiting window counts only its own action's requests.
+		assert!(fetcher.owes("busy", "run"));
+		assert!(!fetcher.owes("busy", "save"));
 		assert_eq!(fetcher.cancel_all(), ["busy", "other"]);
 		assert!(drain(&mut fetcher, &runtime, &woken).is_empty());
-		fetcher.start("other", &[], urls(1), || (), wake.clone());
+		fetcher.start("other", "run", &[], urls(1), || (), wake.clone());
 		let delivered = drain(&mut fetcher, &runtime, &woken);
 		assert_eq!(delivered.len(), 1);
 		assert_eq!(delivered[0].result.error, Some(FetchError::Blocked));
@@ -574,7 +613,7 @@ mod tests {
 		assert!(fetcher.plugins.is_empty());
 		// The offline demo answers without starting anything.
 		fetcher.offline = true;
-		fetcher.start("other", &[], urls(1), || (), wake);
+		fetcher.start("other", "run", &[], urls(1), || (), wake);
 		assert!(fetcher.plugins.is_empty());
 		let offline = fetcher.next().unwrap();
 		assert_eq!(offline.result.error, Some(FetchError::Unavailable));

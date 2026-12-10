@@ -89,7 +89,8 @@ pub enum FetchError {
 	NotText,
 	/// A redirect or address left the declared hosts or the public internet.
 	Blocked,
-	/// Too many requests were already running.
+	/// Too many requests were already running or waiting for delivery: 8 in all, or 4 of
+	/// this plugin's.
 	Cancelled,
 }
 
@@ -130,7 +131,7 @@ impl<'de, M: serde::de::DeserializeOwned> Deserialize<'de> for NetworkManifest<M
 	fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
 		use serde::de::Error;
 		// Flattening would hide unknown fields from the wrapped manifest, so split them here.
-		let mut fields = serde_json::Map::deserialize(deserializer)?;
+		let mut fields = deserializer.deserialize_map(UniqueFields)?;
 		let network_hosts = fields
 			.remove("network_hosts")
 			.map(serde_json::from_value)
@@ -163,4 +164,27 @@ pub struct NetworkOutput<O = crate::Output> {
 	pub output: O,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub fetches: Vec<FetchRequest>,
+}
+
+/// Reads a JSON object and refuses a repeated field, as the desktop app's manifest parser does.
+struct UniqueFields;
+
+impl<'de> serde::de::Visitor<'de> for UniqueFields {
+	type Value = serde_json::Map<String, serde_json::Value>;
+
+	fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+		formatter.write_str("a manifest object")
+	}
+
+	fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+		use serde::de::Error;
+		let mut fields = serde_json::Map::new();
+		while let Some((key, value)) = map.next_entry::<String, serde_json::Value>()? {
+			if fields.contains_key(&key) {
+				return Err(A::Error::custom(format!("duplicate field `{key}`")));
+			}
+			fields.insert(key, value);
+		}
+		Ok(fields)
+	}
 }
