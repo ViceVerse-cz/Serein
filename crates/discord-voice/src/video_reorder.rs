@@ -94,8 +94,10 @@ impl Window {
 	}
 	/// Keeps each turn change among packets a reset drops, so output that later reaches
 	/// their positions still turns there. Only the newest changes are kept. A repeated tag
-	/// is redundant only within a gapless run with no turn kept from an earlier reset
-	/// between: a missing packet or that kept turn can still change it.
+	/// is redundant only within a gapless run with no turn kept from an earlier reset and
+	/// no untagged frame end between: a missing packet, that kept turn, or a resent frame end
+	/// whose original carries CVO can still change it. libwebrtc tags only frame ends, so
+	/// untagged mid-frame packets cannot.
 	fn keep_turns(&mut self) {
 		let (mut previous, mut kept) = (None, None::<(u64, u16)>);
 		for (&position, packet) in &self.packets {
@@ -104,6 +106,9 @@ impl Window {
 			}
 			previous = Some(position);
 			let Some(turn) = packet.rotation else {
+				if packet.marker {
+					kept = None;
+				}
 				continue;
 			};
 			let redundant = kept.is_some_and(|(at, kept)| {
@@ -487,5 +492,25 @@ mod tests {
 		let (packet, lost) = window.pop(later);
 		assert!(lost);
 		assert_eq!(packet.unwrap().rotation, Some(90));
+		// A resent frame end without CVO splits equal tags; untagged mid-frame packets do
+		// not, so a rotated sender's run of equal frame-end tags still fits the bound.
+		let mut window = Window::default();
+		window.push(1, 1, true, &[1], now);
+		window.pop(now);
+		for sequence in 4..=131 {
+			let (marker, turn) = match sequence {
+				4 | 6 => (true, Some(90)),
+				5 => (true, None),
+				_ if sequence % 4 == 2 => (true, Some(90)),
+				_ => (false, None),
+			};
+			assert!(!window.push_rotated(sequence, 2, marker, turn, &payload, now));
+		}
+		assert!(window.push(2, 2, true, &[1], now));
+		window.pop(now);
+		window.push_rotated(5, 2, true, Some(270), &[1], now);
+		assert_eq!(window.pop(later).0.unwrap().rotation, Some(270));
+		window.push(7, 3, true, &[1], now);
+		assert_eq!(window.pop(later).0.unwrap().rotation, Some(90));
 	}
 }

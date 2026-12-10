@@ -937,8 +937,13 @@ packets cannot restore an older turn. A window reset drops queued pictures but k
 each turn change they carried, at most the newest eight, by sequence. Each applies once
 output reaches its sequence: an older packet the reset releases keeps the turn before it,
 and a resent packet past an expired hole takes the newest change at or before it. Equal
-tags merge only when no packet between them is missing and no turn kept from an earlier
-reset lies between them, since either can still change the turn. A codec switch
+tags merge only when no packet between them is missing, no turn kept from an earlier reset
+lies between them, and no untagged frame end lies between them, since each can still
+change the turn: a resent frame end may omit CVO that its original carries. libwebrtc
+([`rtp_sender_video.cc`](https://webrtc.googlesource.com/src/+/refs/heads/main/modules/rtp_rtcp/source/rtp_sender_video.cc))
+tags only a frame's last packet, so untagged mid-frame packets do not split a run; that
+keeps a rotated sender's run of equal tags within the eight-entry bound. Discord's own
+senders' tag placement is unverified. A codec switch
 applies the newest queued or kept turn at once, since the switching packet follows them
 all. Hardware decoders match each picture's
 turn by input tag; the software decoder uses its picture FIFO. Synthetic wire, reassembly
