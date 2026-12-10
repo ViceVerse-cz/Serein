@@ -15,12 +15,14 @@ const REORDER_GRACE: Duration = Duration::from_millis(10);
 const RETRY: Duration = Duration::from_millis(40);
 const FEEDBACK_INTERVAL: Duration = Duration::from_millis(20);
 const MAX_REQUESTS: usize = 64;
+const MAX_TURNS: usize = 8;
 
 pub(super) struct Packet {
 	pub sequence: u16,
 	pub timestamp: u32,
 	pub marker: bool,
-	/// The packet's CVO turn, applied only once the window releases it in order.
+	/// The packet's CVO turn, or one a reset dropped at or before it, applied only once the
+	/// window releases it in order.
 	pub rotation: Option<u16>,
 	pub payload: Vec<u8>,
 }
@@ -40,6 +42,8 @@ pub(super) struct Window {
 	// Metadata only, so late authenticated repairs can inform subsequent holes without
 	// resurrecting discarded pictures. Both item count and lifetime are bounded.
 	expired: VecDeque<(u64, Missing)>,
+	/// CVO turn changes from packets a reset dropped, by position, until output passes them.
+	turns: BTreeMap<u64, u16>,
 	repair_age: Option<Duration>,
 	bytes: usize,
 	next_feedback: Option<Instant>,
@@ -70,14 +74,38 @@ impl Window {
 			.clamp(REPAIR_AGE, MAX_REPAIR_AGE);
 		self.repair_age = Some(self.repair_age.unwrap_or(REPAIR_AGE).max(budget));
 	}
-	/// Returns true when a resource/discontinuity bound forces reference-chain recovery.
-	/// The sequence and CVO turn of the newest tagged queued packet, which a reset or
-	/// codec switch drops.
-	pub fn latest_rotation(&self) -> Option<(u16, u16)> {
-		self.packets
-			.values()
+	/// The newest CVO turn among queued packets and dropped turn changes, which a codec
+	/// switch discards with the window.
+	pub fn latest_rotation(&self) -> Option<u16> {
+		let queued = self
+			.packets
+			.iter()
 			.rev()
-			.find_map(|packet| Some((packet.sequence, packet.rotation?)))
+			.find_map(|(position, packet)| Some((*position, packet.rotation?)));
+		queued
+			.into_iter()
+			.chain(
+				self.turns
+					.last_key_value()
+					.map(|(position, turn)| (*position, *turn)),
+			)
+			.max_by_key(|(position, _)| *position)
+			.map(|(_, turn)| turn)
+	}
+	/// Keeps each turn change among packets a reset drops, so output that later reaches
+	/// their positions still turns there. Only the newest changes are kept.
+	fn keep_turns(&mut self) {
+		for (position, packet) in &self.packets {
+			if let Some(turn) = packet.rotation {
+				self.turns.insert(*position, turn);
+			}
+		}
+		let mut previous = None;
+		self.turns
+			.retain(|_, turn| previous.replace(*turn) != Some(*turn));
+		while self.turns.len() > MAX_TURNS {
+			self.turns.pop_first();
+		}
 	}
 	#[cfg(test)]
 	pub fn push(
@@ -90,6 +118,7 @@ impl Window {
 	) -> bool {
 		self.push_rotated(sequence, timestamp, marker, None, payload, now)
 	}
+	/// Returns true when a resource/discontinuity bound forces reference-chain recovery.
 	pub fn push_rotated(
 		&mut self,
 		sequence: u16,
@@ -126,6 +155,7 @@ impl Window {
 			|| self.bytes + payload.len() > MAX_BYTES
 			|| payload.len() > MAX_PAYLOAD;
 		if reset {
+			self.keep_turns();
 			self.packets.clear();
 			self.missing.clear();
 			self.expired.clear();
@@ -199,8 +229,15 @@ impl Window {
 			}
 			lost = true;
 		}
-		let packet = self.packets.remove(&next).expect("ordered packet exists");
+		let mut packet = self.packets.remove(&next).expect("ordered packet exists");
 		self.bytes -= packet.payload.len();
+		while let Some(entry) = self.turns.first_entry()
+			&& *entry.key() <= next
+		{
+			let turn = entry.remove();
+			// The packet's own tag is at least as new as any dropped change before it.
+			packet.rotation.get_or_insert(turn);
+		}
 		self.next = Some(next + 1);
 		(Some(packet), lost)
 	}

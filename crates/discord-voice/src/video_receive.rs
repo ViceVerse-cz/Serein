@@ -340,18 +340,6 @@ struct Source {
 	/// The last CVO turn released in sequence order. libwebrtc senders tag only keyframes,
 	/// changes and non-zero turns (unverified for Discord), so untagged pictures keep it.
 	rotation: u16,
-	/// A dropped queued turn and its sequence, applied once output reaches that sequence so
-	/// an older packet released by a reset keeps the turn before it.
-	deferred: Option<(u16, u16)>,
-}
-
-/// The later of two saved `(sequence, turn)` pairs; a replayed older packet's turn must
-/// not replace a newer one.
-fn newer(queued: (u16, u16), deferred: Option<(u16, u16)>) -> (u16, u16) {
-	match deferred {
-		Some(deferred) if deferred.0.wrapping_sub(queued.0).wrapping_sub(1) < 32767 => deferred,
-		_ => queued,
-	}
 }
 
 #[derive(Default)]
@@ -419,14 +407,8 @@ impl Receivers {
 		// retiring the source clears it.
 		*source = Source {
 			codec: Some(codec),
-			// The switching packet follows every queued or deferred one, so their turn applies now.
-			rotation: source
-				.window
-				.latest_rotation()
-				.map_or(source.deferred, |queued| {
-					Some(newer(queued, source.deferred))
-				})
-				.map_or(source.rotation, |(_, rotation)| rotation),
+			// The switching packet follows every queued or dropped turn, so the newest applies now.
+			rotation: source.window.latest_rotation().unwrap_or(source.rotation),
 			..Source::default()
 		};
 		self.require_keyframe(user);
@@ -629,16 +611,12 @@ impl Receivers {
 				source.activity = Some((sequence, now));
 			}
 		}
-		let queued = source.window.latest_rotation();
+		// A reset drops queued packets; the window keeps their turn changes until output
+		// reaches each one's position.
 		if source
 			.window
 			.push_rotated(sequence, timestamp, marker, rotation, payload, now)
 		{
-			// A reset drops queued packets; keep the newest turn they carried until output
-			// reaches its sequence.
-			source.deferred = queued.map_or(source.deferred, |queued| {
-				Some(newer(queued, source.deferred))
-			});
 			source.assembler = Assembler {
 				lost: true,
 				..Assembler::default()
@@ -676,12 +654,6 @@ impl Receivers {
 					break;
 				};
 				// In sequence order, so a late or resent packet cannot restore an old turn.
-				if let Some((sequence, rotation)) = source.deferred
-					&& packet.sequence.wrapping_sub(sequence) < 32768
-				{
-					source.rotation = rotation;
-					source.deferred = None;
-				}
 				if let Some(rotation) = packet.rotation {
 					source.rotation = rotation;
 				}
@@ -2196,7 +2168,7 @@ mod tests {
 			.push_timed(700, 700, 9000, true, None, &[0x65, 7])
 			.unwrap();
 		assert_eq!(recovered.rotation, 270);
-		// A byte-limit reset releases the withheld older packet: the newer queued turn
+		// A byte-limit reset releases the withheld older packet: each dropped turn change
 		// waits until output reaches its own sequence.
 		let turned = receivers
 			.push_timed(700, 701, 12000, true, Some(90), &[0x41, 8])
@@ -2204,7 +2176,11 @@ mod tests {
 		assert_eq!(turned.rotation, 90);
 		let fill = [0x41; 1166];
 		for sequence in 703..=1151 {
-			let rotation = (sequence == 1151).then_some(0);
+			let rotation = match sequence {
+				703 => Some(180),
+				1151 => Some(0),
+				_ => None,
+			};
 			assert!(
 				receivers
 					.push_timed(700, sequence, 15000, false, rotation, &fill)
@@ -2217,13 +2193,17 @@ mod tests {
 			.push_timed(700, 702, 12000, true, None, &keyframe)
 			.unwrap();
 		assert_eq!(withheld.rotation, 90);
-		// A replayed older packet queued after that reset cannot displace the newer turn.
+		// A resent keyframe past the expired hole takes the intermediate dropped turn.
 		assert!(
 			receivers
-				.push_timed(700, 704, 15000, false, Some(180), &fill)
+				.push_timed(700, 704, 15000, true, None, &keyframe)
 				.is_none()
 		);
-		// The dropped run is unrecoverable; a forward reset passes the queued turn.
+		let resent = receivers
+			.pop_timed_at(Instant::now() + Duration::from_secs(1))
+			.unwrap();
+		assert_eq!(resent.rotation, 180);
+		// The rest of the dropped run is unrecoverable; a forward reset passes its last turn.
 		let reached = receivers
 			.push_timed(700, 1700, 18000, true, None, &[0x65, 9])
 			.unwrap();
