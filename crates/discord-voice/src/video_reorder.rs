@@ -93,16 +93,22 @@ impl Window {
 			.map(|(_, turn)| turn)
 	}
 	/// Keeps each turn change among packets a reset drops, so output that later reaches
-	/// their positions still turns there. Only the newest changes are kept.
+	/// their positions still turns there. Only the newest changes are kept. A repeated tag
+	/// is redundant only within a gapless run: a missing packet between two equal tags can
+	/// still arrive with another turn.
 	fn keep_turns(&mut self) {
-		for (position, packet) in &self.packets {
-			if let Some(turn) = packet.rotation {
-				self.turns.insert(*position, turn);
+		let (mut previous, mut kept) = (None, None);
+		for (&position, packet) in &self.packets {
+			if previous.is_some_and(|previous| position != previous + 1) {
+				kept = None;
+			}
+			previous = Some(position);
+			if let Some(turn) = packet.rotation
+				&& kept.replace(turn) != Some(turn)
+			{
+				self.turns.insert(position, turn);
 			}
 		}
-		let mut previous = None;
-		self.turns
-			.retain(|_, turn| previous.replace(*turn) != Some(*turn));
 		while self.turns.len() > MAX_TURNS {
 			self.turns.pop_first();
 		}
@@ -231,13 +237,14 @@ impl Window {
 		}
 		let mut packet = self.packets.remove(&next).expect("ordered packet exists");
 		self.bytes -= packet.payload.len();
+		let mut passed = None;
 		while let Some(entry) = self.turns.first_entry()
 			&& *entry.key() <= next
 		{
-			let turn = entry.remove();
-			// The packet's own tag is at least as new as any dropped change before it.
-			packet.rotation.get_or_insert(turn);
+			passed = Some(entry.remove());
 		}
+		// The packet's own tag is at least as new as the newest dropped change before it.
+		packet.rotation = packet.rotation.or(passed);
 		self.next = Some(next + 1);
 		(Some(packet), lost)
 	}

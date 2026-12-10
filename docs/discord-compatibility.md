@@ -936,7 +936,9 @@ only as the reorder window releases packets in sequence order. Late, duplicate o
 packets cannot restore an older turn. A window reset drops queued pictures but keeps
 each turn change they carried, at most the newest eight, by sequence. Each applies once
 output reaches its sequence: an older packet the reset releases keeps the turn before it,
-and a resent packet past an expired hole takes the change at or before it. A codec switch
+and a resent packet past an expired hole takes the newest change at or before it. Equal
+tags merge only when no packet between them is missing, since that packet can still arrive
+with another turn. A codec switch
 applies the newest queued or kept turn at once, since the switching packet follows them
 all. Hardware decoders match each picture's
 turn by input tag; the software decoder uses its picture FIFO. Synthetic wire, reassembly

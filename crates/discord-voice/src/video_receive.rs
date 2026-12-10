@@ -2175,9 +2175,12 @@ mod tests {
 			.unwrap();
 		assert_eq!(turned.rotation, 90);
 		let fill = [0x41; 1166];
-		for sequence in 703..=1151 {
+		// 706 never arrives, so equal turns at 705 and 707 are separate changes.
+		for sequence in (703..=1152).filter(|sequence| *sequence != 706) {
 			let rotation = match sequence {
 				703 => Some(180),
+				705 | 707 => Some(270),
+				1100 => Some(90),
 				1151 => Some(0),
 				_ => None,
 			};
@@ -2203,7 +2206,26 @@ mod tests {
 			.pop_timed_at(Instant::now() + Duration::from_secs(1))
 			.unwrap();
 		assert_eq!(resent.rotation, 180);
-		// The rest of the dropped run is unrecoverable; a forward reset passes its last turn.
+		// The never-seen 706 turns back to 90; the equal change at 707 still applies after it.
+		assert!(
+			receivers
+				.push_timed(700, 706, 16000, true, Some(90), &keyframe)
+				.is_none()
+		);
+		let gap = receivers
+			.pop_timed_at(Instant::now() + Duration::from_secs(1))
+			.unwrap();
+		assert_eq!(gap.rotation, 90);
+		assert!(
+			receivers
+				.push_timed(700, 708, 17000, true, None, &keyframe)
+				.is_none()
+		);
+		let after = receivers
+			.pop_timed_at(Instant::now() + Duration::from_secs(1))
+			.unwrap();
+		assert_eq!(after.rotation, 270);
+		// A forward reset passing several kept changes applies the newest.
 		let reached = receivers
 			.push_timed(700, 1700, 18000, true, None, &[0x65, 9])
 			.unwrap();
