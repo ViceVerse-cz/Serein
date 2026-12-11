@@ -57,7 +57,7 @@ def validate(data):
     require(valid_https_url(manifest["source"]), "credential-free HTTPS source on the default port required")
     capabilities = manifest.get("capabilities", [])
     actions = manifest.get("actions", [])
-    require(isinstance(capabilities, list) and len(capabilities) <= 8 and len(set(capabilities)) == len(capabilities) and set(capabilities) <= CAPABILITIES, "invalid capabilities")
+    require(isinstance(capabilities, list) and len(capabilities) <= 9 and len(set(capabilities)) == len(capabilities) and set(capabilities) <= CAPABILITIES, "invalid capabilities")
     require(isinstance(actions, list) and len(actions) <= 16 and len({a["id"] for a in actions}) == len(actions), "invalid action list")
     require(sum(a["surface"] == "activation" for a in actions) <= 1, "multiple activation actions")
     for action in actions:

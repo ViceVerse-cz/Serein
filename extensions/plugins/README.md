@@ -59,12 +59,14 @@ python pack.py plugins/external-search-tools/manifest.json target/wasm32-unknown
 ## Media favorites
 
 **Media Favorites** uses `selected_message`, `message_details`, `attachment_urls`, `storage`,
-`app_context`, `message_send`, `clipboard_write` and `navigation`. It saves attachment links
-and media links from message text for marked messages, then offers a picker that can send or
-copy a saved link, jump to the original message, or remove it. Media bytes, embeds and the
-native GIF picker are unavailable to extensions; signed attachment links may expire. The host
-store is cleared when the plugin is disabled or the account logs out. It is original MIT OR
-Apache-2.0 code, inspired by Dastan's FavoriteMedia without using upstream code.
+`app_context`, `composer`, `message_send`, `clipboard_write` and `navigation`. It saves
+attachment links and media links from message text for marked messages, then offers a
+filterable picker from the message menu, plugin settings, or a composer bar star. The picker
+can send or copy a saved link, jump to the original message, or remove it. Media bytes,
+embeds and the native GIF picker are unavailable to extensions; signed attachment links may
+expire. The host store is cleared when the plugin is disabled or the account logs out. It is
+original MIT OR Apache-2.0 code, inspired by Dastan's FavoriteMedia without using upstream
+code.
 
 ```sh
 python pack.py plugins/media-favorites/manifest.json target/wasm32-unknown-unknown/release/media_favorites.wasm plugins/packages/media-favorites.serein-extension

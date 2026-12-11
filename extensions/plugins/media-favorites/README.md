@@ -1,10 +1,10 @@
 # Media Favorites
 
 Marks the media in a message and keeps a selectable list. **Favorite message media** in a
-message's extension menu adds or removes that message. **Open saved media** in the message
-menu or plugin settings opens the picker. The picker can **Send link** to the current
-conversation, **Copy link** for a message, **Open message** to jump back, or **Remove** the
-selected item.
+message's extension menu or toolbar star adds or removes that message. **Open saved media**
+in the message menu, plugin settings, or the composer bar star opens the picker. The picker
+has a text filter and can **Send link** to the current conversation, **Copy link** for a
+message, **Open message** to jump back, or **Remove** the selected item.
 
 ## What is saved
 
@@ -24,8 +24,8 @@ plugin cannot open, read or write arbitrary files. Disabling the plugin, logging
 losing the account removes the store, as with every other extension.
 
 The store is capped at 128 KiB and 100 messages, with at most 10 attachments and 10 text
-links per message. The picker lists the newest 32 items. Corrupt, oversized or non-HTTPS
-stores are preserved unchanged instead of being overwritten.
+links per message. The picker lists the newest 32 matching items. Corrupt, oversized or
+non-HTTPS stores are preserved unchanged instead of being overwritten.
 
 ## Permissions
 
@@ -35,12 +35,14 @@ stores are preserved unchanged instead of being overwritten.
   grant cannot install this version.
 - `storage`: saves the bounded favorite list.
 - `app_context`: reads the current conversation ID so **Send link** can target it.
+- `composer`: adds the composer bar star and opens the picker. It does not read or change the draft.
 - `message_send`: proposes sending a saved link after Apply.
 - `clipboard_write`: proposes replacing clipboard text after Apply, never reading it.
 - `navigation`: proposes jumping back to the saved message after Apply.
 
 It has no network, file, event or media-upload capability. It cannot add a tab to the native
-GIF picker; the picker is the plugin's own panel.
+GIF picker; the picker is the plugin's own panel. Panels are text and form controls, so the
+picker is a filterable list, not a thumbnail grid.
 
 ## Differences from FavoriteMedia
 

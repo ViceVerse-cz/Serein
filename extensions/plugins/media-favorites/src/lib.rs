@@ -168,17 +168,16 @@ fn handle(input: MessageActionInvocation) -> AppOutput {
 	let action = input.invocation.invocation.action.clone();
 	match action.as_str() {
 		"toggle" | "toggle-menu" => toggle(input),
-		"pick" => open_panel(input.invocation.invocation.storage.as_deref()),
-		"open" | "send-selected" | "copy-selected" | "open-selected" | "remove-selected" => {
-			panel_action(action.as_str(), &input.invocation)
-		}
+		"pick" | "open-picker" => open_panel(input.invocation.invocation.storage.as_deref(), ""),
+		"open" | "filter" | "send-selected" | "copy-selected" | "open-selected"
+		| "remove-selected" => panel_action(action.as_str(), &input.invocation),
 		_ => AppOutput::default(),
 	}
 }
 
-fn open_panel(storage: Option<&str>) -> AppOutput {
+fn open_panel(storage: Option<&str>, filter: &str) -> AppOutput {
 	match load(storage) {
-		Ok(saved) => app(panel(&saved, "")),
+		Ok(saved) => app(panel(&saved, "", filter)),
 		Err(message) => app(error(message)),
 	}
 }
@@ -203,6 +202,7 @@ fn toggle(input: MessageActionInvocation) -> AppOutput {
 			&previous,
 			saved,
 			"Removed this message's media from favorites.",
+			"",
 		);
 	}
 	let message = message_details(&input, reference);
@@ -219,10 +219,10 @@ fn toggle(input: MessageActionInvocation) -> AppOutput {
 		} else {
 			"Attachment details are not loaded. Scroll the conversation to this message and try again."
 		};
-		return app(panel(&saved, notice));
+		return app(panel(&saved, notice, ""));
 	}
 	if saved.favorites.len() >= MAX_FAVORITES {
-		return app(panel(&saved, STORAGE_LIMIT));
+		return app(panel(&saved, STORAGE_LIMIT, ""));
 	}
 	let attachments_truncated = message.is_some_and(|message| {
 		message.attachments_truncated || message.attachments.len() > MAX_ATTACHMENTS
@@ -245,7 +245,7 @@ fn toggle(input: MessageActionInvocation) -> AppOutput {
 		"Saved {count} media item{}. Open saved media from the message menu or plugin settings.",
 		if count == 1 { "" } else { "s" }
 	);
-	save(&previous, saved, &notice)
+	save(&previous, saved, &notice, "")
 }
 
 fn attachments_from(message: &MessageDetailSnapshot) -> Vec<Attachment> {
@@ -383,31 +383,39 @@ fn panel_action(action: &str, input: &AppInvocation) -> AppOutput {
 		Ok(saved) => saved,
 		Err(message) => return app(error(message)),
 	};
+	let filter = input.invocation.value("filter-text").unwrap_or_default();
 	match action {
-		"open" => app(panel(&saved, "")),
+		"open" | "filter" => app(panel(&saved, "", filter)),
 		"send-selected" => {
 			let Some(selected) = selected(&saved, &input.invocation) else {
-				return app(panel(&saved, "No saved media is selected."));
+				return app(panel(&saved, "No saved media is selected.", filter));
 			};
 			let Some(url) = selected.url else {
 				return app(panel(
 					&saved,
 					"This saved item has no link. Open the original message instead.",
+					filter,
 				));
 			};
 			let Some(channel_id) = current_channel(input) else {
 				return app(panel(
 					&saved,
 					"Open a conversation before sending a saved link.",
+					filter,
 				));
 			};
 			if url.chars().count() > MAX_SEND_CHARS {
-				return app(panel(&saved, "This link is too long to send as a message."));
+				return app(panel(
+					&saved,
+					"This link is too long to send as a message.",
+					filter,
+				));
 			}
 			AppOutput {
 				output: panel(
 					&saved,
 					"Review the link and destination, then Apply to send it.",
+					filter,
 				),
 				effects: vec![HostEffect::AppAction {
 					action: AppAction::SendMessage {
@@ -419,28 +427,30 @@ fn panel_action(action: &str, input: &AppInvocation) -> AppOutput {
 		}
 		"copy-selected" => {
 			let Some(selected) = selected(&saved, &input.invocation) else {
-				return app(panel(&saved, "No saved media is selected."));
+				return app(panel(&saved, "No saved media is selected.", filter));
 			};
 			let Some(url) = selected.url else {
 				return app(panel(
 					&saved,
 					"This saved item has no link. Open the original message instead.",
+					filter,
 				));
 			};
 			AppOutput {
 				output: panel(
 					&saved,
 					"The selected link replaces the clipboard after Apply.",
+					filter,
 				),
 				effects: vec![HostEffect::CopyText { text: url.into() }],
 			}
 		}
 		"open-selected" => {
 			let Some(selected) = selected(&saved, &input.invocation) else {
-				return app(panel(&saved, "No saved media is selected."));
+				return app(panel(&saved, "No saved media is selected.", filter));
 			};
 			AppOutput {
-				output: panel(&saved, "The original message opens after Apply."),
+				output: panel(&saved, "The original message opens after Apply.", filter),
 				effects: vec![HostEffect::JumpToMessage {
 					channel_id: selected.favorite.channel_id.clone(),
 					message_id: selected.favorite.message_id.clone(),
@@ -449,7 +459,7 @@ fn panel_action(action: &str, input: &AppInvocation) -> AppOutput {
 		}
 		"remove-selected" => {
 			let Some(selected) = selected(&saved, &input.invocation) else {
-				return app(panel(&saved, "No saved media is selected."));
+				return app(panel(&saved, "No saved media is selected.", filter));
 			};
 			let favorite_index = selected.favorite_index;
 			let media_index = selected.media_index;
@@ -467,7 +477,7 @@ fn panel_action(action: &str, input: &AppInvocation) -> AppOutput {
 			{
 				saved.favorites.remove(favorite_index);
 			}
-			save(&previous, saved, "Removed the selected media item.")
+			save(&previous, saved, "Removed the selected media item.", filter)
 		}
 		_ => AppOutput::default(),
 	}
@@ -482,10 +492,20 @@ struct Selected<'a> {
 }
 
 fn selected<'a>(saved: &'a Saved, input: &Invocation) -> Option<Selected<'a>> {
+	let filter = input.value("filter-text").unwrap_or_default();
 	let target = selection_index(input.value("media")?)?;
 	let mut index = 0;
 	for (favorite_index, favorite) in saved.favorites.iter().enumerate() {
 		for (media_index, attachment) in favorite.attachments.iter().enumerate() {
+			if !media_matches(
+				filter,
+				&attachment.filename,
+				attachment.content_type.as_deref(),
+				attachment.url.as_deref(),
+				&favorite.message_id,
+			) {
+				continue;
+			}
 			if index == target {
 				return Some(Selected {
 					favorite_index,
@@ -501,6 +521,15 @@ fn selected<'a>(saved: &'a Saved, input: &Invocation) -> Option<Selected<'a>> {
 			}
 		}
 		for (media_index, link) in favorite.links.iter().enumerate() {
+			if !media_matches(
+				filter,
+				&link.label,
+				None,
+				Some(&link.url),
+				&favorite.message_id,
+			) {
+				continue;
+			}
 			if index == target {
 				return Some(Selected {
 					favorite_index,
@@ -536,20 +565,21 @@ fn current_channel(input: &AppInvocation) -> Option<String> {
 		.map(|channel| channel.id.clone())
 }
 
-fn save(previous: &Saved, next: Saved, notice: &str) -> AppOutput {
+fn save(previous: &Saved, next: Saved, notice: &str, filter: &str) -> AppOutput {
 	let encoded = match serde_json::to_string(&next) {
 		Ok(encoded) => encoded,
 		Err(_) => {
 			return app(panel(
 				previous,
 				"Could not encode favorites. Nothing was saved.",
+				filter,
 			));
 		}
 	};
 	if encoded.len() > MAX_STORAGE_BYTES {
-		return app(panel(previous, STORAGE_LIMIT));
+		return app(panel(previous, STORAGE_LIMIT, filter));
 	}
-	let mut output = panel(&next, notice);
+	let mut output = panel(&next, notice, filter);
 	output.storage = Some(encoded);
 	let result = app(output);
 	if serde_json::to_vec(&result).is_ok_and(|bytes| bytes.len() <= MAX_IO_BYTES) {
@@ -558,11 +588,12 @@ fn save(previous: &Saved, next: Saved, notice: &str) -> AppOutput {
 		app(panel(
 			previous,
 			"The saved response is too large. Nothing was saved.",
+			filter,
 		))
 	}
 }
 
-fn panel(saved: &Saved, notice: &str) -> Output {
+fn panel(saved: &Saved, notice: &str, filter: &str) -> Output {
 	let mut elements = vec![
 		Element::Heading {
 			text: "Media Favorites".into(),
@@ -594,25 +625,37 @@ fn panel(saved: &Saved, notice: &str) -> Output {
 				if saved.favorites.len() == 1 { "" } else { "s" }
 			),
 		});
-		let options = media_options(saved);
-		elements.push(Element::Select {
-			id: "media".into(),
-			label: "Saved media".into(),
-			value: options.first().cloned().unwrap_or_default(),
-			options,
+		elements.push(Element::TextInput {
+			id: "filter-text".into(),
+			label: "Filter saved media".into(),
+			value: filter.into(),
 		});
-		elements.push(Element::Row {
-			children: vec![
-				button("send-selected", "Send link"),
-				button("copy-selected", "Copy link"),
-			],
-		});
-		elements.push(Element::Row {
-			children: vec![
-				button("open-selected", "Open message"),
-				button("remove-selected", "Remove"),
-			],
-		});
+		elements.push(button("filter", "Apply filter"));
+		let options = media_options(saved, filter);
+		if options.is_empty() {
+			elements.push(Element::Text {
+				text: "No saved media matches this filter.".into(),
+			});
+		} else {
+			elements.push(Element::Select {
+				id: "media".into(),
+				label: "Saved media".into(),
+				value: options.first().cloned().unwrap_or_default(),
+				options,
+			});
+			elements.push(Element::Row {
+				children: vec![
+					button("send-selected", "Send link"),
+					button("copy-selected", "Copy link"),
+				],
+			});
+			elements.push(Element::Row {
+				children: vec![
+					button("open-selected", "Open message"),
+					button("remove-selected", "Remove"),
+				],
+			});
+		}
 		if saved
 			.favorites
 			.iter()
@@ -641,10 +684,19 @@ fn panel(saved: &Saved, notice: &str) -> Output {
 	}
 }
 
-fn media_options(saved: &Saved) -> Vec<String> {
+fn media_options(saved: &Saved, filter: &str) -> Vec<String> {
 	let mut options = Vec::new();
 	for favorite in &saved.favorites {
 		for attachment in &favorite.attachments {
+			if !media_matches(
+				filter,
+				&attachment.filename,
+				attachment.content_type.as_deref(),
+				attachment.url.as_deref(),
+				&favorite.message_id,
+			) {
+				continue;
+			}
 			if options.len() == MAX_PANEL_ITEMS {
 				return options;
 			}
@@ -658,6 +710,15 @@ fn media_options(saved: &Saved) -> Vec<String> {
 			));
 		}
 		for link in &favorite.links {
+			if !media_matches(
+				filter,
+				&link.label,
+				None,
+				Some(&link.url),
+				&favorite.message_id,
+			) {
+				continue;
+			}
 			if options.len() == MAX_PANEL_ITEMS {
 				return options;
 			}
@@ -672,6 +733,26 @@ fn media_options(saved: &Saved) -> Vec<String> {
 		}
 	}
 	options
+}
+
+fn media_matches(
+	filter: &str,
+	label: &str,
+	content_type: Option<&str>,
+	url: Option<&str>,
+	message_id: &str,
+) -> bool {
+	let filter = filter.trim().to_lowercase();
+	if filter.is_empty() {
+		return true;
+	}
+	format!(
+		"{label} {} {} {message_id}",
+		content_type.unwrap_or(""),
+		url.unwrap_or("")
+	)
+	.to_lowercase()
+	.contains(&filter)
 }
 
 fn media_option(
@@ -939,6 +1020,49 @@ mod tests {
 				Element::Text { text } if text.contains("invalid or too large")
 			)));
 		}
+	}
+
+	#[test]
+	fn the_picker_filter_narrows_the_select_options() {
+		let saved = run(toggle_input(
+			None,
+			attachments(),
+			"https://tenor.com/view/cat-123",
+		));
+		let storage = saved.output.storage.unwrap();
+		let filtered = run(serde_json::json!({
+			"action": "filter",
+			"storage": storage,
+			"values": {"filter-text": "clip"}
+		}));
+		let options = filtered
+			.output
+			.panel
+			.iter()
+			.find_map(|element| match element {
+				Element::Select { options, .. } => Some(options.clone()),
+				_ => None,
+			})
+			.unwrap();
+		assert_eq!(options.len(), 1);
+		assert!(options[0].contains("clip.mp4"));
+
+		let empty = run(serde_json::json!({
+			"action": "filter",
+			"storage": storage,
+			"values": {"filter-text": "no-such-media"}
+		}));
+		assert!(
+			!empty
+				.output
+				.panel
+				.iter()
+				.any(|element| matches!(element, Element::Select { .. }))
+		);
+		assert!(empty.output.panel.iter().any(|element| matches!(
+			element,
+			Element::Text { text } if text.contains("No saved media matches")
+		)));
 	}
 
 	#[test]
