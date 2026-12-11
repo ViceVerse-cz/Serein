@@ -4861,14 +4861,11 @@ impl TimelineView {
 													let card_right =
 														block.left() + block.width().min(cap);
 													let close_rect = egui::Rect::from_min_size(
-														egui::pos2(
-															card_right - 12.0,
-															block.top() - 12.0,
-														),
+														egui::pos2(card_right, block.top() - 12.0),
 														egui::vec2(24.0, 24.0),
 													);
-													// The button straddles the card corner; keep it
-													// hovered over its outer half too.
+													// The button sits outside the card's right edge,
+													// centered on its top edge; keep it hovered there too.
 													let hovered = ui.rect_contains_pointer(
 														block.union(close_rect),
 													);
@@ -8000,15 +7997,15 @@ mod tests {
 			output.drop_without_applying_deltas();
 			(texts, rects)
 		};
-		// The Close button is centered on the first embed card's top-right
-		// corner (half outside), as in Discord: the card starts ~12px (inner
-		// margin) left of its title and caps at 480px wide, so the glyph's
-		// right edge stays within title.left() + 480 + 16 and its center near
-		// the title's top. Compare hovered shapes against the idle set.
+		// The Close button sits outside the first embed card's right edge,
+		// centered on its top edge: the card starts ~12px (inner margin) left
+		// of its title and caps at 480px wide, so the glyph's right edge stays
+		// within title.left() + 480 + 24 and its center near the title's top.
+		// Compare hovered shapes against the idle set.
 		let in_close_region = |rect: egui::Rect, title: egui::Rect| {
 			rect.width() <= 28.0
 				&& rect.height() <= 28.0
-				&& rect.right() <= title.left() + 480.0 + 16.0
+				&& rect.right() <= title.left() + 480.0 + 24.0
 				&& rect.center().x > title.right()
 				&& (rect.center().y - title.top()).abs() < 30.0
 		};
