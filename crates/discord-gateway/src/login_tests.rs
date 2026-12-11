@@ -90,6 +90,10 @@ async fn login_metadata(
 				}))
 				.await
 				.unwrap();
+			// Finish the close handshake before dropping the socket: closing it with the client's
+			// last frame unread resets the connection, and the client then retries instead of
+			// reading 4004, until the deadline.
+			while let Some(Ok(_)) = socket.next().await {}
 		};
 		let client = run_inner(
 			Arc::new(

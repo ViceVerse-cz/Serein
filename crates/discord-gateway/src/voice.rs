@@ -37,6 +37,19 @@ struct WatchAttempt {
 	created: Option<(Id, Id)>,
 }
 
+/// How long a voice server that came before its move may still be replayed for the move. It
+/// matches the desktop's wait for a move after a server change.
+const EARLY_SERVER: std::time::Duration = std::time::Duration::from_secs(2);
+const EARLY_SERVERS: usize = 4;
+
+struct EarlyServer {
+	at: Instant,
+	/// The channel Discord named for it; guild updates usually name none.
+	channel: Option<Id>,
+	token: Secret,
+	endpoint: Option<String>,
+}
+
 #[derive(Default)]
 pub(super) struct Calls {
 	pub(super) allowed: BTreeMap<Id, Option<Id>>,
@@ -48,6 +61,11 @@ pub(super) struct Calls {
 	session_confirmed: bool,
 	negotiation_revision: u64,
 	negotiation_server: Option<(Secret, Option<String>)>,
+	/// Voice servers that came for the confirmed session and may belong to a move Discord has
+	/// not reported yet: an admin move can name its new server first (unverified order). One
+	/// per named channel plus one named for none, at most [`EARLY_SERVERS`]. A move within
+	/// [`EARLY_SERVER`] takes the one named for its channel, else the unnamed one.
+	early_servers: Vec<EarlyServer>,
 	muted: bool,
 	deafened: bool,
 	camera: bool,
@@ -85,6 +103,7 @@ impl Calls {
 		self.active_guild = None;
 		self.active_session = None;
 		self.negotiation_server = None;
+		self.early_servers.clear();
 		self.session_confirmed = false;
 		self.muted = false;
 		self.deafened = false;
@@ -106,6 +125,7 @@ impl Calls {
 			self.active_guild = None;
 			self.active_session = None;
 			self.negotiation_server = None;
+			self.early_servers.clear();
 			self.session_confirmed = false;
 			self.stream = None;
 			self.watches.clear();
@@ -219,6 +239,40 @@ impl Calls {
 			participants,
 		})
 	}
+	pub(super) fn stage_snapshot(&self, guild: &mut GuildDto) -> (Event, bool) {
+		let mut instances = Vec::new();
+		let mut bytes = 0;
+		let mut skipped = false;
+		for dto in std::mem::take(&mut guild.stage_instances) {
+			if self.allowed.get(&dto.channel_id) != Some(&Some(guild.id)) {
+				skipped = true;
+				continue;
+			}
+			let Some(inst) = dto.into_model() else {
+				skipped = true;
+				continue;
+			};
+			if inst.guild_id != guild.id || !inst.valid() {
+				skipped = true;
+				continue;
+			}
+			if instances.len() >= model::MAX_STAGE_INSTANCES
+				|| bytes + inst.bytes() > model::MAX_STAGE_INSTANCES_BYTES
+			{
+				skipped = true;
+				break;
+			}
+			bytes += inst.bytes();
+			instances.push(inst);
+		}
+		(
+			Event::Voice(voice::Event::StageSnapshot {
+				guild: Some(guild.id),
+				instances,
+			}),
+			skipped,
+		)
+	}
 	pub(super) fn passive(
 		&mut self,
 		mut update: discord_protocol::PassiveVoiceUpdate,
@@ -257,6 +311,7 @@ impl Calls {
 					mute: false,
 					deaf: false,
 					suppress: false,
+					request_to_speak_timestamp: None,
 					self_video: false,
 					self_stream: false,
 				},
@@ -266,6 +321,15 @@ impl Calls {
 			)?;
 		}
 		Ok(())
+	}
+	/// Replaces the early server kept for the same channel; the oldest goes when full.
+	fn keep_early_server(&mut self, server: EarlyServer) {
+		self.early_servers
+			.retain(|kept| kept.channel != server.channel);
+		if self.early_servers.len() == EARLY_SERVERS {
+			self.early_servers.remove(0);
+		}
+		self.early_servers.push(server);
 	}
 	pub(super) fn confirm_session(
 		&mut self,
@@ -285,6 +349,7 @@ impl Calls {
 			return None;
 		}
 		self.session_confirmed = true;
+		self.early_servers.clear();
 		Some(Event::Voice(voice::Event::SessionConfirmed {
 			channel,
 			request,
@@ -332,6 +397,7 @@ impl Calls {
 				self.active_guild = guild;
 				self.active_session = None;
 				self.negotiation_server = None;
+				self.early_servers.clear();
 				self.session_confirmed = false;
 				self.muted = mute || deaf;
 				self.deafened = deaf;
@@ -344,6 +410,7 @@ impl Calls {
 					self.active_guild = None;
 					self.active_session = None;
 					self.negotiation_server = None;
+					self.early_servers.clear();
 					self.session_confirmed = false;
 					self.stream = None;
 					self.watches.clear();
@@ -369,6 +436,7 @@ impl Calls {
 					.filter(|_| self.session_confirmed);
 				self.session_confirmed = false;
 				self.negotiation_server = None;
+				self.early_servers.clear();
 				self.departing_guild = self.active_guild;
 				self.departure_deadline = Some(Instant::now() + Duration::from_secs(10));
 				self.stream = None;
@@ -977,6 +1045,34 @@ impl Calls {
 				channel,
 				request,
 			}))?;
+			// The move's voice server came first and went out under the old channel; name it
+			// again for the new one so the client restarts media there.
+			let early = std::mem::take(&mut self.early_servers)
+				.into_iter()
+				.filter(|early| early.at.elapsed() < EARLY_SERVER)
+				.filter(|early| early.channel.is_none_or(|named| named == channel))
+				.max_by_key(|early| early.channel.is_some());
+			if let Some(early) = early {
+				if self
+					.negotiation_server
+					.as_ref()
+					.is_none_or(|(old, endpoint)| {
+						old.expose() != early.token.expose() || *endpoint != early.endpoint
+					}) {
+					self.negotiation_revision = self.negotiation_revision.wrapping_add(1);
+					self.negotiation_server = Some((
+						Secret::new(early.token.expose().to_owned())?,
+						early.endpoint.clone(),
+					));
+				}
+				emit(Event::Voice(voice::Event::Server {
+					request,
+					channel,
+					negotiation_revision: Some(self.negotiation_revision),
+					token: Some(early.token),
+					endpoint: early.endpoint,
+				}))?;
+			}
 		}
 		if own && matches_active {
 			// Discord has applied the join, so any earlier hangup was processed before it.
@@ -1011,6 +1107,7 @@ impl Calls {
 			self.active_guild = None;
 			self.active_session = None;
 			self.negotiation_server = None;
+			self.early_servers.clear();
 			self.session_confirmed = false;
 			self.stream = None;
 			self.watches.clear();
@@ -1048,12 +1145,15 @@ impl Calls {
 			server_deafened: participant.server_deafened,
 			video: participant.video,
 			streaming: participant.streaming,
+			suppressed: participant.suppressed,
+			request_to_speak: participant.request_to_speak,
 		}))?;
 		if own && self.active.is_some() && !matches_active {
 			self.active = None;
 			self.active_guild = None;
 			self.active_session = None;
 			self.negotiation_server = None;
+			self.early_servers.clear();
 			self.session_confirmed = false;
 			self.stream = None;
 			self.watches.clear();
@@ -1095,6 +1195,7 @@ impl Calls {
 						self.active_guild = None;
 						self.active_session = None;
 						self.negotiation_server = None;
+						self.early_servers.clear();
 						self.session_confirmed = false;
 						self.stream = None;
 						self.watches.clear();
@@ -1173,6 +1274,19 @@ impl Calls {
 					return Err(Failure::Capacity);
 				}
 				let token = Secret::new(token.to_string())?;
+				// A server named for another channel of this guild is not this call's: keep it
+				// only for a move there.
+				if server.channel_id.is_some_and(|named| named != channel) {
+					if self.session_confirmed {
+						self.keep_early_server(EarlyServer {
+							at: Instant::now(),
+							channel: server.channel_id,
+							token,
+							endpoint: server.endpoint,
+						});
+					}
+					return Ok(());
+				}
 				if self
 					.negotiation_server
 					.as_ref()
@@ -1184,6 +1298,15 @@ impl Calls {
 						Secret::new(token.expose().to_owned())?,
 						server.endpoint.clone(),
 					));
+					// Named for no channel, it may still be a move's new server.
+					if self.session_confirmed && server.channel_id.is_none() {
+						self.keep_early_server(EarlyServer {
+							at: Instant::now(),
+							channel: None,
+							token: Secret::new(token.expose().to_owned())?,
+							endpoint: server.endpoint.clone(),
+						});
+					}
 				}
 				emit(Event::Voice(voice::Event::Server {
 					request,
@@ -1192,6 +1315,23 @@ impl Calls {
 					token: Some(token),
 					endpoint: server.endpoint,
 				}))?;
+			}
+			"STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" => {
+				if let Ok(inst) = discord_protocol::decode_stage_instance(data)
+					&& self.allowed.get(&inst.channel_id) == Some(&Some(inst.guild_id))
+				{
+					emit(Event::Voice(voice::Event::StageUpsert(inst)))?;
+				}
+			}
+			"STAGE_INSTANCE_DELETE" => {
+				if let Ok(deleted) = decode::<discord_protocol::StageInstanceDeleteDto>(data)
+					&& self.allowed.get(&deleted.channel_id) == Some(&Some(deleted.guild_id))
+				{
+					emit(Event::Voice(voice::Event::StageDelete {
+						guild: deleted.guild_id,
+						channel: deleted.channel_id,
+					}))?;
+				}
 			}
 			_ => {}
 		}
@@ -1203,10 +1343,15 @@ fn participant(state: &VoiceStateDto) -> Participant {
 		user: state.user_id,
 		muted: state.self_mute || state.mute || state.suppress || state.self_deaf || state.deaf,
 		deafened: state.self_deaf || state.deaf,
-		server_muted: state.mute || state.suppress,
+		server_muted: state.mute,
 		server_deafened: state.deaf,
 		video: state.self_video,
 		streaming: state.self_stream,
+		suppressed: state.suppress,
+		request_to_speak: state
+			.request_to_speak_timestamp
+			.as_deref()
+			.is_some_and(|stamp| !stamp.is_empty()),
 	}
 }
 
@@ -2368,6 +2513,141 @@ mod tests {
 	}
 
 	#[test]
+	fn server_update_before_state_update_is_reissued_with_the_new_channel_on_move() {
+		// An admin move can name its new voice server before it reports the move (unverified
+		// order). That Server event still carries the old channel, so the move names it again
+		// under the new channel; nothing older or named for another channel is replayed.
+		fn send(calls: &mut Calls, kind: &str, body: serde_json::Value) -> Vec<Event> {
+			let events = Mutex::new(Vec::new());
+			let emit = |event| {
+				events.lock().unwrap().push(event);
+				Ok(())
+			};
+			let body = serde_json::to_vec(&body).unwrap();
+			calls.dispatch(kind, &body, Some(Id(1)), &emit).unwrap();
+			events.into_inner().unwrap()
+		}
+		fn confirm(calls: &mut Calls) {
+			confirm_transport(calls, &|_| Ok(()));
+		}
+		let server_events = |events: &[Event]| {
+			events
+				.iter()
+				.filter_map(|event| match event {
+					Event::Voice(voice::Event::Server {
+						channel,
+						token,
+						endpoint,
+						..
+					}) => Some((
+						*channel,
+						token.as_ref().map(|token| token.expose().to_owned()),
+						endpoint.clone(),
+					)),
+					_ => None,
+				})
+				.collect::<Vec<_>>()
+		};
+		let state = |channel| json!({"guild_id":Id(10),"channel_id":Id(channel),"user_id":Id(1),"session_id":"local"});
+		// Documented guild payload: no channel_id.
+		let server = json!({"guild_id":Id(10),"token":"move-token","endpoint":"new.discord.media"});
+		let mut calls = Calls::default();
+		calls.allowed.insert(Id(20), Some(Id(10)));
+		calls
+			.packet(Command::Join {
+				channel: Id(20),
+				request: 5,
+				ring: false,
+				mute: false,
+				deaf: false,
+			})
+			.unwrap();
+		send(&mut calls, "VOICE_STATE_UPDATE", state(20));
+		confirm(&mut calls);
+		// The new server comes first and still goes out under the old channel.
+		let early = send(&mut calls, "VOICE_SERVER_UPDATE", server.clone());
+		assert_eq!(server_events(&early)[0].0, Id(20));
+		// A same-channel update in between (a mute echo) keeps it for the move.
+		send(&mut calls, "VOICE_STATE_UPDATE", state(20));
+		let moved = send(&mut calls, "VOICE_STATE_UPDATE", state(21));
+		assert!(matches!(
+			moved[..],
+			[
+				Event::Voice(voice::Event::Moved {
+					from: Id(20),
+					channel: Id(21),
+					request: 5
+				}),
+				Event::Voice(voice::Event::Server { .. }),
+				Event::Voice(voice::Event::State {
+					channel: Some(Id(21)),
+					request: Some(5),
+					..
+				})
+			]
+		));
+		assert_eq!(
+			server_events(&moved),
+			[(
+				Id(21),
+				Some("move-token".to_owned()),
+				Some("new.discord.media".to_owned())
+			)]
+		);
+		assert_eq!(calls.active, Some((Id(21), 5)));
+		// A move reported first never replays the server it is leaving.
+		confirm(&mut calls);
+		let moved = send(&mut calls, "VOICE_STATE_UPDATE", state(20));
+		assert!(matches!(moved[0], Event::Voice(voice::Event::Moved { .. })));
+		assert!(server_events(&moved).is_empty());
+		// Nor a server Discord named for the channel being left.
+		confirm(&mut calls);
+		let mut named = server;
+		named["channel_id"] = json!(Id(20));
+		named["token"] = json!("failover-token");
+		send(&mut calls, "VOICE_SERVER_UPDATE", named.clone());
+		let moved = send(&mut calls, "VOICE_STATE_UPDATE", state(21));
+		assert!(matches!(moved[0], Event::Voice(voice::Event::Moved { .. })));
+		assert!(server_events(&moved).is_empty());
+		// A server named for the move's target never reaches the current channel: it waits
+		// for the move and then carries it.
+		confirm(&mut calls);
+		let revision = calls.negotiation_revision;
+		named["token"] = json!("target-token");
+		assert!(send(&mut calls, "VOICE_SERVER_UPDATE", named.clone()).is_empty());
+		assert_eq!(calls.negotiation_revision, revision);
+		let moved = send(&mut calls, "VOICE_STATE_UPDATE", state(20));
+		assert_eq!(
+			server_events(&moved),
+			[(
+				Id(20),
+				Some("target-token".to_owned()),
+				Some("new.discord.media".to_owned())
+			)]
+		);
+		assert_ne!(calls.negotiation_revision, revision);
+		// The next move's server, then a late update still naming the channel left behind:
+		// neither touches this channel, and the move takes its own.
+		let revision = calls.negotiation_revision;
+		named["channel_id"] = json!(Id(22));
+		named["token"] = json!("next-token");
+		assert!(send(&mut calls, "VOICE_SERVER_UPDATE", named.clone()).is_empty());
+		named["channel_id"] = json!(Id(21));
+		named["token"] = json!("late-token");
+		assert!(send(&mut calls, "VOICE_SERVER_UPDATE", named).is_empty());
+		assert_eq!(calls.negotiation_revision, revision);
+		let moved = send(&mut calls, "VOICE_STATE_UPDATE", state(22));
+		assert_eq!(
+			server_events(&moved),
+			[(
+				Id(22),
+				Some("next-token".to_owned()),
+				Some("new.discord.media".to_owned())
+			)]
+		);
+	}
+
+	#[test]
 	fn guild_join_roster_and_departure_are_scoped_and_bounded() {
 		{
 			let mut calls = Calls::default();
@@ -2465,7 +2745,8 @@ mod tests {
 				events.lock().unwrap()[2],
 				Event::Voice(voice::Event::State {
 					request: Some(5),
-					server_muted: true,
+					server_muted: false,
+					suppressed: true,
 					muted: true,
 					..
 				})
@@ -2957,5 +3238,114 @@ mod tests {
 			events.lock().unwrap().is_empty(),
 			"a creation needs the joined call"
 		);
+	}
+
+	#[test]
+	fn stage_gateway_events_propagate_instances_and_voice_state() {
+		let mut calls = Calls::default();
+		calls.allowed.insert(Id(38), Some(Id(10)));
+		let events = Mutex::new(Vec::new());
+		let emit = |event| {
+			events.lock().unwrap().push(event);
+			Ok(())
+		};
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_CREATE",
+				br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"Roadmap Q&A","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_UPDATE",
+				br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"Updated Q&A","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_DELETE",
+				br#"{"guild_id":"10","channel_id":"38"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		// Ignored for disallowed/unknown channels and malformed optional payloads (no session reset).
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_CREATE",
+				br#"{"id":"10","guild_id":"10","channel_id":"999","topic":"Hidden","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_CREATE",
+				br#"{"id":"10","guild_id":"10","channel_id":"38","topic":"   ","privacy_level":2}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"STAGE_INSTANCE_DELETE",
+				br#"{"guild_id":"bad"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.dispatch(
+				"VOICE_STATE_UPDATE",
+				br#"{"guild_id":"10","channel_id":"38","user_id":"2","suppress":true,"request_to_speak_timestamp":"2026-12-05T00:00:00Z"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		let log = events.lock().unwrap();
+		assert_eq!(log.len(), 4);
+		assert!(matches!(
+			&log[0],
+			Event::Voice(voice::Event::StageUpsert(inst)) if inst.topic == "Roadmap Q&A"
+		));
+		assert!(matches!(
+			&log[1],
+			Event::Voice(voice::Event::StageUpsert(inst)) if inst.topic == "Updated Q&A"
+		));
+		assert!(matches!(
+			&log[2],
+			Event::Voice(voice::Event::StageDelete {
+				guild: Id(10),
+				channel: Id(38)
+			})
+		));
+		assert!(matches!(
+			&log[3],
+			Event::Voice(voice::Event::State {
+				suppressed: true,
+				request_to_speak: true,
+				server_muted: false,
+				..
+			})
+		));
+
+		// READY stage_snapshot reports semantically discarded rows (e.g. blank topic) while retaining valid rows.
+		let mut guild: GuildDto = serde_json::from_str(
+			r#"{"id":"10","properties":{"name":"Guild"},"channels":[],"stage_instances":[{"id":"8","guild_id":"10","channel_id":"38","topic":"   ","privacy_level":2},{"id":"9","guild_id":"10","channel_id":"38","topic":"Good","privacy_level":null}]}"#,
+		)
+		.unwrap();
+		let (snapshot, skipped) = calls.stage_snapshot(&mut guild);
+		assert!(skipped, "invalid Stage row must set startup warning flag");
+		assert!(matches!(
+			snapshot,
+			Event::Voice(voice::Event::StageSnapshot {
+				guild: Some(Id(10)),
+				instances
+			}) if instances.len() == 1 && instances[0].topic == "Good"
+		));
 	}
 }

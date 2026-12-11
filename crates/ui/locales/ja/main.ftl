@@ -296,7 +296,7 @@ archives-thread-card-started-by = によって開始されました
 # Context: download_button
 attachments-download-button-a-download-is-already-active = ダウンロードはすでにアクティブです
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = このファイルを保存する場所を選択してください · 最大 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = このファイルを保存する場所を選択してください · 最大 1 GiB
 # Context: download_button
 attachments-download-button-download = ダウンロード
 # Context: download_button
@@ -323,6 +323,7 @@ attachments-open-original-open-original = オリジナルを開く…
 attachments-mark-spoiler = 添付ファイルをネタバレとしてマーク
 attachments-remove-spoiler = ネタバレ指定を解除
 attachments-spoiler-label = ネタバレ
+attachments-reveal-spoiler-hint = クリックしてスポイラーを表示
 attachments-pending-card-remove-attachment = 添付ファイルを削除する
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = フルサイズのプレビューを表示できません
@@ -392,7 +393,7 @@ categories-paint-shelf-rule-media-loaded-posts = メディア · 読み込まれ
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = サーバー音声チャネル
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = ステージチャンネル・未実装
+categories-paint-shelf-rule-stage-channel = ステージチャンネル
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = テキストチャンネル
 # Context: paint_shelf_rule
@@ -922,6 +923,8 @@ emoji-picker-show-insert-an-emoji = 絵文字を挿入する
 emoji-picker-show-reaction-add-reaction = リアクションを追加
 # Context: show
 emoji-picker-show-send-a-gif = GIFを送信する
+# Context: show
+emoji-picker-show-send-a-sticker = ステッカーを送信する
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 絵文字を選択してください
 # Context: unicode_button_with
@@ -1079,7 +1082,7 @@ forum-archive-footer-older-archived-posts = 古いアーカイブされた投稿
 # Context: archive_footer
 forum-archive-footer-retry = リトライ
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Add images or files.最大 10 ファイル、合計 500 MB。アカウントの制限が低くなる可能性があります。
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Add images or files.最大 10 ファイル、合計 1 GB。アカウントの制限が低くなる可能性があります。
 # Context: composer
 forum-composer-add-images-to-this-post = この投稿に画像を追加する
 # Context: composer
@@ -1603,7 +1606,7 @@ lib-ime-updates-text-cancel-edit = 編集をキャンセルする
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 返信をキャンセル
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = ファイルを選択、ドロップ、または貼り付けます (Ctrl/Cmd/Option+V)。最大 10 ファイル、合計 500 MB。アカウントの制限が低くなる可能性があります。送信するとアップロードが開始されます。
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = ファイルを選択、ドロップ、または貼り付けます (Ctrl/Cmd/Option+V)。最大 10 ファイル、合計 1 GB。アカウントの制限が低くなる可能性があります。送信するとアップロードが開始されます。
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 下書きを消去
 # Context: ime_updates_text
@@ -1637,7 +1640,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 元のメッセージは削除されました
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 最大 10 ファイル · 最大 500 MB · アカウント制限が適用されます
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 最大 10 ファイル · 最大 1 GB · アカウント制限が適用されます
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 原文を見る
 # Context: ime_updates_text
@@ -2266,11 +2269,15 @@ reading-chat-reading-settings-scrolling-speed = スクロール速度
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = スムーズなスクロール
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 中クリックでスクロール
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = マウスホイールを押してポインターを動かすとスクロールします。オフにすると、Linux では中クリックで選択中のテキストを貼り付けます。中ボタンにショートカットを割り当てている場合は除きます。
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = メッセージの間隔を詰める
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = メッセージグループ間の間隔を狭めて、より多くのメッセージを表示します。
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = 表示されるチャット GIF は自動的に再生されます。
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = 表示されるチャット GIF は自動的に再生されます。オフの場合は、GIF にカーソルを合わせるか開いたときに再生されます。
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = ワイド ウィンドウでのチャネルと会話リストの幅。
 # Context: layout_settings
@@ -2281,6 +2288,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = ウィン
 reading-layout-settings-layout = レイアウト
 # Context: layout_settings
 reading-layout-settings-reset-layout = レイアウトをリセットする
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = チャンネルリストの左にあるサーバーアイコンの列です。「サーバーリストの切り替え」ショートカットでも切り替えられます。
+# Context: layout_settings
+reading-layout-settings-show-server-list = サーバーリストを表示
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = サーバーでメンバーを表示
 # Context: layout_settings
@@ -2331,6 +2342,8 @@ screen-show-cancel = キャンセル
 screen-show-choose-what-people-in-this-call-can-see = この通話に参加している人に表示できる内容を選択します。
 # Context: show
 screen-show-share-screen = 画面共有
+screen-live-stream-settings = 配信設定
+screen-live-apply = 適用
 # Context: show
 screen-show-share-your-screen = 画面を共有する
 # Context: source_list
@@ -4081,6 +4094,7 @@ user-menu-contents-add-note = メモを追加
 user-menu-contents-block = ブロック
 # Context: contents
 user-menu-contents-close-dm = DMを閉じる
+user-menu-contents-remove-from-group = グループから削除
 # Context: contents
 user-menu-contents-edit-friend-nickname = フレンドのニックネームを編集する
 # Context: contents
@@ -5284,6 +5298,7 @@ keybind-action-push-to-talk = プッシュトゥトーク
 keybind-action-push-to-mute = プッシュトゥミュート
 keybind-action-toggle-mute = ミュートを切り替え
 keybind-action-toggle-deafen = スピーカーミュートを切り替え
+keybind-action-toggle-server-list = サーバーリストの切り替え
 keybind-action-copy-issue-diagnostics = 不具合診断情報をコピー
 
 ## Settings > Network
@@ -6040,6 +6055,8 @@ invites-show-in-voice = ボイスチャンネルに { $count } 人参加中
 invites-show-members-see-voice = ボイスチャンネルの参加者はサーバーメンバーのみ確認できます
 invites-show-established = 開設日：{ $date }
 keybinds-side-modifier-needs-global = このキーを使用するには、グローバルキーバインドを有効にしてください。
+reading-chat-reading-settings-blur-spoiler-media = スポイラーメディアをぼかす
+reading-chat-reading-settings-blur-spoiler-media-description = スポイラー付きの画像や動画をボタンではなくぼかしたプレビューとして表示します。
 reading-chat-reading-settings-hide-blocked-messages = ブロックしたユーザーのメッセージを非表示にする
 reading-chat-reading-settings-hide-blocked-messages-description = 通常、ブロックしたユーザーのメッセージは「ブロックしたメッセージ」の行に折りたたまれます。有効にすると、このデバイスではその行も表示されなくなります。Discord上のメッセージや既読・未読の状態は変わりません。
 reading-chat-reading-settings-hide-ignored-messages = 無視したユーザーのメッセージも非表示にする
@@ -6268,3 +6285,78 @@ native-login-about-risk = Sereinのような非公式クライアントの利用
 native-login-about-storage = メッセージや下書きはこのデバイスにキャッシュされます。ログイン情報はOSの資格情報ストアに保存されます。
 native-login-web-detail = Discordのログインページを一時ウィンドウで開きます。セキュリティキーやパスキーを利用する場合に必要です。
 native-login-web-open = Discordのログインページを開く
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = ライブ
+# Context: stage
+stage-no-active-instance = アクティブなステージトピックがありません
+# Context: stage
+stage-topic-placeholder = このステージのトピックは？
+# Context: stage
+stage-start = ステージを開始
+# Context: stage
+stage-edit-topic = トピックを編集
+# Context: stage
+stage-save-topic = 保存
+# Context: stage
+stage-end = ステージを終了
+# Context: stage
+stage-confirm-end = 終了を確認
+# Context: stage
+stage-cancel = キャンセル
+# Context: stage
+stage-join = ステージに参加
+# Context: stage
+stage-join-hint = リスナーとして参加します。発言するには挙手してください。
+# Context: stage
+stage-speakers-count = スピーカー · { $count }
+# Context: stage
+stage-requests-count = 発言リクエスト · { $count }
+# Context: stage
+stage-audience-count = オーディエンス · { $count }
+# Context: stage
+stage-no-speakers = まだスピーカーはいません
+# Context: stage
+stage-no-audience = まだリスナーはいません
+# Context: stage
+stage-raise-hand = 挙手する
+# Context: stage
+stage-lower-hand = 手を下ろす
+# Context: stage
+stage-speak-on-stage = ステージで話す
+# Context: stage
+stage-move-to-audience = オーディエンスへ移動
+# Context: stage
+stage-invite-to-speak = スピーカーに招待
+# Context: stage
+stage-dismiss-request = 却下
+# Context: stage
+stage-leave-quietly = 静かに退出
+# Context: stage
+stage-requested-badge = 挙手中
+# Context: stage
+stage-view-channel = ステージチャンネルを表示
+# Context: stage
+stage-invited-badge = 発言に招待されました
+# Context: stage
+stage-accept-invite = 承認して発言
+# Context: stage
+stage-decline-invite = 辞退
+# Context: stage
+stage-audience-more = 他 { $count } 人
+
+guild-tag-loading = サーバー情報を読み込み中…
+guild-tag-open-server = サーバーを開く
+guild-tag-retry = 再試行
+guild-tag-online = { $count } 人オンライン
+guild-tag-members = メンバー: { $count }
+guild-tag-close = サーバー情報を閉じる
+guild-tag-click-hint = クリックしてサーバー情報を表示
+guild-tag-error-unavailable = このタグのサーバー情報は利用できません。
+guild-tag-error-disconnected = 切断中はサーバー情報を表示できません。
+guild-tag-error-invalid = サーバー情報の応答が無効か大きすぎます。
+guild-tag-error-capacity = サーバー情報のリクエストまたは応答が安全な上限を超えました。
+guild-tag-error-forbidden = 権限がありません。
+guild-tag-error-rate-limited = レート制限中です。しばらく待ってから再試行してください。
+guild-tag-error-network = 接続に失敗しました。

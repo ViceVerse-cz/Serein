@@ -301,7 +301,7 @@ archives-thread-card-started-by = Автор:
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Скачивание уже идёт
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Выберите, где сохранить этот файл · до 100 МБ
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Выберите, где сохранить этот файл · до 1 ГБ
 # Context: download_button
 attachments-download-button-download = Скачать
 # Context: download_button
@@ -328,6 +328,7 @@ attachments-open-original-open-original = Открыть оригинал…
 attachments-mark-spoiler = Пометить вложение как спойлер
 attachments-remove-spoiler = Снять пометку спойлера
 attachments-spoiler-label = Спойлер
+attachments-reveal-spoiler-hint = Нажмите, чтобы показать спойлер
 attachments-pending-card-remove-attachment = Удалить вложение
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Полноразмерный просмотр недоступен
@@ -404,7 +405,7 @@ categories-paint-shelf-rule-media-loaded-posts = Медиа · загружен�
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Голосовой канал сервера
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Канал трибуны · не реализовано
+categories-paint-shelf-rule-stage-channel = Канал трибуны
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Текстовый канал
 # Context: paint_shelf_rule
@@ -940,6 +941,8 @@ emoji-picker-show-insert-an-emoji = Вставить эмодзи
 emoji-picker-show-reaction-add-reaction = Добавить реакцию
 # Context: show
 emoji-picker-show-send-a-gif = Отправить GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Отправить стикер
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Выбрать эмодзи
 # Context: unicode_button_with
@@ -1164,7 +1167,7 @@ forum-archive-footer-older-archived-posts = Старые архивные пуб
 # Context: archive_footer
 forum-archive-footer-retry = Повторить
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Добавьте изображения или файлы. До 10 файлов общим объёмом 500 МБ; лимиты аккаунта могут быть ниже.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Добавьте изображения или файлы. До 10 файлов общим объёмом 1 ГБ; лимиты аккаунта могут быть ниже.
 # Context: composer
 forum-composer-add-images-to-this-post = Добавить изображения в эту публикацию
 # Context: composer
@@ -1694,7 +1697,7 @@ lib-ime-updates-text-cancel-edit = Отменить редактирование
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Отменить ответ
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Выберите, перетащите или вставьте файлы (Ctrl/Cmd/Option+V). До 10 файлов общим объёмом 500 МБ; лимиты аккаунта могут быть ниже. Загрузка начнётся при отправке.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Выберите, перетащите или вставьте файлы (Ctrl/Cmd/Option+V). До 10 файлов общим объёмом 1 ГБ; лимиты аккаунта могут быть ниже. Загрузка начнётся при отправке.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Очистить этот черновик
 # Context: ime_updates_text
@@ -1728,7 +1731,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Исходное сообщение было удалено
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = До 10 файлов · Не более 500 МБ · Действуют лимиты аккаунта
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = До 10 файлов · Не более 1 ГБ · Действуют лимиты аккаунта
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Открыть оригинал
 # Context: ime_updates_text
@@ -2342,6 +2345,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Подтвержд�
 reading-chat-reading-settings-hide-image-and-gif-links = Скрывать ссылки на изображения и GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Скрывать отдельные ссылки, когда показано превью их изображения или GIF.
+reading-chat-reading-settings-blur-spoiler-media = Размывать медиа со спойлером
+reading-chat-reading-settings-blur-spoiler-media-description = Показывать изображения и видео со спойлером как размытый предпросмотр вместо кнопки показа.
 reading-chat-reading-settings-hide-blocked-messages = Скрывать сообщения заблокированных пользователей
 reading-chat-reading-settings-hide-blocked-messages-description = По умолчанию сообщения заблокированных пользователей свёрнуты в строку «Заблокированные сообщения». Включите, чтобы полностью убрать эти строки на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
 reading-chat-reading-settings-hide-ignored-messages = Скрывать также сообщения игнорируемых пользователей
@@ -2364,11 +2369,15 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Выключ�
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Плавная прокрутка
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Прокрутка средней кнопкой
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Нажмите колёсико мыши и ведите указатель, чтобы прокручивать. Если выключено, в Linux средняя кнопка вставляет выделенный текст, если на неё не назначено сочетание.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Компактные сообщения
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Имена рядом с сообщениями без аватаров, с более плотными интервалами между сообщениями и разделителями.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Видимые GIF в чате воспроизводятся автоматически.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Видимые GIF в чате воспроизводятся автоматически. Если выключено, GIF воспроизводится при наведении курсора или при открытии.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Ширина списка каналов и разговоров в широких окнах.
 # Context: layout_settings
@@ -2379,6 +2388,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Держ�
 reading-layout-settings-layout = Макет
 # Context: layout_settings
 reading-layout-settings-reset-layout = Сбросить макет
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Столбец значков серверов слева от списка каналов. Сочетание клавиш «Показать/скрыть список серверов» тоже переключает его.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Показывать список серверов
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Показывать участников на серверах
 # Context: layout_settings
@@ -2429,6 +2442,8 @@ screen-show-cancel = Отмена
 screen-show-choose-what-people-in-this-call-can-see = Выберите, что увидят участники этого звонка.
 # Context: show
 screen-show-share-screen = Поделиться экраном
+screen-live-stream-settings = Настройки трансляции
+screen-live-apply = Применить
 # Context: show
 screen-show-share-your-screen = Показать свой экран
 # Context: source_list
@@ -4226,6 +4241,7 @@ user-menu-contents-add-note = Добавить заметку
 user-menu-contents-block = Заблокировать
 # Context: contents
 user-menu-contents-close-dm = Закрыть ЛС
+user-menu-contents-remove-from-group = Удалить из группы
 # Context: contents
 user-menu-contents-edit-friend-nickname = Изменить никнейм друга
 # Context: contents
@@ -5662,6 +5678,7 @@ keybind-action-push-to-talk = Режим рации
 keybind-action-push-to-mute = Удерживать для отключения микрофона
 keybind-action-toggle-mute = Вкл./выкл. микрофон
 keybind-action-toggle-deafen = Вкл./выкл. звук
+keybind-action-toggle-server-list = Показать/скрыть список серверов
 keybind-action-copy-issue-diagnostics = Копировать диагностику для отчёта
 ## Settings > Network
 network-mode-group = Подключение
@@ -6426,3 +6443,78 @@ extension-app-create-voice-channel =
 extension-app-create-forum-channel =
     Создать форум на сервере { $server }:
     { $name }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = В ЭФИРЕ
+# Context: stage
+stage-no-active-instance = Нет активной темы трибуны
+# Context: stage
+stage-topic-placeholder = О чём эта трибуна?
+# Context: stage
+stage-start = Открыть трибуну
+# Context: stage
+stage-edit-topic = Изменить тему
+# Context: stage
+stage-save-topic = Сохранить
+# Context: stage
+stage-end = Закрыть трибуну
+# Context: stage
+stage-confirm-end = Подтвердить закрытие
+# Context: stage
+stage-cancel = Отмена
+# Context: stage
+stage-join = Присоединиться к трибуне
+# Context: stage
+stage-join-hint = Войдите, чтобы слушать. Поднимите руку, чтобы попросить слово.
+# Context: stage
+stage-speakers-count = Выступающие · { $count }
+# Context: stage
+stage-requests-count = Запросы на выступление · { $count }
+# Context: stage
+stage-audience-count = Зрители · { $count }
+# Context: stage
+stage-no-speakers = Выступающих пока нет
+# Context: stage
+stage-no-audience = Слушателей пока нет
+# Context: stage
+stage-raise-hand = Поднять руку
+# Context: stage
+stage-lower-hand = Опустить руку
+# Context: stage
+stage-speak-on-stage = Выступить на трибуне
+# Context: stage
+stage-move-to-audience = Переместить в зрители
+# Context: stage
+stage-invite-to-speak = Пригласить выступить
+# Context: stage
+stage-dismiss-request = Отклонить
+# Context: stage
+stage-leave-quietly = Тихо выйти
+# Context: stage
+stage-requested-badge = Рука поднята
+# Context: stage
+stage-view-channel = Открыть канал трибуны
+# Context: stage
+stage-invited-badge = Приглашён выступить
+# Context: stage
+stage-accept-invite = Принять и выступить
+# Context: stage
+stage-decline-invite = Отклонить
+# Context: stage
+stage-audience-more = Ещё { $count }
+
+guild-tag-loading = Загрузка информации о сервере…
+guild-tag-open-server = Открыть сервер
+guild-tag-retry = Повторить
+guild-tag-online = { $count } в сети
+guild-tag-members = Участников: { $count }
+guild-tag-close = Закрыть информацию о сервере
+guild-tag-click-hint = Нажмите, чтобы посмотреть информацию о сервере
+guild-tag-error-unavailable = Информация о сервере недоступна для этого тега.
+guild-tag-error-disconnected = Информация о сервере недоступна без подключения.
+guild-tag-error-invalid = Ответ с информацией о сервере некорректен или слишком велик.
+guild-tag-error-capacity = Запрос или ответ с информацией о сервере превысили безопасный лимит.
+guild-tag-error-forbidden = Доступ запрещён.
+guild-tag-error-rate-limited = Превышен лимит запросов. Подождите немного и повторите попытку.
+guild-tag-error-network = Ошибка подключения.

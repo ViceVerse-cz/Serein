@@ -118,6 +118,12 @@ pub struct Session {
 	bound: bool,
 	last_offset: Option<(egui::Id, f32)>,
 	ignore_press: bool,
+	/// The egui scroll area an unbound drive moves.
+	area: Option<egui::Id>,
+	/// This frame's scroll for that area, kept until an area takes it.
+	pending: f32,
+	/// The frame whose press landed beside a bound list, which leaves its margin alone.
+	beside_bound: Option<u64>,
 }
 
 /// Scroll speed in points per second for a cursor `offset` points from the drive origin.
@@ -145,15 +151,75 @@ impl Session {
 		!matches!(self.drive, Drive::Idle)
 	}
 
+	/// End any drive now, dropping this frame's middle button too: feeding an empty
+	/// button instead would latch a held drive that no later press can stop.
+	pub fn cancel(&mut self) {
+		self.idle();
+		self.middle = Middle::default();
+	}
+
+	/// Call once per frame after `middle` and before the app's scroll areas run. A press that no
+	/// `bind` claims drives the egui scroll area under its origin, as Chromium's autoscroll does
+	/// for any scrollable element; see `clear_if_unbound`.
+	pub fn anchor(&mut self, ctx: &egui::Context) {
+		match self.drive {
+			Drive::Idle => {
+				// Probe: a scroll area under the press claims the empty anchor.
+				if let Some(pos) = self.middle.pressed {
+					ctx.input_mut(|input| {
+						input.scroll_anchor = Some(egui::ScrollAnchor {
+							pos,
+							..Default::default()
+						});
+					});
+				}
+			}
+			Drive::Driving { aim, .. } if aim.target == anywhere() => {
+				// A discarded pass runs this again in the same frame, with the middle button
+				// already consumed: step and move once per frame.
+				let frame = ctx.cumulative_frame_nr();
+				let first = self.frame != Some(frame);
+				self.frame = Some(frame);
+				self.bound = true;
+				if first {
+					self.ignore_press = self.step(ctx);
+				}
+				let Drive::Driving { aim, .. } = self.drive else {
+					return;
+				};
+				// A discarded pass without the area leaves the scroll for the next pass.
+				if first {
+					let dt = ctx.input(|input| input.stable_dt).min(0.05);
+					self.pending = -speed(aim.cursor.y - aim.origin.y) * dt;
+				}
+				ctx.input_mut(|input| {
+					input.scroll_anchor = Some(egui::ScrollAnchor {
+						pos: aim.origin,
+						delta: egui::vec2(0.0, self.pending),
+						target: self.area,
+						..Default::default()
+					});
+				});
+			}
+			Drive::Driving { .. } => {}
+		}
+	}
+
 	pub fn bind(&mut self, ui: &egui::Ui, target: egui::Id, area: Rect) -> f32 {
 		let frame = ui.ctx().cumulative_frame_nr();
 		if self.frame != Some(frame) {
 			self.frame = Some(frame);
 			self.bound = false;
-			self.ignore_press = self.step(ui);
+			self.ignore_press = self.step(ui.ctx());
 		}
 		if !self.ignore_press {
 			self.try_start(ui, target, area);
+		}
+		if self.middle.pressed.is_some_and(|pos| {
+			area.distance_to_pos(pos) <= egui::ScrollAnchor::NEAREST
+				&& ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
+		}) {
+			self.beside_bound = Some(frame);
 		}
 		match self.drive {
 			Drive::Driving { aim, .. } if aim.target == target => {
@@ -235,18 +301,72 @@ impl Session {
 	}
 
 	pub fn clear_if_unbound(&mut self, ctx: &egui::Context) {
-		if self.frame != Some(ctx.cumulative_frame_nr()) || !self.bound {
+		let frame = ctx.cumulative_frame_nr();
+		let stopped = self.frame == Some(frame) && self.ignore_press;
+		// The area under the press, or beside it when the press lands in a margin. A bound list
+		// keeps its own margin: the chat's history loading only runs through `bind`.
+		let beside_bound = self.beside_bound == Some(frame);
+		let area = |input: &egui::InputState| {
+			let anchor = input.scroll_anchor?;
+			anchor
+				.target
+				.or(anchor.nearest.filter(|_| !beside_bound).map(|(id, _)| id))
+		};
+		if matches!(self.drive, Drive::Idle)
+			&& !stopped
+			&& let Some(origin) = self.middle.pressed
+			&& let Some(area) = ctx.input(|input| {
+				area(input).filter(|_| {
+					!input.pointer.any_down()
+						&& input
+							.scroll_anchor
+							.is_some_and(|anchor| anchor.pos == origin)
+				})
+			}) {
+			self.area = Some(area);
+			self.start(origin, anywhere());
+			self.frame = Some(frame);
+			return;
+		}
+		if self.frame != Some(frame) || !self.bound {
 			self.drive = Drive::Idle;
 			self.last_offset = None;
+			return;
+		}
+		if let Drive::Driving { aim, .. } = self.drive
+			&& aim.target == anywhere()
+		{
+			self.follow_area(ctx);
 		}
 	}
 
-	fn step(&mut self, ui: &egui::Ui) -> bool {
+	/// After the scroll areas ran: an unbound drive ends once its area no longer takes the
+	/// anchor in a pass that is kept, and asks for another frame only while the area moved.
+	fn follow_area(&mut self, ctx: &egui::Context) {
+		let claimed = ctx.input(|input| input.scroll_anchor.is_some_and(|anchor| anchor.claimed));
+		let Some((area, offset)) = self.area.filter(|_| claimed).and_then(|area| {
+			egui::scroll_area::State::load(ctx, area).map(|state| (area, state.clamped_offset().y))
+		}) else {
+			// A discarded pass may lay out without the area, and a held button cannot restart
+			// the drive in the pass that follows.
+			if !ctx.will_discard() {
+				self.idle();
+			}
+			return;
+		};
+		self.pending = 0.0;
+		if self.last_offset != Some((area, offset)) {
+			self.last_offset = Some((area, offset));
+			ctx.request_repaint();
+		}
+	}
+
+	fn step(&mut self, ctx: &egui::Context) -> bool {
 		let Drive::Driving { mut aim, hold } = self.drive else {
 			return false;
 		};
 		let middle = std::mem::take(&mut self.middle);
-		let (focused, egui_pressed, escape, wheel, hover) = ui.input(|input| {
+		let (focused, egui_pressed, escape, wheel, hover) = ctx.input(|input| {
 			(
 				input.focused,
 				input.pointer.any_pressed(),
@@ -301,24 +421,223 @@ impl Session {
 		if !matches!(self.drive, Drive::Idle) {
 			return;
 		}
-		let Some(pos) = self.middle.pressed.filter(|pos| area.contains(*pos)) else {
+		// A window or popup over the area takes the press, not the area under it.
+		let Some(pos) = self
+			.middle
+			.pressed
+			.filter(|pos| area.contains(*pos) && ui.ctx().layer_id_at(*pos) == Some(ui.layer_id()))
+		else {
 			return;
 		};
 		if ui.input(|input| input.pointer.any_down()) {
 			return;
 		}
+		self.start(pos, target);
+	}
+
+	/// A click already released in its own frame latches, as a quick click does. The step an
+	/// earlier drive left unused is dropped, so the new area starts still.
+	fn start(&mut self, origin: Pos2, target: egui::Id) {
+		let hold = if self.middle.down {
+			Hold::Button { wandered: false }
+		} else {
+			Hold::Latched
+		};
 		self.drive = Drive::Driving {
 			aim: Aim {
-				origin: pos,
-				cursor: pos,
+				origin,
+				cursor: origin,
 				target,
 			},
-			hold: Hold::Button { wandered: false },
+			hold,
 		};
 		self.bound = true;
+		self.pending = 0.0;
 	}
+}
+
+/// The drive target of a press no `bind` claimed.
+fn anywhere() -> egui::Id {
+	egui::Id::unique("serein-autoscroll-anywhere")
 }
 
 fn clamped_away(requested: f32, current: f32, next: f32) -> bool {
 	(requested - current).abs() > 0.5 && (next - current).signum() == (requested - current).signum()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn a_press_beside_a_bound_list_leaves_the_margin_to_it() {
+		let press = pos2(230.0, 100.0);
+		// A list on the left and, if `bound`, a bound list on the right, both 30 points away.
+		let starts = |bound: bool| {
+			let ctx = egui::Context::default();
+			let mut session = Session::default();
+			// A first frame without the press lays out the layers the press is tested against.
+			for pressed in [None, Some(press)] {
+				session.middle(Middle {
+					pressed,
+					down: pressed.is_some(),
+				});
+				ctx.run_ui(
+					egui::RawInput {
+						focused: true,
+						screen_rect: Some(Rect::from_min_size(
+							Pos2::ZERO,
+							egui::vec2(400.0, 400.0),
+						)),
+						events: vec![egui::Event::PointerMoved(press)],
+						..Default::default()
+					},
+					|ui| {
+						session.anchor(ui.ctx());
+						let left = Rect::from_min_max(Pos2::ZERO, pos2(200.0, 400.0));
+						ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
+							ScrollArea::vertical()
+								.id_salt("list")
+								.auto_shrink(false)
+								.show(ui, |ui| {
+									for row in 0..200 {
+										ui.label(format!("row {row}"));
+									}
+								});
+						});
+						if bound {
+							let right = Rect::from_min_max(pos2(260.0, 0.0), pos2(400.0, 400.0));
+							session.bind(ui, egui::Id::unique("chat"), right);
+						}
+						session.clear_if_unbound(ui.ctx());
+					},
+				)
+				.drop_without_applying_deltas();
+			}
+			session.tracking()
+		};
+		assert!(starts(false), "a press in a margin drives the nearest list");
+		assert!(!starts(true), "a bound list keeps its margin");
+	}
+
+	#[test]
+	fn an_unbound_drive_survives_a_discarded_pass_and_ends_with_its_area() {
+		let ctx = egui::Context::default();
+		let mut session = Session::default();
+		let origin = pos2(100.0, 100.0);
+		// `show` says whether the list is laid out in the discarded and in the kept pass.
+		let frame = |session: &mut Session, middle: Middle, hover: Pos2, show: [bool; 2]| {
+			session.middle(middle);
+			ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 400.0))),
+					events: vec![egui::Event::PointerMoved(hover)],
+					..Default::default()
+				},
+				|ui| {
+					session.anchor(ui.ctx());
+					if show[ui.ctx().current_pass_index()] {
+						ScrollArea::vertical().id_salt("list").show(ui, |ui| {
+							for row in 0..200 {
+								ui.label(format!("row {row}"));
+							}
+						});
+					}
+					// A layout pass that asks for a discard runs this closure twice in one frame.
+					if ui.ctx().current_pass_index() == 0 {
+						ui.ctx().request_discard("test");
+					}
+					session.clear_if_unbound(ui.ctx());
+				},
+			)
+			.drop_without_applying_deltas();
+		};
+		let held = Middle {
+			pressed: None,
+			down: true,
+		};
+		frame(
+			&mut session,
+			Middle {
+				pressed: Some(origin),
+				down: true,
+			},
+			origin,
+			[true; 2],
+		);
+		assert!(session.tracking());
+		let area = session.area.expect("the press found the list");
+		frame(
+			&mut session,
+			held,
+			origin + egui::vec2(0.0, 80.0),
+			[true; 2],
+		);
+		assert!(
+			session.tracking(),
+			"the second pass must not end a held drive"
+		);
+		let offset =
+			egui::scroll_area::State::load(&ctx, area).map(|state| state.clamped_offset().y);
+		assert!(offset.is_some_and(|offset| offset > 0.0));
+		frame(
+			&mut session,
+			held,
+			origin + egui::vec2(0.0, 80.0),
+			[false, true],
+		);
+		assert!(
+			session.tracking(),
+			"a discarded pass without the list must not end the drive"
+		);
+		let moved =
+			egui::scroll_area::State::load(&ctx, area).map(|state| state.clamped_offset().y);
+		assert!(moved > offset, "the kept pass applies the frame's scroll");
+		// The list is gone: the drive ends instead of driving nothing.
+		frame(
+			&mut session,
+			held,
+			origin + egui::vec2(0.0, 80.0),
+			[false; 2],
+		);
+		assert!(!session.tracking());
+		// A click that comes up in its own frame latches, and the step the ended drive left
+		// unused does not move the list on the press.
+		frame(
+			&mut session,
+			Middle {
+				pressed: Some(origin),
+				down: false,
+			},
+			origin,
+			[true; 2],
+		);
+		let still =
+			egui::scroll_area::State::load(&ctx, area).map(|state| state.clamped_offset().y);
+		assert_eq!(still, moved, "a new press starts still");
+		frame(
+			&mut session,
+			Middle::default(),
+			origin + egui::vec2(0.0, 80.0),
+			[true; 2],
+		);
+		assert!(session.tracking(), "a released click stays latched");
+	}
+
+	#[test]
+	fn cancelling_a_latched_drive_ends_it() {
+		let mut session = Session::default();
+		let origin = pos2(100.0, 100.0);
+		// A released click latches, the state turning autoscroll off used to strand.
+		session.middle(Middle {
+			pressed: Some(origin),
+			down: false,
+		});
+		session.start(origin, anywhere());
+		assert!(session.tracking(), "a released click stays latched");
+		session.cancel();
+		assert!(!session.tracking());
+		assert!(!session.holding());
+	}
 }

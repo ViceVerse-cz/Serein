@@ -1,5 +1,17 @@
 # Discord compatibility — checked 2026-09-10
 
+## Stage channels (December 5, 2026)
+
+**Documented Discord APIs only; live Discord Stage sessions remain unverified (verified with offline synthetic fixtures, bounded protocol/core tests, and mock HTTP/Gateway servers only).**
+
+- **Channels and navigation.** Guild Stage channels (`type == 13`, `GUILD_STAGE_VOICE`) are admitted alongside regular voice channels (`type == 2`) in Gateway call allowlists (`calls.allowed`), channel navigation, quick switcher, moderation move targets, and text-in-voice chat (`supports_text()`). Stage channels are excluded from guild AFK channel selectors.
+- **Stage instances and Gateway state.** Serein handles `stage_instances` snapshots during `READY` and `GUILD_CREATE` as well as incremental `STAGE_INSTANCE_CREATE`, `STAGE_INSTANCE_UPDATE`, and `STAGE_INSTANCE_DELETE` dispatches. Retained instances are scoped to admitted visible guild Stage channels and bounded to `MAX_STAGE_INSTANCES` (256 entries), `MAX_STAGE_INSTANCES_BYTES` (64 KiB), and non-empty single-line topics up to `MAX_STAGE_TOPIC_CHARS` (120 characters). `VoiceStateDto` separates `mute` (`server_muted`) from Stage audience `suppress` (`suppressed`) and decodes `request_to_speak_timestamp` (`request_to_speak`), retaining up to `MAX_STAGE_PARTICIPANTS` (512) participants per active Stage call while prioritizing speakers, the local user, and active hand-raises.
+- **REST controls and suppression safety.** Documented Stage REST writes run single-shot without automatic write retries:
+  - `PATCH /guilds/{guild}/voice-states/@me`: raises or lowers the local user's hand (`request_to_speak_timestamp` formatted as RFC 3339 or `null`), accepts a pending speaker invitation by clearing `request_to_speak_timestamp: null` while unsuppressed (unverified on live user accounts), declines a pending invitation or steps down to Audience (`suppress: true`), and allows users with `MUTE_MEMBERS` to move themselves onto Stage (`suppress: false`).
+  - `PATCH /guilds/{guild}/voice-states/{user}`: lets users with `MUTE_MEMBERS` invite listeners to speak (`suppress: false`), move speakers to Audience (`suppress: true`), or dismiss hand-raises / invitations.
+  - `POST /stage-instances`, `PATCH /stage-instances/{channel}`, and `DELETE /stage-instances/{channel}`: Stage Moderator (`VIEW_CHANNEL`, `MANAGE_CHANNELS`, `MUTE_MEMBERS`, `MOVE_MEMBERS`) controls to start (`privacy_level: 2`), update topic, and end live Stages.
+- **Audio/video enforcement.** Joining a Stage starts suppressed in the audience while keeping the user's mute preference separate from suppression. While listen-only (`suppressed == true` or a pending invitation `suppressed == false && request_to_speak == true`), `can_speak`, `can_camera`, `has_stream_access`, and desktop `microphone_muted` strictly block microphone transmission, camera activation, and screen sharing; returning to Audience immediately turns local camera off.
+
 ## Saved startup copy (December 4, 2026)
 
 **Unofficial; recorded official-client traffic and offline checks only. Serein has not been
@@ -349,6 +361,12 @@ A gifv embed with an allowed MP4, MOV, or M4V URL fetches that file and plays th
 A WebM URL stays on the poster or GIF path, because this decoder does not read WebM.
 If the clip does not decode to at least two frames, the embed falls back to its GIF or poster.
 Live acceptance of the proxy query is unverified.
+
+With Animate GIFs off, a picture shows the same still as before and plays like the official client's
+"Automatically play GIFs" off state: while the pointer rests on it in a focused window, and while it
+is open in the viewer, the animated rendition (or the gifv clip) is requested beside the still and
+replaces it once frames arrive. Moving away shows the still again; unplayed frames are released after
+five seconds, and a request the pointer left behind is cancelled after three frames.
 
 ## Slash commands - September 22, 2026
 
@@ -856,6 +874,17 @@ use `PATCH /guilds/{guild}/members/@me`, while server profile metadata
 route, followed by readback verification on `GET /users/{user}/profile?...&guild_id={guild}`.
 Per-server avatars, pronouns, and bios may require Nitro on Discord; mock HTTP and
 reducer/UI tests pass, while live Discord server-profile writes remain unverified.
+
+## Guild tag info popout — December 4, 2026
+
+Clicking a user's guild/server tag (`primary_guild`) in their profile card (compact
+popout, full modal, or docked DM panel), chat timeline, member list, or DM list opens
+an anchored server info popout. Server details (name, icon hash, brand color,
+description, tag/badge, online and member counts, and up to 5 traits) are read on demand
+via the unofficial normal-session `GET /guilds/{guild}/profile` route (bounded by
+`MAX_PROFILE_WIRE` and cached in RAM up to 16 entries / 64 KiB / 5 min TTL, cleared on
+session reset). Protocol, reducer, and synthetic demo checks pass; live Discord reads
+remain unverified.
 
 ## Outgoing camera capture — September 12, 2026
 
@@ -1378,7 +1407,7 @@ Server identity tags (September 19): Discord's documented [User object](https://
 | Read markers | Normal session; [discord.py-self HTTP](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py) and [dispatch implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/state.py) | Unofficial and unstable | Explicit per-message acknowledgement, optional manual mark-unread (`ack_message(manual=True)` plus the previous snowflake), guild `POST /guilds/{id}/ack`, bounded READY read state, MESSAGE_ACK and PASSIVE_UPDATE_V2; synthetic checks only, actual cross-device behavior unverified |
 | Relationships | Normal session or restricted Social SDK scopes; OAuth scope table and Abaddon | Unofficial / restricted | Unsupported |
 | Reactions | Normal session; [message reaction resource](https://docs.discord.com/developers/resources/message#reaction-object) and [Gateway reaction events](https://docs.discord.com/developers/events/gateway-events#message-reaction-add), rechecked September 10 | Documented routes/shapes; normal-user acceptance live-unverified | Native counts, eight-emoji picker, existing Unicode/custom emoji toggles, normal own-reaction PUT/DELETE and bounded message readback. Synthetic HTTP/Gateway/keyboard tests pass; no live validation |
-| Upload / preview / save | Normal session + separate credential-free media transfer; [attachment reference](https://docs.discord.com/developers/resources/message#attachment-object) and [normal-user staged upload](https://github.com/dolfies/discord.py-self/blob/2ba64a9a997e151a9c259984e0a179b1fdf4aff4/discord/abc.py#L1551) | Documented attachment metadata; staged upload unofficial; service delivery/conversion live-unverified | Up to ten explicitly selected files totaling 500,000,000 bytes, streamed upload/cancel and message confirmation; Discord enforces the account's lower entitlement limit. Static previews, native viewer, image/video attachment context menus with native clipboard copy, and explicit image/file Save As (1 byte through 100 MiB). Upload limits below; preview/save limits |
+| Upload / preview / save | Normal session + separate credential-free media transfer; [attachment reference](https://docs.discord.com/developers/resources/message#attachment-object) and [normal-user staged upload](https://github.com/dolfies/discord.py-self/blob/2ba64a9a997e151a9c259984e0a179b1fdf4aff4/discord/abc.py#L1551) | Documented attachment metadata; staged upload unofficial; service delivery/conversion live-unverified | Up to ten explicitly selected files totaling 1,073,741,824 bytes, streamed upload/cancel and message confirmation; Discord enforces the account's lower entitlement limit. Static previews, native viewer, image/video attachment context menus with native clipboard copy, and explicit image/file Save As (1 byte through 1 GiB). Upload limits below; preview/save limits |
 | Conversation search | Normal session; [discord.py-self search flow](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py), [HTTP routes](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py), [response types](https://github.com/dolfies/discord.py-self/blob/master/discord/types/message.py) checked September 10 | Unofficial and unstable | Search current conversation, numbered result pages, snapshot snippets, history revalidation on Open message; indexing/permission failures are visible. Live-unverified |
 | Pinned messages | Normal session; [Get Channel Pins](https://docs.discord.com/developers/resources/message#get-channel-pins) and [normal-user implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py) | Documented route; normal-user acceptance live-unverified | Manual 25-pin pages, Older/Retry, Reload newest and history-validated Open message; pin/unpin mutations unsupported |
 | Threads / forums | Normal session; navigation and archive scope, archive sources below | Wire evidence checked September 10; normal-user behavior live-unverified | READY/thread-event reconciliation, parent/post hierarchy and manual public/private/joined-private archive pages implemented; a chat link or a flagged starter admits one unloaded thread per bounded read; complete active directory and create/join controls remain incomplete |
@@ -1455,7 +1484,7 @@ The selected file is uploaded only after Send. Serein requests a staging target 
 
 Only `https://discord-attachments-uploads-prd.storage.googleapis.com` on effective port 443 is accepted. This exact origin was independently observed in the public `Content-Security-Policy` returned by unauthenticated `curl.exe --silent --head https://discord.com/app` on September 10. Userinfo, fragments and redirects are rejected; signed path/query values remain opaque, bounded and unlogged. A separate HTTP client sends neither Discord authorization nor cookies to storage. Test-only loopback origins are absent from shipped builds.
 
-The local limit is **up to ten nonempty regular files totaling at most 500,000,000 bytes**, Discord's published Nitro maximum. Discord's [File Attachments FAQ](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ), updated August 13, 2026, states a 20 MB free limit, 50 MB Nitro Basic limit and 500 MB Nitro limit; server permissions, experiments and rejections remain authoritative. Serein does not infer the account tier or compress/rewrite files, so Discord may reject a selection below the local ceiling.
+The local ceiling is **up to ten nonempty regular files totaling at most 1,073,741,824 bytes (1 GiB)**, Discord's published Nitro maximum. Discord's [File Attachments FAQ](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ), updated September 30, 2026, states a 20 MB free limit, 50 MB Nitro Basic limit and 1 GB Nitro limit; server permissions, experiments and rejections remain authoritative. Composer guidance follows the account's `premium_type` from READY (20 MiB free, 50 MiB Classic/Basic, 1 GiB Nitro, without server boosts, which Serein does not infer), and Serein does not compress/rewrite files, so Discord may reject a selection below the local ceiling.
 
 Application chunks are at most 64 KiB; negotiation and storage responses at most 64 KiB, signed URLs 4096 bytes, server upload names 1024 bytes, local paths 4096 encoded bytes and filenames 256 UTF-8 bytes. One upload job uses latest-value progress, not an expanding event queue. The PUT has a 300-second overall deadline, 10-second connection timeout and 30-second read timeout. Filesystem work stays outside rendering.
 
@@ -1973,7 +2002,7 @@ underrun it resumes only once a fifth of a second is queued again. A synthetic l
 range server decodes a 4 MiB WAV in at most 24 requests, where 16 KiB reads needed 256.
 Seeking still replays decoding from the start, but each clip keeps up to 16 MiB of its
 downloaded ranges (from the start of the file) until it stops or another clip starts, so
-replaying a cached clip makes no further requests. The shared original-attachment validator still admits at most 100 MiB.
+replaying a cached clip makes no further requests. The shared original-attachment validator still admits at most 1 GiB.
 The separate 64 MiB cumulative decoded-audio and ten-minute limits remain;
 servers without range support require external playback. The offline
 `--demo --demo-check-audio` debug command checks public admission and decodes an entire
@@ -2309,7 +2338,7 @@ matrix and range (BT.2020 gets its matrix only, no HDR tone mapping)
 Windows attachments still use the RGB32 reader; Windows live pictures stay NV12.
 
 Unsupported containers/codecs show an error inside the player with the existing
-download/open actions in the context menu. Limits are 100 MiB encoded, two hours, 1920 pixels per side and
+download/open actions in the context menu. Limits are 1 GiB encoded, two hours, 1920 pixels per side and
 1920x1080 total pixels, and mono/stereo audio up to 96 kHz. Rotated portrait video uses
 the same pixel budget.
 Only an explicit attachment Play starts decoding; leaving its visible message (unless
@@ -2631,9 +2660,11 @@ applications resolves to none. Discord itself detects some of these games by unk
 (unverified); Serein still cannot detect them from a process alone. Matching compares path suffixes longest-first, plus `.app` bundle
 components for macOS entries; an executable-name index keeps a full sweep at roughly 6 ms for
 900 processes instead of ~920 ms for a linear scan. Processes are enumerated read-only through
-`/proc` on Linux, `ps` on macOS and `tasklist` plus a limited-query image-path read on Windows
-(a bare image name such as `gh.exe` otherwise matches an unrelated game): executable paths only, never
-arguments, environment, memory or another user's processes. Detection is polled every ten
+`/proc` on Linux, `ps` on macOS and native WTS enumeration plus a limited-query
+`QueryFullProcessImageNameW` image-path read on Windows, excluding the services session
+(session 0) (a bare image name such as `gh.exe` otherwise matches an unrelated game): image names
+and, where this user may query them, full paths; never arguments, environment, memory or open
+files. Detection is polled every ten
 seconds while sharing is on, keeps a running match stable rather than flapping between two
 matches, and always loses to a connected client, which knows more than a process name.
 
@@ -3150,12 +3181,36 @@ pass exercised the picker but not live group creation.
 A link whose page answers with a clip arrives as a video embed that carries the clip and no poster
 image; the reported kkinstagram.com reels are one example, and Discord draws the clip itself there.
 Such a card now paints the clip in its own media area, using the clip's first frame when animation is
-off, instead of showing the video hint on an otherwise empty card. Playback still opens in the browser.
+off, instead of showing the video hint on an otherwise empty card. Without a proxied clip, playback
+still opens in the browser; with one, the card plays it inline (next section).
 
 The clip's own host is normally not a source this client fetches. When the payload carries Discord's
 media proxy beside the clip, that proxied URL is the one requested, and the still is decoded from the
 clip instead of asking the image proxy for a webp of a video. Issue #820 supplied screenshots and the
 offline embeds preview, not a live payload, so that link's exact wire shape stays unverified.
+
+## Inline playback of link-embed videos — November 27, 2026
+
+A link embed whose [`video`](https://docs.discord.com/developers/resources/message#embed-object-embed-video-structure)
+carries a `proxy_url` naming an MP4, MOV, M4V, WebM or MKV file (for example a Reddit
+`packaged-media.redd.it` MP4) now plays in the card's inline player instead of offering only
+"Open video…".
+The player requests only that Discord media-proxy URL (`images-ext-*.discordapp.net/external/…`, or
+`media.discordapp.net/attachments/…`), never the third-party origin, with the same credential-free,
+redirect-free range reader as attachments. Embeds carry no byte size, so the first range response's
+`Content-Range` total supplies it, bounded by the existing 1 GiB preview limit; later ranges must
+report the same total. A server that ignores ranges plays only a file within one 256 KiB chunk.
+GIF videos (`gifv`) keep their looping preview, and hosted players (YouTube and similar) or proxied
+paths without a video extension keep the browser link. Idle stages decode a first-frame poster as
+attachments do. Embed videos have no Download action; their "Open original…" replaces the card's
+"Open video…" link and opens the same target, the embed's link or else the video's own URL, through
+the link confirmation. Range support on Discord's external media proxy is unverified: checks
+used synthetic embeds and a loopback server, not a live payload. Reddit's MP4s may be fragmented;
+the macOS demuxer rejects fragmented MP4, so such clips may fail there while Windows and Linux hand
+them to the system decoders (unverified on a real Reddit file).
+
+Search results keep the preview and the "Open video…" link: a result page is a snapshot that edits
+and deletions in other channels do not refresh, so it does not play these videos.
 
 ## SoundCloud link embeds — November 27, 2026
 

@@ -412,6 +412,23 @@ impl MessagingUi {
 			});
 	}
 
+	pub(super) fn folder_editor_open(&self) -> bool {
+		self.folder_ui.editor.is_some()
+	}
+
+	/// Loads the account's server folders when they are missing or Discord reported a change.
+	/// Runs with the rail hidden too, because Previous/Next Server follow the folder order.
+	pub(super) fn request_guild_folders(&self, state: &mut State, commands: &mut Vec<Command>) {
+		// A change reported by Discord also retries after an earlier failure.
+		if (state.folders_stale || (state.guild_folders.is_none() && state.folders_error.is_none()))
+			&& !state.folders_pending
+			&& (state.gateway_connected || state.demo)
+			&& let Some(command) = state.load_guild_folders()
+		{
+			commands.push(command);
+		}
+	}
+
 	/// Draws the server rail with its folders, drag-and-drop ordering and each server's context
 	/// menu, including plugin server actions.
 	pub(super) fn server_folders(
@@ -427,14 +444,7 @@ impl MessagingUi {
 				..Default::default()
 			};
 		}
-		// A change reported by Discord also retries after an earlier failure.
-		if (state.folders_stale || (state.guild_folders.is_none() && state.folders_error.is_none()))
-			&& !state.folders_pending
-			&& (state.gateway_connected || state.demo)
-			&& let Some(command) = state.load_guild_folders()
-		{
-			commands.push(command);
-		}
+		self.request_guild_folders(state, commands);
 		// Quicker than the rail hover easing so opening a folder never feels sluggish.
 		let motion = rail_motion(ui) * 0.6;
 		let closing = self.folder_ui.closing.len();
@@ -1146,6 +1156,18 @@ mod tests {
 		assert_eq!(folders.closing, [1, 2, 3].into());
 	}
 
+	/// The folder settings dialog is drawn with the rail, so hiding the rail waits for it.
+	#[test]
+	fn an_open_folder_dialog_keeps_the_server_list_until_it_closes() {
+		let mut view = MessagingUi::default();
+		view.folder_ui.editor = Some((7, "Synthetic folder".into(), [1, 2, 3]));
+		view.set_server_list_hidden(true);
+		assert!(view.hide_server_list, "the choice is kept");
+		assert!(!view.server_list_hidden());
+		view.folder_ui.editor = None;
+		assert!(view.server_list_hidden());
+	}
+
 	fn readable_guild_state() -> State {
 		let mut state = test_support::demo_state();
 		test_support::seed_demo_folder_mosaic(&mut state);
@@ -1734,6 +1756,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			},
 			member: None,
 		}];
@@ -1791,6 +1815,8 @@ mod tests {
 			watching: [None; client_core::voice::MAX_WATCHED_STREAMS],
 			error: None,
 			reconnecting: None,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		let shapes_with_own_call = run_render(&mut view, &mut state);
 		let has_voice_badge = shapes_with_own_call.iter().any(|shape| match &shape.shape {

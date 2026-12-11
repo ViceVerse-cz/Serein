@@ -36,7 +36,7 @@ Native restart/resize behavior on Niri and other Linux desktops remains unverifi
 
 ## Build and runtime support
 
-Target platforms are Windows, macOS and Linux. **macOS arm64, Windows x64 and Linux x64 have local build evidence.** The release workflow also targets Windows arm64 and Ubuntu 26.04 ARM64 on native GitHub Actions runners; build and runtime validation remain pending. macOS has native visual checks; Windows has offline tests and a process/window startup smoke check only. Minimum OS versions, other architectures, real screen-reader support and native login-method support are not certified.
+Target platforms are Windows, macOS and Linux. **macOS arm64, Windows x64 and Linux x64 have local build evidence.** The release workflow also targets Windows arm64, Ubuntu 26.04 ARM64 and macOS x64 (`macos-26-intel`) on native GitHub Actions runners; build and runtime validation remain pending. macOS has native visual checks; Windows has offline tests and a process/window startup smoke check only. Minimum OS versions, other architectures, real screen-reader support and native login-method support are not certified.
 
 Windows defaults to DirectX 12 to avoid reported startup access violations in Intel's
 Vulkan driver (`igvk64.dll`). The existing `WGPU_BACKEND` environment override remains
@@ -318,9 +318,14 @@ on-by-default minimize-to-tray preference. The preference controls window Close:
 when enabled and registration is available, Close hides the window; otherwise
 Close follows ordinary exit checks. Turning the preference off or losing the
 tray host restores a hidden window. Normal taskbar/Dock minimizing is unchanged.
-On native Wayland under niri or Sway, which have no minimize and no hiding IPC Serein uses,
-Close exits through the same checks instead and the custom title bar has no Minimize button
-(user-reported on niri; no niri or Sway session has verified the fix).
+On native Wayland under Sway, which has no minimize and no hiding IPC Serein uses, Close
+exits through the same checks instead and the custom title bar has no Minimize button. niri
+has no minimize either, so the button stays hidden there, but Close parks the window on the
+empty bottom workspace of its output through niri's IPC socket and Show moves it back to
+the focused workspace. That workspace is an ordinary one: the window shows in workspace
+indicators and can be reached by switching to it, after which it counts as visible again
+and Close parks it once more (single-output niri 26.04 checked by the contributor; multiple
+outputs and a full tray round trip in a release build are unverified).
 Show restores the window, and Quit follows the existing unsaved-work and download
 checks.
 
@@ -339,7 +344,10 @@ The user-run Windows x64 synthetic regression reproduced the maximization failur
 before this fix and passed after it. Full-application visual validation remains pending.
 
 Windows voice state changes the icon and tooltip for speaking, muted and deafened
-states. Fixed-size icons are created once and destroyed with the registration;
+states. The idle (unmuted) tray mark follows Windows' taskbar mode (`SystemUsesLightTheme`)
+independently of Serein's UI theme, updating live on `WM_SETTINGCHANGE` (`ImmersiveColorSet`)
+and `WM_THEMECHANGED`; dark/missing values keep the light mark and light taskbars switch to a
+dark mark. Fixed-size icons are created once and destroyed with the registration;
 failed updates are retried on the next logic tick. Explorer recovery restores the
 current icon and tooltip. Voice and tray updates run once in background-capable
 logic, with a 50 ms repaint request while a call is active. No audio device opens
@@ -348,8 +356,11 @@ repair session; synthetic update-state tests do not prove native shell behavior.
 
 macOS retains its 18-point template Serein menu-bar mark and Show/Quit actions.
 Linux uses ksni StatusNotifierItem with Show, Minimize and Quit. A StatusNotifier
-host is required. Registration failures remain visible independently of the Close
-preference; toggling that preference retries registration while healthy icons stay
+host is required. Packaged runs advertise a symbolic icon that GNOME and Plasma
+recolor for the panel; unpackaged or pixmap-only trays tint the fallback pixmap
+from the desktop color-scheme preference (`SystemTheme`). Registration failures
+remain visible independently of the Close preference; toggling that preference
+retries registration while healthy icons stay
 registered. Demo setting changes are session-only.
 
 **Hyprland / native Wayland:** winit cannot hide, unhide, focus or unminimize a native
@@ -514,7 +525,7 @@ last ui pass's shapes without running the ui again (wgpu renderer; unverified on
 until input, a state change or a visible seek bar asks for a pass. Stream and camera pictures
 are still copied on every platform.
 
-Codec profiles, hardware capabilities, the 100 MiB encoded attachment limit and the two-hour
+Codec profiles, hardware capabilities, the 1 GiB encoded attachment limit and the two-hour
 duration limit still apply. Supporting a source does not promise native-resolution rendering
 or a particular frame rate. Live screen sharing has its separate existing limits.
 
@@ -523,8 +534,8 @@ or a particular frame rate. Live screen sharing has its separate existing limits
 WebM, MOV and MP4 codecs unavailable in the native inline decoder can use an installed
 FFmpeg from `/opt/homebrew/bin`, `/usr/local/bin`, or `/usr/bin`. Nothing is installed
 automatically. The helper must include H.264 (`libx264`) and AAC encoding; converted
-video plays through the existing native controls. Conversion may take up to two
-minutes before playback and is limited to 100 MiB input/output, the same bounded playback surface and two hours.
+video plays through the existing native controls. Conversion may take up to thirty minutes before playback (two minutes per
+started 100 MiB of staged input) and is limited to 1 GiB input/output, the same bounded playback surface and two hours.
 Native format failures during opening or playback retry conversion once, resuming at
 the last displayed position. A decoder that cannot produce a bounded native picture can also use this
 downscaling path. AAC track timestamps need not use the audio sample rate

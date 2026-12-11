@@ -1,0 +1,78 @@
+{
+  "manifest": {
+    "api_version": 1,
+    "id": "obsidian-i",
+    "name": "Obsidian I",
+    "version": "1.0.0",
+    "author": "bul6enko",
+    "license": "MIT",
+    "source": "https://github.com/bul6enk0/obsidian-i",
+    "kind": "theme",
+    "capabilities": [],
+    "actions": []
+  },
+  "theme": {
+    "dark": {
+      "backdrop": ["#0D0F16", "#020203"],
+      "colors": {
+        "base": "#040406",
+        "sidebar": "#07070B",
+        "chat": "#0A0A0F",
+        "raised": "#111118",
+        "hover": "#181924",
+        "selected": "#1F2133",
+        "border": "#1C1D29",
+        "text_strong": "#F5F6FA",
+        "text": "#D8DAE6",
+        "muted": "#6E7185",
+        "link": "#9EB8FF",
+        "accent": "#B4C5FF",
+        "accent_text": "#07080D",
+        "positive": "#4ADE80",
+        "warning": "#FBBF24",
+        "danger": "#FB7185",
+        "mention_bg": "#B4C5FF1C",
+        "mention_text": "#E2E8FF"
+      }
+    },
+    "light": {
+      "backdrop": ["#161822", "#090A0F"],
+      "colors": {
+        "base": "#0C0D12",
+        "sidebar": "#11121A",
+        "chat": "#151721",
+        "raised": "#1D1F2C",
+        "hover": "#252838",
+        "selected": "#2E3247",
+        "border": "#2A2D3E",
+        "text_strong": "#F5F6FA",
+        "text": "#E0E2EE",
+        "muted": "#82869C",
+        "link": "#ACC2FF",
+        "accent": "#B4C5FF",
+        "accent_text": "#07080D",
+        "positive": "#4ADE80",
+        "warning": "#FBBF24",
+        "danger": "#FB7185",
+        "mention_bg": "#B4C5FF24",
+        "mention_text": "#E8EEFF"
+      }
+    },
+    "style": {
+      "transparency_blur": true,
+      "transparency": 10,
+      "blur": 100,
+      "body_size": 15,
+      "heading_size": 19,
+      "button_size": 14,
+      "small_size": 12,
+      "monospace_size": 14,
+      "item_spacing": [8, 7],
+      "button_padding": [14, 7],
+      "control_height": 34,
+      "widget_radius": 10,
+      "window_radius": 14,
+      "menu_radius": 12
+    }
+  }
+}

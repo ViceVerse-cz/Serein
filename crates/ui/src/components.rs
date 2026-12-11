@@ -14,6 +14,7 @@ pub(crate) struct MediaUi<'a> {
 	pub download: &'a mut crate::attachments::DownloadUi,
 	pub audio: &'a mut crate::audio::AudioUi,
 	pub video: &'a mut crate::video::VideoUi,
+	pub blur_spoilers: bool,
 }
 
 #[derive(Default)]
@@ -1149,6 +1150,34 @@ fn show_media(
 		))
 		.value();
 		if attachment.spoiler && !revealed.contains(&reveal_id) {
+			if media_ui.blur_spoilers && (attachment.is_image() || attachment.is_video()) {
+				let mut comp_revealed = Vec::new();
+				let mut surface =
+					crate::select::Surface::new(ui, ("component-attachment", attachment.id));
+				crate::attachments::show_subset(
+					ui,
+					message,
+					std::slice::from_ref(attachment),
+					avatars,
+					media_ui.viewing,
+					opening,
+					media_ui.download,
+					media_ui.audio,
+					media_ui.video,
+					demo,
+					&mut surface,
+					card_surface,
+					Some(&mut comp_revealed),
+				);
+				surface.finish(ui);
+				if comp_revealed.contains(&attachment.id) {
+					if revealed.len() >= 256 {
+						revealed.clear();
+					}
+					revealed.insert(reveal_id);
+				}
+				return;
+			}
 			if ui
 				.button(crate::i18n::translate(
 					"components-show-media-reveal-spoiler-attachment",
@@ -1177,6 +1206,7 @@ fn show_media(
 			demo,
 			&mut surface,
 			card_surface,
+			None,
 		);
 		surface.finish(ui);
 		if *media_ui.viewing != previous_view

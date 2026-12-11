@@ -300,7 +300,7 @@ archives-thread-card-started-by = 发起人
 # Context: download_button
 attachments-download-button-a-download-is-already-active = 已有下载进行中
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = 选择这个文件的保存位置 · 上限 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = 选择这个文件的保存位置 · 上限 1 GiB
 # Context: download_button
 attachments-download-button-download = 下载
 # Context: download_button
@@ -327,6 +327,7 @@ attachments-open-original-open-original = 打开原始文件…
 attachments-mark-spoiler = 将附件标记为剧透
 attachments-remove-spoiler = 取消附件剧透标记
 attachments-spoiler-label = 剧透
+attachments-reveal-spoiler-hint = 点击显示剧透内容
 attachments-pending-card-remove-attachment = 移除附件
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = 无法显示原尺寸预览
@@ -404,7 +405,7 @@ categories-paint-shelf-rule-media-loaded-posts = 媒体 · 已加载帖子
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = 服务器语音频道
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = 舞台频道 · 尚未实现
+categories-paint-shelf-rule-stage-channel = 舞台频道
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = 文字频道
 # Context: paint_shelf_rule
@@ -947,6 +948,8 @@ emoji-picker-show-insert-an-emoji = 插入表情符号
 emoji-picker-show-reaction-add-reaction = 加入反应
 # Context: show
 emoji-picker-show-send-a-gif = 传送 GIF
+# Context: show
+emoji-picker-show-send-a-sticker = 传送贴纸
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 选择表情符号
 # Context: unicode_button_with
@@ -1146,7 +1149,7 @@ forum-archive-footer-older-archived-posts = 更早的归档文章
 # Context: archive_footer
 forum-archive-footer-retry = 重试
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = 加入图片或文件。最多 10 个、共 500 MB；账号上限可能更低。
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = 加入图片或文件。最多 10 个、共 1 GB；账号上限可能更低。
 # Context: composer
 forum-composer-add-images-to-this-post = 为这篇文章加入图片
 # Context: composer
@@ -1676,7 +1679,7 @@ lib-ime-updates-text-cancel-edit = 取消编辑
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 取消回复
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 选择、拖拽或粘贴文件（Ctrl/Cmd/Option+V）。最多 10 个文件、共 500 MB；账户限制可能更低。发送即开始上传。
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 选择、拖拽或粘贴文件（Ctrl/Cmd/Option+V）。最多 10 个文件、共 1 GB；账户限制可能更低。发送即开始上传。
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 清除这份草稿
 # Context: ime_updates_text
@@ -1710,7 +1713,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 原始消息已删除
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 最多 10 个文件 · 上限 500 MB · 受账户限制
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 最多 10 个文件 · 上限 1 GB · 受账户限制
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 查看原始消息
 # Context: ime_updates_text
@@ -2336,6 +2339,8 @@ reading-chat-reading-settings-confirm-before-opening-links = 开启链接前先�
 reading-chat-reading-settings-hide-image-and-gif-links = 隐藏图片与 GIF 链接
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = 已显示图片或 GIF 预览时，隐藏独立链接。
+reading-chat-reading-settings-blur-spoiler-media = 模糊显示剧透媒体
+reading-chat-reading-settings-blur-spoiler-media-description = 将标记为剧透的图片和视频显示为模糊预览，而不是隐藏在显示按钮后。
 reading-chat-reading-settings-hide-blocked-messages = 隐藏已屏蔽用户的消息
 reading-chat-reading-settings-hide-blocked-messages-description = 默认情况下，已屏蔽用户的消息会折叠为一行“已屏蔽的消息”。开启后，此设备上将完全移除这些行。消息仍保留在 Discord 上，已读/未读状态也不会改变。
 reading-chat-reading-settings-hide-ignored-messages = 同时隐藏已忽略用户的消息
@@ -2358,11 +2363,15 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = 已关闭，�
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = 平顺滚动
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 中键滚动
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = 按下鼠标滚轮并移动指针即可滚动。关闭时，在 Linux 上中键会粘贴选中的文本，除非中键已设置为快捷键。
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 紧凑消息
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁且不用头像，消息与分隔线间距更紧。
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = 画面中可见的 GIF 会自动播放。
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = 画面中可见的 GIF 会自动播放。关闭后，将鼠标悬停在 GIF 上或打开它时才会播放。
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = 窗口宽敞时频道与对话清单的宽度。
 # Context: layout_settings
@@ -2373,6 +2382,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = 窗口够
 reading-layout-settings-layout = 版面
 # Context: layout_settings
 reading-layout-settings-reset-layout = 重置版面设置
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = 频道列表左侧的服务器图标栏。“切换服务器列表”快捷键也可以切换它。
+# Context: layout_settings
+reading-layout-settings-show-server-list = 显示服务器列表
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = 在服务器显示成员清单
 # Context: layout_settings
@@ -2423,6 +2436,8 @@ screen-show-cancel = 取消
 screen-show-choose-what-people-in-this-call-can-see = 选择这个通话中其他人能看到什么。
 # Context: show
 screen-show-share-screen = 分享画面
+screen-live-stream-settings = 直播设置
+screen-live-apply = 应用
 # Context: show
 screen-show-share-your-screen = 分享你的画面
 # Context: source_list
@@ -4217,6 +4232,7 @@ user-menu-contents-add-note = 添加备注
 user-menu-contents-block = 屏蔽
 # Context: contents
 user-menu-contents-close-dm = 关闭私信
+user-menu-contents-remove-from-group = 从群组中移除
 # Context: contents
 user-menu-contents-edit-friend-nickname = 编辑好友昵称
 # Context: contents
@@ -5710,6 +5726,7 @@ keybind-action-push-to-talk = 按键说话
 keybind-action-push-to-mute = 按键静音
 keybind-action-toggle-mute = 切换静音
 keybind-action-toggle-deafen = 切换关掉扬声器
+keybind-action-toggle-server-list = 切换服务器列表
 keybind-action-copy-issue-diagnostics = 复制问题诊断信息
 avatars-group-label = 群组 { $name }
 avatars-server-label = 服务器 { $name }
@@ -6299,3 +6316,77 @@ extension-app-create-voice-channel =
 extension-app-create-forum-channel =
     在服务器 { $server } 中创建论坛频道：
     { $name }
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = 直播中
+# Context: stage
+stage-no-active-instance = 当前没有进行中的舞台主题
+# Context: stage
+stage-topic-placeholder = 这场舞台的主题是什么？
+# Context: stage
+stage-start = 开启舞台
+# Context: stage
+stage-edit-topic = 编辑主题
+# Context: stage
+stage-save-topic = 保存
+# Context: stage
+stage-end = 结束舞台
+# Context: stage
+stage-confirm-end = 确认结束
+# Context: stage
+stage-cancel = 取消
+# Context: stage
+stage-join = 加入舞台
+# Context: stage
+stage-join-hint = 以听众身份加入舞台。点击举手可申请发言。
+# Context: stage
+stage-speakers-count = 发言者 · { $count }
+# Context: stage
+stage-requests-count = 发言申请 · { $count }
+# Context: stage
+stage-audience-count = 听众 · { $count }
+# Context: stage
+stage-no-speakers = 暂时还没有发言者
+# Context: stage
+stage-no-audience = 暂时还没有听众
+# Context: stage
+stage-raise-hand = 举手
+# Context: stage
+stage-lower-hand = 放下手
+# Context: stage
+stage-speak-on-stage = 上台发言
+# Context: stage
+stage-move-to-audience = 移至听众区
+# Context: stage
+stage-invite-to-speak = 邀请发言
+# Context: stage
+stage-dismiss-request = 忽略
+# Context: stage
+stage-leave-quietly = 悄悄离开
+# Context: stage
+stage-requested-badge = 已举手
+# Context: stage
+stage-view-channel = 查看舞台频道
+# Context: stage
+stage-invited-badge = 已受邀发言
+# Context: stage
+stage-accept-invite = 接受并发言
+# Context: stage
+stage-decline-invite = 拒绝
+# Context: stage
+stage-audience-more = 还有 { $count } 人
+
+guild-tag-loading = 正在加载服务器信息…
+guild-tag-open-server = 打开服务器
+guild-tag-retry = 重试
+guild-tag-online = { $count } 人在线
+guild-tag-members = 成员：{ $count }
+guild-tag-close = 关闭服务器信息
+guild-tag-click-hint = 点击查看服务器信息
+guild-tag-error-unavailable = 无法获取此标签的服务器信息。
+guild-tag-error-disconnected = 断开连接时无法获取服务器信息。
+guild-tag-error-invalid = 服务器信息响应无效或过大。
+guild-tag-error-capacity = 服务器信息请求或响应超出了安全容量限制。
+guild-tag-error-forbidden = 权限不足。
+guild-tag-error-rate-limited = 请求过于频繁，请稍后再试。
+guild-tag-error-network = 连接失败。
