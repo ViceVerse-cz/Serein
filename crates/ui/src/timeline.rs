@@ -4836,9 +4836,34 @@ impl TimelineView {
 													);
 													let hovered = ui.rect_contains_pointer(block);
 													if hovered {
+														// Anchor to the first embed card's right edge, not the
+														// column edge: rich/link cards cap at 480px and
+														// inline-media embeds at MEDIA_MAX_WIDTH. The
+														// first-embed approximation is fine — poll-result
+														// first embeds are skipped by show(), and own
+														// poll results are excluded by can_clear_embeds.
+														let inline_media = message
+															.embeds
+															.first()
+															.is_some_and(|embed| {
+																matches!(
+																	embed.kind.as_str(),
+																	"image" | "gifv"
+																) && (embed.image.is_some()
+																	|| embed.thumbnail.is_some()
+																	|| (embed.kind == "gifv"
+																		&& embed.video.is_some()))
+															});
+														let cap = if inline_media {
+															crate::avatars::media::MEDIA_MAX_WIDTH
+														} else {
+															480.0
+														};
+														let card_right =
+															block.left() + block.width().min(cap);
 														let close_rect = egui::Rect::from_min_size(
 															egui::pos2(
-																block.right() - 28.0,
+																card_right - 28.0,
 																block.top() + 4.0,
 															),
 															egui::vec2(24.0, 24.0),
@@ -7965,14 +7990,17 @@ mod tests {
 			output.drop_without_applying_deltas();
 			(texts, rects)
 		};
-		// The Close button is the small new rect(s) at the embed block's
-		// top-right corner; compare hovered shapes against the idle set.
+		// The Close button sits at the first embed card's top-right corner:
+		// the card starts ~12px (inner margin) left of its title and caps at
+		// 480px wide, so the glyph's right edge stays within title.left() + 480
+		// and its center near the title's top. Compare hovered shapes against
+		// the idle set.
 		let in_close_region = |rect: egui::Rect, title: egui::Rect| {
 			rect.width() <= 28.0
 				&& rect.height() <= 28.0
+				&& rect.right() <= title.left() + 480.0
 				&& rect.center().x > title.right()
-				&& rect.center().x > 800.0
-				&& (rect.center().y - title.top()).abs() < 32.0
+				&& (rect.center().y - title.top()).abs() < 30.0
 		};
 		for _ in 0..3 {
 			render(&mut view, &mut state, vec![]);
@@ -8000,7 +8028,7 @@ mod tests {
 			.collect();
 		assert!(
 			!new_rects.is_empty(),
-			"Close button appears at the embed block's top-right on hover"
+			"Close button appears at the embed card's top-right on hover"
 		);
 		let mut glyph = new_rects[0];
 		for rect in &new_rects[1..] {
