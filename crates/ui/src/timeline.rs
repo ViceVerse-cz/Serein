@@ -4834,61 +4834,71 @@ impl TimelineView {
 															ui.cursor().bottom(),
 														),
 													);
-													let hovered = ui.rect_contains_pointer(block);
+
+													// Anchor to the first embed card's right edge, not the
+													// column edge: rich/link cards cap at 480px and
+													// inline-media embeds at MEDIA_MAX_WIDTH. The
+													// first-embed approximation is fine — poll-result
+													// first embeds are skipped by show(), and own
+													// poll results are excluded by can_clear_embeds.
+													let inline_media = message
+														.embeds
+														.first()
+														.is_some_and(|embed| {
+															matches!(
+																embed.kind.as_str(),
+																"image" | "gifv"
+															) && (embed.image.is_some()
+																|| embed.thumbnail.is_some()
+																|| (embed.kind == "gifv"
+																	&& embed.video.is_some()))
+														});
+													let cap = if inline_media {
+														crate::avatars::media::MEDIA_MAX_WIDTH
+													} else {
+														480.0
+													};
+													let card_right =
+														block.left() + block.width().min(cap);
+													let close_rect = egui::Rect::from_min_size(
+														egui::pos2(
+															card_right - 12.0,
+															block.top() - 12.0,
+														),
+														egui::vec2(24.0, 24.0),
+													);
+													// The button straddles the card corner; keep it
+													// hovered over its outer half too.
+													let hovered = ui.rect_contains_pointer(
+														block.union(close_rect),
+													);
 													if hovered {
-														// Anchor to the first embed card's right edge, not the
-														// column edge: rich/link cards cap at 480px and
-														// inline-media embeds at MEDIA_MAX_WIDTH. The
-														// first-embed approximation is fine — poll-result
-														// first embeds are skipped by show(), and own
-														// poll results are excluded by can_clear_embeds.
-														let inline_media = message
-															.embeds
-															.first()
-															.is_some_and(|embed| {
-																matches!(
-																	embed.kind.as_str(),
-																	"image" | "gifv"
-																) && (embed.image.is_some()
-																	|| embed.thumbnail.is_some()
-																	|| (embed.kind == "gifv"
-																		&& embed.video.is_some()))
-															});
-														let cap = if inline_media {
-															crate::avatars::media::MEDIA_MAX_WIDTH
-														} else {
-															480.0
-														};
-														let card_right =
-															block.left() + block.width().min(cap);
-														let close_rect = egui::Rect::from_min_size(
-															egui::pos2(
-																card_right - 20.0,
-																block.top() + 4.0,
-															),
-															egui::vec2(24.0, 24.0),
-														);
+														// The selection surface registers its row interact
+														// after this block; keep the straddling button out
+														// of its hit area or it eats the button's top half.
+														surface.exclude(close_rect);
 														let clicked = ui
 															.scope_builder(
 																egui::UiBuilder::new()
 																	.max_rect(close_rect),
 																|ui: &mut egui::Ui| {
-																	ui.add_enabled_ui(
-																		state.can_clear_embeds(
-																			message.channel,
-																			message.id,
-																		),
-																		|ui| {
-																			crate::icons::button(
-																			ui,
-																			crate::icons::Icon::Close,
-																			24.0,
-																			"timeline-message-actions-remove-all-embeds",
+																	let response = ui
+																		.add_enabled_ui(
+																			state.can_clear_embeds(
+																				message.channel,
+																				message.id,
+																			),
+																			|ui| {
+																				crate::icons::button(
+																					ui,
+																					crate::icons::Icon::Close,
+																					24.0,
+																					"timeline-message-actions-remove-all-embeds",
+																				)
+																			},
 																		)
-																		},
-																	)
-																	.inner
-																	.clicked()
+																		.inner;
+																	response.clicked()
 																},
 															)
 															.inner;
@@ -7990,15 +8000,15 @@ mod tests {
 			output.drop_without_applying_deltas();
 			(texts, rects)
 		};
-		// The Close button sits at the first embed card's top-right corner:
-		// the card starts ~12px (inner margin) left of its title and caps at
-		// 480px wide, so the glyph's right edge stays within title.left() + 480
-		// and its center near the title's top. Compare hovered shapes against
-		// the idle set.
+		// The Close button is centered on the first embed card's top-right
+		// corner (half outside), as in Discord: the card starts ~12px (inner
+		// margin) left of its title and caps at 480px wide, so the glyph's
+		// right edge stays within title.left() + 480 + 16 and its center near
+		// the title's top. Compare hovered shapes against the idle set.
 		let in_close_region = |rect: egui::Rect, title: egui::Rect| {
 			rect.width() <= 28.0
 				&& rect.height() <= 28.0
-				&& rect.right() <= title.left() + 480.0
+				&& rect.right() <= title.left() + 480.0 + 16.0
 				&& rect.center().x > title.right()
 				&& (rect.center().y - title.top()).abs() < 30.0
 		};
@@ -8034,6 +8044,19 @@ mod tests {
 		for rect in &new_rects[1..] {
 			glyph |= *rect;
 		}
+		// The outer (above-the-card) half of the button keeps it hovered:
+		// moving there must not make the glyph vanish under the cursor.
+		let outer = glyph.center() + egui::vec2(0.0, -10.0);
+		render(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(outer)],
+		);
+		let (_, outer_rects) = render(&mut view, &mut state, vec![]);
+		assert!(
+			outer_rects.iter().any(|rect| in_close_region(*rect, title)),
+			"Close button stays visible over its outer half"
+		);
 		for pressed in [true, false] {
 			let pos = glyph.center();
 			render(
