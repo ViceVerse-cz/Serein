@@ -2213,6 +2213,31 @@ impl DiscordApi {
 					result,
 				}
 			}
+			Command::ClearEmbeds {
+				request,
+				channel,
+				message,
+			} => {
+				// SUPPRESS_EMBEDS (1 << 2): the message keeps its text, embeds are dropped.
+				let result = self
+					.request(
+						Method::PATCH,
+						&format!("/channels/{channel}/messages/{message}"),
+						Some(serde_json::json!({"flags": 4})),
+					)
+					.await
+					.and_then(|bytes| {
+						decode::<MessageDto>(&bytes)
+							.map(MessageDto::into_model)
+							.map_err(|_| Failure::Ambiguous)
+					});
+				Event::Edited {
+					request,
+					channel,
+					message,
+					result,
+				}
+			}
 			Command::Delete { channel, message } => {
 				match self
 					.request(
@@ -3476,6 +3501,84 @@ mod tests {
 			.await
 			.unwrap();
 		}
+	}
+	#[tokio::test]
+	async fn clear_embeds_patches_suppress_flag_and_returns_edited_message() {
+		use tokio::{
+			io::{AsyncReadExt, AsyncWriteExt},
+			net::TcpListener,
+		};
+		tokio::time::timeout(Duration::from_secs(10), async {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_CLEAR_EMBEDS_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			let server = tokio::spawn(async move {
+				let (mut socket, _) = listener.accept().await.unwrap();
+				let mut request = Vec::new();
+				loop {
+					let mut bytes = [0; 1024];
+					let count = socket.read(&mut bytes).await.unwrap();
+					assert!(count > 0);
+					request.extend_from_slice(&bytes[..count]);
+					assert!(request.len() < 4096);
+					let Some(headers_end) = request.windows(4).position(|w| w == b"\r\n\r\n") else {
+						continue;
+					};
+					let headers = std::str::from_utf8(&request[..headers_end]).unwrap();
+					let length = headers
+						.lines()
+						.find_map(|line| {
+							line.to_ascii_lowercase()
+								.strip_prefix("content-length: ")
+								.and_then(|value| value.parse::<usize>().ok())
+						})
+						.unwrap();
+					if request.len() >= headers_end + 4 + length {
+						assert!(
+							headers.starts_with("PATCH /channels/20/messages/100 HTTP/1.1\r\n")
+						);
+						assert_eq!(
+							&request[headers_end + 4..headers_end + 4 + length],
+							br#"{"flags":4}"#
+						);
+						break;
+					}
+				}
+				let body = r#"{"id":"100","channel_id":"20","author":{"id":"1","username":"Synthetic"},"content":"https://example.invalid","flags":4,"embeds":[]}"#;
+				socket
+					.write_all(
+						format!(
+							"HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+							body.len()
+						)
+						.as_bytes(),
+					)
+					.await
+					.unwrap();
+			});
+			let event = api
+				.execute(Command::ClearEmbeds {
+					request: 7,
+					channel: model::Id(20),
+					message: model::Id(100),
+				})
+				.await;
+			assert!(matches!(
+				&event,
+				Event::Edited {
+					request: 7,
+					channel: model::Id(20),
+					message: model::Id(100),
+					result: Ok(updated),
+				} if updated.embeds_suppressed && updated.embeds.is_empty()
+			));
+			server.await.unwrap();
+		})
+		.await
+		.unwrap();
 	}
 	#[tokio::test]
 	async fn history_after_includes_zero_and_rejects_combined_cursors() {

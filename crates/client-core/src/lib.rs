@@ -360,6 +360,12 @@ pub enum Command {
 		message: Id,
 		content: String,
 	},
+	/// Remove all embeds from the signed-in user's own message (flags=4 suppress).
+	ClearEmbeds {
+		request: u64,
+		channel: Id,
+		message: Id,
+	},
 	Delete {
 		channel: Id,
 		message: Id,
@@ -2574,6 +2580,15 @@ impl State {
 			message,
 			request,
 			..
+		} = command
+		{
+			self.apply_edit_result(channel, message, request, Err(WRITE_QUEUE_FULL));
+			return;
+		}
+		if let Command::ClearEmbeds {
+			channel,
+			message,
+			request,
 		} = command
 		{
 			self.apply_edit_result(channel, message, request, Err(WRITE_QUEUE_FULL));
@@ -5066,6 +5081,7 @@ impl Event {
 				// walking every command shape. Sends are reported by nonce instead.
 				Self::Rejected(command) => match **command {
 					Command::Edit { .. }
+					| Command::ClearEmbeds { .. }
 					| Command::Delete { .. }
 					| Command::Pin { .. }
 					| Command::MarkRead { .. }
