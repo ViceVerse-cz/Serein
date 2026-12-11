@@ -51,6 +51,7 @@ with #8885, so those three patches were dropped when moving to this revision.
 | 0030 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, and `Context::register_accesskit_parent` is public; described below. |
 | 0031 | [#8881](https://github.com/emilk/egui/pull/8881) | `egui`, `egui-winit` | On macOS a smooth-scrolling mouse (no gesture phase) is a `Wheel`, not a `Trackpad`: no rubber-banding, no second easing, and one `Line` event scrolls at most a page. |
 | 0032 | Serein | `egui` | `InputState::scroll_anchor` scrolls the innermost `ScrollArea` at a point (or the one it names), wherever the pointer is; a press in a margin finds the closest area on its layer within 64 points. Serein's middle-click autoscroll drives any scroll area through it. |
+| 0033 | Serein | `egui-wgpu` | macOS live resize anchors the Metal layer top left instead of stretching an old-size frame, described below. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -245,6 +246,18 @@ family whose faces share their source's bytes and differ only in that ramp, and 
 text on accent fills in the twin (`design::ink_family`), so labels do not move. Color glyphs
 still skip the transfer, and `egui`'s debug font tweak UI leaves the new field at its default.
 Layout, shaping and atlas budgeting are unchanged.
+
+## Serein patch: macOS live-resize gravity
+
+Patch 0033: while a window edge is dragged on macOS, Core Animation can show a frame drawn for
+the previous size before the next one is ready. With `CAMetalLayer`'s default `contentsGravity`
+(`resize`), that frame is stretched to the new bounds, so the whole window content wobbles. The
+`macos-window-resize-jitter-fix` block, which already turns on `presentsWithTransaction` during
+the resize, now also anchors the contents to the visual top left: `kCAGravityBottomLeft` when the
+layer's contents are flipped (as in an AppKit view), `kCAGravityTopLeft` otherwise. It adds an
+optional macOS-only `objc2-quartz-core` dependency to that feature. It works together with the
+vendored winit's display-pass redraw (`vendor/winit/SEREIN-PATCH.md`); either alone still
+wobbles. Remove it once an upstream egui release sets the gravity.
 
 ## Updating
 

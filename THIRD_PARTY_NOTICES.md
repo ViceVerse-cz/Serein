@@ -109,13 +109,17 @@ epaint 0.37.0** (MIT OR Apache-2.0, upstream commit
 <https://github.com/emilk/egui/tree/41a2b3f6910861d61018ca7b57090827191f124a/crates>)
 retain their licenses under `vendor/egui`. Unmerged upstream pull requests, Serein's
 Windows-only repaint changes (window moves and raw mouse motion), clipboard fallback/logging
-fixes, Wayland image paste, an opt-in epaint direction/cluster-map and layout-generation API
+fixes, Wayland image paste, a macOS live-resize layer gravity, an opt-in epaint direction/cluster-map and layout-generation API
 for logical RTL message layout, and the packaged manifests differ from upstream; see
 `vendor/egui/SEREIN-PATCH.md` for provenance.
 
 The locally patched **smithay-clipboard 0.7.3** (MIT, crates.io release) retains its license
 under `vendor/smithay-clipboard`. It adds a bounded raw-MIME clipboard read for Wayland image
 paste; see `vendor/smithay-clipboard/SEREIN-PATCH.md` for provenance.
+
+The locally patched **winit 0.30.13** (Apache-2.0, crates.io release) retains its license under
+`vendor/winit`. On macOS it redraws during live resize from AppKit's display pass; see
+`vendor/winit/SEREIN-PATCH.md` for provenance.
 
 Linux login uses gtk4 0.11.4, webkit6 0.6.1, javascriptcore6 0.6.0, glib 0.22.9 and soup3
 0.9.0 Rust bindings (MIT). Windows/macOS retain Wry 0.57.0 (MIT OR Apache-2.0) via a documented
