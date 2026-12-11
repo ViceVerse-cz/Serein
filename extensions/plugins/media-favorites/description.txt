@@ -1,1 +1,1 @@
-Star any attachment, open a native saved-media picker from the composer, and add links to your draft or send them.
+Star any attachment or embed media, open a native saved-media picker from the composer, and add links to your draft or send them.

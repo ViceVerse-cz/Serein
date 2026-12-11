@@ -28,7 +28,7 @@
     },
     {
       "id": "toggle-attachment",
-      "label": "Favorite this attachment",
+      "label": "Favorite this media",
       "surface": "attachment"
     },
     {

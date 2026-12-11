@@ -1,8 +1,9 @@
 # Media Favorites
 
 Marks the media in a message and keeps a selectable list. A star sits in the corner of each
-image, video, audio or file attachment; clicking it saves that attachment and turns the star
-gold. **Favorite message media** in a message's extension menu or toolbar star adds or removes
+image, video, audio or file attachment, and on each embed image, thumbnail and video; clicking
+it saves that media and turns the star gold. **Favorite message media** in a message's extension
+menu or toolbar star adds or removes
 the whole message. **Open saved media** in the message menu or plugin settings opens the list
 panel. The composer bar star opens a non-modal native picker with
 **All / Images / Videos / Audio / Files** tabs, live search and image thumbnails. A primary
@@ -40,7 +41,7 @@ non-HTTPS stores are preserved unchanged instead of being overwritten.
 - `app_context`: reads the current conversation ID so **Send link** can target it.
 - `composer`: adds the composer bar star and opens the picker. It does not read or change the draft.
 - `media_picker`: shows the native thumbnail picker with tabs and live search.
-- `attachment_actions`: adds the per-attachment star and returns bounded saved-attachment marks.
+- `attachment_actions`: adds the per-attachment and per-embed star and returns bounded saved-media marks.
 - `message_send`: proposes sending a saved link after Apply.
 - `clipboard_write`: proposes replacing clipboard text after Apply, never reading it.
 - `navigation`: proposes jumping back to the saved message after Apply.

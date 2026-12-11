@@ -56,6 +56,7 @@ fn legacy_handler(input: sdk::Invocation) -> sdk::Output {
 		panel: Vec::new(),
 		storage: input.storage,
 		attachment_marks: None,
+		embed_marks: None,
 		media_picker: None,
 	}
 }

@@ -572,6 +572,7 @@ fn legacy_literals_and_wire_outputs_remain_unchanged() {
 		panel: Vec::new(),
 		storage: None,
 		attachment_marks: None,
+		embed_marks: None,
 		media_picker: None,
 	};
 	let app_input = sdk::AppInvocation {
@@ -1131,6 +1132,57 @@ fn attachment_actions_require_their_grant_and_marks_are_bounded() {
 		..Default::default()
 	};
 	input.validate(&manifest).unwrap();
+
+	let embed = SelectedEmbedRef {
+		channel_id: "10".into(),
+		message_id: "20".into(),
+		embed_index: 3,
+		slot: EmbedMediaSlot::Thumbnail,
+		url: Some("https://cdn.discordapp.com/attachments/1/2/embed.png?ex=1".into()),
+	};
+	let embed_input = Invocation {
+		action: "run".into(),
+		selected_embed_ref: Some(Box::new(embed)),
+		..Default::default()
+	};
+	embed_input.validate(&manifest).unwrap();
+	let mut embed_without_urls = manifest.clone();
+	embed_without_urls
+		.capabilities
+		.retain(|capability| *capability != Capability::AttachmentUrls);
+	assert!(matches!(
+		embed_input.validate(&embed_without_urls),
+		Err(Error::Capability)
+	));
+	let mut too_high = embed_input.clone();
+	too_high.selected_embed_ref.as_mut().unwrap().embed_index = MAX_EMBED_INDEX as u16 + 1;
+	assert!(matches!(too_high.validate(&manifest), Err(Error::Limit)));
+	let both = Invocation {
+		selected_attachment_ref: input.selected_attachment_ref.clone(),
+		selected_embed_ref: embed_input.selected_embed_ref.clone(),
+		action: "run".into(),
+		..Default::default()
+	};
+	assert!(matches!(both.validate(&manifest), Err(Error::Invalid)));
+
+	let embed_output = Output {
+		embed_marks: Some(vec![EmbedMark {
+			channel_id: "10".into(),
+			message_id: "20".into(),
+			embed_index: 3,
+			slot: EmbedMediaSlot::Thumbnail,
+		}]),
+		..Default::default()
+	};
+	embed_output.validate(&manifest, &embed_input).unwrap();
+	let mut embed_without_actions = manifest.clone();
+	embed_without_actions
+		.capabilities
+		.retain(|capability| *capability != Capability::AttachmentActions);
+	assert!(matches!(
+		embed_output.validate(&embed_without_actions, &embed_input),
+		Err(Error::Capability)
+	));
 
 	let mut without_urls = manifest.clone();
 	without_urls

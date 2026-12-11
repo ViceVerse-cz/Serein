@@ -154,6 +154,7 @@ mod tests {
 			},
 			selected_message_ref: None,
 			selected_attachment_ref: None,
+			selected_embed_ref: None,
 		};
 		let output = handle(invocation);
 		assert_eq!(output.output.panel.len(), 22);
@@ -178,6 +179,7 @@ mod tests {
 			},
 			selected_message_ref: None,
 			selected_attachment_ref: None,
+			selected_embed_ref: None,
 		};
 		let output = handle(invocation);
 		assert_eq!(output.output.panel.len(), 1);

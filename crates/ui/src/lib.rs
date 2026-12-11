@@ -6868,9 +6868,9 @@ impl MessagingUi {
 					self.extensions
 						.invoke_message(action, text, target, state, ui.ctx());
 				}
-				if let Some((action, reference)) = self.timeline.attachment_request.take() {
+				if let Some((action, selection)) = self.timeline.media_request.take() {
 					self.extensions
-						.invoke_attachment(action, reference, state, ui.ctx());
+						.invoke_media(action, selection, state, ui.ctx());
 				}
 				if let Some((message, anchor, trigger)) = self.timeline.reaction_picker.take() {
 					self.emoji_picker.dismiss(state, commands);

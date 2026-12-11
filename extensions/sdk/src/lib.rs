@@ -157,6 +157,9 @@ pub struct Output {
 	/// Replaces this plugin's saved attachment marks; absent keeps them.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub attachment_marks: Option<Vec<AttachmentMark>>,
+	/// Replaces this plugin's saved embed-media marks; absent keeps them.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub embed_marks: Option<Vec<EmbedMark>>,
 	/// Native composer picker content; `media_picker` grant and a composer action.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub media_picker: Option<MediaPicker>,

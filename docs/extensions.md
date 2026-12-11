@@ -157,8 +157,8 @@ supports 64 capabilities, with at most 64 distinct declarations per manifest.
 | `channel_metadata` | Read loaded guild channel topic/category/thread metadata and permission decisions | Fresh readable selected guild channel; unknown remains optional; 6 KiB; no settings fetch |
 | `member_details` | Read loaded guild member nicknames, role labels and matching server profile | Fresh selected member pane; 20 members/32 role IDs each/32 catalog roles; 6 KiB; no fetch |
 | `message_details` | Read loaded message metadata: replies, mentions, attachment labels and reaction counts | Fresh readable selected timeline; at most 20 messages (12 with `timeline`); no text; attachment links need `attachment_urls` |
-| `attachment_urls` | Preview: read validated HTTPS attachment links, including signed Discord CDN URLs | With `message_details`; selected readable timeline only; no bytes, embeds or network fetch; signed links may expire |
-| `attachment_actions` | Preview: add one star overlay to attachments and receive the clicked attachment's public metadata | The plugin returns at most 1,000 attachment IDs to paint saved stars gold; no bytes, fetch or extra read grant; the URL still needs `attachment_urls` |
+| `attachment_urls` | Preview: read validated HTTPS attachment and embed-media links, including signed Discord CDN URLs | With `message_details`; selected readable timeline only; no bytes or network fetch; signed links may expire |
+| `attachment_actions` | Preview: add one star overlay to attachments and embed media, and receive the clicked item's public metadata | The plugin returns at most 1,000 attachment IDs and 1,000 embed marks to paint saved stars gold; no bytes, fetch or extra read grant; the URL still needs `attachment_urls` |
 | `media_picker` | Preview: show a bounded native thumbnail picker from a composer action | Composer results only; at most 200 items; thumbnails only for validated Discord CDN image URLs; the host downloads and decodes through the existing bounded media path; no arbitrary plugin networking |
 | `relationships` | Read loaded friends, requests and restricted-account labels | Connected; at most 100; known flags distinguish unloaded lists; no fetch |
 | `timeline` | Read ordinary loaded messages in the active conversation | Fresh readable timeline, at most 50 (12 with `message_details`); no deleted/ephemeral text |
@@ -195,15 +195,17 @@ supports 64 capabilities, with at most 64 distinct declarations per manifest.
 | `moderation_control` | Propose role assignment, nicknames, kicks, prune preview/execution and member-list visibility | Apply; native hierarchy/permission checks; destructive actions are identified |
 | `media_control` | Propose opening the native screen-share picker or stopping screen share | Apply; current-call checks; no source list or captured media reaches Wasm |
 
-### Attachment stars
+### Attachment and embed stars
 
 Preview. A plugin may declare one `attachment` action. The host draws its star on each
-loaded image, video, audio and file attachment, including attachments in a message that also
-has an embed. Clicking it sends `selected_attachment_ref` (channel, message and attachment
-metadata, plus the URL only with `attachment_urls`). The plugin returns at most 1,000
-`attachment_marks`; the host paints marked stars gold without invoking the plugin for every
-rendered attachment. If several enabled plugins declare an attachment action, only one star is
-shown: the plugin whose manifest ID sorts first. Embed media itself gets no star.
+loaded image, video, audio and file attachment, and on each embed image, thumbnail and video,
+including attachments in a message that also has an embed. Clicking an attachment sends
+`selected_attachment_ref` (channel, message and attachment metadata). Clicking embed media
+sends `selected_embed_ref` (channel, message, zero-based embed index and media slot). The URL
+is present only with `attachment_urls`. The plugin returns at most 1,000 `attachment_marks` and
+1,000 `embed_marks`; the host paints marked stars gold without invoking the plugin for every
+rendered item. If several enabled plugins declare an attachment action, only one star is shown:
+the plugin whose manifest ID sorts first. Audio embeds get no star.
 
 ### Composer media picker
 

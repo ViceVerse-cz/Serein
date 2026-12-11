@@ -930,6 +930,7 @@ impl Bridge {
 						update_manifest: None,
 						cleanup_pending: false,
 						attachment_marks: Default::default(),
+						embed_marks: Default::default(),
 					});
 					messaging.extensions.notify(
 						ui::design::Level::Info,
@@ -1937,6 +1938,7 @@ impl Bridge {
 						update_manifest: None,
 						cleanup_pending: false,
 						attachment_marks: Default::default(),
+						embed_marks: Default::default(),
 					},
 				)
 			})
@@ -1968,6 +1970,7 @@ impl Bridge {
 					update_manifest: None,
 					cleanup_pending: false,
 					attachment_marks: Default::default(),
+					embed_marks: Default::default(),
 				},
 			);
 		}
@@ -2002,6 +2005,13 @@ impl Bridge {
 						.attachment_marks
 						.iter()
 						.map(extensions::AttachmentMark::key)
+						.collect(),
+				),
+				embed_marks: std::sync::Arc::new(
+					installed
+						.embed_marks
+						.iter()
+						.map(extensions::EmbedMark::key)
 						.collect(),
 				),
 			};
@@ -2147,18 +2157,31 @@ impl Bridge {
 					.any(|action| action.id == invocation.action && action.toggle)
 		});
 		if context.is_current(state)
-			&& let Some(marks) = &output.attachment_marks
-		{
-			let keys: BTreeSet<String> =
-				marks.iter().map(extensions::AttachmentMark::key).collect();
-			if let Some(installed) = self
+			&& (output.attachment_marks.is_some() || output.embed_marks.is_some())
+			&& let Some(installed) = self
 				.installed
 				.iter_mut()
 				.find(|entry| entry.manifest.id == id)
-			{
+		{
+			if let Some(marks) = &output.attachment_marks {
 				installed.attachment_marks.clone_from(marks);
 			}
-			messaging.extensions.set_attachment_marks(id, keys);
+			if let Some(marks) = &output.embed_marks {
+				installed.embed_marks.clone_from(marks);
+			}
+			let attachments: BTreeSet<String> = installed
+				.attachment_marks
+				.iter()
+				.map(extensions::AttachmentMark::key)
+				.collect();
+			let embeds: BTreeSet<String> = installed
+				.embed_marks
+				.iter()
+				.map(extensions::EmbedMark::key)
+				.collect();
+			messaging
+				.extensions
+				.set_media_marks(id, attachments, embeds);
 		}
 		let has_media_picker = output.media_picker.is_some();
 		if let Some(picker) = output.media_picker.take() {
@@ -2168,6 +2191,7 @@ impl Bridge {
 		}
 		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
 			|| invocation.selected_attachment_ref.is_some()
+			|| invocation.selected_embed_ref.is_some()
 			|| output.local_message.is_some()
 			|| has_alternatives
 			|| has_media_picker
@@ -2346,6 +2370,7 @@ mod tests {
 			interface_ui: None,
 			start_screen: None,
 			attachment_marks: Vec::new(),
+			embed_marks: Vec::new(),
 		};
 		let bridge = Bridge {
 			scope: Some((

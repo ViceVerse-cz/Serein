@@ -46,9 +46,9 @@ pub struct TimelineView {
 		String,
 		crate::extensions_ui::MessageTarget,
 	)>,
-	pub(super) attachment_request: Option<(
+	pub(super) media_request: Option<(
 		crate::extensions_ui::MenuAction,
-		extensions::SelectedAttachmentRef,
+		crate::attachments::MediaSelection,
 	)>,
 	pub(super) alternatives: std::sync::Arc<BTreeMap<Id, crate::extensions_ui::AlternativeView>>,
 	alternatives_measured: std::sync::Arc<BTreeMap<Id, crate::extensions_ui::AlternativeView>>,
@@ -4709,12 +4709,11 @@ impl TimelineView {
 												let previous_view = self.viewing;
 												let attachment_actions =
 													self.attachment_actions.clone();
-												let mut attachment_request =
-													self.attachment_request.take();
-												let mut attachment_extension =
-													crate::attachments::AttachmentExtension {
+												let mut media_request = self.media_request.take();
+												let mut media_extension =
+													crate::attachments::MediaExtension {
 														actions: &attachment_actions,
-														request: &mut attachment_request,
+														request: &mut media_request,
 													};
 												// Unmarked attachments stay visible; in blur mode, spoilered
 												// images and videos stay inline behind a blurred overlay while
@@ -4739,10 +4738,10 @@ impl TimelineView {
 														crate::design::MessageCardSurface::Conversation,
 														(blur_spoilers && !media)
 															.then_some(&mut revealed_attachments),
-														Some(&mut attachment_extension),
+														Some(&mut media_extension),
 													);
 												}
-												self.attachment_request = attachment_request;
+												self.media_request = media_request;
 												if self.viewing != previous_view {
 													self.component_viewing = None;
 													self.embed_viewing = None;
@@ -4788,6 +4787,14 @@ impl TimelineView {
 												{
 													self.request_reply_target(poll);
 												}
+												let attachment_actions =
+													self.attachment_actions.clone();
+												let mut media_request = self.media_request.take();
+												let mut media_extension =
+													crate::attachments::MediaExtension {
+														actions: &attachment_actions,
+														request: &mut media_request,
+													};
 												if let Some(gif) = crate::embeds::show(
 													ui,
 													message,
@@ -4802,9 +4809,11 @@ impl TimelineView {
 													state,
 													crate::design::MessageCardSurface::Conversation,
 													self.hide_media_links,
+													Some(&mut media_extension),
 												) {
 													self.gif_favorite = Some(gif);
 												}
+												self.media_request = media_request;
 												surface.exclude(egui::Rect::from_min_max(
 													egui::pos2(ui.max_rect().left(), embed_top),
 													egui::pos2(
@@ -11753,6 +11762,7 @@ mod tests {
 					},
 					crate::design::MessageCardSurface::Conversation,
 					false,
+					None,
 				);
 				assert!(
 					ui.min_rect().height() > 120.0,

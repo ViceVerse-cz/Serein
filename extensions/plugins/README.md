@@ -60,8 +60,8 @@ python pack.py plugins/external-search-tools/manifest.json target/wasm32-unknown
 
 **Media Favorites** uses `selected_message`, `message_details`, `attachment_urls`,
 `attachment_actions`, `storage`, `app_context`, `composer`, `media_picker`, `message_send`,
-`clipboard_write` and `navigation`. A gold-toggle star sits on each attachment, including
-attachments in a message that also has an embed. The composer bar star opens Serein's native
+`clipboard_write` and `navigation`. A gold-toggle star sits on each attachment and on each embed
+image, thumbnail and video, including attachments in a message that also has an embed. The composer bar star opens Serein's native
 picker with image/video/audio/file tabs, live search and image thumbnails; the message menu
 and plugin settings keep a filterable list panel. Choosing an item can add its link to the
 draft, send or copy it, jump to the original message, or remove it. Media bytes never reach

@@ -1141,6 +1141,7 @@ mod tests {
 			update_available: false,
 			update_manifest: None,
 			attachment_marks: Default::default(),
+			embed_marks: Default::default(),
 		});
 		view
 	}

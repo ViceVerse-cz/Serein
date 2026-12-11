@@ -370,6 +370,8 @@ pub struct InstalledExtension {
 	pub start_screen: Option<Option<extensions::StartScreen>>,
 	/// Attachment IDs the plugin marks as saved for its gold-star overlay.
 	pub attachment_marks: Vec<extensions::AttachmentMark>,
+	/// Embed media the plugin marks as saved for its gold-star overlay.
+	pub embed_marks: Vec<extensions::EmbedMark>,
 }
 
 pub enum Event {
@@ -633,6 +635,17 @@ impl Stored {
 			})
 			.cloned()
 			.unwrap_or_default();
+		let embed_marks = result
+			.as_ref()
+			.ok()
+			.and_then(|output| output.embed_marks.as_ref())
+			.filter(|marks| {
+				self.grants.contains(&Capability::AttachmentActions)
+					&& marks.len() <= extensions::MAX_ATTACHMENT_MARKS
+					&& marks.iter().all(|mark| mark.validate().is_ok())
+			})
+			.cloned()
+			.unwrap_or_default();
 		InstalledExtension {
 			background_image,
 			cover_image,
@@ -672,6 +685,7 @@ impl Stored {
 				.ok()
 				.and_then(|output| output.start_screen.clone()),
 			attachment_marks,
+			embed_marks,
 			// Current protector packages have a no-op activation; consent still opts in.
 			preserve_deleted_messages: activation.is_some()
 				&& result.is_ok()
@@ -1323,6 +1337,7 @@ fn load(
 						interface_ui: None,
 						start_screen: None,
 						attachment_marks: Vec::new(),
+						embed_marks: Vec::new(),
 					},
 				});
 			}

@@ -23,6 +23,8 @@ pub struct MessageActionInvocation {
 	pub selected_message_ref: Option<SelectedMessageRef>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub selected_attachment_ref: Option<SelectedAttachmentRef>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub selected_embed_ref: Option<SelectedEmbedRef>,
 }
 
 /// The attachment a star action was clicked on.
@@ -33,12 +35,52 @@ pub struct SelectedAttachmentRef {
 	pub attachment: AttachmentSnapshot,
 }
 
+/// Which media field of an embed a star belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EmbedMediaSlot {
+	Image,
+	Thumbnail,
+	Video,
+}
+
+impl EmbedMediaSlot {
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::Image => "image",
+			Self::Thumbnail => "thumbnail",
+			Self::Video => "video",
+		}
+	}
+}
+
+/// The embed media a star action was clicked on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelectedEmbedRef {
+	pub channel_id: String,
+	pub message_id: String,
+	pub embed_index: u16,
+	pub slot: EmbedMediaSlot,
+	/// Present only with `attachment_urls`.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub url: Option<String>,
+}
+
 /// One saved attachment, returned so the host can paint its star gold.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct AttachmentMark {
 	pub channel_id: String,
 	pub message_id: String,
 	pub attachment_id: String,
+}
+
+/// One saved embed media item, returned so the host can paint its star gold.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct EmbedMark {
+	pub channel_id: String,
+	pub message_id: String,
+	pub embed_index: u16,
+	pub slot: EmbedMediaSlot,
 }
 
 /// The item a `user`, `channel`, `server` or `role` menu action was chosen on.

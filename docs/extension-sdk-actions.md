@@ -78,6 +78,7 @@ The Rust paths below are relative to `AppOutput`. When using the original
 | `start_screen` / `StartScreenOutput.start_screen` | Optional `StartScreen` object or `null`; `start_screen` grant. | Preview. Only an `activation` or `panel` result may carry it, a `null` included. A value replaces this plugin's start screen, `null` clears it and omission leaves it unchanged. The host keeps the accepted value in one device-level file and shows it on the connecting screen from the next launch on, before any account loads; when several plugins set one, the lowest plugin id wins. The screen's pre-rendered `images`, then its optional `title` and `subtitle`, replace the logo and the default copy, and an optional `window` size applies while it shows; the progress bar and **Use a different account** always stay. Invalid screens are rejected like other invalid outputs. See [Start screen](#start-screen-preview) for the image format. |
 | `composer_status` / `ComposerStatusOutput.composer_status` | Optional string, at most 64 UTF-8 bytes without control characters; `composer` and `composer_status` grants. | Preview. Only a `draft` hook result may carry it, and a `draft` result may carry nothing else. Text replaces this plugin's status beside the composer; empty text clears it. Results for an old draft, channel or account are discarded. See [Composer status](#composer-status-preview). |
 | `attachment_marks` / `output.attachment_marks` | Optional array of up to 1,000 `{channel_id,message_id,attachment_id}` objects; `attachment_actions` grant. | An activation, attachment, message or panel result replaces this plugin's saved attachment marks. The host paints those stars gold without invoking the plugin per rendered attachment. Omission keeps the previous marks; `[]` clears them. |
+| `embed_marks` / `output.embed_marks` | Optional array of up to 1,000 `{channel_id,message_id,embed_index,slot}` objects; `attachment_actions` grant. | Replaces this plugin's saved embed-media marks. `slot` is `image`, `thumbnail` or `video`. Omission keeps the previous marks; `[]` clears them. |
 | `media_picker` / `output.media_picker` | Optional `MediaPicker` object; `media_picker` grant and a `composer` action. | Preview. Opens the native picker above the composer button. At most 200 items; image thumbnails only from validated Discord CDN URLs. A primary click appends the item's validated HTTPS `value` to the draft without sending; right-click Send/Copy/Open/Remove invokes a declared panel action with `values["media"] = item.id`, and Send/Copy still require Apply. Cannot be combined with a panel. See [Composer media picker](#composer-media-picker-preview). |
 | `preserve_deleted_messages` / `output.preserve_deleted_messages` | Boolean, default `false`; `deleted_messages` is required for `true`. | Only an `activation` action may enable host retention of already-loaded deleted messages. |
 | `image_sharing` / `output.image_sharing` | Boolean, default `false`; `image_sharing` is required for `true`. | Legacy compatibility field, validated only for an `activation` action with the grant. It no longer changes host behavior: emoji/sticker image fallback is built in. |
@@ -1160,11 +1161,12 @@ Empty text clears the status. The hook cannot modify the draft, open a result
 dialog or trigger other host actions. Results for an old draft, channel or
 account are discarded.
 
-### Attachment star actions (Preview)
+### Attachment and embed star actions (Preview)
 
 Grant `attachment_actions` and declare at most one action with
-`"surface": "attachment"`. Serein draws a star on each loaded attachment; the action label is
-its tooltip. Clicking it invokes the action with `selected_attachment_ref`:
+`"surface": "attachment"`. Serein draws a star on each loaded attachment and on each embed
+image, thumbnail and video; the action label is its tooltip. Clicking an attachment invokes the
+action with `selected_attachment_ref`:
 
 ```json
 {"action":"toggle-attachment",
@@ -1175,10 +1177,20 @@ its tooltip. Clicking it invokes the action with `selected_attachment_ref`:
      "url":"https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1"}}}
 ```
 
-The URL is present only with `attachment_urls`. Return `attachment_marks` from activation and
-after each toggle so the host paints saved stars gold. Do not return a panel for a silent star
-click. Bounds: 1,000 unique marks, one attachment action per plugin. Attachments in a message
-that also has an embed still get their own star; embed media does not.
+Clicking embed media sends `selected_embed_ref` instead:
+
+```json
+{"action":"toggle-attachment",
+ "selected_embed_ref":{
+   "channel_id":"10","message_id":"20","embed_index":2,
+   "slot":"image",
+   "url":"https://cdn.discordapp.com/attachments/1/2/embed.png?ex=1"}}
+```
+
+`slot` is `image`, `thumbnail` or `video`. The URL is present only with `attachment_urls`.
+Return `attachment_marks` and `embed_marks` from activation and after each toggle so the host
+paints saved stars gold. Do not return a panel for a silent star click. Bounds: 1,000 unique
+marks per list, one attachment action per plugin. Audio embeds get no star.
 
 ### Composer media picker (Preview)
 

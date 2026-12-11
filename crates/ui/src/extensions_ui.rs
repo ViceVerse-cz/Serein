@@ -67,6 +67,8 @@ pub struct ExtensionEntry {
 	pub update_manifest: Option<Manifest>,
 	/// `channel/message/attachment` keys the plugin currently marks as saved.
 	pub attachment_marks: Arc<std::collections::BTreeSet<String>>,
+	/// `channel/message/embed/...` keys the plugin currently marks as saved.
+	pub embed_marks: Arc<std::collections::BTreeSet<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -609,7 +611,9 @@ pub(crate) struct MenuAction {
 	pub needs_draft: bool,
 	/// Attachment IDs the plugin marks as saved, for the per-attachment star overlay.
 	pub attachment_marks: Arc<std::collections::BTreeSet<String>>,
-	/// Whether the attachment reference may carry its signed URL.
+	/// Embed-media keys the plugin marks as saved, for the per-embed star overlay.
+	pub embed_marks: Arc<std::collections::BTreeSet<String>>,
+	/// Whether the attachment or embed reference may carry its URL.
 	pub include_attachment_urls: bool,
 }
 
@@ -644,6 +648,7 @@ impl MenuAction {
 			icon_on: action.icon_on.as_deref().map(Arc::from),
 			needs_draft: action.needs_draft,
 			attachment_marks: entry.attachment_marks.clone(),
+			embed_marks: entry.embed_marks.clone(),
 			include_attachment_urls: entry
 				.manifest
 				.capabilities
@@ -1971,15 +1976,22 @@ impl ExtensionUi {
 	pub(crate) fn attachment_actions(&self) -> Arc<Vec<MenuAction>> {
 		self.attachment_actions.clone()
 	}
-	/// Replaces one plugin's saved-attachment keys and repaints its star overlays.
-	pub fn set_attachment_marks(&mut self, id: &str, marks: std::collections::BTreeSet<String>) {
-		let marks = Arc::new(marks);
+	/// Replaces one plugin's saved-media keys and repaints its star overlays.
+	pub fn set_media_marks(
+		&mut self,
+		id: &str,
+		attachments: std::collections::BTreeSet<String>,
+		embeds: std::collections::BTreeSet<String>,
+	) {
+		let attachments = Arc::new(attachments);
+		let embeds = Arc::new(embeds);
 		if let Some(entry) = self
 			.entries
 			.iter_mut()
 			.find(|entry| entry.manifest.id == id)
 		{
-			entry.attachment_marks = marks;
+			entry.attachment_marks = attachments;
+			entry.embed_marks = embeds;
 		}
 		self.rebuild_actions();
 	}
@@ -2277,22 +2289,30 @@ impl ExtensionUi {
 		}
 		None
 	}
-	pub(crate) fn invoke_attachment(
+	pub(crate) fn invoke_media(
 		&mut self,
 		action: MenuAction,
-		reference: extensions::SelectedAttachmentRef,
+		selection: crate::attachments::MediaSelection,
 		state: &State,
 		ctx: &egui::Context,
 	) {
+		let mut invocation = Invocation {
+			action: action.action,
+			..Default::default()
+		};
+		match selection {
+			crate::attachments::MediaSelection::Attachment(reference) => {
+				invocation.selected_attachment_ref = Some(Box::new(reference));
+			}
+			crate::attachments::MediaSelection::Embed(reference) => {
+				invocation.selected_embed_ref = Some(Box::new(reference));
+			}
+		}
 		self.queue(
 			ctx,
 			ExtensionRequest::Invoke {
 				id: action.plugin,
-				invocation: Invocation {
-					action: action.action,
-					selected_attachment_ref: Some(Box::new(reference)),
-					..Default::default()
-				},
+				invocation,
 				context: ExtensionContext::capture(state, false),
 			},
 		);
@@ -5534,13 +5554,13 @@ fn capability_label(capability: Capability) -> &'static str {
 			"Read loaded message replies, mentions, attachment metadata and reactions"
 		}
 		Capability::AttachmentUrls => {
-			"Read loaded attachment links, including signed CDN URLs, without bytes"
+			"Read loaded attachment and embed media links, including signed CDN URLs, without bytes"
 		}
 		Capability::MediaPicker => {
 			"Show a native saved-media thumbnail picker from a composer action"
 		}
 		Capability::AttachmentActions => {
-			"Add a star button to attachments and show which attachments I saved"
+			"Add a star button to attachments and embed media, and show which media I saved"
 		}
 		Capability::Relationships => "Read my loaded friends, requests, blocked and ignored users",
 		Capability::Timeline => "Read loaded messages in the active conversation",
@@ -5894,6 +5914,7 @@ mod tests {
 			update_available: false,
 			update_manifest: None,
 			attachment_marks: Default::default(),
+			embed_marks: Default::default(),
 		}
 	}
 

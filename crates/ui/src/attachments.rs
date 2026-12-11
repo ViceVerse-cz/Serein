@@ -11,14 +11,30 @@ use crate::{
 use egui::{Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 use model::{Attachment, Id, Message};
 
-/// Per-attachment plugin stars and the click they send back to the extension runtime.
-pub(crate) struct AttachmentExtension<'a> {
+/// What a plugin star click refers to.
+pub(crate) enum MediaSelection {
+	Attachment(extensions::SelectedAttachmentRef),
+	Embed(extensions::SelectedEmbedRef),
+}
+
+/// Per-media plugin stars and the click they send back to the extension runtime.
+pub(crate) struct MediaExtension<'a> {
 	pub actions: &'a [MenuAction],
-	pub request: &'a mut Option<(MenuAction, extensions::SelectedAttachmentRef)>,
+	pub request: &'a mut Option<(MenuAction, MediaSelection)>,
 }
 
 fn attachment_key(message: &Message, attachment: &Attachment) -> String {
 	format!("{}/{}/{}", message.channel.0, message.id.0, attachment.id.0)
+}
+
+fn embed_key(message: &Message, embed_index: u16, slot: extensions::EmbedMediaSlot) -> String {
+	format!(
+		"{}/{}/embed/{}/{}",
+		message.channel.0,
+		message.id.0,
+		embed_index,
+		slot.as_str()
+	)
 }
 
 fn clean_attachment_label(value: &str, max: usize) -> String {
@@ -68,31 +84,88 @@ fn attachment_ref(
 	}
 }
 
-fn attachment_star(
-	ui: &mut egui::Ui,
-	response: &egui::Response,
+fn embed_ref(
+	action: &MenuAction,
 	message: &Message,
-	attachment: &Attachment,
-	extension: &mut AttachmentExtension<'_>,
-) -> Option<egui::Response> {
-	let action = extension
-		.actions
-		.iter()
-		.min_by_key(|action| action.plugin.as_str())?;
-	let marked = action
-		.attachment_marks
-		.contains(&attachment_key(message, attachment));
-	let star = crate::embeds::attachment_star(
-		ui,
-		response,
-		marked,
-		(action.plugin.as_str(), action.action.as_str()),
-		&action.label,
-	);
-	if star.clicked() {
-		*extension.request = Some((action.clone(), attachment_ref(action, message, attachment)));
+	embed_index: u16,
+	slot: extensions::EmbedMediaSlot,
+	media: &model::EmbedMedia,
+) -> extensions::SelectedEmbedRef {
+	extensions::SelectedEmbedRef {
+		channel_id: message.channel.0.to_string(),
+		message_id: message.id.0.to_string(),
+		embed_index,
+		slot,
+		url: action
+			.include_attachment_urls
+			.then(|| media.url.clone().or_else(|| media.proxy_url.clone()))
+			.flatten()
+			.filter(|url| url.starts_with("https://")),
 	}
-	Some(star)
+}
+
+impl MediaExtension<'_> {
+	pub(crate) fn attachment_star(
+		&mut self,
+		ui: &mut egui::Ui,
+		response: &egui::Response,
+		message: &Message,
+		attachment: &Attachment,
+	) -> Option<egui::Response> {
+		let action = self
+			.actions
+			.iter()
+			.min_by_key(|action| action.plugin.as_str())?;
+		let marked = action
+			.attachment_marks
+			.contains(&attachment_key(message, attachment));
+		let star = crate::embeds::media_star(
+			ui,
+			response,
+			marked,
+			(action.plugin.as_str(), action.action.as_str()),
+			&action.label,
+		);
+		if star.clicked() {
+			*self.request = Some((
+				action.clone(),
+				MediaSelection::Attachment(attachment_ref(action, message, attachment)),
+			));
+		}
+		Some(star)
+	}
+
+	pub(crate) fn embed_star(
+		&mut self,
+		ui: &mut egui::Ui,
+		response: &egui::Response,
+		message: &Message,
+		embed_index: u16,
+		slot: extensions::EmbedMediaSlot,
+		media: &model::EmbedMedia,
+	) -> Option<egui::Response> {
+		let action = self
+			.actions
+			.iter()
+			.min_by_key(|action| action.plugin.as_str())?;
+		let marked = action
+			.embed_marks
+			.contains(&embed_key(message, embed_index, slot));
+		let star = crate::embeds::media_star(
+			ui,
+			response,
+			marked,
+			(action.plugin.as_str(), action.action.as_str()),
+			&action.label,
+		);
+		if star.clicked() {
+			*self.request = Some((
+				action.clone(),
+				MediaSelection::Embed(embed_ref(action, message, embed_index, slot, media)),
+			));
+		}
+		Some(star)
+	}
 }
 
 /// Rough content family of a file, chosen from its name and reported type only.
@@ -538,7 +611,7 @@ fn file_card(
 	demo: bool,
 	surface: &mut crate::select::Surface,
 	card_surface: design::MessageCardSurface,
-	mut extension: Option<&mut AttachmentExtension<'_>>,
+	mut extension: Option<&mut MediaExtension<'_>>,
 ) {
 	let colors = design::palette(ui);
 	let kind = file_kind(&attachment.filename, attachment.content_type.as_deref());
@@ -583,7 +656,7 @@ fn file_card(
 			});
 		});
 	if let Some(extension) = extension.as_mut() {
-		attachment_star(ui, &card.response, message, attachment, extension);
+		extension.attachment_star(ui, &card.response, message, attachment);
 	}
 }
 
@@ -634,7 +707,7 @@ pub(crate) fn show_subset(
 	surface: &mut crate::select::Surface,
 	card_surface: design::MessageCardSurface,
 	mut spoiler_reveals: Option<&mut Vec<Id>>,
-	mut extension: Option<&mut AttachmentExtension<'_>>,
+	mut extension: Option<&mut MediaExtension<'_>>,
 ) {
 	for group in attachments.chunk_by(|a, b| a.is_image() == b.is_image()) {
 		if group[0].is_image() {
@@ -696,7 +769,7 @@ pub(crate) fn show_subset(
 								});
 								media_context_menu(&response, attachment, download, opening, demo);
 								let plugin_star = extension.as_mut().and_then(|extension| {
-									attachment_star(ui, &response, message, attachment, extension)
+									extension.attachment_star(ui, &response, message, attachment)
 								});
 								// A GIF is one by name, but a webp attachment may be a still: only its
 								// decoded frames say, so the media library answers for those.
@@ -783,7 +856,7 @@ pub(crate) fn show_subset(
 							surface.keep(&response);
 							media_context_menu(&response, attachment, download, opening, demo);
 							if let Some(extension) = extension.as_mut() {
-								attachment_star(ui, &response, message, attachment, extension);
+								extension.attachment_star(ui, &response, message, attachment);
 							}
 						}
 					} else if attachment.is_audio() {
@@ -795,7 +868,7 @@ pub(crate) fn show_subset(
 						);
 						surface.keep(&response);
 						if let Some(extension) = extension.as_mut() {
-							attachment_star(ui, &response, message, attachment, extension);
+							extension.attachment_star(ui, &response, message, attachment);
 						}
 						if attachment.is_voice_message() {
 							response.context_menu(|ui| {
