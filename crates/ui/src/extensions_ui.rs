@@ -2065,6 +2065,17 @@ impl ExtensionUi {
 		self.media_picker_anchor = None;
 	}
 
+	/// Opens a synthetic picker anchored at `anchor` for offline screenshots.
+	pub fn preview_media_picker(
+		&mut self,
+		picker: extensions::MediaPicker,
+		context: &ExtensionContext,
+		anchor: egui::Rect,
+	) {
+		self.media_picker_anchor = Some(anchor);
+		self.open_media_picker("media-favorites", picker, context);
+	}
+
 	/// Draws the non-modal native composer picker above its button.
 	pub(crate) fn media_picker(
 		&mut self,
