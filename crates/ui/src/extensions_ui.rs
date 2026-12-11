@@ -725,6 +725,11 @@ struct MediaPickerState {
 	anchor: egui::Rect,
 	tab: MediaPickerTab,
 	search: String,
+	/// Session and conversation the picker was opened from. A primary click inserts
+	/// into that conversation's draft, so a picker whose origin no longer matches
+	/// the selected channel (or session) closes instead of inserting elsewhere.
+	generation: u64,
+	channel: Option<Id>,
 }
 
 fn result_invocation(result: &ResultPanel, action: String) -> Invocation {
@@ -1995,8 +2000,14 @@ impl ExtensionUi {
 		}
 		self.rebuild_actions();
 	}
-	/// Opens the native composer picker above the button that requested it.
-	pub fn open_media_picker(&mut self, id: &str, picker: extensions::MediaPicker) {
+	/// Opens the native composer picker above the button that requested it, bound to
+	/// the invocation's session and channel so it can only insert into that draft.
+	pub fn open_media_picker(
+		&mut self,
+		id: &str,
+		picker: extensions::MediaPicker,
+		context: &ExtensionContext,
+	) {
 		let anchor = self
 			.media_picker_anchor
 			.take()
@@ -2007,6 +2018,8 @@ impl ExtensionUi {
 			anchor,
 			tab: MediaPickerTab::All,
 			search: String::new(),
+			generation: context.generation,
+			channel: context.channel,
 		});
 	}
 	pub fn clear_media_picker_anchor(&mut self) {
@@ -2021,6 +2034,9 @@ impl ExtensionUi {
 		avatars: &mut crate::avatars::Avatars,
 	) -> Option<String> {
 		let mut picker = self.media_picker.take()?;
+		if picker.generation != state.generation || picker.channel != state.selected {
+			return None;
+		}
 		let colors = design::palette_for(ctx);
 		let mut close = ctx.input(|input| input.key_pressed(egui::Key::Escape));
 		let mut choice: Option<(String, String)> = None;

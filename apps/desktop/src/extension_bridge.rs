@@ -2184,9 +2184,14 @@ impl Bridge {
 				.set_media_marks(id, attachments, embeds);
 		}
 		let has_media_picker = output.media_picker.is_some();
-		if let Some(picker) = output.media_picker.take() {
-			messaging.extensions.open_media_picker(id, picker);
+		if context.is_current(state)
+			&& let Some(picker) = output.media_picker.take()
+		{
+			messaging
+				.extensions
+				.open_media_picker(id, picker, &context);
 		} else {
+			output.media_picker.take();
 			messaging.extensions.clear_media_picker_anchor();
 		}
 		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
