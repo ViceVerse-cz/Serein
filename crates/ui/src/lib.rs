@@ -5735,6 +5735,7 @@ impl MessagingUi {
 	pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
 		self.avatars.sync_pass(ui.ctx().cumulative_pass_nr());
 		let commands = self.show_frame(ui, state);
+		self.end_unseen_keybind_capture();
 		self.end_frame_snapshot(ui.ctx());
 		commands
 	}
