@@ -5744,6 +5744,8 @@ impl TimelineView {
 							{
 								popup = popup.at_pointer_fixed();
 							}
+							let can_clear_embeds =
+								!message.unsupported && state.can_clear_embeds(message.channel, id);
 							message_actions(
 								popup,
 								(

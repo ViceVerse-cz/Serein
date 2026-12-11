@@ -1974,6 +1974,69 @@ fn optimistic_edits_and_pins_roll_back_without_overwriting_newer_content() {
 }
 
 #[test]
+fn clear_embeds_are_optimistic_and_roll_back_without_a_failed_edit() {
+	let mut state = state();
+	let embed = model::Embed {
+		title: Some("A link".into()),
+		..Default::default()
+	};
+	let mut own = state.timeline.get(Id(100)).unwrap().clone();
+	own.embeds = vec![embed.clone()];
+	apply(&mut state, Event::Message(own));
+	assert!(state.can_clear_embeds(Id(20), Id(100)));
+	let Some(Command::ClearEmbeds { request, .. }) = state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert!(message.embeds.is_empty() && message.embeds_suppressed);
+	}
+	assert!(state.prepare_clear_embeds(Id(20), Id(100)).is_none());
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Forbidden),
+	);
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert_eq!(message.embeds.len(), 1);
+		assert!(!message.embeds_suppressed);
+	}
+	assert!(state.message_actions.failed_edits.is_empty());
+	assert!(!state.message_actions.edit_pending(Id(20), Id(100)));
+	let Some(Command::ClearEmbeds { request, .. }) = state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	let mut updated = state.timeline.get(Id(100)).unwrap().clone();
+	updated.embeds = vec![];
+	updated.embeds_suppressed = true;
+	updated.edited_at = Some(2);
+	updated.edited = true;
+	state.apply_edit_result(Id(20), Id(100), request, Ok(updated));
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert!(message.embeds.is_empty() && message.embeds_suppressed);
+	}
+	assert!(state.message_actions.failed_edits.is_empty());
+	assert!(!state.message_actions.edit_pending(Id(20), Id(100)));
+	let mut other = message(101, Id(20));
+	other.author.id = Id(3);
+	other.embeds = vec![embed.clone()];
+	apply(&mut state, Event::Message(other));
+	assert!(!state.can_clear_embeds(Id(20), Id(101)));
+	apply(&mut state, Event::Message(message(102, Id(20))));
+	assert!(!state.can_clear_embeds(Id(20), Id(102)));
+	let mut suppressed = message(103, Id(20));
+	suppressed.embeds = vec![embed];
+	suppressed.embeds_suppressed = true;
+	apply(&mut state, Event::Message(suppressed));
+	assert!(!state.can_clear_embeds(Id(20), Id(103)));
+}
+
+#[test]
 fn thread_members_load_without_parent_list_and_reject_retired_replies() {
 	let mut state = state();
 	state.select(Id(30));

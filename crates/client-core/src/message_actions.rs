@@ -55,16 +55,36 @@ impl State {
 		self.polls.reset();
 		for ((channel, message), edit) in std::mem::take(&mut self.message_actions.edits) {
 			self.resident.remove(channel);
-			if !edit.observed
-				&& self.selected == Some(channel)
-				&& self
-					.timeline
-					.get(message)
-					.is_some_and(|m| m.content == edit.after)
-			{
-				let _ = self
-					.timeline
-					.patch(content_patch(channel, message, edit.before));
+			if edit.clear_embeds {
+				if !edit.observed
+					&& self.selected == Some(channel)
+					&& self
+						.timeline
+						.get(message)
+						.is_some_and(|m| m.embeds.is_empty() && m.embeds_suppressed)
+				{
+					let _ = self.timeline.patch(embeds_patch(
+						channel,
+						message,
+						edit.before_embeds,
+						edit.before_suppressed,
+					));
+				}
+			} else {
+				if !edit.observed
+					&& self.selected == Some(channel)
+					&& self
+						.timeline
+						.get(message)
+						.is_some_and(|m| m.content == edit.after)
+				{
+					let _ = self
+						.timeline
+						.patch(content_patch(channel, message, edit.before));
+				}
+				self.message_actions
+					.failed_edits
+					.push((channel, message, edit.after));
 			}
 		}
 		for pin in self
@@ -124,6 +144,45 @@ impl State {
 		self.revision += 1;
 		Some(request)
 	}
+	pub(crate) fn optimistic_clear_embeds(&mut self, channel: Id, message: Id) -> Option<u64> {
+		if self.message_actions.edits.len() + self.message_actions.failed_edits.len() >= 8
+			|| self.message_actions.edit_pending(channel, message)
+		{
+			self.status = "Wait for the previous message edit to finish";
+			return None;
+		}
+		let current = self
+			.timeline
+			.get(message)
+			.filter(|m| m.channel == channel)?;
+		let content = current.content.clone();
+		let before_embeds = current.embeds.clone();
+		let before_suppressed = current.embeds_suppressed;
+		if self
+			.timeline
+			.patch(embeds_patch(channel, message, Vec::new(), true))
+			.is_err()
+		{
+			self.status = "Edit could not be applied; reload this conversation";
+			return None;
+		}
+		self.message_actions.sequence = self.message_actions.sequence.wrapping_add(1);
+		let request = self.message_actions.sequence;
+		self.message_actions.edits.insert(
+			(channel, message),
+			Edit {
+				request,
+				before: content.clone(),
+				after: content,
+				observed: false,
+				clear_embeds: true,
+				before_embeds,
+				before_suppressed,
+			},
+		);
+		self.revision += 1;
+		Some(request)
+	}
 	pub fn apply_edit_result(
 		&mut self,
 		channel: Id,
@@ -169,16 +228,36 @@ impl State {
 				}
 			}
 			result => {
-				if !edit.observed
-					&& self.selected == Some(channel)
-					&& self
-						.timeline
-						.get(message)
-						.is_some_and(|m| m.content == edit.after)
-				{
-					let _ = self
-						.timeline
-						.patch(content_patch(channel, message, edit.before));
+				if edit.clear_embeds {
+					if !edit.observed
+						&& self.selected == Some(channel)
+						&& self
+							.timeline
+							.get(message)
+							.is_some_and(|m| m.embeds.is_empty() && m.embeds_suppressed)
+					{
+						let _ = self.timeline.patch(embeds_patch(
+							channel,
+							message,
+							edit.before_embeds,
+							edit.before_suppressed,
+						));
+					}
+				} else {
+					if !edit.observed
+						&& self.selected == Some(channel)
+						&& self
+							.timeline
+							.get(message)
+							.is_some_and(|m| m.content == edit.after)
+					{
+						let _ = self
+							.timeline
+							.patch(content_patch(channel, message, edit.before));
+					}
+					self.message_actions
+						.failed_edits
+						.push((channel, message, edit.after));
 				}
 				let failure = result.err().unwrap_or(Failure::Protocol);
 				if failure.ends_session() {
