@@ -66,6 +66,7 @@ pub enum InstallSource {
 	},
 }
 
+#[allow(clippy::large_enum_variant)]
 pub enum Job {
 	EditTheme {
 		id: String,
@@ -367,6 +368,8 @@ pub struct InstalledExtension {
 	/// Start screen the granted plugin last restated this session: `Some(None)` cleared it and
 	/// `None` means it restated nothing, so a saved one stays.
 	pub start_screen: Option<Option<extensions::StartScreen>>,
+	/// Attachment IDs the plugin marks as saved for its gold-star overlay.
+	pub attachment_marks: Vec<extensions::AttachmentMark>,
 }
 
 pub enum Event {
@@ -619,6 +622,17 @@ impl Stored {
 				None
 			}
 		};
+		let attachment_marks = result
+			.as_ref()
+			.ok()
+			.and_then(|output| output.attachment_marks.as_ref())
+			.filter(|marks| {
+				self.grants.contains(&Capability::AttachmentActions)
+					&& marks.len() <= extensions::MAX_ATTACHMENT_MARKS
+					&& marks.iter().all(|mark| mark.validate().is_ok())
+			})
+			.cloned()
+			.unwrap_or_default();
 		InstalledExtension {
 			background_image,
 			cover_image,
@@ -657,6 +671,7 @@ impl Stored {
 				.as_ref()
 				.ok()
 				.and_then(|output| output.start_screen.clone()),
+			attachment_marks,
 			// Current protector packages have a no-op activation; consent still opts in.
 			preserve_deleted_messages: activation.is_some()
 				&& result.is_ok()
@@ -1307,6 +1322,7 @@ fn load(
 						interface_tweaks: Vec::new(),
 						interface_ui: None,
 						start_screen: None,
+						attachment_marks: Vec::new(),
 					},
 				});
 			}

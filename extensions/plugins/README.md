@@ -58,15 +58,16 @@ python pack.py plugins/external-search-tools/manifest.json target/wasm32-unknown
 
 ## Media favorites
 
-**Media Favorites** uses `selected_message`, `message_details`, `attachment_urls`, `storage`,
-`app_context`, `composer`, `media_picker`, `message_send`, `clipboard_write` and `navigation`.
-It saves attachment links and media links from message text for marked messages. The composer
-bar star opens Serein's native picker with image/video/audio/file tabs, live search and image
-thumbnails; the message menu and plugin settings keep a filterable list panel. Choosing an
-item can send or copy its link, jump to the original message, or remove it. Media bytes and
-embeds never reach the plugin; signed attachment links may expire. The host store is cleared
-when the plugin is disabled or the account logs out. It is original MIT OR Apache-2.0 code,
-inspired by Dastan's FavoriteMedia without using upstream code.
+**Media Favorites** uses `selected_message`, `message_details`, `attachment_urls`,
+`attachment_actions`, `storage`, `app_context`, `composer`, `media_picker`, `message_send`,
+`clipboard_write` and `navigation`. A gold-toggle star sits on each attachment, including
+attachments in a message that also has an embed. The composer bar star opens Serein's native
+picker with image/video/audio/file tabs, live search and image thumbnails; the message menu
+and plugin settings keep a filterable list panel. Choosing an item can add its link to the
+draft, send or copy it, jump to the original message, or remove it. Media bytes never reach
+the plugin; signed attachment links may expire. The host store is cleared when the plugin is
+disabled or the account logs out. It is original MIT OR Apache-2.0 code, inspired by Dastan's
+FavoriteMedia without using upstream code.
 
 ```sh
 python pack.py plugins/media-favorites/manifest.json target/wasm32-unknown-unknown/release/media_favorites.wasm plugins/packages/media-favorites.serein-extension

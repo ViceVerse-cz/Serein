@@ -1,6 +1,7 @@
 //! Inline service attachments; decoded pixels reuse the existing bounded media cache.
 #[cfg(test)]
 mod context_tests;
+use crate::extensions_ui::MenuAction;
 use crate::{
 	avatars::{Avatars, Quality, Surface},
 	design,
@@ -9,6 +10,90 @@ use crate::{
 };
 use egui::{Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 use model::{Attachment, Id, Message};
+
+/// Per-attachment plugin stars and the click they send back to the extension runtime.
+pub(crate) struct AttachmentExtension<'a> {
+	pub actions: &'a [MenuAction],
+	pub request: &'a mut Option<(MenuAction, extensions::SelectedAttachmentRef)>,
+}
+
+fn attachment_key(message: &Message, attachment: &Attachment) -> String {
+	format!("{}/{}/{}", message.channel.0, message.id.0, attachment.id.0)
+}
+
+fn clean_attachment_label(value: &str, max: usize) -> String {
+	let clean: String = value
+		.chars()
+		.filter(|character| !character.is_control())
+		.collect();
+	if clean.len() <= max {
+		return clean;
+	}
+	let mut end = max;
+	while !clean.is_char_boundary(end) {
+		end -= 1;
+	}
+	clean[..end].to_owned()
+}
+
+fn attachment_ref(
+	action: &MenuAction,
+	message: &Message,
+	attachment: &Attachment,
+) -> extensions::SelectedAttachmentRef {
+	let filename = clean_attachment_label(&attachment.filename, 256);
+	extensions::SelectedAttachmentRef {
+		channel_id: message.channel.0.to_string(),
+		message_id: message.id.0.to_string(),
+		attachment: extensions::AttachmentSnapshot {
+			id: attachment.id.0.to_string(),
+			filename: if filename.trim().is_empty() {
+				"Attachment".into()
+			} else {
+				filename
+			},
+			size: attachment.size,
+			content_type: attachment
+				.content_type
+				.as_deref()
+				.map(|value| clean_attachment_label(value, 128))
+				.filter(|value| !value.trim().is_empty()),
+			spoiler: attachment.spoiler,
+			url: action
+				.include_attachment_urls
+				.then(|| attachment.media.url.clone())
+				.flatten()
+				.filter(|url| url.starts_with("https://")),
+		},
+	}
+}
+
+fn attachment_star(
+	ui: &mut egui::Ui,
+	response: &egui::Response,
+	message: &Message,
+	attachment: &Attachment,
+	extension: &mut AttachmentExtension<'_>,
+) -> Option<egui::Response> {
+	let action = extension
+		.actions
+		.iter()
+		.min_by_key(|action| action.plugin.as_str())?;
+	let marked = action
+		.attachment_marks
+		.contains(&attachment_key(message, attachment));
+	let star = crate::embeds::attachment_star(
+		ui,
+		response,
+		marked,
+		(action.plugin.as_str(), action.action.as_str()),
+		&action.label,
+	);
+	if star.clicked() {
+		*extension.request = Some((action.clone(), attachment_ref(action, message, attachment)));
+	}
+	Some(star)
+}
 
 /// Rough content family of a file, chosen from its name and reported type only.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -444,17 +529,20 @@ pub fn pending_viewer(
 }
 
 /// Discord-style row for a received file without an inline preview.
+#[allow(clippy::too_many_arguments)]
 fn file_card(
 	ui: &mut egui::Ui,
+	message: &Message,
 	attachment: &Attachment,
 	download: &mut DownloadUi,
 	demo: bool,
 	surface: &mut crate::select::Surface,
 	card_surface: design::MessageCardSurface,
+	mut extension: Option<&mut AttachmentExtension<'_>>,
 ) {
 	let colors = design::palette(ui);
 	let kind = file_kind(&attachment.filename, attachment.content_type.as_deref());
-	egui::Frame::new()
+	let card = egui::Frame::new()
 		.fill(card_surface.fill(ui, colors.raised))
 		.stroke(Stroke::new(1.0, colors.border))
 		.corner_radius(8)
@@ -494,6 +582,9 @@ fn file_card(
 				});
 			});
 		});
+	if let Some(extension) = extension.as_mut() {
+		attachment_star(ui, &card.response, message, attachment, extension);
+	}
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -524,6 +615,7 @@ pub fn show(
 		surface,
 		card_surface,
 		None,
+		None,
 	);
 }
 
@@ -542,6 +634,7 @@ pub(crate) fn show_subset(
 	surface: &mut crate::select::Surface,
 	card_surface: design::MessageCardSurface,
 	mut spoiler_reveals: Option<&mut Vec<Id>>,
+	mut extension: Option<&mut AttachmentExtension<'_>>,
 ) {
 	for group in attachments.chunk_by(|a, b| a.is_image() == b.is_image()) {
 		if group[0].is_image() {
@@ -602,6 +695,9 @@ pub(crate) fn show_subset(
 									)
 								});
 								media_context_menu(&response, attachment, download, opening, demo);
+								let plugin_star = extension.as_mut().and_then(|extension| {
+									attachment_star(ui, &response, message, attachment, extension)
+								});
 								// A GIF is one by name, but a webp attachment may be a still: only its
 								// decoded frames say, so the media library answers for those.
 								let name = attachment.filename.to_ascii_lowercase();
@@ -634,9 +730,12 @@ pub(crate) fn show_subset(
 									star
 								});
 								surface.keep(&response);
-								if !star
+								if !plugin_star
 									.as_ref()
 									.is_some_and(|star| star.hovered() || star.clicked())
+									&& !star
+										.as_ref()
+										.is_some_and(|star| star.hovered() || star.clicked())
 									&& response
 										.on_hover_text(
 											attachment
@@ -683,6 +782,9 @@ pub(crate) fn show_subset(
 							);
 							surface.keep(&response);
 							media_context_menu(&response, attachment, download, opening, demo);
+							if let Some(extension) = extension.as_mut() {
+								attachment_star(ui, &response, message, attachment, extension);
+							}
 						}
 					} else if attachment.is_audio() {
 						let response = audio.show(
@@ -692,6 +794,9 @@ pub(crate) fn show_subset(
 							crate::audio::AudioOrigin::Attachment,
 						);
 						surface.keep(&response);
+						if let Some(extension) = extension.as_mut() {
+							attachment_star(ui, &response, message, attachment, extension);
+						}
 						if attachment.is_voice_message() {
 							response.context_menu(|ui| {
 								download_button(ui, attachment, download, demo);
@@ -708,7 +813,16 @@ pub(crate) fn show_subset(
 							});
 						}
 					} else {
-						file_card(ui, attachment, download, demo, surface, card_surface);
+						file_card(
+							ui,
+							message,
+							attachment,
+							download,
+							demo,
+							surface,
+							card_surface,
+							extension.as_deref_mut(),
+						);
 					}
 					ui.add_space(6.0);
 				});

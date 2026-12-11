@@ -126,7 +126,7 @@ Unknown API versions and invalid packages are rejected before installation.
 
 Each capability is independent and requires user consent. An update requests
 renewed consent; adding a read grant does not grant commands. The SDK currently
-supports 63 capabilities, with at most 64 distinct declarations per manifest.
+supports 64 capabilities, with at most 64 distinct declarations per manifest.
 `external_navigation` and `style.icon_size` are Preview APIs from PR #937, not yet released.
 
 > **Preview SDK — PR #411, not yet released.** `channel_control`,
@@ -158,6 +158,7 @@ supports 63 capabilities, with at most 64 distinct declarations per manifest.
 | `member_details` | Read loaded guild member nicknames, role labels and matching server profile | Fresh selected member pane; 20 members/32 role IDs each/32 catalog roles; 6 KiB; no fetch |
 | `message_details` | Read loaded message metadata: replies, mentions, attachment labels and reaction counts | Fresh readable selected timeline; at most 20 messages (12 with `timeline`); no text; attachment links need `attachment_urls` |
 | `attachment_urls` | Preview: read validated HTTPS attachment links, including signed Discord CDN URLs | With `message_details`; selected readable timeline only; no bytes, embeds or network fetch; signed links may expire |
+| `attachment_actions` | Preview: add one star overlay to attachments and receive the clicked attachment's public metadata | The plugin returns at most 1,000 attachment IDs to paint saved stars gold; no bytes, fetch or extra read grant; the URL still needs `attachment_urls` |
 | `media_picker` | Preview: show a bounded native thumbnail picker from a composer action | Composer results only; at most 200 items; thumbnails only for validated Discord CDN image URLs; the host downloads and decodes through the existing bounded media path; no arbitrary plugin networking |
 | `relationships` | Read loaded friends, requests and restricted-account labels | Connected; at most 100; known flags distinguish unloaded lists; no fetch |
 | `timeline` | Read ordinary loaded messages in the active conversation | Fresh readable timeline, at most 50 (12 with `message_details`); no deleted/ephemeral text |
@@ -193,6 +194,16 @@ supports 63 capabilities, with at most 64 distinct declarations per manifest.
 | `role_control` | Propose creating, editing, moving or deleting roles | Apply; native role hierarchy and permission checks |
 | `moderation_control` | Propose role assignment, nicknames, kicks, prune preview/execution and member-list visibility | Apply; native hierarchy/permission checks; destructive actions are identified |
 | `media_control` | Propose opening the native screen-share picker or stopping screen share | Apply; current-call checks; no source list or captured media reaches Wasm |
+
+### Attachment stars
+
+Preview. A plugin may declare one `attachment` action. The host draws its star on each
+loaded image, video, audio and file attachment, including attachments in a message that also
+has an embed. Clicking it sends `selected_attachment_ref` (channel, message and attachment
+metadata, plus the URL only with `attachment_urls`). The plugin returns at most 1,000
+`attachment_marks`; the host paints marked stars gold without invoking the plugin for every
+rendered attachment. If several enabled plugins declare an attachment action, only one star is
+shown: the plugin whose manifest ID sorts first. Embed media itself gets no star.
 
 ### Composer media picker
 
@@ -511,7 +522,7 @@ invocation input/output, panel complexity, queues and plugin storage.
 | Execution fuel | 10,000,000 | Shared by parsing and execution; a valid-sized input can still exhaust it. |
 | Wasm call depth / interpreter stack | 128 calls / 256 KiB | Avoid deep recursion. |
 | Serialized input and output | 256 KiB each | Count UTF-8 and JSON escaping, including nested storage JSON. |
-| Manifest actions / capabilities | 16 / 64 distinct | Only the 62 supported capability names are currently accepted. |
+| Manifest actions / capabilities | 16 / 64 distinct | Only the 64 supported capability names are currently accepted. |
 | Panel | 64 elements / 8 row levels | Includes nested children; text and input values are at most 4 KiB each. |
 | Plugin storage on disk | 1 MiB | Its practical size must also fit the smaller invocation/output budget. |
 | App snapshot | 64 KiB | Individual lists have smaller budgets; see the [data reference](extension-sdk-reference.md#app-data). |

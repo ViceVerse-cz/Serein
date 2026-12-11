@@ -65,6 +65,8 @@ pub struct ExtensionEntry {
 	pub cleanup_pending: bool,
 	pub update_available: bool,
 	pub update_manifest: Option<Manifest>,
+	/// `channel/message/attachment` keys the plugin currently marks as saved.
+	pub attachment_marks: Arc<std::collections::BTreeSet<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,6 +125,7 @@ impl ExtensionContext {
 	}
 }
 
+#[allow(clippy::large_enum_variant)]
 pub enum ExtensionRequest {
 	EditTheme {
 		id: String,
@@ -604,6 +607,10 @@ pub(crate) struct MenuAction {
 	pub icon_on: Option<Arc<str>>,
 	/// A composer bar button shown only while the draft has text.
 	pub needs_draft: bool,
+	/// Attachment IDs the plugin marks as saved, for the per-attachment star overlay.
+	pub attachment_marks: Arc<std::collections::BTreeSet<String>>,
+	/// Whether the attachment reference may carry its signed URL.
+	pub include_attachment_urls: bool,
 }
 
 impl MenuAction {
@@ -636,6 +643,11 @@ impl MenuAction {
 			toggle: action.toggle,
 			icon_on: action.icon_on.as_deref().map(Arc::from),
 			needs_draft: action.needs_draft,
+			attachment_marks: entry.attachment_marks.clone(),
+			include_attachment_urls: entry
+				.manifest
+				.capabilities
+				.contains(&Capability::AttachmentUrls),
 		}
 	}
 }
@@ -764,6 +776,8 @@ pub struct ExtensionUi {
 	/// The draft context every entry in `composer_status` was produced for.
 	composer_status_context: Option<ExtensionContext>,
 	message_actions: Arc<Vec<MenuAction>>,
+	/// Enabled plugins' per-attachment star actions.
+	attachment_actions: Arc<Vec<MenuAction>>,
 	/// The open native composer picker, if any.
 	media_picker: Option<MediaPickerState>,
 	/// The composer button that opened the pending media picker.
@@ -1219,9 +1233,11 @@ impl ExtensionUi {
 				.collect()
 		};
 		let message = actions(&|surface| surface == Surface::Message);
+		let attachments = actions(&|surface| surface == Surface::Attachment);
 		let context = actions(&|surface| surface.is_context_menu());
 		let composer = actions(&|surface| surface == Surface::Composer);
 		self.message_actions = Arc::new(message.into_iter().map(|(_, a)| a).collect());
+		self.attachment_actions = Arc::new(attachments.into_iter().map(|(_, a)| a).collect());
 		self.context_actions = Arc::new(context);
 		self.composer_actions = Arc::new(composer.into_iter().map(|(_, a)| a).collect());
 	}
@@ -1952,6 +1968,21 @@ impl ExtensionUi {
 	pub(crate) fn message_actions(&self) -> Arc<Vec<MenuAction>> {
 		self.message_actions.clone()
 	}
+	pub(crate) fn attachment_actions(&self) -> Arc<Vec<MenuAction>> {
+		self.attachment_actions.clone()
+	}
+	/// Replaces one plugin's saved-attachment keys and repaints its star overlays.
+	pub fn set_attachment_marks(&mut self, id: &str, marks: std::collections::BTreeSet<String>) {
+		let marks = Arc::new(marks);
+		if let Some(entry) = self
+			.entries
+			.iter_mut()
+			.find(|entry| entry.manifest.id == id)
+		{
+			entry.attachment_marks = marks;
+		}
+		self.rebuild_actions();
+	}
 	/// Opens the native composer picker above the button that requested it.
 	pub fn open_media_picker(&mut self, id: &str, picker: extensions::MediaPicker) {
 		let anchor = self
@@ -2245,6 +2276,26 @@ impl ExtensionUi {
 			self.media_picker = Some(picker);
 		}
 		None
+	}
+	pub(crate) fn invoke_attachment(
+		&mut self,
+		action: MenuAction,
+		reference: extensions::SelectedAttachmentRef,
+		state: &State,
+		ctx: &egui::Context,
+	) {
+		self.queue(
+			ctx,
+			ExtensionRequest::Invoke {
+				id: action.plugin,
+				invocation: Invocation {
+					action: action.action,
+					selected_attachment_ref: Some(Box::new(reference)),
+					..Default::default()
+				},
+				context: ExtensionContext::capture(state, false),
+			},
+		);
 	}
 	pub(crate) fn invoke_message(
 		&mut self,
@@ -5488,6 +5539,9 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::MediaPicker => {
 			"Show a native saved-media thumbnail picker from a composer action"
 		}
+		Capability::AttachmentActions => {
+			"Add a star button to attachments and show which attachments I saved"
+		}
 		Capability::Relationships => "Read my loaded friends, requests, blocked and ignored users",
 		Capability::Timeline => "Read loaded messages in the active conversation",
 		Capability::Members => "Read loaded members of the active conversation",
@@ -5839,6 +5893,7 @@ mod tests {
 			cleanup_pending: false,
 			update_available: false,
 			update_manifest: None,
+			attachment_marks: Default::default(),
 		}
 	}
 

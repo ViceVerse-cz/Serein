@@ -40,10 +40,15 @@ pub struct TimelineView {
 	/// A private command response the reader dismissed this frame.
 	pub(super) dismiss_ephemeral: Option<Id>,
 	pub(super) extension_actions: std::sync::Arc<Vec<crate::extensions_ui::MenuAction>>,
+	pub(super) attachment_actions: std::sync::Arc<Vec<crate::extensions_ui::MenuAction>>,
 	pub(super) extension_request: Option<(
 		crate::extensions_ui::MenuAction,
 		String,
 		crate::extensions_ui::MessageTarget,
+	)>,
+	pub(super) attachment_request: Option<(
+		crate::extensions_ui::MenuAction,
+		extensions::SelectedAttachmentRef,
 	)>,
 	pub(super) alternatives: std::sync::Arc<BTreeMap<Id, crate::extensions_ui::AlternativeView>>,
 	alternatives_measured: std::sync::Arc<BTreeMap<Id, crate::extensions_ui::AlternativeView>>,
@@ -4702,6 +4707,15 @@ impl TimelineView {
 														.any(button_concealed_attachment));
 											if !message.extra_content.components_v2 {
 												let previous_view = self.viewing;
+												let attachment_actions =
+													self.attachment_actions.clone();
+												let mut attachment_request =
+													self.attachment_request.take();
+												let mut attachment_extension =
+													crate::attachments::AttachmentExtension {
+														actions: &attachment_actions,
+														request: &mut attachment_request,
+													};
 												// Unmarked attachments stay visible; in blur mode, spoilered
 												// images and videos stay inline behind a blurred overlay while
 												// other spoilered files wait for the reveal button.
@@ -4725,8 +4739,10 @@ impl TimelineView {
 														crate::design::MessageCardSurface::Conversation,
 														(blur_spoilers && !media)
 															.then_some(&mut revealed_attachments),
+														Some(&mut attachment_extension),
 													);
 												}
+												self.attachment_request = attachment_request;
 												if self.viewing != previous_view {
 													self.component_viewing = None;
 													self.embed_viewing = None;

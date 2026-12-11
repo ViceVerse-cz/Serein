@@ -10,9 +10,9 @@
  */
 use serde::{Deserialize, Serialize};
 use serein_extension_sdk::{
-	AppAction, AppInvocation, AppOutput, Element, HostEffect, Invocation, MAX_IO_BYTES,
-	MediaPicker, MediaPickerItem, MediaPickerKind, MessageActionInvocation, MessageDetailSnapshot,
-	Output, SelectedMessageRef, serde_json,
+	AppAction, AppInvocation, AppOutput, AttachmentMark, AttachmentSnapshot, Element, HostEffect,
+	Invocation, MAX_IO_BYTES, MediaPicker, MediaPickerItem, MediaPickerKind,
+	MessageActionInvocation, MessageDetailSnapshot, Output, SelectedMessageRef, serde_json,
 };
 use std::collections::BTreeSet;
 
@@ -24,6 +24,7 @@ const MAX_LINKS: usize = 10;
 const MAX_OPTION_BYTES: usize = 128;
 const MAX_PANEL_ITEMS: usize = 32;
 const MAX_PICKER_ITEMS: usize = 200;
+const MAX_MARKS: usize = 1_000;
 const MAX_SEND_CHARS: usize = 2_000;
 const CORRUPT: &str = "Saved favorites are invalid or too large. Nothing was changed; the original store was preserved.";
 const STORAGE_LIMIT: &str = "The favorite store is full. Remove a favorite before saving another.";
@@ -47,6 +48,8 @@ struct Favorite {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Attachment {
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	id: String,
 	filename: String,
 	size: u64,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -130,7 +133,13 @@ impl Saved {
 			if favorite.attachments.is_empty() && favorite.links.is_empty() {
 				return false;
 			}
+			let mut attachment_ids = BTreeSet::new();
 			for attachment in &favorite.attachments {
+				if !attachment.id.is_empty()
+					&& (!valid_id(&attachment.id) || !attachment_ids.insert(attachment.id.as_str()))
+				{
+					return false;
+				}
 				if !valid_label(&attachment.filename, 256) {
 					return false;
 				}
@@ -169,7 +178,9 @@ fn load(storage: Option<&str>) -> Result<Saved, &'static str> {
 fn handle(input: MessageActionInvocation) -> AppOutput {
 	let action = input.invocation.invocation.action.clone();
 	match action.as_str() {
+		"activate" => activate(input),
 		"toggle" | "toggle-menu" => toggle(input),
+		"toggle-attachment" => toggle_attachment(input),
 		"pick" => open_panel(input.invocation.invocation.storage.as_deref(), ""),
 		"open-picker" => match load(input.invocation.invocation.storage.as_deref()) {
 			Ok(saved) => open_media_picker(&saved),
@@ -179,6 +190,147 @@ fn handle(input: MessageActionInvocation) -> AppOutput {
 		| "remove-selected" => panel_action(action.as_str(), &input.invocation),
 		_ => AppOutput::default(),
 	}
+}
+
+fn activate(input: MessageActionInvocation) -> AppOutput {
+	let saved = load(input.invocation.invocation.storage.as_deref()).unwrap_or_default();
+	AppOutput {
+		output: Output {
+			attachment_marks: Some(marks(&saved)),
+			..Default::default()
+		},
+		..Default::default()
+	}
+}
+
+fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
+	let invocation = &input.invocation.invocation;
+	let mut saved = match load(invocation.storage.as_deref()) {
+		Ok(saved) => saved,
+		Err(message) => return app(error(message)),
+	};
+	let Some(reference) = input.selected_attachment_ref.as_ref() else {
+		return app(error(
+			"This host did not provide the attachment identity. Nothing was saved.",
+		));
+	};
+	let attachment = stored_attachment(&reference.attachment);
+	if attachment.id.is_empty() {
+		return app(error(
+			"The attachment has no public ID. Scroll the message into view and try again.",
+		));
+	}
+	let previous = saved.clone();
+	if let Some(favorite_index) = saved.favorites.iter().position(|favorite| {
+		favorite.channel_id == reference.channel_id && favorite.message_id == reference.message_id
+	}) && let Some(attachment_index) = saved.favorites[favorite_index]
+		.attachments
+		.iter()
+		.position(|stored| stored.id == attachment.id)
+	{
+		saved.favorites[favorite_index]
+			.attachments
+			.remove(attachment_index);
+		if saved.favorites[favorite_index].attachments.is_empty()
+			&& saved.favorites[favorite_index].links.is_empty()
+		{
+			saved.favorites.remove(favorite_index);
+		}
+		return save_attachment(&previous, saved);
+	}
+	if saved.favorites.len() >= MAX_FAVORITES {
+		return app(panel(&saved, STORAGE_LIMIT, ""));
+	}
+	if let Some(favorite) = saved.favorites.iter_mut().find(|favorite| {
+		favorite.channel_id == reference.channel_id && favorite.message_id == reference.message_id
+	}) {
+		favorite.attachments.insert(0, attachment);
+	} else {
+		saved.favorites.insert(
+			0,
+			Favorite {
+				channel_id: reference.channel_id.clone(),
+				message_id: reference.message_id.clone(),
+				attachments: vec![attachment],
+				links: Vec::new(),
+				attachments_truncated: false,
+			},
+		);
+	}
+	save_attachment(&previous, saved)
+}
+
+fn stored_attachment(snapshot: &AttachmentSnapshot) -> Attachment {
+	let filename = clean_label(&snapshot.filename, 256);
+	Attachment {
+		id: snapshot.id.clone(),
+		filename: if filename.trim().is_empty() {
+			"Attachment".into()
+		} else {
+			filename
+		},
+		size: snapshot.size,
+		content_type: snapshot
+			.content_type
+			.as_deref()
+			.map(|value| clean_label(value, 128))
+			.filter(|value| !value.trim().is_empty()),
+		url: snapshot
+			.url
+			.as_deref()
+			.filter(|url| valid_url(url))
+			.map(str::to_owned),
+	}
+}
+
+fn save_attachment(previous: &Saved, next: Saved) -> AppOutput {
+	let encoded = match serde_json::to_string(&next) {
+		Ok(encoded) => encoded,
+		Err(_) => {
+			return app(panel(
+				previous,
+				"Could not encode favorites. Nothing was saved.",
+				"",
+			));
+		}
+	};
+	if encoded.len() > MAX_STORAGE_BYTES {
+		return app(panel(previous, STORAGE_LIMIT, ""));
+	}
+	let output = Output {
+		storage: Some(encoded),
+		attachment_marks: Some(marks(&next)),
+		..Default::default()
+	};
+	let result = app(output);
+	if serde_json::to_vec(&result).is_ok_and(|bytes| bytes.len() <= MAX_IO_BYTES) {
+		result
+	} else {
+		app(panel(
+			previous,
+			"The saved response is too large. Nothing was saved.",
+			"",
+		))
+	}
+}
+
+fn marks(saved: &Saved) -> Vec<AttachmentMark> {
+	let mut marks = Vec::new();
+	for favorite in &saved.favorites {
+		for attachment in &favorite.attachments {
+			if valid_id(&attachment.id) {
+				marks.push(AttachmentMark {
+					channel_id: favorite.channel_id.clone(),
+					message_id: favorite.message_id.clone(),
+					attachment_id: attachment.id.clone(),
+				});
+				if marks.len() == MAX_MARKS {
+					return marks;
+				}
+			}
+		}
+	}
+	marks
 }
 
 fn open_media_picker(saved: &Saved) -> AppOutput {
@@ -284,6 +436,7 @@ fn attachments_from(message: &MessageDetailSnapshot) -> Vec<Attachment> {
 		.map(|attachment| {
 			let filename = clean_label(&attachment.filename, 256);
 			Attachment {
+				id: attachment.id.clone(),
 				filename: if filename.trim().is_empty() {
 					"Attachment".into()
 				} else {
@@ -609,6 +762,7 @@ fn save(previous: &Saved, next: Saved, notice: &str, filter: &str) -> AppOutput 
 	}
 	let mut output = panel(&next, notice, filter);
 	output.storage = Some(encoded);
+	output.attachment_marks = Some(marks(&next));
 	let result = app(output);
 	if serde_json::to_vec(&result).is_ok_and(|bytes| bytes.len() <= MAX_IO_BYTES) {
 		result
@@ -1166,6 +1320,46 @@ mod tests {
 				Element::Text { text } if text.contains("invalid or too large")
 			)));
 		}
+	}
+
+	#[test]
+	fn attachment_stars_toggle_one_item_and_survive_activation() {
+		let input = |storage: Option<&str>| {
+			serde_json::json!({
+				"action": "toggle-attachment",
+				"selected_attachment_ref": {
+					"channel_id": "10",
+					"message_id": "20",
+					"attachment": {
+						"id": "1",
+						"filename": "shot.png",
+						"size": 2048,
+						"content_type": "image/png",
+						"spoiler": false,
+						"url": "https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1"
+					}
+				},
+				"storage": storage
+			})
+		};
+		let added = run(input(None));
+		assert!(added.output.panel.is_empty());
+		assert_eq!(added.output.attachment_marks.as_ref().unwrap().len(), 1);
+		let storage = added.output.storage.unwrap();
+
+		let activated = run(serde_json::json!({
+			"action": "activate",
+			"storage": storage
+		}));
+		assert!(activated.output.panel.is_empty());
+		assert_eq!(
+			activated.output.attachment_marks.as_ref().unwrap()[0].attachment_id,
+			"1"
+		);
+
+		let removed = run(input(Some(&storage)));
+		assert_eq!(removed.output.attachment_marks.as_ref().unwrap().len(), 0);
+		assert!(stored(&removed).favorites.is_empty());
 	}
 
 	#[test]

@@ -15,11 +15,22 @@
     "app_context",
     "composer",
     "media_picker",
+    "attachment_actions",
     "message_send",
     "clipboard_write",
     "navigation"
   ],
   "actions": [
+    {
+      "id": "activate",
+      "label": "Load saved attachment stars",
+      "surface": "activation"
+    },
+    {
+      "id": "toggle-attachment",
+      "label": "Favorite this attachment",
+      "surface": "attachment"
+    },
     {
       "id": "toggle",
       "label": "Favorite message media",

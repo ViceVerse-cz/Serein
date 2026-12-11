@@ -6787,6 +6787,7 @@ impl MessagingUi {
 					.then_some(self.reading_preferences.double_click_emoji());
 				self.timeline.instant_scrolling = !self.reading_preferences.smooth_scrolling;
 				self.timeline.extension_actions = self.extensions.message_actions();
+				self.timeline.attachment_actions = self.extensions.attachment_actions();
 				let alternatives = self.extensions.alternatives();
 				if !std::sync::Arc::ptr_eq(&self.timeline.alternatives, &alternatives)
 					&& crate::select::has_selection(ui.ctx())
@@ -6866,6 +6867,10 @@ impl MessagingUi {
 				if let Some((action, text, target)) = self.timeline.extension_request.take() {
 					self.extensions
 						.invoke_message(action, text, target, state, ui.ctx());
+				}
+				if let Some((action, reference)) = self.timeline.attachment_request.take() {
+					self.extensions
+						.invoke_attachment(action, reference, state, ui.ctx());
 				}
 				if let Some((message, anchor, trigger)) = self.timeline.reaction_picker.take() {
 					self.emoji_picker.dismiss(state, commands);

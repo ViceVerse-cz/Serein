@@ -1,4 +1,4 @@
-use crate::AppInvocation;
+use crate::{AppInvocation, AttachmentSnapshot};
 use serde::{Deserialize, Serialize};
 
 /// The message a `message` action was chosen on. Granted with `selected_message`,
@@ -21,6 +21,24 @@ pub struct MessageActionInvocation {
 	pub invocation: AppInvocation,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub selected_message_ref: Option<SelectedMessageRef>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub selected_attachment_ref: Option<SelectedAttachmentRef>,
+}
+
+/// The attachment a star action was clicked on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelectedAttachmentRef {
+	pub channel_id: String,
+	pub message_id: String,
+	pub attachment: AttachmentSnapshot,
+}
+
+/// One saved attachment, returned so the host can paint its star gold.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct AttachmentMark {
+	pub channel_id: String,
+	pub message_id: String,
+	pub attachment_id: String,
 }
 
 /// The item a `user`, `channel`, `server` or `role` menu action was chosen on.

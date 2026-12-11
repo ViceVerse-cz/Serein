@@ -929,6 +929,7 @@ impl Bridge {
 						update_available: false,
 						update_manifest: None,
 						cleanup_pending: false,
+						attachment_marks: Default::default(),
 					});
 					messaging.extensions.notify(
 						ui::design::Level::Info,
@@ -1935,6 +1936,7 @@ impl Bridge {
 						update_available: false,
 						update_manifest: None,
 						cleanup_pending: false,
+						attachment_marks: Default::default(),
 					},
 				)
 			})
@@ -1965,6 +1967,7 @@ impl Bridge {
 					update_available: false,
 					update_manifest: None,
 					cleanup_pending: false,
+					attachment_marks: Default::default(),
 				},
 			);
 		}
@@ -1994,6 +1997,13 @@ impl Bridge {
 				cleanup_pending: self.disabled.contains(&installed.manifest.id),
 				update_available: update.is_some(),
 				update_manifest: update.map(|entry| entry.manifest.clone()),
+				attachment_marks: std::sync::Arc::new(
+					installed
+						.attachment_marks
+						.iter()
+						.map(extensions::AttachmentMark::key)
+						.collect(),
+				),
 			};
 			entries.insert(installed.manifest.id.clone(), entry);
 		}
@@ -2136,6 +2146,20 @@ impl Bridge {
 					.iter()
 					.any(|action| action.id == invocation.action && action.toggle)
 		});
+		if context.is_current(state)
+			&& let Some(marks) = &output.attachment_marks
+		{
+			let keys: BTreeSet<String> =
+				marks.iter().map(extensions::AttachmentMark::key).collect();
+			if let Some(installed) = self
+				.installed
+				.iter_mut()
+				.find(|entry| entry.manifest.id == id)
+			{
+				installed.attachment_marks.clone_from(marks);
+			}
+			messaging.extensions.set_attachment_marks(id, keys);
+		}
 		let has_media_picker = output.media_picker.is_some();
 		if let Some(picker) = output.media_picker.take() {
 			messaging.extensions.open_media_picker(id, picker);
@@ -2143,6 +2167,7 @@ impl Bridge {
 			messaging.extensions.clear_media_picker_anchor();
 		}
 		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
+			|| invocation.selected_attachment_ref.is_some()
 			|| output.local_message.is_some()
 			|| has_alternatives
 			|| has_media_picker

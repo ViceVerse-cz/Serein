@@ -2414,6 +2414,72 @@ mod tests {
 	}
 }
 
+/// A plugin attachment's saved-media star in the top-right corner. It appears on hover and
+/// stays visible, gold, while the plugin marks the attachment as saved.
+pub(crate) fn attachment_star(
+	ui: &mut egui::Ui,
+	response: &egui::Response,
+	favorite: bool,
+	id_salt: (&str, &str),
+	label: &str,
+) -> egui::Response {
+	let palette = crate::design::palette(ui);
+	let id = response.id.with(("attachment-star", id_salt.0, id_salt.1));
+	let star_rect = egui::Rect::from_min_size(
+		response.rect.right_top() + egui::vec2(-36.0, 6.0),
+		egui::Vec2::splat(30.0),
+	);
+	let focused = ui.memory(|memory| memory.has_focus(id));
+	let over = ui.rect_contains_pointer(response.rect.expand(2.0));
+	let shown =
+		ui.ctx()
+			.animate_bool_with_time(id.with("shown"), over || focused || favorite, 0.14);
+	let star = ui.interact(
+		star_rect,
+		id,
+		if shown > 0.5 {
+			egui::Sense::click()
+		} else {
+			egui::Sense::focusable_noninteractive()
+		},
+	);
+	star.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+	if shown > 0.0 {
+		let hot = star.hovered() || star.has_focus();
+		ui.painter().rect_filled(
+			star_rect,
+			6,
+			egui::Color32::from_black_alpha((if hot { 215.0 } else { 175.0 } * shown) as u8),
+		);
+		let color = if favorite {
+			palette.warning
+		} else if hot {
+			egui::Color32::WHITE
+		} else {
+			palette.muted
+		};
+		crate::icons::paint(
+			ui.painter(),
+			if favorite {
+				crate::icons::Icon::StarFill
+			} else {
+				crate::icons::Icon::Star
+			},
+			star_rect.shrink(5.0),
+			color.gamma_multiply(shown),
+		);
+		if star.has_focus() {
+			ui.painter().rect_stroke(
+				star_rect,
+				6,
+				ui.visuals().selection.stroke,
+				egui::StrokeKind::Inside,
+			);
+		}
+	}
+	star
+}
+
 /// A message GIF's overlay, Discord style. While GIFs are paused (the window is unfocused or
 /// animation is off) a "GIF" label sits in the top-left corner; hovering the GIF drops a
 /// favorite star into that corner instead, yellow under the pointer until it is a favorite.

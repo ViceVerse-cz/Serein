@@ -10,7 +10,9 @@ timeline rows, members, presence, voice state, read state and local reading sett
 The host exposes bounded data only, never credentials or raw media bytes. Attachment
 links require the separate `attachment_urls` grant and remain signed, expiring URLs.
 The `media_picker` thumbnail path accepts only validated Discord CDN image URLs and uses
-the existing bounded media cache, not arbitrary plugin networking. Typed navigation,
+the existing bounded media cache, not arbitrary plugin networking. Attachment star actions
+receive public attachment IDs and may return at most 1,000 marks; no media bytes are added.
+Typed navigation,
 clipboard, notice, existing-call and reading-setting proposals require explicit user
 confirmation and revalidation in the ordinary host control path. Background handlers
 cannot emit proposals. Permission/account changes invalidate copied app context;

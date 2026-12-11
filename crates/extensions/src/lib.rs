@@ -171,6 +171,8 @@ pub enum Capability {
 	ComposerStatus,
 	/// Show a bounded native thumbnail picker from a composer action.
 	MediaPicker,
+	/// Add one star action to each attachment and receive the clicked attachment.
+	AttachmentActions,
 }
 
 /// Host-defined interface behavior that a plugin may switch on for the whole client from
@@ -267,6 +269,8 @@ impl InterfaceTweak {
 #[serde(rename_all = "snake_case")]
 pub enum Surface {
 	Message,
+	/// A star overlay on one image, video, audio or file attachment.
+	Attachment,
 	Composer,
 	Panel,
 	Activation,
@@ -576,6 +580,9 @@ pub struct Invocation {
 	/// IDs of the message whose menu action was chosen; sent with `selected_message`.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub selected_message_ref: Option<Box<SelectedMessageRef>>,
+	/// The attachment whose star action was clicked.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub selected_attachment_ref: Option<Box<SelectedAttachmentRef>>,
 	/// What a `user`, `channel` or `server` menu action was chosen on.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub menu_target: Option<Box<MenuTarget>>,
@@ -649,6 +656,8 @@ pub struct MessageAlternative {
 
 pub const MAX_ALTERNATIVES: usize = 1;
 pub const MAX_ALTERNATIVE_TEXT_BYTES: usize = 8 * 1024;
+/// Maximum attachment IDs one plugin may mark for gold-star rendering.
+pub const MAX_ATTACHMENT_MARKS: usize = 1_000;
 
 /// The message a `message` action was invoked on. These are the IDs the user just clicked,
 /// so they are granted with `selected_message`, like the text itself.
@@ -679,6 +688,57 @@ impl SelectedMessageRef {
 			+ self.message_id.len()
 			+ self.author_id.len()
 			+ self.guild_id.as_ref().map_or(0, String::len)
+	}
+}
+
+/// The attachment a star action was clicked on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SelectedAttachmentRef {
+	pub channel_id: String,
+	pub message_id: String,
+	pub attachment: AttachmentSnapshot,
+}
+
+impl SelectedAttachmentRef {
+	pub fn validate(&self) -> Result<(), Error> {
+		app::entity_id(&self.channel_id)?;
+		app::entity_id(&self.message_id)?;
+		app::entity_id(&self.attachment.id)?;
+		app::label(&self.attachment.filename, 256)?;
+		if let Some(content_type) = &self.attachment.content_type {
+			app::label(content_type, 128)?;
+		}
+		if let Some(url) = &self.attachment.url
+			&& !crate::valid_https_url(url)
+		{
+			return Err(Error::Invalid);
+		}
+		Ok(())
+	}
+}
+
+/// One attachment a plugin currently marks as saved.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AttachmentMark {
+	pub channel_id: String,
+	pub message_id: String,
+	pub attachment_id: String,
+}
+
+impl AttachmentMark {
+	pub fn validate(&self) -> Result<(), Error> {
+		app::entity_id(&self.channel_id)?;
+		app::entity_id(&self.message_id)?;
+		app::entity_id(&self.attachment_id)
+	}
+
+	pub fn key(&self) -> String {
+		format!(
+			"{}/{}/{}",
+			self.channel_id, self.message_id, self.attachment_id
+		)
 	}
 }
 
@@ -835,6 +895,10 @@ pub struct Output {
 	pub panel: Vec<Element>,
 	#[serde(default)]
 	pub storage: Option<String>,
+	/// Replaces the plugin's attachment marks; absent keeps them. Requires
+	/// `attachment_actions`; activation and foreground actions.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub attachment_marks: Option<Vec<AttachmentMark>>,
 	/// Native composer picker content; requires `media_picker` and a composer action.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub media_picker: Option<MediaPicker>,
@@ -1072,6 +1136,7 @@ impl Manifest {
 			}
 			let required = match action.surface {
 				Surface::Message => Some(Capability::SelectedMessage),
+				Surface::Attachment => Some(Capability::AttachmentActions),
 				Surface::Composer => Some(Capability::Composer),
 				Surface::Panel => None,
 				Surface::User | Surface::Channel | Surface::Server | Surface::Role => {
@@ -1091,6 +1156,15 @@ impl Manifest {
 			{
 				return Err(Error::Capability);
 			}
+		}
+		if self
+			.actions
+			.iter()
+			.filter(|action| action.surface == Surface::Attachment)
+			.count()
+			> 1
+		{
+			return Err(Error::Invalid);
 		}
 		if self.kind == ExtensionKind::Theme
 			&& (!self.actions.is_empty() || !self.capabilities.is_empty())
@@ -1452,6 +1526,18 @@ impl Invocation {
 			}
 			reference.validate()?;
 		}
+		match (&self.selected_attachment_ref, action.surface) {
+			(Some(reference), Surface::Attachment) => {
+				reference.validate()?;
+				if reference.attachment.url.is_some()
+					&& !manifest.capabilities.contains(&Capability::AttachmentUrls)
+				{
+					return Err(Error::Capability);
+				}
+			}
+			(Some(_), _) | (None, Surface::Attachment) => return Err(Error::Invalid),
+			_ => {}
+		}
 		if self.selected_message.is_some() && action.surface != Surface::Message
 			|| self.composer.is_some()
 				&& !matches!(action.surface, Surface::Composer | Surface::Draft)
@@ -1567,6 +1653,27 @@ impl Output {
 				return Err(Error::Limit);
 			}
 		}
+		if let Some(marks) = &self.attachment_marks {
+			if !manifest
+				.capabilities
+				.contains(&Capability::AttachmentActions)
+				|| !matches!(
+					surface,
+					Surface::Activation | Surface::Attachment | Surface::Message | Surface::Panel
+				) {
+				return Err(Error::Capability);
+			}
+			if marks.len() > MAX_ATTACHMENT_MARKS {
+				return Err(Error::Limit);
+			}
+			let mut unique = BTreeSet::new();
+			for mark in marks {
+				mark.validate()?;
+				if !unique.insert(mark) {
+					return Err(Error::Invalid);
+				}
+			}
+		}
 		if let Some(picker) = &self.media_picker {
 			if surface != Surface::Composer
 				|| !manifest.capabilities.contains(&Capability::MediaPicker)
@@ -1614,6 +1721,7 @@ impl Output {
 				|| !self.panel.is_empty()
 				|| !self.effects.is_empty()
 				|| self.storage.is_some()
+				|| self.attachment_marks.is_some()
 				|| self.media_picker.is_some()
 				|| self.image_sharing
 				|| self.preserve_deleted_messages
@@ -1667,6 +1775,7 @@ impl Output {
 				|| self.replacement.is_some()
 				|| !self.panel.is_empty()
 				|| self.storage.is_some()
+				|| self.attachment_marks.is_some()
 				|| self.media_picker.is_some()
 				|| !self.effects.is_empty())
 		{

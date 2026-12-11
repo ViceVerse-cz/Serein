@@ -1165,6 +1165,7 @@ fn show_media(
 					&mut surface,
 					card_surface,
 					Some(&mut comp_revealed),
+					None,
 				);
 				surface.finish(ui);
 				if comp_revealed.contains(&attachment.id) {
@@ -1203,6 +1204,7 @@ fn show_media(
 			demo,
 			&mut surface,
 			card_surface,
+			None,
 			None,
 		);
 		surface.finish(ui);

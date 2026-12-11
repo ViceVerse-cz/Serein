@@ -708,7 +708,9 @@ in plugin storage; it is not encrypted. A plugin granted `attachment_urls` may s
 signed attachment links in that data; they can expire and remain readable to the
 same user and backups. A plugin with `media_picker` may provide at most 200 picker
 items; the host decodes image thumbnails only from validated Discord CDN URLs through the
-existing bounded media cache, and no media bytes enter Wasm. Only bounded metadata may remain after
+existing bounded media cache, and no media bytes enter Wasm. A plugin with
+`attachment_actions` may also return at most 1,000 public attachment IDs for gold stars; no
+media bytes are added. Only bounded metadata may remain after
 successful disable. Shop descriptions and optional preview URLs/hashes belong to
 bounded catalog metadata (1 MiB / 256 entries). The validated, shared plugin/theme
 catalog is atomically saved to `extensions/catalog.json` within that same byte/item

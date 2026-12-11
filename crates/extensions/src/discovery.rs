@@ -78,6 +78,7 @@ impl HostInfo {
 				Capability::MessageAlternatives,
 				Capability::ComposerStatus,
 				Capability::MediaPicker,
+				Capability::AttachmentActions,
 			],
 			app_events: &[
 				AppEventKind::Ready,

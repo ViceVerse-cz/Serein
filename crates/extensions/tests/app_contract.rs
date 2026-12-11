@@ -571,6 +571,7 @@ fn legacy_literals_and_wire_outputs_remain_unchanged() {
 		replacement: None,
 		panel: Vec::new(),
 		storage: None,
+		attachment_marks: None,
 		media_picker: None,
 	};
 	let app_input = sdk::AppInvocation {
@@ -1103,6 +1104,100 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 
 /// Checks that every app action round-trips between the SDK and the host, needs its capability,
 /// and is accepted only as one proposal from a foreground action.
+#[test]
+fn attachment_actions_require_their_grant_and_marks_are_bounded() {
+	let mut manifest = test_manifest(vec![
+		Capability::AttachmentActions,
+		Capability::AttachmentUrls,
+	]);
+	manifest.actions[0].surface = Surface::Attachment;
+	manifest.validate().unwrap();
+
+	let reference = SelectedAttachmentRef {
+		channel_id: "10".into(),
+		message_id: "20".into(),
+		attachment: AttachmentSnapshot {
+			id: "30".into(),
+			filename: "shot.png".into(),
+			size: 42,
+			content_type: Some("image/png".into()),
+			spoiler: false,
+			url: Some("https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1".into()),
+		},
+	};
+	let input = Invocation {
+		action: "run".into(),
+		selected_attachment_ref: Some(Box::new(reference)),
+		..Default::default()
+	};
+	input.validate(&manifest).unwrap();
+
+	let mut without_urls = manifest.clone();
+	without_urls
+		.capabilities
+		.retain(|capability| *capability != Capability::AttachmentUrls);
+	assert!(matches!(
+		input.validate(&without_urls),
+		Err(Error::Capability)
+	));
+
+	let mut without_actions = manifest.clone();
+	without_actions
+		.capabilities
+		.retain(|capability| *capability != Capability::AttachmentActions);
+	assert!(matches!(without_actions.validate(), Err(Error::Capability)));
+
+	let output = Output {
+		attachment_marks: Some(vec![AttachmentMark {
+			channel_id: "10".into(),
+			message_id: "20".into(),
+			attachment_id: "30".into(),
+		}]),
+		..Default::default()
+	};
+	output.validate(&manifest, &input).unwrap();
+
+	let mut no_marks = manifest.clone();
+	no_marks
+		.capabilities
+		.retain(|capability| *capability != Capability::AttachmentActions);
+	assert!(matches!(
+		output.validate(&no_marks, &input),
+		Err(Error::Capability)
+	));
+
+	let too_many = Output {
+		attachment_marks: Some(
+			(0..=MAX_ATTACHMENT_MARKS)
+				.map(|id| AttachmentMark {
+					channel_id: "10".into(),
+					message_id: "20".into(),
+					attachment_id: (id as u64 + 1).to_string(),
+				})
+				.collect(),
+		),
+		..Default::default()
+	};
+	assert!(matches!(
+		too_many.validate(&manifest, &input),
+		Err(Error::Limit)
+	));
+
+	let mut two = manifest.clone();
+	two.actions.push(Action {
+		id: "second".into(),
+		label: "Second".into(),
+		surface: Surface::Attachment,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
+	});
+	assert!(matches!(two.validate(), Err(Error::Invalid)));
+}
+
 #[test]
 fn media_picker_requires_the_grant_and_valid_action_ids() {
 	let mut manifest = test_manifest(vec![Capability::Composer, Capability::MediaPicker]);

@@ -96,6 +96,7 @@ common optional fields above may instead be serialized as `null`.
 | `guild_folders` | `Option<GuildFoldersSnapshot>` / object or absent | Loaded versioned server-folder layout; requires `guild_folders`. | `input.guild_folders.as_ref()` |
 | `action_result` | `Option<ActionResult>` / object or absent | Apply admission result for `tracked_app_action`; requires `action_feedback`. | `input.action_result.as_ref()` |
 | `selected_message_ref` | `Option<SelectedMessageRef>` / object or absent | `channel_id`, `message_id`, `author_id` and, in servers, `guild_id` of the message a `message` action was chosen on. Sent with `selected_message` under the same grant; absent on older hosts and on panel callbacks. Available through `MessageActionInvocation`. Use it to propose actions on that exact message, such as `send_reply`, `set_message_pinned` or `delete_message`. | `input.selected_message_ref.as_ref().map(\|m\| &m.message_id)` |
+| `selected_attachment_ref` | `Option<SelectedAttachmentRef>` / object or absent | Preview. The clicked attachment's `channel_id`, `message_id` and `attachment` object (`id`, `filename`, `size`, optional `content_type`, `spoiler`, optional `url`). Sent only for an `attachment` action; the URL requires `attachment_urls`. Available through `MessageActionInvocation`. | `input.selected_attachment_ref.as_ref().map(\|a\| &a.attachment.id)` |
 | `menu_target` | `Option<MenuTarget>` / object tagged by `kind` or absent | For `user`, `channel`, `server` and `role` actions only, and always present for them: `{"kind":"user","user_id","guild_id"?,"channel_id"?}`, `{"kind":"channel","channel_id","guild_id"?}`, `{"kind":"server","guild_id"}` or `{"kind":"role","guild_id","role_id","user_id"?,"name","color"}`. Role actions appear when a role in a member's profile is right-clicked; `user_id` is that member, and `name` and `color` (`0xRRGGBB`, `0` for none) are what its chip shows. Requires `context_menus`. Other targets carry IDs only; read details through your other grants. Available through `MenuInvocation`. | `match &input.menu_target { Some(MenuTarget::User { user_id, .. }) => …, _ => … }` |
 | `hook` | `Option<Hook>` / string or absent | Preview. `"draft"` on calls to the `draft` action after the draft pauses, together with the current `composer` text; absent on ordinary actions. Requires `composer` and `composer_status`. Available through `HookInvocation`. | `input.hook == Some(Hook::Draft)` |
 | `tick_ms` | `Option<u64>` / integer or absent | Elapsed milliseconds since this plugin was enabled for the session. Present only on preview `tick` calls through `TickInvocation`. | `input.tick_ms` |
@@ -104,6 +105,33 @@ A tick is completion-paced with a 250 ms minimum delay and runs only when the sh
 extension worker is idle. It receives the flattened base invocation plus `tick_ms`;
 granted storage may be read, but values, message/composer context and app snapshots are
 absent. Scheduling pauses after an invocation error until disable/re-enable.
+
+### AttachmentMark and attachment stars
+
+Preview. `attachment_actions` lets one manifest action use `surface: "attachment"`. The host
+draws its star on each loaded attachment and sends `SelectedAttachmentRef` on click. Return
+`attachment_marks` from activation and after each toggle:
+
+```rust
+use serein_extension_sdk::{AttachmentMark, Output};
+
+let marks = vec![AttachmentMark {
+    channel_id: "10".into(),
+    message_id: "20".into(),
+    attachment_id: "30".into(),
+}];
+let output = Output {
+    attachment_marks: Some(marks),
+    ..Default::default()
+};
+```
+
+The wire field is an array of `{channel_id,message_id,attachment_id}` objects. At most 1,000
+unique IDs are accepted. The host paints a marked star gold and keeps it visible without
+invoking the plugin for each rendered attachment. Omission keeps the previous marks; `[]`
+clears them. The star click is a foreground action; a silent result should return no panel.
+Only the separate `attachment_urls` grant adds the signed URL. Attachments in a message that
+also has an embed still get their own star; embed media does not.
 
 ### MediaPicker: native composer picker
 

@@ -108,12 +108,16 @@ pub enum Capability {
 	ComposerStatus,
 	/// Show a bounded native thumbnail picker from a composer action.
 	MediaPicker,
+	/// Add one star action to each attachment and receive the clicked attachment.
+	AttachmentActions,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Surface {
 	Message,
+	/// A star overlay on one image, video, audio or file attachment.
+	Attachment,
 	Composer,
 	Panel,
 	Activation,
