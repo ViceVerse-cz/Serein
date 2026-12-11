@@ -196,7 +196,7 @@ mod user_direct;
 mod user_menu;
 mod verification;
 mod voice;
-use client_core::{Command, MAX_DRAFT_BYTES, NavStep, State};
+use client_core::{Command, MAX_CONTENT, MAX_DRAFT_BYTES, NavStep, State};
 use egui::{RichText, TextEdit};
 use model::{Freshness, Id};
 pub use verification::VerificationUi;
@@ -5907,7 +5907,29 @@ impl MessagingUi {
 		{
 			self.extensions.report_error(error);
 		}
-		self.extensions.media_picker(&ctx, state, &mut self.avatars);
+		if let Some(text) = self.extensions.media_picker(&ctx, state, &mut self.avatars)
+			&& let Some(channel) = state.selected
+		{
+			let draft = state.drafts.entry(channel).or_default();
+			let separator = (!draft.is_empty()
+				&& !draft.chars().last().is_some_and(char::is_whitespace))
+			.then_some(' ');
+			let extra = separator.map_or(0, char::len_utf8) + text.len();
+			if draft.chars().count() + text.chars().count() + usize::from(separator.is_some())
+				<= MAX_CONTENT
+				&& draft.len() + extra <= MAX_DRAFT_BYTES
+			{
+				if let Some(separator) = separator {
+					draft.push(separator);
+				}
+				draft.push_str(&text);
+			} else {
+				self.extensions.notify(
+					design::Level::Warning,
+					crate::i18n::translate("extensions-ui-media-picker-draft-full"),
+				);
+			}
+		}
 		self.keybinds_shortcut(&ctx);
 		self.theme_preview_navigation(ui);
 		let settings_open =

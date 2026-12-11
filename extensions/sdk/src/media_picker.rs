@@ -19,6 +19,8 @@ pub enum MediaPickerKind {
 pub struct MediaPickerItem {
 	/// Opaque plugin key returned unchanged when the item is chosen.
 	pub id: String,
+	/// HTTPS link inserted into the composer by a primary click.
+	pub value: String,
 	pub label: String,
 	#[serde(default, skip_serializing_if = "String::is_empty")]
 	pub subtitle: String,

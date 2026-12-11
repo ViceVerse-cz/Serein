@@ -1135,6 +1135,7 @@ fn media_picker_requires_the_grant_and_valid_action_ids() {
 			items: vec![
 				MediaPickerItem {
 					id: "1. shot.png".into(),
+					value: "https://cdn.discordapp.com/attachments/1/2/shot.png".into(),
 					label: "shot.png".into(),
 					subtitle: "image/png · message 20".into(),
 					kind: MediaPickerKind::Image,
@@ -1142,6 +1143,7 @@ fn media_picker_requires_the_grant_and_valid_action_ids() {
 				},
 				MediaPickerItem {
 					id: "2. clip.mp4".into(),
+					value: "https://cdn.discordapp.com/attachments/1/2/clip.mp4".into(),
 					label: "clip.mp4".into(),
 					subtitle: "video/mp4 · message 20".into(),
 					kind: MediaPickerKind::Video,
@@ -1199,6 +1201,7 @@ fn media_picker_requires_the_grant_and_valid_action_ids() {
 			items: (0..=MAX_MEDIA_PICKER_ITEMS)
 				.map(|index| MediaPickerItem {
 					id: format!("{index}"),
+					value: format!("https://cdn.discordapp.com/attachments/1/{index}/file.bin"),
 					label: format!("item-{index}"),
 					subtitle: String::new(),
 					kind: MediaPickerKind::File,

@@ -1,1 +1,1 @@
-Save attachment and GIF or media links, then open a native composer picker with image, video, audio and file tabs, thumbnails and live search.
+Save attachment and GIF or media links, then open a native composer picker with image, video, audio and file tabs, thumbnails and search. Click adds the link to your draft.

@@ -5529,3 +5529,8 @@ extensions-ui-media-picker-open = Otwórz wiadomość
 extensions-ui-media-picker-remove = Usuń
 extensions-ui-media-picker-close = Zamknij
 extensions-ui-media-picker-truncated = Wyświetlane jest tylko pierwszych 200 zapisanych elementów.
+
+# Native extension media picker insertion
+extensions-ui-media-picker-insert = Dodaj do wiadomości
+extensions-ui-media-picker-hint = Kliknij, aby dodać do wiadomości. Kliknij prawym przyciskiem, aby zobaczyć więcej.
+extensions-ui-media-picker-draft-full = Szkic jest pełny. Link nie został dodany.

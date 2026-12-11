@@ -5486,3 +5486,8 @@ extensions-ui-media-picker-open = Mesajı aç
 extensions-ui-media-picker-remove = Kaldır
 extensions-ui-media-picker-close = Kapat
 extensions-ui-media-picker-truncated = Yalnızca ilk 200 kaydedilmiş öğe gösterilir.
+
+# Native extension media picker insertion
+extensions-ui-media-picker-insert = Mesaja ekle
+extensions-ui-media-picker-hint = Mesaja eklemek için tıklayın. Daha fazlası için sağ tıklayın.
+extensions-ui-media-picker-draft-full = Taslak dolu. Bağlantı eklenmedi.

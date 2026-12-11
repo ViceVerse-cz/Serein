@@ -1976,13 +1976,12 @@ impl ExtensionUi {
 		ctx: &egui::Context,
 		state: &State,
 		avatars: &mut crate::avatars::Avatars,
-	) {
-		let Some(mut picker) = self.media_picker.take() else {
-			return;
-		};
+	) -> Option<String> {
+		let mut picker = self.media_picker.take()?;
 		let colors = design::palette_for(ctx);
 		let mut close = ctx.input(|input| input.key_pressed(egui::Key::Escape));
 		let mut choice: Option<(String, String)> = None;
+		let mut insert: Option<String> = None;
 		let width = 430.0;
 		let height = 380.0;
 		let screen = ctx.content_rect();
@@ -2048,6 +2047,13 @@ impl ExtensionUi {
 									"extensions-ui-media-picker-search",
 								))
 								.desired_width(f32::INFINITY),
+						);
+						ui.label(
+							egui::RichText::new(crate::i18n::translate(
+								"extensions-ui-media-picker-hint",
+							))
+							.small()
+							.color(colors.muted),
 						);
 						let search = picker.search.trim().to_lowercase();
 						let items: Vec<&extensions::MediaPickerItem> = picker
@@ -2127,13 +2133,23 @@ impl ExtensionUi {
 														egui::Sense::click(),
 													);
 													if pick.clicked() {
-														choice = Some((
-															picker.picker.send_action.clone(),
-															item.id.clone(),
-														));
+														insert = Some(item.value.clone());
 														close = true;
 													}
 													pick.context_menu(|ui| {
+														if ui
+															.button(crate::i18n::translate(
+																"extensions-ui-media-picker-send",
+															))
+															.clicked()
+														{
+															choice = Some((
+																picker.picker.send_action.clone(),
+																item.id.clone(),
+															));
+															close = true;
+															ui.close();
+														}
 														if ui
 															.button(crate::i18n::translate(
 																"extensions-ui-media-picker-copy",
@@ -2206,6 +2222,10 @@ impl ExtensionUi {
 		{
 			close = true;
 		}
+		if let Some(value) = insert {
+			self.media_picker = None;
+			return Some(value);
+		}
 		if let Some((action, id)) = choice {
 			let context = ExtensionContext::capture(state, false);
 			self.queue(
@@ -2224,6 +2244,7 @@ impl ExtensionUi {
 		} else if !close {
 			self.media_picker = Some(picker);
 		}
+		None
 	}
 	pub(crate) fn invoke_message(
 		&mut self,

@@ -109,14 +109,17 @@ absent. Scheduling pauses after an invocation error until disable/re-enable.
 
 Preview. `media_picker` is an output field available only from a `composer` action with the
 `media_picker` grant. It opens a non-modal native popover with All/Images/Videos/Audio/Files
-tabs and live search. `MediaPickerItem` carries a plugin-defined `id`, `label`, optional
-`subtitle`, `kind` and an optional Discord CDN image `preview`. The host renders image
-thumbnails through its existing bounded media cache; other kinds show icons. `send_action`,
+tabs and live search. `MediaPickerItem` carries a plugin-defined `id`, a validated HTTPS
+`value`, `label`, optional `subtitle`, `kind` and an optional Discord CDN image `preview`.
+The host renders image thumbnails through its existing bounded media cache; other kinds show
+icons. A primary click appends `value` to the current composer draft without sending.
+Right-click offers Send link, Copy link, Open message and Remove. `send_action`,
 `copy_action` and the optional `open_action`/`remove_action` must name declared `panel`
-actions. Choosing an item invokes that action with `values["media"] = item.id`.
+actions and receive `values["media"] = item.id`; Send and Copy still require Apply.
 
-Bounds: 200 items, 128-byte ids, labels and subtitles, unique ids, and a `preview` only for
-`image` items. A media picker cannot be combined with a panel. No media bytes cross the ABI.
+Bounds: 200 items, 128-byte ids, labels and subtitles, unique ids, a validated HTTPS `value`,
+and a `preview` only for `image` items. A media picker cannot be combined with a panel. No
+media bytes cross the ABI.
 
 ```rust
 use serein_extension_sdk::{MediaPicker, MediaPickerItem, MediaPickerKind, Output};
@@ -125,6 +128,7 @@ let output = Output {
     media_picker: Some(MediaPicker {
         items: vec![MediaPickerItem {
             id: "1. shot.png".into(),
+            value: "https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1".into(),
             label: "shot.png".into(),
             subtitle: "image/png · message 20".into(),
             kind: MediaPickerKind::Image,

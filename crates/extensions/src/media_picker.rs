@@ -16,6 +16,7 @@ pub enum MediaPickerKind {
 #[serde(deny_unknown_fields)]
 pub struct MediaPickerItem {
 	pub id: String,
+	pub value: String,
 	pub label: String,
 	#[serde(default, skip_serializing_if = "String::is_empty")]
 	pub subtitle: String,

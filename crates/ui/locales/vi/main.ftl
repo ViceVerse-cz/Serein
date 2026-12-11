@@ -5561,3 +5561,8 @@ extensions-ui-media-picker-open = Mở tin nhắn
 extensions-ui-media-picker-remove = Xóa
 extensions-ui-media-picker-close = Đóng
 extensions-ui-media-picker-truncated = Chỉ hiển thị 200 mục đã lưu đầu tiên.
+
+# Native extension media picker insertion
+extensions-ui-media-picker-insert = Thêm vào tin nhắn
+extensions-ui-media-picker-hint = Nhấp để thêm vào tin nhắn. Nhấp chuột phải để xem thêm.
+extensions-ui-media-picker-draft-full = Bản nháp đã đầy. Liên kết không được thêm.

@@ -200,10 +200,12 @@ Preview. A composer action may return a bounded `media_picker` instead of a pane
 shows a non-modal popover anchored to the composer button, with All, Images, Videos, Audio
 and Files tabs and live search. Image items draw a thumbnail only from a `preview` URL that
 validates as a Discord CDN image; video, audio and file items use icons. The host downloads
-and decodes thumbnails through the existing bounded media cache, not plugin code. Selecting
-an item invokes one of the declared panel actions with `values["media"]` set to the item id.
-At most 200 items and 128-byte labels, subtitles and ids are accepted. No media bytes enter
-Wasm.
+and decodes thumbnails through the existing bounded media cache, not plugin code. A primary
+click appends the item's validated HTTPS `value` to the current composer draft; it does not
+send. Right-click offers Send link, Copy link, Open message and Remove, which invoke the
+declared panel actions with `values["media"]` set to the item id; Send and Copy still require
+Apply. At most 200 items and 128-byte labels, subtitles and ids are accepted. No media bytes
+enter Wasm.
 
 ### Custom Rich Presence
 

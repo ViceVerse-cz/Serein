@@ -4,7 +4,8 @@ Marks the media in a message and keeps a selectable list. **Favorite message med
 message's extension menu or toolbar star adds or removes that message. **Open saved media**
 in the message menu or plugin settings opens the list panel. The composer bar star opens a
 non-modal native picker with **All / Images / Videos / Audio / Files** tabs, live search and
-image thumbnails. Choose an item to send or copy its link; right-click for copy, open or remove.
+image thumbnails. A primary click adds the link to your message draft without sending it;
+right-click for Send link, Copy link, Open message or Remove. Send and Copy still require Apply.
 
 ## What is saved
 

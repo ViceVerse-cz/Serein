@@ -1593,6 +1593,7 @@ impl Output {
 			let mut ids = BTreeSet::new();
 			for item in &picker.items {
 				if !picker_text(&item.id)
+					|| !crate::valid_https_url(&item.value)
 					|| !picker_text(&item.label)
 					|| item.subtitle.len() > MAX_MEDIA_PICKER_TEXT
 					|| item.subtitle.chars().any(char::is_control)

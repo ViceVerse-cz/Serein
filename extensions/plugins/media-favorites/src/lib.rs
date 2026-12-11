@@ -790,6 +790,9 @@ fn picker_items(saved: &Saved) -> Vec<MediaPickerItem> {
 			if items.len() == MAX_PICKER_ITEMS {
 				return items;
 			}
+			let Some(url) = attachment.url.as_deref() else {
+				continue;
+			};
 			let kind = attachment_kind(&attachment.filename, attachment.content_type.as_deref());
 			let label = clean_label(&attachment.filename, MAX_OPTION_BYTES);
 			items.push(MediaPickerItem {
@@ -798,9 +801,10 @@ fn picker_items(saved: &Saved) -> Vec<MediaPickerItem> {
 					&attachment.filename,
 					attachment.content_type.as_deref(),
 					Some(attachment.size),
-					attachment.url.as_deref(),
+					Some(url),
 					&favorite.message_id,
 				),
+				value: url.to_owned(),
 				label: if label.trim().is_empty() {
 					"Attachment".into()
 				} else {
@@ -812,9 +816,7 @@ fn picker_items(saved: &Saved) -> Vec<MediaPickerItem> {
 					&favorite.message_id,
 				),
 				kind,
-				preview: (kind == MediaPickerKind::Image)
-					.then(|| attachment.url.clone())
-					.flatten(),
+				preview: (kind == MediaPickerKind::Image).then(|| url.to_owned()),
 			});
 		}
 		for link in &favorite.links {
@@ -831,6 +833,7 @@ fn picker_items(saved: &Saved) -> Vec<MediaPickerItem> {
 					Some(&link.url),
 					&favorite.message_id,
 				),
+				value: link.url.clone(),
 				label: link.label.clone(),
 				subtitle: picker_subtitle(None, None, &favorite.message_id),
 				kind,
@@ -1181,6 +1184,10 @@ mod tests {
 		assert_eq!(picker.items.len(), 3);
 		assert_eq!(picker.items[0].kind, MediaPickerKind::Image);
 		assert!(picker.items[0].preview.is_some());
+		assert_eq!(
+			picker.items[0].value,
+			"https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1"
+		);
 		assert_eq!(picker.items[1].kind, MediaPickerKind::Video);
 		assert!(picker.items[1].preview.is_none());
 		assert_eq!(picker.items[2].kind, MediaPickerKind::Image);
