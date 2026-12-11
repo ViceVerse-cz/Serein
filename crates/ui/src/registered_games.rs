@@ -30,6 +30,10 @@ struct Edit {
 	name: String,
 	application: Option<model::Id>,
 	draft: String,
+	/// The editor's widget ID. It stays the same when the edit moves to the game's other row,
+	/// so focus and that frame's keys move with it. Each new edit gets its own, so it never
+	/// inherits the focus loss of the editor it replaced.
+	editor: egui::Id,
 }
 
 /// Rows past this stay reachable through the filter instead of one very long list.
@@ -287,6 +291,7 @@ impl MessagingUi {
 			let response = design::input(
 				ui,
 				egui::TextEdit::singleline(&mut edit.draft)
+					.id(edit.editor)
 					.align(egui::Align2::LEFT_CENTER)
 					.char_limit(games::MAX_NAME)
 					.font(egui::FontId::new(15.0, design::medium_family(ui.ctx()))),
@@ -333,6 +338,8 @@ impl MessagingUi {
 				name: name.to_owned(),
 				application,
 				draft: name.to_owned(),
+				// One click opens at most one edit a pass, so the pass number keeps it unique.
+				editor: egui::Id::unique(("registered-game-rename", ui.ctx().cumulative_pass_nr())),
 			});
 		}
 	}
@@ -698,6 +705,7 @@ mod tests {
 			name: "wezterm-gui".into(),
 			application: None,
 			draft: "wezterm-gui".into(),
+			editor: egui::Id::unique("test-rename"),
 		});
 		let frame = |view: &mut MessagingUi, events| {
 			ctx.run_ui(
@@ -819,7 +827,8 @@ mod tests {
 
 	/// A page where a rename of the running game "Alpha" is open in the Current Game card, and a
 	/// second game "Beta" is listed. The running game then stops, so the card is gone.
-	fn stopped_game_with_open_rename() -> (egui::Context, MessagingUi) {
+	/// `stop_input` arrives in the frame the game stops.
+	fn stopped_game_with_open_rename(stop_input: Vec<egui::Event>) -> (egui::Context, MessagingUi) {
 		let ctx = egui::Context::default();
 		design::apply(&ctx);
 		let mut view = MessagingUi {
@@ -836,27 +845,30 @@ mod tests {
 			name: "Alpha".into(),
 			application: None,
 			draft: "Renamed".into(),
+			editor: egui::Id::unique("test-rename"),
 		});
 		for _ in 0..2 {
 			run_frame(&ctx, &mut view, vec![]);
 		}
 		view.running_game = None;
-		run_frame(&ctx, &mut view, vec![]);
+		run_frame(&ctx, &mut view, stop_input);
 		(ctx, view)
 	}
 
 	/// A rename opened in Current Game has no editor once the game stops, so nothing could save
-	/// or cancel it. It stayed pending.
+	/// or cancel it. It stayed pending. Typing in the frame it moves must reach the moved editor.
 	#[test]
 	fn a_rename_left_open_by_a_stopped_game_is_not_left_pending() {
-		let (_ctx, view) = stopped_game_with_open_rename();
+		let (_ctx, view) = stopped_game_with_open_rename(vec![egui::Event::Text("!".into())]);
+		let edit = view.settings.games.editing.as_ref();
 		assert!(
-			view.settings
-				.games
-				.editing
-				.as_ref()
-				.is_some_and(|edit| edit.slot == Slot::Added && edit.draft == "Renamed"),
-			"the rename of the Current Game card did not move to the Added Games row with its draft",
+			edit.is_some_and(|edit| edit.slot == Slot::Added),
+			"the rename of the Current Game card did not move to the Added Games row",
+		);
+		let draft = &edit.expect("moved edit").draft;
+		assert!(
+			draft.contains('!') && draft.len() == "Renamed!".len(),
+			"the key typed as the game stopped was lost: {draft:?}",
 		);
 	}
 
@@ -864,7 +876,7 @@ mod tests {
 	/// brought the removed game back.
 	#[test]
 	fn a_removed_game_is_not_brought_back_by_a_rename_left_open() {
-		let (ctx, mut view) = stopped_game_with_open_rename();
+		let (ctx, mut view) = stopped_game_with_open_rename(vec![]);
 		view.registered_games.retain(|g| g.executable != "opt/a/a");
 		run_frame(&ctx, &mut view, vec![]);
 		let texts = run_frame(&ctx, &mut view, vec![]);
@@ -901,6 +913,7 @@ mod tests {
 			name: "Old".into(),
 			application: None,
 			draft: "New".into(),
+			editor: egui::Id::unique("test-rename"),
 		});
 		// The Added row shows its editor with "New", so "Old" is only the Current Game label.
 		let texts = run_frame(&ctx, &mut view, vec![]);
