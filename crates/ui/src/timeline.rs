@@ -4863,7 +4863,7 @@ impl TimelineView {
 															block.left() + block.width().min(cap);
 														let close_rect = egui::Rect::from_min_size(
 															egui::pos2(
-																card_right - 28.0,
+																card_right - 20.0,
 																block.top() + 4.0,
 															),
 															egui::vec2(24.0, 24.0),
