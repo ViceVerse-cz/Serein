@@ -146,6 +146,8 @@ pub enum Capability {
 	ChannelDetails,
 	DataEvents,
 	MessageDetails,
+	/// Read loaded attachment links, including signed CDN URLs, without bytes.
+	AttachmentUrls,
 	Relationships,
 	ExternalNavigation,
 	/// Add entries to user, channel, server and role context menus.

@@ -126,7 +126,7 @@ Unknown API versions and invalid packages are rejected before installation.
 
 Each capability is independent and requires user consent. An update requests
 renewed consent; adding a read grant does not grant commands. The SDK currently
-supports 61 capabilities, with at most 64 distinct declarations per manifest.
+supports 62 capabilities, with at most 64 distinct declarations per manifest.
 `external_navigation` and `style.icon_size` are Preview APIs from PR #937, not yet released.
 
 > **Preview SDK — PR #411, not yet released.** `channel_control`,
@@ -156,7 +156,8 @@ supports 61 capabilities, with at most 64 distinct declarations per manifest.
 | `conversation_activity` | Read current typing IDs and a loaded pin page | Selected readable conversation; 8 typing IDs/20 pin IDs/2 KiB; no fetch |
 | `channel_metadata` | Read loaded guild channel topic/category/thread metadata and permission decisions | Fresh readable selected guild channel; unknown remains optional; 6 KiB; no settings fetch |
 | `member_details` | Read loaded guild member nicknames, role labels and matching server profile | Fresh selected member pane; 20 members/32 role IDs each/32 catalog roles; 6 KiB; no fetch |
-| `message_details` | Read loaded message metadata: replies, mentions, attachment labels and reaction counts | Fresh readable selected timeline; at most 20 messages (12 with `timeline`); no text or URLs |
+| `message_details` | Read loaded message metadata: replies, mentions, attachment labels and reaction counts | Fresh readable selected timeline; at most 20 messages (12 with `timeline`); no text; attachment links need `attachment_urls` |
+| `attachment_urls` | Preview: read validated HTTPS attachment links, including signed Discord CDN URLs | With `message_details`; selected readable timeline only; no bytes, embeds or network fetch; signed links may expire |
 | `relationships` | Read loaded friends, requests and restricted-account labels | Connected; at most 100; known flags distinguish unloaded lists; no fetch |
 | `timeline` | Read ordinary loaded messages in the active conversation | Fresh readable timeline, at most 50 (12 with `message_details`); no deleted/ephemeral text |
 | `members` | Read loaded members or DM recipients | Active channel, at most 100; no fetch |
@@ -264,8 +265,9 @@ skips messages larger than 4 KiB and reports partial data. Granting
 the 20-KiB timeline byte budget and shared 10-million-fuel limit. Valid wire-sized
 inputs can still exceed execution fuel. Bounded list responses
 expose `truncated`; voice participant IDs are capped without a completeness flag.
-No snapshot includes tokens, deleted/ephemeral text, attachment bytes/URLs, raw
-voice/video/screen media or the unbounded client state.
+No snapshot includes tokens, deleted/ephemeral text, attachment bytes, raw
+voice/video/screen media or the unbounded client state. Attachment links appear
+only when `attachment_urls` is granted, and no snapshot fetches media.
 An active DM or private channel is eligible when accessible: granting timeline,
 members or presence can expose that conversation's corresponding loaded data.
 
@@ -495,7 +497,7 @@ invocation input/output, panel complexity, queues and plugin storage.
 | Execution fuel | 10,000,000 | Shared by parsing and execution; a valid-sized input can still exhaust it. |
 | Wasm call depth / interpreter stack | 128 calls / 256 KiB | Avoid deep recursion. |
 | Serialized input and output | 256 KiB each | Count UTF-8 and JSON escaping, including nested storage JSON. |
-| Manifest actions / capabilities | 16 / 64 distinct | Only the 58 supported capability names are currently accepted. |
+| Manifest actions / capabilities | 16 / 64 distinct | Only the 62 supported capability names are currently accepted. |
 | Panel | 64 elements / 8 row levels | Includes nested children; text and input values are at most 4 KiB each. |
 | Plugin storage on disk | 1 MiB | Its practical size must also fit the smaller invocation/output budget. |
 | App snapshot | 64 KiB | Individual lists have smaller budgets; see the [data reference](extension-sdk-reference.md#app-data). |

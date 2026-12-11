@@ -329,6 +329,7 @@ fn snapshot() -> AppSnapshot {
 					size: 42,
 					content_type: Some("text/plain".into()),
 					spoiler: false,
+					url: Some("https://cdn.discordapp.com/attachments/1/2/file.txt?ex=1".into()),
 				}],
 				attachments_truncated: false,
 				reactions: Some(vec![ReactionSnapshot {
@@ -482,6 +483,7 @@ fn read_grants() -> Vec<Capability> {
 		Capability::ChannelMetadata,
 		Capability::MemberDetails,
 		Capability::MessageDetails,
+		Capability::AttachmentUrls,
 		Capability::Relationships,
 		Capability::AccountProfile,
 		Capability::GuildDirectory,
@@ -978,6 +980,18 @@ fn message_details_and_relationships_bound_nested_data() {
 		attachment.filename = filename;
 		attachment.content_type = content_type;
 		assert!(matches!(value.validate(&manifest), Err(Error::Limit)));
+	}
+	for url in [
+		"http://example.org/file.txt",
+		"https://user:pass@example.org/file.txt",
+		"https://example.org/file name.txt",
+	] {
+		let mut value = original.clone();
+		value.message_details.as_mut().unwrap().items[0].attachments[0].url = Some(url.into());
+		assert!(
+			matches!(value.validate(&manifest), Err(Error::Invalid)),
+			"{url}"
+		);
 	}
 	let mut value = original.clone();
 	let reactions = value.message_details.as_mut().unwrap().items[0]

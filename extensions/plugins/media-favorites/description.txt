@@ -1,1 +1,1 @@
-Save file attachments from messages and jump back to them later. Favorites persist in Serein's plugin store; media bytes and links are never read.
+Save attachment links and GIF or media links from messages, then send or copy them from a picker. Signed links persist in Serein's plugin store.

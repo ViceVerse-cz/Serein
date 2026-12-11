@@ -2,16 +2,16 @@
  * Media Favorites
  * Copyright (c) 2026 Serein contributors.
  *
- * Stores attachment metadata for messages the user marks. Media bytes and URLs never
- * reach the plugin: Serein exposes only loaded attachment names, sizes and content types.
+ * Saves attachment links and media links from message text. Serein exposes signed
+ * attachment URLs only with the `attachment_urls` grant; media bytes never reach the plugin.
  *
  * This program is free software: you can redistribute it and/or modify it under the
  * terms of the MIT License or the Apache License, Version 2.0, at your option.
  */
 use serde::{Deserialize, Serialize};
 use serein_extension_sdk::{
-	AppOutput, Element, HostEffect, Invocation, MAX_IO_BYTES, MessageActionInvocation,
-	MessageDetailSnapshot, Output, SelectedMessageRef, serde_json,
+	AppAction, AppInvocation, AppOutput, Element, HostEffect, Invocation, MAX_IO_BYTES,
+	MessageActionInvocation, MessageDetailSnapshot, Output, SelectedMessageRef, serde_json,
 };
 use std::collections::BTreeSet;
 
@@ -19,8 +19,10 @@ use std::collections::BTreeSet;
 const MAX_STORAGE_BYTES: usize = 128 * 1024;
 const MAX_FAVORITES: usize = 100;
 const MAX_ATTACHMENTS: usize = 10;
+const MAX_LINKS: usize = 10;
 const MAX_OPTION_BYTES: usize = 128;
-const MAX_PANEL_FAVORITES: usize = 32;
+const MAX_PANEL_ITEMS: usize = 32;
+const MAX_SEND_CHARS: usize = 2_000;
 const CORRUPT: &str = "Saved favorites are invalid or too large. Nothing was changed; the original store was preserved.";
 const STORAGE_LIMIT: &str = "The favorite store is full. Remove a favorite before saving another.";
 
@@ -35,6 +37,8 @@ struct Favorite {
 	channel_id: String,
 	message_id: String,
 	attachments: Vec<Attachment>,
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	links: Vec<Link>,
 	#[serde(default, skip_serializing_if = "is_false")]
 	attachments_truncated: bool,
 }
@@ -45,6 +49,14 @@ struct Attachment {
 	size: u64,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	content_type: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	url: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Link {
+	label: String,
+	url: String,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -60,6 +72,22 @@ fn valid_id(value: &str) -> bool {
 
 fn valid_label(value: &str, max: usize) -> bool {
 	!value.trim().is_empty() && value.len() <= max && !value.chars().any(char::is_control)
+}
+
+fn valid_url(value: &str) -> bool {
+	if value.len() > 2048
+		|| value.chars().any(|character| {
+			character.is_control() || character.is_whitespace() || character == '\\'
+		})
+		|| value.contains("..")
+	{
+		return false;
+	}
+	let Some(rest) = value.strip_prefix("https://") else {
+		return false;
+	};
+	let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+	!authority.is_empty() && !authority.contains('@')
 }
 
 fn clean_label(value: &str, max: usize) -> String {
@@ -94,7 +122,10 @@ impl Saved {
 			if !seen.insert((favorite.channel_id.as_str(), favorite.message_id.as_str())) {
 				return false;
 			}
-			if favorite.attachments.is_empty() || favorite.attachments.len() > MAX_ATTACHMENTS {
+			if favorite.attachments.len() > MAX_ATTACHMENTS || favorite.links.len() > MAX_LINKS {
+				return false;
+			}
+			if favorite.attachments.is_empty() && favorite.links.is_empty() {
 				return false;
 			}
 			for attachment in &favorite.attachments {
@@ -104,6 +135,16 @@ impl Saved {
 				if let Some(content_type) = &attachment.content_type
 					&& !valid_label(content_type, 128)
 				{
+					return false;
+				}
+				if let Some(url) = &attachment.url
+					&& !valid_url(url)
+				{
+					return false;
+				}
+			}
+			for link in &favorite.links {
+				if !valid_label(&link.label, MAX_OPTION_BYTES) || !valid_url(&link.url) {
 					return false;
 				}
 			}
@@ -127,10 +168,18 @@ fn handle(input: MessageActionInvocation) -> AppOutput {
 	let action = input.invocation.invocation.action.clone();
 	match action.as_str() {
 		"toggle" => toggle(input),
-		"open" | "open-selected" | "remove-selected" => {
-			panel_action(action.as_str(), &input.invocation.invocation)
+		"pick" => open_panel(input.invocation.invocation.storage.as_deref()),
+		"open" | "send-selected" | "copy-selected" | "open-selected" | "remove-selected" => {
+			panel_action(action.as_str(), &input.invocation)
 		}
 		_ => AppOutput::default(),
+	}
+}
+
+fn open_panel(storage: Option<&str>) -> AppOutput {
+	match load(storage) {
+		Ok(saved) => app(panel(&saved, "")),
+		Err(message) => app(error(message)),
 	}
 }
 
@@ -153,51 +202,54 @@ fn toggle(input: MessageActionInvocation) -> AppOutput {
 		return save(
 			&previous,
 			saved,
-			"Removed this message's attachments from favorites.",
+			"Removed this message's media from favorites.",
 		);
 	}
-	let Some(message) = message_details(&input, reference) else {
-		return app(error(
-			"The message's attachment details are not loaded. Scroll the conversation to it and try again.",
-		));
-	};
-	let Some(favorite) = favorite_from(message, reference) else {
-		return app(panel(
-			&saved,
-			"This message has no file attachments to save.",
-		));
-	};
+	let message = message_details(&input, reference);
+	let mut attachments = message.map(attachments_from).unwrap_or_default();
+	let attachment_urls: BTreeSet<&str> = attachments
+		.iter()
+		.filter_map(|attachment| attachment.url.as_deref())
+		.collect();
+	let mut links = media_links(invocation.selected_message.as_deref().unwrap_or_default());
+	links.retain(|link| !attachment_urls.contains(link.url.as_str()));
+	if attachments.is_empty() && links.is_empty() {
+		let notice = if message.is_some() {
+			"This message has no attachments or media links to save."
+		} else {
+			"Attachment details are not loaded. Scroll the conversation to this message and try again."
+		};
+		return app(panel(&saved, notice));
+	}
 	if saved.favorites.len() >= MAX_FAVORITES {
 		return app(panel(&saved, STORAGE_LIMIT));
 	}
-	let count = favorite.attachments.len();
-	saved.favorites.insert(0, favorite);
+	let attachments_truncated = message.is_some_and(|message| {
+		message.attachments_truncated || message.attachments.len() > MAX_ATTACHMENTS
+	});
+	if attachments.len() > MAX_ATTACHMENTS {
+		attachments.truncate(MAX_ATTACHMENTS);
+	}
+	let count = attachments.len() + links.len();
+	saved.favorites.insert(
+		0,
+		Favorite {
+			channel_id: reference.channel_id.clone(),
+			message_id: reference.message_id.clone(),
+			attachments,
+			links,
+			attachments_truncated,
+		},
+	);
 	let notice = format!(
-		"Saved {count} attachment{}. Open media favorites from the plugin settings to jump back to this message.",
+		"Saved {count} media item{}. Open saved media from the message menu or plugin settings.",
 		if count == 1 { "" } else { "s" }
 	);
 	save(&previous, saved, &notice)
 }
 
-fn message_details<'a>(
-	input: &'a MessageActionInvocation,
-	reference: &SelectedMessageRef,
-) -> Option<&'a MessageDetailSnapshot> {
-	let details = input.invocation.app.as_ref()?.message_details.as_ref()?;
-	if details.channel_id != reference.channel_id {
-		return None;
-	}
-	details
-		.items
-		.iter()
-		.find(|message| message.id == reference.message_id)
-}
-
-fn favorite_from(
-	message: &MessageDetailSnapshot,
-	reference: &SelectedMessageRef,
-) -> Option<Favorite> {
-	let attachments: Vec<Attachment> = message
+fn attachments_from(message: &MessageDetailSnapshot) -> Vec<Attachment> {
+	message
 		.attachments
 		.iter()
 		.take(MAX_ATTACHMENTS)
@@ -215,62 +267,273 @@ fn favorite_from(
 					.as_deref()
 					.map(|value| clean_label(value, 128))
 					.filter(|value| !value.trim().is_empty()),
+				url: attachment
+					.url
+					.as_deref()
+					.filter(|url| valid_url(url))
+					.map(str::to_owned),
 			}
 		})
-		.collect();
-	if attachments.is_empty() {
+		.collect()
+}
+
+fn message_details<'a>(
+	input: &'a MessageActionInvocation,
+	reference: &SelectedMessageRef,
+) -> Option<&'a MessageDetailSnapshot> {
+	let details = input.invocation.app.as_ref()?.message_details.as_ref()?;
+	if details.channel_id != reference.channel_id {
 		return None;
 	}
-	Some(Favorite {
-		channel_id: reference.channel_id.clone(),
-		message_id: reference.message_id.clone(),
-		attachments,
-		attachments_truncated: message.attachments_truncated
-			|| message.attachments.len() > MAX_ATTACHMENTS,
+	details
+		.items
+		.iter()
+		.find(|message| message.id == reference.message_id)
+}
+
+/// Finds bounded HTTPS media links in the selected message text. A GIF sent from the
+/// native picker is usually a provider link in the text, not an attachment.
+fn media_links(text: &str) -> Vec<Link> {
+	let mut links: Vec<Link> = Vec::new();
+	let mut rest = text;
+	while let Some(start) = rest.find("https://") {
+		let candidate = &rest[start..];
+		let end = candidate
+			.find(|character: char| {
+				character.is_whitespace()
+					|| matches!(character, '<' | '>' | '"' | '\'' | ')' | ']' | '|')
+			})
+			.unwrap_or(candidate.len());
+		let url = candidate[..end].trim_end_matches(['.', ',', ';', ':', '!', '?']);
+		if valid_url(url) && media_link(url) && !links.iter().any(|link| link.url == url) {
+			links.push(Link {
+				label: link_label(url),
+				url: url.into(),
+			});
+			if links.len() == MAX_LINKS {
+				break;
+			}
+		}
+		rest = &candidate[end..];
+	}
+	links
+}
+
+fn media_link(url: &str) -> bool {
+	let lower = url.to_ascii_lowercase();
+	let path = lower.split('?').next().unwrap_or(&lower);
+	if [
+		".gif", ".png", ".jpg", ".jpeg", ".webp", ".avif", ".mp4", ".webm", ".mov", ".mp3", ".wav",
+		".ogg", ".opus", ".m4a", ".aac", ".flac",
+	]
+	.iter()
+	.any(|extension| path.ends_with(extension))
+	{
+		return true;
+	}
+	let host = lower
+		.split_once("://")
+		.map_or(lower.as_str(), |(_, rest)| rest)
+		.split(['/', '?', '#'])
+		.next()
+		.unwrap_or_default();
+	[
+		"tenor.com",
+		"giphy.com",
+		"klipy.com",
+		"cdn.discordapp.com",
+		"media.discordapp.net",
+		"images-ext-1.discordapp.net",
+		"images-ext-2.discordapp.net",
+	]
+	.iter()
+	.any(|known| {
+		host == *known
+			|| host
+				.strip_suffix(known)
+				.is_some_and(|prefix| prefix.ends_with('.'))
 	})
 }
 
-fn panel_action(action: &str, input: &Invocation) -> AppOutput {
-	let mut saved = match load(input.storage.as_deref()) {
+fn link_label(url: &str) -> String {
+	let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+	let host = rest.split(['/', '?', '#']).next().unwrap_or("link");
+	let file = rest
+		.split('?')
+		.next()
+		.unwrap_or(rest)
+		.rsplit('/')
+		.next()
+		.unwrap_or_default();
+	let file = if file.is_empty() || file == host {
+		"link"
+	} else {
+		file
+	};
+	let label = clean_label(&format!("{host}/{file}"), MAX_OPTION_BYTES);
+	if label.is_empty() {
+		"link".into()
+	} else {
+		label
+	}
+}
+
+fn panel_action(action: &str, input: &AppInvocation) -> AppOutput {
+	let mut saved = match load(input.invocation.storage.as_deref()) {
 		Ok(saved) => saved,
 		Err(message) => return app(error(message)),
 	};
 	match action {
 		"open" => app(panel(&saved, "")),
-		"open-selected" => {
-			let Some(index) = selected_index(input, &saved) else {
-				return app(panel(&saved, "No saved favorite is selected."));
+		"send-selected" => {
+			let Some(selected) = selected(&saved, &input.invocation) else {
+				return app(panel(&saved, "No saved media is selected."));
 			};
-			let favorite = &saved.favorites[index];
+			let Some(url) = selected.url else {
+				return app(panel(
+					&saved,
+					"This saved item has no link. Open the original message instead.",
+				));
+			};
+			let Some(channel_id) = current_channel(input) else {
+				return app(panel(
+					&saved,
+					"Open a conversation before sending a saved link.",
+				));
+			};
+			if url.chars().count() > MAX_SEND_CHARS {
+				return app(panel(&saved, "This link is too long to send as a message."));
+			}
 			AppOutput {
-				output: panel(&saved, "The selected message opens after Apply."),
+				output: panel(
+					&saved,
+					"Review the link and destination, then Apply to send it.",
+				),
+				effects: vec![HostEffect::AppAction {
+					action: AppAction::SendMessage {
+						channel_id,
+						content: url.into(),
+					},
+				}],
+			}
+		}
+		"copy-selected" => {
+			let Some(selected) = selected(&saved, &input.invocation) else {
+				return app(panel(&saved, "No saved media is selected."));
+			};
+			let Some(url) = selected.url else {
+				return app(panel(
+					&saved,
+					"This saved item has no link. Open the original message instead.",
+				));
+			};
+			AppOutput {
+				output: panel(
+					&saved,
+					"The selected link replaces the clipboard after Apply.",
+				),
+				effects: vec![HostEffect::CopyText { text: url.into() }],
+			}
+		}
+		"open-selected" => {
+			let Some(selected) = selected(&saved, &input.invocation) else {
+				return app(panel(&saved, "No saved media is selected."));
+			};
+			AppOutput {
+				output: panel(&saved, "The original message opens after Apply."),
 				effects: vec![HostEffect::JumpToMessage {
-					channel_id: favorite.channel_id.clone(),
-					message_id: favorite.message_id.clone(),
+					channel_id: selected.favorite.channel_id.clone(),
+					message_id: selected.favorite.message_id.clone(),
 				}],
 			}
 		}
 		"remove-selected" => {
-			let Some(index) = selected_index(input, &saved) else {
-				return app(panel(&saved, "No saved favorite is selected."));
+			let Some(selected) = selected(&saved, &input.invocation) else {
+				return app(panel(&saved, "No saved media is selected."));
 			};
+			let favorite_index = selected.favorite_index;
+			let media_index = selected.media_index;
+			let link = selected.link;
 			let previous = saved.clone();
-			saved.favorites.remove(index);
-			save(&previous, saved, "Removed the selected favorite.")
+			if link {
+				saved.favorites[favorite_index].links.remove(media_index);
+			} else {
+				saved.favorites[favorite_index]
+					.attachments
+					.remove(media_index);
+			}
+			if saved.favorites[favorite_index].attachments.is_empty()
+				&& saved.favorites[favorite_index].links.is_empty()
+			{
+				saved.favorites.remove(favorite_index);
+			}
+			save(&previous, saved, "Removed the selected media item.")
 		}
 		_ => AppOutput::default(),
 	}
 }
 
-fn selected_index(input: &Invocation, saved: &Saved) -> Option<usize> {
-	let index = selection_index(input.value("favorite")?)?;
-	(index < saved.favorites.len() && index < MAX_PANEL_FAVORITES).then_some(index)
+struct Selected<'a> {
+	favorite_index: usize,
+	media_index: usize,
+	link: bool,
+	favorite: &'a Favorite,
+	url: Option<&'a str>,
+}
+
+fn selected<'a>(saved: &'a Saved, input: &Invocation) -> Option<Selected<'a>> {
+	let target = selection_index(input.value("media")?)?;
+	let mut index = 0;
+	for (favorite_index, favorite) in saved.favorites.iter().enumerate() {
+		for (media_index, attachment) in favorite.attachments.iter().enumerate() {
+			if index == target {
+				return Some(Selected {
+					favorite_index,
+					media_index,
+					link: false,
+					favorite,
+					url: attachment.url.as_deref(),
+				});
+			}
+			index += 1;
+			if index >= MAX_PANEL_ITEMS {
+				return None;
+			}
+		}
+		for (media_index, link) in favorite.links.iter().enumerate() {
+			if index == target {
+				return Some(Selected {
+					favorite_index,
+					media_index,
+					link: true,
+					favorite,
+					url: Some(&link.url),
+				});
+			}
+			index += 1;
+			if index >= MAX_PANEL_ITEMS {
+				return None;
+			}
+		}
+	}
+	None
 }
 
 /// Options start with their one-based position, so the prefix survives truncation.
 fn selection_index(value: &str) -> Option<usize> {
 	let (prefix, _) = value.split_once('.')?;
 	prefix.trim().parse::<usize>().ok()?.checked_sub(1)
+}
+
+fn current_channel(input: &AppInvocation) -> Option<String> {
+	input
+		.app
+		.as_ref()?
+		.context
+		.as_ref()?
+		.channel
+		.as_ref()
+		.map(|channel| channel.id.clone())
 }
 
 fn save(previous: &Saved, next: Saved, notice: &str) -> AppOutput {
@@ -305,7 +568,7 @@ fn panel(saved: &Saved, notice: &str) -> Output {
 			text: "Media Favorites".into(),
 		},
 		Element::Text {
-			text: "Saves file attachments by name and message ID in Serein's persistent plugin store. The store survives restarts and is cleared when the plugin is disabled or the account logs out. Media bytes and links are never read by the plugin.".into(),
+			text: "Saves attachment links and media links from message text in Serein's persistent plugin store. The store survives restarts and is cleared when the plugin is disabled or the account logs out. Media bytes are never read. Attachment links may be signed and can expire.".into(),
 		},
 	];
 	if !notice.is_empty() {
@@ -313,48 +576,64 @@ fn panel(saved: &Saved, notice: &str) -> Output {
 			text: notice.into(),
 		});
 	}
-	if saved.favorites.is_empty() {
+	let total: usize = saved
+		.favorites
+		.iter()
+		.map(|favorite| favorite.attachments.len() + favorite.links.len())
+		.sum();
+	if total == 0 {
 		elements.push(Element::Text {
-			text: "No saved media yet. Right-click a message with file attachments and choose Favorite message attachments.".into(),
+			text: "No saved media yet. Right-click a message with file attachments or media links and choose Favorite message media.".into(),
 		});
 	} else {
 		elements.push(Element::Text {
 			text: format!(
-				"{} saved message{}.",
+				"{total} saved item{} in {} message{}.",
+				if total == 1 { "" } else { "s" },
 				saved.favorites.len(),
 				if saved.favorites.len() == 1 { "" } else { "s" }
 			),
 		});
-		let options: Vec<String> = saved
-			.favorites
-			.iter()
-			.take(MAX_PANEL_FAVORITES)
-			.enumerate()
-			.map(|(index, favorite)| favorite_option(index, favorite))
-			.collect();
+		let options = media_options(saved);
 		elements.push(Element::Select {
-			id: "favorite".into(),
+			id: "media".into(),
 			label: "Saved media".into(),
 			value: options.first().cloned().unwrap_or_default(),
 			options,
 		});
 		elements.push(Element::Row {
 			children: vec![
-				button("open-selected", "Open selected message"),
-				button("remove-selected", "Remove selected"),
+				button("send-selected", "Send link"),
+				button("copy-selected", "Copy link"),
 			],
 		});
-		if saved.favorites.len() > MAX_PANEL_FAVORITES {
+		elements.push(Element::Row {
+			children: vec![
+				button("open-selected", "Open message"),
+				button("remove-selected", "Remove"),
+			],
+		});
+		if saved
+			.favorites
+			.iter()
+			.any(|favorite| favorite.attachments_truncated)
+		{
+			elements.push(Element::Text {
+				text: "Some messages had more than 10 attachments; only the first 10 were saved."
+					.into(),
+			});
+		}
+		if total > MAX_PANEL_ITEMS {
 			elements.push(Element::Text {
 				text: format!(
-					"Only the newest {MAX_PANEL_FAVORITES} favorites are listed. Remove one to reach older entries."
+					"Only the newest {MAX_PANEL_ITEMS} items are listed. Remove one to reach older entries."
 				),
 			});
 		}
 	}
 	elements.push(Element::Separator);
 	elements.push(Element::Text {
-		text: "Links, embeds and media bytes are not available to extensions, so only file attachments can be saved.".into(),
+		text: "Only attachment links and media links in message text are saved. Media bytes, embeds and the native GIF picker are not available to extensions.".into(),
 	});
 	Output {
 		panel: elements,
@@ -362,34 +641,60 @@ fn panel(saved: &Saved, notice: &str) -> Output {
 	}
 }
 
-fn favorite_option(index: usize, favorite: &Favorite) -> String {
-	let first = favorite
-		.attachments
-		.first()
-		.map_or("Attachment", |attachment| attachment.filename.as_str());
-	let extra = favorite.attachments.len().saturating_sub(1);
-	let more = match extra {
-		0 => String::new(),
-		1 => " +1 file".into(),
-		count => format!(" +{count} files"),
-	};
-	let mut option = format!("{}. {first}{more}", index + 1);
-	if favorite.attachments.len() == 1
-		&& let Some(content_type) = favorite.attachments[0].content_type.as_deref()
-	{
+fn media_options(saved: &Saved) -> Vec<String> {
+	let mut options = Vec::new();
+	for favorite in &saved.favorites {
+		for attachment in &favorite.attachments {
+			if options.len() == MAX_PANEL_ITEMS {
+				return options;
+			}
+			options.push(media_option(
+				options.len(),
+				&attachment.filename,
+				attachment.content_type.as_deref(),
+				Some(attachment.size),
+				attachment.url.as_deref(),
+				&favorite.message_id,
+			));
+		}
+		for link in &favorite.links {
+			if options.len() == MAX_PANEL_ITEMS {
+				return options;
+			}
+			options.push(media_option(
+				options.len(),
+				&link.label,
+				None,
+				None,
+				Some(&link.url),
+				&favorite.message_id,
+			));
+		}
+	}
+	options
+}
+
+fn media_option(
+	index: usize,
+	label: &str,
+	content_type: Option<&str>,
+	size: Option<u64>,
+	url: Option<&str>,
+	message_id: &str,
+) -> String {
+	let mut option = format!("{}. {label}", index + 1);
+	if let Some(content_type) = content_type {
 		option.push_str(" · ");
 		option.push_str(content_type);
 	}
-	let total = favorite
-		.attachments
-		.iter()
-		.fold(0_u64, |total, attachment| {
-			total.saturating_add(attachment.size)
-		});
-	option.push_str(" · ");
-	option.push_str(&human_size(total));
-	if favorite.attachments_truncated {
-		option.push_str(" (first 10)");
+	if let Some(size) = size {
+		option.push_str(" · ");
+		option.push_str(&human_size(size));
+	}
+	option.push_str(" · message ");
+	option.push_str(message_id);
+	if url.is_none() {
+		option.push_str(" · no link");
 	}
 	bounded_option(option)
 }
@@ -453,9 +758,14 @@ mod tests {
 		serde_json::from_slice(&bytes).unwrap()
 	}
 
-	fn toggle_input(storage: Option<&str>, attachments: serde_json::Value) -> serde_json::Value {
+	fn toggle_input(
+		storage: Option<&str>,
+		attachments: serde_json::Value,
+		selected_message: &str,
+	) -> serde_json::Value {
 		serde_json::json!({
 			"action": "toggle",
+			"selected_message": selected_message,
 			"selected_message_ref": {
 				"channel_id": "10", "message_id": "20", "author_id": "30", "guild_id": "40"
 			},
@@ -483,11 +793,13 @@ mod tests {
 		serde_json::json!([
 			{
 				"id": "1", "filename": "shot.png", "size": 2048,
-				"content_type": "image/png", "spoiler": false
+				"content_type": "image/png", "spoiler": false,
+				"url": "https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1"
 			},
 			{
 				"id": "2", "filename": "clip.mp4", "size": 4096,
-				"content_type": "video/mp4", "spoiler": false
+				"content_type": "video/mp4", "spoiler": false,
+				"url": "https://cdn.discordapp.com/attachments/1/2/clip.mp4?ex=1"
 			}
 		])
 	}
@@ -504,36 +816,58 @@ mod tests {
 			.unwrap()
 	}
 
+	fn stored(output: &AppOutput) -> Saved {
+		serde_json::from_str(output.output.storage.as_deref().unwrap()).unwrap()
+	}
+
 	#[test]
-	fn toggle_saves_attachment_metadata_that_survives_a_reload() {
-		let saved = run(toggle_input(None, attachments()));
+	fn toggle_saves_attachment_urls_and_media_links_that_survive_a_reload() {
+		let saved = run(toggle_input(
+			None,
+			attachments(),
+			"Look https://tenor.com/view/cat-123 and https://example.com/article",
+		));
 		assert!(saved.effects.is_empty());
 		assert!(saved.output.panel.iter().any(|element| matches!(
 			element,
-			Element::Text { text } if text.contains("Saved 2 attachments")
+			Element::Text { text } if text.contains("Saved 3 media items")
 		)));
-		let storage = saved.output.storage.clone().unwrap();
-		let store: Saved = serde_json::from_str(&storage).unwrap();
+		let store = stored(&saved);
 		assert_eq!(store.favorites.len(), 1);
-		assert_eq!(store.favorites[0].channel_id, "10");
-		assert_eq!(store.favorites[0].message_id, "20");
 		assert_eq!(store.favorites[0].attachments.len(), 2);
-		assert_eq!(store.favorites[0].attachments[0].filename, "shot.png");
+		assert_eq!(store.favorites[0].links.len(), 1);
+		assert_eq!(
+			store.favorites[0].links[0].url,
+			"https://tenor.com/view/cat-123"
+		);
+		assert_eq!(
+			store.favorites[0].attachments[0].url.as_deref(),
+			Some("https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1")
+		);
 
-		let opened = run(serde_json::json!({"action": "open", "storage": storage}));
-		assert!(opened.output.storage.is_none());
-		assert!(opened.effects.is_empty());
-		assert!(selected_option(&opened).starts_with("1. shot.png +1 file"));
+		let opened = run(serde_json::json!({
+			"action": "open",
+			"storage": saved.output.storage
+		}));
+		let options = opened
+			.output
+			.panel
+			.iter()
+			.find_map(|element| match element {
+				Element::Select { options, .. } => Some(options.clone()),
+				_ => None,
+			})
+			.unwrap();
+		assert_eq!(options.len(), 3);
+		assert!(selected_option(&opened).starts_with("1. shot.png"));
 	}
 
 	#[test]
 	fn toggling_the_same_message_removes_it_again() {
-		let saved = run(toggle_input(None, attachments()));
+		let saved = run(toggle_input(None, attachments(), ""));
 		let storage = saved.output.storage.unwrap();
-		let removed = run(toggle_input(Some(&storage), serde_json::json!([])));
-		let store: Saved =
-			serde_json::from_str(removed.output.storage.as_deref().unwrap()).unwrap();
-		assert!(store.favorites.is_empty());
+		let removed = run(toggle_input(Some(&storage), serde_json::json!([]), ""));
+		assert!(stored(&removed).favorites.is_empty());
 		assert!(removed.output.panel.iter().any(|element| matches!(
 			element,
 			Element::Text { text } if text.contains("Removed this message")
@@ -541,17 +875,37 @@ mod tests {
 	}
 
 	#[test]
-	fn messages_without_attachments_are_not_saved() {
-		let output = run(toggle_input(None, serde_json::json!([])));
+	fn link_only_gif_messages_are_saved() {
+		let output = run(toggle_input(
+			None,
+			serde_json::json!([]),
+			"https://tenor.com/view/cat-123",
+		));
+		let store = stored(&output);
+		assert_eq!(store.favorites.len(), 1);
+		assert!(store.favorites[0].attachments.is_empty());
+		assert_eq!(
+			store.favorites[0].links[0].url,
+			"https://tenor.com/view/cat-123"
+		);
+	}
+
+	#[test]
+	fn messages_without_media_or_media_links_are_not_saved() {
+		let output = run(toggle_input(
+			None,
+			serde_json::json!([]),
+			"Read https://example.com/article",
+		));
 		assert!(output.output.storage.is_none());
 		assert!(output.output.panel.iter().any(|element| matches!(
 			element,
-			Element::Text { text } if text.contains("no file attachments")
+			Element::Text { text } if text.contains("no attachments or media links")
 		)));
 	}
 
 	#[test]
-	fn corrupt_or_oversized_storage_is_preserved() {
+	fn corrupt_oversized_or_unsafe_storage_is_preserved() {
 		for storage in [
 			"{invalid".to_owned(),
 			"x".repeat(MAX_STORAGE_BYTES + 1),
@@ -559,14 +913,26 @@ mod tests {
 				"favorites": [{
 					"channel_id": "10",
 					"message_id": "20",
-					"attachments": (0..=MAX_ATTACHMENTS).map(|index| serde_json::json!({
-						"filename": format!("file-{index}.bin"), "size": 1
-					})).collect::<Vec<_>>()
+					"attachments": [{
+						"filename": "file.bin", "size": 1,
+						"url": "http://example.org/file.bin"
+					}]
+				}]
+			})
+			.to_string(),
+			serde_json::json!({
+				"favorites": [{
+					"channel_id": "10",
+					"message_id": "20",
+					"attachments": [{
+						"filename": "file.bin", "size": 1,
+						"url": "https://"
+					}]
 				}]
 			})
 			.to_string(),
 		] {
-			let output = run(toggle_input(Some(&storage), attachments()));
+			let output = run(toggle_input(Some(&storage), attachments(), ""));
 			assert!(output.output.storage.is_none(), "{storage}");
 			assert!(output.output.panel.iter().any(|element| matches!(
 				element,
@@ -576,16 +942,54 @@ mod tests {
 	}
 
 	#[test]
-	fn opening_and_removing_the_selected_favorite_uses_its_ids() {
-		let saved = run(toggle_input(None, attachments()));
+	fn selected_media_can_be_sent_copied_jumped_to_and_removed() {
+		let saved = run(toggle_input(
+			None,
+			serde_json::json!([]),
+			"https://tenor.com/view/cat-123",
+		));
 		let storage = saved.output.storage.unwrap();
 		let opened = run(serde_json::json!({"action": "open", "storage": storage}));
 		let option = selected_option(&opened);
+		let app = serde_json::json!({
+			"context": {
+				"connected": true,
+				"channel": {"id": "10", "name": "demo", "kind": 0}
+			}
+		});
+
+		let sent = run(serde_json::json!({
+			"action": "send-selected",
+			"storage": storage,
+			"values": {"media": option},
+			"app": app
+		}));
+		assert_eq!(
+			sent.effects,
+			vec![HostEffect::AppAction {
+				action: AppAction::SendMessage {
+					channel_id: "10".into(),
+					content: "https://tenor.com/view/cat-123".into()
+				}
+			}]
+		);
+
+		let copied = run(serde_json::json!({
+			"action": "copy-selected",
+			"storage": storage,
+			"values": {"media": option}
+		}));
+		assert_eq!(
+			copied.effects,
+			vec![HostEffect::CopyText {
+				text: "https://tenor.com/view/cat-123".into()
+			}]
+		);
 
 		let jumped = run(serde_json::json!({
 			"action": "open-selected",
 			"storage": storage,
-			"values": {"favorite": option}
+			"values": {"media": option}
 		}));
 		assert_eq!(
 			jumped.effects,
@@ -598,10 +1002,8 @@ mod tests {
 		let removed = run(serde_json::json!({
 			"action": "remove-selected",
 			"storage": storage,
-			"values": {"favorite": option}
+			"values": {"media": option}
 		}));
-		let store: Saved =
-			serde_json::from_str(removed.output.storage.as_deref().unwrap()).unwrap();
-		assert!(store.favorites.is_empty());
+		assert!(stored(&removed).favorites.is_empty());
 	}
 }

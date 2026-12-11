@@ -7,7 +7,9 @@ The host renders validated descriptions and requires Apply for composer changes;
 plugins cannot dispatch arbitrary Discord commands. Optional app snapshots have
 separate grants for account/conversation context, channel directory, ordinary loaded
 timeline rows, members, presence, voice state, read state and local reading settings.
-The host exposes bounded data only, never credentials or raw media. Typed navigation,
+The host exposes bounded data only, never credentials or raw media bytes. Attachment
+links require the separate `attachment_urls` grant and remain signed, expiring URLs.
+Typed navigation,
 clipboard, notice, existing-call and reading-setting proposals require explicit user
 confirmation and revalidation in the ordinary host control path. Background handlers
 cannot emit proposals. Permission/account changes invalidate copied app context;
@@ -17,7 +19,8 @@ redirect checks and expected hashes/lengths. Consent binds the reviewed flag and
 exact artifact hash, so a cancelled local import cannot substitute for a catalog
 release. Catalog review and hashes do not eliminate host/runtime vulnerabilities
 or protect against a compromised catalog maintainer. Local extension data is
-unencrypted; same-user filesystem tampering is outside the Wasm sandbox.
+unencrypted and can hold signed attachment links when `attachment_urls` is granted;
+same-user filesystem tampering is outside the Wasm sandbox.
 
 Protect session credentials, private messages, draft integrity, account isolation and platform permissions. Trust Discord as the service endpoint, but validate transport origins, lengths and response shapes. Server authorization is authoritative.
 

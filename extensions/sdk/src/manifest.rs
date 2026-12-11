@@ -89,6 +89,8 @@ pub enum Capability {
 	ChannelDetails,
 	DataEvents,
 	MessageDetails,
+	/// Read loaded attachment links, including signed CDN URLs, without bytes.
+	AttachmentUrls,
 	Relationships,
 	ExternalNavigation,
 	ContextMenus,

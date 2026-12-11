@@ -133,7 +133,7 @@ pub(crate) fn push<T: serde::Serialize>(
 	true
 }
 
-fn message_detail(message: &model::Message) -> MessageDetailSnapshot {
+fn message_detail(message: &model::Message, include_urls: bool) -> MessageDetailSnapshot {
 	let mut detail = MessageDetailSnapshot {
 		id: message.id.0.to_string(),
 		kind: message.kind,
@@ -198,6 +198,11 @@ fn message_detail(message: &model::Message) -> MessageDetailSnapshot {
 				size: attachment.size,
 				content_type,
 				spoiler: attachment.spoiler,
+				url: include_urls
+					.then_some(attachment.media.url.as_deref())
+					.flatten()
+					.filter(|url| model::valid_discord_media_url(url))
+					.map(str::to_owned),
 			},
 			&mut budget,
 			MAX_MESSAGE_ATTACHMENTS,
@@ -799,7 +804,7 @@ pub fn snapshot(
 		}) {
 			if !push(
 				&mut group.items,
-				message_detail(message),
+				message_detail(message, granted(Capability::AttachmentUrls)),
 				&mut budget,
 				if granted(Capability::Timeline) {
 					PAIRED_MESSAGE_ROWS
@@ -1890,7 +1895,7 @@ mod tests {
 				})
 				.collect(),
 		);
-		let detail = message_detail(&message);
+		let detail = message_detail(&message, false);
 		assert_eq!(detail.mention_ids.len(), MAX_MESSAGE_MENTIONS);
 		assert!(detail.mentions_truncated && detail.reactions_truncated);
 		assert!(detail.reactions.as_ref().unwrap().len() <= MAX_MESSAGE_REACTIONS);
@@ -1902,7 +1907,7 @@ mod tests {
 		malformed.attachments[0].filename = "\n\t".into();
 		malformed.attachments[0].content_type = Some("\n".into());
 		malformed.attachments.push(malformed.attachments[0].clone());
-		let sanitized = message_detail(&malformed);
+		let sanitized = message_detail(&malformed, false);
 		assert_eq!(sanitized.attachments.len(), 1);
 		assert_eq!(sanitized.attachments[0].filename, "Attachment");
 		assert!(sanitized.attachments[0].content_type.is_none() && sanitized.attachments_truncated);
@@ -2004,6 +2009,56 @@ mod tests {
 		let disconnected = snapshot(&state, &messaging, &caps, None).unwrap();
 		assert!(disconnected.message_details.is_none() && disconnected.relationships.is_none());
 	}
+	#[test]
+	fn attachment_urls_require_the_grant_and_a_discord_media_host() {
+		let mut message = test_support::message(9000, Id(20));
+		message.attachments = vec![model::Attachment {
+			id: Id(70),
+			filename: "shot.png".into(),
+			description: None,
+			content_type: Some("image/png".into()),
+			size: 123,
+			media: model::EmbedMedia {
+				url: Some("https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1".into()),
+				..Default::default()
+			},
+			spoiler: false,
+			duration_ms: None,
+			waveform: vec![],
+		}];
+		let hidden = message_detail(&message, false);
+		assert!(hidden.attachments[0].url.is_none());
+		let exposed = message_detail(&message, true);
+		assert_eq!(
+			exposed.attachments[0].url.as_deref(),
+			Some("https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1")
+		);
+		let snapshot = AppSnapshot {
+			message_details: Some(MessageDetailsSnapshot {
+				channel_id: "20".into(),
+				items: vec![exposed],
+				truncated: false,
+			}),
+			..Default::default()
+		};
+		assert!(
+			snapshot
+				.validate(&manifest(vec![Capability::MessageDetails]))
+				.is_err()
+		);
+		assert!(
+			snapshot
+				.validate(&manifest(vec![
+					Capability::MessageDetails,
+					Capability::AttachmentUrls
+				]))
+				.is_ok()
+		);
+		let mut foreign = message;
+		foreign.attachments[0].media.url = Some("https://example.org/shot.png".into());
+		assert!(message_detail(&foreign, true).attachments[0].url.is_none());
+	}
+
 	#[test]
 	fn extension_app_new_data_requires_grants_and_stays_bounded_and_current() {
 		let mut state = test_support::demo_state();

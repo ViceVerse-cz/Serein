@@ -66,6 +66,7 @@ impl HostInfo {
 				Capability::ChannelDetails,
 				Capability::DataEvents,
 				Capability::MessageDetails,
+				Capability::AttachmentUrls,
 				Capability::Relationships,
 				Capability::ExternalNavigation,
 				Capability::ContextMenus,

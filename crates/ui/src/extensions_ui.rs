@@ -5134,6 +5134,9 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::MessageDetails => {
 			"Read loaded message replies, mentions, attachment metadata and reactions"
 		}
+		Capability::AttachmentUrls => {
+			"Read loaded attachment links, including signed CDN URLs, without bytes"
+		}
 		Capability::Relationships => "Read my loaded friends, requests, blocked and ignored users",
 		Capability::Timeline => "Read loaded messages in the active conversation",
 		Capability::Members => "Read loaded members of the active conversation",

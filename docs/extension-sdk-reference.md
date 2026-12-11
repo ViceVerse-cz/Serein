@@ -462,7 +462,7 @@ For the examples below, `app` is a borrowed `AppSnapshot`. Each field is an
 | `conversation_activity` | [`Option<ConversationActivitySnapshot>`](extension-sdk-reference.md#conversationactivitysnapshot-loaded-pins-and-typing-indicators) | `conversation_activity`; fresh readable selected conversation; loaded pins and current typing IDs only. | `app.conversation_activity.as_ref()` |
 | `channel_metadata` | [`Option<ChannelMetadataSnapshot>`](extension-sdk-reference.md#channelmetadatasnapshot-loaded-channel-settings-threads-and-permissions) | `channel_metadata`; connected, fresh, viewable and readable selected guild channel; optional settings/post fields may remain unknown. | `app.channel_metadata.as_ref()` |
 | `member_details` | [`Option<MemberDetailsSnapshot>`](extension-sdk-reference.md#memberdetailssnapshot-loaded-guild-members-and-role-labels) | `member_details`; connected, fresh readable selected guild channel with a matching fresh loaded member pane. | `app.member_details.as_ref()` |
-| `message_details` | [`Option<MessageDetailsSnapshot>`](extension-sdk-reference.md#messagedetailssnapshot-loaded-replies-mentions-attachments-and-reactions) | `message_details`; connected, fresh, readable selected timeline, without message text. | `app.message_details.as_ref()` |
+| `message_details` | [`Option<MessageDetailsSnapshot>`](extension-sdk-reference.md#messagedetailssnapshot-loaded-replies-mentions-attachments-and-reactions) | `message_details`; connected, fresh, readable selected timeline, without message text. Attachment links appear only with `attachment_urls`. | `app.message_details.as_ref()` |
 | `relationships` | [`Option<RelationshipsSnapshot>`](extension-sdk-reference.md#relationshipssnapshot-loaded-account-relationships) | `relationships`; connected, already-loaded friend/request/restricted lists. | `app.relationships.as_ref()` |
 | `account_profile` | [`Option<AccountProfileSnapshot>`](extension-sdk-reference.md#accountprofilesnapshot-the-current-accounts-loaded-profile) | `account_profile`; connected current account, with optional already-loaded own profile. | `app.account_profile.as_ref()` |
 | `guilds` | [`Option<GuildDirectorySnapshot>`](extension-sdk-reference.md#guilddirectorysnapshot-loaded-joined-servers) | `guild_directory`; connected, already-loaded joined servers. | `app.guilds.as_ref().map(\|group\| group.items.len())` |
@@ -957,8 +957,9 @@ loaded and partial states without contacting Discord.
 
 Requires `message_details`, independently of `timeline`. The group is absent
 without a connected, accessible selected text conversation and fresh readable
-history. It copies only loaded nondeleted, nonephemeral rows; no text, embeds,
-attachment URLs/bytes or network fetch is included. Its window need not match
+history. It copies only loaded nondeleted, nonephemeral rows; no text, embeds or
+attachment bytes are included, and no network fetch occurs. Preview: attachment
+URLs are included only with the separate `attachment_urls` grant. Its window need not match
 `timeline`, since the two groups have different item and byte limits. Nested
 mentions, attachments and reactions share a 4-KiB per-message budget, including
 item overhead, so their individual limits may be reached earlier.
@@ -977,7 +978,7 @@ item overhead, so their individual limits may be reached earlier.
 | `mention_ids` | `Vec<String>` / array of strings | Up to 32 explicitly mentioned user IDs; not role IDs or a membership expansion. | `message.mention_ids.len()` |
 | `mentions_truncated` | `bool` / boolean | Mention IDs were omitted by limits. | `message.mentions_truncated` |
 | `mention_everyone` | `bool` / boolean | Loaded everyone/here mention flag. | `message.mention_everyone` |
-| `attachments` | `Vec<AttachmentSnapshot>` / array | Up to 10 loaded attachment labels with distinct valid IDs. Invalid/duplicate IDs are skipped and mark the list partial. No downloads occur. | `message.attachments.first()` |
+| `attachments` | `Vec<AttachmentSnapshot>` / array | Up to 10 loaded attachment labels with distinct valid IDs. Invalid/duplicate IDs are skipped and mark the list partial. No downloads occur. Links require `attachment_urls`. | `message.attachments.first()` |
 | `attachments_truncated` | `bool` / boolean | Attachment records were omitted by limits or invalid/duplicate IDs. | `message.attachments_truncated` |
 | `reactions` | `Option<Vec<ReactionSnapshot>>` / array or absent | Up to 16 loaded reaction summaries. Absent means unknown; `[]` means known empty. | `message.reactions.as_ref().map(\|items\| items.len())` |
 | `reactions_truncated` | `bool` / boolean | Reaction summaries were omitted by limits. | `message.reactions_truncated` |
@@ -985,10 +986,11 @@ item overhead, so their individual limits may be reached earlier.
 | Attachment wire field | SDK Rust / JSON type | Meaning | Reading from `attachment: &AttachmentSnapshot` |
 | --- | --- | --- | --- |
 | `id` | `String` / string | Attachment ID. | `attachment.id.as_str()` |
-| `filename` | `String` / string | Filename label capped at 256 UTF-8 bytes, with controls removed and `Attachment` substituted if empty. No local filesystem path or download URL is supplied. | `attachment.filename.as_str()` |
+| `filename` | `String` / string | Filename label capped at 256 UTF-8 bytes, with controls removed and `Attachment` substituted if empty. No local filesystem path is supplied. | `attachment.filename.as_str()` |
 | `size` | `u64` / nonnegative integer | Loaded byte size; not a downloaded size measurement. | `attachment.size` |
 | `content_type` | `Option<String>` / string or absent | Loaded content-type label capped at 128 UTF-8 bytes, with controls removed; omitted if empty. Not a file-content guarantee. | `attachment.content_type.as_deref()` |
 | `spoiler` | `bool` / boolean | Loaded attachment spoiler flag. | `attachment.spoiler` |
+| `url` | `Option<String>` / string or absent | Validated HTTPS Discord CDN link, present only with `attachment_urls`. Signed links may expire. No bytes are supplied and nothing is fetched. | `attachment.url.as_deref()` |
 
 | Reaction wire field | SDK Rust / JSON type | Meaning | Reading from `reaction: &ReactionSnapshot` |
 | --- | --- | --- | --- |

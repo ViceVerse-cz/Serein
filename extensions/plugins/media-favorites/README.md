@@ -1,17 +1,21 @@
 # Media Favorites
 
-Marks the file attachments on a message and keeps a small, selectable list of those
-messages. **Favorite message attachments** in a message's extension menu adds the message
-to the list, or removes it when it is already saved. **Open media favorites** in the plugin
-settings lists saved entries; **Open selected message** proposes a native jump and
-**Remove selected** deletes the entry.
+Marks the media in a message and keeps a selectable list. **Favorite message media** in a
+message's extension menu adds or removes that message. **Open saved media** in the message
+menu or plugin settings opens the picker. The picker can **Send link** to the current
+conversation, **Copy link** for a message, **Open message** to jump back, or **Remove** the
+selected item.
 
 ## What is saved
 
-Each favorite stores only the public channel ID, message ID, attachment names, sizes and
-content types. Serein never gives an extension attachment URLs or media bytes, so this
-plugin cannot show thumbnails, play media, cache files or favorite embed-only media. It is
-a metadata and navigation tool, not a media cache.
+Each message stores its public channel/message IDs, attachment names, sizes, content types
+and validated Discord CDN links. It also stores media links found in the message text, such
+as Tenor or Giphy links sent from the GIF picker. Serein never gives an extension media bytes
+or embed media URLs, so the plugin cannot show thumbnails, play media or cache files. It is a
+link and navigation tool, not a media cache.
+
+Attachment links are signed and can expire. They are stored as opaque text in plugin storage,
+which is not encrypted. Sending or copying a link requires Apply; Serein shows the exact URL.
 
 ## Persistence
 
@@ -19,27 +23,34 @@ Favorites live in Serein's plugin storage, which is per account and survives res
 plugin cannot open, read or write arbitrary files. Disabling the plugin, logging out or
 losing the account removes the store, as with every other extension.
 
-The store is capped at 128 KiB and 100 messages, with at most 10 attachments per message.
-The panel lists the newest 32 entries. Corrupt or oversized stores are preserved unchanged
-instead of being overwritten.
+The store is capped at 128 KiB and 100 messages, with at most 10 attachments and 10 text
+links per message. The picker lists the newest 32 items. Corrupt, oversized or non-HTTPS
+stores are preserved unchanged instead of being overwritten.
 
 ## Permissions
 
-- `selected_message`: receives the clicked message's public IDs.
-- `message_details`: reads attachment names, sizes and content types from the loaded message.
+- `selected_message`: receives the clicked message's text and public IDs.
+- `message_details`: reads attachment names, sizes, content types and links from the loaded message.
+- `attachment_urls`: adds validated Discord CDN links to that metadata. Older hosts without this
+  grant cannot install this version.
 - `storage`: saves the bounded favorite list.
-- `navigation`: proposes jumping back to a saved message after Apply.
+- `app_context`: reads the current conversation ID so **Send link** can target it.
+- `message_send`: proposes sending a saved link after Apply.
+- `clipboard_write`: proposes replacing clipboard text after Apply, never reading it.
+- `navigation`: proposes jumping back to the saved message after Apply.
 
-It has no network, clipboard, file, event or message-write capability.
+It has no network, file, event or media-upload capability. It cannot add a tab to the native
+GIF picker; the picker is the plugin's own panel.
 
 ## Differences from FavoriteMedia
 
 The behavior is inspired by
 [FavoriteMedia](https://github.com/Dastan21/BDAddons/blob/main/plugins/FavoriteMedia/FavoriteMedia.plugin.js)
 by Dastan. No upstream JavaScript or Rust code is used. FavoriteMedia runs inside Discord's
-renderer and can read media URLs and cache bytes; Serein's sandbox cannot. This port keeps
-the useful part that the host can support safely: a persistent, user-invoked list of
-attachment-bearing messages and a native jump back to each one.
+renderer and reads the GIF picker DOM and media bytes. Serein's sandbox exposes attachment
+links only through the explicit `attachment_urls` grant, never bytes. This port saves links
+and jumps back to the original message. It cannot show thumbnails, insert an attachment into
+a draft, or add a tab inside the native GIF picker.
 
 ## Build
 
