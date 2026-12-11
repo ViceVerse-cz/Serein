@@ -11,7 +11,8 @@
 use serde::{Deserialize, Serialize};
 use serein_extension_sdk::{
 	AppAction, AppInvocation, AppOutput, Element, HostEffect, Invocation, MAX_IO_BYTES,
-	MessageActionInvocation, MessageDetailSnapshot, Output, SelectedMessageRef, serde_json,
+	MediaPicker, MediaPickerItem, MediaPickerKind, MessageActionInvocation, MessageDetailSnapshot,
+	Output, SelectedMessageRef, serde_json,
 };
 use std::collections::BTreeSet;
 
@@ -22,6 +23,7 @@ const MAX_ATTACHMENTS: usize = 10;
 const MAX_LINKS: usize = 10;
 const MAX_OPTION_BYTES: usize = 128;
 const MAX_PANEL_ITEMS: usize = 32;
+const MAX_PICKER_ITEMS: usize = 200;
 const MAX_SEND_CHARS: usize = 2_000;
 const CORRUPT: &str = "Saved favorites are invalid or too large. Nothing was changed; the original store was preserved.";
 const STORAGE_LIMIT: &str = "The favorite store is full. Remove a favorite before saving another.";
@@ -168,10 +170,36 @@ fn handle(input: MessageActionInvocation) -> AppOutput {
 	let action = input.invocation.invocation.action.clone();
 	match action.as_str() {
 		"toggle" | "toggle-menu" => toggle(input),
-		"pick" | "open-picker" => open_panel(input.invocation.invocation.storage.as_deref(), ""),
+		"pick" => open_panel(input.invocation.invocation.storage.as_deref(), ""),
+		"open-picker" => match load(input.invocation.invocation.storage.as_deref()) {
+			Ok(saved) => open_media_picker(&saved),
+			Err(message) => app(error(message)),
+		},
 		"open" | "filter" | "send-selected" | "copy-selected" | "open-selected"
 		| "remove-selected" => panel_action(action.as_str(), &input.invocation),
 		_ => AppOutput::default(),
+	}
+}
+
+fn open_media_picker(saved: &Saved) -> AppOutput {
+	let total: usize = saved
+		.favorites
+		.iter()
+		.map(|favorite| favorite.attachments.len() + favorite.links.len())
+		.sum();
+	AppOutput {
+		output: Output {
+			media_picker: Some(MediaPicker {
+				items: picker_items(saved),
+				send_action: "send-selected".into(),
+				copy_action: "copy-selected".into(),
+				open_action: Some("open-selected".into()),
+				remove_action: Some("remove-selected".into()),
+				truncated: total > MAX_PICKER_ITEMS,
+			}),
+			..Default::default()
+		},
+		..Default::default()
 	}
 }
 
@@ -516,7 +544,7 @@ fn selected<'a>(saved: &'a Saved, input: &Invocation) -> Option<Selected<'a>> {
 				});
 			}
 			index += 1;
-			if index >= MAX_PANEL_ITEMS {
+			if index >= MAX_PICKER_ITEMS {
 				return None;
 			}
 		}
@@ -540,7 +568,7 @@ fn selected<'a>(saved: &'a Saved, input: &Invocation) -> Option<Selected<'a>> {
 				});
 			}
 			index += 1;
-			if index >= MAX_PANEL_ITEMS {
+			if index >= MAX_PICKER_ITEMS {
 				return None;
 			}
 		}
@@ -753,6 +781,121 @@ fn media_matches(
 	)
 	.to_lowercase()
 	.contains(&filter)
+}
+
+fn picker_items(saved: &Saved) -> Vec<MediaPickerItem> {
+	let mut items = Vec::new();
+	for favorite in &saved.favorites {
+		for attachment in &favorite.attachments {
+			if items.len() == MAX_PICKER_ITEMS {
+				return items;
+			}
+			let kind = attachment_kind(&attachment.filename, attachment.content_type.as_deref());
+			let label = clean_label(&attachment.filename, MAX_OPTION_BYTES);
+			items.push(MediaPickerItem {
+				id: media_option(
+					items.len(),
+					&attachment.filename,
+					attachment.content_type.as_deref(),
+					Some(attachment.size),
+					attachment.url.as_deref(),
+					&favorite.message_id,
+				),
+				label: if label.trim().is_empty() {
+					"Attachment".into()
+				} else {
+					label
+				},
+				subtitle: picker_subtitle(
+					attachment.content_type.as_deref(),
+					Some(attachment.size),
+					&favorite.message_id,
+				),
+				kind,
+				preview: (kind == MediaPickerKind::Image)
+					.then(|| attachment.url.clone())
+					.flatten(),
+			});
+		}
+		for link in &favorite.links {
+			if items.len() == MAX_PICKER_ITEMS {
+				return items;
+			}
+			let kind = link_kind(&link.url);
+			items.push(MediaPickerItem {
+				id: media_option(
+					items.len(),
+					&link.label,
+					None,
+					None,
+					Some(&link.url),
+					&favorite.message_id,
+				),
+				label: link.label.clone(),
+				subtitle: picker_subtitle(None, None, &favorite.message_id),
+				kind,
+				preview: (kind == MediaPickerKind::Image).then(|| link.url.clone()),
+			});
+		}
+	}
+	items
+}
+
+fn picker_subtitle(content_type: Option<&str>, size: Option<u64>, message_id: &str) -> String {
+	let mut parts = Vec::new();
+	if let Some(content_type) = content_type {
+		parts.push(content_type.to_owned());
+	}
+	if let Some(size) = size {
+		parts.push(human_size(size));
+	}
+	parts.push(format!("message {message_id}"));
+	clean_label(&parts.join(" · "), MAX_OPTION_BYTES)
+}
+
+fn attachment_kind(filename: &str, content_type: Option<&str>) -> MediaPickerKind {
+	let mime = content_type
+		.unwrap_or_default()
+		.split(';')
+		.next()
+		.unwrap_or_default()
+		.trim()
+		.to_ascii_lowercase();
+	let extension = filename
+		.rsplit_once('.')
+		.map(|(_, extension)| extension.to_ascii_lowercase())
+		.unwrap_or_default();
+	if mime.starts_with("image/")
+		|| ["png", "jpg", "jpeg", "gif", "webp", "avif"].contains(&extension.as_str())
+	{
+		MediaPickerKind::Image
+	} else if mime.starts_with("video/")
+		|| ["mp4", "webm", "mov", "mkv", "avi", "m4v"].contains(&extension.as_str())
+	{
+		MediaPickerKind::Video
+	} else if mime.starts_with("audio/")
+		|| ["mp3", "wav", "ogg", "opus", "m4a", "aac", "flac"].contains(&extension.as_str())
+	{
+		MediaPickerKind::Audio
+	} else {
+		MediaPickerKind::File
+	}
+}
+
+fn link_kind(url: &str) -> MediaPickerKind {
+	let lower = url.to_ascii_lowercase();
+	let path = lower.split('?').next().unwrap_or(&lower);
+	if lower.contains("tenor.com")
+		|| lower.contains("giphy.com")
+		|| lower.contains("klipy.com")
+		|| [".gif", ".png", ".jpg", ".jpeg", ".webp", ".avif"]
+			.iter()
+			.any(|extension| path.ends_with(extension))
+	{
+		MediaPickerKind::Image
+	} else {
+		MediaPickerKind::File
+	}
 }
 
 fn media_option(
@@ -1020,6 +1163,30 @@ mod tests {
 				Element::Text { text } if text.contains("invalid or too large")
 			)));
 		}
+	}
+
+	#[test]
+	fn the_composer_picker_lists_kinds_and_previews() {
+		let saved = run(toggle_input(
+			None,
+			attachments(),
+			"https://tenor.com/view/cat-123",
+		));
+		let storage = saved.output.storage.unwrap();
+		let picker = run(serde_json::json!({
+			"action": "open-picker",
+			"storage": storage
+		}));
+		let picker = picker.output.media_picker.unwrap();
+		assert_eq!(picker.items.len(), 3);
+		assert_eq!(picker.items[0].kind, MediaPickerKind::Image);
+		assert!(picker.items[0].preview.is_some());
+		assert_eq!(picker.items[1].kind, MediaPickerKind::Video);
+		assert!(picker.items[1].preview.is_none());
+		assert_eq!(picker.items[2].kind, MediaPickerKind::Image);
+		assert!(picker.items[2].preview.is_some());
+		assert_eq!(picker.send_action, "send-selected");
+		assert_eq!(picker.copy_action, "copy-selected");
 	}
 
 	#[test]

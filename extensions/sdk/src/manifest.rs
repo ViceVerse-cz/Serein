@@ -106,6 +106,8 @@ pub enum Capability {
 	MessageAlternatives,
 	/// Show short status text beside the composer in response to draft changes.
 	ComposerStatus,
+	/// Show a bounded native thumbnail picker from a composer action.
+	MediaPicker,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

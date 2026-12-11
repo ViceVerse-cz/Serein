@@ -5492,3 +5492,19 @@ guild-tag-error-capacity = La requête ou la réponse d'informations du serveur 
 guild-tag-error-forbidden = Autorisation refusée.
 guild-tag-error-rate-limited = Limite de requêtes atteinte. Patientez un instant puis réessayez.
 guild-tag-error-network = Échec de la connexion.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Médias enregistrés
+extensions-ui-media-picker-search = Rechercher dans les médias enregistrés
+extensions-ui-media-picker-all = Tout
+extensions-ui-media-picker-images = Images
+extensions-ui-media-picker-videos = Vidéos
+extensions-ui-media-picker-audio = Audio
+extensions-ui-media-picker-files = Fichiers
+extensions-ui-media-picker-no-matches = Aucun média enregistré ne correspond à cette recherche.
+extensions-ui-media-picker-send = Envoyer le lien
+extensions-ui-media-picker-copy = Copier le lien
+extensions-ui-media-picker-open = Ouvrir le message
+extensions-ui-media-picker-remove = Retirer
+extensions-ui-media-picker-close = Fermer
+extensions-ui-media-picker-truncated = Seuls les 200 premiers éléments enregistrés sont affichés.

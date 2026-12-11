@@ -5907,6 +5907,7 @@ impl MessagingUi {
 		{
 			self.extensions.report_error(error);
 		}
+		self.extensions.media_picker(&ctx, state, &mut self.avatars);
 		self.keybinds_shortcut(&ctx);
 		self.theme_preview_navigation(ui);
 		let settings_open =

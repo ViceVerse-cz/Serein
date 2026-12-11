@@ -48,6 +48,8 @@ mod message_alternatives;
 pub use message_alternatives::*;
 mod composer_status;
 pub use composer_status::*;
+mod media_picker;
+pub use media_picker::*;
 
 /// Maximum serialized size of either ABI buffer, in UTF-8 bytes.
 pub const MAX_IO_BYTES: usize = 256 * 1024;
@@ -152,6 +154,9 @@ pub struct Output {
 	pub replacement: Option<String>,
 	pub panel: Vec<Element>,
 	pub storage: Option<String>,
+	/// Native composer picker content; `media_picker` grant and a composer action.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub media_picker: Option<MediaPicker>,
 }
 
 fn is_false(value: &bool) -> bool {

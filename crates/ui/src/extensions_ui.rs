@@ -669,6 +669,47 @@ struct ResultPanel {
 	values: BTreeMap<String, String>,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum MediaPickerTab {
+	#[default]
+	All,
+	Images,
+	Videos,
+	Audio,
+	Files,
+}
+
+impl MediaPickerTab {
+	fn key(self) -> &'static str {
+		match self {
+			Self::All => "extensions-ui-media-picker-all",
+			Self::Images => "extensions-ui-media-picker-images",
+			Self::Videos => "extensions-ui-media-picker-videos",
+			Self::Audio => "extensions-ui-media-picker-audio",
+			Self::Files => "extensions-ui-media-picker-files",
+		}
+	}
+
+	fn matches(self, kind: extensions::MediaPickerKind) -> bool {
+		matches!(
+			(self, kind),
+			(Self::All, _)
+				| (Self::Images, extensions::MediaPickerKind::Image)
+				| (Self::Videos, extensions::MediaPickerKind::Video)
+				| (Self::Audio, extensions::MediaPickerKind::Audio)
+				| (Self::Files, extensions::MediaPickerKind::File)
+		)
+	}
+}
+
+struct MediaPickerState {
+	plugin: String,
+	picker: extensions::MediaPicker,
+	anchor: egui::Rect,
+	tab: MediaPickerTab,
+	search: String,
+}
+
 fn result_invocation(result: &ResultPanel, action: String) -> Invocation {
 	let mut invocation = result.invocation.clone();
 	invocation.action = action;
@@ -723,6 +764,10 @@ pub struct ExtensionUi {
 	/// The draft context every entry in `composer_status` was produced for.
 	composer_status_context: Option<ExtensionContext>,
 	message_actions: Arc<Vec<MenuAction>>,
+	/// The open native composer picker, if any.
+	media_picker: Option<MediaPickerState>,
+	/// The composer button that opened the pending media picker.
+	media_picker_anchor: Option<egui::Rect>,
 	alternatives: Arc<BTreeMap<Id, AlternativeView>>,
 	alternative_order: std::collections::VecDeque<Id>,
 	observe_shown_messages: bool,
@@ -1072,6 +1117,14 @@ impl ExtensionUi {
 				.iter()
 				.any(|entry| entry.enabled && entry.manifest.id == *id)
 		});
+		if self.media_picker.as_ref().is_some_and(|picker| {
+			!self
+				.entries
+				.iter()
+				.any(|entry| entry.enabled && entry.manifest.id == picker.plugin)
+		}) {
+			self.media_picker = None;
+		}
 		self.observe_shown_messages = self.entries.iter().any(|entry| {
 			entry.enabled
 				&& entry
@@ -1899,6 +1952,279 @@ impl ExtensionUi {
 	pub(crate) fn message_actions(&self) -> Arc<Vec<MenuAction>> {
 		self.message_actions.clone()
 	}
+	/// Opens the native composer picker above the button that requested it.
+	pub fn open_media_picker(&mut self, id: &str, picker: extensions::MediaPicker) {
+		let anchor = self
+			.media_picker_anchor
+			.take()
+			.unwrap_or_else(|| egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::Vec2::ZERO));
+		self.media_picker = Some(MediaPickerState {
+			plugin: id.to_owned(),
+			picker,
+			anchor,
+			tab: MediaPickerTab::All,
+			search: String::new(),
+		});
+	}
+	pub fn clear_media_picker_anchor(&mut self) {
+		self.media_picker_anchor = None;
+	}
+
+	/// Draws the non-modal native composer picker above its button.
+	pub(crate) fn media_picker(
+		&mut self,
+		ctx: &egui::Context,
+		state: &State,
+		avatars: &mut crate::avatars::Avatars,
+	) {
+		let Some(mut picker) = self.media_picker.take() else {
+			return;
+		};
+		let colors = design::palette_for(ctx);
+		let mut close = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+		let mut choice: Option<(String, String)> = None;
+		let width = 430.0;
+		let height = 380.0;
+		let screen = ctx.content_rect();
+		let mut pos = egui::pos2(picker.anchor.left(), picker.anchor.top() - height - 8.0);
+		pos.x = pos.x.clamp(
+			screen.left() + 8.0,
+			(screen.right() - width - 8.0).max(screen.left() + 8.0),
+		);
+		pos.y = pos.y.clamp(
+			screen.top() + 8.0,
+			(screen.bottom() - height - 8.0).max(screen.top() + 8.0),
+		);
+		let area = egui::Area::new(egui::Id::unique("extension-media-picker"))
+			.order(egui::Order::Foreground)
+			.fixed_pos(pos)
+			.show(ctx, |ui| {
+				egui::Frame::new()
+					.fill(colors.raised)
+					.stroke(egui::Stroke::new(1.0, colors.border))
+					.corner_radius(10)
+					.inner_margin(egui::Margin::symmetric(12, 10))
+					.show(ui, |ui| {
+						ui.set_width(width - 24.0);
+						ui.set_height(height - 20.0);
+						ui.horizontal(|ui| {
+							ui.heading(crate::i18n::translate("extensions-ui-media-picker-title"));
+							ui.with_layout(
+								egui::Layout::right_to_left(egui::Align::Center),
+								|ui| {
+									if ui
+										.button(crate::i18n::translate(
+											"extensions-ui-media-picker-close",
+										))
+										.clicked()
+									{
+										close = true;
+									}
+								},
+							);
+						});
+						ui.horizontal_wrapped(|ui| {
+							for tab in [
+								MediaPickerTab::All,
+								MediaPickerTab::Images,
+								MediaPickerTab::Videos,
+								MediaPickerTab::Audio,
+								MediaPickerTab::Files,
+							] {
+								if ui
+									.selectable_label(
+										picker.tab == tab,
+										crate::i18n::translate(tab.key()),
+									)
+									.clicked()
+								{
+									picker.tab = tab;
+								}
+							}
+						});
+						ui.add(
+							egui::TextEdit::singleline(&mut picker.search)
+								.hint_text(crate::i18n::translate(
+									"extensions-ui-media-picker-search",
+								))
+								.desired_width(f32::INFINITY),
+						);
+						let search = picker.search.trim().to_lowercase();
+						let items: Vec<&extensions::MediaPickerItem> = picker
+							.picker
+							.items
+							.iter()
+							.filter(|item| {
+								picker.tab.matches(item.kind)
+									&& (search.is_empty()
+										|| item.label.to_lowercase().contains(&search)
+										|| item.subtitle.to_lowercase().contains(&search))
+							})
+							.collect();
+						if items.is_empty() {
+							ui.label(crate::i18n::translate(
+								"extensions-ui-media-picker-no-matches",
+							));
+						} else {
+							let row_height = 116.0;
+							let rows = items.len().div_ceil(4);
+							egui::ScrollArea::vertical()
+								.max_height(height - 150.0)
+								.show_rows(ui, row_height, rows, |ui, range| {
+									for row in range {
+										ui.horizontal(|ui| {
+											for column in 0..4 {
+												let Some(item) = items.get(row * 4 + column) else {
+													continue;
+												};
+												ui.push_id(&item.id, |ui| {
+													ui.set_width(96.0);
+													let preview =
+														item.preview.as_deref().filter(|url| {
+															model::valid_discord_media_url(url)
+														});
+													let response = if let Some(url) = preview {
+														let media = model::EmbedMedia {
+															url: Some(url.into()),
+															..Default::default()
+														};
+														avatars
+															.show_media(
+																ui,
+																&media,
+																egui::vec2(88.0, 88.0),
+																state.demo,
+																crate::avatars::Surface::Inline,
+															)
+															.response
+													} else {
+														let (rect, response) = ui
+															.allocate_exact_size(
+																egui::vec2(88.0, 88.0),
+																egui::Sense::click(),
+															);
+														ui.painter().rect_filled(
+															rect,
+															6,
+															colors.base,
+														);
+														icons::paint(
+															ui.painter(),
+															match item.kind {
+																extensions::MediaPickerKind::Image => icons::Icon::FileImage,
+																extensions::MediaPickerKind::Video => icons::Icon::FileVideo,
+																extensions::MediaPickerKind::Audio => icons::Icon::FileAudio,
+																extensions::MediaPickerKind::File => icons::Icon::File,
+															},
+															rect.shrink(24.0),
+															colors.muted,
+														);
+														response
+													};
+													let pick = ui.interact(
+														response.rect,
+														response.id.with("media-pick"),
+														egui::Sense::click(),
+													);
+													if pick.clicked() {
+														choice = Some((
+															picker.picker.send_action.clone(),
+															item.id.clone(),
+														));
+														close = true;
+													}
+													pick.context_menu(|ui| {
+														if ui
+															.button(crate::i18n::translate(
+																"extensions-ui-media-picker-copy",
+															))
+															.clicked()
+														{
+															choice = Some((
+																picker.picker.copy_action.clone(),
+																item.id.clone(),
+															));
+															close = true;
+															ui.close();
+														}
+														if let Some(action) =
+															&picker.picker.open_action
+															&& ui
+																.button(crate::i18n::translate(
+																	"extensions-ui-media-picker-open",
+																))
+																.clicked()
+														{
+															choice = Some((
+																action.clone(),
+																item.id.clone(),
+															));
+															close = true;
+															ui.close();
+														}
+														if let Some(action) =
+															&picker.picker.remove_action
+															&& ui
+																.button(crate::i18n::translate(
+																	"extensions-ui-media-picker-remove",
+																))
+																.clicked()
+														{
+															choice = Some((
+																action.clone(),
+																item.id.clone(),
+															));
+															close = true;
+															ui.close();
+														}
+													});
+													ui.add(
+														egui::Label::new(
+															egui::RichText::new(&item.label)
+																.small(),
+														)
+														.truncate(),
+													)
+													.on_hover_text(&item.subtitle);
+												});
+											}
+										});
+									}
+								});
+							if picker.picker.truncated {
+								ui.label(crate::i18n::translate(
+									"extensions-ui-media-picker-truncated",
+								));
+							}
+						}
+					});
+			});
+		let pointer = ctx.input(|input| input.pointer.interact_pos());
+		if !close
+			&& ctx.input(|input| input.pointer.any_click())
+			&& pointer.is_some_and(|point| !area.response.rect.contains(point))
+		{
+			close = true;
+		}
+		if let Some((action, id)) = choice {
+			let context = ExtensionContext::capture(state, false);
+			self.queue(
+				ctx,
+				ExtensionRequest::Invoke {
+					id: picker.plugin.clone(),
+					invocation: Invocation {
+						action,
+						values: [("media".to_owned(), id)].into(),
+						..Default::default()
+					},
+					context,
+				},
+			);
+			self.media_picker = None;
+		} else if !close {
+			self.media_picker = Some(picker);
+		}
+	}
 	pub(crate) fn invoke_message(
 		&mut self,
 		action: MenuAction,
@@ -1993,6 +2319,7 @@ impl ExtensionUi {
 				let secondary = response.secondary_clicked()
 					|| response.clicked() && ui.input(|input| input.modifiers.shift);
 				if response.clicked() && !secondary {
+					self.media_picker_anchor = Some(response.rect);
 					selected = Some((action.clone(), false));
 				} else if secondary && !action.toggle {
 					selected = Some((action.clone(), true));
@@ -5136,6 +5463,9 @@ fn capability_label(capability: Capability) -> &'static str {
 		}
 		Capability::AttachmentUrls => {
 			"Read loaded attachment links, including signed CDN URLs, without bytes"
+		}
+		Capability::MediaPicker => {
+			"Show a native saved-media thumbnail picker from a composer action"
 		}
 		Capability::Relationships => "Read my loaded friends, requests, blocked and ignored users",
 		Capability::Timeline => "Read loaded messages in the active conversation",

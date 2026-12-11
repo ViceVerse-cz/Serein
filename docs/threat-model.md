@@ -9,7 +9,8 @@ separate grants for account/conversation context, channel directory, ordinary lo
 timeline rows, members, presence, voice state, read state and local reading settings.
 The host exposes bounded data only, never credentials or raw media bytes. Attachment
 links require the separate `attachment_urls` grant and remain signed, expiring URLs.
-Typed navigation,
+The `media_picker` thumbnail path accepts only validated Discord CDN image URLs and uses
+the existing bounded media cache, not arbitrary plugin networking. Typed navigation,
 clipboard, notice, existing-call and reading-setting proposals require explicit user
 confirmation and revalidation in the ordinary host control path. Background handlers
 cannot emit proposals. Permission/account changes invalidate copied app context;

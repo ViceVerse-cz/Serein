@@ -5471,3 +5471,19 @@ guild-tag-error-capacity = サーバー情報のリクエストまたは応答�
 guild-tag-error-forbidden = 権限がありません。
 guild-tag-error-rate-limited = レート制限中です。しばらく待ってから再試行してください。
 guild-tag-error-network = 接続に失敗しました。
+
+# Native extension media picker
+extensions-ui-media-picker-title = 保存済みメディア
+extensions-ui-media-picker-search = 保存済みメディアを検索
+extensions-ui-media-picker-all = すべて
+extensions-ui-media-picker-images = 画像
+extensions-ui-media-picker-videos = 動画
+extensions-ui-media-picker-audio = 音声
+extensions-ui-media-picker-files = ファイル
+extensions-ui-media-picker-no-matches = この検索に一致する保存済みメディアはありません。
+extensions-ui-media-picker-send = リンクを送信
+extensions-ui-media-picker-copy = リンクをコピー
+extensions-ui-media-picker-open = メッセージを開く
+extensions-ui-media-picker-remove = 削除
+extensions-ui-media-picker-close = 閉じる
+extensions-ui-media-picker-truncated = 最初の 200 件の保存済みアイテムのみ表示されます。

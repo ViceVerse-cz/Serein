@@ -27,6 +27,8 @@ mod start_screen;
 pub use start_screen::*;
 mod interface_ui;
 pub use interface_ui::*;
+mod media_picker;
+pub use media_picker::*;
 
 pub const API_VERSION: u32 = 1;
 pub const MAX_PACKAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -167,6 +169,8 @@ pub enum Capability {
 	MessageAlternatives,
 	/// Show short status text beside the composer in response to draft changes.
 	ComposerStatus,
+	/// Show a bounded native thumbnail picker from a composer action.
+	MediaPicker,
 }
 
 /// Host-defined interface behavior that a plugin may switch on for the whole client from
@@ -831,6 +835,9 @@ pub struct Output {
 	pub panel: Vec<Element>,
 	#[serde(default)]
 	pub storage: Option<String>,
+	/// Native composer picker content; requires `media_picker` and a composer action.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub media_picker: Option<MediaPicker>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub effects: Vec<HostEffect>,
 	/// Replaces the plugin's interface tweaks; absent keeps them. Activation and panel actions
@@ -1560,12 +1567,53 @@ impl Output {
 				return Err(Error::Limit);
 			}
 		}
+		if let Some(picker) = &self.media_picker {
+			if surface != Surface::Composer
+				|| !manifest.capabilities.contains(&Capability::MediaPicker)
+				|| !self.panel.is_empty()
+			{
+				return Err(Error::Capability);
+			}
+			if picker.items.len() > MAX_MEDIA_PICKER_ITEMS {
+				return Err(Error::Limit);
+			}
+			for action in [&picker.send_action, &picker.copy_action]
+				.into_iter()
+				.chain(picker.open_action.iter())
+				.chain(picker.remove_action.iter())
+			{
+				if !manifest
+					.actions
+					.iter()
+					.any(|declared| declared.id == *action && declared.surface == Surface::Panel)
+				{
+					return Err(Error::Invalid);
+				}
+			}
+			let mut ids = BTreeSet::new();
+			for item in &picker.items {
+				if !picker_text(&item.id)
+					|| !picker_text(&item.label)
+					|| item.subtitle.len() > MAX_MEDIA_PICKER_TEXT
+					|| item.subtitle.chars().any(char::is_control)
+					|| !ids.insert(item.id.as_str())
+				{
+					return Err(Error::Invalid);
+				}
+				if let Some(preview) = &item.preview
+					&& (item.kind != MediaPickerKind::Image || !crate::valid_https_url(preview))
+				{
+					return Err(Error::Invalid);
+				}
+			}
+		}
 		if surface == Surface::Draft
 			&& (self.replacement.is_some()
 				|| self.appearance.is_some()
 				|| !self.panel.is_empty()
 				|| !self.effects.is_empty()
 				|| self.storage.is_some()
+				|| self.media_picker.is_some()
 				|| self.image_sharing
 				|| self.preserve_deleted_messages
 				|| !self.background_effects.is_empty()
@@ -1618,6 +1666,7 @@ impl Output {
 				|| self.replacement.is_some()
 				|| !self.panel.is_empty()
 				|| self.storage.is_some()
+				|| self.media_picker.is_some()
 				|| !self.effects.is_empty())
 		{
 			return Err(Error::Capability);
@@ -1712,6 +1761,12 @@ fn action_toggle(manifest: &Manifest, input: &Invocation) -> bool {
 		.actions
 		.iter()
 		.any(|action| action.id == input.action && action.toggle)
+}
+
+fn picker_text(value: &str) -> bool {
+	!value.trim().is_empty()
+		&& value.len() <= MAX_MEDIA_PICKER_TEXT
+		&& !value.chars().any(char::is_control)
 }
 
 fn validate_elements(

@@ -706,7 +706,9 @@ reported and retried. Logout removes the account's plugin data. Imported
 original files and source repositories are never deleted. No credentials belong
 in plugin storage; it is not encrypted. A plugin granted `attachment_urls` may store
 signed attachment links in that data; they can expire and remain readable to the
-same user and backups. Only bounded metadata may remain after
+same user and backups. A plugin with `media_picker` may provide at most 200 picker
+items; the host decodes image thumbnails only from validated Discord CDN URLs through the
+existing bounded media cache, and no media bytes enter Wasm. Only bounded metadata may remain after
 successful disable. Shop descriptions and optional preview URLs/hashes belong to
 bounded catalog metadata (1 MiB / 256 entries). The validated, shared plugin/theme
 catalog is atomically saved to `extensions/catalog.json` within that same byte/item

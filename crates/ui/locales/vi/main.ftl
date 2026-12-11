@@ -5545,3 +5545,19 @@ guild-tag-error-capacity = Yêu cầu hoặc phản hồi thông tin máy chủ 
 guild-tag-error-forbidden = Không có quyền truy cập.
 guild-tag-error-rate-limited = Đã vượt quá giới hạn tốc độ. Vui lòng đợi một lát rồi thử lại.
 guild-tag-error-network = Kết nối thất bại.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Phương tiện đã lưu
+extensions-ui-media-picker-search = Tìm kiếm phương tiện đã lưu
+extensions-ui-media-picker-all = Tất cả
+extensions-ui-media-picker-images = Hình ảnh
+extensions-ui-media-picker-videos = Video
+extensions-ui-media-picker-audio = Âm thanh
+extensions-ui-media-picker-files = Tệp
+extensions-ui-media-picker-no-matches = Không có phương tiện đã lưu nào khớp với tìm kiếm này.
+extensions-ui-media-picker-send = Gửi liên kết
+extensions-ui-media-picker-copy = Sao chép liên kết
+extensions-ui-media-picker-open = Mở tin nhắn
+extensions-ui-media-picker-remove = Xóa
+extensions-ui-media-picker-close = Đóng
+extensions-ui-media-picker-truncated = Chỉ hiển thị 200 mục đã lưu đầu tiên.

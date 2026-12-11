@@ -5534,3 +5534,19 @@ guild-tag-error-capacity = Запрос или ответ с информаци�
 guild-tag-error-forbidden = Доступ запрещён.
 guild-tag-error-rate-limited = Превышен лимит запросов. Подождите немного и повторите попытку.
 guild-tag-error-network = Ошибка подключения.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Сохранённые медиа
+extensions-ui-media-picker-search = Поиск по сохранённым медиа
+extensions-ui-media-picker-all = Все
+extensions-ui-media-picker-images = Изображения
+extensions-ui-media-picker-videos = Видео
+extensions-ui-media-picker-audio = Аудио
+extensions-ui-media-picker-files = Файлы
+extensions-ui-media-picker-no-matches = Нет сохранённых медиа, соответствующих этому поиску.
+extensions-ui-media-picker-send = Отправить ссылку
+extensions-ui-media-picker-copy = Копировать ссылку
+extensions-ui-media-picker-open = Открыть сообщение
+extensions-ui-media-picker-remove = Удалить
+extensions-ui-media-picker-close = Закрыть
+extensions-ui-media-picker-truncated = Показаны только первые 200 сохранённых элементов.

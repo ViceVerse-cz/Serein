@@ -5492,3 +5492,19 @@ guild-tag-error-capacity = Anfrage oder Antwort zu den Serverinformationen hat d
 guild-tag-error-forbidden = Zugriff verweigert.
 guild-tag-error-rate-limited = Ratenlimit erreicht. Warte einen Moment und versuche es erneut.
 guild-tag-error-network = Verbindung fehlgeschlagen.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Gespeicherte Medien
+extensions-ui-media-picker-search = Gespeicherte Medien durchsuchen
+extensions-ui-media-picker-all = Alle
+extensions-ui-media-picker-images = Bilder
+extensions-ui-media-picker-videos = Videos
+extensions-ui-media-picker-audio = Audio
+extensions-ui-media-picker-files = Dateien
+extensions-ui-media-picker-no-matches = Keine gespeicherten Medien entsprechen dieser Suche.
+extensions-ui-media-picker-send = Link senden
+extensions-ui-media-picker-copy = Link kopieren
+extensions-ui-media-picker-open = Nachricht öffnen
+extensions-ui-media-picker-remove = Entfernen
+extensions-ui-media-picker-close = Schließen
+extensions-ui-media-picker-truncated = Nur die ersten 200 gespeicherten Elemente werden angezeigt.

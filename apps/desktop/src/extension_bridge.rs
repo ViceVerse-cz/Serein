@@ -2136,9 +2136,16 @@ impl Bridge {
 					.iter()
 					.any(|action| action.id == invocation.action && action.toggle)
 		});
+		let has_media_picker = output.media_picker.is_some();
+		if let Some(picker) = output.media_picker.take() {
+			messaging.extensions.open_media_picker(id, picker);
+		} else {
+			messaging.extensions.clear_media_picker_anchor();
+		}
 		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
 			|| output.local_message.is_some()
 			|| has_alternatives
+			|| has_media_picker
 			|| is_toggle)
 			&& output.panel.is_empty()
 			&& output.effects.is_empty()

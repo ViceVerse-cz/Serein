@@ -571,6 +571,7 @@ fn legacy_literals_and_wire_outputs_remain_unchanged() {
 		replacement: None,
 		panel: Vec::new(),
 		storage: None,
+		media_picker: None,
 	};
 	let app_input = sdk::AppInvocation {
 		invocation: invocation.clone(),
@@ -1102,6 +1103,122 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 
 /// Checks that every app action round-trips between the SDK and the host, needs its capability,
 /// and is accepted only as one proposal from a foreground action.
+#[test]
+fn media_picker_requires_the_grant_and_valid_action_ids() {
+	let mut manifest = test_manifest(vec![Capability::Composer, Capability::MediaPicker]);
+	manifest.actions[0].surface = Surface::Composer;
+	for id in [
+		"send-selected",
+		"copy-selected",
+		"open-selected",
+		"remove-selected",
+	] {
+		manifest.actions.push(Action {
+			id: id.into(),
+			label: id.into(),
+			surface: Surface::Panel,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
+		});
+	}
+	manifest.validate().unwrap();
+	let input = Invocation {
+		action: "run".into(),
+		..Default::default()
+	};
+	let output = Output {
+		media_picker: Some(MediaPicker {
+			items: vec![
+				MediaPickerItem {
+					id: "1. shot.png".into(),
+					label: "shot.png".into(),
+					subtitle: "image/png · message 20".into(),
+					kind: MediaPickerKind::Image,
+					preview: Some("https://cdn.discordapp.com/attachments/1/2/shot.png".into()),
+				},
+				MediaPickerItem {
+					id: "2. clip.mp4".into(),
+					label: "clip.mp4".into(),
+					subtitle: "video/mp4 · message 20".into(),
+					kind: MediaPickerKind::Video,
+					preview: None,
+				},
+			],
+			send_action: "send-selected".into(),
+			copy_action: "copy-selected".into(),
+			open_action: Some("open-selected".into()),
+			remove_action: Some("remove-selected".into()),
+			truncated: false,
+		}),
+		..Default::default()
+	};
+	output.validate(&manifest, &input).unwrap();
+
+	let mut no_grant = manifest.clone();
+	no_grant
+		.capabilities
+		.retain(|capability| *capability != Capability::MediaPicker);
+	assert!(matches!(
+		output.validate(&no_grant, &input),
+		Err(Error::Capability)
+	));
+
+	let mut duplicate = output.clone();
+	if let Some(picker) = &mut duplicate.media_picker {
+		picker.items[1].id = picker.items[0].id.clone();
+	}
+	assert!(matches!(
+		duplicate.validate(&manifest, &input),
+		Err(Error::Invalid)
+	));
+
+	let mut bad_preview = output.clone();
+	if let Some(picker) = &mut bad_preview.media_picker {
+		picker.items[1].preview = Some("https://cdn.discordapp.com/x.mp4".into());
+	}
+	assert!(matches!(
+		bad_preview.validate(&manifest, &input),
+		Err(Error::Invalid)
+	));
+
+	let mut bad_action = output.clone();
+	if let Some(picker) = &mut bad_action.media_picker {
+		picker.send_action = "not-declared".into();
+	}
+	assert!(matches!(
+		bad_action.validate(&manifest, &input),
+		Err(Error::Invalid)
+	));
+
+	let too_many = Output {
+		media_picker: Some(MediaPicker {
+			items: (0..=MAX_MEDIA_PICKER_ITEMS)
+				.map(|index| MediaPickerItem {
+					id: format!("{index}"),
+					label: format!("item-{index}"),
+					subtitle: String::new(),
+					kind: MediaPickerKind::File,
+					preview: None,
+				})
+				.collect(),
+			send_action: "send-selected".into(),
+			copy_action: "copy-selected".into(),
+			open_action: None,
+			remove_action: None,
+			truncated: true,
+		}),
+		..Default::default()
+	};
+	assert!(matches!(
+		too_many.validate(&manifest, &input),
+		Err(Error::Limit)
+	));
+}
+
 #[test]
 fn app_actions_round_trip_and_require_foreground_granted_confirmation() {
 	let actions = [

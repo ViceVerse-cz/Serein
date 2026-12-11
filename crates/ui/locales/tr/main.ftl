@@ -5470,3 +5470,19 @@ guild-tag-error-capacity = Sunucu bilgisi isteği veya yanıtı güvenli kapasit
 guild-tag-error-forbidden = İzin reddedildi.
 guild-tag-error-rate-limited = Hız sınırına ulaşıldı. Biraz bekleyip yeniden deneyin.
 guild-tag-error-network = Bağlantı başarısız oldu.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Kaydedilen medyalar
+extensions-ui-media-picker-search = Kaydedilen medyalarda ara
+extensions-ui-media-picker-all = Tümü
+extensions-ui-media-picker-images = Görseller
+extensions-ui-media-picker-videos = Videolar
+extensions-ui-media-picker-audio = Ses
+extensions-ui-media-picker-files = Dosyalar
+extensions-ui-media-picker-no-matches = Bu aramayla eşleşen kaydedilmiş medya yok.
+extensions-ui-media-picker-send = Bağlantı gönder
+extensions-ui-media-picker-copy = Bağlantıyı kopyala
+extensions-ui-media-picker-open = Mesajı aç
+extensions-ui-media-picker-remove = Kaldır
+extensions-ui-media-picker-close = Kapat
+extensions-ui-media-picker-truncated = Yalnızca ilk 200 kaydedilmiş öğe gösterilir.

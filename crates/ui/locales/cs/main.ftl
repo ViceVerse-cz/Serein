@@ -5517,3 +5517,19 @@ guild-tag-error-capacity = Požadavek nebo odpověď s informacemi o serveru př
 guild-tag-error-forbidden = Přístup odepřen.
 guild-tag-error-rate-limited = Překročen limit požadavků. Chvíli počkejte a zkuste to znovu.
 guild-tag-error-network = Připojení se nezdařilo.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Uložená média
+extensions-ui-media-picker-search = Hledat v uložených médiích
+extensions-ui-media-picker-all = Vše
+extensions-ui-media-picker-images = Obrázky
+extensions-ui-media-picker-videos = Videa
+extensions-ui-media-picker-audio = Zvuk
+extensions-ui-media-picker-files = Soubory
+extensions-ui-media-picker-no-matches = Žádná uložená média neodpovídají tomuto hledání.
+extensions-ui-media-picker-send = Odeslat odkaz
+extensions-ui-media-picker-copy = Kopírovat odkaz
+extensions-ui-media-picker-open = Otevřít zprávu
+extensions-ui-media-picker-remove = Odebrat
+extensions-ui-media-picker-close = Zavřít
+extensions-ui-media-picker-truncated = Zobrazuje se pouze prvních 200 uložených položek.

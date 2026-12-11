@@ -5509,3 +5509,19 @@ guild-tag-error-capacity = 서버 정보 요청 또는 응답이 안전 용량�
 guild-tag-error-forbidden = 권한이 거부되었습니다.
 guild-tag-error-rate-limited = 요청 제한에 도달했습니다. 잠시 후 다시 시도해 주세요.
 guild-tag-error-network = 연결에 실패했습니다.
+
+# Native extension media picker
+extensions-ui-media-picker-title = 저장된 미디어
+extensions-ui-media-picker-search = 저장된 미디어 검색
+extensions-ui-media-picker-all = 전체
+extensions-ui-media-picker-images = 이미지
+extensions-ui-media-picker-videos = 동영상
+extensions-ui-media-picker-audio = 오디오
+extensions-ui-media-picker-files = 파일
+extensions-ui-media-picker-no-matches = 이 검색과 일치하는 저장된 미디어가 없습니다.
+extensions-ui-media-picker-send = 링크 보내기
+extensions-ui-media-picker-copy = 링크 복사
+extensions-ui-media-picker-open = 메시지 열기
+extensions-ui-media-picker-remove = 제거
+extensions-ui-media-picker-close = 닫기
+extensions-ui-media-picker-truncated = 처음 200개의 저장된 항목만 표시됩니다.

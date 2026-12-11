@@ -2,9 +2,9 @@
 
 Marks the media in a message and keeps a selectable list. **Favorite message media** in a
 message's extension menu or toolbar star adds or removes that message. **Open saved media**
-in the message menu, plugin settings, or the composer bar star opens the picker. The picker
-has a text filter and can **Send link** to the current conversation, **Copy link** for a
-message, **Open message** to jump back, or **Remove** the selected item.
+in the message menu or plugin settings opens the list panel. The composer bar star opens a
+non-modal native picker with **All / Images / Videos / Audio / Files** tabs, live search and
+image thumbnails. Choose an item to send or copy its link; right-click for copy, open or remove.
 
 ## What is saved
 
@@ -36,13 +36,16 @@ non-HTTPS stores are preserved unchanged instead of being overwritten.
 - `storage`: saves the bounded favorite list.
 - `app_context`: reads the current conversation ID so **Send link** can target it.
 - `composer`: adds the composer bar star and opens the picker. It does not read or change the draft.
+- `media_picker`: shows the native thumbnail picker with tabs and live search.
 - `message_send`: proposes sending a saved link after Apply.
 - `clipboard_write`: proposes replacing clipboard text after Apply, never reading it.
 - `navigation`: proposes jumping back to the saved message after Apply.
 
 It has no network, file, event or media-upload capability. It cannot add a tab to the native
-GIF picker; the picker is the plugin's own panel. Panels are text and form controls, so the
-picker is a filterable list, not a thumbnail grid.
+GIF picker; the composer star opens Serein's native extension media picker. Thumbnails are
+drawn by the host only from validated Discord CDN image URLs, through its existing bounded
+media cache. Video, audio and file items use type icons. The plugin never receives media
+bytes.
 
 ## Differences from FavoriteMedia
 

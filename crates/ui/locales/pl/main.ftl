@@ -5513,3 +5513,19 @@ guild-tag-error-capacity = Żądanie lub odpowiedź z informacjami o serwerze pr
 guild-tag-error-forbidden = Brak uprawnień.
 guild-tag-error-rate-limited = Przekroczono limit żądań. Poczekaj chwilę i spróbuj ponownie.
 guild-tag-error-network = Połączenie nie powiodło się.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Zapisane multimedia
+extensions-ui-media-picker-search = Szukaj w zapisanych multimediach
+extensions-ui-media-picker-all = Wszystko
+extensions-ui-media-picker-images = Obrazy
+extensions-ui-media-picker-videos = Filmy
+extensions-ui-media-picker-audio = Dźwięk
+extensions-ui-media-picker-files = Pliki
+extensions-ui-media-picker-no-matches = Żadne zapisane multimedia nie pasują do tego wyszukiwania.
+extensions-ui-media-picker-send = Wyślij link
+extensions-ui-media-picker-copy = Kopiuj link
+extensions-ui-media-picker-open = Otwórz wiadomość
+extensions-ui-media-picker-remove = Usuń
+extensions-ui-media-picker-close = Zamknij
+extensions-ui-media-picker-truncated = Wyświetlane jest tylko pierwszych 200 zapisanych elementów.

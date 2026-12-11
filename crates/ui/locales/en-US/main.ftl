@@ -5565,3 +5565,19 @@ guild-tag-error-capacity = Server info request or response exceeded safe capacit
 guild-tag-error-forbidden = Permission denied.
 guild-tag-error-rate-limited = Rate limited. Wait a moment and try again.
 guild-tag-error-network = Connection failed.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Saved media
+extensions-ui-media-picker-search = Search saved media
+extensions-ui-media-picker-all = All
+extensions-ui-media-picker-images = Images
+extensions-ui-media-picker-videos = Videos
+extensions-ui-media-picker-audio = Audio
+extensions-ui-media-picker-files = Files
+extensions-ui-media-picker-no-matches = No saved media matches this search.
+extensions-ui-media-picker-send = Send link
+extensions-ui-media-picker-copy = Copy link
+extensions-ui-media-picker-open = Open message
+extensions-ui-media-picker-remove = Remove
+extensions-ui-media-picker-close = Close
+extensions-ui-media-picker-truncated = Only the first 200 saved items are shown.

@@ -77,6 +77,7 @@ impl HostInfo {
 				Capability::BackgroundEffects,
 				Capability::MessageAlternatives,
 				Capability::ComposerStatus,
+				Capability::MediaPicker,
 			],
 			app_events: &[
 				AppEventKind::Ready,

@@ -105,6 +105,41 @@ extension worker is idle. It receives the flattened base invocation plus `tick_m
 granted storage may be read, but values, message/composer context and app snapshots are
 absent. Scheduling pauses after an invocation error until disable/re-enable.
 
+### MediaPicker: native composer picker
+
+Preview. `media_picker` is an output field available only from a `composer` action with the
+`media_picker` grant. It opens a non-modal native popover with All/Images/Videos/Audio/Files
+tabs and live search. `MediaPickerItem` carries a plugin-defined `id`, `label`, optional
+`subtitle`, `kind` and an optional Discord CDN image `preview`. The host renders image
+thumbnails through its existing bounded media cache; other kinds show icons. `send_action`,
+`copy_action` and the optional `open_action`/`remove_action` must name declared `panel`
+actions. Choosing an item invokes that action with `values["media"] = item.id`.
+
+Bounds: 200 items, 128-byte ids, labels and subtitles, unique ids, and a `preview` only for
+`image` items. A media picker cannot be combined with a panel. No media bytes cross the ABI.
+
+```rust
+use serein_extension_sdk::{MediaPicker, MediaPickerItem, MediaPickerKind, Output};
+
+let output = Output {
+    media_picker: Some(MediaPicker {
+        items: vec![MediaPickerItem {
+            id: "1. shot.png".into(),
+            label: "shot.png".into(),
+            subtitle: "image/png · message 20".into(),
+            kind: MediaPickerKind::Image,
+            preview: Some("https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1".into()),
+        }],
+        send_action: "send-selected".into(),
+        copy_action: "copy-selected".into(),
+        open_action: Some("open-selected".into()),
+        remove_action: Some("remove-selected".into()),
+        truncated: false,
+    }),
+    ..Default::default()
+};
+```
+
 ### HostInfo: discover supported names
 
 Current hosts inject this public, fixed support catalog into every Wasm call;

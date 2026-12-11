@@ -5501,3 +5501,19 @@ guild-tag-error-capacity = 伺服器資訊請求或回應超出安全容量上�
 guild-tag-error-forbidden = 權限不足。
 guild-tag-error-rate-limited = 請求過於頻繁，請稍後再試。
 guild-tag-error-network = 連線失敗。
+
+# Native extension media picker
+extensions-ui-media-picker-title = 已儲存的媒體
+extensions-ui-media-picker-search = 搜尋已儲存的媒體
+extensions-ui-media-picker-all = 全部
+extensions-ui-media-picker-images = 圖片
+extensions-ui-media-picker-videos = 影片
+extensions-ui-media-picker-audio = 音訊
+extensions-ui-media-picker-files = 檔案
+extensions-ui-media-picker-no-matches = 沒有已儲存的媒體符合此搜尋。
+extensions-ui-media-picker-send = 傳送連結
+extensions-ui-media-picker-copy = 複製連結
+extensions-ui-media-picker-open = 開啟訊息
+extensions-ui-media-picker-remove = 移除
+extensions-ui-media-picker-close = 關閉
+extensions-ui-media-picker-truncated = 僅顯示前 200 個已儲存項目。

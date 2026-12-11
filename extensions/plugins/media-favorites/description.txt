@@ -1,1 +1,1 @@
-Save attachment and GIF or media links from messages, then filter, send or copy them from a star in the composer. Signed links persist in Serein's plugin store.
+Save attachment and GIF or media links, then open a native composer picker with image, video, audio and file tabs, thumbnails and live search.

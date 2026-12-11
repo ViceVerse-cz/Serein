@@ -126,7 +126,7 @@ Unknown API versions and invalid packages are rejected before installation.
 
 Each capability is independent and requires user consent. An update requests
 renewed consent; adding a read grant does not grant commands. The SDK currently
-supports 62 capabilities, with at most 64 distinct declarations per manifest.
+supports 63 capabilities, with at most 64 distinct declarations per manifest.
 `external_navigation` and `style.icon_size` are Preview APIs from PR #937, not yet released.
 
 > **Preview SDK — PR #411, not yet released.** `channel_control`,
@@ -158,6 +158,7 @@ supports 62 capabilities, with at most 64 distinct declarations per manifest.
 | `member_details` | Read loaded guild member nicknames, role labels and matching server profile | Fresh selected member pane; 20 members/32 role IDs each/32 catalog roles; 6 KiB; no fetch |
 | `message_details` | Read loaded message metadata: replies, mentions, attachment labels and reaction counts | Fresh readable selected timeline; at most 20 messages (12 with `timeline`); no text; attachment links need `attachment_urls` |
 | `attachment_urls` | Preview: read validated HTTPS attachment links, including signed Discord CDN URLs | With `message_details`; selected readable timeline only; no bytes, embeds or network fetch; signed links may expire |
+| `media_picker` | Preview: show a bounded native thumbnail picker from a composer action | Composer results only; at most 200 items; thumbnails only for validated Discord CDN image URLs; the host downloads and decodes through the existing bounded media path; no arbitrary plugin networking |
 | `relationships` | Read loaded friends, requests and restricted-account labels | Connected; at most 100; known flags distinguish unloaded lists; no fetch |
 | `timeline` | Read ordinary loaded messages in the active conversation | Fresh readable timeline, at most 50 (12 with `message_details`); no deleted/ephemeral text |
 | `members` | Read loaded members or DM recipients | Active channel, at most 100; no fetch |
@@ -192,6 +193,17 @@ supports 62 capabilities, with at most 64 distinct declarations per manifest.
 | `role_control` | Propose creating, editing, moving or deleting roles | Apply; native role hierarchy and permission checks |
 | `moderation_control` | Propose role assignment, nicknames, kicks, prune preview/execution and member-list visibility | Apply; native hierarchy/permission checks; destructive actions are identified |
 | `media_control` | Propose opening the native screen-share picker or stopping screen share | Apply; current-call checks; no source list or captured media reaches Wasm |
+
+### Composer media picker
+
+Preview. A composer action may return a bounded `media_picker` instead of a panel. Serein
+shows a non-modal popover anchored to the composer button, with All, Images, Videos, Audio
+and Files tabs and live search. Image items draw a thumbnail only from a `preview` URL that
+validates as a Discord CDN image; video, audio and file items use icons. The host downloads
+and decodes thumbnails through the existing bounded media cache, not plugin code. Selecting
+an item invokes one of the declared panel actions with `values["media"]` set to the item id.
+At most 200 items and 128-byte labels, subtitles and ids are accepted. No media bytes enter
+Wasm.
 
 ### Custom Rich Presence
 

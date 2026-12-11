@@ -14,6 +14,7 @@
     "storage",
     "app_context",
     "composer",
+    "media_picker",
     "message_send",
     "clipboard_write",
     "navigation"
