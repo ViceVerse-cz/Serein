@@ -500,9 +500,11 @@ activity and its 200 ms hold instead of the presence of microphone frames (Decem
 2026); the silence packets after capture stops are unchanged. Before, the first microphone
 frame set it and only a frame gap cleared it, so an open microphone or a noise
 floor inside the sensitivity gate's 3 dB release margin kept other participants' rings
-green in silence. Held Push to Talk keeps it set in silence, as the official client does
-while the key is held. Whether an official client clears a stale notification on its own
-is live-unverified. Activity snapshots contain at most 64 IDs (512 bytes), update at most
+green in silence. Held Push to Talk keeps it set while the key is held and frames still
+arrive, as the official client does in silence. With a sensitivity gate that closes in
+silence no frame is sent and nothing is announced; the local ring's held-key override above
+stays local. Whether an official client clears a stale notification on its own is
+live-unverified. Activity snapshots contain at most 64 IDs (512 bytes), update at most
 ten times per second, and replace the previous value rather than queueing UI events.
 Mute, deafen, permission and call lifecycle gates hide ineligible activity, including
 while alone.

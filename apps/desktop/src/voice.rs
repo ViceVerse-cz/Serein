@@ -48,8 +48,9 @@ fn microphone_muted(state: &State, call: &voice::Call, ui: &ui::MessagingUi) -> 
 		|| ui.voice_ptm_active
 }
 
-/// Push to Talk is held. While the microphone is otherwise unmuted, the transport keeps the
-/// outgoing speaking notification set, as the official client does in silence.
+/// Push to Talk is held. While the microphone is otherwise unmuted and still delivering
+/// frames, the transport keeps the outgoing speaking notification set, as the official
+/// client does in silence.
 fn push_to_talk_held(ui: &ui::MessagingUi) -> bool {
 	ui.voice_push_to_talk && ui.voice_ptt_active
 }

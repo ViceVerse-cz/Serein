@@ -45,8 +45,8 @@ pub struct Controls {
 	/// Speaking detection threshold for the local ring and the outgoing notification;
 	/// independent of received participants.
 	pub activity_threshold_db: i16,
-	/// Held Push to Talk: an unmuted microphone announces speaking even in silence, as the
-	/// official client does while the key is held.
+	/// Held Push to Talk: an unmuted microphone announces speaking while its frames keep
+	/// arriving, even in silence, as the official client does while the key is held.
 	pub push_to_talk: bool,
 	/// Zero means off; a new value invalidates frames from the previous camera instance.
 	pub camera: u64,
