@@ -4834,12 +4834,7 @@ impl TimelineView {
 															ui.cursor().bottom(),
 														),
 													);
-													let hovered = ui.input(|input| {
-														input
-															.pointer
-															.hover_pos()
-															.is_some_and(|pos| block.contains(pos))
-													});
+													let hovered = ui.rect_contains_pointer(block);
 													if hovered {
 														let close_rect = egui::Rect::from_min_size(
 															egui::pos2(
@@ -7896,6 +7891,139 @@ mod tests {
 				assert!(clear_embeds.is_none() && clear_embeds_direct.is_none());
 			}
 		}
+	}
+
+	#[test]
+	fn embed_close_button_appears_on_embed_hover_and_clears_on_click() {
+		fn collect(
+			shape: &egui::Shape,
+			texts: &mut Vec<(String, egui::Rect)>,
+			rects: &mut Vec<egui::Rect>,
+		) {
+			match shape {
+				egui::Shape::Text(text) => {
+					texts.push((text.galley.job.text.clone(), text.visual_bounding_rect()))
+				}
+				egui::Shape::Mesh(mesh) => rects.push(mesh.calc_bounds()),
+				egui::Shape::Vec(shapes) => {
+					for shape in shapes {
+						collect(shape, texts, rects);
+					}
+				}
+				_ => {}
+			}
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut state = test_support::demo_state();
+		state.timeline.clear();
+		state.read_state.reset();
+		let mut message = text_message(7000);
+		message.content = "Hello".into();
+		message.embeds = vec![model::Embed {
+			title: Some("Visible card".into()),
+			..Default::default()
+		}];
+		state.user = Some(message.author.clone());
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		let (channel, id) = (message.channel, message.id);
+		let mut view = TimelineView::default();
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut render = |view: &mut TimelineView, state: &mut State, events: Vec<egui::Event>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					events,
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show(
+						ui,
+						state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					)
+				},
+			);
+			let mut texts = vec![];
+			let mut rects = vec![];
+			for shape in &output.shapes {
+				collect(&shape.shape, &mut texts, &mut rects);
+			}
+			output.drop_without_applying_deltas();
+			(texts, rects)
+		};
+		// The Close button is the small new rect(s) at the embed block's
+		// top-right corner; compare hovered shapes against the idle set.
+		let in_close_region = |rect: egui::Rect, title: egui::Rect| {
+			rect.width() <= 28.0
+				&& rect.height() <= 28.0
+				&& rect.center().x > title.right()
+				&& rect.center().x > 800.0
+				&& (rect.center().y - title.top()).abs() < 32.0
+		};
+		for _ in 0..3 {
+			render(&mut view, &mut state, vec![]);
+		}
+		let (texts, idle_rects) = render(&mut view, &mut state, vec![]);
+		let title = texts
+			.iter()
+			.find(|(text, _)| text.contains("Visible card"))
+			.expect("embed title painted")
+			.1;
+		assert!(
+			!idle_rects.iter().any(|rect| in_close_region(*rect, title)),
+			"no Close button without hovering the embeds"
+		);
+		render(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(title.center())],
+		);
+		let (_, hover_rects) = render(&mut view, &mut state, vec![]);
+		let new_rects: Vec<egui::Rect> = hover_rects
+			.iter()
+			.copied()
+			.filter(|rect| in_close_region(*rect, title) && !idle_rects.contains(rect))
+			.collect();
+		assert!(
+			!new_rects.is_empty(),
+			"Close button appears at the embed block's top-right on hover"
+		);
+		let mut glyph = new_rects[0];
+		for rect in &new_rects[1..] {
+			glyph |= *rect;
+		}
+		for pressed in [true, false] {
+			let pos = glyph.center();
+			render(
+				&mut view,
+				&mut state,
+				vec![
+					egui::Event::PointerMoved(pos),
+					egui::Event::PointerButton {
+						pos,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				],
+			);
+		}
+		assert_eq!(view.clear_embeds, Some((channel, id)));
+		assert!(view.clear_embeds_direct.is_none());
 	}
 
 	#[test]
