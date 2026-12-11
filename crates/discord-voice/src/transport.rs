@@ -1,5 +1,6 @@
 use crate::{
 	Controls, Frame, Status,
+	activity::{Announcement, Speaking},
 	crypto::{Dave, Encryption, Identity, MAX_PACKET, MAX_SIGNAL, MODE},
 	diagnostics::{Signal, Video},
 	video_codec::Codec,
@@ -502,8 +503,7 @@ async fn run_inner(
 	let mut resuming = false;
 	let mut resume_attempts = 0u8;
 	let mut heard = false;
-	let mut speaking = false;
-	let mut silence = 0u8;
+	let mut speaking = Speaking::default();
 	// Capture stays mono. The default follows the channel bitrate with VBR and in-band FEC,
 	// as Discord's client does; Maximum sends dual-mono stereo at 510 kb/s CBR (1,275-byte
 	// 20 ms packets, about 528 kb/s on the wire with RTP/DAVE/transport overhead).
@@ -731,9 +731,11 @@ async fn run_inner(
 						   crate::activity::hold_at(latest.as_ref().map_or(0.0, |frame| frame.iter().filter(|s| s.is_finite()).map(|s| s*s).sum()),local_activity,control.activity_threshold_db)
 					   } else {0};
 					   let active=enabled && !control.muted && !control.deafened && latest.is_some();
-					   if active && !speaking {json_send(&mut ws,json!({"op":5,"d":{"speaking":1,"delay":0,"ssrc":ssrc}})).await?;speaking=true;}
-					   if !active && speaking && silence==0 {silence=5;}
-					   if enabled && (active || silence>0) {
+					   // Other participants keep the last speaking notification, so it follows detected
+					   // activity or held Push to Talk, not the presence of frames: an open microphone or
+					   // the gate's release margin keeps frames coming in silence.
+					   if speaking.tick(active,local_activity,control.push_to_talk)==Some(Announcement::Start) {json_send(&mut ws,json!({"op":5,"d":{"speaking":1,"delay":0,"ssrc":ssrc}})).await?;}
+					   if enabled && (active || speaking.tail()) {
 						   let start = metrics.start();
 						   let data=if active {
 							   let frame=latest.unwrap();
@@ -745,14 +747,13 @@ async fn run_inner(
 							   soft_clip.apply(&mut stereo);
 							   let length=encoder.encode_float(&stereo,&mut encoded).map_err(|_|"Opus encoding failed")?;
 							   dave.session.encrypt_opus(&encoded[..length]).map_err(|_|"DAVE audio encryption failed")?.into_owned()
-						   } else {silence-=1;davey::OPUS_SILENCE_PACKET.to_vec()};
+						   } else {davey::OPUS_SILENCE_PACKET.to_vec()};
 						   let mut header=[0;12];header[0]=0x80;header[1]=120;header[2..4].copy_from_slice(&sequence.to_be_bytes());header[4..8].copy_from_slice(&timestamp.to_be_bytes());header[8..12].copy_from_slice(&ssrc.to_be_bytes());
 						   let wire=encryption.as_mut().ok_or("Missing voice transport key")?.seal(&header,&data)?;
 						   metrics.finish(crate::diagnostics::Stage::Encode, start);
 						   if let Some(socket)=&udp {udp_failures.send(socket,&wire,"Voice UDP send failed")?;}
 						   sequence=sequence.wrapping_add(1);
-						   if !active && silence==0 {json_send(&mut ws,json!({"op":5,"d":{"speaking":0,"delay":0,"ssrc":ssrc}})).await?;speaking=false;}
-						   if active {silence=0;}
+						   if speaking.sent(active) {json_send(&mut ws,json!({"op":5,"d":{"speaking":0,"delay":0,"ssrc":ssrc}})).await?;}
 					   }
 					   timestamp=timestamp.wrapping_add(960);
 					   let mut drops = 0;
@@ -969,7 +970,7 @@ async fn run_inner(
 									   if !resuming{return Err("Unexpected voice resumption");}
 										if camera.is_some(){json_send(&mut ws,video.announcement(ssrc,false,Default::default())).await?;}
 									   json_send(&mut ws,json!({"op":5,"d":{"speaking":0,"delay":0,"ssrc":ssrc}})).await?;
-									   speaking=false;silence=0;
+									   speaking=Speaking::default();
 									   resuming=false;
 								   },
 								   12=>{

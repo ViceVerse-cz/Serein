@@ -42,8 +42,12 @@ pub type Frame = [f32; 960];
 #[derive(Clone, Copy)]
 pub struct Controls {
 	pub muted: bool,
-	/// Local indicator threshold; independent of received participants.
+	/// Speaking detection threshold for the local ring and the outgoing notification;
+	/// independent of received participants.
 	pub activity_threshold_db: i16,
+	/// Held Push to Talk: an unmuted microphone announces speaking even in silence, as the
+	/// official client does while the key is held.
+	pub push_to_talk: bool,
 	/// Zero means off; a new value invalidates frames from the previous camera instance.
 	pub camera: u64,
 	pub camera_rate: model::voice_settings::CameraFrameRate,
@@ -64,6 +68,7 @@ impl Default for Controls {
 		Self {
 			muted: false,
 			activity_threshold_db: -45,
+			push_to_talk: false,
 			camera: 0,
 			camera_rate: model::voice_settings::CameraFrameRate::default(),
 			deafened: false,
