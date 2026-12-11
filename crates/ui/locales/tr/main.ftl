@@ -4026,6 +4026,16 @@ timeline-message-actions-create-thread = Konu Oluştur…
 # Context: message_actions
 timeline-message-actions-delete-message = Mesajı sil…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Tüm yerleştirmeleri kaldır
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Emin misiniz?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Bu, bu mesajdaki tüm yerleştirmeleri herkes için kaldırır.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Bu onayı atlamak için yerleştirmeleri temizlerken Shift tuşunu basılı tutun.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Yerleştirmeleri kaldırmak kullanılamıyor.
+# Context: message_actions
 timeline-message-actions-edit-message = Mesajı düzenle
 # Context: message_actions
 timeline-message-actions-extensions = Uzantılar

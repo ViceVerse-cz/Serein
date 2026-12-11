@@ -80,6 +80,8 @@ pub struct TimelineView {
 	pub(super) edit_started: bool,
 	pub(super) reply_started: bool,
 	pub(super) quick_delete: Option<(Id, Id)>,
+	pub(super) clear_embeds: Option<(Id, Id)>,
+	pub(super) clear_embeds_direct: Option<(Id, Id)>,
 	pub(super) channel_reference: Option<Id>,
 	pub(super) channel_reference_load: Option<Id>,
 	pub(super) pending_channel_reference: Option<Id>,
@@ -2099,7 +2101,7 @@ fn message_actions(
 			crate::extensions_ui::MessageTarget,
 		)>,
 	),
-	actions: (bool, bool, bool, bool),
+	actions: (bool, bool, bool, bool, bool),
 	selection: (
 		Option<&mut Option<Id>>,
 		Option<&mut Option<Id>>,
@@ -2107,6 +2109,7 @@ fn message_actions(
 	),
 	editing: (&mut Option<(Id, Id, String)>, &mut bool),
 	deleting: &mut Option<(Id, Id)>,
+	clearing: (&mut Option<(Id, Id)>, &mut Option<(Id, Id)>),
 	pin: (bool, bool, &mut Option<(Id, Id, bool)>),
 	thread: (bool, &mut Option<(Id, Id)>),
 	forward: (bool, &mut Option<Id>),
@@ -2117,7 +2120,8 @@ fn message_actions(
 ) {
 	let (mark_read, mark_unread, reply) = selection;
 	let (editing, edit_started) = editing;
-	let (own, can_reply, can_edit, can_delete) = actions;
+	let (own, can_reply, can_edit, can_delete, can_clear_embeds) = actions;
+	let (clear_embeds, clear_embeds_direct) = clearing;
 	let (can_pin, pinned, pin_request) = pin;
 	let (can_thread, thread_request) = thread;
 	popup.show(|ui| {
@@ -2271,6 +2275,25 @@ fn message_actions(
 		{
 			*editing = Some((message.channel, message.id, message.content.clone()));
 			*edit_started = true;
+			ui.close();
+		}
+		if own
+			&& !message.embeds.is_empty()
+			&& !message.embeds_suppressed
+			&& ui
+				.add_enabled(
+					can_clear_embeds,
+					egui::Button::new(crate::i18n::translate(
+						"timeline-message-actions-remove-all-embeds",
+					)),
+				)
+				.clicked()
+		{
+			if ui.input(|i| i.modifiers.shift) {
+				*clear_embeds_direct = Some((message.channel, message.id));
+			} else {
+				*clear_embeds = Some((message.channel, message.id));
+			}
 			ui.close();
 		}
 		if (own || can_delete)
@@ -5729,7 +5752,7 @@ impl TimelineView {
 									&self.extension_actions,
 									&mut self.extension_request,
 								),
-								(own, can_reply, can_edit, can_delete),
+								(own, can_reply, can_edit, can_delete, can_clear_embeds),
 								(
 									can_mark_read.then_some(&mut self.mark_read),
 									can_mark_unread.then_some(&mut self.mark_unread),
@@ -5737,6 +5760,7 @@ impl TimelineView {
 								),
 								(editing, &mut self.edit_started),
 								deleting,
+								(&mut self.clear_embeds, &mut self.clear_embeds_direct),
 								(
 									can_pin,
 									state.is_pinned(message.channel, id),
@@ -7633,9 +7657,22 @@ mod tests {
 				_ => {}
 			}
 		}
-		for (own, can_delete) in [(false, true), (false, false), (true, false)] {
+		for (own, can_delete, has_embeds, embeds_suppressed) in [
+			(false, true, true, false),
+			(false, false, true, false),
+			(true, false, true, false),
+			(true, false, true, true),
+			(true, false, false, false),
+		] {
 			let ctx = egui::Context::default();
-			let message = text_message(1);
+			let mut message = text_message(1);
+			if has_embeds {
+				message.embeds = vec![model::Embed {
+					kind: "rich".into(),
+					..Default::default()
+				}];
+			}
+			message.embeds_suppressed = embeds_suppressed;
 			let mut thread_request = None;
 			let mut editing = None;
 			let mut edit_started = false;
@@ -7657,10 +7694,11 @@ mod tests {
 						message_actions(
 							egui::Popup::menu(&menu),
 							(&message, None, &[], &mut None),
-							(own, true, true, can_delete),
+							(own, true, true, can_delete, own),
 							(None, None, &mut reply),
 							(&mut editing, &mut edit_started),
 							&mut deleting,
+							(&mut None, &mut None),
 							(false, false, &mut None),
 							(own, &mut thread_request),
 							(false, &mut None),
@@ -7709,6 +7747,11 @@ mod tests {
 				"Create Thread appears only where a thread may be started"
 			);
 			assert_eq!(labels.iter().any(|(label, _)| label == "Edit message"), own);
+			assert_eq!(
+				labels.iter().any(|(label, _)| label == "Remove All Embeds"),
+				own && has_embeds && !embeds_suppressed,
+				"Remove All Embeds appears only for an own, unsuppressed, embed-bearing message"
+			);
 			let delete = labels
 				.iter()
 				.find(|(label, _)| label.starts_with("Delete message"));

@@ -3980,6 +3980,16 @@ timeline-message-actions-create-thread = 스레드 만들기…
 # Context: message_actions
 timeline-message-actions-delete-message = 메시지 삭제…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = 모든 임베드 제거
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = 확실합니까?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = 이 작업은 이 메시지의 모든 임베드를 모든 사람에게서 제거합니다.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = 임베드를 제거할 때 Shift 키를 길게 누르면 이 확인을 건너뜁니다.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = 임베드 제거를 사용할 수 없습니다.
+# Context: message_actions
 timeline-message-actions-edit-message = 메시지 편집
 # Context: message_actions
 timeline-message-actions-extensions = 확장 기능

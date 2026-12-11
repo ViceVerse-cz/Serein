@@ -4028,6 +4028,16 @@ timeline-message-actions-create-thread = Thread erstellen…
 # Context: message_actions
 timeline-message-actions-delete-message = Nachricht löschen…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Alle Einbettungen entfernen
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Bist du sicher?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Dadurch werden alle Einbettungen in dieser Nachricht für alle entfernt.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Halte beim Entfernen der Einbettungen die Umschalttaste gedrückt, um diese Bestätigung zu überspringen.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Das Entfernen von Einbettungen ist nicht verfügbar.
+# Context: message_actions
 timeline-message-actions-edit-message = Nachricht bearbeiten
 # Context: message_actions
 timeline-message-actions-extensions = Erweiterungen

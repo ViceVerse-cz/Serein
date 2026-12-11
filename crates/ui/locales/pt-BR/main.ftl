@@ -4028,6 +4028,16 @@ timeline-message-actions-create-thread = Criar tópico…
 # Context: message_actions
 timeline-message-actions-delete-message = Excluir mensagem…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Remover todas as incorporações
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Tem certeza?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Isso removerá todas as incorporações desta mensagem para todos.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Segure Shift ao limpar as incorporações para ignorar esta confirmação.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Remover as incorporações não está disponível.
+# Context: message_actions
 timeline-message-actions-edit-message = Editar mensagem
 # Context: message_actions
 timeline-message-actions-extensions = Extensões

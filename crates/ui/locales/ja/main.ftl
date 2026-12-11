@@ -3918,6 +3918,16 @@ timeline-message-actions-create-thread = スレッドを作成…
 # Context: message_actions
 timeline-message-actions-delete-message = メッセージを削除…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = すべての埋め込みを削除
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = よろしいですか？
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = これにより、このメッセージのすべての埋め込みが全員から削除されます。
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = 埋め込みを削除するときに Shift キーを押したままにすると、この確認をスキップできます。
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = 埋め込みの削除は利用できません。
+# Context: message_actions
 timeline-message-actions-edit-message = メッセージを編集する
 # Context: message_actions
 timeline-message-actions-extensions = 拡張機能

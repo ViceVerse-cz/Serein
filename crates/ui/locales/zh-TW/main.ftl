@@ -4052,6 +4052,16 @@ timeline-message-actions-create-thread = 建立討論串…
 # Context: message_actions
 timeline-message-actions-delete-message = 刪除訊息…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = 移除所有嵌入內容
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = 您確定嗎？
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = 這將為所有人移除此訊息中的所有嵌入內容。
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = 在清除嵌入內容時按住 Shift 可跳過此確認。
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = 移除嵌入內容不可用。
+# Context: message_actions
 timeline-message-actions-edit-message = 編輯訊息
 # Context: message_actions
 timeline-message-actions-extensions = 擴充功能

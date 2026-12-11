@@ -977,6 +977,14 @@ impl State {
 						.is_some_and(|user| user.id == message.author.id)
 			})
 	}
+	pub fn can_clear_embeds(&self, channel: Id, message: Id) -> bool {
+		self.can_edit(channel, message)
+			&& self.timeline.get(message).is_some_and(|message| {
+				!message.embeds.is_empty()
+					&& !message.embeds_suppressed
+					&& message.flags & (1 << 15) == 0
+			})
+	}
 	pub fn can_delete(&self, channel: Id, message: Id) -> bool {
 		if self.auth != AuthState::Authenticated
 			|| !self.gateway_connected
@@ -1070,6 +1078,18 @@ impl State {
 			channel,
 			message,
 			content,
+		})
+	}
+	pub fn prepare_clear_embeds(&mut self, channel: Id, message: Id) -> Option<Command> {
+		if !self.can_clear_embeds(channel, message) {
+			self.status = "This message's embeds cannot be removed with the current access";
+			return None;
+		}
+		let request = self.optimistic_clear_embeds(channel, message)?;
+		Some(Command::ClearEmbeds {
+			request,
+			channel,
+			message,
 		})
 	}
 	pub fn prepare_delete(&mut self, channel: Id, message: Id) -> Option<Command> {

@@ -1,5 +1,19 @@
 # Discord compatibility — checked 2026-09-10
 
+## Removing embeds from own messages (December 10, 2026)
+
+Documented: the message flag `SUPPRESS_EMBEDS` (`1 << 2`) means "do not include any embeds
+when serializing this message" ([message flags](https://docs.discord.com/developers/resources/message#message-object-message-flags)),
+and Edit Message is a `PATCH` on that flag set. Normal-user delivery remains unofficial and
+live-unverified; no account was used for this change.
+
+Serein offers **Remove All Embeds** in the message menu for the signed-in user's own,
+unsuppressed, embed-bearing messages (excluding Components V2, whose flag cannot be removed).
+Plain activation opens a confirmation naming the for-everyone effect; holding Shift skips it,
+matching the official client. The write is a single `PATCH` with `{"flags": 4}` — no content,
+no retry — and the row hides its embeds optimistically, restoring them on failure. The server
+response and Gateway update remain authoritative.
+
 ## Stage channels (December 5, 2026)
 
 **Documented Discord APIs only; live Discord Stage sessions remain unverified (verified with offline synthetic fixtures, bounded protocol/core tests, and mock HTTP/Gateway servers only).**
@@ -1394,7 +1408,7 @@ Server identity tags (September 19): Discord's documented [User object](https://
 | Channels / existing DMs | Normal session; READY navigation and guild channel resource; Abaddon | Unofficial session snapshot | Fail visibly on oversized/incompatible metadata; no member scraping |
 | Server categories | [Channel resource](https://docs.discord.com/developers/resources/channel), existing session snapshot and channel events | Documented metadata; normal-user delivery unofficial | Ordered collapsible headings, orphan fallback, partial create/update/delete; offline and keyboard tests; details |
 | Server icons | [Image reference](https://docs.discord.com/developers/reference#image-formatting), guild metadata and GUILD_UPDATE | Documented CDN path; nested READY properties unofficial | Cached static icons and hash updates, initials fallback, offline tests; details |
-| Message embeds | [Message resource](https://docs.discord.com/developers/resources/message#embed-object) | Documented attributes; normal-user delivery/proxy conversion unverified | Native cards, partial embed-only updates, suppression/spoilers, cached static service-proxy previews; video opens externally, limits |
+| Message embeds | [Message resource](https://docs.discord.com/developers/resources/message#embed-object) | Documented attributes; normal-user delivery/proxy conversion unverified | Native cards, partial embed-only updates, suppression/spoilers, cached static service-proxy previews; own-message embed removal via SUPPRESS_EMBEDS; video opens externally, limits |
 | People / member pane | Normal session; [discord.py-self Gateway](https://github.com/dolfies/discord.py-self/blob/master/discord/gateway.py), [member-list identity](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py), [wire types](https://github.com/dolfies/discord.py-self/blob/master/discord/types/gateway.py) | Unofficial and unstable | On-demand opcode 37 with the required guild typing subscription, first 100 list positions, typed incremental operations, identity/request filtering and 15-second timeout; list identity resolves from current bounded permission metadata rather than the initial channel snapshot; DM recipients from READY. Missing metadata or unsupported replies show unavailable; live-unverified |
 | Profile pictures | [Discord image formatting](https://docs.discord.com/developers/reference#image-formatting), [User resource](https://docs.discord.com/developers/resources/user#user-object) | Documented CDN paths and user metadata; normal-session acquisition unofficial | Static PNGs, credential-free requests, account-isolated disk cache, bounded decode/textures, fallback initials; offline transport/cache tests only |
 | User mentions | [Message formatting](https://docs.discord.com/developers/reference#message-formatting) | Documented syntax; normal-user notification behavior unverified | Local @ autocomplete, clickable names/profile cards, exact user allowlists, bounded SQLite metadata; tests and limits |
