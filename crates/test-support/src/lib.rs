@@ -3,6 +3,48 @@ use client_core::{Envelope, Event, State};
 use model::*;
 mod message_links;
 pub use message_links::{load_message_link_page, message_links_demo_state};
+/// Synthetic server tag summary for `--demo` and offline UI previews.
+pub fn guild_tag_profile(guild: Id, known: Option<&Guild>) -> GuildTagProfile {
+	let (name, tag, description, traits) = if let Some(known) = known {
+		(
+			known.name.clone(),
+			Some("SRN".into()),
+			"Native Rust desktop client community with synthetic demo data.".into(),
+			vec![
+				server_settings::Trait {
+					label: "Rust".into(),
+					emoji: Some("🦀".into()),
+				},
+				server_settings::Trait {
+					label: "Design".into(),
+					emoji: Some("🎨".into()),
+				},
+			],
+		)
+	} else {
+		(
+			format!("Synthetic Tag Server {guild}"),
+			Some("SPDY".into()),
+			"Public server tag fixture shown when clicking a guild tag.".into(),
+			vec![server_settings::Trait {
+				label: "Community".into(),
+				emoji: Some("✨".into()),
+			}],
+		)
+	};
+	GuildTagProfile {
+		guild,
+		name,
+		icon: known.and_then(|g| g.icon.clone()),
+		brand_color: Some(0x5865F2),
+		description,
+		tag,
+		badge: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+		member_count: Some(1_240),
+		online_count: Some(318),
+		traits,
+	}
+}
 /// Synthetic Tenor-shaped results. Previews under `/synthetic/` are painted locally; no request.
 pub fn gif_page(query: Option<&str>) -> model::GifPage {
 	const TITLES: [&str; 12] = [
@@ -861,6 +903,8 @@ pub fn voice_demo_state() -> State {
 			server_deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		},
 		member: Some(Member {
 			roles: vec![],
@@ -907,6 +951,8 @@ pub fn voice_demo_state() -> State {
 			.collect(),
 		error: None,
 		reconnecting: None,
+		suppressed: false,
+		request_to_speak: false,
 	});
 	state.select(Id(25));
 	load_page(&mut state, None);
@@ -928,6 +974,8 @@ pub fn call_demo_state() -> State {
 		server_deafened: false,
 		video: false,
 		streaming: false,
+		suppressed: false,
+		request_to_speak: false,
 	};
 	state.voice.active = Some(Call {
 		camera: false,
@@ -945,6 +993,8 @@ pub fn call_demo_state() -> State {
 		participants: vec![participant(1, false), participant(2, true)],
 		error: None,
 		reconnecting: None,
+		suppressed: false,
+		request_to_speak: false,
 	});
 	state.status = "Offline call fixture · no microphone or network access";
 	state
@@ -1251,7 +1301,17 @@ pub fn forum_overview_demo_state() -> State {
 					(channel, Ok(model::forum::Summary {
 				messages: vec![id],
 				latest: Some(model::forum::Latest {
-					id, channel, author_id: Id(2), author: "Robin (synthetic)".into(),
+					id, channel, user: model::User {
+						kind: Default::default(),
+						webhook: false,
+						id: Id(2),
+						name: "Robin (synthetic)".into(),
+						username: None,
+						avatar: None,
+						discriminator: 0,
+						primary_guild: None,
+						cosmetics: None,
+					}, author: "Robin (synthetic)".into(),
 					roles: vec![], webhook: false,
 					excerpt: "An offline preview with a custom emoji <:preview:9002> and a ✨.".into(),
 				}),
@@ -1449,6 +1509,7 @@ pub fn permission_snapshot(state: &State) -> model::permissions::Snapshot {
 		| p::CONNECT
 		| p::SPEAK
 		| p::USE_VAD
+		| p::REQUEST_TO_SPEAK
 		| p::CHANGE_NICKNAME
 		| p::MANAGE_THREADS
 		| p::CREATE_PUBLIC_THREADS
@@ -1573,7 +1634,8 @@ pub fn code_demo_state() -> State {
 	state
 }
 
-/// Offline video attachment. Desktop substitutes its generated MOV fixture only in --demo.
+/// Offline video attachment and video link embed. Desktop substitutes its generated MOV
+/// fixture for both only in --demo.
 pub fn video_demo_state() -> State {
 	let mut state = chat_demo_state();
 	state.timeline.clear();
@@ -1596,6 +1658,29 @@ pub fn video_demo_state() -> State {
 			height: 180,
 			..Default::default()
 		},
+	}];
+	state.timeline.insert(message, false, false).unwrap();
+	let mut message = self::message(602, Id(20));
+	message.content = "https://video.example/synthetic/clip".into();
+	message.attachments.clear();
+	message.embeds = vec![Embed {
+		kind: "video".into(),
+		title: Some("Synthetic link with a video".into()),
+		url: Some("https://video.example/synthetic/clip".into()),
+		provider: Some(EmbedAuthor {
+			name: "Video Example (synthetic)".into(),
+			..Default::default()
+		}),
+		video: Some(EmbedMedia {
+			url: Some("https://media.video.example/synthetic/clip.mp4".into()),
+			proxy_url: Some(
+				"https://images-ext-1.discordapp.net/external/synthetic-video-proxy-hash/https/media.video.example/synthetic/clip.mp4".into(),
+			),
+			width: 320,
+			height: 180,
+			..Default::default()
+		}),
+		..Default::default()
 	}];
 	state.timeline.insert(message, false, false).unwrap();
 	state.revision += 1;

@@ -10,6 +10,7 @@ section-customization = 個人化
 page-account = 我的帳號
 page-profile = 個人檔案
 page-general = 一般
+page-network = 網路
 page-appearance = 外觀
 page-chat = 聊天
 page-messaging-permissions = 訊息權限
@@ -24,6 +25,7 @@ page-themes = 主題
 description-account = 這台裝置上登入的 Discord 帳號。
 description-profile = 設定你在 Discord 各處的呈現方式。
 description-general = 這台裝置的開機啟動、視窗與圖形行為。
+description-network = 這台裝置上 Serein 自身連線所用的代理伺服器與 DPI 繞過。
 description-appearance = 主題、色彩、視窗效果與版面配置。
 description-chat = 訊息、媒體、連結與捲動的行為。
 description-messaging-permissions = 控制誰能聯絡你、訊息如何過濾。
@@ -298,7 +300,7 @@ archives-thread-card-started-by = 發起人
 # Context: download_button
 attachments-download-button-a-download-is-already-active = 已有下載進行中
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = 選擇這個檔案的儲存位置 · 上限 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = 選擇這個檔案的儲存位置 · 上限 1 GiB
 # Context: download_button
 attachments-download-button-download = 下載
 # Context: download_button
@@ -325,6 +327,7 @@ attachments-open-original-open-original = 開啟原始檔案…
 attachments-mark-spoiler = 將附件標記為暴雷內容
 attachments-remove-spoiler = 取消附件的暴雷標記
 attachments-spoiler-label = 暴雷內容
+attachments-reveal-spoiler-hint = 點擊顯示劇透內容
 attachments-pending-card-remove-attachment = 移除附件
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = 無法顯示原尺寸預覽
@@ -402,7 +405,7 @@ categories-paint-shelf-rule-media-loaded-posts = 媒體 · 已載入貼文
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = 伺服器語音頻道
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = 舞台頻道 · 尚未實作
+categories-paint-shelf-rule-stage-channel = 舞台頻道
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = 文字頻道
 # Context: paint_shelf_rule
@@ -946,6 +949,8 @@ emoji-picker-show-insert-an-emoji = 插入表情符號
 emoji-picker-show-reaction-add-reaction = 加入反應
 # Context: show
 emoji-picker-show-send-a-gif = 傳送 GIF
+# Context: show
+emoji-picker-show-send-a-sticker = 傳送貼紙
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 選擇表情符號
 # Context: unicode_button_with
@@ -1145,7 +1150,7 @@ forum-archive-footer-older-archived-posts = 更早的封存文章
 # Context: archive_footer
 forum-archive-footer-retry = 重試
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = 加入圖片或檔案。最多 10 個、共 500 MB；帳號上限可能更低。
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = 加入圖片或檔案。最多 10 個、共 1 GB；帳號上限可能更低。
 # Context: composer
 forum-composer-add-images-to-this-post = 為這篇文章加入圖片
 # Context: composer
@@ -1675,7 +1680,7 @@ lib-ime-updates-text-cancel-edit = 取消編輯
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 取消回覆
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 選擇、拖曳或貼上檔案（Ctrl/Cmd/Option+V）。最多 10 個檔案、共 500 MB；帳戶限制可能更低。按傳送即開始上傳。
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 選擇、拖曳或貼上檔案（Ctrl/Cmd/Option+V）。最多 10 個檔案、共 1 GB；帳戶限制可能更低。按傳送即開始上傳。
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 清除這份草稿
 # Context: ime_updates_text
@@ -1709,7 +1714,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 原始訊息已刪除
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 最多 10 個檔案 · 上限 500 MB · 依帳戶限制
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 最多 10 個檔案 · 上限 1 GB · 依帳戶限制
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 檢視原始訊息
 # Context: ime_updates_text
@@ -2335,6 +2340,8 @@ reading-chat-reading-settings-confirm-before-opening-links = 開啟連結前先�
 reading-chat-reading-settings-hide-image-and-gif-links = 隱藏圖片與 GIF 連結
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = 已顯示圖片或 GIF 預覽時，隱藏獨立連結。
+reading-chat-reading-settings-blur-spoiler-media = 模糊顯示劇透媒體
+reading-chat-reading-settings-blur-spoiler-media-description = 將標記為劇透的圖片與影片顯示為模糊預覽，而不是隱藏在顯示按鈕後。
 reading-chat-reading-settings-hide-blocked-messages = 隱藏已封鎖使用者的訊息
 reading-chat-reading-settings-hide-blocked-messages-description = 已封鎖使用者的訊息預設會收合成一列「已封鎖的訊息」。開啟後，這台裝置會完全移除這些列。訊息仍保留在 Discord 上，已讀／未讀狀態也不會改變。
 reading-chat-reading-settings-hide-ignored-messages = 也隱藏已忽略使用者的訊息
@@ -2357,11 +2364,15 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = 已關閉，�
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = 平順捲動
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 中鍵捲動
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = 按下滑鼠滾輪並移動指標即可捲動。關閉時，在 Linux 上中鍵會貼上選取的文字，除非中鍵已設定為快捷鍵。
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 緊湊訊息
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 名稱顯示在訊息旁且不用頭像，訊息與分隔線間距更緊。
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = 畫面中可見的 GIF 會自動播放。
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = 畫面中可見的 GIF 會自動播放。關閉後，將滑鼠停在 GIF 上或開啟它時才會播放。
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = 視窗寬敞時頻道與對話清單的寬度。
 # Context: layout_settings
@@ -2372,6 +2383,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = 視窗夠
 reading-layout-settings-layout = 版面
 # Context: layout_settings
 reading-layout-settings-reset-layout = 重設版面設定
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = 頻道列表左側的伺服器圖示欄。「切換伺服器列表」快捷鍵也可以切換它。
+# Context: layout_settings
+reading-layout-settings-show-server-list = 顯示伺服器列表
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = 在伺服器顯示成員清單
 # Context: layout_settings
@@ -2422,6 +2437,8 @@ screen-show-cancel = 取消
 screen-show-choose-what-people-in-this-call-can-see = 選擇這個通話中其他人能看到什麼。
 # Context: show
 screen-show-share-screen = 分享畫面
+screen-live-stream-settings = 直播設定
+screen-live-apply = 套用
 # Context: show
 screen-show-share-your-screen = 分享你的畫面
 # Context: source_list
@@ -4216,6 +4233,7 @@ user-menu-contents-add-note = 新增備註
 user-menu-contents-block = 封鎖
 # Context: contents
 user-menu-contents-close-dm = 關閉私訊
+user-menu-contents-remove-from-group = 從群組中移除
 # Context: contents
 user-menu-contents-edit-friend-nickname = 編輯朋友暱稱
 # Context: contents
@@ -4699,6 +4717,18 @@ lib-composer-onboarding-rules-pending = 同意這個伺服器的規則後才能�
 lib-composer-onboarding-incomplete = 完成加入這個伺服器，才能解鎖更多頻道。
 # Context: composer
 lib-composer-onboarding-complete = 完成新手引導
+# Context: composer
+lib-composer-no-permission = 你沒有在此頻道傳送訊息的權限。
+# Context: composer
+lib-composer-timed-out = 你已被禁言，禁言結束前無法在此伺服器傳送訊息。
+# Context: composer
+lib-composer-verify-phone = 你的 Discord 帳號需要驗證手機號碼，才能在此伺服器傳送訊息。
+# Context: composer
+lib-composer-verify-email = 你需要驗證電子郵件，才能在此伺服器傳送訊息。
+# Context: composer
+lib-composer-account-age = 你的帳號需要在 Discord 註冊至少 { $minutes } 分鐘，才能在此伺服器傳送訊息。
+# Context: composer
+lib-composer-member-age = 你需要成為成員至少 { $minutes } 分鐘，才能在此伺服器傳送訊息。
 profiles-message-placeholder = 傳送訊息給 @{ $user }
 profiles-message-send = 傳送訊息
 profiles-message-open-chat = 開啟聊天
@@ -5313,6 +5343,71 @@ group-add-title = 新增朋友到私訊
 group-add-subtitle = 選擇要新增到此群組的朋友。
 group-add-full = 此群組已達 10 人上限。
 group-add-confirm = 新增朋友
+
+## Settings > Network
+network-mode-group = 連線
+network-mode-label = 路由
+network-mode-direct = 直接連線
+network-mode-direct-description = 不透過代理伺服器直接連線，並忽略代理伺服器環境變數。
+network-mode-system = 系統代理伺服器
+network-mode-system-description = 使用 HTTP_PROXY、HTTPS_PROXY 與 ALL_PROXY 環境變數。不支援 PAC 檔案。
+network-mode-auto = 自動
+network-mode-auto-description = 啟動時依序嘗試直接連線、DPI 繞過，以及已在執行的 Cloudflare WARP 代理伺服器。
+network-mode-dpi = DPI 繞過
+network-mode-dpi-description = 分割 TLS ClientHello 並透過 HTTPS 解析網域名稱，僅在 Serein 內生效。不需要驅動程式或系統管理員權限。
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = 使用 WARP 的本機代理模式。請自行將 WARP 切換為代理模式；Serein 絕不會更改它。
+network-mode-custom = 自訂代理伺服器
+network-mode-custom-description = 使用 SOCKS5 或 HTTP(S) 代理伺服器。
+network-auto-group = 自動檢查
+network-auto-status = 狀態
+network-auto-recheck-action = 重新檢查
+network-probe-idle = 尚未檢查。
+network-probe-checking = 正在檢查連上 Discord 的方式…
+network-probe-direct = 已直接連線。
+network-probe-dpi = 已透過 DPI 繞過連線（{ $size } B 分段）。
+network-probe-warp = 已透過 Cloudflare WARP 連線。
+network-probe-failed = 檢查未能透過任何路由連上 Discord。Serein 會保留正在使用的路由；若沒有，則使用「直接連線」。
+network-dpi-group = DPI 繞過
+network-dpi-split = 分割 TLS ClientHello
+network-dpi-split-description = 將第一次 TLS 交握拆成兩個記錄與 TCP 區段傳送。這可能繞過部分 SNI 過濾器，但不會隱藏伺服器名稱。
+network-dpi-chunk = 第一個分段大小
+network-dpi-chunk-description = 第一個分段的位元組數，範圍為 1 到 64。2 B 適用於大多數網路業者。
+network-doh-enabled = DNS over HTTPS
+network-doh-description = 透過加密的 HTTPS 解析網域名稱，而非使用網路業者的 DNS。
+network-doh-url = DNS over HTTPS 伺服器
+network-doh-url-description = 留空即使用 Cloudflare (1.1.1.1)。
+network-proxy-group = 代理伺服器
+network-proxy-url = 代理伺服器位址
+network-warp-url-description = 留空即使用 WARP 預設位址 socks5h://127.0.0.1:40000。
+network-proxy-url-description = 包含主機與連接埠的 socks5h://、socks5://、http:// 或 https:// 位址。使用者名稱與密碼請在下方填寫。
+network-auth-group = 代理伺服器驗證
+network-auth-username = 使用者名稱
+network-auth-password = 密碼
+network-auth-save = 儲存憑證
+network-auth-remove = 移除憑證
+network-auth-plain-http = http:// 代理伺服器會以明文接收密碼。請使用 https:// 加密。
+network-auth-apply-first = 請先套用代理伺服器位址，再儲存憑證。
+network-auth-ready = 憑證已儲存在系統的憑證庫中。
+network-auth-store-unavailable = 系統憑證庫無法使用。在其恢復正常或你移除憑證之前，代理伺服器請求將暫停。
+network-auth-store-failed = 無法更新系統憑證庫。代理伺服器請求已暫停，請再試一次。
+network-auth-demo = 示範模式不會讀取或儲存憑證。
+network-auth-busy = 請等待目前的憑證變更完成。
+network-auth-invalid = 使用者名稱須為 1 到 256 位元組且不含冒號，密碼不得超過 1024 位元組，且皆不可包含控制字元。SOCKS5 要求兩者各不超過 255 位元組，且必須設定密碼。
+network-apply = 套用
+network-revert = 還原
+network-isolation-note = 只有 Serein 自身的連線會使用此路由，不會變更其他應用程式或系統網路設定。語音與視訊媒體仍直接使用 UDP。
+network-error-too-long = 位址過長。
+network-error-chunk = 分段大小必須介於 1 到 64 位元組之間。
+network-error-proxy-missing = 請輸入代理伺服器位址。
+network-error-proxy-invalid = 請輸入類似 socks5h://127.0.0.1:1080 的代理伺服器位址，不要包含路徑或憑證。
+network-error-proxy-scheme = 請使用 socks5://、socks5h://、http:// 或 https://。
+network-error-proxy-port = 連接埠必須介於 1 到 65535 之間。
+network-error-doh = DNS over HTTPS 伺服器必須以 https:// 開頭。
+network-error-saved = 已儲存的網路設定無效。在你套用新設定之前，Discord 請求將暫停。
+network-error-relay = Serein 無法啟動本機代理伺服器中繼，正在重試。在其啟動前，Discord 請求會失敗；選擇「直接連線」即可不經中繼連線。
+network-captcha-unavailable = 網路路由暫時無法使用，因此未開啟驗證頁面。請檢查「網路」設定後再試一次。
+
 server-privacy-title = 隱私設定
 server-privacy-dms = 私人訊息
 server-privacy-dms-detail = 允許此伺服器中的其他成員傳送私人訊息給你
@@ -5332,3 +5427,78 @@ timeline-folded-ignored-messages = { $count } 則已忽略的訊息
 timeline-folded-messages-show = 顯示訊息
 # Context: folded_messages
 timeline-folded-messages-hide = 隱藏訊息
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = 直播中
+# Context: stage
+stage-no-active-instance = 目前沒有進行中的舞台主題
+# Context: stage
+stage-topic-placeholder = 這場舞台的主題是什麼？
+# Context: stage
+stage-start = 開啟舞台
+# Context: stage
+stage-edit-topic = 編輯主題
+# Context: stage
+stage-save-topic = 儲存
+# Context: stage
+stage-end = 結束舞台
+# Context: stage
+stage-confirm-end = 確認結束
+# Context: stage
+stage-cancel = 取消
+# Context: stage
+stage-join = 加入舞台
+# Context: stage
+stage-join-hint = 以聽眾身分加入舞台。點擊舉手可申請發言。
+# Context: stage
+stage-speakers-count = 發言者 · { $count }
+# Context: stage
+stage-requests-count = 發言申請 · { $count }
+# Context: stage
+stage-audience-count = 聽眾 · { $count }
+# Context: stage
+stage-no-speakers = 目前還沒有發言者
+# Context: stage
+stage-no-audience = 目前還沒有聽眾
+# Context: stage
+stage-raise-hand = 舉手
+# Context: stage
+stage-lower-hand = 放下手
+# Context: stage
+stage-speak-on-stage = 上台發言
+# Context: stage
+stage-move-to-audience = 移至聽眾區
+# Context: stage
+stage-invite-to-speak = 邀請發言
+# Context: stage
+stage-dismiss-request = 忽略
+# Context: stage
+stage-leave-quietly = 悄悄離開
+# Context: stage
+stage-requested-badge = 已舉手
+# Context: stage
+stage-view-channel = 查看舞台頻道
+# Context: stage
+stage-invited-badge = 已受邀發言
+# Context: stage
+stage-accept-invite = 接受並發言
+# Context: stage
+stage-decline-invite = 拒絕
+# Context: stage
+stage-audience-more = 還有 { $count } 人
+
+guild-tag-loading = 正在載入伺服器資訊…
+guild-tag-open-server = 開啟伺服器
+guild-tag-retry = 重試
+guild-tag-online = { $count } 人在線
+guild-tag-members = 成員：{ $count }
+guild-tag-close = 關閉伺服器資訊
+guild-tag-click-hint = 點擊查看伺服器資訊
+guild-tag-error-unavailable = 無法取得此標籤的伺服器資訊。
+guild-tag-error-disconnected = 斷線時無法取得伺服器資訊。
+guild-tag-error-invalid = 伺服器資訊回應無效或過大。
+guild-tag-error-capacity = 伺服器資訊請求或回應超出安全容量上限。
+guild-tag-error-forbidden = 權限不足。
+guild-tag-error-rate-limited = 請求過於頻繁，請稍後再試。
+guild-tag-error-network = 連線失敗。

@@ -23,6 +23,7 @@ const NAVIGATION: &[KeybindAction] = &[
 	KeybindAction::NextUnreadChannel,
 	KeybindAction::PreviousServer,
 	KeybindAction::NextServer,
+	KeybindAction::ToggleServerList,
 ];
 const CHAT: &[KeybindAction] = &[
 	KeybindAction::MarkChannelRead,

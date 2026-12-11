@@ -10,6 +10,7 @@ section-customization = Personalizzazione
 page-account = Il mio conto
 page-profile = Profilo
 page-general = Generale
+page-network = Rete
 page-appearance = Aspetto
 page-chat = Chiacchierata
 page-messaging-permissions = Autorizzazioni di messaggistica
@@ -24,6 +25,7 @@ page-themes = Temi
 description-account = L'account Discord ha effettuato l'accesso su questo dispositivo.
 description-profile = Scegli come apparire su Discord.
 description-general = Comportamento all'avvio, alle finestre e alla grafica su questo dispositivo.
+description-network = Proxy e aggiramento DPI per le connessioni di Serein su questo dispositivo.
 description-appearance = Tema, colori, effetti delle finestre e layout.
 description-chat = Come si comportano i messaggi, i media, i collegamenti e lo scorrimento.
 description-messaging-permissions = Controlla chi può contattarti e come vengono filtrati i messaggi.
@@ -298,7 +300,7 @@ archives-thread-card-started-by = Iniziato da
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Un download è già attivo
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Scegli dove salvare questo file · fino a 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Scegli dove salvare questo file · fino a 1 GiB
 # Context: download_button
 attachments-download-button-download = Scaricamento
 # Context: download_button
@@ -325,6 +327,7 @@ attachments-open-original-open-original = Apri originale...
 attachments-mark-spoiler = Contrassegna l’allegato come spoiler
 attachments-remove-spoiler = Rimuovi il contrassegno spoiler
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Fai clic per mostrare lo spoiler
 attachments-pending-card-remove-attachment = Rimuovi l'allegato
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Anteprima a grandezza intera non disponibile
@@ -401,7 +404,7 @@ categories-paint-shelf-rule-media-loaded-posts = Media · post caricati
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Canale vocale del server
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Canale Stage · non implementato
+categories-paint-shelf-rule-stage-channel = Canale Stage
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Canale di testo
 # Context: paint_shelf_rule
@@ -938,6 +941,8 @@ emoji-picker-show-insert-an-emoji = Inserisci un'emoji
 emoji-picker-show-reaction-add-reaction = Aggiungi reazione
 # Context: show
 emoji-picker-show-send-a-gif = Invia una GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Invia un adesivo
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Scegli l'emoji
 # Context: unicode_button_with
@@ -1138,7 +1143,7 @@ forum-archive-footer-older-archived-posts = Post archiviati più vecchi
 # Context: archive_footer
 forum-archive-footer-retry = Riprova
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Aggiungi immagini o file. Fino a 10 file e 500 MB totali; i limiti dell'account potrebbero essere inferiori.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Aggiungi immagini o file. Fino a 10 file e 1 GB totali; i limiti dell'account potrebbero essere inferiori.
 # Context: composer
 forum-composer-add-images-to-this-post = Aggiungi immagini a questo post
 # Context: composer
@@ -1668,7 +1673,7 @@ lib-ime-updates-text-cancel-edit = Annulla modifica
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Annulla risposta
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Scegli, rilascia o incolla i file (Ctrl/Cmd/Opzione+V). Fino a 10 file e 500 MB totali; i limiti dell'account potrebbero essere inferiori. Invia avvia il caricamento.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Scegli, rilascia o incolla i file (Ctrl/Cmd/Opzione+V). Fino a 10 file e 1 GB totali; i limiti dell'account potrebbero essere inferiori. Invia avvia il caricamento.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Cancella questa bozza
 # Context: ime_updates_text
@@ -1702,7 +1707,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Il messaggio originale è stato eliminato
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Fino a 10 file · 500 MB max · Si applica un limite di account
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Fino a 10 file · 1 GB max · Si applica un limite di account
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Visualizza originale
 # Context: ime_updates_text
@@ -2313,6 +2318,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Conferma prima di a
 reading-chat-reading-settings-hide-image-and-gif-links = Nascondi collegamenti a immagini e GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Nascondi i collegamenti autonomi quando viene mostrata l'immagine o l'anteprima GIF.
+reading-chat-reading-settings-blur-spoiler-media = Sfoca i contenuti multimediali con spoiler
+reading-chat-reading-settings-blur-spoiler-media-description = Mostra immagini e video contrassegnati come spoiler come anteprime sfocate invece di un pulsante.
 reading-chat-reading-settings-hide-blocked-messages = Nascondi i messaggi degli utenti bloccati
 reading-chat-reading-settings-hide-blocked-messages-description = Per impostazione predefinita, i messaggi degli utenti bloccati vengono raggruppati in una riga "Messaggi bloccati". Attiva questa opzione per rimuovere del tutto quelle righe su questo dispositivo. I messaggi restano su Discord e lo stato letto/non letto non cambia.
 reading-chat-reading-settings-hide-ignored-messages = Nascondi anche i messaggi degli utenti ignorati
@@ -2335,11 +2342,15 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Disattivato p
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Scorrimento fluido
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Scorrimento con clic centrale
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Premi la rotellina e muovi il puntatore per scorrere. Se disattivato, su Linux il clic centrale incolla il testo selezionato, a meno che una scorciatoia non usi il tasto centrale.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Spaziatura compatta dei messaggi
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Spazi ridotti tra i gruppi di messaggi mostrano più messaggi sullo schermo.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Le GIF di chat visibili vengono riprodotte automaticamente.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Le GIF di chat visibili vengono riprodotte automaticamente. Se è disattivato, una GIF si riproduce quando ci passi sopra con il puntatore o la apri.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Larghezza dell'elenco dei canali e delle conversazioni in finestre ampie.
 # Context: layout_settings
@@ -2350,6 +2361,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Mantiene 
 reading-layout-settings-layout = Disposizione
 # Context: layout_settings
 reading-layout-settings-reset-layout = Ripristina layout
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = La colonna di icone dei server a sinistra dell'elenco dei canali. Anche la scorciatoia Mostra/nascondi elenco server la attiva o disattiva.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Mostra elenco server
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Mostra le persone nei server
 # Context: layout_settings
@@ -2400,6 +2415,8 @@ screen-show-cancel = Cancellare
 screen-show-choose-what-people-in-this-call-can-see = Scegli cosa possono vedere le persone in questa chiamata.
 # Context: show
 screen-show-share-screen = Condividi schermo
+screen-live-stream-settings = Impostazioni della trasmissione
+screen-live-apply = Applica
 # Context: show
 screen-show-share-your-screen = Condividi il tuo schermo
 # Context: source_list
@@ -4193,6 +4210,7 @@ user-menu-contents-add-note = Aggiungi nota
 user-menu-contents-block = Bloccare
 # Context: contents
 user-menu-contents-close-dm = Chiudi DM
+user-menu-contents-remove-from-group = Rimuovi dal gruppo
 # Context: contents
 user-menu-contents-edit-friend-nickname = Modifica il soprannome dell'amico
 # Context: contents
@@ -4688,6 +4706,18 @@ lib-composer-onboarding-rules-pending = Accetta le regole di questo server per i
 lib-composer-onboarding-incomplete = Completa l'accesso a questo server per sbloccare altri canali.
 # Context: composer
 lib-composer-onboarding-complete = Completa l'accoglienza
+# Context: composer
+lib-composer-no-permission = Non hai il permesso di inviare messaggi in questo canale.
+# Context: composer
+lib-composer-timed-out = Sei in timeout e non puoi inviare messaggi in questo server finché non termina.
+# Context: composer
+lib-composer-verify-phone = Devi avere un telefono verificato sul tuo account Discord per inviare messaggi in questo server.
+# Context: composer
+lib-composer-verify-email = Devi verificare la tua email per inviare messaggi in questo server.
+# Context: composer
+lib-composer-account-age = Il tuo account deve essere registrato su Discord da almeno { $minutes } minuti per inviare messaggi in questo server.
+# Context: composer
+lib-composer-member-age = Devi essere membro da almeno { $minutes } minuti per inviare messaggi in questo server.
 profiles-message-placeholder = Messaggio a @{ $user }
 profiles-message-send = Invia messaggio
 profiles-message-open-chat = Apri chat
@@ -5301,6 +5331,69 @@ group-add-subtitle = Scegli un amico da aggiungere a questo gruppo.
 group-add-full = Questo gruppo ha raggiunto il limite di 10 persone.
 group-add-confirm = Aggiungi amico
 
+## Settings > Network
+network-mode-group = Connessione
+network-mode-label = Instradamento
+network-mode-direct = Diretta
+network-mode-direct-description = Connessione senza proxy. Le variabili d'ambiente del proxy vengono ignorate.
+network-mode-system = Proxy di sistema
+network-mode-system-description = Usa le variabili d'ambiente HTTP_PROXY, HTTPS_PROXY e ALL_PROXY. I file PAC non sono supportati.
+network-mode-auto = Automatica
+network-mode-auto-description = All'avvio prova una connessione diretta, poi l'aggiramento DPI, poi un proxy Cloudflare WARP già in esecuzione.
+network-mode-dpi = Aggiramento DPI
+network-mode-dpi-description = Divide il TLS ClientHello e risolve i nomi tramite HTTPS, solo all'interno di Serein. Non servono driver né diritti di amministratore.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = Usa la modalità proxy locale di WARP. Imposta tu WARP in modalità proxy; Serein non la modifica mai.
+network-mode-custom = Proxy personalizzato
+network-mode-custom-description = Usa un proxy SOCKS5 o HTTP(S).
+network-auto-group = Controllo automatico
+network-auto-status = Stato
+network-auto-recheck-action = Controlla di nuovo
+network-probe-idle = Non ancora controllato.
+network-probe-checking = Verifica di come raggiungere Discord…
+network-probe-direct = Connesso direttamente.
+network-probe-dpi = Connesso con l'aggiramento DPI (frammenti da { $size } B).
+network-probe-warp = Connesso tramite Cloudflare WARP.
+network-probe-failed = Il controllo non ha raggiunto Discord con nessun instradamento. Serein mantiene l'instradamento in uso, oppure Diretta se non ce n'era uno.
+network-dpi-group = Aggiramento DPI
+network-dpi-split = Dividi TLS ClientHello
+network-dpi-split-description = Invia il primo handshake TLS in due record e segmenti TCP. Può aggirare alcuni filtri SNI, ma non nasconde il nome del server.
+network-dpi-chunk = Dimensione del primo frammento
+network-dpi-chunk-description = Byte nel primo frammento, da 1 a 64. 2 B funziona con la maggior parte dei provider.
+network-doh-enabled = DNS su HTTPS
+network-doh-description = Risolve i nomi tramite HTTPS cifrato invece del DNS del tuo provider.
+network-doh-url = Server DNS su HTTPS
+network-doh-url-description = Lascia vuoto per usare Cloudflare (1.1.1.1).
+network-proxy-group = Proxy
+network-proxy-url = Indirizzo del proxy
+network-warp-url-description = Lascia vuoto per l'indirizzo predefinito di WARP, socks5h://127.0.0.1:40000.
+network-proxy-url-description = socks5h://, socks5://, http:// o https:// con host e porta. Aggiungi nome utente e password qui sotto.
+network-auth-group = Autenticazione proxy
+network-auth-username = Nome utente
+network-auth-password = Password
+network-auth-save = Salva credenziali
+network-auth-remove = Rimuovi credenziali
+network-auth-plain-http = Un proxy http:// riceve la password in chiaro. Usa https:// per cifrarla.
+network-auth-apply-first = Applica l'indirizzo del proxy prima di salvare le credenziali.
+network-auth-ready = Le credenziali sono salvate nell'archivio credenziali del sistema.
+network-auth-store-unavailable = L'archivio credenziali del sistema non è disponibile. Le richieste tramite proxy sono sospese finché non torna a funzionare o non rimuovi le credenziali.
+network-auth-store-failed = Impossibile aggiornare l'archivio credenziali del sistema. Le richieste tramite proxy sono sospese; riprova.
+network-auth-demo = La modalità demo non legge né salva credenziali.
+network-auth-busy = Attendi il completamento della modifica alle credenziali in corso.
+network-auth-invalid = Usa un nome utente da 1 a 256 byte senza due punti e una password fino a 1024 byte, senza caratteri di controllo. SOCKS5 consente al massimo 255 byte per ciascuno e richiede una password.
+network-apply = Applica
+network-revert = Annulla modifiche
+network-isolation-note = Solo le connessioni di Serein usano questo instradamento. Le altre app e le impostazioni di rete del sistema non vengono modificate. Voce e video continuano a usare UDP diretto.
+network-error-too-long = L'indirizzo è troppo lungo.
+network-error-chunk = La dimensione del frammento deve essere compresa tra 1 e 64 byte.
+network-error-proxy-missing = Inserisci un indirizzo proxy.
+network-error-proxy-invalid = Inserisci un indirizzo proxy come socks5h://127.0.0.1:1080, senza percorso né credenziali.
+network-error-proxy-scheme = Usa socks5://, socks5h://, http:// o https://.
+network-error-proxy-port = La porta deve essere compresa tra 1 e 65535.
+network-error-doh = Il server DNS su HTTPS deve iniziare con https://.
+network-error-saved = Le impostazioni di rete salvate non sono valide. Le richieste a Discord sono sospese finché non applichi nuove impostazioni.
+network-error-relay = Serein non è riuscito ad avviare il relay proxy locale e continua a riprovare. Le richieste a Discord non riescono finché non si avvia; scegli Diretta per connetterti senza.
+network-captcha-unavailable = L'instradamento di rete non è ancora utilizzabile, quindi la pagina di verifica non è stata aperta. Controlla le impostazioni Rete e riprova.
 # Context: folded_messages
 timeline-folded-blocked-messages =
     { $count ->
@@ -5325,3 +5418,78 @@ timeline-folded-messages-hide =
         [one] Nascondi messaggio
        *[other] Nascondi messaggi
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = DAL VIVO
+# Context: stage
+stage-no-active-instance = Nessun argomento Stage attivo
+# Context: stage
+stage-topic-placeholder = Di cosa tratta questo Stage?
+# Context: stage
+stage-start = Avvia Stage
+# Context: stage
+stage-edit-topic = Modifica argomento
+# Context: stage
+stage-save-topic = Salva
+# Context: stage
+stage-end = Termina Stage
+# Context: stage
+stage-confirm-end = Conferma chiusura
+# Context: stage
+stage-cancel = Annulla
+# Context: stage
+stage-join = Entra nello Stage
+# Context: stage
+stage-join-hint = Entra per ascoltare. Alza la mano per chiedere di parlare.
+# Context: stage
+stage-speakers-count = Relatori · { $count }
+# Context: stage
+stage-requests-count = Richieste di parlare · { $count }
+# Context: stage
+stage-audience-count = Pubblico · { $count }
+# Context: stage
+stage-no-speakers = Ancora nessun relatore sul palco
+# Context: stage
+stage-no-audience = Ancora nessun ascoltatore nel pubblico
+# Context: stage
+stage-raise-hand = Alza la mano
+# Context: stage
+stage-lower-hand = Abbassa la mano
+# Context: stage
+stage-speak-on-stage = Parla sul palco
+# Context: stage
+stage-move-to-audience = Sposta tra il pubblico
+# Context: stage
+stage-invite-to-speak = Invita a parlare
+# Context: stage
+stage-dismiss-request = Ignora
+# Context: stage
+stage-leave-quietly = Esci in silenzio
+# Context: stage
+stage-requested-badge = Mano alzata
+# Context: stage
+stage-view-channel = Visualizza canale Stage
+# Context: stage
+stage-invited-badge = Invitato a parlare
+# Context: stage
+stage-accept-invite = Accetta e parla
+# Context: stage
+stage-decline-invite = Rifiuta
+# Context: stage
+stage-audience-more = +{ $count } altri
+
+guild-tag-loading = Caricamento informazioni del server…
+guild-tag-open-server = Apri server
+guild-tag-retry = Riprova
+guild-tag-online = { $count } online
+guild-tag-members = Membri: { $count }
+guild-tag-close = Chiudi informazioni del server
+guild-tag-click-hint = Clicca per visualizzare le informazioni del server
+guild-tag-error-unavailable = Le informazioni del server non sono disponibili per questo tag.
+guild-tag-error-disconnected = Le informazioni del server non sono disponibili mentre sei disconnesso.
+guild-tag-error-invalid = La risposta con le informazioni del server non è valida o è troppo grande.
+guild-tag-error-capacity = La richiesta o la risposta delle informazioni del server ha superato la capacità sicura.
+guild-tag-error-forbidden = Permesso negato.
+guild-tag-error-rate-limited = Limite di richieste raggiunto. Attendi un momento e riprova.
+guild-tag-error-network = Connessione non riuscita.

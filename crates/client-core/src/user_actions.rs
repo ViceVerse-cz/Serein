@@ -268,7 +268,109 @@ pub struct Actions {
 	created_group: Option<Id>,
 	status: Option<&'static str>,
 }
+/// The relationship state READY delivers, as this session last knew it. `None` lists were
+/// unknown, so replaying them leaves them unknown.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub struct Social {
+	relationships: Option<Vec<(Id, bool)>>,
+	friends: Option<Vec<(model::User, String)>>,
+	friends_since: Vec<(Id, i64)>,
+	nicknames: Vec<(Id, String)>,
+	requests: Option<Vec<(model::User, String, bool)>>,
+	restricted: Option<Vec<(model::User, String, bool)>>,
+	message_requests: Vec<Id>,
+	spam_directs: Vec<Id>,
+	spam_requests: Vec<Id>,
+}
+impl Social {
+	pub fn bytes(&self) -> usize {
+		let users = |rows: &Option<Vec<(model::User, String, bool)>>| {
+			rows.as_ref().map_or(0, |rows| {
+				rows.iter()
+					.map(|(user, name, _)| {
+						size_of::<(model::User, String, bool)>()
+							+ user.heap_bytes()
+							+ name.capacity()
+					})
+					.sum::<usize>()
+			})
+		};
+		size_of::<Self>()
+			+ self
+				.relationships
+				.as_ref()
+				.map_or(0, |rows| rows.capacity() * size_of::<(Id, bool)>())
+			+ self.friends.as_ref().map_or(0, |rows| {
+				rows.iter()
+					.map(|(user, name)| {
+						size_of::<(model::User, String)>() + user.heap_bytes() + name.capacity()
+					})
+					.sum::<usize>()
+			})
+			+ self.friends_since.capacity() * size_of::<(Id, i64)>()
+			+ self
+				.nicknames
+				.iter()
+				.map(|(_, text)| size_of::<(Id, String)>() + text.capacity())
+				.sum::<usize>()
+			+ users(&self.requests)
+			+ users(&self.restricted)
+			+ (self.message_requests.capacity()
+				+ self.spam_directs.capacity()
+				+ self.spam_requests.capacity())
+				* size_of::<Id>()
+	}
+	/// In READY's order: nicknames apply only to known friends.
+	pub(crate) fn events(self) -> [Event; 9] {
+		[
+			Event::Relationships(self.relationships),
+			Event::Friends(self.friends),
+			Event::FriendsSince {
+				entries: self.friends_since,
+				replace: true,
+			},
+			Event::Restrictions(self.restricted),
+			Event::Requests(self.requests),
+			Event::RequestSpams(Some(self.spam_requests)),
+			Event::MessageRequests(Some(self.message_requests)),
+			Event::MessageSpams(Some(self.spam_directs)),
+			Event::Nicknames(self.nicknames),
+		]
+	}
+}
 impl Actions {
+	pub(crate) fn social(&self) -> Social {
+		Social {
+			relationships: self.known.then(|| {
+				self.relationships
+					.iter()
+					.map(|(id, blocked)| (*id, *blocked))
+					.collect()
+			}),
+			friends: self
+				.friends_known
+				.then(|| self.friends.values().cloned().collect()),
+			friends_since: self
+				.friends_since
+				.iter()
+				.map(|(id, at)| (*id, *at))
+				.collect(),
+			nicknames: self
+				.nicknames
+				.iter()
+				.map(|(id, text)| (*id, text.clone()))
+				.collect(),
+			requests: self
+				.requests_known
+				.then(|| self.requests.values().cloned().collect()),
+			restricted: self
+				.restricted_known
+				.then(|| self.restricted.values().cloned().collect()),
+			message_requests: self.message_requests.iter().copied().collect(),
+			spam_directs: self.spam_directs.iter().copied().collect(),
+			spam_requests: self.spam_requests.iter().copied().collect(),
+		}
+	}
 	pub(crate) fn reset(&mut self) {
 		*self = Self {
 			sequence: self.sequence,

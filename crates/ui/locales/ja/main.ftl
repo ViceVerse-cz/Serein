@@ -10,6 +10,7 @@ section-customization = カスタマイズ
 page-account = マイアカウント
 page-profile = プロフィール
 page-general = 一般
+page-network = ネットワーク
 page-appearance = 外観
 page-chat = チャット
 page-messaging-permissions = メッセージの権限
@@ -24,6 +25,7 @@ page-themes = テーマ
 description-account = このデバイスにログインしているDiscordアカウント。
 description-profile = Discordでのプロフィールの表示を設定します。
 description-general = 起動、ウィンドウ、グラフィックスの動作を設定します。
+description-network = このデバイスで Serein 自身の接続に使うプロキシと DPI 回避を設定します。
 description-appearance = テーマ、色、ウィンドウ効果、レイアウト。
 description-chat = メッセージ、メディア、リンク、スクロールの動作。
 description-messaging-permissions = 誰があなたに連絡できるか、メッセージをどう振り分けるかを設定します。
@@ -294,7 +296,7 @@ archives-thread-card-started-by = によって開始されました
 # Context: download_button
 attachments-download-button-a-download-is-already-active = ダウンロードはすでにアクティブです
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = このファイルを保存する場所を選択してください · 最大 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = このファイルを保存する場所を選択してください · 最大 1 GiB
 # Context: download_button
 attachments-download-button-download = ダウンロード
 # Context: download_button
@@ -321,6 +323,7 @@ attachments-open-original-open-original = オリジナルを開く…
 attachments-mark-spoiler = 添付ファイルをネタバレとしてマーク
 attachments-remove-spoiler = ネタバレ指定を解除
 attachments-spoiler-label = ネタバレ
+attachments-reveal-spoiler-hint = クリックしてスポイラーを表示
 attachments-pending-card-remove-attachment = 添付ファイルを削除する
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = フルサイズのプレビューを表示できません
@@ -390,7 +393,7 @@ categories-paint-shelf-rule-media-loaded-posts = メディア · 読み込まれ
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = サーバー音声チャネル
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = ステージチャンネル・未実装
+categories-paint-shelf-rule-stage-channel = ステージチャンネル
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = テキストチャンネル
 # Context: paint_shelf_rule
@@ -921,6 +924,8 @@ emoji-picker-show-insert-an-emoji = 絵文字を挿入する
 emoji-picker-show-reaction-add-reaction = リアクションを追加
 # Context: show
 emoji-picker-show-send-a-gif = GIFを送信する
+# Context: show
+emoji-picker-show-send-a-sticker = ステッカーを送信する
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 絵文字を選択してください
 # Context: unicode_button_with
@@ -1078,7 +1083,7 @@ forum-archive-footer-older-archived-posts = 古いアーカイブされた投稿
 # Context: archive_footer
 forum-archive-footer-retry = リトライ
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Add images or files.最大 10 ファイル、合計 500 MB。アカウントの制限が低くなる可能性があります。
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Add images or files.最大 10 ファイル、合計 1 GB。アカウントの制限が低くなる可能性があります。
 # Context: composer
 forum-composer-add-images-to-this-post = この投稿に画像を追加する
 # Context: composer
@@ -1602,7 +1607,7 @@ lib-ime-updates-text-cancel-edit = 編集をキャンセルする
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 返信をキャンセル
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = ファイルを選択、ドロップ、または貼り付けます (Ctrl/Cmd/Option+V)。最大 10 ファイル、合計 500 MB。アカウントの制限が低くなる可能性があります。送信するとアップロードが開始されます。
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = ファイルを選択、ドロップ、または貼り付けます (Ctrl/Cmd/Option+V)。最大 10 ファイル、合計 1 GB。アカウントの制限が低くなる可能性があります。送信するとアップロードが開始されます。
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 下書きを消去
 # Context: ime_updates_text
@@ -1636,7 +1641,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 元のメッセージは削除されました
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 最大 10 ファイル · 最大 500 MB · アカウント制限が適用されます
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 最大 10 ファイル · 最大 1 GB · アカウント制限が適用されます
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 原文を見る
 # Context: ime_updates_text
@@ -2265,11 +2270,15 @@ reading-chat-reading-settings-scrolling-speed = スクロール速度
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = スムーズなスクロール
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 中クリックでスクロール
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = マウスホイールを押してポインターを動かすとスクロールします。オフにすると、Linux では中クリックで選択中のテキストを貼り付けます。中ボタンにショートカットを割り当てている場合は除きます。
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = メッセージの間隔を詰める
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = メッセージグループ間の間隔を狭めて、より多くのメッセージを表示します。
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = 表示されるチャット GIF は自動的に再生されます。
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = 表示されるチャット GIF は自動的に再生されます。オフの場合は、GIF にカーソルを合わせるか開いたときに再生されます。
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = ワイド ウィンドウでのチャネルと会話リストの幅。
 # Context: layout_settings
@@ -2280,6 +2289,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = ウィン
 reading-layout-settings-layout = レイアウト
 # Context: layout_settings
 reading-layout-settings-reset-layout = レイアウトをリセットする
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = チャンネルリストの左にあるサーバーアイコンの列です。「サーバーリストの切り替え」ショートカットでも切り替えられます。
+# Context: layout_settings
+reading-layout-settings-show-server-list = サーバーリストを表示
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = サーバーでメンバーを表示
 # Context: layout_settings
@@ -2330,6 +2343,8 @@ screen-show-cancel = キャンセル
 screen-show-choose-what-people-in-this-call-can-see = この通話に参加している人に表示できる内容を選択します。
 # Context: show
 screen-show-share-screen = 画面共有
+screen-live-stream-settings = 配信設定
+screen-live-apply = 適用
 # Context: show
 screen-show-share-your-screen = 画面を共有する
 # Context: source_list
@@ -4080,6 +4095,7 @@ user-menu-contents-add-note = メモを追加
 user-menu-contents-block = ブロック
 # Context: contents
 user-menu-contents-close-dm = DMを閉じる
+user-menu-contents-remove-from-group = グループから削除
 # Context: contents
 user-menu-contents-edit-friend-nickname = フレンドのニックネームを編集する
 # Context: contents
@@ -4529,6 +4545,18 @@ lib-composer-onboarding-rules-pending = チャットを始めるには、この�
 lib-composer-onboarding-incomplete = 参加を完了すると、さらにチャンネルが開放されます。
 # Context: composer
 lib-composer-onboarding-complete = オンボーディングを完了
+# Context: composer
+lib-composer-no-permission = このチャンネルでメッセージを送信する権限がありません。
+# Context: composer
+lib-composer-timed-out = タイムアウト中のため、終了するまでこのサーバーでメッセージを送信できません。
+# Context: composer
+lib-composer-verify-phone = このサーバーでメッセージを送信するには、Discordアカウントで電話番号の認証が必要です。
+# Context: composer
+lib-composer-verify-email = このサーバーでメッセージを送信するには、メールアドレスの認証が必要です。
+# Context: composer
+lib-composer-account-age = このサーバーでメッセージを送信するには、Discordに登録してから{ $minutes }分以上経過している必要があります。
+# Context: composer
+lib-composer-member-age = このサーバーでメッセージを送信するには、メンバーになってから{ $minutes }分以上経過している必要があります。
 profiles-message-placeholder = @{ $user } にメッセージ
 profiles-message-send = メッセージを送信
 profiles-message-open-chat = チャットを開く
@@ -4973,6 +5001,69 @@ group-add-subtitle = このグループに追加するフレンドを選んで�
 group-add-full = このグループは上限の10人に達しています。
 group-add-confirm = フレンドを追加
 
+## Settings > Network
+network-mode-group = 接続
+network-mode-label = 経路
+network-mode-direct = 直接
+network-mode-direct-description = プロキシを使わずに接続します。プロキシの環境変数は無視されます。
+network-mode-system = システムプロキシ
+network-mode-system-description = 環境変数 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY を使用します。PAC ファイルには対応していません。
+network-mode-auto = 自動
+network-mode-auto-description = 起動時に直接接続、DPI 回避、実行中の Cloudflare WARP プロキシの順に試します。
+network-mode-dpi = DPI 回避
+network-mode-dpi-description = TLS ClientHello を分割し、HTTPS で名前解決します。Serein 内だけで動作し、ドライバーや管理者権限は不要です。
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = WARP のローカルプロキシモードを使用します。WARP のプロキシモードはご自身で設定してください。Serein が変更することはありません。
+network-mode-custom = カスタムプロキシ
+network-mode-custom-description = SOCKS5 または HTTP(S) プロキシを使用します。
+network-auto-group = 自動チェック
+network-auto-status = 状態
+network-auto-recheck-action = 再チェック
+network-probe-idle = まだチェックしていません。
+network-probe-checking = Discord への接続方法を確認しています…
+network-probe-direct = 直接接続しました。
+network-probe-dpi = DPI 回避で接続しました（{ $size } B のフラグメント）。
+network-probe-warp = Cloudflare WARP 経由で接続しました。
+network-probe-failed = 確認ではどの経路でも Discord に接続できませんでした。Serein はそれまでの経路を使い続けます（なければ「直接」）。
+network-dpi-group = DPI 回避
+network-dpi-split = TLS ClientHello を分割
+network-dpi-split-description = 最初の TLS ハンドシェイクを 2 つのレコードと TCP セグメントに分けて送信します。一部の SNI フィルターを回避できる場合がありますが、サーバー名は隠せません。
+network-dpi-chunk = 最初のフラグメントのサイズ
+network-dpi-chunk-description = 最初のフラグメントのバイト数（1〜64）。多くのプロバイダーでは 2 B で動作します。
+network-doh-enabled = DNS over HTTPS
+network-doh-description = プロバイダーの DNS の代わりに、暗号化された HTTPS で名前解決します。
+network-doh-url = DNS over HTTPS サーバー
+network-doh-url-description = 空欄にすると Cloudflare (1.1.1.1) を使用します。
+network-proxy-group = プロキシ
+network-proxy-url = プロキシアドレス
+network-warp-url-description = 空欄にすると WARP の既定値 socks5h://127.0.0.1:40000 を使用します。
+network-proxy-url-description = ホストとポートを含む socks5h://、socks5://、http://、https:// のアドレス。ユーザー名とパスワードは下で入力します。
+network-auth-group = プロキシ認証
+network-auth-username = ユーザー名
+network-auth-password = パスワード
+network-auth-save = 認証情報を保存
+network-auth-remove = 認証情報を削除
+network-auth-plain-http = http:// プロキシにはパスワードが暗号化されずに送信されます。暗号化するには https:// を使用してください。
+network-auth-apply-first = 認証情報を保存する前にプロキシアドレスを適用してください。
+network-auth-ready = 認証情報はシステムの資格情報ストアに保存されています。
+network-auth-store-unavailable = システムの資格情報ストアを利用できません。ストアが使えるようになるか認証情報を削除するまで、プロキシ経由のリクエストは一時停止されます。
+network-auth-store-failed = システムの資格情報ストアを更新できませんでした。プロキシ経由のリクエストは一時停止中です。もう一度お試しください。
+network-auth-demo = デモモードでは認証情報の読み込みや保存は行いません。
+network-auth-busy = 現在の認証情報の変更が完了するまでお待ちください。
+network-auth-invalid = ユーザー名はコロンを含まない 1〜256 バイト、パスワードは 1024 バイト以内にしてください。制御文字は使用できません。SOCKS5 ではそれぞれ 255 バイトまでで、パスワードが必須です。
+network-apply = 適用
+network-revert = 元に戻す
+network-isolation-note = この経路を使うのは Serein 自身の接続だけです。他のアプリやシステムのネットワーク設定は変更されません。音声とビデオのメディアは引き続き直接 UDP で送受信されます。
+network-error-too-long = アドレスが長すぎます。
+network-error-chunk = フラグメントサイズは 1〜64 バイトにしてください。
+network-error-proxy-missing = プロキシアドレスを入力してください。
+network-error-proxy-invalid = socks5h://127.0.0.1:1080 のような形式で、パスや認証情報を含めずにプロキシアドレスを入力してください。
+network-error-proxy-scheme = socks5://、socks5h://、http://、https:// のいずれかを使用してください。
+network-error-proxy-port = ポートは 1〜65535 にしてください。
+network-error-doh = DNS over HTTPS サーバーは https:// で始まる必要があります。
+network-error-saved = 保存されたネットワーク設定が無効です。新しい設定を適用するまで Discord へのリクエストは一時停止されます。
+network-error-relay = Serein のローカルプロキシリレーを開始できず、再試行しています。開始されるまで Discord へのリクエストは失敗します。リレーなしで接続するには「直接」を選択してください。
+network-captcha-unavailable = ネットワーク経路がまだ使用できないため、認証ページを開きませんでした。「ネットワーク」設定を確認してから、もう一度お試しください。
 # Context: folded_messages
 timeline-folded-blocked-messages = ブロックしたメッセージ{ $count }件
 # Context: folded_messages
@@ -5076,6 +5167,8 @@ invites-show-in-voice = ボイスチャンネルに { $count } 人参加中
 invites-show-members-see-voice = ボイスチャンネルの参加者はサーバーメンバーのみ確認できます
 invites-show-established = 開設日：{ $date }
 keybinds-side-modifier-needs-global = このキーを使用するには、グローバルキーバインドを有効にしてください。
+reading-chat-reading-settings-blur-spoiler-media = スポイラーメディアをぼかす
+reading-chat-reading-settings-blur-spoiler-media-description = スポイラー付きの画像や動画をボタンではなくぼかしたプレビューとして表示します。
 reading-chat-reading-settings-hide-blocked-messages = ブロックしたユーザーのメッセージを非表示にする
 reading-chat-reading-settings-hide-blocked-messages-description = 通常、ブロックしたユーザーのメッセージは「ブロックしたメッセージ」の行に折りたたまれます。有効にすると、このデバイスではその行も表示されなくなります。Discord上のメッセージや既読・未読の状態は変わりません。
 reading-chat-reading-settings-hide-ignored-messages = 無視したユーザーのメッセージも非表示にする
@@ -5304,3 +5397,78 @@ native-login-about-risk = Sereinのような非公式クライアントの利用
 native-login-about-storage = メッセージや下書きはこのデバイスにキャッシュされます。ログイン情報はOSの資格情報ストアに保存されます。
 native-login-web-detail = Discordのログインページを一時ウィンドウで開きます。セキュリティキーやパスキーを利用する場合に必要です。
 native-login-web-open = Discordのログインページを開く
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = ライブ
+# Context: stage
+stage-no-active-instance = アクティブなステージトピックがありません
+# Context: stage
+stage-topic-placeholder = このステージのトピックは？
+# Context: stage
+stage-start = ステージを開始
+# Context: stage
+stage-edit-topic = トピックを編集
+# Context: stage
+stage-save-topic = 保存
+# Context: stage
+stage-end = ステージを終了
+# Context: stage
+stage-confirm-end = 終了を確認
+# Context: stage
+stage-cancel = キャンセル
+# Context: stage
+stage-join = ステージに参加
+# Context: stage
+stage-join-hint = リスナーとして参加します。発言するには挙手してください。
+# Context: stage
+stage-speakers-count = スピーカー · { $count }
+# Context: stage
+stage-requests-count = 発言リクエスト · { $count }
+# Context: stage
+stage-audience-count = オーディエンス · { $count }
+# Context: stage
+stage-no-speakers = まだスピーカーはいません
+# Context: stage
+stage-no-audience = まだリスナーはいません
+# Context: stage
+stage-raise-hand = 挙手する
+# Context: stage
+stage-lower-hand = 手を下ろす
+# Context: stage
+stage-speak-on-stage = ステージで話す
+# Context: stage
+stage-move-to-audience = オーディエンスへ移動
+# Context: stage
+stage-invite-to-speak = スピーカーに招待
+# Context: stage
+stage-dismiss-request = 却下
+# Context: stage
+stage-leave-quietly = 静かに退出
+# Context: stage
+stage-requested-badge = 挙手中
+# Context: stage
+stage-view-channel = ステージチャンネルを表示
+# Context: stage
+stage-invited-badge = 発言に招待されました
+# Context: stage
+stage-accept-invite = 承認して発言
+# Context: stage
+stage-decline-invite = 辞退
+# Context: stage
+stage-audience-more = 他 { $count } 人
+
+guild-tag-loading = サーバー情報を読み込み中…
+guild-tag-open-server = サーバーを開く
+guild-tag-retry = 再試行
+guild-tag-online = { $count } 人オンライン
+guild-tag-members = メンバー: { $count }
+guild-tag-close = サーバー情報を閉じる
+guild-tag-click-hint = クリックしてサーバー情報を表示
+guild-tag-error-unavailable = このタグのサーバー情報は利用できません。
+guild-tag-error-disconnected = 切断中はサーバー情報を表示できません。
+guild-tag-error-invalid = サーバー情報の応答が無効か大きすぎます。
+guild-tag-error-capacity = サーバー情報のリクエストまたは応答が安全な上限を超えました。
+guild-tag-error-forbidden = 権限がありません。
+guild-tag-error-rate-limited = レート制限中です。しばらく待ってから再試行してください。
+guild-tag-error-network = 接続に失敗しました。

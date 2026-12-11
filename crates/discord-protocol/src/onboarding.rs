@@ -67,12 +67,22 @@ struct Member {
 	pending: bool,
 	#[serde(default, deserialize_with = "null_default")]
 	flags: u64,
+	#[serde(default, deserialize_with = "seconds")]
+	joined_at: Option<i64>,
+}
+/// An unreadable join time stays unknown rather than discarding the member's other gates.
+fn seconds<'de, D: Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
+	Ok(Option::<Cow<'de, str>>::deserialize(d)?
+		.and_then(|value| crate::Timestamp::try_from(value.into_owned()).ok())
+		.and_then(|time| time.unix_ms())
+		.map(|ms| ms.div_euclid(1000)))
 }
 impl Member {
 	fn gate(&self, user: Id) -> Option<MemberGate> {
 		(self.user.as_ref().map(|u| u.id).or(self.user_id) == Some(user)).then_some(MemberGate {
 			pending: self.pending,
 			flags: self.flags,
+			joined_at: self.joined_at,
 		})
 	}
 }
@@ -80,6 +90,8 @@ impl Member {
 struct Properties {
 	#[serde(default, deserialize_with = "features")]
 	features: Option<Features>,
+	#[serde(default)]
+	verification_level: Option<u8>,
 }
 #[derive(Deserialize)]
 struct Guild {
@@ -87,29 +99,41 @@ struct Guild {
 	#[serde(default, deserialize_with = "features")]
 	features: Option<Features>,
 	#[serde(default)]
+	verification_level: Option<u8>,
+	#[serde(default)]
 	properties: Option<Properties>,
 	#[serde(default)]
 	members: Lossy<Member, MAX_MEMBERS, true>,
 }
 impl Guild {
 	fn gate(self, extra: Vec<Member>, user: Id) -> Option<GuildGate> {
-		let features = self.properties.and_then(|p| p.features).or(self.features);
+		let (features, level) = self
+			.properties
+			.map_or((None, None), |p| (p.features, p.verification_level));
+		let features = features.or(self.features);
+		let level = level
+			.or(self.verification_level)
+			.filter(|level| *level <= model::server_settings::MAX_VERIFICATION_LEVEL);
 		let member = self
 			.members
 			.items
 			.iter()
 			.chain(&extra)
 			.find_map(|m| m.gate(user));
-		(self.id.0 != 0 && (features.is_some() || member.is_some())).then_some(GuildGate {
-			guild: self.id,
-			features,
-			member,
-		})
+		(self.id.0 != 0 && (features.is_some() || level.is_some() || member.is_some())).then_some(
+			GuildGate {
+				guild: self.id,
+				features,
+				level,
+				member,
+			},
+		)
 	}
 }
 fn relevant(gate: &GuildGate) -> bool {
 	gate.features
 		.is_some_and(|f| f.verification || f.onboarding)
+		|| gate.level.is_some_and(|level| level > 0)
 		|| gate.member.is_some_and(|m| m.pending)
 }
 
@@ -155,6 +179,7 @@ pub fn member(bytes: &[u8], user: Id) -> Option<GuildGate> {
 		.map(|member| GuildGate {
 			guild: update.guild_id,
 			features: None,
+			level: None,
 			member: Some(member),
 		})
 }
@@ -405,23 +430,32 @@ mod tests {
 		let guilds = br#"[
 			{"id":"1","properties":{"features":["MEMBER_VERIFICATION_GATE_ENABLED"]}},
 			{"id":"2","features":["COMMUNITY"]},
-			{"id":"3","features":["GUILD_ONBOARDING"]}
+			{"id":"3","features":["GUILD_ONBOARDING"]},
+			{"id":"4","properties":{"features":[],"verification_level":3}},
+			{"id":"5","verification_level":9}
 		]"#;
 		let merged = br#"[
-			[{"user_id":"9","pending":true,"flags":0}],
+			[{"user_id":"9","pending":true,"flags":0,"joined_at":"2026-01-01T00:00:00.5+00:00"}],
 			[{"user_id":"9","pending":false}],
-			[{"user_id":"8","pending":true},{"user_id":"9","flags":2}]
+			[{"user_id":"8","pending":true},{"user_id":"9","flags":2}],
+			[{"user_id":"9","joined_at":"yesterday"}],
+			[{"user_id":"9"}]
 		]"#;
 		let gates = ready(guilds, Some(merged), Id(9));
-		assert_eq!(gates.len(), 2);
+		// An out-of-range level is unknown, never a gate.
+		assert_eq!(gates.len(), 3);
 		assert_eq!(
 			gates[0].member,
 			Some(MemberGate {
 				pending: true,
-				flags: 0
+				flags: 0,
+				joined_at: Some(1_767_225_600),
 			})
 		);
 		assert_eq!(gates[1].member.map(|m| m.flags), Some(2));
+		// A malformed join time leaves the row's other gates intact.
+		assert_eq!(gates[2].level, Some(3));
+		assert_eq!(gates[2].member.map(|m| m.joined_at), Some(None));
 		let update = member(
 			br#"{"guild_id":"1","user":{"id":"9"},"pending":false}"#,
 			Id(9),
