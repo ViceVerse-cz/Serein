@@ -4819,6 +4819,74 @@ impl TimelineView {
 														ui.min_rect().bottom(),
 													),
 												));
+												let own = state
+													.user
+													.as_ref()
+													.is_some_and(|u| u.id == message.author.id);
+												if own
+													&& !message.embeds.is_empty()
+													&& !message.embeds_suppressed
+												{
+													let block = egui::Rect::from_min_max(
+														egui::pos2(ui.max_rect().left(), embed_top),
+														egui::pos2(
+															ui.max_rect().right(),
+															ui.cursor().bottom(),
+														),
+													);
+													let hovered = ui.input(|input| {
+														input
+															.pointer
+															.hover_pos()
+															.is_some_and(|pos| block.contains(pos))
+													});
+													if hovered {
+														let close_rect = egui::Rect::from_min_size(
+															egui::pos2(
+																block.right() - 28.0,
+																block.top() + 4.0,
+															),
+															egui::vec2(24.0, 24.0),
+														);
+														let clicked = ui
+															.scope_builder(
+																egui::UiBuilder::new()
+																	.max_rect(close_rect),
+																|ui: &mut egui::Ui| {
+																	ui.add_enabled_ui(
+																		state.can_clear_embeds(
+																			message.channel,
+																			message.id,
+																		),
+																		|ui| {
+																			crate::icons::button(
+																			ui,
+																			crate::icons::Icon::Close,
+																			24.0,
+																			"timeline-message-actions-remove-all-embeds",
+																		)
+																		},
+																	)
+																	.inner
+																	.clicked()
+																},
+															)
+															.inner;
+														if clicked {
+															if ui.input(|i| i.modifiers.shift) {
+																self.clear_embeds_direct = Some((
+																	message.channel,
+																	message.id,
+																));
+															} else {
+																self.clear_embeds = Some((
+																	message.channel,
+																	message.id,
+																));
+															}
+														}
+													}
+												}
 											}
 											if before != (text, media, revealed_attachments.clone())
 											{
@@ -7659,12 +7727,14 @@ mod tests {
 				_ => {}
 			}
 		}
-		for (own, can_delete, has_embeds, embeds_suppressed) in [
-			(false, true, true, false),
-			(false, false, true, false),
-			(true, false, true, false),
-			(true, false, true, true),
-			(true, false, false, false),
+		for (own, can_delete, has_embeds, embeds_suppressed, clear_click) in [
+			(false, true, true, false, None),
+			(false, false, true, false, None),
+			(true, false, true, false, None),
+			(true, false, true, true, None),
+			(true, false, false, false, None),
+			(true, false, true, false, Some(false)),
+			(true, false, true, false, Some(true)),
 		] {
 			let ctx = egui::Context::default();
 			let mut message = text_message(1);
@@ -7680,6 +7750,8 @@ mod tests {
 			let mut edit_started = false;
 			let mut deleting = None;
 			let mut reply = None;
+			let mut clear_embeds = None;
+			let mut clear_embeds_direct = None;
 			let mut frame = |events: Vec<egui::Event>| {
 				let output = ctx.run_ui(
 					egui::RawInput {
@@ -7700,7 +7772,7 @@ mod tests {
 							(None, None, &mut reply),
 							(&mut editing, &mut edit_started),
 							&mut deleting,
-							(&mut None, &mut None),
+							(&mut clear_embeds, &mut clear_embeds_direct),
 							(false, false, &mut None),
 							(own, &mut thread_request),
 							(false, &mut None),
@@ -7758,23 +7830,38 @@ mod tests {
 				.iter()
 				.find(|(label, _)| label.starts_with("Delete message"));
 			assert_eq!(delete.is_some(), own || can_delete);
-			let action = if own {
-				labels.iter().find(|(label, _)| label == "Edit message")
-			} else {
-				delete
+			let action = match clear_click {
+				Some(_) => labels
+					.iter()
+					.find(|(label, _)| label == "Remove All Embeds"),
+				None if own => labels.iter().find(|(label, _)| label == "Edit message"),
+				None => delete,
+			};
+			assert!(
+				clear_click.is_none() || action.is_some(),
+				"Remove All Embeds label present for the clear-embeds click cases"
+			);
+			let click_modifiers = match clear_click {
+				Some(true) => egui::Modifiers {
+					shift: true,
+					..Default::default()
+				},
+				_ => egui::Modifiers::NONE,
 			};
 			if let Some((_, rect)) = action {
 				let pos = rect.center();
 				for pressed in [true, false] {
-					frame(vec![
+					let mut events = vec![
 						egui::Event::PointerMoved(pos),
 						egui::Event::PointerButton {
 							pos,
 							button: egui::PointerButton::Primary,
 							pressed,
-							modifiers: egui::Modifiers::NONE,
+							modifiers: click_modifiers,
 						},
-					]);
+					];
+					events.insert(0, egui::Event::ModifiersChanged(click_modifiers));
+					frame(events);
 				}
 			}
 			assert!(reply.is_none());
@@ -7782,14 +7869,31 @@ mod tests {
 				deleting,
 				(!own && can_delete).then_some((message.channel, message.id))
 			);
-			if own {
+			if let Some(shift) = clear_click {
+				assert!(
+					editing.is_none() && !edit_started,
+					"clicking Remove All Embeds does not start an edit"
+				);
+				assert_eq!(
+					clear_embeds,
+					(!shift).then_some((message.channel, message.id)),
+					"a plain click requests confirmation"
+				);
+				assert_eq!(
+					clear_embeds_direct,
+					shift.then_some((message.channel, message.id)),
+					"a Shift click clears directly"
+				);
+			} else if own {
 				assert_eq!(
 					editing,
 					Some((message.channel, message.id, message.content.clone()))
 				);
 				assert!(edit_started);
+				assert!(clear_embeds.is_none() && clear_embeds_direct.is_none());
 			} else {
 				assert!(editing.is_none() && !edit_started);
+				assert!(clear_embeds.is_none() && clear_embeds_direct.is_none());
 			}
 		}
 	}
