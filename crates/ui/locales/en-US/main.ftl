@@ -5583,6 +5583,5 @@ extensions-ui-media-picker-close = Close
 extensions-ui-media-picker-truncated = Only the first 200 saved items are shown.
 
 # Native extension media picker insertion
-extensions-ui-media-picker-insert = Add to message
 extensions-ui-media-picker-hint = Click to add to your message. Right-click for more.
 extensions-ui-media-picker-draft-full = The draft is full. The link was not added.

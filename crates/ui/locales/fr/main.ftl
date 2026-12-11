@@ -5510,6 +5510,5 @@ extensions-ui-media-picker-close = Fermer
 extensions-ui-media-picker-truncated = Seuls les 200 premiers éléments enregistrés sont affichés.
 
 # Native extension media picker insertion
-extensions-ui-media-picker-insert = Ajouter au message
 extensions-ui-media-picker-hint = Cliquez pour ajouter au message. Clic droit pour plus.
 extensions-ui-media-picker-draft-full = Le brouillon est plein. Le lien n'a pas été ajouté.

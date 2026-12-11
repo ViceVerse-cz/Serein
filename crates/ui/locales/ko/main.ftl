@@ -5527,6 +5527,5 @@ extensions-ui-media-picker-close = 닫기
 extensions-ui-media-picker-truncated = 처음 200개의 저장된 항목만 표시됩니다.
 
 # Native extension media picker insertion
-extensions-ui-media-picker-insert = 메시지에 추가
 extensions-ui-media-picker-hint = 클릭하여 메시지에 추가합니다. 오른쪽 클릭으로 더 보기.
 extensions-ui-media-picker-draft-full = 임시 저장 공간이 가득 찼습니다. 링크가 추가되지 않았습니다.

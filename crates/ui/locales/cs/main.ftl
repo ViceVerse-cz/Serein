@@ -5535,6 +5535,5 @@ extensions-ui-media-picker-close = Zavřít
 extensions-ui-media-picker-truncated = Zobrazuje se pouze prvních 200 uložených položek.
 
 # Native extension media picker insertion
-extensions-ui-media-picker-insert = Přidat do zprávy
 extensions-ui-media-picker-hint = Kliknutím přidáte do zprávy. Klikněte pravým tlačítkem pro další možnosti.
 extensions-ui-media-picker-draft-full = Koncept je plný. Odkaz nebyl přidán.

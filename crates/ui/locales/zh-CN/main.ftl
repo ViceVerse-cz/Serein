@@ -5519,6 +5519,5 @@ extensions-ui-media-picker-close = 关闭
 extensions-ui-media-picker-truncated = 仅显示前 200 个已保存项目。
 
 # Native extension media picker insertion
-extensions-ui-media-picker-insert = 添加到消息
 extensions-ui-media-picker-hint = 点击添加到消息。右键查看更多。
 extensions-ui-media-picker-draft-full = 草稿已满。链接未添加。

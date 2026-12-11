@@ -5489,6 +5489,5 @@ extensions-ui-media-picker-close = 閉じる
 extensions-ui-media-picker-truncated = 最初の 200 件の保存済みアイテムのみ表示されます。
 
 # Native extension media picker insertion
-extensions-ui-media-picker-insert = メッセージに追加
 extensions-ui-media-picker-hint = クリックでメッセージに追加します。右クリックでその他の操作。
 extensions-ui-media-picker-draft-full = 下書きがいっぱいです。リンクは追加されませんでした。
