@@ -528,6 +528,17 @@ impl Keybinds {
 			})
 	}
 
+	/// The action that custom row `index` clashes with when it uses `chord`, if any. A row may
+	/// repeat its own action's in-app default chord, which is how a global bind is added beside it.
+	pub fn custom_conflict(&self, index: usize, chord: &KeyChord) -> Option<KeybindAction> {
+		let ignore_builtin = self
+			.custom
+			.get(index)
+			.map(|binding| binding.action)
+			.filter(|action| action.is_global() && !self.builtin_is_global(*action));
+		self.conflict(chord, ignore_builtin, Some(index))
+	}
+
 	/// The release delay within Discord's range.
 	pub fn push_to_talk_release(&self) -> std::time::Duration {
 		std::time::Duration::from_millis(u64::from(
@@ -662,5 +673,43 @@ mod tests {
 			})
 			.collect();
 		assert!(!bindings.is_valid());
+	}
+
+	/// Default bindings plus one custom row.
+	fn with_custom_row(action: KeybindAction, chord: &KeyChord) -> Keybinds {
+		Keybinds {
+			custom: vec![CustomBinding {
+				action,
+				chord: chord.clone(),
+			}],
+			..Default::default()
+		}
+	}
+
+	#[test]
+	fn custom_deafen_row_clashes_with_the_default_mute_chord() {
+		let mute = Keybinds::default().toggle_mute;
+		let bindings = with_custom_row(KeybindAction::ToggleDeafen, &mute);
+		assert_eq!(
+			bindings.custom_conflict(0, &mute),
+			Some(KeybindAction::ToggleMute)
+		);
+	}
+
+	#[test]
+	fn custom_mute_row_clashes_with_the_default_deafen_chord() {
+		let deafen = Keybinds::default().toggle_deafen;
+		let bindings = with_custom_row(KeybindAction::ToggleMute, &deafen);
+		assert_eq!(
+			bindings.custom_conflict(0, &deafen),
+			Some(KeybindAction::ToggleDeafen)
+		);
+	}
+
+	#[test]
+	fn custom_mute_row_may_repeat_the_in_app_default_mute_chord() {
+		let mute = Keybinds::default().toggle_mute;
+		let bindings = with_custom_row(KeybindAction::ToggleMute, &mute);
+		assert_eq!(bindings.custom_conflict(0, &mute), None);
 	}
 }

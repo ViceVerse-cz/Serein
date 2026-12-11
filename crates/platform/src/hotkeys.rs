@@ -9,6 +9,8 @@ use std::sync::{Arc, Mutex, Weak};
 
 const READY: &str = "Global voice keybinds are enabled.";
 const DISABLED: &str = "Global keybinds are off. Shortcuts work while Serein is focused.";
+const NO_GLOBAL: &str =
+	"No voice keybinds are set to work globally. They work while Serein is focused.";
 #[cfg(target_os = "linux")]
 const WAYLAND_PENDING: &str = "Approve the global voice keybinds in your desktop's dialog.";
 #[cfg(target_os = "linux")]
@@ -280,8 +282,10 @@ impl Hotkeys {
 			return;
 		};
 
+		// With nothing to register there is no portal session to open. The abort above already
+		// ended any earlier one.
 		#[cfg(target_os = "linux")]
-		if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+		if !next.is_empty() && std::env::var_os("WAYLAND_DISPLAY").is_some() {
 			let pending = self.portal_pending.clone();
 			let registered = self.portal_registered.clone();
 			let chords = self.portal_chords.clone();
@@ -473,8 +477,8 @@ impl Hotkeys {
 	}
 
 	pub fn status(&self) -> &'static str {
-		if self.bindings.is_none() {
-			return DISABLED;
+		if let Some(status) = configured_status(self.bindings.as_deref()) {
+			return status;
 		}
 		#[cfg(target_os = "linux")]
 		if std::env::var_os("WAYLAND_DISPLAY").is_some() {
@@ -505,6 +509,15 @@ impl Drop for Hotkeys {
 			.lock()
 			.expect("native hotkey targets poisoned")
 			.retain(|current| !current.ptr_eq(&native));
+	}
+}
+
+/// The status to show for the chords chosen for global use, or `None` to use the platform status.
+fn configured_status(bindings: Option<&[(KeybindAction, KeyChord)]>) -> Option<&'static str> {
+	match bindings {
+		None => Some(DISABLED),
+		Some([]) => Some(NO_GLOBAL),
+		Some(_) => None,
 	}
 }
 
@@ -1021,6 +1034,28 @@ mod tests {
 		assert!(native_hotkey(&KeyChord::new("F24", 0)).is_some());
 		// Mouse buttons have no native hotkey code.
 		assert!(native_hotkey(&KeyChord::new("MouseExtra1", 0)).is_none());
+	}
+
+	#[test]
+	fn no_global_chords_is_reported_instead_of_the_platform_status() {
+		assert_eq!(configured_status(Some(&[])), Some(NO_GLOBAL));
+	}
+
+	#[test]
+	fn global_keybinds_off_is_reported_as_disabled() {
+		assert_eq!(configured_status(None), Some(DISABLED));
+	}
+
+	/// Default binds keep mute and deafen in the app, so nothing is registered globally.
+	#[cfg(windows)]
+	#[test]
+	fn default_binds_report_no_global_keybinds() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.expect("runtime");
+		let mut hotkeys = Hotkeys::new(|| {});
+		hotkeys.sync(&Keybinds::default(), false, &runtime);
+		assert_eq!(hotkeys.status(), NO_GLOBAL);
 	}
 
 	#[test]
