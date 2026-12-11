@@ -2,7 +2,25 @@
 
 Read AGENTS.md and the documentation first, including the final owner-approved webview and local-storage changes. Build with the pinned toolchain and committed Cargo.lock.
 
-Run `cargo xtask check`, `node tests/login-handoff.cjs`, and `cargo replay`. Default tests must be synthetic/offline; SQLite tests use temporary disposable data. Never put actual Discord credentials into tests, CI, screenshots or reports. Keep the normal-user live gate manual and owner-controlled.
+## Quick Dev Start Guide
+
+### Prerequisites
+
+Rust **1.100.1** is pinned; a C/C++ toolchain, CMake, Git, and libclang are also required (the bundled BoringSSL TLS library is built from source). Platform specifics (Xcode command-line tools on macOS, ALSA/GTK 4/WebKitGTK 6.0 on Linux, Visual Studio build tools and WebView2 on Windows) are listed in [Platform Support](docs/platform-support.md#build-and-runtime-support).
+
+### Running Locally
+
+```sh
+# 1. Run synthetic conversations; extension browsing uses public GitHub downloads
+cargo run --locked --features demo -- --demo
+
+# 2. Launch standard client with voice (uses saved login or official webview)
+cargo run --locked
+```
+
+Source builds store data in the OS-local `serein-development` directory, isolated from installed builds; set an absolute `SEREIN_DATA_DIR` to separate them further (see [Storage Policy](docs/storage-policy.md)).
+
+Run `cargo xtask check`, `node tests/login-handoff.cjs`, and `cargo replay` for workspace validation, and `cargo xtask package` for release packaging (voice included; demo support is always excluded: demo fixtures are built locally with `--features demo` and launched with `--demo`). Default tests must be synthetic/offline; SQLite tests use temporary disposable data. Never put actual Discord credentials into tests, CI, screenshots or reports. Keep the normal-user live gate manual and owner-controlled.
 
 Keep UI, model, protocol, storage and transport boundaries clear. Bound item counts and bytes, propagate explicit errors, preserve unrelated work, and document untested behavior. Changes to authentication, local storage or native dependencies must update the corresponding docs and risk notes. Original contributions use MIT OR Apache-2.0.
 
