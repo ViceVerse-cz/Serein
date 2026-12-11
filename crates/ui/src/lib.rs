@@ -988,7 +988,8 @@ impl MessagingUi {
 		ctx: &egui::Context,
 		registered_globally: impl Fn(model::KeybindAction, &model::KeyChord) -> bool,
 	) -> u8 {
-		if !ctx.input(|input| input.raw.focused) {
+		// A row recording a shortcut reads this frame's keys after this runs, so leave them to it.
+		if self.keybind_capture.is_some() || !ctx.input(|input| input.raw.focused) {
 			return 0;
 		}
 		let wants_keyboard = ctx.egui_wants_keyboard_input();
@@ -8132,6 +8133,31 @@ mod composer_tests {
 		registered = model::KeyChord::default();
 		pressed(&registered, true, egui::Key::M, mute, 1);
 		pressed(&registered, true, egui::Key::Y, egui::Modifiers::NONE, 0);
+
+		// While a row records a shortcut, the press belongs to the recorder. This handler runs
+		// first, in the logic pass, so it must neither toggle nor consume the key.
+		view.keybind_capture = Some(crate::keybinds::CaptureTarget::Custom(0));
+		ctx.run_ui(
+			egui::RawInput {
+				focused: true,
+				events: vec![egui::Event::Key {
+					key: egui::Key::M,
+					physical_key: None,
+					pressed: true,
+					repeat: false,
+					modifiers: mute,
+				}],
+				..Default::default()
+			},
+			|ui| {
+				assert_eq!(view.voice_toggle_pressed(ui.ctx(), |_, _| false), 0);
+				assert!(
+					ui.input(|input| input.key_pressed(egui::Key::M)),
+					"the chord being recorded was consumed before the recorder saw it",
+				);
+			},
+		)
+		.drop_without_applying_deltas();
 	}
 
 	#[test]
