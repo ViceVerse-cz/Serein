@@ -981,7 +981,8 @@ impl MessagingUi {
 
 	/// Returns focused-window mute/deafen presses whose chord is not registered globally.
 	/// `registered_globally` answers per chord, so a focused custom chord still works while
-	/// only the built-in modifier chord is owned by the native registrar.
+	/// only the built-in modifier chord is owned by the native registrar. While a text field has
+	/// focus only chords that cannot type text fire, so the default Ctrl+Shift+M still mutes.
 	pub fn voice_toggle_pressed(
 		&self,
 		ctx: &egui::Context,
@@ -998,7 +999,7 @@ impl MessagingUi {
 				.chords(model::KeybindAction::ToggleMute)
 				.any(|chord| {
 					!registered_globally(model::KeybindAction::ToggleMute, chord)
-						&& (!wants_keyboard || model::keybinds::is_mouse_button(&chord.key))
+						&& (!wants_keyboard || crate::keybinds::works_while_typing(chord))
 						&& crate::keybinds::pressed(input, chord)
 				}) {
 				toggles |= 1;
@@ -1008,7 +1009,7 @@ impl MessagingUi {
 				.chords(model::KeybindAction::ToggleDeafen)
 				.any(|chord| {
 					!registered_globally(model::KeybindAction::ToggleDeafen, chord)
-						&& (!wants_keyboard || model::keybinds::is_mouse_button(&chord.key))
+						&& (!wants_keyboard || crate::keybinds::works_while_typing(chord))
 						&& crate::keybinds::pressed(input, chord)
 				}) {
 				toggles |= 2;
@@ -5790,16 +5791,7 @@ impl MessagingUi {
 					.any(|event| matches!(event, egui::Event::Text(_) | egui::Event::Paste(_)))
 			});
 		let diagnostics_allowed = |chord: &model::KeyChord| {
-			let function_key = chord
-				.key
-				.strip_prefix('F')
-				.and_then(|number| number.parse::<u8>().ok())
-				.is_some_and(|number| (1..=35).contains(&number));
-			function_key
-				|| chord.modifiers
-					& (model::keybinds::PRIMARY | model::keybinds::CTRL | model::keybinds::ALT)
-					!= 0
-				|| !diagnostics_typing
+			!diagnostics_typing || crate::keybinds::works_while_typing(chord)
 		};
 		if self.keybind_capture.is_none()
 			&& !self.ime_active
@@ -8097,9 +8089,13 @@ mod composer_tests {
 			action: model::KeybindAction::ToggleMute,
 			chord: model::KeyChord::new("Y", 0),
 		}];
-		let registered = view.keybinds.toggle_mute.clone();
+		let mut registered = view.keybinds.toggle_mute.clone();
 		let ctx = egui::Context::default();
-		let pressed = |key: egui::Key, modifiers: egui::Modifiers, expected: u8| {
+		let pressed = |registered: &model::KeyChord,
+		               typing: bool,
+		               key: egui::Key,
+		               modifiers: egui::Modifiers,
+		               expected: u8| {
 			ctx.run_ui(
 				egui::RawInput {
 					focused: true,
@@ -8113,9 +8109,12 @@ mod composer_tests {
 					..Default::default()
 				},
 				|ui| {
+					if typing {
+						ui.memory_mut(|memory| memory.request_focus(egui::Id::unique("composer")));
+					}
 					assert_eq!(
 						view.voice_toggle_pressed(ui.ctx(), |action, chord| {
-							action == model::KeybindAction::ToggleMute && chord == &registered
+							action == model::KeybindAction::ToggleMute && chord == registered
 						}),
 						expected
 					);
@@ -8123,14 +8122,16 @@ mod composer_tests {
 			)
 			.drop_without_applying_deltas();
 		};
+		let mute = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
 		// The plain custom chord still works while only the built-in chord is global.
-		pressed(egui::Key::Y, egui::Modifiers::NONE, 1);
+		pressed(&registered, false, egui::Key::Y, egui::Modifiers::NONE, 1);
 		// The globally registered chord is left to the native handler.
-		pressed(
-			egui::Key::M,
-			egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
-			0,
-		);
+		pressed(&registered, false, egui::Key::M, mute, 0);
+		// Once the default chord is focused-only, typing in a text field must not swallow it,
+		// as the native registration never did. A plain key still types.
+		registered = model::KeyChord::default();
+		pressed(&registered, true, egui::Key::M, mute, 1);
+		pressed(&registered, true, egui::Key::Y, egui::Modifiers::NONE, 0);
 	}
 
 	#[test]

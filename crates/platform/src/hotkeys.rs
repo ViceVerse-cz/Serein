@@ -482,12 +482,7 @@ impl Hotkeys {
 		}
 		#[cfg(target_os = "linux")]
 		if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-			return match self.portal_status.load(Ordering::Relaxed) {
-				1 => WAYLAND_PENDING,
-				2 => READY,
-				4 => MODIFIER_REQUIRED,
-				_ => WAYLAND_UNAVAILABLE,
-			};
+			return wayland_status(self.portal_status.load(Ordering::Relaxed));
 		}
 		#[cfg(target_os = "macos")]
 		if self.listen_access == Some(false) {
@@ -518,6 +513,18 @@ fn configured_status(bindings: Option<&[(KeybindAction, KeyChord)]>) -> Option<&
 		None => Some(DISABLED),
 		Some([]) => Some(NO_GLOBAL),
 		Some(_) => None,
+	}
+}
+
+/// The text for a portal status code. Only 3, or an unknown code, means the portal failed.
+#[cfg(target_os = "linux")]
+fn wayland_status(code: u8) -> &'static str {
+	match code {
+		1 => WAYLAND_PENDING,
+		2 => READY,
+		4 => MODIFIER_REQUIRED,
+		5 => INVALID,
+		_ => WAYLAND_UNAVAILABLE,
 	}
 }
 
@@ -582,8 +589,10 @@ async fn portal(
 			&& !is_mouse_button(&chord.key)
 			&& !is_standalone_global_key(&chord.key)
 	});
+	// The portal takes none of the bindings, such as the default push-to-talk V. That is not a
+	// portal failure, so no session is opened and the status names the bindings instead.
 	if shortcuts.is_empty() {
-		status.store(if modifier_required { 4 } else { 3 }, Ordering::Relaxed);
+		status.store(if modifier_required { 4 } else { 5 }, Ordering::Relaxed);
 		wake();
 		return Ok(true);
 	}
@@ -940,6 +949,30 @@ fn code_name(name: &str) -> Option<&'static str> {
 mod tests {
 	use super::*;
 	use std::sync::atomic::{AtomicBool, Ordering};
+
+	/// The default push-to-talk V has no portal trigger, so nothing reaches the portal.
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn bindings_the_portal_cannot_take_are_not_reported_as_a_portal_failure() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.expect("runtime");
+		let status = Arc::new(AtomicU8::new(1));
+		let result = runtime.block_on(portal(
+			vec![(KeybindAction::PushToTalk, KeyChord::default())],
+			Arc::new(AtomicU8::new(0)),
+			Arc::new(AtomicU8::new(0)),
+			Arc::new(Mutex::new(Vec::new())),
+			(
+				Arc::new(std::sync::atomic::AtomicU64::new(0)),
+				Arc::new(std::sync::atomic::AtomicU64::new(0)),
+			),
+			status.clone(),
+			Arc::new(|| {}),
+		));
+		assert!(matches!(result, Ok(true)));
+		assert_eq!(wayland_status(status.load(Ordering::Relaxed)), INVALID);
+	}
 
 	#[cfg(target_os = "linux")]
 	#[test]
