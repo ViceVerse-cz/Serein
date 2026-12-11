@@ -102,12 +102,11 @@ impl MediaExtension<'_> {
 			.actions
 			.iter()
 			.min_by_key(|action| action.plugin.as_str())?;
-		let marked =
-			action.attachment_marks.contains(&AttachmentMarkKey {
-				channel: message.channel,
-				message: message.id,
-				attachment: attachment.id,
-			});
+		let marked = action.attachment_marks.contains(&AttachmentMarkKey {
+			channel: message.channel,
+			message: message.id,
+			attachment: attachment.id,
+		});
 		let star = crate::embeds::media_star(
 			ui,
 			response,

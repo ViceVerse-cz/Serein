@@ -2187,9 +2187,7 @@ impl Bridge {
 		if context.is_current(state)
 			&& let Some(picker) = output.media_picker.take()
 		{
-			messaging
-				.extensions
-				.open_media_picker(id, picker, &context);
+			messaging.extensions.open_media_picker(id, picker, &context);
 		} else {
 			output.media_picker.take();
 			messaging.extensions.clear_media_picker_anchor();
