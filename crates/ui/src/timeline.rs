@@ -4861,11 +4861,11 @@ impl TimelineView {
 													let card_right =
 														block.left() + block.width().min(cap);
 													let close_rect = egui::Rect::from_min_size(
-														egui::pos2(card_right, block.top() - 12.0),
+														egui::pos2(card_right, block.top() - 4.0),
 														egui::vec2(24.0, 24.0),
 													);
 													// The button sits outside the card's right edge,
-													// centered on its top edge; keep it hovered there too.
+													// overlapping its top edge; keep it hovered there too.
 													let hovered = ui.rect_contains_pointer(
 														block.union(close_rect),
 													);
