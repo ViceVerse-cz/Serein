@@ -269,6 +269,10 @@ account-menu-presence-menu-you-will-appear-offline = オフラインで表示さ
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = デスクトップ通知は受信されません
 # Context: presence_menu
 account-menu-presence-until = { $time } まで
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 明日 { $time } まで
+# Context: presence_menu
+account-menu-presence-until-date = { $date } { $time } まで
 # Context: account_status_row
 account-menu-status-invisible = オンライン状態を隠す
 

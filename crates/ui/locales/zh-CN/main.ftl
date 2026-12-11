@@ -272,6 +272,10 @@ account-menu-presence-menu-you-will-appear-offline = 你将显示为离线
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = 你不会收到桌面通知
 # Context: presence_menu
 account-menu-presence-until = 直到 { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 直到明天 { $time }
+# Context: presence_menu
+account-menu-presence-until-date = 直到 { $date } { $time }
 # Context: account_status_row
 account-menu-status-invisible = 隐身
 

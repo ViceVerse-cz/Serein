@@ -268,6 +268,10 @@ account-menu-presence-menu-you-will-appear-offline = Inni zobaczą Twój status 
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Nie będziesz otrzymywać powiadomień na pulpicie
 # Context: presence_menu
 account-menu-presence-until = Do { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Do jutra o { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Do { $date } o { $time }
 # Context: account_status_row
 account-menu-status-invisible = Niewidzialny
 

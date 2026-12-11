@@ -3737,44 +3737,7 @@ impl Desktop {
 			.unwrap_or_default()
 			.as_millis()
 			.min(u128::from(u64::MAX)) as u64;
-		if let Some(expires) = self.messaging.own_presence.status_expires_at_ms {
-			if now < expires {
-				ctx.request_repaint_after(std::time::Duration::from_millis(
-					(expires - now).min(60_000),
-				));
-			} else {
-				self.messaging.own_presence_changed = true;
-				if self.messaging.own_presence.expire_status(now)
-					== Some(model::PresenceStatus::DoNotDisturb)
-				{
-					self.messaging.toasts.push(
-						ui::design::Level::Info,
-						ui::i18n::translate("account-menu-presence-dnd-ended"),
-					);
-				}
-			}
-		}
-		let Some(expires) = self.messaging.own_presence_expires else {
-			return;
-		};
-		if self.messaging.own_presence.custom_status.is_empty() {
-			self.messaging.own_presence_expires = None;
-			return;
-		}
-		if now < expires {
-			// Wake once at the deadline; egui otherwise sleeps through it on an idle window.
-			ctx.request_repaint_after(std::time::Duration::from_millis(
-				(expires - now).min(60_000),
-			));
-			return;
-		}
-		self.messaging.own_presence_expires = None;
-		self.messaging.own_presence.expires_at_ms = None;
-		self.messaging.own_presence.custom_status.clear();
-		self.messaging.own_presence_changed = true;
-		self.messaging
-			.toasts
-			.push(ui::design::Level::Info, "Custom status cleared");
+		expire_timed_presence(ctx, &mut self.messaging, now);
 	}
 	/// Refreshes the local game activity and sharing state, queuing a cache save when the preference
 	/// changes. Demo mode substitutes a fixed preview activity; repaints only when visible state changes.
@@ -6845,6 +6808,9 @@ impl eframe::App for Desktop {
 		);
 		self.messaging.sync_reading_zoom(ctx);
 		self.poll(ctx);
+		// Here too, not only in `ui`: a timed status must end while the window is minimized or
+		// hidden, when eframe runs only `logic`.
+		self.sync_own_presence(ctx);
 		if !self.fixture_only {
 			self.spelling.sync(&mut self.messaging);
 		}
@@ -8388,6 +8354,49 @@ impl eframe::App for Desktop {
 	}
 }
 
+/// Ends the custom status and the timed Do Not Disturb once their deadlines pass, or schedules a
+/// wake-up for the nearest one. Takes `now` so tests can pick the time.
+fn expire_timed_presence(ctx: &egui::Context, messaging: &mut ui::MessagingUi, now: u64) {
+	if let Some(expires) = messaging.own_presence.status_expires_at_ms {
+		if now < expires {
+			ctx.request_repaint_after(std::time::Duration::from_millis(
+				(expires - now).min(60_000),
+			));
+		} else {
+			messaging.own_presence_changed = true;
+			if messaging.own_presence.expire_status(now)
+				== Some(model::PresenceStatus::DoNotDisturb)
+			{
+				messaging.toasts.push(
+					ui::design::Level::Info,
+					ui::i18n::translate("account-menu-presence-dnd-ended"),
+				);
+			}
+		}
+	}
+	let Some(expires) = messaging.own_presence_expires else {
+		return;
+	};
+	if messaging.own_presence.custom_status.is_empty() {
+		messaging.own_presence_expires = None;
+		return;
+	}
+	if now < expires {
+		// Wake once at the deadline; egui otherwise sleeps through it on an idle window.
+		ctx.request_repaint_after(std::time::Duration::from_millis(
+			(expires - now).min(60_000),
+		));
+		return;
+	}
+	messaging.own_presence_expires = None;
+	messaging.own_presence.expires_at_ms = None;
+	messaging.own_presence.custom_status.clear();
+	messaging.own_presence_changed = true;
+	messaging
+		.toasts
+		.push(ui::design::Level::Info, "Custom status cleared");
+}
+
 /// Holds logins saved where no OS keyring exists, inside the private local data directory.
 fn plaintext_login_dir() -> Option<std::path::PathBuf> {
 	local_store::data_dir()
@@ -8860,5 +8869,28 @@ mod tests {
 				ids: vec![model::Id(1000)]
 			}
 		));
+	}
+	/// The expiry runs through the plain egui logic pass, with no window painting.
+	#[test]
+	fn timed_do_not_disturb_ends_once_and_publishes_once() {
+		let ctx = egui::Context::default();
+		let mut messaging = ui::MessagingUi::default();
+		messaging.own_presence.status = model::PresenceStatus::DoNotDisturb;
+		messaging.own_presence.status_expires_at_ms = Some(1_000);
+		let expire = |messaging: &mut ui::MessagingUi, now| {
+			let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+				expire_timed_presence(ctx, messaging, now);
+			});
+			std::mem::take(&mut messaging.own_presence_changed)
+		};
+		assert!(!expire(&mut messaging, 999));
+		assert_eq!(
+			messaging.own_presence.status,
+			model::PresenceStatus::DoNotDisturb
+		);
+		assert!(expire(&mut messaging, 1_000));
+		assert_eq!(messaging.own_presence.status, model::PresenceStatus::Online);
+		assert_eq!(messaging.own_presence.status_expires_at_ms, None);
+		assert!(!expire(&mut messaging, 1_001));
 	}
 }

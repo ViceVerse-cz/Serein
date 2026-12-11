@@ -272,6 +272,10 @@ account-menu-presence-menu-you-will-appear-offline = Sie werden offline angezeig
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Sie erhalten keine Desktop-Benachrichtigungen
 # Context: presence_menu
 account-menu-presence-until = Bis { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Bis morgen um { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Bis { $date } um { $time }
 # Context: account_status_row
 account-menu-status-invisible = Unsichtbar
 

@@ -272,6 +272,10 @@ account-menu-presence-menu-you-will-appear-offline = Budete se zobrazovat jako o
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Nebudete dostávat oznámení na ploše
 # Context: presence_menu
 account-menu-presence-until = Do { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Do zítřka v { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Do { $date } v { $time }
 # Context: account_status_row
 account-menu-status-invisible = Neviditelný
 

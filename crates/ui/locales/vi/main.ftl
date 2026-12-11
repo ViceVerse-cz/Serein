@@ -272,6 +272,10 @@ account-menu-presence-menu-you-will-appear-offline = Bạn sẽ xuất hiện ng
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Bạn sẽ không nhận được thông báo trên màn hình
 # Context: presence_menu
 account-menu-presence-until = Đến { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Đến { $time } ngày mai
+# Context: presence_menu
+account-menu-presence-until-date = Đến { $time } ngày { $date }
 # Context: account_status_row
 account-menu-status-invisible = Vô hình
 

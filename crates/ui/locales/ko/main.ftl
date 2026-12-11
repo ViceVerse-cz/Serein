@@ -272,6 +272,10 @@ account-menu-presence-menu-you-will-appear-offline = 오프라인으로 표시�
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = 데스크톱 알림을 받지 않습니다
 # Context: presence_menu
 account-menu-presence-until = { $time }까지
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 내일 { $time }까지
+# Context: presence_menu
+account-menu-presence-until-date = { $date } { $time }까지
 # Context: account_status_row
 account-menu-status-invisible = 오프라인으로 표시
 

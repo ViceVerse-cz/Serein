@@ -273,6 +273,10 @@ account-menu-presence-menu-you-will-appear-offline = Вы будете отоб�
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Вы не будете получать уведомления на рабочем столе
 # Context: presence_menu
 account-menu-presence-until = До { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = До { $time } завтра
+# Context: presence_menu
+account-menu-presence-until-date = До { $date }, { $time }
 # Context: account_status_row
 account-menu-status-invisible = Невидимка
 

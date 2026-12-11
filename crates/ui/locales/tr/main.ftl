@@ -273,6 +273,10 @@ account-menu-presence-menu-you-will-appear-offline = Çevrimdışı görüneceks
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Masaüstü bildirimleri almayacaksınız
 # Context: presence_menu
 account-menu-presence-until = { $time } saatine kadar
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Yarın { $time } saatine kadar
+# Context: presence_menu
+account-menu-presence-until-date = { $date } { $time } saatine kadar
 # Context: account_status_row
 account-menu-status-invisible = Görünmez
 

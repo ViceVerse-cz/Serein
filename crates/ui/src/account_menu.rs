@@ -131,25 +131,12 @@ fn unix_now_ms() -> u64 {
 	u64::try_from(crate::local_time::now().unix_timestamp_nanos() / 1_000_000).unwrap_or_default()
 }
 
-/// When a timed status ends, for the line under its row. Only today and tomorrow are named:
-/// a bare clock time two or more days out would read as today.
+/// When a timed status ends, for the line under its row: today, tomorrow or a dated deadline.
+/// `None` once the deadline's day has passed.
 fn status_until(expires_ms: u64) -> Option<String> {
-	let at = crate::local_time::local(
+	crate::local_time::until(
 		time::OffsetDateTime::from_unix_timestamp(i64::try_from(expires_ms / 1000).ok()?).ok()?,
-	);
-	let clock = crate::local_time::clock(at);
-	let when = match (at.date() - crate::local_time::now().date()).whole_days() {
-		0 => clock,
-		1 => format!(
-			"{} {clock}",
-			crate::i18n::translate("account-menu-clears-at-tomorrow")
-		),
-		_ => return None,
-	};
-	Some(crate::i18n::translate_args(
-		"account-menu-presence-until",
-		&[("time", &when)],
-	))
+	)
 }
 
 impl AccountMenu {
@@ -1197,6 +1184,11 @@ mod tests {
 		}
 	}
 
+	/// A timer past tomorrow still says when it ends, instead of falling back to the generic text.
+	#[test]
+	fn timed_status_three_days_out_still_shows_when_it_ends() {
+		assert!(status_until(unix_now_ms() + 3 * 86_400_000).is_some());
+	}
 	#[test]
 	fn switcher_lists_other_accounts_without_the_signed_in_one() {
 		let size = vec2(340.0, 900.0);
