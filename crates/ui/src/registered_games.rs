@@ -45,6 +45,7 @@ impl MessagingUi {
 		heading(ui, "settings-activity-current-game");
 		ui.add_space(4.0);
 		let running = self.running_game.clone();
+		self.settle_edit(running.as_ref());
 		design::card(ui, |ui| {
 			ui.spacing_mut().item_spacing.y = 4.0;
 			if self.settings.games.adding {
@@ -221,6 +222,18 @@ impl MessagingUi {
 			self.registered_games[index].hidden = false;
 		}
 		if let Some(index) = remove {
+			// A click on Remove already saved the draft through focus loss. A press without a
+			// click (keyboard or screen reader) leaves it open, so drop it rather than save it
+			// back as a new entry later.
+			let executable = &self.registered_games[index].executable;
+			let page = &mut self.settings.games;
+			if page
+				.editing
+				.as_ref()
+				.is_some_and(|edit| edit.executable == *executable)
+			{
+				page.editing = None;
+			}
 			// A game Discord knows would be detected right back, so it stays as hidden.
 			let game = &mut self.registered_games[index];
 			if game.detected() {
@@ -255,7 +268,8 @@ impl MessagingUi {
 		}
 	}
 
-	/// Click the name to rename it; Enter or focus loss saves, Escape cancels.
+	/// Click the name to rename it; Enter, focus loss or clicking another name saves, Escape
+	/// cancels. [`Self::settle_edit`] handles an edit whose row is no longer drawn.
 	fn editable_name(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -307,6 +321,12 @@ impl MessagingUi {
 			if let Some(open) = editing.take() {
 				save(&mut self.registered_games, open);
 			}
+			// The name passed in is from before the save above, so read the saved one.
+			let name = self
+				.registered_games
+				.iter()
+				.find(|g| g.executable == executable)
+				.map_or(name, |g| g.name.as_str());
 			*editing = Some(Edit {
 				slot,
 				executable: executable.to_owned(),
@@ -314,6 +334,39 @@ impl MessagingUi {
 				application,
 				draft: name.to_owned(),
 			});
+		}
+	}
+
+	/// Keeps a rename alive when the row that showed its editor is gone, since only a drawn
+	/// editor can save or cancel it. It moves to the other row of the same game. With no row
+	/// left, a rename from the Current Game card is saved, as on focus loss (the game stopped or
+	/// activity sharing paused), and any other is dropped, so a removed game is not added back.
+	fn settle_edit(&mut self, running: Option<&games::RunningGame>) {
+		let page = &mut self.settings.games;
+		let Some(edit) = &mut page.editing else {
+			return;
+		};
+		let in_current =
+			!page.adding && running.is_some_and(|game| game.executable == edit.executable);
+		let in_added = self
+			.registered_games
+			.iter()
+			.any(|g| !g.hidden && g.executable == edit.executable);
+		let has_own_row = match edit.slot {
+			Slot::Current => in_current,
+			Slot::Added => in_added,
+		};
+		if has_own_row {
+			return;
+		}
+		if in_current {
+			edit.slot = Slot::Current;
+		} else if in_added {
+			edit.slot = Slot::Added;
+		} else if let Some(edit) = page.editing.take()
+			&& edit.slot == Slot::Current
+		{
+			save(&mut self.registered_games, edit);
 		}
 	}
 
@@ -679,5 +732,217 @@ mod tests {
 		assert!(view.settings.games.editing.is_none());
 		let name = &view.registered_games[0].name;
 		assert!(name.contains('x') && name.len() == "wezterm-gui".len() + 1);
+	}
+
+	/// Runs one frame of the page and returns every drawn text with its centre.
+	fn run_frame(
+		ctx: &egui::Context,
+		view: &mut MessagingUi,
+		events: Vec<egui::Event>,
+	) -> Vec<(String, egui::Pos2)> {
+		let output = ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(800.0, 600.0),
+				)),
+				events,
+				..Default::default()
+			},
+			|ui| view.registered_games_settings(ui, true),
+		);
+		let texts = output
+			.shapes
+			.iter()
+			.filter_map(|shape| match &shape.shape {
+				egui::Shape::Text(text) => Some((
+					text.galley.job.text.clone(),
+					text.pos + text.galley.size() / 2.0,
+				)),
+				_ => None,
+			})
+			.collect();
+		output.drop_without_applying_deltas();
+		texts
+	}
+
+	fn click(position: egui::Pos2) -> Vec<egui::Event> {
+		let button = |pressed| egui::Event::PointerButton {
+			pos: position,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		vec![
+			egui::Event::PointerMoved(position),
+			button(true),
+			button(false),
+		]
+	}
+
+	fn press(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+		egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers,
+		}
+	}
+
+	fn find(texts: &[(String, egui::Pos2)], label: &str) -> egui::Pos2 {
+		texts
+			.iter()
+			.find(|(text, _)| text == label)
+			.unwrap_or_else(|| panic!("{label:?} is not visible"))
+			.1
+	}
+
+	fn listed(executable: &str, name: &str, last_played: Option<u64>) -> RegisteredGame {
+		RegisteredGame {
+			executable: executable.into(),
+			name: name.into(),
+			application: None,
+			hidden: false,
+			last_played,
+		}
+	}
+
+	fn running(executable: &str, name: &str) -> games::RunningGame {
+		games::RunningGame {
+			executable: executable.into(),
+			name: name.into(),
+			application: None,
+			renamed: false,
+		}
+	}
+
+	/// A page where a rename of the running game "Alpha" is open in the Current Game card, and a
+	/// second game "Beta" is listed. The running game then stops, so the card is gone.
+	fn stopped_game_with_open_rename() -> (egui::Context, MessagingUi) {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut view = MessagingUi {
+			registered_games: vec![
+				listed("opt/a/a", "Alpha", Some(2)),
+				listed("opt/b/b", "Beta", Some(1)),
+			],
+			running_game: Some(running("opt/a/a", "Alpha")),
+			..MessagingUi::default()
+		};
+		view.settings.games.editing = Some(Edit {
+			slot: Slot::Current,
+			executable: "opt/a/a".into(),
+			name: "Alpha".into(),
+			application: None,
+			draft: "Renamed".into(),
+		});
+		for _ in 0..2 {
+			run_frame(&ctx, &mut view, vec![]);
+		}
+		view.running_game = None;
+		run_frame(&ctx, &mut view, vec![]);
+		(ctx, view)
+	}
+
+	/// A rename opened in Current Game has no editor once the game stops, so nothing could save
+	/// or cancel it. It stayed pending.
+	#[test]
+	fn a_rename_left_open_by_a_stopped_game_is_not_left_pending() {
+		let (_ctx, view) = stopped_game_with_open_rename();
+		assert!(
+			view.settings
+				.games
+				.editing
+				.as_ref()
+				.is_some_and(|edit| edit.slot == Slot::Added && edit.draft == "Renamed"),
+			"the rename of the Current Game card did not move to the Added Games row with its draft",
+		);
+	}
+
+	/// After the game was removed, the next click on another name saved the pending rename and
+	/// brought the removed game back.
+	#[test]
+	fn a_removed_game_is_not_brought_back_by_a_rename_left_open() {
+		let (ctx, mut view) = stopped_game_with_open_rename();
+		view.registered_games.retain(|g| g.executable != "opt/a/a");
+		run_frame(&ctx, &mut view, vec![]);
+		let texts = run_frame(&ctx, &mut view, vec![]);
+		run_frame(&ctx, &mut view, click(find(&texts, "Beta")));
+		for _ in 0..2 {
+			run_frame(&ctx, &mut view, vec![]);
+		}
+		assert!(
+			view.registered_games
+				.iter()
+				.all(|g| g.executable != "opt/a/a"),
+			"the removed game came back: {:?}",
+			view.registered_games
+				.iter()
+				.map(|g| (&g.executable, &g.name))
+				.collect::<Vec<_>>(),
+		);
+	}
+
+	/// A page where the running game "Old" is being renamed to "New" in its Added Games row, and
+	/// then its name in the Current Game card is clicked. That click saves "New" first and opens
+	/// a new editor.
+	fn switched_from_added_row_to_current_card() -> (egui::Context, MessagingUi) {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut view = MessagingUi {
+			registered_games: vec![listed("opt/a/a", "Old", Some(1))],
+			running_game: Some(running("opt/a/a", "Old")),
+			..MessagingUi::default()
+		};
+		view.settings.games.editing = Some(Edit {
+			slot: Slot::Added,
+			executable: "opt/a/a".into(),
+			name: "Old".into(),
+			application: None,
+			draft: "New".into(),
+		});
+		// The Added row shows its editor with "New", so "Old" is only the Current Game label.
+		let texts = run_frame(&ctx, &mut view, vec![]);
+		run_frame(&ctx, &mut view, click(find(&texts, "Old")));
+		run_frame(&ctx, &mut view, vec![]);
+		(ctx, view)
+	}
+
+	/// The new editor has to start from the name the switch just saved. It used to start from
+	/// the old one.
+	#[test]
+	fn the_editor_opened_by_switching_to_the_current_card_starts_from_the_saved_name() {
+		let (_ctx, view) = switched_from_added_row_to_current_card();
+		assert_eq!(
+			view.settings
+				.games
+				.editing
+				.as_ref()
+				.map(|edit| edit.draft.as_str()),
+			Some("New"),
+			"the new editor did not start from the name the switch just saved",
+		);
+	}
+
+	/// Typing the old name back after the switch is a real change and must save. It used to
+	/// count as unchanged, so the saved name stayed.
+	#[test]
+	fn retyping_the_old_name_after_switching_to_the_current_card_saves_it() {
+		let (ctx, mut view) = switched_from_added_row_to_current_card();
+		run_frame(
+			&ctx,
+			&mut view,
+			vec![
+				press(egui::Key::A, egui::Modifiers::COMMAND),
+				egui::Event::Text("Old".into()),
+				press(egui::Key::Enter, egui::Modifiers::NONE),
+			],
+		);
+		run_frame(&ctx, &mut view, vec![]);
+		assert_eq!(
+			view.registered_games[0].name, "Old",
+			"retyping the old name was ignored as unchanged",
+		);
 	}
 }
