@@ -167,7 +167,7 @@ fn load(storage: Option<&str>) -> Result<Saved, &'static str> {
 fn handle(input: MessageActionInvocation) -> AppOutput {
 	let action = input.invocation.invocation.action.clone();
 	match action.as_str() {
-		"toggle" => toggle(input),
+		"toggle" | "toggle-menu" => toggle(input),
 		"pick" => open_panel(input.invocation.invocation.storage.as_deref()),
 		"open" | "send-selected" | "copy-selected" | "open-selected" | "remove-selected" => {
 			panel_action(action.as_str(), &input.invocation)
