@@ -2345,6 +2345,7 @@ mod tests {
 			interface_tweaks: Vec::new(),
 			interface_ui: None,
 			start_screen: None,
+			attachment_marks: Vec::new(),
 		};
 		let bridge = Bridge {
 			scope: Some((
