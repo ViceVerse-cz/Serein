@@ -512,7 +512,9 @@ pub use self::{
     hit_test::WidgetHits,
     id::{Id, IdMap, IdSet},
     id_salt::{AsIdSalt, IdSalt, IdSaltMap, IdSaltSet},
-    input_state::{InputOptions, InputState, MultiTouchInfo, PointerState, SurrenderFocusOn},
+    input_state::{
+        InputOptions, InputState, MultiTouchInfo, PointerState, ScrollAnchor, SurrenderFocusOn,
+    },
     interaction::InteractionSnapshot,
     layers::{LayerId, Order},
     layout::Layout,

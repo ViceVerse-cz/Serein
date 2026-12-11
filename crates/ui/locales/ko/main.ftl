@@ -300,7 +300,7 @@ archives-thread-card-started-by = 시작한 사람
 # Context: download_button
 attachments-download-button-a-download-is-already-active = 이미 다운로드가 진행 중입니다
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = 이 파일을 저장할 위치 선택 · 최대 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = 이 파일을 저장할 위치 선택 · 최대 1 GiB
 # Context: download_button
 attachments-download-button-download = 다운로드
 # Context: download_button
@@ -327,6 +327,7 @@ attachments-open-original-open-original = 원본 열기…
 attachments-mark-spoiler = 첨부 파일을 스포일러로 표시
 attachments-remove-spoiler = 첨부 파일의 스포일러 표시 해제
 attachments-spoiler-label = 스포일러
+attachments-reveal-spoiler-hint = 클릭하여 스포일러 보기
 attachments-pending-card-remove-attachment = 첨부 파일 제거
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = 전체 크기 미리보기를 사용할 수 없음
@@ -410,7 +411,7 @@ categories-paint-shelf-rule-media-loaded-posts = 미디어 · 불러온 게시�
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = 서버 음성 채널
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = 스테이지 채널 · 미구현
+categories-paint-shelf-rule-stage-channel = 스테이지 채널
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = 텍스트 채널
 # Context: paint_shelf_rule
@@ -950,6 +951,8 @@ emoji-picker-show-insert-an-emoji = 이모지 삽입
 emoji-picker-show-reaction-add-reaction = 반응 추가
 # Context: show
 emoji-picker-show-send-a-gif = GIF 보내기
+# Context: show
+emoji-picker-show-send-a-sticker = 스티커 보내기
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 이모지 선택
 # Context: unicode_button_with
@@ -1110,7 +1113,7 @@ forum-archive-footer-older-archived-posts = 이전 보관 게시물
 # Context: archive_footer
 forum-archive-footer-retry = 다시 시도
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = 이미지나 파일을 추가하세요. 최대 10개, 총 500 MB까지 가능하며 계정 한도는 더 낮을 수 있습니다.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = 이미지나 파일을 추가하세요. 최대 10개, 총 1 GB까지 가능하며 계정 한도는 더 낮을 수 있습니다.
 # Context: composer
 forum-composer-add-images-to-this-post = 이 게시물에 이미지 추가
 # Context: composer
@@ -1640,7 +1643,7 @@ lib-ime-updates-text-cancel-edit = 편집 취소
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 답장 취소
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 파일을 선택하거나 끌어놓거나 붙여넣으세요(Ctrl/Cmd/Option+V). 최대 10개, 총 500 MB까지 가능하며 계정 한도는 더 낮을 수 있습니다. 보내기를 누르면 업로드가 시작됩니다.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 파일을 선택하거나 끌어놓거나 붙여넣으세요(Ctrl/Cmd/Option+V). 최대 10개, 총 1 GB까지 가능하며 계정 한도는 더 낮을 수 있습니다. 보내기를 누르면 업로드가 시작됩니다.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 작성 중인 메시지 지우기
 # Context: ime_updates_text
@@ -1674,7 +1677,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 원본 메시지가 삭제되었습니다
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 최대 10개 파일 · 최대 500 MB · 계정 한도 적용
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 최대 10개 파일 · 최대 1 GB · 계정 한도 적용
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 원본 보기
 # Context: ime_updates_text
@@ -2311,11 +2314,15 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = 외관 › �
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = 부드러운 스크롤
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 가운데 클릭 스크롤
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = 마우스 휠을 누른 채 포인터를 움직이면 스크롤합니다. 끄면 Linux에서 가운데 클릭으로 선택한 텍스트를 붙여 넣습니다. 가운데 버튼에 단축키를 지정한 경우는 제외합니다.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 아바타 없이 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다. 끄면 GIF에 마우스를 올리거나 열었을 때 재생됩니다.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = 넓은 창에서 채널 및 대화 목록의 너비입니다.
 # Context: layout_settings
@@ -2326,6 +2333,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = 창이 �
 reading-layout-settings-layout = 레이아웃
 # Context: layout_settings
 reading-layout-settings-reset-layout = 레이아웃 초기화
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = 채널 목록 왼쪽의 서버 아이콘 열입니다. 서버 목록 전환 단축키로도 바꿀 수 있습니다.
+# Context: layout_settings
+reading-layout-settings-show-server-list = 서버 목록 표시
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = 서버에 참여자 표시
 # Context: layout_settings
@@ -2376,6 +2387,8 @@ screen-show-cancel = 취소
 screen-show-choose-what-people-in-this-call-can-see = 통화 참여자에게 보여줄 내용을 선택하세요.
 # Context: show
 screen-show-share-screen = 화면 공유
+screen-live-stream-settings = 스트림 설정
+screen-live-apply = 적용
 # Context: show
 screen-show-share-your-screen = 화면 공유하기
 # Context: source_list
@@ -4144,6 +4157,7 @@ user-menu-contents-add-note = 메모 추가
 user-menu-contents-block = 차단
 # Context: contents
 user-menu-contents-close-dm = DM 닫기
+user-menu-contents-remove-from-group = 그룹에서 제거
 # Context: contents
 user-menu-contents-edit-friend-nickname = 친구 별명 편집
 # Context: contents
@@ -5270,6 +5284,8 @@ extensions-ui-tag-menus = 메뉴
 extensions-ui-tag-utility = 유틸리티
 
 # Context: reading_chat
+reading-chat-reading-settings-blur-spoiler-media = 스포일러 미디어 흐리게 표시
+reading-chat-reading-settings-blur-spoiler-media-description = 스포일러로 표시된 이미지와 동영상을 버튼 대신 흐린 미리보기로 표시합니다.
 reading-chat-reading-settings-hide-blocked-messages = 차단한 사용자의 메시지 숨기기
 # Context: reading_chat
 reading-chat-reading-settings-hide-blocked-messages-description = 차단한 사용자의 메시지는 기본적으로 "차단한 메시지" 행으로 접힙니다. 이 옵션을 켜면 이 기기에서 해당 행을 완전히 없앱니다. 메시지는 Discord에 그대로 남으며 읽음 상태는 바뀌지 않습니다.
@@ -5418,3 +5434,78 @@ timeline-folded-ignored-messages = 무시한 메시지 { $count }개
 timeline-folded-messages-show = 메시지 보기
 # Context: folded_messages
 timeline-folded-messages-hide = 메시지 숨기기
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = 라이브
+# Context: stage
+stage-no-active-instance = 진행 중인 스테이지 주제가 없습니다
+# Context: stage
+stage-topic-placeholder = 이 스테이지의 주제는 무엇인가요?
+# Context: stage
+stage-start = 스테이지 시작
+# Context: stage
+stage-edit-topic = 주제 수정
+# Context: stage
+stage-save-topic = 저장
+# Context: stage
+stage-end = 스테이지 종료
+# Context: stage
+stage-confirm-end = 종료 확인
+# Context: stage
+stage-cancel = 취소
+# Context: stage
+stage-join = 스테이지 참가
+# Context: stage
+stage-join-hint = 청중으로 참여합니다. 발언하려면 손을 들어 요청하세요.
+# Context: stage
+stage-speakers-count = 발언자 · { $count }
+# Context: stage
+stage-requests-count = 발언 요청 · { $count }
+# Context: stage
+stage-audience-count = 청중 · { $count }
+# Context: stage
+stage-no-speakers = 아직 스테이지에 발언자가 없습니다
+# Context: stage
+stage-no-audience = 아직 청중이 없습니다
+# Context: stage
+stage-raise-hand = 손 들기
+# Context: stage
+stage-lower-hand = 손 내리기
+# Context: stage
+stage-speak-on-stage = 스테이지에서 말하기
+# Context: stage
+stage-move-to-audience = 청중으로 이동
+# Context: stage
+stage-invite-to-speak = 발언권 초대
+# Context: stage
+stage-dismiss-request = 거절
+# Context: stage
+stage-leave-quietly = 조용히 나가기
+# Context: stage
+stage-requested-badge = 손을 듦
+# Context: stage
+stage-view-channel = 스테이지 채널 보기
+# Context: stage
+stage-invited-badge = 발언 초대를 받음
+# Context: stage
+stage-accept-invite = 수락하고 발언하기
+# Context: stage
+stage-decline-invite = 거절
+# Context: stage
+stage-audience-more = 외 { $count }명
+
+guild-tag-loading = 서버 정보 불러오는 중…
+guild-tag-open-server = 서버 열기
+guild-tag-retry = 다시 시도
+guild-tag-online = { $count }명 온라인
+guild-tag-members = 멤버: { $count }
+guild-tag-close = 서버 정보 닫기
+guild-tag-click-hint = 클릭하여 서버 정보 보기
+guild-tag-error-unavailable = 이 태그의 서버 정보를 사용할 수 없습니다.
+guild-tag-error-disconnected = 연결이 끊어진 상태에서는 서버 정보를 볼 수 없습니다.
+guild-tag-error-invalid = 서버 정보 응답이 올바르지 않거나 너무 큽니다.
+guild-tag-error-capacity = 서버 정보 요청 또는 응답이 안전 용량을 초과했습니다.
+guild-tag-error-forbidden = 권한이 거부되었습니다.
+guild-tag-error-rate-limited = 요청 제한에 도달했습니다. 잠시 후 다시 시도해 주세요.
+guild-tag-error-network = 연결에 실패했습니다.

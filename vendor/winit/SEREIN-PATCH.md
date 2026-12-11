@@ -22,7 +22,7 @@ in the same transaction as the size:
   again. With no handler installed the direct event is dropped, so the window is queued for
   the next pump.
 
-It works together with egui patch 0032 (`vendor/egui/SEREIN-PATCH.md`), which anchors the Metal
+It works together with egui patch 0033 (`vendor/egui/SEREIN-PATCH.md`), which anchors the Metal
 layer's contents to the top left. Other platforms are unchanged.
 
 Remove this fork when Serein moves to a winit release with the upstream live-resize redraw. That

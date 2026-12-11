@@ -276,6 +276,11 @@ pub enum Command {
 		cosmetics: model::CosmeticPreferences,
 	},
 	CancelProfile,
+	/// Public server tag profile shown when clicking a user's guild tag.
+	GuildTagProfile {
+		guild: Id,
+		request: u64,
+	},
 	/// The account's own badge order and hidden set; one explicit write.
 	BadgeSettings {
 		request: u64,
@@ -301,6 +306,7 @@ pub enum Command {
 		changes: Option<model::ServerProfileEdit>,
 	},
 	Voice(voice::Command),
+	Stage(voice::StageCommand),
 	Members {
 		thread: bool,
 		guild: Option<Id>,
@@ -631,6 +637,11 @@ pub enum Event {
 		request: u64,
 		result: Result<Box<UserProfile>, auth::Failure>,
 	},
+	GuildTagProfile {
+		guild: Id,
+		request: u64,
+		result: Result<Box<model::GuildTagProfile>, auth::Failure>,
+	},
 	StreamPreview {
 		guild: Id,
 		channel: Id,
@@ -882,6 +893,9 @@ pub struct State {
 	pub profile: Option<profile::ProfileView>,
 	pub profile_request: u64,
 	pub profile_cache: profile::ProfileCache,
+	pub guild_tag: Option<profile::GuildTagView>,
+	pub guild_tag_request: u64,
+	pub guild_tag_cache: profile::GuildTagCache,
 	/// Device preference for which profile cosmetics are shown and loaded.
 	pub profile_cosmetics: model::CosmeticPreferences,
 	pub own_profile: profile::OwnProfile,
@@ -1138,6 +1152,9 @@ impl Default for State {
 			profile: None,
 			profile_request: 0,
 			profile_cache: Default::default(),
+			guild_tag: None,
+			guild_tag_request: 0,
+			guild_tag_cache: Default::default(),
 			profile_cosmetics: Default::default(),
 			own_profile: Default::default(),
 			own_server_profile: Default::default(),
@@ -1204,7 +1221,7 @@ impl Default for State {
 /// Channels the conversation pane can present: text, voice, and forum containers.
 pub fn navigable(channel: &Channel) -> bool {
 	channel.supports_text()
-		|| channel.kind == 2
+		|| channel.is_guild_voice()
 		|| (channel.guild.is_some() && matches!(channel.kind, 15 | 16))
 }
 impl State {
@@ -1331,7 +1348,7 @@ impl State {
 	pub fn upload_limit(&self) -> u64 {
 		const MIB: u64 = 1024 * 1024;
 		match self.premium_type {
-			2 => 500 * MIB,
+			2 => 1024 * MIB,
 			1 | 3 => 50 * MIB,
 			_ => 20 * MIB,
 		}
@@ -1405,8 +1422,8 @@ impl State {
 				self.channels
 					.iter()
 					.filter(|c| c.guild == Some(guild) && available(c.id))
-					// Prefer ordinary text/forum channels over threads or voice on first visit.
-					.min_by_key(|c| (matches!(c.kind, 2 | 10..=12), c.position, c.id))
+					// Prefer ordinary text/forum channels over threads, voice, or stages on first visit.
+					.min_by_key(|c| (matches!(c.kind, 2 | 10..=13), c.position, c.id))
 					.map(|c| c.id)
 			})
 	}
@@ -1701,6 +1718,36 @@ impl State {
 			.filter(|current| current == &next_id)
 	}
 
+	/// Drops another member from a DM group with their call, ringing and member-list rows,
+	/// as the gateway's removal does. A confirmed removal applies the same.
+	pub(crate) fn remove_dm_recipient(&mut self, channel: Id, user: Id) {
+		let Some(index) = self
+			.channel_index(channel)
+			.filter(|&index| self.channels[index].guild.is_none())
+		else {
+			return;
+		};
+		self.channels[index].recipients.retain(|u| u.id != user);
+		for (id, participants) in &mut self.voice.dm_participants {
+			if *id == channel {
+				participants.retain(|p| p.user != user);
+			}
+		}
+		for (id, ringing) in &mut self.voice.dm_ringing {
+			if *id == channel {
+				ringing.retain(|id| *id != user);
+			}
+		}
+		if let Some(call) = &mut self.voice.active
+			&& call.channel == channel
+		{
+			call.participants.retain(|p| p.user != user);
+			call.unwatch(user);
+		}
+		if self.selected == Some(channel) && self.members.is_some() {
+			let _ = self.request_members();
+		}
+	}
 	pub(crate) fn apply_dm_recipient_added(&mut self, channel: Id, user: User) -> bool {
 		let Some(index) = self
 			.channel_index(channel)
@@ -2659,6 +2706,10 @@ impl State {
 		if matches!(command, Command::CancelProfile) {
 			return;
 		}
+		if let Command::GuildTagProfile { guild, request } = command {
+			self.apply_guild_tag(guild, request, Err(auth::Failure::Capacity));
+			return;
+		}
 		if let Command::StreamPreview {
 			guild,
 			channel,
@@ -2670,6 +2721,15 @@ impl State {
 			return;
 		}
 
+		if let Command::Stage(cmd) = command {
+			self.apply_voice(voice::Event::StageActionResult {
+				request: cmd.request(),
+				result: Err(auth::Failure::ProtocolAt(
+					"Stage action was not queued; try again",
+				)),
+			});
+			return;
+		}
 		if let Command::Voice(control) = command {
 			match control {
 				voice::Command::RingRecipient {
@@ -3138,6 +3198,11 @@ impl State {
 						*guild = actual;
 					}
 				}
+				if let permissions::Event::UnavailableGuild(guild) = &event {
+					self.voice
+						.stage_instances
+						.retain(|inst| inst.guild_id != *guild);
+				}
 				self.server_admin.permissions_changed(&event);
 				self.update_permissions(event)
 			}
@@ -3369,6 +3434,14 @@ impl State {
 				self.apply_profile(user, guild, request, result);
 				Ok(())
 			}
+			Event::GuildTagProfile {
+				guild,
+				request,
+				result,
+			} => {
+				self.apply_guild_tag(guild, request, result);
+				Ok(())
+			}
 			Event::StreamPreview {
 				guild,
 				channel,
@@ -3499,6 +3572,8 @@ impl State {
 				{
 					self.clear_archives();
 				}
+				let channel_id = channel.id;
+				let channel_is_stage = channel.is_stage();
 				if let Some(index) = old {
 					if self.archived_thread == Some(channel.id)
 						&& self.channels[index].guild == channel.guild
@@ -3532,6 +3607,18 @@ impl State {
 						.set(Some(self.channel_stamp()));
 				}
 				self.set_navigation_bytes(navigation_bytes);
+				if let Some(call) = &mut self.voice.active
+					&& call.channel == channel_id
+				{
+					if channel_is_stage {
+						if call.stage_listen_only() {
+							call.camera = false;
+						}
+					} else {
+						call.suppressed = false;
+						call.request_to_speak = false;
+					}
+				}
 				Ok(())
 			}
 			Event::ChannelChanged(patch) | Event::ThreadChanged { patch, .. } => {
@@ -3622,14 +3709,14 @@ impl State {
 				Ok(())
 			}
 			Event::RecipientAdded { channel, user } => {
-				self.observe_group_recipient(channel, user.id);
+				self.observe_group_recipient(channel, user.id, true);
 				if !self.apply_dm_recipient_added(channel, user) {
 					return;
 				}
 				Ok(())
 			}
 			Event::RecipientRemoved { channel, user } => {
-				self.observe_group_recipient(channel, user);
+				self.observe_group_recipient(channel, user, false);
 				if self.user.as_ref().is_some_and(|u| u.id == user) {
 					self.end_voice_channel(channel);
 					self.read_state.forget(channel);
@@ -3645,32 +3732,7 @@ impl State {
 					}
 					return;
 				}
-				if let Some(index) = self
-					.channel_index(channel)
-					.filter(|&index| self.channels[index].guild.is_none())
-				{
-					let c = &mut self.channels[index];
-					c.recipients.retain(|u| u.id != user);
-					for (id, participants) in &mut self.voice.dm_participants {
-						if *id == channel {
-							participants.retain(|p| p.user != user);
-						}
-					}
-					for (id, ringing) in &mut self.voice.dm_ringing {
-						if *id == channel {
-							ringing.retain(|id| *id != user);
-						}
-					}
-					if let Some(call) = &mut self.voice.active
-						&& call.channel == channel
-					{
-						call.participants.retain(|p| p.user != user);
-						call.unwatch(user);
-					}
-					if self.selected == Some(channel) && self.members.is_some() {
-						let _ = self.request_members();
-					}
-				}
+				self.remove_dm_recipient(channel, user);
 				Ok(())
 			}
 			Event::MemberPresence { .. }
@@ -3814,6 +3876,14 @@ impl State {
 					self.freshness = Freshness::Stale;
 				}
 				self.voice.roster.clear();
+				self.voice.own_stage_participant = None;
+				self.voice.stage_instances.clear();
+				self.voice.stage_pending = false;
+				self.voice.stage_request = 0;
+				self.voice.stage_ending = None;
+				self.voice.stage_write_target = None;
+				self.voice.stage_write_superseded = false;
+				self.voice.stage_error = None;
 				self.voice.preview = None;
 				self.voice.dm_calls.clear();
 				self.voice.dm_participants.clear();
@@ -3823,6 +3893,8 @@ impl State {
 				self.member_search = Default::default();
 				self.clear_profile();
 				self.profile_cache.clear();
+				self.clear_guild_tag();
+				self.guild_tag_cache.clear();
 				self.read_state.reset();
 				self.notification_preferences = notifications::Preferences::default();
 				self.cancel_user_action();
@@ -4343,6 +4415,8 @@ impl State {
 				self.read_state.cancel();
 				self.clear_profile();
 				self.profile_cache.clear();
+				self.clear_guild_tag();
+				self.guild_tag_cache.clear();
 				self.disconnect_voice(
 					"Discord session or permissions changed; rejoin after refreshing",
 				);
@@ -4573,6 +4647,8 @@ impl State {
 			self.read_state.cancel();
 			self.clear_profile();
 			self.profile_cache.clear();
+			self.clear_guild_tag();
+			self.guild_tag_cache.clear();
 			self.disconnect_voice(failure.label());
 			self.gateway_connected = false;
 			self.invalidate_members();
@@ -4855,6 +4931,7 @@ impl Event {
 				Self::Profile { result, .. }
 				| Self::ProfileEdited { result, .. }
 				| Self::ServerProfileEdited { result, .. } => result.as_ref().map_or(0, |p| p.bytes()),
+				Self::GuildTagProfile { result, .. } => result.as_ref().map_or(0, |p| p.bytes()),
 				Self::StreamPreview { result, .. } => result.as_ref().map_or(0, String::capacity),
 				Self::BadgeSettings { result, .. } => result
 					.as_ref()
@@ -6809,6 +6886,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			},
 		});
 		apply(&mut state, Event::Unavailable(Id(1)));

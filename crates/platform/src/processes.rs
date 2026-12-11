@@ -1,5 +1,5 @@
-//! Read-only enumeration of this user's running executable paths for local game detection.
-//! Never inspects another user's processes, memory, arguments, environment or open files.
+//! Read-only enumeration of running executable paths for local game detection.
+//! Never reads another process's memory, arguments, environment or open files.
 
 /// Bounds both the syscall/parse work and the memory a hostile process table can force.
 pub const MAX_PROCESSES: usize = 4096;
@@ -39,20 +39,8 @@ fn accept_cmdline(reader: impl std::io::Read, into: &mut Vec<String>) -> std::io
 	Ok(())
 }
 
-/// `"image.exe","1234","Console","1","12,345 K"`: the image name and process id, unless
-/// it runs in the non-interactive services session. The session name is localized; its
-/// number is not.
-#[cfg(any(target_os = "windows", test))]
-fn interactive_image(line: &str) -> Option<(&str, u32)> {
-	let mut fields = line.strip_prefix('"')?.split("\",\"");
-	let name = fields.next()?;
-	let pid = fields.next()?.parse().ok()?;
-	let session = fields.nth(1)?;
-	(session.trim() != "0").then_some((name, pid))
-}
-
 /// The queried path when it is usable, otherwise the listed image name. The process id may
-/// have been reused since `tasklist` ran, so the path must still name the listed image; a
+/// have been reused since enumeration ran, so the path must still name the listed image; a
 /// path too long to be a saved executable would be dropped by matching and the picker,
 /// where the short image name is not.
 #[cfg(any(target_os = "windows", test))]
@@ -125,11 +113,42 @@ mod native {
 
 #[cfg(target_os = "windows")]
 mod native {
-	use super::{MAX_PATH, MAX_PROCESSES, accept, interactive_image, path_or_image};
-	use std::os::windows::process::CommandExt;
-	use std::process::Command;
+	use super::{MAX_PATH, MAX_PROCESSES, accept, path_or_image};
+	use windows::Win32::System::RemoteDesktop::{WTS_PROCESS_INFOW, WTSFreeMemory};
 
-	const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+	/// The `WTSEnumerateProcessesW` result, freed exactly once, on drop.
+	struct ProcessList(*mut WTS_PROCESS_INFOW);
+
+	#[allow(unsafe_code)]
+	impl Drop for ProcessList {
+		fn drop(&mut self) {
+			if !self.0.is_null() {
+				// SAFETY: `self.0` came from a successful `WTSEnumerateProcessesW`
+				// call in this module and is freed here, exactly once.
+				unsafe { WTSFreeMemory(self.0.cast()) };
+			}
+		}
+	}
+
+	/// A process image name from WTS's NUL-terminated UTF-16 string. The scan
+	/// stops at the terminator, or at the path bound if none appears first.
+	#[allow(unsafe_code)]
+	fn image_name(name: *mut u16) -> Option<String> {
+		if name.is_null() {
+			return None;
+		}
+		let mut length = 0;
+		while length < MAX_PATH {
+			// SAFETY: WTS guarantees a NUL-terminated string; the bound keeps
+			// this read inside any plausible image name even if it did not.
+			if unsafe { *name.add(length) } == 0 {
+				break;
+			}
+			length += 1;
+		}
+		// SAFETY: the same guarantee; `length` UTF-16 units lead the string.
+		String::from_utf16(unsafe { std::slice::from_raw_parts(name, length) }).ok()
+	}
 
 	/// The full image path, read through a handle that grants nothing but limited queries.
 	/// `None` for a process this user may not query, such as one guarded by anti-cheat.
@@ -164,26 +183,42 @@ mod native {
 		String::from_utf16(buffer.get(..length as usize)?).ok()
 	}
 
-	/// `tasklist` lists image names and ids; the path is then read per process, because a
-	/// bare name such as `gh.exe` or `cl.exe` is shared by unrelated programs and games.
-	/// A process that cannot be queried keeps its bare image name.
-	/// Session 0 holds only services, never a game the user is playing; Intel's `LMS.exe`
-	/// service there otherwise matches "Last Man Standing".
+	/// `WTSEnumerateProcessesW` lists image names and ids in-process, so no
+	/// helper process is spawned for a scan; the path is then read per process,
+	/// because a bare name such as `gh.exe` or `cl.exe` is shared by unrelated
+	/// programs and games. A process that cannot be queried keeps its bare
+	/// image name. Session 0 holds only services, never a game the user is
+	/// playing; Intel's `LMS.exe` service there otherwise matches "Last Man
+	/// Standing".
+	#[allow(unsafe_code)]
 	pub fn running() -> std::io::Result<Vec<String>> {
-		let output = Command::new("tasklist.exe")
-			.args(["/nh", "/fo", "csv"])
-			.creation_flags(CREATE_NO_WINDOW)
-			.output()?;
-		if !output.status.success() {
-			return Err(std::io::Error::other("process list is unavailable"));
+		use windows::Win32::System::RemoteDesktop::WTSEnumerateProcessesW;
+
+		let mut info: *mut WTS_PROCESS_INFOW = std::ptr::null_mut();
+		let mut count: u32 = 0;
+		// SAFETY: both out-pointers are writable for the call and outlive it.
+		unsafe { WTSEnumerateProcessesW(None, 0, 1, &mut info, &mut count) }
+			.map_err(std::io::Error::other)?;
+		let processes = ProcessList(info);
+		if info.is_null() {
+			return Ok(Vec::new());
 		}
+		// SAFETY: on success `info` points to `count` entries owned by
+		// `processes`, which frees them only after this slice is done.
+		let entries = unsafe { std::slice::from_raw_parts(processes.0, count as usize) };
 		let mut paths = Vec::new();
-		for line in String::from_utf8_lossy(&output.stdout).lines() {
+		for entry in entries {
 			if paths.len() >= MAX_PROCESSES {
 				break;
 			}
-			if let Some((name, pid)) = interactive_image(line) {
-				accept(&path_or_image(name, image_path(pid)), &mut paths);
+			if entry.SessionId == 0 {
+				continue;
+			}
+			if let Some(name) = image_name(entry.pProcessName.0) {
+				accept(
+					&path_or_image(&name, image_path(entry.ProcessId)),
+					&mut paths,
+				);
 			}
 		}
 		Ok(paths)
@@ -193,20 +228,6 @@ mod native {
 #[cfg(test)]
 mod tests {
 	use super::*;
-
-	#[test]
-	fn windows_services_session_is_ignored() {
-		assert_eq!(
-			interactive_image(r#""LMS.exe","4321","Services","0","8,120 K""#),
-			None
-		);
-		assert_eq!(
-			interactive_image(r#""lms.exe","1234","Console","1","12,345 K""#),
-			Some(("lms.exe", 1234))
-		);
-		assert_eq!(interactive_image("INFO: No tasks are running"), None);
-		assert_eq!(interactive_image(r#""short","1""#), None);
-	}
 
 	/// Detection tells `GitHub CLI\gh.exe` from `green hell\gh.exe` only by the directory.
 	#[cfg(target_os = "windows")]
@@ -219,6 +240,72 @@ mod tests {
 				.unwrap()
 				.iter()
 				.any(|path| path.eq_ignore_ascii_case(own))
+		);
+	}
+
+	/// Regression for #1130: enumeration must not spawn `tasklist.exe`. A poisoned
+	/// `tasklist.exe` (a copy of cmd.exe) beside a copy of this test binary makes
+	/// the old spawn-based enumeration pick it up and fail; native enumeration
+	/// ignores it. The child run is this same test in a marked process.
+	#[cfg(target_os = "windows")]
+	#[test]
+	fn windows_detection_ignores_a_poisoned_tasklist() {
+		const CHILD: &str = "SEREIN_WINDOWS_TASKLIST_POISON_CHILD";
+		if std::env::var_os(CHILD).is_some() {
+			let own = std::env::current_exe().unwrap();
+			let own = own.to_str().unwrap();
+			assert!(
+				running()
+					.unwrap()
+					.iter()
+					.any(|path| path.eq_ignore_ascii_case(own))
+			);
+			return;
+		}
+		let root = tempfile::tempdir().unwrap();
+		let system_root = std::env::var_os("SystemRoot").unwrap();
+		std::fs::copy(
+			std::path::PathBuf::from(&system_root).join(r"System32\cmd.exe"),
+			root.path().join("tasklist.exe"),
+		)
+		.unwrap();
+		// A copy of this test binary beside the poison: `Command` does not search the
+		// working directory, but process creation searches the calling executable's
+		// directory before `System32`, so the spawn-based enumeration finds the
+		// poison while the native enumeration never looks for `tasklist.exe`.
+		let child_exe = root.path().join("serein-windows-process-test.exe");
+		std::fs::copy(std::env::current_exe().unwrap(), &child_exe).unwrap();
+		// `module_path!` starts with the crate name, which the test harness omits.
+		let full = format!(
+			"{}::windows_detection_ignores_a_poisoned_tasklist",
+			module_path!()
+		);
+		let test = full
+			.split_once("::")
+			.map_or(full.as_str(), |(_, rest)| rest);
+		let output = std::process::Command::new(&child_exe)
+			.args(["--exact", test, "--nocapture", "--test-threads=1"])
+			.current_dir(root.path())
+			.env(CHILD, "1")
+			.env(
+				"PATH",
+				format!(
+					"{};{}",
+					root.path().display(),
+					std::env::var_os("PATH")
+						.unwrap_or_default()
+						.to_string_lossy()
+				),
+			)
+			.stdin(std::process::Stdio::null())
+			.output()
+			.unwrap();
+		let stdout = String::from_utf8_lossy(&output.stdout);
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(
+			output.status.success() && stdout.contains("1 passed"),
+			"child enumeration failed: status={} stdout={stdout} stderr={stderr}",
+			output.status
 		);
 	}
 

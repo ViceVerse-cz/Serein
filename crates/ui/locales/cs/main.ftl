@@ -300,7 +300,7 @@ archives-thread-card-started-by = Zahájil
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Stahování je již aktivní
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Vyberte, kam chcete tento soubor uložit · až 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Vyberte, kam chcete tento soubor uložit · až 1 GiB
 # Context: download_button
 attachments-download-button-download = Stáhnout
 # Context: download_button
@@ -327,6 +327,7 @@ attachments-open-original-open-original = Otevřít originál…
 attachments-mark-spoiler = Označit přílohu jako spoiler
 attachments-remove-spoiler = Zrušit označení spoileru
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Kliknutím odkryjete spoiler
 attachments-pending-card-remove-attachment = Odstraňte přílohu
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Náhled v plné velikosti není k dispozici
@@ -410,7 +411,7 @@ categories-paint-shelf-rule-media-loaded-posts = Média · načtené příspěvk
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Hlasový kanál serveru
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Pódium · není implementováno
+categories-paint-shelf-rule-stage-channel = Pódium
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Textový kanál
 # Context: paint_shelf_rule
@@ -950,6 +951,8 @@ emoji-picker-show-insert-an-emoji = Vložte emotikon
 emoji-picker-show-reaction-add-reaction = Přidejte reakci
 # Context: show
 emoji-picker-show-send-a-gif = Pošlete GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Pošlete samolepku
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Vyberte emotikony
 # Context: unicode_button_with
@@ -1149,7 +1152,7 @@ forum-archive-footer-older-archived-posts = Starší archivované příspěvky
 # Context: archive_footer
 forum-archive-footer-retry = Zkuste to znovu
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Přidejte obrázky nebo soubory. Až 10 souborů a celkem 500 MB; limity účtu mohou být nižší.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Přidejte obrázky nebo soubory. Až 10 souborů a celkem 1 GB; limity účtu mohou být nižší.
 # Context: composer
 forum-composer-add-images-to-this-post = Přidejte obrázky k tomuto příspěvku
 # Context: composer
@@ -1679,7 +1682,7 @@ lib-ime-updates-text-cancel-edit = Zrušit úpravu
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Zrušit odpověď
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Vyberte, přetáhněte nebo vložte soubory (Ctrl/Cmd/Option+V). Až 10 souborů a celkem 500 MB; limity účtu mohou být nižší. Odeslat spustí nahrávání.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Vyberte, přetáhněte nebo vložte soubory (Ctrl/Cmd/Option+V). Až 10 souborů a celkem 1 GB; limity účtu mohou být nižší. Odeslat spustí nahrávání.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Vymazat tento koncept
 # Context: ime_updates_text
@@ -1713,7 +1716,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Původní zpráva byla smazána
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Až 10 souborů · 500 MB max. · Platí limit účtu
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Až 10 souborů · 1 GB max. · Platí limit účtu
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Zobrazit originál
 # Context: ime_updates_text
@@ -2324,6 +2327,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Před otevřením o
 reading-chat-reading-settings-hide-image-and-gif-links = Skrýt odkazy na obrázky a GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Skrýt samostatné odkazy, když se zobrazí jejich obrázek nebo náhled GIF.
+reading-chat-reading-settings-blur-spoiler-media = Rozmazat média se spoilerem
+reading-chat-reading-settings-blur-spoiler-media-description = Zobrazit obrázky a videa označená jako spoiler jako rozmazané náhledy místo tlačítka pro odkrytí.
 reading-chat-reading-settings-hide-blocked-messages = Skrýt zprávy blokovaných uživatelů
 reading-chat-reading-settings-hide-blocked-messages-description = Zprávy blokovaných uživatelů se ve výchozím stavu sbalí do řádku „Blokované zprávy“. Po zapnutí se tyto řádky na tomto zařízení úplně odstraní. Zprávy na Discordu zůstanou a stav přečtení se nezmění.
 reading-chat-reading-settings-hide-ignored-messages = Skrýt také zprávy ignorovaných uživatelů
@@ -2346,11 +2351,15 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Vypnuto, prot
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Plynulé rolování
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Posouvání prostředním tlačítkem
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Stiskněte kolečko myši a pohybem ukazatele posouvejte. Když je vypnuto, prostřední tlačítko v Linuxu vloží vybraný text, pokud ho nepoužívá žádná zkratka.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompaktní zprávy
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv bez avatarů, s menšími mezerami mezi zprávami a oddělovači.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky. Když je to vypnuté, GIF se přehraje, když na něj najedete myší nebo ho otevřete.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Šířka seznamu kanálů a konverzací v širokých oknech.
 # Context: layout_settings
@@ -2361,6 +2370,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Seznam č
 reading-layout-settings-layout = Rozložení
 # Context: layout_settings
 reading-layout-settings-reset-layout = Obnovit rozložení
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Sloupec ikon serverů vlevo od seznamu kanálů. Přepnout ho jde i zkratkou Přepnout seznam serverů.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Zobrazit seznam serverů
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Zobrazit lidi na serverech
 # Context: layout_settings
@@ -2411,6 +2424,8 @@ screen-show-cancel = Zrušit
 screen-show-choose-what-people-in-this-call-can-see = Vyberte, co mohou lidé v tomto hovoru vidět.
 # Context: show
 screen-show-share-screen = Sdílet obrazovku
+screen-live-stream-settings = Nastavení streamu
+screen-live-apply = Použít
 # Context: show
 screen-show-share-your-screen = Sdílejte svou obrazovku
 # Context: source_list
@@ -4208,6 +4223,7 @@ user-menu-contents-add-note = Přidat poznámku
 user-menu-contents-block = Blok
 # Context: contents
 user-menu-contents-close-dm = Zavřít DM
+user-menu-contents-remove-from-group = Odebrat ze skupiny
 # Context: contents
 user-menu-contents-edit-friend-nickname = Upravit přezdívku přítele
 # Context: contents
@@ -5426,3 +5442,78 @@ timeline-folded-messages-hide =
         [one] Skrýt zprávu
        *[other] Skrýt zprávy
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = ŽIVĚ
+# Context: stage
+stage-no-active-instance = Žádné aktivní téma pódia
+# Context: stage
+stage-topic-placeholder = O čem toto pódium je?
+# Context: stage
+stage-start = Spustit pódium
+# Context: stage
+stage-edit-topic = Upravit téma
+# Context: stage
+stage-save-topic = Uložit
+# Context: stage
+stage-end = Ukončit pódium
+# Context: stage
+stage-confirm-end = Potvrdit ukončení
+# Context: stage
+stage-cancel = Zrušit
+# Context: stage
+stage-join = Připojit se k pódiu
+# Context: stage
+stage-join-hint = Připojte se jako posluchač. Chcete-li mluvit, zvedněte ruku.
+# Context: stage
+stage-speakers-count = Řečníci · { $count }
+# Context: stage
+stage-requests-count = Žádosti o slovo · { $count }
+# Context: stage
+stage-audience-count = Publikum · { $count }
+# Context: stage
+stage-no-speakers = Na pódiu zatím nejsou žádní řečníci
+# Context: stage
+stage-no-audience = V publiku zatím nejsou žádní posluchači
+# Context: stage
+stage-raise-hand = Zvednout ruku
+# Context: stage
+stage-lower-hand = Sklopit ruku
+# Context: stage
+stage-speak-on-stage = Mluvit na pódiu
+# Context: stage
+stage-move-to-audience = Přesunout do publika
+# Context: stage
+stage-invite-to-speak = Pozvat k mikrofonu
+# Context: stage
+stage-dismiss-request = Odmítnout
+# Context: stage
+stage-leave-quietly = Tiše odejít
+# Context: stage
+stage-requested-badge = Zvednutá ruka
+# Context: stage
+stage-view-channel = Zobrazit pódium
+# Context: stage
+stage-invited-badge = Pozván k mluvení
+# Context: stage
+stage-accept-invite = Přijmout a mluvit
+# Context: stage
+stage-decline-invite = Odmítnout
+# Context: stage
+stage-audience-more = +{ $count } dalších
+
+guild-tag-loading = Načítání informací o serveru…
+guild-tag-open-server = Otevřít server
+guild-tag-retry = Zkusit znovu
+guild-tag-online = { $count } online
+guild-tag-members = Členové: { $count }
+guild-tag-close = Zavřít informace o serveru
+guild-tag-click-hint = Kliknutím zobrazíte informace o serveru
+guild-tag-error-unavailable = Informace o serveru nejsou pro tento štítek dostupné.
+guild-tag-error-disconnected = Informace o serveru nejsou dostupné bez připojení.
+guild-tag-error-invalid = Odpověď s informacemi o serveru je neplatná nebo příliš velká.
+guild-tag-error-capacity = Požadavek nebo odpověď s informacemi o serveru překročily bezpečnou kapacitu.
+guild-tag-error-forbidden = Přístup odepřen.
+guild-tag-error-rate-limited = Překročen limit požadavků. Chvíli počkejte a zkuste to znovu.
+guild-tag-error-network = Připojení se nezdařilo.

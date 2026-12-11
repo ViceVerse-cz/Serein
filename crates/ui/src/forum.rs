@@ -934,7 +934,7 @@ fn media_box(
 ) {
 	let colors = design::palette(ui);
 	let hint = if files_allowed {
-		crate::i18n::translate("forum-composer-add-images-or-files-up-to-10-files-and-500")
+		crate::i18n::translate("forum-composer-add-images-or-files-up-to-10-files-and-1-gb")
 	} else {
 		crate::i18n::translate("forum-composer-attaching-files-is-unavailable-in-this-forum")
 	};

@@ -482,6 +482,7 @@ impl Connection {
                 // keeps at most one in flight, so this list stays tiny.
                 let mut prefetches:Vec<AbortTask>=Vec::new();
                 let mut profile:Option<AbortTask>=None;
+                let mut guild_tag:Option<AbortTask>=None;
                 let mut profile_note:Option<AbortTask>=None;
 				let mut stream_preview:Option<AbortTask>=None;
                 let mut invite:Option<AbortTask>=None;
@@ -874,6 +875,18 @@ impl Connection {
                                 profile=Some(AbortTask(tokio::spawn(async move {
                                     let event=api.execute(command).await;
                                     let failure=match &event {Event::Profile{result:Err(failure),..} if failure.ends_session() && *failure!=Failure::Capacity=>Some(*failure),_=>None};
+                                    let error=emit(event).err().or(failure);
+                                    if let Some(error)=error {api.stop_with(error);publish_terminal(&finished, api.stop_reason().unwrap_or(error));}
+                                    wake.request_repaint();
+                                })));
+                                continue;
+                            }
+                            if matches!(command,Command::GuildTagProfile{..}) {
+                                drop(guild_tag.take());
+                                let api=api.clone();let emit=emit.clone();let finished=finished.clone();let wake=wake.clone();
+                                guild_tag=Some(AbortTask(tokio::spawn(async move {
+                                    let event=api.execute(command).await;
+                                    let failure=match &event {Event::GuildTagProfile{result:Err(failure),..} if failure.ends_session() && *failure!=Failure::Capacity=>Some(*failure),_=>None};
                                     let error=emit(event).err().or(failure);
                                     if let Some(error)=error {api.stop_with(error);publish_terminal(&finished, api.stop_reason().unwrap_or(error));}
                                     wake.request_repaint();
@@ -3400,6 +3413,8 @@ mod tests {
 			deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		for event in [
 			unrelated_state,
@@ -3477,6 +3492,8 @@ mod tests {
 				deafened: muted,
 				video,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			})
 		};
 		let calls = Arc::new(Mutex::new(RecipientCalls::default()));
@@ -3768,6 +3785,8 @@ mod tests {
 				deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			}),
 			owner,
 			&channels,
@@ -3889,6 +3908,8 @@ mod tests {
 				deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			})
 		};
 		// Peer joined before dequeue: same request and membership are insufficient.
@@ -4084,6 +4105,8 @@ mod tests {
 				deafened: muted,
 				video,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			});
 			{
 				let channels = channels.lock().unwrap();
@@ -4117,6 +4140,8 @@ mod tests {
 			deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		{
 			let channels = channels.lock().unwrap();

@@ -368,6 +368,8 @@ struct Guild<'a> {
 	voice_states: Lossy<crate::VoiceStateDto, MAX_ENTRIES, true>,
 	#[serde(default)]
 	members: Lossy<crate::VoiceMemberDto, MAX_ENTRIES, true>,
+	#[serde(default)]
+	stage_instances: Lossy<crate::StageInstanceDto, MAX_ENTRIES, true>,
 }
 #[derive(Default)]
 struct Guilds {
@@ -404,7 +406,8 @@ impl<'de> Deserialize<'de> for Guilds {
 						|| guild.threads.skipped
 						|| guild.roles.skipped
 						|| guild.voice_states.skipped
-						|| guild.members.skipped;
+						|| guild.members.skipped
+						|| guild.stage_instances.skipped;
 					entries += 1 + guild.channels.items.len() + guild.threads.items.len();
 					if entries > model::account::MAX_ENTRIES {
 						return Err(serde::de::Error::custom(
@@ -437,6 +440,7 @@ impl<'de> Deserialize<'de> for Guilds {
 						roles: guild.roles.items,
 						voice_states: guild.voice_states.items,
 						members: guild.members.items,
+						stage_instances: guild.stage_instances.items,
 					});
 				}
 				out.emojis = unavailable;

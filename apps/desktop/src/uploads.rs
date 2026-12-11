@@ -926,7 +926,7 @@ impl Uploads {
 					total += source.size();
 					if total > discord_api::upload::MAX_TOTAL_BYTES {
 						return Err(
-							"Attachments must total at most 500 MB; account limits may be lower",
+							"Attachments must total at most 1 GB; account limits may be lower",
 						);
 					}
 					let thumbnail = preview(&source).await;
@@ -1162,7 +1162,7 @@ impl Uploads {
 			.sum::<u64>()
 			> discord_api::upload::MAX_TOTAL_BYTES
 		{
-			return Err("Attachments must total at most 500 MB; account limits may be lower");
+			return Err("Attachments must total at most 1 GB; account limits may be lower");
 		}
 		Ok(())
 	}

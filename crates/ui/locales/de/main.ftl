@@ -300,7 +300,7 @@ archives-thread-card-started-by = Begonnen von
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Ein Download ist bereits aktiv
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Wählen Sie, wo diese Datei gespeichert werden soll · bis zu 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Wählen Sie, wo diese Datei gespeichert werden soll · bis zu 1 GiB
 # Context: download_button
 attachments-download-button-download = Herunterladen
 # Context: download_button
@@ -327,6 +327,7 @@ attachments-open-original-open-original = Original öffnen…
 attachments-mark-spoiler = Anhang als Spoiler markieren
 attachments-remove-spoiler = Spoilermarkierung entfernen
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Klicken, um Spoiler anzuzeigen
 attachments-pending-card-remove-attachment = Anhang entfernen
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Vorschau in voller Größe nicht verfügbar
@@ -403,7 +404,7 @@ categories-paint-shelf-rule-media-loaded-posts = Medien · geladene Beiträge
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Server-Sprachkanal
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Bühnenkanal · nicht implementiert
+categories-paint-shelf-rule-stage-channel = Bühnenkanal
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Textkanal
 # Context: paint_shelf_rule
@@ -939,6 +940,8 @@ emoji-picker-show-insert-an-emoji = Fügen Sie ein Emoji ein
 emoji-picker-show-reaction-add-reaction = Reaktion hinzufügen
 # Context: show
 emoji-picker-show-send-a-gif = Senden Sie ein GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Senden Sie einen Sticker
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Wählen Sie Emoji
 # Context: unicode_button_with
@@ -1139,7 +1142,7 @@ forum-archive-footer-older-archived-posts = Ältere archivierte Beiträge
 # Context: archive_footer
 forum-archive-footer-retry = Wiederholen
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Fügen Sie Bilder oder Dateien hinzu. Bis zu 10 Dateien und insgesamt 500 MB; Die Kontolimits können niedriger sein.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Fügen Sie Bilder oder Dateien hinzu. Bis zu 10 Dateien und insgesamt 1 GB; Die Kontolimits können niedriger sein.
 # Context: composer
 forum-composer-add-images-to-this-post = Fügen Sie diesem Beitrag Bilder hinzu
 # Context: composer
@@ -1669,7 +1672,7 @@ lib-ime-updates-text-cancel-edit = Bearbeitung abbrechen
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Antwort abbrechen
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Dateien auswählen, ablegen oder einfügen (Strg/Befehl/Wahl+V). Bis zu 10 Dateien und insgesamt 500 MB; Die Kontolimits können niedriger sein. Senden startet den Upload.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Dateien auswählen, ablegen oder einfügen (Strg/Befehl/Wahl+V). Bis zu 10 Dateien und insgesamt 1 GB; Die Kontolimits können niedriger sein. Senden startet den Upload.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Löschen Sie diesen Entwurf
 # Context: ime_updates_text
@@ -1703,7 +1706,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Die ursprüngliche Nachricht wurde gelöscht
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Bis zu 10 Dateien · 500 MB max. · Es gilt ein Kontolimit
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Bis zu 10 Dateien · 1 GB max. · Es gilt ein Kontolimit
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Original ansehen
 # Context: ime_updates_text
@@ -2314,6 +2317,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Bestätigen Sie die
 reading-chat-reading-settings-hide-image-and-gif-links = Bild- und GIF-Links ausblenden
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Blenden Sie eigenständige Links aus, wenn deren Bild- oder GIF-Vorschau angezeigt wird.
+reading-chat-reading-settings-blur-spoiler-media = Spoiler-Medien weichzeichnen
+reading-chat-reading-settings-blur-spoiler-media-description = Als Spoiler markierte Bilder und Videos als weichgezeichnete Vorschau statt einer Schaltfläche anzeigen.
 reading-chat-reading-settings-hide-blocked-messages = Nachrichten blockierter Benutzer ausblenden
 reading-chat-reading-settings-hide-blocked-messages-description = Nachrichten blockierter Benutzer werden standardmäßig in einer Zeile „Blockierte Nachrichten“ zusammengefasst. Aktivieren Sie diese Option, um diese Zeilen auf diesem Gerät vollständig zu entfernen. Die Nachrichten bleiben auf Discord, und der Gelesen-Status ändert sich nicht.
 reading-chat-reading-settings-hide-ignored-messages = Auch Nachrichten ignorierter Benutzer ausblenden
@@ -2336,11 +2341,15 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Deaktiviert, 
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Reibungsloses Scrollen
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Scrollen per Mittelklick
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Mausrad drücken und den Zeiger bewegen, um zu scrollen. Wenn aus, fügt ein Mittelklick unter Linux markierten Text ein, sofern keine Tastenkombination die mittlere Taste nutzt.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompakter Nachrichtenabstand
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Kleinere Abstände zwischen Nachrichtengruppen zeigen mehr Nachrichten auf dem Bildschirm.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Sichtbare Chat-GIFs werden automatisch abgespielt.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Sichtbare Chat-GIFs werden automatisch abgespielt. Wenn das aus ist, spielt ein GIF, solange Sie mit der Maus darauf zeigen oder es öffnen.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Breite der Kanal- und Konversationsliste in breiten Fenstern.
 # Context: layout_settings
@@ -2351,6 +2360,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Die Mitgl
 reading-layout-settings-layout = Layout
 # Context: layout_settings
 reading-layout-settings-reset-layout = Layout zurücksetzen
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Die Spalte mit Server-Symbolen links neben der Kanalliste. Das Tastenkürzel „Serverliste umschalten“ schaltet sie ebenfalls.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Serverliste anzeigen
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Personen auf Servern anzeigen
 # Context: layout_settings
@@ -2401,6 +2414,8 @@ screen-show-cancel = Stornieren
 screen-show-choose-what-people-in-this-call-can-see = Wählen Sie aus, was die Teilnehmer dieses Anrufs sehen können.
 # Context: show
 screen-show-share-screen = Bildschirm teilen
+screen-live-stream-settings = Stream-Einstellungen
+screen-live-apply = Anwenden
 # Context: show
 screen-show-share-your-screen = Teilen Sie Ihren Bildschirm
 # Context: source_list
@@ -4194,6 +4209,7 @@ user-menu-contents-add-note = Notiz hinzufügen
 user-menu-contents-block = Block
 # Context: contents
 user-menu-contents-close-dm = DM schließen
+user-menu-contents-remove-from-group = Aus Gruppe entfernen
 # Context: contents
 user-menu-contents-edit-friend-nickname = Spitzname des Freundes bearbeiten
 # Context: contents
@@ -5401,3 +5417,78 @@ timeline-folded-messages-hide =
         [one] Nachricht ausblenden
        *[other] Nachrichten ausblenden
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = LIVE
+# Context: stage
+stage-no-active-instance = Kein aktives Bühnenthema
+# Context: stage
+stage-topic-placeholder = Worum geht es auf dieser Bühne?
+# Context: stage
+stage-start = Bühne starten
+# Context: stage
+stage-edit-topic = Thema bearbeiten
+# Context: stage
+stage-save-topic = Speichern
+# Context: stage
+stage-end = Bühne beenden
+# Context: stage
+stage-confirm-end = Beenden bestätigen
+# Context: stage
+stage-cancel = Abbrechen
+# Context: stage
+stage-join = Bühne beitreten
+# Context: stage
+stage-join-hint = Zum Zuhören beitreten. Heben Sie die Hand, um um das Wort zu bitten.
+# Context: stage
+stage-speakers-count = Redner · { $count }
+# Context: stage
+stage-requests-count = Wortmeldungen · { $count }
+# Context: stage
+stage-audience-count = Publikum · { $count }
+# Context: stage
+stage-no-speakers = Noch keine Redner auf der Bühne
+# Context: stage
+stage-no-audience = Noch keine Zuhörer im Publikum
+# Context: stage
+stage-raise-hand = Hand heben
+# Context: stage
+stage-lower-hand = Hand senken
+# Context: stage
+stage-speak-on-stage = Auf der Bühne sprechen
+# Context: stage
+stage-move-to-audience = Ins Publikum verschieben
+# Context: stage
+stage-invite-to-speak = Zum Sprechen einladen
+# Context: stage
+stage-dismiss-request = Ablehnen
+# Context: stage
+stage-leave-quietly = Leise verlassen
+# Context: stage
+stage-requested-badge = Hand gehoben
+# Context: stage
+stage-view-channel = Bühnenkanal anzeigen
+# Context: stage
+stage-invited-badge = Zum Sprechen eingeladen
+# Context: stage
+stage-accept-invite = Annehmen und sprechen
+# Context: stage
+stage-decline-invite = Ablehnen
+# Context: stage
+stage-audience-more = +{ $count } weitere
+
+guild-tag-loading = Serverinformationen werden geladen…
+guild-tag-open-server = Server öffnen
+guild-tag-retry = Erneut versuchen
+guild-tag-online = { $count } online
+guild-tag-members = Mitglieder: { $count }
+guild-tag-close = Serverinformationen schließen
+guild-tag-click-hint = Klicken, um Serverinformationen anzuzeigen
+guild-tag-error-unavailable = Serverinformationen sind für dieses Tag nicht verfügbar.
+guild-tag-error-disconnected = Serverinformationen sind im getrennten Zustand nicht verfügbar.
+guild-tag-error-invalid = Die Antwort mit den Serverinformationen war ungültig oder zu groß.
+guild-tag-error-capacity = Anfrage oder Antwort zu den Serverinformationen hat die sichere Kapazität überschritten.
+guild-tag-error-forbidden = Zugriff verweigert.
+guild-tag-error-rate-limited = Ratenlimit erreicht. Warte einen Moment und versuche es erneut.
+guild-tag-error-network = Verbindung fehlgeschlagen.

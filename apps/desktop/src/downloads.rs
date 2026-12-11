@@ -2,7 +2,7 @@
 use model::Attachment;
 use std::{
 	fs::{self, File, OpenOptions},
-	io::Write,
+	io::{Seek, SeekFrom, Write},
 	path::{Path, PathBuf},
 	sync::{
 		Arc,
@@ -12,13 +12,19 @@ use std::{
 };
 use tokio::sync::{Notify, watch};
 
-const MAX_BYTES: u64 = 100 * 1024 * 1024;
+const MAX_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_EMBED_BYTES: u64 = 16 * 1024 * 1024;
 const DOWNLOAD_EDGE: u32 = 2048;
 /// A filtered network resets some fresh connections. Nothing reaches the destination before a
 /// response arrives, so a bounded request retry is safe and usually lands on a clean connection.
 const DOWNLOAD_ATTEMPTS: u32 = 3;
 const RETRY_DELAY: Duration = Duration::from_millis(150);
+/// Mid-transfer resumes per download job. Each re-request either continues the
+/// `.partial` file by range or restarts it when the server ignores the range.
+const RESUME_ATTEMPTS: u32 = 3;
+/// A transfer silent this long counts as interrupted and is resumed, so a
+/// half-open connection cannot hold a large download forever.
+const TRANSFER_IDLE: Duration = Duration::from_secs(30);
 /// Copied images share the composer's pasted-image budget, so a 4K or 5K screenshot can be
 /// copied from a message as well as pasted. Four RGBA copies cover decode, conversion and the
 /// clipboard payload.
@@ -486,6 +492,14 @@ impl<'a> Partial<'a> {
 			cleanup_failed,
 		})
 	}
+	fn restart(&mut self) -> Result<(), &'static str> {
+		let file = self.file.as_mut().expect("partial file");
+		file.set_len(0)
+			.map_err(|_| "Could not write attachment; check available disk space")?;
+		file.seek(SeekFrom::Start(0))
+			.map_err(|_| "Could not write attachment; check available disk space")?;
+		Ok(())
+	}
 	fn commit(
 		mut self,
 		destination: &Path,
@@ -533,12 +547,43 @@ impl Drop for Partial<'_> {
 /// `MAX_EMBED_BYTES` PNG for embedded images). When present, a valid response `Content-Length`
 /// supersedes metadata size; otherwise metadata size is used. Chunks are streamed through a
 /// temporary `.partial` sibling file and committed atomically once the exact expected byte
-/// count is verified.
+/// count is verified. An interrupted transfer resumes by range within the same
+/// job for a bounded number of attempts, restarting from the first byte when
+/// the server ignores the range, so a large file need not start over on a drop.
 /// Requests the attachment, retrying a connection the network dropped before any byte reached the
 /// destination. A fresh connection is what a filtered network resets, so a retry is not a duplicate.
+/// Whether a response carries no non-identity content encoding.
+fn identity(headers: &wreq::header::HeaderMap) -> bool {
+	!headers
+		.get(wreq::header::CONTENT_ENCODING)
+		.is_some_and(|encoding| encoding != "identity")
+}
+
+/// Whether a `206` response continues exactly the requested range of `total`.
+fn resumed_range(headers: &wreq::header::HeaderMap, start: u64, total: u64) -> bool {
+	headers
+		.get(wreq::header::CONTENT_RANGE)
+		.and_then(|value| value.to_str().ok())
+		.is_some_and(|value| {
+			let Some((range, whole)) = value
+				.strip_prefix("bytes ")
+				.and_then(|rest| rest.split_once('/'))
+			else {
+				return false;
+			};
+			let Some((first, last)) = range.split_once('-') else {
+				return false;
+			};
+			first.parse::<u64>() == Ok(start)
+				&& last.parse::<u64>().ok() == total.checked_sub(1)
+				&& whole.parse::<u64>() == Ok(total)
+		})
+}
+
 async fn request(
 	client: &wreq::Client,
 	url: &url::Url,
+	range: Option<(u64, u64)>,
 	cancelled: &AtomicBool,
 	wake_cancel: &Notify,
 ) -> Result<wreq::Response, &'static str> {
@@ -548,10 +593,16 @@ async fn request(
 		if cancelled.load(Ordering::Acquire) {
 			return Err("Cancelled");
 		}
+		let mut outgoing =
+			client_core::fingerprint::discord_request(client.get(url.as_str()), url.as_str())
+				.header(wreq::header::ACCEPT_ENCODING, "identity");
+		if let Some((start, total)) = range {
+			outgoing = outgoing.header(wreq::header::RANGE, format!("bytes={start}-{}", total - 1));
+		}
 		let sent = tokio::select! {
 			biased;
 			_ = wake_cancel.notified() => return Err("Cancelled"),
-			response = client_core::fingerprint::discord_request(client.get(url.as_str()), url.as_str()).header(wreq::header::ACCEPT_ENCODING, "identity").send() => response,
+			response = outgoing.send() => response,
 		};
 		match sent {
 			Ok(response) => return Ok(response),
@@ -580,7 +631,7 @@ async fn download(
 	publish: &impl Fn(Status),
 ) -> Result<(), &'static str> {
 	if expected > MAX_BYTES {
-		return Err("Attachment must be nonempty and at most 100 MiB");
+		return Err("Attachment must be nonempty and at most 1 GiB");
 	}
 	let metadata = fs::symlink_metadata(destination);
 	let existed = match metadata {
@@ -592,7 +643,7 @@ async fn download(
 	if cancelled.load(Ordering::Acquire) {
 		return Err("Cancelled");
 	}
-	let response = request(client, &url, cancelled, wake_cancel).await?;
+	let response = request(client, &url, None, cancelled, wake_cancel).await?;
 	if response.status() != wreq::StatusCode::OK {
 		return Err("Attachment unavailable; reload the conversation and try again");
 	}
@@ -628,7 +679,7 @@ async fn download(
 			.ok_or("Embedded image needs a nonempty Content-Length of at most 16 MiB")?
 	} else if let Some(length) = response.content_length() {
 		if length == 0 || length > MAX_BYTES {
-			return Err("Attachment must be nonempty and at most 100 MiB");
+			return Err("Attachment must be nonempty and at most 1 GiB");
 		}
 		length
 	} else {
@@ -638,60 +689,143 @@ async fn download(
 	let cleanup_failed = AtomicBool::new(false);
 	let mut partial = Partial::create(destination, &cleanup_failed)?;
 	let result = async move {
-		let mut response_body = std::pin::pin!(response.bytes_stream());
+		let mut current = response;
 		let mut received = 0u64;
 		let mut repaint = Instant::now();
+		let mut resumes = RESUME_ATTEMPTS;
 		publish(Status::Downloading {
 			received,
 			total: expected,
 		});
 		loop {
-			if cancelled.load(Ordering::Acquire) {
-				return Err("Cancelled");
-			}
-			let chunk = tokio::select! {
-				biased;
-				_ = wake_cancel.notified() => return Err("Cancelled"),
-				chunk = futures_util::StreamExt::next(&mut response_body) => {
-					chunk.transpose().map_err(|_| "Attachment transfer interrupted")?
-				}
-			};
-			let Some(chunk) = chunk else {
-				break;
-			};
-			received = received
-				.checked_add(chunk.len() as u64)
-				.ok_or("Attachment exceeds download limit")?;
-			if received > expected || received > MAX_BYTES {
-				return Err("Attachment exceeds download limit");
-			}
-			// wreq supplies transport chunks; split disk writes without retaining a file buffer.
-			for block in chunk.chunks(32 * 1024) {
+			let mut response_body = std::pin::pin!(current.bytes_stream());
+			let mut failure = None;
+			loop {
 				if cancelled.load(Ordering::Acquire) {
 					return Err("Cancelled");
 				}
-				partial
-					.file
-					.as_mut()
-					.expect("partial file")
-					.write_all(block)
-					.map_err(|_| "Could not write attachment; check available disk space")?;
+				let chunk = tokio::select! {
+					biased;
+					_ = wake_cancel.notified() => return Err("Cancelled"),
+					_ = tokio::time::sleep(TRANSFER_IDLE) => Err("Attachment transfer interrupted"),
+					chunk = futures_util::StreamExt::next(&mut response_body) => {
+						chunk.transpose().map_err(|_| "Attachment transfer interrupted")
+					}
+				};
+				let chunk = match chunk {
+					Ok(Some(chunk)) => chunk,
+					Ok(None) => break,
+					Err(error) => {
+						failure = Some(error);
+						break;
+					}
+				};
+				received = received
+					.checked_add(chunk.len() as u64)
+					.ok_or("Attachment exceeds download limit")?;
+				if received > expected || received > MAX_BYTES {
+					return Err("Attachment exceeds download limit");
+				}
+				// wreq supplies transport chunks; split disk writes without retaining a file buffer.
+				for block in chunk.chunks(32 * 1024) {
+					if cancelled.load(Ordering::Acquire) {
+						return Err("Cancelled");
+					}
+					partial
+						.file
+						.as_mut()
+						.expect("partial file")
+						.write_all(block)
+						.map_err(|_| "Could not write attachment; check available disk space")?;
+				}
+				if repaint.elapsed() >= Duration::from_millis(100) {
+					publish(Status::Downloading {
+						received,
+						total: expected,
+					});
+					repaint = Instant::now();
+				}
 			}
-			if repaint.elapsed() >= Duration::from_millis(100) {
-				publish(Status::Downloading {
-					received,
-					total: expected,
-				});
-				repaint = Instant::now();
+			if failure.is_none() && received == expected {
+				if cancelled.load(Ordering::Acquire) {
+					return Err("Cancelled");
+				}
+				return partial.commit(destination, existed, cancelled);
 			}
+			let transfer_error = failure.unwrap_or("Attachment transfer incomplete");
+			if resumes == 0 {
+				return Err(transfer_error);
+			}
+			resumes -= 1;
+			tokio::select! {
+				biased;
+				_ = wake_cancel.notified() => return Err("Cancelled"),
+				_ = tokio::time::sleep(RETRY_DELAY) => {}
+			}
+			if cancelled.load(Ordering::Acquire) {
+				return Err("Cancelled");
+			}
+			// Continue the partial file by range when the server honors it; a
+			// server that ignores the range (or answers unusably) restarts the
+			// transfer from the first byte instead of appending a mismatched body.
+			let ranged = received > 0;
+			match request(
+				client,
+				&url,
+				ranged.then_some((received, expected)),
+				cancelled,
+				wake_cancel,
+			)
+			.await
+			{
+				Ok(next)
+					if ranged
+						&& next.status() == wreq::StatusCode::PARTIAL_CONTENT
+						&& identity(next.headers())
+						&& next
+							.content_length()
+							.is_none_or(|length| length == expected - received)
+						&& resumed_range(next.headers(), received, expected) =>
+				{
+					current = next;
+				}
+				Ok(next) if next.status() == wreq::StatusCode::OK && identity(next.headers()) => {
+					if ranged {
+						partial.restart()?;
+						received = 0;
+					}
+					current = next;
+				}
+				Ok(_) => {
+					if !ranged {
+						return Err(transfer_error);
+					}
+					partial.restart()?;
+					received = 0;
+					current = match request(client, &url, None, cancelled, wake_cancel).await {
+						Ok(next)
+							if next.status() == wreq::StatusCode::OK
+								&& identity(next.headers()) =>
+						{
+							next
+						}
+						Ok(_) => {
+							return Err(
+								"Attachment unavailable; reload the conversation and try again",
+							);
+						}
+						Err("Cancelled") => return Err("Cancelled"),
+						Err(_) => return Err(transfer_error),
+					};
+				}
+				Err("Cancelled") => return Err("Cancelled"),
+				Err(_) => return Err(transfer_error),
+			}
+			publish(Status::Downloading {
+				received,
+				total: expected,
+			});
 		}
-		if received != expected {
-			return Err("Attachment transfer incomplete");
-		}
-		if cancelled.load(Ordering::Acquire) {
-			return Err("Cancelled");
-		}
-		partial.commit(destination, existed, cancelled)
 	}
 	.await;
 	if cleanup_failed.load(Ordering::Acquire) {
@@ -1463,7 +1597,7 @@ mod tests {
 				&|_| {},
 			)
 			.await,
-			Err("Attachment must be nonempty and at most 100 MiB")
+			Err("Attachment must be nonempty and at most 1 GiB")
 		);
 		task.await.unwrap();
 		assert!(!destination.exists());
@@ -1502,7 +1636,7 @@ mod tests {
 				&|_| {},
 			)
 			.await,
-			Err("Attachment must be nonempty and at most 100 MiB")
+			Err("Attachment must be nonempty and at most 1 GiB")
 		);
 		server.await.unwrap();
 		assert!(!destination.exists());
@@ -1575,6 +1709,96 @@ Connection: close
 		.unwrap();
 		server.await.unwrap();
 		assert_eq!(fs::read(&destination).unwrap(), content);
+		let _ = fs::remove_dir_all(&root);
+	}
+
+	/// A transfer dropped mid-file resumes by range instead of starting over or failing.
+	#[tokio::test]
+	async fn an_interrupted_transfer_resumes_by_range() {
+		let root =
+			std::env::temp_dir().join(format!("serein-download-resume-{}", std::process::id()));
+		fs::create_dir_all(&root).unwrap();
+		let destination = root.join("resumed.bin");
+		let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let url = url::Url::parse(&format!(
+			"http://{}/resumed",
+			listener.local_addr().unwrap()
+		))
+		.unwrap();
+		let content: Vec<u8> = (0..=255).cycle().take(16 * 1024).collect();
+		let half = content.len() / 2;
+		let served = content.clone();
+		let server = tokio::spawn(async move {
+			// The first response drops halfway: its headers promise the whole file.
+			let (mut first, _) = listener.accept().await.unwrap();
+			let mut request = [0u8; 8192];
+			let _ = first.read(&mut request).await.unwrap();
+			first
+				.write_all(
+					format!(
+						"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+						served.len()
+					)
+					.as_bytes(),
+				)
+				.await
+				.unwrap();
+			first.write_all(&served[..half]).await.unwrap();
+			drop(first);
+			// The resume asks for the rest by range; answer with exactly that range.
+			let (mut second, _) = listener.accept().await.unwrap();
+			let mut request = Vec::new();
+			let mut byte = [0u8; 1];
+			while !request.ends_with(b"\r\n\r\n") && request.len() < 8192 {
+				second.read_exact(&mut byte).await.unwrap();
+				request.push(byte[0]);
+			}
+			let headers = String::from_utf8(request).unwrap().to_ascii_lowercase();
+			assert!(
+				headers.contains(&format!("range: bytes={half}-{}", served.len() - 1)),
+				"{headers}"
+			);
+			second
+				.write_all(
+					format!(
+						"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {half}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+						served.len() - 1,
+						served.len(),
+						served.len() - half
+					)
+					.as_bytes(),
+				)
+				.await
+				.unwrap();
+			second.write_all(&served[half..]).await.unwrap();
+		});
+		let client = wreq::Client::builder()
+			.no_proxy()
+			.redirect(wreq::redirect::Policy::none())
+			.timeout(Duration::from_secs(5))
+			.build()
+			.unwrap();
+		let cancelled = AtomicBool::new(false);
+		let wake = Notify::new();
+		download(
+			&client,
+			url,
+			&destination,
+			content.len() as u64,
+			false,
+			&cancelled,
+			&wake,
+			&|_| {},
+		)
+		.await
+		.expect("download resumes and completes");
+		server.await.unwrap();
+		assert_eq!(fs::read(&destination).unwrap(), content);
+		assert_eq!(
+			fs::read_dir(&root).unwrap().count(),
+			1,
+			"no partial file remains"
+		);
 		let _ = fs::remove_dir_all(&root);
 	}
 }
