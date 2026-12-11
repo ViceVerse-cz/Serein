@@ -12,7 +12,7 @@ use std::{
 	sync::{Arc, mpsc},
 	time::{Duration, Instant},
 };
-use ui::{ExtensionContext, ExtensionEntry, ExtensionRequest};
+use ui::{AttachmentMarkKey, EmbedMarkKey, ExtensionContext, ExtensionEntry, ExtensionRequest};
 
 struct Pending {
 	catalog: bool,
@@ -2004,14 +2004,14 @@ impl Bridge {
 					installed
 						.attachment_marks
 						.iter()
-						.map(extensions::AttachmentMark::key)
+						.filter_map(AttachmentMarkKey::from_mark)
 						.collect(),
 				),
 				embed_marks: std::sync::Arc::new(
 					installed
 						.embed_marks
 						.iter()
-						.map(extensions::EmbedMark::key)
+						.filter_map(EmbedMarkKey::from_mark)
 						.collect(),
 				),
 			};
@@ -2169,15 +2169,15 @@ impl Bridge {
 			if let Some(marks) = &output.embed_marks {
 				installed.embed_marks.clone_from(marks);
 			}
-			let attachments: BTreeSet<String> = installed
+			let attachments: BTreeSet<AttachmentMarkKey> = installed
 				.attachment_marks
 				.iter()
-				.map(extensions::AttachmentMark::key)
+				.filter_map(AttachmentMarkKey::from_mark)
 				.collect();
-			let embeds: BTreeSet<String> = installed
+			let embeds: BTreeSet<EmbedMarkKey> = installed
 				.embed_marks
 				.iter()
-				.map(extensions::EmbedMark::key)
+				.filter_map(EmbedMarkKey::from_mark)
 				.collect();
 			messaging
 				.extensions

@@ -50,6 +50,45 @@ impl AlternativeView {
 
 const MAX_ALTERNATIVES_KEPT: usize = 500;
 
+/// Structured saved-media key for one attachment star. Built from the numeric IDs
+/// already on the message, so checking a star costs no per-frame allocation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AttachmentMarkKey {
+	pub channel: Id,
+	pub message: Id,
+	pub attachment: Id,
+}
+
+impl AttachmentMarkKey {
+	pub fn from_mark(mark: &extensions::AttachmentMark) -> Option<Self> {
+		Some(Self {
+			channel: mark.channel_id.parse().ok()?,
+			message: mark.message_id.parse().ok()?,
+			attachment: mark.attachment_id.parse().ok()?,
+		})
+	}
+}
+
+/// Structured saved-media key for one embed-media star.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct EmbedMarkKey {
+	pub channel: Id,
+	pub message: Id,
+	pub embed_index: u16,
+	pub slot: extensions::EmbedMediaSlot,
+}
+
+impl EmbedMarkKey {
+	pub fn from_mark(mark: &extensions::EmbedMark) -> Option<Self> {
+		Some(Self {
+			channel: mark.channel_id.parse().ok()?,
+			message: mark.message_id.parse().ok()?,
+			embed_index: mark.embed_index,
+			slot: mark.slot,
+		})
+	}
+}
+
 #[derive(Clone)]
 pub struct ExtensionEntry {
 	pub description: String,
@@ -65,10 +104,10 @@ pub struct ExtensionEntry {
 	pub cleanup_pending: bool,
 	pub update_available: bool,
 	pub update_manifest: Option<Manifest>,
-	/// `channel/message/attachment` keys the plugin currently marks as saved.
-	pub attachment_marks: Arc<std::collections::BTreeSet<String>>,
-	/// `channel/message/embed/...` keys the plugin currently marks as saved.
-	pub embed_marks: Arc<std::collections::BTreeSet<String>>,
+	/// Attachment keys the plugin currently marks as saved.
+	pub attachment_marks: Arc<std::collections::BTreeSet<AttachmentMarkKey>>,
+	/// Embed-media keys the plugin currently marks as saved.
+	pub embed_marks: Arc<std::collections::BTreeSet<EmbedMarkKey>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -609,10 +648,10 @@ pub(crate) struct MenuAction {
 	pub icon_on: Option<Arc<str>>,
 	/// A composer bar button shown only while the draft has text.
 	pub needs_draft: bool,
-	/// Attachment IDs the plugin marks as saved, for the per-attachment star overlay.
-	pub attachment_marks: Arc<std::collections::BTreeSet<String>>,
+	/// Attachment keys the plugin marks as saved, for the per-attachment star overlay.
+	pub attachment_marks: Arc<std::collections::BTreeSet<AttachmentMarkKey>>,
 	/// Embed-media keys the plugin marks as saved, for the per-embed star overlay.
-	pub embed_marks: Arc<std::collections::BTreeSet<String>>,
+	pub embed_marks: Arc<std::collections::BTreeSet<EmbedMarkKey>>,
 	/// Whether the attachment or embed reference may carry its URL.
 	pub include_attachment_urls: bool,
 }
@@ -1985,8 +2024,8 @@ impl ExtensionUi {
 	pub fn set_media_marks(
 		&mut self,
 		id: &str,
-		attachments: std::collections::BTreeSet<String>,
-		embeds: std::collections::BTreeSet<String>,
+		attachments: std::collections::BTreeSet<AttachmentMarkKey>,
+		embeds: std::collections::BTreeSet<EmbedMarkKey>,
 	) {
 		let attachments = Arc::new(attachments);
 		let embeds = Arc::new(embeds);

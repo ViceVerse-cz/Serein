@@ -1,7 +1,7 @@
 //! Inline service attachments; decoded pixels reuse the existing bounded media cache.
 #[cfg(test)]
 mod context_tests;
-use crate::extensions_ui::MenuAction;
+use crate::extensions_ui::{AttachmentMarkKey, EmbedMarkKey, MenuAction};
 use crate::{
 	avatars::{Avatars, Quality, Surface},
 	design,
@@ -21,20 +21,6 @@ pub(crate) enum MediaSelection {
 pub(crate) struct MediaExtension<'a> {
 	pub actions: &'a [MenuAction],
 	pub request: &'a mut Option<(MenuAction, MediaSelection)>,
-}
-
-fn attachment_key(message: &Message, attachment: &Attachment) -> String {
-	format!("{}/{}/{}", message.channel.0, message.id.0, attachment.id.0)
-}
-
-fn embed_key(message: &Message, embed_index: u16, slot: extensions::EmbedMediaSlot) -> String {
-	format!(
-		"{}/{}/embed/{}/{}",
-		message.channel.0,
-		message.id.0,
-		embed_index,
-		slot.as_str()
-	)
 }
 
 fn clean_attachment_label(value: &str, max: usize) -> String {
@@ -116,9 +102,12 @@ impl MediaExtension<'_> {
 			.actions
 			.iter()
 			.min_by_key(|action| action.plugin.as_str())?;
-		let marked = action
-			.attachment_marks
-			.contains(&attachment_key(message, attachment));
+		let marked =
+			action.attachment_marks.contains(&AttachmentMarkKey {
+				channel: message.channel,
+				message: message.id,
+				attachment: attachment.id,
+			});
 		let star = crate::embeds::media_star(
 			ui,
 			response,
@@ -148,9 +137,12 @@ impl MediaExtension<'_> {
 			.actions
 			.iter()
 			.min_by_key(|action| action.plugin.as_str())?;
-		let marked = action
-			.embed_marks
-			.contains(&embed_key(message, embed_index, slot));
+		let marked = action.embed_marks.contains(&EmbedMarkKey {
+			channel: message.channel,
+			message: message.id,
+			embed_index,
+			slot,
+		});
 		let star = crate::embeds::media_star(
 			ui,
 			response,

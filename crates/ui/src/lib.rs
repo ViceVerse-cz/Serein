@@ -55,7 +55,10 @@ mod start_screen;
 mod theme_editor;
 pub use start_screen::{DecodedStartScreen, StartScreenView};
 mod thread_create;
-pub use extensions_ui::{ExtensionContext, ExtensionEntry, ExtensionRequest, ExtensionUi};
+pub use extensions_ui::{
+	AttachmentMarkKey, EmbedMarkKey, ExtensionContext, ExtensionEntry, ExtensionRequest,
+	ExtensionUi,
+};
 pub use interface_ui::PluginInterface;
 pub mod emoji;
 mod emoji_details;
