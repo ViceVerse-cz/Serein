@@ -1765,7 +1765,12 @@ async fn download_https(raw: &str, limit: usize, gate: &Gate) -> Result<Vec<u8>,
 			.map_err(|_| "Extension download DNS failed")?
 			.take(16)
 			.collect();
-		if addresses.is_empty() || addresses.iter().any(|address| !public_ip(address.ip())) {
+		// A FakeIP DNS proxy answers with a synthetic address; the proxy then reaches the real host.
+		if addresses.is_empty()
+			|| addresses
+				.iter()
+				.any(|address| !public_ip(address.ip()) && !fake_ip_dns(address.ip()))
+		{
 			return Err("Extension downloads cannot access private networks".into());
 		}
 		// Pin the validated DNS result; redirects receive a fresh validation and client.
@@ -1825,6 +1830,20 @@ async fn download_https(raw: &str, limit: usize, gate: &Gate) -> Result<Vec<u8>,
 		return Ok(bytes);
 	}
 	Err("Too many extension download redirects".into())
+}
+
+/// The RFC 2544 benchmark block `198.18.0.0/15`, which FakeIP DNS tools (sing-box, Mihomo) use for
+/// synthetic answers. It is not a private network, so a download host that resolves into it is
+/// allowed. Only this block is exempt: every other private, loopback, link-local or metadata
+/// address still fails `public_ip`.
+fn fake_ip_dns(ip: IpAddr) -> bool {
+	match ip {
+		IpAddr::V4(ip) => {
+			let [a, b, _, _] = ip.octets();
+			a == 198 && (b == 18 || b == 19)
+		}
+		IpAddr::V6(_) => false,
+	}
 }
 
 fn public_ip(ip: IpAddr) -> bool {
@@ -2565,6 +2584,19 @@ mod tests {
 		}
 		for ip in ["1.1.1.1", "2606:4700:4700::1111"] {
 			assert!(public_ip(ip.parse().unwrap()), "{ip}");
+		}
+		// FakeIP DNS answers are exempt only inside 198.18.0.0/15; the neighbouring blocks are not.
+		for ip in ["198.18.0.2", "198.19.255.254"] {
+			assert!(fake_ip_dns(ip.parse().unwrap()), "{ip}");
+		}
+		for ip in [
+			"198.17.255.254",
+			"198.20.0.1",
+			"10.0.0.1",
+			"169.254.169.254",
+			"::1",
+		] {
+			assert!(!fake_ip_dns(ip.parse().unwrap()), "{ip}");
 		}
 		let cancelled = gate();
 		cancelled.generation.fetch_add(1, Ordering::Release);
