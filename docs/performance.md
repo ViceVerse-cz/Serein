@@ -1,5 +1,22 @@
 # Performance findings
 
+## Headline comparison: Serein vs official Discord
+
+Scenario: browsing channels while joined in a voice channel and streaming screen at 60 FPS on macOS.
+
+| Metric | Official Discord client (Electron) | Serein (native Rust + egui/wgpu) | Advantage |
+|---|:---:|:---:|:---:|
+| **Memory (RAM)** | **1,178.4 MB** *(across 7 helper processes)* | **129.7 MB** *(single unified process)* | **~9× less memory (-89%)** |
+| **CPU usage** | **22.8%** *(renderer + helper processes)* | **8.1%** | **~2.8× lower CPU (-64%)** |
+
+| Official Discord (Electron) | Serein (Native Rust) |
+| :---: | :---: |
+| **RAM: ~1,178.4 MB across 7 processes** | **RAM: 129.7 MB single process** |
+| <img src="screenshots/perf-discord-ram.png" alt="Discord RAM Usage" width="450" /> | <img src="screenshots/perf-serein-ram.png" alt="Serein RAM Usage" width="450" /> |
+| **CPU: 22.8% total** | **CPU: 8.1% total** |
+| <img src="screenshots/perf-discord-cpu.png" alt="Discord CPU Usage" width="450" /> | <img src="screenshots/perf-serein-cpu.png" alt="Serein CPU Usage" width="450" /> |
+
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,
