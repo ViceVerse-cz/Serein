@@ -1,0 +1,1 @@
+Save file attachments from messages and jump back to them later. Favorites persist in Serein's plugin store; media bytes and links are never read.

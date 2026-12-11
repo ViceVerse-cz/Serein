@@ -1,0 +1,38 @@
+{
+  "api_version": 1,
+  "id": "media-favorites",
+  "name": "Media Favorites",
+  "version": "1.0.0",
+  "author": "Serein contributors",
+  "license": "MIT OR Apache-2.0",
+  "source": "https://github.com/ViceVerse-cz/Serein/tree/main/extensions/plugins/media-favorites",
+  "kind": "plugin",
+  "capabilities": [
+    "selected_message",
+    "message_details",
+    "storage",
+    "navigation"
+  ],
+  "actions": [
+    {
+      "id": "toggle",
+      "label": "Favorite message attachments",
+      "surface": "message"
+    },
+    {
+      "id": "open",
+      "label": "Open media favorites",
+      "surface": "panel"
+    },
+    {
+      "id": "open-selected",
+      "label": "Open selected favorite",
+      "surface": "panel"
+    },
+    {
+      "id": "remove-selected",
+      "label": "Remove selected favorite",
+      "surface": "panel"
+    }
+  ]
+}

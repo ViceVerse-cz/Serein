@@ -56,6 +56,18 @@ python pack.py plugins/view-raw-message/manifest.json target/wasm32-unknown-unkn
 python pack.py plugins/external-search-tools/manifest.json target/wasm32-unknown-unknown/release/external_search_tools.wasm plugins/packages/external-search-tools.serein-extension --license licenses/Equicord-GPL-3.0.txt
 ```
 
+## Media favorites
+
+**Media Favorites** uses `selected_message`, `message_details`, `storage` and `navigation`.
+It saves attachment names, sizes and content types for marked messages and proposes a native
+jump back to each one. Links, embeds and media bytes are unavailable to extensions, and the
+host store is cleared when the plugin is disabled or the account logs out. It is original
+MIT OR Apache-2.0 code, inspired by Dastan's FavoriteMedia without using upstream code.
+
+```sh
+python pack.py plugins/media-favorites/manifest.json target/wasm32-unknown-unknown/release/media_favorites.wasm plugins/packages/media-favorites.serein-extension
+```
+
 ## Interface tweak plugins
 
 Each of these switches on one host-implemented `interface_tweaks` behavior while enabled
