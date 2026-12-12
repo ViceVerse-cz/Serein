@@ -51,7 +51,7 @@ Signed repositories for Debian, Ubuntu, Fedora, openSUSE & Arch ([repo detail & 
 
 ```sh
 curl -fsSL https://viceverse-cz.github.io/Serein/setup.sh | sh
-sudo apt install serein # Fedora: dnf, openSUSE: zypper, Arch Linux: pacman
+sudo apt install serein # Fedora: sudo dnf install serein; openSUSE: sudo zypper install serein; Arch Linux: sudo pacman -S serein
 ```
 
 [Nix flake](packaging/nix/README.md) · [Gentoo overlay](packaging/linux/README.md#gentoo-overlay-source-or-binary) · [AppImage guide](packaging/appimage/README.md)
