@@ -64,7 +64,7 @@ brew tap ViceVerse-cz/serein
 brew install --cask serein
 ```
 
-Or download the standalone `.app` from Releases, unzip it, and drag `Serein.app` to `/Applications`.
+Or download the installer zip package from Releases, extract it, and drag `Serein.app` to `/Applications`.
 
 **Windows**
 
@@ -139,7 +139,7 @@ Full details: [Storage Policy](docs/storage-policy.md), [Threat Model](docs/thre
 - [Platform Support](docs/platform-support.md) · [Performance Findings](docs/performance.md) · [Voice](docs/voice.md) · [Design](docs/design.md)
 - [Threat Model](docs/threat-model.md) · [Security Policy](SECURITY.md)
 - Extensions and themes: [Community Extensions](docs/extensions.md) · [SDK Overview](docs/extension-sdk-overview.md) · [SDK Reference](docs/extension-sdk-reference.md) · [SDK Actions](docs/extension-sdk-actions.md) · [SDK Troubleshooting](docs/extension-sdk-troubleshooting.md) · [First-Plugin Tutorial](examples/extensions/README.md) · [Catalog](extensions/README.md) · [Catalog Plugins](extensions/plugins/README.md) · [Theme API](docs/theme-api.md) · [Extension SDK Creator Wiki](https://github.com/ViceVerse-cz/Serein/wiki)
-- Packaging: [Linux](packaging/linux/README.md) · [Flatpak](packaging/flatpak/README.md) · [Signed Repositories](packaging/repositories/README.md) · [AUR](packaging/aur/README.md) · [Nix](packaging/nix/README.md) · [Windows](packaging/windows/README.md)
+- Packaging: [Linux](packaging/linux/README.md) · [Flatpak](packaging/flatpak/README.md) · [Signed Repositories](packaging/repositories/README.md) · [AUR](packaging/aur/README.md) · [Nix](packaging/nix/README.md) · [Windows](packaging/windows/README.md) · [macOS](packaging/macos/README.md)
 - Development: [Contributing](CONTRIBUTING.md) · [Fuzzing](fuzz/README.md)
 - [Third-Party Licenses & Notices](THIRD_PARTY_NOTICES.md)
 
