@@ -17,9 +17,11 @@ use tokio::runtime::Runtime;
 mod delta;
 #[path = "updater_install.rs"]
 mod install;
+#[path = "updater_paging.rs"]
+mod paging;
 
 const RELEASES: &str = "https://api.github.com/repos/ViceVerse-cz/Serein/releases";
-const MAX_METADATA: usize = 2 * 1024 * 1024;
+const METADATA_LIMIT_ERROR: &str = "Release metadata exceeds the size limit.";
 const MAX_DOWNLOAD: u64 = 512 * 1024 * 1024;
 const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const LOG_RELEASES: usize = 30;
@@ -478,8 +480,26 @@ fn trusted_url(url: &url::Url) -> bool {
 			)
 		)
 }
-async fn response(client: &wreq::Client, url: &str) -> Result<wreq::Response, String> {
+async fn response(
+	client: &wreq::Client,
+	url: &str,
+	diagnostic: Option<(&'static str, &'static str)>,
+) -> Result<wreq::Response, String> {
 	if !url::Url::parse(url).is_ok_and(|url| trusted_url(&url)) {
+		if let Some((channel, endpoint)) = diagnostic {
+			updater_diagnostic(
+				diagnostics::Level::Warn,
+				"request_error",
+				channel,
+				endpoint,
+				None,
+				"untrusted_address",
+				None,
+				0,
+				0,
+				false,
+			);
+		}
 		return Err("The release contains an untrusted download address.".into());
 	}
 	let response = client
@@ -487,12 +507,95 @@ async fn response(client: &wreq::Client, url: &str) -> Result<wreq::Response, St
 		.header(wreq::header::ACCEPT, "application/vnd.github+json")
 		.send()
 		.await
-		.map_err(|_| "Could not reach GitHub. Check your connection and try again.".to_owned())?;
+		.map_err(|_| {
+			if let Some((channel, endpoint)) = diagnostic {
+				updater_diagnostic(
+					diagnostics::Level::Warn,
+					"request_error",
+					channel,
+					endpoint,
+					None,
+					"network",
+					None,
+					0,
+					0,
+					false,
+				);
+			}
+			"Could not reach GitHub. Check your connection and try again.".to_owned()
+		})?;
+	let status = response.status().as_u16();
+	let content_length = response.content_length();
+	let channel_endpoint = diagnostic.unwrap_or(("unknown", "unlabelled"));
 	match response.status().as_u16() {
-		200 => Ok(response),
-		403 | 429 => Err("GitHub's update limit was reached. Try again later.".into()),
-		404 => Err("No published release is available on this channel yet.".into()),
-		_ => Err("GitHub could not provide the update. Try again later.".into()),
+		200 => {
+			if diagnostic.is_some() {
+				updater_diagnostic(
+					diagnostics::Level::Info,
+					"response",
+					channel_endpoint.0,
+					channel_endpoint.1,
+					Some(status),
+					"none",
+					content_length,
+					0,
+					0,
+					false,
+				);
+			}
+			Ok(response)
+		}
+		403 | 429 => {
+			if diagnostic.is_some() {
+				updater_diagnostic(
+					diagnostics::Level::Warn,
+					"response",
+					channel_endpoint.0,
+					channel_endpoint.1,
+					Some(status),
+					"http_status",
+					content_length,
+					0,
+					0,
+					false,
+				);
+			}
+			Err("GitHub's update limit was reached. Try again later.".into())
+		}
+		404 => {
+			if diagnostic.is_some() {
+				updater_diagnostic(
+					diagnostics::Level::Warn,
+					"response",
+					channel_endpoint.0,
+					channel_endpoint.1,
+					Some(status),
+					"http_status",
+					content_length,
+					0,
+					0,
+					false,
+				);
+			}
+			Err("No published release is available on this channel yet.".into())
+		}
+		_ => {
+			if diagnostic.is_some() {
+				updater_diagnostic(
+					diagnostics::Level::Warn,
+					"response",
+					channel_endpoint.0,
+					channel_endpoint.1,
+					Some(status),
+					"http_status",
+					content_length,
+					0,
+					0,
+					false,
+				);
+			}
+			Err("GitHub could not provide the update. Try again later.".into())
+		}
 	}
 }
 async fn bounded_body(
@@ -501,29 +604,209 @@ async fn bounded_body(
 	limit: usize,
 	cancel: &AtomicBool,
 ) -> Result<Vec<u8>, String> {
-	let response = response(client, url).await?;
+	bounded_body_diagnostic(client, url, limit, cancel, None, "unlabelled").await
+}
+async fn bounded_body_diagnostic(
+	client: &wreq::Client,
+	url: &str,
+	limit: usize,
+	cancel: &AtomicBool,
+	channel: Option<&'static str>,
+	endpoint: &'static str,
+) -> Result<Vec<u8>, String> {
+	let diagnostic = channel.map(|channel| (channel, endpoint));
+	let response = response(client, url, diagnostic).await?;
+	let status = response.status().as_u16();
+	let content_length = response.content_length();
+	if let Some(channel) = channel {
+		updater_bounds(channel, endpoint, content_length, limit as u64, 0);
+	}
 	if response
 		.content_length()
 		.is_some_and(|length| length > limit as u64)
 	{
-		return Err("Release metadata exceeds the size limit.".into());
+		if let Some(channel) = channel {
+			updater_diagnostic(
+				diagnostics::Level::Warn,
+				"body_error",
+				channel,
+				endpoint,
+				Some(status),
+				"content_length_limit",
+				content_length,
+				limit as u64,
+				0,
+				true,
+			);
+		}
+		return Err(METADATA_LIMIT_ERROR.into());
 	}
 	let mut body = Vec::new();
 	let mut response_body = std::pin::pin!(response.bytes_stream());
-	while let Some(chunk) = futures_util::StreamExt::next(&mut response_body)
-		.await
-		.transpose()
-		.map_err(|_| "The update response was interrupted.".to_owned())?
-	{
+	loop {
+		let chunk = match futures_util::StreamExt::next(&mut response_body).await {
+			Some(Ok(chunk)) => chunk,
+			Some(Err(_)) => {
+				if let Some(channel) = channel {
+					updater_diagnostic(
+						diagnostics::Level::Warn,
+						"body_error",
+						channel,
+						endpoint,
+						Some(status),
+						"read",
+						content_length,
+						limit as u64,
+						body.len() as u64,
+						false,
+					);
+				}
+				return Err("The update response was interrupted.".to_owned());
+			}
+			None => break,
+		};
 		if cancel.load(Ordering::Relaxed) {
+			if let Some(channel) = channel {
+				updater_diagnostic(
+					diagnostics::Level::Info,
+					"body_error",
+					channel,
+					endpoint,
+					Some(status),
+					"cancelled",
+					content_length,
+					limit as u64,
+					body.len() as u64,
+					false,
+				);
+			}
 			return Err("Update cancelled.".into());
 		}
 		if chunk.len() > limit.saturating_sub(body.len()) {
-			return Err("Release metadata exceeds the size limit.".into());
+			if let Some(channel) = channel {
+				updater_diagnostic(
+					diagnostics::Level::Warn,
+					"body_error",
+					channel,
+					endpoint,
+					Some(status),
+					"body_limit",
+					content_length,
+					limit as u64,
+					body.len() as u64 + chunk.len() as u64,
+					true,
+				);
+			}
+			return Err(METADATA_LIMIT_ERROR.into());
 		}
 		body.extend_from_slice(&chunk);
 	}
+	if let Some(channel) = channel {
+		updater_bounds(
+			channel,
+			endpoint,
+			content_length,
+			limit as u64,
+			body.len() as u64,
+		);
+	}
 	Ok(body)
+}
+
+/// Diagnostics intentionally accept only fixed labels and numeric protocol metadata.
+#[allow(clippy::too_many_arguments)]
+fn updater_diagnostic(
+	level: diagnostics::Level,
+	label: &'static str,
+	channel: &'static str,
+	endpoint: &'static str,
+	status: Option<u16>,
+	error: &'static str,
+	content_length: Option<u64>,
+	limit: u64,
+	bytes: u64,
+	truncated: bool,
+) {
+	diagnostics::record_fields(
+		diagnostics::Category::App,
+		level,
+		label,
+		&[
+			("channel", channel.into()),
+			("endpoint", endpoint.into()),
+			("error", error.into()),
+		],
+	);
+	if let Some(status) = status {
+		diagnostics::record_fields(
+			diagnostics::Category::App,
+			level,
+			"response_status",
+			&[
+				("channel", channel.into()),
+				("endpoint", endpoint.into()),
+				("status", status.into()),
+			],
+		);
+	}
+	diagnostics::record_fields(
+		diagnostics::Category::App,
+		level,
+		"response_content_length",
+		&[
+			("channel", channel.into()),
+			("endpoint", endpoint.into()),
+			("content_length", content_length.unwrap_or(0).into()),
+			("has_content_length", content_length.is_some().into()),
+		],
+	);
+	if truncated {
+		diagnostics::record_fields(
+			diagnostics::Category::App,
+			diagnostics::Level::Warn,
+			"response_truncated",
+			&[
+				("channel", channel.into()),
+				("endpoint", endpoint.into()),
+				("bytes", bytes.into()),
+				("limit", limit.into()),
+			],
+		);
+	}
+	if limit > 0 {
+		updater_bounds(channel, endpoint, content_length, limit, bytes);
+	}
+}
+
+fn updater_bounds(
+	channel: &'static str,
+	endpoint: &'static str,
+	content_length: Option<u64>,
+	limit: u64,
+	bytes: u64,
+) {
+	diagnostics::record_fields(
+		diagnostics::Category::App,
+		diagnostics::Level::Debug,
+		"response_bounds",
+		&[
+			("channel", channel.into()),
+			("endpoint", endpoint.into()),
+			("limit", limit.into()),
+			("bytes", bytes.into()),
+		],
+	);
+	diagnostics::record_fields(
+		diagnostics::Category::App,
+		diagnostics::Level::Debug,
+		"response_content_length",
+		&[
+			("channel", channel.into()),
+			("endpoint", endpoint.into()),
+			("content_length", content_length.unwrap_or(0).into()),
+			("has_content_length", content_length.is_some().into()),
+		],
+	);
 }
 fn release_version(tag: &str) -> Option<semver::Version> {
 	if tag.len() > 96
@@ -535,6 +818,7 @@ fn release_version(tag: &str) -> Option<semver::Version> {
 	}
 	semver::Version::parse(tag.strip_prefix('v')?).ok()
 }
+
 fn asset_name(tag: &str) -> Option<String> {
 	if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
 		return install::appimage_session().then(|| format!("serein-{tag}-Linux-X64.AppImage"));
@@ -717,27 +1001,139 @@ fn select_release(
 		zsync,
 	}))
 }
+async fn fetch_releases(
+	client: &wreq::Client,
+	nightly: bool,
+	cancel: &AtomicBool,
+) -> Result<Vec<Release>, String> {
+	let channel = if nightly { "nightly" } else { "production" };
+	let endpoint_type = if nightly {
+		"release_list"
+	} else {
+		"latest_release"
+	};
+	collect_releases(nightly, cancel, |endpoint, limit| async move {
+		bounded_body_diagnostic(
+			client,
+			&endpoint,
+			limit,
+			cancel,
+			Some(channel),
+			endpoint_type,
+		)
+		.await
+	})
+	.await
+}
+
+async fn collect_releases<F, Fut>(
+	nightly: bool,
+	cancel: &AtomicBool,
+	mut fetch: F,
+) -> Result<Vec<Release>, String>
+where
+	F: FnMut(String, usize) -> Fut,
+	Fut: std::future::Future<Output = Result<Vec<u8>, String>>,
+{
+	let channel = if nightly { "nightly" } else { "production" };
+	let endpoint_type = if nightly {
+		"release_list"
+	} else {
+		"latest_release"
+	};
+	let mut pages = paging::Pages::new();
+	let mut releases = Vec::new();
+	loop {
+		if cancel.load(Ordering::Relaxed) {
+			return Err("Update cancelled.".into());
+		}
+		let (per_page, page, limit) = pages.request();
+		let endpoint = if nightly {
+			format!("{RELEASES}?per_page={per_page}&page={page}")
+		} else {
+			format!("{RELEASES}/latest")
+		};
+		let limit = if nightly {
+			limit
+		} else {
+			paging::SINGLE_RELEASE_BYTES
+		};
+		let body = match fetch(endpoint, limit).await {
+			Ok(body) => body,
+			Err(error) if nightly && error == METADATA_LIMIT_ERROR && pages.retry_smaller() => {
+				continue;
+			}
+			Err(error) => return Err(error),
+		};
+		let next = if nightly {
+			serde_json::from_slice::<Vec<Release>>(&body)
+		} else {
+			serde_json::from_slice::<Release>(&body).map(|r| vec![r])
+		}
+		.map_err(|_| {
+			updater_diagnostic(
+				diagnostics::Level::Warn,
+				"metadata_error",
+				channel,
+				endpoint_type,
+				None,
+				"parse",
+				None,
+				0,
+				0,
+				false,
+			);
+			"GitHub returned invalid release metadata.".to_owned()
+		})?;
+		if !nightly {
+			return Ok(next);
+		}
+		let done = pages
+			.accept(next.len(), body.len())
+			.map_err(str::to_owned)?;
+		releases.extend(next);
+		if done {
+			return Ok(releases);
+		}
+	}
+}
+
 async fn check_release(
 	nightly: bool,
 	cancel: Arc<AtomicBool>,
 ) -> Result<(Option<Package>, Vec<ui::updates::LogEntry>), String> {
 	let client = client()?;
-	let endpoint = if nightly {
-		format!("{RELEASES}?per_page=100")
+	let releases = fetch_releases(&client, nightly, &cancel).await?;
+	let channel = if nightly { "nightly" } else { "production" };
+	let endpoint_type = if nightly {
+		"release_list"
 	} else {
-		format!("{RELEASES}/latest")
+		"latest_release"
 	};
-	let body = bounded_body(&client, &endpoint, MAX_METADATA, &cancel).await?;
-	let releases = if nightly {
-		serde_json::from_slice::<Vec<Release>>(&body)
-	} else {
-		serde_json::from_slice::<Release>(&body).map(|r| vec![r])
-	}
-	.map_err(|_| "GitHub returned invalid release metadata.".to_owned())?;
 	let current = semver::Version::parse(env!("CARGO_PKG_VERSION"))
 		.map_err(|_| "This build has an invalid version.".to_owned())?;
 	let log = release_log(&releases, nightly, &current);
-	select_release(releases, nightly, &current).map(|package| (package, log))
+	let selected = select_release(releases, nightly, &current);
+	let selection = if matches!(selected, Ok(Some(_))) {
+		"selected"
+	} else if matches!(selected, Ok(None)) {
+		"current"
+	} else {
+		"rejected"
+	};
+	updater_diagnostic(
+		diagnostics::Level::Info,
+		"release_selection",
+		channel,
+		endpoint_type,
+		None,
+		selection,
+		None,
+		0,
+		0,
+		false,
+	);
+	selected.map(|package| (package, log))
 }
 fn demo_log() -> Vec<ui::updates::LogEntry> {
 	[
@@ -881,7 +1277,7 @@ async fn download_full(
 	progress: &AtomicU64,
 ) -> Result<(), String> {
 	use tokio::io::AsyncWriteExt;
-	let response = response(client, &archive.browser_download_url).await?;
+	let response = response(client, &archive.browser_download_url, None).await?;
 	if response
 		.content_length()
 		.is_some_and(|size| size != archive.size)
@@ -966,4 +1362,162 @@ pub fn debug_check() -> Result<(), String> {
 		return Err(format!("Release notes parsed as {notes:?}."));
 	}
 	install::debug_check()
+}
+
+#[cfg(test)]
+mod metadata_tests {
+	use super::*;
+	use std::sync::Mutex;
+
+	fn fixture(index: usize, body_size: usize) -> String {
+		format!(
+			"{{\"tag_name\":\"v1.0.0-nightly.{index}.1\",\"draft\":false,\"prerelease\":true,\"assets\":[],\"body\":\"{}\"}}",
+			"x".repeat(body_size)
+		)
+	}
+
+	#[tokio::test]
+	async fn pages_large_release_list_and_splits_an_oversized_later_page() {
+		let requests = Mutex::new(Vec::new());
+		let cancel = AtomicBool::new(false);
+		let releases = collect_releases(true, &cancel, |url, limit| {
+			let requests = &requests;
+			async move {
+				let url = url::Url::parse(&url).unwrap();
+				let params: std::collections::HashMap<_, _> =
+					url.query_pairs().into_owned().collect();
+				let size: usize = params["per_page"].parse().unwrap();
+				let page: usize = params["page"].parse().unwrap();
+				requests.lock().unwrap().push((size, page));
+				let start = (page - 1) * size;
+				let content = (start..(start + size).min(64))
+					// Page one succeeds; page two exceeds 8 MiB and must be split.
+					.map(|i| {
+						fixture(
+							i + 1,
+							if (20..27).contains(&i) {
+								1_300_000
+							} else {
+								500
+							},
+						)
+					})
+					.collect::<Vec<_>>()
+					.join(",");
+				let bytes = format!("[{content}]").into_bytes();
+				if bytes.len() > limit {
+					Err(METADATA_LIMIT_ERROR.into())
+				} else {
+					Ok(bytes)
+				}
+			}
+		})
+		.await
+		.unwrap();
+		assert_eq!(releases.len(), 64);
+		for (index, release) in releases.iter().enumerate() {
+			assert_eq!(release.tag_name, format!("v1.0.0-nightly.{}.1", index + 1));
+		}
+		let requests = requests.lock().unwrap();
+		assert_eq!(requests[0], (20, 1));
+		assert_eq!(requests[1], (20, 2));
+		assert_eq!(requests[2], (10, 3));
+		assert_eq!(requests[3], (5, 5));
+		assert!(requests.len() < 60);
+	}
+
+	#[tokio::test]
+	async fn large_single_release_does_not_force_one_hundred_requests() {
+		let requests = Mutex::new(0);
+		let cancel = AtomicBool::new(false);
+		let releases = collect_releases(true, &cancel, |url, limit| {
+			let requests = &requests;
+			async move {
+				*requests.lock().unwrap() += 1;
+				let url = url::Url::parse(&url).unwrap();
+				let params: std::collections::HashMap<_, _> =
+					url.query_pairs().into_owned().collect();
+				let size: usize = params["per_page"].parse().unwrap();
+				let page: usize = params["page"].parse().unwrap();
+				let start = (page - 1) * size;
+				let content = (start..(start + size).min(100))
+					.map(|i| fixture(i + 1, if i == 0 { 2_500_000 } else { 10 }))
+					.collect::<Vec<_>>()
+					.join(",");
+				let bytes = format!("[{content}]").into_bytes();
+				if bytes.len() > limit {
+					Err(METADATA_LIMIT_ERROR.into())
+				} else {
+					Ok(bytes)
+				}
+			}
+		})
+		.await
+		.unwrap();
+		assert_eq!(releases.len(), 100);
+		assert_eq!(*requests.lock().unwrap(), 5);
+		for (i, release) in releases.iter().enumerate() {
+			assert_eq!(release.tag_name, format!("v1.0.0-nightly.{}.1", i + 1));
+		}
+	}
+
+	#[tokio::test]
+	async fn production_uses_single_release_bound_and_propagates_failures() {
+		let cancel = AtomicBool::new(false);
+		let production = collect_releases(false, &cancel, |url, limit| async move {
+			assert!(url.ends_with("/releases/latest"));
+			assert_eq!(limit, paging::SINGLE_RELEASE_BYTES);
+			Ok(br#"{"tag_name":"v1.0.0","draft":false,"prerelease":false,"assets":[]}"#.to_vec())
+		})
+		.await
+		.unwrap();
+		assert_eq!(production.len(), 1);
+		assert!(!production[0].prerelease);
+		// A single Production release may exceed the old 2 MiB list limit.
+		let large = collect_releases(false, &cancel, |_, limit| async move {
+			let body = format!(
+				"{{\"tag_name\":\"v1.0.0\",\"draft\":false,\"prerelease\":false,\"assets\":[],\"body\":\"{}\"}}",
+				"x".repeat(2 * 1024 * 1024)
+			).into_bytes();
+			assert!(body.len() <= limit);
+			Ok(body)
+		}).await.unwrap();
+		assert_eq!(large.len(), 1);
+		let result = collect_releases(false, &cancel, |_, _| async {
+			Err("No published release is available on this channel yet.".into())
+		})
+		.await;
+		assert!(result.err().unwrap().contains("No published release"));
+		assert!(
+			collect_releases(false, &cancel, |_, _| async { Ok(b"invalid".to_vec()) })
+				.await
+				.is_err()
+		);
+		cancel.store(true, Ordering::Relaxed);
+		assert!(
+			collect_releases(true, &cancel, |_, _| async { panic!("cancelled request") })
+				.await
+				.is_err()
+		);
+	}
+
+	#[test]
+	fn channel_selection_never_downgrades_and_respects_channel() {
+		let make = |tag: &str, prerelease| Release {
+			tag_name: tag.into(),
+			draft: false,
+			prerelease,
+			assets: vec![],
+			published_at: None,
+			body: None,
+		};
+		let releases = vec![make("v1.0.0", false), make("v1.0.0-nightly.2.1", true)];
+		let current = semver::Version::parse("1.0.0").unwrap();
+		assert!(
+			select_release(releases.clone(), false, &current)
+				.unwrap()
+				.is_none()
+		);
+		assert!(select_release(releases, true, &current).unwrap().is_none());
+	}
 }
