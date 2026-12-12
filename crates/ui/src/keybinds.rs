@@ -164,15 +164,13 @@ struct ConflictNotice {
 	time: f64,
 }
 
-impl Default for ConflictNotice {
-	fn default() -> Self {
-		Self {
-			target: CaptureTarget::BuiltIn(KeybindAction::ShowShortcuts),
-			conflicting_action: KeybindAction::ShowShortcuts,
-			time: 0.0,
-		}
-	}
-}
+/// The "Already bound" notices still showing, at most one per row. Several rows can be cleared in
+/// one frame, for example when a reset default chord now clashes with more than one custom row.
+#[derive(Clone, Default)]
+struct ConflictNotices(Vec<ConflictNotice>);
+
+/// How long an "Already bound" notice shows, in seconds.
+const CONFLICT_NOTICE_SECONDS: f64 = 2.5;
 
 /// Set on the frame a shortcut button starts capture, so the Enter or Space that
 /// activated it from the keyboard is not recorded as the new binding.
@@ -357,23 +355,12 @@ fn capture(ui: &mut egui::Ui, bindings: &mut Keybinds, capturing: &mut Option<Ca
 	if cancelled {
 		*capturing = None;
 	} else if let Some(chord) = captured {
-		let (ignore_builtin, ignore_custom) = match target {
-			CaptureTarget::BuiltIn(action) => (Some(action), None),
-			CaptureTarget::Custom(index) => (None, Some(index)),
+		let conflict = match target {
+			CaptureTarget::BuiltIn(action) => bindings.conflict(&chord, Some(action), None),
+			CaptureTarget::Custom(index) => bindings.custom_conflict(index, &chord),
 		};
-		if let Some(other) = bindings.conflict(&chord, ignore_builtin, ignore_custom) {
-			let now = ui.input(|input| input.time);
-			ui.data_mut(|data| {
-				data.insert_temp(
-					egui::Id::unique("keybind_conflict"),
-					ConflictNotice {
-						target,
-						conflicting_action: other,
-						time: now,
-					},
-				);
-			});
-			ui.ctx().request_repaint();
+		if let Some(other) = conflict {
+			show_conflict(ui, target, other);
 		} else {
 			match target {
 				CaptureTarget::BuiltIn(action) => *bindings.chord_mut(action) = chord,
@@ -384,11 +371,32 @@ fn capture(ui: &mut egui::Ui, bindings: &mut Keybinds, capturing: &mut Option<Ca
 				}
 			}
 			ui.data_mut(|data| {
-				data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
+				data.remove_temp::<ConflictNotices>(egui::Id::unique("keybind_conflict"));
 			});
 		}
 		*capturing = None;
 	}
+}
+
+/// Shows the "Already bound" notice on the row `target`.
+fn show_conflict(ui: &egui::Ui, target: CaptureTarget, conflicting_action: KeybindAction) {
+	let now = ui.input(|input| input.time);
+	ui.data_mut(|data| {
+		let mut notices: ConflictNotices = data
+			.get_temp(egui::Id::unique("keybind_conflict"))
+			.unwrap_or_default();
+		// Expired notices and this row's older one go, so the list stays within the row count.
+		notices.0.retain(|notice| {
+			notice.target != target && now - notice.time < CONFLICT_NOTICE_SECONDS
+		});
+		notices.0.push(ConflictNotice {
+			target,
+			conflicting_action,
+			time: now,
+		});
+		data.insert_temp(egui::Id::unique("keybind_conflict"), notices);
+	});
+	ui.ctx().request_repaint();
 }
 
 fn section(
@@ -429,7 +437,7 @@ fn row(
 			egui::Layout::left_to_right(egui::Align::Center),
 			|ui| {
 				ui.label(action.label());
-				if action.is_global() && bindings.global_enabled {
+				if bindings.builtin_is_global(action) && bindings.global_enabled {
 					ui.label(
 						RichText::new(crate::i18n::translate("keybinds-row-global"))
 							.size(10.0)
@@ -451,13 +459,13 @@ fn row(
 					*capturing = None;
 				}
 				ui.data_mut(|data| {
-					data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
+					data.remove_temp::<ConflictNotices>(egui::Id::unique("keybind_conflict"));
 				});
 			}
 			if shortcut_button(ui, bindings.chord(action), active, blink_factor).clicked() {
 				*capturing = Some(target);
 				ui.data_mut(|data| {
-					data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
+					data.remove_temp::<ConflictNotices>(egui::Id::unique("keybind_conflict"));
 					data.insert_temp(capture_started_id(), CaptureStarted);
 				});
 			}
@@ -525,7 +533,7 @@ fn custom_section(
 						chord: KeyChord::new("", 0),
 					});
 					ui.data_mut(|data| {
-						data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
+						data.remove_temp::<ConflictNotices>(egui::Id::unique("keybind_conflict"));
 					});
 				}
 			});
@@ -542,7 +550,7 @@ fn custom_section(
 			other => other,
 		};
 		ui.data_mut(|data| {
-			data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
+			data.remove_temp::<ConflictNotices>(egui::Id::unique("keybind_conflict"));
 		});
 	}
 }
@@ -585,6 +593,15 @@ fn custom_row(
 				{
 					binding.chord = KeyChord::new("", 0);
 				}
+				// Picking another action, or a saved profile, can leave a row on a chord that
+				// another action already uses. A cleared row is empty and skipped, so this runs once.
+				let chord = bindings.custom[index].chord.clone();
+				if chord != KeyChord::new("", 0)
+					&& let Some(other) = bindings.custom_conflict(index, &chord)
+				{
+					bindings.custom[index].chord = KeyChord::new("", 0);
+					show_conflict(ui, target, other);
+				}
 				if action.is_global() && bindings.global_enabled {
 					ui.label(
 						RichText::new(crate::i18n::translate("keybinds-row-global"))
@@ -614,7 +631,7 @@ fn custom_row(
 			if shortcut_button(ui, &bindings.custom[index].chord, active, blink_factor).clicked() {
 				*capturing = Some(target);
 				ui.data_mut(|data| {
-					data.remove_temp::<ConflictNotice>(egui::Id::unique("keybind_conflict"));
+					data.remove_temp::<ConflictNotices>(egui::Id::unique("keybind_conflict"));
 					data.insert_temp(capture_started_id(), CaptureStarted);
 				});
 			}
@@ -625,13 +642,15 @@ fn custom_row(
 
 /// Blink strength, fade alpha and the conflict message for the row being captured.
 fn conflict_visual(ui: &egui::Ui, target: CaptureTarget) -> (f32, f32, Option<String>) {
-	let notice: Option<ConflictNotice> =
+	let notices: Option<ConflictNotices> =
 		ui.data(|data| data.get_temp(egui::Id::unique("keybind_conflict")));
-	let Some(notice) = notice.filter(|notice| notice.target == target) else {
+	let Some(notice) =
+		notices.and_then(|notices| notices.0.into_iter().find(|notice| notice.target == target))
+	else {
 		return (0.0, 0.0, None);
 	};
 	let elapsed = (ui.input(|input| input.time) - notice.time) as f32;
-	const TOTAL_DURATION: f32 = 2.5;
+	const TOTAL_DURATION: f32 = CONFLICT_NOTICE_SECONDS as f32;
 	const FADE_START: f32 = 1.0;
 	if elapsed >= TOTAL_DURATION {
 		return (0.0, 0.0, None);
@@ -688,6 +707,21 @@ fn egui_modifiers(bits: u8) -> Modifiers {
 /// Extra Shift still matches, so a symbol that needs Shift on some layouts keeps working. Extra
 /// Alt does not: Windows reports AltGr as Ctrl+Alt, and AltGr+Q must type @ rather than run
 /// a Ctrl+Q shortcut.
+/// Whether `chord` can fire while a text field has keyboard focus: a mouse button, an F-key, or a
+/// chord with Ctrl, Cmd or Alt. A plain or Shift-only key would type text instead.
+pub(crate) fn works_while_typing(chord: &KeyChord) -> bool {
+	let function_key = chord
+		.key
+		.strip_prefix('F')
+		.and_then(|number| number.parse::<u8>().ok())
+		.is_some_and(|number| (1..=35).contains(&number));
+	function_key
+		|| model::keybinds::is_mouse_button(&chord.key)
+		|| chord.modifiers
+			& (model::keybinds::PRIMARY | model::keybinds::CTRL | model::keybinds::ALT)
+			!= 0
+}
+
 pub(crate) fn pressed(input: &mut InputState, chord: &KeyChord) -> bool {
 	let wanted = egui_modifiers(chord.modifiers);
 	let modifiers_match = |modifiers: Modifiers| {
@@ -1180,6 +1214,109 @@ mod tests {
 
 		assert_eq!(capturing, None);
 		assert_eq!(bindings.chord(KeybindAction::ToggleDeafen), &deafen_before);
+
+		// Only a Toggle Mute row may repeat the in-app default, to add a global bind beside it.
+		bindings.custom = [
+			KeybindAction::ToggleDeafen,
+			KeybindAction::Bold,
+			KeybindAction::ToggleMute,
+		]
+		.map(|action| CustomBinding {
+			action,
+			chord: KeyChord::new("", 0),
+		})
+		.to_vec();
+		for index in 0..bindings.custom.len() {
+			let mut capturing = Some(CaptureTarget::Custom(index));
+			capture_frame(
+				&egui::Context::default(),
+				vec![Event::Key {
+					key: Key::M,
+					physical_key: None,
+					pressed: true,
+					repeat: false,
+					modifiers: egui_modifiers(mute_chord.modifiers),
+				}],
+				&mut bindings,
+				&mut capturing,
+			);
+			assert_eq!(capturing, None);
+		}
+		let recorded: Vec<bool> = bindings
+			.custom
+			.iter()
+			.map(|binding| binding.chord == mute_chord)
+			.collect();
+		assert_eq!(recorded, [false, false, true]);
+	}
+
+	/// Renders the custom bindings card for one frame and returns the context, so the conflict
+	/// notice can be read back.
+	fn custom_section_frame(bindings: &mut Keybinds) -> egui::Context {
+		let ctx = egui::Context::default();
+		let mut capturing = None;
+		let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+			custom_section(ui, bindings, &mut capturing);
+		});
+		output.textures_delta.clear();
+		ctx
+	}
+
+	fn conflict_notices(ctx: &egui::Context) -> Vec<(CaptureTarget, KeybindAction)> {
+		let notices: Option<ConflictNotices> =
+			ctx.data(|data| data.get_temp(egui::Id::unique("keybind_conflict")));
+		notices
+			.map(|notices| notices.0)
+			.unwrap_or_default()
+			.into_iter()
+			.map(|notice| (notice.target, notice.conflicting_action))
+			.collect()
+	}
+
+	#[test]
+	fn custom_rows_on_the_other_default_voice_chord_are_cleared_each_with_a_notice() {
+		let defaults = Keybinds::default();
+		let mut bindings = Keybinds {
+			custom: vec![
+				CustomBinding {
+					action: KeybindAction::ToggleDeafen,
+					chord: defaults.toggle_mute.clone(),
+				},
+				CustomBinding {
+					action: KeybindAction::ToggleMute,
+					chord: defaults.toggle_deafen.clone(),
+				},
+			],
+			..Default::default()
+		};
+		let ctx = custom_section_frame(&mut bindings);
+
+		assert_eq!(bindings.custom[0].chord, KeyChord::new("", 0));
+		assert_eq!(bindings.custom[1].chord, KeyChord::new("", 0));
+		// Both rows were cleared in one frame, so each keeps its own notice.
+		assert_eq!(
+			conflict_notices(&ctx),
+			[
+				(CaptureTarget::Custom(0), KeybindAction::ToggleMute),
+				(CaptureTarget::Custom(1), KeybindAction::ToggleDeafen),
+			]
+		);
+	}
+
+	#[test]
+	fn custom_mute_row_keeps_the_in_app_default_mute_chord() {
+		let mute = Keybinds::default().toggle_mute;
+		let mut bindings = Keybinds {
+			custom: vec![CustomBinding {
+				action: KeybindAction::ToggleMute,
+				chord: mute.clone(),
+			}],
+			..Default::default()
+		};
+		let ctx = custom_section_frame(&mut bindings);
+
+		assert_eq!(bindings.custom[0].chord, mute);
+		assert_eq!(conflict_notices(&ctx), []);
 	}
 
 	fn press(button: egui::PointerButton) -> Event {
