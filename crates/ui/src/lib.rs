@@ -933,9 +933,12 @@ impl MessagingUi {
 			self.keybinds
 				.chords(action)
 				.filter(|chord| {
+					// A release within this frame makes the press fresh for priority as well.
+					let holding =
+						previous.contains(chord) && crate::keybinds::continues(input, chord);
 					(!wants_keyboard || model::keybinds::is_mouse_button(&chord.key))
-						&& crate::keybinds::down(input, chord, previous.contains(chord))
-						&& !outranked(chord, previous.contains(chord))
+						&& crate::keybinds::down(input, chord, holding)
+						&& !outranked(chord, holding)
 				})
 				.cloned()
 				.collect()
@@ -8002,6 +8005,14 @@ mod composer_tests {
 		view.keybinds.toggle_mute = model::KeyChord::new("V", model::keybinds::SHIFT);
 		assert!(!frame(&mut view, none, &[(V, false)]));
 		assert!(!frame(&mut view, egui::Modifiers::SHIFT, &[(V, true)]));
+		// So is one that replaces a running V hold within a frame: the release ended that hold.
+		assert!(!frame(&mut view, none, &[(V, false)]));
+		assert!(frame(&mut view, none, &[(V, true)]));
+		assert!(!frame(
+			&mut view,
+			egui::Modifiers::SHIFT,
+			&[(V, false), (V, true)]
+		));
 	}
 
 	#[test]

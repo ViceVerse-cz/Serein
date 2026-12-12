@@ -744,7 +744,31 @@ fn consume_button(
 /// `holding`, extra modifiers no longer end it: Alt+Tab, Shift or Ctrl pressed over a
 /// push-to-talk key keep transmitting until the key or one of its own modifiers is released.
 pub(crate) fn down(input: &InputState, chord: &KeyChord, holding: bool) -> bool {
-	let (held, released) = match button_from_name(&chord.key) {
+	if holding && continues(input, chord) {
+		return keeps(chord, input.modifiers);
+	}
+	if !key_state(input, chord).0 {
+		return false;
+	}
+	let wanted = egui_modifiers(chord.modifiers);
+	input.modifiers.matches_logically(wanted) && (wanted.alt || !input.modifiers.alt)
+}
+
+/// Whether a hold of `chord` from the last frame may go on into this one. A release and a new
+/// press in one frame start a new hold, which must match exactly. That goes for the chord's
+/// own modifiers too, seen in the frame's modifier changes.
+pub(crate) fn continues(input: &InputState, chord: &KeyChord) -> bool {
+	let (held, released) = key_state(input, chord);
+	held && !released
+		&& input.events.iter().all(|event| match event {
+			Event::ModifiersChanged(modifiers) => keeps(chord, *modifiers),
+			_ => true,
+		})
+}
+
+/// Whether the key or button of `chord` is down, and whether it was released this frame.
+fn key_state(input: &InputState, chord: &KeyChord) -> (bool, bool) {
+	match button_from_name(&chord.key) {
 		Some(button) => (
 			input.pointer.button_down(button),
 			input.pointer.button_released(button),
@@ -752,30 +776,17 @@ pub(crate) fn down(input: &InputState, chord: &KeyChord, holding: bool) -> bool 
 		None => key_name_to_egui(&chord.key).map_or((false, false), |key| {
 			(input.key_down(key), input.key_released(key))
 		}),
-	};
-	if !held {
-		return false;
 	}
-	// Each modifier on its own: on macOS, `modifier_bits` drops Ctrl while Command is down.
+}
+
+/// Whether every modifier `chord` names is down, whatever else is. Each modifier on its own:
+/// on macOS, `modifier_bits` drops Ctrl while Command is down.
+fn keeps(chord: &KeyChord, modifiers: Modifiers) -> bool {
 	let needs = |bit| chord.modifiers & bit != 0;
-	let keeps = |modifiers: Modifiers| {
-		(!needs(model::keybinds::PRIMARY) || modifiers.command)
-			&& (!needs(model::keybinds::CTRL) || modifiers.ctrl)
-			&& (!needs(model::keybinds::SHIFT) || modifiers.shift)
-			&& (!needs(model::keybinds::ALT) || modifiers.alt)
-	};
-	// A release and a new press in one frame start a new hold, which must match exactly. That
-	// goes for the chord's own modifiers too, seen in the frame's modifier changes.
-	let kept = !released
-		&& input.events.iter().all(|event| match event {
-			Event::ModifiersChanged(modifiers) => keeps(*modifiers),
-			_ => true,
-		});
-	if holding && kept {
-		return keeps(input.modifiers);
-	}
-	let wanted = egui_modifiers(chord.modifiers);
-	input.modifiers.matches_logically(wanted) && (wanted.alt || !input.modifiers.alt)
+	(!needs(model::keybinds::PRIMARY) || modifiers.command)
+		&& (!needs(model::keybinds::CTRL) || modifiers.ctrl)
+		&& (!needs(model::keybinds::SHIFT) || modifiers.shift)
+		&& (!needs(model::keybinds::ALT) || modifiers.alt)
 }
 
 fn chord_parts(chord: &KeyChord) -> Vec<String> {
