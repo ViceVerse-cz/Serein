@@ -7297,6 +7297,10 @@ impl MessagingUi {
 					self.profile.hide();
 					self.contact_editor.open(user, true, state)
 				}
+				user_menu::Action::RemoveFriend(user) => {
+					self.friend_removal = Some((state.generation, user));
+					None
+				}
 				user_menu::Action::Moderate { guild, user, kind } => {
 					self.profile.hide();
 					self.moderation.open(guild, user, kind, state);
