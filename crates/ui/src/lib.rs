@@ -694,6 +694,9 @@ pub struct MessagingUi {
 	pub expanded_folders: Vec<u64>,
 	pub voice_ptt_active: bool,
 	pub voice_ptm_active: bool,
+	/// Push-to-talk and push-to-mute chords held in the focused window, with the frame they were
+	/// read in. Kept by chord, so editing the bindings never moves a hold onto another chord.
+	voice_held_chords: [(u64, Vec<model::KeyChord>); 2],
 	pub voice_privacy_code: Option<String>,
 	pub voice_latency: VoiceLatency,
 	/// Latest media activity, capped at 64 IDs (512 bytes) by the voice host.
@@ -937,27 +940,76 @@ impl MessagingUi {
 	}
 
 	/// Returns whether the configured push-to-talk chord is held in the focused window.
-	pub fn push_to_talk_down(&self, ctx: &egui::Context) -> bool {
+	pub fn push_to_talk_down(&mut self, ctx: &egui::Context) -> bool {
 		self.voice_hold_down(ctx, model::KeybindAction::PushToTalk)
 	}
 
 	/// Returns whether the configured push-to-mute chord is held in the focused window.
-	pub fn push_to_mute_down(&self, ctx: &egui::Context) -> bool {
+	pub fn push_to_mute_down(&mut self, ctx: &egui::Context) -> bool {
 		self.voice_hold_down(ctx, model::KeybindAction::PushToMute)
 	}
 
-	/// Text entry suppresses held keys, but a held mouse button is never typing.
-	fn voice_hold_down(&self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
+	/// Text entry suppresses held keys, but a held mouse button is never typing. A chord held
+	/// last frame keeps holding under extra modifiers (Alt+Tab); any other press, including one
+	/// during the release delay, must match its chord exactly. A frame this was not asked in,
+	/// such as one outside a call, may have hidden a release, so it ends every hold. As in the
+	/// global poller, a chord of another active global action on the same key with more
+	/// modifiers wins a fresh press, and one of the other hold action takes a running hold
+	/// over, so Ctrl over a held push-to-mute button hands over to a Ctrl+button push-to-talk.
+	/// A toggle fires only on its own press, which a key already down never gives, so it never
+	/// takes a hold over. Push-to-talk counts only while that mode is on.
+	fn voice_hold_down(&mut self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
+		let slot = usize::from(action == model::KeybindAction::PushToMute);
+		let frame = ctx.cumulative_frame_nr();
+		let (read, mut previous) = std::mem::take(&mut self.voice_held_chords[slot]);
+		if read + 1 < frame {
+			previous.clear();
+		}
 		let wants_keyboard = ctx.egui_wants_keyboard_input();
 		// Raw focus follows the window even when a hidden window runs no UI pass, which would
 		// otherwise keep the last visible frame's key state.
-		ctx.input(|input| {
-			input.raw.focused
-				&& self.keybinds.chords(action).any(|chord| {
+		let held: Vec<model::KeyChord> = ctx.input(|input| {
+			if !input.raw.focused {
+				return Vec::new();
+			}
+			let outranked = |chord: &model::KeyChord, holding: bool| {
+				model::KeybindAction::ALL
+					.into_iter()
+					.filter(|other| {
+						*other != action
+							&& other.is_global()
+							&& (self.voice_push_to_talk
+								|| *other != model::KeybindAction::PushToTalk)
+							&& (!holding
+								|| matches!(
+									other,
+									model::KeybindAction::PushToTalk
+										| model::KeybindAction::PushToMute
+								))
+					})
+					.flat_map(|other| self.keybinds.chords(other))
+					.any(|other| {
+						other.key == chord.key
+							&& other.modifiers.count_ones() > chord.modifiers.count_ones()
+							&& crate::keybinds::down(input, other, false)
+					})
+			};
+			self.keybinds
+				.chords(action)
+				.filter(|chord| {
+					// A release within this frame makes the press fresh for priority as well.
+					let holding =
+						previous.contains(chord) && crate::keybinds::continues(input, chord);
 					(!wants_keyboard || model::keybinds::is_mouse_button(&chord.key))
-						&& crate::keybinds::down(input, chord)
+						&& crate::keybinds::down(input, chord, holding)
+						&& !outranked(chord, holding)
 				})
-		})
+				.cloned()
+				.collect()
+		});
+		let down = !held.is_empty();
+		self.voice_held_chords[slot] = (frame, held);
+		down
 	}
 
 	/// Middle-click pastes the primary selection into text fields instead of autoscrolling.
@@ -8167,6 +8219,119 @@ mod composer_tests {
 			|ui| assert!(view.push_to_talk_down(ui.ctx())),
 		)
 		.drop_without_applying_deltas();
+	}
+
+	#[test]
+	fn only_a_chord_already_held_survives_extra_modifiers() {
+		use egui::Key::{B, C, V};
+		let mut view = MessagingUi::default();
+		view.keybinds.push_to_talk = model::KeyChord::new("V", 0);
+		view.keybinds.custom = [B, C]
+			.map(|key| model::CustomBinding {
+				action: model::KeybindAction::PushToTalk,
+				chord: model::KeyChord::new(key.name(), 0),
+			})
+			.into();
+		let ctx = egui::Context::default();
+		let mute = std::cell::Cell::new(false);
+		let frame = |view: &mut MessagingUi, modifiers, keys: &[(egui::Key, bool)]| {
+			let mut events = vec![egui::Event::ModifiersChanged(modifiers)];
+			events.extend(keys.iter().map(|&(key, pressed)| egui::Event::Key {
+				key,
+				physical_key: None,
+				pressed,
+				repeat: false,
+				modifiers,
+			}));
+			let mut down = false;
+			ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					events,
+					..Default::default()
+				},
+				|ui| {
+					down = view.push_to_talk_down(ui.ctx());
+					mute.set(view.push_to_mute_down(ui.ctx()));
+				},
+			)
+			.drop_without_applying_deltas();
+			down
+		};
+		let (none, alt) = (egui::Modifiers::NONE, egui::Modifiers::ALT);
+		assert!(frame(&mut view, none, &[(V, true)]));
+		// Alt+Tab over the running V hold keeps it.
+		assert!(frame(&mut view, alt, &[]));
+		// B pressed under Alt never matched its own chord, so releasing V ends push-to-talk.
+		assert!(frame(&mut view, alt, &[(B, true)]));
+		assert!(!frame(&mut view, alt, &[(V, false)]));
+		assert!(!frame(&mut view, none, &[(B, false)]));
+		// A fresh Alt+V right after a release, inside the release delay, is not a hold either,
+		// nor is a release and an Alt+V press within one frame.
+		assert!(!frame(&mut view, alt, &[(V, true)]));
+		assert!(frame(&mut view, none, &[(V, false), (V, true)]));
+		assert!(!frame(&mut view, alt, &[(V, false), (V, true)]));
+		assert!(!frame(&mut view, none, &[(V, false)]));
+		// Removing the held B binding does not pass its hold to C, which moves into its place.
+		assert!(frame(&mut view, none, &[(B, true)]));
+		assert!(frame(&mut view, alt, &[(C, true)]));
+		view.keybinds.custom.remove(0);
+		assert!(!frame(&mut view, alt, &[]));
+		// A frame without the check, as outside a call, can hide V's release: Alt+V after it
+		// is a fresh press, not a continuing hold.
+		assert!(!frame(&mut view, none, &[(B, false), (C, false)]));
+		assert!(frame(&mut view, none, &[(V, true)]));
+		ctx.run_ui(
+			egui::RawInput {
+				focused: true,
+				events: vec![egui::Event::Key {
+					key: V,
+					physical_key: None,
+					pressed: false,
+					repeat: false,
+					modifiers: none,
+				}],
+				..Default::default()
+			},
+			|_| {},
+		)
+		.drop_without_applying_deltas();
+		assert!(!frame(&mut view, alt, &[(V, true)]));
+		// Ctrl over a held push-to-mute V hands over to Ctrl+V push-to-talk, as the poller does,
+		// and back once Ctrl is released.
+		view.keybinds.custom.clear();
+		view.keybinds.push_to_mute = model::KeyChord::new("V", 0);
+		view.keybinds.push_to_talk = model::KeyChord::new("V", model::keybinds::CTRL);
+		let ctrl = egui::Modifiers::CTRL;
+		assert!(!frame(&mut view, none, &[(V, false)]));
+		// With push-to-talk mode off nothing checks Ctrl+V, so push-to-mute must not yield.
+		view.voice_push_to_talk = false;
+		assert!(!frame(&mut view, none, &[(V, true)]) && mute.get());
+		frame(&mut view, ctrl, &[]);
+		assert!(mute.get());
+		view.voice_push_to_talk = true;
+		assert!(frame(&mut view, ctrl, &[]) && !mute.get());
+		assert!(!frame(&mut view, none, &[]) && mute.get());
+		// Toggle Mute on Ctrl+V fires only on its own press, so it never ends that hold.
+		view.keybinds.push_to_talk = model::KeyChord::new("", 0);
+		view.keybinds.toggle_mute = model::KeyChord::new("V", model::keybinds::CTRL);
+		frame(&mut view, ctrl, &[]);
+		assert!(mute.get());
+		// A fresh Shift+V bound to Toggle Mute is that toggle, not push-to-talk on V with an
+		// extra Shift.
+		view.keybinds.push_to_mute = model::KeyChord::new("", 0);
+		view.keybinds.push_to_talk = model::KeyChord::new("V", 0);
+		view.keybinds.toggle_mute = model::KeyChord::new("V", model::keybinds::SHIFT);
+		assert!(!frame(&mut view, none, &[(V, false)]));
+		assert!(!frame(&mut view, egui::Modifiers::SHIFT, &[(V, true)]));
+		// So is one that replaces a running V hold within a frame: the release ended that hold.
+		assert!(!frame(&mut view, none, &[(V, false)]));
+		assert!(frame(&mut view, none, &[(V, true)]));
+		assert!(!frame(
+			&mut view,
+			egui::Modifiers::SHIFT,
+			&[(V, false), (V, true)]
+		));
 	}
 
 	#[test]

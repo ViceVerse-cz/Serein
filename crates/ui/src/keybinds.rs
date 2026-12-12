@@ -741,14 +741,53 @@ fn consume_button(
 	matched
 }
 
-pub(crate) fn down(input: &InputState, chord: &KeyChord) -> bool {
-	let held = match button_from_name(&chord.key) {
-		Some(button) => input.pointer.button_down(button),
-		None => key_name_to_egui(&chord.key).is_some_and(|key| input.key_down(key)),
-	};
-	// Extra Alt never matches, as in `pressed`.
+/// Whether `chord` is held. A hold starts like `pressed`, where extra Alt never matches. Once
+/// `holding`, extra modifiers no longer end it: Alt+Tab, Shift or Ctrl pressed over a
+/// push-to-talk key keep transmitting until the key or one of its own modifiers is released.
+pub(crate) fn down(input: &InputState, chord: &KeyChord, holding: bool) -> bool {
+	if holding && continues(input, chord) {
+		return keeps(chord, input.modifiers);
+	}
+	if !key_state(input, chord).0 {
+		return false;
+	}
 	let wanted = egui_modifiers(chord.modifiers);
-	held && input.modifiers.matches_logically(wanted) && (wanted.alt || !input.modifiers.alt)
+	input.modifiers.matches_logically(wanted) && (wanted.alt || !input.modifiers.alt)
+}
+
+/// Whether a hold of `chord` from the last frame may go on into this one. A release and a new
+/// press in one frame start a new hold, which must match exactly. That goes for the chord's
+/// own modifiers too, seen in the frame's modifier changes.
+pub(crate) fn continues(input: &InputState, chord: &KeyChord) -> bool {
+	let (held, released) = key_state(input, chord);
+	held && !released
+		&& input.events.iter().all(|event| match event {
+			Event::ModifiersChanged(modifiers) => keeps(chord, *modifiers),
+			_ => true,
+		})
+}
+
+/// Whether the key or button of `chord` is down, and whether it was released this frame.
+fn key_state(input: &InputState, chord: &KeyChord) -> (bool, bool) {
+	match button_from_name(&chord.key) {
+		Some(button) => (
+			input.pointer.button_down(button),
+			input.pointer.button_released(button),
+		),
+		None => key_name_to_egui(&chord.key).map_or((false, false), |key| {
+			(input.key_down(key), input.key_released(key))
+		}),
+	}
+}
+
+/// Whether every modifier `chord` names is down, whatever else is. Each modifier on its own:
+/// on macOS, `modifier_bits` drops Ctrl while Command is down.
+fn keeps(chord: &KeyChord, modifiers: Modifiers) -> bool {
+	let needs = |bit| chord.modifiers & bit != 0;
+	(!needs(model::keybinds::PRIMARY) || modifiers.command)
+		&& (!needs(model::keybinds::CTRL) || modifiers.ctrl)
+		&& (!needs(model::keybinds::SHIFT) || modifiers.shift)
+		&& (!needs(model::keybinds::ALT) || modifiers.alt)
 }
 
 fn chord_parts(chord: &KeyChord) -> Vec<String> {
@@ -1109,6 +1148,82 @@ mod tests {
 	use super::*;
 
 	#[test]
+	fn a_voice_hold_survives_extra_modifiers_but_needs_its_own() {
+		let ctx = egui::Context::default();
+		let key = |key, pressed, modifiers| Event::Key {
+			key,
+			physical_key: None,
+			pressed,
+			repeat: false,
+			modifiers,
+		};
+		// Returns `down` for `chord` this frame, fresh and while already holding.
+		let frame = |chord: &KeyChord, modifiers: Modifiers, events: Vec<Event>| {
+			let mut held = (false, false);
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					events: [vec![Event::ModifiersChanged(modifiers)], events].concat(),
+					..Default::default()
+				},
+				|ui| ui.input(|input| held = (down(input, chord, false), down(input, chord, true))),
+			);
+			output.textures_delta.clear();
+			held
+		};
+		let v = KeyChord::new("V", 0);
+		assert_eq!(
+			frame(
+				&v,
+				Modifiers::NONE,
+				vec![key(Key::V, true, Modifiers::NONE)]
+			),
+			(true, true)
+		);
+		// Alt goes down for Alt+Tab: a fresh Alt+V is not push-to-talk, a running hold continues.
+		assert_eq!(frame(&v, Modifiers::ALT, vec![]), (false, true));
+		assert_eq!(
+			frame(&v, Modifiers::ALT, vec![key(Key::V, false, Modifiers::ALT)]),
+			(false, false)
+		);
+		// A chord's own modifier still ends the hold when released.
+		let ctrl_b = KeyChord::new("B", model::keybinds::PRIMARY);
+		frame(
+			&ctrl_b,
+			Modifiers::COMMAND,
+			vec![key(Key::B, true, Modifiers::COMMAND)],
+		);
+		// Command pressed over a held Ctrl+B leaves Ctrl down, so the hold continues.
+		let ctrl_cmd = Modifiers {
+			ctrl: true,
+			mac_cmd: true,
+			command: true,
+			..Modifiers::NONE
+		};
+		let ctrl = KeyChord::new("B", model::keybinds::CTRL);
+		frame(
+			&ctrl,
+			Modifiers::CTRL,
+			vec![key(Key::B, true, Modifiers::CTRL)],
+		);
+		assert!(frame(&ctrl, ctrl_cmd, vec![]).1);
+		// Command released and pressed again within one frame ends that hold too, so the
+		// Command+Alt+B left at the end of the frame is a fresh press, not Command+B.
+		let command_alt = Modifiers::COMMAND | Modifiers::ALT;
+		assert_eq!(
+			frame(
+				&ctrl_b,
+				command_alt,
+				vec![
+					Event::ModifiersChanged(Modifiers::ALT),
+					Event::ModifiersChanged(command_alt)
+				]
+			),
+			(false, false)
+		);
+		assert_eq!(frame(&ctrl_b, Modifiers::NONE, vec![]), (false, false));
+	}
+
+	#[test]
 	fn default_push_to_talk_does_not_consume_typing() {
 		let bindings = Keybinds::default();
 		assert!(bindings.is_valid());
@@ -1135,7 +1250,7 @@ mod tests {
 			},
 			|ui| {
 				down_without_consuming = ui.input(|input| {
-					down(input, bindings.chord(KeybindAction::PushToTalk))
+					down(input, bindings.chord(KeybindAction::PushToTalk), false)
 						&& input.events.iter().any(|event| {
 							matches!(
 								event,
@@ -1275,7 +1390,10 @@ mod tests {
 				events: vec![press(egui::PointerButton::Extra1)],
 				..Default::default()
 			},
-			|ui| held = ui.input(|input| down(input, bindings.chord(KeybindAction::PushToTalk))),
+			|ui| {
+				held =
+					ui.input(|input| down(input, bindings.chord(KeybindAction::PushToTalk), false))
+			},
 		);
 		output.textures_delta.clear();
 		assert!(held);
@@ -1298,7 +1416,7 @@ mod tests {
 			|ui| {
 				pressed_unassigned = ui.input_mut(|input| {
 					pressed(input, bindings.chord(KeybindAction::PushToMute))
-						|| down(input, bindings.chord(KeybindAction::PushToMute))
+						|| down(input, bindings.chord(KeybindAction::PushToMute), false)
 				});
 			},
 		);
