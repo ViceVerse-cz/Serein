@@ -44,6 +44,9 @@ impl fmt::Debug for Secret {
 pub struct VoiceConnection {
 	pub channel: Id,
 	pub guild: Option<Id>,
+	/// Guild Stage channels allow transport-only encryption when Discord negotiates
+	/// `dave_protocol_version: 0`; non-Stage calls still require DAVE v1.
+	pub stage: bool,
 	pub user: Id,
 	/// Expected peer for a one-to-one DM; groups use the authenticated voice roster.
 	pub peer: Option<Id>,

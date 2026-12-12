@@ -83,7 +83,8 @@ pub enum Status {
 	Securing,
 	WaitingForPeer,
 	Ready {
-		privacy_code: String,
+		/// `None` when a guild Stage channel uses transport encryption without DAVE E2EE.
+		privacy_code: Option<String>,
 	},
 	RemoteAudio,
 	/// Round trip on the call's signaling socket. Cleared when the socket is replaced.

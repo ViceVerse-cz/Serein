@@ -76,6 +76,21 @@ fn negotiated_phase(confirmed: bool, phase: Phase) -> Phase {
 		phase
 	}
 }
+fn device_open_phase(media_ready: bool, waiting_for_peer: bool) -> Phase {
+	if media_ready && !waiting_for_peer {
+		Phase::OpeningAudio
+	} else {
+		Phase::Waiting
+	}
+}
+fn media_connected(
+	confirmed: bool,
+	devices_ready: bool,
+	media_ready: bool,
+	waiting_for_peer: bool,
+) -> bool {
+	confirmed && devices_ready && media_ready && !waiting_for_peer
+}
 
 fn end_negotiation(channel: Id, request: u64, established: bool) -> voice::Command {
 	if established {
@@ -180,7 +195,7 @@ enum Notice {
 	CameraAvailable(bool),
 	WaitingForPeer,
 	Progress(Phase),
-	MediaReady(String),
+	MediaReady(Option<String>),
 	DeviceReady,
 	RemoteAudio,
 }
@@ -190,6 +205,7 @@ struct Live {
 	request: u64,
 	user: Id,
 	peer: Option<Id>,
+	stage: bool,
 	ring_pending: bool,
 	cues: CallCues,
 	session: Zeroizing<String>,
@@ -644,6 +660,7 @@ impl Voice {
 			request,
 		} = event
 		{
+			let mut restart_for_security_boundary = false;
 			if let Some(live) = self.live.as_mut().filter(|live| {
 				(live.generation, live.channel, live.request) == (state.generation, *from, *request)
 			}) {
@@ -653,6 +670,8 @@ impl Voice {
 				if let Some(negotiation) = &mut live.negotiation {
 					negotiation.channel = *channel;
 				}
+				let destination_stage = live.peer.is_none() && state.is_stage_channel(*channel);
+				restart_for_security_boundary = live.stage != destination_stage;
 			} else if let Some(pending) = self.pending.as_mut().filter(|pending| {
 				(pending.generation, pending.channel, pending.request)
 					== (state.generation, *from, *request)
@@ -664,6 +683,9 @@ impl Voice {
 				pending.negotiation_revision = None;
 				pending.failed_candidate = false;
 				pending.started = Instant::now();
+			}
+			if restart_for_security_boundary && !self.follow_move(state) {
+				self.stop();
 			}
 			return None;
 		}
@@ -1218,6 +1240,7 @@ impl Voice {
 		// Remote camera textures exist only for live media and are always dropped together
 		// with the ids the view borrows, so no tile can draw a freed texture.
 		if expected.is_none() || self.live.is_none() {
+			ui.voice_privacy_code = None;
 			ui.voice_remote_video.clear();
 			self.remote_textures.clear();
 		}
@@ -1243,6 +1266,7 @@ impl Voice {
 			}
 			let command = current.map(|(_, channel, request)| self.end_control(channel, request));
 			self.stop();
+			ui.voice_privacy_code = None;
 			ui.voice_remote_video.clear();
 			self.remote_textures.clear();
 			// Permission/removal failures must leave the service too; never target a new account.
@@ -1297,15 +1321,8 @@ impl Voice {
 					&& p.server.is_some()
 			}) {
 			let pending = self.pending.take().expect("pending negotiation");
-			let listen_only = permission_mutes_microphone(
-				state,
-				pending.channel,
-				ui.voice_push_to_talk,
-				ui.voice_ptt_active,
-			) || ui.voice_ptm_active;
-			let input_enabled = state.can_speak(pending.channel);
 			let waited = pending.started.elapsed().as_millis() as u64;
-			match self.start_media(runtime, pending, ui, ctx, listen_only, input_enabled) {
+			match self.start_media(runtime, state, pending, ui, ctx) {
 				Ok(()) => note(Level::Info, "media started", &[("wait_ms", waited.into())]),
 				// Initial unconfirmed candidates can belong to another device. Only a rejoin
 				// owns a previously established call that this device must explicitly leave.
@@ -1413,9 +1430,32 @@ impl Voice {
 						});
 					}
 					Notice::MediaReady(code) => {
-						note(Level::Info, "encrypted media ready", &[]);
+						if code.is_none()
+							&& !(live.stage
+								&& live.peer.is_none()
+								&& state.is_stage_channel(live.channel))
+						{
+							let _ = live
+								.failure
+								.set("Required DAVE version 1 encryption was not negotiated");
+							live.waiting_for_peer = false;
+							live.media_ready = false;
+							ui.voice_privacy_code = None;
+							live.audio.set_ready(false);
+							live.device_deadline = None;
+							break;
+						}
+						note(
+							Level::Info,
+							if code.is_some() {
+								"encrypted media ready"
+							} else {
+								"transport-encrypted media ready"
+							},
+							&[],
+						);
 						live.waiting_for_peer = false;
-						ui.voice_privacy_code = Some(code);
+						ui.voice_privacy_code = code;
 						live.media_ready = true;
 						live.audio.set_ready(negotiated_media(
 							live.negotiation.is_none(),
@@ -1463,11 +1503,7 @@ impl Voice {
 						state.apply_voice(voice::Event::Progress {
 							channel: live.channel,
 							request: live.request,
-							phase: if ui.voice_privacy_code.is_some() {
-								Phase::OpeningAudio
-							} else {
-								Phase::Waiting
-							},
+							phase: device_open_phase(live.media_ready, live.waiting_for_peer),
 						});
 						ctx.request_repaint_after(remaining);
 					}
@@ -1475,7 +1511,13 @@ impl Voice {
 					Err(error) => failure = Some(error),
 				}
 			}
-			if failure.is_none() && devices_ready && ui.voice_privacy_code.is_some() {
+			if failure.is_none()
+				&& media_connected(
+					live.negotiation.is_none(),
+					devices_ready,
+					live.media_ready,
+					live.waiting_for_peer,
+				) {
 				state.apply_voice(voice::Event::Progress {
 					channel: live.channel,
 					request: live.request,
@@ -1691,6 +1733,7 @@ impl Voice {
 			request: live.request,
 			user: live.user,
 			peer: live.peer,
+			stage: live.stage && live.peer.is_none() && state.is_stage_channel(live.channel),
 			session: live.session.as_str(),
 			identity: live.identity.clone(),
 		});
@@ -2105,12 +2148,21 @@ impl Voice {
 	fn start_media(
 		&mut self,
 		runtime: &Runtime,
+		state: &State,
 		pending: Pending,
 		ui: &ui::MessagingUi,
 		ctx: &egui::Context,
-		listen_only: bool,
-		input_enabled: bool,
 	) -> Result<(), &'static str> {
+		let listen_only = permission_mutes_microphone(
+			state,
+			pending.channel,
+			ui.voice_push_to_talk,
+			ui.voice_ptt_active,
+		) || ui.voice_ptm_active;
+		let input_enabled = state.can_speak(pending.channel);
+		let stage = pending.guild.is_some()
+			&& pending.peer.is_none()
+			&& state.is_stage_channel(pending.channel);
 		let (capture_send, capture) = mpsc::sync_channel(8);
 		// A few pictures of slack: every predicted picture lost here costs a keyframe.
 		let (camera_frames, camera_receive) =
@@ -2201,6 +2253,7 @@ impl Voice {
 			user: pending.user,
 			peer: pending.peer,
 			guild: pending.guild,
+			stage,
 			session,
 			token,
 			endpoint,
@@ -2208,6 +2261,7 @@ impl Voice {
 		let identity = discord_voice::Identity::generate();
 		let media_identity = identity.clone();
 		let transport_failure = failure.clone();
+		let status_failure = failure.clone();
 		let wake = ctx.clone();
 		let task = runtime.spawn(async move {
 			let status = send.clone();
@@ -2233,7 +2287,12 @@ impl Voice {
 						Status::Securing => Notice::Progress(Phase::Securing),
 						Status::WaitingForPeer => Notice::WaitingForPeer,
 						Status::Ready { privacy_code } => {
-							if privacy_code.len() > 256 {
+							if !stage && privacy_code.is_none() {
+								let _ = status_failure
+									.set("Required DAVE version 1 encryption was not negotiated");
+								return Err(());
+							}
+							if privacy_code.as_deref().is_some_and(|code| code.len() > 256) {
 								return Err(());
 							}
 							Notice::MediaReady(privacy_code)
@@ -2272,6 +2331,7 @@ impl Voice {
 			request: pending.request,
 			user: pending.user,
 			peer: pending.peer,
+			stage,
 			session: session_copy,
 			negotiation_revision,
 			media_ready: false,
@@ -2307,12 +2367,16 @@ impl Drop for Voice {
 	}
 }
 
-// A peer joining/leaving rekeys media without revoking the local camera gesture.
+// A peer joining/leaving rekeys media without revoking the local camera gesture;
+// an in-place Stage transport-only resume re-enters ConnectingTransport without a rejoin.
 pub(crate) fn camera_preview_allowed(state: &State) -> bool {
 	state.voice.active.as_ref().is_some_and(|call| {
 		(matches!(call.phase, Phase::Connected | Phase::Waiting)
 			|| (call.connected_at.is_some()
-				&& matches!(call.phase, Phase::Securing | Phase::OpeningAudio)))
+				&& (matches!(call.phase, Phase::Securing | Phase::OpeningAudio)
+					|| (call.phase == Phase::ConnectingTransport
+						&& call.reconnecting.is_none()
+						&& state.is_stage_channel(call.channel)))))
 			&& state.has_camera_access(call.channel)
 	})
 }
@@ -2906,6 +2970,7 @@ mod tests {
 			request,
 			user: own,
 			peer: None,
+			stage: false,
 			ring_pending: false,
 			cues: CallCues::default(),
 			session: Zeroizing::new("synthetic-session".into()),
@@ -3525,6 +3590,7 @@ mod tests {
 			request,
 			user: pending.user,
 			peer: pending.peer,
+			stage: false,
 			ring_pending: false,
 			cues: CallCues::default(),
 			session: Zeroizing::new("synthetic-session".into()),
@@ -3606,6 +3672,7 @@ mod tests {
 			request,
 			user: pending.user,
 			peer: pending.peer,
+			stage: false,
 			ring_pending: false,
 			cues: CallCues::default(),
 			session: Zeroizing::new("synthetic-session".into()),
@@ -4099,5 +4166,189 @@ mod tests {
 			cues.poll_with_policy(true, true, Id(1), &[owner], true),
 			None
 		);
+	}
+
+	#[test]
+	fn stage_transport_only_media_ready_hides_privacy_code_and_reaches_connected_phase() {
+		let runtime = Runtime::new().unwrap();
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		state.gateway_connected = true;
+		state.channels.push(model::Channel {
+			user_limit: None,
+			bitrate: None,
+			slowmode: 0,
+			id: Id(38),
+			guild: Some(Id(10)),
+			kind: 13,
+			name: "town-hall".into(),
+			last_message: None,
+			parent_id: None,
+			position: 2,
+			recipients: vec![],
+			icon: None,
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+		});
+		state.invalidate_navigation();
+		state
+			.permissions
+			.replace(test_support::permission_snapshot(&state))
+			.unwrap();
+		let mut role = state.permissions.guilds[&Id(10)].roles.as_ref().unwrap()[0].clone();
+		role.bits |= model::permissions::STREAM;
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: Event::Permissions(client_core::permissions::Event::Role {
+				guild: Id(10),
+				role,
+			}),
+		});
+		assert!(state.is_stage_channel(Id(38)));
+		assert!(!state.is_stage_channel(Id(25)));
+		state.start_call(Id(38), false).unwrap();
+		let request = state.voice.active.as_ref().unwrap().request;
+		let mut manager = Voice::default();
+		manager.begin(&state, false).unwrap();
+		let pending = manager.pending.take().unwrap();
+		let (notice_tx, events) = mpsc::sync_channel(8);
+		let mut live = established_live(&runtime, pending, request);
+		live.stage = true;
+		manager.begin(&state, false).unwrap();
+		live.negotiation = manager.pending.take();
+		live.media_ready = false;
+		live.waiting_for_peer = true;
+		live.events = events;
+		manager.live = Some(live);
+		let mut ui = ui::MessagingUi::default();
+		ui.voice_privacy_code = Some("stale-code".into());
+		let ctx = egui::Context::default();
+		notice_tx.send(Notice::MediaReady(None)).unwrap();
+		assert!(manager.poll(&runtime, &mut state, &mut ui, &ctx).is_none());
+		let live = manager.live.as_ref().unwrap();
+		assert!(live.media_ready);
+		assert!(!live.waiting_for_peer);
+		assert_eq!(ui.voice_privacy_code, None);
+		assert!(
+			!live
+				.audio
+				.gate
+				.ready
+				.load(std::sync::atomic::Ordering::Acquire)
+		);
+		assert_eq!(
+			device_open_phase(live.media_ready, live.waiting_for_peer),
+			Phase::OpeningAudio
+		);
+		assert!(media_connected(
+			true,
+			true,
+			live.media_ready,
+			live.waiting_for_peer
+		));
+		assert!(!media_connected(
+			false,
+			true,
+			live.media_ready,
+			live.waiting_for_peer
+		));
+		assert!(!media_connected(
+			true,
+			false,
+			live.media_ready,
+			live.waiting_for_peer
+		));
+		assert_eq!(device_open_phase(true, true), Phase::Waiting);
+		assert!(!media_connected(true, true, true, true));
+
+		// Moving from a Stage channel to a regular guild voice channel must retire the
+		// stage-permitted transport immediately and clear any cached privacy code.
+		ui.voice_privacy_code = Some("stale-code".into());
+		let mut moved = Event::Voice(voice::Event::Moved {
+			from: Id(38),
+			channel: Id(25),
+			request,
+		});
+		assert!(manager.observe(&state, &mut moved).is_none());
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: moved,
+		});
+		assert!(manager.live.is_none());
+		assert_eq!(manager.pending.as_ref().map(|p| p.channel), Some(Id(25)));
+		assert!(manager.poll(&runtime, &mut state, &mut ui, &ctx).is_none());
+		assert_eq!(ui.voice_privacy_code, None);
+
+		// Moving from a regular guild voice channel into a Stage channel also restarts
+		// media across the security boundary and clears any prior privacy code.
+		let pending = manager.pending.take().unwrap();
+		let mut regular_live = established_live(&runtime, pending, request);
+		regular_live.stage = false;
+		manager.live = Some(regular_live);
+		ui.voice_privacy_code = Some("dave-code".into());
+		let mut moved_to_stage = Event::Voice(voice::Event::Moved {
+			from: Id(25),
+			channel: Id(38),
+			request,
+		});
+		assert!(manager.observe(&state, &mut moved_to_stage).is_none());
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: moved_to_stage,
+		});
+		assert!(manager.live.is_none());
+		assert_eq!(manager.pending.as_ref().map(|p| p.channel), Some(Id(38)));
+		assert!(manager.poll(&runtime, &mut state, &mut ui, &ctx).is_none());
+		assert_eq!(ui.voice_privacy_code, None);
+
+		// Camera preview stays allowed for a Stage speaker during an in-place Stage
+		// transport-only resume (ConnectingTransport with connected_at and no active
+		// rejoin), while remaining blocked for suppressed audience, initial connect,
+		// active rejoin, and non-Stage transport connect.
+		{
+			let active = state.voice.active.as_mut().unwrap();
+			active.channel = Id(38);
+			active.phase = Phase::ConnectingTransport;
+			active.connected_at = Some(Instant::now());
+			active.reconnecting = None;
+			active.suppressed = true;
+		}
+		assert!(!camera_preview_allowed(&state));
+		state.voice.active.as_mut().unwrap().suppressed = false;
+		assert!(camera_preview_allowed(&state));
+		state.voice.active.as_mut().unwrap().connected_at = None;
+		assert!(!camera_preview_allowed(&state));
+		{
+			let active = state.voice.active.as_mut().unwrap();
+			active.connected_at = Some(Instant::now());
+			active.reconnecting = Some((1, "Reconnecting"));
+		}
+		assert!(!camera_preview_allowed(&state));
+		{
+			let active = state.voice.active.as_mut().unwrap();
+			active.reconnecting = None;
+			active.channel = Id(25);
+		}
+		assert!(!camera_preview_allowed(&state));
+		manager.pending.as_mut().unwrap().channel = Id(25);
+
+		// A non-Stage call must fail closed if transport-only readiness ever arrives.
+		let pending = manager.pending.take().unwrap();
+		let (notice_tx, events) = mpsc::sync_channel(8);
+		let mut live = established_live(&runtime, pending, request);
+		live.stage = false;
+		live.media_ready = false;
+		live.events = events;
+		manager.live = Some(live);
+		notice_tx.send(Notice::MediaReady(None)).unwrap();
+		let _ = manager.poll(&runtime, &mut state, &mut ui, &ctx);
+		assert_eq!(
+			state.voice.active.as_ref().and_then(|c| c.error),
+			Some("Required DAVE version 1 encryption was not negotiated")
+		);
+		assert!(manager.live.is_none());
+		assert_eq!(ui.voice_privacy_code, None);
+		manager.stop();
 	}
 }

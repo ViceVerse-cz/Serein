@@ -426,7 +426,7 @@ impl Dave {
 		for user in users {
 			if !next.contains(user) {
 				if next.len() == MAX_PARTICIPANTS {
-					return Err("Voice channel exceeds the 64 participant limit");
+					return Err(client_core::voice::CALL_FULL);
 				}
 				next.push(*user);
 			}
