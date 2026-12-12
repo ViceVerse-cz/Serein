@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 heures
 account-menu-label-don-t-clear = Ne pas effacer
 # Context: label
 account-menu-label-today = Aujourd'hui
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Ne pas déranger est terminé
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Pendant 1 heure
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Pendant 15 minutes
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Pendant 24 heures
+# Context: presence_menu
+account-menu-presence-duration-3-days = Pendant 3 jours
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Pendant 8 heures
+# Context: presence_menu
+account-menu-presence-duration-forever = Pour toujours
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Vous apparaîtrez hors ligne
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Vous ne recevrez pas de notifications sur le bureau
+# Context: presence_menu
+account-menu-presence-until = Jusqu'à { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Jusqu'à demain à { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Jusqu'au { $date } à { $time }
 # Context: account_status_row
 account-menu-status-invisible = Invisible
 

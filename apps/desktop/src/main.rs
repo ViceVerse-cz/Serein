@@ -3638,22 +3638,13 @@ impl Desktop {
 			..self.messaging.own_presence.clone()
 		}
 	}
-	fn adopt_remote_presence(&mut self, apply: bool) {
-		let Some(connection) = &mut self.connection else {
-			return;
-		};
+	/// The status another device set since the last call, if any. Taking it marks it seen.
+	fn take_remote_presence(&mut self) -> Option<model::OwnPresence> {
+		let connection = self.connection.as_mut()?;
 		if !connection.account_presence.has_changed().unwrap_or(false) {
-			return;
+			return None;
 		}
-		let remote = connection.account_presence.borrow_and_update().clone();
-		let Some(remote) = remote else {
-			return;
-		};
-		if !apply {
-			return;
-		}
-		self.messaging.adopt_account_presence(remote);
-		self.presence_authoritative = true;
+		connection.account_presence.borrow_and_update().clone()
 	}
 	/// egui resolves System through `fallback_theme` when winit reports no system theme, as on
 	/// Wayland and X11. A reported system theme still takes precedence on Windows and macOS.
@@ -3695,10 +3686,14 @@ impl Desktop {
 		}
 	}
 	fn sync_own_presence(&mut self, ctx: &egui::Context) {
-		self.expire_own_status(ctx);
-		let changed = std::mem::take(&mut self.messaging.own_presence_changed);
-		self.adopt_remote_presence(!changed);
-		if changed {
+		let now = std::time::SystemTime::now()
+			.duration_since(std::time::UNIX_EPOCH)
+			.unwrap_or_default()
+			.as_millis()
+			.min(u128::from(u64::MAX)) as u64;
+		let remote = self.take_remote_presence();
+		let (changed, adopted) = reconcile_own_presence(ctx, &mut self.messaging, remote, now);
+		if changed || adopted {
 			self.presence_authoritative = true;
 		}
 		let published = self.presence_snapshot();
@@ -3728,35 +3723,6 @@ impl Desktop {
 		if changed || previous_status != self.messaging.own_presence_status {
 			ctx.request_repaint();
 		}
-	}
-	/// A status with a "Clear after" deadline clears itself, then republishes like any edit.
-	fn expire_own_status(&mut self, ctx: &egui::Context) {
-		let Some(expires) = self.messaging.own_presence_expires else {
-			return;
-		};
-		if self.messaging.own_presence.custom_status.is_empty() {
-			self.messaging.own_presence_expires = None;
-			return;
-		}
-		let now = std::time::SystemTime::now()
-			.duration_since(std::time::UNIX_EPOCH)
-			.unwrap_or_default()
-			.as_millis()
-			.min(u128::from(u64::MAX)) as u64;
-		if now < expires {
-			// Wake once at the deadline; egui otherwise sleeps through it on an idle window.
-			ctx.request_repaint_after(std::time::Duration::from_millis(
-				(expires - now).min(60_000),
-			));
-			return;
-		}
-		self.messaging.own_presence_expires = None;
-		self.messaging.own_presence.expires_at_ms = None;
-		self.messaging.own_presence.custom_status.clear();
-		self.messaging.own_presence_changed = true;
-		self.messaging
-			.toasts
-			.push(ui::design::Level::Info, "Custom status cleared");
 	}
 	/// Refreshes the local game activity and sharing state, queuing a cache save when the preference
 	/// changes. Demo mode substitutes a fixed preview activity; repaints only when visible state changes.
@@ -6827,6 +6793,9 @@ impl eframe::App for Desktop {
 		);
 		self.messaging.sync_reading_zoom(ctx);
 		self.poll(ctx);
+		// Here too, not only in `ui`: a timed status must end while the window is minimized or
+		// hidden, when eframe runs only `logic`.
+		self.sync_own_presence(ctx);
 		if !self.fixture_only {
 			self.spelling.sync(&mut self.messaging);
 		}
@@ -8370,6 +8339,71 @@ impl eframe::App for Desktop {
 	}
 }
 
+/// Applies `remote`, a status set on another device, unless the owner edited theirs since the last
+/// call, then ends any timer that is due. Returns whether to publish, and whether `remote` was
+/// adopted. An expiry is not an edit: it runs on the adopted status, so an old local deadline
+/// never publishes over a newer choice from another device.
+fn reconcile_own_presence(
+	ctx: &egui::Context,
+	messaging: &mut ui::MessagingUi,
+	remote: Option<model::OwnPresence>,
+	now: u64,
+) -> (bool, bool) {
+	let edited = std::mem::take(&mut messaging.own_presence_changed);
+	let adopted = !edited && remote.is_some();
+	if let Some(remote) = remote.filter(|_| adopted) {
+		messaging.adopt_account_presence(remote);
+	}
+	expire_timed_presence(ctx, messaging, now);
+	let expired = std::mem::take(&mut messaging.own_presence_changed);
+	(edited || expired, adopted)
+}
+
+/// Ends the custom status and the timed Do Not Disturb once their deadlines pass, or schedules a
+/// wake-up for the nearest one. A status with a "Clear after" deadline clears itself, then
+/// republishes like any edit; a timed Do Not Disturb returns to Online the same way. Takes `now`
+/// so tests can pick the time.
+fn expire_timed_presence(ctx: &egui::Context, messaging: &mut ui::MessagingUi, now: u64) {
+	if let Some(expires) = messaging.own_presence.status_expires_at_ms {
+		if now < expires {
+			ctx.request_repaint_after(std::time::Duration::from_millis(
+				(expires - now).min(60_000),
+			));
+		} else {
+			messaging.own_presence_changed = true;
+			if messaging.own_presence.expire_status(now)
+				== Some(model::PresenceStatus::DoNotDisturb)
+			{
+				messaging.toasts.push(
+					ui::design::Level::Info,
+					ui::i18n::translate("account-menu-presence-dnd-ended"),
+				);
+			}
+		}
+	}
+	let Some(expires) = messaging.own_presence_expires else {
+		return;
+	};
+	if messaging.own_presence.custom_status.is_empty() {
+		messaging.own_presence_expires = None;
+		return;
+	}
+	if now < expires {
+		// Wake once at the deadline; egui otherwise sleeps through it on an idle window.
+		ctx.request_repaint_after(std::time::Duration::from_millis(
+			(expires - now).min(60_000),
+		));
+		return;
+	}
+	messaging.own_presence_expires = None;
+	messaging.own_presence.expires_at_ms = None;
+	messaging.own_presence.custom_status.clear();
+	messaging.own_presence_changed = true;
+	messaging
+		.toasts
+		.push(ui::design::Level::Info, "Custom status cleared");
+}
+
 /// Holds logins saved where no OS keyring exists, inside the private local data directory.
 fn plaintext_login_dir() -> Option<std::path::PathBuf> {
 	local_store::data_dir()
@@ -8842,5 +8876,45 @@ mod tests {
 				ids: vec![model::Id(1000)]
 			}
 		));
+	}
+	/// The expiry runs through the plain egui logic pass, with no window painting.
+	#[test]
+	fn timed_do_not_disturb_ends_once_and_publishes_once() {
+		let ctx = egui::Context::default();
+		let mut messaging = ui::MessagingUi::default();
+		let timed_dnd = |messaging: &mut ui::MessagingUi, expires| {
+			messaging.own_presence.status = model::PresenceStatus::DoNotDisturb;
+			messaging.own_presence.status_expires_at_ms = Some(expires);
+		};
+		timed_dnd(&mut messaging, 1_000);
+		let sync = |messaging: &mut ui::MessagingUi, remote, now| {
+			let mut result = (false, false);
+			let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+				result = reconcile_own_presence(ctx, messaging, remote, now);
+			});
+			result
+		};
+		assert_eq!(sync(&mut messaging, None, 999), (false, false));
+		assert_eq!(
+			messaging.own_presence.status,
+			model::PresenceStatus::DoNotDisturb
+		);
+		assert_eq!(sync(&mut messaging, None, 1_000), (true, false));
+		assert_eq!(messaging.own_presence.status, model::PresenceStatus::Online);
+		assert_eq!(messaging.own_presence.status_expires_at_ms, None);
+		assert_eq!(sync(&mut messaging, None, 1_001), (false, false));
+
+		// Invisible chosen on another device arrives just as the old deadline passes. It is newer
+		// than the deadline, so it stays and nothing is published over it.
+		timed_dnd(&mut messaging, 2_000);
+		let invisible = model::OwnPresence {
+			status: model::PresenceStatus::Invisible,
+			..model::OwnPresence::default()
+		};
+		assert_eq!(sync(&mut messaging, Some(invisible), 2_000), (false, true));
+		assert_eq!(
+			messaging.own_presence.status,
+			model::PresenceStatus::Invisible
+		);
 	}
 }

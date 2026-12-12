@@ -2211,8 +2211,9 @@ normal-user creation/leaving, service challenges and restricted guilds remain un
 
 The account card now opens a compact status submenu with Online, Idle, Do Not Disturb
 and Invisible, including the latter two explanations. Custom text opens its own bounded
-editor with Apply/Clear. This reuses session presence publication; no automatic expiry,
-emoji picker, account switching or public-profile editing is claimed.
+editor with Apply/Clear. This reuses session presence publication; no emoji picker,
+account switching or public-profile editing is claimed. Timed Do Not Disturb is
+described under Session presence publication.
 
 The popout itself was restyled to match Discord's account panel: a 64-point banner with
 a ring-punched 72-point avatar, a sunken card holding display name, handle, pronouns and
@@ -2296,6 +2297,19 @@ documents the status values and type-4 custom activity shape. The 128-character 
 cross-client interactions and public visibility remain unverified. The menu says
 public visibility is unconfirmed; an outbound socket write is not confirmation.
 Synthetic tests exercise UI actions, bounds, coalescing, clearing and reconnect.
+
+Timed Do Not Disturb: hovering Do Not Disturb offers 15 minutes, 1 hour, 8 hours,
+24 hours, 3 days or Forever. Serein writes and reads the deadline as
+`status_expires_at_ms` (field 4, fixed64) of the same unofficial `settings-proto/1`
+status settings (schema: discord-userdoccers/discord-protos). Label: unofficial,
+live-unverified. The settings store only the deadline, not a previous status, so when
+the time is up Serein sets the status back to Online itself, but only while it is
+running; if it is closed, the deadline stays in the settings and the status is
+reverted the next time Serein runs. Choosing any other status clears the deadline. Another
+device that changes the status is adopted through the same settings read. Whether
+Discord enforces or rewrites the deadline on its side has not been checked against a
+live account. Synthetic tests cover the wire field (write, replace, drop, duplicate and
+zero), the menu choice and the expiry.
 
 ### Inline attachment video (September 12, 2026)
 

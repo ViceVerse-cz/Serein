@@ -253,10 +253,30 @@ account-menu-label-4-hours = 4 часа
 account-menu-label-don-t-clear = Не очищать
 # Context: label
 account-menu-label-today = Сегодня
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Режим «Не беспокоить» закончился
+# Context: presence_menu
+account-menu-presence-duration-1-hour = На 1 час
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = На 15 минут
+# Context: presence_menu
+account-menu-presence-duration-24-hours = На 24 часа
+# Context: presence_menu
+account-menu-presence-duration-3-days = На 3 дня
+# Context: presence_menu
+account-menu-presence-duration-8-hours = На 8 часов
+# Context: presence_menu
+account-menu-presence-duration-forever = Навсегда
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Вы будете отображаться не в сети
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Вы не будете получать уведомления на рабочем столе
+# Context: presence_menu
+account-menu-presence-until = До { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = До { $time } завтра
+# Context: presence_menu
+account-menu-presence-until-date = До { $date }, { $time }
 # Context: account_status_row
 account-menu-status-invisible = Невидимка
 

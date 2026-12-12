@@ -239,6 +239,38 @@ fn format_header(
 	}
 }
 
+/// When a timed status ends, for the line under its row: "Until 14:05" today, "Until tomorrow at
+/// 14:05", or "Until 14/04/2025 at 14:05" later. `None` for a deadline on a past day.
+pub fn until(utc: time::OffsetDateTime) -> Option<String> {
+	format_until(
+		local(utc),
+		now().date(),
+		TWELVE_HOUR.load(Ordering::Relaxed),
+		DateOrder::current(),
+	)
+}
+
+/// [`until`] against an explicit local `today`, so day boundaries are testable.
+fn format_until(
+	at: time::OffsetDateTime,
+	today: time::Date,
+	twelve: bool,
+	order: DateOrder,
+) -> Option<String> {
+	let clock = format_clock(at, false, twelve);
+	Some(match (at.date() - today).whole_days() {
+		..0 => return None,
+		0 => crate::i18n::translate_args("account-menu-presence-until", &[("time", &clock)]),
+		1 => {
+			crate::i18n::translate_args("account-menu-presence-until-tomorrow", &[("time", &clock)])
+		}
+		_ => crate::i18n::translate_args(
+			"account-menu-presence-until-date",
+			&[("date", &order.date(at.date())), ("time", &clock)],
+		),
+	})
+}
+
 /// The full date shown when hovering a message time: "Monday, April 14, 2025 at 11:22 AM",
 /// "Monday, 14 April 2025 at 11:22" where the locale writes the day first, or
 /// "Monday, 2025 April 14 at 11:22" where it writes the year first.
@@ -578,5 +610,61 @@ mod tests {
 			);
 		}
 		assert_eq!(super::discord_timestamp(i64::MAX, b'f'), None);
+	}
+
+	/// Today and tomorrow name the day with a full phrase of their own, so a language can place
+	/// "at" and the word for tomorrow where it needs them instead of gluing words to a clock.
+	#[test]
+	fn until_tomorrow_uses_its_own_phrase_in_the_current_language() {
+		crate::i18n::set_current(crate::i18n::Language::Spanish);
+		let today = time::Date::from_calendar_date(2026, time::Month::October, 14).unwrap();
+		let text = super::format_until(
+			local_at("2026-10-15T14:05:00+02:00"),
+			today,
+			false,
+			super::DateOrder::DayMonthYear,
+		)
+		.unwrap();
+		// A missing key formats as "Unknown localization key", which must not pass for the phrase.
+		assert!(text.contains("14:05"), "{text}");
+		assert!(!text.contains("Unknown localization key"), "{text}");
+		assert_eq!(
+			text,
+			crate::i18n::translate_args(
+				"account-menu-presence-until-tomorrow",
+				&[("time", "14:05")]
+			)
+		);
+	}
+
+	/// A timer past tomorrow still says when it ends, with the locale's date.
+	#[test]
+	fn until_three_days_out_names_the_date() {
+		let today = time::Date::from_calendar_date(2026, time::Month::October, 14).unwrap();
+		let order = super::DateOrder::DayMonthYear;
+		let due = time::Date::from_calendar_date(2026, time::Month::October, 17).unwrap();
+		let text = plain(
+			super::format_until(local_at("2026-10-17T14:05:00+02:00"), today, false, order)
+				.expect("a date"),
+		);
+		assert!(text.contains(&order.date(due)), "{text}");
+		assert!(text.contains("14:05"), "{text}");
+	}
+
+	#[test]
+	fn until_today_shows_just_the_time() {
+		let today = time::Date::from_calendar_date(2026, time::Month::October, 14).unwrap();
+		assert_eq!(
+			super::format_until(
+				local_at("2026-10-14T14:05:00+02:00"),
+				today,
+				false,
+				super::DateOrder::DayMonthYear
+			),
+			Some(crate::i18n::translate_args(
+				"account-menu-presence-until",
+				&[("time", "14:05")]
+			))
+		);
 	}
 }

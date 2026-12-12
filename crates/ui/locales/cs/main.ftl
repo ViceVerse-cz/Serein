@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 hodiny
 account-menu-label-don-t-clear = Nemazat
 # Context: label
 account-menu-label-today = Dnes
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Režim Nerušit skončil
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Na 1 hodinu
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Na 15 minut
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Na 24 hodin
+# Context: presence_menu
+account-menu-presence-duration-3-days = Na 3 dny
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Na 8 hodin
+# Context: presence_menu
+account-menu-presence-duration-forever = Navždy
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Budete se zobrazovat jako offline
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Nebudete dostávat oznámení na ploše
+# Context: presence_menu
+account-menu-presence-until = Do { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Do zítřka v { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Do { $date } v { $time }
 # Context: account_status_row
 account-menu-status-invisible = Neviditelný
 
