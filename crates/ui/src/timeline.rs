@@ -505,7 +505,7 @@ pub(crate) fn compact_header(
 				at + egui::vec2(0.0, offset),
 				egui::vec2(width, body.size().y),
 			))
-			.layout(egui::Layout::left_to_right(egui::Align::Min)),
+			.layout(crate::design::start_layout(egui::Align::Min)),
 	);
 	add(&mut header_ui);
 	let used = header_ui.min_rect();
@@ -975,7 +975,7 @@ fn starter_row(
 					ui.set_width(ui.available_width());
 					ui.allocate_ui_with_layout(
 						egui::vec2(ui.available_width(), 22.0),
-						egui::Layout::left_to_right(egui::Align::Center),
+						crate::design::start_layout(egui::Align::Center),
 						|ui| {
 							ui.spacing_mut().item_spacing.x = 8.0;
 							crate::account_badge::name(
@@ -1494,7 +1494,7 @@ fn reference_row(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
 	let colors = crate::design::palette(ui);
 	ui.allocate_ui_with_layout(
 		egui::vec2(ui.available_width(), 18.0),
-		egui::Layout::left_to_right(egui::Align::Center),
+		crate::design::start_layout(egui::Align::Center),
 		|ui| {
 			ui.spacing_mut().interact_size.y = 18.0;
 			ui.spacing_mut().item_spacing.x = 6.0;
@@ -1506,28 +1506,33 @@ fn reference_row(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
 /// The curved gutter connector shared by reply and command-invocation headers.
 fn reference_spine(ui: &mut egui::Ui, colors: &crate::design::Palette) {
 	let (gutter, _) = ui.allocate_exact_size(egui::vec2(50.0, 18.0), egui::Sense::hover());
-	let x = gutter.left() + 20.0;
+	let rtl = crate::design::is_rtl();
+	let x = if rtl {
+		gutter.right() - 20.0
+	} else {
+		gutter.left() + 20.0
+	};
 	let y = gutter.center().y;
 	let stroke = egui::Stroke::new(2.0, colors.muted.gamma_multiply(0.5));
 	ui.painter().line_segment(
 		[egui::pos2(x, gutter.bottom() + 2.0), egui::pos2(x, y + 5.0)],
 		stroke,
 	);
+	let elbow_x = if rtl { x - 5.0 } else { x + 5.0 };
 	ui.painter()
 		.add(egui::epaint::QuadraticBezierShape::from_points_stroke(
 			[
 				egui::pos2(x, y + 5.0),
 				egui::pos2(x, y),
-				egui::pos2(x + 5.0, y),
+				egui::pos2(elbow_x, y),
 			],
 			false,
 			egui::Color32::TRANSPARENT,
 			stroke,
 		));
-	ui.painter().line_segment(
-		[egui::pos2(x + 5.0, y), egui::pos2(gutter.right(), y)],
-		stroke,
-	);
+	let end_x = if rtl { gutter.left() } else { gutter.right() };
+	ui.painter()
+		.line_segment([egui::pos2(elbow_x, y), egui::pos2(end_x, y)], stroke);
 }
 #[derive(Clone, Copy)]
 struct RowGrouping {
@@ -1718,7 +1723,7 @@ fn fold_bar(ui: &mut egui::Ui, fold: Fold, compact: bool) -> bool {
 		.show(ui, |ui| {
 			ui.allocate_ui_with_layout(
 				egui::vec2(ui.available_width(), 22.0),
-				egui::Layout::left_to_right(egui::Align::Center),
+				crate::design::start_layout(egui::Align::Center),
 				|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
 					// The glyph takes the avatar's column so the text lines up with names.
@@ -1766,7 +1771,7 @@ fn divider(
 	// `horizontal` would take the theme's taller control height.
 	ui.allocate_ui_with_layout(
 		egui::vec2(ui.available_width(), 20.0),
-		egui::Layout::left_to_right(egui::Align::Center),
+		crate::design::start_layout(egui::Align::Center),
 		|ui| {
 			ui.add_space(16.0);
 			let font = egui::FontId::new(12.0, crate::design::semibold_family(ui.ctx()));
@@ -2329,7 +2334,7 @@ fn overlay_bar(
 		egui::UiBuilder::new()
 			.scope_id(ui.make_persistent_id(("timeline-overlay", radius.sw == 0)))
 			.max_rect(rect.shrink2(egui::vec2(12.0, 0.0)))
-			.layout(egui::Layout::left_to_right(egui::Align::Center)),
+			.layout(crate::design::start_layout(egui::Align::Center)),
 	);
 	bar.spacing_mut().item_spacing.x = 8.0;
 	add(&mut bar);
@@ -2492,7 +2497,7 @@ fn unread_banner(
 		},
 		|ui| {
 			// Buttons first, so a long summary truncates into the space they leave.
-			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+			ui.with_layout(crate::design::end_layout(egui::Align::Center), |ui| {
 				let mark = crate::i18n::translate("timeline-unread-banner-mark-as-read");
 				if bar_button(ui, &mark, crate::icons::Icon::Check, text).clicked() {
 					mark_read = true;
@@ -2502,7 +2507,7 @@ fn unread_banner(
 				{
 					jump_unread = true;
 				}
-				ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+				ui.with_layout(crate::design::start_layout(egui::Align::Center), |ui| {
 					ui.add(
 						egui::Label::new(
 							crate::design::medium(
@@ -3514,8 +3519,7 @@ impl TimelineView {
 				} else {
 					self.target_browsing = true;
 					self.mark_read = None;
-					state.status =
-						"Message was not returned; it may have been removed or become unavailable";
+					state.status = "status-message-not-returned";
 				}
 			} else {
 				state.restore_scroll = false;
@@ -4237,7 +4241,7 @@ impl TimelineView {
 							// The starter's avatar and its thread card, joined by a gutter rule.
 							let mut thread_gutter = None;
 							let mut thread_card_rect = None;
-							ui.horizontal_top(|ui| {
+							ui.with_layout(crate::design::start_layout(egui::Align::Min), |ui| {
 								if system.is_some() {
 									let (gutter, _) = ui.allocate_exact_size(
 										egui::vec2(40.0, MESSAGE_LINE),
@@ -4360,7 +4364,7 @@ impl TimelineView {
 															ui.available_width(),
 															author.rect.height(),
 														),
-														egui::Layout::left_to_right(
+														crate::design::start_layout(
 															egui::Align::Center,
 														),
 														|ui| {
@@ -4407,7 +4411,7 @@ impl TimelineView {
 									if !compact && system.is_none() {
 										ui.allocate_ui_with_layout(
 											egui::vec2(ui.available_width(), MESSAGE_LINE),
-											egui::Layout::left_to_right(egui::Align::Center),
+											crate::design::start_layout(egui::Align::Center),
 											|ui| {
 												ui.spacing_mut().item_spacing.x = 8.0;
 												// The name truncates first; the tag goes when even a short
@@ -5351,7 +5355,7 @@ impl TimelineView {
 								egui::UiBuilder::new()
 									.id_salt("hover-actions")
 									.max_rect(toolbar_rect)
-									.layout(egui::Layout::left_to_right(egui::Align::Center)),
+									.layout(crate::design::start_layout(egui::Align::Center)),
 							);
 							toolbar.spacing_mut().item_spacing = egui::vec2(2.0, 0.0);
 							toolbar.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
@@ -5452,7 +5456,7 @@ impl TimelineView {
 								egui::UiBuilder::new()
 									.id_salt("hover-actions")
 									.max_rect(toolbar_rect)
-									.layout(egui::Layout::left_to_right(egui::Align::Center)),
+									.layout(crate::design::start_layout(egui::Align::Center)),
 							);
 							toolbar.spacing_mut().item_spacing = egui::vec2(2.0, 0.0);
 							toolbar.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
@@ -9335,7 +9339,10 @@ mod tests {
 			assert!(view.target_browsing && !view.following);
 			assert!(view.mark_read.is_none());
 			if !found {
-				assert!(state.status.starts_with("Message was not returned"));
+				assert!(
+					state.status == "status-message-not-returned"
+						|| state.status.starts_with("Message was not returned")
+				);
 			}
 			// The whole page fits onscreen, but only an explicit latest action resumes auto-read.
 			frame(&mut view, &mut state, vec![]);

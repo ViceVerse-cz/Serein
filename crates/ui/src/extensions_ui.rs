@@ -2138,7 +2138,7 @@ impl ExtensionUi {
 			if self.themes {
 				if toolbar_button(
 					ui,
-					"Create theme",
+					&crate::i18n::translate("extensions-ui-toolbar-create-theme"),
 					true,
 					!self.busy,
 					egui::vec2(132.0, height),
@@ -2148,8 +2148,14 @@ impl ExtensionUi {
 				{
 					self.theme_editor = Some(crate::theme_editor::ThemeEditor::new());
 				}
-				let more =
-					toolbar_button(ui, "More", false, true, egui::vec2(84.0, height), colors);
+				let more = toolbar_button(
+					ui,
+					&crate::i18n::translate("extensions-ui-toolbar-more"),
+					false,
+					true,
+					egui::vec2(84.0, height),
+					colors,
+				);
 				egui::Popup::menu(&more).show(|ui| {
 					ui.set_min_width(176.0);
 					if ui
@@ -2182,7 +2188,7 @@ impl ExtensionUi {
 			}
 			if toolbar_button(
 				ui,
-				"Refresh",
+				&crate::i18n::translate("extensions-ui-toolbar-refresh"),
 				false,
 				!self.busy,
 				egui::vec2(92.0, height),
@@ -2198,7 +2204,7 @@ impl ExtensionUi {
 			}
 			if toolbar_button(
 				ui,
-				"Import package…",
+				&crate::i18n::translate("extensions-ui-toolbar-import-package"),
 				true,
 				!self.busy,
 				egui::vec2(150.0, height),
@@ -2591,22 +2597,50 @@ impl ExtensionUi {
 			egui::StrokeKind::Inside,
 		);
 		let inner = rect.shrink(16.0);
-		let tile = egui::Rect::from_min_size(inner.min, egui::Vec2::splat(40.0));
+		let rtl = design::is_rtl();
+		let tile = egui::Rect::from_min_size(
+			if rtl {
+				egui::pos2(inner.right() - 40.0, inner.min.y)
+			} else {
+				inner.min
+			},
+			egui::Vec2::splat(40.0),
+		);
 		paint_plugin_icon(ui, tile, entry, colors, running);
 
 		let switch = egui::Rect::from_min_size(
-			egui::pos2(inner.right() - 36.0, tile.center().y - 10.0),
+			if rtl {
+				egui::pos2(inner.left(), tile.center().y - 10.0)
+			} else {
+				egui::pos2(inner.right() - 36.0, tile.center().y - 10.0)
+			},
 			egui::vec2(36.0, 20.0),
 		);
 		let gear = (running && plugin_has_settings(&entry.manifest)).then(|| {
 			egui::Rect::from_center_size(
-				egui::pos2(switch.left() - 20.0, tile.center().y),
+				egui::pos2(
+					if rtl {
+						switch.right() + 20.0
+					} else {
+						switch.left() - 20.0
+					},
+					tile.center().y,
+				),
 				egui::Vec2::splat(28.0),
 			)
 		});
-		let text_left = tile.right() + 12.0;
-		let text_width =
-			(gear.map_or(switch.left(), |gear| gear.left()) - 8.0 - text_left).max(20.0);
+		let (text_left, text_right) = if rtl {
+			(
+				gear.map_or(switch.right() + 8.0, |g| g.right() + 8.0),
+				tile.left() - 12.0,
+			)
+		} else {
+			(
+				tile.right() + 12.0,
+				gear.map_or(switch.left(), |g| g.left()) - 8.0,
+			)
+		};
+		let text_width = (text_right - text_left).max(20.0);
 		let title = one_line(
 			ui,
 			name,
@@ -2627,16 +2661,18 @@ impl ExtensionUi {
 			text_width,
 		);
 		let painter = ui.painter();
-		painter.galley(
-			egui::pos2(text_left, tile.top() + 1.0),
-			title,
-			colors.text_strong,
-		);
-		painter.galley(
-			egui::pos2(text_left, tile.top() + 22.0),
-			creator,
-			colors.muted,
-		);
+		let text_pos = if rtl {
+			egui::pos2(text_right - title.size().x, tile.top() + 1.0)
+		} else {
+			egui::pos2(text_left, tile.top() + 1.0)
+		};
+		painter.galley(text_pos, title, colors.text_strong);
+		let creator_pos = if rtl {
+			egui::pos2(text_right - creator.size().x, tile.top() + 22.0)
+		} else {
+			egui::pos2(text_left, tile.top() + 22.0)
+		};
+		painter.galley(creator_pos, creator, colors.muted);
 
 		// Status first so an update or pending cleanup is never pushed out by tags.
 		let mut chips: Vec<(String, egui::Color32, egui::Color32)> = Vec::new();
@@ -2668,7 +2704,7 @@ impl ExtensionUi {
 				.map(|tag| (crate::i18n::translate(tag), colors.text, neutral)),
 		);
 		let chips_top = tile.bottom() + 12.0;
-		let mut x = inner.left();
+		let mut x = if rtl { inner.right() } else { inner.left() };
 		for (text, foreground, background) in chips {
 			let galley = ui.painter().layout_no_wrap(
 				text,
@@ -2679,20 +2715,40 @@ impl ExtensionUi {
 				foreground,
 			);
 			let size = galley.size() + egui::vec2(16.0, 7.0);
-			if x + size.x > inner.right() {
-				break;
+			if rtl {
+				if x - size.x < inner.left() {
+					break;
+				}
+				let chip = egui::Rect::from_min_size(egui::pos2(x - size.x, chips_top), size);
+				ui.painter().rect_filled(chip, size.y / 2.0, background);
+				ui.painter()
+					.galley(chip.center() - galley.size() / 2.0, galley, foreground);
+				x -= size.x + 6.0;
+			} else {
+				if x + size.x > inner.right() {
+					break;
+				}
+				let chip = egui::Rect::from_min_size(egui::pos2(x, chips_top), size);
+				ui.painter().rect_filled(chip, size.y / 2.0, background);
+				ui.painter()
+					.galley(chip.center() - galley.size() / 2.0, galley, foreground);
+				x += size.x + 6.0;
 			}
-			let chip = egui::Rect::from_min_size(egui::pos2(x, chips_top), size);
-			ui.painter().rect_filled(chip, size.y / 2.0, background);
-			ui.painter()
-				.galley(chip.center() - galley.size() / 2.0, galley, foreground);
-			x += size.x + 6.0;
 		}
 
 		let description = if entry.description.is_empty() {
 			crate::i18n::translate("extensions-ui-details-modal-no-description")
 		} else {
-			entry.description.clone()
+			let key = format!(
+				"extension-description-{}",
+				entry.manifest.id.replace('.', "-")
+			);
+			let translated = crate::i18n::translate(&key);
+			if translated == key {
+				entry.description.clone()
+			} else {
+				translated
+			}
 		};
 		let mut job = egui::text::LayoutJob::simple(
 			description,
@@ -3348,7 +3404,7 @@ impl ExtensionUi {
 			if entry.cleanup_pending {
 				if card_button(
 					ui,
-					"Retry cleanup",
+					"extensions-ui-card-body-retry-cleanup",
 					egui::vec2(ui.available_width(), FOOTER_HEIGHT),
 					neutral,
 					outline,
@@ -3377,9 +3433,9 @@ impl ExtensionUi {
 						card_button(
 							ui,
 							if self.themes {
-								"Install theme"
+								"extensions-ui-card-body-install-theme"
 							} else {
-								"Review & enable"
+								"extensions-ui-card-body-review-enable"
 							},
 							egui::vec2(width, FOOTER_HEIGHT),
 							if self.themes { neutral } else { colors.accent },
@@ -3451,7 +3507,7 @@ impl ExtensionUi {
 						.add_enabled_ui(!self.busy, |ui| {
 							card_button(
 								ui,
-								"Use theme",
+								"extensions-ui-card-body-use-theme",
 								egui::vec2(width, FOOTER_HEIGHT),
 								colors.accent,
 								egui::Stroke::NONE,
@@ -3478,7 +3534,7 @@ impl ExtensionUi {
 							card_button(
 								ui,
 								if entry.local_theme {
-									"Edit theme"
+									"extensions-ui-card-body-edit-theme"
 								} else {
 									"extensions-ui-theme-preview-bar-customize"
 								},

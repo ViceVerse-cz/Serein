@@ -275,6 +275,26 @@ Download `serein-<version>-macOS-ARM64.zip` (Apple Silicon) or `serein-<version>
 
 ---
 
+
+## Supported languages
+
+- 🇺🇸 English (`en-US`)
+- 🇪🇸 Español (`es`)
+- 🇫🇷 Français (`fr`)
+- 🇩🇪 Deutsch (`de`)
+- 🇷🇺 Русский (`ru`)
+- 🇧🇷 Português (Brasil) (`pt-BR`)
+- 🇹🇷 Türkçe (`tr`)
+- 🇯🇵 日本語 (`ja`)
+- 🇰🇷 한국어 (`ko`)
+- 🇵🇱 Polski (`pl`)
+- 🇮🇹 Italiano (`it`)
+- 🇨🇿 Čeština (`cs`)
+- 🇹🇼 繁體中文 (`zh-TW`)
+- 🇨🇳 简体中文 (`zh-CN`)
+- 🇻🇳 Tiếng Việt (`vi`)
+- 🇩🇿 Arabic (العربية) (`ar`) — native right-to-left (RTL) interface support
+
 ## Feature Showcase
 
 | Voice Calls & Live Screen Sharing | User Settings & Profile Customizer |
@@ -373,7 +393,7 @@ cargo xtask package
 | **Context Menus & Shortcuts** | Implemented | Right-click context menus for messages, media (save/copy), server channels, and members |
 | **Typing Indicators** | Implemented | Displays incoming typing with short expiry; Serein strictly avoids emitting outgoing typing signals |
 | **Persistence & Drafts** | Implemented | Bounded SQLite cache for history, drafts, settings, and diagnostics; OS credential store for auth tokens; sanitary logout |
-| **Internationalization** | Partial | Bundled Inter font, CJK and Arabic font fallbacks included; full IME and bidirectional editing unverified |
+| **Internationalization** | Partial | Bundled Inter font, CJK and Arabic font fallbacks included; Arabic (`ar`) UI localization and native right-to-left (RTL) layout support are implemented; full IME and bidirectional editing remain unverified |
 
 ---
 

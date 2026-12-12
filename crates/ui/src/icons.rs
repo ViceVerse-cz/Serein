@@ -19,6 +19,7 @@ const TEXTURE_KEY: &str = "phosphor-icons";
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Icon {
 	ChevronDown,
+	ChevronLeft,
 	ChevronRight,
 	Gear,
 	Microphone,
@@ -137,8 +138,9 @@ pub enum Icon {
 
 impl Icon {
 	/// Canonical atlas cells; Forward reuses the mirrored Reply cell.
-	pub const ALL: [Icon; 112] = [
+	pub const ALL: [Icon; 113] = [
 		Icon::ChevronDown,
+		Icon::ChevronLeft,
 		Icon::ChevronRight,
 		Icon::Gear,
 		Icon::Microphone,
@@ -257,6 +259,7 @@ impl Icon {
 			Icon::Folder => "folder",
 			Icon::FolderOpen => "folder-open",
 			Icon::ChevronDown => "caret-down",
+			Icon::ChevronLeft => "caret-left",
 			Icon::ChevronRight => "caret-right",
 			Icon::Gear => "gear",
 			Icon::Microphone => "microphone",
@@ -536,12 +539,15 @@ fn button_with_tooltip(
 	} else {
 		colors.muted
 	};
-	paint(
-		ui.painter(),
-		icon,
-		Rect::from_center_size(rect.center(), Vec2::splat(button_glyph_size(size))),
-		color,
-	);
+	let mut icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(button_glyph_size(size)));
+	if icon == Icon::Send && crate::design::is_rtl() {
+		let center = icon_rect.center();
+		icon_rect = Rect::from_min_max(
+			egui::pos2(2.0 * center.x - icon_rect.max.x, icon_rect.min.y),
+			egui::pos2(2.0 * center.x - icon_rect.min.x, icon_rect.max.y),
+		);
+	}
+	paint(ui.painter(), icon, icon_rect, color);
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 	if immediate {
 		immediate_tooltip(response, &label)
@@ -563,12 +569,15 @@ pub fn toggle(ui: &mut egui::Ui, icon: Icon, size: f32, active: bool, label: &st
 	} else {
 		colors.muted
 	};
-	paint(
-		ui.painter(),
-		icon,
-		Rect::from_center_size(rect.center(), Vec2::splat(button_glyph_size(size))),
-		color,
-	);
+	let mut icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(button_glyph_size(size)));
+	if icon == Icon::Send && crate::design::is_rtl() {
+		let center = icon_rect.center();
+		icon_rect = Rect::from_min_max(
+			egui::pos2(2.0 * center.x - icon_rect.max.x, icon_rect.min.y),
+			egui::pos2(2.0 * center.x - icon_rect.min.x, icon_rect.max.y),
+		);
+	}
+	paint(ui.painter(), icon, icon_rect, color);
 	response.widget_info(|| {
 		egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), active, &label)
 	});

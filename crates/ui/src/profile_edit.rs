@@ -339,11 +339,25 @@ impl Editor {
 		}
 		let selected = usize::from(self.scope == Scope::Server);
 		ui.add_enabled_ui(!self.choosing, |ui| {
-			if let Some(next) = design::segmented(
-				ui,
-				&["profile-edit-scope-main", "profile-edit-scope-server"],
-				selected,
-			) {
+			let labels = if design::is_rtl() {
+				["profile-edit-scope-server", "profile-edit-scope-main"]
+			} else {
+				["profile-edit-scope-main", "profile-edit-scope-server"]
+			};
+			let visual_selected = if design::is_rtl() {
+				1 - selected
+			} else {
+				selected
+			};
+			let row = |ui: &mut egui::Ui| design::segmented(ui, &labels, visual_selected);
+			let next = if design::is_rtl() {
+				ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), row)
+					.inner
+			} else {
+				row(ui)
+			};
+			if let Some(next) = next {
+				let next = if design::is_rtl() { 1 - next } else { next };
 				self.scope = if next == 0 {
 					Scope::Global
 				} else {
@@ -433,37 +447,48 @@ impl Editor {
 			let preview_link = &mut self.preview_link;
 			ui.horizontal_top(|ui| {
 				ui.spacing_mut().item_spacing.x = COLUMN_GAP;
-				ui.allocate_ui_with_layout(
-					egui::vec2(form_width, 0.0),
-					egui::Layout::top_down(egui::Align::Min),
-					|ui| {
-						ui.add_enabled_ui(editable, |ui| {
-							action = form(ui, draft, profile, choosing);
+				let rtl = crate::design::is_rtl();
+				let draw_preview_first = rtl;
+				let mut drew_form = false;
+				let mut drew_preview = false;
+				for _ in 0..2 {
+					if draw_preview_first != drew_preview && !drew_preview {
+						ui.vertical(|ui| {
+							ui.set_width(PREVIEW_WIDTH);
+							let picture = select_preview_picture(
+								&draft.avatar,
+								pending_picture,
+								saved_picture.as_ref(),
+								profile.user.avatar.as_ref(),
+								false,
+							);
+							let preview_data = PreviewData::global(draft, profile, picture);
+							if let Some(picked) = preview(
+								ui,
+								&preview_data,
+								profile,
+								avatars,
+								(state.demo, &state.guilds),
+								preview_link,
+								editable && !choosing,
+							) {
+								action = Some(picked);
+							}
 						});
-					},
-				);
-				ui.vertical(|ui| {
-					ui.set_width(PREVIEW_WIDTH);
-					let picture = select_preview_picture(
-						&draft.avatar,
-						pending_picture,
-						saved_picture.as_ref(),
-						profile.user.avatar.as_ref(),
-						false,
-					);
-					let preview_data = PreviewData::global(draft, profile, picture);
-					if let Some(picked) = preview(
-						ui,
-						&preview_data,
-						profile,
-						avatars,
-						(state.demo, &state.guilds),
-						preview_link,
-						editable && !choosing,
-					) {
-						action = Some(picked);
+						drew_preview = true;
+					} else if !drew_form {
+						ui.allocate_ui_with_layout(
+							egui::vec2(form_width, 0.0),
+							egui::Layout::top_down(egui::Align::Min),
+							|ui| {
+								ui.add_enabled_ui(editable, |ui| {
+									action = form(ui, draft, profile, choosing);
+								});
+							},
+						);
+						drew_form = true;
 					}
-				});
+				}
 			});
 		} else {
 			let choosing = self.choosing;
@@ -758,44 +783,56 @@ impl Editor {
 			let preview_link = &mut self.preview_link;
 			ui.horizontal_top(|ui| {
 				ui.spacing_mut().item_spacing.x = COLUMN_GAP;
-				ui.allocate_ui_with_layout(
-					egui::vec2(form_width, 0.0),
-					egui::Layout::top_down(egui::Align::Min),
-					|ui| {
-						ui.add_enabled_ui(editable, |ui| {
-							action = server_form(
-								ui,
-								draft,
-								guild_profile,
-								choosing,
-								can_nick,
-								show_nitro_hint,
+				let rtl = crate::design::is_rtl();
+				let draw_preview_first = rtl;
+				let mut drew_form = false;
+				let mut drew_preview = false;
+				for _ in 0..2 {
+					if draw_preview_first != drew_preview && !drew_preview {
+						ui.vertical(|ui| {
+							ui.set_width(PREVIEW_WIDTH);
+							let picture = select_preview_picture(
+								&draft.avatar,
+								pending_picture,
+								saved_picture.as_ref(),
+								guild_profile.avatar.as_ref(),
+								true,
 							);
+							let preview_data =
+								PreviewData::server(draft, &preview_profile, picture);
+							if let Some(picked) = preview(
+								ui,
+								&preview_data,
+								&preview_profile,
+								avatars,
+								(state.demo, &state.guilds),
+								preview_link,
+								editable && !choosing,
+							) {
+								action = Some(picked);
+							}
 						});
-					},
-				);
-				ui.vertical(|ui| {
-					ui.set_width(PREVIEW_WIDTH);
-					let picture = select_preview_picture(
-						&draft.avatar,
-						pending_picture,
-						saved_picture.as_ref(),
-						guild_profile.avatar.as_ref(),
-						true,
-					);
-					let preview_data = PreviewData::server(draft, &preview_profile, picture);
-					if let Some(picked) = preview(
-						ui,
-						&preview_data,
-						&preview_profile,
-						avatars,
-						(state.demo, &state.guilds),
-						preview_link,
-						editable && !choosing,
-					) {
-						action = Some(picked);
+						drew_preview = true;
+					} else if !drew_form {
+						ui.allocate_ui_with_layout(
+							egui::vec2(form_width, 0.0),
+							egui::Layout::top_down(egui::Align::Min),
+							|ui| {
+								ui.add_enabled_ui(editable, |ui| {
+									action = server_form(
+										ui,
+										draft,
+										guild_profile,
+										choosing,
+										can_nick,
+										show_nitro_hint,
+									);
+								});
+							},
+						);
+						drew_form = true;
 					}
-				});
+				}
 			});
 		} else {
 			let choosing = self.choosing;
@@ -950,56 +987,70 @@ fn save_bar(
 			ui.set_width(ui.available_width());
 			ui.horizontal(|ui| {
 				ui.spacing_mut().item_spacing.x = 12.0;
-				if saving {
-					ui.add(egui::Spinner::new().size(14.0));
-					ui.label(
-						egui::RichText::new(crate::i18n::translate(saving_key))
-							.size(13.0)
-							.color(colors.muted),
-					);
+				let status = if saving {
+					Some((crate::i18n::translate(saving_key), colors.muted, true))
 				} else if saved {
-					ui.label(
-						egui::RichText::new(crate::i18n::translate_if_key(if demo {
+					Some((
+						crate::i18n::translate_if_key(if demo {
 							"profile-edit-show-saved-in-preview"
 						} else {
 							saved_key
-						}))
-						.size(13.0)
-						.color(colors.positive),
-					);
+						}),
+						colors.positive,
+						false,
+					))
 				} else if changed {
-					ui.label(
-						egui::RichText::new(crate::i18n::translate(
-							"profile-edit-show-you-have-unsaved-changes",
-						))
-						.size(13.0)
-						.color(colors.text),
-					);
+					Some((
+						crate::i18n::translate("profile-edit-show-you-have-unsaved-changes"),
+						colors.text,
+						false,
+					))
+				} else {
+					None
+				};
+				let draw_status = |ui: &mut egui::Ui| {
+					if let Some((text, color, spinner)) = &status {
+						if *spinner {
+							ui.add(egui::Spinner::new().size(14.0));
+						}
+						ui.label(egui::RichText::new(text.clone()).size(13.0).color(*color));
+					}
+				};
+				let mut draw_actions = |ui: &mut egui::Ui| {
+					ui.with_layout(crate::design::end_layout(egui::Align::Center), |ui| {
+						ui.add_enabled_ui(changed && can_save, |ui| {
+							if design::button(
+								ui,
+								&crate::i18n::translate("profile-edit-show-save-changes"),
+								design::ButtonKind::Primary,
+							)
+							.clicked()
+							{
+								action = Some(SaveBarAction::Save);
+							}
+						});
+						ui.add_enabled_ui(changed && editable, |ui| {
+							if design::button(
+								ui,
+								&crate::i18n::translate("profile-edit-show-cancel"),
+								design::ButtonKind::Neutral,
+							)
+							.clicked()
+							{
+								action = Some(SaveBarAction::Cancel);
+							}
+						});
+					});
+				};
+				if design::is_rtl() {
+					draw_actions(ui);
+					ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+						draw_status(ui);
+					});
+				} else {
+					draw_status(ui);
+					draw_actions(ui);
 				}
-				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-					ui.add_enabled_ui(changed && can_save, |ui| {
-						if design::button(
-							ui,
-							&crate::i18n::translate("profile-edit-show-save-changes"),
-							design::ButtonKind::Primary,
-						)
-						.clicked()
-						{
-							action = Some(SaveBarAction::Save);
-						}
-					});
-					ui.add_enabled_ui(changed && editable, |ui| {
-						if design::button(
-							ui,
-							&crate::i18n::translate("profile-edit-show-cancel"),
-							design::ButtonKind::Neutral,
-						)
-						.clicked()
-						{
-							action = Some(SaveBarAction::Cancel);
-						}
-					});
-				});
 			});
 		});
 	action
@@ -1239,10 +1290,15 @@ fn field(
 	let colors = design::palette(ui);
 	let counter = multiline.then(|| format!("{} / {limit}", value.chars().count()));
 	let label_id = field_label(ui, label, counter);
+	let align = if design::is_rtl() {
+		egui::Align2::RIGHT_CENTER
+	} else {
+		egui::Align2::LEFT_CENTER
+	};
 	let edit = if multiline {
 		egui::TextEdit::multiline(value).desired_rows(BIO_ROWS)
 	} else {
-		egui::TextEdit::singleline(value).align(egui::Align2::LEFT_CENTER)
+		egui::TextEdit::singleline(value).align(align)
 	};
 	design::input(
 		ui,
@@ -1287,31 +1343,60 @@ fn field_label(ui: &mut egui::Ui, label: &str, counter: Option<String>) -> egui:
 	let colors = design::palette(ui);
 	let label = crate::i18n::translate_if_key(label);
 	ui.horizontal(|ui| {
-		let label = ui.label(design::eyebrow(ui, &label, colors.muted));
-		if let Some(counter) = counter {
-			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-				ui.label(egui::RichText::new(counter).size(11.0).color(colors.muted));
-			});
+		if design::is_rtl() {
+			if let Some(counter) = counter {
+				ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+					ui.label(egui::RichText::new(counter).size(11.0).color(colors.muted));
+				});
+			}
+			let label = ui
+				.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+					ui.label(design::eyebrow(ui, &label, colors.muted))
+				})
+				.inner;
+			label.id
+		} else {
+			let label = ui.label(design::eyebrow(ui, &label, colors.muted));
+			if let Some(counter) = counter {
+				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+					ui.label(egui::RichText::new(counter).size(11.0).color(colors.muted));
+				});
+			}
+			label.id
 		}
-		label.id
 	})
 	.inner
 }
 
 fn field_hint(ui: &mut egui::Ui, key: &str) {
-	ui.label(
+	let label = egui::Label::new(
 		egui::RichText::new(crate::i18n::translate(key))
 			.size(12.0)
 			.color(design::palette(ui).muted),
-	);
+	)
+	.wrap();
+	if design::is_rtl() {
+		ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+			ui.add(label);
+		});
+	} else {
+		ui.add(label);
+	}
 }
 
 fn preview_heading(ui: &mut egui::Ui) {
-	ui.label(design::eyebrow(
+	let text = design::eyebrow(
 		ui,
 		crate::i18n::translate("profile-edit-preview-preview"),
 		design::palette(ui).muted,
-	));
+	);
+	if design::is_rtl() {
+		ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+			ui.label(text);
+		});
+	} else {
+		ui.label(text);
+	}
 	ui.add_space(4.0);
 }
 
@@ -1553,7 +1638,11 @@ fn preview(
 				ui.painter().rect_filled(banner, corner, color);
 			}
 			let avatar = egui::Rect::from_min_size(
-				banner.left_bottom() + egui::vec2(16.0, -AVATAR * 0.5),
+				if design::is_rtl() {
+					banner.right_bottom() + egui::vec2(-16.0 - AVATAR, -AVATAR * 0.5)
+				} else {
+					banner.left_bottom() + egui::vec2(16.0, -AVATAR * 0.5)
+				},
 				egui::Vec2::splat(AVATAR),
 			);
 			ui.painter()

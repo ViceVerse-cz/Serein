@@ -199,6 +199,26 @@ pub(super) fn contents(
 	let colors = crate::design::palette(ui);
 	ui.set_min_width(200.0);
 	ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
+	if crate::design::is_rtl() {
+		ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+			contents_body(ui, state, user, place, profile, action, view, colors);
+		});
+	} else {
+		contents_body(ui, state, user, place, profile, action, view, colors);
+	}
+}
+
+#[allow(clippy::too_many_arguments)]
+fn contents_body(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	place: Place,
+	profile: &mut crate::profiles::ProfileSession,
+	action: &mut Option<Action>,
+	view: Option<ShortcutView<'_>>,
+	colors: crate::design::Palette,
+) {
 	let mut targets = Vec::new();
 	if !user.webhook {
 		let channel = place.channel(state).and_then(|id| state.channel(id));

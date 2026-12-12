@@ -454,7 +454,7 @@ pub fn show_users(
 			}
 			for user in &details.users {
 				let row = ui
-					.horizontal(|ui| {
+					.with_layout(crate::design::start_layout(egui::Align::Center), |ui| {
 						avatars.show_plain(ui, user, REACTOR.avatar, state.demo);
 						ui.label(crate::design::medium(ui, &user.name, 15.0));
 					})

@@ -5501,3 +5501,408 @@ guild-tag-error-capacity = 伺服器資訊請求或回應超出安全容量上�
 guild-tag-error-forbidden = 權限不足。
 guild-tag-error-rate-limited = 請求過於頻繁，請稍後再試。
 guild-tag-error-network = 連線失敗。
+
+join-server-title-create-your-server = 建立你的伺服器
+
+join-server-subtitle-create-your-server = 伺服器是你和朋友相聚的地方。建立屬於你的伺服器，開始聊天吧。
+
+join-server-title-tell-us-more = 告訴我們更多關於你伺服器的資訊
+
+join-server-subtitle-tell-us-more = 你的新伺服器是給幾位朋友用，還是給更大的社群用？
+
+join-server-title-customize = 自訂你的伺服器
+
+join-server-subtitle-customize = 為你的新伺服器設定名稱和圖示。之後也可以變更。
+
+join-server-action-please-wait = 請稍候…
+
+join-server-action-join-server = 加入伺服器
+
+join-server-action-check-invite = 檢查邀請
+
+voice-profile-voice-isolation = 語音隔離
+
+voice-profile-voice-isolation-detail = 為語音提供自動降噪、回音消除和自動增益。
+
+voice-profile-studio = 工作室
+
+voice-profile-studio-detail = 不使用降噪、回音消除或自動增益的開放麥克風。
+
+voice-profile-custom = 自訂
+
+voice-profile-custom-detail = 自行選擇降噪、靈敏度和處理方式。
+
+voice-rnnoise-fallback = RNNoise 已啟用：此裝置負載過高，無法使用 DeepFilterNet。
+
+voice-microphone-gain = 麥克風增益
+
+voice-speaker-volume = 喇叭音量
+
+voice-stop-preview = 停止預覽
+
+voice-preview-camera = 預覽攝影機
+
+voice-looking-for-cameras = 正在尋找攝影機...
+
+notification-sound-new-message = 新訊息
+
+notification-sound-new-message-current-channel = 我正在查看的頻道中的新訊息
+
+notification-sound-incoming-ring = 來電鈴聲
+
+notification-sound-outgoing-ring = 去電鈴聲
+
+notification-sound-microphone-muted = 麥克風已靜音
+
+notification-sound-microphone-unmuted = 麥克風已取消靜音
+
+notification-sound-deafen = 關閉聲音
+
+notification-sound-undeafen = 恢復聲音
+
+messaging-permissions-filter-all-spam = 過濾所有垃圾訊息
+
+messaging-permissions-filter-non-friends = 過濾非好友的訊息
+
+messaging-permissions-filter-non-friends-recommended = 推薦
+
+messaging-permissions-dont-filter-spam = 不過濾垃圾訊息
+
+messaging-permissions-allow-dms = 允許來自其他伺服器成員的私訊
+
+messaging-permissions-filter-requests = 過濾來自我可能不認識的伺服器成員的訊息
+
+messaging-permissions-filter-requests-detail = 將來自你可能不認識的人的訊息移至訊息請求。
+
+extensions-create-theme = 建立主題
+
+extensions-more = 更多
+
+extensions-refresh = 重新整理
+
+extensions-import-package = 匯入套件…
+
+extensions-install-theme = 安裝主題
+
+extensions-review-and-enable = 檢閱並啟用
+
+server-invite-copied = 已複製
+
+server-invite-copy = 複製
+
+server-invite-creating = 正在建立…
+
+server-invite-create-link = 建立連結
+
+server-invite-creating-link = 正在建立邀請連結…
+
+server-invite-create-link-prompt = 建立要分享的連結
+
+updates-not-checked = 尚未檢查更新。
+
+voice-exit-fullscreen = 退出全螢幕
+
+voice-exit-fullscreen-esc = 退出全螢幕 (Esc)
+
+voice-view-voice-channel = 檢視語音頻道
+
+voice-stream-preview = 直播預覽
+
+voice-streaming-now = 正在直播
+
+voice-preview-hidden-or-unavailable = 預覽已隱藏或無法使用
+
+voice-you-are-streaming = 你正在直播
+
+voice-watching = 正在觀看
+
+voice-watch-stream = 觀看直播
+
+voice-you-are-already-streaming = 你已在此頻道直播
+
+voice-already-watching-stream = 你已在觀看此直播
+
+voice-stop-watching-before-opening-another = 開啟另一個直播前，請先停止觀看目前的直播
+
+voice-join-channel-before-watching = 觀看前請先加入此語音頻道
+
+voice-stream-no-longer-live = 此直播已結束
+
+voice-could-not-join-stream-channel = 無法加入此直播的語音頻道
+
+voice-leave-current-call-before-watching = 觀看此直播前請先離開目前通話
+
+voice-stream-not-available-in-connected-channel = 此直播在已連線的語音頻道中無法使用
+
+voice-your-screen-local-preview = 你的螢幕 · 本機預覽
+
+voice-stop-watching-this-stream = 停止觀看此直播
+
+voice-screen-share-you-are-watching = 你正在觀看的螢幕分享
+
+voice-click-or-escape-to-return-grid = 點擊或按 Esc 返回網格
+
+voice-click-to-enlarge = 點擊放大
+
+voice-connecting-to-stream = 正在連線到直播…
+
+voice-stop-receiving-screen-share = 停止接收此螢幕分享
+
+notification-sound-camera-on = 攝影機已開啟
+
+notification-sound-screen-share-started = 螢幕分享已開始
+
+notification-sound-call-joined = 已加入通話
+
+notification-sound-user-left-call = 使用者已離開通話
+
+notification-sound-viewer-joined-stream = 觀眾已加入直播
+
+messaging-permissions-friend-everyone = 所有人
+
+messaging-permissions-friend-friends-of-friends = 好友的好友
+
+messaging-permissions-friend-server-members = 伺服器成員
+
+messaging-permissions-friend-server-members-detail = 僅來自你也允許私訊的伺服器。
+
+messaging-permissions-personalized-requests = 顯示個人化訊息
+
+messaging-permissions-personalized-requests-detail = 在收到的好友請求中顯示個人化訊息。如果你接受，訊息仍會顯示在你的私訊中。
+
+messaging-permissions-game-friend-dms = 允許遊戲好友傳送私訊和邀請
+
+messaging-permissions-game-friend-dms-detail = 允許已連結遊戲中的好友向你傳送私訊並邀請你遊玩，即使遊戲未開啟。
+
+messaging-permissions-game-dms-all = 顯示所有私訊
+
+messaging-permissions-game-dms-shared = 僅顯示同樣在玩該遊戲的人的私訊
+
+messaging-permissions-game-dms-none = 不顯示私訊
+
+keybinds-section-navigation = 導覽
+
+keybinds-section-navigation-desc = 無需使用滑鼠即可在 Serein 中導覽。
+
+keybinds-section-chat = 聊天
+
+keybinds-section-chat-desc = 對目前開啟的對話執行操作。
+
+keybinds-section-messages = 訊息
+
+keybinds-section-messages-desc = 編輯器快捷鍵僅在你輸入時生效。
+
+keybinds-section-text-formatting = 文字格式
+
+keybinds-section-text-formatting-desc = 在編輯器中套用或移除格式。
+
+keybinds-section-development = 開發
+
+keybinds-section-development-desc = 複製建置和環境資訊以用於問題回報。
+
+keybinds-section-voice = 語音
+
+keybinds-section-voice-desc = 在 Serein 取得焦點時控制麥克風。按鍵說話在「語音與視訊」中設定。
+
+keybinds-ptt-release-delay = 按鍵說話釋放延遲
+
+keybinds-ptt-release-delay-desc = 放開按鍵後繼續短暫傳輸，避免句尾被截斷。再次按下時計時器會重設。
+
+keybinds-ms-suffix =  毫秒
+
+keybinds-already-bound-to = 已綁定到 { $action }。
+
+voice-no-stream-preview = 沒有可用的直播預覽
+
+voice-not-in-this-channel = 你不在此語音頻道中。
+
+voice-join-channel-to-watch = 加入語音頻道以觀看此直播。
+
+voice-stream-join-channel-failed = 無法加入此直播的語音頻道
+
+ext-cap-chat-draft-read = 讀取我的草稿並建議文字變更
+
+ext-cap-chat-input-read-visible = 讀取訊息框中可見的擴充功能文字
+
+ext-cap-chat-timeline-read = 讀取已載入的訊息和頻道狀態
+
+ext-cap-ui-selection-read = 讀取目前開啟的頻道以及已載入的伺服器/頻道
+
+ext-cap-theme-settings-read = 讀取所選主題設定和可用的擴充功能主題
+
+ext-cap-extension-catalog-read = 讀取已安裝和已啟用的擴充功能
+
+ext-cap-profile-read = 讀取我的個人資料以及 Serein 已載入的個人資料
+
+ext-cap-presence-read = 讀取已載入的使用者上線狀態
+
+ext-cap-member-roles-read = 讀取已載入的成員身分組 ID
+
+ext-cap-role-permissions-read = 讀取已載入的身分組和頻道權限覆寫
+
+ext-cap-auth-session-read = 讀取目前作用中的 Discord 登入
+
+ext-cap-voice-state-read = 讀取我自己的語音連線和裝置設定
+
+ext-cap-ui-toast = 在應用程式中顯示小型狀態文字
+
+ext-cap-message-metadata-read = 讀取已載入的嵌入文字、貼圖和訊息參照中繼資料
+
+ext-cap-forum-data-read = 讀取已載入的論壇和討論串摘要
+
+ext-cap-channel-metadata-read = 讀取已載入的頻道主題、分類、討論串詳情和權限
+
+ext-cap-member-details-read = 讀取已載入的伺服器成員、身分組和伺服器個人資料
+
+ext-cap-message-context-read = 讀取已載入的訊息回覆、提及、附件中繼資料和反應
+
+ext-cap-timeline-read = 讀取目前對話中已載入的訊息
+
+ext-cap-members-read = 讀取目前對話中已載入的成員
+
+ext-cap-friends-management-actions = 建議好友、封鎖、暱稱和備註變更以供核准
+
+ext-cap-navigation-actions = 建議開啟對話、個人資料、搜尋和應用程式檢視
+
+extensions-default-description = 為你的對話新增一個新工具。
+
+voice-switch-calls-title = 切換通話？
+
+voice-switch-call-confirm = 切換通話
+
+voice-stay-in-call = 留在通話中
+
+voice-join-voice = 加入語音
+
+voice-answer-call = 接聽通話
+
+voice-join-call = 加入通話
+
+voice-start-voice-call = 開始語音通話
+
+voice-decline = 拒絕
+
+voice-stop-streaming = 停止直播
+
+voice-preview-title = 語音預覽
+
+voice-call-failed = 通話失敗
+
+voice-connected = 語音已連線
+
+voice-connecting = 正在連線…
+
+voice-switch-to-channel = 切換到此語音頻道
+
+voice-turn-off-camera = 關閉攝影機
+
+voice-turn-on-camera = 開啟攝影機
+
+status-paste-cancelled = 已取消貼上；請聚焦訊息框後重試貼上
+
+status-paste-too-large = 貼上的文字超出草稿限制
+
+status-cancel-reply-before-restore = 還原此訊息前請先取消目前回覆
+
+status-text-restored-reselect-attachment = 文字已還原；再次傳送前請重新選擇附件
+
+status-clear-draft-before-restore = 還原待處理文字前，請保留或清除現有草稿
+
+status-no-mention-permission = 你沒有權限在此頻道提及任何人。
+
+status-draft-budget-full = 草稿數量已滿。還原待處理文字前請清除現有草稿
+
+status-earlier-message = 較早的訊息
+
+voice-camera-settings = 攝影機設定
+
+voice-turn-off-noise-suppression = 關閉降噪
+
+voice-turn-on-noise-suppression = 開啟降噪
+
+voice-noise-suppression-desc = 降噪會在本機減少鍵盤聲、呼吸聲和風扇噪音。
+
+voice-noise-suppression-unavailable = 此建置或預覽中無法使用降噪。
+
+voice-selected-channel = 所選頻道
+
+voice-switch-calls-body = 你已在另一個通話中。離開並加入 { $name }？
+
+voice-call-switch-cancelled = 已取消切換通話：上一個通話尚未完成斷線。請嘗試重新加入。
+
+status-finish-edit-before-sticker = 傳送貼圖前請先完成或取消編輯。
+
+status-wait-upload-before-sticker = 傳送貼圖前請等待上傳完成。
+
+status-finish-edit-before-gif = 傳送 GIF 前請先完成或取消編輯。
+
+status-send-unavailable = 目前連線或權限下無法傳送
+
+status-mention-will-not-fit = 提及內容放不下。請縮短此訊息或釋放草稿空間。
+
+status-formatting-will-not-fit = 格式內容放不下。請縮短此訊息或釋放草稿空間。
+
+status-edit-kept-wait = 已保留編輯。請等待目前訊息和連線，並輸入非空文字。
+
+status-no-message-box-mention = 此檢視沒有訊息框，因此未新增提及。
+
+status-cached-history-awaiting-sync = 已快取的歷史紀錄 · 等待同步
+
+status-conversation-unavailable = 對話無法使用
+
+status-opened-from-archive = 從封存開啟
+
+status-emoji-will-not-fit = 表情符號放不下。請縮短此訊息或釋出草稿空間。
+
+status-image-share-no-attach = 此處無法附加圖片；請新增文字以傳送具名連結。
+
+status-message-not-returned = 未傳回該訊息；它可能已被刪除或變得無法使用
+
+status-no-permission-use-command = 你沒有權限在此頻道中使用此指令。
+
+status-finish-edit-upload-before-slash = 在使用斜線指令前，請先完成編輯或上傳。
+
+status-remove-attachments-before-msg = 在使用 /msg 前，請先傳送或移除所選附件。
+
+status-wait-previous-dm = 請等待上一則私訊開啟。
+
+status-clear-draft-space-before-msg = 在使用 /msg 前請先釋出一些草稿空間。你的草稿已保留。
+
+status-open-dm-first-or-choose-friend = 請先與此使用者開啟私訊，或使用 /msg 選擇一位好友。
+
+status-dm-opened-review-enter-send = 私訊已開啟。請檢查訊息，然後按 Enter 傳送。
+
+status-choose-command-before-run = 執行前請先從清單中選擇一個指令。
+
+status-slash-command-too-long = 斜線指令的結果超出訊息長度限制。
+
+status-slash-gif-sticker-too-long = GIF 或貼圖搜尋最多使用 64 個字元。
+
+status-slash-msg-recipient-required = 請選擇收件者：/msg @user [訊息]
+
+status-slash-text-required = 請在斜線指令後新增一些文字。
+
+status-slash-command-budget-exceeded = 斜線指令超出工作階段輸入預算。你的草稿已保留。
+
+status-wait-current-dm-action = 請等待目前的私訊動作完成
+
+status-calls-unavailable-session = 此工作階段無法使用通話
+
+status-dm-action-unavailable-kept = 此私訊動作無法使用；你的訊息已保留
+
+status-clear-draft-space-before-profile-open = 開啟聊天前請先釋出一些草稿空間；你的個人檔案訊息已保留
+extensions-ui-toolbar-refresh = 重新整理
+extensions-ui-toolbar-import-package = 匯入套件…
+extensions-ui-toolbar-create-theme = 建立主題
+extensions-ui-toolbar-more = 更多
+extensions-ui-card-body-install-theme = 安裝主題
+extensions-ui-card-body-use-theme = 使用主題
+extensions-ui-card-body-edit-theme = 編輯主題
+settings-account-page-managed-in-discord = 在 Discord 中管理
+settings-account-page-exit-preview = 結束預覽
+extension-description-com-viceverse-serein-anonymize-file-names = 為你附加的檔案指定隨機名稱，這樣原始檔名就不會被傳送。適用於所有平台。
+extension-description-com-viceverse-serein-clearurls = 自動移除你傳送的 URL 中的追蹤元素。適用於所有平台。
+extension-description-dev-vencord-copyemoji = 從表情選擇器和反應中將表情複製為類似 <:blobcatcozy:1026533070955872337> 的格式化字串。
+extension-description-dev-vencord-reverseimagesearch = 透過右鍵選單使用 Google Lens、Bing、Yandex、TinEye 或 SauceNAO 搜尋任何圖片。
+extensions-ui-card-body-retry-cleanup = 重試清理
+join-server-audience-skip-this-question = 略過此問題

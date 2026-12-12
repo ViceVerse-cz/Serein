@@ -35,7 +35,7 @@ pub(super) struct ForwardDialog {
 	/// At most ten nonce strings: one forward and optional note per destination.
 	sent: Vec<(Id, String)>,
 	focus: bool,
-	error: Option<&'static str>,
+	error: Option<String>,
 }
 impl ForwardDialog {
 	pub fn open(&mut self, state: &State, message: Id) {
@@ -239,7 +239,7 @@ impl ForwardDialog {
 							.desired_width(f32::INFINITY),
 					)
 				});
-				if let Some(error) = self.error {
+				if let Some(error) = self.error.as_deref() {
 					design::notice(ui, design::Level::Error, error);
 				}
 				if submitted {
@@ -297,7 +297,9 @@ impl ForwardDialog {
 		});
 		if submit {
 			let outgoing = state.prepare_forward(message, &self.targets, &self.note);
-			self.error = outgoing.is_empty().then_some(state.status);
+			self.error = outgoing
+				.is_empty()
+				.then(|| crate::i18n::translate_if_key(state.status));
 			for command in &outgoing {
 				if let Command::Forward { channel, nonce, .. }
 				| Command::Send { channel, nonce, .. } = command

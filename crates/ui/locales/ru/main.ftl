@@ -5534,3 +5534,408 @@ guild-tag-error-capacity = Запрос или ответ с информаци�
 guild-tag-error-forbidden = Доступ запрещён.
 guild-tag-error-rate-limited = Превышен лимит запросов. Подождите немного и повторите попытку.
 guild-tag-error-network = Ошибка подключения.
+
+join-server-title-create-your-server = Создайте свой сервер
+
+join-server-subtitle-create-your-server = Сервер — это место, где вы общаетесь с друзьями. Создайте свой и начните общение.
+
+join-server-title-tell-us-more = Расскажите о своём сервере
+
+join-server-subtitle-tell-us-more = Ваш новый сервер — для нескольких друзей или для большого сообщества?
+
+join-server-title-customize = Настройте свой сервер
+
+join-server-subtitle-customize = Дайте новому серверу название и значок. Их можно изменить позже.
+
+join-server-action-please-wait = Подождите…
+
+join-server-action-join-server = Присоединиться к серверу
+
+join-server-action-check-invite = Проверить приглашение
+
+voice-profile-voice-isolation = Изоляция голоса
+
+voice-profile-voice-isolation-detail = Автоматическое подавление шума, эхоподавление и автоматическая регулировка усиления для речи.
+
+voice-profile-studio = Студия
+
+voice-profile-studio-detail = Открытый микрофон без подавления шума, эхоподавления и автоматической регулировки усиления.
+
+voice-profile-custom = Пользовательский
+
+voice-profile-custom-detail = Выберите подавление шума, чувствительность и обработку самостоятельно.
+
+voice-rnnoise-fallback = RNNoise активен: это устройство слишком загружено для DeepFilterNet.
+
+voice-microphone-gain = Усиление микрофона
+
+voice-speaker-volume = Громкость динамика
+
+voice-stop-preview = Остановить предпросмотр
+
+voice-preview-camera = Предпросмотр камеры
+
+voice-looking-for-cameras = Поиск камер...
+
+notification-sound-new-message = Новое сообщение
+
+notification-sound-new-message-current-channel = Новое сообщение в канале, который я сейчас читаю
+
+notification-sound-incoming-ring = Входящий звонок
+
+notification-sound-outgoing-ring = Исходящий звонок
+
+notification-sound-microphone-muted = Микрофон выключен
+
+notification-sound-microphone-unmuted = Микрофон включён
+
+notification-sound-deafen = Звук отключён
+
+notification-sound-undeafen = Звук включён
+
+messaging-permissions-filter-all-spam = Фильтровать весь спам
+
+messaging-permissions-filter-non-friends = Фильтровать сообщения не от друзей
+
+messaging-permissions-filter-non-friends-recommended = Рекомендуется
+
+messaging-permissions-dont-filter-spam = Не фильтровать спам
+
+messaging-permissions-allow-dms = Разрешить личные сообщения от других участников сервера
+
+messaging-permissions-filter-requests = Фильтровать сообщения от участников сервера, которых я могу не знать
+
+messaging-permissions-filter-requests-detail = Перемещать сообщения от людей, которых вы можете не знать, в «Запросы сообщений».
+
+extensions-create-theme = Создать тему
+
+extensions-more = Ещё
+
+extensions-refresh = Обновить
+
+extensions-import-package = Импортировать пакет…
+
+extensions-install-theme = Установить тему
+
+extensions-review-and-enable = Проверить и включить
+
+server-invite-copied = Скопировано
+
+server-invite-copy = Копировать
+
+server-invite-creating = Создание…
+
+server-invite-create-link = Создать ссылку
+
+server-invite-creating-link = Создание ссылки-приглашения…
+
+server-invite-create-link-prompt = Создайте ссылку, чтобы поделиться
+
+updates-not-checked = Обновления ещё не проверялись.
+
+voice-exit-fullscreen = Выйти из полноэкранного режима
+
+voice-exit-fullscreen-esc = Выйти из полноэкранного режима (Esc)
+
+voice-view-voice-channel = Открыть голосовой канал
+
+voice-stream-preview = Предпросмотр трансляции
+
+voice-streaming-now = Сейчас идёт трансляция
+
+voice-preview-hidden-or-unavailable = Предпросмотр скрыт или недоступен
+
+voice-you-are-streaming = Вы ведёте трансляцию
+
+voice-watching = Просмотр
+
+voice-watch-stream = Смотреть трансляцию
+
+voice-you-are-already-streaming = Вы уже ведёте трансляцию в этом канале
+
+voice-already-watching-stream = Вы уже смотрите эту трансляцию
+
+voice-stop-watching-before-opening-another = Прекратите просмотр трансляции, прежде чем открыть другую
+
+voice-join-channel-before-watching = Присоединитесь к этому голосовому каналу, прежде чем смотреть
+
+voice-stream-no-longer-live = Эта трансляция больше не активна
+
+voice-could-not-join-stream-channel = Не удалось присоединиться к голосовому каналу этой трансляции
+
+voice-leave-current-call-before-watching = Покиньте текущий звонок, прежде чем смотреть эту трансляцию
+
+voice-stream-not-available-in-connected-channel = Эта трансляция недоступна в подключённом голосовом канале
+
+voice-your-screen-local-preview = Ваш экран · локальный предпросмотр
+
+voice-stop-watching-this-stream = Прекратить просмотр этой трансляции
+
+voice-screen-share-you-are-watching = Демонстрация экрана, которую вы смотрите
+
+voice-click-or-escape-to-return-grid = Нажмите или нажмите Esc, чтобы вернуться к сетке
+
+voice-click-to-enlarge = Нажмите, чтобы увеличить
+
+voice-connecting-to-stream = Подключение к трансляции…
+
+voice-stop-receiving-screen-share = Прекратить получение этой демонстрации экрана
+
+notification-sound-camera-on = Камера включена
+
+notification-sound-screen-share-started = Демонстрация экрана началась
+
+notification-sound-call-joined = Присоединились к звонку
+
+notification-sound-user-left-call = Пользователь покинул звонок
+
+notification-sound-viewer-joined-stream = Зритель присоединился к трансляции
+
+messaging-permissions-friend-everyone = Все
+
+messaging-permissions-friend-friends-of-friends = Друзья друзей
+
+messaging-permissions-friend-server-members = Участники сервера
+
+messaging-permissions-friend-server-members-detail = Только с серверов, где вы также разрешаете личные сообщения.
+
+messaging-permissions-personalized-requests = Показывать персонализированные сообщения
+
+messaging-permissions-personalized-requests-detail = Показывать персонализированные сообщения во входящих запросах дружбы. Если вы примете запрос, сообщение всё равно появится в личных сообщениях.
+
+messaging-permissions-game-friend-dms = Разрешить друзьям из игр отправлять личные сообщения и приглашения
+
+messaging-permissions-game-friend-dms-detail = Позвольте друзьям из подключённых игр отправлять вам личные сообщения и приглашать в игру, даже когда игра не запущена.
+
+messaging-permissions-game-dms-all = Показывать все личные сообщения
+
+messaging-permissions-game-dms-shared = Показывать только личные сообщения от людей, которые тоже играют в эту игру
+
+messaging-permissions-game-dms-none = Не показывать личные сообщения
+
+keybinds-section-navigation = Навигация
+
+keybinds-section-navigation-desc = Перемещайтесь по Serein, не тянусь к мыши.
+
+keybinds-section-chat = Чат
+
+keybinds-section-chat-desc = Действия для открытого разговора.
+
+keybinds-section-messages = Сообщения
+
+keybinds-section-messages-desc = Сочетания редактора активны только во время ввода.
+
+keybinds-section-text-formatting = Форматирование текста
+
+keybinds-section-text-formatting-desc = Применяйте или снимайте форматирование в редакторе.
+
+keybinds-section-development = Разработка
+
+keybinds-section-development-desc = Скопируйте сведения о сборке и окружении для отчёта о проблеме.
+
+keybinds-section-voice = Голос
+
+keybinds-section-voice-desc = Управляйте микрофоном, пока Serein в фокусе. Режим «нажми и говори» настраивается в разделе «Голос и видео».
+
+keybinds-ptt-release-delay = Задержка отпускания «нажми и говори»
+
+keybinds-ptt-release-delay-desc = Продолжайте передачу ещё немного после отпускания клавиши, чтобы конец фразы не обрезался. Таймер сбрасывается при повторном нажатии.
+
+keybinds-ms-suffix =  мс
+
+keybinds-already-bound-to = Уже привязано к: { $action }.
+
+voice-no-stream-preview = Предпросмотр трансляции недоступен
+
+voice-not-in-this-channel = Вы не находитесь в этом голосовом канале.
+
+voice-join-channel-to-watch = Присоединитесь к голосовому каналу, чтобы посмотреть эту трансляцию.
+
+voice-stream-join-channel-failed = Не удалось присоединиться к голосовому каналу этой трансляции
+
+ext-cap-chat-draft-read = Читать мой черновик и предлагать изменения текста
+
+ext-cap-chat-input-read-visible = Читать видимый текст расширения в поле сообщения
+
+ext-cap-chat-timeline-read = Читать загруженные сообщения и состояние канала
+
+ext-cap-ui-selection-read = Читать, какой канал открыт и какие серверы/каналы загружены
+
+ext-cap-theme-settings-read = Читать выбранные настройки темы и доступные темы расширений
+
+ext-cap-extension-catalog-read = Читать, какие расширения установлены и включены
+
+ext-cap-profile-read = Читать мой профиль и профили, которые Serein уже загрузил
+
+ext-cap-presence-read = Читать загруженный статус присутствия пользователей
+
+ext-cap-member-roles-read = Читать загруженные ID ролей участников
+
+ext-cap-role-permissions-read = Читать загруженные роли и переопределения прав канала
+
+ext-cap-auth-session-read = Читать, какой вход Discord активен
+
+ext-cap-voice-state-read = Читать моё голосовое подключение и настройки устройств
+
+ext-cap-ui-toast = Показывать небольшой текст статуса в приложении
+
+ext-cap-message-metadata-read = Читать загруженный текст вставок, стикеров и метаданные ссылок на сообщения
+
+ext-cap-forum-data-read = Читать загруженные сводки форумов и веток
+
+ext-cap-channel-metadata-read = Читать загруженные темы каналов, категории, детали веток и права
+
+ext-cap-member-details-read = Читать загруженных участников сервера, роли и профили сервера
+
+ext-cap-message-context-read = Читать загруженные ответы, упоминания, метаданные вложений и реакции
+
+ext-cap-timeline-read = Читать загруженные сообщения в активном разговоре
+
+ext-cap-members-read = Читать загруженных участников активного разговора
+
+ext-cap-friends-management-actions = Предлагать изменения друзей, блокировок, ника и заметки для подтверждения
+
+ext-cap-navigation-actions = Предлагать открытие разговоров, профилей, поиска и экранов приложения
+
+extensions-default-description = Добавьте новый инструмент в свои разговоры.
+
+voice-switch-calls-title = Переключить звонки?
+
+voice-switch-call-confirm = Переключить звонок
+
+voice-stay-in-call = Остаться в звонке
+
+voice-join-voice = Присоединиться к голосу
+
+voice-answer-call = Ответить на звонок
+
+voice-join-call = Присоединиться к звонку
+
+voice-start-voice-call = Начать голосовой звонок
+
+voice-decline = Отклонить
+
+voice-stop-streaming = Остановить трансляцию
+
+voice-preview-title = Предпросмотр голоса
+
+voice-call-failed = Звонок не удался
+
+voice-connected = Голос подключён
+
+voice-connecting = Подключение…
+
+voice-switch-to-channel = Переключиться на этот голосовой канал
+
+voice-turn-off-camera = Выключить камеру
+
+voice-turn-on-camera = Включить камеру
+
+status-paste-cancelled = Вставка отменена; сфокусируйте сообщение и вставьте снова
+
+status-paste-too-large = Вставленный текст превышает лимит черновика
+
+status-cancel-reply-before-restore = Отмените текущий ответ перед восстановлением этого сообщения
+
+status-text-restored-reselect-attachment = Текст восстановлен; выберите вложение заново перед повторной отправкой
+
+status-clear-draft-before-restore = Сохраните или очистите существующий черновик перед восстановлением ожидающего текста
+
+status-no-mention-permission = У вас нет разрешения упоминать кого-либо в этом канале.
+
+status-draft-budget-full = Лимит черновиков заполнен. Очистите существующий черновик перед восстановлением ожидающего текста
+
+status-earlier-message = более раннее сообщение
+
+voice-camera-settings = Настройки камеры
+
+voice-turn-off-noise-suppression = Выключить шумоподавление
+
+voice-turn-on-noise-suppression = Включить шумоподавление
+
+voice-noise-suppression-desc = Шумоподавление локально уменьшает шум клавиатуры, дыхание и вентиляторы.
+
+voice-noise-suppression-unavailable = Шумоподавление недоступно в этой сборке или предпросмотре.
+
+voice-selected-channel = выбранный канал
+
+voice-switch-calls-body = Вы уже в другом звонке. Выйти из него и присоединиться к { $name }?
+
+voice-call-switch-cancelled = Переключение звонка отменено: предыдущий звонок ещё не завершил отключение. Попробуйте присоединиться снова.
+
+status-finish-edit-before-sticker = Завершите или отмените редактирование перед отправкой стикера.
+
+status-wait-upload-before-sticker = Дождитесь завершения загрузки перед отправкой стикера.
+
+status-finish-edit-before-gif = Завершите или отмените редактирование перед отправкой GIF.
+
+status-send-unavailable = Отправка недоступна при текущем подключении или правах
+
+status-mention-will-not-fit = Упоминание не помещается. Сократите сообщение или освободите место в черновике.
+
+status-formatting-will-not-fit = Форматирование не помещается. Сократите сообщение или освободите место в черновике.
+
+status-edit-kept-wait = Изменение сохранено. Дождитесь текущего сообщения и подключения и введите непустой текст.
+
+status-no-message-box-mention = В этом представлении нет поля сообщения, поэтому упоминание не было добавлено.
+
+status-cached-history-awaiting-sync = Кэшированная история · ожидание синхронизации
+
+status-conversation-unavailable = Беседа недоступна
+
+status-opened-from-archive = Открыто из архива
+
+status-emoji-will-not-fit = Эмодзи не поместится. Сократите сообщение или освободите место в черновике.
+
+status-image-share-no-attach = Прикрепление изображений здесь недоступно; добавьте текст, чтобы отправить именованную ссылку.
+
+status-message-not-returned = Сообщение не было возвращено; возможно, оно было удалено или стало недоступным
+
+status-no-permission-use-command = У вас нет разрешения использовать эту команду в этом канале.
+
+status-finish-edit-upload-before-slash = Завершите редактирование или загрузку перед использованием слэш-команды.
+
+status-remove-attachments-before-msg = Отправьте или удалите выбранные вложения перед использованием /msg.
+
+status-wait-previous-dm = Дождитесь открытия предыдущего личного сообщения.
+
+status-clear-draft-space-before-msg = Освободите место для черновиков перед использованием /msg. Ваш черновик сохранён.
+
+status-open-dm-first-or-choose-friend = Сначала откройте ЛС с этим пользователем или выберите друга с помощью /msg.
+
+status-dm-opened-review-enter-send = Личное сообщение открыто. Проверьте сообщение и нажмите Enter для отправки.
+
+status-choose-command-before-run = Выберите команду из списка перед запуском.
+
+status-slash-command-too-long = Результат слэш-команды превышает ограничение длины сообщения.
+
+status-slash-gif-sticker-too-long = Используйте до 64 символов в поиске GIF или стикеров.
+
+status-slash-msg-recipient-required = Выберите получателя: /msg @user [сообщение]
+
+status-slash-text-required = Добавьте текст после слэш-команды.
+
+status-slash-command-budget-exceeded = Слэш-команда превышает бюджет ввода сеанса. Ваш черновик сохранён.
+
+status-wait-current-dm-action = Дождитесь завершения текущего действия с личным сообщением
+
+status-calls-unavailable-session = Звонки недоступны в этом сеансе
+
+status-dm-action-unavailable-kept = Это действие с личным сообщением недоступно; ваше сообщение сохранено
+
+status-clear-draft-space-before-profile-open = Освободите место для черновиков перед открытием чата; сообщение из профиля сохранено
+extensions-ui-toolbar-refresh = Обновить
+extensions-ui-toolbar-import-package = Импортировать пакет…
+extensions-ui-toolbar-create-theme = Создать тему
+extensions-ui-toolbar-more = Ещё
+extensions-ui-card-body-install-theme = Установить тему
+extensions-ui-card-body-use-theme = Использовать тему
+extensions-ui-card-body-edit-theme = Изменить тему
+settings-account-page-managed-in-discord = Управляется в Discord
+settings-account-page-exit-preview = Выйти из предпросмотра
+extension-description-com-viceverse-serein-anonymize-file-names = Присваивает прикрепляемым файлам случайное имя, чтобы исходное имя файла никогда не отправлялось. Доступно на всех платформах.
+extension-description-com-viceverse-serein-clearurls = Автоматически удаляет элементы отслеживания из отправляемых вами URL. Доступно на всех платформах.
+extension-description-dev-vencord-copyemoji = Копируйте эмодзи как форматированные строки вроде <:blobcatcozy:1026533070955872337> из выбора эмодзи и реакций.
+extension-description-dev-vencord-reverseimagesearch = Ищите любое изображение через Google Lens, Bing, Yandex, TinEye или SauceNAO из контекстного меню.
+extensions-ui-card-body-retry-cleanup = Повторить очистку
+join-server-audience-skip-this-question = Пропустить этот вопрос

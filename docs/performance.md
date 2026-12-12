@@ -1,5 +1,38 @@
 # Performance findings
 
+## Arabic localization and native RTL support — December 12, 2026
+
+Compared baseline `41b857bd197cb3079d63a5b47f620d285cde8907` with the frozen
+`feat/arabic-localization` change on Fedora 45 x86_64, Intel Core i7-6700K @
+4.00 GHz, 32 GB physical RAM (31 GiB reported), NVIDIA GeForce GTX 1660 SUPER,
+Vulkan renderer, Wayland. The environment used Rust/Cargo 1.100.0; the
+repository pins Rust 1.100.1 in `rust-toolchain.toml`.
+
+Both revisions were built from separate worktrees and target directories as
+optimized release builds with `--features demo` enabled. The runtime comparison
+used one run per revision: 30-second warmup, then 60 samples at approximately
+one-second intervals from Linux `/proc` CPU counters and `VmRSS`. Swap was
+nearly full when system information was recorded. GPU memory, helper processes,
+and frame latency were not measured, so this is not a claim of a proven
+performance improvement.
+
+| Production package metric | Baseline | Arabic | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 110,521,768 B | 111,324,712 B | +802,944 B (+0.73%) |
+| RPM package file | 60,734,019 B | 60,880,378 B | +146,359 B (+0.24%) |
+| Installed package size (RPM metadata) | Not measured | 116,764,026 B | N/A |
+
+| Release demo runtime metric (1 run each) | Baseline | Arabic | Delta |
+| --- | ---: | ---: | ---: |
+| CPU | 0.90% | 1.00% | +0.10 pp |
+| Average RSS | 276.90 MiB | 247.57 MiB | −29.33 MiB |
+| Peak sampled RSS | 276.96 MiB | 247.69 MiB | −29.27 MiB |
+| Final RSS | 276.96 MiB | 247.68 MiB | −29.28 MiB |
+
+The RSS values come from one sampled run per revision and overlap with normal
+system noise on a machine with nearly full swap; they should be treated as
+reproducible measurements, not proof of reduced memory use.
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,

@@ -567,6 +567,7 @@ mod tests {
 		}
 		assert_eq!(end, text.len());
 	}
+
 	#[test]
 	fn rtl_native_clusters_preserve_arabic_source_and_indivisible_combining_marks() {
 		let letters = native("لا", 200.0);

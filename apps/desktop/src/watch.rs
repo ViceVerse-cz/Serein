@@ -219,7 +219,7 @@ pub(super) struct Watch {
 	/// The streamer stopped or Discord failed the view; the state choice is cleared next poll.
 	ended: Option<(ui::design::Level, &'static str)>,
 	sequence: u64,
-	status: &'static str,
+	status: std::borrow::Cow<'static, str>,
 	/// GPU texture for this watch slot.
 	texture: crate::gpu_video::VideoTexture,
 	/// Asks the renderer for a frame that only presents a new picture.
@@ -383,7 +383,7 @@ impl Watch {
 					))) {
 			self.stop();
 			view.texture = None;
-			self.status = "Stopped watching";
+			self.status = std::borrow::Cow::Borrowed("Stopped watching");
 			if context.generation == state.generation && !state.demo {
 				command = Some(Command::Voice(voice::Command::StopWatching {
 					channel: context.channel,
@@ -405,7 +405,7 @@ impl Watch {
 			);
 			let context = self.context();
 			self.stop();
-			self.status = message;
+			self.status = std::borrow::Cow::Borrowed(message);
 			// Said once; the stage keeps no line for a view that already ended.
 			ui.toasts.push(level, message);
 			if let Some(context) = context {
@@ -423,9 +423,9 @@ impl Watch {
 		}
 		if state.demo && !synthetic {
 			view.status = if wanted.is_some() {
-				"Offline preview · no stream is received"
+				std::borrow::Cow::Borrowed("Offline preview · no stream is received")
 			} else {
-				""
+				std::borrow::Cow::Borrowed("")
 			};
 			return command;
 		}
@@ -455,7 +455,8 @@ impl Watch {
 			let Some(call) = call.filter(|call| {
 				call.generation == generation && call.channel == channel && call.request == request
 			}) else {
-				view.status = "Connect the call before watching a stream";
+				view.status =
+					std::borrow::Cow::Borrowed("Connect the call before watching a stream");
 				return None;
 			};
 			self.sequence = self.sequence.wrapping_add(1);
@@ -480,7 +481,7 @@ impl Watch {
 				server: None,
 				started: Instant::now(),
 			});
-			self.status = "Requesting the stream…";
+			self.status = std::borrow::Cow::Borrowed("Requesting the stream…");
 			diagnostics::record(Category::Voice, Level::Debug, "stream_watch_requested");
 			command = Some(Command::Voice(voice::Command::WatchStream {
 				channel,
@@ -514,7 +515,7 @@ impl Watch {
 			if live.events.has_changed().unwrap_or(true) {
 				match live.events.borrow_and_update().notice {
 					Some(Notice::Status(status)) => {
-						self.status = status;
+						self.status = std::borrow::Cow::Borrowed(status);
 					}
 					Some(Notice::Failed(error)) => {
 						self.ended = Some((ui::design::Level::Warning, error));
@@ -542,7 +543,7 @@ impl Watch {
 						diagnostics::record(Category::Voice, Level::Debug, "stream_first_picture");
 					}
 					view.texture = Some(texture);
-					self.status = "Watching the stream";
+					self.status = std::borrow::Cow::Borrowed("Watching the stream");
 				}
 			}
 			let first_secured_at = live.events.borrow().first_secured_at;
@@ -565,7 +566,11 @@ impl Watch {
 			view.texture = None;
 			self.texture = Default::default();
 		}
-		view.status = if wanted.is_some() { self.status } else { "" };
+		view.status = if wanted.is_some() {
+			self.status.clone()
+		} else {
+			std::borrow::Cow::Borrowed("")
+		};
 		command
 	}
 	fn start(
@@ -611,7 +616,7 @@ impl Watch {
 			}
 			wake.request_repaint();
 		});
-		self.status = "Connecting to the stream…";
+		self.status = std::borrow::Cow::Borrowed("Connecting to the stream…");
 		self.live = Some(Live {
 			context: pending.context,
 			task,
@@ -661,7 +666,7 @@ impl Watch {
 				});
 			}
 		});
-		self.status = "Watching the stream";
+		self.status = std::borrow::Cow::Borrowed("Watching the stream");
 		self.live = Some(Live {
 			context,
 			task,
@@ -782,7 +787,7 @@ mod tests {
 				}),
 				ended: None,
 				sequence: 0,
-				status: "",
+				status: std::borrow::Cow::Borrowed(""),
 				texture: Default::default(),
 				presenter: None,
 			};

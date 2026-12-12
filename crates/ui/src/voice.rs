@@ -25,7 +25,7 @@ pub(super) struct VoiceDrag(pub Id, pub Id, pub Id);
 pub struct WatchedStream {
 	pub streamer: Option<Id>,
 	pub texture: Option<egui::load::SizedTexture>,
-	pub status: &'static str,
+	pub status: std::borrow::Cow<'static, str>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -155,11 +155,17 @@ impl MessagingUi {
 					egui::Color32::WHITE,
 				);
 				button.widget_info(|| {
-					egui::WidgetInfo::labeled(egui::Role::Button, true, "Exit fullscreen")
+					egui::WidgetInfo::labeled(
+						egui::Role::Button,
+						true,
+						crate::i18n::translate("voice-exit-fullscreen"),
+					)
 				});
-				exit |= button.on_hover_text("Exit fullscreen (Esc)").clicked();
+				exit |= button
+					.on_hover_text(crate::i18n::translate("voice-exit-fullscreen-esc"))
+					.clicked();
 			});
-		// "Stop watching" inside the fullscreen tile applies now, not after leaving fullscreen.
+		// crate::i18n::translate("voice-stop-watching") inside the fullscreen tile applies now, not after leaving fullscreen.
 		self.apply_watch_request(state);
 		exit |= overlay.should_close() || self.voice_fullscreen_channel(state).is_none();
 		if exit {
@@ -797,7 +803,7 @@ impl MessagingUi {
 		let action_label = if stage {
 			crate::i18n::translate("stage-view-channel")
 		} else {
-			"View voice channel".to_owned()
+			crate::i18n::translate("voice-view-voice-channel")
 		};
 		let response = response.on_hover_text_with(|| {
 			format!(
@@ -1069,7 +1075,7 @@ impl MessagingUi {
 				.interactable(true)
 				.sense(egui::Sense::click())
 				.accessibility_parent(row.id)
-				.accessible_name("Stream preview")
+				.accessible_name(crate::i18n::translate("voice-stream-preview"))
 				.show(ui.ctx(), |ui| {
 					egui::Frame::popup(&row.ctx.style_of(row.ctx.theme()))
 						.fill(colors.raised)
@@ -1080,8 +1086,12 @@ impl MessagingUi {
 							ui.spacing_mut().item_spacing.y = 10.0;
 							ui.horizontal(|ui| {
 								ui.label(
-									design::semibold(ui, "Streaming Now", 15.0)
-										.color(colors.text_strong),
+									design::semibold(
+										ui,
+										crate::i18n::translate("voice-streaming-now"),
+										15.0,
+									)
+									.color(colors.text_strong),
 								);
 								live_badge(ui);
 							});
@@ -1143,9 +1153,7 @@ impl MessagingUi {
 									ui.painter().text(
 										rect.center(),
 										egui::Align2::CENTER_CENTER,
-										preview
-											.and_then(|preview| preview.error)
-											.unwrap_or("Preview hidden or unavailable"),
+										preview.and_then(|preview| preview.error).unwrap_or(""),
 										egui::FontId::proportional(13.0),
 										colors.muted,
 									);
@@ -1164,15 +1172,15 @@ impl MessagingUi {
 								},
 							);
 							let overlay = if is_own {
-								Some("You're streaming")
+								Some(crate::i18n::translate("voice-you-are-streaming"))
 							} else if watching {
-								Some("Watching")
+								Some(crate::i18n::translate("voice-watching"))
 							} else if can_watch {
-								Some("Watch Stream")
+								Some(crate::i18n::translate("voice-watch-stream"))
 							} else {
 								None
 							};
-							if let Some(label) = overlay
+							if let Some(label) = overlay.as_deref()
 								&& preview_response.hovered()
 							{
 								ui.painter().rect_filled(
@@ -1197,29 +1205,31 @@ impl MessagingUi {
 								watch_clicked = true;
 							}
 							let button_label = if is_own {
-								"You're streaming"
+								crate::i18n::translate("voice-you-are-streaming")
 							} else if watching {
-								"Watching"
+								crate::i18n::translate("voice-watching")
 							} else {
-								"Watch Stream"
+								crate::i18n::translate("voice-watch-stream")
 							};
 							let button = ui
 								.add_enabled_ui(can_watch, |ui| {
 									design::positive_icon_button(
 										ui,
 										crate::icons::Icon::ScreenShare,
-										button_label,
+										&button_label,
 									)
 								})
 								.inner
 								.on_disabled_hover_text(if is_own {
-									"You are already streaming in this channel"
+									crate::i18n::translate("voice-you-are-already-streaming")
 								} else if watching {
-									"Already watching this stream"
+									crate::i18n::translate("voice-already-watching-stream")
 								} else if Self::watch_limit_reached(state, entry.channel) {
-									"Stop watching a stream before opening another"
+									crate::i18n::translate(
+										"voice-stop-watching-before-opening-another",
+									)
 								} else {
-									"Join this voice channel before watching"
+									crate::i18n::translate("voice-join-channel-before-watching")
 								});
 							if button.clicked() {
 								self.stream_preview_watch =
@@ -1276,7 +1286,7 @@ impl MessagingUi {
 		});
 		if !live {
 			self.stream_preview_watch = None;
-			state.status = "This stream is no longer live";
+			state.status = "voice-stream-no-longer-live";
 			return;
 		}
 		let mut open_stage = false;
@@ -1292,14 +1302,14 @@ impl MessagingUi {
 					.is_err()
 				{
 					self.stream_preview_watch = None;
-					state.status = "Could not join this stream's voice channel";
+					state.status = "voice-stream-join-channel-failed";
 				} else {
 					open_stage = true;
 				}
 			}
 			Some((active, _)) if active != channel => {
 				self.stream_preview_watch = None;
-				state.status = "Leave the current call before watching this stream";
+				state.status = "voice-leave-current-call-before-watching";
 			}
 			Some((_, Phase::Connected | Phase::Waiting)) => {
 				self.stream_preview_watch = None;
@@ -1309,9 +1319,9 @@ impl MessagingUi {
 				} else if self.start_watching(state, user) {
 					open_stage = true;
 				} else if Self::watch_limit_reached(state, channel) {
-					state.status = "Stop watching a stream before opening another";
+					state.status = "voice-stop-watching-before-opening-another";
 				} else {
-					state.status = "This stream is not available in the connected voice channel";
+					state.status = "voice-stream-not-available-in-connected-channel";
 				}
 			}
 			Some((_, Phase::Failed)) => {
@@ -2858,12 +2868,14 @@ impl MessagingUi {
 			return None;
 		}
 		let compact = rect.height() < 132.0;
-		let hint = match tile {
+		let hint: std::borrow::Cow<'static, str> = match tile {
 			Tile::LocalScreen => {
 				self.screen_tile(ui, rect, compact);
-				self.screen
-					.capture_status
-					.unwrap_or("Your screen · local preview")
+				std::borrow::Cow::Borrowed(
+					self.screen
+						.capture_status
+						.unwrap_or("Your screen (local preview)"),
+				)
 			}
 			Tile::Stream(streamer) if has_video => {
 				self.stream_tile(ui, state, rect, channel, *streamer, false);
@@ -2887,9 +2899,16 @@ impl MessagingUi {
 						STAGE_TEXT,
 					);
 					stop.widget_info(|| {
-						egui::WidgetInfo::labeled(egui::Role::Button, true, "Stop watching")
+						egui::WidgetInfo::labeled(
+							egui::Role::Button,
+							true,
+							crate::i18n::translate("voice-stop-watching"),
+						)
 					});
-					if stop.on_hover_text("Stop watching this stream").clicked() {
+					if stop
+						.on_hover_text(crate::i18n::translate("voice-stop-watching-this-stream"))
+						.clicked()
+					{
 						self.watch_request = Some(WatchRequest::Stop(*streamer));
 					}
 				}
@@ -2898,18 +2917,25 @@ impl MessagingUi {
 					.show(|ui| {
 						self.stream_audio_controls(ui);
 						ui.separator();
-						if ui.button("Stop watching").clicked() {
+						if ui
+							.button(crate::i18n::translate("voice-stop-watching"))
+							.clicked()
+						{
 							self.watch_request = Some(WatchRequest::Stop(*streamer));
 							ui.close();
 						}
 					});
-				"Screen share you are watching"
+				crate::i18n::translate("voice-screen-share-you-are-watching").into()
 			}
 			Tile::Stream(streamer) => {
 				let watch = self.stream_invite_tile(ui, state, rect, channel, *streamer, compact);
 				let can_watch = self.can_watch(state, channel, *streamer);
 				response.widget_info(|| {
-					egui::WidgetInfo::labeled(egui::Role::Button, can_watch, "Watch Stream")
+					egui::WidgetInfo::labeled(
+						egui::Role::Button,
+						can_watch,
+						crate::i18n::translate("voice-watch-stream"),
+					)
 				});
 				if can_watch && (watch || response.clicked()) {
 					// In the call, watch directly (DM calls have no guild roster entry);
@@ -2930,26 +2956,28 @@ impl MessagingUi {
 					return None;
 				}
 				if Self::watch_limit_reached(state, channel) {
-					"Stop watching a stream before opening another"
+					std::borrow::Cow::Borrowed("Stop watching before opening another stream")
 				} else {
-					"Join this voice channel before watching"
+					std::borrow::Cow::Borrowed("Join the voice channel before watching")
 				}
 			}
 			Tile::Participant(entry) => {
 				self.participant_tile(ui, state, entry, rect, frameless, compact);
 				self.voice_participant_menu(&response, state, entry);
-				""
+				std::borrow::Cow::Borrowed("")
 			}
 		};
 		if has_video {
 			let label = if focused {
-				"Click or press Escape to return to the grid"
+				crate::i18n::translate("voice-click-or-escape-to-return-grid")
 			} else {
-				"Click to enlarge"
+				crate::i18n::translate("voice-click-to-enlarge")
 			};
-			response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+			response.widget_info(|| {
+				egui::WidgetInfo::labeled(egui::Role::Button, true, label.as_str())
+			});
 			let hover = if hint.is_empty() {
-				label.to_owned()
+				label.clone()
 			} else {
 				format!("{hint} · {label}")
 			};
@@ -2982,7 +3010,13 @@ impl MessagingUi {
 			})
 			.unwrap_or(rect);
 		if !compact {
-			name_badge(ui, content, "Your screen", None, self.badge_opacity());
+			name_badge(
+				ui,
+				content,
+				&crate::i18n::translate("voice-your-screen"),
+				None,
+				self.badge_opacity(),
+			);
 		}
 	}
 
@@ -3031,8 +3065,10 @@ impl MessagingUi {
 		streamer: Id,
 		overlay: bool,
 	) {
-		let name = participant_user(state, channel, streamer)
-			.map_or_else(|| "Participant".to_owned(), |user| user.name.clone());
+		let name = participant_user(state, channel, streamer).map_or_else(
+			|| crate::i18n::translate("voice-participant").to_owned(),
+			|user| user.name.clone(),
+		);
 		let stream = self
 			.voice_streams
 			.iter()
@@ -3050,9 +3086,9 @@ impl MessagingUi {
 				ui.painter().rect_filled(rect, 8, TILE_FILL);
 				if rect.height() >= 132.0 {
 					let status = stream
-						.map(|stream| stream.status)
+						.map(|stream| stream.status.clone())
 						.filter(|status| !status.is_empty())
-						.unwrap_or("Connecting to the stream…");
+						.unwrap_or(std::borrow::Cow::Borrowed("Connecting to the stream…"));
 					let spinner = egui::Rect::from_center_size(
 						rect.center() - egui::vec2(0.0, 18.0),
 						egui::Vec2::splat(24.0),
@@ -3088,7 +3124,7 @@ impl MessagingUi {
 	/// Bottom-right actions over a fullscreen share: stream audio and Stop watching.
 	fn stream_overlay_controls(&mut self, ui: &mut egui::Ui, content: egui::Rect, streamer: Id) {
 		let height = 40.0;
-		let stop_label = "Stop watching";
+		let stop_label = crate::i18n::translate("voice-stop-watching");
 		let font = egui::FontId::new(13.0, design::medium_family(ui.ctx()));
 		let galley = ui
 			.painter()
@@ -3138,9 +3174,9 @@ impl MessagingUi {
 			galley,
 			egui::Color32::WHITE,
 		);
-		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, stop_label));
+		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &stop_label));
 		if response
-			.on_hover_text("Stop receiving this screen share")
+			.on_hover_text(crate::i18n::translate("voice-stop-receiving-screen-share"))
 			.clicked()
 		{
 			self.watch_request = Some(WatchRequest::Stop(streamer));
@@ -3180,7 +3216,9 @@ impl MessagingUi {
 		let colors = design::palette(ui);
 		ui.painter().rect_filled(rect, 8, PILL_FILL);
 		let name = participant_user(state, channel, streamer)
-			.map_or("Participant", |user| user.name.as_str());
+			.map_or(crate::i18n::translate("voice-participant"), |user| {
+				user.name.clone()
+			});
 		let (pill, font, margin) = if compact {
 			(egui::vec2(30.0, 15.0), 9.0, 5.0)
 		} else {
@@ -3191,13 +3229,13 @@ impl MessagingUi {
 		ui.painter().text(
 			live.center(),
 			egui::Align2::CENTER_CENTER,
-			"LIVE",
+			crate::i18n::translate("voice-live"),
 			egui::FontId::new(font, design::medium_family(ui.ctx())),
 			egui::Color32::WHITE,
 		);
 		let enabled = self.can_watch(state, channel, streamer);
 		if !compact {
-			self.watch_stream_button(ui, rect, name, enabled);
+			self.watch_stream_button(ui, rect, &name, enabled);
 		}
 		// One click target over the whole box, button included.
 		let response = ui.interact(
@@ -3216,10 +3254,10 @@ impl MessagingUi {
 		let opacity = self.badge_opacity();
 		name_badge(ui, rect, &format!("{name}'s screen"), None, opacity);
 		let font = egui::FontId::new(14.0, design::medium_family(ui.ctx()));
-		let label = "Watch Stream";
+		let label = crate::i18n::translate("voice-watch-stream");
 		let galley = ui
 			.painter()
-			.layout_no_wrap(label.to_owned(), font, egui::Color32::WHITE);
+			.layout_no_wrap(label.clone(), font, egui::Color32::WHITE);
 		let icon = 18.0;
 		let size = egui::vec2(galley.size().x + icon + 8.0 + 32.0, 36.0);
 		let button = egui::Rect::from_center_size(rect.center(), size);
@@ -3469,7 +3507,7 @@ impl MessagingUi {
 			ui.painter().text(
 				live.center(),
 				egui::Align2::CENTER_CENTER,
-				"LIVE",
+				crate::i18n::translate("voice-live"),
 				egui::FontId::new(font, design::medium_family(ui.ctx())),
 				egui::Color32::WHITE,
 			);
@@ -3777,7 +3815,7 @@ impl MessagingUi {
 
 	/// A profile's Join: a non-ringing join that opens the channel once it starts. When another
 	/// call must be left first, the channel opens only after that switch is confirmed, so
-	/// "Stay in call" leaves the user where they were. A refused join says why and goes nowhere.
+	/// &crate::i18n::translate("voice-stay-in-call") leaves the user where they were. A refused join says why and goes nowhere.
 	pub(crate) fn join_from_profile(
 		&mut self,
 		state: &mut State,
@@ -3876,7 +3914,7 @@ impl MessagingUi {
 				}
 			} else if started.elapsed() >= std::time::Duration::from_secs(12) {
 				self.voice_switch = None;
-				state.status = "Call switch cancelled: previous call did not finish disconnecting. Try joining again.";
+				state.status = "voice-call-switch-cancelled";
 			} else {
 				ctx.request_repaint_after(std::time::Duration::from_millis(100));
 			}
@@ -3892,16 +3930,18 @@ impl MessagingUi {
 			self.voice_switch = None;
 			return;
 		}
+		let fallback = crate::i18n::translate("voice-selected-channel");
 		let name = state
 			.channel(switch.channel)
-			.map_or("the selected channel", |channel| channel.name.as_str());
+			.map(|channel| channel.name.as_str())
+			.unwrap_or(&fallback);
 		match crate::dialog::Confirm::new(
 			"switch-call",
-			"Switch calls?",
-			format!("You are already in another call. Leave it and join {name}?"),
+			crate::i18n::translate("voice-switch-calls-title"),
+			crate::i18n::translate_args("voice-switch-calls-body", &[("name", name)]),
 		)
-		.confirm_label("Switch call")
-		.cancel_label("Stay in call")
+		.confirm_label(crate::i18n::translate("voice-switch-call-confirm"))
+		.cancel_label(crate::i18n::translate("voice-stay-in-call"))
 		.show(ctx)
 		{
 			Some(crate::dialog::Choice::Confirmed) => {
@@ -3933,25 +3973,23 @@ impl MessagingUi {
 			.any(|c| c.id == channel && c.is_guild_voice());
 		let stage = state.is_stage_channel(channel);
 		let label = if stage {
-			"stage-join"
+			crate::i18n::translate("stage-join")
 		} else if guild {
-			"Join Voice"
+			crate::i18n::translate("voice-join-voice")
 		} else if incoming {
-			"Answer call"
+			crate::i18n::translate("voice-answer-call")
 		} else if state.voice.has_dm_call(channel) {
-			"Join call"
+			crate::i18n::translate("voice-join-call")
 		} else {
-			"Start voice call"
+			crate::i18n::translate("voice-start-voice-call")
 		};
-		let hint = unavailable.unwrap_or(if stage {
-			"stage-join-hint"
+		let hint = unavailable.map(str::to_owned).unwrap_or(if stage {
+			crate::i18n::translate("stage-join-hint")
 		} else if state.can_speak(channel) {
-			"Join audio. Your microphone starts after the call is secured."
+			crate::i18n::translate("voice-join-audio-hint")
 		} else {
-			"Join to listen. Speaking is unavailable in this channel."
+			crate::i18n::translate("voice-join-listen-hint")
 		});
-		let label = crate::i18n::translate_if_key(label);
-		let hint = crate::i18n::translate_if_key(hint);
 		// Guild channels keep Discord's green Join Voice button; DM headers use an icon.
 		let response = if guild {
 			let colors = design::palette(ui);
@@ -4369,7 +4407,7 @@ impl MessagingUi {
 			&& self.voice_camera_device_status.is_empty()
 			&& !self.voice_camera_devices_loading
 		{
-			self.voice_camera_device_status = "Looking for cameras...";
+			self.voice_camera_device_status = "voice-looking-for-cameras";
 			self.voice_refresh_cameras = true;
 			ui.ctx().request_repaint();
 		}
@@ -4468,11 +4506,17 @@ impl MessagingUi {
 				ui.scope_builder(egui::UiBuilder::new().max_rect(button_rect), |ui| {
 					ui.add_enabled_ui(!demo && self.camera_test_available, |ui| {
 						let (icon, label) = if self.camera_test_requested {
-							(crate::icons::Icon::VideoSlash, "Stop preview")
+							(
+								crate::icons::Icon::VideoSlash,
+								crate::i18n::translate("voice-stop-preview"),
+							)
 						} else {
-							(crate::icons::Icon::Video, "Preview camera")
+							(
+								crate::icons::Icon::Video,
+								crate::i18n::translate("voice-preview-camera"),
+							)
 						};
-						let mut response = design::primary_icon_button(ui, icon, label);
+						let mut response = design::primary_icon_button(ui, icon, &label);
 						if !self.camera_test_blocked.is_empty() {
 							response = response.on_disabled_hover_text(self.camera_test_blocked);
 						}
@@ -4609,36 +4653,36 @@ impl MessagingUi {
 		for (profile, label, detail) in [
 			(
 				InputProfile::VoiceIsolation,
-				"Voice Isolation",
-				"Automatic noise suppression, echo cancellation and automatic gain for speech.",
+				"voice-profile-voice-isolation",
+				"voice-profile-voice-isolation-detail",
 			),
 			(
 				InputProfile::Studio,
-				"Studio",
-				"Open microphone without suppression, echo cancellation or automatic gain.",
+				"voice-profile-studio",
+				"voice-profile-studio-detail",
 			),
 			(
 				InputProfile::Custom,
-				"Custom",
-				"Choose your noise suppression, sensitivity and processing.",
+				"voice-profile-custom",
+				"voice-profile-custom-detail",
 			),
 		] {
 			if design::radio_row(
 				ui,
 				self.voice_processing.profile == profile,
-				label,
-				Some(detail),
+				&crate::i18n::translate(label),
+				Some(&crate::i18n::translate(detail)),
 			)
 			.clicked()
 			{
 				self.voice_processing.profile = profile;
 			}
 		}
-		let fell_back = "RNNoise is active: this device is too busy for DeepFilterNet.";
+		let fell_back = crate::i18n::translate("voice-rnnoise-fallback");
 		if self.voice_processing.profile == InputProfile::VoiceIsolation
 			&& self.voice_suppression_fell_back
 		{
-			design::hint(ui, fell_back);
+			design::hint(ui, &fell_back);
 		}
 		if self.voice_processing.profile == InputProfile::Custom {
 			design::card_divider(ui);
@@ -4723,7 +4767,7 @@ impl MessagingUi {
 				design::hint(
 					ui,
 					if self.voice_suppression_fell_back {
-						fell_back
+						&fell_back
 					} else {
 						"Uses DeepFilterNet, and RNNoise when this device is too busy for it."
 					},
@@ -5135,6 +5179,28 @@ impl MessagingUi {
 				label,
 			)
 			.clicked();
+			let camera_label = if camera {
+				crate::i18n::translate("voice-turn-off-camera")
+			} else {
+				crate::i18n::translate("voice-turn-on-camera")
+			};
+			let camera_hint = if camera {
+				crate::i18n::translate("voice-stop-sharing-camera")
+			} else if state.demo {
+				crate::i18n::translate("voice-camera-off-offline-preview")
+			} else if !cfg!(any(
+				target_os = "macos",
+				target_os = "windows",
+				target_os = "linux"
+			)) {
+				"Camera capture is unavailable on this platform".to_owned()
+			} else if !self.voice_camera_available {
+				crate::i18n::translate("voice-camera-requires-h264")
+			} else if !state.can_camera(channel) {
+				crate::i18n::translate("voice-camera-unavailable-permissions")
+			} else {
+				crate::i18n::translate("voice-share-camera-with-call")
+			};
 			camera_clicked = control(
 				ui,
 				if camera {
@@ -5145,28 +5211,8 @@ impl MessagingUi {
 				media_button,
 				controls && (camera || can_camera),
 				if camera { colors.positive } else { STAGE_TEXT },
-				if camera {
-					"Turn off camera"
-				} else {
-					"Turn on camera"
-				},
-				if camera {
-					"Stop sharing your camera"
-				} else if state.demo {
-					"Camera is off in the offline preview"
-				} else if !cfg!(any(
-					target_os = "macos",
-					target_os = "windows",
-					target_os = "linux"
-				)) {
-					"Camera capture is unavailable on this platform"
-				} else if !self.voice_camera_available {
-					"Camera requires H264 support from the voice server"
-				} else if !state.can_camera(channel) {
-					"Camera is unavailable with current channel permissions"
-				} else {
-					"Share your selected camera with this call"
-				},
+				&camera_label,
+				&camera_hint,
 			)
 			.clicked();
 			if chevrons {
@@ -5176,7 +5222,7 @@ impl MessagingUi {
 					28.0,
 					true,
 					STAGE_TEXT,
-					"Camera settings",
+					&crate::i18n::translate("voice-camera-settings"),
 					"Choose a camera",
 				);
 				self.camera_settings_popup(&camera_settings, state.demo);
@@ -5236,7 +5282,7 @@ impl MessagingUi {
 				egui::Color32::WHITE,
 			);
 			let label = if watched.is_some() {
-				"Stop watching".to_owned()
+				crate::i18n::translate("voice-stop-watching").to_owned()
 			} else {
 				crate::i18n::translate_if_key(if phase == Phase::Failed {
 					"voice-call-controls-dismiss-call"
@@ -5362,9 +5408,9 @@ impl MessagingUi {
 						&& state.can_stream(call.channel)
 				}));
 		let label = if self.screen.busy {
-			"Stop sharing"
+			&crate::i18n::translate("voice-stop-sharing")
 		} else {
-			"Share your screen"
+			&crate::i18n::translate("voice-share-your-screen")
 		};
 		let color = if self.screen.busy {
 			egui::Color32::WHITE
@@ -5384,17 +5430,22 @@ impl MessagingUi {
 			enabled,
 			color,
 			label,
-			if enabled {
-				self.screen
-					.capture_status
-					.unwrap_or(if self.screen.status.is_empty() {
-						label
-					} else {
-						&*self.screen.status
-					})
-			} else {
-				"Screen sharing requires a connected call and video permission on a supported desktop."
-			},
+			{
+				let disabled_hint = crate::i18n::translate("voice-screen-share-requires-desktop");
+				if enabled {
+					self.screen
+						.capture_status
+						.unwrap_or(if self.screen.status.is_empty() {
+							label
+						} else {
+							&*self.screen.status
+						})
+						.to_owned()
+				} else {
+					disabled_hint
+				}
+			}
+			.as_str(),
 		);
 		if self.screen.busy {
 			let accent = design::palette(ui).accent;
@@ -5618,7 +5669,7 @@ impl MessagingUi {
 									crate::icons::Icon::HangUp,
 									colors.danger,
 									!state.demo,
-									"Decline",
+									&crate::i18n::translate("voice-decline"),
 								);
 								if decline.clicked()
 									&& let Some(command) = state.decline_call()
@@ -5688,7 +5739,7 @@ impl MessagingUi {
 		}
 	}
 
-	/// Discord's live strip above "Voice Connected" while this device's own share is
+	/// Discord's live strip above crate::i18n::translate("voice-connected") while this device's own share is
 	/// capturing: source, chosen quality and stream controls. Returns whether it drew.
 	pub(super) fn voice_stream_section(&mut self, ui: &mut egui::Ui, state: &State) -> bool {
 		let Some(call) = state
@@ -5709,7 +5760,8 @@ impl MessagingUi {
 			return false;
 		};
 		let colors = design::palette(ui);
-		let title = share.title.as_deref().unwrap_or("Your screen");
+		let fallback = crate::i18n::translate("voice-your-screen");
+		let title = share.title.as_deref().unwrap_or(fallback.as_str());
 		let quality = format!("{}p {}FPS", share.height, share.fps);
 		let mut stop = false;
 		let mut edit_settings = false;
@@ -5733,7 +5785,7 @@ impl MessagingUi {
 							ui,
 							crate::icons::Icon::StopScreenShare,
 							32.0,
-							"Stop streaming",
+							&crate::i18n::translate("voice-stop-streaming"),
 						)
 						.clicked();
 						if cfg!(target_os = "windows") {
@@ -5814,15 +5866,15 @@ impl MessagingUi {
 			None => channel,
 		};
 		let title = if state.demo && phase != Phase::Failed {
-			"Voice preview"
+			crate::i18n::translate("voice-preview-title")
 		} else if phase == Phase::Failed {
-			"Call failed"
+			crate::i18n::translate("voice-call-failed")
 		} else if connected {
-			"Voice Connected"
+			crate::i18n::translate("voice-connected")
 		} else if let Some(title) = &reconnecting_title {
-			title.as_str()
+			title.clone()
 		} else {
-			"Connecting…"
+			crate::i18n::translate("voice-connecting")
 		};
 		let color = if phase == Phase::Failed {
 			colors.danger
@@ -5925,7 +5977,7 @@ impl MessagingUi {
 
 								response
    									.on_hover_cursor(egui::CursorIcon::PointingHand)
-    								.on_hover_text("Switch to this voice channel");
+								.on_hover_text(crate::i18n::translate("voice-switch-to-channel"));
 							});
 						});
 					});
@@ -5957,6 +6009,22 @@ impl MessagingUi {
 				ui.horizontal(|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
 					let width = ((ui.available_width() - 3.0 * 8.0 - 24.0) / 3.0).max(24.0);
+					let camera_label = if camera {
+						crate::i18n::translate("voice-turn-off-camera")
+					} else {
+						crate::i18n::translate("voice-turn-on-camera")
+					};
+					let camera_hint = if camera {
+						crate::i18n::translate("voice-stop-sharing-camera")
+					} else if state.demo {
+						crate::i18n::translate("voice-camera-off-offline-preview")
+					} else if !self.voice_camera_available {
+						crate::i18n::translate("voice-camera-requires-h264")
+					} else if !state.can_camera(channel_id) {
+						crate::i18n::translate("voice-camera-unavailable-permissions")
+					} else {
+						crate::i18n::translate("voice-share-camera-with-call")
+					};
 					camera_clicked = card_action(
 						ui,
 						width,
@@ -5967,22 +6035,8 @@ impl MessagingUi {
 						},
 						controls && (camera || can_camera),
 						camera,
-						if camera {
-							"Turn off camera"
-						} else {
-							"Turn on camera"
-						},
-						if camera {
-							"Stop sharing your camera"
-						} else if state.demo {
-							"Camera is off in the offline preview"
-						} else if !self.voice_camera_available {
-							"Camera requires H264 support from the voice server"
-						} else if !state.can_camera(channel_id) {
-							"Camera is unavailable with current channel permissions"
-						} else {
-							"Share your selected camera with this call"
-						},
+						&camera_label,
+						&camera_hint,
 					)
 					.clicked();
 					let camera_settings = crate::icons::button(
@@ -5992,6 +6046,22 @@ impl MessagingUi {
 						&crate::i18n::translate("voice-voice-card-section-camera-settings"),
 					);
 					self.camera_settings_popup(&camera_settings, state.demo);
+					let share_label = if self.screen.busy {
+						crate::i18n::translate("voice-stop-sharing")
+					} else {
+						crate::i18n::translate("voice-share-your-screen")
+					};
+					let share_hint = if can_share {
+						if let Some(status) = self.screen.capture_status {
+							status.to_owned()
+						} else if self.screen.busy {
+							crate::i18n::translate("voice-stop-sharing-screen")
+						} else {
+							crate::i18n::translate("voice-share-screen-or-window")
+						}
+					} else {
+						crate::i18n::translate("voice-screen-share-requires-desktop")
+					};
 					share_clicked = card_action(
 						ui,
 						width,
@@ -6002,40 +6072,28 @@ impl MessagingUi {
 						},
 						can_share,
 						self.screen.busy,
-						if self.screen.busy {
-							"Stop sharing"
-						} else {
-							"Share your screen"
-						},
-						if can_share {
-							if let Some(status) = self.screen.capture_status {
-								status
-							} else if self.screen.busy {
-								"Stop sharing your screen"
-							} else {
-								"Share a screen or window"
-							}
-						} else {
-							"Screen sharing requires a connected call and video permission on a supported desktop."
-						},
+						&share_label,
+						&share_hint,
 					)
 					.clicked();
+					let noise_label = if self.voice_processing.effective().suppression != NoiseSuppression::Off {
+						crate::i18n::translate("voice-turn-off-noise-suppression")
+					} else {
+						crate::i18n::translate("voice-turn-on-noise-suppression")
+					};
+					let noise_hint = if processing {
+						crate::i18n::translate("voice-noise-suppression-desc")
+					} else {
+						crate::i18n::translate("voice-noise-suppression-unavailable")
+					};
 					if card_action(
 						ui,
 						width,
 						crate::icons::Icon::Soundboard,
 						processing,
 						self.voice_processing.effective().suppression != NoiseSuppression::Off,
-						if self.voice_processing.effective().suppression != NoiseSuppression::Off {
-							"Turn off noise suppression"
-						} else {
-							"Turn on noise suppression"
-						},
-						if processing {
-							"Noise suppression reduces keyboard noise, breathing and fans locally."
-						} else {
-							"Noise suppression is unavailable in this build or preview."
-						},
+						&noise_label,
+						&noise_hint,
 					)
 					.clicked()
 					{
@@ -6546,8 +6604,14 @@ fn fullscreen_control(ui: &mut egui::Ui, color: egui::Color32) -> egui::Response
 		egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(22.0)),
 		color,
 	);
-	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Fullscreen"));
-	response.on_hover_text("View this screen share in fullscreen")
+	response.widget_info(|| {
+		egui::WidgetInfo::labeled(
+			egui::Role::Button,
+			true,
+			crate::i18n::translate("voice-fullscreen"),
+		)
+	});
+	response.on_hover_text(crate::i18n::translate("voice-fullscreen-hint"))
 }
 
 /// Circular filled action (answer/decline) used by the incoming-call banner.
@@ -7111,7 +7175,7 @@ mod tests {
 			.unwrap();
 		assert!(commands.is_empty(), "the live call asks first");
 		assert_eq!(state.selected, before, "nothing opens before the switch");
-		// "Stay in call" drops the switch, and with it the channel it would have opened.
+		// &crate::i18n::translate("voice-stay-in-call") drops the switch, and with it the channel it would have opened.
 		let pending = view.voice_switch.take();
 		view.show_call_switch(&egui::Context::default(), &mut state, &mut commands);
 		assert!(commands.is_empty());
@@ -7234,7 +7298,7 @@ mod tests {
 		assert!(commands.is_empty());
 
 		// With the confirmation turned off, the same request leaves at once and joins after the
-		// departure, through the path "Switch call" takes, without ever showing the dialog.
+		// departure, through the path &crate::i18n::translate("voice-switch-call-confirm") takes, without ever showing the dialog.
 		let joined = state
 			.voice
 			.active
@@ -7252,7 +7316,7 @@ mod tests {
 		commands.clear();
 		let (channel, request) = joined.unwrap();
 		state.apply_voice(client_core::voice::Event::Departed { channel, request });
-		// The join still waits for local audio teardown, as after "Switch call".
+		// The join still waits for local audio teardown, as after &crate::i18n::translate("voice-switch-call-confirm").
 		view.show_call_switch(&ctx, &mut state, &mut commands);
 		assert!(commands.is_empty());
 		view.voice_switch_ready = true;
@@ -8054,7 +8118,9 @@ mod tests {
 					);
 					let join = text
 						.iter()
-						.find(|(label, _)| label == "Join call")
+						.find(|(label, _)| {
+							label.as_str() == crate::i18n::translate("voice-join-call")
+						})
 						.expect("Visible Join call button")
 						.1;
 					assert!(
@@ -8103,11 +8169,9 @@ mod tests {
 					}
 					state.apply_voice(client_core::voice::Event::Deleted { channel: Id(22) });
 					let (text, _) = frame(&ctx, &mut messaging, &mut state, width, vec![]);
-					assert!(
-						!text
-							.iter()
-							.any(|(label, _)| label == "Join call" || label == "Call in progress")
-					);
+					assert!(!text.iter().any(|(label, _)| label.as_str()
+						== crate::i18n::translate("voice-join-call")
+						|| label == "Call in progress"));
 				}
 			}
 		}
@@ -8479,7 +8543,7 @@ mod tests {
 			*slot = WatchedStream {
 				streamer: Some(streamer),
 				texture: Some(egui::load::SizedTexture::from_handle(texture)),
-				status: "",
+				status: std::borrow::Cow::Borrowed(""),
 			};
 		}
 		let entries = stage_participants(&state, channel);
@@ -8663,8 +8727,8 @@ mod tests {
 				if !present {
 					assert!(commands.is_empty());
 					assert_eq!(
-						state.status,
-						"This stream is not available in the connected voice channel"
+						crate::i18n::translate_if_key(state.status),
+						crate::i18n::translate("voice-stream-not-available-in-connected-channel")
 					);
 				} else {
 					state.status = "";

@@ -121,6 +121,147 @@ pub(crate) fn layout_with_clusters(
     (galley, clusters)
 }
 
+fn has_rtl_text(text: &str) -> bool {
+    text.chars().any(|c| {
+        let u = c as u32;
+        (0x0590..=0x08FF).contains(&u)
+            || (0xFB1D..=0xFDFF).contains(&u)
+            || (0xFE70..=0xFEFF).contains(&u)
+            || (0x10800..=0x10FFF).contains(&u)
+            || (0x1E800..=0x1EEFF).contains(&u)
+    })
+}
+
+fn is_rtl_char(c: char) -> bool {
+    let u = c as u32;
+    (0x0590..=0x08FF).contains(&u)
+        || (0xFB1D..=0xFDFF).contains(&u)
+        || (0xFE70..=0xFEFF).contains(&u)
+        || (0x10800..=0x10FFF).contains(&u)
+        || (0x1E800..=0x1EEFF).contains(&u)
+}
+fn is_strong_ltr_char(c: char) -> bool {
+    c.is_ascii_alphabetic() || ((0x0041..=0x024F).contains(&(c as u32)) || (0x1E00..=0x1EFF).contains(&(c as u32)))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dir { Ltr, Rtl, Neutral }
+
+fn char_dir(c: char) -> Dir {
+    if is_rtl_char(c) { Dir::Rtl }
+    else if is_strong_ltr_char(c) || c.is_ascii_digit() { Dir::Ltr }
+    else { Dir::Neutral }
+}
+
+/// Minimal bidi for plain egui labels: resolves neutrals between strong runs, then
+/// reorders runs for an RTL/LTR base paragraph. Preserves logical source bytes.
+fn layout_bidi_paragraphs(
+    fonts: &mut FontsImpl,
+    shape_buffer: &mut harfrust::Buffer,
+    pixels_per_point: f32,
+    job: &LayoutJob,
+    out_paragraphs: &mut Vec<Paragraph>,
+    mut clusters: Option<&mut Vec<RawCluster>>,
+) {
+    let mut para_ranges: Vec<Range<usize>> = Vec::new();
+    let mut start = 0usize;
+    if job.break_on_newline {
+        for (i, ch) in job.text.char_indices() {
+            if ch == '\n' {
+                para_ranges.push(start..i);
+                start = i + ch.len_utf8();
+            }
+        }
+        para_ranges.push(start..job.text.len());
+    } else {
+        para_ranges.push(0..job.text.len());
+    }
+
+    for (pi, para_range) in para_ranges.iter().enumerate() {
+        if pi > 0 {
+            let section_index = job.sections.iter().position(|s| s.byte_range.end.0 > para_range.start).unwrap_or(0) as u32;
+            out_paragraphs.push(Paragraph::from_section_index(section_index));
+        }
+        if para_range.is_empty() { continue; }
+        let para_text = &job.text[para_range.clone()];
+
+        let mut base_rtl = false;
+        for c in para_text.chars() {
+            if is_rtl_char(c) { base_rtl = true; break; }
+            if is_strong_ltr_char(c) { base_rtl = false; break; }
+        }
+
+        // Collect char ranges with raw directions.
+        let mut items: Vec<(Range<usize>, Dir)> = Vec::new();
+        let mut i = para_range.start;
+        while i < para_range.end {
+            let ch = job.text[i..].chars().next().unwrap();
+            let len = ch.len_utf8();
+            let dir = char_dir(ch);
+            if let Some(last) = items.last_mut() {
+                if last.1 == dir { last.0.end = i + len; } else { items.push((i..i+len, dir)); }
+            } else {
+                items.push((i..i+len, dir));
+            }
+            i += len;
+        }
+
+        // Resolve neutrals: take direction from adjacent strong runs when they agree, else base.
+        let mut resolved: Vec<(Range<usize>, bool)> = Vec::new();
+        let mut idx = 0usize;
+        while idx < items.len() {
+            let (ref range, dir) = items[idx];
+            let rtl = match dir {
+                Dir::Rtl => true,
+                Dir::Ltr => false,
+                Dir::Neutral => {
+                    let prev = resolved.last().map(|(_, rtl)| *rtl);
+                    let mut next = None;
+                    let mut j = idx + 1;
+                    while j < items.len() {
+                        match items[j].1 {
+                            Dir::Rtl => { next = Some(true); break; }
+                            Dir::Ltr => { next = Some(false); break; }
+                            Dir::Neutral => j += 1,
+                        }
+                    }
+                    match (prev, next) {
+                        (Some(p), Some(n)) if p == n => p,
+                        (None, Some(n)) => n,
+                        (Some(p), None) => p,
+                        _ => base_rtl,
+                    }
+                }
+            };
+            if let Some(last) = resolved.last_mut() {
+                if last.1 == rtl { last.0.end = range.end; idx += 1; continue; }
+            }
+            resolved.push((range.clone(), rtl));
+            idx += 1;
+        }
+
+        let visual: Vec<(Range<usize>, bool)> = if base_rtl { resolved.into_iter().rev().collect() } else { resolved };
+
+        let mut first_in_para = true;
+        for (run, rtl) in visual {
+            let mut parts: Vec<(Range<usize>, usize, &LayoutSection)> = Vec::new();
+            for (section_index, section) in job.sections.iter().enumerate() {
+                let from = run.start.max(section.byte_range.start.0);
+                let to = run.end.min(section.byte_range.end.0);
+                if from < to { parts.push((from..to, section_index, section)); }
+            }
+            for (range, section_index, section) in parts {
+                if range.is_empty() { continue; }
+                let mut sub = section.clone();
+                sub.byte_range = ByteIndex(range.start)..ByteIndex(range.end);
+                if !first_in_para { sub.leading_space = 0.0; }
+                layout_section(fonts, shape_buffer, pixels_per_point, job, section_index as u32, &sub, out_paragraphs, clusters.as_deref_mut(), Some(rtl));
+                first_in_para = false;
+            }
+        }
+    }
+}
+
 fn layout_impl(
     fonts: &mut FontsImpl,
     pixels_per_point: f32,
@@ -150,20 +291,32 @@ fn layout_impl(
     // For most of this we ignore the y coordinate:
 
     let mut paragraphs = vec![Paragraph::from_section_index(0)];
+    let use_bidi = directions.is_none() && has_rtl_text(&job.text);
     {
         let mut shape_buffer = fonts.take_shape_buffer();
-        for (section_index, section) in job.sections.iter().enumerate() {
-            layout_section(
+        if use_bidi {
+            layout_bidi_paragraphs(
                 fonts,
                 &mut shape_buffer,
                 pixels_per_point,
                 &job,
-                section_index as u32,
-                section,
                 &mut paragraphs,
                 clusters.as_deref_mut(),
-                directions.map(|directions| directions[section_index]),
             );
+        } else {
+            for (section_index, section) in job.sections.iter().enumerate() {
+                layout_section(
+                    fonts,
+                    &mut shape_buffer,
+                    pixels_per_point,
+                    &job,
+                    section_index as u32,
+                    section,
+                    &mut paragraphs,
+                    clusters.as_deref_mut(),
+                    directions.map(|directions| directions[section_index]),
+                );
+            }
         }
         fonts.return_shape_buffer(shape_buffer);
     }

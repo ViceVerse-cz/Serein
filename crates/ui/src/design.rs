@@ -76,6 +76,33 @@ pub fn rail_name(response: &egui::Response, name: impl AsRef<str>) {
 	painter.galley(rect.min + margin.left_top(), galley, text_color);
 }
 
+/// Current interface text direction.
+pub fn text_direction() -> crate::i18n::TextDirection {
+	crate::i18n::current().direction()
+}
+
+pub fn is_rtl() -> bool {
+	crate::i18n::current().is_rtl()
+}
+
+/// Layout that places content at the inline-end edge (right in LTR, left in RTL).
+pub fn end_layout(vertical: egui::Align) -> egui::Layout {
+	if is_rtl() {
+		egui::Layout::left_to_right(vertical)
+	} else {
+		egui::Layout::right_to_left(vertical)
+	}
+}
+
+/// Layout that places content at the inline-start edge.
+pub fn start_layout(vertical: egui::Align) -> egui::Layout {
+	if is_rtl() {
+		egui::Layout::right_to_left(vertical)
+	} else {
+		egui::Layout::left_to_right(vertical)
+	}
+}
+
 /// Recolour preset layered over the light/dark preference.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[repr(u8)]
@@ -687,11 +714,6 @@ pub fn layered_sections(ui: &egui::Ui) -> bool {
 
 /// Fill `rect` with `fill`, its left corners rounded by `radius` with `notch` outside each
 /// curve, for see-through surfaces that cannot paint a shared coat underneath.
-///
-/// One mesh covers the whole rect, so every pixel receives exactly one coat. Two translucent
-/// anti-aliased shapes meeting on the curve would each be partly transparent there and let the
-/// window behind show through as a line; overlapping them would draw a darker one instead.
-/// The curve is anti-aliased by blending `notch` into `fill`; the straight edges stay crisp.
 pub fn paint_left_rounded_surface(
 	painter: &egui::Painter,
 	rect: egui::Rect,
@@ -700,6 +722,23 @@ pub fn paint_left_rounded_surface(
 	notch: Color32,
 ) {
 	painter.add(egui::Shape::mesh(left_rounded_mesh(
+		rect,
+		radius,
+		painter.pixels_per_point(),
+		fill,
+		notch,
+	)));
+}
+
+/// RTL mirror of [`paint_left_rounded_surface`].
+pub fn paint_right_rounded_surface(
+	painter: &egui::Painter,
+	rect: egui::Rect,
+	radius: f32,
+	fill: Color32,
+	notch: Color32,
+) {
+	painter.add(egui::Shape::mesh(right_rounded_mesh(
 		rect,
 		radius,
 		painter.pixels_per_point(),
@@ -759,6 +798,61 @@ fn left_rounded_mesh(
 				mesh.add_triangle(previous_outer, previous_inner, inner);
 				mesh.add_triangle(previous_outer, inner, outer);
 				mesh.add_triangle(first + 1, previous_inner, inner);
+			}
+		}
+	}
+	mesh
+}
+
+fn right_rounded_mesh(
+	rect: egui::Rect,
+	radius: f32,
+	pixels_per_point: f32,
+	fill: Color32,
+	notch: Color32,
+) -> egui::Mesh {
+	const STEPS: u32 = 8;
+	let radius = radius.min(rect.width()).min(rect.height() / 2.0);
+	let half_feather = 0.5 / pixels_per_point;
+	let mut mesh = egui::Mesh::default();
+	let mut quad = |min: egui::Pos2, max: egui::Pos2| {
+		if min.x < max.x && min.y < max.y {
+			mesh.add_colored_rect(egui::Rect::from_min_max(min, max), fill);
+		}
+	};
+	quad(
+		rect.left_top(),
+		rect.right_bottom() - egui::vec2(radius, 0.0),
+	);
+	quad(
+		egui::pos2(rect.right() - radius, rect.top() + radius),
+		egui::pos2(rect.right(), rect.bottom() - radius),
+	);
+	for (corner, inward) in [
+		(rect.right_top(), egui::vec2(-1.0, 1.0)),
+		(rect.right_bottom(), egui::vec2(-1.0, -1.0)),
+	] {
+		let center = corner + inward * radius;
+		let clamp = |point: egui::Pos2| {
+			let offset = (point - corner) * inward;
+			corner + egui::vec2(offset.x.max(0.0), offset.y.max(0.0)) * inward
+		};
+		let first = mesh.vertices.len() as u32;
+		mesh.colored_vertex(corner, notch);
+		mesh.colored_vertex(center, fill);
+		for step in 0..=STEPS {
+			let angle = std::f32::consts::FRAC_PI_2 * step as f32 / STEPS as f32;
+			let toward = egui::vec2(inward.x * angle.cos(), inward.y * angle.sin());
+			let point = center - toward * radius;
+			mesh.colored_vertex(clamp(point - toward * half_feather), notch);
+			mesh.colored_vertex(point + toward * half_feather, fill);
+			if step > 0 {
+				let outer = first + 2 + 2 * step;
+				let (previous_outer, previous_inner, inner) = (outer - 2, outer - 1, outer + 1);
+				mesh.add_triangle(first, outer, previous_outer);
+				mesh.add_triangle(previous_outer, inner, previous_inner);
+				mesh.add_triangle(previous_outer, outer, inner);
+				mesh.add_triangle(first + 1, inner, previous_inner);
 			}
 		}
 	}
@@ -1562,66 +1656,80 @@ pub fn window_controls(ui: &mut egui::Ui) {
 			};
 			(response, rect, color)
 		};
-
-	let (close, rect, color) = caption(ui, "Close", true);
-	let c = rect.center();
-	let stroke = Stroke::new(1.0, color);
-	ui.painter().line_segment(
-		[c + egui::vec2(-5.0, -5.0), c + egui::vec2(5.0, 5.0)],
-		stroke,
-	);
-	ui.painter().line_segment(
-		[c + egui::vec2(-5.0, 5.0), c + egui::vec2(5.0, -5.0)],
-		stroke,
-	);
-	if close.clicked() {
-		ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-	}
-
-	let (toggle, rect, color) = caption(ui, if maximized { "Restore" } else { "Maximize" }, false);
-	let c = rect.center();
-	let stroke = Stroke::new(1.0, color);
-	if maximized {
-		// Native Windows 11 restore glyph: two overlapping squares with 1px stroke.
-		let back_top_left = c + egui::vec2(-2.0, -5.0);
-		let back_top_right = c + egui::vec2(5.0, -5.0);
-		let back_bottom_right = c + egui::vec2(5.0, 2.0);
-		ui.painter()
-			.line_segment([back_top_left, back_top_right], stroke);
-		ui.painter()
-			.line_segment([back_top_right, back_bottom_right], stroke);
-		ui.painter()
-			.line_segment([c + egui::vec2(3.0, 2.0), back_bottom_right], stroke);
-		ui.painter()
-			.line_segment([back_top_left, c + egui::vec2(-2.0, -3.0)], stroke);
-
-		let front = egui::Rect::from_min_max(c + egui::vec2(-5.0, -2.0), c + egui::vec2(3.0, 6.0));
-		let base_color = window_palette(ui).base;
-		ui.painter().rect_filled(front, 0.0, base_color);
-		ui.painter()
-			.rect_stroke(front, 0.0, stroke, egui::StrokeKind::Middle);
+	let draw_close = |ui: &mut egui::Ui| {
+		let (close, rect, color) = caption(ui, "Close", true);
+		let c = rect.center();
+		let stroke = Stroke::new(1.0, color);
+		ui.painter().line_segment(
+			[c + egui::vec2(-5.0, -5.0), c + egui::vec2(5.0, 5.0)],
+			stroke,
+		);
+		ui.painter().line_segment(
+			[c + egui::vec2(-5.0, 5.0), c + egui::vec2(5.0, -5.0)],
+			stroke,
+		);
+		if close.clicked() {
+			ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+		}
+	};
+	let draw_max = |ui: &mut egui::Ui| {
+		let (toggle, rect, color) =
+			caption(ui, if maximized { "Restore" } else { "Maximize" }, false);
+		let c = rect.center();
+		let stroke = Stroke::new(1.0, color);
+		if maximized {
+			let back_top_left = c + egui::vec2(-2.0, -5.0);
+			let back_top_right = c + egui::vec2(5.0, -5.0);
+			let back_bottom_right = c + egui::vec2(5.0, 2.0);
+			ui.painter()
+				.line_segment([back_top_left, back_top_right], stroke);
+			ui.painter()
+				.line_segment([back_top_right, back_bottom_right], stroke);
+			ui.painter()
+				.line_segment([c + egui::vec2(3.0, 2.0), back_bottom_right], stroke);
+			ui.painter()
+				.line_segment([back_top_left, c + egui::vec2(-2.0, -3.0)], stroke);
+			let front =
+				egui::Rect::from_min_max(c + egui::vec2(-5.0, -2.0), c + egui::vec2(3.0, 6.0));
+			let base_color = window_palette(ui).base;
+			ui.painter().rect_filled(front, 0.0, base_color);
+			ui.painter()
+				.rect_stroke(front, 0.0, stroke, egui::StrokeKind::Middle);
+		} else {
+			let square = egui::Rect::from_center_size(c, egui::Vec2::splat(10.0));
+			ui.painter()
+				.rect_stroke(square, 0.0, stroke, egui::StrokeKind::Middle);
+		}
+		if toggle.clicked() {
+			ui.ctx()
+				.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+		}
+	};
+	let draw_min = |ui: &mut egui::Ui| {
+		let (minimize, rect, color) = caption(ui, "Minimize", false);
+		let c = rect.center();
+		let stroke = Stroke::new(1.0, color);
+		ui.painter().line_segment(
+			[c + egui::vec2(-5.0, 0.0), c + egui::vec2(5.0, 0.0)],
+			stroke,
+		);
+		if minimize.clicked() {
+			ui.ctx()
+				.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+		}
+	};
+	if is_rtl() {
+		// Controls grouped on the left in RTL: keep close at outer edge.
+		draw_close(ui);
+		draw_max(ui);
+		draw_min(ui);
+		ui.add_space(12.0);
 	} else {
-		let square = egui::Rect::from_center_size(c, egui::Vec2::splat(10.0));
-		ui.painter()
-			.rect_stroke(square, 0.0, stroke, egui::StrokeKind::Middle);
+		draw_close(ui);
+		draw_max(ui);
+		draw_min(ui);
+		ui.add_space(12.0);
 	}
-	if toggle.clicked() {
-		ui.ctx()
-			.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
-	}
-
-	let (minimize, rect, color) = caption(ui, "Minimize", false);
-	let c = rect.center();
-	let stroke = Stroke::new(1.0, color);
-	ui.painter().line_segment(
-		[c + egui::vec2(-5.0, 0.0), c + egui::vec2(5.0, 0.0)],
-		stroke,
-	);
-	if minimize.clicked() {
-		ui.ctx()
-			.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-	}
-	ui.add_space(12.0);
 	ui.spacing_mut().item_spacing.x = saved_spacing;
 }
 
@@ -2519,14 +2627,30 @@ pub fn switch(
 		egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *enabled, &label)
 	});
 	let painter = ui.painter();
+	let rtl = is_rtl();
 	let mut y = rect.top() + 8.0;
-	painter.galley(egui::pos2(rect.left(), y), title.clone(), p.text_strong);
+	let title_x = if rtl {
+		rect.right() - title.size().x
+	} else {
+		rect.left()
+	};
+	painter.galley(egui::pos2(title_x, y), title.clone(), p.text_strong);
 	y += title.size().y + 4.0;
 	if let Some(detail) = detail {
-		painter.galley(egui::pos2(rect.left(), y), detail, p.muted);
+		let detail_x = if rtl {
+			rect.right() - detail.size().x
+		} else {
+			rect.left()
+		};
+		painter.galley(egui::pos2(detail_x, y), detail, p.muted);
 	}
+	let pill_x = if rtl {
+		rect.left() + 20.0
+	} else {
+		rect.right() - 20.0
+	};
 	let pill = egui::Rect::from_center_size(
-		egui::pos2(rect.right() - 20.0, rect.top() + 8.0 + title.size().y / 2.0),
+		egui::pos2(pill_x, rect.top() + 8.0 + title.size().y / 2.0),
 		egui::vec2(40.0, 24.0),
 	);
 	// The knob slides and the track tints over `animation_time`; settled switches are static.
@@ -2668,7 +2792,14 @@ fn sized_button(ui: &mut egui::Ui, label: &str, kind: ButtonKind, full: bool) ->
 pub fn label(ui: &mut egui::Ui, text: &str) -> egui::Response {
 	let text = crate::i18n::translate_if_key(text);
 	let colors = palette(ui);
-	let response = ui.label(eyebrow(ui, text, colors.muted));
+	let response = if is_rtl() {
+		ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+			ui.label(eyebrow(ui, text, colors.muted))
+		})
+		.inner
+	} else {
+		ui.label(eyebrow(ui, text, colors.muted))
+	};
 	ui.add_space(6.0);
 	response
 }
@@ -2678,7 +2809,14 @@ pub fn hint(ui: &mut egui::Ui, text: &str) {
 	let text = crate::i18n::translate_if_key(text);
 	let colors = palette(ui);
 	ui.add_space(4.0);
-	ui.add(egui::Label::new(RichText::new(text).size(12.0).color(colors.muted)).wrap());
+	let label = egui::Label::new(RichText::new(text).size(12.0).color(colors.muted)).wrap();
+	if is_rtl() {
+		ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+			ui.add(label);
+		});
+	} else {
+		ui.add(label);
+	}
 }
 
 /// Text input with the dialog's inset fill and an accent focus ring.
@@ -2752,7 +2890,13 @@ pub fn divider(ui: &mut egui::Ui) {
 pub fn page_title(ui: &mut egui::Ui, title: &str) {
 	let title = crate::i18n::translate_if_key(title);
 	let p = palette(ui);
-	ui.add(egui::Label::new(semibold(ui, title, 20.0).color(p.text_strong)).wrap());
+	if is_rtl() {
+		ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+			ui.add(egui::Label::new(semibold(ui, title, 20.0).color(p.text_strong)).wrap());
+		});
+	} else {
+		ui.add(egui::Label::new(semibold(ui, title, 20.0).color(p.text_strong)).wrap());
+	}
 	ui.add_space(12.0);
 }
 
@@ -2769,13 +2913,24 @@ pub fn page_header(
 	let p = palette(ui);
 	// Actions take only their natural width from the right; with none, the title and
 	// subtitle get the whole row.
-	ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+	let rtl = is_rtl();
+	let actions_layout = if rtl {
+		egui::Layout::left_to_right(egui::Align::Min)
+	} else {
+		egui::Layout::right_to_left(egui::Align::Min)
+	};
+	let text_align = if rtl {
+		egui::Align::Max
+	} else {
+		egui::Align::Min
+	};
+	ui.with_layout(actions_layout, |ui| {
 		ui.spacing_mut().item_spacing.x = 8.0;
 		actions(ui);
 		let width = ui.available_width();
 		ui.allocate_ui_with_layout(
 			egui::vec2(width, 0.0),
-			egui::Layout::top_down(egui::Align::Min),
+			egui::Layout::top_down(text_align),
 			|ui| {
 				ui.set_width(width);
 				ui.spacing_mut().item_spacing.y = 4.0;
@@ -2796,9 +2951,18 @@ pub fn section(ui: &mut egui::Ui, title: &str, help: Option<&str>) {
 	let title = crate::i18n::translate_if_key(title);
 	let help = help.map(crate::i18n::translate_if_key);
 	let p = palette(ui);
-	ui.label(medium(ui, title, 16.0).color(p.text_strong));
-	if let Some(help) = help {
-		ui.add(egui::Label::new(RichText::new(help).size(13.0).color(p.muted)).wrap());
+	if is_rtl() {
+		ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+			ui.label(medium(ui, title, 16.0).color(p.text_strong));
+			if let Some(help) = help {
+				ui.add(egui::Label::new(RichText::new(help).size(13.0).color(p.muted)).wrap());
+			}
+		});
+	} else {
+		ui.label(medium(ui, title, 16.0).color(p.text_strong));
+		if let Some(help) = help {
+			ui.add(egui::Label::new(RichText::new(help).size(13.0).color(p.muted)).wrap());
+		}
 	}
 	ui.add_space(6.0);
 }
@@ -2872,7 +3036,18 @@ pub fn save_bar(
 	let p = palette(ui);
 	ui.horizontal(|ui| {
 		ui.spacing_mut().item_spacing.x = 8.0;
-		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+		let rtl = is_rtl();
+		let actions_layout = if rtl {
+			egui::Layout::left_to_right(egui::Align::Center)
+		} else {
+			egui::Layout::right_to_left(egui::Align::Center)
+		};
+		let text_layout = if rtl {
+			egui::Layout::right_to_left(egui::Align::Center)
+		} else {
+			egui::Layout::left_to_right(egui::Align::Center)
+		};
+		ui.with_layout(actions_layout, |ui| {
 			let save = ui
 				.add_enabled_ui(can_save, |ui| {
 					button(ui, "design-save-bar-save-changes", ButtonKind::Primary)
@@ -2885,7 +3060,7 @@ pub fn save_bar(
 				})
 				.inner
 				.clicked();
-			ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+			ui.with_layout(text_layout, |ui| {
 				ui.add(egui::Label::new(medium(ui, &saving, 14.0).color(p.text_strong)).truncate());
 			});
 			(save, reset)
@@ -3068,31 +3243,51 @@ impl Select {
 			} else {
 				p.muted
 			};
+			let rtl = is_rtl();
 			let mut left = rect.left() + 14.0;
+			let mut right = rect.right() - 14.0;
+			let chevron = egui::Rect::from_center_size(
+				if rtl {
+					rect.left_center() + egui::vec2(20.0, 0.0)
+				} else {
+					rect.right_center() - egui::vec2(20.0, 0.0)
+				},
+				egui::Vec2::splat(16.0),
+			);
 			if let Some(icon) = self.icon {
+				let icon_center = if rtl {
+					right -= 10.0;
+					let c = egui::pos2(right, rect.center().y);
+					right -= 20.0;
+					c
+				} else {
+					left += 10.0;
+					let c = egui::pos2(left, rect.center().y);
+					left += 20.0;
+					c
+				};
 				crate::icons::paint(
 					ui.painter(),
 					icon,
-					egui::Rect::from_center_size(
-						egui::pos2(left + 10.0, rect.center().y),
-						egui::Vec2::splat(20.0),
-					),
+					egui::Rect::from_center_size(icon_center, egui::Vec2::splat(20.0)),
 					ink,
 				);
-				left += 30.0;
 			}
-			let chevron = egui::Rect::from_center_size(
-				rect.right_center() - egui::vec2(20.0, 0.0),
-				egui::Vec2::splat(16.0),
-			);
+			let text_left = if rtl { chevron.right() + 8.0 } else { left };
+			let text_right = if rtl { right } else { chevron.left() - 8.0 };
 			let galley = self.text.into_galley(
 				ui,
 				Some(egui::TextWrapMode::Truncate),
-				(chevron.left() - 8.0 - left).max(0.0),
+				(text_right - text_left).max(0.0),
 				egui::TextStyle::Body,
 			);
+			let text_x = if rtl {
+				text_right - galley.size().x
+			} else {
+				text_left
+			};
 			ui.painter().galley(
-				egui::pos2(left, rect.center().y - galley.size().y / 2.0),
+				egui::pos2(text_x, rect.center().y - galley.size().y / 2.0),
 				galley,
 				ink,
 			);
@@ -3139,7 +3334,11 @@ impl Select {
 					.auto_shrink([false, true])
 					.show(ui, |ui| {
 						ui.with_layout(
-							egui::Layout::top_down_justified(egui::Align::LEFT),
+							egui::Layout::top_down_justified(if is_rtl() {
+								egui::Align::RIGHT
+							} else {
+								egui::Align::LEFT
+							}),
 							add_contents,
 						)
 						.inner
@@ -3186,15 +3385,21 @@ pub fn selection_row(
 			egui::StrokeKind::Inside,
 		);
 	}
+	let rtl = is_rtl();
+	let (leading_x, marker_x) = if rtl {
+		(rect.right() - 26.0, rect.left() + 20.0)
+	} else {
+		(rect.left() + 26.0, rect.right() - 20.0)
+	};
 	leading(
 		ui,
 		egui::Rect::from_center_size(
-			egui::pos2(rect.left() + 26.0, rect.center().y),
+			egui::pos2(leading_x, rect.center().y),
 			egui::Vec2::splat(32.0),
 		),
 	);
 	let marker = egui::Rect::from_center_size(
-		egui::pos2(rect.right() - 20.0, rect.center().y),
+		egui::pos2(marker_x, rect.center().y),
 		egui::Vec2::splat(20.0),
 	);
 	ui.painter()
@@ -3213,8 +3418,11 @@ pub fn selection_row(
 			p.accent_text,
 		);
 	}
-	let left = rect.left() + 52.0;
-	let right = marker.left() - 12.0;
+	let (left, right) = if rtl {
+		(marker.right() + 12.0, rect.right() - 52.0)
+	} else {
+		(rect.left() + 52.0, marker.left() - 12.0)
+	};
 	let text_width = (right - left).max(40.0);
 	let title_color = if ui.is_enabled() {
 		p.text_strong
@@ -3233,10 +3441,13 @@ pub fn selection_row(
 		p.muted,
 		text_width,
 	);
+	let rtl = is_rtl();
+	let title_x = if rtl { right - title.size().x } else { left };
+	let detail_x = if rtl { right - detail.size().x } else { left };
 	ui.painter()
-		.galley(egui::pos2(left, rect.top() + 9.0), title, title_color);
+		.galley(egui::pos2(title_x, rect.top() + 9.0), title, title_color);
 	ui.painter()
-		.galley(egui::pos2(left, rect.top() + 30.0), detail, p.muted);
+		.galley(egui::pos2(detail_x, rect.top() + 30.0), detail, p.muted);
 	response
 }
 
@@ -3254,32 +3465,52 @@ pub fn row<R>(
 	let title = crate::i18n::translate_if_key(title);
 	let detail = detail.map(crate::i18n::translate_if_key);
 	let p = palette(ui);
+	let rtl = is_rtl();
 	let width = ui.available_width();
 	// Too narrow for text and control side by side: a pair of buttons would overlap the text.
 	if width < NARROW_ROW {
 		return ui
 			.vertical(|ui| {
 				ui.spacing_mut().item_spacing.y = 8.0;
-				ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
-				if let Some(detail) = detail {
-					ui.add(
-						egui::Label::new(RichText::new(detail).size(13.0).color(p.muted)).wrap(),
-					);
-				}
-				ui.horizontal(|ui| {
-					ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control)
-						.inner
-				})
-				.inner
+				let text_align = if rtl {
+					egui::Align::Max
+				} else {
+					egui::Align::Min
+				};
+				ui.with_layout(egui::Layout::top_down(text_align), |ui| {
+					ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
+					if let Some(detail) = detail {
+						ui.add(
+							egui::Label::new(RichText::new(detail).size(13.0).color(p.muted))
+								.wrap(),
+						);
+					}
+				});
+				let control_layout = if rtl {
+					egui::Layout::left_to_right(egui::Align::Center)
+				} else {
+					egui::Layout::right_to_left(egui::Align::Center)
+				};
+				ui.horizontal(|ui| ui.with_layout(control_layout, control).inner)
+					.inner
 			})
 			.inner;
 	}
 	let text_width = (width * 0.55).max(120.0);
-	ui.horizontal(|ui| {
-		ui.spacing_mut().item_spacing.x = 12.0;
+	let text_align = if rtl {
+		egui::Align::Max
+	} else {
+		egui::Align::Min
+	};
+	let control_layout = if rtl {
+		egui::Layout::left_to_right(egui::Align::Center)
+	} else {
+		egui::Layout::right_to_left(egui::Align::Center)
+	};
+	let text_block = |ui: &mut egui::Ui| {
 		ui.allocate_ui_with_layout(
 			egui::vec2(text_width, 0.0),
-			egui::Layout::top_down(egui::Align::Min),
+			egui::Layout::top_down(text_align),
 			|ui| {
 				ui.spacing_mut().item_spacing.y = 2.0;
 				ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
@@ -3290,8 +3521,17 @@ pub fn row<R>(
 				}
 			},
 		);
-		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control)
-			.inner
+	};
+	ui.horizontal(|ui| {
+		ui.spacing_mut().item_spacing.x = 12.0;
+		if rtl {
+			let result = ui.with_layout(control_layout, control).inner;
+			text_block(ui);
+			result
+		} else {
+			text_block(ui);
+			ui.with_layout(control_layout, control).inner
+		}
 	})
 	.inner
 }
@@ -3347,6 +3587,7 @@ pub fn radio_row(
 	let label = crate::i18n::translate_if_key(label);
 	let detail = detail.map(crate::i18n::translate_if_key);
 	let p = palette(ui);
+	let rtl = is_rtl();
 	let width = ui.available_width();
 	let text_width = (width - 44.0).max(80.0);
 	let title = ui.painter().layout(
@@ -3377,7 +3618,12 @@ pub fn radio_row(
 	if hot {
 		painter.rect_filled(rect.expand2(egui::vec2(8.0, 0.0)), 8, p.hover);
 	}
-	let marker = egui::pos2(rect.left() + 10.0, rect.top() + 8.0 + title.size().y * 0.5);
+	let marker_x = if rtl {
+		rect.right() - 10.0
+	} else {
+		rect.left() + 10.0
+	};
+	let marker = egui::pos2(marker_x, rect.top() + 8.0 + title.size().y * 0.5);
 	let ring = if selected {
 		p.accent
 	} else if hot {
@@ -3403,10 +3649,20 @@ pub fn radio_row(
 		p.text_strong.gamma_multiply(0.5)
 	};
 	let mut y = rect.top() + 8.0;
-	painter.galley(egui::pos2(rect.left() + 32.0, y), title.clone(), text_color);
+	let text_x = if rtl {
+		rect.right() - 32.0 - title.size().x
+	} else {
+		rect.left() + 32.0
+	};
+	painter.galley(egui::pos2(text_x, y), title.clone(), text_color);
 	y += title.size().y + 2.0;
 	if let Some(detail) = detail {
-		painter.galley(egui::pos2(rect.left() + 32.0, y), detail, p.muted);
+		let detail_x = if rtl {
+			rect.right() - 32.0 - detail.size().x
+		} else {
+			rect.left() + 32.0
+		};
+		painter.galley(egui::pos2(detail_x, y), detail, p.muted);
 	}
 	response
 }
@@ -3638,9 +3894,21 @@ pub fn slider_row<T: egui::emath::Numeric>(
 	let detail = detail.map(crate::i18n::translate_if_key);
 	let p = palette(ui);
 	ui.spacing_mut().item_spacing.y = 4.0;
-	ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
-	if let Some(detail) = detail {
-		ui.add(egui::Label::new(RichText::new(detail).size(13.0).color(p.muted)).wrap());
+	if is_rtl() {
+		ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+			ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
+			if let Some(detail) = &detail {
+				ui.add(
+					egui::Label::new(RichText::new(detail.clone()).size(13.0).color(p.muted))
+						.wrap(),
+				);
+			}
+		});
+	} else {
+		ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
+		if let Some(detail) = detail {
+			ui.add(egui::Label::new(RichText::new(detail).size(13.0).color(p.muted)).wrap());
+		}
 	}
 	slider(ui, value, range, suffix)
 }
@@ -3661,7 +3929,13 @@ pub fn group<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui) 
 	let title = crate::i18n::translate_if_key(title);
 	let p = palette(ui);
 	ui.add_space(4.0);
-	ui.label(eyebrow(ui, title, p.muted));
+	if is_rtl() {
+		ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+			ui.label(eyebrow(ui, title, p.muted));
+		});
+	} else {
+		ui.label(eyebrow(ui, title, p.muted));
+	}
 	card(ui, add)
 }
 

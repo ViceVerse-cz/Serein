@@ -112,7 +112,7 @@ fn split_word(text: &str) -> (&str, &str) {
 
 impl<'a> Invocation<'a> {
 	pub fn action(self) -> Result<Action<'a>, &'static str> {
-		const TOO_LONG: &str = "The slash command result exceeds the message length limit.";
+		const TOO_LONG: &str = "status-slash-command-too-long";
 		if self.arguments.len() > client_core::MAX_CONTENT * 4
 			|| self.arguments.chars().count() > client_core::MAX_CONTENT
 		{
@@ -121,19 +121,19 @@ impl<'a> Invocation<'a> {
 		let text = self.arguments;
 		let content = match self.command {
 			Builtin::Gif | Builtin::Sticker if text.chars().count() > 64 => {
-				return Err("Use up to 64 characters in a GIF or sticker search.");
+				return Err("status-slash-gif-sticker-too-long");
 			}
 			Builtin::Gif => return Ok(Action::Gifs(text)),
 			Builtin::Sticker => return Ok(Action::Stickers(text)),
 			Builtin::Msg => {
 				let (recipient, text) = split_word(text);
 				if recipient.is_empty() {
-					return Err("Choose a recipient: /msg @user [message]");
+					return Err("status-slash-msg-recipient-required");
 				}
 				return Ok(Action::Message { recipient, text });
 			}
 			Builtin::Me | Builtin::Spoiler if text.trim().is_empty() => {
-				return Err("Add some text after the slash command.");
+				return Err("status-slash-text-required");
 			}
 			Builtin::Me => format!("*{text}*"),
 			Builtin::Spoiler => format!("||{text}||"),
@@ -236,7 +236,7 @@ impl crate::MessagingUi {
 		let source = source.clone();
 		let invocation = parse(&source).expect("recognized builtin");
 		if !invocation.command.available(state, channel) {
-			state.status = "You don't have permission to use this command in this channel.";
+			state.status = "status-no-permission-use-command";
 			return true;
 		}
 		let action = match invocation.action() {
@@ -247,7 +247,7 @@ impl crate::MessagingUi {
 			}
 		};
 		if state.selected != Some(channel) || self.editing.is_some() || self.upload_busy {
-			state.status = "Finish editing or uploading before using a slash command.";
+			state.status = "status-finish-edit-upload-before-slash";
 			return true;
 		}
 		match action {
@@ -256,8 +256,7 @@ impl crate::MessagingUi {
 				if state.draft_bytes().saturating_sub(original_bytes) + content.capacity()
 					> MAX_DRAFT_BYTES
 				{
-					state.status =
-						"Slash command exceeds the session input budget. Your draft was kept.";
+					state.status = "status-slash-command-budget-exceeded";
 					return true;
 				}
 				let original = state.drafts.insert(channel, content).expect("source draft");
@@ -285,11 +284,11 @@ impl crate::MessagingUi {
 				text,
 			} => {
 				if self.attachment.is_some() || !self.attachment_files.is_empty() {
-					state.status = "Send or remove the selected attachments before using /msg.";
+					state.status = "status-remove-attachments-before-msg";
 					return true;
 				}
 				if self.slash_direct.is_some() {
-					state.status = "Wait for the previous direct message to open.";
+					state.status = "status-wait-previous-dm";
 					return true;
 				}
 				let user = match recipient(state, channel, query) {
@@ -301,7 +300,7 @@ impl crate::MessagingUi {
 				};
 				let text = text.to_owned();
 				if state.draft_bytes() + source.capacity() + text.capacity() > MAX_DRAFT_BYTES {
-					state.status = "Clear some draft space before using /msg. Your draft was kept.";
+					state.status = "status-clear-draft-space-before-msg";
 					return true;
 				}
 				let pending = PendingMessage {
@@ -323,7 +322,7 @@ impl crate::MessagingUi {
 						self.stage_slash_direct(state, pending, target);
 					}
 				} else if state.friend(user).is_none() {
-					state.status = "Open a DM with this user first, or choose a friend with /msg.";
+					state.status = "status-open-dm-first-or-choose-friend";
 				} else if let Some(command) = state.open_friend_dm(user) {
 					self.slash_direct = Some(pending);
 					commands.push(command);
@@ -397,7 +396,7 @@ impl crate::MessagingUi {
 			self.draft_changes.push(target);
 		}
 		self.focus_switched_composer = true;
-		state.status = "Direct message opened. Review the message, then press Enter to send.";
+		state.status = "status-dm-opened-review-enter-send";
 	}
 }
 

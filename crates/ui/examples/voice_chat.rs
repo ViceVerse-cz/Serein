@@ -191,7 +191,7 @@ fn main() {
 			view.voice_streams[0] = ui::WatchedStream {
 				streamer: Some(model::Id(7)),
 				texture: Some(stream_view),
-				status: "",
+				status: std::borrow::Cow::Borrowed(""),
 			};
 		}
 		assert_eq!(view.voice_stream_volume(), 100);
@@ -353,7 +353,7 @@ fn main() {
 					view.voice_streams[0] = ui::WatchedStream {
 						streamer: Some(model::Id(7)),
 						texture: Some(stream_view),
-						status: "",
+						status: std::borrow::Cow::Borrowed(""),
 					};
 				}
 			}

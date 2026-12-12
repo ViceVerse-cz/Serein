@@ -5470,3 +5470,408 @@ guild-tag-error-capacity = Sunucu bilgisi isteği veya yanıtı güvenli kapasit
 guild-tag-error-forbidden = İzin reddedildi.
 guild-tag-error-rate-limited = Hız sınırına ulaşıldı. Biraz bekleyip yeniden deneyin.
 guild-tag-error-network = Bağlantı başarısız oldu.
+
+join-server-title-create-your-server = Sunucunu Oluştur
+
+join-server-subtitle-create-your-server = Sunucun, senin ve arkadaşlarının takıldığı yerdir. Kendi sunucunu oluştur ve konuşmaya başla.
+
+join-server-title-tell-us-more = Sunucun hakkında daha fazla bilgi ver
+
+join-server-subtitle-tell-us-more = Yeni sunucun birkaç arkadaş için mi yoksa daha büyük bir topluluk için mi?
+
+join-server-title-customize = Sunucunu Özelleştir
+
+join-server-subtitle-customize = Yeni sunucuna bir ad ve simge ver. Bunları daha sonra değiştirebilirsin.
+
+join-server-action-please-wait = Lütfen bekleyin…
+
+join-server-action-join-server = Sunucuya Katıl
+
+join-server-action-check-invite = Daveti kontrol et
+
+voice-profile-voice-isolation = Ses Yalıtımı
+
+voice-profile-voice-isolation-detail = Konuşma için otomatik gürültü bastırma, yankı giderme ve otomatik kazanç.
+
+voice-profile-studio = Stüdyo
+
+voice-profile-studio-detail = Gürültü bastırma, yankı giderme veya otomatik kazanç olmadan açık mikrofon.
+
+voice-profile-custom = Özel
+
+voice-profile-custom-detail = Gürültü bastırmayı, hassasiyeti ve işlemeyi kendiniz seçin.
+
+voice-rnnoise-fallback = RNNoise etkin: bu cihaz DeepFilterNet için çok meşgul.
+
+voice-microphone-gain = Mikrofon Kazancı
+
+voice-speaker-volume = Hoparlör Sesi
+
+voice-stop-preview = Önizlemeyi durdur
+
+voice-preview-camera = Kamerayı önizle
+
+voice-looking-for-cameras = Kameralar aranıyor...
+
+notification-sound-new-message = Yeni Mesaj
+
+notification-sound-new-message-current-channel = Şu anda okuduğum kanalda yeni mesaj
+
+notification-sound-incoming-ring = Gelen Arama Zili
+
+notification-sound-outgoing-ring = Giden Arama Zili
+
+notification-sound-microphone-muted = Mikrofon Sessize Alındı
+
+notification-sound-microphone-unmuted = Mikrofonun Sesi Açıldı
+
+notification-sound-deafen = Sağırlaştır
+
+notification-sound-undeafen = Sağırlaştırmayı Kaldır
+
+messaging-permissions-filter-all-spam = Tüm spam'i filtrele
+
+messaging-permissions-filter-non-friends = Arkadaş olmayanlardan gelen mesajları filtrele
+
+messaging-permissions-filter-non-friends-recommended = Önerilen
+
+messaging-permissions-dont-filter-spam = Spam'i filtreleme
+
+messaging-permissions-allow-dms = Diğer sunucu üyelerinden DM'lere izin ver
+
+messaging-permissions-filter-requests = Tanımıyor olabileceğim sunucu üyelerinden gelen mesajları filtrele
+
+messaging-permissions-filter-requests-detail = Tanımıyor olabileceğin kişilerden gelen mesajları Mesaj İsteklerine taşı.
+
+extensions-create-theme = Tema oluştur
+
+extensions-more = Daha fazla
+
+extensions-refresh = Yenile
+
+extensions-import-package = Paketi içe aktar…
+
+extensions-install-theme = Temayı yükle
+
+extensions-review-and-enable = İncele ve etkinleştir
+
+server-invite-copied = Kopyalandı
+
+server-invite-copy = Kopyala
+
+server-invite-creating = Oluşturuluyor…
+
+server-invite-create-link = Bağlantı oluştur
+
+server-invite-creating-link = Davet bağlantısı oluşturuluyor…
+
+server-invite-create-link-prompt = Paylaşmak için bir bağlantı oluştur
+
+updates-not-checked = Güncellemeler henüz denetlenmedi.
+
+voice-exit-fullscreen = Tam ekrandan çık
+
+voice-exit-fullscreen-esc = Tam ekrandan çık (Esc)
+
+voice-view-voice-channel = Ses kanalını görüntüle
+
+voice-stream-preview = Yayın önizlemesi
+
+voice-streaming-now = Şimdi Yayında
+
+voice-preview-hidden-or-unavailable = Önizleme gizli veya kullanılamıyor
+
+voice-you-are-streaming = Yayın yapıyorsunuz
+
+voice-watching = İzleniyor
+
+voice-watch-stream = Yayını izle
+
+voice-you-are-already-streaming = Bu kanalda zaten yayın yapıyorsunuz
+
+voice-already-watching-stream = Bu yayını zaten izliyorsunuz
+
+voice-stop-watching-before-opening-another = Başka bir yayını açmadan önce izlediğiniz yayını durdurun
+
+voice-join-channel-before-watching = İzlemeden önce bu ses kanalına katılın
+
+voice-stream-no-longer-live = Bu yayın artık canlı değil
+
+voice-could-not-join-stream-channel = Bu yayının ses kanalına katılamadı
+
+voice-leave-current-call-before-watching = Bu yayını izlemeden önce mevcut aramadan ayrılın
+
+voice-stream-not-available-in-connected-channel = Bu yayın bağlı olunan ses kanalında kullanılamıyor
+
+voice-your-screen-local-preview = Ekranınız · yerel önizleme
+
+voice-stop-watching-this-stream = Bu yayını izlemeyi durdur
+
+voice-screen-share-you-are-watching = İzlediğiniz ekran paylaşımı
+
+voice-click-or-escape-to-return-grid = Izgaraya dönmek için tıklayın veya Esc'ye basın
+
+voice-click-to-enlarge = Büyütmek için tıklayın
+
+voice-connecting-to-stream = Yayına bağlanılıyor…
+
+voice-stop-receiving-screen-share = Bu ekran paylaşımını almayı durdur
+
+notification-sound-camera-on = Kamera Açık
+
+notification-sound-screen-share-started = Ekran Paylaşımı Başladı
+
+notification-sound-call-joined = Aramaya Katıldı
+
+notification-sound-user-left-call = Kullanıcı Aramadan Ayrıldı
+
+notification-sound-viewer-joined-stream = Yayıncıya bir izleyici katıldı
+
+messaging-permissions-friend-everyone = Herkes
+
+messaging-permissions-friend-friends-of-friends = Arkadaşların arkadaşları
+
+messaging-permissions-friend-server-members = Sunucu üyeleri
+
+messaging-permissions-friend-server-members-detail = Yalnızca Doğrudan Mesajlara da izin verdiğiniz sunuculardan.
+
+messaging-permissions-personalized-requests = Kişiselleştirilmiş mesajları göster
+
+messaging-permissions-personalized-requests-detail = Gelen arkadaşlık isteklerinde kişiselleştirilmiş mesajları göster. Kabul edersen mesaj yine de DM'lerinde görünür.
+
+messaging-permissions-game-friend-dms = Oyunlardaki arkadaşların doğrudan mesaj ve davet göndermesine izin ver
+
+messaging-permissions-game-friend-dms-detail = Bağlı oyunlardaki arkadaşların, oyun açık olmasa bile sana DM göndermesine ve oynamaya davet etmesine izin ver.
+
+messaging-permissions-game-dms-all = Tüm DM'leri göster
+
+messaging-permissions-game-dms-shared = Yalnızca oyunu da oynayan kişilerden gelen DM'leri göster
+
+messaging-permissions-game-dms-none = DM'leri gösterme
+
+keybinds-section-navigation = Gezinme
+
+keybinds-section-navigation-desc = Fareye uzanmadan Serein içinde gezin.
+
+keybinds-section-chat = Sohbet
+
+keybinds-section-chat-desc = Açık sohbette işlem yapın.
+
+keybinds-section-messages = Mesajlar
+
+keybinds-section-messages-desc = Düzenleyici kısayolları yalnızca yazarken etkindir.
+
+keybinds-section-text-formatting = Metin biçimlendirme
+
+keybinds-section-text-formatting-desc = Düzenleyicide biçimlendirme uygulayın veya kaldırın.
+
+keybinds-section-development = Geliştirme
+
+keybinds-section-development-desc = Sorun raporu için derleme ve ortam bilgilerini kopyalayın.
+
+keybinds-section-voice = Ses
+
+keybinds-section-voice-desc = Serein odaktayken mikrofonunuzu kontrol edin. Bas konuş, Ses ve Video bölümünde yapılandırılır.
+
+keybinds-ptt-release-delay = Bas konuş bırakma gecikmesi
+
+keybinds-ptt-release-delay-desc = Cümlenin sonu kesilmesin diye tuşu bıraktıktan sonra kısa süre iletmeye devam edin. Tekrar basarsanız zamanlayıcı sıfırlanır.
+
+keybinds-ms-suffix =  ms
+
+keybinds-already-bound-to = Zaten { $action } için atanmış.
+
+voice-no-stream-preview = Yayın önizlemesi yok
+
+voice-not-in-this-channel = Bu ses kanalında değilsiniz.
+
+voice-join-channel-to-watch = Bu yayını izlemek için ses kanalına katılın.
+
+voice-stream-join-channel-failed = Bu yayının ses kanalına katılamadı
+
+ext-cap-chat-draft-read = Taslağımı oku ve metin değişiklikleri öner
+
+ext-cap-chat-input-read-visible = Mesaj kutusundaki görünür uzantı metnini oku
+
+ext-cap-chat-timeline-read = Yüklenen mesajları ve kanal durumunu oku
+
+ext-cap-ui-selection-read = Hangi kanalın açık olduğunu ve hangi sunucu/kanalların yüklü olduğunu oku
+
+ext-cap-theme-settings-read = Seçili tema ayarlarını ve kullanılabilir uzantı temalarını oku
+
+ext-cap-extension-catalog-read = Hangi uzantıların yüklü ve etkin olduğunu oku
+
+ext-cap-profile-read = Profilimi ve Serein’in zaten yüklediği profilleri oku
+
+ext-cap-presence-read = Yüklenen kullanıcı durumunu oku
+
+ext-cap-member-roles-read = Yüklenen üye rol kimliklerini oku
+
+ext-cap-role-permissions-read = Yüklenen rolleri ve kanal izin geçersiz kılmalarını oku
+
+ext-cap-auth-session-read = Hangi Discord oturumunun etkin olduğunu oku
+
+ext-cap-voice-state-read = Kendi ses bağlantımı ve cihaz ayarlarımı oku
+
+ext-cap-ui-toast = Uygulamada küçük durum metni göster
+
+ext-cap-message-metadata-read = Yüklenen gömülü metni, çıkartmaları ve mesaj başvuru meta verilerini oku
+
+ext-cap-forum-data-read = Yüklenen forum ve konu özetlerini oku
+
+ext-cap-channel-metadata-read = Yüklenen kanal konularını, kategorileri, konu ayrıntılarını ve izinleri oku
+
+ext-cap-member-details-read = Yüklenen sunucu üyelerini, rolleri ve sunucu profillerini oku
+
+ext-cap-message-context-read = Yüklenen yanıtları, bahsetmeleri, ek meta verilerini ve tepkileri oku
+
+ext-cap-timeline-read = Etkin sohbetteki yüklenen mesajları oku
+
+ext-cap-members-read = Etkin sohbetin yüklenen üyelerini oku
+
+ext-cap-friends-management-actions = Arkadaşlık, engelleme, takma ad ve not değişikliklerini onay için öner
+
+ext-cap-navigation-actions = Sohbetleri, profilleri, aramayı ve uygulama görünümlerini açmayı öner
+
+extensions-default-description = Sohbetlerinize yeni bir araç ekleyin.
+
+voice-switch-calls-title = Aramalar değiştirilsin mi?
+
+voice-switch-call-confirm = Aramayı değiştir
+
+voice-stay-in-call = Aramada kal
+
+voice-join-voice = Sese katıl
+
+voice-answer-call = Aramayı yanıtla
+
+voice-join-call = Aramaya katıl
+
+voice-start-voice-call = Sesli arama başlat
+
+voice-decline = Reddet
+
+voice-stop-streaming = Yayını durdur
+
+voice-preview-title = Ses önizlemesi
+
+voice-call-failed = Arama başarısız
+
+voice-connected = Ses bağlandı
+
+voice-connecting = Bağlanıyor…
+
+voice-switch-to-channel = Bu ses kanalına geç
+
+voice-turn-off-camera = Kamerayı kapat
+
+voice-turn-on-camera = Kamerayı aç
+
+status-paste-cancelled = Yapıştırma iptal edildi; mesaja odaklanıp tekrar yapıştırın
+
+status-paste-too-large = Yapıştırılan metin taslak sınırını aşıyor
+
+status-cancel-reply-before-restore = Bu mesajı geri yüklemeden önce mevcut yanıtı iptal edin
+
+status-text-restored-reselect-attachment = Metin geri yüklendi; tekrar göndermeden önce eki yeniden seçin
+
+status-clear-draft-before-restore = Bekleyen metni geri yüklemeden önce mevcut taslağı koruyun veya temizleyin
+
+status-no-mention-permission = Bu kanalda herhangi birinden bahsetme izniniz yok.
+
+status-draft-budget-full = Taslak sınırı dolu. Bekleyen metni geri yüklemeden önce mevcut bir taslağı temizleyin
+
+status-earlier-message = daha önceki bir mesaj
+
+voice-camera-settings = Kamera ayarları
+
+voice-turn-off-noise-suppression = Gürültü engellemeyi kapat
+
+voice-turn-on-noise-suppression = Gürültü engellemeyi aç
+
+voice-noise-suppression-desc = Gürültü engelleme klavye, nefes ve fan seslerini yerel olarak azaltır.
+
+voice-noise-suppression-unavailable = Gürültü engelleme bu yapıda veya önizlemede kullanılamıyor.
+
+voice-selected-channel = seçili kanal
+
+voice-switch-calls-body = Zaten başka bir aramadasınız. Ayrılıp { $name } kanalına katılmak istiyor musunuz?
+
+voice-call-switch-cancelled = Arama değiştirme iptal edildi: önceki arama bağlantıyı kesmeyi tamamlamadı. Tekrar katılmayı deneyin.
+
+status-finish-edit-before-sticker = Çıkartma göndermeden önce düzenlemeyi bitirin veya iptal edin.
+
+status-wait-upload-before-sticker = Çıkartma göndermeden önce yüklemenin bitmesini bekleyin.
+
+status-finish-edit-before-gif = GIF göndermeden önce düzenlemeyi bitirin veya iptal edin.
+
+status-send-unavailable = Mevcut bağlantı veya izinlerle gönderim kullanılamıyor
+
+status-mention-will-not-fit = Bahsetme sığmıyor. Bu mesajı kısaltın veya taslak alanı açın.
+
+status-formatting-will-not-fit = Biçimlendirme sığmıyor. Bu mesajı kısaltın veya taslak alanı açın.
+
+status-edit-kept-wait = Düzenleme korundu. Mevcut mesajınızı ve bağlantıyı bekleyin, boş olmayan metin girin.
+
+status-no-message-box-mention = Bu görünümde mesaj kutusu yok, bu yüzden bahsetme eklenmedi.
+
+status-cached-history-awaiting-sync = Önbelleğe alınmış geçmiş · eşitleme bekleniyor
+
+status-conversation-unavailable = Sohbet kullanılamıyor
+
+status-opened-from-archive = Arşivden açıldı
+
+status-emoji-will-not-fit = Emoji sığmıyor. Bu mesajı kısaltın veya taslak alanı açın.
+
+status-image-share-no-attach = Burada görsel eklemek kullanılamıyor; adlandırılmış bir bağlantı göndermek için metin ekleyin.
+
+status-message-not-returned = İleti döndürülmedi; kaldırılmış veya kullanılamaz hale gelmiş olabilir
+
+status-no-permission-use-command = Bu kanalda bu komutu kullanma izniniz yok.
+
+status-finish-edit-upload-before-slash = Eğik çizgi komutu kullanmadan önce düzenlemeyi veya yüklemeyi bitirin.
+
+status-remove-attachments-before-msg = /msg kullanmadan önce seçili ekleri gönderin veya kaldırın.
+
+status-wait-previous-dm = Önceki doğrudan mesajın açılmasını bekleyin.
+
+status-clear-draft-space-before-msg = /msg kullanmadan önce biraz taslak alanı açın. Taslağınız korundu.
+
+status-open-dm-first-or-choose-friend = Önce bu kullanıcıyla bir DM açın ya da /msg ile bir arkadaş seçin.
+
+status-dm-opened-review-enter-send = Doğrudan mesaj açıldı. Mesajı gözden geçirin, sonra göndermek için Enter’a basın.
+
+status-choose-command-before-run = Çalıştırmadan önce listeden bir komut seçin.
+
+status-slash-command-too-long = Eğik çizgi komutunun sonucu ileti uzunluk sınırını aşıyor.
+
+status-slash-gif-sticker-too-long = GIF veya çıkartma aramasında en fazla 64 karakter kullanın.
+
+status-slash-msg-recipient-required = Bir alıcı seçin: /msg @user [mesaj]
+
+status-slash-text-required = Eğik çizgi komutundan sonra biraz metin ekleyin.
+
+status-slash-command-budget-exceeded = Eğik çizgi komutu oturum giriş bütçesini aşıyor. Taslağınız korundu.
+
+status-wait-current-dm-action = Geçerli doğrudan mesaj işleminin bitmesini bekleyin
+
+status-calls-unavailable-session = Bu oturumda aramalar kullanılamıyor
+
+status-dm-action-unavailable-kept = Bu doğrudan mesaj işlemi kullanılamıyor; mesajınız korundu
+
+status-clear-draft-space-before-profile-open = Sohbeti açmadan önce biraz taslak alanı açın; profil mesajınız korundu
+extensions-ui-toolbar-refresh = Yenile
+extensions-ui-toolbar-import-package = Paketi içe aktar…
+extensions-ui-toolbar-create-theme = Tema oluştur
+extensions-ui-toolbar-more = Daha fazla
+extensions-ui-card-body-install-theme = Temayı yükle
+extensions-ui-card-body-use-theme = Temayı kullan
+extensions-ui-card-body-edit-theme = Temayı düzenle
+settings-account-page-managed-in-discord = Discord’da yönetilir
+settings-account-page-exit-preview = Önizlemeden çık
+extension-description-com-viceverse-serein-anonymize-file-names = Eklediğiniz dosyalara rastgele bir ad verir, böylece özgün dosya adı hiç gönderilmez. Tüm platformlarda kullanılabilir.
+extension-description-com-viceverse-serein-clearurls = Gönderdiğiniz URL’lerden izleme öğelerini otomatik olarak kaldırır. Tüm platformlarda kullanılabilir.
+extension-description-dev-vencord-copyemoji = Emoji seçiciden ve tepkilerden emojileri <:blobcatcozy:1026533070955872337> gibi biçimlendirilmiş dizeler olarak kopyalayın.
+extension-description-dev-vencord-reverseimagesearch = Herhangi bir görseli sağ tıklama menüsünden Google Lens, Bing, Yandex, TinEye veya SauceNAO ile arayın.
+extensions-ui-card-body-retry-cleanup = Temizlemeyi yeniden dene
+join-server-audience-skip-this-question = Bu soruyu atla

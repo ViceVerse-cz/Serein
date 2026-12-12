@@ -60,40 +60,40 @@ pub(super) fn show(
 ) {
 	section(
 		ui,
-		"Navigation",
-		"Move around Serein without reaching for the mouse.",
+		&crate::i18n::translate("keybinds-section-navigation"),
+		&crate::i18n::translate("keybinds-section-navigation-desc"),
 		NAVIGATION,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Chat",
-		"Act on the open conversation.",
+		&crate::i18n::translate("keybinds-section-chat"),
+		&crate::i18n::translate("keybinds-section-chat-desc"),
 		CHAT,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Messages",
-		"Composer shortcuts are only active while you are writing.",
+		&crate::i18n::translate("keybinds-section-messages"),
+		&crate::i18n::translate("keybinds-section-messages-desc"),
 		MESSAGES,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Text Formatting",
-		"Apply or remove formatting in the composer.",
+		&crate::i18n::translate("keybinds-section-text-formatting"),
+		&crate::i18n::translate("keybinds-section-text-formatting-desc"),
 		FORMATTING,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Development",
-		"Copy build and environment information for an issue report.",
+		&crate::i18n::translate("keybinds-section-development"),
+		&crate::i18n::translate("keybinds-section-development-desc"),
 		&[KeybindAction::CopyIssueDiagnostics],
 		bindings,
 		capturing,
@@ -149,7 +149,7 @@ fn voice_section(
 ) {
 	section(
 		ui,
-		"Voice",
+		&crate::i18n::translate("keybinds-section-voice"),
 		"Control your microphone and incoming audio during a connected call.",
 		VOICE,
 		bindings,

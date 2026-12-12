@@ -15,7 +15,7 @@ const HEADING: f32 = 30.0;
 const FOOTER: f32 = 26.0;
 const HELP: f32 = 44.0;
 const CHIP: f32 = 32.0;
-const NO_PERMISSION: &str = "You don't have permission to use this command in this channel.";
+const NO_PERMISSION: &str = "status-no-permission-use-command";
 
 #[derive(Clone)]
 pub(super) struct Pick {
@@ -1999,7 +1999,7 @@ impl crate::MessagingUi {
 					.iter()
 					.any(|command| command.name == name)
 			{
-				state.status = "Choose a command from the list before running it.";
+				state.status = "status-choose-command-before-run";
 				self.slash_commands.dismissed = false;
 				return true;
 			}

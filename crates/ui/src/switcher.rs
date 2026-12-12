@@ -335,8 +335,16 @@ fn result_row(
 		colors.muted.gamma_multiply(0.7)
 	};
 	let icon_size = 32.0;
+	let rtl = design::is_rtl();
 	let icon_rect = egui::Rect::from_center_size(
-		egui::pos2(rect.left() + 10.0 + icon_size / 2.0, rect.center().y),
+		egui::pos2(
+			if rtl {
+				rect.right() - 10.0 - icon_size / 2.0
+			} else {
+				rect.left() + 10.0 + icon_size / 2.0
+			},
+			rect.center().y,
+		),
 		egui::Vec2::splat(icon_size),
 	);
 	match choice.kind {
@@ -374,7 +382,16 @@ fn result_row(
 		}
 	}
 	let painter = ui.painter();
-	let mut right = rect.right() - 10.0;
+	let mut text_left = if rtl {
+		rect.left() + 10.0
+	} else {
+		icon_rect.right() + 10.0
+	};
+	let mut text_right = if rtl {
+		icon_rect.left() - 10.0
+	} else {
+		rect.right() - 10.0
+	};
 	if choice.current {
 		let font = egui::FontId::new(
 			10.0,
@@ -388,15 +405,25 @@ fn result_row(
 		let galley = painter.layout_no_wrap("CURRENT".to_owned(), font, colors.accent_text);
 		let size = galley.size();
 		let tag = egui::Rect::from_center_size(
-			egui::pos2(right - size.x / 2.0 - 6.0, rect.center().y),
+			egui::pos2(
+				if rtl {
+					text_left + size.x / 2.0 + 6.0
+				} else {
+					text_right - size.x / 2.0 - 6.0
+				},
+				rect.center().y,
+			),
 			size + egui::vec2(12.0, 6.0),
 		);
 		painter.rect_filled(tag, 4, colors.accent);
 		painter.galley(tag.min + egui::vec2(6.0, 3.0), galley, colors.accent_text);
-		right = tag.left() - 8.0;
+		if rtl {
+			text_left = tag.right() + 8.0;
+		} else {
+			text_right = tag.left() - 8.0;
+		}
 	}
-	let text_left = icon_rect.right() + 10.0;
-	let text_width = (right - text_left).max(1.0);
+	let text_width = (text_right - text_left).max(1.0);
 	let name = painter.layout(
 		choice.name.clone(),
 		egui::FontId::new(15.0, design::semibold_family(ui.ctx())),
@@ -421,8 +448,18 @@ fn result_row(
 		egui::vec2(text_width, height),
 	);
 	let clipped = painter.with_clip_rect(clip);
-	clipped.galley(egui::pos2(text_left, top), name, text);
-	clipped.galley(egui::pos2(text_left, top + name_height + 1.0), scope, dim);
+	let name_x = if rtl {
+		text_right - name.size().x.min(text_width)
+	} else {
+		text_left
+	};
+	let scope_x = if rtl {
+		text_right - scope.size().x.min(text_width)
+	} else {
+		text_left
+	};
+	clipped.galley(egui::pos2(name_x, top), name, text);
+	clipped.galley(egui::pos2(scope_x, top + name_height + 1.0), scope, dim);
 	response
 }
 
@@ -543,10 +580,20 @@ impl Switcher {
 					ui.set_height(44.0);
 					ui.horizontal_centered(|ui| {
 						ui.spacing_mut().item_spacing.x = 8.0;
-						icons::inline(ui, icons::Icon::Search, 18.0, colors.muted);
+						let rtl = design::is_rtl();
+						let icon = |ui: &mut egui::Ui| {
+							icons::inline(ui, icons::Icon::Search, 18.0, colors.muted);
+						};
+						if !rtl {
+							icon(ui);
+						}
 						let input = ui.add(
 							egui::TextEdit::singleline(&mut self.query)
-								.align(egui::Align2::LEFT_CENTER)
+								.align(if rtl {
+									egui::Align2::RIGHT_CENTER
+								} else {
+									egui::Align2::LEFT_CENTER
+								})
 								.id(egui::Id::unique("conversation-switcher-query"))
 								.event_filter(egui::EventFilter {
 									horizontal_arrows: true,
@@ -562,6 +609,9 @@ impl Switcher {
 								.char_limit(QUERY_CHARS)
 								.desired_width(ui.available_width().max(60.0)),
 						);
+						if rtl {
+							icon(ui);
+						}
 						let input =
 							input.accessible_name(crate::i18n::translate("find-conversation"));
 						if self.focus {
@@ -630,15 +680,17 @@ impl Switcher {
 				}
 			}
 			ui.add_space(2.0);
-			ui.label(design::eyebrow(
-				ui,
-				crate::i18n::translate_if_key(if self.query.trim().is_empty() {
-					"switcher-show-conversations-and-friends"
-				} else {
-					"switcher-show-results"
-				}),
-				colors.muted,
-			));
+			ui.with_layout(design::start_layout(egui::Align::Min), |ui| {
+				ui.label(design::eyebrow(
+					ui,
+					crate::i18n::translate_if_key(if self.query.trim().is_empty() {
+						"switcher-show-conversations-and-friends"
+					} else {
+						"switcher-show-results"
+					}),
+					colors.muted,
+				));
+			});
 			ui.spacing_mut().item_spacing.y = 2.0;
 			if choices.is_empty() {
 				egui::Frame::new()
@@ -712,7 +764,7 @@ impl Switcher {
 						ui.add_space(6.0);
 					}
 				}
-				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+				ui.with_layout(design::end_layout(egui::Align::Center), |ui| {
 					ui.add_enabled_ui(!blocked, |ui| {
 						if design::secondary_button(
 							ui,
