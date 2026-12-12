@@ -95,6 +95,36 @@ impl Default for State {
     }
 }
 
+/// The scroll area that most recently took mouse-wheel input.
+///
+/// An app that queues wheel input across frames can tell which area received it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WheelConsumer {
+    /// The scroll area's id.
+    pub id: Id,
+
+    /// The scroll area's outer rectangle, including its scroll bars.
+    pub rect: Rect,
+
+    /// The [`Context::cumulative_frame_nr`] of the frame it took the input in.
+    pub frame: u64,
+}
+
+impl WheelConsumer {
+    fn key() -> Id {
+        Id::unique("egui-scroll-area-wheel-consumer")
+    }
+
+    /// The latest scroll area to take wheel input, if any has.
+    pub fn load(ctx: &Context) -> Option<Self> {
+        ctx.data(|d| d.get_temp(Self::key()))
+    }
+
+    fn store(self, ctx: &Context) {
+        ctx.data_mut(|d| d.insert_temp(Self::key(), self));
+    }
+}
+
 impl State {
     pub fn load(ctx: &Context, id: Id) -> Option<Self> {
         ctx.data_mut(|d| d.get_persisted(id))
@@ -1431,6 +1461,12 @@ impl Prepared {
                                 input.smooth_scroll_delta[d] = 0.0;
                             }
                         });
+                        WheelConsumer {
+                            id,
+                            rect: outer_rect,
+                            frame: ui.ctx().cumulative_frame_nr(),
+                        }
+                        .store(ui.ctx());
 
                         state.scroll_stuck_to_end[d] = false;
                         state.offset_target[d] = None;
