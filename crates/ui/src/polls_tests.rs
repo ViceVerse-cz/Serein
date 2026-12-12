@@ -206,3 +206,20 @@ fn selection_preview_and_pending_cards_preserve_vote_actions() {
 	let selection = cards.selection.as_ref().unwrap();
 	assert!(selection.2.is_empty() && !selection.3);
 }
+
+#[test]
+fn creator_forwards_hide_nitro_emojis_to_its_picker() {
+	let (mut state, _) = fixture();
+	let channel = state.selected.unwrap();
+	let ctx = context(false);
+	let mut avatars = Avatars::default();
+	let mut creator = Creator::default();
+	creator.open(&state, channel);
+	for hide in [true, false] {
+		let output = ctx.run_ui(input(Vec2::new(640.0, 640.0), vec![]), |_| {
+			assert!(creator.show(&ctx, &mut state, &mut avatars, hide).is_none());
+		});
+		output.drop_without_applying_deltas();
+		assert_eq!(creator.picker.hide_nitro_emojis, hide);
+	}
+}
