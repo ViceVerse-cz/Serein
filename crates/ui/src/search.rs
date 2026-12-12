@@ -1688,6 +1688,12 @@ impl SearchUi {
 			|message| crate::i18n::message_text(message).into_owned(),
 		);
 		let readable = text != model::PREVIEW_LIMIT_NOTICE;
+		// The selection Copy is offered only for a selection made in this result's text.
+		let copy_selection = crate::select::menu_copy(
+			&response.ctx,
+			popup.get_id(),
+			readable && crate::select::has_selection_in(&response.ctx, response.rect),
+		);
 		popup.show(|ui| {
 			ui.set_min_width(160.0);
 			let actions = if readable {
@@ -1701,9 +1707,7 @@ impl SearchUi {
 				&actions,
 				extensions::Placement::Top,
 			));
-			// The selection Copy is offered only for a selection made in this result's text.
-			if readable
-				&& crate::select::has_selection_in(ui.ctx(), response.rect)
+			if copy_selection
 				&& ui
 					.button(crate::i18n::translate("timeline-message-actions-copy"))
 					.clicked()
