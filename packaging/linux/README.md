@@ -174,10 +174,11 @@ echo 'net-im/serein ~amd64' | sudo tee /etc/portage/package.accept_keywords/sere
 sudo emerge --ask net-im/serein
 ```
 
-If `/etc/portage/package.accept_keywords` already exists as a regular file, skip the `mkdir` and `tee .../package.accept_keywords/serein` lines above and append the keyword to that file instead. The first command adds a trailing newline only if the file lacks one, so the keyword does not land on a trailing comment line:
+If `/etc/portage/package.accept_keywords` already exists as a regular file, skip the `mkdir` and `tee .../package.accept_keywords/serein` lines above and append the keyword to that file instead. The first (sudo) read adds a trailing newline only if the file lacks one, so the keyword does not land on a trailing comment line; if the read fails, the block stops instead of appending blindly:
 
 ```sh
-if [ -n "$(tail -c 1 /etc/portage/package.accept_keywords)" ]; then echo | sudo tee -a /etc/portage/package.accept_keywords; fi
+if ! last=$(sudo tail -c 1 /etc/portage/package.accept_keywords); then echo "Cannot read /etc/portage/package.accept_keywords; fix its permissions and retry." >&2; exit 1; fi
+if [ -n "$last" ]; then echo | sudo tee -a /etc/portage/package.accept_keywords; fi
 echo 'net-im/serein ~amd64' | sudo tee -a /etc/portage/package.accept_keywords
 sudo emerge --ask net-im/serein
 ```
