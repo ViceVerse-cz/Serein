@@ -719,6 +719,7 @@ fn demo_plugin_interface() -> ui::PluginInterface {
 				InterfaceControl::Mute,
 				InterfaceControl::Deafen,
 				InterfaceControl::Friends,
+				InterfaceControl::Messages,
 				InterfaceControl::Settings,
 			],
 			..Default::default()

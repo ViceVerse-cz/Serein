@@ -658,9 +658,9 @@ pub struct MessagingUi {
 	plugin_interface: Option<std::sync::Arc<interface_ui::PluginInterface>>,
 	/// The chat window channel the plugin interface last opened through selection.
 	interface_chat: Option<Id>,
-	/// The Friends control shows the client's Friends page in place of the plugin layout's
-	/// tree and window.
-	interface_home: bool,
+	/// The page a page control (Friends/Messages) opened in place of the plugin layout's tree
+	/// and window.
+	interface_page: interface_ui::InterfacePage,
 	pub voice_inputs: Vec<(String, String)>,
 	pub voice_outputs: Vec<(String, String)>,
 	pub voice_input: Option<String>,
@@ -5700,23 +5700,33 @@ impl MessagingUi {
 	/// Replaces the interface a granted plugin asked to show in place of the main panes;
 	/// `None` restores the normal layout.
 	pub fn set_plugin_interface(&mut self, interface: Option<interface_ui::PluginInterface>) {
-		// The Friends page stands in for the plugin's tree and window only while the same
-		// plugin keeps offering its control for the same window: a switched or closed window
-		// (a double-clicked channel, a joined call) takes the pane back, and an interface that
+		// A page stands in for the plugin's tree and window only while the same plugin keeps
+		// offering its control for the same window: a switched or closed window (a
+		// double-clicked channel, a joined call) takes the pane back, and an interface that
 		// drops the control, or another plugin's, must not leave the user on a page they can no
 		// longer close.
-		self.interface_home &= self
-			.plugin_interface
-			.as_deref()
-			.zip(interface.as_ref())
-			.is_some_and(|(previous, next)| {
-				previous.plugin == next.plugin
-					&& previous.tree.window == next.tree.window
-					&& next
-						.tree
-						.controls
-						.contains(&extensions::InterfaceControl::Friends)
-			});
+		let mut friends = false;
+		let mut messages = false;
+		if let Some((previous, next)) = self.plugin_interface.as_deref().zip(interface.as_ref())
+			&& previous.plugin == next.plugin
+			&& previous.tree.window == next.tree.window
+		{
+			friends = next
+				.tree
+				.controls
+				.contains(&extensions::InterfaceControl::Friends);
+			messages = next
+				.tree
+				.controls
+				.contains(&extensions::InterfaceControl::Messages);
+		}
+		self.interface_page = match self.interface_page {
+			interface_ui::InterfacePage::Friends if friends => interface_ui::InterfacePage::Friends,
+			interface_ui::InterfacePage::Messages if messages => {
+				interface_ui::InterfacePage::Messages
+			}
+			_ => interface_ui::InterfacePage::Tree,
+		};
 		if interface.is_none() {
 			self.interface_chat = None;
 		}
