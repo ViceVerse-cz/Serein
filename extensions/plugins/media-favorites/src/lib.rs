@@ -265,13 +265,26 @@ impl Saved {
 				}
 			}
 			for link in &favorite.links {
-				if !valid_label(&link.label, MAX_OPTION_BYTES) || !valid_url(&link.url) {
+				// Stored links fail loading only when structurally unusable.
+				// A link the host picker would reject (saved before the URL
+				// contract tightened) stays removable in the panel; the
+				// picker filters it out instead of failing wholesale.
+				if !valid_label(&link.label, MAX_OPTION_BYTES) || !storable_link_url(&link.url) {
 					return false;
 				}
 			}
 		}
 		true
 	}
+}
+
+fn storable_link_url(value: &str) -> bool {
+	!value.is_empty()
+		&& value.len() <= 2048
+		&& !value
+			.bytes()
+			.any(|byte| byte <= b' ' || byte == b'\\' || byte == 127)
+		&& (value.is_ascii() || !value.chars().any(|c| c.is_whitespace() || c.is_control()))
 }
 
 fn load(storage: Option<&str>) -> Result<Saved, &'static str> {
@@ -543,8 +556,8 @@ fn marks(saved: &Saved) -> (Vec<AttachmentMark>, Vec<EmbedMark>) {
 }
 
 fn open_media_picker(saved: &Saved, offset: usize) -> AppOutput {
-	// `truncated` counts only picker-eligible (URL-bearing) items, the same
-	// set `picker_items` enumerates.
+	// `truncated` counts only picker-eligible items: URL-bearing and
+	// passing the host's URL contract, the same set `picker_items` enumerates.
 	let eligible: usize = saved
 		.favorites
 		.iter()
@@ -552,14 +565,18 @@ fn open_media_picker(saved: &Saved, offset: usize) -> AppOutput {
 			favorite
 				.attachments
 				.iter()
-				.filter(|attachment| attachment.url.is_some())
+				.filter(|attachment| attachment.url.as_deref().is_some_and(valid_url))
 				.count()
 				+ favorite
 					.embeds
 					.iter()
-					.filter(|embed| embed.url.is_some())
+					.filter(|embed| embed.url.as_deref().is_some_and(valid_url))
 					.count()
-				+ favorite.links.len()
+				+ favorite
+					.links
+					.iter()
+					.filter(|link| valid_url(&link.url))
+					.count()
 		})
 		.sum();
 	let items = picker_items(saved, offset);
@@ -1216,7 +1233,9 @@ fn picker_items(saved: &Saved, offset: usize) -> Vec<MediaPickerItem> {
 		if items.len() >= MAX_PICKER_ITEMS {
 			break;
 		}
-		let Some(url) = item.url else {
+		// Skip stored URLs the host picker would reject wholesale (legacy
+		// links are still removable from the saved-media panel).
+		let Some(url) = item.url.filter(|url| valid_url(url)) else {
 			continue;
 		};
 		if seen < offset {
@@ -1730,6 +1749,38 @@ mod tests {
 		assert!(raw.contains("\"c\":\"10\""));
 		assert!(!raw.contains("favorites"));
 		assert!(!raw.contains("content_type"));
+	}
+
+	#[test]
+	fn picker_omits_links_the_host_would_reject_but_panel_keeps_them() {
+		// Saved before the URL contract rejected numeric-host lookalikes:
+		// the store still loads and the link stays removable, but the
+		// picker must not offer it (one bad item would fail validation of
+		// the whole picker response).
+		let saved = Saved {
+			favorites: vec![Favorite {
+				channel_id: "10".into(),
+				message_id: "20".into(),
+				attachments: Vec::new(),
+				embeds: Vec::new(),
+				links: vec![
+					Link {
+						label: "bad".into(),
+						url: "https://256.256.256.256/a.gif".into(),
+					},
+					Link {
+						label: "good".into(),
+						url: "https://example.org/good.gif".into(),
+					},
+				],
+				attachments_truncated: false,
+			}],
+		};
+		assert!(saved.validate());
+		assert_eq!(media(&saved).count(), 2);
+		let items = picker_items(&saved, 0);
+		assert_eq!(items.len(), 1);
+		assert_eq!(items[0].value, "https://example.org/good.gif");
 	}
 
 	#[test]

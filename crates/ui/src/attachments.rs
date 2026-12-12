@@ -871,6 +871,9 @@ pub(crate) fn show_subset(
 							message,
 							attachment,
 							crate::audio::AudioOrigin::Attachment,
+							extension
+								.as_ref()
+								.is_some_and(|ext| !ext.actions.is_empty()),
 						);
 						surface.keep(&response);
 						if let Some(extension) = extension.as_mut() {

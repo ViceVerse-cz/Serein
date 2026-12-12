@@ -773,6 +773,9 @@ struct MediaPickerState {
 	/// A follow-up page was requested; its response merges into this picker
 	/// instead of reopening it.
 	loading_more: bool,
+	/// The last clicked item could not be inserted (editing, or send
+	/// permission lost); the picker stays open and shows the notice.
+	unavailable: bool,
 	/// Session and conversation the picker was opened from. A primary click inserts
 	/// into that conversation's draft, so a picker whose origin no longer matches
 	/// the selected channel (or session) closes instead of inserting elsewhere.
@@ -2248,6 +2251,7 @@ impl ExtensionUi {
 			tab: MediaPickerTab::All,
 			search: String::new(),
 			loading_more: false,
+			unavailable: false,
 			generation: context.generation,
 			channel: context.channel,
 		});
@@ -2287,10 +2291,21 @@ impl ExtensionUi {
 		ctx: &egui::Context,
 		state: &State,
 		avatars: &mut crate::avatars::Avatars,
+		editing: bool,
 	) -> Option<String> {
 		let mut picker = self.media_picker.take()?;
 		if picker.generation != state.generation || picker.channel != state.selected {
 			return None;
+		}
+		// Insertion is decided before the selection is consumed: while
+		// editing or without send permission the picker stays open instead
+		// of silently dropping the chosen link.
+		let blocked = editing
+			|| picker
+				.channel
+				.is_some_and(|channel| !state.can_send(channel));
+		if !blocked {
+			picker.unavailable = false;
 		}
 		let colors = design::palette_for(ctx);
 		let mut close = ctx.input(|input| input.key_pressed(egui::Key::Escape));
@@ -2395,7 +2410,11 @@ impl ExtensionUi {
 								}
 								(None, near_end) => load_more = near_end,
 							}
-							if picker.loading_more {
+							if picker.unavailable {
+								ui.label(crate::i18n::translate(
+									"extensions-ui-media-picker-unavailable",
+								));
+							} else if picker.loading_more {
 								ui.label(crate::i18n::translate(
 									"extensions-ui-media-picker-loading-more",
 								));
@@ -2442,7 +2461,9 @@ impl ExtensionUi {
 			picker.loading_more = true;
 			self.media_picker_load_more = Some(picker.plugin.clone());
 		}
-		if let Some(value) = insert {
+		if insert.is_some() && blocked {
+			picker.unavailable = true;
+		} else if let Some(value) = insert {
 			self.media_picker = None;
 			return Some(value);
 		}
@@ -6116,6 +6137,106 @@ mod tests {
 		shop.clear_media_picker_load_more("media-favorites");
 		assert!(shop.media_picker_load_more.is_none());
 		assert!(!shop.media_picker.as_ref().unwrap().loading_more);
+	}
+
+	#[test]
+	fn picker_keeps_the_selection_while_editing_and_inserts_when_allowed() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let state = test_support::demo_state();
+		let context = ExtensionContext::capture(&state, false);
+		let mut shop = ExtensionUi::default();
+		shop.open_media_picker(
+			"media-favorites",
+			extensions::MediaPicker {
+				items: vec![extensions::MediaPickerItem {
+					id: "1".into(),
+					value: "https://cdn.discordapp.com/attachments/1/2/shot.png".into(),
+					label: "shot.png".into(),
+					subtitle: String::new(),
+					kind: extensions::MediaPickerKind::Image,
+					preview: None,
+				}],
+				send_action: "send-selected".into(),
+				copy_action: "copy-selected".into(),
+				open_action: None,
+				remove_action: None,
+				load_more_action: None,
+				next_cursor: None,
+				truncated: false,
+			},
+			&context,
+		);
+		let mut avatars = crate::avatars::Avatars::default();
+		let button = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		let run = |shop: &mut ExtensionUi,
+		           avatars: &mut crate::avatars::Avatars,
+		           events: Vec<egui::Event>,
+		           editing: bool| {
+			let mut inserted = None;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(800.0, 600.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|_ui| {
+					inserted = shop.media_picker(&ctx, &state, avatars, editing);
+				},
+			);
+			// The picker lives in its own Area, outside the accesskit root
+			// tree; locate the tile from its painted label instead. Area and
+			// frame shapes nest inside `Shape::Vec`, so walk recursively.
+			fn find_label(shape: &egui::Shape) -> Option<egui::Pos2> {
+				match shape {
+					egui::Shape::Text(text) if text.galley.text() == "shot.png" => {
+						let label = egui::Rect::from_min_size(text.pos, text.galley.rect.size());
+						// The label sits directly below the square tile.
+						Some(label.center() + egui::vec2(0.0, -40.0))
+					}
+					egui::Shape::Vec(inner) => inner.iter().find_map(find_label),
+					_ => None,
+				}
+			}
+			let tile = output
+				.shapes
+				.iter()
+				.find_map(|clipped| find_label(&clipped.shape));
+			output.drop_without_applying_deltas();
+			(inserted, tile)
+		};
+		// The Area needs one warm-up frame before its shapes exist.
+		run(&mut shop, &mut avatars, Vec::new(), true);
+		let (_, tile) = run(&mut shop, &mut avatars, Vec::new(), true);
+		let center = tile.expect("picker tile rendered");
+		let click =
+			|shop: &mut ExtensionUi, avatars: &mut crate::avatars::Avatars, editing: bool| {
+				run(
+					shop,
+					avatars,
+					vec![egui::Event::PointerMoved(center), button(center, true)],
+					editing,
+				);
+				run(shop, avatars, vec![button(center, false)], editing).0
+			};
+		// While editing, the click neither inserts nor closes the picker.
+		assert_eq!(click(&mut shop, &mut avatars, true), None);
+		let picker = shop.media_picker.as_ref().expect("picker stays open");
+		assert!(picker.unavailable);
+		// Once insertion is allowed, the same click inserts and closes.
+		assert_eq!(
+			click(&mut shop, &mut avatars, false).as_deref(),
+			Some("https://cdn.discordapp.com/attachments/1/2/shot.png")
+		);
+		assert!(shop.media_picker.is_none());
 	}
 
 	/// The composer renders before the bridge clears statuses, so the UI checks the context.

@@ -921,7 +921,7 @@ fn audio_embed_player(
 	// The player spans the artwork's width, so the two read as one player.
 	ui.scope(|ui| {
 		ui.set_max_width(width);
-		audio.show(ui, message, clip, AudioOrigin::Embed);
+		audio.show(ui, message, clip, AudioOrigin::Embed, false);
 	});
 }
 

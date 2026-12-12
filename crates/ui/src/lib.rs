@@ -5910,7 +5910,9 @@ impl MessagingUi {
 		{
 			self.extensions.report_error(error);
 		}
-		if let Some(text) = self.extensions.media_picker(&ctx, state, &mut self.avatars)
+		if let Some(text) =
+			self.extensions
+				.media_picker(&ctx, state, &mut self.avatars, self.editing.is_some())
 			&& let Some(channel) = state.selected
 		{
 			if self.editing.is_some() || !state.can_send(channel) {

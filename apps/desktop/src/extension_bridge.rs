@@ -30,6 +30,29 @@ impl Pending {
 			input.message_event.is_some() || input.app_event.is_some() || input.hook.is_some()
 		})
 	}
+
+	/// Whether this call must be cancelled (with a host reload) because the
+	/// conversation or draft moved on. Draft calls are rechecked on delivery
+	/// instead. A star toggle in the same account generation is exempt when
+	/// only its channel context went stale: it commits storage and returns
+	/// channel-independent marks, applied on delivery by generation alone,
+	/// so discarding its result would strand a saved star as unsaved until
+	/// the reload finished.
+	fn stale(&self, state: &State) -> bool {
+		self.invocation.as_ref().is_some_and(|(_, input, context)| {
+			if input.hook == Some(extensions::Hook::Draft) {
+				return false;
+			}
+			if input.message_event.is_some() && !crate::extension_events::available(state) {
+				return true;
+			}
+			if context.is_current(state) {
+				return false;
+			}
+			!(self.generation == state.generation
+				&& (input.selected_attachment_ref.is_some() || input.selected_embed_ref.is_some()))
+		})
+	}
 }
 
 struct TickSchedule {
@@ -752,19 +775,7 @@ impl Bridge {
 			);
 			self.entries(messaging);
 		}
-		if self.pending.values().any(|pending| {
-			pending
-				.invocation
-				.as_ref()
-				.is_some_and(|(_, input, context)| {
-					// Draft results are checked again on delivery. Let the bounded call
-					// finish rather than canceling and reloading the whole plugin host.
-					input.hook != Some(extensions::Hook::Draft)
-						&& (!context.is_current(state)
-							|| input.message_event.is_some()
-								&& !crate::extension_events::available(state))
-				})
-		}) {
+		if self.pending.values().any(|pending| pending.stale(state)) {
 			self.cancel_previews(messaging);
 			self.host.as_mut().unwrap().cancel();
 			self.pending.retain(|_, pending| pending.cleanup);
@@ -2495,6 +2506,53 @@ mod tests {
 		assert!(bridge.can_export_storage(&id));
 		bridge.installed.clear();
 		assert!(!bridge.can_export_storage(&id));
+	}
+
+	#[test]
+	fn channel_change_does_not_cancel_star_toggles_in_the_same_generation() {
+		let (_, mut state, _) = message_events_fixture();
+		let context = ExtensionContext::capture(&state, false);
+		state.selected = None;
+		let pending = |invocation: Invocation, generation: u64| Pending {
+			catalog: false,
+			theme_save: false,
+			generation,
+			cleanup: false,
+			reconcile: false,
+			preview: None,
+			invocation: Some(("plugin".into(), invocation, context.clone())),
+			tick: None,
+		};
+		let star_attachment = Invocation {
+			selected_attachment_ref: Some(Box::new(extensions::SelectedAttachmentRef {
+				channel_id: "10".into(),
+				message_id: "20".into(),
+				attachment: extensions::AttachmentSnapshot {
+					id: "3".into(),
+					filename: "f.png".into(),
+					size: 1,
+					content_type: None,
+					spoiler: false,
+					url: None,
+				},
+			})),
+			..Default::default()
+		};
+		assert!(!pending(star_attachment.clone(), state.generation).stale(&state));
+		let star_embed = Invocation {
+			selected_embed_ref: Some(Box::new(extensions::SelectedEmbedRef {
+				channel_id: "10".into(),
+				message_id: "20".into(),
+				embed_index: 0,
+				slot: extensions::EmbedMediaSlot::Image,
+				url: None,
+			})),
+			..Default::default()
+		};
+		assert!(!pending(star_embed, state.generation).stale(&state));
+		// Another generation, or a non-star call, is still stale.
+		assert!(pending(star_attachment.clone(), state.generation + 1).stale(&state));
+		assert!(pending(Invocation::default(), state.generation).stale(&state));
 	}
 
 	/// Local previews are dismissible and cannot move to a different conversation.
