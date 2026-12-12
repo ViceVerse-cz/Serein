@@ -1004,7 +1004,15 @@ impl State {
 		if !matches!(message.kind, 0 | 6..=12 | 14..=20 | 22..=29 | 31 | 32 | 36..=39 | 44 | 46) {
 			return false;
 		}
+		// Only user-installed apps let the invoking account remove the response
+		// without MANAGE_MESSAGES; guild bots keep the author/manage rules.
+		let invoked_user_app = message.invoked_by(user.id)
+			&& message
+				.application_id
+				.is_none_or(|id| self.is_user_installed_app(id));
+
 		(message.author.id == user.id && message.kind != 24)
+			|| invoked_user_app
 			|| (target.guild.is_some()
 				&& matches!(target.kind, 0 | 5 | 10..=12)
 				&& self.permission(channel, p::MANAGE_MESSAGES) == Some(true))
