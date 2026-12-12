@@ -60,6 +60,7 @@ def validate(data):
     require(isinstance(capabilities, list) and len(capabilities) <= 11 and len(set(capabilities)) == len(capabilities) and set(capabilities) <= CAPABILITIES, "invalid capabilities")
     require(isinstance(actions, list) and len(actions) <= 16 and len({a["id"] for a in actions}) == len(actions), "invalid action list")
     require(sum(a["surface"] == "activation" for a in actions) <= 1, "multiple activation actions")
+    require(sum(a["surface"] == "attachment" for a in actions) <= 1, "multiple attachment actions")
     for action in actions:
         require(valid_id(action["id"]) and action["surface"] in ("message", "attachment", "composer", "panel", "activation"), "invalid action")
         label = action["label"]

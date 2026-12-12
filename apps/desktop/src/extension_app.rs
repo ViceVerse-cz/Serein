@@ -201,7 +201,7 @@ fn message_detail(message: &model::Message, include_urls: bool) -> MessageDetail
 				url: include_urls
 					.then_some(attachment.media.url.as_deref())
 					.flatten()
-					.filter(|url| model::valid_discord_media_url(url))
+					.filter(|url| model::valid_discord_attachment_url(url))
 					.map(str::to_owned),
 			},
 			&mut budget,

@@ -40,14 +40,15 @@ losing the account removes the store, as with every other extension.
 New saves stop at 40 items or 10 KiB of JSON, whichever comes first. Each message
 can hold up to 10 attachments, 10 embed slots and 10 text links. The list shows up
 to 32 matches. Filter by filename, type or message ID to find older items.
-The picker includes only items with links. These bounds leave room for processing
+The picker includes only items with links. Spoiler attachments and items saved
+without spoiler metadata keep their links but show no image preview. These bounds leave room for processing
 inside the Wasm execution budget. Larger stores from earlier previews may exceed
 that budget. You can still export valid JSON from the extension details page.
 
 ## Permissions
 
 - `selected_message`: receives the clicked message's text and public IDs.
-- `message_details`: reads attachment names, sizes, content types and links from the loaded message.
+- `message_details`: reads attachment names, sizes and content types from loaded messages.
 - `attachment_urls`: adds validated Discord CDN links to that metadata. Older hosts without this
   grant cannot install this version.
 - `storage`: saves the bounded favorite list.

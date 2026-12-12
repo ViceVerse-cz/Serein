@@ -2542,14 +2542,18 @@ pub(crate) fn media_star(
 	response: &egui::Response,
 	favorite: bool,
 	id_salt: (&str, &str),
+	video: bool,
 	label: &str,
 ) -> egui::Response {
 	let palette = crate::design::palette(ui);
 	let id = response.id.with(("attachment-star", id_salt.0, id_salt.1));
-	let star_rect = egui::Rect::from_min_size(
-		response.rect.right_top() + egui::vec2(-36.0, 6.0),
-		egui::Vec2::splat(30.0),
-	);
+	// Video players already reserve the top right for Download and Open original.
+	let origin = if video {
+		response.rect.left_top() + egui::vec2(6.0, 6.0)
+	} else {
+		response.rect.right_top() + egui::vec2(-36.0, 6.0)
+	};
+	let star_rect = egui::Rect::from_min_size(origin, egui::Vec2::splat(30.0));
 	let focused = ui.memory(|memory| memory.has_focus(id));
 	let over = ui.rect_contains_pointer(response.rect.expand(2.0));
 	let shown =

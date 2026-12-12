@@ -366,6 +366,14 @@ impl Bridge {
 			}
 		}
 	}
+	fn can_export_storage(&self, id: &str) -> bool {
+		// Runtime failures pause Wasm. The worker independently verifies that
+		// this account still has the plugin installed and granted storage.
+		self.installed.iter().any(|entry| {
+			entry.manifest.id == id && entry.manifest.capabilities.contains(&Capability::Storage)
+		})
+	}
+
 	fn scope_current(&self, state: &State) -> bool {
 		self.scope.as_ref().is_some_and(|(generation, account)| {
 			*generation == state.generation
@@ -1156,7 +1164,7 @@ impl Bridge {
 							messaging.extensions.report_error(error)
 						}
 						FilePickerResult::Storage(Some(path), id, owner)
-							if account.as_ref() == Some(&owner) && !self.disabled.contains(&id) =>
+							if account.as_ref() == Some(&owner) && self.can_export_storage(&id) =>
 						{
 							self.submit(
 								Job::ExportStorage {
@@ -1254,12 +1262,7 @@ impl Bridge {
 					let Some(owner) = account.clone() else {
 						continue;
 					};
-					if self.file_picker.is_some()
-						|| self.disabled.contains(&id)
-						|| !self.installed.iter().any(|entry| {
-							entry.manifest.id == id
-								&& entry.manifest.capabilities.contains(&Capability::Storage)
-						}) {
+					if self.file_picker.is_some() || !self.can_export_storage(&id) {
 						continue;
 					}
 					let (send, receive) = mpsc::sync_channel(1);
@@ -2207,7 +2210,8 @@ impl Bridge {
 					.iter()
 					.any(|action| action.id == invocation.action && action.toggle)
 		});
-		if context.is_current(state)
+		// Marks describe committed account storage, independent of the current draft or channel.
+		if context.generation == state.generation
 			&& (output.attachment_marks.is_some() || output.embed_marks.is_some())
 			&& let Some(installed) = self
 				.installed
@@ -2443,6 +2447,47 @@ mod tests {
 		};
 		assert!(bridge.has_message_events(&state));
 		(bridge, state, event)
+	}
+
+	#[test]
+	fn committed_marks_follow_the_account_and_storage_survives_runtime_failure() {
+		let (mut bridge, mut state, _) = message_events_fixture();
+		let id = bridge.installed[0].manifest.id.clone();
+		let context = ExtensionContext::capture(&state, false);
+		state.selected = None;
+		let mut output = extensions::Output {
+			attachment_marks: Some(vec![extensions::AttachmentMark {
+				channel_id: context.channel.unwrap().to_string(),
+				message_id: "2".into(),
+				attachment_id: "3".into(),
+			}]),
+			..Default::default()
+		};
+		let mut messaging = ui::MessagingUi::default();
+		for same_account in [true, false] {
+			bridge.apply_invoked(
+				&egui::Context::default(),
+				&state,
+				&mut messaging,
+				&id,
+				&mut output,
+				(Invocation::default(), context.clone()),
+			);
+			assert_eq!(
+				bridge.installed[0].attachment_marks.len(),
+				usize::from(same_account)
+			);
+			bridge.installed[0].attachment_marks.clear();
+			state.generation += 1;
+		}
+		bridge.disabled.insert(id.clone());
+		bridge.installed[0]
+			.manifest
+			.capabilities
+			.push(Capability::Storage);
+		assert!(bridge.can_export_storage(&id));
+		bridge.installed.clear();
+		assert!(!bridge.can_export_storage(&id));
 	}
 
 	/// Local previews are dismissible and cannot move to a different conversation.

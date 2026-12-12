@@ -5490,6 +5490,7 @@ extensions-ui-media-picker-truncated = 最初の 200 件の保存済みアイテ
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = クリックでメッセージに追加します。右クリックでその他の操作。
+extensions-ui-media-picker-unavailable = リンクを追加できません。編集を終了するか、メッセージの送信権限を確認してください。
 extensions-ui-media-picker-draft-full = 下書きがいっぱいです。リンクは追加されませんでした。
 
 extensions-ui-export-json = JSON をエクスポート

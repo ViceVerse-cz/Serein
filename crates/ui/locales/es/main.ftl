@@ -5514,6 +5514,7 @@ extensions-ui-media-picker-truncated = Solo se muestran los primeros 200 element
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Haz clic para añadir al mensaje. Clic derecho para más.
+extensions-ui-media-picker-unavailable = No se pudo añadir el enlace. Termina de editar o comprueba si puedes enviar mensajes.
 extensions-ui-media-picker-draft-full = El borrador está lleno. No se añadió el enlace.
 
 extensions-ui-export-json = Exportar JSON

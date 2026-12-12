@@ -747,7 +747,7 @@ impl SelectedEmbedRef {
 			return Err(Error::Limit);
 		}
 		if let Some(url) = &self.url
-			&& !model::valid_discord_media_url(url)
+			&& !model::valid_discord_attachment_url(url)
 		{
 			return Err(Error::Invalid);
 		}
@@ -796,7 +796,7 @@ impl SelectedAttachmentRef {
 			app::label(content_type, 128)?;
 		}
 		if let Some(url) = &self.attachment.url
-			&& !model::valid_discord_media_url(url)
+			&& !model::valid_discord_attachment_url(url)
 		{
 			return Err(Error::Invalid);
 		}

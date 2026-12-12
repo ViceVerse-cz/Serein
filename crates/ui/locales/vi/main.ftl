@@ -5564,6 +5564,7 @@ extensions-ui-media-picker-truncated = Chỉ hiển thị 200 mục đã lưu đ
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Nhấp để thêm vào tin nhắn. Nhấp chuột phải để xem thêm.
+extensions-ui-media-picker-unavailable = Không thể thêm liên kết. Hãy hoàn tất chỉnh sửa hoặc kiểm tra quyền gửi tin nhắn.
 extensions-ui-media-picker-draft-full = Bản nháp đã đầy. Liên kết không được thêm.
 
 extensions-ui-export-json = Xuất JSON

@@ -197,9 +197,10 @@ supports 64 capabilities, with at most 64 distinct declarations per manifest.
 
 ### Exporting plugin data
 
-Preview. **Export JSON** in an enabled storage plugin’s details saves the current
+Preview. **Export JSON** in an installed storage plugin’s details saves the current
 account’s committed JSON to a file chosen in a native dialog. It also appears below
-standard plugin panels. The host checks for valid JSON before writing. The plugin
+standard plugin panels. Export stays available if the runtime pauses a plugin after
+an error. The host checks for valid JSON before writing. The plugin
 cannot initiate the export or read its destination. Keep the copy private, especially
 when it contains signed links. Disabling the plugin or signing out leaves the copy intact.
 
@@ -207,7 +208,7 @@ when it contains signed links. Disabling the plugin or signing out leaves the co
 
 Preview. A plugin may declare one `attachment` action. The host draws its star on each
 loaded image, video, audio and file attachment, and on each embed image, thumbnail and video,
-including attachments in a message that also has an embed. Clicking an attachment sends
+including attachments in Components V2 messages. Clicking an attachment sends
 `selected_attachment_ref` (channel, message and attachment metadata). Clicking embed media
 sends `selected_embed_ref` (channel, message, zero-based embed index and media slot). The URL
 is present only with `attachment_urls`. The plugin returns at most 1,000 `attachment_marks` and

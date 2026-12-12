@@ -1,6 +1,6 @@
 //! Native community extensions UI. The desktop owns all package IO and execution.
 use crate::{design, icons};
-use client_core::{MAX_CONTENT, MAX_DRAFT_BYTES, State};
+use client_core::{MAX_DRAFT_BYTES, State};
 use extensions::{
 	Capability, Element, ExtensionKind, Invocation, Manifest, Output, Placement, Surface,
 };
@@ -807,7 +807,7 @@ fn media_tile(
 				if let Some(url) = item
 					.preview
 					.as_deref()
-					.filter(|url| model::valid_discord_media_url(url))
+					.filter(|url| model::valid_discord_attachment_url(url))
 				{
 					let media = model::EmbedMedia {
 						url: Some(url.into()),
@@ -3430,8 +3430,7 @@ impl ExtensionUi {
 								}
 
 								let capabilities = &entry.manifest.capabilities;
-								if entry.enabled
-									&& !entry.cleanup_pending
+								if (entry.enabled || entry.cleanup_pending)
 									&& capabilities.contains(&Capability::Storage)
 								{
 									self.export_storage_button(ui, &id);
@@ -5854,7 +5853,7 @@ fn apply_proposal(state: &mut State, context: &ExtensionContext, replacement: &s
 	let old_bytes = state.drafts.get(&channel).map_or(0, String::len);
 	if context.draft.is_none()
 		|| !context.is_current(state)
-		|| replacement.chars().count() > MAX_CONTENT
+		|| replacement.chars().count() > state.content_limit()
 		|| state
 			.draft_bytes()
 			.saturating_sub(old_bytes)
@@ -7519,7 +7518,7 @@ mod tests {
 		assert!(!apply_proposal(
 			&mut state,
 			&context,
-			&"x".repeat(MAX_CONTENT + 1)
+			&"x".repeat(client_core::MAX_CONTENT + 1)
 		));
 		assert!(apply_proposal(&mut state, &context, "changed"));
 		assert_eq!(state.drafts[&Id(1)], "changed");
@@ -7533,5 +7532,9 @@ mod tests {
 		state.drafts.remove(&Id(2));
 		assert!(insert_media_link(&mut state, link));
 		assert_eq!(state.drafts[&Id(1)], format!("changed {link}"));
+		state.drafts.insert(Id(1), "x".repeat(3000));
+		state.premium_type = 2;
+		assert!(insert_media_link(&mut state, link));
+		assert!(state.drafts[&Id(1)].ends_with(link));
 	}
 }

@@ -1125,7 +1125,10 @@ fn attachment_actions_require_their_grant_and_marks_are_bounded() {
 			size: 42,
 			content_type: Some("image/png".into()),
 			spoiler: false,
-			url: Some("https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1".into()),
+			url: Some(format!(
+				"https://cdn.discordapp.com/attachments/1/2/{}.png?ex=1",
+				"%E7%8C%AB".repeat(60)
+			)),
 		},
 	};
 	let input = Invocation {

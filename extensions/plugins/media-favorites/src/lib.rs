@@ -73,6 +73,9 @@ struct SavedEmbed {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Attachment {
+	// Older backups lack spoiler metadata. Only preview explicitly safe images.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	spoiler: Option<bool>,
 	#[serde(default, skip_serializing_if = "String::is_empty")]
 	id: String,
 	filename: String,
@@ -118,6 +121,16 @@ fn valid_url(value: &str) -> bool {
 	};
 	let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
 	let host = authority.strip_suffix(":443").unwrap_or(authority);
+	// A numeric last label triggers IPv4 parsing in the host URL parser.
+	let last = host.rsplit('.').next().unwrap_or_default();
+	if last.bytes().all(|b| b.is_ascii_digit())
+		|| last
+			.strip_prefix("0x")
+			.or_else(|| last.strip_prefix("0X"))
+			.is_some_and(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()))
+	{
+		return host.parse::<std::net::Ipv4Addr>().is_ok();
+	}
 	!host.is_empty()
 		&& host.split('.').all(|label| {
 			!label.is_empty()
@@ -393,6 +406,7 @@ fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
 fn stored_attachment(snapshot: &AttachmentSnapshot) -> Attachment {
 	let filename = clean_label(&snapshot.filename, 256);
 	Attachment {
+		spoiler: Some(snapshot.spoiler),
 		id: snapshot.id.clone(),
 		filename: if filename.trim().is_empty() {
 			"Attachment".into()
@@ -505,8 +519,10 @@ fn toggle(input: MessageActionInvocation) -> AppOutput {
 		.iter()
 		.filter_map(|attachment| attachment.url.as_deref())
 		.collect();
-	let mut links = media_links(invocation.selected_message.as_deref().unwrap_or_default());
-	links.retain(|link| !attachment_urls.contains(link.url.as_str()));
+	let links = media_links(
+		invocation.selected_message.as_deref().unwrap_or_default(),
+		&attachment_urls,
+	);
 	if attachments.is_empty() && links.is_empty() {
 		let notice = if message.is_some() {
 			"This message has no attachments or media links to save."
@@ -565,19 +581,29 @@ fn message_details<'a>(
 
 /// Finds bounded HTTPS media links in the selected message text. A GIF sent from the
 /// native picker is usually a provider link in the text, not an attachment.
-fn media_links(text: &str) -> Vec<Link> {
+fn media_links(text: &str, excluded: &BTreeSet<&str>) -> Vec<Link> {
 	let mut links: Vec<Link> = Vec::new();
 	let mut rest = text;
 	while let Some(start) = rest.find("https://") {
 		let candidate = &rest[start..];
+		let mut depth = 0;
 		let end = candidate
 			.find(|character: char| {
-				character.is_whitespace()
-					|| matches!(character, '<' | '>' | '"' | '\'' | ')' | ']' | '|')
+				match character {
+					'(' => depth += 1,
+					')' if depth == 0 => return true,
+					')' => depth -= 1,
+					_ => {}
+				}
+				character.is_whitespace() || matches!(character, '<' | '>' | '"' | '\'' | ']' | '|')
 			})
 			.unwrap_or(candidate.len());
 		let url = candidate[..end].trim_end_matches(['.', ',', ';', ':', '!', '?']);
-		if valid_url(url) && media_link(url) && !links.iter().any(|link| link.url == url) {
+		if !excluded.contains(url)
+			&& valid_url(url)
+			&& media_link(url)
+			&& !links.iter().any(|link| link.url == url)
+		{
 			links.push(Link {
 				label: link_label(url),
 				url: url.into(),
@@ -903,42 +929,35 @@ fn media_options(saved: &Saved, filter: &str) -> Vec<String> {
 	let filter = filter.trim().to_lowercase();
 	media(saved)
 		.filter(|item| {
-			media_matches(
-				&filter,
-				&item.label,
-				item.content_type,
-				item.url,
-				&item.favorite.message_id,
-			)
+			filter.is_empty()
+				|| format!(
+					"{} {} {} {} {:?}",
+					item.label,
+					item.content_type.unwrap_or(""),
+					item.url.unwrap_or(""),
+					item.favorite.message_id,
+					item.media_kind()
+				)
+				.to_lowercase()
+				.contains(&filter)
 		})
 		.take(MAX_PANEL_ITEMS)
 		.map(|item| item.option())
 		.collect()
 }
 
-fn media_matches(
-	filter: &str,
-	label: &str,
-	content_type: Option<&str>,
-	url: Option<&str>,
-	message_id: &str,
-) -> bool {
-	if filter.is_empty() {
-		return true;
-	}
-	format!(
-		"{label} {} {} {message_id}",
-		content_type.unwrap_or(""),
-		url.unwrap_or("")
-	)
-	.to_lowercase()
-	.contains(filter)
-}
-
 // A pending action can outlive a filter edit or a second star click. The
 // select control only returns its displayed text, so keep the identity suffix
 // outside the truncated label. Reject stale or ambiguous targets.
 impl Selected<'_> {
+	fn media_kind(&self) -> MediaPickerKind {
+		match self.kind {
+			SelectedKind::Attachment => attachment_kind(&self.label, self.content_type),
+			SelectedKind::Embed => embed_kind(self.favorite.embeds[self.media_index].slot),
+			SelectedKind::Link => link_kind(self.url.unwrap_or_default()),
+		}
+	}
+
 	fn id(&self) -> String {
 		let mut hash = DefaultHasher::new();
 		self.favorite.channel_id.hash(&mut hash);
@@ -1034,11 +1053,9 @@ fn picker_items(saved: &Saved) -> Vec<MediaPickerItem> {
 	media(saved)
 		.filter_map(|item| {
 			let url = item.url?;
-			let kind = match item.kind {
-				SelectedKind::Attachment => attachment_kind(&item.label, item.content_type),
-				SelectedKind::Embed => embed_kind(item.favorite.embeds[item.media_index].slot),
-				SelectedKind::Link => link_kind(url),
-			};
+			let kind = item.media_kind();
+			let concealed = matches!(item.kind, SelectedKind::Attachment)
+				&& item.favorite.attachments[item.media_index].spoiler != Some(false);
 			let label = truncate_utf8(&item.label, MAX_OPTION_BYTES);
 			Some(MediaPickerItem {
 				id: item.id(),
@@ -1050,7 +1067,7 @@ fn picker_items(saved: &Saved) -> Vec<MediaPickerItem> {
 				},
 				subtitle: picker_subtitle(item.content_type, item.size, &item.favorite.message_id),
 				kind,
-				preview: (kind == MediaPickerKind::Image).then(|| url.to_owned()),
+				preview: (!concealed && kind == MediaPickerKind::Image).then(|| url.to_owned()),
 			})
 		})
 		.take(MAX_PICKER_ITEMS)
@@ -1499,6 +1516,36 @@ mod tests {
 		let removed = run(input(Some(&storage)));
 		assert_eq!(removed.output.embed_marks.as_ref().unwrap().len(), 0);
 		assert!(stored(&removed).favorites.is_empty());
+	}
+
+	#[test]
+	fn spoiler_and_legacy_images_keep_their_links_without_previews() {
+		let mut files = attachments();
+		files[0]["spoiler"] = serde_json::json!(true);
+		let mut saved = stored(&run(toggle_input(None, files, "")));
+		for flag in [Some(true), None] {
+			assert_eq!(saved.favorites[0].attachments[0].spoiler, flag);
+			let items = picker_items(&saved);
+			assert!(items[0].preview.is_none());
+			assert!(items[0].value.contains("shot.png"));
+			saved.favorites[0].attachments[0].spoiler = None;
+		}
+	}
+
+	#[test]
+	fn text_link_limit_counts_only_new_usable_links() {
+		let mut text = String::from(
+			"https://256.256.256.256/a.png https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1 [clip](https://example.org/my_(cat).mp4)",
+		);
+		for i in 1..10 {
+			text.push_str(&format!(" https://example.org/{i}.png"));
+		}
+		let saved = stored(&run(toggle_input(None, attachments(), &text)));
+		let links = &saved.favorites[0].links;
+		assert_eq!(links.len(), 10);
+		assert_eq!(links[0].url, "https://example.org/my_(cat).mp4");
+		assert_eq!(links[9].url, "https://example.org/9.png");
+		assert_eq!(media_options(&saved, "video").len(), 2);
 	}
 
 	#[test]

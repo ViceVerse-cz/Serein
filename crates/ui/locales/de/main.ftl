@@ -5511,6 +5511,7 @@ extensions-ui-media-picker-truncated = Nur die ersten 200 gespeicherten Elemente
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Klicken, um zur Nachricht hinzuzufügen. Rechtsklick für mehr.
+extensions-ui-media-picker-unavailable = Link konnte nicht eingefügt werden. Beende die Bearbeitung oder prüfe deine Sendeberechtigung.
 extensions-ui-media-picker-draft-full = Der Entwurf ist voll. Der Link wurde nicht hinzugefügt.
 
 extensions-ui-export-json = JSON exportieren

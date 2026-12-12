@@ -5528,6 +5528,7 @@ extensions-ui-media-picker-truncated = 처음 200개의 저장된 항목만 표�
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = 클릭하여 메시지에 추가합니다. 오른쪽 클릭으로 더 보기.
+extensions-ui-media-picker-unavailable = 링크를 추가할 수 없습니다. 편집을 마치거나 메시지 전송 권한을 확인하세요.
 extensions-ui-media-picker-draft-full = 임시 저장 공간이 가득 찼습니다. 링크가 추가되지 않았습니다.
 
 extensions-ui-export-json = JSON 내보내기

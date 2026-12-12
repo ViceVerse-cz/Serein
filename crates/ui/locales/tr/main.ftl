@@ -5489,6 +5489,7 @@ extensions-ui-media-picker-truncated = Yalnızca ilk 200 kaydedilmiş öğe gös
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Mesaja eklemek için tıklayın. Daha fazlası için sağ tıklayın.
+extensions-ui-media-picker-unavailable = Bağlantı eklenemedi. Düzenlemeyi bitir veya mesaj gönderme iznini kontrol et.
 extensions-ui-media-picker-draft-full = Taslak dolu. Bağlantı eklenmedi.
 
 extensions-ui-export-json = JSON dışa aktar

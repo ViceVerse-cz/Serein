@@ -46,7 +46,7 @@ fn media_url(action: &MenuAction, media: &model::EmbedMedia) -> Option<String> {
 		.url
 		.iter()
 		.chain(media.proxy_url.iter())
-		.find(|url| model::valid_discord_media_url(url))
+		.find(|url| model::valid_discord_attachment_url(url))
 		.cloned()
 }
 
@@ -116,6 +116,7 @@ impl MediaExtension<'_> {
 			response,
 			marked,
 			(action.plugin.as_str(), action.action.as_str()),
+			attachment.is_video(),
 			&action.label,
 		);
 		if star.clicked() {
@@ -151,6 +152,7 @@ impl MediaExtension<'_> {
 			response,
 			marked,
 			(action.plugin.as_str(), action.action.as_str()),
+			slot == extensions::EmbedMediaSlot::Video,
 			&action.label,
 		);
 		if star.clicked() {

@@ -5536,6 +5536,7 @@ extensions-ui-media-picker-truncated = Zobrazuje se pouze prvních 200 uložený
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Kliknutím přidáte do zprávy. Klikněte pravým tlačítkem pro další možnosti.
+extensions-ui-media-picker-unavailable = Odkaz nelze přidat. Dokončete úpravy nebo zkontrolujte oprávnění k odesílání zpráv.
 extensions-ui-media-picker-draft-full = Koncept je plný. Odkaz nebyl přidán.
 
 extensions-ui-export-json = Exportovat JSON

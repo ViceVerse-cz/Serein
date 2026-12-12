@@ -104,7 +104,12 @@ pub fn valid_gif_video_source(url: &str) -> bool {
 /// Discord attachment or proxied media, as stored by GIFs favorited from messages.
 /// Signed attachment queries are kept verbatim; they are part of the address.
 pub fn valid_discord_media_url(url: &str) -> bool {
-	url.len() <= MAX_URL
+	url.len() <= MAX_URL && valid_discord_attachment_url(url)
+}
+
+/// Attachment and proxy URLs use the embed media limit, independently of GIF favorites.
+pub fn valid_discord_attachment_url(url: &str) -> bool {
+	url.len() <= 2048
 		&& url
 			.bytes()
 			.all(|b| b.is_ascii_graphic() && b != b'\\' && b != b'#')

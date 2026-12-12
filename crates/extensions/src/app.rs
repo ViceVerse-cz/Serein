@@ -1286,7 +1286,7 @@ impl AppSnapshot {
 					}
 					if let Some(url) = &attachment.url {
 						grant(manifest, Capability::AttachmentUrls)?;
-						if !model::valid_discord_media_url(url) {
+						if !model::valid_discord_attachment_url(url) {
 							return Err(Error::Invalid);
 						}
 					}

@@ -5912,10 +5912,13 @@ impl MessagingUi {
 		}
 		if let Some(text) = self.extensions.media_picker(&ctx, state, &mut self.avatars)
 			&& let Some(channel) = state.selected
-			&& self.editing.is_none()
-			&& state.can_send(channel)
 		{
-			if extensions_ui::insert_media_link(state, &text) {
+			if self.editing.is_some() || !state.can_send(channel) {
+				self.extensions.notify(
+					design::Level::Warning,
+					crate::i18n::translate("extensions-ui-media-picker-unavailable"),
+				);
+			} else if extensions_ui::insert_media_link(state, &text) {
 				self.draft_changes.push(channel);
 			} else {
 				self.extensions.notify(

@@ -140,7 +140,7 @@ The optional wire fields are arrays of `{channel_id,message_id,attachment_id}` a
 per list. The host paints a marked star gold and keeps it visible without invoking the plugin
 for each rendered item. Omission keeps the previous marks; `[]` clears them. The star click is
 a foreground action; a silent result should return no panel. Only the separate
-`attachment_urls` grant adds the URL. Audio embeds get no star.
+`attachment_urls` grant adds the URL, up to 2,048 bytes. Audio embeds get no star.
 
 ### MediaPicker: native composer picker
 
@@ -149,7 +149,7 @@ Preview. `media_picker` is an output field available only from a `composer` acti
 tabs and live search. `MediaPickerItem` carries a plugin-defined `id`, a validated HTTPS
 `value`, `label`, optional `subtitle`, `kind` and an optional Discord CDN image `preview`.
 The host renders image thumbnails through its existing bounded media cache; other kinds show
-icons. A primary click appends `value` to the current composer draft without sending.
+icons. Omit the preview for spoiler attachments. A primary click appends `value` to the current composer draft without sending.
 Right-click offers Send link, Copy link, Open message and Remove. `send_action`,
 `copy_action` and the optional `open_action`/`remove_action` must name declared `panel`
 actions and receive `values["media"] = item.id`; Send and Copy still require Apply.

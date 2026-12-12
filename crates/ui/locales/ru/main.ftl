@@ -5553,6 +5553,7 @@ extensions-ui-media-picker-truncated = Показаны только первы�
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Нажмите, чтобы добавить в сообщение. Правый клик для дополнительных действий.
+extensions-ui-media-picker-unavailable = Не удалось добавить ссылку. Завершите редактирование или проверьте право отправлять сообщения.
 extensions-ui-media-picker-draft-full = Черновик заполнен. Ссылка не добавлена.
 
 extensions-ui-export-json = Экспорт в JSON

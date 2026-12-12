@@ -5520,6 +5520,7 @@ extensions-ui-media-picker-truncated = 僅顯示前 200 個已儲存項目。
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = 點擊以加入訊息。按右鍵查看更多。
+extensions-ui-media-picker-unavailable = 無法新增連結。請完成編輯或檢查傳送訊息的權限。
 extensions-ui-media-picker-draft-full = 草稿已滿。連結未加入。
 
 extensions-ui-export-json = 匯出 JSON

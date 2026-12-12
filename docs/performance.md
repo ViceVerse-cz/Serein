@@ -218,7 +218,7 @@ off and a computer without an NVIDIA driver were not measured.
 
 Compared the feature branch at `b77b82c2` with the revised plugin on Linux x86-64.
 The release Wasm package built with Rust 1.100.1 for `wasm32-unknown-unknown`
-decreased from 1,630,503 to 1,494,644 bytes (−135,859 bytes, −8.33%).
+decreased from 1,630,503 to 1,499,787 bytes (−130,716 bytes, −8.02%).
 These are the JSON package sizes from `extensions/pack.py`. The plugin is installed
 separately from the desktop executable.
 
