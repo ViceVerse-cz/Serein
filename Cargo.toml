@@ -244,6 +244,11 @@ davey = { path = "vendor/davey" }
 wry = { path = "vendor/wry" }
 # Wayland image paste reads `image/png` through the focused surface; see vendor/smithay-clipboard/SEREIN-PATCH.md.
 smithay-clipboard = { path = "vendor/smithay-clipboard" }
+# macOS Character Viewer (emoji picker) text: the merged upstream fix rust-windowing/winit#4639,
+# backported to 0.30.13 (no 0.30 release has it yet, 2026-12-03). dpi is pinned to the same
+# commit so the graph keeps one copy. Drop both when a winit 0.30 release includes the fix.
+winit = { git = "https://github.com/papertradooor/winit", rev = "16ea3ccf7e33c5daadb6d290585c83d41518e32a" }
+dpi = { git = "https://github.com/papertradooor/winit", rev = "16ea3ccf7e33c5daadb6d290585c83d41518e32a" }
 
 # The wreq revision wreq-util's Chromium profiles are built against (its main branch has since
 # renamed TLS and HTTP/2 options), with the BoringSSL that wreq-util pins: the TLS options
