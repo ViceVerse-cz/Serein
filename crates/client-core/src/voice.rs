@@ -1514,6 +1514,9 @@ impl ClientState {
 					&& call.phase != Phase::Failed
 				{
 					call.phase = phase;
+					// A fresh attempt owns the card again: a SOCKS setup failure stored while
+					// a candidate waited is cleared once media moves on or connects.
+					call.error = None;
 					if matches!(phase, Phase::Connected | Phase::Waiting) {
 						call.reconnecting = None;
 					}

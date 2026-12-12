@@ -136,7 +136,7 @@ struct UdpFailures(Option<Instant>);
 impl UdpFailures {
 	fn send(
 		&mut self,
-		socket: &UdpSocket,
+		socket: &Media,
 		data: &[u8],
 		outage: &'static str,
 	) -> Result<(), &'static str> {
@@ -146,7 +146,7 @@ impl UdpFailures {
 	/// until the outage window expires.
 	fn try_send(
 		&mut self,
-		socket: &UdpSocket,
+		socket: &Media,
 		data: &[u8],
 		outage: &'static str,
 	) -> Result<bool, &'static str> {
@@ -159,6 +159,76 @@ impl UdpFailures {
 			return Err(outage);
 		}
 		Ok(false)
+	}
+}
+/// The media path voice and stream datagrams take. `Socks` carries them through an RFC 1928
+/// UDP ASSOCIATE association with the published SOCKS5 proxy, which also holds the TCP
+/// control connection open for the association's lifetime. A proxy route whose SOCKS5 relay
+/// does not support UDP fails the call instead of silently leaking a direct path; HTTP(S)
+/// proxies and the DPI bypass cannot carry UDP, so those routes keep binding directly.
+enum Media {
+	Direct(UdpSocket),
+	Socks {
+		socket: client_core::network_bypass::SocksUdpSocket,
+		target: SocketAddr,
+	},
+}
+impl Media {
+	/// Opens the media path toward `target`. A published SOCKS5 upstream carries the media
+	/// datagrams; any other route binds directly, as before.
+	async fn connect(
+		target: SocketAddr,
+		socks: Option<&client_core::network_bypass::SocksUdp>,
+		bind_failed: &'static str,
+		connect_failed: &'static str,
+	) -> Result<Self, &'static str> {
+		if let Some(socks) = socks {
+			return Ok(Self::Socks {
+				socket: client_core::network_bypass::SocksUdpSocket::associate(
+					&socks.endpoint,
+					socks.credentials.as_ref(),
+					target,
+					bind_failed,
+				)
+				.await?,
+				target,
+			});
+		}
+		let socket = UdpSocket::bind(if target.is_ipv4() {
+			"0.0.0.0:0"
+		} else {
+			"[::]:0"
+		})
+		.await
+		.map_err(|_| bind_failed)?;
+		socket.connect(target).await.map_err(|_| connect_failed)?;
+		Ok(Self::Direct(socket))
+	}
+	fn try_send(&self, data: &[u8]) -> std::io::Result<usize> {
+		match self {
+			Self::Direct(socket) => socket.try_send(data),
+			Self::Socks { socket, target } => socket.try_send(*target, data),
+		}
+	}
+	async fn send(&self, data: &[u8]) -> std::io::Result<usize> {
+		match self {
+			Self::Direct(socket) => socket.send(data).await,
+			Self::Socks { socket, target } => socket.send(*target, data).await,
+		}
+	}
+	async fn recv(&self, packet: &mut [u8]) -> std::io::Result<usize> {
+		match self {
+			Self::Direct(socket) => socket.recv(packet).await,
+			Self::Socks { socket, .. } => socket.recv(packet).await,
+		}
+	}
+	/// The association-loss error when the proxy has ended a SOCKS association, so
+	/// datagrams can no longer move; direct sockets never end on their own.
+	fn association_lost(&self) -> Option<&'static str> {
+		match self {
+			Self::Direct(_) => None,
+			Self::Socks { socket, .. } => socket.control_closed(),
+		}
 	}
 }
 /// Receive errors that describe one lost or rejected datagram rather than a dead socket.
@@ -175,7 +245,7 @@ fn transient_receive(error: &std::io::Error) -> bool {
 // Native voice UDP ping: signaling heartbeats alone do not maintain an idle
 // media path (notably a receive-only stream or a muted call).
 fn udp_keepalive(
-	socket: &UdpSocket,
+	socket: &Media,
 	failures: &mut UdpFailures,
 	sequence: &mut u32,
 ) -> Result<(), &'static str> {
@@ -464,7 +534,7 @@ async fn run_inner(
 	// The roster message normally follows the session key within milliseconds; only after
 	// this grace does a sole member conclude nobody else is in the call.
 	let mut secured_at: Option<Instant> = None;
-	let mut udp: Option<UdpSocket> = None;
+	let mut udp: Option<Media> = None;
 	let mut next_udp_ping = Instant::now();
 	let mut udp_ping_sequence = 0;
 	let mut udp_failures = UdpFailures::default();
@@ -609,6 +679,7 @@ async fn run_inner(
 				   },
 				   _=tick.tick()=>{
 					   let now=Instant::now();
+					   if let Some(error)=udp.as_ref().and_then(Media::association_lost) {return Err(error);}
 					   if deadline.is_some_and(|d|now>=d) {return Err(negotiation_timeout(heartbeat_ms.is_some(),udp.is_some(),encryption.is_some(),&dave,resuming));}
 					   if discovering && now>=discovery_deadline {return Err("Discord voice UDP discovery timed out; check the network firewall");}
 					   if discovering && now>=next_discovery_probe && let Some(socket)=&udp {
@@ -869,8 +940,10 @@ async fn run_inner(
 									   if !public_ip(address) && !(cfg!(test) && local_test && address.is_loopback()){return Err("Voice server advertised a nonpublic address");}
 									   let port=u16::try_from(number(data,"port")?).ok().filter(|p|*p>0).ok_or("Invalid voice server port")?;
 									   if !data["modes"].as_array().is_some_and(|m|m.iter().any(|m|m.as_str()==Some(MODE))){return Err("Required voice transport encryption is unavailable");}
-									   let socket=UdpSocket::bind(if address.is_ipv4(){"0.0.0.0:0"}else{"[::]:0"}).await.map_err(|_|"Could not bind voice UDP socket")?;
-									   socket.connect(SocketAddr::new(address,port)).await.map_err(|_|"Could not connect voice UDP socket")?;
+									   let snapshot=client_core::network_bypass::current();
+									   if snapshot.route==client_core::network_bypass::Route::Unavailable {return Err("Voice media route is unavailable; check Settings > Network");}
+									   let socks=snapshot.socks_udp.clone();
+									   let socket=Media::connect(SocketAddr::new(address,port),socks.as_ref(),"Could not bind voice UDP socket","Could not connect voice UDP socket").await?;
 									   socket.send(&discovery_probe(ssrc)).await.map_err(|_|"Voice UDP discovery failed")?;
 									   let now=Instant::now();
 									   udp=Some(socket);discovering=true;discovery_deadline=now+Duration::from_secs(8);next_discovery_probe=now+Duration::from_secs(1);
@@ -1536,7 +1609,7 @@ async fn run_stream_inner(
 	)?;
 	let mut encryption: Option<Encryption> = None;
 	let mut secured_at: Option<Instant> = None;
-	let mut udp: Option<UdpSocket> = None;
+	let mut udp: Option<Media> = None;
 	let mut next_udp_ping = Instant::now();
 	let mut udp_ping_sequence = 0;
 	let mut udp_failures = UdpFailures::default();
@@ -1656,6 +1729,7 @@ async fn run_stream_inner(
 			},
 			_=tick.tick()=>{
 				let now=Instant::now();
+				if let Some(error)=udp.as_ref().and_then(Media::association_lost) {return Err(error);}
 				history.expire(now);
 				if deadline.is_some_and(|at| now>=at) {return Err(negotiation_timeout(heartbeat_ms.is_some(),udp.is_some(),encryption.is_some(),&dave,false));}
 				if discovering && now>=discovery_deadline {return Err("Discord stream UDP discovery timed out");}
@@ -1933,8 +2007,10 @@ async fn run_stream_inner(
 								if !public_ip(address) && !(cfg!(test) && local_test && address.is_loopback()){return Err("Stream server advertised a nonpublic address");}
 								let port=u16::try_from(number(data,"port")?).ok().filter(|port|*port>0).ok_or("Invalid stream server port")?;
 								if !data["modes"].as_array().is_some_and(|m|m.iter().any(|mode|mode.as_str()==Some(MODE))){return Err("Required stream transport encryption is unavailable");}
-								let socket=UdpSocket::bind(if address.is_ipv4(){"0.0.0.0:0"}else{"[::]:0"}).await.map_err(|_|"Could not bind stream UDP socket")?;
-								socket.connect(SocketAddr::new(address,port)).await.map_err(|_|"Could not connect stream UDP socket")?;
+								let snapshot=client_core::network_bypass::current();
+								if snapshot.route==client_core::network_bypass::Route::Unavailable {return Err("Stream media route is unavailable; check Settings > Network");}
+								let socks=snapshot.socks_udp.clone();
+								let socket=Media::connect(SocketAddr::new(address,port),socks.as_ref(),"Could not bind stream UDP socket","Could not connect stream UDP socket").await?;
 								discovery_probe[..4].copy_from_slice(&[0,1,0,70]);
 								discovery_probe[4..8].copy_from_slice(&audio_ssrc.to_be_bytes());
 								socket.send(&discovery_probe).await.map_err(|_|"Stream UDP discovery failed")?;
@@ -2602,6 +2678,7 @@ mod tests {
 			.unwrap();
 		sender.writable().await.unwrap();
 		let mut failures = UdpFailures::default();
+		let sender = Media::Direct(sender);
 		// An oversized datagram gives a real socket error without needing a live outage.
 		let invalid = vec![0; 65_536];
 		assert!(failures.send(&sender, &invalid, "outage").is_ok());
