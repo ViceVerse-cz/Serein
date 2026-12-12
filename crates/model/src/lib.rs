@@ -34,7 +34,9 @@ pub mod server_integrations;
 pub mod server_invites;
 pub mod server_roles;
 pub mod server_settings;
-pub use reading_preferences::{ReadingPreferences, SpoilerMediaStyle, TextSizes};
+pub use reading_preferences::{
+	LinkMediaPreferences, ReadingPreferences, SpoilerMediaStyle, TextSizes,
+};
 mod cache_preferences;
 pub use cache_preferences::*;
 pub mod badges;

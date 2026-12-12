@@ -18,6 +18,29 @@ pub enum SpoilerMediaStyle {
 	Button,
 }
 
+/// Which chat media and link previews draw by themselves. A hidden kind folds into a row the
+/// reader opens one at a time; nothing it would show is downloaded before then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct LinkMediaPreferences {
+	/// Cards describing a linked page: title, description and thumbnail.
+	pub link_previews: bool,
+	/// Images, GIFs and videos posted as links.
+	pub linked_media: bool,
+	/// Images and videos uploaded to Discord.
+	pub attachment_media: bool,
+}
+
+impl Default for LinkMediaPreferences {
+	fn default() -> Self {
+		Self {
+			link_previews: true,
+			linked_media: true,
+			attachment_media: true,
+		}
+	}
+}
+
 impl Default for TextSizes {
 	fn default() -> Self {
 		Self {

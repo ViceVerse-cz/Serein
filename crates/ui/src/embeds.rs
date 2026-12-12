@@ -363,6 +363,109 @@ fn gallery_len(embeds: &[Embed]) -> usize {
 		.count()
 }
 
+/// Each drawn embed group, with its position: one card or one gallery.
+fn groups(embeds: &[Embed]) -> impl Iterator<Item = (usize, &[Embed])> + '_ {
+	let mut index = 0;
+	std::iter::from_fn(move || {
+		(index < embeds.len()).then(|| {
+			let start = index;
+			index += gallery_len(&embeds[start..]);
+			(start, &embeds[start..index])
+		})
+	})
+}
+
+/// Media posted as a link: the image, GIF, video or audio the card draws is the content itself,
+/// including a SoundCloud track Serein streams. Other embeds, including hosted players such as
+/// YouTube that draw a thumbnail, preview a linked page.
+fn linked_media(embed: &Embed) -> bool {
+	inline_image(embed).is_some()
+		|| audio_link(embed).is_some()
+		|| soundcloud_track(embed).is_some()
+		|| (embed.kind == "video"
+			&& (video_attachment(embed).is_some() || clip_media(embed).is_some()))
+}
+
+fn fold_kind(embed: &Embed) -> crate::folded_media::Kind {
+	if linked_media(embed) {
+		crate::folded_media::Kind::LinkedMedia
+	} else {
+		crate::folded_media::Kind::LinkPreview
+	}
+}
+
+/// Whether linked media of `message` is folded, so the links naming it stay in its text.
+pub(crate) fn linked_media_folded(ctx: &egui::Context, message: &Message) -> bool {
+	!message.embeds_suppressed
+		&& groups(&message.embeds).any(|(index, group)| {
+			linked_media(&group[0])
+				&& crate::folded_media::folded(
+					ctx,
+					crate::folded_media::Kind::LinkedMedia,
+					message.id,
+					|| crate::folded_media::Item::embeds(index, group),
+				)
+		})
+}
+
+/// A folded embed: what it names and where it leads, with the button that draws it. The link
+/// opens through the same confirmation as any other; nothing of the embed is downloaded.
+fn folded_row(
+	ui: &mut egui::Ui,
+	message: &Message,
+	(index, group): (usize, &[Embed]),
+	opening: &mut Option<String>,
+) {
+	let embed = &group[0];
+	let target = embed
+		.url
+		.as_deref()
+		.or_else(|| inline_image(embed).and_then(|media| media.url.as_deref()));
+	let host = target.and_then(crate::folded_media::host);
+	let host = host.as_deref();
+	let named = |name: &str| !name.trim().is_empty();
+	// The last path segment, never part of the host: `https://example.org` names no file.
+	let file = target
+		.and_then(|url| url.split_once("://"))
+		.and_then(|(_, rest)| rest.split(['?', '#']).next())
+		.and_then(|rest| rest.split_once('/'))
+		.and_then(|(_, path)| path.rsplit('/').next())
+		.filter(|name| named(name));
+	let label = embed
+		.title
+		.as_deref()
+		.filter(|title| named(title))
+		.or_else(|| {
+			[&embed.provider, &embed.author]
+				.into_iter()
+				.flatten()
+				.map(|author| author.name.as_str())
+				.find(|name| named(name))
+		})
+		.or(file.filter(|_| linked_media(embed)))
+		.or(host)
+		.map_or_else(
+			|| crate::i18n::translate("folded-media-link-preview"),
+			|label| label.chars().take(256).collect(),
+		);
+	ui.horizontal_wrapped(|ui| {
+		link(ui, &label, target, opening, false);
+		if let Some(host) = host.filter(|host| *host != label) {
+			ui.label(
+				RichText::new(host)
+					.small()
+					.color(crate::design::palette(ui).muted),
+			);
+		}
+		crate::folded_media::open_button(
+			ui,
+			message.id,
+			crate::folded_media::Item::embeds(index, group),
+		);
+	});
+	ui.add_space(6.0);
+}
+
 fn gallery_rect(count: usize, index: usize, width: f32) -> egui::Rect {
 	let gap = 4.0_f32.min(width / 4.0);
 	if count >= 5 && width >= 300.0 {
@@ -903,6 +1006,15 @@ pub fn show(
 		let group = &message.embeds[index..index + count];
 		let embed = &group[0];
 		if is_poll_result(embed) {
+			index += count;
+			continue;
+		}
+		if crate::folded_media::folded(ui.ctx(), fold_kind(embed), message.id, || {
+			crate::folded_media::Item::embeds(index, group)
+		}) {
+			ui.push_id(("embed", index), |ui| {
+				folded_row(ui, message, (index, group), opening);
+			});
 			index += count;
 			continue;
 		}
@@ -1825,6 +1937,37 @@ mod tests {
 			.collect();
 		assert_eq!(edges.len(), 1, "one artwork request at image size");
 		assert!(edges[0] >= 300, "{}", edges[0]);
+	}
+
+	/// Everything Serein plays or draws from the linked file itself follows the linked-media
+	/// switch; a hosted player that draws a page thumbnail stays a link preview.
+	#[test]
+	fn linked_media_covers_every_played_or_drawn_file() {
+		let media = |url: &str| {
+			Some(model::EmbedMedia {
+				url: Some(url.into()),
+				..Default::default()
+			})
+		};
+		let soundcloud = model::Embed {
+			kind: "rich".into(),
+			video: media(
+				"https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F1",
+			),
+			..Default::default()
+		};
+		let bare_video = model::Embed {
+			kind: "video".into(),
+			video: media("https://example.org/clip.mp4"),
+			..Default::default()
+		};
+		let hosted_player = model::Embed {
+			kind: "video".into(),
+			thumbnail: media("https://example.org/thumbnail.jpg"),
+			..bare_video.clone()
+		};
+		assert!(linked_media(&soundcloud) && linked_media(&bare_video));
+		assert!(!linked_media(&hosted_player));
 	}
 
 	#[test]

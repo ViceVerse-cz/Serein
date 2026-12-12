@@ -2380,6 +2380,14 @@ reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-prev
 # Context: chat_reading_settings
 reading-chat-reading-settings-blur-spoiler-media = Làm mờ ảnh và video ẩn
 reading-chat-reading-settings-blur-spoiler-media-description = Hiển thị ảnh và video đánh dấu spoiler dưới dạng bản xem trước bị làm mờ thay vì nút hiện.
+reading-chat-reading-settings-show-link-previews = Hiển thị bản xem trước liên kết
+reading-chat-reading-settings-show-link-previews-description = Hiển thị thẻ cho các trang được liên kết. Khi tắt, mỗi liên kết có bản xem trước hiện một dòng và chỉ tải bản xem trước khi bạn mở.
+reading-chat-reading-settings-show-linked-media = Hiển thị phương tiện gửi dưới dạng liên kết
+reading-chat-reading-settings-show-linked-media-description = Hiển thị ảnh, GIF, video và âm thanh gửi dưới dạng liên kết. Khi tắt, không tải gì cho đến khi bạn mở.
+reading-chat-reading-settings-show-attachment-media = Hiển thị ảnh và video đã tải lên
+reading-chat-reading-settings-show-attachment-media-description = Hiển thị ảnh và video đã tải lên Discord. Khi tắt, chúng hiện dưới dạng tệp và không tải gì cho đến khi bạn mở.
+folded-media-show-preview = Hiện bản xem trước
+folded-media-link-preview = Bản xem trước liên kết
 reading-chat-reading-settings-hide-blocked-messages = Ẩn tin nhắn của người dùng bị chặn
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages-description = Theo mặc định, tin nhắn của người dùng bị chặn được thu gọn thành một hàng "Tin nhắn bị chặn". Bật tùy chọn này để xóa hẳn các hàng đó trên thiết bị này. Tin nhắn vẫn ở trên Discord và trạng thái chưa đọc/đã đọc không thay đổi.
