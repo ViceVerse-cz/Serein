@@ -125,15 +125,16 @@ async fn exchange(rekey_timeout: bool) {
 	let ready = Arc::new(AtomicBool::new(false));
 	let keyframe = Arc::new(AtomicBool::new(true));
 	let epoch = Arc::new(AtomicU64::new(0));
+	let settings = Settings {
+		source: SourceId::Display(1),
+		width: 320,
+		height: 240,
+		fps: 30,
+		cursor: false,
+		audio: true,
+	};
 	let video = Video {
-		settings: Settings {
-			source: SourceId::Display(1),
-			width: 320,
-			height: 240,
-			fps: 30,
-			cursor: false,
-			audio: true,
-		},
+		settings,
 		max_bitrate: 1_000_000,
 		frames,
 		ready: ready.clone(),
@@ -363,13 +364,17 @@ async fn exchange(rekey_timeout: bool) {
 	let mut audio_packets = 0;
 	let mut video_packets = 0;
 	let mut previous_audio: Option<(u16, u32)> = None;
+	let mut last_sent_video = 0;
+	let mut last_video = (0, 0, false);
 	loop {
 		tokio::select! {
 			_ = tick.tick() => {
 				assert!(ready.load(Ordering::Acquire));
 				let samples = (0..STREAM_AUDIO_FRAME).map(|i| ((i/2) as f32 * if i%2 == 0 {0.06} else {0.1}).sin() * 0.3).collect();
 				let _ = audio_tx.try_send(AudioChunk { samples, epoch: epoch.load(Ordering::Acquire) });
-				let _ = frames_tx.try_send(EncodedFrame { data: encoded.clone(), timestamp, keyframe: true });
+				if frames_tx.try_send(EncodedFrame { data: encoded.clone(), timestamp, keyframe: true, settings: Some(settings) }).is_ok() {
+					last_sent_video = timestamp;
+				}
 				timestamp += 1800;
 				while let Ok(frame) = playback_rx.try_recv() { heard |= frame.samples.iter().any(|sample| sample.abs() > 0.01); }
 				if let Ok(frame) = picture_rx.try_recv() { picture = Some(frame); }
@@ -396,7 +401,11 @@ async fn exchange(rekey_timeout: bool) {
 						previous_audio = Some((rtp.sequence, rtp.timestamp));
 						audio_packets += 1;
 					}
-					101 => { assert_eq!(rtp.ssrc, 51); video_packets += 1; }
+					101 => {
+						assert_eq!(rtp.ssrc, 51);
+						last_video = (rtp.sequence, rtp.timestamp, rtp.marker);
+						video_packets += 1;
+					}
 					other => panic!("Unexpected RTP payload type: {other}"),
 				}
 				view_udp.send_to(&packet[..length], view_addr).await.unwrap();
@@ -407,7 +416,86 @@ async fn exchange(rekey_timeout: bool) {
 	}
 	assert!(audio_packets > 0 && video_packets > 0);
 	assert_eq!(picture.unwrap(), (1, 320, 240, 320 * 240 * 3 / 2));
-	if rekey_timeout {
+	if !rekey_timeout {
+		let next_video = || async {
+			let mut packet = [0; MAX_PACKET + 1];
+			loop {
+				let (length, address) = send_udp.recv_from(&mut packet).await.unwrap();
+				assert_eq!(address, send_addr);
+				if length == 8 {
+					continue;
+				}
+				let rtp = transport
+					.open(&packet[..length])
+					.expect("Authenticated RTP");
+				if rtp.payload_type == 101 {
+					assert_eq!(rtp.ssrc, 51);
+					return (rtp.sequence, rtp.timestamp, rtp.marker);
+				}
+			}
+		};
+		while (last_video.1, last_video.2) != (last_sent_video, true) {
+			last_video = next_video().await;
+		}
+		let settings = Settings {
+			source: SourceId::Window(2),
+			width: 160,
+			height: 120,
+			fps: 15,
+			..settings
+		};
+		keyframe.store(false, Ordering::Release);
+		frames_tx
+			.send(EncodedFrame {
+				data: vec![0xff],
+				timestamp,
+				keyframe: false,
+				settings: Some(settings),
+			})
+			.await
+			.unwrap();
+		let mut poll = tokio::time::interval(Duration::from_millis(2));
+		while !keyframe.load(Ordering::Acquire) {
+			poll.tick().await;
+		}
+		// A WebSocket pong fences signaling for the rejected prediction.
+		send_ws
+			.send(Message::Ping(b"quality".to_vec().into()))
+			.await
+			.unwrap();
+		assert!(
+			matches!(message(&mut send_ws).await, Message::Pong(data) if data.as_ref() == b"quality")
+		);
+
+		let mut encoder = openh264::encoder::Encoder::new().unwrap();
+		let picture = openh264::formats::YUVBuffer::new(160, 120);
+		let mut data = Vec::new();
+		encoder.encode(&picture).unwrap().write_vec(&mut data);
+		assert!(is_keyframe(&data));
+		frames_tx
+			.send(EncodedFrame {
+				data,
+				timestamp: timestamp + 6000,
+				keyframe: true,
+				settings: Some(settings),
+			})
+			.await
+			.unwrap();
+		let announcement = message(&mut send_ws).await;
+		let announcement: Value = serde_json::from_str(announcement.to_text().unwrap()).unwrap();
+		assert_eq!(announcement["op"], 12);
+		assert_eq!(announcement["d"]["audio_ssrc"], 41);
+		assert_eq!(announcement["d"]["video_ssrc"], 51);
+		let stream = &announcement["d"]["streams"][0];
+		assert_eq!(stream["max_framerate"], 15);
+		assert_eq!(
+			stream["max_resolution"],
+			json!({"type":"fixed","width":160,"height":120})
+		);
+		let (sequence, new_timestamp, _) = next_video().await;
+		assert_eq!(sequence, last_video.0.wrapping_add(1));
+		assert_eq!(new_timestamp, timestamp + 6000);
+	} else {
 		// Both have cleared their initial negotiation deadline. Keep acknowledging
 		// heartbeats, but withhold the sender's Execute and viewer's new Welcome.
 		event(

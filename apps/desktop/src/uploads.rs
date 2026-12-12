@@ -120,9 +120,8 @@ fn image_share_source(
 }
 
 async fn download_image_share(url: &str, cancelled: &AtomicBool) -> Result<Vec<u8>, &'static str> {
-	let client = wreq::Client::builder()
+	let client = client_core::fingerprint::client_builder()
 		.https_only(true)
-		.no_proxy()
 		.redirect(wreq::redirect::Policy::none())
 		.timeout(std::time::Duration::from_secs(15))
 		.connect_timeout(std::time::Duration::from_secs(5))
@@ -927,7 +926,7 @@ impl Uploads {
 					total += source.size();
 					if total > discord_api::upload::MAX_TOTAL_BYTES {
 						return Err(
-							"Attachments must total at most 500 MB; account limits may be lower",
+							"Attachments must total at most 1 GB; account limits may be lower",
 						);
 					}
 					let thumbnail = preview(&source).await;
@@ -1163,7 +1162,7 @@ impl Uploads {
 			.sum::<u64>()
 			> discord_api::upload::MAX_TOTAL_BYTES
 		{
-			return Err("Attachments must total at most 500 MB; account limits may be lower");
+			return Err("Attachments must total at most 1 GB; account limits may be lower");
 		}
 		Ok(())
 	}

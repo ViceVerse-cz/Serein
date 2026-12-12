@@ -1,5 +1,22 @@
 # Performance findings
 
+## Headline comparison: Serein vs official Discord
+
+Scenario: browsing channels while joined in a voice channel and streaming screen at 60 FPS on macOS.
+
+| Metric | Official Discord client (Electron) | Serein (native Rust + egui/wgpu) | Advantage |
+|---|:---:|:---:|:---:|
+| **Memory (RAM)** | **1,178.4 MB** *(across 7 helper processes)* | **129.7 MB** *(single unified process)* | **~9× less memory (-89%)** |
+| **CPU usage** | **22.8%** *(renderer + helper processes)* | **8.1%** | **~2.8× lower CPU (-64%)** |
+
+| Official Discord (Electron) | Serein (Native Rust) |
+| :---: | :---: |
+| **RAM: ~1,178.4 MB across 7 processes** | **RAM: 129.7 MB single process** |
+| <img src="screenshots/perf-discord-ram.png" alt="Discord RAM Usage" width="450" /> | <img src="screenshots/perf-serein-ram.png" alt="Serein RAM Usage" width="450" /> |
+| **CPU: 22.8% total** | **CPU: 8.1% total** |
+| <img src="screenshots/perf-discord-cpu.png" alt="Discord CPU Usage" width="450" /> | <img src="screenshots/perf-serein-cpu.png" alt="Serein CPU Usage" width="450" /> |
+
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,
@@ -1652,7 +1669,7 @@ The same change set also avoids work that was not benchmarked, so no speedup is 
 permission decisions are no longer discarded when an event leaves the guild and channel records
 equal or when an unrelated channel is removed, notification/read-state lookups use the indexed
 channel map instead of a linear scan, and the composer thumbnail reads at most 64 MiB (the decode
-allocation limit) instead of up to the 500 MB upload limit plus a second copy.
+allocation limit) instead of up to the 1 GB upload limit plus a second copy.
 
 Standard no-default-features macOS packages built from both revisions: executable 68,509,584 B in
 both, installed app 74,547,919 B in both, `ditto` ZIP 48,179,547 vs 48,179,867 B (+320 B).
@@ -2349,3 +2366,31 @@ seek latency while a track or a proxied audio file streams, and other platforms.
 in use for other work when the change was rebased onto `main`, so an idle sample there would
 not have been comparable, and the earlier samples were taken against a different base with one
 card fewer in the scene.
+
+## Link-embed video player — December 6, 2026
+
+A video link embed with a proxied MP4/MOV/M4V/WebM/MKV file now draws the inline player, which
+decodes one first-frame poster while the stage is visible, instead of a preview image and a
+browser link. Baseline `c69fd445` (`main` `76df5f69` plus the synthetic embed fixture) and a local
+build of the feature commit (`12a27f9b`, not pushed; the pushed commit only drops playback in
+search results, which this scene does not show), Rust 1.100.1, Windows 11 on a Ryzen 5 7600X with
+32 GB RAM, release builds with `--features demo`, thin LTO and 16 codegen units.
+`--demo --demo-video` shows the attachment and the embed, idle, nothing playing. After a 20 s
+warmup, 20 s of process CPU time sampled once a second, alternating builds three times.
+Percentages are of one core; memory is the process working set, settled being the mean of the
+last five samples. Other builds were running on the host during the samples.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| Idle process CPU | 0.31 / 0.15 / 0.08% | 0.31 / 0.23 / 0.00% |
+| Peak working set | 237.7 / 232.9 / 239.7 MiB | 247.6 / 249.2 / 248.9 MiB |
+| Settled working set | 217.9 / 215.0 / 220.6 MiB | 219.7 / 218.2 / 219.3 MiB |
+
+Idle CPU is within noise. Peak memory is 9–16 MiB higher, in line with the embed's stage decoding
+a first-frame poster at startup as the attachment's stage already does; settled memory differs by
+−1 to +3 MiB. The demo plays the bundled fixture, so Discord's media proxy and a real embed video
+were not measured.
+
+`cargo xtask package` of the same revision (shipped fat-LTO profile, no demo): `serein.exe`
+114,535,424 bytes and the `dist` folder 119,635,393 bytes (66,392,801 bytes as a deflate zip).
+`main` was not packaged for comparison.

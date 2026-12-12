@@ -142,7 +142,7 @@ fn fit_within(bound: (u32, u32), width: u32, height: u32) -> Option<(u32, u32)> 
 	(fitted_width >= 2 && fitted_height >= 2).then_some((fitted_width, fitted_height))
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
 	pub source: SourceId,
 	pub width: u32,

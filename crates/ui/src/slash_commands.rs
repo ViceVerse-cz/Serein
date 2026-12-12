@@ -1148,10 +1148,7 @@ impl Menu {
 fn inline_submit(ui: &egui::Ui, bindings: &model::Keybinds) -> bool {
 	!egui::Popup::is_any_open(ui.ctx())
 		&& ui.input_mut(|input| {
-			!input
-				.events
-				.iter()
-				.any(|event| matches!(event, egui::Event::Ime(_)))
+			!input.events.iter().any(crate::ime_updates_text)
 				&& bindings
 					.chords(model::KeybindAction::SendMessage)
 					.any(|chord| crate::keybinds::pressed_exact(input, chord))
@@ -1782,11 +1779,7 @@ impl PickerKeys {
 	fn take(input: &mut egui::InputState, wanted: &[egui::Key]) -> Self {
 		let mut keys = Vec::new();
 		// Leave keyboard handling to the text editor during an IME composition.
-		if input
-			.events
-			.iter()
-			.any(|event| matches!(event, egui::Event::Ime(_)))
-		{
+		if input.events.iter().any(crate::ime_updates_text) {
 			return Self(keys);
 		}
 		input.events.retain(|event| match event {

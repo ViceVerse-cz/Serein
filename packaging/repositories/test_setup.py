@@ -23,6 +23,7 @@ class SetupTest(unittest.TestCase):
             ("nobara", "44", "rhel centos fedora", "y", fingerprint, 0, True),
             ("rocky", "9.6", "rhel centos fedora", "y", fingerprint, 1, False),
             ("ubuntu", "24.04", "debian", "y", fingerprint, 1, False),
+            ("debian", "13", "", "n", fingerprint, 0, False),
             ("opensuse-leap", "16.0", "suse", "y", fingerprint, 1, False),
             ("manjaro", "26", "", "y", fingerprint, 1, False),
             ("cachyos", "rolling", "arch", "n", fingerprint, 0, False),
@@ -33,6 +34,8 @@ class SetupTest(unittest.TestCase):
             ("ubuntu", "26.04", "debian", "n", fingerprint, 0, False, "arm64"),
             ("ubuntu", "26.04", "debian", "n", fingerprint, 0, False, "x86_64"),
             ("ubuntu", "24.04", "debian", "n", fingerprint, 1, False, "aarch64"),
+            ("debian", "12", "", "y", fingerprint, 1, False, "x86_64"),
+            ("debian", "13", "", "n", fingerprint, 1, False, "aarch64"),
             ("fedora", "44", "", "n", fingerprint, 1, False, "aarch64"),
         ])
         for distro, version, id_like, answer, key, expected_status, installed, architecture in cases:
@@ -109,7 +112,7 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual(os.waitstatus_to_exitcode(status), expected_status, output)
                 self.assertEqual("SIMULATED INSTALL" in output, installed, output)
                 self.assertNotIn(r"\033[", output)
-                if expected_status == 0 and distro == "ubuntu":
+                if expected_status == 0 and distro in ("ubuntu", "debian"):
                     deb_arch = "amd64" if architecture == "x86_64" else "arm64"
                     self.assertIn(f"/ubuntu-26.04/{deb_arch}/apt/serein.asc", output)
                     source = (root / "source-list").read_text()

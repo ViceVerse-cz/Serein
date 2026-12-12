@@ -90,8 +90,11 @@ only while such a palette is active.
   and use native window decorations instead. Linux always omits the app strip and defaults to system
   decorations, with the Adwaita Wayland fallback on GNOME. General → Window can hide Linux decorations
   immediately for tiling window managers; the device preference also applies at startup.
-- 72px server rail (`base`): 48px home button and server icons (circle, rounded square when
+- 64px server rail (`base`): 40px home button and server icons (circle, rounded square when
   hovered/selected), white edge pill (8px unread, 20px hover, 40px selected), red mention badges.
+  The Show server list setting and the Toggle Server List shortcut hide it. The column keeps
+  its width and the lists take the rail's 64px, so the account card below keeps its width. A
+  28px home button sits beside the server name, and the lists' left corners are square.
 - The lists and conversation share one rounded surface beside the rail. Channel sidebar
   (240px default, resizable): 48px header with the server name, category eyebrows with chevrons,
   32px rows with `#`/speaker/forum/thread glyphs, `selected`/`hover` fills, unread edge pill,

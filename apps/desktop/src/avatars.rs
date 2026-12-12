@@ -1053,6 +1053,14 @@ fn proxy_query(
 	url.into()
 }
 
+/// An embed video's proxied file: only Discord's media proxy (`/external/`) or attachment
+/// paths on Discord hosts, never the third-party origin itself.
+pub(crate) fn embed_video_url(source: &str) -> Option<url::Url> {
+	proxy_base(source).filter(|url| {
+		url.path().starts_with("/external/") || url.path().starts_with("/attachments/")
+	})
+}
+
 fn proxy_base(source: &str) -> Option<url::Url> {
 	if source.len() > 2048 || source.bytes().any(|b| b.is_ascii_control() || b == b'\\') {
 		return None;
@@ -1369,20 +1377,22 @@ async fn run(
 	let limits = *control.limits.borrow_and_update();
 	let mut disks = open_disks(root, limits);
 	control.publish(&disks);
-	let client = (!bundled_only)
-		.then(|| {
-			wreq::Client::builder()
-				.https_only(true)
-				.no_proxy()
-				.redirect(wreq::redirect::Policy::none())
-				.timeout(Duration::from_secs(15))
-				.connect_timeout(Duration::from_secs(5))
-				// Keep one warm connection per concurrent job so bursts skip new TLS handshakes.
-				.pool_max_idle_per_host(JOBS)
-				.build()
-				.ok()
-		})
-		.flatten();
+	// Rebuilt for new jobs after the network route changes; running jobs keep theirs.
+	let mut client = client_core::network_bypass::RoutedClient::default();
+	let mut routed_client = move || {
+		client
+			.get(|route| {
+				client_core::network_bypass::apply_route(wreq::Client::builder(), route)
+					.https_only(true)
+					.redirect(wreq::redirect::Policy::none())
+					.timeout(Duration::from_secs(15))
+					.connect_timeout(Duration::from_secs(5))
+					// Keep one warm connection per concurrent job so bursts skip new TLS handshakes.
+					.pool_max_idle_per_host(JOBS)
+					.build()
+			})
+			.ok()
+	};
 	let mut cooldown = Instant::now();
 	// Eight bounded loads overlap; each downloads and decodes off this loop, which owns the disk.
 	let mut jobs = tokio::task::JoinSet::new();
@@ -1516,7 +1526,7 @@ async fn run(
 				fallback,
 				cache,
 				error,
-				client: client.clone(),
+				client: (!bundled_only).then(&mut routed_client).flatten(),
 				cooldown,
 				early: results.clone(),
 				cancel: job_cancel,
@@ -3668,6 +3678,18 @@ mod tests {
 				embed_url(source, ui::EMBED_EDGE).is_none(),
 				"Unsafe or unsupported test URL was accepted"
 			);
+		}
+		// Embed videos stream only through Discord's proxy, never from the linked origin.
+		assert!(embed_video_url(
+			"https://images-ext-1.discordapp.net/external/abcdefghijklmnopqrstuvwxyz/%3Fm%3DDASHPlaylist.mpd%26v%3D1/https/packaged-media.example/abc/pb/m2-res_1080p.mp4",
+		)
+		.is_some());
+		for source in [
+			"https://packaged-media.example/abc/pb/m2-res_1080p.mp4?m=DASHPlaylist.mpd",
+			"https://cdn.discordapp.com/avatars/1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png",
+			"https://images-ext-1.discordapp.net.evil.test/external/abcdefghijklmnop/https/a/b.mp4",
+		] {
+			assert!(embed_video_url(source).is_none(), "{source}");
 		}
 		// Audio links stream only through Discord's proxy, never from the linked origin.
 		assert!(embed_audio_url(

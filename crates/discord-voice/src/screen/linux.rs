@@ -621,6 +621,7 @@ pub(super) fn run(
 							});
 							if !data.is_empty() && (!waiting_keyframe || is_keyframe) {
 								let frame = EncodedFrame {
+									settings: None,
 									data,
 									keyframe: is_keyframe,
 									timestamp: (origin.elapsed().as_micros() * 90 / 1000) as u32,

@@ -65,6 +65,9 @@ pub fn is_side_modifier(name: &str) -> bool {
 /// Upper bound on user-defined extra bindings, keeping saved preferences small.
 pub const MAX_CUSTOM_BINDINGS: usize = 32;
 
+const DEFAULT_TOGGLE_MUTE: (&str, u8) = ("M", PRIMARY | SHIFT);
+const DEFAULT_TOGGLE_DEAFEN: (&str, u8) = ("D", PRIMARY | SHIFT);
+
 /// Discord's push-to-talk release delay range and default, in milliseconds.
 pub const MAX_PUSH_TO_TALK_RELEASE_MS: u16 = 2000;
 pub const DEFAULT_PUSH_TO_TALK_RELEASE_MS: u16 = 20;
@@ -84,6 +87,7 @@ pub enum KeybindAction {
 	NextUnreadChannel,
 	PreviousServer,
 	NextServer,
+	ToggleServerList,
 	MarkChannelRead,
 	OpenEmojiPicker,
 	OpenGifPicker,
@@ -106,7 +110,7 @@ pub enum KeybindAction {
 }
 
 impl KeybindAction {
-	pub const ALL: [Self; 31] = [
+	pub const ALL: [Self; 32] = [
 		Self::ShowShortcuts,
 		Self::SwitchConversation,
 		Self::SearchConversation,
@@ -119,6 +123,7 @@ impl KeybindAction {
 		Self::NextUnreadChannel,
 		Self::PreviousServer,
 		Self::NextServer,
+		Self::ToggleServerList,
 		Self::MarkChannelRead,
 		Self::OpenEmojiPicker,
 		Self::OpenGifPicker,
@@ -154,6 +159,7 @@ impl KeybindAction {
 			Self::NextUnreadChannel => "Next Unread Channel",
 			Self::PreviousServer => "Previous Server",
 			Self::NextServer => "Next Server",
+			Self::ToggleServerList => "Toggle Server List",
 			Self::MarkChannelRead => "Mark Channel as Read",
 			Self::OpenEmojiPicker => "Open Emoji Picker",
 			Self::OpenGifPicker => "Open GIF Picker",
@@ -180,7 +186,10 @@ impl KeybindAction {
 	pub const fn is_optional(self) -> bool {
 		matches!(
 			self,
-			Self::PushToMute | Self::CopyIssueDiagnostics | Self::OpenEmojiPicker
+			Self::PushToMute
+				| Self::CopyIssueDiagnostics
+				| Self::OpenEmojiPicker
+				| Self::ToggleServerList
 		)
 	}
 
@@ -192,8 +201,10 @@ impl KeybindAction {
 	}
 }
 
+/// `remote = "Self"` keeps the derived code as inherent functions, so the trait impls below can
+/// fix up a loaded profile after the derived code reads it.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
+#[serde(default, remote = "Self")]
 pub struct Keybinds {
 	pub global_enabled: bool,
 	pub show_shortcuts: KeyChord,
@@ -208,6 +219,9 @@ pub struct Keybinds {
 	pub next_unread_channel: KeyChord,
 	pub previous_server: KeyChord,
 	pub next_server: KeyChord,
+	/// Missing from profiles saved before the action existed; see [`Keybinds::settle_new_actions`].
+	#[serde(default = "unset_chord")]
+	pub toggle_server_list: KeyChord,
 	pub mark_channel_read: KeyChord,
 	/// Unassigned by default: Discord's Ctrl+E is Serein's Inline Code.
 	pub open_emoji_picker: KeyChord,
@@ -311,6 +325,16 @@ impl Default for Keybinds {
 			next_unread_channel: KeyChord::new("ArrowDown", ALT | SHIFT),
 			previous_server: KeyChord::new("ArrowUp", PRIMARY | ALT),
 			next_server: KeyChord::new("ArrowDown", PRIMARY | ALT),
+			// Not Ctrl+Alt+S: on Windows and Linux that is AltGr+S, which types a letter in
+			// some layouts. Cmd+Shift+S is "Save As" in many macOS apps.
+			toggle_server_list: KeyChord::new(
+				"S",
+				if cfg!(target_os = "macos") {
+					PRIMARY | ALT
+				} else {
+					PRIMARY | SHIFT
+				},
+			),
 			mark_channel_read: KeyChord::new("PageDown", SHIFT),
 			open_emoji_picker: KeyChord::new("", 0),
 			open_gif_picker: KeyChord::new("G", PRIMARY),
@@ -327,8 +351,8 @@ impl Default for Keybinds {
 			spoiler: KeyChord::new("P", PRIMARY | SHIFT),
 			push_to_talk: KeyChord::new("V", 0),
 			push_to_mute: KeyChord::new("", 0),
-			toggle_mute: KeyChord::new("M", PRIMARY | SHIFT),
-			toggle_deafen: KeyChord::new("D", PRIMARY | SHIFT),
+			toggle_mute: KeyChord::new(DEFAULT_TOGGLE_MUTE.0, DEFAULT_TOGGLE_MUTE.1),
+			toggle_deafen: KeyChord::new(DEFAULT_TOGGLE_DEAFEN.0, DEFAULT_TOGGLE_DEAFEN.1),
 			copy_issue_diagnostics: KeyChord::new("", 0),
 			push_to_talk_release_ms: DEFAULT_PUSH_TO_TALK_RELEASE_MS,
 			custom: Vec::new(),
@@ -336,7 +360,39 @@ impl Default for Keybinds {
 	}
 }
 
+impl serde::Serialize for Keybinds {
+	fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+		Keybinds::serialize(self, serializer)
+	}
+}
+
+impl<'de> serde::Deserialize<'de> for Keybinds {
+	fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+		let mut keybinds = Keybinds::deserialize(deserializer)?;
+		keybinds.settle_new_actions();
+		Ok(keybinds)
+	}
+}
+
+/// Marks a field the saved profile did not have. Never valid, so it is never saved as is.
+fn unset_chord() -> KeyChord {
+	KeyChord::new("", u8::MAX)
+}
+
 impl Keybinds {
+	/// Gives an action added after this profile was saved its default chord, unless the profile
+	/// already uses that chord. Two actions on one chord would both stop working, so the new
+	/// action stays unassigned instead.
+	fn settle_new_actions(&mut self) {
+		if self.toggle_server_list == unset_chord() {
+			let chord = Self::default().toggle_server_list;
+			let taken = self
+				.conflict(&chord, Some(KeybindAction::ToggleServerList), None)
+				.is_some();
+			self.toggle_server_list = if taken { KeyChord::new("", 0) } else { chord };
+		}
+	}
+
 	pub fn chord(&self, action: KeybindAction) -> &KeyChord {
 		match action {
 			KeybindAction::ShowShortcuts => &self.show_shortcuts,
@@ -351,6 +407,7 @@ impl Keybinds {
 			KeybindAction::NextUnreadChannel => &self.next_unread_channel,
 			KeybindAction::PreviousServer => &self.previous_server,
 			KeybindAction::NextServer => &self.next_server,
+			KeybindAction::ToggleServerList => &self.toggle_server_list,
 			KeybindAction::MarkChannelRead => &self.mark_channel_read,
 			KeybindAction::OpenEmojiPicker => &self.open_emoji_picker,
 			KeybindAction::OpenGifPicker => &self.open_gif_picker,
@@ -387,6 +444,7 @@ impl Keybinds {
 			KeybindAction::NextUnreadChannel => &mut self.next_unread_channel,
 			KeybindAction::PreviousServer => &mut self.previous_server,
 			KeybindAction::NextServer => &mut self.next_server,
+			KeybindAction::ToggleServerList => &mut self.toggle_server_list,
 			KeybindAction::MarkChannelRead => &mut self.mark_channel_read,
 			KeybindAction::OpenEmojiPicker => &mut self.open_emoji_picker,
 			KeybindAction::OpenGifPicker => &mut self.open_gif_picker,
@@ -422,6 +480,32 @@ impl Keybinds {
 			)
 	}
 
+	/// Whether the built-in chord of `action` is registered system-wide. Like Discord, the default
+	/// mute and deafen chords only work while Serein is focused, so they do not take Ctrl/Cmd+Shift+M
+	/// from other apps. A rebound built-in chord or a custom chord is global.
+	pub fn builtin_is_global(&self, action: KeybindAction) -> bool {
+		let default = match action {
+			KeybindAction::ToggleMute => DEFAULT_TOGGLE_MUTE,
+			KeybindAction::ToggleDeafen => DEFAULT_TOGGLE_DEAFEN,
+			_ => return action.is_global(),
+		};
+		let chord = self.chord(action);
+		(chord.key.as_str(), chord.modifiers) != default
+	}
+
+	/// The chords of `action` to register system-wide, see [`Self::builtin_is_global`].
+	pub fn global_chords(&self, action: KeybindAction) -> impl Iterator<Item = &KeyChord> {
+		std::iter::once(self.chord(action))
+			.filter(move |chord| self.builtin_is_global(action) && chord.is_valid())
+			.chain(
+				self.custom
+					.iter()
+					.filter(move |binding| action.is_global() && binding.action == action)
+					.map(|binding| &binding.chord)
+					.filter(|chord| chord.is_valid()),
+			)
+	}
+
 	/// First action already bound to `chord`, ignoring one built-in action and one custom row.
 	pub fn conflict(
 		&self,
@@ -442,6 +526,17 @@ impl Keybinds {
 					})
 					.map(|(_, binding)| binding.action)
 			})
+	}
+
+	/// The action that custom row `index` clashes with when it uses `chord`, if any. A row may
+	/// repeat its own action's in-app default chord, which is how a global bind is added beside it.
+	pub fn custom_conflict(&self, index: usize, chord: &KeyChord) -> Option<KeybindAction> {
+		let ignore_builtin = self
+			.custom
+			.get(index)
+			.map(|binding| binding.action)
+			.filter(|action| action.is_global() && !self.builtin_is_global(*action));
+		self.conflict(chord, ignore_builtin, Some(index))
 	}
 
 	/// The release delay within Discord's range.
@@ -484,6 +579,48 @@ mod tests {
 		assert!(bindings.is_valid());
 		bindings.send_message = KeyChord::new("", 0);
 		assert!(!bindings.is_valid());
+	}
+
+	#[test]
+	fn default_mute_and_deafen_stay_in_app_while_rebound_and_custom_chords_are_global() {
+		let global = |bindings: &Keybinds, action: KeybindAction| {
+			bindings
+				.global_chords(action)
+				.cloned()
+				.collect::<Vec<KeyChord>>()
+		};
+		let mut bindings = Keybinds::default();
+		for action in [KeybindAction::ToggleMute, KeybindAction::ToggleDeafen] {
+			assert!(global(&bindings, action).is_empty());
+			assert!(!bindings.builtin_is_global(action));
+			assert_eq!(bindings.chords(action).count(), 1);
+		}
+		assert_eq!(
+			global(&bindings, KeybindAction::PushToTalk),
+			vec![KeyChord::new("V", 0)]
+		);
+
+		let default_mute = bindings.toggle_mute.clone();
+		bindings.custom = vec![
+			CustomBinding {
+				action: KeybindAction::ToggleMute,
+				chord: default_mute.clone(),
+			},
+			CustomBinding {
+				action: KeybindAction::Bold,
+				chord: KeyChord::new("F9", 0),
+			},
+		];
+		assert_eq!(
+			global(&bindings, KeybindAction::ToggleMute),
+			vec![default_mute]
+		);
+		assert!(global(&bindings, KeybindAction::Bold).is_empty());
+
+		// A profile saved with a chosen mute key keeps it global.
+		bindings.toggle_mute = KeyChord::new("F13", 0);
+		assert!(bindings.builtin_is_global(KeybindAction::ToggleMute));
+		assert_eq!(global(&bindings, KeybindAction::ToggleMute).len(), 2);
 	}
 
 	#[test]
@@ -536,5 +673,43 @@ mod tests {
 			})
 			.collect();
 		assert!(!bindings.is_valid());
+	}
+
+	/// Default bindings plus one custom row.
+	fn with_custom_row(action: KeybindAction, chord: &KeyChord) -> Keybinds {
+		Keybinds {
+			custom: vec![CustomBinding {
+				action,
+				chord: chord.clone(),
+			}],
+			..Default::default()
+		}
+	}
+
+	#[test]
+	fn custom_deafen_row_clashes_with_the_default_mute_chord() {
+		let mute = Keybinds::default().toggle_mute;
+		let bindings = with_custom_row(KeybindAction::ToggleDeafen, &mute);
+		assert_eq!(
+			bindings.custom_conflict(0, &mute),
+			Some(KeybindAction::ToggleMute)
+		);
+	}
+
+	#[test]
+	fn custom_mute_row_clashes_with_the_default_deafen_chord() {
+		let deafen = Keybinds::default().toggle_deafen;
+		let bindings = with_custom_row(KeybindAction::ToggleMute, &deafen);
+		assert_eq!(
+			bindings.custom_conflict(0, &deafen),
+			Some(KeybindAction::ToggleDeafen)
+		);
+	}
+
+	#[test]
+	fn custom_mute_row_may_repeat_the_in_app_default_mute_chord() {
+		let mute = Keybinds::default().toggle_mute;
+		let bindings = with_custom_row(KeybindAction::ToggleMute, &mute);
+		assert_eq!(bindings.custom_conflict(0, &mute), None);
 	}
 }

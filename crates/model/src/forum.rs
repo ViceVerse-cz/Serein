@@ -1,5 +1,6 @@
 //! A bounded page of active forum posts fetched on demand, mirroring the archive page budget.
 use crate::{Channel, EmbedMedia, Id, Reaction, ReactionEmoji};
+use serde::{Deserialize, Serialize};
 
 pub const PAGE_SIZE: usize = 25;
 pub const MAX_BYTES: usize = 64 * 1024;
@@ -12,7 +13,7 @@ pub const MAX_APPLIED_TAGS: usize = 5;
 pub const MAX_TAG_NAME: usize = 50;
 
 /// One tag a forum or media channel offers its posts.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tag {
 	pub id: Id,
 	pub name: String,
@@ -24,7 +25,7 @@ pub struct Tag {
 }
 
 /// How a forum lays out its posts by default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Layout {
 	#[default]
 	List,
@@ -32,7 +33,7 @@ pub enum Layout {
 }
 
 /// Which posts a forum lists first by default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Sort {
 	#[default]
 	Activity,
@@ -41,7 +42,7 @@ pub enum Sort {
 
 /// Forum metadata carried by a container (the tags it offers and its post defaults) or by a
 /// post (the tags applied to it).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tags {
 	pub available: Vec<Tag>,
 	pub applied: Vec<Id>,
@@ -158,7 +159,8 @@ pub struct Summary {
 pub struct Latest {
 	pub id: Id,
 	pub channel: Id,
-	pub author_id: Id,
+	/// The author as the message carried them, so a click can open their profile.
+	pub user: crate::User,
 	pub author: String,
 	pub roles: Vec<Id>,
 	pub webhook: bool,
@@ -170,6 +172,7 @@ impl Summary {
 			+ self.messages.capacity() * size_of::<Id>()
 			+ self.latest.as_ref().map_or(0, |hit| {
 				hit.author.capacity()
+					+ hit.user.heap_bytes()
 					+ hit.roles.capacity() * size_of::<Id>()
 					+ hit.excerpt.capacity()
 			})
@@ -184,7 +187,7 @@ impl Summary {
 				Some(hit) => {
 					self.messages.first() == Some(&hit.id)
 						&& hit.channel == channel
-						&& hit.author_id.0 > 0
+						&& hit.user.id.0 > 0
 						&& hit.author.len() <= 512
 						&& hit.roles.len() <= crate::permissions::MAX_MEMBER_ROLES
 						&& hit.excerpt.len() <= 1024

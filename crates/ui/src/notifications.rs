@@ -298,6 +298,59 @@ impl MessagingUi {
 
 	/// Draws the server rail: the Home button with its request badge, direct conversations with
 	/// unread messages, and servers and folders with their badges.
+	/// Leaves the open server for direct messages, as the rail's home tile does.
+	pub(super) fn open_home(&mut self, state: &mut State, commands: &mut Vec<Command>) {
+		self.guild = None;
+		if let Some(command) = state.open_messages() {
+			commands.push(command);
+		}
+		self.search.open = false;
+	}
+
+	/// The home tile beside the server name while the rail is hidden. Its right-click menu
+	/// marks everything read, like the tile's.
+	pub(super) fn home_button(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		commands: &mut Vec<Command>,
+		on_banner: bool,
+	) {
+		let colors = design::palette(ui);
+		let (rect, response) =
+			ui.allocate_exact_size(egui::Vec2::splat(28.0), egui::Sense::click());
+		let lit = response.hovered() || response.has_focus();
+		if lit {
+			let fill = if on_banner {
+				egui::Color32::from_black_alpha(96)
+			} else {
+				colors.hover
+			};
+			ui.painter().rect_filled(rect, 6.0, fill);
+		}
+		let color = match (on_banner, lit) {
+			(true, _) => egui::Color32::WHITE,
+			(false, true) => colors.text_strong,
+			(false, false) => colors.muted,
+		};
+		crate::icons::paint(
+			ui.painter(),
+			crate::icons::Icon::Serein,
+			egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(18.0)),
+			color,
+		);
+		let label = crate::i18n::translate("direct-messages");
+		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
+		let response = response.on_hover_text(&label);
+		response.context_menu(|ui| {
+			ui.set_width(232.0);
+			self.server_menu.all_read_item(ui, state);
+		});
+		if response.clicked() {
+			self.open_home(state, commands);
+		}
+	}
+
 	pub(super) fn notification_rail(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -378,11 +431,7 @@ impl MessagingUi {
 					self.server_menu.all_read_item(ui, state);
 				});
 				if response.clicked() {
-					self.guild = None;
-					if let Some(command) = state.open_messages() {
-						commands.push(command);
-					}
-					self.search.open = false;
+					self.open_home(state, commands);
 				}
 				self.scroll
 					.attach(

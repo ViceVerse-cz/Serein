@@ -1650,6 +1650,7 @@ fn preview(
 								crate::markdown::Formatted::parse(data.bio).show_with_images(
 									ui,
 									opening,
+									&mut None,
 									&[],
 									None,
 									&mut mentions,

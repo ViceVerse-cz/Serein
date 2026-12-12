@@ -18,8 +18,10 @@ pub use keybinds::{CustomBinding, KeyChord, KeybindAction, Keybinds};
 pub mod forum;
 pub mod gifs;
 mod graphics;
+pub mod network_bypass;
 pub mod threads;
 pub use graphics::{GpuPreference, GraphicsApi};
+pub use network_bypass::{NetworkBypass, NetworkBypassMode};
 mod time_format;
 pub use time_format::TimeFormat;
 pub mod guild_folders;
@@ -32,7 +34,7 @@ pub mod server_integrations;
 pub mod server_invites;
 pub mod server_roles;
 pub mod server_settings;
-pub use reading_preferences::{ReadingPreferences, TextSizes};
+pub use reading_preferences::{ReadingPreferences, SpoilerMediaStyle, TextSizes};
 mod cache_preferences;
 pub use cache_preferences::*;
 pub mod badges;
@@ -332,7 +334,7 @@ impl InvitePreview {
 			+ self.voice_channel.as_ref().map_or(0, String::capacity)
 	}
 }
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Guild {
 	/// Service default: 0 = all messages, 1 = mentions; absent/invalid stays unknown.
 	pub default_message_notifications: Option<u8>,
@@ -375,7 +377,7 @@ pub struct GuildPatch {
 	pub icon: Patch<String>,
 	pub banner: Patch<String>,
 }
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channel {
 	/// Group DM icon hash; absent for groups using the default icon.
 	pub icon: Option<String>,
@@ -410,8 +412,48 @@ impl Channel {
 			+ self.recipients.capacity() * size_of::<User>()
 			+ self.recipients.iter().map(User::heap_bytes).sum::<usize>()
 	}
+	pub fn is_stage(&self) -> bool {
+		self.kind == 13
+	}
+	pub fn is_guild_voice(&self) -> bool {
+		matches!(self.kind, 2 | 13)
+	}
 	pub fn supports_text(&self) -> bool {
-		matches!(self.kind, 0..=3 | 5 | 10..=12)
+		matches!(self.kind, 0..=3 | 5 | 10..=13)
+	}
+}
+
+pub const MAX_STAGE_TOPIC_CHARS: usize = 120;
+pub const MAX_STAGE_INSTANCES: usize = 256;
+pub const MAX_STAGE_INSTANCES_BYTES: usize = 64 * 1024;
+pub const STAGE_PRIVACY_GUILD_ONLY: u8 = 2;
+
+pub fn valid_stage_topic(topic: &str) -> bool {
+	let trimmed = topic.trim();
+	!trimmed.is_empty()
+		&& trimmed.chars().count() <= MAX_STAGE_TOPIC_CHARS
+		&& !trimmed.chars().any(char::is_control)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StageInstance {
+	pub id: Id,
+	pub guild_id: Id,
+	pub channel_id: Id,
+	pub topic: String,
+	pub privacy_level: u8,
+}
+
+impl StageInstance {
+	pub fn bytes(&self) -> usize {
+		size_of::<Self>() + self.topic.capacity()
+	}
+
+	pub fn valid(&self) -> bool {
+		self.id.0 != 0
+			&& self.guild_id.0 != 0
+			&& self.channel_id.0 != 0
+			&& valid_stage_topic(&self.topic)
 	}
 }
 #[derive(Clone)]

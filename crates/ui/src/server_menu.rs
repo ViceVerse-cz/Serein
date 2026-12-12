@@ -335,6 +335,11 @@ impl ServerMenu {
 			} else {
 				(colors.text_strong, colors.muted, colors.hover)
 			};
+			let name_color = if on_banner || !ui.visuals().dark_mode {
+				muted
+			} else {
+				strong
+			};
 			const INVITE: f32 = 28.0;
 			let invite = self.invite_target(state, guild);
 			let reserved = if invite.is_some() {
@@ -347,7 +352,7 @@ impl ServerMenu {
 				egui::Button::new(()).frame(false),
 			);
 			egui::ContainerAtom::new((
-				design::semibold(ui, title, 15.0),
+				design::semibold(ui, title, 15.0).color(name_color),
 				egui::Atom::paint(egui::Vec2::splat(14.0), |ui, args| {
 					icons::paint(ui.painter(), icons::Icon::ChevronDown, args.rect, muted);
 				}),
@@ -355,7 +360,7 @@ impl ServerMenu {
 			.gap(5.0)
 			.align2(egui::Align2::LEFT_CENTER)
 			.wrap_mode(egui::TextWrapMode::Truncate)
-			.fallback_text_color(strong)
+			.fallback_text_color(name_color)
 			.measure(ui, button.rect.size())
 			.paint_at(ui, button.rect);
 			button.widget_info(|| {

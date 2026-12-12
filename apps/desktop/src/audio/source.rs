@@ -72,8 +72,7 @@ pub(super) fn source(
 	let mut raw = if let Some(url) = &request.url {
 		Raw {
 			input: Input::Http {
-				client: wreq::Client::builder()
-					.no_proxy()
+				client: client_core::fingerprint::client_builder()
 					.redirect(wreq::redirect::Policy::none())
 					.timeout(Duration::from_secs(15))
 					.build()

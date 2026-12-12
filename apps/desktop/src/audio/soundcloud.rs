@@ -107,9 +107,8 @@ fn allowed(url: &url::Url) -> bool {
 }
 
 fn client() -> Result<wreq::Client, Failure> {
-	wreq::Client::builder()
+	client_core::fingerprint::client_builder()
 		.https_only(true)
-		.no_proxy()
 		.redirect(wreq::redirect::Policy::none())
 		.user_agent(USER_AGENT)
 		.timeout(TIMEOUT)

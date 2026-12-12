@@ -104,6 +104,8 @@ impl SearchUi {
 		self.pins = pins;
 		self.focus = self.open;
 		self.filters_open = self.open && !pins;
+		// A reopened menu starts on "Search for", not on the row picked last time.
+		self.suggestion_index = 0;
 		self.open
 	}
 	/// Fixture-only: open a text search for `query` and submit it on the next frame.
@@ -189,11 +191,14 @@ impl SearchUi {
 		if self.viewing.is_some_and(|(message, _)| !on_page(message)) {
 			self.viewing = None;
 		}
+		// Idle Wayland/Fcitx emits empty preedits; only real composition or its dismissal
+		// counts, so an idle event cannot silently block Enter/navigation.
 		self.ime_frame = self.composing;
+		let real_ime = ctx.input(|i| i.events.iter().any(crate::ime_updates_text));
+		self.ime_frame |= real_ime;
 		ctx.input(|i| {
 			for event in &i.events {
 				if let egui::Event::Ime(event) = event {
-					self.ime_frame = true;
 					self.composing =
 						matches!(event, egui::ImeEvent::Preedit { text,.. } if !text.is_empty());
 				}
@@ -271,9 +276,10 @@ impl SearchUi {
 						self.filters_open = true;
 						self.suggestion_index = 0;
 					}
-					// Enter picks the highlighted suggestion while a filter is being typed.
+					// While the menu is open it takes Enter itself, after that frame's arrow keys.
 					submit = allowed
 						&& filters::active_token(&self.query).is_none()
+						&& !self.filters_open
 						&& input.lost_focus()
 						&& ui.input(|i| i.key_pressed(egui::Key::Enter))
 						&& !self.ime_frame;
@@ -578,41 +584,8 @@ impl SearchUi {
 									}
 								}
 							} else {
-								submit = ui
-									.add_enabled_ui(
-										state.can_search() && self.wire(state).is_ok(),
-										|ui| {
-											filters::suggestion_row(
-												ui,
-												"search",
-												&format!(
-													"{} {}",
-													crate::i18n::translate(
-														"search-overlays-search-for"
-													),
-													self.query.trim()
-												),
-												"",
-											)
-										},
-									)
-									.inner
-									.clicked();
-								ui.separator();
-								ui.add_space(6.0);
-								ui.horizontal(|ui| {
-									ui.add_space(10.0);
-									ui.label(
-										design::semibold(
-											ui,
-											crate::i18n::translate("search-overlays-filters"),
-											12.0,
-										)
-										.color(colors.muted),
-									);
-								});
 								let server = filters::guild(state).is_some();
-								for (title, detail, key) in [
+								let menu: Vec<_> = [
 									(
 										"search-open-filters-from-a-specific-user",
 										"search-open-filters-from-user",
@@ -638,22 +611,102 @@ impl SearchUi {
 										"search-open-filters-dates-author-type-and-more",
 										"",
 									),
-								] {
-									if key == "in" && !server {
-										continue;
-									}
+								]
+								.into_iter()
+								.filter(|(_, _, key)| *key != "in" || server)
+								.collect();
+								// Row 0 searches the typed text, then come the filters and the history.
+								let rows = 1 + menu.len() + self.history.len();
+								let down = ctx.input_mut(|i| {
+									i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)
+								});
+								let up = ctx.input_mut(|i| {
+									i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+								});
+								if down {
+									self.suggestion_index = self.suggestion_index.saturating_add(1);
+								}
+								if up {
+									self.suggestion_index = self.suggestion_index.saturating_sub(1);
+								}
+								self.suggestion_index = self.suggestion_index.min(rows - 1);
+								let selected = self.suggestion_index;
+								// Read after the arrow keys, so Enter acts on the row they moved to.
+								let enter = !self.ime_frame
+									&& ctx.input_mut(|i| {
+										i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+									});
+								// Fill the highlighted row, like the user and channel lists.
+								let highlight =
+									|ui: &egui::Ui,
+									 background: egui::layers::ShapeIdx,
+									 row: &egui::Response| {
+										if !row.hovered() {
+											ui.painter().set(
+												background,
+												egui::Shape::rect_filled(
+													row.rect,
+													6,
+													colors.raised,
+												),
+											);
+										}
+									};
+								let searchable = state.can_search() && self.wire(state).is_ok();
+								let background = ui.painter().add(egui::Shape::Noop);
+								let row = ui
+									.add_enabled_ui(searchable, |ui| {
+										filters::suggestion_row(
+											ui,
+											"search",
+											&format!(
+												"{} {}",
+												crate::i18n::translate(
+													"search-overlays-search-for"
+												),
+												self.query.trim()
+											),
+											"",
+										)
+									})
+									.inner;
+								if selected == 0 && searchable {
+									highlight(ui, background, &row);
+								}
+								submit = row.clicked() || (enter && selected == 0 && searchable);
+								ui.separator();
+								ui.add_space(6.0);
+								ui.horizontal(|ui| {
+									ui.add_space(10.0);
+									ui.label(
+										design::semibold(
+											ui,
+											crate::i18n::translate("search-overlays-filters"),
+											12.0,
+										)
+										.color(colors.muted),
+									);
+								});
+								for (index, (title, detail, key)) in menu.into_iter().enumerate() {
+									let index = 1 + index;
+									let background = ui.painter().add(egui::Shape::Noop);
 									let row = filters::suggestion_row(
 										ui,
 										key,
 										&crate::i18n::translate_if_key(title),
 										&crate::i18n::translate_if_key(detail),
 									);
-									if row.clicked() {
+									if selected == index {
+										highlight(ui, background, &row);
+									}
+									if row.clicked() || (enter && selected == index) {
 										if matches!(key, "from" | "mentions" | "in" | "has") {
 											let query = format!("{} {key}:", self.query.trim());
 											if query.len() <= 1024 && query.chars().count() <= 256 {
 												self.query = query.trim_start().to_owned();
 												self.focus = true;
+												// The value list that opens next starts at its first row.
+												self.suggestion_index = 0;
 											}
 										} else {
 											self.open_filters(state);
@@ -689,12 +742,20 @@ impl SearchUi {
 											},
 										);
 									});
-									for query in self.history.clone() {
+									let first = rows - self.history.len();
+									for (index, query) in
+										self.history.clone().into_iter().enumerate()
+									{
+										let index = first + index;
 										let label =
 											filters::display(&query, state, &mut self.labels);
-										if filters::suggestion_row(ui, "history", &label, "")
-											.clicked()
-										{
+										let background = ui.painter().add(egui::Shape::Noop);
+										let row =
+											filters::suggestion_row(ui, "history", &label, "");
+										if selected == index {
+											highlight(ui, background, &row);
+										}
+										if row.clicked() || (enter && selected == index) {
 											repeat = Some(query);
 										}
 									}
@@ -1930,8 +1991,11 @@ impl SearchUi {
 												&mut self.formats,
 												avatars,
 												&mut self.opening,
+												&mut self.channel_reference,
 												media.download,
 												media.audio,
+												// Link-embed videos keep their browser link in results.
+												None,
 												profile,
 												state,
 												crate::design::MessageCardSurface::Opaque,
@@ -2722,7 +2786,7 @@ mod tests {
 			open: true,
 			..SearchUi::default()
 		};
-		let frame = |view: &mut SearchUi, state: &mut State, enter: bool| {
+		let frame = |view: &mut SearchUi, state: &mut State, keys: &[egui::Key]| {
 			let mut commands = Vec::new();
 			let mut painted = Vec::new();
 			let output = ctx.run_ui(
@@ -2731,17 +2795,16 @@ mod tests {
 						egui::Pos2::ZERO,
 						egui::vec2(900.0, 700.0),
 					)),
-					events: if enter {
-						vec![egui::Event::Key {
-							key: egui::Key::Enter,
+					events: keys
+						.iter()
+						.map(|&key| egui::Event::Key {
+							key,
 							physical_key: None,
 							pressed: true,
 							repeat: false,
 							modifiers: egui::Modifiers::NONE,
-						}]
-					} else {
-						vec![]
-					},
+						})
+						.collect(),
 					..Default::default()
 				},
 				|ui| {
@@ -2771,8 +2834,8 @@ mod tests {
 		// from: — Enter picks the highlighted person and their messages are requested.
 		view.query = "from:".into();
 		view.filters_open = true;
-		frame(&mut view, &mut state, false);
-		let (commands, _) = frame(&mut view, &mut state, true);
+		frame(&mut view, &mut state, &[]);
+		let (commands, _) = frame(&mut view, &mut state, &[egui::Key::Enter]);
 		let (query, oldest) = searched(&commands).expect("picking a user searches");
 		assert!(query.starts_with("from:") && !oldest, "{query}");
 		// History keeps the ID that was searched, not the name it shows.
@@ -2780,12 +2843,12 @@ mod tests {
 		// has: — the type list, then an immediate search.
 		view.query = "has:".into();
 		view.filters_open = true;
-		let (_, painted) = frame(&mut view, &mut state, false);
+		let (_, painted) = frame(&mut view, &mut state, &[]);
 		for value in filters::HAS {
 			assert!(painted.iter().any(|text| text == value), "{value} listed");
 		}
 		assert!(painted.iter().any(|text| text == "Message Contains"));
-		let (commands, _) = frame(&mut view, &mut state, true);
+		let (commands, _) = frame(&mut view, &mut state, &[egui::Key::Enter]);
 		assert_eq!(
 			searched(&commands).map(|(q, _)| q),
 			Some("has:image".into())
@@ -2797,9 +2860,51 @@ mod tests {
 		assert_eq!(view.history, ["five", "four", "two", "three"]);
 		view.query.clear();
 		view.filters_open = true;
-		let (_, painted) = frame(&mut view, &mut state, false);
+		let (_, painted) = frame(&mut view, &mut state, &[]);
 		assert!(painted.iter().any(|text| text == "History"));
 		assert!(painted.iter().any(|text| text == "five"));
+		// The menu takes arrow keys too: Down then Enter adds the first filter instead of
+		// searching the typed text, even when both keys land in one frame, and the highlight
+		// stops at the last history entry.
+		view.query = "synthetic".into();
+		view.focus = true;
+		view.suggestion_index = 0;
+		frame(&mut view, &mut state, &[]);
+		let (commands, _) = frame(
+			&mut view,
+			&mut state,
+			&[egui::Key::ArrowDown, egui::Key::Enter],
+		);
+		assert_eq!(searched(&commands), None);
+		assert_eq!(view.query, "synthetic from:");
+		// The list that opens starts at its first person again, as when "from:" is typed.
+		frame(&mut view, &mut state, &[]);
+		let (commands, _) = frame(&mut view, &mut state, &[egui::Key::Enter]);
+		assert_eq!(
+			searched(&commands).map(|(q, _)| q.trim().to_owned()),
+			Some(format!("synthetic {}", query.trim()))
+		);
+		view.query.clear();
+		view.filters_open = true;
+		view.suggestion_index = 0;
+		frame(&mut view, &mut state, &[]);
+		for _ in 0..20 {
+			let (commands, _) = frame(&mut view, &mut state, &[egui::Key::ArrowDown]);
+			assert!(commands.is_empty());
+		}
+		let last = view.history.last().cloned();
+		let (commands, _) = frame(&mut view, &mut state, &[egui::Key::Enter]);
+		assert_eq!(searched(&commands).map(|(q, _)| q), last);
+		// Closing and reopening search starts on "Search for" again, so Enter searches the text.
+		view.toggle(false);
+		view.toggle(false);
+		view.query = "synthetic".into();
+		frame(&mut view, &mut state, &[]);
+		let (commands, _) = frame(&mut view, &mut state, &[egui::Key::Enter]);
+		assert_eq!(
+			searched(&commands).map(|(q, _)| q),
+			Some("synthetic".into())
+		);
 		// Oldest is sent to Discord with the search, not applied to one page.
 		state.search_oldest = true;
 		let command = state.request_search("synthetic".into(), None).unwrap();
@@ -2864,6 +2969,11 @@ mod tests {
 			for frame in 0..3 {
 				let mut events = Vec::new();
 				if frame == 2 {
+					// Idle Wayland preedits arrive between frames; they must not block Enter.
+					events.push(egui::Event::Ime(egui::ImeEvent::Preedit {
+						text: String::new(),
+						active_range_chars: None,
+					}));
 					if ime {
 						events.push(egui::Event::Ime(egui::ImeEvent::Commit("語".into())));
 					}

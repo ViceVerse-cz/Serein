@@ -3,6 +3,8 @@ use crate::Id;
 
 /// Guild member flag set once the member finished onboarding.
 pub const COMPLETED_ONBOARDING: u64 = 1 << 1;
+/// Guild member flag a moderator sets to exempt the member from the server's verification level.
+pub const BYPASSES_VERIFICATION: u64 = 1 << 2;
 pub const MAX_FIELDS: usize = 5;
 pub const MAX_RULES: usize = 16;
 pub const MAX_CHOICES: usize = 8;
@@ -12,21 +14,31 @@ pub const MAX_TEXT: usize = 1000;
 pub const MAX_SHORT_TEXT: usize = 150;
 
 /// Server features that can hold a fresh member back from talking.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Features {
 	pub verification: bool,
 	pub onboarding: bool,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MemberGate {
 	pub pending: bool,
 	pub flags: u64,
+	/// UTC Unix seconds; None when this observation did not carry it.
+	pub joined_at: Option<i64>,
+}
+/// The signed-in account's checks behind server verification levels; None is unknown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AccountGate {
+	pub email_verified: Option<bool>,
+	pub phone: Option<bool>,
 }
 /// One gateway observation; `None` parts are unknown in this event and keep their old value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GuildGate {
 	pub guild: Id,
 	pub features: Option<Features>,
+	/// Discord's `verification_level`: 0 none … 4 verified phone.
+	pub level: Option<u8>,
 	pub member: Option<MemberGate>,
 }
 
