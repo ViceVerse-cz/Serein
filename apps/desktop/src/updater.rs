@@ -1392,7 +1392,8 @@ mod metadata_tests {
 				requests.lock().unwrap().push((size, page));
 				let start = (page - 1) * size;
 				let content = (start..(start + size).min(64))
-					.map(|i| fixture(i + 1, 110_000))
+					// Page one succeeds; the next page is oversized and forces a restart.
+					.map(|i| fixture(i + 1, if i < 20 { 500 } else { 110_000 }))
 					.collect::<Vec<_>>()
 					.join(",");
 				let bytes = format!("[{content}]").into_bytes();
@@ -1406,11 +1407,13 @@ mod metadata_tests {
 		.await
 		.unwrap();
 		assert_eq!(releases.len(), 64);
-		assert_eq!(releases.first().unwrap().tag_name, "v1.0.0-nightly.1.1");
-		assert_eq!(releases.last().unwrap().tag_name, "v1.0.0-nightly.64.1");
+		for (index, release) in releases.iter().enumerate() {
+			assert_eq!(release.tag_name, format!("v1.0.0-nightly.{}.1", index + 1));
+		}
 		let requests = requests.lock().unwrap();
 		assert_eq!(requests[0], (20, 1));
-		assert_eq!(requests[1], (10, 1));
+		assert_eq!(requests[1], (20, 2));
+		assert_eq!(requests[2], (10, 1));
 	}
 
 	#[tokio::test]
