@@ -1646,6 +1646,68 @@ mod retention_tests {
 		assert!(frames <= INLINE_ANIMATIONS);
 	}
 
+	/// The chat taking a rendition back from the viewer mid-fade must not evict a sibling before
+	/// the paint has both textures, since that would shift the index of the sharper one.
+	#[test]
+	fn a_returned_viewer_rendition_keeps_both_fade_textures() {
+		let ctx = egui::Context::default();
+		let mut library = MediaLibrary::default();
+		let square = |side: u32| Size::Exact {
+			width: side,
+			height: side,
+		};
+		let accept = |library: &mut MediaLibrary, index: usize, side: u32, lane: Lane| {
+			let source = library
+				.source(&format!(
+					"https://cdn.discordapp.com/attachments/1/{index}/photo.png"
+				))
+				.unwrap();
+			let (rendition, _) = library.want(&source, false, square(side), lane, Instant::now());
+			library
+				.slot(&source)
+				.record(rendition.motion, rendition.size, Attempt::Pending);
+			let image = ColorImage::filled([side as usize; 2], Color32::WHITE);
+			assert!(library.accept_still(&ctx, rendition.clone(), Some(image)));
+			rendition
+		};
+		let small = accept(&mut library, 0, 64, Lane::Inline);
+		let shared = accept(&mut library, 0, 128, Lane::Viewer);
+		let sharp = accept(&mut library, 0, 256, Lane::Inline);
+		for index in 1..=INLINE_STILLS - 2 {
+			accept(&mut library, index, 1, Lane::Inline);
+		}
+		while ctx.cumulative_pass_nr() < 2 {
+			ctx.run_ui(egui::RawInput::default(), |_| {})
+				.textures_delta
+				.clear();
+		}
+
+		let source = &sharp.source;
+		let arrived = library.find(&sharp).unwrap().arrived;
+		let (_, choice) = library.want(source, false, sharp.size, Lane::Inline, arrived);
+		let (fade, _) = choice.fade.expect("the sharper rendition fades in");
+		let sharp_texture = library.texture_id(&sharp);
+		let (base, _) = library.texture(
+			source,
+			choice.base.unwrap(),
+			&ctx,
+			false,
+			false,
+			Lane::Inline,
+		);
+		let (over, _) = library.texture(source, fade, &ctx, false, false, Lane::Inline);
+		assert_eq!(base.map(|t| t.id()), library.texture_id(&shared));
+		assert!(sharp_texture.is_some());
+		assert_eq!(over.map(|t| t.id()), sharp_texture);
+
+		library.end_frame();
+		assert!(
+			library.find(&small).is_none(),
+			"The still pool is rebalanced once painting is done"
+		);
+		assert!(library.find(&shared).is_some() && library.find(&sharp).is_some());
+	}
+
 	#[test]
 	#[ignore = "release retained-texture workload; no window, network or account"]
 	fn still_memory_workload() {
