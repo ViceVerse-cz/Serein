@@ -1827,7 +1827,10 @@ impl Output {
 			}
 		}
 		if let Some(picker) = &self.media_picker {
-			if surface != Surface::Composer
+			// A follow-up page arrives through the picker's own load-more
+			// action (a panel action); the first page opens from the composer.
+			let via_load_more = picker.load_more_action.as_deref() == Some(input.action.as_str());
+			if (surface != Surface::Composer && !via_load_more)
 				|| !manifest.capabilities.contains(&Capability::MediaPicker)
 				|| !self.panel.is_empty()
 			{
@@ -1840,6 +1843,7 @@ impl Output {
 				.into_iter()
 				.chain(picker.open_action.iter())
 				.chain(picker.remove_action.iter())
+				.chain(picker.load_more_action.iter())
 			{
 				if !manifest
 					.actions
@@ -1848,6 +1852,14 @@ impl Output {
 				{
 					return Err(Error::Invalid);
 				}
+			}
+			if picker.next_cursor.is_some() && picker.load_more_action.is_none()
+				|| picker
+					.next_cursor
+					.as_deref()
+					.is_some_and(|cursor| !picker_text(cursor))
+			{
+				return Err(Error::Invalid);
 			}
 			let mut ids = BTreeSet::new();
 			for item in &picker.items {

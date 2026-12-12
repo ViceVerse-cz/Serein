@@ -225,12 +225,31 @@ separately from the desktop executable.
 The original package exhausted the host’s unchanged Wasm fuel budget when
 unstarring one item from 50 synthetic messages with one signed image link each.
 The revised package completed that removal. At 100 messages the picker still
-exhausted fuel. New saves stop at 40 items or 10 KiB. Existing larger stores can
-be exported by the host. Run
-`cargo test --locked -p extensions --test sandbox media_favorites` to exercise a
-40-item picker, remove one item and reactivate the packaged plugin. This checks
-execution within the instruction budget on that fixture. UI latency and process
-memory were not measured.
+exhausted fuel under the then-flat 10,000,000 budget.
+
+Later the same day the host fuel budget was scaled with invocation size
+(10,000,000 base plus 1,000 per serialized input byte, with input capped at
+256 KiB), and the plugin’s 40-item / 10-KiB write cap was replaced with a
+192-KiB store cap bounded by that same invocation budget. Measured with
+temporary fuel instrumentation on this harness (reverted afterwards): the
+picker consumed 14,966,291 fuel at 100 items and exhausted the old flat budget;
+at 700 items (180,399 store bytes) every probed action completed, the picker
+consuming 63,665,524 fuel and the heaviest path, adding a star, 92,637,908
+fuel in about 4.7 s of harness wall time including per-invocation Wasm
+compilation. Budgets at those input sizes are about 40 million and 210
+million respectively. The cost of an unbounded count is latency: every
+invocation still re-reads, and every write rewrites, the whole store, so star
+clicks near the cap take seconds. The store format was then compacted (short
+serialized keys, MIME type no longer repeated per item; older stores migrate
+on read), raising a realistic signed-attachment item from about 418 to about
+340 stored bytes, and the picker gained cursor paging — 200 items per
+response, with the host requesting the next page when the user scrolls to the
+end of the loaded items — so every saved item is reachable in the picker
+without raising the per-response cap. Run
+`cargo test --locked -p extensions --test sandbox media_favorites` to exercise
+a 300-item store through both picker pages, a removal, reactivation, and a
+further add within the scaled budget. UI latency and process memory in the
+desktop app were not measured.
 
 ## Discord message toolbar and safe extension ports — November 8, 2026
 

@@ -822,6 +822,12 @@ impl Bridge {
 			}
 			match outcome {
 				Err(error) => {
+					if let Some((id, _, _)) = pending
+						.as_ref()
+						.and_then(|pending| pending.invocation.as_ref())
+					{
+						messaging.extensions.clear_media_picker_load_more(id);
+					}
 					if let Some((id, invocation, context)) = pending
 						.as_ref()
 						.and_then(|pending| pending.invocation.as_ref())
@@ -2246,6 +2252,7 @@ impl Bridge {
 		} else {
 			output.media_picker.take();
 			messaging.extensions.clear_media_picker_anchor();
+			messaging.extensions.clear_media_picker_load_more(id);
 		}
 		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
 			|| invocation.selected_attachment_ref.is_some()

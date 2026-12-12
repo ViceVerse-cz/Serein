@@ -144,8 +144,8 @@ a foreground action; a silent result should return no panel. Only the separate
 
 ### MediaPicker: native composer picker
 
-Preview. `media_picker` is an output field available only from a `composer` action with the
-`media_picker` grant. It opens a non-modal native popover with All/Images/Videos/Audio/Files
+Preview. `media_picker` is an output field available from a `composer` action with the
+`media_picker` grant, and from the picker's own `load_more_action` (below). It opens a non-modal native popover with All/Images/Videos/Audio/Files
 tabs and live search. `MediaPickerItem` carries a plugin-defined `id`, a validated HTTPS
 `value`, `label`, optional `subtitle`, `kind` and an optional Discord CDN image `preview`.
 The host renders image thumbnails through its existing bounded media cache; other kinds show
@@ -154,7 +154,16 @@ Right-click offers Send link, Copy link, Open message and Remove. `send_action`,
 `copy_action` and the optional `open_action`/`remove_action` must name declared `panel`
 actions and receive `values["media"] = item.id`; Send and Copy still require Apply.
 
-Bounds: 200 items, 128-byte ids, labels and subtitles, unique ids, a validated HTTPS `value`,
+Paging: each response carries one page of at most 200 items. Set `load_more_action` to a
+declared `panel` action and `next_cursor` to an opaque token (at most 128 bytes, no control
+characters) to signal another page; when the user scrolls to the end of the loaded items the
+host invokes that action with `values["media-cursor"] = next_cursor` and appends the returned
+page, de-duplicated by item `id`. Keep `load_more_action` set on every page, including the
+last one, whose response omits `next_cursor`; `truncated` reports whether a follow-up page
+exists. Tabs and search filter the items loaded so far. A cursor without a load-more action,
+or an undeclared load-more action, is invalid.
+
+Bounds: 200 items per page, 128-byte ids, labels and subtitles, unique ids within a page, a validated HTTPS `value`,
 and a `preview` only for `image` items. A media picker cannot be combined with a panel. No
 media bytes cross the ABI.
 
@@ -175,6 +184,8 @@ let output = Output {
         copy_action: "copy-selected".into(),
         open_action: Some("open-selected".into()),
         remove_action: Some("remove-selected".into()),
+        load_more_action: None,
+        next_cursor: None,
         truncated: false,
     }),
     ..Default::default()
@@ -524,7 +535,9 @@ have a 6-KiB group ceiling and share that remaining global budget too. Member
 rows are trimmed first to fit; either new group may be omitted if insufficient
 space remains. A list may reach its byte budget before
 its item limit. These limits do not guarantee that every handler fits the sandbox's
-fuel budget; parsing and your own processing also consume fuel.
+fuel budget (10,000,000 plus 1,000 per input byte, so the budget grows with the
+invocation); parsing and your own processing consume it, so keep handler work
+linear in the input.
 
 ### AppSnapshot: choose the group you need
 

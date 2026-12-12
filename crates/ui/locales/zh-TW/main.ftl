@@ -5517,6 +5517,7 @@ extensions-ui-media-picker-open = 開啟訊息
 extensions-ui-media-picker-remove = 移除
 extensions-ui-media-picker-close = 關閉
 extensions-ui-media-picker-truncated = 僅顯示前 200 個已儲存項目。
+extensions-ui-media-picker-loading-more = 正在載入更多已儲存的媒體…
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = 點擊以加入訊息。按右鍵查看更多。

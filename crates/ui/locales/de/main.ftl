@@ -5508,6 +5508,7 @@ extensions-ui-media-picker-open = Nachricht öffnen
 extensions-ui-media-picker-remove = Entfernen
 extensions-ui-media-picker-close = Schließen
 extensions-ui-media-picker-truncated = Nur die ersten 200 gespeicherten Elemente werden angezeigt.
+extensions-ui-media-picker-loading-more = Weitere gespeicherte Medien werden geladen…
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Klicken, um zur Nachricht hinzuzufügen. Rechtsklick für mehr.

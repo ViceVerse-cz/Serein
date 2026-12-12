@@ -5525,6 +5525,7 @@ extensions-ui-media-picker-open = 메시지 열기
 extensions-ui-media-picker-remove = 제거
 extensions-ui-media-picker-close = 닫기
 extensions-ui-media-picker-truncated = 처음 200개의 저장된 항목만 표시됩니다.
+extensions-ui-media-picker-loading-more = 저장된 미디어를 더 불러오는 중…
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = 클릭하여 메시지에 추가합니다. 오른쪽 클릭으로 더 보기.

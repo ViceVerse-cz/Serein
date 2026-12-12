@@ -5581,6 +5581,7 @@ extensions-ui-media-picker-open = Open message
 extensions-ui-media-picker-remove = Remove
 extensions-ui-media-picker-close = Close
 extensions-ui-media-picker-truncated = Only the first 200 saved items are shown.
+extensions-ui-media-picker-loading-more = Loading more saved media…
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Click to add to your message. Right-click for more.

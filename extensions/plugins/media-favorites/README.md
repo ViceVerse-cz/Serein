@@ -37,13 +37,21 @@ Favorites live in Serein's plugin storage, which is per account and survives res
 plugin cannot open, read or write arbitrary files. Disabling the plugin, logging out or
 losing the account removes the store, as with every other extension.
 
-New saves stop at 40 items or 10 KiB of JSON, whichever comes first. Each message
-can hold up to 10 attachments, 10 embed slots and 10 text links. The list shows up
-to 32 matches. Filter by filename, type or message ID to find older items.
-The picker includes only items with links. Spoiler attachments and items saved
-without spoiler metadata keep their links but show no image preview. These bounds leave room for processing
-inside the Wasm execution budget. Larger stores from earlier previews may exceed
-that budget. You can still export valid JSON from the extension details page.
+New saves stop at 192 KiB of JSON; there is no item-count cap. The byte bound
+leaves room inside the host's 256-KiB invocation budget for the context sent
+alongside the store, and execution fuel scales with invocation size, so large
+stores still open — though every action re-reads the whole store, so starring
+near the cap can take a few seconds. Each message can hold up to 10
+attachments, 10 embed slots and 10 text links. The list shows up to 32
+matches; filter by filename, type or message ID to find older items. The
+picker includes only items with links, newest first, loading 200 at a time as
+you scroll to the end of the loaded items. Gold
+stars are likewise marked newest first up to the host's 1,000 attachment and
+1,000 embed marks per response, and fewer when a write response's store echo
+leaves less room; items past those bounds stay saved and reachable from the
+picker and list. Spoiler attachments and items saved without spoiler metadata
+keep their links but show no image preview. Stores from earlier previews are
+still read, exported and pruned under these bounds.
 
 ## Permissions
 

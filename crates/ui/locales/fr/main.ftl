@@ -5508,6 +5508,7 @@ extensions-ui-media-picker-open = Ouvrir le message
 extensions-ui-media-picker-remove = Retirer
 extensions-ui-media-picker-close = Fermer
 extensions-ui-media-picker-truncated = Seuls les 200 premiers éléments enregistrés sont affichés.
+extensions-ui-media-picker-loading-more = Chargement de médias enregistrés supplémentaires…
 
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Cliquez pour ajouter au message. Clic droit pour plus.

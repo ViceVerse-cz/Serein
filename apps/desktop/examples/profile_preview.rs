@@ -746,6 +746,8 @@ fn media_picker_fixture() -> extensions::MediaPicker {
 		copy_action: "copy-selected".into(),
 		open_action: Some("open-selected".into()),
 		remove_action: Some("remove-selected".into()),
+		load_more_action: None,
+		next_cursor: None,
 		truncated: false,
 	}
 }

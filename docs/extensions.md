@@ -159,7 +159,7 @@ supports 64 capabilities, with at most 64 distinct declarations per manifest.
 | `message_details` | Read loaded message metadata: replies, mentions, attachment labels and reaction counts | Fresh readable selected timeline; at most 20 messages (12 with `timeline`); no text; attachment links need `attachment_urls` |
 | `attachment_urls` | Preview: read validated HTTPS attachment and embed-media links, including signed Discord CDN URLs | Only the clicked attachment or embed, or attachments on the clicked message with `selected_message` and `message_details`. No bytes or fetch. Signed links may expire |
 | `attachment_actions` | Preview: add one star overlay to attachments and embed media, and receive the clicked item's public metadata | The plugin returns at most 1,000 attachment IDs and 1,000 embed marks to paint saved stars gold; no bytes, fetch or extra read grant; the URL still needs `attachment_urls` |
-| `media_picker` | Preview: show a bounded native thumbnail picker from a composer action | Composer results only; at most 200 items; thumbnails only for validated Discord CDN image URLs; the host downloads and decodes through the existing bounded media path; no arbitrary plugin networking |
+| `media_picker` | Preview: show a bounded native thumbnail picker from a composer action | Composer results and pickers' own load-more follow-ups only; at most 200 items per page; thumbnails only for validated Discord CDN image URLs; the host downloads and decodes through the existing bounded media path; no arbitrary plugin networking |
 | `relationships` | Read loaded friends, requests and restricted-account labels | Connected; at most 100; known flags distinguish unloaded lists; no fetch |
 | `timeline` | Read ordinary loaded messages in the active conversation | Fresh readable timeline, at most 50 (12 with `message_details`); no deleted/ephemeral text |
 | `members` | Read loaded members or DM recipients | Active channel, at most 100; no fetch |
@@ -226,8 +226,11 @@ and decodes thumbnails through the existing bounded media cache, not plugin code
 click appends the item's validated HTTPS `value` to the current composer draft; it does not
 send. Right-click offers Send link, Copy link, Open message and Remove, which invoke the
 declared panel actions with `values["media"]` set to the item id; Send and Copy still require
-Apply. At most 200 items and 128-byte labels, subtitles and ids are accepted. No media bytes
-enter Wasm.
+Apply. At most 200 items per page and 128-byte labels, subtitles and ids are accepted. A picker
+may declare a `load_more_action` panel action with an opaque `next_cursor`; scrolling to the
+end of the loaded items invokes it with `values["media-cursor"]` and appends the next page
+(de-duplicated by item id), so long lists load incrementally within the same bounds. No media
+bytes enter Wasm.
 
 ### Custom Rich Presence
 
@@ -298,8 +301,9 @@ content (8 KiB), forum data (6 KiB) and conversation activity (2 KiB) also share
 that ceiling; no new total snapshot allocation is authorized. The timeline
 skips messages larger than 4 KiB and reports partial data. Granting
 `message_details` also caps both timeline text and metadata rows at 12 when requested together, while preserving
-the 20-KiB timeline byte budget and shared 10-million-fuel limit. Valid wire-sized
-inputs can still exceed execution fuel. Bounded list responses
+the 20-KiB timeline byte budget. Execution fuel scales with invocation size
+(10,000,000 base plus 1,000 per input byte), so budget follows the bytes the
+host serialized, but work beyond linear in the input can still exhaust it. Bounded list responses
 expose `truncated`; voice participant IDs are capped without a completeness flag.
 No snapshot includes tokens, deleted/ephemeral text, attachment bytes, raw
 voice/video/screen media or the unbounded client state. Attachment links appear
@@ -502,7 +506,7 @@ identify a useful next check, not a complete crash trace:
 
 | Host error category | Author action |
 | --- | --- |
-| `Fuel` | Reduce handler loops, JSON work or requested data; the limit is 10 million fuel. |
+| `Fuel` | Reduce handler loops, JSON work or requested data; the budget is 10,000,000 fuel plus 1,000 per serialized input byte. |
 | `Memory` | Reduce memory/table allocation; linear memory remains capped at 16 MiB. This category also covers engine allocation failure, not only hitting that exact cap. |
 | `Stack` | Reduce recursion and stack allocations. |
 | `Trap` | Check for panic, invalid memory access or arithmetic traps. No panic text is exposed. |
@@ -530,7 +534,7 @@ invocation input/output, panel complexity, queues and plugin storage.
 | Compiled Wasm | 4 MiB | Keep the module small; the host validates imports and compilation limits too. |
 | JSON package | 16 MiB | Includes the manifest and encoded payload. |
 | Linear memory | 16 MiB | Includes decoding, handler allocations and output buffers. |
-| Execution fuel | 10,000,000 | Shared by parsing and execution; a valid-sized input can still exhaust it. |
+| Execution fuel | 10,000,000 + 1,000 per input byte | Shared by parsing and execution. Work linear in the input fits by construction; quadratic or input-unrelated loops still trap. At the 256-KiB input cap the budget is about 272 million. |
 | Wasm call depth / interpreter stack | 128 calls / 256 KiB | Avoid deep recursion. |
 | Serialized input and output | 256 KiB each | Count UTF-8 and JSON escaping, including nested storage JSON. |
 | Manifest actions / capabilities | 16 / 64 distinct | Only the 64 supported capability names are currently accepted. |

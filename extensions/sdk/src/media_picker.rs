@@ -41,6 +41,16 @@ pub struct MediaPicker {
 	pub open_action: Option<String>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub remove_action: Option<String>,
+	/// Declared panel action the host invokes with
+	/// `values["media-cursor"] = next_cursor` when the user scrolls to the
+	/// end of the loaded items. Answer it with this picker holding only the
+	/// next page; the host appends it. The token is opaque to the host.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub load_more_action: Option<String>,
+	/// Continuation token for `load_more_action`, set only when more items
+	/// follow this page.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub next_cursor: Option<String>,
 	#[serde(default)]
 	pub truncated: bool,
 }

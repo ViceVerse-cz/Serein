@@ -324,8 +324,9 @@ messages, 100 entries each and 64 participant IDs respectively. The voice roster
 up to 128 tracked participants with names and flags across voice channels the account
 can view, on its own 16-KiB byte budget within the snapshot. A simultaneous
 `message_details` grant lowers the timeline row limit to 20, retaining its 20-KiB
-byte budget and the shared 10-million Wasm fuel limit; valid wire size alone does not
-guarantee execution fits the fuel budget. Collector budgets
+byte budget; execution fuel scales with invocation size (10,000,000 base plus
+1,000 per input byte), and valid wire size alone does not guarantee execution
+fits it. Collector budgets
 include item overhead and escaped text: 10 KiB channels (plus 48 KiB and up to 250
 channels for the focus server, trimmed from the end to keep the snapshot within
 64 KiB), 20 KiB timeline, 6 KiB each members/presence/channel-detail recipients, and

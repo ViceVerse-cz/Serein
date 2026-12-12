@@ -1268,6 +1268,7 @@ fn media_picker_requires_the_grant_and_valid_action_ids() {
 		"copy-selected",
 		"open-selected",
 		"remove-selected",
+		"picker-load-more",
 	] {
 		manifest.actions.push(Action {
 			id: id.into(),
@@ -1310,6 +1311,8 @@ fn media_picker_requires_the_grant_and_valid_action_ids() {
 			copy_action: "copy-selected".into(),
 			open_action: Some("open-selected".into()),
 			remove_action: Some("remove-selected".into()),
+			load_more_action: None,
+			next_cursor: None,
 			truncated: false,
 		}),
 		..Default::default()
@@ -1368,6 +1371,8 @@ fn media_picker_requires_the_grant_and_valid_action_ids() {
 			copy_action: "copy-selected".into(),
 			open_action: None,
 			remove_action: None,
+			load_more_action: None,
+			next_cursor: None,
 			truncated: true,
 		}),
 		..Default::default()
@@ -1375,6 +1380,50 @@ fn media_picker_requires_the_grant_and_valid_action_ids() {
 	assert!(matches!(
 		too_many.validate(&manifest, &input),
 		Err(Error::Limit)
+	));
+
+	// A follow-up page rides the declared load-more panel action and carries
+	// the cursor for the page after it; the opening composer page may carry
+	// a cursor too.
+	let load_more_input = Invocation {
+		action: "picker-load-more".into(),
+		values: [("media-cursor".into(), "2".into())].into(),
+		..Default::default()
+	};
+	let mut page = output.clone();
+	if let Some(picker) = &mut page.media_picker {
+		picker.load_more_action = Some("picker-load-more".into());
+		picker.next_cursor = Some("4".into());
+		picker.truncated = true;
+	}
+	page.validate(&manifest, &load_more_input).unwrap();
+	page.validate(&manifest, &input).unwrap();
+
+	let mut orphan = page.clone();
+	if let Some(picker) = &mut orphan.media_picker {
+		picker.load_more_action = None;
+	}
+	assert!(matches!(
+		orphan.validate(&manifest, &input),
+		Err(Error::Invalid)
+	));
+
+	let mut bad_load_more = page.clone();
+	if let Some(picker) = &mut bad_load_more.media_picker {
+		picker.load_more_action = Some("not-declared".into());
+	}
+	assert!(matches!(
+		bad_load_more.validate(&manifest, &input),
+		Err(Error::Invalid)
+	));
+
+	let mut long_cursor = page.clone();
+	if let Some(picker) = &mut long_cursor.media_picker {
+		picker.next_cursor = Some("x".repeat(129));
+	}
+	assert!(matches!(
+		long_cursor.validate(&manifest, &input),
+		Err(Error::Invalid)
 	));
 }
 
