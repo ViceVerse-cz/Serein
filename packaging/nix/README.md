@@ -26,3 +26,97 @@ CI builds both systems and compares installed notices and source with the checko
 A successful build does not establish live Discord, keyring, screen capture or
 physical audio compatibility. Linux still needs a graphical session, GPU driver,
 Secret Service provider and an XDG desktop portal backend.
+
+## Using the upstream flake
+
+The repository flake builds Serein from source for `x86_64-linux` and `aarch64-darwin` (Nixpkgs dropped Intel macOS):
+
+```sh
+nix run github:ViceVerse-cz/Serein#serein
+nix profile install github:ViceVerse-cz/Serein#serein
+```
+
+Or declaring it in the flake:
+
+Both modules below take `inputs` as an argument, so your flake must pass it through `specialArgs` (NixOS) and `extraSpecialArgs` (Home Manager). Without this, importing the modules fails with a missing `inputs` argument.
+
+`flake.nix`
+```nix
+{
+    inputs = {
+        nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+        home-manager = {
+            url = "github:nix-community/home-manager";
+            inputs.nixpkgs.follows = "nixpkgs";
+        };
+        serein = {
+            url = "github:ViceVerse-cz/Serein";
+            inputs.nixpkgs.follows = "nixpkgs";
+        };
+    };
+
+    outputs = { nixpkgs, home-manager, ... }@inputs: {
+        # NixOS
+        nixosConfigurations.hostname = nixpkgs.lib.nixosSystem {
+            system = "x86_64-linux";
+            specialArgs = { inherit inputs; };
+            modules = [ ./configuration.nix ];
+        };
+
+        # Standalone Home Manager
+        homeConfigurations.username = home-manager.lib.homeManagerConfiguration {
+            pkgs = nixpkgs.legacyPackages.x86_64-linux;
+            extraSpecialArgs = { inherit inputs; };
+            modules = [ ./home-manager.nix ];
+        };
+    };
+}
+```
+
+If you use Home Manager as a NixOS module instead, pass `inputs` through its own option:
+
+```nix
+{
+    nixosConfigurations.hostname = nixpkgs.lib.nixosSystem {
+        system = "x86_64-linux";
+        specialArgs = { inherit inputs; };
+        modules = [
+            ./configuration.nix
+            home-manager.nixosModules.home-manager
+            {
+                home-manager.extraSpecialArgs = { inherit inputs; };
+                home-manager.users.username = import ./home-manager.nix;
+            }
+        ];
+    };
+}
+```
+
+`configuration.nix`
+```nix
+{
+    inputs,
+    pkgs,
+    ...
+}: {
+    environment.systemPackages = [
+        inputs.serein.packages.${pkgs.stdenv.hostPlatform.system}.default
+    ];
+}
+```
+
+`home-manager.nix` (replace `username` and the home directory with your own, and keep `home.stateVersion` unchanged on upgrades; drop the three identity settings if you merge this into an existing configuration that already sets them):
+```nix
+{
+    inputs,
+    pkgs,
+    ...
+}: {
+    home.username = "username";
+    home.homeDirectory = "/home/username";
+    home.stateVersion = "25.11";
+    home.packages = [
+        inputs.serein.packages.${pkgs.stdenv.hostPlatform.system}.default
+    ];
+}
+```

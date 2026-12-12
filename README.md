@@ -11,17 +11,17 @@
 </p>
 
 <h3 align="center">
-  <a href="https://discord.gg/UqTDGCENaN">💬 Join our Discord server for updates</a>
+  <a href="https://discord.gg/UqTDGCENaN">Join our Discord server for updates</a>
 </h3>
 
 <p align="center">
-  <a href="#downloads--installation"><strong>📦 Downloads</strong></a> &nbsp;•&nbsp;
-  <a href="#highlights"><strong>⚡ Highlights</strong></a> &nbsp;•&nbsp;
-  <a href="#feature-showcase"><strong>✨ Showcase</strong></a> &nbsp;•&nbsp;
-  <a href="#measured-performance-vs-official-discord"><strong>📊 Benchmarks</strong></a> &nbsp;•&nbsp;
-  <a href="#quick-start"><strong>🛠️ Quick Start</strong></a> &nbsp;•&nbsp;
-  <a href="#feature-matrix"><strong>📋 Features</strong></a> &nbsp;•&nbsp;
-  <a href="#architecture-overview"><strong>🏗️ Architecture</strong></a>
+  <a href="#downloads--installation"><strong>Downloads</strong></a> &nbsp;•&nbsp;
+  <a href="#highlights"><strong>Highlights</strong></a> &nbsp;•&nbsp;
+  <a href="#feature-showcase"><strong>Showcase</strong></a> &nbsp;•&nbsp;
+  <a href="#measured-performance-vs-official-discord"><strong>Benchmarks</strong></a> &nbsp;•&nbsp;
+  <a href="CONTRIBUTING.md#quick-dev-start-guide"><strong>Quick Dev Start</strong></a> &nbsp;•&nbsp;
+  <a href="docs/features.md"><strong>Features</strong></a> &nbsp;•&nbsp;
+  <a href="#architecture-overview"><strong>Architecture</strong></a>
 </p>
 
 <p align="center">
@@ -35,243 +35,59 @@
 
 ---
 
+## Downloads & Installation
+
+Go to [GitHub Releases](https://github.com/ViceVerse-cz/Serein/releases) to download pre-compiled releases for macOS (compressed .app), Linux (.AppImage) and Windows (.exe).
+
+**Linux**
+
+Flatpak ([packaging guide](packaging/flatpak/README.md)):
+
+```sh
+flatpak install --user https://viceverse-cz.github.io/Serein/flatpak/serein.flatpakref
+```
+
+Signed repositories for Debian 13, Ubuntu 26.04, Fedora, openSUSE & Arch ([repo detail & guide](packaging/repositories/README.md)):
+
+```sh
+curl -fsSL https://viceverse-cz.github.io/Serein/setup.sh | sh
+```
+
+[Nix flake](packaging/nix/README.md) · [Gentoo overlay](packaging/linux/README.md#gentoo-overlay-source-or-binary) · [AppImage guide](packaging/appimage/README.md)
+
+**macOS**
+
+Homebrew:
+
+```sh
+brew tap ViceVerse-cz/serein
+brew install --cask serein
+```
+
+Or download the installer zip package from Releases, extract it, and drag `Serein.app` to `/Applications`.
+
+**Windows**
+
+Install the `.exe` from GitHub Releases, or use [PowerShell setup and portable installer](packaging/windows/README.md).
+
+---
+
 > [!WARNING]
 > **Unofficial and not endorsed by Discord.**
 > Serein communicates directly with Discord's public gateway and REST endpoints for your existing account. Automating normal accounts outside the official OAuth2/bot API violates Discord's Terms of Service and carries risk of account termination. Technical interoperability does not imply platform approval. Review the [compatibility matrix](docs/discord-compatibility.md) and [authentication guide](docs/authentication.md) before use.
 
 ---
 
-## Downloads & Installation
-
-Pre-compiled releases for macOS, Linux, and Windows are published on GitHub [Releases](https://github.com/ViceVerse-cz/Serein/releases).
-
-| Platform | Format | Architectures | Details |
-|---|---|---|---|
-| **Windows** | `-Setup.exe`, `.zip` | `x86_64`, `aarch64` | Per-user NSIS installer (recommended) or standalone portable archive |
-| **macOS** | Homebrew Cask, `.zip`, Nix flake (Apple Silicon) | Apple Silicon (`aarch64`), Intel (`x86_64`) | Signed and notarized `.app` bundle; the Nix build is unsigned |
-| **Linux** | Flatpak (recommended), Repositories (`apt`, `dnf`, `zypper`, `pacman`), Gentoo ebuild, Nix flake, `.AppImage` | `x86_64` | Flatpak with automatic updates; signed package repositories; portable AppImage |
-
----
-
-<details open>
-<summary><h3>🐧 Linux (Flatpak, Repositories, Gentoo, Nix, AppImage)</h3></summary>
-
-#### 1. Flatpak (Recommended)
-
-Flatpak is the recommended distribution format for Linux, featuring sandbox isolation, bundled GNOME/WebKit runtimes, and automatic background updates.
-
-- **One-Click Repository Install (Automatic Updates)**:
-  ```sh
-  flatpak install --user https://viceverse-cz.github.io/Serein/flatpak/serein.flatpakref
-  ```
-  Once installed, your desktop software store (GNOME Software, KDE Discover) or `flatpak update` will automatically discover and install updates.
-
-- **Standalone Offline Bundle**:
-  Download `Serein-linux.flatpak` from [Releases](https://github.com/ViceVerse-cz/Serein/releases):
-  ```sh
-  flatpak install --user ./Serein-linux.flatpak
-  flatpak run cz.viceverse.serein
-  ```
-
-See [Flatpak guide](packaging/flatpak/README.md) for sandbox permissions and source build details.
-
-#### 2. Native Package Repositories (apt, dnf, zypper, pacman)
-
-Configure the signed package repository for your distribution with one command:
-```sh
-curl -fsSL https://viceverse-cz.github.io/Serein/setup.sh | sh
-```
-The script detects your distribution (Ubuntu/Debian, Fedora, openSUSE, Arch Linux), cryptographically verifies the GPG signing key, and configures the repository with an option to install immediately.
-
-After setup, manage Serein with your native package manager:
-```sh
-# Ubuntu / Debian: sudo apt install serein
-# Fedora:          sudo dnf install serein
-# openSUSE:        sudo zypper install serein
-# Arch Linux:      sudo pacman -S serein
-```
-Your normal system updates (`apt upgrade`, `dnf upgrade`, `zypper update`, `pacman -Syu`) will keep Serein updated. See [Signed package repositories](packaging/repositories/README.md) for manual GPG verification steps.
-
-#### 3. Gentoo (source or binary)
-
-Gentoo users can install Serein from the [vitaly-zdanevich-overlay](https://github.com/vitaly-zdanevich/gentoo-overlay) overlay. It provides a source ebuild ([net-im/serein](https://github.com/vitaly-zdanevich/gentoo-overlay/tree/main/net-im/serein)) and a prebuilt amd64 ebuild ([net-im/serein-bin](https://github.com/vitaly-zdanevich/gentoo-overlay/tree/main/net-im/serein-bin)).
-
-```sh
-sudo eselect repository add vitaly-zdanevich-overlay git https://github.com/vitaly-zdanevich/gentoo-overlay.git
-sudo emaint sync -r vitaly-zdanevich-overlay
-echo 'net-im/serein ~amd64' | sudo tee /etc/portage/package.accept_keywords/serein
-sudo emerge --ask net-im/serein
-```
-
-Use `net-im/serein-bin` in the keyword file and emerge command to install the prebuilt binary instead. The source ebuild requires Rust 1.100 or newer. The binary ebuild targets amd64 systems with glibc 2.43 or newer. The two ebuilds install the same files, so choose one.
-
-#### 4. Nix (flake)
-
-Nix installs are updated through Nix, not the in-app updater. On macOS the build produces an unsigned, non-notarized `Serein.app`. See the [Nix package guide](packaging/nix/README.md) for the development shell and details.
-
-The repository flake builds Serein from source for `x86_64-linux` and `aarch64-darwin` (Nixpkgs dropped Intel macOS):
-
-```sh
-nix run github:ViceVerse-cz/Serein#serein
-nix profile install github:ViceVerse-cz/Serein#serein
-```
-
-Or declaring it in the flake
-
-Both modules below take `inputs` as an argument, so your flake must pass it through `specialArgs` (NixOS) and `extraSpecialArgs` (Home Manager). Without this, importing the modules fails with a missing `inputs` argument.
-
-`flake.nix`
-```nix
-{
-    inputs = {
-        nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-        home-manager = {
-            url = "github:nix-community/home-manager";
-            inputs.nixpkgs.follows = "nixpkgs";
-        };
-        serein = {
-            url = "github:ViceVerse-cz/Serein";
-            inputs.nixpkgs.follows = "nixpkgs";
-        };
-    };
-
-    outputs = { nixpkgs, home-manager, ... }@inputs: {
-        # NixOS
-        nixosConfigurations.hostname = nixpkgs.lib.nixosSystem {
-            system = "x86_64-linux";
-            specialArgs = { inherit inputs; };
-            modules = [ ./configuration.nix ];
-        };
-
-        # Standalone Home Manager
-        homeConfigurations.username = home-manager.lib.homeManagerConfiguration {
-            pkgs = nixpkgs.legacyPackages.x86_64-linux;
-            extraSpecialArgs = { inherit inputs; };
-            modules = [ ./home-manager.nix ];
-        };
-    };
-}
-```
-
-If you use Home Manager as a NixOS module instead, pass `inputs` through its own option:
-
-```nix
-{
-    nixosConfigurations.hostname = nixpkgs.lib.nixosSystem {
-        system = "x86_64-linux";
-        specialArgs = { inherit inputs; };
-        modules = [
-            ./configuration.nix
-            home-manager.nixosModules.home-manager
-            {
-                home-manager.extraSpecialArgs = { inherit inputs; };
-                home-manager.users.username = import ./home-manager.nix;
-            }
-        ];
-    };
-}
-```
-
-`configuration.nix`
-```nix
-{
-    inputs,
-    pkgs,
-    ...
-}: {
-    environment.systemPackages = [
-        inputs.serein.packages.${pkgs.stdenv.hostPlatform.system}.default
-    ];
-}
-```
-
-`home-manager.nix`
-```nix
-{
-    inputs,
-    pkgs,
-    ...
-}: {
-    home.packages = [
-        inputs.serein.packages.${pkgs.stdenv.hostPlatform.system}.default
-    ];
-}
-```
-
-#### 5. Standalone AppImage (Portable)
-
-Download `serein-<version>-Linux-X64.AppImage` from [Releases](https://github.com/ViceVerse-cz/Serein/releases), make it executable, and run:
-```sh
-chmod +x ./serein-*-Linux-X64.AppImage
-./serein-*-Linux-X64.AppImage
-```
-Keep the AppImage in a writable directory to receive in-app updates via **Settings → Updates**. Note that the AppImage uses host GTK4 and WebKitGTK 6.0 libraries; see [AppImage setup and runtime dependencies](packaging/appimage/README.md) for host requirements.
-
-</details>
-
-<details>
-<summary><h3>🪟 Windows (Installer, PowerShell, Portable)</h3></summary>
-
-#### 1. Setup Installer (Recommended)
-Download the `Windows-X64-Setup.exe` or `Windows-ARM64-Setup.exe` asset for your system from [Releases](https://github.com/ViceVerse-cz/Serein/releases) and run it:
-- Installs per-user to `%LOCALAPPDATA%\Programs\Serein` without requiring administrator/UAC elevation.
-- Automatically registers Start Menu shortcuts and configures AppUserModelID (`cz.viceverse.serein`) for native Windows toast notifications.
-- Registers in Windows Settings (Installed Apps / Add or Remove Programs) with full uninstall support.
-- Fully compatible with in-app self-updates: updates automatically synchronize the registered version.
-
-#### 2. Standalone PowerShell Setup
-Extract the `Windows-X64.zip` or `Windows-ARM64.zip` asset for your system and run:
-```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
-```
-To uninstall later:
-```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Uninstall
-```
-
-#### 3. Portable Archive
-Extract the `Windows-X64.zip` or `Windows-ARM64.zip` asset for your system anywhere and launch `serein.exe`. To enable native desktop notifications:
-```powershell
-powershell -File .\install-notifications.ps1
-```
-Run the script from the extracted folder beside `serein.exe`. If PowerShell's `RemoteSigned` policy blocks the downloaded script, review it and run `Unblock-File -LiteralPath .\install-notifications.ps1` in that folder before retrying. The Windows installer registers the shortcut automatically, so installed builds do not need this script.
-
-</details>
-
-<details>
-<summary><h3>🍎 macOS (Homebrew Cask, Standalone .app)</h3></summary>
-
-#### Homebrew Cask
-```sh
-brew tap ViceVerse-cz/serein
-brew install --cask serein
-```
-The cask lives in the small [`homebrew-serein`](https://github.com/ViceVerse-cz/homebrew-serein) tap, so installing does not clone this repository. If you tapped the old URL, run `brew untap ViceVerse-cz/serein` first and tap again.
-
-#### Standalone Bundle
-Download `serein-<version>-macOS-ARM64.zip` (Apple Silicon) or `serein-<version>-macOS-X64.zip` (Intel) from [Releases](https://github.com/ViceVerse-cz/Serein/releases), unzip, and drag `Serein.app` to your `/Applications` folder.
-
-</details>
-
----
-
 ## Highlights
 
-- ⚡ **Pure Native Performance:** Built with pure Rust, `egui`, and `wgpu`. Immediate-mode rendering with minimal idle CPU, low memory footprint, and instantaneous launch times — zero Electron, Node.js, or web runtime overhead.
-- 🌐 **Direct Gateway & REST Transports:** Direct connection to Discord's official endpoints with active rate-limiting cooldowns, heartbeat handling, reconnect/resume loops, and partial payload patching.
-- 🔒 **Secure OS Credential Storage:** Session tokens use your operating system's secure vault by default (macOS Keychain, Windows Credential Manager, or Linux Secret Service). Settings › Storage offers an explicit, unencrypted plaintext fallback when the keyring does not work.
-- 🛡️ **Ephemeral Authentication Webview:** Sign-in uses Discord's official hosted login page inside a temporary native webview (WKWebView, WebView2, or WebKitGTK) supporting email/password, QR login, and MFA. An origin-checked handoff secures the session credential and immediately terminates the webview.
-- 💾 **Bounded Local Persistence:** Recent chat history, drafts, image previews, settings, and diagnostics are stored in an account-isolated, bounded local SQLite database. All local data is strictly cleared upon explicit logout.
-- 🎙️ **Voice Calls, Video & Screen Sharing:** Complete native voice engine with 1-to-1 and group DM calls, server voice channels, push-to-talk, Sonora AEC3 acoustic echo cancellation, RNNoise noise suppression, Opus codec, and DAVE v1 end-to-end encryption. Includes native screen capture (macOS ScreenCaptureKit, Windows Graphics Capture, Linux portal/PipeWire with VA-API/NVENC hardware encoding and software fallback; Linux native capture remains unverified) and incoming stream & camera video playback with hardware-accelerated decoding (VideoToolbox, VA-API, DirectX).
-- 🧵 **Forum Channels & Active Threads:** Browse forum channels, view posts sorted by recent activity, read message threads with unread indicators, and create new forum posts directly in-app.
-- ⚙️ **Server Administration Suite:** Full server management interface including Server Profiles (banners, icons, traits, descriptions), custom sticker management, role editor with fine-grained permission matrix, paginated audit logs with action filters, invite manager with revocation, integrations and webhooks, and member moderation.
-- ✨ **GIF & Twemoji Picker:** Instant KLIPY GIF search with favorites and one-click sending, full Twemoji picker with search and quick-reactions, plus custom guild emojis.
-- 📎 **Multi-Attachment Batch Uploads:** Composer staging tray supporting multiple files of any type (PDF, ZIP, 3D STL, videos, audio, images) with file-type badges, thumbnails, size indicators, individual removal, and progress tracking.
-- 👤 **Native Profile Customization:** In-app profile editor for global display names, bios / about me, pronouns, and custom accent colors with real-time live preview cards.
-- 🎨 **Extensions & Theme Shop:** Git-backed plugin engine and community theme shop with preview cards, color preset toggles, permission verification, and a built-in deleted-message retention protector.
-- 🎬 **Rich Media & Video Player:** Inline video playback for MOV, MP4, and WebM attachments where platform codecs are available, interactive seekable voice message waveforms, right-click media save/copy context menus, and full-resolution image viewer modals.
-- ⌨️ **Keybinds & Shortcuts:** Built-in keybind reference sheet styled with raised keycaps, quick edit (`Up`), quick delete (`Backspace`), and intuitive keyboard navigation.
-- 🎮 **Rich Presence & Game Detection:** Built-in Discord IPC and WebSocket RPC servers, plus executable-based detection of running games, showing live game activities in member rosters, DM lists, and user profiles, with opt-in system tray integration.
+- ⚡ **Pure native performance:** Rust, `egui`, and `wgpu`; minimal idle CPU, low memory, fast launch; no Electron or web runtime.
+- 🌐 **Direct transports:** Discord gateway and REST with rate-limit cooldowns, heartbeat/reconnect/resume, and partial payload patching.
+- 🎙️ **Voice, video & screen sharing:** 1-to-1/group DM and server voice, push-to-talk, acoustic echo cancellation and noise suppression, Opus, DAVE v1 encryption, native screen capture, and hardware-accelerated playback (Linux native capture remains unverified; live Discord interoperability and physical audio are untested).
+- 🔒 **Secure sign-in and storage:** ephemeral native login webview with origin-checked handoff; tokens in the OS credential store by default; bounded, account-isolated local SQLite cache; sanitary logout.
+- 🧵 **Full client surface:** forums and threads, server administration (profiles, roles, audit log, invites, moderation), profile editor, GIF/Twemoji picker, multi-file uploads, keybinds, and Discord Rich Presence/game detection.
+- 🎨 **Extensions & themes:** opt-in Wasm plugins and a community theme shop with permission review and preview cards.
+
+See the [Feature Matrix](docs/features.md) for the full capability list, and [Discord Compatibility](docs/discord-compatibility.md) for protocol details and evidence.
 
 ---
 
@@ -309,12 +125,12 @@ Download `serein-<version>-macOS-ARM64.zip` (Apple Silicon) or `serein-<version>
 
 ## Measured Performance vs. Official Discord
 
-> **Testing Scenario:** Browsing channels while joined in a Voice Channel (VC) and streaming screen at 60 FPS on macOS.
+> **Testing scenario:** browsing channels while joined in a voice channel and streaming screen at 60 FPS on macOS.
 
-| Metric | Official Discord Client (Electron) | Serein (Native Rust + egui/wgpu) | Advantage |
+| Metric | Official Discord client (Electron) | Serein (native Rust + egui/wgpu) | Advantage |
 |---|:---:|:---:|:---:|
 | **Memory (RAM)** | **1,178.4 MB** *(across 7 helper processes)* | **129.7 MB** *(single unified process)* | **~9× less memory (-89%)** |
-| **CPU Usage** | **22.8%** *(Renderer + Helper processes)* | **8.1%** | **~2.8× lower CPU (-64%)** |
+| **CPU usage** | **22.8%** *(renderer + helper processes)* | **8.1%** | **~2.8× lower CPU (-64%)** |
 
 | Official Discord (Electron) | Serein (Native Rust) |
 | :---: | :---: |
@@ -394,64 +210,35 @@ cargo xtask package
 | **Typing Indicators** | Implemented | Displays incoming typing with short expiry; Serein strictly avoids emitting outgoing typing signals |
 | **Persistence & Drafts** | Implemented | Bounded SQLite cache for history, drafts, settings, and diagnostics; OS credential store for auth tokens; sanitary logout |
 | **Internationalization** | Partial | Bundled Inter font, CJK and Arabic font fallbacks included; Arabic (`ar`) UI localization and native right-to-left (RTL) layout support are implemented; full IME and bidirectional editing remain unverified |
+Screenshots and further measurements: [Performance findings](docs/performance.md#headline-comparison-serein-vs-official-discord).
 
 ---
 
 ## Architecture Overview
 
-Serein is engineered as a clean multi-crate Cargo workspace, isolating UI rendering from networking, persistence, and service protocols:
-
-```
-serein/
-├── apps/
-│   └── desktop/          # Application entrypoint, CLI flags, window lifecycle
-├── crates/
-│   ├── client-core/      # Client state coordinator, generation tracking, events
-│   ├── session-cache/    # In-memory bounded cache and state reconciliation
-│   ├── ui/               # egui widgets, message virtualizer, themes, design tokens
-│   ├── model/            # Strongly-typed Discord domain entities
-│   ├── discord-protocol/ # Wire protocol serialization and partial payload patches
-│   ├── discord-api/      # HTTP/2 REST client with rate limiting and backoff
-│   ├── discord-gateway/  # WebSocket gateway client with heartbeat and resume
-│   ├── discord-voice/    # Opus codecs, RTP/UDP transport, DAVE v1, Sonora AEC, RNNoise, DeepFilterNet, video decoding
-│   ├── deepfilternet/    # DeepFilterNet3 noise suppression in plain Rust with embedded weights
-│   ├── local-store/      # Bounded SQLite database for history, drafts, settings
-│   ├── platform/         # OS credential store (Keychain/CredManager/SecretService)
-│   └── test-support/     # Deterministic synthetic fixtures and mocks
-└── tools/
-    ├── replay-bench/     # Benchmarking harness for state reducers
-    └── xtask/            # Workspace automation tasks (packaging, checks, linting)
-```
+Serein is a multi-crate Cargo workspace that isolates UI rendering from networking, persistence, and service protocols: `ui` renders and virtualizes panels, `client-core` owns state, and the `discord-*` crates handle wire protocol, REST, gateway, and voice, with `local-store` and `platform` providing bounded persistence and OS integration. Voice ships in every desktop build. See [Architecture](docs/architecture.md) for the crate map and invariants.
 
 ---
 
 ## Security & Storage Policy
 
-- **Token Protection:** Tokens use the native OS credential store by default (macOS Keychain, Windows Credential Manager, Linux Secret Service). An explicit Storage setting allows private, bounded plaintext files when OS saving fails; disabling it deletes those secret files. Active tokens remain redacted in memory.
-- **Local Cache Bounds:** SQLite databases store recent channel history, drafts, settings, diagnostics, and image preview metadata within bounded byte and count limits. The local SQLite store is **not** encrypted by the application.
-- **Sanitary Logout:** Executing an explicit logout destroys active network sessions, purges active secrets from memory, deletes the token from the OS credential store, and erases that account's local cache and drafts.
-- **Zero Telemetry:** Serein contains no analytics, telemetry, background crash collectors, or tracking beacons.
-- **Platform Integrity:** No CAPTCHA/MFA bypasses, bot substitutions, token scrapers, or third-party relays. Every Discord connection presents one consistent browser identity matching the platform webview (unofficial; see [authentication](docs/authentication.md)); it is not randomized or rotated to evade detection.
+- **Token protection:** tokens use the OS credential store by default (macOS Keychain, Windows Credential Manager, Linux Secret Service), remain redacted in memory, and support an explicit unencrypted plaintext fallback only when the keyring does not work.
+- **Bounded local data:** history, drafts, settings, diagnostics, and image previews live in an account-isolated SQLite store with byte/count bounds; it is **not** encrypted by the application, and explicit logout erases the account's data.
+- **No bypasses or telemetry:** no CAPTCHA/MFA bypasses, bot substitutions, token scrapers, analytics, or tracking beacons.
 
-For full details, review the [Storage Policy](docs/storage-policy.md) and [Threat Model](docs/threat-model.md).
+Full details: [Storage Policy](docs/storage-policy.md), [Threat Model](docs/threat-model.md), [Authentication](docs/authentication.md), and [Security Policy](SECURITY.md).
 
 ---
 
 ## Documentation
 
-- [Architecture & Monorepo Design](docs/architecture.md)
-- [Discord Compatibility & Protocol Details](docs/discord-compatibility.md)
-- [Authentication & Login Handoff](docs/authentication.md)
-- [Storage Policy & Cache Retention](docs/storage-policy.md)
-- [Platform Support & Build Requirements](docs/platform-support.md)
-- [Nix Package & Development Shell](packaging/nix/README.md)
-- [Voice Architecture & Procedure](docs/voice.md)
-- [Design Tokens & UI Styling](docs/design.md)
-- [Extensions & Plugin Architecture](docs/extensions.md)
-- [Extension SDK Creator Wiki](https://github.com/ViceVerse-cz/Serein/wiki)
-- [SDK Examples and Offline Authoring Guide](examples/extensions/README.md)
-- [Theme API Specification](docs/theme-api.md)
-- [Threat Model & Security](docs/threat-model.md)
+- [Feature Matrix](docs/features.md) · [Architecture](docs/architecture.md) · [Discord Compatibility](docs/discord-compatibility.md)
+- [Authentication](docs/authentication.md) · [User-Solved Invite Verification](docs/invite-verification.md) · [Storage Policy](docs/storage-policy.md)
+- [Platform Support](docs/platform-support.md) · [Performance Findings](docs/performance.md) · [Voice](docs/voice.md) · [Design](docs/design.md)
+- [Threat Model](docs/threat-model.md) · [Security Policy](SECURITY.md)
+- Extensions and themes: [Community Extensions](docs/extensions.md) · [SDK Overview](docs/extension-sdk-overview.md) · [SDK Reference](docs/extension-sdk-reference.md) · [SDK Actions](docs/extension-sdk-actions.md) · [SDK Troubleshooting](docs/extension-sdk-troubleshooting.md) · [First-Plugin Tutorial](examples/extensions/README.md) · [Catalog](extensions/README.md) · [Catalog Plugins](extensions/plugins/README.md) · [Theme API](docs/theme-api.md) · [Extension SDK Creator Wiki](https://github.com/ViceVerse-cz/Serein/wiki)
+- Packaging: [Linux](packaging/linux/README.md) · [Flatpak](packaging/flatpak/README.md) · [Signed Repositories](packaging/repositories/README.md) · [AUR](packaging/aur/README.md) · [Nix](packaging/nix/README.md) · [Windows](packaging/windows/README.md) · [macOS](packaging/macos/README.md)
+- Development: [Contributing](CONTRIBUTING.md) · [Fuzzing](fuzz/README.md)
 - [Third-Party Licenses & Notices](THIRD_PARTY_NOTICES.md)
 
 ---
@@ -459,12 +246,8 @@ For full details, review the [Storage Policy](docs/storage-policy.md) and [Threa
 ## License
 
 Original Serein code is dual-licensed under either:
+
 - **MIT License** ([LICENSE-MIT](LICENSE-MIT))
 - **Apache License, Version 2.0** ([LICENSE-APACHE](LICENSE-APACHE))
 
 at your option. Third-party library notices, bundled font licenses (Inter, Noto Sans CJK/Arabic), and Twemoji graphics licenses are cataloged in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-Demo fixtures and simulated actions are excluded from normal app and CI packages.
-Build with `--features demo` and launch with `--demo` to enable them; `--demo-*`
-scenario flags additionally require `--demo`. `cargo xtask package` always builds
-without demo support, while offline tests can still use synthetic fixtures.
