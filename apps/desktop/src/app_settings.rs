@@ -53,6 +53,7 @@ impl Settings {
 			notification_options: ui.notification_options,
 			show_hidden_channels: ui.show_hidden_channels,
 			text_sizes: ui.text_sizes,
+			thin_dark_text: ui.thin_dark_text,
 			hide_nitro_emojis: ui.hide_nitro_emojis,
 			convert_emoticons: ui.convert_emoticons,
 			hide_blocked_messages: ui.hide_blocked_messages,
@@ -119,6 +120,7 @@ impl Settings {
 		ui.notification_options = value.notification_options;
 		ui.show_hidden_channels = value.show_hidden_channels;
 		ui.text_sizes = value.text_sizes;
+		ui.thin_dark_text = value.thin_dark_text;
 		ui.hide_nitro_emojis = value.hide_nitro_emojis;
 		ui.convert_emoticons = value.convert_emoticons;
 		ui.hide_blocked_messages = value.hide_blocked_messages;
