@@ -1049,17 +1049,28 @@ fn open_input_stream(
 		.map_err(|_| "Could not start microphone; check system microphone permission")?;
 	Ok((stream, input_read, input_id))
 }
+/// True when a serialized `host:device` selection belongs to the current host.
+/// Device IDs store the host lowercase; `HostId::name()` keeps display case.
+fn selection_for_host(host: cpal::HostId, selection: &str) -> bool {
+	selection
+		.split_once(':')
+		.is_none_or(|(saved, _)| saved.eq_ignore_ascii_case(host.name()))
+}
+
 fn choose(host: &cpal::Host, id: Option<&str>, input: bool) -> Result<cpal::Device, &'static str> {
 	if let Some(id) = id {
-		let id = id.parse().map_err(|_| "Invalid audio device selection")?;
-		if let Some(device) = host.device_by_id(&id) {
-			return Ok(device);
+		if selection_for_host(host.id(), id) {
+			let id = id.parse().map_err(|_| "Invalid audio device selection")?;
+			if let Some(device) = host.device_by_id(&id) {
+				return Ok(device);
+			}
 		}
+		// A saved preference never silently picks a different microphone.
 		if input {
 			return Err("Selected microphone is unavailable");
 		}
 	}
-	// Keep the preference, but use the default while the selected device is absent.
+	// Output keeps playing on the default while the selected device is absent.
 	if input {
 		host.default_input_device()
 	} else {
@@ -1511,6 +1522,18 @@ pub fn debug_processing_check() {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn a_saved_selection_matches_only_its_own_host() {
+		use cpal::HostId;
+		assert!(selection_for_host(HostId::Alsa, "alsa:hw:0,0"));
+		assert!(selection_for_host(
+			HostId::PulseAudio,
+			"pulseaudio:alsa_output.pci"
+		));
+		assert!(!selection_for_host(HostId::PulseAudio, "alsa:hw:0,0"));
+		assert!(!selection_for_host(HostId::Alsa, "pulseaudio:bluez_input"));
+	}
 	#[test]
 	fn deepfilternet_caps_strength_and_resets_history() {
 		let mut dsp = echo::Echo::new();
