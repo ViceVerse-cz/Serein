@@ -186,7 +186,7 @@ impl GroupMenu {
 					|| image.resolution()[1] > 256
 					|| image.pixels().len() > 256 * 256
 				{
-					dialog.error = Some("Group icon exceeds the size limit");
+					dialog.error = Some("group-menu-error-icon-too-large");
 					return;
 				}
 				dialog.icon = Patch::Value(data);

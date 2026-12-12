@@ -1905,7 +1905,7 @@ impl Avatars {
 			egui::WidgetInfo::labeled(
 				egui::Role::Button,
 				ui.is_enabled(),
-				format!("Group {}", channel.name),
+				crate::i18n::translate_args("avatars-group-label", &[("name", &channel.name)]),
 			)
 		});
 		if hover_name {
@@ -2027,7 +2027,7 @@ impl Avatars {
 				egui::Role::Button,
 				ui.is_enabled(),
 				selected,
-				format!("Server {}", guild.name),
+				crate::i18n::translate_args("avatars-server-label", &[("name", &guild.name)]),
 			)
 		});
 		if hover_name {
@@ -2347,7 +2347,7 @@ impl Avatars {
 				egui::WidgetInfo::labeled(
 					egui::Role::Button,
 					ui.is_enabled(),
-					format!("View profile for {}", user.name),
+					crate::i18n::translate_args("avatars-view-profile", &[("name", &user.name)]),
 				)
 			} else {
 				egui::WidgetInfo::labeled(egui::Role::Image, ui.is_enabled(), &user.name)

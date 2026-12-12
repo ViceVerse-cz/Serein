@@ -13,9 +13,68 @@ pub(crate) struct ConfirmedEffect {
 	pub effect: HostEffect,
 }
 
+fn tr(key: &str) -> String {
+	crate::i18n::translate(key)
+}
+
+/// A catalog message with displayable arguments, for proposals that quote IDs and content.
+fn t(key: &str, args: &[(&'static str, &dyn std::fmt::Display)]) -> String {
+	let values: Vec<String> = args.iter().map(|(_, value)| value.to_string()).collect();
+	let pairs: Vec<(&'static str, &str)> = args
+		.iter()
+		.zip(&values)
+		.map(|((name, _), value)| (*name, value.as_str()))
+		.collect();
+	crate::i18n::translate_args(key, &pairs)
+}
+
+fn flag(value: bool) -> String {
+	tr(if value {
+		"extension-app-true"
+	} else {
+		"extension-app-false"
+	})
+}
+
+fn on_off(value: bool) -> String {
+	tr(if value {
+		"extension-app-on"
+	} else {
+		"extension-app-off"
+	})
+}
+
+/// Display names for the wire values the native handlers accept; anything else is shown as sent.
+fn status_name(value: &str) -> String {
+	model::PresenceStatus::parse(value).map_or_else(
+		|| value.to_owned(),
+		|status| tr(crate::account_menu::presence_status_key(status)),
+	)
+}
+
+fn profile_name(value: &str) -> String {
+	match value {
+		"voice_isolation" => tr("voice-profile-voice-isolation"),
+		"studio" => tr("voice-profile-studio"),
+		"custom" => tr("voice-profile-custom"),
+		_ => value.to_owned(),
+	}
+}
+
+fn suppression_name(value: &str) -> String {
+	match value {
+		"off" => tr("voice-voice-processing-controls-off"),
+		"auto" => tr("gpu-automatic"),
+		"rnnoise" => "RNNoise".into(),
+		"webrtc" => "WebRTC".into(),
+		"deepfilternet" => "DeepFilterNet".into(),
+		_ => value.to_owned(),
+	}
+}
+
 fn setting(lines: &mut Vec<String>, label: &str, value: Option<impl std::fmt::Display>) {
 	if let Some(value) = value {
-		lines.push(format!("{label}: {value}"));
+		lines.push(format!("{}: {value}", tr(label)));
 	}
 }
 
@@ -23,235 +82,377 @@ fn setting(lines: &mut Vec<String>, label: &str, value: Option<impl std::fmt::Di
 fn app_action_description(action: &AppAction) -> String {
 	match action {
 		AppAction::RequestMessageSearch { query, .. } => {
-			format!("Search the current conversation for:\n{query}")
+			t("extension-app-request-message-search", &[("query", query)])
 		}
-		AppAction::RequestPins { .. } => "Load pinned messages in the current conversation".into(),
+		AppAction::RequestPins { .. } => tr("extension-app-request-pins"),
 		AppAction::RequestArchives {
 			parent_id, kind, ..
-		} => format!("Load {kind:?} archived threads for channel {parent_id}"),
-		AppAction::RequestMemberSearch { channel_id, query } => {
-			format!("Search members in channel {channel_id} for:\n{query}")
-		}
-		AppAction::RequestProfile { user_id, .. } => format!("Load the profile for user {user_id}"),
-		AppAction::RequestGifs { query } => format!(
-			"Load GIF {}",
-			query
-				.as_deref()
-				.map_or("categories".into(), |query| format!("results for {query}"))
+		} => t(
+			match kind {
+				extensions::ArchiveQueryKind::Public => "extension-app-request-public-archives",
+				extensions::ArchiveQueryKind::Private => "extension-app-request-private-archives",
+				extensions::ArchiveQueryKind::JoinedPrivate => {
+					"extension-app-request-joined-private-archives"
+				}
+			},
+			&[("channel", parent_id)],
 		),
-		AppAction::SetMessagingSettings { .. } => {
-			"Change account messaging privacy settings".into()
+		AppAction::RequestMemberSearch { channel_id, query } => t(
+			"extension-app-request-member-search",
+			&[("channel", channel_id), ("query", query)],
+		),
+		AppAction::RequestProfile { user_id, .. } => {
+			t("extension-app-request-profile", &[("user", user_id)])
 		}
-		AppAction::SetGuildFolders { .. } => "Replace the account's server-folder layout".into(),
+		AppAction::RequestGifs { query } => match query.as_deref() {
+			Some(query) => t("extension-app-request-gif-results", &[("query", &query)]),
+			None => tr("extension-app-request-gif-categories"),
+		},
+		AppAction::SetMessagingSettings { .. } => tr("extension-app-set-messaging-settings"),
+		AppAction::SetGuildFolders { .. } => tr("extension-app-set-guild-folders"),
 		AppAction::OpenJoinServer { invite } => {
-			format!("Open the join-server flow for invite {invite}")
+			t("extension-app-open-join-server", &[("invite", invite)])
 		}
-		AppAction::SendServerInvite { guild_id, user_id } => {
-			format!("Send an invite to server {guild_id} to friend {user_id}")
-		}
-		AppAction::OpenServerAdmin { guild_id, page } => {
-			format!("Open the {page:?} settings page for server {guild_id}")
-		}
-		AppAction::OpenGroupEditor { channel_id } => {
-			format!("Open group conversation settings for channel {channel_id}")
-		}
-		AppAction::OpenExternalLink { url } => format!(
-			"Open this external URL in the browser:\n{}",
-			crate::markdown::external_url(url).unwrap_or_else(|| url.clone())
+		AppAction::SendServerInvite { guild_id, user_id } => t(
+			"extension-app-send-server-invite",
+			&[("server", guild_id), ("user", user_id)],
+		),
+		AppAction::OpenServerAdmin { guild_id, page } => t(
+			match page {
+				extensions::ServerAdminPage::Emoji => "extension-app-open-server-emoji",
+				extensions::ServerAdminPage::Members => "extension-app-open-server-members",
+				extensions::ServerAdminPage::Roles => "extension-app-open-server-roles",
+				extensions::ServerAdminPage::Invites => "extension-app-open-server-invites",
+				extensions::ServerAdminPage::AuditLog => "extension-app-open-server-audit-log",
+			},
+			&[("server", guild_id)],
+		),
+		AppAction::OpenGroupEditor { channel_id } => t(
+			"extension-app-open-group-editor",
+			&[("channel", channel_id)],
+		),
+		AppAction::OpenExternalLink { url } => t(
+			"extension-app-open-external-link",
+			&[(
+				"url",
+				&crate::markdown::external_url(url).unwrap_or_else(|| url.clone()),
+			)],
 		),
 		AppAction::SendMessage {
 			channel_id,
 			content,
-		} => format!("Send a message to channel {channel_id}:\n{content}"),
+		} => t(
+			"extension-app-send-message",
+			&[("channel", channel_id), ("content", content)],
+		),
 		AppAction::SendReply {
 			channel_id,
 			message_id,
 			content,
 			mention,
-		} => format!(
-			"Reply to message {message_id} in channel {channel_id} (mention author: {mention}):\n{content}"
+		} => t(
+			"extension-app-send-reply",
+			&[
+				("message", message_id),
+				("channel", channel_id),
+				("mention", &flag(*mention)),
+				("content", content),
+			],
 		),
 		AppAction::SendSticker {
 			channel_id,
 			sticker_id,
-		} => {
-			format!("Send sticker {sticker_id} to channel {channel_id}")
-		}
+		} => t(
+			"extension-app-send-sticker",
+			&[("sticker", sticker_id), ("channel", channel_id)],
+		),
 		AppAction::ForwardMessage {
 			channel_id,
 			message_id,
 			target_channel_ids,
 			note,
-		} => format!(
-			"Forward message {message_id} from channel {channel_id} to: {}\nNote: {note}",
-			target_channel_ids.join(", ")
+		} => t(
+			"extension-app-forward-message",
+			&[
+				("message", message_id),
+				("channel", channel_id),
+				("targets", &target_channel_ids.join(", ")),
+				("note", note),
+			],
 		),
 		AppAction::EditMessage {
 			channel_id,
 			message_id,
 			content,
-		} => format!("Replace message {message_id} in channel {channel_id} with:\n{content}"),
+		} => t(
+			"extension-app-edit-message",
+			&[
+				("message", message_id),
+				("channel", channel_id),
+				("content", content),
+			],
+		),
 		AppAction::DeleteMessage {
 			channel_id,
 			message_id,
-		} => format!(
-			"Permanently delete message {message_id} in channel {channel_id}. This cannot be undone."
+		} => t(
+			"extension-app-delete-message",
+			&[("message", message_id), ("channel", channel_id)],
 		),
 		AppAction::SetReaction {
 			channel_id,
 			message_id,
 			emoji,
 			add,
-		} => format!(
-			"{} reaction {emoji} on message {message_id} in channel {channel_id}",
-			if *add { "Add your" } else { "Remove your" }
+		} => t(
+			if *add {
+				"extension-app-add-reaction"
+			} else {
+				"extension-app-remove-reaction"
+			},
+			&[
+				("emoji", emoji),
+				("message", message_id),
+				("channel", channel_id),
+			],
 		),
 		AppAction::SetMessagePinned {
 			channel_id,
 			message_id,
 			pinned,
-		} => format!(
-			"{} message {message_id} in channel {channel_id}",
-			if *pinned { "Pin" } else { "Unpin" }
+		} => t(
+			if *pinned {
+				"extension-app-pin-message"
+			} else {
+				"extension-app-unpin-message"
+			},
+			&[("message", message_id), ("channel", channel_id)],
 		),
 		AppAction::MarkRead {
 			channel_id,
 			message_id,
-		} => format!("Mark channel {channel_id} read through message {message_id}"),
+		} => t(
+			"extension-app-mark-read",
+			&[("channel", channel_id), ("message", message_id)],
+		),
 		AppAction::MarkUnread {
 			channel_id,
 			message_id,
-		} => format!("Mark channel {channel_id} unread from message {message_id}"),
-		AppAction::MarkChannelRead { channel_id } => format!("Mark channel {channel_id} read"),
-		AppAction::MarkGuildRead { guild_id } => format!("Mark server {guild_id} read"),
-		AppAction::JumpToUnread => "Open the current conversation's unread messages".into(),
+		} => t(
+			"extension-app-mark-unread",
+			&[("channel", channel_id), ("message", message_id)],
+		),
+		AppAction::MarkChannelRead { channel_id } => t(
+			"extension-app-mark-channel-read",
+			&[("channel", channel_id)],
+		),
+		AppAction::MarkGuildRead { guild_id } => {
+			t("extension-app-mark-server-read", &[("server", guild_id)])
+		}
+		AppAction::JumpToUnread => tr("extension-app-jump-to-unread"),
 		AppAction::CreateThread {
 			channel_id,
 			name,
 			message_id,
-		} => format!(
-			"Create thread in channel {channel_id}:\n{name}\nStarter message: {}",
-			message_id.as_deref().unwrap_or("none")
+		} => t(
+			"extension-app-create-thread",
+			&[
+				("channel", channel_id),
+				("name", name),
+				(
+					"starter",
+					&message_id
+						.as_deref()
+						.map_or_else(|| tr("extension-app-none"), str::to_owned),
+				),
+			],
 		),
 		AppAction::CreateForumPost {
 			parent_id,
 			title,
 			content,
-		} => format!("Publish post in channel {parent_id}:\n{title}\n\n{content}"),
+		} => t(
+			"extension-app-create-forum-post",
+			&[
+				("channel", parent_id),
+				("title", title),
+				("content", content),
+			],
+		),
 		AppAction::SetThreadArchived {
 			channel_id,
 			archived,
-		} => format!(
-			"{} thread {channel_id}",
-			if *archived { "Archive" } else { "Unarchive" }
+		} => t(
+			if *archived {
+				"extension-app-archive-thread"
+			} else {
+				"extension-app-unarchive-thread"
+			},
+			&[("thread", channel_id)],
 		),
-		AppAction::SetThreadLocked { channel_id, locked } => format!(
-			"{} thread {channel_id}",
-			if *locked { "Lock" } else { "Unlock" }
+		AppAction::SetThreadLocked { channel_id, locked } => t(
+			if *locked {
+				"extension-app-lock-thread"
+			} else {
+				"extension-app-unlock-thread"
+			},
+			&[("thread", channel_id)],
 		),
 		AppAction::SetThreadFollowed {
 			channel_id,
 			followed,
-		} => format!(
-			"{} thread {channel_id}",
-			if *followed { "Follow" } else { "Unfollow" }
+		} => t(
+			if *followed {
+				"extension-app-follow-thread"
+			} else {
+				"extension-app-unfollow-thread"
+			},
+			&[("thread", channel_id)],
 		),
-		AppAction::SetThreadPinned { channel_id, pinned } => format!(
-			"{} forum post {channel_id}",
-			if *pinned { "Pin" } else { "Unpin" }
+		AppAction::SetThreadPinned { channel_id, pinned } => t(
+			if *pinned {
+				"extension-app-pin-forum-post"
+			} else {
+				"extension-app-unpin-forum-post"
+			},
+			&[("thread", channel_id)],
 		),
-		AppAction::RenameThread { channel_id, name } => {
-			format!("Rename thread {channel_id}:\n{name}")
-		}
+		AppAction::RenameThread { channel_id, name } => t(
+			"extension-app-rename-thread",
+			&[("thread", channel_id), ("name", name)],
+		),
 		AppAction::OpenFriendDm { user_id } => {
-			format!("Open direct messages with friend {user_id}")
+			t("extension-app-open-friend-dm", &[("user", user_id)])
 		}
-		AppAction::SetFriendNickname { user_id, text } => {
-			format!("Set nickname for friend {user_id} (empty clears it):\n{text}")
+		AppAction::SetFriendNickname { user_id, text } => t(
+			"extension-app-set-friend-nickname",
+			&[("user", user_id), ("text", text)],
+		),
+		AppAction::SetUserNote { user_id, text } => t(
+			"extension-app-set-user-note",
+			&[("user", user_id), ("text", text)],
+		),
+		AppAction::AddFriend { username } => {
+			t("extension-app-add-friend", &[("username", username)])
 		}
-		AppAction::SetUserNote { user_id, text } => {
-			format!("Replace your note for user {user_id} (empty clears it):\n{text}")
+		AppAction::RemoveFriend { user_id } => {
+			t("extension-app-remove-friend", &[("user", user_id)])
 		}
-		AppAction::AddFriend { username } => format!("Send a friend request to:\n{username}"),
-		AppAction::RemoveFriend { user_id } => format!("Remove user {user_id} from your friends"),
-		AppAction::ResolveFriendRequest { user_id, accept } => format!(
-			"{} friend request from user {user_id}",
-			if *accept { "Accept" } else { "Reject" }
+		AppAction::ResolveFriendRequest { user_id, accept } => t(
+			if *accept {
+				"extension-app-accept-friend-request"
+			} else {
+				"extension-app-reject-friend-request"
+			},
+			&[("user", user_id)],
 		),
-		AppAction::SetUserBlocked { user_id, blocked } => format!(
-			"{} user {user_id}",
-			if *blocked { "Block" } else { "Unblock" }
+		AppAction::SetUserBlocked { user_id, blocked } => t(
+			if *blocked {
+				"extension-app-block-user"
+			} else {
+				"extension-app-unblock-user"
+			},
+			&[("user", user_id)],
 		),
-		AppAction::SetActivitySharing { enabled } => format!(
-			"{} sharing detected game activity",
-			if *enabled { "Enable" } else { "Disable" }
-		),
+		AppAction::SetActivitySharing { enabled } => tr(if *enabled {
+			"extension-app-enable-activity-sharing"
+		} else {
+			"extension-app-disable-activity-sharing"
+		}),
 		AppAction::SetOwnProfile { profile } => {
-			let mut lines = vec!["Change your Discord profile:".into()];
-			setting(&mut lines, "Display name", profile.global_name.as_deref());
-			setting(&mut lines, "Bio (empty clears it)", profile.bio.as_deref());
+			let mut lines = vec![tr("extension-app-change-profile")];
 			setting(
 				&mut lines,
-				"Pronouns (empty clears them)",
+				"extension-app-display-name",
+				profile.global_name.as_deref(),
+			);
+			setting(&mut lines, "extension-app-bio", profile.bio.as_deref());
+			setting(
+				&mut lines,
+				"extension-app-pronouns",
 				profile.pronouns.as_deref(),
 			);
 			setting(
 				&mut lines,
-				"Accent color",
+				"extension-app-accent-color",
 				profile.accent_color.map(|color| format!("#{color:06X}")),
 			);
 			if profile.clear_global_name {
-				lines.push("Clear display name".into());
+				lines.push(tr("extension-app-clear-display-name"));
 			}
 			if profile.clear_accent_color {
-				lines.push("Clear accent color".into());
+				lines.push(tr("extension-app-clear-accent-color"));
 			}
 			lines.join("\n")
 		}
 		AppAction::SetOwnPresence { presence } => {
-			let mut lines = vec!["Change your status:".into()];
-			setting(&mut lines, "Status", presence.status.as_deref());
+			let mut lines = vec![tr("extension-app-change-status")];
 			setting(
 				&mut lines,
-				"Custom status (empty clears it)",
+				"extension-app-status",
+				presence.status.as_deref().map(status_name),
+			);
+			setting(
+				&mut lines,
+				"extension-app-custom-status",
 				presence.custom_status.as_deref(),
 			);
 			setting(
 				&mut lines,
-				"Clear after seconds (0 means never)",
+				"extension-app-clear-after",
 				presence.clear_after_seconds,
 			);
 			lines.join("\n")
 		}
 		AppAction::SetAudioSettings { settings } => {
-			let mut lines = vec!["Change device audio settings:".into()];
-			setting(&mut lines, "Input gain (%)", settings.input_percent);
-			setting(&mut lines, "Output gain (%)", settings.output_percent);
-			setting(&mut lines, "Push to talk", settings.push_to_talk);
+			let mut lines = vec![tr("extension-app-change-audio-settings")];
 			setting(
 				&mut lines,
-				"Input profile",
-				settings.input_profile.as_deref(),
+				"extension-app-input-gain",
+				settings.input_percent,
 			);
 			setting(
 				&mut lines,
-				"Noise suppression",
-				settings.suppression.as_deref(),
+				"extension-app-output-gain",
+				settings.output_percent,
 			);
 			setting(
 				&mut lines,
-				"Suppression strength",
+				"extension-app-push-to-talk",
+				settings.push_to_talk.map(flag),
+			);
+			setting(
+				&mut lines,
+				"extension-app-input-profile",
+				settings.input_profile.as_deref().map(profile_name),
+			);
+			setting(
+				&mut lines,
+				"extension-app-noise-suppression",
+				settings.suppression.as_deref().map(suppression_name),
+			);
+			setting(
+				&mut lines,
+				"extension-app-suppression-strength",
 				settings.suppression_level,
 			);
-			setting(&mut lines, "Echo cancellation", settings.echo_cancellation);
-			setting(&mut lines, "Automatic gain", settings.automatic_gain);
 			setting(
 				&mut lines,
-				"Microphone sensitivity (dBFS)",
+				"extension-app-echo-cancellation",
+				settings.echo_cancellation.map(flag),
+			);
+			setting(
+				&mut lines,
+				"extension-app-automatic-gain",
+				settings.automatic_gain.map(flag),
+			);
+			setting(
+				&mut lines,
+				"extension-app-microphone-sensitivity",
 				settings.sensitivity_db,
 			);
 			if settings.open_microphone {
-				lines.push("Microphone sensitivity: always open".into());
+				lines.push(tr("extension-app-microphone-always-open"));
 			}
 			lines.join("\n")
 		}
@@ -260,82 +461,101 @@ fn app_action_description(action: &AppAction) -> String {
 			volume_percent,
 			muted,
 		} => {
-			let mut lines = vec![format!("Change local audio for participant {user_id}:")];
-			setting(&mut lines, "Volume (%)", *volume_percent);
-			setting(&mut lines, "Locally muted", *muted);
+			let mut lines = vec![t(
+				"extension-app-change-participant-audio",
+				&[("user", user_id)],
+			)];
+			setting(&mut lines, "extension-app-volume", *volume_percent);
+			setting(&mut lines, "extension-app-locally-muted", muted.map(flag));
 			lines.join("\n")
 		}
 		AppAction::SetStreamAudio {
 			volume_percent,
 			muted,
 		} => {
-			let mut lines = vec!["Change local screen-share audio:".into()];
-			setting(&mut lines, "Volume (%)", *volume_percent);
-			setting(&mut lines, "Muted", *muted);
+			let mut lines = vec![tr("extension-app-change-stream-audio")];
+			setting(&mut lines, "extension-app-volume", *volume_percent);
+			setting(&mut lines, "extension-app-muted", muted.map(flag));
 			lines.join("\n")
 		}
-		AppAction::WatchStream { user_id } => {
-			format!("Watch the current stream from participant {user_id}")
-		}
-		AppAction::StopWatching => "Stop watching the current stream".into(),
+		AppAction::WatchStream { user_id } => t("extension-app-watch-stream", &[("user", user_id)]),
+		AppAction::StopWatching => tr("extension-app-stop-watching"),
 		AppAction::DeclineCall { channel_id } => {
-			format!("Decline the incoming call in channel {channel_id}")
+			t("extension-app-decline-call", &[("channel", channel_id)])
 		}
 		AppAction::JoinVoice {
 			channel_id,
 			ring,
 			muted,
 			deafened,
-		} => format!(
-			"Join voice in channel {channel_id}\nRing recipients: {ring}\nMicrophone muted: {muted}\nDeafened: {deafened}\nJoining with an unmuted microphone can transmit your audio. Switching calls also requires the native switch confirmation."
+		} => t(
+			"extension-app-join-voice",
+			&[
+				("channel", channel_id),
+				("ring", &flag(*ring)),
+				("muted", &flag(*muted)),
+				("deafened", &flag(*deafened)),
+			],
 		),
-		AppAction::SetCamera { enabled } => {
-			if *enabled {
-				"Enable your camera in the current call. Your video will be shared with call participants.".into()
-			} else {
-				"Disable your camera in the current call".into()
-			}
-		}
-		AppAction::OpenAttachmentPicker { channel_id } => {
-			format!("Open the system file picker to attach files in channel {channel_id}")
-		}
+		AppAction::SetCamera { enabled } => tr(if *enabled {
+			"extension-app-enable-camera"
+		} else {
+			"extension-app-disable-camera"
+		}),
+		AppAction::OpenAttachmentPicker { channel_id } => t(
+			"extension-app-open-attachment-picker",
+			&[("channel", channel_id)],
+		),
 		AppAction::SelectAudioDevices {
 			input_id,
 			output_id,
-		} => format!(
-			"Select local audio devices\nMicrophone: {}\nSpeakers: {}",
-			input_id.as_deref().unwrap_or("unchanged"),
-			output_id.as_deref().unwrap_or("unchanged")
-		),
-		AppAction::RefreshMediaDevices => "Refresh local microphones, speakers and cameras".into(),
-		AppAction::SelectCameraDevice { device_id } => format!(
-			"Select local camera: {}",
-			device_id.as_deref().unwrap_or("system default")
-		),
-		AppAction::OpenScreenSharePicker => {
-			"Open the native screen-share picker for the current call".into()
+		} => {
+			let unchanged = tr("extension-app-unchanged");
+			t(
+				"extension-app-select-audio-devices",
+				&[
+					("input", &input_id.as_deref().unwrap_or(&unchanged)),
+					("output", &output_id.as_deref().unwrap_or(&unchanged)),
+				],
+			)
 		}
-		AppAction::StopScreenShare => "Stop sharing your screen in the current call".into(),
+		AppAction::RefreshMediaDevices => tr("extension-app-refresh-media-devices"),
+		AppAction::SelectCameraDevice { device_id } => t(
+			"extension-app-select-camera",
+			&[(
+				"device",
+				&device_id
+					.as_deref()
+					.map_or_else(|| tr("extension-app-system-default"), str::to_owned),
+			)],
+		),
+		AppAction::OpenScreenSharePicker => tr("extension-app-open-screen-share-picker"),
+		AppAction::StopScreenShare => tr("extension-app-stop-screen-share"),
 		AppAction::SetChannelMute {
 			channel_id,
 			duration_seconds,
-		} => format!(
-			"Change mute for channel {channel_id} to {}",
-			duration_seconds.map_or_else(
-				|| "off".into(),
-				|seconds| if seconds == 0 {
-					"forever".into()
-				} else {
-					format!("{seconds} seconds")
-				}
-			)
+		} => match duration_seconds {
+			None => t("extension-app-channel-mute-off", &[("channel", channel_id)]),
+			Some(0) => t(
+				"extension-app-channel-mute-forever",
+				&[("channel", channel_id)],
+			),
+			Some(seconds) => t(
+				"extension-app-channel-mute-seconds",
+				&[("channel", channel_id), ("seconds", seconds)],
+			),
+		},
+		AppAction::SetChannelNotifications { channel_id, level } => t(
+			"extension-app-channel-notifications",
+			&[("level", level), ("channel", channel_id)],
 		),
-		AppAction::SetChannelNotifications { channel_id, level } => {
-			format!("Set notification level {level} for channel {channel_id}")
-		}
-		AppAction::SetGuildHideMuted { guild_id, hide } => format!(
-			"{} muted channels in server {guild_id}",
-			if *hide { "Hide" } else { "Show" }
+		AppAction::SetGuildHideMuted { guild_id, hide } => t(
+			if *hide {
+				"extension-app-hide-muted-channels"
+			} else {
+				"extension-app-show-muted-channels"
+			},
+			&[("server", guild_id)],
 		),
 		AppAction::SetServerNotifications {
 			guild_id,
@@ -346,64 +566,98 @@ fn app_action_description(action: &AppAction) -> String {
 		} => {
 			let mut changes = Vec::new();
 			if let Some(level) = level {
-				changes.push(
-					match level {
-						0 => "notify for all messages",
-						1 => "notify only for mentions",
-						2 => "notify for nothing",
-						_ => "use the server's default notifications",
-					}
-					.to_owned(),
-				);
+				changes.push(tr(match level {
+					0 => "extension-app-notify-all",
+					1 => "extension-app-notify-mentions",
+					2 => "extension-app-notify-nothing",
+					_ => "extension-app-notify-default",
+				}));
 			}
 			if let Some(muted) = muted {
-				changes.push(if *muted { "mute" } else { "unmute" }.to_owned());
+				changes.push(tr(if *muted {
+					"extension-app-mute"
+				} else {
+					"extension-app-unmute"
+				}));
 			}
-			for (value, name) in [
-				(suppress_everyone, "@everyone and @here"),
-				(suppress_roles, "role mentions"),
+			for (value, suppressed, allowed) in [
+				(
+					suppress_everyone,
+					"extension-app-suppress-everyone",
+					"extension-app-allow-everyone",
+				),
+				(
+					suppress_roles,
+					"extension-app-suppress-roles",
+					"extension-app-allow-roles",
+				),
 			] {
 				if let Some(suppress) = value {
-					changes.push(format!(
-						"{} {name}",
-						if *suppress { "suppress" } else { "allow" }
-					));
+					changes.push(tr(if *suppress { suppressed } else { allowed }));
 				}
 			}
-			format!("In server {guild_id}: {}", changes.join(", "))
+			t(
+				"extension-app-server-notifications",
+				&[("server", guild_id), ("changes", &changes.join(", "))],
+			)
 		}
 		AppAction::CreateChannel {
 			guild_id,
 			name,
 			kind,
-		} => {
-			format!("Create {kind} channel in server {guild_id}:\n{name}")
-		}
-		AppAction::CreateCategory { guild_id, name } => {
-			format!("Create category in server {guild_id}:\n{name}")
-		}
-		AppAction::DuplicateChannel { channel_id, name } => {
-			format!("Duplicate channel {channel_id} as:\n{name}")
-		}
+		} => match kind.as_str() {
+			// The kinds the native handler accepts; anything else is rejected, so it is shown as sent.
+			"text" | "voice" | "forum" => t(
+				match kind.as_str() {
+					"text" => "extension-app-create-text-channel",
+					"voice" => "extension-app-create-voice-channel",
+					_ => "extension-app-create-forum-channel",
+				},
+				&[("server", guild_id), ("name", name)],
+			),
+			_ => t(
+				"extension-app-create-channel",
+				&[("kind", kind), ("server", guild_id), ("name", name)],
+			),
+		},
+		AppAction::CreateCategory { guild_id, name } => t(
+			"extension-app-create-category",
+			&[("server", guild_id), ("name", name)],
+		),
+		AppAction::DuplicateChannel { channel_id, name } => t(
+			"extension-app-duplicate-channel",
+			&[("channel", channel_id), ("name", name)],
+		),
 		AppAction::EditChannel {
 			channel_id, after, ..
-		} => {
-			format!(
-				"Edit channel {channel_id}:\nName: {}\nTopic: {}",
-				after.name, after.topic
-			)
-		}
+		} => t(
+			"extension-app-edit-channel",
+			&[
+				("channel", channel_id),
+				("name", &after.name),
+				("topic", &after.topic),
+			],
+		),
 		AppAction::DeleteChannel { channel_id } => {
-			format!("Permanently delete channel {channel_id}. This cannot be undone.")
+			t("extension-app-delete-channel", &[("channel", channel_id)])
 		}
 		AppAction::MoveChannel {
 			channel_id,
 			parent_id,
 			position,
 			..
-		} => format!(
-			"Move channel {channel_id} to parent {} at position {position}",
-			parent_id.as_deref().unwrap_or("none")
+		} => t(
+			"extension-app-move-channel",
+			&[
+				("channel", channel_id),
+				(
+					"parent",
+					&parent_id
+						.as_deref()
+						.map_or_else(|| tr("extension-app-none"), str::to_owned),
+				),
+				("position", position),
+			],
 		),
 		AppAction::CreateServerInvite {
 			guild_id,
@@ -411,87 +665,141 @@ fn app_action_description(action: &AppAction) -> String {
 			max_age,
 			max_uses,
 			temporary,
-		} => format!(
-			"Create invite for server {guild_id}\nChannel: {}\nExpires after: {max_age} seconds\nMaximum uses: {max_uses}\nTemporary membership: {temporary}",
-			channel_id.as_deref().unwrap_or("automatic")
+		} => t(
+			"extension-app-create-server-invite",
+			&[
+				("server", guild_id),
+				(
+					"channel",
+					&channel_id
+						.as_deref()
+						.map_or_else(|| tr("extension-app-automatic"), str::to_owned),
+				),
+				("seconds", max_age),
+				("uses", max_uses),
+				("temporary", &flag(*temporary)),
+			],
 		),
 		AppAction::LeaveServer { guild_id } => {
-			format!("Leave server {guild_id}. This removes it from your account.")
+			t("extension-app-leave-server", &[("server", guild_id)])
 		}
-		AppAction::UpdateServerSettings { guild_id, .. } => {
-			format!("Change settings for server {guild_id}")
-		}
-		AppAction::CreateRole { guild_id, role } => format!(
-			"Create role in server {guild_id}: {}",
-			role.name.as_deref().unwrap_or("new role")
+		AppAction::UpdateServerSettings { guild_id, .. } => t(
+			"extension-app-update-server-settings",
+			&[("server", guild_id)],
+		),
+		AppAction::CreateRole { guild_id, role } => t(
+			"extension-app-create-role",
+			&[
+				("server", guild_id),
+				(
+					"name",
+					&role
+						.name
+						.as_deref()
+						.map_or_else(|| tr("extension-app-new-role"), str::to_owned),
+				),
+			],
 		),
 		AppAction::EditRole {
 			guild_id, role_id, ..
-		} => {
-			format!("Edit role {role_id} in server {guild_id}")
-		}
-		AppAction::DeleteRole { guild_id, role_id } => format!(
-			"Permanently delete role {role_id} from server {guild_id}. This cannot be undone."
+		} => t(
+			"extension-app-edit-role",
+			&[("role", role_id), ("server", guild_id)],
+		),
+		AppAction::DeleteRole { guild_id, role_id } => t(
+			"extension-app-delete-role",
+			&[("role", role_id), ("server", guild_id)],
 		),
 		AppAction::MoveRole {
 			guild_id,
 			role_id,
 			position,
-		} => {
-			format!("Move role {role_id} in server {guild_id} to position {position}")
-		}
+		} => t(
+			"extension-app-move-role",
+			&[
+				("role", role_id),
+				("server", guild_id),
+				("position", position),
+			],
+		),
 		AppAction::SetMemberRole {
 			guild_id,
 			user_id,
 			role_id,
 			assigned,
-		} => format!(
-			"{} role {role_id} {} member {user_id} in server {guild_id}",
-			if *assigned { "Assign" } else { "Remove" },
-			if *assigned { "to" } else { "from" }
+		} => t(
+			if *assigned {
+				"extension-app-assign-member-role"
+			} else {
+				"extension-app-remove-member-role"
+			},
+			&[("role", role_id), ("user", user_id), ("server", guild_id)],
 		),
 		AppAction::SetMemberNickname {
 			guild_id,
 			user_id,
 			nickname,
-		} => {
-			format!("Set member {user_id}'s nickname in server {guild_id}:\n{nickname}")
-		}
-		AppAction::KickMember { guild_id, user_id } => format!(
-			"Kick member {user_id} from server {guild_id}. They will lose access immediately."
+		} => t(
+			"extension-app-set-member-nickname",
+			&[
+				("user", user_id),
+				("server", guild_id),
+				("nickname", nickname),
+			],
+		),
+		AppAction::KickMember { guild_id, user_id } => t(
+			"extension-app-kick-member",
+			&[("user", user_id), ("server", guild_id)],
 		),
 		AppAction::PruneMembers {
 			guild_id,
 			days,
 			execute,
-		} => format!(
-			"{} members inactive for {days} days in server {guild_id}",
-			if *execute { "Prune" } else { "Preview pruning" }
+		} => t(
+			if *execute {
+				"extension-app-prune-members"
+			} else {
+				"extension-app-preview-prune-members"
+			},
+			&[("days", days), ("server", guild_id)],
 		),
-		AppAction::SetMemberListVisible { guild_id, enabled } => format!(
-			"{} the member list in server {guild_id}",
-			if *enabled { "Show" } else { "Hide" }
+		AppAction::SetMemberListVisible { guild_id, enabled } => t(
+			if *enabled {
+				"extension-app-show-member-list"
+			} else {
+				"extension-app-hide-member-list"
+			},
+			&[("server", guild_id)],
 		),
 		AppAction::RenameServerEmoji {
 			guild_id,
 			emoji_id,
 			name,
-		} => {
-			format!("Rename emoji {emoji_id} in server {guild_id} to {name}")
-		}
-		AppAction::DeleteServerEmoji { guild_id, emoji_id } => format!(
-			"Permanently delete emoji {emoji_id} from server {guild_id}. This cannot be undone."
+		} => t(
+			"extension-app-rename-emoji",
+			&[("emoji", emoji_id), ("server", guild_id), ("name", name)],
+		),
+		AppAction::DeleteServerEmoji { guild_id, emoji_id } => t(
+			"extension-app-delete-emoji",
+			&[("emoji", emoji_id), ("server", guild_id)],
 		),
 		AppAction::LeaveGroup { channel_id } => {
-			format!("Leave group conversation {channel_id}")
+			t("extension-app-leave-group", &[("channel", channel_id)])
 		}
-		AppAction::RenameGroup { channel_id, name } => {
-			format!("Rename group conversation {channel_id}:\n{name}")
+		AppAction::RenameGroup { channel_id, name } => t(
+			"extension-app-rename-group",
+			&[("channel", channel_id), ("name", name)],
+		),
+		AppAction::CloseDm { channel_id } => {
+			t("extension-app-close-dm", &[("channel", channel_id)])
 		}
-		AppAction::CloseDm { channel_id } => format!("Close direct conversation {channel_id}"),
-		AppAction::SetConversationMuted { channel_id, muted } => format!(
-			"{} conversation {channel_id}",
-			if *muted { "Mute" } else { "Unmute" }
+		AppAction::SetConversationMuted { channel_id, muted } => t(
+			if *muted {
+				"extension-app-mute-conversation"
+			} else {
+				"extension-app-unmute-conversation"
+			},
+			&[("channel", channel_id)],
 		),
 	}
 }
@@ -501,133 +809,155 @@ pub(crate) fn effect_description(effect: &HostEffect) -> String {
 		HostEffect::AppAction { action } | HostEffect::TrackedAppAction { action, .. } => {
 			app_action_description(action)
 		}
-		HostEffect::Navigate { channel_id } => format!("Open channel {channel_id}"),
-		HostEffect::Home => "Open Friends / Home".into(),
-		HostEffect::OpenView { view } => format!("Open {}", view_label(*view)),
-		HostEffect::OpenProfile { user_id } => format!("Open profile for user {user_id}"),
+		HostEffect::Navigate { channel_id } => {
+			t("extension-app-navigate", &[("channel", channel_id)])
+		}
+		HostEffect::Home => tr("extension-app-home"),
+		HostEffect::OpenView { view } => tr(view_label(*view)),
+		HostEffect::OpenProfile { user_id } => {
+			t("extension-app-open-profile", &[("user", user_id)])
+		}
 		HostEffect::JumpToMessage {
 			channel_id,
 			message_id,
-		} => {
-			format!("Open message {message_id} in channel {channel_id}")
-		}
-		HostEffect::Search { query } => format!("Search this conversation for:\n{query}"),
-		HostEffect::Notice { text } => format!("Show this local notice:\n{text}"),
-		HostEffect::CopyText { text } => format!("Replace clipboard text with:\n{text}"),
-		HostEffect::SetVoice { muted, deafened } => format!(
-			"Set the current call to {} and {}",
-			if *muted { "muted" } else { "unmuted" },
-			if *deafened { "deafened" } else { "undeafened" },
+		} => t(
+			"extension-app-jump-to-message",
+			&[("message", message_id), ("channel", channel_id)],
 		),
-		HostEffect::LeaveVoice => "Leave the current voice call".into(),
+		HostEffect::Search { query } => t("extension-app-search", &[("query", query)]),
+		HostEffect::Notice { text } => t("extension-app-notice", &[("text", text)]),
+		HostEffect::CopyText { text } => t("extension-app-copy-text", &[("text", text)]),
+		HostEffect::SetVoice { muted, deafened } => t(
+			"extension-app-set-voice",
+			&[
+				(
+					"muted",
+					&tr(if *muted {
+						"extension-app-muted-state"
+					} else {
+						"extension-app-unmuted-state"
+					}),
+				),
+				(
+					"deafened",
+					&tr(if *deafened {
+						"extension-app-deafened-state"
+					} else {
+						"extension-app-undeafened-state"
+					}),
+				),
+			],
+		),
+		HostEffect::LeaveVoice => tr("extension-app-leave-voice"),
 		HostEffect::SetLocalSettings { settings } => {
-			let mut lines = vec!["Change local reading settings:".into()];
+			let mut lines = vec![tr("extension-app-change-local-settings")];
 			if let Some(value) = settings.zoom_percent {
-				lines.push(format!("Zoom: {value}%"));
+				lines.push(format!("{}: {value}%", tr("extension-app-zoom")));
 			}
 			if let Some(value) = settings.sidebar_width {
-				lines.push(format!("Sidebar width: {value}"));
+				lines.push(format!("{}: {value}", tr("extension-app-sidebar-width")));
 			}
 			for (label, value) in [
-				("Show members", settings.show_members),
-				("Animate GIFs", settings.animate_gifs),
-				("Smooth scrolling", settings.smooth_scrolling),
-				("Hide media links", settings.hide_media_links),
+				("extension-app-show-members", settings.show_members),
+				("extension-app-animate-gifs", settings.animate_gifs),
+				("extension-app-smooth-scrolling", settings.smooth_scrolling),
+				("extension-app-hide-media-links", settings.hide_media_links),
 			] {
-				if let Some(value) = value {
-					lines.push(format!("{label}: {}", if value { "on" } else { "off" }));
-				}
+				setting(&mut lines, label, value.map(on_off));
 			}
 			if let Some(value) = settings.scroll_speed_percent {
-				lines.push(format!("Scroll speed: {value}%"));
+				lines.push(format!("{}: {value}%", tr("extension-app-scroll-speed")));
 			}
 			lines.join("\n")
 		}
 		HostEffect::SetNotificationSettings { settings } => {
-			let mut lines = vec!["Change local notification settings:".into()];
+			let mut lines = vec![tr("extension-app-change-notification-settings")];
 			if let Some(value) = settings.volume {
-				lines.push(format!("Sound volume: {value}%"));
+				lines.push(format!("{}: {value}%", tr("extension-app-sound-volume")));
 			}
 			for (label, value) in [
-				("New message sound", settings.new_message),
-				("Current channel sound", settings.current_channel),
-				("Incoming ring", settings.incoming_ring),
-				("Outgoing ring", settings.outgoing_ring),
-				("Disable sounds", settings.disable_sounds),
-				("Unread badge", settings.unread_badge),
-				("Mute sound", settings.mute),
-				("Unmute sound", settings.unmute),
-				("Deafen sound", settings.deafen),
-				("Undeafen sound", settings.undeafen),
-				("Camera on sound", settings.camera_on),
-				("Screen share sound", settings.screen_share_on),
-				("User join sound", settings.user_join),
-				("User leave sound", settings.user_leave),
+				("extension-app-sound-new-message", settings.new_message),
+				(
+					"extension-app-sound-current-channel",
+					settings.current_channel,
+				),
+				("extension-app-sound-incoming-ring", settings.incoming_ring),
+				("extension-app-sound-outgoing-ring", settings.outgoing_ring),
+				("extension-app-sound-disable", settings.disable_sounds),
+				("extension-app-sound-unread-badge", settings.unread_badge),
+				("extension-app-sound-mute", settings.mute),
+				("extension-app-sound-unmute", settings.unmute),
+				("extension-app-sound-deafen", settings.deafen),
+				("extension-app-sound-undeafen", settings.undeafen),
+				("extension-app-sound-camera-on", settings.camera_on),
+				("extension-app-sound-screen-share", settings.screen_share_on),
+				("extension-app-sound-user-join", settings.user_join),
+				("extension-app-sound-user-leave", settings.user_leave),
 			] {
-				if let Some(value) = value {
-					lines.push(format!("{label}: {}", if value { "on" } else { "off" }));
-				}
+				setting(&mut lines, label, value.map(on_off));
 			}
 			lines.join("\n")
 		}
 	}
 }
 
+/// The catalog key for the button that applies a proposal.
 pub(crate) fn effect_button(effect: &HostEffect) -> &'static str {
 	match effect {
 		HostEffect::AppAction {
 			action: AppAction::DeleteMessage { .. },
-		} => "Apply: Delete message",
+		} => "extension-app-apply-delete-message",
 		HostEffect::AppAction {
 			action: AppAction::SendMessage { .. },
-		} => "Apply: Send message",
+		} => "extension-app-apply-send-message",
 		HostEffect::AppAction {
 			action: AppAction::JoinVoice { .. },
-		} => "Apply: Join call",
+		} => "extension-app-apply-join-call",
 		HostEffect::AppAction {
 			action: AppAction::SetCamera { enabled: true },
-		} => "Apply: Enable camera",
+		} => "extension-app-apply-enable-camera",
 		HostEffect::AppAction {
 			action: AppAction::OpenExternalLink { .. },
 		}
 		| HostEffect::TrackedAppAction {
 			action: AppAction::OpenExternalLink { .. },
 			..
-		} => "Apply: Open external link",
+		} => "extension-app-apply-open-external-link",
 		HostEffect::AppAction { .. } | HostEffect::TrackedAppAction { .. } => {
-			"Apply: Confirm action"
+			"extension-app-apply-confirm-action"
 		}
-		HostEffect::CopyText { .. } => "Apply: Copy text",
-		HostEffect::Notice { .. } => "Apply: Show notice",
-		HostEffect::SetVoice { .. } => "Apply: Change call audio",
-		HostEffect::LeaveVoice => "Apply: Leave call",
-		HostEffect::SetLocalSettings { .. } => "Apply: Change settings",
-		HostEffect::SetNotificationSettings { .. } => "Apply: Change notifications",
-		HostEffect::Search { .. } => "Apply: Search",
-		_ => "Apply: Open view",
+		HostEffect::CopyText { .. } => "extension-app-apply-copy-text",
+		HostEffect::Notice { .. } => "extension-app-apply-show-notice",
+		HostEffect::SetVoice { .. } => "extension-app-apply-change-call-audio",
+		HostEffect::LeaveVoice => "extension-app-apply-leave-call",
+		HostEffect::SetLocalSettings { .. } => "extension-app-apply-change-settings",
+		HostEffect::SetNotificationSettings { .. } => "extension-app-apply-change-notifications",
+		HostEffect::Search { .. } => "extension-app-apply-search",
+		_ => "extension-app-apply-open-view",
 	}
 }
 
+/// The whole "Open …" sentence per view, so catalogs can inflect the view name.
 fn view_label(view: AppView) -> &'static str {
 	match view {
-		AppView::Friends => "Friends / Home",
-		AppView::Search => "conversation search",
-		AppView::Pins => "pinned messages",
-		AppView::Members => "conversation members",
-		AppView::Threads => "threads",
-		AppView::Settings => "general settings",
-		AppView::Account => "account settings",
-		AppView::ProfileSettings => "profile settings",
-		AppView::Appearance => "appearance settings",
-		AppView::MessagingPermissions => "messaging permission settings",
-		AppView::Notifications => "notification settings",
-		AppView::Activity => "activity settings",
-		AppView::Extensions => "extensions settings",
-		AppView::Themes => "theme settings",
-		AppView::VoiceSettings => "voice settings",
-		AppView::Keybinds => "keyboard shortcut settings",
-		AppView::Storage => "data and privacy settings",
-		AppView::Updates => "update settings",
+		AppView::Friends => "extension-app-open-view-friends",
+		AppView::Search => "extension-app-open-view-search",
+		AppView::Pins => "extension-app-open-view-pins",
+		AppView::Members => "extension-app-open-view-members",
+		AppView::Threads => "extension-app-open-view-threads",
+		AppView::Settings => "extension-app-open-view-settings",
+		AppView::Account => "extension-app-open-view-account",
+		AppView::ProfileSettings => "extension-app-open-view-profile-settings",
+		AppView::Appearance => "extension-app-open-view-appearance",
+		AppView::MessagingPermissions => "extension-app-open-view-messaging-permissions",
+		AppView::Notifications => "extension-app-open-view-notifications",
+		AppView::Activity => "extension-app-open-view-activity",
+		AppView::Extensions => "extension-app-open-view-extensions",
+		AppView::Themes => "extension-app-open-view-themes",
+		AppView::VoiceSettings => "extension-app-open-view-voice-settings",
+		AppView::Keybinds => "extension-app-open-view-keybinds",
+		AppView::Storage => "extension-app-open-view-storage",
+		AppView::Updates => "extension-app-open-view-updates",
 	}
 }
 
@@ -641,7 +971,7 @@ fn active_channel(state: &State) -> Result<Id, &'static str> {
 					.channel(*channel)
 					.is_some_and(|channel| channel.supports_text())
 		})
-		.ok_or("This conversation is no longer accessible")
+		.ok_or("extension-error-this-conversation-is-no-longer-accessible")
 }
 
 impl MessagingUi {
@@ -697,7 +1027,7 @@ impl MessagingUi {
 						.contains(&extensions::Capability::BackgroundEffects)
 			}) && matches!(&effect.effect, HostEffect::AppAction { action } if action.runs_in_background());
 			let result = if !granted {
-				Err("Background changes are not granted for this action".into())
+				Err("extension-error-background-changes-are-not-granted-for-this-action".into())
 			} else if matches!(&effect.effect, HostEffect::AppAction { action }
 				if crate::extension_admin_actions::background_change_is_unchanged(state, action))
 			{
@@ -708,7 +1038,13 @@ impl MessagingUi {
 			if let Err(error) = result {
 				self.extensions.notify(
 					crate::design::Level::Warning,
-					format!("A background change from {plugin} was not applied: {error}"),
+					crate::i18n::translate_args(
+						"extension-app-background-change-failed",
+						&[
+							("plugin", &plugin),
+							("error", &crate::i18n::translate_if_key(&error)),
+						],
+					),
 				);
 			}
 		}
@@ -735,7 +1071,7 @@ impl MessagingUi {
 					.find(|entry| {
 						entry.manifest.id == plugin && entry.enabled && !entry.cleanup_pending
 					})
-					.ok_or("The extension is no longer enabled")?;
+					.ok_or("extension-error-the-extension-is-no-longer-enabled")?;
 				HostEffect::TrackedAppAction {
 					request_id: request_id.clone(),
 					action: action.clone(),
@@ -807,12 +1143,14 @@ impl MessagingUi {
 			|| state.user.is_none()
 			|| !(state.demo || state.auth == client_core::auth::AuthState::Authenticated)
 		{
-			return Err("The account or conversation changed; run the extension again.".into());
+			return Err(
+				"extension-error-the-account-or-conversation-changed-run-the-extension".into(),
+			);
 		}
 		if confirmed.context.channel.is_some_and(|channel| {
 			!state.can_view(channel) || state.freshness == model::Freshness::Unavailable
 		}) {
-			return Err("This conversation is no longer accessible".into());
+			return Err("extension-error-this-conversation-is-no-longer-accessible".into());
 		}
 		let entry = self
 			.extensions
@@ -821,7 +1159,7 @@ impl MessagingUi {
 			.find(|entry| {
 				entry.manifest.id == confirmed.plugin && entry.enabled && !entry.cleanup_pending
 			})
-			.ok_or("The extension is no longer enabled")?;
+			.ok_or("extension-error-the-extension-is-no-longer-enabled")?;
 		confirmed
 			.effect
 			.validate(&entry.manifest)
@@ -850,7 +1188,9 @@ impl MessagingUi {
 					_ => false,
 				};
 				if watch_changed {
-					return Err("The watched stream changed; run the extension again.".into());
+					return Err(
+						"extension-error-the-watched-stream-changed-run-the-extension-again".into(),
+					);
 				}
 				if matches!(
 					action,
@@ -875,25 +1215,31 @@ impl MessagingUi {
 							.as_ref()
 							.map(|call| (call.channel, call.request));
 						if current != confirmed.context.voice_request {
-							return Err("The call changed; run the extension again.".into());
+							return Err(
+								"extension-error-the-call-changed-run-the-extension-again".into()
+							);
 						}
 						let channel = Id(channel_id
 							.parse()
-							.map_err(|_| "Invalid channel identifier")?);
+							.map_err(|_| "extension-error-invalid-channel-identifier")?);
 						self.request_call_with_audio(
 							state, channel, ring, muted, deafened, commands,
 						)?;
 					}
 					AppAction::SetCamera { enabled } => {
 						if enabled && !self.voice_camera_available {
-							return Err("Camera capture is unavailable".into());
+							return Err("extension-error-camera-capture-is-unavailable".into());
 						}
-						let call = state.voice.active.as_ref().ok_or("No active call")?;
+						let call = state
+							.voice
+							.active
+							.as_ref()
+							.ok_or("extension-error-no-active-call")?;
 						if call.camera != enabled {
 							commands.push(
 								state
 									.set_call_camera(enabled)
-									.ok_or("Camera controls are unavailable")?,
+									.ok_or("extension-error-camera-controls-are-unavailable")?,
 							);
 						}
 					}
@@ -902,7 +1248,7 @@ impl MessagingUi {
 						// native external-link confirmation instead of opening it here.
 						self.timeline.browser_opening = Some(
 							crate::markdown::external_url(&url)
-								.ok_or("The external URL is invalid")?,
+								.ok_or("extension-error-the-external-url-is-invalid")?,
 						);
 					}
 					action => self.apply_extension_app_action(state, action, commands)?,
@@ -922,7 +1268,7 @@ impl MessagingUi {
 				view: AppView::Friends,
 			} => {
 				if !self.server_settings.navigate_away(state) {
-					return Err("Finish editing server settings first".into());
+					return Err("extension-error-finish-editing-server-settings-first".into());
 				}
 				self.guild = None;
 				state.open_home();
@@ -932,7 +1278,9 @@ impl MessagingUi {
 				AppView::Search => {
 					let channel = active_channel(state)?;
 					if !state.can_search() {
-						return Err("Search is unavailable while disconnected".into());
+						return Err(
+							"extension-error-search-is-unavailable-while-disconnected".into()
+						);
 					}
 					let query = state
 						.search
@@ -945,7 +1293,7 @@ impl MessagingUi {
 					let channel = active_channel(state)?;
 					let command = state
 						.request_pins()
-						.ok_or("Pinned messages are unavailable")?;
+						.ok_or("extension-error-pinned-messages-are-unavailable")?;
 					self.search.open_extension(channel, true, None);
 					commands.push(command);
 				}
@@ -957,10 +1305,12 @@ impl MessagingUi {
 					commands.extend(state.request_members());
 				}
 				AppView::Threads => {
-					let channel = state.selected.ok_or("Choose a conversation first")?;
+					let channel = state
+						.selected
+						.ok_or("extension-error-choose-a-conversation-first")?;
 					let command = state
 						.request_archives(channel, model::archives::Kind::Public, None)
-						.ok_or("Threads are unavailable in this conversation")?;
+						.ok_or("extension-error-threads-are-unavailable-in-this-conversation")?;
 					commands.push(command);
 					self.guild = state.channel(channel).and_then(|channel| channel.guild);
 					self.archives.focus = true;
@@ -971,7 +1321,9 @@ impl MessagingUi {
 				}
 			},
 			HostEffect::OpenProfile { user_id } => {
-				let id = Id(user_id.parse().map_err(|_| "Invalid user identifier")?);
+				let id = Id(user_id
+					.parse()
+					.map_err(|_| "extension-error-invalid-user-identifier")?);
 				let user = state
 					.user
 					.as_ref()
@@ -985,14 +1337,14 @@ impl MessagingUi {
 								.find(|user| user.id == id)
 						})
 					})
-					.ok_or("This user is not available in the current session")?;
+					.ok_or("extension-error-this-user-is-not-available-in-the-current")?;
 				self.profile.navigate(user);
 			}
 			HostEffect::Search { query } => {
 				let channel = active_channel(state)?;
 				let command = state
 					.request_search(query.clone(), None)
-					.ok_or("This search is unavailable or invalid")?;
+					.ok_or("extension-error-this-search-is-unavailable-or-invalid")?;
 				self.search.open_extension(channel, false, Some(query));
 				commands.push(command);
 			}
@@ -1007,11 +1359,11 @@ impl MessagingUi {
 					&& !state.demo
 					&& !state.can_speak(state.voice.active.as_ref().unwrap().channel)
 				{
-					return Err("Speaking is unavailable in this call".into());
+					return Err("extension-error-speaking-is-unavailable-in-this-call".into());
 				}
 				let command = state
 					.set_call_mute(muted, deafened)
-					.ok_or("Call controls are unavailable")?;
+					.ok_or("extension-error-call-controls-are-unavailable")?;
 				if let Some(call) = &state.voice.active {
 					self.voice_muted = call.muted;
 					self.voice_deafened = call.deafened;
@@ -1067,18 +1419,20 @@ impl MessagingUi {
 		message: Option<&str>,
 		commands: &mut Vec<Command>,
 	) -> Result<(), String> {
-		let channel = Id(channel.parse().map_err(|_| "Invalid channel identifier")?);
+		let channel = Id(channel
+			.parse()
+			.map_err(|_| "extension-error-invalid-channel-identifier")?);
 		let guild = state
 			.channel(channel)
 			.filter(|_| state.can_read_history(channel))
-			.ok_or("This channel is not readable in the current session")?
+			.ok_or("extension-error-this-channel-is-not-readable-in-the-current")?
 			.guild;
 		let message = message
 			.map(|value| value.parse().map(Id))
 			.transpose()
-			.map_err(|_| "Invalid message identifier")?;
+			.map_err(|_| "extension-error-invalid-message-identifier")?;
 		if !self.server_settings.navigate_away(state) {
-			return Err("Finish editing server settings first".into());
+			return Err("extension-error-finish-editing-server-settings-first".into());
 		}
 		commands.extend(state.open_chat_link(guild, channel, message)?);
 		self.guild = guild;
@@ -1098,10 +1452,7 @@ impl MessagingUi {
 				.as_ref()
 				.is_some_and(|call| Some((call.channel, call.request)) == request)
 		{
-			return Err(
-				"The voice call changed or its controls are unavailable; run the extension again."
-					.into(),
-			);
+			return Err("extension-error-the-voice-call-changed-or-its-controls-are".into());
 		}
 		Ok(())
 	}
@@ -1112,6 +1463,28 @@ mod tests {
 	use super::*;
 	use crate::ExtensionEntry;
 	use extensions::{Capability, ExtensionKind, Invocation, LocalSettingsPatch, Manifest, Output};
+
+	#[test]
+	fn proposals_name_native_setting_values_instead_of_wire_values() {
+		crate::i18n::set_current(crate::i18n::Language::Russian);
+		let text = app_action_description(&AppAction::SetAudioSettings {
+			settings: extensions::AudioSettingsPatch {
+				input_profile: Some("voice_isolation".into()),
+				suppression: Some("off".into()),
+				..Default::default()
+			},
+		});
+		let page = app_action_description(&AppAction::OpenServerAdmin {
+			guild_id: "1".into(),
+			page: extensions::ServerAdminPage::AuditLog,
+		});
+		crate::i18n::set_current(crate::i18n::Language::English);
+		assert!(
+			!text.contains("voice_isolation") && !text.contains(": off"),
+			"{text}"
+		);
+		assert!(!page.contains("AuditLog"), "{page}");
+	}
 
 	fn view(capability: Capability) -> MessagingUi {
 		let mut view = MessagingUi::default();
@@ -1276,7 +1649,7 @@ mod tests {
 			url: "https://example.org:443/path?q=1".into(),
 		};
 		assert_eq!(
-			app_action_description(&action),
+			app_action_description(&action).replace(['\u{2068}', '\u{2069}'], ""),
 			"Open this external URL in the browser:\nhttps://example.org/path?q=1"
 		);
 		let effect = proposal(
@@ -1285,7 +1658,10 @@ mod tests {
 				action: action.clone(),
 			},
 		);
-		assert_eq!(effect_button(&effect.effect), "Apply: Open external link");
+		assert_eq!(
+			crate::i18n::translate(effect_button(&effect.effect)),
+			"Apply: Open external link"
+		);
 		let mut effect = Some(effect);
 		let mut commands = Vec::new();
 		let output = ctx.run_ui(
@@ -1806,6 +2182,7 @@ mod tests {
 				.take_notices()
 				.back()
 				.is_some_and(|(_, text)| text
+					.replace(['\u{2068}', '\u{2069}'], "")
 					.starts_with("A background change from synthetic.app was not applied"))
 		);
 		let context = ExtensionContext::capture(&state, false);

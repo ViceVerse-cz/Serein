@@ -674,7 +674,9 @@ impl MessagingUi {
 								if open { 0 } else { count },
 								colors.base,
 							);
-							let name = folder.name.as_deref().unwrap_or("Server folder");
+							let name = folder.name.clone().unwrap_or_else(|| {
+								crate::i18n::translate("guild-folders-server-folder")
+							});
 							response.widget_info(|| {
 								egui::WidgetInfo::labeled(
 									egui::Role::Button,
@@ -1252,7 +1254,10 @@ mod tests {
 			} else {
 				"guild-folders-mentions-below"
 			});
-			let server_name = format!("Server {}", state.guild(destination).unwrap().name);
+			let server_name = crate::i18n::translate_args(
+				"avatars-server-label",
+				&[("name", &state.guild(destination).unwrap().name)],
+			);
 			let mut time = 0.0;
 			let mut frame = |events, initialize| {
 				let mut viewport = egui::Rect::NOTHING;

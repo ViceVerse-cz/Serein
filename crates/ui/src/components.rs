@@ -626,9 +626,12 @@ fn component_label(c: &Component) -> String {
 		.filter(|emoji| emoji.id.is_none())
 		.and_then(|emoji| emoji.name.as_deref())
 		.unwrap_or_default();
-	let label = c.label.as_deref().unwrap_or("Button");
+	let label = c
+		.label
+		.clone()
+		.unwrap_or_else(|| crate::i18n::translate("components-button-fallback"));
 	if emoji.is_empty() {
-		label.to_owned()
+		label
 	} else {
 		format!("{emoji} {label}")
 	}

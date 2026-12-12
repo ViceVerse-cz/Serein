@@ -8295,52 +8295,51 @@ impl eframe::App for Desktop {
 				.external_upload
 				.has_unsent()
 				.then(|| ui::i18n::translate("public-upload-leave"));
-			let mut notes: Vec<&str> = Vec::new();
-			if let Some(note) = public_upload_note.as_deref() {
-				notes.push(note);
-			}
-			if self.messaging.extensions.theme_editor_dirty() {
-				notes.push("Unsaved theme changes will be discarded.");
-			}
-			if self.forgetting {
-				notes.push("Wait for saved-login removal to finish.");
-			}
-			if self.extensions.cleanup_pending() {
-				notes.push("Removing extension data before closing.");
-			}
-			if self.cache_clears.pending() {
-				notes.push(
-					"Cached history cleanup is pending; closing now may leave deleted messages on disk.",
-				);
+			let mut notes: Vec<String> = public_upload_note.into_iter().collect();
+			for (pending, key) in [
+				(
+					self.messaging.extensions.theme_editor_dirty(),
+					"app-leave-note-theme-changes",
+				),
+				(self.forgetting, "app-leave-note-forgetting"),
+				(
+					self.extensions.cleanup_pending(),
+					"app-leave-note-extension-cleanup",
+				),
+				(self.cache_clears.pending(), "app-leave-note-cache-cleanup"),
+			] {
+				if pending {
+					notes.push(ui::i18n::translate(key));
+				}
 			}
 			if !self.fixture_only && self.app_settings.state.needs_attention() {
-				notes.push(self.app_settings.state.status());
+				notes.push(self.app_settings.state.status().to_owned());
 			}
 			if !self.fixture_only && self.reading.needs_attention() {
-				notes.push(self.reading.status());
+				notes.push(self.reading.status().to_owned());
 			}
 			if !self.fixture_only && self.game_activity.needs_attention() {
-				notes.push(self.game_activity.status());
+				notes.push(self.game_activity.status().to_owned());
 			}
 			if !self.fixture_only && self.tray_setting.needs_attention() {
-				notes.push(self.tray_setting.status());
+				notes.push(self.tray_setting.status().to_owned());
 			}
 			let mut confirm = ui::dialog::Confirm::new(
 				"leave-session",
 				if !self.end_intent.forgets() {
-					"Leave this account?"
+					"app-leave-account-title"
 				} else {
-					"Leave this session?"
+					"app-leave-session-title"
 				},
 				if !self.end_intent.forgets() {
-					"Saved text drafts survive the switch; selected files must be reselected. This account stays in the switcher."
+					"app-leave-account-message"
 				} else {
-					"Saved text drafts survive exit; selected files must be reselected. Logging out removes local account data."
+					"app-leave-session-message"
 				},
 			)
 			.danger()
-			.confirm_label("Discard and Continue")
-			.cancel_label("Keep Working")
+			.confirm_label("app-leave-confirm")
+			.cancel_label("app-leave-cancel")
 			.enabled(!self.forgetting);
 			if !notes.is_empty() {
 				confirm = confirm.note(ui::dialog::Level::Warning, notes.join("\n"));

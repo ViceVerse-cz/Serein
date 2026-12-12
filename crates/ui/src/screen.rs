@@ -145,7 +145,7 @@ impl ScreenUi {
 			self.sources = if cfg!(target_os = "macos") {
 				vec![Source {
 					id: SourceId::SystemPicker,
-					name: "Choose with the macOS system picker".into(),
+					name: crate::i18n::translate("screen-macos-system-picker"),
 					width: 0,
 					height: 0,
 					refresh_hz: 0,
@@ -578,13 +578,15 @@ impl ScreenUi {
 			);
 			let kind = ui.painter().layout_no_wrap(
 				match source.id {
-					SourceId::Display(_) | SourceId::X11Desktop => "Screen".to_owned(),
-					SourceId::Window(_) => "Window".to_owned(),
+					SourceId::Display(_) | SourceId::X11Desktop => {
+						crate::i18n::translate("screen-source-kind-screen")
+					}
+					SourceId::Window(_) => crate::i18n::translate("screen-source-kind-window"),
 					SourceId::SystemPicker => {
 						crate::i18n::translate("screen-macos-system-picker-kind")
 					}
 					#[allow(unreachable_patterns)] // Portal may be absent outside Linux.
-					_ => "System permission dialog".to_owned(),
+					_ => crate::i18n::translate("screen-source-kind-system-dialog"),
 				},
 				egui::FontId::proportional(11.0),
 				colors.muted,

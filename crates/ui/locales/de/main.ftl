@@ -5418,6 +5418,963 @@ timeline-folded-messages-hide =
        *[other] Nachrichten ausblenden
     }
 
+voice-stream-preview = Stream-Vorschau
+voice-streaming-now = Jetzt live
+voice-preview-hidden-or-unavailable = Vorschau ausgeblendet oder nicht verfügbar
+voice-you-re-streaming = Sie streamen
+voice-watching = Zuschauen
+voice-watch-stream = Stream ansehen
+voice-already-streaming-here = Sie streamen bereits in diesem Kanal
+voice-already-watching-stream = Sie sehen diesen Stream bereits
+voice-join-before-watching = Treten Sie diesem Sprachkanal bei, bevor Sie zuschauen
+voice-stop-watching = Zuschauen beenden
+voice-stop-watching-before-another = Beenden Sie das Zuschauen, bevor Sie einen anderen Stream öffnen
+voice-watched-streams-audio = Audio für angesehene Streams
+voice-screen-share-you-are-watching = Bildschirmübertragung, die Sie ansehen
+voice-click-to-return-to-grid = Klicken Sie oder drücken Sie Escape, um zum Raster zurückzukehren
+voice-click-to-enlarge = Zum Vergrößern klicken
+voice-your-screen = Ihr Bildschirm
+voice-participant = Teilnehmer
+voice-stop-receiving-screen-share = Diese Bildschirmübertragung nicht mehr empfangen
+voice-user-screen = Bildschirm von { $name }
+voice-deafened-by-server = Vom Server taubgeschaltet
+voice-muted-by-server = Vom Server stummgeschaltet
+voice-speaking-unavailable-can-listen = Sprechen ist in diesem Kanal nicht möglich. Sie können weiterhin zuhören.
+voice-push-to-talk-required = Hier ist Push-to-Talk zum Sprechen erforderlich. Aktivieren Sie es in den Spracheinstellungen.
+voice-switch-call-selected-channel = den ausgewählten Kanal
+voice-switch-call-title = Anruf wechseln?
+voice-switch-call-message = Sie sind bereits in einem anderen Anruf. Diesen verlassen und { $name } beitreten?
+voice-switch-call-confirm = Anruf wechseln
+voice-switch-call-cancel = Im Anruf bleiben
+voice-answer-call = Anruf annehmen
+voice-start-voice-call = Sprachanruf starten
+voice-join-audio-hint = Audio beitreten. Ihr Mikrofon startet, sobald der Anruf gesichert ist.
+voice-join-to-listen-hint = Zum Zuhören beitreten. Sprechen ist in diesem Kanal nicht möglich.
+voice-stop-camera-preview = Vorschau beenden
+voice-preview-camera = Kameravorschau
+voice-profile-voice-isolation = Sprachisolierung
+voice-profile-voice-isolation-detail = Automatische Rauschunterdrückung, Echounterdrückung und automatische Verstärkung für Sprache.
+voice-profile-studio = Studio
+voice-profile-studio-detail = Offenes Mikrofon ohne Rauschunterdrückung, Echounterdrückung oder automatische Verstärkung.
+voice-profile-custom = Benutzerdefiniert
+voice-profile-custom-detail = Wählen Sie Rauschunterdrückung, Empfindlichkeit und Verarbeitung selbst.
+voice-strength-low = Niedrig
+voice-strength-moderate = Mittel
+voice-strength-high = Hoch
+voice-strength-very-high = Sehr hoch
+voice-turn-on-microphone = Mikrofon einschalten
+voice-turn-off-microphone = Mikrofon ausschalten
+voice-voice-settings = Spracheinstellungen
+voice-microphone-and-speaker-settings = Mikrofon- und Lautsprechereinstellungen
+voice-turn-off-camera = Kamera ausschalten
+voice-turn-on-camera = Kamera einschalten
+voice-stop-sharing-camera = Kamerafreigabe beenden
+voice-camera-off-in-preview = Die Kamera ist in der Offline-Vorschau aus
+voice-camera-unavailable-platform = Kameraaufnahme ist auf dieser Plattform nicht verfügbar
+voice-camera-requires-h264 = Die Kamera benötigt H264-Unterstützung durch den Sprachserver
+voice-camera-unavailable-permissions = Die Kamera ist mit den aktuellen Kanalberechtigungen nicht verfügbar
+voice-share-selected-camera = Ausgewählte Kamera in diesem Anruf teilen
+voice-choose-a-camera = Kamera auswählen
+voice-more-options = Weitere Optionen
+voice-more-call-options = Weitere Anrufoptionen
+voice-hide-participants = Teilnehmer ausblenden
+voice-show-participants = Teilnehmer anzeigen
+voice-hide-participants-detail = Teilnehmerleiste unter dem vergrößerten Video ausblenden
+voice-show-participants-detail = Andere Teilnehmer unter dem vergrößerten Video anzeigen
+voice-stop-sharing = Freigabe beenden
+voice-decline = Ablehnen
+voice-answer = Annehmen
+voice-stop-streaming = Streaming beenden
+voice-panel-preview = Sprachvorschau
+voice-panel-call-failed = Anruf fehlgeschlagen
+voice-panel-connected = Sprachverbindung hergestellt
+voice-panel-connecting = Verbinden…
+voice-switch-to-this-channel = Zu diesem Sprachkanal wechseln
+voice-stop-sharing-your-screen = Bildschirmübertragung beenden
+voice-share-a-screen-or-window = Bildschirm oder Fenster teilen
+voice-turn-off-noise-suppression = Rauschunterdrückung ausschalten
+voice-turn-on-noise-suppression = Rauschunterdrückung einschalten
+voice-noise-suppression-detail = Die Rauschunterdrückung reduziert Tastaturgeräusche, Atmen und Lüfter lokal.
+voice-noise-suppression-unavailable = Rauschunterdrückung ist in diesem Build oder dieser Vorschau nicht verfügbar.
+voice-fullscreen = Vollbild
+voice-view-screen-share-fullscreen = Diese Bildschirmübertragung im Vollbild ansehen
+voice-exit-fullscreen = Vollbild verlassen
+voice-exit-fullscreen-esc = Vollbild verlassen (Esc)
+search-filter-from = Von
+search-filter-from-help = Von einem der ausgewählten Nutzer gesendet
+search-filter-in = In
+search-filter-in-help = In einem der ausgewählten Kanäle gesendet
+search-filter-has = Enthält
+search-filter-has-help = Enthält einen der ausgewählten Datentypen
+search-filter-mentions = Erwähnt
+search-filter-mentions-help = Erwähnt einen der ausgewählten Nutzer
+search-filter-author-type = Autorentyp
+search-filter-author-type-help = Von einem der ausgewählten Autorentypen gesendet
+search-filter-pinned = Angeheftet
+search-filter-pinned-help = Ob die Nachricht angeheftet ist oder nicht
+keybinds-section-navigation = Navigation
+keybinds-section-navigation-help = Bewegen Sie sich durch Serein, ohne zur Maus zu greifen.
+keybinds-section-chat-help = Aktionen für die offene Unterhaltung.
+keybinds-section-messages = Nachrichten
+keybinds-section-messages-help = Eingabefeld-Kürzel sind nur aktiv, während Sie schreiben.
+keybinds-section-formatting = Textformatierung
+keybinds-section-formatting-help = Formatierung im Eingabefeld anwenden oder entfernen.
+keybinds-section-development = Entwicklung
+keybinds-section-development-help = Build- und Umgebungsinformationen für einen Fehlerbericht kopieren.
+keybinds-push-to-talk-release-delay = Push-to-Talk-Loslassverzögerung
+keybinds-push-to-talk-release-delay-help = Nach dem Loslassen kurz weiter senden, damit das Ende eines Wortes nicht abgeschnitten wird.
+keybinds-section-voice = Sprache
+keybinds-section-voice-help = Steuern Sie Ihr Mikrofon und eingehendes Audio während eines verbundenen Anrufs.
+keybinds-press-keys = Tasten drücken…
+channel-menu-create-text = Text
+channel-menu-create-text-detail = Nachrichten, Bilder und Dateien senden.
+channel-menu-create-voice = Sprache
+channel-menu-create-voice-detail = Gemeinsam abhängen und reden.
+channel-menu-create-announcement = Ankündigung
+channel-menu-create-announcement-detail = Neuigkeiten teilen. Erfordert einen Community-Server.
+channel-menu-create-forum-detail = Diskussionen in separaten Beiträgen organisieren.
+join-server-join-server-button = Server beitreten
+join-server-check-invite = Einladung prüfen
+join-server-create-title = Erstellen Sie Ihren Server
+join-server-create-subtitle = Ihr Server ist der Ort, an dem Sie Zeit mit Ihren Freunden verbringen. Erstellen Sie Ihren eigenen und legen Sie los.
+join-server-audience-title = Erzählen Sie uns mehr über Ihren Server
+join-server-audience-subtitle = Ist Ihr neuer Server für ein paar Freunde oder eine größere Community?
+join-server-customize-title = Passen Sie Ihren Server an
+join-server-customize-subtitle = Geben Sie Ihrem neuen Server einen Namen und ein Symbol. Sie können beides später ändern.
+join-server-skip-question = Diese Frage überspringen
+messaging-permissions-spam-filter-all = Allen Spam filtern
+messaging-permissions-spam-filter-non-friends = Nachrichten von Nicht-Freunden filtern
+messaging-permissions-recommended = Empfohlen
+messaging-permissions-spam-filter-none = Spam nicht filtern
+messaging-permissions-allow-server-dms = Direktnachrichten von anderen Servermitgliedern erlauben
+messaging-permissions-filter-requests = Nachrichten von Servermitgliedern filtern, die ich vielleicht nicht kenne
+messaging-permissions-filter-requests-detail = Verschiebt Nachrichten von Personen, die Sie vielleicht nicht kennen, in die Nachrichtenanfragen.
+messaging-permissions-friends-everyone = Jeder
+messaging-permissions-friends-of-friends = Freunde von Freunden
+messaging-permissions-friends-server-members = Servermitglieder
+messaging-permissions-friends-server-members-detail = Nur von Servern, auf denen Sie auch Direktnachrichten erlauben.
+messaging-permissions-personalized-requests = Personalisierte Nachrichten anzeigen
+messaging-permissions-personalized-requests-detail = Personalisierte Nachrichten bei eingehenden Freundschaftsanfragen anzeigen. Wenn Sie annehmen, erscheint die Nachricht weiterhin in Ihren Direktnachrichten.
+messaging-permissions-game-friend-dms = Freunden aus Spielen erlauben, Direktnachrichten und Einladungen zu senden
+messaging-permissions-game-friend-dms-detail = Erlaubt Freunden aus verknüpften Spielen, Ihnen Direktnachrichten zu senden und Sie zum Spielen einzuladen, auch wenn das Spiel nicht geöffnet ist.
+messaging-permissions-game-dms-all = Alle Direktnachrichten anzeigen
+messaging-permissions-game-dms-players = Nur Direktnachrichten von Personen anzeigen, die das Spiel auch spielen
+messaging-permissions-game-dms-none = Keine Direktnachrichten anzeigen
+server-invites-column-inviter = Einladender
+server-invites-column-code = Einladungscode
+server-invites-column-uses = Verwendungen
+server-invites-column-expires = Läuft ab
+server-invites-unknown-inviter = Unbekannter Einladender
+server-invites-expired = Abgelaufen
+server-invite-settings-title = Einstellungen für Einladungslinks
+server-invite-title = Freunde zu { $name } einladen
+server-invite-creating-link = Einladungslink wird erstellt…
+server-invite-create-link-to-share = Link zum Teilen erstellen
+server-invite-creating = Wird erstellt…
+server-invite-create-link = Link erstellen
+server-roles-role-icon = Rollensymbol
+server-roles-discard-title = Rollenänderungen verwerfen?
+server-roles-discard-message = Ihre nicht gespeicherten Änderungen an dieser Rolle gehen verloren.
+server-roles-delete-this-role = diese Rolle
+server-roles-delete-title = Rolle löschen?
+server-roles-delete-message = Mitglieder verlieren alle Berechtigungen, die { $name } gewährt. Dies kann nicht rückgängig gemacht werden.
+server-roles-role-style = Rollenstil
+server-roles-style-solid = Einfarbig
+server-roles-style-gradient = Verlauf
+server-roles-style-holographic = Holografisch
+server-roles-role-color = Rollenfarbe
+server-settings-discard-message = Ihre Änderungen an diesem Server gehen verloren.
+server-settings-wait-for-save = Warten Sie, bis das aktuelle Speichern abgeschlossen ist, bevor Sie schließen.
+server-integrations-remove-title = Integration entfernen?
+server-integrations-delete-webhook-title = Webhook löschen?
+server-integrations-remove-message = Wenn Sie { $name } entfernen, werden auch der zugehörige Bot und alle seine Webhooks von diesem Server entfernt.
+server-integrations-delete-webhook-message = { $name } stellt keine Nachrichten mehr zu. Ein gefolgter Kanal sendet ebenfalls keine Beiträge mehr an diesen Server.
+server-stickers-edit-title = Sticker bearbeiten
+server-stickers-edit-subtitle = Aktualisieren Sie Name, Beschreibung und zugehöriges Emoji des Stickers.
+server-stickers-delete-title = Sticker löschen?
+server-stickers-delete-message = Das Entfernen von { $name } kann nicht rückgängig gemacht werden.
+server-admin-rename-emoji-title = Emoji umbenennen
+server-admin-rename-emoji-subtitle = Namen bestehen aus Buchstaben, Ziffern und Unterstrichen.
+server-admin-delete-emoji-title = Emoji löschen?
+server-admin-delete-emoji-subtitle = Das Entfernen von :{ $name }: kann nicht rückgängig gemacht werden.
+server-admin-change-nickname-title = Spitznamen ändern
+server-admin-change-nickname-subtitle = Betrifft nur, wie dieses Mitglied auf diesem Server angezeigt wird.
+server-admin-kick-title = { $name } kicken?
+server-admin-kick-subtitle = Mit einer neuen Einladung kann diese Person wieder beitreten.
+server-admin-prune-title = Mitglieder bereinigen
+server-admin-prune-subtitle = Entfernt inaktive Mitglieder ohne zusätzliche Rollen.
+theme-editor-discard-title = Nicht gespeichertes Design verwerfen?
+theme-editor-discard-message = Ihre Änderungen wurden nicht gespeichert.
+theme-editor-region-top = Oben
+theme-editor-region-people = Personen
+theme-editor-region-header = Kopfzeile
+theme-editor-region-input = Eingabe
+theme-editor-color-accent-detail = Schaltflächen, Auswahl und Hervorhebungen
+theme-editor-color-text-detail = Nachrichten und normale Beschriftungen
+theme-editor-color-muted-detail = Zeitstempel und ergänzender Text
+theme-editor-color-sidebar-detail = Kanal-, Unterhaltungs- und Mitgliederlisten
+theme-editor-color-chat-detail = Hintergrund hinter Ihren Nachrichten
+theme-editor-axis-horizontal = Horizontal
+theme-editor-axis-vertical = Vertikal
+theme-editor-metric-body-text = Fließtext
+theme-editor-metric-headings = Überschriften
+theme-editor-metric-buttons = Schaltflächen
+theme-editor-metric-icons = Symbole
+theme-editor-metric-small-text = Kleiner Text
+theme-editor-metric-code = Code
+theme-editor-metric-control-height = Steuerelementhöhe
+theme-editor-metric-item-spacing = Elementabstand
+theme-editor-metric-button-padding = Schaltflächenabstand
+theme-editor-metric-control-corners = Ecken von Steuerelementen
+theme-editor-metric-window-corners = Fensterecken
+theme-editor-metric-menu-corners = Menüecken
+theme-editor-your-name = Ihr Name
+theme-editor-start-color = Startfarbe
+theme-editor-end-color = Endfarbe
+theme-editor-optional = Optional
+theme-editor-image-fit = Bildanpassung
+theme-editor-my-theme = Mein Design
+window-close = Schließen
+window-maximize = Maximieren
+window-restore = Wiederherstellen
+extensions-ui-create-theme = Design erstellen
+extensions-ui-import-package = Paket importieren…
+extensions-ui-default-description = Fügen Sie Ihren Unterhaltungen ein neues Werkzeug hinzu.
+extensions-ui-install-theme = Design installieren
+extensions-ui-use-theme = Design verwenden
+extensions-ui-edit-theme = Design bearbeiten
+extensions-ui-preview-not-loaded = Vorschau nicht geladen
+extensions-ui-preview-unavailable = Vorschau nicht verfügbar
+settings-account-managed-in-discord = In Discord verwaltet
+archives-kind-public = Öffentlich
+archives-kind-joined-private = Beigetretene private
+archives-kind-private = Privat
+typing-verb =
+    { $count ->
+        [one] {" "}tippt…
+       *[other] {" "}tippen…
+    }
+typing-someone = Jemand tippt…
+typing-people =
+    { $count ->
+        [one] { $count } Person tippt…
+       *[other] { $count } Personen tippen…
+    }
+typing-and = {" "}und{" "}
+typing-and-others =
+    { $count ->
+        [one] {" "}und { $count } weitere Person
+       *[other] {" "}und { $count } weitere Personen
+    }
+notifications-friend-requests =
+    { $count ->
+        [one] { $count } Freundschaftsanfrage
+       *[other] { $count } Freundschaftsanfragen
+    }
+notifications-message-requests =
+    { $count ->
+        [one] { $count } Nachrichtenanfrage
+       *[other] { $count } Nachrichtenanfragen
+    }
+embeds-open-video = Video öffnen…
+forum-settings-select-emoji = Emoji auswählen
+rich-presence-artwork-placeholder = Grafiken werden beim Anwenden aufgelöst. Diese Entwurfsvorschau verwendet Platzhalter.
+rich-presence-empty-title = Hier erscheint Ihre Aktivität
+rich-presence-empty-detail = Geben Sie eine Anwendungs-ID und einen Aktivitätsnamen ein und wählen Sie dann Vorschau.
+rich-presence-sharing-off = Aktivitätsfreigabe ist aus. Aktivieren Sie sie unter Einstellungen > Registrierte Spiele, um Ihre Präsenz zu veröffentlichen.
+rich-presence-offline-demo = Offline-Demo. Es wird nichts veröffentlicht.
+rich-presence-offline = Offline. Ihre gespeicherte Aktivität wartet auf eine Verbindung.
+rich-presence-enable-sharing = Aktivieren Sie die Aktivitätsfreigabe unter Einstellungen > Registrierte Spiele. „Unsichtbar“ verbirgt Ihre Aktivität.
+rich-presence-party = Gruppe: { $current } / { $max }
+rich-presence-timer-elapsed = Vergangene Zeit seit dem Start; das Anwenden von Änderungen behält den Timer bei.
+rich-presence-timer-local-day = Der Timer startet um Mitternacht Ortszeit.
+attachments-gallery-previous = Zurück (←)
+attachments-gallery-next = Weiter (→)
+search-jump = Springen
+pending-sending-message = Nachricht wird gesendet…
+slash-builtin-gif = Animierte GIFs suchen.
+slash-builtin-me = Text mit Betonung anzeigen.
+slash-builtin-msg = Einem Nutzer schreiben.
+slash-builtin-shrug = Ein Schulterzucken an Ihre Nachricht anhängen.
+slash-builtin-spoiler = Text in Spoiler-Markierungen einschließen.
+slash-builtin-sticker = Ihre Sticker durchsuchen.
+slash-builtin-tableflip = Einen Tischwurf an Ihre Nachricht anhängen.
+slash-builtin-unflip = Den Tisch wieder hinstellen.
+slash-commands-built-in = Integriert
+slash-commands-all-commands = Alle Befehle
+slash-commands-waiting-for-application = Warten auf die Anwendung…
+slash-commands-unavailable-arguments-kept = Dieser Befehl ist nicht verfügbar. Ihre Argumente bleiben erhalten.
+slash-commands-optional-detail = { $detail } · Optional
+slash-commands-no-commands-match = Keine passenden Befehle
+keybinds-already-bound = Bereits belegt durch { $action }.
+keybind-action-show-keyboard-shortcuts-list = Liste der Tastenkombinationen anzeigen
+keybind-action-switch-conversation = Unterhaltung wechseln
+keybind-action-search-current-conversation = Aktuelle Unterhaltung durchsuchen
+keybind-action-close-settings-or-dialog = Einstellungen oder Dialog schließen
+keybind-action-navigate-back = Zurück navigieren
+keybind-action-navigate-forward = Vorwärts navigieren
+keybind-action-previous-channel = Vorheriger Kanal
+keybind-action-next-channel = Nächster Kanal
+keybind-action-previous-unread-channel = Vorheriger ungelesener Kanal
+keybind-action-next-unread-channel = Nächster ungelesener Kanal
+keybind-action-previous-server = Vorheriger Server
+keybind-action-next-server = Nächster Server
+keybind-action-mark-channel-as-read = Kanal als gelesen markieren
+keybind-action-open-emoji-picker = Emoji-Auswahl öffnen
+keybind-action-open-gif-picker = GIF-Auswahl öffnen
+keybind-action-open-sticker-picker = Sticker-Auswahl öffnen
+keybind-action-send-message = Nachricht senden
+keybind-action-insert-new-line = Neue Zeile einfügen
+keybind-action-edit-last-editable-message = Letzte bearbeitbare Nachricht bearbeiten
+keybind-action-bold = Fett
+keybind-action-italic = Kursiv
+keybind-action-underline = Unterstrichen
+keybind-action-strikethrough = Durchgestrichen
+keybind-action-inline-code = Inline-Code
+keybind-action-code-block = Codeblock
+keybind-action-spoiler = Spoiler
+keybind-action-push-to-talk = Push-to-Talk
+keybind-action-push-to-mute = Push-to-Mute
+keybind-action-toggle-mute = Stummschaltung umschalten
+keybind-action-toggle-deafen = Taubschaltung umschalten
+keybind-action-toggle-server-list = Serverliste umschalten
+keybind-action-copy-issue-diagnostics = Fehlerdiagnose kopieren
+avatars-group-label = Gruppe { $name }
+avatars-server-label = Server { $name }
+avatars-view-profile = Profil von { $name } ansehen
+channel-permissions-role-fallback = Rolle { $id }
+channel-permissions-member-fallback = Mitglied { $id }
+markdown-code-block-label = Codeblock: { $code }
+markdown-code-block-label-language = Codeblock ({ $language }): { $code }
+markdown-emoji-details = Emoji-Details anzeigen: { $name }
+mentions-role-label = @{ $name }, Rolle
+mentions-emoji-from-server = { $name } von { $server }
+timeline-earlier-message-view-original = Frühere Nachricht · Original ansehen
+timeline-unsupported-message-type = Nicht unterstützter Nachrichtentyp { $kind } · Vorschau nicht verfügbar
+timeline-poll-preview-unavailable = Umfrage · Vorschau nicht verfügbar
+timeline-sticker-preview-unavailable = Sticker · Vorschau nicht verfügbar
+timeline-components-preview-unavailable = Komponenten · Vorschau nicht verfügbar
+forum-settings-change-emoji = Emoji ändern
+keybinds-unassigned = Nicht zugewiesen
+local-time-a-few-seconds = ein paar Sekunden
+local-time-a-minute = einer Minute
+local-time-minutes =
+    { $count ->
+        [one] { $count } Minute
+       *[other] { $count } Minuten
+    }
+local-time-an-hour = einer Stunde
+local-time-hours =
+    { $count ->
+        [one] { $count } Stunde
+       *[other] { $count } Stunden
+    }
+local-time-a-day = einem Tag
+local-time-days =
+    { $count ->
+        [one] { $count } Tag
+       *[other] { $count } Tagen
+    }
+local-time-a-month = einem Monat
+local-time-months =
+    { $count ->
+        [one] { $count } Monat
+       *[other] { $count } Monaten
+    }
+local-time-a-year = einem Jahr
+local-time-years =
+    { $count ->
+        [one] { $count } Jahr
+       *[other] { $count } Jahren
+    }
+local-time-in = in { $amount }
+local-time-ago = vor { $amount }
+server-admin-error-emoji-preparing = Warten Sie, bis die aktuellen Emoji-Bilder vorbereitet oder hochgeladen sind.
+server-admin-error-finish-uploads = Schließen Sie zuerst die aktuellen Uploads ab. Wählen Sie bis zu 10 Bilder auf einmal.
+server-admin-error-unsaved-navigation = Speichern oder verwerfen Sie Ihre Änderungen an den Servereinstellungen, bevor Sie die Unterhaltung öffnen.
+server-admin-error-emoji-limits = Die ausgewählten Bilder überschreiten die Upload-Grenzen für Emojis.
+server-admin-error-emoji-upload = Dieses Emoji kann nicht hochgeladen werden. Prüfen Sie Name, freie Plätze und Ihre Berechtigungen.
+server-admin-prune-members-removed =
+    { $count ->
+        [one] { $count } Mitglied würde entfernt.
+       *[other] { $count } Mitglieder würden entfernt.
+    }
+server-roles-error-move = Diese Rolle kann nicht verschoben werden. Laden Sie die Rollen neu und prüfen Sie Ihre Berechtigungen.
+server-roles-error-save = Diese Rolle konnte nicht gespeichert werden. Prüfen Sie Name, Berechtigungen und Ihre Rollenhierarchie.
+server-roles-error-members = Die Rollenmitglieder konnten nicht geladen werden. Laden Sie neu oder ändern Sie die Suche, um es erneut zu versuchen.
+server-roles-manage-members-count = Mitglieder verwalten ({ $count })
+server-settings-error-icon-too-large = Das vorbereitete Symbol ist zu groß.
+server-settings-error-invalid-profile = Verwenden Sie einen Servernamen mit 2–100 Zeichen, eine Beschreibung mit bis zu 300 Zeichen und gültige Merkmale ohne Steuerzeichen.
+server-settings-error-save = Diese Änderungen konnten nicht gespeichert werden. Prüfen Sie die ausgewählten Kanäle, verbinden Sie sich neu oder laden Sie die Servereinstellungen neu und versuchen Sie es erneut.
+slash-commands-error-free-draft-space = Geben Sie etwas Platz im Entwurf frei, bevor Sie einen Befehl auswählen.
+slash-commands-matching = Befehle passend zu /{ $query }
+channel-menu-preferences-full = Gespeicherte Kanaleinstellungen sind voll. Entfernen Sie einen Favoriten oder eine Anheftung oder klappen Sie eine Kategorie auf.
+channel-menu-updating-settings = Kanaleinstellungen werden aktualisiert…
+channel-menu-action-not-started = Die Kanalaktion konnte nicht gestartet werden.
+server-integrations-error-update = Integrationen konnten nicht aktualisiert werden. Prüfen Sie Ihre Berechtigungen und Verbindung und laden Sie dann neu.
+server-integrations-webhook-count =
+    { $count ->
+        [one] { $count } Webhook
+       *[other] { $count } Webhooks
+    }
+server-integrations-webhook = Webhook
+server-integrations-unknown-channel = Unbekannter Kanal
+group-menu-error-icon-too-large = Das Gruppensymbol überschreitet die Größenbeschränkung
+join-server-error-icon-too-large = Das vorbereitete Symbol ist zu groß
+server-stickers-error-too-large = Der vorbereitete Sticker überschreitet 512 KB
+components-button-fallback = Schaltfläche
+embeds-soundcloud-track = SoundCloud-Titel
+guild-folders-server-folder = Serverordner
+profiles-activity-artwork = Aktivitätsgrafik von { $name }
+profiles-activity-remaining = noch { $time }
+profiles-game-fallback = Spiel { $id }
+profiles-webhook = Webhook
+profiles-close = Schließen
+profiles-activity-badge = Aktivitätsabzeichen
+profiles-server-tag-badge = Server-Tag-Abzeichen
+composer-game-icon = Spiel
+screen-source-kind-screen = Bildschirm
+screen-source-kind-window = Fenster
+screen-source-kind-system-dialog = Systemberechtigungsdialog
+search-filters-error-choose-user = Wählen Sie einen Nutzer aus den Vorschlägen.
+search-filters-error-choose-channel = Wählen Sie einen Kanal aus den Vorschlägen.
+search-filters-error-date = Geben Sie Daten im Format JJJJ-MM-TT nach dem 1. Januar 2015 ein.
+stickers-recently-used = Kürzlich verwendet
+switcher-friend = Freund
+server-invites-uses-unknown = Unbekannt
+server-audit-log-unknown-time = Unbekannte Zeit
+server-audit-log-today = Heute
+server-audit-log-yesterday = Gestern
+server-audit-log-date-at-time = { $date } um { $time }
+server-audit-log-reason = Grund: { $reason }
+server-audit-log-with-code = Mit Code { $code }
+server-audit-log-for-channel = Für Kanal #{ $channel }
+server-audit-log-unlimited-uses = Mit unbegrenzten Verwendungen
+server-audit-log-limited-uses =
+    { $count ->
+        [one] Mit maximal { $count } Verwendung
+       *[other] Mit maximal { $count } Verwendungen
+    }
+server-audit-log-never-expires = Die nie abläuft
+server-audit-log-expires-days =
+    { $count ->
+        [one] Die nach { $count } Tag abläuft
+       *[other] Die nach { $count } Tagen abläuft
+    }
+server-audit-log-expires-hours =
+    { $count ->
+        [one] Die nach { $count } Stunde abläuft
+       *[other] Die nach { $count } Stunden abläuft
+    }
+server-audit-log-expires-seconds =
+    { $count ->
+        [one] Die nach { $count } Sekunde abläuft
+       *[other] Die nach { $count } Sekunden abläuft
+    }
+server-audit-log-temporary-membership-on = Mit temporärer Mitgliedschaft
+server-audit-log-temporary-membership-off = Ohne temporäre Mitgliedschaft
+server-audit-log-removed = { $field } entfernt: { $value }
+server-audit-log-not-provided = Nicht angegeben
+server-audit-log-none = Keine
+theme-editor-error-name-and-creator = Fügen Sie vor dem Speichern einen Designnamen und einen Erstellernamen hinzu.
+theme-editor-error-license-and-version = Fügen Sie vor dem Speichern eine Lizenz und eine Version hinzu.
+theme-editor-error-check-license = Prüfen Sie Lizenz, Version und die optionale Quell-URL.
+theme-editor-error-color-value = Korrigieren Sie den markierten Farbwert.
+theme-editor-error-opacity = Halten Sie die Deckkraft von Bild und Bereichen zwischen 0 % und 100 %.
+theme-editor-error-gradient-value = Korrigieren Sie den markierten Verlaufswert.
+theme-editor-error-remaining = Prüfen Sie vor dem Speichern die übrigen Designeinstellungen.
+theme-editor-color-window-background = Fensterhintergrund
+theme-editor-color-sidebar = Seitenleiste
+theme-editor-color-message-area = Nachrichtenbereich
+theme-editor-color-cards = Karten & Nachrichteneingabe
+theme-editor-color-hover = Hover
+theme-editor-color-selection = Auswahl
+theme-editor-color-borders = Rahmen
+theme-editor-color-headings = Überschriften
+theme-editor-color-body-text = Fließtext
+theme-editor-color-secondary-text = Sekundärer Text
+theme-editor-color-links = Links
+theme-editor-color-accent = Akzent
+theme-editor-color-text-on-accent = Text auf Akzent
+theme-editor-color-success = Erfolg
+theme-editor-color-warning = Warnung
+theme-editor-color-danger = Fehler & Gefahr
+theme-editor-color-mention-background = Erwähnungshintergrund
+theme-editor-color-mention-text = Erwähnungstext
+voice-stop-watching-this-stream = Diesen Stream nicht mehr ansehen
+voice-connecting-to-stream = Verbindung zum Stream wird hergestellt…
+voice-suppression-auto-hint = Verwendet DeepFilterNet und RNNoise, wenn dieses Gerät dafür zu ausgelastet ist.
+voice-suppression-fell-back = RNNoise ist aktiv: Dieses Gerät ist für DeepFilterNet zu ausgelastet.
+voice-screen-share-requirements = Bildschirmübertragung erfordert einen verbundenen Anruf und Videoberechtigung auf einem unterstützten Desktop.
+voice-direct-message = Direktnachricht
+markdown-unknown-game = Unbekanntes Spiel ({ $id })
+markdown-user-fallback = Nutzer { $id }
+markdown-copy-code = Code kopieren
+markdown-code-copied = Kopiert
+mentions-unknown-channel = Unbekannter Kanal ({ $id })
+pending-uploading-file = { $name } wird hochgeladen
+pending-uploading-files =
+    { $count ->
+        [one] { $count } Datei wird hochgeladen
+       *[other] { $count } Dateien werden hochgeladen
+    }
+pending-preparing-upload-size = Upload wird vorbereitet · { $size }
+pending-preparing-upload = Upload wird vorbereitet…
+timeline-new-messages-divider = Neue Nachrichten
+timeline-message-label = Nachricht von { $name }. Tab für Aktionen.
+timeline-message-label-mentioned = Nachricht von { $name }. Erwähnt Sie. Tab für Aktionen.
+extensions-capability-rich-presence = Eigene Aktivität veröffentlichen, solange die Aktivitätsfreigabe aktiviert ist
+extensions-capability-image-sharing = Ausdrückliche Auswahl von Emoji- und Sticker-Bildanhängen aktivieren
+extensions-capability-appearance = App-Farben, Typografie und Steuerelementstil anpassen
+extensions-capability-message-events = Live-Nachrichtenereignisse und Text in der aktiven Unterhaltung lesen
+extensions-capability-selected-message = Die Nachricht lesen, die ich für eine Aktion auswähle
+extensions-capability-context-menus = Aktionen zu Nutzer-, Kanal-, Server- und Rollenmenüs hinzufügen
+extensions-capability-interface-tweaks = Aussehen oder Verhalten von Teilen der Oberfläche ändern
+extensions-capability-interface-ui = Die Hauptbereiche durch die eigene Zeilenliste des Plugins ersetzen
+extensions-capability-start-screen = Logo und Text des Startbildschirms auf diesem Gerät vor der Anmeldung durch Bilder und Text des Plugins ersetzen
+extensions-capability-local-messages = Eine private Nachrichtenvorschau in der aktuellen Unterhaltung anzeigen
+extensions-capability-background-effects = Meine Benachrichtigungs- und Stummschaltungseinstellungen ändern, ohne jedes Mal zu fragen
+extensions-capability-message-alternatives = Alternativen Text mit Rückschaltmöglichkeit anzeigen; mit Nachrichtenereignissen Text lesen, der in der offenen Unterhaltung sichtbar wird
+extensions-capability-composer = Meinen Entwurf lesen und Textänderungen vorschlagen
+extensions-capability-composer-status = Entwurfsänderungen lesen und kurzen Statustext neben dem Eingabefeld anzeigen
+extensions-capability-storage = Bis zu 1 MiB lokale Daten für dieses Konto speichern
+extensions-capability-app-context = Details zu meinem Konto und der aktuellen Unterhaltung lesen
+extensions-capability-account-profile = Mein geladenes Profil lesen, einschließlich Biografie und Pronomen
+extensions-capability-guild-directory = Namen und Kennungen meiner geladenen Server lesen
+extensions-capability-channel-details = Metadaten, Empfänger und Berechtigungen des aktuellen Kanals lesen
+extensions-capability-data-events = Änderungen an separat gewährten Konto- und Unterhaltungsdaten empfangen
+extensions-capability-message-content = Geladenen Embed-Text, Sticker und Metadaten von Nachrichtenverweisen lesen
+extensions-capability-forum-data = Geladene Forum- und Thread-Zusammenfassungen lesen
+extensions-capability-conversation-activity = Aktuell tippende Nutzer und geladene Anheftungen lesen; Reaktionen beobachten
+extensions-capability-channel-metadata = Geladene Kanalthemen, Kategorien, Thread-Details und Berechtigungen lesen
+extensions-capability-member-details = Geladene Servermitglieder, Rollen und Serverprofile lesen
+extensions-capability-channel-directory = Die Liste geladener, lesbarer Unterhaltungen lesen
+extensions-capability-message-details = Geladene Antworten, Erwähnungen, Anhang-Metadaten und Reaktionen von Nachrichten lesen
+extensions-capability-relationships = Meine geladenen Freunde, Anfragen, blockierten und ignorierten Nutzer lesen
+extensions-capability-timeline = Geladene Nachrichten in der aktiven Unterhaltung lesen
+extensions-capability-members = Geladene Mitglieder der aktiven Unterhaltung lesen
+extensions-capability-presence = Geladenen Präsenzstatus von Nutzern lesen
+extensions-capability-voice-state = Anrufstatus und Personen in sichtbaren Sprachkanälen lesen, mit Namen, Stumm-, Taub- und Sprechstatus
+extensions-capability-read-state = Ungelesen- und Erwähnungszähler in der aktiven Unterhaltung lesen
+extensions-capability-local-settings = Lokale Leseeinstellungen lesen und Änderungen zur Bestätigung vorschlagen
+extensions-capability-notification-settings = Lokale Sound- und Benachrichtigungseinstellungen lesen und Änderungen zur Bestätigung vorschlagen
+extensions-capability-message-send = Das Senden von Nachrichten zur Bestätigung vorschlagen
+extensions-capability-message-manage = Bearbeiten, Löschen oder Anheften von Nachrichten zur Bestätigung vorschlagen
+extensions-capability-reactions-control = Hinzufügen oder Entfernen meiner Reaktionen zur Bestätigung vorschlagen
+extensions-capability-read-state-control = Markieren von Unterhaltungen als gelesen oder ungelesen zur Bestätigung vorschlagen
+extensions-capability-threads-control = Erstellen und Verwalten von Threads oder Forenbeiträgen zur Bestätigung vorschlagen
+extensions-capability-channel-control = Änderungen an Kanälen, Kategorien, Gruppenunterhaltungen und Stummschaltung zur Bestätigung vorschlagen
+extensions-capability-server-control = Änderungen an Servereinstellungen, Einladungen, Emojis und Mitgliedschaft zur Bestätigung vorschlagen
+extensions-capability-role-control = Änderungen an Serverrollen zur Bestätigung vorschlagen
+extensions-capability-moderation-control = Rollen-, Spitznamen-, Kick- und Bereinigungsaktionen für Mitglieder zur Bestätigung vorschlagen
+extensions-capability-media-control = Änderungen an Kamera, Bildschirmübertragung und lokalen Mediengeräten zur Bestätigung vorschlagen
+extensions-capability-action-feedback = Erfahren, ob eine bestätigte App-Aktion von Serein angenommen wurde
+extensions-capability-data-queries = Begrenzte Ergebnisse zu Suche, Anheftungen, Threads, Mitgliedern, Profilen und GIFs anfordern und lesen
+extensions-capability-messaging-settings = Datenschutzeinstellungen für Kontonachrichten lesen und Änderungen zur Bestätigung vorschlagen
+extensions-capability-guild-folders = Serverordner lesen und Änderungen zur Bestätigung vorschlagen
+extensions-capability-relationship-control = Änderungen an Freunden, Blockierungen, Spitznamen und Notizen zur Bestätigung vorschlagen
+extensions-capability-account-control = Eigene Präsenz- und Aktivitätsfreigabe-Einstellungen lesen; Kontoänderungen zur Bestätigung vorschlagen
+extensions-capability-audio-settings = Audioeinstellungen lesen; Änderungen an Audioeinstellungen, Teilnehmer- und Stream-Lautstärke zur Bestätigung vorschlagen
+extensions-capability-voice-connect = Beitreten, Anklingeln oder Ablehnen von Anrufen zur Bestätigung vorschlagen
+extensions-capability-camera-control = Ein- oder Ausschalten meiner Kamera zur Bestätigung vorschlagen
+extensions-capability-navigation = Öffnen von Unterhaltungen, Profilen, Suche und App-Ansichten vorschlagen
+extensions-capability-local-notices = Lokale Hinweise zur Bestätigung vorschlagen
+extensions-capability-clipboard-write = Zwischenablagetext zur Bestätigung vorschlagen
+extensions-capability-voice-control = Stumm-/Taubschalten im Anruf, Verlassen oder Ansehen eines Streams zur Bestätigung vorschlagen
+extensions-capability-app-events = App-Lebenszyklus- und Navigationsereignisse empfangen, solange aktiviert
+extensions-capability-deleted-messages = Geladene gelöschte Nachrichten im Sitzungsspeicher behalten, solange aktiviert
+extensions-capability-external-navigation = Öffnen eines externen HTTPS-Links im Browser zur Bestätigung vorschlagen
+extension-app-true = wahr
+extension-app-false = falsch
+extension-app-on = an
+extension-app-off = aus
+extension-app-none = keine
+extension-app-request-message-search =
+    Aktuelle Unterhaltung durchsuchen nach:
+    { $query }
+extension-app-request-pins = Angeheftete Nachrichten in der aktuellen Unterhaltung laden
+extension-app-request-member-search =
+    Mitglieder in Kanal { $channel } durchsuchen nach:
+    { $query }
+extension-app-request-profile = Profil von Nutzer { $user } laden
+extension-app-request-gif-results = GIF-Ergebnisse für { $query } laden
+extension-app-request-gif-categories = GIF-Kategorien laden
+extension-app-set-messaging-settings = Datenschutzeinstellungen für Kontonachrichten ändern
+extension-app-set-guild-folders = Serverordner-Anordnung des Kontos ersetzen
+extension-app-open-join-server = Beitrittsablauf für Einladung { $invite } öffnen
+extension-app-send-server-invite = Einladung zu Server { $server } an Freund { $user } senden
+extension-app-open-group-editor = Einstellungen der Gruppenunterhaltung für Kanal { $channel } öffnen
+extension-app-open-external-link =
+    Diese externe URL im Browser öffnen:
+    { $url }
+extension-app-send-message =
+    Nachricht an Kanal { $channel } senden:
+    { $content }
+extension-app-send-reply =
+    Auf Nachricht { $message } in Kanal { $channel } antworten (Autor erwähnen: { $mention }):
+    { $content }
+extension-app-send-sticker = Sticker { $sticker } an Kanal { $channel } senden
+extension-app-forward-message =
+    Nachricht { $message } aus Kanal { $channel } weiterleiten an: { $targets }
+    Notiz: { $note }
+extension-app-edit-message =
+    Nachricht { $message } in Kanal { $channel } ersetzen durch:
+    { $content }
+extension-app-delete-message = Nachricht { $message } in Kanal { $channel } endgültig löschen. Dies kann nicht rückgängig gemacht werden.
+extension-app-add-reaction = Ihre Reaktion { $emoji } zu Nachricht { $message } in Kanal { $channel } hinzufügen
+extension-app-remove-reaction = Ihre Reaktion { $emoji } von Nachricht { $message } in Kanal { $channel } entfernen
+extension-app-pin-message = Nachricht { $message } in Kanal { $channel } anheften
+extension-app-unpin-message = Nachricht { $message } in Kanal { $channel } lösen
+extension-app-mark-read = Kanal { $channel } bis Nachricht { $message } als gelesen markieren
+extension-app-mark-unread = Kanal { $channel } ab Nachricht { $message } als ungelesen markieren
+extension-app-mark-channel-read = Kanal { $channel } als gelesen markieren
+extension-app-mark-server-read = Server { $server } als gelesen markieren
+extension-app-jump-to-unread = Ungelesene Nachrichten der aktuellen Unterhaltung öffnen
+extension-app-create-thread =
+    Thread in Kanal { $channel } erstellen:
+    { $name }
+    Startnachricht: { $starter }
+extension-app-create-forum-post =
+    Beitrag in Kanal { $channel } veröffentlichen:
+    { $title }
+    { "" }
+    { $content }
+extension-app-archive-thread = Thread { $thread } archivieren
+extension-app-unarchive-thread = Thread { $thread } aus dem Archiv holen
+extension-app-lock-thread = Thread { $thread } sperren
+extension-app-unlock-thread = Thread { $thread } entsperren
+extension-app-follow-thread = Thread { $thread } folgen
+extension-app-unfollow-thread = Thread { $thread } nicht mehr folgen
+extension-app-pin-forum-post = Forenbeitrag { $thread } anheften
+extension-app-unpin-forum-post = Forenbeitrag { $thread } lösen
+extension-app-rename-thread =
+    Thread { $thread } umbenennen:
+    { $name }
+extension-app-open-friend-dm = Direktnachrichten mit Freund { $user } öffnen
+extension-app-set-friend-nickname =
+    Spitznamen für Freund { $user } festlegen (leer löscht ihn):
+    { $text }
+extension-app-set-user-note =
+    Ihre Notiz zu Nutzer { $user } ersetzen (leer löscht sie):
+    { $text }
+extension-app-add-friend =
+    Freundschaftsanfrage senden an:
+    { $username }
+extension-app-remove-friend = Nutzer { $user } aus Ihren Freunden entfernen
+extension-app-accept-friend-request = Freundschaftsanfrage von Nutzer { $user } annehmen
+extension-app-reject-friend-request = Freundschaftsanfrage von Nutzer { $user } ablehnen
+extension-app-block-user = Nutzer { $user } blockieren
+extension-app-unblock-user = Blockierung von Nutzer { $user } aufheben
+extension-app-enable-activity-sharing = Freigabe erkannter Spielaktivität aktivieren
+extension-app-disable-activity-sharing = Freigabe erkannter Spielaktivität deaktivieren
+extension-app-change-profile = Ihr Discord-Profil ändern:
+extension-app-display-name = Anzeigename
+extension-app-bio = Biografie (leer löscht sie)
+extension-app-pronouns = Pronomen (leer löscht sie)
+extension-app-accent-color = Akzentfarbe
+extension-app-clear-display-name = Anzeigenamen löschen
+extension-app-clear-accent-color = Akzentfarbe löschen
+extension-app-change-status = Ihren Status ändern:
+extension-app-status = Status
+extension-app-custom-status = Benutzerdefinierter Status (leer löscht ihn)
+extension-app-clear-after = Löschen nach Sekunden (0 bedeutet nie)
+extension-app-change-audio-settings = Audioeinstellungen des Geräts ändern:
+extension-app-input-gain = Eingangsverstärkung (%)
+extension-app-output-gain = Ausgangsverstärkung (%)
+extension-app-push-to-talk = Push-to-Talk
+extension-app-input-profile = Eingangsprofil
+extension-app-noise-suppression = Rauschunterdrückung
+extension-app-suppression-strength = Unterdrückungsstärke
+extension-app-echo-cancellation = Echounterdrückung
+extension-app-automatic-gain = Automatische Verstärkung
+extension-app-microphone-sensitivity = Mikrofonempfindlichkeit (dBFS)
+extension-app-microphone-always-open = Mikrofonempfindlichkeit: immer offen
+extension-app-change-participant-audio = Lokales Audio für Teilnehmer { $user } ändern:
+extension-app-volume = Lautstärke (%)
+extension-app-locally-muted = Lokal stummgeschaltet
+extension-app-change-stream-audio = Lokales Audio der Bildschirmübertragung ändern:
+extension-app-muted = Stummgeschaltet
+extension-app-watch-stream = Aktuellen Stream von Teilnehmer { $user } ansehen
+extension-app-stop-watching = Aktuellen Stream nicht mehr ansehen
+extension-app-decline-call = Eingehenden Anruf in Kanal { $channel } ablehnen
+extension-app-join-voice =
+    Sprachkanal { $channel } beitreten
+    Empfänger anklingeln: { $ring }
+    Mikrofon stumm: { $muted }
+    Taubgeschaltet: { $deafened }
+    Wenn Sie mit eingeschaltetem Mikrofon beitreten, kann Ihr Audio übertragen werden. Ein Anrufwechsel erfordert außerdem die native Wechselbestätigung.
+extension-app-enable-camera = Kamera im aktuellen Anruf einschalten. Ihr Video wird mit den Anrufteilnehmern geteilt.
+extension-app-disable-camera = Kamera im aktuellen Anruf ausschalten
+extension-app-open-attachment-picker = Systemdateiauswahl öffnen, um Dateien in Kanal { $channel } anzuhängen
+extension-app-unchanged = unverändert
+extension-app-select-audio-devices =
+    Lokale Audiogeräte auswählen
+    Mikrofon: { $input }
+    Lautsprecher: { $output }
+extension-app-refresh-media-devices = Lokale Mikrofone, Lautsprecher und Kameras aktualisieren
+extension-app-select-camera = Lokale Kamera auswählen: { $device }
+extension-app-system-default = Systemstandard
+extension-app-open-screen-share-picker = Native Auswahl für die Bildschirmübertragung im aktuellen Anruf öffnen
+extension-app-stop-screen-share = Bildschirmübertragung im aktuellen Anruf beenden
+extension-app-channel-mute-off = Stummschaltung für Kanal { $channel } ausschalten
+extension-app-channel-mute-forever = Kanal { $channel } dauerhaft stummschalten
+extension-app-channel-mute-seconds = Kanal { $channel } für { $seconds } Sekunden stummschalten
+extension-app-channel-notifications = Benachrichtigungsstufe { $level } für Kanal { $channel } festlegen
+extension-app-hide-muted-channels = Stummgeschaltete Kanäle in Server { $server } ausblenden
+extension-app-show-muted-channels = Stummgeschaltete Kanäle in Server { $server } anzeigen
+extension-app-notify-all = bei allen Nachrichten benachrichtigen
+extension-app-notify-mentions = nur bei Erwähnungen benachrichtigen
+extension-app-notify-nothing = bei nichts benachrichtigen
+extension-app-notify-default = Standardbenachrichtigungen des Servers verwenden
+extension-app-mute = stummschalten
+extension-app-unmute = Stummschaltung aufheben
+extension-app-suppress-everyone = @everyone und @here unterdrücken
+extension-app-allow-everyone = @everyone und @here erlauben
+extension-app-suppress-roles = Rollenerwähnungen unterdrücken
+extension-app-allow-roles = Rollenerwähnungen erlauben
+extension-app-server-notifications = In Server { $server }: { $changes }
+extension-app-create-channel =
+    { $kind }-Kanal in Server { $server } erstellen:
+    { $name }
+extension-app-create-category =
+    Kategorie in Server { $server } erstellen:
+    { $name }
+extension-app-duplicate-channel =
+    Kanal { $channel } duplizieren als:
+    { $name }
+extension-app-edit-channel =
+    Kanal { $channel } bearbeiten:
+    Name: { $name }
+    Thema: { $topic }
+extension-app-delete-channel = Kanal { $channel } endgültig löschen. Dies kann nicht rückgängig gemacht werden.
+extension-app-move-channel = Kanal { $channel } unter { $parent } an Position { $position } verschieben
+extension-app-automatic = automatisch
+extension-app-create-server-invite =
+    Einladung für Server { $server } erstellen
+    Kanal: { $channel }
+    Läuft ab nach: { $seconds } Sekunden
+    Maximale Verwendungen: { $uses }
+    Temporäre Mitgliedschaft: { $temporary }
+extension-app-leave-server = Server { $server } verlassen. Er wird aus Ihrem Konto entfernt.
+extension-app-update-server-settings = Einstellungen für Server { $server } ändern
+extension-app-create-role = Rolle in Server { $server } erstellen: { $name }
+extension-app-new-role = neue Rolle
+extension-app-edit-role = Rolle { $role } in Server { $server } bearbeiten
+extension-app-delete-role = Rolle { $role } endgültig aus Server { $server } löschen. Dies kann nicht rückgängig gemacht werden.
+extension-app-move-role = Rolle { $role } in Server { $server } an Position { $position } verschieben
+extension-app-assign-member-role = Rolle { $role } an Mitglied { $user } in Server { $server } vergeben
+extension-app-remove-member-role = Rolle { $role } von Mitglied { $user } in Server { $server } entfernen
+extension-app-set-member-nickname =
+    Spitznamen von Mitglied { $user } in Server { $server } festlegen:
+    { $nickname }
+extension-app-kick-member = Mitglied { $user } aus Server { $server } kicken. Der Zugriff geht sofort verloren.
+extension-app-prune-members = Mitglieder in Server { $server } bereinigen, die seit { $days } Tagen inaktiv sind
+extension-app-preview-prune-members = Vorschau der Bereinigung von Mitgliedern in Server { $server }, die seit { $days } Tagen inaktiv sind
+extension-app-show-member-list = Mitgliederliste in Server { $server } anzeigen
+extension-app-hide-member-list = Mitgliederliste in Server { $server } ausblenden
+extension-app-rename-emoji = Emoji { $emoji } in Server { $server } in { $name } umbenennen
+extension-app-delete-emoji = Emoji { $emoji } endgültig aus Server { $server } löschen. Dies kann nicht rückgängig gemacht werden.
+extension-app-leave-group = Gruppenunterhaltung { $channel } verlassen
+extension-app-rename-group =
+    Gruppenunterhaltung { $channel } umbenennen:
+    { $name }
+extension-app-close-dm = Direktunterhaltung { $channel } schließen
+extension-app-mute-conversation = Unterhaltung { $channel } stummschalten
+extension-app-unmute-conversation = Stummschaltung der Unterhaltung { $channel } aufheben
+extension-app-navigate = Kanal { $channel } öffnen
+extension-app-home = Freunde / Startseite öffnen
+extension-app-open-profile = Profil von Nutzer { $user } öffnen
+extension-app-jump-to-message = Nachricht { $message } in Kanal { $channel } öffnen
+extension-app-search =
+    Diese Unterhaltung durchsuchen nach:
+    { $query }
+extension-app-notice =
+    Diesen lokalen Hinweis anzeigen:
+    { $text }
+extension-app-copy-text =
+    Text in der Zwischenablage ersetzen durch:
+    { $text }
+extension-app-set-voice = Aktuellen Anruf auf { $muted } und { $deafened } setzen
+extension-app-muted-state = stumm
+extension-app-unmuted-state = nicht stumm
+extension-app-deafened-state = taub
+extension-app-undeafened-state = nicht taub
+extension-app-leave-voice = Aktuellen Sprachanruf verlassen
+extension-app-change-local-settings = Lokale Leseeinstellungen ändern:
+extension-app-zoom = Zoom
+extension-app-sidebar-width = Breite der Seitenleiste
+extension-app-show-members = Mitglieder anzeigen
+extension-app-animate-gifs = GIFs animieren
+extension-app-smooth-scrolling = Sanftes Scrollen
+extension-app-hide-media-links = Medienlinks ausblenden
+extension-app-scroll-speed = Scrollgeschwindigkeit
+extension-app-change-notification-settings = Lokale Benachrichtigungseinstellungen ändern:
+extension-app-sound-volume = Soundlautstärke
+extension-app-sound-new-message = Sound für neue Nachrichten
+extension-app-sound-current-channel = Sound im aktuellen Kanal
+extension-app-sound-incoming-ring = Eingehendes Klingeln
+extension-app-sound-outgoing-ring = Ausgehendes Klingeln
+extension-app-sound-disable = Sounds deaktivieren
+extension-app-sound-unread-badge = Ungelesen-Abzeichen
+extension-app-sound-mute = Sound beim Stummschalten
+extension-app-sound-unmute = Sound beim Aufheben der Stummschaltung
+extension-app-sound-deafen = Sound beim Taubschalten
+extension-app-sound-undeafen = Sound beim Aufheben der Taubschaltung
+extension-app-sound-camera-on = Sound bei eingeschalteter Kamera
+extension-app-sound-screen-share = Sound bei Bildschirmübertragung
+extension-app-sound-user-join = Sound bei Nutzerbeitritt
+extension-app-sound-user-leave = Sound beim Verlassen durch Nutzer
+extension-app-apply-delete-message = Anwenden: Nachricht löschen
+extension-app-apply-send-message = Anwenden: Nachricht senden
+extension-app-apply-join-call = Anwenden: Anruf beitreten
+extension-app-apply-enable-camera = Anwenden: Kamera einschalten
+extension-app-apply-open-external-link = Anwenden: Externen Link öffnen
+extension-app-apply-confirm-action = Anwenden: Aktion bestätigen
+extension-app-apply-copy-text = Anwenden: Text kopieren
+extension-app-apply-show-notice = Anwenden: Hinweis anzeigen
+extension-app-apply-change-call-audio = Anwenden: Anrufaudio ändern
+extension-app-apply-leave-call = Anwenden: Anruf verlassen
+extension-app-apply-change-settings = Anwenden: Einstellungen ändern
+extension-app-apply-change-notifications = Anwenden: Benachrichtigungen ändern
+extension-app-apply-search = Anwenden: Suchen
+extension-app-apply-open-view = Anwenden: Ansicht öffnen
+extension-app-open-view-friends = Freunde / Startseite öffnen
+extension-app-open-view-search = Unterhaltungssuche öffnen
+extension-app-open-view-pins = Angeheftete Nachrichten öffnen
+extension-app-open-view-members = Mitglieder der Unterhaltung öffnen
+extension-app-open-view-threads = Threads öffnen
+extension-app-open-view-settings = Allgemeine Einstellungen öffnen
+extension-app-open-view-account = Kontoeinstellungen öffnen
+extension-app-open-view-profile-settings = Profileinstellungen öffnen
+extension-app-open-view-appearance = Darstellungseinstellungen öffnen
+extension-app-open-view-messaging-permissions = Einstellungen für Nachrichtenberechtigungen öffnen
+extension-app-open-view-notifications = Benachrichtigungseinstellungen öffnen
+extension-app-open-view-activity = Aktivitätseinstellungen öffnen
+extension-app-open-view-extensions = Erweiterungseinstellungen öffnen
+extension-app-open-view-themes = Designeinstellungen öffnen
+extension-app-open-view-voice-settings = Spracheinstellungen öffnen
+extension-app-open-view-keybinds = Einstellungen für Tastenkombinationen öffnen
+extension-app-open-view-storage = Einstellungen für Daten und Datenschutz öffnen
+extension-app-open-view-updates = Update-Einstellungen öffnen
+extension-app-background-change-failed = Eine Hintergrundänderung von { $plugin } wurde nicht angewendet: { $error }
+extensions-ui-menu-action-discarded = Menüaktion verworfen, weil sich das Konto geändert hat.
+extensions-ui-background-changes-dropped = Hintergrundänderungen von { $id } wurden verworfen: Zu viele warten
+extensions-ui-result-discarded = Ergebnis verworfen, weil sich die Unterhaltung oder der Entwurf geändert hat.
+extensions-ui-busy = Erweiterungen sind beschäftigt. Versuchen Sie es erneut, wenn die aktuelle Aktion abgeschlossen ist.
+extensions-ui-disable = Deaktivieren
+extensions-ui-extension-tool = Erweiterungswerkzeug
+extensions-ui-rich-presence-subtitle = Erstellen Sie Ihre Aktivität, sehen Sie sie sich in der Vorschau an und wenden Sie sie dann an.
+extensions-ui-draft-changed = Der Entwurf hat sich geändert oder der Vorschlag überschreitet das Entwurfslimit.
+extension-error-invalid-identifier = Ungültige Kennung
+extension-error-this-action-is-no-longer-available-refresh-the = Diese Aktion ist nicht mehr verfügbar; aktualisiere die App-Daten
+extension-error-the-friend-is-unavailable-or-server-settings-need = Der Freund ist nicht verfügbar oder die Servereinstellungen erfordern Aufmerksamkeit
+extension-error-opening-this-direct-conversation-is-no-longer-available = Diese Direktunterhaltung kann nicht mehr geöffnet werden
+extension-error-this-user-is-not-available-in-the-current = Dieser Nutzer ist in der aktuellen Sitzung nicht verfügbar
+extension-error-invalid-presence-status = Ungültiger Präsenzstatus
+extension-error-system-clock-is-unavailable = Die Systemuhr ist nicht verfügbar
+extension-error-system-clock-is-out-of-range = Die Systemuhr liegt außerhalb des gültigen Bereichs
+extension-error-expiry-is-out-of-range = Der Ablauf liegt außerhalb des gültigen Bereichs
+extension-error-invalid-presence-preferences = Ungültige Präsenzeinstellungen
+extension-error-invalid-microphone-profile = Ungültiges Mikrofonprofil
+extension-error-invalid-suppression-mode = Ungültiger Unterdrückungsmodus
+extension-error-invalid-microphone-processing-settings = Ungültige Einstellungen für die Mikrofonverarbeitung
+extension-error-there-is-no-active-voice-call = Es gibt keinen aktiven Sprachanruf
+extension-error-this-remote-participant-is-no-longer-in-the = Dieser Teilnehmer ist nicht mehr im Anruf
+extension-error-the-local-participant-mute-limit-has-been-reached = Das Limit für lokal stummgeschaltete Teilnehmer ist erreicht
+extension-error-there-is-no-watched-stream = Es wird kein Stream angesehen
+extension-error-the-selected-conversation-is-no-longer-available = Die ausgewählte Unterhaltung ist nicht mehr verfügbar
+extension-error-the-microphone-is-no-longer-available = Das Mikrofon ist nicht mehr verfügbar
+extension-error-the-speaker-device-is-no-longer-available = Das Lautsprechergerät ist nicht mehr verfügbar
+extension-error-the-camera-is-no-longer-available = Die Kamera ist nicht mehr verfügbar
+extension-error-screen-sharing-is-unavailable-in-the-current-call = Bildschirmübertragung ist im aktuellen Anruf nicht verfügbar
+extension-error-there-is-no-active-screen-share = Es gibt keine aktive Bildschirmübertragung
+extension-error-this-stream-is-no-longer-available = Dieser Stream ist nicht mehr verfügbar
+extension-error-this-incoming-call-is-no-longer-available = Dieser eingehende Anruf ist nicht mehr verfügbar
+extension-error-the-selected-conversation-changed-or-is-no-longer = Die ausgewählte Unterhaltung hat sich geändert oder ist nicht mehr zugänglich
+extension-error-invalid-custom-emoji-name = Ungültiger Name für eigenes Emoji
+extension-error-invalid-reaction-emoji = Ungültiges Reaktions-Emoji
+extension-error-invalid-pin-cursor = Ungültiger Anheftungs-Cursor
+extension-error-the-pin-cursor-changed-request-the-current-page = Der Anheftungs-Cursor hat sich geändert; fordere die aktuelle Seite erneut an
+extension-error-invalid-archive-cursor = Ungültiger Archiv-Cursor
+extension-error-this-user-is-not-known-in-the-current = Dieser Nutzer ist in der aktuellen Sitzung nicht bekannt
+extension-error-profile-is-unavailable = Das Profil ist nicht verfügbar
+extension-error-gif-search-is-unavailable = Die GIF-Suche ist nicht verfügbar
+extension-error-messaging-settings-are-unavailable = Nachrichteneinstellungen sind nicht verfügbar
+extension-error-server-folders-are-unavailable = Serverordner sind nicht verfügbar
+extension-error-the-server-folder-layout-changed-run-the-extension = Die Serverordner-Anordnung hat sich geändert; führe die Erweiterung erneut aus
+extension-error-server-administration-is-unavailable-with-the-current-permissions = Serververwaltung ist mit den aktuellen Berechtigungen nicht verfügbar
+extension-error-sending-is-unavailable-or-exceeds-the-input-budget = Senden ist nicht verfügbar oder überschreitet das Eingabebudget
+extension-error-replying-is-unavailable-or-exceeds-the-input-budget = Antworten ist nicht verfügbar oder überschreitet das Eingabebudget
+extension-error-this-sticker-is-unavailable-in-the-current-conversation = Dieser Sticker ist in der aktuellen Unterhaltung nicht verfügbar
+extension-error-this-conversation-is-no-longer-accessible = Diese Unterhaltung ist nicht mehr zugänglich
+extension-error-marking-this-message-unread-is-unavailable = Diese Nachricht kann nicht als ungelesen markiert werden
+extension-error-unread-navigation-is-unavailable = Navigation zu Ungelesenem ist nicht verfügbar
+extension-error-this-action-is-unavailable-with-the-current-permissions = Diese Aktion ist mit den aktuellen Berechtigungen, Daten oder laufenden Vorgängen nicht verfügbar
+extension-error-invalid-permission-allow-mask = Ungültige Erlaubnismaske für Berechtigungen
+extension-error-invalid-permission-deny-mask = Ungültige Verweigerungsmaske für Berechtigungen
+extension-error-the-server-has-no-accessible-channel = Der Server hat keinen zugänglichen Kanal
+extension-error-the-server-has-no-manageable-channel = Der Server hat keinen verwaltbaren Kanal
+extension-error-invalid-channel-kind = Ungültiger Kanaltyp
+extension-error-the-server-has-no-channel-where-invites-can = Der Server hat keinen Kanal, in dem Einladungen erstellt werden können
+extension-error-invalid-permission-mask = Ungültige Berechtigungsmaske
+extension-error-incomplete-role-patch = Unvollständige Rollenänderung
+extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation = Diese Aktion ist mit den aktuellen Berechtigungen, geladenen Daten oder laufenden Vorgängen nicht verfügbar
+extension-error-load-this-server-s-settings-before-changing-them = Laden Sie die Einstellungen dieses Servers, bevor Sie sie ändern
+extension-error-unsupported-app-action = Nicht unterstützte App-Aktion
+extension-error-background-changes-are-not-granted-for-this-action = Hintergrundänderungen sind für diese Aktion nicht gewährt
+extension-error-the-extension-is-no-longer-enabled = Die Erweiterung ist nicht mehr aktiviert
+extension-error-the-account-or-conversation-changed-run-the-extension = Das Konto oder die Unterhaltung hat sich geändert; führe die Erweiterung erneut aus.
+extension-error-the-watched-stream-changed-run-the-extension-again = Der angesehene Stream hat sich geändert; führe die Erweiterung erneut aus.
+extension-error-the-call-changed-run-the-extension-again = Der Anruf hat sich geändert; führe die Erweiterung erneut aus.
+extension-error-invalid-channel-identifier = Ungültige Kanalkennung
+extension-error-camera-capture-is-unavailable = Kameraaufnahme ist nicht verfügbar
+extension-error-no-active-call = Kein aktiver Anruf
+extension-error-camera-controls-are-unavailable = Kamerasteuerung ist nicht verfügbar
+extension-error-the-external-url-is-invalid = Die externe URL ist ungültig
+extension-error-finish-editing-server-settings-first = Schließen Sie zuerst die Bearbeitung der Servereinstellungen ab
+extension-error-search-is-unavailable-while-disconnected = Die Suche ist ohne Verbindung nicht verfügbar
+extension-error-pinned-messages-are-unavailable = Angeheftete Nachrichten sind nicht verfügbar
+extension-error-choose-a-conversation-first = Wählen Sie zuerst eine Unterhaltung
+extension-error-threads-are-unavailable-in-this-conversation = Threads sind in dieser Unterhaltung nicht verfügbar
+extension-error-invalid-user-identifier = Ungültige Nutzerkennung
+extension-error-this-search-is-unavailable-or-invalid = Diese Suche ist nicht verfügbar oder ungültig
+extension-error-speaking-is-unavailable-in-this-call = Sprechen ist in diesem Anruf nicht möglich
+extension-error-call-controls-are-unavailable = Anrufsteuerung ist nicht verfügbar
+extension-error-this-channel-is-not-readable-in-the-current = Dieser Kanal ist in der aktuellen Sitzung nicht lesbar
+extension-error-invalid-message-identifier = Ungültige Nachrichtenkennung
+extension-error-the-voice-call-changed-or-its-controls-are = Der Sprachanruf hat sich geändert oder seine Steuerung ist nicht verfügbar; führe die Erweiterung erneut aus.
+app-leave-account-title = Dieses Konto verlassen?
+app-leave-session-title = Diese Sitzung verlassen?
+app-leave-account-message = Gespeicherte Textentwürfe bleiben beim Wechsel erhalten; ausgewählte Dateien müssen erneut ausgewählt werden. Dieses Konto bleibt im Kontowechsler.
+app-leave-session-message = Beim Abmelden werden lokale Kontodaten entfernt, auch gespeicherte Textentwürfe; ausgewählte Dateien müssen erneut ausgewählt werden.
+app-leave-confirm = Verwerfen und fortfahren
+app-leave-cancel = Weiterarbeiten
+app-leave-note-theme-changes = Nicht gespeicherte Designänderungen werden verworfen.
+app-leave-note-forgetting = Warten Sie, bis das Entfernen der gespeicherten Anmeldung abgeschlossen ist.
+app-leave-note-extension-cleanup = Erweiterungsdaten werden vor dem Schließen entfernt.
+app-leave-note-cache-cleanup = Die Bereinigung des zwischengespeicherten Verlaufs steht aus; wenn Sie jetzt schließen, können gelöschte Nachrichten auf dem Datenträger verbleiben.
+sign-in-forget-title = { $name } vergessen?
+sign-in-forget-signed-in-message = Mit diesem Konto sind Sie angemeldet: Sie werden abgemeldet, und seine gespeicherte Anmeldung, der zwischengespeicherte Verlauf und Entwürfe auf diesem Gerät werden entfernt.
+sign-in-forget-message = Die gespeicherte Anmeldung, der zwischengespeicherte Verlauf und Entwürfe auf diesem Gerät werden entfernt. Das Discord-Konto selbst bleibt unberührt; Sie können sich jederzeit wieder anmelden.
+sign-in-forget-confirm = Konto vergessen
+sign-in-forget-cancel = Behalten
+extension-app-request-public-archives = Öffentliche archivierte Threads für Kanal { $channel } laden
+extension-app-request-private-archives = Private archivierte Threads für Kanal { $channel } laden
+extension-app-request-joined-private-archives = Beigetretene private archivierte Threads für Kanal { $channel } laden
+extension-app-open-server-emoji = Emoji-Einstellungsseite für Server { $server } öffnen
+extension-app-open-server-members = Mitglieder-Einstellungsseite für Server { $server } öffnen
+extension-app-open-server-roles = Rollen-Einstellungsseite für Server { $server } öffnen
+extension-app-open-server-invites = Einladungs-Einstellungsseite für Server { $server } öffnen
+extension-app-open-server-audit-log = Audit-Log-Einstellungsseite für Server { $server } öffnen
+extension-app-create-text-channel =
+    Textkanal in Server { $server } erstellen:
+    { $name }
+extension-app-create-voice-channel =
+    Sprachkanal in Server { $server } erstellen:
+    { $name }
+extension-app-create-forum-channel =
+    Forenkanal in Server { $server } erstellen:
+    { $name }
 ## crates/ui/src/voice.rs (stage)
 # Context: stage
 stage-live-badge = LIVE
