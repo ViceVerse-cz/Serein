@@ -75,7 +75,7 @@ To configure a specific channel or base URL:
 curl -fsSL https://viceverse-cz.github.io/Serein/setup.sh | SEREIN_CHANNEL=production sh
 ```
 
-After running the script, update your package lists and install `serein` using your distribution's native package manager (`apt`, `dnf`, `zypper`, or `pacman`). Subsequent system updates will automatically update Serein.
+The script offers to install Serein right away; answering no (or running without a terminal) leaves you with the exact package-manager command to run later. Subsequent system updates will automatically update Serein.
 
 Fedora setup selects the host's exact version (43 or 44). Fedora 43 needs a new
 release containing its matching build and signed repository; older releases only

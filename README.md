@@ -37,7 +37,7 @@
 
 ## Downloads & Installation
 
-Go to [GitHub Releases](https://github.com/ViceVerse-cz/Serein/releases) to download pre-compiled releases for macOS (zip), Linux and Windows (exe).
+Go to [GitHub Releases](https://github.com/ViceVerse-cz/Serein/releases) to download pre-compiled releases for macOS (compressed .app), Linux (.AppImage) and Windows (.exe).
 
 **Linux**
 
@@ -51,7 +51,6 @@ Signed repositories for Debian, Ubuntu, Fedora, openSUSE & Arch ([repo detail & 
 
 ```sh
 curl -fsSL https://viceverse-cz.github.io/Serein/setup.sh | sh
-sudo apt install serein # Fedora: sudo dnf install serein; openSUSE: sudo zypper install serein; Arch Linux: sudo pacman -S serein
 ```
 
 [Nix flake](packaging/nix/README.md) · [Gentoo overlay](packaging/linux/README.md#gentoo-overlay-source-or-binary) · [AppImage guide](packaging/appimage/README.md)
@@ -65,9 +64,11 @@ brew tap ViceVerse-cz/serein
 brew install --cask serein
 ```
 
+Or download the standalone `.app` from Releases, unzip it, and drag `Serein.app` to `/Applications`.
+
 **Windows**
 
-[PowerShell setup and portable installer](packaging/windows/README.md)
+Install the `.exe` from GitHub Releases, or use [PowerShell setup and portable installer](packaging/windows/README.md).
 
 ---
 
