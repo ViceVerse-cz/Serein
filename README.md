@@ -47,7 +47,7 @@ Flatpak ([packaging guide](packaging/flatpak/README.md)):
 flatpak install --user https://viceverse-cz.github.io/Serein/flatpak/serein.flatpakref
 ```
 
-Signed repositories for Debian, Ubuntu, Fedora, openSUSE & Arch ([repo detail & guide](packaging/repositories/README.md)):
+Signed repositories for Debian 13, Ubuntu 26.04, Fedora, openSUSE & Arch ([repo detail & guide](packaging/repositories/README.md)):
 
 ```sh
 curl -fsSL https://viceverse-cz.github.io/Serein/setup.sh | sh

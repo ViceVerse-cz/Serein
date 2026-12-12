@@ -58,8 +58,11 @@ and republish before expiry even when the application version has not changed.
 
 Run the automatic repository setup script to detect your distribution, verify the
 GPG signing key fingerprint, and configure the repository. Native setup accepts
-Ubuntu 26.04, Fedora 43/44, openSUSE Tumbleweed, Arch Linux and distributions that
-declare `ID_LIKE=arch`. Ubuntu 26.04 accepts x86_64 and ARM64 (`aarch64`/`arm64`);
+Ubuntu 26.04, Debian 13 (trixie), Fedora 43/44, openSUSE Tumbleweed, Arch Linux
+and distributions that declare `ID_LIKE=arch`. Debian 13 installs from the
+Ubuntu 26.04 apt repository; trixie's newer libraries satisfy those packages,
+while older Debian releases need the Flatpak bundle. Ubuntu 26.04 accepts x86_64
+and ARM64 (`aarch64`/`arm64`);
 the other native repositories remain x86_64 only. ARM64 requires a new release
 containing the ARM64 build and matching signed apt repository. Other versions and derivatives must use the Flatpak bundle
 instead of incompatible native packages:

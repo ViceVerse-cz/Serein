@@ -126,7 +126,9 @@ esac
 
 # Native packages must match the distribution that built their shared libraries.
 case "$DISTRO_ID:${VERSION_ID:-}" in
-    ubuntu:26.04) REPO_PATH="ubuntu-26.04/$DEB_ARCH/apt" ;;
+    # Debian 13 has newer glibc/GTK/WebKitGTK than the Ubuntu 26.04 build host,
+    # so Ubuntu-built packages satisfy its dependencies; older Debian does not.
+    ubuntu:26.04|debian:13) REPO_PATH="ubuntu-26.04/$DEB_ARCH/apt" ;;
     fedora:43|fedora:44) REPO_PATH="fedora-$VERSION_ID/$ARCH/rpm" ;;
     opensuse-tumbleweed:*) REPO_PATH="opensuse-tumbleweed/$ARCH/rpm" ;;
     arch:*) REPO_PATH="arch/$ARCH/arch" ;;
@@ -146,7 +148,7 @@ verify_key "$KEY_FILE"
 INSTALL_CMD=""
 
 case "$DISTRO_ID" in
-    ubuntu)
+    ubuntu|debian)
         log "Installing APT keyring and source list..."
         $SUDO install -Dm644 "$KEY_FILE" /etc/apt/keyrings/serein.asc
 
