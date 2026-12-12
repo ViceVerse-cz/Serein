@@ -49,6 +49,7 @@ pub struct Decoder {
 	info: Info,
 	video_index: u32,
 	audio_index: Option<u32>,
+	audio_enabled: bool,
 	video_done: bool,
 	audio_done: bool,
 	width: u32,
@@ -182,6 +183,7 @@ impl Decoder {
 						info: parts.info,
 						video_index: parts.video_index,
 						audio_index: parts.audio_index,
+						audio_enabled: parts.audio_index.is_some(),
 						video_done: false,
 						audio_done: parts.audio_index.is_none(),
 						width: parts.width,
@@ -397,6 +399,40 @@ impl Decoder {
 		self.info
 	}
 
+	/// Selects or deselects the audio stream so unread audio is not buffered during silent
+	/// playback. Returns whether the stream selection changed.
+	pub fn set_audio_enabled(&mut self, enabled: bool) -> Result<bool, &'static str> {
+		let Some(index) = self.audio_index else {
+			return Ok(false);
+		};
+		if self.audio_enabled == enabled {
+			return Ok(false);
+		}
+		// SAFETY: Live reader on its owner thread; `index` is the validated audio stream.
+		unsafe {
+			if !enabled {
+				let _ = self.reader.Flush(index);
+			}
+			self.reader
+				.SetStreamSelection(index, enabled)
+				.map_err(|_| INVALID)?;
+		}
+		self.audio_enabled = enabled;
+		self.audio_done = !enabled;
+		Ok(true)
+	}
+
+	#[cfg(test)]
+	fn audio_selected(&self) -> bool {
+		let Some(index) = self.audio_index else {
+			return false;
+		};
+		// SAFETY: Live reader on its owner thread; `index` is the validated audio stream.
+		unsafe { self.reader.GetStreamSelection(index) }
+			.map(|selected| selected.as_bool())
+			.unwrap()
+	}
+
 	pub fn seek(&mut self, seconds: f64) -> Result<(), &'static str> {
 		if !seconds.is_finite() || seconds < 0.0 || seconds > self.info.duration {
 			return Err(INVALID);
@@ -409,7 +445,7 @@ impl Decoder {
 				.map_err(|_| INVALID)?;
 			if let Some(index) = self.audio_index {
 				self.reader
-					.SetStreamSelection(index, true)
+					.SetStreamSelection(index, self.audio_enabled)
 					.map_err(|_| INVALID)?;
 			}
 			self.reader
@@ -417,7 +453,7 @@ impl Decoder {
 				.map_err(|_| "This video cannot seek to that position.")?;
 		}
 		self.video_done = false;
-		self.audio_done = self.audio_index.is_none();
+		self.audio_done = self.audio_index.is_none() || !self.audio_enabled;
 		Ok(())
 	}
 
@@ -1046,5 +1082,63 @@ mod tests {
 			);
 			assert!(rgba_frame(&input[..4], 1, 2, 4, 0, 2, (0, 0)).is_err());
 		}
+	}
+
+	#[test]
+	fn audio_stream_selection_tracks_silent_playback_and_seeks() {
+		let source = std::io::Cursor::new(
+			include_bytes!("../../../../apps/desktop/tests/fixtures/video.mov").as_slice(),
+		);
+		let mut decoder = Decoder::open(Box::new(source)).unwrap();
+		assert!(decoder.audio_selected());
+
+		// Disabling audio deselects the Media Foundation audio stream and stays deselected across seek.
+		assert_eq!(decoder.set_audio_enabled(false), Ok(true));
+		assert_eq!(decoder.set_audio_enabled(false), Ok(false));
+		assert!(!decoder.audio_selected());
+		assert!(decoder.read_audio().unwrap().is_none());
+		assert!(matches!(
+			decoder.read_video().unwrap(),
+			Some(Sample::Video { .. })
+		));
+
+		decoder.seek(1.0).unwrap();
+		assert!(!decoder.audio_selected());
+		assert!(decoder.read_audio().unwrap().is_none());
+		let mut reached_video = false;
+		for _ in 0..200 {
+			if let Some(Sample::Video { pts, .. }) = decoder.read_video().unwrap()
+				&& pts >= 1.0
+			{
+				reached_video = true;
+				break;
+			}
+		}
+		assert!(reached_video);
+
+		// Re-enabling audio + seeking restores audio stream selection and decoding.
+		assert_eq!(decoder.set_audio_enabled(true), Ok(true));
+		assert_eq!(decoder.set_audio_enabled(true), Ok(false));
+		decoder.seek(1.0).unwrap();
+		assert!(decoder.audio_selected());
+		assert!(matches!(
+			decoder.read_audio().unwrap(),
+			Some(Sample::Audio { frames, .. }) if !frames.is_empty()
+		));
+		assert!(matches!(
+			decoder.read_video().unwrap(),
+			Some(Sample::Video { .. })
+		));
+
+		// Mid-playback disable flushes/deselects audio and lets video read cleanly to EOF.
+		assert_eq!(decoder.set_audio_enabled(false), Ok(true));
+		assert!(!decoder.audio_selected());
+		assert!(decoder.read_audio().unwrap().is_none());
+		let mut remaining = 0;
+		while let Some(Sample::Video { .. }) = decoder.read_video().unwrap() {
+			remaining += 1;
+		}
+		assert!(remaining > 0);
+		assert!(decoder.read_video().unwrap().is_none());
 	}
 }
