@@ -37,7 +37,7 @@
 
 ## Downloads & Installation
 
-Go to [GitHub Releases](https://github.com/ViceVerse-cz/Serein/releases) to download pre-compiled releases for macOS (dmg), Linux (AppImage) and Windows (exe).
+Go to [GitHub Releases](https://github.com/ViceVerse-cz/Serein/releases) to download pre-compiled releases for macOS (dmg), Linux and Windows (exe).
 
 **Linux**
 
@@ -138,7 +138,7 @@ Full details: [Storage Policy](docs/storage-policy.md), [Threat Model](docs/thre
 - [Platform Support](docs/platform-support.md) · [Performance Findings](docs/performance.md) · [Voice](docs/voice.md) · [Design](docs/design.md)
 - [Threat Model](docs/threat-model.md) · [Security Policy](SECURITY.md)
 - Extensions and themes: [Community Extensions](docs/extensions.md) · [SDK Overview](docs/extension-sdk-overview.md) · [SDK Reference](docs/extension-sdk-reference.md) · [SDK Actions](docs/extension-sdk-actions.md) · [SDK Troubleshooting](docs/extension-sdk-troubleshooting.md) · [First-Plugin Tutorial](examples/extensions/README.md) · [Catalog](extensions/README.md) · [Catalog Plugins](extensions/plugins/README.md) · [Theme API](docs/theme-api.md) · [Extension SDK Creator Wiki](https://github.com/ViceVerse-cz/Serein/wiki)
-- Packaging: [Linux](packaging/linux/README.md) · [Flatpak](packaging/flatpak/README.md) · [Signed Repositories](packaging/repositories/README.md) · [AppImage](packaging/appimage/README.md) · [AUR](packaging/aur/README.md) · [Nix](packaging/nix/README.md) · [Windows](packaging/windows/README.md) · [macOS](packaging/macos/README.md)
+- Packaging: [Linux](packaging/linux/README.md) · [Flatpak](packaging/flatpak/README.md) · [Signed Repositories](packaging/repositories/README.md) · [AUR](packaging/aur/README.md) · [Nix](packaging/nix/README.md) · [Windows](packaging/windows/README.md)
 - Development: [Contributing](CONTRIBUTING.md) · [Fuzzing](fuzz/README.md)
 - [Third-Party Licenses & Notices](THIRD_PARTY_NOTICES.md)
 
