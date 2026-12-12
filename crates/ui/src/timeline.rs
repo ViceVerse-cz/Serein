@@ -6485,10 +6485,9 @@ impl TimelineView {
 			}
 			// Visible rows occupy their measured height immediately; leading overscan
 			// still occupies its old height until the next anchored pass.
-			for &(id, _, height) in &measurements {
-				let index = self.rows.partition_point(|(r, _)| *r < id);
-				if index >= anchor && self.rows.get(index).is_some_and(|(r, _)| *r == id) {
-					self.rows[index].1 = height;
+			for (index, (_, _, height)) in (first..end).zip(&measurements) {
+				if index >= anchor {
+					self.rows[index].1 = *height;
 				}
 			}
 			// Names follow the hovered row a pass late; draw that pass even if the pointer stops.
@@ -12875,6 +12874,7 @@ mod tests {
 			message_count: None,
 			icon: None,
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			last_message: Some(Id(last)),
 		};
@@ -13170,6 +13170,7 @@ mod tests {
 			delivery: model::Delivery::Sending,
 			confirmed: None,
 			reply: None,
+			reason: None,
 		});
 		for _ in 0..4 {
 			frame(&mut view, &mut state, vec![]);
@@ -15961,6 +15962,7 @@ mod tests {
 				message_count: None,
 				icon: None,
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				last_message: Some(Id(4)),
 			}],
