@@ -51,6 +51,7 @@ with #8885, so those three patches were dropped when moving to this revision.
 | 0030 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, and `Context::register_accesskit_parent` is public; described below. |
 | 0031 | [#8881](https://github.com/emilk/egui/pull/8881) | `egui`, `egui-winit` | On macOS a smooth-scrolling mouse (no gesture phase) is a `Wheel`, not a `Trackpad`: no rubber-banding, no second easing, and one `Line` event scrolls at most a page. |
 | 0032 | Serein | `egui` | `InputState::scroll_anchor` scrolls the innermost `ScrollArea` at a point (or the one it names), wherever the pointer is; a press in a margin finds the closest area on its layer within 64 points. Serein's middle-click autoscroll drives any scroll area through it. |
+| 0033 | Serein | `egui` | `scroll_area::WheelConsumer::load` returns the id, outer rect and frame of the scroll area that last took mouse-wheel input, and whether it still has room to scroll each way. Serein's touchpad queue keeps the rest of a fast swipe with that area and drops it when the pointer leaves the area or another area takes a step. Jump to Present keeps gliding beneath an embed only while the embed has room to take the wheel and the next glide step keeps it under the pointer. Remove when upstream exposes the wheel consumer. |
 
 ## Serein patch: RTL shaping metadata
 

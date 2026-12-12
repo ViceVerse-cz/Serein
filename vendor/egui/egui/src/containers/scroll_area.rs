@@ -95,6 +95,45 @@ impl Default for State {
     }
 }
 
+/// The scroll area that most recently took mouse-wheel input.
+///
+/// An app that queues wheel input across frames can tell which area received it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WheelConsumer {
+    /// The scroll area's id.
+    pub id: Id,
+
+    /// The scroll area's outer rectangle, including its scroll bars.
+    pub rect: Rect,
+
+    /// The [`Context::cumulative_frame_nr`] of the frame it took the input in.
+    pub frame: u64,
+
+    /// For each axis, whether the area could still scroll toward a smaller offset (up or
+    /// left) after taking the input. A wheel toward an edge the area has reached passes to an
+    /// enclosing scroll area instead.
+    pub can_scroll_back: Vec2b,
+
+    /// For each axis, whether the area could still scroll toward a larger offset (down or
+    /// right) after taking the input.
+    pub can_scroll_forward: Vec2b,
+}
+
+impl WheelConsumer {
+    fn key() -> Id {
+        Id::unique("egui-scroll-area-wheel-consumer")
+    }
+
+    /// The latest scroll area to take wheel input, if any has.
+    pub fn load(ctx: &Context) -> Option<Self> {
+        ctx.data(|d| d.get_temp(Self::key()))
+    }
+
+    fn store(self, ctx: &Context) {
+        ctx.data_mut(|d| d.insert_temp(Self::key(), self));
+    }
+}
+
 impl State {
     pub fn load(ctx: &Context, id: Id) -> Option<Self> {
         ctx.data_mut(|d| d.get_persisted(id))
@@ -1739,6 +1778,25 @@ impl Prepared {
             }
         }
         state.max_offset = available_offset;
+
+        // Record the room left after this frame's final offset: stick-to-end and the clamp
+        // above can still move it after the wheel was taken.
+        if is_wheel_scrolling {
+            WheelConsumer {
+                id,
+                rect: outer_rect,
+                frame: ui.ctx().cumulative_frame_nr(),
+                can_scroll_back: Vec2b::new(
+                    direction_enabled[0] && 0.0 < state.offset.x,
+                    direction_enabled[1] && 0.0 < state.offset.y,
+                ),
+                can_scroll_forward: Vec2b::new(
+                    direction_enabled[0] && state.offset.x < available_offset.x,
+                    direction_enabled[1] && state.offset.y < available_offset.y,
+                ),
+            }
+            .store(ui.ctx());
+        }
 
         let suppress_stuck_recompute = Vec2b::new(
             had_explicit_scroll_adjustment[0] && state.offset_target[0].is_some(),
