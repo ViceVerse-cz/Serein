@@ -1061,7 +1061,6 @@ where
 		let body = match fetch(endpoint, limit).await {
 			Ok(body) => body,
 			Err(error) if nightly && error == METADATA_LIMIT_ERROR && pages.retry_smaller() => {
-				releases.clear();
 				continue;
 			}
 			Err(error) => return Err(error),
@@ -1378,7 +1377,7 @@ mod metadata_tests {
 	}
 
 	#[tokio::test]
-	async fn pages_large_release_list_and_restarts_after_oversized_page() {
+	async fn pages_large_release_list_and_splits_an_oversized_later_page() {
 		let requests = Mutex::new(Vec::new());
 		let cancel = AtomicBool::new(false);
 		let releases = collect_releases(true, &cancel, |url, limit| {
@@ -1392,8 +1391,17 @@ mod metadata_tests {
 				requests.lock().unwrap().push((size, page));
 				let start = (page - 1) * size;
 				let content = (start..(start + size).min(64))
-					// Page one succeeds; the next page is oversized and forces a restart.
-					.map(|i| fixture(i + 1, if i < 20 { 500 } else { 110_000 }))
+					// Page one succeeds; page two exceeds 8 MiB and must be split.
+					.map(|i| {
+						fixture(
+							i + 1,
+							if (20..27).contains(&i) {
+								1_300_000
+							} else {
+								500
+							},
+						)
+					})
 					.collect::<Vec<_>>()
 					.join(",");
 				let bytes = format!("[{content}]").into_bytes();
@@ -1413,7 +1421,44 @@ mod metadata_tests {
 		let requests = requests.lock().unwrap();
 		assert_eq!(requests[0], (20, 1));
 		assert_eq!(requests[1], (20, 2));
-		assert_eq!(requests[2], (10, 1));
+		assert_eq!(requests[2], (10, 3));
+		assert_eq!(requests[3], (5, 5));
+		assert!(requests.len() < 60);
+	}
+
+	#[tokio::test]
+	async fn large_single_release_does_not_force_one_hundred_requests() {
+		let requests = Mutex::new(0);
+		let cancel = AtomicBool::new(false);
+		let releases = collect_releases(true, &cancel, |url, limit| {
+			let requests = &requests;
+			async move {
+				*requests.lock().unwrap() += 1;
+				let url = url::Url::parse(&url).unwrap();
+				let params: std::collections::HashMap<_, _> =
+					url.query_pairs().into_owned().collect();
+				let size: usize = params["per_page"].parse().unwrap();
+				let page: usize = params["page"].parse().unwrap();
+				let start = (page - 1) * size;
+				let content = (start..(start + size).min(100))
+					.map(|i| fixture(i + 1, if i == 0 { 2_500_000 } else { 10 }))
+					.collect::<Vec<_>>()
+					.join(",");
+				let bytes = format!("[{content}]").into_bytes();
+				if bytes.len() > limit {
+					Err(METADATA_LIMIT_ERROR.into())
+				} else {
+					Ok(bytes)
+				}
+			}
+		})
+		.await
+		.unwrap();
+		assert_eq!(releases.len(), 100);
+		assert_eq!(*requests.lock().unwrap(), 5);
+		for (i, release) in releases.iter().enumerate() {
+			assert_eq!(release.tag_name, format!("v1.0.0-nightly.{}.1", i + 1));
+		}
 	}
 
 	#[tokio::test]
