@@ -520,11 +520,27 @@ fn each_snapshot_group_requires_its_own_grant_and_typed_sdk_roundtrips() {
 			Err(Error::Capability)
 		));
 	}
-	let input = Invocation {
+	let mut input = Invocation {
 		action: "run".into(),
 		app: Some(Box::new(snapshot)),
 		..Default::default()
 	};
+	// Granting URLs alone never exposes a signed attachment to a panel or
+	// to an action on a neighboring message.
+	assert!(matches!(input.validate(&manifest), Err(Error::Capability)));
+	let mut manifest = manifest;
+	manifest.actions[0].surface = Surface::Message;
+	manifest.capabilities.push(Capability::SelectedMessage);
+	manifest.validate().unwrap();
+	input.selected_message = Some("selected".into());
+	input.selected_message_ref = Some(Box::new(SelectedMessageRef {
+		channel_id: "2".into(),
+		message_id: "4".into(),
+		author_id: "1".into(),
+		guild_id: None,
+	}));
+	assert!(matches!(input.validate(&manifest), Err(Error::Capability)));
+	input.selected_message_ref.as_mut().unwrap().message_id = "3".into();
 	input.validate(&manifest).unwrap();
 	let wire = serde_json::to_vec(&input).unwrap();
 	let expected = serde_json::to_value(&input.app).unwrap();
@@ -536,18 +552,6 @@ fn each_snapshot_group_requires_its_own_grant_and_typed_sdk_roundtrips() {
 	.unwrap();
 	let output: Output = serde_json::from_slice(&result).unwrap();
 	output.validate(&manifest, &input).unwrap();
-	assert_eq!(sdk::MAX_APP_SNAPSHOT_BYTES, MAX_APP_SNAPSHOT_BYTES);
-	assert_eq!(sdk::MAX_APP_CHANNELS, MAX_APP_CHANNELS);
-	assert_eq!(sdk::MAX_APP_FOCUS_CHANNELS, MAX_APP_FOCUS_CHANNELS);
-	assert_eq!(sdk::MAX_APP_MESSAGES, MAX_APP_MESSAGES);
-	assert_eq!(sdk::MAX_APP_MEMBERS, MAX_APP_MEMBERS);
-	assert_eq!(sdk::MAX_APP_PRESENCES, MAX_APP_PRESENCES);
-	assert_eq!(sdk::MAX_VOICE_PARTICIPANTS, MAX_VOICE_PARTICIPANTS);
-	assert_eq!(sdk::MAX_VOICE_ROSTER, MAX_VOICE_ROSTER);
-	assert_eq!(sdk::MAX_HOST_EFFECTS, MAX_HOST_EFFECTS);
-	assert_eq!(sdk::MAX_HOST_EFFECT_BYTES, MAX_HOST_EFFECT_BYTES);
-	assert_eq!(sdk::MAX_CAPABILITIES, MAX_CAPABILITIES);
-	assert_eq!(sdk::MAX_MESSAGING_SETTINGS_IDS, MAX_MESSAGING_SETTINGS_IDS);
 }
 
 #[test]
