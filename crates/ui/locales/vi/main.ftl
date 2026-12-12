@@ -2073,6 +2073,8 @@ post-menu-context-delete-thread = Xóa chủ đề
 # Context: context
 post-menu-context-edit-post = Chỉnh sửa bài đăng
 # Context: context
+post-menu-context-edit-tags = Chỉnh sửa thẻ
+# Context: context
 post-menu-context-edit-thread = Chỉnh sửa chủ đề
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = Mục yêu thích được lưu trên thiết bị này.

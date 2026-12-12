@@ -2023,6 +2023,8 @@ post-menu-context-delete-thread = 删除帖子
 # Context: context
 post-menu-context-edit-post = 编辑贴文
 # Context: context
+post-menu-context-edit-tags = 编辑标签
+# Context: context
 post-menu-context-edit-thread = 编辑帖子
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = 最爱会保存在这个设备上。

@@ -2026,6 +2026,8 @@ post-menu-context-delete-thread = Smazat vlákno
 # Context: context
 post-menu-context-edit-post = Upravit příspěvek
 # Context: context
+post-menu-context-edit-tags = Upravit značky
+# Context: context
 post-menu-context-edit-thread = Upravit vlákno
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = Oblíbené položky jsou uloženy v tomto zařízení.

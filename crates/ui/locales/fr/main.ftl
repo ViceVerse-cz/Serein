@@ -2016,6 +2016,8 @@ post-menu-context-delete-thread = Supprimer le fil de discussion
 # Context: context
 post-menu-context-edit-post = Modifier le message
 # Context: context
+post-menu-context-edit-tags = Modifier les balises
+# Context: context
 post-menu-context-edit-thread = Modifier le fil de discussion
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = Les favoris sont enregistrés sur cet appareil.

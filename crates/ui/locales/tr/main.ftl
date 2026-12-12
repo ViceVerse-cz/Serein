@@ -2017,6 +2017,8 @@ post-menu-context-delete-thread = Konuyu Sil
 # Context: context
 post-menu-context-edit-post = Gönderiyi Düzenle
 # Context: context
+post-menu-context-edit-tags = Etiketleri Düzenle
+# Context: context
 post-menu-context-edit-thread = Konuyu Düzenle
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = Favoriler bu cihaza kaydedilir.

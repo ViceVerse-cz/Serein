@@ -1950,6 +1950,8 @@ post-menu-context-delete-thread = スレッドの削除
 # Context: context
 post-menu-context-edit-post = 投稿の編集
 # Context: context
+post-menu-context-edit-tags = タグの編集
+# Context: context
 post-menu-context-edit-thread = スレッドの編集
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = お気に入りはこのデバイスに保存されます。

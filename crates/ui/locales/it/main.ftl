@@ -2016,6 +2016,8 @@ post-menu-context-delete-thread = Elimina discussione
 # Context: context
 post-menu-context-edit-post = Modifica messaggio
 # Context: context
+post-menu-context-edit-tags = Modifica tag
+# Context: context
 post-menu-context-edit-thread = Modifica discussione
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = I preferiti vengono salvati su questo dispositivo.

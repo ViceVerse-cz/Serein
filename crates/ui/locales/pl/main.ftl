@@ -1952,6 +1952,8 @@ post-menu-context-delete-thread = Usuń wątek
 # Context: context
 post-menu-context-edit-post = Edytuj post
 # Context: context
+post-menu-context-edit-tags = Edytuj tagi
+# Context: context
 post-menu-context-edit-thread = Edytuj wątek
 # Context: context
 post-menu-context-favorites-are-saved-on-this-device = Ulubione są zapisane na tym urządzeniu.
