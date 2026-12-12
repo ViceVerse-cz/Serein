@@ -622,6 +622,13 @@ fn file_card(
 				icons::inline(ui, kind.icon(), 32.0, kind.tint(&colors));
 				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 					ui.spacing_mut().item_spacing.x = 6.0;
+					// Keep the top-right star from intercepting the download button.
+					if extension
+						.as_ref()
+						.is_some_and(|ext| !ext.actions.is_empty())
+					{
+						ui.add_space(30.0);
+					}
 					let download = download_button(ui, attachment, download, demo);
 					ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
 						ui.vertical(|ui| {
@@ -650,8 +657,10 @@ fn file_card(
 				});
 			});
 		});
-	if let Some(extension) = extension.as_mut() {
-		extension.attachment_star(ui, &card.response, message, attachment);
+	if let Some(extension) = extension.as_mut()
+		&& let Some(star) = extension.attachment_star(ui, &card.response, message, attachment)
+	{
+		surface.keep(&star);
 	}
 }
 
