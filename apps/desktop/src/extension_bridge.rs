@@ -223,6 +223,21 @@ pub struct Bridge {
 	/// The interface last handed to the UI, so an unchanged tree is not re-published
 	/// (deep-copied) every frame.
 	published_interface: Option<ui::PluginInterface>,
+	/// Web requests of `network` plugins, each holding the requesting action's input.
+	/// Each request keeps the input to re-run with, its context, and whether a plugin
+	/// settings page load started it.
+	fetches: crate::plugin_fetch::Fetcher<(Invocation, ExtensionContext, Option<u64>)>,
+	/// Pending jobs that were running when access changed: their output may not start requests.
+	access_stale: std::collections::BTreeSet<u64>,
+	/// Chosen messages, as (channel, message) IDs, that outstanding work still runs on: running
+	/// requests per message. Search can choose a message outside the open conversation, whose
+	/// timeline never records its deletion, so the bridge watches deletions of these itself.
+	fetch_refs: BTreeMap<(String, String), usize>,
+	/// Watched chosen messages that were deleted. Kept until no work refers to them, never
+	/// evicted while it does.
+	deleted_messages: std::collections::BTreeSet<(String, String)>,
+	/// Pending jobs a plugin settings page started, with the page load they answer.
+	settings_jobs: BTreeMap<u64, u64>,
 }
 impl Bridge {
 	fn tick_pending(&self, generation: u64, id: &str) -> bool {
@@ -335,8 +350,81 @@ impl Bridge {
 		}
 	}
 	/// Permission changes retire copied app data and proposals before any further delivery.
+	/// Notes deleted messages in any channel, so work on one of them is dropped.
+	pub fn messages_deleted(&mut self, channel: model::Id, ids: &[model::Id]) {
+		self.forget_unwatched_deletions();
+		let channel = channel.to_string();
+		for id in ids {
+			let key = (channel.clone(), id.to_string());
+			if self.watches(&key) {
+				self.deleted_messages.insert(key);
+			}
+		}
+	}
+	/// Whether a pending run or a running request still works on chosen message `key`.
+	fn watches(&self, key: &(String, String)) -> bool {
+		self.fetch_refs.contains_key(key)
+			|| self.pending.values().any(|pending| {
+				pending
+					.invocation
+					.as_ref()
+					.and_then(|(_, input, _)| chosen_key(input))
+					.is_some_and(|chosen| &chosen == key)
+			})
+	}
+	/// Drops deletion records no pending run or running request refers to any more.
+	fn forget_unwatched_deletions(&mut self) {
+		if self.fetches.is_idle() {
+			// Cancelled requests never report back, so an idle fetcher owes nothing.
+			self.fetch_refs.clear();
+		}
+		let deleted = std::mem::take(&mut self.deleted_messages);
+		self.deleted_messages = deleted
+			.into_iter()
+			.filter(|key| self.watches(key))
+			.collect();
+	}
+	/// Whether the message `input` ran on was deleted while work on it was outstanding.
+	fn chosen_message_deleted(&self, input: &Invocation) -> bool {
+		chosen_key(input).is_some_and(|key| self.deleted_messages.contains(&key))
+	}
+	/// Counts `count` more running requests on the chosen message of `input`.
+	fn watch_requests(&mut self, input: &Invocation, count: usize) {
+		if let Some(key) = chosen_key(input)
+			&& count > 0
+		{
+			*self.fetch_refs.entry(key).or_default() += count;
+		}
+	}
+	/// One request on the chosen message of `input` has reported back.
+	fn request_reported(&mut self, input: &Invocation) {
+		if let Some(key) = chosen_key(input)
+			&& let Some(count) = self.fetch_refs.get_mut(&key)
+		{
+			*count -= 1;
+			if *count == 0 {
+				self.fetch_refs.remove(&key);
+			}
+		}
+	}
 	pub fn access_changed(&mut self, messaging: &mut ui::MessagingUi) {
 		self.app_context_changed = true;
+		// A waiting web response holds text or app data copied under the old access.
+		let owed = self.fetches.cancel_all();
+		let pending = &self.pending;
+		self.access_stale
+			.retain(|token| pending.contains_key(token));
+		self.access_stale.extend(
+			self.pending
+				.iter()
+				.filter(|(_, pending)| pending.invocation.is_some())
+				.map(|(token, _)| *token),
+		);
+		if owed.iter().any(|id| messaging.extensions.awaits_plugin(id)) {
+			messaging
+				.extensions
+				.report_error(ui::i18n::translate("extensions-ui-result-discarded-access"));
+		}
 		self.message_events.clear();
 		let cancelling = self.pending.values().any(|pending| {
 			pending
@@ -635,6 +723,7 @@ impl Bridge {
 		self.theme_preview = None;
 		self.ticks.clear();
 		self.transitions.clear();
+		self.fetches.cancel_all();
 		self.pending.retain(|_, pending| pending.cleanup);
 		if let Some(host) = &mut self.host {
 			host.cancel();
@@ -678,6 +767,9 @@ impl Bridge {
 			.as_ref()
 			.filter(|_| state.demo || state.auth == client_core::auth::AuthState::Authenticated)
 			.map(|u| u.id.0.to_string());
+		// Before anything can start a web request or deliver a response.
+		self.fetches.offline = demo;
+		self.fetches.poll(runtime.handle());
 		if self.host.is_none() {
 			let root = if demo {
 				Some(std::env::temp_dir().join("serein-extension-demo"))
@@ -720,6 +812,8 @@ impl Bridge {
 			self.theme_preview = None;
 			self.ticks.clear();
 			self.transitions.clear();
+			// A new account scope never inherits the previous one's requests.
+			self.fetches.cancel_all();
 			self.imported = None;
 			self.start_screen_loaded = false;
 			self.installed.clear();
@@ -770,6 +864,8 @@ impl Bridge {
 		}
 		while let Some((token, outcome)) = self.host.as_mut().unwrap().poll() {
 			let pending = self.pending.remove(&token);
+			let access_stale = self.access_stale.remove(&token);
+			let from_settings = self.settings_jobs.remove(&token);
 			if pending
 				.as_ref()
 				.is_none_or(|p| p.generation != state.generation)
@@ -806,6 +902,25 @@ impl Bridge {
 				continue;
 			}
 			match outcome {
+				Err(error) if error == crate::extensions::RESPONSE_DID_NOT_FIT => {
+					// Only this response is lost; the plugin keeps working.
+					let message = ui::i18n::translate("extensions-ui-web-response-did-not-fit");
+					// A response to an earlier settings page load leaves the current page alone.
+					if pending
+						.as_ref()
+						.and_then(|pending| pending.invocation.as_ref())
+						.is_some_and(|(id, invocation, _)| {
+							from_settings.is_none_or(|load| {
+								messaging.extensions.settings_load(id) == Some(load)
+							}) && messaging.extensions.awaits_result(id, &invocation.action)
+						}) {
+						messaging.extensions.report_error(message);
+					} else {
+						messaging
+							.extensions
+							.notify(ui::design::Level::Warning, message);
+					}
+				}
 				Err(error) => {
 					if let Some((id, invocation, context)) = pending
 						.as_ref()
@@ -841,6 +956,7 @@ impl Bridge {
 					}
 					if let Some((id, _, _)) = pending.as_ref().and_then(|p| p.invocation.as_ref()) {
 						self.disabled.insert(id.clone());
+						self.fetches.cancel(id);
 						self.refresh_start_screen();
 						self.apply_theme(ctx);
 						self.entries(messaging);
@@ -891,6 +1007,15 @@ impl Bridge {
 						messaging
 							.extensions
 							.notify(ui::design::Level::Error, error.clone());
+					}
+					for entry in &self.installed {
+						if !installed.iter().any(|loaded| {
+							loaded.manifest.id == entry.manifest.id
+								&& loaded.sha256 == entry.sha256
+								&& loaded.error.is_none()
+						}) {
+							self.fetches.cancel(&entry.manifest.id);
+						}
 					}
 					self.installed = installed;
 					messaging.extensions.reset_composer_toggles();
@@ -974,6 +1099,7 @@ impl Bridge {
 					self.installed
 						.retain(|old| old.manifest.id != installed.manifest.id);
 					self.disabled.remove(&installed.manifest.id);
+					self.fetches.cancel(&installed.manifest.id);
 					self.installed.push(installed);
 					self.refresh_start_screen();
 					self.imported = None;
@@ -992,6 +1118,7 @@ impl Bridge {
 					});
 					self.installed.retain(|entry| entry.manifest.id != id);
 					self.disabled.remove(&id);
+					self.fetches.cancel(&id);
 					self.refresh_start_screen();
 					messaging.extensions.remove_runtime(&id);
 					self.apply_theme(ctx);
@@ -1008,7 +1135,7 @@ impl Bridge {
 						);
 					}
 				}
-				Ok(Event::Invoked { id, output })
+				Ok(Event::Invoked { id, output, .. })
 					if pending
 						.as_ref()
 						.is_some_and(|pending| pending.tick.as_deref() == Some(id.as_str())) =>
@@ -1046,13 +1173,28 @@ impl Bridge {
 						}
 					}
 				}
-				Ok(Event::Invoked { id, mut output }) => {
-					if let Some((requested, invocation, context)) =
+				Ok(Event::Invoked {
+					id,
+					mut output,
+					omitted,
+				}) => {
+					// A run that began under the old access never sends what it copied.
+					if access_stale && !output.fetches.is_empty() {
+						if messaging.extensions.awaits_plugin(&id) {
+							messaging.extensions.report_error(ui::i18n::translate(
+								"extensions-ui-result-discarded-access",
+							));
+						}
+						continue;
+					}
+					if let Some((requested, mut invocation, context)) =
 						pending.and_then(|p| p.invocation)
 						&& requested == id
 						&& !self.disabled.contains(&id)
 						&& self.installed.iter().any(|e| e.manifest.id == id)
 					{
+						// A response's run gets the input this run actually received.
+						omitted.apply(&mut invocation);
 						if context.is_current(state)
 							&& crate::extension_events::available(state)
 							&& alternative_origin_current(state, &invocation)
@@ -1073,7 +1215,7 @@ impl Bridge {
 							messaging,
 							&id,
 							&mut output,
-							(invocation, context.clone()),
+							(invocation, context.clone(), from_settings),
 						);
 						if let Some(preview) = output.local_message.take() {
 							apply_local_message_preview(state, &context, preview);
@@ -1322,6 +1464,7 @@ impl Bridge {
 						self.pending.retain(|_, pending| pending.cleanup);
 						messaging.extensions.remove_runtime(&id);
 						self.disabled.insert(id.clone());
+						self.fetches.cancel(&id);
 						self.refresh_start_screen();
 						self.apply_theme(ctx);
 						self.entries(messaging);
@@ -1370,8 +1513,10 @@ impl Bridge {
 						context.app_wide = false;
 						context.channel = state.selected;
 					}
+					// Read now: the user may switch settings pages before the result arrives.
+					let from_settings = messaging.extensions.settings_load(&id);
 					let pending = Some((id.clone(), invocation.clone(), context));
-					self.submit(
+					if let Some(token) = self.submit_token(
 						Job::Invoke {
 							id,
 							account: account.clone().unwrap(),
@@ -1381,7 +1526,10 @@ impl Bridge {
 						state.generation,
 						ctx,
 						messaging,
-					);
+					) && let Some(load) = from_settings
+					{
+						self.track_settings_job(token, load);
+					}
 				}
 				ExtensionRequest::ActionResult {
 					id,
@@ -1497,6 +1645,66 @@ impl Bridge {
 				"Some plugin events were skipped because the event queue was full.",
 			);
 		}
+		// A web response runs before queued events; it waits in the fetcher, never dropped,
+		// until the plugin host is free. One whose conversation or draft changed is discarded
+		// without running the plugin.
+		while available
+			&& !self.host.as_ref().unwrap().busy()
+			&& let Some(account) = &account
+			&& let Some(done) = self.fetches.next()
+		{
+			let (mut invocation, context, from_settings) = done.context;
+			let deleted = self.chosen_message_deleted(&invocation);
+			self.request_reported(&invocation);
+			// The copied app data or chosen message must still be what the user can see.
+			if self.disabled.contains(&done.id)
+				|| !context.is_current(state)
+				|| invocation.app.is_some() && !crate::extension_app::available(state)
+				|| invocation.selected_message_ref.is_some()
+					&& (!chosen_message_current(state, &invocation)
+						|| deleted)
+				// A settings page shows a response only while the same load still waits for it.
+				|| from_settings.is_some()
+					&& messaging
+						.extensions
+						.settings_load(&done.id)
+						!= from_settings
+				|| !self
+					.installed
+					.iter()
+					.any(|entry| entry.manifest.id == done.id && entry.error.is_none())
+			{
+				// A response to an earlier settings page load leaves the current page alone.
+				let left_page = from_settings.is_some()
+					&& messaging.extensions.settings_load(&done.id) != from_settings;
+				if !left_page
+					&& messaging
+						.extensions
+						.awaits_result(&done.id, &invocation.action)
+				{
+					messaging
+						.extensions
+						.report_error(ui::i18n::translate("extensions-ui-result-discarded-access"));
+				}
+				continue;
+			}
+			invocation.fetch_result = Some(Box::new(done.result));
+			// The second run answers the same settings page load as the first.
+			if let Some(token) = self.submit_token(
+				Job::Invoke {
+					id: done.id.clone(),
+					account: account.clone(),
+					invocation: invocation.clone(),
+				},
+				Some((done.id, invocation, context)),
+				state.generation,
+				ctx,
+				messaging,
+			) && let Some(load) = from_settings
+			{
+				self.track_settings_job(token, load);
+			}
+		}
 		if !self.message_events.is_empty() {
 			let wait = self.message_event_at.map_or(Duration::ZERO, |at| {
 				MESSAGE_EVENT_INTERVAL.saturating_sub(at.elapsed())
@@ -1534,7 +1742,7 @@ impl Bridge {
 						}
 						ReactiveEvent::ActionResult(result) => {
 							invocation.app_event = Some(AppEventKind::Context);
-							invocation.action_result = Some(result);
+							invocation.action_result = Some(Box::new(result));
 							let entry = self
 								.installed
 								.iter()
@@ -1853,6 +2061,24 @@ impl Bridge {
 		ctx: &egui::Context,
 		messaging: &mut ui::MessagingUi,
 	) {
+		self.submit_token(job, invocation, generation, ctx, messaging);
+	}
+	/// Remembers that job `token` answers settings page load `load`.
+	fn track_settings_job(&mut self, token: u64, load: u64) {
+		let pending = &self.pending;
+		self.settings_jobs
+			.retain(|token, _| pending.contains_key(token));
+		self.settings_jobs.insert(token, load);
+	}
+	/// Submits a job and returns its token, or `None` when the host refused it.
+	fn submit_token(
+		&mut self,
+		job: Job,
+		invocation: Option<(String, Invocation, ExtensionContext)>,
+		generation: u64,
+		ctx: &egui::Context,
+		messaging: &mut ui::MessagingUi,
+	) -> Option<u64> {
 		let preview = match &job {
 			Job::Preview { id, preview, .. } => Some((id.clone(), preview.sha256.clone())),
 			_ => None,
@@ -1877,6 +2103,7 @@ impl Bridge {
 						tick: None,
 					},
 				);
+				Some(token)
 			}
 			Err(error) => {
 				if let Some((id, _)) = preview {
@@ -1884,6 +2111,7 @@ impl Bridge {
 				} else {
 					messaging.extensions.report_error(error);
 				}
+				None
 			}
 		}
 	}
@@ -2024,9 +2252,11 @@ impl Bridge {
 		messaging: &mut ui::MessagingUi,
 		id: &str,
 		output: &mut extensions::Output,
-		invocation: (Invocation, ExtensionContext),
+		// The input, its context, and whether a plugin settings page started this run; that
+		// run's requests answer only that page.
+		invocation: (Invocation, ExtensionContext, Option<u64>),
 	) {
-		let (invocation, context) = invocation;
+		let (invocation, context, from_settings) = invocation;
 		if invocation.hook == Some(extensions::Hook::Draft) {
 			if context.is_current(state) && ReactiveEvent::Draft.available(state) {
 				self.draft_status_completed.insert(id.to_owned());
@@ -2037,6 +2267,53 @@ impl Bridge {
 				);
 			}
 			return;
+		}
+		let fetches = std::mem::take(&mut output.fetches);
+		// A run that only starts requests shows nothing yet. The response's run updates a
+		// result or settings page waiting for it, and otherwise shows nothing when empty.
+		// A run for an earlier load of a settings page leaves the newer load alone.
+		let stale_page =
+			from_settings.is_some() && messaging.extensions.settings_load(id) != from_settings;
+		let awaited = invocation.fetch_result.is_some()
+			&& !stale_page
+			&& messaging.extensions.awaits_result(id, &invocation.action);
+		let mut fetching = !fetches.is_empty() || invocation.fetch_result.is_some() && !awaited;
+		let mut dropped = false;
+		if !fetches.is_empty()
+			&& context.is_current(state)
+			&& let Some(installed) = self.installed.iter().find(|entry| entry.manifest.id == id)
+		{
+			// Each response re-runs the requesting action with its original input and context.
+			let repaint = ctx.clone();
+			// The chosen message went away while this run worked; its requests would answer nothing.
+			let deleted = self.chosen_message_deleted(&invocation);
+			let admitted = if deleted {
+				0
+			} else {
+				self.fetches.start(
+					id,
+					&fetch_group(&invocation.action, from_settings),
+					&installed.manifest.network_hosts,
+					fetches,
+					|| (invocation.clone(), context.clone(), from_settings),
+					move || repaint.request_repaint(),
+				)
+			};
+			self.watch_requests(&invocation, admitted);
+			// Every request was dropped, so nothing will answer a page or window waiting here.
+			if admitted == 0 {
+				fetching = invocation.fetch_result.is_some() && !awaited;
+				if from_settings.is_some() || awaited {
+					dropped = true;
+					messaging
+						.extensions
+						.report_error(ui::i18n::translate(if deleted {
+							"extensions-ui-chosen-message-deleted"
+						} else {
+							"extensions-ui-web-requests-busy"
+						}));
+				}
+			}
 		}
 		if context.is_current(state)
 			&& let Some(appearance) = &output.appearance
@@ -2126,8 +2403,8 @@ impl Bridge {
 				}
 			}
 		}
-		// A row click, local preview, message alternative or composer toggle with nothing to review updates in
-		// place instead of opening the result window.
+		// A row click, local preview, message alternative, composer toggle or web request with nothing to
+		// review updates in place instead of opening the result window.
 		let is_toggle = self.installed.iter().any(|entry| {
 			entry.manifest.id == id
 				&& entry
@@ -2136,13 +2413,27 @@ impl Bridge {
 					.iter()
 					.any(|action| action.id == invocation.action && action.toggle)
 		});
-		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
+		let in_place = invocation.action == extensions::INTERFACE_CLICK_ACTION
 			|| output.local_message.is_some()
 			|| has_alternatives
-			|| is_toggle)
-			&& output.panel.is_empty()
-			&& output.effects.is_empty()
-			&& output.replacement.is_none();
+			|| is_toggle;
+		let empty =
+			output.panel.is_empty() && output.effects.is_empty() && output.replacement.is_none();
+		// A waiting result or settings page gets the response's result, unless the result is
+		// empty while more responses are due, or changed things in place: then its window closes.
+		let more_coming = awaited
+			&& self
+				.fetches
+				.owes(id, &fetch_group(&invocation.action, from_settings));
+		if awaited && empty && in_place && !more_coming {
+			messaging.extensions.close_result(id, &invocation.action);
+		}
+		// An empty run whose requests were all dropped has already reported that.
+		let silent_result = stale_page
+			|| empty
+				&& (dropped
+					|| (in_place || fetching) && !awaited
+					|| awaited && (in_place || more_coming));
 		if invocation.message_event.is_none() && invocation.app_event.is_none() && !silent_result {
 			messaging.extensions.present_output(
 				id.to_owned(),
@@ -2244,6 +2535,34 @@ fn shown_signature(event: &MessageEvent) -> Option<(model::Id, u64)> {
 		model::Id(event.message_id.parse().ok()?),
 		signature.finish(),
 	))
+}
+
+/// The (channel, message) IDs of the message a message action ran on.
+fn chosen_key(input: &Invocation) -> Option<(String, String)> {
+	input
+		.selected_message_ref
+		.as_ref()
+		.map(|reference| (reference.channel_id.clone(), reference.message_id.clone()))
+}
+
+/// The group a request's waiting window or page counts it in: the asking action, plus the
+/// settings page load, so an earlier load's request never keeps a newer load waiting.
+fn fetch_group(action: &str, settings_load: Option<u64>) -> String {
+	match settings_load {
+		Some(load) => format!("{action}#{load}"),
+		None => action.to_owned(),
+	}
+}
+
+/// The message a message action ran on has not been deleted in the open conversation
+/// meanwhile. Deletions elsewhere are checked by `Bridge::chosen_message_deleted`;
+/// alternatives are checked again against the loaded message before they apply.
+fn chosen_message_current(state: &State, input: &Invocation) -> bool {
+	input
+		.selected_message_ref
+		.as_ref()
+		.and_then(|reference| reference.message_id.parse().ok())
+		.is_some_and(|id| !state.timeline.is_deleted(model::Id(id)))
 }
 
 /// Discards late results if their triggering message changed, was deleted or left scope.
@@ -2396,7 +2715,7 @@ mod tests {
 			&mut messaging,
 			&id,
 			&mut output,
-			(invocation, context),
+			(invocation, context, None),
 		);
 		let mut notification_commands = || {
 			let mut count = 0;
@@ -2603,7 +2922,7 @@ mod tests {
 			&mut messaging,
 			&id,
 			&mut stale,
-			(input(), old),
+			(input(), old, None),
 		);
 		assert!(!bridge.draft_status_completed.contains(&id));
 		assert_eq!(stale.composer_status.as_deref(), Some("stale"));
@@ -2617,7 +2936,7 @@ mod tests {
 			&mut messaging,
 			&id,
 			&mut current,
-			(input(), new),
+			(input(), new, None),
 		);
 		assert!(bridge.draft_status_completed.contains(&id));
 		assert!(current.composer_status.is_none());
@@ -2842,6 +3161,7 @@ mod tests {
 					needs_draft: false,
 				},
 			],
+			network_hosts: Vec::new(),
 		};
 		manifest
 			.validate()
@@ -2955,6 +3275,7 @@ mod tests {
 					needs_draft: false,
 				},
 			],
+			network_hosts: Vec::new(),
 		};
 		manifest.validate().unwrap();
 		let mut output: extensions::Output = serde_json::from_str(
@@ -2996,7 +3317,7 @@ mod tests {
 			&mut messaging,
 			&id,
 			&mut output,
-			(invocation, ExtensionContext::panel(&state)),
+			(invocation, ExtensionContext::panel(&state), None),
 		);
 		bridge.start_screen.settle();
 		let published = bridge
@@ -3024,6 +3345,7 @@ mod tests {
 					..Default::default()
 				},
 				ExtensionContext::panel(&state),
+				None,
 			),
 		);
 		bridge.start_screen.settle();
@@ -3045,7 +3367,7 @@ mod tests {
 			&mut messaging,
 			&id,
 			&mut row,
-			(click, ExtensionContext::panel(&state)),
+			(click, ExtensionContext::panel(&state), None),
 		);
 		assert_eq!(
 			bridge
@@ -3384,5 +3706,114 @@ mod tests {
 		assert!(bridge.source_for(&id, &"a".repeat(64), true).is_none());
 		assert!(bridge.source_for(&id, &"b".repeat(64), false).is_none());
 		assert!(bridge.source_for(&id, &"d".repeat(64), true).is_none());
+	}
+
+	#[test]
+	fn responses_to_deleted_chosen_messages_are_known_in_any_channel() {
+		let mut bridge = Bridge::default();
+		let input = Invocation {
+			selected_message_ref: Some(Box::new(extensions::SelectedMessageRef {
+				channel_id: "7".into(),
+				message_id: "9".into(),
+				author_id: "1".into(),
+				guild_id: None,
+			})),
+			..Default::default()
+		};
+		// No work runs on the message, so its deletion is not kept.
+		bridge.messages_deleted(model::Id(7), &[model::Id(9)]);
+		assert!(!bridge.chosen_message_deleted(&input));
+		// A run on it is pending: the deletion is kept, also past any number of others,
+		// and a deletion in another channel with the same message ID does not count.
+		let context = ExtensionContext::panel(&State::default());
+		bridge.pending.insert(
+			1,
+			Pending {
+				catalog: false,
+				theme_save: false,
+				generation: 0,
+				cleanup: false,
+				reconcile: false,
+				preview: None,
+				invocation: Some(("translate".into(), input.clone(), context)),
+				tick: None,
+			},
+		);
+		bridge.messages_deleted(model::Id(8), &[model::Id(9)]);
+		assert!(!bridge.chosen_message_deleted(&input));
+		bridge.messages_deleted(model::Id(7), &[model::Id(9)]);
+		let others: Vec<_> = (100..2200).map(model::Id).collect();
+		bridge.messages_deleted(model::Id(7), &others);
+		assert!(bridge.chosen_message_deleted(&input));
+		assert_eq!(bridge.deleted_messages.len(), 1);
+		// Its requests keep the record after the run itself finishes.
+		bridge.pending.clear();
+		bridge.watch_requests(&input, 2);
+		bridge.request_reported(&input);
+		assert!(bridge.fetch_refs.contains_key(&("7".into(), "9".into())));
+		bridge.request_reported(&input);
+		assert!(bridge.fetch_refs.is_empty());
+		// Once nothing refers to it, the next deletion forgets it.
+		bridge.messages_deleted(model::Id(7), &[model::Id(10)]);
+		assert!(!bridge.chosen_message_deleted(&input));
+	}
+
+	/// A chosen message deleted while the requesting run still works starts none of its
+	/// requests, so no response can rerun the action on it.
+	#[test]
+	fn deletion_before_requests_start_keeps_them_from_starting() {
+		let (mut bridge, state, _) = message_events_fixture();
+		let mut messaging = ui::MessagingUi::default();
+		bridge.entries(&mut messaging);
+		let ctx = egui::Context::default();
+		let id = bridge.installed[0].manifest.id.clone();
+		let invocation = Invocation {
+			action: "translate".into(),
+			selected_message_ref: Some(Box::new(extensions::SelectedMessageRef {
+				channel_id: "7".into(),
+				message_id: "9".into(),
+				author_id: "1".into(),
+				guild_id: None,
+			})),
+			..Default::default()
+		};
+		let context = ExtensionContext::capture(&state, false);
+		assert!(context.is_current(&state));
+		bridge.pending.insert(
+			1,
+			Pending {
+				catalog: false,
+				theme_save: false,
+				generation: state.generation,
+				cleanup: false,
+				reconcile: false,
+				preview: None,
+				invocation: Some((id.clone(), invocation.clone(), context.clone())),
+				tick: None,
+			},
+		);
+		// The message goes away in another channel before the run returns its requests.
+		bridge.messages_deleted(model::Id(7), &[model::Id(9)]);
+		bridge.pending.clear();
+		let mut output = extensions::Output {
+			fetches: vec![extensions::FetchRequest {
+				request_id: "r".into(),
+				method: extensions::FetchMethod::Get,
+				url: "https://example.org/".into(),
+				headers: std::collections::BTreeMap::new(),
+				body: None,
+			}],
+			..Default::default()
+		};
+		bridge.apply_invoked(
+			&ctx,
+			&state,
+			&mut messaging,
+			&id,
+			&mut output,
+			(invocation, context, None),
+		);
+		assert!(bridge.fetches.is_idle());
+		assert!(bridge.fetch_refs.is_empty());
 	}
 }

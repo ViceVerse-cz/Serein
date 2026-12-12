@@ -36,19 +36,135 @@ const MAX_SCOPE_RECOVERY_ENTRIES: usize = 2 * MAX_SCOPE_ENTRIES + 2;
 const MAX_ACCOUNTS: usize = 8;
 const MAX_QUEUE: usize = 4;
 
-pub(crate) fn trim_extended_input(invocation: &mut Invocation, limit: usize) -> bool {
-	for field in 0..=3 {
-		if serde_json::to_vec(invocation).is_ok_and(|wire| wire.len() <= limit) {
-			return true;
+/// Marks a run whose web responses could not be delivered: the original input and the stored
+/// data no longer fit beside even a `too_large` result. Either the requesting run saved too much,
+/// and then neither its data nor its requests are kept, or the data grew before a response
+/// arrived. The plugin stays enabled; the bridge shows `extensions-ui-web-response-did-not-fit`.
+pub(crate) const RESPONSE_DID_NOT_FIT: &str = "web response did not fit";
+
+/// Which optional snapshots a run's input left out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Omitted {
+	messaging_settings: bool,
+	guild_folders: bool,
+	queries: bool,
+}
+
+impl Omitted {
+	/// The snapshots `invocation` carries.
+	fn present(invocation: &Invocation) -> Self {
+		Self {
+			messaging_settings: invocation.messaging_settings.is_some(),
+			guild_folders: invocation.guild_folders.is_some(),
+			queries: invocation.queries.is_some(),
 		}
-		match field {
+	}
+	/// The snapshots of `before` that `after` lost.
+	fn lost(before: Self, after: Self) -> Self {
+		Self {
+			messaging_settings: before.messaging_settings && !after.messaging_settings,
+			guild_folders: before.guild_folders && !after.guild_folders,
+			queries: before.queries && !after.queries,
+		}
+	}
+	/// Leaves the same snapshots out of `invocation`, so a later run sees what this one saw.
+	pub fn apply(self, invocation: &mut Invocation) {
+		if self.messaging_settings {
+			invocation.messaging_settings = None;
+		}
+		if self.guild_folders {
+			invocation.guild_folders = None;
+		}
+		if self.queries {
+			invocation.queries = None;
+		}
+	}
+}
+
+pub(crate) fn trim_extended_input(invocation: &mut Invocation, limit: usize) -> bool {
+	let fits = |invocation: &Invocation| {
+		serde_json::to_vec(invocation).is_ok_and(|wire| wire.len() <= limit)
+	};
+	let mut dropped = 0;
+	let mut drop_snapshot = |invocation: &mut Invocation| {
+		match dropped {
 			0 => invocation.messaging_settings = None,
 			1 => invocation.guild_folders = None,
 			2 => invocation.queries = None,
 			_ => return false,
 		}
+		dropped += 1;
+		true
+	};
+	// A web response's run first loses what the requesting run lost, so both see one input.
+	let response = invocation.fetch_result.take();
+	while !fits(invocation) && drop_snapshot(invocation) {}
+	invocation.fetch_result = response;
+	// A response that does not fit beside that input arrives as `too_large` instead.
+	if !fits(invocation)
+		&& let Some(result) = &mut invocation.fetch_result
+		&& result.error.is_none()
+	{
+		result.status = None;
+		result.content_type = None;
+		result.body = String::new();
+		result.error = Some(extensions::FetchError::TooLarge);
 	}
-	false
+	while !fits(invocation) && drop_snapshot(invocation) {}
+	fits(invocation)
+}
+
+/// Every way a request can fail. An answer that does not fit becomes `too_large`, but an error
+/// is delivered as it is, so the plugin must have room for whichever is longest.
+const FETCH_ERRORS: [extensions::FetchError; 6] = [
+	extensions::FetchError::Unavailable,
+	extensions::FetchError::TimedOut,
+	extensions::FetchError::TooLarge,
+	extensions::FetchError::NotText,
+	extensions::FetchError::Blocked,
+	extensions::FetchError::Cancelled,
+];
+
+/// The error whose answer takes the most room.
+fn longest_fetch_error() -> extensions::FetchError {
+	// A new variant fails to compile here until it is listed in `FETCH_ERRORS`.
+	match extensions::FetchError::Unavailable {
+		extensions::FetchError::Unavailable
+		| extensions::FetchError::TimedOut
+		| extensions::FetchError::TooLarge
+		| extensions::FetchError::NotText
+		| extensions::FetchError::Blocked
+		| extensions::FetchError::Cancelled => {}
+	}
+	FETCH_ERRORS
+		.into_iter()
+		.max_by_key(|error| serde_json::to_vec(error).map_or(usize::MAX, |wire| wire.len()))
+		.unwrap_or(extensions::FetchError::Unavailable)
+}
+
+/// Whether every request's answer can reach the plugin: the run that asked, with the storage it
+/// leaves behind, must still fit `limit` beside the longest error answer for each request.
+pub(crate) fn results_fit(
+	invocation: &Invocation,
+	storage: Option<&str>,
+	fetches: &[extensions::FetchRequest],
+	limit: usize,
+) -> bool {
+	let error = longest_fetch_error();
+	fetches.iter().all(|request| {
+		let mut probe = invocation.clone();
+		if let Some(storage) = storage {
+			probe.storage = Some(storage.to_owned());
+		}
+		probe.fetch_result = Some(Box::new(extensions::FetchResult {
+			request_id: request.request_id.clone(),
+			status: None,
+			content_type: None,
+			body: String::new(),
+			error: Some(error),
+		}));
+		trim_extended_input(&mut probe, limit)
+	})
 }
 
 #[derive(Clone)]
@@ -402,6 +518,8 @@ pub enum Event {
 	Invoked {
 		id: String,
 		output: Output,
+		/// Snapshots the worker left out of this run's input to make room for storage.
+		omitted: Omitted,
 	},
 	LoggedOut,
 }
@@ -924,6 +1042,8 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 				|| invocation.app_event.is_some() && !stored.grants.contains(&Capability::AppEvents)
 				|| invocation.menu_target.is_some()
 					&& !stored.grants.contains(&Capability::ContextMenus)
+				|| invocation.fetch_result.is_some()
+					&& !stored.grants.contains(&Capability::Network)
 			{
 				return Err("Plugin access was not granted".into());
 			}
@@ -942,8 +1062,18 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			} else {
 				None
 			};
-			if !trim_extended_input(&mut invocation, extensions::MAX_IO_BYTES) {
-				return Err("Plugin input exceeds 256 KiB".into());
+			// The runtime adds `,"host":` and the host description to the same input.
+			let host = serde_json::to_vec(&extensions::HostInfo::current())
+				.map_or(usize::MAX, |wire| wire.len() + r#","host":"#.len());
+			let limit = extensions::MAX_IO_BYTES.saturating_sub(host);
+			let snapshots = Omitted::present(&invocation);
+			if !trim_extended_input(&mut invocation, limit) {
+				return Err(if invocation.fetch_result.is_some() {
+					RESPONSE_DID_NOT_FIT
+				} else {
+					"Plugin input exceeds 256 KiB"
+				}
+				.into());
 			}
 			gate.check()?;
 			let mut output =
@@ -983,13 +1113,33 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			{
 				return Err("Composer status was not granted".into());
 			}
+			if !output.fetches.is_empty() && !stored.grants.contains(&Capability::Network) {
+				return Err("Network access was not granted".into());
+			}
+			if let Some(data) = &output.storage
+				&& (!stored.grants.contains(&Capability::Storage) || data.len() > MAX_STORAGE)
+			{
+				return Err("Plugin data exceeds its granted storage budget".into());
+			}
+			// Requests whose answers could never be delivered do not start, and the result that
+			// crowded them out is discarded whole, its storage included.
+			if !results_fit(
+				&invocation,
+				output.storage.as_deref(),
+				&output.fetches,
+				limit,
+			) {
+				return Err(RESPONSE_DID_NOT_FIT.into());
+			}
 			if let Some(data) = output.storage.take() {
-				if !stored.grants.contains(&Capability::Storage) || data.len() > MAX_STORAGE {
-					return Err("Plugin data exceeds its granted storage budget".into());
-				}
 				atomic_write(&directory.join("data.json"), data.as_bytes(), gate)?;
 			}
-			Ok(Event::Invoked { id, output })
+			let omitted = Omitted::lost(snapshots, Omitted::present(&invocation));
+			Ok(Event::Invoked {
+				id,
+				output,
+				omitted,
+			})
 		}
 		Job::Logout { account } => {
 			let directory = scope(root, ExtensionKind::Plugin, Some(&account))?;
@@ -1295,6 +1445,7 @@ fn load(
 							kind,
 							capabilities: Vec::new(),
 							actions: Vec::new(),
+							network_hosts: Vec::new(),
 						},
 						theme: None,
 						reviewed: false,
@@ -1827,7 +1978,7 @@ async fn download_https(raw: &str, limit: usize, gate: &Gate) -> Result<Vec<u8>,
 	Err("Too many extension download redirects".into())
 }
 
-fn public_ip(ip: IpAddr) -> bool {
+pub(crate) fn public_ip(ip: IpAddr) -> bool {
 	match ip {
 		IpAddr::V4(ip) => {
 			let [a, b, _, _] = ip.octets();
@@ -1842,11 +1993,15 @@ fn public_ip(ip: IpAddr) -> bool {
 				&& !(a == 100 && (64..=127).contains(&b))
 				&& !(a == 198 && (b == 18 || b == 19))
 				&& !(a == 192 && b == 0)
+				&& !(a == 192 && b == 88 && ip.octets()[2] == 99)
 				&& ip != Ipv4Addr::UNSPECIFIED
 		}
 		IpAddr::V6(ip) => {
 			let segments = ip.segments();
+			// 6to4 can embed a private IPv4 address; 3fff::/20 is for documentation.
 			segments[0] & 0xe000 == 0x2000
+				&& segments[0] != 0x2002
+				&& !(segments[0] == 0x3fff && segments[1] < 0x1000)
 				&& !(segments[0] == 0x2001 && (segments[1] == 0xdb8 || segments[1] < 0x200))
 		}
 	}
@@ -1870,6 +2025,148 @@ mod tests {
 		assert!(trim_extended_input(&mut invocation, limit));
 		assert!(invocation.queries.is_none());
 		assert_eq!(invocation.storage.as_deref(), Some("stored state"));
+	}
+
+	/// A web response that no longer fits once stored data is loaded reaches the plugin as
+	/// `too_large` instead of failing, and disabling, the plugin.
+	#[test]
+	fn requests_need_room_for_their_answers_beside_saved_data() {
+		let invocation = Invocation {
+			action: "run".into(),
+			..Default::default()
+		};
+		let fetches = [extensions::FetchRequest {
+			request_id: "r".into(),
+			method: extensions::FetchMethod::Get,
+			url: "https://example.org/".into(),
+			headers: std::collections::BTreeMap::new(),
+			body: None,
+		}];
+		let fits = |storage: &str| {
+			results_fit(
+				&invocation,
+				Some(storage),
+				&fetches,
+				extensions::MAX_IO_BYTES,
+			)
+		};
+		// The data alone fits the input, but not beside a `too_large` answer.
+		let mut probe = invocation.clone();
+		let mut storage = "s".repeat(extensions::MAX_IO_BYTES);
+		while {
+			probe.storage = Some(storage.clone());
+			!trim_extended_input(&mut probe, extensions::MAX_IO_BYTES)
+		} {
+			storage.pop();
+		}
+		assert!(!fits(&storage));
+		// The most data that still fits beside a `too_large` answer leaves no room for the
+		// longer `unavailable` one, which the offline app and failed lookups deliver as it is.
+		let answer = |storage: &str, error| {
+			let mut probe = invocation.clone();
+			probe.storage = Some(storage.to_owned());
+			probe.fetch_result = Some(Box::new(extensions::FetchResult {
+				request_id: "r".into(),
+				status: None,
+				content_type: None,
+				body: String::new(),
+				error: Some(error),
+			}));
+			trim_extended_input(&mut probe, extensions::MAX_IO_BYTES)
+		};
+		while !answer(&storage, extensions::FetchError::TooLarge) {
+			storage.pop();
+		}
+		assert!(!answer(&storage, extensions::FetchError::Unavailable));
+		assert!(!fits(&storage));
+		assert_eq!(longest_fetch_error(), extensions::FetchError::Unavailable);
+		storage.truncate(storage.len() - 2);
+		assert!(answer(&storage, extensions::FetchError::Unavailable));
+		assert!(fits(&storage));
+		// A run without requests saves whatever fits its own budget.
+		assert!(results_fit(
+			&invocation,
+			Some(&"s".repeat(extensions::MAX_IO_BYTES)),
+			&[],
+			extensions::MAX_IO_BYTES
+		));
+	}
+
+	#[test]
+	fn oversized_web_responses_arrive_as_too_large() {
+		let mut invocation = Invocation {
+			action: "run".into(),
+			storage: Some("s".repeat(100 * 1024)),
+			queries: Some(Box::default()),
+			fetch_result: Some(Box::new(extensions::FetchResult {
+				request_id: "r".into(),
+				status: Some(200),
+				content_type: None,
+				body: "b".repeat(extensions::MAX_FETCH_RESPONSE_BYTES),
+				error: None,
+			})),
+			..Default::default()
+		};
+		assert!(trim_extended_input(
+			&mut invocation,
+			extensions::MAX_IO_BYTES
+		));
+		let result = invocation.fetch_result.unwrap();
+		assert_eq!(result.error, Some(extensions::FetchError::TooLarge));
+		assert!(result.body.is_empty());
+		assert_eq!(invocation.storage.map(|data| data.len()), Some(100 * 1024));
+		assert!(invocation.queries.is_some());
+		// A small response keeps its body when the input it repeats needed trimming anyway.
+		let mut trimmed = Invocation {
+			storage: Some("s".repeat(200 * 1024)),
+			guild_folders: Some(Box::new(extensions::GuildFoldersSnapshot {
+				folders: vec![
+					extensions::GuildFolderInput {
+						id: None,
+						guild_ids: vec!["1".repeat(19); 8],
+						name: None,
+						color: None,
+					};
+					400
+				],
+				version: 1,
+			})),
+			fetch_result: Some(Box::new(extensions::FetchResult {
+				request_id: "r".into(),
+				status: Some(200),
+				content_type: None,
+				body: "{}".into(),
+				error: None,
+			})),
+			..Default::default()
+		};
+		let before = Omitted::present(&trimmed);
+		let mut retained = trimmed.clone();
+		assert!(trim_extended_input(&mut trimmed, extensions::MAX_IO_BYTES));
+		assert!(trimmed.guild_folders.is_none());
+		// The response's run is built from a copy the worker never trimmed; it loses the same.
+		let omitted = Omitted::lost(before, Omitted::present(&trimmed));
+		omitted.apply(&mut retained);
+		assert!(retained.guild_folders.is_none());
+		assert_eq!(Omitted::present(&retained), Omitted::present(&trimmed));
+		assert_eq!(trimmed.fetch_result.unwrap().body, "{}");
+		// A failure already reported keeps its reason.
+		let mut failed = Invocation {
+			storage: Some("s".repeat(250 * 1024)),
+			fetch_result: Some(Box::new(extensions::FetchResult {
+				request_id: "r".into(),
+				status: None,
+				content_type: None,
+				body: String::new(),
+				error: Some(extensions::FetchError::Blocked),
+			})),
+			..Default::default()
+		};
+		trim_extended_input(&mut failed, extensions::MAX_IO_BYTES);
+		assert_eq!(
+			failed.fetch_result.unwrap().error,
+			Some(extensions::FetchError::Blocked)
+		);
 	}
 
 	struct Profile(PathBuf);
@@ -1905,6 +2202,7 @@ mod tests {
 				kind: ExtensionKind::Theme,
 				capabilities: Vec::new(),
 				actions: Vec::new(),
+				network_hosts: Vec::new(),
 			},
 			theme: Some(Theme::default()),
 			background_image: Vec::new(),
@@ -2560,6 +2858,9 @@ mod tests {
 			"fe80::1",
 			"::ffff:127.0.0.1",
 			"2001:db8::1",
+			"2002:7f00:1::1",
+			"3fff::1",
+			"192.88.99.1",
 		] {
 			assert!(!public_ip(ip.parse().unwrap()), "{ip}");
 		}

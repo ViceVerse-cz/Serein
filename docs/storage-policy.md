@@ -395,6 +395,15 @@ disconnect, account changes and disabling retire affected proposals/queued work.
 There is no event journal, timer worker, schema migration or new cache. Snapshot
 construction performs no network or disk IO; no new private data is persisted.
 
+The Preview `network` capability adds no cache, cookie jar or persisted data. Its
+requests run as tasks on the existing runtime; at most 8 are running or waiting
+for delivery (4 per plugin), each holding one copy of the requesting action's
+input (at most 256 KiB) and a response of at most 192 KiB, plus at most 16
+immediate `cancelled` answers with their inputs. Disabling, replacing or removing
+the plugin, changing account or access, or a stale conversation or draft
+discards them. An API key a plugin keeps in its storage is unencrypted local
+plugin data like any other.
+
 A result can propose one bounded host action (at most 8 KiB of serialized effects).
 Navigation, clipboard, local notices, reading-setting patches and existing-call
 mute/deafen/leave require a visible user confirmation. Voice confirmation binds the

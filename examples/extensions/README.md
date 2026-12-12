@@ -113,8 +113,9 @@ Replace the example author and source URL before publishing.
 | `license` | string | License label; include the actual license in your source too. |
 | `source` | string | Public HTTPS source link, at most 2,048 UTF-8 bytes, without embedded credentials. It is metadata, not code to execute. |
 | `kind` | string | `plugin` for Wasm; declarative themes use `theme`. |
-| `capabilities` | string array | Only the permissions needed. Each requires consent; names must be known and unique. At most 64 declarations, with 54 supported today; see the [capability reference](../../docs/extensions.md#capability-reference) for their scopes. |
+| `capabilities` | string array | Only the permissions needed. Each requires consent; names must be known and unique. At most 64 declarations, with 62 supported today; see the [capability reference](../../docs/extensions.md#capability-reference) for their scopes. |
 | `actions` | object array | Entry points invoked by users or the host. Plugins need 1–16 actions with unique IDs. |
+| `network_hosts` | string array | Preview. Exact host names a `network` plugin may reach; required with `network` and rejected without it. See [Web requests](../../docs/extension-sdk-actions.md#web-requests-preview). |
 
 Plugins that use `data_queries` or `action_feedback` also declare `app_events` and
 one `app_event` action. Decode that handler with `ExtendedAppInvocation`; older

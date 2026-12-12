@@ -659,6 +659,8 @@ struct SettingsView {
 	id: String,
 	page: Option<String>,
 	loading: bool,
+	/// The current page load's number, so a response to an earlier load is told apart.
+	load: u64,
 	failed: bool,
 }
 struct ResultPanel {
@@ -708,6 +710,8 @@ pub struct ExtensionUi {
 	pub entries: Vec<ExtensionEntry>,
 	/// The plugin whose settings dialog is open.
 	settings_view: Option<SettingsView>,
+	/// Numbers every settings page load, across dialogs, so no two loads share a number.
+	settings_loads: u64,
 	/// A settings dialog asked for by a card or the details dialog, opened next frame.
 	pending_settings: Option<String>,
 	/// Outcomes waiting to be shown as toasts, oldest first; see [`Self::notify`].
@@ -1513,6 +1517,7 @@ impl ExtensionUi {
 			id: id.into(),
 			page: None,
 			loading: false,
+			load: 0,
 			failed: false,
 		});
 		if let Some(page) = page {
@@ -1529,8 +1534,10 @@ impl ExtensionUi {
 		self.invoke_panel(ctx, state, id, page.clone());
 		let started = self.requests.len() > queued;
 		if let Some(view) = self.settings_view.as_mut() {
+			self.settings_loads += 1;
 			view.page = Some(page);
 			view.loading = started;
+			view.load = self.settings_loads;
 			view.failed = !started;
 		}
 	}
@@ -1833,6 +1840,49 @@ impl ExtensionUi {
 			},
 		);
 	}
+	/// Closes the result window or ends the loading settings page waiting on plugin `id`'s
+	/// `action`, as when its result changed things in place.
+	pub fn close_result(&mut self, id: &str, action: &str) {
+		if self
+			.result
+			.as_ref()
+			.is_some_and(|result| result.id == id && result.invocation.action == action)
+		{
+			self.result = None;
+		}
+		if let Some(view) = self
+			.settings_view
+			.as_mut()
+			.filter(|view| view.id == id && view.loading && view.page.as_deref() == Some(action))
+		{
+			view.loading = false;
+		}
+	}
+	/// The current page load of plugin `id`'s open settings dialog. Buttons on that page share
+	/// it, and it stays valid after the page shows output, so responses still due reach it.
+	pub fn settings_load(&self, id: &str) -> Option<u64> {
+		self.settings_view
+			.as_ref()
+			.filter(|view| view.id == id && view.page.is_some())
+			.map(|view| view.load)
+	}
+	/// Whether a result window or loading settings page of plugin `id` is open.
+	pub fn awaits_plugin(&self, id: &str) -> bool {
+		self.result.as_ref().is_some_and(|result| result.id == id)
+			|| self
+				.settings_view
+				.as_ref()
+				.is_some_and(|view| view.id == id && view.loading)
+	}
+	/// Whether a result window or loading settings page of plugin `id`'s `action` is open.
+	pub fn awaits_result(&self, id: &str, action: &str) -> bool {
+		self.result
+			.as_ref()
+			.is_some_and(|result| result.id == id && result.invocation.action == action)
+			|| self.settings_view.as_ref().is_some_and(|view| {
+				view.id == id && view.loading && view.page.as_deref() == Some(action)
+			})
+	}
 	pub fn present_output(
 		&mut self,
 		id: String,
@@ -1850,6 +1900,8 @@ impl ExtensionUi {
 		}
 		invocation.storage = None;
 		invocation.app = None;
+		// Buttons in the result re-run the action; an old web response would look new.
+		invocation.fetch_result = None;
 		output.storage = None;
 		match self.settings_view.as_mut() {
 			Some(view) if view.id == id => view.loading = false,
@@ -2963,6 +3015,15 @@ impl ExtensionUi {
 													.wrap(),
 												);
 											});
+											if *capability == Capability::Network {
+												ui.add_space(6.0);
+												network_hosts(
+													ui,
+													&colors,
+													&entry.manifest.network_hosts,
+													26.0,
+												);
+											}
 										}
 									},
 								);
@@ -3770,12 +3831,16 @@ impl ExtensionUi {
 								);
 							}
 							let mut granted = consent.grants.contains(capability);
-							if permission_row(ui, colors, capability_label(*capability), &mut granted) {
+							if permission_row(ui, colors, &capability_label(*capability), &mut granted) {
 								if granted {
 									consent.grants.push(*capability);
 								} else {
 									consent.grants.retain(|grant| grant != capability);
 								}
+							}
+							if *capability == Capability::Network {
+								network_hosts(ui, colors, &consent.entry.manifest.network_hosts, 28.0);
+								ui.add_space(12.0);
 							}
 						}
 					});
@@ -4755,6 +4820,26 @@ fn paint_plugin_icon(
 	);
 }
 
+/// The hosts a `network` plugin may reach, under its capability text and wrapped in full so a
+/// long name's suffix is never hidden.
+fn network_hosts(ui: &mut egui::Ui, colors: &design::Palette, hosts: &[String], indent: f32) {
+	for host in hosts {
+		ui.horizontal(|ui| {
+			ui.add_space(indent);
+			ui.add(
+				egui::Label::new(
+					egui::RichText::new(host)
+						.monospace()
+						.size(12.0)
+						.color(colors.muted),
+				)
+				.wrap(),
+			);
+		});
+		ui.add_space(2.0);
+	}
+}
+
 /// One permission in the consent dialog: a lock, its description and a switch. The whole row
 /// toggles; returns whether it changed this frame.
 fn permission_row(
@@ -5036,7 +5121,10 @@ fn plugin_tags(manifest: &Manifest) -> Vec<&'static str> {
 			]),
 		),
 		("extensions-ui-tag-activity", has(&[C::RichPresence])),
-		("extensions-ui-tag-network", has(&[C::ExternalNavigation])),
+		(
+			"extensions-ui-tag-network",
+			has(&[C::ExternalNavigation, C::Network]),
+		),
 		(
 			"extensions-ui-tag-menus",
 			has(&[C::ContextMenus]) || surface(Surface::is_context_menu),
@@ -5087,8 +5175,11 @@ fn detail_section(
 }
 
 /// User-facing description of what granting a capability allows.
-fn capability_label(capability: Capability) -> &'static str {
-	match capability {
+fn capability_label(capability: Capability) -> std::borrow::Cow<'static, str> {
+	if capability == Capability::Network {
+		return crate::i18n::translate("extensions-ui-permission-network").into();
+	}
+	std::borrow::Cow::Borrowed(match capability {
 		Capability::RichPresence => "Publish custom activity while activity sharing is enabled",
 		Capability::ImageSharing => "Enable explicit emoji and sticker image attachment selection",
 		Capability::Appearance => "Customize app colors, typography and control styling",
@@ -5200,7 +5291,9 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::ExternalNavigation => {
 			"Propose opening an external HTTPS link in the browser for approval"
 		}
-	}
+		// Translated above.
+		Capability::Network => "",
+	})
 }
 pub(crate) fn render_elements(
 	ui: &mut egui::Ui,
@@ -5477,6 +5570,7 @@ mod tests {
 				kind: ExtensionKind::Plugin,
 				capabilities: vec![Capability::Composer],
 				actions: vec![],
+				network_hosts: Vec::new(),
 			},
 			reviewed: false,
 			sha256: "a".repeat(64),
@@ -6714,7 +6808,7 @@ mod tests {
 					&mut extensions,
 					width,
 					&labels,
-					capability_label(Capability::Composer),
+					&capability_label(Capability::Composer),
 				);
 				let labels = frame(&ctx, &mut extensions, width, vec![]);
 				click(&ctx, &mut extensions, width, &labels, "Enable");
@@ -6748,7 +6842,7 @@ mod tests {
 					&mut extensions,
 					width,
 					&labels,
-					capability_label(Capability::Composer),
+					&capability_label(Capability::Composer),
 				);
 				let labels = frame(&ctx, &mut extensions, width, vec![]);
 				click(&ctx, &mut extensions, width, &labels, "Enable");

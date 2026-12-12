@@ -1118,6 +1118,16 @@ extensions-ui-toolbar-search-extensions = Vyhledat rozšíření
 extensions-ui-toolbar-search-themes = Vyhledat motivy
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Zpracovávám poslední akci
+# Context: permissions
+extensions-ui-permission-network = Odesílat webové požadavky na weby, které tento plugin uvádí, s jakýmikoli daty, která mu byla zpřístupněna (nikdy s mými přihlašovacími údaji)
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Webovou odpověď nelze doručit: vstup akce, uložená data a odpověď se už společně nevejdou do 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Výsledek byl zahozen, protože se změnila konverzace, koncept nebo přístup.
+# Context: web requests
+extensions-ui-web-requests-busy = Čeká příliš mnoho webových požadavků. Zkuste to za chvíli znovu.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Výsledek byl zahozen, protože zpráva byla smazána.
 
 ## crates/ui/src/fonts.rs
 # Context: show

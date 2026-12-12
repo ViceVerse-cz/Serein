@@ -839,6 +839,7 @@ mod tests {
 						needs_draft: false,
 					},
 				],
+				network_hosts: Vec::new(),
 			},
 			reviewed: true,
 			sha256: "a".repeat(64),

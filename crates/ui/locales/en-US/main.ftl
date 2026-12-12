@@ -1157,6 +1157,16 @@ extensions-ui-toolbar-search-extensions = Search extensions
 extensions-ui-toolbar-search-themes = Search themes
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Working on your last action
+# Context: permissions
+extensions-ui-permission-network = Send web requests to the sites this plugin lists, with any data granted to it (never my login)
+# Context: web requests
+extensions-ui-web-response-did-not-fit = The web response could not be delivered: the action's input, stored data and the response no longer fit together in 256 KiB.
+# Context: web requests
+extensions-ui-result-discarded-access = Result discarded because the conversation, draft or access changed.
+# Context: web requests
+extensions-ui-web-requests-busy = Too many web requests are waiting. Try again in a moment.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Result discarded because the message was deleted.
 
 ## crates/ui/src/fonts.rs
 # Context: show

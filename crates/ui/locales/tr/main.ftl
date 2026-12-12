@@ -1108,6 +1108,16 @@ extensions-ui-toolbar-search-extensions = Uzantıları ara
 extensions-ui-toolbar-search-themes = Temaları arayın
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Son eyleminiz üzerinde çalışıyorum
+# Context: permissions
+extensions-ui-permission-network = Bu eklentinin listelediği sitelere, ona verilen verilerle web istekleri gönder (oturum bilgilerim asla gönderilmez)
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Web yanıtı iletilemedi: Eylemin girdisi, kayıtlı veriler ve yanıt birlikte artık 256 KiB'a sığmıyor.
+# Context: web requests
+extensions-ui-result-discarded-access = Sohbet, taslak veya erişim değiştiği için sonuç atıldı.
+# Context: web requests
+extensions-ui-web-requests-busy = Bekleyen çok fazla web isteği var. Birazdan tekrar deneyin.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Mesaj silindiği için sonuç atıldı.
 
 ## crates/ui/src/fonts.rs
 # Context: show

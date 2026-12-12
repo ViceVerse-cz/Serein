@@ -27,6 +27,7 @@ fn manifest(capabilities: Vec<Capability>, actions: Vec<Action>) -> Manifest {
 		kind: ExtensionKind::Plugin,
 		capabilities,
 		actions,
+		network_hosts: Vec::new(),
 	}
 }
 

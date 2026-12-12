@@ -1134,6 +1134,16 @@ extensions-ui-toolbar-search-extensions = Поиск расширений
 extensions-ui-toolbar-search-themes = Поиск тем
 # Context: toolbar
 extensions-ui-toolbar-working-on-your-last-action = Выполняется последнее действие
+# Context: permissions
+extensions-ui-permission-network = Отправлять веб-запросы на сайты, указанные этим плагином, с любыми предоставленными ему данными (мои данные для входа никогда не отправляются)
+# Context: web requests
+extensions-ui-web-response-did-not-fit = Не удалось передать веб-ответ: входные данные действия, сохранённые данные и ответ вместе больше не помещаются в 256 КиБ.
+# Context: web requests
+extensions-ui-result-discarded-access = Результат отброшен, потому что изменились беседа, черновик или доступ.
+# Context: web requests
+extensions-ui-web-requests-busy = Ожидает слишком много веб-запросов. Повторите попытку чуть позже.
+# Context: web requests
+extensions-ui-chosen-message-deleted = Результат отброшен, потому что сообщение было удалено.
 
 ## crates/ui/src/fonts.rs
 # Context: show

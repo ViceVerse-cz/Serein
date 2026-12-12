@@ -2,8 +2,9 @@
 
 Serein extensions are local, opt-in tools for the native client. The Extensions
 and Themes pages in Settings contain packages, links to their source, their
-requested capabilities and their review status. A plugin cannot directly call Discord, read credentials, open files or make
-network requests. Separately granted foreground actions can propose messages
+requested capabilities and their review status. A plugin cannot directly call Discord, read credentials or open files, and it
+makes no network requests except a `network` plugin's HTTPS requests to the
+exact hosts its manifest declares (Preview). Separately granted foreground actions can propose messages
 and other app operations; the user reviews and applies each operation in Serein.
 
 ## Install and remove
@@ -126,8 +127,9 @@ Unknown API versions and invalid packages are rejected before installation.
 
 Each capability is independent and requires user consent. An update requests
 renewed consent; adding a read grant does not grant commands. The SDK currently
-supports 61 capabilities, with at most 64 distinct declarations per manifest.
+supports 62 capabilities, with at most 64 distinct declarations per manifest.
 `external_navigation` and `style.icon_size` are Preview APIs from PR #937, not yet released.
+`network` and `network_hosts` are a Preview API from PR #1440, not yet released.
 
 > **Preview SDK — PR #411, not yet released.** `channel_control`,
 > `server_control`, `role_control`, `moderation_control` and `media_control`, plus
@@ -167,6 +169,7 @@ supports 61 capabilities, with at most 64 distinct declarations per manifest.
 | `notification_settings` | Read and propose changing device-local notification preferences | Sound volume, sound toggles and unread badge; changes require Apply; no Discord notification settings |
 | `navigation` | Propose channel, Home, view, profile, message or search navigation | Existing native paths; each command requires Apply |
 | `external_navigation` | Propose opening one reviewed absolute HTTPS URL in the browser | Preview; full 2,048-byte maximum URL shown and revalidated at Apply; native link-confirmation setting applies; no plugin networking |
+| `network` | Preview: send HTTPS `GET`/`POST` requests to the exact host names listed in the manifest's `network_hosts`; each response re-runs the requesting action | `panel`, `composer` and `message` actions only; at most 8 declared hosts (listed in the consent and details dialogs, never Discord's domains), 4 requests per result and 8 running or waiting at once, 4 of them per plugin; public addresses only, checked again on each of up to 4 redirects; no cookies, proxy or Discord credentials, and the plugin's own headers reach only the host it named; 20-second timeout, 64 KiB request and 192 KiB uncompressed UTF-8 response; the run that receives a response cannot start more requests; requests stop when the plugin is disabled, replaced or removed or the account changes. Sending draft or message text to a site is the plugin's choice, which the consent dialog states |
 | `local_notices` | Propose an in-app toast | At most 1,024 text bytes; requires Apply |
 | `clipboard_write` | Propose replacing clipboard text | At most 4,096 bytes; requires Apply; no clipboard read |
 | `voice_control` | Propose mute/deafen, leaving or watching/stopping a participant stream | Each command requires Apply and the same current call |
@@ -495,7 +498,8 @@ invocation input/output, panel complexity, queues and plugin storage.
 | Execution fuel | 10,000,000 | Shared by parsing and execution; a valid-sized input can still exhaust it. |
 | Wasm call depth / interpreter stack | 128 calls / 256 KiB | Avoid deep recursion. |
 | Serialized input and output | 256 KiB each | Count UTF-8 and JSON escaping, including nested storage JSON. |
-| Manifest actions / capabilities | 16 / 64 distinct | Only the 58 supported capability names are currently accepted. |
+| Manifest actions / capabilities | 16 / 64 distinct | Only the 62 supported capability names are currently accepted. |
+| Web requests (`network`) | 8 hosts / 4 per result / 8 held at once | 20-second timeout, 64 KiB request body, 192 KiB uncompressed UTF-8 response; a response that does not fit beside the input and stored data arrives as `too_large`, unless the input and stored data alone no longer fit, in which case the action does not run again. A result whose saved data would leave no room for an error answer is discarded whole: it starts no requests and saves nothing. |
 | Panel | 64 elements / 8 row levels | Includes nested children; text and input values are at most 4 KiB each. |
 | Plugin storage on disk | 1 MiB | Its practical size must also fit the smaller invocation/output budget. |
 | App snapshot | 64 KiB | Individual lists have smaller budgets; see the [data reference](extension-sdk-reference.md#app-data). |
@@ -512,8 +516,10 @@ application space. Freed allocations may remain in the process allocator; an
 unchanged RSS reading alone does not mean an instance remains active.
 
 Plugin storage is ordinary local data, not encrypted by Serein. Do not use it
-for credentials. No extension diagnostics or private invocation data are
-uploaded. Sandboxing and review reduce exposure but cannot prove absence of
+for passwords or account credentials; an API key a `network` plugin keeps there
+is readable by anyone with access to the user's profile. Serein uploads no extension diagnostics, and
+no private invocation data as diagnostics; a granted `network` plugin can still send the data it
+receives to its declared hosts. Sandboxing and review reduce exposure but cannot prove absence of
 bugs in the runtime or host; keep Serein updated.
 
 The buffer ABI is documented in the
