@@ -907,6 +907,7 @@ emoji-picker-popup-back-to-gif-categories = Quay lại danh mục GIF
 emoji-picker-popup-cannot-add-this-reaction-right-now = Không thể thêm phản ứng này ngay bây giờ
 # Context: popup
 emoji-picker-popup-click-a-gif-to-send-it-right-away = Bấm vào ảnh GIF để gửi ngay
+emoji-picker-popup-drag-to-resize = Kéo để thay đổi kích thước
 # Context: popup
 emoji-picker-popup-emoji = Biểu tượng cảm xúc
 # Context: popup

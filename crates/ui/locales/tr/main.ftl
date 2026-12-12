@@ -897,6 +897,7 @@ emoji-picker-popup-back-to-gif-categories = GIF kategorilerine geri dön
 emoji-picker-popup-cannot-add-this-reaction-right-now = Bu reaksiyon şu anda eklenemiyor
 # Context: popup
 emoji-picker-popup-click-a-gif-to-send-it-right-away = Hemen göndermek için bir GIF'e tıklayın
+emoji-picker-popup-drag-to-resize = Boyutlandırmak için sürükleyin
 # Context: popup
 emoji-picker-popup-emoji = Emoji
 # Context: popup
