@@ -6235,6 +6235,8 @@ impl TimelineView {
 			self.viewing = Some((message_id, attachment_id));
 		}
 		self.show_fullscreen_video(ui.ctx(), state);
+		self.download
+			.show_text_preview(ui.ctx(), &mut self.opening, avatars, state.demo);
 		if let Some((message, media)) = self.download.embed_view_request.take()
 			&& let Some(source) = display_message(state, message)
 		{

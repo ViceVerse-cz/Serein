@@ -323,6 +323,26 @@ attachments-media-menu-save-video-as = Salvar vídeo como…
 attachments-media-menu-unavailable-for-synthetic-attachments = Indisponível para acessórios sintéticos
 # Context: open_original
 attachments-open-original-open-original = Abra o original…
+# Context: text_preview
+attachments-text-preview-button = Visualizar
+# Context: text_preview
+attachments-text-preview-hint = Visualizar este arquivo aqui · até 512 KiB
+# Context: text_preview
+attachments-text-preview-loading = Carregando visualização…
+# Context: text_preview
+attachments-text-preview-failed = Visualização indisponível
+# Context: text_preview
+attachments-text-preview-rendered = Renderizado
+# Context: text_preview
+attachments-text-preview-source = Código-fonte
+# Context: text_preview
+attachments-text-preview-copy = Copiar texto
+# Context: text_preview
+attachments-text-preview-close = Fechar
+# Context: text_preview
+attachments-text-preview-truncated = Mostrando apenas o início deste arquivo
+# Context: text_preview
+attachments-text-preview-synthetic = Visualização sintética · conteúdo de demonstração offline
 # Context: pending_card
 attachments-mark-spoiler = Marcar anexo como spoiler
 attachments-remove-spoiler = Remover marcação de spoiler

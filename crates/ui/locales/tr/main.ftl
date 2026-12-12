@@ -324,6 +324,26 @@ attachments-media-menu-save-video-as = Videoyu farklı kaydet…
 attachments-media-menu-unavailable-for-synthetic-attachments = Sentetik ataşmanlar için mevcut değildir
 # Context: open_original
 attachments-open-original-open-original = Orijinali aç…
+# Context: text_preview
+attachments-text-preview-button = Önizle
+# Context: text_preview
+attachments-text-preview-hint = Bu dosyayı burada önizle · en fazla 512 KiB
+# Context: text_preview
+attachments-text-preview-loading = Önizleme yükleniyor…
+# Context: text_preview
+attachments-text-preview-failed = Önizleme kullanılamıyor
+# Context: text_preview
+attachments-text-preview-rendered = İşlenmiş
+# Context: text_preview
+attachments-text-preview-source = Kaynak
+# Context: text_preview
+attachments-text-preview-copy = Metni kopyala
+# Context: text_preview
+attachments-text-preview-close = Kapat
+# Context: text_preview
+attachments-text-preview-truncated = Bu dosyanın yalnızca başı gösteriliyor
+# Context: text_preview
+attachments-text-preview-synthetic = Sentetik önizleme · çevrimdışı demo içeriği
 # Context: pending_card
 attachments-mark-spoiler = Eki spoiler olarak işaretle
 attachments-remove-spoiler = Spoiler işaretini kaldır

@@ -255,6 +255,23 @@ pub fn message(id: u64, channel: Id) -> Message {
                         ..Default::default()
                     },
                 },
+                Attachment {
+                    duration_ms: None,
+                    waveform: Vec::new(),
+                    id: Id(703),
+                    filename: "synthetic-release-notes.md".into(),
+                    description: None,
+                    content_type: Some("text/markdown".into()),
+                    size: 1024,
+                    spoiler: false,
+                    media: EmbedMedia {
+                        url: Some(
+                            "https://cdn.discordapp.com/attachments/1/703/synthetic-release-notes.md"
+                                .into(),
+                        ),
+                        ..Default::default()
+                    },
+                },
             ]
 		} else {
 			vec![]

@@ -323,6 +323,26 @@ attachments-media-menu-save-video-as = Enregistrer la vidéo sous…
 attachments-media-menu-unavailable-for-synthetic-attachments = Indisponible pour les pièces jointes synthétiques
 # Context: open_original
 attachments-open-original-open-original = Ouvrir l'original…
+# Context: text_preview
+attachments-text-preview-button = Aperçu
+# Context: text_preview
+attachments-text-preview-hint = Afficher un aperçu de ce fichier ici · jusqu’à 512 Kio
+# Context: text_preview
+attachments-text-preview-loading = Chargement de l’aperçu…
+# Context: text_preview
+attachments-text-preview-failed = Aperçu indisponible
+# Context: text_preview
+attachments-text-preview-rendered = Rendu
+# Context: text_preview
+attachments-text-preview-source = Source
+# Context: text_preview
+attachments-text-preview-copy = Copier le texte
+# Context: text_preview
+attachments-text-preview-close = Fermer
+# Context: text_preview
+attachments-text-preview-truncated = Seul le début de ce fichier est affiché
+# Context: text_preview
+attachments-text-preview-synthetic = Aperçu synthétique · contenu de démonstration hors ligne
 # Context: pending_card
 attachments-mark-spoiler = Marquer la pièce jointe comme spoiler
 attachments-remove-spoiler = Retirer le marquage spoiler

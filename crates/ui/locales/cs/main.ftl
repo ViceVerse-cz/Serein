@@ -323,6 +323,26 @@ attachments-media-menu-save-video-as = Uložit video jako…
 attachments-media-menu-unavailable-for-synthetic-attachments = Nedostupné pro syntetické přílohy
 # Context: open_original
 attachments-open-original-open-original = Otevřít originál…
+# Context: text_preview
+attachments-text-preview-button = Náhled
+# Context: text_preview
+attachments-text-preview-hint = Zobrazit náhled tohoto souboru zde · až 512 KiB
+# Context: text_preview
+attachments-text-preview-loading = Načítání náhledu…
+# Context: text_preview
+attachments-text-preview-failed = Náhled není k dispozici
+# Context: text_preview
+attachments-text-preview-rendered = Vykreslené
+# Context: text_preview
+attachments-text-preview-source = Zdroj
+# Context: text_preview
+attachments-text-preview-copy = Kopírovat text
+# Context: text_preview
+attachments-text-preview-close = Zavřít
+# Context: text_preview
+attachments-text-preview-truncated = Zobrazuje se pouze začátek tohoto souboru
+# Context: text_preview
+attachments-text-preview-synthetic = Syntetický náhled · offline ukázkový obsah
 # Context: pending_card
 attachments-mark-spoiler = Označit přílohu jako spoiler
 attachments-remove-spoiler = Zrušit označení spoileru

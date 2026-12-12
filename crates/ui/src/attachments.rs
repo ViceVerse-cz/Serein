@@ -466,7 +466,19 @@ fn file_card(
 				icons::inline(ui, kind.icon(), 32.0, kind.tint(&colors));
 				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 					ui.spacing_mut().item_spacing.x = 6.0;
+					let preview = crate::text_preview::kind(attachment).map(|_| {
+						let response = ui
+							.button(crate::i18n::translate("attachments-text-preview-button"))
+							.on_hover_text(crate::i18n::translate("attachments-text-preview-hint"));
+						if response.clicked() {
+							download.open_text_preview(attachment, demo);
+						}
+						response
+					});
 					let download = download_button(ui, attachment, download, demo);
+					if let Some(preview) = &preview {
+						surface.keep(preview);
+					}
 					ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
 						ui.vertical(|ui| {
 							ui.spacing_mut().item_spacing.y = 0.0;
@@ -789,6 +801,9 @@ pub struct DownloadUi {
 	pub copy_request: Option<Attachment>,
 	pub embed_request: Option<(model::EmbedMedia, bool)>,
 	pub(crate) embed_view_request: Option<(Id, model::EmbedMedia)>,
+	/// A small text attachment the app should fetch into memory for the preview dialog.
+	pub text_preview_request: Option<Attachment>,
+	pub(crate) text_preview: Option<crate::text_preview::TextPreview>,
 	pub cancel_requested: bool,
 	pub dismiss_requested: bool,
 	pub active: bool,
@@ -974,6 +989,44 @@ fn query_component(value: &str) -> String {
 	encoded
 }
 impl DownloadUi {
+	/// Open the preview dialog. Synthetic attachments show offline sample content.
+	pub(crate) fn open_text_preview(&mut self, attachment: &Attachment, demo: bool) {
+		let Some(kind) = crate::text_preview::kind(attachment) else {
+			return;
+		};
+		let mut preview = crate::text_preview::TextPreview::new(attachment, kind, demo);
+		if demo {
+			preview.finish(Ok(crate::text_preview::SYNTHETIC.to_owned()));
+		} else {
+			self.text_preview_request = Some(attachment.clone());
+		}
+		self.text_preview = Some(preview);
+	}
+	/// Deliver a fetched preview; a result for a dialog that was closed or replaced is dropped.
+	pub fn finish_text_preview(&mut self, attachment: Id, result: Result<String, String>) {
+		if let Some(preview) = &mut self.text_preview
+			&& preview.id() == attachment
+		{
+			preview.finish(result);
+		}
+	}
+	/// Whether the preview dialog is open, so the app can cancel an abandoned fetch.
+	pub fn text_preview_open(&self) -> Option<Id> {
+		self.text_preview.as_ref().map(|preview| preview.id())
+	}
+	pub(crate) fn show_text_preview(
+		&mut self,
+		ctx: &egui::Context,
+		opening: &mut Option<String>,
+		avatars: &mut Avatars,
+		demo: bool,
+	) {
+		if let Some(preview) = &mut self.text_preview
+			&& !crate::text_preview::show(ctx, preview, opening, avatars, demo)
+		{
+			self.text_preview = None;
+		}
+	}
 	pub(crate) fn view_embed(&mut self, message: Id, media: &model::EmbedMedia) {
 		if media.valid() && media.bytes() <= 8 * 1024 {
 			self.embed_view_request = Some((message, media.clone()));

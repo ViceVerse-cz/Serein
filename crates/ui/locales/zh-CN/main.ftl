@@ -323,6 +323,26 @@ attachments-media-menu-save-video-as = 视频另存为…
 attachments-media-menu-unavailable-for-synthetic-attachments = 合成附件无法使用此功能
 # Context: open_original
 attachments-open-original-open-original = 打开原始文件…
+# Context: text_preview
+attachments-text-preview-button = 预览
+# Context: text_preview
+attachments-text-preview-hint = 在此预览此文件 · 最大 512 KiB
+# Context: text_preview
+attachments-text-preview-loading = 正在加载预览…
+# Context: text_preview
+attachments-text-preview-failed = 无法预览
+# Context: text_preview
+attachments-text-preview-rendered = 渲染
+# Context: text_preview
+attachments-text-preview-source = 源代码
+# Context: text_preview
+attachments-text-preview-copy = 复制文本
+# Context: text_preview
+attachments-text-preview-close = 关闭
+# Context: text_preview
+attachments-text-preview-truncated = 仅显示此文件的开头部分
+# Context: text_preview
+attachments-text-preview-synthetic = 合成预览 · 离线演示内容
 # Context: pending_card
 attachments-mark-spoiler = 将附件标记为剧透
 attachments-remove-spoiler = 取消附件剧透标记

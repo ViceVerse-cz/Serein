@@ -324,6 +324,26 @@ attachments-media-menu-save-video-as = Сохранить видео как…
 attachments-media-menu-unavailable-for-synthetic-attachments = Недоступно для синтетических вложений
 # Context: open_original
 attachments-open-original-open-original = Открыть оригинал…
+# Context: text_preview
+attachments-text-preview-button = Просмотр
+# Context: text_preview
+attachments-text-preview-hint = Просмотреть этот файл здесь · до 512 КиБ
+# Context: text_preview
+attachments-text-preview-loading = Загрузка предпросмотра…
+# Context: text_preview
+attachments-text-preview-failed = Предпросмотр недоступен
+# Context: text_preview
+attachments-text-preview-rendered = Отображение
+# Context: text_preview
+attachments-text-preview-source = Исходный текст
+# Context: text_preview
+attachments-text-preview-copy = Копировать текст
+# Context: text_preview
+attachments-text-preview-close = Закрыть
+# Context: text_preview
+attachments-text-preview-truncated = Показано только начало этого файла
+# Context: text_preview
+attachments-text-preview-synthetic = Синтетический предпросмотр · офлайн-демоконтент
 # Context: pending_card
 attachments-mark-spoiler = Пометить вложение как спойлер
 attachments-remove-spoiler = Снять пометку спойлера
