@@ -435,6 +435,9 @@ fn instant_wheel_delta(
 			zoom = Some(false);
 		}
 		let (mut delta, mut over) = match unit {
+			egui::MouseWheelUnit::Point if *source == egui::MouseWheelSource::Unknown => {
+				(*delta * LINUX_TOUCHPAD_SCALE, egui::Vec2::ZERO)
+			}
 			egui::MouseWheelUnit::Point => (*delta, egui::Vec2::ZERO),
 			egui::MouseWheelUnit::Line => {
 				let full = options.line_scroll_speed * *delta;
@@ -457,6 +460,11 @@ fn instant_wheel_delta(
 	}
 	(total, total - excess, zoom)
 }
+/// Wayland reports touchpad scrolling as unaccelerated finger travel, with no coasting after
+/// the fingers lift, so 1:1 feels far slower than on macOS or Windows. Chromium's unscaled
+/// Wayland touchpad path multiplies it by 2.5. Other platforms already accelerate it.
+pub(crate) const LINUX_TOUCHPAD_SCALE: f32 = if cfg!(target_os = "linux") { 2.5 } else { 1.0 };
+
 /// Chromium / Discord default: 3 wheel lines times 40 px. winit reports one notch as `LineDelta` 1.0.
 pub const DISCORD_LINE_SCROLL_SPEED: f32 = 120.0;
 
@@ -1175,6 +1183,40 @@ mod tests {
 		assert!(delta.y > 40.0 && delta.y < 120.0);
 		let key = egui::Id::unique(TOUCHPAD_STATE_KEY);
 		assert!(ctx.data(|d| d.get_temp::<TouchpadState>(key)).is_none());
+	}
+
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn wayland_touchpad_points_scroll_like_chromium() {
+		// Wayland touchpad travel arrives as points from an unnamed source; a named trackpad
+		// (macOS) is already accelerated by the platform.
+		let moved = |source| {
+			let ctx = egui::Context::default();
+			let raw = egui::RawInput {
+				time: Some(0.1),
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 600.0),
+				)),
+				events: vec![egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(0.0, 20.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source,
+				}],
+				..Default::default()
+			};
+			let mut delta = egui::Vec2::ZERO;
+			ctx.run_ui(raw, |ui| {
+				apply_preferences(ui.ctx(), model::ReadingPreferences::default());
+				delta = ui.input(|i| i.smooth_scroll_delta());
+			})
+			.drop_without_applying_deltas();
+			delta.y
+		};
+		assert_eq!(moved(egui::MouseWheelSource::Unknown), 50.0);
+		assert_eq!(moved(egui::MouseWheelSource::Trackpad), 20.0);
 	}
 
 	#[test]
@@ -1938,7 +1980,11 @@ mod tests {
 			(pinch_then_scroll, false, egui::vec2(0.0, 30.0)),
 			(cancel, false, egui::Vec2::ZERO),
 			(moved_then_cancelled, false, egui::Vec2::ZERO),
-			(elsewhere, false, egui::vec2(0.0, 10.0)),
+			(
+				elsewhere,
+				false,
+				egui::vec2(0.0, 10.0 * LINUX_TOUCHPAD_SCALE),
+			),
 			// A keyboard channel switch replaces the timeline under a resting pointer.
 			(Vec::new(), true, egui::Vec2::ZERO),
 		] {

@@ -10713,7 +10713,7 @@ mod tests {
 			}
 			let mut max_error = 0.0_f32;
 			// Small point deltas bypass wheel smoothing; each presented frame must move
-			// the same message by four points, including frames that discover new rows.
+			// the same message by one touchpad step, including frames that discover new rows.
 			for (delta, frames) in [(4.0, 120), (-4.0, 240), (0.0, 4)] {
 				let mut previous = frame(&mut view, delta);
 				let mut comparisons = 0;
@@ -10723,7 +10723,9 @@ mod tests {
 						if (50.0..500.0).contains(y)
 							&& let Some(before) = previous.get(text)
 						{
-							max_error = max_error.max((y - before - delta).abs());
+							max_error = max_error.max(
+								(y - before - delta * crate::scroll::LINUX_TOUCHPAD_SCALE).abs(),
+							);
 							comparisons += 1;
 						}
 					}
