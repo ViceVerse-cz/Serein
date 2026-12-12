@@ -15,11 +15,15 @@ const REORDER_GRACE: Duration = Duration::from_millis(10);
 const RETRY: Duration = Duration::from_millis(40);
 const FEEDBACK_INTERVAL: Duration = Duration::from_millis(20);
 const MAX_REQUESTS: usize = 64;
+const MAX_TURNS: usize = 8;
 
 pub(super) struct Packet {
 	pub sequence: u16,
 	pub timestamp: u32,
 	pub marker: bool,
+	/// The packet's CVO turn, or one a reset dropped at or before it, applied only once the
+	/// window releases it in order.
+	pub rotation: Option<u16>,
 	pub payload: Vec<u8>,
 }
 
@@ -38,6 +42,8 @@ pub(super) struct Window {
 	// Metadata only, so late authenticated repairs can inform subsequent holes without
 	// resurrecting discarded pictures. Both item count and lifetime are bounded.
 	expired: VecDeque<(u64, Missing)>,
+	/// CVO turn changes from packets a reset dropped, by position, until output passes them.
+	turns: BTreeMap<u64, u16>,
 	repair_age: Option<Duration>,
 	bytes: usize,
 	next_feedback: Option<Instant>,
@@ -68,12 +74,73 @@ impl Window {
 			.clamp(REPAIR_AGE, MAX_REPAIR_AGE);
 		self.repair_age = Some(self.repair_age.unwrap_or(REPAIR_AGE).max(budget));
 	}
-	/// Returns true when a resource/discontinuity bound forces reference-chain recovery.
+	/// The newest CVO turn among queued packets and dropped turn changes, which a codec
+	/// switch discards with the window.
+	pub fn latest_rotation(&self) -> Option<u16> {
+		let queued = self
+			.packets
+			.iter()
+			.rev()
+			.find_map(|(position, packet)| Some((*position, packet.rotation?)));
+		// `max_by_key` keeps the last maximum: at a shared position the queued packet's own
+		// tag wins, as it does on ordered release.
+		self.turns
+			.last_key_value()
+			.map(|(position, turn)| (*position, *turn))
+			.into_iter()
+			.chain(queued)
+			.max_by_key(|(position, _)| *position)
+			.map(|(_, turn)| turn)
+	}
+	/// Keeps each turn change among packets a reset drops, so output that later reaches
+	/// their positions still turns there. Only the newest changes are kept. A repeated tag
+	/// is redundant only within a gapless run with no turn kept from an earlier reset and
+	/// no untagged frame end between: a missing packet, that kept turn, or a resent frame end
+	/// whose original carries CVO can still change it. libwebrtc tags only frame ends, so
+	/// untagged mid-frame packets cannot.
+	fn keep_turns(&mut self) {
+		let (mut previous, mut kept) = (None, None::<(u64, u16)>);
+		for (&position, packet) in &self.packets {
+			if previous.is_some_and(|previous| position != previous + 1) {
+				kept = None;
+			}
+			previous = Some(position);
+			let Some(turn) = packet.rotation else {
+				if packet.marker {
+					kept = None;
+				}
+				continue;
+			};
+			let redundant = kept.is_some_and(|(at, kept)| {
+				kept == turn && self.turns.range(at + 1..position).next().is_none()
+			});
+			if !redundant {
+				self.turns.insert(position, turn);
+				kept = Some((position, turn));
+			}
+		}
+		while self.turns.len() > MAX_TURNS {
+			self.turns.pop_first();
+		}
+	}
+	#[cfg(test)]
 	pub fn push(
 		&mut self,
 		sequence: u16,
 		timestamp: u32,
 		marker: bool,
+		payload: &[u8],
+		now: Instant,
+	) -> bool {
+		self.push_rotated(sequence, timestamp, marker, None, payload, now)
+	}
+	/// Returns true when a resource/discontinuity bound forces reference-chain recovery.
+	pub fn push_rotated(
+		&mut self,
+		sequence: u16,
+		timestamp: u32,
+		marker: bool,
+		rotation: Option<u16>,
 		payload: &[u8],
 		now: Instant,
 	) -> bool {
@@ -104,6 +171,7 @@ impl Window {
 			|| self.bytes + payload.len() > MAX_BYTES
 			|| payload.len() > MAX_PAYLOAD;
 		if reset {
+			self.keep_turns();
 			self.packets.clear();
 			self.missing.clear();
 			self.expired.clear();
@@ -136,6 +204,7 @@ impl Window {
 				sequence,
 				timestamp,
 				marker,
+				rotation,
 				payload: payload.to_vec(),
 			},
 		);
@@ -176,8 +245,16 @@ impl Window {
 			}
 			lost = true;
 		}
-		let packet = self.packets.remove(&next).expect("ordered packet exists");
+		let mut packet = self.packets.remove(&next).expect("ordered packet exists");
 		self.bytes -= packet.payload.len();
+		let mut passed = None;
+		while let Some(entry) = self.turns.first_entry()
+			&& *entry.key() <= next
+		{
+			passed = Some(entry.remove());
+		}
+		// The packet's own tag is at least as new as the newest dropped change before it.
+		packet.rotation = packet.rotation.or(passed);
 		self.next = Some(next + 1);
 		(Some(packet), lost)
 	}
@@ -385,5 +462,67 @@ mod tests {
 		assert!(window.push(1413, 3, true, &vec![1; MAX_PAYLOAD + 1], now));
 		assert_eq!(window.bytes, 0);
 		assert!(window.missing.is_empty());
+	}
+	#[test]
+	fn reset_turns_keep_every_change_output_can_still_reach() {
+		let now = Instant::now();
+		let later = now + MAX_REPAIR_AGE;
+		let mut window = Window::default();
+		window.push(1, 1, true, &[1], now);
+		window.pop(now);
+		let payload = vec![1; MAX_PAYLOAD];
+		let fill = |window: &mut Window, turns: &[(u16, u16)]| {
+			for sequence in 4..=131 {
+				let turn = turns
+					.iter()
+					.find(|(at, _)| *at == sequence)
+					.map(|(_, turn)| *turn);
+				assert!(!window.push_rotated(sequence, 2, true, turn, &payload, now));
+			}
+		};
+		// Each byte-limit reset releases a withheld older packet and keeps the dropped turns.
+		fill(&mut window, &[(4, 90), (5, 270)]);
+		assert!(window.push(2, 2, true, &[1], now));
+		assert_eq!(window.pop(now).0.unwrap().rotation, None);
+		// A resend without CVO cannot hide the kept 270 between two equal tags.
+		fill(&mut window, &[(4, 90), (6, 90)]);
+		assert!(window.push(3, 2, true, &[1], now));
+		assert_eq!(window.pop(now).0.unwrap().rotation, None);
+		window.push(7, 3, true, &[1], now);
+		let (packet, lost) = window.pop(later);
+		assert!(lost);
+		assert_eq!(packet.unwrap().rotation, Some(90));
+		// A resent frame end without CVO splits equal tags; untagged mid-frame packets do
+		// not, so a rotated sender's run of equal frame-end tags still fits the bound.
+		let mut window = Window::default();
+		window.push(1, 1, true, &[1], now);
+		window.pop(now);
+		for sequence in 4..=131 {
+			let (marker, turn) = match sequence {
+				4 | 6 => (true, Some(90)),
+				5 => (true, None),
+				_ if sequence % 4 == 2 => (true, Some(90)),
+				_ => (false, None),
+			};
+			assert!(!window.push_rotated(sequence, 2, marker, turn, &payload, now));
+		}
+		assert!(window.push(2, 2, true, &[1], now));
+		window.pop(now);
+		window.push_rotated(5, 2, true, Some(270), &[1], now);
+		assert_eq!(window.pop(later).0.unwrap().rotation, Some(270));
+		window.push(7, 3, true, &[1], now);
+		assert_eq!(window.pop(later).0.unwrap().rotation, Some(90));
+		// A codec switch takes a queued packet's own tag over a kept turn at its position.
+		let mut window = Window::default();
+		window.push(1, 1, true, &[1], now);
+		window.pop(now);
+		for sequence in 4..=131 {
+			let turn = (sequence == 5).then_some(90);
+			assert!(!window.push_rotated(sequence, 2, true, turn, &payload, now));
+		}
+		assert!(window.push(2, 2, true, &[1], now));
+		window.pop(now);
+		window.push_rotated(5, 2, true, Some(0), &[1], now);
+		assert_eq!(window.latest_rotation(), Some(0));
 	}
 }

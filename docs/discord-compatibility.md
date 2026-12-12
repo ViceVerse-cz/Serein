@@ -907,6 +907,54 @@ Native limits, platform requirements and the owner-operated validation gate are 
 and recording remain unsupported. This section supersedes older camera-exclusion
 statements in the historical voice/screen-sharing notes below.
 
+## Remote video orientation — December 7–9, 2026
+
+Received camera and stream video previously ignored the sender's orientation, so phone video
+arrived sideways or upside down. The receiver now reads an RFC 8285 one-byte element as
+`urn:3gpp:video-orientation` (CVO) and turns each decoded picture clockwise by its R1R0
+quarter turns. The camera (C) and flip (F) bits are ignored, as in libwebrtc. Element
+ID 4 is a community-documented native mapping, live-confirmed for one phone sender, and
+still unofficial. The
+[community native extension table](https://docs.discord.food/topics/voice-connections)
+lists 4 as CVO beside ID 5 (transport-wide sequence) and ID 9 (speaking), which Serein
+already relies on. The Yapfast and discord-native-voice clients reportedly use the same ID.
+Serein has no packet capture of it. WebRTC sessions number extensions from their SDP
+instead: that table's example maps CVO to 13. This native ID does not apply there.
+
+Only authenticated extension bytes are read. Zero bytes are padding. Following RFC 8285,
+ID 0 with a non-zero length, or ID 15, ends parsing, and earlier elements still count. An
+element that overruns the block discards every element: the RFC does not cover overruns,
+and the existing transport-feedback rule already rejects truncated blocks. A repeated ID
+discards every occurrence of that ID, the first included. A wrongly sized element discards
+only itself. Other IDs stay usable in both cases.
+
+libwebrtc senders tag keyframes, orientation changes and every frame with a non-zero turn.
+A libwebrtc receiver treats an untagged frame as upright. Serein instead keeps the source's
+last turn, so a sender that tags only keyframes and changes still displays correctly. The
+cost is that, if a tag is lost, the old turn lasts until the next tagged picture. Tags apply
+only as the reorder window releases packets in sequence order. Late, duplicate or resent
+packets cannot restore an older turn. A window reset drops queued pictures but keeps
+each turn change they carried, at most the newest eight, by sequence. Each applies once
+output reaches its sequence: an older packet the reset releases keeps the turn before it,
+and a resent packet past an expired hole takes the newest change at or before it. Equal
+tags merge only when no packet between them is missing, no turn kept from an earlier reset
+lies between them, and no untagged frame end lies between them, since each can still
+change the turn: a resent frame end may omit CVO that its original carries. libwebrtc
+([`rtp_sender_video.cc`](https://webrtc.googlesource.com/src/+/refs/heads/main/modules/rtp_rtcp/source/rtp_sender_video.cc))
+tags only a frame's last packet, so untagged mid-frame packets do not split a run; that
+keeps a rotated sender's run of equal tags within the eight-entry bound. Discord's own
+senders' tag placement is unverified. A codec switch
+applies the newest queued or kept turn at once (a queued packet's own tag beats a kept turn at the same
+sequence), since the switching packet follows them
+all. Hardware decoders match each picture's
+turn by input tag; the software decoder uses its picture FIFO. Synthetic wire, reassembly
+and software-decoder tests cover this. The asynchronous hardware path has no test with a
+non-zero turn.
+
+December 9, 2026: in an owner-run Windows call, a phone participant's camera video
+displayed upright in portrait and landscape, including after the phone turned. Other
+platforms, senders and Go Live streams, including phone screen share, remain live-unverified.
+
 ## Incoming stream quality and recovery — October 22, 2026
 
 Watched streams send authenticated RFC 3550 reception reports once per second, using
