@@ -295,7 +295,7 @@ archives-thread-card-started-by = Autor wątku:
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Pobieranie już trwa
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Wybierz miejsce zapisania tego pliku · do 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Wybierz miejsce zapisania tego pliku · do 1 GiB
 # Context: download_button
 attachments-download-button-download = Pobierz
 # Context: download_button
@@ -926,6 +926,8 @@ emoji-picker-show-insert-an-emoji = Wstaw emoji
 emoji-picker-show-reaction-add-reaction = Dodaj reakcję
 # Context: show
 emoji-picker-show-send-a-gif = Wyślij GIF-a
+# Context: show
+emoji-picker-show-send-a-sticker = Wyślij naklejkę
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Wybierz emoji
 # Context: unicode_button_with
@@ -1082,7 +1084,7 @@ forum-archive-footer-older-archived-posts = Starsze zarchiwizowane posty
 # Context: archive_footer
 forum-archive-footer-retry = Spróbuj ponownie
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Dodaj obrazy lub pliki. Możesz dodać do 10 plików o łącznym rozmiarze do 500 MB. Limit Twojego konta może być niższy.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Dodaj obrazy lub pliki. Możesz dodać do 10 plików o łącznym rozmiarze do 1 GB. Limit Twojego konta może być niższy.
 # Context: composer
 forum-composer-add-images-to-this-post = Dodaj obrazy do posta
 # Context: composer
@@ -1606,7 +1608,7 @@ lib-ime-updates-text-cancel-edit = Anuluj edycję
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Anuluj odpowiedź
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Wybierz, upuść lub wklej pliki (Ctrl/Cmd/Option+V). Możesz dodać do 10 plików o łącznym rozmiarze do 500 MB. Limit Twojego konta może być niższy. Kliknij „Wyślij”, aby rozpocząć przesyłanie.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Wybierz, upuść lub wklej pliki (Ctrl/Cmd/Option+V). Możesz dodać do 10 plików o łącznym rozmiarze do 1 GB. Limit Twojego konta może być niższy. Kliknij „Wyślij”, aby rozpocząć przesyłanie.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Wyczyść tę wersję roboczą
 # Context: ime_updates_text
@@ -1640,7 +1642,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Oryginalna wiadomość została usunięta
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Do 10 plików · Maksymalnie 500 MB · Obowiązuje limit konta
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Do 10 plików · Maksymalnie 1 GB · Obowiązuje limit konta
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Zobacz oryginał
 # Context: ime_updates_text
@@ -2267,6 +2269,10 @@ reading-chat-reading-settings-scrolling = Przewijanie
 reading-chat-reading-settings-scrolling-speed = Szybkość przewijania
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Płynne przewijanie
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Przewijanie środkowym przyciskiem
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Wciśnij kółko myszy i przesuwaj wskaźnik, aby przewijać. Gdy wyłączone, w Linuksie środkowy przycisk wkleja zaznaczony tekst, chyba że używa go jakiś skrót.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Zwięzły widok wiadomości
 # Context: chat_reading_settings
@@ -5494,3 +5500,18 @@ stage-accept-invite = Zaakceptuj i mów
 stage-decline-invite = Odrzuć
 # Context: stage
 stage-audience-more = +{ $count } więcej
+
+guild-tag-loading = Wczytywanie informacji o serwerze…
+guild-tag-open-server = Otwórz serwer
+guild-tag-retry = Ponów
+guild-tag-online = { $count } online
+guild-tag-members = Członkowie: { $count }
+guild-tag-close = Zamknij informacje o serwerze
+guild-tag-click-hint = Kliknij, aby zobaczyć informacje o serwerze
+guild-tag-error-unavailable = Informacje o serwerze są niedostępne dla tego tagu.
+guild-tag-error-disconnected = Informacje o serwerze są niedostępne w trybie rozłączonym.
+guild-tag-error-invalid = Odpowiedź z informacjami o serwerze jest nieprawidłowa lub zbyt duża.
+guild-tag-error-capacity = Żądanie lub odpowiedź z informacjami o serwerze przekroczyły bezpieczny limit.
+guild-tag-error-forbidden = Brak uprawnień.
+guild-tag-error-rate-limited = Przekroczono limit żądań. Poczekaj chwilę i spróbuj ponownie.
+guild-tag-error-network = Połączenie nie powiodło się.

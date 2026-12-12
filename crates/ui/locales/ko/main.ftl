@@ -300,7 +300,7 @@ archives-thread-card-started-by = 시작한 사람
 # Context: download_button
 attachments-download-button-a-download-is-already-active = 이미 다운로드가 진행 중입니다
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = 이 파일을 저장할 위치 선택 · 최대 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = 이 파일을 저장할 위치 선택 · 최대 1 GiB
 # Context: download_button
 attachments-download-button-download = 다운로드
 # Context: download_button
@@ -951,6 +951,8 @@ emoji-picker-show-insert-an-emoji = 이모지 삽입
 emoji-picker-show-reaction-add-reaction = 반응 추가
 # Context: show
 emoji-picker-show-send-a-gif = GIF 보내기
+# Context: show
+emoji-picker-show-send-a-sticker = 스티커 보내기
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 이모지 선택
 # Context: unicode_button_with
@@ -1111,7 +1113,7 @@ forum-archive-footer-older-archived-posts = 이전 보관 게시물
 # Context: archive_footer
 forum-archive-footer-retry = 다시 시도
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = 이미지나 파일을 추가하세요. 최대 10개, 총 500 MB까지 가능하며 계정 한도는 더 낮을 수 있습니다.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = 이미지나 파일을 추가하세요. 최대 10개, 총 1 GB까지 가능하며 계정 한도는 더 낮을 수 있습니다.
 # Context: composer
 forum-composer-add-images-to-this-post = 이 게시물에 이미지 추가
 # Context: composer
@@ -1641,7 +1643,7 @@ lib-ime-updates-text-cancel-edit = 편집 취소
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 답장 취소
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 파일을 선택하거나 끌어놓거나 붙여넣으세요(Ctrl/Cmd/Option+V). 최대 10개, 총 500 MB까지 가능하며 계정 한도는 더 낮을 수 있습니다. 보내기를 누르면 업로드가 시작됩니다.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 파일을 선택하거나 끌어놓거나 붙여넣으세요(Ctrl/Cmd/Option+V). 최대 10개, 총 1 GB까지 가능하며 계정 한도는 더 낮을 수 있습니다. 보내기를 누르면 업로드가 시작됩니다.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 작성 중인 메시지 지우기
 # Context: ime_updates_text
@@ -1675,7 +1677,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 원본 메시지가 삭제되었습니다
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 최대 10개 파일 · 최대 500 MB · 계정 한도 적용
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 최대 10개 파일 · 최대 1 GB · 계정 한도 적용
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 원본 보기
 # Context: ime_updates_text
@@ -2313,6 +2315,10 @@ reading-chat-reading-settings-show-server-tags-description = 메시지에서 이
 reading-chat-reading-settings-show-server-tags-hidden-everywhere = 외관 › 서버 태그가 꺼져 있어 사용할 수 없습니다.
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = 부드러운 스크롤
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 가운데 클릭 스크롤
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = 마우스 휠을 누른 채 포인터를 움직이면 스크롤합니다. 끄면 Linux에서 가운데 클릭으로 선택한 텍스트를 붙여 넣습니다. 가운데 버튼에 단축키를 지정한 경우는 제외합니다.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
 # Context: chat_reading_settings
@@ -5490,3 +5496,18 @@ stage-accept-invite = 수락하고 발언하기
 stage-decline-invite = 거절
 # Context: stage
 stage-audience-more = 외 { $count }명
+
+guild-tag-loading = 서버 정보 불러오는 중…
+guild-tag-open-server = 서버 열기
+guild-tag-retry = 다시 시도
+guild-tag-online = { $count }명 온라인
+guild-tag-members = 멤버: { $count }
+guild-tag-close = 서버 정보 닫기
+guild-tag-click-hint = 클릭하여 서버 정보 보기
+guild-tag-error-unavailable = 이 태그의 서버 정보를 사용할 수 없습니다.
+guild-tag-error-disconnected = 연결이 끊어진 상태에서는 서버 정보를 볼 수 없습니다.
+guild-tag-error-invalid = 서버 정보 응답이 올바르지 않거나 너무 큽니다.
+guild-tag-error-capacity = 서버 정보 요청 또는 응답이 안전 용량을 초과했습니다.
+guild-tag-error-forbidden = 권한이 거부되었습니다.
+guild-tag-error-rate-limited = 요청 제한에 도달했습니다. 잠시 후 다시 시도해 주세요.
+guild-tag-error-network = 연결에 실패했습니다.

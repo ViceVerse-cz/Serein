@@ -296,7 +296,7 @@ archives-thread-card-started-by = によって開始されました
 # Context: download_button
 attachments-download-button-a-download-is-already-active = ダウンロードはすでにアクティブです
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = このファイルを保存する場所を選択してください · 最大 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = このファイルを保存する場所を選択してください · 最大 1 GiB
 # Context: download_button
 attachments-download-button-download = ダウンロード
 # Context: download_button
@@ -923,6 +923,8 @@ emoji-picker-show-insert-an-emoji = 絵文字を挿入する
 emoji-picker-show-reaction-add-reaction = リアクションを追加
 # Context: show
 emoji-picker-show-send-a-gif = GIFを送信する
+# Context: show
+emoji-picker-show-send-a-sticker = ステッカーを送信する
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 絵文字を選択してください
 # Context: unicode_button_with
@@ -1080,7 +1082,7 @@ forum-archive-footer-older-archived-posts = 古いアーカイブされた投稿
 # Context: archive_footer
 forum-archive-footer-retry = リトライ
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Add images or files.最大 10 ファイル、合計 500 MB。アカウントの制限が低くなる可能性があります。
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Add images or files.最大 10 ファイル、合計 1 GB。アカウントの制限が低くなる可能性があります。
 # Context: composer
 forum-composer-add-images-to-this-post = この投稿に画像を追加する
 # Context: composer
@@ -1604,7 +1606,7 @@ lib-ime-updates-text-cancel-edit = 編集をキャンセルする
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 返信をキャンセル
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = ファイルを選択、ドロップ、または貼り付けます (Ctrl/Cmd/Option+V)。最大 10 ファイル、合計 500 MB。アカウントの制限が低くなる可能性があります。送信するとアップロードが開始されます。
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = ファイルを選択、ドロップ、または貼り付けます (Ctrl/Cmd/Option+V)。最大 10 ファイル、合計 1 GB。アカウントの制限が低くなる可能性があります。送信するとアップロードが開始されます。
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 下書きを消去
 # Context: ime_updates_text
@@ -1638,7 +1640,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 元のメッセージは削除されました
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 最大 10 ファイル · 最大 500 MB · アカウント制限が適用されます
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 最大 10 ファイル · 最大 1 GB · アカウント制限が適用されます
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 原文を見る
 # Context: ime_updates_text
@@ -2268,6 +2270,10 @@ reading-chat-reading-settings-scrolling = スクロール
 reading-chat-reading-settings-scrolling-speed = スクロール速度
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = スムーズなスクロール
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 中クリックでスクロール
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = マウスホイールを押してポインターを動かすとスクロールします。オフにすると、Linux では中クリックで選択中のテキストを貼り付けます。中ボタンにショートカットを割り当てている場合は除きます。
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = メッセージの間隔を詰める
 # Context: chat_reading_settings
@@ -5452,3 +5458,18 @@ stage-accept-invite = 承認して発言
 stage-decline-invite = 辞退
 # Context: stage
 stage-audience-more = 他 { $count } 人
+
+guild-tag-loading = サーバー情報を読み込み中…
+guild-tag-open-server = サーバーを開く
+guild-tag-retry = 再試行
+guild-tag-online = { $count } 人オンライン
+guild-tag-members = メンバー: { $count }
+guild-tag-close = サーバー情報を閉じる
+guild-tag-click-hint = クリックしてサーバー情報を表示
+guild-tag-error-unavailable = このタグのサーバー情報は利用できません。
+guild-tag-error-disconnected = 切断中はサーバー情報を表示できません。
+guild-tag-error-invalid = サーバー情報の応答が無効か大きすぎます。
+guild-tag-error-capacity = サーバー情報のリクエストまたは応答が安全な上限を超えました。
+guild-tag-error-forbidden = 権限がありません。
+guild-tag-error-rate-limited = レート制限中です。しばらく待ってから再試行してください。
+guild-tag-error-network = 接続に失敗しました。

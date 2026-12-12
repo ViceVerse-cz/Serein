@@ -250,9 +250,9 @@ impl Video {
 		if origin == VideoOrigin::Attachment
 			&& (!attachment.is_video()
 				|| attachment.size == 0
-				|| attachment.size > 100 * 1024 * 1024)
+				|| attachment.size > 1024 * 1024 * 1024)
 		{
-			return Err("Video preview limit: 100 MiB");
+			return Err("Video preview limit: 1 GiB");
 		}
 		let (url, size) = source_of(&attachment, origin, demo).ok_or(match origin {
 			VideoOrigin::Attachment => "Video attachment unavailable",
@@ -407,7 +407,7 @@ fn source_of(
 	let size = match origin {
 		VideoOrigin::Attachment => {
 			let size = attachment.size as usize;
-			if size == 0 || size > 100 * 1024 * 1024 {
+			if size == 0 || size > 1024 * 1024 * 1024 {
 				return None;
 			}
 			Some(size)

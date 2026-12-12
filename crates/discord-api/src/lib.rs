@@ -1984,6 +1984,26 @@ impl DiscordApi {
 					result,
 				}
 			}
+			Command::GuildTagProfile { guild, request } => {
+				let path = format!("/guilds/{guild}/profile");
+				let result = async {
+					if guild.0 == 0 {
+						return Err(Failure::Protocol);
+					}
+					let bytes = self
+						.request_limited(Method::GET, &path, None, profile::MAX_PROFILE_WIRE)
+						.await?;
+					let data = profile::decode_guild_tag_profile(guild, &bytes)
+						.map_err(|_| Failure::Protocol)?;
+					Ok(Box::new(data))
+				}
+				.await;
+				Event::GuildTagProfile {
+					guild,
+					request,
+					result,
+				}
+			}
 			Command::BadgeSettings { request, settings } => Event::BadgeSettings {
 				request,
 				result: self.save_badge_settings(settings).await,

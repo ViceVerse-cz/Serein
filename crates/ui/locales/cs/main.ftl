@@ -300,7 +300,7 @@ archives-thread-card-started-by = Zahájil
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Stahování je již aktivní
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Vyberte, kam chcete tento soubor uložit · až 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Vyberte, kam chcete tento soubor uložit · až 1 GiB
 # Context: download_button
 attachments-download-button-download = Stáhnout
 # Context: download_button
@@ -951,6 +951,8 @@ emoji-picker-show-insert-an-emoji = Vložte emotikon
 emoji-picker-show-reaction-add-reaction = Přidejte reakci
 # Context: show
 emoji-picker-show-send-a-gif = Pošlete GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Pošlete samolepku
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Vyberte emotikony
 # Context: unicode_button_with
@@ -1150,7 +1152,7 @@ forum-archive-footer-older-archived-posts = Starší archivované příspěvky
 # Context: archive_footer
 forum-archive-footer-retry = Zkuste to znovu
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Přidejte obrázky nebo soubory. Až 10 souborů a celkem 500 MB; limity účtu mohou být nižší.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Přidejte obrázky nebo soubory. Až 10 souborů a celkem 1 GB; limity účtu mohou být nižší.
 # Context: composer
 forum-composer-add-images-to-this-post = Přidejte obrázky k tomuto příspěvku
 # Context: composer
@@ -1680,7 +1682,7 @@ lib-ime-updates-text-cancel-edit = Zrušit úpravu
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Zrušit odpověď
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Vyberte, přetáhněte nebo vložte soubory (Ctrl/Cmd/Option+V). Až 10 souborů a celkem 500 MB; limity účtu mohou být nižší. Odeslat spustí nahrávání.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Vyberte, přetáhněte nebo vložte soubory (Ctrl/Cmd/Option+V). Až 10 souborů a celkem 1 GB; limity účtu mohou být nižší. Odeslat spustí nahrávání.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Vymazat tento koncept
 # Context: ime_updates_text
@@ -1714,7 +1716,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Původní zpráva byla smazána
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Až 10 souborů · 500 MB max. · Platí limit účtu
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Až 10 souborů · 1 GB max. · Platí limit účtu
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Zobrazit originál
 # Context: ime_updates_text
@@ -2350,6 +2352,10 @@ reading-chat-reading-settings-show-server-tags-description = Zobrazí značku se
 reading-chat-reading-settings-show-server-tags-hidden-everywhere = Vypnuto, protože je vypnuto Vzhled › Značky serverů.
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Plynulé rolování
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Posouvání prostředním tlačítkem
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Stiskněte kolečko myši a pohybem ukazatele posouvejte. Když je vypnuto, prostřední tlačítko v Linuxu vloží vybraný text, pokud ho nepoužívá žádná zkratka.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompaktní zprávy
 # Context: chat_reading_settings
@@ -5498,3 +5504,18 @@ stage-accept-invite = Přijmout a mluvit
 stage-decline-invite = Odmítnout
 # Context: stage
 stage-audience-more = +{ $count } dalších
+
+guild-tag-loading = Načítání informací o serveru…
+guild-tag-open-server = Otevřít server
+guild-tag-retry = Zkusit znovu
+guild-tag-online = { $count } online
+guild-tag-members = Členové: { $count }
+guild-tag-close = Zavřít informace o serveru
+guild-tag-click-hint = Kliknutím zobrazíte informace o serveru
+guild-tag-error-unavailable = Informace o serveru nejsou pro tento štítek dostupné.
+guild-tag-error-disconnected = Informace o serveru nejsou dostupné bez připojení.
+guild-tag-error-invalid = Odpověď s informacemi o serveru je neplatná nebo příliš velká.
+guild-tag-error-capacity = Požadavek nebo odpověď s informacemi o serveru překročily bezpečnou kapacitu.
+guild-tag-error-forbidden = Přístup odepřen.
+guild-tag-error-rate-limited = Překročen limit požadavků. Chvíli počkejte a zkuste to znovu.
+guild-tag-error-network = Připojení se nezdařilo.

@@ -58,8 +58,11 @@ and republish before expiry even when the application version has not changed.
 
 Run the automatic repository setup script to detect your distribution, verify the
 GPG signing key fingerprint, and configure the repository. Native setup accepts
-Ubuntu 26.04, Fedora 43/44, openSUSE Tumbleweed, Arch Linux and distributions that
-declare `ID_LIKE=arch`. Ubuntu 26.04 accepts x86_64 and ARM64 (`aarch64`/`arm64`);
+Ubuntu 26.04, Debian 13 (trixie), Fedora 43/44, openSUSE Tumbleweed, Arch Linux
+and distributions that declare `ID_LIKE=arch`. Debian 13 installs from the
+Ubuntu 26.04 apt repository; trixie's newer libraries satisfy those packages,
+while older Debian releases need the Flatpak bundle. Ubuntu 26.04 accepts x86_64
+and ARM64 (`aarch64`/`arm64`);
 the other native repositories remain x86_64 only. ARM64 requires a new release
 containing the ARM64 build and matching signed apt repository. Other versions and derivatives must use the Flatpak bundle
 instead of incompatible native packages:
@@ -75,7 +78,7 @@ To configure a specific channel or base URL:
 curl -fsSL https://viceverse-cz.github.io/Serein/setup.sh | SEREIN_CHANNEL=production sh
 ```
 
-After running the script, update your package lists and install `serein` using your distribution's native package manager (`apt`, `dnf`, `zypper`, or `pacman`). Subsequent system updates will automatically update Serein.
+The script offers to install Serein right away; answering no (or running without a terminal) leaves you with the exact package-manager command to run later. Subsequent system updates will automatically update Serein.
 
 Fedora setup selects the host's exact version (43 or 44). Fedora 43 needs a new
 release containing its matching build and signed repository; older releases only

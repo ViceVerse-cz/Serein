@@ -301,7 +301,7 @@ archives-thread-card-started-by = Автор:
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Скачивание уже идёт
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Выберите, где сохранить этот файл · до 100 МБ
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Выберите, где сохранить этот файл · до 1 ГБ
 # Context: download_button
 attachments-download-button-download = Скачать
 # Context: download_button
@@ -941,6 +941,8 @@ emoji-picker-show-insert-an-emoji = Вставить эмодзи
 emoji-picker-show-reaction-add-reaction = Добавить реакцию
 # Context: show
 emoji-picker-show-send-a-gif = Отправить GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Отправить стикер
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Выбрать эмодзи
 # Context: unicode_button_with
@@ -1165,7 +1167,7 @@ forum-archive-footer-older-archived-posts = Старые архивные пуб
 # Context: archive_footer
 forum-archive-footer-retry = Повторить
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Добавьте изображения или файлы. До 10 файлов общим объёмом 500 МБ; лимиты аккаунта могут быть ниже.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Добавьте изображения или файлы. До 10 файлов общим объёмом 1 ГБ; лимиты аккаунта могут быть ниже.
 # Context: composer
 forum-composer-add-images-to-this-post = Добавить изображения в эту публикацию
 # Context: composer
@@ -1695,7 +1697,7 @@ lib-ime-updates-text-cancel-edit = Отменить редактирование
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Отменить ответ
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Выберите, перетащите или вставьте файлы (Ctrl/Cmd/Option+V). До 10 файлов общим объёмом 500 МБ; лимиты аккаунта могут быть ниже. Загрузка начнётся при отправке.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Выберите, перетащите или вставьте файлы (Ctrl/Cmd/Option+V). До 10 файлов общим объёмом 1 ГБ; лимиты аккаунта могут быть ниже. Загрузка начнётся при отправке.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Очистить этот черновик
 # Context: ime_updates_text
@@ -1729,7 +1731,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Исходное сообщение было удалено
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = До 10 файлов · Не более 500 МБ · Действуют лимиты аккаунта
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = До 10 файлов · Не более 1 ГБ · Действуют лимиты аккаунта
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Открыть оригинал
 # Context: ime_updates_text
@@ -2368,6 +2370,10 @@ reading-chat-reading-settings-show-server-tags-description = Показыват�
 reading-chat-reading-settings-show-server-tags-hidden-everywhere = Выключено, потому что выключен параметр «Оформление › Теги серверов».
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Плавная прокрутка
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Прокрутка средней кнопкой
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Нажмите колёсико мыши и ведите указатель, чтобы прокручивать. Если выключено, в Linux средняя кнопка вставляет выделенный текст, если на неё не назначено сочетание.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Компактные сообщения
 # Context: chat_reading_settings
@@ -5515,3 +5521,18 @@ stage-accept-invite = Принять и выступить
 stage-decline-invite = Отклонить
 # Context: stage
 stage-audience-more = Ещё { $count }
+
+guild-tag-loading = Загрузка информации о сервере…
+guild-tag-open-server = Открыть сервер
+guild-tag-retry = Повторить
+guild-tag-online = { $count } в сети
+guild-tag-members = Участников: { $count }
+guild-tag-close = Закрыть информацию о сервере
+guild-tag-click-hint = Нажмите, чтобы посмотреть информацию о сервере
+guild-tag-error-unavailable = Информация о сервере недоступна для этого тега.
+guild-tag-error-disconnected = Информация о сервере недоступна без подключения.
+guild-tag-error-invalid = Ответ с информацией о сервере некорректен или слишком велик.
+guild-tag-error-capacity = Запрос или ответ с информацией о сервере превысили безопасный лимит.
+guild-tag-error-forbidden = Доступ запрещён.
+guild-tag-error-rate-limited = Превышен лимит запросов. Подождите немного и повторите попытку.
+guild-tag-error-network = Ошибка подключения.

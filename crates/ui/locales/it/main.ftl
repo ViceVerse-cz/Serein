@@ -300,7 +300,7 @@ archives-thread-card-started-by = Iniziato da
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Un download è già attivo
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Scegli dove salvare questo file · fino a 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Scegli dove salvare questo file · fino a 1 GiB
 # Context: download_button
 attachments-download-button-download = Scaricamento
 # Context: download_button
@@ -940,6 +940,8 @@ emoji-picker-show-insert-an-emoji = Inserisci un'emoji
 emoji-picker-show-reaction-add-reaction = Aggiungi reazione
 # Context: show
 emoji-picker-show-send-a-gif = Invia una GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Invia un adesivo
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Scegli l'emoji
 # Context: unicode_button_with
@@ -1140,7 +1142,7 @@ forum-archive-footer-older-archived-posts = Post archiviati più vecchi
 # Context: archive_footer
 forum-archive-footer-retry = Riprova
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Aggiungi immagini o file. Fino a 10 file e 500 MB totali; i limiti dell'account potrebbero essere inferiori.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Aggiungi immagini o file. Fino a 10 file e 1 GB totali; i limiti dell'account potrebbero essere inferiori.
 # Context: composer
 forum-composer-add-images-to-this-post = Aggiungi immagini a questo post
 # Context: composer
@@ -1670,7 +1672,7 @@ lib-ime-updates-text-cancel-edit = Annulla modifica
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Annulla risposta
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Scegli, rilascia o incolla i file (Ctrl/Cmd/Opzione+V). Fino a 10 file e 500 MB totali; i limiti dell'account potrebbero essere inferiori. Invia avvia il caricamento.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Scegli, rilascia o incolla i file (Ctrl/Cmd/Opzione+V). Fino a 10 file e 1 GB totali; i limiti dell'account potrebbero essere inferiori. Invia avvia il caricamento.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Cancella questa bozza
 # Context: ime_updates_text
@@ -1704,7 +1706,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Il messaggio originale è stato eliminato
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Fino a 10 file · 500 MB max · Si applica un limite di account
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Fino a 10 file · 1 GB max · Si applica un limite di account
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Visualizza originale
 # Context: ime_updates_text
@@ -2340,6 +2342,10 @@ reading-chat-reading-settings-show-server-tags-description = Mostra il tag del s
 reading-chat-reading-settings-show-server-tags-hidden-everywhere = Disattivato perché Aspetto › Tag del server è disattivato.
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Scorrimento fluido
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Scorrimento con clic centrale
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Premi la rotellina e muovi il puntatore per scorrere. Se disattivato, su Linux il clic centrale incolla il testo selezionato, a meno che una scorciatoia non usi il tasto centrale.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Spaziatura compatta dei messaggi
 # Context: chat_reading_settings
@@ -5473,3 +5479,18 @@ stage-accept-invite = Accetta e parla
 stage-decline-invite = Rifiuta
 # Context: stage
 stage-audience-more = +{ $count } altri
+
+guild-tag-loading = Caricamento informazioni del server…
+guild-tag-open-server = Apri server
+guild-tag-retry = Riprova
+guild-tag-online = { $count } online
+guild-tag-members = Membri: { $count }
+guild-tag-close = Chiudi informazioni del server
+guild-tag-click-hint = Clicca per visualizzare le informazioni del server
+guild-tag-error-unavailable = Le informazioni del server non sono disponibili per questo tag.
+guild-tag-error-disconnected = Le informazioni del server non sono disponibili mentre sei disconnesso.
+guild-tag-error-invalid = La risposta con le informazioni del server non è valida o è troppo grande.
+guild-tag-error-capacity = La richiesta o la risposta delle informazioni del server ha superato la capacità sicura.
+guild-tag-error-forbidden = Permesso negato.
+guild-tag-error-rate-limited = Limite di richieste raggiunto. Attendi un momento e riprova.
+guild-tag-error-network = Connessione non riuscita.

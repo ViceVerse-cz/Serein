@@ -301,7 +301,7 @@ archives-thread-card-started-by = Başlatan
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Bir indirme zaten etkin
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Bu dosyanın nereye kaydedileceğini seçin · 100 MiB'a kadar
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Bu dosyanın nereye kaydedileceğini seçin · 1 GiB'a kadar
 # Context: download_button
 attachments-download-button-download = İndirmek
 # Context: download_button
@@ -941,6 +941,8 @@ emoji-picker-show-insert-an-emoji = Bir emoji ekleyin
 emoji-picker-show-reaction-add-reaction = Tepki ekle
 # Context: show
 emoji-picker-show-send-a-gif = GIF gönder
+# Context: show
+emoji-picker-show-send-a-sticker = Çıkartma gönder
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Emojiyi seç
 # Context: unicode_button_with
@@ -1141,7 +1143,7 @@ forum-archive-footer-older-archived-posts = Daha eski arşivlenmiş yayınlar
 # Context: archive_footer
 forum-archive-footer-retry = Yeniden dene
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Resim veya dosya ekleyin. En fazla 10 dosya ve toplam 500 MB; hesap limitleri daha düşük olabilir.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Resim veya dosya ekleyin. En fazla 10 dosya ve toplam 1 GB; hesap limitleri daha düşük olabilir.
 # Context: composer
 forum-composer-add-images-to-this-post = Bu yazıya resim ekleyin
 # Context: composer
@@ -1671,7 +1673,7 @@ lib-ime-updates-text-cancel-edit = Düzenlemeyi iptal et
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Cevabı iptal et
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Dosyaları seçin, bırakın veya yapıştırın (Ctrl/Cmd/Option+V). En fazla 10 dosya ve toplam 500 MB; hesap limitleri daha düşük olabilir. Gönder, yüklemeyi başlatır.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Dosyaları seçin, bırakın veya yapıştırın (Ctrl/Cmd/Option+V). En fazla 10 dosya ve toplam 1 GB; hesap limitleri daha düşük olabilir. Gönder, yüklemeyi başlatır.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Bu taslağı temizle
 # Context: ime_updates_text
@@ -1705,7 +1707,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Orijinal mesaj silindi
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = En fazla 10 dosya · Maksimum 500 MB · Hesap sınırı geçerlidir
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = En fazla 10 dosya · Maksimum 1 GB · Hesap sınırı geçerlidir
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Orijinali görüntüle
 # Context: ime_updates_text
@@ -2341,6 +2343,10 @@ reading-chat-reading-settings-show-server-tags-description = Kişilerin taktığ
 reading-chat-reading-settings-show-server-tags-hidden-everywhere = Dış görünüş › Sunucu etiketleri kapalı olduğu için kapalı.
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Düzgün kaydırma
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Orta tıkla kaydırma
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Kaydırmak için fare tekerine basıp işaretçiyi hareket ettirin. Kapalıyken Linux'ta orta tık seçili metni yapıştırır; orta tuşa bir kısayol atanmışsa yapıştırmaz.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings
@@ -5451,3 +5457,18 @@ stage-accept-invite = Kabul Et ve Konuş
 stage-decline-invite = Reddet
 # Context: stage
 stage-audience-more = +{ $count } kişi daha
+
+guild-tag-loading = Sunucu bilgileri yükleniyor…
+guild-tag-open-server = Sunucuyu aç
+guild-tag-retry = Yeniden dene
+guild-tag-online = { $count } çevrimiçi
+guild-tag-members = Üyeler: { $count }
+guild-tag-close = Sunucu bilgilerini kapat
+guild-tag-click-hint = Sunucu bilgilerini görmek için tıklayın
+guild-tag-error-unavailable = Bu etiket için sunucu bilgileri kullanılamıyor.
+guild-tag-error-disconnected = Bağlantı kesikken sunucu bilgileri kullanılamıyor.
+guild-tag-error-invalid = Sunucu bilgisi yanıtı geçersiz veya çok büyük.
+guild-tag-error-capacity = Sunucu bilgisi isteği veya yanıtı güvenli kapasiteyi aştı.
+guild-tag-error-forbidden = İzin reddedildi.
+guild-tag-error-rate-limited = Hız sınırına ulaşıldı. Biraz bekleyip yeniden deneyin.
+guild-tag-error-network = Bağlantı başarısız oldu.

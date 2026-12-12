@@ -37,6 +37,7 @@ impl Events {
 pub struct Tray {
 	events: Arc<Events>,
 	menu: watch::Sender<MenuState>,
+	light_background: watch::Sender<bool>,
 	_stop: oneshot::Sender<()>,
 }
 
@@ -56,6 +57,7 @@ impl Tray {
 		});
 		let (stop, mut stopped) = oneshot::channel();
 		let (menu, mut menus) = watch::channel(MenuState::default());
+		let (light_background, mut light_backgrounds) = watch::channel(false);
 		let worker_events = events.clone();
 		runtime.spawn(async move {
 			let Ok(icon) = image::load_from_memory_with_format(
@@ -67,15 +69,12 @@ impl Tray {
 			};
 			let icon = icon.into_rgba8();
 			let (width, height) = (icon.width() as i32, icon.height() as i32);
-			let mut pixels = icon.into_raw();
-			for pixel in pixels.as_chunks_mut::<4>().0 {
-				// Monochrome mark with no plate: keep only the shape. White suits the dark
-				// panels of GNOME and most others; hosts that recolor use `icon_name` instead.
-				pixel[0] = 255;
-				pixel[1] = 255;
-				pixel[2] = 255;
-				pixel.rotate_right(1); // StatusNotifier pixmaps use ARGB, not RGBA.
-			}
+			// Monochrome mark with no plate: keep only the shape and tint for the panel
+			// color scheme; hosts that recolor symbolic icons use `icon_name` instead.
+			let alpha: Vec<u8> = icon.pixels().map(|pixel| pixel[3]).collect();
+			drop(icon);
+			let light = *light_backgrounds.borrow_and_update();
+			let pixels = super::tint_argb_pixmap(&alpha, light);
 			// Flatpak exports `{FLATPAK_ID}-symbolic` into the host theme. A native
 			// package exports `serein-symbolic`. Anything else leaves the name empty
 			// so the host uses the pixmap: Quickshell prefers IconName and substitutes
@@ -139,6 +138,14 @@ impl Tray {
 						// A closed service keeps waiting for the stop above.
 						let _ = handle.update(|item: &mut Item| item.menu = next).await;
 					}
+					changed = light_backgrounds.changed() => {
+						if changed.is_err() {
+							break;
+						}
+						let light = *light_backgrounds.borrow_and_update();
+						let next = super::tint_argb_pixmap(&alpha, light);
+						let _ = handle.update(|item: &mut Item| item.pixels = next).await;
+					}
 				}
 			}
 			let _ = tokio::time::timeout(Duration::from_secs(2), handle.shutdown()).await;
@@ -146,6 +153,7 @@ impl Tray {
 		Ok(Self {
 			events,
 			menu,
+			light_background,
 			_stop: stop,
 		})
 	}
@@ -154,6 +162,16 @@ impl Tray {
 	}
 
 	pub fn set_voice_state(&self, _state: super::VoiceState) {}
+
+	pub fn set_light_background(&self, light: bool) {
+		self.light_background.send_if_modified(|shown| {
+			let changed = *shown != light;
+			if changed {
+				*shown = light;
+			}
+			changed
+		});
+	}
 
 	pub fn set_menu(&self, menu: &super::Menu<'_>) {
 		self.menu.send_if_modified(|shown| {
