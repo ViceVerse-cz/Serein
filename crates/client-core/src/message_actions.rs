@@ -15,6 +15,9 @@ struct Edit {
 	before: String,
 	after: String,
 	observed: bool,
+	clear_embeds: bool,
+	before_embeds: Vec<model::Embed>,
+	before_suppressed: bool,
 }
 struct Pin {
 	request: u64,
@@ -52,20 +55,37 @@ impl State {
 		self.polls.reset();
 		for ((channel, message), edit) in std::mem::take(&mut self.message_actions.edits) {
 			self.resident.remove(channel);
-			if !edit.observed
-				&& self.selected == Some(channel)
-				&& self
-					.timeline
-					.get(message)
-					.is_some_and(|m| m.content == edit.after)
-			{
-				let _ = self
-					.timeline
-					.patch(content_patch(channel, message, edit.before));
+			if edit.clear_embeds {
+				if !edit.observed
+					&& self.selected == Some(channel)
+					&& self
+						.timeline
+						.get(message)
+						.is_some_and(|m| m.embeds.is_empty() && m.embeds_suppressed)
+				{
+					let _ = self.timeline.patch(embeds_patch(
+						channel,
+						message,
+						edit.before_embeds,
+						edit.before_suppressed,
+					));
+				}
+			} else {
+				if !edit.observed
+					&& self.selected == Some(channel)
+					&& self
+						.timeline
+						.get(message)
+						.is_some_and(|m| m.content == edit.after)
+				{
+					let _ = self
+						.timeline
+						.patch(content_patch(channel, message, edit.before));
+				}
+				self.message_actions
+					.failed_edits
+					.push((channel, message, edit.after));
 			}
-			self.message_actions
-				.failed_edits
-				.push((channel, message, edit.after));
 		}
 		for pin in self
 			.message_actions
@@ -116,6 +136,48 @@ impl State {
 				before,
 				after: content.to_owned(),
 				observed: false,
+				clear_embeds: false,
+				before_embeds: Vec::new(),
+				before_suppressed: false,
+			},
+		);
+		self.revision += 1;
+		Some(request)
+	}
+	pub(crate) fn optimistic_clear_embeds(&mut self, channel: Id, message: Id) -> Option<u64> {
+		if self.message_actions.edits.len() + self.message_actions.failed_edits.len() >= 8
+			|| self.message_actions.edit_pending(channel, message)
+		{
+			self.status = "Wait for the previous message edit to finish";
+			return None;
+		}
+		let current = self
+			.timeline
+			.get(message)
+			.filter(|m| m.channel == channel)?;
+		let content = current.content.clone();
+		let before_embeds = current.embeds.clone();
+		let before_suppressed = current.embeds_suppressed;
+		if self
+			.timeline
+			.patch(embeds_patch(channel, message, Vec::new(), true))
+			.is_err()
+		{
+			self.status = "Edit could not be applied; reload this conversation";
+			return None;
+		}
+		self.message_actions.sequence = self.message_actions.sequence.wrapping_add(1);
+		let request = self.message_actions.sequence;
+		self.message_actions.edits.insert(
+			(channel, message),
+			Edit {
+				request,
+				before: content.clone(),
+				after: content,
+				observed: false,
+				clear_embeds: true,
+				before_embeds,
+				before_suppressed,
 			},
 		);
 		self.revision += 1;
@@ -147,30 +209,61 @@ impl State {
 					&& session_cache::Timeline::valid_message(&updated) =>
 			{
 				if !edit.observed && self.selected == Some(channel) && self.can_view(channel) {
-					let mut patch = content_patch(channel, message, updated.content);
-					patch.edited = updated.edited_at.map_or(Patch::Null, Patch::Value);
-					patch.mentions = Patch::Value(updated.mentions);
-					let _ = self.timeline.patch(patch);
+					if edit.clear_embeds {
+						let mut patch = embeds_patch(
+							channel,
+							message,
+							updated.embeds,
+							updated.embeds_suppressed,
+						);
+						patch.edited = updated.edited_at.map_or(Patch::Null, Patch::Value);
+						patch.mentions = Patch::Value(updated.mentions);
+						let _ = self.timeline.patch(patch);
+					} else {
+						let mut patch = content_patch(channel, message, updated.content);
+						patch.edited = updated.edited_at.map_or(Patch::Null, Patch::Value);
+						patch.mentions = Patch::Value(updated.mentions);
+						let _ = self.timeline.patch(patch);
+					}
 				}
 			}
 			result => {
-				if !edit.observed
-					&& self.selected == Some(channel)
-					&& self
-						.timeline
-						.get(message)
-						.is_some_and(|m| m.content == edit.after)
-				{
-					let _ = self
-						.timeline
-						.patch(content_patch(channel, message, edit.before));
+				if edit.clear_embeds {
+					if !edit.observed
+						&& self.selected == Some(channel)
+						&& self
+							.timeline
+							.get(message)
+							.is_some_and(|m| m.embeds.is_empty() && m.embeds_suppressed)
+					{
+						let _ = self.timeline.patch(embeds_patch(
+							channel,
+							message,
+							edit.before_embeds,
+							edit.before_suppressed,
+						));
+					}
+				} else {
+					if !edit.observed
+						&& self.selected == Some(channel)
+						&& self
+							.timeline
+							.get(message)
+							.is_some_and(|m| m.content == edit.after)
+					{
+						let _ = self
+							.timeline
+							.patch(content_patch(channel, message, edit.before));
+					}
+					self.message_actions
+						.failed_edits
+						.push((channel, message, edit.after));
 				}
-				self.message_actions
-					.failed_edits
-					.push((channel, message, edit.after));
 				let failure = result.err().unwrap_or(Failure::Protocol);
 				if failure.ends_session() {
 					self.fail(failure);
+				} else if edit.clear_embeds {
+					self.status = "Could not remove embeds; the previous embeds were restored";
 				} else {
 					self.status = "Message edit failed; your edit was kept for retry";
 				}
@@ -269,6 +362,30 @@ pub(crate) fn content_patch(channel: Id, id: Id, content: String) -> MessagePatc
 		reactions: Patch::Absent,
 		embeds: Patch::Absent,
 		embeds_suppressed: Patch::Absent,
+		attachments: Patch::Absent,
+		components: model::Patch::Absent,
+		flags: model::Patch::Absent,
+		application_id: model::Patch::Absent,
+		extra_content: Default::default(),
+	}
+}
+pub(crate) fn embeds_patch(
+	channel: Id,
+	id: Id,
+	embeds: Vec<model::Embed>,
+	suppressed: bool,
+) -> MessagePatch {
+	MessagePatch {
+		poll: model::Patch::Absent,
+		sticker_items: Patch::Absent,
+		channel,
+		id,
+		content: Patch::Absent,
+		edited: Patch::Absent,
+		mentions: Patch::Absent,
+		reactions: Patch::Absent,
+		embeds: Patch::Value(embeds),
+		embeds_suppressed: Patch::Value(suppressed),
 		attachments: Patch::Absent,
 		components: model::Patch::Absent,
 		flags: model::Patch::Absent,

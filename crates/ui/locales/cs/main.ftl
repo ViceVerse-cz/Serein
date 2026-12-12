@@ -4041,6 +4041,16 @@ timeline-message-actions-create-thread = Vytvořit vlákno…
 # Context: message_actions
 timeline-message-actions-delete-message = Smazat zprávu…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Odebrat veškerý vložený obsah
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Opravdu?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Tím se pro všechny odebere veškerý vložený obsah této zprávy.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Podržením Shift při odebírání vloženého obsahu přeskočíte toto potvrzení.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Odebírání vloženého obsahu není k dispozici.
+# Context: message_actions
 timeline-message-actions-edit-message = Upravit zprávu
 # Context: message_actions
 timeline-message-actions-extensions = Rozšíření

@@ -4028,6 +4028,16 @@ timeline-message-actions-create-thread = Crear hilo…
 # Context: message_actions
 timeline-message-actions-delete-message = Eliminar mensaje…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Quitar todas las inserciones
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = ¿Estás seguro?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Esto eliminará todas las inserciones de este mensaje para todos.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Mantén pulsada la tecla Mayús al quitar las inserciones para omitir esta confirmación.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Quitar las inserciones no está disponible.
+# Context: message_actions
 timeline-message-actions-edit-message = Editar mensaje
 # Context: message_actions
 timeline-message-actions-extensions = Extensiones

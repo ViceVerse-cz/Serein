@@ -4028,6 +4028,16 @@ timeline-message-actions-create-thread = Créer un fil de discussion…
 # Context: message_actions
 timeline-message-actions-delete-message = Supprimer le message…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Retirer toutes les intégrations
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Êtes-vous sûr ?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Cela supprimera toutes les intégrations de ce message pour tout le monde.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Maintenez la touche Maj enfoncée lors du retrait des intégrations pour ignorer cette confirmation.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Le retrait des intégrations n’est pas disponible.
+# Context: message_actions
 timeline-message-actions-edit-message = Modifier le message
 # Context: message_actions
 timeline-message-actions-extensions = Rallonges

@@ -3920,6 +3920,16 @@ timeline-message-actions-create-thread = Utwórz wątek…
 # Context: message_actions
 timeline-message-actions-delete-message = Usuń wiadomość…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Usuń wszystkie osadzone treści
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Czy na pewno?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Spowoduje to usunięcie wszystkich osadzonych treści tej wiadomości dla wszystkich.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Przytrzymaj Shift podczas usuwania osadzonych treści, aby pominąć to potwierdzenie.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Usuwanie osadzonych treści jest niedostępne.
+# Context: message_actions
 timeline-message-actions-edit-message = Edytuj wiadomość
 # Context: message_actions
 timeline-message-actions-extensions = Rozszerzenia

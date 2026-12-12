@@ -4028,6 +4028,16 @@ timeline-message-actions-create-thread = Crea discussione...
 # Context: message_actions
 timeline-message-actions-delete-message = Elimina messaggio...
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Rimuovi tutti i contenuti incorporati
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Sei sicuro?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Verranno rimossi tutti i contenuti incorporati di questo messaggio per tutti.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Tieni premuto Maiusc quando rimuovi i contenuti incorporati per saltare questa conferma.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = La rimozione dei contenuti incorporati non è disponibile.
+# Context: message_actions
 timeline-message-actions-edit-message = Modifica messaggio
 # Context: message_actions
 timeline-message-actions-extensions = Estensioni

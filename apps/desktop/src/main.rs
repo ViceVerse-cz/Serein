@@ -5338,6 +5338,32 @@ impl Desktop {
 						result,
 					}
 				}
+				Command::ClearEmbeds {
+					request,
+					channel,
+					message,
+				} => {
+					let result = self
+						.state
+						.timeline
+						.get(message)
+						.cloned()
+						.ok_or(Failure::Protocol)
+						.map(|mut updated| {
+							updated.embeds.clear();
+							updated.embeds_suppressed = true;
+							updated.edited = true;
+							updated.edited_at =
+								Some(updated.edited_at.unwrap_or(0).saturating_add(1));
+							updated
+						});
+					Event::Edited {
+						request,
+						channel,
+						message,
+						result,
+					}
+				}
 				Command::Delete { channel, message } => Event::Delete {
 					channel,
 					id: message,

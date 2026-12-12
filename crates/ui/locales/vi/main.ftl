@@ -4087,6 +4087,16 @@ timeline-message-actions-create-thread = Tạo chủ đề…
 # Context: message_actions
 timeline-message-actions-delete-message = Xóa tin nhắn…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Xóa tất cả nội dung nhúng
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Bạn có chắc chắn không?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Thao tác này sẽ xóa tất cả nội dung nhúng trong tin nhắn này đối với mọi người.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Giữ phím Shift khi xóa nội dung nhúng để bỏ qua xác nhận này.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Việc xóa nội dung nhúng hiện không khả dụng.
+# Context: message_actions
 timeline-message-actions-edit-message = Chỉnh sửa tin nhắn
 # Context: message_actions
 timeline-message-actions-extensions = Tiện ích mở rộng

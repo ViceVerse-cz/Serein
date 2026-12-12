@@ -4058,6 +4058,16 @@ timeline-message-actions-create-thread = Создать ветку…
 # Context: message_actions
 timeline-message-actions-delete-message = Удалить сообщение…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Удалить все встраивания
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Вы уверены?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Все встраивания в этом сообщении будут удалены для всех.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Удерживайте Shift при удалении встраиваний, чтобы пропустить это подтверждение.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Удаление встраиваний недоступно.
+# Context: message_actions
 timeline-message-actions-edit-message = Изменить сообщение
 # Context: message_actions
 timeline-message-actions-extensions = Расширения
