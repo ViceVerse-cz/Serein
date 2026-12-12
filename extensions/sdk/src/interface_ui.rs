@@ -148,6 +148,8 @@ pub enum InterfaceControl {
 	/// Toggle the client's own Friends page in place of the tree and window; a direct
 	/// message opened there shows in the same pane.
 	Friends,
+	/// Toggle the client's direct-message list in place of the tree and window; a conversation opened there shows in the same pane.
+	Messages,
 	/// Open the client's settings.
 	Settings,
 }
@@ -441,6 +443,7 @@ mod tests {
 				InterfaceControl::Mute,
 				InterfaceControl::Deafen,
 				InterfaceControl::Friends,
+				InterfaceControl::Messages,
 				InterfaceControl::Settings,
 			],
 			size: Some(InterfaceSize {
@@ -467,7 +470,14 @@ mod tests {
 		);
 		assert_eq!(
 			json["controls"],
-			serde_json::json!(["disconnect", "mute", "deafen", "friends", "settings"])
+			serde_json::json!([
+				"disconnect",
+				"mute",
+				"deafen",
+				"friends",
+				"messages",
+				"settings"
+			])
 		);
 		let call = serde_json::to_value(InterfaceWindow::Call).unwrap();
 		assert_eq!(call, serde_json::json!({"kind": "call"}));
