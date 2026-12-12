@@ -568,8 +568,26 @@ impl Painter {
         state.update_present_with_transaction();
 
         #[cfg(all(target_os = "macos", feature = "macos-window-resize-jitter-fix"))]
-        if let Some(render_state) = &self.render_state {
-            Self::configure_surface(state, render_state, &self.config.surface);
+        {
+            // SAFETY: `as_hal::<Metal>()` returns `None` unless this surface is backed by wgpu's
+            // Metal backend.
+            unsafe {
+                if let Some(hal_surface) = state.surface.as_hal::<wgpu::hal::api::Metal>() {
+                    // Anchor a frame of the old size to the window's top left instead of
+                    // stretching it to the new bounds (the default), which wobbles during live
+                    // resize. "Top" is in the layer's own space, flipped in an AppKit view.
+                    let layer = hal_surface.render_layer().lock();
+                    layer.setContentsGravity(if layer.contentsAreFlipped() {
+                        objc2_quartz_core::kCAGravityBottomLeft
+                    } else {
+                        objc2_quartz_core::kCAGravityTopLeft
+                    });
+                }
+            }
+
+            if let Some(render_state) = &self.render_state {
+                Self::configure_surface(state, render_state, &self.config.surface);
+            }
         }
     }
 
