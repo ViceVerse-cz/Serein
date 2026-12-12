@@ -13,7 +13,6 @@ use std::{
 use tokio::sync::{Notify, watch};
 
 const MAX_BYTES: u64 = 1024 * 1024 * 1024;
-const MAX_EMBED_BYTES: u64 = 16 * 1024 * 1024;
 const DOWNLOAD_EDGE: u32 = 2048;
 /// A filtered network resets some fresh connections. Nothing reaches the destination before a
 /// response arrives, so a bounded request retry is safe and usually lands on a clean connection.
@@ -96,22 +95,16 @@ impl Downloads {
 		context: &eframe::egui::Context,
 		parent: Arc<winit::window::Window>,
 	) -> Result<(), &'static str> {
-		let url = [media.proxy_url.as_deref(), media.url.as_deref()]
-			.into_iter()
-			.flatten()
-			.find_map(|source| {
-				crate::avatars::embed_url(source, DOWNLOAD_EDGE)
-					.and_then(|url| url::Url::parse(&url).ok())
-			})
+		let (url, filename, content_type) = embed_download_target(&media, copy)
 			.ok_or("Embedded image download unavailable")
 			.inspect_err(|&error| self.status = Status::Failed(error))?;
-		// Private transfer metadata: zero means a bounded PNG length from the proxy.
+		// Private transfer metadata: zero means a bounded length from the selected source.
 		// Public attachment entry points still require valid nonzero original metadata.
 		let image = Attachment {
 			id: model::Id(0),
-			filename: "image.png".into(),
+			filename,
 			description: None,
-			content_type: Some("image/png".into()),
+			content_type: Some(content_type.into()),
 			size: 0,
 			media: model::EmbedMedia::default(),
 			spoiler: false,
@@ -306,6 +299,77 @@ impl Downloads {
 		self.poll();
 	}
 }
+/// Save targets keep the original format for Discord-hosted media; clipboard copies and
+/// external embeds fall back to the bounded proxy PNG rendition.
+fn embed_download_target(
+	media: &model::EmbedMedia,
+	copy: bool,
+) -> Option<(url::Url, String, &'static str)> {
+	if !copy && let Some(found) = discord_original(media) {
+		return Some(found);
+	}
+	let url = [media.proxy_url.as_deref(), media.url.as_deref()]
+		.into_iter()
+		.flatten()
+		.find_map(|source| {
+			crate::avatars::embed_url(source, DOWNLOAD_EDGE)
+				.and_then(|url| url::Url::parse(&url).ok())
+		})?;
+	Some((url, "image.png".into(), "image/png"))
+}
+
+fn discord_original(media: &model::EmbedMedia) -> Option<(url::Url, String, &'static str)> {
+	for source in [media.url.as_deref(), media.proxy_url.as_deref()]
+		.into_iter()
+		.flatten()
+	{
+		let Ok(url) = url::Url::parse(source) else {
+			continue;
+		};
+		if url.scheme() != "https"
+			|| !matches!(
+				url.host_str(),
+				Some("cdn.discordapp.com" | "media.discordapp.net")
+			)
+			|| !url.username().is_empty()
+			|| url.password().is_some()
+			|| url.port().is_some()
+			|| url.fragment().is_some()
+		{
+			continue;
+		}
+		let owned = url.clone();
+		let segments: Vec<&str> = owned.path_segments()?.collect();
+		let file = *segments.last()?;
+		let (stem, extension) = file.rsplit_once('.')?;
+		let mime = match extension.to_ascii_lowercase().as_str() {
+			"gif" => "image/gif",
+			"webp" => "image/webp",
+			"avif" => "image/avif",
+			"png" => "image/png",
+			"jpg" | "jpeg" => "image/jpeg",
+			"json" => "application/json",
+			_ => continue,
+		};
+		let valid = match segments.as_slice() {
+			["stickers" | "emojis", _] => stem.parse::<model::Id>().is_ok_and(|id| id.0 != 0),
+			["attachments", channel, id, _] => {
+				channel.parse::<model::Id>().is_ok() && id.parse::<model::Id>().is_ok()
+			}
+			["attachments", channel, message, id, _] => {
+				channel.parse::<model::Id>().is_ok()
+					&& message.parse::<model::Id>().is_ok()
+					&& id.parse::<model::Id>().is_ok()
+			}
+			_ => false,
+		};
+		if valid {
+			return Some((url, file.to_owned(), mime));
+		}
+	}
+	None
+}
+
 impl Drop for Downloads {
 	fn drop(&mut self) {
 		self.cancel();
@@ -543,8 +607,7 @@ impl Drop for Partial<'_> {
 }
 /// Stream an attachment or embedded image to a destination file with size guards and atomic commit.
 ///
-/// Validates response status, `identity` encoding, and bounds (`MAX_BYTES` for attachments,
-/// `MAX_EMBED_BYTES` PNG for embedded images). When present, a valid response `Content-Length`
+/// Validates response status, `identity` encoding, and bounds (`MAX_BYTES`). When present, a valid response `Content-Length`
 /// supersedes metadata size; otherwise metadata size is used. Chunks are streamed through a
 /// temporary `.partial` sibling file and committed atomically once the exact expected byte
 /// count is verified. An interrupted transfer resumes by range within the same
@@ -661,22 +724,27 @@ async fn download(
 			.get(wreq::header::CONTENT_TYPE)
 			.and_then(|value| value.to_str().ok())
 			.is_some_and(|value| {
-				value
-					.split(';')
-					.next()
-					.unwrap_or("")
-					.trim()
-					.eq_ignore_ascii_case("image/png")
+				let mime = value.split(';').next().unwrap_or("").trim();
+				[
+					"image/png",
+					"image/gif",
+					"image/webp",
+					"image/jpeg",
+					"image/avif",
+					"application/json",
+				]
+				.iter()
+				.any(|ok| mime.eq_ignore_ascii_case(ok))
 			}) {
-			return Err("Embedded image proxy did not return PNG");
+			return Err("Embedded image did not return a supported image");
 		}
 		response
 			.headers()
 			.get(wreq::header::CONTENT_LENGTH)
 			.and_then(|value| value.to_str().ok())
 			.and_then(|value| value.parse::<u64>().ok())
-			.filter(|length| (1..=MAX_EMBED_BYTES).contains(length))
-			.ok_or("Embedded image needs a nonempty Content-Length of at most 16 MiB")?
+			.filter(|length| (1..=MAX_BYTES).contains(length))
+			.ok_or("Embedded image needs a nonempty Content-Length of at most 1 GiB")?
 	} else if let Some(length) = response.content_length() {
 		if length == 0 || length > MAX_BYTES {
 			return Err("Attachment must be nonempty and at most 1 GiB");
@@ -1196,6 +1264,68 @@ mod tests {
 				}
 			}
 		}
+	}
+
+	#[test]
+	fn embed_saves_keep_original_format_but_copies_use_proxy_png() {
+		let sticker = model::EmbedMedia {
+			url: Some(
+				"https://media.discordapp.net/stickers/1039992459209490513.webp?size=160&animated=true&name=SHIGGY"
+					.into(),
+			),
+			..Default::default()
+		};
+		let (url, filename, mime) = super::embed_download_target(&sticker, false).unwrap();
+		assert_eq!(url.path(), "/stickers/1039992459209490513.webp");
+		assert_eq!(filename, "1039992459209490513.webp");
+		assert_eq!(mime, "image/webp");
+
+		let (url, filename, mime) = super::embed_download_target(&sticker, true).unwrap();
+		assert_eq!(filename, "image.png");
+		assert_eq!(mime, "image/png");
+		assert!(
+			url.query().unwrap_or_default().contains("format=png"),
+			"{url}"
+		);
+
+		let emoji = model::EmbedMedia {
+			url: Some("https://cdn.discordapp.com/emojis/999.gif?size=48".into()),
+			..Default::default()
+		};
+		let (url, filename, mime) = super::embed_download_target(&emoji, false).unwrap();
+		assert_eq!(url.path(), "/emojis/999.gif");
+		assert_eq!(filename, "999.gif");
+		assert_eq!(mime, "image/gif");
+
+		let attachment = model::EmbedMedia {
+			url: Some(
+				"https://cdn.discordapp.com/attachments/1/2/photo.gif?ex=123&is=123&hm=abc".into(),
+			),
+			..Default::default()
+		};
+		let (url, filename, mime) = super::embed_download_target(&attachment, false).unwrap();
+		assert_eq!(url.path(), "/attachments/1/2/photo.gif");
+		assert_eq!(filename, "photo.gif");
+		assert_eq!(mime, "image/gif");
+
+		let external = model::EmbedMedia {
+			url: Some("https://media.tenor.com/abc.gif".into()),
+			proxy_url: Some(
+				"https://images-ext-1.discordapp.net/external/aaaaaaaaaaaaaaaa/https/media.tenor.com/abc.gif"
+					.into(),
+			),
+			..Default::default()
+		};
+		let (url, filename, mime) = super::embed_download_target(&external, false).unwrap();
+		assert_eq!(filename, "image.png");
+		assert_eq!(mime, "image/png");
+		assert!(url.host_str().unwrap().contains("discordapp.net"), "{url}");
+
+		let evil = model::EmbedMedia {
+			url: Some("https://cdn.discordapp.com.evil.test/stickers/7.webp".into()),
+			..Default::default()
+		};
+		assert!(super::embed_download_target(&evil, false).is_none());
 	}
 
 	#[test]

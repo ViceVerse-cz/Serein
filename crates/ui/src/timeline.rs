@@ -6240,14 +6240,22 @@ impl TimelineView {
 		{
 			self.viewing = None;
 			self.component_viewing = None;
+			let (filename, content_type) = match media.extension() {
+				Some("gif") => ("Embed image.gif", "image/gif"),
+				Some("webp") => ("Embed image.webp", "image/webp"),
+				Some("avif") => ("Embed image.avif", "image/avif"),
+				Some("jpg") => ("Embed image.jpg", "image/jpeg"),
+				Some("json") => ("Embed image.json", "application/json"),
+				_ => ("Embed image.png", "image/png"),
+			};
 			self.embed_viewing = Some((
 				message,
 				Revealed::fingerprint(source),
 				model::Attachment {
 					id: Id(0),
-					filename: "Embed image.png".into(),
+					filename: filename.into(),
 					description: None,
-					content_type: Some("image/png".into()),
+					content_type: Some(content_type.into()),
 					size: 0,
 					media,
 					spoiler: false,

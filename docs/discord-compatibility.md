@@ -1658,8 +1658,10 @@ Unknown native eligibility remains disabled. The built-in picker and autocomplet
 session's confirmed Nitro entitlement for animated or external custom emoji, choosing
 the native path when available and the image fallback otherwise. Static custom emoji
 in their own server keep the native path without Nitro. Fallback selection requires
-send permission and does not change reaction eligibility; artwork-only sends also
-require attachment permission. Picking never sends fallback artwork immediately.
+send permission and does not change reaction eligibility. Fallback artwork sends as
+links, not attachments: mixed drafts keep `[name](url)` Markdown, artwork-only drafts
+send bare CDN URLs (WebP emoji at 48px; sticker renditions at 160px) when the channel
+allows embeds, and named links otherwise. Picking never sends fallback artwork immediately.
 Discord remains authoritative for actual sends and reactions, including entitlement rejection.
 Natively eligible animated emoji are inserted with their original animated markup
 and shown as still previews.

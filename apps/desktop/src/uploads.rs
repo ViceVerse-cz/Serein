@@ -104,6 +104,9 @@ fn image_share_source(
 		ImageShare::Sticker { id, format_type: 4 } => (id, "sticker", "gif", "gif"),
 		_ => return None,
 	};
+	if id.0 == 0 {
+		return None;
+	}
 	let format = |extension| {
 		if extension == "gif" {
 			image::ImageFormat::Gif
@@ -111,8 +114,27 @@ fn image_share_source(
 			image::ImageFormat::Png
 		}
 	};
+	// Debug staging downloads rasters, so it keeps its own source routes.
+	let host = if matches!(
+		asset,
+		ImageShare::Sticker {
+			format_type: 3 | 4,
+			..
+		}
+	) {
+		"media.discordapp.net"
+	} else {
+		"cdn.discordapp.com"
+	};
+	let query = if matches!(asset, ImageShare::Sticker { format_type: 3, .. }) {
+		"?passthrough=false"
+	} else if matches!(asset, ImageShare::Emoji { .. }) {
+		"?size=64"
+	} else {
+		""
+	};
 	Some((
-		asset.url()?,
+		format!("https://{host}/{kind}s/{id}.{source_extension}{query}"),
 		format!("{kind}-{id}.{output_extension}"),
 		format(source_extension),
 		format(output_extension),
@@ -678,6 +700,7 @@ impl Uploads {
 		}
 	}
 	/// Explicit Send authorizes one bounded batch; picking artwork only edits the draft.
+	/// Retained for the debug selection only; composer artwork sends as links.
 	#[allow(clippy::too_many_arguments)]
 	pub fn start_image_share(
 		&mut self,

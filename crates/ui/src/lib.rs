@@ -3810,17 +3810,20 @@ impl MessagingUi {
 			return;
 		}
 		let draft = state.drafts.get(&channel).map_or("", String::as_str);
-		if self.selected_files().is_empty()
-			&& let Some(assets) = model::ImageShare::markdown_only(draft)
+		// Artwork-only drafts send as bare links when embeds are allowed; otherwise named links stay.
+		let bare = if self.selected_files().is_empty() {
+			model::ImageShare::markdown_only_named(draft).and_then(|items| {
+				(state.permission(channel, model::permissions::EMBED_LINKS) == Some(true))
+					.then(|| model::ImageShare::bare_urls(&items))
+					.flatten()
+			})
+		} else {
+			None
+		};
+		if let Some(bare) = bare
+			&& let Some(draft) = state.drafts.get_mut(&channel)
 		{
-			if !state.can_attach(channel) {
-				state.status =
-					"Attaching images is unavailable here; add text to send a named link.";
-				return;
-			}
-			self.image_share_requested =
-				Some((state.generation, channel, assets, draft.to_owned()));
-			return;
+			*draft = bare;
 		}
 		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
 		let original_draft = if self.convert_emoticons || clean_links {
@@ -12986,16 +12989,19 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 	let alone = format!("{picked} {sticker}");
 	state.drafts.insert(channel, alone.clone());
 	view.submit_composer(state, &ctx, &mut commands);
-	view.submit_composer(state, &ctx, &mut commands);
-	assert!(commands.is_empty() && state.pending.is_empty());
-	let (generation, queued_channel, assets, draft) = view.image_share_requested.take().unwrap();
-	assert_eq!((generation, queued_channel), (state.generation, channel));
-	assert_eq!(assets.len(), 2);
-	assert_eq!(
-		state.drafts[&channel], alone,
-		"preparation retains the draft until success"
+	let bare =
+		model::ImageShare::bare_urls(&model::ImageShare::markdown_only_named(&alone).unwrap())
+			.unwrap();
+	assert!(
+		matches!(commands.as_slice(), [Command::Send { content, .. }] if content == &bare),
+		"artwork-only drafts send as bare links"
 	);
-	(assets, draft)
+	assert!(view.image_share_requested.is_none());
+	assert!(state.pending.last().unwrap().attachments.is_empty());
+	state.pending.clear();
+	let assets = model::ImageShare::markdown_only(&alone).unwrap();
+	assert_eq!(assets.len(), 2);
+	(assets, alone)
 }
 
 /// Offline interaction check for PR 565; never attaches service or image workers.

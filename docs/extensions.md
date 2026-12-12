@@ -413,15 +413,17 @@ send path. The account's session-reported Nitro entitlement controls animated an
 external custom emoji eligibility and external server sticker eligibility.
 Picking fallback artwork inserts an inline composer preview and never submits it.
 Explicit Send uses `[name](public-artwork-url)` Markdown when the draft also contains
-text. Serein renders these named links as inline artwork; other clients choose their
-own link/preview presentation. A draft containing only artwork sends up to ten ordinary
-image attachments after host validation, within an 8 MiB prepared batch limit.
-Animated APNG stickers become GIF attachments. A newer text draft typed during
-preparation is preserved. Existing file selections use the normal message path.
-Artwork attachments display at 48px for emoji and 160px for stickers. Sending rows
-have no Restore to composer action; failed/unknown sends keep their existing controls.
-Normal attachment permissions and account upload limits still apply. Logout,
-account changes and channel navigation cancel pending image preparation.
+text, and bare public-artwork URLs (at most ten, repeats uniquified) when it contains
+only artwork and the channel allows embeds; without embed permission the named links
+are sent unchanged. Emoji URLs are CDN WebP at 48px (`animated=true` when animated);
+sticker URLs are media-proxy renditions at 160px (WebP for PNG/APNG, native GIF for
+GIF stickers, JSON for Lottie), each carrying the expression `name` for receivers
+without a catalog entry. Serein renders both forms as inline artwork and suppresses
+the duplicate unfurled embed. Link-shaped fallback is what other clients' fake-Nitro
+receivers (Vencord, Revenge, and similar) recognize and rebuild at native size, and
+stock clients unfurl the fetched 48px/160px image, so no attachment upload — and no
+attachment permission — is involved. Existing file selections use the normal message
+path. The former attachment staging pipeline remains only for the debug selection.
 The retired Emoji & Sticker Images plugin is no longer offered. Its `image_sharing`
 capability and output remain accepted under the existing activation/grant validation
 for ABI compatibility, but have no effect on this built-in behavior.
