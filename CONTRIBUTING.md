@@ -18,9 +18,9 @@ cargo run --locked --features demo -- --demo
 cargo run --locked
 ```
 
-Source builds store data in the OS-local `serein-development` directory, isolated from installed builds; set an absolute `SEREIN_DATA_DIR` to separate them further (see [Storage Policy](docs/storage-policy.md)).
+Source builds store data in the OS-local `serein-development` directory, isolated from installed builds by default. An absolute `SEREIN_DATA_DIR` overrides that default, so point it at a separate path to keep builds isolated; pointing it at the installed `serein` directory makes both builds use the same `client.sqlite3` (see [Storage Policy](docs/storage-policy.md)).
 
-Run `cargo xtask check`, `node tests/login-handoff.cjs`, and `cargo replay` for workspace validation, and `cargo xtask package` for release packaging (voice included; demo support is always excluded: demo fixtures are built locally with `--features demo` and launched with `--demo`). Default tests must be synthetic/offline; SQLite tests use temporary disposable data. Never put actual Discord credentials into tests, CI, screenshots or reports. Keep the normal-user live gate manual and owner-controlled.
+Run `cargo xtask check`, `node tests/login-handoff.cjs`, and `cargo replay` for workspace validation, and `cargo xtask package` for release packaging (voice included; demo support is always excluded: demo fixtures are built locally with `--features demo` and launched with `--demo`). On Linux, bare `cargo xtask package` defaults to the Debian format and does not select RPM or Arch packages; pass `--format rpm`, `--format arch`, or another supported format as needed (see [Linux packages](packaging/linux/README.md#native-builds)). Default tests must be synthetic/offline; SQLite tests use temporary disposable data. Never put actual Discord credentials into tests, CI, screenshots or reports. Keep the normal-user live gate manual and owner-controlled.
 
 Keep UI, model, protocol, storage and transport boundaries clear. Bound item counts and bytes, propagate explicit errors, preserve unrelated work, and document untested behavior. Changes to authentication, local storage or native dependencies must update the corresponding docs and risk notes. Original contributions use MIT OR Apache-2.0.
 

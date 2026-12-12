@@ -105,13 +105,16 @@ If you use Home Manager as a NixOS module instead, pass `inputs` through its own
 }
 ```
 
-`home-manager.nix`
+`home-manager.nix` (replace `username` and the home directory with your own, and keep `home.stateVersion` unchanged on upgrades; drop the three identity settings if you merge this into an existing configuration that already sets them):
 ```nix
 {
     inputs,
     pkgs,
     ...
 }: {
+    home.username = "username";
+    home.homeDirectory = "/home/username";
+    home.stateVersion = "25.11";
     home.packages = [
         inputs.serein.packages.${pkgs.stdenv.hostPlatform.system}.default
     ];

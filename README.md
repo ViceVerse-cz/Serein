@@ -37,7 +37,7 @@
 
 ## Downloads & Installation
 
-Go to [GitHub Releases](https://github.com/ViceVerse-cz/Serein/releases) to download pre-compiled releases for macOS (dmg), Linux and Windows (exe).
+Go to [GitHub Releases](https://github.com/ViceVerse-cz/Serein/releases) to download pre-compiled releases for macOS (zip), Linux and Windows (exe).
 
 **Linux**
 
@@ -81,7 +81,7 @@ brew install --cask serein
 
 - ⚡ **Pure native performance:** Rust, `egui`, and `wgpu`; minimal idle CPU, low memory, fast launch; no Electron or web runtime.
 - 🌐 **Direct transports:** Discord gateway and REST with rate-limit cooldowns, heartbeat/reconnect/resume, and partial payload patching.
-- 🎙️ **Voice, video & screen sharing:** 1-to-1/group DM and server voice, push-to-talk, acoustic echo cancellation and noise suppression, Opus, DAVE v1 encryption, native screen capture, and hardware-accelerated playback.
+- 🎙️ **Voice, video & screen sharing:** 1-to-1/group DM and server voice, push-to-talk, acoustic echo cancellation and noise suppression, Opus, DAVE v1 encryption, native screen capture, and hardware-accelerated playback (Linux native capture remains unverified; live Discord interoperability and physical audio are untested).
 - 🔒 **Secure sign-in and storage:** ephemeral native login webview with origin-checked handoff; tokens in the OS credential store by default; bounded, account-isolated local SQLite cache; sanitary logout.
 - 🧵 **Full client surface:** forums and threads, server administration (profiles, roles, audit log, invites, moderation), profile editor, GIF/Twemoji picker, multi-file uploads, keybinds, and Discord Rich Presence/game detection.
 - 🎨 **Extensions & themes:** opt-in Wasm plugins and a community theme shop with permission review and preview cards.

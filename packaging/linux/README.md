@@ -166,9 +166,12 @@ and [dpkg-deb](https://manpages.debian.org/trixie/dpkg/dpkg-deb.1.en.html).
 
 Gentoo users can install Serein from the [vitaly-zdanevich-overlay](https://github.com/vitaly-zdanevich/gentoo-overlay) overlay. It provides a source ebuild ([net-im/serein](https://github.com/vitaly-zdanevich/gentoo-overlay/tree/main/net-im/serein)) and a prebuilt amd64 ebuild ([net-im/serein-bin](https://github.com/vitaly-zdanevich/gentoo-overlay/tree/main/net-im/serein-bin)).
 
+If `/etc/portage/package.accept_keywords` already exists as a regular file, skip the `mkdir` and `tee .../package.accept_keywords/serein` lines below and append the keyword to that file instead: `echo 'net-im/serein ~amd64' | sudo tee -a /etc/portage/package.accept_keywords`, then run the `emerge` line.
+
 ```sh
 sudo eselect repository add vitaly-zdanevich-overlay git https://github.com/vitaly-zdanevich/gentoo-overlay.git
 sudo emaint sync -r vitaly-zdanevich-overlay
+sudo mkdir -p /etc/portage/package.accept_keywords
 echo 'net-im/serein ~amd64' | sudo tee /etc/portage/package.accept_keywords/serein
 sudo emerge --ask net-im/serein
 ```
