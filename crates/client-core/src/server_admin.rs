@@ -14,6 +14,17 @@ pub struct Event {
 	pub result: Result<Outcome, Failure>,
 }
 
+/// Per-source role baselines captured for one queued SetRole request.
+pub(crate) struct RoleFanoutBaseline {
+	pub guild: Id,
+	pub user: Id,
+	pub cache: Option<Vec<Id>>,
+	pub view: Option<Vec<Id>>,
+	pub listed: Option<Vec<Id>>,
+	pub chunked: Option<Vec<Id>>,
+	pub searched: [Option<Vec<Id>>; 2],
+}
+
 #[derive(Default)]
 pub struct View {
 	webhook_url: Option<model::server_integrations::WebhookUrl>,
@@ -41,6 +52,10 @@ pub struct View {
 	sequence: u64,
 	action: Option<Action>,
 	prune_days: Option<u8>,
+	/// Per-source member roles captured when a SetRole request was queued, used
+	/// to avoid overwriting newer gateway membership with the REST response.
+	/// Sources legitimately diverge, so each is compared to its own baseline.
+	membership_at_request: Option<RoleFanoutBaseline>,
 }
 impl View {
 	pub(crate) fn revoke_audit_access(&mut self) {
@@ -318,18 +333,11 @@ impl State {
 				.any(|role| role.cmp_hierarchy(current_role).is_gt())
 		})
 	}
-	/// Your own assignments, or a member row in the selected channel's live list or search.
+	/// Your own assignments, or the member's assignments from any loaded source for
+	/// the guild (live list, member search, settings page, or the open profile), so
+	/// role editing works from any channel, not only where the member is listed.
 	fn live_member_role_ids(&self, guild: Id, user: Id) -> Option<&[Id]> {
-		if self.user.as_ref().is_some_and(|own| own.id == user) {
-			return self
-				.permissions
-				.guilds
-				.get(&guild)?
-				.member
-				.as_ref()
-				.map(|own| own.roles.as_slice());
-		}
-		self.live_member_roles(guild, self.selected?, user)
+		self.member_roles_anywhere(guild, user)
 	}
 	/// Roles you may toggle on a live member, highest first, paired with whether they hold it.
 	pub fn member_menu_roles(&self, guild: Id, user: Id) -> Vec<(&p::Role, bool)> {
@@ -354,9 +362,15 @@ impl State {
 	}
 	/// A member's roles from the settings member page, else the open channel's live rows.
 	fn loaded_member_roles(&self, guild: Id, user: Id) -> Option<&[Id]> {
-		self.admin_member(guild, user)
-			.map(|member| member.roles.as_slice())
-			.or_else(|| self.live_member_role_ids(guild, user))
+		// Live sources first, then the settings page, then the fetched profile:
+		// a stale open profile must not override fresher settings-page roles
+		// when deciding whether the member can be moderated.
+		self.member_roles_live(guild, user)
+			.or_else(|| {
+				self.admin_member(guild, user)
+					.map(|member| member.roles.as_slice())
+			})
+			.or_else(|| self.profile_member_roles(guild, user))
 	}
 	/// Kick, ban and timeout need the permission and a loaded member you outrank. A member
 	/// whose roles are not loaded is refused, since their rank is unknown here.
@@ -491,6 +505,56 @@ impl State {
 			Action::ShowMembers { .. } => self.can_show_members_in_channel_list(guild),
 		}
 	}
+	/// Capture each fanout source's roles for one queued SetRole request.
+	fn role_fanout_baseline(&self, guild: Id, user: Id) -> RoleFanoutBaseline {
+		let searched = std::array::from_fn(|slot| {
+			self.member_search[slot]
+				.request
+				.as_ref()
+				.filter(|request| request.guild == guild)
+				.and_then(|_| {
+					self.member_search[slot]
+						.rows
+						.iter()
+						.find(|row| row.user.id == user)
+						.map(|row| row.roles.clone())
+				})
+		});
+		RoleFanoutBaseline {
+			guild,
+			user,
+			cache: self
+				.profile_cache
+				.roles_of(user, guild)
+				.map(|roles| roles.to_vec()),
+			view: self
+				.profile
+				.as_ref()
+				.filter(|view| view.user == user && view.guild == Some(guild))
+				.and_then(|view| view.data.as_ref())
+				.and_then(|data| data.guild.as_ref())
+				.filter(|member| member.guild == guild)
+				.map(|member| member.roles.clone()),
+			listed: self
+				.members
+				.as_ref()
+				.filter(|list| list.guild == Some(guild))
+				.and_then(|list| {
+					list.slots
+						.iter()
+						.flatten()
+						.filter_map(|slot| match slot {
+							model::MemberSlot::Person(member) => Some(member),
+							_ => None,
+						})
+						.find(|member| member.user.id == user)
+						.map(|member| member.roles.clone())
+				}),
+			chunked: self.member_chunks.roles_of(user).map(|roles| roles.to_vec()),
+			searched,
+		}
+	}
+
 	pub fn request_server_admin(&mut self, guild: Id, mut action: Action) -> Option<Command> {
 		match &mut action {
 			Action::Roles(action) => action.normalize(),
@@ -558,6 +622,10 @@ impl State {
 			self.server_admin.query = query.clone();
 			self.server_admin.member_role_filter = *role;
 		}
+		self.server_admin.membership_at_request = match &action {
+			Action::SetRole { user, .. } => Some(self.role_fanout_baseline(guild, *user)),
+			_ => None,
+		};
 		self.server_admin.webhook_url = None;
 		self.server_admin.guild = Some(guild);
 		self.server_admin.sequence = self.server_admin.sequence.wrapping_add(1);
@@ -650,6 +718,7 @@ impl State {
 			return Ok(());
 		}
 		let action = self.server_admin.action.take();
+		let membership_at_request = self.server_admin.membership_at_request.take();
 		self.server_admin.pending = false;
 		self.server_admin.saving = false;
 		if action.as_ref().is_none_or(|action| {
@@ -678,6 +747,12 @@ impl State {
 					}
 					_ => false,
 				}
+			} else if let Action::SetRole { user, role, .. } = action {
+				// Role toggles need MANAGE_ROLES (checked per role), not the
+				// MANAGE_GUILD required to open the member settings page.
+				!self.can_edit_member_role(event.guild, *user, *role)
+			} else if let Action::SetNickname { user, .. } = action {
+				!self.can_edit_guild_nickname(event.guild, *user)
 			} else if let Some(permission) = moderation_permission(action) {
 				!self.guild_permission(event.guild, permission)
 			} else {
@@ -896,6 +971,24 @@ impl State {
 				self.server_admin.stickers = Some(page);
 			}
 			Outcome::Members(page) => {
+				// Refresh retained search rows from the settings page so they
+				// cannot outrank newer assignments in later lookups.
+				for item in &page.items {
+					for view in &mut self.member_search {
+						if view
+							.request
+							.as_ref()
+							.is_some_and(|request| request.guild == event.guild)
+						{
+							for row in &mut view.rows {
+								if row.user.id == item.user.id {
+									row.roles.clone_from(&item.roles);
+									row.nick.clone_from(&item.nick);
+								}
+							}
+						}
+					}
+				}
 				if let Some(enabled) = page.show_in_channel_list {
 					if self.server_members_shortcuts.len() < 4000
 						|| self.server_members_shortcuts.contains_key(&event.guild)
@@ -946,6 +1039,109 @@ impl State {
 						page.total = page
 							.total
 							.saturating_sub((before - page.items.len()) as u64);
+					}
+				}
+				if matches!(action, Some(Action::SetRole { .. })) {
+					// The REST result is authoritative: reflect it everywhere the
+					// profile and menus read from, instead of waiting for a gateway
+					// list update that may never arrive for this member.
+					let (uid, roles) = (member.user.id, member.roles.clone());
+					// Skip sources that moved past both the queued snapshot and
+					// this result: a newer gateway update already won there.
+					let baseline = membership_at_request
+						.as_ref()
+						.filter(|base| base.guild == event.guild && base.user == uid);
+					// Sources legitimately diverge from each other, so each is
+					// compared to its own queued baseline, not a global snapshot.
+					let current_ok = |base: Option<&Vec<Id>>, current: &[Id]| {
+						current == roles.as_slice()
+							|| base.is_some_and(|base| current == base.as_slice())
+					};
+					// A cache entry absent at request time that loaded stale
+					// roles meanwhile is invalidated (next open refetches)
+					// rather than kept or blindly overwritten.
+					let cache_absent = baseline.is_some_and(|base| base.cache.is_none());
+					let cache_stale = cache_absent
+						&& self
+							.profile_cache
+							.roles_of(uid, event.guild)
+							.is_some_and(|current| current != roles.as_slice());
+					if cache_stale {
+						self.profile_cache.invalidate(uid, event.guild);
+					} else {
+						self.profile_cache.update(uid, |data| {
+							if let Some(guild) = data.guild.as_mut()
+								&& guild.guild == event.guild
+								&& (cache_absent
+									|| current_ok(
+										baseline.and_then(|base| base.cache.as_ref()),
+										&guild.roles,
+									))
+							{
+								guild.roles.clone_from(&roles);
+							}
+						});
+					}
+					if let Some(view) = self.profile.as_mut()
+						&& view.user == uid
+						&& view.guild == Some(event.guild)
+						&& let Some(guild) = view
+							.data
+							.as_mut()
+							.and_then(|data| data.guild.as_mut())
+						&& guild.guild == event.guild
+						&& (baseline.is_some_and(|base| base.view.is_none())
+							|| current_ok(
+								baseline.and_then(|base| base.view.as_ref()),
+								&guild.roles,
+							))
+					{
+						guild.roles.clone_from(&roles);
+					}
+					if let Some(list) = self.members.as_mut()
+						&& list.guild == Some(event.guild)
+					{
+						for slot in list.slots.iter_mut().flatten() {
+							if let model::MemberSlot::Person(row) = slot
+								&& row.user.id == uid
+								&& current_ok(
+									baseline.and_then(|base| base.listed.as_ref()),
+									&row.roles,
+								)
+							{
+								row.roles.clone_from(&roles);
+							}
+						}
+					}
+					if self
+						.members
+						.as_ref()
+						.is_some_and(|list| list.guild == Some(event.guild))
+					{
+						self.member_chunks.set_member_roles(
+							uid,
+							baseline.and_then(|base| base.chunked.as_deref()),
+							&roles,
+						);
+					}
+					for (slot, view) in self.member_search.iter_mut().enumerate() {
+						if view
+							.request
+							.as_ref()
+							.is_some_and(|request| request.guild == event.guild)
+						{
+							for row in &mut view.rows {
+								if row.user.id == uid
+									&& current_ok(
+										baseline
+											.and_then(|base| base.searched[slot].as_ref()),
+										&row.roles,
+									)
+								{
+									row.roles.clone_from(&roles);
+								}
+							}
+						}
 					}
 				}
 				if let Some(row) = self.server_admin.members.as_mut().and_then(|page| {

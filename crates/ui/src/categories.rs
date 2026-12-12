@@ -373,8 +373,13 @@ fn rows_at<'a>(
 	}
 	for category in categories {
 		let children = groups.remove(&Some(category.id)).unwrap_or_default();
-		// Opt-in mode drops a category with nothing listed even while showing hidden ones.
-		if children.is_empty() && (!show_hidden || !state.channel_listed(category)) {
+		// A category the viewer may open stays listed even when nothing inside it is
+		// visible right now (empty, or every child hidden or unlisted). Categories
+		// they cannot view stay hidden, as do unlisted ones in opt-in mode.
+		if children.is_empty()
+			&& !(state.channel_listed(category)
+				&& (show_hidden || state.can_view(category.id)))
+		{
 			continue;
 		}
 		tree.push(Row::Category(category, count(&children)));
@@ -2240,15 +2245,19 @@ mod tests {
 		assert!(state.can_view(Id(4)));
 		assert!(!state.can_view(Id(7)));
 		assert!(
-			rows(
-				&state,
-				Scope::Guild(Id(100)),
-				&Roster::default(),
-				&BTreeSet::new(),
-				false,
-				false,
-			)
-			.is_empty()
+			matches!(
+				rows(
+					&state,
+					Scope::Guild(Id(100)),
+					&Roster::default(),
+					&BTreeSet::new(),
+					false,
+					false,
+				)
+				.as_slice(),
+				[Row::Category(_, 0)]
+			),
+			"viewable category with no visible children stays listed"
 		);
 		assert_eq!(
 			rows(
@@ -2265,15 +2274,19 @@ mod tests {
 		// Obfuscated children may be omitted from navigation entirely.
 		state.channels.retain(|c| c.id != Id(7));
 		assert!(
-			rows(
-				&state,
-				Scope::Guild(Id(100)),
-				&Roster::default(),
-				&BTreeSet::new(),
-				false,
-				false,
-			)
-			.is_empty()
+			matches!(
+				rows(
+					&state,
+					Scope::Guild(Id(100)),
+					&Roster::default(),
+					&BTreeSet::new(),
+					false,
+					false,
+				)
+				.as_slice(),
+				[Row::Category(_, 0)]
+			),
+			"viewable empty category stays listed"
 		);
 		assert_eq!(
 			rows(
@@ -2877,6 +2890,43 @@ mod tests {
 			rows.iter().any(
 				|row| matches!(row, Row::Category(category, _) if category.name == "lowercase")
 			)
+		);
+	}
+
+	#[test]
+	fn empty_category_the_viewer_can_view_stays_listed() {
+		let mut state = test_support::chat_demo_state();
+		// The only child of category 23 is not viewable, but the category is.
+		state.permissions.channels.remove(&Id(20));
+		state.permissions.clear_cache();
+		assert!(!state.can_view(Id(20)) && state.can_view(Id(23)));
+		let listed = rows(
+			&state,
+			Scope::Guild(Id(10)),
+			&Roster::default(),
+			&BTreeSet::new(),
+			false,
+			false,
+		);
+		assert!(
+			listed.iter().any(|row| matches!(row, Row::Category(c, _) if c.id == Id(23))),
+			"viewable empty category must stay listed"
+		);
+		// Without view access to the category itself it stays hidden.
+		state.permissions.channels.remove(&Id(23));
+		state.permissions.clear_cache();
+		assert!(!state.can_view(Id(23)));
+		let unlisted = rows(
+			&state,
+			Scope::Guild(Id(10)),
+			&Roster::default(),
+			&BTreeSet::new(),
+			false,
+			false,
+		);
+		assert!(
+			!unlisted.iter().any(|row| matches!(row, Row::Category(c, _) if c.id == Id(23))),
+			"unviewable empty category must stay hidden"
 		);
 	}
 

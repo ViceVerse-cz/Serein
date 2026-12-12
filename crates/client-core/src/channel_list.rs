@@ -153,12 +153,33 @@ impl State {
 		if self.channel_list_opt_in(guild) != Some(true) {
 			return true;
 		}
-		if matches!(channel.kind, 10..=12) {
-			return channel
-				.parent_id
-				.and_then(|id| self.channel(id))
-				.is_none_or(|parent| parent.id == channel.id || self.channel_listed(parent));
+		// Threads follow their parent. Walk ancestors iteratively (each id at
+		// most once) so a malformed parent cycle terminates hidden instead of
+		// recursing forever; the first non-thread ancestor decides below.
+		let mut current = channel;
+		if matches!(current.kind, 10..=12) {
+			let mut seen = vec![current.id];
+			loop {
+				let Some(parent_id) = current.parent_id else {
+					return true;
+				};
+				if parent_id == current.id {
+					return true;
+				}
+				if seen.contains(&parent_id) {
+					return false;
+				}
+				seen.push(parent_id);
+				let Some(parent) = self.channel(parent_id) else {
+					return true;
+				};
+				current = parent;
+				if !matches!(current.kind, 10..=12) {
+					break;
+				}
+			}
 		}
+		let channel = current;
 		let focused = self.selected.and_then(|id| self.channel(id)).map(|c| {
 			if matches!(c.kind, 10..=12) {
 				c.parent_id.unwrap_or(c.id)

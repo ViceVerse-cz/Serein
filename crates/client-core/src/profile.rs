@@ -29,12 +29,13 @@ struct CachedProfile {
 }
 impl CachedProfile {
 	fn fresh(&self, now: Instant) -> bool {
-		let incomplete = self
-			.data
-			.board
-			.iter()
-			.flatten()
-			.any(|widget| widget.games.iter().any(|game| game.name.is_none()));
+		let incomplete = self.data.limited
+			|| self
+				.data
+				.board
+				.iter()
+				.flatten()
+				.any(|widget| widget.games.iter().any(|game| game.name.is_none()));
 		let ttl = if incomplete {
 			INCOMPLETE_TTL
 		} else {
@@ -46,10 +47,14 @@ impl CachedProfile {
 impl ProfileCache {
 	fn get(&mut self, user: Id, guild: Option<Id>, now: Instant) -> Option<&UserProfile> {
 		self.entries.retain(|entry| entry.fresh(now));
-		self.entries
+		let index = self
+			.entries
 			.iter()
-			.find(|entry| entry.user == user && entry.guild == guild)
-			.map(|entry| &entry.data)
+			.position(|entry| entry.user == user && entry.guild == guild)?;
+		// Touch on hit: eviction is FIFO, so recently used profiles stay warm.
+		let entry = self.entries.remove(index)?;
+		self.entries.push_back(entry);
+		self.entries.back().map(|entry| &entry.data)
 	}
 	fn insert(&mut self, user: Id, guild: Option<Id>, data: UserProfile, now: Instant) {
 		self.entries
@@ -83,10 +88,29 @@ impl ProfileCache {
 			.find(|entry| entry.user == user && entry.guild.is_none() && entry.fresh(now))
 			.map(|entry| &entry.data)
 	}
-	/// Updates every cached view of `user` in place.
+	/// Cached guild roles for `user`, used as a writeback baseline.
+	pub(crate) fn roles_of(&self, user: Id, guild: Id) -> Option<&[Id]> {
+		self.entries
+			.iter()
+			.find(|entry| entry.user == user && entry.guild == Some(guild))
+			.and_then(|entry| entry.data.guild.as_ref())
+			.filter(|member| member.guild == guild)
+			.map(|member| member.roles.as_slice())
+	}
+	/// Drops cached views of `user` for `guild` so the next open refetches.
+	pub(crate) fn invalidate(&mut self, user: Id, guild: Id) {
+		self.entries
+			.retain(|entry| !(entry.user == user && entry.guild == Some(guild)));
+	}
+	/// Updates every cached view of `user` in place. Fetch age is preserved:
+	/// partial changes (badge catalogue, one guild's roles) must not make a
+	/// stale snapshot fresh again.
 	pub(crate) fn update(&mut self, user: Id, change: impl Fn(&mut UserProfile)) {
 		for entry in self.entries.iter_mut().filter(|entry| entry.user == user) {
 			change(&mut entry.data);
+		}
+		while self.entries.len() > CACHE_ENTRIES || self.bytes() > CACHE_BYTES {
+			self.entries.pop_front();
 		}
 	}
 	/// Drops every cached view of `user`, such as after a friendship changes what they share.

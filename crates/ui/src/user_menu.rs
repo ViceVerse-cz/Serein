@@ -570,7 +570,8 @@ fn roles_menu(
 	user: model::Id,
 	action: &mut Option<Action>,
 ) {
-	if state.member_menu_roles(guild, user).is_empty() {
+	let assignable = state.member_menu_roles(guild, user);
+	if assignable.is_empty() {
 		return;
 	}
 	// Stays open while roles are toggled so several can be assigned in one go.
@@ -580,7 +581,7 @@ fn roles_menu(
 				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
 		)
 		.ui(ui, |ui| {
-			if let Some(picked) = role_checkboxes(ui, state, guild, user) {
+			if let Some(picked) = role_checkboxes_with(ui, state, guild, user, &assignable) {
 				*action = Some(picked);
 			}
 		});
@@ -594,6 +595,17 @@ pub(crate) fn role_checkboxes(
 	guild: model::Id,
 	user: model::Id,
 ) -> Option<Action> {
+	let assignable = state.member_menu_roles(guild, user);
+	role_checkboxes_with(ui, state, guild, user, &assignable)
+}
+
+fn role_checkboxes_with(
+	ui: &mut egui::Ui,
+	state: &State,
+	guild: model::Id,
+	user: model::Id,
+	assignable: &[(&model::permissions::Role, bool)],
+) -> Option<Action> {
 	let enabled = !state.server_admin.pending
 		&& !state.server_settings.saving
 		&& (state.demo
@@ -606,7 +618,7 @@ pub(crate) fn role_checkboxes(
 	egui::ScrollArea::vertical()
 		.max_height(320.0)
 		.show(ui, |ui| {
-			for (role, assigned) in state.member_menu_roles(guild, user) {
+			for (role, assigned) in assignable.iter().copied() {
 				let mut checked = assigned;
 				let mut name = egui::RichText::new(&role.name);
 				if role.color != 0 {
