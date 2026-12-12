@@ -63,6 +63,24 @@ pub fn theme_cover_source(
 	}
 }
 
+pub fn json_destination(
+	parent: Arc<winit::window::Window>,
+	filename: &str,
+	title: &str,
+) -> impl std::future::Future<Output = Option<PathBuf>> + Send + 'static + use<> {
+	let dialog = rfd::AsyncFileDialog::new()
+		.set_parent(parent.as_ref())
+		.set_title(title)
+		.set_file_name(safe_filename(filename))
+		.add_filter("JSON", &["json"])
+		.save_file();
+	async move {
+		let file = dialog.await?;
+		drop(parent);
+		Some(file.path().to_owned())
+	}
+}
+
 pub fn theme_destination(
 	parent: Arc<winit::window::Window>,
 	filename: &str,

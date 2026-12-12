@@ -122,7 +122,13 @@ fn attach_app_data(
 	interface: Option<&extensions::InterfaceUi>,
 ) {
 	let focus = crate::extension_app::focus_guild(state, invocation, interface);
-	invocation.app = crate::extension_app::snapshot(state, messaging, manifest, focus);
+	invocation.app = crate::extension_app::snapshot_for_action(
+		state,
+		messaging,
+		manifest,
+		focus,
+		invocation.selected_message_ref.as_deref(),
+	);
 	invocation.queries = crate::extension_app::query_snapshot(state, manifest);
 	invocation.messaging_settings =
 		crate::extension_app::messaging_settings_snapshot(state, manifest);
@@ -179,7 +185,8 @@ impl QueuedEvent {
 }
 type PickedBackground = (Vec<u8>, Arc<egui::ColorImage>);
 
-enum ThemePickerResult {
+enum FilePickerResult {
+	Storage(Option<PathBuf>, String, String),
 	Image(Result<Option<PickedBackground>, String>),
 	Cover(Result<Option<PickedBackground>, String>),
 	Export(Option<PathBuf>, Box<extensions::Package>),
@@ -198,7 +205,7 @@ pub struct Bridge {
 	catalog: BTreeMap<String, CatalogEntry>,
 	imported: Option<InstallSource>,
 	picker: Option<mpsc::Receiver<Option<PathBuf>>>,
-	theme_picker: Option<mpsc::Receiver<ThemePickerResult>>,
+	file_picker: Option<mpsc::Receiver<FilePickerResult>>,
 	theme_preview: Option<(Box<extensions::Theme>, Option<Arc<egui::ColorImage>>)>,
 	message_events: VecDeque<QueuedEvent>,
 	message_event_at: Option<Instant>,
@@ -631,7 +638,7 @@ impl Bridge {
 			self.start_screen.release_account(account);
 		}
 		self.picker = None;
-		self.theme_picker = None;
+		self.file_picker = None;
 		self.theme_preview = None;
 		self.ticks.clear();
 		self.transitions.clear();
@@ -716,7 +723,7 @@ impl Bridge {
 			self.host.as_mut().unwrap().cancel();
 			self.pending.retain(|_, pending| pending.cleanup);
 			self.picker = None;
-			self.theme_picker = None;
+			self.file_picker = None;
 			self.theme_preview = None;
 			self.ticks.clear();
 			self.transitions.clear();
@@ -1095,6 +1102,10 @@ impl Bridge {
 					local_theme,
 					preview,
 				),
+				Ok(Event::StorageExported) => messaging.extensions.notify(
+					ui::design::Level::Success,
+					ui::i18n::translate("extensions-ui-export-json-done"),
+				),
 				Ok(Event::ThemeExported) => messaging
 					.extensions
 					.notify(ui::design::Level::Success, "Theme exported."),
@@ -1127,24 +1138,39 @@ impl Bridge {
 				Err(mpsc::TryRecvError::Empty) => {}
 			}
 		}
-		if let Some(receiver) = &self.theme_picker {
+		if let Some(receiver) = &self.file_picker {
 			match receiver.try_recv() {
 				Ok(result) => {
-					self.theme_picker = None;
+					self.file_picker = None;
 					match result {
-						ThemePickerResult::Image(Ok(Some((bytes, image)))) => {
+						FilePickerResult::Image(Ok(Some((bytes, image)))) => {
 							messaging.extensions.receive_theme_image(bytes, image)
 						}
-						ThemePickerResult::Cover(Ok(Some((bytes, image)))) => {
+						FilePickerResult::Cover(Ok(Some((bytes, image)))) => {
 							messaging.extensions.receive_theme_cover(bytes, image)
 						}
-						ThemePickerResult::Image(Err(error)) => {
+						FilePickerResult::Image(Err(error)) => {
 							messaging.extensions.report_error(error)
 						}
-						ThemePickerResult::Cover(Err(error)) => {
+						FilePickerResult::Cover(Err(error)) => {
 							messaging.extensions.report_error(error)
 						}
-						ThemePickerResult::Export(Some(path), package) => self.submit(
+						FilePickerResult::Storage(Some(path), id, owner)
+							if account.as_ref() == Some(&owner) && !self.disabled.contains(&id) =>
+						{
+							self.submit(
+								Job::ExportStorage {
+									id,
+									account: owner,
+									path,
+								},
+								None,
+								state.generation,
+								ctx,
+								messaging,
+							)
+						}
+						FilePickerResult::Export(Some(path), package) => self.submit(
 							Job::ExportTheme { path, package },
 							None,
 							state.generation,
@@ -1155,7 +1181,7 @@ impl Bridge {
 					}
 				}
 				Err(mpsc::TryRecvError::Disconnected) => {
-					self.theme_picker = None;
+					self.file_picker = None;
 					messaging
 						.extensions
 						.report_error("Theme file selection ended.".into());
@@ -1184,7 +1210,7 @@ impl Bridge {
 					ctx,
 					messaging,
 				),
-				ExtensionRequest::PickThemeImage if self.theme_picker.is_none() => {
+				ExtensionRequest::PickThemeImage if self.file_picker.is_none() => {
 					let (send, receive) = mpsc::sync_channel(1);
 					let future = platform::save::theme_background_source(window.clone());
 					let ctx = ctx.clone();
@@ -1199,12 +1225,12 @@ impl Bridge {
 						} else {
 							Ok(None)
 						};
-						let _ = send.send(ThemePickerResult::Image(result));
+						let _ = send.send(FilePickerResult::Image(result));
 						ctx.request_repaint();
 					});
-					self.theme_picker = Some(receive);
+					self.file_picker = Some(receive);
 				}
-				ExtensionRequest::PickThemeCover if self.theme_picker.is_none() => {
+				ExtensionRequest::PickThemeCover if self.file_picker.is_none() => {
 					let (send, receive) = mpsc::sync_channel(1);
 					let future = platform::save::theme_cover_source(window.clone());
 					let ctx = ctx.clone();
@@ -1219,12 +1245,37 @@ impl Bridge {
 						} else {
 							Ok(None)
 						};
-						let _ = send.send(ThemePickerResult::Cover(result));
+						let _ = send.send(FilePickerResult::Cover(result));
 						ctx.request_repaint();
 					});
-					self.theme_picker = Some(receive);
+					self.file_picker = Some(receive);
 				}
-				ExtensionRequest::ExportTheme { package } if self.theme_picker.is_none() => {
+				ExtensionRequest::ExportStorage { id } => {
+					let Some(owner) = account.clone() else {
+						continue;
+					};
+					if self.file_picker.is_some()
+						|| self.disabled.contains(&id)
+						|| !self.installed.iter().any(|entry| {
+							entry.manifest.id == id
+								&& entry.manifest.capabilities.contains(&Capability::Storage)
+						}) {
+						continue;
+					}
+					let (send, receive) = mpsc::sync_channel(1);
+					let future = platform::save::json_destination(
+						window.clone(),
+						&format!("{id}.json"),
+						&ui::i18n::translate("extensions-ui-export-json"),
+					);
+					let ctx = ctx.clone();
+					runtime.spawn(async move {
+						let _ = send.send(FilePickerResult::Storage(future.await, id, owner));
+						ctx.request_repaint();
+					});
+					self.file_picker = Some(receive);
+				}
+				ExtensionRequest::ExportTheme { package } if self.file_picker.is_none() => {
 					let (send, receive) = mpsc::sync_channel(1);
 					let future = platform::save::theme_destination(
 						window.clone(),
@@ -1232,10 +1283,10 @@ impl Bridge {
 					);
 					let ctx = ctx.clone();
 					runtime.spawn(async move {
-						let _ = send.send(ThemePickerResult::Export(future.await, package));
+						let _ = send.send(FilePickerResult::Export(future.await, package));
 						ctx.request_repaint();
 					});
-					self.theme_picker = Some(receive);
+					self.file_picker = Some(receive);
 				}
 				ExtensionRequest::PickThemeImage
 				| ExtensionRequest::PickThemeCover
@@ -1459,7 +1510,7 @@ impl Bridge {
 			));
 		}
 		messaging.extensions.busy = self.picker.is_some()
-			|| self.theme_picker.is_some()
+			|| self.file_picker.is_some()
 			|| self.pending.values().any(|pending| {
 				pending.preview.is_none()
 					&& !pending.catalog

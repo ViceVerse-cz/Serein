@@ -1,5 +1,23 @@
 # Performance findings
 
+## Media Favorites preview — December 12, 2026
+
+Compared the feature branch at `b77b82c2` with the revised plugin on Linux x86-64.
+The release Wasm package built with Rust 1.100.1 for `wasm32-unknown-unknown`
+decreased from 1,630,503 to 1,494,644 bytes (−135,859 bytes, −8.33%).
+These are the JSON package sizes from `extensions/pack.py`. The plugin is installed
+separately from the desktop executable.
+
+The original package exhausted the host’s unchanged Wasm fuel budget when
+unstarring one item from 50 synthetic messages with one signed image link each.
+The revised package completed that removal. At 100 messages the picker still
+exhausted fuel. New saves stop at 40 items or 10 KiB. Existing larger stores can
+be exported by the host. Run
+`cargo test --locked -p extensions --test sandbox media_favorites` to exercise a
+40-item picker, remove one item and reactivate the packaged plugin. This checks
+execution within the instruction budget on that fixture. UI latency and process
+memory were not measured.
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,

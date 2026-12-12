@@ -5512,3 +5512,11 @@ extensions-ui-media-picker-truncated = Seuls les 200 premiers éléments enregis
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Cliquez pour ajouter au message. Clic droit pour plus.
 extensions-ui-media-picker-draft-full = Le brouillon est plein. Le lien n'a pas été ajouté.
+
+extensions-ui-export-json = Exporter en JSON
+extensions-ui-export-json-hint = Ce fichier peut contenir des liens et identifiants privés. Conserve-le en lieu sûr.
+extensions-ui-export-json-done = Données du module exportées.
+extensions-ui-export-json-error = Impossible d’enregistrer le fichier JSON. Vérifie la destination et la validité des données JSON du module.
+extensions-ui-access-media-urls = Lire les liens des pièces jointes et médias intégrés, y compris les URL signées de Discord
+extensions-ui-access-media-picker = Afficher un sélecteur de médias qui ajoute des liens à mon brouillon en un clic
+extensions-ui-access-media-stars = Ajouter des étoiles aux pièces jointes et médias intégrés et lire les détails des éléments sélectionnés

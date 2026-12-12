@@ -199,7 +199,7 @@ mod user_direct;
 mod user_menu;
 mod verification;
 mod voice;
-use client_core::{Command, MAX_CONTENT, MAX_DRAFT_BYTES, NavStep, State};
+use client_core::{Command, MAX_DRAFT_BYTES, NavStep, State};
 use egui::{RichText, TextEdit};
 use model::{Freshness, Id};
 pub use verification::VerificationUi;
@@ -5912,20 +5912,11 @@ impl MessagingUi {
 		}
 		if let Some(text) = self.extensions.media_picker(&ctx, state, &mut self.avatars)
 			&& let Some(channel) = state.selected
+			&& self.editing.is_none()
+			&& state.can_send(channel)
 		{
-			let draft = state.drafts.entry(channel).or_default();
-			let separator = (!draft.is_empty()
-				&& !draft.chars().last().is_some_and(char::is_whitespace))
-			.then_some(' ');
-			let extra = separator.map_or(0, char::len_utf8) + text.len();
-			if draft.chars().count() + text.chars().count() + usize::from(separator.is_some())
-				<= MAX_CONTENT
-				&& draft.len() + extra <= MAX_DRAFT_BYTES
-			{
-				if let Some(separator) = separator {
-					draft.push(separator);
-				}
-				draft.push_str(&text);
+			if extensions_ui::insert_media_link(state, &text) {
+				self.draft_changes.push(channel);
 			} else {
 				self.extensions.notify(
 					design::Level::Warning,

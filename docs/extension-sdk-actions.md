@@ -1187,7 +1187,7 @@ Clicking embed media sends `selected_embed_ref` instead:
    "url":"https://cdn.discordapp.com/attachments/1/2/embed.png?ex=1"}}
 ```
 
-`slot` is `image`, `thumbnail` or `video`. The URL is present only with `attachment_urls`.
+`slot` is `image`, `thumbnail` or `video`. The optional URL requires `attachment_urls` and a validated Discord media address. A valid Discord proxy can supply the link when the original address is external.
 Return `attachment_marks` and `embed_marks` from activation and after each toggle so the host
 paints saved stars gold. Do not return a panel for a silent star click. Bounds: 1,000 unique
 marks per list, one attachment action per plugin. Audio embeds get no star.
@@ -1305,6 +1305,12 @@ The `storage` capability gives this plugin one opaque UTF-8 string for the
 current account. Each non-null `output.storage` replaces the **whole** saved
 value. Omit it to leave storage alone. To store multiple settings, encode one
 JSON object yourself; Serein does not merge object fields for you.
+
+Preview. Users can choose **Export JSON** from the enabled plugin’s details to
+save the committed value verbatim if it is valid JSON (up to 1 MiB). The host
+handles file selection and writing. No path, callback or new grant reaches Wasm.
+Empty, malformed and oversized data leave the destination untouched. The copy
+survives logout and plugin removal. Keep secrets out of storage.
 
 For example, this is a complete output that saves a JSON object inside the
 storage string:

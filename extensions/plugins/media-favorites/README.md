@@ -1,14 +1,23 @@
 # Media Favorites
 
-Marks the media in a message and keeps a selectable list. A star sits in the corner of each
-image, video, audio or file attachment, and on each embed image, thumbnail and video; clicking
-it saves that media and turns the star gold. **Favorite message media** in a message's extension
-menu or toolbar star adds or removes
-the whole message. **Open saved media** in the message menu or plugin settings opens the list
-panel. The composer bar star opens a non-modal native picker with
-**All / Images / Videos / Audio / Files** tabs, live search and image thumbnails. A primary
-click adds the link to your message draft without sending it; right-click for Send link,
-Copy link, Open message or Remove. Send and Copy still require Apply.
+Star an attachment or an embedded image, thumbnail or video to save it. A gold star
+means it is saved. Click again to remove it. **Favorite message media** saves loaded
+attachments and media links in the message text. If anything from that message is
+already saved, the message action removes all of its favorites, including starred embeds.
+
+The composer star opens a searchable picker with tabs for images, videos, audio and files.
+Click a tile to append its link to the current draft. Right-click for **Send link**,
+**Copy link**, **Open message** or **Remove**. Sending, copying and jumping to a message
+require confirmation. To find items without a usable link, open **Open saved media**
+from the message menu or use the plugin settings.
+
+## Back up favorites
+
+Choose **Settings → Extensions → Media Favorites → Export JSON** and save the file
+somewhere private. You can also export from the saved media panel. The backup contains
+the complete saved list for this account, even when a filter is active. It includes
+IDs and potentially sensitive signed URLs. It contains no media files. A backup
+cannot keep expired links working. Serein has no restore command for this file.
 
 ## What is saved
 
@@ -28,10 +37,12 @@ Favorites live in Serein's plugin storage, which is per account and survives res
 plugin cannot open, read or write arbitrary files. Disabling the plugin, logging out or
 losing the account removes the store, as with every other extension.
 
-The store is capped at 128 KiB and 100 messages, with at most 10 attachments and 10 text
-links per message. The panel lists the newest 32 matching items; the composer picker lists up
-to 200 URL-bearing items. Corrupt, oversized or non-HTTPS stores are preserved unchanged
-instead of being overwritten.
+New saves stop at 40 items or 10 KiB of JSON, whichever comes first. Each message
+can hold up to 10 attachments, 10 embed slots and 10 text links. The list shows up
+to 32 matches. Filter by filename, type or message ID to find older items.
+The picker includes only items with links. These bounds leave room for processing
+inside the Wasm execution budget. Larger stores from earlier previews may exceed
+that budget. You can still export valid JSON from the extension details page.
 
 ## Permissions
 
@@ -40,8 +51,8 @@ instead of being overwritten.
 - `attachment_urls`: adds validated Discord CDN links to that metadata. Older hosts without this
   grant cannot install this version.
 - `storage`: saves the bounded favorite list.
-- `app_context`: reads the current conversation ID so **Send link** can target it.
-- `composer`: adds the composer bar star and opens the picker. It does not read or change the draft.
+- `app_context`: provides the current user, connection and conversation. **Send link** uses the conversation ID.
+- `composer`: provides the current draft when the star is clicked. The handler ignores it. Serein appends the chosen link.
 - `media_picker`: shows the native thumbnail picker with tabs and live search.
 - `attachment_actions`: adds the per-attachment and per-embed star and returns bounded saved-media marks.
 - `message_send`: proposes sending a saved link after Apply.

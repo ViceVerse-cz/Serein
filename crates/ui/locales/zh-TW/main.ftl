@@ -5521,3 +5521,11 @@ extensions-ui-media-picker-truncated = 僅顯示前 200 個已儲存項目。
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = 點擊以加入訊息。按右鍵查看更多。
 extensions-ui-media-picker-draft-full = 草稿已滿。連結未加入。
+
+extensions-ui-export-json = 匯出 JSON
+extensions-ui-export-json-hint = 檔案可能包含私人連結和 ID，請妥善保管。
+extensions-ui-export-json-done = 已匯出外掛程式資料。
+extensions-ui-export-json-error = 無法儲存 JSON 檔案。請確認儲存位置及外掛程式的 JSON 資料是否有效。
+extensions-ui-access-media-urls = 讀取附件和嵌入媒體的連結，包括 Discord 簽署的網址
+extensions-ui-access-media-picker = 顯示媒體選擇器，點選即可將連結加入草稿
+extensions-ui-access-media-stars = 為附件和嵌入媒體加上星號，並讀取我點選的項目詳細資料

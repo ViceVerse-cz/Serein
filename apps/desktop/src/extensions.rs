@@ -68,6 +68,11 @@ pub enum InstallSource {
 
 #[allow(clippy::large_enum_variant)]
 pub enum Job {
+	ExportStorage {
+		id: String,
+		account: String,
+		path: PathBuf,
+	},
 	EditTheme {
 		id: String,
 		preview: bool,
@@ -387,6 +392,7 @@ pub enum Event {
 		preview: bool,
 	},
 	ThemeExported,
+	StorageExported,
 	Loaded {
 		catalog: Option<Catalog>,
 		installed: Vec<InstalledExtension>,
@@ -699,6 +705,17 @@ impl Stored {
 /// the worker, so a malformed request never runs plugin code.
 fn validate_job(job: &Job) -> Result<(), String> {
 	match job {
+		Job::ExportStorage { id, account, path } => {
+			valid_id(id)?;
+			account_key(account)?;
+			if path.as_os_str().len() > 4096
+				|| !path
+					.extension()
+					.is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+			{
+				return Err(ui::i18n::translate("extensions-ui-export-json-error"));
+			}
+		}
 		Job::Invoke {
 			id,
 			account,
@@ -707,6 +724,12 @@ fn validate_job(job: &Job) -> Result<(), String> {
 			valid_id(id)?;
 			if !account.is_empty() {
 				account_key(account)?;
+			}
+			if let Some(reference) = &invocation.selected_attachment_ref {
+				reference.validate().map_err(|error| error.to_string())?;
+			}
+			if let Some(reference) = &invocation.selected_embed_ref {
+				reference.validate().map_err(|error| error.to_string())?;
 			}
 			let event_bytes = if let Some(event) = &invocation.message_event {
 				event.validate().map_err(|error| error.to_string())?;
@@ -739,6 +762,7 @@ fn validate_job(job: &Job) -> Result<(), String> {
 					.saturating_add(invocation.composer.as_ref().map_or(0, String::len))
 					.saturating_add(invocation.storage.as_ref().map_or(0, String::len))
 					.saturating_add(event_bytes)
+					.saturating_add(invocation.selected_media_bytes())
 					.saturating_add(
 						invocation
 							.app
@@ -849,12 +873,22 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			};
 			install_stored(root, stored, None, gate).map(Event::Enabled)
 		}
+		Job::ExportStorage { id, account, path } => {
+			// Only a native Save dialog supplies a destination. Read this account's
+			// committed bytes on the worker, without invoking the plugin.
+			let (stored, directory) = installed_plugin(root, &account, &id)?;
+			let invalid = || ui::i18n::translate("extensions-ui-export-json-error");
+			let data = activation_storage(&stored, &directory)?.ok_or_else(invalid)?;
+			serde_json::from_str::<serde_json::Value>(&data).map_err(|_| invalid())?;
+			export_file(&path, data.as_bytes(), gate).map_err(|_| invalid())?;
+			Ok(Event::StorageExported)
+		}
 		Job::ExportTheme { package, path } => {
 			let bytes = encode_theme(&package)?;
 			// Reject invalid images before creating or replacing the user's export.
 			let _ = package_background(&package)?;
 			let _ = package_cover(&package)?;
-			export_theme(&path, &bytes, gate)?;
+			export_file(&path, &bytes, gate)?;
 			Ok(Event::ThemeExported)
 		}
 		Job::SelectTheme { id } => {
@@ -923,21 +957,7 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			account,
 			mut invocation,
 		} => {
-			let directory = scope(
-				root,
-				ExtensionKind::Plugin,
-				(!account.is_empty()).then_some(account.as_str()),
-			)?
-			.join(&id);
-			if directory.with_extension("disabled").exists() {
-				return Err("Plugin is disabled".into());
-			}
-			let stored = read_stored(&directory.join("package.json"))?;
-			if stored.package.manifest.id != id
-				|| stored.package.manifest.kind != ExtensionKind::Plugin
-			{
-				return Err("Installed plugin identity changed".into());
-			}
+			let (stored, directory) = installed_plugin(root, &account, &id)?;
 			if invocation.selected_message.is_some()
 				&& !stored.grants.contains(&Capability::SelectedMessage)
 				|| invocation.composer.is_some() && !stored.grants.contains(&Capability::Composer)
@@ -1346,6 +1366,24 @@ fn load(
 	Ok(installed)
 }
 
+fn installed_plugin(root: &Path, account: &str, id: &str) -> Result<(Stored, PathBuf), String> {
+	valid_id(id)?;
+	let directory = scope(
+		root,
+		ExtensionKind::Plugin,
+		(!account.is_empty()).then_some(account),
+	)?
+	.join(id);
+	if directory.with_extension("disabled").exists() {
+		return Err("Plugin is disabled".into());
+	}
+	let stored = read_stored(&directory.join("package.json"))?;
+	if stored.package.manifest.id != id || stored.package.manifest.kind != ExtensionKind::Plugin {
+		return Err("Installed plugin identity changed".into());
+	}
+	Ok((stored, directory))
+}
+
 fn activation_storage(stored: &Stored, directory: &Path) -> Result<Option<String>, String> {
 	let path = directory.join("data.json");
 	if stored.grants.contains(&Capability::Storage) && path.exists() {
@@ -1521,23 +1559,27 @@ pub(crate) fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, String>
 	Ok(bytes)
 }
 
-fn export_theme(path: &Path, bytes: &[u8], gate: &Gate) -> Result<(), String> {
+fn export_file(path: &Path, bytes: &[u8], gate: &Gate) -> Result<(), String> {
 	gate.check()?;
 	let mut nonce = [0; 16];
-	getrandom::fill(&mut nonce).map_err(|_| "Cannot prepare theme export")?;
+	getrandom::fill(&mut nonce).map_err(|_| "Cannot prepare export")?;
 	let temporary = path.with_extension(format!("{}.partial", digest(&nonce)));
-	let mut file = OpenOptions::new()
-		.write(true)
-		.create_new(true)
+	let mut options = OpenOptions::new();
+	options.write(true).create_new(true);
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::OpenOptionsExt;
+		options.mode(0o600);
+	}
+	let mut file = options
 		.open(&temporary)
-		.map_err(|_| "Cannot create theme export")?;
+		.map_err(|_| "Cannot create export")?;
 	let result = (|| {
-		file.write_all(bytes)
-			.map_err(|_| "Cannot write theme export")?;
-		file.sync_all().map_err(|_| "Cannot finish theme export")?;
+		file.write_all(bytes).map_err(|_| "Cannot write export")?;
+		file.sync_all().map_err(|_| "Cannot finish export")?;
 		drop(file);
 		gate.check()?;
-		fs::rename(&temporary, path).map_err(|_| "Cannot replace theme export".to_owned())
+		fs::rename(&temporary, path).map_err(|_| "Cannot replace export".to_owned())
 	})();
 	if result.is_err() {
 		let _ = remove_file(&temporary);
@@ -2148,6 +2190,50 @@ mod tests {
 			assert!(!host.busy());
 		}
 		assert!(!host.root.exists());
+	}
+
+	#[test]
+	fn backup_uses_committed_account_json_and_preserves_a_good_copy_on_failure() {
+		let profile = Profile::new();
+		let root = profile.0.join("extensions");
+		let package = extensions::parse_package(include_bytes!(
+			"../../../examples/extensions/packages/message-counter.serein-extension"
+		))
+		.unwrap();
+		let id = package.manifest.id.clone();
+		let path = profile.0.join("backup.json");
+		let export = |account: &str| Job::ExportStorage {
+			id: id.clone(),
+			account: account.into(),
+			path: path.clone(),
+		};
+		enable(
+			&root,
+			source(&profile, &package),
+			package.manifest.capabilities.clone(),
+			Some("account"),
+			&gate(),
+		)
+		.unwrap();
+		let store = scope(&root, ExtensionKind::Plugin, Some("account"))
+			.unwrap()
+			.join(&id)
+			.join("data.json");
+		let data =
+			br#"{"favorites":[{"message_id":"123","url":"https://example.org/a.png?x=1&y=2"}]}"#;
+		fs::write(&store, data).unwrap();
+		assert!(run(&root, export("other"), &gate()).is_err());
+		assert!(!path.exists());
+		run(&root, export("account"), &gate()).unwrap();
+		assert_eq!(fs::read(&path).unwrap(), data);
+		#[cfg(unix)]
+		{
+			use std::os::unix::fs::PermissionsExt;
+			assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+		}
+		fs::write(&store, b"{").unwrap();
+		assert!(run(&root, export("account"), &gate()).is_err());
+		assert_eq!(fs::read(&path).unwrap(), data);
 	}
 
 	#[test]

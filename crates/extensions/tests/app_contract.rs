@@ -1103,8 +1103,6 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 	);
 }
 
-/// Checks that every app action round-trips between the SDK and the host, needs its capability,
-/// and is accepted only as one proposal from a foreground action.
 #[test]
 fn attachment_actions_require_their_grant_and_marks_are_bounded() {
 	let mut manifest = test_manifest(vec![
@@ -1146,6 +1144,10 @@ fn attachment_actions_require_their_grant_and_marks_are_bounded() {
 		..Default::default()
 	};
 	embed_input.validate(&manifest).unwrap();
+	let mut foreign = embed_input.clone();
+	foreign.selected_embed_ref.as_mut().unwrap().url =
+		Some("https://example.org/external/image.png".into());
+	assert!(matches!(foreign.validate(&manifest), Err(Error::Invalid)));
 	let mut embed_without_urls = manifest.clone();
 	embed_without_urls
 		.capabilities

@@ -3,12 +3,15 @@
 Community extensions add an untrusted-code boundary. Wasmi runs without imports,
 WASI or native handles, with compilation, fuel, stack, linear-memory and output
 limits. Only explicitly granted, user-selected context crosses that boundary.
-The host renders validated descriptions and requires Apply for composer changes;
-plugins cannot dispatch arbitrary Discord commands. Optional app snapshots have
+The host renders validated descriptions and requires Apply for draft replacement.
+Clicking a media tile appends a validated HTTPS link without sending it.
+Plugins cannot dispatch arbitrary Discord commands. Optional app snapshots have
 separate grants for account/conversation context, channel directory, ordinary loaded
 timeline rows, members, presence, voice state, read state and local reading settings.
 The host exposes bounded data only, never credentials or raw media bytes. Attachment
-links require the separate `attachment_urls` grant and remain signed, expiring URLs.
+links require the separate `attachment_urls` grant and a click on the item or its message.
+Signed URLs can expire. Host-initiated JSON exports may include them. Only the user
+chooses the file and Wasm receives no path or filesystem access.
 The `media_picker` thumbnail path accepts only validated Discord CDN image URLs and uses
 the existing bounded media cache, not arbitrary plugin networking. Star actions receive public
 attachment or embed identities and may return at most 1,000 attachment marks and 1,000 embed

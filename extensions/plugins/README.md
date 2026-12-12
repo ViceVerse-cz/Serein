@@ -65,7 +65,8 @@ image, thumbnail and video, including attachments in a message that also has an 
 picker with image/video/audio/file tabs, live search and image thumbnails; the message menu
 and plugin settings keep a filterable list panel. Choosing an item can add its link to the
 draft, send or copy it, jump to the original message, or remove it. Media bytes never reach
-the plugin; signed attachment links may expire. The host store is cleared when the plugin is
+the plugin. Signed attachment links may expire. Use **Export JSON** in the plugin
+details before disabling or logging out to keep a private copy of the metadata and links. The host store is cleared when the plugin is
 disabled or the account logs out. It is original MIT OR Apache-2.0 code, inspired by Dastan's
 FavoriteMedia without using upstream code.
 

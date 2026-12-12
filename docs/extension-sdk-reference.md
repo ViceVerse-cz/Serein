@@ -135,7 +135,7 @@ let output = Output {
 };
 ```
 
-The wire fields are arrays of `{channel_id,message_id,attachment_id}` and
+The optional wire fields are arrays of `{channel_id,message_id,attachment_id}` and
 `{channel_id,message_id,embed_index,slot}` objects. At most 1,000 unique entries are accepted
 per list. The host paints a marked star gold and keeps it visible without invoking the plugin
 for each rendered item. Omission keeps the previous marks; `[]` clears them. The star click is
@@ -1035,7 +1035,11 @@ Requires `message_details`, independently of `timeline`. The group is absent
 without a connected, accessible selected text conversation and fresh readable
 history. It copies only loaded nondeleted, nonephemeral rows; no text, embeds or
 attachment bytes are included, and no network fetch occurs. Preview: attachment
-URLs are included only with the separate `attachment_urls` grant. Its window need not match
+URLs require the separate `attachment_urls` grant and a message action with
+`selected_message_ref`. In that case the host looks up only the clicked row in the
+loaded conversation, even outside the recent window. Other actions receive no
+attachment URLs in this snapshot. Individual media clicks use the separate
+`selected_attachment_ref` or `selected_embed_ref` field. The window need not match
 `timeline`, since the two groups have different item and byte limits. Nested
 mentions, attachments and reactions share a 4-KiB per-message budget, including
 item overhead, so their individual limits may be reached earlier.

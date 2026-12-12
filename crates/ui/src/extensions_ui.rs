@@ -168,6 +168,9 @@ impl ExtensionContext {
 
 #[allow(clippy::large_enum_variant)]
 pub enum ExtensionRequest {
+	ExportStorage {
+		id: String,
+	},
 	EditTheme {
 		id: String,
 		preview: bool,
@@ -769,6 +772,142 @@ struct MediaPickerState {
 	/// the selected channel (or session) closes instead of inserting elsewhere.
 	generation: u64,
 	channel: Option<Id>,
+}
+
+enum MediaChoice {
+	Insert(String),
+	Action(String, String),
+}
+
+fn media_tile(
+	ui: &mut egui::Ui,
+	item: &extensions::MediaPickerItem,
+	side: f32,
+	avatars: &mut crate::avatars::Avatars,
+	demo: bool,
+) -> egui::Response {
+	let colors = design::palette(ui);
+	ui.push_id(&item.id, |ui| {
+		ui.allocate_ui_with_layout(
+			egui::vec2(side, 0.0),
+			egui::Layout::top_down(egui::Align::Center),
+			|ui| {
+				ui.set_width(side);
+				let (rect, pick) =
+					ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
+				ui.painter().rect_filled(
+					rect,
+					6,
+					if pick.hovered() || pick.has_focus() {
+						colors.hover
+					} else {
+						colors.base
+					},
+				);
+				if let Some(url) = item
+					.preview
+					.as_deref()
+					.filter(|url| model::valid_discord_media_url(url))
+				{
+					let media = model::EmbedMedia {
+						url: Some(url.into()),
+						..Default::default()
+					};
+					let mut preview =
+						ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(2.0)).layout(
+							egui::Layout::centered_and_justified(egui::Direction::TopDown),
+						));
+					avatars.show_media(
+						&mut preview,
+						&media,
+						rect.shrink(2.0).size(),
+						demo,
+						crate::avatars::Surface::Inline,
+					);
+				} else {
+					icons::paint(
+						ui.painter(),
+						match item.kind {
+							extensions::MediaPickerKind::Image => icons::Icon::FileImage,
+							extensions::MediaPickerKind::Video => icons::Icon::FileVideo,
+							extensions::MediaPickerKind::Audio => icons::Icon::FileAudio,
+							extensions::MediaPickerKind::File => icons::Icon::File,
+						},
+						rect.shrink(side * 0.27),
+						colors.muted,
+					);
+				}
+				pick.widget_info(|| {
+					egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &item.label)
+				});
+				let pick = pick
+					.on_hover_cursor(egui::CursorIcon::PointingHand)
+					.on_hover_text(&item.value);
+				ui.add(egui::Label::new(egui::RichText::new(&item.label).small()).truncate())
+					.on_hover_text(format!("{}\n{}", item.label, item.subtitle));
+				pick
+			},
+		)
+		.inner
+	})
+	.inner
+}
+
+fn media_grid(
+	ui: &mut egui::Ui,
+	items: &[&extensions::MediaPickerItem],
+	picker: &extensions::MediaPicker,
+	avatars: &mut crate::avatars::Avatars,
+	demo: bool,
+) -> Option<MediaChoice> {
+	let mut return_value = None;
+	let columns = ((ui.available_width() / 96.0) as usize).clamp(1, 4);
+	let side =
+		((ui.available_width() - 12.0) / columns as f32 - ui.spacing().item_spacing.x).min(88.0);
+	let row_height =
+		side + ui.spacing().item_spacing.y + ui.text_style_height(&egui::TextStyle::Small);
+	let rows = items.len().div_ceil(columns);
+	let remaining = ui.available_height() - if picker.truncated { 28.0 } else { 0.0 };
+	egui::ScrollArea::vertical()
+		.max_height(remaining.max(48.0))
+		.show_rows(ui, row_height, rows, |ui, range| {
+			for row in range {
+				ui.horizontal_top(|ui| {
+					for column in 0..columns {
+						let Some(item) = items.get(row * columns + column) else {
+							continue;
+						};
+						let pick = media_tile(ui, item, side, avatars, demo);
+						if pick.clicked() {
+							return_value = Some(MediaChoice::Insert(item.value.clone()));
+						}
+						pick.context_menu(|ui| {
+							for (key, action) in [
+								("extensions-ui-media-picker-send", Some(&picker.send_action)),
+								("extensions-ui-media-picker-copy", Some(&picker.copy_action)),
+								(
+									"extensions-ui-media-picker-open",
+									picker.open_action.as_ref(),
+								),
+								(
+									"extensions-ui-media-picker-remove",
+									picker.remove_action.as_ref(),
+								),
+							] {
+								if let Some(action) = action
+									&& ui.button(crate::i18n::translate(key)).clicked()
+								{
+									return_value =
+										Some(MediaChoice::Action(action.clone(), item.id.clone()));
+									ui.close();
+								}
+							}
+						});
+					}
+				});
+			}
+		});
+	return_value
 }
 
 fn result_invocation(result: &ResultPanel, action: String) -> Invocation {
@@ -1967,6 +2106,8 @@ impl ExtensionUi {
 			return;
 		}
 		invocation.storage = None;
+		invocation.selected_attachment_ref = None;
+		invocation.selected_embed_ref = None;
 		invocation.app = None;
 		output.storage = None;
 		match self.settings_view.as_mut() {
@@ -2091,9 +2232,9 @@ impl ExtensionUi {
 		let mut close = ctx.input(|input| input.key_pressed(egui::Key::Escape));
 		let mut choice: Option<(String, String)> = None;
 		let mut insert: Option<String> = None;
-		let width = 430.0;
-		let height = 380.0;
 		let screen = ctx.content_rect();
+		let width = (screen.width() - 16.0).clamp(160.0, 430.0);
+		let height = (screen.height() - 16.0).clamp(220.0, 410.0);
 		let mut pos = egui::pos2(picker.anchor.left(), picker.anchor.top() - height - 8.0);
 		pos.x = pos.x.clamp(
 			screen.left() + 8.0,
@@ -2113,8 +2254,8 @@ impl ExtensionUi {
 					.corner_radius(10)
 					.inner_margin(egui::Margin::symmetric(12, 10))
 					.show(ui, |ui| {
-						ui.set_width(width - 24.0);
-						ui.set_height(height - 20.0);
+						ui.set_width(width - 26.0);
+						ui.set_height(height - 22.0);
 						ui.horizontal(|ui| {
 							ui.heading(crate::i18n::translate("extensions-ui-media-picker-title"));
 							ui.with_layout(
@@ -2152,6 +2293,7 @@ impl ExtensionUi {
 						});
 						ui.add(
 							egui::TextEdit::singleline(&mut picker.search)
+								.char_limit(128)
 								.hint_text(crate::i18n::translate(
 									"extensions-ui-media-picker-search",
 								))
@@ -2181,141 +2323,13 @@ impl ExtensionUi {
 								"extensions-ui-media-picker-no-matches",
 							));
 						} else {
-							let row_height = 116.0;
-							let rows = items.len().div_ceil(4);
-							egui::ScrollArea::vertical()
-								.max_height(height - 150.0)
-								.show_rows(ui, row_height, rows, |ui, range| {
-									for row in range {
-										ui.horizontal(|ui| {
-											for column in 0..4 {
-												let Some(item) = items.get(row * 4 + column) else {
-													continue;
-												};
-												ui.push_id(&item.id, |ui| {
-													ui.set_width(96.0);
-													let preview =
-														item.preview.as_deref().filter(|url| {
-															model::valid_discord_media_url(url)
-														});
-													let response = if let Some(url) = preview {
-														let media = model::EmbedMedia {
-															url: Some(url.into()),
-															..Default::default()
-														};
-														avatars
-															.show_media(
-																ui,
-																&media,
-																egui::vec2(88.0, 88.0),
-																state.demo,
-																crate::avatars::Surface::Inline,
-															)
-															.response
-													} else {
-														let (rect, response) = ui
-															.allocate_exact_size(
-																egui::vec2(88.0, 88.0),
-																egui::Sense::click(),
-															);
-														ui.painter().rect_filled(
-															rect,
-															6,
-															colors.base,
-														);
-														icons::paint(
-															ui.painter(),
-															match item.kind {
-																extensions::MediaPickerKind::Image => icons::Icon::FileImage,
-																extensions::MediaPickerKind::Video => icons::Icon::FileVideo,
-																extensions::MediaPickerKind::Audio => icons::Icon::FileAudio,
-																extensions::MediaPickerKind::File => icons::Icon::File,
-															},
-															rect.shrink(24.0),
-															colors.muted,
-														);
-														response
-													};
-													let pick = ui.interact(
-														response.rect,
-														response.id.with("media-pick"),
-														egui::Sense::click(),
-													);
-													if pick.clicked() {
-														insert = Some(item.value.clone());
-														close = true;
-													}
-													pick.context_menu(|ui| {
-														if ui
-															.button(crate::i18n::translate(
-																"extensions-ui-media-picker-send",
-															))
-															.clicked()
-														{
-															choice = Some((
-																picker.picker.send_action.clone(),
-																item.id.clone(),
-															));
-															close = true;
-															ui.close();
-														}
-														if ui
-															.button(crate::i18n::translate(
-																"extensions-ui-media-picker-copy",
-															))
-															.clicked()
-														{
-															choice = Some((
-																picker.picker.copy_action.clone(),
-																item.id.clone(),
-															));
-															close = true;
-															ui.close();
-														}
-														if let Some(action) =
-															&picker.picker.open_action
-															&& ui
-																.button(crate::i18n::translate(
-																	"extensions-ui-media-picker-open",
-																))
-																.clicked()
-														{
-															choice = Some((
-																action.clone(),
-																item.id.clone(),
-															));
-															close = true;
-															ui.close();
-														}
-														if let Some(action) =
-															&picker.picker.remove_action
-															&& ui
-																.button(crate::i18n::translate(
-																	"extensions-ui-media-picker-remove",
-																))
-																.clicked()
-														{
-															choice = Some((
-																action.clone(),
-																item.id.clone(),
-															));
-															close = true;
-															ui.close();
-														}
-													});
-													ui.add(
-														egui::Label::new(
-															egui::RichText::new(&item.label)
-																.small(),
-														)
-														.truncate(),
-													)
-													.on_hover_text(&item.subtitle);
-												});
-											}
-										});
-									}
-								});
+							match media_grid(ui, &items, &picker.picker, avatars, state.demo) {
+								Some(MediaChoice::Insert(value)) => insert = Some(value),
+								Some(MediaChoice::Action(action, id)) => {
+									choice = Some((action, id))
+								}
+								None => {}
+							}
 							if picker.picker.truncated {
 								ui.label(crate::i18n::translate(
 									"extensions-ui-media-picker-truncated",
@@ -3267,6 +3281,23 @@ impl ExtensionUi {
 		}
 	}
 
+	fn export_storage_button(&mut self, ui: &mut egui::Ui, id: &str) {
+		ui.add_space(12.0);
+		if ui
+			.add_enabled(
+				!self.busy,
+				egui::Button::new(crate::i18n::translate("extensions-ui-export-json")),
+			)
+			.clicked()
+		{
+			self.queue(
+				ui.ctx(),
+				ExtensionRequest::ExportStorage { id: id.to_owned() },
+			);
+		}
+		crate::dialog::hint(ui, "extensions-ui-export-json-hint");
+	}
+
 	fn details_modal(
 		&mut self,
 		ctx: &egui::Context,
@@ -3399,6 +3430,12 @@ impl ExtensionUi {
 								}
 
 								let capabilities = &entry.manifest.capabilities;
+								if entry.enabled
+									&& !entry.cleanup_pending
+									&& capabilities.contains(&Capability::Storage)
+								{
+									self.export_storage_button(ui, &id);
+								}
 								detail_section(
 									ui,
 									&colors,
@@ -3439,9 +3476,11 @@ impl ExtensionUi {
 												);
 												ui.add(
 													egui::Label::new(
-														egui::RichText::new(capability_label(
-															*capability,
-														))
+														egui::RichText::new(
+															crate::i18n::translate_if_key(
+																capability_label(*capability),
+															),
+														)
 														.size(13.0)
 														.color(colors.text),
 													)
@@ -4255,7 +4294,7 @@ impl ExtensionUi {
 								);
 							}
 							let mut granted = consent.grants.contains(capability);
-							if permission_row(ui, colors, capability_label(*capability), &mut granted) {
+							if permission_row(ui, colors, &crate::i18n::translate_if_key(capability_label(*capability)), &mut granted) {
 								if granted {
 									consent.grants.push(*capability);
 								} else {
@@ -4649,6 +4688,12 @@ impl ExtensionUi {
 					return;
 				}
 				render_elements(ui, &result.output.panel, &mut result.values, &mut action);
+				if manifest
+					.as_ref()
+					.is_some_and(|m| m.capabilities.contains(&Capability::Storage))
+				{
+					self.export_storage_button(ui, &result.id);
+				}
 				if settings.is_some() && groupable {
 					self.placement_section(ui, &colors, &result.id);
 				}
@@ -4756,7 +4801,9 @@ fn request_bytes(request: &ExtensionRequest) -> usize {
 			ExtensionRequest::Enable {
 				id, sha256, grants, ..
 			} => id.len() + sha256.len() + grants.len() * std::mem::size_of::<Capability>(),
-			ExtensionRequest::Disable { id } | ExtensionRequest::Preview { id } => id.len(),
+			ExtensionRequest::ExportStorage { id }
+			| ExtensionRequest::Disable { id }
+			| ExtensionRequest::Preview { id } => id.len(),
 			ExtensionRequest::Invoke {
 				id,
 				invocation,
@@ -4764,6 +4811,7 @@ fn request_bytes(request: &ExtensionRequest) -> usize {
 			} => {
 				id.len()
 					+ invocation.action.len()
+					+ invocation.selected_media_bytes()
 					+ invocation.app.as_ref().map_or(0, |app| {
 						std::mem::size_of::<extensions::AppSnapshot>()
 							+ app.bytes().unwrap_or(4 * extensions::MAX_IO_BYTES)
@@ -5619,15 +5667,9 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::MessageDetails => {
 			"Read loaded message replies, mentions, attachment metadata and reactions"
 		}
-		Capability::AttachmentUrls => {
-			"Read loaded attachment and embed media links, including signed CDN URLs, without bytes"
-		}
-		Capability::MediaPicker => {
-			"Show a native saved-media thumbnail picker from a composer action"
-		}
-		Capability::AttachmentActions => {
-			"Add a star button to attachments and embed media, and show which media I saved"
-		}
+		Capability::AttachmentUrls => "extensions-ui-access-media-urls",
+		Capability::MediaPicker => "extensions-ui-access-media-picker",
+		Capability::AttachmentActions => "extensions-ui-access-media-stars",
 		Capability::Relationships => "Read my loaded friends, requests, blocked and ignored users",
 		Capability::Timeline => "Read loaded messages in the active conversation",
 		Capability::Members => "Read loaded members of the active conversation",
@@ -5791,6 +5833,20 @@ pub(crate) fn render_elements(
 		}
 	}
 }
+pub(crate) fn insert_media_link(state: &mut State, text: &str) -> bool {
+	let context = ExtensionContext::capture(state, true);
+	let mut draft = context.draft.clone().unwrap_or_default();
+	if draft
+		.chars()
+		.next_back()
+		.is_some_and(|c| !c.is_whitespace())
+	{
+		draft.push(' ');
+	}
+	draft.push_str(text);
+	apply_proposal(state, &context, &draft)
+}
+
 fn apply_proposal(state: &mut State, context: &ExtensionContext, replacement: &str) -> bool {
 	let Some(channel) = state.selected else {
 		return false;
@@ -5856,6 +5912,13 @@ mod tests {
 		let invocation = Invocation {
 			app: Some(Box::new(extensions::AppSnapshot::default())),
 			storage: Some("private local state".into()),
+			selected_embed_ref: Some(Box::new(extensions::SelectedEmbedRef {
+				channel_id: "10".into(),
+				message_id: "20".into(),
+				embed_index: 0,
+				slot: extensions::EmbedMediaSlot::Image,
+				url: Some("https://cdn.discordapp.com/attachments/10/20/file.png?ex=1".into()),
+			})),
 			..Default::default()
 		};
 		state.voice.active.as_mut().unwrap().request += 1;
@@ -5870,6 +5933,11 @@ mod tests {
 		let result = shop.result.as_ref().unwrap();
 		assert!(result.invocation.app.is_none());
 		assert!(result.invocation.storage.is_none());
+		assert!(
+			result_invocation(result, "open".into())
+				.selected_embed_ref
+				.is_none()
+		);
 		assert_eq!(result.context.voice_request, context.voice_request);
 		assert_ne!(
 			result.context.voice_request,
@@ -7455,5 +7523,15 @@ mod tests {
 		));
 		assert!(apply_proposal(&mut state, &context, "changed"));
 		assert_eq!(state.drafts[&Id(1)], "changed");
+		let link = "https://example.org/song.mp3";
+		state.drafts.insert(
+			Id(2),
+			"a".repeat(MAX_DRAFT_BYTES - "changed".len() - link.len()),
+		);
+		assert!(!insert_media_link(&mut state, link));
+		assert_eq!(state.drafts[&Id(1)], "changed");
+		state.drafts.remove(&Id(2));
+		assert!(insert_media_link(&mut state, link));
+		assert_eq!(state.drafts[&Id(1)], format!("changed {link}"));
 	}
 }

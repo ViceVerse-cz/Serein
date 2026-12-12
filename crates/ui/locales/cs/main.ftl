@@ -5537,3 +5537,11 @@ extensions-ui-media-picker-truncated = Zobrazuje se pouze prvních 200 uložený
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Kliknutím přidáte do zprávy. Klikněte pravým tlačítkem pro další možnosti.
 extensions-ui-media-picker-draft-full = Koncept je plný. Odkaz nebyl přidán.
+
+extensions-ui-export-json = Exportovat JSON
+extensions-ui-export-json-hint = Soubor může obsahovat soukromé odkazy a ID. Uchovejte ho v bezpečí.
+extensions-ui-export-json-done = Data doplňku byla exportována.
+extensions-ui-export-json-error = Soubor JSON nelze uložit. Zkontrolujte cíl a platnost dat JSON doplňku.
+extensions-ui-access-media-urls = Číst odkazy na přílohy a vložená média včetně podepsaných adres Discordu
+extensions-ui-access-media-picker = Zobrazit výběr médií, který po kliknutí přidá odkaz do konceptu
+extensions-ui-access-media-stars = Přidat hvězdičky k přílohám a vloženým médiím a číst údaje o vybraných položkách

@@ -12,13 +12,18 @@
 use serde::{Deserialize, Serialize};
 use serein_extension_sdk::{
 	AppAction, AppInvocation, AppOutput, AttachmentMark, AttachmentSnapshot, Element, EmbedMark,
-	EmbedMediaSlot, HostEffect, Invocation, MAX_IO_BYTES, MediaPicker, MediaPickerItem,
-	MediaPickerKind, MessageActionInvocation, MessageDetailSnapshot, Output, SelectedMessageRef,
-	serde_json,
+	EmbedMediaSlot, HostEffect, Invocation, MediaPicker, MediaPickerItem, MediaPickerKind,
+	MessageActionInvocation, MessageDetailSnapshot, Output, SelectedMessageRef, serde_json,
 };
-use std::collections::BTreeSet;
+use std::{
+	collections::BTreeSet,
+	hash::{DefaultHasher, Hash, Hasher},
+};
 
-/// The host's invocation budget is 256 KiB; keep the saved store well below it.
+// Preserve the earlier preview's read limits. Growing stores also have to
+// leave room for decoding, rendering and rewriting under the host fuel cap.
+const MAX_WRITE_BYTES: usize = 10 * 1024;
+const MAX_WRITE_ITEMS: usize = 40;
 const MAX_STORAGE_BYTES: usize = 128 * 1024;
 const MAX_FAVORITES: usize = 100;
 const MAX_ATTACHMENTS: usize = 10;
@@ -28,13 +33,13 @@ const MAX_LINKS: usize = 10;
 const MAX_OPTION_BYTES: usize = 128;
 const MAX_PANEL_ITEMS: usize = 32;
 const MAX_PICKER_ITEMS: usize = 200;
-const MAX_MARKS: usize = 1_000;
+
 const MAX_SEND_CHARS: usize = 2_000;
 const CORRUPT: &str = "Saved favorites are invalid or too large. Nothing was changed; the original store was preserved.";
-const STORAGE_LIMIT: &str = "The favorite store is full. Remove a favorite before saving another.";
+const STORAGE_LIMIT: &str = "Favorites are full (40 items or 10 KiB). Remove an item to make room.";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 struct Saved {
 	favorites: Vec<Favorite>,
 }
@@ -101,10 +106,10 @@ fn valid_label(value: &str, max: usize) -> bool {
 
 fn valid_url(value: &str) -> bool {
 	if value.len() > 2048
-		|| value.chars().any(|character| {
-			character.is_control() || character.is_whitespace() || character == '\\'
-		})
-		|| value.contains("..")
+		|| value
+			.bytes()
+			.any(|b| b <= b' ' || matches!(b, b'\\' | b'<' | b'>' | b'"' | 127))
+		|| (!value.is_ascii() && value.chars().any(|c| c.is_whitespace() || c.is_control()))
 	{
 		return false;
 	}
@@ -112,7 +117,14 @@ fn valid_url(value: &str) -> bool {
 		return false;
 	};
 	let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-	!authority.is_empty() && !authority.contains('@')
+	let host = authority.strip_suffix(":443").unwrap_or(authority);
+	!host.is_empty()
+		&& host.split('.').all(|label| {
+			!label.is_empty()
+				&& label
+					.bytes()
+					.all(|b| b.is_ascii_alphanumeric() || b == b'-')
+		})
 }
 
 fn clean_label(value: &str, max: usize) -> String {
@@ -135,6 +147,13 @@ fn truncate_utf8(value: &str, max: usize) -> &str {
 }
 
 impl Saved {
+	fn count(&self) -> usize {
+		self.favorites
+			.iter()
+			.map(|f| f.attachments.len() + f.embeds.len() + f.links.len())
+			.sum()
+	}
+
 	fn validate(&self) -> bool {
 		if self.favorites.len() > MAX_FAVORITES {
 			return false;
@@ -272,7 +291,7 @@ fn toggle_embed(input: MessageActionInvocation) -> AppOutput {
 			.filter(|url| valid_url(url))
 			.map(str::to_owned),
 	};
-	let previous = saved.clone();
+
 	if let Some(favorite_index) = saved.favorites.iter().position(|favorite| {
 		favorite.channel_id == reference.channel_id && favorite.message_id == reference.message_id
 	}) {
@@ -285,13 +304,13 @@ fn toggle_embed(input: MessageActionInvocation) -> AppOutput {
 			if saved.favorites[favorite_index].is_empty() {
 				saved.favorites.remove(favorite_index);
 			}
-			return save_media(&previous, saved);
+			return save(saved, "", "");
 		}
 		if saved.favorites[favorite_index].embeds.len() >= MAX_EMBEDS {
 			return app(panel(&saved, STORAGE_LIMIT, ""));
 		}
 		saved.favorites[favorite_index].embeds.insert(0, stored);
-		return save_media(&previous, saved);
+		return add(saved, "", "");
 	}
 	if saved.favorites.len() >= MAX_FAVORITES {
 		return app(panel(&saved, STORAGE_LIMIT, ""));
@@ -307,7 +326,7 @@ fn toggle_embed(input: MessageActionInvocation) -> AppOutput {
 			attachments_truncated: false,
 		},
 	);
-	save_media(&previous, saved)
+	add(saved, "", "")
 }
 
 fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
@@ -327,7 +346,7 @@ fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
 			"The attachment has no public ID. Scroll the message into view and try again.",
 		));
 	}
-	let previous = saved.clone();
+
 	if let Some(favorite_index) = saved.favorites.iter().position(|favorite| {
 		favorite.channel_id == reference.channel_id && favorite.message_id == reference.message_id
 	}) && let Some(attachment_index) = saved.favorites[favorite_index]
@@ -341,10 +360,7 @@ fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
 		if saved.favorites[favorite_index].is_empty() {
 			saved.favorites.remove(favorite_index);
 		}
-		return save_media(&previous, saved);
-	}
-	if saved.favorites.len() >= MAX_FAVORITES {
-		return app(panel(&saved, STORAGE_LIMIT, ""));
+		return save(saved, "", "");
 	}
 	if let Some(favorite_index) = saved.favorites.iter().position(|favorite| {
 		favorite.channel_id == reference.channel_id && favorite.message_id == reference.message_id
@@ -356,6 +372,9 @@ fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
 			.attachments
 			.insert(0, attachment);
 	} else {
+		if saved.favorites.len() >= MAX_FAVORITES {
+			return app(error(STORAGE_LIMIT));
+		}
 		saved.favorites.insert(
 			0,
 			Favorite {
@@ -368,7 +387,7 @@ fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
 			},
 		);
 	}
-	save_media(&previous, saved)
+	add(saved, "", "")
 }
 
 fn stored_attachment(snapshot: &AttachmentSnapshot) -> Attachment {
@@ -394,42 +413,6 @@ fn stored_attachment(snapshot: &AttachmentSnapshot) -> Attachment {
 	}
 }
 
-fn save_media(previous: &Saved, next: Saved) -> AppOutput {
-	if !next.validate() {
-		return app(panel(previous, STORAGE_LIMIT, ""));
-	}
-	let encoded = match serde_json::to_string(&next) {
-		Ok(encoded) => encoded,
-		Err(_) => {
-			return app(panel(
-				previous,
-				"Could not encode favorites. Nothing was saved.",
-				"",
-			));
-		}
-	};
-	if encoded.len() > MAX_STORAGE_BYTES {
-		return app(panel(previous, STORAGE_LIMIT, ""));
-	}
-	let (attachments, embeds) = marks(&next);
-	let output = Output {
-		storage: Some(encoded),
-		attachment_marks: Some(attachments),
-		embed_marks: Some(embeds),
-		..Default::default()
-	};
-	let result = app(output);
-	if serde_json::to_vec(&result).is_ok_and(|bytes| bytes.len() <= MAX_IO_BYTES) {
-		result
-	} else {
-		app(panel(
-			previous,
-			"The saved response is too large. Nothing was saved.",
-			"",
-		))
-	}
-}
-
 fn marks(saved: &Saved) -> (Vec<AttachmentMark>, Vec<EmbedMark>) {
 	let mut attachments = Vec::new();
 	let mut embeds = Vec::new();
@@ -451,12 +434,7 @@ fn marks(saved: &Saved) -> (Vec<AttachmentMark>, Vec<EmbedMark>) {
 				slot: embed.slot,
 			});
 		}
-		if attachments.len() + embeds.len() >= MAX_MARKS {
-			break;
-		}
 	}
-	attachments.truncate(MAX_MARKS);
-	embeds.truncate(MAX_MARKS);
 	(attachments, embeds)
 }
 
@@ -514,20 +492,15 @@ fn toggle(input: MessageActionInvocation) -> AppOutput {
 			"This host did not provide the message identity. Nothing was saved.",
 		));
 	};
-	let previous = saved.clone();
+
 	if let Some(position) = saved.favorites.iter().position(|favorite| {
 		favorite.channel_id == reference.channel_id && favorite.message_id == reference.message_id
 	}) {
 		saved.favorites.remove(position);
-		return save(
-			&previous,
-			saved,
-			"Removed this message's media from favorites.",
-			"",
-		);
+		return save(saved, "Removed this message's media from favorites.", "");
 	}
 	let message = message_details(&input, reference);
-	let mut attachments = message.map(attachments_from).unwrap_or_default();
+	let attachments = message.map(attachments_from).unwrap_or_default();
 	let attachment_urls: BTreeSet<&str> = attachments
 		.iter()
 		.filter_map(|attachment| attachment.url.as_deref())
@@ -548,9 +521,6 @@ fn toggle(input: MessageActionInvocation) -> AppOutput {
 	let attachments_truncated = message.is_some_and(|message| {
 		message.attachments_truncated || message.attachments.len() > MAX_ATTACHMENTS
 	});
-	if attachments.len() > MAX_ATTACHMENTS {
-		attachments.truncate(MAX_ATTACHMENTS);
-	}
 	let count = attachments.len() + links.len();
 	saved.favorites.insert(
 		0,
@@ -567,7 +537,7 @@ fn toggle(input: MessageActionInvocation) -> AppOutput {
 		"Saved {count} media item{}. Open saved media from the message menu or plugin settings.",
 		if count == 1 { "" } else { "s" }
 	);
-	save(&previous, saved, &notice, "")
+	add(saved, &notice, "")
 }
 
 fn attachments_from(message: &MessageDetailSnapshot) -> Vec<Attachment> {
@@ -575,28 +545,7 @@ fn attachments_from(message: &MessageDetailSnapshot) -> Vec<Attachment> {
 		.attachments
 		.iter()
 		.take(MAX_ATTACHMENTS)
-		.map(|attachment| {
-			let filename = clean_label(&attachment.filename, 256);
-			Attachment {
-				id: attachment.id.clone(),
-				filename: if filename.trim().is_empty() {
-					"Attachment".into()
-				} else {
-					filename
-				},
-				size: attachment.size,
-				content_type: attachment
-					.content_type
-					.as_deref()
-					.map(|value| clean_label(value, 128))
-					.filter(|value| !value.trim().is_empty()),
-				url: attachment
-					.url
-					.as_deref()
-					.filter(|url| valid_url(url))
-					.map(str::to_owned),
-			}
-		})
+		.map(stored_attachment)
 		.collect()
 }
 
@@ -642,40 +591,37 @@ fn media_links(text: &str) -> Vec<Link> {
 	links
 }
 
-fn media_link(url: &str) -> bool {
-	let lower = url.to_ascii_lowercase();
-	let path = lower.split('?').next().unwrap_or(&lower);
-	if [
-		".gif", ".png", ".jpg", ".jpeg", ".webp", ".avif", ".mp4", ".webm", ".mov", ".mp3", ".wav",
-		".ogg", ".opus", ".m4a", ".aac", ".flac",
-	]
-	.iter()
-	.any(|extension| path.ends_with(extension))
-	{
-		return true;
-	}
-	let host = lower
-		.split_once("://")
-		.map_or(lower.as_str(), |(_, rest)| rest)
+fn host_matches(url: &str, domains: &[&str]) -> bool {
+	let host = url
+		.trim_start_matches("https://")
 		.split(['/', '?', '#'])
 		.next()
-		.unwrap_or_default();
-	[
-		"tenor.com",
-		"giphy.com",
-		"klipy.com",
-		"cdn.discordapp.com",
-		"media.discordapp.net",
-		"images-ext-1.discordapp.net",
-		"images-ext-2.discordapp.net",
-	]
-	.iter()
-	.any(|known| {
+		.unwrap_or_default()
+		.trim_end_matches(":443")
+		.to_ascii_lowercase();
+	domains.iter().any(|known| {
 		host == *known
 			|| host
 				.strip_suffix(known)
 				.is_some_and(|prefix| prefix.ends_with('.'))
 	})
+}
+
+fn provider(url: &str) -> bool {
+	host_matches(url, &["tenor.com", "giphy.com", "klipy.com"])
+}
+
+fn media_link(url: &str) -> bool {
+	link_kind(url) != MediaPickerKind::File
+		|| host_matches(
+			url,
+			&[
+				"cdn.discordapp.com",
+				"media.discordapp.net",
+				"images-ext-1.discordapp.net",
+				"images-ext-2.discordapp.net",
+			],
+		)
 }
 
 fn link_label(url: &str) -> String {
@@ -786,7 +732,7 @@ fn panel_action(action: &str, input: &AppInvocation) -> AppOutput {
 			};
 			let favorite_index = selected.favorite_index;
 			let media_index = selected.media_index;
-			let previous = saved.clone();
+
 			match selected.kind {
 				SelectedKind::Attachment => {
 					saved.favorites[favorite_index]
@@ -803,7 +749,7 @@ fn panel_action(action: &str, input: &AppInvocation) -> AppOutput {
 			if saved.favorites[favorite_index].is_empty() {
 				saved.favorites.remove(favorite_index);
 			}
-			save(&previous, saved, "Removed the selected media item.", filter)
+			save(saved, "Removed the selected media item.", filter)
 		}
 		_ => AppOutput::default(),
 	}
@@ -815,101 +761,16 @@ struct Selected<'a> {
 	kind: SelectedKind,
 	favorite: &'a Favorite,
 	url: Option<&'a str>,
+	label: String,
+	content_type: Option<&'a str>,
+	size: Option<u64>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum SelectedKind {
 	Attachment,
 	Embed,
 	Link,
-}
-
-fn selected<'a>(saved: &'a Saved, input: &Invocation) -> Option<Selected<'a>> {
-	let filter = input.value("filter-text").unwrap_or_default();
-	let target = selection_index(input.value("media")?)?;
-	let mut index = 0;
-	for (favorite_index, favorite) in saved.favorites.iter().enumerate() {
-		for (media_index, attachment) in favorite.attachments.iter().enumerate() {
-			if !media_matches(
-				filter,
-				&attachment.filename,
-				attachment.content_type.as_deref(),
-				attachment.url.as_deref(),
-				&favorite.message_id,
-			) {
-				continue;
-			}
-			if index == target {
-				return Some(Selected {
-					favorite_index,
-					media_index,
-					kind: SelectedKind::Attachment,
-					favorite,
-					url: attachment.url.as_deref(),
-				});
-			}
-			index += 1;
-			if index >= MAX_PICKER_ITEMS {
-				return None;
-			}
-		}
-		for (media_index, embed) in favorite.embeds.iter().enumerate() {
-			let label = embed_label(embed);
-			if !media_matches(
-				filter,
-				&label,
-				None,
-				embed.url.as_deref(),
-				&favorite.message_id,
-			) {
-				continue;
-			}
-			if index == target {
-				return Some(Selected {
-					favorite_index,
-					media_index,
-					kind: SelectedKind::Embed,
-					favorite,
-					url: embed.url.as_deref(),
-				});
-			}
-			index += 1;
-			if index >= MAX_PICKER_ITEMS {
-				return None;
-			}
-		}
-		for (media_index, link) in favorite.links.iter().enumerate() {
-			if !media_matches(
-				filter,
-				&link.label,
-				None,
-				Some(&link.url),
-				&favorite.message_id,
-			) {
-				continue;
-			}
-			if index == target {
-				return Some(Selected {
-					favorite_index,
-					media_index,
-					kind: SelectedKind::Link,
-					favorite,
-					url: Some(&link.url),
-				});
-			}
-			index += 1;
-			if index >= MAX_PICKER_ITEMS {
-				return None;
-			}
-		}
-	}
-	None
-}
-
-/// Options start with their one-based position, so the prefix survives truncation.
-fn selection_index(value: &str) -> Option<usize> {
-	let (prefix, _) = value.split_once('.')?;
-	prefix.trim().parse::<usize>().ok()?.checked_sub(1)
 }
 
 fn current_channel(input: &AppInvocation) -> Option<String> {
@@ -923,38 +784,36 @@ fn current_channel(input: &AppInvocation) -> Option<String> {
 		.map(|channel| channel.id.clone())
 }
 
-fn save(previous: &Saved, next: Saved, notice: &str, filter: &str) -> AppOutput {
-	if !next.validate() {
-		return app(panel(previous, STORAGE_LIMIT, filter));
+// The SDK already bounds serialized responses. Encode the store once and
+// avoid serializing the entire result twice inside the Wasm instruction budget.
+fn add(next: Saved, notice: &str, filter: &str) -> AppOutput {
+	if next.count() > MAX_WRITE_ITEMS {
+		return app(error(STORAGE_LIMIT));
 	}
-	let encoded = match serde_json::to_string(&next) {
-		Ok(encoded) => encoded,
-		Err(_) => {
-			return app(panel(
-				previous,
-				"Could not encode favorites. Nothing was saved.",
-				filter,
-			));
-		}
+	persist(next, notice, filter, MAX_WRITE_BYTES)
+}
+
+fn save(next: Saved, notice: &str, filter: &str) -> AppOutput {
+	persist(next, notice, filter, MAX_STORAGE_BYTES)
+}
+
+fn persist(next: Saved, notice: &str, filter: &str, limit: usize) -> AppOutput {
+	let Ok(encoded) = serde_json::to_string(&next) else {
+		return app(error(CORRUPT));
 	};
-	if encoded.len() > MAX_STORAGE_BYTES {
-		return app(panel(previous, STORAGE_LIMIT, filter));
+	if encoded.len() > limit {
+		return app(error(STORAGE_LIMIT));
 	}
-	let mut output = panel(&next, notice, filter);
-	output.storage = Some(encoded);
 	let (attachments, embeds) = marks(&next);
+	let mut output = if notice.is_empty() {
+		Output::default()
+	} else {
+		panel(&next, notice, filter)
+	};
+	output.storage = Some(encoded);
 	output.attachment_marks = Some(attachments);
 	output.embed_marks = Some(embeds);
-	let result = app(output);
-	if serde_json::to_vec(&result).is_ok_and(|bytes| bytes.len() <= MAX_IO_BYTES) {
-		result
-	} else {
-		app(panel(
-			previous,
-			"The saved response is too large. Nothing was saved.",
-			filter,
-		))
-	}
+	app(output)
 }
 
 fn panel(saved: &Saved, notice: &str, filter: &str) -> Output {
@@ -963,7 +822,7 @@ fn panel(saved: &Saved, notice: &str, filter: &str) -> Output {
 			text: "Media Favorites".into(),
 		},
 		Element::Text {
-			text: "Saves attachment links, embed media links and media links from message text in Serein's persistent plugin store. The store survives restarts and is cleared when the plugin is disabled or the account logs out. Media bytes are never read. Attachment and embed links may be signed and can expire.".into(),
+			text: "Links can expire. Export a private JSON backup before disabling the plugin or signing out. Both clear your favorites.".into(),
 		},
 	];
 	if !notice.is_empty() {
@@ -971,11 +830,7 @@ fn panel(saved: &Saved, notice: &str, filter: &str) -> Output {
 			text: notice.into(),
 		});
 	}
-	let total: usize = saved
-		.favorites
-		.iter()
-		.map(|favorite| favorite.attachments.len() + favorite.embeds.len() + favorite.links.len())
-		.sum();
+	let total = saved.count();
 	if total == 0 {
 		elements.push(Element::Text {
 			text: "No saved media yet. Click a media star on an attachment or embed, or right-click a message and choose Favorite message media.".into(),
@@ -1026,22 +881,18 @@ fn panel(saved: &Saved, notice: &str, filter: &str) -> Output {
 			.any(|favorite| favorite.attachments_truncated)
 		{
 			elements.push(Element::Text {
-				text: "Some messages had more than 10 attachments; only the first 10 were saved."
+				text: "Some attachments were unavailable or exceeded the message limit. Star them individually."
 					.into(),
 			});
 		}
 		if total > MAX_PANEL_ITEMS {
 			elements.push(Element::Text {
 				text: format!(
-					"Only the newest {MAX_PANEL_ITEMS} items are listed. Remove one to reach older entries."
+					"Showing up to {MAX_PANEL_ITEMS} matches. Filter by name, type or message ID to find older items."
 				),
 			});
 		}
 	}
-	elements.push(Element::Separator);
-	elements.push(Element::Text {
-		text: "Only attachment links, embed media links and media links in message text are saved. Media bytes and the native GIF picker are not available to extensions.".into(),
-	});
 	Output {
 		panel: elements,
 		..Default::default()
@@ -1049,77 +900,20 @@ fn panel(saved: &Saved, notice: &str, filter: &str) -> Output {
 }
 
 fn media_options(saved: &Saved, filter: &str) -> Vec<String> {
-	let mut options = Vec::new();
-	for favorite in &saved.favorites {
-		for attachment in &favorite.attachments {
-			if !media_matches(
-				filter,
-				&attachment.filename,
-				attachment.content_type.as_deref(),
-				attachment.url.as_deref(),
-				&favorite.message_id,
-			) {
-				continue;
-			}
-			if options.len() == MAX_PANEL_ITEMS {
-				return options;
-			}
-			options.push(media_option(
-				options.len(),
-				&attachment.filename,
-				attachment.content_type.as_deref(),
-				Some(attachment.size),
-				attachment.url.as_deref(),
-				&favorite.message_id,
-			));
-		}
-		for embed in &favorite.embeds {
-			let label = embed_label(embed);
-			if !media_matches(
-				filter,
-				&label,
-				None,
-				embed.url.as_deref(),
-				&favorite.message_id,
-			) {
-				continue;
-			}
-			if options.len() == MAX_PANEL_ITEMS {
-				return options;
-			}
-			options.push(media_option(
-				options.len(),
-				&label,
-				None,
-				None,
-				embed.url.as_deref(),
-				&favorite.message_id,
-			));
-		}
-		for link in &favorite.links {
-			if !media_matches(
-				filter,
-				&link.label,
-				None,
-				Some(&link.url),
-				&favorite.message_id,
-			) {
-				continue;
-			}
-			if options.len() == MAX_PANEL_ITEMS {
-				return options;
-			}
-			options.push(media_option(
-				options.len(),
-				&link.label,
-				None,
-				None,
-				Some(&link.url),
-				&favorite.message_id,
-			));
-		}
-	}
-	options
+	let filter = filter.trim().to_lowercase();
+	media(saved)
+		.filter(|item| {
+			media_matches(
+				&filter,
+				&item.label,
+				item.content_type,
+				item.url,
+				&item.favorite.message_id,
+			)
+		})
+		.take(MAX_PANEL_ITEMS)
+		.map(|item| item.option())
+		.collect()
 }
 
 fn media_matches(
@@ -1129,7 +923,6 @@ fn media_matches(
 	url: Option<&str>,
 	message_id: &str,
 ) -> bool {
-	let filter = filter.trim().to_lowercase();
 	if filter.is_empty() {
 		return true;
 	}
@@ -1139,134 +932,149 @@ fn media_matches(
 		url.unwrap_or("")
 	)
 	.to_lowercase()
-	.contains(&filter)
+	.contains(filter)
 }
 
-/// Picker IDs encode the item kind and its favorite/media indices directly, so
-/// resolving one cannot drift from `picker_items` enumeration when URL-less
-/// items are skipped. Panel options keep their positional scheme instead.
-fn picker_id(kind: char, favorite_index: usize, media_index: usize) -> String {
-	format!("picker:{kind}:{favorite_index}:{media_index}")
+// A pending action can outlive a filter edit or a second star click. The
+// select control only returns its displayed text, so keep the identity suffix
+// outside the truncated label. Reject stale or ambiguous targets.
+impl Selected<'_> {
+	fn id(&self) -> String {
+		let mut hash = DefaultHasher::new();
+		self.favorite.channel_id.hash(&mut hash);
+		self.favorite.message_id.hash(&mut hash);
+		self.kind.hash(&mut hash);
+		self.url.hash(&mut hash);
+		match self.kind {
+			SelectedKind::Attachment => {
+				let attachment = &self.favorite.attachments[self.media_index];
+				attachment.id.hash(&mut hash);
+				attachment.filename.hash(&mut hash);
+			}
+			SelectedKind::Embed => {
+				let embed = &self.favorite.embeds[self.media_index];
+				embed.embed_index.hash(&mut hash);
+				embed.slot.as_str().hash(&mut hash);
+			}
+			SelectedKind::Link => {}
+		}
+		format!("{:016x}", hash.finish())
+	}
+
+	fn option(&self) -> String {
+		let mut label = self.label.clone();
+		if let Some(size) = self.size {
+			label.push_str(&format!(" · {}", human_size(size)));
+		}
+		if self.url.is_none() {
+			label.push_str(" · no link");
+		}
+		let suffix = format!(" · #{}", &self.id()[..10]);
+		format!(
+			"{}{suffix}",
+			truncate_utf8(&label, MAX_OPTION_BYTES - suffix.len())
+		)
+	}
+}
+
+fn media(saved: &Saved) -> impl Iterator<Item = Selected<'_>> {
+	saved
+		.favorites
+		.iter()
+		.enumerate()
+		.flat_map(|(favorite_index, favorite)| {
+			let attachments =
+				favorite
+					.attachments
+					.iter()
+					.enumerate()
+					.map(move |(media_index, a)| Selected {
+						favorite_index,
+						media_index,
+						kind: SelectedKind::Attachment,
+						favorite,
+						url: a.url.as_deref(),
+						label: a.filename.clone(),
+						content_type: a.content_type.as_deref(),
+						size: Some(a.size),
+					});
+			let embeds = favorite
+				.embeds
+				.iter()
+				.enumerate()
+				.map(move |(media_index, e)| Selected {
+					favorite_index,
+					media_index,
+					kind: SelectedKind::Embed,
+					favorite,
+					url: e.url.as_deref(),
+					label: embed_label(e),
+					content_type: None,
+					size: None,
+				});
+			let links = favorite
+				.links
+				.iter()
+				.enumerate()
+				.map(move |(media_index, l)| Selected {
+					favorite_index,
+					media_index,
+					kind: SelectedKind::Link,
+					favorite,
+					url: Some(&l.url),
+					label: l.label.clone(),
+					content_type: None,
+					size: None,
+				});
+			attachments.chain(embeds).chain(links)
+		})
 }
 
 fn picker_items(saved: &Saved) -> Vec<MediaPickerItem> {
-	let mut items = Vec::new();
-	for (favorite_index, favorite) in saved.favorites.iter().enumerate() {
-		for (media_index, attachment) in favorite.attachments.iter().enumerate() {
-			if items.len() == MAX_PICKER_ITEMS {
-				return items;
-			}
-			let Some(url) = attachment.url.as_deref() else {
-				continue;
+	media(saved)
+		.filter_map(|item| {
+			let url = item.url?;
+			let kind = match item.kind {
+				SelectedKind::Attachment => attachment_kind(&item.label, item.content_type),
+				SelectedKind::Embed => embed_kind(item.favorite.embeds[item.media_index].slot),
+				SelectedKind::Link => link_kind(url),
 			};
-			let kind = attachment_kind(&attachment.filename, attachment.content_type.as_deref());
-			let label = clean_label(&attachment.filename, MAX_OPTION_BYTES);
-			items.push(MediaPickerItem {
-				id: picker_id('a', favorite_index, media_index),
+			let label = truncate_utf8(&item.label, MAX_OPTION_BYTES);
+			Some(MediaPickerItem {
+				id: item.id(),
 				value: url.to_owned(),
 				label: if label.trim().is_empty() {
 					"Attachment".into()
 				} else {
-					label
+					label.to_owned()
 				},
-				subtitle: picker_subtitle(
-					attachment.content_type.as_deref(),
-					Some(attachment.size),
-					&favorite.message_id,
-				),
+				subtitle: picker_subtitle(item.content_type, item.size, &item.favorite.message_id),
 				kind,
 				preview: (kind == MediaPickerKind::Image).then(|| url.to_owned()),
-			});
-		}
-		for (media_index, embed) in favorite.embeds.iter().enumerate() {
-			if items.len() == MAX_PICKER_ITEMS {
-				return items;
-			}
-			let Some(url) = embed.url.as_deref() else {
-				continue;
-			};
-			let kind = embed_kind(embed.slot);
-			let label = embed_label(embed);
-			items.push(MediaPickerItem {
-				id: picker_id('e', favorite_index, media_index),
-				value: url.to_owned(),
-				label,
-				subtitle: picker_subtitle(None, None, &favorite.message_id),
-				kind,
-				preview: (kind == MediaPickerKind::Image).then(|| url.to_owned()),
-			});
-		}
-		for (media_index, link) in favorite.links.iter().enumerate() {
-			if items.len() == MAX_PICKER_ITEMS {
-				return items;
-			}
-			let kind = link_kind(&link.url);
-			items.push(MediaPickerItem {
-				id: picker_id('l', favorite_index, media_index),
-				value: link.url.clone(),
-				label: link.label.clone(),
-				subtitle: picker_subtitle(None, None, &favorite.message_id),
-				kind,
-				preview: (kind == MediaPickerKind::Image).then(|| link.url.clone()),
-			});
-		}
-	}
-	items
+			})
+		})
+		.take(MAX_PICKER_ITEMS)
+		.collect()
 }
 
-/// Resolves a picker-originated `values["media"]` by direct index lookup,
-/// mirroring exactly the URL-bearing set `picker_items` emits. Panel values
-/// (positional, filter-aware) go through `selected` instead; the `picker:`
-/// prefix cannot collide with a panel option, which starts with its position.
 fn resolve_selected<'a>(saved: &'a Saved, input: &Invocation) -> Option<Selected<'a>> {
-	match input.value("media") {
-		Some(value) if value.starts_with("picker:") => picker_selected(saved, value),
-		_ => selected(saved, input),
-	}
-}
-
-fn picker_selected<'a>(saved: &'a Saved, value: &str) -> Option<Selected<'a>> {
-	let mut parts = value.strip_prefix("picker:")?.split(':');
-	let kind = parts.next()?;
-	let favorite_index: usize = parts.next()?.parse().ok()?;
-	let media_index: usize = parts.next()?.parse().ok()?;
-	if parts.next().is_some() {
-		return None;
-	}
-	let favorite = saved.favorites.get(favorite_index)?;
-	match kind {
-		"a" => {
-			let attachment = favorite.attachments.get(media_index)?;
-			Some(Selected {
-				favorite_index,
-				media_index,
-				kind: SelectedKind::Attachment,
-				favorite,
-				url: Some(attachment.url.as_deref()?),
-			})
+	let value = input.value("media")?;
+	let panel_id = value.rsplit_once(" · #").map(|(_, id)| id);
+	let mut matches = media(saved).filter(|item| {
+		if let Some(id) = panel_id {
+			item.id().starts_with(id)
+		} else {
+			item.id() == value
 		}
-		"e" => {
-			let embed = favorite.embeds.get(media_index)?;
-			Some(Selected {
-				favorite_index,
-				media_index,
-				kind: SelectedKind::Embed,
-				favorite,
-				url: Some(embed.url.as_deref()?),
-			})
-		}
-		"l" => {
-			let link = favorite.links.get(media_index)?;
-			Some(Selected {
-				favorite_index,
-				media_index,
-				kind: SelectedKind::Link,
-				favorite,
-				url: Some(&link.url),
-			})
-		}
-		_ => None,
-	}
+	});
+	let item = matches.next()?;
+	(matches.next().is_none()
+		&& if panel_id.is_none() {
+			item.url.is_some()
+		} else {
+			item.option() == value
+		})
+	.then_some(item)
 }
 
 fn embed_label(embed: &SavedEmbed) -> String {
@@ -1332,44 +1140,13 @@ fn attachment_kind(filename: &str, content_type: Option<&str>) -> MediaPickerKin
 }
 
 fn link_kind(url: &str) -> MediaPickerKind {
-	let lower = url.to_ascii_lowercase();
-	let path = lower.split('?').next().unwrap_or(&lower);
-	if lower.contains("tenor.com")
-		|| lower.contains("giphy.com")
-		|| lower.contains("klipy.com")
-		|| [".gif", ".png", ".jpg", ".jpeg", ".webp", ".avif"]
-			.iter()
-			.any(|extension| path.ends_with(extension))
-	{
+	let path = url.split(['?', '#']).next().unwrap_or(url);
+	let kind = attachment_kind(path, None);
+	if kind == MediaPickerKind::File && provider(url) {
 		MediaPickerKind::Image
 	} else {
-		MediaPickerKind::File
+		kind
 	}
-}
-
-fn media_option(
-	index: usize,
-	label: &str,
-	content_type: Option<&str>,
-	size: Option<u64>,
-	url: Option<&str>,
-	message_id: &str,
-) -> String {
-	let mut option = format!("{}. {label}", index + 1);
-	if let Some(content_type) = content_type {
-		option.push_str(" · ");
-		option.push_str(content_type);
-	}
-	if let Some(size) = size {
-		option.push_str(" · ");
-		option.push_str(&human_size(size));
-	}
-	option.push_str(" · message ");
-	option.push_str(message_id);
-	if url.is_none() {
-		option.push_str(" · no link");
-	}
-	bounded_option(option)
 }
 
 fn human_size(bytes: u64) -> String {
@@ -1381,14 +1158,6 @@ fn human_size(bytes: u64) -> String {
 		unit += 1;
 	}
 	format!("{value} {}", UNITS[unit])
-}
-
-fn bounded_option(option: String) -> String {
-	if option.len() <= MAX_OPTION_BYTES {
-		return option;
-	}
-	let clipped = truncate_utf8(&option, MAX_OPTION_BYTES - '…'.len_utf8());
-	format!("{clipped}…")
 }
 
 fn button(id: &str, label: &str) -> Element {
@@ -1532,7 +1301,6 @@ mod tests {
 			})
 			.unwrap();
 		assert_eq!(options.len(), 3);
-		assert!(selected_option(&opened).starts_with("1. shot.png"));
 	}
 
 	#[test]
@@ -1581,6 +1349,7 @@ mod tests {
 	fn corrupt_oversized_or_unsafe_storage_is_preserved() {
 		for storage in [
 			"{invalid".to_owned(),
+			r#"{"version":2}"#.to_owned(),
 			"x".repeat(MAX_STORAGE_BYTES + 1),
 			serde_json::json!({
 				"favorites": [{
@@ -1611,6 +1380,34 @@ mod tests {
 				element,
 				Element::Text { text } if text.contains("invalid or too large")
 			)));
+		}
+	}
+
+	#[test]
+	fn growth_limits_do_not_prevent_removal_from_older_stores() {
+		let row = |id: usize, url: &str| {
+			serde_json::json!({
+				"channel_id":"10","message_id":id.to_string(),"attachments":[],
+				"links":[{"label":"clip","url":url}]
+			})
+		};
+		for (count, url) in [
+			(40, "https://example.org/a.gif".to_owned()),
+			(
+				6,
+				format!("https://example.org/a.gif?q={}", "a".repeat(1800)),
+			),
+		] {
+			let storage=serde_json::json!({"favorites":(100..100+count).map(|id|row(id,&url)).collect::<Vec<_>>()}).to_string();
+			assert!(
+				run(toggle_input(Some(&storage), attachments(), ""))
+					.output
+					.storage
+					.is_none()
+			);
+			let mut remove = toggle_input(Some(&storage), attachments(), "");
+			remove["selected_message_ref"]["message_id"] = serde_json::json!("100");
+			assert_eq!(stored(&run(remove)).favorites.len(), count - 1);
 		}
 	}
 
@@ -1709,7 +1506,7 @@ mod tests {
 		let saved = run(toggle_input(
 			None,
 			attachments(),
-			"https://tenor.com/view/cat-123",
+			"https://tenor.com/view/cat-123 https://example.org/song.MP3?x=1 https://example.org/clip.mp4#t=1 https://example.org:8080/a.gif",
 		));
 		let storage = saved.output.storage.unwrap();
 		let picker = run(serde_json::json!({
@@ -1717,7 +1514,7 @@ mod tests {
 			"storage": storage
 		}));
 		let picker = picker.output.media_picker.unwrap();
-		assert_eq!(picker.items.len(), 3);
+		assert_eq!(picker.items.len(), 5);
 		assert_eq!(picker.items[0].kind, MediaPickerKind::Image);
 		assert!(picker.items[0].preview.is_some());
 		assert_eq!(
@@ -1728,7 +1525,8 @@ mod tests {
 		assert!(picker.items[1].preview.is_none());
 		assert_eq!(picker.items[2].kind, MediaPickerKind::Image);
 		assert!(picker.items[2].preview.is_some());
-		assert_eq!(picker.send_action, "send-selected");
+		assert_eq!(picker.items[3].kind, MediaPickerKind::Audio);
+		assert_eq!(picker.items[4].kind, MediaPickerKind::Video);
 		assert_eq!(picker.copy_action, "copy-selected");
 	}
 
@@ -1756,6 +1554,13 @@ mod tests {
 			.unwrap();
 		assert_eq!(options.len(), 1);
 		assert!(options[0].contains("clip.mp4"));
+		let removed = run(
+			serde_json::json!({"action":"remove-selected","storage":storage,
+            "values":{"media":options[0],"filter-text":"shot"}}),
+		);
+		let remaining = stored(&removed);
+		assert_eq!(remaining.favorites[0].attachments.len(), 1);
+		assert_eq!(remaining.favorites[0].attachments[0].id, "1");
 
 		let empty = run(serde_json::json!({
 			"action": "filter",
@@ -1873,6 +1678,12 @@ mod tests {
 			"storage": storage,
 			"values": {"media": picker.items[0].id.clone()}
 		}));
+		let mut changed: Saved = serde_json::from_str(&storage).unwrap();
+		changed.favorites[1].attachments[0].url = Some("https://example.org/new.png".into());
+		let stale = run(
+			serde_json::json!({"action":"remove-selected","storage":serde_json::to_string(&changed).unwrap(),"values":{"media":picker.items[0].id}}),
+		);
+		assert!(stale.output.storage.is_none());
 		let store = stored(&removed);
 		assert_eq!(store.favorites.len(), 1);
 		assert_eq!(store.favorites[0].message_id, "20");

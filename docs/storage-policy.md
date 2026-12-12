@@ -706,7 +706,11 @@ reported and retried. Logout removes the account's plugin data. Imported
 original files and source repositories are never deleted. No credentials belong
 in plugin storage; it is not encrypted. A plugin granted `attachment_urls` may store
 signed attachment links in that data; they can expire and remain readable to the
-same user and backups. A plugin with `media_picker` may provide at most 200 picker
+same user and backups. **Export JSON** copies valid committed JSON (up to 1 MiB)
+from the selected account and plugin to a user-chosen destination. The host writes
+a private temporary file (0600 on Unix) and renames it after validation and a final
+cancellation check. The unencrypted export is user-owned and survives disable and logout.
+The plugin receives no file handle or path. A plugin with `media_picker` may provide at most 200 picker
 items; the host decodes image thumbnails only from validated Discord CDN URLs through the
 existing bounded media cache, and no media bytes enter Wasm. A plugin with
 `attachment_actions` may also return at most 1,000 public attachment IDs and 1,000 embed-media

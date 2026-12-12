@@ -5585,3 +5585,11 @@ extensions-ui-media-picker-truncated = Only the first 200 saved items are shown.
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Click to add to your message. Right-click for more.
 extensions-ui-media-picker-draft-full = The draft is full. The link was not added.
+
+extensions-ui-export-json = Export JSON
+extensions-ui-export-json-hint = This file may contain private links and IDs. Keep it safe.
+extensions-ui-export-json-done = Plugin data exported.
+extensions-ui-export-json-error = Could not save the JSON file. Check the destination and whether the plugin has valid JSON data.
+extensions-ui-access-media-urls = Read attachment and embed links, including signed Discord URLs
+extensions-ui-access-media-picker = Show a media picker that adds links to my draft when I click
+extensions-ui-access-media-stars = Add stars to attachments and embeds and read the details of items I click

@@ -375,11 +375,12 @@ pub fn focus_guild(
 
 /// `focus` is the server whose channels the directory lists first and in full
 /// ([`focus_guild`]); `None` lists every channel on the shared bounds.
-pub fn snapshot(
+pub fn snapshot_for_action(
 	state: &State,
 	messaging: &ui::MessagingUi,
 	manifest: &Manifest,
 	focus: Option<Id>,
+	target: Option<&SelectedMessageRef>,
 ) -> Option<Box<AppSnapshot>> {
 	if !available(state) || !uses_app(&manifest.capabilities) {
 		return None;
@@ -795,6 +796,10 @@ pub fn snapshot(
 			.saturating_sub(app.bytes().ok()?)
 			.saturating_sub(512))
 		.min(8 * 1024);
+		// A URL grant is scoped to the clicked message. Searching the loaded
+		// timeline for that row also works when it falls outside the recent window.
+		let target = target.filter(|_| granted(Capability::AttachmentUrls));
+		let target_id = target.and_then(|t| t.message_id.parse::<Id>().ok());
 		for message in state.timeline.iter().rev().filter(|m| {
 			m.channel == id
 				&& m.id.0 != 0
@@ -802,9 +807,15 @@ pub fn snapshot(
 				&& m.flags & 64 == 0
 				&& m.author.id.0 != 0
 		}) {
+			if let Some(target) = target
+				&& (Some(message.id) != target_id || group.channel_id != target.channel_id)
+			{
+				group.truncated = true;
+				continue;
+			}
 			if !push(
 				&mut group.items,
-				message_detail(message, granted(Capability::AttachmentUrls)),
+				message_detail(message, target.is_some()),
 				&mut budget,
 				if granted(Capability::Timeline) {
 					PAIRED_MESSAGE_ROWS
@@ -1429,6 +1440,14 @@ impl ChangeKey {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	fn snapshot(
+		state: &State,
+		messaging: &ui::MessagingUi,
+		manifest: &Manifest,
+		focus: Option<Id>,
+	) -> Option<Box<AppSnapshot>> {
+		snapshot_for_action(state, messaging, manifest, focus, None)
+	}
 	fn manifest(capabilities: Vec<Capability>) -> Manifest {
 		Manifest {
 			api_version: API_VERSION,
@@ -2054,6 +2073,43 @@ mod tests {
 				]))
 				.is_ok()
 		);
+		let mut state = test_support::demo_state();
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		let mut other = message.clone();
+		other.id = Id(9001);
+		state.timeline.insert(other, false, false).unwrap();
+		let target = SelectedMessageRef {
+			channel_id: "20".into(),
+			message_id: "9000".into(),
+			author_id: message.author.id.to_string(),
+			guild_id: None,
+		};
+		let caps = manifest(vec![
+			Capability::MessageDetails,
+			Capability::AttachmentUrls,
+			Capability::SelectedMessage,
+		]);
+		let messaging = ui::MessagingUi::default();
+		let details = |target| {
+			snapshot_for_action(&state, &messaging, &caps, None, target)
+				.unwrap()
+				.message_details
+				.unwrap()
+		};
+		assert!(
+			details(None)
+				.items
+				.iter()
+				.flat_map(|m| &m.attachments)
+				.all(|a| a.url.is_none())
+		);
+		let chosen = details(Some(&target));
+		assert_eq!(chosen.items.len(), 1);
+		assert_eq!(chosen.items[0].id, "9000");
+		assert!(chosen.items[0].attachments[0].url.is_some());
 		let mut foreign = message;
 		foreign.attachments[0].media.url = Some("https://example.org/shot.png".into());
 		assert!(message_detail(&foreign, true).attachments[0].url.is_none());

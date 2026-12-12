@@ -5565,3 +5565,11 @@ extensions-ui-media-picker-truncated = Chỉ hiển thị 200 mục đã lưu đ
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Nhấp để thêm vào tin nhắn. Nhấp chuột phải để xem thêm.
 extensions-ui-media-picker-draft-full = Bản nháp đã đầy. Liên kết không được thêm.
+
+extensions-ui-export-json = Xuất JSON
+extensions-ui-export-json-hint = Tệp có thể chứa liên kết và ID riêng tư. Hãy lưu ở nơi an toàn.
+extensions-ui-export-json-done = Đã xuất dữ liệu tiện ích.
+extensions-ui-export-json-error = Không thể lưu tệp JSON. Hãy kiểm tra nơi lưu và tính hợp lệ của dữ liệu JSON của tiện ích.
+extensions-ui-access-media-urls = Đọc liên kết của tệp đính kèm và nội dung nhúng, kể cả URL có chữ ký của Discord
+extensions-ui-access-media-picker = Hiện bộ chọn nội dung đa phương tiện để thêm liên kết vào bản nháp khi tôi nhấp
+extensions-ui-access-media-stars = Thêm dấu sao vào tệp đính kèm và nội dung nhúng, đồng thời đọc chi tiết mục tôi nhấp

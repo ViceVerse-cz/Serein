@@ -5554,3 +5554,11 @@ extensions-ui-media-picker-truncated = Показаны только первы�
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Нажмите, чтобы добавить в сообщение. Правый клик для дополнительных действий.
 extensions-ui-media-picker-draft-full = Черновик заполнен. Ссылка не добавлена.
+
+extensions-ui-export-json = Экспорт в JSON
+extensions-ui-export-json-hint = Файл может содержать личные ссылки и идентификаторы. Храните его в безопасном месте.
+extensions-ui-export-json-done = Данные плагина экспортированы.
+extensions-ui-export-json-error = Не удалось сохранить файл JSON. Проверьте путь и корректность данных JSON плагина.
+extensions-ui-access-media-urls = Читать ссылки на вложения и встроенные медиафайлы, включая подписанные ссылки Discord
+extensions-ui-access-media-picker = Показывать окно выбора медиафайлов, где щелчок добавляет ссылку в черновик
+extensions-ui-access-media-stars = Добавлять звёзды к вложениям и встроенным медиафайлам и читать сведения о выбранных элементах

@@ -747,7 +747,7 @@ impl SelectedEmbedRef {
 			return Err(Error::Limit);
 		}
 		if let Some(url) = &self.url
-			&& !crate::valid_https_url(url)
+			&& !model::valid_discord_media_url(url)
 		{
 			return Err(Error::Invalid);
 		}
@@ -796,7 +796,7 @@ impl SelectedAttachmentRef {
 			app::label(content_type, 128)?;
 		}
 		if let Some(url) = &self.attachment.url
-			&& !crate::valid_https_url(url)
+			&& !model::valid_discord_media_url(url)
 		{
 			return Err(Error::Invalid);
 		}
@@ -1515,6 +1515,25 @@ pub fn parse_catalog(bytes: &[u8]) -> Result<Catalog, Error> {
 }
 
 impl Invocation {
+	/// Heap data carried by a media click in the UI and worker queues.
+	pub fn selected_media_bytes(&self) -> usize {
+		self.selected_attachment_ref.as_ref().map_or(0, |item| {
+			let a = &item.attachment;
+			std::mem::size_of::<SelectedAttachmentRef>()
+				+ item.channel_id.len()
+				+ item.message_id.len()
+				+ a.id.len()
+				+ a.filename.len()
+				+ a.content_type.as_ref().map_or(0, String::len)
+				+ a.url.as_ref().map_or(0, String::len)
+		}) + self.selected_embed_ref.as_ref().map_or(0, |item| {
+			std::mem::size_of::<SelectedEmbedRef>()
+				+ item.channel_id.len()
+				+ item.message_id.len()
+				+ item.url.as_ref().map_or(0, String::len)
+		})
+	}
+
 	/// Checks the invocation against the plugin's manifest: the action exists, each optional
 	/// input is allowed for its surface and granted capability, and every field fits its limit.
 	pub fn validate(&self, manifest: &Manifest) -> Result<(), Error> {
@@ -1525,6 +1544,16 @@ impl Invocation {
 			.ok_or(Error::Invalid)?;
 		if let Some(snapshot) = &self.app {
 			snapshot.validate(manifest)?;
+			if let Some(details) = &snapshot.message_details {
+				for item in &details.items {
+					if item.attachments.iter().any(|a| a.url.is_some())
+						&& !self.selected_message_ref.as_ref().is_some_and(|target| {
+							target.channel_id == details.channel_id && target.message_id == item.id
+						}) {
+						return Err(Error::Capability);
+					}
+				}
+			}
 		}
 		if action.surface == Surface::AppEvent {
 			if !manifest.capabilities.contains(&Capability::AppEvents)

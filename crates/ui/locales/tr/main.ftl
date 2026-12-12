@@ -5490,3 +5490,11 @@ extensions-ui-media-picker-truncated = Yalnızca ilk 200 kaydedilmiş öğe gös
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Mesaja eklemek için tıklayın. Daha fazlası için sağ tıklayın.
 extensions-ui-media-picker-draft-full = Taslak dolu. Bağlantı eklenmedi.
+
+extensions-ui-export-json = JSON dışa aktar
+extensions-ui-export-json-hint = Bu dosya özel bağlantılar ve kimlikler içerebilir. Güvenli bir yerde sakla.
+extensions-ui-export-json-done = Eklenti verileri dışa aktarıldı.
+extensions-ui-export-json-error = JSON dosyası kaydedilemedi. Hedefi ve eklentinin JSON verilerinin geçerliliğini kontrol et.
+extensions-ui-access-media-urls = İmzalı Discord adresleri dahil eklerin ve gömülü medyanın bağlantılarını oku
+extensions-ui-access-media-picker = Tıkladığımda taslağıma bağlantı ekleyen bir medya seçici göster
+extensions-ui-access-media-stars = Eklere ve gömülü medyaya yıldız ekle ve tıkladığım öğelerin ayrıntılarını oku

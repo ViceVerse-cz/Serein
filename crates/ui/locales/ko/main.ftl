@@ -5529,3 +5529,11 @@ extensions-ui-media-picker-truncated = 처음 200개의 저장된 항목만 표�
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = 클릭하여 메시지에 추가합니다. 오른쪽 클릭으로 더 보기.
 extensions-ui-media-picker-draft-full = 임시 저장 공간이 가득 찼습니다. 링크가 추가되지 않았습니다.
+
+extensions-ui-export-json = JSON 내보내기
+extensions-ui-export-json-hint = 파일에 비공개 링크와 ID가 포함될 수 있습니다. 안전하게 보관하세요.
+extensions-ui-export-json-done = 플러그인 데이터를 내보냈습니다.
+extensions-ui-export-json-error = JSON 파일을 저장할 수 없습니다. 저장 위치와 플러그인의 JSON 데이터가 유효한지 확인하세요.
+extensions-ui-access-media-urls = 서명된 Discord URL을 포함한 첨부 파일 및 임베드 미디어 링크 읽기
+extensions-ui-access-media-picker = 클릭하면 초안에 링크를 추가하는 미디어 선택기 표시
+extensions-ui-access-media-stars = 첨부 파일 및 임베드에 별표를 추가하고 클릭한 항목의 세부 정보 읽기

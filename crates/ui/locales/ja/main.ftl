@@ -5491,3 +5491,11 @@ extensions-ui-media-picker-truncated = 最初の 200 件の保存済みアイテ
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = クリックでメッセージに追加します。右クリックでその他の操作。
 extensions-ui-media-picker-draft-full = 下書きがいっぱいです。リンクは追加されませんでした。
+
+extensions-ui-export-json = JSON をエクスポート
+extensions-ui-export-json-hint = 非公開のリンクや ID が含まれる場合があります。安全な場所に保管してください。
+extensions-ui-export-json-done = プラグインのデータをエクスポートしました。
+extensions-ui-export-json-error = JSON ファイルを保存できません。保存先とプラグインの JSON データが有効か確認してください。
+extensions-ui-access-media-urls = Discord の署名付き URL を含む添付ファイルや埋め込みメディアのリンクを読み取る
+extensions-ui-access-media-picker = クリックすると下書きにリンクを追加するメディア選択画面を表示する
+extensions-ui-access-media-stars = 添付ファイルや埋め込みメディアに星を付け、クリックした項目の詳細を読み取る

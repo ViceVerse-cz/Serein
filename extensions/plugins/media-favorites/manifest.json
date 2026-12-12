@@ -2,7 +2,7 @@
   "api_version": 1,
   "id": "media-favorites",
   "name": "Media Favorites",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Serein contributors",
   "license": "MIT OR Apache-2.0",
   "source": "https://github.com/ViceVerse-cz/Serein/tree/main/extensions/plugins/media-favorites",

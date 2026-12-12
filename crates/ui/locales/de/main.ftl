@@ -5512,3 +5512,11 @@ extensions-ui-media-picker-truncated = Nur die ersten 200 gespeicherten Elemente
 # Native extension media picker insertion
 extensions-ui-media-picker-hint = Klicken, um zur Nachricht hinzuzufügen. Rechtsklick für mehr.
 extensions-ui-media-picker-draft-full = Der Entwurf ist voll. Der Link wurde nicht hinzugefügt.
+
+extensions-ui-export-json = JSON exportieren
+extensions-ui-export-json-hint = Diese Datei kann private Links und IDs enthalten. Bewahre sie sicher auf.
+extensions-ui-export-json-done = Plugin-Daten exportiert.
+extensions-ui-export-json-error = JSON-Datei konnte nicht gespeichert werden. Prüfe das Ziel und ob das Plugin gültige JSON-Daten hat.
+extensions-ui-access-media-urls = Links zu Anhängen und eingebetteten Medien lesen, einschließlich signierter Discord-URLs
+extensions-ui-access-media-picker = Eine Medienauswahl anzeigen, die per Klick Links in meinen Entwurf einfügt
+extensions-ui-access-media-stars = Anhänge und eingebettete Medien mit Sternen versehen und Details angeklickter Elemente lesen

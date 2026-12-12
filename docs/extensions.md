@@ -157,7 +157,7 @@ supports 64 capabilities, with at most 64 distinct declarations per manifest.
 | `channel_metadata` | Read loaded guild channel topic/category/thread metadata and permission decisions | Fresh readable selected guild channel; unknown remains optional; 6 KiB; no settings fetch |
 | `member_details` | Read loaded guild member nicknames, role labels and matching server profile | Fresh selected member pane; 20 members/32 role IDs each/32 catalog roles; 6 KiB; no fetch |
 | `message_details` | Read loaded message metadata: replies, mentions, attachment labels and reaction counts | Fresh readable selected timeline; at most 20 messages (12 with `timeline`); no text; attachment links need `attachment_urls` |
-| `attachment_urls` | Preview: read validated HTTPS attachment and embed-media links, including signed Discord CDN URLs | With `message_details`; selected readable timeline only; no bytes or network fetch; signed links may expire |
+| `attachment_urls` | Preview: read validated HTTPS attachment and embed-media links, including signed Discord CDN URLs | Only the clicked attachment or embed, or attachments on the clicked message with `selected_message` and `message_details`. No bytes or fetch. Signed links may expire |
 | `attachment_actions` | Preview: add one star overlay to attachments and embed media, and receive the clicked item's public metadata | The plugin returns at most 1,000 attachment IDs and 1,000 embed marks to paint saved stars gold; no bytes, fetch or extra read grant; the URL still needs `attachment_urls` |
 | `media_picker` | Preview: show a bounded native thumbnail picker from a composer action | Composer results only; at most 200 items; thumbnails only for validated Discord CDN image URLs; the host downloads and decodes through the existing bounded media path; no arbitrary plugin networking |
 | `relationships` | Read loaded friends, requests and restricted-account labels | Connected; at most 100; known flags distinguish unloaded lists; no fetch |
@@ -194,6 +194,14 @@ supports 64 capabilities, with at most 64 distinct declarations per manifest.
 | `role_control` | Propose creating, editing, moving or deleting roles | Apply; native role hierarchy and permission checks |
 | `moderation_control` | Propose role assignment, nicknames, kicks, prune preview/execution and member-list visibility | Apply; native hierarchy/permission checks; destructive actions are identified |
 | `media_control` | Propose opening the native screen-share picker or stopping screen share | Apply; current-call checks; no source list or captured media reaches Wasm |
+
+### Exporting plugin data
+
+Preview. **Export JSON** in an enabled storage plugin’s details saves the current
+account’s committed JSON to a file chosen in a native dialog. It also appears below
+standard plugin panels. The host checks for valid JSON before writing. The plugin
+cannot initiate the export or read its destination. Keep the copy private, especially
+when it contains signed links. Disabling the plugin or signing out leaves the copy intact.
 
 ### Attachment and embed stars
 
