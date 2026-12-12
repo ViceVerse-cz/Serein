@@ -182,6 +182,7 @@ mod tests {
 				user: 7,
 				data: vec![1],
 				keyframe: true,
+				rotation: 0,
 			},
 			source: 70,
 		}
