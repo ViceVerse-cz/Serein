@@ -37,6 +37,37 @@ fn refocus_id(id: egui::Id) -> egui::Id {
 	id.with("text-menu-refocus")
 }
 
+/// The Menu key, or Shift+F10 where there is none, opens the focused field's menu at the caret.
+pub(crate) fn menu_key_pressed(input: &egui::InputState) -> bool {
+	input.events.iter().any(|event| {
+		matches!(event, egui::Event::Key { key: egui::Key::Menu, pressed: true, modifiers, .. } if modifiers.is_none())
+			|| matches!(event, egui::Event::Key { key: egui::Key::F10, pressed: true, modifiers, .. } if modifiers.shift_only())
+	})
+}
+
+/// Whether the menu key opens the text menu of the field `response` this frame.
+pub(crate) fn opens_from_keyboard(response: &egui::Response) -> bool {
+	response.has_focus() && !response.context_menu_opened() && response.ctx.input(menu_key_pressed)
+}
+
+/// Whether the text menu of edit `id` takes this frame's Escape: it is open, or the menu key
+/// was pressed for the field this frame. Escape handlers that run before the field is shown
+/// check this. egui drops focus on Escape before the app runs, hence last frame's focus.
+pub(crate) fn takes_escape(ctx: &egui::Context, id: egui::Id) -> bool {
+	ctx.read_response(id)
+		.is_some_and(|response| response.context_menu_opened())
+		|| (ctx.memory(|memory| memory.has_focus(id) || memory.had_focus_last_frame(id))
+			&& ctx.input(menu_key_pressed))
+}
+
+/// Focuses the first enabled row of a menu opened from the keyboard, so arrows and Enter work.
+/// Pass `enabled` explicitly: a new popup's sizing pass reports every row as disabled.
+pub(crate) fn focus_first(row: &egui::Response, enabled: bool, pending: &mut bool) {
+	if enabled && std::mem::take(pending) {
+		row.request_focus();
+	}
+}
+
 /// Call before showing the text edit `id`. Returns the selection a menu opening this frame keeps.
 pub(crate) fn selection_for_menu(ctx: &egui::Context, id: egui::Id) -> Option<CCursorRange> {
 	// The click on a menu item lands outside the field, which surrenders its focus that frame,
@@ -77,8 +108,40 @@ pub(crate) fn show(
 	}
 	let mut paste = false;
 	let mut changed = false;
-	response.context_menu(|ui| {
-		let ctx = ui.ctx().clone();
+	let ctx = response.ctx.clone();
+	let popup = egui::Popup::default_response_id(response);
+	let caret = popup.with("caret");
+	let mut keyboard = opens_from_keyboard(response);
+	if keyboard {
+		ctx.input_mut(|input| {
+			input.consume_key(egui::Modifiers::NONE, egui::Key::Menu);
+			input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10);
+		});
+		let at = ctx
+			.output(|output| output.ime.map(|ime| ime.cursor_rect.left_bottom()))
+			.unwrap_or(response.rect.left_bottom());
+		ctx.data_mut(|data| data.insert_temp(caret, at));
+		egui::Popup::open_id(&ctx, popup);
+	} else if response.secondary_clicked() || !egui::Popup::is_id_open(&ctx, popup) {
+		ctx.data_mut(|data| data.remove_temp::<egui::Pos2>(caret));
+	}
+	// Escape closes the menu and drops focus; give it back to the field. Menu and Escape in one
+	// frame open no menu, but egui has already dropped the focus too.
+	let escape = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+	if escape && egui::Popup::is_id_open(&ctx, popup) {
+		ctx.data_mut(|data| data.insert_temp(refocus_id(id), true));
+	} else if escape
+		&& ctx.input(menu_key_pressed)
+		&& ctx.memory(|memory| memory.had_focus_last_frame(id))
+	{
+		ctx.memory_mut(|memory| memory.request_focus(id));
+	}
+	let menu = egui::Popup::context_menu(response);
+	let menu = match ctx.data(|data| data.get_temp::<egui::Pos2>(caret)) {
+		Some(at) => menu.at_position(at),
+		None => menu,
+	};
+	menu.show(|ui| {
 		let mut state = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
 		let selected = state
 			.cursor
@@ -88,16 +151,6 @@ pub(crate) fn show(
 				byte(text, start.index.0)..byte(text, end.index.0)
 			})
 			.filter(|range| !range.is_empty());
-		// The glyph follows the row's text colour, so it dims when disabled.
-		let item = |ui: &mut egui::Ui, icon: Icon, key: &str, enabled: bool| {
-			let button = egui::Button::new((
-				egui::Atom::paint(egui::Vec2::splat(16.0), move |ui, args| {
-					icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
-				}),
-				crate::i18n::translate(key),
-			));
-			ui.add_enabled(enabled, button).clicked()
-		};
 		let refocus = |ui: &mut egui::Ui| {
 			ctx.memory_mut(|memory| memory.request_focus(id));
 			ctx.data_mut(|data| data.insert_temp(refocus_id(id), true));
@@ -105,15 +158,17 @@ pub(crate) fn show(
 		};
 		if let Some(spelling) = spelling.as_mut()
 			&& let Some((range, correction)) =
-				spelling.spelling.menu(ui, id, text, |range, correction| {
-					correction_fits(
-						text,
-						range,
-						correction,
-						spelling.content_limit,
-						spelling.allow_silent,
-					)
-				}) {
+				spelling
+					.spelling
+					.menu(ui, id, text, &mut keyboard, |range, correction| {
+						correction_fits(
+							text,
+							range,
+							correction,
+							spelling.content_limit,
+							spelling.allow_silent,
+						)
+					}) {
 			let caret = text[..range.start].chars().count() + correction.chars().count();
 			text.replace_range(range, &correction);
 			changed = true;
@@ -124,6 +179,23 @@ pub(crate) fn show(
 			refocus(ui);
 			return;
 		}
+		// A spelling row that closes the menu without an edit, such as Add to dictionary.
+		if ui.will_parent_close() {
+			refocus(ui);
+			return;
+		}
+		// The glyph follows the row's text colour, so it dims when disabled.
+		let mut item = |ui: &mut egui::Ui, icon: Icon, key: &str, enabled: bool| {
+			let button = egui::Button::new((
+				egui::Atom::paint(egui::Vec2::splat(16.0), move |ui, args| {
+					icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
+				}),
+				crate::i18n::translate(key),
+			));
+			let response = ui.add_enabled(enabled, button);
+			focus_first(&response, enabled, &mut keyboard);
+			response.clicked()
+		};
 		if item(ui, Icon::Cut, "text-menu-cut", selected.is_some())
 			&& let Some(range) = selected.clone()
 		{
@@ -141,7 +213,7 @@ pub(crate) fn show(
 			&& let Some(range) = selected.clone()
 		{
 			ctx.copy_text(text[range].to_owned());
-			ui.close();
+			refocus(ui);
 		}
 		if item(ui, Icon::Paste, "text-menu-paste", paste_enabled) {
 			paste = true;

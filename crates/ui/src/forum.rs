@@ -165,7 +165,13 @@ impl ForumUi {
 		{
 			self.draft = None;
 		}
+		// An open menu takes Escape first, and so does a field whose menu key was pressed in the
+		// same frame.
 		if self.draft.is_some()
+			&& !egui::Popup::is_any_open(ui.ctx())
+			&& ![title_id(), body_id()]
+				.into_iter()
+				.any(|id| crate::text_menu::takes_escape(ui.ctx(), id))
 			&& ui
 				.ctx()
 				.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -2764,13 +2770,15 @@ mod tests {
 		let render = |forum: &mut ForumUi,
 		              state: &mut client_core::State,
 		              commands: &mut Vec<Command>,
-		              scratch: &mut Scratch| {
+		              scratch: &mut Scratch,
+		              events: Vec<egui::Event>| {
 			let output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,
 						egui::vec2(720.0, 640.0),
 					)),
+					events,
 					..Default::default()
 				},
 				|ui| {
@@ -2804,10 +2812,33 @@ mod tests {
 			);
 			output.drop_without_applying_deltas();
 		};
-		render(&mut forum, &mut state, &mut commands, &mut scratch);
+		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 		forum.start_draft("Roadmap ideas".into());
-		render(&mut forum, &mut state, &mut commands, &mut scratch);
+		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 		assert!(commands.is_empty(), "rendering never posts by itself");
+		// Escape closes a title menu opened from the keyboard and keeps the draft and the
+		// title's focus, also when both keys land in one frame, as during a stall.
+		let press = |key| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: Default::default(),
+		};
+		for frames in [
+			vec![vec![press(egui::Key::Menu)], vec![press(egui::Key::Escape)]],
+			vec![vec![press(egui::Key::Menu), press(egui::Key::Escape)]],
+		] {
+			ctx.memory_mut(|memory| memory.request_focus(title_id()));
+			render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
+			for events in frames {
+				render(&mut forum, &mut state, &mut commands, &mut scratch, events);
+			}
+			render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
+			assert!(!egui::Popup::is_any_open(&ctx));
+			assert!(forum.draft.is_some(), "the menu took Escape");
+			assert_eq!(ctx.memory(|memory| memory.focused()), Some(title_id()));
+		}
 		// An image without text is still a post; Discord accepts an empty starter body.
 		let draft = forum.draft.as_ref().expect("composer stays open");
 		let command = state
