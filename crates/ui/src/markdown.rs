@@ -905,6 +905,106 @@ fn escape_bare_quotes(input: &str) -> std::borrow::Cow<'_, str> {
 	}
 }
 
+/// Move trailing horizontal whitespace outside a Discord bold span before CommonMark parses it.
+fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
+	if !input.contains(" **") && !input.contains("\t**") {
+		return input.into();
+	}
+	let mut delimiters = input.match_indices("**");
+	let Some(first) = delimiters.next() else {
+		return input.into();
+	};
+	let Some(protected) = protect_url_markup(input) else {
+		return input.into();
+	};
+	// Link labels emit text events, while URLs, reference definitions and code do not.
+	let mut text: Vec<std::ops::Range<usize>> = Vec::new();
+	let mut implicit_reference_end = 0;
+	for (count, (event, range)) in Parser::new_ext(&protected, Options::ENABLE_STRIKETHROUGH)
+		.into_offset_iter()
+		.enumerate()
+	{
+		if count >= MAX_EVENTS {
+			return input.into();
+		}
+		if matches!(
+			event,
+			Event::Start(
+				Tag::Link {
+					link_type: LinkType::Shortcut | LinkType::Collapsed,
+					..
+				} | Tag::Image {
+					link_type: LinkType::Shortcut | LinkType::Collapsed,
+					..
+				}
+			)
+		) {
+			// In shorthand references the label doubles as the lookup key.
+			implicit_reference_end = implicit_reference_end.max(range.end);
+		}
+		if matches!(event, Event::Text(_)) && range.start >= implicit_reference_end {
+			if let Some(previous) = text.last_mut()
+				&& previous.end == range.start
+			{
+				previous.end = range.end;
+			} else {
+				text.push(range);
+			}
+		}
+	}
+	let mut text = text.into_iter().peekable();
+	let mut opener = None;
+	let mut copied = 0;
+	let mut output = String::new();
+	for (at, _) in std::iter::once(first).chain(delimiters) {
+		let before = input[..at].chars().next_back();
+		let after = input[at + 2..].chars().next();
+		if before == Some('*') || after == Some('*') || escaped(input, at) {
+			continue;
+		}
+		while text.peek().is_some_and(|range| range.end <= at) {
+			text.next();
+		}
+		if !text
+			.peek()
+			.is_some_and(|range| range.contains(&at) && at + 2 <= range.end)
+			|| &protected[at..at + 2] != "**"
+		{
+			continue;
+		}
+		if let Some(start) = opener.take() {
+			let content: &str = &input[start..at];
+			if !content.contains('\n')
+				&& (before.is_some_and(|c| !c.is_whitespace())
+					|| after.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation()))
+			{
+				let trimmed = content.trim_end_matches([' ', '\t']);
+				if !trimmed.is_empty() && trimmed.len() < content.len() {
+					output.push_str(&input[copied..start + trimmed.len()]);
+					if escaped(input, start + trimmed.len()) {
+						output.push('\\');
+					}
+					output.push_str("**");
+					output.push_str(&content[trimmed.len()..]);
+					copied = at + 2;
+				}
+				continue;
+			}
+		}
+		if before.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation())
+			&& after.is_some_and(|c| !c.is_whitespace())
+		{
+			opener = Some(at + 2);
+		}
+	}
+	if copied == 0 {
+		input.into()
+	} else {
+		output.push_str(&input[copied..]);
+		output.into()
+	}
+}
+
 /// Everything one message body needs while its spans are laid out, so a quote can lay out its
 /// own nested run without repeating the argument list.
 #[derive(Clone, Copy)]
@@ -1074,6 +1174,7 @@ impl Formatted {
 		// the closing fence on its own line. Only inserted newlines differ from the source.
 		let normalized = normalize_fences(&source[..end]);
 		let normalized = escape_bare_quotes(&normalized);
+		let normalized = normalize_bold_whitespace(&normalized);
 		let input: &str = &normalized;
 		let mut output = Self {
 			spans: Vec::new(),
@@ -6748,6 +6849,27 @@ mod tests {
 	}
 	#[test]
 	fn bounded_formatting_and_inert_external_content() {
+		let spaced = Formatted::parse("**100% ** and `**code **`");
+		assert!(spaced.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		assert!(spaced.spans.iter().any(|(s, f)| s == "**code **" && f.code));
+		let label = Formatted::parse("[**100% **](https://example.com)");
+		assert!(label.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		assert_eq!(label.links, ["https://example.com/"]);
+		let url = Formatted::parse("https://example.com/**path **");
+		assert_eq!(url.links, ["https://example.com/**path"]);
+		let escaped_close = Formatted::parse(r"**a\ **");
+		let strong: String = escaped_close
+			.spans
+			.iter()
+			.filter(|(_, style)| style.strong)
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert_eq!(strong, "a\\");
+		for reference in ["[**100% **]", "[**100% **][]"] {
+			let parsed =
+				Formatted::parse(&format!("{reference}\n\n[**100% **]: https://example.com"));
+			assert_eq!(parsed.links, ["https://example.com/"]);
+		}
 		let parsed = Formatted::parse(
 			"**strong** *em* ~~gone~~ `code`\n> quote\n\n[site](https://example.com/a) ![alt](https://example.com/image) <script>inert</script>",
 		);

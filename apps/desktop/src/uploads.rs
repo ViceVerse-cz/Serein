@@ -1172,7 +1172,40 @@ impl Uploads {
 			.map(|c| (c.source.filename().to_owned(), c.source.size()))
 			.collect()
 	}
-	pub fn remove_at(&mut self, index: usize) {
+
+	pub fn sync_tray(&self, tray: &mut ui::MessagingUi) {
+		tray.attachment_files = self.files();
+		tray.attachment = tray.attachment_files.first().cloned();
+		tray.attachment_previews = self.previews();
+		tray.attachment_keys = self.selection_keys();
+		tray.attachment_spoilers = self.spoilers();
+	}
+
+	pub fn remove_from_tray(&mut self, index: usize, tray: &mut ui::MessagingUi, demo: bool) {
+		if !demo || self.selection().is_some() || !tray.attachment_keys.is_empty() {
+			self.remove_at(index);
+			if demo {
+				self.sync_tray(tray);
+			}
+			return;
+		}
+
+		// Synthetic fixtures can stage files directly in the tray.
+		if index < tray.attachment_files.len() {
+			tray.attachment_files.remove(index);
+		} else if index != 0 || !tray.attachment_files.is_empty() {
+			return;
+		}
+		tray.attachment = tray.attachment_files.first().cloned();
+		if index < tray.attachment_previews.len() {
+			tray.attachment_previews.remove(index);
+		}
+		if index < tray.attachment_spoilers.len() {
+			tray.attachment_spoilers.remove(index);
+		}
+	}
+
+	fn remove_at(&mut self, index: usize) {
 		if !self.busy() && index < self.selected.len() {
 			let removed = self.selected.remove(index);
 			self.previewing.retain(|(key, _)| *key != removed.key);
@@ -1303,6 +1336,43 @@ impl Drop for Uploads {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn indexed_demo_removal_keeps_the_remaining_tray_entries() {
+		let mut uploads = Uploads::default();
+		let mut tray = ui::MessagingUi::default();
+		let preview = egui::ColorImage::filled([1, 1], egui::Color32::WHITE);
+		let key = uploads.push(
+			Source::image_bytes("emoji-1.png".into(), vec![1]).unwrap(),
+			Some(preview.clone()),
+		);
+		uploads.push(Source::pasted_text("second".into()).unwrap(), None);
+		uploads.set_spoiler(key, true);
+		uploads.sync_tray(&mut tray);
+		uploads.remove_from_tray(1, &mut tray, true);
+		assert_eq!(tray.attachment_files, [("emoji-1.png".into(), 1)]);
+		assert_eq!(tray.attachment, tray.attachment_files.first().cloned());
+		assert_eq!(tray.attachment_keys, [key]);
+		assert_eq!(tray.attachment_previews[0].as_deref(), Some(&preview));
+		assert_eq!(tray.attachment_spoilers, [true]);
+		uploads.remove_from_tray(0, &mut tray, true);
+		assert!(tray.attachment.is_none() && tray.attachment_keys.is_empty());
+
+		tray.attachment_files = vec![("first.png".into(), 1), ("second.txt".into(), 2)];
+		tray.attachment = tray.attachment_files.first().cloned();
+		tray.attachment_previews = vec![Some(Arc::new(preview.clone())), None];
+		tray.attachment_spoilers = vec![true, false];
+		uploads.remove_from_tray(1, &mut tray, true);
+		assert_eq!(tray.attachment_files, [("first.png".into(), 1)]);
+		assert_eq!(tray.attachment, tray.attachment_files.first().cloned());
+		assert_eq!(tray.attachment_previews.len(), 1);
+		assert_eq!(tray.attachment_previews[0].as_deref(), Some(&preview));
+		assert_eq!(tray.attachment_spoilers, [true]);
+		uploads.remove_from_tray(0, &mut tray, true);
+		assert!(tray.attachment.is_none() && tray.attachment_files.is_empty());
+		assert!(tray.attachment_previews.is_empty() && tray.attachment_spoilers.is_empty());
+	}
+
 	#[tokio::test]
 	async fn thumbnails_never_read_selections_larger_than_the_decode_budget() {
 		let dir = std::env::temp_dir().join(format!("serein-preview-cap-{}", std::process::id()));
