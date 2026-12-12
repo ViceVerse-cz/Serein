@@ -133,7 +133,7 @@ pub(crate) fn push<T: serde::Serialize>(
 	true
 }
 
-fn message_detail(message: &model::Message) -> MessageDetailSnapshot {
+fn message_detail(message: &model::Message, include_urls: bool) -> MessageDetailSnapshot {
 	let mut detail = MessageDetailSnapshot {
 		id: message.id.0.to_string(),
 		kind: message.kind,
@@ -198,6 +198,11 @@ fn message_detail(message: &model::Message) -> MessageDetailSnapshot {
 				size: attachment.size,
 				content_type,
 				spoiler: attachment.spoiler,
+				url: include_urls
+					.then_some(attachment.media.url.as_deref())
+					.flatten()
+					.filter(|url| model::valid_discord_media_url(url))
+					.map(str::to_owned),
 			},
 			&mut budget,
 			MAX_MESSAGE_ATTACHMENTS,
@@ -370,11 +375,12 @@ pub fn focus_guild(
 
 /// `focus` is the server whose channels the directory lists first and in full
 /// ([`focus_guild`]); `None` lists every channel on the shared bounds.
-pub fn snapshot(
+pub fn snapshot_for_action(
 	state: &State,
 	messaging: &ui::MessagingUi,
 	manifest: &Manifest,
 	focus: Option<Id>,
+	target: Option<&SelectedMessageRef>,
 ) -> Option<Box<AppSnapshot>> {
 	if !available(state) || !uses_app(&manifest.capabilities) {
 		return None;
@@ -790,6 +796,10 @@ pub fn snapshot(
 			.saturating_sub(app.bytes().ok()?)
 			.saturating_sub(512))
 		.min(8 * 1024);
+		// A URL grant is scoped to the clicked message. Searching the loaded
+		// timeline for that row also works when it falls outside the recent window.
+		let target = target.filter(|_| granted(Capability::AttachmentUrls));
+		let target_id = target.and_then(|t| t.message_id.parse::<Id>().ok());
 		for message in state.timeline.iter().rev().filter(|m| {
 			m.channel == id
 				&& m.id.0 != 0
@@ -797,9 +807,15 @@ pub fn snapshot(
 				&& m.flags & 64 == 0
 				&& m.author.id.0 != 0
 		}) {
+			if let Some(target) = target
+				&& (Some(message.id) != target_id || group.channel_id != target.channel_id)
+			{
+				group.truncated = true;
+				continue;
+			}
 			if !push(
 				&mut group.items,
-				message_detail(message),
+				message_detail(message, target.is_some()),
 				&mut budget,
 				if granted(Capability::Timeline) {
 					PAIRED_MESSAGE_ROWS
@@ -1424,6 +1440,14 @@ impl ChangeKey {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	fn snapshot(
+		state: &State,
+		messaging: &ui::MessagingUi,
+		manifest: &Manifest,
+		focus: Option<Id>,
+	) -> Option<Box<AppSnapshot>> {
+		snapshot_for_action(state, messaging, manifest, focus, None)
+	}
 	fn manifest(capabilities: Vec<Capability>) -> Manifest {
 		Manifest {
 			api_version: API_VERSION,
@@ -1890,7 +1914,7 @@ mod tests {
 				})
 				.collect(),
 		);
-		let detail = message_detail(&message);
+		let detail = message_detail(&message, false);
 		assert_eq!(detail.mention_ids.len(), MAX_MESSAGE_MENTIONS);
 		assert!(detail.mentions_truncated && detail.reactions_truncated);
 		assert!(detail.reactions.as_ref().unwrap().len() <= MAX_MESSAGE_REACTIONS);
@@ -1902,7 +1926,7 @@ mod tests {
 		malformed.attachments[0].filename = "\n\t".into();
 		malformed.attachments[0].content_type = Some("\n".into());
 		malformed.attachments.push(malformed.attachments[0].clone());
-		let sanitized = message_detail(&malformed);
+		let sanitized = message_detail(&malformed, false);
 		assert_eq!(sanitized.attachments.len(), 1);
 		assert_eq!(sanitized.attachments[0].filename, "Attachment");
 		assert!(sanitized.attachments[0].content_type.is_none() && sanitized.attachments_truncated);
@@ -2004,6 +2028,93 @@ mod tests {
 		let disconnected = snapshot(&state, &messaging, &caps, None).unwrap();
 		assert!(disconnected.message_details.is_none() && disconnected.relationships.is_none());
 	}
+	#[test]
+	fn attachment_urls_require_the_grant_and_a_discord_media_host() {
+		let mut message = test_support::message(9000, Id(20));
+		message.attachments = vec![model::Attachment {
+			id: Id(70),
+			filename: "shot.png".into(),
+			description: None,
+			content_type: Some("image/png".into()),
+			size: 123,
+			media: model::EmbedMedia {
+				url: Some("https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1".into()),
+				..Default::default()
+			},
+			spoiler: false,
+			duration_ms: None,
+			waveform: vec![],
+		}];
+		let hidden = message_detail(&message, false);
+		assert!(hidden.attachments[0].url.is_none());
+		let exposed = message_detail(&message, true);
+		assert_eq!(
+			exposed.attachments[0].url.as_deref(),
+			Some("https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1")
+		);
+		let snapshot = AppSnapshot {
+			message_details: Some(MessageDetailsSnapshot {
+				channel_id: "20".into(),
+				items: vec![exposed],
+				truncated: false,
+			}),
+			..Default::default()
+		};
+		assert!(
+			snapshot
+				.validate(&manifest(vec![Capability::MessageDetails]))
+				.is_err()
+		);
+		assert!(
+			snapshot
+				.validate(&manifest(vec![
+					Capability::MessageDetails,
+					Capability::AttachmentUrls
+				]))
+				.is_ok()
+		);
+		let mut state = test_support::demo_state();
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		let mut other = message.clone();
+		other.id = Id(9001);
+		state.timeline.insert(other, false, false).unwrap();
+		let target = SelectedMessageRef {
+			channel_id: "20".into(),
+			message_id: "9000".into(),
+			author_id: message.author.id.to_string(),
+			guild_id: None,
+		};
+		let caps = manifest(vec![
+			Capability::MessageDetails,
+			Capability::AttachmentUrls,
+			Capability::SelectedMessage,
+		]);
+		let messaging = ui::MessagingUi::default();
+		let details = |target| {
+			snapshot_for_action(&state, &messaging, &caps, None, target)
+				.unwrap()
+				.message_details
+				.unwrap()
+		};
+		assert!(
+			details(None)
+				.items
+				.iter()
+				.flat_map(|m| &m.attachments)
+				.all(|a| a.url.is_none())
+		);
+		let chosen = details(Some(&target));
+		assert_eq!(chosen.items.len(), 1);
+		assert_eq!(chosen.items[0].id, "9000");
+		assert!(chosen.items[0].attachments[0].url.is_some());
+		let mut foreign = message;
+		foreign.attachments[0].media.url = Some("https://example.org/shot.png".into());
+		assert!(message_detail(&foreign, true).attachments[0].url.is_none());
+	}
+
 	#[test]
 	fn extension_app_new_data_requires_grants_and_stays_bounded_and_current() {
 		let mut state = test_support::demo_state();

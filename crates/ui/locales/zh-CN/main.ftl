@@ -5501,3 +5501,31 @@ guild-tag-error-capacity = 服务器信息请求或响应超出了安全容量�
 guild-tag-error-forbidden = 权限不足。
 guild-tag-error-rate-limited = 请求过于频繁，请稍后再试。
 guild-tag-error-network = 连接失败。
+
+# Native extension media picker
+extensions-ui-media-picker-title = 已保存的媒体
+extensions-ui-media-picker-search = 搜索已保存的媒体
+extensions-ui-media-picker-all = 全部
+extensions-ui-media-picker-images = 图片
+extensions-ui-media-picker-videos = 视频
+extensions-ui-media-picker-audio = 音频
+extensions-ui-media-picker-files = 文件
+extensions-ui-media-picker-no-matches = 没有已保存的媒体与此搜索匹配。
+extensions-ui-media-picker-send = 发送链接
+extensions-ui-media-picker-copy = 复制链接
+extensions-ui-media-picker-open = 打开消息
+extensions-ui-media-picker-remove = 移除
+extensions-ui-media-picker-close = 关闭
+extensions-ui-media-picker-truncated = 仅显示前 200 个已保存项目。
+
+# Native extension media picker insertion
+extensions-ui-media-picker-hint = 点击添加到消息。右键查看更多。
+extensions-ui-media-picker-draft-full = 草稿已满。链接未添加。
+
+extensions-ui-export-json = 导出 JSON
+extensions-ui-export-json-hint = 文件可能包含私密链接和 ID，请妥善保管。
+extensions-ui-export-json-done = 已导出插件数据。
+extensions-ui-export-json-error = 无法保存 JSON 文件。请检查保存位置和插件的 JSON 数据是否有效。
+extensions-ui-access-media-urls = 读取附件和嵌入媒体的链接，包括 Discord 签名网址
+extensions-ui-access-media-picker = 显示媒体选择器，点击即可将链接添加到草稿
+extensions-ui-access-media-stars = 为附件和嵌入媒体添加星标，并读取我点击的项目详情

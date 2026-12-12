@@ -695,6 +695,61 @@ fn prime_activities(state: &mut client_core::State, proxy_artwork: bool) {
 	});
 }
 
+/// Synthetic saved-media picker for the `--page=media-picker` screenshot. CDN URLs are
+/// illustrative; in demo mode the media path paints synthetic artwork for them.
+fn media_picker_fixture() -> extensions::MediaPicker {
+	let image = |id: &str, file: &str| extensions::MediaPickerItem {
+		id: id.into(),
+		value: format!("https://cdn.discordapp.com/attachments/10/20/{file}?ex=1"),
+		label: file.into(),
+		subtitle: "image/png · message 20".into(),
+		kind: extensions::MediaPickerKind::Image,
+		preview: Some(format!(
+			"https://cdn.discordapp.com/attachments/10/20/{file}?ex=1"
+		)),
+	};
+	let plain = |id: &str, file: &str, kind: extensions::MediaPickerKind, subtitle: &str| {
+		extensions::MediaPickerItem {
+			id: id.into(),
+			value: format!("https://cdn.discordapp.com/attachments/10/20/{file}?ex=1"),
+			label: file.into(),
+			subtitle: subtitle.into(),
+			kind,
+			preview: None,
+		}
+	};
+	extensions::MediaPicker {
+		items: vec![
+			image("picker:a:0:0", "shot.png"),
+			image("picker:a:0:1", "cat.png"),
+			plain(
+				"picker:a:0:2",
+				"clip.mp4",
+				extensions::MediaPickerKind::Video,
+				"video/mp4 · message 20",
+			),
+			image("picker:e:1:0", "embed.png"),
+			plain(
+				"picker:a:1:1",
+				"song.mp3",
+				extensions::MediaPickerKind::Audio,
+				"audio/mpeg · message 21",
+			),
+			plain(
+				"picker:a:1:2",
+				"notes.txt",
+				extensions::MediaPickerKind::File,
+				"text/plain · message 21",
+			),
+		],
+		send_action: "send-selected".into(),
+		copy_action: "copy-selected".into(),
+		open_action: Some("open-selected".into()),
+		remove_action: Some("remove-selected".into()),
+		truncated: false,
+	}
+}
+
 fn prime_extension_chat(state: &mut client_core::State) {
 	let channel = state.selected.expect("selected fixture channel");
 	let messages = [
@@ -996,6 +1051,8 @@ fn seed_catalog(extensions: &mut ui::ExtensionUi, themes: bool) {
 					cleanup_pending: false,
 					update_available: false,
 					update_manifest: None,
+					attachment_marks: Default::default(),
+					embed_marks: Default::default(),
 				}
 			})
 			.collect();
@@ -1033,6 +1090,8 @@ fn seed_catalog(extensions: &mut ui::ExtensionUi, themes: bool) {
 				cleanup_pending: false,
 				update_available: false,
 				update_manifest: None,
+				attachment_marks: Default::default(),
+				embed_marks: Default::default(),
 			})
 			.collect(),
 	);
@@ -1080,7 +1139,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 	let args: Vec<_> = std::env::args().skip(1).collect();
 	let value = |prefix: &str| args.iter().find_map(|arg| arg.strip_prefix(prefix));
 	if !args.iter().any(|arg| arg == "--demo") {
-		return Err("Usage: profile_preview --demo [--output=PATH.png | --smoke | --interactive] [--page=stickers|slash-commands|slash-command-search|slash-command-options|stage-channel|profile|markdown|embeds|channel-links|channel-link-replies|profile-card|collectibles|member-tags|dm-tags|account|appearance|storage|updates|general|chat|language|notifications|keybinds|extensions|server|server-engagement|server-safety|server-emoji|server-stickers|server-members|server-roles|server-invites|server-integrations|server-audit-log] [--command=help|weather] [--themes] [--extension=ID] [--thumbnail] [--proxy-artwork] [--width=1120] [--height=760] [--scroll=PIXELS] [--toolbar-hover=normal|shift] [--close-settings] [--name-colors] [--voice-roles] [--keybinds-custom] [--keybinds-side] [--light] [--toasts] [--compact] [--transparency=0..100]".into());
+		return Err("Usage: profile_preview --demo [--output=PATH.png | --smoke | --interactive] [--page=stickers|slash-commands|slash-command-search|slash-command-options|stage-channel|profile|markdown|embeds|media-picker|channel-links|channel-link-replies|profile-card|collectibles|member-tags|dm-tags|account|appearance|storage|updates|general|chat|language|notifications|keybinds|extensions|server|server-engagement|server-safety|server-emoji|server-stickers|server-members|server-roles|server-invites|server-integrations|server-audit-log] [--command=help|weather] [--themes] [--extension=ID] [--thumbnail] [--proxy-artwork] [--width=1120] [--height=760] [--scroll=PIXELS] [--toolbar-hover=normal|shift] [--close-settings] [--name-colors] [--voice-roles] [--keybinds-custom] [--keybinds-side] [--light] [--toasts] [--compact] [--transparency=0..100]".into());
 	}
 	let smoke = args.iter().any(|arg| arg == "--smoke");
 	let interactive = args.iter().any(|arg| arg == "--interactive");
@@ -1105,6 +1164,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "member-tags"
 			| "markdown"
 			| "embeds"
+			| "media-picker"
 			| "channel-links"
 			| "channel-link-replies"
 			| "dm-tags"
@@ -1810,6 +1870,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 							cleanup_pending: false,
 							update_available: false,
 							update_manifest: None,
+							attachment_marks: Default::default(),
+							embed_marks: Default::default(),
 						}]);
 						messaging.extensions.present_output(
 							package.manifest.id.clone(),
@@ -1830,6 +1892,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 						});
 					}
 				}
+			} else if page == "media-picker" {
+				let context = ui::ExtensionContext::capture(&state, false);
+				messaging.extensions.preview_media_picker(
+					media_picker_fixture(),
+					&context,
+					egui::Rect::from_min_size(
+						egui::pos2(width - 320.0, height - 64.0),
+						egui::vec2(32.0, 32.0),
+					),
+				);
 			} else if page.starts_with("server") && page != "server-profile" {
 				server_settings_demo::open(&mut state, &mut messaging);
 				if page == "server-engagement" {

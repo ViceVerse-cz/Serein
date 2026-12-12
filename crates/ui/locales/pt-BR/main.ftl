@@ -5492,3 +5492,31 @@ guild-tag-error-capacity = A solicitação ou resposta de informações do servi
 guild-tag-error-forbidden = Permissão negada.
 guild-tag-error-rate-limited = Limite de solicitações atingido. Aguarde um momento e tente novamente.
 guild-tag-error-network = Falha na conexão.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Mídias salvas
+extensions-ui-media-picker-search = Pesquisar mídias salvas
+extensions-ui-media-picker-all = Tudo
+extensions-ui-media-picker-images = Imagens
+extensions-ui-media-picker-videos = Vídeos
+extensions-ui-media-picker-audio = Áudio
+extensions-ui-media-picker-files = Arquivos
+extensions-ui-media-picker-no-matches = Nenhuma mídia salva corresponde a esta pesquisa.
+extensions-ui-media-picker-send = Enviar link
+extensions-ui-media-picker-copy = Copiar link
+extensions-ui-media-picker-open = Abrir mensagem
+extensions-ui-media-picker-remove = Remover
+extensions-ui-media-picker-close = Fechar
+extensions-ui-media-picker-truncated = Apenas os primeiros 200 itens salvos são exibidos.
+
+# Native extension media picker insertion
+extensions-ui-media-picker-hint = Clique para adicionar à mensagem. Clique com o botão direito para mais.
+extensions-ui-media-picker-draft-full = O rascunho está cheio. O link não foi adicionado.
+
+extensions-ui-export-json = Exportar JSON
+extensions-ui-export-json-hint = O arquivo pode conter links e IDs privados. Guarde-o em um local seguro.
+extensions-ui-export-json-done = Dados do plugin exportados.
+extensions-ui-export-json-error = Não foi possível salvar o arquivo JSON. Confira o destino e se o plugin tem dados JSON válidos.
+extensions-ui-access-media-urls = Ler links de anexos e mídias incorporadas, incluindo URLs assinados do Discord
+extensions-ui-access-media-picker = Mostrar um seletor de mídia que adiciona links ao meu rascunho ao clicar
+extensions-ui-access-media-stars = Adicionar estrelas a anexos e mídias incorporadas e ler os detalhes dos itens em que eu clicar

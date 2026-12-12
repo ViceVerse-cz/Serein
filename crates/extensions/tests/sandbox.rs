@@ -699,3 +699,46 @@ fn custom_rpc_package_preserves_drafts_and_controls_presence() {
 	let invalid = invoke(&package, &input).expect("invalid field stays a valid editor panel");
 	assert!(invalid.rich_presence.is_none() && invalid.storage.is_none());
 }
+
+/// Native SDK tests do not exercise the Wasm fuel budget or the packaged bytes.
+#[test]
+fn media_favorites_full_picker_can_remove_and_reopen_under_fuel_limit() {
+	use serde_json::json;
+	let package = parse_package(include_bytes!(
+		"../../../extensions/plugins/packages/media-favorites.serein-extension"
+	))
+	.unwrap();
+	let rows = (1..=40)
+		.map(|id| {
+			json!({
+				"channel_id":"10", "message_id":id.to_string(),
+				"attachments":[{"id":"30","filename":"shot.png","size":1000,
+				"url":format!("https://cdn.discordapp.com/attachments/10/{id}/shot.png?ex={}", "a".repeat(90))}]
+			})
+		})
+		.collect::<Vec<_>>();
+	let mut input = Invocation {
+		action: "open-picker".into(),
+		storage: Some(json!({"favorites":rows}).to_string()),
+		..Default::default()
+	};
+	let picker = invoke(&package, &input).unwrap().media_picker.unwrap();
+	assert_eq!(picker.items.len(), 40);
+	input.action = "remove-selected".into();
+	input
+		.values
+		.insert("media".into(), picker.items[17].id.clone());
+	let saved = invoke(&package, &input).unwrap().storage.unwrap();
+	let reopened = invoke(
+		&package,
+		&Invocation {
+			action: "activate".into(),
+			storage: Some(saved),
+			..Default::default()
+		},
+	)
+	.unwrap();
+	let marks = reopened.attachment_marks.unwrap();
+	assert_eq!(marks.len(), 39);
+	assert!(!marks.iter().any(|m| m.message_id == "18"));
+}

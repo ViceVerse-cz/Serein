@@ -5517,3 +5517,31 @@ guild-tag-error-capacity = Požadavek nebo odpověď s informacemi o serveru př
 guild-tag-error-forbidden = Přístup odepřen.
 guild-tag-error-rate-limited = Překročen limit požadavků. Chvíli počkejte a zkuste to znovu.
 guild-tag-error-network = Připojení se nezdařilo.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Uložená média
+extensions-ui-media-picker-search = Hledat v uložených médiích
+extensions-ui-media-picker-all = Vše
+extensions-ui-media-picker-images = Obrázky
+extensions-ui-media-picker-videos = Videa
+extensions-ui-media-picker-audio = Zvuk
+extensions-ui-media-picker-files = Soubory
+extensions-ui-media-picker-no-matches = Žádná uložená média neodpovídají tomuto hledání.
+extensions-ui-media-picker-send = Odeslat odkaz
+extensions-ui-media-picker-copy = Kopírovat odkaz
+extensions-ui-media-picker-open = Otevřít zprávu
+extensions-ui-media-picker-remove = Odebrat
+extensions-ui-media-picker-close = Zavřít
+extensions-ui-media-picker-truncated = Zobrazuje se pouze prvních 200 uložených položek.
+
+# Native extension media picker insertion
+extensions-ui-media-picker-hint = Kliknutím přidáte do zprávy. Klikněte pravým tlačítkem pro další možnosti.
+extensions-ui-media-picker-draft-full = Koncept je plný. Odkaz nebyl přidán.
+
+extensions-ui-export-json = Exportovat JSON
+extensions-ui-export-json-hint = Soubor může obsahovat soukromé odkazy a ID. Uchovejte ho v bezpečí.
+extensions-ui-export-json-done = Data doplňku byla exportována.
+extensions-ui-export-json-error = Soubor JSON nelze uložit. Zkontrolujte cíl a platnost dat JSON doplňku.
+extensions-ui-access-media-urls = Číst odkazy na přílohy a vložená média včetně podepsaných adres Discordu
+extensions-ui-access-media-picker = Zobrazit výběr médií, který po kliknutí přidá odkaz do konceptu
+extensions-ui-access-media-stars = Přidat hvězdičky k přílohám a vloženým médiím a číst údaje o vybraných položkách

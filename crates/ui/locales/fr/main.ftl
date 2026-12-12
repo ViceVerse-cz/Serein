@@ -5492,3 +5492,31 @@ guild-tag-error-capacity = La requête ou la réponse d'informations du serveur 
 guild-tag-error-forbidden = Autorisation refusée.
 guild-tag-error-rate-limited = Limite de requêtes atteinte. Patientez un instant puis réessayez.
 guild-tag-error-network = Échec de la connexion.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Médias enregistrés
+extensions-ui-media-picker-search = Rechercher dans les médias enregistrés
+extensions-ui-media-picker-all = Tout
+extensions-ui-media-picker-images = Images
+extensions-ui-media-picker-videos = Vidéos
+extensions-ui-media-picker-audio = Audio
+extensions-ui-media-picker-files = Fichiers
+extensions-ui-media-picker-no-matches = Aucun média enregistré ne correspond à cette recherche.
+extensions-ui-media-picker-send = Envoyer le lien
+extensions-ui-media-picker-copy = Copier le lien
+extensions-ui-media-picker-open = Ouvrir le message
+extensions-ui-media-picker-remove = Retirer
+extensions-ui-media-picker-close = Fermer
+extensions-ui-media-picker-truncated = Seuls les 200 premiers éléments enregistrés sont affichés.
+
+# Native extension media picker insertion
+extensions-ui-media-picker-hint = Cliquez pour ajouter au message. Clic droit pour plus.
+extensions-ui-media-picker-draft-full = Le brouillon est plein. Le lien n'a pas été ajouté.
+
+extensions-ui-export-json = Exporter en JSON
+extensions-ui-export-json-hint = Ce fichier peut contenir des liens et identifiants privés. Conserve-le en lieu sûr.
+extensions-ui-export-json-done = Données du module exportées.
+extensions-ui-export-json-error = Impossible d’enregistrer le fichier JSON. Vérifie la destination et la validité des données JSON du module.
+extensions-ui-access-media-urls = Lire les liens des pièces jointes et médias intégrés, y compris les URL signées de Discord
+extensions-ui-access-media-picker = Afficher un sélecteur de médias qui ajoute des liens à mon brouillon en un clic
+extensions-ui-access-media-stars = Ajouter des étoiles aux pièces jointes et médias intégrés et lire les détails des éléments sélectionnés

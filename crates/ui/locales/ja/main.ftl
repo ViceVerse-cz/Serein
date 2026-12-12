@@ -5471,3 +5471,31 @@ guild-tag-error-capacity = サーバー情報のリクエストまたは応答�
 guild-tag-error-forbidden = 権限がありません。
 guild-tag-error-rate-limited = レート制限中です。しばらく待ってから再試行してください。
 guild-tag-error-network = 接続に失敗しました。
+
+# Native extension media picker
+extensions-ui-media-picker-title = 保存済みメディア
+extensions-ui-media-picker-search = 保存済みメディアを検索
+extensions-ui-media-picker-all = すべて
+extensions-ui-media-picker-images = 画像
+extensions-ui-media-picker-videos = 動画
+extensions-ui-media-picker-audio = 音声
+extensions-ui-media-picker-files = ファイル
+extensions-ui-media-picker-no-matches = この検索に一致する保存済みメディアはありません。
+extensions-ui-media-picker-send = リンクを送信
+extensions-ui-media-picker-copy = リンクをコピー
+extensions-ui-media-picker-open = メッセージを開く
+extensions-ui-media-picker-remove = 削除
+extensions-ui-media-picker-close = 閉じる
+extensions-ui-media-picker-truncated = 最初の 200 件の保存済みアイテムのみ表示されます。
+
+# Native extension media picker insertion
+extensions-ui-media-picker-hint = クリックでメッセージに追加します。右クリックでその他の操作。
+extensions-ui-media-picker-draft-full = 下書きがいっぱいです。リンクは追加されませんでした。
+
+extensions-ui-export-json = JSON をエクスポート
+extensions-ui-export-json-hint = 非公開のリンクや ID が含まれる場合があります。安全な場所に保管してください。
+extensions-ui-export-json-done = プラグインのデータをエクスポートしました。
+extensions-ui-export-json-error = JSON ファイルを保存できません。保存先とプラグインの JSON データが有効か確認してください。
+extensions-ui-access-media-urls = Discord の署名付き URL を含む添付ファイルや埋め込みメディアのリンクを読み取る
+extensions-ui-access-media-picker = クリックすると下書きにリンクを追加するメディア選択画面を表示する
+extensions-ui-access-media-stars = 添付ファイルや埋め込みメディアに星を付け、クリックした項目の詳細を読み取る

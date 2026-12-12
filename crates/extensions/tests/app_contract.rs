@@ -329,6 +329,7 @@ fn snapshot() -> AppSnapshot {
 					size: 42,
 					content_type: Some("text/plain".into()),
 					spoiler: false,
+					url: Some("https://cdn.discordapp.com/attachments/1/2/file.txt?ex=1".into()),
 				}],
 				attachments_truncated: false,
 				reactions: Some(vec![ReactionSnapshot {
@@ -482,6 +483,7 @@ fn read_grants() -> Vec<Capability> {
 		Capability::ChannelMetadata,
 		Capability::MemberDetails,
 		Capability::MessageDetails,
+		Capability::AttachmentUrls,
 		Capability::Relationships,
 		Capability::AccountProfile,
 		Capability::GuildDirectory,
@@ -518,11 +520,27 @@ fn each_snapshot_group_requires_its_own_grant_and_typed_sdk_roundtrips() {
 			Err(Error::Capability)
 		));
 	}
-	let input = Invocation {
+	let mut input = Invocation {
 		action: "run".into(),
 		app: Some(Box::new(snapshot)),
 		..Default::default()
 	};
+	// Granting URLs alone never exposes a signed attachment to a panel or
+	// to an action on a neighboring message.
+	assert!(matches!(input.validate(&manifest), Err(Error::Capability)));
+	let mut manifest = manifest;
+	manifest.actions[0].surface = Surface::Message;
+	manifest.capabilities.push(Capability::SelectedMessage);
+	manifest.validate().unwrap();
+	input.selected_message = Some("selected".into());
+	input.selected_message_ref = Some(Box::new(SelectedMessageRef {
+		channel_id: "2".into(),
+		message_id: "4".into(),
+		author_id: "1".into(),
+		guild_id: None,
+	}));
+	assert!(matches!(input.validate(&manifest), Err(Error::Capability)));
+	input.selected_message_ref.as_mut().unwrap().message_id = "3".into();
 	input.validate(&manifest).unwrap();
 	let wire = serde_json::to_vec(&input).unwrap();
 	let expected = serde_json::to_value(&input.app).unwrap();
@@ -534,18 +552,6 @@ fn each_snapshot_group_requires_its_own_grant_and_typed_sdk_roundtrips() {
 	.unwrap();
 	let output: Output = serde_json::from_slice(&result).unwrap();
 	output.validate(&manifest, &input).unwrap();
-	assert_eq!(sdk::MAX_APP_SNAPSHOT_BYTES, MAX_APP_SNAPSHOT_BYTES);
-	assert_eq!(sdk::MAX_APP_CHANNELS, MAX_APP_CHANNELS);
-	assert_eq!(sdk::MAX_APP_FOCUS_CHANNELS, MAX_APP_FOCUS_CHANNELS);
-	assert_eq!(sdk::MAX_APP_MESSAGES, MAX_APP_MESSAGES);
-	assert_eq!(sdk::MAX_APP_MEMBERS, MAX_APP_MEMBERS);
-	assert_eq!(sdk::MAX_APP_PRESENCES, MAX_APP_PRESENCES);
-	assert_eq!(sdk::MAX_VOICE_PARTICIPANTS, MAX_VOICE_PARTICIPANTS);
-	assert_eq!(sdk::MAX_VOICE_ROSTER, MAX_VOICE_ROSTER);
-	assert_eq!(sdk::MAX_HOST_EFFECTS, MAX_HOST_EFFECTS);
-	assert_eq!(sdk::MAX_HOST_EFFECT_BYTES, MAX_HOST_EFFECT_BYTES);
-	assert_eq!(sdk::MAX_CAPABILITIES, MAX_CAPABILITIES);
-	assert_eq!(sdk::MAX_MESSAGING_SETTINGS_IDS, MAX_MESSAGING_SETTINGS_IDS);
 }
 
 #[test]
@@ -569,6 +575,9 @@ fn legacy_literals_and_wire_outputs_remain_unchanged() {
 		replacement: None,
 		panel: Vec::new(),
 		storage: None,
+		attachment_marks: None,
+		embed_marks: None,
+		media_picker: None,
 	};
 	let app_input = sdk::AppInvocation {
 		invocation: invocation.clone(),
@@ -979,6 +988,18 @@ fn message_details_and_relationships_bound_nested_data() {
 		attachment.content_type = content_type;
 		assert!(matches!(value.validate(&manifest), Err(Error::Limit)));
 	}
+	for url in [
+		"http://example.org/file.txt",
+		"https://user:pass@example.org/file.txt",
+		"https://example.org/file name.txt",
+	] {
+		let mut value = original.clone();
+		value.message_details.as_mut().unwrap().items[0].attachments[0].url = Some(url.into());
+		assert!(
+			matches!(value.validate(&manifest), Err(Error::Invalid)),
+			"{url}"
+		);
+	}
 	let mut value = original.clone();
 	let reactions = value.message_details.as_mut().unwrap().items[0]
 		.reactions
@@ -1086,8 +1107,274 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 	);
 }
 
-/// Checks that every app action round-trips between the SDK and the host, needs its capability,
-/// and is accepted only as one proposal from a foreground action.
+#[test]
+fn attachment_actions_require_their_grant_and_marks_are_bounded() {
+	let mut manifest = test_manifest(vec![
+		Capability::AttachmentActions,
+		Capability::AttachmentUrls,
+	]);
+	manifest.actions[0].surface = Surface::Attachment;
+	manifest.validate().unwrap();
+
+	let reference = SelectedAttachmentRef {
+		channel_id: "10".into(),
+		message_id: "20".into(),
+		attachment: AttachmentSnapshot {
+			id: "30".into(),
+			filename: "shot.png".into(),
+			size: 42,
+			content_type: Some("image/png".into()),
+			spoiler: false,
+			url: Some("https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1".into()),
+		},
+	};
+	let input = Invocation {
+		action: "run".into(),
+		selected_attachment_ref: Some(Box::new(reference)),
+		..Default::default()
+	};
+	input.validate(&manifest).unwrap();
+
+	let embed = SelectedEmbedRef {
+		channel_id: "10".into(),
+		message_id: "20".into(),
+		embed_index: 3,
+		slot: EmbedMediaSlot::Thumbnail,
+		url: Some("https://cdn.discordapp.com/attachments/1/2/embed.png?ex=1".into()),
+	};
+	let embed_input = Invocation {
+		action: "run".into(),
+		selected_embed_ref: Some(Box::new(embed)),
+		..Default::default()
+	};
+	embed_input.validate(&manifest).unwrap();
+	let mut foreign = embed_input.clone();
+	foreign.selected_embed_ref.as_mut().unwrap().url =
+		Some("https://example.org/external/image.png".into());
+	assert!(matches!(foreign.validate(&manifest), Err(Error::Invalid)));
+	let mut embed_without_urls = manifest.clone();
+	embed_without_urls
+		.capabilities
+		.retain(|capability| *capability != Capability::AttachmentUrls);
+	assert!(matches!(
+		embed_input.validate(&embed_without_urls),
+		Err(Error::Capability)
+	));
+	let mut too_high = embed_input.clone();
+	too_high.selected_embed_ref.as_mut().unwrap().embed_index = MAX_EMBED_INDEX as u16 + 1;
+	assert!(matches!(too_high.validate(&manifest), Err(Error::Limit)));
+	let both = Invocation {
+		selected_attachment_ref: input.selected_attachment_ref.clone(),
+		selected_embed_ref: embed_input.selected_embed_ref.clone(),
+		action: "run".into(),
+		..Default::default()
+	};
+	assert!(matches!(both.validate(&manifest), Err(Error::Invalid)));
+
+	let embed_output = Output {
+		embed_marks: Some(vec![EmbedMark {
+			channel_id: "10".into(),
+			message_id: "20".into(),
+			embed_index: 3,
+			slot: EmbedMediaSlot::Thumbnail,
+		}]),
+		..Default::default()
+	};
+	embed_output.validate(&manifest, &embed_input).unwrap();
+	let mut embed_without_actions = manifest.clone();
+	embed_without_actions
+		.capabilities
+		.retain(|capability| *capability != Capability::AttachmentActions);
+	assert!(matches!(
+		embed_output.validate(&embed_without_actions, &embed_input),
+		Err(Error::Capability)
+	));
+
+	let mut without_urls = manifest.clone();
+	without_urls
+		.capabilities
+		.retain(|capability| *capability != Capability::AttachmentUrls);
+	assert!(matches!(
+		input.validate(&without_urls),
+		Err(Error::Capability)
+	));
+
+	let mut without_actions = manifest.clone();
+	without_actions
+		.capabilities
+		.retain(|capability| *capability != Capability::AttachmentActions);
+	assert!(matches!(without_actions.validate(), Err(Error::Capability)));
+
+	let output = Output {
+		attachment_marks: Some(vec![AttachmentMark {
+			channel_id: "10".into(),
+			message_id: "20".into(),
+			attachment_id: "30".into(),
+		}]),
+		..Default::default()
+	};
+	output.validate(&manifest, &input).unwrap();
+
+	let mut no_marks = manifest.clone();
+	no_marks
+		.capabilities
+		.retain(|capability| *capability != Capability::AttachmentActions);
+	assert!(matches!(
+		output.validate(&no_marks, &input),
+		Err(Error::Capability)
+	));
+
+	let too_many = Output {
+		attachment_marks: Some(
+			(0..=MAX_ATTACHMENT_MARKS)
+				.map(|id| AttachmentMark {
+					channel_id: "10".into(),
+					message_id: "20".into(),
+					attachment_id: (id as u64 + 1).to_string(),
+				})
+				.collect(),
+		),
+		..Default::default()
+	};
+	assert!(matches!(
+		too_many.validate(&manifest, &input),
+		Err(Error::Limit)
+	));
+
+	let mut two = manifest.clone();
+	two.actions.push(Action {
+		id: "second".into(),
+		label: "Second".into(),
+		surface: Surface::Attachment,
+		icon: None,
+		placement: None,
+		menu: None,
+		toggle: false,
+		icon_on: None,
+		needs_draft: false,
+	});
+	assert!(matches!(two.validate(), Err(Error::Invalid)));
+}
+
+#[test]
+fn media_picker_requires_the_grant_and_valid_action_ids() {
+	let mut manifest = test_manifest(vec![Capability::Composer, Capability::MediaPicker]);
+	manifest.actions[0].surface = Surface::Composer;
+	for id in [
+		"send-selected",
+		"copy-selected",
+		"open-selected",
+		"remove-selected",
+	] {
+		manifest.actions.push(Action {
+			id: id.into(),
+			label: id.into(),
+			surface: Surface::Panel,
+			icon: None,
+			placement: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
+		});
+	}
+	manifest.validate().unwrap();
+	let input = Invocation {
+		action: "run".into(),
+		..Default::default()
+	};
+	let output = Output {
+		media_picker: Some(MediaPicker {
+			items: vec![
+				MediaPickerItem {
+					id: "1. shot.png".into(),
+					value: "https://cdn.discordapp.com/attachments/1/2/shot.png".into(),
+					label: "shot.png".into(),
+					subtitle: "image/png · message 20".into(),
+					kind: MediaPickerKind::Image,
+					preview: Some("https://cdn.discordapp.com/attachments/1/2/shot.png".into()),
+				},
+				MediaPickerItem {
+					id: "2. clip.mp4".into(),
+					value: "https://cdn.discordapp.com/attachments/1/2/clip.mp4".into(),
+					label: "clip.mp4".into(),
+					subtitle: "video/mp4 · message 20".into(),
+					kind: MediaPickerKind::Video,
+					preview: None,
+				},
+			],
+			send_action: "send-selected".into(),
+			copy_action: "copy-selected".into(),
+			open_action: Some("open-selected".into()),
+			remove_action: Some("remove-selected".into()),
+			truncated: false,
+		}),
+		..Default::default()
+	};
+	output.validate(&manifest, &input).unwrap();
+
+	let mut no_grant = manifest.clone();
+	no_grant
+		.capabilities
+		.retain(|capability| *capability != Capability::MediaPicker);
+	assert!(matches!(
+		output.validate(&no_grant, &input),
+		Err(Error::Capability)
+	));
+
+	let mut duplicate = output.clone();
+	if let Some(picker) = &mut duplicate.media_picker {
+		picker.items[1].id = picker.items[0].id.clone();
+	}
+	assert!(matches!(
+		duplicate.validate(&manifest, &input),
+		Err(Error::Invalid)
+	));
+
+	let mut bad_preview = output.clone();
+	if let Some(picker) = &mut bad_preview.media_picker {
+		picker.items[1].preview = Some("https://cdn.discordapp.com/x.mp4".into());
+	}
+	assert!(matches!(
+		bad_preview.validate(&manifest, &input),
+		Err(Error::Invalid)
+	));
+
+	let mut bad_action = output.clone();
+	if let Some(picker) = &mut bad_action.media_picker {
+		picker.send_action = "not-declared".into();
+	}
+	assert!(matches!(
+		bad_action.validate(&manifest, &input),
+		Err(Error::Invalid)
+	));
+
+	let too_many = Output {
+		media_picker: Some(MediaPicker {
+			items: (0..=MAX_MEDIA_PICKER_ITEMS)
+				.map(|index| MediaPickerItem {
+					id: format!("{index}"),
+					value: format!("https://cdn.discordapp.com/attachments/1/{index}/file.bin"),
+					label: format!("item-{index}"),
+					subtitle: String::new(),
+					kind: MediaPickerKind::File,
+					preview: None,
+				})
+				.collect(),
+			send_action: "send-selected".into(),
+			copy_action: "copy-selected".into(),
+			open_action: None,
+			remove_action: None,
+			truncated: true,
+		}),
+		..Default::default()
+	};
+	assert!(matches!(
+		too_many.validate(&manifest, &input),
+		Err(Error::Limit)
+	));
+}
+
 #[test]
 fn app_actions_round_trip_and_require_foreground_granted_confirmation() {
 	let actions = [

@@ -15,6 +15,7 @@ pub(crate) struct MediaUi<'a> {
 	pub audio: &'a mut crate::audio::AudioUi,
 	pub video: &'a mut crate::video::VideoUi,
 	pub blur_spoilers: bool,
+	pub extension: crate::attachments::MediaExtension<'a>,
 }
 
 #[derive(Default)]
@@ -1165,6 +1166,7 @@ fn show_media(
 					&mut surface,
 					card_surface,
 					Some(&mut comp_revealed),
+					None,
 				);
 				surface.finish(ui);
 				if comp_revealed.contains(&attachment.id) {
@@ -1204,6 +1206,7 @@ fn show_media(
 			&mut surface,
 			card_surface,
 			None,
+			Some(&mut media_ui.extension),
 		);
 		surface.finish(ui);
 		if *media_ui.viewing != previous_view

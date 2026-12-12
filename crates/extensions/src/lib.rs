@@ -27,6 +27,8 @@ mod start_screen;
 pub use start_screen::*;
 mod interface_ui;
 pub use interface_ui::*;
+mod media_picker;
+pub use media_picker::*;
 
 pub const API_VERSION: u32 = 1;
 pub const MAX_PACKAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -146,6 +148,8 @@ pub enum Capability {
 	ChannelDetails,
 	DataEvents,
 	MessageDetails,
+	/// Read loaded attachment links, including signed CDN URLs, without bytes.
+	AttachmentUrls,
 	Relationships,
 	ExternalNavigation,
 	/// Add entries to user, channel, server and role context menus.
@@ -165,6 +169,10 @@ pub enum Capability {
 	MessageAlternatives,
 	/// Show short status text beside the composer in response to draft changes.
 	ComposerStatus,
+	/// Show a bounded native thumbnail picker from a composer action.
+	MediaPicker,
+	/// Add one star action to each attachment and receive the clicked attachment.
+	AttachmentActions,
 }
 
 /// Host-defined interface behavior that a plugin may switch on for the whole client from
@@ -261,6 +269,8 @@ impl InterfaceTweak {
 #[serde(rename_all = "snake_case")]
 pub enum Surface {
 	Message,
+	/// A star overlay on one image, video, audio or file attachment.
+	Attachment,
 	Composer,
 	Panel,
 	Activation,
@@ -570,6 +580,12 @@ pub struct Invocation {
 	/// IDs of the message whose menu action was chosen; sent with `selected_message`.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub selected_message_ref: Option<Box<SelectedMessageRef>>,
+	/// The attachment whose star action was clicked.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub selected_attachment_ref: Option<Box<SelectedAttachmentRef>>,
+	/// The embed media whose star action was clicked.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub selected_embed_ref: Option<Box<SelectedEmbedRef>>,
 	/// What a `user`, `channel` or `server` menu action was chosen on.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub menu_target: Option<Box<MenuTarget>>,
@@ -643,6 +659,10 @@ pub struct MessageAlternative {
 
 pub const MAX_ALTERNATIVES: usize = 1;
 pub const MAX_ALTERNATIVE_TEXT_BYTES: usize = 8 * 1024;
+/// Maximum attachment IDs one plugin may mark for gold-star rendering.
+pub const MAX_ATTACHMENT_MARKS: usize = 1_000;
+/// Discord sends at most ten embeds per message; keep a generous fixed bound.
+pub const MAX_EMBED_INDEX: usize = 64;
 
 /// The message a `message` action was invoked on. These are the IDs the user just clicked,
 /// so they are granted with `selected_message`, like the text itself.
@@ -673,6 +693,138 @@ impl SelectedMessageRef {
 			+ self.message_id.len()
 			+ self.author_id.len()
 			+ self.guild_id.as_ref().map_or(0, String::len)
+	}
+}
+
+/// The attachment a star action was clicked on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SelectedAttachmentRef {
+	pub channel_id: String,
+	pub message_id: String,
+	pub attachment: AttachmentSnapshot,
+}
+
+/// Which media field of an embed a star belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EmbedMediaSlot {
+	Image,
+	Thumbnail,
+	Video,
+}
+
+impl EmbedMediaSlot {
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::Image => "image",
+			Self::Thumbnail => "thumbnail",
+			Self::Video => "video",
+		}
+	}
+}
+
+/// The embed media a star action was clicked on. Embeds have no attachment ID, so the
+/// message, embed position and media slot identify it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SelectedEmbedRef {
+	pub channel_id: String,
+	pub message_id: String,
+	/// Zero-based embed position in the message.
+	pub embed_index: u16,
+	pub slot: EmbedMediaSlot,
+	/// Validated HTTPS media link, present only with `attachment_urls`.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub url: Option<String>,
+}
+
+impl SelectedEmbedRef {
+	pub fn validate(&self) -> Result<(), Error> {
+		app::entity_id(&self.channel_id)?;
+		app::entity_id(&self.message_id)?;
+		if usize::from(self.embed_index) > MAX_EMBED_INDEX {
+			return Err(Error::Limit);
+		}
+		if let Some(url) = &self.url
+			&& !model::valid_discord_media_url(url)
+		{
+			return Err(Error::Invalid);
+		}
+		Ok(())
+	}
+}
+
+/// One embed media item a plugin marks as saved.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmbedMark {
+	pub channel_id: String,
+	pub message_id: String,
+	pub embed_index: u16,
+	pub slot: EmbedMediaSlot,
+}
+
+impl EmbedMark {
+	pub fn validate(&self) -> Result<(), Error> {
+		app::entity_id(&self.channel_id)?;
+		app::entity_id(&self.message_id)?;
+		if usize::from(self.embed_index) > MAX_EMBED_INDEX {
+			return Err(Error::Limit);
+		}
+		Ok(())
+	}
+
+	pub fn key(&self) -> String {
+		format!(
+			"{}/{}/embed/{}/{}",
+			self.channel_id,
+			self.message_id,
+			self.embed_index,
+			self.slot.as_str()
+		)
+	}
+}
+
+impl SelectedAttachmentRef {
+	pub fn validate(&self) -> Result<(), Error> {
+		app::entity_id(&self.channel_id)?;
+		app::entity_id(&self.message_id)?;
+		app::entity_id(&self.attachment.id)?;
+		app::label(&self.attachment.filename, 256)?;
+		if let Some(content_type) = &self.attachment.content_type {
+			app::label(content_type, 128)?;
+		}
+		if let Some(url) = &self.attachment.url
+			&& !model::valid_discord_media_url(url)
+		{
+			return Err(Error::Invalid);
+		}
+		Ok(())
+	}
+}
+
+/// One attachment a plugin currently marks as saved.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AttachmentMark {
+	pub channel_id: String,
+	pub message_id: String,
+	pub attachment_id: String,
+}
+
+impl AttachmentMark {
+	pub fn validate(&self) -> Result<(), Error> {
+		app::entity_id(&self.channel_id)?;
+		app::entity_id(&self.message_id)?;
+		app::entity_id(&self.attachment_id)
+	}
+
+	pub fn key(&self) -> String {
+		format!(
+			"{}/{}/{}",
+			self.channel_id, self.message_id, self.attachment_id
+		)
 	}
 }
 
@@ -829,6 +981,16 @@ pub struct Output {
 	pub panel: Vec<Element>,
 	#[serde(default)]
 	pub storage: Option<String>,
+	/// Replaces the plugin's attachment marks; absent keeps them. Requires
+	/// `attachment_actions`; activation and foreground actions.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub attachment_marks: Option<Vec<AttachmentMark>>,
+	/// Replaces the plugin's embed-media marks; absent keeps them.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub embed_marks: Option<Vec<EmbedMark>>,
+	/// Native composer picker content; requires `media_picker` and a composer action.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub media_picker: Option<MediaPicker>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub effects: Vec<HostEffect>,
 	/// Replaces the plugin's interface tweaks; absent keeps them. Activation and panel actions
@@ -1063,6 +1225,7 @@ impl Manifest {
 			}
 			let required = match action.surface {
 				Surface::Message => Some(Capability::SelectedMessage),
+				Surface::Attachment => Some(Capability::AttachmentActions),
 				Surface::Composer => Some(Capability::Composer),
 				Surface::Panel => None,
 				Surface::User | Surface::Channel | Surface::Server | Surface::Role => {
@@ -1082,6 +1245,15 @@ impl Manifest {
 			{
 				return Err(Error::Capability);
 			}
+		}
+		if self
+			.actions
+			.iter()
+			.filter(|action| action.surface == Surface::Attachment)
+			.count()
+			> 1
+		{
+			return Err(Error::Invalid);
 		}
 		if self.kind == ExtensionKind::Theme
 			&& (!self.actions.is_empty() || !self.capabilities.is_empty())
@@ -1343,6 +1515,25 @@ pub fn parse_catalog(bytes: &[u8]) -> Result<Catalog, Error> {
 }
 
 impl Invocation {
+	/// Heap data carried by a media click in the UI and worker queues.
+	pub fn selected_media_bytes(&self) -> usize {
+		self.selected_attachment_ref.as_ref().map_or(0, |item| {
+			let a = &item.attachment;
+			std::mem::size_of::<SelectedAttachmentRef>()
+				+ item.channel_id.len()
+				+ item.message_id.len()
+				+ a.id.len()
+				+ a.filename.len()
+				+ a.content_type.as_ref().map_or(0, String::len)
+				+ a.url.as_ref().map_or(0, String::len)
+		}) + self.selected_embed_ref.as_ref().map_or(0, |item| {
+			std::mem::size_of::<SelectedEmbedRef>()
+				+ item.channel_id.len()
+				+ item.message_id.len()
+				+ item.url.as_ref().map_or(0, String::len)
+		})
+	}
+
 	/// Checks the invocation against the plugin's manifest: the action exists, each optional
 	/// input is allowed for its surface and granted capability, and every field fits its limit.
 	pub fn validate(&self, manifest: &Manifest) -> Result<(), Error> {
@@ -1353,6 +1544,16 @@ impl Invocation {
 			.ok_or(Error::Invalid)?;
 		if let Some(snapshot) = &self.app {
 			snapshot.validate(manifest)?;
+			if let Some(details) = &snapshot.message_details {
+				for item in &details.items {
+					if item.attachments.iter().any(|a| a.url.is_some())
+						&& !self.selected_message_ref.as_ref().is_some_and(|target| {
+							target.channel_id == details.channel_id && target.message_id == item.id
+						}) {
+						return Err(Error::Capability);
+					}
+				}
+			}
 		}
 		if action.surface == Surface::AppEvent {
 			if !manifest.capabilities.contains(&Capability::AppEvents)
@@ -1442,6 +1643,31 @@ impl Invocation {
 				return Err(Error::Invalid);
 			}
 			reference.validate()?;
+		}
+		let attachment_ref = self.selected_attachment_ref.as_deref();
+		let embed_ref = self.selected_embed_ref.as_deref();
+		match action.surface {
+			Surface::Attachment => match (attachment_ref, embed_ref) {
+				(Some(reference), None) => {
+					reference.validate()?;
+					if reference.attachment.url.is_some()
+						&& !manifest.capabilities.contains(&Capability::AttachmentUrls)
+					{
+						return Err(Error::Capability);
+					}
+				}
+				(None, Some(reference)) => {
+					reference.validate()?;
+					if reference.url.is_some()
+						&& !manifest.capabilities.contains(&Capability::AttachmentUrls)
+					{
+						return Err(Error::Capability);
+					}
+				}
+				_ => return Err(Error::Invalid),
+			},
+			_ if attachment_ref.is_some() || embed_ref.is_some() => return Err(Error::Invalid),
+			_ => {}
 		}
 		if self.selected_message.is_some() && action.surface != Surface::Message
 			|| self.composer.is_some()
@@ -1558,12 +1784,98 @@ impl Output {
 				return Err(Error::Limit);
 			}
 		}
+		if let Some(marks) = &self.attachment_marks {
+			if !manifest
+				.capabilities
+				.contains(&Capability::AttachmentActions)
+				|| !matches!(
+					surface,
+					Surface::Activation | Surface::Attachment | Surface::Message | Surface::Panel
+				) {
+				return Err(Error::Capability);
+			}
+			if marks.len() > MAX_ATTACHMENT_MARKS {
+				return Err(Error::Limit);
+			}
+			let mut unique = BTreeSet::new();
+			for mark in marks {
+				mark.validate()?;
+				if !unique.insert(mark) {
+					return Err(Error::Invalid);
+				}
+			}
+		}
+		if let Some(marks) = &self.embed_marks {
+			if !manifest
+				.capabilities
+				.contains(&Capability::AttachmentActions)
+				|| !matches!(
+					surface,
+					Surface::Activation | Surface::Attachment | Surface::Message | Surface::Panel
+				) {
+				return Err(Error::Capability);
+			}
+			if marks.len() > MAX_ATTACHMENT_MARKS {
+				return Err(Error::Limit);
+			}
+			let mut unique = BTreeSet::new();
+			for mark in marks {
+				mark.validate()?;
+				if !unique.insert(mark) {
+					return Err(Error::Invalid);
+				}
+			}
+		}
+		if let Some(picker) = &self.media_picker {
+			if surface != Surface::Composer
+				|| !manifest.capabilities.contains(&Capability::MediaPicker)
+				|| !self.panel.is_empty()
+			{
+				return Err(Error::Capability);
+			}
+			if picker.items.len() > MAX_MEDIA_PICKER_ITEMS {
+				return Err(Error::Limit);
+			}
+			for action in [&picker.send_action, &picker.copy_action]
+				.into_iter()
+				.chain(picker.open_action.iter())
+				.chain(picker.remove_action.iter())
+			{
+				if !manifest
+					.actions
+					.iter()
+					.any(|declared| declared.id == *action && declared.surface == Surface::Panel)
+				{
+					return Err(Error::Invalid);
+				}
+			}
+			let mut ids = BTreeSet::new();
+			for item in &picker.items {
+				if !picker_text(&item.id)
+					|| !crate::valid_https_url(&item.value)
+					|| !picker_text(&item.label)
+					|| item.subtitle.len() > MAX_MEDIA_PICKER_TEXT
+					|| item.subtitle.chars().any(char::is_control)
+					|| !ids.insert(item.id.as_str())
+				{
+					return Err(Error::Invalid);
+				}
+				if let Some(preview) = &item.preview
+					&& (item.kind != MediaPickerKind::Image || !crate::valid_https_url(preview))
+				{
+					return Err(Error::Invalid);
+				}
+			}
+		}
 		if surface == Surface::Draft
 			&& (self.replacement.is_some()
 				|| self.appearance.is_some()
 				|| !self.panel.is_empty()
 				|| !self.effects.is_empty()
 				|| self.storage.is_some()
+				|| self.attachment_marks.is_some()
+				|| self.embed_marks.is_some()
+				|| self.media_picker.is_some()
 				|| self.image_sharing
 				|| self.preserve_deleted_messages
 				|| !self.background_effects.is_empty()
@@ -1616,6 +1928,9 @@ impl Output {
 				|| self.replacement.is_some()
 				|| !self.panel.is_empty()
 				|| self.storage.is_some()
+				|| self.attachment_marks.is_some()
+				|| self.embed_marks.is_some()
+				|| self.media_picker.is_some()
 				|| !self.effects.is_empty())
 		{
 			return Err(Error::Capability);
@@ -1710,6 +2025,12 @@ fn action_toggle(manifest: &Manifest, input: &Invocation) -> bool {
 		.actions
 		.iter()
 		.any(|action| action.id == input.action && action.toggle)
+}
+
+fn picker_text(value: &str) -> bool {
+	!value.trim().is_empty()
+		&& value.len() <= MAX_MEDIA_PICKER_TEXT
+		&& !value.chars().any(char::is_control)
 }
 
 fn validate_elements(

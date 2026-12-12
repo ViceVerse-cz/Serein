@@ -157,20 +157,26 @@ pub fn standalone_media_links(message: &Message) -> bool {
 		})
 }
 
-fn inline_image(embed: &Embed) -> Option<&model::EmbedMedia> {
-	matches!(embed.kind.as_str(), "image" | "gifv")
-		.then(|| {
-			embed
-				.image
-				.as_ref()
-				.or(embed.thumbnail.as_ref())
-				.or_else(|| {
-					(embed.kind == "gifv")
-						.then_some(embed.video.as_ref())
-						.flatten()
-				})
-		})
-		.flatten()
+fn inline_image(embed: &Embed) -> Option<(&model::EmbedMedia, extensions::EmbedMediaSlot)> {
+	use extensions::EmbedMediaSlot;
+	matches!(embed.kind.as_str(), "image" | "gifv").then(|| {
+		embed
+			.image
+			.as_ref()
+			.map(|media| (media, EmbedMediaSlot::Image))
+			.or_else(|| {
+				embed
+					.thumbnail
+					.as_ref()
+					.map(|media| (media, EmbedMediaSlot::Thumbnail))
+			})
+			.or_else(|| {
+				(embed.kind == "gifv")
+					.then_some(embed.video.as_ref())
+					.flatten()
+					.map(|media| (media, EmbedMediaSlot::Video))
+			})
+	})?
 }
 
 /// A link that resolves to a hosted clip arrives as a video embed without a poster
@@ -392,13 +398,16 @@ fn gallery_rect(count: usize, index: usize, width: f32) -> egui::Rect {
 	egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(half, height))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn gallery(
 	ui: &mut egui::Ui,
+	message: &Message,
 	embeds: &[Embed],
+	start_index: u16,
 	images: &mut Avatars,
-	message: model::Id,
 	download: &mut DownloadUi,
 	demo: bool,
+	mut media_ext: Option<&mut crate::attachments::MediaExtension<'_>>,
 ) {
 	let width = ui
 		.available_width()
@@ -412,20 +421,30 @@ fn gallery(
 				.id_salt(("gallery", index))
 				.max_rect(rect),
 			|ui| {
-				let media = embed.image.as_ref().expect("gallery has images");
-				let target = media
+				let art = embed.image.as_ref().expect("gallery has images");
+				let target = art
 					.url
 					.as_deref()
-					.or(media.proxy_url.as_deref())
+					.or(art.proxy_url.as_deref())
 					.and_then(external_url);
 				let image = images
-					.show_media(ui, media, rect.size(), demo, Surface::Banner)
+					.show_media(ui, art, rect.size(), demo, Surface::Banner)
 					.response;
 				let response =
 					ui.interact(image.rect, image.id.with("media"), egui::Sense::click());
-				embed_context_menu(&response, media, download, demo);
+				embed_context_menu(&response, art, download, demo);
+				let plugin_star = media_ext.as_mut().and_then(|media_ext| {
+					media_ext.embed_star(
+						ui,
+						&response,
+						message,
+						start_index + index as u16,
+						extensions::EmbedMediaSlot::Image,
+						art,
+					)
+				});
 				let star =
-					gif_for_media(media, embed.url.as_deref(), embed.kind == "gifv").map(|gif| {
+					gif_for_media(art, embed.url.as_deref(), embed.kind == "gifv").map(|gif| {
 						let favorite = download.gif_favorites.contains(&gif.url);
 						let star =
 							favorite_star(ui, &response, favorite, images.gifs_playing(ui.ctx()));
@@ -460,6 +479,9 @@ fn gallery(
 					);
 				}
 				if target.is_some()
+					&& !plugin_star
+						.as_ref()
+						.is_some_and(|star| star.hovered() || star.clicked())
 					&& !star
 						.as_ref()
 						.is_some_and(|star| star.hovered() || star.clicked())
@@ -467,7 +489,7 @@ fn gallery(
 						.on_hover_text(crate::i18n::translate("embeds-gallery-open-image"))
 						.clicked()
 				{
-					download.view_embed(message, media);
+					download.view_embed(message.id, art);
 				}
 			},
 		);
@@ -668,14 +690,18 @@ pub fn poll_result(ui: &mut egui::Ui, message: &Message, can_open: bool) -> bool
 	clicked && can_open
 }
 
+#[allow(clippy::too_many_arguments)]
 fn image_preview(
 	ui: &mut egui::Ui,
-	message: model::Id,
+	message: &Message,
+	embed_index: u16,
+	slot: extensions::EmbedMediaSlot,
 	image: &model::EmbedMedia,
 	size: egui::Vec2,
 	images: &mut Avatars,
 	download: &mut DownloadUi,
 	demo: bool,
+	mut media_ext: Option<&mut crate::attachments::MediaExtension<'_>>,
 ) {
 	let painted = images
 		.show_media(ui, image, size, demo, Surface::Inline)
@@ -689,23 +715,51 @@ fn image_preview(
 		)
 	});
 	embed_context_menu(&response, image, download, demo);
-	if response.clicked() {
-		download.view_embed(message, image);
+	let plugin_star = media_ext.as_mut().and_then(|media_ext| {
+		media_ext.embed_star(ui, &response, message, embed_index, slot, image)
+	});
+	if !plugin_star
+		.as_ref()
+		.is_some_and(|star| star.hovered() || star.clicked())
+		&& response.clicked()
+	{
+		download.view_embed(message.id, image);
 	}
 }
 
 /// The clip of a poster-less video card, drawn where Discord draws its player.
-fn clip_preview(ui: &mut egui::Ui, clip: &model::EmbedMedia, images: &mut Avatars, demo: bool) {
-	images.show_media(
-		ui,
-		clip,
-		egui::vec2(
-			ui.available_width(),
-			crate::avatars::media::MEDIA_MAX_HEIGHT,
-		),
-		demo,
-		Surface::Inline,
-	);
+fn clip_preview(
+	ui: &mut egui::Ui,
+	message: &Message,
+	embed_index: u16,
+	clip: &model::EmbedMedia,
+	images: &mut Avatars,
+	demo: bool,
+	mut media_ext: Option<&mut crate::attachments::MediaExtension<'_>>,
+) {
+	let painted = images
+		.show_media(
+			ui,
+			clip,
+			egui::vec2(
+				ui.available_width(),
+				crate::avatars::media::MEDIA_MAX_HEIGHT,
+			),
+			demo,
+			Surface::Inline,
+		)
+		.response;
+	if let Some(media_ext) = media_ext.as_mut() {
+		let response = ui.interact(painted.rect, painted.id.with("media"), egui::Sense::hover());
+		media_ext.embed_star(
+			ui,
+			&response,
+			message,
+			embed_index,
+			extensions::EmbedMediaSlot::Video,
+			clip,
+		);
+	}
 }
 
 /// A SoundCloud track or an audio link: its artwork takes a click to play, pause or retry, a
@@ -887,6 +941,7 @@ pub fn show(
 	state: &client_core::State,
 	card_surface: crate::design::MessageCardSurface,
 	hide_media_links: bool,
+	mut media: Option<&mut crate::attachments::MediaExtension<'_>>,
 ) -> Option<Gif> {
 	if message.embeds_suppressed {
 		return None;
@@ -914,7 +969,16 @@ pub fn show(
 		);
 		ui.push_id(("embed", index), |ui| {
 			if count > 1 && inline_image(embed).is_some() {
-				gallery(ui, group, images, message.id, download, demo);
+				gallery(
+					ui,
+					message,
+					group,
+					index as u16,
+					images,
+					download,
+					demo,
+					media.as_deref_mut(),
+				);
 				if let Some(url) = &source_url {
 					link(
 						ui,
@@ -930,7 +994,7 @@ pub fn show(
 				ui.add_space(6.0);
 				return;
 			}
-			if let Some(image) = inline_image(embed) {
+			if let Some((image, slot)) = inline_image(embed) {
 				let gif = gif_for_embed(embed, &state.gifs);
 				let painted = images.show_gif_embed(
 					ui,
@@ -953,6 +1017,9 @@ pub fn show(
 					)
 				});
 				embed_context_menu(&response, image, download, demo);
+				let plugin_star = media.as_mut().and_then(|media| {
+					media.embed_star(ui, &response, message, index as u16, slot, image)
+				});
 				let star = gif.map(|gif| {
 					let favorite = state.is_gif_favorite(&gif);
 					let star =
@@ -962,9 +1029,12 @@ pub fn show(
 					}
 					star
 				});
-				if !star
+				if !plugin_star
 					.as_ref()
 					.is_some_and(|star| star.hovered() || star.clicked())
+					&& !star
+						.as_ref()
+						.is_some_and(|star| star.hovered() || star.clicked())
 					&& response
 						.on_hover_text(crate::i18n::translate("embeds-show-open-image-2"))
 						.clicked()
@@ -1097,12 +1167,15 @@ pub fn show(
 								if let Some(image) = thumbnail {
 									image_preview(
 										ui,
-										message.id,
+										message,
+										index as u16,
+										extensions::EmbedMediaSlot::Thumbnail,
 										image,
 										egui::vec2(84.0, 84.0),
 										images,
 										download,
 										demo,
+										media.as_deref_mut(),
 									);
 								}
 							});
@@ -1174,7 +1247,16 @@ pub fn show(
 								field += count;
 							}
 							if count > 1 {
-								gallery(ui, group, images, message.id, download, demo);
+								gallery(
+									ui,
+									message,
+									group,
+									index as u16,
+									images,
+									download,
+									demo,
+									media.as_deref_mut(),
+								);
 							} else if let Some(clip) = &track {
 								audio_embed_player(
 									ui, message, embed, clip, artwork, images, audio, download,
@@ -1183,7 +1265,7 @@ pub fn show(
 							} else if let (Some(attachment), Some(video)) =
 								(&playable, video.as_deref_mut())
 							{
-								video.show(
+								let response = video.show(
 									ui,
 									message,
 									attachment,
@@ -1192,10 +1274,31 @@ pub fn show(
 									opening,
 									demo,
 								);
-							} else if let Some(image) = embed.image.as_ref().or(large) {
+								if let Some(media_ext) = media.as_mut()
+									&& let Some(art) = embed.video.as_ref().or(embed.image.as_ref())
+								{
+									media_ext.embed_star(
+										ui,
+										&response,
+										message,
+										index as u16,
+										extensions::EmbedMediaSlot::Video,
+										art,
+									);
+								}
+							} else if let Some((image, slot)) = embed
+								.image
+								.as_ref()
+								.map(|image| (image, extensions::EmbedMediaSlot::Image))
+								.or_else(|| {
+									large
+										.map(|image| (image, extensions::EmbedMediaSlot::Thumbnail))
+								}) {
 								image_preview(
 									ui,
-									message.id,
+									message,
+									index as u16,
+									slot,
 									image,
 									egui::vec2(
 										ui.available_width(),
@@ -1204,9 +1307,18 @@ pub fn show(
 									images,
 									download,
 									demo,
+									media.as_deref_mut(),
 								);
 							} else if let Some(clip) = clip_media(embed) {
-								clip_preview(ui, clip, images, demo);
+								clip_preview(
+									ui,
+									message,
+									index as u16,
+									clip,
+									images,
+									demo,
+									media.as_deref_mut(),
+								);
 							}
 							if playable.is_none()
 								&& track.is_none()
@@ -1216,12 +1328,15 @@ pub fn show(
 							{
 								image_preview(
 									ui,
-									message.id,
+									message,
+									index as u16,
+									extensions::EmbedMediaSlot::Thumbnail,
 									image,
 									egui::vec2(84.0, 84.0),
 									images,
 									download,
 									demo,
+									media.as_deref_mut(),
 								);
 							}
 							if playable.is_none()
@@ -1501,6 +1616,7 @@ mod tests {
 					&state,
 					crate::design::MessageCardSurface::Conversation,
 					true,
+					None,
 				);
 			},
 		);
@@ -1579,6 +1695,7 @@ mod tests {
 						&state,
 						crate::design::MessageCardSurface::Conversation,
 						true,
+						None,
 					);
 				},
 			)
@@ -1654,6 +1771,7 @@ mod tests {
 						&client_core::State::default(),
 						crate::design::MessageCardSurface::Conversation,
 						false,
+						None,
 					);
 				})
 				.drop_without_applying_deltas();
@@ -1806,6 +1924,7 @@ mod tests {
 					&client_core::State::default(),
 					crate::design::MessageCardSurface::Conversation,
 					false,
+					None,
 				);
 			})
 			.drop_without_applying_deltas();
@@ -2027,6 +2146,7 @@ mod tests {
 								&client_core::State::default(),
 								crate::design::MessageCardSurface::Conversation,
 								false,
+								None,
 							);
 						},
 					)
@@ -2169,6 +2289,7 @@ mod tests {
 									&client_core::State::default(),
 									crate::design::MessageCardSurface::Conversation,
 									hide_media_links,
+									None,
 								)
 								.is_none()
 							);
@@ -2412,6 +2533,72 @@ mod tests {
 			"https://static.klipy.com/ii/71b2873e478b9d8d0482ea3ec777ba7f/f6/40/HtVp9vFM.webp"
 		);
 	}
+}
+
+/// A plugin media star in the top-right corner. It appears on hover and stays visible,
+/// gold, while the plugin marks the attachment or embed media as saved.
+pub(crate) fn media_star(
+	ui: &mut egui::Ui,
+	response: &egui::Response,
+	favorite: bool,
+	id_salt: (&str, &str),
+	label: &str,
+) -> egui::Response {
+	let palette = crate::design::palette(ui);
+	let id = response.id.with(("attachment-star", id_salt.0, id_salt.1));
+	let star_rect = egui::Rect::from_min_size(
+		response.rect.right_top() + egui::vec2(-36.0, 6.0),
+		egui::Vec2::splat(30.0),
+	);
+	let focused = ui.memory(|memory| memory.has_focus(id));
+	let over = ui.rect_contains_pointer(response.rect.expand(2.0));
+	let shown =
+		ui.ctx()
+			.animate_bool_with_time(id.with("shown"), over || focused || favorite, 0.14);
+	let star = ui.interact(
+		star_rect,
+		id,
+		if shown > 0.5 {
+			egui::Sense::click()
+		} else {
+			egui::Sense::focusable_noninteractive()
+		},
+	);
+	star.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+	if shown > 0.0 {
+		let hot = star.hovered() || star.has_focus();
+		ui.painter().rect_filled(
+			star_rect,
+			6,
+			egui::Color32::from_black_alpha((if hot { 215.0 } else { 175.0 } * shown) as u8),
+		);
+		let color = if favorite {
+			palette.warning
+		} else if hot {
+			egui::Color32::WHITE
+		} else {
+			palette.muted
+		};
+		crate::icons::paint(
+			ui.painter(),
+			if favorite {
+				crate::icons::Icon::StarFill
+			} else {
+				crate::icons::Icon::Star
+			},
+			star_rect.shrink(5.0),
+			color.gamma_multiply(shown),
+		);
+		if star.has_focus() {
+			ui.painter().rect_stroke(
+				star_rect,
+				6,
+				ui.visuals().selection.stroke,
+				egui::StrokeKind::Inside,
+			);
+		}
+	}
+	star
 }
 
 /// A message GIF's overlay, Discord style. While GIFs are paused (the window is unfocused or

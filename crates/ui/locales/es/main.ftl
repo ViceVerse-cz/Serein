@@ -5495,3 +5495,31 @@ guild-tag-error-capacity = La solicitud o respuesta de información del servidor
 guild-tag-error-forbidden = Permiso denegado.
 guild-tag-error-rate-limited = Límite de solicitudes alcanzado. Espera un momento e inténtalo de nuevo.
 guild-tag-error-network = Error de conexión.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Medios guardados
+extensions-ui-media-picker-search = Buscar en medios guardados
+extensions-ui-media-picker-all = Todo
+extensions-ui-media-picker-images = Imágenes
+extensions-ui-media-picker-videos = Vídeos
+extensions-ui-media-picker-audio = Audio
+extensions-ui-media-picker-files = Archivos
+extensions-ui-media-picker-no-matches = Ningún medio guardado coincide con esta búsqueda.
+extensions-ui-media-picker-send = Enviar enlace
+extensions-ui-media-picker-copy = Copiar enlace
+extensions-ui-media-picker-open = Abrir mensaje
+extensions-ui-media-picker-remove = Quitar
+extensions-ui-media-picker-close = Cerrar
+extensions-ui-media-picker-truncated = Solo se muestran los primeros 200 elementos guardados.
+
+# Native extension media picker insertion
+extensions-ui-media-picker-hint = Haz clic para añadir al mensaje. Clic derecho para más.
+extensions-ui-media-picker-draft-full = El borrador está lleno. No se añadió el enlace.
+
+extensions-ui-export-json = Exportar JSON
+extensions-ui-export-json-hint = El archivo puede contener enlaces e identificadores privados. Guárdalo en un lugar seguro.
+extensions-ui-export-json-done = Datos del complemento exportados.
+extensions-ui-export-json-error = No se pudo guardar el archivo JSON. Comprueba el destino y si el complemento tiene datos JSON válidos.
+extensions-ui-access-media-urls = Leer enlaces a archivos adjuntos y medios incrustados, incluidas las URL firmadas de Discord
+extensions-ui-access-media-picker = Mostrar un selector multimedia que añade enlaces a mi borrador al hacer clic
+extensions-ui-access-media-stars = Añadir estrellas a adjuntos y medios incrustados y leer los detalles de los elementos que seleccione

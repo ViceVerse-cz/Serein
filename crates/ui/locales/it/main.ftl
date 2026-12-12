@@ -5492,3 +5492,31 @@ guild-tag-error-capacity = La richiesta o la risposta delle informazioni del ser
 guild-tag-error-forbidden = Permesso negato.
 guild-tag-error-rate-limited = Limite di richieste raggiunto. Attendi un momento e riprova.
 guild-tag-error-network = Connessione non riuscita.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Media salvati
+extensions-ui-media-picker-search = Cerca nei media salvati
+extensions-ui-media-picker-all = Tutti
+extensions-ui-media-picker-images = Immagini
+extensions-ui-media-picker-videos = Video
+extensions-ui-media-picker-audio = Audio
+extensions-ui-media-picker-files = File
+extensions-ui-media-picker-no-matches = Nessun media salvato corrisponde a questa ricerca.
+extensions-ui-media-picker-send = Invia link
+extensions-ui-media-picker-copy = Copia link
+extensions-ui-media-picker-open = Apri messaggio
+extensions-ui-media-picker-remove = Rimuovi
+extensions-ui-media-picker-close = Chiudi
+extensions-ui-media-picker-truncated = Vengono mostrati solo i primi 200 elementi salvati.
+
+# Native extension media picker insertion
+extensions-ui-media-picker-hint = Fai clic per aggiungere al messaggio. Tasto destro per altro.
+extensions-ui-media-picker-draft-full = La bozza è piena. Il link non è stato aggiunto.
+
+extensions-ui-export-json = Esporta JSON
+extensions-ui-export-json-hint = Il file può contenere link e ID privati. Conservalo al sicuro.
+extensions-ui-export-json-done = Dati del plugin esportati.
+extensions-ui-export-json-error = Impossibile salvare il file JSON. Verifica la destinazione e la validità dei dati JSON del plugin.
+extensions-ui-access-media-urls = Leggere i link di allegati e contenuti incorporati, inclusi gli URL firmati di Discord
+extensions-ui-access-media-picker = Mostrare un selettore di contenuti che aggiunge link alla bozza con un clic
+extensions-ui-access-media-stars = Aggiungere stelle agli allegati e ai contenuti incorporati e leggere i dettagli degli elementi selezionati

@@ -126,7 +126,7 @@ Unknown API versions and invalid packages are rejected before installation.
 
 Each capability is independent and requires user consent. An update requests
 renewed consent; adding a read grant does not grant commands. The SDK currently
-supports 61 capabilities, with at most 64 distinct declarations per manifest.
+supports 64 capabilities, with at most 64 distinct declarations per manifest.
 `external_navigation` and `style.icon_size` are Preview APIs from PR #937, not yet released.
 
 > **Preview SDK — PR #411, not yet released.** `channel_control`,
@@ -156,7 +156,10 @@ supports 61 capabilities, with at most 64 distinct declarations per manifest.
 | `conversation_activity` | Read current typing IDs and a loaded pin page | Selected readable conversation; 8 typing IDs/20 pin IDs/2 KiB; no fetch |
 | `channel_metadata` | Read loaded guild channel topic/category/thread metadata and permission decisions | Fresh readable selected guild channel; unknown remains optional; 6 KiB; no settings fetch |
 | `member_details` | Read loaded guild member nicknames, role labels and matching server profile | Fresh selected member pane; 20 members/32 role IDs each/32 catalog roles; 6 KiB; no fetch |
-| `message_details` | Read loaded message metadata: replies, mentions, attachment labels and reaction counts | Fresh readable selected timeline; at most 20 messages (12 with `timeline`); no text or URLs |
+| `message_details` | Read loaded message metadata: replies, mentions, attachment labels and reaction counts | Fresh readable selected timeline; at most 20 messages (12 with `timeline`); no text; attachment links need `attachment_urls` |
+| `attachment_urls` | Preview: read validated HTTPS attachment and embed-media links, including signed Discord CDN URLs | Only the clicked attachment or embed, or attachments on the clicked message with `selected_message` and `message_details`. No bytes or fetch. Signed links may expire |
+| `attachment_actions` | Preview: add one star overlay to attachments and embed media, and receive the clicked item's public metadata | The plugin returns at most 1,000 attachment IDs and 1,000 embed marks to paint saved stars gold; no bytes, fetch or extra read grant; the URL still needs `attachment_urls` |
+| `media_picker` | Preview: show a bounded native thumbnail picker from a composer action | Composer results only; at most 200 items; thumbnails only for validated Discord CDN image URLs; the host downloads and decodes through the existing bounded media path; no arbitrary plugin networking |
 | `relationships` | Read loaded friends, requests and restricted-account labels | Connected; at most 100; known flags distinguish unloaded lists; no fetch |
 | `timeline` | Read ordinary loaded messages in the active conversation | Fresh readable timeline, at most 50 (12 with `message_details`); no deleted/ephemeral text |
 | `members` | Read loaded members or DM recipients | Active channel, at most 100; no fetch |
@@ -191,6 +194,39 @@ supports 61 capabilities, with at most 64 distinct declarations per manifest.
 | `role_control` | Propose creating, editing, moving or deleting roles | Apply; native role hierarchy and permission checks |
 | `moderation_control` | Propose role assignment, nicknames, kicks, prune preview/execution and member-list visibility | Apply; native hierarchy/permission checks; destructive actions are identified |
 | `media_control` | Propose opening the native screen-share picker or stopping screen share | Apply; current-call checks; no source list or captured media reaches Wasm |
+
+### Exporting plugin data
+
+Preview. **Export JSON** in an enabled storage plugin’s details saves the current
+account’s committed JSON to a file chosen in a native dialog. It also appears below
+standard plugin panels. The host checks for valid JSON before writing. The plugin
+cannot initiate the export or read its destination. Keep the copy private, especially
+when it contains signed links. Disabling the plugin or signing out leaves the copy intact.
+
+### Attachment and embed stars
+
+Preview. A plugin may declare one `attachment` action. The host draws its star on each
+loaded image, video, audio and file attachment, and on each embed image, thumbnail and video,
+including attachments in a message that also has an embed. Clicking an attachment sends
+`selected_attachment_ref` (channel, message and attachment metadata). Clicking embed media
+sends `selected_embed_ref` (channel, message, zero-based embed index and media slot). The URL
+is present only with `attachment_urls`. The plugin returns at most 1,000 `attachment_marks` and
+1,000 `embed_marks`; the host paints marked stars gold without invoking the plugin for every
+rendered item. If several enabled plugins declare an attachment action, only one star is shown:
+the plugin whose manifest ID sorts first. Audio embeds get no star.
+
+### Composer media picker
+
+Preview. A composer action may return a bounded `media_picker` instead of a panel. Serein
+shows a non-modal popover anchored to the composer button, with All, Images, Videos, Audio
+and Files tabs and live search. Image items draw a thumbnail only from a `preview` URL that
+validates as a Discord CDN image; video, audio and file items use icons. The host downloads
+and decodes thumbnails through the existing bounded media cache, not plugin code. A primary
+click appends the item's validated HTTPS `value` to the current composer draft; it does not
+send. Right-click offers Send link, Copy link, Open message and Remove, which invoke the
+declared panel actions with `values["media"]` set to the item id; Send and Copy still require
+Apply. At most 200 items and 128-byte labels, subtitles and ids are accepted. No media bytes
+enter Wasm.
 
 ### Custom Rich Presence
 
@@ -264,8 +300,9 @@ skips messages larger than 4 KiB and reports partial data. Granting
 the 20-KiB timeline byte budget and shared 10-million-fuel limit. Valid wire-sized
 inputs can still exceed execution fuel. Bounded list responses
 expose `truncated`; voice participant IDs are capped without a completeness flag.
-No snapshot includes tokens, deleted/ephemeral text, attachment bytes/URLs, raw
-voice/video/screen media or the unbounded client state.
+No snapshot includes tokens, deleted/ephemeral text, attachment bytes, raw
+voice/video/screen media or the unbounded client state. Attachment links appear
+only when `attachment_urls` is granted, and no snapshot fetches media.
 An active DM or private channel is eligible when accessible: granting timeline,
 members or presence can expose that conversation's corresponding loaded data.
 
@@ -495,7 +532,7 @@ invocation input/output, panel complexity, queues and plugin storage.
 | Execution fuel | 10,000,000 | Shared by parsing and execution; a valid-sized input can still exhaust it. |
 | Wasm call depth / interpreter stack | 128 calls / 256 KiB | Avoid deep recursion. |
 | Serialized input and output | 256 KiB each | Count UTF-8 and JSON escaping, including nested storage JSON. |
-| Manifest actions / capabilities | 16 / 64 distinct | Only the 58 supported capability names are currently accepted. |
+| Manifest actions / capabilities | 16 / 64 distinct | Only the 64 supported capability names are currently accepted. |
 | Panel | 64 elements / 8 row levels | Includes nested children; text and input values are at most 4 KiB each. |
 | Plugin storage on disk | 1 MiB | Its practical size must also fit the smaller invocation/output budget. |
 | App snapshot | 64 KiB | Individual lists have smaller budgets; see the [data reference](extension-sdk-reference.md#app-data). |

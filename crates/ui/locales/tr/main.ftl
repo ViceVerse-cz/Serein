@@ -5470,3 +5470,31 @@ guild-tag-error-capacity = Sunucu bilgisi isteği veya yanıtı güvenli kapasit
 guild-tag-error-forbidden = İzin reddedildi.
 guild-tag-error-rate-limited = Hız sınırına ulaşıldı. Biraz bekleyip yeniden deneyin.
 guild-tag-error-network = Bağlantı başarısız oldu.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Kaydedilen medyalar
+extensions-ui-media-picker-search = Kaydedilen medyalarda ara
+extensions-ui-media-picker-all = Tümü
+extensions-ui-media-picker-images = Görseller
+extensions-ui-media-picker-videos = Videolar
+extensions-ui-media-picker-audio = Ses
+extensions-ui-media-picker-files = Dosyalar
+extensions-ui-media-picker-no-matches = Bu aramayla eşleşen kaydedilmiş medya yok.
+extensions-ui-media-picker-send = Bağlantı gönder
+extensions-ui-media-picker-copy = Bağlantıyı kopyala
+extensions-ui-media-picker-open = Mesajı aç
+extensions-ui-media-picker-remove = Kaldır
+extensions-ui-media-picker-close = Kapat
+extensions-ui-media-picker-truncated = Yalnızca ilk 200 kaydedilmiş öğe gösterilir.
+
+# Native extension media picker insertion
+extensions-ui-media-picker-hint = Mesaja eklemek için tıklayın. Daha fazlası için sağ tıklayın.
+extensions-ui-media-picker-draft-full = Taslak dolu. Bağlantı eklenmedi.
+
+extensions-ui-export-json = JSON dışa aktar
+extensions-ui-export-json-hint = Bu dosya özel bağlantılar ve kimlikler içerebilir. Güvenli bir yerde sakla.
+extensions-ui-export-json-done = Eklenti verileri dışa aktarıldı.
+extensions-ui-export-json-error = JSON dosyası kaydedilemedi. Hedefi ve eklentinin JSON verilerinin geçerliliğini kontrol et.
+extensions-ui-access-media-urls = İmzalı Discord adresleri dahil eklerin ve gömülü medyanın bağlantılarını oku
+extensions-ui-access-media-picker = Tıkladığımda taslağıma bağlantı ekleyen bir medya seçici göster
+extensions-ui-access-media-stars = Eklere ve gömülü medyaya yıldız ekle ve tıkladığım öğelerin ayrıntılarını oku

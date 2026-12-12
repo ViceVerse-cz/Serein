@@ -5565,3 +5565,31 @@ guild-tag-error-capacity = Server info request or response exceeded safe capacit
 guild-tag-error-forbidden = Permission denied.
 guild-tag-error-rate-limited = Rate limited. Wait a moment and try again.
 guild-tag-error-network = Connection failed.
+
+# Native extension media picker
+extensions-ui-media-picker-title = Saved media
+extensions-ui-media-picker-search = Search saved media
+extensions-ui-media-picker-all = All
+extensions-ui-media-picker-images = Images
+extensions-ui-media-picker-videos = Videos
+extensions-ui-media-picker-audio = Audio
+extensions-ui-media-picker-files = Files
+extensions-ui-media-picker-no-matches = No saved media matches this search.
+extensions-ui-media-picker-send = Send link
+extensions-ui-media-picker-copy = Copy link
+extensions-ui-media-picker-open = Open message
+extensions-ui-media-picker-remove = Remove
+extensions-ui-media-picker-close = Close
+extensions-ui-media-picker-truncated = Only the first 200 saved items are shown.
+
+# Native extension media picker insertion
+extensions-ui-media-picker-hint = Click to add to your message. Right-click for more.
+extensions-ui-media-picker-draft-full = The draft is full. The link was not added.
+
+extensions-ui-export-json = Export JSON
+extensions-ui-export-json-hint = This file may contain private links and IDs. Keep it safe.
+extensions-ui-export-json-done = Plugin data exported.
+extensions-ui-export-json-error = Could not save the JSON file. Check the destination and whether the plugin has valid JSON data.
+extensions-ui-access-media-urls = Read attachment and embed links, including signed Discord URLs
+extensions-ui-access-media-picker = Show a media picker that adds links to my draft when I click
+extensions-ui-access-media-stars = Add stars to attachments and embeds and read the details of items I click

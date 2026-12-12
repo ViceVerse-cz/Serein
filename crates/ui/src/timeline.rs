@@ -40,10 +40,15 @@ pub struct TimelineView {
 	/// A private command response the reader dismissed this frame.
 	pub(super) dismiss_ephemeral: Option<Id>,
 	pub(super) extension_actions: std::sync::Arc<Vec<crate::extensions_ui::MenuAction>>,
+	pub(super) attachment_actions: std::sync::Arc<Vec<crate::extensions_ui::MenuAction>>,
 	pub(super) extension_request: Option<(
 		crate::extensions_ui::MenuAction,
 		String,
 		crate::extensions_ui::MessageTarget,
+	)>,
+	pub(super) media_request: Option<(
+		crate::extensions_ui::MenuAction,
+		crate::attachments::MediaSelection,
 	)>,
 	pub(super) alternatives: std::sync::Arc<BTreeMap<Id, crate::extensions_ui::AlternativeView>>,
 	alternatives_measured: std::sync::Arc<BTreeMap<Id, crate::extensions_ui::AlternativeView>>,
@@ -2964,6 +2969,7 @@ impl TimelineView {
 				.zip(self.seen_latest);
 			*self = Self {
 				extension_actions: self.extension_actions.clone(),
+				attachment_actions: self.attachment_actions.clone(),
 				// Set by the caller before this pass; the first frame of the new
 				// conversation must already show alternatives and report shown rows.
 				alternatives: self.alternatives.clone(),
@@ -4702,6 +4708,14 @@ impl TimelineView {
 														.any(button_concealed_attachment));
 											if !message.extra_content.components_v2 {
 												let previous_view = self.viewing;
+												let attachment_actions =
+													self.attachment_actions.clone();
+												let mut media_request = self.media_request.take();
+												let mut media_extension =
+													crate::attachments::MediaExtension {
+														actions: &attachment_actions,
+														request: &mut media_request,
+													};
 												// Unmarked attachments stay visible; in blur mode, spoilered
 												// images and videos stay inline behind a blurred overlay while
 												// other spoilered files wait for the reveal button.
@@ -4725,8 +4739,10 @@ impl TimelineView {
 														crate::design::MessageCardSurface::Conversation,
 														(blur_spoilers && !media)
 															.then_some(&mut revealed_attachments),
+														Some(&mut media_extension),
 													);
 												}
+												self.media_request = media_request;
 												if self.viewing != previous_view {
 													self.component_viewing = None;
 													self.embed_viewing = None;
@@ -4772,6 +4788,14 @@ impl TimelineView {
 												{
 													self.request_reply_target(poll);
 												}
+												let attachment_actions =
+													self.attachment_actions.clone();
+												let mut media_request = self.media_request.take();
+												let mut media_extension =
+													crate::attachments::MediaExtension {
+														actions: &attachment_actions,
+														request: &mut media_request,
+													};
 												if let Some(gif) = crate::embeds::show(
 													ui,
 													message,
@@ -4786,9 +4810,11 @@ impl TimelineView {
 													state,
 													crate::design::MessageCardSurface::Conversation,
 													self.hide_media_links,
+													Some(&mut media_extension),
 												) {
 													self.gif_favorite = Some(gif);
 												}
+												self.media_request = media_request;
 												surface.exclude(egui::Rect::from_min_max(
 													egui::pos2(ui.max_rect().left(), embed_top),
 													egui::pos2(
@@ -4827,6 +4853,13 @@ impl TimelineView {
 														avatars,
 														&mut self.opening,
 														&mut crate::components::MediaUi {
+															extension:
+																crate::attachments::MediaExtension {
+																	actions: &self
+																		.attachment_actions,
+																	request: &mut self
+																		.media_request,
+																},
 															component_viewing: &mut self
 																.component_viewing,
 															viewing: &mut self.viewing,
@@ -6996,6 +7029,19 @@ mod tests {
 		for shape in &output.shapes {
 			collect(&shape.shape, &mut labels, actual_glyphs);
 		}
+		if let Some(update) = &output.platform_output.accesskit_update {
+			for (_, node) in &update.nodes {
+				if let (Some(label), Some(rect)) = (node.label(), node.bounds()) {
+					labels.push((
+						label.to_owned(),
+						egui::Rect::from_min_max(
+							egui::pos2(rect.x0 as f32, rect.y0 as f32),
+							egui::pos2(rect.x1 as f32, rect.y1 as f32),
+						),
+					));
+				}
+			}
+		}
 		output.drop_without_applying_deltas();
 		labels
 	}
@@ -7175,7 +7221,10 @@ mod tests {
 			..Default::default()
 		});
 		state.channels[0].last_message = Some(Id(id));
-		state.timeline.insert(message, false, false).unwrap();
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
 		let ctx = egui::Context::default();
 		let mut view = TimelineView::default();
 		let labels = banner_frame(&ctx, &mut view, &mut state, vec![], false);
@@ -7195,6 +7244,64 @@ mod tests {
 			attachment_rect.max.y,
 			embed_rect.min.y
 		);
+		// A Components V2 message bypasses the normal attachment list. Its
+		// attachment:// file must still dispatch the same scoped star click.
+		let mut state = loading_unread_channel(false);
+		state.freshness = model::Freshness::Fresh;
+		state.history_pending = false;
+		state.channels[0].last_message = Some(message.id);
+		let mut view = TimelineView::default();
+		message.extra_content.components_v2 = true;
+		message.embeds.clear();
+		message.attachments[0].spoiler = true;
+		message.components.push(model::Component {
+			kind: 13,
+			file: Some(model::ComponentMedia {
+				url: "attachment://synthetic-upload.txt".into(),
+				..Default::default()
+			}),
+			..Default::default()
+		});
+		let key = crate::AttachmentMarkKey {
+			channel: message.channel,
+			message: message.id,
+			attachment: Id(10),
+		};
+		state.timeline.insert(message, false, false).unwrap();
+		ctx.enable_accesskit();
+		view.attachment_actions = std::sync::Arc::new(vec![crate::extensions_ui::MenuAction {
+			plugin: "stars".into(),
+			plugin_name: "Stars".into(),
+			action: "star".into(),
+			label: "Synthetic star".into(),
+			icon: None,
+			slot: None,
+			menu: None,
+			toggle: false,
+			icon_on: None,
+			needs_draft: false,
+			attachment_marks: std::sync::Arc::new([key].into()),
+			embed_marks: Default::default(),
+			include_attachment_urls: false,
+		}]);
+		let hidden = settle_banner(&ctx, &mut view, &mut state);
+		assert!(!hidden.iter().any(|(label, _)| label == "Synthetic star"));
+		let reveal = crate::i18n::translate("components-show-media-reveal-spoiler-attachment");
+		let button = hidden.iter().find(|(label, _)| label == &reveal).unwrap().1;
+		click_at(&ctx, &mut view, &mut state, button.center());
+		let labels = settle_banner(&ctx, &mut view, &mut state);
+		let star = labels
+			.iter()
+			.find(|(label, _)| label == "Synthetic star")
+			.unwrap_or_else(|| panic!("{labels:?}"))
+			.1;
+		click_at(&ctx, &mut view, &mut state, star.center());
+		let Some((_, crate::attachments::MediaSelection::Attachment(item))) = view.media_request
+		else {
+			panic!("component star did not invoke the attachment action");
+		};
+		assert_eq!(item.message_id, key.message.to_string());
+		assert_eq!(item.attachment.id, "10");
 	}
 
 	/// Channel switches keep cached video posters while stopping playback.
@@ -11737,6 +11844,7 @@ mod tests {
 					},
 					crate::design::MessageCardSurface::Conversation,
 					false,
+					None,
 				);
 				assert!(
 					ui.min_rect().height() > 120.0,

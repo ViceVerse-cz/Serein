@@ -66,6 +66,7 @@ impl HostInfo {
 				Capability::ChannelDetails,
 				Capability::DataEvents,
 				Capability::MessageDetails,
+				Capability::AttachmentUrls,
 				Capability::Relationships,
 				Capability::ExternalNavigation,
 				Capability::ContextMenus,
@@ -76,6 +77,8 @@ impl HostInfo {
 				Capability::BackgroundEffects,
 				Capability::MessageAlternatives,
 				Capability::ComposerStatus,
+				Capability::MediaPicker,
+				Capability::AttachmentActions,
 			],
 			app_events: &[
 				AppEventKind::Ready,

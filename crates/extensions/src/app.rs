@@ -107,6 +107,9 @@ pub struct AttachmentSnapshot {
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub content_type: Option<String>,
 	pub spoiler: bool,
+	/// Validated HTTPS attachment link, present only with `attachment_urls`.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub url: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1280,6 +1283,12 @@ impl AppSnapshot {
 					label(&attachment.filename, 256)?;
 					if let Some(content_type) = &attachment.content_type {
 						label(content_type, 128)?;
+					}
+					if let Some(url) = &attachment.url {
+						grant(manifest, Capability::AttachmentUrls)?;
+						if !model::valid_discord_media_url(url) {
+							return Err(Error::Invalid);
+						}
 					}
 				}
 				if let Some(reactions) = &item.reactions {

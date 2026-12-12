@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent
 REPOSITORY = "ViceVerse-cz/Serein"
 PACKAGE_DIRS = ("themes", "plugins/packages")
-CAPABILITIES = {"selected_message", "composer", "storage", "deleted_messages", "image_sharing", "appearance", "rich_presence", "external_navigation", "interface_tweaks"}
+CAPABILITIES = {"selected_message", "message_details", "attachment_urls", "attachment_actions", "media_picker", "navigation", "composer", "storage", "deleted_messages", "image_sharing", "appearance", "rich_presence", "external_navigation", "interface_tweaks", "app_context", "message_send", "clipboard_write"}
 RESERVED = {"con", "prn", "aux", "nul"} | {f"{prefix}{n}" for prefix in ("com", "lpt") for n in range(1, 10)}
 MAX_PREVIEW = 256 * 1024
 
@@ -57,14 +57,14 @@ def validate(data):
     require(valid_https_url(manifest["source"]), "credential-free HTTPS source on the default port required")
     capabilities = manifest.get("capabilities", [])
     actions = manifest.get("actions", [])
-    require(isinstance(capabilities, list) and len(capabilities) <= 4 and len(set(capabilities)) == len(capabilities) and set(capabilities) <= CAPABILITIES, "invalid capabilities")
+    require(isinstance(capabilities, list) and len(capabilities) <= 11 and len(set(capabilities)) == len(capabilities) and set(capabilities) <= CAPABILITIES, "invalid capabilities")
     require(isinstance(actions, list) and len(actions) <= 16 and len({a["id"] for a in actions}) == len(actions), "invalid action list")
     require(sum(a["surface"] == "activation" for a in actions) <= 1, "multiple activation actions")
     for action in actions:
-        require(valid_id(action["id"]) and action["surface"] in ("message", "composer", "panel", "activation"), "invalid action")
+        require(valid_id(action["id"]) and action["surface"] in ("message", "attachment", "composer", "panel", "activation"), "invalid action")
         label = action["label"]
         require(isinstance(label, str) and 0 < len(label.encode()) <= 128 and not any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in label), "invalid action label")
-        capability = {"message": "selected_message", "composer": "composer"}.get(action["surface"])
+        capability = {"message": "selected_message", "attachment": "attachment_actions", "composer": "composer"}.get(action["surface"])
         require(capability is None or capability in capabilities, "action lacks required capability")
     for field, limit in (("wasm", 4 * 1024 * 1024), ("background_image", 2 * 1024 * 1024), ("cover_image", 2 * 1024 * 1024)):
         values = package.get(field, [])

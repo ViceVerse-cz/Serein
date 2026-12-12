@@ -96,6 +96,8 @@ common optional fields above may instead be serialized as `null`.
 | `guild_folders` | `Option<GuildFoldersSnapshot>` / object or absent | Loaded versioned server-folder layout; requires `guild_folders`. | `input.guild_folders.as_ref()` |
 | `action_result` | `Option<ActionResult>` / object or absent | Apply admission result for `tracked_app_action`; requires `action_feedback`. | `input.action_result.as_ref()` |
 | `selected_message_ref` | `Option<SelectedMessageRef>` / object or absent | `channel_id`, `message_id`, `author_id` and, in servers, `guild_id` of the message a `message` action was chosen on. Sent with `selected_message` under the same grant; absent on older hosts and on panel callbacks. Available through `MessageActionInvocation`. Use it to propose actions on that exact message, such as `send_reply`, `set_message_pinned` or `delete_message`. | `input.selected_message_ref.as_ref().map(\|m\| &m.message_id)` |
+| `selected_attachment_ref` | `Option<SelectedAttachmentRef>` / object or absent | Preview. The clicked attachment's `channel_id`, `message_id` and `attachment` object (`id`, `filename`, `size`, optional `content_type`, `spoiler`, optional `url`). Sent only for an `attachment` action; the URL requires `attachment_urls`. Available through `MessageActionInvocation`. | `input.selected_attachment_ref.as_ref().map(\|a\| &a.attachment.id)` |
+| `selected_embed_ref` | `Option<SelectedEmbedRef>` / object or absent | Preview. The clicked embed media's `channel_id`, `message_id`, `embed_index`, `slot` (`image`, `thumbnail` or `video`) and optional `url`. Sent only for an `attachment` action; the URL requires `attachment_urls`. Available through `MessageActionInvocation`. | `input.selected_embed_ref.as_ref().map(\|e\| e.embed_index)` |
 | `menu_target` | `Option<MenuTarget>` / object tagged by `kind` or absent | For `user`, `channel`, `server` and `role` actions only, and always present for them: `{"kind":"user","user_id","guild_id"?,"channel_id"?}`, `{"kind":"channel","channel_id","guild_id"?}`, `{"kind":"server","guild_id"}` or `{"kind":"role","guild_id","role_id","user_id"?,"name","color"}`. Role actions appear when a role in a member's profile is right-clicked; `user_id` is that member, and `name` and `color` (`0xRRGGBB`, `0` for none) are what its chip shows. Requires `context_menus`. Other targets carry IDs only; read details through your other grants. Available through `MenuInvocation`. | `match &input.menu_target { Some(MenuTarget::User { user_id, .. }) => …, _ => … }` |
 | `hook` | `Option<Hook>` / string or absent | Preview. `"draft"` on calls to the `draft` action after the draft pauses, together with the current `composer` text; absent on ordinary actions. Requires `composer` and `composer_status`. Available through `HookInvocation`. | `input.hook == Some(Hook::Draft)` |
 | `tick_ms` | `Option<u64>` / integer or absent | Elapsed milliseconds since this plugin was enabled for the session. Present only on preview `tick` calls through `TickInvocation`. | `input.tick_ms` |
@@ -104,6 +106,80 @@ A tick is completion-paced with a 250 ms minimum delay and runs only when the sh
 extension worker is idle. It receives the flattened base invocation plus `tick_ms`;
 granted storage may be read, but values, message/composer context and app snapshots are
 absent. Scheduling pauses after an invocation error until disable/re-enable.
+
+### AttachmentMark, EmbedMark and media stars
+
+Preview. `attachment_actions` lets one manifest action use `surface: "attachment"`. The host
+draws its star on each loaded attachment and each embed image, thumbnail and video, and sends
+`SelectedAttachmentRef` or `SelectedEmbedRef` on click. Return `attachment_marks` and
+`embed_marks` from activation and after each toggle:
+
+```rust
+use serein_extension_sdk::{AttachmentMark, EmbedMark, EmbedMediaSlot, Output};
+
+let attachments = vec![AttachmentMark {
+    channel_id: "10".into(),
+    message_id: "20".into(),
+    attachment_id: "30".into(),
+}];
+let embeds = vec![EmbedMark {
+    channel_id: "10".into(),
+    message_id: "20".into(),
+    embed_index: 2,
+    slot: EmbedMediaSlot::Image,
+}];
+let output = Output {
+    attachment_marks: Some(attachments),
+    embed_marks: Some(embeds),
+    ..Default::default()
+};
+```
+
+The optional wire fields are arrays of `{channel_id,message_id,attachment_id}` and
+`{channel_id,message_id,embed_index,slot}` objects. At most 1,000 unique entries are accepted
+per list. The host paints a marked star gold and keeps it visible without invoking the plugin
+for each rendered item. Omission keeps the previous marks; `[]` clears them. The star click is
+a foreground action; a silent result should return no panel. Only the separate
+`attachment_urls` grant adds the URL. Audio embeds get no star.
+
+### MediaPicker: native composer picker
+
+Preview. `media_picker` is an output field available only from a `composer` action with the
+`media_picker` grant. It opens a non-modal native popover with All/Images/Videos/Audio/Files
+tabs and live search. `MediaPickerItem` carries a plugin-defined `id`, a validated HTTPS
+`value`, `label`, optional `subtitle`, `kind` and an optional Discord CDN image `preview`.
+The host renders image thumbnails through its existing bounded media cache; other kinds show
+icons. A primary click appends `value` to the current composer draft without sending.
+Right-click offers Send link, Copy link, Open message and Remove. `send_action`,
+`copy_action` and the optional `open_action`/`remove_action` must name declared `panel`
+actions and receive `values["media"] = item.id`; Send and Copy still require Apply.
+
+Bounds: 200 items, 128-byte ids, labels and subtitles, unique ids, a validated HTTPS `value`,
+and a `preview` only for `image` items. A media picker cannot be combined with a panel. No
+media bytes cross the ABI.
+
+```rust
+use serein_extension_sdk::{MediaPicker, MediaPickerItem, MediaPickerKind, Output};
+
+let output = Output {
+    media_picker: Some(MediaPicker {
+        items: vec![MediaPickerItem {
+            id: "1. shot.png".into(),
+            value: "https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1".into(),
+            label: "shot.png".into(),
+            subtitle: "image/png · message 20".into(),
+            kind: MediaPickerKind::Image,
+            preview: Some("https://cdn.discordapp.com/attachments/1/2/shot.png?ex=1".into()),
+        }],
+        send_action: "send-selected".into(),
+        copy_action: "copy-selected".into(),
+        open_action: Some("open-selected".into()),
+        remove_action: Some("remove-selected".into()),
+        truncated: false,
+    }),
+    ..Default::default()
+};
+```
 
 ### HostInfo: discover supported names
 
@@ -462,7 +538,7 @@ For the examples below, `app` is a borrowed `AppSnapshot`. Each field is an
 | `conversation_activity` | [`Option<ConversationActivitySnapshot>`](extension-sdk-reference.md#conversationactivitysnapshot-loaded-pins-and-typing-indicators) | `conversation_activity`; fresh readable selected conversation; loaded pins and current typing IDs only. | `app.conversation_activity.as_ref()` |
 | `channel_metadata` | [`Option<ChannelMetadataSnapshot>`](extension-sdk-reference.md#channelmetadatasnapshot-loaded-channel-settings-threads-and-permissions) | `channel_metadata`; connected, fresh, viewable and readable selected guild channel; optional settings/post fields may remain unknown. | `app.channel_metadata.as_ref()` |
 | `member_details` | [`Option<MemberDetailsSnapshot>`](extension-sdk-reference.md#memberdetailssnapshot-loaded-guild-members-and-role-labels) | `member_details`; connected, fresh readable selected guild channel with a matching fresh loaded member pane. | `app.member_details.as_ref()` |
-| `message_details` | [`Option<MessageDetailsSnapshot>`](extension-sdk-reference.md#messagedetailssnapshot-loaded-replies-mentions-attachments-and-reactions) | `message_details`; connected, fresh, readable selected timeline, without message text. | `app.message_details.as_ref()` |
+| `message_details` | [`Option<MessageDetailsSnapshot>`](extension-sdk-reference.md#messagedetailssnapshot-loaded-replies-mentions-attachments-and-reactions) | `message_details`; connected, fresh, readable selected timeline, without message text. Attachment links appear only with `attachment_urls`. | `app.message_details.as_ref()` |
 | `relationships` | [`Option<RelationshipsSnapshot>`](extension-sdk-reference.md#relationshipssnapshot-loaded-account-relationships) | `relationships`; connected, already-loaded friend/request/restricted lists. | `app.relationships.as_ref()` |
 | `account_profile` | [`Option<AccountProfileSnapshot>`](extension-sdk-reference.md#accountprofilesnapshot-the-current-accounts-loaded-profile) | `account_profile`; connected current account, with optional already-loaded own profile. | `app.account_profile.as_ref()` |
 | `guilds` | [`Option<GuildDirectorySnapshot>`](extension-sdk-reference.md#guilddirectorysnapshot-loaded-joined-servers) | `guild_directory`; connected, already-loaded joined servers. | `app.guilds.as_ref().map(\|group\| group.items.len())` |
@@ -957,8 +1033,13 @@ loaded and partial states without contacting Discord.
 
 Requires `message_details`, independently of `timeline`. The group is absent
 without a connected, accessible selected text conversation and fresh readable
-history. It copies only loaded nondeleted, nonephemeral rows; no text, embeds,
-attachment URLs/bytes or network fetch is included. Its window need not match
+history. It copies only loaded nondeleted, nonephemeral rows; no text, embeds or
+attachment bytes are included, and no network fetch occurs. Preview: attachment
+URLs require the separate `attachment_urls` grant and a message action with
+`selected_message_ref`. In that case the host looks up only the clicked row in the
+loaded conversation, even outside the recent window. Other actions receive no
+attachment URLs in this snapshot. Individual media clicks use the separate
+`selected_attachment_ref` or `selected_embed_ref` field. The window need not match
 `timeline`, since the two groups have different item and byte limits. Nested
 mentions, attachments and reactions share a 4-KiB per-message budget, including
 item overhead, so their individual limits may be reached earlier.
@@ -977,7 +1058,7 @@ item overhead, so their individual limits may be reached earlier.
 | `mention_ids` | `Vec<String>` / array of strings | Up to 32 explicitly mentioned user IDs; not role IDs or a membership expansion. | `message.mention_ids.len()` |
 | `mentions_truncated` | `bool` / boolean | Mention IDs were omitted by limits. | `message.mentions_truncated` |
 | `mention_everyone` | `bool` / boolean | Loaded everyone/here mention flag. | `message.mention_everyone` |
-| `attachments` | `Vec<AttachmentSnapshot>` / array | Up to 10 loaded attachment labels with distinct valid IDs. Invalid/duplicate IDs are skipped and mark the list partial. No downloads occur. | `message.attachments.first()` |
+| `attachments` | `Vec<AttachmentSnapshot>` / array | Up to 10 loaded attachment labels with distinct valid IDs. Invalid/duplicate IDs are skipped and mark the list partial. No downloads occur. Links require `attachment_urls`. | `message.attachments.first()` |
 | `attachments_truncated` | `bool` / boolean | Attachment records were omitted by limits or invalid/duplicate IDs. | `message.attachments_truncated` |
 | `reactions` | `Option<Vec<ReactionSnapshot>>` / array or absent | Up to 16 loaded reaction summaries. Absent means unknown; `[]` means known empty. | `message.reactions.as_ref().map(\|items\| items.len())` |
 | `reactions_truncated` | `bool` / boolean | Reaction summaries were omitted by limits. | `message.reactions_truncated` |
@@ -985,10 +1066,11 @@ item overhead, so their individual limits may be reached earlier.
 | Attachment wire field | SDK Rust / JSON type | Meaning | Reading from `attachment: &AttachmentSnapshot` |
 | --- | --- | --- | --- |
 | `id` | `String` / string | Attachment ID. | `attachment.id.as_str()` |
-| `filename` | `String` / string | Filename label capped at 256 UTF-8 bytes, with controls removed and `Attachment` substituted if empty. No local filesystem path or download URL is supplied. | `attachment.filename.as_str()` |
+| `filename` | `String` / string | Filename label capped at 256 UTF-8 bytes, with controls removed and `Attachment` substituted if empty. No local filesystem path is supplied. | `attachment.filename.as_str()` |
 | `size` | `u64` / nonnegative integer | Loaded byte size; not a downloaded size measurement. | `attachment.size` |
 | `content_type` | `Option<String>` / string or absent | Loaded content-type label capped at 128 UTF-8 bytes, with controls removed; omitted if empty. Not a file-content guarantee. | `attachment.content_type.as_deref()` |
 | `spoiler` | `bool` / boolean | Loaded attachment spoiler flag. | `attachment.spoiler` |
+| `url` | `Option<String>` / string or absent | Validated HTTPS Discord CDN link, present only with `attachment_urls`. Signed links may expire. No bytes are supplied and nothing is fetched. | `attachment.url.as_deref()` |
 
 | Reaction wire field | SDK Rust / JSON type | Meaning | Reading from `reaction: &ReactionSnapshot` |
 | --- | --- | --- | --- |

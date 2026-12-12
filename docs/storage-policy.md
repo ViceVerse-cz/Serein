@@ -336,8 +336,9 @@ with at most 32 mention IDs, 10 attachment labels and 16 reaction summaries per
 record, sharing a 4-KiB nested-record budget. Relationships add up to 100 loaded user/kind records in a 4-KiB group;
 separate known flags distinguish unloaded friend/request/restricted lists.
 Both groups consume the remaining shared 64-KiB snapshot budget and can truncate
-earlier. Message details contain no message text, attachment URLs/bytes or deleted/
-ephemeral records; relationships contain no notes, nicknames or status payloads.
+earlier. Message details contain no message text or attachment bytes; validated
+attachment links appear only with the separate `attachment_urls` grant, and deleted/
+ephemeral records stay excluded. Relationships contain no notes, nicknames or status payloads.
 Channel metadata and member details each add a 6-KiB group within the same
 64-KiB snapshot ceiling. A settings topic is capped at 2,048 UTF-8 bytes and
 appears only from already-loaded channel settings with current access. Parent/
@@ -703,7 +704,17 @@ invocation storage and removal run on a bounded background worker.
 Disabling removes Serein's package and extension data, and failed cleanup is
 reported and retried. Logout removes the account's plugin data. Imported
 original files and source repositories are never deleted. No credentials belong
-in plugin storage; it is not encrypted. Only bounded metadata may remain after
+in plugin storage; it is not encrypted. A plugin granted `attachment_urls` may store
+signed attachment links in that data; they can expire and remain readable to the
+same user and backups. **Export JSON** copies valid committed JSON (up to 1 MiB)
+from the selected account and plugin to a user-chosen destination. The host writes
+a private temporary file (0600 on Unix) and renames it after validation and a final
+cancellation check. The unencrypted export is user-owned and survives disable and logout.
+The plugin receives no file handle or path. A plugin with `media_picker` may provide at most 200 picker
+items; the host decodes image thumbnails only from validated Discord CDN URLs through the
+existing bounded media cache, and no media bytes enter Wasm. A plugin with
+`attachment_actions` may also return at most 1,000 public attachment IDs and 1,000 embed-media
+marks for gold stars; no media bytes are added. Only bounded metadata may remain after
 successful disable. Shop descriptions and optional preview URLs/hashes belong to
 bounded catalog metadata (1 MiB / 256 entries). The validated, shared plugin/theme
 catalog is atomically saved to `extensions/catalog.json` within that same byte/item

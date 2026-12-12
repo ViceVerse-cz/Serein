@@ -104,6 +104,9 @@ pub struct AttachmentSnapshot {
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub content_type: Option<String>,
 	pub spoiler: bool,
+	/// Validated HTTPS attachment link, present only with `attachment_urls`.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub url: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

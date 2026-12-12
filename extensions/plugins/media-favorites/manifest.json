@@ -1,0 +1,89 @@
+{
+  "api_version": 1,
+  "id": "media-favorites",
+  "name": "Media Favorites",
+  "version": "1.0.1",
+  "author": "Serein contributors",
+  "license": "MIT OR Apache-2.0",
+  "source": "https://github.com/ViceVerse-cz/Serein/tree/main/extensions/plugins/media-favorites",
+  "kind": "plugin",
+  "capabilities": [
+    "selected_message",
+    "message_details",
+    "attachment_urls",
+    "storage",
+    "app_context",
+    "composer",
+    "media_picker",
+    "attachment_actions",
+    "message_send",
+    "clipboard_write",
+    "navigation"
+  ],
+  "actions": [
+    {
+      "id": "activate",
+      "label": "Load saved attachment stars",
+      "surface": "activation"
+    },
+    {
+      "id": "toggle-attachment",
+      "label": "Favorite this media",
+      "surface": "attachment"
+    },
+    {
+      "id": "toggle",
+      "label": "Favorite message media",
+      "surface": "message",
+      "placement": "toolbar",
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14 2 9.27l6.91-1.01L12 2z\"/></svg>"
+    },
+    {
+      "id": "toggle-menu",
+      "label": "Favorite message media",
+      "surface": "message"
+    },
+    {
+      "id": "pick",
+      "label": "Open saved media",
+      "surface": "message"
+    },
+    {
+      "id": "open-picker",
+      "label": "Saved media",
+      "surface": "composer",
+      "placement": "bar",
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14 2 9.27l6.91-1.01L12 2z\"/></svg>"
+    },
+    {
+      "id": "open",
+      "label": "Open media favorites",
+      "surface": "panel"
+    },
+    {
+      "id": "filter",
+      "label": "Filter saved media",
+      "surface": "panel"
+    },
+    {
+      "id": "send-selected",
+      "label": "Send selected link",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-selected",
+      "label": "Copy selected link",
+      "surface": "panel"
+    },
+    {
+      "id": "open-selected",
+      "label": "Open original message",
+      "surface": "panel"
+    },
+    {
+      "id": "remove-selected",
+      "label": "Remove selected media",
+      "surface": "panel"
+    }
+  ]
+}
