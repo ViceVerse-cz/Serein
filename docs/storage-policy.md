@@ -2,7 +2,7 @@
 
 ## Update check cache (December 13, 2026)
 
-`update-cache.json` in the application data directory replays the last successful update check across restarts: the successful check time, the last attempt time, the channel it was fetched for, the offered package (if any), and the at most three release-log entries shown in Settings. It is device state, not a credential, and survives logout like the device file.
+`update-cache.json` in the application data directory replays the last successful update check across restarts: the successful check time, the last attempt time, the producing build version, the channel it was fetched for, the offered package (if any), and the at most three release-log entries shown in Settings. It is device state, not a credential, and survives logout like the device file.
 
 - Bounds: at most 256 KiB, at most three log entries, written through a `.json.partial` file, synced and renamed, mode 0600 on Unix. Larger, malformed or failed-validation files are ignored; a cached package must pass the same asset name, download URL and size checks as a fresh response before it is replayed.
 - Writes: off the UI thread inside the check job — at each attempt start (recording the attempt time while carrying the previous successful package and log over unchanged) and again after a successful GitHub release fetch with the new package, log and check time. A failed check therefore leaves the successful payload untouched but still records the attempt. Restores likewise run in a blocking worker job, never in the frame callback.
