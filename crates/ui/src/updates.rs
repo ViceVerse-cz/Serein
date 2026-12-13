@@ -429,8 +429,8 @@ impl MessagingUi {
 					),
 				);
 			}
+			self.update_log(ui);
 		});
-		self.update_log(ui);
 		design::group(
 			ui,
 			&crate::i18n::translate("updates-update-settings-preferences"),
@@ -708,9 +708,12 @@ fn expanded_log_entry<'a>(log: &'a [LogEntry], choice: &Option<Option<String>>) 
 }
 
 impl MessagingUi {
-	/// Recent releases on the channel with their notes. Entries form an
-	/// accordion: the newest (or the visitor's last choice) is expanded and
-	/// expanding another entry collapses the rest.
+	/// Recent releases on the channel with their notes, rendered inside the
+	/// updater card under its header. Entries form an accordion: the newest
+	/// (or the visitor's last choice) is expanded and expanding another entry
+	/// collapses the rest. The running build's entry is titled by its
+	/// relationship to this installation instead of repeating its version,
+	/// which the card header already shows.
 	fn update_log(&mut self, ui: &mut egui::Ui) {
 		if self.updates.log.is_empty() {
 			self.updates.log_expanded = None;
@@ -721,61 +724,64 @@ impl MessagingUi {
 		self.updates.log_expanded = Some(expanded.clone());
 		let mut requested: Option<Option<String>> = None;
 		let colors = design::palette(ui);
-		design::group(ui, &crate::i18n::translate("updates-update-log"), |ui| {
-			for (index, entry) in self.updates.log.iter().enumerate() {
-				if index > 0 {
-					design::card_divider(ui);
-				}
-				let open = expanded.as_deref() == Some(entry.version.as_str());
-				let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
-					ui.ctx(),
-					ui.make_persistent_id(("update-log", &entry.version)),
-					open,
-				);
-				state.set_open(open);
-				let mut toggle = false;
-				let mut header = state.show_header(ui, |ui| {
-					toggle |= ui
-						.add(
-							egui::Label::new(
-								design::semibold(ui, format!("Serein {}", entry.version), 14.0)
-									.color(colors.text_strong),
-							)
-							.sense(egui::Sense::click()),
-						)
-						.clicked();
-				});
-				if toggle {
-					header.toggle();
-				}
-				if header.is_open() != open {
-					requested = Some(header.is_open().then(|| entry.version.clone()));
-				}
-				header.body(|ui| {
-					if !entry.date.is_empty() {
-						ui.label(
-							egui::RichText::new(&entry.date)
-								.size(12.0)
-								.color(colors.muted),
-						);
-					}
-					for (heading, items) in &entry.sections {
-						if !heading.is_empty() {
-							ui.add_space(4.0);
-							ui.label(design::semibold(ui, heading, 13.0).color(colors.text_strong));
-						}
-						for item in items {
-							ui.horizontal_top(|ui| {
-								ui.label(egui::RichText::new("•").size(13.0).color(colors.muted));
-								ui.add(
-									egui::Label::new(egui::RichText::new(item).size(13.0)).wrap(),
-								);
-							});
-						}
-					}
-				});
+		design::card_divider(ui);
+		for (index, entry) in self.updates.log.iter().enumerate() {
+			if index > 0 {
+				design::card_divider(ui);
 			}
-		});
+			let open = expanded.as_deref() == Some(entry.version.as_str());
+			let title = if entry.version == self.build.version {
+				crate::i18n::translate("updates-update-log-in-this-update")
+			} else {
+				format!("Serein {}", entry.version)
+			};
+			let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
+				ui.ctx(),
+				ui.make_persistent_id(("update-log", &entry.version)),
+				open,
+			);
+			state.set_open(open);
+			let mut toggle = false;
+			let mut header = state.show_header(ui, |ui| {
+				toggle |= ui
+					.add(
+						egui::Label::new(
+							design::semibold(ui, title, 14.0).color(colors.text_strong),
+						)
+						.sense(egui::Sense::click()),
+					)
+					.clicked();
+			});
+			if toggle {
+				header.toggle();
+			}
+			if header.is_open() != open {
+				requested = Some(header.is_open().then(|| entry.version.clone()));
+			}
+			header.body(|ui| {
+				if !entry.date.is_empty() {
+					ui.label(
+						egui::RichText::new(&entry.date)
+							.size(12.0)
+							.color(colors.muted),
+					);
+				}
+				for (heading, items) in &entry.sections {
+					if !heading.is_empty() {
+						ui.add_space(4.0);
+						ui.label(design::semibold(ui, heading, 13.0).color(colors.text_strong));
+					}
+					for item in items {
+						ui.horizontal_top(|ui| {
+							ui.label(egui::RichText::new("\u{2022}").size(13.0).color(colors.muted));
+							ui.add(
+								egui::Label::new(egui::RichText::new(item).size(13.0)).wrap(),
+							);
+						});
+					}
+				}
+			});
+		}
 		if let Some(requested) = requested {
 			self.updates.log_expanded = Some(requested);
 		}

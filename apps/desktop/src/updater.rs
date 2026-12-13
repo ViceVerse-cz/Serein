@@ -423,7 +423,11 @@ impl Updater {
 			.as_ref()
 			.is_some_and(|package| !newer(&package.version));
 		self.package = cache.package.filter(|package| newer(&package.version));
-		self.auto_download = self.package.is_some();
+		// Only download automatically from a cache whose successful check is
+		// still within its hour; an expired offer must refresh first, even
+		// though it remains visible (and due) below.
+		self.auto_download = self.package.is_some()
+			&& cache.checked_at.saturating_add(CHECK_INTERVAL.as_secs()) > unix_now();
 		self.last_attempted_at = Some(cache.attempted_at.max(cache.checked_at));
 		self.next_check = if stale_offer {
 			Instant::now()
@@ -795,6 +799,9 @@ fn release_log(
 		})
 		.collect::<Vec<_>>();
 	entries.sort_by(|a, b| b.0.cmp(&a.0));
+	// A release published mid-paging shifts later pages by one, so the same
+	// release can be collected twice; keep one log row per version.
+	entries.dedup_by(|a, b| a.0 == b.0);
 	let newer = entries
 		.iter()
 		.filter(|(version, _)| version > current)
@@ -1011,18 +1018,23 @@ async fn check_release(
 	let mut fetch = |endpoint: String| async move {
 		bounded_body(client_ref, &endpoint, MAX_METADATA, flag).await
 	};
-	let releases = if nightly {
-		collect_pages(&mut fetch, true, 1).await?
+	// Nightly selection and log both come from the paged collection.
+	// Production selection comes from /latest alone; paged history below
+	// only feeds the log, so a newer stable in history is never offered
+	// unless /latest says so, and a full history window cannot turn a good
+	// /latest response into an error.
+	let (releases, package) = if nightly {
+		let releases = collect_pages(&mut fetch, true, 1).await?;
+		let package = select_release(releases.clone(), true, &current)?;
+		(releases, package)
 	} else {
 		let body = fetch(format!("{RELEASES}/latest")).await?;
 		let latest: Release = serde_json::from_slice(&body)
 			.map_err(|_| "GitHub returned invalid release metadata.".to_owned())?;
+		let package = select_release(vec![latest.clone()], false, &current)?;
 		let up_to_date =
 			release_version(&latest.tag_name).is_some_and(|version| version <= current);
-		if up_to_date {
-			// Gather surrounding stable history for the log fallback. The
-			// /latest selection already succeeded, so a history failure only
-			// shortens the log.
+		let releases = if up_to_date {
 			match collect_pages(&mut fetch, false, SHOWN_RELEASES).await {
 				Ok(mut history) if !history.is_empty() => {
 					if !history
@@ -1037,10 +1049,10 @@ async fn check_release(
 			}
 		} else {
 			vec![latest]
-		}
+		};
+		(releases, package)
 	};
 	let log = release_log(&releases, nightly, &current);
-	let package = select_release(releases, nightly, &current)?;
 	if let Some(path) = cache_path {
 		let now = unix_now();
 		let cache = UpdateCache {
@@ -1427,6 +1439,19 @@ mod tests {
 			versions(&release_log(&nightlies, true, &current)),
 			["1.0.0-nightly.5.1"]
 		);
+		// A release published mid-paging can be collected twice; the log
+		// keeps one row per version.
+		let mut duplicated = nightlies.clone();
+		duplicated.push(nightlies[4].clone());
+		let current = semver::Version::parse("1.0.0-nightly.5.1").unwrap();
+		assert_eq!(
+			versions(&release_log(&duplicated, true, &current)),
+			[
+				"1.0.0-nightly.5.1",
+				"1.0.0-nightly.4.1",
+				"1.0.0-nightly.3.1"
+			]
+		);
 	}
 
 	#[test]
@@ -1571,6 +1596,24 @@ mod tests {
 		assert!(updater.package.is_some());
 		let due = updater.next_check;
 		assert!(due > Instant::now() && due <= Instant::now() + CHECK_INTERVAL);
+
+		// An expired but still-newer offer stays visible and due, but must not
+		// be downloaded before the refresh it is waiting for.
+		updater.apply_cache(UpdateCache {
+			checked_at: unix_now() - 7200,
+			attempted_at: unix_now() - 7200,
+			nightly: true,
+			package: Some(Package {
+				version: "999.0.0".into(),
+				archive: None,
+				checksums: None,
+				zsync: None,
+			}),
+			log: Vec::new(),
+		});
+		assert!(updater.package.is_some());
+		assert!(!updater.auto_download);
+		assert!(updater.next_check <= Instant::now());
 	}
 
 	#[test]
