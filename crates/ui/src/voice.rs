@@ -1305,7 +1305,8 @@ impl MessagingUi {
 			Some((_, Phase::Connected | Phase::Waiting)) => {
 				self.stream_preview_watch = None;
 				if self.watching(state, channel, user) {
-					self.focus_watched_stream(state, user);
+					// Already watched: focusing needs no free watch slot, even when both are occupied.
+					self.voice_focus = Some(StageFocus::Stream(user));
 					open_stage = true;
 				} else if self.start_watching(state, user) {
 					open_stage = true;
@@ -8800,6 +8801,16 @@ mod tests {
 					messaging.apply_stream_preview_watch(&mut state, &mut commands);
 					assert!(messaging.stream_preview_watch.is_none());
 					assert!(state.status.is_empty());
+					assert_eq!(state.selected, Some(Id(25)));
+					assert_eq!(messaging.voice_focus, Some(StageFocus::Stream(Id(3))));
+					// Both watch slots occupied: focusing the already-watched stream
+					// must not depend on a free slot.
+					state.voice.active.as_mut().unwrap().watching[1] = Some(Id(2));
+					state.selected = Some(Id(20));
+					messaging.voice_focus = None;
+					messaging.stream_preview_watch = Some((Id(25), Id(3)));
+					messaging.apply_stream_preview_watch(&mut state, &mut commands);
+					assert!(messaging.stream_preview_watch.is_none());
 					assert_eq!(state.selected, Some(Id(25)));
 					assert_eq!(messaging.voice_focus, Some(StageFocus::Stream(Id(3))));
 				}
