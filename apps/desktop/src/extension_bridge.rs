@@ -833,11 +833,13 @@ impl Bridge {
 			}
 			match outcome {
 				Err(error) => {
-					if let Some((id, _, _)) = pending
+					if let Some((id, _, context)) = pending
 						.as_ref()
 						.and_then(|pending| pending.invocation.as_ref())
 					{
-						messaging.extensions.clear_media_picker_load_more(id);
+						messaging
+							.extensions
+							.clear_media_picker_load_more(id, context);
 					}
 					if let Some((id, invocation, context)) = pending
 						.as_ref()
@@ -1421,6 +1423,9 @@ impl Bridge {
 						|| !self.installed.iter().any(|e| e.manifest.id == id)
 						|| account.is_none()
 					{
+						messaging
+							.extensions
+							.clear_media_picker_load_more(&id, &context);
 						// The plugin never sees this click, so a toggle keeps its old state.
 						messaging
 							.extensions
@@ -1952,6 +1957,11 @@ impl Bridge {
 				);
 			}
 			Err(error) => {
+				if let Some((id, _, context)) = &invocation {
+					messaging
+						.extensions
+						.clear_media_picker_load_more(id, context);
+				}
 				if let Some((id, _)) = preview {
 					messaging.extensions.receive_preview(id, None);
 				} else {
@@ -2263,7 +2273,9 @@ impl Bridge {
 		} else {
 			output.media_picker.take();
 			messaging.extensions.clear_media_picker_anchor();
-			messaging.extensions.clear_media_picker_load_more(id);
+			messaging
+				.extensions
+				.clear_media_picker_load_more(id, &context);
 		}
 		let silent_result = (invocation.action == extensions::INTERFACE_CLICK_ACTION
 			|| invocation.selected_attachment_ref.is_some()

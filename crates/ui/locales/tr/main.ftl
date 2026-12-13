@@ -5485,7 +5485,7 @@ extensions-ui-media-picker-copy = Bağlantıyı kopyala
 extensions-ui-media-picker-open = Mesajı aç
 extensions-ui-media-picker-remove = Kaldır
 extensions-ui-media-picker-close = Kapat
-extensions-ui-media-picker-truncated = Yalnızca ilk 200 kaydedilmiş öğe gösterilir.
+extensions-ui-media-picker-truncated = Kayıtlı öğelerin yalnızca bir kısmı gösteriliyor.
 extensions-ui-media-picker-loading-more = Daha fazla kayıtlı medya yükleniyor…
 
 # Native extension media picker insertion

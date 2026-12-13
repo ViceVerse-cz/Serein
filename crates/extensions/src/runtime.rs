@@ -5,10 +5,8 @@ use wasmi::{
 };
 
 const MEMORY_BYTES: usize = 16 * 1024 * 1024;
-// Fuel scales with the input the host already serialized: decoding the
-// invocation and work linear in its size cannot exhaust the budget, while
-// work unrelated to the input still traps at the base amount. Input size is
-// capped (MAX_IO_BYTES), so total fuel per invocation stays bounded.
+// Larger inputs need more decoding work. All guest code shares this
+// allowance, capped at 272,144,000 fuel by MAX_IO_BYTES.
 const FUEL_BASE: u64 = 10_000_000;
 const FUEL_PER_INPUT_BYTE: u64 = 1_000;
 

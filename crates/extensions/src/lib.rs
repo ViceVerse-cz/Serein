@@ -1829,7 +1829,12 @@ impl Output {
 		if let Some(picker) = &self.media_picker {
 			// A follow-up page arrives through the picker's own load-more
 			// action (a panel action); the first page opens from the composer.
-			let via_load_more = picker.load_more_action.as_deref() == Some(input.action.as_str());
+			let via_load_more = surface == Surface::Panel
+				&& picker.load_more_action.as_deref() == Some(input.action.as_str())
+				&& input
+					.values
+					.get("media-cursor")
+					.is_some_and(|cursor| picker_text(cursor));
 			if (surface != Surface::Composer && !via_load_more)
 				|| !manifest.capabilities.contains(&Capability::MediaPicker)
 				|| !self.panel.is_empty()

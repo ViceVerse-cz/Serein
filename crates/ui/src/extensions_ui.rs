@@ -115,6 +115,8 @@ pub struct ExtensionEntry {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExtensionContext {
+	// Host-only correlation. A delayed page cannot reopen or mutate another picker.
+	media_page: Option<u64>,
 	pub app_wide: bool,
 	pub generation: u64,
 	pub channel: Option<Id>,
@@ -126,6 +128,7 @@ pub struct ExtensionContext {
 impl ExtensionContext {
 	pub fn capture(state: &State, composer: bool) -> Self {
 		Self {
+			media_page: None,
 			app_wide: false,
 			generation: state.generation,
 			channel: state.selected,
@@ -764,6 +767,10 @@ impl MediaPickerTab {
 	}
 }
 
+// Every validated response is at most 200 items and 256 KiB serialized.
+// Bound the whole session too, including automatic paging during search.
+const MAX_PICKER_PAGES: usize = 40;
+
 struct MediaPickerState {
 	plugin: String,
 	picker: extensions::MediaPicker,
@@ -772,7 +779,8 @@ struct MediaPickerState {
 	search: String,
 	/// A follow-up page was requested; its response merges into this picker
 	/// instead of reopening it.
-	loading_more: bool,
+	loading_more: Option<u64>,
+	pages: usize,
 	/// The last clicked item could not be inserted (editing, or send
 	/// permission lost); the picker stays open and shows the notice.
 	unavailable: bool,
@@ -984,10 +992,7 @@ pub struct ExtensionUi {
 	media_picker: Option<MediaPickerState>,
 	/// The composer button that opened the pending media picker.
 	media_picker_anchor: Option<egui::Rect>,
-	/// Plugin whose next picker page is in flight; consumed by the next
-	/// picker response for that plugin, which merges (or drops, if the
-	/// picker was closed meanwhile) instead of reopening the picker.
-	media_picker_load_more: Option<String>,
+	media_page_sequence: u64,
 	alternatives: Arc<BTreeMap<Id, AlternativeView>>,
 	alternative_order: std::collections::VecDeque<Id>,
 	observe_shown_messages: bool,
@@ -1855,6 +1860,8 @@ impl ExtensionUi {
 		}
 	}
 	pub fn reset_runtime(&mut self) {
+		self.media_picker = None;
+		self.media_picker_anchor = None;
 		self.catalog_refreshing = false;
 		self.theme_editor = None;
 		self.gallery_preview = None;
@@ -2142,6 +2149,9 @@ impl ExtensionUi {
 		});
 	}
 	pub(crate) fn queue(&mut self, ctx: &egui::Context, request: ExtensionRequest) {
+		self.try_queue(ctx, request);
+	}
+	fn try_queue(&mut self, ctx: &egui::Context, request: ExtensionRequest) -> bool {
 		if matches!(request, ExtensionRequest::PreviewTheme { .. }) {
 			self.requests
 				.retain(|pending| !matches!(pending, ExtensionRequest::PreviewTheme { .. }));
@@ -2166,11 +2176,13 @@ impl ExtensionUi {
 				} {
 			self.requests.push(request);
 			ctx.request_repaint();
+			true
 		} else {
 			self.notify(
 				design::Level::Warning,
 				"Extensions are busy. Try again after the current action finishes.",
 			);
+			false
 		}
 	}
 	pub(crate) fn message_actions(&self) -> Arc<Vec<MenuAction>> {
@@ -2206,38 +2218,51 @@ impl ExtensionUi {
 		picker: extensions::MediaPicker,
 		context: &ExtensionContext,
 	) {
-		// A load-more response appends to the picker that asked for it and
-		// never reopens a closed one. Worker responses arrive in queue
-		// order, so the marker cannot consume a later fresh opening.
-		if self.media_picker_load_more.as_deref() == Some(id) {
-			self.media_picker_load_more = None;
-			let mut picker = picker;
-			let page = std::mem::take(&mut picker.items);
-			if let Some(state) = &mut self.media_picker
-				&& state.plugin == id
-				&& state.generation == context.generation
-				&& state.channel == context.channel
+		if let Some(token) = context.media_page {
+			let Some(state) = &mut self.media_picker else {
+				return;
+			};
+			if state.plugin != id
+				|| state.loading_more != Some(token)
+				|| state.generation != context.generation
+				|| state.channel != context.channel
 			{
-				state.picker.send_action = picker.send_action;
-				state.picker.copy_action = picker.copy_action;
-				state.picker.open_action = picker.open_action;
-				state.picker.remove_action = picker.remove_action;
-				state.picker.load_more_action = picker.load_more_action;
-				state.picker.next_cursor = picker.next_cursor;
-				state.picker.truncated = picker.truncated;
-				let mut seen: BTreeSet<String> = state
-					.picker
-					.items
-					.iter()
-					.map(|item| item.id.clone())
-					.collect();
-				for item in page {
-					if seen.insert(item.id.clone()) {
-						state.picker.items.push(item);
-					}
-				}
-				state.loading_more = false;
+				return;
 			}
+			state.loading_more = None;
+			let current = &mut state.picker;
+			// Keep the original actions for existing tiles. A page may add items,
+			// but must not change the meaning of Send, Copy, Open or Remove.
+			if picker.load_more_action != current.load_more_action
+				|| picker.send_action != current.send_action
+				|| picker.copy_action != current.copy_action
+				|| picker.open_action != current.open_action
+				|| picker.remove_action != current.remove_action
+				|| state.pages >= MAX_PICKER_PAGES
+			{
+				current.next_cursor = None;
+				current.truncated = true;
+				return;
+			}
+			let seen: BTreeSet<_> = current.items.iter().map(|item| item.id.as_str()).collect();
+			let page: Vec<_> = picker
+				.items
+				.into_iter()
+				.filter(|item| !seen.contains(item.id.as_str()))
+				.collect();
+			state.pages += 1;
+			let stalled = page.is_empty() || current.next_cursor == picker.next_cursor;
+			current.items.extend(page);
+			current.truncated = picker.truncated || picker.next_cursor.is_some();
+			current.next_cursor = if stalled || state.pages >= MAX_PICKER_PAGES {
+				None
+			} else {
+				picker.next_cursor
+			};
+			return;
+		}
+		// A panel action without a host-issued page request cannot open a picker.
+		if context.draft.is_none() {
 			return;
 		}
 		let anchor = self
@@ -2250,7 +2275,8 @@ impl ExtensionUi {
 			anchor,
 			tab: MediaPickerTab::All,
 			search: String::new(),
-			loading_more: false,
+			loading_more: None,
+			pages: 1,
 			unavailable: false,
 			generation: context.generation,
 			channel: context.channel,
@@ -2260,17 +2286,16 @@ impl ExtensionUi {
 		self.media_picker_anchor = None;
 	}
 
-	/// Drops a pending load-more marker for `id` after a failed or
-	/// picker-less response, so the next fresh opening is not mistaken for
-	/// a follow-up page.
-	pub fn clear_media_picker_load_more(&mut self, id: &str) {
-		if self.media_picker_load_more.as_deref() == Some(id) {
-			self.media_picker_load_more = None;
-		}
-		if let Some(state) = &mut self.media_picker
+	/// Stop paging after a rejected request or a response without a page.
+	pub fn clear_media_picker_load_more(&mut self, id: &str, context: &ExtensionContext) {
+		if let Some(token) = context.media_page
+			&& let Some(state) = &mut self.media_picker
 			&& state.plugin == id
+			&& state.loading_more == Some(token)
 		{
-			state.loading_more = false;
+			state.loading_more = None;
+			state.picker.next_cursor = None;
+			state.picker.truncated = true;
 		}
 	}
 
@@ -2399,9 +2424,13 @@ impl ExtensionUi {
 							})
 							.collect();
 						if items.is_empty() {
-							ui.label(crate::i18n::translate(
-								"extensions-ui-media-picker-no-matches",
-							));
+							// A tab or search may match only a later page.
+							load_more = picker.picker.next_cursor.is_some();
+							if !load_more {
+								ui.label(crate::i18n::translate(
+									"extensions-ui-media-picker-no-matches",
+								));
+							}
 						} else {
 							match media_grid(ui, &items, &picker.picker, avatars, state.demo) {
 								(Some(MediaChoice::Insert(value)), _) => insert = Some(value),
@@ -2410,21 +2439,19 @@ impl ExtensionUi {
 								}
 								(None, near_end) => load_more = near_end,
 							}
-							if picker.unavailable {
-								ui.label(crate::i18n::translate(
-									"extensions-ui-media-picker-unavailable",
-								));
-							} else if picker.loading_more {
-								ui.label(crate::i18n::translate(
-									"extensions-ui-media-picker-loading-more",
-								));
-							} else if picker.picker.truncated
-								&& picker.picker.load_more_action.is_none()
-							{
-								ui.label(crate::i18n::translate(
-									"extensions-ui-media-picker-truncated",
-								));
-							}
+						}
+						if picker.unavailable {
+							ui.label(crate::i18n::translate(
+								"extensions-ui-media-picker-unavailable",
+							));
+						} else if picker.loading_more.is_some() {
+							ui.label(crate::i18n::translate(
+								"extensions-ui-media-picker-loading-more",
+							));
+						} else if picker.picker.truncated && picker.picker.next_cursor.is_none() {
+							ui.label(crate::i18n::translate(
+								"extensions-ui-media-picker-truncated",
+							));
 						}
 					});
 			});
@@ -2441,12 +2468,14 @@ impl ExtensionUi {
 			&& choice.is_none()
 			&& insert.is_none()
 			&& !close
-			&& !picker.loading_more
+			&& picker.loading_more.is_none()
 			&& let (Some(action), Some(cursor)) =
 				(&picker.picker.load_more_action, &picker.picker.next_cursor)
 		{
-			let context = ExtensionContext::capture(state, false);
-			self.queue(
+			self.media_page_sequence = self.media_page_sequence.wrapping_add(1);
+			let mut context = ExtensionContext::capture(state, false);
+			context.media_page = Some(self.media_page_sequence);
+			if self.try_queue(
 				ctx,
 				ExtensionRequest::Invoke {
 					id: picker.plugin.clone(),
@@ -2457,9 +2486,12 @@ impl ExtensionUi {
 					},
 					context,
 				},
-			);
-			picker.loading_more = true;
-			self.media_picker_load_more = Some(picker.plugin.clone());
+			) {
+				picker.loading_more = Some(self.media_page_sequence);
+			} else {
+				picker.picker.next_cursor = None;
+				picker.picker.truncated = true;
+			}
 		}
 		if insert.is_some() && blocked {
 			picker.unavailable = true;
@@ -6065,7 +6097,7 @@ mod tests {
 	#[test]
 	fn media_picker_load_more_merges_pages_and_drops_stale_ones() {
 		let state = test_support::demo_state();
-		let context = ExtensionContext::capture(&state, false);
+		let context = ExtensionContext::capture(&state, true);
 		let item = |id: &str| extensions::MediaPickerItem {
 			id: id.into(),
 			value: "https://cdn.discordapp.com/attachments/1/2/f.png".into(),
@@ -6092,16 +6124,29 @@ mod tests {
 			picker(vec![item("a"), item("b")], Some("2")),
 			&context,
 		);
-		// The scroll trigger marks the fetch in flight; the response merges
-		// into the open picker, de-duplicated by item id.
-		shop.media_picker_load_more = Some("media-favorites".into());
-		if let Some(picker) = &mut shop.media_picker {
-			picker.loading_more = true;
+		// No item matches yet. Search must still reach the next page, once.
+		let ctx = egui::Context::default();
+		shop.media_picker.as_mut().unwrap().search = "c".into();
+		for _ in 0..2 {
+			ctx.run_ui(Default::default(), |_| {
+				shop.media_picker(&ctx, &state, &mut crate::avatars::Avatars::default(), false);
+			})
+			.drop_without_applying_deltas();
 		}
+		assert_eq!(shop.requests.len(), 1);
+		let Some(ExtensionRequest::Invoke {
+			context: page,
+			invocation,
+			..
+		}) = shop.requests.pop()
+		else {
+			panic!("no page request")
+		};
+		assert_eq!(invocation.values["media-cursor"], "2");
 		shop.open_media_picker(
 			"media-favorites",
 			picker(vec![item("b"), item("c")], None),
-			&context,
+			&page,
 		);
 		let merged = shop.media_picker.as_ref().unwrap();
 		assert_eq!(
@@ -6113,30 +6158,32 @@ mod tests {
 				.collect::<Vec<_>>(),
 			["a", "b", "c"]
 		);
-		assert!(!merged.loading_more);
+		assert!(merged.loading_more.is_none());
 		assert!(merged.picker.next_cursor.is_none());
-		assert!(shop.media_picker_load_more.is_none());
 
-		// A page that arrives after the picker closed is dropped, and a
-		// failed fetch clears the marker so reopening works normally.
-		shop.media_picker_load_more = Some("media-favorites".into());
+		// A late response cannot reopen the picker or merge into a new one.
 		shop.media_picker = None;
-		shop.open_media_picker("media-favorites", picker(vec![item("d")], None), &context);
+		shop.open_media_picker("media-favorites", picker(vec![item("d")], None), &page);
 		assert!(shop.media_picker.is_none());
-		assert!(shop.media_picker_load_more.is_none());
-
 		shop.open_media_picker(
 			"media-favorites",
 			picker(vec![item("a")], Some("1")),
 			&context,
 		);
-		shop.media_picker_load_more = Some("media-favorites".into());
-		if let Some(picker) = &mut shop.media_picker {
-			picker.loading_more = true;
-		}
-		shop.clear_media_picker_load_more("media-favorites");
-		assert!(shop.media_picker_load_more.is_none());
-		assert!(!shop.media_picker.as_ref().unwrap().loading_more);
+		shop.open_media_picker("media-favorites", picker(vec![item("late")], None), &page);
+		let active = shop.media_picker.as_mut().unwrap();
+		assert_eq!(active.picker.items.len(), 1);
+		active.loading_more = page.media_page;
+		active.pages = MAX_PICKER_PAGES - 1;
+		shop.open_media_picker("media-favorites", picker(vec![item("b")], Some("2")), &page);
+		assert!(
+			shop.media_picker
+				.as_ref()
+				.unwrap()
+				.picker
+				.next_cursor
+				.is_none()
+		);
 	}
 
 	#[test]
@@ -6144,7 +6191,7 @@ mod tests {
 		let ctx = egui::Context::default();
 		crate::design::apply(&ctx);
 		let state = test_support::demo_state();
-		let context = ExtensionContext::capture(&state, false);
+		let context = ExtensionContext::capture(&state, true);
 		let mut shop = ExtensionUi::default();
 		shop.open_media_picker(
 			"media-favorites",

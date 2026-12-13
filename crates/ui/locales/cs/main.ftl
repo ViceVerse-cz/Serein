@@ -5532,7 +5532,7 @@ extensions-ui-media-picker-copy = Kopírovat odkaz
 extensions-ui-media-picker-open = Otevřít zprávu
 extensions-ui-media-picker-remove = Odebrat
 extensions-ui-media-picker-close = Zavřít
-extensions-ui-media-picker-truncated = Zobrazuje se pouze prvních 200 uložených položek.
+extensions-ui-media-picker-truncated = Zobrazuje se pouze část uložených položek.
 extensions-ui-media-picker-loading-more = Načítání dalšího uloženého média…
 
 # Native extension media picker insertion

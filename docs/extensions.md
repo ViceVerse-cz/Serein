@@ -228,9 +228,10 @@ send. Right-click offers Send link, Copy link, Open message and Remove, which in
 declared panel actions with `values["media"]` set to the item id; Send and Copy still require
 Apply. At most 200 items per page and 128-byte labels, subtitles and ids are accepted. A picker
 may declare a `load_more_action` panel action with an opaque `next_cursor`; scrolling to the
-end of the loaded items invokes it with `values["media-cursor"]` and appends the next page
-(de-duplicated by item id), so long lists load incrementally within the same bounds. No media
-bytes enter Wasm.
+end of the loaded items or filtering out all loaded items requests the next page with
+`values["media-cursor"]`. The host appends unique items for the same open picker.
+It stops after 40 pages or when a page adds no new items or repeats its cursor.
+No media bytes enter Wasm.
 
 ### Custom Rich Presence
 
@@ -534,7 +535,7 @@ invocation input/output, panel complexity, queues and plugin storage.
 | Compiled Wasm | 4 MiB | Keep the module small; the host validates imports and compilation limits too. |
 | JSON package | 16 MiB | Includes the manifest and encoded payload. |
 | Linear memory | 16 MiB | Includes decoding, handler allocations and output buffers. |
-| Execution fuel | 10,000,000 + 1,000 per input byte | Shared by parsing and execution. Work linear in the input fits by construction; quadratic or input-unrelated loops still trap. At the 256-KiB input cap the budget is about 272 million. |
+| Execution fuel | 10,000,000 + 1,000 per input byte | All guest instructions share this allowance. Larger inputs increase the budget for every handler, up to 272,144,000 fuel at 256 KiB. Even a single pass can exceed the budget. |
 | Wasm call depth / interpreter stack | 128 calls / 256 KiB | Avoid deep recursion. |
 | Serialized input and output | 256 KiB each | Count UTF-8 and JSON escaping, including nested storage JSON. |
 | Manifest actions / capabilities | 16 / 64 distinct | Only the 64 supported capability names are currently accepted. |

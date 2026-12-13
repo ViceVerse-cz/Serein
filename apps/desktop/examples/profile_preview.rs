@@ -1895,7 +1895,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					}
 				}
 			} else if page == "media-picker" {
-				let context = ui::ExtensionContext::capture(&state, false);
+				let context = ui::ExtensionContext::capture(&state, true);
 				messaging.extensions.preview_media_picker(
 					media_picker_fixture(),
 					&context,

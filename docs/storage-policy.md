@@ -711,8 +711,9 @@ same user and backups. **Export JSON** copies valid committed JSON (up to 1 MiB)
 from the selected account and plugin to a user-chosen destination. The host writes
 a private temporary file (0600 on Unix) and renames it after validation and a final
 cancellation check. The unencrypted export is user-owned and survives disable and logout.
-The plugin receives no file handle or path. A plugin with `media_picker` may provide at most 200 picker
-items; the host decodes image thumbnails only from validated Discord CDN URLs through the
+The plugin receives no file handle or path. The native picker keeps at most 40 pages of
+200 items each, with each response bounded to 256 KiB (8,000 items and 10 MiB of
+serialized responses in total). The host decodes image thumbnails only from validated Discord CDN URLs through the
 existing bounded media cache, and no media bytes enter Wasm. A plugin with
 `attachment_actions` may also return at most 1,000 public attachment IDs and 1,000 embed-media
 marks for gold stars; no media bytes are added. Only bounded metadata may remain after

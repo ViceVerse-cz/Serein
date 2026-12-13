@@ -22,8 +22,8 @@ use std::{
 
 // The store lives inside one invocation, whose serialized size the host caps
 // at 256 KiB; the snapshot and refs riding along need the remaining headroom.
-// The host fuel budget scales with input size, so no count cap is needed for
-// stores that fit this byte budget.
+// When embedded in the next request, punctuation in stored JSON is escaped.
+const MAX_ESCAPED_STORAGE: usize = 224 * 1024;
 const MAX_STORAGE_BYTES: usize = 192 * 1024;
 // Mirrors the host's serialized input/output cap; write outputs must fit it.
 const MAX_IO_BYTES: usize = 256 * 1024;
@@ -39,8 +39,7 @@ const MAX_PICKER_ITEMS: usize = 200;
 
 const MAX_SEND_CHARS: usize = 2_000;
 const CORRUPT: &str = "Saved favorites are invalid or too large. Nothing was changed; the original store was preserved.";
-const STORAGE_LIMIT: &str =
-	"Favorites are full (192 KiB of saved data). Remove an item to make room.";
+const STORAGE_LIMIT: &str = "Favorites are full. Remove an item to make room.";
 const ATTACHMENTS_LIMIT: &str =
 	"This message already has 10 saved attachments. Remove one to save another.";
 const EMBEDS_LIMIT: &str = "This message already has 10 saved embeds. Remove one to save another.";
@@ -104,8 +103,7 @@ struct Attachment {
 	filename: String,
 	#[serde(rename = "z", alias = "size")]
 	size: u64,
-	// Read-only legacy field: new saves omit it and derive the media kind
-	// from the filename extension instead of repeating the MIME type.
+	// Keep the MIME type when the filename alone cannot identify the media.
 	#[serde(rename = "t", alias = "content_type")]
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	content_type: Option<String>,
@@ -379,13 +377,14 @@ fn toggle_embed(input: MessageActionInvocation) -> AppOutput {
 			if saved.favorites[favorite_index].is_empty() {
 				saved.favorites.remove(favorite_index);
 			}
-			return save(saved, "", "");
+			return save(saved, "", "", true);
 		}
 		if saved.favorites[favorite_index].embeds.len() >= MAX_EMBEDS {
 			return app(panel(&saved, EMBEDS_LIMIT, ""));
 		}
 		saved.favorites[favorite_index].embeds.insert(0, stored);
-		return save(saved, "", "");
+		saved.favorites[..=favorite_index].rotate_right(1);
+		return save(saved, "", "", false);
 	}
 	saved.favorites.insert(
 		0,
@@ -398,7 +397,7 @@ fn toggle_embed(input: MessageActionInvocation) -> AppOutput {
 			attachments_truncated: false,
 		},
 	);
-	save(saved, "", "")
+	save(saved, "", "", false)
 }
 
 fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
@@ -432,7 +431,7 @@ fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
 		if saved.favorites[favorite_index].is_empty() {
 			saved.favorites.remove(favorite_index);
 		}
-		return save(saved, "", "");
+		return save(saved, "", "", true);
 	}
 	if let Some(favorite_index) = saved.favorites.iter().position(|favorite| {
 		favorite.channel_id == reference.channel_id && favorite.message_id == reference.message_id
@@ -443,6 +442,7 @@ fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
 		saved.favorites[favorite_index]
 			.attachments
 			.insert(0, attachment);
+		saved.favorites[..=favorite_index].rotate_right(1);
 	} else {
 		saved.favorites.insert(
 			0,
@@ -456,11 +456,17 @@ fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
 			},
 		);
 	}
-	save(saved, "", "")
+	save(saved, "", "", false)
 }
 
 fn stored_attachment(snapshot: &AttachmentSnapshot) -> Attachment {
 	let filename = clean_label(&snapshot.filename, 256);
+	let content_type = snapshot
+		.content_type
+		.as_deref()
+		.filter(|mime| attachment_kind(&filename, None) != attachment_kind(&filename, Some(mime)))
+		.map(|mime| clean_label(mime, 128))
+		.filter(|mime| !mime.trim().is_empty());
 	Attachment {
 		spoiler: Some(snapshot.spoiler),
 		id: snapshot.id.clone(),
@@ -470,9 +476,7 @@ fn stored_attachment(snapshot: &AttachmentSnapshot) -> Attachment {
 			filename
 		},
 		size: snapshot.size,
-		// Not stored: the kind derives from the filename extension, and the
-		// MIME type repeated per item costs ~25 bytes of store budget.
-		content_type: None,
+		content_type,
 		url: snapshot
 			.url
 			.as_deref()
@@ -629,7 +633,12 @@ fn toggle(input: MessageActionInvocation) -> AppOutput {
 		favorite.channel_id == reference.channel_id && favorite.message_id == reference.message_id
 	}) {
 		saved.favorites.remove(position);
-		return save(saved, "Removed this message's media from favorites.", "");
+		return save(
+			saved,
+			"Removed this message's media from favorites.",
+			"",
+			true,
+		);
 	}
 	let message = message_details(&input, reference);
 	let attachments = message.map(attachments_from).unwrap_or_default();
@@ -668,7 +677,7 @@ fn toggle(input: MessageActionInvocation) -> AppOutput {
 		"Saved {count} media item{}. Open saved media from the message menu or plugin settings.",
 		if count == 1 { "" } else { "s" }
 	);
-	save(saved, &notice, "")
+	save(saved, &notice, "", false)
 }
 
 fn attachments_from(message: &MessageDetailSnapshot) -> Vec<Attachment> {
@@ -800,10 +809,10 @@ fn panel_action(action: &str, input: &AppInvocation) -> AppOutput {
 			let Some(selected) = resolve_selected(&saved, &input.invocation) else {
 				return app(panel(&saved, "No saved media is selected.", filter));
 			};
-			let Some(url) = selected.url else {
+			let Some(url) = selected.url.filter(|url| valid_url(url)) else {
 				return app(panel(
 					&saved,
-					"This saved item has no link. Open the original message instead.",
+					"This saved item has no usable link. Open the original message instead.",
 					filter,
 				));
 			};
@@ -839,10 +848,10 @@ fn panel_action(action: &str, input: &AppInvocation) -> AppOutput {
 			let Some(selected) = resolve_selected(&saved, &input.invocation) else {
 				return app(panel(&saved, "No saved media is selected.", filter));
 			};
-			let Some(url) = selected.url else {
+			let Some(url) = selected.url.filter(|url| valid_url(url)) else {
 				return app(panel(
 					&saved,
-					"This saved item has no link. Open the original message instead.",
+					"This saved item has no usable link. Open the original message instead.",
 					filter,
 				));
 			};
@@ -890,7 +899,7 @@ fn panel_action(action: &str, input: &AppInvocation) -> AppOutput {
 			if saved.favorites[favorite_index].is_empty() {
 				saved.favorites.remove(favorite_index);
 			}
-			save(saved, "Removed the selected media item.", filter)
+			save(saved, "Removed the selected media item.", filter, true)
 		}
 		_ => AppOutput::default(),
 	}
@@ -927,7 +936,7 @@ fn current_channel(input: &AppInvocation) -> Option<String> {
 
 // The SDK already bounds serialized responses. Encode the store once and
 // avoid serializing the entire result twice inside the Wasm instruction budget.
-fn save(next: Saved, notice: &str, filter: &str) -> AppOutput {
+fn save(next: Saved, notice: &str, filter: &str, removing: bool) -> AppOutput {
 	let Ok(encoded) = serde_json::to_string(&next) else {
 		return app(error(CORRUPT));
 	};
@@ -943,7 +952,12 @@ fn save(next: Saved, notice: &str, filter: &str) -> AppOutput {
 			.bytes()
 			.filter(|byte| matches!(byte, b'"' | b'\\'))
 			.count();
-	let panel_allowance = if notice.is_empty() { 0 } else { 8 * 1024 };
+	// Reserve 32 KiB for the next invocation's app snapshot, message or
+	// composer, and host data. Larger legacy stores can still shrink.
+	if !removing && escaped > MAX_ESCAPED_STORAGE {
+		return app(error(STORAGE_LIMIT));
+	}
+	let panel_allowance = if notice.is_empty() { 0 } else { 16 * 1024 };
 	let Some(mark_budget) = MAX_IO_BYTES.checked_sub(escaped + panel_allowance + 1024) else {
 		return app(error(STORAGE_LIMIT));
 	};
@@ -1257,8 +1271,8 @@ fn picker_items(saved: &Saved, offset: usize) -> Vec<MediaPickerItem> {
 		let est = 160
 			+ url.len()
 			+ preview.as_ref().map_or(0, String::len)
-			+ label.len()
-			+ subtitle.len();
+			+ 2 * label.len()
+			+ 2 * subtitle.len();
 		if !items.is_empty() && used + est > budget {
 			break;
 		}
@@ -1675,6 +1689,23 @@ mod tests {
 		let added = stored(&run(toggle_input(Some(&storage), attachments(), "")));
 		assert_eq!(added.favorites.len(), 101);
 
+		// A legacy store may fit on disk but leave too little room for the
+		// next request after JSON escaping. Reject growth, still allow removal.
+		let rows = (1..=400)
+			.map(|id| {
+				serde_json::json!({
+					"c":"10", "m":id.to_string(), "a":[{"i":"1","f":"\"".repeat(128),"z":1}]
+				})
+			})
+			.collect::<Vec<_>>();
+		let escaped = serde_json::json!({"f":rows}).to_string();
+		let mut grow = toggle_input(Some(&escaped), attachments(), "");
+		grow["selected_message_ref"]["message_id"] = "500".into();
+		grow["app"]["message_details"]["items"][0]["id"] = "500".into();
+		assert!(run(grow).output.storage.is_none());
+		let shrunk = run(toggle_input(Some(&escaped), attachments(), ""));
+		assert_eq!(stored(&shrunk).count(), 399);
+
 		// Stars are newest-first and stop at the host's count and size
 		// bounds instead of failing the whole response.
 		let saved = Saved {
@@ -1781,6 +1812,17 @@ mod tests {
 		let items = picker_items(&saved, 0);
 		assert_eq!(items.len(), 1);
 		assert_eq!(items[0].value, "https://example.org/good.gif");
+		let bad = media(&saved).next().unwrap().option();
+		for action in ["send-selected", "copy-selected", "remove-selected"] {
+			let result = run(serde_json::json!({
+				"action": action, "storage": serde_json::to_string(&saved).unwrap(),
+				"values": {"media": bad}
+			}));
+			assert!(result.effects.is_empty());
+			if action == "remove-selected" {
+				assert_eq!(stored(&result).count(), 1);
+			}
+		}
 	}
 
 	#[test]
@@ -1803,6 +1845,21 @@ mod tests {
 				"storage": storage
 			})
 		};
+		let mut other = input(None);
+		other["selected_attachment_ref"]["message_id"] = "21".into();
+		let other_store = run(other).output.storage.unwrap();
+		let mut extra = input(Some(&other_store));
+		extra["selected_attachment_ref"]["attachment"]["id"] = "2".into();
+		let extra_store = run(extra).output.storage.unwrap();
+		let mut newest = input(Some(&extra_store));
+		newest["selected_attachment_ref"]["message_id"] = "21".into();
+		newest["selected_attachment_ref"]["attachment"]["id"] = "3".into();
+		newest["selected_attachment_ref"]["attachment"]["filename"] = "no-extension".into();
+		let recent = stored(&run(newest));
+		let items = picker_items(&recent, 0);
+		assert_eq!(items[0].label, "no-extension");
+		assert_eq!(items[0].kind, MediaPickerKind::Image);
+
 		let added = run(input(None));
 		assert!(added.output.panel.is_empty());
 		assert_eq!(added.output.attachment_marks.as_ref().unwrap().len(), 1);

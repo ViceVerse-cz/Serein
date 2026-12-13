@@ -5528,7 +5528,7 @@ extensions-ui-media-picker-copy = Kopiuj link
 extensions-ui-media-picker-open = Otwórz wiadomość
 extensions-ui-media-picker-remove = Usuń
 extensions-ui-media-picker-close = Zamknij
-extensions-ui-media-picker-truncated = Wyświetlane jest tylko pierwszych 200 zapisanych elementów.
+extensions-ui-media-picker-truncated = Wyświetlono tylko część zapisanych elementów.
 extensions-ui-media-picker-loading-more = Ładowanie kolejnych zapisanych multimediów…
 
 # Native extension media picker insertion

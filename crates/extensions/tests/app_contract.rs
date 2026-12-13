@@ -1397,6 +1397,12 @@ fn media_picker_requires_the_grant_and_valid_action_ids() {
 		picker.truncated = true;
 	}
 	page.validate(&manifest, &load_more_input).unwrap();
+	let mut no_cursor = load_more_input.clone();
+	no_cursor.values.clear();
+	assert!(matches!(
+		page.validate(&manifest, &no_cursor),
+		Err(Error::Capability)
+	));
 	page.validate(&manifest, &input).unwrap();
 
 	let mut orphan = page.clone();

@@ -5516,7 +5516,7 @@ extensions-ui-media-picker-copy = 复制链接
 extensions-ui-media-picker-open = 打开消息
 extensions-ui-media-picker-remove = 移除
 extensions-ui-media-picker-close = 关闭
-extensions-ui-media-picker-truncated = 仅显示前 200 个已保存项目。
+extensions-ui-media-picker-truncated = 仅显示部分已保存的项目。
 extensions-ui-media-picker-loading-more = 正在加载更多已保存的媒体…
 
 # Native extension media picker insertion

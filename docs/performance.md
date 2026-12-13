@@ -214,42 +214,35 @@ launch until the offer is answered or the setting is on, and never afterwards. D
 it, so their idle CPU and memory were not sampled; release-build timing, a display with G-SYNC
 off and a computer without an NVIDIA driver were not measured.
 
-## Media Favorites preview — December 12, 2026
+## Media Favorites preview — December 12–13, 2026
 
-Compared the feature branch at `b77b82c2` with the revised plugin on Linux x86-64.
-The release Wasm package built with Rust 1.100.1 for `wasm32-unknown-unknown`
-decreased from 1,630,503 to 1,499,787 bytes (−130,716 bytes, −8.02%).
+Compared the feature branch at `b77b82c2` with version 1.1.1 on Linux x86-64.
+The release Wasm plugin built with Rust 1.100.1 for `wasm32-unknown-unknown`
+decreased from 1,630,503 to 1,506,019 bytes (−124,484 bytes, −7.63%).
 These are the JSON package sizes from `extensions/pack.py`. The plugin is installed
 separately from the desktop executable.
 
-The original package exhausted the host’s unchanged Wasm fuel budget when
-unstarring one item from 50 synthetic messages with one signed image link each.
-The revised package completed that removal. At 100 messages the picker still
-exhausted fuel under the then-flat 10,000,000 budget.
+The original plugin with 10 million fuel exhausted its budget unstarring one
+image from 50 synthetic messages. The revised plugin with the same flat budget
+completed that removal but exhausted fuel opening 100 items. The host now grants
+10 million plus 1,000 per serialized invocation byte, up to 272,144,000 fuel.
+This increases the maximum work for **all** plugins. With this allowance the
+1.1.1 package activated, opened the first picker page and removed a star for
+50, 100, 300 and 700 messages. Each case used one invocation per operation,
+one image per message and a synthetic signed link with a 90-byte query value.
 
-Later the same day the host fuel budget was scaled with invocation size
-(10,000,000 base plus 1,000 per serialized input byte, with input capped at
-256 KiB), and the plugin’s 40-item / 10-KiB write cap was replaced with a
-192-KiB store cap bounded by that same invocation budget. Measured with
-temporary fuel instrumentation on this harness (reverted afterwards): the
-picker consumed 14,966,291 fuel at 100 items and exhausted the old flat budget;
-at 700 items (180,399 store bytes) every probed action completed, the picker
-consuming 63,665,524 fuel and the heaviest path, adding a star, 92,637,908
-fuel in about 4.7 s of harness wall time including per-invocation Wasm
-compilation. Budgets at those input sizes are about 40 million and 210
-million respectively. The cost of an unbounded count is latency: every
-invocation still re-reads, and every write rewrites, the whole store, so star
-clicks near the cap take seconds. The store format was then compacted (short
-serialized keys, MIME type no longer repeated per item; older stores migrate
-on read), raising a realistic signed-attachment item from about 418 to about
-340 stored bytes, and the picker gained cursor paging — 200 items per
-response, with the host requesting the next page when the user scrolls to the
-end of the loaded items — so every saved item is reachable in the picker
-without raising the per-response cap. Run
-`cargo test --locked -p extensions --test sandbox media_favorites` to exercise
-a 300-item store through both picker pages, a removal, reactivation, and a
-further add within the scaled budget. UI latency and process memory in the
-desktop app were not measured.
+During development, temporary instrumentation on an earlier build measured
+14,966,291 fuel opening 100 items. At 700 items (180,399 stored bytes) the
+picker consumed 63,665,524 fuel and adding a star consumed 92,637,908 fuel in
+about 4.7 seconds including Wasm compilation. Each invocation still reads the
+whole store and every change rewrites it. Times in this harness depend on
+other build activity and do not measure desktop UI latency or process memory.
+
+The plugin uses compact JSON keys and migrates older records on write. New saves
+allow 192 KiB of JSON and up to 224 KiB after escaping it for the next invocation.
+The host appends up to 40 pages of 200 items per picker. Run
+`cargo test --locked -p extensions --test sandbox media_favorites` to exercise a
+300-item store through both pages, removal, reactivation and another save.
 
 ## Discord message toolbar and safe extension ports — November 8, 2026
 

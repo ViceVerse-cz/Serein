@@ -154,14 +154,14 @@ Right-click offers Send link, Copy link, Open message and Remove. `send_action`,
 `copy_action` and the optional `open_action`/`remove_action` must name declared `panel`
 actions and receive `values["media"] = item.id`; Send and Copy still require Apply.
 
-Paging: each response carries one page of at most 200 items. Set `load_more_action` to a
-declared `panel` action and `next_cursor` to an opaque token (at most 128 bytes, no control
-characters) to signal another page; when the user scrolls to the end of the loaded items the
-host invokes that action with `values["media-cursor"] = next_cursor` and appends the returned
-page, de-duplicated by item `id`. Keep `load_more_action` set on every page, including the
-last one, whose response omits `next_cursor`; `truncated` reports whether a follow-up page
-exists. Tabs and search filter the items loaded so far. A cursor without a load-more action,
-or an undeclared load-more action, is invalid.
+For paging, set `load_more_action` to a declared panel action and `next_cursor` to an
+opaque, nonblank string of up to 128 bytes without control characters. Both fields are
+optional Rust `Option<String>` values. A cursor requires an action. Near the end of the
+list, or when a tab or search has no loaded matches, the host invokes the action with
+`values["media-cursor"] = next_cursor`. Read it with `input.value("media-cursor")` and
+return the next page. Keep all action IDs unchanged. On the final page omit the cursor
+and clear `truncated`. The host appends new IDs only to the requesting picker. It stops
+after 40 pages, a repeated cursor or a page without new IDs.
 
 Bounds: 200 items per page, 128-byte ids, labels and subtitles, unique ids within a page, a validated HTTPS `value`,
 and a `preview` only for `image` items. A media picker cannot be combined with a panel. No
