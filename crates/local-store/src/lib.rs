@@ -97,6 +97,7 @@ pub struct AppPreferences {
 	pub show_hidden_channels: bool,
 	pub text_sizes: model::TextSizes,
 	/// Keep custom emoji that need Nitro out of suggestions and lock them in the picker.
+	/// On by default for new or unset preferences; an explicitly saved value is kept.
 	pub hide_nitro_emojis: bool,
 	/// Device-local opt-in; older saved preferences deserialize with conversion off.
 	pub convert_emoticons: bool,
@@ -195,7 +196,7 @@ impl Default for AppPreferences {
 			notification_options: Default::default(),
 			show_hidden_channels: false,
 			text_sizes: model::TextSizes::default(),
-			hide_nitro_emojis: false,
+			hide_nitro_emojis: true,
 			convert_emoticons: false,
 			hide_blocked_messages: false,
 			hide_ignored_messages: false,
@@ -2663,6 +2664,16 @@ mod tests {
 		assert!(
 			legacy.confirm_call_switch,
 			"older preferences keep confirming call switches"
+		);
+		assert!(
+			legacy.hide_nitro_emojis,
+			"unset preferences keep Nitro-only emoji suggestions off by default"
+		);
+		let explicit_suggest: AppPreferences =
+			serde_json::from_str(r#"{"hide_nitro_emojis":false}"#).unwrap();
+		assert!(
+			!explicit_suggest.hide_nitro_emojis,
+			"an explicitly saved preference keeps Nitro-only emoji suggestions enabled"
 		);
 		for (key, format) in [
 			("12-hour", model::TimeFormat::TwelveHour),
