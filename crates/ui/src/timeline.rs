@@ -4798,7 +4798,7 @@ impl TimelineView {
 												{
 													self.request_reply_target(poll);
 												}
-												if let Some(gif) = crate::embeds::show(
+												let (gif, first_card_rect) = crate::embeds::show(
 													ui,
 													message,
 													&mut self.formatted,
@@ -4812,7 +4812,8 @@ impl TimelineView {
 													state,
 													crate::design::MessageCardSurface::Conversation,
 													self.hide_media_links,
-												) {
+												);
+												if let Some(gif) = gif {
 													self.gif_favorite = Some(gif);
 												}
 												surface.exclude(egui::Rect::from_min_max(
@@ -4842,11 +4843,11 @@ impl TimelineView {
 														),
 													);
 
-													// Anchor to the first embed card's right edge, not the
-													// column edge: rich/link cards cap at 480px and
-													// inline-media embeds at MEDIA_MAX_WIDTH. The
-													// first-embed approximation only misplaces the × when an earlier
-													// embed renders nothing or at a different width.
+													// Anchor to the first rendered embed card's actual right edge, not
+													// the column edge: rich/link cards cap at 480px and inline-media
+													// embeds at MEDIA_MAX_WIDTH, but narrow media render far narrower
+													// than the cap. The renderer returns the first card's painted
+													// rect; the cap only applies when it painted no card.
 													let inline_media = message
 														.embeds
 														.first()
@@ -4864,8 +4865,10 @@ impl TimelineView {
 													} else {
 														480.0
 													};
-													let card_right =
-														block.left() + block.width().min(cap);
+													let card_right = first_card_rect.map_or_else(
+														|| block.left() + block.width().min(cap),
+														|rect| rect.right(),
+													);
 													let close_rect = egui::Rect::from_min_size(
 														egui::pos2(card_right, block.top() - 4.0),
 														egui::vec2(24.0, 24.0),
@@ -4880,31 +4883,21 @@ impl TimelineView {
 														// after this block; keep the straddling button out
 														// of its hit area or it eats the button's top half.
 														surface.exclude(close_rect);
-														let clicked = ui
-															.scope_builder(
-																egui::UiBuilder::new()
-																	.max_rect(close_rect),
-																|ui: &mut egui::Ui| {
-																	let response = ui
-																		.add_enabled_ui(
-																			state.can_clear_embeds(
-																				message.channel,
-																				message.id,
-																			),
-																			|ui| {
-																				crate::icons::button(
-																					ui,
-																					crate::icons::Icon::Close,
-																					24.0,
-																					"timeline-message-actions-remove-all-embeds",
-																				)
-																			},
-																		)
-																		.inner;
-																	response.clicked()
-																},
-															)
-															.inner;
+														let mut close_ui = ui.new_child(
+															egui::UiBuilder::new()
+																.id_salt((
+																	"embed-close",
+																	message.id,
+																))
+																.max_rect(close_rect),
+														);
+														let clicked = crate::icons::button(
+															&mut close_ui,
+															crate::icons::Icon::Close,
+															24.0,
+															"timeline-message-actions-remove-all-embeds",
+														)
+														.clicked();
 														if clicked {
 															if ui.input(|i| i.modifiers.shift) {
 																self.clear_embeds_direct = Some((
@@ -8246,6 +8239,62 @@ mod tests {
 		}
 		assert_eq!(view.clear_embeds, Some((channel, id)));
 		assert!(view.clear_embeds_direct.is_none());
+		// A narrow inline image renders far below the 550px media cap; the ×
+		// anchors to its painted right edge instead of the cap.
+		let mut view = TimelineView::default();
+		state.timeline.clear();
+		state.read_state.reset();
+		let mut narrow = text_message(7001);
+		narrow.content = "Hello".into();
+		narrow.embeds = vec![model::Embed {
+			kind: "image".into(),
+			image: Some(model::EmbedMedia {
+				url: Some("https://example.invalid/narrow.png".into()),
+				width: 100,
+				height: 300,
+				..Default::default()
+			}),
+			..Default::default()
+		}];
+		state.timeline.insert(narrow, false, false).unwrap();
+		for _ in 0..3 {
+			render(&mut view, &mut state, vec![]);
+		}
+		// The pointer rests inside the tall narrow block from the previous
+		// scenario; move it above the embeds so the idle set has no button.
+		render(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(egui::pos2(450.0, 50.0))],
+		);
+		let (texts, idle_rects) = render(&mut view, &mut state, vec![]);
+		let hello = texts
+			.iter()
+			.find(|(text, _)| text.contains("Hello"))
+			.expect("message text painted")
+			.1;
+		let hover = egui::pos2(hello.left() + 30.0, hello.bottom() + 40.0);
+		render(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(hover)],
+		);
+		let (_, hover_rects) = render(&mut view, &mut state, vec![]);
+		let mut glyph: Option<egui::Rect> = None;
+		for rect in hover_rects.iter().copied().filter(|rect| {
+			rect.width() <= 28.0
+				&& rect.height() <= 28.0
+				&& !idle_rects.contains(rect)
+				&& rect.center().y > hello.bottom()
+				&& rect.center().y < hello.bottom() + 40.0
+		}) {
+			glyph = Some(glyph.map_or(rect, |glyph| glyph | rect));
+		}
+		let glyph = glyph.expect("Close button appears on narrow image hover");
+		assert!(
+			glyph.right() > hello.left() + 80.0 && glyph.right() <= hello.left() + 200.0,
+			"Close button anchors to the narrow image's painted edge, not the 550px cap: {glyph:?}"
+		);
 	}
 
 	#[test]
