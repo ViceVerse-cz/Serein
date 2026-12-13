@@ -494,11 +494,20 @@ also lights immediately, even in silence, like the official client. It follows t
 effective transmission state, so the existing release delay keeps it lit until
 transmission ends and mute, deafen, server mute/deafen, missing SPEAK, push-to-mute, an
 unavailable microphone or an inactive call keep it off. This is local presentation only:
-it generates no synthetic audio and changes no outgoing speaking notification, which
-already reflects transmission; remote participant indicators stay audio-based. Activity
-snapshots contain at most 64 IDs (512 bytes), update at most ten times per second, and
-replace the previous value rather than queueing UI events. Mute, deafen, permission and call
-lifecycle gates hide ineligible activity, including while alone.
+it generates no synthetic audio; remote participant indicators stay audio-based.
+The outgoing speaking notification (voice WebSocket opcode 5) follows the same local
+activity and its 200 ms hold instead of the presence of microphone frames (December 11,
+2026); the silence packets after capture stops are unchanged. Before, the first microphone
+frame set it and only a frame gap cleared it, so an open microphone or a noise
+floor inside the sensitivity gate's 3 dB release margin kept other participants' rings
+green in silence. Held Push to Talk keeps it set while the key is held and frames still
+arrive, as the official client does in silence. With a sensitivity gate that closes in
+silence no frame is sent and nothing is announced; the local ring's held-key override above
+stays local. Whether an official client clears a stale notification on its own is
+live-unverified. Activity snapshots contain at most 64 IDs (512 bytes), update at most
+ten times per second, and replace the previous value rather than queueing UI events.
+Mute, deafen, permission and call lifecycle gates hide ineligible activity, including
+while alone.
 
 ## Input profiles and noise suppression
 
