@@ -114,13 +114,11 @@ pub fn open(rate: u32, controls: Controls) -> Result<Output, &'static str> {
 	let device = host
 		.default_output_device()
 		.ok_or("No audio output device")?;
-	let supported = device
-		.default_output_config()
-		.map_err(|_| "Audio output unavailable")?;
+	let supported = platform::audio::output_config(
+		&device,
+		platform::audio::OutputConfigPreference::Notification,
+	)?;
 	let config = crate::audio::playback_config(host.id(), supported.config());
-	if !(1..=8).contains(&config.channels) || !(8000..=192000).contains(&config.sample_rate) {
-		return Err("Unsupported audio output format");
-	}
 	let (producer, frames) = rtrb::RingBuffer::new(rate as usize);
 	controls.position.store(0, Ordering::Release);
 	let playback = Playback {
