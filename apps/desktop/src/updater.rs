@@ -646,9 +646,16 @@ fn write_cache(path: &Path, cache: &UpdateCache) {
 	if bytes.len() > MAX_CACHE_BYTES {
 		return;
 	}
-	let partial = path.with_extension("json.partial");
+	// Unique per write: two processes can share this path (direct macOS
+	// launches are not single-instance excluded), and a shared partial
+	// file could interleave and publish corrupt JSON.
+	let nanos = SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.map(|elapsed| elapsed.as_nanos())
+		.unwrap_or(0);
+	let partial = path.with_extension(format!("json.partial-{}-{nanos}", std::process::id()));
 	let mut options = std::fs::OpenOptions::new();
-	options.write(true).create(true).truncate(true);
+	options.write(true).create_new(true);
 	#[cfg(unix)]
 	std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
 	let written = options
