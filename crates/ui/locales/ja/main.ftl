@@ -249,10 +249,30 @@ account-menu-label-4-hours = 4時間
 account-menu-label-don-t-clear = クリアしないでください
 # Context: label
 account-menu-label-today = 今日
+# Context: expire_own_status
+account-menu-presence-dnd-ended = 取り込み中が終了しました
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1時間
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15分間
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24時間
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3日間
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8時間
+# Context: presence_menu
+account-menu-presence-duration-forever = 無期限
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = オフラインで表示されます
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = デスクトップ通知は受信されません
+# Context: presence_menu
+account-menu-presence-until = { $time } まで
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 明日 { $time } まで
+# Context: presence_menu
+account-menu-presence-until-date = { $date } { $time } まで
 # Context: account_status_row
 account-menu-status-invisible = オンライン状態を隠す
 

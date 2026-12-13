@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 小时
 account-menu-label-don-t-clear = 不要清除
 # Context: label
 account-menu-label-today = 今天
+# Context: expire_own_status
+account-menu-presence-dnd-ended = 请勿打扰已结束
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1 小时
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15 分钟
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24 小时
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3 天
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8 小时
+# Context: presence_menu
+account-menu-presence-duration-forever = 永久
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = 你将显示为离线
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = 你不会收到桌面通知
+# Context: presence_menu
+account-menu-presence-until = 直到 { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 直到明天 { $time }
+# Context: presence_menu
+account-menu-presence-until-date = 直到 { $date } { $time }
 # Context: account_status_row
 account-menu-status-invisible = 隐身
 

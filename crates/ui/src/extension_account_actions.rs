@@ -145,8 +145,13 @@ impl MessagingUi {
 			AppAction::SetOwnPresence { presence } => {
 				let mut value = self.own_presence.clone();
 				if let Some(status) = presence.status {
-					value.status =
+					let status =
 						model::PresenceStatus::parse(&status).ok_or("Invalid presence status")?;
+					// A timed Do Not Disturb belongs to the owner's choice, not to the new status.
+					if status != value.status {
+						value.status_expires_at_ms = None;
+					}
+					value.status = status;
 				}
 				if let Some(text) = presence.custom_status {
 					value.custom_status = text;

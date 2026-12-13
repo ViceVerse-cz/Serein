@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 giờ
 account-menu-label-don-t-clear = Không tự động xóa
 # Context: label
 account-menu-label-today = hôm nay
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Chế độ Đừng làm phiền đã kết thúc
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Trong 1 giờ
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Trong 15 phút
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Trong 24 giờ
+# Context: presence_menu
+account-menu-presence-duration-3-days = Trong 3 ngày
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Trong 8 giờ
+# Context: presence_menu
+account-menu-presence-duration-forever = Mãi mãi
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Bạn sẽ xuất hiện ngoại tuyến
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Bạn sẽ không nhận được thông báo trên màn hình
+# Context: presence_menu
+account-menu-presence-until = Đến { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Đến { $time } ngày mai
+# Context: presence_menu
+account-menu-presence-until-date = Đến { $time } ngày { $date }
 # Context: account_status_row
 account-menu-status-invisible = Vô hình
 
