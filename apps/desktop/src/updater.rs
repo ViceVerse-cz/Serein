@@ -733,15 +733,17 @@ where
 	let mut releases = Vec::new();
 	let mut page = 1usize;
 	loop {
-		let per_page = LOG_RELEASES.min(DISCOVERY_RELEASES - releases.len());
-		let endpoint = format!("{RELEASES}?per_page={per_page}&page={page}");
-		let parsed: Vec<Release> = serde_json::from_slice(&fetch(endpoint).await?)
+		// Keep `per_page` constant: GitHub defines pages by the requested size,
+		// so shrinking it would re-request earlier releases instead of advancing.
+		let endpoint = format!("{RELEASES}?per_page={LOG_RELEASES}&page={page}");
+		let mut parsed: Vec<Release> = serde_json::from_slice(&fetch(endpoint).await?)
 			.map_err(|_| "GitHub returned invalid release metadata.".to_owned())?;
+		parsed.truncate(DISCOVERY_RELEASES - releases.len());
 		let found = parsed.iter().any(|release| {
 			release_version(&release.tag_name)
 				.is_some_and(|version| on_channel(release, &version, true))
 		});
-		let short = parsed.len() < per_page;
+		let short = parsed.len() < LOG_RELEASES;
 		releases.extend(parsed);
 		if found || short || releases.len() >= DISCOVERY_RELEASES {
 			return Ok(releases);
@@ -1082,7 +1084,17 @@ mod tests {
 		));
 
 		let (releases, requests) = collect(150, None).await;
-		assert_eq!(requests, [(30, 1), (30, 2), (30, 3), (10, 4)]);
+		assert_eq!(requests, [(30, 1), (30, 2), (30, 3), (30, 4)]);
 		assert_eq!(releases.len(), DISCOVERY_RELEASES);
+	}
+
+	#[tokio::test]
+	async fn nightly_in_last_discovery_page_is_found_without_duplicates() {
+		let (releases, requests) = collect(150, Some(95)).await;
+		assert_eq!(requests, [(30, 1), (30, 2), (30, 3), (30, 4)]);
+		assert_eq!(releases.len(), DISCOVERY_RELEASES);
+		assert_eq!(releases[95].tag_name, "v1.0.0-nightly.95.1");
+		let tags: std::collections::HashSet<_> = releases.iter().map(|r| &r.tag_name).collect();
+		assert_eq!(tags.len(), releases.len());
 	}
 }
