@@ -1880,6 +1880,7 @@ dependencies = [
  "nohash-hasher",
  "profiling",
  "smallvec",
+ "unicode-bidi",
  "unicode-segmentation",
  "web-sys",
 ]

@@ -2680,22 +2680,17 @@ impl MessagingUi {
 								)
 							};
 							let animate_avatar = pointer_over;
-							let avatar_resp = ui
-								.scope_builder(
-									egui::UiBuilder::new()
-										.max_rect(avatar_rect)
-										.layout(egui::Layout::left_to_right(egui::Align::Center))
-										.id_salt(member.user.id.0),
-									|ui| {
-										self.avatars.with_avatar_animation(
-											animate_avatar,
-											|avatars| {
-												avatars.show(ui, &member.user, 32.0, state.demo)
-											},
-										)
-									},
-								)
-								.inner;
+							let mut avatar_ui = ui.new_child(
+								egui::UiBuilder::new()
+									.max_rect(avatar_rect)
+									.layout(egui::Layout::left_to_right(egui::Align::Center))
+									.id_salt(member.user.id.0),
+							);
+							let avatar_resp =
+								self.avatars
+									.with_avatar_animation(animate_avatar, |avatars| {
+										avatars.show(&mut avatar_ui, &member.user, 32.0, state.demo)
+									});
 							user_menu::show(
 								&avatar_resp,
 								state,
@@ -2704,19 +2699,24 @@ impl MessagingUi {
 								&mut self.profile,
 								&mut self.user_action,
 							);
+							let mut badge_ui = ui.new_child(
+								egui::UiBuilder::new()
+									.max_rect(avatar_rect)
+									.layout(egui::Layout::left_to_right(egui::Align::Center)),
+							);
 							if state
 								.typing_users(std::time::Instant::now())
 								.any(|typist| typist == member.user.id)
 							{
 								profiles::typing_badge(
-									ui,
+									&mut badge_ui,
 									avatar_resp.rect,
 									status,
 									colors.sidebar,
 								);
 							} else if let Some(status) = status {
 								profiles::presence_badge(
-									ui,
+									&mut badge_ui,
 									avatar_resp.rect,
 									status,
 									clients,

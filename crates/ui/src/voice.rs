@@ -1150,10 +1150,30 @@ impl MessagingUi {
 										egui::Spinner::new().color(colors.muted),
 									);
 								} else {
+									let text = preview
+										.and_then(|preview| preview.error)
+										.map(|error| match error {
+											"Stream preview hidden or unavailable" => {
+												crate::i18n::translate(
+													"voice-preview-hidden-or-unavailable",
+												)
+											}
+											"Stream preview response was too large" => {
+												crate::i18n::translate(
+													"voice-preview-hidden-or-unavailable",
+												)
+											}
+											_ => error.to_owned(),
+										})
+										.unwrap_or_else(|| {
+											crate::i18n::translate(
+												"voice-preview-hidden-or-unavailable",
+											)
+										});
 									ui.painter().text(
 										rect.center(),
 										egui::Align2::CENTER_CENTER,
-										preview.and_then(|preview| preview.error).unwrap_or(""),
+										text,
 										egui::FontId::proportional(13.0),
 										colors.muted,
 									);

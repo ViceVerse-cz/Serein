@@ -131,12 +131,19 @@ fn has_rtl_text(text: &str) -> bool {
 enum Dir { Ltr, Rtl, Neutral }
 
 fn char_dir(c: char) -> Dir {
-    use unicode_bidi::BidiClass::{AL, AN, EN, L, R};
+    use unicode_bidi::BidiClass::{AL, AN, EN, L, NSM, R};
     match unicode_bidi::bidi_class(c) {
         AL | R => Dir::Rtl,
         L | AN | EN => Dir::Ltr,
+        // Keep combining marks with their base so shaping never splits a grapheme cluster.
+        NSM => Dir::Neutral,
         _ => Dir::Neutral,
     }
+}
+
+fn is_nonspacing_mark(c: char) -> bool {
+    use unicode_bidi::BidiClass::NSM;
+    matches!(unicode_bidi::bidi_class(c), NSM)
 }
 
 /// Minimal bidi for plain egui labels: resolves neutrals between strong runs, then
@@ -208,6 +215,15 @@ fn layout_bidi_paragraphs(
             let ch = job.text[i..].chars().next().unwrap();
             let len = ch.len_utf8();
             let dir = char_dir(ch);
+            // Nonspacing marks attach to the preceding character; keeping them as independent
+            // neutrals can split a base+mark across shaping runs.
+            if is_nonspacing_mark(ch) {
+                if let Some(last) = items.last_mut() {
+                    last.0.end = i + len;
+                    i += len;
+                    continue;
+                }
+            }
             if let Some(last) = items.last_mut() {
                 if last.1 == dir { last.0.end = i + len; } else { items.push((i..i+len, dir)); }
             } else {
@@ -301,6 +317,8 @@ fn layout_impl(
     // For most of this we ignore the y coordinate:
 
     let mut paragraphs = vec![Paragraph::from_section_index(0)];
+    // Visual bidi reordering is only safe for non-interactive display jobs. Editors and
+    // selectable labels treat glyph/char indices as logical cursor positions.
     let use_bidi = directions.is_none() && !job.logical_text_order && has_rtl_text(&job.text);
     {
         let mut shape_buffer = fonts.take_shape_buffer();
@@ -3007,6 +3025,27 @@ mod tests {
             (bottom - top - free_space).abs() <= 1.0,
             "top={top}, bottom={bottom}, free_space={free_space}"
         );
+    }
+
+
+    #[test]
+    fn test_bidi_keeps_combining_mark_with_base() {
+        let pixels_per_point = 1.0;
+        let mut fonts = test_fonts();
+        let font_id = FontId::proportional(14.0);
+
+        let base = "a بَ c";
+        let between = "a بَب c";
+
+        let job_base = LayoutJob::simple(base.to_owned(), font_id.clone(), Color32::WHITE, f32::INFINITY);
+        let galley_base = layout(&mut fonts, pixels_per_point, job_base.into());
+        let chars_base: String = galley_base.rows[0].row.glyphs.iter().map(|g| g.chr).collect();
+        assert_eq!(chars_base, base);
+
+        let job_between = LayoutJob::simple(between.to_owned(), font_id, Color32::WHITE, f32::INFINITY);
+        let galley_between = layout(&mut fonts, pixels_per_point, job_between.into());
+        let chars_between: String = galley_between.rows[0].row.glyphs.iter().map(|g| g.chr).collect();
+        assert_eq!(chars_between, between);
     }
 
     #[test]

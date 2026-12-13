@@ -246,6 +246,28 @@ status-idle = خامل
 
 status-dnd = عدم الإزعاج
 
+account-menu-presence-dnd-ended = انتهى وضع عدم الإزعاج
+
+account-menu-presence-duration-15-minutes = لمدة 15 دقيقة
+
+account-menu-presence-duration-1-hour = لمدة ساعة واحدة
+
+account-menu-presence-duration-3-hours = لمدة 3 ساعات
+
+account-menu-presence-duration-8-hours = لمدة 8 ساعات
+
+account-menu-presence-duration-24-hours = لمدة 24 ساعة
+
+account-menu-presence-duration-3-days = لمدة 3 أيام
+
+account-menu-presence-duration-forever = إلى الأبد
+
+account-menu-presence-until = حتى { $time }
+
+account-menu-presence-until-tomorrow = حتى الغد عند { $time }
+
+account-menu-presence-until-date = حتى { $date } عند { $time }
+
 role = دور
 
 no-conversations = لا توجد محادثات متاحة هنا.

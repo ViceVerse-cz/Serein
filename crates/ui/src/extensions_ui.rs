@@ -2246,14 +2246,25 @@ impl ExtensionUi {
 			.enumerate()
 			.filter(|(_, entry)| {
 				(entry.manifest.kind == ExtensionKind::Theme) == self.themes
-					&& (query.is_empty()
-						|| [
-							&entry.manifest.name,
-							&entry.manifest.author,
-							&entry.description,
+					&& (query.is_empty() || {
+						let localized_description = format!(
+							"extension-description-{}",
+							entry.manifest.id.replace('.', "-")
+						);
+						let localized_description =
+							crate::i18n::try_translate_args(&localized_description, &[]);
+						let description = localized_description
+							.as_deref()
+							.unwrap_or(&entry.description);
+						[
+							entry.manifest.name.as_str(),
+							entry.manifest.author.as_str(),
+							description,
+							entry.description.as_str(),
 						]
 						.into_iter()
-						.any(|text| text.to_lowercase().contains(&query)))
+						.any(|text| text.to_lowercase().contains(&query))
+					})
 			})
 			.map(|(index, _)| index)
 			.collect();
@@ -3430,7 +3441,7 @@ impl ExtensionUi {
 							if self.themes {
 								"extensions-ui-card-body-install-theme"
 							} else {
-								"extensions-ui-card-body-review-enable"
+								"extensions-ui-details-modal-review-enable"
 							},
 							egui::vec2(width, FOOTER_HEIGHT),
 							if self.themes { neutral } else { colors.accent },

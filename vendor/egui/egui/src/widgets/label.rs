@@ -306,14 +306,30 @@ impl Widget for Label {
 
             let selectable = selectable.unwrap_or_else(|| ui.style().interaction.selectable_labels);
             if selectable {
-                LabelSelectionState::label_text_selection(
-                    ui,
-                    &response,
-                    galley_pos,
-                    galley,
-                    response_color,
-                    underline,
-                );
+                // Bidi text is reordered for display; selection indices are logical. Keep copy safe
+                // until label selection maps visual<->logical positions.
+                let has_bidi = !galley.job.logical_text_order
+                    && galley.job.text.chars().any(|c| {
+                        matches!(
+                            unicode_bidi::bidi_class(c),
+                            unicode_bidi::BidiClass::AL | unicode_bidi::BidiClass::R
+                        )
+                    });
+                if has_bidi {
+                    ui.painter().add(
+                        epaint::TextShape::new(galley_pos, galley, response_color)
+                            .with_underline(underline),
+                    );
+                } else {
+                    LabelSelectionState::label_text_selection(
+                        ui,
+                        &response,
+                        galley_pos,
+                        galley,
+                        response_color,
+                        underline,
+                    );
+                }
             } else {
                 ui.painter().add(
                     epaint::TextShape::new(galley_pos, galley, response_color)
