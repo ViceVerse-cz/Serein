@@ -757,6 +757,12 @@ impl LocalStore {
 			// Saved settings predate the choice and keep this platform's default.
 			transaction.execute_batch(&format!("ALTER TABLE reading_preferences ADD COLUMN middle_click_autoscroll INTEGER NOT NULL DEFAULT {} CHECK(typeof(middle_click_autoscroll)='integer' AND middle_click_autoscroll IN (0,1));", u8::from(ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT)))?;
 		}
+		let has_picker_width: bool = transaction.query_row(
+			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('reading_preferences') WHERE name='picker_width')", [], |row| row.get(0),
+		)?;
+		if !has_picker_width {
+			transaction.execute_batch("ALTER TABLE reading_preferences ADD COLUMN picker_width INTEGER NOT NULL DEFAULT 424 CHECK(typeof(picker_width)='integer' AND picker_width BETWEEN 424 AND 65535);")?;
+		}
 		let has_author_roles: bool = transaction.query_row(
 			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('messages') WHERE name='author_roles')",
 			[],
@@ -906,7 +912,7 @@ impl LocalStore {
 		let stored = self
 			.0
 			.query_row(
-				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll FROM reading_preferences WHERE singleton=1",
+				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll,picker_width FROM reading_preferences WHERE singleton=1",
 				[],
 				|row| {
 					Ok(match (
@@ -923,6 +929,7 @@ impl LocalStore {
 						row.get_ref(10)?,
 						row.get_ref(11)?,
 						row.get_ref(12)?,
+						row.get_ref(13)?,
 					) {
 						(
 							ValueRef::Integer(zoom @ 50..=150),
@@ -938,9 +945,11 @@ impl LocalStore {
 							ValueRef::Integer(double_click_reaction @ 0..=5),
 							ValueRef::Integer(double_click_enabled @ 0..=1),
 							ValueRef::Integer(middle_click_autoscroll @ 0..=1),
+							ValueRef::Integer(picker_width @ 424..=65535),
 						) => Some(ReadingPreferences {
 							zoom_percent: zoom as u16,
 							sidebar_width: width as u16,
+							picker_width: picker_width as u16,
 							show_members: members == 1,
 							show_members_dms: members_dms == 1,
 							compact_messages: compact_messages == 1,
@@ -973,10 +982,10 @@ impl LocalStore {
 			self.0
 				.execute("DELETE FROM reading_preferences WHERE singleton=1", [])?;
 		} else {
-			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll)
-				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(singleton) DO UPDATE SET
-				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled,middle_click_autoscroll=excluded.middle_click_autoscroll",
-				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled, preferences.middle_click_autoscroll])?;
+			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll,picker_width)
+				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14) ON CONFLICT(singleton) DO UPDATE SET
+				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled,middle_click_autoscroll=excluded.middle_click_autoscroll,picker_width=excluded.picker_width",
+				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled, preferences.middle_click_autoscroll, preferences.picker_width])?;
 		}
 		Ok(())
 	}
@@ -2803,6 +2812,7 @@ mod tests {
 		let preferences = ReadingPreferences {
 			zoom_percent: 125,
 			sidebar_width: 300,
+			picker_width: 424,
 			show_members: false,
 			show_members_dms: false,
 			compact_messages: false,
@@ -3162,6 +3172,7 @@ mod tests {
 		let preferences = ReadingPreferences {
 			zoom_percent: 125,
 			sidebar_width: 300,
+			picker_width: 424,
 			show_members: false,
 			show_members_dms: false,
 			compact_messages: false,
@@ -3200,6 +3211,7 @@ mod tests {
 			ReadingPreferences {
 				zoom_percent: 150,
 				sidebar_width: 360,
+				picker_width: 424,
 				show_members: true,
 				show_members_dms: true,
 				compact_messages: false,
@@ -3400,6 +3412,7 @@ mod tests {
 		let preferences = ReadingPreferences {
 			zoom_percent: 80,
 			sidebar_width: 310,
+			picker_width: 424,
 			show_members: false,
 			show_members_dms: false,
 			animate_gifs: true,
@@ -3470,11 +3483,14 @@ mod tests {
 	#[test]
 	fn reading_preferences_validate_storage_types_bounds_and_atomic_replacement() {
 		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
-		for (zoom_percent, sidebar_width) in [(50, 190), (80, 190), (150, 360)] {
+		for (zoom_percent, sidebar_width, picker_width) in
+			[(50, 190, 424), (80, 190, 65535), (150, 360, 600)]
+		{
 			for show_members in [false, true] {
 				let preferences = ReadingPreferences {
 					zoom_percent,
 					sidebar_width,
+					picker_width,
 					show_members,
 					show_members_dms: show_members,
 					compact_messages: false,
@@ -3492,19 +3508,22 @@ mod tests {
 			}
 		}
 		let previous = store.reading_preferences().unwrap();
-		for (zoom_percent, sidebar_width) in [
-			(0, 236),
-			(49, 236),
-			(151, 236),
-			(u16::MAX, 236),
-			(100, 189),
-			(100, 361),
-			(100, u16::MAX),
+		for (zoom_percent, sidebar_width, picker_width) in [
+			(0, 236, 424),
+			(49, 236, 424),
+			(151, 236, 424),
+			(u16::MAX, 236, 424),
+			(100, 189, 424),
+			(100, 361, 424),
+			(100, u16::MAX, 424),
+			(100, 236, 423),
+			(100, 236, 0),
 		] {
 			assert_eq!(
 				store.save_reading_preferences(ReadingPreferences {
 					zoom_percent,
 					sidebar_width,
+					picker_width,
 					show_members: false,
 					show_members_dms: false,
 					compact_messages: false,
@@ -3526,6 +3545,7 @@ mod tests {
 			store.save_reading_preferences(ReadingPreferences {
 				zoom_percent: 90,
 				sidebar_width: 200,
+				picker_width: 424,
 				show_members: false,
 				show_members_dms: false,
 				compact_messages: false,
@@ -3571,6 +3591,11 @@ mod tests {
 			"sidebar_width=189",
 			"sidebar_width=361",
 			"sidebar_width=x'00'",
+			"picker_width=423",
+			"picker_width=65536",
+			"picker_width=-1",
+			"picker_width=80.5",
+			"picker_width='invalid'",
 			"show_members=2",
 			"show_members=-1",
 			"show_members='invalid'",

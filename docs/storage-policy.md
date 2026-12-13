@@ -663,6 +663,12 @@ message storage; source channels/messages are never fetched. Existing rows retai
 their content and default to ordinary messages until refreshed. Schema-15 binaries
 cannot reopen this upgraded cache.
 
+Picker width (schema 29, no version change): one checked application-wide integer
+(424–65535, default 424) stores the expression popout's dragged width beside the other
+reading preferences; the live drag clamps to the window, so the u16 ceiling is the only
+stored bound. Existing databases migrate to the default; older binaries select
+their own columns and ignore it. The value is device-local layout, not account data.
+
 Forward sources (schema 29, no version change): a nullable `forward_origin` JSON column, at
 most 128 bytes, keeps the source server, channel and message IDs from a forward's type-1
 `message_reference` so cached forwards keep their "server · time" source line. Only forwarded

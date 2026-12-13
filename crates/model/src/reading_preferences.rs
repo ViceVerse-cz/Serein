@@ -43,6 +43,8 @@ impl TextSizes {
 pub struct ReadingPreferences {
 	pub zoom_percent: u16,
 	pub sidebar_width: u16,
+	/// Expression picker popout width, dragged from its left edge like Discord.
+	pub picker_width: u16,
 	/// Member list in servers; direct and group messages keep their own choice.
 	pub show_members: bool,
 	pub show_members_dms: bool,
@@ -66,6 +68,7 @@ impl Default for ReadingPreferences {
 		Self {
 			zoom_percent: 100,
 			sidebar_width: 236,
+			picker_width: 424,
 			show_members: true,
 			show_members_dms: true,
 			compact_messages: false,
@@ -83,6 +86,10 @@ impl Default for ReadingPreferences {
 impl ReadingPreferences {
 	pub const MIDDLE_CLICK_AUTOSCROLL_DEFAULT: bool = !cfg!(target_os = "linux");
 	pub const DOUBLE_CLICK_REACTIONS: [&'static str; 6] = ["❤️", "👍", "😂", "🎉", "😮", "😢"];
+	/// The popout never shrinks below its two-column default and grows to the window
+	/// width like Discord; the u16 ceiling is the only stored bound, the live drag
+	/// clamps to the content rect.
+	pub const PICKER_WIDTH_RANGE: std::ops::RangeInclusive<u16> = 424..=u16::MAX;
 
 	pub fn double_click_emoji(self) -> &'static str {
 		Self::DOUBLE_CLICK_REACTIONS
@@ -94,6 +101,7 @@ impl ReadingPreferences {
 	pub fn is_valid(self) -> bool {
 		(50..=150).contains(&self.zoom_percent)
 			&& (190..=360).contains(&self.sidebar_width)
+			&& Self::PICKER_WIDTH_RANGE.contains(&self.picker_width)
 			&& (25..=300).contains(&self.scroll_speed_percent)
 			&& usize::from(self.double_click_reaction) < Self::DOUBLE_CLICK_REACTIONS.len()
 	}
@@ -115,6 +123,7 @@ mod tests {
 					let preferences = ReadingPreferences {
 						zoom_percent,
 						sidebar_width,
+						picker_width: 424,
 						show_members,
 						show_members_dms: show_members,
 						compact_messages: false,
