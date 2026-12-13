@@ -2471,6 +2471,27 @@ mod tests {
 		std::fs::remove_dir_all(root).unwrap();
 	}
 	#[test]
+	fn nitro_emoji_hiding_defaults_on_and_persists_across_reopens() {
+		let legacy: AppPreferences = serde_json::from_str("{}").unwrap();
+		assert!(legacy.hide_nitro_emojis);
+		let root = std::env::temp_dir().join(format!("serein-nitro-emojis-{}", std::process::id()));
+		std::fs::create_dir(&root).unwrap();
+		let path = root.join("preferences.sqlite3");
+		for hidden in [false, true] {
+			{
+				let store = LocalStore::open(&path).unwrap();
+				let mut preferences = store.app_preferences().unwrap();
+				assert_eq!(preferences.hide_nitro_emojis, !hidden);
+				preferences.hide_nitro_emojis = hidden;
+				store.save_app_preferences(&preferences).unwrap();
+			}
+			let store = LocalStore::open(&path).unwrap();
+			assert_eq!(store.app_preferences().unwrap().hide_nitro_emojis, hidden);
+		}
+		std::fs::remove_dir_all(root).unwrap();
+	}
+
+	#[test]
 	fn app_preferences_round_trip_and_reject_invalid_replacement() {
 		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
 		assert_eq!(store.app_preferences().unwrap(), AppPreferences::default());

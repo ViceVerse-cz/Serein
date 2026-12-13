@@ -3500,6 +3500,7 @@ mod tests {
 			channel: state.selected,
 			..Default::default()
 		};
+		assert!(picker.hide_nitro_emojis, "a fresh picker hides Nitro emoji");
 		let guild = state.guilds[0].id;
 		let mut matches = CustomMatches::default();
 		matches.update(&state, Some(guild), "serein_party");
