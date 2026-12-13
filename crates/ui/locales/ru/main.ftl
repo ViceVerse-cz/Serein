@@ -1790,6 +1790,8 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = Вр�
 # Context: ui
 main-ui-loading-discord-com = Загрузка discord.com…
 # Context: ui
+kingmaps-draft-promo = Создать черновик рекламы KingMaps
+kingmaps-focus-channel = Сначала откройте канал черновика.
 main-ui-sign-in-to-discord = Вход в Discord
 
 ## crates/ui/src/markdown.rs

@@ -1699,6 +1699,8 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = disco
 # Context: ui
 main-ui-loading-discord-com = discord.comを読み込んでいます…
 # Context: ui
+kingmaps-draft-promo = KingMaps の宣伝文を下書きする
+kingmaps-focus-channel = 先に下書きの送信先チャンネルを開いてください。
 main-ui-sign-in-to-discord = Discordにサインインする
 
 ## crates/ui/src/markdown.rs

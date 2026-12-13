@@ -1,6 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 #[cfg(feature = "demo")]
 mod access_marks_demo;
+mod account_manager;
 mod app_settings;
 mod audio;
 mod avatars;
@@ -35,6 +36,8 @@ mod gpu;
 mod gpu_video;
 mod group_icon;
 mod interaction_uploads;
+mod kingmaps_panel;
+mod mcp_runtime;
 mod native_login;
 mod network;
 mod notification_runtime;
@@ -1193,6 +1196,10 @@ struct Desktop {
 	avatar_clear_account: Option<model::Id>,
 	avatar_cleanup: Option<std::sync::mpsc::Receiver<Result<(), &'static str>>>,
 	voice: voice::Voice,
+	mcp: mcp_runtime::McpRuntime,
+	kingmaps_panel: kingmaps_panel::KingMapsPanel,
+	pending_profile_edit: Option<model::ProfileEdit>,
+	pending_invite_join: Option<(String, bool)>,
 	runtime: tokio::runtime::Runtime,
 	store: Option<credentials::Store>,
 	cache: Option<cache::Cache>,
@@ -1841,6 +1848,7 @@ impl Desktop {
 			.worker_threads(2)
 			.enable_all()
 			.build()?;
+		let mcp = mcp_runtime::McpRuntime::start(runtime.handle(), cc.egui_ctx.clone(), demo);
 		// Configured before the worker's first read, so a plaintext login restores on launch.
 		if !demo {
 			platform::plaintext_login::configure(plaintext_login_dir());
@@ -2125,6 +2133,25 @@ impl Desktop {
 		}
 		messaging.minimize_to_tray = tray_setting.enabled;
 		app_settings.apply(&mut messaging);
+		// A KingMaps account worker receives only its slot's non-secret route. Its isolated data
+		// directory and instance claim are selected by the supervisor before this process starts.
+		if !demo && let Ok(route) = std::env::var("SEREIN_ACCOUNT_NETWORK") {
+			match serde_json::from_str::<model::NetworkBypass>(&route) {
+				Ok(network) if network.validate().is_ok() => {
+					messaging.network_bypass = network.clone();
+					messaging.network_draft = network;
+				}
+				_ => {
+					// Never let a malformed worker route fall back to a direct connection.
+					messaging.network_bypass = model::NetworkBypass {
+						mode: model::NetworkBypassMode::CustomProxy,
+						proxy_url: "invalid-worker-route".into(),
+						..model::NetworkBypass::default()
+					};
+					messaging.network_draft = messaging.network_bypass.clone();
+				}
+			}
+		}
 		let mut legacy_proxy_pending = false;
 		if !demo {
 			// The removed API Proxy plugin's saved route becomes the native setting once. Only
@@ -2920,6 +2947,10 @@ impl Desktop {
 			avatar_start_failed: false,
 			avatar_clear_account: None,
 			voice: voice::Voice::default(),
+			mcp,
+			kingmaps_panel: kingmaps_panel::KingMapsPanel::default(),
+			pending_profile_edit: None,
+			pending_invite_join: None,
 			runtime,
 			store,
 			cache,
@@ -7630,12 +7661,164 @@ impl eframe::App for Desktop {
 				login.resize(&self.window);
 			}
 		} else if self.state.user.is_some() {
+			self.mcp.sync_snapshot(&self.state);
+			let mut mcp_commands = Vec::new();
+			let mut mcp_drafts_to_save = Vec::new();
+			for action in self.mcp.drain_actions() {
+				match action {
+					kingmaps_mcp::UiAction::FocusChannel {
+						channel_id,
+						message_id,
+					} => {
+						if let Ok(ch) = channel_id.parse::<model::Id>() {
+							let msg = message_id
+								.as_deref()
+								.and_then(|m| m.parse::<model::Id>().ok());
+							let (cmds, draft) = kingmaps_panel::apply_panel_outcome(
+								kingmaps_panel::PanelOutcome::FocusChannel {
+									channel_id: ch,
+									message_id: msg,
+								},
+								&mut self.state,
+								&self.mcp,
+								&mut self.kingmaps_panel,
+							);
+							mcp_commands.extend(cmds);
+							mcp_drafts_to_save.extend(draft);
+						}
+					}
+					kingmaps_mcp::UiAction::OpenDmView { user_id } => {
+						if let Ok(uid) = user_id.parse::<model::Id>() {
+							let (cmds, draft) = kingmaps_panel::apply_panel_outcome(
+								kingmaps_panel::PanelOutcome::OpenDm { user_id: uid },
+								&mut self.state,
+								&self.mcp,
+								&mut self.kingmaps_panel,
+							);
+							mcp_commands.extend(cmds);
+							mcp_drafts_to_save.extend(draft);
+						}
+					}
+					kingmaps_mcp::UiAction::LoadDraftIntoComposer {
+						channel_id,
+						content,
+						focus_channel,
+					} => {
+						if let Ok(ch) = channel_id.parse::<model::Id>() {
+							let (cmds, draft) = kingmaps_panel::apply_panel_outcome(
+								kingmaps_panel::PanelOutcome::LoadComposer {
+									channel_id: ch,
+									content,
+									focus_channel,
+								},
+								&mut self.state,
+								&self.mcp,
+								&mut self.kingmaps_panel,
+							);
+							mcp_commands.extend(cmds);
+							mcp_drafts_to_save.extend(draft);
+						}
+					}
+					kingmaps_mcp::UiAction::SendMessage {
+						channel_id,
+						content,
+					} => {
+						if let Ok(ch) = channel_id.parse::<model::Id>() {
+							// Mirror the panel's Approve & Send: focus the channel, then
+							// queue the text through the same native composer send path.
+							if self.state.selected != Some(ch)
+								&& let Some(cmd) = self.state.select(ch)
+							{
+								mcp_commands.push(cmd);
+							}
+							if let Some(cmd) = self.state.prepare_text_send(&content) {
+								mcp_commands.push(cmd);
+								self.kingmaps_panel.mark_dirty();
+							} else {
+								self.state.status =
+									"MCP send failed: channel unavailable or gateway offline";
+							}
+						}
+					}
+					kingmaps_mcp::UiAction::UpdateOwnProfile(req) => {
+						let edit = model::ProfileEdit {
+							global_name: req.global_name.map(Some),
+							bio: req.bio,
+							pronouns: req.pronouns,
+							accent_color: req.accent_color.map(Some),
+							avatar: req.avatar_data_uri.map(Some),
+						};
+						if edit.valid() {
+							self.pending_profile_edit = Some(edit);
+						} else {
+							self.state.own_profile.error =
+								Some("Requested profile edit exceeds Discord limits");
+						}
+					}
+					kingmaps_mcp::UiAction::JoinInvite { code } => {
+						// Clear any stale failed/old lookup so request_join_preview can retry cleanly.
+						self.state.invites.remove(&code);
+						self.pending_invite_join = Some((code, false));
+					}
+					kingmaps_mcp::UiAction::RefreshSalesPanel => {
+						self.kingmaps_panel.mark_dirty();
+					}
+				}
+			}
+			if let Some((code, preview_requested)) = self.pending_invite_join.clone() {
+				if self.state.can_join_invite(&code) {
+					self.pending_invite_join = None;
+					if let Some(cmd) = self.state.join_invite(code) {
+						mcp_commands.push(cmd);
+					}
+				} else if !preview_requested {
+					if let Some(cmd) = self.state.request_join_preview(code.clone()) {
+						self.pending_invite_join = Some((code, true));
+						mcp_commands.push(cmd);
+					} else {
+						// If another preview is in flight, clear stale in-flight entries and retry next frame.
+						ctx.request_repaint_after(Duration::from_millis(250));
+					}
+				} else if let Some((_, Some(Err(_)))) = self.state.invites.get(&code) {
+					self.pending_invite_join = None;
+				}
+			}
+			if self.pending_profile_edit.is_some() {
+				if self.state.can_save_own_profile() {
+					if let Some(edit) = self.pending_profile_edit.take()
+						&& let Some(cmd) = self.state.save_own_profile(edit)
+					{
+						mcp_commands.push(cmd);
+					}
+				} else if !self.state.own_profile.loading
+					&& !self.state.own_profile.saving
+					&& let Some(cmd) = self.state.load_own_profile()
+				{
+					mcp_commands.push(cmd);
+				}
+			}
+			let panel_outcomes = self.kingmaps_panel.show(ui, &mut self.state, &self.mcp);
+			for outcome in panel_outcomes {
+				let (cmds, draft) = kingmaps_panel::apply_panel_outcome(
+					outcome,
+					&mut self.state,
+					&self.mcp,
+					&mut self.kingmaps_panel,
+				);
+				mcp_commands.extend(cmds);
+				mcp_drafts_to_save.extend(draft);
+			}
+			for (channel, content) in mcp_drafts_to_save {
+				self.queue_cache(cache::Operation::SaveDraft { channel, content });
+			}
 			self.messaging.storage_status = self.cache_status;
 			self.messaging.notification_status = self.notifications.status().label();
 			if self.app_settings.state.failed {
 				self.messaging.notification_sound_status = "Could not save device notification settings. Changes apply only until restart.";
 			}
 			let mut commands = self.messaging.show(ui, &mut self.state);
+			commands.extend(mcp_commands);
+			self.mcp.sync_snapshot(&self.state);
 			interface_size = self.messaging.plugin_interface_size();
 			self.extensions.cancel_stale_message_events(&self.state);
 			self.choose_interaction_files(&ctx);

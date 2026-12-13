@@ -1775,6 +1775,8 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = disco
 # Context: ui
 main-ui-loading-discord-com = Načítání discord.com…
 # Context: ui
+kingmaps-draft-promo = Připravit reklamu KingMaps
+kingmaps-focus-channel = Nejdřív otevři kanál konceptu.
 main-ui-sign-in-to-discord = Přihlaste se do Discordu
 
 ## crates/ui/src/markdown.rs

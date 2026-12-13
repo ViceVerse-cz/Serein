@@ -3818,6 +3818,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
+name = "kingmaps-mcp"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+]
+
+[[package]]
 name = "ksni"
 version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6370,6 +6383,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "image",
+ "kingmaps-mcp",
  "local-store",
  "log",
  "md4",
@@ -6403,6 +6417,16 @@ dependencies = [
 name = "serein-extension-sdk"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "serein-mcp-bridge"
+version = "0.1.0"
+dependencies = [
+ "kingmaps-mcp",
+ "local-store",
  "serde",
  "serde_json",
 ]

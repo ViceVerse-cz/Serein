@@ -1,5 +1,13 @@
 # Local storage policy and audit
 
+## KingMaps account workers (December 13, 2026)
+
+`kingmaps-accounts.json` stores at most 16 stable random slot IDs, optional labels and Discord user IDs, and credential-free `NetworkBypass` settings in a versioned document capped at 256 KiB. Writes use a bounded temporary file and atomic replacement. It contains no Discord token, proxy password, MCP bearer token or runtime discovery secret. Removing a slot leaves its data directory intact; it does not implicitly delete credentials or history.
+
+Each worker uses `kingmaps-accounts/<slot>/data` for its ordinary local store and `kingmaps-accounts/<slot>/mcp/discovery.json` for loopback MCP discovery. Its saved-login launch entry and single-instance claim include the slot, preventing concurrent workers from restoring or foregrounding one another. Workers share only the coordinator's `kingmaps.sqlite3` KingMaps CRM database; Discord cache queries retain their account keys. Proxy credentials continue through the OS credential store, with plaintext fallback only under the existing no-store policy.
+
+The unified inbox is a bounded view of loaded or cached DM/group-DM content, not an unread store. Aggregate responses and local forwarding are capped by item and byte limits. Stopping a worker removes its process handle but does not delete local data; starting a worker never bypasses native login or verification.
+
 ## Startup snapshot (December 4, 2026)
 
 A saved login now opens the account's last known state while the Gateway connects, instead

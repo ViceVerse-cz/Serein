@@ -1772,6 +1772,8 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = disco
 # Context: ui
 main-ui-loading-discord-com = 正在載入 discord.com…
 # Context: ui
+kingmaps-draft-promo = 撰寫 KingMaps 宣傳草稿
+kingmaps-focus-channel = 請先開啟草稿對應的頻道。
 main-ui-sign-in-to-discord = 登入 Discord
 
 ## crates/ui/src/markdown.rs

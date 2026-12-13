@@ -1814,6 +1814,8 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = Tempo
 # Context: ui
 main-ui-loading-discord-com = Loading discord.com…
 # Context: ui
+kingmaps-draft-promo = Draft KingMaps promo
+kingmaps-focus-channel = Open the draft’s channel first.
 main-ui-sign-in-to-discord = Sign in to Discord
 
 ## crates/ui/src/markdown.rs

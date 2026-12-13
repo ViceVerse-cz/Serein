@@ -406,11 +406,15 @@ impl<'de> serde::Deserialize<'de> for CachedEmbeds {
 	}
 }
 impl LocalStore {
-	/// Opens the SQLite store beneath the selected application-data root.
-	pub fn open_default() -> Result<Self> {
+	/// Returns the path to the default SQLite database (`client.sqlite3`) after ensuring its directory exists.
+	pub fn default_db_path() -> Result<PathBuf> {
 		let root = data_dir()?;
 		create_data_dir(&root)?;
-		Self::open(&root.join("client.sqlite3"))
+		Ok(root.join("client.sqlite3"))
+	}
+	/// Opens the SQLite store beneath the selected application-data root.
+	pub fn open_default() -> Result<Self> {
+		Self::open(&Self::default_db_path()?)
 	}
 	pub fn open(path: &Path) -> Result<Self> {
 		Self::initialize(Connection::open(path)?)

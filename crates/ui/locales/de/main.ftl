@@ -1765,6 +1765,8 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = disco
 # Context: ui
 main-ui-loading-discord-com = Discord.com wird geladen…
 # Context: ui
+kingmaps-draft-promo = KingMaps-Werbung entwerfen
+kingmaps-focus-channel = Öffne zuerst den Kanal des Entwurfs.
 main-ui-sign-in-to-discord = Melden Sie sich bei Discord an
 
 ## crates/ui/src/markdown.rs

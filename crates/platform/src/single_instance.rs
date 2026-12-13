@@ -18,6 +18,39 @@ const NAME: &str = "cz.viceverse.serein";
 ))]
 const NAME: &str = "cz.viceverse.serein.development";
 
+/// KingMaps account workers get separate claims and data directories. The identifier is generated
+/// by the local supervisor, never an account token or other secret.
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn name() -> String {
+	scoped_name(std::env::var("SEREIN_INSTANCE_ID").ok().as_deref())
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn scoped_name(slot: Option<&str>) -> String {
+	match slot {
+		Some(slot)
+			if !slot.is_empty()
+				&& slot.len() <= 64
+				&& slot.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') =>
+		{
+			format!("{NAME}.account.{slot}")
+		}
+		_ => NAME.to_owned(),
+	}
+}
+
+#[cfg(all(test, any(target_os = "windows", target_os = "linux")))]
+#[test]
+fn account_instance_names_are_unique_and_sanitized() {
+	assert_ne!(
+		scoped_name(Some("first-slot")),
+		scoped_name(Some("second-slot"))
+	);
+	assert_eq!(scoped_name(Some("../shared")), NAME);
+	assert_eq!(scoped_name(Some("slot.with.dots")), NAME);
+	assert_eq!(scoped_name(None), NAME);
+}
+
 pub enum Launch {
 	Primary(Instance),
 	/// Another instance owns this session and was asked to show itself.
@@ -154,7 +187,7 @@ mod win {
 	}
 
 	fn name() -> HSTRING {
-		HSTRING::from(format!("Local\\{}.show", super::NAME))
+		HSTRING::from(format!("Local\\{}.show", super::name()))
 	}
 
 	/// `None` when another instance owns the event and was signalled.
@@ -277,7 +310,7 @@ mod linux {
 		let directory = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
 		directory
 			.is_absolute()
-			.then(|| directory.join(format!("{}.sock", super::NAME)))
+			.then(|| directory.join(format!("{}.sock", super::name())))
 	}
 
 	/// `None` when a running instance accepted the connection, which is its show request.

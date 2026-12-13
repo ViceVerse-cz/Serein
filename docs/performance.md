@@ -1,5 +1,26 @@
 # Performance findings
 
+## KingMaps multi-account operations panel — December 13, 2026
+
+Windows 11 Pro, AMD Ryzen 7 7800X3D, 63.2 GiB RAM, Rust 1.100.1, wgpu on Windows with NVIDIA GeForce RTX 4070 Ti and AMD integrated graphics present (the selected adapter was not isolated). Both debug `--demo` runs used the same synthetic channel, 1120×760 window and 1× display scale. After a 20-second warmup, one-second samples over 30 seconds measured process CPU time and working set. These are single idle samples, not frame-time or multi-account load measurements.
+
+| Native demo metric | Baseline | Multi-account panel | Delta |
+| --- | ---: | ---: | ---: |
+| Idle CPU over 30 seconds | 0.00% (timer precision) | 0.00% (timer precision) | No measurable difference at this precision |
+| Peak working set | 563,671,040 B | 586,424,320 B | +22,753,280 B (+4.04%) |
+| Settled working set | 563,658,752 B | 586,407,936 B | +22,749,184 B (+4.04%) |
+
+The new default panel increased this one debug sample by about 21.7 MiB. No performance improvement is claimed. No child account workers were started for this idle comparison.
+
+Standard voice-enabled release packages were built separately with `cargo xtask package` from the baseline and changed trees. `makensis` was unavailable, so both are unsigned executable payloads without an installer. The compressed distributions below use PowerShell `Compress-Archive` over `dist`.
+
+| Package metric | Baseline | Multi-account build | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 116,489,216 B | 116,923,904 B | +434,688 B (+0.37%) |
+| Full installed payload | 121,589,309 B | 122,023,997 B | +434,688 B (+0.36%) |
+| Compressed distribution | 67,002,143 B | 67,148,076 B | +145,933 B (+0.22%) |
+
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,

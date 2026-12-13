@@ -1736,6 +1736,8 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = disco
 # Context: ui
 main-ui-loading-discord-com = discord.com 불러오는 중…
 # Context: ui
+kingmaps-draft-promo = KingMaps 홍보 글 초안 작성
+kingmaps-focus-channel = 먼저 초안을 보낼 채널을 여세요.
 main-ui-sign-in-to-discord = Discord에 로그인
 
 ## crates/ui/src/markdown.rs

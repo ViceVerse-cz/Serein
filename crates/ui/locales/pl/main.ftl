@@ -1701,6 +1701,8 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = Tymcz
 # Context: ui
 main-ui-loading-discord-com = Ładowanie discord.com…
 # Context: ui
+kingmaps-draft-promo = Przygotuj reklamę KingMaps
+kingmaps-focus-channel = Najpierw otwórz kanał przypisany do szkicu.
 main-ui-sign-in-to-discord = Zaloguj się do Discorda
 
 ## crates/ui/src/markdown.rs

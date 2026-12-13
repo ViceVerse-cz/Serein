@@ -1820,6 +1820,8 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = disco
 # Context: ui
 main-ui-loading-discord-com = Đang tải discord.com…
 # Context: ui
+kingmaps-draft-promo = Soạn bài quảng bá KingMaps
+kingmaps-focus-channel = Trước tiên hãy mở kênh của bản nháp.
 main-ui-sign-in-to-discord = Đăng nhập vào Discord
 
 ## crates/ui/src/markdown.rs

@@ -1772,6 +1772,8 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = disco
 # Context: ui
 main-ui-loading-discord-com = 正在加载 discord.com…
 # Context: ui
+kingmaps-draft-promo = 起草 KingMaps 推广消息
+kingmaps-focus-channel = 请先打开草稿对应的频道。
 main-ui-sign-in-to-discord = 登录 Discord
 
 ## crates/ui/src/markdown.rs

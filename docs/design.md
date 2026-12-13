@@ -211,6 +211,10 @@ an em dash and a link-colored "Show messages" action that becomes "Hide messages
 is open above its messages. The bar keeps its place on screen when a run opens or closes, day and
 "New messages" dividers end a run, and opened runs reset when the channel changes.
 
+## KingMaps account operations
+
+The KingMaps rail opens a resizable right-hand operations panel with Accounts as its default tab. Account worker cards expose source slot, running state and proxy mode, with independent start, stop, show, direct-route and remove controls. The add form keeps the optional proxy endpoint visible only when selected. Below the controls, bounded unified DM and all-server directories label every row with its source account. Opening a DM routes navigation to that exact worker rather than changing accounts implicitly. Leads, reviewable drafts and catalog remain separate tabs; live sending still requires the existing explicit confirmation path or an authorized MCP write call.
+
 ## Verification notes
 
 Native macOS captures at 1120×760 in Serein dark, Eclipse, Slate, Nightfall and light were

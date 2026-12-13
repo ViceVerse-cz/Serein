@@ -1,0 +1,14 @@
+[package]
+name = "serein-mcp-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kingmaps-mcp.workspace = true
+local-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

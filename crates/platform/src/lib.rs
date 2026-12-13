@@ -294,19 +294,31 @@ pub enum Saved {
 	/// No OS credential store exists, so the login went to a private file instead.
 	Plaintext,
 }
+fn launch_entry() -> String {
+	match std::env::var("SEREIN_ACCOUNT_SLOT") {
+		Ok(slot)
+			if !slot.is_empty()
+				&& slot.len() <= 64
+				&& slot.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') =>
+		{
+			format!("{ACCOUNT}.slot.{slot}")
+		}
+		_ => ACCOUNT.to_owned(),
+	}
+}
 /// The entry restored on launch. Switching accounts rewrites it from the per-account entry.
 pub fn load_session() -> Result<Option<SessionSecret>, CredentialError> {
-	load_login(ACCOUNT)
+	load_login(&launch_entry())
 }
 pub fn save_session(secret: &SessionSecret) -> Result<Saved, CredentialError> {
-	save_login(ACCOUNT, secret)
+	save_login(&launch_entry(), secret)
 }
 pub fn forget_session() -> Result<(), CredentialError> {
-	forget_login(ACCOUNT)
+	forget_login(&launch_entry())
 }
-/// One entry per remembered account, so the switcher never keeps a second copy in memory.
+/// One entry per remembered account and worker slot, so concurrent restores cannot cross accounts.
 fn account_entry(account: model::Id) -> String {
-	format!("{ACCOUNT}.{account}")
+	format!("{}.{account}", launch_entry())
 }
 pub fn load_account_session(account: model::Id) -> Result<Option<SessionSecret>, CredentialError> {
 	load_login(&account_entry(account))
@@ -380,7 +392,7 @@ fn forget_login(name: &str) -> Result<(), CredentialError> {
 	local?;
 	// Forgotten roster slots can be released when no OS store exists. The launch
 	// marker stays until confirmed deletion, preventing wrong-account restoration.
-	if (stored.is_ok() || (stored == Err(CredentialError::NoStore) && name != ACCOUNT))
+	if (stored.is_ok() || (stored == Err(CredentialError::NoStore) && name != launch_entry()))
 		&& let Some(directory) = directory
 	{
 		plaintext_login::keyring_current(&directory, name)?;
