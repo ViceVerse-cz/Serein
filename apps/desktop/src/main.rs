@@ -5318,6 +5318,7 @@ impl Desktop {
 					request,
 					channel,
 					message,
+					..
 				} => {
 					let result = self
 						.state

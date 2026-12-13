@@ -2283,15 +2283,13 @@ fn message_actions(
 			ui.close();
 		}
 		if own
+			&& can_clear_embeds
 			&& !message.embeds.is_empty()
 			&& !message.embeds_suppressed
 			&& ui
-				.add_enabled(
-					can_clear_embeds,
-					egui::Button::new(crate::i18n::translate(
-						"timeline-message-actions-remove-all-embeds",
-					)),
-				)
+				.add(egui::Button::new(crate::i18n::translate(
+					"timeline-message-actions-remove-all-embeds",
+				)))
 				.clicked()
 		{
 			if ui.input(|i| i.modifiers.shift) {
@@ -4829,6 +4827,10 @@ impl TimelineView {
 													.as_ref()
 													.is_some_and(|u| u.id == message.author.id);
 												if own
+													&& state.can_clear_embeds(
+														message.channel,
+														message.id,
+													)
 													&& !message.embeds.is_empty()
 													&& !message.embeds_suppressed
 												{
@@ -4843,9 +4845,8 @@ impl TimelineView {
 													// Anchor to the first embed card's right edge, not the
 													// column edge: rich/link cards cap at 480px and
 													// inline-media embeds at MEDIA_MAX_WIDTH. The
-													// first-embed approximation is fine — poll-result
-													// first embeds are skipped by show(), and own
-													// poll results are excluded by can_clear_embeds.
+													// first-embed approximation only misplaces the × when an earlier
+													// embed renders nothing or at a different width.
 													let inline_media = message
 														.embeds
 														.first()
@@ -7916,14 +7917,15 @@ mod tests {
 				_ => {}
 			}
 		}
-		for (own, can_delete, has_embeds, embeds_suppressed, clear_click) in [
-			(false, true, true, false, None),
-			(false, false, true, false, None),
-			(true, false, true, false, None),
-			(true, false, true, true, None),
-			(true, false, false, false, None),
-			(true, false, true, false, Some(false)),
-			(true, false, true, false, Some(true)),
+		for (own, can_delete, has_embeds, embeds_suppressed, clear_click, clear_available) in [
+			(false, true, true, false, None, true),
+			(false, false, true, false, None, true),
+			(true, false, true, false, None, true),
+			(true, false, true, false, None, false),
+			(true, false, true, true, None, true),
+			(true, false, false, false, None, true),
+			(true, false, true, false, Some(false), true),
+			(true, false, true, false, Some(true), true),
 		] {
 			let ctx = egui::Context::default();
 			crate::select::install(&ctx);
@@ -7959,7 +7961,7 @@ mod tests {
 						message_actions(
 							egui::Popup::menu(&menu),
 							(&message, None, &[], &mut None),
-							(own, true, true, can_delete, own),
+							(own, true, true, can_delete, clear_available),
 							(None, None, &mut reply),
 							(&mut editing, &mut edit_started),
 							&mut deleting,
@@ -8019,8 +8021,8 @@ mod tests {
 			);
 			assert_eq!(labels.iter().any(|(label, _)| label == "Edit message"), own);
 			assert_eq!(
-				labels.iter().any(|(label, _)| label == "Remove All Embeds"),
-				own && has_embeds && !embeds_suppressed,
+				labels.iter().any(|(label, _)| label == "Remove all embeds"),
+				own && has_embeds && !embeds_suppressed && clear_available,
 				"Remove All Embeds appears only for an own, unsuppressed, embed-bearing message"
 			);
 			let delete = labels
@@ -8030,7 +8032,7 @@ mod tests {
 			let action = match clear_click {
 				Some(_) => labels
 					.iter()
-					.find(|(label, _)| label == "Remove All Embeds"),
+					.find(|(label, _)| label == "Remove all embeds"),
 				None if own => labels.iter().find(|(label, _)| label == "Edit message"),
 				None => delete,
 			};

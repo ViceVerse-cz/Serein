@@ -1085,11 +1085,15 @@ impl State {
 			self.status = "This message's embeds cannot be removed with the current access";
 			return None;
 		}
+		// Edit Message requires including every previously set flag bit alongside
+		// the new one, so a bare SUPPRESS_EMBEDS would clear bits like HAS_THREAD.
+		let flags = self.timeline.get(message).map_or(0, |m| m.flags) | (1 << 2);
 		let request = self.optimistic_clear_embeds(channel, message)?;
 		Some(Command::ClearEmbeds {
 			request,
 			channel,
 			message,
+			flags,
 		})
 	}
 	pub fn prepare_delete(&mut self, channel: Id, message: Id) -> Option<Command> {

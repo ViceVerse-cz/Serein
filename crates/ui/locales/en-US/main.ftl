@@ -4111,7 +4111,7 @@ timeline-message-actions-create-thread = Create Thread…
 # Context: message_actions
 timeline-message-actions-delete-message = Delete message…
 # Context: message_actions
-timeline-message-actions-remove-all-embeds = Remove All Embeds
+timeline-message-actions-remove-all-embeds = Remove all embeds
 # Context: message_actions
 timeline-message-actions-remove-embeds-title = Are you sure?
 # Context: message_actions

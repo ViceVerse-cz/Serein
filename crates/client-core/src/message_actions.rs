@@ -45,7 +45,16 @@ impl MessageActions {
 		});
 	}
 	pub fn observe_content(&mut self, channel: Id, message: Id) {
-		if let Some(edit) = self.edits.get_mut(&(channel, message)) {
+		if let Some(edit) = self.edits.get_mut(&(channel, message))
+			&& !edit.clear_embeds
+		{
+			edit.observed = true;
+		}
+	}
+	pub fn observe_embeds(&mut self, channel: Id, message: Id) {
+		if let Some(edit) = self.edits.get_mut(&(channel, message))
+			&& edit.clear_embeds
+		{
 			edit.observed = true;
 		}
 	}
@@ -263,7 +272,11 @@ impl State {
 				if failure.ends_session() {
 					self.fail(failure);
 				} else if edit.clear_embeds {
-					self.status = "Could not remove embeds; the previous embeds were restored";
+					self.status = if edit.observed {
+						"Embed removal could not be confirmed; reload this conversation"
+					} else {
+						"Could not remove embeds; the previous embeds were restored"
+					};
 				} else {
 					self.status = "Message edit failed; your edit was kept for retry";
 				}

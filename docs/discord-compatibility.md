@@ -4,13 +4,14 @@
 
 Documented: the message flag `SUPPRESS_EMBEDS` (`1 << 2`) means "do not include any embeds
 when serializing this message" ([message flags](https://docs.discord.com/developers/resources/message#message-object-message-flags)),
-and Edit Message is a `PATCH` on that flag set. Normal-user delivery remains unofficial and
+and Edit Message is a `PATCH` on that flag set; docs.discord.food's Edit Message entry
+requires including all previously set flag bits when specifying flags. Normal-user delivery remains unofficial and
 live-unverified; no account was used for this change.
 
 Serein offers **Remove All Embeds** in the message menu for the signed-in user's own,
 unsuppressed, embed-bearing messages (excluding Components V2, whose flag cannot be removed).
 Plain activation opens a confirmation naming the for-everyone effect; holding Shift skips it,
-matching the official client. The write is a single `PATCH` with `{"flags": 4}` — no content,
+matching the official client. The write is a single `PATCH` with the existing flags OR `SUPPRESS_EMBEDS` — no content,
 no retry — and the row hides its embeds optimistically, restoring them on failure. The server
 response and Gateway update remain authoritative.
 

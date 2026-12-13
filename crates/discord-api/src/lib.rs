@@ -2217,13 +2217,15 @@ impl DiscordApi {
 				request,
 				channel,
 				message,
+				flags,
 			} => {
-				// SUPPRESS_EMBEDS (1 << 2): the message keeps its text, embeds are dropped.
+				// The message keeps its text; embeds are dropped. `flags` already carries
+				// every previously set bit OR SUPPRESS_EMBEDS, as Edit Message requires.
 				let result = self
 					.request(
 						Method::PATCH,
 						&format!("/channels/{channel}/messages/{message}"),
-						Some(serde_json::json!({"flags": 4})),
+						Some(serde_json::json!({"flags": flags})),
 					)
 					.await
 					.and_then(|bytes| {
@@ -3542,12 +3544,12 @@ mod tests {
 						);
 						assert_eq!(
 							&request[headers_end + 4..headers_end + 4 + length],
-							br#"{"flags":4}"#
+							br#"{"flags":36}"#
 						);
 						break;
 					}
 				}
-				let body = r#"{"id":"100","channel_id":"20","author":{"id":"1","username":"Synthetic"},"content":"https://example.invalid","flags":4,"embeds":[]}"#;
+				let body = r#"{"id":"100","channel_id":"20","author":{"id":"1","username":"Synthetic"},"content":"https://example.invalid","flags":36,"embeds":[]}"#;
 				socket
 					.write_all(
 						format!(
@@ -3564,6 +3566,8 @@ mod tests {
 					request: 7,
 					channel: model::Id(20),
 					message: model::Id(100),
+					// HAS_THREAD (32) already set on the message, plus SUPPRESS_EMBEDS.
+					flags: 36,
 				})
 				.await;
 			assert!(matches!(
@@ -3573,7 +3577,7 @@ mod tests {
 					channel: model::Id(20),
 					message: model::Id(100),
 					result: Ok(updated),
-				} if updated.embeds_suppressed && updated.embeds.is_empty()
+				} if updated.flags == 36 && updated.embeds_suppressed && updated.embeds.is_empty()
 			));
 			server.await.unwrap();
 		})
