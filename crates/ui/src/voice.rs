@@ -8714,25 +8714,13 @@ mod tests {
 		let click_pos = if click_button {
 			// Button: centred horizontally, and centred in the 44pt-tall button
 			// above the frame's 12pt bottom margin.
-			eggi::pos2(card.center().x, card.bottom() - 34.0)
+			egui::pos2(card.center().x, card.bottom() - 34.0)
 		} else {
 			card.center()
 		};
 		render(&ctx, &mut messaging, &state, hover(click_pos), 0.015);
-		render(
-			&ctx,
-			&mut messaging,
-			&state,
-			click(click_pos, true),
-			0.02,
-		);
-		render(
-			&ctx,
-			&mut messaging,
-			&state,
-			click(click_pos, false),
-			0.03,
-		);
+		render(&ctx, &mut messaging, &state, click(click_pos, true), 0.02);
+		render(&ctx, &mut messaging, &state, click(click_pos, false), 0.03);
 		messaging.stream_preview_watch
 	}
 
