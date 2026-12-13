@@ -4360,6 +4360,26 @@ voice-mute-toggle-unmute = Ativar som
 voice-mute-toggle-with-settings-input-settings = Configurações de entrada
 # Context: mute_toggle_with_settings
 voice-mute-toggle-with-settings-output-settings = Configurações de saída
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-open-that-sound = Não foi possível abrir este som
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-start-sound-decoding = Não foi possível iniciar a decodificação do som
+# Context: voice_soundboard_status
+voice-soundboard-status-join-a-call-to-play-sounds = Entre em uma chamada para reproduzir sons
+# Context: voice_soundboard_status
+voice-soundboard-status-reading-that-sound = Lendo esse som
+# Context: voice_soundboard_status
+voice-soundboard-status-remove-a-sound-before-adding-another = Remova um som antes de adicionar outro
+# Context: voice_soundboard_status
+voice-soundboard-status-sound-decoding-stopped = A decodificação do som foi interrompida
+# Context: voice_soundboard_status
+voice-soundboard-status-sounds-are-off-right-now = Os sons estão desativados no momento
+# Context: voice_soundboard_status
+voice-soundboard-status-still-reading-the-sound-you-chose = Ainda lendo o som escolhido
+# Context: voice_soundboard_status
+voice-soundboard-status-that-file-has-no-playable-audio = Esse arquivo não contém áudio reproduzível
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-longer-than-60-seconds = Esse som tem mais de 60 segundos
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Silenciar transmissão de áudio
 # Context: stream_audio_controls
@@ -4452,6 +4472,18 @@ voice-voice-popup-content-reset-levels = Redefinir níveis
 voice-voice-popup-content-speaker-volume = Volume do alto-falante
 # Context: voice_popup_content
 voice-voice-popup-content-speakers = Alto-falantes
+# Context: voice_popup_content
+voice-voice-popup-content-add-sound = Adicionar som
+# Context: voice_popup_content
+voice-voice-popup-content-play-a-sound-into-the-call-clips-stay-in-this-session-up-to-a-minute-each = Reproduza um som na chamada. Os clipes ficam nesta sessão; até um minuto cada.
+# Context: voice_popup_content
+voice-voice-popup-content-play-this-sound-into-the-call = Reproduzir este som na chamada
+# Context: voice_popup_content
+voice-voice-popup-content-remove = Remover
+# Context: voice_popup_content
+voice-voice-popup-content-soundboard = Mesa de som
+# Context: voice_popup_content
+voice-voice-popup-content-stop-this-sound = Parar este som
 # Context: voice_popup_content
 voice-voice-popup-content-voice-privacy-code = Código de privacidade de voz
 # Context: voice_processing_controls

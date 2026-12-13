@@ -499,9 +499,9 @@ fn sound_gate_open(deafened: bool, can_speak: bool, server_muted: bool) -> bool 
 /// pending slot and starts once the gate reopens. An ended call keeps its own message.
 fn play_refusal(live: bool, gate_open: bool) -> Option<&'static str> {
 	if !live {
-		Some("Join a call to play sounds")
+		Some("voice-soundboard-status-join-a-call-to-play-sounds")
 	} else if !gate_open {
-		Some("Sounds are off right now")
+		Some("voice-soundboard-status-sounds-are-off-right-now")
 	} else {
 		None
 	}
@@ -1256,11 +1256,13 @@ impl Voice {
 		match request {
 			ui::SoundboardRequest::Add => {
 				if self.sounds.len() >= MAX_SOUNDS {
-					ui.soundboard_status = "Remove a sound before adding another";
+					ui.soundboard_status =
+						"voice-soundboard-status-remove-a-sound-before-adding-another";
 					return;
 				}
 				if self.sound_decode.is_some() {
-					ui.soundboard_status = "Still reading the sound you chose";
+					ui.soundboard_status =
+						"voice-soundboard-status-still-reading-the-sound-you-chose";
 					return;
 				}
 				let Some(path) = platform::save::pick_audio_file() else {
@@ -1285,9 +1287,12 @@ impl Voice {
 					}) {
 					Ok(_) => {
 						self.sound_decode = Some((name, receive));
-						ui.soundboard_status = "Reading that sound";
+						ui.soundboard_status = "voice-soundboard-status-reading-that-sound";
 					}
-					Err(_) => ui.soundboard_status = "Could not start sound decoding",
+					Err(_) => {
+						ui.soundboard_status =
+							"voice-soundboard-status-could-not-start-sound-decoding"
+					}
 				}
 			}
 			ui::SoundboardRequest::Play(id) => {
@@ -1303,7 +1308,7 @@ impl Voice {
 					samples: sound.samples.clone(),
 				};
 				if !self.send_sound(message) {
-					ui.soundboard_status = "Join a call to play sounds";
+					ui.soundboard_status = "voice-soundboard-status-join-a-call-to-play-sounds";
 				}
 			}
 			ui::SoundboardRequest::Stop => {
@@ -1330,7 +1335,9 @@ impl Voice {
 		let result = match decode.try_recv() {
 			Ok(result) => result,
 			Err(mpsc::TryRecvError::Empty) => return,
-			Err(mpsc::TryRecvError::Disconnected) => Err("Sound decoding stopped"),
+			Err(mpsc::TryRecvError::Disconnected) => {
+				Err("voice-soundboard-status-sound-decoding-stopped")
+			}
 		};
 		let name = name.clone();
 		self.sound_decode = None;
@@ -2907,11 +2914,14 @@ mod tests {
 		// A live call normally sends the play; a closed gate refuses it instead of letting a full
 		// queue retain it until the gate reopens.
 		assert_eq!(play_refusal(true, true), None);
-		assert_eq!(play_refusal(true, false), Some("Sounds are off right now"));
+		assert_eq!(
+			play_refusal(true, false),
+			Some("voice-soundboard-status-sounds-are-off-right-now")
+		);
 		// Outside a call the popup points at the call rather than at the gate.
 		assert_eq!(
 			play_refusal(false, false),
-			Some("Join a call to play sounds")
+			Some("voice-soundboard-status-join-a-call-to-play-sounds")
 		);
 	}
 

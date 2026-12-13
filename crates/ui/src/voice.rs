@@ -4192,11 +4192,15 @@ impl MessagingUi {
 		}
 		if active && input {
 			ui.separator();
-			ui.label(design::medium(ui, "Soundboard", 15.0));
+			ui.label(design::medium(
+				ui,
+				crate::i18n::translate("voice-voice-popup-content-soundboard"),
+				15.0,
+			));
 			ui.label(
-				RichText::new(
-					"Play a sound into the call. Clips stay in this session; up to a minute each.",
-				)
+				RichText::new(crate::i18n::translate(
+					"voice-voice-popup-content-play-a-sound-into-the-call-clips-stay-in-this-session-up-to-a-minute-each",
+				))
 				.size(12.0)
 				.color(colors.muted),
 			);
@@ -4206,11 +4210,11 @@ impl MessagingUi {
 					let playing = self.soundboard_playing == Some(clip.id);
 					if ui
 						.selectable_label(playing, format!("{} · {:.1}s", clip.name, clip.seconds))
-						.on_hover_text(if playing {
-							"Stop this sound"
+						.on_hover_text(crate::i18n::translate(if playing {
+							"voice-voice-popup-content-stop-this-sound"
 						} else {
-							"Play this sound into the call"
-						})
+							"voice-voice-popup-content-play-this-sound-into-the-call"
+						}))
 						.clicked()
 					{
 						request = Some(if playing {
@@ -4219,12 +4223,20 @@ impl MessagingUi {
 							SoundboardRequest::Play(clip.id)
 						});
 					}
-					if ui.button("Remove").clicked() {
+					if ui
+						.button(crate::i18n::translate("voice-voice-popup-content-remove"))
+						.clicked()
+					{
 						request = Some(SoundboardRequest::Forget(clip.id));
 					}
 				});
 			}
-			if ui.button("Add sound").clicked() {
+			if ui
+				.button(crate::i18n::translate(
+					"voice-voice-popup-content-add-sound",
+				))
+				.clicked()
+			{
 				request = Some(SoundboardRequest::Add);
 			}
 			if let Some(request) = request {
@@ -4232,7 +4244,7 @@ impl MessagingUi {
 			}
 			if !self.soundboard_status.is_empty() {
 				ui.label(
-					RichText::new(self.soundboard_status)
+					RichText::new(crate::i18n::translate_if_key(&self.soundboard_status))
 						.size(12.0)
 						.color(colors.warning),
 				);

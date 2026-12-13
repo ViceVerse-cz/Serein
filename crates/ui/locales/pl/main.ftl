@@ -4251,6 +4251,26 @@ voice-mute-toggle-unmute = Wyłącz wyciszenie
 voice-mute-toggle-with-settings-input-settings = Ustawienia wejściowe
 # Context: mute_toggle_with_settings
 voice-mute-toggle-with-settings-output-settings = Ustawienia wyjściowe
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-open-that-sound = Nie można otworzyć tego dźwięku
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-start-sound-decoding = Nie można rozpocząć dekodowania dźwięku
+# Context: voice_soundboard_status
+voice-soundboard-status-join-a-call-to-play-sounds = Dołącz do połączenia, aby odtwarzać dźwięki
+# Context: voice_soundboard_status
+voice-soundboard-status-reading-that-sound = Wczytywanie tego dźwięku
+# Context: voice_soundboard_status
+voice-soundboard-status-remove-a-sound-before-adding-another = Usuń dźwięk, zanim dodasz kolejny
+# Context: voice_soundboard_status
+voice-soundboard-status-sound-decoding-stopped = Zatrzymano dekodowanie dźwięku
+# Context: voice_soundboard_status
+voice-soundboard-status-sounds-are-off-right-now = Dźwięki są obecnie wyłączone
+# Context: voice_soundboard_status
+voice-soundboard-status-still-reading-the-sound-you-chose = Wybrany dźwięk jest nadal wczytywany
+# Context: voice_soundboard_status
+voice-soundboard-status-that-file-has-no-playable-audio = Ten plik nie zawiera odtwarzalnego dźwięku
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-longer-than-60-seconds = Ten dźwięk jest dłuższy niż 60 sekund
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Wycisz dźwięk transmisji
 # Context: stream_audio_controls
@@ -4333,6 +4353,18 @@ voice-voice-popup-content-reset-levels = Zresetuj poziomy
 voice-voice-popup-content-speaker-volume = Głośność głośników
 # Context: voice_popup_content
 voice-voice-popup-content-speakers = Głośniki
+# Context: voice_popup_content
+voice-voice-popup-content-add-sound = Dodaj dźwięk
+# Context: voice_popup_content
+voice-voice-popup-content-play-a-sound-into-the-call-clips-stay-in-this-session-up-to-a-minute-each = Odtwórz dźwięk w połączeniu. Klipy pozostają w tej sesji; każdy maks. 1 minutę.
+# Context: voice_popup_content
+voice-voice-popup-content-play-this-sound-into-the-call = Odtwórz ten dźwięk w połączeniu
+# Context: voice_popup_content
+voice-voice-popup-content-remove = Usuń
+# Context: voice_popup_content
+voice-voice-popup-content-soundboard = Soundboard
+# Context: voice_popup_content
+voice-voice-popup-content-stop-this-sound = Zatrzymaj ten dźwięk
 # Context: voice_popup_content
 voice-voice-popup-content-voice-privacy-code = Kod weryfikacji rozmowy
 # Context: voice_processing_controls

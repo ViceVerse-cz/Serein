@@ -627,7 +627,8 @@ pub(crate) fn decode_sound(
 ) -> Result<Vec<f32>, &'static str> {
 	const SECONDS: usize = 60;
 	const OUTPUT_LIMIT: usize = SECONDS * 48_000;
-	let file = std::fs::File::open(path).map_err(|_| "Could not open that sound")?;
+	let file = std::fs::File::open(path)
+		.map_err(|_| "voice-soundboard-status-could-not-open-that-sound")?;
 	let mut interleaved = Vec::new();
 	let mut rate = 0;
 	let mut channels = 0;
@@ -641,14 +642,14 @@ pub(crate) fn decode_sound(
 			// would decode minutes of a low-rate file only to drop them.
 			let limit = source_rate as usize * source_channels * SECONDS;
 			if interleaved.len() + samples.len() > limit {
-				return Err("That sound is longer than 60 seconds");
+				return Err("voice-soundboard-status-that-sound-is-longer-than-60-seconds");
 			}
 			interleaved.extend_from_slice(samples);
 			Ok(())
 		},
 	)?;
 	if channels == 0 || rate == 0 || interleaved.is_empty() {
-		return Err("That file has no playable audio");
+		return Err("voice-soundboard-status-that-file-has-no-playable-audio");
 	}
 	let frames = interleaved.len() / channels;
 	if rate == 48_000 && channels == 1 {
@@ -673,7 +674,7 @@ pub(crate) fn decode_sound(
 		output.push(current + (next - current) * weight);
 	}
 	if output.is_empty() {
-		return Err("That file has no playable audio");
+		return Err("voice-soundboard-status-that-file-has-no-playable-audio");
 	}
 	Ok(output)
 }
@@ -1237,7 +1238,10 @@ mod tests {
 		std::fs::write(&path, &wav).unwrap();
 		let decoded = decode_sound(&path, &|| true);
 		let _ = std::fs::remove_file(&path);
-		assert_eq!(decoded, Err("That sound is longer than 60 seconds"));
+		assert_eq!(
+			decoded,
+			Err("voice-soundboard-status-that-sound-is-longer-than-60-seconds")
+		);
 	}
 
 	#[test]
