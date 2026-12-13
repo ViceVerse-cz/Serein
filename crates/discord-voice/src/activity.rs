@@ -59,10 +59,10 @@ pub(crate) enum Announcement {
 const SILENCE_PACKETS: u8 = 5;
 
 /// The local microphone's speaking notification, one 20 ms tick at a time. Other
-/// participants keep the last notification until a new one arrives, so it follows detected
-/// voice activity or held Push to Talk rather than the presence of microphone frames: an
-/// open microphone, or a noise floor inside the sensitivity gate's 3 dB release margin,
-/// keeps frames flowing in silence.
+/// participants keep the last notification until a new one arrives, so while frames keep
+/// arriving it follows detected voice activity or held Push to Talk rather than their mere
+/// presence: an open microphone, or a noise floor inside the sensitivity gate's 3 dB
+/// release margin, keeps frames flowing in silence.
 #[derive(Default)]
 pub(crate) struct Speaking {
 	set: bool,
@@ -182,5 +182,46 @@ mod tests {
 		// A drained tail must not re-arm itself.
 		assert_eq!(speaking.tick(false, 0, false), None);
 		assert!(!speaking.tail());
+	}
+
+	#[test]
+	fn frames_resuming_mid_tail_cancel_it_without_a_notification() {
+		let mut speaking = Speaking::default();
+		assert_eq!(
+			transport_tick(&mut speaking, true, 10, false),
+			[Announcement::Start]
+		);
+		// Capture stalls two silence packets into the tail.
+		for _ in 0..2 {
+			assert!(transport_tick(&mut speaking, false, 0, false).is_empty());
+		}
+		assert!(speaking.tail());
+		// Voiced frames resume before the tail drains: no Stop, no duplicate Start,
+		// and the tail is cancelled rather than left to suppress the next Stop.
+		assert!(transport_tick(&mut speaking, true, 10, false).is_empty());
+		assert!(!speaking.tail());
+		// A later capture stop still drains a full tail and only then stops.
+		for _ in 0..SILENCE_PACKETS - 1 {
+			assert!(transport_tick(&mut speaking, false, 0, false).is_empty());
+		}
+		assert_eq!(
+			transport_tick(&mut speaking, false, 0, false),
+			[Announcement::Stop]
+		);
+		// Silent frames resuming mid-tail likewise cancel it; the Stop follows on
+		// the next tick, once the cleared tail no longer suppresses it.
+		assert_eq!(
+			transport_tick(&mut speaking, true, 10, false),
+			[Announcement::Start]
+		);
+		for _ in 0..2 {
+			assert!(transport_tick(&mut speaking, false, 0, false).is_empty());
+		}
+		assert!(transport_tick(&mut speaking, true, 0, false).is_empty());
+		assert!(!speaking.tail());
+		assert_eq!(
+			transport_tick(&mut speaking, true, 0, false),
+			[Announcement::Stop]
+		);
 	}
 }
