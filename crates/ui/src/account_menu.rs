@@ -229,8 +229,9 @@ impl MessagingUi {
 		commands: &mut Vec<Command>,
 	) {
 		let colors = design::palette(ui);
-		let (banner, _) =
-			ui.allocate_exact_size(vec2(ui.available_width(), 64.0), egui::Sense::hover());
+		let (banner, banner_response) =
+			ui.allocate_exact_size(vec2(ui.available_width(), 64.0), egui::Sense::click());
+		let banner_response = banner_response.on_hover_cursor(egui::CursorIcon::PointingHand);
 		let corner = egui::CornerRadius {
 			nw: 10,
 			ne: 10,
@@ -260,6 +261,14 @@ impl MessagingUi {
 					avatars.show(ui, user, 72.0, state.demo)
 				});
 			});
+			// Registered after the avatar is painted so it, not the image, receives the click.
+			let avatar_response = ui
+				.interact(
+					avatar,
+					ui.scope_id().with("account-avatar"),
+					egui::Sense::click(),
+				)
+				.on_hover_cursor(egui::CursorIcon::PointingHand);
 			// Same 6 px ring as the avatar, so the dot is cut out of the banner alike.
 			let dot = avatar.right_bottom() - egui::Vec2::splat(12.0);
 			ui.painter().circle_filled(dot, 17.5, colors.raised);
@@ -270,6 +279,12 @@ impl MessagingUi {
 				self.shown_presence_status(),
 				colors.raised,
 			);
+			if (avatar_response.clicked() || banner_response.clicked())
+				&& let Some(user) = state.user.clone()
+			{
+				self.account_menu.close = true;
+				self.profile.open_full(user);
+			}
 			ui.add_space((avatar.bottom() + 12.0 - ui.cursor().top()).max(0.0));
 		} else {
 			ui.add_space(12.0);
@@ -306,6 +321,7 @@ impl MessagingUi {
 				ui.spacing_mut().item_spacing.y = 2.0;
 				self.account_status_row(ui);
 				self.account_custom_status_row(ui);
+				self.account_edit_profile_row(ui);
 				self.account_switcher(ui, state);
 			});
 	}
@@ -508,17 +524,28 @@ impl MessagingUi {
 					.or_else(|| state.user.as_ref().map(|u| u.name.as_str()))
 					.map(str::to_owned)
 					.unwrap_or_else(|| crate::i18n::translate("your-account"));
-				ui.add(
-					egui::Label::new(design::semibold(ui, &name, 20.0).color(colors.text_strong))
-						.wrap(),
-				);
-				if let Some(profile) = profile {
-					ui.add(
+				let mut identity_clicked = false;
+				let name_response = ui
+					.add(
 						egui::Label::new(
-							design::medium(ui, &profile.username, 14.0).color(colors.muted),
+							design::semibold(ui, &name, 20.0).color(colors.text_strong),
 						)
 						.wrap(),
-					);
+					)
+					.on_hover_cursor(egui::CursorIcon::PointingHand);
+				name_response
+					.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+				identity_clicked |= name_response.clicked();
+				if let Some(profile) = profile {
+					let username_response = ui
+						.add(
+							egui::Label::new(
+								design::medium(ui, &profile.username, 14.0).color(colors.muted),
+							)
+							.wrap(),
+						)
+						.on_hover_cursor(egui::CursorIcon::PointingHand);
+					identity_clicked |= username_response.clicked();
 					if !profile.pronouns.is_empty() {
 						ui.add(
 							egui::Label::new(
@@ -580,6 +607,10 @@ impl MessagingUi {
 					{
 						commands.push(command);
 					}
+				}
+				if identity_clicked && let Some(user) = state.user.clone() {
+					self.account_menu.close = true;
+					self.profile.open_full(user);
 				}
 			});
 	}
@@ -736,6 +767,43 @@ impl MessagingUi {
 		);
 		if response.clicked() {
 			self.open_custom_status_editor();
+		}
+	}
+	/// Edit Profile row: opens the same profile editor as the popout's Edit button.
+	fn account_edit_profile_row(&mut self, ui: &mut egui::Ui) {
+		let colors = design::palette(ui);
+		let text = design::medium(
+			ui,
+			crate::i18n::translate("profiles-show-edit-profile"),
+			14.0,
+		)
+		.color(colors.text_strong);
+		let response = ui
+			.scope(|ui| {
+				let width = ui.available_width();
+				ui.spacing_mut().button_padding = vec2(34.0, 10.0);
+				ui.add(
+					egui::Button::new(())
+						.left_text(text)
+						.frame_when_inactive(false)
+						.corner_radius(6)
+						.min_size(vec2(width, 40.0)),
+				)
+			})
+			.inner;
+		icons::paint(
+			ui.painter(),
+			icons::Icon::Pencil,
+			egui::Rect::from_center_size(
+				egui::pos2(response.rect.left() + 17.0, response.rect.center().y),
+				egui::Vec2::splat(17.0),
+			),
+			colors.muted,
+		);
+		if response.clicked() {
+			self.profile.close();
+			self.account_menu.close = true;
+			self.open_profile_settings(None);
 		}
 	}
 	/// Opens the custom status dialog on the current status, as its pencil does.
@@ -1333,5 +1401,94 @@ mod tests {
 				assert!(view.take_avatar_requests().is_empty());
 			}
 		}
+	}
+
+	#[test]
+	fn identity_card_name_opens_the_signed_in_users_full_profile() {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut state = test_support::demo_state();
+		let own = state.user.as_ref().unwrap().clone();
+		state.own_profile.data = Some(profiles::synthetic(&own, None));
+		let mut view = MessagingUi::default();
+		let mut commands = vec![];
+		let mut render = |view: &mut MessagingUi, events: Vec<Event>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(340.0, 300.0))),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					ui.scope_builder(
+						egui::UiBuilder::new()
+							.max_rect(Rect::from_min_size(Pos2::ZERO, vec2(340.0, 300.0))),
+						|ui| view.account_identity_card(ui, &mut state, &mut commands),
+					);
+				},
+			);
+			output.drop_without_applying_deltas();
+		};
+		// The pointer lands on widgets registered by an earlier frame.
+		render(&mut view, vec![]);
+		for pressed in [true, false] {
+			render(
+				&mut view,
+				vec![
+					Event::PointerMoved(Pos2::new(40.0, 22.0)),
+					Event::PointerButton {
+						pos: Pos2::new(40.0, 22.0),
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				],
+			);
+		}
+		assert_eq!(view.profile.open_user().map(|user| user.id), Some(own.id));
+		assert!(view.profile.take_full_request());
+		// The popout owns `open`; the card only asks it to close.
+		assert!(view.account_menu.close);
+	}
+
+	#[test]
+	fn edit_profile_row_opens_profile_settings() {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut view = MessagingUi::default();
+		let render = |view: &mut MessagingUi, events: Vec<Event>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(340.0, 44.0))),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					ui.scope_builder(
+						egui::UiBuilder::new()
+							.max_rect(Rect::from_min_size(Pos2::ZERO, vec2(340.0, 44.0))),
+						|ui| view.account_edit_profile_row(ui),
+					);
+				},
+			);
+			output.drop_without_applying_deltas();
+		};
+		render(&mut view, vec![]);
+		for pressed in [true, false] {
+			render(
+				&mut view,
+				vec![
+					Event::PointerMoved(Pos2::new(120.0, 22.0)),
+					Event::PointerButton {
+						pos: Pos2::new(120.0, 22.0),
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				],
+			);
+		}
+		assert!(view.settings.open);
+		assert!(view.account_menu.close);
 	}
 }
