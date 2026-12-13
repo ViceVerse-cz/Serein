@@ -4210,7 +4210,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Günlük klasörü
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Süreler, aşamalar ve hatalar tek bir yerel günlük dosyasında. Hesap, kanal, mesaj ve kimlik bilgileri asla yazılmaz ve hiçbir şey yüklenmez.
 # Context: update_log
-updates-update-log = Güncelleme günlüğü
+updates-update-log-in-this-update = Bu güncellemede
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Hata ayıklama yapılarında güncelleme kontrolleri devre dışı bırakılır.
 

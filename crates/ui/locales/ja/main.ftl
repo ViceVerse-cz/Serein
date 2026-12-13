@@ -4101,7 +4101,7 @@ updates-update-settings-the-log-folder-could-not-be-written = ログフォルダ
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = タイミング、段階、失敗を 1 つのローカルログファイルに記録します。アカウント、チャンネル、メッセージ、認証情報は書き込まれず、どこにも送信されません。
 # Context: update_log
-updates-update-log = 更新履歴
+updates-update-log-in-this-update = このアップデート
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = デバッグ ビルドでは更新チェックが無効になります。
 

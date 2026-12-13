@@ -4164,7 +4164,7 @@ updates-update-settings-the-log-folder-could-not-be-written = 로그 폴더에 �
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = 소요 시간, 단계, 실패 정보를 하나의 로컬 로그 파일에 기록합니다. 계정, 채널, 메시지, 자격 증명 데이터는 기록하지 않으며 업로드하지 않습니다.
 # Context: update_log
-updates-update-log = 업데이트 로그
+updates-update-log-in-this-update = 이 업데이트
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 디버그 빌드에서는 업데이트 확인이 비활성화됩니다.
 

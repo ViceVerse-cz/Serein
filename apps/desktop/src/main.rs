@@ -737,7 +737,7 @@ fn demo_check_updates() {
 		.enable_all()
 		.build()
 		.unwrap();
-	let mut updater = updater::Updater::new(true);
+	let mut updater = updater::Updater::new(true, None);
 	let mut messaging = ui::MessagingUi::default();
 	messaging.build.version = env!("CARGO_PKG_VERSION");
 	messaging.updates.auto_update = false;
@@ -2937,7 +2937,16 @@ impl Desktop {
 			app_settings,
 			font_picker: None,
 			font_families: None,
-			updater: updater::Updater::new(demo),
+			updater: updater::Updater::new(
+				demo,
+				if demo {
+					None
+				} else {
+					local_store::data_dir()
+						.ok()
+						.map(|root| root.join("update-cache.json"))
+				},
+			),
 			game_activity,
 			game_mentions: Default::default(),
 			registered_games: if demo {

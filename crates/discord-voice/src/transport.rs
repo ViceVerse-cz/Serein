@@ -3454,8 +3454,29 @@ mod tests {
 		.await
 		.unwrap();
 		assert!(pcm.samples.iter().any(|s| s.abs() > 0.01));
-		assert!(matches!(latency_rx.try_recv(), Ok(Some(_))));
-		assert!(latency_rx.try_iter().any(|sample| sample.is_none()));
+		// Latency samples ride heartbeat ACKs, which the audio exchange does
+		// not synchronize with, so both expected samples may still be in
+		// flight when the exchange completes above. Collect them with a
+		// bounded wait instead of assuming they already arrived.
+		let mut saw_sample = false;
+		let mut saw_reset = false;
+		let latency_deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+		while !(saw_sample && saw_reset) {
+			match latency_rx.try_recv() {
+				Ok(Some(_)) => saw_sample = true,
+				Ok(None) => saw_reset = true,
+				Err(std::sync::mpsc::TryRecvError::Empty) => {
+					assert!(
+						tokio::time::Instant::now() < latency_deadline,
+						"no complete latency pair within 10 s (sample={saw_sample}, reset={saw_reset})"
+					);
+					tokio::time::sleep(Duration::from_millis(10)).await;
+				}
+				Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+			}
+		}
+		assert!(saw_sample, "expected a latency sample from heartbeat ACKs");
+		assert!(saw_reset, "expected the resume latency reset");
 		if guild {
 			done_tx.send(()).unwrap();
 			assert_eq!(
