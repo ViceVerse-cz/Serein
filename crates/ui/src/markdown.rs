@@ -159,6 +159,92 @@ fn escaped(source: &str, at: usize) -> bool {
 		== 1
 }
 
+/// Discord pairs emphasis across spaces just inside the closing run (`**100% **` bolds the
+/// number); CommonMark's flanking rules reject a closer preceded by whitespace. Move runs of
+/// spaces/tabs sitting before a would-be closer to after it when an opener of the same run
+/// length is unmatched — a same-length swap, so source offsets stay valid. The opener stack
+/// mirrors pulldown's pairing for runs left alone, code spans and backslash escapes neither
+/// open nor close, and `~~` is the only tilde run considered.
+fn normalize_emphasis_spaces(input: &str) -> String {
+	let bytes = input.as_bytes();
+	let mut out = bytes.to_vec();
+	let mut openers: Vec<(u8, usize)> = Vec::new();
+	let mut i = 0;
+	while i < bytes.len() {
+		match bytes[i] {
+			b'\\' => i += 2,
+			b'`' => {
+				let run = bytes[i..].iter().take_while(|b| **b == b'`').count();
+				let mut j = i + run;
+				let mut end = bytes.len();
+				while j < bytes.len() {
+					if bytes[j] == b'`' {
+						let close = bytes[j..].iter().take_while(|b| **b == b'`').count();
+						if close == run {
+							end = j + close;
+							break;
+						}
+						j += close;
+					} else {
+						j += 1;
+					}
+				}
+				i = end;
+			}
+			b'*' | b'~' => {
+				let delimiter = bytes[i];
+				let mut end = i;
+				while end < bytes.len() && bytes[end] == delimiter {
+					end += 1;
+				}
+				let len = end - i;
+				if delimiter == b'~' && len != 2 {
+					i = end;
+					continue;
+				}
+				let prev = (i > 0).then(|| bytes[i - 1]);
+				let next = bytes.get(end).copied();
+				let mut remaining = len;
+				if matches!(prev, Some(b' ' | b'\t'))
+					&& let Some(pos) = openers
+						.iter()
+						.rposition(|(c, l)| *c == delimiter && *l == len)
+				{
+					let mut ws = i;
+					while ws > 0 && matches!(bytes[ws - 1], b' ' | b'\t') {
+						ws -= 1;
+					}
+					out[ws..end].rotate_left(i - ws);
+					openers.remove(pos);
+					remaining = 0;
+				} else if let Some(prev) = prev
+					&& !prev.is_ascii_whitespace()
+					&& (!prev.is_ascii_punctuation()
+						|| next.is_none_or(|n| n.is_ascii_whitespace() || n.is_ascii_punctuation()))
+				{
+					// Keep the stack in sync with pulldown's own pairing.
+					while remaining > 0
+						&& let Some(pos) = openers.iter().rposition(|(c, _)| *c == delimiter)
+					{
+						let take = remaining.min(openers[pos].1);
+						openers[pos].1 -= take;
+						remaining -= take;
+						if openers[pos].1 == 0 {
+							openers.remove(pos);
+						}
+					}
+				}
+				if remaining > 0 && next.is_some_and(|n| !n.is_ascii_whitespace()) {
+					openers.push((delimiter, remaining));
+				}
+				i = end;
+			}
+			_ => i += 1,
+		}
+	}
+	String::from_utf8(out).expect("ASCII swaps preserve UTF-8")
+}
+
 /// Inline markdown delimiters that are legal URL characters. A bare URL is literal text, so
 /// these must not open emphasis, underline, strikethrough or entities inside it. Backticks are
 /// not legal URL characters (RFC 3986 requires `%60`); URLs overlapping code stay unprotected.
@@ -1074,6 +1160,7 @@ impl Formatted {
 		// the closing fence on its own line. Only inserted newlines differ from the source.
 		let normalized = normalize_fences(&source[..end]);
 		let normalized = escape_bare_quotes(&normalized);
+		let normalized = normalize_emphasis_spaces(&normalized);
 		let input: &str = &normalized;
 		let mut output = Self {
 			spans: Vec::new(),
@@ -3960,6 +4047,31 @@ mod tests {
 		};
 		assert_eq!(compact_gaps("## Summary\n\n- First item"), 1);
 		assert_eq!(compact_gaps("**Bold intro**\n\n- First item"), 0);
+	}
+
+	#[test]
+	fn spaces_before_a_closing_emphasis_delimiter_still_format() {
+		let styled = |source: &str, needle: &str, pick: fn(&super::Style) -> bool| {
+			super::Formatted::parse(source)
+				.spans
+				.iter()
+				.any(|(text, style)| text == needle && pick(style))
+		};
+		assert!(styled("**100% **", "100%", |style| style.strong));
+		assert!(styled("*100% *", "100%", |style| style.italic));
+		assert!(styled("~~100% ~~", "100%", |style| style.strike));
+		let text = |source: &str| {
+			super::Formatted::parse(source)
+				.spans
+				.iter()
+				.map(|(text, _)| text.as_str())
+				.collect::<String>()
+		};
+		// No opener to pair with: the spaces and delimiters stay literal.
+		assert_eq!(text("**a** b **"), "a b **");
+		assert_eq!(text("a ** b"), "a ** b");
+		// Delimiters inside a code span are not emphasis.
+		assert_eq!(text("`**x **`"), "**x **");
 	}
 
 	#[test]
