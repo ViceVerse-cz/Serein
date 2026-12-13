@@ -2533,6 +2533,18 @@ pub(crate) fn role_chips(
 ) -> Option<crate::user_menu::Action> {
 	let roles = state.profile_roles(user, guild);
 	let can_assign = !state.member_menu_roles(guild.guild, user).is_empty();
+	role_chips_with(ui, theme, state, user, guild, &roles, can_assign)
+}
+
+fn role_chips_with(
+	ui: &mut egui::Ui,
+	theme: &Theme,
+	state: &State,
+	user: Id,
+	guild: &model::GuildProfile,
+	roles: &[&model::permissions::Role],
+	can_assign: bool,
+) -> Option<crate::user_menu::Action> {
 	if roles.is_empty() && !can_assign {
 		return None;
 	}
@@ -3733,13 +3745,37 @@ fn biography(
 	}
 	let mut linked = ProfileSession::default();
 	let mut surface = crate::select::Surface::new(ui, "profile-bio");
+	// Scope resolution to a channel in the profile's guild when one is loaded, so
+	// guild bios resolve roles/users even when viewed from another guild or DM.
+	let guild = state
+		.profile
+		.as_ref()
+		.filter(|view| view.user == user)
+		.and_then(|view| view.guild);
+	let channel = guild
+		.and_then(|guild| {
+			state
+				.channels
+				.iter()
+				.find(|channel| channel.guild == Some(guild))
+				.map(|channel| channel.id)
+		})
+		.or_else(|| if guild.is_none() { state.selected } else { None });
+	let source = channel.map(|channel| crate::mentions::MentionSource { state, channel });
+	let roles: &[model::permissions::Role] = match guild {
+		Some(guild) => state.guild_roles(guild).unwrap_or(&[]),
+		None => match channel {
+			Some(channel) => crate::mentions::known_roles(state, channel),
+			None => &[],
+		},
+	};
 	formatted.get(user, bio).show_references(
 		ui,
 		opening,
 		&[],
-		None,
+		source.as_ref(),
 		&mut linked,
-		(&[], &mut None, &state.guilds, &[]),
+		(&[], &mut None, &state.guilds, roles),
 		(avatars, state.demo, &mut session.bio_revealed),
 		&mut surface,
 		crate::design::MessageCardSurface::Opaque,
@@ -4650,13 +4686,23 @@ fn card_view(
 							!user.webhook && data.is_none() && view.is_none_or(|view| view.loading);
 						if let Some(error) = view.and_then(|v| v.error) {
 							ui.add_space(4.0);
-							if ui
-								.small_button(crate::i18n::translate("profiles-show-retry-profile"))
-								.on_hover_text(error)
-								.clicked()
-							{
-								action = Some(Action::Retry);
-							}
+							ui.horizontal(|ui| {
+								ui.spacing_mut().item_spacing.x = 8.0;
+								if ui
+									.small_button(crate::i18n::translate(
+										"profiles-show-retry-profile",
+									))
+									.on_hover_text(error)
+									.clicked()
+								{
+									action = Some(Action::Retry);
+								}
+								ui.label(
+									egui::RichText::new(error)
+										.size(12.0)
+										.color(theme.muted),
+								);
+							});
 						}
 						if data.is_some() || pending || !activities.is_empty() || spot.is_some() {
 							if full {
@@ -4763,11 +4809,10 @@ fn card_view(
 									}
 									if let Some(guild) = data.guild.as_ref() {
 										let roles = state.profile_roles(data.user.id, guild);
-										if !roles.is_empty()
-											|| !state
-												.member_menu_roles(guild.guild, data.user.id)
-												.is_empty()
-										{
+										let can_assign = !state
+											.member_menu_roles(guild.guild, data.user.id)
+											.is_empty();
+										if !roles.is_empty() || can_assign {
 											section(
 												ui,
 												&theme,
@@ -4775,9 +4820,15 @@ fn card_view(
 												"profiles-show-roles",
 												full,
 											);
-											if let Some(picked) =
-												role_chips(ui, &theme, state, data.user.id, guild)
-											{
+											if let Some(picked) = role_chips_with(
+												ui,
+												&theme,
+												state,
+												data.user.id,
+												guild,
+												&roles,
+												can_assign,
+											) {
 												action = Some(Action::Menu(picked));
 											}
 										}

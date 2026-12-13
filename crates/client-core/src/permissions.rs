@@ -137,7 +137,7 @@ impl Permissions {
 		// warm instead of clearing them all on every miss.
 		if !cache.contains_key(&key) {
 			while cache.len() >= self.decision_limit.max(MIN_DECISIONS) {
-				cache.pop_last();
+				cache.pop_first();
 			}
 		}
 		cache.insert(
@@ -151,13 +151,18 @@ impl Permissions {
 		bits
 	}
 	pub fn bytes(&self) -> usize {
+		self.metadata_bytes() + self.cache.borrow().len() * DECISION_BYTES
+	}
+	/// Metadata size without cached decisions; admission must not depend on
+	/// how warm the decision cache currently is.
+	fn metadata_bytes(&self) -> usize {
 		self.guilds.values().map(p::Guild::bytes).sum::<usize>()
 			+ self.channels.values().map(p::Channel::bytes).sum::<usize>()
 			+ (self.guilds.len() + self.channels.len()) * 64
 	}
 	fn valid(&self) -> bool {
 		self.guilds.len() + self.channels.len() <= crate::MAX_NAV
-			&& self.bytes() + MIN_DECISIONS * DECISION_BYTES <= MAX_BYTES
+			&& self.metadata_bytes() + MIN_DECISIONS * DECISION_BYTES <= MAX_BYTES
 			&& self
 				.guilds
 				.values()
@@ -395,7 +400,7 @@ impl Permissions {
 		if !next.valid() {
 			return Err("Permission metadata exceeds safe capacity");
 		}
-		next.decision_limit = (MAX_BYTES.saturating_sub(next.bytes()) / DECISION_BYTES)
+		next.decision_limit = (MAX_BYTES.saturating_sub(next.metadata_bytes()) / DECISION_BYTES)
 			.clamp(MIN_DECISIONS, MAX_DECISIONS);
 		Ok(())
 	}
@@ -474,13 +479,113 @@ impl State {
 		self.user.as_ref().filter(|own| own.id == user)?;
 		Some(&self.permissions.guilds.get(&guild)?.member.as_ref()?.roles)
 	}
+	/// Assignments from the open profile view for this guild, if it shows this member.
+	pub(crate) fn profile_member_roles(&self, guild: Id, user: Id) -> Option<&[Id]> {
+		self.profile
+			.as_ref()
+			.filter(|view| view.user == user && view.guild == Some(guild))
+			.and_then(|view| view.data.as_ref())
+			.and_then(|data| data.guild.as_ref())
+			.filter(|member| member.guild == guild)
+			.map(|member| member.roles.as_slice())
+	}
+	/// Assignments from live sources only (own permissions, member lists, member
+	/// search), excluding the fetched profile and the settings page. Moderation
+	/// checks layer the settings page next, then the profile.
+	pub(crate) fn member_roles_live(&self, guild: Id, user: Id) -> Option<&[Id]> {
+		if let Some(roles) = self.own_roles_in_guild(guild, user) {
+			return Some(roles);
+		}
+		if let Some(channel) = self.selected
+			&& let Some(roles) = self.live_member_roles(guild, channel, user)
+		{
+			return Some(roles);
+		}
+		if let Some(roles) = self
+			.members
+			.as_ref()
+			.filter(|list| list.guild == Some(guild))
+			.and_then(|list| {
+				list.slots
+					.iter()
+					.flatten()
+					.filter_map(|slot| match slot {
+						model::MemberSlot::Person(m) => Some(m),
+						_ => None,
+					})
+					.find(|member| member.user.id == user)
+					.map(|member| member.roles.as_slice())
+			})
+		{
+			return Some(roles);
+		}
+		for view in &self.member_search {
+			if let Some(request) = &view.request
+				&& request.guild == guild
+				&& let Some(member) = view.rows.iter().find(|member| member.user.id == user)
+			{
+				return Some(member.roles.as_slice());
+			}
+		}
+		None
+	}
+	/// The member's current assignments from any loaded source for the guild: own
+	/// permissions, the live list in any channel, the open profile, member search
+	/// rows, or the settings member page. Live rows win over the fetched profile so
+	/// role removals show immediately; the profile is the fallback when the member
+	/// is not in any loaded list (for example in a private channel).
+	pub(crate) fn member_roles_anywhere(&self, guild: Id, user: Id) -> Option<&[Id]> {
+		if let Some(roles) = self.own_roles_in_guild(guild, user) {
+			return Some(roles);
+		}
+		if let Some(channel) = self.selected
+			&& let Some(roles) = self.live_member_roles(guild, channel, user)
+		{
+			return Some(roles);
+		}
+		if let Some(roles) = self
+			.members
+			.as_ref()
+			.filter(|list| list.guild == Some(guild))
+			.and_then(|list| {
+				list.slots
+					.iter()
+					.flatten()
+					.filter_map(|slot| match slot {
+						model::MemberSlot::Person(m) => Some(m),
+						_ => None,
+					})
+					.find(|member| member.user.id == user)
+					.map(|member| member.roles.as_slice())
+			})
+		{
+			return Some(roles);
+		}
+		if let Some(roles) = self.profile_member_roles(guild, user) {
+			return Some(roles);
+		}
+		for view in &self.member_search {
+			if let Some(request) = &view.request
+				&& request.guild == guild
+				&& let Some(member) = view.rows.iter().find(|member| member.user.id == user)
+			{
+				return Some(member.roles.as_slice());
+			}
+		}
+		if self.server_admin.guild == Some(guild)
+			&& let Some(member) = self
+				.server_admin
+				.members
+				.as_ref()
+				.and_then(|page| page.items.iter().find(|member| member.user.id == user))
+		{
+			return Some(member.roles.as_slice());
+		}
+		None
+	}
 	/// Prefer current member assignments over the fetched profile, including role removals.
 	pub fn profile_role_ids<'a>(&'a self, user: Id, member: &'a model::GuildProfile) -> &'a [Id] {
-		self.own_roles_in_guild(member.guild, user)
-			.or_else(|| {
-				self.selected
-					.and_then(|channel| self.live_member_roles(member.guild, channel, user))
-			})
+		self.member_roles_anywhere(member.guild, user)
 			.unwrap_or(&member.roles)
 	}
 	/// Roles shown on a profile, highest hierarchy position first.
@@ -562,8 +667,9 @@ impl State {
 		self.display_roles(guild, roles).1.map(p::Role::colors)
 	}
 	fn live_author_roles(&self, guild: Id, channel: Id, user: Id) -> Option<&[Id]> {
+		// Found-but-empty is authoritative (last role removed): callers fall
+		// back to the message's stale roles only when this returns None.
 		self.live_member_roles(guild, channel, user)
-			.filter(|roles| !roles.is_empty())
 	}
 	pub(crate) fn live_member_roles(&self, guild: Id, channel: Id, user: Id) -> Option<&[Id]> {
 		let member = self

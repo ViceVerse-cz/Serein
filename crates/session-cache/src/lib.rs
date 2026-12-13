@@ -33,7 +33,13 @@ pub struct Timeline {
 	replace: bool,
 	preserve_deleted_messages: bool,
 	/// Nickname set while a page was loading; applied to that page's rows of `user`.
-	pending_nick: Option<(Id, Option<String>)>,
+	pending_nick: std::collections::BTreeMap<Id, Option<String>>,
+	/// Authoritative membership recorded while a page loads; applied over the
+	/// page rows so live clears are not undone by stale history.
+	pending_membership: std::collections::BTreeMap<Id, (Vec<Id>, Option<String>)>,
+	/// A pending update did not fit its bounded map during a page load; the
+	/// page must fail visibly instead of completing with stale author data.
+	pending_overflow: bool,
 }
 impl Timeline {
 	pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Message> {
@@ -75,8 +81,20 @@ impl Timeline {
 			.filter(|n| !n.is_empty())
 			.map(|n| n.chars().take(128).collect::<String>());
 		if self.loading {
-			// The in-flight page may still carry the old nickname.
-			self.pending_nick = Some((user, next_nick.clone()));
+			// The in-flight page may still carry the old nickname. Replacements
+			// always land; the cap only bounds distinct users.
+			let recorded = self.pending_nick.len() < 256
+				|| self.pending_nick.contains_key(&user);
+			if recorded {
+				self.pending_nick.insert(user, next_nick.clone());
+			}
+			let mut in_membership = self.pending_membership.get_mut(&user);
+			if let Some((_, nick)) = &mut in_membership {
+				nick.clone_from(&next_nick);
+			}
+			if !recorded && in_membership.is_none() {
+				self.pending_overflow = true;
+			}
 		}
 		let mut any = false;
 		for message in self.messages.values_mut().flatten() {
@@ -101,6 +119,19 @@ impl Timeline {
 		any
 	}
 	pub fn apply_author_membership(&mut self, user: Id, roles: &[Id], nick: Option<&str>) -> bool {
+		if self.loading {
+			if self.pending_membership.len() < 256
+				|| self.pending_membership.contains_key(&user)
+			{
+				self.pending_membership
+					.insert(user, (roles.to_vec(), nick.map(str::to_owned)));
+				if self.pending_nick.len() < 256 || self.pending_nick.contains_key(&user) {
+					self.pending_nick.insert(user, nick.map(str::to_owned));
+				}
+			} else {
+				self.pending_overflow = true;
+			}
+		}
 		if user.0 == 0 {
 			return false;
 		}
@@ -109,21 +140,22 @@ impl Timeline {
 			if message.author.id != user || message.author.webhook {
 				continue;
 			}
-			let next_roles =
-				(!roles.is_empty() && message.author_roles != roles).then(|| roles.to_vec());
-			let next_nick = nick.filter(|n| !n.is_empty()).and_then(|n| {
-				(message.author_nick.as_deref() != Some(n))
-					.then(|| n.chars().take(128).collect::<String>())
-			});
-			if next_roles.is_none() && next_nick.is_none() {
+			// Callers pass authoritative live membership: empty roles and a
+			// missing nick clear stale values instead of leaving them forever.
+			// (History fills go through keep_author_membership instead.)
+			let next_roles = (message.author_roles != roles).then(|| roles.to_vec());
+			let next_nick = nick.map(|n| n.chars().take(128).collect::<String>());
+			if next_roles.is_none()
+				&& next_nick.as_deref() == message.author_nick.as_deref()
+			{
 				continue;
 			}
 			let before = message.bytes();
 			if let Some(roles) = next_roles {
 				message.author_roles = roles;
 			}
-			if let Some(nick) = next_nick {
-				message.author_nick = Some(nick);
+			if next_nick.as_deref() != message.author_nick.as_deref() {
+				message.author_nick = next_nick;
 			}
 			self.bytes = self
 				.bytes
@@ -214,6 +246,21 @@ impl Timeline {
 			+ tree_bytes::<Id>(self.changed.len())
 			+ tree_bytes::<Id>(self.deleted.len())
 			+ tree_bytes::<(Id, MessagePatch)>(self.patches.len())
+			+ tree_bytes::<(Id, Option<String>)>(self.pending_nick.len())
+			+ self
+				.pending_nick
+				.values()
+				.map(|nick| nick.as_ref().map_or(0, String::capacity))
+				.sum::<usize>()
+			+ tree_bytes::<(Id, (Vec<Id>, Option<String>))>(self.pending_membership.len())
+			+ self
+				.pending_membership
+				.values()
+				.map(|(roles, nick)| {
+					roles.capacity() * size_of::<Id>()
+						+ nick.as_ref().map_or(0, String::capacity)
+				})
+				.sum::<usize>()
 			+ self.patch_bytes
 			- self.patches.len() * size_of::<MessagePatch>()
 	}
@@ -225,7 +272,9 @@ impl Timeline {
 		self.changed.clear();
 		self.patches.clear();
 		self.patch_bytes = 0;
-		self.pending_nick = None;
+		self.pending_nick.clear();
+		self.pending_membership.clear();
+		self.pending_overflow = false;
 	}
 	pub fn begin_append(&mut self) {
 		self.retain_older = false;
@@ -234,7 +283,9 @@ impl Timeline {
 		self.changed.clear();
 		self.patches.clear();
 		self.patch_bytes = 0;
-		self.pending_nick = None;
+		self.pending_nick.clear();
+		self.pending_membership.clear();
+		self.pending_overflow = false;
 	}
 	pub fn cancel_page(&mut self) {
 		// Failure stops reconciliation, but preserves the window the user is reading.
@@ -243,7 +294,9 @@ impl Timeline {
 		self.changed.clear();
 		self.patches.clear();
 		self.patch_bytes = 0;
-		self.pending_nick = None;
+		self.pending_nick.clear();
+		self.pending_membership.clear();
+		self.pending_overflow = false;
 	}
 	fn remember(&mut self, id: Id) -> Result<(), &'static str> {
 		if self.loading {
@@ -392,7 +445,17 @@ impl Timeline {
 		older: bool,
 	) -> Result<(), &'static str> {
 		self.retain_older = older;
-		if let Some((user, nick)) = self.pending_nick.take() {
+		if self.pending_overflow {
+			self.pending_overflow = false;
+			self.pending_nick.clear();
+			self.pending_membership.clear();
+			self.loading = false;
+			self.changed.clear();
+			self.patches.clear();
+			self.patch_bytes = 0;
+			return Err("History page superseded by membership updates; retry");
+		}
+		for (user, nick) in std::mem::take(&mut self.pending_nick) {
 			for item in items
 				.iter_mut()
 				.filter(|item| item.author.id == user && !item.author.webhook)
@@ -408,6 +471,15 @@ impl Timeline {
 					&previous.author_roles,
 					previous.author_nick.as_deref(),
 				);
+			}
+		}
+		for (user, (roles, nick)) in std::mem::take(&mut self.pending_membership) {
+			for item in items
+				.iter_mut()
+				.filter(|item| item.author.id == user && !item.author.webhook)
+			{
+				item.author_roles.clone_from(&roles);
+				item.author_nick.clone_from(&nick);
 			}
 		}
 		if self.replace {

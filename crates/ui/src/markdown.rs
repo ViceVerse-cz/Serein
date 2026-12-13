@@ -1728,13 +1728,17 @@ impl Formatted {
 		let (images, demo, guilds) = media;
 		let mut revealed = u32::MAX;
 		let mut surface = crate::select::Surface::new(ui, "body");
+		let roles: &[model::permissions::Role] = match source {
+			Some(source) => crate::mentions::known_roles(source.state, source.channel),
+			None => &[],
+		};
 		self.show_references(
 			ui,
 			opening,
 			users,
 			source,
 			profile,
-			(&[], channel, guilds, &[]),
+			(&[], channel, guilds, roles),
 			(images, demo, &mut revealed),
 			&mut surface,
 			card_surface,
@@ -2165,9 +2169,17 @@ impl Formatted {
 					if spans[start].1.role.is_some() || spans[start].1.mass_mention {
 						reserve(ui);
 						let style = spans[start].1;
-						let role = style
-							.role
-							.and_then(|id| render.roles.iter().find(|role| role.id == id));
+						let role = style.role.and_then(|id| {
+							render.roles.iter().find(|role| role.id == id).or_else(|| {
+								render.source.and_then(|source| {
+									crate::mentions::resolve_role(
+										source.state,
+										Some(source.channel),
+										id,
+									)
+								})
+							})
+						});
 						let label = match style.role {
 							Some(id) => format!(
 								"@{}",
@@ -2612,21 +2624,18 @@ impl Formatted {
 					text
 				}
 			} else if let Some(id) = style.role {
+				let found = render.roles.iter().find(|role| role.id == id).or_else(|| {
+					render.source.and_then(|source| {
+						crate::mentions::resolve_role(source.state, Some(source.channel), id)
+					})
+				});
 				resolved = format!(
 					"@{}",
-					render
-						.roles
-						.iter()
-						.find(|role| role.id == id)
-						.map_or("unknown-role", |role| role.name.as_str())
+					found.map_or("unknown-role", |role| role.name.as_str())
 				);
 				style.mass_mention = true;
-				style.role_color = render
-					.roles
-					.iter()
-					.find(|role| role.id == id)
-					.map(|role| role.color)
-					.filter(|color| *color != 0);
+				style.role_color =
+					found.map(|role| role.color).filter(|color| *color != 0);
 				&resolved
 			} else if let Some((seconds, kind)) = style.timestamp {
 				resolved = crate::local_time::discord_timestamp(seconds, kind)
@@ -3522,17 +3531,16 @@ impl Formatted {
 					pill.clone(),
 				)
 			} else if let Some(id) = style.role {
-				let name = roles
-					.iter()
-					.find(|role| role.id == id)
+				let found = roles.iter().find(|role| role.id == id).or_else(|| {
+					source.and_then(|source| {
+						crate::mentions::resolve_role(source.state, Some(source.channel), id)
+					})
+				});
+				let name = found
 					.map_or_else(|| format!("unknown-role ({id})"), |role| role.name.clone());
 				let style = Style {
 					mass_mention: true,
-					role_color: roles
-						.iter()
-						.find(|role| role.id == id)
-						.map(|role| role.color)
-						.filter(|color| *color != 0),
+					role_color: found.map(|role| role.color).filter(|color| *color != 0),
 					..Default::default()
 				};
 				let mut format = Self::format(ui, &style);

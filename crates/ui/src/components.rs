@@ -1062,7 +1062,15 @@ fn field(
 						&[],
 						Some(&source),
 						&mut crate::profiles::ProfileSession::default(),
-						(&state.channels, &mut None, &state.guilds, &[]),
+						(
+							&state.channels,
+							&mut None,
+							&state.guilds,
+							crate::mentions::known_roles(
+								state,
+								state.selected.unwrap_or(model::Id(0)),
+							),
+						),
 						(avatars, state.demo, revealed.entry(key).or_default()),
 						&mut surface,
 						crate::design::MessageCardSurface::Opaque,
