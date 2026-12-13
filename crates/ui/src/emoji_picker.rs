@@ -446,7 +446,7 @@ impl Default for Picker {
 	fn default() -> Self {
 		// Initialize the static catalog during application creation, outside rendering.
 		Self {
-			hide_nitro_emojis: false,
+			hide_nitro_emojis: true,
 			preload: false,
 			stickers: crate::stickers::Browser::default(),
 			reaction: None,
@@ -3509,7 +3509,8 @@ mod tests {
 			id: Some(custom.id),
 			name: Some(custom.name.clone()),
 		};
-		// Default: offered through built-in image sharing.
+		// With suggestions on: offered through built-in image sharing.
+		picker.hide_nitro_emojis = false;
 		assert!(picker.can_pick(&state, &emoji, Some((source, custom))));
 		picker.hide_nitro_emojis = true;
 		assert!(picker.nitro_locked(&state, Some((source, custom))));
