@@ -237,6 +237,7 @@ impl State {
 				}
 			}
 			result => {
+				let mut rolled_back = false;
 				if edit.clear_embeds {
 					if !edit.observed
 						&& self.selected == Some(channel)
@@ -245,12 +246,15 @@ impl State {
 							.get(message)
 							.is_some_and(|m| m.embeds.is_empty() && m.embeds_suppressed)
 					{
-						let _ = self.timeline.patch(embeds_patch(
-							channel,
-							message,
-							edit.before_embeds,
-							edit.before_suppressed,
-						));
+						rolled_back = self
+							.timeline
+							.patch(embeds_patch(
+								channel,
+								message,
+								edit.before_embeds,
+								edit.before_suppressed,
+							))
+							.is_ok();
 					}
 				} else {
 					if !edit.observed
@@ -274,8 +278,10 @@ impl State {
 				} else if edit.clear_embeds {
 					self.status = if edit.observed {
 						"Embed removal could not be confirmed; reload this conversation"
-					} else {
+					} else if rolled_back {
 						"Could not remove embeds; the previous embeds were restored"
+					} else {
+						"Could not remove embeds; reload this conversation"
 					};
 				} else {
 					self.status = "Message edit failed; your edit was kept for retry";

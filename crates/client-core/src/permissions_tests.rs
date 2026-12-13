@@ -2115,6 +2115,35 @@ fn clear_embeds_seen_via_gateway_survives_a_late_error() {
 }
 
 #[test]
+fn clear_embeds_failure_without_rollback_does_not_claim_restoration() {
+	let mut state = state();
+	let embed = model::Embed {
+		title: Some("A link".into()),
+		..Default::default()
+	};
+	let mut own = state.timeline.get(Id(100)).unwrap().clone();
+	own.embeds = vec![embed];
+	apply(&mut state, Event::Message(own));
+	let Some(Command::ClearEmbeds { request, .. }) = state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	// Navigating away before the result lands skips the selected-channel
+	// rollback, so the status must not claim the embeds were restored.
+	state.select(Id(30));
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Forbidden),
+	);
+	assert_eq!(
+		state.status,
+		"Could not remove embeds; reload this conversation"
+	);
+}
+
+#[test]
 fn thread_members_load_without_parent_list_and_reject_retired_replies() {
 	let mut state = state();
 	state.select(Id(30));
