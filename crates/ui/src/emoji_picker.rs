@@ -321,9 +321,20 @@ fn custom_matches(
 	matching
 }
 
+/// Cache identity for `CustomMatches`; `current` is included so switching
+/// conversations re-orders results for the new current server.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CacheKey {
+	generation: u64,
+	catalog: u64,
+	user: Option<Id>,
+	server: Option<Id>,
+	current: Option<Id>,
+}
+
 #[derive(Default)]
 struct CustomMatches {
-	key: Option<(u64, u64, Option<Id>, Option<Id>, Option<Id>)>,
+	key: Option<CacheKey>,
 	query: Box<str>,
 	// At most CUSTOM_LIMIT index pairs (16 KiB on 64-bit), with no catalog clones/references.
 	entries: Box<[(usize, usize)]>,
@@ -337,13 +348,13 @@ impl CustomMatches {
 		current: Option<Id>,
 		query: &str,
 	) -> bool {
-		let key = (
-			state.generation,
-			state.catalog_revision(),
-			state.user.as_ref().map(|user| user.id),
+		let key = CacheKey {
+			generation: state.generation,
+			catalog: state.catalog_revision(),
+			user: state.user.as_ref().map(|user| user.id),
 			server,
 			current,
-		);
+		};
 		if self.key == Some(key) && self.query.as_ref() == query {
 			return false;
 		}
