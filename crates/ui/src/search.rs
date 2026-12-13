@@ -486,6 +486,7 @@ impl SearchUi {
 								} else {
 									filters::matching_users(&users, &typed)
 										.into_iter()
+										.take(100)
 										.map(|user| (filters::user_label(user), user.id))
 										.collect()
 								};
