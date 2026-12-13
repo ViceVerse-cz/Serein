@@ -4003,6 +4003,7 @@ mod tests {
 		let audio = Audio::start(Devices::default(), capture, playback, |_| {}).unwrap();
 		let (controls, _) = watch::channel(Controls::default());
 		let (_, events) = mpsc::sync_channel(8);
+		let (sound, _) = mpsc::sync_channel(8);
 		let (_, speakers) = watch::channel([0; 64]);
 		let (_, latency) = watch::channel(ui::VoiceLatency::default());
 		let (camera_frames, _) = mpsc::sync_channel(1);
@@ -4026,6 +4027,7 @@ mod tests {
 			audio,
 			controls,
 			events,
+			sound,
 			failure: Arc::new(OnceLock::new()),
 			speakers,
 			latency,
