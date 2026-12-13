@@ -722,8 +722,9 @@ async fn check_release(
 	cancel: Arc<AtomicBool>,
 ) -> Result<(Option<Package>, Vec<ui::updates::LogEntry>), String> {
 	let client = client()?;
+	// Only the newest LOG_RELEASES releases are ever shown or selected.
 	let endpoint = if nightly {
-		format!("{RELEASES}?per_page=100")
+		format!("{RELEASES}?per_page={LOG_RELEASES}")
 	} else {
 		format!("{RELEASES}/latest")
 	};
