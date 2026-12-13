@@ -4244,7 +4244,7 @@ impl MessagingUi {
 			}
 			if !self.soundboard_status.is_empty() {
 				ui.label(
-					RichText::new(crate::i18n::translate_if_key(&self.soundboard_status))
+					RichText::new(crate::i18n::translate_if_key(self.soundboard_status))
 						.size(12.0)
 						.color(colors.warning),
 				);
