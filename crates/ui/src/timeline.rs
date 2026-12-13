@@ -7822,10 +7822,11 @@ mod tests {
 					message_actions(
 						egui::Popup::menu(&menu),
 						(&message, None, &[], &mut None),
-						(true, true, true, true),
+						(true, true, true, true, false),
 						(None, None, &mut None),
 						(&mut None, &mut false),
 						&mut None,
+						(&mut None, &mut None),
 						(false, false, &mut None),
 						(false, &mut None),
 						(false, &mut None),
