@@ -2393,6 +2393,10 @@ reading-chat-reading-settings-compact-message-spacing = 緊湊訊息
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 名稱顯示在訊息旁且不用頭像，訊息與分隔線間距更緊。
 # Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = 在簡潔模式下顯示頭像
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = 簡潔模式開啟時，在使用者名稱旁顯示小號作者頭像。
+# Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 畫面中可見的 GIF 會自動播放。關閉後，將滑鼠停在 GIF 上或開啟它時才會播放。
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = 視窗寬敞時頻道與對話清單的寬度。

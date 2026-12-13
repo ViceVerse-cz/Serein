@@ -72,6 +72,7 @@ pub struct TimelineView {
 	applied_hide_ignored_messages: bool,
 	pub(super) compact_messages: bool,
 	applied_compact_messages: bool,
+	pub(super) show_avatars_in_compact: bool,
 	pub(super) spoiler_media_style: model::SpoilerMediaStyle,
 	applied_spoiler_media_style: model::SpoilerMediaStyle,
 	pub(super) gif_favorite: Option<model::Gif>,
@@ -4307,6 +4308,15 @@ impl TimelineView {
 										),
 										|ui| {
 											ui.set_max_width(width);
+											if self.show_avatars_in_compact {
+												let avatar = avatars.show(
+													ui,
+													&message.author,
+													16.0,
+													state.demo,
+												);
+												surface.keep(&avatar);
+											}
 											// The narrow name column keeps the tag only while
 											// the name still gets a readable share of it.
 											let tag_width = |tag: &model::ClanTag| {

@@ -2371,6 +2371,10 @@ reading-chat-reading-settings-compact-message-spacing = Kompakter Nachrichtenabs
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Kleinere Abstände zwischen Nachrichtengruppen zeigen mehr Nachrichten auf dem Bildschirm.
 # Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Avatare im kompakten Modus anzeigen
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Kleine Avatare der Autoren neben den Benutzernamen, wenn der Kompaktmodus aktiviert ist.
+# Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Sichtbare Chat-GIFs werden automatisch abgespielt. Wenn das aus ist, spielt ein GIF, solange Sie mit der Maus darauf zeigen oder es öffnen.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Breite der Kanal- und Konversationsliste in breiten Fenstern.
