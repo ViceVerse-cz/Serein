@@ -1,5 +1,14 @@
 # Local storage policy and audit
 
+## Update check cache (December 13, 2026)
+
+`update-cache.json` in the application data directory replays the last successful update check across restarts: the check time, the channel it was fetched for, the offered package (if any), and the at most three release-log entries shown in Settings. It is device state, not a credential, and survives logout like the device file.
+
+- Bounds: at most 256 KiB, at most three log entries, written through a `.json.partial` file, synced and renamed, mode 0600 on Unix. Larger, malformed or failed-validation files are ignored; a cached package must pass the same asset name, download URL and size checks as a fresh response before it is replayed.
+- Writes: off the UI thread inside the check job, only after a successful GitHub release fetch. A failed check leaves the previous cache untouched.
+- Cadence: automatic checks honor the stored check time for one hour across restarts instead of fetching on every launch; a manual check bypasses the hour but keeps the one-minute gap, likewise across restarts. A cache from the other channel is ignored.
+- Removal: deleting the file (or the data directory) makes the next launch check immediately and rebuild it. No account data is stored in it.
+
 ## Startup snapshot (December 4, 2026)
 
 A saved login now opens the account's last known state while the Gateway connects, instead

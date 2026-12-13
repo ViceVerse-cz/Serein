@@ -33,6 +33,8 @@ pub struct Updates {
 	pub banner_dismissed: Option<bool>,
 	/// Recent releases on the selected channel, newest first.
 	pub log: Vec<LogEntry>,
+	/// Version whose notes are expanded in the log; None expands the newest entry.
+	pub log_expanded: Option<String>,
 }
 impl Default for Updates {
 	fn default() -> Self {
@@ -55,6 +57,7 @@ impl Default for Updates {
 			copied_command: None,
 			banner_dismissed: None,
 			log: Vec::new(),
+			log_expanded: None,
 		}
 	}
 }
@@ -688,24 +691,59 @@ fn log_level_label(level: diagnostics::Level) -> String {
 }
 
 impl MessagingUi {
-	/// What changed between the running build and the newest release; hidden when up to date.
-	fn update_log(&self, ui: &mut egui::Ui) {
+	/// Recent releases on the channel with their notes. Entries form an
+	/// accordion: the newest (or the visitor's last choice) is expanded and
+	/// expanding another entry collapses the rest.
+	fn update_log(&mut self, ui: &mut egui::Ui) {
 		if self.updates.log.is_empty() {
+			self.updates.log_expanded = None;
 			return;
 		}
+		let expanded = self
+			.updates
+			.log_expanded
+			.clone()
+			.filter(|version| {
+				self.updates
+					.log
+					.iter()
+					.any(|entry| &entry.version == version)
+			})
+			.unwrap_or_else(|| self.updates.log[0].version.clone());
+		self.updates.log_expanded = Some(expanded.clone());
+		let mut requested: Option<Option<String>> = None;
 		let colors = design::palette(ui);
 		design::group(ui, &crate::i18n::translate("updates-update-log"), |ui| {
 			for (index, entry) in self.updates.log.iter().enumerate() {
 				if index > 0 {
 					design::card_divider(ui);
 				}
-				let title = format!("Serein {}", entry.version);
-				egui::CollapsingHeader::new(
-					design::semibold(ui, &title, 14.0).color(colors.text_strong),
-				)
-				.id_salt(("update-log", &entry.version))
-				.default_open(index == 0)
-				.show(ui, |ui| {
+				let open = entry.version == expanded;
+				let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
+					ui.ctx(),
+					ui.make_persistent_id(("update-log", &entry.version)),
+					open,
+				);
+				state.set_open(open);
+				let mut toggle = false;
+				let mut header = state.show_header(ui, |ui| {
+					toggle |= ui
+						.add(
+							egui::Label::new(
+								design::semibold(ui, format!("Serein {}", entry.version), 14.0)
+									.color(colors.text_strong),
+							)
+							.sense(egui::Sense::click()),
+						)
+						.clicked();
+				});
+				if toggle {
+					header.toggle();
+				}
+				if header.is_open() != open {
+					requested = Some(header.is_open().then(|| entry.version.clone()));
+				}
+				header.body(|ui| {
 					if !entry.date.is_empty() {
 						ui.label(
 							egui::RichText::new(&entry.date)
@@ -730,6 +768,9 @@ impl MessagingUi {
 				});
 			}
 		});
+		if let Some(requested) = requested {
+			self.updates.log_expanded = requested;
+		}
 	}
 }
 
