@@ -22,7 +22,9 @@ struct Section<'a> {
 	stickers: &'a [Sticker],
 }
 
-fn sections(state: &State) -> Vec<Section<'_>> {
+/// Sections in display order: recents, then the current server's stickers, then the
+/// other servers in `state.guilds` order, then standard packs.
+fn sections(state: &State, current: Option<Id>) -> Vec<Section<'_>> {
 	let mut sections = Vec::new();
 	if !state.stickers.recent.is_empty() {
 		sections.push(Section {
@@ -31,17 +33,28 @@ fn sections(state: &State) -> Vec<Section<'_>> {
 			stickers: &state.stickers.recent,
 		});
 	}
-	sections.extend(state.guilds.iter().filter_map(|guild| {
-		let stickers = guild
-			.stickers
-			.as_deref()
-			.filter(|items| !items.is_empty())?;
-		Some(Section {
-			id: Group::Guild(guild.id),
-			name: &guild.name,
-			stickers,
-		})
-	}));
+	let ordered = state
+		.guilds
+		.iter()
+		.filter(|guild| Some(guild.id) == current)
+		.chain(
+			state
+				.guilds
+				.iter()
+				.filter(|guild| Some(guild.id) != current),
+		)
+		.filter_map(|guild| {
+			let stickers = guild
+				.stickers
+				.as_deref()
+				.filter(|items| !items.is_empty())?;
+			Some(Section {
+				id: Group::Guild(guild.id),
+				name: &guild.name,
+				stickers,
+			})
+		});
+	sections.extend(ordered);
 	sections.extend(state.stickers.packs.iter().map(|pack| Section {
 		id: Group::Pack(pack.id),
 		name: &pack.name,
@@ -70,12 +83,13 @@ impl Browser {
 		&mut self,
 		ui: &mut egui::Ui,
 		state: &State,
+		current: Option<Id>,
 		avatars: &mut Avatars,
 		hovered: &mut Option<(Sticker, String)>,
 		image_fallback: bool,
 	) -> Option<Sticker> {
 		let colors = design::palette(ui);
-		let sections = sections(state);
+		let sections = sections(state, current);
 		let query = self.query.trim().to_lowercase();
 		let mut chosen = None;
 		ui.horizontal_top(|ui| {
@@ -400,7 +414,7 @@ pub(crate) fn message(
 				.as_ref()
 				.filter(|detail| detail.id == sticker.id)
 				.unwrap_or(sticker);
-			let sections = sections(state);
+			let sections = sections(state, None);
 			let section = sections
 				.iter()
 				.find(|section| match section.id {
@@ -645,6 +659,40 @@ mod tests {
 			assert!(avatars.take_requests().is_empty());
 		}
 	}
+	#[test]
+	fn sections_put_current_guild_first_after_recents_in_guild_order() {
+		let mut state = test_support::demo_state();
+		test_support::seed_stickers(&mut state);
+		let base = state.guilds[0].clone();
+		let guild_with = |id: u64, name: &str| {
+			let mut guild = base.clone();
+			guild.id = Id(id);
+			guild.name = name.into();
+			guild.stickers = Some(vec![sticker(id, 1)]);
+			guild
+		};
+		// Guild order is Other(11), current(10), Last(12).
+		state.guilds = vec![
+			guild_with(11, "Other"),
+			base.clone(),
+			guild_with(12, "Last"),
+		];
+		let ids: Vec<Group> = sections(&state, Some(Id(10)))
+			.iter()
+			.map(|section| section.id)
+			.collect();
+		assert_eq!(
+			ids,
+			vec![
+				Group::Recent,
+				Group::Guild(Id(10)),
+				Group::Guild(Id(11)),
+				Group::Guild(Id(12)),
+				Group::Pack(Id(9200)),
+			],
+		);
+	}
+
 	#[test]
 	fn provenance_names_known_sources_and_explains_other_servers() {
 		let mut item = sticker(7, 8);
