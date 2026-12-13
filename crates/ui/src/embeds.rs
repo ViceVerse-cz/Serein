@@ -441,6 +441,7 @@ fn gallery(
 						start_index + index as u16,
 						extensions::EmbedMediaSlot::Image,
 						art,
+						false,
 					)
 				});
 				let star =
@@ -716,7 +717,7 @@ fn image_preview(
 	});
 	embed_context_menu(&response, image, download, demo);
 	let plugin_star = media_ext.as_mut().and_then(|media_ext| {
-		media_ext.embed_star(ui, &response, message, embed_index, slot, image)
+		media_ext.embed_star(ui, &response, message, embed_index, slot, image, false)
 	});
 	if !plugin_star
 		.as_ref()
@@ -758,6 +759,7 @@ fn clip_preview(
 			embed_index,
 			extensions::EmbedMediaSlot::Video,
 			clip,
+			false,
 		);
 	}
 }
@@ -1018,7 +1020,7 @@ pub fn show(
 				});
 				embed_context_menu(&response, image, download, demo);
 				let plugin_star = media.as_mut().and_then(|media| {
-					media.embed_star(ui, &response, message, index as u16, slot, image)
+					media.embed_star(ui, &response, message, index as u16, slot, image, false)
 				});
 				let star = gif.map(|gif| {
 					let favorite = state.is_gif_favorite(&gif);
@@ -1273,6 +1275,7 @@ pub fn show(
 									download,
 									opening,
 									demo,
+									media.as_ref().is_some_and(|ext| !ext.actions.is_empty()),
 								);
 								if let Some(media_ext) = media.as_mut()
 									&& let Some(art) = embed.video.as_ref().or(embed.image.as_ref())
@@ -1284,6 +1287,7 @@ pub fn show(
 										index as u16,
 										extensions::EmbedMediaSlot::Video,
 										art,
+										true,
 									);
 								}
 							} else if let Some((image, slot)) = embed

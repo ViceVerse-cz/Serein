@@ -751,12 +751,12 @@ fn media_favorites_full_picker_can_remove_and_reopen_under_fuel_limit() {
 	// The first page stops at the host's item cap; the store itself is larger.
 	assert_eq!(picker.items.len(), 200);
 	assert!(picker.truncated);
-	assert_eq!(picker.load_more_action.as_deref(), Some("picker-load-more"));
+	assert_eq!(picker.load_more_action.as_deref(), Some("open"));
 	// The follow-up page rides the cursor and carries the remaining items.
 	let page = invoke(
 		&package,
 		&Invocation {
-			action: "picker-load-more".into(),
+			action: "open".into(),
 			storage: Some(storage),
 			values: [("media-cursor".into(), picker.next_cursor.clone().unwrap())].into(),
 			..Default::default()

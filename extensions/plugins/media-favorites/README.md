@@ -26,8 +26,8 @@ Discord CDN links. Attachments also keep the MIME type when it changes how the p
 classifies the file. It also stores media links found in the message text, such
 as Tenor or Giphy links sent from the GIF picker. Serein never gives an extension media bytes.
 With the `attachment_urls` grant it passes validated attachment and embed media URLs, but the
-plugin only stores them as text: the host draws thumbnails from them, and the plugin cannot
-play media or cache files. It is a link and navigation tool, not a media cache.
+plugin only stores them as text: the host draws thumbnails from eligible images. The plugin cannot
+play media or cache files.
 
 Attachment links are signed and can expire. They are stored as opaque text in plugin storage,
 which is not encrypted. Sending or copying a link requires Apply; Serein shows the exact URL.
@@ -48,10 +48,11 @@ picker groups items with usable links by message, most recently starred messages
 It loads up to 200 at a time as you scroll or search. Gold stars are likewise
 marked newest first up to the host's 1,000 attachment and
 1,000 embed marks per response, and fewer when a write response's store echo
-leaves less room; items past those bounds stay saved and reachable from the
-picker and list. Spoiler attachments and items saved without spoiler metadata
-keep their links but show no image preview. Stores from earlier previews are
-still read, exported and pruned under these bounds.
+leaves less room. Older items stay saved and reachable from the picker and list.
+If a saved item shows an empty star, click it to refresh the mark. Only a click
+on a gold star removes it. Spoiler attachments, attachments saved without spoiler
+metadata and links collected from message text show icons instead of thumbnails.
+Stores from earlier previews are still read, exported and pruned under these bounds.
 
 ## Permissions
 
@@ -61,7 +62,7 @@ still read, exported and pruned under these bounds.
   grant cannot install this version.
 - `storage`: saves the bounded favorite list.
 - `app_context`: provides the current user, connection and conversation. **Send link** uses the conversation ID.
-- `composer`: provides the current draft when the star is clicked. The handler ignores it. Serein appends the chosen link.
+- `composer`: places the star in the composer. Serein appends the chosen link without sharing the draft with this action.
 - `media_picker`: shows the native thumbnail picker with tabs and live search.
 - `attachment_actions`: adds the per-attachment and per-embed star and returns bounded saved-media marks.
 - `message_send`: proposes sending a saved link after Apply.

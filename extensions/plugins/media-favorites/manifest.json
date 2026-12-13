@@ -2,7 +2,7 @@
   "api_version": 1,
   "id": "media-favorites",
   "name": "Media Favorites",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "author": "Serein contributors",
   "license": "MIT OR Apache-2.0",
   "source": "https://github.com/ViceVerse-cz/Serein/tree/main/extensions/plugins/media-favorites",
@@ -83,11 +83,6 @@
     {
       "id": "remove-selected",
       "label": "Remove selected media",
-      "surface": "panel"
-    },
-    {
-      "id": "picker-load-more",
-      "label": "Load more saved media",
       "surface": "panel"
     }
   ]

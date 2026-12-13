@@ -13,8 +13,8 @@ use model::{Attachment, Id, Message};
 
 /// What a plugin star click refers to.
 pub(crate) enum MediaSelection {
-	Attachment(extensions::SelectedAttachmentRef),
-	Embed(extensions::SelectedEmbedRef),
+	Attachment(extensions::SelectedAttachmentRef, bool),
+	Embed(extensions::SelectedEmbedRef, bool),
 }
 
 /// Per-media plugin stars and the click they send back to the extension runtime.
@@ -122,12 +122,13 @@ impl MediaExtension<'_> {
 		if star.clicked() {
 			*self.request = Some((
 				action.clone(),
-				MediaSelection::Attachment(attachment_ref(action, message, attachment)),
+				MediaSelection::Attachment(attachment_ref(action, message, attachment), marked),
 			));
 		}
 		Some(star)
 	}
 
+	#[allow(clippy::too_many_arguments)]
 	pub(crate) fn embed_star(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -136,6 +137,7 @@ impl MediaExtension<'_> {
 		embed_index: u16,
 		slot: extensions::EmbedMediaSlot,
 		media: &model::EmbedMedia,
+		player: bool,
 	) -> Option<egui::Response> {
 		let action = self
 			.actions
@@ -152,13 +154,13 @@ impl MediaExtension<'_> {
 			response,
 			marked,
 			(action.plugin.as_str(), action.action.as_str()),
-			slot == extensions::EmbedMediaSlot::Video,
+			player,
 			&action.label,
 		);
 		if star.clicked() {
 			*self.request = Some((
 				action.clone(),
-				MediaSelection::Embed(embed_ref(action, message, embed_index, slot, media)),
+				MediaSelection::Embed(embed_ref(action, message, embed_index, slot, media), marked),
 			));
 		}
 		Some(star)
@@ -858,6 +860,9 @@ pub(crate) fn show_subset(
 								download,
 								opening,
 								demo,
+								extension
+									.as_ref()
+									.is_some_and(|ext| !ext.actions.is_empty()),
 							);
 							surface.keep(&response);
 							media_context_menu(&response, attachment, download, opening, demo);

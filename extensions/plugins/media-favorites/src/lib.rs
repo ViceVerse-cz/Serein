@@ -309,7 +309,10 @@ fn handle(input: MessageActionInvocation) -> AppOutput {
 			}
 		}
 		"pick" => open_panel(input.invocation.invocation.storage.as_deref(), ""),
-		"open-picker" | "picker-load-more" => {
+		"open-picker" | "open"
+			if action == "open-picker"
+				|| input.invocation.invocation.value("media-cursor").is_some() =>
+		{
 			let invocation = &input.invocation.invocation;
 			let offset = invocation
 				.value("media-cursor")
@@ -333,7 +336,13 @@ fn activate(input: MessageActionInvocation) -> AppOutput {
 		Ok(saved) => saved,
 		Err(_) => return AppOutput::default(),
 	};
-	let (attachments, embeds) = marks(&saved);
+	mark_output(&saved)
+}
+
+// A bounded mark snapshot may omit an older favorite. Refresh the clicked
+// message first without changing the saved order or silently removing it.
+fn mark_output(saved: &Saved) -> AppOutput {
+	let (attachments, embeds) = marks(saved);
 	AppOutput {
 		output: Output {
 			attachment_marks: Some(attachments),
@@ -373,11 +382,18 @@ fn toggle_embed(input: MessageActionInvocation) -> AppOutput {
 			.iter()
 			.position(|embed| embed.embed_index == stored.embed_index && embed.slot == stored.slot)
 		{
+			if invocation.value("marked") == Some("false") {
+				saved.favorites[..=favorite_index].rotate_right(1);
+				return mark_output(&saved);
+			}
 			saved.favorites[favorite_index].embeds.remove(index);
 			if saved.favorites[favorite_index].is_empty() {
 				saved.favorites.remove(favorite_index);
 			}
 			return save(saved, "", "", true);
+		}
+		if invocation.value("marked") == Some("true") {
+			return mark_output(&saved);
 		}
 		if saved.favorites[favorite_index].embeds.len() >= MAX_EMBEDS {
 			return app(panel(&saved, EMBEDS_LIMIT, ""));
@@ -385,6 +401,9 @@ fn toggle_embed(input: MessageActionInvocation) -> AppOutput {
 		saved.favorites[favorite_index].embeds.insert(0, stored);
 		saved.favorites[..=favorite_index].rotate_right(1);
 		return save(saved, "", "", false);
+	}
+	if invocation.value("marked") == Some("true") {
+		return mark_output(&saved);
 	}
 	saved.favorites.insert(
 		0,
@@ -425,6 +444,10 @@ fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
 		.iter()
 		.position(|stored| stored.id == attachment.id)
 	{
+		if invocation.value("marked") == Some("false") {
+			saved.favorites[..=favorite_index].rotate_right(1);
+			return mark_output(&saved);
+		}
 		saved.favorites[favorite_index]
 			.attachments
 			.remove(attachment_index);
@@ -432,6 +455,9 @@ fn toggle_attachment(input: MessageActionInvocation) -> AppOutput {
 			saved.favorites.remove(favorite_index);
 		}
 		return save(saved, "", "", true);
+	}
+	if invocation.value("marked") == Some("true") {
+		return mark_output(&saved);
 	}
 	if let Some(favorite_index) = saved.favorites.iter().position(|favorite| {
 		favorite.channel_id == reference.channel_id && favorite.message_id == reference.message_id
@@ -586,12 +612,12 @@ fn open_media_picker(saved: &Saved, offset: usize) -> AppOutput {
 	let items = picker_items(saved, offset);
 	let next_offset = offset + items.len();
 	// The cursor is the eligible-item offset of the next page; the host only
-	// ever hands it back through `picker-load-more`.
+	// ever hands it back through `open`.
 	let next_cursor = (eligible > next_offset).then(|| next_offset.to_string());
 	// Always declared, even on the last page: that response still arrives
 	// through the panel load-more action, and only `next_cursor` gates
 	// whether the host may ask for another page.
-	let load_more_action = Some("picker-load-more".to_string());
+	let load_more_action = Some("open".to_string());
 	AppOutput {
 		output: Output {
 			media_picker: Some(MediaPicker {
@@ -957,16 +983,20 @@ fn save(next: Saved, notice: &str, filter: &str, removing: bool) -> AppOutput {
 	if !removing && escaped > MAX_ESCAPED_STORAGE {
 		return app(error(STORAGE_LIMIT));
 	}
-	let panel_allowance = if notice.is_empty() { 0 } else { 16 * 1024 };
-	let Some(mark_budget) = MAX_IO_BYTES.checked_sub(escaped + panel_allowance + 1024) else {
-		return app(error(STORAGE_LIMIT));
-	};
-	let (attachments, embeds) = marks_within(&next, mark_budget);
 	let mut output = if notice.is_empty() {
 		Output::default()
 	} else {
 		panel(&next, notice, filter)
 	};
+	// A flat panel reservation needlessly hid older stars after removals.
+	// Charge the actual escaped panel, leaving room for the response envelope.
+	let Ok(panel_bytes) = serde_json::to_vec(&output.panel) else {
+		return app(error(CORRUPT));
+	};
+	let Some(mark_budget) = MAX_IO_BYTES.checked_sub(escaped + panel_bytes.len() + 1024) else {
+		return app(error(STORAGE_LIMIT));
+	};
+	let (attachments, embeds) = marks_within(&next, mark_budget);
 	output.storage = Some(encoded);
 	output.attachment_marks = Some(attachments);
 	output.embed_marks = Some(embeds);
@@ -1258,8 +1288,14 @@ fn picker_items(saved: &Saved, offset: usize) -> Vec<MediaPickerItem> {
 		}
 		seen += 1;
 		let kind = item.media_kind();
-		let concealed = matches!(item.kind, SelectedKind::Attachment)
-			&& item.favorite.attachments[item.media_index].spoiler != Some(false);
+		// Text links lack reliable spoiler metadata, including in older stores.
+		let concealed = match item.kind {
+			SelectedKind::Link => true,
+			SelectedKind::Attachment => {
+				item.favorite.attachments[item.media_index].spoiler != Some(false)
+			}
+			SelectedKind::Embed => false,
+		};
 		let label = truncate_utf8(&item.label, MAX_OPTION_BYTES);
 		let label = if label.trim().is_empty() {
 			"Attachment".to_owned()
@@ -1706,6 +1742,22 @@ mod tests {
 		let shrunk = run(toggle_input(Some(&escaped), attachments(), ""));
 		assert_eq!(stored(&shrunk).count(), 399);
 
+		// A panel response can still fit all remaining stars near the storage limit.
+		let rows = (1u64..=500)
+			.map(|id| {
+				serde_json::json!({
+					"c":"1111111111111111111", "m":(1000000000000000000u64 + id).to_string(),
+					"a":[{"i":"2222222222222222222","f":"a.png","z":1,"s":false,
+						"u":format!("https://cdn.discordapp.com/attachments/1/2/a.png?ex={}", "a".repeat(200))}]
+				})
+			})
+			.collect::<Vec<_>>();
+		let mut full = load(Some(&serde_json::json!({"f":rows}).to_string())).unwrap();
+		full.favorites.remove(0);
+		let reduced = save(full, "Removed", "", true);
+		assert!(serde_json::to_vec(&reduced).unwrap().len() <= MAX_IO_BYTES);
+		assert_eq!(reduced.output.attachment_marks.unwrap().len(), 499);
+
 		// Stars are newest-first and stop at the host's count and size
 		// bounds instead of failing the whole response.
 		let saved = Saved {
@@ -1753,17 +1805,20 @@ mod tests {
 		assert_eq!(picker.items.len(), 200);
 		assert!(picker.truncated);
 		assert_eq!(picker.next_cursor.as_deref(), Some("200"));
-		assert_eq!(picker.load_more_action.as_deref(), Some("picker-load-more"));
+		assert_eq!(picker.load_more_action.as_deref(), Some("open"));
 
+		let settings = run(serde_json::json!({"action":"open","storage":storage}));
+		assert!(!settings.output.panel.is_empty());
+		assert!(settings.output.media_picker.is_none());
 		let second = run(serde_json::json!({
-			"action": "picker-load-more", "storage": storage,
+			"action": "open", "storage": storage,
 			"values": {"media-cursor": "200"}
 		}));
 		let page = second.output.media_picker.unwrap();
 		assert_eq!(page.items.len(), 5);
 		assert!(!page.truncated);
 		assert!(page.next_cursor.is_none());
-		assert_eq!(page.load_more_action.as_deref(), Some("picker-load-more"));
+		assert_eq!(page.load_more_action.as_deref(), Some("open"));
 		assert!(
 			page.items
 				.iter()
@@ -1875,6 +1930,15 @@ mod tests {
 			"1"
 		);
 
+		let mut stale = input(Some(&storage));
+		stale["values"] = serde_json::json!({"marked":"false"});
+		let refreshed = run(stale);
+		assert!(refreshed.output.storage.is_none());
+		assert_eq!(refreshed.output.attachment_marks.unwrap().len(), 1);
+		let mut stale = input(None);
+		stale["values"] = serde_json::json!({"marked":"true"});
+		assert!(run(stale).output.storage.is_none());
+
 		let removed = run(input(Some(&storage)));
 		assert_eq!(removed.output.attachment_marks.as_ref().unwrap().len(), 0);
 		assert!(stored(&removed).favorites.is_empty());
@@ -1925,6 +1989,15 @@ mod tests {
 					== Some("https://cdn.discordapp.com/attachments/1/2/embed.png?ex=1")
 		}));
 
+		let mut stale = input(Some(&storage));
+		stale["values"] = serde_json::json!({"marked":"false"});
+		let refreshed = run(stale);
+		assert!(refreshed.output.storage.is_none());
+		assert_eq!(refreshed.output.embed_marks.unwrap().len(), 1);
+		let mut stale = input(None);
+		stale["values"] = serde_json::json!({"marked":"true"});
+		assert!(run(stale).output.storage.is_none());
+
 		let removed = run(input(Some(&storage)));
 		assert_eq!(removed.output.embed_marks.as_ref().unwrap().len(), 0);
 		assert!(stored(&removed).favorites.is_empty());
@@ -1932,6 +2005,15 @@ mod tests {
 
 	#[test]
 	fn spoiler_and_legacy_images_keep_their_links_without_previews() {
+		let hidden = stored(&run(toggle_input(
+			None,
+			serde_json::json!([]),
+			"||https://cdn.discordapp.com/attachments/1/2/hidden.png||",
+		)));
+		let links = picker_items(&hidden, 0);
+		assert!(links[0].value.ends_with("hidden.png"));
+		assert!(links[0].preview.is_none());
+
 		let mut files = attachments();
 		files[0]["spoiler"] = serde_json::json!(true);
 		let mut saved = stored(&run(toggle_input(None, files, "")));
@@ -1983,7 +2065,7 @@ mod tests {
 		assert_eq!(picker.items[1].kind, MediaPickerKind::Video);
 		assert!(picker.items[1].preview.is_none());
 		assert_eq!(picker.items[2].kind, MediaPickerKind::Image);
-		assert!(picker.items[2].preview.is_some());
+		assert!(picker.items[2].preview.is_none());
 		assert_eq!(picker.items[3].kind, MediaPickerKind::Audio);
 		assert_eq!(picker.items[4].kind, MediaPickerKind::Video);
 		assert_eq!(picker.copy_action, "copy-selected");

@@ -216,18 +216,29 @@ off and a computer without an NVIDIA driver were not measured.
 
 ## Media Favorites preview — December 12–13, 2026
 
-Compared the feature branch at `b77b82c2` with version 1.1.1 on Linux x86-64.
+Compared the feature branch at `b77b82c2` with version 1.1.2 on Linux x86-64.
 The release Wasm plugin built with Rust 1.100.1 for `wasm32-unknown-unknown`
-decreased from 1,630,503 to 1,506,019 bytes (−124,484 bytes, −7.63%).
+decreased from 1,630,503 to 1,527,943 bytes (−102,560 bytes, −6.29%).
 These are the JSON package sizes from `extensions/pack.py`. The plugin is installed
 separately from the desktop executable.
+
+One standard voice-enabled Linux release build per revision, packaged with
+`cargo xtask package --format dir`, produced the following sizes in bytes.
+The last row measures the installation tree using GNU tar with sorted names,
+epoch timestamps and zero owner and group IDs, piped through `gzip -n -1`.
+
+| Artifact | `b77b82c2` | Updated | Change |
+| --- | ---: | ---: | ---: |
+| Executable | 110,713,832 | 110,768,616 | +54,784 (+0.05%) |
+| Installed files | 116,152,481 | 116,207,265 | +54,784 (+0.05%) |
+| Compressed tree | 72,430,301 | 72,453,658 | +23,357 (+0.03%) |
 
 The original plugin with 10 million fuel exhausted its budget unstarring one
 image from 50 synthetic messages. The revised plugin with the same flat budget
 completed that removal but exhausted fuel opening 100 items. The host now grants
 10 million plus 1,000 per serialized invocation byte, up to 272,144,000 fuel.
 This increases the maximum work for **all** plugins. With this allowance the
-1.1.1 package activated, opened the first picker page and removed a star for
+1.1.2 package activated, opened the first picker page and removed a star for
 50, 100, 300 and 700 messages. Each case used one invocation per operation,
 one image per message and a synthetic signed link with a 90-byte query value.
 

@@ -7296,12 +7296,46 @@ mod tests {
 			.unwrap_or_else(|| panic!("{labels:?}"))
 			.1;
 		click_at(&ctx, &mut view, &mut state, star.center());
-		let Some((_, crate::attachments::MediaSelection::Attachment(item))) = view.media_request
+		let Some((_, crate::attachments::MediaSelection::Attachment(item, true))) =
+			view.media_request
 		else {
 			panic!("component star did not invoke the attachment action");
 		};
 		assert_eq!(item.message_id, key.message.to_string());
 		assert_eq!(item.attachment.id, "10");
+
+		// A video-only GIF uses the video slot but has two distinct star targets.
+		let mut gif = text_message(id + 1);
+		gif.content.clear();
+		gif.embeds.push(model::Embed {
+			kind: "gifv".into(),
+			video: Some(model::EmbedMedia {
+				url: Some("https://cdn.discordapp.com/attachments/123/456/clip.mp4".into()),
+				width: 240,
+				height: 140,
+				..Default::default()
+			}),
+			..Default::default()
+		});
+		let mut state = loading_unread_channel(false);
+		state.freshness = model::Freshness::Fresh;
+		state.history_pending = false;
+		state.channels[0].last_message = Some(gif.id);
+		state.timeline.insert(gif, false, false).unwrap();
+		let mut view = TimelineView {
+			attachment_actions: view.attachment_actions.clone(),
+			..Default::default()
+		};
+		let labels = settle_banner(&ctx, &mut view, &mut state);
+		let target = |name: &str| {
+			labels
+				.iter()
+				.find(|(label, _)| label == name)
+				.unwrap_or_else(|| panic!("missing {name} in {labels:?}"))
+				.1
+		};
+		let native = crate::i18n::translate("embeds-show-favorite-gif");
+		assert!(!target("Synthetic star").intersects(target(&native)));
 	}
 
 	/// Channel switches keep cached video posters while stopping playback.

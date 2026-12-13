@@ -211,16 +211,19 @@ loaded image, video, audio and file attachment, and on each embed image, thumbna
 including attachments in Components V2 messages. Clicking an attachment sends
 `selected_attachment_ref` (channel, message and attachment metadata). Clicking embed media
 sends `selected_embed_ref` (channel, message, zero-based embed index and media slot). The URL
-is present only with `attachment_urls`. The plugin returns at most 1,000 `attachment_marks` and
-1,000 `embed_marks`; the host paints marked stars gold without invoking the plugin for every
-rendered item. If several enabled plugins declare an attachment action, only one star is shown:
+is present only with `attachment_urls`. The string `values["marked"]` reports whether the
+clicked star was gold (`"true"`) or empty (`"false"`). A missing mark can reflect a size
+limit, so check storage before removing an item. The plugin returns at most 1,000
+`attachment_marks` and 1,000 `embed_marks`. The host paints marked stars gold without
+invoking the plugin for every rendered item. If several enabled plugins declare an attachment action, only one star is shown:
 the plugin whose manifest ID sorts first. Audio embeds get no star.
 
 ### Composer media picker
 
-Preview. A composer action may return a bounded `media_picker` instead of a panel. Serein
-shows a non-modal popover anchored to the composer button, with All, Images, Videos, Audio
-and Files tabs and live search. Image items draw a thumbnail only from a `preview` URL that
+Preview. A composer action may return a bounded `media_picker` instead of a panel. When a
+plugin requests this grant, its composer actions receive draft text only if they declare
+`needs_draft: true`. Serein shows a non-modal popover anchored to the composer button,
+with All, Images, Videos, Audio and Files tabs and live search. Image items draw a thumbnail only from a `preview` URL that
 validates as a Discord CDN image; video, audio and file items use icons. The host downloads
 and decodes thumbnails through the existing bounded media cache, not plugin code. A primary
 click appends the item's validated HTTPS `value` to the current composer draft; it does not

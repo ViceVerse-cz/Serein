@@ -79,7 +79,7 @@ The Rust paths below are relative to `AppOutput`. When using the original
 | `composer_status` / `ComposerStatusOutput.composer_status` | Optional string, at most 64 UTF-8 bytes without control characters; `composer` and `composer_status` grants. | Preview. Only a `draft` hook result may carry it, and a `draft` result may carry nothing else. Text replaces this plugin's status beside the composer; empty text clears it. Results for an old draft, channel or account are discarded. See [Composer status](#composer-status-preview). |
 | `attachment_marks` / `output.attachment_marks` | Optional array of up to 1,000 `{channel_id,message_id,attachment_id}` objects; `attachment_actions` grant. | An activation, attachment, message or panel result replaces this plugin's saved attachment marks. The host paints those stars gold without invoking the plugin per rendered attachment. Omission keeps the previous marks; `[]` clears them. |
 | `embed_marks` / `output.embed_marks` | Optional array of up to 1,000 `{channel_id,message_id,embed_index,slot}` objects; `attachment_actions` grant. | Replaces this plugin's saved embed-media marks. `slot` is `image`, `thumbnail` or `video`. Omission keeps the previous marks; `[]` clears them. |
-| `media_picker` / `output.media_picker` | Optional `MediaPicker` object; `media_picker` grant and a `composer` action. | Preview. Opens the native picker above the composer button. At most 200 items; image thumbnails only from validated Discord CDN URLs. A primary click appends the item's validated HTTPS `value` to the draft without sending; right-click Send/Copy/Open/Remove invokes a declared panel action with `values["media"] = item.id`, and Send/Copy still require Apply. Cannot be combined with a panel. See [Composer media picker](#composer-media-picker-preview). |
+| `media_picker` / `output.media_picker` | Optional `MediaPicker` object; `media_picker` grant and a `composer` action or its page request. | Preview. Opens the native picker above the composer button. At most 200 items per page, 40 pages per picker. Image thumbnails only from validated Discord CDN URLs. A primary click appends the item's validated HTTPS `value` to the draft without sending; right-click Send/Copy/Open/Remove invokes a declared panel action with `values["media"] = item.id`, and Send/Copy still require Apply. Cannot be combined with a panel. See [Composer media picker](#composer-media-picker-preview). |
 | `preserve_deleted_messages` / `output.preserve_deleted_messages` | Boolean, default `false`; `deleted_messages` is required for `true`. | Only an `activation` action may enable host retention of already-loaded deleted messages. |
 | `image_sharing` / `output.image_sharing` | Boolean, default `false`; `image_sharing` is required for `true`. | Legacy compatibility field, validated only for an `activation` action with the grant. It no longer changes host behavior: emoji/sticker image fallback is built in. |
 | `effects` / `effects` | Array containing at most one `HostEffect`; its capability is checked separately. | The native result describes the action. It runs only after its **Apply** button is clicked and current access is rechecked. |
@@ -1169,7 +1169,7 @@ image, thumbnail and video; the action label is its tooltip. Clicking an attachm
 action with `selected_attachment_ref`:
 
 ```json
-{"action":"toggle-attachment",
+{"action":"toggle-attachment", "values":{"marked":"false"},
  "selected_attachment_ref":{
    "channel_id":"10","message_id":"20",
    "attachment":{"id":"30","filename":"shot.png","size":2048,
@@ -1180,12 +1180,16 @@ action with `selected_attachment_ref`:
 Clicking embed media sends `selected_embed_ref` instead:
 
 ```json
-{"action":"toggle-attachment",
+{"action":"toggle-attachment", "values":{"marked":"false"},
  "selected_embed_ref":{
    "channel_id":"10","message_id":"20","embed_index":2,
    "slot":"image",
    "url":"https://cdn.discordapp.com/attachments/1/2/embed.png?ex=1"}}
 ```
+
+Read `input.value("marked")` to see whether the clicked star was gold (`"true"`) or
+empty (`"false"`). Older hosts may omit the value. Check storage before removing an
+item because older favorites can fall outside the last set of marks.
 
 `slot` is `image`, `thumbnail` or `video`. The optional URL requires `attachment_urls` and a validated Discord media address. A valid Discord proxy can supply the link when the original address is external.
 Return `attachment_marks` and `embed_marks` from activation and after each toggle so the host
@@ -1195,7 +1199,8 @@ marks per list, one attachment action per plugin. Audio embeds get no star.
 ### Composer media picker (Preview)
 
 Grant `media_picker` and return `media_picker` from a `composer` action instead of a panel.
-This opens a non-modal native picker anchored above the composer button. It has All, Images,
+With this grant, composer actions receive the draft only if they set `needs_draft: true`.
+Returning a picker opens a non-modal popover above the composer button. It has All, Images,
 Videos, Audio and Files tabs and live search. Items carry `id`, `value`, `label`, optional
 `subtitle`, `kind` (`image`, `video`, `audio`, `file`) and an optional `preview` Discord CDN
 image URL. The host draws image thumbnails through the bounded media cache; other kinds show
@@ -1216,7 +1221,10 @@ icons.
 draft without sending. Right-click offers Send link, Copy link, Open message and Remove.
 `send_action`, `copy_action`, optional `open_action` and optional `remove_action` must name
 declared `panel` actions and receive `values["media"] = item.id`. The plugin then returns its
-normal Send or Copy proposal, which still requires Apply. Bounds: 200 items, 128-byte
+normal Send or Copy proposal, which still requires Apply. Use the same panel action to open
+settings without a cursor and to return another page when `input.value("media-cursor")`
+is present. See [paging and bounds](extension-sdk-reference.md#mediapicker-native-composer-picker).
+Bounds: 200 items per page, 128-byte
 ids/labels/subtitles, unique ids, a validated HTTPS value, and a preview only for image items.
 
 ## Panels and storage

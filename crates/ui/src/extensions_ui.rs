@@ -2530,14 +2530,19 @@ impl ExtensionUi {
 			action: action.action,
 			..Default::default()
 		};
-		match selection {
-			crate::attachments::MediaSelection::Attachment(reference) => {
+		let marked = match selection {
+			crate::attachments::MediaSelection::Attachment(reference, marked) => {
 				invocation.selected_attachment_ref = Some(Box::new(reference));
+				marked
 			}
-			crate::attachments::MediaSelection::Embed(reference) => {
+			crate::attachments::MediaSelection::Embed(reference, marked) => {
 				invocation.selected_embed_ref = Some(Box::new(reference));
+				marked
 			}
-		}
+		};
+		invocation
+			.values
+			.insert("marked".into(), marked.to_string());
 		self.queue(
 			ctx,
 			ExtensionRequest::Invoke {
@@ -2663,9 +2668,19 @@ impl ExtensionUi {
 		secondary: bool,
 	) {
 		let context = ExtensionContext::capture(state, true);
+		// Keep the draft locally for reconciliation. Standalone picker actions
+		// do not need it in the serialized plugin invocation.
+		let picker = !action.needs_draft
+			&& self.entries.iter().any(|entry| {
+				entry.manifest.id == action.plugin
+					&& entry
+						.manifest
+						.capabilities
+						.contains(&Capability::MediaPicker)
+			});
 		let mut invocation = Invocation {
 			action: action.action.clone(),
-			composer: context.draft.clone(),
+			composer: if picker { None } else { context.draft.clone() },
 			..Default::default()
 		};
 		if secondary {
@@ -6577,7 +6592,25 @@ mod tests {
 			action("activate", Surface::Activation),
 			action("compose", Surface::Composer),
 		];
+		plugin.manifest.capabilities.push(Capability::MediaPicker);
+		let composer = MenuAction::new(&plugin, &plugin.manifest.actions[2], true);
 		shop.set_entries(vec![plugin]);
+		let mut state = state;
+		let channel = state.selected.unwrap();
+		state.drafts.insert(channel, "x".repeat(80 * 1024));
+		shop.invoke_composer(&ctx, &state, &composer, false);
+		let Some(ExtensionRequest::Invoke {
+			invocation,
+			context,
+			..
+		}) = shop.requests.pop()
+		else {
+			panic!("no composer request")
+		};
+		assert!(invocation.composer.is_none());
+		assert_eq!(context.draft.as_ref(), state.drafts.get(&channel));
+		state.drafts.remove(&channel);
+
 		shop.open_details("synthetic.words");
 		for action in ["activate", "compose", "missing"] {
 			shop.invoke_panel(&ctx, &state, "synthetic.words".into(), action.into());

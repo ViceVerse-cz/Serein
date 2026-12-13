@@ -38,7 +38,7 @@ The examples in this table use `i: &Invocation`. For a wrapper, set
 | --- | --- | --- | --- |
 | `action` | `String` / string | Required manifest action ID, such as `show` or `format-draft`. It is not the action's display label. | `i.action == "show"` |
 | `selected_message` | `Option<String>` / string or null | Text of the message chosen by the user. Requires `selected_message` and a `message` action. Its IDs arrive separately in `selected_message_ref`. | `i.selected_message.as_deref()` |
-| `composer` | `Option<String>` / string or null | The current draft for a `composer` action with the `composer` grant. An empty draft is `Some("")`, not `None`. | `i.composer.as_deref()` |
+| `composer` | `Option<String>` / string or null | The current draft for a `composer` action with the `composer` grant. An empty draft is `Some("")`. With the preview `media_picker` grant, actions without `needs_draft: true` receive `None`. | `i.composer.as_deref()` |
 | `storage` | `Option<String>` / string or null | The plugin's last saved opaque UTF-8 value for this account. Requires `storage`; absent when nothing has been saved. The worker reloads it before execution. | `i.storage_json::<u64>()` if your plugin stores a JSON number |
 | `values` | `BTreeMap<String, String>` / object of string values | Current form values when a panel button invokes an action. Keys are input element IDs. Initial tool/panel opens normally have an empty map; reactive events always do. | `i.value("name")` or `i.parse_value::<bool>("enabled")` |
 | `double_clicked` | `bool` / boolean, default `false` | True when the host routed a double click on an interface row or dock item, or Enter on the focused row or dock item; single clicks and Space leave it false. Panel button activations leave it false. | `i.double_clicked` |
@@ -135,6 +135,12 @@ let output = Output {
 };
 ```
 
+For a star click, `input.value("marked")` reads an optional string from `values`.
+`Some("true")` means the star was gold and `Some("false")` means it was empty.
+Older hosts may omit the key. An empty star can mean the item did not fit in the last
+response. If it is already saved, return updated marks with the clicked item first
+and leave storage unchanged.
+
 The optional wire fields are arrays of `{channel_id,message_id,attachment_id}` and
 `{channel_id,message_id,embed_index,slot}` objects. At most 1,000 unique entries are accepted
 per list. The host paints a marked star gold and keeps it visible without invoking the plugin
@@ -149,17 +155,22 @@ Preview. `media_picker` is an output field available from a `composer` action wi
 tabs and live search. `MediaPickerItem` carries a plugin-defined `id`, a validated HTTPS
 `value`, `label`, optional `subtitle`, `kind` and an optional Discord CDN image `preview`.
 The host renders image thumbnails through its existing bounded media cache; other kinds show
-icons. Omit the preview for spoiler attachments. A primary click appends `value` to the current composer draft without sending.
+icons. Omit the preview for spoilers and links whose visibility is unknown. A primary click appends `value` to the current composer draft without sending.
 Right-click offers Send link, Copy link, Open message and Remove. `send_action`,
 `copy_action` and the optional `open_action`/`remove_action` must name declared `panel`
 actions and receive `values["media"] = item.id`; Send and Copy still require Apply.
+
+With `media_picker`, the host omits the draft from composer actions unless the action
+declares `needs_draft: true`. The host still checks the local draft and conversation
+before opening the picker. A picker can append a link without reading the draft.
 
 For paging, set `load_more_action` to a declared panel action and `next_cursor` to an
 opaque, nonblank string of up to 128 bytes without control characters. Both fields are
 optional Rust `Option<String>` values. A cursor requires an action. Near the end of the
 list, or when a tab or search has no loaded matches, the host invokes the action with
 `values["media-cursor"] = next_cursor`. Read it with `input.value("media-cursor")` and
-return the next page. Keep all action IDs unchanged. On the final page omit the cursor
+return the next page. Panel actions also appear in settings. Without a cursor,
+return a normal panel there. Keep all action IDs unchanged. On the final page omit the cursor
 and clear `truncated`. The host appends new IDs only to the requesting picker. It stops
 after 40 pages, a repeated cursor or a page without new IDs.
 
