@@ -429,7 +429,9 @@ fn category_header(
 		colors.muted
 	};
 	let rtl = design::is_rtl();
-	let chevron = if collapsed {
+	let chevron = if collapsed && rtl {
+		crate::icons::Icon::ChevronLeft
+	} else if collapsed {
 		crate::icons::Icon::ChevronRight
 	} else {
 		crate::icons::Icon::ChevronDown
@@ -1315,7 +1317,7 @@ impl MessagingUi {
 							let content = if design::is_rtl() {
 								egui::Rect::from_min_max(
 									egui::pos2(highlight.left() + 8.0 + trailing, row.top()),
-									egui::pos2(row.right() - 8.0, row.bottom()),
+									egui::pos2(highlight.right() - 8.0, row.bottom()),
 								)
 							} else {
 								egui::Rect::from_min_max(
@@ -1641,6 +1643,7 @@ impl MessagingUi {
 									glyph,
 									name_color,
 									true,
+									design::is_rtl(),
 								);
 							}
 							let response = response.on_hover_text_with(|| {

@@ -636,7 +636,7 @@ impl MessagingUi {
 		} else {
 			channel_marks::paint_glyph(ui.painter(), access, icon, glyph, text_color);
 		}
-		channel_marks::paint(ui.painter(), access, row, glyph, text_color, !locked);
+		channel_marks::paint(ui.painter(), access, row, glyph, text_color, !locked, false);
 		let marks = channel_marks::trailing(access);
 		let chat_id = response.id.with("chat");
 		let show_chat = viewable

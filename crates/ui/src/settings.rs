@@ -900,7 +900,9 @@ impl MessagingUi {
 						ui.horizontal(|ui| {
 							let rtl = crate::design::is_rtl();
 							let avatar_space = 96.0;
-							if !rtl {
+							if rtl {
+								ui.set_max_width((ui.available_width() - avatar_space).max(0.0));
+							} else {
 								ui.add_space(avatar_space);
 							}
 							ui.vertical(|ui| {
@@ -933,9 +935,6 @@ impl MessagingUi {
 									},
 								);
 							});
-							if rtl {
-								ui.add_space(avatar_space);
-							}
 						});
 						ui.add_space(16.0);
 						egui::Frame::new()
@@ -950,7 +949,9 @@ impl MessagingUi {
 								account_row(
 									ui,
 									"settings-account-page-email-password-and-security",
-									"settings-account-page-managed-in-discord",
+									&crate::i18n::translate(
+										"settings-account-page-managed-in-discord",
+									),
 								);
 							});
 						ui.add_space(12.0);
@@ -994,7 +995,7 @@ impl MessagingUi {
 		let label = if state.demo {
 			"settings-account-page-exit-preview"
 		} else {
-			"settings-log-out"
+			"log-out"
 		};
 		design::group(
 			ui,

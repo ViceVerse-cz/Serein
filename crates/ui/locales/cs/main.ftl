@@ -5916,9 +5916,40 @@ extensions-ui-card-body-use-theme = Použít motiv
 extensions-ui-card-body-edit-theme = Upravit motiv
 settings-account-page-managed-in-discord = Spravováno v Discordu
 settings-account-page-exit-preview = Ukončit náhled
-extension-description-com-viceverse-serein-anonymize-file-names = Připojeným souborům přidělí náhodný název, takže původní název souboru se nikdy neodešle. Dostupné na všech platformách.
-extension-description-com-viceverse-serein-clearurls = Automaticky odstraní sledovací prvky z URL adres, které odešlete. Dostupné na všech platformách.
-extension-description-dev-vencord-copyemoji = Kopírujte emoji jako formátované řetězce jako <:blobcatcozy:1026533070955872337> z výběru emoji a reakcí.
-extension-description-dev-vencord-reverseimagesearch = Vyhledejte libovolný obrázek pomocí Google Lens, Bing, Yandex, TinEye nebo SauceNAO z kontextové nabídky.
+extension-description-anonymise-file-names = Přílohy dostanou náhodný název. Soubory s názvem začínajícím na emoji- nebo sticker- si ponechají původní název.
+extension-description-clear-urls = Automaticky odstraní sledovací prvky z URL adres, které odešlete. Dostupné na všech platformách.
+extension-description-copy-emoji-markdown = Kopírujte emoji jako formátované řetězce jako <:blobcatcozy:1026533070955872337> z výběru emoji a reakcí.
+extension-description-reverse-image-search = Vyhledejte libovolný obrázek pomocí Google Lens, Bing, Yandex, TinEye nebo SauceNAO z kontextové nabídky.
 extensions-ui-card-body-retry-cleanup = Zkusit vyčištění znovu
 join-server-audience-skip-this-question = Přeskočit tuto otázku
+
+voice-participant = Účastník
+voice-your-screen = Vaše obrazovka
+voice-stop-watching = Přestat sledovat
+voice-stop-sharing = Ukončit sdílení
+voice-fullscreen = Celá obrazovka
+voice-fullscreen-hint = Zobrazit sdílenou obrazovku přes celou obrazovku
+voice-join-audio-hint = Připojte se ke zvuku. Mikrofon se zapne po zabezpečení hovoru.
+voice-join-listen-hint = Připojte se a poslouchejte. V tomto kanálu nelze mluvit.
+voice-stop-sharing-camera = Ukončit sdílení kamery
+voice-camera-off-offline-preview = V offline náhledu je kamera vypnutá
+voice-camera-requires-h264 = Kamera vyžaduje podporu H264 na hlasovém serveru
+voice-camera-unavailable-permissions = Oprávnění v tomto kanálu neumožňují použít kameru
+voice-share-camera-with-call = Sdílet vybranou kameru v tomto hovoru
+voice-stop-sharing-screen = Ukončit sdílení obrazovky
+voice-share-screen-or-window = Sdílet obrazovku nebo okno
+voice-screen-share-requires-desktop = Sdílení obrazovky vyžaduje aktivní hovor, oprávnění k videu a podporovaný počítač.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count ->
+    [one] { $count } žádost o přátelství
+    [few] { $count } žádosti o přátelství
+   *[other] { $count } žádosti o přátelství
+    }
+
+notifications-home-message-requests = { $count ->
+    [one] { $count } žádost o zprávu
+    [few] { $count } žádosti o zprávy
+   *[other] { $count } žádosti o zprávy
+    }

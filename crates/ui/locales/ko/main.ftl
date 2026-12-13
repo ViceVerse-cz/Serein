@@ -5908,9 +5908,32 @@ extensions-ui-card-body-use-theme = 테마 사용
 extensions-ui-card-body-edit-theme = 테마 편집
 settings-account-page-managed-in-discord = Discord에서 관리
 settings-account-page-exit-preview = 미리보기 종료
-extension-description-com-viceverse-serein-anonymize-file-names = 첨부하는 파일에 무작위 이름을 지정해 원래 파일 이름이 전송되지 않도록 합니다. 모든 플랫폼에서 사용할 수 있습니다.
-extension-description-com-viceverse-serein-clearurls = 보내는 URL에서 추적 요소를 자동으로 제거합니다. 모든 플랫폼에서 사용할 수 있습니다.
-extension-description-dev-vencord-copyemoji = 이모지 선택기와 반응에서 <:blobcatcozy:1026533070955872337> 같은 형식 문자열로 이모지를 복사합니다.
-extension-description-dev-vencord-reverseimagesearch = 오른쪽 클릭 메뉴에서 Google Lens, Bing, Yandex, TinEye 또는 SauceNAO로 이미지를 검색합니다.
+extension-description-anonymise-file-names = 첨부 파일에 임의의 이름을 붙입니다. 이름이 emoji- 또는 sticker-로 시작하는 파일은 원래 이름을 유지합니다.
+extension-description-clear-urls = 보내는 URL에서 추적 요소를 자동으로 제거합니다. 모든 플랫폼에서 사용할 수 있습니다.
+extension-description-copy-emoji-markdown = 이모지 선택기와 반응에서 <:blobcatcozy:1026533070955872337> 같은 형식 문자열로 이모지를 복사합니다.
+extension-description-reverse-image-search = 오른쪽 클릭 메뉴에서 Google Lens, Bing, Yandex, TinEye 또는 SauceNAO로 이미지를 검색합니다.
 extensions-ui-card-body-retry-cleanup = 정리 다시 시도
 join-server-audience-skip-this-question = 이 질문 건너뛰기
+
+voice-participant = 참가자
+voice-your-screen = 내 화면
+voice-stop-watching = 시청 중지
+voice-stop-sharing = 공유 중지
+voice-fullscreen = 전체 화면
+voice-fullscreen-hint = 공유 화면을 전체 화면으로 보기
+voice-join-audio-hint = 음성으로 참가합니다. 통화가 보호되면 마이크가 켜집니다.
+voice-join-listen-hint = 듣기 전용으로 참가합니다. 이 채널에서는 말할 수 없습니다.
+voice-stop-sharing-camera = 카메라 공유 중지
+voice-camera-off-offline-preview = 오프라인 미리 보기에서는 카메라가 꺼져 있습니다
+voice-camera-requires-h264 = 카메라를 사용하려면 음성 서버에서 H264를 지원해야 합니다
+voice-camera-unavailable-permissions = 현재 채널 권한으로는 카메라를 사용할 수 없습니다
+voice-share-camera-with-call = 선택한 카메라를 이 통화에 공유
+voice-stop-sharing-screen = 화면 공유 중지
+voice-share-screen-or-window = 화면 또는 창 공유
+voice-screen-share-requires-desktop = 화면을 공유하려면 연결된 통화, 비디오 권한, 지원되는 데스크톱 환경이 필요합니다.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count }개의 친구 요청
+
+notifications-home-message-requests = { $count }개의 메시지 요청

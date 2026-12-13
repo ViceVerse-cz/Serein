@@ -439,13 +439,17 @@ impl MessagingUi {
 			.inner_margin(egui::Margin::symmetric(16, 8))
 			.show(ui, |ui| {
 				let width = ui.available_width();
+				let layout = if design::is_rtl() {
+					egui::Layout::right_to_left(egui::Align::Center)
+				} else {
+					egui::Layout::left_to_right(egui::Align::Center)
+				};
 				ui.allocate_ui_with_layout(
 					egui::vec2(width, 32.0),
-					egui::Layout::left_to_right(egui::Align::Center),
+					layout.with_main_wrap(true),
 					|ui| {
 						ui.spacing_mut().item_spacing.x = 8.0;
-						let rtl = design::is_rtl();
-						let draw_title = |ui: &mut egui::Ui| {
+						ui.allocate_ui_with_layout(egui::vec2(0.0, 30.0), layout, |ui| {
 							icons::inline(ui, Icon::People, 20.0, colors.muted);
 							ui.label(
 								design::semibold(ui, language.text("friends"), 16.0)
@@ -458,57 +462,41 @@ impl MessagingUi {
 								rule.y_range(),
 								egui::Stroke::new(1.0, colors.border),
 							);
-						};
-						let draw_tabs = |this: &mut Self, ui: &mut egui::Ui| {
-							for (tab, title) in [
-								(Tab::Online, language.text("friends-online")),
-								(Tab::All, language.text("friends-all")),
-								(Tab::Pending, language.text("friends-pending")),
-								(Tab::Restricted, language.text("friends-blocked-ignored")),
-								(Tab::Add, language.text("friends-add")),
-							] {
-								let count = (tab == Tab::Pending)
-									.then(|| {
-										state
-											.pending_friends()
-											.filter(|(_, _, incoming)| *incoming)
-											.count()
-									})
-									.filter(|count| {
-										*count > 0
-											&& !crate::interface_tweaks::on(
-												ui.ctx(),
-												extensions::InterfaceTweak::HiddenRequestCounts,
-											)
-									});
-								if header_tab(
-									ui,
-									&title,
-									count,
-									this.friends.tab == tab,
-									tab == Tab::Add,
-								)
-								.clicked()
-									&& this.friends.tab != tab
-								{
-									this.friends.tab = tab;
-									this.friends.query.clear();
-								}
+						});
+						for (tab, title) in [
+							(Tab::Online, language.text("friends-online")),
+							(Tab::All, language.text("friends-all")),
+							(Tab::Pending, language.text("friends-pending")),
+							(Tab::Restricted, language.text("friends-blocked-ignored")),
+							(Tab::Add, language.text("friends-add")),
+						] {
+							let count = (tab == Tab::Pending)
+								.then(|| {
+									state
+										.pending_friends()
+										.filter(|(_, _, incoming)| *incoming)
+										.count()
+								})
+								.filter(|count| {
+									*count > 0
+										&& !crate::interface_tweaks::on(
+											ui.ctx(),
+											extensions::InterfaceTweak::HiddenRequestCounts,
+										)
+								});
+							if header_tab(
+								ui,
+								&title,
+								count,
+								self.friends.tab == tab,
+								tab == Tab::Add,
+							)
+							.clicked()
+								&& self.friends.tab != tab
+							{
+								self.friends.tab = tab;
+								self.friends.query.clear();
 							}
-						};
-						if rtl {
-							// Visual right: title; then tabs toward left.
-							ui.with_layout(
-								egui::Layout::right_to_left(egui::Align::Center),
-								|ui| {
-									ui.spacing_mut().item_spacing.x = 8.0;
-									draw_title(ui);
-									draw_tabs(self, ui);
-								},
-							);
-						} else {
-							draw_title(ui);
-							draw_tabs(self, ui);
 						}
 					},
 				);
@@ -1178,6 +1166,83 @@ mod tests {
 	use super::*;
 	use client_core::{Envelope, Event, user_actions::Event as Relationship};
 	use model::{Id, Patch};
+
+	#[test]
+	fn narrow_friends_header_keeps_all_tabs_clickable() {
+		use crate::i18n::{Language, set_current};
+
+		for language in [Language::English, Language::Arabic] {
+			set_current(language);
+			let ctx = egui::Context::default();
+			// The rail and sidebar occupy the rest of a supported narrow window.
+			let page = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(310.0, 600.0));
+			let mut state = test_support::friends_demo_state();
+			let mut messaging = MessagingUi {
+				language,
+				..Default::default()
+			};
+			let mut frame = |messaging: &mut MessagingUi, events| {
+				let mut output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(page),
+						events,
+						..Default::default()
+					},
+					|ui| messaging.friends_page(ui, &mut state, &mut vec![]),
+				);
+				output.textures_delta.clear();
+				output
+			};
+			for (tab, key) in [
+				(Tab::All, "friends-all"),
+				(Tab::Pending, "friends-pending"),
+				(Tab::Restricted, "friends-blocked-ignored"),
+				(Tab::Add, "friends-add"),
+				(Tab::Online, "friends-online"),
+			] {
+				let title = language.text(key);
+				let output = frame(&mut messaging, vec![]);
+				let (label, clip) = output
+					.shapes
+					.iter()
+					.find_map(|shape| {
+						let egui::Shape::Text(text) = &shape.shape else {
+							return None;
+						};
+						(text.galley.job.text == title).then(|| {
+							(
+								text.galley.rect.translate(text.pos.to_vec2()),
+								shape.clip_rect,
+							)
+						})
+					})
+					.unwrap();
+				assert!(
+					page.intersect(clip).contains_rect(label),
+					"{language:?} {key}: {label:?}"
+				);
+				let pos = label.center();
+				for pressed in [true, false] {
+					frame(
+						&mut messaging,
+						vec![
+							egui::Event::PointerMoved(pos),
+							egui::Event::PointerButton {
+								pos,
+								button: egui::PointerButton::Primary,
+								pressed,
+								modifiers: egui::Modifiers::NONE,
+							},
+						],
+					);
+				}
+				assert!(
+					messaging.friends.tab == tab,
+					"{language:?} {key} did not activate"
+				);
+			}
+		}
+	}
 
 	fn apply(state: &mut State, event: Event) {
 		state.apply(Envelope {

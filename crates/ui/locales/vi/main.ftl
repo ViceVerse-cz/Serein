@@ -5944,9 +5944,32 @@ extensions-ui-card-body-use-theme = Dùng chủ đề
 extensions-ui-card-body-edit-theme = Chỉnh sửa chủ đề
 settings-account-page-managed-in-discord = Được quản lý trong Discord
 settings-account-page-exit-preview = Thoát bản xem trước
-extension-description-com-viceverse-serein-anonymize-file-names = Gán tên ngẫu nhiên cho tệp bạn đính kèm để tên tệp gốc không bao giờ bị gửi đi. Có sẵn trên mọi nền tảng.
-extension-description-com-viceverse-serein-clearurls = Tự động xóa các phần tử theo dõi khỏi URL bạn gửi. Có sẵn trên mọi nền tảng.
-extension-description-dev-vencord-copyemoji = Sao chép emoji dưới dạng chuỗi có định dạng như <:blobcatcozy:1026533070955872337> từ bộ chọn emoji và phản ứng.
-extension-description-dev-vencord-reverseimagesearch = Tìm kiếm bất kỳ hình ảnh nào bằng Google Lens, Bing, Yandex, TinEye hoặc SauceNAO từ menu chuột phải.
+extension-description-anonymise-file-names = Đặt tên ngẫu nhiên cho tệp đính kèm. Tệp có tên bắt đầu bằng emoji- hoặc sticker- giữ nguyên tên ban đầu.
+extension-description-clear-urls = Tự động xóa các phần tử theo dõi khỏi URL bạn gửi. Có sẵn trên mọi nền tảng.
+extension-description-copy-emoji-markdown = Sao chép emoji dưới dạng chuỗi có định dạng như <:blobcatcozy:1026533070955872337> từ bộ chọn emoji và phản ứng.
+extension-description-reverse-image-search = Tìm kiếm bất kỳ hình ảnh nào bằng Google Lens, Bing, Yandex, TinEye hoặc SauceNAO từ menu chuột phải.
 extensions-ui-card-body-retry-cleanup = Thử dọn dẹp lại
 join-server-audience-skip-this-question = Bỏ qua câu hỏi này
+
+voice-participant = Người tham gia
+voice-your-screen = Màn hình của bạn
+voice-stop-watching = Ngừng xem
+voice-stop-sharing = Ngừng chia sẻ
+voice-fullscreen = Toàn màn hình
+voice-fullscreen-hint = Xem màn hình được chia sẻ ở chế độ toàn màn hình
+voice-join-audio-hint = Tham gia thoại. Micrô sẽ bật sau khi cuộc gọi được bảo mật.
+voice-join-listen-hint = Tham gia để nghe. Bạn không thể nói trong kênh này.
+voice-stop-sharing-camera = Ngừng chia sẻ camera
+voice-camera-off-offline-preview = Camera đã tắt trong bản xem trước ngoại tuyến
+voice-camera-requires-h264 = Camera yêu cầu máy chủ thoại hỗ trợ H264
+voice-camera-unavailable-permissions = Quyền hiện tại của kênh không cho phép dùng camera
+voice-share-camera-with-call = Chia sẻ camera đã chọn trong cuộc gọi này
+voice-stop-sharing-screen = Ngừng chia sẻ màn hình
+voice-share-screen-or-window = Chia sẻ màn hình hoặc cửa sổ
+voice-screen-share-requires-desktop = Để chia sẻ màn hình, bạn cần kết nối với cuộc gọi, có quyền dùng video và dùng hệ thống máy tính được hỗ trợ.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count } lời mời kết bạn
+
+notifications-home-message-requests = { $count } yêu cầu nhắn tin

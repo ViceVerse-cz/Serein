@@ -5891,9 +5891,38 @@ extensions-ui-card-body-use-theme = Usar tema
 extensions-ui-card-body-edit-theme = Editar tema
 settings-account-page-managed-in-discord = Gerenciado no Discord
 settings-account-page-exit-preview = Sair da prévia
-extension-description-com-viceverse-serein-anonymize-file-names = Dá aos arquivos que você anexa um nome aleatório para que o nome original nunca seja enviado. Disponível em todas as plataformas.
-extension-description-com-viceverse-serein-clearurls = Remove automaticamente elementos de rastreamento das URLs que você envia. Disponível em todas as plataformas.
-extension-description-dev-vencord-copyemoji = Copie emojis como strings formatadas como <:blobcatcozy:1026533070955872337> no seletor de emojis e nas reações.
-extension-description-dev-vencord-reverseimagesearch = Pesquise qualquer imagem com Google Lens, Bing, Yandex, TinEye ou SauceNAO pelo menu de contexto.
+extension-description-anonymise-file-names = Dá nomes aleatórios aos anexos. Arquivos cujos nomes começam com emoji- ou sticker- mantêm seus nomes originais.
+extension-description-clear-urls = Remove automaticamente elementos de rastreamento das URLs que você envia. Disponível em todas as plataformas.
+extension-description-copy-emoji-markdown = Copie emojis como strings formatadas como <:blobcatcozy:1026533070955872337> no seletor de emojis e nas reações.
+extension-description-reverse-image-search = Pesquise qualquer imagem com Google Lens, Bing, Yandex, TinEye ou SauceNAO pelo menu de contexto.
 extensions-ui-card-body-retry-cleanup = Tentar limpeza novamente
 join-server-audience-skip-this-question = Pular esta pergunta
+
+voice-participant = Participante
+voice-your-screen = Sua tela
+voice-stop-watching = Parar de assistir
+voice-stop-sharing = Parar de compartilhar
+voice-fullscreen = Tela cheia
+voice-fullscreen-hint = Ver este compartilhamento em tela cheia
+voice-join-audio-hint = Entre no áudio. Seu microfone será ativado quando a chamada estiver protegida.
+voice-join-listen-hint = Entre para ouvir. Não é possível falar neste canal.
+voice-stop-sharing-camera = Parar de compartilhar sua câmera
+voice-camera-off-offline-preview = A câmera está desligada na prévia offline
+voice-camera-requires-h264 = A câmera precisa de suporte a H264 no servidor de voz
+voice-camera-unavailable-permissions = A câmera não está disponível com as permissões atuais do canal
+voice-share-camera-with-call = Compartilhe a câmera selecionada nesta chamada
+voice-stop-sharing-screen = Parar de compartilhar sua tela
+voice-share-screen-or-window = Compartilhar uma tela ou janela
+voice-screen-share-requires-desktop = Para compartilhar a tela, é preciso estar em uma chamada conectada, ter permissão de vídeo e usar um sistema de desktop compatível.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count ->
+    [one] { $count } pedido de amizade
+   *[other] { $count } pedidos de amizade
+    }
+
+notifications-home-message-requests = { $count ->
+    [one] { $count } solicitação de mensagem
+   *[other] { $count } solicitações de mensagem
+    }

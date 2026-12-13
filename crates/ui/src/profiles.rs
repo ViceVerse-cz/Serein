@@ -476,15 +476,20 @@ pub(crate) fn activity_card(
 								.monospace()
 								.size(12.0)
 								.color(muted);
-							ui.with_layout(crate::design::end_layout(egui::Align::Center), |ui| {
-								ui.label(total);
-								ui.add(
-									egui::ProgressBar::new(elapsed as f32 / (end - start) as f32)
+							ui.with_layout(
+								egui::Layout::right_to_left(egui::Align::Center),
+								|ui| {
+									ui.label(total);
+									ui.add(
+										egui::ProgressBar::new(
+											elapsed as f32 / (end - start) as f32,
+										)
 										.desired_width(ui.available_width())
 										.desired_height(4.0)
 										.fill(muted),
-								);
-							});
+									);
+								},
+							);
 						});
 					} else if let Some(elapsed) =
 						activity_timer(activity.started_at, activity.ends_at, now)

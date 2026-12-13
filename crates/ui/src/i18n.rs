@@ -482,6 +482,114 @@ mod tests {
 	use super::*;
 
 	#[test]
+	fn voice_control_labels_resolve_in_every_catalog() {
+		for language in Language::ALL {
+			let bundle = language.resolved().load();
+			for key in [
+				"voice-participant",
+				"voice-your-screen",
+				"voice-stop-watching",
+				"voice-stop-sharing",
+				"voice-fullscreen",
+				"voice-fullscreen-hint",
+				"voice-join-audio-hint",
+				"voice-join-listen-hint",
+				"voice-stop-sharing-camera",
+				"voice-camera-off-offline-preview",
+				"voice-camera-requires-h264",
+				"voice-camera-unavailable-permissions",
+				"voice-share-camera-with-call",
+				"voice-stop-sharing-screen",
+				"voice-share-screen-or-window",
+				"voice-screen-share-requires-desktop",
+				"voice-share-your-screen",
+				"voice-live",
+			] {
+				assert!(
+					Language::lookup_in_bundle(&bundle.bundle, key, None).is_some(),
+					"{language:?} {key}"
+				);
+			}
+		}
+	}
+
+	#[test]
+	fn arabic_layout_preserves_empty_rows_with_their_line_height() {
+		let ctx = egui::Context::default();
+		let mut heights = Vec::new();
+		let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+			let job = |text| {
+				egui::text::LayoutJob::single_section(
+					text,
+					egui::TextFormat {
+						line_height: Some(24.0),
+						..Default::default()
+					},
+				)
+			};
+			// Blank rows at the start, between paragraphs and after the final newline.
+			for text in ["\nA\n\nB\n", "\nأ\n\nب\n"] {
+				let galley = ui
+					.ctx()
+					.fonts_mut(|fonts| fonts.layout_job(job(text.to_owned())));
+				assert_eq!(galley.rows.len(), 5);
+				heights.push([0, 2, 4].map(|index| {
+					let row = &galley.rows[index];
+					assert!(row.glyphs.is_empty());
+					row.size.y
+				}));
+			}
+		});
+		output.textures_delta.clear();
+		assert!(heights[0].iter().all(|height| *height > 0.0));
+		assert_eq!(heights[0], heights[1]);
+	}
+
+	#[test]
+	fn mixed_direction_labels_and_ordinary_editors_use_their_own_ordering() {
+		let ctx = egui::Context::default();
+		let mut draft = "a אב b".to_owned();
+		let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+			let editor = egui::TextEdit::singleline(&mut draft).show(ui);
+			let characters = |galley: &egui::Galley| {
+				galley.rows[0]
+					.glyphs
+					.iter()
+					.map(|glyph| glyph.chr)
+					.collect::<String>()
+			};
+			assert_eq!(characters(&editor.galley), draft);
+			let mixed = ui.painter().layout_no_wrap(
+				"Привет مرحبا".to_owned(),
+				egui::FontId::default(),
+				egui::Color32::WHITE,
+			);
+			assert!(
+				characters(&mixed).starts_with("Привет "),
+				"{:?}",
+				characters(&mixed)
+			);
+		});
+		output.textures_delta.clear();
+	}
+
+	#[test]
+	fn arabic_unread_messages_format_with_only_the_callers_arguments() {
+		for key in [
+			"timeline-unread-banner-new-since",
+			"timeline-unread-banner-new-since-more",
+		] {
+			let bundle = Language::Arabic.load();
+			for count in [1u32, 2, 5, 11] {
+				let mut args = FluentArgs::new();
+				args.set("count", count);
+				args.set("time", "12:00");
+				assert!(Language::lookup_in_bundle(&bundle.bundle, key, Some(&args)).is_some());
+			}
+		}
+	}
+
+	#[test]
 	fn negotiates_supported_languages_and_falls_back_to_english() {
 		assert_eq!(language_from_tag("cs-CZ"), Language::Czech);
 		assert_eq!(language_from_tag("cs_CZ"), Language::Czech);

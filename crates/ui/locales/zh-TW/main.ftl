@@ -5900,9 +5900,32 @@ extensions-ui-card-body-use-theme = 使用主題
 extensions-ui-card-body-edit-theme = 編輯主題
 settings-account-page-managed-in-discord = 在 Discord 中管理
 settings-account-page-exit-preview = 結束預覽
-extension-description-com-viceverse-serein-anonymize-file-names = 為你附加的檔案指定隨機名稱，這樣原始檔名就不會被傳送。適用於所有平台。
-extension-description-com-viceverse-serein-clearurls = 自動移除你傳送的 URL 中的追蹤元素。適用於所有平台。
-extension-description-dev-vencord-copyemoji = 從表情選擇器和反應中將表情複製為類似 <:blobcatcozy:1026533070955872337> 的格式化字串。
-extension-description-dev-vencord-reverseimagesearch = 透過右鍵選單使用 Google Lens、Bing、Yandex、TinEye 或 SauceNAO 搜尋任何圖片。
+extension-description-anonymise-file-names = 為附件指定隨機名稱。名稱以 emoji- 或 sticker- 開頭的檔案會保留原名。
+extension-description-clear-urls = 自動移除你傳送的 URL 中的追蹤元素。適用於所有平台。
+extension-description-copy-emoji-markdown = 從表情選擇器和反應中將表情複製為類似 <:blobcatcozy:1026533070955872337> 的格式化字串。
+extension-description-reverse-image-search = 透過右鍵選單使用 Google Lens、Bing、Yandex、TinEye 或 SauceNAO 搜尋任何圖片。
 extensions-ui-card-body-retry-cleanup = 重試清理
 join-server-audience-skip-this-question = 略過此問題
+
+voice-participant = 參與者
+voice-your-screen = 你的螢幕
+voice-stop-watching = 停止觀看
+voice-stop-sharing = 停止分享
+voice-fullscreen = 全螢幕
+voice-fullscreen-hint = 以全螢幕檢視這項螢幕分享
+voice-join-audio-hint = 加入語音。通話建立安全連線後將啟用麥克風。
+voice-join-listen-hint = 加入並收聽。此頻道無法發言。
+voice-stop-sharing-camera = 停止分享攝影機
+voice-camera-off-offline-preview = 離線預覽中攝影機已關閉
+voice-camera-requires-h264 = 攝影機需要語音伺服器支援 H264
+voice-camera-unavailable-permissions = 目前的頻道權限不允許使用攝影機
+voice-share-camera-with-call = 在這通通話中分享選取的攝影機
+voice-stop-sharing-screen = 停止分享螢幕
+voice-share-screen-or-window = 分享螢幕或視窗
+voice-screen-share-requires-desktop = 螢幕分享需要已連線的通話、視訊權限及受支援的桌面環境。
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count }則好友邀請
+
+notifications-home-message-requests = { $count }則訊息請求

@@ -458,7 +458,7 @@ pub fn paint(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32) {
 		egui::pos2(col / COLUMNS as f32, row / rows),
 		egui::pos2((col + 1.0) / COLUMNS as f32, (row + 1.0) / rows),
 	);
-	if icon == Icon::Forward {
+	if icon == Icon::Forward || (icon == Icon::Send && design::is_rtl()) {
 		std::mem::swap(&mut uv.min.x, &mut uv.max.x);
 	}
 	painter.image(texture.id(), rect, uv, color);
@@ -539,14 +539,7 @@ fn button_with_tooltip(
 	} else {
 		colors.muted
 	};
-	let mut icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(button_glyph_size(size)));
-	if icon == Icon::Send && crate::design::is_rtl() {
-		let center = icon_rect.center();
-		icon_rect = Rect::from_min_max(
-			egui::pos2(2.0 * center.x - icon_rect.max.x, icon_rect.min.y),
-			egui::pos2(2.0 * center.x - icon_rect.min.x, icon_rect.max.y),
-		);
-	}
+	let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(button_glyph_size(size)));
 	paint(ui.painter(), icon, icon_rect, color);
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 	if immediate {
@@ -569,14 +562,7 @@ pub fn toggle(ui: &mut egui::Ui, icon: Icon, size: f32, active: bool, label: &st
 	} else {
 		colors.muted
 	};
-	let mut icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(button_glyph_size(size)));
-	if icon == Icon::Send && crate::design::is_rtl() {
-		let center = icon_rect.center();
-		icon_rect = Rect::from_min_max(
-			egui::pos2(2.0 * center.x - icon_rect.max.x, icon_rect.min.y),
-			egui::pos2(2.0 * center.x - icon_rect.min.x, icon_rect.max.y),
-		);
-	}
+	let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(button_glyph_size(size)));
 	paint(ui.painter(), icon, icon_rect, color);
 	response.widget_info(|| {
 		egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), active, &label)
@@ -589,4 +575,50 @@ pub fn inline(ui: &mut egui::Ui, icon: Icon, size: f32, color: Color32) -> Rect 
 	let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
 	paint(ui.painter(), icon, rect, color);
 	rect
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::i18n::{Language, set_current};
+
+	#[test]
+	fn send_controls_mirror_the_atlas_uvs_in_arabic() {
+		for language in [Language::English, Language::Arabic] {
+			set_current(language);
+			for toggle_button in [false, true] {
+				let ctx = egui::Context::default();
+				let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+					if toggle_button {
+						toggle(ui, Icon::Send, 30.0, true, "Send");
+					} else {
+						button(ui, Icon::Send, 30.0, "Send");
+					}
+				});
+				output.textures_delta.clear();
+				let meshes = ctx.tessellate(output.shapes, output.pixels_per_point);
+				let mesh = meshes
+					.iter()
+					.find_map(|primitive| {
+						let egui::epaint::Primitive::Mesh(mesh) = &primitive.primitive else {
+							return None;
+						};
+						(mesh.texture_id != egui::TextureId::default()).then_some(mesh)
+					})
+					.expect("send atlas mesh");
+				let left = mesh
+					.vertices
+					.iter()
+					.min_by(|a, b| a.pos.x.total_cmp(&b.pos.x))
+					.unwrap();
+				let right = mesh
+					.vertices
+					.iter()
+					.max_by(|a, b| a.pos.x.total_cmp(&b.pos.x))
+					.unwrap();
+				assert!(left.pos.x < right.pos.x);
+				assert_eq!(left.uv.x > right.uv.x, language.is_rtl());
+			}
+		}
+	}
 }

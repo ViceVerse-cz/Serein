@@ -899,6 +899,10 @@ const BUILD_BADGE_ROOM: f32 = 250.0;
 /// Conservative width of the offline-preview pill in the title bar.
 const OFFLINE_BADGE_ROOM: f32 = 120.0;
 
+fn composer_editor_height(ctx: &egui::Context) -> f32 {
+	(ctx.viewport_rect().height() * 0.35).clamp(120.0, 320.0)
+}
+
 impl MessagingUi {
 	pub fn interaction_modal_id(&self) -> Option<Id> {
 		self.interaction_components.modal_id()
@@ -1921,28 +1925,16 @@ impl MessagingUi {
 					)
 				};
 				let (left_end, right_start) = if rtl {
-					let controls_w = if show_controls && design::WINDOW_CONTROLS_WIDTH > 0.0 {
-						design::WINDOW_CONTROLS_WIDTH + 12.0
-					} else {
-						0.0
-					};
-					// Keep macOS traffic lights at physical left; nav moves to right in RTL.
+					// Windows caption controls stay on the right, clear of the resize target.
 					let left_start = ui
 						.scope_builder(
 							egui::UiBuilder::new()
 								.max_rect(nav_rect(
-									rect.left() + traffic_left + controls_inset,
-									rect.left()
-										+ traffic_left
-										+ controls_inset
-										+ controls_w
-										+ 320.0,
+									rect.left() + traffic_left + 8.0,
+									rect.left() + traffic_left + 320.0,
 								))
 								.layout(egui::Layout::left_to_right(egui::Align::Center)),
 							|ui| {
-								if show_controls && design::WINDOW_CONTROLS_WIDTH > 0.0 {
-									design::window_controls(ui);
-								}
 								ui.spacing_mut().item_spacing.x = 10.0;
 								if ui.available_width() >= badge_room
 									&& let Some((icon, galley)) = &update_badge
@@ -2036,9 +2028,15 @@ impl MessagingUi {
 					let right_end = ui
 						.scope_builder(
 							egui::UiBuilder::new()
-								.max_rect(nav_rect(left_start + 10.0, rect.right() - 8.0))
+								.max_rect(nav_rect(
+									left_start + 10.0,
+									rect.right() - controls_inset,
+								))
 								.layout(egui::Layout::right_to_left(egui::Align::Center)),
 							|ui| {
+								if show_controls {
+									design::window_controls(ui);
+								}
 								ui.spacing_mut().item_spacing.x = 4.0;
 								if ui
 									.add_enabled_ui(
@@ -5391,10 +5389,7 @@ impl MessagingUi {
 									}
 									let mut output = egui::ScrollArea::vertical()
 										.id_salt((composer_id, channel, editing_key))
-										.max_height(
-											(ui.ctx().viewport_rect().height() * 0.35)
-												.clamp(120.0, 320.0),
-										)
+										.max_height(composer_editor_height(ui.ctx()))
 										.auto_shrink([false, true])
 										.show(ui, |ui| {
 											let mut layouter = |ui: &egui::Ui, buffer: &dyn egui::TextBuffer, width: f32| {
@@ -5670,8 +5665,8 @@ impl MessagingUi {
 						}
 						// Stack once three buttons fit beside the draft; unstack only at one line,
 						// so the width gained by stacking cannot flip the layout back and forth.
-						// The text edit reports its full content height; the scroll area shows at most half the viewport.
-						let height = edit.rect.height().min(ctx.viewport_rect().height() * 0.5);
+						// Cap the action columns at the editor's visible scroll height.
+						let height = edit.rect.height().min(composer_editor_height(ctx));
 						let stacked = if height >= 3.0 * 28.0 + 8.0 {
 							true
 						} else if height <= ui.spacing().interact_size.y + 1.0 {

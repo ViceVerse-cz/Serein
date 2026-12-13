@@ -5891,9 +5891,38 @@ extensions-ui-card-body-use-theme = Design verwenden
 extensions-ui-card-body-edit-theme = Design bearbeiten
 settings-account-page-managed-in-discord = In Discord verwaltet
 settings-account-page-exit-preview = Vorschau beenden
-extension-description-com-viceverse-serein-anonymize-file-names = Gibt angehängten Dateien einen zufälligen Namen, sodass der ursprüngliche Dateiname nie gesendet wird. Auf allen Plattformen verfügbar.
-extension-description-com-viceverse-serein-clearurls = Entfernt automatisch Tracking-Elemente aus URLs, die du sendest. Auf allen Plattformen verfügbar.
-extension-description-dev-vencord-copyemoji = Kopiere Emojis als formatierte Strings wie <:blobcatcozy:1026533070955872337> aus der Emoji-Auswahl und Reaktionen.
-extension-description-dev-vencord-reverseimagesearch = Suche jedes Bild mit Google Lens, Bing, Yandex, TinEye oder SauceNAO über das Kontextmenü.
+extension-description-anonymise-file-names = Anhänge erhalten zufällige Dateinamen. Dateien mit emoji- oder sticker- am Namensanfang behalten ihren ursprünglichen Namen.
+extension-description-clear-urls = Entfernt automatisch Tracking-Elemente aus URLs, die du sendest. Auf allen Plattformen verfügbar.
+extension-description-copy-emoji-markdown = Kopiere Emojis als formatierte Strings wie <:blobcatcozy:1026533070955872337> aus der Emoji-Auswahl und Reaktionen.
+extension-description-reverse-image-search = Suche jedes Bild mit Google Lens, Bing, Yandex, TinEye oder SauceNAO über das Kontextmenü.
 extensions-ui-card-body-retry-cleanup = Bereinigung erneut versuchen
 join-server-audience-skip-this-question = Diese Frage überspringen
+
+voice-participant = Teilnehmer
+voice-your-screen = Dein Bildschirm
+voice-stop-watching = Nicht mehr zuschauen
+voice-stop-sharing = Freigabe beenden
+voice-fullscreen = Vollbild
+voice-fullscreen-hint = Diese Bildschirmfreigabe im Vollbild anzeigen
+voice-join-audio-hint = Tritt dem Sprachchat bei. Dein Mikrofon wird aktiviert, sobald der Anruf gesichert ist.
+voice-join-listen-hint = Tritt zum Zuhören bei. In diesem Kanal kannst du nicht sprechen.
+voice-stop-sharing-camera = Kamerafreigabe beenden
+voice-camera-off-offline-preview = In der Offline-Vorschau ist die Kamera ausgeschaltet
+voice-camera-requires-h264 = Die Kamera benötigt H264-Unterstützung durch den Sprachserver
+voice-camera-unavailable-permissions = Mit den aktuellen Kanalberechtigungen ist die Kamera nicht verfügbar
+voice-share-camera-with-call = Ausgewählte Kamera in diesem Anruf freigeben
+voice-stop-sharing-screen = Bildschirmfreigabe beenden
+voice-share-screen-or-window = Einen Bildschirm oder ein Fenster freigeben
+voice-screen-share-requires-desktop = Zur Bildschirmfreigabe brauchst du einen verbundenen Anruf, eine Videoberechtigung und ein unterstütztes Desktop-System.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count ->
+    [one] { $count } Freundschaftsanfrage
+   *[other] { $count } Freundschaftsanfragen
+    }
+
+notifications-home-message-requests = { $count ->
+    [one] { $count } Nachrichtenanfrage
+   *[other] { $count } Nachrichtenanfragen
+    }

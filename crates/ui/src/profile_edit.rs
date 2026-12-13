@@ -447,12 +447,9 @@ impl Editor {
 			let preview_link = &mut self.preview_link;
 			ui.horizontal_top(|ui| {
 				ui.spacing_mut().item_spacing.x = COLUMN_GAP;
-				let rtl = crate::design::is_rtl();
-				let draw_preview_first = rtl;
-				let mut drew_form = false;
-				let mut drew_preview = false;
-				for _ in 0..2 {
-					if draw_preview_first != drew_preview && !drew_preview {
+				let rtl = design::is_rtl();
+				for show_preview in [rtl, !rtl] {
+					if show_preview {
 						ui.vertical(|ui| {
 							ui.set_width(PREVIEW_WIDTH);
 							let picture = select_preview_picture(
@@ -475,18 +472,16 @@ impl Editor {
 								action = Some(picked);
 							}
 						});
-						drew_preview = true;
-					} else if !drew_form {
+					} else {
 						ui.allocate_ui_with_layout(
 							egui::vec2(form_width, 0.0),
 							egui::Layout::top_down(egui::Align::Min),
 							|ui| {
 								ui.add_enabled_ui(editable, |ui| {
-									action = form(ui, draft, profile, choosing);
+									action = form(ui, draft, profile, choosing).or(action);
 								});
 							},
 						);
-						drew_form = true;
 					}
 				}
 			});
@@ -783,12 +778,9 @@ impl Editor {
 			let preview_link = &mut self.preview_link;
 			ui.horizontal_top(|ui| {
 				ui.spacing_mut().item_spacing.x = COLUMN_GAP;
-				let rtl = crate::design::is_rtl();
-				let draw_preview_first = rtl;
-				let mut drew_form = false;
-				let mut drew_preview = false;
-				for _ in 0..2 {
-					if draw_preview_first != drew_preview && !drew_preview {
+				let rtl = design::is_rtl();
+				for show_preview in [rtl, !rtl] {
+					if show_preview {
 						ui.vertical(|ui| {
 							ui.set_width(PREVIEW_WIDTH);
 							let picture = select_preview_picture(
@@ -812,8 +804,7 @@ impl Editor {
 								action = Some(picked);
 							}
 						});
-						drew_preview = true;
-					} else if !drew_form {
+					} else {
 						ui.allocate_ui_with_layout(
 							egui::vec2(form_width, 0.0),
 							egui::Layout::top_down(egui::Align::Min),
@@ -826,11 +817,11 @@ impl Editor {
 										choosing,
 										can_nick,
 										show_nitro_hint,
-									);
+									)
+									.or(action);
 								});
 							},
 						);
-						drew_form = true;
 					}
 				}
 			});
@@ -1759,6 +1750,16 @@ fn preview(
 #[cfg(test)]
 mod tests {
 	use super::*;
+	fn assert_preview_after_form(labels: &[(String, egui::Rect)], form_key: &str) {
+		let title = crate::i18n::translate("profile-edit-preview-preview").to_uppercase();
+		let mut previews = labels.iter().filter(|(text, _)| *text == title);
+		let (_, preview) = previews.next().expect("wide profile preview");
+		assert!(previews.next().is_none());
+		let form_label = crate::i18n::translate(form_key).to_uppercase();
+		let (_, form) = labels.iter().find(|(text, _)| *text == form_label).unwrap();
+		assert!(form.right() < preview.left());
+	}
+
 	#[test]
 	fn draft_only_sends_changed_fields_and_can_clear_values() {
 		let user = model::User {
@@ -1866,7 +1867,10 @@ mod tests {
 						))),
 					},
 				});
-				frame(&ctx, &mut editor, &mut state, &mut avatars, width, vec![]);
+				let (_, labels) = frame(&ctx, &mut editor, &mut state, &mut avatars, width, vec![]);
+				if columns(width).is_some() {
+					assert_preview_after_form(&labels, "profile-edit-form-display-name");
+				}
 				ctx.memory_mut(|memory| {
 					memory.request_focus(egui::Id::unique("profile-display-name"))
 				});
@@ -2048,7 +2052,8 @@ mod tests {
 				))),
 			},
 		});
-		frame(&ctx, &mut editor, &mut state, &mut avatars, vec![]);
+		let (_, labels) = frame(&ctx, &mut editor, &mut state, &mut avatars, vec![]);
+		assert_preview_after_form(&labels, "profile-edit-server-nickname");
 		ctx.memory_mut(|memory| {
 			memory.request_focus(egui::Id::unique(SERVER_FIELD_IDS[0]));
 		});

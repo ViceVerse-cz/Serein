@@ -580,6 +580,7 @@ impl<'t> TextEdit<'t> {
             layout_job.halign = align.x();
             // We want to keep the trailing whitespace, since hiding it feels really weird when typing
             layout_job.keep_trailing_whitespace = true;
+            layout_job.logical_text_order = true;
 
             for section in &mut layout_job.sections {
                 section.format.line_height = Some(line_height);

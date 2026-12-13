@@ -499,19 +499,25 @@ pub(crate) fn compact_header(
 		.layout_no_wrap(" ".into(), font, egui::Color32::TRANSPARENT);
 	let offset = body.rows[0].glyphs[0].pos.y - header.rows[0].glyphs[0].pos.y;
 	let at = ui.next_widget_position();
+	let rtl = ui.layout().main_dir() == egui::Direction::RightToLeft;
+	let left = |width: f32| if rtl { at.x - width } else { at.x };
 	let mut header_ui = ui.new_child(
 		egui::UiBuilder::new()
 			.max_rect(egui::Rect::from_min_size(
-				at + egui::vec2(0.0, offset),
+				egui::pos2(left(width), at.y + offset),
 				egui::vec2(width, body.size().y),
 			))
-			.layout(crate::design::start_layout(egui::Align::Min)),
+			.layout(if rtl {
+				egui::Layout::right_to_left(egui::Align::Min)
+			} else {
+				egui::Layout::left_to_right(egui::Align::Min)
+			}),
 	);
 	add(&mut header_ui);
 	let used = header_ui.min_rect();
 	// Negative font offsets must not move the next column's origin above this row.
 	ui.advance_cursor_after_rect(egui::Rect::from_min_size(
-		at,
+		egui::pos2(left(used.width()), at.y),
 		egui::vec2(
 			used.width(),
 			body.size().y.max(used.height()).max(used.bottom() - at.y),
@@ -710,7 +716,7 @@ fn thread_preview_text(
 	String::new()
 }
 /// The rule that ties a starter's avatar to the thread card under its message, as Discord draws
-/// it: down the gutter, around a rounded corner, into the card's left edge.
+/// it: down the gutter, around a rounded corner, into the card's near edge.
 fn thread_connector(
 	ui: &egui::Ui,
 	avatar: egui::Rect,
@@ -720,7 +726,13 @@ fn thread_connector(
 	let x = avatar.center().x;
 	let top = avatar.bottom() + 4.0;
 	let y = card.center().y;
-	if y <= top + 6.0 || card.left() <= x + 6.0 {
+	let rtl = crate::design::is_rtl();
+	let (edge, direction) = if rtl {
+		(card.right(), -1.0)
+	} else {
+		(card.left(), 1.0)
+	};
+	if y <= top + 6.0 || (edge - x) * direction <= 6.0 {
 		return;
 	}
 	let stroke = egui::Stroke::new(2.0, colors.muted.gamma_multiply(0.5));
@@ -731,14 +743,17 @@ fn thread_connector(
 			[
 				egui::pos2(x, y - 6.0),
 				egui::pos2(x, y),
-				egui::pos2(x + 6.0, y),
+				egui::pos2(x + 6.0 * direction, y),
 			],
 			false,
 			egui::Color32::TRANSPARENT,
 			stroke,
 		));
 	ui.painter().line_segment(
-		[egui::pos2(x + 6.0, y), egui::pos2(card.left() - 1.0, y)],
+		[
+			egui::pos2(x + 6.0 * direction, y),
+			egui::pos2(edge - direction, y),
+		],
 		stroke,
 	);
 }
@@ -6547,6 +6562,36 @@ mod tests {
 			egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| painted_labels(s, out)),
 			_ => {}
 		}
+	}
+
+	#[test]
+	fn compact_headers_reserve_space_toward_the_inside_of_either_row() {
+		let ctx = egui::Context::default();
+		let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+			for rtl in [false, true] {
+				let layout = if rtl {
+					egui::Layout::right_to_left(egui::Align::Min)
+				} else {
+					egui::Layout::left_to_right(egui::Align::Min)
+				};
+				ui.allocate_ui_with_layout(egui::vec2(300.0, 0.0), layout, |ui| {
+					let bounds = ui.max_rect();
+					let mut header = egui::Rect::NOTHING;
+					compact_header(ui, 120.0, egui::FontId::default(), |ui| {
+						header = ui.label("12:00").rect;
+					});
+					let next = ui.label("Body").rect;
+					assert!(bounds.x_range().contains(header.left()));
+					assert!(bounds.x_range().contains(header.right()));
+					if rtl {
+						assert!(next.right() <= header.left());
+					} else {
+						assert!(next.left() >= header.right());
+					}
+				});
+			}
+		});
+		output.textures_delta.clear();
 	}
 
 	#[test]

@@ -2743,12 +2743,7 @@ impl ExtensionUi {
 				"extension-description-{}",
 				entry.manifest.id.replace('.', "-")
 			);
-			let translated = crate::i18n::translate(&key);
-			if translated == key {
-				entry.description.clone()
-			} else {
-				translated
-			}
+			crate::i18n::try_translate_args(&key, &[]).unwrap_or_else(|| entry.description.clone())
 		};
 		let mut job = egui::text::LayoutJob::simple(
 			description,

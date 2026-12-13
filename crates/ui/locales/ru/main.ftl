@@ -5933,9 +5933,40 @@ extensions-ui-card-body-use-theme = Использовать тему
 extensions-ui-card-body-edit-theme = Изменить тему
 settings-account-page-managed-in-discord = Управляется в Discord
 settings-account-page-exit-preview = Выйти из предпросмотра
-extension-description-com-viceverse-serein-anonymize-file-names = Присваивает прикрепляемым файлам случайное имя, чтобы исходное имя файла никогда не отправлялось. Доступно на всех платформах.
-extension-description-com-viceverse-serein-clearurls = Автоматически удаляет элементы отслеживания из отправляемых вами URL. Доступно на всех платформах.
-extension-description-dev-vencord-copyemoji = Копируйте эмодзи как форматированные строки вроде <:blobcatcozy:1026533070955872337> из выбора эмодзи и реакций.
-extension-description-dev-vencord-reverseimagesearch = Ищите любое изображение через Google Lens, Bing, Yandex, TinEye или SauceNAO из контекстного меню.
+extension-description-anonymise-file-names = Присваивает вложениям случайные имена. Файлы с именами, начинающимися на emoji- или sticker-, сохраняют исходные имена.
+extension-description-clear-urls = Автоматически удаляет элементы отслеживания из отправляемых вами URL. Доступно на всех платформах.
+extension-description-copy-emoji-markdown = Копируйте эмодзи как форматированные строки вроде <:blobcatcozy:1026533070955872337> из выбора эмодзи и реакций.
+extension-description-reverse-image-search = Ищите любое изображение через Google Lens, Bing, Yandex, TinEye или SauceNAO из контекстного меню.
 extensions-ui-card-body-retry-cleanup = Повторить очистку
 join-server-audience-skip-this-question = Пропустить этот вопрос
+
+voice-participant = Участник
+voice-your-screen = Ваш экран
+voice-stop-watching = Прекратить просмотр
+voice-stop-sharing = Прекратить трансляцию
+voice-fullscreen = Полноэкранный режим
+voice-fullscreen-hint = Развернуть демонстрацию экрана на весь экран
+voice-join-audio-hint = Подключиться к голосовому чату. Микрофон включится после установки защищённого соединения.
+voice-join-listen-hint = Подключиться для прослушивания. В этом канале нельзя говорить.
+voice-stop-sharing-camera = Прекратить трансляцию с камеры
+voice-camera-off-offline-preview = В автономном просмотре камера выключена
+voice-camera-requires-h264 = Для работы камеры голосовой сервер должен поддерживать H264
+voice-camera-unavailable-permissions = С текущими правами канала камера недоступна
+voice-share-camera-with-call = Включить выбранную камеру в этом звонке
+voice-stop-sharing-screen = Прекратить демонстрацию экрана
+voice-share-screen-or-window = Показать экран или окно
+voice-screen-share-requires-desktop = Для демонстрации экрана нужны активный звонок, разрешение на видео и поддерживаемая настольная система.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count ->
+    [one] { $count } запрос в друзья
+    [few] { $count } запроса в друзья
+   *[other] { $count } запросов в друзья
+    }
+
+notifications-home-message-requests = { $count ->
+    [one] { $count } запрос на переписку
+    [few] { $count } запроса на переписку
+   *[other] { $count } запросов на переписку
+    }

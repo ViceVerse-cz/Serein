@@ -449,12 +449,12 @@ fn result_row(
 	);
 	let clipped = painter.with_clip_rect(clip);
 	let name_x = if rtl {
-		text_right - name.size().x.min(text_width)
+		text_right - name.size().x
 	} else {
 		text_left
 	};
 	let scope_x = if rtl {
-		text_right - scope.size().x.min(text_width)
+		text_right - scope.size().x
 	} else {
 		text_left
 	};
@@ -607,7 +607,12 @@ impl Switcher {
 									"switcher-show-where-would-you-like-to-go",
 								))
 								.char_limit(QUERY_CHARS)
-								.desired_width(ui.available_width().max(60.0)),
+								// The RTL icon is allocated after the input.
+								.desired_width(if rtl {
+									(ui.available_width() - 26.0).max(24.0)
+								} else {
+									ui.available_width().max(60.0)
+								}),
 						);
 						if rtl {
 							icon(ui);
@@ -746,37 +751,41 @@ impl Switcher {
 				});
 			ui.add_space(6.0);
 			ui.spacing_mut().item_spacing.y = 8.0;
-			// Footer: key hints on the left, close on the right.
-			ui.horizontal(|ui| {
-				ui.spacing_mut().item_spacing.x = 4.0;
-				if !narrow {
-					for (keys, action) in [
-						("↑↓", "switcher-footer-choose"),
-						("↵", "switcher-footer-open"),
-						("Esc", "switcher-show-close"),
-					] {
-						key_hint(ui, keys, colors);
-						ui.label(
-							egui::RichText::new(crate::i18n::translate(action))
-								.size(12.0)
-								.color(colors.muted),
-						);
-						ui.add_space(6.0);
-					}
-				}
-				ui.with_layout(design::end_layout(egui::Align::Center), |ui| {
-					ui.add_enabled_ui(!blocked, |ui| {
-						if design::secondary_button(
-							ui,
-							&crate::i18n::translate("switcher-show-close"),
-						)
-						.clicked()
-						{
-							cancel = true;
+			// Keep Close at the trailing edge in either direction.
+			ui.allocate_ui_with_layout(
+				egui::vec2(ui.available_width(), 0.0),
+				design::start_layout(egui::Align::Center),
+				|ui| {
+					ui.spacing_mut().item_spacing.x = 4.0;
+					if !narrow {
+						for (keys, action) in [
+							("↑↓", "switcher-footer-choose"),
+							("↵", "switcher-footer-open"),
+							("Esc", "switcher-show-close"),
+						] {
+							key_hint(ui, keys, colors);
+							ui.label(
+								egui::RichText::new(crate::i18n::translate(action))
+									.size(12.0)
+									.color(colors.muted),
+							);
+							ui.add_space(6.0);
 						}
+					}
+					ui.with_layout(design::end_layout(egui::Align::Center), |ui| {
+						ui.add_enabled_ui(!blocked, |ui| {
+							if design::secondary_button(
+								ui,
+								&crate::i18n::translate("switcher-show-close"),
+							)
+							.clicked()
+							{
+								cancel = true;
+							}
+						});
 					});
-				});
-			});
+				},
+			);
 		});
 		if !blocked && response.backdrop_response.clicked() {
 			cancel = true;

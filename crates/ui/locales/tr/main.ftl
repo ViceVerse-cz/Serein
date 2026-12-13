@@ -5869,9 +5869,32 @@ extensions-ui-card-body-use-theme = Temayı kullan
 extensions-ui-card-body-edit-theme = Temayı düzenle
 settings-account-page-managed-in-discord = Discord’da yönetilir
 settings-account-page-exit-preview = Önizlemeden çık
-extension-description-com-viceverse-serein-anonymize-file-names = Eklediğiniz dosyalara rastgele bir ad verir, böylece özgün dosya adı hiç gönderilmez. Tüm platformlarda kullanılabilir.
-extension-description-com-viceverse-serein-clearurls = Gönderdiğiniz URL’lerden izleme öğelerini otomatik olarak kaldırır. Tüm platformlarda kullanılabilir.
-extension-description-dev-vencord-copyemoji = Emoji seçiciden ve tepkilerden emojileri <:blobcatcozy:1026533070955872337> gibi biçimlendirilmiş dizeler olarak kopyalayın.
-extension-description-dev-vencord-reverseimagesearch = Herhangi bir görseli sağ tıklama menüsünden Google Lens, Bing, Yandex, TinEye veya SauceNAO ile arayın.
+extension-description-anonymise-file-names = Eklere rastgele adlar verir. Adı emoji- veya sticker- ile başlayan dosyalar özgün adını korur.
+extension-description-clear-urls = Gönderdiğiniz URL’lerden izleme öğelerini otomatik olarak kaldırır. Tüm platformlarda kullanılabilir.
+extension-description-copy-emoji-markdown = Emoji seçiciden ve tepkilerden emojileri <:blobcatcozy:1026533070955872337> gibi biçimlendirilmiş dizeler olarak kopyalayın.
+extension-description-reverse-image-search = Herhangi bir görseli sağ tıklama menüsünden Google Lens, Bing, Yandex, TinEye veya SauceNAO ile arayın.
 extensions-ui-card-body-retry-cleanup = Temizlemeyi yeniden dene
 join-server-audience-skip-this-question = Bu soruyu atla
+
+voice-participant = Katılımcı
+voice-your-screen = Ekranın
+voice-stop-watching = İzlemeyi durdur
+voice-stop-sharing = Paylaşımı durdur
+voice-fullscreen = Tam ekran
+voice-fullscreen-hint = Bu ekran paylaşımını tam ekranda görüntüle
+voice-join-audio-hint = Sesli görüşmeye katıl. Görüşme güvenli hâle geldiğinde mikrofonun açılır.
+voice-join-listen-hint = Dinlemek için katıl. Bu kanalda konuşamazsın.
+voice-stop-sharing-camera = Kamera paylaşımını durdur
+voice-camera-off-offline-preview = Çevrimdışı önizlemede kamera kapalı
+voice-camera-requires-h264 = Kamera için ses sunucusunun H264 desteği gerekir
+voice-camera-unavailable-permissions = Geçerli kanal izinleriyle kamera kullanılamıyor
+voice-share-camera-with-call = Seçili kameranı bu görüşmede paylaş
+voice-stop-sharing-screen = Ekran paylaşımını durdur
+voice-share-screen-or-window = Bir ekranı veya pencereyi paylaş
+voice-screen-share-requires-desktop = Ekran paylaşımı için bağlı bir görüşme, video izni ve desteklenen bir masaüstü sistemi gerekir.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count } arkadaşlık isteği
+
+notifications-home-message-requests = { $count } mesaj isteği

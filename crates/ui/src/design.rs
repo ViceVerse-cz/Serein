@@ -2589,6 +2589,20 @@ pub fn blur_control(ui: &mut egui::Ui, label: &str, hint: &str, blur: &mut u8) -
 	response
 }
 
+fn wrapped_row_text(
+	ui: &egui::Ui,
+	text: &str,
+	font: FontId,
+	color: Color32,
+	width: f32,
+) -> std::sync::Arc<egui::Galley> {
+	let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, color, width);
+	if is_rtl() {
+		job.halign = egui::Align::RIGHT;
+	}
+	ui.fonts_mut(|fonts| fonts.layout_job(job))
+}
+
 pub fn switch(
 	ui: &mut egui::Ui,
 	label: &str,
@@ -2600,20 +2614,15 @@ pub fn switch(
 	let p = palette(ui);
 	let width = ui.available_width();
 	let text_width = (width - 64.0).max(80.0);
-	let title = ui.painter().layout(
-		label.to_owned(),
+	let title = wrapped_row_text(
+		ui,
+		&label,
 		FontId::new(16.0, medium_family(ui.ctx())),
 		p.text_strong,
 		text_width,
 	);
-	let detail = description.map(|text| {
-		ui.painter().layout(
-			text.to_owned(),
-			FontId::proportional(13.0),
-			p.muted,
-			text_width,
-		)
-	});
+	let detail = description
+		.map(|text| wrapped_row_text(ui, &text, FontId::proportional(13.0), p.muted, text_width));
 	let text_height = title.size().y + detail.as_ref().map_or(0.0, |d| d.size().y + 4.0);
 	let (rect, mut response) = ui.allocate_exact_size(
 		egui::vec2(width, text_height.max(24.0) + 16.0),
@@ -2629,19 +2638,11 @@ pub fn switch(
 	let painter = ui.painter();
 	let rtl = is_rtl();
 	let mut y = rect.top() + 8.0;
-	let title_x = if rtl {
-		rect.right() - title.size().x
-	} else {
-		rect.left()
-	};
+	let title_x = if rtl { rect.right() } else { rect.left() };
 	painter.galley(egui::pos2(title_x, y), title.clone(), p.text_strong);
 	y += title.size().y + 4.0;
 	if let Some(detail) = detail {
-		let detail_x = if rtl {
-			rect.right() - detail.size().x
-		} else {
-			rect.left()
-		};
+		let detail_x = if rtl { rect.right() } else { rect.left() };
 		painter.galley(egui::pos2(detail_x, y), detail, p.muted);
 	}
 	let pill_x = if rtl {
@@ -3429,21 +3430,16 @@ pub fn selection_row(
 	} else {
 		p.muted
 	};
-	let title = ui.painter().layout(
-		title.to_owned(),
+	let title = wrapped_row_text(
+		ui,
+		title,
 		FontId::new(15.0, semibold_family(ui.ctx())),
 		title_color,
 		text_width,
 	);
-	let detail = ui.painter().layout(
-		detail.to_owned(),
-		FontId::proportional(12.0),
-		p.muted,
-		text_width,
-	);
-	let rtl = is_rtl();
-	let title_x = if rtl { right - title.size().x } else { left };
-	let detail_x = if rtl { right - detail.size().x } else { left };
+	let detail = wrapped_row_text(ui, detail, FontId::proportional(12.0), p.muted, text_width);
+	let title_x = if rtl { right } else { left };
+	let detail_x = if rtl { right } else { left };
 	ui.painter()
 		.galley(egui::pos2(title_x, rect.top() + 9.0), title, title_color);
 	ui.painter()
@@ -3522,18 +3518,21 @@ pub fn row<R>(
 			},
 		);
 	};
-	ui.horizontal(|ui| {
+	let contents = |ui: &mut egui::Ui| {
 		ui.spacing_mut().item_spacing.x = 12.0;
-		if rtl {
-			let result = ui.with_layout(control_layout, control).inner;
-			text_block(ui);
-			result
-		} else {
-			text_block(ui);
-			ui.with_layout(control_layout, control).inner
-		}
-	})
-	.inner
+		text_block(ui);
+		ui.with_layout(control_layout, control).inner
+	};
+	if rtl {
+		ui.allocate_ui_with_layout(
+			egui::vec2(width, 0.0),
+			start_layout(egui::Align::Center),
+			contents,
+		)
+		.inner
+	} else {
+		ui.horizontal(contents).inner
+	}
 }
 
 /// Quiet inline action for secondary verbs such as "Reset" or "Try again": muted text that
@@ -3590,20 +3589,15 @@ pub fn radio_row(
 	let rtl = is_rtl();
 	let width = ui.available_width();
 	let text_width = (width - 44.0).max(80.0);
-	let title = ui.painter().layout(
-		label.to_owned(),
+	let title = wrapped_row_text(
+		ui,
+		&label,
 		FontId::new(15.0, medium_family(ui.ctx())),
 		p.text_strong,
 		text_width,
 	);
-	let detail = detail.map(|text| {
-		ui.painter().layout(
-			text.to_owned(),
-			FontId::proportional(13.0),
-			p.muted,
-			text_width,
-		)
-	});
+	let detail = detail
+		.map(|text| wrapped_row_text(ui, &text, FontId::proportional(13.0), p.muted, text_width));
 	let text_height = title.size().y + detail.as_ref().map_or(0.0, |d| d.size().y + 2.0);
 	let (rect, response) = ui.allocate_exact_size(
 		egui::vec2(width, text_height.max(20.0) + 16.0),
@@ -3650,7 +3644,7 @@ pub fn radio_row(
 	};
 	let mut y = rect.top() + 8.0;
 	let text_x = if rtl {
-		rect.right() - 32.0 - title.size().x
+		rect.right() - 32.0
 	} else {
 		rect.left() + 32.0
 	};
@@ -3658,7 +3652,7 @@ pub fn radio_row(
 	y += title.size().y + 2.0;
 	if let Some(detail) = detail {
 		let detail_x = if rtl {
-			rect.right() - 32.0 - detail.size().x
+			rect.right() - 32.0
 		} else {
 			rect.left() + 32.0
 		};

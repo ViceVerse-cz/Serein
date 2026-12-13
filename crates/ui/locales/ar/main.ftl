@@ -2633,7 +2633,7 @@ lib-account-card-idle = خامل
 lib-account-card-online = متصل
 
 # Context: composer
-lib-composer-message-deleted-the-unchanged-edit-was-closed = تم حذف الرسالة. أُغلق التعديل غير المحفوظ.
+lib-composer-message-deleted-the-unchanged-edit-was-closed = تم حذف الرسالة. أُغلق التعديل الذي لم يتغيّر.
 
 # Context: debug_forward_check
 lib-debug-forward-check-forward-message = إعادة توجيه الرسالة
@@ -3710,7 +3710,7 @@ reading-layout-settings-layout = التخطيط
 reading-layout-settings-reset-layout = إعادة تعيين التخطيط
 
 # Context: layout_settings
-reading-layout-settings-server-icons-left-of-the-channel-list = عمود أيقونات الخوادم على يسار قائمة القنوات. يبدّل اختصار "تبديل قائمة الخوادم" هذا الخيار أيضًا.
+reading-layout-settings-server-icons-left-of-the-channel-list = عمود أيقونات الخوادم على يمين قائمة القنوات. يبدّل اختصار "تبديل قائمة الخوادم" هذا الخيار أيضًا.
 
 # Context: layout_settings
 reading-layout-settings-show-server-list = إظهار قائمة الخوادم
@@ -5902,10 +5902,10 @@ theme-editor-description-the-area-around-the-message-box = المنطقة الم
 theme-editor-description-the-conversation-timeline = الخط الزمني للمحادثة
 
 # Context: description
-theme-editor-description-the-left-server-rail = شريط الخوادم الأيسر
+theme-editor-description-the-left-server-rail = شريط الخوادم على اليمين
 
 # Context: description
-theme-editor-description-the-member-and-search-pane-on-the-right = لوحة الأعضاء والبحث على اليمين
+theme-editor-description-the-member-and-search-pane-on-the-right = لوحة الأعضاء والبحث على اليسار
 
 # Context: description
 theme-editor-description-window-title-and-conversation-header = عنوان النافذة وترويسة المحادثة
@@ -7179,19 +7179,19 @@ search-result-today-at = اليوم في { $time }
 search-result-yesterday-at = أمس في { $time }
 
 timeline-unread-banner-new-since = { $count ->
-    [one] رسالة جديدة واحدة منذ { $date } في { $time }
-    [two] رسالتان جديدتان منذ { $date } في { $time }
-    [few] { $count } رسائل جديدة منذ { $date } في { $time }
-    [many] { $count } رسالة جديدة منذ { $date } في { $time }
-   *[other] { $count } رسالة جديدة منذ { $date } في { $time }
+    [one] رسالة جديدة واحدة منذ { $time }
+    [two] رسالتان جديدتان منذ { $time }
+    [few] { $count } رسائل جديدة منذ { $time }
+    [many] { $count } رسالة جديدة منذ { $time }
+   *[other] { $count } رسالة جديدة منذ { $time }
     }
 
 timeline-unread-banner-new-since-more = { $count ->
-    [one] رسالة جديدة واحدة أو أكثر منذ { $date } في { $time }
-    [two] رسالتان جديدتان أو أكثر منذ { $date } في { $time }
-    [few] { $count }+ رسائل جديدة منذ { $date } في { $time }
-    [many] { $count }+ رسالة جديدة منذ { $date } في { $time }
-   *[other] { $count }+ رسالة جديدة منذ { $date } في { $time }
+    [one] رسالة جديدة واحدة أو أكثر منذ { $time }
+    [two] رسالتان جديدتان أو أكثر منذ { $time }
+    [few] { $count }+ رسائل جديدة منذ { $time }
+    [many] { $count }+ رسالة جديدة منذ { $time }
+   *[other] { $count }+ رسالة جديدة منذ { $time }
     }
 
 
@@ -8989,9 +8989,42 @@ extensions-ui-card-body-use-theme = استخدام السمة
 extensions-ui-card-body-edit-theme = تعديل السمة
 settings-account-page-managed-in-discord = يُدار في Discord
 settings-account-page-exit-preview = إنهاء المعاينة
-extension-description-com-viceverse-serein-anonymize-file-names = يمنح الملفات التي ترفقها اسمًا عشوائيًا حتى لا يُرسل اسم الملف الأصلي. متاح على جميع المنصات.
-extension-description-com-viceverse-serein-clearurls = يزيل عناصر التتبع من عناوين URL التي ترسلها تلقائيًا. متاح على جميع المنصات.
-extension-description-dev-vencord-copyemoji = انسخ الرموز التعبيرية كسلاسل منسقة مثل <:blobcatcozy:1026533070955872337> من منتقي الرموز والتفاعلات.
-extension-description-dev-vencord-reverseimagesearch = ابحث عن أي صورة باستخدام Google Lens أو Bing أو Yandex أو TinEye أو SauceNAO من قائمة النقر بزر الماوس الأيمن.
+extension-description-anonymise-file-names = تُسمّى المرفقات عشوائيًا. تحتفظ الملفات التي تبدأ أسماؤها بـ emoji- أو sticker- بأسمائها الأصلية.
+extension-description-clear-urls = يزيل عناصر التتبع من عناوين URL التي ترسلها تلقائيًا. متاح على جميع المنصات.
+extension-description-copy-emoji-markdown = انسخ الرموز التعبيرية كسلاسل منسقة مثل <:blobcatcozy:1026533070955872337> من منتقي الرموز والتفاعلات.
+extension-description-reverse-image-search = ابحث عن أي صورة باستخدام Google Lens أو Bing أو Yandex أو TinEye أو SauceNAO من قائمة النقر بزر الماوس الأيمن.
 extensions-ui-card-body-retry-cleanup = إعادة محاولة التنظيف
 join-server-audience-skip-this-question = تخطَّ هذا السؤال
+
+voice-participant = مشارك
+voice-your-screen = شاشتك
+voice-stop-watching = إيقاف المشاهدة
+voice-stop-sharing = إيقاف المشاركة
+voice-fullscreen = ملء الشاشة
+voice-fullscreen-hint = عرض مشاركة الشاشة هذه بملء الشاشة
+voice-join-audio-hint = انضم إلى الصوت. سيعمل الميكروفون بعد تأمين المكالمة.
+voice-join-listen-hint = انضم للاستماع. التحدث غير متاح في هذه القناة.
+voice-stop-sharing-camera = إيقاف مشاركة الكاميرا
+voice-camera-off-offline-preview = الكاميرا متوقفة في المعاينة دون اتصال
+voice-camera-requires-h264 = تتطلب الكاميرا دعم H264 من خادم الصوت
+voice-camera-unavailable-permissions = الكاميرا غير متاحة بأذونات القناة الحالية
+voice-share-camera-with-call = شارك الكاميرا المحددة في هذه المكالمة
+voice-stop-sharing-screen = إيقاف مشاركة شاشتك
+voice-share-screen-or-window = مشاركة شاشة أو نافذة
+voice-screen-share-requires-desktop = تتطلب مشاركة الشاشة مكالمة متصلة وإذن الفيديو على نظام سطح مكتب مدعوم.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count ->
+    [one] طلب صداقة واحد
+    [two] طلبا صداقة
+    [few] { $count } طلبات صداقة
+   *[other] { $count } طلب صداقة
+    }
+
+notifications-home-message-requests = { $count ->
+    [one] طلب رسالة واحد
+    [two] طلبا رسائل
+    [few] { $count } طلبات رسائل
+   *[other] { $count } طلب رسالة
+    }

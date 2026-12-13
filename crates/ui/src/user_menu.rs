@@ -203,7 +203,7 @@ pub(super) fn contents(
 	ui.set_min_width(200.0);
 	ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
 	if crate::design::is_rtl() {
-		ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+		ui.with_layout(egui::Layout::top_down_justified(egui::Align::Max), |ui| {
 			contents_body(ui, state, user, place, profile, action, view, colors);
 		});
 	} else {

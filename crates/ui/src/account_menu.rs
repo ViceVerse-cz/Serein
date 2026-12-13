@@ -356,6 +356,9 @@ impl MessagingUi {
 				)
 			})
 			.inner;
+		let label = crate::i18n::translate("account-menu-account-switcher-add-an-account");
+		response
+			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 		let rtl = design::is_rtl();
 		let icon_x = if rtl {
 			response.rect.right() - 17.0
@@ -383,7 +386,7 @@ impl MessagingUi {
 			} else {
 				egui::Align2::LEFT_CENTER
 			},
-			crate::i18n::translate("account-menu-account-switcher-add-an-account"),
+			&label,
 			egui::FontId::new(14.0, design::medium_family(ui.ctx())),
 			colors.text_strong,
 		);
@@ -662,6 +665,8 @@ impl MessagingUi {
 				.0
 			})
 			.inner;
+		response
+			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 		let rect = response.rect;
 		let background = if response.hovered() || response.has_focus() {
 			ui.visuals().widgets.hovered.weak_bg_fill
@@ -816,6 +821,8 @@ impl MessagingUi {
 				)
 			})
 			.inner;
+		response
+			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 		let rtl = design::is_rtl();
 		let icon_x = if rtl {
 			response.rect.right() - 17.0
@@ -878,14 +885,20 @@ impl MessagingUi {
 	fn clear_after_row(&mut self, ui: &mut egui::Ui) -> egui::Response {
 		let colors = design::palette(ui);
 		let chosen = self.account_menu.clear_after;
+		let rtl = design::is_rtl();
 		let label = design::medium(ui, chosen.label(), 14.0).color(colors.text_strong);
 		let response = ui
 			.scope(|ui| {
 				let width = ui.available_width();
 				ui.spacing_mut().button_padding = vec2(14.0, 10.0);
+				let button = egui::Button::new(());
+				let button = if rtl {
+					button.right_text(label)
+				} else {
+					button.left_text(label)
+				};
 				egui::containers::menu::MenuButton::from_button(
-					egui::Button::new(())
-						.left_text(label)
+					button
 						.frame_when_inactive(false)
 						.corner_radius(8)
 						.min_size(vec2(width, 44.0)),
@@ -920,7 +933,6 @@ impl MessagingUi {
 			egui::Stroke::new(1.0, colors.border),
 			egui::StrokeKind::Inside,
 		);
-		let rtl = design::is_rtl();
 		let chevron_x = if rtl {
 			rect.left() + 18.0
 		} else {

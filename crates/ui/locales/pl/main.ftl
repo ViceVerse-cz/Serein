@@ -5912,9 +5912,40 @@ extensions-ui-card-body-use-theme = Użyj motywu
 extensions-ui-card-body-edit-theme = Edytuj motyw
 settings-account-page-managed-in-discord = Zarządzane w Discord
 settings-account-page-exit-preview = Zakończ podgląd
-extension-description-com-viceverse-serein-anonymize-file-names = Nadaje załączanym plikom losową nazwę, aby oryginalna nazwa pliku nigdy nie została wysłana. Dostępne na wszystkich platformach.
-extension-description-com-viceverse-serein-clearurls = Automatycznie usuwa elementy śledzące z wysyłanych adresów URL. Dostępne na wszystkich platformach.
-extension-description-dev-vencord-copyemoji = Kopiuj emoji jako sformatowane ciągi, takie jak <:blobcatcozy:1026533070955872337>, z selektora emoji i reakcji.
-extension-description-dev-vencord-reverseimagesearch = Wyszukaj dowolny obraz za pomocą Google Lens, Bing, Yandex, TinEye lub SauceNAO z menu kontekstowego.
+extension-description-anonymise-file-names = Nadaje załącznikom losowe nazwy. Pliki o nazwach zaczynających się od emoji- lub sticker- zachowują oryginalne nazwy.
+extension-description-clear-urls = Automatycznie usuwa elementy śledzące z wysyłanych adresów URL. Dostępne na wszystkich platformach.
+extension-description-copy-emoji-markdown = Kopiuj emoji jako sformatowane ciągi, takie jak <:blobcatcozy:1026533070955872337>, z selektora emoji i reakcji.
+extension-description-reverse-image-search = Wyszukaj dowolny obraz za pomocą Google Lens, Bing, Yandex, TinEye lub SauceNAO z menu kontekstowego.
 extensions-ui-card-body-retry-cleanup = Ponów czyszczenie
 join-server-audience-skip-this-question = Pomiń to pytanie
+
+voice-participant = Uczestnik
+voice-your-screen = Twój ekran
+voice-stop-watching = Przestań oglądać
+voice-stop-sharing = Zakończ udostępnianie
+voice-fullscreen = Pełny ekran
+voice-fullscreen-hint = Pokaż udostępniony ekran w trybie pełnoekranowym
+voice-join-audio-hint = Dołącz do rozmowy głosowej. Mikrofon włączy się po zabezpieczeniu połączenia.
+voice-join-listen-hint = Dołącz, aby słuchać. W tym kanale nie można mówić.
+voice-stop-sharing-camera = Zakończ udostępnianie kamery
+voice-camera-off-offline-preview = Kamera jest wyłączona w podglądzie offline
+voice-camera-requires-h264 = Kamera wymaga obsługi H264 na serwerze głosowym
+voice-camera-unavailable-permissions = Obecne uprawnienia kanału nie pozwalają używać kamery
+voice-share-camera-with-call = Udostępnij wybraną kamerę w tej rozmowie
+voice-stop-sharing-screen = Zakończ udostępnianie ekranu
+voice-share-screen-or-window = Udostępnij ekran lub okno
+voice-screen-share-requires-desktop = Udostępnianie ekranu wymaga aktywnego połączenia, uprawnienia do wideo i obsługiwanego systemu komputerowego.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count ->
+    [one] { $count } zaproszenie do znajomych
+    [few] { $count } zaproszenia do znajomych
+   *[other] { $count } zaproszeń do znajomych
+    }
+
+notifications-home-message-requests = { $count ->
+    [one] { $count } prośba o wiadomość
+    [few] { $count } prośby o wiadomość
+   *[other] { $count } próśb o wiadomość
+    }

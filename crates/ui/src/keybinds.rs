@@ -117,11 +117,11 @@ pub(super) fn show_voice(
 		.min(model::keybinds::MAX_PUSH_TO_TALK_RELEASE_MS);
 	design::slider_row(
 		ui,
-		"Push to Talk Release Delay",
-		Some("Keep transmitting briefly after you let go, so the end of a word is not cut off."),
+		"keybinds-ptt-release-delay",
+		Some("keybinds-ptt-release-delay-desc"),
 		&mut release,
 		0..=model::keybinds::MAX_PUSH_TO_TALK_RELEASE_MS,
-		" ms",
+		&format!(" {}", crate::i18n::translate("keybinds-ms-suffix")),
 	);
 	bindings.push_to_talk_release_ms = release;
 	ui.add_space(10.0);

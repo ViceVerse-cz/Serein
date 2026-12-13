@@ -5916,9 +5916,38 @@ extensions-ui-card-body-use-theme = Use theme
 extensions-ui-card-body-edit-theme = Edit theme
 settings-account-page-managed-in-discord = Managed in Discord
 settings-account-page-exit-preview = Exit preview
-extension-description-com-viceverse-serein-anonymize-file-names = Gives files you attach a random name so the original file name is never sent. Available on all platforms.
-extension-description-com-viceverse-serein-clearurls = Automatically removes tracking elements from URLs you send. Available on all platforms.
-extension-description-dev-vencord-copyemoji = Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.
-extension-description-dev-vencord-reverseimagesearch = Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.
+extension-description-anonymise-file-names = Gives attachments random names. Files whose names begin with emoji- or sticker- keep their original names.
+extension-description-clear-urls = Automatically removes tracking elements from URLs you send. Available on all platforms.
+extension-description-copy-emoji-markdown = Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.
+extension-description-reverse-image-search = Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.
 extensions-ui-card-body-retry-cleanup = Retry cleanup
 join-server-audience-skip-this-question = Skip this question
+
+voice-participant = Participant
+voice-your-screen = Your screen
+voice-stop-watching = Stop watching
+voice-stop-sharing = Stop sharing
+voice-fullscreen = Fullscreen
+voice-fullscreen-hint = View this screen share in fullscreen
+voice-join-audio-hint = Join audio. Your microphone starts after the call is secured.
+voice-join-listen-hint = Join to listen. Speaking is unavailable in this channel.
+voice-stop-sharing-camera = Stop sharing your camera
+voice-camera-off-offline-preview = Camera is off in the offline preview
+voice-camera-requires-h264 = Camera requires H264 support from the voice server
+voice-camera-unavailable-permissions = Camera is unavailable with current channel permissions
+voice-share-camera-with-call = Share your selected camera with this call
+voice-stop-sharing-screen = Stop sharing your screen
+voice-share-screen-or-window = Share a screen or window
+voice-screen-share-requires-desktop = Screen sharing requires a connected call and video permission on a supported desktop.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count ->
+    [one] { $count } friend request
+   *[other] { $count } friend requests
+    }
+
+notifications-home-message-requests = { $count ->
+    [one] { $count } message request
+   *[other] { $count } message requests
+    }

@@ -5870,9 +5870,32 @@ extensions-ui-card-body-use-theme = テーマを使用
 extensions-ui-card-body-edit-theme = テーマを編集
 settings-account-page-managed-in-discord = Discordで管理
 settings-account-page-exit-preview = プレビューを終了
-extension-description-com-viceverse-serein-anonymize-file-names = 添付するファイルにランダムな名前を付け、元のファイル名が送信されないようにします。すべてのプラットフォームで利用できます。
-extension-description-com-viceverse-serein-clearurls = 送信する URL からトラッキング要素を自動的に削除します。すべてのプラットフォームで利用できます。
-extension-description-dev-vencord-copyemoji = 絵文字ピッカーやリアクションから、<:blobcatcozy:1026533070955872337> のような書式付き文字列として絵文字をコピーします。
-extension-description-dev-vencord-reverseimagesearch = 画像の右クリックメニューから Google Lens、Bing、Yandex、TinEye、SauceNAO で検索できます。
+extension-description-anonymise-file-names = 添付ファイルにランダムな名前を付けます。名前が emoji- または sticker- で始まるファイルは元の名前のままです。
+extension-description-clear-urls = 送信する URL からトラッキング要素を自動的に削除します。すべてのプラットフォームで利用できます。
+extension-description-copy-emoji-markdown = 絵文字ピッカーやリアクションから、<:blobcatcozy:1026533070955872337> のような書式付き文字列として絵文字をコピーします。
+extension-description-reverse-image-search = 画像の右クリックメニューから Google Lens、Bing、Yandex、TinEye、SauceNAO で検索できます。
 extensions-ui-card-body-retry-cleanup = クリーンアップを再試行
 join-server-audience-skip-this-question = この質問をスキップ
+
+voice-participant = 参加者
+voice-your-screen = あなたの画面
+voice-stop-watching = 視聴を終了
+voice-stop-sharing = 共有を停止
+voice-fullscreen = 全画面
+voice-fullscreen-hint = 共有画面を全画面で表示
+voice-join-audio-hint = 音声で参加します。通話が保護されるとマイクが有効になります。
+voice-join-listen-hint = 聞くだけで参加します。このチャンネルでは発言できません。
+voice-stop-sharing-camera = カメラの共有を停止
+voice-camera-off-offline-preview = オフラインプレビューではカメラはオフです
+voice-camera-requires-h264 = カメラを使うには音声サーバーが H264 に対応している必要があります
+voice-camera-unavailable-permissions = このチャンネルの現在の権限ではカメラを使用できません
+voice-share-camera-with-call = 選択したカメラをこの通話で共有
+voice-stop-sharing-screen = 画面の共有を停止
+voice-share-screen-or-window = 画面またはウィンドウを共有
+voice-screen-share-requires-desktop = 画面共有には、通話への接続、ビデオの権限、対応するデスクトップ環境が必要です。
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count }件のフレンド申請
+
+notifications-home-message-requests = { $count }件のメッセージリクエスト

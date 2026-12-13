@@ -122,35 +122,21 @@ pub(crate) fn layout_with_clusters(
 }
 
 fn has_rtl_text(text: &str) -> bool {
-    text.chars().any(|c| {
-        let u = c as u32;
-        (0x0590..=0x08FF).contains(&u)
-            || (0xFB1D..=0xFDFF).contains(&u)
-            || (0xFE70..=0xFEFF).contains(&u)
-            || (0x10800..=0x10FFF).contains(&u)
-            || (0x1E800..=0x1EEFF).contains(&u)
-    })
-}
-
-fn is_rtl_char(c: char) -> bool {
-    let u = c as u32;
-    (0x0590..=0x08FF).contains(&u)
-        || (0xFB1D..=0xFDFF).contains(&u)
-        || (0xFE70..=0xFEFF).contains(&u)
-        || (0x10800..=0x10FFF).contains(&u)
-        || (0x1E800..=0x1EEFF).contains(&u)
-}
-fn is_strong_ltr_char(c: char) -> bool {
-    c.is_ascii_alphabetic() || ((0x0041..=0x024F).contains(&(c as u32)) || (0x1E00..=0x1EFF).contains(&(c as u32)))
+    use unicode_bidi::BidiClass::{AL, R};
+    text.chars()
+        .any(|c| !c.is_ascii() && matches!(unicode_bidi::bidi_class(c), AL | R))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dir { Ltr, Rtl, Neutral }
 
 fn char_dir(c: char) -> Dir {
-    if is_rtl_char(c) { Dir::Rtl }
-    else if is_strong_ltr_char(c) || c.is_ascii_digit() { Dir::Ltr }
-    else { Dir::Neutral }
+    use unicode_bidi::BidiClass::{AL, AN, EN, L, R};
+    match unicode_bidi::bidi_class(c) {
+        AL | R => Dir::Rtl,
+        L | AN | EN => Dir::Ltr,
+        _ => Dir::Neutral,
+    }
 }
 
 /// Minimal bidi for plain egui labels: resolves neutrals between strong runs, then
@@ -178,18 +164,42 @@ fn layout_bidi_paragraphs(
     }
 
     for (pi, para_range) in para_ranges.iter().enumerate() {
+        // A trailing empty line inherits the format of the newline that created it.
+        let section_index = job
+            .sections
+            .iter()
+            .position(|section| section.byte_range.end.0 > para_range.start)
+            .unwrap_or_else(|| job.sections.len().saturating_sub(1));
         if pi > 0 {
-            let section_index = job.sections.iter().position(|s| s.byte_range.end.0 > para_range.start).unwrap_or(0) as u32;
-            out_paragraphs.push(Paragraph::from_section_index(section_index));
+            out_paragraphs.push(Paragraph::from_section_index(section_index as u32));
         }
-        if para_range.is_empty() { continue; }
+        if para_range.is_empty() {
+            if let Some(section) = job.sections.get(section_index) {
+                let mut empty = section.clone();
+                empty.byte_range = ByteIndex(para_range.start)..ByteIndex(para_range.end);
+                empty.leading_space = 0.0;
+                layout_section(
+                    fonts,
+                    shape_buffer,
+                    pixels_per_point,
+                    job,
+                    section_index as u32,
+                    &empty,
+                    out_paragraphs,
+                    None,
+                    None,
+                );
+            }
+            continue;
+        }
         let para_text = &job.text[para_range.clone()];
 
-        let mut base_rtl = false;
-        for c in para_text.chars() {
-            if is_rtl_char(c) { base_rtl = true; break; }
-            if is_strong_ltr_char(c) { base_rtl = false; break; }
-        }
+        use unicode_bidi::BidiClass::{AL, L, R};
+        let base_rtl = para_text
+            .chars()
+            .map(unicode_bidi::bidi_class)
+            .find(|class| matches!(class, AL | L | R))
+            .is_some_and(|class| matches!(class, AL | R));
 
         // Collect char ranges with raw directions.
         let mut items: Vec<(Range<usize>, Dir)> = Vec::new();
@@ -291,7 +301,7 @@ fn layout_impl(
     // For most of this we ignore the y coordinate:
 
     let mut paragraphs = vec![Paragraph::from_section_index(0)];
-    let use_bidi = directions.is_none() && has_rtl_text(&job.text);
+    let use_bidi = directions.is_none() && !job.logical_text_order && has_rtl_text(&job.text);
     {
         let mut shape_buffer = fonts.take_shape_buffer();
         if use_bidi {
