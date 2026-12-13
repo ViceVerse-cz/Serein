@@ -126,7 +126,7 @@ fn pending_full_body_turns_into_one_confirmed_row_in_either_arrival_order() {
 #[test]
 fn pending_failures_keep_restore_action_and_other_channels_stay_hidden() {
 	for (failure, label) in [
-		(Failure::Forbidden, "Not sent"),
+		(Failure::Forbidden, client_core::SEND_FORBIDDEN),
 		(Failure::Ambiguous, "Delivery unknown"),
 	] {
 		let ctx = egui::Context::default();

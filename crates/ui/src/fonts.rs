@@ -1069,6 +1069,17 @@ mod tests {
 	use egui::FontId;
 	use skrifa::MetadataProvider;
 
+	/// The accent color is process-wide, and every context with [`install`] republishes its
+	/// fonts when the accent flips. A test that changes the accent holds this lock, and so
+	/// does a test that counts repaints, so a parallel change cannot add one.
+	static ACCENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+	fn accent_lock() -> std::sync::MutexGuard<'static, ()> {
+		ACCENT
+			.lock()
+			.unwrap_or_else(std::sync::PoisonError::into_inner)
+	}
+
 	#[test]
 	fn cjk_scan_reuses_immutable_jobs_without_retaining_their_text() {
 		let mut scan = CjkScan::default();
@@ -1214,6 +1225,7 @@ mod tests {
 	#[test]
 	fn cjk_fallback_checks_section_families_and_repaints_only_when_truncated() {
 		use std::time::Duration;
+		let _accent = accent_lock();
 
 		let ctx = Context::default();
 		install(&ctx);
@@ -1523,6 +1535,8 @@ mod tests {
 				crate::design::set_primary_color(self.0);
 			}
 		}
+		// Declared first so it is released after `_restore` puts the accent back.
+		let _accent = accent_lock();
 		let _restore = Restore(crate::design::primary_color());
 		let ctx = Context::default();
 		ctx.set_theme(egui::ThemePreference::Dark);
@@ -1647,7 +1661,8 @@ mod tests {
 		assert!(
 			CJK_ZSTD.len()
 				+ ARABIC.len()
-				+ MATH.len() + SYMBOLS.len()
+				+ MATH.len()
+				+ SYMBOLS.len()
 				+ INTER.len()
 				+ INTER_MEDIUM.len()
 				+ INTER_SEMIBOLD.len()

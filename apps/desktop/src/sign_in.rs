@@ -64,11 +64,17 @@ impl Desktop {
 		self.messaging.channel_preferences_status = "";
 		self.presence_authoritative = false;
 		self.presence_saved = None;
-		let cached = self
-			.state
-			.user
-			.as_ref()
-			.and_then(|user| self.account_presences.get(&user.id).cloned());
+		// A restored login names its account in the token (unofficial layout), so its saved
+		// status and navigation can be used before READY confirms the account.
+		let known = self.state.user.as_ref().map(|user| user.id);
+		let hint = known
+			.is_none()
+			.then(|| secret.account_hint())
+			.flatten()
+			.filter(|_| !self.state.demo && !self.fixture_only);
+		let cached = known
+			.or(hint)
+			.and_then(|account| self.account_presences.get(&account).cloned());
 		if let Some(cached) = cached {
 			self.messaging.adopt_account_presence(cached);
 		} else {
@@ -87,11 +93,62 @@ impl Desktop {
 			self.runtime.handle(),
 			secret,
 			self.state.generation,
-			self.state.user.as_ref().map(|u| u.id),
+			known,
+			hint,
 			self.account_presences.clone(),
-			self.api_proxy.subscribe(),
 			ctx.clone(),
 		));
+		if let Some(account) = hint {
+			self.queue_cache_for(account, cache::Operation::LoadStartup);
+		}
+	}
+	/// Shows the account's last known navigation while the Gateway connects. Writable
+	/// account data (drafts, GIF favorites, saved login) still waits for the live READY.
+	pub(super) fn show_cached_startup(
+		&mut self,
+		startup: Box<client_core::startup_cache::CachedStartup>,
+	) {
+		if self.connection.is_none()
+			|| self.login.is_some()
+			|| self.state.demo
+			|| self.state.auth != AuthState::Authenticating
+			|| self.state.user.is_some()
+		{
+			return;
+		}
+		self.state.apply_cached_startup(*startup);
+		if self.state.cached_startup
+			&& !self.messaging.channel_preferences_loaded
+			&& !self.messaging.channel_preferences_load_pending
+		{
+			self.messaging.channel_preferences_reload = true;
+		}
+	}
+	/// Queues the account's current navigation for its next start, and the next periodic save.
+	pub(super) fn save_startup_snapshot(&mut self) {
+		self.startup_save_due = None;
+		if self.fixture_only || self.state.demo {
+			return;
+		}
+		let Some(snapshot) = self.state.startup_cache() else {
+			return;
+		};
+		let account = snapshot.account();
+		self.queue_cache_for(account, cache::Operation::SaveStartup(Box::new(snapshot)));
+		if self.state.gateway_connected {
+			self.startup_save_due =
+				Some(std::time::Instant::now() + std::time::Duration::from_secs(10 * 60));
+		}
+	}
+	/// READY named another account than the saved copy on screen: its channel preferences
+	/// must not be kept for, or saved over, the real account.
+	pub(super) fn forget_cached_account(&mut self) {
+		self.messaging.channel_preferences = model::ChannelPreferences::default();
+		self.messaging.channel_preferences_changed = false;
+		self.messaging.channel_preferences_loaded = false;
+		self.messaging.channel_preferences_load_pending = false;
+		self.messaging.channel_preferences_reload = false;
+		self.messaging.channel_preferences_save_pending = false;
 	}
 	fn logout(&mut self, ctx: &egui::Context) {
 		self.end_session(ctx, SessionEnd::Logout);
@@ -132,6 +189,11 @@ impl Desktop {
 		self.pending_save = None;
 		self.pending_account_save = None;
 		let old_account = self.state.user.as_ref().filter(|_| !was_demo).map(|u| u.id);
+		if !intent.forgets() {
+			// A switched-away account opens from where it was left when it returns.
+			self.save_startup_snapshot();
+		}
+		self.startup_save_due = None;
 		self.switching = None;
 		self.roster_pending = false;
 		self.state.logout();
@@ -152,7 +214,9 @@ impl Desktop {
 				.retain(|saved| Some(saved.id) != old_account);
 		}
 		if let Err(error) = extension_logout {
-			self.messaging.extensions.status = error;
+			self.messaging
+				.extensions
+				.notify(ui::design::Level::Error, error);
 			self.cache_error = true;
 			self.cache_status = "Extension account data removal could not be queued";
 		}
@@ -550,8 +614,8 @@ impl Desktop {
 						ui.add_space(((ui.available_height() - form) * 0.42).max(16.0));
 						// The QR code sits beside the form when the window has room for both.
 						let wide = self.sign_in_shows_form()
-							&& self.native.wide() && ui.available_width()
-							>= SIGN_IN_WIDE + 32.0;
+							&& self.native.wide()
+							&& ui.available_width() >= SIGN_IN_WIDE + 32.0;
 						let width = if wide {
 							SIGN_IN_WIDE
 						} else if self.sign_in_shows_form() {

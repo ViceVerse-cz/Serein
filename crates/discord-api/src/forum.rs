@@ -186,13 +186,14 @@ mod tests {
 				parent: Id(2),
 				request: 4,
 				result: Ok(page),
-			} = api.execute(Command::ForumPosts {
-				parent: Id(2),
-				guild: Id(1),
-				offset: 0,
-				request: 4,
-			})
-			.await
+			} = api
+				.execute(Command::ForumPosts {
+					parent: Id(2),
+					guild: Id(1),
+					offset: 0,
+					request: 4,
+				})
+				.await
 			else {
 				panic!()
 			};

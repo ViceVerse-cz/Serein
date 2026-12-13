@@ -88,6 +88,9 @@ impl Mode {
 			Self::Software => "H.264 · software encoding (higher CPU use)",
 		}
 	}
+	pub(super) fn shares_gl_frames(self) -> bool {
+		self == Self::Nvidia
+	}
 	/// Whether the scaler applies PipeWire's crop rectangle: vapostproc always does,
 	/// videoconvertscale only after GStreamer 1.29.2, and the GL mixer never does.
 	pub(super) fn applies_crop(self) -> bool {

@@ -150,7 +150,9 @@ fn trimmed_url_end(text: &str, start: usize, mut end: usize) -> usize {
 				.iter()
 				.rev()
 				.take_while(|&&byte| byte == b'\\')
-				.count() % 2 == 1;
+				.count()
+				% 2
+				== 1;
 		let trim = match character {
 			_ if escaped_closer => false,
 			'.' | ',' | ';' | ':' | '!' | '?' | '\'' => true,

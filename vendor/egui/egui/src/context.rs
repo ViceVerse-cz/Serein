@@ -594,6 +594,7 @@ impl ContextImpl {
             viewport.this_pass.accesskit_state = Some(AccessKitPassState {
                 nodes,
                 parent_map: IdMap::default(),
+                focus_fallback: None,
             });
         }
 
@@ -3237,9 +3238,18 @@ impl ContextImpl {
             if let Some(state) = state {
                 let root_id = crate::accesskit_root_id().accesskit_id();
                 // A widget can have focus without a node, e.g. if it requested focus while invisible.
+                // The fallback is skipped if its node has no role (a selection band that the
+                // app labels through another widget).
+                let fallback = state.focus_fallback.filter(|id| {
+                    state
+                        .nodes
+                        .get(id)
+                        .is_some_and(|node| node.role() != accesskit::Role::Unknown)
+                });
                 let focus_id = self
                     .memory
                     .focused()
+                    .or(fallback)
                     .filter(|id| state.nodes.contains_key(id))
                     .map_or(root_id, |id| id.accesskit_id());
                 // The `(id, node)` pairs of the coming `accesskit::TreeUpdate`:
@@ -4277,7 +4287,25 @@ impl Context {
         })
     }
 
-    pub(crate) fn register_accesskit_parent(&self, id: Id, parent_id: Id) {
+    /// Report the widget with this id as the AccessKit focus for this pass if no widget has
+    /// keyboard focus. Keyboard focus is unchanged.
+    ///
+    /// Assistive tools such as macOS text services read the selected text of the focused
+    /// element, so a label selection is reported here when nothing else is focused.
+    pub fn set_accesskit_focus_fallback(&self, id: Id) {
+        self.write(|ctx| {
+            if let Some(state) = ctx.viewport().this_pass.accesskit_state.as_mut() {
+                state.focus_fallback = Some(id);
+            }
+        });
+    }
+
+    /// Make `parent_id` the AccessKit parent of the node with this id.
+    ///
+    /// A widget's own [`Ui::interact`](crate::Ui::interact) does this; call it to create the
+    /// node with [`Self::accesskit_node_builder`] before the widget is shown, so the node takes
+    /// its place among its siblings in reading order.
+    pub fn register_accesskit_parent(&self, id: Id, parent_id: Id) {
         self.write(|ctx| {
             if let Some(state) = ctx.viewport().this_pass.accesskit_state.as_mut() {
                 state.parent_map.insert(id, parent_id);

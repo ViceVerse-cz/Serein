@@ -48,6 +48,17 @@ pub enum InterfaceTweak {
 	/// Primary-clicking the composer attachment button chooses files; right-click and keyboard
 	/// activation open its menu.
 	DirectUploadButton,
+	/// Links in messages you send lose known tracking parameters (such as `utm_*`, `fbclid`
+	/// or `si`) just before sending; the rest of the text is unchanged.
+	CleanOutgoingLinks,
+	/// Files you attach are renamed to a random name that keeps the extension.
+	AnonymousUploadNames,
+	/// Emoji picker cells and reaction chips gain a context-menu entry that copies the emoji
+	/// as message markup, such as `<:name:id>` for a custom emoji.
+	CopyEmojiMarkup,
+	/// Image context menus gain "Search image with" entries that open a reverse image search
+	/// for the image's public link in the browser.
+	ReverseImageSearch,
 }
 
 /// Activation or panel output that sets the plugin's interface tweaks, preserving `Output`

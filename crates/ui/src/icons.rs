@@ -92,6 +92,7 @@ pub enum Icon {
 	ArrowUp,
 	Check,
 	Gif,
+	Sticker,
 	Star,
 	StarFill,
 	Fire,
@@ -136,7 +137,7 @@ pub enum Icon {
 
 impl Icon {
 	/// Canonical atlas cells; Forward reuses the mirrored Reply cell.
-	pub const ALL: [Icon; 111] = [
+	pub const ALL: [Icon; 112] = [
 		Icon::ChevronDown,
 		Icon::ChevronRight,
 		Icon::Gear,
@@ -211,6 +212,7 @@ impl Icon {
 		Icon::ArrowUp,
 		Icon::Check,
 		Icon::Gif,
+		Icon::Sticker,
 		Icon::Star,
 		Icon::StarFill,
 		Icon::Fire,
@@ -329,6 +331,7 @@ impl Icon {
 			Icon::ArrowUp => "arrow-up",
 			Icon::Check => "check",
 			Icon::Gif => "gif",
+			Icon::Sticker => "sticker",
 			Icon::Star => "star",
 			Icon::StarFill => "star-fill",
 			Icon::Fire => "fire",
@@ -424,11 +427,7 @@ fn layer(ctx: &egui::Context, cell: u32) -> TextureHandle {
 	let source = source_image();
 	let longest = source.resolution()[0].max(source.resolution()[1]) as u32;
 	let edge = (longest / CELL as u32) * cell;
-	let image = crate::resample::downscale_filter(
-		source,
-		edge.max(1),
-		image::imageops::FilterType::Triangle,
-	);
+	let image = crate::resample::downscale(source, edge.max(1));
 	let texture = ctx.load_texture("Phosphor Icons 2.1.1", image, egui::TextureOptions::LINEAR);
 	ctx.data_mut(|data| {
 		let mut layers = data.get_temp::<AtlasLayers>(id).unwrap_or_default();

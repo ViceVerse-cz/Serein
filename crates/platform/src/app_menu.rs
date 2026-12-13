@@ -69,8 +69,10 @@ impl Command {
 		matches!(
 			self,
 			Self::Undo
-				| Self::Redo | Self::Cut
-				| Self::Copy | Self::Paste
+				| Self::Redo
+				| Self::Cut
+				| Self::Copy
+				| Self::Paste
 				| Self::SelectAll
 				| Self::ZoomIn
 				| Self::ZoomOut

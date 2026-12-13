@@ -136,14 +136,15 @@ impl<K: Copy + PartialEq> Intent<K> {
 	/// Lets a click take over the in-flight request for `target` as its own `request`, unless a
 	/// live change may already be missing from it.
 	pub(crate) fn adopt(&mut self, target: K, request: u64, now: Instant) -> bool {
-		let Some(preload) =
-			self.in_flight
-				.as_ref()
-				.filter(|flight| {
-					flight.target == target
-						&& !flight.stale && now.saturating_duration_since(flight.since) < LOST
-				})
-				.map(|flight| flight.request)
+		let Some(preload) = self
+			.in_flight
+			.as_ref()
+			.filter(|flight| {
+				flight.target == target
+					&& !flight.stale
+					&& now.saturating_duration_since(flight.since) < LOST
+			})
+			.map(|flight| flight.request)
 		else {
 			return false;
 		};
@@ -383,6 +384,7 @@ mod tests {
 			channels: (1..=20)
 				.map(|id| Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: None,

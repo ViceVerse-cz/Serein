@@ -220,7 +220,7 @@ mod tests {
 						.unwrap();
 				}
 			});
-			assert_eq!(api.gif_favorites(None).await.unwrap().0.len(), 100);
+			assert_eq!(api.gif_favorites(None).await.unwrap().0.len(), 102);
 			let added = gif(1000);
 			let saved = api
 				.gif_favorites(Some((added.clone(), true)))
@@ -228,14 +228,14 @@ mod tests {
 				.unwrap()
 				.0;
 			assert_eq!(saved[0].url, added.url);
-			assert_eq!(saved.len(), 100);
+			assert_eq!(saved.len(), 103);
 			assert_eq!(
 				api.gif_favorites(Some((added.clone(), false)))
 					.await
 					.unwrap()
 					.0
 					.len(),
-				100
+				102
 			);
 			assert!(
 				api.gif_favorites(Some((added.clone(), true)))
@@ -248,7 +248,7 @@ mod tests {
 					.unwrap()
 					.0
 					.len(),
-				100
+				102
 			);
 			assert!(api.gif_favorites(Some((added, true))).await.is_err());
 			let mut invalid = gif(2000);

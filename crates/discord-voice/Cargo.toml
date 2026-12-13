@@ -66,3 +66,4 @@ gstreamer = "=0.25.3"
 gstreamer-app = "=0.25.2"
 gstreamer-video = "=0.25.3"
 zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
+x11-dl = "=2.21.0"

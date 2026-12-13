@@ -194,12 +194,13 @@ impl Cards {
 							*preview = false;
 						}
 					} else if !ended
-						&& !results && ui
-						.add_enabled_ui(enabled && !selected.is_empty(), |ui| {
-							design::button(ui, "polls-card-vote", design::ButtonKind::Primary)
-						})
-						.inner
-						.clicked()
+						&& !results
+						&& ui
+							.add_enabled_ui(enabled && !selected.is_empty(), |ui| {
+								design::button(ui, "polls-card-vote", design::ButtonKind::Primary)
+							})
+							.inner
+							.clicked()
 					{
 						action = Some(Action::Vote(selected.clone()));
 					}

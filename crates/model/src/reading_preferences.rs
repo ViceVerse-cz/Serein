@@ -7,6 +7,17 @@ pub struct TextSizes {
 	pub members: u8,
 }
 
+/// How concealed spoiler images and videos appear in chat before the reader reveals them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpoilerMediaStyle {
+	/// Classic Discord style: show spoilered images and videos inline as blurred previews.
+	#[default]
+	Blur,
+	/// Hide spoilered media behind a reveal button without fetching previews.
+	Button,
+}
+
 impl Default for TextSizes {
 	fn default() -> Self {
 		Self {
@@ -44,6 +55,9 @@ pub struct ReadingPreferences {
 	pub animate_gifs: bool,
 	pub smooth_scrolling: bool,
 	pub scroll_speed_percent: u16,
+	/// Middle-click scrolls (Windows and macOS habit) instead of pasting the primary selection
+	/// (Linux habit), so it defaults off on Linux.
+	pub middle_click_autoscroll: bool,
 	pub hide_media_links: bool,
 	pub confirm_external_links: bool,
 }
@@ -60,12 +74,14 @@ impl Default for ReadingPreferences {
 			animate_gifs: true,
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
+			middle_click_autoscroll: Self::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 			hide_media_links: true,
 			confirm_external_links: true,
 		}
 	}
 }
 impl ReadingPreferences {
+	pub const MIDDLE_CLICK_AUTOSCROLL_DEFAULT: bool = !cfg!(target_os = "linux");
 	pub const DOUBLE_CLICK_REACTIONS: [&'static str; 6] = ["❤️", "👍", "😂", "🎉", "😮", "😢"];
 
 	pub fn double_click_emoji(self) -> &'static str {
@@ -107,6 +123,7 @@ mod tests {
 						animate_gifs: false,
 						smooth_scrolling: true,
 						scroll_speed_percent: 100,
+						middle_click_autoscroll: true,
 						hide_media_links: true,
 						confirm_external_links: true,
 					};

@@ -430,7 +430,8 @@ fn discord_api_uri(value: &str) -> bool {
 				return false;
 			};
 			!version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit())
-		}) && segments.next().is_some()
+		})
+		&& segments.next().is_some()
 }
 
 #[cfg(test)]

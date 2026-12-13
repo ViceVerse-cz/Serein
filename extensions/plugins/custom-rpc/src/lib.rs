@@ -124,7 +124,8 @@ fn timestamp(value: &str) -> Result<Option<u64>, &'static str> {
 	let leap_days = |year: u64| year / 4 - year / 100 + year / 400;
 	let days = (year - 1970) * 365 + leap_days(year - 1) - leap_days(1969)
 		+ months[..(month - 1) as usize].iter().sum::<u64>()
-		+ day - 1;
+		+ day
+		- 1;
 	Ok(Some(((days * 24 + hour) * 60 + minute) * 60_000))
 }
 

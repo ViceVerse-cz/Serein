@@ -12,6 +12,8 @@ use std::{
 const MAX_MEDIA_JSON: usize = 256 * 1024;
 const MAX_WINDOW_BYTES: usize = 4 * 1024 * 1024;
 const NATIVE_SCHEMA: u32 = 29;
+/// Largest encoded startup snapshot kept per account.
+pub const MAX_STARTUP_BYTES: usize = 16 * 1024 * 1024;
 const READABLE_SCHEMA: u32 = 29;
 #[derive(serde::Deserialize)]
 struct CachedMentions(#[serde(deserialize_with = "model::deserialize_mentions")] Vec<User>);
@@ -59,7 +61,8 @@ fn same_cached_message(old: &Message, live: &Message) -> bool {
 			}
 			(None, None) => true,
 			_ => false,
-		} && old.reactions == live.reactions
+		}
+		&& old.reactions == live.reactions
 		&& old.forward_origin == live.forward_origin
 }
 
@@ -103,6 +106,8 @@ pub struct AppPreferences {
 	pub hide_ignored_messages: bool,
 	/// Leave server tags out of message headers; older preferences keep them shown.
 	pub hide_chat_server_tags: bool,
+	/// How concealed spoiler images and videos appear in chat; older preferences use blurred previews.
+	pub spoiler_media_style: model::SpoilerMediaStyle,
 	/// Request a conversation's page while the pointer rests on it. Off unless the owner turns
 	/// it on: the official client makes no such requests. A saved value is kept as it is.
 	pub preload_on_hover: bool,
@@ -116,6 +121,9 @@ pub struct AppPreferences {
 	/// Linux: replace the system title bar with Serein's own GTK 4 style header bar.
 	/// On by default, including for saved preferences from before the setting existed.
 	pub custom_title_bar: bool,
+	/// Show the server icon column. On by default, including for saved preferences from
+	/// before the setting existed.
+	pub show_server_list: bool,
 	pub primary_color: Option<[u8; 3]>,
 	pub transparency_blur: bool,
 	pub transparency: u8,
@@ -125,6 +133,8 @@ pub struct AppPreferences {
 	/// Absent in older preferences; migrate using the legacy suppression setting.
 	#[serde(default)]
 	pub voice_processing: Option<model::voice_settings::VoiceProcessing>,
+	/// Absent in older preferences, which then follow the channel bitrate.
+	pub voice_microphone_quality: model::voice_settings::MicrophoneQuality,
 	pub voice_push_to_talk: bool,
 	/// Ask before leaving one call to join another; older preferences keep asking.
 	pub confirm_call_switch: bool,
@@ -163,6 +173,10 @@ pub struct AppPreferences {
 	/// First-run setup finished or skipped; absent in older preferences, so existing installs
 	/// see it once too.
 	pub setup_done: bool,
+	/// Settings > Network: device-local proxy and DPI bypass routing. Absent in older
+	/// preferences, which therefore stay Direct. Proxy credentials live in the OS store.
+	#[serde(default)]
+	pub network_bypass: model::NetworkBypass,
 	/// Plugin IDs whose menu, toolbar and composer entries stay grouped under the plugin's name
 	/// instead of where the plugin placed them; absent in older preferences, so every plugin
 	/// starts ungrouped. At most 64 IDs.
@@ -186,18 +200,21 @@ impl Default for AppPreferences {
 			hide_blocked_messages: false,
 			hide_ignored_messages: false,
 			hide_chat_server_tags: false,
+			spoiler_media_style: model::SpoilerMediaStyle::default(),
 			preload_on_hover: false,
 			auto_idle: true,
 			hide_title_bar: false,
 			message_requests_collapsed: false,
 			hide_window_decorations: false,
 			custom_title_bar: true,
+			show_server_list: true,
 			primary_color: None,
 			transparency_blur: false,
 			transparency: 15,
 			blur: 50,
 			voice_noise_suppression: true,
 			voice_processing: Some(model::voice_settings::VoiceProcessing::default()),
+			voice_microphone_quality: Default::default(),
 			voice_push_to_talk: false,
 			confirm_call_switch: true,
 			voice_muted: false,
@@ -219,6 +236,7 @@ impl Default for AppPreferences {
 			time_format: Default::default(),
 			diagnostics_log: diagnostics::Level::Off,
 			setup_done: false,
+			network_bypass: Default::default(),
 			grouped_plugins: Vec::new(),
 			plugin_bar_left: false,
 		}
@@ -233,7 +251,8 @@ impl AppPreferences {
 					&& language
 						.bytes()
 						.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-			}) && self.transparency <= 100
+			})
+			&& self.transparency <= 100
 			&& self.blur <= 100
 			&& self.input_percent <= 200
 			&& self.output_percent <= 200
@@ -252,6 +271,10 @@ impl AppPreferences {
 			&& self.keybinds.is_valid()
 			&& self.image_cache.is_valid()
 			&& self.text_sizes.is_valid()
+			// Bounded only: an unusable saved route is reported in Settings > Network and
+			// pauses Discord requests, without discarding every other preference.
+			&& self.network_bypass.proxy_url.len() <= model::network_bypass::MAX_URL_LEN
+			&& self.network_bypass.doh_url.len() <= model::network_bypass::MAX_URL_LEN
 			&& [&self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))
@@ -406,7 +429,7 @@ impl LocalStore {
             CREATE TABLE IF NOT EXISTS drafts(account TEXT NOT NULL,channel TEXT NOT NULL,content TEXT NOT NULL,PRIMARY KEY(account,channel));
             CREATE TABLE IF NOT EXISTS appearance(singleton INTEGER PRIMARY KEY CHECK(singleton=1),theme TEXT NOT NULL CHECK(theme IN ('light','dark')));
             CREATE TABLE IF NOT EXISTS theme_variant(singleton INTEGER PRIMARY KEY CHECK(singleton=1),variant TEXT NOT NULL CHECK(length(variant) BETWEEN 1 AND 32));
-            CREATE TABLE IF NOT EXISTS gif_favorites(account TEXT NOT NULL,position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 99),id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),title TEXT NOT NULL CHECK(length(title) <= 256),url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),PRIMARY KEY(account,position));
+            CREATE TABLE IF NOT EXISTS gif_favorites(account TEXT NOT NULL,position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 2047),id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),title TEXT NOT NULL CHECK(length(title) <= 256),url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),PRIMARY KEY(account,position));
             ")?;
 		let has_avatar: bool = connection.query_row(
 			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('messages') WHERE name='avatar')",
@@ -517,6 +540,30 @@ impl LocalStore {
 			|row| row.get(0),
 		)?;
 		let transaction = connection.transaction()?;
+		// SQLite cannot alter a CHECK constraint, so widen an older favorites table in place.
+		let gif_positions_capped: bool = transaction.query_row(
+			"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='gif_favorites' AND sql NOT LIKE '%position BETWEEN 0 AND 2047%')",
+			[],
+			|row| row.get(0),
+		)?;
+		if gif_positions_capped {
+			transaction.execute_batch(
+				"CREATE TABLE gif_favorites_wide(
+					account TEXT NOT NULL,
+					position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 2047),
+					id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),
+					title TEXT NOT NULL CHECK(length(title) <= 256),
+					url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),
+					preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),
+					width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),
+					height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),
+					PRIMARY KEY(account,position)
+				);
+				INSERT INTO gif_favorites_wide SELECT * FROM gif_favorites;
+				DROP TABLE gif_favorites;
+				ALTER TABLE gif_favorites_wide RENAME TO gif_favorites;",
+			)?;
+		}
 		if !has_interaction {
 			transaction.execute_batch("ALTER TABLE messages ADD COLUMN interaction TEXT CHECK(interaction IS NULL OR length(CAST(interaction AS BLOB))<=4096);")?;
 		}
@@ -610,6 +657,10 @@ impl LocalStore {
                 discriminator INTEGER NOT NULL CHECK(typeof(discriminator)='integer' AND discriminator BETWEEN 0 AND 9999),
                 touched INTEGER NOT NULL CHECK(typeof(touched)='integer'),
                 has_token INTEGER NOT NULL DEFAULT 0 CHECK(typeof(has_token)='integer' AND has_token IN (0,1))
+            );
+            CREATE TABLE IF NOT EXISTS startup_snapshots(
+                account TEXT PRIMARY KEY NOT NULL,
+                data BLOB NOT NULL CHECK(typeof(data)='blob' AND length(data) BETWEEN 1 AND 16777216)
             );")?;
 		let has_token_column: bool = transaction.query_row(
 			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('accounts') WHERE name='has_token')",
@@ -698,6 +749,13 @@ impl LocalStore {
 		)?;
 		if !has_double_click_enabled {
 			transaction.execute_batch("ALTER TABLE reading_preferences ADD COLUMN double_click_reaction_enabled INTEGER NOT NULL DEFAULT 0 CHECK(typeof(double_click_reaction_enabled)='integer' AND double_click_reaction_enabled IN (0,1));")?;
+		}
+		let has_middle_click_autoscroll: bool = transaction.query_row(
+			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('reading_preferences') WHERE name='middle_click_autoscroll')", [], |row| row.get(0),
+		)?;
+		if !has_middle_click_autoscroll {
+			// Saved settings predate the choice and keep this platform's default.
+			transaction.execute_batch(&format!("ALTER TABLE reading_preferences ADD COLUMN middle_click_autoscroll INTEGER NOT NULL DEFAULT {} CHECK(typeof(middle_click_autoscroll)='integer' AND middle_click_autoscroll IN (0,1));", u8::from(ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT)))?;
 		}
 		let has_author_roles: bool = transaction.query_row(
 			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('messages') WHERE name='author_roles')",
@@ -848,7 +906,7 @@ impl LocalStore {
 		let stored = self
 			.0
 			.query_row(
-				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled FROM reading_preferences WHERE singleton=1",
+				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll FROM reading_preferences WHERE singleton=1",
 				[],
 				|row| {
 					Ok(match (
@@ -864,6 +922,7 @@ impl LocalStore {
 						row.get_ref(9)?,
 						row.get_ref(10)?,
 						row.get_ref(11)?,
+						row.get_ref(12)?,
 					) {
 						(
 							ValueRef::Integer(zoom @ 50..=150),
@@ -878,6 +937,7 @@ impl LocalStore {
 							ValueRef::Integer(compact_messages @ 0..=1),
 							ValueRef::Integer(double_click_reaction @ 0..=5),
 							ValueRef::Integer(double_click_enabled @ 0..=1),
+							ValueRef::Integer(middle_click_autoscroll @ 0..=1),
 						) => Some(ReadingPreferences {
 							zoom_percent: zoom as u16,
 							sidebar_width: width as u16,
@@ -891,6 +951,7 @@ impl LocalStore {
 							confirm_external_links: confirm_external_links == 1,
 							smooth_scrolling: smooth_scrolling == 1,
 							scroll_speed_percent: scroll_speed_percent as u16,
+							middle_click_autoscroll: middle_click_autoscroll == 1,
 						}),
 						_ => None,
 					})
@@ -912,10 +973,10 @@ impl LocalStore {
 			self.0
 				.execute("DELETE FROM reading_preferences WHERE singleton=1", [])?;
 		} else {
-			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled)
-				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) ON CONFLICT(singleton) DO UPDATE SET
-				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled",
-				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled])?;
+			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll)
+				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(singleton) DO UPDATE SET
+				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled,middle_click_autoscroll=excluded.middle_click_autoscroll",
+				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled, preferences.middle_click_autoscroll])?;
 		}
 		Ok(())
 	}
@@ -1051,7 +1112,8 @@ impl LocalStore {
 						&& (!matches!(m.kind, 19 | 23)
 							|| !m.reply_to.is_some_and(|id| id.0 > 0 && id < m.id)))
 					|| !model::valid_mentions(&m.mentions)
-					|| m.ephemeral || m.flags & 64 != 0
+					|| m.ephemeral
+					|| m.flags & 64 != 0
 					|| m.application_id.is_some_and(|id| id.0 == 0)
 					|| !model::valid_stickers(&m.sticker_items, model::MAX_MESSAGE_STICKERS)
 					|| !model::valid_components(&m.components)
@@ -1336,7 +1398,8 @@ impl LocalStore {
 					.get_ref(column)?
 					.as_str()
 					.map_err(|_| StoreError::Incompatible)?
-					.len() > maximum
+					.len()
+					> maximum
 				{
 					return Err(StoreError::Capacity);
 				}
@@ -1347,7 +1410,8 @@ impl LocalStore {
 						.get_ref(column)?
 						.as_str()
 						.map_err(|_| StoreError::Incompatible)?
-						.len() > maximum
+						.len()
+						> maximum
 				{
 					return Err(StoreError::Capacity);
 				}
@@ -1568,8 +1632,36 @@ impl LocalStore {
 		}
 		Ok(drafts)
 	}
+	/// Replaces the account's encoded startup snapshot; the caller owns its format.
+	pub fn save_startup(&mut self, account: Id, data: &[u8]) -> Result<()> {
+		if account.0 == 0 || data.is_empty() || data.len() > MAX_STARTUP_BYTES {
+			return Err(StoreError::Capacity);
+		}
+		self.0.execute(
+			"INSERT INTO startup_snapshots(account,data) VALUES(?1,?2) ON CONFLICT(account) DO UPDATE SET data=excluded.data",
+			params![account.to_string(), data],
+		)?;
+		Ok(())
+	}
+	/// The account's encoded startup snapshot, if one was saved.
+	pub fn load_startup(&self, account: Id) -> Result<Option<Vec<u8>>> {
+		let data: Option<Vec<u8>> = self
+			.0
+			.query_row(
+				"SELECT data FROM startup_snapshots WHERE account=?1 AND length(data)<=?2",
+				params![account.to_string(), MAX_STARTUP_BYTES as i64],
+				|row| row.get(0),
+			)
+			.optional()?;
+		Ok(data)
+	}
 	pub fn clear_history(&mut self, account: Id) -> Result<()> {
 		let transaction = self.0.transaction()?;
+		// Navigation names are history too: drop the startup copy with the messages.
+		transaction.execute(
+			"DELETE FROM startup_snapshots WHERE account=?1",
+			[account.to_string()],
+		)?;
 		transaction.execute(
 			"DELETE FROM messages WHERE account=?1",
 			[account.to_string()],
@@ -1611,7 +1703,7 @@ impl LocalStore {
 	/// Saved GIF favorites for one account, newest first. Rejected rows are skipped.
 	pub fn gif_favorites(&self, account: Id) -> Result<Vec<model::Gif>> {
 		let mut statement = self.0.prepare(
-			"SELECT id,title,url,preview,width,height FROM gif_favorites WHERE account=?1 ORDER BY position LIMIT 100",
+			"SELECT id,title,url,preview,width,height FROM gif_favorites WHERE account=?1 ORDER BY position LIMIT 2048",
 		)?;
 		let rows = statement.query_map([account.to_string()], |row| {
 			Ok(model::Gif {
@@ -1763,6 +1855,7 @@ impl LocalStore {
 			"gif_favorites",
 			"channel_preferences",
 			"account_presence",
+			"startup_snapshots",
 			"accounts",
 		] {
 			transaction.execute(
@@ -2083,6 +2176,47 @@ mod tests {
 		let _ = std::fs::remove_file(&path);
 	}
 	#[test]
+	fn startup_snapshot_is_bounded_per_account_and_removed_with_history_and_logout() {
+		use super::{Id, LocalStore, MAX_STARTUP_BYTES, StoreError};
+		let path =
+			std::env::temp_dir().join(format!("serein-startup-{}.sqlite", std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		let mut store = LocalStore::open(&path).unwrap();
+		store.save_startup(Id(1), b"one").unwrap();
+		store.save_startup(Id(2), b"two").unwrap();
+		store.save_startup(Id(1), b"newer").unwrap();
+		assert_eq!(
+			store.load_startup(Id(1)).unwrap().as_deref(),
+			Some(&b"newer"[..])
+		);
+		assert_eq!(
+			store.save_startup(Id(1), &vec![0; MAX_STARTUP_BYTES + 1]),
+			Err(StoreError::Capacity)
+		);
+		assert_eq!(store.save_startup(Id(1), b""), Err(StoreError::Capacity));
+		// A row written past the bound outside this client is never read back.
+		store
+			.0
+			.execute_batch("DROP TABLE startup_snapshots; CREATE TABLE startup_snapshots(account TEXT PRIMARY KEY NOT NULL, data BLOB NOT NULL);")
+			.unwrap();
+		store
+			.0
+			.execute(
+				"INSERT INTO startup_snapshots VALUES('3',zeroblob(?1))",
+				[MAX_STARTUP_BYTES as i64 + 1],
+			)
+			.unwrap();
+		assert_eq!(store.load_startup(Id(3)).unwrap(), None);
+		store.save_startup(Id(1), b"one").unwrap();
+		store.save_startup(Id(2), b"two").unwrap();
+		store.clear_history(Id(1)).unwrap();
+		assert_eq!(store.load_startup(Id(1)).unwrap(), None);
+		store.forget_account(Id(2)).unwrap();
+		assert_eq!(store.load_startup(Id(2)).unwrap(), None);
+		drop(store);
+		let _ = std::fs::remove_file(&path);
+	}
+	#[test]
 	fn roster_upgrade_keeps_existing_accounts_switchable_without_rewriting_their_entries() {
 		use super::{Id, LocalStore};
 		let path = std::env::temp_dir().join(format!(
@@ -2343,10 +2477,32 @@ mod tests {
 			serde_json::from_str(r#"{"voice_noise_suppression":true}"#).unwrap();
 		assert!(legacy.voice_processing.is_none());
 		assert!(legacy.voice_noise_suppression);
+		assert!(
+			legacy.show_server_list,
+			"older preferences keep the server list"
+		);
+		// A shortcut added later takes its default only if the saved profile left it free.
+		let toggle = model::Keybinds::default().toggle_server_list;
+		let saved = |previous: &model::KeyChord| {
+			let json = format!(
+				r#"{{"keybinds":{{"previous_channel":{{"key":"{}","modifiers":{}}}}}}}"#,
+				previous.key, previous.modifiers
+			);
+			serde_json::from_str::<AppPreferences>(&json)
+				.unwrap()
+				.keybinds
+		};
+		let free = saved(&model::Keybinds::default().previous_channel);
+		assert_eq!(free.toggle_server_list, toggle);
+		let taken = saved(&toggle);
+		assert_eq!(taken.previous_channel, toggle, "the saved choice is kept");
+		assert!(taken.toggle_server_list.key.is_empty() && taken.toggle_server_list.modifiers == 0);
+		assert!(taken.is_valid());
 		assert_eq!(legacy.text_sizes, model::TextSizes::default());
 		assert!(!legacy.hide_blocked_messages && !legacy.hide_ignored_messages);
 		// Preferences saved before the chat switch existed keep server tags in messages.
 		assert!(!legacy.hide_chat_server_tags);
+		assert_eq!(legacy.spoiler_media_style, model::SpoilerMediaStyle::Blur);
 		assert!(!legacy.setup_done);
 		// Older preferences leave every plugin's entries where the plugin placed them.
 		assert!(legacy.grouped_plugins.is_empty() && !legacy.plugin_bar_left);
@@ -2420,6 +2576,7 @@ mod tests {
 			},
 			hide_blocked_messages: true,
 			hide_ignored_messages: true,
+			spoiler_media_style: model::SpoilerMediaStyle::Button,
 			voice_noise_suppression: true,
 			voice_processing: Some(model::voice_settings::VoiceProcessing::from_legacy(true)),
 			voice_muted: true,
@@ -2654,6 +2811,7 @@ mod tests {
 			animate_gifs: false,
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
+			middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 			hide_media_links: true,
 			confirm_external_links: true,
 		};
@@ -3012,6 +3170,7 @@ mod tests {
 			animate_gifs: false,
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
+			middle_click_autoscroll: !ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 			hide_media_links: true,
 			confirm_external_links: true,
 		};
@@ -3020,6 +3179,21 @@ mod tests {
 
 		let store = LocalStore::open(&path).unwrap();
 		assert_eq!(store.reading_preferences().unwrap(), preferences);
+		// A store saved before the switch existed keeps the rest and takes this platform's default.
+		store
+			.0
+			.execute_batch("ALTER TABLE reading_preferences DROP COLUMN middle_click_autoscroll;")
+			.unwrap();
+		drop(store);
+		let store = LocalStore::open(&path).unwrap();
+		assert_eq!(
+			store.reading_preferences().unwrap(),
+			ReadingPreferences {
+				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+				..preferences
+			}
+		);
+		store.save_reading_preferences(preferences).unwrap();
 		store.0.execute_batch("PRAGMA query_only=ON;").unwrap();
 		for replacement in [
 			ReadingPreferences::default(),
@@ -3034,6 +3208,7 @@ mod tests {
 				animate_gifs: false,
 				smooth_scrolling: true,
 				scroll_speed_percent: 100,
+				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 				hide_media_links: true,
 				confirm_external_links: true,
 			},
@@ -3112,6 +3287,7 @@ mod tests {
 				.save_reading_preferences(ReadingPreferences {
 					smooth_scrolling: false,
 					scroll_speed_percent: 100,
+					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 					..Default::default()
 				})
 				.unwrap();
@@ -3189,6 +3365,36 @@ mod tests {
 	}
 
 	#[test]
+	fn gif_favorites_beyond_the_old_position_cap_survive_reopen() {
+		let mut store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+		store
+			.0
+			.execute_batch(
+				"DROP TABLE gif_favorites;
+				CREATE TABLE gif_favorites(account TEXT NOT NULL,position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 99),id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 64),title TEXT NOT NULL CHECK(length(title) <= 256),url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 512),preview TEXT NOT NULL CHECK(length(preview) BETWEEN 1 AND 512),width INTEGER NOT NULL CHECK(typeof(width)='integer' AND width BETWEEN 1 AND 4096),height INTEGER NOT NULL CHECK(typeof(height)='integer' AND height BETWEEN 1 AND 4096),PRIMARY KEY(account,position));",
+			)
+			.unwrap();
+		let gif = |index: usize| model::Gif {
+			id: format!("f{index}"),
+			title: format!("Synthetic {index}"),
+			url: format!("https://static.klipy.com/synthetic/{index}.gif"),
+			preview: format!("https://static.klipy.com/synthetic/{index}.png"),
+			width: 320,
+			height: 180,
+		};
+		store
+			.save_gif_favorites(Id(1), std::slice::from_ref(&gif(0)))
+			.unwrap();
+		// Reopening widens the old CHECK; the following save needs positions past 99.
+		let mut store = LocalStore::initialize(store.0).unwrap();
+		assert_eq!(store.gif_favorites(Id(1)).unwrap(), vec![gif(0)]);
+		let favorites: Vec<_> = (0..150).map(gif).collect();
+		store.save_gif_favorites(Id(1), &favorites).unwrap();
+		let store = LocalStore::initialize(store.0).unwrap();
+		assert_eq!(store.gif_favorites(Id(1)).unwrap(), favorites);
+	}
+
+	#[test]
 	fn older_zoom_constraint_migrates_without_losing_reading_settings() {
 		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
 		let preferences = ReadingPreferences {
@@ -3204,6 +3410,7 @@ mod tests {
 			double_click_reaction_enabled: false,
 			double_click_reaction: 0,
 			scroll_speed_percent: 140,
+			middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 		};
 		store.save_reading_preferences(preferences).unwrap();
 		let sql: String = store
@@ -3276,6 +3483,7 @@ mod tests {
 					animate_gifs: false,
 					smooth_scrolling: true,
 					scroll_speed_percent: 100,
+					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 					hide_media_links: true,
 					confirm_external_links: true,
 				};
@@ -3305,6 +3513,7 @@ mod tests {
 					animate_gifs: false,
 					smooth_scrolling: true,
 					scroll_speed_percent: 100,
+					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 					hide_media_links: true,
 					confirm_external_links: true,
 				}),
@@ -3325,6 +3534,7 @@ mod tests {
 				animate_gifs: false,
 				smooth_scrolling: true,
 				scroll_speed_percent: 100,
+				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 				hide_media_links: true,
 				confirm_external_links: true,
 			}),

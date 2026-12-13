@@ -232,6 +232,154 @@ fn large_startup() -> crate::Startup {
 }
 
 #[test]
+fn saved_startup_shows_disconnected_until_the_live_ready_replaces_it() {
+	use crate::{auth::AuthState, startup_cache::StartupCache, user_actions::Event as Social};
+	let friend = User {
+		id: Id(40),
+		name: "Synthetic friend".into(),
+		..user()
+	};
+	let second = User {
+		id: Id(42),
+		..friend.clone()
+	};
+	let account = || {
+		let mut direct = channel(4000, 1, None);
+		direct.guild = None;
+		direct.recipients = vec![friend.clone()];
+		direct.last_message = Some(Id(4002));
+		let mut request = direct.clone();
+		request.id = Id(4100);
+		request.recipients[0].id = Id(41);
+		let mut startup = large_startup();
+		startup.channels.extend([direct, request]);
+		let crate::read_state::Event::Snapshot {
+			entries: Some(reads),
+			..
+		} = &mut startup.read_state
+		else {
+			unreachable!()
+		};
+		reads[0].2 = 3;
+		reads.push((Id(4000), Some(Id(4001)), 1));
+		Event::Startup(Box::new(startup.prepare().unwrap()))
+	};
+	let presence = |user, status: &str| {
+		Event::DirectPresence(vec![crate::presence::Update {
+			user: Id(user),
+			avatar: Patch::Absent,
+			status: Patch::Value(status.into()),
+			custom_status: Patch::Absent,
+			activities: Patch::Absent,
+			clients: Patch::Absent,
+		}])
+	};
+	let status = |state: &State, user| state.presence_for(Id(user)).and_then(|p| p.status.clone());
+	let mut live = State::default();
+	apply(&mut live, account());
+	for change in [
+		Social::Relationships(Some(vec![])),
+		Social::Friends(Some(vec![
+			(friend.clone(), "synthetic_friend".into()),
+			(second.clone(), "synthetic_second".into()),
+		])),
+		Social::MessageRequests(Some(vec![Id(4100)])),
+	] {
+		apply(&mut live, Event::UserAction(change));
+	}
+	live.guild_folders = Some(model::guild_folders::Settings {
+		folders: vec![model::guild_folders::Folder {
+			id: Some(7),
+			guild_ids: vec![Id(299), Id(100)],
+			..Default::default()
+		}],
+		version: 1,
+	});
+	apply(&mut live, presence(40, "idle"));
+	apply(&mut live, presence(42, "online"));
+	let encoded = serde_json::to_vec(&live.startup_cache().unwrap()).unwrap();
+	let decode = || serde_json::from_slice::<StartupCache>(&encoded).unwrap();
+	// A copy is only ever shown for the account its saved login names.
+	assert!(decode().prepare(Id(77)).is_none());
+	let connecting = || {
+		let mut state = State {
+			auth: AuthState::Authenticating,
+			..State::default()
+		};
+		state.apply_cached_startup(decode().prepare(user().id).unwrap());
+		state
+	};
+	let mut state = connecting();
+	assert_eq!(state.auth, AuthState::Authenticated);
+	assert!(state.cached_startup && !state.gateway_connected);
+	assert_eq!((state.guilds.len(), state.channels.len()), (200, 20_002));
+	// Everything the rail, home and DM list show matches the session it was saved from.
+	assert_eq!(state.mention_count(Id(100_000)), 3);
+	assert_eq!(state.unread_directs(None), live.unread_directs(None));
+	assert_eq!(state.unread_directs(None), [Id(4000)]);
+	assert!(state.message_request(Id(4100)) && live.message_request(Id(4100)));
+	assert_eq!(state.home_request_count(), live.home_request_count());
+	assert!(state.friend(Id(40)).is_some());
+	assert_eq!(state.guild_folders, live.guild_folders);
+	assert!(state.folders_stale, "folders are read again once connected");
+	assert_eq!(status(&state, 40).as_deref(), Some("idle"));
+	for item in state.channels.iter().step_by(997) {
+		assert!(state.can_view(item.id));
+		assert_eq!(state.read_marker(item.id), live.read_marker(item.id));
+		assert_eq!(state.mention_count(item.id), live.mention_count(item.id));
+		assert_eq!(
+			state.lights_guild_rail(item, 0),
+			live.lights_guild_rail(item, 0)
+		);
+		if let Some(guild) = item.guild {
+			let (saved, current) = (
+				state.server_notification_settings(guild),
+				live.server_notification_settings(guild),
+			);
+			assert_eq!((saved.level, saved.muted), (current.level, current.muted));
+			assert_eq!(saved.level, Some(0));
+		}
+	}
+	// A copy is never saved again as if READY had confirmed it, nor shown over a session.
+	assert!(state.startup_cache().is_none());
+	live.apply_cached_startup(decode().prepare(user().id).unwrap());
+	assert!(!live.cached_startup && live.gateway_connected);
+	// The live READY keeps what it is about to deliver again on screen, so nothing flashes
+	// empty: lists until its own events replace them, statuses until confirmed or settled.
+	apply(&mut state, account());
+	assert!(!state.cached_startup && state.gateway_connected);
+	assert!(state.friend(Id(40)).is_some() && state.message_request(Id(4100)));
+	assert_eq!(status(&state, 42).as_deref(), Some("online"));
+	let friends = vec![(friend.clone(), "synthetic_friend".into())];
+	apply(
+		&mut state,
+		Event::UserAction(Social::Friends(Some(friends))),
+	);
+	apply(
+		&mut state,
+		Event::UserAction(Social::MessageRequests(Some(vec![]))),
+	);
+	assert!(state.friend(Id(42)).is_none() && !state.message_request(Id(4100)));
+	apply(&mut state, presence(40, "dnd"));
+	assert_eq!(status(&state, 40).as_deref(), Some("dnd"));
+	apply(&mut state, Event::PresenceBootstrapped);
+	assert_eq!(status(&state, 40).as_deref(), Some("dnd"));
+	assert!(state.direct_presences.iter().all(|p| p.user != Id(42)));
+	assert!(state.startup_cache().is_some());
+	// READY for another account replaces the copy instead of being rejected as a switch.
+	let mut state = connecting();
+	let mut other = large_startup();
+	other.user.id = Id(77);
+	apply(
+		&mut state,
+		Event::Startup(Box::new(other.prepare().unwrap())),
+	);
+	assert_eq!(state.auth, AuthState::Authenticated);
+	assert_eq!(state.user.as_ref().map(|user| user.id), Some(Id(77)));
+	assert!(!state.cached_startup);
+}
+
+#[test]
 fn large_startup_retains_permissions_read_state_and_subsequent_channel_threads() {
 	{
 		let startup = large_startup();
@@ -409,6 +557,7 @@ fn user() -> User {
 fn channel(id: u64, kind: u8, parent: Option<Id>) -> Channel {
 	Channel {
 		user_limit: None,
+		bitrate: None,
 		slowmode: 0,
 		id: Id(id),
 		guild: Some(Id(10)),
@@ -1349,6 +1498,7 @@ fn deleting_an_unassigned_role_prunes_its_overwrites_and_invalidates_cached_deci
 						guild: Id(10),
 						patch: ChannelPatch {
 							user_limit: Patch::Absent,
+							bitrate: Patch::Absent,
 							slowmode: Patch::Absent,
 							icon: model::Patch::Absent,
 							id: Id(30),
@@ -1725,18 +1875,17 @@ fn history_freshness_does_not_disable_authorized_sending() {
 fn optimistic_edits_and_pins_roll_back_without_overwriting_newer_content() {
 	let mut state = state();
 	let original = state.timeline.get(Id(100)).unwrap().content.clone();
-	let Some(Command::Edit { request, .. }) =
+	let Some(edit @ Command::Edit { .. }) =
 		state.prepare_edit(Id(20), Id(100), "Local edit".into())
 	else {
 		panic!()
 	};
 	assert_eq!(state.timeline.get(Id(100)).unwrap().content, "Local edit");
-	state.apply_edit_result(
-		Id(20),
-		Id(100),
-		request,
-		Err(crate::auth::Failure::Forbidden),
-	);
+	// A full write queue turns the edit away: it rolls back without ending the session (#1297).
+	let auth = state.auth;
+	apply(&mut state, Event::Rejected(Box::new(edit)));
+	assert_eq!(state.auth, auth);
+	assert!(state.gateway_connected);
 	assert_eq!(state.timeline.get(Id(100)).unwrap().content, original);
 	assert_eq!(
 		state.message_actions.failed_edits.pop().unwrap().2,
@@ -1883,4 +2032,87 @@ fn thread_members_load_without_parent_list_and_reject_retired_replies() {
 			.is_none_or(|list| list.freshness != Freshness::Fresh)
 	);
 	assert!(state.request_members().is_none());
+}
+
+#[test]
+fn server_verification_level_holds_the_composer_only_on_known_requirements() {
+	use crate::onboarding::{ComposeBlock, Event as Onboarding};
+	use model::onboarding::{AccountGate, BYPASSES_VERIFICATION, GuildGate, MemberGate};
+	let mut state = state();
+	let now = State::permission_time();
+	let gate = |level, joined_at, flags| {
+		Event::Onboarding(Onboarding::Gates {
+			snapshot: false,
+			gates: vec![GuildGate {
+				guild: Id(10),
+				features: None,
+				level: Some(level),
+				member: Some(MemberGate {
+					pending: false,
+					flags,
+					joined_at,
+				}),
+			}],
+		})
+	};
+	assert!(state.can_compose(Id(22)));
+	apply(&mut state, gate(3, None, 0));
+	assert!(
+		state.can_compose(Id(22)),
+		"an unknown join time never blocks"
+	);
+	apply(&mut state, gate(3, Some(now - 60), 0));
+	// A later member update without a join time keeps the known one.
+	apply(&mut state, gate(3, None, 0));
+	assert!(!state.can_compose(Id(22)));
+	assert_eq!(
+		state.compose_block(Id(22)),
+		Some(ComposeBlock::MemberAge { until: now + 540 })
+	);
+	apply(
+		&mut state,
+		Event::Onboarding(Onboarding::Account(AccountGate {
+			email_verified: Some(false),
+			phone: Some(true),
+		})),
+	);
+	assert_eq!(state.compose_block(Id(22)), Some(ComposeBlock::Email));
+	// The highest level asks for a phone instead of an email.
+	apply(&mut state, gate(4, None, 0));
+	assert!(matches!(
+		state.compose_block(Id(22)),
+		Some(ComposeBlock::MemberAge { .. })
+	));
+	apply(&mut state, gate(2, None, 0));
+	assert_eq!(state.compose_block(Id(22)), Some(ComposeBlock::Email));
+	// So does the documented bypass flag, without any role.
+	apply(&mut state, gate(2, None, BYPASSES_VERIFICATION));
+	assert_eq!(state.compose_block(Id(22)), None);
+	assert!(state.can_compose(Id(22)));
+	apply(&mut state, gate(2, None, 0));
+	assert_eq!(state.compose_block(Id(22)), Some(ComposeBlock::Email));
+	// Any role bypasses the verification level.
+	permission(
+		&mut state,
+		PermissionEvent::Member {
+			guild: Id(10),
+			roles: Patch::Value(vec![Id(11)]),
+			timeout_until: Patch::Absent,
+		},
+	);
+	assert_eq!(state.compose_block(Id(22)), None);
+	assert!(state.can_compose(Id(22)));
+	permission(
+		&mut state,
+		PermissionEvent::Member {
+			guild: Id(10),
+			roles: Patch::Absent,
+			timeout_until: Patch::Value(now + 60),
+		},
+	);
+	assert!(!state.can_compose(Id(22)));
+	assert_eq!(
+		state.compose_block(Id(22)),
+		Some(ComposeBlock::Timeout { until: now + 60 })
+	);
 }

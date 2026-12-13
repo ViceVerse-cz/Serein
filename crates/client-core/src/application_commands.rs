@@ -132,7 +132,8 @@ impl State {
 								matches!(
 									u.kind,
 									model::AccountKind::Bot
-										| model::AccountKind::App | model::AccountKind::VerifiedBot
+										| model::AccountKind::App
+										| model::AccountKind::VerifiedBot
 								)
 							})
 					}
@@ -295,6 +296,7 @@ mod tests {
 			selected: Some(Id(2)),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(2),
 				guild: None,
@@ -419,7 +421,8 @@ mod tests {
 						10,
 						p::VIEW_CHANNEL
 							| p::USE_APPLICATION_COMMANDS
-							| p::SEND_MESSAGES | p::SEND_MESSAGES_IN_THREADS,
+							| p::SEND_MESSAGES
+							| p::SEND_MESSAGES_IN_THREADS,
 					),
 				})
 				.unwrap();

@@ -142,7 +142,7 @@ fn candidates(state: &State, query: &str) -> Vec<Candidate> {
 	let mut found: Vec<_> = state
 		.channels
 		.iter()
-		.filter(|c| (c.supports_text() || c.kind == 2) && state.can_view(c.id) && matches(c))
+		.filter(|c| (c.supports_text() || c.is_guild_voice()) && state.can_view(c.id) && matches(c))
 		.collect();
 	// Current conversation first, then the most recently active ones.
 	recent_first(&mut found, RESULTS, |c| {
@@ -172,7 +172,7 @@ fn candidates(state: &State, query: &str) -> Vec<Candidate> {
 				},
 				|g| g.name.clone(),
 			);
-			let kind = if channel.kind == 2 {
+			let kind = if channel.is_guild_voice() {
 				Kind::Voice
 			} else if channel.guild.is_some() {
 				Kind::Text
@@ -233,6 +233,21 @@ fn candidates(state: &State, query: &str) -> Vec<Candidate> {
 		}
 	}
 	choices
+}
+
+/// Puts rows that were already shown back in their earlier order, so new activity cannot move
+/// the row under the cursor during one open. Rows that are new to the list keep their ranking
+/// and follow. `None` means the query changed, and the fresh ranking stands.
+fn keep_order(mut found: Vec<Candidate>, shown: Option<&[Target]>) -> Vec<Candidate> {
+	if let Some(shown) = shown {
+		found.sort_by_key(|c| {
+			shown
+				.iter()
+				.position(|target| *target == c.target)
+				.unwrap_or(usize::MAX)
+		});
+	}
+	found
 }
 
 /// Snowflake of the latest known activity; a channel's own ID when it has no messages yet.
@@ -463,12 +478,12 @@ impl Switcher {
 			}
 			return None;
 		}
-		let ime_frame = ctx.input(|input| {
-			input
-				.events
-				.iter()
-				.any(|event| matches!(event, egui::Event::Ime(_)))
-		});
+		// Idle Wayland/Fcitx emits empty preedits; only real composition or a dismiss
+		// of one should block navigation. Otherwise the notice and query flicker.
+		// Capture the prior composing state before the event loop clears it: an Enter
+		// in the frame that dismisses a composition must not select a conversation.
+		let ime_frame =
+			self.composing || ctx.input(|input| input.events.iter().any(crate::ime_updates_text));
 		ctx.input(|input| {
 			for event in &input.events {
 				match event {
@@ -582,7 +597,23 @@ impl Switcher {
 				.as_ref()
 				.is_none_or(|(query, at)| *query != self.query || !(0.0..1.0).contains(&(now - at)))
 			{
-				self.choices = candidates(state, &self.query);
+				let same_query = self
+					.searched
+					.as_ref()
+					.is_some_and(|(query, _)| *query == self.query);
+				let shown: Vec<Target> = self.choices.iter().map(|c| c.target).collect();
+				let highlighted = self.choices.get(self.selected).map(|c| c.target);
+				self.choices = keep_order(
+					candidates(state, &self.query),
+					same_query.then_some(shown.as_slice()),
+				);
+				// A refresh that reorders nothing still keeps the highlight on its row.
+				if let Some(index) = highlighted
+					.filter(|_| same_query)
+					.and_then(|target| self.choices.iter().position(|c| c.target == target))
+				{
+					self.selected = index;
+				}
 				self.searched = Some((self.query.clone(), now));
 			}
 			let choices = &self.choices;
@@ -714,6 +745,7 @@ mod tests {
 		state.channels = (1..=30)
 			.map(|id| Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(id),
 				guild: None,
@@ -778,6 +810,36 @@ mod tests {
 		);
 	}
 
+	#[test]
+	fn a_refresh_keeps_the_shown_order_while_new_activity_arrives() {
+		let mut state = state();
+		let shown: Vec<Target> = candidates(&state, "").iter().map(|c| c.target).collect();
+		// Room 1 gets the newest message: a fresh ranking would move it up under the cursor.
+		state.channels[0].last_message = Some(Id(10_000));
+		assert_eq!(
+			candidates(&state, "")[1].target,
+			Target::Channel(Id(1)),
+			"a fresh ranking moves the active room"
+		);
+		let refreshed: Vec<Target> = keep_order(candidates(&state, ""), Some(&shown))
+			.iter()
+			.map(|c| c.target)
+			.collect();
+		let kept: Vec<Target> = refreshed
+			.iter()
+			.copied()
+			.filter(|target| shown.contains(target))
+			.collect();
+		let expected: Vec<Target> = shown
+			.iter()
+			.copied()
+			.filter(|target| kept.contains(target))
+			.collect();
+		assert_eq!(kept, expected);
+		// The new row follows the rows that were already shown.
+		assert_eq!(refreshed.last(), Some(&Target::Channel(Id(1))));
+	}
+
 	fn key(key: egui::Key) -> egui::Event {
 		egui::Event::Key {
 			key,
@@ -785,6 +847,116 @@ mod tests {
 			pressed: true,
 			repeat: false,
 			modifiers: egui::Modifiers::NONE,
+		}
+	}
+
+	#[test]
+	fn idle_ime_events_do_not_block_navigation() {
+		let ctx = egui::Context::default();
+		let state = state();
+		let mut switcher = Switcher::default();
+		let mut avatars = Avatars::default();
+		switcher.open(&ctx);
+		let mut frame = |events| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(340.0, 480.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|_ui| {
+					switcher.show(&ctx, &state, &mut avatars);
+				},
+			);
+			output.drop_without_applying_deltas();
+		};
+		frame(vec![]);
+		for idle in [
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: None,
+			}),
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: Some(0..0),
+			}),
+			egui::Event::Ime(egui::ImeEvent::Commit(String::new())),
+		] {
+			switcher.open(&ctx);
+			let mut target = None;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(340.0, 480.0),
+					)),
+					events: vec![idle, key(egui::Key::Enter)],
+					..Default::default()
+				},
+				|_ui| target = switcher.show(&ctx, &state, &mut avatars),
+			);
+			output.drop_without_applying_deltas();
+			assert!(
+				target.is_some() && !switcher.is_open(),
+				"idle IME events must not block Enter (the source of the flicker)"
+			);
+		}
+	}
+
+	#[test]
+	fn ime_dismissal_frame_does_not_open_a_conversation() {
+		let ctx = egui::Context::default();
+		let state = state();
+		let mut switcher = Switcher::default();
+		let mut avatars = Avatars::default();
+		switcher.open(&ctx);
+		let mut frame = |events, switcher: &mut Switcher, target: &mut Option<Target>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(340.0, 480.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|_ui| *target = switcher.show(&ctx, &state, &mut avatars),
+			);
+			output.drop_without_applying_deltas();
+		};
+		let mut target = None;
+		frame(vec![], &mut switcher, &mut target);
+		assert!(!candidates(&state, &switcher.query).is_empty());
+		frame(
+			vec![egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: "Ž".into(),
+				active_range_chars: None,
+			})],
+			&mut switcher,
+			&mut target,
+		);
+		assert!(switcher.composing);
+		for dismissal in [
+			egui::Event::Ime(egui::ImeEvent::Preedit {
+				text: String::new(),
+				active_range_chars: None,
+			}),
+			egui::Event::Ime(egui::ImeEvent::Commit(String::new())),
+		] {
+			switcher.composing = true;
+			let mut target = None;
+			frame(
+				vec![dismissal, key(egui::Key::Enter)],
+				&mut switcher,
+				&mut target,
+			);
+			assert!(
+				target.is_none() && switcher.is_open(),
+				"the frame ending a composition must swallow Enter, not open a result"
+			);
 		}
 	}
 

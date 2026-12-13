@@ -136,6 +136,39 @@ impl SessionSecret {
 	pub fn expose(&self) -> &str {
 		&self.0
 	}
+	/// The account a user token names in its first segment, base64 of the decimal user ID
+	/// (unofficial layout). Only picks local data to show early; READY decides the account.
+	pub fn account_hint(&self) -> Option<model::Id> {
+		let encoded = self.0.split('.').next()?.trim_end_matches('=');
+		// A user ID has at most 20 digits, so 28 base64 characters.
+		if encoded.is_empty() || encoded.len() > 28 {
+			return None;
+		}
+		let mut digits = Vec::with_capacity(21);
+		let (mut bits, mut width) = (0u32, 0u32);
+		for byte in encoded.bytes() {
+			let value = match byte {
+				b'A'..=b'Z' => byte - b'A',
+				b'a'..=b'z' => byte - b'a' + 26,
+				b'0'..=b'9' => byte - b'0' + 52,
+				b'+' | b'-' => 62,
+				b'/' | b'_' => 63,
+				_ => return None,
+			};
+			bits = (bits << 6) | u32::from(value);
+			width += 6;
+			if width >= 8 {
+				width -= 8;
+				digits.push((bits >> width) as u8);
+				bits &= (1 << width) - 1;
+			}
+		}
+		let text = std::str::from_utf8(&digits).ok()?;
+		if text.is_empty() || text.len() > 20 || !text.bytes().all(|b| b.is_ascii_digit()) {
+			return None;
+		}
+		text.parse().ok().filter(|id| *id != 0).map(model::Id)
+	}
 }
 impl fmt::Debug for SessionSecret {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -169,6 +202,24 @@ mod tests {
 		for pasted in ["\"SYNTHETIC_SECRET_MARKER\"", " SYNTHETIC_SECRET_MARKER\n"] {
 			let secret = SessionSecret::from_owner_input(pasted.into()).unwrap();
 			assert_eq!(secret.expose(), "SYNTHETIC_SECRET_MARKER");
+		}
+		// Synthetic token: base64("123456789012345678") then two filler segments.
+		let token = SessionSecret::from_owner_input(
+			"MTIzNDU2Nzg5MDEyMzQ1Njc4.SYNTH.SYNTHETIC_FILLER".into(),
+		)
+		.unwrap();
+		assert_eq!(
+			token.account_hint(),
+			Some(model::Id(123_456_789_012_345_678))
+		);
+		for value in [
+			"SYNTHETIC_SECRET_MARKER",
+			"bm90LWRpZ2l0cw.SYNTH.SYNTHETIC_FILLER",
+			"MA.SYNTH.SYNTHETIC_FILLER_MARKER",
+			"OTk5OTk5OTk5OTk5OTk5OTk5OTk5.SYNTH.SYNTHETIC",
+		] {
+			let secret = SessionSecret::from_owner_input(value.into()).unwrap();
+			assert_eq!(secret.account_hint(), None, "{value}");
 		}
 		for value in [
 			"Bot SYNTHETIC_SECRET",

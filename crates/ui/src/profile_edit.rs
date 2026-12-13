@@ -1,7 +1,14 @@
-//! One bounded, session-only draft for the account's global profile.
+//! Bounded, session-only drafts for the account's global and per-server profiles.
 use crate::{avatars::Avatars, design, icons};
 use client_core::{Command, State};
-use model::{Id, ProfileEdit, UserProfile};
+use model::{GuildProfile, Id, ProfileEdit, ServerProfileEdit, UserProfile};
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Scope {
+	#[default]
+	Global,
+	Server,
+}
 
 #[derive(Clone, PartialEq, Eq)]
 struct Draft {
@@ -52,16 +59,113 @@ impl Draft {
 	}
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct ServerDraft {
+	nick: String,
+	bio: String,
+	pronouns: String,
+	/// `Some(Some(uri))` uploads a new server picture, `Some(None)` clears the override.
+	avatar: Option<Option<String>>,
+}
+impl ServerDraft {
+	fn from_guild(guild: &GuildProfile) -> Self {
+		Self {
+			nick: guild.nick.clone().unwrap_or_default(),
+			bio: guild.bio.clone(),
+			pronouns: guild.pronouns.clone(),
+			avatar: None,
+		}
+	}
+	fn changes(&self, guild: &GuildProfile, can_nick: bool) -> ServerProfileEdit {
+		let nick = (!self.nick.is_empty()).then(|| self.nick.clone());
+		ServerProfileEdit {
+			nick: (can_nick && nick != guild.nick).then_some(nick),
+			bio: (self.bio != guild.bio).then(|| self.bio.clone()),
+			pronouns: (self.pronouns != guild.pronouns).then(|| self.pronouns.clone()),
+			avatar: match &self.avatar {
+				Some(None) if guild.avatar.is_none() => None,
+				other => other.clone(),
+			},
+		}
+	}
+	fn rebase(&mut self, before: &Self, fresh: &Self) {
+		if self.nick == before.nick {
+			self.nick = fresh.nick.clone();
+		}
+		if self.bio == before.bio {
+			self.bio = fresh.bio.clone();
+		}
+		if self.pronouns == before.pronouns {
+			self.pronouns = fresh.pronouns.clone();
+		}
+	}
+}
+
 /// What the preview card paints inside the avatar circle.
 enum Picture<'a> {
-	/// The account's current picture, fetched like any other avatar.
+	/// The account's current global picture, fetched like any other avatar.
 	Remote,
+	/// The server-specific avatar, or global avatar if unset on the server.
+	ServerRemote,
 	/// A locally chosen image that has not been saved yet.
 	Pending(&'a egui::TextureHandle),
 	/// A locally chosen image that was just saved; shown until the CDN copy is fetched.
 	Saved(&'a egui::TextureHandle),
-	/// Removal is pending, so the initial placeholder is shown.
+	/// Removal is pending on the global profile, so the initial placeholder is shown.
 	Removed,
+}
+
+fn select_preview_picture<'a>(
+	draft_avatar: &Option<Option<String>>,
+	pending_picture: Option<&'a egui::TextureHandle>,
+	saved_picture: Option<&'a (Option<String>, egui::TextureHandle)>,
+	confirmed_hash: Option<&String>,
+	server: bool,
+) -> Picture<'a> {
+	match draft_avatar {
+		Some(Some(_)) => pending_picture.map_or(
+			if server {
+				Picture::ServerRemote
+			} else {
+				Picture::Remote
+			},
+			Picture::Pending,
+		),
+		// Clearing a server avatar falls back to the account's global avatar.
+		Some(None) => {
+			if server {
+				Picture::Remote
+			} else {
+				Picture::Removed
+			}
+		}
+		None => match saved_picture {
+			Some((hash, texture)) if hash.is_some() && hash.as_ref() == confirmed_hash => {
+				Picture::Saved(texture)
+			}
+			_ if server && confirmed_hash.is_some() => Picture::ServerRemote,
+			_ => Picture::Remote,
+		},
+	}
+}
+
+fn server_preview_profile<'a>(
+	server: &'a UserProfile,
+	main: Option<&'a UserProfile>,
+) -> std::borrow::Cow<'a, UserProfile> {
+	let Some(main) = main.filter(|own| own.user.id == server.user.id) else {
+		return std::borrow::Cow::Borrowed(server);
+	};
+	let mut merged = server.clone();
+	merged.user.sync_global_identity(&main.user);
+	merged.username = main.username.clone();
+	merged.global_name = main.global_name.clone();
+	merged.bio = main.bio.clone();
+	merged.pronouns = main.pronouns.clone();
+	merged.banner = main.banner.clone();
+	merged.accent_color = main.accent_color;
+	merged.theme_colors = main.theme_colors;
+	std::borrow::Cow::Owned(merged)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,20 +178,84 @@ enum AvatarAction {
 #[derive(Default)]
 pub(super) struct Editor {
 	generation: Option<u64>,
+	scope: Scope,
+	selected_guild: Option<Id>,
 	draft: Option<Draft>,
 	baseline: Option<Draft>,
 	submitted: Option<u64>,
 	saved: bool,
+	server_draft: Option<ServerDraft>,
+	server_baseline: Option<ServerDraft>,
+	server_submitted: Option<u64>,
+	server_saved: bool,
 	preview_link: Option<String>,
 	/// Set when the picture button is pressed; the desktop shell opens the native picker.
 	pub avatar_request: Option<(u64, Id, u64)>,
 	revision: u64,
 	choosing: bool,
+	picking_scope: Scope,
+	picking_guild: Option<Id>,
 	pending_picture: Option<egui::TextureHandle>,
 	/// Local copy of the last saved picture, keyed by the avatar hash the service returned.
 	saved_picture: Option<(Option<String>, egui::TextureHandle)>,
+	server_pending_picture: Option<egui::TextureHandle>,
+	server_saved_picture: Option<(Option<String>, egui::TextureHandle)>,
+	pending_guild_switch: Option<Id>,
 }
 impl Editor {
+	fn cancel_pending_pick(&mut self) {
+		if self.choosing {
+			self.revision = self.revision.wrapping_add(1);
+			self.choosing = false;
+			self.avatar_request = None;
+			self.picking_guild = None;
+		}
+	}
+
+	fn server_draft_dirty(&self) -> bool {
+		matches!(
+			(&self.server_draft, &self.server_baseline),
+			(Some(draft), Some(baseline)) if draft != baseline
+		)
+	}
+
+	fn switch_server(&mut self, guild: Id) {
+		self.reset_server_draft();
+		self.selected_guild = Some(guild);
+	}
+
+	/// Switches to either the global profile (`None`) or a specific server's profile (`Some(guild)`).
+	pub fn open_scope(&mut self, guild: Option<Id>) {
+		match guild {
+			Some(guild) => {
+				self.scope = Scope::Server;
+				if self.selected_guild != Some(guild) {
+					if self.server_draft_dirty() {
+						self.pending_guild_switch = Some(guild);
+					} else {
+						self.switch_server(guild);
+					}
+				}
+			}
+			None => {
+				self.scope = Scope::Global;
+			}
+		}
+	}
+
+	fn reset_server_draft(&mut self) {
+		if self.picking_scope == Scope::Server {
+			self.cancel_pending_pick();
+		}
+		self.server_draft = None;
+		self.server_baseline = None;
+		self.server_submitted = None;
+		self.server_saved = false;
+		self.server_pending_picture = None;
+		self.server_saved_picture = None;
+		self.pending_guild_switch = None;
+	}
+
 	/// Result of the native picker. Errors are returned so the caller can toast them.
 	pub fn accept_avatar(
 		&mut self,
@@ -113,16 +281,35 @@ impl Editor {
 				{
 					return Err("That picture is too large; choose a simpler image");
 				}
-				let Some(draft) = self.draft.as_mut() else {
-					return Ok(());
-				};
-				draft.avatar = Some(Some(uri));
-				self.pending_picture = Some(ctx.load_texture(
-					"profile-avatar-preview",
-					image,
-					egui::TextureOptions::LINEAR,
-				));
-				self.saved = false;
+				match self.picking_scope {
+					Scope::Global => {
+						let Some(draft) = self.draft.as_mut() else {
+							return Ok(());
+						};
+						draft.avatar = Some(Some(uri));
+						self.pending_picture = Some(ctx.load_texture(
+							"profile-avatar-preview",
+							image,
+							egui::TextureOptions::LINEAR,
+						));
+						self.saved = false;
+					}
+					Scope::Server => {
+						if self.picking_guild != self.selected_guild {
+							return Ok(());
+						}
+						let Some(draft) = self.server_draft.as_mut() else {
+							return Ok(());
+						};
+						draft.avatar = Some(Some(uri));
+						self.server_pending_picture = Some(ctx.load_texture(
+							"server-profile-avatar-preview",
+							image,
+							egui::TextureOptions::LINEAR,
+						));
+						self.server_saved = false;
+					}
+				}
 				Ok(())
 			}
 			Ok(None) => Ok(()),
@@ -138,11 +325,46 @@ impl Editor {
 		commands: &mut Vec<Command>,
 	) {
 		if self.generation != Some(state.generation) {
+			let (scope, selected_guild) = if self.generation.is_none() {
+				(self.scope, self.selected_guild)
+			} else {
+				(Scope::Global, None)
+			};
 			*self = Self {
 				generation: Some(state.generation),
+				scope,
+				selected_guild,
 				..Self::default()
 			};
 		}
+		let selected = usize::from(self.scope == Scope::Server);
+		ui.add_enabled_ui(!self.choosing, |ui| {
+			if let Some(next) = design::segmented(
+				ui,
+				&["profile-edit-scope-main", "profile-edit-scope-server"],
+				selected,
+			) {
+				self.scope = if next == 0 {
+					Scope::Global
+				} else {
+					Scope::Server
+				};
+			}
+		});
+		ui.add_space(6.0);
+		match self.scope {
+			Scope::Global => self.show_global(ui, state, avatars, commands),
+			Scope::Server => self.show_server(ui, state, avatars, commands),
+		}
+	}
+
+	fn show_global(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		avatars: &mut Avatars,
+		commands: &mut Vec<Command>,
+	) {
 		if state.own_profile.data.is_none()
 			&& !state.own_profile.loading
 			&& state.own_profile.error.is_none()
@@ -170,16 +392,7 @@ impl Editor {
 		let colors = design::palette(ui);
 		// A reload keeps this line over the form; the first load sketches the form instead.
 		if state.own_profile.loading && state.own_profile.data.is_some() {
-			ui.horizontal(|ui| {
-				ui.add(egui::Spinner::new().size(14.0));
-				ui.label(
-					egui::RichText::new(crate::i18n::translate(
-						"profile-edit-show-loading-your-profile",
-					))
-					.size(13.0)
-					.color(colors.muted),
-				);
-			});
+			loading_line(ui, "profile-edit-show-loading-your-profile", colors.muted);
 		}
 		if let Some(error) = state.own_profile.error {
 			design::notice(ui, design::Level::Error, error);
@@ -189,14 +402,15 @@ impl Editor {
 					ui,
 					&crate::i18n::translate("profile-edit-show-reload-profile"),
 				)
-				.clicked() && let Some(command) = state.load_own_profile()
+				.clicked()
+				&& let Some(command) = state.load_own_profile()
 			{
 				commands.push(command);
 			}
 		}
 		let Some(profile) = state.own_profile.data.as_ref() else {
 			if state.own_profile.loading {
-				pending_editor(ui);
+				pending_editor(ui, false);
 			}
 			return;
 		};
@@ -210,22 +424,13 @@ impl Editor {
 			.get_or_insert_with(|| Draft::from_profile(profile));
 		let before = draft.clone();
 		let editable = !state.own_profile.loading && !state.own_profile.saving;
-		let picture = match &draft.avatar {
-			Some(Some(_)) => self
-				.pending_picture
-				.as_ref()
-				.map_or(Picture::Remote, Picture::Pending),
-			Some(None) => Picture::Removed,
-			None => match &self.saved_picture {
-				Some((hash, texture)) if hash.is_some() && *hash == profile.user.avatar => {
-					Picture::Saved(texture)
-				}
-				_ => Picture::Remote,
-			},
-		};
 		let mut action = None;
 		let width = ui.available_width();
 		if let Some(form_width) = columns(width) {
+			let pending_picture = self.pending_picture.as_ref();
+			let saved_picture = &self.saved_picture;
+			let choosing = self.choosing;
+			let preview_link = &mut self.preview_link;
 			ui.horizontal_top(|ui| {
 				ui.spacing_mut().item_spacing.x = COLUMN_GAP;
 				ui.allocate_ui_with_layout(
@@ -233,35 +438,45 @@ impl Editor {
 					egui::Layout::top_down(egui::Align::Min),
 					|ui| {
 						ui.add_enabled_ui(editable, |ui| {
-							action = form(ui, draft, profile, self.choosing);
+							action = form(ui, draft, profile, choosing);
 						});
 					},
 				);
 				ui.vertical(|ui| {
 					ui.set_width(PREVIEW_WIDTH);
+					let picture = select_preview_picture(
+						&draft.avatar,
+						pending_picture,
+						saved_picture.as_ref(),
+						profile.user.avatar.as_ref(),
+						false,
+					);
+					let preview_data = PreviewData::global(draft, profile, picture);
 					if let Some(picked) = preview(
 						ui,
-						draft,
+						&preview_data,
 						profile,
 						avatars,
 						(state.demo, &state.guilds),
-						&mut self.preview_link,
-						picture,
-						editable && !self.choosing,
+						preview_link,
+						editable && !choosing,
 					) {
 						action = Some(picked);
 					}
 				});
 			});
 		} else {
+			let choosing = self.choosing;
 			ui.add_enabled_ui(editable, |ui| {
-				action = form(ui, draft, profile, self.choosing);
+				action = form(ui, draft, profile, choosing);
 			});
 		}
 		match action {
 			Some(AvatarAction::Pick) if editable && !self.choosing => {
 				self.revision = self.revision.wrapping_add(1);
 				self.choosing = true;
+				self.picking_scope = Scope::Global;
+				self.picking_guild = None;
 				self.avatar_request = Some((state.generation, profile.user.id, self.revision));
 			}
 			Some(AvatarAction::Remove) => {
@@ -288,97 +503,57 @@ impl Editor {
 				),
 			);
 		}
-		ui.add_space(16.0);
-		egui::Frame::new()
-			.fill(colors.base)
-			.corner_radius(8)
-			.inner_margin(egui::Margin::symmetric(12, 8))
-			.show(ui, |ui| {
-				ui.set_width(ui.available_width());
-				ui.horizontal(|ui| {
-					ui.spacing_mut().item_spacing.x = 12.0;
-					if state.own_profile.saving {
-						ui.add(egui::Spinner::new().size(14.0));
-						ui.label(
-							egui::RichText::new(crate::i18n::translate(
-								"profile-edit-show-saving-profile",
-							))
-							.size(13.0)
-							.color(colors.muted),
-						);
-					} else if self.saved {
-						ui.label(
-							egui::RichText::new(crate::i18n::translate_if_key(if state.demo {
-								"profile-edit-show-saved-in-preview"
-							} else {
-								"profile-edit-show-profile-saved"
-							}))
-							.size(13.0)
-							.color(colors.positive),
-						);
-					} else if changed {
-						ui.label(
-							egui::RichText::new(crate::i18n::translate(
-								"profile-edit-show-you-have-unsaved-changes",
-							))
-							.size(13.0)
-							.color(colors.text),
-						);
-					}
-					ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-						ui.add_enabled_ui(
-							changed && changes.valid() && state.can_save_own_profile(),
-							|ui| {
-								if design::button(
-									ui,
-									&crate::i18n::translate("profile-edit-show-save-changes"),
-									design::ButtonKind::Primary,
-								)
-								.clicked() && let Some(command) = state.save_own_profile(changes)
-								{
-									self.submitted = Some(state.own_profile.request);
-									self.saved = false;
-									commands.push(command);
-								}
-							},
-						);
-						ui.add_enabled_ui(changed && editable, |ui| {
-							if design::button(
-								ui,
-								&crate::i18n::translate("profile-edit-show-cancel"),
-								design::ButtonKind::Neutral,
-							)
-							.clicked()
-							{
-								self.draft =
-									state.own_profile.data.as_ref().map(Draft::from_profile);
-								self.pending_picture = None;
-								self.saved = false;
-							}
-						});
-					});
-				});
-			});
+		ui.add_space(10.0);
+		let save_action = save_bar(
+			ui,
+			state.own_profile.saving,
+			self.saved,
+			changed,
+			changes.valid() && !self.choosing && state.can_save_own_profile(),
+			editable,
+			state.demo,
+			(
+				"profile-edit-show-saving-profile",
+				"profile-edit-show-profile-saved",
+			),
+		);
+		match save_action {
+			Some(SaveBarAction::Save) => {
+				if let Some(command) = state.save_own_profile(changes) {
+					self.submitted = Some(state.own_profile.request);
+					self.saved = false;
+					commands.push(command);
+				}
+			}
+			Some(SaveBarAction::Cancel) => {
+				if self.picking_scope == Scope::Global {
+					self.cancel_pending_pick();
+				}
+				self.draft = state.own_profile.data.as_ref().map(Draft::from_profile);
+				self.pending_picture = None;
+				self.saved = false;
+			}
+			None => {}
+		}
 		if columns(width).is_none()
 			&& let (Some(draft), Some(profile)) = (&self.draft, &state.own_profile.data)
 		{
 			ui.add_space(16.0);
-			let picture = match &draft.avatar {
-				Some(Some(_)) => self
-					.pending_picture
-					.as_ref()
-					.map_or(Picture::Remote, Picture::Pending),
-				Some(None) => Picture::Removed,
-				None => Picture::Remote,
-			};
+			let picture = select_preview_picture(
+				&draft.avatar,
+				self.pending_picture.as_ref(),
+				self.saved_picture.as_ref(),
+				profile.user.avatar.as_ref(),
+				false,
+			);
+			let preview_data = PreviewData::global(draft, profile, picture);
 			preview(
 				ui,
-				draft,
+				&preview_data,
 				profile,
 				avatars,
 				(state.demo, &state.guilds),
 				&mut self.preview_link,
-				picture,
 				false,
 			);
 		}
@@ -390,26 +565,465 @@ impl Editor {
 			);
 		}
 	}
+
+	fn show_server(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		avatars: &mut Avatars,
+		commands: &mut Vec<Command>,
+	) {
+		if state.guilds.is_empty() {
+			design::empty_state(
+				ui,
+				icons::Icon::Servers,
+				&crate::i18n::translate("profile-edit-server-no-servers"),
+				&crate::i18n::translate("profile-edit-server-no-servers-detail"),
+			);
+			return;
+		}
+		let current_channel_guild = state
+			.selected
+			.and_then(|id| state.channel(id))
+			.and_then(|channel| channel.guild);
+		if self
+			.selected_guild
+			.is_none_or(|guild| state.guild(guild).is_none())
+		{
+			self.reset_server_draft();
+			self.selected_guild = current_channel_guild
+				.filter(|guild| state.guild(*guild).is_some())
+				.or_else(|| state.guilds.first().map(|guild| guild.id));
+		}
+		let Some(mut guild) = self.selected_guild else {
+			return;
+		};
+		let selected_name = state
+			.guild(guild)
+			.map(|entry| entry.name.clone())
+			.unwrap_or_default();
+		let mut picked_guild = guild;
+		let selector_enabled = !state.own_server_profile.saving && !self.choosing;
+		ui.add_enabled_ui(selector_enabled, |ui| {
+			field_label(ui, "profile-edit-server-choose-server", None);
+			design::Select::from_id_salt("profile-server-select")
+				.selected_text(&selected_name)
+				.width(ui.available_width().min(360.0))
+				.truncate()
+				.icon(icons::Icon::Servers)
+				.show_ui(ui, |ui| {
+					for entry in &state.guilds {
+						ui.selectable_value(&mut picked_guild, entry.id, &entry.name);
+					}
+				});
+		});
+		if picked_guild != guild {
+			if self.server_draft_dirty() {
+				self.pending_guild_switch = Some(picked_guild);
+			} else {
+				self.switch_server(picked_guild);
+				guild = picked_guild;
+			}
+		}
+		if let Some(target) = self.pending_guild_switch {
+			let mut confirm = false;
+			let mut cancel = false;
+			let response = crate::dialog::Dialog::new(
+				"profile-confirm-server-switch",
+				crate::i18n::translate("profile-edit-server-discard-title"),
+			)
+			.subtitle(crate::i18n::translate("profile-edit-server-discard-detail"))
+			.width(420.0)
+			.show(ui.ctx(), |d| {
+				d.footer(|ui| {
+					confirm = crate::dialog::action(
+						ui,
+						"profile-edit-server-discard-confirm",
+						crate::dialog::Action::Danger,
+					)
+					.clicked();
+					cancel = crate::dialog::action(
+						ui,
+						"profile-edit-server-discard-cancel",
+						crate::dialog::Action::Neutral,
+					)
+					.clicked();
+				});
+			});
+			cancel |= response.close;
+			if confirm && !cancel {
+				self.switch_server(target);
+				guild = target;
+			} else if cancel {
+				self.pending_guild_switch = None;
+			}
+		}
+		ui.add_space(12.0);
+		if (state.own_server_profile.guild != Some(guild)
+			|| (state.own_server_profile.data.is_none()
+				&& state.own_server_profile.error.is_none()))
+			&& !state.own_server_profile.loading
+			&& !state.own_server_profile.saving
+			&& let Some(command) = state.load_own_server_profile(guild)
+		{
+			commands.push(command);
+		}
+		if self.server_submitted == Some(state.own_server_profile.request)
+			&& !state.own_server_profile.saving
+		{
+			self.server_submitted = None;
+			if state.own_server_profile.error.is_none()
+				&& let Some(profile) = &state.own_server_profile.data
+				&& let Some(guild_profile) =
+					profile.guild.as_ref().filter(|entry| entry.guild == guild)
+			{
+				let uploaded = self
+					.server_draft
+					.as_ref()
+					.is_some_and(|draft| matches!(draft.avatar, Some(Some(_))));
+				self.server_saved_picture = match (uploaded, self.server_pending_picture.take()) {
+					(true, Some(texture)) => Some((guild_profile.avatar.clone(), texture)),
+					_ => self
+						.server_saved_picture
+						.take()
+						.filter(|(hash, _)| *hash == guild_profile.avatar),
+				};
+				let mut draft = ServerDraft::from_guild(guild_profile);
+				// A nickname the save could not send stays as an unsaved edit.
+				if !state.can_edit_guild_nickname(guild, profile.user.id)
+					&& let Some(old) = &self.server_draft
+				{
+					draft.nick.clone_from(&old.nick);
+				}
+				self.server_saved = draft == ServerDraft::from_guild(guild_profile);
+				self.server_draft = Some(draft);
+			}
+		}
+		let colors = design::palette(ui);
+		let has_matching_data = state.own_server_profile.data.as_ref().is_some_and(|data| {
+			data.guild
+				.as_ref()
+				.is_some_and(|entry| entry.guild == guild)
+		});
+		if state.own_server_profile.loading && has_matching_data {
+			loading_line(ui, "profile-edit-server-loading", colors.muted);
+		}
+		if let Some(error) = state.own_server_profile.error {
+			design::notice(ui, design::Level::Error, error);
+			if !state.own_server_profile.loading
+				&& !state.own_server_profile.saving
+				&& design::text_action(ui, &crate::i18n::translate("profile-edit-server-reload"))
+					.clicked()
+				&& let Some(command) = state.load_own_server_profile(guild)
+			{
+				commands.push(command);
+			}
+		}
+		let Some(profile) = state.own_server_profile.data.as_ref().filter(|data| {
+			data.guild
+				.as_ref()
+				.is_some_and(|entry| entry.guild == guild)
+		}) else {
+			if state.own_server_profile.loading {
+				pending_editor(ui, true);
+			}
+			return;
+		};
+		let Some(guild_profile) = profile.guild.as_ref() else {
+			return;
+		};
+		let fresh = ServerDraft::from_guild(guild_profile);
+		if let (Some(draft), Some(before)) = (&mut self.server_draft, &self.server_baseline) {
+			draft.rebase(before, &fresh);
+		}
+		self.server_baseline = Some(fresh);
+		if self.server_draft.is_none() {
+			forget_server_fields(ui);
+		}
+		let draft = self
+			.server_draft
+			.get_or_insert_with(|| ServerDraft::from_guild(guild_profile));
+		let before = draft.clone();
+		let editable = !state.own_server_profile.loading && !state.own_server_profile.saving;
+		let can_nick = state.can_edit_guild_nickname(guild, profile.user.id);
+		let user_id = profile.user.id;
+		let mut action = None;
+		let width = ui.available_width();
+		let show_nitro_hint = state.premium_type != 2 && !state.demo;
+		let preview_profile = server_preview_profile(profile, state.own_profile.data.as_ref());
+		if let Some(form_width) = columns(width) {
+			let pending_picture = self.server_pending_picture.as_ref();
+			let saved_picture = &self.server_saved_picture;
+			let choosing = self.choosing;
+			let preview_link = &mut self.preview_link;
+			ui.horizontal_top(|ui| {
+				ui.spacing_mut().item_spacing.x = COLUMN_GAP;
+				ui.allocate_ui_with_layout(
+					egui::vec2(form_width, 0.0),
+					egui::Layout::top_down(egui::Align::Min),
+					|ui| {
+						ui.add_enabled_ui(editable, |ui| {
+							action = server_form(
+								ui,
+								draft,
+								guild_profile,
+								choosing,
+								can_nick,
+								show_nitro_hint,
+							);
+						});
+					},
+				);
+				ui.vertical(|ui| {
+					ui.set_width(PREVIEW_WIDTH);
+					let picture = select_preview_picture(
+						&draft.avatar,
+						pending_picture,
+						saved_picture.as_ref(),
+						guild_profile.avatar.as_ref(),
+						true,
+					);
+					let preview_data = PreviewData::server(draft, &preview_profile, picture);
+					if let Some(picked) = preview(
+						ui,
+						&preview_data,
+						&preview_profile,
+						avatars,
+						(state.demo, &state.guilds),
+						preview_link,
+						editable && !choosing,
+					) {
+						action = Some(picked);
+					}
+				});
+			});
+		} else {
+			let choosing = self.choosing;
+			ui.add_enabled_ui(editable, |ui| {
+				action = server_form(
+					ui,
+					draft,
+					guild_profile,
+					choosing,
+					can_nick,
+					show_nitro_hint,
+				);
+			});
+		}
+		match action {
+			Some(AvatarAction::Pick) if editable && !self.choosing => {
+				self.revision = self.revision.wrapping_add(1);
+				self.choosing = true;
+				self.picking_scope = Scope::Server;
+				self.picking_guild = Some(guild);
+				self.avatar_request = Some((state.generation, user_id, self.revision));
+			}
+			Some(AvatarAction::Remove) => {
+				draft.avatar = Some(None);
+				self.server_pending_picture = None;
+			}
+			Some(AvatarAction::Undo) => {
+				draft.avatar = None;
+				self.server_pending_picture = None;
+			}
+			_ => {}
+		}
+		if *draft != before {
+			self.server_saved = false;
+		}
+		let changes = draft.changes(guild_profile, can_nick);
+		let reset_draft = ServerDraft::from_guild(guild_profile);
+		let sendable = changes != ServerProfileEdit::default();
+		// A nickname edit blocked by a revoked permission still counts as unsaved, so Cancel stays.
+		let changed = sendable || *draft != reset_draft;
+		if !changes.valid() {
+			design::notice(
+				ui,
+				design::Level::Error,
+				&crate::i18n::translate("profile-edit-server-invalid"),
+			);
+		}
+		ui.add_space(10.0);
+		let save_action = save_bar(
+			ui,
+			state.own_server_profile.saving,
+			self.server_saved,
+			changed,
+			sendable
+				&& changes.valid()
+				&& !self.choosing
+				&& state.can_save_own_server_profile(guild),
+			editable,
+			state.demo,
+			("profile-edit-server-saving", "profile-edit-server-saved"),
+		);
+		match save_action {
+			Some(SaveBarAction::Save) => {
+				if let Some(command) = state.save_own_server_profile(guild, changes) {
+					self.server_submitted = Some(state.own_server_profile.request);
+					self.server_saved = false;
+					commands.push(command);
+				}
+			}
+			Some(SaveBarAction::Cancel) => {
+				if self.picking_scope == Scope::Server {
+					self.cancel_pending_pick();
+				}
+				self.server_draft = Some(reset_draft);
+				self.server_pending_picture = None;
+				self.server_saved = false;
+				forget_server_fields(ui);
+			}
+			None => {}
+		}
+		if columns(width).is_none()
+			&& let Some(draft) = &self.server_draft
+			&& let Some(profile) = state.own_server_profile.data.as_ref().filter(|data| {
+				data.guild
+					.as_ref()
+					.is_some_and(|entry| entry.guild == guild)
+			})
+			&& let Some(guild_profile) = profile.guild.as_ref()
+		{
+			ui.add_space(16.0);
+			let preview_profile = server_preview_profile(profile, state.own_profile.data.as_ref());
+			let picture = select_preview_picture(
+				&draft.avatar,
+				self.server_pending_picture.as_ref(),
+				self.server_saved_picture.as_ref(),
+				guild_profile.avatar.as_ref(),
+				true,
+			);
+			let preview_data = PreviewData::server(draft, &preview_profile, picture);
+			preview(
+				ui,
+				&preview_data,
+				&preview_profile,
+				avatars,
+				(state.demo, &state.guilds),
+				&mut self.preview_link,
+				false,
+			);
+		}
+		crate::markdown::confirm_external_link(ui.ctx(), &mut self.preview_link, true);
+		if !state.demo && !state.gateway_connected {
+			design::hint(ui, &crate::i18n::translate("profile-edit-server-reconnect"));
+		}
+	}
 }
 
-fn form(
+#[derive(Clone, Copy)]
+enum SaveBarAction {
+	Save,
+	Cancel,
+}
+
+fn loading_line(ui: &mut egui::Ui, key: &str, color: egui::Color32) {
+	ui.horizontal(|ui| {
+		ui.add(egui::Spinner::new().size(14.0));
+		ui.label(
+			egui::RichText::new(crate::i18n::translate(key))
+				.size(13.0)
+				.color(color),
+		);
+	});
+}
+
+#[allow(clippy::too_many_arguments)]
+fn save_bar(
 	ui: &mut egui::Ui,
-	draft: &mut Draft,
-	profile: &UserProfile,
+	saving: bool,
+	saved: bool,
+	changed: bool,
+	can_save: bool,
+	editable: bool,
+	demo: bool,
+	(saving_key, saved_key): (&str, &str),
+) -> Option<SaveBarAction> {
+	let colors = design::palette(ui);
+	let mut action = None;
+	egui::Frame::new()
+		.fill(colors.base)
+		.corner_radius(8)
+		.inner_margin(egui::Margin::symmetric(12, 8))
+		.show(ui, |ui| {
+			ui.set_width(ui.available_width());
+			ui.horizontal(|ui| {
+				ui.spacing_mut().item_spacing.x = 12.0;
+				if saving {
+					ui.add(egui::Spinner::new().size(14.0));
+					ui.label(
+						egui::RichText::new(crate::i18n::translate(saving_key))
+							.size(13.0)
+							.color(colors.muted),
+					);
+				} else if saved {
+					ui.label(
+						egui::RichText::new(crate::i18n::translate_if_key(if demo {
+							"profile-edit-show-saved-in-preview"
+						} else {
+							saved_key
+						}))
+						.size(13.0)
+						.color(colors.positive),
+					);
+				} else if changed {
+					ui.label(
+						egui::RichText::new(crate::i18n::translate(
+							"profile-edit-show-you-have-unsaved-changes",
+						))
+						.size(13.0)
+						.color(colors.text),
+					);
+				}
+				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+					ui.add_enabled_ui(changed && can_save, |ui| {
+						if design::button(
+							ui,
+							&crate::i18n::translate("profile-edit-show-save-changes"),
+							design::ButtonKind::Primary,
+						)
+						.clicked()
+						{
+							action = Some(SaveBarAction::Save);
+						}
+					});
+					ui.add_enabled_ui(changed && editable, |ui| {
+						if design::button(
+							ui,
+							&crate::i18n::translate("profile-edit-show-cancel"),
+							design::ButtonKind::Neutral,
+						)
+						.clicked()
+						{
+							action = Some(SaveBarAction::Cancel);
+						}
+					});
+				});
+			});
+		});
+	action
+}
+
+fn avatar_row(
+	ui: &mut egui::Ui,
+	title_key: &str,
+	avatar_override: Option<&Option<String>>,
+	has_remote: bool,
+	remove_hint_key: &str,
 	choosing: bool,
 ) -> Option<AvatarAction> {
-	ui.spacing_mut().item_spacing.y = 6.0;
 	let mut action = None;
-	let has_picture = match &draft.avatar {
+	let has_picture = match avatar_override {
 		Some(value) => value.is_some(),
-		None => profile.user.avatar.is_some(),
+		None => has_remote,
 	};
 	design::row(
 		ui,
-		"profile-edit-form-profile-picture",
-		Some(match &draft.avatar {
+		title_key,
+		Some(match avatar_override {
 			Some(Some(_)) => "profile-edit-form-new-picture-chosen-save-to-upload-it",
-			Some(None) => "profile-edit-form-your-picture-will-be-removed-when-you-save",
+			Some(None) => remove_hint_key,
 			None => "profile-edit-form-png-jpeg-gif-or-webp-up-to-8-mb-cropped",
 		}),
 		|ui| {
@@ -424,7 +1038,7 @@ fn form(
 					action = Some(AvatarAction::Pick);
 				}
 			});
-			if draft.avatar.is_some() {
+			if avatar_override.is_some() {
 				if design::text_action(ui, &crate::i18n::translate("profile-edit-form-undo"))
 					.clicked()
 				{
@@ -441,6 +1055,24 @@ fn form(
 			}
 		},
 	);
+	action
+}
+
+fn form(
+	ui: &mut egui::Ui,
+	draft: &mut Draft,
+	profile: &UserProfile,
+	choosing: bool,
+) -> Option<AvatarAction> {
+	ui.spacing_mut().item_spacing.y = 6.0;
+	let action = avatar_row(
+		ui,
+		"profile-edit-form-profile-picture",
+		draft.avatar.as_ref(),
+		profile.user.avatar.is_some(),
+		"profile-edit-form-your-picture-will-be-removed-when-you-save",
+		choosing,
+	);
 	ui.add_space(10.0);
 	field(
 		ui,
@@ -450,7 +1082,7 @@ fn form(
 		model::MAX_PROFILE_NAME_CHARS,
 		false,
 	);
-	name_hint(ui);
+	field_hint(ui, "profile-edit-form-leave-blank-to-use-your-username");
 	ui.add_space(8.0);
 	field(
 		ui,
@@ -514,10 +1146,92 @@ fn form(
 	action
 }
 
+const SERVER_FIELD_IDS: [&str; 3] = [
+	"profile-server-nickname",
+	"profile-server-pronouns",
+	"profile-server-about-me",
+];
+
+/// One set of field ids serves every server, so a fresh or discarded draft drops their
+/// undo history: Undo must not restore another server's or discarded text.
+fn forget_server_fields(ui: &egui::Ui) {
+	ui.data_mut(|data| {
+		for id in SERVER_FIELD_IDS {
+			data.remove::<egui::text_edit::TextEditState>(egui::Id::unique(id));
+		}
+	});
+}
+
+fn server_form(
+	ui: &mut egui::Ui,
+	draft: &mut ServerDraft,
+	guild: &GuildProfile,
+	choosing: bool,
+	can_nick: bool,
+	show_nitro_hint: bool,
+) -> Option<AvatarAction> {
+	ui.spacing_mut().item_spacing.y = 6.0;
+	let action = avatar_row(
+		ui,
+		"profile-edit-server-picture",
+		draft.avatar.as_ref(),
+		guild.avatar.is_some(),
+		"profile-edit-server-picture-remove-hint",
+		choosing,
+	);
+	ui.add_space(10.0);
+	ui.add_enabled_ui(can_nick, |ui| {
+		field(
+			ui,
+			"profile-edit-server-nickname",
+			SERVER_FIELD_IDS[0],
+			&mut draft.nick,
+			model::MAX_PROFILE_NAME_CHARS,
+			false,
+		);
+	});
+	field_hint(
+		ui,
+		if can_nick {
+			"profile-edit-server-nickname-hint"
+		} else {
+			"profile-edit-server-nickname-no-permission"
+		},
+	);
+	ui.add_space(8.0);
+	field(
+		ui,
+		"profile-edit-form-pronouns",
+		SERVER_FIELD_IDS[1],
+		&mut draft.pronouns,
+		model::MAX_PROFILE_PRONOUNS_CHARS,
+		false,
+	);
+	field_hint(ui, "profile-edit-server-pronouns-hint");
+	ui.add_space(8.0);
+	field(
+		ui,
+		"profile-edit-form-about-me",
+		SERVER_FIELD_IDS[2],
+		&mut draft.bio,
+		model::MAX_PROFILE_BIO_CHARS,
+		true,
+	);
+	field_hint(ui, "profile-edit-server-about-me-hint");
+	if show_nitro_hint {
+		ui.add_space(4.0);
+		design::hint(
+			ui,
+			&crate::i18n::translate("profile-edit-server-nitro-hint"),
+		);
+	}
+	action
+}
+
 fn field(
 	ui: &mut egui::Ui,
 	label: &str,
-	id: &str,
+	id: impl std::hash::Hash + std::fmt::Debug,
 	value: &mut String,
 	limit: usize,
 	multiline: bool,
@@ -584,13 +1298,11 @@ fn field_label(ui: &mut egui::Ui, label: &str, counter: Option<String>) -> egui:
 	.inner
 }
 
-fn name_hint(ui: &mut egui::Ui) {
+fn field_hint(ui: &mut egui::Ui, key: &str) {
 	ui.label(
-		egui::RichText::new(crate::i18n::translate(
-			"profile-edit-form-leave-blank-to-use-your-username",
-		))
-		.size(12.0)
-		.color(design::palette(ui).muted),
+		egui::RichText::new(crate::i18n::translate(key))
+			.size(12.0)
+			.color(design::palette(ui).muted),
 	);
 }
 
@@ -605,8 +1317,12 @@ fn preview_heading(ui: &mut egui::Ui) {
 
 /// The editor while the profile loads: the form's real titles, labels and hints over input
 /// placeholders, and beside it on wide pages the preview's banner, avatar and name lines.
-fn pending_editor(ui: &mut egui::Ui) {
-	let label = crate::i18n::translate("profile-edit-show-loading-your-profile");
+fn pending_editor(ui: &mut egui::Ui, server: bool) {
+	let label = crate::i18n::translate(if server {
+		"profile-edit-server-loading"
+	} else {
+		"profile-edit-show-loading-your-profile"
+	});
 	let width = ui.available_width();
 	if let Some(form_width) = columns(width) {
 		ui.horizontal_top(|ui| {
@@ -614,7 +1330,7 @@ fn pending_editor(ui: &mut egui::Ui) {
 			ui.allocate_ui_with_layout(
 				egui::vec2(form_width, 0.0),
 				egui::Layout::top_down(egui::Align::Min),
-				|ui| pending_form(ui, &label),
+				|ui| pending_form(ui, &label, server),
 			);
 			ui.vertical(|ui| {
 				ui.set_width(PREVIEW_WIDTH);
@@ -622,47 +1338,66 @@ fn pending_editor(ui: &mut egui::Ui) {
 			});
 		});
 	} else {
-		pending_form(ui, &label);
+		pending_form(ui, &label, server);
 	}
 }
 
-fn pending_form(ui: &mut egui::Ui, label: &str) {
+fn pending_form(ui: &mut egui::Ui, label: &str, server: bool) {
 	use crate::skeleton::form as pending;
 	ui.spacing_mut().item_spacing.y = 6.0;
 	design::row(
 		ui,
-		"profile-edit-form-profile-picture",
+		if server {
+			"profile-edit-server-picture"
+		} else {
+			"profile-edit-form-profile-picture"
+		},
 		Some("profile-edit-form-png-jpeg-gif-or-webp-up-to-8-mb-cropped"),
 		|ui| pending::controls(ui, label, &[92.0], design::BUTTON_HEIGHT),
 	);
 	ui.add_space(10.0);
-	for (index, (key, rows)) in [
-		("profile-edit-form-display-name", 1),
-		("profile-edit-form-pronouns", 1),
-		("profile-edit-form-about-me", BIO_ROWS),
-	]
-	.into_iter()
-	.enumerate()
-	{
+	let fields = if server {
+		[
+			("profile-edit-server-nickname", 1),
+			("profile-edit-form-pronouns", 1),
+			("profile-edit-form-about-me", BIO_ROWS),
+		]
+	} else {
+		[
+			("profile-edit-form-display-name", 1),
+			("profile-edit-form-pronouns", 1),
+			("profile-edit-form-about-me", BIO_ROWS),
+		]
+	};
+	for (index, (key, rows)) in fields.into_iter().enumerate() {
 		if index > 0 {
 			ui.add_space(8.0);
 		}
 		field_label(ui, key, None);
 		pending::input(ui, "", Some(field_font()), rows);
 		if index == 0 {
-			name_hint(ui);
+			field_hint(
+				ui,
+				if server {
+					"profile-edit-server-nickname-hint"
+				} else {
+					"profile-edit-form-leave-blank-to-use-your-username"
+				},
+			);
 		}
 	}
-	ui.add_space(8.0);
-	design::row(
-		ui,
-		"profile-edit-form-profile-color",
-		Some("profile-edit-form-tints-your-banner-when-you-have-not-set-a-banner"),
-		|ui| {
-			let height = ui.spacing().interact_size.y;
-			pending::controls(ui, "", &[96.0], height);
-		},
-	);
+	if !server {
+		ui.add_space(8.0);
+		design::row(
+			ui,
+			"profile-edit-form-profile-color",
+			Some("profile-edit-form-tints-your-banner-when-you-have-not-set-a-banner"),
+			|ui| {
+				let height = ui.spacing().interact_size.y;
+				pending::controls(ui, "", &[96.0], height);
+			},
+		);
+	}
 }
 
 /// The preview card's banner, avatar and details panel with the name and username lines.
@@ -725,15 +1460,66 @@ fn pending_preview(ui: &mut egui::Ui) {
 	);
 }
 
+struct PreviewData<'a> {
+	name: &'a str,
+	pronouns: &'a str,
+	bio: &'a str,
+	color: Option<u32>,
+	picture: Picture<'a>,
+}
+impl<'a> PreviewData<'a> {
+	fn global(draft: &'a Draft, profile: &'a UserProfile, picture: Picture<'a>) -> Self {
+		let name = if draft.name.is_empty() {
+			&profile.username
+		} else {
+			&draft.name
+		};
+		Self {
+			name,
+			pronouns: &draft.pronouns,
+			bio: &draft.bio,
+			color: draft.color,
+			picture,
+		}
+	}
+	fn server(draft: &'a ServerDraft, profile: &'a UserProfile, picture: Picture<'a>) -> Self {
+		let name = if !draft.nick.is_empty() {
+			draft.nick.as_str()
+		} else {
+			profile
+				.global_name
+				.as_deref()
+				.filter(|s| !s.is_empty())
+				.unwrap_or(&profile.username)
+		};
+		let pronouns = if !draft.pronouns.is_empty() {
+			draft.pronouns.as_str()
+		} else {
+			&profile.pronouns
+		};
+		let bio = if !draft.bio.is_empty() {
+			draft.bio.as_str()
+		} else {
+			&profile.bio
+		};
+		Self {
+			name,
+			pronouns,
+			bio,
+			color: profile.accent_color,
+			picture,
+		}
+	}
+}
+
 #[allow(clippy::too_many_arguments)]
 fn preview(
 	ui: &mut egui::Ui,
-	draft: &Draft,
+	data: &PreviewData<'_>,
 	profile: &UserProfile,
 	avatars: &mut Avatars,
 	media: (bool, &[model::Guild]),
 	opening: &mut Option<String>,
-	picture: Picture<'_>,
 	clickable: bool,
 ) -> Option<AvatarAction> {
 	let (demo, guilds) = media;
@@ -755,14 +1541,14 @@ fn preview(
 				egui::Sense::hover(),
 			);
 			let corner = BANNER_CORNERS;
-			if profile.banner.is_some() {
+			if profile.banner_key().is_some() {
 				// The banner image covers its color, so the saved profile paints it as is.
 				avatars.paint_banner(ui, profile, banner, corner, demo);
 			} else {
 				let color = profile
 					.theme_colors
 					.map(crate::profiles::Theme::banner)
-					.or_else(|| draft.color.map(rgb))
+					.or_else(|| data.color.map(rgb))
 					.unwrap_or(colors.raised);
 				ui.painter().rect_filled(banner, corner, color);
 			}
@@ -773,20 +1559,22 @@ fn preview(
 			ui.painter()
 				.circle_filled(avatar.center(), AVATAR_RING, theme.card);
 			let response =
-				ui.scope_builder(
-					egui::UiBuilder::new().max_rect(avatar),
-					|ui| match picture {
+				ui.scope_builder(egui::UiBuilder::new().max_rect(avatar), |ui| {
+					match data.picture {
 						Picture::Pending(texture) | Picture::Saved(texture) => ui.add(
 							egui::Image::new(texture)
 								.fit_to_exact_size(egui::Vec2::splat(80.0))
 								.corner_radius(40.0),
 						),
 						Picture::Removed => design::avatar(ui, &profile.user.name, 80.0),
+						Picture::ServerRemote => avatars.with_avatar_animation(true, |avatars| {
+							avatars.show_profile_avatar_plain(ui, profile, 80.0, demo)
+						}),
 						Picture::Remote => avatars.with_avatar_animation(true, |avatars| {
 							avatars.show_plain(ui, &profile.user, 80.0, demo)
 						}),
-					},
-				);
+					}
+				});
 			if clickable {
 				let hit = ui.interact(
 					avatar,
@@ -831,14 +1619,9 @@ fn preview(
 							ui.set_width(ui.available_width());
 							ui.set_min_height(PANEL_MIN_HEIGHT);
 							ui.spacing_mut().item_spacing.y = 4.0;
-							let name = if draft.name.is_empty() {
-								&profile.username
-							} else {
-								&draft.name
-							};
 							ui.add(
 								egui::Label::new(
-									design::semibold(ui, name, 20.0).color(theme.text),
+									design::semibold(ui, data.name, 20.0).color(theme.text),
 								)
 								.wrap(),
 							);
@@ -847,14 +1630,14 @@ fn preview(
 									.size(13.0)
 									.color(theme.text),
 							);
-							if !draft.pronouns.is_empty() {
+							if !data.pronouns.is_empty() {
 								ui.label(
-									egui::RichText::new(&draft.pronouns)
+									egui::RichText::new(data.pronouns)
 										.size(12.0)
 										.color(theme.muted),
 								);
 							}
-							if !draft.bio.is_empty() {
+							if !data.bio.is_empty() {
 								ui.add_space(8.0);
 								ui.separator();
 								ui.add_space(8.0);
@@ -864,9 +1647,10 @@ fn preview(
 									theme.text,
 								));
 								let mut mentions = crate::profiles::ProfileSession::default();
-								crate::markdown::Formatted::parse(&draft.bio).show_with_images(
+								crate::markdown::Formatted::parse(data.bio).show_with_images(
 									ui,
 									opening,
+									&mut None,
 									&[],
 									None,
 									&mut mentions,
@@ -1097,5 +1881,298 @@ mod tests {
 				);
 			}
 		}
+	}
+
+	#[test]
+	fn server_editor_loads_selected_server_and_saves_only_server_changes() {
+		fn frame(
+			ctx: &egui::Context,
+			editor: &mut Editor,
+			state: &mut State,
+			avatars: &mut Avatars,
+			events: Vec<egui::Event>,
+		) -> (Vec<Command>, Vec<(String, egui::Rect)>) {
+			let mut commands = vec![];
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(720.0, 1100.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| editor.show(ui, state, avatars, &mut commands),
+			);
+			output.textures_delta.clear();
+			fn text(shape: &egui::Shape, labels: &mut Vec<(String, egui::Rect)>) {
+				match shape {
+					egui::Shape::Text(text) => labels.push((
+						text.galley.job.text.clone(),
+						text.galley.rect.translate(text.pos.to_vec2()),
+					)),
+					egui::Shape::Vec(shapes) => {
+						for shape in shapes {
+							text(shape, labels);
+						}
+					}
+					_ => {}
+				}
+			}
+			let mut labels = vec![];
+			for shape in output.shapes {
+				text(&shape.shape, &mut labels);
+			}
+			(commands, labels)
+		}
+
+		let ctx = egui::Context::default();
+		let mut editor = Editor::default();
+		editor.open_scope(Some(Id(10)));
+		let mut avatars = Avatars::default();
+		let mut state = test_support::demo_state();
+		state
+			.permissions
+			.replace(test_support::permission_snapshot(&state))
+			.unwrap();
+		let (commands, _) = frame(&ctx, &mut editor, &mut state, &mut avatars, vec![]);
+		assert_eq!(commands.len(), 1);
+		let Command::EditServerProfile {
+			user,
+			guild,
+			request,
+			changes: None,
+		} = commands.into_iter().next().unwrap()
+		else {
+			panic!("server profile load expected");
+		};
+		assert_eq!(guild, Id(10));
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::ServerProfileEdited {
+				user,
+				guild,
+				request,
+				result: Ok(Box::new(crate::profiles::synthetic(
+					state.user.as_ref().unwrap(),
+					Some(guild),
+				))),
+			},
+		});
+		frame(&ctx, &mut editor, &mut state, &mut avatars, vec![]);
+		ctx.memory_mut(|memory| {
+			memory.request_focus(egui::Id::unique(SERVER_FIELD_IDS[0]));
+		});
+		frame(
+			&ctx,
+			&mut editor,
+			&mut state,
+			&mut avatars,
+			vec![egui::Event::Text("Server Nick".into())],
+		);
+		// Dirty switch from open_scope prompts before discarding edits and isolates field undo.
+		editor.open_scope(Some(Id(20)));
+		assert_eq!(editor.selected_guild, Some(Id(10)));
+		assert_eq!(editor.pending_guild_switch, Some(Id(20)));
+		let (_, labels) = frame(&ctx, &mut editor, &mut state, &mut avatars, vec![]);
+		let keep = labels
+			.iter()
+			.find(|(text, _)| text == "Keep editing")
+			.unwrap()
+			.1
+			.center();
+		for pressed in [true, false] {
+			frame(
+				&ctx,
+				&mut editor,
+				&mut state,
+				&mut avatars,
+				vec![
+					egui::Event::PointerMoved(keep),
+					egui::Event::PointerButton {
+						pos: keep,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				],
+			);
+		}
+		assert_eq!(editor.selected_guild, Some(Id(10)));
+		assert_eq!(editor.server_draft.as_ref().unwrap().nick, "Server Nick");
+
+		// Cancel while a picker is in flight invalidates late pick results.
+		editor.choosing = true;
+		editor.picking_scope = Scope::Server;
+		editor.picking_guild = Some(guild);
+		editor.revision = editor.revision.wrapping_add(1);
+		let stale_req = (state.generation, user, editor.revision);
+		let (_, labels) = frame(&ctx, &mut editor, &mut state, &mut avatars, vec![]);
+		assert!(
+			labels.iter().all(|(text, _)| text != "Save changes") || {
+				// Save button is rendered disabled while choosing.
+				let save = labels
+					.iter()
+					.find(|(text, _)| text == "Save changes")
+					.unwrap()
+					.1
+					.center();
+				let mut blocked = vec![];
+				for pressed in [true, false] {
+					let (cmds, _) = frame(
+						&ctx,
+						&mut editor,
+						&mut state,
+						&mut avatars,
+						vec![
+							egui::Event::PointerMoved(save),
+							egui::Event::PointerButton {
+								pos: save,
+								button: egui::PointerButton::Primary,
+								pressed,
+								modifiers: egui::Modifiers::NONE,
+							},
+						],
+					);
+					blocked.extend(cmds);
+				}
+				blocked.is_empty()
+			}
+		);
+		let cancel = labels
+			.iter()
+			.find(|(text, _)| text == "Cancel")
+			.unwrap()
+			.1
+			.center();
+		for pressed in [true, false] {
+			frame(
+				&ctx,
+				&mut editor,
+				&mut state,
+				&mut avatars,
+				vec![
+					egui::Event::PointerMoved(cancel),
+					egui::Event::PointerButton {
+						pos: cancel,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				],
+			);
+		}
+		editor
+			.accept_avatar(
+				&ctx,
+				stale_req,
+				Ok(Some((
+					"data:image/png;base64,iVBORw0KGgo=".into(),
+					egui::ColorImage::filled([2, 2], egui::Color32::RED),
+				))),
+			)
+			.unwrap();
+		assert!(editor.server_draft.as_ref().unwrap().avatar.is_none());
+
+		// Narrow preview retains the confirmed saved texture when hash matches, and uses fresh main fallback.
+		let mut saved_profile =
+			crate::profiles::synthetic(state.user.as_ref().unwrap(), Some(guild));
+		saved_profile.guild.as_mut().unwrap().avatar =
+			Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into());
+		saved_profile.guild.as_mut().unwrap().pronouns.clear();
+		saved_profile.user.cosmetics = Some(Box::new(model::Cosmetics {
+			name_style: Some(model::NameStyle {
+				font: 7,
+				effect: model::NameEffect::from_id(1),
+				colors: vec![0x112233],
+			}),
+			..Default::default()
+		}));
+		let mut main_profile = crate::profiles::synthetic(state.user.as_ref().unwrap(), None);
+		main_profile.pronouns = "ze/hir".into();
+		main_profile.user.cosmetics = Some(Box::new(model::Cosmetics {
+			name_style: Some(model::NameStyle {
+				font: 1,
+				effect: model::NameEffect::from_id(1),
+				colors: vec![0x445566],
+			}),
+			..Default::default()
+		}));
+		state.own_profile.data = Some(main_profile);
+		let tex = ctx.load_texture(
+			"saved-server-test",
+			egui::ColorImage::filled([2, 2], egui::Color32::GREEN),
+			egui::TextureOptions::LINEAR,
+		);
+		let saved_binding = (Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into()), tex);
+		let pic = select_preview_picture(
+			&None,
+			None,
+			Some(&saved_binding),
+			saved_profile.guild.as_ref().unwrap().avatar.as_ref(),
+			true,
+		);
+		assert!(matches!(pic, Picture::Saved(_)));
+		let merged = server_preview_profile(&saved_profile, state.own_profile.data.as_ref());
+		assert_eq!(
+			merged
+				.user
+				.cosmetics
+				.as_ref()
+				.and_then(|c| c.name_style.as_ref())
+				.map(|s| s.font),
+			Some(7)
+		);
+		let data = PreviewData::server(editor.server_draft.as_ref().unwrap(), &merged, pic);
+		assert_eq!(data.pronouns, "ze/hir");
+
+		// Restore edited nick and verify save still targets guild 10.
+		ctx.memory_mut(|memory| {
+			memory.request_focus(egui::Id::unique(SERVER_FIELD_IDS[0]));
+		});
+		frame(
+			&ctx,
+			&mut editor,
+			&mut state,
+			&mut avatars,
+			vec![egui::Event::Text("Server Nick".into())],
+		);
+		let (_, labels) = frame(&ctx, &mut editor, &mut state, &mut avatars, vec![]);
+		let save = labels
+			.iter()
+			.find(|(text, _)| text == "Save changes")
+			.unwrap()
+			.1
+			.center();
+		let mut sent = vec![];
+		for pressed in [true, false] {
+			let (commands, _) = frame(
+				&ctx,
+				&mut editor,
+				&mut state,
+				&mut avatars,
+				vec![
+					egui::Event::PointerMoved(save),
+					egui::Event::PointerButton {
+						pos: save,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				],
+			);
+			sent.extend(commands);
+		}
+		assert_eq!(sent.len(), 1);
+		let Command::EditServerProfile {
+			guild: saved_guild,
+			changes: Some(changes),
+			..
+		} = sent.pop().unwrap()
+		else {
+			panic!("server profile save expected");
+		};
+		assert_eq!(saved_guild, Id(10));
+		assert_eq!(changes.nick, Some(Some("Server Nick".into())));
 	}
 }

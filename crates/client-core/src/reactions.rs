@@ -194,6 +194,78 @@ impl State {
 	pub fn close_reaction_users(&mut self) {
 		self.reactions.users = None;
 	}
+	/// Whether clicking a post card's reaction toggles the account's own one now. The card
+	/// shows only a reaction someone already added, so only a timeout blocks adding to it.
+	pub fn can_toggle_post_reaction(&self, post: &model::Channel) -> bool {
+		self.post_reaction(post).is_some_and(|reaction| {
+			self.auth == AuthState::Authenticated
+				&& self.gateway_connected
+				&& self.posts.reaction_write.is_none()
+				&& self.can_read_history(post.id)
+				&& reaction.emoji.valid()
+				&& reaction.emoji.name.is_some()
+				&& (reaction.me || !self.timed_out(post.id))
+		})
+	}
+	/// Toggles the account's reaction on a post's starter message from its card, showing the
+	/// change at once and restoring the card if Discord rejects it.
+	pub fn toggle_post_reaction(&mut self, post: Id) -> Option<crate::Command> {
+		let channel = self.channel(post)?;
+		if !self.can_toggle_post_reaction(channel) {
+			return None;
+		}
+		let emoji = self.post_reaction(channel)?.emoji.clone();
+		let starter = self.posts.previews.get_mut(&post)?;
+		let before = starter.reactions.clone();
+		let reaction = starter
+			.reactions
+			.iter_mut()
+			.find(|r| r.emoji.same(&emoji))?;
+		let add = !reaction.me;
+		reaction.count = if add {
+			reaction.count.checked_add(1)?
+		} else {
+			reaction.count.saturating_sub(1)
+		};
+		reaction.me = add;
+		starter.reactions.retain(|r| r.count > 0);
+		self.reactions.sequence = self.reactions.sequence.wrapping_add(1);
+		let request = self.reactions.sequence;
+		self.posts.reaction_write = Some((post, request, before));
+		self.revision += 1;
+		Some(crate::Command::Reactions(Command::Set {
+			channel: post,
+			message: post,
+			emoji,
+			add,
+			request,
+		}))
+	}
+	/// A post's starter message shares the post's ID; its card follows live reactions too.
+	fn update_post_reactions(
+		&mut self,
+		channel: Id,
+		message: Id,
+		update: impl Fn(&mut Vec<Reaction>) -> Result<(), &'static str>,
+	) {
+		if channel != message {
+			return;
+		}
+		let Some(starter) = self.posts.previews.get_mut(&message) else {
+			return;
+		};
+		let mut values = starter.reactions.clone();
+		if update(&mut values).is_err() {
+			return;
+		}
+		starter.reactions = values;
+		if let Some((post, _, before)) = &mut self.posts.reaction_write
+			&& *post == message
+		{
+			let _ = update(before);
+		}
+		self.revision += 1;
+	}
 	fn update_reactions(
 		&mut self,
 		channel: Id,
@@ -412,9 +484,10 @@ impl State {
 					return Err("Invalid reaction delta");
 				}
 				let own = self.user.as_ref().is_some_and(|me| me.id == user);
-				self.update_reactions(channel, message, |values| {
-					apply_delta(values, &emoji, own, add, burst)
-				})?;
+				let update =
+					|values: &mut Vec<Reaction>| apply_delta(values, &emoji, own, add, burst);
+				self.update_post_reactions(channel, message, update);
+				self.update_reactions(channel, message, update)?;
 			}
 			Event::Cleared {
 				channel,
@@ -424,10 +497,12 @@ impl State {
 				if emoji.as_ref().is_some_and(|e| !e.valid()) {
 					return Err("Invalid reaction emoji");
 				}
-				self.update_reactions(channel, message, |values| {
+				let update = |values: &mut Vec<Reaction>| {
 					values.retain(|r| emoji.as_ref().is_some_and(|e| !r.emoji.same(e)));
 					Ok(())
-				})?;
+				};
+				self.update_post_reactions(channel, message, update);
+				self.update_reactions(channel, message, update)?;
 			}
 			Event::Changed { channel, message } => {
 				if self.selected == Some(channel)
@@ -506,6 +581,24 @@ impl State {
 				request,
 				result,
 			} => {
+				if channel == message
+					&& let Some((post, _, before)) = self
+						.posts
+						.reaction_write
+						.take_if(|(post, pending, _)| *post == message && *pending == request)
+				{
+					if let Err(failure) = result {
+						if let Some(starter) = self.posts.previews.get_mut(&post) {
+							starter.reactions = before;
+						}
+						self.revision += 1;
+						self.status = failure.label();
+						if failure.ends_session() {
+							self.fail(failure);
+						}
+					}
+					return Ok(());
+				}
 				if self.selected != Some(channel)
 					|| self.reactions.writing != Some((message, request))
 				{
@@ -662,6 +755,7 @@ mod tests {
 			user: Some(message.author.clone()),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: channel,
 				guild: None,
@@ -752,6 +846,7 @@ mod tests {
 				user: Some(message.author.clone()),
 				channels: vec![Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: channel,
 					guild: None,
@@ -1019,6 +1114,7 @@ mod tests {
 				user: Some(message.author.clone()),
 				channels: vec![Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: channel,
 					guild: None,
@@ -1312,6 +1408,7 @@ mod tests {
 			}],
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: Some(Id(1)),

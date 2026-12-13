@@ -10,6 +10,7 @@ section-customization = Personalizacja
 page-account = Moje konto
 page-profile = Profil
 page-general = Ogólne
+page-network = Sieć
 page-appearance = Wygląd
 page-chat = Czat
 page-messaging-permissions = Uprawnienia wiadomości
@@ -24,6 +25,7 @@ page-themes = Motywy
 description-account = Konto Discord używane na tym urządzeniu.
 description-profile = Dostosuj wygląd swojego profilu na Discordzie.
 description-general = Uruchamianie aplikacji, zachowanie okien i ustawienia grafiki.
+description-network = Proxy i omijanie DPI dla własnych połączeń Sereina na tym urządzeniu.
 description-appearance = Motyw, kolory, efekty okien i układ.
 description-chat = Ustawienia wiadomości, multimediów, linków i przewijania.
 description-messaging-permissions = Kontroluj, kto może się z Tobą kontaktować i w jaki sposób wiadomości są filtrowane.
@@ -92,6 +94,8 @@ your-account = Twoje konto
 reconnecting = Ponowne łączenie…
 hide-chat = Ukryj czat
 show-chat = Pokaż czat
+guild-folders-mentions-above = Przejdź do nieprzeczytanych wzmianek powyżej
+guild-folders-mentions-below = Przejdź do nieprzeczytanych wzmianek poniżej
 settings-text-sizes = Rozmiar tekstu
 settings-text-size-chat = Wiadomości na czacie
 settings-text-size-channels = Lista kanałów
@@ -291,7 +295,7 @@ archives-thread-card-started-by = Autor wątku:
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Pobieranie już trwa
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Wybierz miejsce zapisania tego pliku · do 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Wybierz miejsce zapisania tego pliku · do 1 GiB
 # Context: download_button
 attachments-download-button-download = Pobierz
 # Context: download_button
@@ -318,6 +322,7 @@ attachments-open-original-open-original = Otwórz oryginał…
 attachments-mark-spoiler = Oznacz załącznik jako spoiler
 attachments-remove-spoiler = Usuń oznaczenie spoilera
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Kliknij, aby odkryć spoiler
 attachments-pending-card-remove-attachment = Usuń załącznik
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Podgląd w pełnym rozmiarze jest niedostępny
@@ -387,7 +392,7 @@ categories-paint-shelf-rule-media-loaded-posts = Media · wczytane posty
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Kanał głosowy serwera
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Kanał podium · brak obsługi
+categories-paint-shelf-rule-stage-channel = Kanał podium
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Kanał tekstowy
 # Context: paint_shelf_rule
@@ -921,6 +926,8 @@ emoji-picker-show-insert-an-emoji = Wstaw emoji
 emoji-picker-show-reaction-add-reaction = Dodaj reakcję
 # Context: show
 emoji-picker-show-send-a-gif = Wyślij GIF-a
+# Context: show
+emoji-picker-show-send-a-sticker = Wyślij naklejkę
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Wybierz emoji
 # Context: unicode_button_with
@@ -966,8 +973,6 @@ extensions-ui-composer-menu-tools = Narzędzia
 # Context: consent_modal
 extensions-ui-consent-modal-allow-every-listed-permission-to-continue = Aby kontynuować, przyznaj wszystkie wymienione uprawnienia.
 # Context: consent_modal
-extensions-ui-consent-modal-allow-this-extension-to = Zezwól temu rozszerzeniu na:
-# Context: consent_modal
 extensions-ui-consent-modal-by = Autor:
 # Context: consent_modal
 extensions-ui-consent-modal-cancel = Anuluj
@@ -995,15 +1000,6 @@ extensions-ui-consent-modal-view-source = Wyświetl kod źródłowy
 extensions-ui-preview-image-preview = Podgląd
 # Context: preview_image
 extensions-ui-preview-image-view-preview = Zobacz podgląd
-# Context: preview_modal
-extensions-ui-preview-modal-close-preview = Zamknij podgląd
-# Context: preview_modal
-extensions-ui-preview-modal-creator-preview = Podgląd od twórcy
-# Context: preview_modal
-extensions-ui-preview-modal-example-deleted-message-appearance = Przykładowy wygląd usuniętej wiadomości
-# Context: preview_modal
-extensions-ui-preview-modal-selecting-artwork-sends-it-as-an-image-attachment = Wybranie grafiki powoduje wysłanie jej jako załącznika graficznego.
-extensions-ui-preview-modal-unavailable-artwork-falls-back-to-images = Niedostępne emoji i naklejki są wysyłane jako załączniki graficzne.
 # Context: settings
 extensions-ui-settings-no-extensions-yet = Nie ma jeszcze żadnych rozszerzeń
 # Context: settings
@@ -1044,8 +1040,6 @@ extensions-ui-theme-preview-bar-theme-preview = Podgląd motywu
 extensions-ui-toolbar-checking-for-packages-and-updates = Sprawdzanie pakietów i aktualizacji
 # Context: toolbar
 extensions-ui-toolbar-clear-search = Wyczyść wyszukiwanie
-# Context: toolbar
-extensions-ui-toolbar-dismiss = Zamknij
 # Context: toolbar
 extensions-ui-toolbar-import-theme = Importuj motyw…
 # Context: toolbar
@@ -1090,7 +1084,7 @@ forum-archive-footer-older-archived-posts = Starsze zarchiwizowane posty
 # Context: archive_footer
 forum-archive-footer-retry = Spróbuj ponownie
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Dodaj obrazy lub pliki. Możesz dodać do 10 plików o łącznym rozmiarze do 500 MB. Limit Twojego konta może być niższy.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Dodaj obrazy lub pliki. Możesz dodać do 10 plików o łącznym rozmiarze do 1 GB. Limit Twojego konta może być niższy.
 # Context: composer
 forum-composer-add-images-to-this-post = Dodaj obrazy do posta
 # Context: composer
@@ -1614,7 +1608,7 @@ lib-ime-updates-text-cancel-edit = Anuluj edycję
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Anuluj odpowiedź
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Wybierz, upuść lub wklej pliki (Ctrl/Cmd/Option+V). Możesz dodać do 10 plików o łącznym rozmiarze do 500 MB. Limit Twojego konta może być niższy. Kliknij „Wyślij”, aby rozpocząć przesyłanie.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Wybierz, upuść lub wklej pliki (Ctrl/Cmd/Option+V). Możesz dodać do 10 plików o łącznym rozmiarze do 1 GB. Limit Twojego konta może być niższy. Kliknij „Wyślij”, aby rozpocząć przesyłanie.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Wyczyść tę wersję roboczą
 # Context: ime_updates_text
@@ -1648,7 +1642,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Oryginalna wiadomość została usunięta
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Do 10 plików · Maksymalnie 500 MB · Obowiązuje limit konta
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Do 10 plików · Maksymalnie 1 GB · Obowiązuje limit konta
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Zobacz oryginał
 # Context: ime_updates_text
@@ -2091,6 +2085,29 @@ profile-edit-show-saved-in-preview = Zapisano w podglądzie
 profile-edit-show-saving-profile = Zapisywanie profilu…
 # Context: show
 profile-edit-show-you-have-unsaved-changes = Masz niezapisane zmiany.
+profile-edit-scope-main = Profil główny
+profile-edit-scope-server = Profile na serwerach
+profile-edit-server-choose-server = Wybierz serwer
+profile-edit-server-no-servers = Nie masz jeszcze serwerów
+profile-edit-server-no-servers-detail = Dołącz do serwera, aby dostosować profil na nim.
+profile-edit-server-nickname = Pseudonim na serwerze
+profile-edit-server-nickname-hint = Pozostaw puste, aby użyć nazwy wyświetlanej.
+profile-edit-server-nickname-no-permission = Nie masz uprawnień do zmiany pseudonimu na tym serwerze.
+profile-edit-server-picture = Zdjęcie profilowe na serwerze
+profile-edit-server-picture-remove-hint = Po zapisaniu na serwerze będzie widoczne Twoje główne zdjęcie profilowe.
+profile-edit-server-pronouns-hint = Pozostaw puste, aby użyć zaimków z profilu głównego.
+profile-edit-server-about-me-hint = Pozostaw puste, aby użyć sekcji „O mnie” z profilu głównego.
+profile-edit-server-nitro-hint = Zdjęcie profilowe, zaimki i sekcja „O mnie” na serwerze mogą wymagać Nitro na Discordzie.
+profile-edit-server-loading = Ładowanie Twojego profilu na serwerze…
+profile-edit-server-reload = Załaduj ponownie profil na serwerze
+profile-edit-server-saving = Zapisywanie profilu na serwerze…
+profile-edit-server-saved = Profil na serwerze został zapisany
+profile-edit-server-reconnect = Połącz się ponownie, aby zapisać profil na serwerze.
+profile-edit-server-invalid = Sprawdź limity znaków i usuń znaki kontrolne. Pseudonim nie może zawierać samych spacji.
+profile-edit-server-discard-title = Odrzucić niezapisane zmiany profilu na serwerze?
+profile-edit-server-discard-detail = Po przełączeniu serwera niezapisane zmiany na bieżącym serwerze zostaną utracone.
+profile-edit-server-discard-confirm = Odrzuć i przełącz
+profile-edit-server-discard-cancel = Kontynuuj edycję
 
 ## crates/ui/src/profiles.rs
 # Context: activity_card
@@ -2135,6 +2152,7 @@ profiles-show-note-only-you = Widoczna tylko dla Ciebie
 profiles-more-menu-copy-webhook-id = Skopiuj identyfikator webhooka
 # Context: more_menu
 profiles-more-menu-edit-friend-nickname = Edytuj pseudonim znajomego
+profiles-more-menu-edit-main-profile = Edytuj profil główny
 # Context: more_menu
 profiles-more-menu-mute = Wycisz
 # Context: more_menu
@@ -2162,6 +2180,7 @@ profiles-show-about-me = O MNIE
 profiles-show-copy-webhook-id = Skopiuj identyfikator webhooka
 # Context: show
 profiles-show-edit-profile = Edytuj profil
+profiles-show-edit-server-profile = Edytuj profil na serwerze
 # Context: show
 profiles-show-loading-profile = Ładowanie profilu…
 # Context: show
@@ -2249,11 +2268,15 @@ reading-chat-reading-settings-scrolling-speed = Szybkość przewijania
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Płynne przewijanie
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Przewijanie środkowym przyciskiem
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Wciśnij kółko myszy i przesuwaj wskaźnik, aby przewijać. Gdy wyłączone, w Linuksie środkowy przycisk wkleja zaznaczony tekst, chyba że używa go jakiś skrót.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Zwięzły widok wiadomości
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Wyświetlaj nazwy obok wiadomości bez awatarów i ogranicz odstępy między wiadomościami oraz separatorami.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF-y widoczne na czacie odtwarzają się automatycznie.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF-y widoczne na czacie odtwarzają się automatycznie. Po wyłączeniu GIF odtwarza się, gdy najedziesz na niego kursorem lub go otworzysz.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Szerokość listy kanałów i rozmów w szerokich oknach.
 # Context: layout_settings
@@ -2264,6 +2287,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Lista cz�
 reading-layout-settings-layout = Układ
 # Context: layout_settings
 reading-layout-settings-reset-layout = Zresetuj układ
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Kolumna ikon serwerów po lewej stronie listy kanałów. Skrót Przełącz listę serwerów też ją przełącza.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Pokaż listę serwerów
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Pokaż listę członków na serwerach
 # Context: layout_settings
@@ -2314,6 +2341,8 @@ screen-show-cancel = Anuluj
 screen-show-choose-what-people-in-this-call-can-see = Wybierz, co zobaczą uczestnicy rozmowy.
 # Context: show
 screen-show-share-screen = Udostępnij ekran
+screen-live-stream-settings = Ustawienia transmisji
+screen-live-apply = Zastosuj
 # Context: show
 screen-show-share-your-screen = Udostępnij swój ekran
 # Context: source_list
@@ -4073,6 +4102,7 @@ user-menu-contents-add-note = Dodaj notatkę
 user-menu-contents-block = Zablokuj
 # Context: contents
 user-menu-contents-close-dm = Zamknij rozmowę
+user-menu-contents-remove-from-group = Usuń z grupy
 # Context: contents
 user-menu-contents-edit-friend-nickname = Edytuj pseudonim znajomego
 # Context: contents
@@ -4530,6 +4560,18 @@ lib-composer-onboarding-rules-pending = Zaakceptuj zasady tego serwera, aby zacz
 lib-composer-onboarding-incomplete = Dokończ dołączanie do serwera, aby odblokować więcej kanałów.
 # Context: composer
 lib-composer-onboarding-complete = Dokończ dołączanie
+# Context: composer
+lib-composer-no-permission = Nie masz uprawnień do wysyłania wiadomości na tym kanale.
+# Context: composer
+lib-composer-timed-out = Masz przerwę i do jej końca nie możesz wysyłać wiadomości na tym serwerze.
+# Context: composer
+lib-composer-verify-phone = Aby wysyłać wiadomości na tym serwerze, musisz mieć zweryfikowany telefon na koncie Discord.
+# Context: composer
+lib-composer-verify-email = Aby wysyłać wiadomości na tym serwerze, musisz zweryfikować swój e-mail.
+# Context: composer
+lib-composer-account-age = Aby wysyłać wiadomości na tym serwerze, twoje konto musi być zarejestrowane na Discordzie od co najmniej { $minutes } minut.
+# Context: composer
+lib-composer-member-age = Aby wysyłać wiadomości na tym serwerze, musisz być członkiem od co najmniej { $minutes } minut.
 profiles-message-placeholder = Napisz do @{ $user }
 profiles-message-send = Wyślij wiadomość
 profiles-message-open-chat = Otwórz czat
@@ -4840,6 +4882,7 @@ spelling-add-to-dictionary = Dodaj do słownika
 spelling-check-spelling = Sprawdzanie pisowni
 # Context: text_menu
 spelling-languages = Języki
+spelling-unavailable = Niedostępne (odznacz i zaznacz ponownie, aby spróbować jeszcze raz)
 # Context: media_box
 forum-composer-attached-files =
     { $count ->
@@ -4980,6 +5023,69 @@ group-add-subtitle = Wybierz znajomego, którego chcesz dodać do tej grupy.
 group-add-full = Ta grupa osiągnęła limit 10 osób.
 group-add-confirm = Dodaj znajomego
 
+## Settings > Network
+network-mode-group = Połączenie
+network-mode-label = Trasa
+network-mode-direct = Bezpośrednio
+network-mode-direct-description = Połączenie bez proxy. Zmienne środowiskowe proxy są ignorowane.
+network-mode-system = Proxy systemowe
+network-mode-system-description = Używa zmiennych środowiskowych HTTP_PROXY, HTTPS_PROXY i ALL_PROXY. Pliki PAC nie są obsługiwane.
+network-mode-auto = Automatycznie
+network-mode-auto-description = Przy uruchomieniu próbuje połączenia bezpośredniego, potem omijania DPI, a na końcu już działającego proxy Cloudflare WARP.
+network-mode-dpi = Omijanie DPI
+network-mode-dpi-description = Dzieli TLS ClientHello i rozwiązuje nazwy przez HTTPS, tylko w Sereinie. Nie wymaga sterowników ani uprawnień administratora.
+network-mode-warp = Cloudflare WARP
+network-mode-warp-description = Używa lokalnego trybu proxy WARP. Przełącz WARP w tryb proxy samodzielnie; Serein nigdy go nie zmienia.
+network-mode-custom = Własne proxy
+network-mode-custom-description = Używa proxy SOCKS5 lub HTTP(S).
+network-auto-group = Automatyczne sprawdzanie
+network-auto-status = Stan
+network-auto-recheck-action = Sprawdź ponownie
+network-probe-idle = Jeszcze nie sprawdzono.
+network-probe-checking = Sprawdzanie, jak połączyć się z Discordem…
+network-probe-direct = Połączono bezpośrednio.
+network-probe-dpi = Połączono z omijaniem DPI (fragmenty po { $size } B).
+network-probe-warp = Połączono przez Cloudflare WARP.
+network-probe-failed = Sprawdzenie nie dotarło do Discorda żadną trasą. Serein zachowuje dotychczasową trasę, a jeśli jej nie było — Bezpośrednio.
+network-dpi-group = Omijanie DPI
+network-dpi-split = Dziel TLS ClientHello
+network-dpi-split-description = Wysyła pierwszy handshake TLS w dwóch rekordach i segmentach TCP. Może to ominąć niektóre filtry SNI, ale nie ukrywa nazwy serwera.
+network-dpi-chunk = Rozmiar pierwszego fragmentu
+network-dpi-chunk-description = Liczba bajtów w pierwszym fragmencie, od 1 do 64. U większości dostawców działa 2 B.
+network-doh-enabled = DNS przez HTTPS
+network-doh-description = Rozwiązuje nazwy przez szyfrowane HTTPS zamiast przez DNS dostawcy internetu.
+network-doh-url = Serwer DNS przez HTTPS
+network-doh-url-description = Zostaw puste, aby użyć Cloudflare (1.1.1.1).
+network-proxy-group = Proxy
+network-proxy-url = Adres proxy
+network-warp-url-description = Zostaw puste, aby użyć domyślnego adresu WARP: socks5h://127.0.0.1:40000.
+network-proxy-url-description = socks5h://, socks5://, http:// lub https:// z hostem i portem. Nazwę użytkownika i hasło podaj poniżej.
+network-auth-group = Uwierzytelnianie proxy
+network-auth-username = Nazwa użytkownika
+network-auth-password = Hasło
+network-auth-save = Zapisz dane logowania
+network-auth-remove = Usuń dane logowania
+network-auth-plain-http = Proxy http:// otrzymuje hasło bez szyfrowania. Użyj https://, aby je zaszyfrować.
+network-auth-apply-first = Zastosuj adres proxy przed zapisaniem danych logowania.
+network-auth-ready = Dane logowania są zapisane w systemowym magazynie poświadczeń.
+network-auth-store-unavailable = Systemowy magazyn poświadczeń jest niedostępny. Żądania przez proxy są wstrzymane, dopóki magazyn nie zacznie działać lub nie usuniesz danych logowania.
+network-auth-store-failed = Nie udało się zaktualizować systemowego magazynu poświadczeń. Żądania przez proxy są wstrzymane; spróbuj ponownie.
+network-auth-demo = Tryb demonstracyjny nie odczytuje ani nie zapisuje danych logowania.
+network-auth-busy = Poczekaj na zakończenie bieżącej zmiany danych logowania.
+network-auth-invalid = Użyj nazwy użytkownika o długości od 1 do 256 bajtów bez dwukropka i hasła do 1024 bajtów, bez znaków sterujących. SOCKS5 dopuszcza maksymalnie 255 bajtów dla każdego z nich i wymaga hasła.
+network-apply = Zastosuj
+network-revert = Cofnij zmiany
+network-isolation-note = Z tej trasy korzystają tylko własne połączenia Sereina. Inne aplikacje i systemowe ustawienia sieci nie są zmieniane. Dźwięk i obraz rozmów nadal korzystają z bezpośredniego UDP.
+network-error-too-long = Adres jest za długi.
+network-error-chunk = Rozmiar fragmentu musi wynosić od 1 do 64 bajtów.
+network-error-proxy-missing = Wprowadź adres proxy.
+network-error-proxy-invalid = Wprowadź adres proxy w formacie socks5h://127.0.0.1:1080, bez ścieżki i danych logowania.
+network-error-proxy-scheme = Użyj socks5://, socks5h://, http:// lub https://.
+network-error-proxy-port = Port musi mieć wartość od 1 do 65535.
+network-error-doh = Adres serwera DNS przez HTTPS musi zaczynać się od https://.
+network-error-saved = Zapisane ustawienia sieci są nieprawidłowe. Żądania do Discorda są wstrzymane, dopóki nie zastosujesz nowych ustawień.
+network-error-relay = Serein nie mógł uruchomić lokalnego przekaźnika proxy i ponawia próby. Do tego czasu żądania do Discorda kończą się błędem; wybierz Bezpośrednio, aby łączyć się bez niego.
+network-captcha-unavailable = Trasa sieciowa nie jest jeszcze gotowa, więc strona weryfikacji nie została otwarta. Sprawdź ustawienia Sieć i spróbuj ponownie.
 general-graphics-api = API grafiki
 general-graphics-api-description = Zmiana zacznie obowiązywać po ponownym uruchomieniu Serein. Jeśli wybrany interfejs API nie może wyświetlić tego okna, zostanie użyty tryb automatyczny.
 general-graphics-api-env-override = Zmienna WGPU_BACKEND określa interfejs API dla bieżącego uruchomienia. Usuń tę zmienną środowiskową, aby korzystać z tego ustawienia.
@@ -4999,7 +5105,6 @@ extensions-ui-card-body-details = Szczegóły
 extensions-ui-details-modal-author = Autor
 extensions-ui-details-modal-capabilities = Deklarowane uprawnienia
 extensions-ui-details-modal-disable = Wyłącz rozszerzenie
-extensions-ui-details-modal-enable-to-use-tools = Włącz to rozszerzenie, aby korzystać z jego ustawień i narzędzi.
 extensions-ui-details-modal-license = Licencja
 extensions-ui-details-modal-no-capabilities = Rozszerzenie nie deklaruje żadnych uprawnień.
 extensions-ui-details-modal-no-description = Nie podano opisu.
@@ -5008,8 +5113,33 @@ extensions-ui-details-modal-package-information-and-native-tools = Szczegóły p
 extensions-ui-details-modal-plugin-id = Identyfikator wtyczki
 extensions-ui-details-modal-review-enable = Sprawdź i włącz
 extensions-ui-details-modal-retry-cleanup = Ponów usuwanie danych
-extensions-ui-details-modal-settings-and-tools = Ustawienia i narzędzia
 extensions-ui-details-modal-version = Wersja
+extensions-ui-section-available = Dostępne
+emoji-copy-markup = Kopiuj kod emoji
+attachments-search-image-with = Wyszukaj obraz w
+extensions-ui-settings-title = Ustawienia: { $name }
+extensions-ui-settings-open = Ustawienia
+extensions-ui-settings-loading = Ładowanie ustawień…
+extensions-ui-settings-failed = Nie udało się załadować tych ustawień.
+extensions-ui-settings-retry = Spróbuj ponownie
+extensions-ui-settings-placement = Położenie
+extensions-ui-consent-modal-allowed-count = Przyznano { $granted } z { $total }
+extensions-ui-status-disabled = Nie włączono
+extensions-ui-details-modal-information = Informacje
+extensions-ui-details-modal-size = Rozmiar pobierania
+extensions-ui-details-modal-checksum = SHA-256
+extensions-ui-details-modal-source = Kod źródłowy
+extensions-ui-tag-appearance = Wygląd
+extensions-ui-tag-voice = Głos
+extensions-ui-tag-messages = Wiadomości
+extensions-ui-tag-composer = Pole wiadomości
+extensions-ui-tag-servers = Serwery
+extensions-ui-tag-friends = Znajomi
+extensions-ui-tag-notifications = Powiadomienia
+extensions-ui-tag-activity = Aktywność
+extensions-ui-tag-network = Sieć
+extensions-ui-tag-menus = Menu
+extensions-ui-tag-utility = Narzędzia
 fonts-show-search = Szukaj zainstalowanych czcionek
 fonts-show-loading = Wczytywanie zainstalowanych czcionek…
 fonts-show-no-match = Brak zainstalowanych czcionek pasujących do wyszukiwania.
@@ -5019,6 +5149,8 @@ invites-show-no-one-in-voice = Obecnie nikt nie jest na kanale głosowym
 invites-show-in-voice = Na kanale głosowym: { $count }
 invites-show-members-see-voice = Tylko członkowie serwera mogą zobaczyć uczestników kanału głosowego
 invites-show-established = Utworzono { $date }
+reading-chat-reading-settings-blur-spoiler-media = Rozmywaj multimedia ze spoilerem
+reading-chat-reading-settings-blur-spoiler-media-description = Pokazuj obrazy i filmy oznaczone jako spoiler jako rozmyte podglądy zamiast przycisku odkrywania.
 reading-chat-reading-settings-hide-blocked-messages = Ukrywaj wiadomości zablokowanych użytkowników
 reading-chat-reading-settings-hide-blocked-messages-description = Domyślnie wiadomości zablokowanych osób są zwinięte w wiersz „Zablokowane wiadomości”. Włącz, aby całkowicie usunąć te wiersze na tym urządzeniu. Wiadomości pozostaną na Discordzie i zachowają oznaczenia przeczytania.
 reading-chat-reading-settings-hide-ignored-messages = Ukrywaj również wiadomości ignorowanych użytkowników
@@ -5306,3 +5438,78 @@ timeline-folded-messages-hide =
         [one] Ukryj wiadomość
        *[other] Ukryj wiadomości
     }
+
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = NA ŻYWO
+# Context: stage
+stage-no-active-instance = Brak aktywnego tematu podium
+# Context: stage
+stage-topic-placeholder = O czym jest to podium?
+# Context: stage
+stage-start = Uruchom podium
+# Context: stage
+stage-edit-topic = Edytuj temat
+# Context: stage
+stage-save-topic = Zapisz
+# Context: stage
+stage-end = Zakończ podium
+# Context: stage
+stage-confirm-end = Potwierdź koniec
+# Context: stage
+stage-cancel = Anuluj
+# Context: stage
+stage-join = Dołącz do podium
+# Context: stage
+stage-join-hint = Dołącz, aby słuchać. Podnieś rękę, aby poprosić o głos.
+# Context: stage
+stage-speakers-count = Mówcy · { $count }
+# Context: stage
+stage-requests-count = Prośby o głos · { $count }
+# Context: stage
+stage-audience-count = Publiczność · { $count }
+# Context: stage
+stage-no-speakers = Na podium nie ma jeszcze mówców
+# Context: stage
+stage-no-audience = Brak słuchaczy na widowni
+# Context: stage
+stage-raise-hand = Podnieś rękę
+# Context: stage
+stage-lower-hand = Opuść rękę
+# Context: stage
+stage-speak-on-stage = Mów na podium
+# Context: stage
+stage-move-to-audience = Przenieś na widownię
+# Context: stage
+stage-invite-to-speak = Zaproś do głosu
+# Context: stage
+stage-dismiss-request = Odrzuć
+# Context: stage
+stage-leave-quietly = Opuść po cichu
+# Context: stage
+stage-requested-badge = Podniesiona ręka
+# Context: stage
+stage-view-channel = Pokaż kanał podium
+# Context: stage
+stage-invited-badge = Zaproszono do zabrania głosu
+# Context: stage
+stage-accept-invite = Zaakceptuj i mów
+# Context: stage
+stage-decline-invite = Odrzuć
+# Context: stage
+stage-audience-more = +{ $count } więcej
+
+guild-tag-loading = Wczytywanie informacji o serwerze…
+guild-tag-open-server = Otwórz serwer
+guild-tag-retry = Ponów
+guild-tag-online = { $count } online
+guild-tag-members = Członkowie: { $count }
+guild-tag-close = Zamknij informacje o serwerze
+guild-tag-click-hint = Kliknij, aby zobaczyć informacje o serwerze
+guild-tag-error-unavailable = Informacje o serwerze są niedostępne dla tego tagu.
+guild-tag-error-disconnected = Informacje o serwerze są niedostępne w trybie rozłączonym.
+guild-tag-error-invalid = Odpowiedź z informacjami o serwerze jest nieprawidłowa lub zbyt duża.
+guild-tag-error-capacity = Żądanie lub odpowiedź z informacjami o serwerze przekroczyły bezpieczny limit.
+guild-tag-error-forbidden = Brak uprawnień.
+guild-tag-error-rate-limited = Przekroczono limit żądań. Poczekaj chwilę i spróbuj ponownie.
+guild-tag-error-network = Połączenie nie powiodło się.

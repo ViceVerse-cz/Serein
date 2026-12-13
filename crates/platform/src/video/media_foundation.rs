@@ -493,10 +493,12 @@ impl Decoder {
 							!= MFAudioFormat_Float
 							|| media
 								.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)
-								.map_err(|_| INVALID)? != self.info.sample_rate
+								.map_err(|_| INVALID)?
+								!= self.info.sample_rate
 							|| media
 								.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)
-								.map_err(|_| INVALID)? != u32::from(self.info.channels))
+								.map_err(|_| INVALID)?
+								!= u32::from(self.info.channels))
 					{
 						return Err(INVALID);
 					}
@@ -980,7 +982,8 @@ mod tests {
 			.enumerate()
 			.find_map(|(offset, tag)| {
 				(tag == b"tkhd"
-					&& offset >= 4 && offset + 88 <= portrait.len()
+					&& offset >= 4
+					&& offset + 88 <= portrait.len()
 					&& portrait[offset + 80..offset + 84] == (320_u32 << 16).to_be_bytes())
 				.then(|| offset - 4)
 			})

@@ -1,0 +1,20 @@
+{
+  "api_version": 1,
+  "id": "copy-emoji-markdown",
+  "name": "Copy Emoji Markdown",
+  "version": "1.0.0",
+  "author": "Serein contributors",
+  "license": "MIT OR Apache-2.0",
+  "source": "https://github.com/ViceVerse-cz/Serein",
+  "kind": "plugin",
+  "capabilities": [
+    "interface_tweaks"
+  ],
+  "actions": [
+    {
+      "id": "activate",
+      "label": "Copy emoji as markup",
+      "surface": "activation"
+    }
+  ]
+}

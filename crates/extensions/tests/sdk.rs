@@ -329,6 +329,10 @@ fn interface_tweaks_are_granted_activation_or_panel_output_and_unique() {
 			sdk::InterfaceTweak::UserMentionRoleColors,
 			sdk::InterfaceTweak::GifFavoritesFirst,
 			sdk::InterfaceTweak::DirectUploadButton,
+			sdk::InterfaceTweak::CleanOutgoingLinks,
+			sdk::InterfaceTweak::AnonymousUploadNames,
+			sdk::InterfaceTweak::CopyEmojiMarkup,
+			sdk::InterfaceTweak::ReverseImageSearch,
 		]),
 		..Default::default()
 	};
@@ -563,6 +567,8 @@ fn interface_ui_is_granted_activation_panel_or_event_output_and_validated() {
 			extensions::InterfaceControl::Disconnect,
 			extensions::InterfaceControl::Mute,
 			extensions::InterfaceControl::Deafen,
+			extensions::InterfaceControl::Friends,
+			extensions::InterfaceControl::Messages,
 			extensions::InterfaceControl::Settings,
 		],
 		size: Some(extensions::InterfaceSize {

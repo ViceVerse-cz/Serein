@@ -272,7 +272,8 @@ fn valid_component(c: &Component, depth: usize, count: &mut usize) -> bool {
 			kind.len() <= 32
 				&& !kind.is_empty()
 				&& kind.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.')
-		}) && c.values.len() <= 25
+		})
+		&& c.values.len() <= 25
 		&& c.values.iter().all(|v| option_text(v))
 		&& c.components.len() <= MAX_COMPONENTS
 		&& c.options.len() <= 25
@@ -292,10 +293,10 @@ fn valid_component(c: &Component, depth: usize, count: &mut usize) -> bool {
 				&& option_text(&o.value)
 				&& o.description.as_ref().is_none_or(|s| option_text(s))
 				&& o.emoji.as_ref().is_none_or(ComponentEmoji::valid)
-		}) && c
-		.default_values
-		.iter()
-		.all(|v| v.id.0 != 0 && v.kind.len() <= 32)
+		})
+		&& c.default_values
+			.iter()
+			.all(|v| v.id.0 != 0 && v.kind.len() <= 32)
 		&& c.media.as_ref().is_none_or(ComponentMedia::valid)
 		&& c.file.as_ref().is_none_or(ComponentMedia::valid)
 		&& c.items

@@ -546,7 +546,8 @@ impl InviteDialog {
 					},
 				)
 				.inner
-				.clicked() && let Some(channel) = channel
+				.clicked()
+				&& let Some(channel) = channel
 				&& let Some(command) =
 					state.create_server_invite_with_options(guild, channel, options)
 			{

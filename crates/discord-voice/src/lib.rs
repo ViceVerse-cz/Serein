@@ -6,6 +6,8 @@ mod capture;
 mod crypto;
 mod diagnostics;
 mod jitter;
+mod limiter;
+mod microphone;
 mod mixer;
 mod presentation;
 pub mod screen;
@@ -53,6 +55,12 @@ pub struct Controls {
 	pub stream_volume: u16,
 	/// Session sounds may reach the outgoing stream; speaking permission and server mute clear it.
 	pub sound: bool,
+	/// Speaker volume percentage (0–200) for call and stream audio, applied before the limiter.
+	pub output_volume: u16,
+	/// Microphone encoding; may change during the call.
+	pub microphone: model::voice_settings::MicrophoneQuality,
+	/// The call channel's bitrate in bits per second; None for DMs or when unknown.
+	pub channel_bitrate: Option<u32>,
 }
 impl Default for Controls {
 	fn default() -> Self {
@@ -65,6 +73,9 @@ impl Default for Controls {
 			user_volumes: [(0, 100); 64],
 			stream_volume: 100,
 			sound: true,
+			output_volume: 100,
+			microphone: Default::default(),
+			channel_bitrate: None,
 		}
 	}
 }

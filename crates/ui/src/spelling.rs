@@ -206,7 +206,8 @@ impl Spelling {
 			.recent
 			.iter()
 			.filter(|language| !selected(self, language))
-			.count() > MAX_AUTOMATIC
+			.count()
+			> MAX_AUTOMATIC
 		{
 			let Some(index) = self
 				.recent

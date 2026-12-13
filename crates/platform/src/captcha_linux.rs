@@ -69,7 +69,8 @@ impl CaptchaView {
 		let (capability, captcha_script, html) = page(challenge, dark)?;
 		let script = include_str!("captcha-linux-bridge.js")
 			.replace("__SEREIN_CAPTCHA_CAPABILITY__", &capability)
-			+ "\n" + &captcha_script;
+			+ "\n"
+			+ &captcha_script;
 		// WebKit evaluates in the main frame; bound the string before copying into Rust.
 		let take_script = format!(
 			"(() => {{ if (window !== window.top || location.href !== '{PAGE}') return null; const take = window['__serein_captcha_take_{}']; if (typeof take !== 'function') return null; const value = take(); return typeof value === 'string' && value.length <= 8270 && /^[\\x21-\\x7e]+$/.test(value) ? value : null; }})()",

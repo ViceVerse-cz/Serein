@@ -52,6 +52,12 @@ For application work outside `!fast`, use the pinned toolchain and lockfile, run
 for runtime changes. Use synthetic fixtures. Instructions-only changes need skill validation and
 diff review, not application builds. Re-run only checks invalidated by a fix.
 
+## Localization
+
+User-facing text goes through Fluent keys in `crates/ui/locales`. Add every new key, and update
+every changed one, in all catalogs in the same change, translated rather than copied from
+English. The `i18n` test that formats every English message in every catalog enforces this.
+
 ## Tests
 
 Write few, high-signal tests. A test must plausibly catch a regression that the compiler, Clippy or

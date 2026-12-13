@@ -1452,17 +1452,28 @@ fn is_punctuation(byte: u8) -> bool {
 	matches!(
 		byte,
 		b'{' | b'}'
-			| b'[' | b']'
-			| b'(' | b')'
-			| b'<' | b'>'
-			| b';' | b','
-			| b'.' | b':'
-			| b'=' | b'+'
-			| b'-' | b'*'
-			| b'/' | b'%'
-			| b'&' | b'|'
-			| b'^' | b'!'
-			| b'~' | b'?'
+			| b'['
+			| b']'
+			| b'('
+			| b')'
+			| b'<'
+			| b'>'
+			| b';'
+			| b','
+			| b'.'
+			| b':'
+			| b'='
+			| b'+'
+			| b'-'
+			| b'*'
+			| b'/'
+			| b'%'
+			| b'&'
+			| b'|'
+			| b'^'
+			| b'!'
+			| b'~'
+			| b'?'
 	)
 }
 fn char_len(bytes: &[u8], at: usize) -> usize {
@@ -1704,31 +1715,39 @@ fn config_value(value: &str, start: usize, out: &mut Segments) {
 			.position(|byte| matches!(byte, b' ' | b'\t' | b',' | b']' | b'}'))
 			.map_or(bytes.len(), |offset| i + offset);
 		let word = &value[i..end];
-		let token =
-			if matches!(
-				word,
-				"true"
-					| "false" | "null"
-					| "yes" | "no" | "on"
-					| "off" | "~" | "True"
-					| "False" | "None"
-					| "inf" | "nan"
-			) {
-				Token::Constant
-			} else if word.starts_with(['&', '*', '!']) {
-				Token::Type
-			} else if word
+		let token = if matches!(
+			word,
+			"true"
+				| "false"
+				| "null"
+				| "yes"
+				| "no"
+				| "on"
+				| "off"
+				| "~"
+				| "True"
+				| "False"
+				| "None"
+				| "inf"
+				| "nan"
+		) {
+			Token::Constant
+		} else if word.starts_with(['&', '*', '!']) {
+			Token::Type
+		} else if word
+			.bytes()
+			.next()
+			.is_some_and(|b| b.is_ascii_digit() || b == b'-' || b == b'+')
+			&& word
 				.bytes()
-				.next()
-				.is_some_and(|b| b.is_ascii_digit() || b == b'-' || b == b'+')
-				&& word.bytes().skip(1).all(|b| {
-					b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-' | b'+')
-				}) && word.bytes().any(|b| b.is_ascii_digit())
-			{
-				Token::Number
-			} else {
-				Token::Plain
-			};
+				.skip(1)
+				.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-' | b'+'))
+			&& word.bytes().any(|b| b.is_ascii_digit())
+		{
+			Token::Number
+		} else {
+			Token::Plain
+		};
 		out.push(start + i, start + end, token);
 		i = end.max(i + 1);
 	}

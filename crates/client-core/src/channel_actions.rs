@@ -56,10 +56,11 @@ impl ForumEdit {
 				valid_tag_name(&tag.name)
 					&& tag.emoji_name.as_ref().is_none_or(|name| name.len() <= 128)
 					&& (tag.id.0 == 0 || !self.tags[..index].iter().any(|other| other.id == tag.id))
-			}) && self
-			.reaction
-			.as_ref()
-			.is_none_or(model::ReactionEmoji::valid)
+			})
+			&& self
+				.reaction
+				.as_ref()
+				.is_none_or(model::ReactionEmoji::valid)
 			&& self.message_slowmode <= 21600
 			&& HIDE_AFTER.contains(&self.hide_after)
 			&& self.flags & REQUIRE_TAG == 0
@@ -930,7 +931,8 @@ impl State {
 					Outcome::Channel { channel: c, .. },
 				) => {
 					c.id.0 != 0
-						&& c.id != channel && c.guild == Some(guild)
+						&& c.id != channel
+						&& c.guild == Some(guild)
 						&& match &action {
 							Action::Create { kind, .. } => c.kind == kind.wire_kind(),
 							Action::CreateCategory { .. } => c.kind == 4,
@@ -1005,6 +1007,7 @@ impl State {
 							generation: self.generation,
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
 								user_limit: Patch::Absent,
+								bitrate: Patch::Absent,
 								slowmode: Patch::Absent,
 								id: channel,
 								name: Patch::Value(updated.name.clone()),
@@ -1033,7 +1036,8 @@ impl State {
 							page.threads.iter().position(|c| c.id == channel)
 						{
 							if page.bytes() - page.threads[index].name.capacity()
-								+ updated.name.len() <= model::archives::MAX_BYTES
+								+ updated.name.len()
+								<= model::archives::MAX_BYTES
 							{
 								page.threads[index].name = updated.name.clone();
 							} else {
@@ -1101,12 +1105,13 @@ impl State {
 						self.can_manage_channel(channel)
 					} else {
 						self.can_open_channel_settings(channel)
-					}) && (if creating {
-					self.channel(updated.id).is_none()
-						|| matches!(action, Action::CreateThread { .. })
-				} else {
-					!observed
-				}) {
+					})
+					&& (if creating {
+						self.channel(updated.id).is_none()
+							|| matches!(action, Action::CreateThread { .. })
+					} else {
+						!observed
+					}) {
 					let target = updated.id;
 					if reference {
 						self.remember_channel_reference_name(&updated);
@@ -1141,7 +1146,8 @@ impl State {
 					}
 				}
 				if self.demo
-					&& !observed && self.can_open_channel_settings(channel)
+					&& !observed
+					&& self.can_open_channel_settings(channel)
 					&& let Action::Edit { after, .. } = &action
 				{
 					self.channel_actions.details = Some((channel, after.clone()));
@@ -1182,6 +1188,7 @@ impl State {
 						generation: self.generation,
 						event: crate::Event::ChannelChanged(model::ChannelPatch {
 							user_limit: Patch::Absent,
+							bitrate: Patch::Absent,
 							slowmode: Patch::Absent,
 							id: channel,
 							name: Patch::Absent,
@@ -1199,6 +1206,7 @@ impl State {
 							generation: self.generation,
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
 								user_limit: Patch::Absent,
+								bitrate: Patch::Absent,
 								slowmode: Patch::Absent,
 								id: shift_id,
 								name: Patch::Absent,
@@ -1221,9 +1229,10 @@ impl State {
 				mute_until,
 			}) => {
 				if self.can_view(channel)
-					&& !observed && let Err(status) = self
-					.confirm_channel_preferences(guild, channel, muted, level)
-					.and_then(|_| self.confirm_channel_mute_timer(channel, muted, mute_until))
+					&& !observed
+					&& let Err(status) = self
+						.confirm_channel_preferences(guild, channel, muted, level)
+						.and_then(|_| self.confirm_channel_mute_timer(channel, muted, mute_until))
 				{
 					self.channel_actions.status = Some((channel, status, false));
 					self.status = status;
@@ -1279,6 +1288,7 @@ mod tests {
 			}],
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(3),
 				guild: Some(Id(2)),
@@ -1504,6 +1514,7 @@ mod tests {
 		let mut state = state();
 		let thread = model::Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(4),
 			guild: Some(Id(2)),
@@ -1598,6 +1609,7 @@ mod tests {
 				guild: Id(2),
 				patch: model::ChannelPatch {
 					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
 					id: Id(4),
 					name: Patch::Value(renamed.into()),
@@ -1660,6 +1672,7 @@ mod tests {
 			generation: state.generation,
 			event: CoreEvent::ChannelChanged(model::ChannelPatch {
 				user_limit: Patch::Absent,
+				bitrate: Patch::Absent,
 				slowmode: Patch::Absent,
 				id: Id(4),
 				name: Patch::Value("Later edit".into()),
@@ -1705,6 +1718,7 @@ mod tests {
 			Ok(Outcome::Channel {
 				channel: Box::new(model::Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(4),
 					guild: Some(Id(2)),
@@ -1744,6 +1758,7 @@ mod tests {
 			Ok(Outcome::Channel {
 				channel: Box::new(model::Channel {
 					user_limit: None,
+					bitrate: None,
 					slowmode: 0,
 					id: Id(4),
 					guild: Some(Id(2)),
@@ -1876,6 +1891,7 @@ mod tests {
 			renamed.name = "renamed".into();
 			state.observe_channel_action(&CoreEvent::ChannelChanged(model::ChannelPatch {
 				user_limit: Patch::Absent,
+				bitrate: Patch::Absent,
 				slowmode: Patch::Absent,
 				id: Id(3),
 				name: Patch::Value("renamed".into()),

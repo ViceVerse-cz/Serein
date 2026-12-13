@@ -82,7 +82,8 @@ pub fn snapshot(state: &State) -> Option<MemberDetailsSnapshot> {
 			.filter(|p| {
 				p.user == member.user.id
 					&& p.guild == Some(guild)
-					&& !p.loading && p.error.is_none()
+					&& !p.loading
+					&& p.error.is_none()
 			})
 			.and_then(|p| p.data.as_ref())
 			.filter(|p| p.user.id == member.user.id && !p.limited);

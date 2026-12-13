@@ -215,6 +215,8 @@ impl PostMenu {
 						"post-menu-context-mute-thread",
 					);
 					ui.menu_button(mute, |ui| {
+						// `row` fills the available width, and a submenu has no width limit.
+						ui.set_width(232.0);
 						for (label, mute) in [
 							(
 								"channel-menu-report-capacity-for-15-minutes",

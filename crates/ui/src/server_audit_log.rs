@@ -460,7 +460,8 @@ fn pending_entries(ui: &mut egui::Ui) {
 }
 fn details_height(entry: &Entry) -> f32 {
 	((entry.changes.len() + entry.options.len() + usize::from(entry.reason.is_some())).max(1)
-		as f32 * 28.0
+		as f32
+		* 28.0
 		+ 20.0)
 		.min(420.0)
 }

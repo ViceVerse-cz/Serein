@@ -117,6 +117,15 @@ impl ReadState {
 	pub(crate) fn known(&self) -> bool {
 		self.known
 	}
+	/// Every read row: the channel and its acknowledged message.
+	pub(crate) fn rows(&self) -> impl Iterator<Item = (Id, Option<Id>)> + '_ {
+		self.entries
+			.iter()
+			.map(|(channel, (message, _))| (*channel, *message))
+	}
+	pub(crate) fn version(&self) -> Option<u64> {
+		self.version
+	}
 	/// The service's acknowledged message for a channel that has a read row.
 	pub(crate) fn row(&self, channel: Id) -> Option<Option<Id>> {
 		self.entries.get(&channel).map(|(id, _)| *id)
@@ -174,7 +183,8 @@ impl ReadState {
 }
 impl State {
 	pub fn read_marker(&self, channel: Id) -> Option<Option<Id>> {
-		if !self.gateway_connected
+		// A saved startup copy shows its last known reads; acknowledgements still wait for READY.
+		if !(self.gateway_connected || self.cached_startup)
 			|| !self.can_view(channel)
 			|| !self
 				.channel(channel)
@@ -194,7 +204,7 @@ impl State {
 	}
 	/// Shared unread visibility for sidebar rows and notification badges.
 	pub fn channel_unread(&self, channel: &model::Channel) -> Option<bool> {
-		if !self.gateway_connected
+		if !(self.gateway_connected || self.cached_startup)
 			|| !self.can_view(channel.id)
 			|| !(channel.supports_text() || matches!(channel.kind, 15 | 16))
 		{
@@ -1104,6 +1114,7 @@ mod navigation_tests {
 			selected: Some(Id(1)),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,

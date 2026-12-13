@@ -150,7 +150,8 @@ fn installation() -> Result<PathBuf, String> {
 		let appdir = PathBuf::from(std::env::var_os("APPDIR").ok_or("Missing AppImage mount.")?);
 		if fs::canonicalize(appdir.join("usr/bin/serein"))
 			.ok()
-			.as_ref() != Some(&exe)
+			.as_ref()
+			!= Some(&exe)
 		{
 			return Err("Run Serein from its AppImage to install updates.".into());
 		}
@@ -412,20 +413,35 @@ fn safe_path(name: &str) -> Result<PathBuf, String> {
 			|| matches!(
 				stem.as_str(),
 				"CON"
-					| "CONIN$" | "CONOUT$"
-					| "PRN" | "AUX" | "NUL"
-					| "COM¹" | "COM²"
-					| "COM³" | "LPT¹"
-					| "LPT²" | "LPT³"
-					| "COM1" | "COM2"
-					| "COM3" | "COM4"
-					| "COM5" | "COM6"
-					| "COM7" | "COM8"
-					| "COM9" | "LPT1"
-					| "LPT2" | "LPT3"
-					| "LPT4" | "LPT5"
-					| "LPT6" | "LPT7"
-					| "LPT8" | "LPT9"
+					| "CONIN$"
+					| "CONOUT$"
+					| "PRN"
+					| "AUX"
+					| "NUL"
+					| "COM¹"
+					| "COM²"
+					| "COM³"
+					| "LPT¹"
+					| "LPT²"
+					| "LPT³"
+					| "COM1"
+					| "COM2"
+					| "COM3"
+					| "COM4"
+					| "COM5"
+					| "COM6"
+					| "COM7"
+					| "COM8"
+					| "COM9"
+					| "LPT1"
+					| "LPT2"
+					| "LPT3"
+					| "LPT4"
+					| "LPT5"
+					| "LPT6"
+					| "LPT7"
+					| "LPT8"
+					| "LPT9"
 			) {
 			return Err("The update archive contains an unsafe filename.".into());
 		}

@@ -167,8 +167,9 @@ fn input(info: &pulse::pa_sink_input_info, own: &OwnApplication) -> Option<Input
 			binary,
 			property(info, c"application.name"),
 			property(info, c"application.id"),
-		) || property(info, c"flatpak.app-id")
-		.is_some_and(|v| v.eq_ignore_ascii_case("cz.viceverse.serein"))
+		)
+		|| property(info, c"flatpak.app-id")
+			.is_some_and(|v| v.eq_ignore_ascii_case("cz.viceverse.serein"))
 	{
 		return None;
 	}

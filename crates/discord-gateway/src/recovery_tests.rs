@@ -220,6 +220,30 @@ async fn invalid_session_before_hello_identifies_at_original_gateway() {
 		.await;
 }
 
+/// Moves the client to `sequence` and reads heartbeats until one carries it. This skips
+/// heartbeats queued earlier, such as READY's own, and the client reads any earlier ack
+/// before the next probe can go out.
+/// AUTH_SESSION_CHANGE only advances the dispatch cursor; it does not reset recovery state.
+async fn drain(socket: &mut WebSocketStream<TcpStream>, sequence: u64) {
+	send(
+		socket,
+		json!({"op":0,"t":"AUTH_SESSION_CHANGE","s":sequence,"d":{}}),
+	)
+	.await;
+	send(socket, json!({"op":1,"d":null})).await;
+	loop {
+		let heartbeat = packet(socket).await;
+		assert_eq!(heartbeat["op"], 40);
+		if heartbeat["d"]["seq"] == sequence {
+			return;
+		}
+		assert!(heartbeat["d"]["seq"].as_u64() < Some(sequence));
+	}
+}
+
+/// Regression: the probe used to be read from a queue that could still hold READY's
+/// heartbeat. The ack then sometimes reached the client before the probe left, and the
+/// unanswered probe dropped the socket on slow CI runners.
 #[tokio::test]
 async fn recovery_probes_a_ready_socket_and_resumes_only_when_it_is_silent() {
 	let gateway = Gateway::new().await;
@@ -232,43 +256,28 @@ async fn recovery_probes_a_ready_socket_and_resumes_only_when_it_is_silent() {
 			acknowledge(&mut socket, 41).await;
 			gateway.manual.store(true, Ordering::Relaxed);
 			// A healthy socket acknowledges the probe heartbeat and is kept.
+			drain(&mut socket, 42).await;
 			gateway.reconnect.notify_one();
+			// The client and this server share one task. Yielding here lets the client send
+			// its probe before this server sends the ack below. A timer heartbeat may also
+			// be queued, and the read below may take it for the probe. That is fine, because
+			// the ack still reaches the client after the probe went out.
+			tokio::task::yield_now().await;
 			let probe = packet(&mut socket).await;
 			assert_eq!(
 				(probe["op"].clone(), probe["d"]["seq"].clone()),
-				(json!(40), json!(41))
+				(json!(40), json!(42))
 			);
-			// Queue an old-sequence heartbeat before the ack, like a timer heartbeat
-			// that was already in flight. It must not satisfy the synchronization below.
-			send(&mut socket, json!({"op":1,"d":null})).await;
 			send(&mut socket, json!({"op":11,"d":null})).await;
-			// A new sequence proves the preceding ack was consumed. AUTH_SESSION_CHANGE
-			// only advances the dispatch cursor here; it does not reset recovery state.
-			send(
-				&mut socket,
-				json!({"op":0,"t":"AUTH_SESSION_CHANGE","s":42,"d":{}}),
-			)
-			.await;
-			send(&mut socket, json!({"op":1,"d":null})).await;
-			let mut older_heartbeat = false;
-			loop {
-				let heartbeat = packet(&mut socket).await;
-				assert_eq!(heartbeat["op"], 40);
-				if heartbeat["d"]["seq"] == 42 {
-					break;
-				}
-				assert_eq!(heartbeat["d"]["seq"], 41);
-				older_heartbeat = true;
-				// These precede the ack already sent above. Another ack here could
-				// arrive after the next recovery signal and cancel the unanswered probe.
-			}
-			assert!(older_heartbeat);
+			// The socket is still read after the ack. If the ack had not cleared the probe,
+			// the next signal would send no probe and the read below would fail.
+			drain(&mut socket, 43).await;
 			// A silently dead socket is replaced by a resume once the probe goes unanswered.
 			gateway.reconnect.notify_one();
 			let probe = packet(&mut socket).await;
 			assert_eq!(
 				(probe["op"].clone(), probe["d"]["seq"].clone()),
-				(json!(40), json!(42))
+				(json!(40), json!(43))
 			);
 			let next = gateway.socket(true, Some(6)).await;
 			drop(socket);

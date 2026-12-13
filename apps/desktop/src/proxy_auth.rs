@@ -1,20 +1,43 @@
-//! Resolves host-owned proxy credentials off rendering; secrets never enter Wasm.
-use discord_api::proxy::ApiProxy;
-use platform::proxy_credentials::Credentials;
-use std::sync::mpsc;
+//! Loads and saves proxy credentials off rendering. They live only in the OS credential store.
+use client_core::network_bypass::Credentials;
+use platform::proxy_credentials::Credentials as Stored;
+use std::sync::{Arc, mpsc};
 
-type Result = std::result::Result<Option<Credentials>, &'static str>;
+type Result = std::result::Result<Option<Stored>, &'static str>;
+
+/// Credentials for the applied proxy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum State {
+	/// Loading or saving; requests wait.
+	Pending,
+	/// The credential store failed; requests fail until Save or Remove succeeds.
+	Failed,
+	Ready(Option<Credentials>),
+}
+
 #[derive(Default)]
 pub struct Authentication {
+	/// Normalized proxy URL whose credentials are loaded or loading.
 	endpoint: Option<String>,
-	route: Option<ApiProxy>,
+	/// `Some` once loaded for `endpoint`; `Some(None)` when none are saved.
+	loaded: Option<Option<Credentials>>,
 	pending: Option<(String, mpsc::Receiver<Result>)>,
 }
-fn endpoint(value: &str) -> std::result::Result<String, &'static str> {
-	ApiProxy::Url { url: value.into() }.validate()?;
-	url::Url::parse(value)
-		.map(|url| url.to_string())
-		.map_err(|_| "Invalid proxy URL")
+/// Saved entries from the old API Proxy plugin used a different URL spelling.
+fn matches(stored: &Stored, endpoint: &str) -> bool {
+	model::network_bypass::parse_proxy_url(&stored.endpoint)
+		.is_ok_and(|saved| saved.url == endpoint)
+}
+/// RFC 1929 carries each field in one length byte and needs a password.
+fn fits_socks(value: &Stored) -> bool {
+	!value.endpoint.starts_with("socks5")
+		|| value.username.len() <= 255 && (1..=255).contains(&value.password.len())
+}
+fn usable(stored: Stored) -> Credentials {
+	Credentials {
+		username: Arc::new(stored.username),
+		password: Arc::new(stored.password),
+	}
 }
 impl Authentication {
 	fn start(
@@ -23,8 +46,8 @@ impl Authentication {
 		runtime: &tokio::runtime::Runtime,
 		ctx: &eframe::egui::Context,
 		work: impl FnOnce() -> Result + Send + 'static,
-	) -> Option<ApiProxy> {
-		self.route = None;
+	) {
+		self.loaded = None;
 		let (send, receive) = mpsc::sync_channel(1);
 		self.pending = Some((endpoint, receive));
 		let ctx = ctx.clone();
@@ -32,124 +55,126 @@ impl Authentication {
 			let _ = send.send(work());
 			ctx.request_repaint();
 		});
-		None
 	}
+	/// Credentials for `endpoint`, the applied proxy URL.
 	pub fn tick(
 		&mut self,
-		config: extensions::ApiProxyConfig,
+		endpoint: Option<&str>,
 		form: &mut ui::proxy_auth::Form,
 		runtime: &tokio::runtime::Runtime,
 		ctx: &eframe::egui::Context,
 		demo: bool,
-	) -> Option<ApiProxy> {
+	) -> State {
 		if let Some((url, receive)) = &self.pending {
 			match receive.try_recv() {
 				Ok(result) => {
 					if self.endpoint.as_ref() == Some(url) {
 						match result {
 							Ok(credentials) => {
-								self.route = Some(match credentials {
-									Some(value) if value.endpoint == *url => {
-										ApiProxy::Authenticated {
-											url: url.clone(),
-											username: std::sync::Arc::new(value.username),
-											password: std::sync::Arc::new(value.password),
-										}
-									}
-									_ => ApiProxy::Url { url: url.clone() },
-								});
-								form.status = "Proxy credentials loaded. Future API requests use this setting.".into();
+								self.loaded = Some(
+									credentials.filter(|value| matches(value, url)).map(usable),
+								);
+								// `form.saved` reports whether this proxy has credentials.
+								form.status = None;
 							}
 							Err(error) => {
-								self.route = None;
-								form.status = error.into();
+								self.loaded = None;
+								form.status = Some(error);
 							}
 						}
 					}
 					self.pending = None;
 				}
 				Err(mpsc::TryRecvError::Disconnected) => {
-					self.route = None;
+					self.loaded = None;
 					self.pending = None;
-					form.status =
-						"Proxy credential operation ended; retry saving or removing credentials."
-							.into();
+					form.status = Some("network-auth-store-failed");
 				}
 				Err(mpsc::TryRecvError::Empty) => {}
 			}
 		}
-		let mut current = match config {
-			extensions::ApiProxyConfig::Direct => {
-				self.endpoint = None;
-				self.route = None;
-				Some(ApiProxy::Direct)
+		let Some(endpoint) = endpoint else {
+			if self.endpoint.is_some() {
+				form.clear_draft();
+				form.status = None;
 			}
-			extensions::ApiProxyConfig::Automatic => {
-				self.endpoint = None;
-				self.route = None;
-				Some(ApiProxy::Automatic)
-			}
-			extensions::ApiProxyConfig::Url { url } => {
-				let Ok(url) = endpoint(&url) else {
-					form.status = "Invalid proxy URL".into();
-					return None;
-				};
-				if self.endpoint.as_ref() != Some(&url) {
-					self.route = None;
-				}
-				if self.endpoint.as_ref() != Some(&url) && self.pending.is_none() {
-					self.endpoint = Some(url.clone());
-					self.route = None;
-					let _ = self.start(url, runtime, ctx, move || {
-                        if demo { return Ok(None); }
-                        match platform::proxy_credentials::load() {
-                            Ok(value) => Ok(value),
-                            Err(platform::CredentialError::NoStore) => Ok(None),
-                            Err(_) => Err("OS credential store unavailable. API routing is paused; retry saving or removing credentials."),
-                        }
-                    });
-				}
-				self.route.clone()
-			}
+			self.endpoint = None;
+			self.loaded = None;
+			form.busy = self.pending.is_some();
+			return State::Ready(None);
 		};
+		if self.endpoint.as_deref() != Some(endpoint) {
+			// A draft typed for another proxy must never be saved for this one.
+			if self.endpoint.is_some() {
+				form.clear_draft();
+				form.status = None;
+			}
+			self.loaded = None;
+			// A load for the previous endpoint finishes first; its answer is then discarded.
+			if self.pending.is_none() {
+				self.endpoint = Some(endpoint.to_owned());
+				self.start(endpoint.to_owned(), runtime, ctx, move || {
+					if demo {
+						return Ok(None);
+					}
+					match platform::proxy_credentials::load() {
+						Ok(value) => Ok(value),
+						Err(platform::CredentialError::NoStore) => Ok(None),
+						Err(_) => Err("network-auth-store-unavailable"),
+					}
+				});
+			}
+		}
 		if let Some(request) = form.request.take() {
 			if demo {
-				form.status = "Demo mode does not read or save proxy credentials.".into();
+				form.status = Some("network-auth-demo");
 			} else if self.pending.is_some() {
-				form.status = "Wait for the current credential operation.".into();
-			} else if let Ok(url) = endpoint(&request.endpoint) {
-				if self.endpoint.as_ref() != Some(&url) {
-					form.status = "Apply this URL in the plugin before saving credentials.".into();
-				} else {
-					let value = request.credentials.map(|(username, password)| Credentials {
-						endpoint: url.clone(),
-						username,
-						password,
-					});
-					if value
-						.as_ref()
-						.is_some_and(|value| value.validate().is_err())
-					{
-						form.status = "Use a username of 1-256 bytes without a colon, and a password up to 1024 bytes; control characters are unsupported.".into();
-					} else {
-						form.clear_draft();
-						current = self.start(url, runtime, ctx, move || {
-							let result = match &value {
-								Some(value) => platform::proxy_credentials::save(value),
-								None => platform::proxy_credentials::forget(),
-							};
-							result.map(|()| value).map_err(
-								|_| "OS credential store update failed; stored credentials retained, API routing paused. Retry Save or Remove.",
-							)
-						});
-					}
-				}
+				form.status = Some("network-auth-busy");
+			} else if request.endpoint != endpoint {
+				form.status = Some("network-auth-apply-first");
 			} else {
-				form.status = "Enter a valid HTTP/HTTPS proxy URL first.".into();
+				let value = request.credentials.map(|(username, password)| Stored {
+					endpoint: endpoint.to_owned(),
+					username,
+					password,
+				});
+				if value
+					.as_ref()
+					.is_some_and(|value| value.validate().is_err() || !fits_socks(value))
+				{
+					form.status = Some("network-auth-invalid");
+				} else {
+					form.clear_draft();
+					let owner = endpoint.to_owned();
+					self.start(endpoint.to_owned(), runtime, ctx, move || {
+						let result = match &value {
+							Some(value) => platform::proxy_credentials::save(value),
+							// One entry is shared by every proxy: delete it only once it is known
+							// to be this proxy's or unreadable by any, so another proxy's
+							// credentials survive a failed read.
+							None => match platform::proxy_credentials::load() {
+								Ok(Some(saved)) if !matches(&saved, &owner) => Ok(()),
+								Ok(None) | Err(platform::CredentialError::NoStore) => Ok(()),
+								Ok(Some(_)) | Err(platform::CredentialError::Invalid) => {
+									platform::proxy_credentials::forget()
+								}
+								Err(error) => Err(error),
+							},
+						};
+						result
+							.map(|()| value)
+							.map_err(|_| "network-auth-store-failed")
+					});
+				}
 			}
 		}
 		form.busy = self.pending.is_some();
-		current
+		form.saved = self.loaded.as_ref().is_some_and(Option::is_some);
+		match (&self.pending, &self.loaded) {
+			(Some(_), _) => State::Pending,
+			(None, Some(loaded)) => State::Ready(loaded.clone()),
+			(None, None) => State::Failed,
+		}
 	}
 }
 
@@ -161,41 +186,39 @@ mod tests {
 		let runtime = tokio::runtime::Runtime::new().unwrap();
 		let ctx = eframe::egui::Context::default();
 		let mut form = ui::proxy_auth::Form::default();
-		let url = "http://proxy.invalid/".to_owned();
+		let url = "http://proxy.invalid:80".to_owned();
 		let mut auth = Authentication {
 			endpoint: Some(url.clone()),
-			route: Some(ApiProxy::Authenticated {
-				url: url.clone(),
-				username: std::sync::Arc::new(zeroize::Zeroizing::new("owner".into())),
-				password: std::sync::Arc::new(zeroize::Zeroizing::new("synthetic".into())),
-			}),
+			loaded: Some(Some(Credentials {
+				username: Arc::new(zeroize::Zeroizing::new("owner".into())),
+				password: Arc::new(zeroize::Zeroizing::new("synthetic".into())),
+			})),
 			pending: None,
 		};
 		let (release, hold) = mpsc::sync_channel(1);
-		assert!(
-			auth.start(url.clone(), &runtime, &ctx, move || {
-				hold.recv_timeout(std::time::Duration::from_secs(2))
-					.unwrap_or(Err("Timed out"))
-			})
-			.is_none()
+		auth.start(url.clone(), &runtime, &ctx, move || {
+			hold.recv_timeout(std::time::Duration::from_secs(2))
+				.unwrap_or(Err("Timed out"))
+		});
+		assert_eq!(
+			auth.tick(Some(&url), &mut form, &runtime, &ctx, false),
+			State::Pending
 		);
-		let config = extensions::ApiProxyConfig::Url { url };
-		assert!(
-			auth.tick(config.clone(), &mut form, &runtime, &ctx, false)
-				.is_none()
-		);
-		release.send(Err("Synthetic deletion failed")).unwrap();
+		release.send(Err("network-auth-store-failed")).unwrap();
 		let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
 		while auth.pending.is_some() {
-			assert!(
-				auth.tick(config.clone(), &mut form, &runtime, &ctx, false)
-					.is_none()
+			assert_ne!(
+				auth.tick(Some(&url), &mut form, &runtime, &ctx, false),
+				State::Ready(None)
 			);
 			assert!(std::time::Instant::now() < deadline);
 			std::thread::yield_now();
 		}
-		assert!(auth.route.is_none());
-		assert_eq!(form.status, "Synthetic deletion failed");
+		assert_eq!(
+			auth.tick(Some(&url), &mut form, &runtime, &ctx, false),
+			State::Failed
+		);
+		assert_eq!(form.status, Some("network-auth-store-failed"));
 	}
 
 	#[test]
@@ -204,50 +227,36 @@ mod tests {
 		let ctx = eframe::egui::Context::default();
 		let mut form = ui::proxy_auth::Form::default();
 		let (send, receive) = mpsc::sync_channel(1);
-		let old = "http://old.invalid/".to_owned();
+		let old = "http://old.invalid:80".to_owned();
 		let mut auth = Authentication {
 			endpoint: Some(old.clone()),
-			route: Some(ApiProxy::Url { url: old.clone() }),
+			loaded: Some(None),
 			pending: Some((old, receive)),
 		};
-		assert!(
+		assert_eq!(
 			auth.tick(
-				extensions::ApiProxyConfig::Url {
-					url: "http://new.invalid/".into()
-				},
-				&mut form,
-				&runtime,
-				&ctx,
-				true
-			)
-			.is_none()
-		);
-		assert!(matches!(
-			auth.tick(
-				extensions::ApiProxyConfig::Direct,
+				Some("http://new.invalid:80"),
 				&mut form,
 				&runtime,
 				&ctx,
 				true
 			),
-			Some(ApiProxy::Direct)
-		));
-		send.send(Ok(Some(Credentials {
+			State::Pending
+		);
+		assert_eq!(
+			auth.tick(None, &mut form, &runtime, &ctx, true),
+			State::Ready(None)
+		);
+		send.send(Ok(Some(Stored {
 			endpoint: "http://old.invalid/".into(),
 			username: zeroize::Zeroizing::new("owner".into()),
 			password: zeroize::Zeroizing::new("synthetic".into()),
 		})))
 		.unwrap();
-		assert!(matches!(
-			auth.tick(
-				extensions::ApiProxyConfig::Direct,
-				&mut form,
-				&runtime,
-				&ctx,
-				true
-			),
-			Some(ApiProxy::Direct)
-		));
-		assert!(auth.route.is_none() && auth.pending.is_none());
+		assert_eq!(
+			auth.tick(None, &mut form, &runtime, &ctx, true),
+			State::Ready(None)
+		);
+		assert!(auth.loaded.is_none() && auth.pending.is_none());
 	}
 }

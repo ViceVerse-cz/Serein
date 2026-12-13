@@ -73,6 +73,9 @@ impl ScrollTarget {
 pub struct AccessKitPassState {
     pub nodes: IdMap<accesskit::Node>,
     pub parent_map: IdMap<Id>,
+
+    /// Reported as focused when no widget has keyboard focus.
+    pub focus_fallback: Option<Id>,
 }
 
 #[cfg(debug_assertions)]

@@ -3,7 +3,9 @@
 pub const GIF_PAGE_SIZE: usize = 50;
 pub const GIF_CATEGORIES: usize = 32;
 pub const MAX_GIF_BYTES: usize = 96 * 1024;
-pub const MAX_GIF_FAVORITES: usize = 100;
+/// Matches the protocol's favorite-map entry cap so a plain refresh keeps every bounded
+/// favorite, including older ones; per-item bytes stay bounded by `Gif::valid`.
+pub const MAX_GIF_FAVORITES: usize = 2048;
 const MAX_URL: usize = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -692,37 +692,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 		&serde_json::to_vec(&protector)?,
 		&expected,
 	);
-	// Editor plugins have no fixed activation output; their rebuilt panel must still validate.
-	for (name, manifest, wasm_file) in [
-		(
-			"custom-rpc",
-			include_str!("../../../extensions/plugins/custom-rpc/manifest.json"),
-			"custom_rpc.wasm",
-		),
-		(
-			"api-proxy",
-			include_str!("../../../extensions/plugins/api-proxy/manifest.json"),
-			"api_proxy.wasm",
-		),
-	] {
-		let package = rebuilt(manifest, &catalog_wasm_dir.join(wasm_file))?;
-		package.validate()?;
-		let output = invoke(
-			&package,
-			&Invocation {
-				action: "open".into(),
-				..Default::default()
-			},
-		)?;
-		assert!(
-			!output.panel.is_empty(),
-			"{name}/rebuilt: editor panel is empty"
-		);
-		println!(
-			"{name}/rebuilt: {} Wasm bytes; editor panel validated",
-			package.wasm.len()
-		);
-	}
+	// The editor plugin has no fixed activation output; its rebuilt panel must still validate.
+	let package = rebuilt(
+		include_str!("../../../extensions/plugins/custom-rpc/manifest.json"),
+		&catalog_wasm_dir.join("custom_rpc.wasm"),
+	)?;
+	package.validate()?;
+	let output = invoke(
+		&package,
+		&Invocation {
+			action: "open".into(),
+			..Default::default()
+		},
+	)?;
+	assert!(
+		!output.panel.is_empty(),
+		"custom-rpc/rebuilt: editor panel is empty"
+	);
+	println!(
+		"custom-rpc/rebuilt: {} Wasm bytes; editor panel validated",
+		package.wasm.len()
+	);
 	check_message_counter(
 		"message-counter/committed",
 		&parse_package(include_bytes!(

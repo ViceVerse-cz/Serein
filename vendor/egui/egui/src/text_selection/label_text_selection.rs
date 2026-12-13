@@ -534,6 +534,16 @@ impl ViewportLabelSelectionState {
             None => self.clear_retained(),
         }
 
+        // Text services read the focused element's selection: with no focused widget, report
+        // the label holding the end the pointer last moved.
+        if let Some(selection) = self.selection
+            && self.has_reached_primary
+            && !selection.primary.same_place(&selection.secondary)
+        {
+            ui.ctx()
+                .set_accesskit_focus_fallback(selection.primary.widget_id);
+        }
+
         let mut text_to_copy = core::mem::take(&mut self.text_to_copy);
         if ordered.is_some() && !reached_both && (self.report_selection || got_copy_event(ui.ctx()))
         {

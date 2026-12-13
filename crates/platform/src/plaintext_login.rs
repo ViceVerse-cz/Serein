@@ -305,7 +305,8 @@ mod tests {
 			std::fs::metadata(directory.join(crate::ACCOUNT))
 				.unwrap()
 				.permissions()
-				.mode() & 0o077,
+				.mode()
+				& 0o077,
 			0
 		);
 		let outside = root.path().join("outside");

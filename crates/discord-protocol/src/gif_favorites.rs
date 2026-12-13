@@ -393,24 +393,18 @@ mod tests {
 		decode_response(&response(fields[0].message().unwrap(), 8)).unwrap()
 	}
 	#[test]
-	fn favorites_projection_keeps_newest_entries_after_plain_refresh() {
-		let current = catalog(MAX_GIF_FAVORITES + 2);
+	fn favorites_beyond_the_old_hundred_cap_survive_a_plain_refresh() {
+		// Regression: a 100-item projection cut off older favorites at scroll end.
+		let current = catalog(150);
 		let favorites = current.favorites().unwrap();
-		assert_eq!(favorites.len(), MAX_GIF_FAVORITES);
-		assert_eq!(favorites[0].url, gif(101).url);
-		assert!(!favorites.iter().any(|entry| entry.url == gif(0).url));
-		let added = gif(1000);
-		let saved = patched(&current, &added, true);
-		assert_eq!(saved.favorites().unwrap()[0].url, added.url);
-		assert_eq!(
-			saved.favorites_for(Some(&gif(3).url)).unwrap()[0].url,
-			gif(3).url
-		);
+		assert_eq!(favorites.len(), 150);
+		assert!(favorites.iter().any(|entry| entry.url == gif(0).url));
+		assert!(favorites.iter().any(|entry| entry.url == gif(149).url));
 	}
 	#[test]
 	fn favorites_preserve_unseen_unknown_and_video_records_during_single_url_changes() {
 		let current = catalog(102);
-		assert_eq!(current.favorites().unwrap().len(), 100);
+		assert_eq!(current.favorites().unwrap().len(), 102);
 		let added = gif(1000);
 		let saved = patched(&current, &added, true);
 		assert!(current.unchanged_except(&saved, &added.url).unwrap());

@@ -25,7 +25,9 @@ pub struct Posts {
 	summary_request: u64,
 	summary_pending: Option<u64>,
 	// At most 200 starter previews, bounded like the summaries they sit beside.
-	previews: std::collections::BTreeMap<Id, model::forum::Starter>,
+	pub(crate) previews: std::collections::BTreeMap<Id, model::forum::Starter>,
+	/// The one in-flight toggle of a post card's reaction: post, request and the list before it.
+	pub(crate) reaction_write: Option<(Id, u64, Vec<model::Reaction>)>,
 	// At most 200 posts whose pin the gateway reported while a page was loading. That pin is
 	// newer than the page, so the page must not overwrite it.
 	pub(crate) pin_updates: std::collections::BTreeSet<Id>,
@@ -47,6 +49,7 @@ impl Posts {
 		self.summaries.clear();
 		self.summary_pending = None;
 		self.previews.clear();
+		self.reaction_write = None;
 	}
 
 	/// Remember what a post card shows of its starter; fixtures seed theirs the same way.
@@ -710,6 +713,7 @@ mod tests {
 	fn channel(id: u64, parent: Option<Id>, kind: u8) -> Channel {
 		Channel {
 			user_limit: None,
+			bitrate: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: Some(Id(1)),
@@ -808,6 +812,119 @@ mod tests {
 		state.selected = Some(Id(10));
 		assert!(state.prepare_forum_visit_read().is_none());
 		assert!(!state.post_unread(state.channel(Id(21)).unwrap()));
+	}
+
+	#[test]
+	fn card_reaction_toggles_at_once_and_restores_when_discord_rejects_it() {
+		use crate::reactions::{Command as ReactionCommand, Event as ReactionEvent};
+		let mut state = state();
+		state.selected = Some(Id(20));
+		let emoji = model::ReactionEmoji {
+			id: None,
+			name: Some("👍".into()),
+		};
+		state.posts.remember_preview(
+			Id(21),
+			model::forum::Starter {
+				image: None,
+				reactions: vec![model::Reaction {
+					emoji: emoji.clone(),
+					count: 2,
+					me: false,
+					me_burst: false,
+				}],
+			},
+		);
+		let shown = |state: &State| {
+			let reaction = state.post_reaction(state.channel(Id(21)).unwrap()).unwrap();
+			(reaction.count, reaction.me)
+		};
+		let delta = |user, add| {
+			Event::Reactions(ReactionEvent::Delta {
+				channel: Id(21),
+				message: Id(21),
+				user: Id(user),
+				emoji: emoji.clone(),
+				add,
+				burst: false,
+			})
+		};
+		let apply = |state: &mut State, event| {
+			state.apply(Envelope {
+				generation: state.generation,
+				event,
+			})
+		};
+		let Some(Command::Reactions(ReactionCommand::Set {
+			channel: Id(21),
+			message: Id(21),
+			add: true,
+			request,
+			..
+		})) = state.toggle_post_reaction(Id(21))
+		else {
+			panic!("the starter message of the post is reacted to");
+		};
+		assert_eq!(shown(&state), (3, true));
+		assert!(
+			!state.can_toggle_post_reaction(state.channel(Id(21)).unwrap()),
+			"one write at a time"
+		);
+		// Our own echo is not counted twice; someone else's reaction still is.
+		apply(&mut state, delta(2, true));
+		apply(&mut state, delta(9, true));
+		assert_eq!(shown(&state), (4, true));
+		apply(
+			&mut state,
+			Event::Reactions(ReactionEvent::Written {
+				channel: Id(21),
+				message: Id(21),
+				request,
+				result: Err(crate::auth::Failure::Forbidden),
+			}),
+		);
+		assert_eq!(
+			shown(&state),
+			(4, true),
+			"the echo proved the add landed, so rejection restores that"
+		);
+		let mut state = self::state();
+		state.posts.remember_preview(
+			Id(21),
+			model::forum::Starter {
+				image: None,
+				reactions: vec![model::Reaction {
+					emoji: emoji.clone(),
+					count: 1,
+					me: true,
+					me_burst: false,
+				}],
+			},
+		);
+		let Some(Command::Reactions(ReactionCommand::Set {
+			add: false,
+			request,
+			..
+		})) = state.toggle_post_reaction(Id(21))
+		else {
+			panic!("an own reaction is removed");
+		};
+		assert!(
+			state
+				.post_reaction(state.channel(Id(21)).unwrap())
+				.is_none()
+		);
+		apply(
+			&mut state,
+			Event::Reactions(ReactionEvent::Written {
+				channel: Id(21),
+				message: Id(21),
+				request,
+				result: Err(crate::auth::Failure::Network),
+			}),
+		);
+		assert_eq!(shown(&state), (1, true), "a rejected removal comes back");
+		assert!(state.can_toggle_post_reaction(state.channel(Id(21)).unwrap()));
 	}
 
 	#[test]

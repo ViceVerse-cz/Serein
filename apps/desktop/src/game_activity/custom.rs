@@ -66,6 +66,7 @@ pub(super) async fn run<A: Applications>(
 						size: [p.current, p.max],
 					}),
 				},
+				status_display_type: None,
 			};
 			activity
 				.validate()

@@ -184,7 +184,8 @@ impl H264Decoder {
 					&mut bytes,
 					Some(&mut written),
 				)
-				.is_ok() && written as usize == bytes.len()
+				.is_ok()
+				&& written as usize == bytes.len()
 			{
 				// MFVideoArea contains only integer fields; the byte copy may be unaligned.
 				let area = std::ptr::read_unaligned(bytes.as_ptr().cast::<MFVideoArea>());
