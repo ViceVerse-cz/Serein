@@ -33,8 +33,10 @@ pub struct Updates {
 	pub banner_dismissed: Option<bool>,
 	/// Recent releases on the selected channel, newest first.
 	pub log: Vec<LogEntry>,
-	/// Version whose notes are expanded in the log; None expands the newest entry.
-	pub log_expanded: Option<String>,
+	/// Expanded-entry choice for the log: outer None = no choice yet (the
+	/// newest entry expands), Some(None) = all collapsed by the visitor,
+	/// Some(Some(version)) = that version is expanded.
+	pub log_expanded: Option<Option<String>>,
 }
 impl Default for Updates {
 	fn default() -> Self {
@@ -690,6 +692,21 @@ fn log_level_label(level: diagnostics::Level) -> String {
 	})
 }
 
+/// Resolves the expanded log entry from the stored choice: no choice yet
+/// expands the newest entry, an explicit collapse expands nothing, and a
+/// stale choice falls back to the newest entry.
+fn expanded_log_entry<'a>(log: &'a [LogEntry], choice: &Option<Option<String>>) -> Option<&'a str> {
+	match choice {
+		Some(Some(version)) => log
+			.iter()
+			.find(|entry| &entry.version == version)
+			.or_else(|| log.first())
+			.map(|entry| entry.version.as_str()),
+		Some(None) => None,
+		None => log.first().map(|entry| entry.version.as_str()),
+	}
+}
+
 impl MessagingUi {
 	/// Recent releases on the channel with their notes. Entries form an
 	/// accordion: the newest (or the visitor's last choice) is expanded and
@@ -699,17 +716,8 @@ impl MessagingUi {
 			self.updates.log_expanded = None;
 			return;
 		}
-		let expanded = self
-			.updates
-			.log_expanded
-			.clone()
-			.filter(|version| {
-				self.updates
-					.log
-					.iter()
-					.any(|entry| &entry.version == version)
-			})
-			.unwrap_or_else(|| self.updates.log[0].version.clone());
+		let expanded =
+			expanded_log_entry(&self.updates.log, &self.updates.log_expanded).map(str::to_owned);
 		self.updates.log_expanded = Some(expanded.clone());
 		let mut requested: Option<Option<String>> = None;
 		let colors = design::palette(ui);
@@ -718,7 +726,7 @@ impl MessagingUi {
 				if index > 0 {
 					design::card_divider(ui);
 				}
-				let open = entry.version == expanded;
+				let open = expanded.as_deref() == Some(entry.version.as_str());
 				let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
 					ui.ctx(),
 					ui.make_persistent_id(("update-log", &entry.version)),
@@ -769,14 +777,14 @@ impl MessagingUi {
 			}
 		});
 		if let Some(requested) = requested {
-			self.updates.log_expanded = requested;
+			self.updates.log_expanded = Some(requested);
 		}
 	}
 }
 
 #[cfg(test)]
 mod tests {
-	use crate::{MessagingUi, State};
+	use crate::{MessagingUi, State, updates::LogEntry};
 
 	/// Rectangles of the banner's text and icon shapes, in paint order.
 	fn scan(
@@ -892,6 +900,75 @@ mod tests {
 		assert!(
 			text.iter()
 				.any(|(label, rect)| label == "Restart to update" && rect.top() > 100.0)
+		);
+	}
+
+	#[test]
+	fn expanding_a_log_entry_collapses_the_others_and_can_close_all() {
+		let ctx = egui::Context::default();
+		crate::fonts::install(&ctx);
+		crate::design::apply(&ctx);
+		let mut state = test_support::demo_state();
+		let mut view = MessagingUi {
+			hide_title_bar: true,
+			..Default::default()
+		};
+		view.updates.log = ["3.0.0", "2.0.0", "1.0.0"]
+			.into_iter()
+			.map(|version| LogEntry {
+				version: version.into(),
+				sections: vec![("Features".into(), vec![format!("notes for {version}")])],
+				..Default::default()
+			})
+			.collect();
+		view.open_update_settings();
+		let (text, _) = scan(&ctx, &mut view, &mut state);
+		assert!(
+			text.iter().any(|(label, _)| label == "notes for 3.0.0"),
+			"newest entry starts expanded"
+		);
+		assert!(!text.iter().any(|(label, _)| label == "notes for 2.0.0"));
+		let second = text
+			.iter()
+			.find(|(label, _)| label == "Serein 2.0.0")
+			.map(|(_, rect)| rect.center())
+			.expect("second entry title");
+		let click = |ctx: &egui::Context, view: &mut MessagingUi, state: &mut State, pos| {
+			for pressed in [true, false] {
+				let output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(1200.0, 760.0),
+						)),
+						focused: true,
+						events: vec![
+							egui::Event::PointerMoved(pos),
+							egui::Event::PointerButton {
+								pos,
+								button: egui::PointerButton::Primary,
+								pressed,
+								modifiers: egui::Modifiers::NONE,
+							},
+						],
+						..Default::default()
+					},
+					|ui| {
+						view.show(ui, state);
+					},
+				);
+				output.drop_without_applying_deltas();
+			}
+		};
+		click(&ctx, &mut view, &mut state, second);
+		assert_eq!(view.updates.log_expanded, Some(Some("2.0.0".into())));
+		click(&ctx, &mut view, &mut state, second);
+		assert_eq!(view.updates.log_expanded, Some(None));
+		scan(&ctx, &mut view, &mut state);
+		assert_eq!(
+			view.updates.log_expanded,
+			Some(None),
+			"a closed accordion stays closed on later frames"
 		);
 	}
 }

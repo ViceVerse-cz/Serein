@@ -67,6 +67,7 @@ struct Staged {
 }
 enum Outcome {
 	Checked(Option<Package>, Vec<ui::updates::LogEntry>),
+	Cached(Option<Box<UpdateCache>>),
 	Downloaded(Staged),
 	Prepared(install::Prepared),
 	Cleaned,
@@ -81,9 +82,9 @@ pub struct Updater {
 	demo: bool,
 	channel: Option<bool>,
 	next_check: Instant,
-	/// Unix seconds when a check was last started; persisted through the
-	/// cache on success so the hourly cadence survives restarts.
-	last_checked_at: Option<u64>,
+	/// Unix seconds when a check was last attempted, including failed ones;
+	/// persisted in the cache so the one-minute manual gap survives restarts.
+	last_attempted_at: Option<u64>,
 	cache_path: Option<PathBuf>,
 	restored: bool,
 	job: Option<Job>,
@@ -105,7 +106,7 @@ impl Updater {
 			demo,
 			channel: None,
 			next_check: Instant::now(),
-			last_checked_at: None,
+			last_attempted_at: None,
 			cache_path,
 			restored: false,
 			job: None,
@@ -195,30 +196,20 @@ impl Updater {
 			self.cancel_restart();
 			self.discard_stage();
 			self.next_check = Instant::now();
-			self.last_checked_at = None;
+			self.last_attempted_at = None;
 			self.status = "Updates have not been checked on this channel yet.".into();
 			view.log.clear();
 			if !self.restored {
 				self.restored = true;
-				if let Some(cache) = self.cache_path.as_deref().and_then(load_cache)
-					&& cache.nightly == view.nightly
-				{
-					self.package = cache.package;
-					self.auto_download = self.package.is_some();
-					self.last_checked_at = Some(cache.checked_at);
-					self.next_check = instant_at(cache.checked_at) + CHECK_INTERVAL;
-					self.status = package_status(&self.package);
-					self.log = Some(
-						cache
-							.log
-							.into_iter()
-							.map(|entry| ui::updates::LogEntry {
-								version: entry.version,
-								date: entry.date,
-								sections: entry.sections,
-							})
-							.collect(),
-					);
+				if let Some(path) = self.cache_path.clone() {
+					self.start(runtime, ctx, 0, move |_, _| async move {
+						let loaded = tokio::task::spawn_blocking(move || load_cache(&path))
+							.await
+							.ok()
+							.flatten()
+							.map(Box::new);
+						Ok(Outcome::Cached(loaded))
+					});
 				}
 			}
 		}
@@ -244,6 +235,11 @@ impl Updater {
 								self.status = package_status(&package);
 								self.package = package;
 								self.auto_download = true;
+							}
+							Ok(Outcome::Cached(loaded)) => {
+								if let Some(cache) = loaded {
+									self.apply_cache(*cache);
+								}
 							}
 							Ok(Outcome::Downloaded(stage)) => {
 								self.staged = Some(stage);
@@ -328,12 +324,12 @@ impl Updater {
 			} else if self.staged.is_none() && (check || Instant::now() >= self.next_check) {
 				if check
 					&& self
-						.last_checked_at
+						.last_attempted_at
 						.is_some_and(|last| unix_now().saturating_sub(last) < 60)
 				{
 					self.status = "Please wait one minute between update checks.".into();
 				} else {
-					self.last_checked_at = Some(unix_now());
+					self.last_attempted_at = Some(unix_now());
 					self.next_check = Instant::now() + CHECK_INTERVAL;
 					let nightly = view.nightly;
 					let cache_path = self.cache_path.clone();
@@ -406,6 +402,47 @@ impl Updater {
 		}
 	}
 
+	/// Replay a persisted successful check, unless the channel changed while
+	/// it loaded. An offer that is no longer newer than this build (for
+	/// example it was just installed) is dropped and rechecked immediately
+	/// instead of honoring the stored hour, so the log is rebuilt for the
+	/// running build. A still-valid offer honors the hour from the stored
+	/// check time, not from this launch.
+	fn apply_cache(&mut self, cache: UpdateCache) {
+		if self.channel != Some(cache.nightly) {
+			return;
+		}
+		let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).ok();
+		let newer = |version: &str| {
+			current.as_ref().is_some_and(|current| {
+				semver::Version::parse(version).is_ok_and(|parsed| &parsed > current)
+			})
+		};
+		let stale_offer = cache
+			.package
+			.as_ref()
+			.is_some_and(|package| !newer(&package.version));
+		self.package = cache.package.filter(|package| newer(&package.version));
+		self.auto_download = self.package.is_some();
+		self.last_attempted_at = Some(cache.attempted_at.max(cache.checked_at));
+		self.next_check = if stale_offer {
+			Instant::now()
+		} else {
+			instant_at(cache.checked_at.saturating_add(CHECK_INTERVAL.as_secs()))
+		};
+		self.status = package_status(&self.package);
+		self.log = Some(
+			cache
+				.log
+				.into_iter()
+				.map(|entry| ui::updates::LogEntry {
+					version: entry.version,
+					date: entry.date,
+					sections: entry.sections,
+				})
+				.collect(),
+		);
+	}
 	pub fn cancel_restart(&mut self) {
 		self.armed = false;
 		self.close_requested = false;
@@ -466,6 +503,8 @@ struct CachedLogEntry {
 #[derive(Serialize, Deserialize)]
 struct UpdateCache {
 	checked_at: u64,
+	#[serde(default)]
+	attempted_at: u64,
 	nightly: bool,
 	package: Option<Package>,
 	log: Vec<CachedLogEntry>,
@@ -498,7 +537,11 @@ fn cached_package_is_valid(package: &Package) -> bool {
 		return false;
 	}
 	let Some(archive) = &package.archive else {
-		return package.checksums.is_none() && package.zsync.is_none();
+		// An archive-free offer only exists where this installation has no
+		// in-app installer; anywhere else a fresh response always carries one.
+		return asset_name(&tag).is_none()
+			&& package.checksums.is_none()
+			&& package.zsync.is_none();
 	};
 	if asset_name(&tag).as_ref() != Some(&archive.name) || !cached_asset_is_valid(archive, &tag) {
 		return false;
@@ -539,9 +582,31 @@ fn cached_log_is_valid(log: &[CachedLogEntry]) -> bool {
 					.sum::<usize>()
 					<= LOG_ITEMS
 				&& entry.sections.iter().all(|(heading, items)| {
-					heading.len() <= 1024 && items.iter().all(|item| item.len() <= 4096)
+					heading.len() <= LOG_NOTES && items.iter().all(|item| item.len() <= LOG_NOTES)
 				})
 		})
+}
+/// The cache to persist at a check attempt: the previous successful payload
+/// carried over unchanged with a fresh attempt time, or a blank payload
+/// when there is no usable cache for this channel.
+fn cache_with_attempt(
+	existing: Option<UpdateCache>,
+	nightly: bool,
+	attempted_at: u64,
+) -> UpdateCache {
+	match existing {
+		Some(mut cache) if cache.nightly == nightly => {
+			cache.attempted_at = attempted_at;
+			cache
+		}
+		_ => UpdateCache {
+			checked_at: 0,
+			attempted_at,
+			nightly,
+			package: None,
+			log: Vec::new(),
+		},
+	}
 }
 fn load_cache(path: &Path) -> Option<UpdateCache> {
 	let metadata = std::fs::metadata(path).ok()?;
@@ -550,6 +615,7 @@ fn load_cache(path: &Path) -> Option<UpdateCache> {
 	}
 	let cache: UpdateCache = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
 	(cache.checked_at <= unix_now().saturating_add(CHECK_INTERVAL.as_secs())
+		&& cache.attempted_at <= unix_now().saturating_add(CHECK_INTERVAL.as_secs())
 		&& cache.package.as_ref().is_none_or(cached_package_is_valid)
 		&& cached_log_is_valid(&cache.log))
 	.then_some(cache)
@@ -883,17 +949,22 @@ fn select_release(
 		zsync,
 	}))
 }
-/// Collect newest-first nightly releases in `LOG_RELEASES`-sized pages until a
-/// nightly candidate appears, so update discovery is not bounded by the page
-/// size (or the changelog cap built on it). Every response keeps the
-/// `MAX_METADATA` bound, and scanning stops after `DISCOVERY_RELEASES`
+/// Collect newest-first releases in `LOG_RELEASES`-sized pages until `want`
+/// on-channel candidates were scanned, so update discovery is not bounded by
+/// the page size (or the changelog cap built on it). Every response keeps
+/// the `MAX_METADATA` bound, and scanning stops after `DISCOVERY_RELEASES`
 /// releases: the window the single-page request used to cover.
-async fn collect_nightly<F, Fut>(mut fetch: F) -> Result<Vec<Release>, String>
+async fn collect_pages<F, Fut>(
+	mut fetch: F,
+	nightly: bool,
+	want: usize,
+) -> Result<Vec<Release>, String>
 where
 	F: FnMut(String) -> Fut,
 	Fut: std::future::Future<Output = Result<Vec<u8>, String>>,
 {
 	let mut releases = Vec::new();
+	let mut candidates = 0usize;
 	let mut page = 1usize;
 	loop {
 		// Keep `per_page` constant: GitHub defines pages by the requested size,
@@ -902,13 +973,16 @@ where
 		let mut parsed: Vec<Release> = serde_json::from_slice(&fetch(endpoint).await?)
 			.map_err(|_| "GitHub returned invalid release metadata.".to_owned())?;
 		parsed.truncate(DISCOVERY_RELEASES - releases.len());
-		let found = parsed.iter().any(|release| {
-			release_version(&release.tag_name)
-				.is_some_and(|version| on_channel(release, &version, true))
-		});
+		candidates += parsed
+			.iter()
+			.filter(|release| {
+				release_version(&release.tag_name)
+					.is_some_and(|version| on_channel(release, &version, nightly))
+			})
+			.count();
 		let short = parsed.len() < LOG_RELEASES;
 		releases.extend(parsed);
-		if found || short || releases.len() >= DISCOVERY_RELEASES {
+		if candidates >= want || short || releases.len() >= DISCOVERY_RELEASES {
 			return Ok(releases);
 		}
 		page += 1;
@@ -920,33 +994,58 @@ async fn check_release(
 	cache_path: Option<PathBuf>,
 ) -> Result<(Option<Package>, Vec<ui::updates::LogEntry>), String> {
 	let client = client()?;
-	let releases = if nightly {
-		let client = &client;
-		let flag = &cancel;
-		collect_nightly(|endpoint| async move {
-			bounded_body(client, &endpoint, MAX_METADATA, flag).await
-		})
-		.await?
-	} else {
-		let body = bounded_body(
-			&client,
-			&format!("{RELEASES}/latest"),
-			MAX_METADATA,
-			&cancel,
-		)
-		.await?;
-		vec![
-			serde_json::from_slice::<Release>(&body)
-				.map_err(|_| "GitHub returned invalid release metadata.".to_owned())?,
-		]
-	};
 	let current = semver::Version::parse(env!("CARGO_PKG_VERSION"))
 		.map_err(|_| "This build has an invalid version.".to_owned())?;
+	if let Some(path) = &cache_path {
+		// Record the attempt before fetching, so the one-minute manual gap
+		// survives a restart even when this request fails. The previous
+		// successful payload is carried over unchanged.
+		let cache = cache_with_attempt(load_cache(path), nightly, unix_now());
+		let path = path.clone();
+		tokio::task::spawn_blocking(move || write_cache(&path, &cache))
+			.await
+			.ok();
+	}
+	let client_ref = &client;
+	let flag = &cancel;
+	let mut fetch = |endpoint: String| async move {
+		bounded_body(client_ref, &endpoint, MAX_METADATA, flag).await
+	};
+	let releases = if nightly {
+		collect_pages(&mut fetch, true, 1).await?
+	} else {
+		let body = fetch(format!("{RELEASES}/latest")).await?;
+		let latest: Release = serde_json::from_slice(&body)
+			.map_err(|_| "GitHub returned invalid release metadata.".to_owned())?;
+		let up_to_date =
+			release_version(&latest.tag_name).is_some_and(|version| version <= current);
+		if up_to_date {
+			// Gather surrounding stable history for the log fallback. The
+			// /latest selection already succeeded, so a history failure only
+			// shortens the log.
+			match collect_pages(&mut fetch, false, SHOWN_RELEASES).await {
+				Ok(mut history) if !history.is_empty() => {
+					if !history
+						.iter()
+						.any(|release| release.tag_name == latest.tag_name)
+					{
+						history.push(latest);
+					}
+					history
+				}
+				_ => vec![latest],
+			}
+		} else {
+			vec![latest]
+		}
+	};
 	let log = release_log(&releases, nightly, &current);
 	let package = select_release(releases, nightly, &current)?;
 	if let Some(path) = cache_path {
+		let now = unix_now();
 		let cache = UpdateCache {
-			checked_at: unix_now(),
+			checked_at: now,
+			attempted_at: now,
 			nightly,
 			package: package.clone(),
 			log: log
@@ -1227,18 +1326,22 @@ mod tests {
 		nightly_at: Option<usize>,
 	) -> (Vec<Release>, Vec<(usize, usize)>) {
 		let requests = Mutex::new(Vec::new());
-		let releases = collect_nightly(|endpoint| {
-			let requests = &requests;
-			async move {
-				let url = url::Url::parse(&endpoint).unwrap();
-				let params: std::collections::HashMap<_, _> =
-					url.query_pairs().into_owned().collect();
-				let per_page: usize = params["per_page"].parse().unwrap();
-				let page: usize = params["page"].parse().unwrap();
-				requests.lock().unwrap().push((per_page, page));
-				Ok(page_json(total, nightly_at, per_page, page))
-			}
-		})
+		let releases = collect_pages(
+			|endpoint| {
+				let requests = &requests;
+				async move {
+					let url = url::Url::parse(&endpoint).unwrap();
+					let params: std::collections::HashMap<_, _> =
+						url.query_pairs().into_owned().collect();
+					let per_page: usize = params["per_page"].parse().unwrap();
+					let page: usize = params["page"].parse().unwrap();
+					requests.lock().unwrap().push((per_page, page));
+					Ok(page_json(total, nightly_at, per_page, page))
+				}
+			},
+			true,
+			1,
+		)
 		.await
 		.unwrap();
 		let requests = requests.into_inner().unwrap();
@@ -1335,6 +1438,7 @@ mod tests {
 		let _ = std::fs::remove_file(&path);
 		let cache = UpdateCache {
 			checked_at: unix_now(),
+			attempted_at: unix_now(),
 			nightly: true,
 			package: None,
 			log: vec![CachedLogEntry {
@@ -1349,8 +1453,25 @@ mod tests {
 		assert_eq!(loaded.log.len(), 1);
 		assert_eq!(loaded.log[0].version, cache.log[0].version);
 
+		let long = UpdateCache {
+			checked_at: unix_now(),
+			attempted_at: unix_now(),
+			nightly: true,
+			package: None,
+			log: vec![CachedLogEntry {
+				version: "1.0.0-nightly.5.1".into(),
+				date: "2026-12-10".into(),
+				sections: vec![("Features".into(), vec!["x".repeat(5000)])],
+			}],
+		};
+		write_cache(&path, &long);
+		assert!(
+			load_cache(&path).is_some(),
+			"a bullet fresh parsing can produce must survive the cache"
+		);
 		let mut tampered = UpdateCache {
 			checked_at: unix_now(),
+			attempted_at: unix_now(),
 			nightly: true,
 			package: Some(Package {
 				version: "1.0.0-nightly.9.1".into(),
@@ -1375,5 +1496,104 @@ mod tests {
 			"far-future check time rejected"
 		);
 		let _ = std::fs::remove_file(&path);
+	}
+
+	fn page_json_mixed(total: usize, stable_at: &[usize], per_page: usize, page: usize) -> Vec<u8> {
+		let start = (page - 1) * per_page;
+		let content = (start..(start + per_page).min(total))
+			.map(|index| release_json(index, !stable_at.contains(&index)))
+			.collect::<Vec<_>>()
+			.join(",");
+		format!("[{content}]").into_bytes()
+	}
+
+	#[tokio::test]
+	async fn production_history_collects_surrounding_stable_releases() {
+		let requests = Mutex::new(Vec::new());
+		let releases = collect_pages(
+			|endpoint| {
+				let requests = &requests;
+				async move {
+					let url = url::Url::parse(&endpoint).unwrap();
+					let params: std::collections::HashMap<_, _> =
+						url.query_pairs().into_owned().collect();
+					let per_page: usize = params["per_page"].parse().unwrap();
+					let page: usize = params["page"].parse().unwrap();
+					requests.lock().unwrap().push((per_page, page));
+					Ok(page_json_mixed(90, &[0, 40, 80], per_page, page))
+				}
+			},
+			false,
+			SHOWN_RELEASES,
+		)
+		.await
+		.unwrap();
+		assert_eq!(requests.into_inner().unwrap(), [(30, 1), (30, 2), (30, 3)]);
+		let current = semver::Version::parse("1.0.80").unwrap();
+		let versions: Vec<String> = release_log(&releases, false, &current)
+			.into_iter()
+			.map(|entry| entry.version)
+			.collect();
+		assert_eq!(versions, ["1.0.80", "1.0.40", "1.0.0"]);
+	}
+
+	#[test]
+	fn apply_cache_drops_offers_not_newer_than_the_running_build() {
+		let mut updater = Updater::new(false, None);
+		updater.channel = Some(true);
+		updater.apply_cache(UpdateCache {
+			checked_at: unix_now() - 7200,
+			attempted_at: unix_now() - 7200,
+			nightly: true,
+			package: Some(Package {
+				version: "0.0.1".into(),
+				archive: None,
+				checksums: None,
+				zsync: None,
+			}),
+			log: Vec::new(),
+		});
+		assert!(updater.package.is_none());
+		assert!(updater.next_check <= Instant::now());
+
+		updater.apply_cache(UpdateCache {
+			checked_at: unix_now(),
+			attempted_at: unix_now(),
+			nightly: true,
+			package: Some(Package {
+				version: "999.0.0".into(),
+				archive: None,
+				checksums: None,
+				zsync: None,
+			}),
+			log: Vec::new(),
+		});
+		assert!(updater.package.is_some());
+		let due = updater.next_check;
+		assert!(due > Instant::now() && due <= Instant::now() + CHECK_INTERVAL);
+	}
+
+	#[test]
+	fn attempt_recording_preserves_the_successful_payload() {
+		let existing = UpdateCache {
+			checked_at: 100,
+			attempted_at: 100,
+			nightly: true,
+			package: None,
+			log: vec![CachedLogEntry {
+				version: "1.0.0-nightly.5.1".into(),
+				date: "2026-12-10".into(),
+				sections: Vec::new(),
+			}],
+		};
+		let updated = cache_with_attempt(Some(existing), true, 200);
+		assert_eq!(updated.checked_at, 100);
+		assert_eq!(updated.attempted_at, 200);
+		assert_eq!(updated.log.len(), 1);
+		let switched = cache_with_attempt(Some(updated), false, 300);
+		assert_eq!(switched.checked_at, 0);
+		assert_eq!(switched.attempted_at, 300);
+		assert!(!switched.nightly);
+		assert!(switched.log.is_empty());
 	}
 }
