@@ -4275,7 +4275,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Không thể ghi t
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Thời gian, giai đoạn và lỗi trong một tệp nhật ký cục bộ. Dữ liệu tài khoản, kênh, tin nhắn và thông tin xác thực không bao giờ được ghi và không có gì được tải lên.
 # Context: update_log
-updates-update-log-in-this-update = Trong bản cật nhật này
+updates-update-log-in-this-update = Trong bản cập nhật này
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kiểm tra cập nhật bị vô hiệu hóa trong bản dựng gỡ lỗi.
 

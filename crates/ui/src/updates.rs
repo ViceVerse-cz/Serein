@@ -773,10 +773,12 @@ impl MessagingUi {
 					}
 					for item in items {
 						ui.horizontal_top(|ui| {
-							ui.label(egui::RichText::new("\u{2022}").size(13.0).color(colors.muted));
-							ui.add(
-								egui::Label::new(egui::RichText::new(item).size(13.0)).wrap(),
+							ui.label(
+								egui::RichText::new("\u{2022}")
+									.size(13.0)
+									.color(colors.muted),
 							);
+							ui.add(egui::Label::new(egui::RichText::new(item).size(13.0)).wrap());
 						});
 					}
 				}

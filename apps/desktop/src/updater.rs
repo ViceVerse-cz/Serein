@@ -428,7 +428,11 @@ impl Updater {
 		// though it remains visible (and due) below.
 		self.auto_download = self.package.is_some()
 			&& cache.checked_at.saturating_add(CHECK_INTERVAL.as_secs()) > unix_now();
-		self.last_attempted_at = Some(cache.attempted_at.max(cache.checked_at));
+		self.last_attempted_at = Some(if cache.attempted_at > 0 {
+			cache.attempted_at
+		} else {
+			cache.checked_at
+		});
 		self.next_check = if stale_offer {
 			Instant::now()
 		} else {
@@ -1003,11 +1007,12 @@ async fn check_release(
 	let client = client()?;
 	let current = semver::Version::parse(env!("CARGO_PKG_VERSION"))
 		.map_err(|_| "This build has an invalid version.".to_owned())?;
+	let attempted_at = unix_now();
 	if let Some(path) = &cache_path {
 		// Record the attempt before fetching, so the one-minute manual gap
 		// survives a restart even when this request fails. The previous
 		// successful payload is carried over unchanged.
-		let cache = cache_with_attempt(load_cache(path), nightly, unix_now());
+		let cache = cache_with_attempt(load_cache(path), nightly, attempted_at);
 		let path = path.clone();
 		tokio::task::spawn_blocking(move || write_cache(&path, &cache))
 			.await
@@ -1032,23 +1037,20 @@ async fn check_release(
 		let latest: Release = serde_json::from_slice(&body)
 			.map_err(|_| "GitHub returned invalid release metadata.".to_owned())?;
 		let package = select_release(vec![latest.clone()], false, &current)?;
-		let up_to_date =
-			release_version(&latest.tag_name).is_some_and(|version| version <= current);
-		let releases = if up_to_date {
-			match collect_pages(&mut fetch, false, SHOWN_RELEASES).await {
-				Ok(mut history) if !history.is_empty() => {
-					if !history
-						.iter()
-						.any(|release| release.tag_name == latest.tag_name)
-					{
-						history.push(latest);
-					}
-					history
+		// Best-effort surrounding stable history for the log, fetched whether
+		// or not an update is available; /latest above already decided the
+		// package, so a history failure only shortens the log.
+		let releases = match collect_pages(&mut fetch, false, SHOWN_RELEASES).await {
+			Ok(mut history) if !history.is_empty() => {
+				if !history
+					.iter()
+					.any(|release| release.tag_name == latest.tag_name)
+				{
+					history.push(latest);
 				}
-				_ => vec![latest],
+				history
 			}
-		} else {
-			vec![latest]
+			_ => vec![latest],
 		};
 		(releases, package)
 	};
@@ -1057,7 +1059,7 @@ async fn check_release(
 		let now = unix_now();
 		let cache = UpdateCache {
 			checked_at: now,
-			attempted_at: now,
+			attempted_at,
 			nightly,
 			package: package.clone(),
 			log: log
