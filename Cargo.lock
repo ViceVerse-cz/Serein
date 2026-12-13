@@ -1880,6 +1880,7 @@ dependencies = [
  "nohash-hasher",
  "profiling",
  "smallvec",
+ "unicode-bidi",
  "unicode-segmentation",
  "web-sys",
 ]
@@ -2043,6 +2044,7 @@ dependencies = [
  "self_cell",
  "skrifa",
  "smallvec",
+ "unicode-bidi",
  "unicode-general-category",
  "unicode-properties",
  "unicode-segmentation",

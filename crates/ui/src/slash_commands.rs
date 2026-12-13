@@ -15,7 +15,7 @@ const HEADING: f32 = 30.0;
 const FOOTER: f32 = 26.0;
 const HELP: f32 = 44.0;
 const CHIP: f32 = 32.0;
-const NO_PERMISSION: &str = "You don't have permission to use this command in this channel.";
+const NO_PERMISSION: &str = "status-no-permission-use-command";
 
 #[derive(Clone)]
 pub(super) struct Pick {
@@ -720,7 +720,11 @@ impl Menu {
 		);
 		body.set_clip_rect(footer_rect);
 		body.spacing_mut().item_spacing.x = 8.0;
-		let Some(hint) = self.error.or(state.application_commands.error) else {
+		let Some(hint) = self
+			.error
+			.or(state.application_commands.error)
+			.map(crate::i18n::translate_if_key)
+		else {
 			return;
 		};
 		if !state.application_commands.loading
@@ -736,7 +740,7 @@ impl Menu {
 			self.retry = true;
 		}
 		body.add(
-			egui::Label::new(egui::RichText::new(hint).size(12.0).color(colors.danger)).truncate(),
+			egui::Label::new(egui::RichText::new(&hint).size(12.0).color(colors.danger)).truncate(),
 		)
 		.on_hover_text(hint);
 	}
@@ -1114,10 +1118,12 @@ impl Menu {
 				.find(|(name, _)| *name == option.name)
 				.and_then(|(_, value)| option.problem(value))
 		});
-		let error = error.filter(|_| problem.is_none());
+		let error = error
+			.filter(|_| problem.is_none())
+			.map(crate::i18n::translate_if_key);
 		let (detail, color) = if let Some(problem) = problem.as_deref() {
 			(problem, colors.danger)
-		} else if let Some(error) = error {
+		} else if let Some(error) = error.as_deref() {
 			(error, colors.danger)
 		} else if state.interactions.busy() {
 			("Waiting for the application…", colors.muted)
@@ -1999,7 +2005,7 @@ impl crate::MessagingUi {
 					.iter()
 					.any(|command| command.name == name)
 			{
-				state.status = "Choose a command from the list before running it.";
+				state.status = "status-choose-command-before-run";
 				self.slash_commands.dismissed = false;
 				return true;
 			}

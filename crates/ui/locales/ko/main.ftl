@@ -5529,3 +5529,431 @@ guild-tag-error-capacity = 서버 정보 요청 또는 응답이 안전 용량�
 guild-tag-error-forbidden = 권한이 거부되었습니다.
 guild-tag-error-rate-limited = 요청 제한에 도달했습니다. 잠시 후 다시 시도해 주세요.
 guild-tag-error-network = 연결에 실패했습니다.
+
+join-server-title-create-your-server = 서버 만들기
+
+join-server-subtitle-create-your-server = 서버는 친구들과 함께 어울리는 공간입니다. 나만의 서버를 만들고 대화를 시작하세요.
+
+join-server-title-tell-us-more = 서버에 대해 더 알려주세요
+
+join-server-subtitle-tell-us-more = 새 서버는 소수의 친구를 위한 건가요, 아니면 더 큰 커뮤니티를 위한 건가요?
+
+join-server-title-customize = 서버 사용자 지정
+
+join-server-subtitle-customize = 새 서버의 이름과 아이콘을 설정하세요. 나중에 변경할 수 있습니다.
+
+join-server-action-please-wait = 잠시만 기다려 주세요…
+
+join-server-action-join-server = 서버 참가
+
+join-server-action-check-invite = 초대 확인
+
+voice-profile-voice-isolation = 음성 분리
+
+voice-profile-voice-isolation-detail = 음성을 위한 자동 노이즈 억제, 에코 제거 및 자동 게인.
+
+voice-profile-studio = 스튜디오
+
+voice-profile-studio-detail = 노이즈 억제, 에코 제거, 자동 게인 없이 마이크를 엽니다.
+
+voice-profile-custom = 사용자 지정
+
+voice-profile-custom-detail = 노이즈 억제, 감도, 처리를 직접 선택합니다.
+
+voice-rnnoise-fallback = RNNoise가 활성화되었습니다. 이 기기는 DeepFilterNet을 사용하기에 너무 바쁩니다.
+
+voice-microphone-gain = 마이크 게인
+
+voice-speaker-volume = 스피커 볼륨
+
+voice-stop-preview = 미리보기 중지
+
+voice-preview-camera = 카메라 미리보기
+
+voice-looking-for-cameras = 카메라를 찾는 중...
+
+notification-sound-new-message = 새 메시지
+
+notification-sound-new-message-current-channel = 현재 읽고 있는 채널의 새 메시지
+
+notification-sound-incoming-ring = 수신 벨소리
+
+notification-sound-outgoing-ring = 발신 벨소리
+
+notification-sound-microphone-muted = 마이크 음소거됨
+
+notification-sound-microphone-unmuted = 마이크 음소거 해제됨
+
+notification-sound-deafen = 헤드폰 음소거
+
+notification-sound-undeafen = 헤드폰 음소거 해제
+
+messaging-permissions-filter-all-spam = 모든 스팸 필터링
+
+messaging-permissions-filter-non-friends = 친구가 아닌 사람의 메시지 필터링
+
+messaging-permissions-filter-non-friends-recommended = 권장
+
+messaging-permissions-dont-filter-spam = 스팸 필터링 안 함
+
+messaging-permissions-allow-dms = 다른 서버 멤버의 DM 허용
+
+messaging-permissions-filter-requests = 모를 수도 있는 서버 멤버의 메시지 필터링
+
+messaging-permissions-filter-requests-detail = 모를 수도 있는 사람의 메시지를 메시지 요청으로 이동합니다.
+
+extensions-create-theme = 테마 만들기
+
+extensions-more = 더보기
+
+extensions-refresh = 새로고침
+
+extensions-import-package = 패키지 가져오기…
+
+extensions-install-theme = 테마 설치
+
+extensions-review-and-enable = 검토 후 활성화
+
+server-invite-copied = 복사됨
+
+server-invite-copy = 복사
+
+server-invite-creating = 생성 중…
+
+server-invite-create-link = 링크 만들기
+
+server-invite-creating-link = 초대 링크 만드는 중…
+
+server-invite-create-link-prompt = 공유할 링크 만들기
+
+updates-not-checked = 아직 업데이트를 확인하지 않았습니다.
+
+voice-exit-fullscreen = 전체 화면 종료
+
+voice-exit-fullscreen-esc = 전체 화면 종료 (Esc)
+
+voice-view-voice-channel = 음성 채널 보기
+
+voice-stream-preview = 스트림 미리보기
+
+voice-streaming-now = 지금 스트리밍 중
+
+voice-preview-hidden-or-unavailable = 미리보기가 숨겨져 있거나 사용할 수 없음
+
+voice-you-are-streaming = 스트리밍 중입니다
+
+voice-watching = 시청 중
+
+voice-watch-stream = 스트림 보기
+
+voice-you-are-already-streaming = 이 채널에서 이미 스트리밍 중입니다
+
+voice-already-watching-stream = 이미 이 스트림을 시청 중입니다
+
+voice-stop-watching-before-opening-another = 다른 스트림을 열기 전에 시청 중인 스트림을 중지하세요
+
+voice-join-channel-before-watching = 시청하기 전에 이 음성 채널에 참가하세요
+
+voice-stream-no-longer-live = 이 스트림은 더 이상 라이브가 아닙니다
+
+voice-could-not-join-stream-channel = 이 스트림의 음성 채널에 참가할 수 없습니다
+
+voice-leave-current-call-before-watching = 이 스트림을 보기 전에 현재 통화에서 나가세요
+
+voice-stream-not-available-in-connected-channel = 이 스트림은 연결된 음성 채널에서 사용할 수 없습니다
+
+voice-your-screen-local-preview = 내 화면 · 로컬 미리보기
+
+voice-stop-watching-this-stream = 이 스트림 시청 중지
+
+voice-screen-share-you-are-watching = 시청 중인 화면 공유
+
+voice-click-or-escape-to-return-grid = 클릭하거나 Esc를 눌러 그리드로 돌아가기
+
+voice-click-to-enlarge = 클릭하여 확대
+
+voice-connecting-to-stream = 스트림에 연결하는 중…
+
+voice-stop-receiving-screen-share = 이 화면 공유 수신 중지
+
+notification-sound-camera-on = 카메라 켜짐
+
+notification-sound-screen-share-started = 화면 공유 시작됨
+
+notification-sound-call-joined = 통화에 참가함
+
+notification-sound-user-left-call = 사용자가 통화에서 나감
+
+notification-sound-viewer-joined-stream = 시청자가 스트림에 참가함
+
+messaging-permissions-friend-everyone = 모두
+
+messaging-permissions-friend-friends-of-friends = 친구의 친구
+
+messaging-permissions-friend-server-members = 서버 멤버
+
+messaging-permissions-friend-server-members-detail = 다이렉트 메시지도 허용한 서버에서만.
+
+messaging-permissions-personalized-requests = 개인화된 메시지 표시
+
+messaging-permissions-personalized-requests-detail = 받는 친구 요청에 개인화된 메시지를 표시합니다. 수락하면 메시지는 DM에도 계속 표시됩니다.
+
+messaging-permissions-game-friend-dms = 게임 친구가 다이렉트 메시지와 초대를 보낼 수 있도록 허용
+
+messaging-permissions-game-friend-dms-detail = 연결된 게임의 친구가 게임이 실행 중이 아니어도 DM을 보내고 게임에 초대할 수 있게 합니다.
+
+messaging-permissions-game-dms-all = 모든 DM 표시
+
+messaging-permissions-game-dms-shared = 같은 게임을 하는 사람의 DM만 표시
+
+messaging-permissions-game-dms-none = DM 표시 안 함
+
+keybinds-section-navigation = 탐색
+
+keybinds-section-navigation-desc = 마우스를 사용하지 않고 Serein을 이동합니다.
+
+keybinds-section-chat = 채팅
+
+keybinds-section-chat-desc = 열린 대화에서 작업을 수행합니다.
+
+keybinds-section-messages = 메시지
+
+keybinds-section-messages-desc = 작성기 단축키는 입력 중에만 활성화됩니다.
+
+keybinds-section-text-formatting = 텍스트 서식
+
+keybinds-section-text-formatting-desc = 작성기에서 서식을 적용하거나 제거합니다.
+
+keybinds-section-development = 개발
+
+keybinds-section-development-desc = 문제 보고를 위해 빌드 및 환경 정보를 복사합니다.
+
+keybinds-section-voice = 음성
+
+keybinds-section-voice-desc = Serein에 포커스가 있는 동안 마이크를 제어합니다. 눌러서 말하기는 음성 및 비디오에서 설정합니다.
+
+keybinds-ptt-release-delay = 눌러서 말하기 해제 지연
+
+keybinds-ptt-release-delay-desc = 키를 놓은 후에도 잠시 전송을 유지해 문장 끝이 잘리지 않게 합니다. 다시 누르면 타이머가 재설정됩니다.
+
+keybinds-ms-suffix =  ms
+
+keybinds-already-bound-to = 이미 { $action }에 바인딩되어 있습니다.
+
+voice-no-stream-preview = 스트림 미리보기를 사용할 수 없습니다
+
+voice-not-in-this-channel = 이 음성 채널에 있지 않습니다.
+
+voice-join-channel-to-watch = 이 스트림을 보려면 음성 채널에 참가하세요.
+
+voice-stream-join-channel-failed = 이 스트림의 음성 채널에 참가할 수 없습니다
+
+ext-cap-chat-draft-read = 내 초안을 읽고 텍스트 변경을 제안
+
+ext-cap-chat-input-read-visible = 메시지 상자에 표시된 확장 텍스트 읽기
+
+ext-cap-chat-timeline-read = 로드된 메시지와 채널 상태 읽기
+
+ext-cap-ui-selection-read = 열려 있는 채널과 로드된 서버/채널 읽기
+
+ext-cap-theme-settings-read = 선택된 테마 설정과 사용 가능한 확장 테마 읽기
+
+ext-cap-extension-catalog-read = 설치되고 활성화된 확장 읽기
+
+ext-cap-profile-read = 내 프로필과 Serein이 이미 로드한 프로필 읽기
+
+ext-cap-presence-read = 로드된 사용자 상태 읽기
+
+ext-cap-member-roles-read = 로드된 멤버 역할 ID 읽기
+
+ext-cap-role-permissions-read = 로드된 역할 및 채널 권한 덮어쓰기 읽기
+
+ext-cap-auth-session-read = 어떤 Discord 로그인이 활성 상태인지 읽기
+
+ext-cap-voice-state-read = 내 음성 연결 및 장치 설정 읽기
+
+ext-cap-ui-toast = 앱에 작은 상태 텍스트 표시
+
+ext-cap-message-metadata-read = 로드된 임베드 텍스트, 스티커 및 메시지 참조 메타데이터 읽기
+
+ext-cap-forum-data-read = 로드된 포럼 및 스레드 요약 읽기
+
+ext-cap-channel-metadata-read = 로드된 채널 주제, 카테고리, 스레드 세부정보 및 권한 읽기
+
+ext-cap-member-details-read = 로드된 서버 멤버, 역할 및 서버 프로필 읽기
+
+ext-cap-message-context-read = 로드된 답장, 멘션, 첨부 파일 메타데이터 및 반응 읽기
+
+ext-cap-timeline-read = 활성 대화의 로드된 메시지 읽기
+
+ext-cap-members-read = 활성 대화의 로드된 멤버 읽기
+
+ext-cap-friends-management-actions = 친구, 차단, 별명 및 메모 변경을 승인용으로 제안
+
+ext-cap-navigation-actions = 대화, 프로필, 검색 및 앱 보기 열기를 제안
+
+extensions-default-description = 대화에 새 도구를 추가하세요.
+
+voice-switch-calls-title = 통화를 전환할까요?
+
+voice-switch-call-confirm = 통화 전환
+
+voice-stay-in-call = 통화 유지
+
+voice-join-voice = 음성 참가
+
+voice-answer-call = 통화 받기
+
+voice-join-call = 통화 참가
+
+voice-start-voice-call = 음성 통화 시작
+
+voice-decline = 거절
+
+voice-stop-streaming = 스트리밍 중지
+
+voice-preview-title = 음성 미리보기
+
+voice-call-failed = 통화 실패
+
+voice-connected = 음성 연결됨
+
+voice-connecting = 연결 중…
+
+voice-switch-to-channel = 이 음성 채널로 전환
+
+voice-turn-off-camera = 카메라 끄기
+
+voice-turn-on-camera = 카메라 켜기
+
+status-paste-cancelled = 붙여넣기가 취소되었습니다. 메시지에 포커스한 뒤 다시 붙여넣으세요
+
+status-paste-too-large = 붙여넣은 텍스트가 초안 제한을 초과합니다
+
+status-cancel-reply-before-restore = 이 메시지를 복원하기 전에 현재 답장을 취소하세요
+
+status-text-restored-reselect-attachment = 텍스트가 복원되었습니다. 다시 보내기 전에 첨부 파일을 다시 선택하세요
+
+status-clear-draft-before-restore = 대기 중인 텍스트를 복원하기 전에 기존 초안을 유지하거나 지우세요
+
+status-no-mention-permission = 이 채널에서 누구를 멘션할 권한이 없습니다.
+
+status-draft-budget-full = 초안 한도가 가득 찼습니다. 대기 중인 텍스트를 복원하기 전에 기존 초안을 지우세요
+
+status-earlier-message = 이전 메시지
+
+voice-camera-settings = 카메라 설정
+
+voice-turn-off-noise-suppression = 노이즈 억제 끄기
+
+voice-turn-on-noise-suppression = 노이즈 억제 켜기
+
+voice-noise-suppression-desc = 노이즈 억제는 키보드 소리, 호흡음, 팬 소음을 로컬에서 줄입니다.
+
+voice-noise-suppression-unavailable = 이 빌드 또는 미리보기에서는 노이즈 억제를 사용할 수 없습니다.
+
+voice-selected-channel = 선택한 채널
+
+voice-switch-calls-body = 이미 다른 통화에 참여 중입니다. 나가고 { $name }에 참가할까요?
+
+voice-call-switch-cancelled = 통화 전환이 취소되었습니다. 이전 통화 연결 해제가 아직 완료되지 않았습니다. 다시 참가해 보세요.
+
+status-finish-edit-before-sticker = 스티커를 보내기 전에 편집을 완료하거나 취소하세요.
+
+status-wait-upload-before-sticker = 스티커를 보내기 전에 업로드가 완료될 때까지 기다리세요.
+
+status-finish-edit-before-gif = GIF를 보내기 전에 편집을 완료하거나 취소하세요.
+
+status-send-unavailable = 현재 연결 또는 권한으로는 보낼 수 없습니다
+
+status-mention-will-not-fit = 멘션이 들어가지 않습니다. 메시지를 줄이거나 초안 공간을 확보하세요.
+
+status-formatting-will-not-fit = 서식이 들어가지 않습니다. 메시지를 줄이거나 초안 공간을 확보하세요.
+
+status-edit-kept-wait = 편집이 유지되었습니다. 현재 메시지와 연결을 기다린 후 비어 있지 않은 텍스트를 입력하세요.
+
+status-no-message-box-mention = 이 보기에는 메시지 상자가 없어 멘션이 추가되지 않았습니다.
+
+status-cached-history-awaiting-sync = 캐시된 기록 · 동기화 대기 중
+
+status-conversation-unavailable = 대화를 사용할 수 없음
+
+status-opened-from-archive = 보관함에서 열림
+
+status-emoji-will-not-fit = 이모지가 들어가지 않습니다. 이 메시지를 줄이거나 임시 저장 공간을 확보하세요.
+
+status-image-share-no-attach = 여기서는 이미지를 첨부할 수 없습니다. 이름이 있는 링크를 보내려면 텍스트를 추가하세요.
+
+status-message-not-returned = 메시지가 반환되지 않았습니다. 삭제되었거나 사용할 수 없게 되었을 수 있습니다
+
+status-no-permission-use-command = 이 채널에서 이 명령을 사용할 권한이 없습니다.
+
+status-finish-edit-upload-before-slash = 슬래시 명령을 사용하기 전에 편집 또는 업로드를 완료하세요.
+
+status-remove-attachments-before-msg = /msg를 사용하기 전에 선택한 첨부 파일을 보내거나 제거하세요.
+
+status-wait-previous-dm = 이전 다이렉트 메시지가 열릴 때까지 기다리세요.
+
+status-clear-draft-space-before-msg = /msg를 사용하기 전에 임시 저장 공간을 확보하세요. 임시 저장본은 유지되었습니다.
+
+status-open-dm-first-or-choose-friend = 먼저 이 사용자와의 DM을 열거나 /msg로 친구를 선택하세요.
+
+status-dm-opened-review-enter-send = 다이렉트 메시지가 열렸습니다. 메시지를 확인한 다음 Enter를 눌러 보내세요.
+
+status-choose-command-before-run = 실행하기 전에 목록에서 명령을 선택하세요.
+
+status-slash-command-too-long = 슬래시 명령 결과가 메시지 길이 제한을 초과합니다.
+
+status-slash-gif-sticker-too-long = GIF 또는 스티커 검색에는 최대 64자까지 사용할 수 있습니다.
+
+status-slash-msg-recipient-required = 받는 사람을 선택하세요: /msg @user [메시지]
+
+status-slash-text-required = 슬래시 명령 뒤에 텍스트를 추가하세요.
+
+status-slash-command-budget-exceeded = 슬래시 명령이 세션 입력 한도를 초과합니다. 임시 저장본은 유지되었습니다.
+
+status-wait-current-dm-action = 현재 다이렉트 메시지 작업이 끝날 때까지 기다리세요
+
+status-calls-unavailable-session = 이 세션에서는 통화를 사용할 수 없습니다
+
+status-dm-action-unavailable-kept = 이 다이렉트 메시지 작업은 사용할 수 없습니다. 메시지는 유지되었습니다
+
+status-clear-draft-space-before-profile-open = 채팅을 열기 전에 임시 저장 공간을 확보하세요. 프로필 메시지는 유지되었습니다
+extensions-ui-toolbar-refresh = 새로고침
+extensions-ui-toolbar-import-package = 패키지 가져오기…
+extensions-ui-toolbar-create-theme = 테마 만들기
+extensions-ui-toolbar-more = 더보기
+extensions-ui-card-body-install-theme = 테마 설치
+extensions-ui-card-body-use-theme = 테마 사용
+extensions-ui-card-body-edit-theme = 테마 편집
+settings-account-page-managed-in-discord = Discord에서 관리
+settings-account-page-exit-preview = 미리보기 종료
+extension-description-anonymise-file-names = 첨부 파일에 임의의 이름을 붙입니다. 이름이 emoji- 또는 sticker-로 시작하는 파일은 원래 이름을 유지합니다.
+extension-description-clear-urls = 보내는 URL에서 추적 요소를 자동으로 제거합니다. 모든 플랫폼에서 사용할 수 있습니다.
+extension-description-copy-emoji-markdown = 이모지 선택기와 반응에서 <:blobcatcozy:1026533070955872337> 같은 형식 문자열로 이모지를 복사합니다.
+extension-description-reverse-image-search = 오른쪽 클릭 메뉴에서 Google Lens, Bing, Yandex, TinEye 또는 SauceNAO로 이미지를 검색합니다.
+extensions-ui-card-body-retry-cleanup = 정리 다시 시도
+join-server-audience-skip-this-question = 이 질문 건너뛰기
+
+voice-participant = 참가자
+voice-your-screen = 내 화면
+voice-stop-watching = 시청 중지
+voice-stop-sharing = 공유 중지
+voice-fullscreen = 전체 화면
+voice-fullscreen-hint = 공유 화면을 전체 화면으로 보기
+voice-join-audio-hint = 음성으로 참가합니다. 통화가 보호되면 마이크가 켜집니다.
+voice-join-listen-hint = 듣기 전용으로 참가합니다. 이 채널에서는 말할 수 없습니다.
+voice-stop-sharing-camera = 카메라 공유 중지
+voice-camera-off-offline-preview = 오프라인 미리 보기에서는 카메라가 꺼져 있습니다
+voice-camera-requires-h264 = 카메라를 사용하려면 음성 서버에서 H264를 지원해야 합니다
+voice-camera-unavailable-permissions = 현재 채널 권한으로는 카메라를 사용할 수 없습니다
+voice-share-camera-with-call = 선택한 카메라를 이 통화에 공유
+voice-stop-sharing-screen = 화면 공유 중지
+voice-share-screen-or-window = 화면 또는 창 공유
+voice-screen-share-requires-desktop = 화면을 공유하려면 연결된 통화, 비디오 권한, 지원되는 데스크톱 환경이 필요합니다.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count }개의 친구 요청
+
+notifications-home-message-requests = { $count }개의 메시지 요청

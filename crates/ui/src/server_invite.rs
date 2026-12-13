@@ -90,7 +90,7 @@ impl InviteDialog {
 					(egui::Layout::top_down(egui::Align::Min), 0.0)
 				} else {
 					// A row height lets the label centre on the taller channel picker.
-					(egui::Layout::left_to_right(egui::Align::Center), 34.0)
+					(crate::design::start_layout(egui::Align::Center), 34.0)
 				};
 				ui.allocate_ui_with_layout(
 					egui::vec2(ui.available_width(), height),
@@ -422,11 +422,10 @@ impl InviteDialog {
 				let pending = state.server_action_pending();
 				let text = link.clone().unwrap_or_else(|| {
 					if pending {
-						"Creating invite link…"
+						crate::i18n::translate("server-invite-creating-link")
 					} else {
-						"Create a link to share"
+						crate::i18n::translate("server-invite-create-link-prompt")
 					}
-					.to_owned()
 				});
 				// Right to left: the action sits at the edge and the link fills the rest.
 				// A fixed row height keeps the centred cross axis from claiming the dialog.
@@ -435,15 +434,19 @@ impl InviteDialog {
 					egui::Layout::right_to_left(egui::Align::Center),
 					|ui| {
 						let label = if link.is_some() {
-							if self.copied { "Copied" } else { "Copy" }
+							if self.copied {
+								crate::i18n::translate("server-invite-copied")
+							} else {
+								crate::i18n::translate("server-invite-copy")
+							}
 						} else if pending {
-							"Creating…"
+							crate::i18n::translate("server-invite-creating")
 						} else {
-							"Create link"
+							crate::i18n::translate("server-invite-create-link")
 						};
 						if ui
 							.add_enabled_ui(!pending && channel.is_some(), |ui| {
-								design::button(ui, label, design::ButtonKind::Primary)
+								design::button(ui, &label, design::ButtonKind::Primary)
 							})
 							.inner
 							.clicked()
@@ -460,7 +463,7 @@ impl InviteDialog {
 								commands.push(command);
 							}
 						}
-						ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+						ui.with_layout(crate::design::start_layout(egui::Align::Center), |ui| {
 							let (rect, _) = ui
 								.allocate_exact_size(egui::vec2(16.0, 32.0), egui::Sense::hover());
 							icons::paint(

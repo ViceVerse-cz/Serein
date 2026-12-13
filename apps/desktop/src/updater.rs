@@ -100,7 +100,7 @@ impl Updater {
 			package: None,
 			staged: None,
 			cleanup_pending: None,
-			status: "Updates have not been checked yet.".into(),
+			status: "updates-not-checked".into(),
 			armed: false,
 			helper: None,
 			close_requested: false,

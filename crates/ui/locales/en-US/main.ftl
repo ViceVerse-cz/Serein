@@ -5585,3 +5585,389 @@ guild-tag-error-capacity = Server info request or response exceeded safe capacit
 guild-tag-error-forbidden = Permission denied.
 guild-tag-error-rate-limited = Rate limited. Wait a moment and try again.
 guild-tag-error-network = Connection failed.
+
+join-server-title-create-your-server = Create Your Server
+join-server-subtitle-create-your-server = Your server is where you and your friends hang out. Make yours and start talking.
+join-server-title-tell-us-more = Tell Us More About Your Server
+join-server-subtitle-tell-us-more = Is your new server for a few friends or a larger community?
+join-server-title-customize = Customize Your Server
+join-server-subtitle-customize = Give your new server a name and icon. You can change them later.
+join-server-action-please-wait = Please wait…
+join-server-action-join-server = Join Server
+join-server-action-check-invite = Check Invite
+voice-profile-voice-isolation = Voice Isolation
+voice-profile-voice-isolation-detail = Automatic noise suppression, echo cancellation and automatic gain for speech.
+voice-profile-studio = Studio
+voice-profile-studio-detail = Open microphone without suppression, echo cancellation or automatic gain.
+voice-profile-custom = Custom
+voice-profile-custom-detail = Choose your noise suppression, sensitivity and processing.
+voice-rnnoise-fallback = RNNoise is active: this device is too busy for DeepFilterNet.
+voice-microphone-gain = Microphone gain
+voice-speaker-volume = Speaker volume
+voice-stop-preview = Stop preview
+voice-preview-camera = Preview camera
+voice-looking-for-cameras = Looking for cameras...
+notification-sound-new-message = New Message
+notification-sound-new-message-current-channel = New Message in the channel I'm currently reading
+notification-sound-incoming-ring = Incoming Ring
+notification-sound-outgoing-ring = Outgoing Ring
+notification-sound-microphone-muted = Microphone Muted
+notification-sound-microphone-unmuted = Microphone Unmuted
+notification-sound-deafen = Deafen
+notification-sound-undeafen = Undeafen
+messaging-permissions-filter-all-spam = Filter all spam
+messaging-permissions-filter-non-friends = Filter messages from non-friends
+messaging-permissions-filter-non-friends-recommended = Recommended
+messaging-permissions-dont-filter-spam = Don't filter spam
+messaging-permissions-allow-dms = Allow DMs from other server members
+messaging-permissions-filter-requests = Filter messages from server members I may not know
+messaging-permissions-filter-requests-detail = Move messages from people you may not know into Message Requests.
+extensions-create-theme = Create theme
+extensions-more = More
+extensions-refresh = Refresh
+extensions-import-package = Import package…
+extensions-install-theme = Install theme
+extensions-review-and-enable = Review & enable
+server-invite-copied = Copied
+server-invite-copy = Copy
+server-invite-creating = Creating…
+server-invite-create-link = Create link
+server-invite-creating-link = Creating invite link…
+server-invite-create-link-prompt = Create a link to share
+updates-not-checked = Updates have not been checked yet.
+
+voice-exit-fullscreen = Exit fullscreen
+
+voice-exit-fullscreen-esc = Exit fullscreen (Esc)
+
+voice-view-voice-channel = View voice channel
+
+voice-stream-preview = Stream preview
+
+voice-streaming-now = Streaming Now
+
+voice-preview-hidden-or-unavailable = Preview hidden or unavailable
+
+voice-you-are-streaming = You're streaming
+
+voice-watching = Watching
+
+voice-watch-stream = Watch Stream
+
+voice-you-are-already-streaming = You are already streaming in this channel
+
+voice-already-watching-stream = Already watching this stream
+
+voice-stop-watching-before-opening-another = Stop watching a stream before opening another
+
+voice-join-channel-before-watching = Join this voice channel before watching
+
+voice-stream-no-longer-live = This stream is no longer live
+
+voice-could-not-join-stream-channel = Could not join this stream's voice channel
+
+voice-leave-current-call-before-watching = Leave the current call before watching this stream
+
+voice-stream-not-available-in-connected-channel = This stream is not available in the connected voice channel
+
+voice-your-screen-local-preview = Your screen · local preview
+
+voice-stop-watching-this-stream = Stop watching this stream
+
+voice-screen-share-you-are-watching = Screen share you are watching
+
+voice-click-or-escape-to-return-grid = Click or press Escape to return to the grid
+
+voice-click-to-enlarge = Click to enlarge
+
+voice-connecting-to-stream = Connecting to the stream…
+
+voice-stop-receiving-screen-share = Stop receiving this screen share
+
+notification-sound-camera-on = Camera On
+
+notification-sound-screen-share-started = Screen Share Started
+
+notification-sound-call-joined = Call Joined
+
+notification-sound-user-left-call = User Left Call
+
+notification-sound-viewer-joined-stream = Viewer Joined Stream
+
+messaging-permissions-friend-everyone = Everyone
+
+messaging-permissions-friend-friends-of-friends = Friends of friends
+
+messaging-permissions-friend-server-members = Server members
+
+messaging-permissions-friend-server-members-detail = Only from servers where you also allow Direct Messages.
+
+messaging-permissions-personalized-requests = Show personalized messages
+
+messaging-permissions-personalized-requests-detail = Show personalized messages on incoming friend requests. If you accept, the message will still appear in your DMs.
+
+messaging-permissions-game-friend-dms = Allow friends from games to send direct messages and invites
+
+messaging-permissions-game-friend-dms-detail = Let friends from connected games send DMs and invite you to play, even when the game isn't open.
+
+messaging-permissions-game-dms-all = Show all DMs
+
+messaging-permissions-game-dms-shared = Show only DMs from people who also play the game
+
+messaging-permissions-game-dms-none = Don't show DMs
+
+keybinds-section-navigation = Navigation
+
+keybinds-section-navigation-desc = Move around Serein without reaching for the mouse.
+
+keybinds-section-chat = Chat
+
+keybinds-section-chat-desc = Act on the open conversation.
+
+keybinds-section-messages = Messages
+
+keybinds-section-messages-desc = Composer shortcuts are only active while you are writing.
+
+keybinds-section-text-formatting = Text Formatting
+
+keybinds-section-text-formatting-desc = Apply or remove formatting in the composer.
+
+keybinds-section-development = Development
+
+keybinds-section-development-desc = Copy build and environment information for an issue report.
+
+keybinds-section-voice = Voice
+
+keybinds-section-voice-desc = Control your microphone while Serein is focused. Push to Talk is configured in Voice & Video.
+
+keybinds-ptt-release-delay = Push to Talk Release Delay
+
+keybinds-ptt-release-delay-desc = Keep transmitting briefly after you release the key so the end of a sentence is not clipped. The timer resets if you press again.
+
+keybinds-ms-suffix =  ms
+
+keybinds-already-bound-to = Already bound to { $action }.
+
+voice-no-stream-preview = No stream preview is available
+
+voice-not-in-this-channel = You're not in this voice channel.
+
+voice-join-channel-to-watch = Join the voice channel to watch this stream.
+
+voice-stream-join-channel-failed = Could not join this stream's voice channel
+
+ext-cap-chat-draft-read = Read my draft and propose text changes
+
+ext-cap-chat-input-read-visible = Read the visible extension text in the message box
+
+ext-cap-chat-timeline-read = Read loaded messages and channel state
+
+ext-cap-ui-selection-read = Read which channel is open and which servers/channels are loaded
+
+ext-cap-theme-settings-read = Read the checked theme settings and available extension themes
+
+ext-cap-extension-catalog-read = Read which extensions are installed and enabled
+
+ext-cap-profile-read = Read my profile and the profiles Serein already loaded
+
+ext-cap-presence-read = Read loaded user presence status
+
+ext-cap-member-roles-read = Read loaded member role IDs
+
+ext-cap-role-permissions-read = Read loaded roles and channel permission overwrites
+
+ext-cap-auth-session-read = Read which Discord login is active
+
+ext-cap-voice-state-read = Read my own voice connection and device settings
+
+ext-cap-ui-toast = Show small status text in the app
+
+ext-cap-message-metadata-read = Read loaded embed text, stickers and message reference metadata
+
+ext-cap-forum-data-read = Read loaded forum and thread summaries
+
+ext-cap-channel-metadata-read = Read loaded channel topics, categories, thread details and permissions
+
+ext-cap-member-details-read = Read loaded server members, roles and server profiles
+
+ext-cap-message-context-read = Read loaded message replies, mentions, attachment metadata and reactions
+
+ext-cap-timeline-read = Read loaded messages in the active conversation
+
+ext-cap-members-read = Read loaded members of the active conversation
+
+ext-cap-friends-management-actions = Propose friend, block, nickname and note changes for approval
+
+ext-cap-navigation-actions = Propose opening conversations, profiles, search and app views
+
+extensions-default-description = Add a new tool to your conversations.
+
+voice-switch-calls-title = Switch calls?
+
+voice-switch-call-confirm = Switch call
+
+voice-stay-in-call = Stay in call
+
+voice-join-voice = Join Voice
+
+voice-answer-call = Answer call
+
+voice-join-call = Join call
+
+voice-start-voice-call = Start voice call
+
+voice-decline = Decline
+
+voice-stop-streaming = Stop streaming
+
+voice-preview-title = Voice preview
+
+voice-call-failed = Call failed
+
+voice-connected = Voice Connected
+
+voice-connecting = Connecting…
+
+voice-switch-to-channel = Switch to this voice channel
+
+voice-turn-off-camera = Turn off camera
+
+voice-turn-on-camera = Turn on camera
+
+status-paste-cancelled = Paste cancelled; focus the message and paste again
+
+status-paste-too-large = Pasted text exceeds the draft limit
+
+status-cancel-reply-before-restore = Cancel the current reply before restoring this message
+
+status-text-restored-reselect-attachment = Text restored; reselect the attachment before sending again
+
+status-clear-draft-before-restore = Keep or clear the existing draft before restoring pending text
+
+status-no-mention-permission = You don't have permission to mention anyone in this channel.
+
+status-draft-budget-full = Draft budget full. Clear an existing draft before restoring pending text
+
+status-earlier-message = an earlier message
+
+voice-camera-settings = Camera settings
+
+voice-turn-off-noise-suppression = Turn off noise suppression
+
+voice-turn-on-noise-suppression = Turn on noise suppression
+
+voice-noise-suppression-desc = Noise suppression reduces keyboard noise, breathing and fans locally.
+
+voice-noise-suppression-unavailable = Noise suppression is unavailable in this build or preview.
+
+voice-selected-channel = the selected channel
+
+voice-switch-calls-body = You are already in another call. Leave it and join { $name }?
+
+voice-call-switch-cancelled = Call switch cancelled: previous call did not finish disconnecting. Try joining again.
+
+status-finish-edit-before-sticker = Finish or cancel the edit before sending a sticker.
+
+status-wait-upload-before-sticker = Wait for the upload before sending a sticker.
+
+status-finish-edit-before-gif = Finish or cancel the edit before sending a GIF.
+
+status-send-unavailable = Sending is unavailable with the current connection or permissions
+
+status-mention-will-not-fit = Mention will not fit. Shorten this message or free draft space.
+
+status-formatting-will-not-fit = Formatting will not fit. Shorten this message or free draft space.
+
+status-edit-kept-wait = Edit kept. Wait for your current message and connection, and enter nonempty text.
+
+status-no-message-box-mention = This view has no message box, so the mention was not added.
+
+status-cached-history-awaiting-sync = Cached history · awaiting sync
+
+status-conversation-unavailable = Conversation unavailable
+
+status-opened-from-archive = Opened from archive
+
+status-emoji-will-not-fit = Emoji will not fit. Shorten this message or free draft space.
+
+status-image-share-no-attach = Attaching images is unavailable here; add text to send a named link.
+
+status-message-not-returned = Message was not returned; it may have been removed or become unavailable
+
+status-no-permission-use-command = You don't have permission to use this command in this channel.
+
+status-finish-edit-upload-before-slash = Finish editing or uploading before using a slash command.
+
+status-remove-attachments-before-msg = Send or remove the selected attachments before using /msg.
+
+status-wait-previous-dm = Wait for the previous direct message to open.
+
+status-clear-draft-space-before-msg = Clear some draft space before using /msg. Your draft was kept.
+
+status-open-dm-first-or-choose-friend = Open a DM with this user first, or choose a friend with /msg.
+
+status-dm-opened-review-enter-send = Direct message opened. Review the message, then press Enter to send.
+
+status-choose-command-before-run = Choose a command from the list before running it.
+
+status-slash-command-too-long = The slash command result exceeds the message length limit.
+
+status-slash-gif-sticker-too-long = Use up to 64 characters in a GIF or sticker search.
+
+status-slash-msg-recipient-required = Choose a recipient: /msg @user [message]
+
+status-slash-text-required = Add some text after the slash command.
+
+status-slash-command-budget-exceeded = Slash command exceeds the session input budget. Your draft was kept.
+
+status-wait-current-dm-action = Wait for the current direct message action to finish
+
+status-calls-unavailable-session = Calls are unavailable in this session
+
+status-dm-action-unavailable-kept = This direct message action is unavailable; your message was kept
+
+status-clear-draft-space-before-profile-open = Clear some draft space before opening chat; your profile message was kept
+extensions-ui-toolbar-refresh = Refresh
+extensions-ui-toolbar-import-package = Import package…
+extensions-ui-toolbar-create-theme = Create theme
+extensions-ui-toolbar-more = More
+extensions-ui-card-body-install-theme = Install theme
+extensions-ui-card-body-use-theme = Use theme
+extensions-ui-card-body-edit-theme = Edit theme
+settings-account-page-managed-in-discord = Managed in Discord
+settings-account-page-exit-preview = Exit preview
+extension-description-anonymise-file-names = Gives attachments random names. Files whose names begin with emoji- or sticker- keep their original names.
+extension-description-clear-urls = Automatically removes tracking elements from URLs you send. Available on all platforms.
+extension-description-copy-emoji-markdown = Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.
+extension-description-reverse-image-search = Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.
+extensions-ui-card-body-retry-cleanup = Retry cleanup
+join-server-audience-skip-this-question = Skip this question
+
+voice-participant = Participant
+voice-your-screen = Your screen
+voice-stop-watching = Stop watching
+voice-stop-sharing = Stop sharing
+voice-fullscreen = Fullscreen
+voice-fullscreen-hint = View this screen share in fullscreen
+voice-join-audio-hint = Join audio. Your microphone starts after the call is secured.
+voice-join-listen-hint = Join to listen. Speaking is unavailable in this channel.
+voice-stop-sharing-camera = Stop sharing your camera
+voice-camera-off-offline-preview = Camera is off in the offline preview
+voice-camera-requires-h264 = Camera requires H264 support from the voice server
+voice-camera-unavailable-permissions = Camera is unavailable with current channel permissions
+voice-share-camera-with-call = Share your selected camera with this call
+voice-stop-sharing-screen = Stop sharing your screen
+voice-share-screen-or-window = Share a screen or window
+voice-screen-share-requires-desktop = Screen sharing requires a connected call and video permission on a supported desktop.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count ->
+    [one] { $count } friend request
+   *[other] { $count } friend requests
+    }
+
+notifications-home-message-requests = { $count ->
+    [one] { $count } message request
+   *[other] { $count } message requests
+    }

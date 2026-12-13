@@ -325,11 +325,11 @@ impl crate::MessagingUi {
 		commands: &mut Vec<Command>,
 	) {
 		if self.user_direct.is_some() {
-			state.status = "Wait for the current direct message action to finish";
+			state.status = "status-wait-current-dm-action";
 			return;
 		}
 		if matches!(intent, Intent::Call) && (state.demo || !self.voice_available) {
-			state.status = "Calls are unavailable in this session";
+			state.status = "status-calls-unavailable-session";
 			return;
 		}
 		if !state.can_open_user_dm(&user)
@@ -340,7 +340,7 @@ impl crate::MessagingUi {
 			|| !self.server_settings.navigate_away(state)
 		{
 			self.profile.finish_message(user.id, false);
-			state.status = "This direct message action is unavailable; your message was kept";
+			state.status = "status-dm-action-unavailable-kept";
 			return;
 		}
 		let pending = Pending {
@@ -455,8 +455,7 @@ impl crate::MessagingUi {
 				.saturating_add(draft.capacity())
 				<= client_core::MAX_DRAFT_BYTES;
 		if !can_keep {
-			state.status =
-				"Clear some draft space before opening chat; your profile message was kept";
+			state.status = "status-clear-draft-space-before-profile-open";
 			return false;
 		}
 		let Some(draft) = self.profile.take_message_draft(generation, user) else {

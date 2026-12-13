@@ -14,12 +14,17 @@ enum Page {
 
 fn invite_input(ui: &mut egui::Ui, text: &mut String, focus: bool) -> egui::Response {
 	let colors = design::palette(ui);
+	let rtl = design::is_rtl();
 	let response = ui.add_sized(
 		[ui.available_width(), 48.0],
 		egui::TextEdit::singleline(text)
 			.hint_text("https://discord.gg/hTKzmak")
 			.font(egui::FontId::proportional(16.0))
-			.align(egui::Align2::LEFT_CENTER)
+			.align(if rtl {
+				egui::Align2::RIGHT_CENTER
+			} else {
+				egui::Align2::LEFT_CENTER
+			})
 			.frame(
 				egui::Frame::new()
 					.fill(colors.base)
@@ -48,6 +53,7 @@ fn option_row(ui: &mut egui::Ui, icon: icons::Icon, label: &str) -> egui::Respon
 		ui.allocate_exact_size(egui::vec2(ui.available_width(), 56.0), egui::Sense::click());
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 	let hot = response.hovered() || response.has_focus();
+	let rtl = design::is_rtl();
 	ui.painter().rect(
 		rect,
 		9,
@@ -55,31 +61,51 @@ fn option_row(ui: &mut egui::Ui, icon: icons::Icon, label: &str) -> egui::Respon
 		egui::Stroke::new(1.0, if hot { colors.accent } else { colors.border }),
 		egui::StrokeKind::Inside,
 	);
+	let icon_x = if rtl {
+		rect.right() - 27.0
+	} else {
+		rect.left() + 27.0
+	};
 	icons::paint(
 		ui.painter(),
 		icon,
-		egui::Rect::from_center_size(
-			egui::pos2(rect.left() + 27.0, rect.center().y),
-			egui::Vec2::splat(22.0),
-		),
+		egui::Rect::from_center_size(egui::pos2(icon_x, rect.center().y), egui::Vec2::splat(22.0)),
 		if hot {
 			colors.text_strong
 		} else {
 			colors.muted
 		},
 	);
+	let text_x = if rtl {
+		rect.right() - 50.0
+	} else {
+		rect.left() + 50.0
+	};
 	ui.painter().text(
-		egui::pos2(rect.left() + 50.0, rect.center().y),
-		egui::Align2::LEFT_CENTER,
+		egui::pos2(text_x, rect.center().y),
+		if rtl {
+			egui::Align2::RIGHT_CENTER
+		} else {
+			egui::Align2::LEFT_CENTER
+		},
 		&label,
 		egui::FontId::new(15.0, design::medium_family(ui.ctx())),
 		colors.text,
 	);
+	let chevron_x = if rtl {
+		rect.left() + 20.0
+	} else {
+		rect.right() - 20.0
+	};
 	icons::paint(
 		ui.painter(),
-		icons::Icon::ChevronRight,
+		if rtl {
+			icons::Icon::ChevronLeft
+		} else {
+			icons::Icon::ChevronRight
+		},
 		egui::Rect::from_center_size(
-			egui::pos2(rect.right() - 20.0, rect.center().y),
+			egui::pos2(chevron_x, rect.center().y),
 			egui::Vec2::splat(16.0),
 		),
 		colors.muted,
@@ -226,14 +252,14 @@ impl JoinDialog {
 				let busy = loading || state.invite_join.pending;
 				let enabled = !state.demo && !busy && !member && !accepted;
 				let text = if busy {
-					"Please wait…"
+					crate::i18n::translate("join-server-action-please-wait")
 				} else if ready {
-					"Join Server"
+					crate::i18n::translate("join-server-action-join-server")
 				} else {
-					"Check Invite"
+					crate::i18n::translate("join-server-action-check-invite")
 				};
 				ui.add_enabled_ui(enabled, |ui| {
-					if dialog::action(ui, text, dialog::Action::Primary).clicked() {
+					if dialog::action(ui, &text, dialog::Action::Primary).clicked() {
 						self.submit(state, parsed.clone(), ready, commands);
 					}
 				});
@@ -289,16 +315,16 @@ impl JoinDialog {
 		}
 		let (title, subtitle) = match self.page {
 			Page::Choose => (
-				"Create Your Server",
-				"Your server is where you and your friends hang out. Make yours and start talking.",
+				crate::i18n::translate("join-server-title-create-your-server"),
+				crate::i18n::translate("join-server-subtitle-create-your-server"),
 			),
 			Page::Audience => (
-				"Tell Us More About Your Server",
-				"Is your new server for a few friends or a larger community?",
+				crate::i18n::translate("join-server-title-tell-us-more"),
+				crate::i18n::translate("join-server-subtitle-tell-us-more"),
 			),
 			Page::Customize => (
-				"Customize Your Server",
-				"Give your new server a name and icon. You can change them later.",
+				crate::i18n::translate("join-server-title-customize"),
+				crate::i18n::translate("join-server-subtitle-customize"),
 			),
 			Page::Join => unreachable!(),
 		};
@@ -364,7 +390,12 @@ impl JoinDialog {
 			ui.add_space(8.0);
 			ui.horizontal_wrapped(|ui| {
 				ui.label(crate::i18n::translate("join-server-audience-not-sure"));
-				if ui.link("Skip this question").clicked() {
+				if ui
+					.link(crate::i18n::translate(
+						"join-server-audience-skip-this-question",
+					))
+					.clicked()
+				{
 					self.begin_customize(state);
 				}
 				ui.label(crate::i18n::translate("join-server-audience-for-now"));
@@ -1011,7 +1042,7 @@ mod tests {
 				&mut state,
 				&mut commands,
 				size,
-				"Check Invite",
+				&crate::i18n::translate("join-server-action-check-invite"),
 			);
 			assert!(matches!(commands.pop(), Some(Command::Invite { .. })));
 			frame(&ctx, &mut dialog, &mut state, &mut commands, size, vec![]);
@@ -1032,7 +1063,7 @@ mod tests {
 				&mut state,
 				&mut commands,
 				size,
-				"Check Invite",
+				&crate::i18n::translate("join-server-action-check-invite"),
 			);
 			assert!(matches!(commands.pop(), Some(Command::Invite { .. })));
 			state.apply_invite(
@@ -1059,7 +1090,7 @@ mod tests {
 				&mut state,
 				&mut commands,
 				size,
-				"Join Server",
+				&crate::i18n::translate("join-server-action-join-server"),
 			);
 			let Some(Command::JoinInvite { request, .. }) = commands.pop() else {
 				panic!("join missing")
@@ -1070,7 +1101,7 @@ mod tests {
 				&mut state,
 				&mut commands,
 				size,
-				"Please wait…",
+				&crate::i18n::translate("join-server-action-please-wait"),
 			);
 			assert!(commands.is_empty());
 			state.apply(client_core::Envelope {

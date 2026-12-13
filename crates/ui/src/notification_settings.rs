@@ -90,8 +90,8 @@ mod tests {
 				"Incoming Ring",
 				"Microphone Muted",
 				"Microphone Unmuted",
-				"Deafen",
-				"Undeafen",
+				&crate::i18n::translate("notification-sound-deafen"),
+				&crate::i18n::translate("notification-sound-undeafen"),
 				"Sound Volume",
 				"Disable All Notification Sounds",
 			] {
@@ -105,13 +105,28 @@ mod tests {
 			}
 			for (label, sound) in [
 				("Outgoing Ring", Sound::OutgoingRing),
-				("Camera On", Sound::CameraOn),
-				("Screen Share Started", Sound::ScreenShareOn),
-				("Call Joined", Sound::UserJoin),
-				("User Left Call", Sound::UserLeave),
+				(
+					&crate::i18n::translate("notification-sound-camera-on"),
+					Sound::CameraOn,
+				),
+				(
+					&crate::i18n::translate("notification-sound-screen-share-started"),
+					Sound::ScreenShareOn,
+				),
+				(
+					&crate::i18n::translate("notification-sound-call-joined"),
+					Sound::UserJoin,
+				),
+				(
+					&crate::i18n::translate("notification-sound-user-left-call"),
+					Sound::UserLeave,
+				),
 				("Push to Talk Activate", Sound::PttStart),
 				("Push to Talk Deactivate", Sound::PttStop),
-				("Viewer Joined Stream", Sound::ViewerJoin),
+				(
+					&crate::i18n::translate("notification-sound-viewer-joined-stream"),
+					Sound::ViewerJoin,
+				),
 			] {
 				let point = labels
 					.iter()
@@ -181,7 +196,14 @@ impl Navigation {
 		if tab != Tab::Overview {
 			ui.add_space(12.0);
 		}
-		let heading = ui.label(design::eyebrow(ui, tab.label(), design::palette(ui).muted));
+		let heading = if design::is_rtl() {
+			ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+				ui.label(design::eyebrow(ui, tab.label(), design::palette(ui).muted))
+			})
+			.inner
+		} else {
+			ui.label(design::eyebrow(ui, tab.label(), design::palette(ui).muted))
+		};
 		if heading.rect.top() <= ui.clip_rect().top() + 28.0 {
 			self.active = tab;
 		}
@@ -274,32 +296,32 @@ impl MessagingUi {
 			design::card_divider(ui);
 			let sounds = vec![
 				(
-					"New Message",
+					"notification-sound-new-message",
 					&mut self.notification_options.new_message,
 					Sound::Message,
 				),
 				(
-					"New Message in the channel I'm currently reading",
+					"notification-sound-new-message-current-channel",
 					&mut self.notification_options.current_channel,
 					Sound::CurrentChannel,
 				),
 				(
-					"Incoming Ring",
+					"notification-sound-incoming-ring",
 					&mut self.notification_options.incoming_ring,
 					Sound::IncomingRing,
 				),
 				(
-					"Outgoing Ring",
+					"notification-sound-outgoing-ring",
 					&mut self.notification_options.outgoing_ring,
 					Sound::OutgoingRing,
 				),
 				(
-					"Microphone Muted",
+					"notification-sound-microphone-muted",
 					&mut self.notification_options.mute,
 					Sound::Mute,
 				),
 				(
-					"Microphone Unmuted",
+					"notification-sound-microphone-unmuted",
 					&mut self.notification_options.unmute,
 					Sound::Unmute,
 				),
@@ -314,37 +336,37 @@ impl MessagingUi {
 					Sound::PttStop,
 				),
 				(
-					"Deafen",
+					"notification-sound-deafen",
 					&mut self.notification_options.deafen,
 					Sound::Deafen,
 				),
 				(
-					"Undeafen",
+					"notification-sound-undeafen",
 					&mut self.notification_options.undeafen,
 					Sound::Undeafen,
 				),
 				(
-					"Camera On",
+					"notification-sound-camera-on",
 					&mut self.notification_options.camera_on,
 					Sound::CameraOn,
 				),
 				(
-					"Screen Share Started",
+					"notification-sound-screen-share-started",
 					&mut self.notification_options.screen_share_on,
 					Sound::ScreenShareOn,
 				),
 				(
-					"Call Joined",
+					"notification-sound-call-joined",
 					&mut self.notification_options.user_join,
 					Sound::UserJoin,
 				),
 				(
-					"User Left Call",
+					"notification-sound-user-left-call",
 					&mut self.notification_options.user_leave,
 					Sound::UserLeave,
 				),
 				(
-					"Viewer Joined Stream",
+					"notification-sound-viewer-joined-stream",
 					&mut self.notification_options.viewer_join,
 					Sound::ViewerJoin,
 				),

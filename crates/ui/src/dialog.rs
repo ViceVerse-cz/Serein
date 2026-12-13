@@ -260,7 +260,7 @@ impl Body<'_> {
 				let size = egui::vec2(ui.available_width(), design::BUTTON_HEIGHT);
 				ui.allocate_ui_with_layout(
 					size,
-					egui::Layout::right_to_left(egui::Align::Center),
+					crate::design::end_layout(egui::Align::Center),
 					add,
 				)
 				.inner
@@ -539,14 +539,30 @@ fn toolbar_header(
 		.show(ui, |ui| {
 			ui.set_width(ui.available_width());
 			let width = ui.available_width();
+			let rtl = design::is_rtl();
 			ui.allocate_ui_with_layout(
 				egui::vec2(width, 38.0),
-				egui::Layout::left_to_right(egui::Align::Center),
+				if rtl {
+					egui::Layout::right_to_left(egui::Align::Center)
+				} else {
+					egui::Layout::left_to_right(egui::Align::Center)
+				},
 				|ui| {
-					header_icon(ui, tone, icon, &colors);
+					if !rtl {
+						header_icon(ui, tone, icon, &colors);
+					}
+					if rtl && dismissable {
+						close = icons::button(
+							ui,
+							icons::Icon::Close,
+							30.0,
+							&crate::i18n::translate("dialog-header-close-dialog-esc"),
+						)
+						.clicked();
+					}
 					ui.add(
 						egui::Label::new(
-							design::semibold(ui, title, 19.0).color(colors.text_strong),
+							design::semibold(ui, title.clone(), 19.0).color(colors.text_strong),
 						)
 						.wrap_mode(egui::TextWrapMode::Extend),
 					);
@@ -555,10 +571,14 @@ fn toolbar_header(
 						(ui.available_width() - if dismissable { 38.0 } else { 0.0 }).max(80.0);
 					ui.allocate_ui_with_layout(
 						egui::vec2(toolbar_width, 38.0),
-						egui::Layout::left_to_right(egui::Align::Center),
+						if rtl {
+							egui::Layout::right_to_left(egui::Align::Center)
+						} else {
+							egui::Layout::left_to_right(egui::Align::Center)
+						},
 						toolbar,
 					);
-					if dismissable {
+					if !rtl && dismissable {
 						close = icons::button(
 							ui,
 							icons::Icon::Close,
@@ -566,6 +586,9 @@ fn toolbar_header(
 							&crate::i18n::translate("dialog-header-close-dialog-esc"),
 						)
 						.clicked();
+					}
+					if rtl {
+						header_icon(ui, tone, icon, &colors);
 					}
 				},
 			);
@@ -617,21 +640,69 @@ fn header(
 		.show(ui, |ui| {
 			ui.set_width(ui.available_width());
 			ui.horizontal_top(|ui| {
-				header_icon(ui, tone, icon, &colors);
+				let rtl = design::is_rtl();
+				if rtl && dismissable {
+					close = icons::button(
+						ui,
+						icons::Icon::Close,
+						30.0,
+						&crate::i18n::translate("dialog-header-close-dialog-esc"),
+					)
+					.clicked();
+				}
+				if !rtl {
+					header_icon(ui, tone, icon, &colors);
+				}
 				let text_width = (ui.available_width() - 34.0).max(1.0);
 				ui.allocate_ui_with_layout(
 					egui::vec2(text_width, 0.0),
-					egui::Layout::top_down(egui::Align::Min),
+					egui::Layout::top_down(if rtl {
+						egui::Align::Max
+					} else {
+						egui::Align::Min
+					}),
 					|ui| {
 						ui.set_width(text_width);
 						ui.spacing_mut().item_spacing.y = 3.0;
-						ui.add(
-							egui::Label::new(
-								design::semibold(ui, title, 19.0).color(colors.text_strong),
-							)
-							.wrap(),
-						);
-						if let Some(subtitle) = subtitle {
+						if rtl {
+							if let Some(icon) = icon.filter(|_| tone != Tone::Danger) {
+								ui.horizontal(|ui| {
+									ui.with_layout(
+										egui::Layout::right_to_left(egui::Align::Center),
+										|ui| {
+											header_icon(ui, tone, Some(icon), &colors);
+											ui.add(
+												egui::Label::new(
+													design::semibold(ui, title.clone(), 19.0)
+														.color(colors.text_strong),
+												)
+												.wrap(),
+											);
+										},
+									);
+								});
+							} else {
+								if tone == Tone::Danger {
+									header_icon(ui, tone, icon, &colors);
+								}
+								ui.add(
+									egui::Label::new(
+										design::semibold(ui, title.clone(), 19.0)
+											.color(colors.text_strong),
+									)
+									.wrap(),
+								);
+							}
+						} else {
+							ui.add(
+								egui::Label::new(
+									design::semibold(ui, title.clone(), 19.0)
+										.color(colors.text_strong),
+								)
+								.wrap(),
+							);
+						}
+						if let Some(subtitle) = subtitle.clone() {
 							ui.add(
 								egui::Label::new(
 									RichText::new(subtitle).size(13.0).color(colors.muted),
@@ -641,7 +712,7 @@ fn header(
 						}
 					},
 				);
-				if dismissable {
+				if !rtl && dismissable {
 					ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
 						close = icons::button(
 							ui,

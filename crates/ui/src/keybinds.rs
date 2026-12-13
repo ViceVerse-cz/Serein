@@ -60,40 +60,40 @@ pub(super) fn show(
 ) {
 	section(
 		ui,
-		"Navigation",
-		"Move around Serein without reaching for the mouse.",
+		&crate::i18n::translate("keybinds-section-navigation"),
+		&crate::i18n::translate("keybinds-section-navigation-desc"),
 		NAVIGATION,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Chat",
-		"Act on the open conversation.",
+		&crate::i18n::translate("keybinds-section-chat"),
+		&crate::i18n::translate("keybinds-section-chat-desc"),
 		CHAT,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Messages",
-		"Composer shortcuts are only active while you are writing.",
+		&crate::i18n::translate("keybinds-section-messages"),
+		&crate::i18n::translate("keybinds-section-messages-desc"),
 		MESSAGES,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Text Formatting",
-		"Apply or remove formatting in the composer.",
+		&crate::i18n::translate("keybinds-section-text-formatting"),
+		&crate::i18n::translate("keybinds-section-text-formatting-desc"),
 		FORMATTING,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Development",
-		"Copy build and environment information for an issue report.",
+		&crate::i18n::translate("keybinds-section-development"),
+		&crate::i18n::translate("keybinds-section-development-desc"),
 		&[KeybindAction::CopyIssueDiagnostics],
 		bindings,
 		capturing,
@@ -117,11 +117,11 @@ pub(super) fn show_voice(
 		.min(model::keybinds::MAX_PUSH_TO_TALK_RELEASE_MS);
 	design::slider_row(
 		ui,
-		"Push to Talk Release Delay",
-		Some("Keep transmitting briefly after you let go, so the end of a word is not cut off."),
+		"keybinds-ptt-release-delay",
+		Some("keybinds-ptt-release-delay-desc"),
 		&mut release,
 		0..=model::keybinds::MAX_PUSH_TO_TALK_RELEASE_MS,
-		" ms",
+		&format!(" {}", crate::i18n::translate("keybinds-ms-suffix")),
 	);
 	bindings.push_to_talk_release_ms = release;
 	ui.add_space(10.0);
@@ -149,7 +149,7 @@ fn voice_section(
 ) {
 	section(
 		ui,
-		"Voice",
+		&crate::i18n::translate("keybinds-section-voice"),
 		"Control your microphone and incoming audio during a connected call.",
 		VOICE,
 		bindings,

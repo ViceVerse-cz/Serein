@@ -216,3 +216,41 @@ fn title_strip_does_not_emit_caption_commands() {
 		);
 	}
 }
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[test]
+fn arabic_caption_close_reaches_the_window_instead_of_resize() {
+	crate::i18n::set_current(crate::i18n::Language::Arabic);
+	let ctx = egui::Context::default();
+	let mut view = MessagingUi {
+		custom_title_bar: true,
+		..Default::default()
+	};
+	let width = 760.0;
+	let position = if cfg!(target_os = "windows") {
+		egui::pos2(width - 2.0, 2.0)
+	} else {
+		egui::pos2(width - 32.0, 18.0)
+	};
+	frame_with_maximized(&ctx, &mut view, width, vec![], Some(false));
+	let press = frame_with_maximized(
+		&ctx,
+		&mut view,
+		width,
+		pointer(position, PointerButton::Primary, true),
+		Some(false),
+	);
+	assert!(
+		!press
+			.iter()
+			.any(|command| matches!(command, ViewportCommand::BeginResize(_)))
+	);
+	let release = frame_with_maximized(
+		&ctx,
+		&mut view,
+		width,
+		pointer(position, PointerButton::Primary, false),
+		Some(false),
+	);
+	assert!(release.contains(&ViewportCommand::Close));
+}

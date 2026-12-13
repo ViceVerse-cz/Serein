@@ -5565,3 +5565,431 @@ guild-tag-error-capacity = Yêu cầu hoặc phản hồi thông tin máy chủ 
 guild-tag-error-forbidden = Không có quyền truy cập.
 guild-tag-error-rate-limited = Đã vượt quá giới hạn tốc độ. Vui lòng đợi một lát rồi thử lại.
 guild-tag-error-network = Kết nối thất bại.
+
+join-server-title-create-your-server = Tạo máy chủ của bạn
+
+join-server-subtitle-create-your-server = Máy chủ là nơi bạn và bạn bè tụ họp. Hãy tạo máy chủ của riêng bạn và bắt đầu trò chuyện.
+
+join-server-title-tell-us-more = Hãy cho chúng tôi biết thêm về máy chủ của bạn
+
+join-server-subtitle-tell-us-more = Máy chủ mới của bạn dành cho một vài người bạn hay một cộng đồng lớn hơn?
+
+join-server-title-customize = Tùy chỉnh máy chủ của bạn
+
+join-server-subtitle-customize = Đặt tên và biểu tượng cho máy chủ mới. Bạn có thể thay đổi sau.
+
+join-server-action-please-wait = Vui lòng chờ…
+
+join-server-action-join-server = Tham gia máy chủ
+
+join-server-action-check-invite = Kiểm tra lời mời
+
+voice-profile-voice-isolation = Cách ly giọng nói
+
+voice-profile-voice-isolation-detail = Tự động khử tiếng ồn, khử vọng và tự động tăng mức cho giọng nói.
+
+voice-profile-studio = Studio
+
+voice-profile-studio-detail = Mở micrô không có khử tiếng ồn, khử vọng hay tự động tăng mức.
+
+voice-profile-custom = Tùy chỉnh
+
+voice-profile-custom-detail = Tự chọn khử tiếng ồn, độ nhạy và xử lý.
+
+voice-rnnoise-fallback = RNNoise đang hoạt động: thiết bị này quá bận để dùng DeepFilterNet.
+
+voice-microphone-gain = Mức tăng micrô
+
+voice-speaker-volume = Âm lượng loa
+
+voice-stop-preview = Dừng xem trước
+
+voice-preview-camera = Xem trước camera
+
+voice-looking-for-cameras = Đang tìm camera...
+
+notification-sound-new-message = Tin nhắn mới
+
+notification-sound-new-message-current-channel = Tin nhắn mới trong kênh tôi đang đọc
+
+notification-sound-incoming-ring = Chuông cuộc gọi đến
+
+notification-sound-outgoing-ring = Chuông cuộc gọi đi
+
+notification-sound-microphone-muted = Đã tắt micrô
+
+notification-sound-microphone-unmuted = Đã bật micrô
+
+notification-sound-deafen = Tắt âm thanh
+
+notification-sound-undeafen = Bật lại âm thanh
+
+messaging-permissions-filter-all-spam = Lọc tất cả thư rác
+
+messaging-permissions-filter-non-friends = Lọc tin nhắn từ người không phải bạn bè
+
+messaging-permissions-filter-non-friends-recommended = Đề xuất
+
+messaging-permissions-dont-filter-spam = Không lọc thư rác
+
+messaging-permissions-allow-dms = Cho phép DM từ các thành viên máy chủ khác
+
+messaging-permissions-filter-requests = Lọc tin nhắn từ thành viên máy chủ mà bạn có thể không biết
+
+messaging-permissions-filter-requests-detail = Chuyển tin nhắn từ những người bạn có thể không biết vào Yêu cầu tin nhắn.
+
+extensions-create-theme = Tạo chủ đề
+
+extensions-more = Thêm
+
+extensions-refresh = Làm mới
+
+extensions-import-package = Nhập gói…
+
+extensions-install-theme = Cài đặt chủ đề
+
+extensions-review-and-enable = Xem xét và bật
+
+server-invite-copied = Đã sao chép
+
+server-invite-copy = Sao chép
+
+server-invite-creating = Đang tạo…
+
+server-invite-create-link = Tạo liên kết
+
+server-invite-creating-link = Đang tạo liên kết mời…
+
+server-invite-create-link-prompt = Tạo liên kết để chia sẻ
+
+updates-not-checked = Chưa kiểm tra bản cập nhật.
+
+voice-exit-fullscreen = Thoát toàn màn hình
+
+voice-exit-fullscreen-esc = Thoát toàn màn hình (Esc)
+
+voice-view-voice-channel = Xem kênh thoại
+
+voice-stream-preview = Xem trước luồng phát
+
+voice-streaming-now = Đang phát trực tiếp
+
+voice-preview-hidden-or-unavailable = Bản xem trước bị ẩn hoặc không khả dụng
+
+voice-you-are-streaming = Bạn đang phát trực tiếp
+
+voice-watching = Đang xem
+
+voice-watch-stream = Xem luồng phát
+
+voice-you-are-already-streaming = Bạn đã đang phát trực tiếp trong kênh này
+
+voice-already-watching-stream = Bạn đã đang xem luồng phát này
+
+voice-stop-watching-before-opening-another = Hãy dừng xem luồng phát hiện tại trước khi mở luồng khác
+
+voice-join-channel-before-watching = Hãy tham gia kênh thoại này trước khi xem
+
+voice-stream-no-longer-live = Luồng phát này không còn trực tiếp nữa
+
+voice-could-not-join-stream-channel = Không thể tham gia kênh thoại của luồng phát này
+
+voice-leave-current-call-before-watching = Hãy rời cuộc gọi hiện tại trước khi xem luồng phát này
+
+voice-stream-not-available-in-connected-channel = Luồng phát này không khả dụng trong kênh thoại đang kết nối
+
+voice-your-screen-local-preview = Màn hình của bạn · xem trước cục bộ
+
+voice-stop-watching-this-stream = Dừng xem luồng phát này
+
+voice-screen-share-you-are-watching = Chia sẻ màn hình bạn đang xem
+
+voice-click-or-escape-to-return-grid = Nhấp hoặc nhấn Esc để quay lại lưới
+
+voice-click-to-enlarge = Nhấp để phóng to
+
+voice-connecting-to-stream = Đang kết nối với luồng phát…
+
+voice-stop-receiving-screen-share = Dừng nhận chia sẻ màn hình này
+
+notification-sound-camera-on = Bật camera
+
+notification-sound-screen-share-started = Đã bắt đầu chia sẻ màn hình
+
+notification-sound-call-joined = Đã tham gia cuộc gọi
+
+notification-sound-user-left-call = Người dùng đã rời cuộc gọi
+
+notification-sound-viewer-joined-stream = Người xem đã tham gia luồng phát
+
+messaging-permissions-friend-everyone = Mọi người
+
+messaging-permissions-friend-friends-of-friends = Bạn của bạn bè
+
+messaging-permissions-friend-server-members = Thành viên máy chủ
+
+messaging-permissions-friend-server-members-detail = Chỉ từ các máy chủ nơi bạn cũng cho phép Tin nhắn trực tiếp.
+
+messaging-permissions-personalized-requests = Hiển thị tin nhắn được cá nhân hóa
+
+messaging-permissions-personalized-requests-detail = Hiển thị tin nhắn được cá nhân hóa trong lời mời kết bạn đến. Nếu chấp nhận, tin nhắn vẫn sẽ xuất hiện trong DM của bạn.
+
+messaging-permissions-game-friend-dms = Cho phép bạn bè từ trò chơi gửi tin nhắn trực tiếp và lời mời
+
+messaging-permissions-game-friend-dms-detail = Cho phép bạn bè từ các trò chơi đã kết nối gửi DM và mời bạn chơi, ngay cả khi trò chơi không mở.
+
+messaging-permissions-game-dms-all = Hiển thị tất cả DM
+
+messaging-permissions-game-dms-shared = Chỉ hiển thị DM từ những người cũng chơi trò chơi
+
+messaging-permissions-game-dms-none = Không hiển thị DM
+
+keybinds-section-navigation = Điều hướng
+
+keybinds-section-navigation-desc = Di chuyển trong Serein mà không cần dùng chuột.
+
+keybinds-section-chat = Trò chuyện
+
+keybinds-section-chat-desc = Thao tác trên cuộc trò chuyện đang mở.
+
+keybinds-section-messages = Tin nhắn
+
+keybinds-section-messages-desc = Phím tắt trình soạn thảo chỉ hoạt động khi bạn đang nhập.
+
+keybinds-section-text-formatting = Định dạng văn bản
+
+keybinds-section-text-formatting-desc = Áp dụng hoặc xóa định dạng trong trình soạn thảo.
+
+keybinds-section-development = Phát triển
+
+keybinds-section-development-desc = Sao chép thông tin bản dựng và môi trường cho báo cáo sự cố.
+
+keybinds-section-voice = Giọng nói
+
+keybinds-section-voice-desc = Điều khiển micrô khi Serein đang được tập trung. Nhấn để nói được cấu hình trong Giọng nói & Video.
+
+keybinds-ptt-release-delay = Độ trễ nhả Nhấn để nói
+
+keybinds-ptt-release-delay-desc = Tiếp tục truyền trong chốc lát sau khi nhả phím để cuối câu không bị cắt. Bộ hẹn giờ sẽ đặt lại nếu bạn nhấn lại.
+
+keybinds-ms-suffix =  ms
+
+keybinds-already-bound-to = Đã được gán cho { $action }.
+
+voice-no-stream-preview = Không có bản xem trước luồng
+
+voice-not-in-this-channel = Bạn không ở trong kênh thoại này.
+
+voice-join-channel-to-watch = Tham gia kênh thoại để xem luồng này.
+
+voice-stream-join-channel-failed = Không thể tham gia kênh thoại của luồng này
+
+ext-cap-chat-draft-read = Đọc bản nháp của tôi và đề xuất thay đổi văn bản
+
+ext-cap-chat-input-read-visible = Đọc văn bản tiện ích mở rộng hiển thị trong hộp tin nhắn
+
+ext-cap-chat-timeline-read = Đọc tin nhắn đã tải và trạng thái kênh
+
+ext-cap-ui-selection-read = Đọc kênh nào đang mở và máy chủ/kênh nào đã tải
+
+ext-cap-theme-settings-read = Đọc cài đặt chủ đề đã chọn và các chủ đề tiện ích mở rộng có sẵn
+
+ext-cap-extension-catalog-read = Đọc tiện ích mở rộng nào đã cài đặt và bật
+
+ext-cap-profile-read = Đọc hồ sơ của tôi và các hồ sơ Serein đã tải
+
+ext-cap-presence-read = Đọc trạng thái hiện diện của người dùng đã tải
+
+ext-cap-member-roles-read = Đọc ID vai trò thành viên đã tải
+
+ext-cap-role-permissions-read = Đọc vai trò đã tải và ghi đè quyền kênh
+
+ext-cap-auth-session-read = Đọc đăng nhập Discord nào đang hoạt động
+
+ext-cap-voice-state-read = Đọc kết nối thoại và cài đặt thiết bị của tôi
+
+ext-cap-ui-toast = Hiển thị văn bản trạng thái nhỏ trong ứng dụng
+
+ext-cap-message-metadata-read = Đọc văn bản nhúng, nhãn dán và siêu dữ liệu tham chiếu tin nhắn đã tải
+
+ext-cap-forum-data-read = Đọc tóm tắt diễn đàn và chủ đề đã tải
+
+ext-cap-channel-metadata-read = Đọc chủ đề kênh, danh mục, chi tiết chủ đề và quyền đã tải
+
+ext-cap-member-details-read = Đọc thành viên máy chủ, vai trò và hồ sơ máy chủ đã tải
+
+ext-cap-message-context-read = Đọc trả lời, đề cập, siêu dữ liệu tệp đính kèm và phản ứng đã tải
+
+ext-cap-timeline-read = Đọc tin nhắn đã tải trong cuộc trò chuyện đang hoạt động
+
+ext-cap-members-read = Đọc thành viên đã tải của cuộc trò chuyện đang hoạt động
+
+ext-cap-friends-management-actions = Đề xuất thay đổi bạn bè, chặn, biệt danh và ghi chú để phê duyệt
+
+ext-cap-navigation-actions = Đề xuất mở cuộc trò chuyện, hồ sơ, tìm kiếm và chế độ xem ứng dụng
+
+extensions-default-description = Thêm một công cụ mới vào cuộc trò chuyện của bạn.
+
+voice-switch-calls-title = Chuyển cuộc gọi?
+
+voice-switch-call-confirm = Chuyển cuộc gọi
+
+voice-stay-in-call = Ở lại cuộc gọi
+
+voice-join-voice = Tham gia thoại
+
+voice-answer-call = Trả lời cuộc gọi
+
+voice-join-call = Tham gia cuộc gọi
+
+voice-start-voice-call = Bắt đầu cuộc gọi thoại
+
+voice-decline = Từ chối
+
+voice-stop-streaming = Dừng phát trực tiếp
+
+voice-preview-title = Xem trước giọng nói
+
+voice-call-failed = Cuộc gọi thất bại
+
+voice-connected = Đã kết nối giọng nói
+
+voice-connecting = Đang kết nối…
+
+voice-switch-to-channel = Chuyển sang kênh thoại này
+
+voice-turn-off-camera = Tắt camera
+
+voice-turn-on-camera = Bật camera
+
+status-paste-cancelled = Đã hủy dán; hãy chọn ô tin nhắn rồi dán lại
+
+status-paste-too-large = Văn bản đã dán vượt quá giới hạn bản nháp
+
+status-cancel-reply-before-restore = Hủy trả lời hiện tại trước khi khôi phục tin nhắn này
+
+status-text-restored-reselect-attachment = Đã khôi phục văn bản; hãy chọn lại tệp đính kèm trước khi gửi lại
+
+status-clear-draft-before-restore = Giữ hoặc xóa bản nháp hiện có trước khi khôi phục văn bản đang chờ
+
+status-no-mention-permission = Bạn không có quyền nhắc đến ai trong kênh này.
+
+status-draft-budget-full = Đã đầy giới hạn bản nháp. Hãy xóa một bản nháp hiện có trước khi khôi phục văn bản đang chờ
+
+status-earlier-message = một tin nhắn trước đó
+
+voice-camera-settings = Cài đặt camera
+
+voice-turn-off-noise-suppression = Tắt khử tiếng ồn
+
+voice-turn-on-noise-suppression = Bật khử tiếng ồn
+
+voice-noise-suppression-desc = Khử tiếng ồn giảm tiếng bàn phím, tiếng thở và tiếng quạt cục bộ.
+
+voice-noise-suppression-unavailable = Khử tiếng ồn không khả dụng trong bản dựng hoặc bản xem trước này.
+
+voice-selected-channel = kênh đã chọn
+
+voice-switch-calls-body = Bạn đang ở cuộc gọi khác. Rời khỏi đó và tham gia { $name }?
+
+voice-call-switch-cancelled = Đã hủy chuyển cuộc gọi: cuộc gọi trước chưa ngắt kết nối xong. Hãy thử tham gia lại.
+
+status-finish-edit-before-sticker = Hoàn tất hoặc hủy chỉnh sửa trước khi gửi nhãn dán.
+
+status-wait-upload-before-sticker = Hãy đợi tải lên xong trước khi gửi nhãn dán.
+
+status-finish-edit-before-gif = Hoàn tất hoặc hủy chỉnh sửa trước khi gửi GIF.
+
+status-send-unavailable = Không thể gửi với kết nối hoặc quyền hiện tại
+
+status-mention-will-not-fit = Không đủ chỗ cho lượt nhắc. Hãy rút ngắn tin nhắn hoặc giải phóng chỗ trong bản nháp.
+
+status-formatting-will-not-fit = Không đủ chỗ cho định dạng. Hãy rút ngắn tin nhắn hoặc giải phóng chỗ trong bản nháp.
+
+status-edit-kept-wait = Đã giữ chỉnh sửa. Hãy đợi tin nhắn và kết nối hiện tại, rồi nhập văn bản không trống.
+
+status-no-message-box-mention = Chế độ xem này không có hộp tin nhắn, nên lượt nhắc chưa được thêm.
+
+status-cached-history-awaiting-sync = Lịch sử đã lưu đệm · đang chờ đồng bộ
+
+status-conversation-unavailable = Cuộc trò chuyện không khả dụng
+
+status-opened-from-archive = Đã mở từ kho lưu trữ
+
+status-emoji-will-not-fit = Biểu tượng cảm xúc sẽ không vừa. Hãy rút ngắn tin nhắn này hoặc giải phóng chỗ trong bản nháp.
+
+status-image-share-no-attach = Không thể đính kèm hình ảnh tại đây; hãy thêm văn bản để gửi liên kết có tên.
+
+status-message-not-returned = Tin nhắn không được trả về; có thể đã bị xóa hoặc không còn khả dụng
+
+status-no-permission-use-command = Bạn không có quyền sử dụng lệnh này trong kênh này.
+
+status-finish-edit-upload-before-slash = Hãy hoàn tất chỉnh sửa hoặc tải lên trước khi dùng lệnh gạch chéo.
+
+status-remove-attachments-before-msg = Gửi hoặc xóa các tệp đính kèm đã chọn trước khi dùng /msg.
+
+status-wait-previous-dm = Hãy đợi tin nhắn trực tiếp trước đó mở.
+
+status-clear-draft-space-before-msg = Hãy giải phóng bớt chỗ cho bản nháp trước khi dùng /msg. Bản nháp của bạn đã được giữ lại.
+
+status-open-dm-first-or-choose-friend = Hãy mở DM với người dùng này trước, hoặc chọn một người bạn bằng /msg.
+
+status-dm-opened-review-enter-send = Đã mở tin nhắn trực tiếp. Hãy xem lại tin nhắn, rồi nhấn Enter để gửi.
+
+status-choose-command-before-run = Hãy chọn một lệnh trong danh sách trước khi chạy.
+
+status-slash-command-too-long = Kết quả lệnh gạch chéo vượt quá giới hạn độ dài tin nhắn.
+
+status-slash-gif-sticker-too-long = Dùng tối đa 64 ký tự trong tìm kiếm GIF hoặc nhãn dán.
+
+status-slash-msg-recipient-required = Chọn người nhận: /msg @user [tin nhắn]
+
+status-slash-text-required = Hãy thêm văn bản sau lệnh gạch chéo.
+
+status-slash-command-budget-exceeded = Lệnh gạch chéo vượt quá ngân sách đầu vào của phiên. Bản nháp của bạn đã được giữ lại.
+
+status-wait-current-dm-action = Hãy đợi hành động tin nhắn trực tiếp hiện tại hoàn tất
+
+status-calls-unavailable-session = Cuộc gọi không khả dụng trong phiên này
+
+status-dm-action-unavailable-kept = Hành động tin nhắn trực tiếp này không khả dụng; tin nhắn của bạn đã được giữ lại
+
+status-clear-draft-space-before-profile-open = Hãy giải phóng bớt chỗ cho bản nháp trước khi mở trò chuyện; tin nhắn hồ sơ của bạn đã được giữ lại
+extensions-ui-toolbar-refresh = Làm mới
+extensions-ui-toolbar-import-package = Nhập gói…
+extensions-ui-toolbar-create-theme = Tạo chủ đề
+extensions-ui-toolbar-more = Thêm
+extensions-ui-card-body-install-theme = Cài đặt chủ đề
+extensions-ui-card-body-use-theme = Dùng chủ đề
+extensions-ui-card-body-edit-theme = Chỉnh sửa chủ đề
+settings-account-page-managed-in-discord = Được quản lý trong Discord
+settings-account-page-exit-preview = Thoát bản xem trước
+extension-description-anonymise-file-names = Đặt tên ngẫu nhiên cho tệp đính kèm. Tệp có tên bắt đầu bằng emoji- hoặc sticker- giữ nguyên tên ban đầu.
+extension-description-clear-urls = Tự động xóa các phần tử theo dõi khỏi URL bạn gửi. Có sẵn trên mọi nền tảng.
+extension-description-copy-emoji-markdown = Sao chép emoji dưới dạng chuỗi có định dạng như <:blobcatcozy:1026533070955872337> từ bộ chọn emoji và phản ứng.
+extension-description-reverse-image-search = Tìm kiếm bất kỳ hình ảnh nào bằng Google Lens, Bing, Yandex, TinEye hoặc SauceNAO từ menu chuột phải.
+extensions-ui-card-body-retry-cleanup = Thử dọn dẹp lại
+join-server-audience-skip-this-question = Bỏ qua câu hỏi này
+
+voice-participant = Người tham gia
+voice-your-screen = Màn hình của bạn
+voice-stop-watching = Ngừng xem
+voice-stop-sharing = Ngừng chia sẻ
+voice-fullscreen = Toàn màn hình
+voice-fullscreen-hint = Xem màn hình được chia sẻ ở chế độ toàn màn hình
+voice-join-audio-hint = Tham gia thoại. Micrô sẽ bật sau khi cuộc gọi được bảo mật.
+voice-join-listen-hint = Tham gia để nghe. Bạn không thể nói trong kênh này.
+voice-stop-sharing-camera = Ngừng chia sẻ camera
+voice-camera-off-offline-preview = Camera đã tắt trong bản xem trước ngoại tuyến
+voice-camera-requires-h264 = Camera yêu cầu máy chủ thoại hỗ trợ H264
+voice-camera-unavailable-permissions = Quyền hiện tại của kênh không cho phép dùng camera
+voice-share-camera-with-call = Chia sẻ camera đã chọn trong cuộc gọi này
+voice-stop-sharing-screen = Ngừng chia sẻ màn hình
+voice-share-screen-or-window = Chia sẻ màn hình hoặc cửa sổ
+voice-screen-share-requires-desktop = Để chia sẻ màn hình, bạn cần kết nối với cuộc gọi, có quyền dùng video và dùng hệ thống máy tính được hỗ trợ.
+voice-share-your-screen = { screen-show-share-your-screen }
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count } lời mời kết bạn
+
+notifications-home-message-requests = { $count } yêu cầu nhắn tin
