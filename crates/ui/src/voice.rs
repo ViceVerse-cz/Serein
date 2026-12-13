@@ -1095,7 +1095,7 @@ impl MessagingUi {
 								&& self.can_watch(state, entry.channel, entry.participant.user);
 							// Already watching: a click focuses the stream instead of starting it.
 							let focusable = watching && !is_own;
-							let preview_clickable = can_watch || focusable;
+							let watch_actionable = can_watch || focusable;
 							let url = state
 								.voice
 								.preview
@@ -1160,7 +1160,7 @@ impl MessagingUi {
 							let preview_response = ui.interact(
 								image_rect,
 								ui.scope_id().with("stream-preview-click"),
-								if preview_clickable {
+								if watch_actionable {
 									egui::Sense::click()
 								} else {
 									egui::Sense::hover()
@@ -1190,11 +1190,11 @@ impl MessagingUi {
 									egui::FontId::new(16.0, design::medium_family(ui.ctx())),
 									egui::Color32::WHITE,
 								);
-								if preview_clickable {
+								if watch_actionable {
 									ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
 								}
 							}
-							if preview_clickable && preview_response.clicked() {
+							if watch_actionable && preview_response.clicked() {
 								self.stream_preview_watch =
 									Some((entry.channel, entry.participant.user));
 								watch_clicked = true;
@@ -1207,7 +1207,7 @@ impl MessagingUi {
 								"Watch Stream"
 							};
 							let button = ui
-								.add_enabled_ui(preview_clickable, |ui| {
+								.add_enabled_ui(watch_actionable, |ui| {
 									design::positive_icon_button(
 										ui,
 										crate::icons::Icon::ScreenShare,
@@ -1217,8 +1217,6 @@ impl MessagingUi {
 								.inner
 								.on_disabled_hover_text(if is_own {
 									"You are already streaming in this channel"
-								} else if watching {
-									"Already watching this stream"
 								} else if Self::watch_limit_reached(state, entry.channel) {
 									"Stop watching a stream before opening another"
 								} else {
@@ -8625,8 +8623,9 @@ mod tests {
 		assert!(!drawn(&mut messaging));
 	}
 
-	#[test]
-	fn clicking_the_preview_of_a_watched_stream_requests_it() {
+	/// Clicks the given streamer's preview image (`click_button` false) or its
+	/// watch button (true) and returns the recorded watch intent.
+	fn watched_preview_click_intent(watched: Id, click_button: bool) -> Option<(Id, Id)> {
 		let participant = |user| RosterEntry {
 			guild: Id(10),
 			channel: Id(25),
@@ -8644,12 +8643,12 @@ mod tests {
 			member: None,
 		};
 		let mut state = test_support::voice_demo_state();
-		state.voice.roster = vec![participant(Id(2)), participant(Id(3))];
-		state.voice.active.as_mut().unwrap().watching[0] = Some(Id(3));
+		state.voice.roster = vec![participant(Id(2)), participant(watched)];
+		state.voice.active.as_mut().unwrap().watching[0] = Some(watched);
 		let mut messaging = MessagingUi::default();
 		assert!(
-			messaging.watching(&state, Id(25), Id(3)),
-			"the demo call watches the second streamer"
+			messaging.watching(&state, Id(25), watched),
+			"the demo call watches the given streamer"
 		);
 		let ctx = egui::Context::default();
 		fn render(
@@ -8680,7 +8679,8 @@ mod tests {
 			.drop_without_applying_deltas();
 		}
 		let hover = |pos: egui::Pos2| vec![egui::Event::PointerMoved(pos)];
-		// Hover the watched streamer's row until its preview card is shown.
+		// Hover the watched streamer's row (below the 300pt spacer, near y=351)
+		// until its preview card is shown.
 		render(
 			&ctx,
 			&mut messaging,
@@ -8711,25 +8711,52 @@ mod tests {
 			]
 		};
 		// Hover the card first, like a real pointer arriving from the row.
-		render(&ctx, &mut messaging, &state, hover(card.center()), 0.015);
+		let click_pos = if click_button {
+			// Button: centred horizontally, and centred in the 44pt-tall button
+			// above the frame's 12pt bottom margin.
+			eggi::pos2(card.center().x, card.bottom() - 34.0)
+		} else {
+			card.center()
+		};
+		render(&ctx, &mut messaging, &state, hover(click_pos), 0.015);
 		render(
 			&ctx,
 			&mut messaging,
 			&state,
-			click(card.center(), true),
+			click(click_pos, true),
 			0.02,
 		);
 		render(
 			&ctx,
 			&mut messaging,
 			&state,
-			click(card.center(), false),
+			click(click_pos, false),
 			0.03,
 		);
+		messaging.stream_preview_watch
+	}
+
+	#[test]
+	fn clicking_the_preview_of_a_watched_stream_requests_it() {
 		assert_eq!(
-			messaging.stream_preview_watch,
+			watched_preview_click_intent(Id(3), false),
 			Some((Id(25), Id(3))),
 			"clicking the preview of an already-watched stream requests it again so it can be focused"
+		);
+		assert_eq!(
+			watched_preview_click_intent(Id(3), true),
+			Some((Id(25), Id(3))),
+			"clicking the Watching button of an already-watched stream requests it again"
+		);
+		assert_eq!(
+			watched_preview_click_intent(Id(1), false),
+			None,
+			"clicking the preview of your own watched stream does nothing"
+		);
+		assert_eq!(
+			watched_preview_click_intent(Id(1), true),
+			None,
+			"clicking the button of your own watched stream does nothing"
 		);
 	}
 
