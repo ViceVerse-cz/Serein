@@ -201,6 +201,7 @@ impl VideoUi {
 					download,
 					opening,
 					demo,
+					false,
 				);
 				if self.origin == VideoOrigin::Attachment {
 					crate::attachments::media_context_menu(
@@ -475,9 +476,18 @@ impl VideoUi {
 		download: &mut crate::DownloadUi,
 		opening: &mut Option<String>,
 		demo: bool,
+		reserve_star: bool,
 	) -> egui::Response {
 		self.show_player(
-			ui, message, attachment, origin, false, download, opening, demo,
+			ui,
+			message,
+			attachment,
+			origin,
+			false,
+			download,
+			opening,
+			demo,
+			reserve_star,
 		)
 	}
 	#[allow(clippy::too_many_arguments)]
@@ -491,6 +501,7 @@ impl VideoUi {
 		download: &mut crate::DownloadUi,
 		opening: &mut Option<String>,
 		demo: bool,
+		reserve_star: bool,
 	) -> egui::Response {
 		let colors = crate::design::palette(ui);
 		let active = self.origin == origin
@@ -669,14 +680,21 @@ impl VideoUi {
 		}
 		if (show_controls && state != VideoState::Playing) || (!active && hovered) {
 			let font = egui::FontId::proportional(12.0);
-			let galley = painter.layout(
-				attachment.filename.clone(),
-				font,
-				white,
-				(stage.width() - 32.0).max(16.0),
+			let left = if reserve_star { 42.0 } else { 8.0 };
+			// Leave room for the original/download controls and elide long names.
+			let right = if origin == VideoOrigin::Attachment {
+				76.0
+			} else {
+				42.0
+			};
+			let mut job =
+				egui::text::LayoutJob::simple_singleline(attachment.filename.clone(), font, white);
+			job.wrap = egui::text::TextWrapping::truncate_at_width(
+				(stage.width() - left - right - 12.0).max(1.0),
 			);
+			let galley = painter.layout_job(job);
 			let pill = egui::Rect::from_min_size(
-				stage.left_top() + egui::vec2(8.0, 8.0),
+				stage.left_top() + egui::vec2(left, 8.0),
 				galley.size() + egui::vec2(12.0, 6.0),
 			);
 			painter.rect_filled(pill, 4, egui::Color32::from_black_alpha(150));
@@ -1436,8 +1454,10 @@ mod tests {
 		};
 		let mut video = VideoUi::default();
 		let show = |video: &mut VideoUi| {
-			ctx.run_ui(
+			let mut star = egui::Rect::NOTHING;
+			let output = ctx.run_ui(
 				egui::RawInput {
+					events: vec![egui::Event::PointerMoved(egui::pos2(50.0, 50.0))],
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,
 						egui::vec2(436.0, 600.0),
@@ -1446,7 +1466,7 @@ mod tests {
 				},
 				|ui| {
 					ui.set_width(420.0);
-					video.show(
+					let response = video.show(
 						ui,
 						&message,
 						&attachment,
@@ -1454,10 +1474,27 @@ mod tests {
 						&mut crate::attachments::DownloadUi::default(),
 						&mut None,
 						false,
+						true,
 					);
+					star = crate::embeds::media_star(
+						ui,
+						&response,
+						true,
+						("test", "star"),
+						true,
+						"star",
+					)
+					.rect;
 				},
-			)
-			.drop_without_applying_deltas();
+			);
+			let filename = output.shapes.iter().find_map(|s| match &s.shape {
+				egui::Shape::Text(text) if text.galley.text() == attachment.filename => {
+					Some(text.galley.rect.translate(text.pos.to_vec2()))
+				}
+				_ => None,
+			});
+			output.drop_without_applying_deltas();
+			(star, filename)
 		};
 		show(&mut video);
 		// One queued poster request, still idle: playback never starts on its own,
@@ -1471,7 +1508,8 @@ mod tests {
 		// Draining (as the desktop does each frame) retries while unresolved;
 		// the desktop pending set absorbs the duplicates.
 		video.poster_queue.clear();
-		show(&mut video);
+		let (star, filename) = show(&mut video);
+		assert!(!star.intersects(filename.expect("hovered player title")));
 		assert_eq!(video.poster_queue.len(), 1);
 		// Bounds match the playback path; failures never cache a texture.
 		assert!(!video.accept_poster(&ctx, Id(3), 0, 1, &[]));

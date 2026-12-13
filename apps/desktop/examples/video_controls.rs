@@ -217,6 +217,7 @@ fn main() {
 					&mut DownloadUi::default(),
 					&mut None,
 					false,
+					false,
 				);
 				assert!(
 					ui.min_rect().width() <= width + 2.0,

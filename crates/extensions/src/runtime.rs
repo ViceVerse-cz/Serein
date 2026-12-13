@@ -5,7 +5,14 @@ use wasmi::{
 };
 
 const MEMORY_BYTES: usize = 16 * 1024 * 1024;
-const FUEL: u64 = 10_000_000;
+// Larger inputs need more decoding work. All guest code shares this
+// allowance, capped at 272,144,000 fuel by MAX_IO_BYTES.
+const FUEL_BASE: u64 = 10_000_000;
+const FUEL_PER_INPUT_BYTE: u64 = 1_000;
+
+fn fuel_for_input(input_bytes: usize) -> u64 {
+	FUEL_BASE + input_bytes as u64 * FUEL_PER_INPUT_BYTE
+}
 
 fn engine() -> Engine {
 	let mut config = Config::default();
@@ -41,7 +48,7 @@ fn module(engine: &Engine, bytes: &[u8]) -> Result<Module, Error> {
 pub(crate) fn validate_module(bytes: &[u8]) -> Result<(), Error> {
 	let engine = engine();
 	let module = module(&engine, bytes)?;
-	instantiate(&engine, &module).map(|_| ())
+	instantiate(&engine, &module, FUEL_BASE).map(|_| ())
 }
 
 // Classify only engine-owned codes: never surface Wasm-provided text or input/output bytes.
@@ -60,7 +67,11 @@ fn execution_error(error: wasmi::Error) -> Error {
 	}
 }
 
-fn instantiate(engine: &Engine, module: &Module) -> Result<(Store<StoreLimits>, Instance), Error> {
+fn instantiate(
+	engine: &Engine,
+	module: &Module,
+	fuel: u64,
+) -> Result<(Store<StoreLimits>, Instance), Error> {
 	let limits = StoreLimitsBuilder::new()
 		.memory_size(MEMORY_BYTES)
 		.memories(1)
@@ -71,7 +82,7 @@ fn instantiate(engine: &Engine, module: &Module) -> Result<(Store<StoreLimits>, 
 		.build();
 	let mut store = Store::new(engine, limits);
 	store.limiter(|limits| limits);
-	store.set_fuel(FUEL).map_err(|_| Error::Execution)?;
+	store.set_fuel(fuel).map_err(|_| Error::Execution)?;
 	let instance = Linker::new(engine)
 		.instantiate_and_start(&mut store, module)
 		.map_err(execution_error)?;
@@ -109,7 +120,7 @@ pub fn invoke(package: &Package, input: &Invocation) -> Result<Output, Error> {
 	}
 	let engine = engine();
 	let module = module(&engine, &package.wasm)?;
-	let (mut store, instance) = instantiate(&engine, &module)?;
+	let (mut store, instance) = instantiate(&engine, &module, fuel_for_input(bytes.len()))?;
 	let memory = instance.get_memory(&store, "memory").ok_or(Error::Module)?;
 	let alloc = instance
 		.get_typed_func::<i32, i32>(&store, "serein_alloc")

@@ -578,6 +578,9 @@ fn result_context_menu_copies_and_offers_plugin_message_actions() {
 		toggle: false,
 		icon_on: None,
 		needs_draft: false,
+		attachment_marks: Default::default(),
+		embed_marks: Default::default(),
+		include_attachment_urls: false,
 	};
 	view.search.extension_actions = std::sync::Arc::new(vec![plugin.clone()]);
 	let mut labels = Vec::new();
@@ -737,6 +740,9 @@ fn result_menu_withholds_text_actions_for_the_preview_notice() {
 		toggle: false,
 		icon_on: None,
 		needs_draft: false,
+		attachment_marks: Default::default(),
+		embed_marks: Default::default(),
+		include_attachment_urls: false,
 	}]);
 	let mut labels = Vec::new();
 	for _ in 0..3 {

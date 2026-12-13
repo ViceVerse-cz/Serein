@@ -88,6 +88,30 @@ fn fuel_interrupts_infinite_loop_and_memory_growth_traps() {
 	}
 }
 
+/// The loop below burns roughly 36M fuel: more than the base budget for a
+/// small invocation, well inside the budget a 60 KiB input scales to.
+#[test]
+fn fuel_budget_scales_with_input_size() {
+	let mut package = plugin(
+		r#"(module (memory (export "memory") 2 256)
+		(data (i32.const 65536) "\7b\7d")
+		(func (export "serein_alloc") (param i32) (result i32) (i32.const 0))
+		(func (export "serein_invoke") (param i32 i32) (result i64)
+			(local $i i32)
+			(block $done
+				(loop $spin
+					(br_if $done (i32.ge_u (local.get $i) (i32.const 4000000)))
+					(local.set $i (i32.add (local.get $i) (i32.const 1)))
+					(br $spin)))
+			(i64.const 281474976710658)))"#,
+	);
+	package.manifest.capabilities.push(Capability::Storage);
+	let mut small = input();
+	assert!(matches!(invoke(&package, &small), Err(Error::Fuel)));
+	small.storage = Some("x".repeat(60 * 1024));
+	assert!(invoke(&package, &small).is_ok());
+}
+
 #[test]
 fn diagnostics_distinguish_safe_runtime_input_and_output_failures() {
 	let trap = plugin(
@@ -698,4 +722,101 @@ fn custom_rpc_package_preserves_drafts_and_controls_presence() {
 		.insert("button1-url".into(), "javascript:alert(1)".into());
 	let invalid = invoke(&package, &input).expect("invalid field stays a valid editor panel");
 	assert!(invalid.rich_presence.is_none() && invalid.storage.is_none());
+}
+
+/// Native SDK tests do not exercise the Wasm fuel budget or the packaged bytes.
+#[test]
+fn media_favorites_full_picker_can_remove_and_reopen_under_fuel_limit() {
+	use serde_json::json;
+	let package = parse_package(include_bytes!(
+		"../../../extensions/plugins/packages/media-favorites.serein-extension"
+	))
+	.unwrap();
+	let rows = (1..=300)
+		.map(|id| {
+			json!({
+				"channel_id":"10", "message_id":id.to_string(),
+				"attachments":[{"id":"30","filename":"shot.png","size":1000,
+				"url":format!("https://cdn.discordapp.com/attachments/10/{id}/shot.png?ex={}", "a".repeat(90))}]
+			})
+		})
+		.collect::<Vec<_>>();
+	let storage = json!({"favorites":rows}).to_string();
+	let mut input = Invocation {
+		action: "open-picker".into(),
+		storage: Some(storage.clone()),
+		..Default::default()
+	};
+	let picker = invoke(&package, &input).unwrap().media_picker.unwrap();
+	// The first page stops at the host's item cap; the store itself is larger.
+	assert_eq!(picker.items.len(), 200);
+	assert!(picker.truncated);
+	assert_eq!(picker.load_more_action.as_deref(), Some("open"));
+	// The follow-up page rides the cursor and carries the remaining items.
+	let page = invoke(
+		&package,
+		&Invocation {
+			action: "open".into(),
+			storage: Some(storage),
+			values: [("media-cursor".into(), picker.next_cursor.clone().unwrap())].into(),
+			..Default::default()
+		},
+	)
+	.unwrap()
+	.media_picker
+	.unwrap();
+	assert_eq!(page.items.len(), 100);
+	assert!(!page.truncated);
+	assert!(page.next_cursor.is_none());
+	assert!(
+		page.items
+			.iter()
+			.all(|item| !picker.items.iter().any(|first| first.id == item.id))
+	);
+	input.action = "remove-selected".into();
+	input
+		.values
+		.insert("media".into(), picker.items[17].id.clone());
+	let saved = invoke(&package, &input).unwrap().storage.unwrap();
+	let reopened = invoke(
+		&package,
+		&Invocation {
+			action: "activate".into(),
+			storage: Some(saved.clone()),
+			..Default::default()
+		},
+	)
+	.unwrap();
+	let marks = reopened.attachment_marks.unwrap();
+	assert_eq!(marks.len(), 299);
+	assert!(!marks.iter().any(|m| m.message_id == "18"));
+
+	// Growing the 299-item store still fits the scaled budget and the
+	// serialized write response (storage plus marks).
+	let added = invoke(
+		&package,
+		&Invocation {
+			action: "toggle-attachment".into(),
+			storage: Some(saved),
+			selected_attachment_ref: Some(Box::new(SelectedAttachmentRef {
+				channel_id: "10".into(),
+				message_id: "999999".into(),
+				attachment: AttachmentSnapshot {
+					id: "31".into(),
+					filename: "new.png".into(),
+					size: 5,
+					content_type: Some("image/png".into()),
+					spoiler: false,
+					url: Some(format!(
+						"https://cdn.discordapp.com/attachments/10/999999/new.png?ex={}",
+						"b".repeat(90)
+					)),
+				},
+			})),
+			..Default::default()
+		},
+	)
+	.unwrap();
+	assert_eq!(added.attachment_marks.unwrap().len(), 300);
+	assert!(added.storage.is_some());
 }

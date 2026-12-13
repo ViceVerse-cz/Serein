@@ -231,6 +231,47 @@ launch until the offer is answered or the setting is on, and never afterwards. D
 it, so their idle CPU and memory were not sampled; release-build timing, a display with G-SYNC
 off and a computer without an NVIDIA driver were not measured.
 
+## Media Favorites preview — December 12–13, 2026
+
+Compared the feature branch at `b77b82c2` with version 1.1.2 on Linux x86-64.
+The release Wasm plugin built with Rust 1.100.1 for `wasm32-unknown-unknown`
+decreased from 1,630,503 to 1,527,943 bytes (−102,560 bytes, −6.29%).
+These are the JSON package sizes from `extensions/pack.py`. The plugin is installed
+separately from the desktop executable.
+
+One standard voice-enabled Linux release build per revision, packaged with
+`cargo xtask package --format dir`, produced the following sizes in bytes.
+The last row measures the installation tree using GNU tar with sorted names,
+epoch timestamps and zero owner and group IDs, piped through `gzip -n -1`.
+
+| Artifact | `b77b82c2` | Updated | Change |
+| --- | ---: | ---: | ---: |
+| Executable | 110,713,832 | 110,768,616 | +54,784 (+0.05%) |
+| Installed files | 116,152,481 | 116,207,265 | +54,784 (+0.05%) |
+| Compressed tree | 72,430,301 | 72,453,658 | +23,357 (+0.03%) |
+
+The original plugin with 10 million fuel exhausted its budget unstarring one
+image from 50 synthetic messages. The revised plugin with the same flat budget
+completed that removal but exhausted fuel opening 100 items. The host now grants
+10 million plus 1,000 per serialized invocation byte, up to 272,144,000 fuel.
+This increases the maximum work for **all** plugins. With this allowance the
+1.1.2 package activated, opened the first picker page and removed a star for
+50, 100, 300 and 700 messages. Each case used one invocation per operation,
+one image per message and a synthetic signed link with a 90-byte query value.
+
+During development, temporary instrumentation on an earlier build measured
+14,966,291 fuel opening 100 items. At 700 items (180,399 stored bytes) the
+picker consumed 63,665,524 fuel and adding a star consumed 92,637,908 fuel in
+about 4.7 seconds including Wasm compilation. Each invocation still reads the
+whole store and every change rewrites it. Times in this harness depend on
+other build activity and do not measure desktop UI latency or process memory.
+
+The plugin uses compact JSON keys and migrates older records on write. New saves
+allow 192 KiB of JSON and up to 224 KiB after escaping it for the next invocation.
+The host appends up to 40 pages of 200 items per picker. Run
+`cargo test --locked -p extensions --test sandbox media_favorites` to exercise a
+300-item store through both pages, removal, reactivation and another save.
+
 ## Discord message toolbar and safe extension ports — November 8, 2026
 
 Baseline `21f8870b` and this branch were built with pinned Rust 1.98.1 and locked dependencies on

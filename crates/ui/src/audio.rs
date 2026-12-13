@@ -114,6 +114,7 @@ impl AudioUi {
 		message: &Message,
 		attachment: &Attachment,
 		origin: AudioOrigin,
+		reserve_star: bool,
 	) -> egui::Response {
 		let colors = crate::design::palette(ui);
 		let voice = attachment.is_voice_message();
@@ -135,13 +136,17 @@ impl AudioUi {
 			attachment.duration_ms.map_or(0.0, |ms| ms as f64 / 1000.0)
 		};
 		let width = ui.available_width().min(if voice { 320.0 } else { 380.0 });
+		let mut margin = egui::Margin::same(12);
+		if reserve_star {
+			margin.right += 30;
+		}
 		let card = egui::Frame::new()
 			.fill(colors.raised)
 			.stroke(egui::Stroke::new(1.0, colors.border))
 			.corner_radius(if voice { 12 } else { 8 })
-			.inner_margin(12)
+			.inner_margin(margin)
 			.show(ui, |ui| {
-				ui.set_width((width - 26.0).max(1.0)); // Padding plus the one-point border.
+				ui.set_width((width - margin.sum().x - 2.0).max(1.0));
 				ui.spacing_mut().item_spacing = egui::vec2(10.0, 6.0);
 				ui.spacing_mut().slider_rail_height = 3.0;
 				// Chat buttons use the card fill; give media sliders their own visible track.
@@ -565,9 +570,11 @@ mod tests {
 			state: AudioState::Loading,
 			..Default::default()
 		};
+		ctx.enable_accesskit();
 		let frame = |audio: &mut AudioUi, events: Vec<egui::Event>| {
-			let mut card = egui::Rect::NOTHING;
-			ctx.run_ui(
+			let mut star = egui::Rect::NOTHING;
+			let mut clicked = false;
+			let output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,
@@ -577,18 +584,36 @@ mod tests {
 					..Default::default()
 				},
 				|ui| {
-					card = audio
-						.show(ui, &message, &file, AudioOrigin::Attachment)
-						.rect
+					let card = audio.show(ui, &message, &file, AudioOrigin::Attachment, true);
+					let response =
+						crate::embeds::media_star(ui, &card, true, ("test", "star"), false, "Star");
+					star = response.rect;
+					clicked = response.clicked();
 				},
-			)
-			.drop_without_applying_deltas();
-			card
+			);
+			let label = crate::i18n::translate("audio-waveform-seek-voice-message");
+			let wave = output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.unwrap()
+				.nodes
+				.iter()
+				.find(|(_, node)| node.label() == Some(label.as_str()))
+				.unwrap()
+				.1
+				.bounds()
+				.unwrap();
+			let rect = egui::Rect::from_min_max(
+				egui::pos2(wave.x0 as f32, wave.y0 as f32),
+				egui::pos2(wave.x1 as f32, wave.y1 as f32),
+			);
+			output.drop_without_applying_deltas();
+			(rect, star, clicked)
 		};
-		let card = frame(&mut audio, Vec::new());
-		// Border plus padding, then the 32-point play button and row spacing.
-		let (left, right) = (card.left() + 55.0, card.right() - 13.0);
-		let at = |fraction: f32| egui::pos2(left + (right - left) * fraction, card.top() + 29.0);
+		let (wave, star, _) = frame(&mut audio, Vec::new());
+		assert!(!wave.intersects(star));
+		let at = |fraction: f32| egui::pos2(wave.left() + wave.width() * fraction, wave.center().y);
 		let button = |pos, pressed| egui::Event::PointerButton {
 			pos,
 			button: egui::PointerButton::Primary,
@@ -622,5 +647,14 @@ mod tests {
 		frame(&mut audio, vec![button(at(0.75), false)]);
 		let seconds = seek(&mut audio).expect("release commits the drag");
 		assert!((seconds - 2.25).abs() < 0.15, "{seconds}");
+		frame(
+			&mut audio,
+			vec![
+				egui::Event::PointerMoved(star.center()),
+				button(star.center(), true),
+			],
+		);
+		assert!(frame(&mut audio, vec![button(star.center(), false)]).2);
+		assert!(seek(&mut audio).is_none());
 	}
 }

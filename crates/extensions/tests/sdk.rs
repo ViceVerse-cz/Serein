@@ -6,6 +6,7 @@ fn manifest(action: &str, surface: Surface) -> Manifest {
 	let mut capabilities = vec![Capability::Storage];
 	match surface {
 		Surface::Message => capabilities.push(Capability::SelectedMessage),
+		Surface::Attachment => capabilities.push(Capability::AttachmentActions),
 		Surface::Composer => capabilities.push(Capability::Composer),
 		Surface::Draft => capabilities.extend([Capability::Composer, Capability::ComposerStatus]),
 		Surface::Panel => capabilities.push(Capability::Appearance),
@@ -54,6 +55,9 @@ fn legacy_handler(input: sdk::Invocation) -> sdk::Output {
 		replacement: input.composer,
 		panel: Vec::new(),
 		storage: input.storage,
+		attachment_marks: None,
+		embed_marks: None,
+		media_picker: None,
 	}
 }
 /// Round-trips each surface's invocation through the SDK wire format and checks that legacy

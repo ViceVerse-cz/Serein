@@ -55,7 +55,10 @@ mod start_screen;
 mod theme_editor;
 pub use start_screen::{DecodedStartScreen, StartScreenView};
 mod thread_create;
-pub use extensions_ui::{ExtensionContext, ExtensionEntry, ExtensionRequest, ExtensionUi};
+pub use extensions_ui::{
+	AttachmentMarkKey, EmbedMarkKey, ExtensionContext, ExtensionEntry, ExtensionRequest,
+	ExtensionUi,
+};
 pub use interface_ui::PluginInterface;
 pub mod emoji;
 mod emoji_details;
@@ -5911,6 +5914,25 @@ impl MessagingUi {
 		{
 			self.extensions.report_error(error);
 		}
+		if let Some(text) =
+			self.extensions
+				.media_picker(&ctx, state, &mut self.avatars, self.editing.is_some())
+			&& let Some(channel) = state.selected
+		{
+			if self.editing.is_some() || !state.can_send(channel) {
+				self.extensions.notify(
+					design::Level::Warning,
+					crate::i18n::translate("extensions-ui-media-picker-unavailable"),
+				);
+			} else if extensions_ui::insert_media_link(state, &text) {
+				self.draft_changes.push(channel);
+			} else {
+				self.extensions.notify(
+					design::Level::Warning,
+					crate::i18n::translate("extensions-ui-media-picker-draft-full"),
+				);
+			}
+		}
 		self.keybinds_shortcut(&ctx);
 		self.theme_preview_navigation(ui);
 		let settings_open =
@@ -6768,6 +6790,7 @@ impl MessagingUi {
 					.then_some(self.reading_preferences.double_click_emoji());
 				self.timeline.instant_scrolling = !self.reading_preferences.smooth_scrolling;
 				self.timeline.extension_actions = self.extensions.message_actions();
+				self.timeline.attachment_actions = self.extensions.attachment_actions();
 				let alternatives = self.extensions.alternatives();
 				if !std::sync::Arc::ptr_eq(&self.timeline.alternatives, &alternatives)
 					&& crate::select::has_selection(ui.ctx())
@@ -6847,6 +6870,10 @@ impl MessagingUi {
 				if let Some((action, text, target)) = self.timeline.extension_request.take() {
 					self.extensions
 						.invoke_message(action, text, target, state, ui.ctx());
+				}
+				if let Some((action, selection)) = self.timeline.media_request.take() {
+					self.extensions
+						.invoke_media(action, selection, state, ui.ctx());
 				}
 				if let Some((message, anchor, trigger)) = self.timeline.reaction_picker.take() {
 					self.emoji_picker.dismiss(state, commands);
