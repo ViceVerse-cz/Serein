@@ -87,10 +87,11 @@ pub(super) struct Calls {
 	/// read as the participant ending their share. Bounded, oldest dropped first.
 	stopped_watches: Vec<String>,
 	/// The newest stopped key whose stop packet the socket owner has not confirmed
-	/// sending yet. The owner calls `watch_stop_sent` after a successful send and
-	/// `watch_stop_send_failed` to roll the marker back when the send fails, since
-	/// Discord cannot echo a stop it never received.
-	unconfirmed_stop: Option<String>,
+	/// sending yet, and whether that stop added the record. The owner calls
+	/// `watch_stop_sent` after a successful send and `watch_stop_send_failed` to roll
+	/// the marker back when the send fails, since Discord cannot echo a stop it never
+	/// received; a stop that reused an earlier confirmed record rolls back nothing.
+	unconfirmed_stop: Option<(String, bool)>,
 	// Optional metadata, retained until READY_SUPPLEMENTAL or reset within the roster budget.
 	// Overflow leaves participants using the existing user-ID fallback.
 	pub(super) users: BTreeMap<Id, User>,
@@ -407,6 +408,10 @@ impl Calls {
 				self.active = Some((channel, request));
 				self.stream = None;
 				self.watches.clear();
+				// Stop records belong to the previous call; a stale one must not
+				// suppress a genuine delete after rejoining.
+				self.stopped_watches.clear();
+				self.unconfirmed_stop = None;
 				self.active_guild = guild;
 				self.active_session = None;
 				self.negotiation_server = None;
@@ -427,6 +432,8 @@ impl Calls {
 					self.session_confirmed = false;
 					self.stream = None;
 					self.watches.clear();
+					self.stopped_watches.clear();
+					self.unconfirmed_stop = None;
 					self.camera = false;
 				}
 				return Ok(None);
@@ -530,7 +537,9 @@ impl Calls {
 	/// The stop packet never reached Discord, so no echo will follow: drop its marker
 	/// or a later genuine delete would be mistaken for the echo and suppressed.
 	pub(super) fn watch_stop_send_failed(&mut self) {
-		if let Some(key) = self.unconfirmed_stop.take() {
+		// Only a stop that added its own record rolls anything back; an earlier
+		// confirmed stop for the same key keeps its suppression.
+		if let Some((key, true)) = self.unconfirmed_stop.take() {
 			self.stopped_watches.retain(|stopped| stopped != &key);
 		}
 	}
@@ -669,13 +678,14 @@ impl Calls {
 				let key = self.watches.remove(index).key;
 				// The delete Discord echoes for this stop ends only our view; remember
 				// the key so it is not mistaken for the participant ending their share.
-				if !self.stopped_watches.contains(&key) {
+				let added = !self.stopped_watches.contains(&key);
+				if added {
 					if self.stopped_watches.len() >= 8 {
 						self.stopped_watches.remove(0);
 					}
 					self.stopped_watches.push(key.clone());
 				}
-				self.unconfirmed_stop = Some(key.clone());
+				self.unconfirmed_stop = Some((key.clone(), added));
 				Ok(Some(Frame::Text(
 					json!({"op":19,"d":{"stream_key":key}}).to_string().into(),
 				)))
@@ -874,14 +884,17 @@ impl Calls {
 					});
 			let stopped = kind == "STREAM_DELETE"
 				&& !terminal
-				&& self.active.is_some_and(|(active, _)| active == channel)
 				&& self
 					.stopped_watches
 					.iter()
 					.position(|stopped| stopped == &key.stream_key)
 					.is_some_and(|index| {
 						self.stopped_watches.remove(index);
-						true
+						// Only an echo inside the live call is suppressed. After
+						// leaving, the record merely retires: the participant update
+						// below still emits, and the stale record cannot swallow a
+						// genuine delete in a later call.
+						self.active.is_some_and(|(active, _)| active == channel)
 					});
 			if terminal {
 				self.stopped_watches
@@ -3503,6 +3516,68 @@ mod tests {
 		calls.stream_packet(watch(5), Some(Id(1))).unwrap();
 		calls.stream_packet(stop(5), Some(Id(1))).unwrap();
 		calls.watch_stop_send_failed();
+		delete(&mut calls, plain_delete);
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				streaming: false,
+				..
+			})
+		));
+
+		// A failed re-stop must not roll back the earlier confirmed stop's record
+		// for the same key: its echo is still suppressed.
+		announce(&mut calls);
+		calls.stream_packet(watch(6), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(6), Some(Id(1))).unwrap();
+		calls.watch_stop_sent();
+		calls.stream_packet(watch(7), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(7), Some(Id(1))).unwrap();
+		calls.watch_stop_send_failed();
+		delete(&mut calls, plain_delete);
+		assert!(
+			events.lock().unwrap().is_empty(),
+			"the first stop's echo stays suppressed after a failed re-stop"
+		);
+
+		// A stop echo arriving after Leave retires its record (and still emits),
+		// so rejoining cannot swallow the next genuine delete as that old echo.
+		announce(&mut calls);
+		calls.stream_packet(watch(8), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(8), Some(Id(1))).unwrap();
+		calls.watch_stop_sent();
+		calls
+			.packet(Command::Leave {
+				channel: Id(20),
+				request: 7,
+			})
+			.unwrap();
+		delete(&mut calls, plain_delete);
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				streaming: false,
+				..
+			})
+		));
+		calls
+			.dispatch(
+				"VOICE_STATE_UPDATE",
+				br#"{"channel_id":null,"user_id":"1"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.packet(Command::Join {
+				channel: Id(20),
+				request: 9,
+				ring: false,
+				mute: false,
+				deaf: false,
+			})
+			.unwrap();
+		announce(&mut calls);
 		delete(&mut calls, plain_delete);
 		assert!(matches!(
 			events.lock().unwrap().pop().unwrap(),
