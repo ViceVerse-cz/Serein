@@ -254,7 +254,9 @@ fn input(listed: Listed, client: Option<&Identity>, own: &OwnApplication) -> Opt
 	// mixer names cannot judge those streams: our own CPAL client is already excluded
 	// by OwnApplication::allows, and another application's stays shareable.
 	if !proxied_cpal(identity.name.as_deref())
-		&& MIXERS.iter().any(|mixer| binary.eq_ignore_ascii_case(mixer))
+		&& MIXERS
+			.iter()
+			.any(|mixer| binary.eq_ignore_ascii_case(mixer))
 	{
 		return None;
 	}
@@ -852,7 +854,8 @@ impl Scope {
 							// Timestamp first: a reader that sees the new answer also sees when
 							// it was answered, and can expire it without this thread.
 							thread_answered.store(
-								u64::try_from(thread_started.elapsed().as_millis()).unwrap_or(u64::MAX),
+								u64::try_from(thread_started.elapsed().as_millis())
+									.unwrap_or(u64::MAX),
 								Ordering::Release,
 							);
 							thread_answer.store(value, Ordering::Release);
@@ -949,7 +952,9 @@ fn admit(inputs: Vec<Input>, excluded: &[Input], scope: &Scope) -> Vec<Input> {
 fn niri_casts_supported(version: &str) -> Option<bool> {
 	let start = version.find(|c: char| c.is_ascii_digit())?;
 	let leading = |part: &str| -> Option<u32> {
-		let end = part.find(|c: char| !c.is_ascii_digit()).unwrap_or(part.len());
+		let end = part
+			.find(|c: char| !c.is_ascii_digit())
+			.unwrap_or(part.len());
 		part[..end].parse().ok()
 	};
 	let mut parts = version[start..].split(".");
@@ -1470,7 +1475,10 @@ pub(super) fn check_isolation() {
 		);
 		set(props, c"application.name", c"cpal-pulseaudio-42");
 		listed_input(null_mut(), &info, 0, data);
-		assert!(list.inputs().is_empty(), "our own CPAL stream stays excluded");
+		assert!(
+			list.inputs().is_empty(),
+			"our own CPAL stream stays excluded"
+		);
 		set(props, c"application.name", c"PipeWire");
 		listed_input(null_mut(), &info, 0, data);
 		assert!(
@@ -1643,7 +1651,10 @@ pub(super) fn check_isolation() {
 	assert_eq!(unrestricted.snapshot(), WHOLE_SCREEN);
 	assert!(Scope::includes(unrestricted.snapshot(), 21701));
 	assert!(!unrestricted.is_unsupported());
-	assert!(Scope::includes(Scope::fixed(WHOLE_SCREEN).snapshot(), 21701));
+	assert!(Scope::includes(
+		Scope::fixed(WHOLE_SCREEN).snapshot(),
+		21701
+	));
 	assert!(!Scope::includes(Scope::fixed(UNRESOLVED).snapshot(), 21701));
 	// A lookup thread stalled mid-query cannot keep an old answer admissible past
 	// its expiry: the mixer judges the answer age from the last success itself.
