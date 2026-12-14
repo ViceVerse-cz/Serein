@@ -4390,6 +4390,30 @@ voice-mute-toggle-unmute = Stummschaltung aufheben
 voice-mute-toggle-with-settings-input-settings = Eingabeeinstellungen
 # Context: mute_toggle_with_settings
 voice-mute-toggle-with-settings-output-settings = Ausgabeeinstellungen
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-open-that-sound = Dieser Ton konnte nicht geöffnet werden
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-start-sound-decoding = Tondecodierung konnte nicht gestartet werden
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Dieser Ton ist beschädigt oder wird nicht unterstützt
+# Context: voice_soundboard_status
+voice-soundboard-status-join-a-call-to-play-sounds = Tritt einem Anruf bei, um Töne abzuspielen
+# Context: voice_soundboard_status
+voice-soundboard-status-reading-that-sound = Dieser Ton wird eingelesen
+# Context: voice_soundboard_status
+voice-soundboard-status-remove-a-sound-before-adding-another = Entferne einen Ton, bevor du einen weiteren hinzufügst
+# Context: voice_soundboard_status
+voice-soundboard-status-sound-decoding-stopped = Tondecodierung wurde gestoppt
+# Context: voice_soundboard_status
+voice-soundboard-status-sounds-are-off-right-now = Töne sind derzeit aus
+# Context: voice_soundboard_status
+voice-soundboard-status-still-reading-the-sound-you-chose = Der gewählte Ton wird noch eingelesen
+# Context: voice_soundboard_status
+voice-soundboard-status-that-file-has-no-playable-audio = Diese Datei enthält keinen abspielbaren Ton
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-longer-than-60-seconds = Dieser Ton ist länger als 60 Sekunden
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Dieser Ton ist zu groß
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Stream-Ton stummschalten
 # Context: stream_audio_controls
@@ -4482,6 +4506,18 @@ voice-voice-popup-content-reset-levels = Pegel zurücksetzen
 voice-voice-popup-content-speaker-volume = Lautsprecherlautstärke
 # Context: voice_popup_content
 voice-voice-popup-content-speakers = Lautsprecher
+# Context: voice_popup_content
+voice-voice-popup-content-add-sound = Ton hinzufügen
+# Context: voice_popup_content
+voice-voice-popup-content-play-a-sound-into-the-call-clips-stay-in-this-session-up-to-a-minute-each = Spiele einen Ton in den Anruf. Clips bleiben in dieser Sitzung; jeweils bis zu einer Minute.
+# Context: voice_popup_content
+voice-voice-popup-content-play-this-sound-into-the-call = Diesen Ton in den Anruf abspielen
+# Context: voice_popup_content
+voice-voice-popup-content-remove = Entfernen
+# Context: voice_popup_content
+voice-voice-popup-content-soundboard = Soundboard
+# Context: voice_popup_content
+voice-voice-popup-content-stop-this-sound = Diesen Ton stoppen
 # Context: voice_popup_content
 voice-voice-popup-content-voice-privacy-code = Sprach-Datenschutzcode
 # Context: voice_processing_controls

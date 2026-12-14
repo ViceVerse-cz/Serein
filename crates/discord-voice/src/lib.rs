@@ -11,6 +11,7 @@ mod microphone;
 mod mixer;
 mod presentation;
 pub mod screen;
+pub mod soundboard;
 mod stream_audio_receive;
 mod stream_playout;
 mod stream_sync;
@@ -56,6 +57,8 @@ pub struct Controls {
 	pub user_volumes: [(u64, u16); 64],
 	/// Watched stream playback percentage, independently muted with zero.
 	pub stream_volume: u16,
+	/// Session sounds may reach the outgoing stream; speaking permission and server mute clear it.
+	pub sound: bool,
 	/// Speaker volume percentage (0–200) for call and stream audio, applied before the limiter.
 	pub output_volume: u16,
 	/// Microphone encoding; may change during the call.
@@ -74,6 +77,7 @@ impl Default for Controls {
 			deafened: false,
 			user_volumes: [(0, 100); 64],
 			stream_volume: 100,
+			sound: true,
 			output_volume: 100,
 			microphone: Default::default(),
 			channel_bitrate: None,
@@ -95,6 +99,8 @@ pub enum Status {
 	Latency(Option<std::time::Duration>),
 	/// Latest active user IDs, zero-padded to the 64-participant limit.
 	Speaking(Box<[u64; 64]>),
+	/// Sound being played into the call, cleared when it ends or is stopped.
+	Soundboard(Option<u64>),
 }
 
 #[cfg(test)]

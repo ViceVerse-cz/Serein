@@ -382,6 +382,7 @@ pub async fn run(
 		camera,
 		remote_video,
 		[stream_audio, None],
+		None,
 		emit,
 		Identity::generate(),
 	)
@@ -397,6 +398,7 @@ pub async fn run_with_identity(
 	camera: Option<Receiver<crate::camera_video::Frame>>,
 	remote_video: Option<VideoSink>,
 	stream_audio: crate::stream_playout::Sources,
+	sounds: Option<Receiver<crate::soundboard::Message>>,
 	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
 	identity: Arc<Identity>,
 ) -> Result<(), &'static str> {
@@ -410,6 +412,7 @@ pub async fn run_with_identity(
 			camera,
 			remote_video,
 			stream_audio,
+			sounds,
 			emit,
 			identity,
 			url,
@@ -427,6 +430,7 @@ async fn run_inner(
 	camera: Option<Receiver<crate::camera_video::Frame>>,
 	remote_video: Option<VideoSink>,
 	stream_audio: crate::stream_playout::Sources,
+	sounds: Option<Receiver<crate::soundboard::Message>>,
 	emit: impl Fn(Status) -> Result<(), ()>,
 	identity: Arc<Identity>,
 	url: String,
@@ -439,6 +443,8 @@ async fn run_inner(
 	};
 	let mut receivers = Receivers::default();
 	let mut watch = VideoWatch::new();
+	let mut soundboard = sounds.map(crate::soundboard::Player::new);
+	let mut sounding = None;
 	let mut metrics = crate::diagnostics::Metrics::new(crate::diagnostics::Scope::Transport);
 	emit(Status::Connecting).map_err(|_| "Call interface closed")?;
 	let config = WebSocketConfig::default()
@@ -730,19 +736,29 @@ async fn run_inner(
 					   local_activity=if (enabled || waiting) && !control.muted && !control.deafened && !stalled {
 						   crate::activity::hold_at(latest.as_ref().map_or(0.0, |frame| frame.iter().filter(|s| s.is_finite()).map(|s| s*s).sum()),local_activity,control.activity_threshold_db)
 					   } else {0};
+					   // Session sounds share the microphone's encoder and 20 ms clock; a sound keeps the
+					   // outgoing stream alive while the microphone is muted, but never while deafened or
+					   // before the transport is ready. A closed gate drops the clip, so whatever it returns
+					   // here is the sound that is heard.
+					   let (sound,sound_id)=soundboard.as_mut().map_or((None,None),|player|player.tick(soundboard_audible(enabled,control.deafened,control.sound)));
+					   if sound_id != sounding {sounding = sound_id; emit(Status::Soundboard(sound_id)).map_err(|_|"Call interface closed")?;}
+					   let sounding = sound.is_some();
 					   let active=enabled && !control.muted && !control.deafened && latest.is_some();
+					   let active_now = active || sounding;
 					   // Other participants keep the last speaking notification, so it follows detected
 					   // activity or held Push to Talk, not the presence of frames: an open microphone or
-					   // the gate's release margin keeps frames coming in silence.
-					   match speaking.tick(active,local_activity,control.push_to_talk) {
+					   // the gate's release margin keeps frames coming in silence. A playing sound counts
+					   // as activity, like the microphone it shares the encoder with.
+					   match speaking.tick(active_now,if sounding {1} else {local_activity},control.push_to_talk) {
 						   Some(Announcement::Start) => json_send(&mut ws,json!({"op":5,"d":{"speaking":1,"delay":0,"ssrc":ssrc}})).await?,
 						   Some(Announcement::Stop) => json_send(&mut ws,json!({"op":5,"d":{"speaking":0,"delay":0,"ssrc":ssrc}})).await?,
 						   None => {}
 					   }
-					   if enabled && (active || speaking.tail()) {
+					   if enabled && (active_now || speaking.tail()) {
 						   let start = metrics.start();
-						   let data=if active {
-							   let frame=latest.unwrap();
+						   let data=if active_now {
+							   let mut frame=latest.unwrap_or([0.0; 960]);
+							   if let Some(sound)=&sound {crate::soundboard::add(&mut frame,sound);}
 							   for (sample, pair) in frame.iter().zip(stereo.as_chunks_mut::<2>().0) {
 								   let sample = if sample.is_finite() {sample.clamp(-1.0,1.0)} else {0.0};
 								   pair[0] = sample;
@@ -757,7 +773,7 @@ async fn run_inner(
 						   metrics.finish(crate::diagnostics::Stage::Encode, start);
 						   if let Some(socket)=&udp {udp_failures.send(socket,&wire,"Voice UDP send failed")?;}
 						   sequence=sequence.wrapping_add(1);
-						   if speaking.sent(active) {json_send(&mut ws,json!({"op":5,"d":{"speaking":0,"delay":0,"ssrc":ssrc}})).await?;}
+						   if speaking.sent(active_now) {json_send(&mut ws,json!({"op":5,"d":{"speaking":0,"delay":0,"ssrc":ssrc}})).await?;}
 					   }
 					   timestamp=timestamp.wrapping_add(960);
 					   let mut drops = 0;
@@ -766,8 +782,10 @@ async fn run_inner(
 						   let start = metrics.start();
 						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes);
 		let extra=stream_playout.frames(&stream_audio,control.stream_volume,stalled);
+		let mut frame=crate::PlaybackFrame::mix(frame,extra);
+		if let Some(sound)=&sound {match &mut frame {Some(frame)=>{crate::soundboard::add(&mut frame.samples,sound);} None=>{frame=Some((*sound).into());}}}
 		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
-		let frame=output.process(crate::PlaybackFrame::mix(frame,extra),control.output_volume);
+		let frame=output.process(frame,control.output_volume);
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
 						   if let Some(frame)=frame {drops = u64::from(playback.try_send(frame).is_err());}
 						   if !heard && remote_audio {heard=true;emit(Status::RemoteAudio).map_err(|_|"Call interface closed")?;}
@@ -1106,6 +1124,13 @@ impl StreamAudio {
 		self.pending.drain(..STREAM_AUDIO_FRAME);
 		Some(frame)
 	}
+}
+
+/// Whether a session sound may play on this tick. A sound needs the ready transport (`enabled`),
+/// so one requested while the call is still negotiating, resuming or waiting for a peer is
+/// dropped instead of starting unannounced; the user's own switch and deafening close it too.
+fn soundboard_audible(enabled: bool, deafened: bool, sound: bool) -> bool {
+	enabled && !deafened && sound
 }
 
 fn soundshare_announcement(
@@ -1991,6 +2016,31 @@ mod tests {
 	use super::*;
 	use crate::video_receive::Receivers;
 	use opus2::Decoder;
+	#[test]
+	fn sounds_play_only_on_a_ready_transport_and_through_an_audible_gate() {
+		assert!(soundboard_audible(true, false, true));
+		// Negotiating, resuming or waiting for a peer: there is no transport to hear a sound on.
+		assert!(!soundboard_audible(false, false, true));
+		// Deafened or switched off in the call interface closes the same gate.
+		assert!(!soundboard_audible(true, true, true));
+		assert!(!soundboard_audible(true, false, false));
+		let (send, receive) = std::sync::mpsc::channel();
+		let mut player = crate::soundboard::Player::new(receive);
+		send.send(crate::soundboard::Message::Play {
+			id: 1,
+			samples: vec![0.5; 1_920].into(),
+		})
+		.unwrap();
+		// A request queued before the call is ready is dropped, not replayed when it is.
+		assert_eq!(
+			player.tick(soundboard_audible(false, false, true)),
+			(None, None)
+		);
+		assert_eq!(
+			player.tick(soundboard_audible(true, false, true)),
+			(None, None)
+		);
+	}
 	#[test]
 	fn camera_transition_requests_a_keyframe_despite_the_feedback_throttle() {
 		let frame = |sequence, keyframe| crate::camera_video::Frame {
@@ -3404,6 +3454,7 @@ mod tests {
 			Some(camera_rx),
 			None,
 			[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
+			None,
 			move |status| match status {
 				Status::Latency(sample) => latency_tx.try_send(sample).map_err(|_| ()),
 				status => status_tx.try_send(status).map_err(|_| ()),
@@ -3444,6 +3495,7 @@ mod tests {
 			loop {
 				tokio::select! {
 					status = status_rx.recv() => match status.unwrap() {
+						Status::Soundboard(_) => {}
 						Status::Ready { .. } => {
 							ready += 1;
 							if ready == 2 {
@@ -3702,6 +3754,7 @@ mod tests {
 			Some(camera_rx),
 			None,
 			[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
+			None,
 			move |status| status_tx.try_send(status).map_err(|_| ()),
 			Identity::generate(),
 			format!("ws://{address}"),

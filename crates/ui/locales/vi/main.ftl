@@ -4451,6 +4451,30 @@ voice-mute-toggle-unmute = Bật tiếng
 voice-mute-toggle-with-settings-input-settings = Cài đặt đầu vào
 # Context: mute_toggle_with_settings
 voice-mute-toggle-with-settings-output-settings = Cài đặt đầu ra
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-open-that-sound = Không thể mở âm thanh đó
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-start-sound-decoding = Không thể bắt đầu giải mã âm thanh
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Âm thanh đó bị hỏng hoặc không được hỗ trợ
+# Context: voice_soundboard_status
+voice-soundboard-status-join-a-call-to-play-sounds = Tham gia cuộc gọi để phát âm thanh
+# Context: voice_soundboard_status
+voice-soundboard-status-reading-that-sound = Đang đọc âm thanh đó
+# Context: voice_soundboard_status
+voice-soundboard-status-remove-a-sound-before-adding-another = Xóa một âm thanh trước khi thêm âm thanh khác
+# Context: voice_soundboard_status
+voice-soundboard-status-sound-decoding-stopped = Giải mã âm thanh đã dừng
+# Context: voice_soundboard_status
+voice-soundboard-status-sounds-are-off-right-now = Âm thanh hiện đang tắt
+# Context: voice_soundboard_status
+voice-soundboard-status-still-reading-the-sound-you-chose = Vẫn đang đọc âm thanh đã chọn
+# Context: voice_soundboard_status
+voice-soundboard-status-that-file-has-no-playable-audio = Tệp này không có âm thanh phát được
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-longer-than-60-seconds = Âm thanh đó dài hơn 60 giây
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Âm thanh đó quá lớn
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Tắt tiếng âm thanh luồng
 # Context: stream_audio_controls
@@ -4544,6 +4568,18 @@ voice-voice-popup-content-reset-levels = Đặt lại cấp độ
 voice-voice-popup-content-speaker-volume = Âm lượng loa
 # Context: voice_popup_content
 voice-voice-popup-content-speakers = Loa
+# Context: voice_popup_content
+voice-voice-popup-content-add-sound = Thêm âm thanh
+# Context: voice_popup_content
+voice-voice-popup-content-play-a-sound-into-the-call-clips-stay-in-this-session-up-to-a-minute-each = Phát âm thanh vào cuộc gọi. Các đoạn âm thanh chỉ ở trong phiên này; mỗi đoạn tối đa một phút.
+# Context: voice_popup_content
+voice-voice-popup-content-play-this-sound-into-the-call = Phát âm thanh này vào cuộc gọi
+# Context: voice_popup_content
+voice-voice-popup-content-remove = Xóa
+# Context: voice_popup_content
+voice-voice-popup-content-soundboard = Bảng âm thanh
+# Context: voice_popup_content
+voice-voice-popup-content-stop-this-sound = Dừng âm thanh này
 # Context: voice_popup_content
 voice-voice-popup-content-voice-privacy-code = Mã bảo mật giọng nói
 # Context: voice_processing_controls

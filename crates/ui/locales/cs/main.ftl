@@ -4406,6 +4406,30 @@ voice-mute-toggle-unmute = Zrušit ztlumení
 voice-mute-toggle-with-settings-input-settings = Nastavení vstupu
 # Context: mute_toggle_with_settings
 voice-mute-toggle-with-settings-output-settings = Nastavení výstupu
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-open-that-sound = Tento zvuk se nepodařilo otevřít
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-start-sound-decoding = Dekódování zvuku se nepodařilo spustit
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Tento zvuk je poškozený nebo nepodporovaný
+# Context: voice_soundboard_status
+voice-soundboard-status-join-a-call-to-play-sounds = Chcete-li přehrát zvuky, připojte se k hovoru
+# Context: voice_soundboard_status
+voice-soundboard-status-reading-that-sound = Načítá se tento zvuk
+# Context: voice_soundboard_status
+voice-soundboard-status-remove-a-sound-before-adding-another = Před přidáním dalšího zvuku jeden odeberte
+# Context: voice_soundboard_status
+voice-soundboard-status-sound-decoding-stopped = Dekódování zvuku bylo zastaveno
+# Context: voice_soundboard_status
+voice-soundboard-status-sounds-are-off-right-now = Zvuky jsou právě vypnuté
+# Context: voice_soundboard_status
+voice-soundboard-status-still-reading-the-sound-you-chose = Stále se načítá vybraný zvuk
+# Context: voice_soundboard_status
+voice-soundboard-status-that-file-has-no-playable-audio = Tento soubor neobsahuje přehratelný zvuk
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-longer-than-60-seconds = Tento zvuk je delší než 60 sekund
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Tento zvuk je příliš velký
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Ztlumit streamovaný zvuk
 # Context: stream_audio_controls
@@ -4498,6 +4522,18 @@ voice-voice-popup-content-reset-levels = Resetovat úrovně
 voice-voice-popup-content-speaker-volume = Hlasitost reproduktoru
 # Context: voice_popup_content
 voice-voice-popup-content-speakers = Reproduktory
+# Context: voice_popup_content
+voice-voice-popup-content-add-sound = Přidat zvuk
+# Context: voice_popup_content
+voice-voice-popup-content-play-a-sound-into-the-call-clips-stay-in-this-session-up-to-a-minute-each = Přehrát zvuk do hovoru. Klipy zůstávají v této relaci; každý nanejvýš minutu.
+# Context: voice_popup_content
+voice-voice-popup-content-play-this-sound-into-the-call = Přehrát tento zvuk do hovoru
+# Context: voice_popup_content
+voice-voice-popup-content-remove = Odstranit
+# Context: voice_popup_content
+voice-voice-popup-content-soundboard = Zvuková deska
+# Context: voice_popup_content
+voice-voice-popup-content-stop-this-sound = Zastavit tento zvuk
 # Context: voice_popup_content
 voice-voice-popup-content-voice-privacy-code = Hlasový soukromý kód
 # Context: voice_processing_controls

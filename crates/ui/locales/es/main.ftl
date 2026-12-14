@@ -4392,6 +4392,30 @@ voice-mute-toggle-unmute = Dejar de silenciar
 voice-mute-toggle-with-settings-input-settings = Configuración de entrada
 # Context: mute_toggle_with_settings
 voice-mute-toggle-with-settings-output-settings = Configuración de salida
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-open-that-sound = No se pudo abrir ese sonido
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-start-sound-decoding = No se pudo iniciar la decodificación del sonido
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Ese sonido está dañado o no es compatible
+# Context: voice_soundboard_status
+voice-soundboard-status-join-a-call-to-play-sounds = Únete a una llamada para reproducir sonidos
+# Context: voice_soundboard_status
+voice-soundboard-status-reading-that-sound = Leyendo ese sonido
+# Context: voice_soundboard_status
+voice-soundboard-status-remove-a-sound-before-adding-another = Elimina un sonido antes de añadir otro
+# Context: voice_soundboard_status
+voice-soundboard-status-sound-decoding-stopped = Se detuvo la decodificación del sonido
+# Context: voice_soundboard_status
+voice-soundboard-status-sounds-are-off-right-now = Los sonidos están desactivados ahora
+# Context: voice_soundboard_status
+voice-soundboard-status-still-reading-the-sound-you-chose = Todavía se está leyendo el sonido elegido
+# Context: voice_soundboard_status
+voice-soundboard-status-that-file-has-no-playable-audio = Ese archivo no contiene audio reproducible
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-longer-than-60-seconds = Ese sonido dura más de 60 segundos
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Ese sonido es demasiado grande
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Silenciar la transmisión de audio
 # Context: stream_audio_controls
@@ -4484,6 +4508,18 @@ voice-voice-popup-content-reset-levels = Restablecer niveles
 voice-voice-popup-content-speaker-volume = Volumen del altavoz
 # Context: voice_popup_content
 voice-voice-popup-content-speakers = Altavoces
+# Context: voice_popup_content
+voice-voice-popup-content-add-sound = Añadir sonido
+# Context: voice_popup_content
+voice-voice-popup-content-play-a-sound-into-the-call-clips-stay-in-this-session-up-to-a-minute-each = Reproduce un sonido en la llamada. Los clips permanecen en esta sesión; hasta un minuto cada uno.
+# Context: voice_popup_content
+voice-voice-popup-content-play-this-sound-into-the-call = Reproducir este sonido en la llamada
+# Context: voice_popup_content
+voice-voice-popup-content-remove = Eliminar
+# Context: voice_popup_content
+voice-voice-popup-content-soundboard = Mesa de sonido
+# Context: voice_popup_content
+voice-voice-popup-content-stop-this-sound = Detener este sonido
 # Context: voice_popup_content
 voice-voice-popup-content-voice-privacy-code = Código de privacidad de voz
 # Context: voice_processing_controls

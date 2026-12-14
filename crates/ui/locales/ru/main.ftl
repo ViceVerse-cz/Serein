@@ -4424,6 +4424,30 @@ voice-mute-toggle-unmute = Включить микрофон
 voice-mute-toggle-with-settings-input-settings = Настройки ввода
 # Context: mute_toggle_with_settings
 voice-mute-toggle-with-settings-output-settings = Настройки вывода
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-open-that-sound = Не удалось открыть этот звук
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-start-sound-decoding = Не удалось начать декодирование звука
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Этот звук повреждён или не поддерживается
+# Context: voice_soundboard_status
+voice-soundboard-status-join-a-call-to-play-sounds = Присоединитесь к звонку, чтобы воспроизводить звуки
+# Context: voice_soundboard_status
+voice-soundboard-status-reading-that-sound = Чтение этого звука
+# Context: voice_soundboard_status
+voice-soundboard-status-remove-a-sound-before-adding-another = Удалите один звук, прежде чем добавлять другой
+# Context: voice_soundboard_status
+voice-soundboard-status-sound-decoding-stopped = Декодирование звука остановлено
+# Context: voice_soundboard_status
+voice-soundboard-status-sounds-are-off-right-now = Звуки сейчас отключены
+# Context: voice_soundboard_status
+voice-soundboard-status-still-reading-the-sound-you-chose = Выбранный звук всё ещё читается
+# Context: voice_soundboard_status
+voice-soundboard-status-that-file-has-no-playable-audio = Этот файл не содержит воспроизводимого аудио
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-longer-than-60-seconds = Этот звук длиннее 60 секунд
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Этот звук слишком большой
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Отключить звук трансляции
 # Context: stream_audio_controls
@@ -4517,6 +4541,18 @@ voice-voice-popup-content-reset-levels = Сбросить уровни
 voice-voice-popup-content-speaker-volume = Громкость динамиков
 # Context: voice_popup_content
 voice-voice-popup-content-speakers = Динамики
+# Context: voice_popup_content
+voice-voice-popup-content-add-sound = Добавить звук
+# Context: voice_popup_content
+voice-voice-popup-content-play-a-sound-into-the-call-clips-stay-in-this-session-up-to-a-minute-each = Воспроизвести звук в звонке. Клипы остаются в этой сессии; каждый — до минуты.
+# Context: voice_popup_content
+voice-voice-popup-content-play-this-sound-into-the-call = Воспроизвести этот звук в звонке
+# Context: voice_popup_content
+voice-voice-popup-content-remove = Удалить
+# Context: voice_popup_content
+voice-voice-popup-content-soundboard = Звуковая доска
+# Context: voice_popup_content
+voice-voice-popup-content-stop-this-sound = Остановить этот звук
 # Context: voice_popup_content
 voice-voice-popup-content-voice-privacy-code = Голосовой код безопасности
 # Context: voice_processing_controls

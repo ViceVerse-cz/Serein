@@ -6802,6 +6802,7 @@ impl eframe::App for Desktop {
 		let presenter = paint_only_requester(frame);
 		self.video.set_presenter(presenter.clone());
 		self.voice.set_presenter(presenter);
+		self.voice.set_window(self.window.clone());
 		// `raw_input_hook` samples placements before the pass begins, where a requested repaint
 		// can be dropped when the pass starts, so the frame that saves a resting one is asked here.
 		// Every pass asks: a discarded pass's request would arrive stale and be ignored.
@@ -7215,7 +7216,7 @@ impl eframe::App for Desktop {
 		if self.state.auth == AuthState::Authenticated || self.state.demo {
 			self.poll_voice(ctx);
 		} else {
-			self.voice.stop();
+			self.voice.end_session();
 		}
 		self.sync_tray(ctx);
 		if self.state.voice.active.is_some() {

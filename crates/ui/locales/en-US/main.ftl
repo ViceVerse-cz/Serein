@@ -4453,6 +4453,30 @@ voice-mute-toggle-unmute = Unmute
 voice-mute-toggle-with-settings-input-settings = Input settings
 # Context: mute_toggle_with_settings
 voice-mute-toggle-with-settings-output-settings = Output settings
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-open-that-sound = Could not open that sound
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-start-sound-decoding = Could not start sound decoding
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = That sound is damaged or unsupported
+# Context: voice_soundboard_status
+voice-soundboard-status-join-a-call-to-play-sounds = Join a call to play sounds
+# Context: voice_soundboard_status
+voice-soundboard-status-reading-that-sound = Reading that sound
+# Context: voice_soundboard_status
+voice-soundboard-status-remove-a-sound-before-adding-another = Remove a sound before adding another
+# Context: voice_soundboard_status
+voice-soundboard-status-sound-decoding-stopped = Sound decoding stopped
+# Context: voice_soundboard_status
+voice-soundboard-status-sounds-are-off-right-now = Sounds are off right now
+# Context: voice_soundboard_status
+voice-soundboard-status-still-reading-the-sound-you-chose = Still reading the sound you chose
+# Context: voice_soundboard_status
+voice-soundboard-status-that-file-has-no-playable-audio = That file has no playable audio
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-longer-than-60-seconds = That sound is longer than 60 seconds
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = That sound is too large
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Mute stream audio
 # Context: stream_audio_controls
@@ -4546,6 +4570,18 @@ voice-voice-popup-content-reset-levels = Reset levels
 voice-voice-popup-content-speaker-volume = Speaker volume
 # Context: voice_popup_content
 voice-voice-popup-content-speakers = Speakers
+# Context: voice_popup_content
+voice-voice-popup-content-add-sound = Add sound
+# Context: voice_popup_content
+voice-voice-popup-content-play-a-sound-into-the-call-clips-stay-in-this-session-up-to-a-minute-each = Play a sound into the call. Clips stay in this session; up to a minute each.
+# Context: voice_popup_content
+voice-voice-popup-content-play-this-sound-into-the-call = Play this sound into the call
+# Context: voice_popup_content
+voice-voice-popup-content-remove = Remove
+# Context: voice_popup_content
+voice-voice-popup-content-soundboard = Soundboard
+# Context: voice_popup_content
+voice-voice-popup-content-stop-this-sound = Stop this sound
 # Context: voice_popup_content
 voice-voice-popup-content-voice-privacy-code = Voice privacy code
 # Context: voice_processing_controls

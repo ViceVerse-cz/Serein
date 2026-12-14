@@ -4340,6 +4340,30 @@ voice-mute-toggle-unmute = 음소거 해제
 voice-mute-toggle-with-settings-input-settings = 입력 설정
 # Context: mute_toggle_with_settings
 voice-mute-toggle-with-settings-output-settings = 출력 설정
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-open-that-sound = 해당 사운드를 열 수 없었습니다
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-start-sound-decoding = 사운드 디코딩을 시작할 수 없었습니다
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = 해당 사운드는 손상되었거나 지원되지 않습니다
+# Context: voice_soundboard_status
+voice-soundboard-status-join-a-call-to-play-sounds = 사운드를 재생하려면 통화에 참여하세요
+# Context: voice_soundboard_status
+voice-soundboard-status-reading-that-sound = 해당 사운드를 읽는 중
+# Context: voice_soundboard_status
+voice-soundboard-status-remove-a-sound-before-adding-another = 다른 사운드를 추가하기 전에 하나를 제거하세요
+# Context: voice_soundboard_status
+voice-soundboard-status-sound-decoding-stopped = 사운드 디코딩이 중지되었습니다
+# Context: voice_soundboard_status
+voice-soundboard-status-sounds-are-off-right-now = 사운드가 현재 꺼져 있습니다
+# Context: voice_soundboard_status
+voice-soundboard-status-still-reading-the-sound-you-chose = 선택한 사운드를 아직 읽고 있습니다
+# Context: voice_soundboard_status
+voice-soundboard-status-that-file-has-no-playable-audio = 이 파일에는 재생 가능한 오디오가 없습니다
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-longer-than-60-seconds = 해당 사운드는 60초를 초과합니다
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = 해당 사운드는 너무 큽니다
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = 방송 오디오 음소거
 # Context: stream_audio_controls
@@ -4433,6 +4457,18 @@ voice-voice-popup-content-reset-levels = 레벨 초기화
 voice-voice-popup-content-speaker-volume = 스피커 음량
 # Context: voice_popup_content
 voice-voice-popup-content-speakers = 스피커
+# Context: voice_popup_content
+voice-voice-popup-content-add-sound = 사운드 추가
+# Context: voice_popup_content
+voice-voice-popup-content-play-a-sound-into-the-call-clips-stay-in-this-session-up-to-a-minute-each = 통화에 사운드를 재생합니다. 클립은 이 세션에만 유지되며 각 최대 1분입니다.
+# Context: voice_popup_content
+voice-voice-popup-content-play-this-sound-into-the-call = 이 사운드를 통화에 재생
+# Context: voice_popup_content
+voice-voice-popup-content-remove = 제거
+# Context: voice_popup_content
+voice-voice-popup-content-soundboard = 사운드보드
+# Context: voice_popup_content
+voice-voice-popup-content-stop-this-sound = 이 사운드 중지
 # Context: voice_popup_content
 voice-voice-popup-content-voice-privacy-code = 음성 개인정보 보호 코드
 # Context: voice_processing_controls

@@ -163,6 +163,7 @@ impl WatchUpdate {
 				WAITING_FOR_VIDEO
 			}
 			Status::RemoteAudio
+			| Status::Soundboard(_)
 			| Status::Speaking(_)
 			| Status::CameraAvailable(_)
 			| Status::Latency(_) => return false,

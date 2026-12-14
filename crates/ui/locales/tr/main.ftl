@@ -4386,6 +4386,30 @@ voice-mute-toggle-unmute = Sesi aç
 voice-mute-toggle-with-settings-input-settings = Giriş ayarları
 # Context: mute_toggle_with_settings
 voice-mute-toggle-with-settings-output-settings = Çıkış ayarları
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-open-that-sound = Bu ses açılamadı
+# Context: voice_soundboard_status
+voice-soundboard-status-could-not-start-sound-decoding = Ses çözme başlatılamadı
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Bu ses bozuk veya desteklenmiyor
+# Context: voice_soundboard_status
+voice-soundboard-status-join-a-call-to-play-sounds = Sesleri çalmak için bir çağrıya katıl
+# Context: voice_soundboard_status
+voice-soundboard-status-reading-that-sound = Bu ses okunuyor
+# Context: voice_soundboard_status
+voice-soundboard-status-remove-a-sound-before-adding-another = Başka bir ses eklemeden önce bir sesi kaldır
+# Context: voice_soundboard_status
+voice-soundboard-status-sound-decoding-stopped = Ses çözme durduruldu
+# Context: voice_soundboard_status
+voice-soundboard-status-sounds-are-off-right-now = Sesler şu anda kapalı
+# Context: voice_soundboard_status
+voice-soundboard-status-still-reading-the-sound-you-chose = Seçtiğin ses hâlâ okunuyor
+# Context: voice_soundboard_status
+voice-soundboard-status-that-file-has-no-playable-audio = Bu dosyada çalınabilir ses yok
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-longer-than-60-seconds = Bu ses 60 saniyeden uzun
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Bu ses çok büyük
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Akış sesini kapat
 # Context: stream_audio_controls
@@ -4478,6 +4502,18 @@ voice-voice-popup-content-reset-levels = Seviyeleri sıfırla
 voice-voice-popup-content-speaker-volume = Hoparlör sesi
 # Context: voice_popup_content
 voice-voice-popup-content-speakers = Hoparlörler
+# Context: voice_popup_content
+voice-voice-popup-content-add-sound = Ses ekle
+# Context: voice_popup_content
+voice-voice-popup-content-play-a-sound-into-the-call-clips-stay-in-this-session-up-to-a-minute-each = Çağrıya bir ses çal. Klipler bu oturumda kalır; her biri en fazla bir dakika.
+# Context: voice_popup_content
+voice-voice-popup-content-play-this-sound-into-the-call = Bu sesi çağrıya çal
+# Context: voice_popup_content
+voice-voice-popup-content-remove = Kaldırmak
+# Context: voice_popup_content
+voice-voice-popup-content-soundboard = Ses paneli
+# Context: voice_popup_content
+voice-voice-popup-content-stop-this-sound = Bu sesi durdur
 # Context: voice_popup_content
 voice-voice-popup-content-voice-privacy-code = Ses gizlilik kodu
 # Context: voice_processing_controls
