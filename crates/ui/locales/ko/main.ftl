@@ -2342,7 +2342,7 @@ reading-chat-reading-settings-middle-click-scrolling-description = 마우스 휠
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 아바타 없이 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
 # Context: chat_reading_settings
 reading-chat-reading-settings-show-avatars-in-compact-mode = 압축 모드에서 아바타 표시
 # Context: chat_reading_settings

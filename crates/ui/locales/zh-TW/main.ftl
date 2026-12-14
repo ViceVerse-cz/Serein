@@ -2391,7 +2391,7 @@ reading-chat-reading-settings-middle-click-scrolling-description = 按下滑鼠�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 緊湊訊息
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 名稱顯示在訊息旁且不用頭像，訊息與分隔線間距更緊。
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 名稱顯示在訊息旁，訊息與分隔線間距更緊。
 # Context: chat_reading_settings
 reading-chat-reading-settings-show-avatars-in-compact-mode = 在簡潔模式下顯示頭像
 # Context: chat_reading_settings

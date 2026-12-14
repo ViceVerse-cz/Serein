@@ -2430,7 +2430,7 @@ reading-chat-reading-settings-middle-click-scrolling-description = Press the mou
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Compact messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Show names beside messages without avatars, with tighter message and divider spacing.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Show names beside messages, with tighter message and divider spacing.
 # Context: chat_reading_settings
 reading-chat-reading-settings-show-avatars-in-compact-mode = Show avatars in compact mode
 # Context: chat_reading_settings

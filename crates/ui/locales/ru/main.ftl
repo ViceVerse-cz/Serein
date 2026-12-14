@@ -2397,7 +2397,7 @@ reading-chat-reading-settings-middle-click-scrolling-description = Нажмит�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Компактные сообщения
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Имена рядом с сообщениями без аватаров, с более плотными интервалами между сообщениями и разделителями.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Имена рядом с сообщениями, с более плотными интервалами между сообщениями и разделителями.
 # Context: chat_reading_settings
 reading-chat-reading-settings-show-avatars-in-compact-mode = Показывать аватары в компактном режиме
 # Context: chat_reading_settings
