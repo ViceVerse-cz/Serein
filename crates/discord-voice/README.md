@@ -108,9 +108,13 @@ Processing and state reset run on the audio worker, never render/audio callbacks
 
 `screen::Worker` owns native capture and encoding outside rendering. Linux uses the
 ScreenCast portal/PipeWire/GStreamer path with hardware H.264 attempts and OpenH264
-fallback. `run_stream` owns a separate Discord RTC connection, shares the parent
-call's ephemeral `Identity`, and enables outgoing media only after DAVE is ready.
-`video` handles bounded Annex-B/FU-A RTP packetization after DAVE frame encryption.
+fallback. `run_stream` owns a separate Discord RTC connection and shares the parent
+call's ephemeral `Identity`. Outgoing media waits for DAVE readiness, or — for an
+eligible guild Stage share negotiating `dave_protocol_version: 0` — for transport
+security alone. `video` handles bounded Annex-B/FU-A RTP packetization; DAVE
+sessions encrypt frames before packetization, while transport-only Stage shares
+packetize H.264 directly. Both paths still require
+`aead_xchacha20_poly1305_rtpsize` transport encryption.
 
 Optional system audio uses macOS ScreenCaptureKit, Windows process loopback excluding
 Serein's process tree (build 20348+), or Linux PulseAudio/PipeWire per-application monitors

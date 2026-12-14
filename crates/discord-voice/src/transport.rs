@@ -308,6 +308,7 @@ pub(super) fn stream_video_packet(
 pub(super) fn announce_video(
 	receivers: &mut Receivers,
 	decoder: &DecoderQueue,
+	allow_excess: bool,
 	user: u64,
 	data: &Value,
 ) -> Result<(), &'static str> {
@@ -339,7 +340,11 @@ pub(super) fn announce_video(
 		receivers.remove(user);
 	}
 	for (ssrc, rtx) in sources {
-		receivers.announce(user, ssrc)?;
+		match receivers.announce(user, ssrc) {
+			Ok(()) => {}
+			Err(crate::video_receive::VIDEO_SOURCE_BUDGET_EXCEEDED) if allow_excess => continue,
+			Err(error) => return Err(error),
+		}
 		if let Some(rtx) = rtx {
 			receivers.announce_rtx(ssrc, rtx)?;
 		}
@@ -1090,7 +1095,7 @@ async fn run_inner(
 									   let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));
 									   if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {
 										   if let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {announce_speaker(&mut mixer,user,value,allow_unlisted)?;}
-										   if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,user,data)?;}
+										   if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,allow_unlisted,user,data)?;}
 									   }
 								   },
 								   14..=20=>{},
@@ -1229,8 +1234,7 @@ fn soundshare_announcement(
 	Some(json!({"op":5,"d":{"speaking":2,"delay":0,"ssrc":ssrc}}))
 }
 
-/// The voice server ended this device's session on purpose; rejoining automatically is wrong.
-pub const DISCONNECTED_BY_DISCORD: &str = "Discord disconnected this device from the call";
+pub use crate::crypto::DISCONNECTED_BY_DISCORD;
 
 /// Whether a heartbeat acknowledgement names the latest outstanding nonce or one of the
 /// `missed` heartbeats sent before it; a late acknowledgement still proves liveness.
@@ -1747,17 +1751,22 @@ async fn run_stream_inner(
 					// The original DAVE ciphertext is reused; the transport nonce is always fresh.
 					udp_failures.send(socket,&crypto.seal(&packet.header,&packet.payload)?,"Stream retransmission failed")?;
 				}
+				let mut dropped=false;
 				for packet in outgoing.next_batch(now,rate.target) {
-					udp_failures.send(socket,&crypto.seal(&packet.header,&packet.payload)?,"Stream UDP send failed")?;
+					if !udp_failures.try_send(socket,&crypto.seal(&packet.header,&packet.payload)?,"Stream UDP send failed")? {dropped=true;}
 					if rtx_ssrc!=0 {history.remember(packet,now);}
 				}
 				metrics.finish(crate::diagnostics::Stage::VideoSend,start);
 				if outgoing.is_empty() && outgoing_keyframe {
-					if awaiting_keyframe {
-						let privacy_code = (!security.is_transport_only()).then(|| dave.session.voice_privacy_code().unwrap_or_default().into());
-						emit(Status::Ready{privacy_code}).map_err(|_|"Stream interface closed")?;
+					if dropped {
+						if let Some(video)=&video {video.keyframe.store(true,Ordering::Release);}
+					} else {
+						if awaiting_keyframe {
+							let privacy_code = (!security.is_transport_only()).then(|| dave.session.voice_privacy_code().unwrap_or_default().into());
+							emit(Status::Ready{privacy_code}).map_err(|_|"Stream interface closed")?;
+						}
+						awaiting_keyframe=false;
 					}
-					awaiting_keyframe=false;
 				}
 			},
 			_=async { match playout.deadline() {
@@ -2151,7 +2160,7 @@ async fn run_stream_inner(
 								let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));
 								if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {
 									if let Some(decoder) = decoder.as_ref() {
-										announce_video(&mut receivers,decoder,user,data)?;
+										announce_video(&mut receivers,decoder,allow_unlisted,user,data)?;
 										if !receivers.has_user(user) {playout.remove(user);}
 									}
 									if audio.is_some() && let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {announce_stream_speaker(&mut mixer,user,value,allow_unlisted)?;}
@@ -2847,7 +2856,7 @@ mod tests {
 			{"ssrc": 700, "rtx_ssrc": 701},
 			{"ssrc": 710, "rtx_ssrc": 711}
 		]});
-		announce_video(&mut receivers, &decoder, 7, &streams).unwrap();
+		announce_video(&mut receivers, &decoder, false, 7, &streams).unwrap();
 		assert!(receivers.has_sources());
 		assert_eq!(
 			receivers.push(700, 1, 90, true, &[0x65, 1]),
@@ -2857,6 +2866,7 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
+			false,
 			7,
 			&json!({"video_ssrc": 710, "rtx_ssrc": 711}),
 		)
@@ -2878,6 +2888,7 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
+			false,
 			7,
 			&json!({"video_ssrc": 710, "streams": [{"ssrc": 710, "rtx_ssrc": 711}]}),
 		)
@@ -2892,6 +2903,7 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
+			false,
 			7,
 			&json!({"video_ssrc": 720, "streams": []}),
 		)
@@ -2901,6 +2913,7 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
+			false,
 			7,
 			&json!({"video_ssrc": 0, "streams": []}),
 		)

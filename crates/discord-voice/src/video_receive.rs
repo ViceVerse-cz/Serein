@@ -20,6 +20,8 @@ pub(crate) type Lost = Arc<Mutex<Vec<u64>>>;
 pub const MAX_FRAME_BYTES: usize = 2 * 1024 * 1024 + 64 * 1024;
 /// Remote video senders tracked per transport; Discord forwards at most a few at once.
 pub const MAX_SOURCES: usize = 16;
+pub(crate) const VIDEO_SOURCE_BUDGET_EXCEEDED: &str =
+	"Voice channel announces more video sources than supported";
 /// Decoders kept alive at once; each holds reference pictures for one remote user.
 const MAX_DECODERS: usize = 8;
 const QUEUE_BYTES: usize = 16 * 1024 * 1024;
@@ -429,7 +431,7 @@ impl Receivers {
 			return Ok(());
 		}
 		if self.sources.len() >= MAX_SOURCES {
-			return Err("Voice channel announces more video sources than supported");
+			return Err(VIDEO_SOURCE_BUDGET_EXCEEDED);
 		}
 		self.sources.push((ssrc, user, Source::default()));
 		self.require_keyframe(user);

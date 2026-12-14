@@ -811,7 +811,7 @@ async fn non_stage_stream_still_rejects_dave_version_zero() {
 		)
 		.await
 	});
-	let mut ws = timeout(Duration::from_secs(5), async {
+	let _ws = timeout(Duration::from_secs(5), async {
 	let (tcp, _) = listener.accept().await.unwrap();
 	let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
 	let _identify = message(&mut ws).await;
@@ -900,7 +900,7 @@ async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_sel
 			)
 			.await
 		});
-		let mut ws = timeout(Duration::from_secs(5), async {
+		let _ws = timeout(Duration::from_secs(5), async {
 		let (tcp, _) = listener.accept().await.unwrap();
 		let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
 		let _identify = message(&mut ws).await;
@@ -955,7 +955,7 @@ async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_sel
 			)
 			.await
 		});
-		let mut ws = timeout(Duration::from_secs(5), async {
+		let _ws = timeout(Duration::from_secs(5), async {
 		let (tcp, _) = listener.accept().await.unwrap();
 		let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
 		let _identify = message(&mut ws).await;
@@ -1071,7 +1071,7 @@ async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_sel
 			)
 			.await
 		});
-		let (mut ws, _udp, _addr) = timeout(
+		let (mut ws, udp, view_addr) = timeout(
 			Duration::from_secs(5),
 			connect_transport_only(&listener, 2, 0),
 		)
@@ -1082,17 +1082,52 @@ async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_sel
 			json!({"op":12,"d":{"user_id":"1","audio_ssrc":42,"video_ssrc":43,"rtx_ssrc":44,"streams":[{"type":"video","ssrc":43,"rtx_ssrc":44}]}}),
 		)
 		.await;
-		event(&mut ws, json!({"op":13,"d":{"user_id":"1"}})).await;
-		ws.send(Message::Ping(b"after-leave".to_vec().into()))
-			.await
-			.unwrap();
-		loop {
-			if matches!(message(&mut ws).await, Message::Pong(data) if data.as_ref() == b"after-leave")
-			{
-				break;
-			}
+		let mut encoder = openh264::encoder::Encoder::with_api_config(
+			openh264::OpenH264API::from_source(),
+			openh264::encoder::EncoderConfig::new(),
+		)
+		.unwrap();
+		let source = openh264::formats::YUVBuffer::new(320, 240);
+		let mut encoded = Vec::new();
+		encoder.encode(&source).unwrap().write_vec(&mut encoded);
+		assert!(is_keyframe(&encoded));
+		let transport = Encryption::new(&[7; 32]);
+		let mut sequence = 0u16;
+		for packet in crate::video::packetize(&encoded, &mut sequence, 1800, 43).unwrap() {
+			let sealed = transport.seal(&packet.header, &packet.payload).unwrap();
+			udp.send_to(&sealed, view_addr).await.unwrap();
 		}
-		assert!(picture_rx.try_recv().is_err());
+		timeout(Duration::from_secs(5), async {
+			let mut tick = tokio::time::interval(Duration::from_millis(20));
+			tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+			loop {
+				tick.tick().await;
+				if let Ok(picture) = picture_rx.try_recv() {
+					assert_eq!(picture, 1);
+					break;
+				}
+			}
+		})
+		.await
+		.expect("removed streamer keyframe timed out");
+		event(&mut ws, json!({"op":13,"d":{"user_id":"1"}})).await;
+		timeout(Duration::from_secs(5), async {
+			ws.send(Message::Ping(b"after-leave".to_vec().into()))
+				.await
+				.unwrap();
+			loop {
+				if matches!(message(&mut ws).await, Message::Pong(data) if data.as_ref() == b"after-leave")
+				{
+					break;
+				}
+			}
+		})
+		.await
+		.expect("remote-removal fence timed out");
+		for packet in crate::video::packetize(&encoded, &mut sequence, 3600, 43).unwrap() {
+			let sealed = transport.seal(&packet.header, &packet.payload).unwrap();
+			udp.send_to(&sealed, view_addr).await.unwrap();
+		}
 		event(&mut ws, json!({"op":13,"d":{"user_id":"2"}})).await;
 		assert_eq!(
 			timeout(Duration::from_secs(5), viewer)
@@ -1101,5 +1136,6 @@ async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_sel
 				.unwrap(),
 			Err(crate::transport::DISCONNECTED_BY_DISCORD)
 		);
+		assert!(picture_rx.try_recv().is_err());
 	}
 }

@@ -99,6 +99,19 @@ fn media_connected(
 	confirmed && devices_ready && media_ready && !waiting_for_peer
 }
 
+/// Whether the account could join `channel` itself, without the exception for a
+/// channel Discord placed this session in: a leave-and-rejoin retry must not give
+/// up a placement the account cannot re-enter on its own.
+fn independently_joinable(state: &State, channel: Id) -> bool {
+	state
+		.channel(channel)
+		.is_some_and(|channel| channel.guild.is_some() && channel.is_guild_voice())
+		&& state.permission(
+			channel,
+			model::permissions::VIEW_CHANNEL | model::permissions::CONNECT,
+		) == Some(true)
+}
+
 fn end_negotiation(channel: Id, request: u64, established: bool) -> voice::Command {
 	if established {
 		voice::Command::Leave { channel, request }
@@ -995,10 +1008,11 @@ impl Voice {
 		let (channel, request, camera) = (call.channel, call.request, call.camera);
 		let joined = self.live.as_ref().is_some_and(|live| {
 			live.cues.joined && live.generation == state.generation && live.channel == channel
-		}) || self
-			.pending
-			.as_ref()
-			.is_some_and(|pending| pending.followed_move && pending.channel == channel);
+		}) || self.pending.as_ref().is_some_and(|pending| {
+			pending.followed_move
+				&& pending.channel == channel
+				&& independently_joinable(state, channel)
+		});
 		note(
 			Level::Warn,
 			"media failure",
@@ -1337,6 +1351,13 @@ impl Voice {
 						"Discord did not answer the voice join within 30 seconds; the account may still be in the channel"
 					},
                 );
+			}
+			if self.live.is_none() && pending.followed_move {
+				state.apply_voice(voice::Event::Progress {
+					channel: pending.channel,
+					request: pending.request,
+					phase: Phase::ConnectingTransport,
+				});
 			}
 			ctx.request_repaint_after(limit.saturating_sub(pending.started.elapsed()));
 		}
@@ -1764,7 +1785,7 @@ impl Voice {
 			request: live.request,
 			user: live.user,
 			peer: live.peer,
-			stage: live.stage && live.peer.is_none() && state.is_stage_channel(live.channel),
+			stage: live.peer.is_none() && state.is_stage_channel(live.channel),
 			session: live.session.as_str(),
 			identity: live.identity.clone(),
 		});
@@ -4408,6 +4429,10 @@ mod tests {
 		});
 		let _ = manager.poll(&runtime, &mut state, &mut ui, &ctx);
 		assert!(manager.pending.is_some() && manager.live.is_none());
+		assert_eq!(
+			state.voice.active.as_ref().unwrap().phase,
+			Phase::ConnectingTransport
+		);
 		let pending = manager.pending.as_mut().unwrap();
 		pending.channel = Id(25);
 		pending.started = Instant::now()
