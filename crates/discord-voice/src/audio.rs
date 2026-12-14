@@ -1086,7 +1086,7 @@ fn input_config(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, &'
 		.collect();
 	if let Some(config) = supported
 		.into_iter()
-		.filter(|c| c.channels() > 0 && c.channels() <= 8)
+		.filter(|c| c.channels() > 0)
 		.filter(|c| supported_format(c.sample_format()))
 		.filter_map(|c| c.try_with_sample_rate(48_000))
 		.min_by_key(|c| c.channels())
@@ -1097,7 +1097,6 @@ fn input_config(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, &'
 		.default_input_config()
 		.map_err(|_| "Default audio format is unavailable")?;
 	if config.channels() == 0
-		|| config.channels() > 8
 		|| !(8_000..=192_000).contains(&config.sample_rate())
 		|| !supported_format(config.sample_format())
 	{
@@ -1238,7 +1237,11 @@ impl Capture {
 			return;
 		}
 		for frame in data.chunks_exact(channels) {
-			let sample = frame.iter().map(|v| v.to_sample::<f32>()).sum::<f32>() / channels as f32;
+			// Multichannel virtual devices (e.g. BlackHole 16ch) carry the source on
+			// the first pair; averaging every channel would dilute it with silence.
+			let frame = if channels > 8 { &frame[..2] } else { frame };
+			let sample =
+				frame.iter().map(|v| v.to_sample::<f32>()).sum::<f32>() / frame.len() as f32;
 			// Keep microphone gain after AEC to avoid clipping the echo before cancellation.
 			self.sample(amplify(sample, 1.0));
 		}
@@ -1815,6 +1818,28 @@ mod tests {
 		assert!(!audio.is_ready() && !audio.gate.capture());
 		assert!(audio.gate.acknowledge(next));
 		assert!(audio.gate.capture() && audio.gate.playback());
+	}
+
+	#[test]
+	fn multichannel_input_downmixes_only_the_first_pair() {
+		let audio = audio_without_devices();
+		audio.set_ready(true);
+		assert!(
+			audio
+				.gate
+				.acknowledge(audio.gate.revision.load(Ordering::Acquire))
+		);
+		let (send, mut received) = rtrb::RingBuffer::new(8);
+		let mut capture = Capture::new(48_000, send);
+		// 16-channel frames with the signal on the first pair only.
+		let mut data = vec![0.0f32; 961 * 16];
+		for frame in data.chunks_exact_mut(16) {
+			frame[0] = 0.5;
+			frame[1] = 0.5;
+		}
+		capture.process(&data, 16, &audio.gate);
+		let frame = received.pop().unwrap();
+		assert!(frame.iter().all(|s| (s - 0.5).abs() < 0.01), "{frame:?}");
 	}
 
 	#[test]
