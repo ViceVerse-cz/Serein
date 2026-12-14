@@ -4248,6 +4248,8 @@ voice-soundboard-status-could-not-open-that-sound = そのサウンドを開け�
 # Context: voice_soundboard_status
 voice-soundboard-status-could-not-start-sound-decoding = サウンドのデコードを開始できませんでした
 # Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = そのサウンドは破損しているか、サポートされていません
+# Context: voice_soundboard_status
 voice-soundboard-status-join-a-call-to-play-sounds = サウンドを再生するには通話に参加してください
 # Context: voice_soundboard_status
 voice-soundboard-status-reading-that-sound = そのサウンドを読み込み中
@@ -4263,6 +4265,8 @@ voice-soundboard-status-still-reading-the-sound-you-chose = 選択したサウ�
 voice-soundboard-status-that-file-has-no-playable-audio = このファイルには再生可能な音声が含まれていません
 # Context: voice_soundboard_status
 voice-soundboard-status-that-sound-is-longer-than-60-seconds = そのサウンドは60秒を超えています
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = そのサウンドは大きすぎます
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = ストリーム音声をミュートする
 # Context: stream_audio_controls

@@ -4426,6 +4426,8 @@ voice-soundboard-status-could-not-open-that-sound = Could not open that sound
 # Context: voice_soundboard_status
 voice-soundboard-status-could-not-start-sound-decoding = Could not start sound decoding
 # Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = That sound is damaged or unsupported
+# Context: voice_soundboard_status
 voice-soundboard-status-join-a-call-to-play-sounds = Join a call to play sounds
 # Context: voice_soundboard_status
 voice-soundboard-status-reading-that-sound = Reading that sound
@@ -4441,6 +4443,8 @@ voice-soundboard-status-still-reading-the-sound-you-chose = Still reading the so
 voice-soundboard-status-that-file-has-no-playable-audio = That file has no playable audio
 # Context: voice_soundboard_status
 voice-soundboard-status-that-sound-is-longer-than-60-seconds = That sound is longer than 60 seconds
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = That sound is too large
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Mute stream audio
 # Context: stream_audio_controls

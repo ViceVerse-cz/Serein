@@ -647,7 +647,14 @@ pub(crate) fn decode_sound(
 			interleaved.extend_from_slice(samples);
 			Ok(())
 		},
-	)?;
+	)
+	.map_err(|error| match error {
+		// The shared decoder's attachment-preview wording must not reach the popup:
+		// map it to soundboard keys, keeping the duration key from the callback above.
+		INVALID => "voice-soundboard-status-that-sound-is-damaged-or-unsupported",
+		TOO_LARGE => "voice-soundboard-status-that-sound-is-too-large",
+		other => other,
+	})?;
 	if channels == 0 || rate == 0 || interleaved.is_empty() {
 		return Err("voice-soundboard-status-that-file-has-no-playable-audio");
 	}

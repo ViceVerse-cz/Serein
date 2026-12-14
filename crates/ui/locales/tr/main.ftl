@@ -4359,6 +4359,8 @@ voice-soundboard-status-could-not-open-that-sound = Bu ses açılamadı
 # Context: voice_soundboard_status
 voice-soundboard-status-could-not-start-sound-decoding = Ses çözme başlatılamadı
 # Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Bu ses bozuk veya desteklenmiyor
+# Context: voice_soundboard_status
 voice-soundboard-status-join-a-call-to-play-sounds = Sesleri çalmak için bir çağrıya katıl
 # Context: voice_soundboard_status
 voice-soundboard-status-reading-that-sound = Bu ses okunuyor
@@ -4374,6 +4376,8 @@ voice-soundboard-status-still-reading-the-sound-you-chose = Seçtiğin ses hâl�
 voice-soundboard-status-that-file-has-no-playable-audio = Bu dosyada çalınabilir ses yok
 # Context: voice_soundboard_status
 voice-soundboard-status-that-sound-is-longer-than-60-seconds = Bu ses 60 saniyeden uzun
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Bu ses çok büyük
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Akış sesini kapat
 # Context: stream_audio_controls

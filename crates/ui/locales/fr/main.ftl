@@ -4365,9 +4365,11 @@ voice-soundboard-status-could-not-open-that-sound = Impossible d’ouvrir ce son
 # Context: voice_soundboard_status
 voice-soundboard-status-could-not-start-sound-decoding = Impossible de démarrer le décodage du son
 # Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Ce son est endommagé ou non pris en charge
+# Context: voice_soundboard_status
 voice-soundboard-status-join-a-call-to-play-sounds = Rejoignez un appel pour lire des sons
 # Context: voice_soundboard_status
-voice-soundboard-status-reading-that-sound = Lecture de ce son en cours
+voice-soundboard-status-reading-that-sound = Chargement du fichier audio en cours
 # Context: voice_soundboard_status
 voice-soundboard-status-remove-a-sound-before-adding-another = Retirez un son avant d’en ajouter un autre
 # Context: voice_soundboard_status
@@ -4375,11 +4377,13 @@ voice-soundboard-status-sound-decoding-stopped = Le décodage du son s’est arr
 # Context: voice_soundboard_status
 voice-soundboard-status-sounds-are-off-right-now = Les sons sont désactivés pour le moment
 # Context: voice_soundboard_status
-voice-soundboard-status-still-reading-the-sound-you-chose = Le son choisi est toujours en cours de lecture
+voice-soundboard-status-still-reading-the-sound-you-chose = Chargement du fichier audio choisi toujours en cours
 # Context: voice_soundboard_status
 voice-soundboard-status-that-file-has-no-playable-audio = Ce fichier ne contient aucun audio lisible
 # Context: voice_soundboard_status
 voice-soundboard-status-that-sound-is-longer-than-60-seconds = Ce son dépasse 60 secondes
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Ce son est trop volumineux
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Couper le son du flux
 # Context: stream_audio_controls

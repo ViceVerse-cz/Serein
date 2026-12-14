@@ -4256,6 +4256,8 @@ voice-soundboard-status-could-not-open-that-sound = Nie można otworzyć tego d�
 # Context: voice_soundboard_status
 voice-soundboard-status-could-not-start-sound-decoding = Nie można rozpocząć dekodowania dźwięku
 # Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Ten dźwięk jest uszkodzony lub nieobsługiwany
+# Context: voice_soundboard_status
 voice-soundboard-status-join-a-call-to-play-sounds = Dołącz do połączenia, aby odtwarzać dźwięki
 # Context: voice_soundboard_status
 voice-soundboard-status-reading-that-sound = Wczytywanie tego dźwięku
@@ -4271,6 +4273,8 @@ voice-soundboard-status-still-reading-the-sound-you-chose = Wybrany dźwięk jes
 voice-soundboard-status-that-file-has-no-playable-audio = Ten plik nie zawiera odtwarzalnego dźwięku
 # Context: voice_soundboard_status
 voice-soundboard-status-that-sound-is-longer-than-60-seconds = Ten dźwięk jest dłuższy niż 60 sekund
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Ten dźwięk jest zbyt duży
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Wycisz dźwięk transmisji
 # Context: stream_audio_controls
@@ -4362,7 +4366,7 @@ voice-voice-popup-content-play-this-sound-into-the-call = Odtwórz ten dźwięk 
 # Context: voice_popup_content
 voice-voice-popup-content-remove = Usuń
 # Context: voice_popup_content
-voice-voice-popup-content-soundboard = Soundboard
+voice-voice-popup-content-soundboard = Panel dźwięków
 # Context: voice_popup_content
 voice-voice-popup-content-stop-this-sound = Zatrzymaj ten dźwięk
 # Context: voice_popup_content

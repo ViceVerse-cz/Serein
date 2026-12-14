@@ -4365,6 +4365,8 @@ voice-soundboard-status-could-not-open-that-sound = Não foi possível abrir est
 # Context: voice_soundboard_status
 voice-soundboard-status-could-not-start-sound-decoding = Não foi possível iniciar a decodificação do som
 # Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Esse som está danificado ou não é compatível
+# Context: voice_soundboard_status
 voice-soundboard-status-join-a-call-to-play-sounds = Entre em uma chamada para reproduzir sons
 # Context: voice_soundboard_status
 voice-soundboard-status-reading-that-sound = Lendo esse som
@@ -4380,6 +4382,8 @@ voice-soundboard-status-still-reading-the-sound-you-chose = Ainda lendo o som es
 voice-soundboard-status-that-file-has-no-playable-audio = Esse arquivo não contém áudio reproduzível
 # Context: voice_soundboard_status
 voice-soundboard-status-that-sound-is-longer-than-60-seconds = Esse som tem mais de 60 segundos
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Esse som é muito grande
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Silenciar transmissão de áudio
 # Context: stream_audio_controls

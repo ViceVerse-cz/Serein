@@ -4365,6 +4365,8 @@ voice-soundboard-status-could-not-open-that-sound = Dieser Ton konnte nicht geö
 # Context: voice_soundboard_status
 voice-soundboard-status-could-not-start-sound-decoding = Tondecodierung konnte nicht gestartet werden
 # Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Dieser Ton ist beschädigt oder wird nicht unterstützt
+# Context: voice_soundboard_status
 voice-soundboard-status-join-a-call-to-play-sounds = Tritt einem Anruf bei, um Töne abzuspielen
 # Context: voice_soundboard_status
 voice-soundboard-status-reading-that-sound = Dieser Ton wird eingelesen
@@ -4380,6 +4382,8 @@ voice-soundboard-status-still-reading-the-sound-you-chose = Der gewählte Ton wi
 voice-soundboard-status-that-file-has-no-playable-audio = Diese Datei enthält keinen abspielbaren Ton
 # Context: voice_soundboard_status
 voice-soundboard-status-that-sound-is-longer-than-60-seconds = Dieser Ton ist länger als 60 Sekunden
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Dieser Ton ist zu groß
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Stream-Audio stumm schalten
 # Context: stream_audio_controls

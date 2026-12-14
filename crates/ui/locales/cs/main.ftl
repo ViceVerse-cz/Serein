@@ -4379,6 +4379,8 @@ voice-soundboard-status-could-not-open-that-sound = Tento zvuk se nepodařilo ot
 # Context: voice_soundboard_status
 voice-soundboard-status-could-not-start-sound-decoding = Dekódování zvuku se nepodařilo spustit
 # Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Tento zvuk je poškozený nebo nepodporovaný
+# Context: voice_soundboard_status
 voice-soundboard-status-join-a-call-to-play-sounds = Chcete-li přehrát zvuky, připojte se k hovoru
 # Context: voice_soundboard_status
 voice-soundboard-status-reading-that-sound = Načítá se tento zvuk
@@ -4394,6 +4396,8 @@ voice-soundboard-status-still-reading-the-sound-you-chose = Stále se načítá 
 voice-soundboard-status-that-file-has-no-playable-audio = Tento soubor neobsahuje přehratelný zvuk
 # Context: voice_soundboard_status
 voice-soundboard-status-that-sound-is-longer-than-60-seconds = Tento zvuk je delší než 60 sekund
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Tento zvuk je příliš velký
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Ztlumit streamovaný zvuk
 # Context: stream_audio_controls

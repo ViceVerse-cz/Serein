@@ -544,6 +544,8 @@ pub struct Voice {
 	remote_textures: Vec<(Id, crate::gpu_video::VideoTexture)>,
 	/// Asks the renderer for a frame that only presents a new picture.
 	presenter: Option<eframe::PaintOnlyRequester>,
+	/// Parent window for the async sound picker; handed over once it exists.
+	window: Option<Arc<winit::window::Window>>,
 	/// A joined call failed; the next poll plays the leave cue a hangup would.
 	leave_cue: bool,
 	rejoin: Option<Rejoin>,
@@ -557,9 +559,18 @@ pub struct Voice {
 	pending_sound: Option<discord_voice::soundboard::Message>,
 	/// A sound decoding on a worker: its clip name and the one result it reports.
 	sound_decode: Option<SoundDecode>,
+	/// A sound file being chosen in the async native picker; its one result likewise.
+	/// Selection never blocks this poll, so push-to-talk release keeps muting meanwhile.
+	sound_pick: Option<mpsc::Receiver<Option<std::path::PathBuf>>>,
 }
 impl Voice {
 	/// Hands over the renderer's paint-only handle once it exists; `None` keeps full repaints.
+	/// Hands over the parent window the async sound picker attaches to.
+	pub fn set_window(&mut self, window: Arc<winit::window::Window>) {
+		if self.window.is_none() {
+			self.window = Some(window);
+		}
+	}
 	pub fn set_presenter(&mut self, presenter: Option<eframe::PaintOnlyRequester>) {
 		if self.presenter.is_none() {
 			self.presenter = presenter.clone();
@@ -635,6 +646,7 @@ impl Voice {
 		self.stop();
 		self.sounds.clear();
 		self.sound_decode = None;
+		self.sound_pick = None;
 	}
 	pub fn hang_up(&mut self, state: &State) {
 		self.leave_cue |= self
@@ -1246,9 +1258,16 @@ impl Voice {
 		}
 	}
 	/// Session soundboard: the popup lists names, the decoded samples stay here.
-	fn poll_soundboard(&mut self, ui: &mut ui::MessagingUi, ctx: &egui::Context, gate_open: bool) {
+	fn poll_soundboard(
+		&mut self,
+		ui: &mut ui::MessagingUi,
+		ctx: &egui::Context,
+		gate_open: bool,
+		runtime: &tokio::runtime::Handle,
+	) {
 		// A logout or account switch ends the session's samples before the popup is polled here.
 		reconcile_soundboard(ui, &mut self.sounds);
+		self.poll_sound_pick(ui, ctx);
 		self.poll_sound_decode(ui);
 		let Some(request) = ui.soundboard_request.take() else {
 			return;
@@ -1260,40 +1279,26 @@ impl Voice {
 						"voice-soundboard-status-remove-a-sound-before-adding-another";
 					return;
 				}
-				if self.sound_decode.is_some() {
+				if self.sound_decode.is_some() || self.sound_pick.is_some() {
 					ui.soundboard_status =
 						"voice-soundboard-status-still-reading-the-sound-you-chose";
 					return;
 				}
-				let Some(path) = platform::save::pick_audio_file() else {
+				// The picker runs async on the runtime, like the attachment picker: a
+				// blocking chooser would freeze this poll (and push-to-talk with it)
+				// for as long as it stays open. Constructed here on the UI thread.
+				let Some(window) = self.window.clone() else {
 					return;
 				};
-				let name: String = path
-					.file_stem()
-					.and_then(|name| name.to_str())
-					.unwrap_or("Sound")
-					.chars()
-					.take(48)
-					.collect();
-				// Reading and resampling a whole file must not block the call controls.
+				let dialog = platform::save::audio_source(window);
 				let (send, receive) = mpsc::sync_channel(1);
 				let wake = ctx.clone();
-				match std::thread::Builder::new()
-					.name("sound-decode".into())
-					.spawn(move || {
-						let decoded = crate::audio::decode_sound(&path, &|| true);
-						let _ = send.send(decoded);
-						wake.request_repaint();
-					}) {
-					Ok(_) => {
-						self.sound_decode = Some((name, receive));
-						ui.soundboard_status = "voice-soundboard-status-reading-that-sound";
-					}
-					Err(_) => {
-						ui.soundboard_status =
-							"voice-soundboard-status-could-not-start-sound-decoding"
-					}
-				}
+				runtime.spawn(async move {
+					let path = dialog.await;
+					let _ = send.send(path);
+					wake.request_repaint();
+				});
+				self.sound_pick = Some(receive);
 			}
 			ui::SoundboardRequest::Play(id) => {
 				if let Some(status) = play_refusal(self.live.is_some(), gate_open) {
@@ -1307,7 +1312,9 @@ impl Voice {
 					id,
 					samples: sound.samples.clone(),
 				};
-				if !self.send_sound(message) {
+				if self.send_sound(message) {
+					ui.soundboard_status = "";
+				} else {
 					ui.soundboard_status = "voice-soundboard-status-join-a-call-to-play-sounds";
 				}
 			}
@@ -1317,6 +1324,11 @@ impl Voice {
 			ui::SoundboardRequest::Forget(id) => {
 				self.sounds.retain(|sound| sound.id != id);
 				ui.soundboard.retain(|clip| clip.id != id);
+				if ui.soundboard_status
+					== "voice-soundboard-status-remove-a-sound-before-adding-another"
+				{
+					ui.soundboard_status = "";
+				}
 				// A play the transport has not reported yet is still queued, so stop unless another
 				// clip is the one reported playing.
 				if ui.soundboard_playing.is_none_or(|playing| playing == id) {
@@ -1326,6 +1338,54 @@ impl Voice {
 			}
 		}
 		ctx.request_repaint();
+	}
+	/// A finished pick starts its decode worker; cancelling the chooser leaves the
+	/// popup status untouched, like the old blocking picker returning nothing.
+	fn poll_sound_pick(&mut self, ui: &mut ui::MessagingUi, ctx: &egui::Context) {
+		let Some(pick) = &self.sound_pick else {
+			return;
+		};
+		match pick.try_recv() {
+			Ok(Some(path)) => {
+				self.sound_pick = None;
+				self.start_sound_decode(ui, ctx, path);
+			}
+			Ok(None) => self.sound_pick = None,
+			Err(mpsc::TryRecvError::Empty) => {}
+			Err(mpsc::TryRecvError::Disconnected) => self.sound_pick = None,
+		}
+	}
+	/// Reading and resampling a whole file must not block the call controls.
+	fn start_sound_decode(
+		&mut self,
+		ui: &mut ui::MessagingUi,
+		ctx: &egui::Context,
+		path: std::path::PathBuf,
+	) {
+		let name: String = path
+			.file_stem()
+			.and_then(|name| name.to_str())
+			.unwrap_or("Sound")
+			.chars()
+			.take(48)
+			.collect();
+		let (send, receive) = mpsc::sync_channel(1);
+		let wake = ctx.clone();
+		match std::thread::Builder::new()
+			.name("sound-decode".into())
+			.spawn(move || {
+				let decoded = crate::audio::decode_sound(&path, &|| true);
+				let _ = send.send(decoded);
+				wake.request_repaint();
+			}) {
+			Ok(_) => {
+				self.sound_decode = Some((name, receive));
+				ui.soundboard_status = "voice-soundboard-status-reading-that-sound";
+			}
+			Err(_) => {
+				ui.soundboard_status = "voice-soundboard-status-could-not-start-sound-decoding";
+			}
+		}
 	}
 	/// A finished decode joins the session clips; the worker keeps the UI free meanwhile.
 	fn poll_sound_decode(&mut self, ui: &mut ui::MessagingUi) {
@@ -1389,7 +1449,7 @@ impl Voice {
 		self.reap();
 		let gate_open = sound_gate(state);
 		self.flush_sound(gate_open);
-		self.poll_soundboard(ui, ctx, gate_open);
+		self.poll_soundboard(ui, ctx, gate_open, runtime.handle());
 		// A sound plays only through a live call; retiring or replacing the transport ends it.
 		if self.live.is_none() {
 			ui.soundboard_playing = None;

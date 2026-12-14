@@ -4388,6 +4388,8 @@ voice-soundboard-status-could-not-open-that-sound = 无法打开该声音
 # Context: voice_soundboard_status
 voice-soundboard-status-could-not-start-sound-decoding = 无法开始解码声音
 # Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = 该声音已损坏或不受支持
+# Context: voice_soundboard_status
 voice-soundboard-status-join-a-call-to-play-sounds = 加入通话以播放声音
 # Context: voice_soundboard_status
 voice-soundboard-status-reading-that-sound = 正在读取该声音
@@ -4403,6 +4405,8 @@ voice-soundboard-status-still-reading-the-sound-you-chose = 仍在读取所选�
 voice-soundboard-status-that-file-has-no-playable-audio = 此文件没有可播放的音频
 # Context: voice_soundboard_status
 voice-soundboard-status-that-sound-is-longer-than-60-seconds = 该声音长于 60 秒
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = 该声音太大
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = 静音流媒体音频
 # Context: stream_audio_controls

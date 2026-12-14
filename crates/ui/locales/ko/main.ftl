@@ -4313,6 +4313,8 @@ voice-soundboard-status-could-not-open-that-sound = 해당 사운드를 열 수 
 # Context: voice_soundboard_status
 voice-soundboard-status-could-not-start-sound-decoding = 사운드 디코딩을 시작할 수 없었습니다
 # Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = 해당 사운드는 손상되었거나 지원되지 않습니다
+# Context: voice_soundboard_status
 voice-soundboard-status-join-a-call-to-play-sounds = 사운드를 재생하려면 통화에 참여하세요
 # Context: voice_soundboard_status
 voice-soundboard-status-reading-that-sound = 해당 사운드를 읽는 중
@@ -4328,6 +4330,8 @@ voice-soundboard-status-still-reading-the-sound-you-chose = 선택한 사운드�
 voice-soundboard-status-that-file-has-no-playable-audio = 이 파일에는 재생 가능한 오디오가 없습니다
 # Context: voice_soundboard_status
 voice-soundboard-status-that-sound-is-longer-than-60-seconds = 해당 사운드는 60초를 초과합니다
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = 해당 사운드는 너무 큽니다
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = 방송 오디오 음소거
 # Context: stream_audio_controls

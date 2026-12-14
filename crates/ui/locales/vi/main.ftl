@@ -4424,6 +4424,8 @@ voice-soundboard-status-could-not-open-that-sound = Không thể mở âm thanh 
 # Context: voice_soundboard_status
 voice-soundboard-status-could-not-start-sound-decoding = Không thể bắt đầu giải mã âm thanh
 # Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-damaged-or-unsupported = Âm thanh đó bị hỏng hoặc không được hỗ trợ
+# Context: voice_soundboard_status
 voice-soundboard-status-join-a-call-to-play-sounds = Tham gia cuộc gọi để phát âm thanh
 # Context: voice_soundboard_status
 voice-soundboard-status-reading-that-sound = Đang đọc âm thanh đó
@@ -4439,6 +4441,8 @@ voice-soundboard-status-still-reading-the-sound-you-chose = Vẫn đang đọc �
 voice-soundboard-status-that-file-has-no-playable-audio = Tệp này không có âm thanh phát được
 # Context: voice_soundboard_status
 voice-soundboard-status-that-sound-is-longer-than-60-seconds = Âm thanh đó dài hơn 60 giây
+# Context: voice_soundboard_status
+voice-soundboard-status-that-sound-is-too-large = Âm thanh đó quá lớn
 # Context: stream_audio_controls
 voice-stream-audio-controls-mute-stream-audio = Tắt tiếng âm thanh luồng
 # Context: stream_audio_controls

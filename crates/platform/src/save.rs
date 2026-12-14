@@ -120,16 +120,25 @@ pub fn attachment_source(
 	}
 }
 
-/// One local audio file for the session soundboard. Blocking on purpose: the in-call popup has
-/// no window handle, and a native modal dialog already owns the interaction.
-pub fn pick_audio_file() -> Option<PathBuf> {
-	rfd::FileDialog::new()
+/// One local audio file for the session soundboard. Async like the attachment picker: a
+/// blocking dialog would freeze the caller's logic loop (and with it push-to-talk release)
+/// for as long as the chooser is open.
+pub fn audio_source(
+	parent: Arc<winit::window::Window>,
+) -> impl std::future::Future<Output = Option<PathBuf>> + Send + 'static {
+	let dialog = rfd::AsyncFileDialog::new()
+		.set_parent(parent.as_ref())
 		.set_title("Choose a sound")
 		.add_filter(
 			"Audio",
 			&["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac", "opus"],
 		)
-		.pick_file()
+		.pick_file();
+	async move {
+		let file = dialog.await?;
+		drop(parent);
+		Some(file.path().to_owned())
+	}
 }
 
 pub fn attachment_destination(
