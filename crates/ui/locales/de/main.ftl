@@ -3345,7 +3345,7 @@ server-settings-channel-picker-none = Keiner
 # Context: channel_picker
 server-settings-channel-picker-unavailable-channel = Nicht verfügbarer Kanal
 # Context: delete_dialog
-server-settings-delete-dialog-are-you-sure-you-want-to-delete = Möchtest du wirklich löschen
+server-settings-delete-dialog-are-you-sure-you-want-to-delete = Möchtest du wirklich diesen Server löschen:
 # Context: delete_dialog
 server-settings-delete-dialog-cancel = Abbrechen
 # Context: delete_dialog
