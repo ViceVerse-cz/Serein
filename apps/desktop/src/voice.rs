@@ -1329,10 +1329,17 @@ impl Voice {
 				{
 					ui.soundboard_status = "";
 				}
-				// A play the transport has not reported yet is still queued, so stop unless another
-				// clip is the one reported playing.
-				if ui.soundboard_playing.is_none_or(|playing| playing == id) {
-					self.send_sound(discord_voice::soundboard::Message::Stop);
+				// Cancel this clip wherever it waits: a play retained here for a full
+				// call queue, and one the transport has queued but not reported yet.
+				// The cancellation is clip-specific, so another clip keeps playing.
+				if matches!(
+					self.pending_sound,
+					Some(discord_voice::soundboard::Message::Play { id: pending, .. }) if pending == id
+				) {
+					self.pending_sound = None;
+				}
+				self.send_sound(discord_voice::soundboard::Message::Cancel { id });
+				if ui.soundboard_playing == Some(id) {
 					ui.soundboard_playing = None;
 				}
 			}

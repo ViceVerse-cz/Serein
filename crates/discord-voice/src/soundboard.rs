@@ -13,10 +13,12 @@ pub const MAX_SECONDS: u32 = 60;
 /// Requests applied per tick; a burst cannot stretch one 20 ms slot.
 const MAX_REQUESTS: usize = 8;
 
-/// A sound to play, or a request to stop the current one.
+/// A sound to play, a request to stop whatever is playing, or a clip-specific
+/// cancellation for a clip removed while its play is still queued.
 pub enum Message {
 	Play { id: u64, samples: Arc<[f32]> },
 	Stop,
+	Cancel { id: u64 },
 }
 struct Playing {
 	id: u64,
@@ -48,6 +50,15 @@ impl Player {
 						self.current = audible.then_some(Playing { id, samples, at: 0 });
 					}
 					Ok(Message::Stop) => self.current = None,
+					Ok(Message::Cancel { id }) => {
+						if self
+							.current
+							.as_ref()
+							.is_some_and(|playing| playing.id == id)
+						{
+							self.current = None;
+						}
+					}
 					Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
 				}
 			}
@@ -110,6 +121,26 @@ mod tests {
 		assert!(frame.unwrap().iter().all(|sample| *sample == -0.5));
 		// The short clip ends inside one tick; the next tick is silent.
 		assert_eq!(player.tick(true), (None, None));
+		assert_eq!(player.tick(true), (None, None));
+	}
+	#[test]
+	fn cancelling_a_removed_clip_never_touches_another() {
+		let (send, receive) = mpsc::channel();
+		let mut player = Player::new(receive);
+		send.send(clip(1, 3, 0.1)).unwrap();
+		assert_eq!(player.tick(true).1, Some(1));
+		// A queued play for a since-removed clip is cancelled behind it in the
+		// same drain, so the removed clip is never heard.
+		send.send(clip(2, 2, 0.2)).unwrap();
+		send.send(Message::Cancel { id: 2 }).unwrap();
+		assert_eq!(player.tick(true), (None, None));
+		// Cancelling a different clip leaves the playing one alone.
+		send.send(clip(3, 3, 0.3)).unwrap();
+		assert_eq!(player.tick(true).1, Some(3));
+		send.send(Message::Cancel { id: 2 }).unwrap();
+		assert_eq!(player.tick(true).1, Some(3));
+		// Cancelling the playing clip itself silences it.
+		send.send(Message::Cancel { id: 3 }).unwrap();
 		assert_eq!(player.tick(true), (None, None));
 	}
 	#[test]
