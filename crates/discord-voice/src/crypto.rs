@@ -17,7 +17,7 @@ pub(crate) const MAX_SIGNAL: usize = 64 * 1024;
 pub(crate) use client_core::voice::MAX_PARTICIPANTS;
 
 /// The voice server ended this device's session on purpose; rejoining automatically is wrong.
-pub(crate) const DISCONNECTED_BY_DISCORD: &str = "Discord disconnected this device from the call";
+pub const DISCONNECTED_BY_DISCORD: &str = "Discord disconnected this device from the call";
 
 /// Ephemeral DAVE identity shared by the call and its Go Live streams.
 ///

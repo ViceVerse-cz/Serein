@@ -1091,7 +1091,7 @@ async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_sel
 		let mut encoded = Vec::new();
 		encoder.encode(&source).unwrap().write_vec(&mut encoded);
 		assert!(is_keyframe(&encoded));
-		let transport = Encryption::new(&[7; 32]);
+		let mut transport = Encryption::new(&[7; 32]);
 		let mut sequence = 0u16;
 		for packet in crate::video::packetize(&encoded, &mut sequence, 1800, 43).unwrap() {
 			let sealed = transport.seal(&packet.header, &packet.payload).unwrap();

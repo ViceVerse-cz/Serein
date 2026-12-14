@@ -1695,6 +1695,7 @@ async fn run_stream_inner(
 	let mut outgoing = crate::video::Pacer::new();
 	let mut playout = crate::video_playout::Playout::default();
 	let mut outgoing_keyframe = false;
+	let mut outgoing_dropped = false;
 	let mut signal_window = Instant::now();
 	let mut signal_count = 0u16;
 	let mut packet = [0u8; MAX_PACKET + 1];
@@ -1751,15 +1752,14 @@ async fn run_stream_inner(
 					// The original DAVE ciphertext is reused; the transport nonce is always fresh.
 					udp_failures.send(socket,&crypto.seal(&packet.header,&packet.payload)?,"Stream retransmission failed")?;
 				}
-				let mut dropped=false;
 				for packet in outgoing.next_batch(now,rate.target) {
-					if !udp_failures.try_send(socket,&crypto.seal(&packet.header,&packet.payload)?,"Stream UDP send failed")? {dropped=true;}
+					if !udp_failures.try_send(socket,&crypto.seal(&packet.header,&packet.payload)?,"Stream UDP send failed")? {outgoing_dropped=true;}
 					if rtx_ssrc!=0 {history.remember(packet,now);}
 				}
 				metrics.finish(crate::diagnostics::Stage::VideoSend,start);
 				if outgoing.is_empty() && outgoing_keyframe {
-					if dropped {
-						if let Some(video)=&video {video.keyframe.store(true,Ordering::Release);}
+					if outgoing_dropped {
+						if let Some(video)=&video {video.keyframe.store(true,Ordering::Release);}outgoing_dropped=false;
 					} else {
 						if awaiting_keyframe {
 							let privacy_code = (!security.is_transport_only()).then(|| dave.session.voice_privacy_code().unwrap_or_default().into());
@@ -1989,7 +1989,7 @@ async fn run_stream_inner(
 					let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE H264 encryption failed")?;
 					crate::video::packetize(&encrypted,&mut sequence,frame.timestamp,video_ssrc)?
 				};
-				outgoing.queue(packets,Instant::now());
+				outgoing.queue(packets,Instant::now());outgoing_dropped=false;
 				outgoing_keyframe=frame.keyframe;
 				metrics.finish(crate::diagnostics::Stage::VideoSend,start);
 			},
