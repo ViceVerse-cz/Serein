@@ -51,6 +51,13 @@ fn microphone_muted(state: &State, call: &voice::Call, ui: &ui::MessagingUi) -> 
 		|| ui.voice_ptm_active
 }
 
+/// Push to Talk is held. While the microphone is otherwise unmuted and still delivering
+/// frames, the transport keeps the outgoing speaking notification set, as the official
+/// client does in silence.
+fn push_to_talk_held(ui: &ui::MessagingUi) -> bool {
+	ui.voice_push_to_talk && ui.voice_ptt_active
+}
+
 /// Whether an eligible push-to-talk transmission lights the local speaking ring even in
 /// silence. `audio_ready` is the live call's acknowledged device readiness, or `state.demo`
 /// for the offline fixture (no transport): a device change keeps the call connected while
@@ -1664,6 +1671,7 @@ impl Voice {
 				.effective()
 				.sensitivity_db
 				.unwrap_or(-70);
+			let push_to_talk = push_to_talk_held(ui);
 			let microphone = ui.voice_microphone_quality;
 			let channel_bitrate = state
 				.channel(call.channel)
@@ -1676,6 +1684,7 @@ impl Voice {
 					&& control.stream_volume == stream_volume
 					&& control.output_volume == output_volume
 					&& control.activity_threshold_db == activity_threshold_db
+					&& control.push_to_talk == push_to_talk
 					&& control.microphone == microphone
 					&& control.channel_bitrate == channel_bitrate
 				{
@@ -1688,6 +1697,7 @@ impl Voice {
 					control.stream_volume = stream_volume;
 					control.output_volume = output_volume;
 					control.activity_threshold_db = activity_threshold_db;
+					control.push_to_talk = push_to_talk;
 					control.microphone = microphone;
 					control.channel_bitrate = channel_bitrate;
 					true
@@ -2490,6 +2500,7 @@ impl Voice {
 			camera: 0,
 			camera_rate: ui.voice_camera_rate,
 			deafened: false,
+			push_to_talk: push_to_talk_held(ui),
 			user_volumes: ui.voice_user_volumes(),
 			stream_volume: ui.voice_stream_volume(),
 			sound: input_enabled,

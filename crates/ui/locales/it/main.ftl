@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 ore
 account-menu-label-don-t-clear = Non cancellare
 # Context: label
 account-menu-label-today = Oggi
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Non disturbare è terminato
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Per 1 ora
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Per 15 minuti
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Per 24 ore
+# Context: presence_menu
+account-menu-presence-duration-3-days = Per 3 giorni
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Per 8 ore
+# Context: presence_menu
+account-menu-presence-duration-forever = Per sempre
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Apparirai offline
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Non riceverai notifiche sul desktop
+# Context: presence_menu
+account-menu-presence-until = Fino a { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Fino a domani alle { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Fino al { $date } alle { $time }
 # Context: account_status_row
 account-menu-status-invisible = Invisibile
 
@@ -2015,6 +2035,8 @@ post-menu-context-delete-post = Elimina messaggio
 post-menu-context-delete-thread = Elimina discussione
 # Context: context
 post-menu-context-edit-post = Modifica messaggio
+# Context: context
+post-menu-context-edit-tags = Modifica tag
 # Context: context
 post-menu-context-edit-thread = Modifica discussione
 # Context: context
@@ -4028,6 +4050,16 @@ timeline-message-actions-create-thread = Crea discussione...
 # Context: message_actions
 timeline-message-actions-delete-message = Elimina messaggio...
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Rimuovi tutti i contenuti incorporati
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Sei sicuro?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Verranno rimossi tutti i contenuti incorporati di questo messaggio per tutti.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Tieni premuto Maiusc quando rimuovi i contenuti incorporati per saltare questa conferma.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = La rimozione dei contenuti incorporati non è disponibile.
+# Context: message_actions
 timeline-message-actions-edit-message = Modifica messaggio
 # Context: message_actions
 timeline-message-actions-extensions = Estensioni
@@ -4196,7 +4228,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Impossibile scrive
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Tempi, fasi ed errori in un unico file di registro locale. I dati di account, canali, messaggi e le credenziali non vengono mai scritti e nulla viene caricato.
 # Context: update_log
-updates-update-log = Registro aggiornamenti
+updates-update-log-in-this-update = In questo aggiornamento
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = I controlli degli aggiornamenti sono disabilitati nelle build di debug.
 

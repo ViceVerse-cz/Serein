@@ -248,10 +248,30 @@ account-menu-label-4-hours = 4 godziny
 account-menu-label-don-t-clear = Nie czyść
 # Context: label
 account-menu-label-today = Dzisiaj
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Tryb Nie przeszkadzać zakończony
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Na 1 godzinę
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Na 15 minut
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Na 24 godziny
+# Context: presence_menu
+account-menu-presence-duration-3-days = Na 3 dni
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Na 8 godzin
+# Context: presence_menu
+account-menu-presence-duration-forever = Na zawsze
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Inni zobaczą Twój status jako „Offline”.
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Nie będziesz otrzymywać powiadomień na pulpicie
+# Context: presence_menu
+account-menu-presence-until = Do { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Do jutra o { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Do { $date } o { $time }
 # Context: account_status_row
 account-menu-status-invisible = Niewidzialny
 
@@ -1951,6 +1971,8 @@ post-menu-context-delete-post = Usuń post
 post-menu-context-delete-thread = Usuń wątek
 # Context: context
 post-menu-context-edit-post = Edytuj post
+# Context: context
+post-menu-context-edit-tags = Edytuj tagi
 # Context: context
 post-menu-context-edit-thread = Edytuj wątek
 # Context: context
@@ -3920,6 +3942,16 @@ timeline-message-actions-create-thread = Utwórz wątek…
 # Context: message_actions
 timeline-message-actions-delete-message = Usuń wiadomość…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Usuń wszystkie osadzone treści
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Czy na pewno?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Spowoduje to usunięcie wszystkich osadzonych treści tej wiadomości dla wszystkich.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Przytrzymaj Shift podczas usuwania osadzonych treści, aby pominąć to potwierdzenie.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Usuwanie osadzonych treści jest niedostępne.
+# Context: message_actions
 timeline-message-actions-edit-message = Edytuj wiadomość
 # Context: message_actions
 timeline-message-actions-extensions = Rozszerzenia
@@ -4089,7 +4121,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Nie można zapisa�
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Czasy operacji, etapy i błędy trafiają do jednego lokalnego pliku dziennika. Dziennik nie zawiera danych konta, kanałów, wiadomości ani poświadczeń. Dane dziennika pozostają na urządzeniu.
 # Context: update_log
-updates-update-log = Dziennik aktualizacji
+updates-update-log-in-this-update = W tej aktualizacji
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Sprawdzanie aktualizacji jest wyłączone w kompilacjach diagnostycznych.
 

@@ -249,10 +249,30 @@ account-menu-label-4-hours = 4時間
 account-menu-label-don-t-clear = クリアしないでください
 # Context: label
 account-menu-label-today = 今日
+# Context: expire_own_status
+account-menu-presence-dnd-ended = 取り込み中が終了しました
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1時間
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15分間
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24時間
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3日間
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8時間
+# Context: presence_menu
+account-menu-presence-duration-forever = 無期限
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = オフラインで表示されます
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = デスクトップ通知は受信されません
+# Context: presence_menu
+account-menu-presence-until = { $time } まで
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 明日 { $time } まで
+# Context: presence_menu
+account-menu-presence-until-date = { $date } { $time } まで
 # Context: account_status_row
 account-menu-status-invisible = オンライン状態を隠す
 
@@ -1949,6 +1969,8 @@ post-menu-context-delete-post = 投稿の削除
 post-menu-context-delete-thread = スレッドの削除
 # Context: context
 post-menu-context-edit-post = 投稿の編集
+# Context: context
+post-menu-context-edit-tags = タグの編集
 # Context: context
 post-menu-context-edit-thread = スレッドの編集
 # Context: context
@@ -3918,6 +3940,16 @@ timeline-message-actions-create-thread = スレッドを作成…
 # Context: message_actions
 timeline-message-actions-delete-message = メッセージを削除…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = すべての埋め込みを削除
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = よろしいですか？
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = これにより、このメッセージのすべての埋め込みが全員から削除されます。
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = 埋め込みを削除するときに Shift キーを押したままにすると、この確認をスキップできます。
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = 埋め込みの削除は利用できません。
+# Context: message_actions
 timeline-message-actions-edit-message = メッセージを編集する
 # Context: message_actions
 timeline-message-actions-extensions = 拡張機能
@@ -4081,7 +4113,7 @@ updates-update-settings-the-log-folder-could-not-be-written = ログフォルダ
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = タイミング、段階、失敗を 1 つのローカルログファイルに記録します。アカウント、チャンネル、メッセージ、認証情報は書き込まれず、どこにも送信されません。
 # Context: update_log
-updates-update-log = 更新履歴
+updates-update-log-in-this-update = このアップデート
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = デバッグ ビルドでは更新チェックが無効になります。
 

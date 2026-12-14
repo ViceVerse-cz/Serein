@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 heures
 account-menu-label-don-t-clear = Ne pas effacer
 # Context: label
 account-menu-label-today = Aujourd'hui
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Ne pas déranger est terminé
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Pendant 1 heure
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Pendant 15 minutes
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Pendant 24 heures
+# Context: presence_menu
+account-menu-presence-duration-3-days = Pendant 3 jours
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Pendant 8 heures
+# Context: presence_menu
+account-menu-presence-duration-forever = Pour toujours
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Vous apparaîtrez hors ligne
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Vous ne recevrez pas de notifications sur le bureau
+# Context: presence_menu
+account-menu-presence-until = Jusqu'à { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Jusqu'à demain à { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Jusqu'au { $date } à { $time }
 # Context: account_status_row
 account-menu-status-invisible = Invisible
 
@@ -2015,6 +2035,8 @@ post-menu-context-delete-post = Supprimer le message
 post-menu-context-delete-thread = Supprimer le fil de discussion
 # Context: context
 post-menu-context-edit-post = Modifier le message
+# Context: context
+post-menu-context-edit-tags = Modifier les balises
 # Context: context
 post-menu-context-edit-thread = Modifier le fil de discussion
 # Context: context
@@ -4028,6 +4050,16 @@ timeline-message-actions-create-thread = Créer un fil de discussion…
 # Context: message_actions
 timeline-message-actions-delete-message = Supprimer le message…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Retirer toutes les intégrations
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Êtes-vous sûr ?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Cela supprimera toutes les intégrations de ce message pour tout le monde.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Maintenez la touche Maj enfoncée lors du retrait des intégrations pour ignorer cette confirmation.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Le retrait des intégrations n’est pas disponible.
+# Context: message_actions
 timeline-message-actions-edit-message = Modifier le message
 # Context: message_actions
 timeline-message-actions-extensions = Rallonges
@@ -4196,7 +4228,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Impossible d’éc
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Durées, étapes et échecs dans un seul fichier journal local. Les données de compte, de salon, de message et les identifiants ne sont jamais écrits, et rien n’est envoyé.
 # Context: update_log
-updates-update-log = Journal des mises à jour
+updates-update-log-in-this-update = Dans cette mise à jour
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Les vérifications de mise à jour sont désactivées dans les versions de débogage.
 

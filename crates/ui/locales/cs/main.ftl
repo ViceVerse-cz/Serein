@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 hodiny
 account-menu-label-don-t-clear = Nemazat
 # Context: label
 account-menu-label-today = Dnes
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Režim Nerušit skončil
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Na 1 hodinu
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Na 15 minut
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Na 24 hodin
+# Context: presence_menu
+account-menu-presence-duration-3-days = Na 3 dny
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Na 8 hodin
+# Context: presence_menu
+account-menu-presence-duration-forever = Navždy
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Budete se zobrazovat jako offline
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Nebudete dostávat oznámení na ploše
+# Context: presence_menu
+account-menu-presence-until = Do { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Do zítřka v { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Do { $date } v { $time }
 # Context: account_status_row
 account-menu-status-invisible = Neviditelný
 
@@ -2025,6 +2045,8 @@ post-menu-context-delete-post = Smazat příspěvek
 post-menu-context-delete-thread = Smazat vlákno
 # Context: context
 post-menu-context-edit-post = Upravit příspěvek
+# Context: context
+post-menu-context-edit-tags = Upravit značky
 # Context: context
 post-menu-context-edit-thread = Upravit vlákno
 # Context: context
@@ -4041,6 +4063,16 @@ timeline-message-actions-create-thread = Vytvořit vlákno…
 # Context: message_actions
 timeline-message-actions-delete-message = Smazat zprávu…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Odebrat veškerý vložený obsah
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Opravdu?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Tím se pro všechny odebere veškerý vložený obsah této zprávy.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Podržením Shift při odebírání vloženého obsahu přeskočíte toto potvrzení.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Odebírání vloženého obsahu není k dispozici.
+# Context: message_actions
 timeline-message-actions-edit-message = Upravit zprávu
 # Context: message_actions
 timeline-message-actions-extensions = Rozšíření
@@ -4210,7 +4242,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Složku protokolu 
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Časy, fáze a selhání v jednom místním souboru protokolu. Údaje o účtu, kanálech, zprávách a přihlašovací údaje se nikdy nezapisují a nic se neodesílá.
 # Context: update_log
-updates-update-log = Historie aktualizací
+updates-update-log-in-this-update = V této aktualizaci
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kontroly aktualizací jsou v ladicích sestaveních zakázány.
 

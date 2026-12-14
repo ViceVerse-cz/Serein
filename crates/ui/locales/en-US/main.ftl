@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 hours
 account-menu-label-don-t-clear = Don't clear
 # Context: label
 account-menu-label-today = Today
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Do Not Disturb ended
+# Context: presence_menu
+account-menu-presence-duration-1-hour = For 1 Hour
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = For 15 Minutes
+# Context: presence_menu
+account-menu-presence-duration-24-hours = For 24 Hours
+# Context: presence_menu
+account-menu-presence-duration-3-days = For 3 Days
+# Context: presence_menu
+account-menu-presence-duration-8-hours = For 8 Hours
+# Context: presence_menu
+account-menu-presence-duration-forever = Forever
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = You will appear offline
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = You will not receive desktop notifications
+# Context: presence_menu
+account-menu-presence-until = Until { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Until tomorrow at { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Until { $date } at { $time }
 # Context: account_status_row
 account-menu-status-invisible = Invisible
 
@@ -2066,6 +2086,8 @@ post-menu-context-delete-post = Delete Post
 post-menu-context-delete-thread = Delete Thread
 # Context: context
 post-menu-context-edit-post = Edit Post
+# Context: context
+post-menu-context-edit-tags = Edit Tags
 # Context: context
 post-menu-context-edit-thread = Edit Thread
 # Context: context
@@ -4089,6 +4111,16 @@ timeline-message-actions-create-thread = Create Thread…
 # Context: message_actions
 timeline-message-actions-delete-message = Delete message…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Remove all embeds
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Are you sure?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = This will remove all embeds on this message for everyone.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Hold Shift when clearing embeds to skip this confirmation.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Removing embeds is unavailable.
+# Context: message_actions
 timeline-message-actions-edit-message = Edit message
 # Context: message_actions
 timeline-message-actions-extensions = Extensions
@@ -4257,7 +4289,7 @@ updates-update-settings-the-log-folder-could-not-be-written = The log folder cou
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Timings, stages and failures in one local log file. Account, channel, message and credential data are never written, and nothing is uploaded.
 # Context: update_log
-updates-update-log = Update log
+updates-update-log-in-this-update = In this update
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Update checks are disabled in debug builds.
 

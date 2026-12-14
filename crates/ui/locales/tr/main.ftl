@@ -253,10 +253,30 @@ account-menu-label-4-hours = 4 saat
 account-menu-label-don-t-clear = Temizleme
 # Context: label
 account-menu-label-today = Bugün
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Rahatsız etmeyin sona erdi
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1 Saat İçin
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15 Dakika İçin
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24 Saat İçin
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3 Gün İçin
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8 Saat İçin
+# Context: presence_menu
+account-menu-presence-duration-forever = Sonsuza Kadar
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Çevrimdışı görüneceksiniz
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Masaüstü bildirimleri almayacaksınız
+# Context: presence_menu
+account-menu-presence-until = { $time } saatine kadar
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Yarın { $time } saatine kadar
+# Context: presence_menu
+account-menu-presence-until-date = { $date } { $time } saatine kadar
 # Context: account_status_row
 account-menu-status-invisible = Görünmez
 
@@ -2016,6 +2036,8 @@ post-menu-context-delete-post = Gönderiyi Sil
 post-menu-context-delete-thread = Konuyu Sil
 # Context: context
 post-menu-context-edit-post = Gönderiyi Düzenle
+# Context: context
+post-menu-context-edit-tags = Etiketleri Düzenle
 # Context: context
 post-menu-context-edit-thread = Konuyu Düzenle
 # Context: context
@@ -4026,6 +4048,16 @@ timeline-message-actions-create-thread = Konu Oluştur…
 # Context: message_actions
 timeline-message-actions-delete-message = Mesajı sil…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Tüm yerleştirmeleri kaldır
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Emin misiniz?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Bu, bu mesajdaki tüm yerleştirmeleri herkes için kaldırır.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Bu onayı atlamak için yerleştirmeleri temizlerken Shift tuşunu basılı tutun.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Yerleştirmeleri kaldırmak kullanılamıyor.
+# Context: message_actions
 timeline-message-actions-edit-message = Mesajı düzenle
 # Context: message_actions
 timeline-message-actions-extensions = Uzantılar
@@ -4190,7 +4222,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Günlük klasörü
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Süreler, aşamalar ve hatalar tek bir yerel günlük dosyasında. Hesap, kanal, mesaj ve kimlik bilgileri asla yazılmaz ve hiçbir şey yüklenmez.
 # Context: update_log
-updates-update-log = Güncelleme günlüğü
+updates-update-log-in-this-update = Bu güncellemede
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Hata ayıklama yapılarında güncelleme kontrolleri devre dışı bırakılır.
 

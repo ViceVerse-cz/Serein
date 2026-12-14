@@ -57,6 +57,7 @@ pub fn execute(
 			| Action::PostArchive(_)
 			| Action::PostLock(_)
 			| Action::PostRename(_)
+			| Action::PostTag(..)
 			| Action::PostPin(_)
 			| Action::PostMute(_)
 			| Action::PostNotifications(_)) => {
@@ -71,6 +72,13 @@ pub fn execute(
 					Action::PostArchive(value) => details.archived = value,
 					Action::PostLock(value) => details.locked = value,
 					Action::PostRename(value) => updated.name = value,
+					Action::PostTag(tag, on) => {
+						let applied = &mut updated.tags.get_or_insert_default().applied;
+						applied.retain(|id| *id != tag);
+						if on {
+							applied.push(tag);
+						}
+					}
 					Action::PostPin(value) => details.pinned = value,
 					Action::PostNotifications(value) => details.level = value,
 					Action::PostMute(value) => {

@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4시간
 account-menu-label-don-t-clear = 지우지 않음
 # Context: label
 account-menu-label-today = 오늘
+# Context: expire_own_status
+account-menu-presence-dnd-ended = 다른 용무 중이 종료되었습니다
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1시간 동안
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15분 동안
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24시간 동안
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3일 동안
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8시간 동안
+# Context: presence_menu
+account-menu-presence-duration-forever = 무기한
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = 오프라인으로 표시됩니다
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = 데스크톱 알림을 받지 않습니다
+# Context: presence_menu
+account-menu-presence-until = { $time }까지
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 내일 { $time }까지
+# Context: presence_menu
+account-menu-presence-until-date = { $date } { $time }까지
 # Context: account_status_row
 account-menu-status-invisible = 오프라인으로 표시
 
@@ -1988,6 +2008,8 @@ post-menu-context-delete-post = 게시물 삭제
 post-menu-context-delete-thread = 스레드 삭제
 # Context: context
 post-menu-context-edit-post = 게시물 편집
+# Context: context
+post-menu-context-edit-tags = 태그 편집
 # Context: context
 post-menu-context-edit-thread = 스레드 편집
 # Context: context
@@ -3980,6 +4002,16 @@ timeline-message-actions-create-thread = 스레드 만들기…
 # Context: message_actions
 timeline-message-actions-delete-message = 메시지 삭제…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = 모든 임베드 제거
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = 확실합니까?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = 이 작업은 이 메시지의 모든 임베드를 모든 사람에게서 제거합니다.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = 임베드를 제거할 때 Shift 키를 길게 누르면 이 확인을 건너뜁니다.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = 임베드 제거를 사용할 수 없습니다.
+# Context: message_actions
 timeline-message-actions-edit-message = 메시지 편집
 # Context: message_actions
 timeline-message-actions-extensions = 확장 기능
@@ -4144,7 +4176,7 @@ updates-update-settings-the-log-folder-could-not-be-written = 로그 폴더에 �
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = 소요 시간, 단계, 실패 정보를 하나의 로컬 로그 파일에 기록합니다. 계정, 채널, 메시지, 자격 증명 데이터는 기록하지 않으며 업로드하지 않습니다.
 # Context: update_log
-updates-update-log = 업데이트 로그
+updates-update-log-in-this-update = 이 업데이트
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 디버그 빌드에서는 업데이트 확인이 비활성화됩니다.
 

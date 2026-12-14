@@ -1974,6 +1974,176 @@ fn optimistic_edits_and_pins_roll_back_without_overwriting_newer_content() {
 }
 
 #[test]
+fn clear_embeds_are_optimistic_and_roll_back_without_a_failed_edit() {
+	let mut state = state();
+	let embed = model::Embed {
+		title: Some("A link".into()),
+		..Default::default()
+	};
+	let mut own = state.timeline.get(Id(100)).unwrap().clone();
+	own.embeds = vec![embed.clone()];
+	own.flags = model::HAS_THREAD;
+	apply(&mut state, Event::Message(own));
+	assert!(state.can_clear_embeds(Id(20), Id(100)));
+	let Some(Command::ClearEmbeds { request, flags, .. }) =
+		state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	// Previously set bits are echoed alongside SUPPRESS_EMBEDS.
+	assert_eq!(flags, model::HAS_THREAD | (1 << 2));
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert!(message.embeds.is_empty() && message.embeds_suppressed);
+	}
+	assert!(state.prepare_clear_embeds(Id(20), Id(100)).is_none());
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Forbidden),
+	);
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert_eq!(message.embeds.len(), 1);
+		assert!(!message.embeds_suppressed);
+	}
+	assert!(state.message_actions.failed_edits.is_empty());
+	assert!(!state.message_actions.edit_pending(Id(20), Id(100)));
+	let Some(Command::ClearEmbeds { request, .. }) = state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	let mut updated = state.timeline.get(Id(100)).unwrap().clone();
+	updated.embeds = vec![];
+	updated.embeds_suppressed = true;
+	updated.edited_at = Some(2);
+	updated.edited = true;
+	state.apply_edit_result(Id(20), Id(100), request, Ok(updated));
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert!(message.embeds.is_empty() && message.embeds_suppressed);
+	}
+	assert!(state.message_actions.failed_edits.is_empty());
+	assert!(!state.message_actions.edit_pending(Id(20), Id(100)));
+	let mut other = message(101, Id(20));
+	other.author.id = Id(3);
+	other.embeds = vec![embed.clone()];
+	apply(&mut state, Event::Message(other));
+	assert!(!state.can_clear_embeds(Id(20), Id(101)));
+	apply(&mut state, Event::Message(message(102, Id(20))));
+	assert!(!state.can_clear_embeds(Id(20), Id(102)));
+	let mut suppressed = message(103, Id(20));
+	suppressed.embeds = vec![embed.clone()];
+	suppressed.embeds_suppressed = true;
+	apply(&mut state, Event::Message(suppressed));
+	assert!(!state.can_clear_embeds(Id(20), Id(103)));
+	let mut components_v2 = message(104, Id(20));
+	components_v2.embeds = vec![embed];
+	components_v2.flags |= 1 << 15;
+	apply(&mut state, Event::Message(components_v2));
+	assert!(!state.can_clear_embeds(Id(20), Id(104)));
+}
+
+#[test]
+fn clear_embeds_seen_via_gateway_survives_a_late_error() {
+	let mut state = state();
+	let embed = model::Embed {
+		title: Some("A link".into()),
+		..Default::default()
+	};
+	let mut own = state.timeline.get(Id(100)).unwrap().clone();
+	own.embeds = vec![embed.clone()];
+	apply(&mut state, Event::Message(own));
+	let Some(Command::ClearEmbeds { request, .. }) = state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	// The gateway update lands before the REST result reports an ambiguous
+	// failure: the clear is server-observed, so the late error must not
+	// resurrect the embeds.
+	let mut updated = state.timeline.get(Id(100)).unwrap().clone();
+	updated.embeds = vec![];
+	updated.embeds_suppressed = true;
+	updated.edited = true;
+	updated.edited_at = Some(2);
+	apply(&mut state, Event::Message(updated));
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Ambiguous),
+	);
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert!(message.embeds.is_empty() && message.embeds_suppressed);
+	}
+	assert_eq!(
+		state.status,
+		"Embed removal could not be confirmed; reload this conversation"
+	);
+	assert!(state.message_actions.failed_edits.is_empty());
+	assert!(!state.message_actions.edit_pending(Id(20), Id(100)));
+	// The same holds when the gateway update arrives as a patch.
+	let mut restored = state.timeline.get(Id(100)).unwrap().clone();
+	restored.embeds = vec![embed];
+	restored.embeds_suppressed = false;
+	apply(&mut state, Event::Message(restored));
+	let Some(Command::ClearEmbeds { request, .. }) = state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	apply(
+		&mut state,
+		Event::Patch(crate::message_actions::embeds_patch(
+			Id(20),
+			Id(100),
+			vec![],
+			true,
+		)),
+	);
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Ambiguous),
+	);
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert!(message.embeds.is_empty() && message.embeds_suppressed);
+	}
+}
+
+#[test]
+fn clear_embeds_failure_without_rollback_does_not_claim_restoration() {
+	let mut state = state();
+	let embed = model::Embed {
+		title: Some("A link".into()),
+		..Default::default()
+	};
+	let mut own = state.timeline.get(Id(100)).unwrap().clone();
+	own.embeds = vec![embed];
+	apply(&mut state, Event::Message(own));
+	let Some(Command::ClearEmbeds { request, .. }) = state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	// Navigating away before the result lands skips the selected-channel
+	// rollback, so the status must not claim the embeds were restored.
+	state.select(Id(30));
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Forbidden),
+	);
+	assert_eq!(
+		state.status,
+		"Could not remove embeds; reload this conversation"
+	);
+}
+
+#[test]
 fn thread_members_load_without_parent_list_and_reject_retired_replies() {
 	let mut state = state();
 	state.select(Id(30));

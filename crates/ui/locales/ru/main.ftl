@@ -253,10 +253,30 @@ account-menu-label-4-hours = 4 часа
 account-menu-label-don-t-clear = Не очищать
 # Context: label
 account-menu-label-today = Сегодня
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Режим «Не беспокоить» закончился
+# Context: presence_menu
+account-menu-presence-duration-1-hour = На 1 час
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = На 15 минут
+# Context: presence_menu
+account-menu-presence-duration-24-hours = На 24 часа
+# Context: presence_menu
+account-menu-presence-duration-3-days = На 3 дня
+# Context: presence_menu
+account-menu-presence-duration-8-hours = На 8 часов
+# Context: presence_menu
+account-menu-presence-duration-forever = Навсегда
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Вы будете отображаться не в сети
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Вы не будете получать уведомления на рабочем столе
+# Context: presence_menu
+account-menu-presence-until = До { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = До { $time } завтра
+# Context: presence_menu
+account-menu-presence-until-date = До { $date }, { $time }
 # Context: account_status_row
 account-menu-status-invisible = Невидимка
 
@@ -2040,6 +2060,8 @@ post-menu-context-delete-post = Удалить публикацию
 post-menu-context-delete-thread = Удалить ветку
 # Context: context
 post-menu-context-edit-post = Изменить публикацию
+# Context: context
+post-menu-context-edit-tags = Изменить теги
 # Context: context
 post-menu-context-edit-thread = Изменить ветку
 # Context: context
@@ -4058,6 +4080,16 @@ timeline-message-actions-create-thread = Создать ветку…
 # Context: message_actions
 timeline-message-actions-delete-message = Удалить сообщение…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Удалить все встраивания
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Вы уверены?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Все встраивания в этом сообщении будут удалены для всех.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Удерживайте Shift при удалении встраиваний, чтобы пропустить это подтверждение.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Удаление встраиваний недоступно.
+# Context: message_actions
 timeline-message-actions-edit-message = Изменить сообщение
 # Context: message_actions
 timeline-message-actions-extensions = Расширения
@@ -4228,7 +4260,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Не удалос�
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Тайминги, этапы и сбои в одном локальном файле журнала. Данные аккаунта, каналов, сообщений и учётные данные не записываются, и ничего не отправляется.
 # Context: update_log
-updates-update-log = Журнал обновлений
+updates-update-log-in-this-update = В этом обновлении
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Проверки обновлений отключены в отладочных сборках.
 

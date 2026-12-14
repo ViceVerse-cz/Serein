@@ -734,6 +734,7 @@ mod tests {
 		let defaults = AppPreferences::default();
 		let mut ui = ui::MessagingUi::default();
 		ui.notifications_enabled = defaults.notifications_enabled;
+		ui.hide_nitro_emojis = defaults.hide_nitro_emojis;
 		ui.transparency = defaults.transparency;
 		ui.blur = defaults.blur;
 		ui.preload_on_hover = defaults.preload_on_hover;
@@ -805,6 +806,30 @@ mod tests {
 		ui.hide_server_list = false;
 		settings.observe(&ui);
 		assert!(settings.current.show_server_list);
+		assert!(settings.state.dirty);
+	}
+
+	#[test]
+	fn nitro_emoji_suggestions_default_off_and_preserve_saved_choice() {
+		let mut settings = Settings {
+			loaded: true,
+			..Default::default()
+		};
+		let mut ui = ui::MessagingUi::default();
+		settings.apply(&mut ui);
+		assert!(ui.hide_nitro_emojis);
+		settings.observe(&ui);
+		assert!(!settings.state.dirty);
+
+		settings.current.hide_nitro_emojis = false;
+		settings.apply(&mut ui);
+		assert!(!ui.hide_nitro_emojis);
+		settings.observe(&ui);
+		assert!(!settings.state.dirty);
+
+		ui.hide_nitro_emojis = true;
+		settings.observe(&ui);
+		assert!(settings.current.hide_nitro_emojis);
 		assert!(settings.state.dirty);
 	}
 

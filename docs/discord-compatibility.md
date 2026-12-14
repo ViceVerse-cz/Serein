@@ -1,5 +1,20 @@
 # Discord compatibility — checked 2026-09-10
 
+## Removing embeds from own messages (December 10, 2026)
+
+Documented: the message flag `SUPPRESS_EMBEDS` (`1 << 2`) means "do not include any embeds
+when serializing this message" ([message flags](https://docs.discord.com/developers/resources/message#message-object-message-flags)),
+and Edit Message is a `PATCH` on that flag set; docs.discord.food's Edit Message entry
+requires including all previously set flag bits when specifying flags. Normal-user delivery remains unofficial and
+live-unverified; no account was used for this change.
+
+Serein offers **Remove All Embeds** in the message menu for the signed-in user's own,
+unsuppressed, embed-bearing messages (excluding Components V2, whose flag cannot be removed).
+Plain activation opens a confirmation naming the for-everyone effect; holding Shift skips it,
+matching the official client. The write is a single `PATCH` with the existing flags OR `SUPPRESS_EMBEDS` — no content,
+no retry — and the row hides its embeds optimistically, restoring them on failure. The server
+response and Gateway update remain authoritative.
+
 ## Stage channels (December 5, 2026)
 
 **Documented Discord APIs only; live Discord Stage sessions remain unverified (verified with offline synthetic fixtures, bounded protocol/core tests, and mock HTTP/Gateway servers only).**
@@ -596,6 +611,17 @@ thread details from the REST response. A concurrent update may also change lock/
 state, so the next menu opening reloads those details. The single retained owner ID still
 requires current View Channel access before enabling edits. Synthetic regressions cover
 rename echoes, a later conflicting name and revoked access; live behavior remains unverified.
+
+The **Edit Tags** submenu toggles one tag at a time. The client reads the post and its forum,
+applies the toggle to the post's current `applied_tags` and sends the result with
+`PATCH /channels/{id}` (documented, at most 5), so a tag added elsewhere since the menu loaded
+is kept and tags the forum no longer offers are dropped. The Forum Tag Object documents that a
+moderated tag is added or removed only with Manage Threads. Which users may change
+`applied_tags` at all is undocumented; the menu offers it to the post owner and Manage Threads,
+like title editing (unverified). REQUIRE_TAG is documented for creation only; the menu and the
+write, which reads the forum's flags fresh, still keep the last tag in such a forum. Completion requires the refreshed post to reflect the
+toggle. A read between the GET and the PATCH can still race another editor. Live behavior
+remains unverified.
 
 ## Group DM calling — September 15, 2026
 
@@ -1444,7 +1470,7 @@ Server identity tags (September 19): Discord's documented [User object](https://
 | Channels / existing DMs | Normal session; READY navigation and guild channel resource; Abaddon | Unofficial session snapshot | Fail visibly on oversized/incompatible metadata; no member scraping |
 | Server categories | [Channel resource](https://docs.discord.com/developers/resources/channel), existing session snapshot and channel events | Documented metadata; normal-user delivery unofficial | Ordered collapsible headings, orphan fallback, partial create/update/delete; offline and keyboard tests; details |
 | Server icons | [Image reference](https://docs.discord.com/developers/reference#image-formatting), guild metadata and GUILD_UPDATE | Documented CDN path; nested READY properties unofficial | Cached static icons and hash updates, initials fallback, offline tests; details |
-| Message embeds | [Message resource](https://docs.discord.com/developers/resources/message#embed-object) | Documented attributes; normal-user delivery/proxy conversion unverified | Native cards, partial embed-only updates, suppression/spoilers, cached static service-proxy previews; video opens externally, limits |
+| Message embeds | [Message resource](https://docs.discord.com/developers/resources/message#embed-object) | Documented attributes; normal-user delivery/proxy conversion unverified | Native cards, partial embed-only updates, suppression/spoilers, cached static service-proxy previews; own-message embed removal via SUPPRESS_EMBEDS; video opens externally, limits |
 | People / member pane | Normal session; [discord.py-self Gateway](https://github.com/dolfies/discord.py-self/blob/master/discord/gateway.py), [member-list identity](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py), [wire types](https://github.com/dolfies/discord.py-self/blob/master/discord/types/gateway.py) | Unofficial and unstable | On-demand opcode 37 with the required guild typing subscription, first 100 list positions, typed incremental operations, identity/request filtering and 15-second timeout; list identity resolves from current bounded permission metadata rather than the initial channel snapshot; DM recipients from READY. Missing metadata or unsupported replies show unavailable; live-unverified |
 | Profile pictures | [Discord image formatting](https://docs.discord.com/developers/reference#image-formatting), [User resource](https://docs.discord.com/developers/resources/user#user-object) | Documented CDN paths and user metadata; normal-session acquisition unofficial | Static PNGs, credential-free requests, account-isolated disk cache, bounded decode/textures, fallback initials; offline transport/cache tests only |
 | User mentions | [Message formatting](https://docs.discord.com/developers/reference#message-formatting) | Documented syntax; normal-user notification behavior unverified | Local @ autocomplete, clickable names/profile cards, exact user allowlists, bounded SQLite metadata; tests and limits |
@@ -2261,8 +2287,9 @@ normal-user creation/leaving, service challenges and restricted guilds remain un
 
 The account card now opens a compact status submenu with Online, Idle, Do Not Disturb
 and Invisible, including the latter two explanations. Custom text opens its own bounded
-editor with Apply/Clear. This reuses session presence publication; no automatic expiry,
-emoji picker, account switching or public-profile editing is claimed.
+editor with Apply/Clear. This reuses session presence publication; no emoji picker,
+account switching or public-profile editing is claimed. Timed Do Not Disturb is
+described under Session presence publication.
 
 The popout itself was restyled to match Discord's account panel: a 64-point banner with
 a ring-punched 72-point avatar, a sunken card holding display name, handle, pronouns and
@@ -2346,6 +2373,19 @@ documents the status values and type-4 custom activity shape. The 128-character 
 cross-client interactions and public visibility remain unverified. The menu says
 public visibility is unconfirmed; an outbound socket write is not confirmation.
 Synthetic tests exercise UI actions, bounds, coalescing, clearing and reconnect.
+
+Timed Do Not Disturb: hovering Do Not Disturb offers 15 minutes, 1 hour, 8 hours,
+24 hours, 3 days or Forever. Serein writes and reads the deadline as
+`status_expires_at_ms` (field 4, fixed64) of the same unofficial `settings-proto/1`
+status settings (schema: discord-userdoccers/discord-protos). Label: unofficial,
+live-unverified. The settings store only the deadline, not a previous status, so when
+the time is up Serein sets the status back to Online itself, but only while it is
+running; if it is closed, the deadline stays in the settings and the status is
+reverted the next time Serein runs. Choosing any other status clears the deadline. Another
+device that changes the status is adopted through the same settings read. Whether
+Discord enforces or rewrites the deadline on its side has not been checked against a
+live account. Synthetic tests cover the wire field (write, replace, drop, duplicate and
+zero), the menu choice and the expiry.
 
 ### Inline attachment video (September 12, 2026)
 

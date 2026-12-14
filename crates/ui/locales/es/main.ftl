@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 horas
 account-menu-label-don-t-clear = no borrar
 # Context: label
 account-menu-label-today = Hoy
+# Context: expire_own_status
+account-menu-presence-dnd-ended = No molestar ha terminado
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Durante 1 hora
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Durante 15 minutos
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Durante 24 horas
+# Context: presence_menu
+account-menu-presence-duration-3-days = Durante 3 días
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Durante 8 horas
+# Context: presence_menu
+account-menu-presence-duration-forever = Para siempre
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Aparecerás desconectado
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = No recibirás notificaciones de escritorio
+# Context: presence_menu
+account-menu-presence-until = Hasta { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Hasta mañana a las { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Hasta el { $date } a las { $time }
 # Context: account_status_row
 account-menu-status-invisible = Invisible
 
@@ -2015,6 +2035,8 @@ post-menu-context-delete-post = Eliminar publicación
 post-menu-context-delete-thread = Eliminar hilo
 # Context: context
 post-menu-context-edit-post = Editar publicación
+# Context: context
+post-menu-context-edit-tags = Editar etiquetas
 # Context: context
 post-menu-context-edit-thread = Editar hilo
 # Context: context
@@ -4028,6 +4050,16 @@ timeline-message-actions-create-thread = Crear hilo…
 # Context: message_actions
 timeline-message-actions-delete-message = Eliminar mensaje…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Quitar todas las inserciones
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = ¿Estás seguro?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Esto eliminará todas las inserciones de este mensaje para todos.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Mantén pulsada la tecla Mayús al quitar las inserciones para omitir esta confirmación.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Quitar las inserciones no está disponible.
+# Context: message_actions
 timeline-message-actions-edit-message = Editar mensaje
 # Context: message_actions
 timeline-message-actions-extensions = Extensiones
@@ -4196,7 +4228,7 @@ updates-update-settings-the-log-folder-could-not-be-written = No se pudo escribi
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Tiempos, etapas y fallos en un único archivo de registro local. Nunca se escriben datos de cuenta, canales, mensajes ni credenciales, y no se sube nada.
 # Context: update_log
-updates-update-log = Registro de actualizaciones
+updates-update-log-in-this-update = En esta actualización
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Las comprobaciones de actualización están deshabilitadas en las compilaciones de depuración.
 

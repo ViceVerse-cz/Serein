@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 小時
 account-menu-label-don-t-clear = 不要清除
 # Context: label
 account-menu-label-today = 今天
+# Context: expire_own_status
+account-menu-presence-dnd-ended = 請勿打擾已結束
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1 小時
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15 分鐘
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24 小時
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3 天
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8 小時
+# Context: presence_menu
+account-menu-presence-duration-forever = 永久
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = 你將顯示為離線
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = 你不會收到桌面通知
+# Context: presence_menu
+account-menu-presence-until = 直到 { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 直到明天 { $time }
+# Context: presence_menu
+account-menu-presence-until-date = 直到 { $date } { $time }
 # Context: account_status_row
 account-menu-status-invisible = 隱身
 
@@ -2022,6 +2042,8 @@ post-menu-context-delete-post = 刪除貼文
 post-menu-context-delete-thread = 刪除討論串
 # Context: context
 post-menu-context-edit-post = 編輯貼文
+# Context: context
+post-menu-context-edit-tags = 編輯標籤
 # Context: context
 post-menu-context-edit-thread = 編輯討論串
 # Context: context
@@ -4052,6 +4074,16 @@ timeline-message-actions-create-thread = 建立討論串…
 # Context: message_actions
 timeline-message-actions-delete-message = 刪除訊息…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = 移除所有嵌入內容
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = 您確定嗎？
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = 這將為所有人移除此訊息中的所有嵌入內容。
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = 在清除嵌入內容時按住 Shift 可跳過此確認。
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = 移除嵌入內容不可用。
+# Context: message_actions
 timeline-message-actions-edit-message = 編輯訊息
 # Context: message_actions
 timeline-message-actions-extensions = 擴充功能
@@ -4219,7 +4251,7 @@ updates-update-settings-the-log-folder-could-not-be-written = 無法寫入記錄
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = 將耗時、階段與失敗記錄在單一本機記錄檔中。絕不寫入帳號、頻道、訊息與憑證資料，也不會上傳任何內容。
 # Context: update_log
-updates-update-log = 更新日誌
+updates-update-log-in-this-update = 在此更新中
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 除錯版已停用更新檢查。
 

@@ -252,10 +252,30 @@ account-menu-label-4-hours = 4 小时
 account-menu-label-don-t-clear = 不要清除
 # Context: label
 account-menu-label-today = 今天
+# Context: expire_own_status
+account-menu-presence-dnd-ended = 请勿打扰已结束
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1 小时
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15 分钟
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24 小时
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3 天
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8 小时
+# Context: presence_menu
+account-menu-presence-duration-forever = 永久
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = 你将显示为离线
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = 你不会收到桌面通知
+# Context: presence_menu
+account-menu-presence-until = 直到 { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 直到明天 { $time }
+# Context: presence_menu
+account-menu-presence-until-date = 直到 { $date } { $time }
 # Context: account_status_row
 account-menu-status-invisible = 隐身
 
@@ -2022,6 +2042,8 @@ post-menu-context-delete-post = 删除贴文
 post-menu-context-delete-thread = 删除帖子
 # Context: context
 post-menu-context-edit-post = 编辑贴文
+# Context: context
+post-menu-context-edit-tags = 编辑标签
 # Context: context
 post-menu-context-edit-thread = 编辑帖子
 # Context: context
@@ -4052,6 +4074,16 @@ timeline-message-actions-create-thread = 创建帖子…
 # Context: message_actions
 timeline-message-actions-delete-message = 删除消息…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = 移除所有嵌入内容
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = 您确定吗？
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = 这将为所有人移除此消息中的所有嵌入内容。
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = 在清除嵌入内容时按住 Shift 可跳过此确认。
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = 移除嵌入内容不可用。
+# Context: message_actions
 timeline-message-actions-edit-message = 编辑消息
 # Context: message_actions
 timeline-message-actions-extensions = 扩展
@@ -4219,7 +4251,7 @@ updates-update-settings-the-log-folder-could-not-be-written = 无法写入日志
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = 耗时、阶段与失败记录在单个本地日志文件中。绝不写入账户、频道、消息与凭据数据，也不会上传任何内容。
 # Context: update_log
-updates-update-log = 更新日志
+updates-update-log-in-this-update = 在此更新中
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 调试版已禁用更新检查。
 
