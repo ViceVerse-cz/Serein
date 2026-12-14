@@ -380,6 +380,13 @@ fn bare_url_ranges(input: &str) -> Vec<(usize, usize)> {
 		if bytes.get(start) == Some(&b'<') {
 			match input[start + 1..].find('>') {
 				Some(close) => {
+					let span = &input[start + 1..start + 1 + close];
+					// The parser rejects newlines inside an angle destination, so
+					// a span containing one is ordinary text, not a destination.
+					if span.contains('\n') {
+						at = start + 1;
+						continue;
+					}
 					ranges.push((start + 1, start + 1 + close));
 					at = start + 1 + close + 1;
 					continue;
@@ -391,7 +398,13 @@ fn bare_url_ranges(input: &str) -> Vec<(usize, usize)> {
 		let mut stop = start;
 		while stop < bytes.len() {
 			match bytes[stop] {
-				b'\\' => stop += 1,
+				// Skip the escaped byte only when one exists: a terminal backslash
+				// must not advance past the input end.
+				b'\\' => {
+					if stop + 1 < bytes.len() {
+						stop += 1;
+					}
+				}
 				b'(' => depth += 1,
 				b')' => {
 					if depth == 0 {
@@ -404,6 +417,7 @@ fn bare_url_ranges(input: &str) -> Vec<(usize, usize)> {
 			}
 			stop += 1;
 		}
+		let stop = stop.min(bytes.len());
 		if stop > start {
 			ranges.push((start, stop));
 		}
@@ -482,6 +496,8 @@ fn fenced_range_end(input: &str, at: usize) -> Option<usize> {
 	while pos < input.len() {
 		let line_end = input[pos..].find('\n').map_or(input.len(), |n| pos + n);
 		let line = &input[pos..line_end];
+		// A CRLF line ending leaves its `\r` on the line; it is not fence content.
+		let line = line.strip_suffix('\r').unwrap_or(line);
 		let ws = line
 			.bytes()
 			.take_while(|b| matches!(b, b' ' | b'\t'))
@@ -562,7 +578,9 @@ fn block_start_clears_openers(input: &str, line_start: usize) -> bool {
 	}
 	let indent = line.len() - line.trim_start_matches(' ').len();
 	if indent > 3 {
-		return true;
+		// Indented code cannot interrupt a paragraph: this line continues the
+		// current block (a blank line before it already cleared the openers).
+		return false;
 	}
 	let body = &line[indent..];
 	if body.starts_with('>') {
@@ -4494,6 +4512,30 @@ mod tests {
 			super::normalize_emphasis_spaces("~~~\n**x **\n~~~\u{a0}\n**100% **"),
 			"~~~\n**x **\n~~~\u{a0}\n**100% **"
 		);
+		// An unfinished link destination ending in a backslash must not panic.
+		assert_eq!(super::normalize_emphasis_spaces("[x](abc\\"), "[x](abc\\");
+		let _ = super::Formatted::parse("[x](abc\\");
+		// An indented continuation line stays inside the paragraph (and its code
+		// span), so the code text is unchanged.
+		assert_eq!(
+			super::normalize_emphasis_spaces("`first\n    **x **`"),
+			"`first\n    **x **`"
+		);
+		assert!(text("`first\n    **x **`").contains("**x **"));
+		// CRLF line endings still close fences, and prose after them formats.
+		let fenced = super::Formatted::parse("~~~\r\n**x **\r\n~~~\r\n**100% **");
+		assert_eq!(fenced.blocks.len(), 1);
+		assert_eq!(fenced.blocks[0].code, "**x **");
+		assert!(styled("~~~\r\ncode\r\n~~~\r\n**100% **", "100%", |style| {
+			style.strong
+		}));
+		// Newlines inside an angle destination reject it as a destination, so the
+		// would-be destination text normalizes as prose.
+		assert!(styled(
+			"not a link ](<\n\n**100% **\nend>)",
+			"100%",
+			|style| style.strong
+		));
 	}
 
 	#[test]
