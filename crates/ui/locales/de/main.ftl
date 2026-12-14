@@ -3345,7 +3345,7 @@ server-settings-channel-picker-none = Keiner
 # Context: channel_picker
 server-settings-channel-picker-unavailable-channel = Nicht verfügbarer Kanal
 # Context: delete_dialog
-server-settings-delete-dialog-are-you-sure-you-want-to-delete = Diesen Server wirklich löschen?
+server-settings-delete-dialog-are-you-sure-you-want-to-delete = Möchtest du wirklich löschen
 # Context: delete_dialog
 server-settings-delete-dialog-cancel = Abbrechen
 # Context: delete_dialog
@@ -3367,7 +3367,7 @@ server-settings-engagement-activity-feed-settings = Aktivitäts-Feed-Einstellung
 # Context: engagement
 server-settings-engagement-all-messages = Alle Nachrichten
 # Context: engagement
-server-settings-engagement-automatically-move-members-to-this-channel-and-mute-them-when = Verschiebt Mitglieder nach der eingestellten Wartezeit in den Inaktivitätskanal und schaltet sie stumm. Gilt nicht für die Browserversion.
+server-settings-engagement-automatically-move-members-to-this-channel-and-mute-them-when = Verschiebt Mitglieder in diesen Kanal und schaltet sie stumm, wenn sie länger als die eingestellte Zeit inaktiv sind. Dies gilt nicht für Browser.
 # Context: engagement
 server-settings-engagement-configure-system-event-messages-sent-to-your-server = Systemnachrichten für deinen Server konfigurieren.
 # Context: engagement
@@ -3726,7 +3726,7 @@ settings-cosmetics-frames = Profilrahmen
 # Context: cosmetic_settings
 settings-cosmetics-frames-description = Grafiken rund um Profilkarten.
 # Context: cosmetic_settings
-settings-cosmetics-hidden-are-not-downloaded = Ausgeblendete Profileffekte und andere kosmetische Inhalte werden auf diesem Gerät nicht heruntergeladen.
+settings-cosmetics-hidden-are-not-downloaded = Ausgeblendete kosmetische Inhalte werden nicht heruntergeladen. Das ändert nur die Anzeige auf diesem Gerät.
 # Context: image_cache_settings
 settings-image-cache = Bild-Cache
 # Context: image_cache_settings
