@@ -2161,6 +2161,7 @@ async fn run_stream_inner(
 								if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {
 									if let Some(decoder) = decoder.as_ref() {
 										announce_video(&mut receivers,decoder,allow_unlisted,user,data)?;
+										playout.retain_announced(|ssrc, owner| receivers.has_source_for(ssrc, owner));
 										if !receivers.has_user(user) {playout.remove(user);}
 									}
 									if audio.is_some() && let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {announce_stream_speaker(&mut mixer,user,value,allow_unlisted)?;}

@@ -800,7 +800,9 @@ controls are available in the connected, waiting-for-others state.
 Permission/device errors appear in the call stage.
 Guild camera use requires STREAM permission. Camera-off, permission loss, call failure,
 leave and logout stop capture. Peer join/leave rekeys preserve an enabled local camera;
-outgoing media remains disabled until DAVE is ready. A transport reconnection stops
+outgoing media remains disabled until DAVE is ready, or — on an eligible Stage
+channel negotiating transport-only encryption — until transport security is
+ready. A transport reconnection stops
 capture and requires another click. A resumable disconnect from the main Gateway preserves
 the local camera preview for an established call; new camera activation still requires a
 connected Gateway. Demo mode never requests camera or microphone access.
@@ -854,8 +856,9 @@ flush mid-frame, camera off, a voice resume, or any DAVE rekey or group change s
 a participant joining) drops pictures until the next IDR and asks the encoder for one,
 at most every 300 ms; DAVE transitions, group changes and resumes ask immediately and
 clear that limit, so the first predicted picture rejected once sending resumes asks again. RTCP PLI or NACK for the camera SSRC also requests
-an IDR, at most twice a second; the camera sender has no RTX history. DAVE H264 frame encryption precedes RTP fragmentation and the existing authenticated
-UDP transport. No camera recording or cache is created; the codec is included on supported platforms.
+an IDR, at most twice a second; the camera sender has no RTX history. In DAVE sessions, H264 frame encryption precedes RTP fragmentation and the existing
+authenticated UDP transport; transport-only Stage sessions packetize H264
+directly over that transport. No camera recording or cache is created; the codec is included on supported platforms.
 
 Video SSRC assignment, H264 selection and opcode 12 announcements follow the
 [public interoperability implementation](https://github.com/dank074/Discord-video-stream/blob/master/src/client/voice/BaseMediaConnection.ts)

@@ -800,7 +800,11 @@ async fn non_stage_stream_still_rejects_dave_version_zero() {
 	let url = format!("ws://{}", listener.local_addr().unwrap());
 	let viewer = tokio::spawn(async move {
 		run_stream_inner(
-			credentials_for(2, false),
+			{
+				let mut credentials = credentials_for(2, false);
+				credentials.peer = None;
+				credentials
+			},
 			Identity::generate(),
 			None,
 			None,
@@ -1143,10 +1147,51 @@ async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_sel
 		})
 		.await
 		.expect("remote-removal fence timed out");
-		for packet in crate::video::packetize(&encoded, &mut sequence, 3600, 43).unwrap() {
-			let sealed = transport.seal(&packet.header, &packet.payload).unwrap();
-			udp.send_to(&sealed, view_addr).await.unwrap();
+		// Pictures decoded from keyframes sent before Op 13 cannot be retracted
+		// once the sink has queued them, so drain until the channel stays empty
+		// before probing post-removal delivery.
+		timeout(Duration::from_secs(5), async {
+			let mut quiet_polls = 0;
+			loop {
+				match picture_rx.try_recv() {
+					Ok(_) => quiet_polls = 0,
+					Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+					Err(std::sync::mpsc::TryRecvError::Empty) => {
+						quiet_polls += 1;
+						if quiet_polls >= 4 {
+							break;
+						}
+						tokio::time::sleep(Duration::from_millis(50)).await;
+					}
+				}
+			}
+		})
+		.await
+		.expect("pre-removal pictures did not settle");
+		let mut probe_timestamp = 3600;
+		for _ in 0..5 {
+			for packet in
+				crate::video::packetize(&encoded, &mut sequence, probe_timestamp, 43).unwrap()
+			{
+				let sealed = transport.seal(&packet.header, &packet.payload).unwrap();
+				udp.send_to(&sealed, view_addr).await.unwrap();
+			}
+			probe_timestamp += 3000;
+			tokio::time::sleep(Duration::from_millis(20)).await;
 		}
+		let post_removal = timeout(Duration::from_millis(500), async {
+			loop {
+				if picture_rx.try_recv().is_ok() {
+					return;
+				}
+				tokio::time::sleep(Duration::from_millis(10)).await;
+			}
+		})
+		.await;
+		assert!(
+			post_removal.is_err(),
+			"picture from removed streamer reached the sink"
+		);
 		event(&mut ws, json!({"op":13,"d":{"user_id":"2"}})).await;
 		assert_eq!(
 			timeout(Duration::from_secs(5), viewer)

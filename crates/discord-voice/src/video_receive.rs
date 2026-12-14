@@ -539,6 +539,11 @@ impl Receivers {
 	pub fn has_source(&self, ssrc: u32) -> bool {
 		self.sources.iter().any(|(known, _, _)| *known == ssrc)
 	}
+	pub fn has_source_for(&self, ssrc: u32, user: u64) -> bool {
+		self.sources
+			.iter()
+			.any(|(known, owner, _)| *known == ssrc && *owner == user)
+	}
 	pub fn has_user(&self, user: u64) -> bool {
 		self.sources.iter().any(|(_, owner, _)| *owner == user)
 	}
@@ -2410,12 +2415,16 @@ mod tests {
 		let mut receivers = Receivers::default();
 		receivers.announce(5, 100).unwrap();
 		receivers.announce(5, 101).unwrap();
+		assert!(receivers.has_source_for(100, 5));
+		assert!(!receivers.has_source_for(100, 6));
+		assert!(!receivers.has_source_for(999, 5));
 		assert_eq!(
 			receivers.push(100, 1, 1, true, &[0x41, 1]).unwrap(),
 			(5, vec![0, 0, 0, 1, 0x41, 1])
 		);
 		assert!(receivers.push(999, 1, 1, true, &[0x41, 1]).is_none());
 		receivers.announce(5, 0).unwrap();
+		assert!(!receivers.has_source_for(100, 5));
 		assert!(receivers.push(100, 2, 2, true, &[0x41, 1]).is_none());
 		for ssrc in 1..=MAX_SOURCES as u32 {
 			receivers.announce(u64::from(ssrc), ssrc).unwrap();
