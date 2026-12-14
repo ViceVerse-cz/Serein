@@ -83,6 +83,9 @@ pub(super) struct Calls {
 	superseded: Option<(Id, u64, Option<Id>)>,
 	stream: Option<StreamAttempt>,
 	watches: Vec<WatchAttempt>,
+	/// Stream keys this device stopped watching itself; their echoed delete must not
+	/// read as the participant ending their share. Bounded, oldest dropped first.
+	stopped_watches: Vec<String>,
 	// Optional metadata, retained until READY_SUPPLEMENTAL or reset within the roster budget.
 	// Overflow leaves participants using the existing user-ID fallback.
 	pub(super) users: BTreeMap<Id, User>,
@@ -116,6 +119,7 @@ impl Calls {
 		self.superseded = None;
 		self.stream = None;
 		self.watches.clear();
+		self.stopped_watches.clear();
 		self.users.clear();
 	}
 	pub(super) fn invalidate(&mut self, channel: Id) {
@@ -129,6 +133,7 @@ impl Calls {
 			self.session_confirmed = false;
 			self.stream = None;
 			self.watches.clear();
+			self.stopped_watches.clear();
 			self.camera = false;
 		}
 	}
@@ -643,6 +648,14 @@ impl Calls {
 					return Ok(None);
 				};
 				let key = self.watches.remove(index).key;
+				// The delete Discord echoes for this stop ends only our view; remember
+				// the key so it is not mistaken for the participant ending their share.
+				if !self.stopped_watches.contains(&key) {
+					if self.stopped_watches.len() >= 8 {
+						self.stopped_watches.remove(0);
+					}
+					self.stopped_watches.push(key.clone());
+				}
 				Ok(Some(Frame::Text(
 					json!({"op":19,"d":{"stream_key":key}}).to_string().into(),
 				)))
@@ -820,11 +833,29 @@ impl Calls {
 				"STREAM_DELETE" => true,
 				_ => false,
 			} {
-			emit(Event::Voice(voice::Event::ParticipantStream {
-				channel,
-				user,
-				streaming: kind == "STREAM_CREATE",
-			}))?;
+			// A delete echoing our own stop ends only our view, not their share;
+			// a creation for the same key makes any such record moot.
+			let stopped = kind == "STREAM_DELETE"
+				&& self.active.is_some_and(|(active, _)| active == channel)
+				&& self
+					.stopped_watches
+					.iter()
+					.position(|stopped| stopped == &key.stream_key)
+					.is_some_and(|index| {
+						self.stopped_watches.remove(index);
+						true
+					});
+			if kind == "STREAM_CREATE" {
+				self.stopped_watches
+					.retain(|stopped| stopped != &key.stream_key);
+			}
+			if !stopped {
+				emit(Event::Voice(voice::Event::ParticipantStream {
+					channel,
+					user,
+					streaming: kind == "STREAM_CREATE",
+				}))?;
+			}
 		}
 		self.watches.retain(|watch| {
 			self.active == Some((watch.channel, watch.request))
@@ -3238,6 +3269,95 @@ mod tests {
 			events.lock().unwrap().is_empty(),
 			"a creation needs the joined call"
 		);
+	}
+
+	#[test]
+	fn stopping_a_watch_does_not_end_the_participants_stream() {
+		let mut calls = Calls::default();
+		calls.allowed.insert(Id(20), None);
+		calls
+			.packet(Command::Join {
+				channel: Id(20),
+				request: 7,
+				ring: false,
+				mute: false,
+				deaf: false,
+			})
+			.unwrap();
+		let events = Mutex::new(Vec::new());
+		let emit = |event| {
+			events.lock().unwrap().push(event);
+			Ok(())
+		};
+		calls
+			.dispatch(
+				"STREAM_CREATE",
+				br#"{"stream_key":"call:20:2","rtc_server_id":"30","rtc_channel_id":"31"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				channel: Id(20),
+				user: Id(2),
+				streaming: true,
+			})
+		));
+		calls
+			.stream_packet(
+				Command::WatchStream {
+					channel: Id(20),
+					request: 7,
+					stream_request: 1,
+					streamer: Id(2),
+				},
+				Some(Id(1)),
+			)
+			.unwrap();
+		calls
+			.stream_packet(
+				Command::StopWatching {
+					channel: Id(20),
+					request: 7,
+					stream_request: 1,
+				},
+				Some(Id(1)),
+			)
+			.unwrap();
+		// Discord echoes our own stop back as a delete for this client only; the
+		// participant is still streaming, so nothing about their stream changes
+		// and the share can be watched again.
+		calls
+			.dispatch(
+				"STREAM_DELETE",
+				br#"{"stream_key":"call:20:2"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert!(
+			events.lock().unwrap().is_empty(),
+			"our own stop echoed back must not end their stream"
+		);
+		// A later genuine end (no stop of ours outstanding) still clears it.
+		calls
+			.dispatch(
+				"STREAM_DELETE",
+				br#"{"stream_key":"call:20:2"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				channel: Id(20),
+				user: Id(2),
+				streaming: false,
+			})
+		));
 	}
 
 	#[test]
