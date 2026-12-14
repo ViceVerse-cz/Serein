@@ -443,6 +443,10 @@ pub struct MessagingUi {
 	/// Local render filters only; neither changes relationships nor service-side read state.
 	pub hide_blocked_messages: bool,
 	pub hide_ignored_messages: bool,
+	/// Keep prior versions of edited messages in session RAM only (device preference).
+	pub keep_edit_history: bool,
+	/// Set by the Chat settings page's clear button; consumed against the live state.
+	pub clear_edit_history_requested: bool,
 	/// Server tags stay in profiles and lists; this only leaves them out of message headers.
 	pub hide_chat_server_tags: bool,
 	/// How concealed spoiler images and videos appear in chat before the reader reveals them.
@@ -1099,6 +1103,11 @@ impl MessagingUi {
 	pub fn preview_threads(&mut self, parent: Id) {
 		self.archive_parent = Some(parent);
 	}
+	/// Fixture-only: open the edit-history window for `message`, as the menu would.
+	#[cfg(any(test, feature = "demo"))]
+	pub fn preview_edit_history(&mut self, message: Id) {
+		self.timeline.view_edit_history = Some(message);
+	}
 	/// Fixture-only entry point: opens People and the profile card for `user` as if clicked.
 	#[cfg(any(test, feature = "demo"))]
 	pub fn preview_profile(&mut self, user: model::User) {
@@ -1689,6 +1698,7 @@ impl MessagingUi {
 			// Device-level chat filters belong to the device, not to the account being cleared.
 			hide_blocked_messages: self.hide_blocked_messages,
 			hide_ignored_messages: self.hide_ignored_messages,
+			keep_edit_history: self.keep_edit_history,
 			hide_chat_server_tags: self.hide_chat_server_tags,
 			spoiler_media_style: self.spoiler_media_style,
 			startup_enabled: self.startup_enabled,
@@ -6761,6 +6771,7 @@ impl MessagingUi {
 				self.timeline.hide_media_links = self.reading_preferences.hide_media_links;
 				self.timeline.hide_blocked_messages = self.hide_blocked_messages;
 				self.timeline.hide_ignored_messages = self.hide_ignored_messages;
+				state.set_keep_edit_history(self.keep_edit_history);
 				self.timeline.hide_server_tags =
 					self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
 				self.timeline.spoiler_media_style = self.spoiler_media_style;
@@ -6884,6 +6895,10 @@ impl MessagingUi {
 				}
 				if let Some(id) = self.timeline.remove_preserved.take() {
 					state.discard_preserved_deleted(id);
+				}
+				if self.clear_edit_history_requested {
+					self.clear_edit_history_requested = false;
+					state.clear_edit_history();
 				}
 				if let Some(nonce) = self.timeline.restore_pending.take() {
 					if state

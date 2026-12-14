@@ -60,6 +60,7 @@ pub mod verification;
 mod view_revisions;
 pub mod voice;
 use model::*;
+pub use session_cache::EditVersion;
 use session_cache::Timeline;
 use std::collections::{BTreeMap, BTreeSet};
 use trail::Place;
@@ -949,6 +950,7 @@ pub struct State {
 	pub thread_info: BTreeMap<Id, model::threads::Info>,
 	pub timeline: Timeline,
 	pub preserve_deleted_messages: bool,
+	pub keep_edit_history: bool,
 	pub resident: resident::Windows,
 	pub preload: preload::Preload,
 	pub freshness: Freshness,
@@ -1195,6 +1197,7 @@ impl Default for State {
 			thread_info: BTreeMap::new(),
 			timeline: Timeline::default(),
 			preserve_deleted_messages: false,
+			keep_edit_history: false,
 			resident: resident::Windows::default(),
 			preload: Default::default(),
 			freshness: Freshness::Stale,
@@ -3090,6 +3093,7 @@ impl State {
 		}
 		self.timeline
 			.set_preserve_deleted_messages(self.preserve_deleted_messages);
+		self.timeline.set_keep_edit_history(self.keep_edit_history);
 		self.invalidate_resident_event(&envelope.event);
 		self.observe_channel_action(&envelope.event);
 		if let Event::ChannelCreated(channel) = &envelope.event {

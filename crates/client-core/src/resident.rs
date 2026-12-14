@@ -93,10 +93,43 @@ impl State {
 		}
 	}
 
+	/// Session-only user policy. Disabling releases every retained prior version,
+	/// in the active timeline and in dormant windows alike.
+	pub fn set_keep_edit_history(&mut self, enabled: bool) {
+		if self.keep_edit_history != enabled {
+			self.keep_edit_history = enabled;
+			self.revision += 1;
+		}
+		self.timeline.set_keep_edit_history(enabled);
+		for entry in &mut self.resident.entries {
+			entry.timeline.set_keep_edit_history(enabled);
+		}
+	}
+
+	/// Release every retained prior version without changing the policy.
+	pub fn clear_edit_history(&mut self) {
+		self.timeline.clear_edit_history();
+		for entry in &mut self.resident.entries {
+			entry.timeline.clear_edit_history();
+		}
+		self.revision += 1;
+	}
+
+	/// Prior versions of one loaded message, oldest first; empty when none are kept.
+	pub fn edit_versions(&self, id: Id) -> Vec<session_cache::EditVersion> {
+		self.timeline.edit_versions(id)
+	}
+
+	/// Prior versions of one loaded message as a slice, oldest first.
+	pub fn edit_version_slice(&self, id: Id) -> &[session_cache::EditVersion] {
+		self.timeline.edit_version_slice(id)
+	}
+
 	/// Drop dormant previews when disk history is cleared; preserve the visible conversation.
 	pub fn clear_cached_history(&mut self) {
 		self.resident = Windows::default();
 	}
+
 	/// Updates or clears `user`'s cached author nickname across dormant windows in `guild`.
 	pub(crate) fn refresh_resident_author_nick(&mut self, guild: Id, user: Id, nick: Option<&str>) {
 		for entry in &mut self.resident.entries {
@@ -230,6 +263,7 @@ impl State {
 		let older_exhausted = messages.len() < 50;
 		let mut timeline = Timeline::default();
 		timeline.set_preserve_deleted_messages(self.preserve_deleted_messages);
+		timeline.set_keep_edit_history(self.keep_edit_history);
 		timeline.begin_page(false);
 		if timeline.finish_page(messages, false).is_err() {
 			return;
@@ -314,6 +348,7 @@ impl State {
 		}
 		self.timeline
 			.set_preserve_deleted_messages(self.preserve_deleted_messages);
+		self.timeline.set_keep_edit_history(self.keep_edit_history);
 		self.enforce_resident_budget();
 		trusted
 	}
@@ -378,6 +413,18 @@ impl State {
 					.iter_mut()
 					.find(|w| w.identity.id == channel)
 			{
+				// A window carrying retained prior versions stays parked (its charge
+				// is already in the resident budget), backdated so it can never be
+				// trusted as fresh again; returning revalidates it and the page
+				// landing keeps the versions.
+				if window.timeline.has_any_edit_history() {
+					if let Some(backdated) =
+						Instant::now().checked_sub(TRUST_AGE + Duration::from_secs(1))
+					{
+						window.parked = backdated;
+					}
+					return;
+				}
 				window.timeline.drop_live_history();
 				if window.timeline.display_iter().next().is_some() {
 					return;
@@ -516,6 +563,49 @@ mod tests {
 			attachments: Patch::Absent,
 			embeds_suppressed: Patch::Absent,
 		}
+	}
+
+	#[test]
+	fn edit_history_records_gateway_edits_and_clears_on_logout() {
+		let mut state = state();
+		state.set_keep_edit_history(true);
+		load(&mut state, 1);
+		let mut update = patch(1);
+		update.edited = Patch::Value(50);
+		apply(&mut state, Event::Patch(update));
+		let versions = state.edit_versions(Id(1001));
+		assert_eq!(versions.len(), 1);
+		assert_eq!(versions[0].content, "Resident synthetic content");
+		assert_eq!(versions[0].edited_at, Some(50));
+		// Parking channel 1 keeps its dormant history until an explicit clear.
+		load(&mut state, 2);
+		assert_eq!(state.resident_window_count(), 1);
+		assert!(
+			state
+				.resident_timeline(Id(1))
+				.is_some_and(|timeline| timeline.has_edit_history(Id(1001)))
+		);
+		state.clear_edit_history();
+		assert!(
+			state
+				.resident_timeline(Id(1))
+				.is_some_and(|timeline| !timeline.has_edit_history(Id(1001)))
+		);
+		// The disabled policy records nothing in the active timeline.
+		state.set_keep_edit_history(false);
+		let mut update = patch(2);
+		update.edited = Patch::Value(60);
+		apply(&mut state, Event::Patch(update));
+		assert!(state.edit_versions(Id(2001)).is_empty());
+		// Logout drops every retained version; nothing was ever persisted.
+		state.set_keep_edit_history(true);
+		let mut update = patch(2);
+		update.content = Patch::Value("Updated again".into());
+		update.edited = Patch::Value(70);
+		apply(&mut state, Event::Patch(update));
+		assert_eq!(state.edit_versions(Id(2001)).len(), 1);
+		state.logout();
+		assert!(state.edit_versions(Id(2001)).is_empty());
 	}
 
 	#[test]

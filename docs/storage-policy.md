@@ -1,5 +1,33 @@
 # Local storage policy and audit
 
+## Edit history (December 14, 2026)
+
+Prior versions of edited messages stay in session RAM only, like the deleted-message
+protector. They are never written to the SQLite cache or any other file: an author who edits
+text away has asked the service to replace it, and persisting the earlier wording would widen
+that retention beyond the window the reader already loaded. No schema migration is needed.
+Only the on/off device preference is stored, as a boolean in the existing `app_preferences`
+row; preference rows saved before the setting existed deserialize with the history off.
+
+- Bounds, per timeline window: at most 10 prior versions per message, at most 256 messages
+  carrying history, and at most 1 MiB charged for retained versions (struct plus string
+  capacity). One version is at most the 64 KiB message content cap, and empty prior text is
+  not retained. The oldest versions, then the oldest-recorded messages, are evicted first;
+  dormant resident windows share the same per-window bounds and count toward the resident
+  budget through the timeline charge.
+- Recording: only while the message is loaded and the setting is on. Gateway/full-message
+  updates record the superseded text with the service edit time; an optimistic local edit
+  records immediately and is stamped when the service confirms it, and a rollback drops the
+  recording again. History pages do not invent priors for already-edited text, and forwarded
+  snapshots never record.
+  Superseded text is shown as plain text under its edit time; markdown is not re-rendered
+  for earlier versions.
+- Removal: turning the setting off releases every retained version in the active and dormant
+  timelines. The Chat settings page's Clear edit history action does the same without changing
+  the setting. Clearing the cache, losing channel access, evicting the row, discarding a
+  retained deleted payload, and logout all drop the affected versions; a session reset drops
+  the rest. Nothing survives a restart, so there is no cross-account or cross-device copy.
+
 ## Update check cache (December 13, 2026)
 
 `update-cache.json` in the application data directory replays the last successful update check across restarts: the successful check time, the last attempt time, the producing build version, the channel it was fetched for, the offered package (if any), and the at most three release-log entries shown in Settings. It is device state, not a credential, and survives logout like the device file.

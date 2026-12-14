@@ -3994,6 +3994,8 @@ timeline-show-with-scroll-display-limited-copy-message-for-the-full-text = 表�
 # Context: show_with_scroll
 timeline-show-with-scroll-edited = (編集済み)
 # Context: show_with_scroll
+timeline-edit-history-view = 編集履歴を表示
+# Context: show_with_scroll
 timeline-show-with-scroll-forwarded = ↪ 転送されました
 # Context: show_with_scroll
 # Context: show_with_scroll
@@ -5204,6 +5206,12 @@ reading-chat-reading-settings-hide-blocked-messages = ブロックしたユー�
 reading-chat-reading-settings-hide-blocked-messages-description = 通常、ブロックしたユーザーのメッセージは「ブロックしたメッセージ」の行に折りたたまれます。有効にすると、このデバイスではその行も表示されなくなります。Discord上のメッセージや既読・未読の状態は変わりません。
 reading-chat-reading-settings-hide-ignored-messages = 無視したユーザーのメッセージも非表示にする
 reading-chat-reading-settings-hide-ignored-messages-description = 無視したユーザーのメッセージも「無視したメッセージ」の行に折りたたまず、完全に非表示にします。ユーザーとの関係が不明な場合は、非表示にも折りたたみにもしません。
+# Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history = 編集履歴を保持
+# Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history-description = Sereinの実行中に編集されたメッセージの以前のバージョンを記憶します。このセッションのみで、ディスクには保存されません。
+# Context: chat_reading_settings
+reading-chat-reading-settings-clear-edit-history = 編集履歴を消去
 reading-chat-reading-settings-show-server-tags = チャットにサーバータグを表示
 reading-chat-reading-settings-show-server-tags-description = メッセージ内のユーザー名の横に、そのユーザーのサーバータグを表示します。
 reading-chat-reading-settings-show-server-tags-hidden-everywhere = 「外観」のサーバータグ設定が無効になっているため、表示されません。

@@ -1,10 +1,30 @@
 //! Explicitly bounded RAM timeline. Patches live for a page; tombstones live for this window.
 use model::{Id, Message, MessagePatch, Patch};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 pub const MAX_MESSAGES: usize = 500;
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_MUTATIONS: usize = 1024;
+/// Prior versions retained for one message; the oldest versions are evicted first.
+pub const MAX_EDIT_VERSIONS: usize = 10;
+/// Messages carrying retained prior versions in one timeline window.
+pub const MAX_EDIT_HISTORY_MESSAGES: usize = 256;
+/// Total charge (struct plus string capacity) of retained prior versions in one timeline.
+pub const MAX_EDIT_HISTORY_BYTES: usize = 1024 * 1024;
+/// One prior version never charges more than the message content cap already allows.
+pub const MAX_EDIT_VERSION_BYTES: usize = 64 * 1024;
+
+/// One superseded message text, with the edit time that replaced it when the
+/// service supplied one. Session RAM only; never persisted.
+#[derive(Clone, PartialEq, Eq)]
+pub struct EditVersion {
+	pub content: String,
+	pub edited_at: Option<i128>,
+}
+
+fn edit_version_charge(version: &EditVersion) -> usize {
+	size_of::<EditVersion>() + version.content.capacity()
+}
 
 fn keep_author_membership(message: &mut Message, roles: &[Id], nick: Option<&str>) {
 	if message.author_roles.is_empty() && !roles.is_empty() {
@@ -32,6 +52,13 @@ pub struct Timeline {
 	older_evicted: bool,
 	replace: bool,
 	preserve_deleted_messages: bool,
+	/// Prior versions per message, oldest first; RAM only, charged separately below.
+	edit_history: BTreeMap<Id, Vec<EditVersion>>,
+	/// Messages with history in first-recorded order, for oldest-first eviction.
+	edit_order: VecDeque<Id>,
+	edit_bytes: usize,
+	edit_version_count: usize,
+	keep_edit_history: bool,
 	/// Nickname set while a page was loading; applied to that page's rows of `user`.
 	pending_nick: Option<(Id, Option<String>)>,
 }
@@ -60,9 +87,12 @@ impl Timeline {
 				self.older_evicted = true;
 				self.messages.pop_first()
 			};
-			if let Some((_, Some(old))) = item {
-				self.bytes -= old.bytes();
-				self.payload_count -= 1;
+			if let Some((id, old)) = item {
+				self.drop_edit_history(id);
+				if let Some(old) = old {
+					self.bytes -= old.bytes();
+					self.payload_count -= 1;
+				}
 			}
 		}
 	}
@@ -150,6 +180,152 @@ impl Timeline {
 			}
 		}
 	}
+	/// Session-only edit-history policy. Disabling releases every retained prior version.
+	pub fn set_keep_edit_history(&mut self, enabled: bool) {
+		if self.keep_edit_history == enabled {
+			return;
+		}
+		self.keep_edit_history = enabled;
+		if !enabled {
+			self.clear_edit_history();
+		}
+	}
+	/// Prior versions of one message as a slice, oldest first; empty when none are kept.
+	pub fn edit_version_slice(&self, id: Id) -> &[EditVersion] {
+		self.edit_history.get(&id).map_or(&[], Vec::as_slice)
+	}
+	/// Release every retained prior version in this window.
+	pub fn clear_edit_history(&mut self) {
+		self.edit_history.clear();
+		self.edit_order.clear();
+		self.edit_bytes = 0;
+		self.edit_version_count = 0;
+	}
+	pub fn has_edit_history(&self, id: Id) -> bool {
+		self.edit_history
+			.get(&id)
+			.is_some_and(|versions| !versions.is_empty())
+	}
+	pub fn has_any_edit_history(&self) -> bool {
+		!self.edit_history.is_empty()
+	}
+	/// Prior versions of one message, oldest first. Empty when none are retained.
+	pub fn edit_versions(&self, id: Id) -> Vec<EditVersion> {
+		self.edit_history
+			.get(&id)
+			.map_or_else(Vec::new, |versions| versions.to_vec())
+	}
+	/// Record the loaded message's current text as a prior version. Used before an
+	/// optimistic local edit applies, so the text the service never confirmed is
+	/// still the text the reader saw; a rollback drops it again in `patch`.
+	pub fn record_edit_prior(&mut self, id: Id, edited_at: Option<i128>) {
+		if !self.keep_edit_history {
+			return;
+		}
+		let Some(content) = self.get(id).map(|message| message.content.clone()) else {
+			return;
+		};
+		self.record_edit_version(id, content, edited_at);
+	}
+	fn record_edit_version(&mut self, id: Id, content: String, edited_at: Option<i128>) {
+		if !self.keep_edit_history || content.is_empty() || content.len() > MAX_EDIT_VERSION_BYTES {
+			return;
+		}
+		if self
+			.edit_history
+			.get(&id)
+			.and_then(|versions| versions.last())
+			.is_some_and(|last| last.content == content)
+		{
+			return;
+		}
+		let version = EditVersion { content, edited_at };
+		let charge = edit_version_charge(&version);
+		if charge > MAX_EDIT_HISTORY_BYTES {
+			return;
+		}
+		let entry = self.edit_history.entry(id).or_insert_with(|| {
+			self.edit_order.push_back(id);
+			Vec::new()
+		});
+		entry.push(version);
+		self.edit_bytes += charge;
+		self.edit_version_count += 1;
+		while self
+			.edit_history
+			.get(&id)
+			.is_some_and(|versions| versions.len() > MAX_EDIT_VERSIONS)
+		{
+			let dropped = self
+				.edit_history
+				.get_mut(&id)
+				.and_then(|versions| (!versions.is_empty()).then(|| versions.remove(0)))
+				.expect("length checked above");
+			self.edit_bytes -= edit_version_charge(&dropped);
+			self.edit_version_count -= 1;
+		}
+		// Evict the oldest-recorded messages first, but never the one just recorded
+		// while another entry can be evicted instead.
+		while self.edit_history.len() > MAX_EDIT_HISTORY_MESSAGES
+			|| self.edit_bytes > MAX_EDIT_HISTORY_BYTES
+		{
+			let Some(position) = self.edit_order.iter().position(|entry| *entry != id) else {
+				break;
+			};
+			let victim = self
+				.edit_order
+				.remove(position)
+				.expect("position checked above");
+			self.drop_edit_history(victim);
+		}
+	}
+	/// Stamp the newest unstamped prior version once the service confirms the edit.
+	fn stamp_edit_version(&mut self, id: Id, edited_at: i128) {
+		if let Some(version) = self.edit_history.get_mut(&id).and_then(|v| v.last_mut())
+			&& version.edited_at.is_none()
+		{
+			version.edited_at = Some(edited_at);
+		}
+	}
+	/// A rollback restores the recorded text as current, so it is no longer prior.
+	pub fn drop_edit_version_if_current(&mut self, id: Id, current: &str) {
+		let popped = self.edit_history.get_mut(&id).and_then(|versions| {
+			if versions
+				.last()
+				.is_some_and(|version| version.content == current)
+			{
+				versions.pop()
+			} else {
+				None
+			}
+		});
+		if let Some(version) = popped {
+			self.edit_bytes -= edit_version_charge(&version);
+			self.edit_version_count -= 1;
+			if self.edit_history.get(&id).is_some_and(Vec::is_empty) {
+				self.drop_edit_history(id);
+			}
+		}
+	}
+	fn drop_edit_history(&mut self, id: Id) {
+		if let Some(versions) = self.edit_history.remove(&id) {
+			self.edit_bytes -= versions.iter().map(edit_version_charge).sum::<usize>();
+			self.edit_version_count -= versions.len();
+			self.edit_order.retain(|entry| *entry != id);
+		}
+	}
+	/// Drop history whose message row left the window through a retain path.
+	fn prune_edit_history(&mut self) {
+		let stale: Vec<Id> = self
+			.edit_order
+			.iter()
+			.copied()
+			.filter(|id| !self.messages.contains_key(id))
+			.collect();
+		for id in stale {
+			self.drop_edit_history(id);
+		}
+	}
 	pub fn drop_live_history(&mut self) {
 		self.cancel_page();
 		self.messages.retain(|id, message| {
@@ -160,6 +336,7 @@ impl Timeline {
 			}
 			keep
 		});
+		self.prune_edit_history();
 	}
 	pub fn is_deleted(&self, id: Id) -> bool {
 		self.deleted.contains(&id)
@@ -170,6 +347,7 @@ impl Timeline {
 		if !self.deleted.contains(&id) {
 			return false;
 		}
+		self.drop_edit_history(id);
 		let Some(old) = self.messages.get_mut(&id).and_then(Option::take) else {
 			return false;
 		};
@@ -216,6 +394,11 @@ impl Timeline {
 			+ tree_bytes::<(Id, MessagePatch)>(self.patches.len())
 			+ self.patch_bytes
 			- self.patches.len() * size_of::<MessagePatch>()
+			+ tree_bytes::<(Id, Vec<EditVersion>)>(self.edit_history.len())
+			+ tree_bytes::<Id>(self.edit_order.len())
+			+ self
+				.edit_bytes
+				.saturating_sub(self.edit_version_count * size_of::<EditVersion>())
 	}
 	pub fn begin_page(&mut self, older: bool) {
 		// Set eviction direction before live events can race the history response.
@@ -272,11 +455,24 @@ impl Timeline {
 			&& message.reply_to.is_some_and(|target| {
 				target.0 != 0 && target < message.id && self.is_deleted(target)
 			});
+		let mut record_prior: Option<(String, Option<i128>)> = None;
 		if let Some(patch) = self.patches.get(&message.id) {
+			// A patch recorded while this page was in flight superseded the page's own
+			// text; that text is a prior version unless a live-loaded row replaces it below.
+			if self.keep_edit_history
+				&& !message.forwarded
+				&& let (Patch::Value(next), Patch::Value(at)) = (&patch.content, &patch.edited)
+				&& message.edited_at.is_none_or(|page| *at >= page)
+				&& *next != message.content
+				&& !message.content.is_empty()
+			{
+				record_prior = Some((message.content.clone(), Some(*at)));
+			}
 			apply_patch(&mut message, patch);
 		} else if !live && self.changed.contains(&message.id) {
 			return Ok(());
 		}
+		let mut stamp: Option<i128> = None;
 		if let Some(previous) = self.get(message.id) {
 			if let (Some(next), Some(old)) = (&mut message.poll, &previous.poll) {
 				next.retain_results(old);
@@ -286,6 +482,15 @@ impl Timeline {
 				.is_some_and(|old| message.edited_at.is_none_or(|new| new < old))
 			{
 				return Ok(());
+			}
+			if self.keep_edit_history && !previous.forwarded {
+				if previous.content != message.content {
+					if message.edited_at.is_some() {
+						record_prior = Some((previous.content.clone(), message.edited_at));
+					}
+				} else {
+					stamp = message.edited_at;
+				}
 			}
 			keep_author_membership(
 				&mut message,
@@ -311,6 +516,13 @@ impl Timeline {
 						|| previous.author_nick != message.author_nick,
 				);
 		}
+		if let Some((content, at)) = record_prior {
+			self.record_edit_version(message.id, content, at);
+		}
+		if let Some(at) = stamp {
+			self.stamp_edit_version(message.id, at);
+		}
+		self.drop_edit_version_if_current(message.id, &message.content);
 		self.bytes += message.bytes();
 		match self.messages.insert(message.id, Some(message)) {
 			Some(Some(old)) => self.bytes -= old.bytes(),
@@ -323,9 +535,12 @@ impl Timeline {
 				self.older_evicted = true;
 				self.messages.pop_first()
 			};
-			if let Some((_, Some(old))) = item {
-				self.bytes -= old.bytes();
-				self.payload_count -= 1;
+			if let Some((id, old)) = item {
+				self.drop_edit_history(id);
+				if let Some(old) = old {
+					self.bytes -= old.bytes();
+					self.payload_count -= 1;
+				}
 			}
 		}
 		Ok(())
@@ -424,6 +639,9 @@ impl Timeline {
 		for item in items {
 			self.insert(item, false, older)?;
 		}
+		// Prune only after the page lands: rows the replace dropped but the page
+		// re-inserted keep their retained prior versions.
+		self.prune_edit_history();
 		self.loading = false;
 		self.changed.clear();
 		self.patches.clear();
@@ -454,7 +672,33 @@ impl Timeline {
 			if let Some(old) = self.patches.remove(&patch.id) {
 				self.patch_bytes -= patch_bytes(&old);
 			}
+			if self.keep_edit_history && !message.forwarded {
+				let stale = matches!(&patch.edited, Patch::Value(at) if message.edited_at.is_some_and(|old| *at < old));
+				if !stale {
+					let changed = match &patch.content {
+						Patch::Value(next) => *next != message.content,
+						Patch::Null => !message.content.is_empty(),
+						Patch::Absent => false,
+					};
+					if changed && !message.content.is_empty() {
+						match &patch.edited {
+							Patch::Value(at) => self.record_edit_version(
+								patch.id,
+								message.content.clone(),
+								Some(*at),
+							),
+							Patch::Null => {
+								self.record_edit_version(patch.id, message.content.clone(), None)
+							}
+							Patch::Absent => {}
+						}
+					} else if let Patch::Value(at) = patch.edited {
+						self.stamp_edit_version(patch.id, at);
+					}
+				}
+			}
 			apply_patch(&mut message, &patch);
+			self.drop_edit_version_if_current(patch.id, &message.content);
 			self.insert(message, true, false)?;
 		} else if self.loading {
 			if self.patches.get(&patch.id).is_some_and(|previous| {
@@ -538,6 +782,7 @@ impl Timeline {
 		*self = Self {
 			deleted,
 			preserve_deleted_messages: self.preserve_deleted_messages,
+			keep_edit_history: self.keep_edit_history,
 			..Self::default()
 		};
 	}
@@ -766,6 +1011,179 @@ mod tests {
 		}
 	}
 
+	fn edit_patch(id: u64, content: &str, at: i128) -> MessagePatch {
+		let mut patch = empty_patch(id);
+		patch.content = Patch::Value(content.into());
+		patch.edited = Patch::Value(at);
+		patch
+	}
+
+	#[test]
+	fn edit_history_records_prior_versions_in_order_and_stamps_optimistic_edits() {
+		let mut timeline = Timeline::default();
+		timeline.set_keep_edit_history(true);
+		let mut row = message(1);
+		row.content = "one".into();
+		timeline.insert(row, false, false).unwrap();
+		timeline.patch(edit_patch(1, "two", 100)).unwrap();
+		timeline.patch(edit_patch(1, "three", 200)).unwrap();
+		let recorded: Vec<(String, Option<i128>)> = timeline
+			.edit_versions(Id(1))
+			.into_iter()
+			.map(|version| (version.content, version.edited_at))
+			.collect();
+		assert_eq!(
+			recorded,
+			vec![
+				("one".to_string(), Some(100)),
+				("two".to_string(), Some(200)),
+			]
+		);
+		// An optimistic local edit records unstamped; the server confirmation stamps it.
+		timeline.record_edit_prior(Id(1), None);
+		let mut optimistic = empty_patch(1);
+		optimistic.content = Patch::Value("four".into());
+		timeline.patch(optimistic).unwrap();
+		timeline.patch(edit_patch(1, "four", 300)).unwrap();
+		let versions = timeline.edit_versions(Id(1));
+		assert_eq!(versions.len(), 3);
+		assert_eq!(versions[2].content, "three");
+		assert_eq!(versions[2].edited_at, Some(300));
+		// A rollback restores the recorded text, so it stops being a prior version.
+		timeline.record_edit_prior(Id(1), None);
+		let mut attempt = empty_patch(1);
+		attempt.content = Patch::Value("five".into());
+		timeline.patch(attempt).unwrap();
+		let mut rollback = empty_patch(1);
+		rollback.content = Patch::Value("four".into());
+		timeline.patch(rollback).unwrap();
+		assert_eq!(timeline.edit_versions(Id(1)).len(), 3);
+		assert_eq!(timeline.get(Id(1)).unwrap().content, "four");
+		// Disabling releases everything and stops recording.
+		timeline.set_keep_edit_history(false);
+		assert!(timeline.edit_versions(Id(1)).is_empty());
+		timeline.patch(edit_patch(1, "six", 400)).unwrap();
+		assert!(timeline.edit_versions(Id(1)).is_empty());
+	}
+
+	#[test]
+	fn edit_history_ignores_embed_only_updates_and_records_in_flight_edits_once() {
+		{
+			// An embed-only service update carries an edit time but no text change.
+			let mut timeline = Timeline::default();
+			timeline.set_keep_edit_history(true);
+			let mut row = message(1);
+			row.content = "same text".into();
+			timeline.insert(row, false, false).unwrap();
+			let mut patch = empty_patch(1);
+			patch.edited = Patch::Value(100);
+			patch.embeds = Patch::Value(vec![model::Embed {
+				title: Some("Synthetic embed".into()),
+				..Default::default()
+			}]);
+			timeline.patch(patch).unwrap();
+			assert!(!timeline.has_edit_history(Id(1)));
+			assert_eq!(timeline.get(Id(1)).unwrap().content, "same text");
+		}
+		{
+			// An edit landing while its history page is in flight supersedes the
+			// page's own text exactly once, and the patched text wins.
+			let mut timeline = Timeline::default();
+			timeline.set_keep_edit_history(true);
+			timeline.begin_page(false);
+			timeline.patch(edit_patch(1, "two", 100)).unwrap();
+			let mut row = message(1);
+			row.content = "one".into();
+			timeline.finish_page(vec![row], false).unwrap();
+			let versions = timeline.edit_versions(Id(1));
+			assert_eq!(versions.len(), 1);
+			assert_eq!(versions[0].content, "one");
+			assert_eq!(versions[0].edited_at, Some(100));
+			assert_eq!(timeline.get(Id(1)).unwrap().content, "two");
+		}
+	}
+	#[test]
+	fn edit_history_evicts_oldest_versions_messages_and_rows_at_bounds() {
+		{
+			let mut timeline = Timeline::default();
+			timeline.set_keep_edit_history(true);
+			let mut row = message(1);
+			row.content = "v0".into();
+			timeline.insert(row, false, false).unwrap();
+			for index in 1..=12 {
+				timeline
+					.patch(edit_patch(1, &format!("v{index}"), index))
+					.unwrap();
+			}
+			let versions = timeline.edit_versions(Id(1));
+			assert_eq!(versions.len(), MAX_EDIT_VERSIONS);
+			assert_eq!(versions[0].content, "v2");
+			assert_eq!(versions[0].edited_at, Some(3));
+		}
+		{
+			let mut timeline = Timeline::default();
+			timeline.set_keep_edit_history(true);
+			for id in 1..=300 {
+				let mut row = message(id);
+				row.content = "a".into();
+				timeline.insert(row, false, false).unwrap();
+				timeline.patch(edit_patch(id, "b", 1)).unwrap();
+			}
+			assert_eq!(timeline.edit_history.len(), MAX_EDIT_HISTORY_MESSAGES);
+			assert!(!timeline.has_edit_history(Id(1)));
+			assert!(timeline.has_edit_history(Id(300)));
+		}
+		{
+			let mut timeline = Timeline::default();
+			timeline.set_keep_edit_history(true);
+			for id in 1..=20 {
+				let mut row = message(id);
+				row.content = "x".repeat(64 * 1024);
+				timeline.insert(row, false, false).unwrap();
+				timeline.patch(edit_patch(id, "b", 1)).unwrap();
+			}
+			assert!(timeline.edit_bytes <= MAX_EDIT_HISTORY_BYTES);
+			assert!(timeline.has_edit_history(Id(20)));
+		}
+		{
+			// Row eviction drops the evicted message's history with it.
+			let mut timeline = Timeline::default();
+			timeline.set_keep_edit_history(true);
+			let mut row = message(1);
+			row.content = "one".into();
+			timeline.insert(row, false, false).unwrap();
+			timeline.patch(edit_patch(1, "two", 1)).unwrap();
+			assert!(timeline.has_edit_history(Id(1)));
+			for id in 2..=501 {
+				timeline.insert(message(id), false, false).unwrap();
+			}
+			assert!(timeline.get(Id(1)).is_none());
+			assert!(!timeline.has_edit_history(Id(1)));
+		}
+	}
+
+	#[test]
+	fn edit_history_follows_deleted_payload_retention() {
+		let mut timeline = Timeline::default();
+		timeline.set_keep_edit_history(true);
+		timeline.set_preserve_deleted_messages(true);
+		let mut row = message(1);
+		row.content = "one".into();
+		timeline.insert(row, false, false).unwrap();
+		timeline.patch(edit_patch(1, "two", 1)).unwrap();
+		timeline.delete(Id(1)).unwrap();
+		assert!(timeline.has_edit_history(Id(1)));
+		timeline.discard_preserved(Id(1));
+		assert!(!timeline.has_edit_history(Id(1)));
+		let mut timeline = Timeline::default();
+		timeline.set_keep_edit_history(true);
+		let mut row = message(1);
+		row.content = "one".into();
+		timeline.insert(row, false, false).unwrap();
+		timeline.patch(edit_patch(1, "two", 1)).unwrap();
+		timeline.delete(Id(1)).unwrap();
+		assert!(!timeline.has_edit_history(Id(1)));
+	}
 	#[test]
 	fn shrinking_patches_release_excess_capacity_and_preserve_budget_accounting() {
 		{

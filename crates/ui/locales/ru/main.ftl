@@ -2374,6 +2374,12 @@ reading-chat-reading-settings-hide-blocked-messages-description = По умол�
 reading-chat-reading-settings-hide-ignored-messages = Скрывать также сообщения игнорируемых пользователей
 reading-chat-reading-settings-hide-ignored-messages-description = Также полностью убирать сообщения игнорируемых пользователей вместо сворачивания в строку «Игнорируемые сообщения». Если статус отношений неизвестен, сообщение не скрывается и не сворачивается.
 # Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history = Сохранять историю изменений
+# Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history-description = Запоминать прежние версии сообщений, отредактированных во время работы Serein. Только в этой сессии; на диск ничего не записывается.
+# Context: chat_reading_settings
+reading-chat-reading-settings-clear-edit-history = Очистить историю изменений
+# Context: chat_reading_settings
 reading-chat-reading-settings-links = Ссылки
 # Context: chat_reading_settings
 reading-chat-reading-settings-messages-and-media = Сообщения и медиа
@@ -4140,6 +4146,8 @@ timeline-show-with-scroll-dismiss-message = Скрыть сообщение
 timeline-show-with-scroll-display-limited-copy-message-for-the-full-text = Показано не полностью · Скопируйте сообщение, чтобы получить весь текст
 # Context: show_with_scroll
 timeline-show-with-scroll-edited = (изменено)
+# Context: show_with_scroll
+timeline-edit-history-view = Показать историю изменений
 # Context: show_with_scroll
 timeline-show-with-scroll-forwarded = ↪ Переслано
 # Context: show_with_scroll
