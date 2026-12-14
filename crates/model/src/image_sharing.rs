@@ -16,7 +16,7 @@ impl ImageShare {
 				"cdn.discordapp.com",
 				"emojis",
 				if animated { "gif" } else { "png" },
-				"?size=64",
+				"?size=128",
 			),
 			Self::Sticker {
 				id,
@@ -37,25 +37,48 @@ impl ImageShare {
 		(id.0 != 0).then(|| format!("https://{host}/{kind}/{id}.{extension}{query}"))
 	}
 
+	// PNG and APNG share a download route. Keep the format in the draft so
+	// Send can tell which stickers need conversion to an animated GIF.
+	fn draft_url(self) -> Option<String> {
+		let mut url = self.url()?;
+		if matches!(self, Self::Sticker { format_type: 2, .. }) {
+			url.push_str("?animated=true");
+		}
+		Some(url)
+	}
+
 	/// Recognize exact artwork routes, rather than treating arbitrary links as uploads.
 	pub fn from_url(url: &str) -> Option<Self> {
 		if url.len() > 160 {
 			return None;
 		}
+		// Older drafts used the smaller emoji CDN variant.
+		let canonical;
+		let url = if let Some(prefix) = url.strip_suffix("?size=64") {
+			canonical = format!("{prefix}?size=128");
+			canonical.as_str()
+		} else {
+			url
+		};
 		let asset = if let Some(path) = url.strip_prefix("https://cdn.discordapp.com/emojis/") {
 			let (id, extension) = path.split_once('.')?;
 			Self::Emoji {
 				id: Id(id.parse().ok()?),
 				animated: match extension {
-					"png?size=64" => false,
-					"gif?size=64" => true,
+					"png?size=128" => false,
+					"gif?size=128" => true,
 					_ => return None,
 				},
 			}
 		} else if let Some(path) = url.strip_prefix("https://cdn.discordapp.com/stickers/") {
+			let (id, extension) = path.split_once('.')?;
 			Self::Sticker {
-				id: Id(path.strip_suffix(".png")?.parse().ok()?),
-				format_type: 1,
+				id: Id(id.parse().ok()?),
+				format_type: match extension {
+					"png" => 1,
+					"png?animated=true" => 2,
+					_ => return None,
+				},
 			}
 		} else {
 			let path = url.strip_prefix("https://media.discordapp.net/stickers/")?;
@@ -69,7 +92,7 @@ impl ImageShare {
 				},
 			}
 		};
-		(asset.url().as_deref() == Some(url)).then_some(asset)
+		(asset.draft_url().as_deref() == Some(url)).then_some(asset)
 	}
 
 	pub fn markdown(self, name: &str) -> Option<String> {
@@ -83,7 +106,7 @@ impl ImageShare {
 		if label.trim().is_empty() {
 			label.push_str("emoji");
 		}
-		Some(format!("[{label}]({})", self.url()?))
+		Some(format!("[{label}]({})", self.draft_url()?))
 	}
 
 	/// One bounded named link at the start of a draft; escapes stay part of native undo/copy.

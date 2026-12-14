@@ -459,9 +459,17 @@ share this gate; Discord remains authoritative. There is no purchase flow. See
 
 Sticker image fallback is built into the client. Stickers that pass this native
 gate still send as stickers. Unavailable native selections enter the composer as named
-artwork links. Explicit Send keeps Markdown links alongside text, or uses attachments
-for artwork-only drafts when send/attachment permissions allow it. Animated APNG
-attachments are transcoded to GIF to retain animation.
+artwork links. Explicit Send keeps Markdown links alongside text. A single PNG or
+GIF sticker uses a named link requesting a lossless 160px preview when embeds
+are allowed. Other artwork-only drafts use attachments with the usual permission
+checks. Animated APNG attachments are transcoded to GIF to retain animation.
+
+Standalone public Discord PNG and GIF sticker links (bare or named) use the
+native sticker renderer in the timeline, even before a preview arrives. The
+renderer requests the original artwork by ID and hides only the matching
+image or GIF preview. Captions, spoilers and suppressed previews keep their
+ordinary handling. This link convention is unofficial. Preview generation
+and rendering by other clients are unverified.
 
 Received `sticker_items` and legacy `stickers` render transparent artwork in chat.
 Clicking opens details (artwork, name, source) and related previews; View More Stickers
@@ -478,7 +486,7 @@ PNG, APNG and GIF use the existing bounded image worker and animation preference
 GIF uses the media host specified by Discord's
 [CDN reference](https://github.com/discord/discord-api-docs/blob/main/developers/reference.mdx).
 Lottie JSON is fetched from Discord's documented CDN endpoint, capped at 512 KiB,
-and rasterized off the UI thread to one 160px static PNG preview. The rendered PNG
+and rasterized off the UI thread to one 320px static PNG preview. The rendered PNG
 shares the account-isolated image disk cache, so reopening a received sticker or
 picker entry does not parse or render it again. Unsupported Lottie features retain
 the sticker name and an unavailable placeholder. Long APNG/GIF animations share the
@@ -1685,8 +1693,10 @@ Unknown native eligibility remains disabled. The built-in picker and autocomplet
 session's confirmed Nitro entitlement for animated or external custom emoji, choosing
 the native path when available and the image fallback otherwise. Static custom emoji
 in their own server keep the native path without Nitro. Fallback selection requires
-send permission and does not change reaction eligibility; artwork-only sends also
-require attachment permission. Picking never sends fallback artwork immediately.
+send permission and does not change reaction eligibility. A single fallback emoji
+uses a named link requesting a lossless 128px preview when embeds are allowed.
+Multiple items and fallback uploads require attachment permission. Picking
+never sends fallback artwork immediately.
 Discord remains authoritative for actual sends and reactions, including entitlement rejection.
 Natively eligible animated emoji are inserted with their original animated markup
 and shown as still previews.

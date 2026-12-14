@@ -183,7 +183,19 @@ pub fn show(
 					} else if pending.delivery == Delivery::Ambiguous {
 						ui.horizontal_wrapped(header);
 					}
-					if !pending.content.is_empty() {
+					let linked = crate::embeds::linked_sticker(&pending.content);
+					if let Some(emoji) = crate::embeds::linked_emoji(&pending.content) {
+						ui.scope(|ui| {
+							ui.set_opacity(if sending { 0.55 } else { 1.0 });
+							avatars.show_media(
+								ui,
+								&emoji,
+								egui::Vec2::splat(attachments::EMOJI_DISPLAY_EDGE),
+								state.demo,
+								crate::avatars::Surface::Inline,
+							);
+						});
+					} else if !pending.content.is_empty() && linked.is_none() {
 						ui.scope(|ui| {
 							ui.set_opacity(if rejected { 1.0 } else { 0.55 });
 							// Pending gray (or failure red) so confirmation visibly replaces the row.
@@ -245,10 +257,12 @@ pub fn show(
 						Some(column) => column,
 						None => &mut *parent,
 					};
-					if let Some(sticker) = &pending.sticker {
+					if let Some(sticker) = pending.sticker.as_ref().or(linked.as_ref()) {
 						ui.scope(|ui| {
 							ui.set_opacity(if sending { 0.55 } else { 1.0 });
-							let edge = ui.available_width().min(160.0);
+							let edge = ui
+								.available_width()
+								.min(crate::attachments::STICKER_DISPLAY_EDGE);
 							avatars.sticker_image(ui, sticker, egui::Vec2::splat(edge), state.demo);
 						});
 					}

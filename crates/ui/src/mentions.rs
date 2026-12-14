@@ -1839,7 +1839,7 @@ mod tests {
 		insert(&mut draft, menu.pick(0).unwrap(), true, 4096).unwrap();
 		assert_eq!(
 			draft,
-			r"[same\_wave](https://cdn.discordapp.com/emojis/10001.gif?size=64) "
+			r"[same\_wave](https://cdn.discordapp.com/emojis/10001.gif?size=128) "
 		);
 		menu.refresh(&state, Id(2), ":source20", Some(9), &[]);
 		assert_eq!(menu.candidates[0].id(), Id(20001));
@@ -2319,7 +2319,7 @@ mod tests {
 		);
 		let mut draft = "hi :he".to_owned();
 		let expected =
-			r"hi [heart\_hands\_custom](https://cdn.discordapp.com/emojis/9001.gif?size=64) ";
+			r"hi [heart\_hands\_custom](https://cdn.discordapp.com/emojis/9001.gif?size=128) ";
 		assert_eq!(
 			insert(&mut draft, menu.pick(0).unwrap(), true, 4096),
 			Some(expected.chars().count())

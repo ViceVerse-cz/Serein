@@ -3991,17 +3991,25 @@ impl MessagingUi {
 			return;
 		}
 		let draft = state.drafts.get(&channel).map_or("", String::as_str);
+		let mut artwork_link = None;
 		if self.selected_files().is_empty()
 			&& let Some(assets) = model::ImageShare::markdown_only(draft)
 		{
-			if !state.can_attach(channel) {
-				state.status =
-					"Attaching images is unavailable here; add text to send a named link.";
+			if assets.len() == 1
+				&& state.permission(channel, model::permissions::EMBED_LINKS) == Some(true)
+			{
+				artwork_link = attachments::compact_artwork_link(draft);
+			}
+			if artwork_link.is_none() {
+				if !state.can_attach(channel) {
+					state.status =
+						"Attaching images is unavailable here; add text to send a named link.";
+					return;
+				}
+				self.image_share_requested =
+					Some((state.generation, channel, assets, draft.to_owned()));
 				return;
 			}
-			self.image_share_requested =
-				Some((state.generation, channel, assets, draft.to_owned()));
-			return;
 		}
 		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
 		let transformed = self.convert_emoticons
@@ -4010,7 +4018,9 @@ impl MessagingUi {
 			|| !self.text_replace_rules.is_empty();
 		let mut replacements_skipped = false;
 		let mut replacements_emptied = false;
-		let original_draft = if transformed || clean_links {
+		let original_draft = if let Some(link) = artwork_link {
+			state.drafts.insert(channel, link)
+		} else if transformed || clean_links {
 			state.drafts.get_mut(&channel).map(|draft| {
 				let (mut converted, skipped, emptied) = self.outgoing_transform(draft, false);
 				replacements_skipped = skipped;
@@ -13769,6 +13779,53 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 	assert!(state.pending.last().unwrap().attachments.is_empty());
 	state.pending.clear();
 	commands.clear();
+	// The demo guild denies embeds, so it must still use the file path.
+	state.drafts.insert(channel, sticker.clone());
+	view.submit_composer(state, &ctx, &mut commands);
+	assert!(commands.is_empty());
+	assert_eq!(view.image_share_requested.take().unwrap().2.len(), 1);
+	let dm = Id(22);
+	state.selected = Some(dm);
+	for (draft, expected) in [
+		(
+			sticker.clone(),
+			r"[Wave \[hello\]](https://media.discordapp.net/stickers/9201.png?size=160&lossless=true&name=Wave+%5Bhello%5D)",
+		),
+		(
+			model::ImageShare::Sticker {
+				id: Id(9203),
+				format_type: 4,
+			}
+			.markdown("Party")
+			.unwrap(),
+			"[Party](https://media.discordapp.net/stickers/9203.gif?size=160&lossless=true&name=Party)",
+		),
+		(
+			format!("{picked} "),
+			r"[serein\_party](https://cdn.discordapp.com/emojis/9002.gif?size=128&lossless=true&name=serein_party)",
+		),
+	] {
+		state.drafts.insert(dm, draft);
+		view.submit_composer(state, &ctx, &mut commands);
+		assert!(view.image_share_requested.is_none());
+		let [Command::Send { content, .. }] = commands.as_slice() else {
+			panic!("single artwork should send as a named link");
+		};
+		assert_eq!(content, expected);
+		assert!(state.pending.last().unwrap().attachments.is_empty());
+		state.pending.clear();
+		commands.clear();
+	}
+	let animated = model::ImageShare::Sticker {
+		id: Id(9202),
+		format_type: 2,
+	};
+	state.drafts.insert(dm, animated.markdown("Dance").unwrap());
+	view.submit_composer(state, &ctx, &mut commands);
+	assert!(commands.is_empty());
+	assert_eq!(view.image_share_requested.take().unwrap().2, [animated]);
+	state.drafts.remove(&dm);
+	state.selected = Some(channel);
 	view.preview_attachment(
 		"emoji-9002.gif",
 		12,

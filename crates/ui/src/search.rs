@@ -2005,6 +2005,7 @@ impl SearchUi {
 												state,
 												crate::design::MessageCardSurface::Opaque,
 												false,
+												None,
 											)
 											.0
 										{
