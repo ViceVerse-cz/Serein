@@ -189,6 +189,11 @@ impl Page {
 		keywords.contains(query)
 			|| self.label(language).to_lowercase().contains(query)
 			|| self.description(language).to_lowercase().contains(query)
+			|| (self == Self::Appearance
+				&& language
+					.text("settings-thin-dark-text")
+					.to_lowercase()
+					.contains(query))
 	}
 }
 
