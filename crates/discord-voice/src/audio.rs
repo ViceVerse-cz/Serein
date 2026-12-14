@@ -1833,7 +1833,7 @@ mod tests {
 		let mut capture = Capture::new(48_000, send);
 		// 16-channel frames with the signal on the first pair only.
 		let mut data = vec![0.0f32; 961 * 16];
-		for frame in data.chunks_exact_mut(16) {
+		for frame in data.as_chunks_mut::<16>().0 {
 			frame[0] = 0.5;
 			frame[1] = 0.5;
 		}
