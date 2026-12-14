@@ -801,6 +801,13 @@ pub(crate) fn continues(input: &InputState, chord: &KeyChord) -> bool {
 		})
 }
 
+/// Whether the key or button of `chord` is down without a release this frame, so it has stayed
+/// down since an earlier frame or was just pressed.
+pub(crate) fn still_down(input: &InputState, chord: &KeyChord) -> bool {
+	let (held, released) = key_state(input, chord);
+	held && !released
+}
+
 /// Whether the key or button of `chord` is down, and whether it was released this frame.
 fn key_state(input: &InputState, chord: &KeyChord) -> (bool, bool) {
 	match button_from_name(&chord.key) {

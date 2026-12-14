@@ -697,6 +697,9 @@ pub struct MessagingUi {
 	/// Push-to-talk and push-to-mute chords held in the focused window, with the frame they were
 	/// read in. Kept by chord, so editing the bindings never moves a hold onto another chord.
 	voice_held_chords: [(u64, Vec<model::KeyChord>); 2],
+	/// Keyboard chords whose key was pressed or held while a widget took keyboard input. They
+	/// stay typing until the key is released, so leaving the widget never starts a hold.
+	voice_typed_chords: [Vec<model::KeyChord>; 2],
 	pub voice_privacy_code: Option<String>,
 	pub voice_latency: VoiceLatency,
 	/// Latest media activity, capped at 64 IDs (512 bytes) by the voice host.
@@ -949,7 +952,9 @@ impl MessagingUi {
 		self.voice_hold_down(ctx, model::KeybindAction::PushToMute)
 	}
 
-	/// Text entry suppresses held keys, but a held mouse button is never typing. A chord held
+	/// Text entry suppresses held keys, but a held mouse button is never typing. A key typed
+	/// into a widget stays typing until it is released, so it never holds without a new press
+	/// once the widget loses focus. A chord held
 	/// last frame keeps holding under extra modifiers (Alt+Tab); any other press, including one
 	/// during the release delay, must match its chord exactly. A frame this was not asked in,
 	/// such as one outside a call, may have hidden a release, so it ends every hold. As in the
@@ -965,12 +970,27 @@ impl MessagingUi {
 		if read + 1 < frame {
 			previous.clear();
 		}
+		let mut typed = std::mem::take(&mut self.voice_typed_chords[slot]);
 		let wants_keyboard = ctx.egui_wants_keyboard_input();
 		// Raw focus follows the window even when a hidden window runs no UI pass, which would
 		// otherwise keep the last visible frame's key state.
 		let held: Vec<model::KeyChord> = ctx.input(|input| {
 			if !input.raw.focused {
+				typed.clear();
 				return Vec::new();
+			}
+			// A key typed into a widget stays typing until it is released, so a key held
+			// across the widget losing focus needs a new press to hold.
+			typed.retain(|chord| crate::keybinds::still_down(input, chord));
+			if wants_keyboard {
+				for chord in self.keybinds.chords(action) {
+					if !model::keybinds::is_mouse_button(&chord.key)
+						&& crate::keybinds::still_down(input, chord)
+						&& !typed.contains(chord)
+					{
+						typed.push(chord.clone());
+					}
+				}
 			}
 			let outranked = |chord: &model::KeyChord, holding: bool| {
 				model::KeybindAction::ALL
@@ -1001,6 +1021,7 @@ impl MessagingUi {
 					let holding =
 						previous.contains(chord) && crate::keybinds::continues(input, chord);
 					(!wants_keyboard || model::keybinds::is_mouse_button(&chord.key))
+						&& !typed.contains(chord)
 						&& crate::keybinds::down(input, chord, holding)
 						&& !outranked(chord, holding)
 				})
@@ -1009,6 +1030,7 @@ impl MessagingUi {
 		});
 		let down = !held.is_empty();
 		self.voice_held_chords[slot] = (frame, held);
+		self.voice_typed_chords[slot] = typed;
 		down
 	}
 
@@ -8261,6 +8283,58 @@ mod composer_tests {
 			|ui| assert!(view.push_to_talk_down(ui.ctx())),
 		)
 		.drop_without_applying_deltas();
+	}
+
+	#[test]
+	fn a_key_typed_into_a_field_needs_a_new_press_to_hold() {
+		use egui::Key::V;
+		let mut view = MessagingUi::default();
+		view.keybinds.push_to_talk = model::KeyChord::new("V", 0);
+		let ctx = egui::Context::default();
+		let mut text = String::new();
+		let mut frame =
+			|view: &mut MessagingUi, typing: bool, modifiers, keys: &[(egui::Key, bool)]| {
+				let mut events = vec![egui::Event::ModifiersChanged(modifiers)];
+				events.extend(keys.iter().map(|&(key, pressed)| egui::Event::Key {
+					key,
+					physical_key: None,
+					pressed,
+					repeat: false,
+					modifiers,
+				}));
+				let mut down = false;
+				ctx.run_ui(
+					egui::RawInput {
+						focused: true,
+						events,
+						..Default::default()
+					},
+					|ui| {
+						let field = ui.text_edit_singleline(&mut text);
+						if typing {
+							field.request_focus();
+						} else {
+							field.surrender_focus();
+						}
+						down = view.push_to_talk_down(ui.ctx());
+					},
+				)
+				.drop_without_applying_deltas();
+				down
+			};
+		let (none, alt) = (egui::Modifiers::NONE, egui::Modifiers::ALT);
+		// V held in a text field, then the field loses focus with V still down: still typing.
+		assert!(!frame(&mut view, true, none, &[(V, true)]));
+		assert!(!frame(&mut view, false, none, &[]));
+		// Alt pressed and released over it changes nothing.
+		assert!(!frame(&mut view, false, alt, &[]));
+		assert!(!frame(&mut view, false, none, &[]));
+		// A release and a new press, even within one frame, holds.
+		assert!(frame(&mut view, false, none, &[(V, false), (V, true)]));
+		assert!(frame(&mut view, false, none, &[]));
+		assert!(!frame(&mut view, false, none, &[(V, false)]));
+		assert!(frame(&mut view, false, none, &[(V, true)]));
+		assert!(!frame(&mut view, false, none, &[(V, false)]));
 	}
 
 	#[test]

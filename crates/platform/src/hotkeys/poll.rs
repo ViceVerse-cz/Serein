@@ -268,6 +268,8 @@ struct Chord {
 	sustained: bool,
 	/// A keyboard key held while Serein is focused on a text field: it is typed, never held.
 	typing: bool,
+	/// Its key is down, whatever the modifiers.
+	down: bool,
 }
 
 /// Physical state per group and per chord. The most specific chord wins when several match
@@ -293,6 +295,9 @@ fn step<C: Copy + PartialEq>(
 		.iter()
 		.map(|watch| watch.codes.iter().any(|code| down(*code)))
 		.collect();
+	for (chord, held) in chords.iter_mut().zip(&held) {
+		chord.down = *held;
+	}
 	for (watch, held) in watched.iter().zip(&held) {
 		let input = &mut result[watch.group];
 		input.down |= held;
@@ -348,6 +353,8 @@ fn step<C: Copy + PartialEq>(
 /// whatever else is pressed. The poller drives it only where it may start a press, then keeps
 /// driving it until it disarms, so Alt+Tab either way keeps transmitting. A key held while a
 /// Serein text field has focus is typing: it does not arm there, and it disarms a running hold.
+/// It stays typing until its key is released, so leaving the field (a click into another app,
+/// or Alt released after Alt+Tab) never turns it into a hold without a new press.
 ///
 /// A toggle starts only on a physical edge the poller may own, so handing a held key between
 /// Serein and another app, or changing modifiers under it, never replays it.
@@ -359,6 +366,8 @@ struct Tracker {
 	armed: Vec<bool>,
 	/// Per watched chord: this poller drives its hold.
 	driving: Vec<bool>,
+	/// Per watched chord: its key has been down since it was typed.
+	typed: Vec<bool>,
 }
 
 impl Tracker {
@@ -370,6 +379,7 @@ impl Tracker {
 			active: vec![false; groups],
 			armed: vec![false; chords],
 			driving: vec![false; chords],
+			typed: vec![false; chords],
 		}
 	}
 
@@ -377,8 +387,9 @@ impl Tracker {
 	fn advance(&mut self, inputs: &[Input], chords: &[Chord]) -> Vec<(usize, bool)> {
 		let mut held = vec![false; inputs.len()];
 		for (index, chord) in chords.iter().enumerate() {
+			self.typed[index] = chord.down && (self.typed[index] || chord.typing);
 			self.armed[index] =
-				chord.sustained && !chord.typing && (self.armed[index] || chord.matching);
+				chord.sustained && !self.typed[index] && (self.armed[index] || chord.matching);
 			self.driving[index] =
 				self.armed[index] && (self.driving[index] || inputs[chord.group].eligible);
 			held[chord.group] |= self.driving[index];
@@ -974,6 +985,7 @@ mod tests {
 				matching: inputs[group].down && inputs[group].matching,
 				sustained: inputs[group].down && inputs[group].matching,
 				typing: false,
+				down: inputs[group].down,
 			})
 			.collect();
 		tracker.advance(inputs, &chords)
@@ -1171,6 +1183,49 @@ mod tests {
 			.is_empty()
 		);
 		assert_eq!(poll(false, false, &[1], ctrl), [(0, false)]);
+	}
+
+	#[test]
+	fn a_typed_key_needs_a_new_press_to_hold() {
+		// V holds push-to-talk; a mouse button holds push-to-mute.
+		let watched = [watch(0, 1, 0, false), watch(1, 2, 0, true)];
+		let mut tracker = Tracker::new(vec![false; 2], watched.len());
+		let mut poll = |focused, typing, keys: &[u8], modifiers| {
+			let (inputs, chords) = step(
+				&watched,
+				&[],
+				2,
+				(focused, typing),
+				|code| keys.contains(&code),
+				modifiers,
+			);
+			tracker.advance(&inputs, &chords)
+		};
+		let none = Modifiers::default();
+		let alt = Modifiers { alt: true, ..none };
+
+		// V held in a text field, then a click into another app: it is still typing.
+		assert!(poll(true, true, &[1], none).is_empty());
+		assert!(poll(false, false, &[1], none).is_empty());
+		// Released and pressed again there, it holds.
+		assert!(poll(false, false, &[], none).is_empty());
+		assert_eq!(poll(false, false, &[1], none), [(0, true)]);
+		assert_eq!(poll(false, false, &[], none), [(0, false)]);
+		// V held in a text field, Alt+Tab, then Alt released with V still down.
+		assert!(poll(true, true, &[1], none).is_empty());
+		assert!(poll(true, true, &[1], alt).is_empty());
+		assert!(poll(false, false, &[1], alt).is_empty());
+		assert!(poll(false, false, &[1], none).is_empty());
+		// Focus back on Serein outside a text field changes nothing either.
+		assert!(poll(true, false, &[1], none).is_empty());
+		assert!(poll(false, false, &[1], none).is_empty());
+		assert!(poll(false, false, &[], none).is_empty());
+		assert_eq!(poll(false, false, &[1], none), [(0, true)]);
+		assert_eq!(poll(false, false, &[], none), [(0, false)]);
+		// A mouse button is never typed, so it holds from a text field and keeps holding.
+		assert_eq!(poll(true, true, &[2], none), [(1, true)]);
+		assert!(poll(false, false, &[2], none).is_empty());
+		assert_eq!(poll(false, false, &[], none), [(1, false)]);
 	}
 
 	#[test]
