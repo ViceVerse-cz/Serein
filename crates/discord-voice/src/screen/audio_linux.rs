@@ -228,7 +228,8 @@ fn input(listed: Listed, client: Option<&Identity>, own: &OwnApplication) -> Opt
 			identity.binary.as_deref(),
 			identity.name.as_deref(),
 			identity.app_id.as_deref(),
-		) || identity
+		)
+		|| identity
 			.flatpak
 			.as_deref()
 			.is_some_and(|v| v.eq_ignore_ascii_case("cz.viceverse.serein"))
