@@ -597,7 +597,7 @@ impl MessagingUi {
 										false,
 									),
 									Page::Storage => self.storage_page(ui, state),
-									Page::Updates => self.update_settings(ui, state.demo),
+									Page::Updates => self.update_settings(ui, state.demo, state),
 									Page::Keybinds => crate::keybinds::show(
 										ui,
 										&mut self.keybinds,

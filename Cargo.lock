@@ -5384,6 +5384,7 @@ dependencies = [
  "block2 0.6.2",
  "client-core",
  "cpal",
+ "diagnostics",
  "dirs",
  "futures-lite",
  "futures-util",

@@ -17,6 +17,47 @@ Scenario: browsing channels while joined in a voice channel and streaming screen
 | <img src="screenshots/perf-discord-cpu.png" alt="Discord CPU Usage" width="450" /> | <img src="screenshots/perf-serein-cpu.png" alt="Serein CPU Usage" width="450" /> |
 
 
+## Reading the in-app resource monitor — December 14, 2026
+
+Settings → Updates ends with a **Resource use** section that reports Serein's own live
+usage on this device: working set and private bytes, CPU as a percentage of one logical
+core (process CPU-time delta over the sample interval, so values above 100% mean more
+than one core is busy), thread count and process uptime, plus this process's helper
+(webview) descendants listed separately by executable file name (on Linux, the
+process name from `/proc`, which the kernel truncates). Under those it shows
+counters Serein already bounds itself: resident timeline rows and their estimated bytes,
+decoded image working sets, UI texture bytes, and the measured on-disk image caches.
+Nothing is sent anywhere; the section is a local reading aid, not telemetry, and the
+"Copy snapshot" button produces numbers only — no account or channel ids, no process
+ids, and no paths (helper names are file names with directories stripped).
+
+Sampling runs only on frames where the section is drawn, at most once per second, and
+stops entirely when Settings is closed or another page is shown; there is no background
+sampler. The kept history is a ring of the newest 120 samples (about two minutes,
+working-set sparkline included), and helper lists are capped at 32 per sample. When the
+section has never sampled, it says so instead of showing zeros.
+
+Read it against external tools with care. Task Manager, `ps`, Activity Monitor and
+similar tools report the same process working set, but their CPU percentages are
+normally shares of *all* cores (this section reports one core, so divide a Task Manager
+"% CPU" by the logical-core count before comparing), and they also see GPU-process,
+driver and shared-library memory that a single-process reading attributes differently.
+Private bytes here are the OS's private-usage figure, not a sum of Serein's own
+counters: the timeline, image and texture counters are estimates of retained model and
+GPU data and will always be smaller than the process total, which also contains the
+allocator, font and glyph data, network buffers and driver mappings. A working set that
+grows and then settles after opening media usually means pages were touched, not that a
+leak is proven; compare settled values over minutes, and paste a snapshot plus the
+diagnostic log into a report rather than a single number. Windows and Linux are
+measured (Windows: process memory counters and process times; Linux: `/proc`); on
+macOS the section currently reports the process readings as unavailable while the
+in-app counters still show. Helper CPU shares match helpers between samples by file
+name, so two helpers with the same name can swap shares in a busy process table.
+
+Measurement of this change itself is recorded in its pull request (package sizes and a
+`--demo` process sample before/after); the monitor adds no sampler when its section is
+not visible, by construction.
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,
