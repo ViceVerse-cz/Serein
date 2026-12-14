@@ -1150,6 +1150,22 @@ impl Voice {
 		// credentials ever arrive, so a rejoin leaves first and joins only once the departure is
 		// confirmed — the same order the official client uses.
 		if !rejoin.departed {
+			// A placement Discord moved us into can keep `can_call` true even when we
+			// cannot join on our own; never spend that placement on a retry Leave.
+			if state
+				.channel(call.channel)
+				.is_some_and(|channel| channel.guild.is_some())
+				&& !independently_joinable(state, call.channel)
+				&& state.can_call(call.channel)
+			{
+				let command = self.fail(
+					state,
+					"Voice reconnect is no longer allowed in this channel",
+				);
+				self.rejoin = None;
+				return command;
+			}
+
 			rejoin.departed = true;
 			rejoin.at = Some(now + REJOIN_DEPARTURE_TIMEOUT);
 			return Some(Command::Voice(voice::Command::Leave {

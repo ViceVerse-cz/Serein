@@ -1868,6 +1868,7 @@ mod tests {
 			crate::transport::announce_video(
 				&mut receivers,
 				&queue,
+				false,
 				user,
 				&serde_json::json!({"video_ssrc": user}),
 			)
@@ -1881,6 +1882,7 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
+			false,
 			1,
 			&serde_json::json!({"video_ssrc": 0, "streams": [{"type": "video", "ssrc": 1}]}),
 		)
@@ -1893,6 +1895,7 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
+			false,
 			1,
 			&serde_json::json!({"video_ssrc": 0, "streams": []}),
 		)
@@ -1905,6 +1908,7 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
+			false,
 			9,
 			&serde_json::json!({"video_ssrc": 9}),
 		)
@@ -1920,6 +1924,7 @@ mod tests {
 			crate::transport::announce_video(
 				&mut receivers,
 				&queue,
+				false,
 				user,
 				&serde_json::json!({"video_ssrc": 0, "streams": []}),
 			)

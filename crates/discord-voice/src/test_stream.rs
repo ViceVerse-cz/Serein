@@ -1082,6 +1082,19 @@ async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_sel
 			json!({"op":12,"d":{"user_id":"1","audio_ssrc":42,"video_ssrc":43,"rtx_ssrc":44,"streams":[{"type":"video","ssrc":43,"rtx_ssrc":44}]}}),
 		)
 		.await;
+		timeout(Duration::from_secs(5), async {
+			ws.send(Message::Ping(b"mapped".to_vec().into()))
+				.await
+				.unwrap();
+			loop {
+				if matches!(message(&mut ws).await, Message::Pong(data) if data.as_ref() == b"mapped")
+				{
+					break;
+				}
+			}
+		})
+		.await
+		.expect("source announcement fence timed out");
 		let mut encoder = openh264::encoder::Encoder::with_api_config(
 			openh264::OpenH264API::from_source(),
 			openh264::encoder::EncoderConfig::new(),

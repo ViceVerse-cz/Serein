@@ -1759,7 +1759,7 @@ async fn run_stream_inner(
 				metrics.finish(crate::diagnostics::Stage::VideoSend,start);
 				if outgoing.is_empty() && outgoing_keyframe {
 					if outgoing_dropped {
-						if let Some(video)=&video {video.keyframe.store(true,Ordering::Release);}outgoing_dropped=false;
+						if let Some(video)=&video {video.keyframe.store(true,Ordering::Release);}outgoing_dropped=false;outgoing_keyframe=false;
 					} else {
 						if awaiting_keyframe {
 							let privacy_code = (!security.is_transport_only()).then(|| dave.session.voice_privacy_code().unwrap_or_default().into());
