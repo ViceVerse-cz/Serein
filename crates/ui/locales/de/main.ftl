@@ -511,7 +511,7 @@ channel-menu-overview-channel-name = Kanalname
 # Context: overview
 channel-menu-overview-channel-type = Kanaltyp
 # Context: overview
-channel-menu-overview-let-everyone-know-how-to-use-this-channel = Beschreibe, wie dieser Kanal genutzt werden soll
+channel-menu-overview-let-everyone-know-how-to-use-this-channel = Erkläre allen, wie dieser Kanal genutzt werden soll
 # Context: overview
 channel-menu-overview-members-must-confirm-they-are-of-age-before-viewing = Mitglieder müssen vor der Besichtigung bestätigen, dass sie volljährig sind.
 # Context: overview
@@ -885,7 +885,7 @@ emoji-details-show-source-server-unavailable-in-this-session = Der Quellserver i
 # Context: gif_body
 emoji-picker-gif-body-favorites = Favoriten
 # Context: gif_body
-emoji-picker-gif-body-gif-search-needs-a-connected-session = Verbinde dich mit Discord, um nach GIFs zu suchen.
+emoji-picker-gif-body-gif-search-needs-a-connected-session = Für die GIF-Suche ist eine Verbindung erforderlich.
 # Context: gif_body
 emoji-picker-gif-body-hover-a-gif-and-press-the-star-to-keep-it = Maus über ein GIF halten und auf den Stern klicken, um es als Favorit zu speichern.
 # Context: gif_body
@@ -1272,7 +1272,7 @@ forum-settings-show-help-people-organize-their-posts-into-subcategories-by-creat
 # Context: show
 forum-settings-show-hide-after-inactivity = Nach Inaktivität ausblenden
 # Context: show
-forum-settings-show-let-everyone-know-how-to-use-this-channel = Beschreibe, wie dieser Kanal genutzt werden soll.
+forum-settings-show-let-everyone-know-how-to-use-this-channel = Erkläre allen, wie dieser Kanal genutzt werden soll!
 # Context: show
 forum-settings-show-list-view = Listenansicht
 # Context: show
@@ -3020,7 +3020,7 @@ server-integrations-overview-added-by = Hinzugefügt von
 # Context: overview
 server-integrations-overview-bots-and-apps = Bots und Apps
 # Context: overview
-server-integrations-overview-customize-your-server-with-integrations-manage-webhooks-followed-channel = Hier verwaltest du Webhooks, gefolgte Kanäle und Apps auf deinem Server.
+server-integrations-overview-customize-your-server-with-integrations-manage-webhooks-followed-channel = Passe deinen Server mit Integrationen an. Verwalte Webhooks, gefolgte Kanäle und verbundene Apps.
 # Context: overview
 server-integrations-overview-learn-more-about-managing-integrations = Mehr über die Verwaltung von Integrationen erfahren.
 # Context: overview
@@ -3665,7 +3665,7 @@ settings-appearance-settings-reset = Zurücksetzen
 # Context: appearance_settings
 settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Änderungen werden nach einem Neustart von Serein wirksam. Aktive Designs können die Effekte anpassen.
 # Context: appearance_settings
-settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = Das aktive Design verwendet seine eigene Akzentfarbe.
+settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = Das aktive Design bringt eine eigene Akzentfarbe mit. Solange es verwendet wird, hat diese Vorrang.
 # Context: appearance_settings
 settings-appearance-settings-theme = Design
 # Context: appearance_settings
@@ -4423,7 +4423,7 @@ voice-connection-ping-value = { $millis } ms
 voice-connection-ping-pending = Warten auf den ersten Ping…
 voice-connection-average-ping = Durchschnittlicher Ping: { $value }
 voice-connection-last-ping = Letzter Ping: { $value }
-voice-connection-ping-description = Hin- und Rücklaufzeit zum Sprachserver.
+voice-connection-ping-description = Hin- und Rücklaufzeit zum Sprach-Signalisierungsserver.
 # Context: voice_card_section
 voice-voice-card-section-microphone-unavailable-a-still-connected-choose-another-input-in-audio = Mikrofon nicht verfügbar · die Verbindung bleibt bestehen. Wähle in den Audioeinstellungen einen anderen Eingang.
 # Context: voice_channel_button
@@ -5230,7 +5230,7 @@ setup-window-body = Desktop hinter Sereins Oberfläche durchscheinen lassen
 setup-window-transparency-description = Designs können den Effekt anpassen, solange er aktiv ist.
 setup-window-restart = Serein muss neu gestartet werden, um die Transparenz umzuschalten. Deine Auswahl wird jetzt gespeichert.
 setup-desktop-title = Auf deinem Desktop
-setup-desktop-body = Autostart, Titelleiste und Taskleiste
+setup-desktop-body = Ob Serein beim Systemstart geöffnet wird, sowie Einstellungen für Titelleiste und Infobereich
 setup-profiles-title = Profil-Kosmetik
 setup-profiles-body = Was dieses Gerät rund um Personen und ihre Namen anzeigt
 setup-chat-title = So liest sich der Chat
@@ -5470,7 +5470,7 @@ stage-cancel = Abbrechen
 # Context: stage
 stage-join = Stage-Kanal beitreten
 # Context: stage
-stage-join-hint = Tritt als Publikum bei. Hebe die Hand, wenn du sprechen möchtest.
+stage-join-hint = Tritt bei, um zuzuhören. Hebe die Hand, wenn du sprechen möchtest.
 # Context: stage
 stage-speakers-count = Redner · { $count }
 # Context: stage
