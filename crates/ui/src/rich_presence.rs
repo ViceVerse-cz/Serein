@@ -242,6 +242,7 @@ fn preview_card(
 			small_image: image(&presence.small_image),
 			started_at,
 			ends_at,
+			sync_id: None,
 		};
 		// Drafts never start account/network work. Artwork is a local placeholder.
 		crate::profiles::activity_card(ui, &activity, avatars, true, (colors.raised, colors.muted));

@@ -1453,6 +1453,20 @@ fn user_action_notice(event: &Event) -> Option<(ui::design::Level, &'static str)
 		Err(failure) => (ui::design::Level::Error, failure.label()),
 	})
 }
+
+fn spotify_notice_text(notice: crate::spotify::Notice) -> (ui::design::Level, &'static str) {
+	use crate::spotify::Notice;
+	match notice {
+		Notice::Started => (ui::design::Level::Success, "spotify-notice-started"),
+		Notice::Stopped => (ui::design::Level::Success, "spotify-notice-stopped"),
+		Notice::PremiumRequired => (ui::design::Level::Error, "spotify-notice-premium-required"),
+		Notice::NoActiveDevice => (ui::design::Level::Error, "spotify-notice-no-active-device"),
+		Notice::Expired => (ui::design::Level::Error, "spotify-notice-expired"),
+		Notice::RateLimited => (ui::design::Level::Warning, "spotify-notice-rate-limited"),
+		Notice::Unavailable => (ui::design::Level::Error, "spotify-notice-unavailable"),
+		Notice::Failed => (ui::design::Level::Error, "spotify-notice-failed"),
+	}
+}
 fn queue_channel_preferences(
 	cache: Option<&cache::Cache>,
 	messaging: &mut ui::MessagingUi,
@@ -1688,6 +1702,16 @@ fn demo_members(
 	channel: model::Id,
 	request: u64,
 ) -> model::MemberList {
+	// The synthetic friend below shares a Spotify track near its start, so the
+	// Listen Along button renders in demo profiles. Offline fixture data only.
+	let now_ms = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.unwrap_or_default()
+		.as_millis();
+	let started_at = u64::try_from(now_ms)
+		.unwrap_or_default()
+		.saturating_sub(30_000);
+	let ends_at = started_at + 210_000;
 	let mut members = vec![
 		model::Member {
 			user: test_support::message(2, channel).author,
@@ -1714,18 +1738,16 @@ fn demo_members(
 			custom_status: Some("🌙 semifluent in synthetic data".into()),
 			clients: model::ClientPlatforms::default(),
 			activities: vec![model::RichActivity {
-				kind: 0,
-				name: "Stardew Valley".into(),
-				details: Some("Tending the synthetic farm".into()),
-				state: Some("Spring - Day 12".into()),
-				large_text: None,
-				image: Some(model::ActivityImage::Asset {
-					application: model::Id(9001),
-					asset: model::Id(9002),
-				}),
+				kind: 2,
+				name: "Spotify".into(),
+				details: Some("Synthetic Song".into()),
+				state: Some("Synthetic Artist".into()),
+				large_text: Some("Synthetic Album".into()),
+				image: None,
 				small_image: None,
-				ends_at: None,
-				started_at: None,
+				ends_at: Some(ends_at),
+				started_at: Some(started_at),
+				sync_id: Some("0uabcDEF1234567890ABCD".into()),
 			}],
 		},
 	];
@@ -2126,6 +2148,15 @@ impl Desktop {
 		}
 		messaging.minimize_to_tray = tray_setting.enabled;
 		app_settings.apply(&mut messaging);
+		#[cfg(feature = "demo")]
+		if demo {
+			// Synthetic fixture: the opt-in on with an own track playing, so the
+			// Listen Along button and transport row render offline. Never live data.
+			messaging.spotify_listen_along = true;
+			messaging.spotify_own_playing = Some(true);
+			messaging.spotify_own_title = Some("Synthetic Song".into());
+			messaging.spotify_own_artist = Some("Synthetic Artist".into());
+		}
 		let mut legacy_proxy_pending = false;
 		if !demo {
 			// The removed API Proxy plugin's saved route becomes the native setting once. Only
@@ -3843,6 +3874,69 @@ impl Desktop {
 				*enabled = self.game_activity.enabled;
 				true
 			});
+			connection.spotify_enabled.send_if_modified(|enabled| {
+				if *enabled == self.messaging.spotify_listen_along {
+					return false;
+				}
+				*enabled = self.messaging.spotify_listen_along;
+				true
+			});
+			{
+				let status = connection.spotify_status.borrow().clone();
+				if let Some((seq, notice)) = status.notice
+					&& seq != self.messaging.spotify_notice_seen
+				{
+					self.messaging.spotify_notice_seen = seq;
+					let (level, key) = spotify_notice_text(notice);
+					self.messaging.toasts.push(level, ui::i18n::translate(key));
+				}
+				self.messaging.spotify_listening_user = status.listening_user;
+				self.messaging.spotify_own_playing =
+					status.own_playing.as_ref().map(|own| own.playing);
+				self.messaging.spotify_own_title =
+					status.own_playing.as_ref().map(|own| own.title.clone());
+				self.messaging.spotify_own_artist =
+					status.own_playing.as_ref().map(|own| own.artist.clone());
+				self.messaging.spotify_busy = status.busy;
+				let friend_track = status.listening_user.and_then(|friend| {
+					self.state.presence_for(friend).and_then(|presence| {
+						presence
+							.activities
+							.iter()
+							.find_map(discord_protocol::spotify::FriendTrack::from_activity)
+					})
+				});
+				connection.spotify_friend.send_if_modified(|current| {
+					if *current == friend_track {
+						return false;
+					}
+					*current = friend_track.clone();
+					true
+				});
+			}
+			if let Some(request) = self.messaging.take_spotify_request() {
+				let command = match request {
+					ui::SpotifyRequest::ListenAlong {
+						user,
+						sync_id,
+						started_at,
+						ends_at,
+					} => crate::spotify::Command::ListenAlong {
+						user,
+						track: discord_protocol::spotify::FriendTrack {
+							sync_id,
+							started_at,
+							ends_at,
+						},
+					},
+					ui::SpotifyRequest::StopListenAlong => crate::spotify::Command::StopListenAlong,
+					ui::SpotifyRequest::Play => crate::spotify::Command::Play,
+					ui::SpotifyRequest::Pause => crate::spotify::Command::Pause,
+					ui::SpotifyRequest::Next => crate::spotify::Command::Next,
+					ui::SpotifyRequest::Previous => crate::spotify::Command::Previous,
+				};
+				let _ = connection.spotify_commands.try_send(command);
+			}
 			// A local client may ask for an invite once; the dialog then waits for the user.
 			if let Some((count, code)) = connection.rpc_invite.borrow().clone()
 				&& self.rpc_invite_seen < count
@@ -6292,6 +6386,7 @@ impl Desktop {
 			self.state.interrupt_gif_favorites();
 			self.state.interrupt_emoji_frecency();
 			self.connection = None;
+			self.messaging.spotify_notice_seen = 0;
 			self.pending_save = None;
 			self.pending_account_save = None;
 			self.voice.stop();

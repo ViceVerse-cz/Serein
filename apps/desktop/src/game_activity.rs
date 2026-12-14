@@ -453,6 +453,7 @@ fn display_activity(activity: &Activity) -> model::RichActivity {
 			.timestamps
 			.as_ref()
 			.and_then(|timestamps| timestamps.start),
+		sync_id: None,
 	}
 }
 
@@ -468,6 +469,7 @@ pub fn demo_activity() -> model::RichActivity {
 		small_image: None,
 		ends_at: None,
 		started_at: None,
+		sync_id: None,
 	}
 }
 

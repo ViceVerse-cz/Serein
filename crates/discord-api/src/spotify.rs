@@ -1,10 +1,16 @@
-//! Linked-account Spotify polling. No playback control, credential extraction or persisted token.
+//! Linked-account Spotify polling and opt-in playback control. The bearer stays in
+//! zeroizing session memory, is redacted from Debug, and goes only to api.spotify.com;
+//! it is never persisted or sent to Discord.
 //! Discord's token route is unofficial (discord.py-self HTTPClient.get_connection_token).
-//! /v1/me/player requires user-read-playback-state; linked-token scope support is live-unverified.
+//! Reading playback needs user-read-playback-state and controlling it
+//! user-modify-playback-state; linked-token scope support is live-unverified.
 use crate::{DiscordApi, Failure};
-use discord_protocol::spotify::{Activity, MAX_PLAYBACK_BYTES, decode_playback};
+use discord_protocol::spotify::{
+	Activity, ControllerState, FriendTrack, MAX_PLAYBACK_BYTES, decode_controller, decode_playback,
+};
 use model::Id;
 use serde::Deserialize;
+use std::fmt;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use wreq::{
 	Client, Method, StatusCode,
@@ -21,6 +27,16 @@ pub struct Playback {
 	token: Option<Zeroizing<String>>,
 	token_until: Instant,
 	retry_at: Option<Instant>,
+}
+
+impl fmt::Debug for Playback {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		f.debug_struct("Playback")
+			.field("account_linked", &self.account.is_some())
+			.field("token_present", &self.token.is_some())
+			.field("cooldown", &self.retry_at.is_some())
+			.finish_non_exhaustive()
+	}
 }
 
 impl Playback {
@@ -47,9 +63,20 @@ impl Playback {
 		})
 	}
 
-	/// Caller polls every 15 seconds and clears published activity on any error.
-	/// The connection preference is re-read each time so disabling sharing stops publication.
-	pub async fn poll(&mut self, api: &DiscordApi, user: Id) -> Result<Option<Activity>, Failure> {
+	/// Latest shared activity plus the account's own controller state, paused included.
+	pub async fn poll_state(
+		&mut self,
+		api: &DiscordApi,
+		user: Id,
+	) -> Result<(Option<Activity>, Option<ControllerState>), Failure> {
+		self.poll_inner(api, user).await
+	}
+
+	async fn poll_inner(
+		&mut self,
+		api: &DiscordApi,
+		user: Id,
+	) -> Result<(Option<Activity>, Option<ControllerState>), Failure> {
 		if api.stopped() || user.0 == 0 {
 			self.token = None;
 			return Err(Failure::Expired);
@@ -67,16 +94,9 @@ impl Playback {
 		let Some(connection) = connection else {
 			self.token = None;
 			self.account = None;
-			return Ok(None);
+			return Ok((None, None));
 		};
-		if self
-			.account
-			.as_ref()
-			.is_none_or(|(owner, id)| *owner != user || id != &connection)
-		{
-			self.token = None;
-			self.account = Some((user, connection));
-		}
+		self.adopt_account(user, &connection);
 		if self.retry_at.is_none_or(|at| Instant::now() < at) {
 			return Err(Failure::RateLimited);
 		}
@@ -84,29 +104,8 @@ impl Playback {
 			self.token = None;
 		}
 		if self.token.is_none() {
-			let connection = &self.account.as_ref().ok_or(Failure::Protocol)?.1;
-			let bytes = Zeroizing::new(
-				api.request_limited(
-					Method::GET,
-					&format!("/users/@me/connections/spotify/{connection}/access-token"),
-					None,
-					MAX_TOKEN_BYTES,
-				)
-				.await?,
-			);
-			#[derive(Deserialize)]
-			struct Token<'a> {
-				access_token: &'a str,
-			}
-			let token: Token<'_> = serde_json::from_slice(&bytes).map_err(|_| Failure::Protocol)?;
-			if token.access_token.is_empty()
-				|| token.access_token.len() > 8192
-				|| !token.access_token.bytes().all(|b| b.is_ascii_graphic())
-			{
-				return Err(Failure::Protocol);
-			}
-			self.token = Some(Zeroizing::new(token.access_token.to_owned()));
-			self.token_until = Instant::now() + Duration::from_secs(50 * 60);
+			let connection = self.account.as_ref().ok_or(Failure::Protocol)?.1.clone();
+			self.fetch_token(api, &connection).await?;
 		}
 		let bearer = Zeroizing::new(format!(
 			"Bearer {}",
@@ -122,7 +121,7 @@ impl Playback {
 			.await
 			.map_err(|_| Failure::Network)?;
 		match response.status() {
-			StatusCode::NO_CONTENT => return Ok(None),
+			StatusCode::NO_CONTENT => return Ok((None, None)),
 			StatusCode::UNAUTHORIZED => {
 				self.token = None;
 				return Err(Failure::ProtocolAt(
@@ -138,14 +137,13 @@ impl Playback {
 			}
 			StatusCode::TOO_MANY_REQUESTS => {
 				// Invalid or unrepresentable Retry-After halts this poller instead of retrying early.
-				self.retry_at = response
-					.headers()
-					.get("retry-after")
-					.and_then(|v| v.to_str().ok())
-					.and_then(|v| v.parse::<u64>().ok())
-					.and_then(|seconds| {
-						Instant::now().checked_add(Duration::from_secs(seconds.max(15)))
-					});
+				self.retry_at = retry_after(
+					response
+						.headers()
+						.get("retry-after")
+						.and_then(|v| v.to_str().ok()),
+				)
+				.and_then(|delay| Instant::now().checked_add(delay.max(Duration::from_secs(15))));
 				return Err(Failure::RateLimited);
 			}
 			StatusCode::OK => {}
@@ -173,45 +171,462 @@ impl Playback {
 			.duration_since(UNIX_EPOCH)
 			.map_err(|_| Failure::Protocol)?
 			.as_millis();
-		decode_playback(
+		let activity = decode_playback(
 			&bytes,
 			user,
 			u64::try_from(now_ms).map_err(|_| Failure::Protocol)?,
 		)
-		.map_err(|_| Failure::ProtocolAt("Spotify playback response is unsupported"))
+		.map_err(|_| Failure::ProtocolAt("Spotify playback response is unsupported"))?;
+		let controller = decode_controller(&bytes)
+			.map_err(|_| Failure::ProtocolAt("Spotify playback response is unsupported"))?;
+		Ok((activity, controller))
+	}
+
+	fn adopt_account(&mut self, user: Id, connection: &str) {
+		if self
+			.account
+			.as_ref()
+			.is_none_or(|(owner, id)| *owner != user || id != connection)
+		{
+			self.token = None;
+			self.account = Some((user, connection.to_owned()));
+		}
+	}
+
+	async fn fetch_token(&mut self, api: &DiscordApi, connection: &str) -> Result<(), Failure> {
+		let bytes = Zeroizing::new(
+			api.request_limited(
+				Method::GET,
+				&format!("/users/@me/connections/spotify/{connection}/access-token"),
+				None,
+				MAX_TOKEN_BYTES,
+			)
+			.await?,
+		);
+		#[derive(Deserialize)]
+		struct Token<'a> {
+			access_token: &'a str,
+		}
+		let token: Token<'_> = serde_json::from_slice(&bytes).map_err(|_| Failure::Protocol)?;
+		if token.access_token.is_empty()
+			|| token.access_token.len() > 8192
+			|| !token.access_token.bytes().all(|b| b.is_ascii_graphic())
+		{
+			return Err(Failure::Protocol);
+		}
+		self.token = Some(Zeroizing::new(token.access_token.to_owned()));
+		self.token_until = Instant::now() + Duration::from_secs(50 * 60);
+		Ok(())
+	}
+
+	/// The linked account playback control acts on, sharing preference aside: control
+	/// serves the signed-in account's own device, not its published presence.
+	async fn linked_connection(
+		&mut self,
+		api: &DiscordApi,
+		user: Id,
+	) -> Result<Option<String>, Failure> {
+		let bytes = Zeroizing::new(
+			api.request_limited(
+				Method::GET,
+				"/users/@me/connections",
+				None,
+				MAX_CONNECTION_BYTES,
+			)
+			.await?,
+		);
+		let connection = linked_spotify(&bytes)?;
+		if let Some(connection) = &connection {
+			self.adopt_account(user, connection);
+		}
+		Ok(connection)
+	}
+
+	/// Start `track_id` on the account's active device at `position_ms`.
+	pub async fn play_track(
+		&mut self,
+		api: &DiscordApi,
+		user: Id,
+		track_id: &str,
+		position_ms: u64,
+	) -> Result<(), ControlError> {
+		let uri = track_uri(track_id).ok_or(ControlError::Protocol)?;
+		let body = serde_json::json!({ "uris": [uri], "position_ms": position_ms });
+		self.control(api, user, Method::PUT, "play", Some(body))
+			.await
+	}
+
+	pub async fn pause(&mut self, api: &DiscordApi, user: Id) -> Result<(), ControlError> {
+		self.control(api, user, Method::PUT, "pause", None).await
+	}
+
+	pub async fn next(&mut self, api: &DiscordApi, user: Id) -> Result<(), ControlError> {
+		self.control(api, user, Method::POST, "next", None).await
+	}
+
+	pub async fn previous(&mut self, api: &DiscordApi, user: Id) -> Result<(), ControlError> {
+		self.control(api, user, Method::POST, "previous", None)
+			.await
+	}
+
+	/// Resume the account's current playback on its active device.
+	pub async fn resume(&mut self, api: &DiscordApi, user: Id) -> Result<(), ControlError> {
+		self.control(api, user, Method::PUT, "play", Some(serde_json::json!({})))
+			.await
+	}
+
+	async fn control(
+		&mut self,
+		api: &DiscordApi,
+		user: Id,
+		method: Method,
+		action: &str,
+		body: Option<serde_json::Value>,
+	) -> Result<(), ControlError> {
+		if api.stopped() || user.0 == 0 {
+			self.token = None;
+			return Err(ControlError::Expired);
+		}
+		if self.retry_at.is_none_or(|at| Instant::now() < at) {
+			return Err(ControlError::RateLimited);
+		}
+		let Some(connection) = self
+			.linked_connection(api, user)
+			.await
+			.map_err(control_error)?
+		else {
+			return Err(ControlError::Unavailable);
+		};
+		if Instant::now() >= self.token_until {
+			self.token = None;
+		}
+		if self.token.is_none() {
+			self.fetch_token(api, &connection)
+				.await
+				.map_err(control_error)?;
+		}
+		let bearer = Zeroizing::new(format!(
+			"Bearer {}",
+			self.token.as_ref().ok_or(ControlError::Protocol)?.as_str()
+		));
+		let mut authorization =
+			HeaderValue::from_str(&bearer).map_err(|_| ControlError::Protocol)?;
+		authorization.set_sensitive(true);
+		let url = format!("https://api.spotify.com/v1/me/player/{action}");
+		let mut request = self
+			.client
+			.request(method, &url)
+			.header(AUTHORIZATION, authorization);
+		if let Some(body) = body {
+			request = request
+				.header(wreq::header::CONTENT_TYPE, "application/json")
+				.body(serde_json::to_vec(&body).map_err(|_| ControlError::Protocol)?);
+		}
+		let response = request.send().await.map_err(|_| ControlError::Network)?;
+		match response.status() {
+			status if status.is_success() => Ok(()),
+			StatusCode::UNAUTHORIZED => {
+				self.token = None;
+				Err(ControlError::Expired)
+			}
+			StatusCode::FORBIDDEN => Err(ControlError::PremiumRequired),
+			StatusCode::TOO_MANY_REQUESTS => {
+				// A bare 429 (missing or unparsable Retry-After) still spaces retries by
+				// a default cooldown instead of leaving no deadline at all.
+				let delay = retry_after(
+					response
+						.headers()
+						.get("retry-after")
+						.and_then(|v| v.to_str().ok()),
+				)
+				.map(|delay| delay.max(Duration::from_secs(15)))
+				.unwrap_or(Duration::from_secs(60));
+				self.retry_at = Some(Instant::now() + delay);
+				Err(ControlError::RateLimited)
+			}
+			StatusCode::NOT_FOUND => {
+				let reason = error_reason(response).await;
+				Err(if reason.as_deref() == Some("NO_ACTIVE_DEVICE") {
+					ControlError::NoActiveDevice
+				} else {
+					ControlError::Protocol
+				})
+			}
+			_ => Err(ControlError::Protocol),
+		}
 	}
 }
 
-fn sharing_connection(bytes: &[u8]) -> Result<Option<String>, Failure> {
-	#[derive(Deserialize)]
-	struct Connection {
-		id: String,
-		#[serde(rename = "type")]
-		kind: String,
-		show_activity: Option<bool>,
-		revoked: Option<bool>,
+/// Why a playback control request did not run, stated without any credential or
+/// response-body text. The desktop task turns each kind into one fixed toast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ControlError {
+	/// Spotify answered 403: Premium, or the linked token lacks playback scope.
+	PremiumRequired,
+	/// Spotify answered 404 naming no active device.
+	NoActiveDevice,
+	/// Spotify answered 401; the cached bearer was dropped.
+	Expired,
+	/// A Retry-After deadline (ours or Spotify's) has not passed yet.
+	RateLimited,
+	/// No linked Spotify account, or Discord refused the token route.
+	Unavailable,
+	/// Transport failure with no response.
+	Network,
+	/// Unexpected status, track identity or response shape.
+	Protocol,
+}
+
+impl ControlError {
+	/// Worth one delayed retry: the bearer refetches after a 401, and a cooldown or a
+	/// dropped connection may clear. Premium, device and linking faults do not.
+	pub fn retryable(self) -> bool {
+		matches!(self, Self::RateLimited | Self::Network | Self::Expired)
 	}
+}
+
+/// Retries scheduled after the first failed follow play before the follow gives up.
+const MAX_FOLLOW_RETRIES: u32 = 2;
+
+/// Delay before retrying a failed follow play, with linear backoff (5 s, 10 s, or
+/// 15 s, 30 s when rate limited). `attempts` counts retries already scheduled for
+/// this follow; `None` means the error is not retryable or the cap is exhausted.
+pub fn follow_retry_delay(error: ControlError, attempts: u32) -> Option<Duration> {
+	if !error.retryable() || attempts >= MAX_FOLLOW_RETRIES {
+		return None;
+	}
+	let base = if error == ControlError::RateLimited {
+		15
+	} else {
+		5
+	};
+	Some(Duration::from_secs(base * u64::from(attempts + 1)))
+}
+
+/// Whether stopping a follow should pause the device: only while it still plays
+/// the followed track, never content the user switched to themselves.
+pub fn should_pause_owned(device_sync_id: Option<&str>, followed_sync_id: &str) -> bool {
+	device_sync_id == Some(followed_sync_id)
+}
+
+fn control_error(failure: Failure) -> ControlError {
+	match failure {
+		Failure::RateLimited => ControlError::RateLimited,
+		Failure::Expired => ControlError::Expired,
+		Failure::Network => ControlError::Network,
+		_ => ControlError::Unavailable,
+	}
+}
+
+/// Spotify's Retry-After, capped so one header cannot park the poller for a day.
+/// Invalid or missing values yield `None`: the poller halts instead of guessing
+/// early, while playback control falls back to a default cooldown.
+fn retry_after(value: Option<&str>) -> Option<Duration> {
+	value
+		.and_then(|value| value.parse::<u64>().ok())
+		.map(|seconds| Duration::from_secs(seconds.min(3600)))
+}
+
+fn track_uri(track_id: &str) -> Option<String> {
+	(track_id.len() == 22 && track_id.bytes().all(|b| b.is_ascii_alphanumeric()))
+		.then(|| format!("spotify:track:{track_id}"))
+}
+
+/// The machine-readable reason in a bounded Spotify error body, when it parses.
+async fn error_reason(response: wreq::Response) -> Option<String> {
+	#[derive(Deserialize)]
+	struct ErrorBody {
+		error: Reason,
+	}
+	#[derive(Deserialize)]
+	struct Reason {
+		reason: Option<String>,
+	}
+	let mut bytes = Vec::new();
+	let mut body = std::pin::pin!(response.bytes_stream());
+	while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+		.await
+		.transpose()
+		.ok()?
+	{
+		if bytes.len() + chunk.len() > 8 * 1024 {
+			return None;
+		}
+		bytes.extend_from_slice(&chunk);
+	}
+	serde_json::from_slice::<ErrorBody>(&bytes)
+		.ok()?
+		.error
+		.reason
+}
+
+/// What a following state decided after a friend's activity changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ListenAction {
+	Play { sync_id: String, position_ms: u64 },
+	Pause,
+}
+
+/// Pure Listen Along following: start at the friend's offset, restart only when the
+/// announced track or its start changes, and pause when the friend stops. Presence
+/// refreshes that repeat the same announcement are not restarts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ListenAlong {
+	#[default]
+	Idle,
+	Listening {
+		user: Id,
+		sync_id: String,
+		started_at: Option<u64>,
+	},
+}
+
+impl ListenAlong {
+	pub fn user(&self) -> Option<Id> {
+		match self {
+			Self::Idle => None,
+			Self::Listening { user, .. } => Some(*user),
+		}
+	}
+
+	/// The followed track's identity while listening, for deciding whether a stop
+	/// should pause the device.
+	pub fn sync_id(&self) -> Option<&str> {
+		match self {
+			Self::Idle => None,
+			Self::Listening { sync_id, .. } => Some(sync_id),
+		}
+	}
+
+	/// Begin following `track`; an already-ended announcement starts nothing.
+	pub fn start(&mut self, user: Id, track: &FriendTrack, now_ms: u64) -> Option<ListenAction> {
+		let position_ms = track.position_ms(now_ms)?;
+		*self = Self::Listening {
+			user,
+			sync_id: track.sync_id.clone(),
+			started_at: track.started_at,
+		};
+		Some(ListenAction::Play {
+			sync_id: track.sync_id.clone(),
+			position_ms,
+		})
+	}
+
+	/// Follow the listened friend's latest announcement (`None`: stopped sharing).
+	pub fn on_track(&mut self, track: Option<&FriendTrack>, now_ms: u64) -> Option<ListenAction> {
+		let Self::Listening {
+			sync_id,
+			started_at,
+			..
+		} = self
+		else {
+			return None;
+		};
+		let Some(track) = track.filter(|track| track.position_ms(now_ms).is_some()) else {
+			*self = Self::Idle;
+			return Some(ListenAction::Pause);
+		};
+		if track.sync_id == *sync_id && track.started_at == *started_at {
+			return None;
+		}
+		*sync_id = track.sync_id.clone();
+		*started_at = track.started_at;
+		Some(ListenAction::Play {
+			sync_id: track.sync_id.clone(),
+			position_ms: track.position_ms(now_ms).unwrap_or_default(),
+		})
+	}
+
+	/// Stop following and pause the playback this state started.
+	pub fn stop(&mut self) -> Option<ListenAction> {
+		if matches!(self, Self::Idle) {
+			None
+		} else {
+			*self = Self::Idle;
+			Some(ListenAction::Pause)
+		}
+	}
+
+	pub fn force_idle(&mut self) {
+		*self = Self::Idle;
+	}
+
+	/// The play this state would issue for `track` now, for a delayed retry after a
+	/// transient control failure.
+	pub fn play_for(&self, track: &FriendTrack, now_ms: u64) -> Option<ListenAction> {
+		let Self::Listening { sync_id, .. } = self else {
+			return None;
+		};
+		if track.sync_id != *sync_id {
+			return None;
+		}
+		track
+			.position_ms(now_ms)
+			.map(|position_ms| ListenAction::Play {
+				sync_id: track.sync_id.clone(),
+				position_ms,
+			})
+	}
+}
+
+#[derive(Deserialize)]
+struct Connection {
+	id: String,
+	#[serde(rename = "type")]
+	kind: String,
+	show_activity: Option<bool>,
+	revoked: Option<bool>,
+}
+
+fn parse_connections(bytes: &[u8]) -> Result<Vec<Connection>, Failure> {
 	let connections: Vec<Connection> =
 		serde_json::from_slice(bytes).map_err(|_| Failure::Protocol)?;
 	if connections.len() > 64 {
 		return Err(Failure::Capacity);
 	}
+	Ok(connections)
+}
+
+fn valid_connection_id(id: &str) -> bool {
+	!id.is_empty()
+		&& id.len() <= 128
+		&& id
+			.bytes()
+			.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+fn sharing_connection(bytes: &[u8]) -> Result<Option<String>, Failure> {
+	let connections = parse_connections(bytes)?;
 	let Some(connection) = connections
 		.into_iter()
 		.find(|c| c.kind == "spotify" && c.show_activity == Some(true) && c.revoked != Some(true))
 	else {
 		return Ok(None);
 	};
-	if connection.id.is_empty()
-		|| connection.id.len() > 128
-		|| !connection
-			.id
-			.bytes()
-			.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-	{
+	if !valid_connection_id(&connection.id) {
 		return Err(Failure::Protocol);
 	}
 	Ok(Some(connection.id))
+}
+
+/// The connection control uses: the sharing one when it is shared, otherwise the
+/// first unrevoked Spotify link, because control is about the signed-in account's
+/// own device rather than its published presence.
+fn linked_spotify(bytes: &[u8]) -> Result<Option<String>, Failure> {
+	let connections = parse_connections(bytes)?;
+	let sharing = connections
+		.iter()
+		.find(|c| c.kind == "spotify" && c.show_activity == Some(true) && c.revoked != Some(true));
+	let connection = sharing.or_else(|| {
+		connections
+			.iter()
+			.find(|c| c.kind == "spotify" && c.revoked != Some(true))
+	});
+	match connection {
+		None => Ok(None),
+		Some(connection) if valid_connection_id(&connection.id) => Ok(Some(connection.id.clone())),
+		Some(_) => Err(Failure::Protocol),
+	}
 }
 
 /// Offline assertions for the desktop debug command; never performs an HTTP request.
@@ -242,5 +657,160 @@ pub fn debug_check() {
 		let bytes =
 			serde_json::json!([{"id":id,"type":"spotify","show_activity":true}]).to_string();
 		assert!(sharing_connection(bytes.as_bytes()).is_err());
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn friend(sync_id: &str, started_at: Option<u64>, ends_at: Option<u64>) -> FriendTrack {
+		FriendTrack {
+			sync_id: sync_id.to_owned(),
+			started_at,
+			ends_at,
+		}
+	}
+
+	#[test]
+	fn retry_after_parses_caps_and_rejects_garbage() {
+		assert_eq!(retry_after(Some("30")), Some(Duration::from_secs(30)));
+		assert_eq!(retry_after(Some("0")), Some(Duration::ZERO));
+		assert_eq!(retry_after(Some("999999")), Some(Duration::from_secs(3600)));
+		assert_eq!(retry_after(Some("soon")), None);
+		assert_eq!(retry_after(Some("-5")), None);
+		assert_eq!(retry_after(None), None);
+	}
+
+	#[test]
+	fn follow_retry_backs_off_then_gives_up() {
+		assert_eq!(
+			follow_retry_delay(ControlError::Network, 0),
+			Some(Duration::from_secs(5))
+		);
+		assert_eq!(
+			follow_retry_delay(ControlError::Network, 1),
+			Some(Duration::from_secs(10))
+		);
+		assert_eq!(follow_retry_delay(ControlError::Network, 2), None);
+		assert_eq!(
+			follow_retry_delay(ControlError::RateLimited, 0),
+			Some(Duration::from_secs(15))
+		);
+		assert_eq!(
+			follow_retry_delay(ControlError::RateLimited, 1),
+			Some(Duration::from_secs(30))
+		);
+		assert_eq!(follow_retry_delay(ControlError::RateLimited, 2), None);
+		assert_eq!(
+			follow_retry_delay(ControlError::Expired, 0),
+			Some(Duration::from_secs(5))
+		);
+		assert_eq!(follow_retry_delay(ControlError::PremiumRequired, 0), None);
+		assert_eq!(follow_retry_delay(ControlError::NoActiveDevice, 0), None);
+	}
+
+	#[test]
+	fn follow_pause_only_when_the_device_still_plays_the_followed_track() {
+		let followed = "AAAAAAAAAAAAAAAAAAAAAA";
+		assert!(should_pause_owned(Some(followed), followed));
+		assert!(!should_pause_owned(
+			Some("BBBBBBBBBBBBBBBBBBBBBB"),
+			followed
+		));
+		assert!(!should_pause_owned(None, followed));
+	}
+
+	#[test]
+	fn track_uri_only_accepts_track_id_shape() {
+		assert_eq!(
+			track_uri("0uabcDEF1234567890ABCD").as_deref(),
+			Some("spotify:track:0uabcDEF1234567890ABCD")
+		);
+		for bad in ["", "short", "0uabcDEF1234567890AB-", "../other"] {
+			assert_eq!(track_uri(bad), None, "{bad}");
+		}
+	}
+
+	#[test]
+	fn linked_spotify_falls_back_when_sharing_is_off() {
+		assert_eq!(
+			linked_spotify(br#"[{"id":"a","type":"spotify","show_activity":false}]"#).unwrap(),
+			Some("a".into())
+		);
+		assert_eq!(
+			linked_spotify(
+				br#"[{"id":"hidden","type":"spotify","show_activity":false},{"id":"shown","type":"spotify","show_activity":true}]"#
+			)
+			.unwrap(),
+			Some("shown".into())
+		);
+		assert_eq!(
+			linked_spotify(br#"[{"id":"a","type":"spotify","revoked":true}]"#).unwrap(),
+			None
+		);
+		assert!(linked_spotify(br#"[{"id":"a/b","type":"spotify"}]"#).is_err());
+	}
+
+	#[test]
+	fn playback_debug_never_shows_the_bearer_or_connection() {
+		let mut playback = Playback::new().unwrap();
+		playback.token = Some(Zeroizing::new("synthetic-secret-token".into()));
+		playback.account = Some((Id(7), "connection-7".into()));
+		let debug = format!("{playback:?}");
+		assert!(!debug.contains("synthetic-secret-token"), "{debug}");
+		assert!(!debug.contains("connection-7"), "{debug}");
+	}
+
+	#[test]
+	fn listen_along_starts_follows_changes_and_stops() {
+		let first = friend("AAAAAAAAAAAAAAAAAAAAAA", Some(10_000), Some(190_000));
+		let second = friend("BBBBBBBBBBBBBBBBBBBBBB", Some(41_000), Some(220_000));
+		let mut listen = ListenAlong::Idle;
+		assert_eq!(listen.on_track(Some(&first), 40_000), None);
+		assert_eq!(
+			listen.start(Id(9), &first, 40_000),
+			Some(ListenAction::Play {
+				sync_id: first.sync_id.clone(),
+				position_ms: 30_000,
+			})
+		);
+		assert_eq!(listen.user(), Some(Id(9)));
+		// A presence refresh repeating the announcement is not a restart.
+		assert_eq!(listen.on_track(Some(&first), 41_000), None);
+		assert_eq!(
+			listen.play_for(&first, 50_000),
+			Some(ListenAction::Play {
+				sync_id: first.sync_id.clone(),
+				position_ms: 40_000,
+			})
+		);
+		assert_eq!(
+			listen.on_track(Some(&second), 71_000),
+			Some(ListenAction::Play {
+				sync_id: second.sync_id.clone(),
+				position_ms: 30_000,
+			})
+		);
+		assert_eq!(listen.on_track(None, 72_000), Some(ListenAction::Pause));
+		assert_eq!(listen, ListenAlong::Idle);
+		assert_eq!(listen.stop(), None);
+		listen.start(Id(9), &second, 80_000);
+		assert_eq!(listen.stop(), Some(ListenAction::Pause));
+		assert_eq!(listen, ListenAlong::Idle);
+	}
+
+	#[test]
+	fn listen_along_never_starts_or_follows_an_ended_announcement() {
+		let ended = friend("AAAAAAAAAAAAAAAAAAAAAA", Some(200_000), Some(300_000));
+		let mut listen = ListenAlong::Idle;
+		assert_eq!(listen.start(Id(9), &ended, 300_000), None);
+		assert_eq!(listen, ListenAlong::Idle);
+		listen.start(Id(9), &ended, 250_000);
+		assert_eq!(
+			listen.on_track(Some(&ended), 300_000),
+			Some(ListenAction::Pause)
+		);
+		assert_eq!(listen, ListenAlong::Idle);
 	}
 }
