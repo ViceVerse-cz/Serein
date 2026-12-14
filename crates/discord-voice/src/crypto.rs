@@ -388,7 +388,6 @@ pub(crate) struct Dave {
 	pub resets: u8,
 	epochs: u16,
 	identity: Arc<Identity>,
-	pending_commit: Option<Vec<u8>>,
 }
 impl Dave {
 	#[cfg(test)]
@@ -416,7 +415,6 @@ impl Dave {
 			resets: 0,
 			epochs: 0,
 			identity,
-			pending_commit: None,
 		})
 	}
 	pub fn contains(&self, user: u64) -> bool {
@@ -531,7 +529,6 @@ impl Dave {
 		self.waiting = false;
 		self.pending = None;
 		self.pending_protocol = None;
-		self.pending_commit = None;
 		self.session
 			.reinit(
 				NonZeroU16::new(1).unwrap(),
@@ -569,29 +566,6 @@ impl Dave {
 			1 => ProposalsOperationType::REVOKE,
 			_ => return Err("Unsupported DAVE proposal operation"),
 		};
-		if operation == ProposalsOperationType::APPEND {
-			let wire: VLBytes = VLBytes::tls_deserialize_exact_bytes(data)
-				.map_err(|_| "Invalid DAVE proposal vector")?;
-			let mut remaining = wire.as_slice();
-			let mut count = 0;
-			while !remaining.is_empty() {
-				count += 1;
-				if count > MAX_PARTICIPANTS * 2 {
-					return Err("Too many DAVE proposals");
-				}
-				let (message, rest) = MlsMessageIn::tls_deserialize_bytes(remaining)
-					.map_err(|_| "Invalid MLS proposal message")?;
-				remaining = rest;
-				let MlsMessageBodyIn::PublicMessage(public) = message.extract() else {
-					return Err("DAVE requires external public proposals");
-				};
-				if *public.sender() != Sender::External(SenderExtensionIndex::new(0))
-					|| public.content_type() != ContentType::Proposal
-				{
-					return Err("DAVE proposal was not sent by the external sender");
-				}
-			}
-		}
 		let result = self
 			.session
 			.process_proposals(operation, data, Some(&self.participants))
@@ -607,7 +581,6 @@ impl Dave {
 		}
 		match result {
 			Some(result) => {
-				self.pending_commit = Some(result.commit.clone());
 				let mut frame = vec![28];
 				frame.extend(result.commit);
 				if let Some(welcome) = result.welcome {
@@ -618,50 +591,55 @@ impl Dave {
 				}
 				Ok(Some(frame))
 			}
-			None => {
-				self.pending_commit = None;
-				Ok(None)
-			}
+			None => Ok(None),
 		}
 	}
-	pub fn group_changed(&mut self, opcode: u8, payload: &[u8]) -> Result<u16, &'static str> {
+	pub fn group_changed(
+		&mut self,
+		opcode: u8,
+		payload: &[u8],
+	) -> Result<Option<u16>, &'static str> {
 		if payload.len() < 3 || payload.len() > MAX_SIGNAL {
 			return Err("Truncated DAVE group transition");
 		}
 		// Davey keeps the previous epoch's decryption keys for ten seconds, so an
 		// established call keeps its media flowing through a member change.
 		let was_ready = self.ready;
+		let was_waiting = self.waiting;
 		self.ready = false;
 		self.waiting = false;
 		self.transition_budget()?;
 		let transition = u16::from_be_bytes([payload[0], payload[1]]);
 		if opcode == 29 {
-			if self
-				.session
-				.epoch()
-				.is_some_and(|epoch| epoch.as_u64() == 0)
-				&& self.pending_commit.as_deref() != Some(&payload[2..])
-			{
-				return Err("Initial DAVE commit differs from the locally proposed commit");
+			match self.session.process_commit(&payload[2..]) {
+				Ok(true) => {}
+				// No group or no queued proposals: the commit is ignored, so there is
+				// no transition to prepare or announce (and no op31 recovery).
+				Ok(false) => {
+					self.ready = was_ready;
+					self.waiting = was_waiting;
+					return Ok(None);
+				}
+				Err(_) => return Err("DAVE commit validation failed"),
 			}
-			self.session
-				.process_commit(&payload[2..])
-				.map_err(|_| "DAVE commit validation failed")?;
 		} else {
 			self.session
-				.process_welcome(&payload[2..])
+				.process_welcome(&payload[2..], Some(&self.participants))
 				.map_err(|_| "DAVE welcome validation failed")?;
 		}
 		self.validate_group()?;
-		self.pending_commit = None;
 		self.prune();
+		// Stage the new epoch's decryptors now; the encryptor switches at execute.
+		self.session
+			.prepare_transition(transition, self.session.protocol_version().get())
+			.map_err(|_| "DAVE transition prepare failed")?;
 		self.pending = Some(transition);
 		if transition == 0 {
 			self.execute(transition)?;
 		} else {
 			self.ready = was_ready;
 		}
-		Ok(transition)
+		Ok(Some(transition))
 	}
 	/// Departed members stay authenticated only while the MLS group still contains them.
 	fn prune(&mut self) {
@@ -706,9 +684,15 @@ impl Dave {
 		self.pending.is_some() || self.pending_protocol.is_some()
 	}
 	/// Unverified: Discord can prepare protocol version 1 before the MLS group exists.
-	/// Only version 1 is accepted, so a protocol transition never changes the media keys.
-	pub fn prepare_protocol(&mut self, id: u16) {
+	/// Preparing stages decryptors for the current group (if any) without switching
+	/// the encryptor. Only version 1 is accepted (the op21 handlers reject others),
+	/// so the v0 policy stays isolated there and this never downgrades media keys.
+	pub fn prepare_protocol(&mut self, id: u16) -> Result<(), &'static str> {
+		self.session
+			.prepare_transition(id, 1)
+			.map_err(|_| "DAVE transition prepare failed")?;
 		self.pending_protocol = Some(id);
+		Ok(())
 	}
 	pub fn execute(&mut self, id: u16) -> Result<(), &'static str> {
 		let is_protocol = self.pending_protocol == Some(id);
@@ -718,6 +702,13 @@ impl Dave {
 		}
 		if is_protocol {
 			self.pending_protocol = None;
+		}
+		if id != 0 {
+			// The staged model switches the encryptor at execute, not at prepare;
+			// transition 0 was already applied by prepare.
+			self.session
+				.execute_transition(id)
+				.map_err(|_| "DAVE transition execute failed")?;
 		}
 		if !self.session.is_ready() {
 			return if is_protocol {
@@ -789,9 +780,11 @@ mod tests {
 		assert!(alice.proposals(&[2]).is_err()); // Established context still validates the operation.
 		let (commit, welcome) = server.add(&mut bob, &alice.key_package().unwrap());
 		bob.group_changed(29, &[&[0, 0], commit.as_slice()].concat())
+			.unwrap()
 			.unwrap();
 		alice
 			.group_changed(30, &[&[0, 0], welcome.as_slice()].concat())
+			.unwrap()
 			.unwrap();
 		assert!(alice.ready);
 		assert_eq!(
@@ -1104,8 +1097,10 @@ mod tests {
 		let (commit, welcome) = server.add(&mut alice, &bob.key_package().unwrap());
 		alice
 			.group_changed(29, &[&[0, 0], commit.as_slice()].concat())
+			.unwrap()
 			.unwrap();
 		bob.group_changed(30, &[&[0, 0], welcome.as_slice()].concat())
+			.unwrap()
 			.unwrap();
 		assert!(alice.ready && bob.ready);
 		assert!(alice.is_group_member(2));
