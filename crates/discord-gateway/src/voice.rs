@@ -87,11 +87,13 @@ pub(super) struct Calls {
 	/// read as the participant ending their share. Bounded, oldest dropped first.
 	stopped_watches: Vec<String>,
 	/// The newest stopped key whose stop packet the socket owner has not confirmed
-	/// sending yet, and whether that stop added the record. The owner calls
-	/// `watch_stop_sent` after a successful send and `watch_stop_send_failed` to roll
-	/// the marker back when the send fails, since Discord cannot echo a stop it never
-	/// received; a stop that reused an earlier confirmed record rolls back nothing.
-	unconfirmed_stop: Option<(String, bool)>,
+	/// sending yet, whether that stop added the record, and the oldest record it
+	/// evicted to make room. The owner calls `watch_stop_sent` after a successful
+	/// send and `watch_stop_send_failed` to roll the marker back when the send
+	/// fails, since Discord cannot echo a stop it never received; a stop that
+	/// reused an earlier confirmed record rolls back nothing, and a rollback
+	/// restores the record its own addition evicted.
+	unconfirmed_stop: Option<(String, bool, Option<String>)>,
 	// Optional metadata, retained until READY_SUPPLEMENTAL or reset within the roster budget.
 	// Overflow leaves participants using the existing user-ID fallback.
 	pub(super) users: BTreeMap<Id, User>,
@@ -538,9 +540,15 @@ impl Calls {
 	/// or a later genuine delete would be mistaken for the echo and suppressed.
 	pub(super) fn watch_stop_send_failed(&mut self) {
 		// Only a stop that added its own record rolls anything back; an earlier
-		// confirmed stop for the same key keeps its suppression.
-		if let Some((key, true)) = self.unconfirmed_stop.take() {
+		// confirmed stop for the same key keeps its suppression. Rolling back also
+		// restores the oldest record this stop evicted to make room.
+		if let Some((key, true, evicted)) = self.unconfirmed_stop.take() {
 			self.stopped_watches.retain(|stopped| stopped != &key);
+			if let Some(evicted) = evicted
+				&& !self.stopped_watches.contains(&evicted)
+			{
+				self.stopped_watches.insert(0, evicted);
+			}
 		}
 	}
 	/// Sends the newest coalesced mute/deafen state, unless it already matches the wire.
@@ -679,13 +687,14 @@ impl Calls {
 				// The delete Discord echoes for this stop ends only our view; remember
 				// the key so it is not mistaken for the participant ending their share.
 				let added = !self.stopped_watches.contains(&key);
+				let mut evicted = None;
 				if added {
 					if self.stopped_watches.len() >= 8 {
-						self.stopped_watches.remove(0);
+						evicted = Some(self.stopped_watches.remove(0));
 					}
 					self.stopped_watches.push(key.clone());
 				}
-				self.unconfirmed_stop = Some((key.clone(), added));
+				self.unconfirmed_stop = Some((key.clone(), added, evicted));
 				Ok(Some(Frame::Text(
 					json!({"op":19,"d":{"stream_key":key}}).to_string().into(),
 				)))
@@ -3582,6 +3591,70 @@ mod tests {
 		assert!(matches!(
 			events.lock().unwrap().pop().unwrap(),
 			Event::Voice(voice::Event::ParticipantStream {
+				streaming: false,
+				..
+			})
+		));
+
+		// Rolling back a failed ninth stop also restores the oldest record it
+		// evicted: that stop's echo stays suppressed, the failed stop's does not.
+		events.lock().unwrap().clear();
+		for user in 10..18u64 {
+			calls
+				.stream_packet(
+					Command::WatchStream {
+						channel: Id(20),
+						request: 9,
+						stream_request: user,
+						streamer: Id(user),
+					},
+					Some(Id(1)),
+				)
+				.unwrap();
+			calls
+				.stream_packet(
+					Command::StopWatching {
+						channel: Id(20),
+						request: 9,
+						stream_request: user,
+					},
+					Some(Id(1)),
+				)
+				.unwrap();
+			calls.watch_stop_sent();
+		}
+		calls
+			.stream_packet(
+				Command::WatchStream {
+					channel: Id(20),
+					request: 9,
+					stream_request: 18,
+					streamer: Id(18),
+				},
+				Some(Id(1)),
+			)
+			.unwrap();
+		calls
+			.stream_packet(
+				Command::StopWatching {
+					channel: Id(20),
+					request: 9,
+					stream_request: 18,
+				},
+				Some(Id(1)),
+			)
+			.unwrap();
+		calls.watch_stop_send_failed();
+		delete(&mut calls, br#"{"stream_key":"call:20:10"}"#);
+		assert!(
+			events.lock().unwrap().is_empty(),
+			"the evicted record is restored by the rollback"
+		);
+		delete(&mut calls, br#"{"stream_key":"call:20:18"}"#);
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				user: Id(18),
 				streaming: false,
 				..
 			})
