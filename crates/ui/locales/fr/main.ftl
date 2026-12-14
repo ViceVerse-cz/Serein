@@ -1745,6 +1745,9 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = Données synthétique
 main-restoring-checking-your-saved-login = Vérification de votre connexion enregistrée
 # Context: restoring
 main-restoring-connecting-to-discord = Connexion à Discord
+# Context: startup_snapshot
+startup-snapshot-saved-view = Affichage de votre dernière vue enregistrée
+startup-snapshot-sending-paused = L'envoi est en pause jusqu'à la connexion à Discord ; votre brouillon est conservé
 # Context: restoring_screen
 main-restoring-screen-serein = Sereine
 # Context: restoring_screen

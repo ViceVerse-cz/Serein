@@ -1794,6 +1794,9 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = Dữ liệu tổng h�
 main-restoring-checking-your-saved-login = Kiểm tra thông tin đăng nhập đã lưu của bạn
 # Context: restoring
 main-restoring-connecting-to-discord = Kết nối với Discord
+# Context: startup_snapshot
+startup-snapshot-saved-view = Đang hiển thị chế độ xem đã lưu gần nhất của bạn
+startup-snapshot-sending-paused = Việc gửi bị tạm dừng cho đến khi Discord kết nối; bản nháp của bạn được giữ nguyên
 # Context: restoring_screen
 main-restoring-screen-serein = Serein
 # Context: restoring_screen

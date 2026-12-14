@@ -411,7 +411,21 @@ impl LocalStore {
 	pub fn open_default() -> Result<Self> {
 		let root = data_dir()?;
 		create_data_dir(&root)?;
-		Self::open(&root.join("client.sqlite3"))
+		let path = root.join("client.sqlite3");
+		let store = Self::open(&path)?;
+		// The database also holds the startup snapshot and history: keep its files
+		// owner-only on Unix even when the data directory pre-existed with wider modes.
+		#[cfg(unix)]
+		{
+			use std::os::unix::fs::PermissionsExt;
+			for suffix in ["", "-wal", "-shm"] {
+				let mut candidate = path.as_os_str().to_owned();
+				candidate.push(suffix);
+				let _ =
+					std::fs::set_permissions(&candidate, std::fs::Permissions::from_mode(0o600));
+			}
+		}
+		Ok(store)
 	}
 	pub fn open(path: &Path) -> Result<Self> {
 		Self::initialize(Connection::open(path)?)
@@ -1656,6 +1670,16 @@ impl LocalStore {
 			.optional()?;
 		Ok(data)
 	}
+	/// Drops the account's encoded startup snapshot, if one was saved. Used to discard a
+	/// copy that no longer decodes or validates, or that does not belong to the account
+	/// it was loaded for.
+	pub fn delete_startup(&mut self, account: Id) -> Result<()> {
+		self.0.execute(
+			"DELETE FROM startup_snapshots WHERE account=?1",
+			[account.to_string()],
+		)?;
+		Ok(())
+	}
 	pub fn clear_history(&mut self, account: Id) -> Result<()> {
 		let transaction = self.0.transaction()?;
 		// Navigation names are history too: drop the startup copy with the messages.
@@ -2210,6 +2234,15 @@ mod tests {
 		assert_eq!(store.load_startup(Id(3)).unwrap(), None);
 		store.save_startup(Id(1), b"one").unwrap();
 		store.save_startup(Id(2), b"two").unwrap();
+		// Explicit discard removes only that account's copy and tolerates a missing row.
+		store.delete_startup(Id(1)).unwrap();
+		assert_eq!(store.load_startup(Id(1)).unwrap(), None);
+		assert_eq!(
+			store.load_startup(Id(2)).unwrap().as_deref(),
+			Some(&b"two"[..])
+		);
+		store.delete_startup(Id(1)).unwrap();
+		store.save_startup(Id(1), b"one").unwrap();
 		store.clear_history(Id(1)).unwrap();
 		assert_eq!(store.load_startup(Id(1)).unwrap(), None);
 		store.forget_account(Id(2)).unwrap();

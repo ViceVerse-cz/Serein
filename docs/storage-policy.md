@@ -24,22 +24,31 @@ store (guilds, channels, read states, settings, users, relationships; binary str
 
 - Storage: one `startup_snapshots` row per account in the existing local database, encoded
   JSON of at most 16 MiB (enforced by the table, the writer and the reader). A copy whose
-  decoded size exceeds 32 MiB, or whose account differs from the saved login's, is ignored;
-  accounts above those bounds simply start with the loading screen.
+  decoded size exceeds 32 MiB, or whose account differs from the saved login's, is deleted
+  on load; accounts above those bounds simply start with the loading screen. The database file is
+  kept owner-only (mode 0600 on Unix) by the default store open, including its WAL sidecars.
 - Writes: 15 seconds after each live READY, every 10 minutes while connected, when switching
   away from the account, and synchronously at exit. A copy is written only from a session
   that a live READY confirmed, and only while history writes are allowed.
+- Discard: a stored copy that fails to decode, is in an older format, exceeds the decoded
+  bound, or belongs to another account is deleted when it is loaded, so a damaged copy is
+  not retried on every launch. Rows past the encoded bound are never read back.
 - Removal: logout deletes it with the account's other data; history cleanup (including the
-  cleanup that follows lost channel access) deletes it with the cached messages, and the next
-  save writes the current navigation.
+  cleanup that follows lost channel access) deletes it with the cached messages. After a
+  clear, this session does not recreate the copy (periodic or exit saves stay suppressed)
+  until the next live READY. Switching accounts keeps each account's own copy under
+  its own key so returning to it reopens at once; a copy is never applied to a different
+  account id, and a READY naming another account discards the shown copy.
 - While the copy is shown, the account is treated as reconnecting: read acknowledgements,
   drafts, GIF favorites and saved-login writes wait for READY, the server folders are read
-  again from Discord once connected, and the banner reads "Connecting to Discord". Saved
-  statuses and unread markers are shown until READY replaces them. At READY the saved
+  again from Discord once connected, and the banner reads "Connecting to Discord" over a
+  "Showing your last saved view" line. Sends refuse as well: the composer keeps the draft locally but cannot send, and the desktop
+  dispatch refuses every other write command until READY; reads may still paint from the
+  copy. Saved statuses and unread markers are shown until READY replaces them. At READY the saved
   relationships and gates stay on screen until READY's own events replace them, and each saved
   status stays until that person's live presence arrives; any not confirmed once
   READY_SUPPLEMENTAL is processed are dropped as offline, so the friends list does not flash. READY for a different
-  account discards the copy and its channel preferences. A copy in an older format is ignored.
+  account discards the copy and its channel preferences. A copy in an older format is deleted on load.
 
 
 REST now keeps the cookies Discord sets, as a browser profile does, so each launch is the same
@@ -938,6 +947,7 @@ The owner explicitly withdrew the no-storage policy on 2026-09-09. Local files, 
 | Discord token | OS credential store by default, service `cz.viceverse.serein`; packaged builds use account `discord-session` for the session restored on launch and `discord-session.<account id>` for each remembered account, while default source builds use the corresponding `discord-session.development` names; at most 2048 bytes each. A per-account entry is written once, when the roster records none, and rewritten only for a token the owner just supplied: on macOS every access to an existing entry is governed by that item's keychain ACL | Explicit logout / Forget saved login removes both entries for that build profile's account; forgetting or pruning a saved account removes its per-account entry; invalid-token expiry also requests deletion. The no-keyring plaintext fallback below shares these removal paths |
 | Remembered accounts (switcher) | `accounts` table in `client.sqlite3`: at most 8 rows of account ID, username, display name (64 bytes each), avatar hash, last-use timestamp and a flag recording whether the credential store holds that account's entry; no token | Logging out of, or forgetting, that account; the least recently used row is pruned past 8, taking its token and cached data with it |
 | History and drafts | `SEREIN_DATA_DIR/client.sqlite3` when an absolute override is set; otherwise `dirs::data_local_dir()/serein-development/client.sqlite3` for default source builds and `dirs::data_local_dir()/serein/client.sqlite3` for packaged builds | Clear cached history also clears service images and keeps drafts; logout clears the authenticated account’s history and drafts |
+| Startup snapshot | `startup_snapshots` table in `client.sqlite3`: one row per account, encoded JSON at most 16 MiB (decoded at most 32 MiB); navigation, read states, relationships, folders and last statuses only — no token, session ID or message bodies | Logout/forget and clear history delete it (a clear also suppresses recreation until the next READY); copies that fail to decode, validate, or belong to the loaded account are deleted on load; kept per account across switches |
 | Messages | 500 per window, at most 20 stored channel windows globally, 48 MiB estimated text/metadata; SQLite main database capped at 64 MiB. A window that reaches its channel's first message also stores that message ID, so the channel introduction can show with the cached window | Oldest touched channel evicted transactionally, with its first-message ID |
 | Avatar, server-icon, profile-banner and message-preview PNGs | Account subdirectory beneath the selected application-data root's `avatars`; media defaults to 1 GiB / 4096 files per account (owner presets 256 MiB–4 GiB), shared artwork (emoji, badges, server tags and icons, role icons, decorations, nameplates) to 128 MiB / 4096 files in `artwork/` (presets 64–512 MiB), 90 days since last use by default (presets 7–365), at most 2 MiB per preview (512 KiB for icons/avatars) | Clear cache, per-partition clear in Settings › Storage, or account logout; versioned avatar/icon/banner keys and hashed media-source keys separate changed images |
 | Selected profile metadata | One session-memory record, at most 64 KiB; profile response body at most 256 KiB | Closing/changing the profile, session reset or logout; no SQLite profile table |

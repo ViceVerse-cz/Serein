@@ -301,6 +301,22 @@ fn saved_startup_shows_disconnected_until_the_live_ready_replaces_it() {
 	let decode = || serde_json::from_slice::<StartupCache>(&encoded).unwrap();
 	// A copy is only ever shown for the account its saved login names.
 	assert!(decode().prepare(Id(77)).is_none());
+	// A copy in any other format is ignored, never migrated.
+	let mut tampered: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+	tampered["format"] = serde_json::json!(crate::startup_cache::FORMAT + 1);
+	let stale: StartupCache = serde_json::from_value(tampered).unwrap();
+	assert!(stale.prepare(user().id).is_none());
+	// A decoded copy over the byte bound, or with more presences than the item cap,
+	// is refused even though its account and format are right.
+	let mut oversized: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+	oversized["user"]["name"] = serde_json::json!("x".repeat(crate::startup_cache::MAX_BYTES + 1));
+	let oversized: StartupCache = serde_json::from_value(oversized).unwrap();
+	assert!(oversized.prepare(user().id).is_none());
+	let mut many: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+	let first = many["presences"][0].clone();
+	many["presences"] = serde_json::json!(vec![first; crate::presence::MAX_DIRECT_PRESENCES + 1]);
+	let many: StartupCache = serde_json::from_value(many).unwrap();
+	assert!(many.prepare(user().id).is_none());
 	let connecting = || {
 		let mut state = State {
 			auth: AuthState::Authenticating,
@@ -312,7 +328,26 @@ fn saved_startup_shows_disconnected_until_the_live_ready_replaces_it() {
 	let mut state = connecting();
 	assert_eq!(state.auth, AuthState::Authenticated);
 	assert!(state.cached_startup && !state.gateway_connected);
+	// While the copy is shown, sends refuse until READY confirms the session; the
+	// composer draft itself is kept for the retry after READY.
+	let mut stale = connecting();
+	stale.select(Id(100_000));
+	assert!(stale.can_compose(Id(100_000)));
+	assert!(!stale.can_send(Id(100_000)));
+	stale.drafts.insert(Id(100_000), "unconfirmed draft".into());
+	assert!(stale.prepare_send().is_none());
+	assert!(stale.prepare_text_send("explicit").is_none());
+	assert_eq!(stale.drafts[&Id(100_000)], "unconfirmed draft");
 	assert_eq!((state.guilds.len(), state.channels.len()), (200, 20_002));
+	// A same-account READY that lacks the copy's DM channels removes them as well.
+	let mut same = connecting();
+	apply(
+		&mut same,
+		Event::Startup(Box::new(large_startup().prepare().unwrap())),
+	);
+	assert_eq!(same.user.as_ref().map(|shown| shown.id), Some(user().id));
+	assert!(same.channel(Id(4000)).is_none() && same.channel(Id(4100)).is_none());
+	assert_eq!(same.guilds.len(), 200);
 	// Everything the rail, home and DM list show matches the session it was saved from.
 	assert_eq!(state.mention_count(Id(100_000)), 3);
 	assert_eq!(state.unread_directs(None), live.unread_directs(None));
@@ -377,6 +412,8 @@ fn saved_startup_shows_disconnected_until_the_live_ready_replaces_it() {
 	assert_eq!(state.auth, AuthState::Authenticated);
 	assert_eq!(state.user.as_ref().map(|user| user.id), Some(Id(77)));
 	assert!(!state.cached_startup);
+	// Entities only the copy knew (its DM channels) vanish with that replacement.
+	assert!(state.channel(Id(4000)).is_none() && state.channel(Id(4100)).is_none());
 }
 
 #[test]

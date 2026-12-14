@@ -5928,6 +5928,7 @@ version = "0.1.0"
 dependencies = [
  "client-core",
  "model",
+ "serde_json",
  "test-support",
 ]
 

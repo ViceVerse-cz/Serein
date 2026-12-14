@@ -26,4 +26,5 @@ Capability status for the native client. Protocol-level classification and evide
 | **Context Menus & Shortcuts** | Implemented | Right-click context menus for messages, media (save/copy), server channels, and members |
 | **Typing Indicators** | Implemented | Displays incoming typing with short expiry; Serein strictly avoids emitting outgoing typing signals |
 | **Persistence & Drafts** | Implemented | Bounded SQLite cache for history, drafts, settings, and diagnostics; OS credential store for auth tokens; sanitary logout |
+| **Startup Snapshot** | Implemented | A saved login opens the account's last known navigation (servers, channels, DMs, friends, read states) from a bounded local copy while the Gateway connects; it is marked connecting, writes wait for READY, and the live READY replaces it |
 | **Internationalization** | Partial | Bundled Inter font, CJK and Arabic font fallbacks included; full IME and bidirectional editing unverified |

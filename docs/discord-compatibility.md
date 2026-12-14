@@ -40,7 +40,9 @@ version as a top-level integer). The partial-guild path (`guild_versions`, `part
 sending an empty `guild_versions` and a fresh Identify on every launch.
 
 - Serein now shows the account's last known navigation from local storage while connecting
-  (see the storage policy). Nothing about it is sent; the live READY replaces it.
+  (see the storage policy). Nothing about it is sent; no write is dispatched from it either:
+  sends and other write commands refuse until the live READY confirms the session (reads may
+  still paint from the copy), and that READY replaces it.
 - A restored login reads its account ID from the token's first segment (unofficial layout)
   to pick that copy and the remembered status. With a remembered status, Identify is sent
   without first waiting for the settings read, as account switching already did; the desktop
