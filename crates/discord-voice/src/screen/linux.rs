@@ -337,6 +337,12 @@ pub(super) fn run(
 			if stop.load(Ordering::Acquire) || send.is_closed() {
 				return Ok(());
 			}
+			// A portal-confirmed monitor needs no niri window lookup, and keeps its audio
+			// on niri versions too old for cast queries. Windows and unreported types
+			// stay scoped by that lookup, failing closed until it answers.
+			let node = portal.as_ref().and_then(|portal| {
+				(portal.source_type != Some(1)).then_some(portal.node_id)
+			});
 			audio = audio_send
 				.map(|send| {
 					audio_linux::Worker::start(
@@ -344,7 +350,7 @@ pub(super) fn run(
 						stop.clone(),
 						ready.clone(),
 						audio_epoch,
-						portal.as_ref().map(|portal| portal.node_id),
+						node,
 					)
 				})
 				.transpose()?;

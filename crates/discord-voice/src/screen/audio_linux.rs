@@ -1,6 +1,6 @@
 //! Isolated application playback through PulseAudio (including PipeWire-Pulse).
 //! The ScreenCast portal remote grants video only; this uses the existing Pulse socket.
-#![allow(unsafe_code)] // Narrow, worker-owned PulseAudio C boundary; no callbacks outlive their owners.
+#![allow(unsafe_code)] // Narrow, worker-owned PulseAudio C boundary and bounded niri socket connect.
 use super::{AudioChunk, MAX_AUDIO_SAMPLES};
 use libpulse_sys as pulse;
 use std::{
@@ -53,7 +53,8 @@ impl Worker {
 				if worker_stop.load(Ordering::Acquire) || send.is_closed() {
 					return Ok(());
 				}
-				run(send, &worker_stop, &ready, &epoch, Scope::new(node))
+				let scope = Scope::new(node)?;
+				run(send, &worker_stop, &ready, &epoch, scope)
 			})
 			.map_err(|_| UNAVAILABLE)?;
 		Ok(Self {
@@ -217,6 +218,18 @@ struct Listed {
 	identity: Identity,
 }
 
+/// Whether a client name carries a CPAL process ID, as in
+/// cpal-pulseaudio-21701. The Pulse server keeps that name while reporting
+/// itself as the stream's process, for our own clients and everyone else's.
+fn proxied_cpal(name: Option<&str>) -> bool {
+	name.and_then(|name| name.strip_prefix("cpal-pulseaudio-"))
+		.is_some_and(|rest| {
+			rest.split(|c: char| !c.is_ascii_digit())
+				.next()
+				.is_some_and(|digits| !digits.is_empty() && digits.parse::<u32>().is_ok())
+		})
+}
+
 fn input(listed: Listed, client: Option<&Identity>, own: &OwnApplication) -> Option<Input> {
 	let identity = listed.identity.or(client);
 	if listed.index == pulse::PA_INVALID_INDEX
@@ -237,9 +250,11 @@ fn input(listed: Listed, client: Option<&Identity>, own: &OwnApplication) -> Opt
 		return None;
 	}
 	let binary = identity.binary?;
-	if MIXERS
-		.iter()
-		.any(|mixer| binary.eq_ignore_ascii_case(mixer))
+	// PipeWire's Pulse server reports its own binary for a proxied CPAL client, so the
+	// mixer names cannot judge those streams: our own CPAL client is already excluded
+	// by OwnApplication::allows, and another application's stays shareable.
+	if !proxied_cpal(identity.name.as_deref())
+		&& MIXERS.iter().any(|mixer| binary.eq_ignore_ascii_case(mixer))
 	{
 		return None;
 	}
@@ -266,6 +281,9 @@ struct Listing {
 	sinks_done: bool,
 	clients_done: bool,
 	failed: bool,
+	/// Client metadata is only a fallback for stream identity. Its failure must not
+	/// discard streams that already named their application.
+	clients_failed: bool,
 }
 impl Listing {
 	fn new(own: OwnApplication) -> Self {
@@ -281,6 +299,7 @@ impl Listing {
 			sinks_done: false,
 			clients_done: false,
 			failed: false,
+			clients_failed: false,
 		}
 	}
 	/// Admissible applications with their sink's monitor, at most `MAX_LISTED`. A stream
@@ -344,10 +363,20 @@ impl Enumeration {
 	}
 	fn take(&mut self) -> Result<Option<Vec<Input>>, &'static str> {
 		let listing = &mut self.listing;
-		if listing.failed || self.started.elapsed() > TIMEOUT {
+		if listing.failed {
 			return Err(UNAVAILABLE);
 		}
-		if !listing.inputs_done || !listing.sinks_done || !listing.clients_done {
+		if !listing.inputs_done || !listing.sinks_done {
+			return if self.started.elapsed() > TIMEOUT {
+				Err(UNAVAILABLE)
+			} else {
+				Ok(None)
+			};
+		}
+		// Clients only complete missing stream identity, and the next listing retries
+		// them. A failed or timed-out client list therefore cannot discard streams
+		// that already named their application and monitor.
+		if !listing.clients_done && self.started.elapsed() <= TIMEOUT {
 			return Ok(None);
 		}
 		Ok(Some(listing.inputs()))
@@ -406,13 +435,13 @@ extern "C" fn listed_client(
 	// SAFETY: registered with Enumeration's stable Box and cancelled before freeing it.
 	let result = unsafe { &mut *data.cast::<Listing>() };
 	if eol != 0 {
-		result.failed |= eol < 0;
+		result.clients_failed |= eol < 0;
 		result.clients_done = true;
 		return;
 	}
 	result.seen_clients = result.seen_clients.saturating_add(1);
 	if result.seen_clients > MAX_LISTED || info.is_null() {
-		result.failed = true;
+		result.clients_failed = true;
 		return;
 	}
 	// SAFETY: Pulse guarantees info is valid for the duration of this callback.
@@ -767,35 +796,69 @@ const WHOLE_SCREEN: u64 = 0;
 struct Scope {
 	/// `UNRESOLVED`, `WHOLE_SCREEN`, or the shared window's owning process ID.
 	answer: Arc<AtomicU64>,
+	/// Millis since `started` at the last successful niri answer; `u64::MAX` before the
+	/// first. Only the lookup thread writes it, so the mixer can expire an answer whose
+	/// lookup thread is stalled mid-query instead of trusting its age.
+	answered: Arc<AtomicU64>,
+	/// Set when niri answers its version but predates cast queries. Admitting nothing
+	/// would silently lose the share's audio, so the worker reports it unavailable.
+	unsupported: Arc<AtomicBool>,
 	lookup: Option<Arc<AtomicBool>>,
+	started: Arc<Instant>,
 }
 impl Scope {
-	fn new(node: Option<u32>) -> Self {
+	fn new(node: Option<u32>) -> Result<Self, &'static str> {
 		let niri = std::env::var_os("NIRI_SOCKET").is_some_and(|v| !v.is_empty());
 		let Some(node) = node.filter(|_| niri) else {
-			return Self::fixed(WHOLE_SCREEN);
+			return Ok(Self::fixed(WHOLE_SCREEN));
 		};
 		let answer = Arc::new(AtomicU64::new(UNRESOLVED));
+		let answered = Arc::new(AtomicU64::new(u64::MAX));
+		let unsupported = Arc::new(AtomicBool::new(false));
 		let stop = Arc::new(AtomicBool::new(false));
-		let (thread_answer, thread_stop) = (answer.clone(), stop.clone());
-		let lookup = std::thread::Builder::new()
+		let started = Arc::new(Instant::now());
+		let (thread_answer, thread_answered, thread_unsupported, thread_stop, thread_started) = (
+			answer.clone(),
+			answered.clone(),
+			unsupported.clone(),
+			stop.clone(),
+			started.clone(),
+		);
+		std::thread::Builder::new()
 			.name("screen-audio-window".into())
 			.spawn(move || {
 				let mut known = None;
-				let mut answered = Instant::now();
+				let mut last = Instant::now();
+				let mut supported = false;
 				while !thread_stop.load(Ordering::Acquire) {
+					if !supported {
+						match niri_request("\"Version\"")
+							.and_then(|version| version.as_str().and_then(niri_casts_supported))
+						{
+							Some(true) => supported = true,
+							Some(false) => {
+								thread_unsupported.store(true, Ordering::Release);
+								return;
+							}
+							None => {}
+						}
+					}
 					// A failed query keeps the last answer only briefly, and until the first
 					// answer nothing is admitted, so a busy compositor never widens a share.
 					match niri_request("\"Casts\"").and_then(|casts| cast_target(&casts, node)) {
 						Some(target) => {
 							let windows = || niri_request("\"Windows\"");
-							thread_answer.store(
-								scope_answer(target, &mut known, windows),
+							let value = scope_answer(target, &mut known, windows);
+							// Timestamp first: a reader that sees the new answer also sees when
+							// it was answered, and can expire it without this thread.
+							thread_answered.store(
+								u64::try_from(thread_started.elapsed().as_millis()).unwrap_or(u64::MAX),
 								Ordering::Release,
 							);
-							answered = Instant::now();
+							thread_answer.store(value, Ordering::Release);
+							last = Instant::now();
 						}
-						None if answered.elapsed() > WINDOW_STALE => {
+						None if last.elapsed() > WINDOW_STALE => {
 							thread_answer.store(UNRESOLVED, Ordering::Release);
 						}
 						None => {}
@@ -806,20 +869,51 @@ impl Scope {
 					}
 				}
 			})
-			.ok();
-		Self {
+			.map_err(|_| UNAVAILABLE)?;
+		Ok(Self {
 			answer,
-			lookup: lookup.map(|_| stop),
-		}
+			answered,
+			unsupported,
+			lookup: Some(stop),
+			started,
+		})
 	}
 	fn fixed(answer: u64) -> Self {
 		Self {
 			answer: Arc::new(AtomicU64::new(answer)),
+			answered: Arc::new(AtomicU64::new(u64::MAX)),
+			unsupported: Arc::new(AtomicBool::new(false)),
 			lookup: None,
+			started: Arc::new(Instant::now()),
 		}
 	}
-	fn includes(&self, pid: u32) -> bool {
-		match self.answer.load(Ordering::Acquire) {
+	/// The answer to judge a whole roster by, loaded once. A niri-backed answer whose
+	/// last success is older than the lookup thread's own expiry is unresolved here
+	/// too, even when that thread is stalled and cannot expire it itself.
+	fn snapshot(&self) -> u64 {
+		self.snapshot_at(self.started.elapsed().as_millis())
+	}
+	fn snapshot_at(&self, elapsed_millis: u128) -> u64 {
+		let answer = self.answer.load(Ordering::Acquire);
+		if self.lookup.is_none() {
+			return answer;
+		}
+		let answered_at = self.answered.load(Ordering::Acquire);
+		let stale = answered_at != u64::MAX
+			&& elapsed_millis
+				.checked_sub(u128::from(answered_at))
+				.is_some_and(|age| age > WINDOW_STALE.as_millis());
+		if answered_at == u64::MAX || stale {
+			UNRESOLVED
+		} else {
+			answer
+		}
+	}
+	fn is_unsupported(&self) -> bool {
+		self.unsupported.load(Ordering::Acquire)
+	}
+	fn includes(answer: u64, pid: u32) -> bool {
+		match answer {
 			UNRESOLVED => false,
 			WHOLE_SCREEN => true,
 			window => u32::try_from(window).is_ok_and(|window| descends(pid, window, parent)),
@@ -839,19 +933,128 @@ impl Drop for Scope {
 /// Excluded and out-of-scope applications are removed before the bound, so unrelated
 /// streams can never crowd the shared window out of the `MAX_INPUTS` attachments.
 fn admit(inputs: Vec<Input>, excluded: &[Input], scope: &Scope) -> Vec<Input> {
+	// One snapshot for the whole roster: the lookup thread may publish a new window
+	// mid-roster, and streams from two windows must never be admitted together.
+	let answer = scope.snapshot();
 	inputs
 		.into_iter()
-		.filter(|input| !excluded.contains(input) && scope.includes(input.pid))
+		.filter(|input| !excluded.contains(input) && Scope::includes(answer, input.pid))
 		.take(MAX_INPUTS)
 		.collect()
+}
+
+/// Whether a niri version string includes cast queries. Casts with pw_node_id
+/// landed in niri 26.04; older compositors answer Version but know no Casts.
+/// None when the string carries no version to judge.
+fn niri_casts_supported(version: &str) -> Option<bool> {
+	let start = version.find(|c: char| c.is_ascii_digit())?;
+	let leading = |part: &str| -> Option<u32> {
+		let end = part.find(|c: char| !c.is_ascii_digit()).unwrap_or(part.len());
+		part[..end].parse().ok()
+	};
+	let mut parts = version[start..].split(".");
+	let major = leading(parts.next()?)?;
+	let minor = leading(parts.next()?)?;
+	Some(major > 26 || (major == 26 && minor >= 4))
+}
+
+/// Connects to the niri socket within the query deadline. A blocking AF_UNIX
+/// connect can wait on the compositor listener queue with no timeout, which
+/// would strand the lookup thread past the answer expiry; the mixer enforces
+/// expiry regardless, and this bound lets the thread recover and retry.
+fn connect_bounded(
+	path: &std::ffi::OsStr,
+	deadline: Instant,
+) -> Option<std::os::unix::net::UnixStream> {
+	use std::os::unix::ffi::OsStrExt;
+	use std::os::unix::io::FromRawFd;
+	// SAFETY: the fd is this function alone from socket() until from_raw_fd takes
+	// ownership on success or close() on failure. The address buffer is zeroed
+	// first and holds a NUL-terminated pathname within its capacity.
+	unsafe {
+		let mut address: libc::sockaddr_un = std::mem::zeroed();
+		let bytes = path.as_bytes();
+		if bytes.is_empty() || bytes.len() >= address.sun_path.len() {
+			return None;
+		}
+		address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+		for (slot, byte) in address.sun_path.iter_mut().zip(bytes.iter()) {
+			*slot = *byte as libc::c_char;
+		}
+		let fd = libc::socket(
+			libc::AF_UNIX,
+			libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC,
+			0,
+		);
+		if fd < 0 {
+			return None;
+		}
+		let length = std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
+		let result = libc::connect(
+			fd,
+			std::ptr::addr_of!(address).cast::<libc::sockaddr>(),
+			length,
+		);
+		let connected = if result == 0 {
+			true
+		} else if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINPROGRESS) {
+			let mut poller = libc::pollfd {
+				fd,
+				events: libc::POLLOUT,
+				revents: 0,
+			};
+			loop {
+				let Some(left) = deadline
+					.checked_duration_since(Instant::now())
+					.filter(|left| !left.is_zero())
+				else {
+					break false;
+				};
+				let waited = libc::poll(
+					std::ptr::addr_of_mut!(poller),
+					1,
+					left.as_millis().min(1_000) as libc::c_int,
+				);
+				if waited > 0 {
+					let mut error: libc::c_int = 0;
+					let mut error_len = std::mem::size_of_val(&error) as libc::socklen_t;
+					break libc::getsockopt(
+						fd,
+						libc::SOL_SOCKET,
+						libc::SO_ERROR,
+						std::ptr::addr_of_mut!(error).cast(),
+						&mut error_len,
+					) == 0
+						&& error == 0;
+				} else if waited == 0 {
+					continue;
+				} else if std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
+					break false;
+				}
+			}
+		} else {
+			false
+		};
+		if !connected {
+			libc::close(fd);
+			return None;
+		}
+		let stream = std::os::unix::net::UnixStream::from_raw_fd(fd);
+		// The bounded reads below set their own timeouts and expect a blocking socket.
+		stream.set_nonblocking(false).ok()?;
+		Some(stream)
+	}
 }
 
 fn niri_request(request: &str) -> Option<serde_json::Value> {
 	use std::io::{Read, Write};
 	let path = std::env::var_os("NIRI_SOCKET")?;
-	let mut socket = std::os::unix::net::UnixStream::connect(path).ok()?;
 	let deadline = Instant::now() + WINDOW_QUERY;
-	socket.set_write_timeout(Some(WINDOW_QUERY)).ok()?;
+	let mut socket = connect_bounded(&path, deadline)?;
+	let left = deadline
+		.checked_duration_since(Instant::now())
+		.filter(|left| !left.is_zero())?;
+	socket.set_write_timeout(Some(left)).ok()?;
 	socket.write_all(request.as_bytes()).ok()?;
 	socket.write_all(b"\n").ok()?;
 	socket.shutdown(std::net::Shutdown::Write).ok()?;
@@ -986,6 +1189,7 @@ fn run(
 	// Applications whose monitor was refused. Their audio is dropped, not the share.
 	let mut excluded: Vec<Input> = Vec::new();
 	let mut active_epoch = epoch.load(Ordering::Acquire);
+	let mut active_scope = scope.snapshot();
 	let mut active_revision = native.events.revision.get();
 	let started = Instant::now();
 	let mut next_listing = started;
@@ -1023,6 +1227,21 @@ fn run(
 			captures.clear();
 			listing = None;
 			active_epoch = current_epoch;
+			next_listing = Instant::now();
+		}
+		if scope.is_unsupported() {
+			return Err(UNAVAILABLE);
+		}
+		// A narrower cast scope applies before the next chunk is mixed, not only once a
+		// listing completes: retire every capture (and its pending samples) so only
+		// streams admitted under the new answer can be sent from here on.
+		let current_scope = scope.snapshot();
+		if current_scope != active_scope {
+			if !captures.is_empty() {
+				metrics.poll(true, 0, false, 0);
+			}
+			captures.clear();
+			active_scope = current_scope;
 			next_listing = Instant::now();
 		}
 		// A reported roster change only brings the next listing forward. It never tears down
@@ -1235,6 +1454,31 @@ pub(super) fn check_isolation() {
 		listed_input(null_mut(), &info, 0, data);
 		assert!(list.inputs().is_empty());
 		pulse::pa_proplist_unset(props, c"node.link-group".as_ptr());
+		// PipeWire-Pulse reports its own binary for proxied CPAL clients. Another
+		// application's stream is shareable; our own and the server's own are not.
+		assert!(proxied_cpal(Some("cpal-pulseaudio-999")));
+		assert!(!proxied_cpal(Some("cpal-pulseaudio-")));
+		assert!(!proxied_cpal(Some("PipeWire")));
+		assert!(!proxied_cpal(None));
+		set(props, c"application.process.binary", c"pipewire");
+		set(props, c"application.name", c"cpal-pulseaudio-999");
+		listed_input(null_mut(), &info, 0, data);
+		assert_eq!(
+			list.inputs().len(),
+			1,
+			"another application's CPAL stream is not a mixer"
+		);
+		set(props, c"application.name", c"cpal-pulseaudio-42");
+		listed_input(null_mut(), &info, 0, data);
+		assert!(list.inputs().is_empty(), "our own CPAL stream stays excluded");
+		set(props, c"application.name", c"PipeWire");
+		listed_input(null_mut(), &info, 0, data);
+		assert!(
+			list.inputs().is_empty(),
+			"the Pulse server's own stream is a mixer"
+		);
+		pulse::pa_proplist_unset(props, c"application.name".as_ptr());
+		set(props, c"application.process.binary", c"game");
 		// A stream on a sink missing from this listing waits for the next one.
 		info.sink = 99;
 		listed_input(null_mut(), &info, 0, data);
@@ -1302,6 +1546,32 @@ pub(super) fn check_isolation() {
 		listed_client(null_mut(), &client, 0, data);
 		listed_input(null_mut(), &info, 0, data);
 		assert!(list.inputs().is_empty(), "client identity is still checked");
+		// Client metadata is only a fallback: a failed, overflowing client list
+		// cannot discard a stream that already named its application and monitor.
+		set(props, c"application.process.binary", c"game");
+		info.proplist = props;
+		info.client = 4;
+		let mut bounded = Listing::new(own.clone());
+		let bounded_data = (&mut bounded as *mut Listing).cast();
+		listed_input(null_mut(), &info, 0, bounded_data);
+		listed_sink(null_mut(), &sink, 0, bounded_data);
+		listed_input(null_mut(), &info, 1, bounded_data);
+		listed_sink(null_mut(), &sink, 1, bounded_data);
+		let mut extra: pulse::pa_client_info = std::mem::zeroed();
+		extra.index = 999;
+		for _ in 0..=MAX_LISTED {
+			listed_client(null_mut(), &extra, 0, bounded_data);
+		}
+		listed_client(null_mut(), &extra, -1, bounded_data);
+		assert!(bounded.clients_failed && !bounded.failed);
+		let mut enumeration = Enumeration {
+			operations: [null_mut(); 3],
+			listing: Box::new(bounded),
+			started: Instant::now(),
+		};
+		let inputs = enumeration.take().unwrap().unwrap();
+		assert_eq!(inputs.len(), 1);
+		assert_eq!(inputs[0].binary, "game");
 		pulse::pa_proplist_free(client_props);
 		pulse::pa_proplist_free(bare);
 		pulse::pa_proplist_free(props);
@@ -1316,6 +1586,13 @@ pub(super) fn check_isolation() {
 	assert_eq!(cast_target(&casts, 255), Some(Target::Window(19)));
 	assert_eq!(cast_target(&casts, 300), Some(Target::Nothing));
 	assert_eq!(cast_target(&casts, 1), None);
+	assert_eq!(niri_casts_supported("26.04.0"), Some(true));
+	assert_eq!(niri_casts_supported("niri-ipc-26.4.0"), Some(true));
+	assert_eq!(niri_casts_supported("25.11.0"), Some(false));
+	assert_eq!(niri_casts_supported("26.03.9"), Some(false));
+	assert_eq!(niri_casts_supported("27.0"), Some(true));
+	assert_eq!(niri_casts_supported("niri"), None);
+	assert_eq!(niri_casts_supported("26"), None);
 	let windows = serde_json::json!([{"id": 4, "pid": 1685}, {"id": 19, "pid": 21701}]);
 	assert_eq!(window_pid(&windows, 19), Some(21701));
 	assert_eq!(window_pid(&windows, 5), None);
@@ -1362,9 +1639,33 @@ pub(super) fn check_isolation() {
 		"a launcher is not part of its game"
 	);
 	assert!(!descends(21701, 1685, tree));
-	assert!(Scope::new(None).includes(21701));
-	assert!(Scope::fixed(WHOLE_SCREEN).includes(21701));
-	assert!(!Scope::fixed(UNRESOLVED).includes(21701));
+	let unrestricted = Scope::new(None).unwrap();
+	assert_eq!(unrestricted.snapshot(), WHOLE_SCREEN);
+	assert!(Scope::includes(unrestricted.snapshot(), 21701));
+	assert!(!unrestricted.is_unsupported());
+	assert!(Scope::includes(Scope::fixed(WHOLE_SCREEN).snapshot(), 21701));
+	assert!(!Scope::includes(Scope::fixed(UNRESOLVED).snapshot(), 21701));
+	// A lookup thread stalled mid-query cannot keep an old answer admissible past
+	// its expiry: the mixer judges the answer age from the last success itself.
+	let expiring = Scope {
+		answer: Arc::new(AtomicU64::new(WHOLE_SCREEN)),
+		answered: Arc::new(AtomicU64::new(1_000)),
+		unsupported: Arc::new(AtomicBool::new(false)),
+		lookup: Some(Arc::new(AtomicBool::new(false))),
+		started: Arc::new(Instant::now()),
+	};
+	assert_eq!(expiring.snapshot_at(1_000), WHOLE_SCREEN);
+	assert_eq!(
+		expiring.snapshot_at(1_000 + WINDOW_STALE.as_millis() + 1),
+		UNRESOLVED,
+		"an answer older than the stale bound is never admitted"
+	);
+	expiring.answered.store(u64::MAX, Ordering::Release);
+	assert_eq!(
+		expiring.snapshot_at(1_000),
+		UNRESOLVED,
+		"no answer yet admits nothing"
+	);
 	let mut first = Pending::new(0);
 	let mut second = Pending::new(0);
 	let bytes = [0.25f32.to_le_bytes(), 0.5f32.to_le_bytes()]
