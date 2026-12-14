@@ -1106,14 +1106,20 @@ async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_sel
 		assert!(is_keyframe(&encoded));
 		let mut transport = Encryption::new(&[7; 32]);
 		let mut sequence = 0u16;
-		for packet in crate::video::packetize(&encoded, &mut sequence, 1800, 43).unwrap() {
-			let sealed = transport.seal(&packet.header, &packet.payload).unwrap();
-			udp.send_to(&sealed, view_addr).await.unwrap();
-		}
 		timeout(Duration::from_secs(5), async {
 			let mut tick = tokio::time::interval(Duration::from_millis(20));
 			tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+			let mut timestamp = 1800;
 			loop {
+				// Resend until the viewer has bound the source and established its
+				// presentation clock; a one-shot keyframe can race that handshake.
+				for packet in
+					crate::video::packetize(&encoded, &mut sequence, timestamp, 43).unwrap()
+				{
+					let sealed = transport.seal(&packet.header, &packet.payload).unwrap();
+					udp.send_to(&sealed, view_addr).await.unwrap();
+				}
+				timestamp += 3000;
 				tick.tick().await;
 				if let Ok(picture) = picture_rx.try_recv() {
 					assert_eq!(picture, 1);
