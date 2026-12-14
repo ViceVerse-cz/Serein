@@ -86,6 +86,11 @@ pub(super) struct Calls {
 	/// Stream keys this device stopped watching itself; their echoed delete must not
 	/// read as the participant ending their share. Bounded, oldest dropped first.
 	stopped_watches: Vec<String>,
+	/// The newest stopped key whose stop packet the socket owner has not confirmed
+	/// sending yet. The owner calls `watch_stop_sent` after a successful send and
+	/// `watch_stop_send_failed` to roll the marker back when the send fails, since
+	/// Discord cannot echo a stop it never received.
+	unconfirmed_stop: Option<String>,
 	// Optional metadata, retained until READY_SUPPLEMENTAL or reset within the roster budget.
 	// Overflow leaves participants using the existing user-ID fallback.
 	pub(super) users: BTreeMap<Id, User>,
@@ -98,6 +103,7 @@ impl Calls {
 		self.departing_session = None;
 		self.departure_deadline = None;
 		self.superseded = None;
+		self.unconfirmed_stop = None;
 		self.users.clear();
 	}
 	/// A fresh READY: Discord dropped every voice state bound to the previous session.
@@ -120,6 +126,7 @@ impl Calls {
 		self.stream = None;
 		self.watches.clear();
 		self.stopped_watches.clear();
+		self.unconfirmed_stop = None;
 		self.users.clear();
 	}
 	pub(super) fn invalidate(&mut self, channel: Id) {
@@ -134,6 +141,7 @@ impl Calls {
 			self.stream = None;
 			self.watches.clear();
 			self.stopped_watches.clear();
+			self.unconfirmed_stop = None;
 			self.camera = false;
 		}
 	}
@@ -515,6 +523,17 @@ impl Calls {
 		self.sent_state = None;
 		self.state_deadline = self.active.map(|_| Instant::now());
 	}
+	/// The stop packet reached Discord, so its echoed delete may be suppressed.
+	pub(super) fn watch_stop_sent(&mut self) {
+		self.unconfirmed_stop = None;
+	}
+	/// The stop packet never reached Discord, so no echo will follow: drop its marker
+	/// or a later genuine delete would be mistaken for the echo and suppressed.
+	pub(super) fn watch_stop_send_failed(&mut self) {
+		if let Some(key) = self.unconfirmed_stop.take() {
+			self.stopped_watches.retain(|stopped| stopped != &key);
+		}
+	}
 	/// Sends the newest coalesced mute/deafen state, unless it already matches the wire.
 	pub(super) fn flush_state(&mut self) -> Option<Frame> {
 		self.state_deadline = None;
@@ -656,6 +675,7 @@ impl Calls {
 					}
 					self.stopped_watches.push(key.clone());
 				}
+				self.unconfirmed_stop = Some(key.clone());
 				Ok(Some(Frame::Text(
 					json!({"op":19,"d":{"stream_key":key}}).to_string().into(),
 				)))
@@ -833,9 +853,27 @@ impl Calls {
 				"STREAM_DELETE" => true,
 				_ => false,
 			} {
-			// A delete echoing our own stop ends only our view, not their share;
-			// a creation for the same key makes any such record moot.
+			// A delete echoing our own stop ends only our view, not their share.
+			// The record survives creations: a creation arriving after we stopped
+			// (the watch request was still in flight) must not disarm it, or the
+			// stop's echo would then hide the still-running share. An explicit
+			// terminal reason is never our echo, so it clears the participant.
+			let terminal = kind == "STREAM_DELETE"
+				&& decode::<stream::Deleted>(data)
+					.ok()
+					.and_then(|deleted| deleted.reason)
+					.is_some_and(|reason| {
+						matches!(
+							reason.as_str(),
+							"stream_ended"
+								| "stream_full"
+								| "unauthorized"
+								| "safety_guidelines_violated"
+								| "session_terminated"
+						)
+					});
 			let stopped = kind == "STREAM_DELETE"
+				&& !terminal
 				&& self.active.is_some_and(|(active, _)| active == channel)
 				&& self
 					.stopped_watches
@@ -845,7 +883,7 @@ impl Calls {
 						self.stopped_watches.remove(index);
 						true
 					});
-			if kind == "STREAM_CREATE" {
+			if terminal {
 				self.stopped_watches
 					.retain(|stopped| stopped != &key.stream_key);
 			}
@@ -855,6 +893,14 @@ impl Calls {
 					user,
 					streaming: kind == "STREAM_CREATE",
 				}))?;
+			} else {
+				// Consume the echo here: routing it on could delete a fresh watch
+				// of the same stream started after we stopped the old one.
+				self.watches.retain(|watch| {
+					self.active == Some((watch.channel, watch.request))
+						&& self.allowed.get(&watch.channel) == Some(&self.active_guild)
+				});
+				return Ok(());
 			}
 		}
 		self.watches.retain(|watch| {
@@ -3356,6 +3402,113 @@ mod tests {
 				channel: Id(20),
 				user: Id(2),
 				streaming: false,
+			})
+		));
+
+		let watch = |stream_request| Command::WatchStream {
+			channel: Id(20),
+			request: 7,
+			stream_request,
+			streamer: Id(2),
+		};
+		let stop = |stream_request| Command::StopWatching {
+			channel: Id(20),
+			request: 7,
+			stream_request,
+		};
+		let announce = |calls: &mut Calls| {
+			calls
+				.dispatch(
+					"STREAM_CREATE",
+					br#"{"stream_key":"call:20:2","rtc_server_id":"30","rtc_channel_id":"31"}"#,
+					Some(Id(1)),
+					&emit,
+				)
+				.unwrap();
+			events.lock().unwrap().clear();
+		};
+		let delete = |calls: &mut Calls, payload: &[u8]| {
+			calls
+				.dispatch("STREAM_DELETE", payload, Some(Id(1)), &emit)
+				.unwrap();
+		};
+		let plain_delete = br#"{"stream_key":"call:20:2"}"#;
+
+		// A creation replying to the cancelled watch arrives after our stop: it
+		// must not disarm the stop echo that follows it.
+		announce(&mut calls);
+		calls.stream_packet(watch(2), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(2), Some(Id(1))).unwrap();
+		calls.watch_stop_sent();
+		calls
+			.dispatch(
+				"STREAM_CREATE",
+				br#"{"stream_key":"call:20:2","rtc_server_id":"30","rtc_channel_id":"31"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		events.lock().unwrap().clear();
+		delete(&mut calls, plain_delete);
+		assert!(
+			events.lock().unwrap().is_empty(),
+			"the stop echo must stay suppressed after a late creation"
+		);
+
+		// Stop, rewatch the same stream, then the old echo arrives: the new watch
+		// survives and still receives its setup.
+		calls.stream_packet(watch(3), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(3), Some(Id(1))).unwrap();
+		calls.stream_packet(watch(4), Some(Id(1))).unwrap();
+		delete(&mut calls, plain_delete);
+		assert!(
+			events.lock().unwrap().is_empty(),
+			"the old stop echo must not delete the new watch"
+		);
+		calls
+			.dispatch(
+				"STREAM_CREATE",
+				br#"{"stream_key":"call:20:2","rtc_server_id":"30","rtc_channel_id":"31"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::Watch {
+				stream_request: 4,
+				event: screen::Event::Created { .. },
+				..
+			})
+		));
+
+		// An explicit stream-ended reason is never our own echo, even with a stop
+		// record outstanding for the key.
+		calls.stream_packet(stop(4), Some(Id(1))).unwrap();
+		delete(
+			&mut calls,
+			br#"{"stream_key":"call:20:2","reason":"stream_ended"}"#,
+		);
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				streaming: false,
+				..
+			})
+		));
+
+		// A stop whose packet never reached Discord leaves no echo: rolling its
+		// record back lets the next genuine delete clear the participant.
+		announce(&mut calls);
+		calls.stream_packet(watch(5), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(5), Some(Id(1))).unwrap();
+		calls.watch_stop_send_failed();
+		delete(&mut calls, plain_delete);
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				streaming: false,
+				..
 			})
 		));
 	}
