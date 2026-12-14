@@ -221,13 +221,17 @@ struct Listed {
 /// Whether a client name carries a CPAL process ID, as in
 /// cpal-pulseaudio-21701. The Pulse server keeps that name while reporting
 /// itself as the stream's process, for our own clients and everyone else's.
-fn proxied_cpal(name: Option<&str>) -> bool {
+fn proxied_cpal_pid(name: Option<&str>) -> Option<u32> {
 	name.and_then(|name| name.strip_prefix("cpal-pulseaudio-"))
-		.is_some_and(|rest| {
+		.and_then(|rest| {
 			rest.split(|c: char| !c.is_ascii_digit())
 				.next()
-				.is_some_and(|digits| !digits.is_empty() && digits.parse::<u32>().is_ok())
+				.and_then(|digits| digits.parse().ok())
 		})
+}
+
+fn proxied_cpal(name: Option<&str>) -> bool {
+	proxied_cpal_pid(name).is_some()
 }
 
 fn input(listed: Listed, client: Option<&Identity>, own: &OwnApplication) -> Option<Input> {
@@ -260,11 +264,16 @@ fn input(listed: Listed, client: Option<&Identity>, own: &OwnApplication) -> Opt
 	{
 		return None;
 	}
+	// A proxied CPAL stream carries the Pulse server's process, not the client's:
+	// window matching must use the PID in its client name. Our own CPAL client was
+	// already excluded by OwnApplication::allows above.
+	let pid = proxied_cpal_pid(identity.name.as_deref())
+		.or_else(|| identity.pid.as_deref().and_then(|pid| pid.parse().ok()))?;
 	Some(Input {
 		index: listed.index,
 		client: listed.client,
 		sink: listed.sink,
-		pid: identity.pid?.parse().ok()?,
+		pid,
 		binary,
 		serial: listed.serial,
 		monitor: None,
@@ -1468,10 +1477,24 @@ pub(super) fn check_isolation() {
 		set(props, c"application.process.binary", c"pipewire");
 		set(props, c"application.name", c"cpal-pulseaudio-999");
 		listed_input(null_mut(), &info, 0, data);
+		let proxied = list.inputs();
 		assert_eq!(
-			list.inputs().len(),
+			proxied.len(),
 			1,
 			"another application's CPAL stream is not a mixer"
+		);
+		assert_eq!(
+			proxied[0].pid, 999,
+			"window matching uses the CPAL client's own pid, not the Pulse server's"
+		);
+		assert_eq!(
+			admit(proxied.clone(), &[], &Scope::fixed(999)).len(),
+			1,
+			"the shared window's CPAL stream is admitted"
+		);
+		assert!(
+			admit(proxied, &[], &Scope::fixed(999_999)).is_empty(),
+			"another window's CPAL stream is not"
 		);
 		set(props, c"application.name", c"cpal-pulseaudio-42");
 		listed_input(null_mut(), &info, 0, data);
