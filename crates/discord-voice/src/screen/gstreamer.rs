@@ -786,7 +786,7 @@ mod tests {
 			)
 			.build()
 			.unwrap();
-		let bin = gst::Bin::new(None);
+		let bin = gst::Bin::new();
 		bin.add_many([&source, &capsfilter]).unwrap();
 		source.link(&capsfilter).unwrap();
 		let pad = gst::GhostPad::with_target(&capsfilter.static_pad("src").unwrap()).unwrap();
