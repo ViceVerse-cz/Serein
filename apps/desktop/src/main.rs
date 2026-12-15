@@ -2227,6 +2227,24 @@ impl Desktop {
 			// The demo updater owns the flags, so ask it for its synthetic release.
 			messaging.updates.check_requested = true;
 		}
+		// `--demo-tweaks`: the composer/display tweaks switched on with sample rules,
+		// for before/after captures of Settings > Chat. Synthetic only, like the rest
+		// of `--demo`; the saved preference file is untouched in demo runs.
+		#[cfg(feature = "demo")]
+		if demo && std::env::args().any(|arg| arg == "--demo-tweaks") {
+			messaging.send_time_timestamps = true;
+			messaging.unindent_code_blocks = true;
+			messaging.text_replace_on_edits = true;
+			messaging.text_replace_rules = vec![
+				model::TextReplaceRule::new("btw".into(), "by the way".into()),
+				model::TextReplaceRule {
+					whole_word: true,
+					..model::TextReplaceRule::new("lol".into(), "laughing".into())
+				},
+			];
+			messaging.username_display = model::UsernameDisplay::Beside;
+			messaging.show_device_indicator = true;
+		}
 		// `--demo-toast`: representative semantic colors, so the transient notice layer
 		// can be captured without provoking a real failure.
 		#[cfg(feature = "demo")]
@@ -2601,6 +2619,7 @@ impl Desktop {
 				sticker: None,
 				channel,
 				content: "Synthetic message the server filter refused".into(),
+				draft_content: None,
 				attachments: Vec::new(),
 				nonce: "demo-blocked".into(),
 				delivery: Delivery::Rejected,
@@ -5293,6 +5312,7 @@ impl Desktop {
 					channel,
 					message,
 					content,
+					allow_empty: _,
 				} => {
 					let result = self
 						.state

@@ -4929,6 +4929,39 @@ member-in-voice = В голосовом чате
 settings-chat-box = Поле ввода
 settings-convert-emoticons = Автоматически превращать смайлики в сообщениях в эмодзи
 settings-convert-emoticons-description = Отдельно стоящие смайлики вроде :) превращаются в 🙂 при отправке или редактировании сообщений. Код и ссылки не меняются.
+settings-send-timestamps = Превращать время в метки при отправке
+settings-send-timestamps-description = Отдельное время, например 14:30 или 2:30pm, становится меткой Discord для его следующего наступления по вашему местному времени. Время в коде, ссылках и существующих метках не меняется.
+composer-replacements-too-large = Замены сделали бы это сообщение слишком большим и не были применены.
+composer-rewrite-too-long = Переписанный текст превышает ограничение в { $limit } символов, поэтому исходный текст остался без изменений.
+composer-replacements-removed-all-text = Ваши замены удалили весь текст сообщения, поэтому исходный текст остался без изменений.
+settings-text-replace-budget = Замены ограничены 2048 байтами в сумме; последнее изменение не сохранено.
+settings-text-replace-control-chars = Правила не могут содержать управляющие символы, например табуляцию; последнее изменение не сохранено.
+settings-unindent-code-blocks = Убирать общий отступ из блоков кода при отправке
+settings-unindent-code-blocks-description = Ограниченные блоки кода теряют отступ, общий для всех непустых строк, чтобы вставленный код начинался у левого края. Относительный отступ внутри блока сохраняется.
+settings-text-replace = Замены текста
+settings-text-replace-description = Правила выполняются по порядку в исходящих сообщениях вне кода. Совпадение — буквальный текст, никогда не шаблон. Не более 32 правил.
+settings-text-replace-on-edits = Применять замены при редактировании
+settings-text-replace-on-edits-description = Также выполнять эти правила для редактируемых сообщений, а не только для новых.
+settings-text-replace-empty = Замен пока нет. Добавьте одну, чтобы переписывать исходящий текст при отправке.
+settings-text-replace-find = Найти
+settings-text-replace-with = Заменить
+settings-text-replace-whole-word = Целое слово
+settings-text-replace-move-up = Правило выше
+settings-text-replace-move-down = Правило ниже
+settings-text-replace-delete = Удалить правило
+settings-text-replace-add = Добавить замену
+settings-message-authors = Авторы сообщений
+settings-username-display = Имя пользователя в заголовках
+settings-username-display-description = Показывать имя пользователя учётки рядом с отображаемым именем или вместо него в заголовках сообщений.
+settings-username-off = Выкл.
+settings-username-beside = Рядом с именем
+settings-username-replace = Вместо имени
+settings-show-device-indicator = Показывать значки устройств
+settings-show-device-indicator-description = Показывать значки компьютера, телефона, веба или VR рядом с именами в списках участников, личных сообщениях и заголовках по уже полученной активности.
+platform-desktop = Компьютер
+platform-mobile = Телефон
+platform-web = Веб
+platform-vr = VR-шлем
 settings-preload-on-hover = Предзагрузка при наведении
 settings-preload-on-hover-description = Загружать разговор, профиль или выбор GIF, пока на них задерживается указатель, чтобы они открывались мгновенно. Используются те же запросы, что и при открытии, — не больше 12 в минуту для каждого вида.
 settings-auto-idle = Становиться неактивным при отсутствии
@@ -5556,6 +5589,13 @@ guild-tag-loading = Загрузка информации о сервере…
 guild-tag-open-server = Открыть сервер
 guild-tag-retry = Повторить
 guild-tag-online = { $count } в сети
+member-total-count =
+    { $count ->
+        [one] { $count } участник
+        [few] { $count } участника
+        [many] { $count } участников
+       *[other] { $count } участника
+    }
 guild-tag-members = Участников: { $count }
 guild-tag-close = Закрыть информацию о сервере
 guild-tag-click-hint = Нажмите, чтобы посмотреть информацию о сервере

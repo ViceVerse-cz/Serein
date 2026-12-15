@@ -618,6 +618,7 @@ mod tests {
 			channel: Id(10),
 			nonce: "pending".into(),
 			content: "pending".into(),
+			draft_content: None,
 			attachments: vec![],
 			delivery: crate::Delivery::Sending,
 			confirmed: None,

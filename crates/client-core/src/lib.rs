@@ -359,6 +359,8 @@ pub enum Command {
 		channel: Id,
 		message: Id,
 		content: String,
+		/// Empty content clears the caption of a message whose attachments remain.
+		allow_empty: bool,
 	},
 	/// Remove all embeds from the signed-in user's own message: the existing flags
 	/// OR SUPPRESS_EMBEDS (Edit Message requires echoing every previously set bit).
@@ -796,6 +798,10 @@ pub struct Pending {
 	pub sticker: Option<Sticker>,
 	pub channel: Id,
 	pub content: String,
+	/// The composer's raw text before send-time rewrites, when it differs
+	/// from `content`, so restoring this row hands back the user's own text
+	/// and the rewrites apply exactly once on the next send.
+	pub draft_content: Option<String>,
 	/// Filenames of the files uploaded with this message, in send order.
 	pub attachments: Vec<String>,
 	pub nonce: String,
@@ -1368,6 +1374,7 @@ impl State {
 				.iter()
 				.map(|p| {
 					p.content.capacity()
+						+ p.draft_content.as_ref().map_or(0, String::capacity)
 						+ p.nonce.capacity()
 						+ p.sticker.as_ref().map_or(0, Sticker::heap_bytes)
 						+ p.attachments.iter().map(String::capacity).sum::<usize>()
@@ -2213,6 +2220,7 @@ impl State {
 			sticker: sticker.cloned(),
 			channel,
 			content: content.clone(),
+			draft_content: None,
 			attachments: filenames.iter().map(|name| (*name).to_owned()).collect(),
 			nonce: nonce.clone(),
 			delivery: Delivery::Sending,
@@ -2231,6 +2239,24 @@ impl State {
 			nonce,
 			reply,
 		})
+	}
+	/// Remembers the composer's raw text for a queued send whose payload
+	/// was rewritten at send time, keyed by the send's nonce.
+	pub fn remember_pending_draft(&mut self, nonce: &str, draft: String) {
+		// Admission counted only the payload; retaining the raw draft must
+		// not push retained state past the draft cap. When it would, the row
+		// keeps payload-only restore (the pre-retention behavior) this once.
+		if self.draft_bytes() + draft.capacity() > MAX_DRAFT_BYTES {
+			return;
+		}
+		if let Some(pending) = self
+			.pending
+			.iter_mut()
+			.find(|pending| pending.nonce == nonce && pending.draft_content.is_none())
+			&& draft != pending.content
+		{
+			pending.draft_content = Some(draft);
+		}
 	}
 	/// Hands a send the desktop stopped before any transport back to the composer: the
 	/// caption returns to an empty draft and the reply to an idle reply bar, so a retry
@@ -2271,8 +2297,11 @@ impl State {
 		};
 		// Moving the caption from the row to the draft never grows the draft budget.
 		let pending = self.pending.remove(index);
-		if !pending.content.is_empty() {
-			self.drafts.insert(channel, pending.content);
+		// Return the raw composer text when the payload was rewritten, so a
+		// retry applies the rewrites once, not twice.
+		let restored = pending.draft_content.unwrap_or(pending.content);
+		if !restored.is_empty() {
+			self.drafts.insert(channel, restored);
 		}
 		if self.reply.is_none() {
 			self.reply = pending
@@ -5369,6 +5398,25 @@ mod tests {
 		assert_eq!(state.drafts[&Id(1)], "Caption");
 		assert_eq!(state.reply, Some(Reply::to(Id(10))));
 		assert_eq!(state.status, "File not sent");
+		// A rewritten payload returns the raw draft, so a retry rewrites once.
+		state.drafts.insert(Id(1), "Caption!".into());
+		let command = state.prepare_send_with_attachments(&["photo.png"]).unwrap();
+		let Command::Send { nonce, .. } = &command else {
+			panic!()
+		};
+		state.remember_pending_draft(nonce, "Caption".into());
+		assert!(state.return_unsent(command, "File not sent"));
+		assert!(state.pending.is_empty());
+		assert_eq!(state.drafts[&Id(1)], "Caption");
+		// A raw draft that would pass the retained cap is not kept.
+		let command = state.prepare_send_with_attachments(&["photo.png"]).unwrap();
+		let Command::Send { nonce, .. } = &command else {
+			panic!()
+		};
+		state.remember_pending_draft(nonce, "x".repeat(MAX_DRAFT_BYTES));
+		assert!(state.pending[0].draft_content.is_none());
+		assert!(state.return_unsent(command, "File not sent"));
+		assert_eq!(state.drafts[&Id(1)], "Caption");
 		// A composer that moved on keeps its newer draft; the row fails and keeps the reply.
 		let command = state.prepare_send_with_attachments(&["photo.png"]).unwrap();
 		state.drafts.insert(Id(1), "Newer".into());

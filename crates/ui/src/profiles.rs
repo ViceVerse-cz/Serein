@@ -1498,6 +1498,108 @@ pub(crate) fn presence_badge(
 		.on_hover_text(presence_label(status));
 }
 
+/// One kind of client session a member can be active from, derived from the
+/// `client_status` presence Discord already sent. The model has no separate
+/// console flag, so a VR session is the fourth platform.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Platform {
+	Desktop,
+	Mobile,
+	Web,
+	Vr,
+}
+
+impl Platform {
+	fn icon(self) -> icons::Icon {
+		match self {
+			Self::Desktop => icons::Icon::Television,
+			Self::Mobile => icons::Icon::DeviceMobile,
+			Self::Web => icons::Icon::Globe,
+			Self::Vr => icons::Icon::GameController,
+		}
+	}
+
+	fn label_key(self) -> &'static str {
+		match self {
+			Self::Desktop => "platform-desktop",
+			Self::Mobile => "platform-mobile",
+			Self::Web => "platform-web",
+			Self::Vr => "platform-vr",
+		}
+	}
+}
+
+/// The platforms a user is active from under `status`, in display order. Only
+/// online, idle and do-not-disturb read as active; anything else (including no
+/// presence at all) shows no device, whatever flags arrived with it.
+pub(crate) fn platforms(
+	status: Option<&str>,
+	clients: model::ClientPlatforms,
+) -> [Option<Platform>; 4] {
+	if !matches!(status, Some("online" | "idle" | "dnd")) {
+		return [None; 4];
+	}
+	[
+		clients.desktop.then_some(Platform::Desktop),
+		clients.mobile.then_some(Platform::Mobile),
+		clients.web.then_some(Platform::Web),
+		clients.vr.then_some(Platform::Vr),
+	]
+}
+
+/// Small muted device icons with tooltips, for member lists, the DM list and
+/// message authors. No-op when the user has no active platform.
+pub(crate) fn platform_badges(
+	ui: &mut egui::Ui,
+	status: Option<&str>,
+	clients: model::ClientPlatforms,
+) {
+	let color = design::palette(ui).muted;
+	for platform in platforms(status, clients).into_iter().flatten() {
+		let (rect, response) =
+			ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
+		icons::paint(ui.painter(), platform.icon(), rect, color);
+		response.on_hover_text(crate::i18n::translate(platform.label_key()));
+	}
+}
+
+/// Width the device icons will occupy (16 px each plus the row's item
+/// spacing between them), for reserving trailing space beside a name so they
+/// cannot be pushed into whatever follows the row. `spacing` is the row's
+/// `item_spacing.x`: 5 px in the list rows, 8 px in message headers.
+pub(crate) fn platform_badges_width(
+	status: Option<&str>,
+	clients: model::ClientPlatforms,
+	spacing: f32,
+) -> f32 {
+	let count = platforms(status, clients).into_iter().flatten().count();
+	count as f32 * 16.0 + count.saturating_sub(1) as f32 * spacing
+}
+
+/// `(online, total)` for a loaded member list, from the group counts Discord
+/// already sent. The list's own total counts group-header rows (and only
+/// equals a member count when no groups arrived), so it is never used here.
+/// Both sides are `None` while no group counts are known, so callers omit
+/// them rather than inventing figures.
+pub(crate) fn member_counts(list: &model::MemberList) -> (Option<u64>, Option<u64>) {
+	if list.groups.is_empty() {
+		return (None, None);
+	}
+	let total = list
+		.groups
+		.iter()
+		.fold(0u64, |sum, (_, count)| sum.saturating_add(*count));
+	// Online members sit in the `online` group and in hoisted-role groups;
+	// only the `offline` group is not online.
+	let mut online: Option<u64> = None;
+	for (id, count) in &list.groups {
+		if id != "offline" {
+			online = Some(online.unwrap_or(0).saturating_add(*count));
+		}
+	}
+	(online, (total > 0).then_some(total))
+}
+
 /// A member's profile theme colors, unless a plain-profiles tweak hides them.
 pub(crate) fn shown_theme_colors(
 	ctx: &egui::Context,
@@ -5960,6 +6062,63 @@ mod tests {
 			};
 			assert!(raw.validate().is_err(), "the unsanitized name is rejected");
 		}
+	}
+
+	/// Device derivation follows the active status, and counts come only from
+	/// figures the member list already carries.
+	#[test]
+	fn platforms_and_member_counts_derive_from_sent_presence_only() {
+		use super::{Platform, member_counts, platforms};
+		let all = model::ClientPlatforms {
+			desktop: true,
+			mobile: true,
+			web: true,
+			vr: true,
+		};
+		assert_eq!(
+			platforms(Some("online"), all),
+			[
+				Some(Platform::Desktop),
+				Some(Platform::Mobile),
+				Some(Platform::Web),
+				Some(Platform::Vr)
+			]
+		);
+		assert_eq!(
+			platforms(
+				Some("idle"),
+				model::ClientPlatforms {
+					web: true,
+					..Default::default()
+				}
+			),
+			[None, None, Some(Platform::Web), None]
+		);
+		assert_eq!(platforms(Some("offline"), all), [None; 4]);
+		assert_eq!(platforms(None, all), [None; 4]);
+
+		// The gateway's list total is Σ(count + 1) — positions including group
+		// headers — so the member total must come from the group counts alone.
+		let mut list = model::MemberList {
+			guild: Some(Id(10)),
+			channel: Id(20),
+			request: 1,
+			start: 0,
+			slots: Vec::new(),
+			total: 18,
+			lazy: true,
+			freshness: model::Freshness::Fresh,
+			groups: vec![
+				("42".into(), 3),
+				("online".into(), 5),
+				("offline".into(), 7),
+			],
+			ranges: Vec::new(),
+		};
+		// 3 in the hoisted role group plus 5 in `online` are online; 7 offline are not.
+		assert_eq!(member_counts(&list), (Some(8), Some(15)));
+		list.groups.clear();
+		assert_eq!(member_counts(&list), (None, None));
 	}
 
 	fn tweaks(ctx: &egui::Context, on: &[extensions::InterfaceTweak]) {

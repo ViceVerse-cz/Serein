@@ -35,6 +35,11 @@ pub mod server_invites;
 pub mod server_roles;
 pub mod server_settings;
 pub use reading_preferences::{ReadingPreferences, SpoilerMediaStyle, TextSizes};
+mod composer_tweaks;
+pub use composer_tweaks::{
+	MAX_TEXT_REPLACE_FIND_CHARS, MAX_TEXT_REPLACE_REPLACEMENT_CHARS, MAX_TEXT_REPLACE_RULES,
+	MAX_TEXT_REPLACE_TOTAL_BYTES, TextReplaceRule, UsernameDisplay,
+};
 mod cache_preferences;
 pub use cache_preferences::*;
 pub mod badges;

@@ -5302,6 +5302,39 @@ gif-favorites-sync-unconfirmed = Nie potwierdzono zmiany ulubionych. Odśwież j
 settings-chat-box = Pole wiadomości
 settings-convert-emoticons = Automatycznie zamieniaj emotikony w wiadomościach na emoji
 settings-convert-emoticons-description = Zamieniaj samodzielne emotikony, np. :) na 🙂, podczas wysyłania lub edytowania wiadomości. Kod i linki pozostają bez zmian.
+settings-send-timestamps = Zamieniaj godziny na znaczniki czasu przy wysyłaniu
+settings-send-timestamps-description = Sama godzina, np. 14:30 lub 2:30pm, zamienia się w znacznik czasu Discorda dla jej następnego wystąpienia w twojej strefie czasowej. Godziny w kodzie, linkach i istniejących znacznikach pozostają bez zmian.
+composer-replacements-too-large = Zamiany sprawiłyby, że wiadomość byłaby za duża, więc ich nie zastosowano.
+composer-rewrite-too-long = Przepisany tekst przekracza limit { $limit } znaków, więc oryginalny tekst pozostał bez zmian.
+composer-replacements-removed-all-text = Zamiany usunęły cały tekst wiadomości, więc oryginalny tekst pozostał bez zmian.
+settings-text-replace-budget = Zamiany są ograniczone do 2048 bajtów łącznie; ostatnia zmiana nie została zachowana.
+settings-text-replace-control-chars = Reguły nie mogą zawierać znaków kontrolnych, takich jak tabulator; ostatnia zmiana nie została zachowana.
+settings-unindent-code-blocks = Usuwaj wspólne wcięcie z bloków kodu przy wysyłaniu
+settings-unindent-code-blocks-description = Bloki kodu ograniczone znakami tracą wcięcie wspólne dla wszystkich niepustych wierszy, dzięki czemu wklejony kod zaczyna się przy lewej krawędzi. Względne wcięcie wewnątrz bloku zostaje zachowane.
+settings-text-replace = Zamiany tekstu
+settings-text-replace-description = Reguły działają po kolei na wychodzących wiadomościach, poza kodem. Dopasowanie jest dosłownym tekstem, nigdy wzorcem. Maksymalnie 32 reguły.
+settings-text-replace-on-edits = Stosuj zamiany podczas edycji
+settings-text-replace-on-edits-description = Uruchamiaj także te reguły na edytowanych wiadomościach, nie tylko nowych.
+settings-text-replace-empty = Nie dodano jeszcze zamian. Dodaj jedną, aby przepisywać wysyłany tekst.
+settings-text-replace-find = Znajdź
+settings-text-replace-with = Zamień
+settings-text-replace-whole-word = Całe słowo
+settings-text-replace-move-up = Przenieś regułę w górę
+settings-text-replace-move-down = Przenieś regułę w dół
+settings-text-replace-delete = Usuń regułę
+settings-text-replace-add = Dodaj zamianę
+settings-message-authors = Autorzy wiadomości
+settings-username-display = Nazwa użytkownika w nagłówkach
+settings-username-display-description = Pokazuj nazwę użytkownika konta obok nazwy wyświetlanej lub zamiast niej w nagłówkach wiadomości.
+settings-username-off = Wyłączone
+settings-username-beside = Obok nazwy
+settings-username-replace = Zamiast nazwy
+settings-show-device-indicator = Pokaż ikony urządzeń
+settings-show-device-indicator-description = Pokazuj ikony pulpitu, telefonu, sieci lub VR obok nazw na listach członków, w wiadomościach bezpośrednich i nagłówkach, na podstawie już odebranej obecności.
+platform-desktop = Komputer
+platform-mobile = Telefon
+platform-web = Sieć
+platform-vr = Gogle VR
 settings-preload-on-hover = Wczytuj po najechaniu
 settings-preload-on-hover-description = Wczytuj rozmowę, profil lub panel GIF-ów po najechaniu kursorem, aby otworzyć je bez czekania. Wstępne wczytywanie korzysta z tych samych żądań co otwieranie, najwyżej 12 na minutę dla każdego typu.
 settings-auto-idle = Automatyczne „Zaraz wracam”
@@ -5535,6 +5568,13 @@ guild-tag-loading = Wczytywanie informacji o serwerze…
 guild-tag-open-server = Otwórz serwer
 guild-tag-retry = Ponów
 guild-tag-online = { $count } online
+member-total-count =
+    { $count ->
+        [one] { $count } członek
+        [few] { $count } członkowie
+        [many] { $count } członków
+       *[other] { $count } członków
+    }
 guild-tag-members = Członkowie: { $count }
 guild-tag-close = Zamknij informacje o serwerze
 guild-tag-click-hint = Kliknij, aby zobaczyć informacje o serwerze
