@@ -25,8 +25,9 @@ store (guilds, channels, read states, settings, users, relationships; binary str
 - Storage: one `startup_snapshots` row per account in the existing local database, encoded
   JSON of at most 16 MiB (enforced by the table, the writer and the reader). A copy whose
   decoded size exceeds 32 MiB, or whose account differs from the saved login's, is deleted
-  on load; accounts above those bounds simply start with the loading screen. The database file is
-  kept owner-only (mode 0600 on Unix) by the default store open, including its WAL sidecars.
+  on load; accounts above those bounds simply start with the loading screen. The database
+  files (including WAL sidecars) are created owner-only (mode 0600 on Unix) before SQLite
+  opens them, tightened on every default open, and a permission failure aborts that open.
 - Writes: 15 seconds after each live READY, every 10 minutes while connected, when switching
   away from the account, and synchronously at exit. A copy is written only from a session
   that a live READY confirmed, and only while history writes are allowed.

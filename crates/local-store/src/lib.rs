@@ -406,24 +406,64 @@ impl<'de> serde::Deserialize<'de> for CachedEmbeds {
 		deserializer.deserialize_seq(Visitor)
 	}
 }
+/// Creates `path` owner-only when it is missing, or tightens an existing file to
+/// owner-only. Any failure is reported: opening a database this user cannot
+/// restrict would leave private history readable by its owner without warning.
+#[cfg(unix)]
+fn restrict_database_file(path: &Path) -> Result<()> {
+	use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+	match std::fs::OpenOptions::new()
+		.write(true)
+		.create_new(true)
+		.mode(0o600)
+		.open(path)
+	{
+		Ok(_file) => Ok(()),
+		Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+			std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+				.map_err(|_| StoreError::Unavailable)
+		}
+		Err(_) => Err(StoreError::Unavailable),
+	}
+}
+
+/// Tightens `path` to owner-only when it exists; a missing file (a sidecar SQLite
+/// has not created yet) is not an error.
+#[cfg(unix)]
+fn tighten_existing_file(path: &Path) -> Result<()> {
+	use std::os::unix::fs::PermissionsExt;
+	if path.exists() {
+		std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+			.map_err(|_| StoreError::Unavailable)?;
+	}
+	Ok(())
+}
+
 impl LocalStore {
 	/// Opens the SQLite store beneath the selected application-data root.
 	pub fn open_default() -> Result<Self> {
 		let root = data_dir()?;
 		create_data_dir(&root)?;
 		let path = root.join("client.sqlite3");
-		let store = Self::open(&path)?;
-		// The database also holds the startup snapshot and history: keep its files
-		// owner-only on Unix even when the data directory pre-existed with wider modes.
+		// The database also holds the startup snapshot and history: on Unix its
+		// files are created owner-only before SQLite opens them (never at the
+		// umask-derived mode), pre-existing files are tightened first, and any
+		// permission failure aborts the open instead of being discarded. The data
+		// directory keeps its existing create-private/preserve-existing policy.
 		#[cfg(unix)]
-		{
-			use std::os::unix::fs::PermissionsExt;
-			for suffix in ["", "-wal", "-shm"] {
-				let mut candidate = path.as_os_str().to_owned();
-				candidate.push(suffix);
-				let _ =
-					std::fs::set_permissions(&candidate, std::fs::Permissions::from_mode(0o600));
-			}
+		let files = ["", "-wal", "-shm"].map(|suffix| {
+			let mut candidate = path.as_os_str().to_owned();
+			candidate.push(suffix);
+			PathBuf::from(candidate)
+		});
+		#[cfg(unix)]
+		for file in &files {
+			restrict_database_file(file)?;
+		}
+		let store = Self::open(&path)?;
+		#[cfg(unix)]
+		for file in &files {
+			tighten_existing_file(file)?;
 		}
 		Ok(store)
 	}
@@ -1963,6 +2003,37 @@ mod tests {
 			std::fs::metadata(&root).unwrap().permissions().mode() & 0o777,
 			0o755
 		);
+		std::fs::remove_dir(root).unwrap();
+	}
+
+	#[cfg(unix)]
+	#[test]
+	fn database_files_are_created_owner_only_and_tightened() {
+		use std::os::unix::fs::PermissionsExt;
+		let root = std::env::temp_dir().join(format!(
+			"serein-db-permissions-{}-{}",
+			std::process::id(),
+			std::time::SystemTime::now()
+				.duration_since(std::time::UNIX_EPOCH)
+				.unwrap()
+				.as_nanos()
+		));
+		std::fs::create_dir(&root).unwrap();
+		let file = root.join("client.sqlite3");
+		super::restrict_database_file(&file).unwrap();
+		assert_eq!(
+			std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+			0o600
+		);
+		std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+		super::restrict_database_file(&file).unwrap();
+		assert_eq!(
+			std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+			0o600
+		);
+		// A path that cannot become a database file surfaces the failure.
+		assert!(super::restrict_database_file(&root).is_err());
+		std::fs::remove_file(&file).unwrap();
 		std::fs::remove_dir(root).unwrap();
 	}
 
