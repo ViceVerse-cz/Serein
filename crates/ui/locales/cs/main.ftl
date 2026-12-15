@@ -4472,6 +4472,10 @@ soundboard-error-wait = Počkejte prosím na odeslání aktuálního zvuku.
 soundboard-error-failed = Discord zvuk odmítl. Zkontrolujte oprávnění a zkuste to znovu.
 # Context: soundboard_error
 soundboard-error-load = Zvuky se nepodařilo načíst.
+# Context: soundboard_error
+soundboard-error-not-queued = Zvuk nebyl odeslán. Zkuste to znovu.
+# Context: soundboard_error
+soundboard-error-unknown = Discord tento zvuk možná již přehrál. Před dalším přehráním zkontrolujte kanál.
 # Context: voice_card_section
 voice-voice-card-section-disconnect = Odpojit
 # Context: voice_card_section

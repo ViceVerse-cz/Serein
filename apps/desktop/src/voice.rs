@@ -495,6 +495,12 @@ pub struct Voice {
 	/// Sounds whose fetch/decode recently failed, with when; bounded so a broken
 	/// sound is not refetched on every play.
 	soundboard_failed: std::collections::VecDeque<(Id, Instant)>,
+	/// Decode threads currently running; spawns stop at [`MAX_DECODE_JOBS`] so
+	/// completion capacity always covers every accepted job.
+	soundboard_decoding: usize,
+	/// A prepared fetch command waiting for a pass with no higher-priority
+	/// command, so camera/screen/watch arbitration cannot discard it.
+	soundboard_out: Option<Command>,
 }
 impl Voice {
 	/// Hands over the renderer's paint-only handle once it exists; `None` keeps full repaints.
@@ -1211,16 +1217,11 @@ impl Voice {
 	/// call's mixing queue, and asks the REST layer for the next missing sound.
 	/// Everything here runs on the UI pass but only moves bounded data; fetching
 	/// and decoding stay on their own threads.
-	fn poll_soundboard(
-		&mut self,
-		state: &State,
-		ui: &ui::MessagingUi,
-		ctx: &egui::Context,
-	) -> Option<Command> {
+	fn poll_soundboard(&mut self, state: &State, ui: &ui::MessagingUi, ctx: &egui::Context) {
 		if state.demo || self.live.is_none() {
 			self.soundboard_hear.clear();
 			self.soundboard_jobs.clear();
-			return None;
+			return;
 		}
 		if self.soundboard_recv.is_none() {
 			let (send, recv) = mpsc::sync_channel(MAX_DECODE_JOBS);
@@ -1233,17 +1234,22 @@ impl Voice {
 				decoded.push(item);
 			}
 		}
+		self.soundboard_decoding = self.soundboard_decoding.saturating_sub(decoded.len());
 		for (sound, result) in decoded {
 			match result {
 				Ok(pcm) => self.cache_sound(sound, pcm),
 				Err(()) => self.drop_sound(sound),
 			}
 		}
-		while let Some((sound, bytes)) = self.soundboard_jobs.pop_front() {
+		while self.soundboard_decoding < MAX_DECODE_JOBS {
+			let Some((sound, bytes)) = self.soundboard_jobs.pop_front() else {
+				break;
+			};
 			let Some(send) = self.soundboard_send.clone() else {
 				break;
 			};
 			let wake = ctx.clone();
+			self.soundboard_decoding += 1;
 			let spawned = std::thread::Builder::new()
 				.name("soundboard-decode".into())
 				.spawn(move || {
@@ -1258,6 +1264,7 @@ impl Voice {
 					wake.request_repaint();
 				});
 			if spawned.is_err() {
+				self.soundboard_decoding -= 1;
 				self.drop_sound(sound);
 				break;
 			}
@@ -1271,13 +1278,24 @@ impl Voice {
 		});
 		self.soundboard_failed
 			.retain(|(_, at)| now.duration_since(*at) < FAILED_TTL);
+		// While effectively deafened, pending hears are dropped outright: a sound
+		// played during deafen must never surface when the user undeafens.
+		if state
+			.voice
+			.active
+			.as_ref()
+			.is_some_and(|call| call.deafened || call.server_deafened)
+		{
+			self.soundboard_hear.clear();
+			return;
+		}
 		if !ui.voice_soundboard.enabled || ui.voice_soundboard.volume_percent == 0 {
 			self.soundboard_hear.clear();
 			self.soundboard_jobs.clear();
 			if let Some(live) = &self.live {
 				live.soundboard.clear();
 			}
-			return None;
+			return;
 		}
 		let volume = f32::from(ui.voice_soundboard.volume_percent) / 100.0;
 		let mut index = 0;
@@ -1296,32 +1314,29 @@ impl Voice {
 				index += 1;
 			}
 		}
-		// Never fetch while deafened; the tap expires through HEAR_TTL instead.
-		if state
-			.voice
-			.active
-			.as_ref()
-			.is_some_and(|call| call.deafened)
-		{
-			return None;
+		if self.soundboard_out.is_some() {
+			return;
 		}
 		let failed: Vec<Id> = self
 			.soundboard_failed
 			.iter()
 			.map(|(sound, _)| *sound)
 			.collect();
-		let hear = self
+		let Some(hear) = self
 			.soundboard_hear
 			.iter_mut()
-			.find(|hear| !hear.requested && !failed.contains(&hear.sound))?;
+			.find(|hear| !hear.requested && !failed.contains(&hear.sound))
+		else {
+			return;
+		};
 		hear.requested = true;
 		self.soundboard_request = self.soundboard_request.wrapping_add(1).max(1);
-		Some(Command::Soundboard(
+		self.soundboard_out = Some(Command::Soundboard(
 			client_core::soundboard::Request::Bytes {
 				sound: hear.sound,
 				request: self.soundboard_request,
 			},
-		))
+		));
 	}
 
 	/// Drops every pending hear of one sound and remembers the failure briefly,
@@ -1381,7 +1396,7 @@ impl Voice {
 		if let Some(command) = self.poll_rejoin(state, ui, ctx) {
 			return Some(command);
 		}
-		let soundboard_command = self.poll_soundboard(state, ui, ctx);
+		self.poll_soundboard(state, ui, ctx);
 		// A live call keeps its place while the system has no audio device; the audio worker
 		// retries on its own and clears this when a device returns. Hanging up clears it too.
 		let missing = self
@@ -1953,7 +1968,7 @@ impl Voice {
 				return Some(command);
 			}
 		}
-		soundboard_command
+		self.soundboard_out.take()
 	}
 	fn poll_mic_preview(&mut self, state: &State, ui: &mut ui::MessagingUi, ctx: &egui::Context) {
 		if state.demo

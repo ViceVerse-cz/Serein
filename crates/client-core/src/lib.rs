@@ -4731,7 +4731,7 @@ impl State {
 		self.typing.clear();
 		self.reactions.reset();
 		self.polls.reset();
-		self.soundboard.reset();
+		self.soundboard.reset_catalogs();
 		self.interactions.reset();
 		self.search_target = None;
 		self.restore_scroll = false;

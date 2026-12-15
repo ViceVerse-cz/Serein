@@ -4475,7 +4475,7 @@ soundboard-error-not-in-call = Присоединитесь к голосово�
 # Context: soundboard_error
 soundboard-error-unavailable = Этот звук недоступен.
 # Context: soundboard_error
-soundboard-error-muted = Нельзя воспроизводить звуки, пока вы отключены, оглушены или только слушаете.
+soundboard-error-muted = Нельзя воспроизводить звуки, пока микрофон отключён, вы оглушены или только слушаете.
 # Context: soundboard_error
 soundboard-error-permission = У вас нет разрешения воспроизводить звуки в этом канале.
 # Context: soundboard_error
@@ -4490,6 +4490,10 @@ soundboard-error-wait = Дождитесь отправки текущего з�
 soundboard-error-failed = Discord отклонил звук. Проверьте разрешения и попробуйте снова.
 # Context: soundboard_error
 soundboard-error-load = Не удалось загрузить звуки.
+# Context: soundboard_error
+soundboard-error-not-queued = Звук не был отправлен. Попробуйте ещё раз.
+# Context: soundboard_error
+soundboard-error-unknown = Discord мог уже воспроизвести этот звук. Проверьте канал, прежде чем воспроизводить его снова.
 # Context: voice_card_section
 voice-voice-card-section-disconnect = Отключить
 # Context: voice_card_section

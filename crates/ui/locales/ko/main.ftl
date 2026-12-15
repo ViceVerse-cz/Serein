@@ -4406,6 +4406,10 @@ soundboard-error-wait = 현재 사운드가 전송될 때까지 기다려 주세
 soundboard-error-failed = Discord가 사운드를 거부했습니다. 권한을 확인하고 다시 시도하세요.
 # Context: soundboard_error
 soundboard-error-load = 사운드를 불러올 수 없습니다.
+# Context: soundboard_error
+soundboard-error-not-queued = 사운드가 전송되지 않았습니다. 다시 시도하세요.
+# Context: soundboard_error
+soundboard-error-unknown = Discord가 이미 이 사운드를 재생했을 수 있습니다. 다시 재생하기 전에 채널을 확인하세요.
 # Context: voice_card_section
 voice-voice-card-section-disconnect = 연결 해제
 # Context: voice_card_section

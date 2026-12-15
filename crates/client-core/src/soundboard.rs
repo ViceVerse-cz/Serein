@@ -20,6 +20,8 @@ pub const ERR_COOLDOWN: &str = "soundboard-error-cooldown";
 pub const ERR_WAIT: &str = "soundboard-error-wait";
 pub const ERR_FAILED: &str = "soundboard-error-failed";
 pub const ERR_LOAD: &str = "soundboard-error-load";
+pub const ERR_NOT_QUEUED: &str = "soundboard-error-not-queued";
+pub const ERR_UNKNOWN: &str = "soundboard-error-unknown";
 
 #[derive(Clone, Copy, Debug)]
 pub enum Request {
@@ -97,6 +99,9 @@ pub struct Soundboard {
 	pub send_pending: Option<(Id, Id, u64)>,
 	/// Last send refusal shown by the picker; an i18n key.
 	pub send_error: Option<&'static str>,
+	/// Count of send refusals so far; the UI toasts each new refusal even when the
+	/// same reason repeats, without treating the retained error as a new event.
+	pub send_refusals: u64,
 	last_sent: Option<Instant>,
 	sounds_request: u64,
 	defaults_request: u64,
@@ -104,8 +109,36 @@ pub struct Soundboard {
 }
 impl Soundboard {
 	pub fn reset(&mut self) {
+		// Request ids and the refusal counter stay monotonic across resets, so a
+		// late stale reply can never match a reused id as current.
+		let (sequence, sounds_request, defaults_request, refusals) = (
+			self.sequence,
+			self.sounds_request,
+			self.defaults_request,
+			self.send_refusals,
+		);
 		*self = Self::default();
-		self.sequence = self.sequence.wrapping_add(1);
+		self.sequence = sequence;
+		self.sounds_request = sounds_request;
+		self.defaults_request = defaults_request;
+		self.send_refusals = refusals;
+	}
+	/// Clears loaded catalogs and load state after chat navigation or session loss,
+	/// keeping the send single-flight guard, cooldown, request counters and refusal
+	/// count: navigation alone must not reopen an outstanding send.
+	pub fn reset_catalogs(&mut self) {
+		self.guild_sounds = Vec::new();
+		self.guild = None;
+		self.default_sounds = Vec::new();
+		self.defaults_loaded = false;
+		self.loading_guild = None;
+		self.loading_defaults = false;
+		self.sounds_error = None;
+		self.defaults_error = None;
+	}
+	fn refuse(&mut self, error: &'static str) {
+		self.send_error = Some(error);
+		self.send_refusals = self.send_refusals.wrapping_add(1);
 	}
 	pub fn bytes(&self) -> usize {
 		soundboard_bytes(&self.guild_sounds) + soundboard_bytes(&self.default_sounds)
@@ -171,12 +204,22 @@ impl State {
 		sound: &SoundboardSound,
 		now: Instant,
 	) -> Option<Command> {
+		// An unconfirmed send scoped to a previous call (or no call) is stale:
+		// Discord will never answer it here, so it must not block the next call.
+		if self.soundboard.send_pending.is_some_and(|(pending, _, _)| {
+			self.voice
+				.active
+				.as_ref()
+				.is_none_or(|call| call.channel != pending)
+		}) {
+			self.soundboard.send_pending = None;
+		}
 		if self.soundboard.send_pending.is_some() {
-			self.soundboard.send_error = Some(ERR_WAIT);
+			self.soundboard.refuse(ERR_WAIT);
 			return None;
 		}
 		if let Some(blocked) = self.soundboard_block(sound) {
-			self.soundboard.send_error = Some(blocked);
+			self.soundboard.refuse(blocked);
 			return None;
 		}
 		if self
@@ -184,7 +227,7 @@ impl State {
 			.last_sent
 			.is_some_and(|last| now.duration_since(last) < SEND_COOLDOWN)
 		{
-			self.soundboard.send_error = Some(ERR_COOLDOWN);
+			self.soundboard.refuse(ERR_COOLDOWN);
 			return None;
 		}
 		let call = self.voice.active.as_ref()?;
@@ -287,7 +330,16 @@ impl State {
 					if failure.ends_session() {
 						self.fail(failure);
 					}
-					self.soundboard.send_error = Some(ERR_FAILED);
+					// Local queue refusal, Discord refusal, and unknown outcome are
+					// different advice: only the first two are safe to retry blindly.
+					let error = if failure == crate::WRITE_QUEUE_FULL {
+						ERR_NOT_QUEUED
+					} else if matches!(failure, Failure::Network | Failure::Ambiguous) {
+						ERR_UNKNOWN
+					} else {
+						ERR_FAILED
+					};
+					self.soundboard.refuse(error);
 				}
 			}
 			// Playback bytes are consumed by the desktop host before this state sees
@@ -521,5 +573,94 @@ mod tests {
 		});
 		assert_eq!(state.soundboard.sounds_error, Some(ERR_LOAD));
 		assert!(state.request_soundboard_sounds(Id(10)).is_some());
+	}
+
+	#[test]
+	fn navigation_reset_preserves_send_guard_and_ids_stay_monotonic() {
+		let now = Instant::now();
+		let mut state = state_with_bits(FULL);
+		let own = sound(5, Some(Id(10)));
+		// First catalog request id.
+		let Some(Command::Soundboard(Request::GuildSounds {
+			request: first_id, ..
+		})) = state.request_soundboard_sounds(Id(10))
+		else {
+			panic!("load issues a command");
+		};
+		// Full reset must not reuse request ids: a late reply to the old id is stale.
+		state.soundboard.reset();
+		state.apply_soundboard(Event::GuildSounds {
+			guild: Id(10),
+			request: first_id,
+			result: Ok(vec![own.clone()]),
+		});
+		assert!(state.soundboard.guild_sounds.is_empty());
+		let Some(Command::Soundboard(Request::GuildSounds {
+			request: second_id, ..
+		})) = state.request_soundboard_sounds(Id(10))
+		else {
+			panic!("reload after reset issues a command");
+		};
+		assert!(second_id > first_id);
+
+		// Send once, then simulate chat navigation (catalog reset): the pending
+		// single-flight guard and the cooldown both survive it.
+		assert!(state.prepare_soundboard_send(&own, now).is_some());
+		let pending = state.soundboard.send_pending;
+		assert!(pending.is_some());
+		state.soundboard.reset_catalogs();
+		assert_eq!(state.soundboard.send_pending, pending);
+		assert!(state.prepare_soundboard_send(&own, now).is_none());
+		assert_eq!(state.soundboard.send_error, Some(ERR_WAIT));
+		state.apply_soundboard(Event::Sent {
+			channel: pending.unwrap().0,
+			sound: pending.unwrap().1,
+			request: pending.unwrap().2,
+			result: Ok(()),
+		});
+		assert!(state.prepare_soundboard_send(&own, now).is_none());
+		assert_eq!(state.soundboard.send_error, Some(ERR_COOLDOWN));
+		assert!(
+			state
+				.prepare_soundboard_send(&own, now + SEND_COOLDOWN)
+				.is_some()
+		);
+
+		// A pending send scoped to a call that ended is stale and never blocks.
+		state.voice.active.as_mut().unwrap().channel = Id(21);
+		assert!(
+			state
+				.prepare_soundboard_send(&own, now + SEND_COOLDOWN * 2)
+				.is_none()
+		);
+		assert_eq!(state.soundboard.send_error, Some(ERR_PERMISSION));
+		assert!(state.soundboard.send_pending.is_none());
+	}
+
+	#[test]
+	fn send_failures_distinguish_local_refusal_outcome_and_discord_refusal() {
+		let now = Instant::now();
+		for (failure, expected) in [
+			(crate::WRITE_QUEUE_FULL, ERR_NOT_QUEUED),
+			(Failure::Network, ERR_UNKNOWN),
+			(Failure::Ambiguous, ERR_UNKNOWN),
+			(Failure::Forbidden, ERR_FAILED),
+			(Failure::Protocol, ERR_FAILED),
+		] {
+			let mut state = state_with_bits(FULL);
+			let own = sound(5, Some(Id(10)));
+			assert!(state.prepare_soundboard_send(&own, now).is_some());
+			let (channel, sent, request) = state.soundboard.send_pending.unwrap();
+			let refusals = state.soundboard.send_refusals;
+			state.apply_soundboard(Event::Sent {
+				channel,
+				sound: sent,
+				request,
+				result: Err(failure),
+			});
+			assert_eq!(state.soundboard.send_error, Some(expected), "{failure:?}");
+			assert_eq!(state.soundboard.send_refusals, refusals + 1);
+			assert!(state.soundboard.send_pending.is_none());
+		}
 	}
 }

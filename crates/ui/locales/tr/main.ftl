@@ -4452,6 +4452,10 @@ soundboard-error-wait = Lütfen mevcut sesin gönderilmesini bekle.
 soundboard-error-failed = Discord sesi reddetti. İzinleri kontrol edip yeniden dene.
 # Context: soundboard_error
 soundboard-error-load = Sesler yüklenemedi.
+# Context: soundboard_error
+soundboard-error-not-queued = Ses gönderilmedi. Yeniden dene.
+# Context: soundboard_error
+soundboard-error-unknown = Discord bu sesi zaten çalmış olabilir. Yeniden çalmadan önce kanalı kontrol et.
 # Context: voice_card_section
 voice-voice-card-section-disconnect = Bağlantıyı kes
 # Context: voice_card_section

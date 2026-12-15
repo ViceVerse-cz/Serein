@@ -4519,6 +4519,10 @@ soundboard-error-wait = Please wait for the current sound to send.
 soundboard-error-failed = Discord refused the sound. Check its permissions and try again.
 # Context: soundboard_error
 soundboard-error-load = Sounds could not be loaded.
+# Context: soundboard_error
+soundboard-error-not-queued = The sound was not sent. Try again.
+# Context: soundboard_error
+soundboard-error-unknown = Discord may have already played this sound. Check the channel before playing it again.
 # Context: voice_card_section
 voice-voice-card-section-disconnect = Disconnect
 # Context: voice_card_section

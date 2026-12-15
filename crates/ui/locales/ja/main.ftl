@@ -4341,6 +4341,10 @@ soundboard-error-wait = 現在のサウンドの送信が終わるまでお待�
 soundboard-error-failed = Discord がサウンドを拒否しました。権限を確認して再試行してください。
 # Context: soundboard_error
 soundboard-error-load = サウンドを読み込めませんでした。
+# Context: soundboard_error
+soundboard-error-not-queued = サウンドは送信されませんでした。もう一度お試しください。
+# Context: soundboard_error
+soundboard-error-unknown = Discord は既にこのサウンドを再生した可能性があります。再度再生する前にチャンネルを確認してください。
 # Context: voice_card_section
 voice-voice-card-section-disconnect = 切断する
 # Context: voice_card_section

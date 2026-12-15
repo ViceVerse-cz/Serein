@@ -4456,6 +4456,10 @@ soundboard-error-wait = Bitte warte, bis der aktuelle Sound gesendet wurde.
 soundboard-error-failed = Discord hat den Sound abgelehnt. Prüfe die Berechtigungen und versuche es erneut.
 # Context: soundboard_error
 soundboard-error-load = Sounds konnten nicht geladen werden.
+# Context: soundboard_error
+soundboard-error-not-queued = Der Sound wurde nicht gesendet. Versuche es erneut.
+# Context: soundboard_error
+soundboard-error-unknown = Discord hat diesen Sound möglicherweise bereits abgespielt. Prüfe den Kanal, bevor du ihn erneut abspielst.
 # Context: voice_card_section
 voice-voice-card-section-disconnect = Trennen
 # Context: voice_card_section

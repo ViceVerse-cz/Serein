@@ -4458,6 +4458,10 @@ soundboard-error-wait = Aguarde o envio do som atual.
 soundboard-error-failed = O Discord recusou o som. Verifique as permissões e tente novamente.
 # Context: soundboard_error
 soundboard-error-load = Não foi possível carregar os sons.
+# Context: soundboard_error
+soundboard-error-not-queued = O som não foi enviado. Tente novamente.
+# Context: soundboard_error
+soundboard-error-unknown = O Discord já pode ter tocado este som. Verifique o canal antes de tocá-lo novamente.
 # Context: voice_card_section
 voice-voice-card-section-disconnect = Desconectar
 # Context: voice_card_section

@@ -272,6 +272,31 @@ mod tests {
 		assert_eq!(clock.stamp(at).deadline(at), at);
 	}
 	#[test]
+	fn untagged_local_frame_first_preserves_both_stream_tags() {
+		// A local (untagged) frame mixed ahead of watched streams must not
+		// clobber either stream's presentation tag.
+		let now = Instant::now();
+		let tagged = |at: Instant, value: f32| PlaybackFrame {
+			samples: [value; 960],
+			presentation: Some(Presentation::new(at)),
+			second_presentation: None,
+			mixed: false,
+			lead: Lead::Same,
+		};
+		let local: crate::Frame = [0.5; 960];
+		let mixed = PlaybackFrame::mix(
+			None,
+			std::iter::once(crate::PlaybackFrame::from(local)).chain([
+				tagged(now, 0.25),
+				tagged(now + Duration::from_millis(20), 0.25),
+			]),
+		)
+		.unwrap();
+		assert!(mixed.presentation.is_some());
+		assert!(mixed.second_presentation.is_some());
+		assert!(mixed.samples.iter().all(|s| (s - 1.0).abs() < 1e-6));
+	}
+	#[test]
 	fn jitter_attack_is_bounded_and_release_is_slow() {
 		let start = Instant::now();
 		let mut delay = Delay::default();

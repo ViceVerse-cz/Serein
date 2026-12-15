@@ -4349,6 +4349,10 @@ soundboard-error-wait = Poczekaj na wysłanie bieżącego dźwięku.
 soundboard-error-failed = Discord odmówił dźwięku. Sprawdź uprawnienia i spróbuj ponownie.
 # Context: soundboard_error
 soundboard-error-load = Nie udało się załadować dźwięków.
+# Context: soundboard_error
+soundboard-error-not-queued = Dźwięk nie został wysłany. Spróbuj ponownie.
+# Context: soundboard_error
+soundboard-error-unknown = Discord mógł już odtworzyć ten dźwięk. Sprawdź kanał przed ponownym odtworzeniem.
 # Context: voice_card_section
 voice-voice-card-section-disconnect = Rozłącz
 # Context: voice_card_section

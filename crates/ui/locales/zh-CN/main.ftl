@@ -4481,6 +4481,10 @@ soundboard-error-wait = 请等待当前音效发送完成。
 soundboard-error-failed = Discord 拒绝了该音效。请检查权限后重试。
 # Context: soundboard_error
 soundboard-error-load = 无法加载音效。
+# Context: soundboard_error
+soundboard-error-not-queued = 音效未发送。请重试。
+# Context: soundboard_error
+soundboard-error-unknown = Discord 可能已经播放了此音效。再次播放前请先查看频道。
 # Context: voice_card_section
 voice-voice-card-section-disconnect = 断开连接
 # Context: voice_card_section

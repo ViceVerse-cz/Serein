@@ -4517,6 +4517,10 @@ soundboard-error-wait = Vui lòng đợi âm thanh hiện tại được gửi.
 soundboard-error-failed = Discord đã từ chối âm thanh. Hãy kiểm tra quyền và thử lại.
 # Context: soundboard_error
 soundboard-error-load = Không tải được âm thanh.
+# Context: soundboard_error
+soundboard-error-not-queued = Âm thanh chưa được gửi. Hãy thử lại.
+# Context: soundboard_error
+soundboard-error-unknown = Discord có thể đã phát âm thanh này. Hãy kiểm tra kênh trước khi phát lại.
 # Context: voice_card_section
 voice-voice-card-section-disconnect = Ngắt kết nối
 # Context: voice_card_section

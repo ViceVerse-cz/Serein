@@ -772,7 +772,7 @@ async fn run_inner(
 		let extra=stream_playout.frames(&stream_audio,control.stream_volume,stalled);
 		let board=soundboard.pop_frame();
 		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
-		let frame=output.process(crate::PlaybackFrame::mix(frame,extra.chain(board.into_iter().map(crate::PlaybackFrame::from))),control.output_volume);
+		let frame=output.process(crate::PlaybackFrame::mix(frame,board.into_iter().map(crate::PlaybackFrame::from).chain(extra)),control.output_volume);
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
 						   if let Some(frame)=frame {drops = u64::from(playback.try_send(frame).is_err());}
 						   if !heard && remote_audio {heard=true;emit(Status::RemoteAudio).map_err(|_|"Call interface closed")?;}
