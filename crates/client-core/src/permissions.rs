@@ -1083,6 +1083,7 @@ impl State {
 			channel,
 			message,
 			content,
+			allow_empty: attachments_remain,
 		})
 	}
 	pub fn prepare_clear_embeds(&mut self, channel: Id, message: Id) -> Option<Command> {

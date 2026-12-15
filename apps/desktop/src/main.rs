@@ -5312,6 +5312,7 @@ impl Desktop {
 					channel,
 					message,
 					content,
+					allow_empty: _,
 				} => {
 					let result = self
 						.state

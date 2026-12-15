@@ -52,6 +52,11 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 	let mut index = 0;
 	while index < runs.len() {
 		let (start, end, marker, escaped) = runs[index];
+		// Tildes have no inline spans, so an escaped tilde run is just text.
+		if escaped && marker == b'~' {
+			index += 1;
+			continue;
+		}
 		// An escape consumes one tick; the remainder of the run can still open.
 		let start = if escaped { start + 1 } else { start };
 		if start >= end {
@@ -89,16 +94,16 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 			index = next + 1;
 			continue;
 		}
-		// A fence closes only on a fence line in the same container (the
-		// opener's blockquote prefix); an opener mid-line (a backtick run in
-		// running text) keeps the historical top-level closing line.
-		let quote = opener.as_ref().map_or("", |line| line.quote.as_str());
+		// A fence closes only in the same container; a mid-line opener keeps
+		// the historical top-level closing line.
+		let fallback = FenceLine::top_level();
+		let opener_line = opener.as_ref().unwrap_or(&fallback);
 		let closing = (index + 1..runs.len()).find(|&next| {
 			let (next_start, next_end, next_marker, _) = runs[next];
 			next_marker == marker
 				&& if open >= 3 {
 					next_end - next_start >= open
-						&& is_closing_fence_line(text, next_start, next_end, quote)
+						&& is_closing_fence_line(text, next_start, next_end, opener_line)
 				} else {
 					next_end - next_start == open
 				}
@@ -123,42 +128,74 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 struct FenceLine {
 	quote: String,
 	indent: usize,
+	column: usize,
+	list_content: Option<usize>,
+}
+
+impl FenceLine {
+	fn top_level() -> Self {
+		Self {
+			quote: String::new(),
+			indent: 0,
+			column: 0,
+			list_content: None,
+		}
+	}
 }
 
 fn fence_line_context(text: &str, start: usize) -> Option<FenceLine> {
 	let line_start = text[..start].rfind('\n').map_or(0, |n| n + 1);
 	let mut quote = String::new();
 	let mut indent = 0;
+	let mut column = 0;
 	let mut list_seen = false;
+	let mut list_content = None;
 	let prefix: Vec<char> = text[line_start..start].chars().collect();
 	let mut at = 0;
 	while at < prefix.len() {
 		match prefix[at] {
-			' ' => indent += 1,
-			'\t' => indent += 4 - (indent % 4),
+			' ' => {
+				indent += 1;
+				column += 1;
+			}
+			'\t' => {
+				let width = 4 - (column % 4);
+				indent += width;
+				column += width;
+			}
 			'>' => {
 				if indent > 3 {
 					return None;
 				}
 				quote.push('>');
 				indent = 0;
+				column = 0;
+				list_seen = false;
+				list_content = None;
 			}
 			'-' | '*' | '+' | '0'..='9' => {
 				if list_seen || indent > 3 {
 					return None;
 				}
-				at = list_marker_end(&prefix, at)?;
+				let end = list_marker_end(&prefix, at)?;
+				column += end - at;
+				list_content = Some(column + 1);
 				list_seen = true;
 				indent = 0;
+				at = end;
 				continue;
 			}
 			_ => return None,
 		}
 		at += 1;
 	}
-	Some(FenceLine { quote, indent })
+	Some(FenceLine {
+		quote,
+		indent,
+		column,
+		list_content,
+	})
 }
-
 /// Index just past a list marker at `at` (`-`/`*`/`+`/`1.`/`1)` + whitespace), if any.
 fn list_marker_end(chars: &[char], at: usize) -> Option<usize> {
 	match chars[at] {
@@ -180,17 +217,25 @@ fn list_marker_end(chars: &[char], at: usize) -> Option<usize> {
 /// container `quote`: same blockquote prefix, at most three columns of
 /// indent, and only whitespace after the run, as the renderer requires
 /// (`~~~not-a-closer` stays inside the block).
-fn is_closing_fence_line(text: &str, start: usize, end: usize, quote: &str) -> bool {
+fn is_closing_fence_line(text: &str, start: usize, end: usize, opener: &FenceLine) -> bool {
 	let Some(line) = fence_line_context(text, start) else {
 		return false;
 	};
-	if line.indent >= 4 || line.quote != quote {
+	if line.quote != opener.quote {
+		return false;
+	}
+	// A new list marker never closes; following a list opener, only a
+	// continuation line at the list content column (within three) does.
+	let container_ok = match opener.list_content {
+		None => line.list_content.is_none() && line.indent < 4,
+		Some(col) => line.list_content.is_none() && line.column >= col && line.column - col <= 3,
+	};
+	if !container_ok {
 		return false;
 	}
 	let line_end = text[end..].find('\n').map_or(text.len(), |n| end + n);
 	text[end..line_end].trim().is_empty()
 }
-
 fn is_word_char(ch: char) -> bool {
 	ch.is_alphanumeric() || ch == '_' || is_combining_mark(ch)
 }
@@ -603,22 +648,43 @@ fn convert_times_plain(
 // Fenced-block unindent
 
 /// Whether `line` starts a fence, with its marker (backtick or tilde) and run length.
-fn fence_run(line: &str) -> Option<(u8, usize)> {
-	let chars: Vec<char> = line.chars().collect();
+struct FenceRun {
+	marker: u8,
+	run: usize,
+	list_content: Option<usize>,
+	column: usize,
+	end: usize,
+}
+
+fn fence_run(line: &str) -> Option<FenceRun> {
+	let indexed: Vec<(usize, char)> = line.char_indices().collect();
+	let chars: Vec<char> = indexed.iter().map(|(_, ch)| *ch).collect();
 	let mut indent = 0;
+	let mut column = 0;
 	let mut list_seen = false;
+	let mut list_content = None;
 	let mut at = 0;
 	while at < chars.len() {
 		match chars[at] {
-			' ' => indent += 1,
-			'\t' => indent += 4 - (indent % 4),
+			' ' => {
+				indent += 1;
+				column += 1;
+			}
+			'\t' => {
+				let width = 4 - (column % 4);
+				indent += width;
+				column += width;
+			}
 			'-' | '*' | '+' | '0'..='9' => {
 				if list_seen || indent > 3 {
 					return None;
 				}
-				at = list_marker_end(&chars, at)?;
+				let end = list_marker_end(&chars, at)?;
+				column += end - at;
+				list_content = Some(column + 1);
 				list_seen = true;
 				indent = 0;
+				at = end;
 				continue;
 			}
 			'`' | '~' => {
@@ -629,7 +695,18 @@ fn fence_run(line: &str) -> Option<(u8, usize)> {
 				while at + run < chars.len() && chars[at + run] == chars[at] {
 					run += 1;
 				}
-				return (run >= 3).then_some((chars[at] as u8, run));
+				let end = if at + run < indexed.len() {
+					indexed[at + run].0
+				} else {
+					line.len()
+				};
+				return Some(FenceRun {
+					marker: chars[at] as u8,
+					run,
+					list_content,
+					column,
+					end,
+				});
 			}
 			_ => return None,
 		}
@@ -637,17 +714,20 @@ fn fence_run(line: &str) -> Option<(u8, usize)> {
 	}
 	None
 }
-fn fence_closes(line: &str, marker: u8, open: usize) -> bool {
-	let Some((found, run)) = fence_run(line) else {
+
+fn fence_closes(line: &str, opener: &FenceRun) -> bool {
+	let Some(found) = fence_run(line) else {
 		return false;
 	};
-	if found != marker || run < open {
+	if found.marker != opener.marker || found.run < opener.run {
 		return false;
 	}
-	let trimmed = line.trim_start_matches([' ', '\t']);
-	trimmed[run..].trim().is_empty()
+	let container_ok = match opener.list_content {
+		None => found.list_content.is_none(),
+		Some(col) => found.list_content.is_none() && found.column >= col && found.column - col <= 3,
+	};
+	container_ok && line[found.end..].trim().is_empty()
 }
-
 /// Whether `line` holds a second run of `marker` (at least three long) after
 /// its opening run: a one-line backtick pair such as ```inline```, which is a
 /// code span for the renderer and never opens a block here. Tilde pairs do
@@ -682,12 +762,12 @@ pub(crate) fn unindent(text: &str) -> String {
 	let mut out: Vec<String> = Vec::with_capacity(lines.len());
 	let mut index = 0;
 	while index < lines.len() {
-		let Some((marker, open)) = fence_run(lines[index]) else {
+		let Some(opener) = fence_run(lines[index]) else {
 			out.push(lines[index].to_owned());
 			index += 1;
 			continue;
 		};
-		if line_closes_fence(lines[index], marker) {
+		if line_closes_fence(lines[index], opener.marker) {
 			out.push(lines[index].to_owned());
 			index += 1;
 			continue;
@@ -695,11 +775,11 @@ pub(crate) fn unindent(text: &str) -> String {
 		out.push(lines[index].to_owned());
 		index += 1;
 		let start = out.len();
-		while index < lines.len() && !fence_closes(lines[index], marker, open) {
+		while index < lines.len() && !fence_closes(lines[index], &opener) {
 			out.push(lines[index].to_owned());
 			index += 1;
 		}
-		unindent_block(&mut out[start..], marker, open);
+		unindent_block(&mut out[start..], &opener);
 		if index < lines.len() {
 			out.push(lines[index].to_owned());
 			index += 1;
@@ -708,7 +788,7 @@ pub(crate) fn unindent(text: &str) -> String {
 	out.join("\n")
 }
 
-fn unindent_block(lines: &mut [String], marker: u8, open: usize) {
+fn unindent_block(lines: &mut [String], opener: &FenceRun) {
 	let mut common: Option<String> = None;
 	for line in lines.iter().filter(|line| !line.trim().is_empty()) {
 		let indent: String = line
@@ -731,22 +811,39 @@ fn unindent_block(lines: &mut [String], marker: u8, open: usize) {
 	let Some(common) = common.filter(|prefix| !prefix.is_empty()) else {
 		return;
 	};
-	// Stripping must not promote an interior line into a closing fence
-	// (six spaces before a marker become two under a four-space prefix):
-	// a block where that would happen is left as written.
+	// In a list item, keep the container indentation and strip only beyond it.
+	let strip = match opener.list_content {
+		None => common.clone(),
+		Some(keep) => {
+			let mut cols = 0;
+			let mut remove = String::new();
+			for ch in common.chars() {
+				let width = if ch == '\t' { 4 - (cols % 4) } else { 1 };
+				if cols >= keep {
+					remove.push(ch);
+				}
+				cols += width;
+			}
+			remove
+		}
+	};
+	if strip.is_empty() {
+		return;
+	}
+	// Stripping must not promote an interior line into a closing fence.
 	if lines
 		.iter()
 		.filter(|line| !line.trim().is_empty())
 		.any(|line| {
-			!fence_closes(line, marker, open)
+			!fence_closes(line, opener)
 				&& line
-					.strip_prefix(&common)
-					.is_some_and(|stripped| fence_closes(stripped, marker, open))
+					.strip_prefix(&strip)
+					.is_some_and(|stripped| fence_closes(stripped, opener))
 		}) {
 		return;
 	}
 	for line in lines.iter_mut().filter(|line| !line.trim().is_empty()) {
-		if let Some(stripped) = line.strip_prefix(&common) {
+		if let Some(stripped) = line.strip_prefix(&strip) {
 			*line = stripped.to_owned();
 		}
 	}
@@ -873,6 +970,24 @@ mod tests {
 		assert_eq!(convert(quoted), quoted);
 		let listed = "- ~~~\n  cat 14:30\n  ~~~";
 		assert_eq!(convert(listed), listed);
+		assert_eq!(
+			convert("- ~~~\n  cat 14:30\n  ~~~\n14:30"),
+			format!(
+				"- ~~~\n  cat 14:30\n  ~~~\n<t:{}:t>",
+				at(2026, 6, 1, 14, 30, UtcOffset::UTC).unix_timestamp()
+			)
+		);
+		// A new list marker does not close a top-level fence.
+		let listed_body = "~~~\n- ~~~\ncat 14:30\n~~~";
+		assert_eq!(convert(listed_body), listed_body);
+		// An escaped tilde run is plain text.
+		assert_eq!(
+			convert("\\~~~ cat 14:30"),
+			format!(
+				"\\~~~ cat <t:{}:t>",
+				at(2026, 6, 1, 14, 30, UtcOffset::UTC).unix_timestamp()
+			)
+		);
 		assert_eq!(convert("\\``cat 14:30`"), "\\``cat 14:30`");
 		// An escaped backtick cannot open a span, but a literal backslash
 		// inside a span does not stop the closing run from closing it.
@@ -1181,7 +1296,7 @@ mod tests {
 		assert_eq!(unindent("~~~\n   a\n   b\n   ~~~"), "~~~\na\nb\n   ~~~");
 		assert_eq!(
 			unindent("- ~~~\n    cat\n      dog\n  ~~~"),
-			"- ~~~\ncat\n  dog\n  ~~~"
+			"- ~~~\n  cat\n    dog\n  ~~~"
 		);
 	}
 }

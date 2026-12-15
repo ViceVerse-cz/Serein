@@ -1621,13 +1621,18 @@ impl MessagingUi {
 				);
 			}
 			ui.add_space(8.0);
+			let mut added = false;
 			ui.add_enabled_ui(rules.len() < model::MAX_TEXT_REPLACE_RULES, |ui| {
 				if design::button(ui, "settings-text-replace-add", design::ButtonKind::Neutral)
 					.clicked()
 				{
 					rules.push(model::TextReplaceRule::default());
+					added = true;
 				}
 			});
+			if added {
+				self.text_replace_rejection = None;
+			}
 			design::hint(ui, "settings-text-replace-description");
 		});
 		design::group(ui, "settings-message-authors", |ui| {

@@ -3945,19 +3945,23 @@ impl MessagingUi {
 		};
 		// Second value: replacements were skipped because they would have
 		// exceeded the output budget; the pre-replacement text is kept. Third
-		// value: replacements removed every effective character, which the
+		// value: replacements removed all text, which the
 		// caller reports instead of sending an empty message.
 		let mut replacements_skipped = false;
 		let mut replacements_emptied = false;
 		if !self.text_replace_rules.is_empty() && (!edit || self.text_replace_on_edits) {
 			match outgoing::replace_rules(&out, &self.text_replace_rules) {
 				Some(replaced) => {
-					replacements_emptied =
+					// Sends read `@silent` as a marker; edits send it literally.
+					replacements_emptied = if edit {
+						!out.trim().is_empty() && replaced.trim().is_empty()
+					} else {
 						!model::message_options::content(&out).0.trim().is_empty()
 							&& model::message_options::content(&replaced)
 								.0
 								.trim()
-								.is_empty();
+								.is_empty()
+					};
 					out = replaced;
 				}
 				None => replacements_skipped = true,
@@ -5404,7 +5408,7 @@ impl MessagingUi {
                                 {
                                     self.deleting = Some((*edit_channel, *message));
                                 } else if replacements_emptied
-    && model::message_options::content(&edited).0.trim().is_empty()
+    && edited.trim().is_empty()
     && state.timeline.get(*message).is_some_and(|target| {
         target.channel == *edit_channel && target.attachments.is_empty()
     })
@@ -5413,8 +5417,8 @@ impl MessagingUi {
         design::Level::Error,
         crate::i18n::translate("composer-replacements-removed-all-text"),
     );
-} else if model::message_options::valid(content, state.content_limit(), true)
-    && !model::message_options::valid(&edited, state.content_limit(), true)
+} else if content.chars().count() <= state.content_limit()
+    && edited.chars().count() > state.content_limit()
 {
     self.toasts.push(
         design::Level::Error,
@@ -12598,6 +12602,21 @@ mod composer_tests {
 				&& !view.remove_attachment_requested
 				&& !view.cancel_upload_requested
 		);
+	}
+
+	#[test]
+	fn edit_replacements_keep_silent_literal() {
+		let view = MessagingUi {
+			text_replace_on_edits: true,
+			text_replace_rules: vec![model::TextReplaceRule::new("cat".into(), "@silent".into())],
+			..Default::default()
+		};
+		let (edited, _, emptied) = view.outgoing_transform("cat", true);
+		assert_eq!(edited, "@silent");
+		assert!(!emptied, "an edit to the literal text @silent is not empty");
+		let (sent, _, sent_emptied) = view.outgoing_transform("cat", false);
+		assert_eq!(sent, "@silent");
+		assert!(sent_emptied, "a send of only the @silent marker is empty");
 	}
 
 	#[test]

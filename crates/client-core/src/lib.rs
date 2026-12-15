@@ -359,6 +359,8 @@ pub enum Command {
 		channel: Id,
 		message: Id,
 		content: String,
+		/// Empty content clears the caption of a message whose attachments remain.
+		allow_empty: bool,
 	},
 	/// Remove all embeds from the signed-in user's own message: the existing flags
 	/// OR SUPPRESS_EMBEDS (Edit Message requires echoing every previously set bit).
