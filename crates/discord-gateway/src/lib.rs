@@ -2078,7 +2078,13 @@ async fn run_session(
 						if matches!(command,client_core::voice::Command::SetMute{..}|client_core::voice::Command::SetCamera{..}) {
 							calls.state_send_failed();
 						}
+						if matches!(command,client_core::voice::Command::StopWatching{..}) {
+							calls.watch_stop_send_failed();
+						}
 						break;
+					}
+					if matches!(command,client_core::voice::Command::StopWatching{..}) {
+						calls.watch_stop_sent();
 					}
 					if let Some(channel)=connect && let Some(packet)=calls.channel_info_packet(channel)
 						&& !matches!(timeout(Duration::from_secs(5),socket.send(packet)).await,Ok(Ok(()))) {break;}
