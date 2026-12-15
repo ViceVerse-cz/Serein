@@ -4729,7 +4729,8 @@ impl TimelineView {
 													.rect;
 											}
 											if let Some(marker) = edit_marker {
-												marker.show(ui, Some(state));
+												let response = marker.show(ui, Some(state));
+												surface.keep(&response);
 											}
 											if formatted.limited
 												&& !alternative

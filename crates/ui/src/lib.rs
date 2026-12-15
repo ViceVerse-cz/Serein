@@ -5755,6 +5755,14 @@ impl MessagingUi {
 	/// service layer.
 	pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
 		self.avatars.sync_pass(ui.ctx().cumulative_pass_nr());
+		// The edit-history policy and its clear action belong to every page, not
+		// only the conversation draw: disabling or clearing from Home or a forum
+		// must release retained versions even while no conversation is shown.
+		state.set_keep_edit_history(self.keep_edit_history);
+		if self.clear_edit_history_requested {
+			self.clear_edit_history_requested = false;
+			state.clear_edit_history();
+		}
 		let commands = self.show_frame(ui, state);
 		self.end_unseen_keybind_capture();
 		self.end_frame_snapshot(ui.ctx());
@@ -6771,7 +6779,6 @@ impl MessagingUi {
 				self.timeline.hide_media_links = self.reading_preferences.hide_media_links;
 				self.timeline.hide_blocked_messages = self.hide_blocked_messages;
 				self.timeline.hide_ignored_messages = self.hide_ignored_messages;
-				state.set_keep_edit_history(self.keep_edit_history);
 				self.timeline.hide_server_tags =
 					self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
 				self.timeline.spoiler_media_style = self.spoiler_media_style;
@@ -6895,10 +6902,6 @@ impl MessagingUi {
 				}
 				if let Some(id) = self.timeline.remove_preserved.take() {
 					state.discard_preserved_deleted(id);
-				}
-				if self.clear_edit_history_requested {
-					self.clear_edit_history_requested = false;
-					state.clear_edit_history();
 				}
 				if let Some(nonce) = self.timeline.restore_pending.take() {
 					if state

@@ -2450,7 +2450,10 @@ impl Formatted {
 					if !spans.is_empty() && ui.available_size_before_wrap().x >= 4.0 {
 						ui.add_space(4.0);
 					}
-					marker.show(ui, render.source.map(|source| source.state));
+					let response = marker.show(ui, render.source.map(|source| source.state));
+					// The marker can sit on the last text line, inside the selection
+					// band: keep its rect clickable instead of selecting text there.
+					render.surface.keep(&response);
 				}
 			},
 		);
@@ -4058,6 +4061,100 @@ mod tests {
 		assert!(
 			has_text(&opened.shapes, "prior synthetic text"),
 			"clicking the marker must list the retained prior text"
+		);
+		opened.drop_without_applying_deltas();
+	}
+
+	#[test]
+	fn edited_marker_on_last_text_line_opens_versions_on_click() {
+		fn bounds(shape: &egui::Shape, label: &str) -> Option<egui::Rect> {
+			match shape {
+				egui::Shape::Text(text) if text.galley.job.text == label => {
+					Some(text.galley.rect.translate(text.pos.to_vec2()))
+				}
+				egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| bounds(shape, label)),
+				_ => None,
+			}
+		}
+		fn has_text(shapes: &[egui::epaint::ClippedShape], label: &str) -> bool {
+			shapes
+				.iter()
+				.any(|shape| bounds(&shape.shape, label).is_some())
+		}
+		let ctx = egui::Context::default();
+		let mut state = test_support::demo_state();
+		state.set_keep_edit_history(true);
+		let mut message = test_support::message(9100, Id(20));
+		message.content = "prior synthetic text".into();
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		state.timeline.record_edit_prior(message.id, Some(0));
+		let parsed = super::Formatted::parse("A short edited message.");
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut draw = |time, events| {
+			ctx.run_ui(
+				egui::RawInput {
+					time: Some(time),
+					events,
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(540.0, 260.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					let mut surface = crate::select::Surface::new(ui, "body");
+					let source = crate::mentions::MentionSource {
+						state: &state,
+						channel: message.channel,
+					};
+					parsed.show_body(
+						ui,
+						&mut None,
+						&[],
+						Some(&source),
+						&mut crate::profiles::ProfileSession::default(),
+						(&[], &mut None, &[], &[]),
+						(&mut avatars, true, &mut 0),
+						&mut surface,
+						"",
+						crate::design::MessageCardSurface::Conversation,
+						Some(super::EditMarker {
+							edited_at: Some(0),
+							message: Some(message.id),
+							has_history: true,
+						}),
+					);
+					surface.finish(ui);
+				},
+			)
+		};
+		let initial = draw(0.0, vec![]);
+		let label = crate::i18n::translate("timeline-show-with-scroll-edited");
+		let marker = initial
+			.shapes
+			.iter()
+			.find_map(|shape| bounds(&shape.shape, &label))
+			.expect("edited marker on the text line");
+		let center = marker.center();
+		initial.drop_without_applying_deltas();
+		let press = |pressed: bool| {
+			vec![egui::Event::PointerButton {
+				pos: center,
+				button: egui::PointerButton::Primary,
+				pressed,
+				modifiers: egui::Modifiers::default(),
+			}]
+		};
+		draw(0.05, vec![egui::Event::PointerMoved(center)]).drop_without_applying_deltas();
+		draw(0.10, press(true)).drop_without_applying_deltas();
+		draw(0.15, press(false)).drop_without_applying_deltas();
+		let opened = draw(0.20, vec![]);
+		assert!(
+			has_text(&opened.shapes, "prior synthetic text"),
+			"clicking the last-line marker must open its versions instead of selecting text"
 		);
 		opened.drop_without_applying_deltas();
 	}

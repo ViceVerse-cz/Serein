@@ -49,10 +49,19 @@ struct Window {
 	/// the service's latest, so it stays current while that is unchanged, even when the
 	/// latest known message was deleted and the page ends earlier.
 	validated: Option<Id>,
+	/// Kept despite a live event in its channel (retained edit history); the rows may
+	/// be stale and the window must revalidate before it can be shown as current.
+	stale: bool,
 }
 /// A restored window that may be shown as the current page without revalidation.
 pub(crate) struct Trusted {
 	pub older_exhausted: bool,
+}
+/// Outcome of swapping in a dormant window: trust for the latest page, plus whether
+/// the restored rows are known-stale and must revalidate before showing as current.
+pub(crate) struct Restored {
+	pub trusted: Option<Trusted>,
+	pub stale: bool,
 }
 /// Opaque resident state, public so external synthetic State struct updates remain valid.
 #[derive(Default)]
@@ -222,6 +231,7 @@ impl State {
 			.channel(entry.identity.id)
 			.and_then(|channel| channel.last_message);
 		self.gateway_connected
+			&& !entry.stale
 			&& entry.parked.elapsed() < TRUST_AGE
 			&& latest.is_some()
 			&& (entry.timeline.iter().next_back().map(|message| message.id) == latest
@@ -289,12 +299,14 @@ impl State {
 			older_exhausted,
 			speculative: true,
 			validated: self.channel(channel).and_then(|entry| entry.last_message),
+			stale: false,
 		});
 		self.enforce_resident_budget();
 	}
-	/// Swap the active timeline for `channel`'s dormant window. Returns `Some` when the restored
-	/// window is recent, untouched and ends at the channel's latest known message.
-	pub(crate) fn select_resident(&mut self, channel: Id) -> Option<Trusted> {
+	/// Swap the active timeline for `channel`'s dormant window. The restored window is
+	/// trusted when recent, untouched and ending at the channel's latest known message;
+	/// `stale` marks a window kept despite a live event, which must revalidate first.
+	pub(crate) fn select_resident(&mut self, channel: Id) -> Restored {
 		self.prune_resident();
 		// Take the destination first, before parking can evict the oldest entry.
 		let restored = self
@@ -303,6 +315,7 @@ impl State {
 			.iter()
 			.position(|entry| entry.identity.id == channel)
 			.and_then(|index| self.resident.entries.remove(index));
+		let stale = restored.as_ref().is_some_and(|entry| entry.stale);
 		let trusted = restored
 			.as_ref()
 			.filter(|entry| self.current(entry))
@@ -340,6 +353,7 @@ impl State {
 					older_exhausted,
 					speculative: false,
 					validated: None,
+					stale: false,
 				});
 			}
 		}
@@ -350,7 +364,7 @@ impl State {
 			.set_preserve_deleted_messages(self.preserve_deleted_messages);
 		self.timeline.set_keep_edit_history(self.keep_edit_history);
 		self.enforce_resident_budget();
-		trusted
+		Restored { trusted, stale }
 	}
 	pub(crate) fn invalidate_resident_event(&mut self, event: &Event) {
 		let deletion = match event {
@@ -414,15 +428,11 @@ impl State {
 					.find(|w| w.identity.id == channel)
 			{
 				// A window carrying retained prior versions stays parked (its charge
-				// is already in the resident budget), backdated so it can never be
-				// trusted as fresh again; returning revalidates it and the page
-				// landing keeps the versions.
+				// is already in the resident budget), marked stale so no navigation
+				// path can show it as current until a refetched page lands; the
+				// landing page keeps the versions for rows that remain.
 				if window.timeline.has_any_edit_history() {
-					if let Some(backdated) =
-						Instant::now().checked_sub(TRUST_AGE + Duration::from_secs(1))
-					{
-						window.parked = backdated;
-					}
+					window.stale = true;
 					return;
 				}
 				window.timeline.drop_live_history();
@@ -606,6 +616,43 @@ mod tests {
 		assert_eq!(state.edit_versions(Id(2001)).len(), 1);
 		state.logout();
 		assert!(state.edit_versions(Id(2001)).is_empty());
+	}
+
+	#[test]
+	fn stale_history_window_revalidates_on_return_to_saved_position() {
+		let mut state = state();
+		state.set_keep_edit_history(true);
+		load(&mut state, 1);
+		// Record a prior version in channel 1, then leave it parked at a saved
+		// reading position partway up the page.
+		let mut update = patch(1);
+		update.edited = Patch::Value(50);
+		apply(&mut state, Event::Patch(update));
+		assert_eq!(state.edit_versions(Id(1001)).len(), 1);
+		state.remember_reading(
+			Id(1),
+			crate::ReadingCursor {
+				message: Some(Id(1010)),
+				inset: 0.0,
+			},
+		);
+		load(&mut state, 2);
+		assert_eq!(state.resident_window_count(), 1);
+		// An offscreen edit lands in the parked channel: the window is kept for
+		// its retained versions, but its rows are now known-stale.
+		let mut update = patch(1);
+		update.id = Id(1002);
+		update.content = Patch::Value("Offscreen edit".into());
+		update.edited = Patch::Value(60);
+		apply(&mut state, Event::Patch(update));
+		// Returning must not present the stale rows as current at the saved
+		// position: a history fetch is issued instead.
+		let command = state.select(Id(1));
+		assert_ne!(state.freshness, Freshness::Fresh);
+		assert!(
+			matches!(command, Some(Command::History { .. })),
+			"returning to a stale window must refetch"
+		);
 	}
 
 	#[test]

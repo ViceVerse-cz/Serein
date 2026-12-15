@@ -248,8 +248,11 @@ impl Timeline {
 			self.edit_order.push_back(id);
 			Vec::new()
 		});
+		let before_capacity = entry.capacity();
 		entry.push(version);
-		self.edit_bytes += charge;
+		// Charge the vector's own allocation too: capacity growth here, released
+		// in full when the entry drops in `drop_edit_history`.
+		self.edit_bytes += charge + (entry.capacity() - before_capacity) * size_of::<EditVersion>();
 		self.edit_version_count += 1;
 		while self
 			.edit_history
@@ -309,7 +312,8 @@ impl Timeline {
 	}
 	fn drop_edit_history(&mut self, id: Id) {
 		if let Some(versions) = self.edit_history.remove(&id) {
-			self.edit_bytes -= versions.iter().map(edit_version_charge).sum::<usize>();
+			self.edit_bytes -= versions.iter().map(edit_version_charge).sum::<usize>()
+				+ versions.capacity() * size_of::<EditVersion>();
 			self.edit_version_count -= versions.len();
 			self.edit_order.retain(|entry| *entry != id);
 		}
@@ -396,9 +400,7 @@ impl Timeline {
 			- self.patches.len() * size_of::<MessagePatch>()
 			+ tree_bytes::<(Id, Vec<EditVersion>)>(self.edit_history.len())
 			+ tree_bytes::<Id>(self.edit_order.len())
-			+ self
-				.edit_bytes
-				.saturating_sub(self.edit_version_count * size_of::<EditVersion>())
+			+ self.edit_bytes
 	}
 	pub fn begin_page(&mut self, older: bool) {
 		// Set eviction direction before live events can race the history response.
@@ -1119,6 +1121,18 @@ mod tests {
 			assert_eq!(versions.len(), MAX_EDIT_VERSIONS);
 			assert_eq!(versions[0].content, "v2");
 			assert_eq!(versions[0].edited_at, Some(3));
+			// The charge covers version structs, string capacities, and the
+			// backing vector allocation, and releases in full on clear.
+			let stored = timeline.edit_history.get(&Id(1)).expect("history kept");
+			assert_eq!(
+				timeline.edit_bytes,
+				stored.iter().map(edit_version_charge).sum::<usize>()
+					+ stored.capacity() * size_of::<EditVersion>()
+			);
+			let charged = timeline.retained_bytes();
+			timeline.clear_edit_history();
+			assert_eq!(timeline.edit_bytes, 0);
+			assert!(timeline.retained_bytes() < charged);
 		}
 		{
 			let mut timeline = Timeline::default();

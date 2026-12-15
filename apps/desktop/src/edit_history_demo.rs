@@ -130,15 +130,37 @@ impl eframe::App for EvidenceApp {
 					bytes,
 				)
 				.ok_or("Invalid screenshot pixel count")?;
+				let image = image::DynamicImage::ImageRgba8(image);
+				// Encode to a caller-owned buffer first, then write, flush, and
+				// verify the on-disk length before this capture counts as saved:
+				// a buffered writer can otherwise report a short PNG as success.
+				let mut encoded: Vec<u8> = Vec::new();
 				image
-					.save_with_format(&output, image::ImageFormat::Png)
+					.write_to(
+						&mut std::io::Cursor::new(&mut encoded),
+						image::ImageFormat::Png,
+					)
 					.map_err(|error| error.to_string())?;
+				if encoded.is_empty() || encoded.len() > 2 * 1024 * 1024 {
+					return Err(
+						"Screenshot-encoded PNG is empty or exceeds the 2 MiB evidence limit"
+							.into(),
+					);
+				}
+				{
+					use std::io::Write;
+					let mut file =
+						std::fs::File::create(&output).map_err(|error| error.to_string())?;
+					file.write_all(&encoded)
+						.map_err(|error| error.to_string())?;
+					file.flush().map_err(|error| error.to_string())?;
+				}
 				if std::fs::metadata(&output)
 					.map_err(|error| error.to_string())?
 					.len()
-					> 2 * 1024 * 1024
+					!= encoded.len() as u64
 				{
-					return Err("Screenshot exceeds the 2 MiB evidence limit".into());
+					return Err("Screenshot file is shorter than the encoded PNG".into());
 				}
 				Ok(())
 			}));

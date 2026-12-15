@@ -1512,7 +1512,8 @@ impl State {
 		self.remember_channel(channel);
 		self.retire_archived_thread(Some(channel));
 		self.typing.clear();
-		let trusted = self.select_resident(channel);
+		let restored = self.select_resident(channel);
+		let trusted = restored.trusted;
 		self.history_targeted = false;
 		self.history_navigation.clear();
 		if self.shared_member_list_id(channel).is_none() {
@@ -1541,13 +1542,16 @@ impl State {
 			self.cancel_history();
 			self.history_before = None;
 			// A restored resident is a session-local, previously fresh window;
-			// live mutations and permission/identity changes already evict it. Only a
-			// window holding the live target is presented as loaded: a deletion-only or
-			// unrelated window stays Stale, and the caller requests the target's page.
-			self.freshness = if self
-				.timeline
-				.get(target)
-				.is_some_and(|message| message.channel == channel)
+			// live mutations and permission/identity changes already evict it, and
+			// a window kept stale for retained edit history must revalidate first.
+			// Only a window holding the live target is presented as loaded: a
+			// deletion-only or unrelated window stays Stale, and the caller
+			// requests the target's page.
+			self.freshness = if !restored.stale
+				&& self
+					.timeline
+					.get(target)
+					.is_some_and(|message| message.channel == channel)
 				&& !self.timeline.is_deleted(target)
 			{
 				Freshness::Fresh
@@ -1557,7 +1561,10 @@ impl State {
 			return Apply::Opened(None);
 		}
 		if let Some(message) = self.reading(channel).and_then(|cursor| cursor.message) {
-			if self.timeline.get(message).is_some() && !self.timeline.is_deleted(message) {
+			if !restored.stale
+				&& self.timeline.get(message).is_some()
+				&& !self.timeline.is_deleted(message)
+			{
 				self.cancel_history();
 				self.history_before = None;
 				self.history_targeted = false;
