@@ -2036,6 +2036,13 @@ mod tests {
 		assert!(
 			super::restrict_database_file(&root.join("missing").join("client.sqlite3")).is_err()
 		);
+		// A dangling symlink exercises the set_permissions failure path:
+		// creation reports AlreadyExists, then chmod follows the link to a
+		// missing target and fails, which must surface rather than be ignored.
+		let dangling = root.join("dangling.sqlite3");
+		std::os::unix::fs::symlink("missing-target", &dangling).unwrap();
+		assert!(super::restrict_database_file(&dangling).is_err());
+		std::fs::remove_file(&dangling).unwrap();
 		std::fs::remove_file(&file).unwrap();
 		std::fs::remove_dir(root).unwrap();
 	}
