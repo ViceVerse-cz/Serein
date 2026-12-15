@@ -40,11 +40,13 @@ fn refocus_id(id: egui::Id) -> egui::Id {
 /// The Menu key, or Shift+F10 where there is none, opens the focused field's menu at the caret.
 /// Repeat presses from a held key do not count, so holding the key cannot reopen the menu
 /// or steal focus back to its first row.
+pub(crate) fn menu_key_event(event: &egui::Event) -> bool {
+	matches!(event, egui::Event::Key { key: egui::Key::Menu, pressed: true, repeat: false, modifiers, .. } if modifiers.is_none())
+		|| matches!(event, egui::Event::Key { key: egui::Key::F10, pressed: true, repeat: false, modifiers, .. } if modifiers.shift_only())
+}
+
 pub(crate) fn menu_key_pressed(input: &egui::InputState) -> bool {
-	input.events.iter().any(|event| {
-		matches!(event, egui::Event::Key { key: egui::Key::Menu, pressed: true, repeat: false, modifiers, .. } if modifiers.is_none())
-			|| matches!(event, egui::Event::Key { key: egui::Key::F10, pressed: true, repeat: false, modifiers, .. } if modifiers.shift_only())
-	})
+	input.events.iter().any(menu_key_event)
 }
 
 /// Whether the menu key opens the text menu of the field `response` this frame.

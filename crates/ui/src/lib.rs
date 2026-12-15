@@ -4494,20 +4494,41 @@ impl MessagingUi {
 			None
 		};
 		let demo = state.demo;
+		// Read the opener before anything below can consume it: a SendMessage chord
+		// bound to Menu or Shift+F10 must not eat the event the menu still needs.
+		let menu_opening = ctx.input(crate::text_menu::menu_key_pressed);
 		let send_pressed = keyboard_enabled
 			&& !self.ime_active
 			&& !ime_this_frame
 			&& ctx.memory(|m| m.has_focus(composer_id))
 			&& ctx.input_mut(|i| {
-				self.keybinds
+				let mut opener_events = Vec::new();
+				if menu_opening {
+					// Hold the opener events back from the chord check and take plain
+					// Enter out of this frame either way, so the editor below cannot
+					// turn it into a newline when SendMessage is bound elsewhere.
+					i.events.retain(|event| {
+						if crate::text_menu::menu_key_event(event) {
+							opener_events.push(event.clone());
+							false
+						} else {
+							true
+						}
+					});
+					i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+				}
+				let pressed = self
+					.keybinds
 					.chords(model::KeybindAction::SendMessage)
-					.any(|chord| crate::keybinds::pressed_exact(i, chord))
+					.any(|chord| crate::keybinds::pressed_exact(i, chord));
+				if menu_opening {
+					i.events.extend(opener_events);
+				}
+				pressed
 			});
 		// The text menu owns the frame its opener is pressed in; Enter there opens
-		// the menu instead of sending, even when no suggestion consumed it. The
-		// shortcut is still consumed above, so the editor below cannot turn the
-		// same Enter into a newline before the menu opens.
-		let enter = send_pressed && !ctx.input(crate::text_menu::menu_key_pressed);
+		// the menu instead of sending, even when no suggestion consumed it.
+		let enter = send_pressed && !menu_opening;
 		let placeholder = state.channel(channel).map_or_else(
 			|| crate::i18n::translate("composer-placeholder"),
 			|c| {
@@ -7656,6 +7677,44 @@ mod composer_tests {
 			"{labels:?}"
 		);
 		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		// Rebinding SendMessage does not change opener-frame ownership: with
+		// Ctrl+Enter, plain Enter must not reach the editor as a newline; with
+		// Shift+F10 as the send chord, the opener opens the menu instead of sending.
+		view.keybinds.send_message = model::KeyChord::new("Enter", model::keybinds::CTRL);
+		frame(
+			&mut view,
+			&mut state,
+			[key(egui::Key::Menu), key(egui::Key::Enter)].concat(),
+		);
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		assert_eq!(
+			state.drafts.get(&channel).map(String::as_str),
+			Some("draft")
+		);
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		view.keybinds.send_message = model::KeyChord::new("F10", model::keybinds::SHIFT);
+		frame(&mut view, &mut state, shift_f10());
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		assert_eq!(
+			state.drafts.get(&channel).map(String::as_str),
+			Some("draft")
+		);
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		view.keybinds.send_message = model::KeyChord::new("Enter", 0);
 		// While the menu is open, or opening in the same frame, Escape closes it and keeps
 		// the reply; only a later Escape cancels the reply.
 		state.reply = Some(client_core::Reply::to(Id(20)));
