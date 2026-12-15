@@ -700,7 +700,7 @@ fn fence_run(line: &str) -> Option<FenceRun> {
 				} else {
 					line.len()
 				};
-				return Some(FenceRun {
+				return (run >= 3).then_some(FenceRun {
 					marker: chars[at] as u8,
 					run,
 					list_content,
