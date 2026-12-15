@@ -40,9 +40,10 @@ if ! grep -Fq 'features = ["js"]' "$stage/Cargo.toml"; then
 	echo "vendor-davey: openmls js feature not found in upstream manifest; patch needs manual review" >&2
 	exit 1
 fi
+grep -Eq '^openmls = \{ features = \["js"\], version = "0\.8\.1" \}$' "$stage/Cargo.toml" || { echo "vendor-davey: openmls declaration shape changed; patch needs manual review" >&2; exit 1; }
 sed -i.bak 's/openmls = { features = \["js"\], version = "0.8.1" }/openmls = "0.8.1"/' "$stage/Cargo.toml"
 rm -f "$stage/Cargo.toml.bak"
-if grep -Fq 'features = \["js"\]' "$stage/Cargo.toml"; then
+if grep -Fq 'features = ["js"]' "$stage/Cargo.toml"; then
 	echo "vendor-davey: manifest patch did not apply" >&2
 	exit 1
 fi

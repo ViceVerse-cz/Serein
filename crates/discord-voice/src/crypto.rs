@@ -736,7 +736,7 @@ impl Drop for Dave {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use openmls::prelude::{OpenMlsProvider, ProtocolVersion};
+	use openmls::prelude::{DeserializeBytes as _, OpenMlsProvider, ProtocolVersion};
 	#[test]
 	fn authenticated_padding_only_video_does_not_break_the_following_picture() {
 		let mut cipher = Encryption::new(&[7; 32]);
