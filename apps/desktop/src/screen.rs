@@ -70,6 +70,9 @@ struct Live {
 		Settings,
 		mpsc::Receiver<discord_voice::screen::ChangeResult>,
 	)>,
+	/// When the transport task was first seen finished while the capture worker's
+	/// own outcome had not been reported yet.
+	task_finished_at: Option<Instant>,
 }
 struct Closing {
 	context: Context,
@@ -547,7 +550,17 @@ impl Screen {
 				});
 			}
 			if live.task.is_finished() && failure.is_none() {
-				failure = Some("Screen-share connection ended".into());
+				// The capture worker reports its outcome on a separate channel, which can
+				// lag the transport task ending (the worker closes the frame channel
+				// first). Give that report a brief grace period so its cause is not
+				// masked by the generic end-of-share message; a worker that never
+				// reports still fails here once the grace expires.
+				let since = live.task_finished_at.get_or_insert_with(Instant::now);
+				if since.elapsed() >= Duration::from_secs(2) {
+					failure = Some("Screen-share connection ended".into());
+				} else {
+					ctx.request_repaint_after(Duration::from_millis(50));
+				}
 			}
 		}
 		if let Some(error) = failure {
@@ -724,6 +737,7 @@ impl Screen {
 			task,
 			events,
 			change: None,
+			task_finished_at: None,
 		});
 		Ok(())
 	}

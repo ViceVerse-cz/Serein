@@ -30,52 +30,67 @@ pub(super) enum Mode {
 	VaLegacy,
 	Nvidia,
 	NvidiaCopy,
+	GlSoftware,
 	Software,
 }
 impl Mode {
-	pub(super) const ALL: [Self; 6] = [
+	pub(super) const ALL: [Self; 7] = [
 		Self::Va,
 		Self::VaCopy,
 		Self::VaLegacy,
 		Self::Nvidia,
 		Self::NvidiaCopy,
+		Self::GlSoftware,
 		Self::Software,
 	];
-	/// Attempt order for the installed GPU. When `copy_first` is set (COSMIC, whose portal
-	/// stops a stream that fails to negotiate), the vendor's copy-based mode goes first:
+	/// Attempt order for the installed GPU. The vendor's own mode goes first everywhere:
+	/// a failed first negotiation can leave the portal stream unable to renegotiate
+	/// (seen on COSMIC and on DMA-BUF-only producers such as Niri 26.04), so warming up
+	/// with another vendor's importer must not poison the attempt that could work. When
+	/// `copy_first` is set (COSMIC), the vendor's copy-based mode additionally goes first:
 	/// importing the portal's DMA-BUF straight into vapostproc or EGL fails on portals that
 	/// only offer tiled/compressed formats, while a CPU copy into the same encoder works.
-	pub(super) fn order(gpu: Gpu, copy_first: bool) -> [Self; 6] {
-		if !copy_first {
-			return Self::ALL;
-		}
-		match gpu {
+	pub(super) fn order(gpu: Gpu, copy_first: bool) -> [Self; 7] {
+		match (gpu, copy_first) {
 			// The compositor usually renders on the integrated GPU, so VA-API goes first even
 			// when a discrete NVIDIA card is present.
-			Gpu::Va => [
+			(Gpu::Va, true) => [
 				Self::VaCopy,
 				Self::Va,
 				Self::VaLegacy,
 				Self::Nvidia,
 				Self::NvidiaCopy,
+				Self::GlSoftware,
 				Self::Software,
 			],
-			Gpu::Nvidia => [
+			(Gpu::Nvidia, true) => [
 				Self::NvidiaCopy,
 				Self::Nvidia,
 				Self::VaCopy,
 				Self::Va,
 				Self::VaLegacy,
+				Self::GlSoftware,
 				Self::Software,
 			],
-			Gpu::Other => [
+			(Gpu::Other, true) => [
 				Self::VaCopy,
 				Self::NvidiaCopy,
 				Self::Va,
 				Self::Nvidia,
 				Self::VaLegacy,
+				Self::GlSoftware,
 				Self::Software,
 			],
+			(Gpu::Nvidia, false) => [
+				Self::Nvidia,
+				Self::NvidiaCopy,
+				Self::Va,
+				Self::VaCopy,
+				Self::VaLegacy,
+				Self::GlSoftware,
+				Self::Software,
+			],
+			_ => Self::ALL,
 		}
 	}
 	pub(super) fn label(self) -> &'static str {
@@ -85,11 +100,16 @@ impl Mode {
 			Self::VaLegacy => "H.264 · VA-API hardware encoding · legacy plugin",
 			Self::Nvidia => "H.264 · NVENC hardware encoding",
 			Self::NvidiaCopy => "H.264 · NVENC hardware encoding · CPU scaling",
+			Self::GlSoftware => "H.264 · software encoding (higher CPU use) · OpenGL import",
 			Self::Software => "H.264 · software encoding (higher CPU use)",
 		}
 	}
 	pub(super) fn shares_gl_frames(self) -> bool {
 		self == Self::Nvidia
+	}
+	/// Modes whose pictures arrive as raw frames for the bundled software encoder.
+	pub(super) fn software_encoder(self) -> bool {
+		matches!(self, Self::Software | Self::GlSoftware)
 	}
 	/// Whether the scaler applies PipeWire's crop rectangle: vapostproc always does,
 	/// videoconvertscale only after GStreamer 1.29.2, and the GL mixer never does.
@@ -97,9 +117,11 @@ impl Mode {
 		match self {
 			Self::Va => true,
 			Self::Nvidia => false,
-			Self::VaCopy | Self::VaLegacy | Self::NvidiaCopy | Self::Software => {
-				gst::version() >= (1, 29, 3, 0)
-			}
+			Self::VaCopy
+			| Self::VaLegacy
+			| Self::NvidiaCopy
+			| Self::GlSoftware
+			| Self::Software => gst::version() >= (1, 29, 3, 0),
 		}
 	}
 }
@@ -137,10 +159,14 @@ impl Capture {
 			return Err(INVALID);
 		}
 		let bitrate = bitrate.clamp(250_000, settings.bit_rate());
-		// A fixed rate keeps the GL mixer from fixating a rate from another tee branch.
+		// No fixed framerate in the scaler caps: a fixed rate there propagates upstream
+		// into pipewiresrc's PipeWire offers, which then fail to intersect producers that
+		// advertise a variable rate (framerate 0/1 plus maxFramerate, e.g. Niri 26.04's
+		// DMA-BUF-only screencast). videorate bounds the rate with max-rate instead, and
+		// both tee branches share that bound, so the GL mixer needs no fixed-caps rate.
 		let size = format!(
-			"width={},height={},pixel-aspect-ratio=1/1,framerate={}/1",
-			settings.width, settings.height, settings.fps
+			"width={},height={},pixel-aspect-ratio=1/1",
+			settings.width, settings.height
 		);
 		let preview_size = format!("width={},height={}", settings.width, settings.height);
 		let (scale, preview_scale) = match mode {
@@ -177,6 +203,17 @@ impl Capture {
 					"videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{preview_size}"
 				),
 			),
+			// DMA-BUF-only producers require a modifier in the source offer, which only an
+			// importer downstream (glupload, enumerating EGL modifiers) can satisfy; the
+			// CPU-copy chains above only ever offer system-memory formats.
+			Mode::GlSoftware => (
+				format!(
+					"glupload ! glcolorconvert ! gldownload ! videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{size}"
+				),
+				format!(
+					"videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{preview_size}"
+				),
+			),
 		};
 		let encoder = match mode {
 			Mode::Va | Mode::VaCopy => format!(
@@ -194,9 +231,9 @@ impl Capture {
 				bitrate / 1000,
 				settings.fps * 2
 			),
-			Mode::Software => String::new(),
+			Mode::Software | Mode::GlSoftware => String::new(),
 		};
-		let encode = if mode == Mode::Software {
+		let encode = if mode.software_encoder() {
 			String::new()
 		} else {
 			format!(
@@ -210,11 +247,11 @@ impl Capture {
 		let description = format!(
 			"capsfilter caps=\"video/x-raw(ANY),width=[1,7680],height=[1,4320],pixel-aspect-ratio={{1/1,[1/2147483647,2147483647/1]}}\" ! \
 			queue max-size-buffers=1 max-size-bytes={MAX_SOURCE_BYTES} max-size-time=0 leaky=downstream ! \
-			videorate drop-only=true ! video/x-raw(ANY),framerate={}/1 ! {scale} ! tee name=split \
+			videorate drop-only=true max-rate={} ! {scale} ! tee name=split \
 			split. ! queue max-size-buffers=1 max-size-bytes={MAX_RAW_BYTES} max-size-time=0 leaky=downstream ! \
 			identity name=gate ! {encode} appsink name=frames sync=false async=false max-buffers=1 enable-last-sample=false wait-on-eos=false \
 			split. ! queue max-size-buffers=1 max-size-bytes={MAX_RAW_BYTES} max-size-time=0 leaky=downstream ! \
-			valve name=preview-gate drop-mode=forward-sticky-events ! videorate drop-only=true ! video/x-raw(ANY),framerate={}/1 ! {preview_scale} ! \
+			valve name=preview-gate drop-mode=forward-sticky-events ! videorate drop-only=true max-rate={} ! {preview_scale} ! \
 			appsink name=preview sync=false async=false max-buffers=1 drop=true enable-last-sample=false wait-on-eos=false",
 			settings.fps, settings.fps
 		);
@@ -262,7 +299,7 @@ impl Capture {
 		);
 		bound(
 			&frames.static_pad("sink").ok_or(UNAVAILABLE)?,
-			if mode == Mode::Software {
+			if mode.software_encoder() {
 				MAX_RAW_BYTES
 			} else {
 				MAX_ENCODED_BYTES
@@ -296,7 +333,7 @@ impl Capture {
 				if !has_capacity() {
 					return gst::PadProbeReturn::Drop;
 				}
-				if mode != Mode::Software
+				if !mode.software_encoder()
 					&& keyframe.swap(false, Ordering::AcqRel)
 					&& !pad.push_event(
 						video::DownstreamForceKeyUnitEvent::builder()
@@ -591,13 +628,16 @@ mod tests {
 
 	/// A portal that only offers DMA-BUF stops its stream when the first attempt cannot
 	/// negotiate, so COSMIC has to start with the vendor's copy-based encoder; other
-	/// desktops keep the zero-copy order that costs less CPU.
+	/// desktops keep the zero-copy order that costs less CPU. The same poisoning is why
+	/// the vendor mode goes first on every desktop, not just COSMIC.
 	#[test]
 	fn the_first_attempt_matches_the_gpu() {
 		assert_eq!(Mode::order(Gpu::Va, true)[0], Mode::VaCopy);
 		assert_eq!(Mode::order(Gpu::Nvidia, true)[0], Mode::NvidiaCopy);
 		assert_eq!(Mode::order(Gpu::Other, true)[0], Mode::VaCopy);
 		assert_eq!(Mode::order(Gpu::Va, false)[0], Mode::Va);
+		assert_eq!(Mode::order(Gpu::Nvidia, false)[0], Mode::Nvidia);
+		assert_eq!(Mode::order(Gpu::Other, false)[0], Mode::Va);
 		for copy_first in [true, false] {
 			for gpu in [Gpu::Va, Gpu::Nvidia, Gpu::Other] {
 				let order = Mode::order(gpu, copy_first);
