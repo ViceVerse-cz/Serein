@@ -52,7 +52,9 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 	let mut index = 0;
 	while index < runs.len() {
 		let (start, end, marker, escaped) = runs[index];
-		if escaped {
+		// An escape consumes one tick; the remainder of the run can still open.
+		let start = if escaped { start + 1 } else { start };
+		if start >= end {
 			index += 1;
 			continue;
 		}
@@ -127,8 +129,11 @@ fn fence_line_context(text: &str, start: usize) -> Option<FenceLine> {
 	let line_start = text[..start].rfind('\n').map_or(0, |n| n + 1);
 	let mut quote = String::new();
 	let mut indent = 0;
-	for ch in text[line_start..start].chars() {
-		match ch {
+	let mut list_seen = false;
+	let prefix: Vec<char> = text[line_start..start].chars().collect();
+	let mut at = 0;
+	while at < prefix.len() {
+		match prefix[at] {
 			' ' => indent += 1,
 			'\t' => indent += 4 - (indent % 4),
 			'>' => {
@@ -138,12 +143,39 @@ fn fence_line_context(text: &str, start: usize) -> Option<FenceLine> {
 				quote.push('>');
 				indent = 0;
 			}
+			'-' | '*' | '+' | '0'..='9' => {
+				if list_seen || indent > 3 {
+					return None;
+				}
+				at = list_marker_end(&prefix, at)?;
+				list_seen = true;
+				indent = 0;
+				continue;
+			}
 			_ => return None,
 		}
+		at += 1;
 	}
 	Some(FenceLine { quote, indent })
 }
 
+/// Index just past a list marker at `at` (`-`/`*`/`+`/`1.`/`1)` + whitespace), if any.
+fn list_marker_end(chars: &[char], at: usize) -> Option<usize> {
+	match chars[at] {
+		'-' | '*' | '+' => matches!(chars.get(at + 1), Some(' ' | '\t')).then_some(at + 1),
+		'0'..='9' => {
+			let mut end = at + 1;
+			while end < chars.len() && chars[end].is_ascii_digit() {
+				end += 1;
+			}
+			(end - at <= 9
+				&& matches!(chars.get(end), Some('.' | ')'))
+				&& matches!(chars.get(end + 1), Some(' ' | '\t')))
+			.then_some(end + 1)
+		}
+		_ => None,
+	}
+}
 /// Whether the run at `start..end` validly closes a fence opened in
 /// container `quote`: same blockquote prefix, at most three columns of
 /// indent, and only whitespace after the run, as the renderer requires
@@ -572,28 +604,39 @@ fn convert_times_plain(
 
 /// Whether `line` starts a fence, with its marker (backtick or tilde) and run length.
 fn fence_run(line: &str) -> Option<(u8, usize)> {
-	let trimmed = line.trim_start_matches([' ', '\t']);
-	// Four or more columns of indent make an indented code block, not a
-	// fence: the same check both closing-fence scans use.
-	let indent = &line[..line.len() - trimmed.len()];
-	let columns = indent.chars().fold(0, |cols, ch| {
-		if ch == '\t' {
-			cols + (4 - cols % 4)
-		} else {
-			cols + 1
+	let chars: Vec<char> = line.chars().collect();
+	let mut indent = 0;
+	let mut list_seen = false;
+	let mut at = 0;
+	while at < chars.len() {
+		match chars[at] {
+			' ' => indent += 1,
+			'\t' => indent += 4 - (indent % 4),
+			'-' | '*' | '+' | '0'..='9' => {
+				if list_seen || indent > 3 {
+					return None;
+				}
+				at = list_marker_end(&chars, at)?;
+				list_seen = true;
+				indent = 0;
+				continue;
+			}
+			'`' | '~' => {
+				if indent >= 4 {
+					return None;
+				}
+				let mut run = 0;
+				while at + run < chars.len() && chars[at + run] == chars[at] {
+					run += 1;
+				}
+				return (run >= 3).then_some((chars[at] as u8, run));
+			}
+			_ => return None,
 		}
-	});
-	if columns >= 4 {
-		return None;
+		at += 1;
 	}
-	let marker = trimmed.as_bytes().first().copied()?;
-	if marker != b'`' && marker != b'~' {
-		return None;
-	}
-	let run = trimmed.len() - trimmed.trim_start_matches(marker as char).len();
-	(run >= 3).then_some((marker, run))
+	None
 }
-
 fn fence_closes(line: &str, marker: u8, open: usize) -> bool {
 	let Some((found, run)) = fence_run(line) else {
 		return false;
@@ -828,6 +871,9 @@ mod tests {
 		// the standalone block after it keeps its body out of reach.
 		let quoted = "> ~~~\n> x\n> ~~~\n\n~~~\ncat 14:30\n~~~";
 		assert_eq!(convert(quoted), quoted);
+		let listed = "- ~~~\n  cat 14:30\n  ~~~";
+		assert_eq!(convert(listed), listed);
+		assert_eq!(convert("\\``cat 14:30`"), "\\``cat 14:30`");
 		// An escaped backtick cannot open a span, but a literal backslash
 		// inside a span does not stop the closing run from closing it.
 		assert_eq!(convert("\\` and `cat 14:30`"), "\\` and `cat 14:30`");
@@ -1037,6 +1083,11 @@ mod tests {
 			replace_rules(quoted, &[TextReplaceRule::new("cat".into(), "dog".into())]),
 			Some(quoted.into())
 		);
+		let listed = "- ~~~\n  cat\n  ~~~";
+		assert_eq!(
+			replace_rules(listed, &[TextReplaceRule::new("cat".into(), "dog".into())]),
+			Some(listed.into())
+		);
 		// A combining mark is part of the word before it.
 		let cafe = vec![TextReplaceRule {
 			find: "cafe".into(),
@@ -1128,5 +1179,9 @@ mod tests {
 		assert_eq!(unindent(promoted), promoted);
 		// Three spaces still close a fence, and the body unindents.
 		assert_eq!(unindent("~~~\n   a\n   b\n   ~~~"), "~~~\na\nb\n   ~~~");
+		assert_eq!(
+			unindent("- ~~~\n    cat\n      dog\n  ~~~"),
+			"- ~~~\ncat\n  dog\n  ~~~"
+		);
 	}
 }

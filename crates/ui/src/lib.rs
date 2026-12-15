@@ -364,6 +364,8 @@ pub struct MessagingUi {
 	pub text_replace_rules: Vec<model::TextReplaceRule>,
 	/// Also apply the replacement rules to edited messages.
 	pub text_replace_on_edits: bool,
+	/// Last refused rule-edit reason (translation key), until an edit is accepted.
+	text_replace_rejection: Option<&'static str>,
 	/// Strip the common indentation from fenced code blocks in outgoing messages.
 	pub unindent_code_blocks: bool,
 	/// Show account usernames beside (or instead of) display names in author rows.
@@ -4024,10 +4026,8 @@ impl MessagingUi {
 			);
 		}
 
-		// A rewrite that leaves nothing, or too much, is reported as such and
-		// keeps the raw draft, instead of surfacing as a session budget error
-		// that retrying unchanged can never clear. Attachment-only sends stay
-		// valid when the text became empty.
+		// Rewrites that empty or overflow the text are reported and keep the
+		// raw draft (attachment-only sends stay valid when text empties).
 		if let Some(original) = &original_draft {
 			let converted = state
 				.drafts
@@ -4035,7 +4035,10 @@ impl MessagingUi {
 				.map_or_else(String::new, String::clone);
 			let limit = state.content_limit();
 			let removed_all = replacements_emptied
-				&& converted.trim().is_empty()
+				&& model::message_options::content(&converted)
+					.0
+					.trim()
+					.is_empty()
 				&& self.selected_files().is_empty();
 			let too_long = model::message_options::valid(original, limit, true)
 				&& !model::message_options::valid(&converted, limit, true);
@@ -5401,7 +5404,7 @@ impl MessagingUi {
                                 {
                                     self.deleting = Some((*edit_channel, *message));
                                 } else if replacements_emptied
-    && edited.trim().is_empty()
+    && model::message_options::content(&edited).0.trim().is_empty()
     && state.timeline.get(*message).is_some_and(|target| {
         target.channel == *edit_channel && target.attachments.is_empty()
     })

@@ -1065,8 +1065,13 @@ impl State {
 		})
 	}
 	pub fn prepare_edit(&mut self, channel: Id, message: Id, content: String) -> Option<Command> {
+		// Empty text is an edit only when attachments remain.
+		let attachments_remain = self
+			.timeline
+			.get(message)
+			.is_some_and(|message| message.channel == channel && !message.attachments.is_empty());
 		if !self.can_edit(channel, message)
-			|| content.trim().is_empty()
+			|| (content.trim().is_empty() && !attachments_remain)
 			|| content.chars().count() > self.content_limit()
 		{
 			self.status = "This message cannot be edited with the current access";

@@ -271,7 +271,9 @@ impl Default for AppPreferences {
 	}
 }
 impl AppPreferences {
-	pub fn is_valid(&self) -> bool {
+	/// Field validity only; stored rows must load even if they now
+	/// re-serialize past the cap (see `app_preferences`).
+	fn fields_valid(&self) -> bool {
 		self.window_geometry.is_none_or(WindowGeometry::is_valid)
 			&& self.language.as_ref().is_none_or(|language| {
 				!language.is_empty()
@@ -317,9 +319,14 @@ impl AppPreferences {
 			&& [&self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))
-			// Field-by-field validity is not enough: this combination can still
-			// serialize past the persisted row cap, and such a row never saves.
-			&& serde_json::to_string(self).is_ok_and(|value| value.len() <= MAX_APP_PREFERENCES_BYTES)
+	}
+	/// Saveable validity: every field valid and the serialized row within
+	/// the persisted cap. A combination valid field by field can still
+	/// serialize past the cap, and such a row never saves.
+	pub fn is_valid(&self) -> bool {
+		self.fields_valid()
+			&& serde_json::to_string(self)
+				.is_ok_and(|value| value.len() <= MAX_APP_PREFERENCES_BYTES)
 	}
 }
 
@@ -828,7 +835,9 @@ impl LocalStore {
 			Some(value) => serde_json::from_str(&value).map_err(|_| StoreError::Incompatible)?,
 			None => AppPreferences::default(),
 		};
-		if !value.is_valid() {
+		// Stored rows skip the serialized cap: earlier rows can re-serialize
+		// past it once new fields default in. The cap applies to new writes.
+		if !value.fields_valid() {
 			return Err(StoreError::Incompatible);
 		}
 		Ok(value)
@@ -2788,6 +2797,49 @@ mod tests {
 		assert!(!crowded.is_valid());
 		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
 		assert!(store.save_app_preferences(&crowded).is_err());
+		assert!(crowded.fields_valid());
+		// A stored row near the cap still loads after newer fields default in
+		// and push its re-serialized form past the cap; only writes are capped.
+		let mut scenario = None;
+		for folders in 0..=256u64 {
+			let prefs = AppPreferences {
+				expanded_folders: vec![u64::MAX; folders as usize],
+				grouped_plugins: (0..64).map(|_| "p".repeat(128)).collect(),
+				user_volumes: (0..64).map(|_| (u64::MAX, 200)).collect(),
+				muted_users: (0..64).map(|_| u64::MAX).collect(),
+				text_replace_rules: vec![model::TextReplaceRule::new("a".into(), String::new())],
+				..AppPreferences::default()
+			};
+			let mut value = serde_json::to_value(&prefs).unwrap();
+			for field in [
+				"send_time_timestamps",
+				"text_replace_rules",
+				"text_replace_on_edits",
+				"unindent_code_blocks",
+				"username_display",
+				"show_device_indicator",
+			] {
+				value.as_object_mut().unwrap().remove(field);
+			}
+			let stored = serde_json::to_string(&value).unwrap();
+			let loaded: AppPreferences = serde_json::from_str(&stored).unwrap();
+			if stored.len() <= MAX_APP_PREFERENCES_BYTES
+				&& serde_json::to_string(&loaded).unwrap().len() > MAX_APP_PREFERENCES_BYTES
+			{
+				scenario = Some((stored, loaded));
+				break;
+			}
+		}
+		let (stored, loaded) = scenario.expect("a near-cap stored row");
+		assert!(loaded.fields_valid() && !loaded.is_valid());
+		store
+			.0
+			.execute(
+				"INSERT INTO app_preferences VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET value=excluded.value",
+				[stored],
+			)
+			.unwrap();
+		assert_eq!(store.app_preferences().unwrap(), loaded);
 		// The default row and a maximal-rules row on their own still save.
 		assert!(AppPreferences::default().is_valid());
 		let with_rules = AppPreferences {

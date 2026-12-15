@@ -2619,6 +2619,7 @@ impl Desktop {
 				sticker: None,
 				channel,
 				content: "Synthetic message the server filter refused".into(),
+				draft_content: None,
 				attachments: Vec::new(),
 				nonce: "demo-blocked".into(),
 				delivery: Delivery::Rejected,

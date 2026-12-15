@@ -2241,6 +2241,12 @@ impl State {
 	/// Remembers the composer's raw text for a queued send whose payload
 	/// was rewritten at send time, keyed by the send's nonce.
 	pub fn remember_pending_draft(&mut self, nonce: &str, draft: String) {
+		// Admission counted only the payload; retaining the raw draft must
+		// not push retained state past the draft cap. When it would, the row
+		// keeps payload-only restore (the pre-retention behavior) this once.
+		if self.draft_bytes() + draft.capacity() > MAX_DRAFT_BYTES {
+			return;
+		}
 		if let Some(pending) = self
 			.pending
 			.iter_mut()
@@ -5399,6 +5405,15 @@ mod tests {
 		state.remember_pending_draft(nonce, "Caption".into());
 		assert!(state.return_unsent(command, "File not sent"));
 		assert!(state.pending.is_empty());
+		assert_eq!(state.drafts[&Id(1)], "Caption");
+		// A raw draft that would pass the retained cap is not kept.
+		let command = state.prepare_send_with_attachments(&["photo.png"]).unwrap();
+		let Command::Send { nonce, .. } = &command else {
+			panic!()
+		};
+		state.remember_pending_draft(nonce, "x".repeat(MAX_DRAFT_BYTES));
+		assert!(state.pending[0].draft_content.is_none());
+		assert!(state.return_unsent(command, "File not sent"));
 		assert_eq!(state.drafts[&Id(1)], "Caption");
 		// A composer that moved on keeps its newer draft; the row fails and keeps the reply.
 		let command = state.prepare_send_with_attachments(&["photo.png"]).unwrap();

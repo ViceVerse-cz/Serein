@@ -2919,10 +2919,7 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<
 		.collect();
 	let height = 32.0;
 	let total = widths.iter().sum::<f32>() + 8.0;
-	// Lay the segments out in rows within the available width: a group
-	// wider than the space (long translations in a narrow window) wraps
-	// to the next row instead of painting its last choices outside the
-	// allocated rect, where they would be clipped and unreachable.
+	// Wrap to extra rows when the group exceeds the available width.
 	let available = total.min(ui.available_width());
 	let mut positions: Vec<(f32, f32)> = Vec::with_capacity(widths.len());
 	let mut x = 4.0;

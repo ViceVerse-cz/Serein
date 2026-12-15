@@ -1596,32 +1596,26 @@ impl MessagingUi {
 					rules.swap(index, op);
 				}
 			}
-			// The editor enforces the rules' own budgets (count, total bytes, and
-			// the character rules TextReplaceRule::valid applies), refusing an
-			// edit that would pass them with a visible reason instead of letting
-			// it be silently dropped on the next restart. Persistence also caps
-			// the whole serialized preferences row; a combination exceeding it
-			// is refused there and reported as a failed save.
+			// Refused edits revert with a reason kept until an edit is accepted.
 			let control_characters = rules.iter().any(|rule| {
 				rule.find.chars().any(char::is_control)
 					|| rule.replace.chars().any(char::is_control)
 			});
 			if control_characters {
-				*rules = before;
-				ui.label(
-					RichText::new(crate::i18n::translate(
-						"settings-text-replace-control-chars",
-					))
-					.size(13.0)
-					.color(design::palette(ui).danger),
-				);
+				*rules = before.clone();
+				self.text_replace_rejection = Some("settings-text-replace-control-chars");
 			} else if rules.len() > model::MAX_TEXT_REPLACE_RULES
 				|| rules.iter().map(|rule| rule.bytes()).sum::<usize>()
 					> model::MAX_TEXT_REPLACE_TOTAL_BYTES
 			{
-				*rules = before;
+				*rules = before.clone();
+				self.text_replace_rejection = Some("settings-text-replace-budget");
+			} else if *rules != before {
+				self.text_replace_rejection = None;
+			}
+			if let Some(key) = self.text_replace_rejection {
 				ui.label(
-					RichText::new(crate::i18n::translate("settings-text-replace-budget"))
+					RichText::new(crate::i18n::translate(key))
 						.size(13.0)
 						.color(design::palette(ui).danger),
 				);
