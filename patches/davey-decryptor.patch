@@ -1,0 +1,36 @@
+--- a/vendor/davey/src/cryptor/decryptor.rs
++++ b/vendor/davey/src/cryptor/decryptor.rs
+@@ -192,6 +192,16 @@
+   }
+ 
+   pub fn transition_to_key_ratchet(&mut self, ratchet: HashRatchet) {
++    self.transition_to_key_ratchet_deferred_expiry(ratchet, false);
++  }
++
++  /// Installs the new ratchet without starting the old managers' expiry;
++  /// [Self::expire_key_ratchets] at execute time starts the overlap window.
++  pub fn transition_to_key_ratchet_deferred_expiry(
++    &mut self,
++    ratchet: HashRatchet,
++    defer_expiry: bool,
++  ) {
+     trace!("Transitioning to new key ratchet");
+ 
+     // Remove expired cryptor managers first so a re-install of an expired key
+@@ -210,10 +220,15 @@
+       return;
+     }
+ 
+-    self.update_cryptor_manager_expiry(RATCHET_EXPIRY);
++    if !defer_expiry {
++      self.update_cryptor_manager_expiry(RATCHET_EXPIRY);
++    }
+     self
+       .cryptor_managers
+       .push_back(CipherManager::new(self.clock.clone(), ratchet));
++    if defer_expiry {
++      // Already-installed managers keep their previous (later or no) expiry.
++    }
+   }
+ 
+   /// Equivalent to `TransitionToKeyRatchet(nullptr)`.

@@ -837,7 +837,10 @@ impl DaveSession {
         decryptor.expire_key_ratchets();
       }
     } else if self.has_established_group() {
-      self.update_ratchets()?;
+      // A nonzero MLS transition keeps the old decryptor usable until op22
+      // executes; expiry (and thus the overlap window) starts at execute.
+      let defer_expiry = !protocol_only && transition_id != 0;
+      self.update_ratchets_deferred_expiry(defer_expiry)?;
     }
 
     if transition_id == 0 {
@@ -867,6 +870,13 @@ impl DaveSession {
 
     debug!("Executing transition {transition_id} to protocol version {protocol_version}");
     let protocol_only = !self.pending_mls_transitions.contains(&transition_id);
+    if !protocol_only && protocol_version != 0 {
+      // Peers keep sending with the old key until their own execute; only now
+      // does the old decryptor start its ten-second overlap window.
+      for decryptor in self.decryptors.values_mut() {
+        decryptor.expire_key_ratchets();
+      }
+    }
     self.apply_transition_kind(protocol_version, protocol_only)?;
     if !protocol_only {
       self.pending_mls_transitions.retain(|&id| id != transition_id);
@@ -973,6 +983,13 @@ impl DaveSession {
 
   /// Should only be called when the session has a group
   fn update_ratchets(&mut self) -> Result<(), UpdateRatchetsError> {
+    self.update_ratchets_deferred_expiry(false)
+  }
+
+  fn update_ratchets_deferred_expiry(
+    &mut self,
+    defer_expiry: bool,
+  ) -> Result<(), UpdateRatchetsError> {
     let group = self
       .group
       .as_ref()
@@ -1006,7 +1023,7 @@ impl DaveSession {
         }
         decryptor
       });
-      decryptor.transition_to_key_ratchet(ratchet);
+      decryptor.transition_to_key_ratchet_deferred_expiry(ratchet, defer_expiry);
     }
 
     // Remove old decryptors
