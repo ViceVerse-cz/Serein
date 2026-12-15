@@ -184,6 +184,9 @@ pub struct AppPreferences {
 	pub grouped_plugins: Vec<String>,
 	/// Plugin composer bar buttons sit next to the attach button instead of GIF and emoji.
 	pub plugin_bar_left: bool,
+	/// Device-local opt-in to Spotify Listen Along and playback controls; older saved
+	/// preferences deserialize with both off. The Spotify bearer is never part of this.
+	pub spotify_listen_along: bool,
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
@@ -240,6 +243,7 @@ impl Default for AppPreferences {
 			network_bypass: Default::default(),
 			grouped_plugins: Vec::new(),
 			plugin_bar_left: false,
+			spotify_listen_along: false,
 		}
 	}
 }

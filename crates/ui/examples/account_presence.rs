@@ -36,6 +36,7 @@ fn main() {
 			small_image: Some(model::ActivityImage::Application(model::Id(1))),
 			ends_at: None,
 			started_at: Some(started_at),
+			sync_id: None,
 		}));
 		let painted = render(&ctx, &mut view, &mut state);
 		assert!(

@@ -101,6 +101,8 @@ struct Activity {
 	assets: Option<Object<Assets>>,
 	#[serde(default)]
 	timestamps: Option<Object<Timestamps>>,
+	#[serde(default)]
+	sync_id: Option<String>,
 }
 #[derive(Deserialize)]
 struct Timestamps {
@@ -200,6 +202,11 @@ impl Activity {
 				.as_ref()
 				.and_then(|timestamps| timestamps.0.start)
 				.filter(|at| *at <= model::MAX_ACTIVITY_TIMESTAMP),
+			sync_id: self
+				.sync_id
+				.as_ref()
+				.filter(|id| id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric()))
+				.cloned(),
 		})
 	}
 	fn custom_status(&self) -> Option<String> {
@@ -642,6 +649,7 @@ mod tests {
 					small_image: None,
 					ends_at: None,
 					started_at: None,
+					sync_id: None,
 				}]
 			);
 			assert!(activities[0].valid());
@@ -658,6 +666,29 @@ mod tests {
 			r#"[{"type":0}]"#,
 		] {
 			assert_eq!(update(wire).unwrap().activities, Patch::Value(vec![]));
+		}
+	}
+
+	#[test]
+	fn spotify_sync_id_survives_only_in_track_id_shape() {
+		let track = "0uabcDEF1234567890ABCD";
+		let wire = format!(
+			r#"[{{"type":2,"name":"Spotify","details":"Song","sync_id":"{track}","timestamps":{{"start":1000,"end":2000}}}}]"#
+		);
+		let Patch::Value(activities) = update(&wire).unwrap().activities else {
+			panic!()
+		};
+		assert_eq!(activities[0].sync_id.as_deref(), Some(track));
+		assert!(activities[0].valid());
+		for sync_id in ["abc", "0uabcDEF1234567890AB-", "0uabcDEF1234567890ABCDE"] {
+			let wire = format!(
+				r#"[{{"type":2,"name":"Spotify","details":"Song","sync_id":"{sync_id}"}}]"#
+			);
+			let Patch::Value(activities) = update(&wire).unwrap().activities else {
+				panic!()
+			};
+			assert_eq!(activities.len(), 1);
+			assert_eq!(activities[0].sync_id, None);
 		}
 	}
 

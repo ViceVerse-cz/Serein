@@ -652,6 +652,7 @@ fn prime_activities(state: &mut client_core::State, proxy_artwork: bool) {
 			small_image: None,
 			ends_at: None,
 			started_at: Some(1_700_000_000_000),
+			sync_id: None,
 		};
 	let mut activities = vec![
 		activity(

@@ -168,7 +168,7 @@ impl Page {
 				"notifications desktop system alerts overview sounds badges message ring idle away afk timeout lock locked phone mobile push"
 			}
 			Self::Activity => {
-				"game activity playing osu status presence sharing registered games added current game detection detected process program executable rename wrong add hide last played"
+				"game activity playing osu status presence sharing registered games added current game detection detected process program executable rename wrong add hide last played spotify listen along playback controls music follow friend track playing"
 			}
 			Self::Voice => {
 				"voice video camera preview audio microphone speakers devices volume gain noise suppression push to talk confirm switch switching calls call leave join"
@@ -1595,6 +1595,19 @@ impl MessagingUi {
 		});
 		ui.add_space(24.0);
 		self.registered_games_settings(ui, state.demo);
+		design::divider(ui);
+		design::group(
+			ui,
+			&crate::i18n::translate("settings-activity-spotify-group"),
+			|ui| {
+				design::switch(
+					ui,
+					"settings-activity-spotify-listen-along",
+					Some("settings-activity-spotify-listen-along-description"),
+					&mut self.spotify_listen_along,
+				);
+			},
+		);
 	}
 
 	fn storage_page(&mut self, ui: &mut egui::Ui, state: &State) {
