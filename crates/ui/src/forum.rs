@@ -2835,7 +2835,7 @@ mod tests {
 		for frames in [
 			vec![vec![press(egui::Key::Menu)], vec![press(egui::Key::Escape)]],
 			vec![vec![press(egui::Key::Menu), press(egui::Key::Escape)]],
-			vec![vec![vec![shift_f10()], vec![press(egui::Key::Escape)]]],
+			vec![vec![shift_f10()], vec![press(egui::Key::Escape)]],
 			vec![vec![shift_f10(), press(egui::Key::Escape)]],
 		] {
 			ctx.memory_mut(|memory| memory.request_focus(title_id()));
