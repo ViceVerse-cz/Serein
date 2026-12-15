@@ -14,7 +14,6 @@ cpal = { version = "=0.18.2", default-features = false }
 model.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
-notify-rust = { version = "=4.18.0", features = ["preview-macos-un"] }
 winit.workspace = true
 global-hotkey.workspace = true
 keyring-core.workspace = true
@@ -24,6 +23,13 @@ getrandom.workspace = true
 tempfile = "=3.27.0"
 rfd = { version = "=0.17.2", default-features = false, features = ["xdg-portal", "wayland"] }
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
+
+# notifications.rs builds its notify-rust Notification off Windows and in tests everywhere (cfg(any(not(windows), test))), so Windows normal builds must not link it unused while Windows tests still need it.
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+notify-rust = { version = "=4.18.0", features = ["preview-macos-un"] }
+
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+notify-rust = { version = "=4.18.0", features = ["preview-macos-un"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-backend = { version = "=0.3.17", features = ["client_system", "dlopen"] }

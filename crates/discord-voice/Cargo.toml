@@ -50,6 +50,8 @@ dispatch2 = "=0.3.1"
 # Native permission and capture boundaries permit documented OS calls locally.
 [lints.rust]
 unsafe_code = "deny"
+# See workspace lints: openh264-sys2's prebuilt Windows library emits benign LNK4255 duplicate-object linker warnings.
+linker_messages = "allow"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 rayon = "=1.12.0"
