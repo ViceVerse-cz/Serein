@@ -72,6 +72,12 @@ pub struct TimelineView {
 	applied_hide_ignored_messages: bool,
 	pub(super) compact_messages: bool,
 	applied_compact_messages: bool,
+	/// Author rows may show the account username beside or instead of the display name.
+	pub(super) username_display: model::UsernameDisplay,
+	applied_username_display: model::UsernameDisplay,
+	/// Author rows may show the author's active device kinds.
+	pub(super) show_device_indicator: bool,
+	applied_show_device_indicator: bool,
 	pub(super) spoiler_media_style: model::SpoilerMediaStyle,
 	applied_spoiler_media_style: model::SpoilerMediaStyle,
 	pub(super) gif_favorite: Option<model::Gif>,
@@ -952,6 +958,26 @@ fn thread_card(
 		visible,
 	)
 }
+/// The author name a row shows: with username replacement on, `@username` stands
+/// in for the display name (never for webhooks, whose name is the proxied sender).
+/// Beside mode is drawn by the main row itself.
+fn shown_author_name<'a>(
+	state: &'a State,
+	message: &'a Message,
+	mode: model::UsernameDisplay,
+) -> std::borrow::Cow<'a, str> {
+	if mode == model::UsernameDisplay::Replace && !message.author.webhook {
+		let handle = message
+			.author
+			.username
+			.as_deref()
+			.unwrap_or(&message.author.name);
+		std::borrow::Cow::Owned(format!("@{handle}"))
+	} else {
+		std::borrow::Cow::Borrowed(state.message_author_name(message))
+	}
+}
+
 /// The message a thread hangs off, shown above its replies like Discord's thread view.
 fn starter_row(
 	ui: &mut egui::Ui,
@@ -959,6 +985,8 @@ fn starter_row(
 	state: &State,
 	avatars: &mut crate::avatars::Avatars,
 	width: f32,
+	mode: model::UsernameDisplay,
+	show_devices: bool,
 ) {
 	let colors = crate::design::palette(ui);
 	egui::Frame::NONE
@@ -983,7 +1011,7 @@ fn starter_row(
 							crate::account_badge::name(
 								ui,
 								&message.author,
-								state.message_author_name(message),
+								&shown_author_name(state, message, mode),
 								15.5,
 								(
 									colors.text_strong,
@@ -993,6 +1021,29 @@ fn starter_row(
 								egui::Sense::hover(),
 								0.0,
 							);
+							if mode == model::UsernameDisplay::Beside && !message.author.webhook {
+								let display = state.message_author_name(message);
+								let handle = message
+									.author
+									.username
+									.as_deref()
+									.unwrap_or(&message.author.name);
+								if display != handle {
+									ui.label(
+										RichText::new(format!("@{handle}"))
+											.size(12.5)
+											.color(colors.muted),
+									);
+								}
+							}
+							if show_devices && !message.author.webhook {
+								let guild = state
+									.channel(message.channel)
+									.and_then(|channel| channel.guild);
+								let (status, _, _, clients) =
+									crate::profiles::presence(state, message.author.id, guild);
+								crate::profiles::platform_badges(ui, status, clients);
+							}
 							let time = timestamp(message.id);
 							ui.label(
 								RichText::new(crate::local_time::header(time))
@@ -3115,6 +3166,8 @@ impl TimelineView {
 			|| self.hide_ignored_messages != self.applied_hide_ignored_messages
 			|| self.compact_messages != self.applied_compact_messages
 			|| self.hide_server_tags != self.applied_hide_server_tags
+			|| self.username_display != self.applied_username_display
+			|| self.show_device_indicator != self.applied_show_device_indicator
 			|| self.spoiler_media_style != self.applied_spoiler_media_style;
 		let dimensions_changed = width_changed || content_dimensions_changed;
 		self.applied_hide_media_links = self.hide_media_links;
@@ -3123,6 +3176,8 @@ impl TimelineView {
 		self.applied_compact_messages = self.compact_messages;
 		self.applied_hide_server_tags = self.hide_server_tags;
 		self.applied_spoiler_media_style = self.spoiler_media_style;
+		self.applied_username_display = self.username_display;
+		self.applied_show_device_indicator = self.show_device_indicator;
 		// The extension tweak and the device preference are alternatives for the same filter; a
 		// plugin can only turn blocked rows off, and only the preference widens it to ignored
 		// authors.
@@ -3780,7 +3835,15 @@ impl TimelineView {
 				{
 					let response = ui
 						.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
-							starter_row(ui, starter, state, avatars, width);
+							starter_row(
+								ui,
+								starter,
+								state,
+								avatars,
+								width,
+								self.username_display,
+								self.show_device_indicator,
+							);
 						})
 						.response;
 					measurements.push((
@@ -4343,7 +4406,11 @@ impl TimelineView {
 													crate::account_badge::name(
 														ui,
 														&message.author,
-														state.message_author_name(message),
+														&shown_author_name(
+															state,
+															message,
+															self.username_display,
+														),
 														15.5,
 														(
 															colors.text_strong,
@@ -4466,7 +4533,11 @@ impl TimelineView {
 														crate::account_badge::name(
 															ui,
 															&message.author,
-															state.message_author_name(message),
+															&shown_author_name(
+																state,
+																message,
+																self.username_display,
+															),
 															15.5,
 															(
 																colors.text_strong,
@@ -4508,6 +4579,41 @@ impl TimelineView {
 													);
 													profile.guild_tag_click(&tag_resp, tag);
 													surface.keep(&tag_resp);
+												}
+												if self.username_display
+													== model::UsernameDisplay::Beside
+													&& !message.author.webhook
+												{
+													let display =
+														state.message_author_name(message);
+													let handle = message
+														.author
+														.username
+														.as_deref()
+														.unwrap_or(&message.author.name);
+													if display != handle {
+														ui.label(
+															RichText::new(format!("@{handle}"))
+																.size(12.5)
+																.color(colors.muted),
+														);
+													}
+												}
+												if self.show_device_indicator
+													&& !message.author.webhook
+												{
+													let guild = state
+														.channel(message.channel)
+														.and_then(|channel| channel.guild);
+													let (status, _, _, clients) =
+														crate::profiles::presence(
+															state,
+															message.author.id,
+															guild,
+														);
+													crate::profiles::platform_badges(
+														ui, status, clients,
+													);
 												}
 												if let Some(view) = &alternative {
 													let switch = view.switch(ui);

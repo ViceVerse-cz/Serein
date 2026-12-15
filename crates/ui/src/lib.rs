@@ -186,6 +186,7 @@ mod thumbhash;
 pub use polls::debug_poll_check;
 mod clean_links;
 mod moderation;
+mod outgoing;
 mod timeline;
 #[cfg(test)]
 mod title_bar_tests;
@@ -357,6 +358,18 @@ pub struct MessagingUi {
 	pub language: i18n::Language,
 	forwarding: forwarding::ForwardDialog,
 	pub convert_emoticons: bool,
+	/// Turn bare clock times in outgoing messages into Discord timestamp references.
+	pub send_time_timestamps: bool,
+	/// Literal find/replace rules for outgoing text, outside code, in order.
+	pub text_replace_rules: Vec<model::TextReplaceRule>,
+	/// Also apply the replacement rules to edited messages.
+	pub text_replace_on_edits: bool,
+	/// Strip the common indentation from fenced code blocks in outgoing messages.
+	pub unindent_code_blocks: bool,
+	/// Show account usernames beside (or instead of) display names in author rows.
+	pub username_display: model::UsernameDisplay,
+	/// Show desktop/mobile/web/VR device icons beside names.
+	pub show_device_indicator: bool,
 	/// Device preference: request a conversation's page while the pointer rests on it.
 	pub preload_on_hover: bool,
 	preload: preload::Preload,
@@ -2353,6 +2366,38 @@ impl MessagingUi {
 		let lazy = list.lazy;
 		let start = list.start;
 		let guild = list.guild;
+		if guild.is_some() && thread_rows.is_none() {
+			// Server totals from figures the list already carries; omitted until known.
+			let (online, total) = profiles::member_counts(list);
+			if online.is_some() || total.is_some() {
+				let count_text = |key: &str, count: u64| {
+					crate::i18n::translate_count(
+						key,
+						usize::try_from(count.min(u64::from(u32::MAX))).unwrap_or(usize::MAX),
+						&[],
+					)
+				};
+				let text = match (online, total) {
+					(Some(online), Some(total)) => format!(
+						"{} · {}",
+						count_text("guild-tag-online", online),
+						count_text("member-total-count", total)
+					),
+					(Some(online), None) => count_text("guild-tag-online", online),
+					(None, Some(total)) => count_text("member-total-count", total),
+					(None, None) => String::new(),
+				};
+				egui::Frame::new()
+					.inner_margin(egui::Margin::same(8))
+					.show(ui, |ui| {
+						ui.add(
+							egui::Label::new(design::medium(ui, &text, 12.0).color(colors.muted))
+								.truncate(),
+						)
+						.on_hover_text(&text);
+					});
+			}
+		}
 		let voice_users = profiles::voice_users(state);
 		let guild_or_channel = guild.unwrap_or(channel);
 		let member_key = (state.generation, guild_or_channel, list.request);
@@ -2657,6 +2702,9 @@ impl MessagingUi {
 												if self.profile.guild_tag_click(&tag_resp, tag) {
 													tag_clicked = true;
 												}
+											}
+											if self.show_device_indicator {
+												profiles::platform_badges(ui, status, clients);
 											}
 										},
 									);
@@ -3872,6 +3920,31 @@ impl MessagingUi {
 			.filter(|(id, _)| *id == target)
 			.map_or_else(|| "an earlier message".to_owned(), |(_, name)| name.clone())
 	}
+	/// The device-local send-time rewrites for one outgoing text, in order: emoticons,
+	/// literal replacements (also on edits when opted in; these skip only code, so a
+	/// rule can match inside a link or mention's text), then, for new messages,
+	/// bare times (which also skip links and markup tokens) and code-block unindent.
+	/// Link cleaning, when on, runs last in [`Self::submit_composer`].
+	fn outgoing_transform(&self, text: &str, edit: bool) -> String {
+		let mut out = if self.convert_emoticons {
+			emoticons::convert(text)
+		} else {
+			text.to_owned()
+		};
+		if !self.text_replace_rules.is_empty() && (!edit || self.text_replace_on_edits) {
+			out = outgoing::replace_rules(&out, &self.text_replace_rules);
+		}
+		if !edit {
+			if self.send_time_timestamps {
+				out = outgoing::convert_times_now(&out, crate::local_time::now());
+			}
+			if self.unindent_code_blocks {
+				out = outgoing::unindent(&out);
+			}
+		}
+		out
+	}
+
 	fn submit_composer(
 		&mut self,
 		state: &mut State,
@@ -3898,14 +3971,13 @@ impl MessagingUi {
 			return;
 		}
 		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
-		let original_draft = if self.convert_emoticons || clean_links {
-			let convert_emoticons = self.convert_emoticons;
+		let transformed = self.convert_emoticons
+			|| self.send_time_timestamps
+			|| self.unindent_code_blocks
+			|| !self.text_replace_rules.is_empty();
+		let original_draft = if transformed || clean_links {
 			state.drafts.get_mut(&channel).map(|draft| {
-				let mut converted = if convert_emoticons {
-					emoticons::convert(draft)
-				} else {
-					draft.clone()
-				};
+				let mut converted = self.outgoing_transform(draft, false);
 				if clean_links && let Some(cleaned) = clean_links::clean(&converted) {
 					converted = cleaned;
 				}
@@ -5245,7 +5317,7 @@ impl MessagingUi {
                                     self.deleting = Some((*edit_channel, *message));
                                 } else if state.freshness == Freshness::Fresh
                                     && let Some(command) = state.prepare_edit(*edit_channel, *message,
-                                        if self.convert_emoticons { emoticons::convert(content) } else { content.clone() })
+                                        self.outgoing_transform(content, true))
                                 {
                                     if let Command::Edit { content: submitted, .. } = &command {
                                         self.edit_sent = Some(SubmittedEdit {
@@ -6839,6 +6911,8 @@ impl MessagingUi {
 					self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
 				self.timeline.spoiler_media_style = self.spoiler_media_style;
 				self.timeline.compact_messages = self.reading_preferences.compact_messages;
+				self.timeline.username_display = self.username_display;
+				self.timeline.show_device_indicator = self.show_device_indicator;
 				self.timeline.double_click_reaction = self
 					.reading_preferences
 					.double_click_reaction_enabled

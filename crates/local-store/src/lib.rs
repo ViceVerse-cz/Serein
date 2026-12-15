@@ -184,6 +184,23 @@ pub struct AppPreferences {
 	pub grouped_plugins: Vec<String>,
 	/// Plugin composer bar buttons sit next to the attach button instead of GIF and emoji.
 	pub plugin_bar_left: bool,
+	/// Turn bare clock times (such as `14:30` or `2:30pm`) in outgoing messages into
+	/// Discord timestamp references for the next occurrence. Off unless opted in;
+	/// older saved preferences deserialize with it off.
+	pub send_time_timestamps: bool,
+	/// Literal find/replace rules applied to outgoing messages outside code, in order.
+	/// At most [`model::MAX_TEXT_REPLACE_RULES`], each bounded; empty by default.
+	pub text_replace_rules: Vec<model::TextReplaceRule>,
+	/// Also apply the text replacement rules when editing a message. Off by default.
+	pub text_replace_on_edits: bool,
+	/// Strip the indentation common to every non-empty line from fenced code blocks
+	/// in outgoing messages. Off unless opted in.
+	pub unindent_code_blocks: bool,
+	/// Show account usernames beside (or instead of) display names in author rows.
+	pub username_display: model::UsernameDisplay,
+	/// Show desktop/mobile/web/VR device icons beside names in member lists, the DM
+	/// list and message authors. Off unless opted in.
+	pub show_device_indicator: bool,
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
@@ -240,6 +257,12 @@ impl Default for AppPreferences {
 			network_bypass: Default::default(),
 			grouped_plugins: Vec::new(),
 			plugin_bar_left: false,
+			send_time_timestamps: false,
+			text_replace_rules: Vec::new(),
+			text_replace_on_edits: false,
+			unindent_code_blocks: false,
+			username_display: model::UsernameDisplay::Off,
+			show_device_indicator: false,
 		}
 	}
 }
@@ -269,6 +292,17 @@ impl AppPreferences {
 				.grouped_plugins
 				.iter()
 				.all(|id| !id.is_empty() && id.len() <= 128)
+			&& self.text_replace_rules.len() <= model::MAX_TEXT_REPLACE_RULES
+			&& self
+				.text_replace_rules
+				.iter()
+				.all(model::TextReplaceRule::valid)
+			&& self
+				.text_replace_rules
+				.iter()
+				.map(model::TextReplaceRule::bytes)
+				.sum::<usize>()
+				<= model::MAX_TEXT_REPLACE_TOTAL_BYTES
 			&& self.keybinds.is_valid()
 			&& self.image_cache.is_valid()
 			&& self.text_sizes.is_valid()
@@ -826,6 +860,11 @@ impl LocalStore {
 			return Err(StoreError::Incompatible);
 		}
 		let value = serde_json::to_string(value).map_err(|_| StoreError::Incompatible)?;
+		// The stored blob is capped at 16 KiB (larger rows read back as defaults),
+		// so refuse to write one that would silently reset every preference.
+		if value.len() > 16384 {
+			return Err(StoreError::Capacity);
+		}
 		self.0.execute(
 			"INSERT INTO app_preferences VALUES(1,?1)
             ON CONFLICT(singleton) DO UPDATE SET value=excluded.value",

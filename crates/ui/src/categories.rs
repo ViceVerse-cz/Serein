@@ -1460,6 +1460,13 @@ impl MessagingUi {
 													tag_clicked = true;
 												}
 											}
+											if self.show_device_indicator {
+												let (status, _, _, clients) =
+													crate::profiles::presence(state, user.id, None);
+												crate::profiles::platform_badges(
+													ui, status, clients,
+												);
+											}
 										} else {
 											ui.add(
 												egui::Label::new(

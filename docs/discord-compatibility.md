@@ -3774,3 +3774,29 @@ Speculative reads do not wait for occupied admission. Cancellation releases a
 reservation, and security stops wake admission/cooldown waiters before dispatch.
 A solved verification is rechecked for expiry after both waits, before submission.
 There are no new writes, retries, persistence, telemetry or proxy-routing changes.
+
+## Composer/display tweaks — December 14, 2026
+
+Native, off-by-default device settings (Settings > Chat), not extension tweaks; no new
+requests are made. Sending a bare local time such as `14:30` or `2:30pm` can rewrite it
+to Discord's documented `<t:unix:t>` timestamp reference for the next occurrence in the
+sender's local zone (today, or tomorrow once passed; at most 16 per message), resolving
+the UTC offset at the candidate instant so daylight-saving boundaries keep the typed
+wall time. Send-time rewrites run in this order: emoticon conversion, literal
+find/replace rules (at most 32, bounded lengths, optional whole-word, never patterns),
+bare-time conversion, fenced-block unindent (the indent common to all non-empty lines),
+then link cleaning when that tweak is on. Replacements skip only code spans/blocks, so a
+rule can match inside a link or mention's text; they run on edits only when opted in.
+Time conversion additionally skips links, mentions and existing `<t:…>` references.
+Author rows can show the account username (`User.username`, session-only) beside or
+instead of the display name, and device icons (desktop/mobile/web/VR) beside names in
+member lists, the DM list and message headers (normal and thread-starter rows; the
+compact layout keeps replacement naming but has no room for beside labels or icons).
+Device kinds reuse the already-decoded presence `client_status` platforms; the model has
+no console flag, so a VR session is shown instead. Server member/online counts in the
+member-list header and server-rail tooltip sum the loaded member list's group counts
+(the list's own total counts group-header rows and is not used, and no separate
+online count is decoded); they are omitted while no group counts are known.
+Live-account acceptance of the rewritten timestamps and the
+`client_status` group counts remains unverified; covered by offline synthetic
+transform/derivation tests and the native `--demo` fixture only.
