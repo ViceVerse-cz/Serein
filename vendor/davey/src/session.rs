@@ -186,8 +186,11 @@ impl DaveSession {
       self.encryptor = Encryptor::new();
       self.decryptors.clear();
       self.passthrough_mode = false;
-      self.is_ready = false;
     }
+    // A reinit drops the established group even for the same identity, so the
+    // retained sending key is not usable until the replacement transition
+    // executes (prepare stages decryptors; execute sets the new ratchet).
+    self.is_ready = false;
 
     if self.external_sender.is_some() {
       self.create_pending_group()?;
@@ -231,6 +234,7 @@ impl DaveSession {
     // Delete group, its stored state goes with the storage
     self.group = None;
     self.wipe_storage();
+    self.is_ready = false;
 
     self.join_key_package_ref = None;
     self.pending_commit_bytes = None;
@@ -1070,6 +1074,9 @@ impl DaveSession {
     media_type: MediaType,
     packet: &[u8],
   ) -> Result<Vec<u8>, DecryptError> {
+    if !self.decryptors.contains_key(&user_id) {
+      return Err(DecryptError::NoDecryptorForUser);
+    }
     let mut frame = vec![0u8; Decryptor::get_max_plaintext_byte_size(media_type, packet.len())];
     let frame_length = self.decrypt_into(user_id, media_type, packet, &mut frame)?;
 

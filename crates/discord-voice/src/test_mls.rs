@@ -125,7 +125,8 @@ fn dave_two_parties_encrypt_decrypt_reject_tampering_and_transition_gate() {
 	assert!(!bob.ready);
 	// After reset the wrapper is not ready, so transport never sends; the session
 	// itself keeps its ratchets across same-identity reinit (staged model).
-	assert!(!bob.ready);
+	assert!(!bob.session.is_ready());
+	assert!(bob.session.encrypt_opus(b"never plaintext").is_err());
 }
 
 #[test]
@@ -299,13 +300,10 @@ fn guild_welcome_requires_announced_members_and_rejects_duplicate_credentials() 
 	);
 	assert!(!bob.ready);
 	let mut duplicate = Dave::new(2, None, 3).unwrap();
-	let (commit, _) = server.add(&mut alice, &duplicate.key_package().unwrap());
-	assert!(
-		alice
-			.group_changed(29, &[&[0, 0], commit.as_slice()].concat())
-			.is_err()
-	);
-	assert!(!alice.ready);
+	let roster_before = alice.session.get_user_ids().unwrap();
+	let duplicate_proposal = server.add_proposal(&alice, &duplicate.key_package().unwrap());
+	assert!(alice.proposals(&duplicate_proposal).is_err());
+	assert_eq!(alice.session.get_user_ids().unwrap(), roster_before);
 }
 
 #[test]
