@@ -333,6 +333,8 @@ impl Menu {
 		if !self.visible() || egui::Popup::is_any_open(ctx) {
 			return None;
 		}
+		// Leave Escape for the text menu when its opener is pressed this frame.
+		let menu_key = ctx.input(crate::text_menu::menu_key_pressed);
 		ctx.input_mut(|input| {
 			input.events.retain(|event| {
 				!matches!(
@@ -344,7 +346,9 @@ impl Menu {
 					}
 				)
 			});
-			if !self.user_picker.open && input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+			if !menu_key
+				&& !self.user_picker.open
+				&& input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
 			{
 				self.dismissed = true;
 				return None;

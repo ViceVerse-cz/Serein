@@ -875,10 +875,13 @@ impl Menu {
 		if self.dismissed {
 			return None;
 		}
+		// The text menu owns Escape when its opener is pressed this frame. Consuming it here
+		// would hide it from the menu, which then opens and ignores the same-frame Escape.
+		let menu_key = ctx.input(crate::text_menu::menu_key_pressed);
 		if self.candidates.is_empty() {
 			if self.kind == Some(Kind::Game) {
 				ctx.input_mut(|i| {
-					if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+					if !menu_key && i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
 						self.dismissed = true;
 					}
 					if self.game_status == client_core::game_mentions::Status::Unavailable
@@ -892,7 +895,7 @@ impl Menu {
 			return None;
 		}
 		ctx.input_mut(|input| {
-			if input.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+			if !menu_key && input.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
 				self.dismissed = true;
 				return None;
 			}
