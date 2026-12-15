@@ -811,14 +811,16 @@ mod tests {
 			previews += usize::from(got_preview);
 			if got_frame || got_preview {
 				quiet_since = Instant::now();
-			} else if pushed.load(Ordering::Acquire)
+			} else if (pushed.load(Ordering::Acquire) || pusher.is_finished())
 				&& quiet_since.elapsed() > Duration::from_secs(1)
 				&& (frames > 0 || previews > 0)
 			{
 				break;
 			}
 		}
-		while !pushed.load(Ordering::Acquire) {
+		// A pusher panic leaves pushed false forever; is_finished() lets this
+		// loop exit so join() below surfaces the panic instead of hanging here.
+		while !pushed.load(Ordering::Acquire) && !pusher.is_finished() {
 			let _ = capture.frames.try_pull_sample(gst::ClockTime::ZERO);
 			let _ = capture.preview.try_pull_sample(gst::ClockTime::ZERO);
 		}
