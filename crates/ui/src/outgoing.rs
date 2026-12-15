@@ -44,6 +44,20 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 	while index < runs.len() {
 		let (start, end, marker) = runs[index];
 		let open = end - start;
+		// A fence pair on one line (```x```) is a code span, as the renderer
+		// treats it, not a block opener: pairing it as a fence would swallow
+		// the text after it (and let a later block's opener "close" it).
+		if open >= 3
+			&& let Some(next) = (index + 1..runs.len()).find(|&next| {
+				let (next_start, next_end, next_marker) = runs[next];
+				next_marker == marker
+					&& next_end - next_start >= 3
+					&& !text[end..next_start].contains('\n')
+			}) {
+			ranges.push(start..runs[next].1);
+			index = next + 1;
+			continue;
+		}
 		let closing = (index + 1..runs.len()).find(|&next| {
 			let (next_start, next_end, next_marker) = runs[next];
 			next_marker == marker
@@ -313,8 +327,11 @@ fn parse_time(text: &str, at: usize, range: &Range<usize>) -> Option<(usize, u32
 /// The Unix time of the next `hour:minute` wall-clock occurrence at or after
 /// `now`, resolving the offset at the candidate instant itself. Around a
 /// daylight-saving change the candidate is tried under today's offset and the
-/// offsets in effect just before and after the guessed instant, so the second
-/// occurrence of a repeated fall-back hour is found instead of skipping a day.
+/// offsets in effect just before and after the guessed instant (each checked
+/// against the offset actually in effect there), so the second occurrence of a
+/// repeated fall-back hour is found instead of skipping a day. When a local
+/// time is skipped entirely (spring-forward gap), the search continues to the
+/// following days rather than returning an unchecked guess.
 fn next_occurrence(
 	now: time::OffsetDateTime,
 	hour: u32,
@@ -324,7 +341,7 @@ fn next_occurrence(
 	let time = time::Time::from_hms(hour as u8, minute as u8, 0)
 		.expect("parse_time bounds the hour and minute");
 	let mut fallback = now.unix_timestamp();
-	for add in [0, 1] {
+	for add in 0..3i64 {
 		let date = now.date() + time::Duration::days(add);
 		let wall = time::PrimitiveDateTime::new(date, time);
 		let guess = wall.assume_offset(now.offset()).unix_timestamp();
@@ -610,6 +627,14 @@ mod tests {
 		assert_eq!(convert("<t:1700000000:t>"), "<t:1700000000:t>");
 		assert_eq!(convert("~~~\n14:30\n~~~"), "~~~\n14:30\n~~~");
 		assert_eq!(convert("````\n```\n14:30\n````"), "````\n```\n14:30\n````");
+		// A one-line fence pair is a code span; text after it is plain again.
+		assert_eq!(
+			convert("```x``` then 14:30"),
+			format!(
+				"```x``` then <t:{}:t>",
+				at(2026, 6, 1, 14, 30, UtcOffset::UTC).unix_timestamp()
+			)
+		);
 		// A fence line with text after the marker does not close the block.
 		assert_eq!(
 			convert("~~~\n  a\n  ~~~not-a-closer\n  14:30\n~~~"),
@@ -673,6 +698,16 @@ mod tests {
 			)
 		);
 
+		// 02:30 does not exist on spring-forward day: the search moves on to
+		// the next day, where 02:30 exists again under the new offset.
+		assert_eq!(
+			convert_times("02:30", evening, resolver),
+			format!(
+				"<t:{}:t>",
+				at(2026, 3, 30, 2, 30, plus_two).unix_timestamp()
+			)
+		);
+
 		// Fall-back night: -04:00 until 06:00 UTC, then -05:00. At 01:45 in the
 		// first (daylight) 01:xx hour, the next 01:30 is the standard-time
 		// occurrence the same morning, not tomorrow.
@@ -732,6 +767,16 @@ mod tests {
 			replace_rules(fenced, &[TextReplaceRule::new("b".into(), "x".into())]),
 			Some(fenced.into()),
 			"the invalid closer keeps b inside the code block"
+		);
+		// The one-line pair before a real block must not let that block's body
+		// be treated as plain text.
+		let second_block = "```x```\n```\ncode\n```";
+		assert_eq!(
+			replace_rules(
+				second_block,
+				&[TextReplaceRule::new("code".into(), "changed".into())]
+			),
+			Some(second_block.into())
 		);
 		// Whole-word rejection does not hide a later overlapping match.
 		let word = vec![TextReplaceRule {
