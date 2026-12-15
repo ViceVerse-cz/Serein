@@ -766,50 +766,97 @@ mod tests {
 		assert!(!data.is_empty());
 	}
 
-	/// A live 60fps source at a 15fps selection must not deliver pictures
-	/// above the selected rate on either sink. videorate max-rate alone does
-	/// not guarantee that when negotiated output remains variable-rate, so
-	/// the presentation-time gates bound actually accepted pictures: over
-	/// 3 seconds about 45 pass, not the ~180 an unbounded 60fps source makes.
+	/// Variable-rate (0/1) input at 60 pictures per presentation second and a
+	/// 15fps selection: videorate max-rate alone cannot enforce the limit
+	/// when negotiated output stays variable, so the presentation-time
+	/// probes must bound accepted pictures. Assert accepted PTS spacing on
+	/// both sinks (not wall-clock counts), draining while feeding so queue
+	/// drops cannot invalidate the check.
 	#[test]
 	fn accepted_pictures_are_bounded_by_the_selected_rate() {
 		gst::init().unwrap();
-		let source = gst::ElementFactory::make("videotestsrc")
-			.property("is-live", true)
+		let appsrc = gst::ElementFactory::make("appsrc")
 			.build()
+			.unwrap()
+			.downcast::<app::AppSrc>()
 			.unwrap();
-		let capsfilter = gst::ElementFactory::make("capsfilter")
-			.property(
-				"caps",
-				gst::Caps::from_str("video/x-raw,format=BGRA,width=1280,height=720,framerate=60/1")
-					.unwrap(),
-			)
-			.build()
-			.unwrap();
-		let bin = gst::Bin::new();
-		bin.add_many([&source, &capsfilter]).unwrap();
-		source.link(&capsfilter).unwrap();
-		let pad = gst::GhostPad::with_target(&capsfilter.static_pad("src").unwrap()).unwrap();
-		bin.add_pad(&pad).unwrap();
-		let capture = capture_with(bin.upcast(), true, Mode::Software, 15).unwrap();
-		let start = Instant::now();
-		let (mut frames, mut previews) = (0, 0);
-		while start.elapsed() < Duration::from_secs(3) {
-			let wait = gst::ClockTime::from_mseconds(10);
-			frames += usize::from(capture.frames.try_pull_sample(wait).is_some());
-			previews += usize::from(capture.preview.try_pull_sample(wait).is_some());
+		appsrc.set_property(
+			"caps",
+			gst::Caps::from_str("video/x-raw,format=BGRA,width=1280,height=720,framerate=0/1")
+				.unwrap(),
+		);
+		appsrc.set_property("stream-type", app::AppStreamType::Stream);
+		// Timestamped buffers need a TIME segment; appsrc defaults to BYTES,
+		// which videorate rejects and forwards nothing of this test's input.
+		appsrc.set_format(gst::Format::Time);
+		let capture = capture_with(appsrc.clone().upcast(), true, Mode::Software, 15).unwrap();
+		// Push from a second thread while this one drains: the frames sink holds
+		// one picture and blocks upstream when full, so pushing everything
+		// before pulling would discard most pictures at the leaky queue before
+		// they ever reach the gate under test (and can stall appsrc itself).
+		let pushed = Arc::new(AtomicBool::new(false));
+		let pusher = {
+			let appsrc = appsrc.clone();
+			let pushed = pushed.clone();
+			let step = gst::ClockTime::from_nseconds(1_000_000_000 / 60);
+			std::thread::spawn(move || {
+				for index in 0..60u64 {
+					let mut buffer = gst::Buffer::from_slice(vec![0u8; 1280 * 720 * 4]);
+					buffer
+						.make_mut()
+						.set_pts(gst::ClockTime::from_nseconds(index * 1_000_000_000 / 60));
+					buffer.make_mut().set_duration(step);
+					appsrc.push_buffer(buffer).unwrap();
+				}
+				pushed.store(true, Ordering::Release);
+			})
+		};
+		let deadline = Instant::now() + Duration::from_secs(10);
+		let mut quiet_since = Instant::now();
+		let mut frames: Vec<gst::ClockTime> = Vec::new();
+		let mut previews: Vec<gst::ClockTime> = Vec::new();
+		while Instant::now() < deadline {
+			let wait = gst::ClockTime::from_mseconds(50);
+			let frame = capture.frames.try_pull_sample(wait);
+			let preview = capture.preview.try_pull_sample(wait);
+			if let Some(pts) = frame.and_then(|sample| sample.buffer().and_then(|b| b.pts())) {
+				frames.push(pts);
+			}
+			if let Some(pts) = preview.and_then(|sample| sample.buffer().and_then(|b| b.pts())) {
+				previews.push(pts);
+			}
+			if !frames.is_empty() || !previews.is_empty() {
+				quiet_since = Instant::now();
+			} else if (pushed.load(Ordering::Acquire) || pusher.is_finished())
+				&& quiet_since.elapsed() > Duration::from_secs(1)
+			{
+				break;
+			}
 		}
+		// A pusher panic leaves pushed false forever; is_finished() lets this
+		// loop exit so join() below surfaces the panic instead of hanging here.
+		while !pushed.load(Ordering::Acquire) && !pusher.is_finished() {
+			let _ = capture.frames.try_pull_sample(gst::ClockTime::ZERO);
+			let _ = capture.preview.try_pull_sample(gst::ClockTime::ZERO);
+		}
+		pusher.join().unwrap();
 		assert!(!capture.failed(), "rate-bound pipeline failed");
-		assert!(
-			(10..=70).contains(&frames),
-			"accepted {frames} pictures in 3s at 15fps from a 60fps source"
-		);
-		assert!(
-			(10..=70).contains(&previews),
-			"accepted {previews} preview pictures in 3s at 15fps from a 60fps source"
-		);
+		let interval = 1_000_000_000 / 15; // selected 15fps, in nanoseconds
+		for (accepted, label) in [(&frames, "frames"), (&previews, "previews")] {
+			assert!(
+				(5..=20).contains(&accepted.len()),
+				"accepted {} {label} pictures",
+				accepted.len()
+			);
+			for pair in accepted.windows(2) {
+				let gap = pair[1].nseconds().saturating_sub(pair[0].nseconds());
+				assert!(
+					gap + 1_000_000 >= interval,
+					"{label} accepted pictures {gap}ns apart at 15fps"
+				);
+			}
+		}
 	}
-
 	/// The gate behind the rate bound: pictures closer than one frame
 	/// interval after the last accepted one drop, untimestamped pictures
 	/// pass, and a backwards timestamp resets instead of wedging.
