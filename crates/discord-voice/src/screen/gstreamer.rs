@@ -779,15 +779,27 @@ mod tests {
 		);
 		appsrc.set_property("stream-type", app::AppStreamType::Stream);
 		let capture = capture_with(appsrc.clone().upcast(), true, Mode::Software, 15).unwrap();
-		let step = gst::ClockTime::from_nseconds(1_000_000_000 / 60);
-		for index in 0..60u64 {
-			let mut buffer = gst::Buffer::from_slice(vec![0u8; 1280 * 720 * 4]);
-			buffer
-				.make_mut()
-				.set_pts(gst::ClockTime::from_nseconds(index * 1_000_000_000 / 60));
-			buffer.make_mut().set_duration(step);
-			appsrc.push_buffer(buffer).unwrap();
-		}
+		// Push from a second thread while this one drains: the frames sink holds
+		// one picture and blocks upstream when full, so pushing everything
+		// before pulling would discard most pictures at the leaky queue before
+		// they ever reach the gate under test (and can stall appsrc itself).
+		let pushed = Arc::new(AtomicBool::new(false));
+		let pusher = {
+			let appsrc = appsrc.clone();
+			let pushed = pushed.clone();
+			let step = gst::ClockTime::from_nseconds(1_000_000_000 / 60);
+			std::thread::spawn(move || {
+				for index in 0..60u64 {
+					let mut buffer = gst::Buffer::from_slice(vec![0u8; 1280 * 720 * 4]);
+					buffer
+						.make_mut()
+						.set_pts(gst::ClockTime::from_nseconds(index * 1_000_000_000 / 60));
+					buffer.make_mut().set_duration(step);
+					appsrc.push_buffer(buffer).unwrap();
+				}
+				pushed.store(true, Ordering::Release);
+			})
+		};
 		let deadline = Instant::now() + Duration::from_secs(10);
 		let mut quiet_since = Instant::now();
 		let (mut frames, mut previews) = (0, 0);
@@ -799,11 +811,18 @@ mod tests {
 			previews += usize::from(got_preview);
 			if got_frame || got_preview {
 				quiet_since = Instant::now();
-			} else if quiet_since.elapsed() > Duration::from_secs(1) && (frames > 0 || previews > 0)
+			} else if pushed.load(Ordering::Acquire)
+				&& quiet_since.elapsed() > Duration::from_secs(1)
+				&& (frames > 0 || previews > 0)
 			{
 				break;
 			}
 		}
+		while !pushed.load(Ordering::Acquire) {
+			let _ = capture.frames.try_pull_sample(gst::ClockTime::ZERO);
+			let _ = capture.preview.try_pull_sample(gst::ClockTime::ZERO);
+		}
+		pusher.join().unwrap();
 		assert!(!capture.failed(), "rate-bound pipeline failed");
 		assert!(
 			(10..=20).contains(&frames),
