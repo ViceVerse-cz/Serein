@@ -2436,7 +2436,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Nhấn con l�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Tin nhắn nhỏ gọn
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn không có hình đại diện, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Hiển thị ảnh đại diện ở chế độ thu gọn
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Ảnh đại diện nhỏ của tác giả bên cạnh tên người dùng khi chế độ thu gọn bật.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF trò chuyện hiển thị tự động phát. Khi tắt, GIF sẽ phát khi bạn di chuột lên hoặc mở nó.
 # Context: layout_settings

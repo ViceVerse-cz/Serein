@@ -205,6 +205,15 @@ impl MessagingUi {
 				&mut value.compact_messages,
 			);
 			design::card_divider(ui);
+			ui.add_enabled_ui(value.compact_messages, |ui| {
+				design::switch(
+					ui,
+					"reading-chat-reading-settings-show-avatars-in-compact-mode",
+					Some("reading-chat-reading-settings-show-avatars-in-compact-mode-description"),
+					&mut value.show_avatars_in_compact,
+				);
+			});
+			design::card_divider(ui);
 			// Appearance › Server tags hides tags everywhere; this switch then shows that it is off.
 			let hidden_everywhere = self.cosmetics.hide_clan_tags;
 			ui.add_enabled_ui(!hidden_everywhere, |ui| {
@@ -306,6 +315,7 @@ impl MessagingUi {
 			self.hide_chat_server_tags = false;
 			self.spoiler_media_style = model::SpoilerMediaStyle::default();
 			value.compact_messages = defaults.compact_messages;
+			value.show_avatars_in_compact = defaults.show_avatars_in_compact;
 			value.double_click_reaction_enabled = defaults.double_click_reaction_enabled;
 			value.double_click_reaction = defaults.double_click_reaction;
 			value.confirm_external_links = defaults.confirm_external_links;
@@ -428,6 +438,7 @@ mod tests {
 			show_members: false,
 			show_members_dms: false,
 			compact_messages: true,
+			show_avatars_in_compact: false,
 			double_click_reaction_enabled: false,
 			double_click_reaction: 0,
 			animate_gifs: false,

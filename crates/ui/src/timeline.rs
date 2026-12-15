@@ -72,6 +72,7 @@ pub struct TimelineView {
 	applied_hide_ignored_messages: bool,
 	pub(super) compact_messages: bool,
 	applied_compact_messages: bool,
+	pub(super) show_avatars_in_compact: bool,
 	pub(super) spoiler_media_style: model::SpoilerMediaStyle,
 	applied_spoiler_media_style: model::SpoilerMediaStyle,
 	pub(super) gif_favorite: Option<model::Gif>,
@@ -4328,14 +4329,46 @@ impl TimelineView {
 										),
 										|ui| {
 											ui.set_max_width(width);
+											if self.show_avatars_in_compact {
+												let avatar = avatars.show(
+													ui,
+													&message.author,
+													16.0,
+													state.demo,
+												);
+												let avatar = avatar.on_hover_cursor(
+													egui::CursorIcon::PointingHand,
+												);
+												crate::user_menu::show(
+													&avatar,
+													state,
+													&message.author,
+													crate::user_menu::Place::Open,
+													profile,
+													&mut self.user_action,
+												);
+												profile.person_click(
+													ui,
+													&avatar,
+													None,
+													&message.author,
+												);
+												surface.keep(&avatar);
+											}
 											// The narrow name column keeps the tag only while
 											// the name still gets a readable share of it.
 											let tag_width = |tag: &model::ClanTag| {
 												crate::profiles::server_tag_width(ui, Some(tag))
 													+ ui.spacing().item_spacing.x
 											};
-											let server_tag = server_tag
-												.filter(|tag| width - tag_width(tag) >= 48.0);
+											let avatar_width = if self.show_avatars_in_compact {
+												16.0 + ui.spacing().item_spacing.x
+											} else {
+												0.0
+											};
+											let server_tag = server_tag.filter(|tag| {
+												width - avatar_width - tag_width(tag) >= 48.0
+											});
 											let trailing = server_tag.map_or(0.0, tag_width);
 											let author = crate::name_styles::in_row(
 												name_hover == Some(message.id),

@@ -2371,6 +2371,10 @@ reading-chat-reading-settings-compact-message-spacing = Spaziatura compatta dei 
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Spazi ridotti tra i gruppi di messaggi mostrano più messaggi sullo schermo.
 # Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Mostra avatar in modalità compatta
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Piccoli avatar degli autori accanto ai nomi utente quando la modalità compatta è attiva.
+# Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Le GIF di chat visibili vengono riprodotte automaticamente. Se è disattivato, una GIF si riproduce quando ci passi sopra con il puntatore o la apri.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Larghezza dell'elenco dei canali e delle conversazioni in finestre ampie.
