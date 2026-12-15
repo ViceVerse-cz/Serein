@@ -6841,12 +6841,13 @@ impl TimelineView {
 					}
 				});
 			self.viewing = message.and_then(|m| {
-				// Paging an unrevealed message never steps onto a spoilered attachment.
+				// Paging never steps onto, or loads, an unrevealed spoiler or a folded upload.
 				let gallery: Vec<model::Attachment> = m
 					.attachments
 					.iter()
 					.filter(|a| {
-						!crate::embeds::attachment_spoiler(a) || attachment_revealed(m, a.id)
+						(!crate::embeds::attachment_spoiler(a) || attachment_revealed(m, a.id))
+							&& !crate::attachments::folded(ui.ctx(), m.id, a)
 					})
 					.cloned()
 					.collect();
@@ -14084,7 +14085,7 @@ mod tests {
 			linked_media: false,
 			attachment_media: false,
 		};
-		let mut render = |state: &mut State, events: Vec<egui::Event>| {
+		let mut render = |view: &mut TimelineView, state: &mut State, events: Vec<egui::Event>| {
 			let output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
@@ -14141,8 +14142,8 @@ mod tests {
 				},
 			]
 		};
-		let (_, mut requests) = render(&mut state, Vec::new());
-		let (labels, second) = render(&mut state, Vec::new());
+		let (_, mut requests) = render(&mut view, &mut state, Vec::new());
+		let (labels, second) = render(&mut view, &mut state, Vec::new());
 		requests.extend(second);
 		let text = |labels: &[(String, egui::Rect)], wanted: &str| {
 			labels.iter().any(|(text, _)| text.contains(wanted))
@@ -14163,10 +14164,10 @@ mod tests {
 		);
 		// Attachments draw before embeds, so the first row is the upload.
 		let open = buttons[0].center();
-		let (_, mut requests) = render(&mut state, click(open));
-		let (_, next) = render(&mut state, Vec::new());
+		let (_, mut requests) = render(&mut view, &mut state, click(open));
+		let (_, next) = render(&mut view, &mut state, Vec::new());
 		requests.extend(next);
-		let (labels, last) = render(&mut state, Vec::new());
+		let (labels, last) = render(&mut view, &mut state, Vec::new());
 		requests.extend(last);
 		assert_eq!(
 			labels
@@ -14189,8 +14190,8 @@ mod tests {
 			.filter(|(text, _)| text == "Show preview")
 			.map(|(_, rect)| *rect)
 			.collect();
-		render(&mut state, click(buttons[0].center()));
-		let (labels, _) = render(&mut state, Vec::new());
+		render(&mut view, &mut state, click(buttons[0].center()));
+		let (labels, _) = render(&mut view, &mut state, Vec::new());
 		assert_eq!(
 			labels
 				.iter()
@@ -14200,10 +14201,10 @@ mod tests {
 		);
 		message.embeds[0].url = Some("https://example.org/dog.png".into());
 		message.embeds[0].thumbnail = Some(external("dog.png"));
-		state.timeline.insert(message, true, false).unwrap();
+		state.timeline.insert(message.clone(), true, false).unwrap();
 		state.revision += 1;
-		let (_, mut requests) = render(&mut state, Vec::new());
-		let (labels, last) = render(&mut state, Vec::new());
+		let (_, mut requests) = render(&mut view, &mut state, Vec::new());
+		let (labels, last) = render(&mut view, &mut state, Vec::new());
 		requests.extend(last);
 		assert_eq!(
 			labels
@@ -14216,6 +14217,25 @@ mod tests {
 		assert!(
 			requests.iter().all(|key| !key.contains("dog.png")),
 			"a replaced embed must not inherit the opening: {requests:?}"
+		);
+		// Enlarging the opened upload must not load its still-folded neighbour as a thumbnail.
+		let mut neighbour = message.attachments[0].clone();
+		neighbour.id = Id(8);
+		neighbour.media.url = Some("https://cdn.discordapp.com/attachments/2/8/upload.png".into());
+		message.attachments.push(neighbour);
+		state.timeline.insert(message, true, false).unwrap();
+		state.revision += 1;
+		view.viewing = Some((Id(30), Id(7)));
+		let mut requests = Vec::new();
+		for _ in 0..3 {
+			requests.extend(render(&mut view, &mut state, Vec::new()).1);
+		}
+		assert_eq!(view.viewing, Some((Id(30), Id(7))));
+		assert!(
+			requests
+				.iter()
+				.all(|key| !key.contains("/attachments/2/8/")),
+			"the viewer must not load a folded upload: {requests:?}"
 		);
 	}
 }

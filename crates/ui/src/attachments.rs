@@ -527,6 +527,14 @@ pub fn show(
 	);
 }
 
+/// Whether an uploaded image or video is still folded, so nothing may load it yet.
+pub(crate) fn folded(ctx: &egui::Context, message: Id, attachment: &Attachment) -> bool {
+	(attachment.is_image() || attachment.is_video())
+		&& crate::folded_media::folded(ctx, crate::folded_media::Kind::Attachment, message, || {
+			crate::folded_media::Item::Attachment(attachment.id)
+		})
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn show_subset(
 	ui: &mut egui::Ui,
@@ -545,15 +553,7 @@ pub(crate) fn show_subset(
 ) {
 	// A folded image or video draws as its file card until the reader opens it.
 	let ctx = ui.ctx().clone();
-	let folded = |a: &Attachment| {
-		(a.is_image() || a.is_video())
-			&& crate::folded_media::folded(
-				&ctx,
-				crate::folded_media::Kind::Attachment,
-				message.id,
-				|| crate::folded_media::Item::Attachment(a.id),
-			)
-	};
+	let folded = |a: &Attachment| folded(&ctx, message.id, a);
 	let inline_image = |a: &Attachment| a.is_image() && !folded(a);
 	for group in attachments.chunk_by(|a, b| inline_image(a) == inline_image(b)) {
 		if inline_image(&group[0]) {
