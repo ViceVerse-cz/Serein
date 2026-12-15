@@ -2838,6 +2838,8 @@ mod tests {
 			vec![vec![shift_f10()], vec![press(egui::Key::Escape)]],
 			vec![vec![shift_f10(), press(egui::Key::Escape)]],
 		] {
+			// Each case is independent: clear held keys so egui does not rewrite its opener as a repeat.
+			ctx.input_mut(|input| input.keys_down.clear());
 			ctx.memory_mut(|memory| memory.request_focus(title_id()));
 			render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 			for events in frames {

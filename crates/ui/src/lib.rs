@@ -7586,6 +7586,8 @@ mod composer_tests {
 				modifiers: Default::default(),
 			}]
 		};
+		// egui derives repeat from held keys, overriding the raw event flag, so seed Menu as held.
+		ctx.input_mut(|input| input.keys_down.insert(egui::Key::Menu));
 		// A held Menu key repeats; repeats alone do not open the menu.
 		frame(&mut view, &mut state, repeated_menu());
 		let labels = frame(&mut view, &mut state, vec![]);
@@ -7594,6 +7596,18 @@ mod composer_tests {
 			"{labels:?}"
 		);
 		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		// Release Menu so the next press can open the menu.
+		frame(
+			&mut view,
+			&mut state,
+			vec![egui::Event::Key {
+				key: egui::Key::Menu,
+				physical_key: None,
+				pressed: false,
+				repeat: false,
+				modifiers: Default::default(),
+			}],
+		);
 		// The Menu key opens the same menu with a row focused; Escape hands focus back.
 		frame(&mut view, &mut state, key(egui::Key::Menu));
 		let labels = frame(&mut view, &mut state, vec![]);
