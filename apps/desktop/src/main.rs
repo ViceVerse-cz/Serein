@@ -3898,13 +3898,35 @@ impl Desktop {
 				self.messaging.spotify_own_artist =
 					status.own_playing.as_ref().map(|own| own.artist.clone());
 				self.messaging.spotify_busy = status.busy;
+				// Friend updates come from the same sources profile cards read
+				// (loaded guild members first, then direct presences), paired with
+				// the friend's id so the worker can ignore stale targets.
 				let friend_track = status.listening_user.and_then(|friend| {
-					self.state.presence_for(friend).and_then(|presence| {
-						presence
-							.activities
-							.iter()
-							.find_map(discord_protocol::spotify::FriendTrack::from_activity)
-					})
+					let activities = self
+						.state
+						.members
+						.as_ref()
+						.filter(|list| {
+							list.guild.is_some()
+								&& (self.state.demo || self.state.can_view(list.channel))
+						})
+						.and_then(|list| {
+							list.slots.iter().flatten().find_map(|slot| match slot {
+								model::MemberSlot::Person(member) if member.user.id == friend => {
+									Some(member.activities.as_slice())
+								}
+								_ => None,
+							})
+						})
+						.or_else(|| {
+							self.state
+								.presence_for(friend)
+								.map(|presence| presence.activities.as_slice())
+						})?;
+					activities
+						.iter()
+						.find_map(discord_protocol::spotify::FriendTrack::from_activity)
+						.map(|track| (friend, track))
 				});
 				connection.spotify_friend.send_if_modified(|current| {
 					if *current == friend_track {
@@ -6387,6 +6409,11 @@ impl Desktop {
 			self.state.interrupt_emoji_frecency();
 			self.connection = None;
 			self.messaging.spotify_notice_seen = 0;
+			self.messaging.spotify_listening_user = None;
+			self.messaging.spotify_own_playing = None;
+			self.messaging.spotify_own_title = None;
+			self.messaging.spotify_own_artist = None;
+			self.messaging.spotify_busy = false;
 			self.pending_save = None;
 			self.pending_account_save = None;
 			self.voice.stop();

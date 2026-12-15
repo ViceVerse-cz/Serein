@@ -5493,7 +5493,7 @@ impl MessagingUi {
 					.inner_margin(egui::Margin::same(8)),
 			)
 			.show(ui, |ui| {
-				self.profile.spotify = self.spotify_controls();
+				self.dm_profile.spotify = self.spotify_controls();
 				action = profiles::show_docked(
 					ui,
 					recipient,

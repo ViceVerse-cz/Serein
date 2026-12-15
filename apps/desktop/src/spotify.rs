@@ -92,6 +92,30 @@ fn gate(visible: bool, enabled: bool) -> Gate {
 /// announced track back and forth cannot hammer the player endpoint.
 const FOLLOW_PLAY_MIN_INTERVAL: Duration = Duration::from_secs(2);
 
+/// Overall bound for one playback operation (Discord lookup + token + Spotify
+/// request), so a click or follow cannot hang the worker indefinitely.
+const CONTROL_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The announced track for `user`'s follow, if the latest friend update names
+/// that user. Updates are bound to the active follow target so a stale update
+/// for a previous friend can never be applied to the current follow.
+fn followed_track(
+	friend: &Option<(model::Id, FriendTrack)>,
+	user: Option<model::Id>,
+) -> Option<FriendTrack> {
+	match (friend, user) {
+		(Some((id, track)), Some(owner)) if *id == owner => Some(track.clone()),
+		_ => None,
+	}
+}
+
+fn controls_active(
+	enabled: &watch::Receiver<bool>,
+	presence: &watch::Receiver<model::OwnPresence>,
+) -> bool {
+	*enabled.borrow() && presence.borrow().status != model::PresenceStatus::Invisible
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn run(
 	api: Arc<discord_api::DiscordApi>,
@@ -100,7 +124,7 @@ pub async fn run(
 	activity: watch::Sender<Option<Activity>>,
 	mut enabled: watch::Receiver<bool>,
 	mut commands: mpsc::Receiver<Command>,
-	mut friend: watch::Receiver<Option<FriendTrack>>,
+	mut friend: watch::Receiver<Option<(model::Id, FriendTrack)>>,
 	status: watch::Sender<Status>,
 	ctx: eframe::egui::Context,
 ) {
@@ -138,7 +162,7 @@ pub async fn run(
 					listen.force_idle();
 					current.listening_user = None;
 					let target = started_sync.clone().unwrap_or(followed);
-					pause_if_owned(
+					if let Err(error) = pause_if_owned(
 						&mut playback,
 						&api,
 						user,
@@ -148,7 +172,11 @@ pub async fn run(
 						&mut current,
 						&ctx,
 					)
-					.await;
+					.await
+					{
+						seq += 1;
+						current.notice = Some((seq, Notice::from(error)));
+					}
 				}
 				pending_command = None;
 				publish(&activity, None, &ctx);
@@ -182,7 +210,7 @@ pub async fn run(
 					retry = None;
 					retry_attempts = 0;
 					let target = started_sync.clone().unwrap_or(followed);
-					pause_if_owned(
+					if let Err(error) = pause_if_owned(
 						&mut playback,
 						&api,
 						user,
@@ -192,7 +220,11 @@ pub async fn run(
 						&mut current,
 						&ctx,
 					)
-					.await;
+					.await
+					{
+						seq += 1;
+						current.notice = Some((seq, Notice::from(error)));
+					}
 					started_sync = None;
 					publish_status(&status, &current, &ctx);
 				}
@@ -218,10 +250,23 @@ pub async fn run(
 					&mut device_sync,
 					&mut started_sync,
 					&mut last_follow_play,
+					&enabled,
+					&presence,
 				)
 				.await;
 			}
 			continue;
+		}
+		// Wake also at the followed announcement's end: no further presence
+		// update may arrive to end the follow.
+		let mut wake = retry.unwrap_or(poll_at);
+		if listen.user().is_some() {
+			let pair = friend.borrow().clone();
+			if let Some(end) = followed_track(&pair, listen.user()).and_then(|track| track.ends_at)
+			{
+				let delay = Duration::from_millis(end.saturating_sub(now_ms()));
+				wake = wake.min(tokio::time::Instant::now() + delay);
+			}
 		}
 		tokio::select! {
 			biased;
@@ -239,7 +284,8 @@ pub async fn run(
 					handle_command(
 						&mut playback, &api, user, command, &mut listen, &mut current, &mut seq,
 						&mut retry, &mut retry_attempts, &status, &ctx, &mut poll_at,
-						&mut device_sync, &mut started_sync, &mut last_follow_play,
+						&mut device_sync, &mut started_sync, &mut last_follow_play, &enabled,
+						&presence,
 					).await;
 				}
 				continue;
@@ -249,7 +295,8 @@ pub async fn run(
 				if !control {
 					continue;
 				}
-				let track = friend.borrow().clone();
+				let pair = friend.borrow().clone();
+				let track = followed_track(&pair, listen.user());
 				let followed = listen.sync_id().map(str::to_owned);
 				match listen.on_track(track.as_ref(), now_ms()) {
 					Some(action @ ListenAction::Play { .. }) => {
@@ -264,21 +311,29 @@ pub async fn run(
 							&mut playback, &api, user, &action, &mut listen, &mut current,
 							&mut seq, &mut retry, &mut retry_attempts, &status, &ctx,
 							&mut poll_at, &mut device_sync, &mut started_sync,
-							&mut last_follow_play, false,
+							&mut last_follow_play, false, &enabled, &presence,
 						).await;
 					}
 					Some(ListenAction::Pause) => {
 						retry = None;
 						retry_attempts = 0;
-						if let Some(followed) = followed {
+						let pause_failed = if let Some(followed) = followed {
 							let target = started_sync.clone().unwrap_or(followed);
 							pause_if_owned(
 								&mut playback, &api, user, &mut device_sync, &target,
 								&status, &mut current, &ctx,
-							).await;
-						}
+							)
+							.await
+							.is_err()
+						} else {
+							false
+						};
 						started_sync = None;
 						current.listening_user = None;
+						if pause_failed {
+							seq += 1;
+							current.notice = Some((seq, Notice::Failed));
+						}
 						publish_status(&status, &current, &ctx);
 						poll_at = tokio::time::Instant::now();
 					}
@@ -286,19 +341,31 @@ pub async fn run(
 				}
 				continue;
 			}
-			_ = tokio::time::sleep_until(retry.unwrap_or(poll_at)) => {
+			_ = tokio::time::sleep_until(wake) => {
 				let now = tokio::time::Instant::now();
+				if retry.is_none()
+					&& listen.user().is_some()
+					&& followed_track(&friend.borrow().clone(), listen.user())
+						.and_then(|track| track.ends_at)
+						.is_some_and(|end| end <= now_ms())
+				{
+					// The announced track ended with no newer update: recheck via
+					// the retry path, whose on_track ends the follow.
+					retry = Some(now);
+					continue;
+				}
 				if retry.is_some_and(|at| at <= now) {
 					retry = None;
 					if listen.user().is_some() {
-						let track = friend.borrow().clone();
+						let pair = friend.borrow().clone();
+						let track = followed_track(&pair, listen.user());
 						match track.as_ref().and_then(|track| listen.play_for(track, now_ms())) {
 							Some(action) => {
 								follow_play(
 									&mut playback, &api, user, &action, &mut listen, &mut current,
 									&mut seq, &mut retry, &mut retry_attempts, &status, &ctx,
 									&mut poll_at, &mut device_sync, &mut started_sync,
-									&mut last_follow_play, false,
+									&mut last_follow_play, false, &enabled, &presence,
 								).await;
 							}
 							None => {
@@ -310,20 +377,29 @@ pub async fn run(
 											&mut current, &mut seq, &mut retry, &mut retry_attempts,
 											&status, &ctx, &mut poll_at, &mut device_sync,
 											&mut started_sync, &mut last_follow_play, false,
+											&enabled, &presence,
 										).await;
 									}
 									Some(ListenAction::Pause) => {
 										retry_attempts = 0;
-										if let Some(followed) = followed {
+										let pause_failed = if let Some(followed) = followed {
 											let target =
 												started_sync.clone().unwrap_or(followed);
 											pause_if_owned(
 												&mut playback, &api, user, &mut device_sync,
 												&target, &status, &mut current, &ctx,
-											).await;
-										}
+											)
+											.await
+											.is_err()
+										} else {
+											false
+										};
 										started_sync = None;
 										current.listening_user = None;
+										if pause_failed {
+											seq += 1;
+											current.notice = Some((seq, Notice::Failed));
+										}
 										publish_status(&status, &current, &ctx);
 										poll_at = tokio::time::Instant::now();
 									}
@@ -341,7 +417,7 @@ pub async fn run(
 				// poll timeout. At most one poll is in flight; dropping the future is
 				// safe because a poll only refreshes cached token/account state.
 				let deadline = poll_timeout(remaining(&activity));
-				let poll = playback.poll_state(&api, user);
+				let poll = playback.poll_state(&api, user, control);
 				tokio::select! {
 					biased;
 					changed = presence.changed() => {
@@ -374,7 +450,9 @@ pub async fn run(
 							}
 							_ => {
 								device_sync = None;
+								current.own_playing = None;
 								publish(&activity, None, &ctx);
+								publish_status(&status, &current, &ctx);
 							}
 						}
 						poll_at = tokio::time::Instant::now()
@@ -421,6 +499,8 @@ async fn handle_command(
 	device_sync: &mut Option<String>,
 	started_sync: &mut Option<String>,
 	last_follow_play: &mut Option<tokio::time::Instant>,
+	enabled: &watch::Receiver<bool>,
+	presence: &watch::Receiver<model::OwnPresence>,
 ) {
 	match command {
 		Command::ListenAlong {
@@ -449,6 +529,8 @@ async fn handle_command(
 					started_sync,
 					last_follow_play,
 					true,
+					enabled,
+					presence,
 				)
 				.await;
 			}
@@ -461,7 +543,7 @@ async fn handle_command(
 		Command::StopListenAlong => {
 			let followed = listen.sync_id().map(str::to_owned);
 			if listen.stop().is_some() {
-				if let Some(followed) = followed {
+				let pause_failed = if let Some(followed) = followed {
 					let target = started_sync.clone().unwrap_or(followed);
 					pause_if_owned(
 						playback,
@@ -473,31 +555,53 @@ async fn handle_command(
 						current,
 						ctx,
 					)
-					.await;
-				}
+					.await
+					.is_err()
+				} else {
+					false
+				};
 				*started_sync = None;
 				current.listening_user = None;
 				*retry = None;
 				*retry_attempts = 0;
 				*seq += 1;
-				current.notice = Some((*seq, Notice::Stopped));
+				current.notice = Some((
+					*seq,
+					if pause_failed {
+						Notice::Failed
+					} else {
+						Notice::Stopped
+					},
+				));
 				publish_status(status, current, ctx);
 				*poll_at = tokio::time::Instant::now();
 			}
 		}
 		Command::Play => {
 			set_busy(status, current, ctx, true);
-			let result = playback.resume(api, user).await;
+			let result =
+				match tokio::time::timeout(CONTROL_TIMEOUT, playback.resume(api, user)).await {
+					Ok(result) => result,
+					Err(_) => Err(ControlError::Network),
+				};
 			transport_result(result, status, current, seq, ctx, poll_at);
 		}
 		Command::Pause => {
 			set_busy(status, current, ctx, true);
-			let result = playback.pause(api, user).await;
+			let result =
+				match tokio::time::timeout(CONTROL_TIMEOUT, playback.pause(api, user)).await {
+					Ok(result) => result,
+					Err(_) => Err(ControlError::Network),
+				};
 			transport_result(result, status, current, seq, ctx, poll_at);
 		}
 		Command::Next => {
 			set_busy(status, current, ctx, true);
-			let result = playback.next(api, user).await;
+			let result = match tokio::time::timeout(CONTROL_TIMEOUT, playback.next(api, user)).await
+			{
+				Ok(result) => result,
+				Err(_) => Err(ControlError::Network),
+			};
 			if result.is_ok() {
 				*device_sync = None;
 			}
@@ -505,7 +609,11 @@ async fn handle_command(
 		}
 		Command::Previous => {
 			set_busy(status, current, ctx, true);
-			let result = playback.previous(api, user).await;
+			let result =
+				match tokio::time::timeout(CONTROL_TIMEOUT, playback.previous(api, user)).await {
+					Ok(result) => result,
+					Err(_) => Err(ControlError::Network),
+				};
 			if result.is_ok() {
 				*device_sync = None;
 			}
@@ -536,11 +644,43 @@ async fn follow_play(
 	started_sync: &mut Option<String>,
 	last_follow_play: &mut Option<tokio::time::Instant>,
 	announce_started: bool,
+	enabled: &watch::Receiver<bool>,
+	presence: &watch::Receiver<model::OwnPresence>,
 ) {
 	set_busy(status, current, ctx, true);
 	*last_follow_play = Some(tokio::time::Instant::now());
-	let result = play(playback, api, user, action).await;
+	let result =
+		match tokio::time::timeout(CONTROL_TIMEOUT, play(playback, api, user, action)).await {
+			Ok(result) => result,
+			Err(_) => Err(ControlError::Network),
+		};
 	current.busy = false;
+	if !controls_active(enabled, presence) {
+		// The opt-in was withdrawn (or the user went Invisible) while the request
+		// was in flight: reject the stale completion and undo a play that may
+		// have landed, instead of announcing a follow the user just cancelled.
+		listen.force_idle();
+		current.listening_user = None;
+		*retry = None;
+		*retry_attempts = 0;
+		if let ListenAction::Play { sync_id, .. } = action {
+			*started_sync = Some(sync_id.clone());
+			let _ = pause_if_owned(
+				playback,
+				api,
+				user,
+				device_sync,
+				sync_id,
+				status,
+				current,
+				ctx,
+			)
+			.await;
+			*started_sync = None;
+		}
+		publish_status(status, current, ctx);
+		return;
+	}
 	match result {
 		Ok(()) => {
 			*retry = None;
@@ -594,9 +734,9 @@ async fn pause_if_owned(
 	status: &watch::Sender<Status>,
 	current: &mut Status,
 	ctx: &eframe::egui::Context,
-) {
+) -> Result<(), ControlError> {
 	if let Ok(Ok((next, controller))) =
-		tokio::time::timeout(Duration::from_secs(30), playback.poll_state(api, user)).await
+		tokio::time::timeout(CONTROL_TIMEOUT, playback.poll_state(api, user, true)).await
 	{
 		*device_sync = controller
 			.as_ref()
@@ -604,11 +744,15 @@ async fn pause_if_owned(
 			.or_else(|| next.as_ref().map(|next| next.sync_id.clone()));
 	}
 	if !should_pause_owned(device_sync.as_deref(), followed_sync_id) {
-		return;
+		return Ok(());
 	}
 	set_busy(status, current, ctx, true);
-	let _ = playback.pause(api, user).await;
+	let result = match tokio::time::timeout(CONTROL_TIMEOUT, playback.pause(api, user)).await {
+		Ok(result) => result,
+		Err(_) => Err(ControlError::Network),
+	};
 	set_busy(status, current, ctx, false);
+	result
 }
 
 fn set_busy(
@@ -718,5 +862,19 @@ mod tests {
 		assert_eq!(gate(true, true), Gate::Control);
 		assert_eq!(gate(false, true), Gate::Hidden);
 		assert_eq!(gate(false, false), Gate::Hidden);
+	}
+
+	#[test]
+	fn followed_track_matches_only_the_followed_user() {
+		let track = FriendTrack {
+			sync_id: "AAAAAAAAAAAAAAAAAAAAAA".into(),
+			started_at: None,
+			ends_at: None,
+		};
+		let pair = Some((model::Id(9), track.clone()));
+		assert_eq!(followed_track(&pair, Some(model::Id(9))), Some(track));
+		assert_eq!(followed_track(&pair, Some(model::Id(7))), None);
+		assert_eq!(followed_track(&pair, None), None);
+		assert_eq!(followed_track(&None, Some(model::Id(9))), None);
 	}
 }

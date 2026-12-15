@@ -1914,11 +1914,10 @@ pub(crate) fn spotify_controls(
 		});
 		return action;
 	}
-	let activity = activities
-		.iter()
-		.find(|activity| is_spotify(activity) && activity.sync_id.is_some())?;
 	ui.add_space(4.0);
 	if controls.listening == Some(owner) {
+		// Stop stays available even when this profile load shows no Spotify
+		// activity for the followed friend (e.g. a guild row without one).
 		let clicked = ui
 			.add_enabled_ui(!controls.busy, |ui| {
 				design::button(
@@ -1932,21 +1931,24 @@ pub(crate) fn spotify_controls(
 		if clicked {
 			action = Some(Action::StopListenAlong);
 		}
-	} else {
-		let clicked = ui
-			.add_enabled_ui(!controls.busy, |ui| {
-				design::button(ui, "spotify-listen-along", design::ButtonKind::Outline)
-			})
-			.inner
-			.clicked();
-		if clicked {
-			action = Some(Action::ListenAlong {
-				user: owner,
-				sync_id: activity.sync_id.clone().unwrap_or_default(),
-				started_at: activity.started_at,
-				ends_at: activity.ends_at,
-			});
-		}
+		return action;
+	}
+	let activity = activities
+		.iter()
+		.find(|activity| is_spotify(activity) && activity.sync_id.is_some())?;
+	let clicked = ui
+		.add_enabled_ui(!controls.busy, |ui| {
+			design::button(ui, "spotify-listen-along", design::ButtonKind::Outline)
+		})
+		.inner
+		.clicked();
+	if clicked {
+		action = Some(Action::ListenAlong {
+			user: owner,
+			sync_id: activity.sync_id.clone().unwrap_or_default(),
+			started_at: activity.started_at,
+			ends_at: activity.ends_at,
+		});
 	}
 	action
 }

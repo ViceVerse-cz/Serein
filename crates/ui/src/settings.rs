@@ -168,7 +168,7 @@ impl Page {
 				"notifications desktop system alerts overview sounds badges message ring idle away afk timeout lock locked phone mobile push"
 			}
 			Self::Activity => {
-				"game activity playing osu status presence sharing registered games added current game detection detected process program executable rename wrong add hide last played"
+				"game activity playing osu status presence sharing registered games added current game detection detected process program executable rename wrong add hide last played spotify listen along playback controls music follow friend track playing"
 			}
 			Self::Voice => {
 				"voice video camera preview audio microphone speakers devices volume gain noise suppression push to talk confirm switch switching calls call leave join"

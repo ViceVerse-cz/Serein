@@ -74,14 +74,16 @@ impl Playback {
 		&mut self,
 		api: &DiscordApi,
 		user: Id,
+		controls: bool,
 	) -> Result<(Option<Activity>, Option<ControllerState>), Failure> {
-		self.poll_inner(api, user).await
+		self.poll_inner(api, user, controls).await
 	}
 
 	async fn poll_inner(
 		&mut self,
 		api: &DiscordApi,
 		user: Id,
+		controls: bool,
 	) -> Result<(Option<Activity>, Option<ControllerState>), Failure> {
 		if api.stopped() || user.0 == 0 {
 			self.token = None;
@@ -96,14 +98,22 @@ impl Playback {
 			)
 			.await?,
 		);
-		let connection = sharing_connection(&bytes)?;
+		let sharing = sharing_connection(&bytes)?;
+		// Controls act on the signed-in account's own device, so the opt-in reads
+		// playback through any linked account even when activity sharing is off;
+		// the published activity below still requires sharing.
+		let connection = match sharing.clone() {
+			Some(connection) => Some(connection),
+			None if controls => linked_spotify(&bytes)?,
+			None => None,
+		};
 		let Some(connection) = connection else {
 			self.token = None;
 			self.account = None;
 			return Ok((None, None));
 		};
 		self.adopt_account(user, &connection);
-		if self.retry_at.is_none_or(|at| Instant::now() < at) {
+		if self.retry_at.is_some_and(|at| Instant::now() < at) {
 			return Err(Failure::RateLimited);
 		}
 		if Instant::now() >= self.token_until {
@@ -142,14 +152,12 @@ impl Playback {
 				));
 			}
 			StatusCode::TOO_MANY_REQUESTS => {
-				// Invalid or unrepresentable Retry-After halts this poller instead of retrying early.
-				self.retry_at = retry_after(
+				self.retry_at = Some(cooldown_deadline(
 					response
 						.headers()
 						.get("retry-after")
 						.and_then(|v| v.to_str().ok()),
-				)
-				.and_then(|delay| Instant::now().checked_add(delay.max(Duration::from_secs(15))));
+				));
 				return Err(Failure::RateLimited);
 			}
 			StatusCode::OK => {}
@@ -177,15 +185,24 @@ impl Playback {
 			.duration_since(UNIX_EPOCH)
 			.map_err(|_| Failure::Protocol)?
 			.as_millis();
-		let activity = decode_playback(
-			&bytes,
-			user,
-			u64::try_from(now_ms).map_err(|_| Failure::Protocol)?,
-		)
-		.map_err(|_| Failure::ProtocolAt("Spotify playback response is unsupported"))?;
-		let controller = decode_controller(&bytes)
-			.map_err(|_| Failure::ProtocolAt("Spotify playback response is unsupported"))?;
-		Ok((activity, controller))
+		let now_ms = u64::try_from(now_ms).map_err(|_| Failure::Protocol)?;
+		// Decode independently: a presence-only rejection (e.g. too many album
+		// images) must not discard a usable controller state, and vice versa.
+		let activity = decode_playback(&bytes, user, now_ms);
+		let controller = decode_controller(&bytes);
+		let published = |activity: Option<Activity>| {
+			if sharing.is_some() { activity } else { None }
+		};
+		Ok(match (activity, controller) {
+			(Ok(activity), Ok(controller)) => (published(activity), controller),
+			(Ok(activity), Err(_)) => (published(activity), None),
+			(Err(_), Ok(controller)) => (None, controller),
+			(Err(_), Err(_)) => {
+				return Err(Failure::ProtocolAt(
+					"Spotify playback response is unsupported",
+				));
+			}
+		})
 	}
 
 	fn adopt_account(&mut self, user: Id, connection: &str) {
@@ -293,7 +310,7 @@ impl Playback {
 			self.token = None;
 			return Err(ControlError::Expired);
 		}
-		if self.retry_at.is_none_or(|at| Instant::now() < at) {
+		if self.retry_at.is_some_and(|at| Instant::now() < at) {
 			return Err(ControlError::RateLimited);
 		}
 		let Some(connection) = self
@@ -337,17 +354,12 @@ impl Playback {
 			}
 			StatusCode::FORBIDDEN => Err(ControlError::PremiumRequired),
 			StatusCode::TOO_MANY_REQUESTS => {
-				// A bare 429 (missing or unparsable Retry-After) still spaces retries by
-				// a default cooldown instead of leaving no deadline at all.
-				let delay = retry_after(
+				self.retry_at = Some(cooldown_deadline(
 					response
 						.headers()
 						.get("retry-after")
 						.and_then(|v| v.to_str().ok()),
-				)
-				.map(|delay| delay.max(Duration::from_secs(15)))
-				.unwrap_or(Duration::from_secs(60));
-				self.retry_at = Some(Instant::now() + delay);
+				));
 				Err(ControlError::RateLimited)
 			}
 			StatusCode::NOT_FOUND => {
@@ -431,13 +443,28 @@ fn control_error(failure: Failure) -> ControlError {
 	}
 }
 
-/// Spotify's Retry-After, capped so one header cannot park the poller for a day.
-/// Invalid or missing values yield `None`: the poller halts instead of guessing
-/// early, while playback control falls back to a default cooldown.
+/// Spotify's Retry-After. Valid values are preserved as representable deadlines
+/// (7200 s stays 7200 s); only absurd values clamp, at one year, so a deadline
+/// always computes. Invalid or missing values yield `None`; callers fall back to
+/// a finite default cooldown (`cooldown_delay`) instead of halting forever.
 fn retry_after(value: Option<&str>) -> Option<Duration> {
 	value
 		.and_then(|value| value.parse::<u64>().ok())
-		.map(|seconds| Duration::from_secs(seconds.min(3600)))
+		.map(|seconds| Duration::from_secs(seconds.min(31_536_000)))
+}
+
+/// Cooldown length for a 429 on either path: Spotify's Retry-After with a 15 s
+/// floor, or a finite 60 s default when the header is missing or unparsable.
+fn cooldown_delay(value: Option<&str>) -> Duration {
+	retry_after(value)
+		.map(|delay| delay.max(Duration::from_secs(15)))
+		.unwrap_or(Duration::from_secs(60))
+}
+
+fn cooldown_deadline(value: Option<&str>) -> Instant {
+	Instant::now()
+		.checked_add(cooldown_delay(value))
+		.unwrap_or_else(|| Instant::now() + Duration::from_secs(31_536_000))
 }
 
 fn track_uri(track_id: &str) -> Option<String> {
@@ -689,10 +716,29 @@ mod tests {
 	fn retry_after_parses_caps_and_rejects_garbage() {
 		assert_eq!(retry_after(Some("30")), Some(Duration::from_secs(30)));
 		assert_eq!(retry_after(Some("0")), Some(Duration::ZERO));
-		assert_eq!(retry_after(Some("999999")), Some(Duration::from_secs(3600)));
+		assert_eq!(
+			retry_after(Some("999999")),
+			Some(Duration::from_secs(999_999))
+		);
+		// Representable deadlines are preserved, not clamped to an hour.
+		assert_eq!(retry_after(Some("7200")), Some(Duration::from_secs(7200)));
+		assert_eq!(
+			retry_after(Some("999999999")),
+			Some(Duration::from_secs(31_536_000))
+		);
 		assert_eq!(retry_after(Some("soon")), None);
 		assert_eq!(retry_after(Some("-5")), None);
 		assert_eq!(retry_after(None), None);
+	}
+
+	#[test]
+	fn cooldown_delay_defaults_when_retry_after_is_unusable() {
+		assert_eq!(cooldown_delay(None), Duration::from_secs(60));
+		assert_eq!(cooldown_delay(Some("soon")), Duration::from_secs(60));
+		assert_eq!(cooldown_delay(Some("-5")), Duration::from_secs(60));
+		assert_eq!(cooldown_delay(Some("0")), Duration::from_secs(15));
+		assert_eq!(cooldown_delay(Some("30")), Duration::from_secs(30));
+		assert_eq!(cooldown_delay(Some("7200")), Duration::from_secs(7200));
 	}
 
 	#[test]
