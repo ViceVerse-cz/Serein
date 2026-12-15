@@ -1146,6 +1146,9 @@ struct Desktop {
 	messaging: ui::MessagingUi,
 	/// Last invite counter a local Rich Presence client published, so it opens exactly once.
 	rpc_invite_seen: u64,
+	/// The active Spotify follow and the guild its presence source came from
+	/// (`None`: direct presences), preserved for the follow's duration.
+	spotify_follow: Option<(model::Id, Option<model::Id>)>,
 	pointer: pointer::Pointer,
 	downloads: downloads::Downloads,
 	audio: audio::Audio,
@@ -2899,6 +2902,7 @@ impl Desktop {
 			state,
 			messaging,
 			rpc_invite_seen: 0,
+			spotify_follow: None,
 			pointer: pointer::Pointer::default(),
 			downloads: downloads::Downloads::default(),
 			audio: audio::Audio::default(),
@@ -3765,6 +3769,91 @@ impl Desktop {
 			ctx.request_repaint();
 		}
 	}
+	/// Publishes the followed friend's latest observation (friend id + track or
+	/// stop) to the Spotify worker, bound to the source the follow started from.
+	/// Called from both `ui` and `logic`: Gateway events are applied in `logic`
+	/// while the window is minimized, and a friend's track change during that
+	/// interval must still reach the worker. When the preserved guild source's
+	/// member list is not loaded, the last observation is retained unchanged
+	/// (the follow's end-time wake still ends it).
+	fn sync_spotify_friend(&mut self) {
+		let Some(connection) = &self.connection else {
+			return;
+		};
+		let listening = connection.spotify_status.borrow().listening_user;
+		if self.spotify_follow.map(|(user, _)| user) != listening {
+			self.spotify_follow = listening.map(|friend| {
+				let guild = self
+					.state
+					.members
+					.as_ref()
+					.filter(|list| {
+						list.guild.is_some()
+							&& (self.state.demo || self.state.can_view(list.channel))
+					})
+					.filter(|list| {
+						list.slots.iter().flatten().any(
+							|slot| matches!(slot, model::MemberSlot::Person(m) if m.user.id == friend),
+						)
+					})
+					.and_then(|list| list.guild);
+				(friend, guild)
+			});
+		}
+		let Some((friend, guild)) = self.spotify_follow else {
+			connection.spotify_friend.send_if_modified(|current| {
+				if current.is_none() {
+					return false;
+				}
+				*current = None;
+				true
+			});
+			return;
+		};
+		let track_of = |activities: &[model::RichActivity]| {
+			activities
+				.iter()
+				.find_map(discord_protocol::spotify::FriendTrack::from_activity)
+		};
+		let observation = match guild {
+			Some(guild) => self
+				.state
+				.members
+				.as_ref()
+				.filter(|list| {
+					list.guild == Some(guild)
+						&& list.freshness != model::Freshness::Unavailable
+						&& (self.state.demo || self.state.can_view(list.channel))
+				})
+				.and_then(|list| {
+					list.slots.iter().flatten().find_map(|slot| match slot {
+						model::MemberSlot::Person(member) if member.user.id == friend => {
+							Some(track_of(&member.activities))
+						}
+						_ => None,
+					})
+				})
+				.map(|track| (friend, track)),
+			None => Some((
+				friend,
+				self.state
+					.presence_for(friend)
+					.and_then(|presence| track_of(&presence.activities)),
+			)),
+		};
+		let Some(observation) = observation else {
+			return;
+		};
+		let next = Some(observation);
+		connection.spotify_friend.send_if_modified(|current| {
+			if *current == next {
+				return false;
+			}
+			*current = next.clone();
+			true
+		});
+	}
+
 	/// Refreshes the local game activity and sharing state, queuing a cache save when the preference
 	/// changes. Demo mode substitutes a fixed preview activity; repaints only when visible state changes.
 	fn sync_game_activity(&mut self, ctx: &egui::Context) {
@@ -3898,43 +3987,6 @@ impl Desktop {
 				self.messaging.spotify_own_artist =
 					status.own_playing.as_ref().map(|own| own.artist.clone());
 				self.messaging.spotify_busy = status.busy;
-				// Friend updates come from the same sources profile cards read
-				// (loaded guild members first, then direct presences), paired with
-				// the friend's id so the worker can ignore stale targets.
-				let friend_track = status.listening_user.and_then(|friend| {
-					let activities = self
-						.state
-						.members
-						.as_ref()
-						.filter(|list| {
-							list.guild.is_some()
-								&& (self.state.demo || self.state.can_view(list.channel))
-						})
-						.and_then(|list| {
-							list.slots.iter().flatten().find_map(|slot| match slot {
-								model::MemberSlot::Person(member) if member.user.id == friend => {
-									Some(member.activities.as_slice())
-								}
-								_ => None,
-							})
-						})
-						.or_else(|| {
-							self.state
-								.presence_for(friend)
-								.map(|presence| presence.activities.as_slice())
-						})?;
-					activities
-						.iter()
-						.find_map(discord_protocol::spotify::FriendTrack::from_activity)
-						.map(|track| (friend, track))
-				});
-				connection.spotify_friend.send_if_modified(|current| {
-					if *current == friend_track {
-						return false;
-					}
-					*current = friend_track.clone();
-					true
-				});
 			}
 			if let Some(request) = self.messaging.take_spotify_request() {
 				let command = match request {
@@ -3957,7 +4009,13 @@ impl Desktop {
 					ui::SpotifyRequest::Next => crate::spotify::Command::Next,
 					ui::SpotifyRequest::Previous => crate::spotify::Command::Previous,
 				};
-				let _ = connection.spotify_commands.try_send(command);
+				match connection.spotify_commands.try_send(command) {
+					Ok(()) => {}
+					Err(_) => self.messaging.toasts.push(
+						ui::design::Level::Error,
+						ui::i18n::translate("spotify-notice-failed"),
+					),
+				}
 			}
 			// A local client may ask for an invite once; the dialog then waits for the user.
 			if let Some((count, code)) = connection.rpc_invite.borrow().clone()
@@ -4031,6 +4089,7 @@ impl Desktop {
 				}
 			}
 		}
+		self.sync_spotify_friend();
 		// Detected games join Added Games so a wrong detection can be hidden later.
 		let now_ms = std::time::SystemTime::now()
 			.duration_since(std::time::UNIX_EPOCH)
@@ -6952,6 +7011,9 @@ impl eframe::App for Desktop {
 		);
 		self.messaging.sync_reading_zoom(ctx);
 		self.poll(ctx);
+		// Friend observations for an active follow must also flow while minimized:
+		// `poll` above applied the Gateway events they come from.
+		self.sync_spotify_friend();
 		// Here too, not only in `ui`: a timed status must end while the window is minimized or
 		// hidden, when eframe runs only `logic`.
 		self.sync_own_presence(ctx);

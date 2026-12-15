@@ -265,17 +265,23 @@ impl Playback {
 		Ok(connection)
 	}
 
-	/// Start `track_id` on the account's active device at `position_ms`.
+	/// Start `track_id` on the account's active device at the offset implied by
+	/// the announcement's `started_at`, calculated at dispatch time.
 	pub async fn play_track(
 		&mut self,
 		api: &DiscordApi,
 		user: Id,
 		track_id: &str,
-		position_ms: u64,
+		started_at: Option<u64>,
 	) -> Result<(), ControlError> {
 		let uri = track_uri(track_id).ok_or(ControlError::Protocol)?;
+		let authorization = self.prepare(api, user).await?;
+		// The offset is calculated here, at dispatch, from the announcement's
+		// start time: Discord admission/token lookups above may have taken
+		// seconds, and a position computed at announcement time would start late.
+		let position_ms = started_at.map_or(0, |start| now_ms().saturating_sub(start));
 		let body = serde_json::json!({ "uris": [uri], "position_ms": position_ms });
-		self.control(api, user, Method::PUT, "play", Some(body))
+		self.dispatch(Method::PUT, "play", Some(body), authorization)
 			.await
 	}
 
@@ -306,6 +312,14 @@ impl Playback {
 		action: &str,
 		body: Option<serde_json::Value>,
 	) -> Result<(), ControlError> {
+		let authorization = self.prepare(api, user).await?;
+		self.dispatch(method, action, body, authorization).await
+	}
+
+	/// Everything before dispatch: session/cooldown guards, the linked-connection
+	/// and bearer lookups. Split from `dispatch` so `play_track` can compute its
+	/// playback offset after these potentially slow lookups, at send time.
+	async fn prepare(&mut self, api: &DiscordApi, user: Id) -> Result<HeaderValue, ControlError> {
 		if api.stopped() || user.0 == 0 {
 			self.token = None;
 			return Err(ControlError::Expired);
@@ -335,6 +349,16 @@ impl Playback {
 		let mut authorization =
 			HeaderValue::from_str(&bearer).map_err(|_| ControlError::Protocol)?;
 		authorization.set_sensitive(true);
+		Ok(authorization)
+	}
+
+	async fn dispatch(
+		&mut self,
+		method: Method,
+		action: &str,
+		body: Option<serde_json::Value>,
+		authorization: HeaderValue,
+	) -> Result<(), ControlError> {
 		let url = format!("https://api.spotify.com/v1/me/player/{action}");
 		let mut request = self
 			.client
@@ -467,6 +491,14 @@ fn cooldown_deadline(value: Option<&str>) -> Instant {
 		.unwrap_or_else(|| Instant::now() + Duration::from_secs(31_536_000))
 }
 
+fn now_ms() -> u64 {
+	SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.map_or(0, |elapsed| {
+			u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+		})
+}
+
 fn track_uri(track_id: &str) -> Option<String> {
 	(track_id.len() == 22 && track_id.bytes().all(|b| b.is_ascii_alphanumeric()))
 		.then(|| format!("spotify:track:{track_id}"))
@@ -503,7 +535,10 @@ async fn error_reason(response: wreq::Response) -> Option<String> {
 /// What a following state decided after a friend's activity changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ListenAction {
-	Play { sync_id: String, position_ms: u64 },
+	Play {
+		sync_id: String,
+		started_at: Option<u64>,
+	},
 	Pause,
 }
 
@@ -540,7 +575,7 @@ impl ListenAlong {
 
 	/// Begin following `track`; an already-ended announcement starts nothing.
 	pub fn start(&mut self, user: Id, track: &FriendTrack, now_ms: u64) -> Option<ListenAction> {
-		let position_ms = track.position_ms(now_ms)?;
+		track.position_ms(now_ms)?;
 		*self = Self::Listening {
 			user,
 			sync_id: track.sync_id.clone(),
@@ -548,7 +583,7 @@ impl ListenAlong {
 		};
 		Some(ListenAction::Play {
 			sync_id: track.sync_id.clone(),
-			position_ms,
+			started_at: track.started_at,
 		})
 	}
 
@@ -573,7 +608,7 @@ impl ListenAlong {
 		*started_at = track.started_at;
 		Some(ListenAction::Play {
 			sync_id: track.sync_id.clone(),
-			position_ms: track.position_ms(now_ms).unwrap_or_default(),
+			started_at: track.started_at,
 		})
 	}
 
@@ -600,12 +635,11 @@ impl ListenAlong {
 		if track.sync_id != *sync_id {
 			return None;
 		}
-		track
-			.position_ms(now_ms)
-			.map(|position_ms| ListenAction::Play {
-				sync_id: track.sync_id.clone(),
-				position_ms,
-			})
+		track.position_ms(now_ms)?;
+		Some(ListenAction::Play {
+			sync_id: track.sync_id.clone(),
+			started_at: track.started_at,
+		})
 	}
 }
 
@@ -857,7 +891,7 @@ mod tests {
 			listen.start(Id(9), &first, 40_000),
 			Some(ListenAction::Play {
 				sync_id: first.sync_id.clone(),
-				position_ms: 30_000,
+				started_at: first.started_at,
 			})
 		);
 		assert_eq!(listen.user(), Some(Id(9)));
@@ -867,14 +901,14 @@ mod tests {
 			listen.play_for(&first, 50_000),
 			Some(ListenAction::Play {
 				sync_id: first.sync_id.clone(),
-				position_ms: 40_000,
+				started_at: first.started_at,
 			})
 		);
 		assert_eq!(
 			listen.on_track(Some(&second), 71_000),
 			Some(ListenAction::Play {
 				sync_id: second.sync_id.clone(),
-				position_ms: 30_000,
+				started_at: second.started_at,
 			})
 		);
 		assert_eq!(listen.on_track(None, 72_000), Some(ListenAction::Pause));

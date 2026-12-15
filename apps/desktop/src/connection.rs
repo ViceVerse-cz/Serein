@@ -60,7 +60,8 @@ pub struct Connection {
 	pub spotify_enabled: watch::Sender<bool>,
 	pub spotify_commands: mpsc::Sender<crate::spotify::Command>,
 	pub spotify_status: watch::Receiver<crate::spotify::Status>,
-	pub spotify_friend: watch::Sender<Option<(model::Id, discord_protocol::spotify::FriendTrack)>>,
+	pub spotify_friend:
+		watch::Sender<Option<(model::Id, Option<discord_protocol::spotify::FriendTrack>)>>,
 	/// A local Rich Presence client asked the client to show an invite: counter and code.
 	pub rpc_invite: watch::Receiver<Option<(u64, String)>>,
 	pub activity_observation: watch::Receiver<discord_gateway::ActivityObservation>,

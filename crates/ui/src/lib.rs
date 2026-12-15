@@ -1075,7 +1075,10 @@ impl MessagingUi {
 
 	pub(crate) fn spotify_controls(&self) -> profiles::SpotifyControls {
 		profiles::SpotifyControls {
-			enabled: self.spotify_listen_along,
+			// Effective availability, matching the worker: the saved opt-in and a
+			// visible (not Invisible) own presence. The saved opt-in is unchanged.
+			enabled: self.spotify_listen_along
+				&& self.own_presence.status != model::PresenceStatus::Invisible,
 			busy: self.spotify_busy,
 			listening: self.spotify_listening_user,
 			own_playing: self.spotify_own_playing,

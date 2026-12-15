@@ -1766,6 +1766,19 @@ pub(crate) fn is_spotify(activity: &model::RichActivity) -> bool {
 	activity.kind == 2 && activity.name.eq_ignore_ascii_case("Spotify")
 }
 
+/// Whether a Spotify announcement's end time has passed; the worker would
+/// reject it, so the card must not offer Listen Along for it.
+fn announcement_ended(activity: &model::RichActivity) -> bool {
+	activity.ends_at.is_some_and(|end| {
+		let now_ms = std::time::SystemTime::now()
+			.duration_since(std::time::UNIX_EPOCH)
+			.map_or(0, |elapsed| {
+				u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+			});
+		end <= now_ms
+	})
+}
+
 /// Whether Spotify actions draw on one profile, and the host-confirmed playback state
 /// they reflect. Refreshed by the view before the card draws.
 #[derive(Clone, Default)]
@@ -1933,9 +1946,9 @@ pub(crate) fn spotify_controls(
 		}
 		return action;
 	}
-	let activity = activities
-		.iter()
-		.find(|activity| is_spotify(activity) && activity.sync_id.is_some())?;
+	let activity = activities.iter().find(|activity| {
+		is_spotify(activity) && activity.sync_id.is_some() && !announcement_ended(activity)
+	})?;
 	let clicked = ui
 		.add_enabled_ui(!controls.busy, |ui| {
 			design::button(ui, "spotify-listen-along", design::ButtonKind::Outline)
