@@ -9233,7 +9233,6 @@ dependencies = [
  "client-core",
  "model",
  "serde_json",
- "test-support",
 ]
 
 [[package]]

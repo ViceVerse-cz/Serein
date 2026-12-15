@@ -25,9 +25,6 @@ tempfile = "=3.27.0"
 rfd = { version = "=0.17.2", default-features = false, features = ["xdg-portal", "wayland"] }
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 
-[target.'cfg(not(target_os = "windows"))'.dependencies]
-symphonia = { version = "=0.6.1", default-features = false, features = ["aac"] }
-
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-backend = { version = "=0.3.17", features = ["client_system", "dlopen"] }
 wayland-client = "=0.31.15"
@@ -52,6 +49,8 @@ windows-core = "=0.61.2"
 windows = { version = "=0.61.3", features = ["UI_Notifications", "Win32_Security", "Win32_Security_Authorization", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_Graphics_Dwm", "Win32_UI_Controls", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Only video/apple.rs (cfg macos) decodes AAC via Symphonia; scoping the dep to macOS avoids the unused-dependency warning on Linux/Windows.
+symphonia = { version = "=0.6.1", default-features = false, features = ["aac"] }
 dirs.workspace = true
 objc2 = "=0.6.5"
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSData", "NSError", "NSGeometry", "NSURL", "objc2-core-foundation"] }
