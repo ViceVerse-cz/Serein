@@ -1418,6 +1418,9 @@ mod tests {
 			},
 		);
 		output.textures_delta.clear();
+		// The first case left its keys held; clear them so this case's Menu press is
+		// not rewritten as a repeat.
+		ctx.input_mut(|input| input.keys_down.clear());
 		// The empty Game branch likewise leaves its Enter retry alone that frame.
 		let mut game_menu = Menu {
 			kind: Some(Kind::Game),
