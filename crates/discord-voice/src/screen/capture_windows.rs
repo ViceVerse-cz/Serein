@@ -482,7 +482,7 @@ fn start_display(
 	if dxgi::should_use_dxgi_for_display(GraphicsCaptureApi::is_border_settings_supported().ok()) {
 		match dxgi::DxgiCapture::start(
 			settings,
-			quality,
+			quality.clone(),
 			monitor.as_raw_hmonitor() as usize,
 			frames.clone(),
 			stop.clone(),
