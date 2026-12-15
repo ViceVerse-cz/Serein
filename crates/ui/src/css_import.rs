@@ -71,6 +71,10 @@ pub(crate) struct CssImportDialog {
 	error: Option<CssImportError>,
 	source_url: Option<String>,
 	name_hint: Option<String>,
+	/// Last metadata the parser suggested (name, author, license, version).
+	/// Kept apart from `parsed` so editing the CSS text, which clears the
+	/// preview, does not make untouched fields look user-edited on re-preview.
+	suggested: Option<(String, String, String, String)>,
 }
 
 impl CssImportDialog {
@@ -104,15 +108,13 @@ impl CssImportDialog {
 				if let Some(source) = &self.source_url {
 					self.url = source.clone();
 				}
-				let previous = self.parsed.as_ref().map(|parsed| {
-					let manifest = &parsed.package.manifest;
-					(
-						manifest.name.clone(),
-						manifest.author.clone(),
-						manifest.license.clone(),
-						manifest.version.clone(),
-					)
-				});
+				let suggested = (
+					import.package.manifest.name.clone(),
+					import.package.manifest.author.clone(),
+					import.package.manifest.license.clone(),
+					import.package.manifest.version.clone(),
+				);
+				let previous = self.suggested.clone();
 				let prefill = |field: &mut String, old: Option<&String>, new: &str| {
 					if field.is_empty() || old.is_some_and(|old| old == field) {
 						*field = new.to_owned();
@@ -121,23 +123,24 @@ impl CssImportDialog {
 				prefill(
 					&mut self.name,
 					previous.as_ref().map(|previous| &previous.0),
-					&import.package.manifest.name,
+					&suggested.0,
 				);
 				prefill(
 					&mut self.author,
 					previous.as_ref().map(|previous| &previous.1),
-					&import.package.manifest.author,
+					&suggested.1,
 				);
 				prefill(
 					&mut self.license,
 					previous.as_ref().map(|previous| &previous.2),
-					&import.package.manifest.license,
+					&suggested.2,
 				);
 				prefill(
 					&mut self.version,
 					previous.as_ref().map(|previous| &previous.3),
-					&import.package.manifest.version,
+					&suggested.3,
 				);
+				self.suggested = Some(suggested);
 				self.parsed = Some(Parsed {
 					package: Box::new(import.package),
 					report: import.report,
@@ -348,4 +351,34 @@ fn report(ui: &mut egui::Ui, report: &CssImportReport) {
 		);
 	}
 	line(ui, "css-import-fonts-not-applied", &report.fonts);
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn css(name: &str) -> String {
+		format!(
+			"/**\n * @name {name}\n * @author Ada\n * @license MIT\n */\n\
+			 :root{{--background-primary:#111111;--text-normal:#eeeeee;}}"
+		)
+	}
+
+	#[test]
+	fn repreview_updates_untouched_fields_after_an_edit_clears_the_preview() {
+		let mut dialog = CssImportDialog::default();
+		dialog.receive_text(css("One"), None, None);
+		assert_eq!(dialog.name, "One");
+		// Editing the paste box clears the preview; the suggestion survives.
+		dialog.parsed = None;
+		dialog.text = css("Two");
+		dialog.parse(None);
+		assert_eq!(dialog.name, "Two");
+		// A field the user actually edited is not overwritten by later previews.
+		dialog.name = "Mine".into();
+		dialog.parsed = None;
+		dialog.text = css("Three");
+		dialog.parse(None);
+		assert_eq!(dialog.name, "Mine");
+	}
 }

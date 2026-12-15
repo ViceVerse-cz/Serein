@@ -544,26 +544,31 @@ fn identity() -> String {
 
 /// One manifest field: trimmed, single-line and within the manifest's 128-byte bound.
 fn clean_field(value: &str) -> String {
-	let value: String = value
-		.trim()
-		.chars()
-		.filter(|char| !char.is_control())
-		.take(128)
-		.collect();
-	value.trim().to_owned()
+	let mut out = String::new();
+	for char in value.trim().chars().filter(|char| !char.is_control()) {
+		if out.len() + char.len_utf8() > 128 {
+			break;
+		}
+		out.push(char);
+	}
+	out.trim().to_owned()
 }
 
 /// `.theme-dark` / `.theme-light` / `:root` selector parts, in first-seen order.
+///
+/// Only the last compound of each comma-separated selector is classified, and a
+/// theme class counts only as a complete class token outside functional pseudo
+/// arguments, attribute selectors and strings: `body:not(.theme-dark)` and
+/// `.theme-darkness` are not dark scopes and their rules are ignored whole.
 fn selector_scopes(selector: &str) -> Vec<Scope> {
 	let mut scopes = Vec::new();
-	for part in selector.split(',') {
-		let part = part.trim().to_ascii_lowercase();
-		let part = part.split_whitespace().next_back().unwrap_or_default();
-		let scope = if part == ":root" {
+	for part in split_top_level_commas(selector) {
+		let cleaned = strip_selector_noise(last_compound(part).trim()).to_ascii_lowercase();
+		let scope = if cleaned.trim() == ":root" {
 			Some(Scope::Base)
-		} else if part.contains(".theme-dark") {
+		} else if class_present(&cleaned, "theme-dark") {
 			Some(Scope::Dark)
-		} else if part.contains(".theme-light") {
+		} else if class_present(&cleaned, "theme-light") {
 			Some(Scope::Light)
 		} else {
 			None
@@ -575,6 +580,171 @@ fn selector_scopes(selector: &str) -> Vec<Scope> {
 		}
 	}
 	scopes
+}
+
+/// Split on commas that are not inside parentheses, brackets or strings.
+fn split_top_level_commas(selector: &str) -> Vec<&str> {
+	let bytes = selector.as_bytes();
+	let mut parts = Vec::new();
+	let mut start = 0usize;
+	let mut depth = 0usize;
+	let mut quote: Option<u8> = None;
+	let mut i = 0usize;
+	while i < bytes.len() {
+		let byte = bytes[i];
+		if let Some(active) = quote {
+			i += 1;
+			if byte == b'\\' {
+				i += 1;
+			} else if byte == active {
+				quote = None;
+			}
+			continue;
+		}
+		match byte {
+			b'"' | b'\'' => quote = Some(byte),
+			b'(' | b'[' => depth += 1,
+			b')' | b']' => depth = depth.saturating_sub(1),
+			b',' if depth == 0 => {
+				parts.push(&selector[start..i]);
+				start = i + 1;
+			}
+			_ => {}
+		}
+		i += 1;
+	}
+	parts.push(&selector[start..]);
+	parts
+}
+
+/// The compound after the last top-level combinator (whitespace, `>`, `+`, `~`).
+fn last_compound(part: &str) -> &str {
+	let bytes = part.as_bytes();
+	let mut start = 0usize;
+	let mut depth = 0usize;
+	let mut quote: Option<u8> = None;
+	let mut i = 0usize;
+	while i < bytes.len() {
+		let byte = bytes[i];
+		if let Some(active) = quote {
+			i += 1;
+			if byte == b'\\' {
+				i += 1;
+			} else if byte == active {
+				quote = None;
+			}
+			continue;
+		}
+		match byte {
+			b'"' | b'\'' => quote = Some(byte),
+			b'(' | b'[' => depth += 1,
+			b')' | b']' => depth = depth.saturating_sub(1),
+			b'>' | b'+' | b'~' if depth == 0 => start = i + 1,
+			byte if byte.is_ascii_whitespace() && depth == 0 => {
+				let mut next = i;
+				while next < bytes.len() && bytes[next].is_ascii_whitespace() {
+					next += 1;
+				}
+				if next < bytes.len() && !matches!(bytes[next], b'>' | b'+' | b'~') {
+					start = next;
+				}
+				i = next;
+				continue;
+			}
+			_ => {}
+		}
+		i += 1;
+	}
+	&part[start..]
+}
+
+/// Drop strings, attribute selectors and functional pseudo-class arguments, so
+/// class-looking text inside them cannot be mistaken for a theme class.
+fn strip_selector_noise(compound: &str) -> String {
+	let bytes = compound.as_bytes();
+	let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+	let mut i = 0usize;
+	while i < bytes.len() {
+		match bytes[i] {
+			b'"' | b'\'' => {
+				let quote = bytes[i];
+				i += 1;
+				while i < bytes.len() {
+					let byte = bytes[i];
+					i += 1;
+					if byte == b'\\' {
+						i += 1;
+					} else if byte == quote {
+						break;
+					}
+				}
+				out.extend_from_slice(b"\"\"");
+			}
+			b'[' => {
+				i += 1;
+				let mut quote: Option<u8> = None;
+				while i < bytes.len() {
+					let byte = bytes[i];
+					i += 1;
+					if let Some(active) = quote {
+						if byte == b'\\' {
+							i += 1;
+						} else if byte == active {
+							quote = None;
+						}
+					} else if byte == b'"' || byte == b'\'' {
+						quote = Some(byte);
+					} else if byte == b']' {
+						break;
+					}
+				}
+			}
+			b':' => {
+				let mut end = i + 1;
+				while end < bytes.len() && (bytes[end].is_ascii_alphabetic() || bytes[end] == b'-')
+				{
+					end += 1;
+				}
+				if bytes.get(end) == Some(&b'(') {
+					let mut depth = 0usize;
+					i = end;
+					while i < bytes.len() {
+						let byte = bytes[i];
+						i += 1;
+						match byte {
+							b'(' => depth += 1,
+							b')' => {
+								depth -= 1;
+								if depth == 0 {
+									break;
+								}
+							}
+							_ => {}
+						}
+					}
+				} else {
+					out.extend_from_slice(&bytes[i..end]);
+					i = end;
+				}
+			}
+			byte => {
+				out.push(byte);
+				i += 1;
+			}
+		}
+	}
+	String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Whether `class` appears as a complete `.class` token in a cleaned selector.
+fn class_present(cleaned: &str, class: &str) -> bool {
+	cleaned.split('.').skip(1).any(|piece| {
+		piece
+			.chars()
+			.take_while(|char| char.is_ascii_alphanumeric() || *char == '-' || *char == '_')
+			.collect::<String>()
+			== class
+	})
 }
 
 /// Read the declarations of one accepted block. `pos` is just past its `{`.
@@ -599,6 +769,8 @@ fn scan_block(
 		let mut quote: Option<u8> = None;
 		let mut closed_block = false;
 		let mut overflow = false;
+		let mut brace_depth = 0usize;
+		let mut nested = false;
 		loop {
 			if *pos >= bytes.len() {
 				return Err(CssError::Malformed);
@@ -636,13 +808,30 @@ fn scan_block(
 					chunk.push(byte);
 					*pos += 1;
 				}
-				b';' if depth == 0 => {
+				b'{' if depth == 0 => {
+					brace_depth += 1;
+					nested = true;
+					chunk.push(byte);
+					*pos += 1;
+				}
+				b';' if depth == 0 && brace_depth == 0 => {
 					*pos += 1;
 					break;
 				}
 				b'}' if depth == 0 => {
-					closed_block = true;
-					break;
+					if brace_depth > 0 {
+						brace_depth -= 1;
+						chunk.push(byte);
+						*pos += 1;
+						if brace_depth == 0 {
+							// A nested rule is a complete item: the next
+							// declaration starts a fresh chunk after it.
+							break;
+						}
+					} else {
+						closed_block = true;
+						break;
+					}
 				}
 				_ => {
 					chunk.push(byte);
@@ -655,6 +844,16 @@ fn scan_block(
 			.filter(|urls| *urls > 0)
 		{
 			scan.urls += urls;
+		}
+		if nested {
+			// A nested layout rule: count its declarations as ignored and keep
+			// scanning the outer theme scope that follows it.
+			scan.ignored_count += chunk.iter().filter(|byte| **byte == b';').count();
+			if closed_block {
+				*pos += 1;
+				return Ok(());
+			}
+			continue;
 		}
 		scan.declarations += 1;
 		if scan.declarations > MAX_DECLARATIONS {
@@ -671,7 +870,7 @@ fn scan_block(
 			}
 			continue;
 		};
-		let name = name.trim().to_ascii_lowercase();
+		let name = name.trim().to_owned();
 		let value = strip_important(value.trim());
 		if overflow || value.len() > MAX_VALUE_BYTES {
 			scan.ignore(&name);
@@ -688,7 +887,7 @@ fn scan_block(
 					target.insert(name.clone(), value.to_owned());
 				}
 			}
-		} else if name == "font-family" {
+		} else if name.eq_ignore_ascii_case("font-family") {
 			scan.add_font(value);
 			scan.ignore(&name);
 		} else {
@@ -771,7 +970,7 @@ fn scan_statement(bytes: &[u8], pos: &mut usize) -> Result<(), CssError> {
 		match byte {
 			b'"' | b'\'' => quote = Some(byte),
 			b'/' if bytes.get(*pos + 1) == Some(&b'*') => {
-				let mut end = *pos + 2;
+				let mut end = *pos;
 				skip_comment(bytes, &mut end, &mut Scan::default())?;
 				*pos = end;
 				continue;
@@ -1040,7 +1239,7 @@ fn resolve_value(
 			*budget -= 1;
 			let (inner, next) = matching_paren(bytes, i + 3)?;
 			let (name, fallback) = split_fallback(inner);
-			let name = name.trim().to_ascii_lowercase();
+			let name = name.trim().to_owned();
 			let resolved = if !name.starts_with("--") || visiting.contains(&name) {
 				None
 			} else {
@@ -1596,5 +1795,57 @@ mod tests {
 				.any(|name| name == "--background-primary")
 		);
 		assert_eq!(import.report.urls, 1);
+	}
+
+	#[test]
+	fn negated_and_prefixed_theme_classes_do_not_feed_a_palette() {
+		let css = "body:not(.theme-dark){--background-primary:#ffffff;}\
+			.theme-darkness{--background-secondary:#ffffff;}\
+			:root{--text-normal:#eeeeee;}";
+		let import = parse_css_theme(css, None).unwrap();
+		assert_eq!(dark(&import, "chat"), None);
+		assert_eq!(dark(&import, "sidebar"), None);
+		assert_eq!(import.report.ignored_rules, 2);
+	}
+
+	#[test]
+	fn custom_property_names_are_case_sensitive() {
+		let css = ":root{--Tone:#111111;--tone:#eeeeee;\
+			--background-primary:var(--Tone);--text-normal:#ffffff;}";
+		let import = parse_css_theme(css, None).unwrap();
+		assert_eq!(dark(&import, "chat"), Some("#111111"));
+	}
+
+	#[test]
+	fn comment_between_import_and_url_is_accepted() {
+		let css = "@import /**/ \"base.css\";\
+			:root{--background-primary:#111111;--text-normal:#eeeeee;}";
+		let import = parse_css_theme(css, None).unwrap();
+		assert_eq!(import.report.imports, 1);
+		assert_eq!(dark(&import, "chat"), Some("#111111"));
+	}
+
+	#[test]
+	fn multibyte_metadata_is_truncated_to_the_byte_limit() {
+		let name = "あ".repeat(50);
+		let css = format!(
+			"/**\n * @name {name}\n * @author {name}\n */\n\
+			 :root{{--background-primary:#111111;--text-normal:#eeeeee;}}"
+		);
+		let import = parse_css_theme(&css, None).unwrap();
+		assert!(import.package.manifest.name.len() <= 128);
+		assert!(import.package.manifest.author.len() <= 128);
+		assert!(import.package.validate().is_ok());
+	}
+
+	#[test]
+	fn nested_rule_does_not_end_the_outer_scope() {
+		let css = ":root{--background-primary:#111111;\
+			.child{color:red;}--accent:#123456;--text-normal:#eeeeee;}";
+		let import = parse_css_theme(css, None).unwrap();
+		assert_eq!(dark(&import, "chat"), Some("#111111"));
+		assert_eq!(dark(&import, "accent"), Some("#123456"));
+		assert_eq!(dark(&import, "text"), Some("#eeeeee"));
+		assert_eq!(import.report.ignored_count, 1);
 	}
 }
