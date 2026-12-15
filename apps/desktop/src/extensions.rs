@@ -522,14 +522,14 @@ impl Drop for ExtensionHost {
 	}
 }
 
-struct Gate {
+pub(crate) struct Gate {
 	epoch: u64,
 	generation: Arc<AtomicU64>,
 	wake_cancel: Arc<tokio::sync::Notify>,
 }
 impl Gate {
 	/// A gate no job cancellation reaches, for device files written outside the job queue.
-	fn detached() -> Self {
+	pub(crate) fn detached() -> Self {
 		Self {
 			epoch: 0,
 			generation: Arc::new(AtomicU64::new(0)),
@@ -1733,7 +1733,12 @@ fn digest(bytes: &[u8]) -> String {
 	format!("{:x}", Sha256::digest(bytes))
 }
 
-fn download(raw: &str, limit: usize, gate: &Gate, timeout: Duration) -> Result<Vec<u8>, String> {
+pub(crate) fn download(
+	raw: &str,
+	limit: usize,
+	gate: &Gate,
+	timeout: Duration,
+) -> Result<Vec<u8>, String> {
 	tokio::runtime::Builder::new_current_thread()
 		.enable_all()
 		.build()

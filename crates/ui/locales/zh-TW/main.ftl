@@ -5533,3 +5533,71 @@ guild-tag-error-capacity = 伺服器資訊請求或回應超出安全容量上�
 guild-tag-error-forbidden = 權限不足。
 guild-tag-error-rate-limited = 請求過於頻繁，請稍後再試。
 guild-tag-error-network = 連線失敗。
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = 匯入 CSS 主題
+# Context: subtitle
+css-import-subtitle = 將社群 CSS 主題的顏色變數轉換為 Serein 主題。不會套用版面規則、背景圖片和字型。
+# Context: menu
+css-import-menu = 匯入 CSS 主題…
+# Context: choose file
+css-import-choose-file = 選擇 .css 檔案…
+# Context: paste label
+css-import-paste-label = 貼上 CSS 文字
+# Context: paste hint
+css-import-paste-hint = 在此貼上 CSS
+# Context: preview
+css-import-preview = 預覽
+# Context: url label
+css-import-url-label = 或從 HTTPS URL 取得
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = 取得
+# Context: how it works
+css-import-how-it-works = 僅轉換 :root、.theme-dark 和 .theme-light 中的顏色變數。檔案中的任何內容都不會執行，也不會取得您輸入的 URL 以外的任何內容。
+# Context: applied dark
+css-import-applied-dark = 已套用的深色顏色：{ $names }
+# Context: applied light
+css-import-applied-light = 已套用的淺色顏色：{ $names }
+# Context: ignored count
+css-import-ignored-count = 已忽略的宣告：{ $count }
+# Context: ignored names
+css-import-ignored-names = 已忽略：{ $names }
+# Context: ignored rules
+css-import-ignored-rules = 已忽略的規則：{ $count }
+# Context: imports dropped
+css-import-imports-dropped = 已捨棄的 @import 陳述：{ $count }（未取得任何內容）
+# Context: urls dropped
+css-import-urls-dropped = 已捨棄的 url() 引用：{ $count }（未取得任何內容）
+# Context: fonts not applied
+css-import-fonts-not-applied = 主題不套用字型：{ $names }
+# Context: license label
+css-import-license-label = 授權
+# Context: version label
+css-import-version-label = 版本
+# Context: missing details
+css-import-missing-details = 新增主題名稱、作者、授權和版本以匯入此主題。
+# Context: import action
+css-import-import-action = 匯入主題
+# Context: success
+css-import-success = 已匯入 CSS 主題。
+# Context: error too large
+css-import-error-too-large = 此 CSS 大於 256 KiB 或宣告過多。
+# Context: error malformed
+css-import-error-malformed = 無法讀取此 CSS。可能存在未閉合的註解、字串或區塊。
+# Context: error no colors
+css-import-error-no-colors = 未找到支援的顏色。Serein 會從 :root 讀取 --background-primary 等顏色變數。
+# Context: error invalid url
+css-import-error-invalid-url = 請輸入不含憑據且不帶自訂連接埠的 HTTPS URL。
+# Context: error empty
+css-import-error-empty = 請先選擇檔案、貼上 CSS 或輸入 URL。
+# Context: error invalid package
+css-import-error-invalid-package = 無法儲存此主題。請檢查名稱、作者、授權和版本。
+# Context: left at default
+css-import-left-default = 保持預設：{ $names }
+# Context: error file
+css-import-error-file = 無法讀取此 CSS 檔案。請選擇最大 256 KiB 的 UTF-8 .css 檔案。
+# Context: error download
+css-import-error-download = 無法下載此 CSS 主題。請檢查 URL 後再試一次。

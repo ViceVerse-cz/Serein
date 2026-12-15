@@ -130,6 +130,10 @@ pub enum ExtensionRequest {
 	},
 	PickThemeImage,
 	PickThemeCover,
+	PickCssTheme,
+	FetchCssTheme {
+		url: String,
+	},
 	SaveTheme {
 		package: Box<extensions::Package>,
 	},
@@ -744,6 +748,10 @@ pub struct ExtensionUi {
 	enlarged: Option<String>,
 	theme_editor: Option<crate::theme_editor::ThemeEditor>,
 	theme_editor_visible: bool,
+	css_import: Option<crate::css_import::CssImportDialog>,
+	/// Demo fixture: reopen the synthetic dialog once a runtime reset cleared it.
+	#[cfg(feature = "demo")]
+	css_import_fixture: bool,
 	gallery_preview: Option<String>,
 	/// Granted notification and mute changes waiting for the next frame, applied without an
 	/// Apply button.
@@ -788,6 +796,49 @@ impl ExtensionUi {
 		if let Some(editor) = &mut self.theme_editor {
 			editor.preview_tab(label);
 		}
+	}
+	/// CSS text received from the file picker or the bounded HTTPS fetch.
+	pub fn receive_css_text(
+		&mut self,
+		text: String,
+		name_hint: Option<String>,
+		source_url: Option<String>,
+	) {
+		if let Some(dialog) = &mut self.css_import {
+			dialog.receive_text(text, name_hint, source_url);
+		}
+	}
+	/// A CSS file or fetch failure received from the host, shown inside the dialog.
+	pub fn receive_css_error(&mut self, message: String) {
+		if let Some(dialog) = &mut self.css_import {
+			dialog.receive_error(message);
+		}
+	}
+	/// Fixture-only entry point: opens the CSS import dialog on a synthetic theme.
+	#[cfg(feature = "demo")]
+	pub fn preview_css_import(&mut self) {
+		self.themes = true;
+		self.css_import_fixture = true;
+		let mut dialog = crate::css_import::CssImportDialog::default();
+		dialog.receive_text(
+			"/**\n * @name Demo CSS theme\n * @author Serein demo\n * @version 1.0.0\n */\n\
+			 @import url(https://example.invalid/base.css);\n\
+			 :root {\n\
+			 \t--background-primary: #1e1f22;\n\
+			 \t--background-secondary: #2b2d31;\n\
+			 \t--background-tertiary: #111214;\n\
+			 \t--text-normal: #dbdee1;\n\
+			 \t--text-muted: #b5bac1;\n\
+			 \t--header-primary: #f2f3f5;\n\
+			 \t--brand-experiment: #5865f2;\n\
+			 \t--font-primary: \"Inter\", sans-serif;\n\
+			 }\n\
+			 .chat-1 { color: red; }"
+				.into(),
+			None,
+			None,
+		);
+		self.css_import = Some(dialog);
 	}
 	/// Fixture-only entry point: opens the theme maker on `label` with a fresh draft.
 	#[cfg(feature = "demo")]
@@ -840,6 +891,21 @@ impl ExtensionUi {
 		{
 			editor.dirty = false;
 			editor.preview = false;
+		}
+		if self
+			.css_import
+			.as_ref()
+			.is_some_and(|dialog| dialog.theme_id() == Some(id))
+		{
+			self.css_import = None;
+			#[cfg(feature = "demo")]
+			{
+				self.css_import_fixture = false;
+			}
+			self.notify(
+				design::Level::Success,
+				crate::i18n::translate("css-import-success"),
+			);
 		}
 	}
 	pub fn stop_theme_preview(&mut self, ctx: &egui::Context) {
@@ -1582,6 +1648,7 @@ impl ExtensionUi {
 	pub fn reset_runtime(&mut self) {
 		self.catalog_refreshing = false;
 		self.theme_editor = None;
+		self.css_import = None;
 		self.gallery_preview = None;
 		self.error = None;
 		self.result = None;
@@ -2155,6 +2222,16 @@ impl ExtensionUi {
 					if ui
 						.add_enabled(
 							!self.busy,
+							egui::Button::new(crate::i18n::translate("css-import-menu")),
+						)
+						.clicked()
+					{
+						self.css_import = Some(crate::css_import::CssImportDialog::default());
+						ui.close();
+					}
+					if ui
+						.add_enabled(
+							!self.busy,
 							egui::Button::new(crate::i18n::translate(
 								"extensions-ui-toolbar-import-theme",
 							)),
@@ -2223,6 +2300,36 @@ impl ExtensionUi {
 
 		let colors = design::palette(ui);
 		self.toolbar(ui, &colors);
+		#[cfg(feature = "demo")]
+		if self.css_import_fixture && self.css_import.is_none() {
+			// A scope reset on the first demo frame cleared the fixture dialog.
+			self.preview_css_import();
+		}
+		if self.themes
+			&& let Some(mut dialog) = self.css_import.take()
+		{
+			let (close, action) = dialog.show(ui.ctx(), self.busy);
+			match action {
+				Some(crate::css_import::CssImportAction::PickFile) => {
+					self.queue(ui.ctx(), ExtensionRequest::PickCssTheme);
+				}
+				Some(crate::css_import::CssImportAction::FetchUrl(url)) => {
+					self.queue(ui.ctx(), ExtensionRequest::FetchCssTheme { url });
+				}
+				Some(crate::css_import::CssImportAction::Import(package)) => {
+					self.queue(ui.ctx(), ExtensionRequest::SaveTheme { package });
+				}
+				None => {}
+			}
+			if !close {
+				self.css_import = Some(dialog);
+			} else {
+				#[cfg(feature = "demo")]
+				{
+					self.css_import_fixture = false;
+				}
+			}
+		}
 		if !self.themes {
 			ui.add_space(8.0);
 			ui.checkbox(
@@ -4266,6 +4373,8 @@ fn request_bytes(request: &ExtensionRequest) -> usize {
 				usize::from(theme.is_some()) * 16384
 					+ image.as_ref().map_or(0, |image| image.pixels().len() * 4)
 			}
+			ExtensionRequest::PickCssTheme => 0,
+			ExtensionRequest::FetchCssTheme { url } => url.len(),
 			ExtensionRequest::RefreshCatalog | ExtensionRequest::Import => 0,
 			ExtensionRequest::SelectTheme { id } => id.as_ref().map_or(0, String::len),
 			ExtensionRequest::Enable {

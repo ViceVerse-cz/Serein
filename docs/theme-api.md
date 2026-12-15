@@ -120,6 +120,49 @@ Run the offline validation/application example with:
 cargo run --locked -p ui --example theme_api
 ```
 
+## Importing community CSS themes
+
+Settings > Themes > More > **Import CSS theme…** converts a community CSS theme
+into an ordinary local Serein theme: choose a `.css` file, paste CSS text, or fetch
+a credential-free HTTPS URL. Fetches reuse the extension store's bounded downloader
+(public addresses only, redirects revalidated, 15-second timeout); files and pasted
+text are read locally. The converted theme saves through the same local-theme store
+as the theme maker, so it appears in the theme list, can be edited, exported and
+removed like any local theme, and is subject to the same storage limits. The dialog
+shows name, creator, license and version fields prefilled from the document's
+leading `@name`/`@author`/`@version`/`@license` metadata comment when present; the
+license defaults to `Unknown` rather than guessing. A fetched URL is kept as the
+theme package's `source`; file contents are not retained.
+
+The importer is a small hand-written, bounded parser (256 KiB and 1,024
+declarations maximum; values over 1 KiB are dropped). It reads only custom
+properties declared on `:root`, `.theme-dark` and `.theme-light`, resolves `var()`
+references (including fallbacks, with cycle and depth limits), and accepts hex,
+`rgb()`/`rgba()` and `hsl()`/`hsla()` colours. Community variables map onto the
+tokens above, most preferred first: `--background-primary` to `chat`,
+`--background-secondary`/`--background-secondary-alt` to `sidebar`,
+`--background-tertiary` to `base`, `--background-floating` to `raised`,
+`--background-modifier-hover`/`--background-message-hover` to `hover`,
+`--background-modifier-selected` to `selected`, `--background-modifier-accent` to
+`border`, `--header-primary` to `text_strong`, `--text-normal` to `text`,
+`--text-muted` to `muted`, `--text-link` to `link`, `--brand-experiment`/`--accent`
+to `accent`, and the `--text-positive`/`--text-warning`/`--text-danger` and
+mention variables to their matching state tokens. When no accent text colour is
+defined, a readable black or white `accent_text` is derived from the accent's
+luminance. A `:root`-only document fills the dark or the light palette according
+to the luminance of its main surface; `.theme-dark`/`.theme-light` rules override
+the shared `:root` values for their palette.
+
+Everything else is dropped and reported in the dialog with counts and names:
+layout rules and other selectors, `@import` statements, `url()` references
+(including background images), at-rules such as `@media` and `@font-face`, and
+unrecognised variables. Nothing in the document is executed or fetched. Font
+families named by `--font-*` variables or `font-family` are reported but not
+applied: theme packages have no font token and cannot load fonts, so choosing an
+interface font stays a separate Settings choice. The variable names above are the
+ones community themes define for Discord's client; the mapping itself is Serein's
+own and is verified only against offline fixtures, not a live client.
+
 ## Theme maker and embedded backgrounds
 
 Settings > Themes > Create theme opens the editor inside the Themes settings page.

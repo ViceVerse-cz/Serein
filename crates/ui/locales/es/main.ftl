@@ -5527,3 +5527,71 @@ guild-tag-error-capacity = La solicitud o respuesta de información del servidor
 guild-tag-error-forbidden = Permiso denegado.
 guild-tag-error-rate-limited = Límite de solicitudes alcanzado. Espera un momento e inténtalo de nuevo.
 guild-tag-error-network = Error de conexión.
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = Importar tema CSS
+# Context: subtitle
+css-import-subtitle = Convierte las variables de color de un tema CSS de la comunidad en un tema de Serein. No se aplican las reglas de diseño, las imágenes de fondo ni las fuentes.
+# Context: menu
+css-import-menu = Importar tema CSS…
+# Context: choose file
+css-import-choose-file = Elegir archivo .css…
+# Context: paste label
+css-import-paste-label = Pegar texto CSS
+# Context: paste hint
+css-import-paste-hint = Pega el CSS aquí
+# Context: preview
+css-import-preview = Vista previa
+# Context: url label
+css-import-url-label = O descargar desde una URL HTTPS
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = Descargar
+# Context: how it works
+css-import-how-it-works = Solo se convierten las variables de color de :root, .theme-dark y .theme-light. No se ejecuta nada del archivo y no se descarga nada excepto la URL que escribas.
+# Context: applied dark
+css-import-applied-dark = Colores oscuros aplicados: { $names }
+# Context: applied light
+css-import-applied-light = Colores claros aplicados: { $names }
+# Context: ignored count
+css-import-ignored-count = Declaraciones ignoradas: { $count }
+# Context: ignored names
+css-import-ignored-names = Ignorado: { $names }
+# Context: ignored rules
+css-import-ignored-rules = Reglas ignoradas: { $count }
+# Context: imports dropped
+css-import-imports-dropped = Instrucciones @import descartadas: { $count } (no se descargó nada)
+# Context: urls dropped
+css-import-urls-dropped = Referencias url() descartadas: { $count } (no se descargó nada)
+# Context: fonts not applied
+css-import-fonts-not-applied = Los temas no aplican fuentes: { $names }
+# Context: license label
+css-import-license-label = Licencia
+# Context: version label
+css-import-version-label = Versión
+# Context: missing details
+css-import-missing-details = Añade un nombre de tema, un creador, una licencia y una versión para importar este tema.
+# Context: import action
+css-import-import-action = Importar tema
+# Context: success
+css-import-success = Tema CSS importado.
+# Context: error too large
+css-import-error-too-large = Este CSS supera los 256 KiB o tiene demasiadas declaraciones.
+# Context: error malformed
+css-import-error-malformed = No se pudo leer este CSS. Puede que haya un comentario, una cadena o un bloque sin cerrar.
+# Context: error no colors
+css-import-error-no-colors = No se encontraron colores compatibles. Serein lee variables de color como --background-primary desde :root.
+# Context: error invalid url
+css-import-error-invalid-url = Escribe una URL HTTPS sin credenciales y sin puerto personalizado.
+# Context: error empty
+css-import-error-empty = Primero elige un archivo, pega CSS o escribe una URL.
+# Context: error invalid package
+css-import-error-invalid-package = No se pudo guardar este tema. Revisa el nombre, el creador, la licencia y la versión.
+# Context: left at default
+css-import-left-default = Sin cambios (predeterminado): { $names }
+# Context: error file
+css-import-error-file = No se pudo leer este archivo CSS. Elige un archivo .css UTF-8 de hasta 256 KiB.
+# Context: error download
+css-import-error-download = No se pudo descargar este tema CSS. Revisa la URL e inténtalo de nuevo.
