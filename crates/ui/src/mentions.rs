@@ -875,13 +875,17 @@ impl Menu {
 		if self.dismissed {
 			return None;
 		}
-		// The text menu owns Escape when its opener is pressed this frame. Consuming it here
-		// would hide it from the menu, which then opens and ignores the same-frame Escape.
+		// The text menu owns this frame when its opener is pressed. Leaving Escape for it
+		// also means ignoring the remaining selection keys below, so a batched Enter cannot
+		// accept a mention (or retry the game search) out from under the menu.
 		let menu_key = ctx.input(crate::text_menu::menu_key_pressed);
 		if self.candidates.is_empty() {
 			if self.kind == Some(Kind::Game) {
 				ctx.input_mut(|i| {
-					if !menu_key && i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+					if menu_key {
+						return;
+					}
+					if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
 						self.dismissed = true;
 					}
 					if self.game_status == client_core::game_mentions::Status::Unavailable
@@ -895,7 +899,10 @@ impl Menu {
 			return None;
 		}
 		ctx.input_mut(|input| {
-			if !menu_key && input.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+			if menu_key {
+				return None;
+			}
+			if input.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
 				self.dismissed = true;
 				return None;
 			}
@@ -1372,6 +1379,68 @@ mod tests {
 				output.drop_without_applying_deltas();
 			}
 		}
+	}
+
+	#[test]
+	fn menu_key_frame_keeps_selection_keys_out_of_mentions() {
+		use client_core::game_mentions::Status;
+		let key = |key| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::NONE,
+		};
+		// Menu, Escape, ArrowDown, and Enter in one frame: the text menu owns the
+		// frame, so nothing is accepted or moved and Escape is left for the menu.
+		let mut menu = Menu::default();
+		let users = vec![user(1, "Zoe"), user(2, "Zoë")];
+		menu.refresh(&State::default(), Id(1), "čau @Zo", Some(7), &users);
+		assert!(!menu.candidates.is_empty());
+		let selected = menu.selected;
+		let ctx = egui::Context::default();
+		let output = ctx.run_ui(
+			egui::RawInput {
+				events: vec![
+					key(egui::Key::Menu),
+					key(egui::Key::Escape),
+					key(egui::Key::ArrowDown),
+					key(egui::Key::Enter),
+				],
+				..Default::default()
+			},
+			|_| {
+				assert!(menu.keys(&ctx).is_none());
+				assert!(!menu.dismissed);
+				assert_eq!(menu.selected, selected);
+				assert!(ctx.input(|i| i.key_pressed(egui::Key::Escape)));
+				assert!(ctx.input(|i| i.key_pressed(egui::Key::Enter)));
+			},
+		);
+		output.textures_delta.clear();
+		// The empty Game branch likewise leaves its Enter retry alone that frame.
+		let mut game_menu = Menu {
+			kind: Some(Kind::Game),
+			game_status: Status::Unavailable,
+			..Default::default()
+		};
+		let output = ctx.run_ui(
+			egui::RawInput {
+				events: vec![
+					key(egui::Key::Menu),
+					key(egui::Key::Escape),
+					key(egui::Key::Enter),
+				],
+				..Default::default()
+			},
+			|_| {
+				assert!(game_menu.keys(&ctx).is_none());
+				assert!(!game_menu.dismissed);
+				assert!(!game_menu.retry_games);
+				assert!(ctx.input(|i| i.key_pressed(egui::Key::Enter)));
+			},
+		);
+		output.textures_delta.clear();
 	}
 
 	#[test]

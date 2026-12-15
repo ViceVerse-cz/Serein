@@ -333,7 +333,8 @@ impl Menu {
 		if !self.visible() || egui::Popup::is_any_open(ctx) {
 			return None;
 		}
-		// Leave Escape for the text menu when its opener is pressed this frame.
+		// Leave this frame to the text menu when its opener is pressed: Escape stays
+		// unconsumed for it and the selection keys below must not select a command.
 		let menu_key = ctx.input(crate::text_menu::menu_key_pressed);
 		ctx.input_mut(|input| {
 			input.events.retain(|event| {
@@ -346,9 +347,10 @@ impl Menu {
 					}
 				)
 			});
-			if !menu_key
-				&& !self.user_picker.open
-				&& input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+			if menu_key {
+				return None;
+			}
+			if !self.user_picker.open && input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
 			{
 				self.dismissed = true;
 				return None;
@@ -2031,6 +2033,54 @@ impl crate::MessagingUi {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn menu_key_frame_keeps_selection_keys_out_of_slash_commands() {
+		let pick = |name: &str| Pick {
+			id: None,
+			path: Vec::new(),
+			name: name.into(),
+			description: String::new(),
+			application: String::new(),
+			application_id: None,
+			icon: None,
+		};
+		let mut menu = Menu {
+			enabled: true,
+			query: Some(String::new()),
+			items: vec![pick("ask"), pick("help")],
+			..Default::default()
+		};
+		let key = |key| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::NONE,
+		};
+		// Menu, Escape, ArrowDown, and Enter in one frame: the text menu owns the
+		// frame, so no command is selected and Escape is left for the menu.
+		let ctx = egui::Context::default();
+		let output = ctx.run_ui(
+			egui::RawInput {
+				events: vec![
+					key(egui::Key::Menu),
+					key(egui::Key::Escape),
+					key(egui::Key::ArrowDown),
+					key(egui::Key::Enter),
+				],
+				..Default::default()
+			},
+			|_| {
+				assert!(menu.keys(&ctx).is_none());
+				assert!(!menu.dismissed);
+				assert_eq!(menu.selected, 0);
+				assert!(ctx.input(|i| i.key_pressed(egui::Key::Escape)));
+				assert!(ctx.input(|i| i.key_pressed(egui::Key::Enter)));
+			},
+		);
+		output.textures_delta.clear();
+	}
 
 	#[test]
 	fn slash_user_search_picks_a_user_on_pointer_release() {
