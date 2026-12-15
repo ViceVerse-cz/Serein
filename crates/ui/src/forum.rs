@@ -2825,9 +2825,18 @@ mod tests {
 			repeat: false,
 			modifiers: Default::default(),
 		};
+		let shift_f10 = || egui::Event::Key {
+			key: egui::Key::F10,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::SHIFT,
+		};
 		for frames in [
 			vec![vec![press(egui::Key::Menu)], vec![press(egui::Key::Escape)]],
 			vec![vec![press(egui::Key::Menu), press(egui::Key::Escape)]],
+			vec![vec![vec![shift_f10()], vec![press(egui::Key::Escape)]]],
+			vec![vec![shift_f10(), press(egui::Key::Escape)]],
 		] {
 			ctx.memory_mut(|memory| memory.request_focus(title_id()));
 			render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);

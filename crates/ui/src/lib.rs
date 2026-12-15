@@ -7566,8 +7566,48 @@ mod composer_tests {
 				})
 				.to_vec()
 		};
+		let shift_f10 = || {
+			[true, false]
+				.map(|pressed| egui::Event::Key {
+					key: egui::Key::F10,
+					physical_key: None,
+					pressed,
+					repeat: false,
+					modifiers: egui::Modifiers::SHIFT,
+				})
+				.to_vec()
+		};
+		let repeated_menu = || {
+			vec![egui::Event::Key {
+				key: egui::Key::Menu,
+				physical_key: None,
+				pressed: true,
+				repeat: true,
+				modifiers: Default::default(),
+			}]
+		};
+		// A held Menu key repeats; repeats alone do not open the menu.
+		frame(&mut view, &mut state, repeated_menu());
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
 		// The Menu key opens the same menu with a row focused; Escape hands focus back.
 		frame(&mut view, &mut state, key(egui::Key::Menu));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		assert_ne!(ctx.memory(|memory| memory.focused()), Some(composer));
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		// Shift+F10 opens the same menu where there is no Menu key.
+		frame(&mut view, &mut state, shift_f10());
 		let labels = frame(&mut view, &mut state, vec![]);
 		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
 		assert_ne!(ctx.memory(|memory| memory.focused()), Some(composer));
@@ -7599,6 +7639,7 @@ mod composer_tests {
 		for escape in [
 			key(egui::Key::Escape),
 			[key(egui::Key::Menu), key(egui::Key::Escape)].concat(),
+			[shift_f10(), key(egui::Key::Escape)].concat(),
 		] {
 			frame(&mut view, &mut state, escape);
 			let labels = frame(&mut view, &mut state, vec![]);
@@ -8336,14 +8377,30 @@ mod composer_tests {
 				.count();
 		}
 		assert_eq!(red, 1, "one squiggle under \"helo\"");
-		// The Menu key corrects the word at the caret: its first suggestion takes focus. A
+		// The menu key corrects the word at the caret: its first suggestion takes focus. A
 		// word with no suggestion focuses Add to dictionary, which hands focus back too.
 		let composer = ctx
 			.memory(|memory| memory.focused())
 			.expect("composer focused");
-		for (draft, caret, expected) in [
-			("helo world ", 2, "hello world "),
-			("hello qxzv ", 8, "hello qxzv "),
+		for (draft, caret, expected, opener) in [
+			(
+				"helo world ",
+				2,
+				"hello world ",
+				(egui::Key::Menu, egui::Modifiers::NONE),
+			),
+			(
+				"hello qxzv ",
+				8,
+				"hello qxzv ",
+				(egui::Key::Menu, egui::Modifiers::NONE),
+			),
+			(
+				"helo world ",
+				2,
+				"hello world ",
+				(egui::Key::F10, egui::Modifiers::SHIFT),
+			),
 		] {
 			state.drafts.insert(Id(10), draft.into());
 			let mut editor = egui::TextEdit::load_state(&ctx, composer).unwrap();
@@ -8354,21 +8411,21 @@ mod composer_tests {
 				)));
 			editor.store(&ctx, composer);
 			for key in [
-				Some(egui::Key::Menu),
+				Some(opener),
 				None,
-				Some(egui::Key::Enter),
+				Some((egui::Key::Enter, egui::Modifiers::NONE)),
 				None,
 				None,
 			] {
 				let events = key
 					.into_iter()
-					.flat_map(|key| {
+					.flat_map(|(key, modifiers)| {
 						[true, false].map(|pressed| egui::Event::Key {
 							key,
 							physical_key: None,
 							pressed,
 							repeat: false,
-							modifiers: Default::default(),
+							modifiers,
 						})
 					})
 					.collect();
