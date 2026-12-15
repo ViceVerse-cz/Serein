@@ -2031,8 +2031,11 @@ mod tests {
 			std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
 			0o600
 		);
-		// A path that cannot become a database file surfaces the failure.
-		assert!(super::restrict_database_file(&root).is_err());
+		// A path that cannot be prepared (missing parent) surfaces the failure
+		// instead of being silently skipped.
+		assert!(
+			super::restrict_database_file(&root.join("missing").join("client.sqlite3")).is_err()
+		);
 		std::fs::remove_file(&file).unwrap();
 		std::fs::remove_dir(root).unwrap();
 	}
