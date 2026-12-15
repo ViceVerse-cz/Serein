@@ -4223,6 +4223,7 @@ mod tests {
 			[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
 			move |status| status_tx.try_send(status).map_err(|_| ()),
 			Identity::generate(),
+			crate::soundboard::Soundboard::default(),
 			format!("ws://{address}"),
 			true,
 		));
@@ -4498,6 +4499,7 @@ mod tests {
 					[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
 					|_| Ok(()),
 					Identity::generate(),
+					crate::soundboard::Soundboard::default(),
 					format!("ws://{address}"),
 					true,
 				),
