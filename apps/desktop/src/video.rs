@@ -594,6 +594,10 @@ fn steer(wall: f64, device: f64, elapsed: f64, hold: bool) -> f64 {
 	}
 }
 
+fn tick(wall: f64, elapsed: f64, hold: bool) -> f64 {
+	if hold { wall } else { wall + elapsed }
+}
+
 fn play_decoded(
 	decoder: platform::video::Decoder,
 	session: &Session,
@@ -668,6 +672,8 @@ where
 		let mut audio_ended = info.sample_rate == 0;
 		let mut preview_needed = true;
 		let mut wall = target;
+		// Silent clock frozen while buffering with an empty picture queue.
+		let mut buffering = false;
 		let mut last_tick = Instant::now();
 		let mut last_progress = Instant::now();
 		let mut previous_position = target;
@@ -702,16 +708,14 @@ where
 			let elapsed = now.duration_since(last_tick).as_secs_f64();
 			last_tick = now;
 			let paused = session.paused.load(Ordering::Acquire);
-			if !paused && !preview_needed {
-				wall += elapsed;
-			}
+			wall = tick(wall, elapsed, paused || preview_needed || buffering);
 			let audio_position = target
 				+ position.load(Ordering::Acquire) as f64 / f64::from(info.sample_rate.max(1));
 			let audio_drained = output.is_none()
 				|| (audio_ended
 					&& pending_audio.is_none()
 					&& position.load(Ordering::Acquire) >= queued_audio);
-			let current = if output.is_some() && !audio_drained {
+			let current = if output.is_some() && !audio_drained && !buffering {
 				// The device reports its position a buffer at a time, in steps of about
 				// 10 ms. Showing pictures by those steps puts 60 fps frames a refresh early
 				// or late, so the wall clock runs between the steps and is pulled toward the
@@ -850,18 +854,21 @@ where
 					Ready(Some((pts, picture))) => {
 						if pts >= target - 0.01 {
 							seek_preview = None;
+							buffering = false;
 							frames.push_back((pts, picture));
 						} else {
 							seek_preview = Some((target, picture));
 						}
 					}
 					Ready(None) => {
+						buffering = false;
 						video_ended = true;
 						if preview_needed && let Some(frame) = seek_preview.take() {
 							frames.push_back(frame);
 						}
 					}
 					Pending => {
+						buffering = audio_drained && frames.is_empty();
 						// Unsynchronised GStreamer sinks do not drop: drain discarded audio
 						// so a full audio branch cannot stall silent video playback.
 						#[cfg(target_os = "linux")]
@@ -907,6 +914,12 @@ where
 #[cfg(test)]
 mod clock_tests {
 	use super::*;
+	#[test]
+	fn tick_freezes_while_buffering() {
+		assert_eq!(tick(1.5, 0.25, true), 1.5);
+		assert_eq!(tick(1.5, 0.25, false), 1.75);
+	}
+
 	/// The audio device reports its position in buffer-sized steps and runs slightly off
 	/// the wall clock. The playback clock must advance evenly between those steps (60 fps
 	/// pictures are scheduled by it), stay with the device over time, and jump only when
