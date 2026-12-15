@@ -502,7 +502,7 @@ impl State {
 		if !self.can_open_reply_target(target) {
 			return None;
 		}
-		if self.timeline.get(target).is_some() {
+		if self.freshness == Freshness::Fresh && self.timeline.get(target).is_some() {
 			self.search_target = Some(target);
 			self.revision += 1;
 			return None;

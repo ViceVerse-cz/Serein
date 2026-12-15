@@ -778,13 +778,23 @@ impl Timeline {
 		*self = Self::default();
 	}
 	/// Change the reading range within the same channel without forgetting known
-	/// deletions. Use `clear` when changing channel/session ownership instead.
+	/// deletions or retained edit versions. The refetch that follows prunes history
+	/// for rows it does not return. Use `clear` when changing channel/session
+	/// ownership instead.
 	pub fn clear_window_preserving_deletions(&mut self) {
 		let deleted = std::mem::take(&mut self.deleted);
+		let edit_history = std::mem::take(&mut self.edit_history);
+		let edit_order = std::mem::take(&mut self.edit_order);
+		let edit_bytes = self.edit_bytes;
+		let edit_version_count = self.edit_version_count;
 		*self = Self {
 			deleted,
 			preserve_deleted_messages: self.preserve_deleted_messages,
 			keep_edit_history: self.keep_edit_history,
+			edit_history,
+			edit_order,
+			edit_bytes,
+			edit_version_count,
 			..Self::default()
 		};
 	}

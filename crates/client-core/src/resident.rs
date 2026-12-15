@@ -629,6 +629,18 @@ mod tests {
 		update.edited = Patch::Value(50);
 		apply(&mut state, Event::Patch(update));
 		assert_eq!(state.edit_versions(Id(1001)).len(), 1);
+		let mut update = patch(1);
+		update.id = Id(1002);
+		update.content = Patch::Value("Second".into());
+		update.edited = Patch::Value(55);
+		apply(&mut state, Event::Patch(update));
+		assert_eq!(state.edit_versions(Id(1002)).len(), 1);
+		let mut update = patch(1);
+		update.id = Id(1010);
+		update.content = Patch::Value("Cursor v2".into());
+		update.edited = Patch::Value(56);
+		apply(&mut state, Event::Patch(update));
+		assert_eq!(state.edit_versions(Id(1010)).len(), 1);
 		state.remember_reading(
 			Id(1),
 			crate::ReadingCursor {
@@ -641,7 +653,7 @@ mod tests {
 		// An offscreen edit lands in the parked channel: the window is kept for
 		// its retained versions, but its rows are now known-stale.
 		let mut update = patch(1);
-		update.id = Id(1002);
+		update.id = Id(1003);
 		update.content = Patch::Value("Offscreen edit".into());
 		update.edited = Patch::Value(60);
 		apply(&mut state, Event::Patch(update));
@@ -653,6 +665,30 @@ mod tests {
 			matches!(command, Some(Command::History { .. })),
 			"returning to a stale window must refetch"
 		);
+		// The refetched page returns the cursor row and its neighbour, inside the
+		// requested range: the cursor row's prior version survives the window
+		// reset, while versions for rows the page does not return are pruned.
+		let request = state.request;
+		let mut returned = message(1, 1010);
+		returned.content = "Cursor v3".into();
+		returned.edited = true;
+		returned.edited_at = Some(70);
+		apply(
+			&mut state,
+			Event::History {
+				channel: Id(1),
+				request,
+				older: false,
+				messages: vec![returned, message(1, 1011)],
+			},
+		);
+		let versions = state.edit_versions(Id(1010));
+		assert_eq!(versions.len(), 1);
+		assert_eq!(versions[0].content, "Resident synthetic content");
+		assert_eq!(versions[0].edited_at, Some(56));
+		assert!(!state.timeline.has_edit_history(Id(1001)));
+		assert!(!state.timeline.has_edit_history(Id(1002)));
+		assert_eq!(state.freshness, Freshness::Fresh);
 	}
 
 	#[test]
