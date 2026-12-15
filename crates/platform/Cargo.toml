@@ -22,6 +22,9 @@ zeroize.workspace = true
 getrandom.workspace = true
 tempfile = "=3.27.0"
 rfd = { version = "=0.17.2", default-features = false, features = ["xdg-portal", "wayland"] }
+
+# Tray icons decode PNG atlases on Windows (tray::native) and Linux (tray::linux); the macOS tray uses native images, so macOS builds must not link it unused.
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 
 # notifications.rs builds its notify-rust Notification off Windows and in tests everywhere (cfg(any(not(windows), test))), so Windows normal builds must not link it unused while Windows tests still need it.

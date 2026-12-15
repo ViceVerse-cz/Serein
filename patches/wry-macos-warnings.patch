@@ -1,0 +1,134 @@
+diff --git a/vendor/wry/Cargo.toml b/vendor/wry/Cargo.toml
+index ba722a16..dd04dce8 100644
+--- a/vendor/wry/Cargo.toml
++++ b/vendor/wry/Cargo.toml
+@@ -274,4 +274,5 @@ priority = 0
+ check-cfg = [
+     "cfg(linux)",
+     "cfg(gtk)",
++    "cfg(macos_12_unavailable)",
+ ]
+diff --git a/vendor/wry/src/wkwebview/class/wry_web_view_parent.rs b/vendor/wry/src/wkwebview/class/wry_web_view_parent.rs
+index abb3ca27..0ea29849 100644
+--- a/vendor/wry/src/wkwebview/class/wry_web_view_parent.rs
++++ b/vendor/wry/src/wkwebview/class/wry_web_view_parent.rs
+@@ -30,10 +30,8 @@ define_class!(
+ 		fn key_down(&self, event: &NSEvent) {
+ 			let mtm = MainThreadMarker::new().unwrap();
+ 			let app = NSApplication::sharedApplication(mtm);
+-			unsafe {
+-				if let Some(menu) = app.mainMenu() {
+-					menu.performKeyEquivalent(event);
+-				}
++			if let Some(menu) = app.mainMenu() {
++				menu.performKeyEquivalent(event);
+ 			}
+ 		}
+ 
+diff --git a/vendor/wry/src/wkwebview/class/wry_web_view_ui_delegate.rs b/vendor/wry/src/wkwebview/class/wry_web_view_ui_delegate.rs
+index 00019e44..59240a85 100644
+--- a/vendor/wry/src/wkwebview/class/wry_web_view_ui_delegate.rs
++++ b/vendor/wry/src/wkwebview/class/wry_web_view_ui_delegate.rs
+@@ -105,21 +105,19 @@ define_class!(
+ 			_frame: &WKFrameInfo,
+ 			handler: &block2::Block<dyn Fn(*const NSArray<NSURL>)>,
+ 		) {
+-			unsafe {
+-				if let Some(mtm) = MainThreadMarker::new() {
+-					let open_panel = NSOpenPanel::openPanel(mtm);
+-					open_panel.setCanChooseFiles(true);
+-					let allow_multi = open_panel_params.allowsMultipleSelection();
+-					open_panel.setAllowsMultipleSelection(allow_multi);
+-					let allow_dir = open_panel_params.allowsDirectories();
+-					open_panel.setCanChooseDirectories(allow_dir);
+-					let ok: NSModalResponse = open_panel.runModal();
+-					if ok == NSModalResponseOK {
+-						let url = open_panel.URLs();
+-						(*handler).call((Retained::as_ptr(&url),));
+-					} else {
+-						(*handler).call((null_mut(),));
+-					}
++			if let Some(mtm) = MainThreadMarker::new() {
++				let open_panel = NSOpenPanel::openPanel(mtm);
++				open_panel.setCanChooseFiles(true);
++				let allow_multi = open_panel_params.allowsMultipleSelection();
++				open_panel.setAllowsMultipleSelection(allow_multi);
++				let allow_dir = open_panel_params.allowsDirectories();
++				open_panel.setCanChooseDirectories(allow_dir);
++				let ok: NSModalResponse = open_panel.runModal();
++				if ok == NSModalResponseOK {
++					let url = open_panel.URLs();
++					(*handler).call((Retained::as_ptr(&url),));
++				} else {
++					(*handler).call((null_mut(),));
+ 				}
+ 			}
+ 		}
+diff --git a/vendor/wry/src/wkwebview/drag_drop.rs b/vendor/wry/src/wkwebview/drag_drop.rs
+index ec089936..a35e8066 100644
+--- a/vendor/wry/src/wkwebview/drag_drop.rs
++++ b/vendor/wry/src/wkwebview/drag_drop.rs
+@@ -2,6 +2,9 @@
+ // SPDX-License-Identifier: Apache-2.0
+ // SPDX-License-Identifier: MIT
+ 
++// NSFilenamesPboardType is deprecated in favor of file-URL pasteboard types, but file drops here are read as path plists; keep the legacy type until that reading is migrated and tested on macOS.
++#![allow(deprecated)]
++
+ use std::{ffi::CStr, path::PathBuf};
+ 
+ use objc2::{
+@@ -37,7 +40,7 @@ pub(crate) fn dragging_entered(
+ 	drag_info: &ProtocolObject<dyn NSDraggingInfo>,
+ ) -> NSDragOperation {
+ 	let paths = unsafe { collect_paths(drag_info) };
+-	let dl: NSPoint = unsafe { drag_info.draggingLocation() };
++	let dl: NSPoint = drag_info.draggingLocation();
+ 	let frame: NSRect = this.frame();
+ 	let position = (dl.x as i32, (frame.size.height - dl.y) as i32);
+ 
+@@ -54,7 +57,7 @@ pub(crate) fn dragging_updated(
+ 	this: &WryWebView,
+ 	drag_info: &ProtocolObject<dyn NSDraggingInfo>,
+ ) -> NSDragOperation {
+-	let dl: NSPoint = unsafe { drag_info.draggingLocation() };
++	let dl: NSPoint = drag_info.draggingLocation();
+ 	let frame: NSRect = this.frame();
+ 	let position = (dl.x as i32, (frame.size.height - dl.y) as i32);
+ 
+@@ -82,7 +85,7 @@ pub(crate) fn perform_drag_operation(
+ 	drag_info: &ProtocolObject<dyn NSDraggingInfo>,
+ ) -> Bool {
+ 	let paths = unsafe { collect_paths(drag_info) };
+-	let dl: NSPoint = unsafe { drag_info.draggingLocation() };
++	let dl: NSPoint = drag_info.draggingLocation();
+ 	let frame: NSRect = this.frame();
+ 	let position = (dl.x as i32, (frame.size.height - dl.y) as i32);
+ 
+diff --git a/vendor/wry/src/wkwebview/synthetic_mouse_events.rs b/vendor/wry/src/wkwebview/synthetic_mouse_events.rs
+index 6db5ee99..4395f360 100644
+--- a/vendor/wry/src/wkwebview/synthetic_mouse_events.rs
++++ b/vendor/wry/src/wkwebview/synthetic_mouse_events.rs
+@@ -1,6 +1,5 @@
+ use objc2_app_kit::{
+-	NSAlternateKeyMask, NSCommandKeyMask, NSControlKeyMask, NSEvent, NSEventType, NSShiftKeyMask,
+-	NSView,
++	NSEvent, NSEventModifierFlags, NSEventType, NSView,
+ };
+ use objc2_foundation::NSString;
+ 
+@@ -113,10 +112,10 @@ unsafe fn create_js_mouse_event(
+ 		x = x,
+ 		y = y,
+ 		detail = event.clickCount(),
+-		ctrl_key = mods_flags.contains(NSControlKeyMask),
+-		alt_key = mods_flags.contains(NSAlternateKeyMask),
+-		shift_key = mods_flags.contains(NSShiftKeyMask),
+-		meta_key = mods_flags.contains(NSCommandKeyMask),
++		ctrl_key = mods_flags.contains(NSEventModifierFlags::Control),
++		alt_key = mods_flags.contains(NSEventModifierFlags::Option),
++		shift_key = mods_flags.contains(NSEventModifierFlags::Shift),
++		meta_key = mods_flags.contains(NSEventModifierFlags::Command),
+ 		button = button,
+ 		buttons = buttons,
+ 	)
