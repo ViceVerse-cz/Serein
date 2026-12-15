@@ -783,10 +783,26 @@ impl Timeline {
 	/// ownership instead.
 	pub fn clear_window_preserving_deletions(&mut self) {
 		let deleted = std::mem::take(&mut self.deleted);
-		let edit_history = std::mem::take(&mut self.edit_history);
-		let edit_order = std::mem::take(&mut self.edit_order);
-		let edit_bytes = self.edit_bytes;
-		let edit_version_count = self.edit_version_count;
+		let mut edit_history = std::mem::take(&mut self.edit_history);
+		let mut edit_order = std::mem::take(&mut self.edit_order);
+		let mut edit_bytes = self.edit_bytes;
+		let mut edit_version_count = self.edit_version_count;
+		// A preserved deleted payload is discarded by this reset (its tombstone
+		// stays), so its prior versions go with it; every other row keeps its
+		// versions for the refetch that follows.
+		let discarded: Vec<Id> = edit_history
+			.keys()
+			.copied()
+			.filter(|id| deleted.contains(id) && self.messages.get(id).is_some_and(Option::is_some))
+			.collect();
+		for id in discarded {
+			if let Some(versions) = edit_history.remove(&id) {
+				edit_bytes -= versions.iter().map(edit_version_charge).sum::<usize>()
+					+ versions.capacity() * size_of::<EditVersion>();
+				edit_version_count -= versions.len();
+				edit_order.retain(|entry| *entry != id);
+			}
+		}
 		*self = Self {
 			deleted,
 			preserve_deleted_messages: self.preserve_deleted_messages,
@@ -1207,6 +1223,33 @@ mod tests {
 		timeline.patch(edit_patch(1, "two", 1)).unwrap();
 		timeline.delete(Id(1)).unwrap();
 		assert!(!timeline.has_edit_history(Id(1)));
+	}
+
+	#[test]
+	fn window_reset_drops_versions_of_discarded_deleted_payloads_only() {
+		let mut timeline = Timeline::default();
+		timeline.set_keep_edit_history(true);
+		timeline.set_preserve_deleted_messages(true);
+		for (id, text) in [(1, "one"), (2, "other")] {
+			let mut row = message(id);
+			row.content = text.into();
+			timeline.insert(row, false, false).unwrap();
+			timeline.patch(edit_patch(id, "edited", 1)).unwrap();
+		}
+		timeline.delete(Id(1)).unwrap();
+		assert!(timeline.get_display(Id(1)).is_some());
+		assert!(timeline.has_edit_history(Id(1)));
+		assert!(timeline.has_edit_history(Id(2)));
+		let charged = timeline.edit_bytes;
+		// The reset behind an unloaded-link open: the deleted payload is
+		// discarded, so its versions go with it and release their charge; the
+		// live row's versions survive for the refetch.
+		timeline.clear_window_preserving_deletions();
+		assert!(timeline.get_display(Id(1)).is_none());
+		assert!(timeline.is_deleted(Id(1)));
+		assert!(!timeline.has_edit_history(Id(1)));
+		assert!(timeline.has_edit_history(Id(2)));
+		assert!(timeline.edit_bytes < charged);
 	}
 	#[test]
 	fn shrinking_patches_release_excess_capacity_and_preserve_budget_accounting() {
