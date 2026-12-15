@@ -347,6 +347,8 @@ fn protocol_transitions_execute_independently_of_mls_and_do_not_clobber_pending(
 	assert_eq!(bob.pending, Some(5));
 	assert!(bob.session.is_ready());
 	assert!(!bob.ready);
+	// The privacy code stays on the executed epoch until the MLS execute.
+	assert_eq!(bob.session.voice_privacy_code(), None);
 
 	// Opcode 21 arrives for Bob with protocol transition id 2.
 	// It must NOT clobber Bob's pending MLS transition.
@@ -354,14 +356,27 @@ fn protocol_transitions_execute_independently_of_mls_and_do_not_clobber_pending(
 	assert_eq!(bob.pending_protocol, Some(2));
 	assert_eq!(bob.pending, Some(5));
 
-	// Executing protocol transition clears pending_protocol without clearing pending MLS.
+	// Executing protocol transition clears pending_protocol without clearing pending MLS,
+	// and must not install the pending epoch's sending key.
+	let bob_ciphertext = bob
+		.session
+		.encrypt_opus(b"protocol execute must not rekey")
+		.is_ok();
 	bob.execute(2).unwrap();
 	assert_eq!(bob.pending_protocol, None);
 	assert_eq!(bob.pending, Some(5));
 	assert!(!bob.ready);
+	assert_eq!(
+		bob.session
+			.encrypt_opus(b"protocol execute must not rekey")
+			.is_ok(),
+		bob_ciphertext
+	);
+	assert_eq!(bob.session.voice_privacy_code(), None);
 
-	// Executing MLS transition clears pending and sets ready.
+	// Executing MLS transition clears pending, sets ready, and publishes the code.
 	bob.execute(5).unwrap();
+	assert!(bob.session.voice_privacy_code().is_some());
 	assert_eq!(bob.pending, None);
 	assert!(bob.ready);
 

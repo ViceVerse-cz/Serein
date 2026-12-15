@@ -124,6 +124,8 @@ pub struct DaveSession {
   privacy_code: String,
   encryptor: Encryptor,
   decryptors: HashMap<u64, Decryptor>,
+  /// MLS transition IDs whose privacy code is staged until execute
+  pending_mls_transitions: Vec<u16>,
   /// Pending transition IDs mapped to their protocol version
   pending_transitions: HashMap<u16, u16>,
   passthrough_mode: bool,
@@ -154,6 +156,7 @@ impl DaveSession {
       status: SessionStatus::INACTIVE,
       is_ready: false,
       privacy_code: String::new(),
+      pending_mls_transitions: Vec::new(),
       encryptor: Encryptor::new(),
       decryptors: HashMap::new(),
       pending_transitions: HashMap::new(),
@@ -182,6 +185,7 @@ impl DaveSession {
     self.signer = signer;
     self.credential_with_key = credential_with_key;
     self.privacy_code.clear();
+    self.pending_mls_transitions.clear();
     if !same_identity {
       self.encryptor = Encryptor::new();
       self.decryptors.clear();
@@ -239,6 +243,7 @@ impl DaveSession {
     self.join_key_package_ref = None;
     self.pending_commit_bytes = None;
     self.pending_transitions.clear();
+    self.pending_mls_transitions.clear();
     self.status = SessionStatus::INACTIVE;
 
     Ok(())
@@ -794,6 +799,37 @@ impl DaveSession {
     transition_id: u16,
     protocol_version: u16,
   ) -> Result<(), TransitionError> {
+    self.prepare_transition_kind(transition_id, protocol_version, false)
+  }
+
+  /// Like [Self::prepare_transition] for an op21 protocol-only transition: it
+  /// never installs the current group's sending key or stages an MLS privacy
+  /// code. Version 1 with an established group still stages decryptors only
+  /// via [Self::prepare_mls_transition].
+  pub fn prepare_protocol_transition(
+    &mut self,
+    transition_id: u16,
+    protocol_version: u16,
+  ) -> Result<(), TransitionError> {
+    self.prepare_transition_kind(transition_id, protocol_version, true)
+  }
+
+  /// Like [Self::prepare_transition] for a commit/welcome MLS transition: the
+  /// new epoch's privacy code stays staged until this transition executes.
+  pub fn prepare_mls_transition(
+    &mut self,
+    transition_id: u16,
+    protocol_version: u16,
+  ) -> Result<(), TransitionError> {
+    self.prepare_transition_kind(transition_id, protocol_version, false)
+  }
+
+  fn prepare_transition_kind(
+    &mut self,
+    transition_id: u16,
+    protocol_version: u16,
+    protocol_only: bool,
+  ) -> Result<(), TransitionError> {
     debug!("Preparing transition {transition_id} to protocol version {protocol_version}");
 
     if protocol_version == 0 {
@@ -805,8 +841,14 @@ impl DaveSession {
     }
 
     if transition_id == 0 {
-      self.apply_transition(protocol_version)?;
+      self.apply_transition_kind(protocol_version, protocol_only)?;
+      if !protocol_only {
+        self.publish_pending_privacy_code()?;
+      }
     } else {
+      if !protocol_only {
+        self.pending_mls_transitions.push(transition_id);
+      }
       self
         .pending_transitions
         .insert(transition_id, protocol_version);
@@ -824,16 +866,31 @@ impl DaveSession {
     };
 
     debug!("Executing transition {transition_id} to protocol version {protocol_version}");
-    self.apply_transition(protocol_version)?;
+    let protocol_only = !self.pending_mls_transitions.contains(&transition_id);
+    self.apply_transition_kind(protocol_version, protocol_only)?;
+    if !protocol_only {
+      self.pending_mls_transitions.retain(|&id| id != transition_id);
+      self.publish_pending_privacy_code()?;
+    }
 
     Ok(true)
   }
 
   fn apply_transition(&mut self, protocol_version: u16) -> Result<(), TransitionError> {
+    self.apply_transition_kind(protocol_version, false)
+  }
+
+  fn apply_transition_kind(
+    &mut self,
+    protocol_version: u16,
+    protocol_only: bool,
+  ) -> Result<(), TransitionError> {
     if protocol_version == 0 {
       self.reset()?;
       self.encryptor.clear_key_ratchet();
       self.privacy_code.clear();
+    } else if protocol_only {
+      // A protocol-only execute must not install a pending MLS sending key.
     } else if self.has_established_group() {
       let ratchet = self.get_key_ratchet(self.user_id())?;
       self.encryptor.set_key_ratchet(ratchet);
@@ -969,16 +1026,22 @@ impl DaveSession {
       .decryptors
       .retain(|&uid, _| current_members.contains(&uid));
 
-    // Update privacy code
+    self.is_ready = true;
+
+    Ok(())
+  }
+
+  fn publish_pending_privacy_code(&mut self) -> Result<(), TransitionError> {
+    let Some(group) = self.group.as_ref() else {
+      return Ok(());
+    };
+    let epoch_authenticator = group.epoch_authenticator();
     let old_code = self.privacy_code.clone();
-    let epoch_authenticator = self.group.as_ref().unwrap().epoch_authenticator();
-    self.privacy_code = generate_displayable_code_internal(epoch_authenticator.as_slice(), 30, 5)?;
+    self.privacy_code =
+      generate_displayable_code_internal(epoch_authenticator.as_slice(), 30, 5)?;
     if self.privacy_code != old_code {
       debug!("New Voice Privacy Code: {:?}", self.privacy_code);
     }
-
-    self.is_ready = true;
-
     Ok(())
   }
 

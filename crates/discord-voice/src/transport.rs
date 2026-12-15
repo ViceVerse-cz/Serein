@@ -1116,18 +1116,22 @@ async fn run_inner(
 									   if let Some(response)=dave.proposals(data)? {send(&mut ws,Message::Binary(response.into())).await?;}
 								   },
 								   29|30=>{
+									   let mut ignored_commit=false;
 									   match dave.group_changed(opcode,data){
-										   Ok(Some(id))=>{restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);ready_announced=false;waiting_announced=false;if id!=0 {json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;}},Ok(None)=>{},
+										   Ok(Some(id))=>{restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);ready_announced=false;waiting_announced=false;if id!=0 {json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;}},Ok(None)=>{ignored_commit=true;},
 										   Err(_)=>{
 											   if data.len()<2 {return Err("Truncated DAVE transition");}
 											   let id=u16::from_be_bytes([data[0],data[1]]);
 											   json_send(&mut ws,json!({"op":31,"d":{"transition_id":id}})).await?;
 											   dave.reset()?;send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;
+											   capture_reset=true;mixer.clear();
+											   deadline=Some(Instant::now()+Duration::from_secs(30));
+											   emit(Status::Securing).map_err(|_|"Call interface closed")?;
 										   }
 									   }
 									   // An ignored commit leaves negotiation and media state unchanged.
 									   // A live call only re-announces Ready with the new privacy code.
-									   if dave.pending.is_none() && !dave.ready && !dave.waiting {} else if dave.ready {
+									   if ignored_commit {} else if dave.ready {
 										   deadline=None;
 									   } else {
 										   capture_reset=true;mixer.clear();

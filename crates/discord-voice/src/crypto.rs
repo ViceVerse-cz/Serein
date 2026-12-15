@@ -3,11 +3,7 @@ use chacha20poly1305::{
 	aead::{Aead, Payload},
 };
 use davey::{DaveSession, ProposalsOperationType, SigningKeyPair};
-use openmls::prelude::{
-	ContentType, MlsMessageBodyIn, MlsMessageIn, Proposal, ProposalOrRefType, Sender,
-	SenderExtensionIndex,
-	tls_codec::{DeserializeBytes, VLBytes},
-};
+use openmls::prelude::{Proposal, ProposalOrRefType, Sender, SenderExtensionIndex};
 use std::{num::NonZeroU16, sync::Arc};
 use zeroize::Zeroize;
 
@@ -634,7 +630,7 @@ impl Dave {
 		self.prune();
 		// Stage the new epoch's decryptors now; the encryptor switches at execute.
 		self.session
-			.prepare_transition(transition, self.session.protocol_version().get())
+			.prepare_mls_transition(transition, self.session.protocol_version().get())
 			.map_err(|_| "DAVE transition prepare failed")?;
 		self.pending = Some(transition);
 		if transition == 0 {
@@ -692,7 +688,7 @@ impl Dave {
 	/// so the v0 policy stays isolated there and this never downgrades media keys.
 	pub fn prepare_protocol(&mut self, id: u16) -> Result<(), &'static str> {
 		self.session
-			.prepare_transition(id, 1)
+			.prepare_protocol_transition(id, 1)
 			.map_err(|_| "DAVE transition prepare failed")?;
 		self.pending_protocol = Some(id);
 		Ok(())
@@ -706,9 +702,10 @@ impl Dave {
 		if is_protocol {
 			self.pending_protocol = None;
 		}
-		if id != 0 {
+		if id != 0 && is_mls {
 			// The staged model switches the encryptor at execute, not at prepare;
-			// transition 0 was already applied by prepare.
+			// transition 0 was already applied by prepare. A protocol-only
+			// execute must not install a pending MLS sending key.
 			self.session
 				.execute_transition(id)
 				.map_err(|_| "DAVE transition execute failed")?;
