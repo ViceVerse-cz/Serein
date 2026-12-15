@@ -4494,18 +4494,20 @@ impl MessagingUi {
 			None
 		};
 		let demo = state.demo;
-		let enter = keyboard_enabled
+		let send_pressed = keyboard_enabled
 			&& !self.ime_active
 			&& !ime_this_frame
 			&& ctx.memory(|m| m.has_focus(composer_id))
-			// The text menu owns the frame its opener is pressed in; Enter there opens
-			// the menu instead of sending, even when no suggestion consumed it.
-			&& !ctx.input(crate::text_menu::menu_key_pressed)
 			&& ctx.input_mut(|i| {
 				self.keybinds
 					.chords(model::KeybindAction::SendMessage)
 					.any(|chord| crate::keybinds::pressed_exact(i, chord))
 			});
+		// The text menu owns the frame its opener is pressed in; Enter there opens
+		// the menu instead of sending, even when no suggestion consumed it. The
+		// shortcut is still consumed above, so the editor below cannot turn the
+		// same Enter into a newline before the menu opens.
+		let enter = send_pressed && !ctx.input(crate::text_menu::menu_key_pressed);
 		let placeholder = state.channel(channel).map_or_else(
 			|| crate::i18n::translate("composer-placeholder"),
 			|c| {
