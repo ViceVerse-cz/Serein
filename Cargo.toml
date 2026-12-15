@@ -6,7 +6,6 @@ resolver = "3"
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
@@ -59,6 +58,8 @@ global-hotkey = "=0.8.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+# openh264-sys2's prebuilt Windows library bundles duplicate objects (MSVC LNK4255); targets linking discord-voice would otherwise repeat that benign linker warning.
+linker_messages = "allow"
 
 [profile.release]
 # Fat LTO inlines across the bundled C libraries (libopus, sqlite, sonora) and drops their

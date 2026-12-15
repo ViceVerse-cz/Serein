@@ -887,6 +887,7 @@ impl DaveSession {
     Ok(true)
   }
 
+  #[allow(dead_code)]
   fn apply_transition(&mut self, protocol_version: u16) -> Result<(), TransitionError> {
     self.apply_transition_kind(protocol_version, false)
   }
@@ -983,6 +984,7 @@ impl DaveSession {
   }
 
   /// Should only be called when the session has a group
+  #[allow(dead_code)]
   fn update_ratchets(&mut self) -> Result<(), UpdateRatchetsError> {
     self.update_ratchets_deferred_expiry(false)
   }

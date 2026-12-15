@@ -191,6 +191,7 @@ impl Decryptor {
     Ok(())
   }
 
+  #[allow(dead_code)]
   pub fn transition_to_key_ratchet(&mut self, ratchet: HashRatchet) {
     self.transition_to_key_ratchet_deferred_expiry(ratchet, false);
   }
