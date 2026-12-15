@@ -4427,6 +4427,56 @@ voice-voice-audio-controls-speakers = Reproduktory
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = Nastavení fotoaparátu
 # Context: voice_card_section
+voice-voice-card-section-soundboard = Zvuková deska
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = Přehrát zvuk všem v tomto hlasovém kanálu
+# Context: soundboard_picker
+voice-soundboard-picker-title = Zvuková deska
+# Context: soundboard_picker
+voice-soundboard-picker-server = Zvuky serveru
+# Context: soundboard_picker
+voice-soundboard-picker-default = Zvuky Discordu
+# Context: soundboard_picker
+voice-soundboard-picker-loading = Načítání zvuků…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = Žádné zvuky k zobrazení.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = Zkusit znovu
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = Poslech je v nastavení hlasu vypnutý; vámi přehrané zvuky kanál dál uslyší.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = Zvuky serveru jsou k dispozici jen v hlasovém kanálu serveru.
+# Context: soundboard_settings
+voice-soundboard-settings-title = Zvuková deska
+# Context: soundboard_settings
+voice-soundboard-settings-enable = Přehrávat zvuky zvukové desky, které posílají ostatní
+# Context: soundboard_settings
+voice-soundboard-settings-volume = Hlasitost zvukové desky
+# Context: soundboard_error
+soundboard-error-not-in-call = Chcete-li přehrát zvuk, připojte se k hlasovému kanálu.
+# Context: soundboard_error
+soundboard-error-unavailable = Tento zvuk není k dispozici.
+# Context: soundboard_error
+soundboard-error-muted = Zvuky nemůžete přehrávat, když jste ztlumení, ohluchlí nebo jen posloucháte.
+# Context: soundboard_error
+soundboard-error-permission = Nemáte oprávnění přehrávat zvuky v tomto kanálu.
+# Context: soundboard_error
+soundboard-error-external = K přehrávání zvuků z jiných serverů potřebujete oprávnění Používat externí zvuky.
+# Context: soundboard_error
+soundboard-error-server-sound = Zvuky serveru lze přehrávat jen v hlasových kanálech jejich serveru.
+# Context: soundboard_error
+soundboard-error-cooldown = Před přehráním dalšího zvuku chvíli počkejte.
+# Context: soundboard_error
+soundboard-error-wait = Počkejte prosím na odeslání aktuálního zvuku.
+# Context: soundboard_error
+soundboard-error-failed = Discord zvuk odmítl. Zkontrolujte oprávnění a zkuste to znovu.
+# Context: soundboard_error
+soundboard-error-load = Zvuky se nepodařilo načíst.
+# Context: soundboard_error
+soundboard-error-not-queued = Zvuk nebyl odeslán. Zkuste to znovu.
+# Context: soundboard_error
+soundboard-error-unknown = Discord tento zvuk možná již přehrál. Před dalším přehráním zkontrolujte kanál.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = Odpojit
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = Zrušit hovor

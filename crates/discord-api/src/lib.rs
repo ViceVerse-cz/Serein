@@ -30,6 +30,7 @@ mod server_integrations;
 mod server_invites;
 mod server_roles;
 mod server_settings;
+mod soundboard;
 pub mod spotify;
 pub mod upload;
 mod user_actions;
@@ -125,6 +126,8 @@ pub struct DiscordApi {
 	catalog: std::sync::Mutex<collectibles::Catalog>,
 	#[cfg(test)]
 	base: String,
+	#[cfg(test)]
+	cdn_base: String,
 	#[cfg(test)]
 	upload_origin: Option<std::net::SocketAddr>,
 	/// Test clock for a timeout expiry. Production always uses the wall clock.
@@ -497,6 +500,8 @@ impl DiscordApi {
 			catalog: std::sync::Mutex::default(),
 			#[cfg(test)]
 			base: API_ORIGIN.into(),
+			#[cfg(test)]
+			cdn_base: "https://cdn.discordapp.com".into(),
 			#[cfg(test)]
 			upload_origin: None,
 			#[cfg(test)]
@@ -1688,6 +1693,38 @@ impl DiscordApi {
 				request,
 				result: self.emoji_frecency(uses).await,
 			},
+			Command::Soundboard(request) => {
+				use client_core::soundboard::{Event as SoundEvent, Request as SoundRequest};
+				Event::Soundboard(match request {
+					SoundRequest::GuildSounds { guild, request } => SoundEvent::GuildSounds {
+						guild,
+						request,
+						result: self.guild_soundboard_sounds(guild).await,
+					},
+					SoundRequest::DefaultSounds { request } => SoundEvent::DefaultSounds {
+						request,
+						result: self.default_soundboard_sounds().await,
+					},
+					SoundRequest::Send {
+						channel,
+						sound,
+						source_guild,
+						request,
+					} => SoundEvent::Sent {
+						channel,
+						sound,
+						request,
+						result: self
+							.send_soundboard_sound(channel, sound, source_guild)
+							.await,
+					},
+					SoundRequest::Bytes { sound, request } => SoundEvent::Bytes {
+						sound,
+						request,
+						result: self.soundboard_sound_bytes(sound).await,
+					},
+				})
+			}
 			Command::MarkRead {
 				channel,
 				message,

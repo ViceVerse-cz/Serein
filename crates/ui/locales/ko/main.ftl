@@ -4361,6 +4361,56 @@ voice-voice-audio-controls-speakers = 스피커
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = 카메라 설정
 # Context: voice_card_section
+voice-voice-card-section-soundboard = 사운드보드
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = 이 음성 채널의 모두에게 소리 재생
+# Context: soundboard_picker
+voice-soundboard-picker-title = 사운드보드
+# Context: soundboard_picker
+voice-soundboard-picker-server = 서버 사운드
+# Context: soundboard_picker
+voice-soundboard-picker-default = Discord 사운드
+# Context: soundboard_picker
+voice-soundboard-picker-loading = 사운드 불러오는 중…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = 표시할 사운드가 없습니다.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = 다시 시도
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = 음성 설정에서 듣기가 꺼져 있습니다. 재생한 소리는 채널에 여전히 전달됩니다.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = 서버 사운드는 서버 음성 채널에서만 사용할 수 있습니다.
+# Context: soundboard_settings
+voice-soundboard-settings-title = 사운드보드
+# Context: soundboard_settings
+voice-soundboard-settings-enable = 다른 사람이 보낸 사운드보드 소리 재생
+# Context: soundboard_settings
+voice-soundboard-settings-volume = 사운드보드 볼륨
+# Context: soundboard_error
+soundboard-error-not-in-call = 소리를 재생하려면 음성 채널에 참여하세요.
+# Context: soundboard_error
+soundboard-error-unavailable = 이 사운드는 사용할 수 없습니다.
+# Context: soundboard_error
+soundboard-error-muted = 음소거 중이거나, 청각을 닫았거나, 듣기 전용 상태에서는 소리를 재생할 수 없습니다.
+# Context: soundboard_error
+soundboard-error-permission = 이 채널에서 소리를 재생할 권한이 없습니다.
+# Context: soundboard_error
+soundboard-error-external = 다른 서버의 사운드를 재생하려면 외부 사운드 사용 권한이 필요합니다.
+# Context: soundboard_error
+soundboard-error-server-sound = 서버 사운드는 해당 서버의 음성 채널에서만 재생할 수 있습니다.
+# Context: soundboard_error
+soundboard-error-cooldown = 다른 소리를 재생하기 전에 잠시 기다려 주세요.
+# Context: soundboard_error
+soundboard-error-wait = 현재 사운드가 전송될 때까지 기다려 주세요.
+# Context: soundboard_error
+soundboard-error-failed = Discord가 사운드를 거부했습니다. 권한을 확인하고 다시 시도하세요.
+# Context: soundboard_error
+soundboard-error-load = 사운드를 불러올 수 없습니다.
+# Context: soundboard_error
+soundboard-error-not-queued = 사운드가 전송되지 않았습니다. 다시 시도하세요.
+# Context: soundboard_error
+soundboard-error-unknown = Discord가 이미 이 사운드를 재생했을 수 있습니다. 다시 재생하기 전에 채널을 확인하세요.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = 연결 해제
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = 통화 닫기

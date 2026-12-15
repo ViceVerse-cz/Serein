@@ -1652,6 +1652,11 @@ fn demo_fetch(command: &Command) -> bool {
 		Command::EditProfile { changes, .. } => changes.is_none(),
 		Command::EditServerProfile { changes, .. } => changes.is_none(),
 		Command::GifFavorites { change, .. } => change.is_none(),
+		Command::Soundboard(request) => matches!(
+			request,
+			client_core::soundboard::Request::GuildSounds { .. }
+				| client_core::soundboard::Request::DefaultSounds { .. }
+		),
 		Command::UserAction { action, .. } => matches!(action, user_actions::Action::LoadNote(_)),
 		Command::Polls(request) => matches!(request.action, polls::Action::Read),
 		Command::Reactions(command) => matches!(
@@ -4476,6 +4481,61 @@ impl Desktop {
 				}
 				Command::Polls(request) => {
 					polls_demo::respond(&self.state, request, &mut self.synthetic_id)
+				}
+				Command::Soundboard(request) => {
+					use client_core::soundboard::{Event as E, Request as R};
+					let sound = |id: u64,
+					             name: &str,
+					             emoji: &str,
+					             guild: Option<model::Id>|
+					 -> model::SoundboardSound {
+						model::SoundboardSound {
+							id: model::Id(id),
+							name: name.into(),
+							volume: 1.0,
+							emoji_id: None,
+							emoji_name: Some(emoji.into()),
+							guild_id: guild,
+							available: true,
+						}
+					};
+					Event::Soundboard(match request {
+						R::GuildSounds { guild, request } => E::GuildSounds {
+							guild,
+							request,
+							result: Ok(vec![
+								sound(5, "Yay", "🎉", Some(guild)),
+								sound(6, "Air horn", "📯", Some(guild)),
+							]),
+						},
+						R::DefaultSounds { request } => E::DefaultSounds {
+							request,
+							result: Ok(vec![
+								sound(1, "quack", "🦆", None),
+								sound(2, "rimshot", "🥁", None),
+								sound(3, "tada", "🎺", None),
+							]),
+						},
+						R::Send {
+							channel,
+							sound: sent,
+							request,
+							..
+						} => E::Sent {
+							channel,
+							sound: sent,
+							request,
+							result: Ok(()),
+						},
+						R::Bytes {
+							sound: sent,
+							request,
+						} => E::Bytes {
+							sound: sent,
+							request,
+							result: Err(client_core::auth::Failure::Protocol),
+						},
+					})
 				}
 				Command::Reactions(command) => {
 					use client_core::reactions::{Command as R, Event as E};

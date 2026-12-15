@@ -3774,3 +3774,37 @@ Speculative reads do not wait for occupied admission. Cancellation releases a
 reservation, and security stops wake admission/cooldown waiters before dispatch.
 A solved verification is rechecked for expiry after both waits, before submission.
 There are no new writes, retries, persistence, telemetry or proxy-routing changes.
+
+## Soundboard send and receive — December 14, 2026
+
+Discord documents the soundboard catalog reads, the send route, and the
+`VOICE_CHANNEL_EFFECT_SEND` dispatch ([Soundboard resource](https://docs.discord.com/developers/resources/soundboard),
+[Gateway events](https://docs.discord.com/developers/events/gateway-events#voice-channel-effect-send)):
+`GET /guilds/{id}/soundboard-sounds`, `GET /soundboard-default-sounds`, and
+`POST /channels/{id}/send-soundboard-sound`. The send requires `SPEAK` and
+`USE_SOUNDBOARD`, plus `USE_EXTERNAL_SOUNDS` when the sound comes from another
+server, and a connected voice state without mute, deafens or suppress; the
+permission bits (42 and 45) were verified against Discord's documented
+Sound files are fetched from a CDN path built from the sound id
+(`https://cdn.discordapp.com/soundboard-sounds/{sound_id}`) in MP3 or Ogg
+form; Discord documents retrieval there and a 512 KiB / 5.2 s creation cap
+for uploaded sounds, but for normal-user accounts that path and formats are
+unofficial and unverified here. Classification: **documented** catalog, send
+and effect wire shapes; CDN retrieval **unofficial/unverified** for user
+sessions; normal-account acceptance and live playback **unverified** — offline
+synthetic protocol, state, decoder and mixer tests only, and no live Discord,
+microphone or speaker was exercised.
+
+Serein implements both directions locally. Sending is gated in core state by
+the documented permissions, local mute/deafen/suppress state, sound
+availability, a one-outstanding-send rule and a one-second cooldown, with
+refusals surfaced as toasts. Receiving accepts only soundboard effects naming
+the active call's channel, fetches the CDN file with a fixed host/path built
+from the numeric id (no redirects, no credential), caps it at 512 KiB while
+streaming, decodes at most six seconds to mono 48 kHz off the UI and audio
+threads, caches at most 16 clips / 8 MiB in memory, and mixes ahead of the
+speaker limiter so deafen, the sound's own volume, a separate device hearing
+setting (on/off, 0–200%) and output volume all apply. Whether Discord echoes
+a played sound back to the sending client is unverified; if it does not, other
+participants still hear the send while the sender does not hear their own
+sound locally. Creating, editing or deleting guild sounds is not implemented.

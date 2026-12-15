@@ -487,6 +487,9 @@ impl Connection {
 				let mut stream_preview:Option<AbortTask>=None;
                 let mut invite:Option<AbortTask>=None;
                 let mut search:Option<AbortTask>=None;
+                let mut soundboard_catalog:Option<AbortTask>=None;
+                let mut soundboard_defaults:Option<AbortTask>=None;
+                let mut soundboard_bytes:Vec<AbortTask>=Vec::new();
                 let mut gifs:Option<AbortTask>=None;
                 let mut gif_favorites:Option<AbortTask>=None;
                 let mut emoji_frecency:Option<AbortTask>=None;
@@ -653,6 +656,28 @@ impl Connection {
                                     if let Some(error)=error {api.stop_with(error);publish_terminal(&finished, api.stop_reason().unwrap_or(error));}
                                     wake.request_repaint();
                                 })));
+                                continue;
+                            }
+                            if matches!(command,Command::Soundboard(client_core::soundboard::Request::GuildSounds{..}|client_core::soundboard::Request::DefaultSounds{..}|client_core::soundboard::Request::Bytes{..})) {
+                                // Soundboard reads (and CDN fetches) never wait behind message writes, and
+                                // each kind owns its task(s) so concurrent catalog loads and clip fetches
+                                // cannot cancel each other. Bounded: one per catalog kind, four fetches.
+                                let defaults=matches!(command,Command::Soundboard(client_core::soundboard::Request::DefaultSounds{..}));
+                                let bytes_fetch=matches!(command,Command::Soundboard(client_core::soundboard::Request::Bytes{..}));
+                                let api=api.clone();let emit=emit.clone();let finished=finished.clone();let wake=wake.clone();
+                                let task=AbortTask(tokio::spawn(async move {
+                                    let event=api.execute(command).await;
+                                    let failure=match &event {Event::Soundboard(client_core::soundboard::Event::GuildSounds{result:Err(f),..}|client_core::soundboard::Event::DefaultSounds{result:Err(f),..}|client_core::soundboard::Event::Bytes{result:Err(f),..}) if f.ends_session()=>Some(*f),_=>None};
+                                    let error=emit(event).err().or(failure);
+                                    if let Some(error)=error {api.stop_with(error);publish_terminal(&finished, api.stop_reason().unwrap_or(error));}
+                                    wake.request_repaint();
+                                }));
+                                if defaults { drop(soundboard_defaults.replace(task)); }
+                                else if bytes_fetch {
+                                    soundboard_bytes.retain(|running|!running.0.is_finished());
+                                    if soundboard_bytes.len()>=4 { drop(soundboard_bytes.remove(0)); }
+                                    soundboard_bytes.push(task);
+                                } else { drop(soundboard_catalog.replace(task)); }
                                 continue;
                             }
                             if matches!(command,Command::Search{..}|Command::Pins{..}|Command::Archives{..}) {

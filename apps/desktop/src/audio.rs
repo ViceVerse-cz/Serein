@@ -7,7 +7,6 @@ mod source;
 #[path = "audio/streaming.rs"]
 mod streaming;
 use model::Attachment;
-#[cfg(any(test, all(debug_assertions, feature = "demo")))]
 use std::io::Cursor;
 use std::{
 	sync::{
@@ -620,6 +619,69 @@ pub(super) fn decode_stream(
 	Ok(())
 }
 
+/// Decodes one bounded soundboard file to mono 48 kHz PCM for local mixing.
+/// Runs on a worker thread; never on the UI thread or an audio callback.
+pub(super) fn decode_soundboard(mut bytes: Vec<u8>) -> Result<Vec<f32>, &'static str> {
+	if bytes.is_empty() || bytes.len() > model::soundboard::MAX_SOUND_BYTES {
+		return Err(TOO_LARGE);
+	}
+	if bytes.starts_with(b"OggS") {
+		check_ogg_headers(&bytes, &|| true)?;
+	}
+	prepare_media(&mut bytes)?;
+	let mut mono: Vec<f32> = Vec::new();
+	let mut source_rate = 0u32;
+	decode_stream(
+		Box::new(Cursor::new(bytes)),
+		&|| true,
+		&mut |chunk, channels, rate, _| {
+			if !(1..=2).contains(&channels)
+				|| !(8000..=192000).contains(&rate)
+				|| (source_rate != 0 && source_rate != rate)
+			{
+				return Err(INVALID);
+			}
+			source_rate = rate;
+			// Six seconds at the source rate, plus one packet of slack.
+			let cap = model::soundboard::MAX_SOUND_SAMPLES * rate as usize / 48_000 + 48_000;
+			if mono.len() + chunk.len() / channels > cap {
+				return Err(TOO_LARGE);
+			}
+			for frame in chunk.chunks_exact(channels) {
+				let sample = frame.iter().sum::<f32>() / channels as f32;
+				mono.push(if sample.is_finite() {
+					sample.clamp(-1.0, 1.0)
+				} else {
+					0.0
+				});
+			}
+			Ok(())
+		},
+	)?;
+	if mono.is_empty() || source_rate == 0 {
+		return Err(INVALID);
+	}
+	if source_rate == 48_000 {
+		if mono.len() > model::soundboard::MAX_SOUND_SAMPLES {
+			return Err(TOO_LARGE);
+		}
+		return Ok(mono);
+	}
+	// Linear rate conversion, as for the bundled notification cues.
+	let out_len = mono.len() * 48_000 / source_rate as usize;
+	if out_len == 0 || out_len > model::soundboard::MAX_SOUND_SAMPLES {
+		return Err(TOO_LARGE);
+	}
+	Ok((0..out_len)
+		.map(|frame| {
+			let position = frame as f64 * f64::from(source_rate) / 48_000.0;
+			let index = (position as usize).min(mono.len() - 1);
+			let next = (index + 1).min(mono.len() - 1);
+			mono[index] + (mono[next] - mono[index]) * (position - index as f64) as f32
+		})
+		.collect())
+}
+
 // Skip metadata without decoding attacker-provided tag lengths/artwork. Compact in-place:
 // only bounded PCM fmt/data chunks reach the WAV demuxer; ID3 parsing is disabled entirely.
 fn prepare_media(bytes: &mut Vec<u8>) -> Result<(), &'static str> {
@@ -771,7 +833,6 @@ fn prepare_media(bytes: &mut Vec<u8>) -> Result<(), &'static str> {
 
 // Symphonia's Ogg comments do not honor MetadataOptions. Bound header allocation before probing;
 // this only checks page framing/header sizes, leaving CRCs and stream decoding to Symphonia.
-#[cfg(any(test, all(debug_assertions, feature = "demo")))]
 fn check_ogg_headers(bytes: &[u8], current: &impl Fn() -> bool) -> Result<(), &'static str> {
 	let mut offset = 0;
 	let mut serial = None;
@@ -1155,6 +1216,29 @@ mod tests {
 		let len = (metadata.len() - 8) as u32;
 		metadata[4..8].copy_from_slice(&len.to_le_bytes());
 		assert_eq!(decode(metadata, &|| true).unwrap().samples.len(), 288000);
+	}
+	#[test]
+	fn soundboard_decode_caps_duration_and_resamples_to_48k() {
+		// The 24 kHz tone fixture decodes to mono 48 kHz within the sound cap.
+		let tone = include_bytes!("../tests/fixtures/audio-tone.mp3");
+		let reference = decode(tone.to_vec(), &|| true).unwrap();
+		assert_eq!((reference.rate, reference.channels), (24000, 1));
+		let pcm = decode_soundboard(tone.to_vec()).expect("synthetic tone decodes");
+		// 24 kHz mono resampled to 48 kHz: exactly double the frame count (mp3
+		// priming is identical on both paths, so only rounding slack is allowed).
+		let expected = reference.samples.len() * 2;
+		assert!(
+			pcm.len().abs_diff(expected) <= 4,
+			"resampled {} samples, expected ~{expected}",
+			pcm.len()
+		);
+		assert!(!pcm.is_empty() && pcm.len() <= model::soundboard::MAX_SOUND_SAMPLES);
+		assert!(pcm.iter().all(|s| s.is_finite()));
+		assert!(pcm.iter().any(|s| s.abs() > 0.01));
+		// The 12-second WAV fixture exceeds the soundboard duration cap.
+		assert!(decode_soundboard(demo_wav()).is_err());
+		assert!(decode_soundboard(Vec::new()).is_err());
+		assert!(decode_soundboard(b"not audio".to_vec()).is_err());
 	}
 	#[test]
 	fn callback_pause_seek_volume_end_and_generation_cancellation() {

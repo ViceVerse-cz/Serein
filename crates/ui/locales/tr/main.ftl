@@ -4407,6 +4407,56 @@ voice-voice-audio-controls-speakers = Hoparlörler
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = Kamera ayarları
 # Context: voice_card_section
+voice-voice-card-section-soundboard = Ses paneli
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = Bu ses kanalındaki herkes için bir ses çal
+# Context: soundboard_picker
+voice-soundboard-picker-title = Ses paneli
+# Context: soundboard_picker
+voice-soundboard-picker-server = Sunucu sesleri
+# Context: soundboard_picker
+voice-soundboard-picker-default = Discord sesleri
+# Context: soundboard_picker
+voice-soundboard-picker-loading = Sesler yükleniyor…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = Gösterilecek ses yok.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = Yeniden dene
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = Ses ayarlarında dinleme kapalı; çaldığınız sesler yine de kanala ulaşır.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = Sunucu sesleri yalnızca bir sunucu ses kanalında kullanılabilir.
+# Context: soundboard_settings
+voice-soundboard-settings-title = Ses paneli
+# Context: soundboard_settings
+voice-soundboard-settings-enable = Başkalarının gönderdiği sesleri çal
+# Context: soundboard_settings
+voice-soundboard-settings-volume = Ses paneli düzeyi
+# Context: soundboard_error
+soundboard-error-not-in-call = Ses çalmak için bir ses kanalına katıl.
+# Context: soundboard_error
+soundboard-error-unavailable = Bu ses kullanılamıyor.
+# Context: soundboard_error
+soundboard-error-muted = Sessizdeyken, sağırdayken veya yalnızca dinlerken ses çalamazsın.
+# Context: soundboard_error
+soundboard-error-permission = Bu kanalda ses çalma iznin yok.
+# Context: soundboard_error
+soundboard-error-external = Diğer sunucuların seslerini çalmak için Harici sesleri kullan izni gerekir.
+# Context: soundboard_error
+soundboard-error-server-sound = Sunucu sesleri yalnızca kendi sunucusunun ses kanallarında çalınabilir.
+# Context: soundboard_error
+soundboard-error-cooldown = Başka bir ses çalmadan önce biraz bekle.
+# Context: soundboard_error
+soundboard-error-wait = Lütfen mevcut sesin gönderilmesini bekle.
+# Context: soundboard_error
+soundboard-error-failed = Discord sesi reddetti. İzinleri kontrol edip yeniden dene.
+# Context: soundboard_error
+soundboard-error-load = Sesler yüklenemedi.
+# Context: soundboard_error
+soundboard-error-not-queued = Ses gönderilmedi. Yeniden dene.
+# Context: soundboard_error
+soundboard-error-unknown = Discord bu sesi zaten çalmış olabilir. Yeniden çalmadan önce kanalı kontrol et.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = Bağlantıyı kes
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = Aramayı reddet

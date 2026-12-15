@@ -1509,6 +1509,7 @@ pub fn permission_snapshot(state: &State) -> model::permissions::Snapshot {
 		| p::CONNECT
 		| p::SPEAK
 		| p::USE_VAD
+		| p::USE_SOUNDBOARD
 		| p::REQUEST_TO_SPEAK
 		| p::CHANGE_NICKNAME
 		| p::MANAGE_THREADS

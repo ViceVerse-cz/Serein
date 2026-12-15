@@ -144,6 +144,13 @@ pub struct AppPreferences {
 	pub voice_input: Option<String>,
 	pub voice_output: Option<String>,
 	pub input_percent: u16,
+	/// Hear soundboard sounds played by others; on for preferences saved before
+	/// the setting existed.
+	#[serde(default = "soundboard_enabled_default")]
+	pub voice_soundboard_enabled: bool,
+	/// Heard-sound volume percent (0–200); 100 for preferences predating the setting.
+	#[serde(default = "soundboard_volume_default")]
+	pub voice_soundboard_volume: u16,
 	pub output_percent: u16,
 	/// Which GPU renders the window; applied on the next start.
 	pub gpu_preference: model::GpuPreference,
@@ -185,6 +192,12 @@ pub struct AppPreferences {
 	/// Plugin composer bar buttons sit next to the attach button instead of GIF and emoji.
 	pub plugin_bar_left: bool,
 }
+fn soundboard_enabled_default() -> bool {
+	true
+}
+fn soundboard_volume_default() -> u16 {
+	100
+}
 impl Default for AppPreferences {
 	fn default() -> Self {
 		Self {
@@ -224,6 +237,8 @@ impl Default for AppPreferences {
 			voice_output: None,
 			input_percent: 100,
 			output_percent: 100,
+			voice_soundboard_enabled: true,
+			voice_soundboard_volume: 100,
 			gpu_preference: Default::default(),
 			graphics_api: Default::default(),
 			steady_refresh_rate: false,
@@ -257,6 +272,7 @@ impl AppPreferences {
 			&& self.blur <= 100
 			&& self.input_percent <= 200
 			&& self.output_percent <= 200
+			&& self.voice_soundboard_volume <= 200
 			&& self
 				.voice_processing
 				.is_none_or(|value| value.custom.is_valid())

@@ -4445,6 +4445,56 @@ voice-voice-audio-controls-speakers = Динамики
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = Настройки камеры
 # Context: voice_card_section
+voice-voice-card-section-soundboard = Звуковая панель
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = Воспроизвести звук для всех в этом голосовом канале
+# Context: soundboard_picker
+voice-soundboard-picker-title = Звуковая панель
+# Context: soundboard_picker
+voice-soundboard-picker-server = Звуки сервера
+# Context: soundboard_picker
+voice-soundboard-picker-default = Звуки Discord
+# Context: soundboard_picker
+voice-soundboard-picker-loading = Загрузка звуков…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = Нет звуков для отображения.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = Повторить
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = Прослушивание отключено в настройках голоса; воспроизводимые вами звуки по-прежнему доходят до канала.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = Звуки сервера доступны только в голосовом канале сервера.
+# Context: soundboard_settings
+voice-soundboard-settings-title = Звуковая панель
+# Context: soundboard_settings
+voice-soundboard-settings-enable = Воспроизводить звуки, отправленные другими
+# Context: soundboard_settings
+voice-soundboard-settings-volume = Громкость звуковой панели
+# Context: soundboard_error
+soundboard-error-not-in-call = Присоединитесь к голосовому каналу, чтобы воспроизвести звук.
+# Context: soundboard_error
+soundboard-error-unavailable = Этот звук недоступен.
+# Context: soundboard_error
+soundboard-error-muted = Нельзя воспроизводить звуки, пока микрофон отключён, вы оглушены или только слушаете.
+# Context: soundboard_error
+soundboard-error-permission = У вас нет разрешения воспроизводить звуки в этом канале.
+# Context: soundboard_error
+soundboard-error-external = Для воспроизведения звуков с других серверов нужно разрешение «Использовать внешние звуки».
+# Context: soundboard_error
+soundboard-error-server-sound = Звуки сервера можно воспроизводить только в голосовых каналах этого сервера.
+# Context: soundboard_error
+soundboard-error-cooldown = Подождите немного перед воспроизведением следующего звука.
+# Context: soundboard_error
+soundboard-error-wait = Дождитесь отправки текущего звука.
+# Context: soundboard_error
+soundboard-error-failed = Discord отклонил звук. Проверьте разрешения и попробуйте снова.
+# Context: soundboard_error
+soundboard-error-load = Не удалось загрузить звуки.
+# Context: soundboard_error
+soundboard-error-not-queued = Звук не был отправлен. Попробуйте ещё раз.
+# Context: soundboard_error
+soundboard-error-unknown = Discord мог уже воспроизвести этот звук. Проверьте канал, прежде чем воспроизводить его снова.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = Отключить
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = Скрыть звонок

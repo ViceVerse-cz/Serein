@@ -4304,6 +4304,56 @@ voice-voice-audio-controls-speakers = Głośniki
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = Ustawienia kamery
 # Context: voice_card_section
+voice-voice-card-section-soundboard = Panel dźwięków
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = Odtwórz dźwięk dla wszystkich na tym kanale głosowym
+# Context: soundboard_picker
+voice-soundboard-picker-title = Panel dźwięków
+# Context: soundboard_picker
+voice-soundboard-picker-server = Dźwięki serwera
+# Context: soundboard_picker
+voice-soundboard-picker-default = Dźwięki Discord
+# Context: soundboard_picker
+voice-soundboard-picker-loading = Ładowanie dźwięków…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = Brak dźwięków do pokazania.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = Ponów
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = Słuchanie jest wyłączone w ustawieniach głosowych; odtwarzane przez Ciebie dźwięki nadal docierają do kanału.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = Dźwięki serwera są dostępne tylko na kanale głosowym serwera.
+# Context: soundboard_settings
+voice-soundboard-settings-title = Panel dźwięków
+# Context: soundboard_settings
+voice-soundboard-settings-enable = Odtwarzaj dźwięki panelu wysyłane przez innych
+# Context: soundboard_settings
+voice-soundboard-settings-volume = Głośność panelu dźwięków
+# Context: soundboard_error
+soundboard-error-not-in-call = Dołącz do kanału głosowego, aby odtworzyć dźwięk.
+# Context: soundboard_error
+soundboard-error-unavailable = Ten dźwięk jest niedostępny.
+# Context: soundboard_error
+soundboard-error-muted = Nie możesz odtwarzać dźwięków, gdy jesteś wyciszony, ogłuszony lub tylko słuchasz.
+# Context: soundboard_error
+soundboard-error-permission = Nie masz uprawnień do odtwarzania dźwięków na tym kanale.
+# Context: soundboard_error
+soundboard-error-external = Odtwarzanie dźwięków z innych serwerów wymaga uprawnienia Używaj dźwięków zewnętrznych.
+# Context: soundboard_error
+soundboard-error-server-sound = Dźwięki serwera można odtwarzać tylko na kanałach głosowych tego serwera.
+# Context: soundboard_error
+soundboard-error-cooldown = Poczekaj chwilę przed odtworzeniem kolejnego dźwięku.
+# Context: soundboard_error
+soundboard-error-wait = Poczekaj na wysłanie bieżącego dźwięku.
+# Context: soundboard_error
+soundboard-error-failed = Discord odmówił dźwięku. Sprawdź uprawnienia i spróbuj ponownie.
+# Context: soundboard_error
+soundboard-error-load = Nie udało się załadować dźwięków.
+# Context: soundboard_error
+soundboard-error-not-queued = Dźwięk nie został wysłany. Spróbuj ponownie.
+# Context: soundboard_error
+soundboard-error-unknown = Discord mógł już odtworzyć ten dźwięk. Sprawdź kanał przed ponownym odtworzeniem.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = Rozłącz
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = Odrzuć połączenie

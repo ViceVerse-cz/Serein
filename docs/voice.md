@@ -242,6 +242,14 @@ visible after Gateway disconnect. These gates are covered by offline permission 
 device-free capture tests; owner-operated live permission changes/audio remain unverified.
 
 
+## Soundboard sounds
+
+The in-call card's soundboard button opens a picker with the call server's sounds and Discord's default sounds. Playing one sends it to the channel through Discord's documented send route; Discord then dispatches the effect to the channel's connected users (whether the sending device receives its own effect back is unverified). The picker refuses locally — with a toast naming the reason — unless the call is connected, the sound is available, the local voice state is not muted, deafened, server-muted/deafened or Stage listen-only, and the channel grants Connect, Speak and Use Soundboard (plus Use External Sounds for sounds from another server). Sends are also spaced by a one-second local cooldown and only one send may be outstanding. Server sounds cannot be played from a DM call; default sounds can.
+
+Sounds other people play arrive as documented voice-channel effect dispatches. Only effects for the channel this device is currently in are fetched: the file is downloaded from Discord's CDN (`cdn.discordapp.com/soundboard-sounds/<id>`, built from the numeric id alone, no redirects, no credential sent) capped at Discord's 512 KiB file maximum, decoded on a worker thread to at most six seconds of mono 48 kHz PCM, and mixed into call playback ahead of the speaker-volume limiter. Deafening (and playback stalls) discard queued clips instead of bursting them later. Decoded clips are cached in memory only (16 clips / 8 MiB); turning **Play soundboard sounds others send** off in the output settings or Voice settings drops pending and queued sounds, and the separate 0–200% soundboard volume applies to heard sounds.
+
+Wire shapes are documented (see the [compatibility notes](discord-compatibility.md)); live send/receive playback — including whether Discord echoes a sound back to the sending client — is unverified. Offline protocol, permission-gate, decoder and mixer tests cover malformed and oversized input; no live Discord account, microphone or speaker was exercised for this feature.
+
 ## Connection and playback recovery
 
 Default-device polling and microphone retries reuse the audio host that opened the

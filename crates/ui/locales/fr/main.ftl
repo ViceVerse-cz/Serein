@@ -4413,6 +4413,56 @@ voice-voice-audio-controls-speakers = Haut-parleurs
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = Paramètres de l'appareil photo
 # Context: voice_card_section
+voice-voice-card-section-soundboard = Soundboard
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = Jouer un son pour tout le monde dans ce salon vocal
+# Context: soundboard_picker
+voice-soundboard-picker-title = Soundboard
+# Context: soundboard_picker
+voice-soundboard-picker-server = Sons du serveur
+# Context: soundboard_picker
+voice-soundboard-picker-default = Sons de Discord
+# Context: soundboard_picker
+voice-soundboard-picker-loading = Chargement des sons…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = Aucun son à afficher.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = Réessayer
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = L'écoute est désactivée dans les paramètres vocaux ; les sons que vous jouez atteignent toujours le salon.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = Les sons du serveur ne sont disponibles que dans un salon vocal du serveur.
+# Context: soundboard_settings
+voice-soundboard-settings-title = Soundboard
+# Context: soundboard_settings
+voice-soundboard-settings-enable = Jouer les sons envoyés par les autres
+# Context: soundboard_settings
+voice-soundboard-settings-volume = Volume du soundboard
+# Context: soundboard_error
+soundboard-error-not-in-call = Rejoignez un salon vocal pour jouer un son.
+# Context: soundboard_error
+soundboard-error-unavailable = Ce son n'est pas disponible.
+# Context: soundboard_error
+soundboard-error-muted = Vous ne pouvez pas jouer de sons lorsque vous êtes muet, sourd ou en simple écoute.
+# Context: soundboard_error
+soundboard-error-permission = Vous n'avez pas la permission de jouer des sons dans ce salon.
+# Context: soundboard_error
+soundboard-error-external = Jouer des sons d'autres serveurs nécessite la permission Utiliser des sons externes.
+# Context: soundboard_error
+soundboard-error-server-sound = Les sons du serveur ne peuvent être joués que dans les salons vocaux de ce serveur.
+# Context: soundboard_error
+soundboard-error-cooldown = Attendez un instant avant de jouer un autre son.
+# Context: soundboard_error
+soundboard-error-wait = Veuillez attendre l'envoi du son en cours.
+# Context: soundboard_error
+soundboard-error-failed = Discord a refusé le son. Vérifiez les permissions et réessayez.
+# Context: soundboard_error
+soundboard-error-load = Impossible de charger les sons.
+# Context: soundboard_error
+soundboard-error-not-queued = Le son n'a pas été envoyé. Réessayez.
+# Context: soundboard_error
+soundboard-error-unknown = Discord a peut-être déjà joué ce son. Vérifiez le salon avant de le rejouer.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = Déconnecter
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = Rejeter l'appel

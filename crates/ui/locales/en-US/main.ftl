@@ -4474,6 +4474,56 @@ voice-voice-audio-controls-speakers = Speakers
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = Camera settings
 # Context: voice_card_section
+voice-voice-card-section-soundboard = Soundboard
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = Play a sound for everyone in this voice channel
+# Context: soundboard_picker
+voice-soundboard-picker-title = Soundboard
+# Context: soundboard_picker
+voice-soundboard-picker-server = Server sounds
+# Context: soundboard_picker
+voice-soundboard-picker-default = Discord sounds
+# Context: soundboard_picker
+voice-soundboard-picker-loading = Loading sounds…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = No sounds to show.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = Retry
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = Hearing is off in voice settings; sounds you play still reach the channel.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = Server sounds are only available in a server voice channel.
+# Context: soundboard_settings
+voice-soundboard-settings-title = Soundboard
+# Context: soundboard_settings
+voice-soundboard-settings-enable = Play soundboard sounds others send
+# Context: soundboard_settings
+voice-soundboard-settings-volume = Soundboard volume
+# Context: soundboard_error
+soundboard-error-not-in-call = Join a voice channel to play a sound.
+# Context: soundboard_error
+soundboard-error-unavailable = This sound is unavailable.
+# Context: soundboard_error
+soundboard-error-muted = You cannot play sounds while muted, deafened, or only listening.
+# Context: soundboard_error
+soundboard-error-permission = You do not have permission to play sounds in this channel.
+# Context: soundboard_error
+soundboard-error-external = Playing sounds from other servers needs the Use External Sounds permission.
+# Context: soundboard_error
+soundboard-error-server-sound = Server sounds can only be played in their server's voice channels.
+# Context: soundboard_error
+soundboard-error-cooldown = Wait a moment before playing another sound.
+# Context: soundboard_error
+soundboard-error-wait = Please wait for the current sound to send.
+# Context: soundboard_error
+soundboard-error-failed = Discord refused the sound. Check its permissions and try again.
+# Context: soundboard_error
+soundboard-error-load = Sounds could not be loaded.
+# Context: soundboard_error
+soundboard-error-not-queued = The sound was not sent. Try again.
+# Context: soundboard_error
+soundboard-error-unknown = Discord may have already played this sound. Check the channel before playing it again.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = Disconnect
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = Dismiss call

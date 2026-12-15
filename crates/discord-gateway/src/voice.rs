@@ -1338,6 +1338,24 @@ impl Calls {
 				owner,
 				emit,
 			)?,
+			"VOICE_CHANNEL_EFFECT_SEND" => {
+				// Soundboard playback only: emoji-only effects and sounds for other
+				// channels are ignored, and malformed payloads never fail the session.
+				if let Ok(effect) = discord_protocol::soundboard::voice_channel_effect(data)
+					&& let Some(sound) = effect.sound_id
+					&& self
+						.active
+						.is_some_and(|(active, _)| active == effect.channel_id)
+				{
+					emit(Event::Voice(voice::Event::SoundboardEffect {
+						channel: effect.channel_id,
+						guild: effect.guild_id,
+						user: effect.user_id,
+						sound,
+						volume: effect.sound_volume,
+					}))?;
+				}
+			}
 			"CHANNEL_INFO" => {
 				let info: ChannelInfoDto = decode(data).map_err(|_| Failure::Protocol)?;
 				if info.channels.len() > client_core::MAX_NAV {
