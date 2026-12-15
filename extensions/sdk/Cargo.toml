@@ -7,3 +7,9 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+
+[lints.rust]
+# The export!(...) ABI emits unsafe extern entry points at the expansion
+# site in author crates and in this crate's authoring test, so this crate
+# cannot inherit the workspace unsafe_code = "forbid" (#1490).
+unsafe_code = "allow"

@@ -1,8 +1,9 @@
 --- a/vendor/davey/src/cryptor/decryptor.rs
 +++ b/vendor/davey/src/cryptor/decryptor.rs
-@@ -192,6 +192,17 @@
+@@ -192,6 +192,18 @@
    }
  
++  #[allow(dead_code)]
    pub fn transition_to_key_ratchet(&mut self, ratchet: HashRatchet) {
 +    self.transition_to_key_ratchet_deferred_expiry(ratchet, false);
 +  }
@@ -18,7 +19,7 @@
      trace!("Transitioning to new key ratchet");
  
      // Remove expired cryptor managers first so a re-install of an expired key
-@@ -210,10 +221,15 @@
+@@ -210,10 +222,15 @@
        return;
      }
  
@@ -35,7 +36,7 @@
    }
  
    /// Equivalent to `TransitionToKeyRatchet(nullptr)`.
-@@ -221,6 +237,21 @@
+@@ -221,6 +238,21 @@
      trace!("Expiring key ratchets");
      self.cleanup_expired_cryptor_managers();
      self.update_cryptor_manager_expiry(RATCHET_EXPIRY);
