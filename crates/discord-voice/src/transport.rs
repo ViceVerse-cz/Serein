@@ -384,6 +384,7 @@ pub async fn run(
 		[stream_audio, None],
 		emit,
 		Identity::generate(),
+		crate::soundboard::Soundboard::default(),
 	)
 	.await
 }
@@ -399,6 +400,7 @@ pub async fn run_with_identity(
 	stream_audio: crate::stream_playout::Sources,
 	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
 	identity: Arc<Identity>,
+	soundboard: crate::soundboard::Soundboard,
 ) -> Result<(), &'static str> {
 	let url = endpoint(&credentials.endpoint)?;
 	crate::timer::isolated("serein-voice", move || {
@@ -412,6 +414,7 @@ pub async fn run_with_identity(
 			stream_audio,
 			emit,
 			identity,
+			soundboard,
 			url,
 			false,
 		)
@@ -429,6 +432,7 @@ async fn run_inner(
 	stream_audio: crate::stream_playout::Sources,
 	emit: impl Fn(Status) -> Result<(), ()>,
 	identity: Arc<Identity>,
+	soundboard: crate::soundboard::Soundboard,
 	url: String,
 	local_test: bool,
 ) -> Result<(), &'static str> {
@@ -762,16 +766,17 @@ async fn run_inner(
 					   timestamp=timestamp.wrapping_add(960);
 					   let mut drops = 0;
 					   if enabled && !control.deafened {
-						   if stalled {mixer.clear();output.reset();}
+						   if stalled {mixer.clear();output.reset();soundboard.clear();}
 						   let start = metrics.start();
 						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes);
 		let extra=stream_playout.frames(&stream_audio,control.stream_volume,stalled);
+		let board=soundboard.pop_frame();
 		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
-		let frame=output.process(crate::PlaybackFrame::mix(frame,extra),control.output_volume);
+		let frame=output.process(crate::PlaybackFrame::mix(frame,extra.chain(board.into_iter().map(crate::PlaybackFrame::from))),control.output_volume);
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
 						   if let Some(frame)=frame {drops = u64::from(playback.try_send(frame).is_err());}
 						   if !heard && remote_audio {heard=true;emit(Status::RemoteAudio).map_err(|_|"Call interface closed")?;}
-					   } else {mixer.clear();output.reset();stream_playout.clear(&stream_audio);}
+					   } else {mixer.clear();output.reset();soundboard.clear();stream_playout.clear(&stream_audio);}
 					   let [bridge_drops,bridge_underruns]=stream_playout.take_stats();
 					   metrics.stream_audio([0,0,0,0,0,0,0,0,bridge_drops,bridge_underruns]);
 					   metrics.poll(false, drops, stalled, 0);
@@ -3409,6 +3414,7 @@ mod tests {
 				status => status_tx.try_send(status).map_err(|_| ()),
 			},
 			Identity::generate(),
+			crate::soundboard::Soundboard::default(),
 			routed.into(),
 			true,
 		));
@@ -3704,6 +3710,7 @@ mod tests {
 			[const { None }; client_core::voice::MAX_WATCHED_STREAMS],
 			move |status| status_tx.try_send(status).map_err(|_| ()),
 			Identity::generate(),
+			crate::soundboard::Soundboard::default(),
 			format!("ws://{address}"),
 			true,
 		));

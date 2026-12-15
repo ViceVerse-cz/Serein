@@ -47,6 +47,7 @@ pub mod server_integrations;
 pub mod server_roles;
 pub mod server_settings;
 pub mod slowmode;
+pub mod soundboard;
 pub mod startup_cache;
 pub mod thread_previews;
 mod thread_starter;
@@ -307,6 +308,7 @@ pub enum Command {
 	},
 	Voice(voice::Command),
 	Stage(voice::StageCommand),
+	Soundboard(soundboard::Request),
 	Members {
 		thread: bool,
 		guild: Option<Id>,
@@ -519,6 +521,7 @@ fn prepare_navigation(
 }
 pub enum Event {
 	Polls(polls::Event),
+	Soundboard(soundboard::Event),
 	StickerEntitlement {
 		user: Id,
 		premium_type: Patch<u8>,
@@ -880,6 +883,7 @@ pub struct State {
 	pub pins_changed: Option<Id>,
 	pub message_actions: message_actions::MessageActions,
 	pub polls: polls::Polls,
+	pub soundboard: soundboard::Soundboard,
 	pub search_target: Option<Id>,
 	/// The next consumed `search_target` restores a saved inset instead of centering.
 	pub restore_scroll: bool,
@@ -1146,6 +1150,7 @@ impl Default for State {
 			pins_changed: None,
 			message_actions: Default::default(),
 			polls: Default::default(),
+			soundboard: Default::default(),
 			search_target: None,
 			restore_scroll: false,
 			history_targeted: false,
@@ -2315,6 +2320,40 @@ impl State {
 			});
 			return;
 		}
+		if let Command::Soundboard(request) = command {
+			self.apply_soundboard(match request {
+				soundboard::Request::GuildSounds { guild, request } => {
+					soundboard::Event::GuildSounds {
+						guild,
+						request,
+						result: Err(WRITE_QUEUE_FULL),
+					}
+				}
+				soundboard::Request::DefaultSounds { request } => {
+					soundboard::Event::DefaultSounds {
+						request,
+						result: Err(WRITE_QUEUE_FULL),
+					}
+				}
+				soundboard::Request::Send {
+					channel,
+					sound,
+					request,
+					..
+				} => soundboard::Event::Sent {
+					channel,
+					sound,
+					request,
+					result: Err(WRITE_QUEUE_FULL),
+				},
+				soundboard::Request::Bytes { sound, request } => soundboard::Event::Bytes {
+					sound,
+					request,
+					result: Err(WRITE_QUEUE_FULL),
+				},
+			});
+			return;
+		}
 		match &command {
 			Command::ApplicationCommands {
 				channel, request, ..
@@ -3383,6 +3422,10 @@ impl State {
 				Ok(())
 			}
 			Event::Polls(event) => self.apply_poll(event),
+			Event::Soundboard(event) => {
+				self.apply_soundboard(event);
+				Ok(())
+			}
 			Event::Reactions(event) => self.apply_reactions(event),
 			Event::InviteChallenge { request, challenge } => {
 				self.apply_invite_challenge(request, *challenge);
@@ -4688,6 +4731,7 @@ impl State {
 		self.typing.clear();
 		self.reactions.reset();
 		self.polls.reset();
+		self.soundboard.reset();
 		self.interactions.reset();
 		self.search_target = None;
 		self.restore_scroll = false;
@@ -5049,6 +5093,7 @@ impl Event {
 				Self::Polls(polls::Event::Result { result, .. }) => {
 					result.as_ref().map_or(0, |message| message.bytes())
 				}
+				Self::Soundboard(event) => event.bytes(),
 				Self::Message(m) => m.bytes(),
 				Self::Patch(p) => {
 					let content = match &p.content {

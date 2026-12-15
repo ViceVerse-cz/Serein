@@ -4472,6 +4472,52 @@ voice-voice-audio-controls-speakers = Loa
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = Cài đặt máy ảnh
 # Context: voice_card_section
+voice-voice-card-section-soundboard = Bảng âm thanh
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = Phát âm thanh cho mọi người trong kênh thoại này
+# Context: soundboard_picker
+voice-soundboard-picker-title = Bảng âm thanh
+# Context: soundboard_picker
+voice-soundboard-picker-server = Âm thanh máy chủ
+# Context: soundboard_picker
+voice-soundboard-picker-default = Âm thanh Discord
+# Context: soundboard_picker
+voice-soundboard-picker-loading = Đang tải âm thanh…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = Không có âm thanh để hiển thị.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = Thử lại
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = Nghe đã tắt trong cài đặt giọng nói; âm thanh bạn phát vẫn đến được kênh.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = Âm thanh máy chủ chỉ khả dụng trong kênh thoại máy chủ.
+# Context: soundboard_settings
+voice-soundboard-settings-title = Bảng âm thanh
+# Context: soundboard_settings
+voice-soundboard-settings-enable = Phát âm thanh người khác gửi
+# Context: soundboard_settings
+voice-soundboard-settings-volume = Âm lượng bảng âm thanh
+# Context: soundboard_error
+soundboard-error-not-in-call = Hãy tham gia kênh thoại để phát âm thanh.
+# Context: soundboard_error
+soundboard-error-unavailable = Âm thanh này không khả dụng.
+# Context: soundboard_error
+soundboard-error-muted = Bạn không thể phát âm thanh khi đang tắt tiếng, điếc hoặc chỉ nghe.
+# Context: soundboard_error
+soundboard-error-permission = Bạn không có quyền phát âm thanh trong kênh này.
+# Context: soundboard_error
+soundboard-error-external = Phát âm thanh từ máy chủ khác cần quyền Dùng âm thanh bên ngoài.
+# Context: soundboard_error
+soundboard-error-server-sound = Âm thanh máy chủ chỉ phát được trong kênh thoại của máy chủ đó.
+# Context: soundboard_error
+soundboard-error-cooldown = Hãy đợi một lát trước khi phát âm thanh khác.
+# Context: soundboard_error
+soundboard-error-wait = Vui lòng đợi âm thanh hiện tại được gửi.
+# Context: soundboard_error
+soundboard-error-failed = Discord đã từ chối âm thanh. Hãy kiểm tra quyền và thử lại.
+# Context: soundboard_error
+soundboard-error-load = Không tải được âm thanh.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = Ngắt kết nối
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = Loại bỏ cuộc gọi

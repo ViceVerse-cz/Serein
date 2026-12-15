@@ -232,6 +232,22 @@ impl Default for VoiceGain {
 	}
 }
 
+/// Device-local hearing preference for other people's soundboard sounds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SoundboardSettings {
+	pub enabled: bool,
+	/// 0–200% applied to heard sounds on top of each sound's own volume.
+	pub volume_percent: u16,
+}
+impl Default for SoundboardSettings {
+	fn default() -> Self {
+		Self {
+			enabled: true,
+			volume_percent: 100,
+		}
+	}
+}
+
 pub struct AttachmentPaste {
 	pub target: egui::Id,
 	pub text: Option<String>,
@@ -602,6 +618,8 @@ pub struct MessagingUi {
 	pub external_upload: external_upload::ExternalUpload,
 	/// Transient problem and progress notices. Nothing here outlives its deadline.
 	pub toasts: toasts::Toasts,
+	/// Soundboard send refusal already toasted this frame sequence.
+	soundboard_error_toasted: Option<&'static str>,
 	/// Session generation and startup warnings already stated in a toast.
 	startup_warnings_toasted: (u64, model::account::Warnings),
 	pending_upload: Option<pending::Upload>,
@@ -666,6 +684,7 @@ pub struct MessagingUi {
 	pub voice_input: Option<String>,
 	pub voice_output: Option<String>,
 	pub voice_gain: VoiceGain,
+	pub voice_soundboard: SoundboardSettings,
 	voice_user_volumes: Option<Box<[(u64, u16); 64]>>,
 	/// Speakers silenced on this device only; never sent to Discord.
 	voice_user_muted: Vec<u64>,
@@ -5822,6 +5841,25 @@ impl MessagingUi {
 		let language = self.language;
 		if let Some(status) = state.take_user_action_status() {
 			self.toasts.push(design::Level::Error, status);
+		}
+		match state.soundboard.send_error {
+			Some(error) => {
+				if self.soundboard_error_toasted != Some(error) {
+					self.soundboard_error_toasted = Some(error);
+					self.toasts
+						.push(design::Level::Error, crate::i18n::translate(error));
+				}
+				// Cooldown and wait refusals are momentary: clear them once toasted
+				// so they do not linger in the picker after their reason is gone.
+				if matches!(
+					error,
+					client_core::soundboard::ERR_COOLDOWN | client_core::soundboard::ERR_WAIT
+				) {
+					state.soundboard.send_error = None;
+					self.soundboard_error_toasted = None;
+				}
+			}
+			None => self.soundboard_error_toasted = None,
 		}
 		let mention_waiting = self.pending_mention.is_some();
 		let composer_open = self.editing.is_some()

@@ -86,6 +86,8 @@ impl Settings {
 			voice_output: ui.voice_output.clone(),
 			input_percent: ui.voice_gain.input_percent,
 			output_percent: ui.voice_gain.output_percent,
+			voice_soundboard_enabled: ui.voice_soundboard.enabled,
+			voice_soundboard_volume: ui.voice_soundboard.volume_percent,
 			keybinds: ui.keybinds.clone(),
 			expanded_folders: ui.expanded_folders.clone(),
 			user_volumes: ui.voice_user_volume_overrides(),
@@ -153,6 +155,8 @@ impl Settings {
 		ui.voice_output.clone_from(&value.voice_output);
 		ui.voice_gain.input_percent = value.input_percent;
 		ui.voice_gain.output_percent = value.output_percent;
+		ui.voice_soundboard.enabled = value.voice_soundboard_enabled;
+		ui.voice_soundboard.volume_percent = value.voice_soundboard_volume;
 		ui.keybinds = value.keybinds.clone();
 		ui.expanded_folders.clone_from(&value.expanded_folders);
 		ui.set_voice_user_volume_overrides(&value.user_volumes);

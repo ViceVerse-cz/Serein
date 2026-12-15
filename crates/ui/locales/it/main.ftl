@@ -4413,6 +4413,52 @@ voice-voice-audio-controls-speakers = Altoparlanti
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = Impostazioni della fotocamera
 # Context: voice_card_section
+voice-voice-card-section-soundboard = Pannello audio
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = Riproduci un suono per tutti in questo canale vocale
+# Context: soundboard_picker
+voice-soundboard-picker-title = Pannello audio
+# Context: soundboard_picker
+voice-soundboard-picker-server = Suoni del server
+# Context: soundboard_picker
+voice-soundboard-picker-default = Suoni di Discord
+# Context: soundboard_picker
+voice-soundboard-picker-loading = Caricamento dei suoni…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = Nessun suono da mostrare.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = Riprova
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = L'audio è disattivato nelle impostazioni vocali; i suoni che riproduci raggiungono comunque il canale.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = I suoni del server sono disponibili solo in un canale vocale del server.
+# Context: soundboard_settings
+voice-soundboard-settings-title = Pannello audio
+# Context: soundboard_settings
+voice-soundboard-settings-enable = Riproduci i suoni inviati dagli altri
+# Context: soundboard_settings
+voice-soundboard-settings-volume = Volume del pannello audio
+# Context: soundboard_error
+soundboard-error-not-in-call = Unisciti a un canale vocale per riprodurre un suono.
+# Context: soundboard_error
+soundboard-error-unavailable = Questo suono non è disponibile.
+# Context: soundboard_error
+soundboard-error-muted = Non puoi riprodurre suoni mentre sei muto, sordo o in solo ascolto.
+# Context: soundboard_error
+soundboard-error-permission = Non hai il permesso di riprodurre suoni in questo canale.
+# Context: soundboard_error
+soundboard-error-external = Riprodurre suoni di altri server richiede il permesso Usa suoni esterni.
+# Context: soundboard_error
+soundboard-error-server-sound = I suoni del server possono essere riprodotti solo nei canali vocali del loro server.
+# Context: soundboard_error
+soundboard-error-cooldown = Attendi un momento prima di riprodurre un altro suono.
+# Context: soundboard_error
+soundboard-error-wait = Attendi l'invio del suono corrente.
+# Context: soundboard_error
+soundboard-error-failed = Discord ha rifiutato il suono. Controlla i permessi e riprova.
+# Context: soundboard_error
+soundboard-error-load = Impossibile caricare i suoni.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = Disconnetti
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = Ignora chiamata

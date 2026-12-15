@@ -4413,6 +4413,52 @@ voice-voice-audio-controls-speakers = Alto-falantes
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = Configurações da câmera
 # Context: voice_card_section
+voice-voice-card-section-soundboard = Mesa de som
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = Tocar um som para todos neste canal de voz
+# Context: soundboard_picker
+voice-soundboard-picker-title = Mesa de som
+# Context: soundboard_picker
+voice-soundboard-picker-server = Sons do servidor
+# Context: soundboard_picker
+voice-soundboard-picker-default = Sons do Discord
+# Context: soundboard_picker
+voice-soundboard-picker-loading = Carregando sons…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = Nenhum som para mostrar.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = Tentar novamente
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = A escuta está desativada nas configurações de voz; os sons que você tocar ainda chegam ao canal.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = Os sons do servidor só estão disponíveis em um canal de voz do servidor.
+# Context: soundboard_settings
+voice-soundboard-settings-title = Mesa de som
+# Context: soundboard_settings
+voice-soundboard-settings-enable = Tocar sons enviados por outros
+# Context: soundboard_settings
+voice-soundboard-settings-volume = Volume da mesa de som
+# Context: soundboard_error
+soundboard-error-not-in-call = Entre em um canal de voz para tocar um som.
+# Context: soundboard_error
+soundboard-error-unavailable = Este som não está disponível.
+# Context: soundboard_error
+soundboard-error-muted = Você não pode tocar sons enquanto estiver mudo, surdo ou apenas ouvindo.
+# Context: soundboard_error
+soundboard-error-permission = Você não tem permissão para tocar sons neste canal.
+# Context: soundboard_error
+soundboard-error-external = Tocar sons de outros servidores exige a permissão Usar sons externos.
+# Context: soundboard_error
+soundboard-error-server-sound = Sons do servidor só podem ser tocados nos canais de voz desse servidor.
+# Context: soundboard_error
+soundboard-error-cooldown = Aguarde um momento antes de tocar outro som.
+# Context: soundboard_error
+soundboard-error-wait = Aguarde o envio do som atual.
+# Context: soundboard_error
+soundboard-error-failed = O Discord recusou o som. Verifique as permissões e tente novamente.
+# Context: soundboard_error
+soundboard-error-load = Não foi possível carregar os sons.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = Desconectar
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = Dispensar chamada

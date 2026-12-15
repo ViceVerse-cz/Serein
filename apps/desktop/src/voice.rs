@@ -230,6 +230,8 @@ struct Live {
 	remote_video: Arc<std::sync::Mutex<RemotePictures>>,
 	/// Decoded audio of a watched stream, mixed into this call's playback.
 	stream_audio: [mpsc::SyncSender<discord_voice::PlaybackFrame>; voice::MAX_WATCHED_STREAMS],
+	/// Decoded soundboard clips mixed into this call's playback.
+	soundboard: discord_voice::Soundboard,
 }
 
 #[derive(Default)]
@@ -427,6 +429,33 @@ struct Rejoin {
 	departure_confirmed: bool,
 }
 
+/// One soundboard sound heard in the active call, awaiting its audio.
+struct PendingHear {
+	sound: Id,
+	/// Creator volume from the effect dispatch, 0 to 1.
+	gain: f32,
+	channel: Id,
+	generation: u64,
+	requested: bool,
+	at: Instant,
+}
+
+/// One decode thread's result: the sound it decoded, or a bare failure marker.
+type DecodedSound = (Id, Result<std::sync::Arc<[f32]>, ()>);
+
+/// Heard sounds waiting for their bytes, decode jobs and decoded cache entries are
+/// all bounded so a flood of plays cannot grow memory without limit.
+const MAX_PENDING_HEARS: usize = 8;
+const MAX_DECODE_JOBS: usize = 4;
+const MAX_SOUND_CACHE: usize = 16;
+const MAX_SOUND_CACHE_BYTES: usize = 8 * 1024 * 1024;
+/// A hear whose fetch/decode has not landed within this window is dropped, so
+/// failures cannot wedge hearing for the rest of a call.
+const HEAR_TTL: Duration = Duration::from_secs(30);
+/// Failed sounds are not refetched within this window.
+const FAILED_TTL: Duration = Duration::from_secs(60);
+const MAX_FAILED_SOUNDS: usize = 32;
+
 #[derive(Default)]
 pub struct Voice {
 	camera_test: Option<CameraTest>,
@@ -453,6 +482,19 @@ pub struct Voice {
 	/// Media dropped and a rejoin is scheduled: the main gateway may have died with it, so the
 	/// app should confirm that socket before the rejoin depends on it.
 	pub gateway_check: bool,
+	/// Heard soundboard sounds awaiting fetch and decode, oldest first.
+	soundboard_hear: std::collections::VecDeque<PendingHear>,
+	/// Fetched sound bytes waiting for a decode thread.
+	soundboard_jobs: std::collections::VecDeque<(Id, Vec<u8>)>,
+	soundboard_send: Option<std::sync::mpsc::SyncSender<DecodedSound>>,
+	soundboard_recv: Option<std::sync::mpsc::Receiver<DecodedSound>>,
+	/// Decoded clips by sound id, least recently used first.
+	soundboard_cache: Vec<(Id, std::sync::Arc<[f32]>)>,
+	soundboard_cache_bytes: usize,
+	soundboard_request: u64,
+	/// Sounds whose fetch/decode recently failed, with when; bounded so a broken
+	/// sound is not refetched on every play.
+	soundboard_failed: std::collections::VecDeque<(Id, Instant)>,
 }
 impl Voice {
 	/// Hands over the renderer's paint-only handle once it exists; `None` keeps full repaints.
@@ -624,6 +666,19 @@ impl Voice {
 		for watch in &mut self.watches {
 			watch.observe(state, event);
 		}
+		// Fetched soundboard bytes: take them out before shared state reduces the
+		// event (audio is never retained there) and queue a bounded decode job.
+		if let Event::Soundboard(client_core::soundboard::Event::Bytes { sound, result, .. }) =
+			event
+		{
+			let bytes = std::mem::replace(result, Err(client_core::auth::Failure::Protocol));
+			match bytes {
+				Ok(bytes) if self.soundboard_jobs.len() < MAX_DECODE_JOBS => {
+					self.soundboard_jobs.push_back((*sound, bytes));
+				}
+				_ => self.drop_sound(*sound),
+			}
+		}
 		let Event::Voice(event) = event else {
 			return None;
 		};
@@ -644,6 +699,25 @@ impl Voice {
 			rejoin.departed = true;
 			rejoin.departure_confirmed = true;
 			rejoin.at = Some(Instant::now());
+		}
+		if let voice::Event::SoundboardEffect {
+			channel,
+			sound,
+			volume,
+			..
+		} = event
+		{
+			if self.soundboard_hear.len() < MAX_PENDING_HEARS {
+				self.soundboard_hear.push_back(PendingHear {
+					sound: *sound,
+					gain: volume.unwrap_or(1.0),
+					channel: *channel,
+					generation: state.generation,
+					requested: false,
+					at: Instant::now(),
+				});
+			}
+			return None;
 		}
 		if let voice::Event::Moved {
 			from,
@@ -1132,6 +1206,163 @@ impl Voice {
 			),
 		}
 	}
+	/// Advances heard-sound playback: drains decoded clips into the bounded cache,
+	/// starts decode threads for fetched bytes, pushes cache hits into the live
+	/// call's mixing queue, and asks the REST layer for the next missing sound.
+	/// Everything here runs on the UI pass but only moves bounded data; fetching
+	/// and decoding stay on their own threads.
+	fn poll_soundboard(
+		&mut self,
+		state: &State,
+		ui: &ui::MessagingUi,
+		ctx: &egui::Context,
+	) -> Option<Command> {
+		if state.demo || self.live.is_none() {
+			self.soundboard_hear.clear();
+			self.soundboard_jobs.clear();
+			return None;
+		}
+		if self.soundboard_recv.is_none() {
+			let (send, recv) = mpsc::sync_channel(MAX_DECODE_JOBS);
+			self.soundboard_send = Some(send);
+			self.soundboard_recv = Some(recv);
+		}
+		let mut decoded = Vec::new();
+		if let Some(recv) = &self.soundboard_recv {
+			while let Ok(item) = recv.try_recv() {
+				decoded.push(item);
+			}
+		}
+		for (sound, result) in decoded {
+			match result {
+				Ok(pcm) => self.cache_sound(sound, pcm),
+				Err(()) => self.drop_sound(sound),
+			}
+		}
+		while let Some((sound, bytes)) = self.soundboard_jobs.pop_front() {
+			let Some(send) = self.soundboard_send.clone() else {
+				break;
+			};
+			let wake = ctx.clone();
+			let spawned = std::thread::Builder::new()
+				.name("soundboard-decode".into())
+				.spawn(move || {
+					let decoded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+						crate::audio::decode_soundboard(bytes)
+					}))
+					.ok()
+					.and_then(Result::ok)
+					.map(std::sync::Arc::<[f32]>::from)
+					.ok_or(());
+					let _ = send.try_send((sound, decoded));
+					wake.request_repaint();
+				});
+			if spawned.is_err() {
+				self.drop_sound(sound);
+				break;
+			}
+		}
+		let now = Instant::now();
+		let live_channel = self.live.as_ref().map(|live| live.channel);
+		self.soundboard_hear.retain(|hear| {
+			hear.generation == state.generation
+				&& live_channel == Some(hear.channel)
+				&& now.duration_since(hear.at) < HEAR_TTL
+		});
+		self.soundboard_failed
+			.retain(|(_, at)| now.duration_since(*at) < FAILED_TTL);
+		if !ui.voice_soundboard.enabled || ui.voice_soundboard.volume_percent == 0 {
+			self.soundboard_hear.clear();
+			self.soundboard_jobs.clear();
+			if let Some(live) = &self.live {
+				live.soundboard.clear();
+			}
+			return None;
+		}
+		let volume = f32::from(ui.voice_soundboard.volume_percent) / 100.0;
+		let mut index = 0;
+		while index < self.soundboard_hear.len() {
+			let (sound, hear_gain) = {
+				let hear = &self.soundboard_hear[index];
+				(hear.sound, hear.gain)
+			};
+			if let Some(pcm) = self.cached_sound(sound) {
+				let gain = hear_gain * volume;
+				if let Some(live) = &self.live {
+					live.soundboard.push(pcm, gain);
+				}
+				self.soundboard_hear.remove(index);
+			} else {
+				index += 1;
+			}
+		}
+		// Never fetch while deafened; the tap expires through HEAR_TTL instead.
+		if state
+			.voice
+			.active
+			.as_ref()
+			.is_some_and(|call| call.deafened)
+		{
+			return None;
+		}
+		let failed: Vec<Id> = self
+			.soundboard_failed
+			.iter()
+			.map(|(sound, _)| *sound)
+			.collect();
+		let hear = self
+			.soundboard_hear
+			.iter_mut()
+			.find(|hear| !hear.requested && !failed.contains(&hear.sound))?;
+		hear.requested = true;
+		self.soundboard_request = self.soundboard_request.wrapping_add(1).max(1);
+		Some(Command::Soundboard(
+			client_core::soundboard::Request::Bytes {
+				sound: hear.sound,
+				request: self.soundboard_request,
+			},
+		))
+	}
+
+	/// Drops every pending hear of one sound and remembers the failure briefly,
+	/// so a broken fetch/decode cannot wedge or spam the remaining hears.
+	fn drop_sound(&mut self, sound: Id) {
+		self.soundboard_hear.retain(|hear| hear.sound != sound);
+		self.soundboard_failed.push_back((sound, Instant::now()));
+		while self.soundboard_failed.len() > MAX_FAILED_SOUNDS {
+			self.soundboard_failed.pop_front();
+		}
+	}
+
+	fn cached_sound(&mut self, sound: Id) -> Option<std::sync::Arc<[f32]>> {
+		let position = self
+			.soundboard_cache
+			.iter()
+			.position(|(id, _)| *id == sound)?;
+		let entry = self.soundboard_cache.remove(position);
+		self.soundboard_cache.push(entry.clone());
+		Some(entry.1)
+	}
+
+	fn cache_sound(&mut self, sound: Id, pcm: std::sync::Arc<[f32]>) {
+		if let Some(position) = self
+			.soundboard_cache
+			.iter()
+			.position(|(id, _)| *id == sound)
+		{
+			let (_, old) = self.soundboard_cache.remove(position);
+			self.soundboard_cache_bytes -= size_of_val(&*old);
+		}
+		self.soundboard_cache_bytes += size_of_val(&*pcm);
+		self.soundboard_cache.push((sound, pcm));
+		while self.soundboard_cache.len() > MAX_SOUND_CACHE
+			|| self.soundboard_cache_bytes > MAX_SOUND_CACHE_BYTES
+		{
+			let (_, evicted) = self.soundboard_cache.remove(0);
+			self.soundboard_cache_bytes -= size_of_val(&*evicted);
+		}
+	}
+
 	pub fn poll(
 		&mut self,
 		runtime: &Runtime,
@@ -1150,6 +1381,7 @@ impl Voice {
 		if let Some(command) = self.poll_rejoin(state, ui, ctx) {
 			return Some(command);
 		}
+		let soundboard_command = self.poll_soundboard(state, ui, ctx);
 		// A live call keeps its place while the system has no audio device; the audio worker
 		// retries on its own and clears this when a device returns. Hanging up clears it too.
 		let missing = self
@@ -1721,7 +1953,7 @@ impl Voice {
 				return Some(command);
 			}
 		}
-		None
+		soundboard_command
 	}
 	fn poll_mic_preview(&mut self, state: &State, ui: &mut ui::MessagingUi, ctx: &egui::Context) {
 		if state.demo
@@ -2218,6 +2450,8 @@ impl Voice {
 		};
 		let identity = discord_voice::Identity::generate();
 		let media_identity = identity.clone();
+		let soundboard = discord_voice::Soundboard::default();
+		let soundboard_transport = soundboard.clone();
 		let transport_failure = failure.clone();
 		let wake = ctx.clone();
 		let task = runtime.spawn(async move {
@@ -2270,6 +2504,7 @@ impl Voice {
 					Ok(())
 				},
 				media_identity,
+				soundboard_transport,
 			)
 			.await;
 			if let Err(error) = result {
@@ -2304,6 +2539,7 @@ impl Voice {
 			camera_clock: Instant::now(),
 			remote_video,
 			stream_audio,
+			soundboard,
 			moved: None,
 			closed: None,
 			server_changed: None,
@@ -2536,6 +2772,40 @@ mod tests {
 	#[test]
 	fn call_cues_track_joins_and_departures_without_reconnect_noise() {
 		debug_call_cues_check();
+	}
+
+	#[test]
+	fn heard_sound_drops_on_failed_fetch_and_cache_stays_bounded() {
+		let mut voice = Voice::default();
+		let state = State::default();
+		voice.soundboard_hear.push_back(PendingHear {
+			sound: Id(5),
+			gain: 1.0,
+			channel: Id(20),
+			generation: 0,
+			requested: true,
+			at: Instant::now(),
+		});
+		let mut event = Event::Soundboard(client_core::soundboard::Event::Bytes {
+			sound: Id(5),
+			request: 1,
+			result: Err(client_core::auth::Failure::Protocol),
+		});
+		voice.observe(&state, &mut event);
+		assert!(
+			voice.soundboard_hear.is_empty(),
+			"failed fetch drops its hear"
+		);
+		assert_eq!(voice.soundboard_failed.len(), 1);
+		for id in 0..MAX_SOUND_CACHE as u64 {
+			voice.cache_sound(Id(100 + id), Arc::from(vec![0.0f32; 48]));
+		}
+		assert_eq!(voice.soundboard_cache.len(), MAX_SOUND_CACHE);
+		voice.cache_sound(Id(116), Arc::from(vec![0.0f32; 48]));
+		assert!(voice.cached_sound(Id(100)).is_none(), "oldest clip evicted");
+		voice.cache_sound(Id(999), Arc::from(vec![0.0f32; 1_500_000]));
+		assert!(voice.soundboard_cache_bytes <= MAX_SOUND_CACHE_BYTES);
+		assert!(voice.cached_sound(Id(999)).is_some());
 	}
 
 	#[test]
@@ -2942,6 +3212,7 @@ mod tests {
 			camera_clock: Instant::now(),
 			remote_video: Arc::new(std::sync::Mutex::new(Vec::new())),
 			stream_audio,
+			soundboard: discord_voice::Soundboard::default(),
 		});
 		let mut ui = ui::MessagingUi::default();
 		let ctx = egui::Context::default();
@@ -3561,6 +3832,7 @@ mod tests {
 			camera_clock: Instant::now(),
 			remote_video: Arc::new(std::sync::Mutex::new(Vec::new())),
 			stream_audio,
+			soundboard: discord_voice::Soundboard::default(),
 		});
 		let failure = |revision| {
 			Event::Voice(voice::Event::SessionConfirmationFailed {
@@ -3642,6 +3914,7 @@ mod tests {
 			camera_clock: Instant::now(),
 			remote_video: Arc::new(std::sync::Mutex::new(Vec::new())),
 			stream_audio: std::array::from_fn(|_| mpsc::sync_channel(8).0),
+			soundboard: discord_voice::Soundboard::default(),
 		}
 	}
 

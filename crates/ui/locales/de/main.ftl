@@ -4411,6 +4411,52 @@ voice-voice-audio-controls-speakers = Lautsprecher
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = Kameraeinstellungen
 # Context: voice_card_section
+voice-voice-card-section-soundboard = Soundboard
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = Sound für alle in diesem Sprachkanal abspielen
+# Context: soundboard_picker
+voice-soundboard-picker-title = Soundboard
+# Context: soundboard_picker
+voice-soundboard-picker-server = Server-Sounds
+# Context: soundboard_picker
+voice-soundboard-picker-default = Discord-Sounds
+# Context: soundboard_picker
+voice-soundboard-picker-loading = Sounds werden geladen…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = Keine Sounds zum Anzeigen.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = Erneut versuchen
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = Das Hören ist in den Spracheinstellungen deaktiviert; von dir abgespielte Sounds erreichen den Kanal trotzdem.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = Server-Sounds sind nur in einem Server-Sprachkanal verfügbar.
+# Context: soundboard_settings
+voice-soundboard-settings-title = Soundboard
+# Context: soundboard_settings
+voice-soundboard-settings-enable = Von anderen gesendete Soundboard-Sounds abspielen
+# Context: soundboard_settings
+voice-soundboard-settings-volume = Soundboard-Lautstärke
+# Context: soundboard_error
+soundboard-error-not-in-call = Tritt einem Sprachkanal bei, um einen Sound abzuspielen.
+# Context: soundboard_error
+soundboard-error-unavailable = Dieser Sound ist nicht verfügbar.
+# Context: soundboard_error
+soundboard-error-muted = Du kannst keine Sounds abspielen, während du stumm, taub oder nur zuhörst.
+# Context: soundboard_error
+soundboard-error-permission = Du hast keine Berechtigung, Sounds in diesem Kanal abzuspielen.
+# Context: soundboard_error
+soundboard-error-external = Das Abspielen von Sounds anderer Server erfordert die Berechtigung „Externe Sounds verwenden“.
+# Context: soundboard_error
+soundboard-error-server-sound = Server-Sounds können nur in Sprachkanälen ihres Servers abgespielt werden.
+# Context: soundboard_error
+soundboard-error-cooldown = Warte einen Moment, bevor du einen weiteren Sound abspielst.
+# Context: soundboard_error
+soundboard-error-wait = Bitte warte, bis der aktuelle Sound gesendet wurde.
+# Context: soundboard_error
+soundboard-error-failed = Discord hat den Sound abgelehnt. Prüfe die Berechtigungen und versuche es erneut.
+# Context: soundboard_error
+soundboard-error-load = Sounds konnten nicht geladen werden.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = Trennen
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = Anruf ablehnen

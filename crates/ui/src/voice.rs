@@ -4108,6 +4108,20 @@ impl MessagingUi {
 					&mut self.voice_gain.output_percent,
 					"voice-voice-popup-content-speaker-volume",
 				);
+				ui.separator();
+				design::switch(
+					ui,
+					"voice-soundboard-settings-enable",
+					None,
+					&mut self.voice_soundboard.enabled,
+				);
+				ui.add_enabled_ui(self.voice_soundboard.enabled, |ui| {
+					gain_slider(
+						ui,
+						&mut self.voice_soundboard.volume_percent,
+						"voice-soundboard-settings-volume",
+					);
+				});
 			}
 			ui.horizontal(|ui| {
 				ui.spacing_mut().item_spacing.x = 4.0;
@@ -4307,6 +4321,25 @@ impl MessagingUi {
 					ui,
 					&crate::i18n::translate("voice-voice-settings-content-voice-processing"),
 					|ui| self.voice_processing_controls(ui),
+				);
+				design::group(
+					ui,
+					&crate::i18n::translate("voice-soundboard-settings-title"),
+					|ui| {
+						design::switch(
+							ui,
+							"voice-soundboard-settings-enable",
+							None,
+							&mut self.voice_soundboard.enabled,
+						);
+						ui.add_enabled_ui(self.voice_soundboard.enabled, |ui| {
+							gain_slider(
+								ui,
+								&mut self.voice_soundboard.volume_percent,
+								"voice-soundboard-settings-volume",
+							);
+						});
+					},
 				);
 			}
 		});
@@ -5958,7 +5991,7 @@ impl MessagingUi {
 				let mut share_clicked = false;
 				ui.horizontal(|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
-					let width = ((ui.available_width() - 3.0 * 8.0 - 24.0) / 3.0).max(24.0);
+					let width = ((ui.available_width() - 4.0 * 8.0 - 24.0) / 4.0).max(24.0);
 					camera_clicked = card_action(
 						ui,
 						width,
@@ -6022,10 +6055,20 @@ impl MessagingUi {
 						},
 					)
 					.clicked();
-					if card_action(
+					let soundboard_button = card_action(
 						ui,
 						width,
 						crate::icons::Icon::Soundboard,
+						controls || state.demo && connected,
+						false,
+						"voice-voice-card-section-soundboard",
+						"voice-voice-card-section-soundboard-hint",
+					);
+					self.soundboard_picker(&soundboard_button, state, commands);
+					if card_action(
+						ui,
+						width,
+						crate::icons::Icon::Speaker,
 						processing,
 						self.voice_processing.effective().suppression != NoiseSuppression::Off,
 						if self.voice_processing.effective().suppression != NoiseSuppression::Off {
@@ -6085,6 +6128,158 @@ impl MessagingUi {
 		self.voice_settings_popup(&chevron, state.demo, state.voice.active.is_some(), !deafen);
 		self.mute_toggle(ui, state, commands, deafen, 32.0);
 	}
+
+	/// Soundboard picker anchored to the call card's soundboard button. Opening it
+	/// loads the call server's sounds and Discord's defaults once; clicking a sound
+	/// sends it through the core permission gate.
+	fn soundboard_picker(
+		&mut self,
+		trigger: &egui::Response,
+		state: &mut State,
+		commands: &mut Vec<Command>,
+	) {
+		let id = trigger.id.with("soundboard-picker-open");
+		let mut open = trigger
+			.ctx
+			.data_mut(|data| *data.get_temp_mut_or_default::<bool>(id));
+		if trigger.clicked() {
+			open = !open;
+			if open {
+				if let Some(guild) = state.voice.active.as_ref().and_then(|call| call.guild)
+					&& let Some(command) = state.request_soundboard_sounds(guild)
+				{
+					commands.push(command);
+				}
+				if let Some(command) = state.request_default_soundboard_sounds() {
+					commands.push(command);
+				}
+			}
+		}
+		let close_behavior = if egui::Popup::is_any_open(&trigger.ctx) {
+			egui::PopupCloseBehavior::IgnoreClicks
+		} else {
+			egui::PopupCloseBehavior::CloseOnClickOutside
+		};
+		egui::Popup::menu(trigger)
+			.open_bool(&mut open)
+			.style(|_: &mut egui::Style| {})
+			.width(300.0)
+			.close_behavior(close_behavior)
+			.frame(
+				egui::Frame::popup(&trigger.ctx.style_of(trigger.ctx.theme()))
+					.inner_margin(12)
+					.corner_radius(12),
+			)
+			.show(|ui| {
+				ui.set_width(268.0);
+				ui.spacing_mut().item_spacing.y = 8.0;
+				ui.label(design::semibold(
+					ui,
+					crate::i18n::translate("voice-soundboard-picker-title"),
+					16.0,
+				));
+				if !self.voice_soundboard.enabled {
+					ui.label(
+						RichText::new(crate::i18n::translate(
+							"voice-soundboard-picker-hearing-off",
+						))
+						.size(12.0)
+						.color(design::palette(ui).muted),
+					);
+				}
+				if let Some(error) = state.soundboard.send_error {
+					ui.label(
+						RichText::new(crate::i18n::translate(error))
+							.size(12.0)
+							.color(design::palette(ui).danger),
+					);
+				}
+				let mut picked: Option<model::SoundboardSound> = None;
+				egui::ScrollArea::vertical()
+					.max_height(320.0)
+					.show(ui, |ui| {
+						let guild = state.voice.active.as_ref().and_then(|call| call.guild);
+						match guild {
+							Some(guild) => {
+								ui.label(design::medium(
+									ui,
+									crate::i18n::translate("voice-soundboard-picker-server"),
+									13.0,
+								));
+								if state.soundboard.loading_guild == Some(guild) {
+									ui.label(crate::i18n::translate(
+										"voice-soundboard-picker-loading",
+									));
+								} else if state.soundboard.guild == Some(guild)
+									&& !state.soundboard.guild_sounds.is_empty()
+								{
+									if let Some(clicked) =
+										soundboard_rows(ui, state, &state.soundboard.guild_sounds)
+									{
+										picked = Some(clicked);
+									}
+								} else if state.soundboard.sounds_error.is_some() {
+									ui.label(crate::i18n::translate(
+										client_core::soundboard::ERR_LOAD,
+									));
+									if design::text_action(ui, "voice-soundboard-picker-retry")
+										.clicked()
+										&& let Some(command) =
+											state.request_soundboard_sounds(guild)
+									{
+										commands.push(command);
+									}
+								} else {
+									ui.label(crate::i18n::translate(
+										"voice-soundboard-picker-empty",
+									));
+								}
+							}
+							None => {
+								ui.label(
+									RichText::new(crate::i18n::translate(
+										"voice-soundboard-picker-server-dm",
+									))
+									.size(12.0)
+									.color(design::palette(ui).muted),
+								);
+							}
+						}
+						ui.separator();
+						ui.label(design::medium(
+							ui,
+							crate::i18n::translate("voice-soundboard-picker-default"),
+							13.0,
+						));
+						if state.soundboard.loading_defaults {
+							ui.label(crate::i18n::translate("voice-soundboard-picker-loading"));
+						} else if !state.soundboard.default_sounds.is_empty() {
+							if let Some(clicked) =
+								soundboard_rows(ui, state, &state.soundboard.default_sounds)
+							{
+								picked = Some(clicked);
+							}
+						} else if state.soundboard.defaults_error.is_some() {
+							ui.label(crate::i18n::translate(client_core::soundboard::ERR_LOAD));
+							if design::text_action(ui, "voice-soundboard-picker-retry").clicked()
+								&& let Some(command) = state.request_default_soundboard_sounds()
+							{
+								commands.push(command);
+							}
+						} else {
+							ui.label(crate::i18n::translate("voice-soundboard-picker-empty"));
+						}
+					});
+				if let Some(sound) = picked
+					&& let Some(command) =
+						state.prepare_soundboard_send(&sound, std::time::Instant::now())
+				{
+					commands.push(command);
+					ui.close();
+				}
+			});
+		trigger.ctx.data_mut(|data| data.insert_temp(id, open));
+	}
 }
 
 /// Quick action in the in-call account card: filled cell, accent glyph while the feature is on.
@@ -6130,6 +6325,38 @@ fn card_action(
 	response
 		.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, active, &label));
 	response.on_hover_text(hint)
+}
+
+/// One picker's sound rows; returns the clicked sound, if any. Rows stay clickable
+/// when blocked so the refusal reaches the user as a toast instead of a dead button.
+fn soundboard_rows(
+	ui: &mut egui::Ui,
+	state: &State,
+	sounds: &[model::SoundboardSound],
+) -> Option<model::SoundboardSound> {
+	let colors = design::palette(ui);
+	let mut picked = None;
+	for sound in sounds {
+		let text = match &sound.emoji_name {
+			Some(emoji) => format!("{emoji}  {}", sound.name),
+			None => sound.name.clone(),
+		};
+		let label = if sound.available {
+			RichText::new(text).size(14.0)
+		} else {
+			RichText::new(text).size(14.0).color(colors.muted)
+		};
+		let response = ui.add(egui::Button::new(label).frame(false).selected(false));
+		if let Some(blocked) = state.soundboard_block(sound) {
+			response
+				.clone()
+				.on_hover_text(crate::i18n::translate(blocked));
+		}
+		if response.clicked() {
+			picked = Some(sound.clone());
+		}
+	}
+	picked
 }
 
 /// Discord's call stage is black in every appearance; pills and tiles sit on it in fixed greys.

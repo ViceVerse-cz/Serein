@@ -551,6 +551,17 @@ pub enum Event {
 		streamer: Id,
 		event: screen::Event,
 	},
+	/// Someone played a soundboard sound in a voice channel this device is in.
+	/// The desktop host fetches the audio off the UI thread and mixes it locally;
+	/// playback itself is never represented in shared state.
+	SoundboardEffect {
+		channel: Id,
+		guild: Option<Id>,
+		user: Id,
+		sound: Id,
+		/// Creator volume from 0 to 1 when Discord named one.
+		volume: Option<f32>,
+	},
 }
 impl Event {
 	pub fn bytes(&self) -> usize {
@@ -1046,6 +1057,10 @@ impl ClientState {
 					self.status = message;
 					self.voice.ring_error = Some((channel, request, message));
 				}
+			}
+			Event::SoundboardEffect { .. } => {
+				// Playback is consumed by the desktop host from the event itself;
+				// shared state records nothing for heard sounds.
 			}
 			Event::TakenOver { channel, request } => {
 				if self

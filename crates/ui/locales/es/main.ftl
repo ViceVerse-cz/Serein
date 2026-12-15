@@ -4413,6 +4413,52 @@ voice-voice-audio-controls-speakers = Altavoces
 # Context: voice_card_section
 voice-voice-card-section-camera-settings = Configuración de la cámara
 # Context: voice_card_section
+voice-voice-card-section-soundboard = Panel de sonidos
+# Context: voice_card_section
+voice-voice-card-section-soundboard-hint = Reproducir un sonido para todos en este canal de voz
+# Context: soundboard_picker
+voice-soundboard-picker-title = Panel de sonidos
+# Context: soundboard_picker
+voice-soundboard-picker-server = Sonidos del servidor
+# Context: soundboard_picker
+voice-soundboard-picker-default = Sonidos de Discord
+# Context: soundboard_picker
+voice-soundboard-picker-loading = Cargando sonidos…
+# Context: soundboard_picker
+voice-soundboard-picker-empty = No hay sonidos para mostrar.
+# Context: soundboard_picker
+voice-soundboard-picker-retry = Reintentar
+# Context: soundboard_picker
+voice-soundboard-picker-hearing-off = La escucha está desactivada en los ajustes de voz; los sonidos que reproduzcas seguirán llegando al canal.
+# Context: soundboard_picker
+voice-soundboard-picker-server-dm = Los sonidos del servidor solo están disponibles en un canal de voz del servidor.
+# Context: soundboard_settings
+voice-soundboard-settings-title = Panel de sonidos
+# Context: soundboard_settings
+voice-soundboard-settings-enable = Reproducir los sonidos que envíen otros
+# Context: soundboard_settings
+voice-soundboard-settings-volume = Volumen del panel de sonidos
+# Context: soundboard_error
+soundboard-error-not-in-call = Únete a un canal de voz para reproducir un sonido.
+# Context: soundboard_error
+soundboard-error-unavailable = Este sonido no está disponible.
+# Context: soundboard_error
+soundboard-error-muted = No puedes reproducir sonidos mientras estés silenciado, ensordecido o solo escuchando.
+# Context: soundboard_error
+soundboard-error-permission = No tienes permiso para reproducir sonidos en este canal.
+# Context: soundboard_error
+soundboard-error-external = Reproducir sonidos de otros servidores requiere el permiso Usar sonidos externos.
+# Context: soundboard_error
+soundboard-error-server-sound = Los sonidos del servidor solo se pueden reproducir en los canales de voz de ese servidor.
+# Context: soundboard_error
+soundboard-error-cooldown = Espera un momento antes de reproducir otro sonido.
+# Context: soundboard_error
+soundboard-error-wait = Espera a que se envíe el sonido actual.
+# Context: soundboard_error
+soundboard-error-failed = Discord rechazó el sonido. Revisa los permisos e inténtalo de nuevo.
+# Context: soundboard_error
+soundboard-error-load = No se pudieron cargar los sonidos.
+# Context: voice_card_section
 voice-voice-card-section-disconnect = Desconectar
 # Context: voice_card_section
 voice-voice-card-section-dismiss-call = Descartar llamada

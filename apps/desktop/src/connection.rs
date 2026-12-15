@@ -487,6 +487,7 @@ impl Connection {
 				let mut stream_preview:Option<AbortTask>=None;
                 let mut invite:Option<AbortTask>=None;
                 let mut search:Option<AbortTask>=None;
+                let mut soundboard:Option<AbortTask>=None;
                 let mut gifs:Option<AbortTask>=None;
                 let mut gif_favorites:Option<AbortTask>=None;
                 let mut emoji_frecency:Option<AbortTask>=None;
@@ -649,6 +650,19 @@ impl Connection {
                                 gifs=Some(AbortTask(tokio::spawn(async move {
                                     let event=api.execute(command).await;
                                     let failure=match &event {Event::Gifs{result:Err(f),..} if f.ends_session() && *f!=Failure::Capacity=>Some(*f),_=>None};
+                                    let error=emit(event).err().or(failure);
+                                    if let Some(error)=error {api.stop_with(error);publish_terminal(&finished, api.stop_reason().unwrap_or(error));}
+                                    wake.request_repaint();
+                                })));
+                                continue;
+                            }
+                            if matches!(command,Command::Soundboard(client_core::soundboard::Request::GuildSounds{..}|client_core::soundboard::Request::DefaultSounds{..}|client_core::soundboard::Request::Bytes{..})) {
+                                // Soundboard reads (and CDN fetches) never wait behind message writes.
+                                drop(soundboard.take());
+                                let api=api.clone();let emit=emit.clone();let finished=finished.clone();let wake=wake.clone();
+                                soundboard=Some(AbortTask(tokio::spawn(async move {
+                                    let event=api.execute(command).await;
+                                    let failure=match &event {Event::Soundboard(client_core::soundboard::Event::GuildSounds{result:Err(f),..}|client_core::soundboard::Event::DefaultSounds{result:Err(f),..}|client_core::soundboard::Event::Bytes{result:Err(f),..}) if f.ends_session()=>Some(*f),_=>None};
                                     let error=emit(event).err().or(failure);
                                     if let Some(error)=error {api.stop_with(error);publish_terminal(&finished, api.stop_reason().unwrap_or(error));}
                                     wake.request_repaint();
