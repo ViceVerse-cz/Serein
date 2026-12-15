@@ -49,6 +49,7 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 			next_marker == marker
 				&& if open >= 3 {
 					next_end - next_start >= open
+						&& is_closing_fence_line(text, next_start, next_end)
 				} else {
 					next_end - next_start == open
 				}
@@ -65,6 +66,18 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 		}
 	}
 	ranges
+}
+
+/// Whether the run at `start..end` is a valid closing fence line: only
+/// whitespace before it on its line and only whitespace after it, as the
+/// renderer requires (`~~~not-a-closer` stays inside the block).
+fn is_closing_fence_line(text: &str, start: usize, end: usize) -> bool {
+	let line_start = text[..start].rfind('\n').map_or(0, |n| n + 1);
+	if !text[line_start..start].trim().is_empty() {
+		return false;
+	}
+	let line_end = text[end..].find('\n').map_or(text.len(), |n| end + n);
+	text[end..line_end].trim().is_empty()
 }
 
 fn is_word_char(ch: char) -> bool {
@@ -325,7 +338,13 @@ fn next_occurrence(
 		let mut best: Option<i64> = None;
 		for offset in offsets {
 			let candidate = wall.assume_offset(offset).unix_timestamp();
-			if candidate >= now.unix_timestamp() && best.is_none_or(|b| candidate < b) {
+			// The offset must be the one actually in effect at the candidate:
+			// a wall time computed with an expired offset displays as a
+			// different local time (the repeated-hour trap).
+			if candidate >= now.unix_timestamp()
+				&& offset_at(candidate) == offset
+				&& best.is_none_or(|b| candidate < b)
+			{
 				best = Some(candidate);
 			}
 		}
@@ -420,6 +439,19 @@ fn fence_run(line: &str) -> Option<(u8, usize)> {
 	(run >= 3).then_some((marker, run))
 }
 
+/// Whether `line` validly closes a `marker` fence opened with `open` ticks:
+/// same marker, at least as long, and nothing but whitespace after the run.
+fn fence_closes(line: &str, marker: u8, open: usize) -> bool {
+	let Some((found, run)) = fence_run(line) else {
+		return false;
+	};
+	if found != marker || run < open {
+		return false;
+	}
+	let trimmed = line.trim_start_matches([' ', '\t']);
+	trimmed[run..].trim().is_empty()
+}
+
 /// Whether `line` holds a second run of `marker` (at least three long) after
 /// its opening run: a one-line pair such as ```inline```, which is a code span
 /// for the renderer and never opens a block here.
@@ -463,9 +495,7 @@ pub(crate) fn unindent(text: &str) -> String {
 		out.push(lines[index].to_owned());
 		index += 1;
 		let start = out.len();
-		while index < lines.len()
-			&& !fence_run(lines[index]).is_some_and(|(m, run)| m == marker && run >= open)
-		{
+		while index < lines.len() && !fence_closes(lines[index], marker, open) {
 			out.push(lines[index].to_owned());
 			index += 1;
 		}
@@ -580,6 +610,11 @@ mod tests {
 		assert_eq!(convert("<t:1700000000:t>"), "<t:1700000000:t>");
 		assert_eq!(convert("~~~\n14:30\n~~~"), "~~~\n14:30\n~~~");
 		assert_eq!(convert("````\n```\n14:30\n````"), "````\n```\n14:30\n````");
+		// A fence line with text after the marker does not close the block.
+		assert_eq!(
+			convert("~~~\n  a\n  ~~~not-a-closer\n  14:30\n~~~"),
+			"~~~\n  a\n  ~~~not-a-closer\n  14:30\n~~~"
+		);
 		assert!(convert("<@123456> at 14:30").contains("<t:"));
 		assert_eq!(
 			convert("meet at 14:30."),
@@ -616,8 +651,9 @@ mod tests {
 		let converted = convert_times(&text, now, fixed(UtcOffset::UTC));
 		assert_eq!(converted.matches("<t:").count(), 16);
 
-		// Spring-forward night: +01:00 until 01:00 UTC, then +02:00. A 02:30 typed
-		// the evening before lands at 00:30 UTC on the next day, not 01:30 UTC.
+		// Spring-forward night: +01:00 until 01:00 UTC, then +02:00. A 03:30 typed
+		// the evening before is 01:30 UTC (with the new offset), not 02:30 UTC
+		// (which would display as 04:30).
 		let plus_one = UtcOffset::from_hms(1, 0, 0).unwrap();
 		let plus_two = UtcOffset::from_hms(2, 0, 0).unwrap();
 		let transition = at(2026, 3, 29, 1, 0, UtcOffset::UTC).unix_timestamp();
@@ -630,10 +666,10 @@ mod tests {
 		};
 		let evening = at(2026, 3, 28, 23, 0, plus_one);
 		assert_eq!(
-			convert_times("02:30", evening, resolver),
+			convert_times("03:30", evening, resolver),
 			format!(
 				"<t:{}:t>",
-				at(2026, 3, 29, 0, 30, UtcOffset::UTC).unix_timestamp()
+				at(2026, 3, 29, 1, 30, UtcOffset::UTC).unix_timestamp()
 			)
 		);
 
@@ -658,6 +694,18 @@ mod tests {
 				at(2026, 11, 1, 1, 30, minus_five).unix_timestamp()
 			)
 		);
+
+		// At local midnight on fall-back day, 02:30 is still ahead in standard
+		// time; the daylight reading (06:30 UTC) would display as 01:30 and
+		// must be rejected in favour of 07:30 UTC.
+		let midnight = at(2026, 11, 1, 0, 0, minus_four);
+		assert_eq!(
+			convert_times("02:30", midnight, fall_resolver),
+			format!(
+				"<t:{}:t>",
+				at(2026, 11, 1, 2, 30, minus_five).unix_timestamp()
+			)
+		);
 	}
 
 	#[test]
@@ -678,6 +726,12 @@ mod tests {
 		assert_eq!(
 			replace_rules("banana", &[TextReplaceRule::new("a".into(), "aa".into())]),
 			Some("baanaanaa".into())
+		);
+		let fenced = "~~~\n  a\n  ~~~not-a-closer\n  b\n~~~";
+		assert_eq!(
+			replace_rules(fenced, &[TextReplaceRule::new("b".into(), "x".into())]),
+			Some(fenced.into()),
+			"the invalid closer keeps b inside the code block"
 		);
 		// Whole-word rejection does not hide a later overlapping match.
 		let word = vec![TextReplaceRule {
@@ -727,6 +781,11 @@ mod tests {
 			unindent("````\n  a\n  ```\n  b\n````"),
 			"````\na\n```\nb\n````",
 			"a longer fence may contain a shorter fence line"
+		);
+		assert_eq!(
+			unindent("~~~\n  a\n  ~~~not-a-closer\n  b\n~~~"),
+			"~~~\na\n~~~not-a-closer\nb\n~~~",
+			"both body lines unindent; the invalid closer stays body text"
 		);
 		// A one-line fence pair is a code span, not a block opener.
 		let inline = "```inline```\n  prose\n  more";
