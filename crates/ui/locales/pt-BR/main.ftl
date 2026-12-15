@@ -4905,7 +4905,10 @@ settings-convert-emoticons-description = Converte emoticons isolados, como :), e
 settings-send-timestamps = Converter horários em carimbos de data/hora ao enviar
 settings-send-timestamps-description = Um horário simples, como 14:30 ou 2:30pm, vira um carimbo de data/hora do Discord para sua próxima ocorrência no seu horário local. Horários em código, links e carimbos existentes ficam como estão.
 composer-replacements-too-large = As substituições tornariam esta mensagem muito grande e não foram aplicadas.
-settings-text-replace-budget = As substituições são limitadas a 4096 bytes no total; a última alteração não foi mantida.
+composer-rewrite-too-long = O texto reescrito excede o limite de { $limit } caracteres, então o texto original foi mantido sem alterações.
+composer-replacements-removed-all-text = Suas substituições removeram todo o texto da mensagem, então o texto original foi mantido sem alterações.
+settings-text-replace-budget = As substituições são limitadas a 2048 bytes no total; a última alteração não foi mantida.
+settings-text-replace-control-chars = As regras não podem conter caracteres de controle como tabulação; a última alteração não foi mantida.
 settings-unindent-code-blocks = Remover o recuo comum dos blocos de código ao enviar
 settings-unindent-code-blocks-description = Blocos de código delimitados perdem o recuo que todas as linhas não vazias compartilham, para que o código colado comece alinhado à esquerda. O recuo relativo interno é mantido.
 settings-text-replace = Substituições de texto
@@ -5544,7 +5547,11 @@ guild-tag-loading = Carregando informações do servidor…
 guild-tag-open-server = Abrir servidor
 guild-tag-retry = Tentar novamente
 guild-tag-online = { $count } online
-member-total-count = { $count } membros
+member-total-count =
+    { $count ->
+        [1] { $count } membro
+       *[other] { $count } membros
+    }
 guild-tag-members = Membros: { $count }
 guild-tag-close = Fechar informações do servidor
 guild-tag-click-hint = Clique para ver informações do servidor

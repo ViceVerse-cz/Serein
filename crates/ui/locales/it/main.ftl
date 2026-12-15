@@ -4905,7 +4905,10 @@ settings-convert-emoticons-description = Converte le emoticon isolate come :) in
 settings-send-timestamps = Converti gli orari in timestamp all'invio
 settings-send-timestamps-description = Un orario semplice, come 14:30 o 2:30pm, diventa un timestamp Discord per la sua prossima occorrenza nell'ora locale. Gli orari in codice, link e timestamp esistenti restano invariati.
 composer-replacements-too-large = Le sostituzioni renderebbero questo messaggio troppo grande e non sono state applicate.
-settings-text-replace-budget = Le sostituzioni sono limitate a 4096 byte in totale; l'ultima modifica non è stata mantenuta.
+composer-rewrite-too-long = Il testo riscritto supera il limite di { $limit } caratteri, quindi il testo originale è rimasto invariato.
+composer-replacements-removed-all-text = Le sostituzioni hanno rimosso tutto il testo del messaggio, quindi il testo originale è rimasto invariato.
+settings-text-replace-budget = Le sostituzioni sono limitate a 2048 byte in totale; l'ultima modifica non è stata mantenuta.
+settings-text-replace-control-chars = Le regole non possono contenere caratteri di controllo come le tabulazioni; l'ultima modifica non è stata mantenuta.
 settings-unindent-code-blocks = Rimuovi l'indentazione comune dai blocchi di codice all'invio
 settings-unindent-code-blocks-description = I blocchi di codice delimitati perdono l'indentazione condivisa da tutte le righe non vuote, così il codice incollato inizia a filo a sinistra. L'indentazione relativa interna resta.
 settings-text-replace = Sostituzioni di testo
@@ -5544,7 +5547,11 @@ guild-tag-loading = Caricamento informazioni del server…
 guild-tag-open-server = Apri server
 guild-tag-retry = Riprova
 guild-tag-online = { $count } online
-member-total-count = { $count } membri
+member-total-count =
+    { $count ->
+        [one] { $count } membro
+       *[other] { $count } membri
+    }
 guild-tag-members = Membri: { $count }
 guild-tag-close = Chiudi informazioni del server
 guild-tag-click-hint = Clicca per visualizzare le informazioni del server

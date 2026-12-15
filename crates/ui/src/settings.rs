@@ -1596,11 +1596,26 @@ impl MessagingUi {
 					rules.swap(index, op);
 				}
 			}
-			// The editor enforces the same total-size budget persistence does, so
-			// the list on screen is exactly the list that gets saved: an edit that
-			// would pass the budget is refused (with a reason) instead of being
-			// silently dropped on the next restart.
-			if rules.len() > model::MAX_TEXT_REPLACE_RULES
+			// The editor enforces the rules' own budgets (count, total bytes, and
+			// the character rules TextReplaceRule::valid applies), refusing an
+			// edit that would pass them with a visible reason instead of letting
+			// it be silently dropped on the next restart. Persistence also caps
+			// the whole serialized preferences row; a combination exceeding it
+			// is refused there and reported as a failed save.
+			let control_characters = rules.iter().any(|rule| {
+				rule.find.chars().any(char::is_control)
+					|| rule.replace.chars().any(char::is_control)
+			});
+			if control_characters {
+				*rules = before;
+				ui.label(
+					RichText::new(crate::i18n::translate(
+						"settings-text-replace-control-chars",
+					))
+					.size(13.0)
+					.color(design::palette(ui).danger),
+				);
+			} else if rules.len() > model::MAX_TEXT_REPLACE_RULES
 				|| rules.iter().map(|rule| rule.bytes()).sum::<usize>()
 					> model::MAX_TEXT_REPLACE_TOTAL_BYTES
 			{

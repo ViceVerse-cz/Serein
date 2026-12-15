@@ -4970,7 +4970,10 @@ settings-convert-emoticons-description = Convert standalone emoticons such as :)
 settings-send-timestamps = Turn times into timestamps when sending
 settings-send-timestamps-description = A bare time such as 14:30 or 2:30pm becomes a Discord timestamp for its next occurrence in your local time. Times inside code, links and existing timestamp references stay as written.
 composer-replacements-too-large = Replacements would make this message too large, so they were not applied.
-settings-text-replace-budget = Replacements are limited to 4096 bytes in total; the last change was not kept.
+composer-rewrite-too-long = The rewritten text exceeds the { $limit } character limit, so the original text was kept unchanged.
+composer-replacements-removed-all-text = Your replacements removed all message text, so the original text was kept unchanged.
+settings-text-replace-budget = Replacements are limited to 2048 bytes in total; the last change was not kept.
+settings-text-replace-control-chars = Rules cannot contain control characters such as Tab; the last change was not kept.
 settings-unindent-code-blocks = Remove common indentation from code blocks when sending
 settings-unindent-code-blocks-description = Fenced code blocks lose the indentation that every non-empty line shares, so pasted code starts flush left. Relative indentation inside the block is kept.
 settings-text-replace = Text replacements
@@ -5617,7 +5620,11 @@ guild-tag-loading = Loading server info…
 guild-tag-open-server = Open server
 guild-tag-retry = Retry
 guild-tag-online = { $count } online
-member-total-count = { $count } members
+member-total-count =
+    { $count ->
+        [one] { $count } member
+       *[other] { $count } members
+    }
 guild-tag-members = Members: { $count }
 guild-tag-close = Close server info
 guild-tag-click-hint = Click to view server info

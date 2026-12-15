@@ -4914,7 +4914,10 @@ settings-convert-emoticons-description = Při odesílání nebo úpravě zpráv 
 settings-send-timestamps = Převádět časy při odesílání na časová razítka
 settings-send-timestamps-description = Samotný čas, například 14:30 nebo 2:30pm, se změní na časové razítko Discordu pro jeho další výskyt ve vašem místním čase. Časy v kódu, odkazech a existujících razítkách zůstanou beze změny.
 composer-replacements-too-large = Nahrazení by zprávu příliš zvětšila, proto nebyla použita.
-settings-text-replace-budget = Nahrazení jsou omezena na celkem 4096 bajtů; poslední změna nebyla zachována.
+composer-rewrite-too-long = Přepsaný text přesahuje limit { $limit } znaků, takže původní text zůstal beze změny.
+composer-replacements-removed-all-text = Nahrazení odstranila veškerý text zprávy, takže původní text zůstal beze změny.
+settings-text-replace-budget = Nahrazení jsou omezena na celkem 2048 bajtů; poslední změna nebyla zachována.
+settings-text-replace-control-chars = Pravidla nesmí obsahovat řídicí znaky, například tabulátor; poslední změna nebyla zachována.
 settings-unindent-code-blocks = Při odesílání odstranit společné odsazení z bloků kódu
 settings-unindent-code-blocks-description = Ohraničené bloky kódu ztratí odsazení, které sdílejí všechny neprázdné řádky, takže vložený kód začne na levém okraji. Relativní odsazení uvnitř bloku se zachová.
 settings-text-replace = Nahrazování textu
@@ -5569,7 +5572,12 @@ guild-tag-loading = Načítání informací o serveru…
 guild-tag-open-server = Otevřít server
 guild-tag-retry = Zkusit znovu
 guild-tag-online = { $count } online
-member-total-count = { $count } členů
+member-total-count =
+    { $count ->
+        [one] { $count } člen
+        [few] { $count } členové
+       *[other] { $count } členů
+    }
 guild-tag-members = Členové: { $count }
 guild-tag-close = Zavřít informace o serveru
 guild-tag-click-hint = Kliknutím zobrazíte informace o serveru

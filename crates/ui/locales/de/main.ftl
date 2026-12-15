@@ -4903,7 +4903,10 @@ settings-convert-emoticons-description = Wandelt eigenständige Emoticons wie :)
 settings-send-timestamps = Zeiten beim Senden in Zeitstempel umwandeln
 settings-send-timestamps-description = Eine reine Zeitangabe wie 14:30 oder 2:30pm wird zu einem Discord-Zeitstempel für ihr nächstes Vorkommen in deiner lokalen Zeit. Zeiten in Code, Links und bestehenden Zeitstempeln bleiben unverändert.
 composer-replacements-too-large = Ersetzungen würden diese Nachricht zu groß machen und wurden daher nicht angewendet.
-settings-text-replace-budget = Ersetzungen sind auf insgesamt 4096 Bytes begrenzt; die letzte Änderung wurde nicht übernommen.
+composer-rewrite-too-long = Der umgeschriebene Text überschreitet die Grenze von { $limit } Zeichen, daher blieb der ursprüngliche Text unverändert.
+composer-replacements-removed-all-text = Ihre Ersetzungen haben den gesamten Nachrichtentext entfernt, daher blieb der ursprüngliche Text unverändert.
+settings-text-replace-budget = Ersetzungen sind auf insgesamt 2048 Bytes begrenzt; die letzte Änderung wurde nicht übernommen.
+settings-text-replace-control-chars = Regeln dürfen keine Steuerzeichen wie Tabulatoren enthalten; die letzte Änderung wurde nicht übernommen.
 settings-unindent-code-blocks = Gemeinsame Einrückung aus Codeblöcken beim Senden entfernen
 settings-unindent-code-blocks-description = Umrandete Codeblöcke verlieren die Einrückung, die alle nicht leeren Zeilen teilen, sodass eingefügter Code bündig links beginnt. Die relative Einrückung im Block bleibt erhalten.
 settings-text-replace = Textersetzungen
@@ -5542,7 +5545,11 @@ guild-tag-loading = Serverinformationen werden geladen…
 guild-tag-open-server = Server öffnen
 guild-tag-retry = Erneut versuchen
 guild-tag-online = { $count } online
-member-total-count = { $count } Mitglieder
+member-total-count =
+    { $count ->
+        [one] { $count } Mitglied
+       *[other] { $count } Mitglieder
+    }
 guild-tag-members = Mitglieder: { $count }
 guild-tag-close = Serverinformationen schließen
 guild-tag-click-hint = Klicken, um Serverinformationen anzuzeigen

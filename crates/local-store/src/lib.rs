@@ -83,6 +83,10 @@ fn parse_author_roles(raw: &str) -> std::result::Result<Vec<Id>, StoreError> {
 	Ok(roles)
 }
 pub struct LocalStore(Connection);
+/// Largest serialized preferences row the store persists; the
+/// app_preferences table check mirrors this bound.
+pub const MAX_APP_PREFERENCES_BYTES: usize = 16384;
+
 /// Device-local controls, bounded independently of account caches.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -313,6 +317,9 @@ impl AppPreferences {
 			&& [&self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))
+			// Field-by-field validity is not enough: this combination can still
+			// serialize past the persisted row cap, and such a row never saves.
+			&& serde_json::to_string(self).is_ok_and(|value| value.len() <= MAX_APP_PREFERENCES_BYTES)
 	}
 }
 
@@ -862,7 +869,7 @@ impl LocalStore {
 		let value = serde_json::to_string(value).map_err(|_| StoreError::Incompatible)?;
 		// The stored blob is capped at 16 KiB (larger rows read back as defaults),
 		// so refuse to write one that would silently reset every preference.
-		if value.len() > 16384 {
+		if value.len() > MAX_APP_PREFERENCES_BYTES {
 			return Err(StoreError::Capacity);
 		}
 		self.0.execute(
@@ -2762,6 +2769,34 @@ mod tests {
 			assert_eq!(saved.graphics_api, model::GraphicsApi::Automatic);
 			assert!(saved.steady_refresh_rate);
 		}
+	}
+	#[test]
+	fn preferences_validity_matches_the_serialized_row_cap() {
+		// Every capped list at its maximum, plus rules at the editor's
+		// budget: valid field by field, but the row serializes past the
+		// persisted cap, so this state must not pass as saveable.
+		let crowded = AppPreferences {
+			grouped_plugins: (0..64).map(|_| "p".repeat(128)).collect(),
+			user_volumes: (0..64).map(|_| (u64::MAX, 200)).collect(),
+			muted_users: (0..64).map(|_| u64::MAX).collect(),
+			text_replace_rules: (0..32)
+				.map(|_| model::TextReplaceRule::new("a".repeat(64), String::new()))
+				.collect(),
+			..AppPreferences::default()
+		};
+		assert!(serde_json::to_string(&crowded).unwrap().len() > MAX_APP_PREFERENCES_BYTES);
+		assert!(!crowded.is_valid());
+		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+		assert!(store.save_app_preferences(&crowded).is_err());
+		// The default row and a maximal-rules row on their own still save.
+		assert!(AppPreferences::default().is_valid());
+		let with_rules = AppPreferences {
+			text_replace_rules: crowded.text_replace_rules.clone(),
+			..AppPreferences::default()
+		};
+		assert!(with_rules.is_valid());
+		store.save_app_preferences(&with_rules).unwrap();
+		assert_eq!(store.app_preferences().unwrap(), with_rules);
 	}
 	use super::*;
 	#[test]

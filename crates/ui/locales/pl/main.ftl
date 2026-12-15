@@ -5305,7 +5305,10 @@ settings-convert-emoticons-description = Zamieniaj samodzielne emotikony, np. :)
 settings-send-timestamps = Zamieniaj godziny na znaczniki czasu przy wysyłaniu
 settings-send-timestamps-description = Sama godzina, np. 14:30 lub 2:30pm, zamienia się w znacznik czasu Discorda dla jej następnego wystąpienia w twojej strefie czasowej. Godziny w kodzie, linkach i istniejących znacznikach pozostają bez zmian.
 composer-replacements-too-large = Zamiany sprawiłyby, że wiadomość byłaby za duża, więc ich nie zastosowano.
-settings-text-replace-budget = Zamiany są ograniczone do 4096 bajtów łącznie; ostatnia zmiana nie została zachowana.
+composer-rewrite-too-long = Przepisany tekst przekracza limit { $limit } znaków, więc oryginalny tekst pozostał bez zmian.
+composer-replacements-removed-all-text = Zamiany usunęły cały tekst wiadomości, więc oryginalny tekst pozostał bez zmian.
+settings-text-replace-budget = Zamiany są ograniczone do 2048 bajtów łącznie; ostatnia zmiana nie została zachowana.
+settings-text-replace-control-chars = Reguły nie mogą zawierać znaków kontrolnych, takich jak tabulator; ostatnia zmiana nie została zachowana.
 settings-unindent-code-blocks = Usuwaj wspólne wcięcie z bloków kodu przy wysyłaniu
 settings-unindent-code-blocks-description = Bloki kodu ograniczone znakami tracą wcięcie wspólne dla wszystkich niepustych wierszy, dzięki czemu wklejony kod zaczyna się przy lewej krawędzi. Względne wcięcie wewnątrz bloku zostaje zachowane.
 settings-text-replace = Zamiany tekstu
@@ -5565,7 +5568,13 @@ guild-tag-loading = Wczytywanie informacji o serwerze…
 guild-tag-open-server = Otwórz serwer
 guild-tag-retry = Ponów
 guild-tag-online = { $count } online
-member-total-count = { $count } członków
+member-total-count =
+    { $count ->
+        [one] { $count } członek
+        [few] { $count } członkowie
+        [many] { $count } członków
+       *[other] { $count } członków
+    }
 guild-tag-members = Członkowie: { $count }
 guild-tag-close = Zamknij informacje o serwerze
 guild-tag-click-hint = Kliknij, aby zobaczyć informacje o serwerze

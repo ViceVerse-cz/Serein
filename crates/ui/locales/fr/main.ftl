@@ -4905,7 +4905,10 @@ settings-convert-emoticons-description = Convertit les émoticônes isolées com
 settings-send-timestamps = Convertir les heures en horodatages à l'envoi
 settings-send-timestamps-description = Une heure seule, comme 14:30 ou 2:30pm, devient un horodatage Discord pour sa prochaine occurrence dans votre heure locale. Les heures dans le code, les liens et les horodatages existants restent inchangées.
 composer-replacements-too-large = Les remplacements rendraient ce message trop volumineux et n'ont pas été appliqués.
-settings-text-replace-budget = Les remplacements sont limités à 4096 octets au total ; la dernière modification n'a pas été conservée.
+composer-rewrite-too-long = Le texte réécrit dépasse la limite de { $limit } caractères, le texte d'origine est donc resté inchangé.
+composer-replacements-removed-all-text = Vos remplacements ont supprimé tout le texte du message, le texte d'origine est donc resté inchangé.
+settings-text-replace-budget = Les remplacements sont limités à 2048 octets au total ; la dernière modification n'a pas été conservée.
+settings-text-replace-control-chars = Les règles ne peuvent pas contenir de caractères de contrôle tels que des tabulations ; la dernière modification n'a pas été conservée.
 settings-unindent-code-blocks = Retirer l'indentation commune des blocs de code à l'envoi
 settings-unindent-code-blocks-description = Les blocs de code délimités perdent l'indentation partagée par toutes les lignes non vides, pour que le code collé commence au bord gauche. L'indentation relative à l'intérieur est conservée.
 settings-text-replace = Remplacements de texte
@@ -5544,7 +5547,11 @@ guild-tag-loading = Chargement des informations du serveur…
 guild-tag-open-server = Ouvrir le serveur
 guild-tag-retry = Réessayer
 guild-tag-online = { $count } en ligne
-member-total-count = { $count } membres
+member-total-count =
+    { $count ->
+        [one] { $count } membre
+       *[other] { $count } membres
+    }
 guild-tag-members = Membres : { $count }
 guild-tag-close = Fermer les informations du serveur
 guild-tag-click-hint = Cliquez pour afficher les informations du serveur

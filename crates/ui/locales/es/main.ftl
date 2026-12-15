@@ -4908,7 +4908,10 @@ settings-convert-emoticons-description = Convierte emoticonos sueltos como :) en
 settings-send-timestamps = Convertir las horas en marcas de tiempo al enviar
 settings-send-timestamps-description = Una hora aislada, como 14:30 o 2:30pm, se convierte en una marca de tiempo de Discord para su próxima aparición en tu hora local. Las horas dentro del código, los enlaces y las marcas existentes no cambian.
 composer-replacements-too-large = Los reemplazos harían este mensaje demasiado grande y no se aplicaron.
-settings-text-replace-budget = Los reemplazos están limitados a 4096 bytes en total; el último cambio no se guardó.
+composer-rewrite-too-long = El texto reescrito supera el límite de { $limit } caracteres, así que el texto original se mantuvo sin cambios.
+composer-replacements-removed-all-text = Tus reemplazos eliminaron todo el texto del mensaje, así que el texto original se mantuvo sin cambios.
+settings-text-replace-budget = Los reemplazos están limitados a 2048 bytes en total; el último cambio no se guardó.
+settings-text-replace-control-chars = Las reglas no pueden contener caracteres de control como tabulaciones; el último cambio no se guardó.
 settings-unindent-code-blocks = Quitar la sangría común de los bloques de código al enviar
 settings-unindent-code-blocks-description = Los bloques de código delimitados pierden la sangría que comparten todas las líneas no vacías, para que el código pegado empiece al ras a la izquierda. La sangría relativa interior se conserva.
 settings-text-replace = Reemplazos de texto
@@ -5547,7 +5550,11 @@ guild-tag-loading = Cargando información del servidor…
 guild-tag-open-server = Abrir servidor
 guild-tag-retry = Reintentar
 guild-tag-online = { $count } en línea
-member-total-count = { $count } miembros
+member-total-count =
+    { $count ->
+        [one] { $count } miembro
+       *[other] { $count } miembros
+    }
 guild-tag-members = Miembros: { $count }
 guild-tag-close = Cerrar información del servidor
 guild-tag-click-hint = Haz clic para ver la información del servidor

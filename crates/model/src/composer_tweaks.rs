@@ -9,10 +9,11 @@ pub const MAX_TEXT_REPLACE_RULES: usize = 32;
 pub const MAX_TEXT_REPLACE_FIND_CHARS: usize = 256;
 /// Longest rule replacement text, in characters.
 pub const MAX_TEXT_REPLACE_REPLACEMENT_CHARS: usize = 1024;
-/// Most bytes across every rule's search and replacement text together. Keeps
-/// the whole device-preferences blob inside its persisted size cap even at the
-/// maximum rule count.
-pub const MAX_TEXT_REPLACE_TOTAL_BYTES: usize = 4096;
+/// Most bytes across every rule's search and replacement text together. Kept
+/// below the preferences row's serialized cap with room for the other capped
+/// preference lists, which share that row: serialized rules also pay JSON
+/// overhead and escaping per rule on top of these bytes.
+pub const MAX_TEXT_REPLACE_TOTAL_BYTES: usize = 2048;
 
 /// One literal find/replace rule for outgoing messages. Matching is plain text,
 /// never a pattern; `whole_word` additionally requires non-word characters (or

@@ -2919,21 +2919,36 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<
 		.collect();
 	let height = 32.0;
 	let total = widths.iter().sum::<f32>() + 8.0;
+	// Lay the segments out in rows within the available width: a group
+	// wider than the space (long translations in a narrow window) wraps
+	// to the next row instead of painting its last choices outside the
+	// allocated rect, where they would be clipped and unreachable.
+	let available = total.min(ui.available_width());
+	let mut positions: Vec<(f32, f32)> = Vec::with_capacity(widths.len());
+	let mut x = 4.0;
+	let mut y = 4.0;
+	for width in &widths {
+		if x + width > available - 4.0 && x > 4.0 {
+			x = 4.0;
+			y += height + 4.0;
+		}
+		positions.push((x, y));
+		x += width;
+	}
 	let (rect, base) = ui.allocate_exact_size(
-		egui::vec2(total.min(ui.available_width()), height + 8.0),
+		egui::vec2(available, y + height + 4.0),
 		egui::Sense::hover(),
 	);
 	// Interact before painting so the whole group can be drawn in one pass.
-	let mut x = rect.left() + 4.0;
 	let segments: Vec<(egui::Rect, egui::Response)> = widths
 		.iter()
 		.enumerate()
-		.map(|(index, width)| {
+		.map(|(index, _)| {
+			let (offset_x, offset_y) = positions[index];
 			let segment = egui::Rect::from_min_size(
-				egui::pos2(x, rect.top() + 4.0),
-				egui::vec2(*width, height),
+				egui::pos2(rect.left() + offset_x, rect.top() + offset_y),
+				egui::vec2(widths[index], height),
 			);
-			x += width;
 			let response = ui.interact(segment, base.id.with(index), egui::Sense::click());
 			(segment, response)
 		})

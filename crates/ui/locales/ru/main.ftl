@@ -4932,7 +4932,10 @@ settings-convert-emoticons-description = Отдельно стоящие сма�
 settings-send-timestamps = Превращать время в метки при отправке
 settings-send-timestamps-description = Отдельное время, например 14:30 или 2:30pm, становится меткой Discord для его следующего наступления по вашему местному времени. Время в коде, ссылках и существующих метках не меняется.
 composer-replacements-too-large = Замены сделали бы это сообщение слишком большим и не были применены.
-settings-text-replace-budget = Замены ограничены 4096 байтами в сумме; последнее изменение не сохранено.
+composer-rewrite-too-long = Переписанный текст превышает ограничение в { $limit } символов, поэтому исходный текст остался без изменений.
+composer-replacements-removed-all-text = Ваши замены удалили весь текст сообщения, поэтому исходный текст остался без изменений.
+settings-text-replace-budget = Замены ограничены 2048 байтами в сумме; последнее изменение не сохранено.
+settings-text-replace-control-chars = Правила не могут содержать управляющие символы, например табуляцию; последнее изменение не сохранено.
 settings-unindent-code-blocks = Убирать общий отступ из блоков кода при отправке
 settings-unindent-code-blocks-description = Ограниченные блоки кода теряют отступ, общий для всех непустых строк, чтобы вставленный код начинался у левого края. Относительный отступ внутри блока сохраняется.
 settings-text-replace = Замены текста
@@ -5586,7 +5589,13 @@ guild-tag-loading = Загрузка информации о сервере…
 guild-tag-open-server = Открыть сервер
 guild-tag-retry = Повторить
 guild-tag-online = { $count } в сети
-member-total-count = { $count } участников
+member-total-count =
+    { $count ->
+        [one] { $count } участник
+        [few] { $count } участника
+        [many] { $count } участников
+       *[other] { $count } участника
+    }
 guild-tag-members = Участников: { $count }
 guild-tag-close = Закрыть информацию о сервере
 guild-tag-click-hint = Нажмите, чтобы посмотреть информацию о сервере

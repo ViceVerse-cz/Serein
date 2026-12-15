@@ -3891,7 +3891,10 @@ impl MessagingUi {
 				if !pending.attachments.is_empty() {
 					state.status = "Text restored; reselect the attachment before sending again";
 				}
-				state.drafts.insert(channel, pending.content);
+				// Hand back the raw draft when the payload was rewritten, so
+				// resending applies the rewrites once, not twice.
+				let restored = pending.draft_content.unwrap_or(pending.content);
+				state.drafts.insert(channel, restored);
 				self.draft_changes.push(channel);
 				// The reply goes back with its caption; a matching active reply is kept as is.
 				if state.reply.is_none() && state.selected == Some(channel) {
@@ -3932,18 +3935,29 @@ impl MessagingUi {
 	/// rule can match inside a link or mention's text), then, for new messages,
 	/// bare times (which also skip links and markup tokens) and code-block unindent.
 	/// Link cleaning, when on, runs last in [`Self::submit_composer`].
-	fn outgoing_transform(&self, text: &str, edit: bool) -> (String, bool) {
+	fn outgoing_transform(&self, text: &str, edit: bool) -> (String, bool, bool) {
 		let mut out = if self.convert_emoticons {
 			emoticons::convert(text)
 		} else {
 			text.to_owned()
 		};
 		// Second value: replacements were skipped because they would have
-		// exceeded the output budget; the pre-replacement text is kept.
+		// exceeded the output budget; the pre-replacement text is kept. Third
+		// value: replacements removed every effective character, which the
+		// caller reports instead of sending an empty message.
 		let mut replacements_skipped = false;
+		let mut replacements_emptied = false;
 		if !self.text_replace_rules.is_empty() && (!edit || self.text_replace_on_edits) {
 			match outgoing::replace_rules(&out, &self.text_replace_rules) {
-				Some(replaced) => out = replaced,
+				Some(replaced) => {
+					replacements_emptied =
+						!model::message_options::content(&out).0.trim().is_empty()
+							&& model::message_options::content(&replaced)
+								.0
+								.trim()
+								.is_empty();
+					out = replaced;
+				}
 				None => replacements_skipped = true,
 			}
 		}
@@ -3955,7 +3969,7 @@ impl MessagingUi {
 				out = outgoing::unindent(&out);
 			}
 		}
-		(out, replacements_skipped)
+		(out, replacements_skipped, replacements_emptied)
 	}
 
 	fn submit_composer(
@@ -3989,10 +4003,12 @@ impl MessagingUi {
 			|| self.unindent_code_blocks
 			|| !self.text_replace_rules.is_empty();
 		let mut replacements_skipped = false;
+		let mut replacements_emptied = false;
 		let original_draft = if transformed || clean_links {
 			state.drafts.get_mut(&channel).map(|draft| {
-				let (mut converted, skipped) = self.outgoing_transform(draft, false);
+				let (mut converted, skipped, emptied) = self.outgoing_transform(draft, false);
 				replacements_skipped = skipped;
+				replacements_emptied = emptied;
 				if clean_links && let Some(cleaned) = clean_links::clean(&converted) {
 					converted = cleaned;
 				}
@@ -4006,6 +4022,38 @@ impl MessagingUi {
 				design::Level::Warning,
 				crate::i18n::translate("composer-replacements-too-large"),
 			);
+		}
+
+		// A rewrite that leaves nothing, or too much, is reported as such and
+		// keeps the raw draft, instead of surfacing as a session budget error
+		// that retrying unchanged can never clear. Attachment-only sends stay
+		// valid when the text became empty.
+		if let Some(original) = &original_draft {
+			let converted = state
+				.drafts
+				.get(&channel)
+				.map_or_else(String::new, String::clone);
+			let limit = state.content_limit();
+			let removed_all = replacements_emptied
+				&& converted.trim().is_empty()
+				&& self.selected_files().is_empty();
+			let too_long = model::message_options::valid(original, limit, true)
+				&& !model::message_options::valid(&converted, limit, true);
+			if removed_all || too_long {
+				state.drafts.insert(channel, original.clone());
+				self.toasts.push(
+					design::Level::Error,
+					if removed_all {
+						crate::i18n::translate("composer-replacements-removed-all-text")
+					} else {
+						crate::i18n::translate_args(
+							"composer-rewrite-too-long",
+							&[("limit", &limit.to_string())],
+						)
+					},
+				);
+				return;
+			}
 		}
 		if let Some(command) = state.prepare_send_with_attachments(
 			&self
@@ -4031,6 +4079,20 @@ impl MessagingUi {
 			}
 			// Consume this selection once, before desktop dispatch.
 			self.stage_pending_upload(ctx, &command);
+			// Keep the raw draft with the row: restoring it must not run the
+			// rewrites a second time over the submitted payload.
+			if let (
+				Some(original),
+				Command::Send {
+					nonce,
+					content: submitted,
+					..
+				},
+			) = (&original_draft, &command)
+				&& original != submitted
+			{
+				state.remember_pending_draft(nonce, original.clone());
+			}
 			self.timeline.follow_latest(state);
 			commands.push(command);
 		} else if let Some(original) = original_draft {
@@ -5328,7 +5390,7 @@ impl MessagingUi {
                             && self.slash_commands.can_submit(state, channel);
                         if (send || slash_run) && !cancel_edit {
                             if let Some((edit_channel, message, content)) = &editing {
-                                let (edited, replacements_skipped) =
+                                let (edited, replacements_skipped, replacements_emptied) =
                                     self.outgoing_transform(content, true);
                                 // Like the official client, saving an emptied edit asks to delete the
                                 // message. Attachments would outlive the text, so those keep the edit.
@@ -5338,7 +5400,27 @@ impl MessagingUi {
                                     })
                                 {
                                     self.deleting = Some((*edit_channel, *message));
-                                } else if state.freshness == Freshness::Fresh
+                                } else if replacements_emptied
+    && edited.trim().is_empty()
+    && state.timeline.get(*message).is_some_and(|target| {
+        target.channel == *edit_channel && target.attachments.is_empty()
+    })
+{
+    self.toasts.push(
+        design::Level::Error,
+        crate::i18n::translate("composer-replacements-removed-all-text"),
+    );
+} else if model::message_options::valid(content, state.content_limit(), true)
+    && !model::message_options::valid(&edited, state.content_limit(), true)
+{
+    self.toasts.push(
+        design::Level::Error,
+        crate::i18n::translate_args(
+            "composer-rewrite-too-long",
+            &[("limit", &state.content_limit().to_string())],
+        ),
+    );
+} else if state.freshness == Freshness::Fresh
                                     && let Some(command) = state.prepare_edit(*edit_channel, *message,
                                         edited)
                                 {
@@ -5349,6 +5431,13 @@ impl MessagingUi {
                                             draft: content.clone(),
                                             content: submitted.clone(),
                                         });
+                                        if content.as_str() != submitted.as_str() {
+                                            state.message_actions.remember_edit_draft(
+                                                *edit_channel,
+                                                *message,
+                                                content.clone(),
+                                            );
+                                        }
                                     }
                                     commands.push(command);
                                     if replacements_skipped {
@@ -12542,8 +12631,17 @@ mod composer_tests {
 		assert_eq!(state.drafts[&channel], "New draft");
 		assert!(state.pending.iter().any(|p| p.nonce == nonce));
 		state.drafts.remove(&channel);
+		state
+			.pending
+			.iter_mut()
+			.find(|pending| pending.nonce == nonce)
+			.unwrap()
+			.draft_content = Some("raw caption".into());
 		view.restore_pending(&mut state, channel, &nonce);
-		assert!(state.drafts[&channel].contains("sending it now"));
+		assert_eq!(
+			state.drafts[&channel], "raw caption",
+			"restore hands back the raw draft, not the rewritten payload"
+		);
 		assert!(!state.pending.iter().any(|p| p.nonce == nonce));
 		ctx.run_ui(Default::default(), |ui| {
 			view.show(ui, &mut state);

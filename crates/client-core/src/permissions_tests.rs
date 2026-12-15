@@ -1951,6 +1951,26 @@ fn optimistic_edits_and_pins_roll_back_without_overwriting_newer_content() {
 		state.timeline.get(Id(100)).unwrap().content,
 		"Newer server edit"
 	);
+	// A rewritten submission reopens with the raw editor text, not the payload.
+	assert_eq!(state.message_actions.failed_edits.pop().unwrap().2, "Retry");
+	let Some(Command::Edit { request, .. }) = state.prepare_edit(Id(20), Id(100), "cat!".into())
+	else {
+		panic!()
+	};
+	state
+		.message_actions
+		.remember_edit_draft(Id(20), Id(100), "cat".into());
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Forbidden),
+	);
+	assert_eq!(
+		state.timeline.get(Id(100)).unwrap().content,
+		"Newer server edit"
+	);
+	assert_eq!(state.message_actions.failed_edits.pop().unwrap().2, "cat");
 	let old = state.optimistic_pin(Id(20), Id(100), true).unwrap();
 	state.cancel_message_actions();
 	let new = state.optimistic_pin(Id(20), Id(100), true).unwrap();

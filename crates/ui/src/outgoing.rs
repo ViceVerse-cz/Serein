@@ -23,7 +23,10 @@ pub(crate) const MAX_REPLACED_BYTES: usize = 16 * 1024;
 /// leaving text alone.
 fn code_ranges(text: &str) -> Vec<Range<usize>> {
 	let bytes = text.as_bytes();
-	let mut runs: Vec<(usize, usize, u8)> = Vec::new();
+	// (start, end, marker, escaped): a run preceded by an odd number of
+	// backslashes cannot open code, but may still close it — inside a span a
+	// literal backslash before the closing run is content, not an escape.
+	let mut runs: Vec<(usize, usize, u8, bool)> = Vec::new();
 	let mut at = 0;
 	while at < bytes.len() {
 		let marker = bytes[at];
@@ -33,7 +36,13 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 				at += 1;
 			}
 			if marker == b'`' || at - start >= 3 {
-				runs.push((start, at, marker));
+				let mut backslashes = 0;
+				let mut before = start;
+				while before > 0 && bytes[before - 1] == b'\\' {
+					backslashes += 1;
+					before -= 1;
+				}
+				runs.push((start, at, marker, backslashes % 2 == 1));
 			}
 		} else {
 			at += 1;
@@ -42,8 +51,24 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 	let mut ranges = Vec::new();
 	let mut index = 0;
 	while index < runs.len() {
-		let (start, end, marker) = runs[index];
+		let (start, end, marker, escaped) = runs[index];
+		if escaped {
+			index += 1;
+			continue;
+		}
 		let open = end - start;
+		// The fence-line context of an opener of 3+ ticks: its blockquote
+		// prefix bounds where its closer may stand, and a tilde opener only
+		// counts on a fence line at all (a mid-text run is prose).
+		let opener = if open >= 3 {
+			fence_line_context(text, start)
+		} else {
+			None
+		};
+		if marker == b'~' && open >= 3 && opener.as_ref().is_none_or(|line| line.indent >= 4) {
+			index += 1;
+			continue;
+		}
 		// A backtick fence pair on one line (```x```) is a code span, as the
 		// renderer treats it, not a block opener: pairing it as a fence would
 		// swallow the text after it (and let a later block's opener "close" it).
@@ -53,7 +78,7 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 		if open >= 3
 			&& marker == b'`'
 			&& let Some(next) = (index + 1..runs.len()).find(|&next| {
-				let (next_start, next_end, next_marker) = runs[next];
+				let (next_start, next_end, next_marker, _) = runs[next];
 				next_marker == marker
 					&& next_end - next_start == open
 					&& !text[end..next_start].contains('\n')
@@ -62,12 +87,16 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 			index = next + 1;
 			continue;
 		}
+		// A fence closes only on a fence line in the same container (the
+		// opener's blockquote prefix); an opener mid-line (a backtick run in
+		// running text) keeps the historical top-level closing line.
+		let quote = opener.as_ref().map_or("", |line| line.quote.as_str());
 		let closing = (index + 1..runs.len()).find(|&next| {
-			let (next_start, next_end, next_marker) = runs[next];
+			let (next_start, next_end, next_marker, _) = runs[next];
 			next_marker == marker
 				&& if open >= 3 {
 					next_end - next_start >= open
-						&& is_closing_fence_line(text, next_start, next_end)
+						&& is_closing_fence_line(text, next_start, next_end, quote)
 				} else {
 					next_end - next_start == open
 				}
@@ -86,12 +115,44 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 	ranges
 }
 
-/// Whether the run at `start..end` is a valid closing fence line: only
-/// whitespace before it on its line and only whitespace after it, as the
-/// renderer requires (`~~~not-a-closer` stays inside the block).
-fn is_closing_fence_line(text: &str, start: usize, end: usize) -> bool {
+/// Where a fence run stands on its line: the blockquote prefix (one `>` per
+/// nesting level) and the indent in columns between the last `>` (or the
+/// margin) and the run. `None` when other text precedes the run on its line.
+struct FenceLine {
+	quote: String,
+	indent: usize,
+}
+
+fn fence_line_context(text: &str, start: usize) -> Option<FenceLine> {
 	let line_start = text[..start].rfind('\n').map_or(0, |n| n + 1);
-	if !text[line_start..start].trim().is_empty() {
+	let mut quote = String::new();
+	let mut indent = 0;
+	for ch in text[line_start..start].chars() {
+		match ch {
+			' ' => indent += 1,
+			'\t' => indent += 4 - (indent % 4),
+			'>' => {
+				if indent > 3 {
+					return None;
+				}
+				quote.push('>');
+				indent = 0;
+			}
+			_ => return None,
+		}
+	}
+	Some(FenceLine { quote, indent })
+}
+
+/// Whether the run at `start..end` validly closes a fence opened in
+/// container `quote`: same blockquote prefix, at most three columns of
+/// indent, and only whitespace after the run, as the renderer requires
+/// (`~~~not-a-closer` stays inside the block).
+fn is_closing_fence_line(text: &str, start: usize, end: usize, quote: &str) -> bool {
+	let Some(line) = fence_line_context(text, start) else {
+		return false;
+	};
+	if line.indent >= 4 || line.quote != quote {
 		return false;
 	}
 	let line_end = text[end..].find('\n').map_or(text.len(), |n| end + n);
@@ -99,7 +160,41 @@ fn is_closing_fence_line(text: &str, start: usize, end: usize) -> bool {
 }
 
 fn is_word_char(ch: char) -> bool {
-	ch.is_alphanumeric() || ch == '_'
+	ch.is_alphanumeric() || ch == '_' || is_combining_mark(ch)
+}
+
+/// Combining marks, in the Unicode blocks where they cluster (std exposes no
+/// general-category check): a whole-word rule must not match the base letters
+/// standing before one, as in `cafe\u{301}`.
+fn is_combining_mark(ch: char) -> bool {
+	matches!(
+		ch as u32,
+		0x0300..=0x036F
+			| 0x0483..=0x0489
+			| 0x0591..=0x05C7
+			| 0x0610..=0x061A
+			| 0x064B..=0x065F
+			| 0x0670
+			| 0x06D6..=0x06ED
+			| 0x0711
+			| 0x0730..=0x074A
+			| 0x07A6..=0x07B0
+			| 0x07EB..=0x07F3
+			| 0x0816..=0x082D
+			| 0x0859..=0x085B
+			| 0x08D4..=0x0903
+			| 0x093A..=0x093C
+			| 0x0941..=0x0948
+			| 0x094D
+			| 0x0951..=0x0957
+			| 0x0962..=0x0963
+			| 0x1AB0..=0x1AFF
+			| 0x1DC0..=0x1DFF
+			| 0x20D0..=0x20FF
+			| 0xFE00..=0xFE0F
+			| 0xFE20..=0xFE2F
+			| 0xE0100..=0xE01EF
+	)
 }
 
 // ---------------------------------------------------------------------------
@@ -285,7 +380,12 @@ fn parse_time(text: &str, at: usize, range: &Range<usize>) -> Option<(usize, u32
 		meridiem = Some(pm);
 		stop += 2;
 	} else if bytes.get(stop) == Some(&b' ')
+		&& stop + 3 <= end
 		&& let Some(pm) = word_at(stop + 1)
+		&& text[stop + 3..end]
+			.chars()
+			.next()
+			.is_none_or(|ch| !is_word_char(ch))
 	{
 		meridiem = Some(pm);
 		stop += 3;
@@ -330,8 +430,8 @@ fn parse_time(text: &str, at: usize, range: &Range<usize>) -> Option<(usize, u32
 
 /// The Unix time of the next `hour:minute` wall-clock occurrence at or after
 /// `now`, resolving the offset at the candidate instant itself. Around a
-/// daylight-saving change the candidate is tried under today's offset and the
-/// offsets in effect just before and after the guessed instant (each checked
+/// daylight-saving change the candidate is tried under every offset probed
+/// across the plausible window around the guessed instant (each checked
 /// against the offset actually in effect there), so the second occurrence of a
 /// repeated fall-back hour is found instead of skipping a day. When a local
 /// time is skipped entirely (spring-forward gap), the search continues to the
@@ -350,7 +450,11 @@ fn next_occurrence(
 		let wall = time::PrimitiveDateTime::new(date, time);
 		let guess = wall.assume_offset(now.offset()).unix_timestamp();
 		let mut offsets: Vec<time::UtcOffset> = Vec::with_capacity(3);
-		for probe in [guess - 7200, guess, guess + 7200] {
+		// Probe hourly across the whole plausible offset window: a rollback
+		// can exceed two hours (Antarctica/Casey fell back three), and the
+		// offset in effect at the true candidate must be among those tried.
+		for delta in -26..=26 {
+			let probe = guess + delta * 3600;
 			let offset = offset_at(probe);
 			if !offsets.contains(&offset) {
 				offsets.push(offset);
@@ -362,7 +466,7 @@ fn next_occurrence(
 			// The offset must be the one actually in effect at the candidate:
 			// a wall time computed with an expired offset displays as a
 			// different local time (the repeated-hour trap).
-			if candidate >= now.unix_timestamp()
+			if i128::from(candidate) * 1_000_000_000 >= now.unix_timestamp_nanos()
 				&& offset_at(candidate) == offset
 				&& best.is_none_or(|b| candidate < b)
 			{
@@ -381,10 +485,27 @@ fn next_occurrence(
 /// looks like one: it contains `://`, or a dotted host before its first `/`
 /// (such as `youtube.com/watch?v=…`). Only a run at the text edge or after
 /// whitespace or `(` counts, so ordinary dotted words are left alone.
+/// Whether `at` stands immediately after a markup token (`<@123>`,
+/// `<t:…:t>`): such an end is a valid boundary for a following link,
+/// unlike a letter inside an ordinary word.
+fn is_markup_token_end(text: &str, at: usize) -> bool {
+	let before = &text[..at];
+	if !before.ends_with('>') {
+		return false;
+	}
+	let Some(open) = before.rfind('<') else {
+		return false;
+	};
+	let token = &before[open..];
+	token.len() >= 3
+		&& !token.contains(char::is_whitespace)
+		&& !token[1..token.len() - 1].contains(['<', '>'])
+}
+
 fn link_run_end(text: &str, at: usize, range: &Range<usize>) -> Option<usize> {
 	if at > 0 {
 		let prev = text[..at].chars().next_back()?;
-		if !prev.is_whitespace() && prev != '(' {
+		if !prev.is_whitespace() && prev != '(' && !is_markup_token_end(text, at) {
 			return None;
 		}
 	}
@@ -452,6 +573,19 @@ fn convert_times_plain(
 /// Whether `line` starts a fence, with its marker (backtick or tilde) and run length.
 fn fence_run(line: &str) -> Option<(u8, usize)> {
 	let trimmed = line.trim_start_matches([' ', '\t']);
+	// Four or more columns of indent make an indented code block, not a
+	// fence: the same check both closing-fence scans use.
+	let indent = &line[..line.len() - trimmed.len()];
+	let columns = indent.chars().fold(0, |cols, ch| {
+		if ch == '\t' {
+			cols + (4 - cols % 4)
+		} else {
+			cols + 1
+		}
+	});
+	if columns >= 4 {
+		return None;
+	}
 	let marker = trimmed.as_bytes().first().copied()?;
 	if marker != b'`' && marker != b'~' {
 		return None;
@@ -460,8 +594,6 @@ fn fence_run(line: &str) -> Option<(u8, usize)> {
 	(run >= 3).then_some((marker, run))
 }
 
-/// Whether `line` validly closes a `marker` fence opened with `open` ticks:
-/// same marker, at least as long, and nothing but whitespace after the run.
 fn fence_closes(line: &str, marker: u8, open: usize) -> bool {
 	let Some((found, run)) = fence_run(line) else {
 		return false;
@@ -524,7 +656,7 @@ pub(crate) fn unindent(text: &str) -> String {
 			out.push(lines[index].to_owned());
 			index += 1;
 		}
-		unindent_block(&mut out[start..]);
+		unindent_block(&mut out[start..], marker, open);
 		if index < lines.len() {
 			out.push(lines[index].to_owned());
 			index += 1;
@@ -533,7 +665,7 @@ pub(crate) fn unindent(text: &str) -> String {
 	out.join("\n")
 }
 
-fn unindent_block(lines: &mut [String]) {
+fn unindent_block(lines: &mut [String], marker: u8, open: usize) {
 	let mut common: Option<String> = None;
 	for line in lines.iter().filter(|line| !line.trim().is_empty()) {
 		let indent: String = line
@@ -556,6 +688,20 @@ fn unindent_block(lines: &mut [String]) {
 	let Some(common) = common.filter(|prefix| !prefix.is_empty()) else {
 		return;
 	};
+	// Stripping must not promote an interior line into a closing fence
+	// (six spaces before a marker become two under a four-space prefix):
+	// a block where that would happen is left as written.
+	if lines
+		.iter()
+		.filter(|line| !line.trim().is_empty())
+		.any(|line| {
+			!fence_closes(line, marker, open)
+				&& line
+					.strip_prefix(&common)
+					.is_some_and(|stripped| fence_closes(stripped, marker, open))
+		}) {
+		return;
+	}
 	for line in lines.iter_mut().filter(|line| !line.trim().is_empty()) {
 		if let Some(stripped) = line.strip_prefix(&common) {
 			*line = stripped.to_owned();
@@ -620,6 +766,36 @@ mod tests {
 				"{typed}"
 			);
 		}
+		// A spaced meridiem must be a complete token: Amsterdam is a word
+		// after a 24-hour time, not am.
+		assert_eq!(
+			convert_times("14:30 Amsterdam time", now, fixed(UtcOffset::UTC)),
+			format!(
+				"<t:{}:t> Amsterdam time",
+				at(2026, 6, 1, 14, 30, UtcOffset::UTC).unix_timestamp()
+			)
+		);
+		// A candidate a fraction of a second ago is already past, so the
+		// next occurrence is tomorrow; an exact match still stands.
+		let half_past = at(2026, 6, 1, 14, 30, UtcOffset::UTC) + time::Duration::milliseconds(500);
+		assert_eq!(
+			convert_times("14:30", half_past, fixed(UtcOffset::UTC)),
+			format!(
+				"<t:{}:t>",
+				at(2026, 6, 2, 14, 30, UtcOffset::UTC).unix_timestamp()
+			)
+		);
+		assert_eq!(
+			convert_times(
+				"14:30",
+				at(2026, 6, 1, 14, 30, UtcOffset::UTC),
+				fixed(UtcOffset::UTC)
+			),
+			format!(
+				"<t:{}:t>",
+				at(2026, 6, 1, 14, 30, UtcOffset::UTC).unix_timestamp()
+			)
+		);
 	}
 
 	#[test]
@@ -647,6 +823,53 @@ mod tests {
 		// tilde fence's info string, so the body stays code.
 		let tilde_info = "~~~lang ~~~\ncat 14:30\n~~~";
 		assert_eq!(convert(tilde_info), tilde_info);
+
+		// A fence opened in a blockquote closes only inside that quote, so
+		// the standalone block after it keeps its body out of reach.
+		let quoted = "> ~~~\n> x\n> ~~~\n\n~~~\ncat 14:30\n~~~";
+		assert_eq!(convert(quoted), quoted);
+		// An escaped backtick cannot open a span, but a literal backslash
+		// inside a span does not stop the closing run from closing it.
+		assert_eq!(convert("\\` and `cat 14:30`"), "\\` and `cat 14:30`");
+		assert_eq!(
+			convert("`a\\` 14:30"),
+			format!(
+				"`a\\` <t:{}:t>",
+				at(2026, 6, 1, 14, 30, UtcOffset::UTC).unix_timestamp()
+			)
+		);
+		// A tilde run in running prose is not a fence opener.
+		assert_eq!(
+			convert("approx ~~~ maybe 14:30"),
+			format!(
+				"approx ~~~ maybe <t:{}:t>",
+				at(2026, 6, 1, 14, 30, UtcOffset::UTC).unix_timestamp()
+			)
+		);
+		// A marker indented four spaces is code inside the block, not its
+		// closer; three spaces still closes.
+		let indented = "~~~\n    a\n    ~~~\n    cat 14:30\n~~~";
+		assert_eq!(convert(indented), indented);
+		assert_eq!(
+			convert("~~~\n   a\n   ~~~\n14:30"),
+			format!(
+				"~~~\n   a\n   ~~~\n<t:{}:t>",
+				at(2026, 6, 1, 14, 30, UtcOffset::UTC).unix_timestamp()
+			)
+		);
+		// A link immediately after a mention token is still a link.
+		assert_eq!(
+			convert("<@123456>https://example.com/at-14:30"),
+			"<@123456>https://example.com/at-14:30"
+		);
+		// A one-line pair before a fenced block: the block stays code.
+		assert_eq!(
+			convert("```x``` then 14:30\n```\ncat 14:30\n```"),
+			format!(
+				"```x``` then <t:{}:t>\n```\ncat 14:30\n```",
+				at(2026, 6, 1, 14, 30, UtcOffset::UTC).unix_timestamp()
+			)
+		);
 		// A code span closes only at a run of exactly the opener's length: the
 		// four-backtick run here is content, and the span ends at the final run.
 		assert_eq!(
@@ -759,6 +982,27 @@ mod tests {
 				at(2026, 11, 1, 2, 30, minus_five).unix_timestamp()
 			)
 		);
+		// A three-hour rollback (Antarctica/Casey, March 2023: +11 to +08
+		// at 03:00 local): at 00:45+11 the next 00:30 is the +08 occurrence
+		// later the same morning, which a two-hour probe window misses.
+		let plus_eleven = UtcOffset::from_hms(11, 0, 0).unwrap();
+		let plus_eight = UtcOffset::from_hms(8, 0, 0).unwrap();
+		let casey_transition = at(2023, 3, 8, 16, 0, UtcOffset::UTC).unix_timestamp();
+		let casey_resolver = move |unix: i64| {
+			if unix < casey_transition {
+				plus_eleven
+			} else {
+				plus_eight
+			}
+		};
+		let casey_now = at(2023, 3, 9, 0, 45, plus_eleven);
+		assert_eq!(
+			convert_times("00:30", casey_now, casey_resolver),
+			format!(
+				"<t:{}:t>",
+				at(2023, 3, 9, 0, 30, plus_eight).unix_timestamp()
+			)
+		);
 	}
 
 	#[test]
@@ -785,6 +1029,23 @@ mod tests {
 			replace_rules(fenced, &[TextReplaceRule::new("b".into(), "x".into())]),
 			Some(fenced.into()),
 			"the invalid closer keeps b inside the code block"
+		);
+		// A fence opened in a blockquote never closes on the standalone
+		// fence after the quote ends.
+		let quoted = "> ~~~\n> x\n> ~~~\n\n~~~\ncat\n~~~";
+		assert_eq!(
+			replace_rules(quoted, &[TextReplaceRule::new("cat".into(), "dog".into())]),
+			Some(quoted.into())
+		);
+		// A combining mark is part of the word before it.
+		let cafe = vec![TextReplaceRule {
+			find: "cafe".into(),
+			replace: "tea".into(),
+			whole_word: true,
+		}];
+		assert_eq!(
+			replace_rules("cafe cafe\u{301}", &cafe),
+			Some("tea cafe\u{301}".into())
 		);
 		// The one-line pair before a real block must not let that block's body
 		// be treated as plain text.
@@ -859,5 +1120,13 @@ mod tests {
 		// A one-line fence pair is a code span, not a block opener.
 		let inline = "```inline```\n  prose\n  more";
 		assert_eq!(unindent(inline), inline);
+		// A marker indented four-plus spaces is interior code, not a
+		// closer, and unindenting must not promote it into one.
+		let deep = "~~~\n    a\n    ~~~\n    cat\n~~~";
+		assert_eq!(unindent(deep), deep);
+		let promoted = "~~~\n      ~~~\n    a\n~~~";
+		assert_eq!(unindent(promoted), promoted);
+		// Three spaces still close a fence, and the body unindents.
+		assert_eq!(unindent("~~~\n   a\n   b\n   ~~~"), "~~~\na\nb\n   ~~~");
 	}
 }
