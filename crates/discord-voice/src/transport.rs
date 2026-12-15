@@ -1056,7 +1056,7 @@ async fn run_inner(
 									   if number(data,"protocol_version")?!=1 {return Err("Discord requested a voice encryption downgrade; call stopped");}
 									   capture_reset=true;
 									   let id = transition(data)?;
-									   dave.prepare_protocol(id);
+									   dave.prepare_protocol(id)?;
 									   if id == 0 {
 										   if dave.session.is_ready(){
 											   dave.execute(0)?;
@@ -1076,6 +1076,8 @@ async fn run_inner(
 								   22=>{
 									   if security.is_transport_only() {return Err("Unexpected DAVE signaling in transport-only Stage session");}
 									   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);dave.execute(transition(data)?)?;
+									   // The privacy code switches with the outgoing key at execute, not prepare.
+									   ready_announced=false;
 								   },
 								   24=>{
 									   if security.is_transport_only() {return Err("Unexpected DAVE signaling in transport-only Stage session");}
@@ -1114,19 +1116,22 @@ async fn run_inner(
 									   if let Some(response)=dave.proposals(data)? {send(&mut ws,Message::Binary(response.into())).await?;}
 								   },
 								   29|30=>{
-									   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);
-									   ready_announced=false;waiting_announced=false;
+									   let mut ignored_commit=false;
 									   match dave.group_changed(opcode,data){
-										   Ok(id)=>{if id!=0 {json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;}},
+										   Ok(Some(id))=>{restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);ready_announced=false;waiting_announced=false;if id!=0 {json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;}},Ok(None)=>{ignored_commit=true;},
 										   Err(_)=>{
 											   if data.len()<2 {return Err("Truncated DAVE transition");}
 											   let id=u16::from_be_bytes([data[0],data[1]]);
 											   json_send(&mut ws,json!({"op":31,"d":{"transition_id":id}})).await?;
 											   dave.reset()?;send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;
+											   capture_reset=true;mixer.clear();
+											   deadline=Some(Instant::now()+Duration::from_secs(30));
+											   emit(Status::Securing).map_err(|_|"Call interface closed")?;
 										   }
 									   }
+									   // An ignored commit leaves negotiation and media state unchanged.
 									   // A live call only re-announces Ready with the new privacy code.
-									   if dave.ready {
+									   if ignored_commit {} else if dave.ready {
 										   deadline=None;
 									   } else {
 										   capture_reset=true;mixer.clear();
@@ -2181,11 +2186,11 @@ async fn run_stream_inner(
 							},
 							21=>{
 								if security.is_transport_only() {return Err("Unexpected stream DAVE signaling in transport-only Stage session");}
-								if number(data,"protocol_version")?!=1{return Err("Discord requested a stream encryption downgrade");}announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);let id=transition(data)?;dave.prepare_protocol(id);if id==0{if dave.session.is_ready(){dave.execute(0)?;}else if dave.alone(){dave.enter_sole_member_waiting()?;deadline=None;}else{dave.pending_protocol=None;dave.ready=false;}}else{json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;}
+								if number(data,"protocol_version")?!=1{return Err("Discord requested a stream encryption downgrade");}announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);let id=transition(data)?;dave.prepare_protocol(id)?;if id==0{if dave.session.is_ready(){dave.execute(0)?;}else if dave.alone(){dave.enter_sole_member_waiting()?;deadline=None;}else{dave.pending_protocol=None;dave.ready=false;}}else{json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;}
 							},
 							22=>{
 								if security.is_transport_only() {return Err("Unexpected stream DAVE signaling in transport-only Stage session");}
-								dave.execute(transition(data)?)?;
+								dave.execute(transition(data)?)?;announced=false;
 							},
 							24=>{
 								if security.is_transport_only() {return Err("Unexpected stream DAVE signaling in transport-only Stage session");}
@@ -2200,7 +2205,7 @@ async fn run_stream_inner(
 					Message::Binary(bytes)=>{
 						if security.is_transport_only() {return Err("Unexpected stream DAVE signaling in transport-only Stage session");}
 						if bytes.len()<3 {return Err("Truncated stream DAVE signaling");}
-						seq_ack=i64::from(u16::from_be_bytes([bytes[0],bytes[1]]));metrics.signal(Signal::Binary,1);metrics.signal(match bytes[2]{25=>Signal::ExternalSender,27=>Signal::Proposals,29|30=>Signal::Commit,_=>Signal::Other},1);match bytes[2]{25=>dave.session.set_external_sender(&bytes[3..]).map_err(|_|"Stream DAVE external sender validation failed")?,27=>if let Some(response)=dave.proposals(&bytes[3..])?{send(&mut ws,Message::Binary(response.into())).await?;},29|30=>{announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);match dave.group_changed(bytes[2],&bytes[3..]){Ok(id)=>if id!=0{json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;metrics.signal(Signal::TransitionReadySent,1);},Err(_)=>{if bytes.len()<5{return Err("Truncated stream DAVE transition");}let id=u16::from_be_bytes([bytes[3],bytes[4]]);json_send(&mut ws,json!({"op":31,"d":{"transition_id":id}})).await?;dave.reset()?;send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;metrics.signal(Signal::KeyPackageSent,1);}}},_=>return Err("Unsupported stream DAVE opcode")}
+						seq_ack=i64::from(u16::from_be_bytes([bytes[0],bytes[1]]));metrics.signal(Signal::Binary,1);metrics.signal(match bytes[2]{25=>Signal::ExternalSender,27=>Signal::Proposals,29|30=>Signal::Commit,_=>Signal::Other},1);match bytes[2]{25=>dave.session.set_external_sender(&bytes[3..]).map_err(|_|"Stream DAVE external sender validation failed")?,27=>if let Some(response)=dave.proposals(&bytes[3..])?{send(&mut ws,Message::Binary(response.into())).await?;},29|30=>{match dave.group_changed(bytes[2],&bytes[3..]){Ok(Some(id))=>{announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);if id!=0{json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;metrics.signal(Signal::TransitionReadySent,1);}},Ok(None)=>{},Err(_)=>{announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);if bytes.len()<5{return Err("Truncated stream DAVE transition");}let id=u16::from_be_bytes([bytes[3],bytes[4]]);json_send(&mut ws,json!({"op":31,"d":{"transition_id":id}})).await?;dave.reset()?;send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;metrics.signal(Signal::KeyPackageSent,1);}}},_=>return Err("Unsupported stream DAVE opcode")}
 					},
 					Message::Ping(data)=>send(&mut ws,Message::Pong(data)).await?, Message::Close(_)=>return Err("Discord stream connection closed"), _=>{}
 				}
@@ -2476,8 +2481,8 @@ mod tests {
 		committed.extend(commit);
 		let mut welcomed = vec![0, 5];
 		welcomed.extend(welcome);
-		alice.group_changed(29, &committed).unwrap();
-		bob.group_changed(30, &welcomed).unwrap();
+		alice.group_changed(29, &committed).unwrap().unwrap();
+		bob.group_changed(30, &welcomed).unwrap().unwrap();
 		alice.execute(5).unwrap();
 		bob.execute(5).unwrap();
 		let mut original = Vec::new();
@@ -3325,9 +3330,11 @@ mod tests {
 				charlie.connect(&[1, 2, 4]).unwrap();
 				let (commit, welcome) = delivery.add(&mut bob, &charlie.key_package().unwrap());
 				bob.group_changed(29, &[&[0, 0], commit.as_slice()].concat())
+					.unwrap()
 					.unwrap();
 				charlie
 					.group_changed(30, &[&[0, 0], welcome.as_slice()].concat())
+					.unwrap()
 					.unwrap();
 			}
 			loop {
@@ -3419,9 +3426,9 @@ mod tests {
 			let (commit, welcome) = delivery.add(&mut bob, &package);
 			let mut committed = vec![0, 0];
 			committed.extend(commit);
-			bob.group_changed(29, &committed).unwrap();
+			bob.group_changed(29, &committed).unwrap().unwrap();
 			if guild {
-				charlie.group_changed(29, &committed).unwrap();
+				charlie.group_changed(29, &committed).unwrap().unwrap();
 			}
 			assert!(bob.ready);
 			let mut welcome_frame = vec![0, 2, 30, 0, 0];
@@ -3882,7 +3889,7 @@ mod tests {
 			let (commit, welcome) = delivery.add(&mut bob, &package);
 			let mut committed = vec![0, 0];
 			committed.extend(commit);
-			bob.group_changed(29, &committed).unwrap();
+			bob.group_changed(29, &committed).unwrap().unwrap();
 			assert!(bob.ready);
 			let mut welcome_frame = vec![0, 2, 30, 0, 0];
 			welcome_frame.extend(welcome);
