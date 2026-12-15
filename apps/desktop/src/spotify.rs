@@ -109,6 +109,16 @@ fn followed_track(
 	}
 }
 
+/// The later of an already-scheduled retry deadline and the follow-play spacing
+/// bound: deferring a new track for spacing must never shorten a cooldown-driven
+/// retry into a locally-blocked attempt that burns a retry slot.
+fn spacing_retry(
+	existing: Option<tokio::time::Instant>,
+	earliest: tokio::time::Instant,
+) -> tokio::time::Instant {
+	existing.map_or(earliest, |at| at.max(earliest))
+}
+
 fn controls_active(
 	enabled: &watch::Receiver<bool>,
 	presence: &watch::Receiver<model::OwnPresence>,
@@ -158,21 +168,23 @@ pub async fn run(
 			Gate::Hidden => {
 				// Invisible stops polling, drops the bearer and ends any follow, so
 				// no Stop button outlives the presence that fed it.
-				if let Some(followed) = listen.sync_id().map(str::to_owned) {
+				if listen.sync_id().is_some() {
 					listen.force_idle();
 					current.listening_user = None;
-					let target = started_sync.clone().unwrap_or(followed);
-					if let Err(error) = pause_if_owned(
-						&mut playback,
-						&api,
-						user,
-						&mut device_sync,
-						&target,
-						&status,
-						&mut current,
-						&ctx,
-					)
-					.await
+					// Pause only a track this follow actually started; a pending
+					// or failed first play must not pause the user's own playback.
+					if let Some(target) = started_sync.clone()
+						&& let Err(error) = pause_if_owned(
+							&mut playback,
+							&api,
+							user,
+							&mut device_sync,
+							&target,
+							&status,
+							&mut current,
+							&ctx,
+						)
+						.await
 					{
 						seq += 1;
 						current.notice = Some((seq, Notice::from(error)));
@@ -204,23 +216,23 @@ pub async fn run(
 			Gate::PollOnly => {
 				// Turning the opt-in off abandons a follow it started; polling and
 				// presence publishing continue below, as they did before the opt-in.
-				if let Some(followed) = listen.sync_id().map(str::to_owned) {
+				if listen.sync_id().is_some() {
 					listen.stop();
 					current.listening_user = None;
 					retry = None;
 					retry_attempts = 0;
-					let target = started_sync.clone().unwrap_or(followed);
-					if let Err(error) = pause_if_owned(
-						&mut playback,
-						&api,
-						user,
-						&mut device_sync,
-						&target,
-						&status,
-						&mut current,
-						&ctx,
-					)
-					.await
+					if let Some(target) = started_sync.clone()
+						&& let Err(error) = pause_if_owned(
+							&mut playback,
+							&api,
+							user,
+							&mut device_sync,
+							&target,
+							&status,
+							&mut current,
+							&ctx,
+						)
+						.await
 					{
 						seq += 1;
 						current.notice = Some((seq, Notice::from(error)));
@@ -297,14 +309,13 @@ pub async fn run(
 				}
 				let pair = friend.borrow().clone();
 				let track = followed_track(&pair, listen.user());
-				let followed = listen.sync_id().map(str::to_owned);
 				match listen.on_track(track.as_ref(), now_ms()) {
 					Some(action @ ListenAction::Play { .. }) => {
 						let now = tokio::time::Instant::now();
 						if let Some(played) = last_follow_play
 							&& now.duration_since(played) < FOLLOW_PLAY_MIN_INTERVAL
 						{
-							retry = Some(played + FOLLOW_PLAY_MIN_INTERVAL);
+							retry = Some(spacing_retry(retry, played + FOLLOW_PLAY_MIN_INTERVAL));
 							continue;
 						}
 						follow_play(
@@ -317,16 +328,16 @@ pub async fn run(
 					Some(ListenAction::Pause) => {
 						retry = None;
 						retry_attempts = 0;
-						let pause_failed = if let Some(followed) = followed {
-							let target = started_sync.clone().unwrap_or(followed);
-							pause_if_owned(
-								&mut playback, &api, user, &mut device_sync, &target,
-								&status, &mut current, &ctx,
-							)
-							.await
-							.is_err()
-						} else {
-							false
+						let pause_failed = match started_sync.clone() {
+							Some(target) => {
+								pause_if_owned(
+									&mut playback, &api, user, &mut device_sync, &target,
+									&status, &mut current, &ctx,
+								)
+								.await
+								.is_err()
+							}
+							None => false,
 						};
 						started_sync = None;
 						current.listening_user = None;
@@ -356,6 +367,12 @@ pub async fn run(
 				}
 				if retry.is_some_and(|at| at <= now) {
 					retry = None;
+					// Still cooling down: reschedule at the deadline instead of
+					// spending a retry attempt on a locally-blocked request.
+					if let Some(at) = playback.cooldown_until() {
+						retry = Some(tokio::time::Instant::from_std(at));
+						continue;
+					}
 					if listen.user().is_some() {
 						let pair = friend.borrow().clone();
 						let track = followed_track(&pair, listen.user());
@@ -369,7 +386,6 @@ pub async fn run(
 								).await;
 							}
 							None => {
-								let followed = listen.sync_id().map(str::to_owned);
 								match listen.on_track(track.as_ref(), now_ms()) {
 									Some(action @ ListenAction::Play { .. }) => {
 										follow_play(
@@ -382,17 +398,16 @@ pub async fn run(
 									}
 									Some(ListenAction::Pause) => {
 										retry_attempts = 0;
-										let pause_failed = if let Some(followed) = followed {
-											let target =
-												started_sync.clone().unwrap_or(followed);
-											pause_if_owned(
-												&mut playback, &api, user, &mut device_sync,
-												&target, &status, &mut current, &ctx,
-											)
-											.await
-											.is_err()
-										} else {
-											false
+										let pause_failed = match started_sync.clone() {
+											Some(target) => {
+												pause_if_owned(
+													&mut playback, &api, user, &mut device_sync,
+													&target, &status, &mut current, &ctx,
+												)
+												.await
+												.is_err()
+											}
+											None => false,
 										};
 										started_sync = None;
 										current.listening_user = None;
@@ -511,7 +526,8 @@ async fn handle_command(
 				current.listening_user = Some(friend_user);
 				*retry = None;
 				*retry_attempts = 0;
-				*started_sync = None;
+				// Keep any previously started track as the cleanup target until
+				// this follow's first play actually succeeds.
 				follow_play(
 					playback,
 					api,
@@ -541,11 +557,9 @@ async fn handle_command(
 			}
 		},
 		Command::StopListenAlong => {
-			let followed = listen.sync_id().map(str::to_owned);
 			if listen.stop().is_some() {
-				let pause_failed = if let Some(followed) = followed {
-					let target = started_sync.clone().unwrap_or(followed);
-					pause_if_owned(
+				let pause_failed = match started_sync.clone() {
+					Some(target) => pause_if_owned(
 						playback,
 						api,
 						user,
@@ -556,9 +570,8 @@ async fn handle_command(
 						ctx,
 					)
 					.await
-					.is_err()
-				} else {
-					false
+					.is_err(),
+					None => false,
 				};
 				*started_sync = None;
 				current.listening_user = None;
@@ -648,12 +661,14 @@ async fn follow_play(
 	presence: &watch::Receiver<model::OwnPresence>,
 ) {
 	set_busy(status, current, ctx, true);
-	*last_follow_play = Some(tokio::time::Instant::now());
 	let result =
 		match tokio::time::timeout(CONTROL_TIMEOUT, play(playback, api, user, action)).await {
 			Ok(result) => result,
 			Err(_) => Err(ControlError::Network),
 		};
+	// Spacing is measured from completion, so admission delays inside `play`
+	// cannot let the next follow play land inside the interval.
+	*last_follow_play = Some(tokio::time::Instant::now());
 	current.busy = false;
 	if !controls_active(enabled, presence) {
 		// The opt-in was withdrawn (or the user went Invisible) while the request
@@ -711,7 +726,6 @@ async fn follow_play(
 				None => {
 					listen.force_idle();
 					current.listening_user = None;
-					*started_sync = None;
 					*retry = None;
 					*retry_attempts = 0;
 				}
@@ -876,5 +890,16 @@ mod tests {
 		assert_eq!(followed_track(&pair, Some(model::Id(7))), None);
 		assert_eq!(followed_track(&pair, None), None);
 		assert_eq!(followed_track(&None, Some(model::Id(9))), None);
+	}
+
+	#[test]
+	fn spacing_retry_keeps_the_later_deadline() {
+		let now = tokio::time::Instant::now();
+		let cooldown = now + Duration::from_secs(60);
+		let spacing = now + Duration::from_secs(2);
+		// A cooldown-driven retry must not be shortened by the spacing bound.
+		assert_eq!(spacing_retry(Some(cooldown), spacing), cooldown);
+		assert_eq!(spacing_retry(None, spacing), spacing);
+		assert_eq!(spacing_retry(Some(spacing), cooldown), cooldown);
 	}
 }
