@@ -1019,6 +1019,44 @@ fn starter_row(
 						egui::Layout::left_to_right(egui::Align::Center),
 						|ui| {
 							ui.spacing_mut().item_spacing.x = 8.0;
+							// Reserve room for the beside handle, device icons and
+							// time so a long name cannot push them out of the row.
+							let time = timestamp(message.id);
+							let time_width = ui
+								.painter()
+								.layout_no_wrap(
+									crate::local_time::header(time),
+									egui::FontId::proportional(12.0),
+									colors.muted,
+								)
+								.size()
+								.x;
+							let beside_width = match (mode, author_handle(message)) {
+								(model::UsernameDisplay::Beside, Some(handle))
+									if state.message_author_name(message) != handle =>
+								{
+									ui.painter()
+										.layout_no_wrap(
+											format!("@{handle}"),
+											egui::FontId::proportional(12.5),
+											colors.muted,
+										)
+										.size()
+										.x
+										+ 8.0
+								}
+								_ => 0.0,
+							};
+							let devices_width = if show_devices && !message.author.webhook {
+								let guild = state
+									.channel(message.channel)
+									.and_then(|channel| channel.guild);
+								let (status, _, _, clients) =
+									crate::profiles::presence(state, message.author.id, guild);
+								crate::profiles::platform_badges_width(status, clients, 8.0)
+							} else {
+								0.0
+							};
 							crate::account_badge::name(
 								ui,
 								&message.author,
@@ -1030,7 +1068,7 @@ fn starter_row(
 									colors.chat,
 								),
 								egui::Sense::hover(),
-								0.0,
+								time_width + beside_width + devices_width,
 							);
 							if mode == model::UsernameDisplay::Beside
 								&& let Some(handle) = author_handle(message)
@@ -1052,7 +1090,6 @@ fn starter_row(
 									crate::profiles::presence(state, message.author.id, guild);
 								crate::profiles::platform_badges(ui, status, clients);
 							}
-							let time = timestamp(message.id);
 							ui.label(
 								RichText::new(crate::local_time::header(time))
 									.size(12.0)
@@ -4564,7 +4601,7 @@ impl TimelineView {
 															guild,
 														);
 													crate::profiles::platform_badges_width(
-														status, clients,
+														status, clients, 8.0,
 													)
 												} else {
 													0.0

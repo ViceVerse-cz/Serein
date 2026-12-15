@@ -1446,7 +1446,7 @@ impl MessagingUi {
 												crate::profiles::server_tag_width(ui, server_tag)
 													+ if server_tag.is_some() { 5.0 } else { 0.0 }
 													+ crate::profiles::platform_badges_width(
-														status, clients,
+														status, clients, 5.0,
 													);
 											crate::name_styles::in_row(hovered, || {
 												crate::account_badge::name(

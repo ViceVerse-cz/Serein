@@ -44,14 +44,18 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 	while index < runs.len() {
 		let (start, end, marker) = runs[index];
 		let open = end - start;
-		// A fence pair on one line (```x```) is a code span, as the renderer
-		// treats it, not a block opener: pairing it as a fence would swallow
-		// the text after it (and let a later block's opener "close" it).
+		// A backtick fence pair on one line (```x```) is a code span, as the
+		// renderer treats it, not a block opener: pairing it as a fence would
+		// swallow the text after it (and let a later block's opener "close" it).
+		// A code span closes only at a run of exactly the opener's length, and
+		// only backtick runs spell spans: tildes are valid inside a tilde
+		// fence's info string, so pairing them would expose the fence body.
 		if open >= 3
+			&& marker == b'`'
 			&& let Some(next) = (index + 1..runs.len()).find(|&next| {
 				let (next_start, next_end, next_marker) = runs[next];
 				next_marker == marker
-					&& next_end - next_start >= 3
+					&& next_end - next_start == open
 					&& !text[end..next_start].contains('\n')
 			}) {
 			ranges.push(start..runs[next].1);
@@ -470,9 +474,13 @@ fn fence_closes(line: &str, marker: u8, open: usize) -> bool {
 }
 
 /// Whether `line` holds a second run of `marker` (at least three long) after
-/// its opening run: a one-line pair such as ```inline```, which is a code span
-/// for the renderer and never opens a block here.
+/// its opening run: a one-line backtick pair such as ```inline```, which is a
+/// code span for the renderer and never opens a block here. Tilde pairs do
+/// not count: tildes are valid inside a tilde fence's info string.
 fn line_closes_fence(line: &str, marker: u8) -> bool {
+	if marker != b'`' {
+		return false;
+	}
 	let trimmed = line.trim_start_matches([' ', '\t']);
 	let open_end = trimmed.bytes().take_while(|byte| *byte == marker).count();
 	let mut rest = &trimmed[open_end..];
@@ -634,6 +642,16 @@ mod tests {
 				"```x``` then <t:{}:t>",
 				at(2026, 6, 1, 14, 30, UtcOffset::UTC).unix_timestamp()
 			)
+		);
+		// A same-line tilde pair is not a code span: tildes are valid in a
+		// tilde fence's info string, so the body stays code.
+		let tilde_info = "~~~lang ~~~\ncat 14:30\n~~~";
+		assert_eq!(convert(tilde_info), tilde_info);
+		// A code span closes only at a run of exactly the opener's length: the
+		// four-backtick run here is content, and the span ends at the final run.
+		assert_eq!(
+			convert("```x```` cat 14:30 z```"),
+			"```x```` cat 14:30 z```"
 		);
 		// A fence line with text after the marker does not close the block.
 		assert_eq!(
@@ -831,6 +849,12 @@ mod tests {
 			unindent("~~~\n  a\n  ~~~not-a-closer\n  b\n~~~"),
 			"~~~\na\n~~~not-a-closer\nb\n~~~",
 			"both body lines unindent; the invalid closer stays body text"
+		);
+		// A same-line tilde pair is not a code span: the indented body of a
+		// tilde fence whose info string holds tildes still unindents.
+		assert_eq!(
+			unindent("~~~lang ~~~\n  a\n  b\n~~~"),
+			"~~~lang ~~~\na\nb\n~~~"
 		);
 		// A one-line fence pair is a code span, not a block opener.
 		let inline = "```inline```\n  prose\n  more";

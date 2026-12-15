@@ -1563,11 +1563,17 @@ pub(crate) fn platform_badges(
 	}
 }
 
-/// Width the device icons will occupy (16 px each plus 5 px spacing), for
-/// reserving trailing space beside a name so they cannot be pushed into
-/// whatever follows the row.
-pub(crate) fn platform_badges_width(status: Option<&str>, clients: model::ClientPlatforms) -> f32 {
-	platforms(status, clients).into_iter().flatten().count() as f32 * 21.0
+/// Width the device icons will occupy (16 px each plus the row's item
+/// spacing between them), for reserving trailing space beside a name so they
+/// cannot be pushed into whatever follows the row. `spacing` is the row's
+/// `item_spacing.x`: 5 px in the list rows, 8 px in message headers.
+pub(crate) fn platform_badges_width(
+	status: Option<&str>,
+	clients: model::ClientPlatforms,
+	spacing: f32,
+) -> f32 {
+	let count = platforms(status, clients).into_iter().flatten().count();
+	count as f32 * 16.0 + count.saturating_sub(1) as f32 * spacing
 }
 
 /// `(online, total)` for a loaded member list, from the group counts Discord

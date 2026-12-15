@@ -2670,7 +2670,7 @@ impl MessagingUi {
 													+ if server_tag.is_some() { 5.0 } else { 0.0 }
 													+ if self.show_device_indicator {
 														profiles::platform_badges_width(
-															status, clients,
+															status, clients, 5.0,
 														)
 													} else {
 														0.0
