@@ -1073,6 +1073,12 @@ impl MessagingUi {
 		self.spotify_request.take()
 	}
 
+	/// Drops a Spotify click that was never handed to the host (e.g. made during
+	/// an outage), so it cannot replay as a playback action after a reconnect.
+	pub fn clear_spotify_request(&mut self) {
+		self.spotify_request = None;
+	}
+
 	pub(crate) fn spotify_controls(&self) -> profiles::SpotifyControls {
 		profiles::SpotifyControls {
 			// Effective availability, matching the worker: the saved opt-in and a

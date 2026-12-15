@@ -3810,10 +3810,18 @@ impl Desktop {
 			});
 			return;
 		};
+		let now_ms = std::time::SystemTime::now()
+			.duration_since(std::time::UNIX_EPOCH)
+			.unwrap_or_default()
+			.as_millis()
+			.min(u128::from(u64::MAX)) as u64;
+		// Same live-track selection the card offers: skip ended announcements
+		// so the worker never sees an already-ended track ahead of a live one.
 		let track_of = |activities: &[model::RichActivity]| {
-			activities
-				.iter()
-				.find_map(discord_protocol::spotify::FriendTrack::from_activity)
+			activities.iter().find_map(|activity| {
+				discord_protocol::spotify::FriendTrack::from_activity(activity)
+					.filter(|track| track.position_ms(now_ms).is_some())
+			})
 		};
 		let observation = match guild {
 			Some(guild) => self
@@ -6473,6 +6481,7 @@ impl Desktop {
 			self.messaging.spotify_own_title = None;
 			self.messaging.spotify_own_artist = None;
 			self.messaging.spotify_busy = false;
+			self.messaging.clear_spotify_request();
 			self.pending_save = None;
 			self.pending_account_save = None;
 			self.voice.stop();
