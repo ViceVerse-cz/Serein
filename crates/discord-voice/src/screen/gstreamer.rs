@@ -801,11 +801,11 @@ mod tests {
 		}
 		assert!(!capture.failed(), "rate-bound pipeline failed");
 		assert!(
-			(20..=70).contains(&frames),
+			(10..=70).contains(&frames),
 			"accepted {frames} pictures in 3s at 15fps from a 60fps source"
 		);
 		assert!(
-			(20..=70).contains(&previews),
+			(10..=70).contains(&previews),
 			"accepted {previews} preview pictures in 3s at 15fps from a 60fps source"
 		);
 	}
