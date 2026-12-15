@@ -788,7 +788,7 @@ mod tests {
 			.unwrap();
 		let bin = gst::Bin::new(None);
 		bin.add_many([&source, &capsfilter]).unwrap();
-		assert!(source.link(&capsfilter));
+		source.link(&capsfilter).unwrap();
 		let pad = gst::GhostPad::with_target(&capsfilter.static_pad("src").unwrap()).unwrap();
 		bin.add_pad(&pad).unwrap();
 		let capture = capture_with(bin.upcast(), true, Mode::Software, 15).unwrap();
