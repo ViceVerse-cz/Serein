@@ -45,6 +45,12 @@ impl Playback {
 		self.token = None;
 	}
 
+	/// The service cooldown deadline, if one is running. Retries are scheduled no
+	/// earlier than this, so an attempt is spent on a real request, not a local block.
+	pub fn cooldown_until(&self) -> Option<Instant> {
+		self.retry_at.filter(|at| *at > Instant::now())
+	}
+
 	pub fn new() -> Result<Self, Failure> {
 		Ok(Self {
 			client: Client::builder()
@@ -389,9 +395,16 @@ impl ControlError {
 const MAX_FOLLOW_RETRIES: u32 = 2;
 
 /// Delay before retrying a failed follow play, with linear backoff (5 s, 10 s, or
-/// 15 s, 30 s when rate limited). `attempts` counts retries already scheduled for
+/// 15 s, 30 s when rate limited) and never earlier than `cooldown`, the remaining
+/// service cooldown: a bare-429 default cooldown (60 s) outlasts both backoff
+/// steps, and firing inside it would burn the attempt on a local rejection
+/// without reaching Spotify. `attempts` counts retries already scheduled for
 /// this follow; `None` means the error is not retryable or the cap is exhausted.
-pub fn follow_retry_delay(error: ControlError, attempts: u32) -> Option<Duration> {
+pub fn follow_retry_delay(
+	error: ControlError,
+	attempts: u32,
+	cooldown: Duration,
+) -> Option<Duration> {
 	if !error.retryable() || attempts >= MAX_FOLLOW_RETRIES {
 		return None;
 	}
@@ -400,7 +413,7 @@ pub fn follow_retry_delay(error: ControlError, attempts: u32) -> Option<Duration
 	} else {
 		5
 	};
-	Some(Duration::from_secs(base * u64::from(attempts + 1)))
+	Some(Duration::from_secs(base * u64::from(attempts + 1)).max(cooldown))
 }
 
 /// Whether stopping a follow should pause the device: only while it still plays
@@ -684,30 +697,56 @@ mod tests {
 
 	#[test]
 	fn follow_retry_backs_off_then_gives_up() {
+		let none = Duration::ZERO;
 		assert_eq!(
-			follow_retry_delay(ControlError::Network, 0),
+			follow_retry_delay(ControlError::Network, 0, none),
 			Some(Duration::from_secs(5))
 		);
 		assert_eq!(
-			follow_retry_delay(ControlError::Network, 1),
+			follow_retry_delay(ControlError::Network, 1, none),
 			Some(Duration::from_secs(10))
 		);
-		assert_eq!(follow_retry_delay(ControlError::Network, 2), None);
+		assert_eq!(follow_retry_delay(ControlError::Network, 2, none), None);
 		assert_eq!(
-			follow_retry_delay(ControlError::RateLimited, 0),
+			follow_retry_delay(ControlError::RateLimited, 0, none),
 			Some(Duration::from_secs(15))
 		);
 		assert_eq!(
-			follow_retry_delay(ControlError::RateLimited, 1),
+			follow_retry_delay(ControlError::RateLimited, 1, none),
 			Some(Duration::from_secs(30))
 		);
-		assert_eq!(follow_retry_delay(ControlError::RateLimited, 2), None);
+		assert_eq!(follow_retry_delay(ControlError::RateLimited, 2, none), None);
 		assert_eq!(
-			follow_retry_delay(ControlError::Expired, 0),
+			follow_retry_delay(ControlError::Expired, 0, none),
 			Some(Duration::from_secs(5))
 		);
-		assert_eq!(follow_retry_delay(ControlError::PremiumRequired, 0), None);
-		assert_eq!(follow_retry_delay(ControlError::NoActiveDevice, 0), None);
+		assert_eq!(
+			follow_retry_delay(ControlError::PremiumRequired, 0, none),
+			None
+		);
+		assert_eq!(
+			follow_retry_delay(ControlError::NoActiveDevice, 0, none),
+			None
+		);
+		// A bare-429 default cooldown (60 s) outlasts both backoff steps: the retry
+		// must not fire (and burn the attempt) inside it.
+		assert_eq!(
+			follow_retry_delay(ControlError::RateLimited, 0, Duration::from_secs(60)),
+			Some(Duration::from_secs(60))
+		);
+		assert_eq!(
+			follow_retry_delay(ControlError::RateLimited, 1, Duration::from_secs(60)),
+			Some(Duration::from_secs(60))
+		);
+		assert_eq!(
+			follow_retry_delay(ControlError::Network, 0, Duration::from_secs(60)),
+			Some(Duration::from_secs(60))
+		);
+		// A shorter remaining cooldown never shortens the backoff.
+		assert_eq!(
+			follow_retry_delay(ControlError::Network, 1, Duration::from_secs(3)),
+			Some(Duration::from_secs(10))
+		);
 	}
 
 	#[test]
