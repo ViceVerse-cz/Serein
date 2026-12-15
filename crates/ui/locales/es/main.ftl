@@ -5542,6 +5542,6 @@ resources-textures = Texturas
 resources-disk-cache = Cachés de imágenes en disco
 resources-helpers = Procesos auxiliares
 resources-copy-snapshot = Copiar resumen de recursos
-resources-copy-snapshot-description = Texto plano solo con números: sin información de cuenta, canal ni rutas. Seguro para pegar en un informe de errores.
+resources-copy-snapshot-description = Texto plano: números, sistema operativo y arquitectura, y nombres de archivo de los procesos auxiliares; sin información de cuenta, canal, id. de proceso ni rutas. Seguro para pegar en un informe de errores.
 resources-copy = Copiar
 resources-copied = Copiado

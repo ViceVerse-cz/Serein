@@ -5612,6 +5612,6 @@ resources-textures = Textures
 resources-disk-cache = Image caches on disk
 resources-helpers = Helper processes
 resources-copy-snapshot = Copy resource snapshot
-resources-copy-snapshot-description = Plain text with numbers only — no account, channel or path information. Safe to paste into a bug report.
+resources-copy-snapshot-description = Plain text: numbers, operating system and architecture, and helper process file names — no account, channel, process-id or path information. Safe to paste into a bug report.
 resources-copy = Copy
 resources-copied = Copied

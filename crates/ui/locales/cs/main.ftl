@@ -5564,6 +5564,6 @@ resources-textures = Textury
 resources-disk-cache = Mezipaměti obrázků na disku
 resources-helpers = Pomocné procesy
 resources-copy-snapshot = Zkopírovat přehled prostředků
-resources-copy-snapshot-description = Prostý text pouze s čísly — žádné informace o účtu, kanálu ani cestách. Bezpečné vložit do hlášení o chybě.
+resources-copy-snapshot-description = Prostý text: čísla, operační systém a architektura a názvy souborů pomocných procesů — žádné informace o účtu, kanálu, ID procesu ani cestách. Bezpečné vložit do hlášení o chybě.
 resources-copy = Kopírovat
 resources-copied = Zkopírováno

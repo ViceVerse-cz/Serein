@@ -5518,6 +5518,6 @@ resources-textures = テクスチャ
 resources-disk-cache = ディスク上の画像キャッシュ
 resources-helpers = ヘルパープロセス
 resources-copy-snapshot = リソースサマリーをコピー
-resources-copy-snapshot-description = 数値のみのプレーンテキストです。アカウント、チャンネル、パスの情報は含まれません。バグレポートへの貼り付けに安全です。
+resources-copy-snapshot-description = プレーンテキスト:数値、オペレーティングシステムとアーキテクチャ、ヘルパープロセスのファイル名。アカウント、チャンネル、プロセスID、パスの情報は含まれません。バグレポートへの貼り付けに安全です。
 resources-copy = コピー
 resources-copied = コピーしました

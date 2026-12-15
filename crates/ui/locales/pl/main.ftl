@@ -5560,6 +5560,6 @@ resources-textures = Tekstury
 resources-disk-cache = Pamięci podręczne obrazów na dysku
 resources-helpers = Procesy pomocnicze
 resources-copy-snapshot = Kopiuj podsumowanie zasobów
-resources-copy-snapshot-description = Zwykły tekst tylko z liczbami — bez informacji o koncie, kanale ani ścieżkach. Bezpieczny do wklejenia w zgłoszenie błędu.
+resources-copy-snapshot-description = Zwykły tekst: liczby, system operacyjny i architektura oraz nazwy plików procesów pomocniczych — bez informacji o koncie, kanale, ID procesu ani ścieżkach. Bezpieczny do wklejenia w zgłoszenie błędu.
 resources-copy = Kopiuj
 resources-copied = Skopiowano

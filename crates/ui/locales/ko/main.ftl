@@ -5556,6 +5556,6 @@ resources-textures = 텍스처
 resources-disk-cache = 디스크의 이미지 캐시
 resources-helpers = 도우미 프로세스
 resources-copy-snapshot = 리소스 요약 복사
-resources-copy-snapshot-description = 숫자만 담은 일반 텍스트입니다. 계정, 채널, 경로 정보는 없습니다. 버그 보고서에 붙여넣어도 안전합니다.
+resources-copy-snapshot-description = 일반 텍스트: 숫자, 운영 체제와 아키텍처, 도우미 프로세스 파일 이름. 계정, 채널, 프로세스 id, 경로 정보는 없습니다. 버그 보고서에 붙여넣어도 안전합니다.
 resources-copy = 복사
 resources-copied = 복사됨

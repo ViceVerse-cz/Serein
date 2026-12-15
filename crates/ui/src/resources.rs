@@ -81,16 +81,22 @@ impl MessagingUi {
 	/// The Settings > Updates resource section. Draws the newest sample, a small
 	/// working-set sparkline over the kept history, helper processes and app counters.
 	pub(crate) fn resource_section(&mut self, ui: &mut egui::Ui, state: &State) {
-		self.resources.wanted = true;
-		ui.ctx()
-			.request_repaint_after(diagnostics::resource::SAMPLE_INTERVAL);
+		// Updates sits in a scroll area with this section at the bottom: only cue
+		// sampling (and the periodic repaint that drives it) while the section's
+		// start is inside the visible clip, not merely laid out below the fold.
+		let visible = ui.cursor().min.y < ui.clip_rect().bottom();
+		if visible {
+			self.resources.wanted = true;
+			ui.ctx()
+				.request_repaint_after(diagnostics::resource::SAMPLE_INTERVAL);
+		}
 		if let Some(reading) = self.resources.pending.take() {
 			let counters = self.resource_counters(state, ui.ctx());
 			self.resources
 				.monitor
 				.ingest(reading, counters, Instant::now());
 		}
-		if self.resources.monitor.is_empty() {
+		if visible && self.resources.monitor.is_empty() {
 			// Ask the host for the first reading on the next frame, not a second later.
 			ui.ctx().request_repaint();
 		}
@@ -197,7 +203,9 @@ impl MessagingUi {
 		row(
 			ui,
 			"resources-uptime",
-			diagnostics::resource::format_duration(sample.uptime),
+			sample
+				.uptime
+				.map_or_else(|| "—".to_owned(), diagnostics::resource::format_duration),
 		);
 		let counters = sample.counters;
 		row(

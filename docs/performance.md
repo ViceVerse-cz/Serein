@@ -28,7 +28,8 @@ process name from `/proc`, which the kernel truncates). Under those it shows
 counters Serein already bounds itself: resident timeline rows and their estimated bytes,
 decoded image working sets, UI texture bytes, and the measured on-disk image caches.
 Nothing is sent anywhere; the section is a local reading aid, not telemetry, and the
-"Copy snapshot" button produces numbers only — no account or channel ids, no process
+"Copy snapshot" button produces plain text with numbers, the operating system and
+architecture, and helper process file names — no account or channel ids, no process
 ids, and no paths (helper names are file names with directories stripped).
 
 Sampling runs only on frames where the section is drawn, at most once per second, and
@@ -39,9 +40,10 @@ section has never sampled, it says so instead of showing zeros.
 
 Read it against external tools with care. Task Manager, `ps`, Activity Monitor and
 similar tools report the same process working set, but their CPU percentages are
-normally shares of *all* cores (this section reports one core, so divide a Task Manager
-"% CPU" by the logical-core count before comparing), and they also see GPU-process,
-driver and shared-library memory that a single-process reading attributes differently.
+normally shares of *all* cores while this section reports one core, so multiply a
+Task Manager "% CPU" by the logical-core count before comparing (12.5% there on an
+8-core machine is 100% here). External tools also see GPU-process, driver and
+shared-library memory that a single-process reading attributes differently.
 Private bytes here are the OS's private-usage figure, not a sum of Serein's own
 counters: the timeline, image and texture counters are estimates of retained model and
 GPU data and will always be smaller than the process total, which also contains the
@@ -51,8 +53,9 @@ leak is proven; compare settled values over minutes, and paste a snapshot plus t
 diagnostic log into a report rather than a single number. Windows and Linux are
 measured (Windows: process memory counters and process times; Linux: `/proc`); on
 macOS the section currently reports the process readings as unavailable while the
-in-app counters still show. Helper CPU shares match helpers between samples by file
-name, so two helpers with the same name can swap shares in a busy process table.
+in-app counters still show. Helper CPU shares match helpers between samples in order
+among helpers with the same file name, so a helper that exits and a same-named one
+that starts can still swap shares in a busy process table.
 
 Measurement of this change itself is recorded in its pull request (package sizes and a
 `--demo` process sample before/after); the monitor adds no sampler when its section is

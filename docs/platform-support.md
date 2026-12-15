@@ -146,10 +146,15 @@ The webview lives only during login: WKWebView on macOS, WebView2 on Windows, GT
 
 ## Resource-use readings by platform
 
-The Settings → Updates resource section reads only this process and its own descendants.
+The Settings → Updates resource section collects resources only for this process and
+its own descendants. Discovery is separate from collection: Windows walks one
+process snapshot for parent links, and Linux reads `/proc/<pid>/stat` for numeric
+PIDs to find descendants — reading those discovery rows is not collecting another
+process's resources, and only descendants go on to the measured reads below.
 Windows uses the process memory counters, process times and thread/process snapshots;
 Linux reads `/proc` (`stat`, `statm`, `smaps_rollup`, `status`, plus `/proc/uptime` for
-uptime). Both are bounded (at most 32 helpers per sample) and read-only: no other
+uptime; when `/proc/uptime` cannot be read, uptime reports as unknown rather than
+zero). Both are bounded (at most 32 helpers per sample) and read-only: no other
 process's memory, arguments or files are touched, and helper rows carry executable
 file names only (on Linux, the kernel's truncated process name from `/proc/stat`). On
 macOS and any other platform the process readings report **unavailable on this

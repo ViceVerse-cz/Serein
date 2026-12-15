@@ -5539,6 +5539,6 @@ resources-textures = Textures
 resources-disk-cache = Caches d'images sur disque
 resources-helpers = Processus auxiliaires
 resources-copy-snapshot = Copier l'instantané des ressources
-resources-copy-snapshot-description = Texte brut avec des nombres uniquement — aucune information de compte, de salon ou de chemin. Peut être collé en toute sécurité dans un rapport de bogue.
+resources-copy-snapshot-description = Texte brut : nombres, système d'exploitation et architecture, et noms de fichiers des processus auxiliaires — aucune information de compte, de salon, d'identifiant de processus ou de chemin. Peut être collé en toute sécurité dans un rapport de bogue.
 resources-copy = Copier
 resources-copied = Copié

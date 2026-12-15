@@ -5537,6 +5537,6 @@ resources-textures = Texturen
 resources-disk-cache = Bild-Caches auf der Festplatte
 resources-helpers = Hilfsprozesse
 resources-copy-snapshot = Ressourcenübersicht kopieren
-resources-copy-snapshot-description = Reiner Text nur mit Zahlen — keine Konto-, Kanal- oder Pfadinformationen. Kann sicher in einen Fehlerbericht eingefügt werden.
+resources-copy-snapshot-description = Reiner Text: Zahlen, Betriebssystem und Architektur sowie Dateinamen der Hilfsprozesse — keine Konto-, Kanal-, Prozess-ID- oder Pfadinformationen. Kann sicher in einen Fehlerbericht eingefügt werden.
 resources-copy = Kopieren
 resources-copied = Kopiert

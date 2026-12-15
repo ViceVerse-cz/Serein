@@ -5548,6 +5548,6 @@ resources-textures = 纹理
 resources-disk-cache = 磁盘上的图像缓存
 resources-helpers = 辅助进程
 resources-copy-snapshot = 复制资源摘要
-resources-copy-snapshot-description = 仅包含数字的纯文本,不含帐户、频道或路径信息。可以安全地粘贴到错误报告中。
+resources-copy-snapshot-description = 纯文本:数字、操作系统和架构,以及辅助进程文件名,不含帐户、频道、进程 ID 或路径信息。可以安全地粘贴到错误报告中。
 resources-copy = 复制
 resources-copied = 已复制

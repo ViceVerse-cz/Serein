@@ -5517,6 +5517,6 @@ resources-textures = Dokular
 resources-disk-cache = Diskteki görüntü önbellekleri
 resources-helpers = Yardımcı süreçler
 resources-copy-snapshot = Kaynak özetini kopyala
-resources-copy-snapshot-description = Yalnızca sayılar içeren düz metin — hesap, kanal veya yol bilgileri yok. Bir hata raporuna yapıştırmak güvenlidir.
+resources-copy-snapshot-description = Düz metin: sayılar, işletim sistemi ve mimari ile yardımcı süreçlerin dosya adları — hesap, kanal, süreç kimliği veya yol bilgileri yok. Bir hata raporuna yapıştırmak güvenlidir.
 resources-copy = Kopyala
 resources-copied = Kopyalandı

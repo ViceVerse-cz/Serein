@@ -5592,6 +5592,6 @@ resources-textures = Kết cấu
 resources-disk-cache = Bộ đệm hình ảnh trên đĩa
 resources-helpers = Tiến trình hỗ trợ
 resources-copy-snapshot = Sao chép tóm tắt tài nguyên
-resources-copy-snapshot-description = Văn bản thuần chỉ gồm số liệu — không có thông tin tài khoản, kênh hay đường dẫn. An toàn để dán vào báo cáo lỗi.
+resources-copy-snapshot-description = Văn bản thuần: số liệu, hệ điều hành và kiến trúc, cùng tên tệp của các tiến trình hỗ trợ — không có thông tin tài khoản, kênh, id tiến trình hay đường dẫn. An toàn để dán vào báo cáo lỗi.
 resources-copy = Sao chép
 resources-copied = Đã sao chép

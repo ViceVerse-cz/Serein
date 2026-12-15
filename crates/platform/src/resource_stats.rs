@@ -2,10 +2,13 @@
 //! monitor. Only this process and its own descendants are measured; helper readings carry
 //! the executable file name only, never a full path or a process id. Unavailable instead
 //! of panicking when the OS refuses.
-use diagnostics::resource::{HelperReading, MAX_HELPERS, RawReading};
+use diagnostics::resource::RawReading;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+use diagnostics::resource::{HelperReading, MAX_HELPERS};
 
 /// Upper bound on process-table rows scanned per sample when looking for this
 /// process's descendants; [`MAX_HELPERS`] caps how many are then measured.
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 const MAX_SCAN: usize = 8192;
 
 pub fn sample() -> RawReading {
@@ -237,8 +240,8 @@ mod native {
 		// SAFETY: the pseudo-handle needs no closing and grants this process its own times.
 		let current = unsafe { GetCurrentProcess() };
 		let pid = std::process::id();
-		let (uptime, cpu) = times(current).map_or((Duration::ZERO, Duration::ZERO), |(c, cpu)| {
-			(creation_age(c), cpu)
+		let (uptime, cpu) = times(current).map_or((None, Duration::ZERO), |(c, cpu)| {
+			(Some(creation_age(c)), cpu)
 		});
 		let mem = memory(current);
 		let threads = thread_counts();
@@ -281,23 +284,23 @@ mod native {
 		std::fs::read_to_string(path).ok()
 	}
 
+	#[allow(unsafe_code)]
 	fn ticks_per_second() -> f64 {
-		#[allow(unsafe_code)]
 		unsafe extern "C" {
-			fn sysconf(name: i32) -> i64;
+			safe fn sysconf(name: i32) -> i64;
 		}
-		// SAFETY: _SC_CLK_TCK is a plain query with no pointers.
-		let value = unsafe { sysconf(2) };
+		// Declared safe above: _SC_CLK_TCK is a plain query with no pointers.
+		let value = sysconf(2);
 		if value > 0 { value as f64 } else { 100.0 }
 	}
 
+	#[allow(unsafe_code)]
 	fn page_size() -> u64 {
-		#[allow(unsafe_code)]
 		unsafe extern "C" {
-			fn sysconf(name: i32) -> i64;
+			safe fn sysconf(name: i32) -> i64;
 		}
-		// SAFETY: _SC_PAGESIZE is a plain query with no pointers.
-		let value = unsafe { sysconf(30) };
+		// Declared safe above: _SC_PAGESIZE is a plain query with no pointers.
+		let value = sysconf(30);
 		if value > 0 { value as u64 } else { 4096 }
 	}
 
@@ -414,15 +417,12 @@ mod native {
 		}
 	}
 
-	fn uptime(start_ticks: Duration) -> Duration {
+	fn uptime(start_ticks: Duration) -> Option<Duration> {
 		// starttime is ticks since boot; /proc/uptime is seconds since boot.
-		let Some(text) = read("/proc/uptime") else {
-			return Duration::ZERO;
-		};
-		let Ok(boot_secs) = text.split_whitespace().next().unwrap_or("0").parse::<f64>() else {
-			return Duration::ZERO;
-		};
-		Duration::from_secs_f64(boot_secs).saturating_sub(start_ticks)
+		// Unreadable /proc/uptime means unknown uptime, never a fabricated zero.
+		let text = read("/proc/uptime")?;
+		let boot_secs: f64 = text.split_whitespace().next()?.parse().ok()?;
+		Some(Duration::from_secs_f64(boot_secs).saturating_sub(start_ticks))
 	}
 }
 

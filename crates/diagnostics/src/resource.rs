@@ -43,7 +43,7 @@ pub struct RawReading {
 	/// Cumulative processor time (user + kernel/system) since process start.
 	pub cpu_time: Duration,
 	pub thread_count: Option<u32>,
-	pub uptime: Duration,
+	pub uptime: Option<Duration>,
 	pub helpers: Vec<HelperReading>,
 }
 
@@ -83,7 +83,7 @@ pub struct Sample {
 	/// sample, a zero-length interval, or a counter that went backwards.
 	pub cpu_percent: Option<f64>,
 	pub thread_count: Option<u32>,
-	pub uptime: Duration,
+	pub uptime: Option<Duration>,
 	pub helpers: Vec<HelperSample>,
 	pub counters: AppCounters,
 }
@@ -220,8 +220,15 @@ impl Monitor {
 					.helpers
 					.iter()
 					.zip(previous_helpers.iter_mut())
-					.find(|(prev, _)| helper_label(&prev.label) == label)
-					.and_then(|(_, slot)| slot.take())
+					.find_map(|(prev, slot)| {
+						// Skip slots an earlier same-label helper already took, so
+						// every duplicate-named helper gets its own previous time.
+						if slot.is_some() && helper_label(&prev.label) == label {
+							slot.take()
+						} else {
+							None
+						}
+					})
 			});
 			let percent = match (previous_cpu, helper.cpu_time) {
 				(Some(prev), Some(cpu)) if raw.available && fresh_interval => {
@@ -278,7 +285,9 @@ impl Monitor {
 				sample
 					.thread_count
 					.map_or_else(|| "unknown".to_owned(), |n| n.to_string()),
-				format_duration(sample.uptime)
+				sample
+					.uptime
+					.map_or_else(|| "unknown".to_owned(), format_duration)
 			);
 			if sample.helpers.is_empty() {
 				text.push_str("Helper processes: none\n");
@@ -342,7 +351,7 @@ mod tests {
 			private_bytes: Some(working_set + 1024),
 			cpu_time: Duration::from_secs_f64(cpu_secs),
 			thread_count: Some(4),
-			uptime: Duration::from_secs(61),
+			uptime: Some(Duration::from_secs(61)),
 			helpers: vec![],
 		}
 	}
@@ -422,6 +431,26 @@ mod tests {
 			);
 		}
 		assert_eq!(monitor.len(), MAX_SAMPLES);
+	}
+
+	#[test]
+	fn duplicate_helper_labels_each_get_their_own_cpu_share() {
+		let start = Instant::now();
+		let helper = |cpu_ms: u64| HelperReading {
+			label: "msedgewebview2.exe".into(),
+			working_set_bytes: Some(1024),
+			cpu_time: Some(Duration::from_millis(cpu_ms)),
+			thread_count: Some(1),
+		};
+		let mut monitor = Monitor::new();
+		let mut first = raw(0.0, 1024);
+		first.helpers = vec![helper(0), helper(100)];
+		monitor.ingest(first, counters(), start);
+		let mut second = raw(0.0, 1024);
+		second.helpers = vec![helper(100), helper(300)];
+		let sample = monitor.ingest(second, counters(), start + Duration::from_millis(500));
+		assert_eq!(sample.helpers[0].cpu_percent, Some(20.0));
+		assert_eq!(sample.helpers[1].cpu_percent, Some(40.0));
 	}
 
 	#[test]

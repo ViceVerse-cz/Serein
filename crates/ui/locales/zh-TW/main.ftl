@@ -5548,6 +5548,6 @@ resources-textures = 紋理
 resources-disk-cache = 磁碟上的圖像快取
 resources-helpers = 輔助處理程序
 resources-copy-snapshot = 複製資源摘要
-resources-copy-snapshot-description = 僅包含數字的純文字,不含帳戶、頻道或路徑資訊。可以安全地貼到錯誤回報中。
+resources-copy-snapshot-description = 純文字:數字、作業系統與架構,以及輔助處理程序檔案名稱,不含帳戶、頻道、處理程序 ID 或路徑資訊。可以安全地貼到錯誤回報中。
 resources-copy = 複製
 resources-copied = 已複製
