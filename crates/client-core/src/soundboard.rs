@@ -95,14 +95,17 @@ pub struct Soundboard {
 	pub sounds_error: Option<&'static str>,
 	/// Default-catalog load refusal, kept separate from a server catalog failure.
 	pub defaults_error: Option<&'static str>,
-	/// `(channel, sound, request)` of the one unconfirmed send.
-	pub send_pending: Option<(Id, Id, u64)>,
+	/// `(channel, sound, request, generation)` of the one unconfirmed send. The
+	/// generation scopes it to one login session: envelopes from an earlier
+	/// session are dropped before reaching this state, so a stale entry can
+	/// never be answered and is cleared on next use.
+	pub send_pending: Option<(Id, Id, u64, u64)>,
 	/// Last send refusal shown by the picker; an i18n key.
 	pub send_error: Option<&'static str>,
 	/// Count of send refusals so far; the UI toasts each new refusal even when the
 	/// same reason repeats, without treating the retained error as a new event.
 	pub send_refusals: u64,
-	last_sent: Option<Instant>,
+	last_sent: Option<(Instant, u64)>,
 	sounds_request: u64,
 	defaults_request: u64,
 	sequence: u64,
@@ -204,14 +207,20 @@ impl State {
 		sound: &SoundboardSound,
 		now: Instant,
 	) -> Option<Command> {
-		// An unconfirmed send scoped to a previous call (or no call) is stale:
-		// Discord will never answer it here, so it must not block the next call.
-		if self.soundboard.send_pending.is_some_and(|(pending, _, _)| {
-			self.voice
-				.active
-				.as_ref()
-				.is_none_or(|call| call.channel != pending)
-		}) {
+		// An unconfirmed send from a previous login session or call is stale:
+		// its reply can never arrive under this generation, so it must not
+		// block sends in the new session or channel.
+		if self
+			.soundboard
+			.send_pending
+			.is_some_and(|(pending, _, _, generation)| {
+				generation != self.generation
+					|| self
+						.voice
+						.active
+						.as_ref()
+						.is_none_or(|call| call.channel != pending)
+			}) {
 			self.soundboard.send_pending = None;
 		}
 		if self.soundboard.send_pending.is_some() {
@@ -222,18 +231,16 @@ impl State {
 			self.soundboard.refuse(blocked);
 			return None;
 		}
-		if self
-			.soundboard
-			.last_sent
-			.is_some_and(|last| now.duration_since(last) < SEND_COOLDOWN)
-		{
+		if self.soundboard.last_sent.is_some_and(|(last, generation)| {
+			generation == self.generation && now.duration_since(last) < SEND_COOLDOWN
+		}) {
 			self.soundboard.refuse(ERR_COOLDOWN);
 			return None;
 		}
 		let call = self.voice.active.as_ref()?;
 		let request = self.soundboard.next();
-		self.soundboard.send_pending = Some((call.channel, sound.id, request));
-		self.soundboard.last_sent = Some(now);
+		self.soundboard.send_pending = Some((call.channel, sound.id, request, self.generation));
+		self.soundboard.last_sent = Some((now, self.generation));
 		self.soundboard.send_error = None;
 		Some(Command::Soundboard(Request::Send {
 			channel: call.channel,
@@ -322,7 +329,11 @@ impl State {
 				request,
 				result,
 			} => {
-				if self.soundboard.send_pending != Some((channel, sound, request)) {
+				if self
+					.soundboard
+					.send_pending
+					.is_none_or(|(c, s, r, _)| (c, s, r) != (channel, sound, request))
+				{
 					return;
 				}
 				self.soundboard.send_pending = None;
@@ -650,7 +661,10 @@ mod tests {
 			let mut state = state_with_bits(FULL);
 			let own = sound(5, Some(Id(10)));
 			assert!(state.prepare_soundboard_send(&own, now).is_some());
-			let (channel, sent, request) = state.soundboard.send_pending.unwrap();
+			let (channel, sent, request) = {
+				let pending = state.soundboard.send_pending.unwrap();
+				(pending.0, pending.1, pending.2)
+			};
 			let refusals = state.soundboard.send_refusals;
 			state.apply_soundboard(Event::Sent {
 				channel,
@@ -662,5 +676,28 @@ mod tests {
 			assert_eq!(state.soundboard.send_refusals, refusals + 1);
 			assert!(state.soundboard.send_pending.is_none());
 		}
+	}
+
+	#[test]
+	fn pending_send_from_an_ended_login_session_never_blocks_the_next() {
+		let now = Instant::now();
+		let mut state = state_with_bits(FULL);
+		let own = sound(5, Some(Id(10)));
+		assert!(state.prepare_soundboard_send(&own, now).is_some());
+		let stale = state.soundboard.send_pending.unwrap();
+		// Login session ends and a new one begins under a fresh generation; the
+		// old session's reply can never be applied here.
+		state.generation += 1;
+		// Neither the stale single-flight guard nor its cooldown survive.
+		assert!(state.prepare_soundboard_send(&own, now).is_some());
+		assert_ne!(state.soundboard.send_pending, Some(stale));
+		// The old session's late reply does not clear the new pending send.
+		state.apply_soundboard(Event::Sent {
+			channel: stale.0,
+			sound: stale.1,
+			request: stale.2,
+			result: Ok(()),
+		});
+		assert!(state.soundboard.send_pending.is_some());
 	}
 }

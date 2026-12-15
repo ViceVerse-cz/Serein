@@ -1221,6 +1221,7 @@ impl Voice {
 		if state.demo || self.live.is_none() {
 			self.soundboard_hear.clear();
 			self.soundboard_jobs.clear();
+			self.soundboard_out = None;
 			return;
 		}
 		if self.soundboard_recv.is_none() {
@@ -1287,11 +1288,13 @@ impl Voice {
 			.is_some_and(|call| call.deafened || call.server_deafened)
 		{
 			self.soundboard_hear.clear();
+			self.soundboard_out = None;
 			return;
 		}
 		if !ui.voice_soundboard.enabled || ui.voice_soundboard.volume_percent == 0 {
 			self.soundboard_hear.clear();
 			self.soundboard_jobs.clear();
+			self.soundboard_out = None;
 			if let Some(live) = &self.live {
 				live.soundboard.clear();
 			}
@@ -1313,6 +1316,14 @@ impl Voice {
 			} else {
 				index += 1;
 			}
+		}
+		// A prepared fetch lives only while its hear does: expiry, channel moves
+		// and failures above must not let it fire for a sound nobody awaits.
+		if let Some(Command::Soundboard(client_core::soundboard::Request::Bytes { sound, .. })) =
+			&self.soundboard_out
+			&& !self.soundboard_hear.iter().any(|hear| hear.sound == *sound)
+		{
+			self.soundboard_out = None;
 		}
 		if self.soundboard_out.is_some() {
 			return;
@@ -1343,6 +1354,12 @@ impl Voice {
 	/// so a broken fetch/decode cannot wedge or spam the remaining hears.
 	fn drop_sound(&mut self, sound: Id) {
 		self.soundboard_hear.retain(|hear| hear.sound != sound);
+		if matches!(
+			&self.soundboard_out,
+			Some(Command::Soundboard(client_core::soundboard::Request::Bytes { sound: dropped, .. })) if *dropped == sound
+		) {
+			self.soundboard_out = None;
+		}
 		self.soundboard_failed.push_back((sound, Instant::now()));
 		while self.soundboard_failed.len() > MAX_FAILED_SOUNDS {
 			self.soundboard_failed.pop_front();
@@ -2821,6 +2838,48 @@ mod tests {
 		voice.cache_sound(Id(999), Arc::from(vec![0.0f32; 1_500_000]));
 		assert!(voice.soundboard_cache_bytes <= MAX_SOUND_CACHE_BYTES);
 		assert!(voice.cached_sound(Id(999)).is_some());
+	}
+
+	#[test]
+	fn disabled_hearing_discards_the_prepared_fetch() {
+		let runtime = Runtime::new().unwrap();
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		state.gateway_connected = true;
+		state.start_call(Id(25), false).unwrap();
+		let request = state.voice.active.as_ref().unwrap().request;
+		let mut manager = Voice::default();
+		manager.begin(&state, false).unwrap();
+		let pending = manager.pending.take().unwrap();
+		let channel = pending.channel;
+		manager.live = Some(established_live(&runtime, pending, request));
+		manager.soundboard_hear.push_back(PendingHear {
+			sound: Id(5),
+			gain: 1.0,
+			channel,
+			generation: state.generation,
+			requested: true,
+			at: Instant::now(),
+		});
+		manager.soundboard_out = Some(Command::Soundboard(
+			client_core::soundboard::Request::Bytes {
+				sound: Id(5),
+				request: 1,
+			},
+		));
+		let mut ui = ui::MessagingUi::default();
+		ui.voice_soundboard.enabled = false;
+		manager.poll_soundboard(&state, &ui, &egui::Context::default());
+		assert!(manager.soundboard_hear.is_empty());
+		assert!(
+			manager.soundboard_out.is_none(),
+			"disabling hearing must discard the prepared fetch, not send it"
+		);
+		let returned = manager.poll(&runtime, &mut state, &mut ui, &egui::Context::default());
+		assert!(
+			!matches!(returned, Some(Command::Soundboard(_))),
+			"no fetch command may be returned for a discarded hear"
+		);
 	}
 
 	#[test]
