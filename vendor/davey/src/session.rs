@@ -872,9 +872,10 @@ impl DaveSession {
     let protocol_only = !self.pending_mls_transitions.contains(&transition_id);
     if !protocol_only && protocol_version != 0 {
       // Peers keep sending with the old key until their own execute; only now
-      // does the old decryptor start its ten-second overlap window.
+      // does the superseded decryptor start its ten-second overlap window.
+      // The executed epoch's manager (installed at prepare) stays unexpired.
       for decryptor in self.decryptors.values_mut() {
-        decryptor.expire_key_ratchets();
+        decryptor.expire_superseded_key_ratchets();
       }
     }
     self.apply_transition_kind(protocol_version, protocol_only)?;

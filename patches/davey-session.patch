@@ -111,7 +111,7 @@
        self
          .pending_transitions
          .insert(transition_id, protocol_version);
-@@ -820,16 +869,38 @@
+@@ -820,16 +869,39 @@
      };
  
      debug!("Executing transition {transition_id} to protocol version {protocol_version}");
@@ -119,9 +119,10 @@
 +    let protocol_only = !self.pending_mls_transitions.contains(&transition_id);
 +    if !protocol_only && protocol_version != 0 {
 +      // Peers keep sending with the old key until their own execute; only now
-+      // does the old decryptor start its ten-second overlap window.
++      // does the superseded decryptor start its ten-second overlap window.
++      // The executed epoch's manager (installed at prepare) stays unexpired.
 +      for decryptor in self.decryptors.values_mut() {
-+        decryptor.expire_key_ratchets();
++        decryptor.expire_superseded_key_ratchets();
 +      }
 +    }
 +    self.apply_transition_kind(protocol_version, protocol_only)?;
@@ -151,7 +152,7 @@
      } else if self.has_established_group() {
        let ratchet = self.get_key_ratchet(self.user_id())?;
        self.encryptor.set_key_ratchet(ratchet);
-@@ -912,6 +983,13 @@
+@@ -912,6 +984,13 @@
  
    /// Should only be called when the session has a group
    fn update_ratchets(&mut self) -> Result<(), UpdateRatchetsError> {
@@ -165,7 +166,7 @@
      let group = self
        .group
        .as_ref()
-@@ -945,7 +1023,7 @@
+@@ -945,7 +1024,7 @@
          }
          decryptor
        });
@@ -174,7 +175,7 @@
      }
  
      // Remove old decryptors
-@@ -965,16 +1043,24 @@
+@@ -965,16 +1044,24 @@
        .decryptors
        .retain(|&uid, _| current_members.contains(&uid));
  
@@ -205,7 +206,7 @@
      Ok(())
    }
  
-@@ -1070,6 +1156,9 @@
+@@ -1070,6 +1157,9 @@
      media_type: MediaType,
      packet: &[u8],
    ) -> Result<Vec<u8>, DecryptError> {
