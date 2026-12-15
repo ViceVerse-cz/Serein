@@ -778,7 +778,7 @@ mod tests {
 				.unwrap(),
 		);
 		appsrc.set_property("stream-type", app::AppStreamType::Stream);
-		let capture = capture_with(appsrc.upcast(), true, Mode::Software, 15).unwrap();
+		let capture = capture_with(appsrc.clone().upcast(), true, Mode::Software, 15).unwrap();
 		let step = gst::ClockTime::from_nseconds(1_000_000_000 / 60);
 		for index in 0..60u64 {
 			let mut buffer = gst::Buffer::from_slice(vec![0u8; 1280 * 720 * 4]);
