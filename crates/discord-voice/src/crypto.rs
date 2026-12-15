@@ -607,7 +607,6 @@ impl Dave {
 		let was_waiting = self.waiting;
 		self.ready = false;
 		self.waiting = false;
-		self.transition_budget()?;
 		let transition = u16::from_be_bytes([payload[0], payload[1]]);
 		if opcode == 29 {
 			match self.session.process_commit(&payload[2..]) {
@@ -626,6 +625,9 @@ impl Dave {
 				.process_welcome(&payload[2..], Some(&self.participants))
 				.map_err(|_| "DAVE welcome validation failed")?;
 		}
+		// Only state-changing transitions consume budget; an ignored commit
+		// (Ok(false) above) must not exhaust it or block later recovery.
+		self.transition_budget()?;
 		self.validate_group()?;
 		self.prune();
 		// Stage the new epoch's decryptors now; the encryptor switches at execute.
@@ -1081,6 +1083,10 @@ mod tests {
 			.unwrap();
 		assert!(dave.group_changed(30, &[0, 0, 0]).is_err());
 		assert!(!dave.ready);
+		// Ignored commits (no group yet) must not consume transition budget.
+		let epochs_before = dave.epochs;
+		assert_eq!(dave.group_changed(29, &[0, 0, 0]).unwrap(), None);
+		assert_eq!(dave.epochs, epochs_before);
 	}
 	#[test]
 	fn sole_member_departure_waiting_and_group_membership() {
