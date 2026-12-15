@@ -2667,7 +2667,14 @@ impl MessagingUi {
 												.filter(|_| !self.cosmetics.hide_clan_tags);
 											let trailing =
 												profiles::server_tag_width(ui, server_tag)
-													+ if server_tag.is_some() { 5.0 } else { 0.0 };
+													+ if server_tag.is_some() { 5.0 } else { 0.0 }
+													+ if self.show_device_indicator {
+														profiles::platform_badges_width(
+															status, clients,
+														)
+													} else {
+														0.0
+													};
 											crate::name_styles::in_row(
 												response.contains_pointer() || response.has_focus(),
 												|| {
@@ -3925,14 +3932,20 @@ impl MessagingUi {
 	/// rule can match inside a link or mention's text), then, for new messages,
 	/// bare times (which also skip links and markup tokens) and code-block unindent.
 	/// Link cleaning, when on, runs last in [`Self::submit_composer`].
-	fn outgoing_transform(&self, text: &str, edit: bool) -> String {
+	fn outgoing_transform(&self, text: &str, edit: bool) -> (String, bool) {
 		let mut out = if self.convert_emoticons {
 			emoticons::convert(text)
 		} else {
 			text.to_owned()
 		};
+		// Second value: replacements were skipped because they would have
+		// exceeded the output budget; the pre-replacement text is kept.
+		let mut replacements_skipped = false;
 		if !self.text_replace_rules.is_empty() && (!edit || self.text_replace_on_edits) {
-			out = outgoing::replace_rules(&out, &self.text_replace_rules);
+			match outgoing::replace_rules(&out, &self.text_replace_rules) {
+				Some(replaced) => out = replaced,
+				None => replacements_skipped = true,
+			}
 		}
 		if !edit {
 			if self.send_time_timestamps {
@@ -3942,7 +3955,7 @@ impl MessagingUi {
 				out = outgoing::unindent(&out);
 			}
 		}
-		out
+		(out, replacements_skipped)
 	}
 
 	fn submit_composer(
@@ -3975,9 +3988,11 @@ impl MessagingUi {
 			|| self.send_time_timestamps
 			|| self.unindent_code_blocks
 			|| !self.text_replace_rules.is_empty();
+		let mut replacements_skipped = false;
 		let original_draft = if transformed || clean_links {
 			state.drafts.get_mut(&channel).map(|draft| {
-				let mut converted = self.outgoing_transform(draft, false);
+				let (mut converted, skipped) = self.outgoing_transform(draft, false);
+				replacements_skipped = skipped;
 				if clean_links && let Some(cleaned) = clean_links::clean(&converted) {
 					converted = cleaned;
 				}
@@ -3986,6 +4001,12 @@ impl MessagingUi {
 		} else {
 			None
 		};
+		if replacements_skipped {
+			self.toasts.push(
+				design::Level::Warning,
+				crate::i18n::translate("composer-replacements-too-large"),
+			);
+		}
 		if let Some(command) = state.prepare_send_with_attachments(
 			&self
 				.selected_files()
@@ -5307,6 +5328,8 @@ impl MessagingUi {
                             && self.slash_commands.can_submit(state, channel);
                         if (send || slash_run) && !cancel_edit {
                             if let Some((edit_channel, message, content)) = &editing {
+                                let (edited, replacements_skipped) =
+                                    self.outgoing_transform(content, true);
                                 // Like the official client, saving an emptied edit asks to delete the
                                 // message. Attachments would outlive the text, so those keep the edit.
                                 if content.trim().is_empty()
@@ -5317,7 +5340,7 @@ impl MessagingUi {
                                     self.deleting = Some((*edit_channel, *message));
                                 } else if state.freshness == Freshness::Fresh
                                     && let Some(command) = state.prepare_edit(*edit_channel, *message,
-                                        self.outgoing_transform(content, true))
+                                        edited)
                                 {
                                     if let Command::Edit { content: submitted, .. } = &command {
                                         self.edit_sent = Some(SubmittedEdit {
@@ -5328,6 +5351,9 @@ impl MessagingUi {
                                         });
                                     }
                                     commands.push(command);
+                                    if replacements_skipped {
+                                        self.toasts.push(design::Level::Warning, crate::i18n::translate("composer-replacements-too-large"));
+                                    }
                                 } else {
                                     state.status = "Edit kept. Wait for your current message and connection, and enter nonempty text.";
                                 }

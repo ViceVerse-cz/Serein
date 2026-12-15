@@ -958,20 +958,31 @@ fn thread_card(
 		visible,
 	)
 }
+/// The author's known account username, when the service sent one this session.
+/// Cached authors may have none; their display name is not a username and is
+/// never presented as one. Webhooks have no account username at all.
+fn author_handle(message: &Message) -> Option<&str> {
+	if message.author.webhook {
+		return None;
+	}
+	message
+		.author
+		.username
+		.as_deref()
+		.filter(|handle| !handle.is_empty())
+}
+
 /// The author name a row shows: with username replacement on, `@username` stands
-/// in for the display name (never for webhooks, whose name is the proxied sender).
-/// Beside mode is drawn by the main row itself.
+/// in for the display name when a username is known (never for webhooks, whose
+/// name is the proxied sender). Beside mode is drawn by the rows themselves.
 fn shown_author_name<'a>(
 	state: &'a State,
 	message: &'a Message,
 	mode: model::UsernameDisplay,
 ) -> std::borrow::Cow<'a, str> {
-	if mode == model::UsernameDisplay::Replace && !message.author.webhook {
-		let handle = message
-			.author
-			.username
-			.as_deref()
-			.unwrap_or(&message.author.name);
+	if mode == model::UsernameDisplay::Replace
+		&& let Some(handle) = author_handle(message)
+	{
 		std::borrow::Cow::Owned(format!("@{handle}"))
 	} else {
 		std::borrow::Cow::Borrowed(state.message_author_name(message))
@@ -1021,13 +1032,10 @@ fn starter_row(
 								egui::Sense::hover(),
 								0.0,
 							);
-							if mode == model::UsernameDisplay::Beside && !message.author.webhook {
+							if mode == model::UsernameDisplay::Beside
+								&& let Some(handle) = author_handle(message)
+							{
 								let display = state.message_author_name(message);
-								let handle = message
-									.author
-									.username
-									.as_deref()
-									.unwrap_or(&message.author.name);
 								if display != handle {
 									ui.label(
 										RichText::new(format!("@{handle}"))
@@ -4518,10 +4526,55 @@ impl TimelineView {
 													crate::profiles::server_tag_width(ui, Some(tag))
 														+ 8.0
 												};
+												// Reserve room for the trailing username handle and
+												// device icons so a long name cannot push them
+												// into the time at the row's end.
+												let beside_width = match (
+													self.username_display,
+													author_handle(message),
+												) {
+													(
+														model::UsernameDisplay::Beside,
+														Some(handle),
+													) if state.message_author_name(message)
+														!= handle =>
+													{
+														ui.painter()
+															.layout_no_wrap(
+																format!("@{handle}"),
+																egui::FontId::proportional(12.5),
+																colors.muted,
+															)
+															.size()
+															.x
+															+ 8.0
+													}
+													_ => 0.0,
+												};
+												let devices_width = if self.show_device_indicator
+													&& !message.author.webhook
+												{
+													let guild = state
+														.channel(message.channel)
+														.and_then(|channel| channel.guild);
+													let (status, _, _, clients) =
+														crate::profiles::presence(
+															state,
+															message.author.id,
+															guild,
+														);
+													crate::profiles::platform_badges_width(
+														status, clients,
+													)
+												} else {
+													0.0
+												};
 												let server_tag = server_tag.filter(|tag| {
 													ui.available_width()
 														- tag_width(tag)
 														- time_width
+														- beside_width
+														- devices_width
 														- 8.0
 														>= 48.0
 												});
@@ -4545,7 +4598,9 @@ impl TimelineView {
 																colors.chat,
 															),
 															egui::Sense::click(),
-															48.0 + tag_trailing,
+															48.0 + tag_trailing
+																+ beside_width
+																+ devices_width,
 														)
 													},
 												)
@@ -4582,15 +4637,10 @@ impl TimelineView {
 												}
 												if self.username_display
 													== model::UsernameDisplay::Beside
-													&& !message.author.webhook
+													&& let Some(handle) = author_handle(message)
 												{
 													let display =
 														state.message_author_name(message);
-													let handle = message
-														.author
-														.username
-														.as_deref()
-														.unwrap_or(&message.author.name);
 													if display != handle {
 														ui.label(
 															RichText::new(format!("@{handle}"))

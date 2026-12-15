@@ -1563,6 +1563,13 @@ pub(crate) fn platform_badges(
 	}
 }
 
+/// Width the device icons will occupy (16 px each plus 5 px spacing), for
+/// reserving trailing space beside a name so they cannot be pushed into
+/// whatever follows the row.
+pub(crate) fn platform_badges_width(status: Option<&str>, clients: model::ClientPlatforms) -> f32 {
+	platforms(status, clients).into_iter().flatten().count() as f32 * 21.0
+}
+
 /// `(online, total)` for a loaded member list, from the group counts Discord
 /// already sent. The list's own total counts group-header rows (and only
 /// equals a member count when no groups arrived), so it is never used here.
@@ -1576,11 +1583,14 @@ pub(crate) fn member_counts(list: &model::MemberList) -> (Option<u64>, Option<u6
 		.groups
 		.iter()
 		.fold(0u64, |sum, (_, count)| sum.saturating_add(*count));
-	let online = list
-		.groups
-		.iter()
-		.find(|(id, _)| id == "online")
-		.map(|(_, count)| *count);
+	// Online members sit in the `online` group and in hoisted-role groups;
+	// only the `offline` group is not online.
+	let mut online: Option<u64> = None;
+	for (id, count) in &list.groups {
+		if id != "offline" {
+			online = Some(online.unwrap_or(0).saturating_add(*count));
+		}
+	}
 	(online, (total > 0).then_some(total))
 }
 
@@ -6099,7 +6109,8 @@ mod tests {
 			],
 			ranges: Vec::new(),
 		};
-		assert_eq!(member_counts(&list), (Some(5), Some(15)));
+		// 3 in the hoisted role group plus 5 in `online` are online; 7 offline are not.
+		assert_eq!(member_counts(&list), (Some(8), Some(15)));
 		list.groups.clear();
 		assert_eq!(member_counts(&list), (None, None));
 	}

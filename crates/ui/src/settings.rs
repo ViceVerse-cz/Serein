@@ -1527,10 +1527,11 @@ impl MessagingUi {
 			// One reorder/delete per frame, applied after the rows are drawn: removing
 			// a rule mid-loop would shrink the indices the loop already fixed.
 			let mut pending: Option<(usize, usize)> = None;
+			let before = self.text_replace_rules.clone();
 			let rules = &mut self.text_replace_rules;
 			for index in 0..rules.len() {
 				let mut action: Option<usize> = None;
-				ui.horizontal(|ui| {
+				ui.horizontal_wrapped(|ui| {
 					ui.add(
 						egui::TextEdit::singleline(&mut rules[index].find)
 							.desired_width(110.0)
@@ -1594,6 +1595,21 @@ impl MessagingUi {
 				} else {
 					rules.swap(index, op);
 				}
+			}
+			// The editor enforces the same total-size budget persistence does, so
+			// the list on screen is exactly the list that gets saved: an edit that
+			// would pass the budget is refused (with a reason) instead of being
+			// silently dropped on the next restart.
+			if rules.len() > model::MAX_TEXT_REPLACE_RULES
+				|| rules.iter().map(|rule| rule.bytes()).sum::<usize>()
+					> model::MAX_TEXT_REPLACE_TOTAL_BYTES
+			{
+				*rules = before;
+				ui.label(
+					RichText::new(crate::i18n::translate("settings-text-replace-budget"))
+						.size(13.0)
+						.color(design::palette(ui).danger),
+				);
 			}
 			ui.add_space(8.0);
 			ui.add_enabled_ui(rules.len() < model::MAX_TEXT_REPLACE_RULES, |ui| {

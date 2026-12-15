@@ -2,29 +2,39 @@
 //! opt-in: bare clock times become Discord timestamp references for their next
 //! occurrence, literal find/replace rules apply outside code, and fenced code
 //! blocks lose the indentation common to all their non-empty lines. Code spans
-//! and blocks, links, mentions and existing timestamp references are left
-//! exactly as written, and every transform is bounded.
+//! and blocks are always left alone; time conversion also skips links,
+//! mentions and existing timestamp references (replacements skip only code, so
+//! a rule can match inside a link's text). Every transform is bounded.
 use model::TextReplaceRule;
 use std::ops::Range;
 
 /// Most bare clock times converted in one message; the rest stay as written.
 pub(crate) const MAX_TIMESTAMPS: usize = 16;
+/// Most bytes replacement rules may produce while rewriting one message.
+/// Rules that would exceed it are not applied at all (the draft is kept), so a
+/// self-expanding rule chain cannot grow the text without bound.
+pub(crate) const MAX_REPLACED_BYTES: usize = 16 * 1024;
 
-/// Byte ranges of code in `text`: inline spans and fenced blocks. A backtick run
-/// opens code; the next run of the same length closes an inline span, and the
-/// next run of at least three closes a fence. An unmatched opening run makes the
-/// rest of the text code, so transforms err towards leaving text alone.
+/// Byte ranges of code in `text`: inline spans and fenced blocks. A run opens
+/// code; the next run of the same marker and length closes an inline span, and
+/// the next run of the same marker at least as long closes a fence. Tilde runs
+/// shorter than three are plain text (strikethrough), not code. An unmatched
+/// opening run makes the rest of the text code, so transforms err towards
+/// leaving text alone.
 fn code_ranges(text: &str) -> Vec<Range<usize>> {
 	let bytes = text.as_bytes();
-	let mut runs: Vec<(usize, usize)> = Vec::new();
+	let mut runs: Vec<(usize, usize, u8)> = Vec::new();
 	let mut at = 0;
 	while at < bytes.len() {
-		if bytes[at] == b'`' {
+		let marker = bytes[at];
+		if marker == b'`' || marker == b'~' {
 			let start = at;
-			while at < bytes.len() && bytes[at] == b'`' {
+			while at < bytes.len() && bytes[at] == marker {
 				at += 1;
 			}
-			runs.push((start, at));
+			if marker == b'`' || at - start >= 3 {
+				runs.push((start, at, marker));
+			}
 		} else {
 			at += 1;
 		}
@@ -32,11 +42,16 @@ fn code_ranges(text: &str) -> Vec<Range<usize>> {
 	let mut ranges = Vec::new();
 	let mut index = 0;
 	while index < runs.len() {
-		let (start, end) = runs[index];
+		let (start, end, marker) = runs[index];
 		let open = end - start;
 		let closing = (index + 1..runs.len()).find(|&next| {
-			let len = runs[next].1 - runs[next].0;
-			if open >= 3 { len >= 3 } else { len == open }
+			let (next_start, next_end, next_marker) = runs[next];
+			next_marker == marker
+				&& if open >= 3 {
+					next_end - next_start >= open
+				} else {
+					next_end - next_start == open
+				}
 		});
 		match closing {
 			Some(next) => {
@@ -59,56 +74,82 @@ fn is_word_char(ch: char) -> bool {
 // ---------------------------------------------------------------------------
 // Literal text replacement
 
-/// `text` with every valid rule applied in order, outside code. Each rule scans
-/// the output of the previous one left to right; replacements are not rescanned
-/// by the rule that produced them, and matches never overlap.
-pub(crate) fn replace_rules(text: &str, rules: &[TextReplaceRule]) -> String {
+/// `text` with every valid rule applied in order, outside code, or `None` when
+/// the result would exceed [`MAX_REPLACED_BYTES`] (callers then keep the
+/// original text). Each rule scans the output of the previous one left to
+/// right; replacements are not rescanned by the rule that produced them, and
+/// matches never overlap.
+pub(crate) fn replace_rules(text: &str, rules: &[TextReplaceRule]) -> Option<String> {
+	if text.len() > MAX_REPLACED_BYTES {
+		return None;
+	}
 	let mut current = text.to_owned();
 	for rule in rules {
 		if rule.valid() {
-			current = apply_rule(&current, rule);
+			current = apply_rule(&current, rule)?;
 		}
 	}
-	current
+	Some(current)
 }
 
-fn apply_rule(text: &str, rule: &TextReplaceRule) -> String {
-	let mut out = String::with_capacity(text.len());
+fn apply_rule(text: &str, rule: &TextReplaceRule) -> Option<String> {
+	let mut out = String::with_capacity(text.len().min(MAX_REPLACED_BYTES));
 	let mut at = 0;
 	for range in code_ranges(text) {
-		out.push_str(&replace_plain(&text[at..range.start], rule));
+		out = replace_plain(&text[at..range.start], rule, out)?;
 		out.push_str(&text[range.clone()]);
+		if out.len() > MAX_REPLACED_BYTES {
+			return None;
+		}
 		at = range.end;
 	}
-	out.push_str(&replace_plain(&text[at..], rule));
-	out
+	replace_plain(&text[at..], rule, out)
 }
 
-fn replace_plain(text: &str, rule: &TextReplaceRule) -> String {
-	let mut out = String::with_capacity(text.len());
-	let mut rest = text;
-	while let Some(at) = rest.find(&rule.find) {
+/// One plain (non-code) segment rewritten by `rule`, appended to `out`.
+/// Whole-word boundaries are always read from this original segment, so a
+/// rejected candidate cannot shift the context of the next one. Returns
+/// `None` as soon as the output would pass [`MAX_REPLACED_BYTES`].
+fn replace_plain(text: &str, rule: &TextReplaceRule, mut out: String) -> Option<String> {
+	let fits = |out: &String, extra: usize| out.len() + extra <= MAX_REPLACED_BYTES;
+	let mut cursor = 0;
+	while let Some(relative) = text[cursor..].find(&rule.find) {
+		let at = cursor + relative;
 		let before_ok = !rule.whole_word
-			|| rest[..at]
+			|| text[..at]
 				.chars()
 				.next_back()
 				.is_none_or(|ch| !is_word_char(ch));
-		let after = &rest[at + rule.find.len()..];
-		let after_ok = !rule.whole_word || after.chars().next().is_none_or(|ch| !is_word_char(ch));
-		out.push_str(&rest[..at]);
+		let after_at = at + rule.find.len();
+		let after_ok = !rule.whole_word
+			|| text[after_at..]
+				.chars()
+				.next()
+				.is_none_or(|ch| !is_word_char(ch));
 		if before_ok && after_ok {
+			if !fits(&out, (at - cursor) + rule.replace.len()) {
+				return None;
+			}
+			out.push_str(&text[cursor..at]);
 			out.push_str(&rule.replace);
-			rest = after;
+			cursor = after_at;
 		} else {
-			// Not a match: keep the first character and look again after it, so a
-			// rejected candidate cannot hide a later overlapping one.
-			let ch = rest[at..].chars().next().unwrap();
-			out.push_str(&rest[at..at + ch.len_utf8()]);
-			rest = &rest[at + ch.len_utf8()..];
+			// Not a match: copy through the candidate's first character and
+			// look again after it, so a rejected candidate cannot hide a
+			// later overlapping one.
+			let ch_len = text[at..].chars().next().unwrap().len_utf8();
+			if !fits(&out, (at - cursor) + ch_len) {
+				return None;
+			}
+			out.push_str(&text[cursor..at + ch_len]);
+			cursor = at + ch_len;
 		}
 	}
-	out.push_str(rest);
-	out
+	if !fits(&out, text.len() - cursor) {
+		return None;
+	}
+	out.push_str(&text[cursor..]);
+	Some(out)
 }
 
 // ---------------------------------------------------------------------------
@@ -257,7 +298,10 @@ fn parse_time(text: &str, at: usize, range: &Range<usize>) -> Option<(usize, u32
 }
 
 /// The Unix time of the next `hour:minute` wall-clock occurrence at or after
-/// `now`, resolving the offset at the candidate instant itself.
+/// `now`, resolving the offset at the candidate instant itself. Around a
+/// daylight-saving change the candidate is tried under today's offset and the
+/// offsets in effect just before and after the guessed instant, so the second
+/// occurrence of a repeated fall-back hour is found instead of skipping a day.
 fn next_occurrence(
 	now: time::OffsetDateTime,
 	hour: u32,
@@ -266,20 +310,31 @@ fn next_occurrence(
 ) -> i64 {
 	let time = time::Time::from_hms(hour as u8, minute as u8, 0)
 		.expect("parse_time bounds the hour and minute");
+	let mut fallback = now.unix_timestamp();
 	for add in [0, 1] {
 		let date = now.date() + time::Duration::days(add);
 		let wall = time::PrimitiveDateTime::new(date, time);
-		// The offset in effect at the candidate can differ from today's across a
-		// daylight-saving change: guess it from today, then resolve it once at the
-		// guessed instant. (Inside the skipped or repeated hour itself either
-		// answer is a defensible reading of the typed wall time.)
-		let guess = wall.assume_offset(now.offset());
-		let candidate = wall.assume_offset(offset_at(guess.unix_timestamp()));
-		if add == 1 || candidate.unix_timestamp() >= now.unix_timestamp() {
-			return candidate.unix_timestamp();
+		let guess = wall.assume_offset(now.offset()).unix_timestamp();
+		let mut offsets: Vec<time::UtcOffset> = Vec::with_capacity(3);
+		for probe in [guess - 7200, guess, guess + 7200] {
+			let offset = offset_at(probe);
+			if !offsets.contains(&offset) {
+				offsets.push(offset);
+			}
 		}
+		let mut best: Option<i64> = None;
+		for offset in offsets {
+			let candidate = wall.assume_offset(offset).unix_timestamp();
+			if candidate >= now.unix_timestamp() && best.is_none_or(|b| candidate < b) {
+				best = Some(candidate);
+			}
+		}
+		if let Some(candidate) = best {
+			return candidate;
+		}
+		fallback = wall.assume_offset(now.offset()).unix_timestamp();
 	}
-	now.unix_timestamp()
+	fallback
 }
 
 /// The end of a bare link starting at `at`, if the whitespace-free run there
@@ -354,30 +409,63 @@ fn convert_times_plain(
 // ---------------------------------------------------------------------------
 // Fenced-block unindent
 
-/// Whether `line` opens or closes a fence, and its backtick-run length.
-fn fence_run(line: &str) -> Option<usize> {
+/// Whether `line` starts a fence, with its marker (backtick or tilde) and run length.
+fn fence_run(line: &str) -> Option<(u8, usize)> {
 	let trimmed = line.trim_start_matches([' ', '\t']);
-	let run = trimmed.len() - trimmed.trim_start_matches('`').len();
-	(run >= 3).then_some(run)
+	let marker = trimmed.as_bytes().first().copied()?;
+	if marker != b'`' && marker != b'~' {
+		return None;
+	}
+	let run = trimmed.len() - trimmed.trim_start_matches(marker as char).len();
+	(run >= 3).then_some((marker, run))
+}
+
+/// Whether `line` holds a second run of `marker` (at least three long) after
+/// its opening run: a one-line pair such as ```inline```, which is a code span
+/// for the renderer and never opens a block here.
+fn line_closes_fence(line: &str, marker: u8) -> bool {
+	let trimmed = line.trim_start_matches([' ', '\t']);
+	let open_end = trimmed.bytes().take_while(|byte| *byte == marker).count();
+	let mut rest = &trimmed[open_end..];
+	while let Some(at) = rest.find(marker as char) {
+		let run = rest[at..]
+			.bytes()
+			.take_while(|byte| *byte == marker)
+			.count();
+		if run >= 3 {
+			return true;
+		}
+		rest = &rest[at + run..];
+	}
+	false
 }
 
 /// `text` with the indentation common to all non-empty lines removed from every
 /// fenced code block. Fence lines, blank lines and any deeper relative indent
-/// are preserved; blocks that share no indentation are unchanged.
+/// are preserved; blocks that share no indentation are unchanged. A closing
+/// fence must use the opener's marker and be at least as long, so a longer
+/// fence can contain shorter fence lines.
 pub(crate) fn unindent(text: &str) -> String {
 	let lines: Vec<&str> = text.split('\n').collect();
 	let mut out: Vec<String> = Vec::with_capacity(lines.len());
 	let mut index = 0;
 	while index < lines.len() {
-		let Some(open) = fence_run(lines[index]) else {
+		let Some((marker, open)) = fence_run(lines[index]) else {
 			out.push(lines[index].to_owned());
 			index += 1;
 			continue;
 		};
+		if line_closes_fence(lines[index], marker) {
+			out.push(lines[index].to_owned());
+			index += 1;
+			continue;
+		}
 		out.push(lines[index].to_owned());
 		index += 1;
 		let start = out.len();
-		while index < lines.len() && fence_run(lines[index]).is_none_or(|run| run < open) {
+		while index < lines.len()
+			&& !fence_run(lines[index]).is_some_and(|(m, run)| m == marker && run >= open)
+		{
 			out.push(lines[index].to_owned());
 			index += 1;
 		}
@@ -490,6 +578,8 @@ mod tests {
 			"see https://example.com/at/14:30 ok"
 		);
 		assert_eq!(convert("<t:1700000000:t>"), "<t:1700000000:t>");
+		assert_eq!(convert("~~~\n14:30\n~~~"), "~~~\n14:30\n~~~");
+		assert_eq!(convert("````\n```\n14:30\n````"), "````\n```\n14:30\n````");
 		assert!(convert("<@123456> at 14:30").contains("<t:"));
 		assert_eq!(
 			convert("meet at 14:30."),
@@ -546,6 +636,28 @@ mod tests {
 				at(2026, 3, 29, 0, 30, UtcOffset::UTC).unix_timestamp()
 			)
 		);
+
+		// Fall-back night: -04:00 until 06:00 UTC, then -05:00. At 01:45 in the
+		// first (daylight) 01:xx hour, the next 01:30 is the standard-time
+		// occurrence the same morning, not tomorrow.
+		let minus_four = UtcOffset::from_hms(-4, 0, 0).unwrap();
+		let minus_five = UtcOffset::from_hms(-5, 0, 0).unwrap();
+		let fall_transition = at(2026, 11, 1, 6, 0, UtcOffset::UTC).unix_timestamp();
+		let fall_resolver = move |unix: i64| {
+			if unix < fall_transition {
+				minus_four
+			} else {
+				minus_five
+			}
+		};
+		let first_0145 = at(2026, 11, 1, 1, 45, minus_four);
+		assert_eq!(
+			convert_times("01:30", first_0145, fall_resolver),
+			format!(
+				"<t:{}:t>",
+				at(2026, 11, 1, 1, 30, minus_five).unix_timestamp()
+			)
+		);
 	}
 
 	#[test]
@@ -559,13 +671,13 @@ mod tests {
 		];
 		assert_eq!(
 			replace_rules("cat cats `cat` dog", &rules),
-			"fox dogs `cat` fox",
+			Some("fox dogs `cat` fox".into()),
 			"literal first, whole-word second; code untouched"
 		);
 		// A replacement containing its own search text applies once per match.
 		assert_eq!(
 			replace_rules("banana", &[TextReplaceRule::new("a".into(), "aa".into())]),
-			"baanaanaa"
+			Some("baanaanaa".into())
 		);
 		// Whole-word rejection does not hide a later overlapping match.
 		let word = vec![TextReplaceRule {
@@ -573,13 +685,28 @@ mod tests {
 			replace: "b".into(),
 			whole_word: true,
 		}];
-		assert_eq!(replace_rules("aa aaa aa", &word), "b ab b");
+		assert_eq!(replace_rules("aa aaa aa", &word), Some("b aaa b".into()));
+		assert_eq!(replace_rules("aaa", &word), Some("aaa".into()));
 		// Empty and oversized rules are skipped, never matched.
 		let invalid = vec![
 			TextReplaceRule::new(String::new(), "x".into()),
 			TextReplaceRule::new("a".repeat(300), "x".into()),
 		];
-		assert_eq!(replace_rules("aaa", &invalid), "aaa");
+		assert_eq!(replace_rules("aaa", &invalid), Some("aaa".into()));
+		// Chained self-expanding rules stop at the output budget instead of
+		// growing without bound; the caller keeps the original draft.
+		let expanding: Vec<TextReplaceRule> = (0..4)
+			.map(|_| TextReplaceRule::new("a".into(), "aa".into()))
+			.collect();
+		assert_eq!(replace_rules(&"a".repeat(2000), &expanding), None);
+		assert_eq!(
+			replace_rules(
+				&"a".repeat(2000),
+				&[TextReplaceRule::new("a".into(), "aa".into())]
+			)
+			.map(|text| text.len()),
+			Some(4000)
+		);
 	}
 
 	#[test]
@@ -595,5 +722,14 @@ mod tests {
 			unindent("x\n  ```\n\t\tone\n\t\ttwo\n  ```\ny"),
 			"x\n  ```\none\ntwo\n  ```\ny"
 		);
+		assert_eq!(unindent("~~~\n  a\n  b\n~~~"), "~~~\na\nb\n~~~");
+		assert_eq!(
+			unindent("````\n  a\n  ```\n  b\n````"),
+			"````\na\n```\nb\n````",
+			"a longer fence may contain a shorter fence line"
+		);
+		// A one-line fence pair is a code span, not a block opener.
+		let inline = "```inline```\n  prose\n  more";
+		assert_eq!(unindent(inline), inline);
 	}
 }
