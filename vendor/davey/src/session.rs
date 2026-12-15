@@ -843,7 +843,7 @@ impl DaveSession {
     if transition_id == 0 {
       self.apply_transition_kind(protocol_version, protocol_only)?;
       if !protocol_only {
-        self.publish_pending_privacy_code()?;
+        self.publish_pending_privacy_code().map_err(|error| TransitionError::UpdatingRatchetsFailed(error))?;
       }
     } else {
       if !protocol_only {
@@ -870,7 +870,7 @@ impl DaveSession {
     self.apply_transition_kind(protocol_version, protocol_only)?;
     if !protocol_only {
       self.pending_mls_transitions.retain(|&id| id != transition_id);
-      self.publish_pending_privacy_code()?;
+      self.publish_pending_privacy_code().map_err(|error| TransitionError::UpdatingRatchetsFailed(error))?;
     }
 
     Ok(true)
@@ -1031,14 +1031,16 @@ impl DaveSession {
     Ok(())
   }
 
-  fn publish_pending_privacy_code(&mut self) -> Result<(), TransitionError> {
+  fn publish_pending_privacy_code(&mut self) -> Result<(), UpdateRatchetsError> {
     let Some(group) = self.group.as_ref() else {
       return Ok(());
     };
     let epoch_authenticator = group.epoch_authenticator();
     let old_code = self.privacy_code.clone();
     self.privacy_code =
-      generate_displayable_code_internal(epoch_authenticator.as_slice(), 30, 5)?;
+      generate_displayable_code_internal(epoch_authenticator.as_slice(), 30, 5).map_err(|error| {
+        UpdateRatchetsError::GeneratingDisplayableCode(error)
+      })?;
     if self.privacy_code != old_code {
       debug!("New Voice Privacy Code: {:?}", self.privacy_code);
     }

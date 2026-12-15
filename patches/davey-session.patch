@@ -94,7 +94,7 @@
 -      self.apply_transition(protocol_version)?;
 +      self.apply_transition_kind(protocol_version, protocol_only)?;
 +      if !protocol_only {
-+        self.publish_pending_privacy_code()?;
++        self.publish_pending_privacy_code().map_err(|error| TransitionError::UpdatingRatchetsFailed(error))?;
 +      }
      } else {
 +      if !protocol_only {
@@ -112,7 +112,7 @@
 +    self.apply_transition_kind(protocol_version, protocol_only)?;
 +    if !protocol_only {
 +      self.pending_mls_transitions.retain(|&id| id != transition_id);
-+      self.publish_pending_privacy_code()?;
++      self.publish_pending_privacy_code().map_err(|error| TransitionError::UpdatingRatchetsFailed(error))?;
 +    }
  
      Ok(true)
@@ -136,7 +136,7 @@
      } else if self.has_established_group() {
        let ratchet = self.get_key_ratchet(self.user_id())?;
        self.encryptor.set_key_ratchet(ratchet);
-@@ -965,16 +1026,22 @@
+@@ -965,16 +1026,24 @@
        .decryptors
        .retain(|&uid, _| current_members.contains(&uid));
  
@@ -146,7 +146,7 @@
 +    Ok(())
 +  }
 +
-+  fn publish_pending_privacy_code(&mut self) -> Result<(), TransitionError> {
++  fn publish_pending_privacy_code(&mut self) -> Result<(), UpdateRatchetsError> {
 +    let Some(group) = self.group.as_ref() else {
 +      return Ok(());
 +    };
@@ -155,7 +155,9 @@
 -    let epoch_authenticator = self.group.as_ref().unwrap().epoch_authenticator();
 -    self.privacy_code = generate_displayable_code_internal(epoch_authenticator.as_slice(), 30, 5)?;
 +    self.privacy_code =
-+      generate_displayable_code_internal(epoch_authenticator.as_slice(), 30, 5)?;
++      generate_displayable_code_internal(epoch_authenticator.as_slice(), 30, 5).map_err(|error| {
++        UpdateRatchetsError::GeneratingDisplayableCode(error)
++      })?;
      if self.privacy_code != old_code {
        debug!("New Voice Privacy Code: {:?}", self.privacy_code);
      }
@@ -165,7 +167,7 @@
      Ok(())
    }
  
-@@ -1070,6 +1137,9 @@
+@@ -1070,6 +1139,9 @@
      media_type: MediaType,
      packet: &[u8],
    ) -> Result<Vec<u8>, DecryptError> {
