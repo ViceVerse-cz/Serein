@@ -5,7 +5,7 @@ use gst::prelude::*;
 use gstreamer_app as app;
 use gstreamer_video::{self as video, VideoFrameExt};
 use std::sync::{
-	Arc,
+	Arc, Mutex,
 	atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
@@ -311,6 +311,10 @@ impl Capture {
 			MAX_RAW_BYTES,
 			failed.clone(),
 		);
+		rate_bound(
+			&preview.static_pad("sink").ok_or(UNAVAILABLE)?,
+			settings.fps,
+		);
 		for sink in [&frames, &preview] {
 			let changed = changed.clone();
 			sink.set_callbacks(
@@ -322,15 +326,27 @@ impl Capture {
 					.build(),
 			);
 		}
+		// Presentation-time rate gate (see within_rate): drops pictures closer than
+		// the selected frame interval before the encoder, on every mode.
+		let gate_rate = Arc::new(Mutex::new(None));
+		let frame_interval =
+			gst::ClockTime::from_nseconds(1_000_000_000 / u64::from(settings.fps.max(1)));
 		bin.by_name("gate")
 			.and_then(|gate| gate.static_pad("src"))
 			.ok_or(UNAVAILABLE)?
-			.add_probe(gst::PadProbeType::BUFFER, move |pad, _| {
+			.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
 				if stop.load(Ordering::Acquire) || !ready.load(Ordering::Acquire) {
 					keyframe.store(true, Ordering::Release);
 					return gst::PadProbeReturn::Drop;
 				}
 				if !has_capacity() {
+					return gst::PadProbeReturn::Drop;
+				}
+				if !within_rate(
+					&gate_rate,
+					info.buffer().and_then(|buffer| buffer.pts()),
+					frame_interval,
+				) {
 					return gst::PadProbeReturn::Drop;
 				}
 				if !mode.software_encoder()
@@ -459,6 +475,53 @@ fn match_crop_aspect(pad: &gst::Pad, visible: Arc<AtomicU64>) {
 		gst::PadProbeReturn::Ok
 	});
 }
+fn rate_bound(pad: &gst::Pad, fps: u32) {
+	let interval = gst::ClockTime::from_nseconds(1_000_000_000 / u64::from(fps.max(1)));
+	let last = Arc::new(Mutex::new(None));
+	pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+		if within_rate(
+			&last,
+			info.buffer().and_then(|buffer| buffer.pts()),
+			interval,
+		) {
+			gst::PadProbeReturn::Ok
+		} else {
+			gst::PadProbeReturn::Drop
+		}
+	});
+}
+
+/// Whether a picture at the given PTS is at least the selected frame interval
+/// after the last accepted one. videorate's max-rate bounds negotiated caps,
+/// but when the negotiated output remains variable-rate (framerate 0/1) it
+/// does not by itself guarantee the selected rate: with missing durations its
+/// drop-only path may not advance its output threshold, so timestamped
+/// pictures above the selected rate can pass. This gate on actually accepted
+/// pictures (before the encoder, and on the preview sink) enforces the
+/// selected rate by presentation time regardless of how caps settled.
+/// Untimestamped pictures cannot be judged and pass, as before; a backwards
+/// timestamp resets the gate.
+fn within_rate(
+	last: &Mutex<Option<gst::ClockTime>>,
+	pts: Option<gst::ClockTime>,
+	interval: gst::ClockTime,
+) -> bool {
+	let Some(pts) = pts else {
+		return true;
+	};
+	let Ok(mut last) = last.lock() else {
+		return true;
+	};
+	if let Some(previous) = *last
+		&& pts >= previous
+		&& pts.nseconds() - previous.nseconds() < interval.nseconds()
+	{
+		return false;
+	}
+	*last = Some(pts);
+	true
+}
+
 fn pack_size(width: u32, height: u32) -> u64 {
 	(u64::from(width) << 32) | u64::from(height)
 }
@@ -586,17 +649,26 @@ mod tests {
 	}
 
 	fn capture(source: gst::Element, ready: bool) -> Capture {
+		capture_with(source, ready, Mode::Software, 30).unwrap()
+	}
+
+	fn capture_with(
+		source: gst::Element,
+		ready: bool,
+		mode: Mode,
+		fps: u32,
+	) -> Result<Capture, &'static str> {
 		let settings = Settings {
 			source: SourceId::Display(1),
 			width: 1280,
 			height: 720,
-			fps: 30,
+			fps,
 			cursor: true,
 			audio: false,
 		};
 		Capture::new(
 			settings,
-			Mode::Software,
+			mode,
 			settings.bit_rate(),
 			source,
 			Arc::new(AtomicBool::new(false)),
@@ -604,7 +676,6 @@ mod tests {
 			Arc::new(AtomicBool::new(true)),
 			|| true,
 		)
-		.unwrap()
 	}
 
 	#[test]
@@ -623,6 +694,124 @@ mod tests {
 		assert!(
 			frames >= 4,
 			"only {frames} pictures reached the encoder sink"
+		);
+	}
+
+	/// The GL-import fallback must deliver system pictures to both sinks and a
+	/// frame the bundled software encoder accepts. Skipped where the OpenGL
+	/// stack cannot start at all in this environment (missing GL factories, or
+	/// no usable GL display/context): the factories are still asserted present
+	/// first when they exist, and a started pipeline that delivers nothing fails.
+	#[test]
+	fn gl_software_importer_delivers_and_encodes_frames() {
+		gst::init().unwrap();
+		for factory in ["glupload", "glcolorconvert", "gldownload"] {
+			if gst::ElementFactory::find(factory).is_none() {
+				return;
+			}
+		}
+		let source = gst::ElementFactory::make("videotestsrc")
+			.property("is-live", true)
+			.build()
+			.unwrap();
+		let Ok(capture) = capture_with(source, true, Mode::GlSoftware, 30) else {
+			return;
+		};
+		let settings = Settings {
+			source: SourceId::Display(1),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: false,
+			audio: false,
+		};
+		let deadline = Instant::now() + Duration::from_secs(10);
+		let mut preview = None;
+		let mut frame = None;
+		while (preview.is_none() || frame.is_none()) && Instant::now() < deadline {
+			assert!(!capture.failed(), "GL software pipeline failed");
+			let wait = gst::ClockTime::from_mseconds(50);
+			if preview.is_none() {
+				preview = capture.preview.try_pull_sample(wait);
+			}
+			if frame.is_none() {
+				frame = capture.frames.try_pull_sample(wait);
+			}
+		}
+		let preview = preview.expect("preview picture from GL import mode");
+		let raw_preview = raw(&preview).unwrap();
+		assert_eq!((raw_preview.width, raw_preview.height), (1280, 720));
+		let frame = frame.expect("encode picture from GL import mode");
+		let raw_frame = raw(&frame).unwrap();
+		assert_eq!((raw_frame.width, raw_frame.height), (1280, 720));
+		let mut encoder = crate::screen::encoder(settings, settings.bit_rate()).unwrap();
+		let mut yuv = openh264::formats::YUVBuffer::new(1280, 720);
+		let (data, keyframe) = crate::screen::encode_pixels(
+			&mut encoder,
+			&mut yuv,
+			&raw_frame.data,
+			(1280, 720),
+			true,
+		)
+		.unwrap();
+		assert!(
+			keyframe,
+			"first GL-imported frame did not encode as keyframe"
+		);
+		assert!(!data.is_empty());
+	}
+
+	/// With variable-rate (0/1) negotiated caps, videorate max-rate alone does
+	/// not guarantee the selected rate. Push 60 pictures spaced 1/60s at a
+	/// 15fps selection: about 15 may be accepted on each sink, not 60.
+	#[test]
+	fn accepted_pictures_are_bounded_by_the_selected_rate() {
+		gst::init().unwrap();
+		let appsrc = gst::ElementFactory::make("appsrc")
+			.build()
+			.unwrap()
+			.downcast::<app::AppSrc>()
+			.unwrap();
+		appsrc.set_property(
+			"caps",
+			gst::Caps::from_str("video/x-raw,format=BGRA,width=1280,height=720,framerate=0/1")
+				.unwrap(),
+		);
+		appsrc.set_property("stream-type", app::AppStreamType::Stream);
+		let capture = capture_with(appsrc.upcast(), true, Mode::Software, 15).unwrap();
+		let step = gst::ClockTime::from_nseconds(1_000_000_000 / 60);
+		for index in 0..60u64 {
+			let mut buffer = gst::Buffer::from_slice(vec![0u8; 1280 * 720 * 4]);
+			buffer
+				.make_mut()
+				.set_pts(gst::ClockTime::from_nseconds(index * 1_000_000_000 / 60));
+			buffer.make_mut().set_duration(step);
+			appsrc.push_buffer(buffer).unwrap();
+		}
+		let deadline = Instant::now() + Duration::from_secs(10);
+		let mut quiet_since = Instant::now();
+		let (mut frames, mut previews) = (0, 0);
+		while Instant::now() < deadline {
+			let wait = gst::ClockTime::from_mseconds(50);
+			let got_frame = capture.frames.try_pull_sample(wait).is_some();
+			let got_preview = capture.preview.try_pull_sample(wait).is_some();
+			frames += usize::from(got_frame);
+			previews += usize::from(got_preview);
+			if got_frame || got_preview {
+				quiet_since = Instant::now();
+			} else if quiet_since.elapsed() > Duration::from_secs(1) && (frames > 0 || previews > 0)
+			{
+				break;
+			}
+		}
+		assert!(!capture.failed(), "rate-bound pipeline failed");
+		assert!(
+			(10..=20).contains(&frames),
+			"accepted {frames} of 60 pictures at 15fps"
+		);
+		assert!(
+			(10..=20).contains(&previews),
+			"accepted {previews} preview pictures at 15fps"
 		);
 	}
 

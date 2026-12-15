@@ -653,7 +653,9 @@ never to advance (zero graph ticks), so GStreamer held every picture after the f
 preview froze and the portal repeatedly renegotiated for buffers. That portal also sent no
 pixel aspect, so the first caps filter prefers square pixels instead of letting pipewiresrc
 fixate the scaler's range to 1/2147483647. Neither tee branch fixates a framerate in caps
-any more: `videorate` bounds both branches with `max-rate`, because a fixed rate in the
+any more: `videorate` bounds both branches with `max-rate` and a presentation-time gate
+drops pictures closer than the selected interval (max-rate alone does not guarantee the
+rate when negotiated output remains variable), because a fixed rate in the
 scaler caps propagates upstream into pipewiresrc's PipeWire offers and fails to intersect
 producers advertising a variable rate (`framerate 0/1` plus `maxFramerate`). The detected
 GPU's own encoder/import mode also goes first everywhere, since a failed first negotiation
