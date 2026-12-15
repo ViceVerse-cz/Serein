@@ -20,6 +20,8 @@ pub(crate) type Lost = Arc<Mutex<Vec<u64>>>;
 pub const MAX_FRAME_BYTES: usize = 2 * 1024 * 1024 + 64 * 1024;
 /// Remote video senders tracked per transport; Discord forwards at most a few at once.
 pub const MAX_SOURCES: usize = 16;
+pub(crate) const VIDEO_SOURCE_BUDGET_EXCEEDED: &str =
+	"Voice channel announces more video sources than supported";
 /// Decoders kept alive at once; each holds reference pictures for one remote user.
 const MAX_DECODERS: usize = 8;
 const QUEUE_BYTES: usize = 16 * 1024 * 1024;
@@ -429,7 +431,7 @@ impl Receivers {
 			return Ok(());
 		}
 		if self.sources.len() >= MAX_SOURCES {
-			return Err("Voice channel announces more video sources than supported");
+			return Err(VIDEO_SOURCE_BUDGET_EXCEEDED);
 		}
 		self.sources.push((ssrc, user, Source::default()));
 		self.require_keyframe(user);
@@ -536,6 +538,14 @@ impl Receivers {
 	}
 	pub fn has_source(&self, ssrc: u32) -> bool {
 		self.sources.iter().any(|(known, _, _)| *known == ssrc)
+	}
+	pub fn has_source_for(&self, ssrc: u32, user: u64) -> bool {
+		self.sources
+			.iter()
+			.any(|(known, owner, _)| *known == ssrc && *owner == user)
+	}
+	pub fn has_user(&self, user: u64) -> bool {
+		self.sources.iter().any(|(_, owner, _)| *owner == user)
 	}
 	pub fn owner(&self, ssrc: u32) -> Option<u64> {
 		self.sources
@@ -1863,6 +1873,7 @@ mod tests {
 			crate::transport::announce_video(
 				&mut receivers,
 				&queue,
+				false,
 				user,
 				&serde_json::json!({"video_ssrc": user}),
 			)
@@ -1876,6 +1887,7 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
+			false,
 			1,
 			&serde_json::json!({"video_ssrc": 0, "streams": [{"type": "video", "ssrc": 1}]}),
 		)
@@ -1888,6 +1900,7 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
+			false,
 			1,
 			&serde_json::json!({"video_ssrc": 0, "streams": []}),
 		)
@@ -1900,6 +1913,7 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
+			false,
 			9,
 			&serde_json::json!({"video_ssrc": 9}),
 		)
@@ -1915,6 +1929,7 @@ mod tests {
 			crate::transport::announce_video(
 				&mut receivers,
 				&queue,
+				false,
 				user,
 				&serde_json::json!({"video_ssrc": 0, "streams": []}),
 			)
@@ -2400,12 +2415,16 @@ mod tests {
 		let mut receivers = Receivers::default();
 		receivers.announce(5, 100).unwrap();
 		receivers.announce(5, 101).unwrap();
+		assert!(receivers.has_source_for(100, 5));
+		assert!(!receivers.has_source_for(100, 6));
+		assert!(!receivers.has_source_for(999, 5));
 		assert_eq!(
 			receivers.push(100, 1, 1, true, &[0x41, 1]).unwrap(),
 			(5, vec![0, 0, 0, 1, 0x41, 1])
 		);
 		assert!(receivers.push(999, 1, 1, true, &[0x41, 1]).is_none());
 		receivers.announce(5, 0).unwrap();
+		assert!(!receivers.has_source_for(100, 5));
 		assert!(receivers.push(100, 2, 2, true, &[0x41, 1]).is_none());
 		for ssrc in 1..=MAX_SOURCES as u32 {
 			receivers.announce(u64::from(ssrc), ssrc).unwrap();

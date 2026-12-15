@@ -9,7 +9,7 @@ use eframe::egui;
 use model::Id;
 use std::{
 	borrow::Cow,
-	sync::{Arc, mpsc},
+	sync::{Arc, OnceLock, mpsc},
 	time::{Duration, Instant},
 };
 use tokio::{runtime::Runtime, sync::watch, task::JoinHandle};
@@ -32,6 +32,7 @@ pub(super) struct Call<'a> {
 	pub request: u64,
 	pub user: Id,
 	pub peer: Option<Id>,
+	pub stage: bool,
 	pub session: &'a str,
 	pub identity: Arc<Identity>,
 }
@@ -48,6 +49,7 @@ struct Pending {
 	settings: Settings,
 	user: Id,
 	peer: Option<Id>,
+	stage: bool,
 	session: Zeroizing<String>,
 	identity: Arc<Identity>,
 	rtc: Option<(Id, Id)>,
@@ -443,6 +445,7 @@ impl Screen {
 							settings,
 							user: call.user,
 							peer: call.peer,
+							stage: call.stage,
 							session: Zeroizing::new(call.session.to_owned()),
 							identity: call.identity.clone(),
 							rtc: None,
@@ -657,11 +660,13 @@ impl Screen {
 		let (token, endpoint) = pending.server.take().ok_or("Missing screen server")?;
 		let session = voice::Secret::new(pending.session.to_string())
 			.map_err(|_| "Invalid screen voice session")?;
+		let stage = pending.stage && pending.peer.is_none();
 		let credentials = voice::VoiceConnection {
 			channel: rtc_channel,
 			guild: Some(rtc_server),
 			user: pending.user,
 			peer: pending.peer,
+			stage,
 			session,
 			token,
 			endpoint,
@@ -674,13 +679,22 @@ impl Screen {
 		let identity = pending.identity;
 		let task = runtime.spawn(async move {
 			let (status_send, status_wake) = (send.clone(), wake.clone());
+			let status_failure = Arc::new(OnceLock::new());
+			let transport_failure = status_failure.clone();
 			let result = discord_voice::run_stream(credentials, identity, video, move |event| {
 				let status = match event {
 					Status::Connecting => "Connecting screen-share transport…",
 					Status::Discovering => "Checking screen-share network…",
 					Status::TransportReady | Status::Securing => "Securing screen video…",
 					Status::WaitingForPeer => "Screen preview · waiting for others",
-					Status::Ready { .. } => "Sharing your screen",
+					Status::Ready { privacy_code } => {
+						if !stage && privacy_code.is_none() {
+							let _ = status_failure
+								.set("Discord did not negotiate encrypted stream media");
+							return Err(());
+						}
+						"Sharing your screen"
+					}
 					Status::RemoteAudio
 					| Status::Speaking(_)
 					| Status::CameraAvailable(_)
@@ -696,6 +710,7 @@ impl Screen {
 			match result {
 				Ok(()) => note("stream_transport_stopped", "ok"),
 				Err(error) => {
+					let error = transport_failure.get().copied().unwrap_or(error);
 					note("stream_transport_stopped", error);
 					send.send_replace(Some(Notice::Failed(error)));
 				}
@@ -757,6 +772,7 @@ mod tests {
 				request,
 				user: Id(1),
 				peer: (channel == Id(22)).then_some(Id(2)),
+				stage: false,
 				session: "synthetic-session",
 				identity: Identity::generate(),
 			};
@@ -780,6 +796,7 @@ mod tests {
 					request,
 					user: Id(1),
 					peer: (channel == Id(22)).then_some(Id(2)),
+					stage: false,
 					session: "synthetic-session",
 					identity: Identity::generate(),
 				};
@@ -799,6 +816,7 @@ mod tests {
 			settings,
 			user: Id(1),
 			peer: None,
+			stage: false,
 			session: Zeroizing::new("synthetic-session".into()),
 			identity: Identity::generate(),
 			rtc: Some((Id(30), Id(31))),
@@ -904,6 +922,7 @@ mod tests {
 			request: 7,
 			user: Id(1),
 			peer: None,
+			stage: false,
 			session: "synthetic-session",
 			identity: Identity::generate(),
 		};
@@ -925,6 +944,7 @@ mod tests {
 			request: 7,
 			user: Id(1),
 			peer: None,
+			stage: false,
 			session: "synthetic-session",
 			identity: Identity::generate(),
 		};
@@ -957,5 +977,79 @@ mod tests {
 				.poll(&runtime, &state, &mut ui, &ctx, Some(call()))
 				.is_none()
 		);
+	}
+
+	#[test]
+	fn stage_screen_share_propagates_stage_flag_without_opening_capture() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap();
+		let ctx = egui::Context::default();
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		state.channels.push(model::Channel {
+			user_limit: None,
+			bitrate: None,
+			slowmode: 0,
+			id: Id(38),
+			guild: Some(Id(10)),
+			kind: 13,
+			name: "town-hall".into(),
+			last_message: None,
+			parent_id: None,
+			position: 2,
+			recipients: vec![],
+			icon: None,
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+		});
+		state.invalidate_navigation();
+		state
+			.permissions
+			.replace(test_support::permission_snapshot(&state))
+			.unwrap();
+		let mut role = state.permissions.guilds[&Id(10)].roles.as_ref().unwrap()[0].clone();
+		role.bits |= model::permissions::STREAM;
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: Event::Permissions(client_core::permissions::Event::Role {
+				guild: Id(10),
+				role,
+			}),
+		});
+		state.start_call(Id(38), false).unwrap();
+		let active = state.voice.active.as_mut().unwrap();
+		active.phase = voice::Phase::Connected;
+		active.suppressed = false;
+		let request = active.request;
+		let mut ui = ui::MessagingUi::default();
+		ui.screen.context = Some((state.generation, Id(38), request));
+		ui.screen.request = Some(ui::screen::Request::Start(Settings {
+			source: screen::SourceId::Display(1),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio: false,
+		}));
+		let call = Call {
+			generation: state.generation,
+			channel: Id(38),
+			request,
+			user: Id(1),
+			peer: None,
+			stage: state.is_stage_channel(Id(38)),
+			session: "synthetic-session",
+			identity: Identity::generate(),
+		};
+		let mut screen = Screen::default();
+		assert!(matches!(
+			screen.poll(&runtime, &state, &mut ui, &ctx, Some(call)),
+			Some(Command::Voice(voice::Command::StartStream { .. }))
+		));
+		assert!(screen.pending.as_ref().unwrap().stage);
+		assert!(screen.live.is_none());
 	}
 }

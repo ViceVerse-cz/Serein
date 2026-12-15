@@ -16,6 +16,9 @@ pub(crate) const MAX_PACKET: usize = 4096;
 pub(crate) const MAX_SIGNAL: usize = 64 * 1024;
 pub(crate) use client_core::voice::MAX_PARTICIPANTS;
 
+/// The voice server ended this device's session on purpose; rejoining automatically is wrong.
+pub const DISCONNECTED_BY_DISCORD: &str = "Discord disconnected this device from the call";
+
 /// Ephemeral DAVE identity shared by the call and its Go Live streams.
 ///
 /// Discord requires one identity keypair across simultaneous media sessions in
@@ -455,7 +458,7 @@ impl Dave {
 		for user in users {
 			if !next.contains(user) {
 				if next.len() == MAX_PARTICIPANTS {
-					return Err("Voice channel exceeds the 64 participant limit");
+					return Err(client_core::voice::CALL_FULL);
 				}
 				next.push(*user);
 			}
@@ -478,7 +481,7 @@ impl Dave {
 	/// A departing member, including a DM peer: the call continues and waits for them to rejoin.
 	pub fn disconnect(&mut self, user: u64) -> Result<bool, &'static str> {
 		if user == self.own {
-			return Err("Discord removed this device from the call");
+			return Err(DISCONNECTED_BY_DISCORD);
 		}
 		let before = self.participants.len() + self.announced.len();
 		// The MLS group keeps them until Discord's removal commit; pruned afterwards.
