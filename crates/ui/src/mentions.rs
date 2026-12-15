@@ -1399,7 +1399,7 @@ mod tests {
 		assert!(!menu.candidates.is_empty());
 		let selected = menu.selected;
 		let ctx = egui::Context::default();
-		let output = ctx.run_ui(
+		let mut output = ctx.run_ui(
 			egui::RawInput {
 				events: vec![
 					key(egui::Key::Menu),
@@ -1424,7 +1424,7 @@ mod tests {
 			game_status: Status::Unavailable,
 			..Default::default()
 		};
-		let output = ctx.run_ui(
+		let mut output = ctx.run_ui(
 			egui::RawInput {
 				events: vec![
 					key(egui::Key::Menu),

@@ -4498,6 +4498,9 @@ impl MessagingUi {
 			&& !self.ime_active
 			&& !ime_this_frame
 			&& ctx.memory(|m| m.has_focus(composer_id))
+			// The text menu owns the frame its opener is pressed in; Enter there opens
+			// the menu instead of sending, even when no suggestion consumed it.
+			&& !ctx.input(crate::text_menu::menu_key_pressed)
 			&& ctx.input_mut(|i| {
 				self.keybinds
 					.chords(model::KeybindAction::SendMessage)
@@ -7625,6 +7628,25 @@ mod composer_tests {
 		let labels = frame(&mut view, &mut state, vec![]);
 		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
 		assert_ne!(ctx.memory(|memory| memory.focused()), Some(composer));
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		// Menu and Enter in one frame open the menu; the opener frame must not send.
+		frame(
+			&mut view,
+			&mut state,
+			[key(egui::Key::Menu), key(egui::Key::Enter)].concat(),
+		);
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		assert_eq!(
+			state.drafts.get(&channel).map(String::as_str),
+			Some("draft")
+		);
 		frame(&mut view, &mut state, key(egui::Key::Escape));
 		let labels = frame(&mut view, &mut state, vec![]);
 		assert!(

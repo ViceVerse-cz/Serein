@@ -2061,7 +2061,7 @@ mod tests {
 		// Menu, Escape, ArrowDown, and Enter in one frame: the text menu owns the
 		// frame, so no command is selected and Escape is left for the menu.
 		let ctx = egui::Context::default();
-		let output = ctx.run_ui(
+		let mut output = ctx.run_ui(
 			egui::RawInput {
 				events: vec![
 					key(egui::Key::Menu),
