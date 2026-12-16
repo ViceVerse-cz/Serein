@@ -3994,6 +3994,17 @@ impl MessagingUi {
 		if self.selected_files().is_empty()
 			&& let Some(assets) = model::ImageShare::markdown_only(draft)
 		{
+			if assets.len() == 1
+				&& state.permission(channel, model::permissions::EMBED_LINKS) == Some(true)
+				&& let Some(link) = attachments::compact_artwork_link(draft)
+			{
+				if let Some(command) = state.prepare_artwork_link(&link) {
+					self.checkpoint_sent_draft(ctx, state.generation, channel);
+					self.timeline.follow_latest(state);
+					commands.push(command);
+				}
+				return;
+			}
 			if !state.can_attach(channel) {
 				state.status =
 					"Attaching images is unavailable here; add text to send a named link.";
@@ -4069,21 +4080,7 @@ impl MessagingUi {
 				.map(|(name, _)| name.as_str())
 				.collect::<Vec<_>>(),
 		) {
-			// Start the next draft at an empty checkpoint. Undo can recall the
-			// submitted text locally without changing delivery or attachments.
-			if let Some((generation, target, editor)) = self.composer_undo
-				&& generation == state.generation
-				&& target == channel
-				&& let Some(mut editor_state) = egui::TextEdit::load_state(ctx, editor)
-			{
-				editor_state
-					.cursor
-					.set_char_range(Some(egui::text::CCursorRange::one(
-						egui::text::CCursor::new(0),
-					)));
-				editor_state.checkpoint_undo("");
-				editor_state.store(ctx, editor);
-			}
+			self.checkpoint_sent_draft(ctx, state.generation, channel);
 			// Consume this selection once, before desktop dispatch.
 			self.stage_pending_upload(ctx, &command);
 			// Keep the raw draft with the row: restoring it must not run the
@@ -4104,6 +4101,23 @@ impl MessagingUi {
 			commands.push(command);
 		} else if let Some(original) = original_draft {
 			state.drafts.insert(channel, original);
+		}
+	}
+	fn checkpoint_sent_draft(&self, ctx: &egui::Context, session: u64, channel: Id) {
+		// Start the next draft at an empty checkpoint. Undo can recall the
+		// submitted text locally without changing delivery or attachments.
+		if let Some((generation, target, editor)) = self.composer_undo
+			&& generation == session
+			&& target == channel
+			&& let Some(mut editor_state) = egui::TextEdit::load_state(ctx, editor)
+		{
+			editor_state
+				.cursor
+				.set_char_range(Some(egui::text::CCursorRange::one(
+					egui::text::CCursor::new(0),
+				)));
+			editor_state.checkpoint_undo("");
+			editor_state.store(ctx, editor);
 		}
 	}
 	/// Submits message drafts or edits after applying the device conversion preference.
@@ -13769,6 +13783,53 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 	assert!(state.pending.last().unwrap().attachments.is_empty());
 	state.pending.clear();
 	commands.clear();
+	// The demo guild denies embeds, so it must still use the file path.
+	state.drafts.insert(channel, sticker.clone());
+	view.submit_composer(state, &ctx, &mut commands);
+	assert!(commands.is_empty());
+	assert_eq!(view.image_share_requested.take().unwrap().2.len(), 1);
+	let dm = Id(22);
+	state.selected = Some(dm);
+	for (draft, expected) in [
+		(
+			sticker.clone(),
+			r"[Wave \[hello\]](https://media.discordapp.net/stickers/9201.png?size=160&lossless=true&name=Wave+%5Bhello%5D)",
+		),
+		(
+			model::ImageShare::Sticker {
+				id: Id(9203),
+				format_type: 4,
+			}
+			.markdown("Party")
+			.unwrap(),
+			"[Party](https://media.discordapp.net/stickers/9203.gif?size=160&lossless=true&name=Party)",
+		),
+		(
+			format!("{picked} "),
+			r"[serein\_party](https://cdn.discordapp.com/emojis/9002.gif?size=128&lossless=true&name=serein_party)",
+		),
+	] {
+		state.drafts.insert(dm, draft);
+		view.submit_composer(state, &ctx, &mut commands);
+		assert!(view.image_share_requested.is_none());
+		let [Command::Send { content, .. }] = commands.as_slice() else {
+			panic!("single artwork should send as a named link");
+		};
+		assert_eq!(content, expected);
+		assert!(state.pending.last().unwrap().attachments.is_empty());
+		state.pending.clear();
+		commands.clear();
+	}
+	let animated = model::ImageShare::Sticker {
+		id: Id(9202),
+		format_type: 2,
+	};
+	state.drafts.insert(dm, animated.markdown("Dance").unwrap());
+	view.submit_composer(state, &ctx, &mut commands);
+	assert!(commands.is_empty());
+	assert_eq!(view.image_share_requested.take().unwrap().2, [animated]);
+	state.drafts.remove(&dm);
+	state.selected = Some(channel);
 	view.preview_attachment(
 		"emoji-9002.gif",
 		12,

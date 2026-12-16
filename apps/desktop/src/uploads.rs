@@ -67,8 +67,8 @@ const SHARE_BYTES: usize = 8 * 1024 * 1024;
 const PARKED_CONVERSATIONS: usize = 8;
 /// In-memory bytes (pasted data and thumbnails) all parked selections may keep together.
 const PARKED_BYTES: u64 = 64 * 1024 * 1024;
-const EMOJI_EDGE: u32 = 48;
-const STICKER_EDGE: u32 = 160;
+const EMOJI_EDGE: u32 = 128;
+const STICKER_EDGE: u32 = 320;
 const ARTWORK_FRAMES: usize = 240;
 
 fn apng_delay(delay: image::Delay) -> (u16, u16) {
@@ -209,6 +209,7 @@ fn compact_artwork(
 	let resize = |frames: image::Frames<'_>| -> Result<Vec<image::Frame>, &'static str> {
 		let started = std::time::Instant::now();
 		let mut resized = Vec::new();
+		let mut retained_bytes = 0;
 		for (index, frame) in frames.enumerate() {
 			if cancelled.load(Ordering::Acquire)
 				|| index == ARTWORK_FRAMES
@@ -218,9 +219,18 @@ fn compact_artwork(
 			}
 			let frame = frame.map_err(|_| "Could not decode this artwork safely")?;
 			let delay = frame.delay();
-			let pixels = image::DynamicImage::ImageRgba8(frame.into_buffer())
-				.thumbnail(edge, edge)
-				.into_rgba8();
+			let pixels = frame.into_buffer();
+			let pixels = if width.max(height) > edge {
+				image::DynamicImage::ImageRgba8(pixels)
+					.thumbnail(edge, edge)
+					.into_rgba8()
+			} else {
+				pixels
+			};
+			retained_bytes += pixels.as_raw().len() as u64;
+			if retained_bytes > PREVIEW_ALLOC {
+				return Err("Artwork animation is too large to prepare safely");
+			}
 			resized.push(image::Frame::from_parts(pixels, 0, 0, delay));
 		}
 		(!resized.is_empty())
@@ -262,7 +272,7 @@ fn compact_artwork(
 				vec![image::Frame::new(
 					image::DynamicImage::from_decoder(decoder)
 						.map_err(|_| "Could not decode this artwork safely")?
-						.thumbnail(edge, edge)
+						.thumbnail(edge.min(width), edge.min(height))
 						.into_rgba8(),
 				)]
 			};
@@ -1580,7 +1590,7 @@ mod tests {
 			})
 			.unwrap()
 			.0,
-			"https://cdn.discordapp.com/emojis/7.gif?size=64"
+			"https://cdn.discordapp.com/emojis/7.gif?size=128"
 		);
 		for invalid in [
 			model::ImageShare::Emoji {
@@ -1889,7 +1899,7 @@ mod tests {
 				.unwrap()
 				.into_rgba8()
 				.dimensions(),
-			(48, 24)
+			(128, 64)
 		);
 
 		let mut animated_png = Vec::new();
@@ -1919,7 +1929,9 @@ mod tests {
 		.unwrap();
 		let decoder =
 			image::codecs::gif::GifDecoder::new(std::io::Cursor::new(animated_png)).unwrap();
-		assert_eq!(decoder.into_frames().count(), 2);
+		let frames = decoder.into_frames().collect_frames().unwrap();
+		assert_eq!(frames.len(), 2);
+		assert_eq!(frames[0].buffer().dimensions(), (320, 160));
 
 		let mut animated_gif = Vec::new();
 		{
@@ -1935,7 +1947,7 @@ mod tests {
 					.unwrap();
 			}
 		}
-		let animated_gif = compact_artwork(
+		let prepared_gif = compact_artwork(
 			&animated_gif,
 			image::ImageFormat::Gif,
 			image::ImageFormat::Gif,
@@ -1943,11 +1955,12 @@ mod tests {
 			&cancelled,
 		)
 		.unwrap();
+		assert_eq!(prepared_gif, animated_gif);
 		let decoder =
-			image::codecs::gif::GifDecoder::new(std::io::Cursor::new(animated_gif)).unwrap();
+			image::codecs::gif::GifDecoder::new(std::io::Cursor::new(prepared_gif)).unwrap();
 		let frames = decoder.into_frames().collect_frames().unwrap();
 		assert_eq!(frames.len(), 2);
-		assert_eq!(frames[0].buffer().dimensions(), (160, 80));
+		assert_eq!(frames[0].buffer().dimensions(), (320, 160));
 	}
 
 	#[tokio::test]

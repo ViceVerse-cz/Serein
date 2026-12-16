@@ -1557,7 +1557,13 @@ fn recovery_draft(state: &State, channel: model::Id) -> String {
 				.find(|pending| {
 					pending.channel == channel && pending.delivery != Delivery::Confirmed
 				})
-				.map(|pending| pending.content.clone())
+				.map(|pending| {
+					pending
+						.draft_content
+						.as_ref()
+						.unwrap_or(&pending.content)
+						.clone()
+				})
 		})
 		.unwrap_or_default()
 }

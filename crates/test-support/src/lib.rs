@@ -1866,7 +1866,7 @@ pub fn friends_demo_state() -> State {
 	state
 }
 
-/// Original offline sticker catalog and one received message, used only by the sticker preview.
+/// Original offline sticker catalog with native and link-only messages for the sticker preview.
 pub fn seed_stickers(state: &mut State) {
 	let sticker = |id, name: &str, guild_id, pack_id| model::Sticker {
 		id: Id(id),
@@ -1908,6 +1908,14 @@ pub fn seed_stickers(state: &mut State) {
 		state.apply(Envelope {
 			generation: state.generation,
 			event: Event::Message(message),
+		});
+		let mut linked = self::message(502, channel);
+		linked.content = "[Hello](https://media.discordapp.net/stickers/9202.png?size=160&lossless=true&name=Hello)".into();
+		linked.embeds.clear();
+		linked.attachments.clear();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::Message(linked),
 		});
 	}
 }

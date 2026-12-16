@@ -54,6 +54,52 @@ run had 15 of 240 pictures over the interval. These measurements cover the encod
 Capture, network delivery, receiver presentation, CPU use and RSS were unmeasured. The
 reporter confirmed that the local build removed the visible stutter in their live stream.
 
+## Shared emoji and sticker artwork — December 16, 2026
+
+Compared the PR parent `563203da` with the artwork and draft recovery changes on
+macOS 15.8.1, Apple M1, 8 GiB RAM, Rust 1.100.1 and the locked dependencies.
+Both native builds used the same local `apple-metal` compatibility override for
+the older SDK. No live account, network artwork or voice session was used.
+
+| Metric | Baseline | After | Delta |
+| --- | ---: | ---: | ---: |
+| Emoji PNG resize, µs | 91.72 | 134.54 | +42.82 (+46.7%) |
+| Two-frame APNG to GIF, µs | 658.38 | 1,334.54 | +676.16 (+102.7%) |
+| Lottie first frame to PNG, µs | 110.36 | 314.32 | +203.96 (+184.8%) |
+| Two frames of retained RGBA pixels, bytes | 102,400 | 409,600 | +307,200 (+300%) |
+| Synthetic reducer, 100,000 events, ms | 91.50 | 91.05 | −0.45 (−0.5%) |
+| Voice-enabled release executable, bytes | 102,285,704 | 102,306,008 | +20,304 (+0.02%) |
+
+For the worker timings a temporary Rust harness compiled both revisions of
+`compact_artwork` and `render_lottie` together with their constants and helpers
+(`rustc -O -Clto=fat -Ccodegen-units=1` and the release dependencies).
+Use the 320×160 red PNG and green/blue APNG from
+`artwork_uploads_are_resized_without_dropping_animation` and the 320×320 ellipse
+from `lottie_sticker_renders_to_a_bounded_cached_png`. Prepare inputs once, time
+50 calls per batch with `Instant`, pass each output through `black_box`, and
+check dimensions outside the timer. Alternate the order of the two revisions
+per pair. Discard one warmup pair and take the median of five batch means.
+Observed ranges in µs were 91.6–92.3 vs 134.4–135.1 for PNG, 635–659 vs
+1,320–1,345 for GIF and 110–111 vs 313–315 for Lottie.
+
+The larger outputs cost more worker time. PNG grew from 48×24 to 128×64,
+GIF from 160×80 to 320×160 and Lottie from 160² to 320². The RGBA row is
+width × height × four bytes × two GIF frames before encoding. The 64 MiB
+frame budget can reject longer animations sooner at higher resolution.
+These fixtures exclude downloading, cache hits and UI rendering. A single
+eligible compact link skips upload conversion.
+
+Built with `cargo replay` on each revision, then ran each binary once to warm up
+and five times to measure. Both retained 500 records and an estimated
+431,992–432,477 timeline bytes. Timing ranges overlap (90.70–92.46 vs
+90.62–93.83 ms), so the difference is inconclusive.
+
+`cargo xtask package` built both release executables with voice and no default
+features. Both warned that `rust-objcopy` could not load `libLLVM.dylib` during
+stripping. Sizes are the local binaries before signing. Neither installed nor
+compressed package size was available because the Command Line Tools lacked
+Xcode's `actool` for icon compilation.
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,
