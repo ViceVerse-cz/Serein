@@ -2413,6 +2413,8 @@ screen-live-stream-settings = 스트림 설정
 screen-live-apply = 적용
 # Context: show
 screen-show-share-your-screen = 화면 공유하기
+# Context: show
+screen-show-previous-screen-share-is-still-closing = 이전 화면 공유가 아직 종료되는 중입니다.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = 아직 사용 가능한 화면이나 창이 없습니다.
 

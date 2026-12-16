@@ -2441,6 +2441,8 @@ screen-live-stream-settings = Yayın Ayarları
 screen-live-apply = Uygula
 # Context: show
 screen-show-share-your-screen = Ekranınızı paylaşın
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Önceki ekran paylaşımı hâlâ kapatılıyor.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Henüz herhangi bir ekran veya pencere mevcut değil.
 

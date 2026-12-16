@@ -2507,6 +2507,8 @@ screen-live-stream-settings = Cài đặt buổi phát
 screen-live-apply = Áp dụng
 # Context: show
 screen-show-share-your-screen = Chia sẻ màn hình của bạn
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Chia sẻ màn hình trước đó vẫn đang đóng.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Chưa có màn hình hoặc cửa sổ nào.
 

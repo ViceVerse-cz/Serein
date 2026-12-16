@@ -2501,6 +2501,8 @@ screen-live-stream-settings = Stream Settings
 screen-live-apply = Apply
 # Context: show
 screen-show-share-your-screen = Share your screen
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Previous screen share is still closing.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = No screens or windows are available yet.
 
