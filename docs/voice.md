@@ -652,12 +652,15 @@ pipewiresrc offers. With xdg-desktop-portal-hyprland 1.4.1 that PipeWire clock w
 never to advance (zero graph ticks), so GStreamer held every picture after the first: the
 preview froze and the portal repeatedly renegotiated for buffers. That portal also sent no
 pixel aspect, so the first caps filter prefers square pixels instead of letting pipewiresrc
-fixate the scaler's range to 1/2147483647. Neither tee branch fixates a framerate in caps
-any more: `videorate` bounds both branches with `max-rate` and a presentation-time gate
-drops pictures closer than the selected interval (max-rate alone does not guarantee the
-rate when negotiated output remains variable), because a fixed rate in the
-scaler caps propagates upstream into pipewiresrc's PipeWire offers and fails to intersect
-producers advertising a variable rate (`framerate 0/1` plus `maxFramerate`). The detected
+fixate the scaler's range to 1/2147483647. Neither tee branch requests a fixed framerate
+upstream any more: `videorate` bounds both branches with `max-rate` and a presentation-time
+gate drops pictures closer than the selected interval (max-rate alone does not guarantee the
+rate when negotiated output remains variable), because a fixed rate in the scaler caps
+propagates upstream into pipewiresrc's PipeWire offers and fails to intersect producers
+advertising a variable rate (`framerate 0/1` plus `maxFramerate`). The GL mixer fixates a
+variable input rate to 25 fps unless its caps carry a rate, so the NVIDIA path rewrites a
+variable rate downstream of `videorate` to the selected rate while fixed-rate sources keep
+their own. The detected
 GPU's own encoder/import mode also goes first everywhere, since a failed first negotiation
 can leave the portal stream unable to renegotiate. Producers that only offer DMA-BUF with a
 mandatory modifier are served by the vendor zero-copy import where the driver enumerates

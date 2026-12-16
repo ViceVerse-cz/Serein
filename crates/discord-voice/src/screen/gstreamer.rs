@@ -126,6 +126,61 @@ impl Mode {
 	}
 }
 
+/// Build the scaler chains for a capture mode.
+///
+/// No fixed framerate goes in the scaler caps: a fixed rate there propagates upstream
+/// into pipewiresrc's PipeWire offers, which then fail to intersect producers that
+/// advertise a variable rate (framerate 0/1 plus maxFramerate, e.g. Niri 26.04's
+/// DMA-BUF-only screencast). videorate bounds the rate with max-rate instead; the GL
+/// mixer handles the variable rate specially in `fix_variable_rate`.
+fn scale(mode: Mode, settings: &Settings) -> (String, String) {
+	let size = format!(
+		"width={},height={},pixel-aspect-ratio=1/1",
+		settings.width, settings.height
+	);
+	let preview_size = format!("width={},height={}", settings.width, settings.height);
+	match mode {
+		// Some drivers (Mesa radeonsi) ignore the border colour and leave the padding
+		// zeroed, which is green in NV12. Zero is black in RGB, so pad there and convert
+		// to NV12 in a second pass without borders; both stay in GPU memory.
+		Mode::Va => (
+			format!(
+				"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=BGRx,{size} ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12,{size}"
+			),
+			format!("vapostproc add-borders=true ! video/x-raw,format=BGRA,{preview_size}"),
+		),
+		Mode::Nvidia => (
+			format!(
+				"glupload ! glcolorconvert ! glvideomixer name=fit background=black sink_0::sizing-policy=keep-aspect-ratio sink_0::width={width} sink_0::height={height} ! video/x-raw(memory:GLMemory),format=RGBA,{size}",
+				width = settings.width,
+				height = settings.height
+			),
+			format!(
+				"glcolorscale ! video/x-raw(memory:GLMemory),format=RGBA,{preview_size} ! gldownload ! videoconvert ! video/x-raw,format=BGRA"
+			),
+		),
+		// ponytail: CPU scaling avoids mixing VAMemory and legacy VASurface buffers;
+		// add legacy GPU postprocessing only if measured scaling cost warrants it.
+		Mode::VaCopy | Mode::VaLegacy => (
+			format!("videoconvertscale add-borders=true ! video/x-raw,format=NV12,{size}"),
+			format!("videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{preview_size}"),
+		),
+		Mode::NvidiaCopy | Mode::Software => (
+			format!("videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{size}"),
+			format!("videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{preview_size}"),
+		),
+		// DMA-BUF-only producers require a modifier in the source offer, which only an
+		// importer downstream (glupload, enumerating EGL modifiers) can satisfy; the
+		// CPU-copy chains above only ever offer system-memory formats.
+		Mode::GlSoftware => (
+			format!(
+				"glupload ! glcolorconvert ! gldownload ! videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{size}"
+			),
+			format!("videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{preview_size}"),
+		),
+	}
+}
+
 pub(super) struct Capture {
 	pipeline: gst::Pipeline,
 	pub frames: app::AppSink,
@@ -159,62 +214,7 @@ impl Capture {
 			return Err(INVALID);
 		}
 		let bitrate = bitrate.clamp(250_000, settings.bit_rate());
-		// No fixed framerate in the scaler caps: a fixed rate there propagates upstream
-		// into pipewiresrc's PipeWire offers, which then fail to intersect producers that
-		// advertise a variable rate (framerate 0/1 plus maxFramerate, e.g. Niri 26.04's
-		// DMA-BUF-only screencast). videorate bounds the rate with max-rate instead, and
-		// both tee branches share that bound, so the GL mixer needs no fixed-caps rate.
-		let size = format!(
-			"width={},height={},pixel-aspect-ratio=1/1",
-			settings.width, settings.height
-		);
-		let preview_size = format!("width={},height={}", settings.width, settings.height);
-		let (scale, preview_scale) = match mode {
-			// Some drivers (Mesa radeonsi) ignore the border colour and leave the padding
-			// zeroed, which is green in NV12. Zero is black in RGB, so pad there and convert
-			// to NV12 in a second pass without borders; both stay in GPU memory.
-			Mode::Va => (
-				format!(
-					"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=BGRx,{size} ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12,{size}"
-				),
-				format!("vapostproc add-borders=true ! video/x-raw,format=BGRA,{preview_size}"),
-			),
-			Mode::Nvidia => (
-				format!(
-					"glupload ! glcolorconvert ! glvideomixer name=fit background=black sink_0::sizing-policy=keep-aspect-ratio sink_0::width={width} sink_0::height={height} ! video/x-raw(memory:GLMemory),format=RGBA,{size}",
-					width = settings.width,
-					height = settings.height
-				),
-				format!(
-					"glcolorscale ! video/x-raw(memory:GLMemory),format=RGBA,{preview_size} ! gldownload ! videoconvert ! video/x-raw,format=BGRA"
-				),
-			),
-			// ponytail: CPU scaling avoids mixing VAMemory and legacy VASurface buffers;
-			// add legacy GPU postprocessing only if measured scaling cost warrants it.
-			Mode::VaCopy | Mode::VaLegacy => (
-				format!("videoconvertscale add-borders=true ! video/x-raw,format=NV12,{size}"),
-				format!(
-					"videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{preview_size}"
-				),
-			),
-			Mode::NvidiaCopy | Mode::Software => (
-				format!("videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{size}"),
-				format!(
-					"videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{preview_size}"
-				),
-			),
-			// DMA-BUF-only producers require a modifier in the source offer, which only an
-			// importer downstream (glupload, enumerating EGL modifiers) can satisfy; the
-			// CPU-copy chains above only ever offer system-memory formats.
-			Mode::GlSoftware => (
-				format!(
-					"glupload ! glcolorconvert ! gldownload ! videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{size}"
-				),
-				format!(
-					"videoconvertscale add-borders=true ! video/x-raw,format=BGRA,{preview_size}"
-				),
-			),
-		};
+		let (scale, preview_scale) = scale(mode, &settings);
 		let encoder = match mode {
 			Mode::Va | Mode::VaCopy => format!(
 				"vah264enc name=encoder rate-control=cbr bitrate={} key-int-max={} b-frames=0",
@@ -292,6 +292,7 @@ impl Capture {
 		let frames = sink(&bin, "frames")?;
 		let preview = sink(&bin, "preview")?;
 		let preview_gate = bin.by_name("preview-gate").ok_or(UNAVAILABLE)?;
+		fix_variable_rate(&bin, mode, settings.fps)?;
 		bound(
 			&source.static_pad("src").ok_or(UNAVAILABLE)?,
 			MAX_SOURCE_BYTES,
@@ -489,6 +490,39 @@ fn rate_bound(pad: &gst::Pad, fps: u32) {
 			gst::PadProbeReturn::Drop
 		}
 	});
+}
+
+/// glvideomixer fixates a variable input rate (0/1) to 25/1; rewrite that
+/// caps downstream of the source rate filter to the selected rate so the
+/// mixer output matches the selection. Fixed-rate sources keep their rate.
+fn fix_variable_rate(bin: &gst::Bin, mode: Mode, fps: u32) -> Result<(), &'static str> {
+	if mode != Mode::Nvidia {
+		return Ok(());
+	}
+	let pad = bin
+		.by_name("source-rate")
+		.and_then(|rate| rate.static_pad("src"))
+		.ok_or(UNAVAILABLE)?;
+	let target = gst::Fraction::new(i32::try_from(fps.max(1)).unwrap_or(i32::MAX), 1);
+	pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
+		let Some(gst::EventView::Caps(caps)) = info.event().map(|event| event.view()) else {
+			return gst::PadProbeReturn::Ok;
+		};
+		let caps = caps.caps_owned();
+		let Some(structure) = caps.structure(0) else {
+			return gst::PadProbeReturn::Ok;
+		};
+		if structure.get::<gst::Fraction>("framerate").ok() != Some(gst::Fraction::new(0, 1)) {
+			return gst::PadProbeReturn::Ok;
+		}
+		let mut caps = caps.copy();
+		caps.make_mut().set("framerate", target);
+		if let Some(event) = info.event_mut() {
+			*event = gst::event::Caps::new(&caps);
+		}
+		gst::PadProbeReturn::Ok
+	});
+	Ok(())
 }
 
 /// Whether a picture at the given PTS is at least the selected frame interval
@@ -876,6 +910,83 @@ mod tests {
 			}
 		}
 	}
+	/// glvideomixer fixates a variable (0/1) input rate to 25/1. The NVIDIA rate
+	/// rewrite must make its output follow the selected rate while leaving a
+	/// fixed-rate source at its own rate.
+	#[test]
+	fn nvidia_mixer_rate_follows_variable_input_and_keeps_fixed_rate() {
+		gst::init().unwrap();
+		for factory in ["glupload", "glcolorconvert", "gldownload"] {
+			if gst::ElementFactory::find(factory).is_none() {
+				return;
+			}
+		}
+		if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
+			return;
+		}
+		let variable = nvidia_mixer_rate(gst::Fraction::new(0, 1), 60)
+			.expect("NVIDIA mixer did not negotiate a variable-rate input");
+		assert_eq!(variable, gst::Fraction::new(60, 1));
+		let fixed = nvidia_mixer_rate(gst::Fraction::new(30, 1), 60)
+			.expect("NVIDIA mixer did not negotiate a fixed-rate input");
+		assert_eq!(fixed, gst::Fraction::new(30, 1));
+	}
+
+	fn nvidia_mixer_rate(input: gst::Fraction, selected: u32) -> Option<gst::Fraction> {
+		use gstreamer_app as app;
+		let settings = Settings {
+			source: SourceId::Display(1),
+			width: 64,
+			height: 64,
+			fps: selected,
+			cursor: false,
+			audio: false,
+		};
+		let (scale, _) = scale(Mode::Nvidia, &settings);
+		let description = format!(
+			"appsrc name=src format=time caps=video/x-raw,format=BGRA,width=64,height=64,framerate={}/{} ! \
+			videorate name=source-rate drop-only=true max-rate={selected} ! {scale} ! fakesink sync=false",
+			input.numer(),
+			input.denom()
+		);
+		let pipeline = gst::parse::launch(&description)
+			.ok()?
+			.downcast::<gst::Pipeline>()
+			.ok()?;
+		fix_variable_rate(pipeline.upcast_ref(), Mode::Nvidia, selected).ok()?;
+		let appsrc = pipeline.by_name("src")?.downcast::<app::AppSrc>().ok()?;
+		appsrc.set_property("stream-type", app::AppStreamType::Stream);
+		pipeline.set_state(gst::State::Playing).ok()?;
+		let rate = if input.numer() == 0 {
+			selected
+		} else {
+			u32::try_from(input.numer() / input.denom().max(1)).ok()?
+		};
+		let step = gst::ClockTime::from_nseconds(1_000_000_000 / u64::from(rate));
+		for index in 0..8u64 {
+			let mut buffer = gst::Buffer::from_slice(vec![0u8; 64 * 64 * 4]);
+			buffer.make_mut().set_pts(gst::ClockTime::from_nseconds(
+				index * 1_000_000_000 / u64::from(rate),
+			));
+			buffer.make_mut().set_duration(step);
+			appsrc.push_buffer(buffer).ok()?;
+		}
+		appsrc.end_of_stream().ok()?;
+		let message = pipeline.bus()?.timed_pop_filtered(
+			gst::ClockTime::from_seconds(5),
+			&[gst::MessageType::Eos, gst::MessageType::Error],
+		)?;
+		let caps = pipeline
+			.by_name("fit")?
+			.static_pad("src")
+			.and_then(|pad| pad.current_caps());
+		let _ = pipeline.set_state(gst::State::Null);
+		if !matches!(message.view(), gst::MessageView::Eos(_)) {
+			return None;
+		}
+		caps?.structure(0)?.get::<gst::Fraction>("framerate").ok()
+	}
+
 	/// The gate behind the rate bound: pictures closer than one frame
 	/// interval after the last accepted one drop, untimestamped pictures
 	/// pass, and a backwards timestamp resets instead of wedging.
