@@ -73,6 +73,9 @@ struct Live {
 	/// When the transport task was first seen finished while the capture worker's
 	/// own outcome had not been reported yet.
 	task_finished_at: Option<Instant>,
+	/// StopStream was already queued as soon as the transport task finished, before
+	/// waiting for the capture worker's more specific outcome.
+	stop_sent: bool,
 }
 struct Closing {
 	context: Context,
@@ -175,8 +178,10 @@ impl Screen {
 	/// Retires the live share, asks Discord to stop the stream, and shows `message`.
 	fn close(&mut self, context: Context, message: impl Into<Cow<'static, str>>) {
 		self.pending = None;
+		let already_stopping =
+			self.closing.is_some() || self.live.as_ref().is_some_and(|live| live.stop_sent);
 		self.retire_live();
-		if self.closing.is_none() {
+		if !already_stopping {
 			self.closing = Some(Closing {
 				context,
 				started: Instant::now(),
@@ -244,7 +249,13 @@ impl Screen {
 			}
 			screen::Event::Deleted { reason } => {
 				self.pending = None;
-				self.retire_live();
+				let awaiting_capture = self
+					.live
+					.as_ref()
+					.is_some_and(|live| live.stop_sent && live.task.is_finished());
+				if !awaiting_capture {
+					self.retire_live();
+				}
 				self.closing = None;
 				// A server-side end names its cause, so it is never mistaken for a local stop.
 				self.status = reason.unwrap_or("Screen sharing stopped").into();
@@ -254,7 +265,14 @@ impl Screen {
 			}
 			screen::Event::Failed(message) => match &mut self.closing {
 				// Only the stop is in flight, so this is that stop being refused.
-				Some(closing) if self.pending.is_none() && self.live.is_none() => {
+				Some(closing)
+					if self.pending.is_none()
+						&& (self.live.is_none()
+							|| self
+								.live
+								.as_ref()
+								.is_some_and(|live| live.stop_sent && live.task.is_finished())) =>
+				{
 					note("stop_unsent", message);
 					closing.unsent = true;
 				}
@@ -550,6 +568,26 @@ impl Screen {
 				});
 			}
 			if live.task.is_finished() && failure.is_none() {
+				// Retire the Discord share immediately; the ended transport must not wait
+				// for the capture worker's diagnostic. Keep polling the worker briefly so
+				// its specific outcome can still replace the generic message.
+				if !live.stop_sent {
+					live.stop_sent = true;
+					if self.closing.is_none() {
+						let context = live.context;
+						self.closing = Some(Closing {
+							context,
+							started: Instant::now(),
+							timed_out: false,
+							unsent: false,
+						});
+						self.command = Some(Command::Voice(voice::Command::StopStream {
+							channel: context.channel,
+							request: context.request,
+							stream_request: context.stream_request,
+						}));
+					}
+				}
 				// The capture worker reports its outcome on a separate channel, which can
 				// lag the transport task ending (the worker closes the frame channel
 				// first). Give that report a brief grace period so its cause is not
@@ -738,6 +776,7 @@ impl Screen {
 			events,
 			change: None,
 			task_finished_at: None,
+			stop_sent: false,
 		});
 		Ok(())
 	}
