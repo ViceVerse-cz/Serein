@@ -252,6 +252,26 @@ impl Drop for SourceChange {
 	}
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl Worker {
+	/// Deterministic worker handle for lifecycle tests; no capture thread starts.
+	#[doc(hidden)]
+	pub fn synthetic(done: mpsc::Receiver<Result<(), Cow<'static, str>>>) -> Self {
+		Self {
+			stop: Arc::new(AtomicBool::new(false)),
+			ready: Arc::new(AtomicBool::new(false)),
+			preview: Arc::new(Mutex::new(None)),
+			done: Some(done),
+			#[cfg(target_os = "linux")]
+			status: Arc::new(Mutex::new("")),
+			preview_visible: Arc::new(AtomicBool::new(true)),
+			captured: Arc::new(AtomicBool::new(false)),
+			#[cfg(target_os = "windows")]
+			updates: mpsc::sync_channel(1).0,
+		}
+	}
+}
+
 impl Worker {
 	pub fn start(
 		settings: Settings,

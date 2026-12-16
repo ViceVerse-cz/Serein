@@ -475,7 +475,12 @@ OpenH264. Flatpak needs compatible plugins/GPU access inside its runtime; no ext
 permission or host socket access is added. Native Linux validation remains pending.
 
 Niri portal capture normalizes frame timestamps at arrival before frame-rate filtering,
-including on Niri 26.04 where presentation timestamps remain constant. This preserves
+including on Niri 26.04 where presentation timestamps remain constant. Niri 26.04's
+portal-gnome screencast also offers only DMA-BUF (BGRA or BGRx) with a mandatory modifier
+and a variable framerate, so the capture pipeline offers no fixed framerate upstream,
+tries the detected GPU's importer first, and falls back to an OpenGL-import software mode
+for DMA-BUF-only streams; using `xdg-desktop-portal-wlr` as the backend is the known
+workaround until native capture against that producer is verified. This preserves
 the existing VA-API/NVENC/OpenH264 selection and bounded buffers. Other desktops and
 native X11 retain their existing timestamp handling. The offline `linux_screen --niri-timestamps` regression is synthetic; native capture and Discord delivery remain
 unverified. See [the screen-sharing checks](voice.md) for build/run commands.

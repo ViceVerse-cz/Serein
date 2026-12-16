@@ -659,8 +659,27 @@ pipewiresrc offers. With xdg-desktop-portal-hyprland 1.4.1 that PipeWire clock w
 never to advance (zero graph ticks), so GStreamer held every picture after the first: the
 preview froze and the portal repeatedly renegotiated for buffers. That portal also sent no
 pixel aspect, so the first caps filter prefers square pixels instead of letting pipewiresrc
-fixate the scaler's range to 1/2147483647. Scaled output caps carry the requested frame
-rate, so NVENC's GL mixer cannot fixate a different rate from another tee branch. Synthetic
+fixate the scaler's range to 1/2147483647. Neither tee branch requests a fixed framerate
+upstream any more: `videorate` bounds both branches with `max-rate` and a presentation-time
+gate drops pictures closer than the selected interval (max-rate alone does not guarantee the
+rate when negotiated output remains variable), because a fixed rate in the scaler caps
+propagates upstream into pipewiresrc's PipeWire offers and fails to intersect producers
+advertising a variable rate (`framerate 0/1` plus `maxFramerate`). PipeWire can leave
+duration unset for such streams while GStreamer 1.24's variable-rate drop-only path requires
+a nonzero duration, so the pipeline fills missing durations with the selected frame interval
+before both `videorate` elements without changing caps negotiation. The GL mixer fixates a
+variable input rate to 25 fps unless its caps carry a rate, so the NVIDIA path rewrites a
+variable rate downstream of `videorate` to the selected rate while fixed-rate sources keep
+their own. The detected
+GPU's own encoder/import mode also goes first everywhere, since a failed first negotiation
+can leave the portal stream unable to renegotiate. Producers that only offer DMA-BUF with a
+mandatory modifier are served by the vendor zero-copy import where the driver enumerates
+that modifier, and otherwise by an OpenGL-import software fallback (`glupload` into the
+bundled OpenH264 encoder); the pure CPU-copy chains only offer system-memory formats and
+cannot intersect such producers. These retries require the portal to keep the approved
+stream usable after an earlier failed negotiation; if it closes the session, a fresh
+approved capture is required. Live Niri 26.04 capture (NVIDIA and Intel reports) remains
+unverified pending reporter retests. Synthetic
 tests reproduce the clock and pixel-aspect failures. One live call on CachyOS with Hyprland
 0.57.0 and an NVIDIA RTX 3070 stayed smooth for local and remote viewers; GNOME, KDE, other
 wlroots compositors, VA-API and X11 remain untested with the system clock.

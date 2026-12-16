@@ -5359,6 +5359,7 @@ impl MessagingUi {
 		let enabled = self.screen.busy
 			|| (state.demo && !suppressed)
 			|| (self.screen.supported
+				&& !self.screen.restarting
 				&& state.voice.active.as_ref().is_some_and(|call| {
 					matches!(call.phase, Phase::Connected | Phase::Waiting)
 						&& state.can_stream(call.channel)
@@ -5394,6 +5395,8 @@ impl MessagingUi {
 					} else {
 						&*self.screen.status
 					})
+			} else if self.screen.restarting {
+				"Previous screen share is still closing."
 			} else {
 				"Screen sharing requires a connected call and video permission on a supported desktop."
 			},
@@ -5951,6 +5954,7 @@ impl MessagingUi {
 				let can_share = self.screen.busy
 					|| (state.demo && !suppressed)
 					|| (self.screen.supported
+						&& !self.screen.restarting
 						&& matches!(phase, Phase::Connected | Phase::Waiting)
 						&& state.can_stream(channel_id));
 				let processing = !state.demo && self.voice_available;
@@ -6017,6 +6021,8 @@ impl MessagingUi {
 							} else {
 								"Share a screen or window"
 							}
+						} else if self.screen.restarting {
+							"Previous screen share is still closing."
 						} else {
 							"Screen sharing requires a connected call and video permission on a supported desktop."
 						},
