@@ -1105,4 +1105,170 @@ mod tests {
 		assert!(screen.pending.as_ref().unwrap().stage);
 		assert!(screen.live.is_none());
 	}
+	fn live_screen(
+		runtime: &Runtime,
+		result: mpsc::Receiver<Result<(), Cow<'static, str>>>,
+	) -> (
+		Screen,
+		State,
+		ui::MessagingUi,
+		egui::Context,
+		Call<'static>,
+		Context,
+	) {
+		let channel = Id(22);
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		let mut role = state.permissions.guilds[&Id(10)].roles.as_ref().unwrap()[0].clone();
+		role.bits |= model::permissions::STREAM;
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: Event::Permissions(client_core::permissions::Event::Role {
+				guild: Id(10),
+				role,
+			}),
+		});
+		state.start_call(channel, false).unwrap();
+		let active = state.voice.active.as_mut().unwrap();
+		active.phase = voice::Phase::Connected;
+		let request = active.request;
+		let mut ui = ui::MessagingUi::default();
+		ui.screen.context = Some((state.generation, channel, request));
+		let call = Call {
+			generation: state.generation,
+			channel,
+			request,
+			user: Id(1),
+			peer: Some(Id(2)),
+			stage: false,
+			session: "synthetic-session",
+			identity: Identity::generate(),
+		};
+		let context = Context {
+			generation: state.generation,
+			channel,
+			request,
+			stream_request: 9,
+		};
+		let (_, events) = watch::channel(None);
+		let mut task = runtime.spawn(async {});
+		runtime.block_on(async { (&mut task).await.unwrap() });
+		let live = Live {
+			context,
+			worker: Worker::synthetic(result),
+			task,
+			events,
+			change: None,
+			task_finished_at: None,
+			stop_sent: false,
+		};
+		(
+			Screen {
+				live: Some(live),
+				..Screen::default()
+			},
+			state,
+			ui,
+			egui::Context::default(),
+			call,
+			context,
+		)
+	}
+
+	#[test]
+	fn early_transport_stop_waits_for_delayed_capture_outcome_after_deletion() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap();
+		let (done, result) = mpsc::sync_channel(1);
+		let (mut desktop, state, mut ui, ctx, call, context) = live_screen(&runtime, result);
+
+		assert!(matches!(
+			desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone())),
+			Some(Command::Voice(voice::Command::StopStream {
+				stream_request,
+				..
+			})) if stream_request == context.stream_request
+		));
+		assert!(desktop.live.is_some() && desktop.closing.is_some());
+		assert!(
+			desktop
+				.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()))
+				.is_none()
+		);
+
+		let mut deleted = Event::Voice(voice::Event::Stream {
+			channel: context.channel,
+			request: context.request,
+			stream_request: context.stream_request,
+			event: screen::Event::Deleted { reason: None },
+		});
+		desktop.observe(&state, &mut deleted);
+		assert!(desktop.live.is_some());
+		assert!(desktop.closing.is_none());
+
+		done.send(Err(Cow::Borrowed("Synthetic capture failure")))
+			.unwrap();
+		assert!(
+			desktop
+				.poll(&runtime, &state, &mut ui, &ctx, Some(call))
+				.is_none()
+		);
+		assert!(desktop.live.is_none());
+		assert_eq!(desktop.status, "Synthetic capture failure");
+	}
+
+	#[test]
+	fn early_stop_failure_is_retried_after_reconnect() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap();
+		let (_done, result) = mpsc::sync_channel(1);
+		let (mut desktop, mut state, mut ui, ctx, call, context) = live_screen(&runtime, result);
+
+		assert!(matches!(
+			desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone())),
+			Some(Command::Voice(voice::Command::StopStream {
+				stream_request,
+				..
+			})) if stream_request == context.stream_request
+		));
+		state.gateway_connected = false;
+		let mut failed = Event::Voice(voice::Event::Stream {
+			channel: context.channel,
+			request: context.request,
+			stream_request: context.stream_request,
+			event: screen::Event::Failed(
+				"Voice signaling is disconnected; screen-share action was not sent",
+			),
+		});
+		desktop.observe(&state, &mut failed);
+		assert!(
+			desktop
+				.closing
+				.as_ref()
+				.is_some_and(|closing| closing.unsent)
+		);
+		assert!(
+			desktop
+				.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()))
+				.is_none()
+		);
+		state.gateway_connected = true;
+		assert!(matches!(
+			desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call)),
+			Some(Command::Voice(voice::Command::StopStream {
+				stream_request,
+				..
+			})) if stream_request == context.stream_request
+		));
+		assert!(
+			desktop
+				.closing
+				.as_ref()
+				.is_some_and(|closing| !closing.unsent)
+		);
+	}
 }
