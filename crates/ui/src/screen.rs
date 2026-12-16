@@ -865,6 +865,20 @@ mod tests {
 	}
 
 	#[test]
+	fn retiring_share_blocks_new_picker_until_cleanup_finishes() {
+		let state = test_support::voice_demo_state();
+		let mut picker = ScreenUi {
+			restarting: true,
+			..Default::default()
+		};
+		picker.launch(&state);
+		assert!(!picker.open && picker.context.is_none() && picker.request.is_none());
+		picker.restarting = false;
+		picker.launch(&state);
+		assert!(picker.open && picker.context.is_some());
+	}
+
+	#[test]
 	fn system_picker_offers_every_choice_and_starts_with_the_bound() {
 		let mut picker = ScreenUi {
 			selected: Some(SourceId::Portal),
