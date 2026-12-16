@@ -165,7 +165,13 @@ impl ForumUi {
 		{
 			self.draft = None;
 		}
+		// An open menu takes Escape first, and so does a field whose menu key was pressed in the
+		// same frame.
 		if self.draft.is_some()
+			&& !egui::Popup::is_any_open(ui.ctx())
+			&& ![title_id(), body_id()]
+				.into_iter()
+				.any(|id| crate::text_menu::takes_escape(ui.ctx(), id))
 			&& ui
 				.ctx()
 				.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -694,6 +700,18 @@ impl ForumUi {
 		let Some(draft) = self.draft.as_mut() else {
 			return;
 		};
+		let ctx = ui.ctx().clone();
+		crate::text_menu::apply_refocus(&ctx, title_id());
+		crate::text_menu::apply_refocus(&ctx, body_id());
+		if crate::text_menu::menu_opening(&ctx)
+			&& ctx.memory(|m| m.has_focus(title_id()) || m.has_focus(body_id()))
+		{
+			// The text menu owns the opener frame; keep Enter from surrendering the title's
+			// focus or inserting a newline in the body before the menu opens.
+			ctx.input_mut(|i| {
+				i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+			});
+		}
 		let mut submit = false;
 		let mut cancel = false;
 		egui::Frame::new()
@@ -753,6 +771,7 @@ impl ForumUi {
 									true,
 									title_selection,
 									None,
+									None,
 								) {
 									*paste = Some(title_id());
 								}
@@ -794,6 +813,7 @@ impl ForumUi {
 									&mut draft.body,
 									true,
 									body_selection,
+									None,
 									None,
 								) {
 									*paste = Some(body_id());
@@ -2764,13 +2784,15 @@ mod tests {
 		let render = |forum: &mut ForumUi,
 		              state: &mut client_core::State,
 		              commands: &mut Vec<Command>,
-		              scratch: &mut Scratch| {
+		              scratch: &mut Scratch,
+		              events: Vec<egui::Event>| {
 			let output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,
 						egui::vec2(720.0, 640.0),
 					)),
+					events,
 					..Default::default()
 				},
 				|ui| {
@@ -2804,10 +2826,44 @@ mod tests {
 			);
 			output.drop_without_applying_deltas();
 		};
-		render(&mut forum, &mut state, &mut commands, &mut scratch);
+		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 		forum.start_draft("Roadmap ideas".into());
-		render(&mut forum, &mut state, &mut commands, &mut scratch);
+		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 		assert!(commands.is_empty(), "rendering never posts by itself");
+		// Escape closes a title menu opened from the keyboard and keeps the draft and the
+		// title's focus, also when both keys land in one frame, as during a stall.
+		let press = |key| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: Default::default(),
+		};
+		let shift_f10 = || egui::Event::Key {
+			key: egui::Key::F10,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::SHIFT,
+		};
+		for frames in [
+			vec![vec![press(egui::Key::Menu)], vec![press(egui::Key::Escape)]],
+			vec![vec![press(egui::Key::Menu), press(egui::Key::Escape)]],
+			vec![vec![shift_f10()], vec![press(egui::Key::Escape)]],
+			vec![vec![shift_f10(), press(egui::Key::Escape)]],
+		] {
+			// Each case is independent: clear held keys so egui does not rewrite its opener as a repeat.
+			ctx.input_mut(|input| input.keys_down.clear());
+			ctx.memory_mut(|memory| memory.request_focus(title_id()));
+			render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
+			for events in frames {
+				render(&mut forum, &mut state, &mut commands, &mut scratch, events);
+			}
+			render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
+			assert!(!egui::Popup::is_any_open(&ctx));
+			assert!(forum.draft.is_some(), "the menu took Escape");
+			assert_eq!(ctx.memory(|memory| memory.focused()), Some(title_id()));
+		}
 		// An image without text is still a post; Discord accepts an empty starter body.
 		let draft = forum.draft.as_ref().expect("composer stays open");
 		let command = state

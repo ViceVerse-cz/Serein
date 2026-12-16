@@ -4209,6 +4209,7 @@ impl MessagingUi {
 		ctx: &egui::Context,
 		commands: &mut Vec<Command>,
 	) {
+		crate::text_menu::restore_opener(ctx);
 		self.clear_inactive_composer_undo(ctx, state.generation, Some(channel));
 		let had_edit = self.editing.is_some();
 		self.reconcile_edit(state);
@@ -4231,6 +4232,7 @@ impl MessagingUi {
 		if keyboard_enabled
 			&& self.editing.is_none()
 			&& !self.ime_active
+			&& !ctx.input(crate::text_menu::menu_key_pressed)
 			&& !egui::Popup::is_any_open(ctx)
 			&& ctx.memory(|memory| memory.has_focus(ui.make_persistent_id("message-input")))
 			&& state.drafts.get(&channel).is_none_or(String::is_empty)
@@ -4774,7 +4776,32 @@ impl MessagingUi {
 			None
 		};
 		let demo = state.demo;
-		let enter = keyboard_enabled
+		// A menu that just closed on Escape asked for focus back; apply it before the
+		// opener ownership check so the next frame still belongs to the field.
+		text_menu::apply_refocus(ctx, composer_id);
+		// Read the opener before anything below can consume it: a SendMessage chord
+		// bound to Menu or Shift+F10 must not eat the event the menu still needs.
+		let menu_opening = crate::text_menu::menu_opening(ctx)
+			&& ctx.memory(|m| m.has_focus(composer_id) || m.had_focus_last_frame(composer_id));
+		let mut opener_events = Vec::new();
+		if menu_opening && keyboard_enabled {
+			// Hold the opener events back from shortcut checks and take plain Enter out
+			// of this frame even during IME composition, so the editor below cannot turn
+			// it into a newline and a deferred IME Enter cannot activate a menu row.
+			ctx.input_mut(|i| {
+				i.events.retain(|event| {
+					if crate::text_menu::menu_key_event(event) {
+						opener_events.push(event.clone());
+						false
+					} else {
+						true
+					}
+				});
+				i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+			});
+			self.ime_enter = None;
+		}
+		let send_pressed = keyboard_enabled
 			&& !self.ime_active
 			&& !ime_this_frame
 			&& ctx.memory(|m| m.has_focus(composer_id))
@@ -4783,6 +4810,12 @@ impl MessagingUi {
 					.chords(model::KeybindAction::SendMessage)
 					.any(|chord| crate::keybinds::pressed_exact(i, chord))
 			});
+		if menu_opening && keyboard_enabled {
+			ctx.input_mut(|i| i.events.extend(opener_events));
+		}
+		// The text menu owns the frame its opener is pressed in; Enter there opens
+		// the menu instead of sending, even when no suggestion consumed it.
+		let enter = send_pressed && !menu_opening;
 		let placeholder = state.channel(channel).map_or_else(
 			|| crate::i18n::translate("composer-placeholder"),
 			|c| {
@@ -5029,7 +5062,9 @@ impl MessagingUi {
                             && !ime_this_frame
                             && ctx.memory(|m| {
                                 m.has_focus(composer_id) || m.had_focus_last_frame(composer_id)
-                            });
+                            })
+                            // The field's text menu takes Escape before the reply or edit does.
+                            && !text_menu::takes_escape(ctx, composer_id);
                         self.composer_escape_frame = composer_escape.then_some(composer_id);
                         cancel_edit |= editing_here
                             && composer_escape
@@ -5118,6 +5153,7 @@ impl MessagingUi {
                         if keyboard_enabled
                             && !self.ime_active
                             && !ime_this_frame
+                            && !menu_opening
                             && ctx.memory(|m| m.has_focus(composer_id))
 							&& let Some(style) = formatting::Style::consume(ctx, &self.keybinds)
                         {
@@ -5260,8 +5296,14 @@ impl MessagingUi {
                                 } else {
                                     // Visual-order drafts move glyphs away from their chars.
                                     self.spelling.paint(ui, &output, draft);
-                                    self.spelling.track_pointer(ctx, composer_id, &output, draft);
                                 }
+                                self.spelling.track_menu_target(
+                                    ctx,
+                                    composer_id,
+                                    &output,
+                                    draft,
+                                    !bidi_draft,
+                                );
                                 output
                             }).inner;
                         if !self.ime_active && !ime_this_frame {
@@ -5313,8 +5355,14 @@ impl MessagingUi {
                                 tab: true, horizontal_arrows: true, vertical_arrows: true, escape: editing_here,
                             }));
                         }
+                        let menu_caret = self.composer_layout.bidi_caret_anchor(&output);
                         if text_menu::show(
-                            &mut output.response, composer_id, draft, paste_allowed, selection,
+                            &mut output.response,
+                            composer_id,
+                            draft,
+                            paste_allowed,
+                            selection,
+                            menu_caret,
                             Some(text_menu::ComposerSpelling {
                                 spelling: &mut self.spelling,
                                 content_limit: max_content,
@@ -6015,6 +6063,7 @@ impl MessagingUi {
 		self.avatars.sync_pass(ui.ctx().cumulative_pass_nr());
 		let commands = self.show_frame(ui, state);
 		self.end_unseen_keybind_capture();
+		crate::text_menu::restore_opener(ui.ctx());
 		self.end_frame_snapshot(ui.ctx());
 		commands
 	}
@@ -6035,6 +6084,8 @@ impl MessagingUi {
 		self.conversation_shown = None;
 	}
 	fn show_frame(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
+		let focused = ui.ctx().memory(|m| m.focused()).or(self.focus_prev_frame);
+		crate::text_menu::begin_frame(ui.ctx(), focused);
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
 		rtl::scope(
@@ -6857,6 +6908,7 @@ impl MessagingUi {
 						clear: &mut self.remove_attachment_requested,
 						busy: self.upload_busy,
 					};
+					crate::text_menu::restore_opener(ui.ctx());
 					self.forum.show(
 						ui,
 						state,
@@ -8007,6 +8059,181 @@ mod composer_tests {
 			.memory(|memory| memory.focused())
 			.expect("composer focused");
 		let rect = ctx.read_response(composer).unwrap().rect;
+		let key = |key| {
+			[true, false]
+				.map(|pressed| egui::Event::Key {
+					key,
+					physical_key: None,
+					pressed,
+					repeat: false,
+					modifiers: Default::default(),
+				})
+				.to_vec()
+		};
+		let shift_f10 = || {
+			[true, false]
+				.map(|pressed| egui::Event::Key {
+					key: egui::Key::F10,
+					physical_key: None,
+					pressed,
+					repeat: false,
+					modifiers: egui::Modifiers::SHIFT,
+				})
+				.to_vec()
+		};
+		let repeated_menu = || {
+			vec![egui::Event::Key {
+				key: egui::Key::Menu,
+				physical_key: None,
+				pressed: true,
+				repeat: true,
+				modifiers: Default::default(),
+			}]
+		};
+		// egui derives repeat from held keys, overriding the raw event flag, so seed Menu as held.
+		ctx.input_mut(|input| input.keys_down.insert(egui::Key::Menu));
+		// A held Menu key repeats; repeats alone do not open the menu.
+		frame(&mut view, &mut state, repeated_menu());
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		// Release Menu so the next press can open the menu.
+		frame(
+			&mut view,
+			&mut state,
+			vec![egui::Event::Key {
+				key: egui::Key::Menu,
+				physical_key: None,
+				pressed: false,
+				repeat: false,
+				modifiers: Default::default(),
+			}],
+		);
+		// The Menu key opens the same menu with a row focused; Escape hands focus back.
+		frame(&mut view, &mut state, key(egui::Key::Menu));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		assert_ne!(ctx.memory(|memory| memory.focused()), Some(composer));
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		// Shift+F10 opens the same menu where there is no Menu key.
+		frame(&mut view, &mut state, shift_f10());
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		assert_ne!(ctx.memory(|memory| memory.focused()), Some(composer));
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		// Menu and Enter in one frame open the menu; the opener frame must not send.
+		frame(
+			&mut view,
+			&mut state,
+			[key(egui::Key::Menu), key(egui::Key::Enter)].concat(),
+		);
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		assert_eq!(
+			state.drafts.get(&channel).map(String::as_str),
+			Some("draft")
+		);
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		// Rebinding SendMessage does not change opener-frame ownership: with
+		// Ctrl+Enter, plain Enter must not reach the editor as a newline; with
+		// Shift+F10 as the send chord, the opener opens the menu instead of sending.
+		view.keybinds.send_message = model::KeyChord::new("Enter", model::keybinds::CTRL);
+		frame(
+			&mut view,
+			&mut state,
+			[key(egui::Key::Menu), key(egui::Key::Enter)].concat(),
+		);
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		assert_eq!(
+			state.drafts.get(&channel).map(String::as_str),
+			Some("draft")
+		);
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		view.keybinds.send_message = model::KeyChord::new("F10", model::keybinds::SHIFT);
+		frame(&mut view, &mut state, shift_f10());
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		assert_eq!(
+			state.drafts.get(&channel).map(String::as_str),
+			Some("draft")
+		);
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(
+			!labels.iter().any(|(text, _)| text == "Paste"),
+			"{labels:?}"
+		);
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		view.keybinds.send_message = model::KeyChord::new("Enter", 0);
+		// While the menu is open, or opening in the same frame, Escape closes it and keeps
+		// the reply; only a later Escape cancels the reply.
+		state.reply = Some(client_core::Reply::to(Id(20)));
+		frame(&mut view, &mut state, vec![]);
+		let replying = ctx.read_response(composer).unwrap().rect;
+		// egui hit-tests a click against the pointer's previous position, so move it first.
+		frame(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(replying.center())],
+		);
+		frame(
+			&mut view,
+			&mut state,
+			click(replying.center(), egui::PointerButton::Secondary),
+		);
+		let labels = frame(&mut view, &mut state, vec![]);
+		assert!(labels.iter().any(|(text, _)| text == "Paste"), "{labels:?}");
+		for escape in [
+			key(egui::Key::Escape),
+			[key(egui::Key::Menu), key(egui::Key::Escape)].concat(),
+			[shift_f10(), key(egui::Key::Escape)].concat(),
+		] {
+			frame(&mut view, &mut state, escape);
+			let labels = frame(&mut view, &mut state, vec![]);
+			assert!(
+				!labels.iter().any(|(text, _)| text == "Paste"),
+				"{labels:?}"
+			);
+			assert!(state.reply.is_some(), "the menu took Escape");
+		}
+		// The field kept its focus, so the next Escape is the reply's.
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
+		frame(&mut view, &mut state, key(egui::Key::Escape));
+		assert!(state.reply.is_none());
+		frame(&mut view, &mut state, vec![]);
+		frame(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(rect.center())],
+		);
 		frame(
 			&mut view,
 			&mut state,
@@ -8976,9 +9203,14 @@ mod composer_tests {
 				spelling::Dictionary::new("SET UTF-8\n", "2\nhello\nworld\n").unwrap(),
 			),
 		);
+		view.refocus_composer = true;
 		let mut red = 0;
 		for _ in 0..3 {
-			let mut output = ctx.run_ui(Default::default(), |ui| {
+			let input = egui::RawInput {
+				focused: true,
+				..Default::default()
+			};
+			let mut output = ctx.run_ui(input, |ui| {
 				view.composer(ui, &mut state, Id(10), &ctx, &mut vec![]);
 			});
 			output.textures_delta.clear();
@@ -8990,6 +9222,81 @@ mod composer_tests {
 				.count();
 		}
 		assert_eq!(red, 1, "one squiggle under \"helo\"");
+		// The menu key corrects the word at the caret: its first suggestion takes focus. A
+		// word with no suggestion focuses Add to dictionary, which hands focus back too.
+		let composer = ctx
+			.memory(|memory| memory.focused())
+			.expect("composer focused");
+		for (draft, caret, expected, opener) in [
+			(
+				"helo world ",
+				2,
+				"hello world ",
+				(egui::Key::Menu, egui::Modifiers::NONE),
+			),
+			(
+				"hello qxzv ",
+				8,
+				"hello qxzv ",
+				(egui::Key::Menu, egui::Modifiers::NONE),
+			),
+			(
+				"helo world ",
+				2,
+				"hello world ",
+				(egui::Key::F10, egui::Modifiers::SHIFT),
+			),
+		] {
+			state.drafts.insert(Id(10), draft.into());
+			let mut editor = egui::TextEdit::load_state(&ctx, composer).unwrap();
+			editor
+				.cursor
+				.set_char_range(Some(egui::text::CCursorRange::one(
+					egui::text::CCursor::new(caret),
+				)));
+			editor.store(&ctx, composer);
+			for key in [
+				Some(opener),
+				None,
+				Some((egui::Key::Enter, egui::Modifiers::NONE)),
+				None,
+				None,
+			] {
+				let events = key
+					.into_iter()
+					.flat_map(|(key, modifiers)| {
+						[true, false].map(|pressed| egui::Event::Key {
+							key,
+							physical_key: None,
+							pressed,
+							repeat: false,
+							modifiers,
+						})
+					})
+					.collect();
+				let mut output = ctx.run_ui(
+					egui::RawInput {
+						events,
+						focused: true,
+						..Default::default()
+					},
+					|ui| {
+						view.composer(ui, &mut state, Id(10), &ctx, &mut vec![]);
+					},
+				);
+				output.textures_delta.clear();
+			}
+			assert_eq!(
+				state.drafts.get(&Id(10)).map(String::as_str),
+				Some(expected)
+			);
+			assert_eq!(
+				ctx.memory(|memory| memory.focused()),
+				Some(composer),
+				"{draft}"
+			);
+		}
+		assert!(view.spelling.misspelled("qxzv", None).is_empty());
 		// Logging out keeps the device's spelling settings and dictionaries.
 		view.clear();
 		assert_eq!(view.spelling.misspelled("helo world ", None).len(), 1);
