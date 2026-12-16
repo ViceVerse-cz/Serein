@@ -303,21 +303,23 @@ impl State {
 				.selected
 				.is_some_and(|channel| self.can_read_history(channel))
 	}
-	/// Scroll to the first message when it is already loaded, or request the oldest page.
+	/// Scroll to the top when the start is already loaded, or request the oldest page.
+	/// A thread without replies is loaded at its start too: only its starter sits there.
 	/// Zero is only a pagination cursor: the service returns messages after it, oldest first.
 	pub fn open_start(&mut self) -> Option<crate::Command> {
 		if !self.can_jump_start() {
 			return None;
 		}
-		if self.older_exhausted
-			&& let Some(first) = self.timeline.iter().next().map(|message| message.id)
-		{
-			self.search_target = Some(first);
-			self.start_target = Some(first);
+		if self.older_exhausted && !self.timeline.older_evicted() {
+			self.start_jump = true;
 			self.revision += 1;
 			return None;
 		}
-		Some(self.open_after_window(Id(0)))
+		let command = self.open_after_window(Id(0));
+		if let crate::Command::History { request, .. } = &command {
+			self.start_request = Some(*request);
+		}
+		Some(command)
 	}
 	/// The message the service counts as the selected channel's latest while the loaded page
 	/// is the live edge: the newest page, without targeted browsing or a page in flight.
@@ -2004,7 +2006,7 @@ mod navigation_tests {
 		assert!(state.history_targeted && state.history_pending && state.revision > revision);
 		assert!(state.open_start().is_none(), "one request at a time");
 		page(&mut state, (1..=50).map(message).collect());
-		assert_eq!(state.search_target.take(), Some(Id(1)));
+		assert!(std::mem::take(&mut state.start_jump) && state.search_target.is_none());
 		assert!(state.older_exhausted && !state.can_load_older());
 		assert!(matches!(
 			state.newer_history(),
@@ -2014,16 +2016,17 @@ mod navigation_tests {
 			})
 		));
 		page(&mut state, (51..=100).map(message).collect());
+		assert!(!state.start_jump, "a newer page is not a start jump");
 		// The start stays loaded through newer pages, so jumping back needs no request.
 		let revision = state.revision;
 		assert!(state.open_start().is_none());
-		assert_eq!(state.search_target, Some(Id(1)));
+		assert!(state.start_jump);
 		assert!(state.revision > revision && !state.history_pending);
 
 		state.gateway_connected = false;
-		state.search_target = None;
+		state.start_jump = false;
 		assert!(!state.can_jump_start() && state.open_start().is_none());
-		assert!(state.search_target.is_none());
+		assert!(!state.start_jump);
 	}
 	/// Verify SendResult reconciles own read state without briefly showing the DM channel as unread.
 	#[test]
