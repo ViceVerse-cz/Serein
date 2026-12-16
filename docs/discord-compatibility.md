@@ -370,6 +370,10 @@ Scroll zoom enlarges it. A larger file fits the window first.
 A still message picture requests an unofficial media-proxy WebP with `quality=lossless`, sized to the texture.
 An animated GIF or WebP requests a sized proxy GIF first.
 `quality=lossless` and `animated=true` are unofficial.
+An AVIF attachment that Discord flags `IS_ANIMATED` requests animated WebP through the same unofficial proxy
+path. It has no GIF fallback, because this client has no AVIF decoder. An unflagged AVIF stays a still.
+On 2026-12-16 one live animated AVIF attachment (an AVIF image sequence) was checked: with `animated=true`
+the proxy returned an animated WebP with all 20 frames, and without it a still WebP. Other AVIF files are untested.
 A rejected request stays a placeholder.
 Tenor and Klipy previews stay on their original URL.
 
