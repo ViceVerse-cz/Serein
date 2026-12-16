@@ -657,7 +657,10 @@ upstream any more: `videorate` bounds both branches with `max-rate` and a presen
 gate drops pictures closer than the selected interval (max-rate alone does not guarantee the
 rate when negotiated output remains variable), because a fixed rate in the scaler caps
 propagates upstream into pipewiresrc's PipeWire offers and fails to intersect producers
-advertising a variable rate (`framerate 0/1` plus `maxFramerate`). The GL mixer fixates a
+advertising a variable rate (`framerate 0/1` plus `maxFramerate`). PipeWire can leave
+duration unset for such streams while GStreamer 1.24's variable-rate drop-only path requires
+a nonzero duration, so the pipeline fills missing durations with the selected frame interval
+before both `videorate` elements without changing caps negotiation. The GL mixer fixates a
 variable input rate to 25 fps unless its caps carry a rate, so the NVIDIA path rewrites a
 variable rate downstream of `videorate` to the selected rate while fixed-rate sources keep
 their own. The detected
@@ -666,7 +669,9 @@ can leave the portal stream unable to renegotiate. Producers that only offer DMA
 mandatory modifier are served by the vendor zero-copy import where the driver enumerates
 that modifier, and otherwise by an OpenGL-import software fallback (`glupload` into the
 bundled OpenH264 encoder); the pure CPU-copy chains only offer system-memory formats and
-cannot intersect such producers. Live Niri 26.04 capture (NVIDIA and Intel reports) remains
+cannot intersect such producers. These retries require the portal to keep the approved
+stream usable after an earlier failed negotiation; if it closes the session, a fresh
+approved capture is required. Live Niri 26.04 capture (NVIDIA and Intel reports) remains
 unverified pending reporter retests. Synthetic
 tests reproduce the clock and pixel-aspect failures. One live call on CachyOS with Hyprland
 0.57.0 and an NVIDIA RTX 3070 stayed smooth for local and remote viewers; GNOME, KDE, other

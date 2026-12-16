@@ -701,15 +701,15 @@ pub(super) fn run(
 		.await;
 		ready.store(false, Ordering::Release);
 		stop.store(true, Ordering::Release);
+		// Close the frame channel first so a healthy transport can retire this share
+		// even if native audio cleanup below stalls. The desktop waits briefly for the
+		// worker's own outcome before falling back to the generic end-of-share message.
+		drop(send);
 		if let Some(portal) = portal {
 			portal.close().await;
 		}
 		// Revoke the portal before waiting for a possibly blocked native audio driver.
 		drop(audio);
-		// Drop the frame channel last: closing it ends the stream transport, which must
-		// not finish (and be reported as a generic end) before this outcome is published
-		// to the desktop by the worker thread returning this result.
-		drop(send);
 		result
 	})
 }

@@ -251,7 +251,7 @@ impl Capture {
 			split. ! queue max-size-buffers=1 max-size-bytes={MAX_RAW_BYTES} max-size-time=0 leaky=downstream ! \
 			identity name=gate ! {encode} appsink name=frames sync=false async=false max-buffers=1 enable-last-sample=false wait-on-eos=false \
 			split. ! queue max-size-buffers=1 max-size-bytes={MAX_RAW_BYTES} max-size-time=0 leaky=downstream ! \
-			valve name=preview-gate drop-mode=forward-sticky-events ! videorate drop-only=true max-rate={} ! {preview_scale} ! \
+			valve name=preview-gate drop-mode=forward-sticky-events ! videorate name=preview-rate drop-only=true max-rate={} ! {preview_scale} ! \
 			appsink name=preview sync=false async=false max-buffers=1 drop=true enable-last-sample=false wait-on-eos=false",
 			settings.fps, settings.fps
 		);
@@ -292,6 +292,8 @@ impl Capture {
 		let frames = sink(&bin, "frames")?;
 		let preview = sink(&bin, "preview")?;
 		let preview_gate = bin.by_name("preview-gate").ok_or(UNAVAILABLE)?;
+		fill_missing_duration(&bin, "source-rate", settings.fps)?;
+		fill_missing_duration(&bin, "preview-rate", settings.fps)?;
 		fix_variable_rate(&bin, mode, settings.fps)?;
 		bound(
 			&source.static_pad("src").ok_or(UNAVAILABLE)?,
@@ -490,6 +492,32 @@ fn rate_bound(pad: &gst::Pad, fps: u32) {
 			gst::PadProbeReturn::Drop
 		}
 	});
+}
+
+/// GStreamer 1.24's drop-only videorate asserts that an output buffer has a
+/// valid, nonzero duration when the negotiated rate stays variable (0/1).
+/// PipeWire leaves duration unset for such streams, so give each missing
+/// duration the selected frame interval before the rate filter sees it. This
+/// changes buffer metadata only, never caps negotiation.
+fn fill_missing_duration(bin: &gst::Bin, name: &str, fps: u32) -> Result<(), &'static str> {
+	let pad = bin
+		.by_name(name)
+		.and_then(|element| element.static_pad("sink"))
+		.ok_or(UNAVAILABLE)?;
+	let interval = gst::ClockTime::from_nseconds(1_000_000_000 / u64::from(fps.max(1)));
+	pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+		if let Some(gst::PadProbeData::Buffer(buffer)) = &mut info.data {
+			let buffer = buffer.make_mut();
+			if buffer
+				.duration()
+				.is_none_or(|duration| duration.nseconds() == 0)
+			{
+				buffer.set_duration(interval);
+			}
+		}
+		gst::PadProbeReturn::Ok
+	});
+	Ok(())
 }
 
 /// glvideomixer fixates a variable input rate (0/1) to 25/1; rewrite that
@@ -834,10 +862,37 @@ mod tests {
 	/// when negotiated output stays variable, so the presentation-time
 	/// probes must bound accepted pictures. Feed one picture at a time and
 	/// wait for the source rate filter to take it, so the single-picture
-	/// leaky queues cannot drop inputs before the probes under test. Assert
-	/// accepted PTS spacing on both sinks.
+	/// leaky queues cannot drop inputs before the probes under test. Cover both
+	/// duration-bearing and durationless production input and assert accepted
+	/// PTS spacing on both sinks.
 	#[test]
 	fn accepted_pictures_are_bounded_by_the_selected_rate() {
+		for with_duration in [true, false] {
+			let (frames, previews) = rate_bound_samples(with_duration);
+			let mode = if with_duration {
+				"duration"
+			} else {
+				"durationless"
+			};
+			let interval = 1_000_000_000 / 15; // selected 15fps, in nanoseconds
+			for (accepted, label) in [(&frames, "frames"), (&previews, "previews")] {
+				assert!(
+					(5..=20).contains(&accepted.len()),
+					"accepted {} {mode} {label} pictures",
+					accepted.len()
+				);
+				for pair in accepted.windows(2) {
+					let gap = pair[1].nseconds().saturating_sub(pair[0].nseconds());
+					assert!(
+						gap + 1_000_000 >= interval,
+						"{mode} {label} accepted pictures {gap}ns apart at 15fps"
+					);
+				}
+			}
+		}
+	}
+
+	fn rate_bound_samples(with_duration: bool) -> (Vec<gst::ClockTime>, Vec<gst::ClockTime>) {
 		gst::init().unwrap();
 		let appsrc = gst::ElementFactory::make("appsrc")
 			.build()
@@ -892,7 +947,9 @@ mod tests {
 			buffer
 				.make_mut()
 				.set_pts(gst::ClockTime::from_nseconds(index * 1_000_000_000 / 60));
-			buffer.make_mut().set_duration(step);
+			if with_duration {
+				buffer.make_mut().set_duration(step);
+			}
 			appsrc.push_buffer(buffer).unwrap();
 			let target = index + 1;
 			let mut delivered = false;
@@ -923,34 +980,16 @@ mod tests {
 			}
 		}
 		assert!(!capture.failed(), "rate-bound pipeline failed");
-		let interval = 1_000_000_000 / 15; // selected 15fps, in nanoseconds
-		for (accepted, label) in [(&frames, "frames"), (&previews, "previews")] {
-			assert!(
-				(5..=20).contains(&accepted.len()),
-				"accepted {} {label} pictures",
-				accepted.len()
-			);
-			for pair in accepted.windows(2) {
-				let gap = pair[1].nseconds().saturating_sub(pair[0].nseconds());
-				assert!(
-					gap + 1_000_000 >= interval,
-					"{label} accepted pictures {gap}ns apart at 15fps"
-				);
-			}
-		}
+		(frames, previews)
 	}
+
 	/// glvideomixer fixates a variable (0/1) input rate to 25/1. The NVIDIA rate
 	/// rewrite must make its output follow the selected rate while leaving a
 	/// fixed-rate source at its own rate.
 	#[test]
 	fn nvidia_mixer_rate_follows_variable_input_and_keeps_fixed_rate() {
 		gst::init().unwrap();
-		for factory in ["glupload", "glcolorconvert", "gldownload"] {
-			if gst::ElementFactory::find(factory).is_none() {
-				return;
-			}
-		}
-		if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
+		if !gl_stack_available() {
 			return;
 		}
 		let variable = nvidia_mixer_rate(gst::Fraction::new(0, 1), 60)
