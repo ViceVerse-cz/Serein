@@ -294,6 +294,30 @@ impl State {
 		}
 		Some(self.open_after_window(after))
 	}
+	pub fn can_jump_start(&self) -> bool {
+		self.auth == AuthState::Authenticated
+			&& self.gateway_connected
+			&& self.freshness == Freshness::Fresh
+			&& !self.history_pending
+			&& self
+				.selected
+				.is_some_and(|channel| self.can_read_history(channel))
+	}
+	/// Scroll to the first message when it is already loaded, or request the oldest page.
+	/// Zero is only a pagination cursor: the service returns messages after it, oldest first.
+	pub fn open_start(&mut self) -> Option<crate::Command> {
+		if !self.can_jump_start() {
+			return None;
+		}
+		if self.older_exhausted
+			&& let Some(first) = self.timeline.iter().next().map(|message| message.id)
+		{
+			self.search_target = Some(first);
+			self.revision += 1;
+			return None;
+		}
+		Some(self.open_after_window(Id(0)))
+	}
 	/// The message the service counts as the selected channel's latest while the loaded page
 	/// is the live edge: the newest page, without targeted browsing or a page in flight.
 	/// Older pagination must still retain the exact latest message. On the newest page, metadata
@@ -1967,6 +1991,38 @@ mod navigation_tests {
 				older: false,
 			},
 		);
+	}
+	#[test]
+	fn open_start_loads_the_oldest_page_or_scrolls_to_a_loaded_start() {
+		let mut state = state(None);
+		let revision = state.revision;
+		// The newest page only: the first message is not loaded, so ask for the oldest page.
+		assert!(
+			matches!(state.open_start(),Some(Command::History {before:None,after:Some(after),..}) if after.0==0)
+		);
+		assert!(state.history_targeted && state.history_pending && state.revision > revision);
+		assert!(state.open_start().is_none(), "one request at a time");
+		page(&mut state, (1..=50).map(message).collect());
+		assert_eq!(state.search_target.take(), Some(Id(1)));
+		assert!(state.older_exhausted && !state.can_load_older());
+		assert!(matches!(
+			state.newer_history(),
+			Some(Command::History {
+				after: Some(Id(50)),
+				..
+			})
+		));
+		page(&mut state, (51..=100).map(message).collect());
+		// The start stays loaded through newer pages, so jumping back needs no request.
+		let revision = state.revision;
+		assert!(state.open_start().is_none());
+		assert_eq!(state.search_target, Some(Id(1)));
+		assert!(state.revision > revision && !state.history_pending);
+
+		state.gateway_connected = false;
+		state.search_target = None;
+		assert!(!state.can_jump_start() && state.open_start().is_none());
+		assert!(state.search_target.is_none());
 	}
 	/// Verify SendResult reconciles own read state without briefly showing the DM channel as unread.
 	#[test]

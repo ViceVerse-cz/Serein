@@ -114,6 +114,7 @@ channel-pill-forum = Forum
 channel-pill-post = Beitrag
 channel-pill-message = Nachricht
 reload-history = Verlauf neu laden
+jump-to-first-message = Zur ersten Nachricht springen
 in-a-call = In einem Anruf
 members-description = Alle, die auf diesen Chat zugreifen können.
 choose-conversation-people = Wähle einen Chat, um die Teilnehmerliste zu sehen.

@@ -114,6 +114,7 @@ channel-pill-forum = 포럼
 channel-pill-post = 게시물
 channel-pill-message = 메시지
 reload-history = 기록 새로고침
+jump-to-first-message = 첫 메시지로 이동
 in-a-call = 통화 중
 members-description = 이 대화에 접근할 수 있는 모든 사람입니다.
 choose-conversation-people = 참여자를 보려면 대화를 선택하세요.

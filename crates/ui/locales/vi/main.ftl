@@ -114,6 +114,7 @@ channel-pill-forum = diễn đàn
 channel-pill-post = bài đăng
 channel-pill-message = tin nhắn
 reload-history = Tải lại lịch sử
+jump-to-first-message = Chuyển đến tin nhắn đầu tiên
 in-a-call = Trong một cuộc gọi
 members-description = Mọi người có quyền truy cập vào cuộc trò chuyện này.
 choose-conversation-people = Chọn một cuộc trò chuyện để xem mọi người.
