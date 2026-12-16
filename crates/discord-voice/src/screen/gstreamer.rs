@@ -731,26 +731,57 @@ mod tests {
 		);
 	}
 
+	/// Whether the OpenGL stack can start at all in this environment: the
+	/// required factories exist and a minimal upload/convert/download pipeline
+	/// reaches EOS. Used to skip only unavailable GL environments, never a
+	/// failure in the capture pipeline under test.
+	fn gl_stack_available() -> bool {
+		for factory in ["glupload", "glcolorconvert", "gldownload"] {
+			if gst::ElementFactory::find(factory).is_none() {
+				return false;
+			}
+		}
+		let Ok(pipeline) = gst::parse::launch(
+			"videotestsrc num-buffers=1 ! video/x-raw,format=BGRA,width=64,height=64 ! glupload ! glcolorconvert ! gldownload ! fakesink sync=false",
+		) else {
+			return false;
+		};
+		let Ok(pipeline) = pipeline.downcast::<gst::Pipeline>() else {
+			return false;
+		};
+		if pipeline.set_state(gst::State::Playing).is_err() {
+			let _ = pipeline.set_state(gst::State::Null);
+			return false;
+		}
+		let message = pipeline.bus().and_then(|bus| {
+			bus.timed_pop_filtered(
+				gst::ClockTime::from_seconds(5),
+				&[gst::MessageType::Eos, gst::MessageType::Error],
+			)
+		});
+		let _ = pipeline.set_state(gst::State::Null);
+		matches!(
+			message.as_ref().map(|msg| msg.view()),
+			Some(gst::MessageView::Eos(_))
+		)
+	}
+
 	/// The GL-import fallback must deliver system pictures to both sinks and a
-	/// frame the bundled software encoder accepts. Skipped where the OpenGL
-	/// stack cannot start at all in this environment (missing GL factories, or
-	/// no usable GL display/context): the factories are still asserted present
-	/// first when they exist, and a started pipeline that delivers nothing fails.
+	/// frame the bundled software encoder accepts. Skipped only when the GL
+	/// stack cannot start at all in this environment; once it is available, a
+	/// capture failure or missing picture fails the test.
 	#[test]
 	fn gl_software_importer_delivers_and_encodes_frames() {
 		gst::init().unwrap();
-		for factory in ["glupload", "glcolorconvert", "gldownload"] {
-			if gst::ElementFactory::find(factory).is_none() {
-				return;
-			}
+		if !gl_stack_available() {
+			return;
 		}
 		let source = gst::ElementFactory::make("videotestsrc")
 			.property("is-live", true)
 			.build()
 			.unwrap();
-		let Ok(capture) = capture_with(source, true, Mode::GlSoftware, 30) else {
-			return;
-		};
+		let capture = capture_with(source, true, Mode::GlSoftware, 30)
+			.expect("GL-import capture failed to start");
 		let settings = Settings {
 			source: SourceId::Display(1),
 			width: 1280,
@@ -763,12 +794,10 @@ mod tests {
 		let mut preview = None;
 		let mut frame = None;
 		while (preview.is_none() || frame.is_none()) && Instant::now() < deadline {
-			// No GL display/context in this environment: the pipeline fails
-			// before delivering anything, which is the skip case above. A
-			// failure after pictures arrived, or a timeout with none, fails.
-			if capture.failed() && preview.is_none() && frame.is_none() {
-				return;
-			}
+			assert!(
+				!capture.failed(),
+				"GL-import capture failed before delivering pictures"
+			);
 			let wait = gst::ClockTime::from_mseconds(50);
 			if preview.is_none() {
 				preview = capture.preview.try_pull_sample(wait);
