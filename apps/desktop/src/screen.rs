@@ -97,6 +97,8 @@ pub(super) struct Screen {
 	live: Option<Live>,
 	closing: Option<Closing>,
 	retiring: Option<mpsc::Receiver<Result<(), Cow<'static, str>>>>,
+	/// Deadline for surfacing a capture failure after an early StopStream was acknowledged.
+	retiring_report: Option<Instant>,
 	source_scan: Option<SourceScan>,
 	command: Option<Command>,
 	sequence: u64,
@@ -116,6 +118,7 @@ impl Screen {
 		self.closing = None;
 		self.viewers = None;
 		self.viewer_cue = false;
+		self.retiring_report = None;
 		// Keep one in-flight OS enumeration tracked until it completes.
 		self.retire_live();
 		self.status = "Screen sharing stopped".into();
@@ -253,8 +256,9 @@ impl Screen {
 					.live
 					.as_ref()
 					.is_some_and(|live| live.stop_sent && live.task.is_finished());
-				if !awaiting_capture {
-					self.retire_live();
+				self.retire_live();
+				if awaiting_capture {
+					self.retiring_report = Some(Instant::now());
 				}
 				self.closing = None;
 				// A server-side end names its cause, so it is never mistaken for a local stop.
@@ -298,12 +302,29 @@ impl Screen {
 		ctx: &egui::Context,
 		call: Option<Call<'_>>,
 	) -> Option<Command> {
-		if self
+		let retired = self
 			.retiring
 			.as_ref()
-			.is_some_and(|done| !matches!(done.try_recv(), Err(mpsc::TryRecvError::Empty)))
-		{
+			.and_then(|done| match done.try_recv() {
+				Ok(result) => Some(result),
+				Err(mpsc::TryRecvError::Disconnected) => {
+					Some(Err(Cow::Borrowed("Screen capture stopped")))
+				}
+				Err(mpsc::TryRecvError::Empty) => None,
+			});
+		if let Some(result) = retired {
 			self.retiring = None;
+			if self.retiring_report.take().is_some()
+				&& let Err(error) = result
+			{
+				self.status = error.clone();
+				self.toast = Some((ui::design::Level::Error, error));
+			}
+		} else if self
+			.retiring_report
+			.is_some_and(|since| since.elapsed() >= Duration::from_secs(2))
+		{
+			self.retiring_report = None;
 		}
 		if state.demo {
 			if self.context().is_some() || self.live.is_some() {
@@ -677,6 +698,9 @@ impl Screen {
 			if !closing.timed_out {
 				ctx.request_repaint_after(SIGNAL_TIMEOUT.saturating_sub(closing.started.elapsed()));
 			}
+		}
+		if self.retiring_report.is_some() {
+			ctx.request_repaint_after(Duration::from_millis(50));
 		}
 		ui.screen.busy = self.pending.is_some()
 			|| self.live.is_some()
@@ -1205,8 +1229,16 @@ mod tests {
 			event: screen::Event::Deleted { reason: None },
 		});
 		desktop.observe(&state, &mut deleted);
-		assert!(desktop.live.is_some());
+		assert!(desktop.live.is_none());
 		assert!(desktop.closing.is_none());
+		assert!(desktop.retiring_report.is_some());
+		assert_eq!(desktop.status, "Screen sharing stopped");
+		assert!(
+			desktop
+				.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()))
+				.is_none()
+		);
+		assert_eq!(desktop.status, "Screen sharing stopped");
 
 		done.send(Err(Cow::Borrowed("Synthetic capture failure")))
 			.unwrap();
@@ -1215,7 +1247,8 @@ mod tests {
 				.poll(&runtime, &state, &mut ui, &ctx, Some(call))
 				.is_none()
 		);
-		assert!(desktop.live.is_none());
+		assert!(desktop.retiring.is_none());
+		assert!(desktop.retiring_report.is_none());
 		assert_eq!(desktop.status, "Synthetic capture failure");
 	}
 
