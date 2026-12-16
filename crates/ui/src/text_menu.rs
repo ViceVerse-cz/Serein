@@ -38,11 +38,11 @@ fn refocus_id(id: egui::Id) -> egui::Id {
 }
 
 fn menu_fields_curr_id() -> egui::Id {
-	egui::Id::new("text-menu-fields-curr")
+	egui::Id::unique("text-menu-fields-curr")
 }
 
 fn held_opener_id() -> egui::Id {
-	egui::Id::new("text-menu-held-opener")
+	egui::Id::unique("text-menu-held-opener")
 }
 
 /// Marks `id` as a field whose text menu is shown this frame, so a later frame's opener for it
@@ -96,7 +96,7 @@ fn hold_opener(ctx: &egui::Context) {
 }
 
 fn opener_held_id() -> egui::Id {
-	egui::Id::new("text-menu-opener-held")
+	egui::Id::unique("text-menu-opener-held")
 }
 
 /// Whether this frame's menu opener is being held for a focused text field.
